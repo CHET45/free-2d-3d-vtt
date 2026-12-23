@@ -1,5 +1,6 @@
 // The table in Docker, end to end (docs/en/docker.md): builds the image, starts it with compose.yaml, makes a scene the way
-// the GM's page does, makes the container anew and looks whether the scene and the key are still there. Then it takes the
+// the GM's page does, makes the container anew and looks whether the scene and the key are still there, and moves the table to
+// the 3D scene, which is built inside the container at that moment. Then it takes the
 // container and its volume away: the project name is its own, a table that already runs here is not touched, but port 3000 must
 // be free. Run by .github/workflows/check.yml.
 //
@@ -24,6 +25,14 @@ const ask = (path, { headers, ...o } = {}) => fetch(SITE + path, { ...o, headers
 /** The scenes the GM's page lists. */
 const scenes = async (gm) => (await (await ask('/gm/api/scenes', { headers: { cookie: `gmkey=${gm}` } })).json()).scenes.map((s) => s.id);
 
+/** Whether the table comes to serve `id` within `seconds`; while it restarts nobody answers. */
+const serves = async (id, seconds) => {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 1000))) {
+    if ((await ask('/scene.json').then((r) => r.json(), () => null))?.id === id) return true;
+  }
+  return false;
+};
+
 let failed = false;
 try {
   docker(['up', '-d', '--build', '--wait', '--wait-timeout', '120']);
@@ -39,6 +48,12 @@ try {
   docker(['up', '-d', '--force-recreate', '--wait', '--wait-timeout', '120']);
   must(key() === gm, 'a new container keeps the key of the game master');
   must((await scenes(gm)).includes('docker-wood'), 'and the scene');
+  const moved = await ask('/gm/api/scenes/switch', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie: `gmkey=${gm}`, origin: SITE }, body: JSON.stringify({ to: 'example' }),
+  });
+  must(moved.status === 200, 'the table goes to the 3D scene');
+  must(await serves('example', 180), 'the 3D scene is built in the container and stands on the table');
+  must((await ask('/')).status === 200 && (await ask('/gm/', { headers: { cookie: `gmkey=${gm}` } })).status === 200, 'and both its pages open');
   must(!/crash|Сбой/.test(docker(['logs', 'table'], true)), 'nothing broke on the way');
 } catch (err) {
   failed = true;

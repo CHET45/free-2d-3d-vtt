@@ -290,6 +290,8 @@ export async function startTable(o: {
   publicOrigin?: string;
   /** The walls and the size of a 2D map. */
   map?: WallMap;
+  /** The port of a table that was closed, to come back at its address. */
+  port?: number;
 }): Promise<TestTable> {
   const log: string[] = [];
   let table: TableServer | null = null;
@@ -327,7 +329,7 @@ export async function startTable(o: {
     const started = await table.playSession.control({ role: 'gm' }, { action: 'start', rev: table.playSession.status().rev });
     if (!started.ok) throw new Error(`fixture recording: ${JSON.stringify(started)}`);
   }
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(o.port ?? 0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   const opened = table;
   return {

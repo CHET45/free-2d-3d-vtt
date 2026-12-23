@@ -77,6 +77,86 @@ test('an earlier arrangement comes back for everybody, and what it replaced can 
   }
 });
 
+test('a return while the table is played: every request is answered, and no page or file is left with half of it', async () => {
+  const root = scratch('layouts-busy');
+  const dir = path.join(root, 'campaign');
+  const clock = fakeClock();
+  const rin = makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', vitals: { hp: 10, hpMax: 10, hpTemp: 0, counters: [] } });
+  writeCampaign(dir, { chars: [rin], table: { scene: 'example', tokens: [makeToken('t-rin', 'rin', { p: [0, 0, 0] })] } });
+  const t = await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), clock: clock.now });
+  const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  const mio = await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
+  const file = (folder: string) => {
+    try {
+      return JSON.parse(readFileSync(path.join(dir, folder, 'example.json'), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const written = async (what: string, ok: () => boolean) => {
+    for (let i = 0; i < 200; i++) {
+      if (ok()) return;
+      await sleep(25);
+    }
+    assert.fail(`never written: ${what}`);
+  };
+  /** What a page that comes now reads, and what lies on the disk. */
+  const everywhere = async () => {
+    const later = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    const s = later.snapshot.table;
+    later.close();
+    const seen = { x: s.tokens.map((k) => k.p[0]), things: (s.env?.objects ?? []).map((o) => ('name' in o ? String(o.name) : o.id)).sort() };
+    await written(JSON.stringify(seen), () => file('tables')?.tokens[0].p[0] === seen.x[0]
+      && JSON.stringify((file('objects')?.objects ?? []).map((o: { name: string }) => o.name).sort()) === JSON.stringify(seen.things));
+    return seen;
+  };
+  try {
+    // two arrangements that differ in both files: at 3 with one crate, at 6 with two
+    const stood: number[] = [];
+    for (const [x, name] of [[3, 'Первый'], [6, 'Второй'], [9, 'Третий']] as const) {
+      clock.advance(20 * MIN);
+      assert.ok((await gm.request('token:move', { id: 't-rin', p: [x, 0, 0], final: true })).ok);
+      assert.ok((await gm.request('object:set', { op: { kind: 'add', items: [crate(name, { p: [x, 0, 2], solid: false })] } })).ok);
+      await everywhere();
+      stood.push(x);
+    }
+    const list = await t.table.layouts.list();
+    const [two, one] = [list.find((v) => v.things === 2), list.find((v) => v.things === 1)];
+    assert.ok(two && one, JSON.stringify(list));
+
+    // a figurine is dragged, a thing put, a sheet changed, all while the copies are read and written
+    clock.advance(20 * MIN);
+    const back = t.table.layouts.restore(two.at);
+    const busy = Array.from({ length: 12 }, (_, i) => [
+      mio.request('token:move', { id: 't-rin', p: [20 + i, 0, 0], final: true }),
+      gm.request('object:set', { op: { kind: 'add', items: [crate(`Новый ${i}`, { p: [i, 0, 8], solid: false })] } }),
+      gm.request('char:patch', { id: 'rin', set: { vitals: { hp: 9 - (i % 3) } } }),
+    ]).flat();
+    assert.equal(await back, true);
+    // refused only as sent to the table before the return
+    for (const r of await Promise.all(busy)) assert.ok(r.ok || r.code === 'stale', JSON.stringify(r));
+    const after = await everywhere();
+    assert.equal(after.x.length, 1);
+    assert.ok(after.x[0] === 6 || after.x[0] >= 20, `one place, of the return or of a move after it: ${after.x}`);
+    assert.deepEqual(after.things.filter((n) => !n.startsWith('Новый')), ['Второй', 'Первый'], 'the things of that moment, none of the later');
+    assert.equal(new Set(after.things).size, after.things.length);
+
+    // two returns at once, as of a GM with two pages: one after another, the last stands whole
+    clock.advance(20 * MIN);
+    const both = await Promise.all([t.table.layouts.restore(two.at), t.table.layouts.restore(one.at)]);
+    assert.equal(both[1], true);
+    assert.deepEqual(await everywhere(), { x: [3], things: ['Первый'] });
+    // and it goes on
+    assert.ok((await mio.request('token:move', { id: 't-rin', p: [4, 0, 0], final: true })).ok);
+    assert.deepEqual((await everywhere()).x, [4]);
+    assert.ok((await t.table.layouts.list()).length > 0);
+  } finally {
+    gm.close();
+    mio.close();
+    await t.close();
+  }
+});
+
 test('after the map got another size, only what stood on it since is offered, and the start of the session goes along', async () => {
   const root = scratch('layouts-fit');
   const dir = path.join(root, 'campaign');

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -147,8 +147,13 @@ async function serve(scene, data) {
 test('a server with a data folder writes the GM\'s files there, and keeps them over a start', async () => {
   const data = join(work, 'live');
   prepareData(data);
+  // every file of the project, on GitHub with the moment it was written (at home the GM's own table may run beside);
   // `zz-…`: the scenes other tests make and remove meanwhile
-  const project = () => [SCENES, join(ROOT, 'campaign', 'tables'), join(ROOT, 'campaign', 'characters')].map((d) => (existsSync(d) ? readdirSync(d).filter((n) => !n.startsWith('zz-')) : []));
+  const project = (dir = ROOT) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (['.git', '.claude', 'dist', 'node_modules'].includes(e.name) || e.name.startsWith('zz-') || e.isSymbolicLink()) return [];
+    const at = join(dir, e.name);
+    return e.isDirectory() ? project(at) : [process.env.CI ? `${at} ${statSync(at).mtimeMs}` : at];
+  }).sort();
   const before = project();
   const picture = 'a1'.repeat(10);
   cpSync(join(SCENES, 'example-2d', 'map.webp'), join(data, 'campaign', 'assets', `${picture}.webp`));

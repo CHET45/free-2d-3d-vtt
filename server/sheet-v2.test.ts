@@ -299,6 +299,22 @@ describe('every new member through char:patch', () => {
     const w3 = table({ rin: { records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages: full } } });
     assert.equal(code(patch(w3, MIO, [{ op: 'add', list: 'pages', item: { title: 'ещё', text } }])), 'limit');
   });
+
+  test('what the whole party reads of one sheet has a limit', () => {
+    const text = 'я'.repeat(LIMITS.pageText);
+    const open = Math.floor(LIMITS.partyText / LIMITS.pageText);
+    const pages = Array.from({ length: open }, (_, i) => page(`o${i}`, 'party', text));
+    const w = table({ rin: { records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages } } });
+    const add = (vis: Page['vis']): SheetOp[] => [{ op: 'add', list: 'pages', item: { title: 'ещё', text, vis } }];
+    const no = patch(w, MIO, add('party'));
+    assert.ok(!no.ok && no.code === 'limit' && no.msg?.includes('личными'), JSON.stringify(no));
+    assert.equal(code(patch(w, MIO, add('me'))), 'ok', 'a private one goes on the same sheet');
+    assert.equal(code(patch(w, MIO, [{ op: 'patch', list: 'pages', id: 'o0', set: { vis: 'me' } }])), 'ok');
+    assert.equal(code(patch(w, MIO, add('party'))), 'ok', 'after one was closed');
+    // a new character brings no records past the limit: its request takes no ops
+    const made = createReaders(testHooks())['char:create']({ kind: 'pc', name: 'Новый', init: { ops: add('party') } });
+    assert.ok(!made.ok, 'char:create with ops');
+  });
 });
 
 describe('the request of char:patch with ops', () => {
