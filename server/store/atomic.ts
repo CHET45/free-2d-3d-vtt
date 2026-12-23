@@ -19,7 +19,7 @@ export type ReadResult =
   | { state: 'busy'; error: string };
 
 export interface ReplaceOptions {
-  /** Same volume as the target, outside the polled folders. */
+  /** Outside the polled folders. On another drive or volume than the target the temp file is written beside the target. */
   tmpDir: string;
   /** The bytes about to be replaced (for backups); null when the file is new. */
   onBefore?(old: Buffer | null): Promise<void>;
@@ -192,6 +192,9 @@ function moveIntoSync(tmp: string, file: string): void {
   }
 }
 
+/** A rename does not cross drives (or volumes of a container): the temp file has to lie beside its target then. */
+const crossesDrives = (e: unknown): boolean => codeOf(e) === 'EXDEV';
+
 /** Makes the new directory entry durable. Windows refuses to sync a folder and does not need it. */
 async function syncDir(dir: string): Promise<void> {
   if (process.platform === 'win32') return;
@@ -251,15 +254,23 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
     await o.onBefore?.(old);
 
     o.fault?.('temp');
-    const temp = await writeTemp(o.tmpDir, file, bytes);
+    let temp = await writeTemp(o.tmpDir, file, bytes);
     tmp = temp.tmp;
 
-    const moved = await patiently(async () => {
+    const move = () => patiently(async () => {
       o.fault?.('guard');
       if (tagOrNull(await currentBytes(file)) !== expect) return false;
       o.fault?.('rename');
       await moveInto(temp.tmp, file);
       return true;
+    });
+    const moved = await move().catch(async (e: unknown) => {
+      if (!crossesDrives(e)) throw e;
+      const far = temp.tmp;
+      temp = await writeTemp(path.dirname(file), file, bytes);
+      tmp = temp.tmp;
+      await rm(far, { force: true }).catch(() => {});
+      return move();
     });
     if (!moved) return { state: 'changed' };
     tmp = null;
@@ -321,8 +332,9 @@ export function replaceGuardedSync(file: string, bytes: Buffer, expect: string |
   let tmp: string | null = null;
   try {
     if (tagOrNull(currentBytesSync(file)) !== expect) return 'changed';
-    const temp = writeTempSync(tmpDir, file, bytes);
+    let temp = writeTempSync(tmpDir, file, bytes);
     tmp = temp;
+    let beside = false;
     for (let waits = 0; ; waits++) {
       try {
         if (tagOrNull(currentBytesSync(file)) !== expect) return 'changed';
@@ -331,6 +343,14 @@ export function replaceGuardedSync(file: string, bytes: Buffer, expect: string |
         syncDirSync(path.dirname(file));
         return 'written';
       } catch (e) {
+        if (crossesDrives(e) && !beside) {
+          beside = true;
+          const far = temp;
+          temp = writeTempSync(path.dirname(file), file, bytes);
+          tmp = temp;
+          fs.rmSync(far, { force: true });
+          continue;
+        }
         if (!IN_USE.has(codeOf(e)) || waits >= SYNC_DELAYS_MS.length) return 'busy';
         pause(SYNC_DELAYS_MS[waits]);
       }

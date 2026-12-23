@@ -311,6 +311,38 @@ test('without a list of delays a target in use is tried again after 15, 30, 60, 
   assert.equal(textOf(file), 'old');
 });
 
+test('a temp folder on another drive: the temp file goes beside the target, the guard runs again and nothing stays behind', async () => {
+  const { dir, tmpDir, file } = room();
+  fs.writeFileSync(file, 'old');
+  const steps: Step[] = [];
+  const w = await replaceGuarded(file, bytesOf('new'), tagOf('old'), {
+    tmpDir, fault: (step) => { steps.push(step); if (step === 'rename' && steps.length === 3) throw fsError('EXDEV'); },
+  });
+  assert.equal(w.state, 'written');
+  assert.deepEqual(steps, ['temp', 'guard', 'rename', 'guard', 'rename']);
+  assert.equal(textOf(file), 'new');
+  if (w.state === 'written') assert.deepEqual({ mtimeMs: w.mtimeMs, size: w.size }, statOf(file));
+  assert.deepEqual([fs.readdirSync(tmpDir), fs.readdirSync(dir).sort()], [[], ['rin.json', 'tmp']]);
+
+  const never = await replaceGuarded(file, bytesOf('newer'), tagOf('new'), { tmpDir, fault: (step) => { if (step === 'rename') throw fsError('EXDEV'); } });
+  assert.equal(never.state, 'busy');
+  assert.equal(textOf(file), 'new');
+  assert.deepEqual([fs.readdirSync(tmpDir), fs.readdirSync(dir).sort()], [[], ['rin.json', 'tmp']]);
+});
+
+test('replaceGuardedSync writes beside the target too when the temp folder is on another drive', (t) => {
+  const { dir, tmpDir, file } = room();
+  fs.writeFileSync(file, 'old');
+  const real = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
+    if (path.dirname(String(from)) !== path.dirname(String(to))) throw fsError('EXDEV');
+    real(from, to);
+  });
+  assert.equal(replaceGuardedSync(file, bytesOf('new'), tagOf('old'), tmpDir), 'written');
+  assert.equal(textOf(file), 'new');
+  assert.deepEqual([fs.readdirSync(tmpDir), fs.readdirSync(dir).sort()], [[], ['rin.json', 'tmp']]);
+});
+
 test('a full disk is reported busy with a Russian reason, and nothing is retried', async () => {
   for (const at of ['temp', 'rename'] as const) {
     const { tmpDir, file } = room();
