@@ -37,8 +37,8 @@ export function stale(root) {
 
 if (isMain(import.meta.url)) {
   const { missing, old } = stale(ROOT);
-  const line = (what, names) => console.log(`${what}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` и ещё ${names.length - 5}` : ''}`);
-  if (missing.length) line('Не установлены пакеты', missing);
-  if (old.length) line('Обновились пакеты', old);
+  const line = (what, names) => console.log(`${what}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` + ${names.length - 5}` : ''}`);
+  if (missing.length) line('Не установлены пакеты · Packages to install', missing);
+  if (old.length) line('Обновились пакеты · Packages to update', old);
   process.exitCode = missing.length || old.length ? 1 : 0;
 }

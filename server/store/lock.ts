@@ -147,10 +147,8 @@ export async function takeLock(campaignDir: string, info: LockInfo, probe: LockP
       held = readHeld(file);
     }
     if (held && held.pid !== pid && (await stillHeld(held, probe))) {
-      const where = held.port !== undefined ? `, порт ${held.port}` : '';
-      throw new Error(`Кампания ${campaignDir} уже открыта другим сервером (процесс ${held.pid}${where}, сцена «${held.scene}», с ${held.at}). `
-        + 'Два сервера на одной папке кампании пишут файлы стола поверх друг друга: остановите тот сервер или укажите другую папку. '
-        + `Если такого процесса нет, удалите ${path.relative(campaignDir, file).split(path.sep).join('/')}`);
+      const who = held.port !== undefined ? `процесс ${held.pid}, порт ${held.port}` : `процесс ${held.pid}`;
+      throw new Error(`Кампания ${campaignDir} уже открыта другим сервером (${who}, сцена «${held.scene}», с ${held.at}). Два сервера на одной папке кампании пишут файлы стола поверх друг друга: остановите тот сервер или укажите другую папку. Если такого процесса нет, удалите ${path.relative(campaignDir, file).split(path.sep).join('/')}`);
     }
     // gone, broken or this process's own: taken over, unless another start took it over meanwhile (a broken file has
     // no token to tell: it must still be the very file read, not one another start has just made and not yet written)

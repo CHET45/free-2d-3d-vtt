@@ -2,7 +2,7 @@
 // first start, into the campaign's settings.json («Язык стола» in the settings changes it); a campaign somebody has
 // played in, or one with settings of its own, stays as it is.
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { played } from './data-folder.mjs';
 
@@ -12,6 +12,17 @@ const RUSSIAN = new Set(['ru', 'be', 'kk', 'ky', 'tg', 'uk', 'uz']);
 /** @param locale of the computer, as the system says it: «ru-RU», «en-US» */
 export function languageOf(locale = process.env.VTT_LANG?.trim() || Intl.DateTimeFormat().resolvedOptions().locale) {
   return RUSSIAN.has(locale.split('-')[0].toLowerCase()) ? 'ru' : 'en';
+}
+
+/** The language of the table in this campaign, before the server has read it: its setting, else the computer's. */
+export function tableLanguage(campaign) {
+  try {
+    const { lang } = JSON.parse(readFileSync(join(campaign, 'settings.json'), 'utf8'));
+    if (lang === 'ru' || lang === 'en') return lang;
+  } catch {
+    // none yet, or not readable: the server says what is wrong with it
+  }
+  return languageOf();
 }
 
 /** Whether nobody has started a table on this campaign: no settings, characters or figurines on a scene. */

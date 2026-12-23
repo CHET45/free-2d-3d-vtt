@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { nodeVersionProblem, startTunnel } from './server.mjs';
+import { nodeVersionProblem } from '../tools/node-version.mjs';
+import { startTunnel } from './server.mjs';
 
 test('a Node older than 22.18 is named with the version needed, a newer one passes', () => {
   assert.match(nodeVersionProblem('20.11.1'), /22\.18.*20\.11\.1/);

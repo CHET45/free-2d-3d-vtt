@@ -86,7 +86,7 @@ export const heard = createHeard(() => words, starter.word);
 function valuesIn(key: string, text: string): string[] | null {
   const parts = key.split(/\{(\d+)\}/);
   const order = parts.filter((_, i) => i % 2 === 1).map(Number);
-  const found = new RegExp(`^${parts.map((p, i) => (i % 2 ? '(.+?)' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('')}$`, 's').exec(text);
+  const found = new RegExp(`^${parts.map((p, i) => (i % 2 ? '(.*?)' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('')}$`, 's').exec(text);
   if (!found) return null;
   const values: string[] = [];
   order.forEach((n, i) => (values[n] = found[i + 1]));

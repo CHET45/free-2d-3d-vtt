@@ -29,6 +29,8 @@ after(removeScratch);
 const MARK = 'zqxv';
 /** Hit points nobody but the GM may learn. */
 const HP_MARK = 6661;
+/** The mark as a number of its own: a random seed or a time may hold the same digits (893666174). */
+const HP_MARKED = new RegExp(`(?<!\\d)${HP_MARK}(?!\\d)`);
 
 /** Abilities the GM alone knows: assigned to nobody, so no player gets their names. */
 function abilities(): Ability[] {
@@ -476,15 +478,15 @@ describe('objects over real sockets', () => {
 
       const gmText = JSON.stringify(gm.events);
       assert.ok(gmText.toLowerCase().includes(MARK));
-      assert.ok(gmText.includes(String(HP_MARK)));
+      assert.ok(HP_MARKED.test(gmText));
       for (const c of [mio, katya, watcher]) {
         const leaked = c.events.filter((e) => {
           const text = JSON.stringify(e.args);
-          return text.toLowerCase().includes(MARK) || text.includes(String(HP_MARK));
+          return text.toLowerCase().includes(MARK) || HP_MARKED.test(text);
         });
         assert.deepEqual(leaked, []);
         const snap = JSON.stringify(c.snapshot);
-        assert.equal(snap.toLowerCase().includes(MARK) || snap.includes(String(HP_MARK)), false);
+        assert.equal(snap.toLowerCase().includes(MARK) || HP_MARKED.test(snap), false);
         assert.ok(objectsIn(deltas(c)).length > 5);
       }
     } finally {

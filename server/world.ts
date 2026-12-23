@@ -207,8 +207,9 @@ export async function openWorld(o: {
     }
     for (const t of homeless) world.dropToken(t.id);
     const which = homeless.map((t) => `${t.id} (characters/${t.char}.json)`).join(', ');
-    const copied = copy === null ? '' : `; прежний стол сохранён в ${path.relative(dir, copy).split(path.sep).join('/')}`;
-    o.log(`Со стола убраны фигурки, у которых нет файла персонажа: ${which}${copied}`);
+    o.log(copy === null
+      ? `Со стола убраны фигурки, у которых нет файла персонажа: ${which}`
+      : `Со стола убраны фигурки, у которых нет файла персонажа: ${which}; прежний стол сохранён в ${path.relative(dir, copy).split(path.sep).join('/')}`);
   }
   // nothing is awaited from here to the listeners below: a change a poller reports in between would reach nobody
   for (const id of charStore.ids()) book.note('char', id, charStore.get(id)!, charStore.rev(id));
@@ -330,10 +331,9 @@ export async function openWorld(o: {
     report() {
       const list = problems();
       const broken = list.filter((p) => p.level === 'error').length;
+      const people = plural(charStore.ids().length, 'персонаж', 'персонажа', 'персонажей');
       const lines = [
-        `Кампания: ${plural(charStore.ids().length, 'персонаж', 'персонажа', 'персонажей')}, `
-          + `${plural(abilityStore.ids().length, 'способность', 'способности', 'способностей')}, `
-          + `${plural(tokens.size, 'фигурка', 'фигурки', 'фигурок')} на сцене; файлов с ошибками: ${broken}`,
+        `Кампания: ${people}, ${plural(abilityStore.ids().length, 'способность', 'способности', 'способностей')}, ${plural(tokens.size, 'фигурка', 'фигурки', 'фигурок')} на сцене; файлов с ошибками: ${broken}`,
       ];
       const fight = world.turn;
       if (fight && fight.round > 1) lines.push(`Раунд ${fight.round}`);

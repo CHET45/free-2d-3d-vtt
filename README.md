@@ -53,7 +53,7 @@ link through the internet.
 
 This is an early version, 0.x. It grew at one table and shows it:
 
-- the full guide and the server's error messages in its window are in Russian; the pages of the table are in both languages.
+- the full guide is in Russian; the pages of the table and the server's window are in both languages.
   A new table takes the one of your computer, and everybody may choose another in the menu “⋯”;
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;

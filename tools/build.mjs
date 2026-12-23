@@ -11,9 +11,11 @@ import { buildMetaPlugin, sceneBuildId } from './build-id.mjs';
 import { isMain } from './main.mjs';
 import { distDir, gmPaths, sceneDir, sceneKind, slash, viteConfig, walk } from './config.mjs';
 import { squeeze } from './squeeze.mjs';
+import { tableLanguage } from './first-language.mjs';
 import { zonesGuard } from './zones.mjs';
 import { CAMPAIGN_FORBIDDEN, places, ROOT } from './paths.mjs';
 import { readSceneMap } from '../server/map2d.ts';
+import { complain, say, speak, words } from '../server/window.mjs';
 import { TRAITS } from '../shared/objects/traits/index.ts';
 
 // These phrases identify GM-only code and data in the players' bundle. A phrase must not be part of a public word: the
@@ -83,7 +85,7 @@ function gmGuard(name) {
         if (chunk.type !== 'chunk') continue;
         for (const id of chunk.moduleIds) {
           if (gmModule(id, banned, dir)) {
-            this.error(`Файл ведущего попал в сборку игроков: ${relative(ROOT, id.replace(/^\0/, ''))}. Не импортируйте gm-файлы и раскладку фишек на страницу игроков.`);
+            this.error(words(`Файл ведущего попал в сборку игроков: ${relative(ROOT, id.replace(/^\0/, ''))}. Не импортируйте gm-файлы и раскладку фишек на страницу игроков.`));
           }
         }
       }
@@ -154,7 +156,7 @@ function checkSceneTraits(name) {
   let bad = 0;
   for (const file of walk(sceneDir(name)).filter((f) => /\.[cm]?[jt]s$/.test(f) && !/\.test\./.test(f) && !own(f))) {
     for (const id of secretTraitsIn(readFileSync(file, 'utf8'))) {
-      console.error(`✗ ${relative(ROOT, file)}: поведение ведущего «${id}» в файле, который попадает в сборку игроков`);
+      complain(`✗ ${relative(ROOT, file)}: поведение ведущего «${id}» в файле, который попадает в сборку игроков`);
       bad++;
     }
   }
@@ -169,13 +171,13 @@ export async function buildScene(name, { ifNeeded = false } = {}) {
     if (!read.ok) throw new Error(`Сцена «${name}»: ${read.issues[0]?.msg ?? 'карта не читается'}`);
   }
   if (ifNeeded && upToDate(name)) {
-    console.log(`Сборка «${name}» актуальна.`);
+    say(`Сборка «${name}» актуальна.`);
   } else {
     const { build } = await import(pathToFileURL(join(ROOT, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
     // the GM page carries the id of its sources: the server takes the sight geometry only from this build
     const id = await sceneBuildId(name);
     for (const page of ['player', 'gm']) {
-      console.log(`Собираю «${name}»: ${page === 'gm' ? 'страница ведущего' : 'страница игроков'}…`);
+      say(`Собираю «${name}»: ${page === 'gm' ? 'страница ведущего' : 'страница игроков'}…`);
       // the border of the client zones (tools/zones.mjs): no three.js in a 2D page but the dice, no 2D file in a 3D one
       const zones = zonesGuard(sceneKind(name));
       await build(viteConfig(name, { page, build: id, plugins: page === 'player' ? [gmGuard(name), zones] : [buildMetaPlugin(id), zones] }));
@@ -244,12 +246,12 @@ function scanLayoutLeak(name) {
   let leaks = 0;
   for (const file of walk(distDir(sceneKind(name), name, 'player'))) {
     if (isPicture(file)) {
-      console.error(`✗ Картинка фишки из tokens/ в сборке игроков: ${relative(ROOT, file)}`);
+      complain(`✗ Картинка фишки из tokens/ в сборке игроков: ${relative(ROOT, file)}`);
       leaks++;
       continue;
     }
     if (/(^|[\\/])tokens(-[\w-]+)?\.json$/.test(file)) {
-      console.error(`✗ Раскладка мастера в сборке игроков: ${relative(ROOT, file)}`);
+      complain(`✗ Раскладка мастера в сборке игроков: ${relative(ROOT, file)}`);
       leaks++;
       continue;
     }
@@ -257,7 +259,7 @@ function scanLayoutLeak(name) {
     const text = readFileSync(file, 'utf8').toLowerCase();
     const found = notes.find((n) => text.includes(n));
     if (found) {
-      console.error(`✗ Заметка мастера из tokens.json в сборке игроков («${found.slice(0, 30)}…»): ${relative(ROOT, file)}`);
+      complain(`✗ Заметка мастера из tokens.json в сборке игроков («${found.slice(0, 30)}…»): ${relative(ROOT, file)}`);
       leaks++;
     }
   }
@@ -272,23 +274,24 @@ function scanPlayerBundle(name) {
     const text = readFileSync(file, 'utf8').toLowerCase();
     for (const word of words) {
       if (text.includes(word.toLowerCase())) {
-        console.error(`✗ «${word}» в сборке игроков: ${relative(ROOT, file)}`);
+        complain(`✗ «${word}» в сборке игроков: ${relative(ROOT, file)}`);
         leaks++;
       }
     }
   }
   if (leaks) throw new Error('Сборка игроков содержит данные ведущего — не запускайте игру, пока это не исправлено.');
-  console.log(`Готово. Проверено ${words.length} запретных фраз: в сборке игроков чисто.`);
+  say(`Готово. Проверено ${words.length} запретных фраз: в сборке игроков чисто.`);
 }
 
 if (isMain(import.meta.url)) {
+  await speak(tableLanguage(places().campaignDir));
   const name = process.argv.slice(2).find((a) => !a.startsWith('--'));
   if (!name) {
-    console.error('Укажите сцену: node tools/build.mjs <scene>');
+    complain('Укажите сцену: node tools/build.mjs <scene>');
     process.exit(1);
   }
   buildScene(name, { ifNeeded: process.argv.includes('--if-needed') }).catch((err) => {
-    console.error(String(err?.message ?? err).split('\n').filter((l) => !/^\s+at /.test(l)).join('\n'));
+    complain(String(err?.message ?? err).split('\n').filter((l) => !/^\s+at /.test(l)).join('\n'));
     process.exit(1);
   });
 }

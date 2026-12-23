@@ -20,6 +20,7 @@ import { createPlayer } from './play.ts';
 import type { Player } from './play.ts';
 import { localClock, replayWire } from './wire.ts';
 import { locale, t } from '../../../shared/i18n.ts';
+import { starter } from '../../../shared/starter.ts';
 
 declare const __SCENE_ID__: string;
 
@@ -57,7 +58,7 @@ function baseSnapshot(): Promise<Snapshot> {
 async function chronicle(session: string): Promise<ChronicleLine[]> {
   const res = await fetch(`/gm/api/chronicle/${encodeURIComponent(session)}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(res.status === 404 ? t('такой записи нет') : t`ответ ${res.status}`);
-  const body = (await res.json()) as { lines: ChronicleLine[] };
+  const body = starter.fill((await res.json()) as { lines: ChronicleLine[] });
   return body.lines;
 }
 

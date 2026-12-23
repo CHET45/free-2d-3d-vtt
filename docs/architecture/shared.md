@@ -45,6 +45,9 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
   from the strings and templates of `server/` and `shared/`. What comes over HTTP to the GM's page goes through `said`
   (`engine/gm/said.ts`), a service line of the journal through `serviceText`.
   The labels of rolls stay as the roller's page wrote them: everyone at the table gets the same line.
+- The server's window is written in Russian in the code and shown in the language of the table: `server/window.mjs`
+  (`speak`, `say`, `complain`, `words` for a text of an error) with `server/lang/window-en.ts`. A new line goes through them
+  or the server's `log`, as one template; `tools/window.test.mjs` names a line without its English.
 - A module of `shared/` that a page reads makes its texts through `t()` too; under Node it stays Russian. What only the
   author of a file or the GM reads (`shared/validate/`) is not translated yet.
 - Never through `t()`: names, notes, abilities, anything people wrote. The content that comes with the table (the starter

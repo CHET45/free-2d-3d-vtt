@@ -1,0 +1,85 @@
+// The words of the server's window (server/window.mjs): every line the server and the start of a game write has its
+// English, and none is left of a line that is gone.
+
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, test } from 'node:test';
+import { WINDOW_EN } from '../server/lang/window-en.ts';
+import { speak, words } from '../server/window.mjs';
+import { wordsProblems } from './lang.mjs';
+import { ROOT } from './paths.mjs';
+
+afterEach(() => speak('ru'));
+
+/** Tools of their own that share the server's folder: the command line of the campaign writes for one who works on files. */
+const APART = /^server\/(check|seed|place|migrate-.*|portable-import|session-checkpoint|chronicle-diff|store\/restore)\.ts$/;
+const walk = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+const FILES = [
+  ...walk('server').filter((f) => /\.(ts|mjs)$/.test(f) && !/\.test\.|testkit|\/lang\//.test(f) && !APART.test(f)),
+  'tools/run.mjs', 'tools/build.mjs', 'tools/data-folder.mjs', 'tools/config.mjs',
+];
+/** What writes to the window: the log of the server and its parts, a line of its report, `say` and `complain`. */
+const WRITES = /(^|\.)(log|say|complain|words)(\?\.)?$|^log\.(write|keep)$|^lines\.push$/;
+/** The errors that stop the start are shown there too. */
+const THROWS = /^(tools\/.*|server\/(server\.mjs|store\/(lock|owned)\.ts))$/;
+/** Said to the window in other ways than a call named above. */
+const ELSEWHERE = [
+  'процесс {0}', 'процесс {0}, порт {1}', 'карта не читается', 'Кампания: {0}, {1}, {2} на сцене; файлов с ошибками: {3}',
+  'Режим разработки открыт только на этом компьютере: в нём сервер отдаёт исходники, а в них секреты сцены и слой ведущего.',
+  'Для игры по сети или за прокси запускайте без --dev (start.cmd или node tools/run.mjs сцена --host … --public-url …).',
+  '{0} --public-url с --dev не работает. {1}', '{0} --host может быть только 127.0.0.1, ::1 или localhost (получено: {1}). {2}',
+];
+
+async function spoken() {
+  const { default: ts } = await import('typescript');
+  const found = new Map();
+  for (const file of FILES) {
+    const source = ts.createSourceFile(file, readFileSync(join(ROOT, file), 'utf8'), ts.ScriptTarget.Latest, true);
+    const add = (text) => {
+      for (const line of text.split('\n')) {
+        const body = line.replace(/^[\s▶✗]+/, '').trimEnd();
+        if (/[А-Яа-яЁё]/.test(body)) found.set(body, file);
+      }
+    };
+    const collect = (n) => {
+      if (ts.isTemplateExpression(n)) {
+        // the numbers begin anew on every line, as the window translates line by line
+        let at = 0;
+        add((n.head.text + n.templateSpans.map((s) => {
+          const slot = `{${at++}}${s.literal.text}`;
+          if (s.literal.text.includes('\n')) at = 0;
+          return slot;
+        }).join('')));
+      } else if (ts.isStringLiteralLike(n)) add(n.text);
+      ts.forEachChild(n, collect);
+    };
+    const visit = (n) => {
+      if (ts.isCallExpression(n) && WRITES.test(n.expression.getText())) n.arguments.forEach(collect);
+      else if (ts.isThrowStatement(n) && THROWS.test(file)) collect(n);
+      else ts.forEachChild(n, visit);
+    };
+    visit(source);
+  }
+  return found;
+}
+
+test('every line of the window has its English, and every English line its place in the code', async () => {
+  const found = await spoken();
+  assert.ok(found.size > 100);
+  assert.deepEqual([...found].filter(([k]) => !Object.hasOwn(WINDOW_EN, k)).map(([k, f]) => `${f}: ${k}`), []);
+  const code = FILES.map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
+  const near = (k) => found.has(k) || ELSEWHERE.includes(k) || /^\{0\} (персонаж|способност|фигур)/.test(k) || (!k.includes('{') && code.includes(`'${k}'`));
+  assert.deepEqual(Object.keys(WINDOW_EN).filter((k) => !near(k)), []);
+  assert.deepEqual(wordsProblems(WINDOW_EN), []);
+});
+
+test('a line keeps its edges and its values, whatever the values are', async () => {
+  const line = '\n  ▶ Ссылка для игроков: https://a.trycloudflare.com\n';
+  assert.equal(words(line), line);
+  await speak('en');
+  assert.equal(words(line), '\n  ▶ Players’ link: https://a.trycloudflare.com\n');
+  assert.equal(words('  Кампания: 4 персонажа, 17 способностей, 1 фигурка на сцене; файлов с ошибками: 0'), '  Campaign: 4 characters, 17 abilities, 1 figure on the scene; files with errors: 0');
+  assert.equal(words('Сцена «Двор» не собралась: Нет сцены «Двор». Есть: example\nВозвращаю «example».'), 'The scene “Двор” could not be built: There is no scene “Двор”. There are: example\nGoing back to “example”.');
+  assert.equal(words('plain words'), 'plain words');
+});

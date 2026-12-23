@@ -121,7 +121,10 @@ export async function openOwned<T>(
         ? `файл прочитан не целиком: пропущенное исчезнет из него при следующей записи; исходный файл сохранён в ${where(copy)}`
         : 'файл прочитан не целиком: пропущенное исчезнет из него при следующей записи, а копию сохранить не удалось',
     };
-    env.log(`Файл ${rel} прочитан не целиком (${warnings[0].path || '/'}: ${warnings[0].msg})${copy !== null ? `; исходный файл сохранён в ${where(copy)}` : ''}`);
+    const [{ path: at, msg }] = warnings;
+    env.log(copy !== null
+      ? `Файл ${rel} прочитан не целиком (${at || '/'}: ${msg}); исходный файл сохранён в ${where(copy)}`
+      : `Файл ${rel} прочитан не целиком (${at || '/'}: ${msg})`);
     return problemOf('schema', 'warn', [head, ...warnings]);
   }
 
@@ -181,8 +184,7 @@ export async function openOwned<T>(
     }
     if (r.state === 'missing') return { value: spec.empty(), diskTag: null, oldVersion: null, corrupt: null, problem: null };
     if (r.state === 'busy') {
-      throw new Error(`Файл ${rel} занят другой программой (${r.error}) дольше ${Math.max(1, Math.round(waitMs / 1000))} с. `
-        + 'Сервер не запущен, чтобы не подменить файл старой копией: закройте программу, которая его держит (антивирус, OneDrive, редактор), и запустите снова');
+      throw new Error(`Файл ${rel} занят другой программой (${r.error}) дольше ${Math.max(1, Math.round(waitMs / 1000))} с. Сервер не запущен, чтобы не подменить файл старой копией: закройте программу, которая его держит (антивирус, OneDrive, редактор), и запустите снова`);
     }
     if (r.state === 'too-big') {
       const whole = await readCapped(spec.file, COPY_MAX_BYTES);
@@ -193,8 +195,7 @@ export async function openOwned<T>(
     const parsed = parseBytes(r.bytes);
     if (!parsed.ok && parsed.issues[0].code === 'version') {
       // written by a newer engine: an older one rolled back must neither serve a copy nor write over it
-      throw new Error(`Файл ${rel} записан более новой версией движка (${parsed.issues[0].msg}). `
-        + 'Сервер не запущен, чтобы не заменить его старой копией: обновите движок до той версии, что его записала');
+      throw new Error(`Файл ${rel} записан более новой версией движка (${parsed.issues[0].msg}). Сервер не запущен, чтобы не заменить его старой копией: обновите движок до той версии, что его записала`);
     }
     if (!parsed.ok) return instead(parsed.issues, r.bytes, r.tag);
     if (spec.backups) {

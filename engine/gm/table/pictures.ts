@@ -9,6 +9,7 @@ import { twoStep } from '../../table/ui/parts.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { sizeText } from './storage.ts';
 import { locale, t } from '../../../shared/i18n.ts';
+import { starter } from '../../../shared/starter.ts';
 import { said } from '../said.ts';
 
 /** So many are drawn at once: each is the picture itself, there are no small copies of them. */
@@ -20,7 +21,7 @@ type Answer = { ok: true; look: PicturesLook } | { ok: false; error: string };
 async function ask(at = '', body?: object): Promise<Answer> {
   try {
     const res = await fetch(`/gm/api/pictures${at}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
-    const data = (await res.json().catch(() => ({}))) as PicturesLook & { error?: string };
+    const data = starter.fill((await res.json().catch(() => ({}))) as PicturesLook & { error?: string });
     // the sounds have a section of their own (sound-tab.ts); only the bin is one
     return res.ok ? { ok: true, look: { ...data, items: data.items.filter((p) => !p.sound) } } : { ok: false, error: said(data.error, res.status) };
   } catch {

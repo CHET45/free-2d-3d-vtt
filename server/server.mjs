@@ -21,6 +21,8 @@ import { places, ROOT, sceneFolders } from '../tools/paths.mjs';
 import { SQUEEZED } from '../tools/squeeze.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
 import { openLog } from './log.mjs';
+import { nodeVersionProblem } from '../tools/node-version.mjs';
+import { complain, say } from './window.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
@@ -267,14 +269,6 @@ async function sendFile(req, res, root, rel, lang = 'ru') {
   }
 }
 
-// ── Node: the table is TypeScript that Node runs as it is from 22.18 on ─────
-/** Why this Node cannot run the table, or null when it can; tools/run.mjs asks before it builds anything. */
-export function nodeVersionProblem(version = process.versions.node) {
-  const [major, minor] = version.split('.').map(Number);
-  if (major > 22 || (major === 22 && minor >= 18)) return null;
-  return `Нужен Node.js 22.18 или новее (сейчас ${version}). Скачайте его с https://nodejs.org и запустите снова.\nNode.js 22.18 or newer is needed (this is ${version}). Get it from https://nodejs.org and start again.`;
-}
-
 // ── Cloudflare quick tunnel ─────────────────────────────────────────────────
 function findCloudflared() {
   const candidates = [
@@ -326,9 +320,9 @@ const CLOUDFLARED_HOW = {
  * The options are for tests: the program, how it is started, the DNS wait, the log and the waits before a restart.
  * @returns {{ stop(): void } | null} null without cloudflared
  */
-export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = console.log, retryMs = TUNNEL_RETRY_MS, platform = process.platform } = {}) {
+export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = say, retryMs = TUNNEL_RETRY_MS, platform = process.platform } = {}) {
   if (!exe) {
-    log(`  Через интернет: cloudflared не найден — установите · No link through the internet, install cloudflared: ${CLOUDFLARED_HOW[platform] ?? CLOUDFLARED_HOW.linux}`);
+    log(`  Через интернет: cloudflared не найден, установите: ${CLOUDFLARED_HOW[platform] ?? CLOUDFLARED_HOW.linux}`);
     return null;
   }
   const [firstWait, longestWait] = retryMs;
@@ -351,7 +345,7 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
         if (stopped || child !== kid || pending !== m[0]) return;
         current = pending;
         wait = firstWait;
-        log(`\n  ▶ Ссылка для игроков · Players' link: ${current}\n`);
+        log(`\n  ▶ Ссылка для игроков: ${current}\n`);
         if (!ok) log('  (DNS ещё не подтвердил адрес — если ссылка не открывается, подождите минуту и обновите страницу)\n');
         onLink(current);
       });
@@ -542,7 +536,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     canSwitch,
     prepare: buildBeforeSwitch,
     leave(to, title) {
-      console.log(`\nПереход на сцену «${to}»: сохраняю «${scene}»…`);
+      say(`\nПереход на сцену «${to}»: сохраняю «${scene}»…`);
       setTimeout(() => {
         // a session being recorded goes on in the next scene: its last line here says where the GM went
         let recorded = false;
@@ -836,7 +830,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     }
     // a throw inside this handler would end the process after all: a closed console or a broken socket stays quiet
     try {
-      console.error(`Сбой на сервере (${kind}); сервер продолжает работу. Подробности в ${crashLog}`);
+      complain(`Сбой на сервере (${kind}); сервер продолжает работу. Подробности в ${crashLog}`);
       table.io.to('gm').emit('notice', { level: 'error', code: 'internal', text: `Сбой на сервере: ${err instanceof Error ? err.message : String(err)}. Сервер продолжает работу` });
     } catch {
       /* the crash log has it */
@@ -881,26 +875,24 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       process.exit(0);
     }
     stopping = true;
-    console.log('\nОстанавливаю сервер и сохраняю всё…');
+    say('\nОстанавливаю сервер и сохраняю всё…');
     table.close().finally(() => process.exit(0));
   };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(true));
   process.on('exit', () => table.closeSync());
 
-  console.log(`\nСцена «${scene}» запущена${dev ? ' в режиме разработки: страницы обновляются при сохранении файлов' : ''}.`);
+  say(dev ? `\nСцена «${scene}» запущена в режиме разработки: страницы обновляются при сохранении файлов.` : `\nСцена «${scene}» запущена.`);
   const local = everyAddress || ['127.0.0.1', 'localhost', '::1'].includes(host) ? `http://localhost:${port}` : `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
-  // the links and how to stop also in English, for a GM who reads docs/en/quick-start.md
-  console.log(`  Ведущий, никому не давать · Game master, keep it to yourself: ${site ?? local}/gm/?key=${KEY}`);
-  if (site) console.log(`  Игроки · Players: ${site}`);
-  else console.log(`  Игроки на этом компьютере · Players on this computer: ${local}`);
+  const gmLink = `${site ?? local}/gm/?key=${KEY}`;
+  say(`  Ведущий, никому не давать: ${gmLink}`);
+  if (site) say(`  Игроки: ${site}`);
+  else say(`  Игроки на этом компьютере: ${local}`);
   if (dev) {
-    console.log('  Для игры по сети запускайте start.cmd: в режиме разработки сцена открыта только на этом компьютере.');
-    console.log('  To play over a network use start.cmd or start.sh: here the scene opens on this computer alone.');
+    say('  Для игры по сети запускайте start.cmd: в режиме разработки сцена открыта только на этом компьютере.');
   }
-  for (const u of lan) console.log(`  Игроки в домашней сети · Players in your home network: ${u}`);
-  for (const line of table.report()) console.log(`  ${line}`);
-  console.log('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
-  console.log('  A map of your own: the game master\'s link → key G → “Scenes” → “New scene from a picture”.');
+  for (const u of lan) say(`  Игроки в домашней сети: ${u}`);
+  for (const line of table.report()) say(`  ${line}`);
+  say('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
   if (tunnel && !dev && !site) tunnelled = startTunnel(port, showLink) !== null;
   showLink(null);
   // under tools/run.mjs the tunnel lives in the parent, which outlives a change of scene, and hands its link down
@@ -921,7 +913,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       }
     });
   }
-  console.log('\nОстановить · Stop: Ctrl+C\n');
+  say('\nОстановить: Ctrl+C\n');
 
   return {
     port: server.address().port,

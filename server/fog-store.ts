@@ -301,8 +301,7 @@ export function openFogStore(o: {
       if (r.state === 'busy') {
         owed = 'unread';
         tag = null;
-        o.log(`Память тумана ${rel} занята другой программой дольше ${Math.max(1, Math.round(waitMs / 1000))} с (${r.error}): `
-          + 'туман начнётся с чистого листа, а прежний файл будет сохранён в backups перед первой записью');
+        o.log(`Память тумана ${rel} занята другой программой дольше ${Math.max(1, Math.round(waitMs / 1000))} с (${r.error}): туман начнётся с чистого листа, а прежний файл будет сохранён в backups перед первой записью`);
         return null;
       }
       /** Bytes that cannot be used go to backups first; without a copy every save tries it again before writing. */
@@ -311,8 +310,7 @@ export function openFogStore(o: {
         if ('error' in kept) {
           owed = 'corrupt';
           owedTold = true;
-          o.log(`Память тумана ${rel} испорчена (${why}): туман начнётся с чистого листа; копию сохранить не удалось (${kept.error}), `
-            + 'она будет повторена при следующей записи, до неё файл не будет перезаписан');
+          o.log(`Память тумана ${rel} испорчена (${why}): туман начнётся с чистого листа; копию сохранить не удалось (${kept.error}), она будет повторена при следующей записи, до неё файл не будет перезаписан`);
           return null;
         }
         tag = fileTag;
