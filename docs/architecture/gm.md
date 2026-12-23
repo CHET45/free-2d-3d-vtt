@@ -21,6 +21,7 @@ The GM layer: `define.ts` (`defineGm`)
 - `net.ts` — the GM page wiring: reveals, camera and traps in «Сцена», who is online and the players' link in «Игроки», hidden while the table admits by personal links, the connection line in «Настройки»
 - `engine/gm/table/` holds the GM's table sections of the console («Фигурки» with the characters under the figurines, «Игроки», «Настройки» with the file problems; `gm-table.ts`) its chip in the bottom panel and its blocks inside the public sheet
 - `engine/gm/table/abilities/` is the section «Способности» of both clients (gallery, a new ability, the card, preview, inspector, remarks). It plays on the `AbilityStage` of `lab.ts`: the lab of the effects on a 3D page (`engine/fx/lab.ts`), the map on a 2D one (`engine2d/gm/lab.ts`)
+- `engine/gm/table/show-picture.ts` is the tool «Показать картинку» of both clients: a picture, the words under it and the names it goes to, sent as `picture:show`; the file's name never leaves this page
 - `engine/gm/table/turn-tab.ts` is the GM's buttons of the round bar (`turnActions`: «‹» back a round, «Следующий раунд»)
 - `table/party-tab.ts` is the section «Партия» (the party's table: hit points with buttons, Защита, passive Perception, cursed energy).
 - `table/tools.ts` is the GM's rows of «Инструменты» (`mountGmTools`): «Поставить фигурку», «На стену» (the selected figurine on a wall or ceiling, `surface-mode.ts`), «Объект или зона», «Раскрыть место»

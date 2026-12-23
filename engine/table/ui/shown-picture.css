@@ -1,0 +1,13 @@
+/* A picture the GM shows, over the whole page (shown-picture.ts). Under the layer «Страница устарела». */
+.shown-picture { position: fixed; inset: 0; z-index: 56; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+  background: rgba(8, 10, 12, .82); }
+.sp-box { min-height: 0; flex: 0 1 auto; display: flex; align-items: center; justify-content: center; max-width: 100%; }
+.sp-box img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 6px; cursor: zoom-in; }
+/* its own size: scrolled inside the box; `safe` keeps the top left corner within reach */
+.sp-box.full { flex: 1 1 auto; width: 100%; overflow: auto; align-items: safe center; justify-content: safe center; }
+.sp-box.full img { max-width: none; max-height: none; flex: none; cursor: zoom-out; }
+.sp-title { margin: 0; max-width: 70ch; text-align: center; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; color: #f1efe8; }
+.sp-failed { margin: 0; padding: 14px 18px; }
+.sp-close { flex: none; padding: 7px 20px; border: 1px solid rgba(255, 255, 255, .35); }
+@media (pointer: coarse) { .sp-close { min-height: 44px; min-width: 120px; } }

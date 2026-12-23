@@ -7,11 +7,11 @@
 // (a number from one counter would tell a player how much happened out of sight). The chronicle is a
 // separate, complete record that nobody is shown.
 
-import { newId } from '../shared/ids.ts';
+import { nameKey, newId } from '../shared/ids.ts';
 import { castLineId, rollLineId } from '../shared/journal.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
-import type { CastEvent, JournalCast, JournalEntry, JournalFigure, JournalServiceWhat, RollEvent, SayRequest } from '../shared/protocol.ts';
+import type { CastEvent, JournalCast, JournalEntry, JournalFigure, JournalServiceWhat, RollEvent, SayRequest, ShownPicture } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import { castFor } from './casts.ts';
 import type { LiveCast } from './casts.ts';
@@ -41,7 +41,13 @@ export type JournalRecord =
   | { kind: 'cast'; n: number; gm: Line<'cast'>; players: Line<'cast'> | null; own?: Record<string, Line<'cast'>> }
   | { kind: 'round'; n: number; entry: Line<'round'> }
   | { kind: 'say'; n: number; entry: Line<'say'>; sender: Actor }
+  /** `entry` as the GM gets it, `to` among it. */
+  | { kind: 'picture'; n: number; entry: Line<'picture'> & { to: string[] | null } }
   | { kind: 'service'; n: number; entry: Line<'service'> };
+
+/** Whether a picture shown to these names (null: everyone) is for this actor. The GM has his own line. */
+export const pictureFor = (a: Actor, to: string[] | null): boolean =>
+  to === null || (a.role === 'player' && to.some((name) => nameKey(name) === a.key));
 
 /**
  * What `v` gets of a line, or null: the one rule of the journal, for every line, live or replayed, the event `roll`
@@ -53,6 +59,7 @@ export type JournalRecord =
  *   version, one that touches the GM's fog drawn by hand goes to the owners of its figurines alone (`own`).
  * - A round: everyone.
  * - A message: to all, everyone; to the GM, the GM's screens and the sender's own.
+ * - A picture: the GM, and those he showed it to, without the names of the others.
  * - A service line: a GM screen that shows them.
  * A watcher is a player without a name and without characters. Fog adds its reasons here and nowhere else: a cast
  * whose caster and area the viewer's characters do not see, a roll of an NPC they do not see.
@@ -79,6 +86,12 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
       if (r.entry.to === 'all' || a.role === 'gm') return r.entry;
       const s = r.sender;
       return s.role === 'player' && a.role === 'player' && a.key === s.key ? r.entry : null;
+    }
+    case 'picture': {
+      if (a.role === 'gm') return r.entry;
+      if (!pictureFor(a, r.entry.to)) return null;
+      const { to: _to, ...line } = r.entry;
+      return line;
     }
     case 'service':
       return a.role === 'gm' && v.service ? r.entry : null;
@@ -193,6 +206,8 @@ export interface Journal {
   cast(c: LiveCast, name: (token: Id) => string): void;
   /** A message from `s`; returns the id of its line. */
   say(s: TableSocket, req: SayRequest): string;
+  /** A picture the GM showed: to these names, or to everyone. */
+  picture(p: Pick<ShownPicture, 'asset' | 'title'>, to: string[] | null): void;
   /** A line of the chronicle: a fight's start, round or end, or a service line. Every other kind is passed over. */
   line(body: ChronicleBody, by: Actor | null): void;
   /** The lines `s` may know, oldest first: of each kind kept, at most the cap. */
@@ -215,13 +230,13 @@ export function createJournal(o: {
 }): Journal {
   const cap = o.cap ?? LIMITS.journalHistory;
   /**
-   * Three rings: rolls, casts and rounds; messages; the GM's service lines. Neither a flood of moves nor a talkative
+   * Three rings: rolls, casts and rounds; messages and pictures; the GM's service lines. Neither a flood of moves nor a talkative
    * player can push a roll out of the history.
    */
   const main: JournalRecord[] = [];
   const messages: JournalRecord[] = [];
   const service: JournalRecord[] = [];
-  const ringOf = (r: JournalRecord) => (r.kind === 'service' ? service : r.kind === 'say' ? messages : main);
+  const ringOf = (r: JournalRecord) => (r.kind === 'service' ? service : r.kind === 'say' || r.kind === 'picture' ? messages : main);
   const serviceOn = new WeakSet<TableSocket>();
   let n = 0;
   let sendFailed = false;
@@ -306,6 +321,10 @@ export function createJournal(o: {
         sender: { ...a },
       });
       return h.id;
+    },
+
+    picture(p, to) {
+      add({ kind: 'picture', n: next(), entry: { ...head(), kind: 'picture', asset: p.asset, title: p.title, to } });
     },
 
     line(body, by) {

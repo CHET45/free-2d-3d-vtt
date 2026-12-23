@@ -2,7 +2,7 @@
 // the same types the server writes.
 
 import type { MaskOp } from './mask.ts';
-import type { Id, Vec3 } from './model.ts';
+import type { AssetId, Id, Vec3 } from './model.ts';
 import type { RollFrom, RollVis } from './protocol.ts';
 import type { RollPart } from './dice.ts';
 import type { Actor } from './view.ts';
@@ -118,6 +118,8 @@ export type ChronicleBody =
   | { kind: 'object:state'; id: Id; name: string; from: string | null; to: string }
   /** A message of the journal (a later task wires it). */
   | { kind: 'message'; to: 'all' | 'gm'; text: string }
+  /** A picture the GM showed; `to`: the names, null for everyone. */
+  | { kind: 'picture'; asset: AssetId; title: string; to: string[] | null }
   /**
    * A change of the GM's fog drawn by hand (shared/mask.ts), as every screen got it. A recording that starts on a scene
    * with fog writes it after the `snapshot` line as a `fill` and an `add` per action.

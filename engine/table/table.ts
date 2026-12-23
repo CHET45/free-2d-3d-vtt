@@ -41,6 +41,7 @@ import { createRolls, type TableRolls } from './rolls.ts';
 import { createBar, type TableBar } from './bar.ts';
 import { mountDiceTray } from './ui/dice-tray.ts';
 import { mountRollToasts } from './ui/roll-toast.ts';
+import { mountShownPicture, type PictureView } from './ui/shown-picture.ts';
 
 /** The sheet's tabs: «Персонаж», «О себе», «Вид». */
 export type SheetTab = 'main' | 'bio' | 'look' | 'gm';
@@ -150,6 +151,8 @@ export interface Table<C extends TableHost = TableHost> {
   upload(file: Blob, kind: 'image' | 'model', maxSide?: number): Promise<UploadResult>;
   /** This viewer's journal as the server sends it: rolls, casts, rounds, messages; for the GM also the service lines he asks for. */
   readonly journal: JournalFeed;
+  /** The picture the GM shows, over the page; a line of the journal opens it again. */
+  readonly picture: PictureView;
   /** Every roll of this page goes through here: the tray «Кубики», the rows of the sheet, the cells of the bottom panel. */
   readonly rolls: TableRolls;
   /** The cells of the bottom panel as edits: put a quick action there (the picker, «на панель», ⊕), take it off, swap two. */
@@ -358,6 +361,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     upload: o.upload ?? upload,
     assetUrl: o.assetUrl ?? assetUrl,
     journal,
+    picture: mountShownPicture(wire, o.assetUrl ?? assetUrl),
     rolls: createRolls({ wire, store, role: o.role, prefs: storage(() => localStorage), toast: (text) => o.toast(text) }),
     bar: createBar({ store, grid: shell.grid, toast: (text) => o.toast(text) }),
     slots: {},

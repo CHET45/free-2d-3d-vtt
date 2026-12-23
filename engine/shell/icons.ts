@@ -26,6 +26,7 @@ const SYMBOLS = {
   grid: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>',
   wall: '<path d="M19 3v18M19 7l2-2M19 12l2-2M19 17l2-2M3 12h11M10 8l4 4-4 4"/>',
   pencil: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',
+  picture: '<path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 2.5-2.5L20 17"/><circle cx="15.5" cy="9" r="1.4"/>',
   fog: '<path d="M7 16a4 4 0 0 1-.4-8A6 6 0 0 1 18 9a3.5 3.5 0 0 1 0 7z"/><path d="M4 20h16M8 23h8"/>',
 } as const;
 

@@ -8,7 +8,7 @@ import { textTag } from './ids.ts';
 import type { Issue, IssueCode, Result } from './issue.ts';
 import { LIMITS } from './limits.ts';
 import { defaultCharacter, defaultSettings } from './model.ts';
-import type { Look } from './model.ts';
+import type { AssetId, Look } from './model.ts';
 import type { Requests } from './protocol.ts';
 import { mulberry32 } from './rng.ts';
 import { printAbility, printCharacter, printSettings, printTable } from './stable-json.ts';
@@ -791,6 +791,8 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'roll:landed': { id: 'k3v9q0x7m2ab' },
   'chronicle:places': { places: [{ name: 'Колодец', p: [1, 0, -2.5] }, { name: 'Двор', p: [0, 0, 0] }] },
   'say': { text: 'Я открываю дверь', to: 'gm' },
+  'picture:show': { asset: `${'a1'.repeat(10)}.webp` as AssetId, title: 'Письмо', to: ['Катя'] },
+  'picture:hide': {},
   'journal:service': { on: true },
   'sight:check': { hash: '0123456789abcdef', build: 'fedcba9876543210' },
   'sight:put': { data: Uint8Array.from([1, 2, 3]), build: '' },
@@ -862,6 +864,9 @@ test('say: one cleaned line of 1..LIMITS.sayText characters, to all or to the GM
   readBad('say', { text: 'x', to: 'Катя' }, '/to', 'format');
   readBad('say', { text: 'x' }, '/to', 'missing');
   readBad('journal:service', { on: 'yes' }, '/on', 'type');
+  readBad('picture:show', { ...VALID['picture:show'], asset: `${'a1'.repeat(10)}.glb` }, '/asset', 'format');
+  readBad('picture:show', { ...VALID['picture:show'], asset: '../players.json' }, '/asset', 'format');
+  readBad('picture:show', { ...VALID['picture:show'], to: [] }, '/to', 'count');
 });
 
 test('sight: a hash of sixteen hex digits; a build id of sixteen or none; bytes as binary, at least one, at most the cap; why a drop', () => {

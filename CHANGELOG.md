@@ -15,6 +15,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - A player who waits for «Пустить» is no longer pushed out by a crowd of nameless spectators.
 - The game master takes several figurines of a flat map at once (Shift+click, or a frame with Shift): moves, hides, hurts,
   heals or removes them together.
+- The game master shows the players a picture, all of them or some («Инструменты» → «Показать картинку»); it stays in
+  their log.
 - Without a terminal the start asks no question and takes the scene played last.
 
 ## 0.1.0

@@ -108,6 +108,8 @@ export const LIMITS = {
   sheetOps: 200,
   /** The longest message of the journal, one line. */
   sayText: 500,
+  /** The words under a picture the GM shows. */
+  pictureTitle: 200,
   /**
    * Lines of the journal the server keeps of each kind: rolls, casts and rounds; messages; the GM's service lines. A page
    * gets on connect those of them it may see: a player at most twice this, a GM showing service lines three times.

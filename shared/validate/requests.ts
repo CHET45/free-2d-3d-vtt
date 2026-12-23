@@ -3,7 +3,7 @@
 import { asString, isPlainObject } from '../checkers.ts';
 import type { SchemaHooks } from '../hooks.ts';
 import { LANG_IDS } from '../i18n.ts';
-import { joinName } from '../ids.ts';
+import { assetKind, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { Id } from '../model.ts';
@@ -206,6 +206,12 @@ export function createReaders(hooks: SchemaHooks): Readers {
     }),
     // one line: spaces and line breaks fold into single spaces
     'say': request<Req<'say'>>({ text: { read: text(LIMITS.sayText, { min: 1 }) }, to: { read: oneOf('all', 'gm') } }),
+    'picture:show': request<Req<'picture:show'>>({
+      asset: { read: (v, path, out) => (isAssetId(v) && assetKind(v) === 'image' ? v : refuse(out, path, 'format', 'ожидалась картинка кампании')) },
+      title: { read: text(LIMITS.pictureTitle) },
+      to: { read: nullable(listOf(playerName, { min: 1, max: LIMITS.sockets })) },
+    }),
+    'picture:hide': request<Req<'picture:hide'>>({}),
     'journal:service': request<Req<'journal:service'>>({ on: { read: flag } }),
     'sight:check': request<Req<'sight:check'>>({ hash: { read: tag('хэш геометрии обзора') }, build: { read: buildId } }),
     'sight:put': request<Req<'sight:put'>>({ data: { read: bytes(LIMITS.sight.bytes) }, build: { read: buildId } }),

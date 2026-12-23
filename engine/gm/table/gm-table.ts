@@ -16,6 +16,7 @@ import { mountProblems } from './problems.ts';
 import { defectsTab } from './defects-tab.ts';
 import { mountServerLog } from './server-log.ts';
 import { mountPictures, pictureChoice } from './pictures.ts';
+import { mountShowPicture } from './show-picture.ts';
 import { mountStorage } from './storage.ts';
 import { mountWorkshopDesk } from './workshop-desk.ts';
 import { gmSheetExtra } from './sheet-gm.ts';
@@ -92,6 +93,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   o.fog?.(fog, table);
 
   table.slots.choosePicture = pictureChoice(table);
+  mountShowPicture(table);
   table.slots.vitalsChip = gmVitalsChip(table);
   table.slots.figurineRows = gmFigurineRows(table);
   table.slots.sheetExtra = gmSheetExtra(table);

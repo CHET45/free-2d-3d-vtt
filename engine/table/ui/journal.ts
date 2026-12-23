@@ -13,6 +13,7 @@
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { t } from '../../../shared/i18n.ts';
+import { assetUrl } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { SayTo } from '../../../shared/protocol.ts';
 import type { DockTab } from '../../shell/dock.ts';
@@ -82,6 +83,10 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab): Vie
     }
     if (b.type === 'cast') {
       return html`<span class="txt"><span class="glyph" style=${`color:${b.glyphColor}`}>${b.glyph}</span> ${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}`;
+    }
+    if (b.type === 'picture') {
+      return html`<button type="button" class="jr-pic" title=${t('Открыть картинку')} @click=${() => table.picture.open(b)}><img src=${(table.assetUrl ?? assetUrl)(b.asset)} alt=${b.title || t('Картинка')} loading="lazy" decoding="async"></button>
+        ${b.title ? html`<span class="txt">${b.title}</span>` : nothing}${b.note ? html`<small class="mut">${b.note}</small>` : nothing}`;
     }
     return html`<span class="txt">${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}`;
   }

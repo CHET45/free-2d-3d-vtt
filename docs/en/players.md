@@ -21,6 +21,9 @@ right one moves, the wheel zooms. The key `Home` shows everything again.
 **Dice.** The die button opens a tray: d4 to d100, or a formula such as `2d6+3`. Below it you choose who sees the roll:
 everyone, the game master, or only you.
 
+**A picture from the game master** opens over the table. Click it to see it in full size, press “Close” or `Esc` to put it
+away. It stays in the log, so you can open it again.
+
 **Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
 plays the animation for everybody but does not count damage; you and the game master do.
 

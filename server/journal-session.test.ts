@@ -91,6 +91,8 @@ function said(e: JournalEntry): string {
       return `round ${e.phase} ${e.round}`;
     case 'say':
       return `say ${e.to} ${e.by || 'ГМ'}: ${e.text}`;
+    case 'picture':
+      return `picture ${e.title}${e.to === undefined ? '' : ` → ${e.to?.join(',') ?? 'все'}`}`;
     case 'service':
       return `service ${e.what}`;
   }
@@ -312,6 +314,37 @@ describe('the journal per viewer over real sockets', () => {
       gm.close();
       p1.close();
       await t.close();
+    }
+  });
+
+  test('a picture goes to those the GM shows it to, stays in their journals and names the others to nobody but him', async () => {
+    const r = await room();
+    const asset = `${'a1'.repeat(10)}.webp`;
+    fs.mkdirSync(path.join(r.dir, 'assets'), { recursive: true });
+    fs.copyFileSync(path.join(import.meta.dirname, '..', 'scenes', 'example-2d', 'map.webp'), path.join(r.dir, 'assets', asset));
+    await r.t.close();
+    r.t = await startTable({ campaignDir: r.dir, clock: r.clock.now, timers: r.timers });
+    try {
+      const gm = await join(r, 'gm');
+      const p1 = await join(r, 'Мио');
+      const p2 = await join(r, 'Катя');
+      const watcher = await join(r, 'watcher');
+      assert.deepEqual((await ok(r, gm, 'picture:show', { asset, title: 'Письмо', to: ['мио'] })).screens, 1);
+      assert.deepEqual((await ok(r, gm, 'picture:show', { asset, title: '', to: null })).screens, 3);
+      await ok(r, gm, 'picture:hide', {});
+      assert.deepEqual(await gm.request('picture:show', { asset: `${'b2'.repeat(10)}.webp`, title: '', to: null }), { ok: false, code: 'not-found' });
+      assert.deepEqual(await p1.request('picture:show', { asset, title: '', to: null }), { ok: false, code: 'forbidden' });
+      await Promise.all([gm.sync(), p1.sync(), p2.sync(), watcher.sync()]);
+      const got = (c: TestClient) => c.all('picture').map(([p]) => (p as { title: string } | null)?.title ?? null);
+      assert.deepEqual([got(p1), got(p2), got(watcher), got(gm)], [['Письмо', '', null], ['', null], ['', null], []]);
+      assert.deepEqual(live(p1), ['picture Письмо', 'picture ']);
+      assert.deepEqual(live(p2), ['picture ']);
+      assert.deepEqual(live(gm), ['picture Письмо → мио', 'picture  → все']);
+      assert.deepEqual(history((await join(r, 'Мио')).snapshot.journal), ['picture Письмо', 'picture ']);
+      assert.deepEqual(history((await join(r, 'Катя')).snapshot.journal), ['picture ']);
+    } finally {
+      for (const c of r.clients) c.close();
+      await r.t.close();
     }
   });
 });

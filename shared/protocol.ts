@@ -18,7 +18,7 @@ import type { CatalogItem } from './objects/traits/jjk/construct.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from './view.ts';
 
 /** Raised whenever a page of the previous version could no longer talk to the server. */
-export const PROTOCOL = 16;
+export const PROTOCOL = 17;
 
 /** What an archive of the workshop would change, before the GM accepts it (server/desk-http.ts). */
 export interface WorkshopLook {
@@ -432,6 +432,9 @@ export interface SayRequest {
   to: SayTo;
 }
 
+/** A picture the GM shows. `title`: his words under it, which the players read; '' for none. */
+export interface ShownPicture { id: Id; asset: AssetId; title: string }
+
 /** A figurine as a line of the journal names it: its label, else its character's name, as the table shows it. */
 export interface JournalFigure { token: Id; name: string }
 
@@ -472,6 +475,8 @@ export type JournalEntry =
   | { id: string; at: number; kind: 'round'; phase: 'start' | 'round' | 'stop'; round: number }
   /** A message. `by`: the player's name; '' for the GM. */
   | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string }
+  /** A picture the GM showed, for those he showed it to. `to`, GM sockets only: their names, null for everyone. */
+  | { id: string; at: number; kind: 'picture'; asset: AssetId; title: string; to?: string[] | null }
   /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on. */
   | { id: string; at: number; kind: 'service'; what: JournalServiceWhat; text: string };
 
@@ -721,6 +726,13 @@ export interface Requests {
   'chronicle:places': { req: { places: ChroniclePlace[] };                           res: {} };
   /** A message of the journal; `id` is its line. */
   'say':            { req: SayRequest;                                               res: { id: string } };
+  /**
+   * GM only: a picture of the campaign over the screens of these players (null: of everybody, watchers too), as the event
+   * `picture`, and a line in the journal of each. `screens`: how many screens got it now.
+   */
+  'picture:show':   { req: { asset: AssetId; title: string; to: string[] | null };   res: { screens: number } };
+  /** GM only: takes it off every screen; the lines of the journal stay. */
+  'picture:hide':   { req: {};                                                       res: {} };
   /**
    * GM only: this screen's journal shows the service lines (marks, moves, sheets, appearances, states) or not. The
    * server answers with `journal:history` for the new choice before the ack. Every connect starts without them.
@@ -979,6 +991,8 @@ export interface ServerEvents {
    * audience, the same moment; the history carries it as a line of kind 'roll'.
    */
   journal(e: JournalEntry): void;
+  /** The GM shows this screen a picture; null: he takes it off. */
+  picture(p: ShownPicture | null): void;
   /**
    * The newest lines of this socket's journal, as `Snapshot.journal`, after a rename and after `journal:service`. It
    * replaces what the page holds.

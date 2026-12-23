@@ -6,7 +6,7 @@
 import type { RollPart } from '../../../shared/dice.ts';
 import { DEFAULT_COLOR, isHexColor } from '../../../shared/figure.ts';
 import { nameKey } from '../../../shared/ids.ts';
-import type { Id } from '../../../shared/model.ts';
+import type { AssetId, Id } from '../../../shared/model.ts';
 import type { JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
 import { formatFeet } from '../../../shared/units.ts';
 import { isCriticalHit } from '../state/rolls.ts';
@@ -33,6 +33,7 @@ export interface LineCtx {
 export type LineBody =
   | { type: 'text'; text: string; note: string | null }
   | { type: 'roll'; total: number; label: string; how: string; critical?: true }
+  | { type: 'picture'; asset: AssetId; title: string; note: string | null }
   | { type: 'cast'; glyph: string; glyphColor: string; text: string; note: string | null };
 
 export type LineView =
@@ -140,6 +141,14 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         mine: own(c, e.by, e.role),
         ...author(c, e.by, e.role),
         body: { type: 'text', text: e.text, note: e.to === 'gm' ? 'только ведущему' : null },
+      };
+    case 'picture':
+      return {
+        id: e.id,
+        kind: 'msg',
+        mine: c.role === 'gm',
+        ...author(c, '', 'gm'),
+        body: { type: 'picture', asset: e.asset, title: e.title, note: e.to ? `видят: ${e.to.join(', ')}` : null },
       };
     case 'roll': {
       const r = e.roll;

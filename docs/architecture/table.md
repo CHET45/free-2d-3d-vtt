@@ -19,6 +19,7 @@ What a page did while its link was down goes out after the next snapshot, under 
 - `ui/hud-buttons.ts` — the buttons of the bottom panel and the menu «Инструменты». A row (`ToolDef`) taken in hand closes the menu; its `options()` stand as a strip over the panel (`.sh-above`) with «Готово». `setting: true` is a switch of the table, not a tool: the menu stays open and the button is not lit
 - `slots.figurineRows` — rows of a figurine's right-click menu (`ui/records.ts`): «Открыть лист» on both pages, the GM's from `gmFigurineRows` of `engine/gm/table/card-gm.ts`
 - `ui/who-sees.ts` is «Кто видит» at the foot of «Инструменты»: `table.whoSees`, whom the page's marks and lines go to (player `all | gm | me`, GM `all | players | me`): one choice for every tool, kept on the page (an older choice, kept per tool, reads as the mark's); senders read `get()` and `onChange`.
+- `ui/shown-picture.ts` is `table.picture`: a picture the GM shows (the event `picture`, null takes it off) over the page; the journal's line of kind `picture` opens it again
 - So far a player's mark not set to «Все» stays on his page (`engine/net/player.ts`).
 
 ## `engine/net/`

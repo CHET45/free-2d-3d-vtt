@@ -97,6 +97,9 @@ What the Russian labels mean, by where they stand. The player's entry, menu, dic
 |---|---|
 | «Объекты» | Things and zones |
 | «Картинка» | A thing with a picture |
+| «Показать картинку» (in the tools) | Show a picture on the players' screens |
+| «Подпись, её прочтут игроки» | Words under it, the players read them |
+| «Убрать с экранов игроков» | Take it off the players' screens |
 | «Быстрый объект» | Quick thing |
 | «Быстрая зона» | Quick zone |
 | «Способности» | Abilities |

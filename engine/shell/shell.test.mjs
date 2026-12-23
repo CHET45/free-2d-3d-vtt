@@ -80,7 +80,7 @@ test('the icon sprite is in the hud once, with every symbol of the mockup', asyn
   assert.equal(hud.querySelectorAll('.sh-sprite').length, 1);
   const ids = hud.querySelectorAll('symbol').map((x) => x.getAttribute('id'));
   assert.deepEqual(ids, ICON_IDS.map((id) => `sh-i-${id}`));
-  assert.deepEqual(ICON_IDS, ['dice', 'tools', 'ruler', 'pin', 'sheet', 'book', 'chat', 'x', 'pop', 'float', 'def', 'menu', 'down', 'gm', 'eye', 'figure', 'grid', 'wall', 'pencil', 'fog']);
+  assert.deepEqual(ICON_IDS, ['dice', 'tools', 'ruler', 'pin', 'sheet', 'book', 'chat', 'x', 'pop', 'float', 'def', 'menu', 'down', 'gm', 'eye', 'figure', 'grid', 'wall', 'pencil', 'picture', 'fog']);
   const host = document.createElement('div');
   render(icon('dice'), host);
   assert.equal(host.querySelector('use').getAttribute('href'), '#sh-i-dice');

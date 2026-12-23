@@ -3,6 +3,7 @@
 // are shortened to `gap`. The chronicle is the GM's: `shownTo` and `viewOf` leave out what a player did not see.
 
 import type { ChronicleLine, SnapshotChar, SnapshotToken } from '../../../shared/chronicle.ts';
+import { sameName } from '../../../shared/ids.ts';
 import { applyMaskOp, closesAt, copyMask, emptyMask } from '../../../shared/mask.ts';
 import type { SceneMask } from '../../../shared/mask.ts';
 import type { Id, Vec3 } from '../../../shared/model.ts';
@@ -70,7 +71,7 @@ export interface ReplayOptions {
 /** The kinds the replay plays; everything else (connections, sheets, objects) stays in the chronicle. */
 const PLAYED = new Set([
   'snapshot', 'session', 'scene:switch', 'token:add', 'token:move', 'token:remove', 'token:hide', 'token:label',
-  'vitals', 'cast', 'cast:stop', 'roll', 'message', 'turn:round', 'turn:start', 'turn:stop', 'mask',
+  'vitals', 'cast', 'cast:stop', 'roll', 'message', 'picture', 'turn:round', 'turn:start', 'turn:stop', 'mask',
 ]);
 
 export const DEFAULT_GAP = 3000;
@@ -364,6 +365,8 @@ export function shownTo(e: ReplayEvent, before: ReplayState, v: Viewer | null): 
       return l.vis === 'all' || mine;
     case 'message':
       return l.to === 'all' || mine;
+    case 'picture':
+      return l.to === null || l.to.some((n) => sameName(n, v.name));
     case 'vitals':
       // the numbers of a sheet are its owner's: the GM's and the owner's screens had them
       return v.chars.has(l.char);

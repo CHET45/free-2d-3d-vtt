@@ -112,6 +112,7 @@ export function createPlayer(d: PlayerDeps): Player {
     const time = d.now();
     if (l.kind === 'turn:round') return { id, at: time, kind: 'round', phase: 'round', round: l.round };
     if (l.kind === 'message') return { id, at: time, kind: 'say', by: l.who === 'player' ? l.player ?? '' : '', role: l.who === 'player' ? 'player' : 'gm', to: l.to, text: l.text };
+    if (l.kind === 'picture') return { id, at: time, kind: 'picture', asset: l.asset, title: l.title, ...(viewer === null ? { to: l.to } : {}) };
     if (l.kind === 'cast') {
       const ab = abilities.get(l.ability);
       const seen = (f: { token: Id }) => viewer === null || !(before.tokens.get(f.token)?.hidden ?? false);

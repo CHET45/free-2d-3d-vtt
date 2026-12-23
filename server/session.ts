@@ -43,7 +43,7 @@ import { createFanout, moveFor } from './fanout.ts';
 import { openFog } from './fog.ts';
 import type { Fog } from './fog.ts';
 import type { Fanout } from './fanout.ts';
-import { createJournal } from './journal.ts';
+import { createJournal, pictureFor } from './journal.ts';
 import { openLayouts } from './layouts.ts';
 import type { Layouts } from './layouts.ts';
 import { openLibrary } from './library.ts';
@@ -220,6 +220,8 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'chronicle:places': { roles: GM, rate: 'edit', durable: false },
   'say': { roles: TABLE, rate: 'say', durable: false },
   'journal:service': { roles: GM, rate: 'edit', durable: false },
+  'picture:show': { roles: GM, rate: 'edit', durable: false },
+  'picture:hide': { roles: GM, rate: 'edit', durable: false },
   'sight:check': { roles: GM, rate: 'edit', durable: false },
   'sight:put': { roles: GM, rate: 'edit', durable: false },
   'sight:get': { roles: GM, rate: 'edit', durable: false },
@@ -244,7 +246,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
 const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'session:control', 'players:set', 'player:admit',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
-  'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'say', 'journal:service',
+  'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'say', 'journal:service', 'picture:show', 'picture:hide',
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset',
   // the fog drawn by hand writes its own line, the op as the screens got it
   'mask:set',
@@ -1258,6 +1260,21 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       const id = journal.say(s, req);
       record({ kind: 'message', to: req.to, text: req.text }, s.data.actor);
       return { ok: true, id };
+    },
+    'picture:show': async (s, req) => {
+      if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+      if (assets.get(req.asset) === undefined) return { ok: false, code: 'not-found' };
+      const shown = { id: newId(), asset: req.asset, title: req.title };
+      const seers = players().filter((p) => pictureFor(p.data.actor, req.to));
+      for (const p of seers) p.emit('picture', shown);
+      journal.picture(shown, req.to);
+      record({ kind: 'picture', asset: req.asset, title: req.title, to: req.to }, s.data.actor);
+      return { ok: true, screens: seers.length };
+    },
+    'picture:hide': async (s) => {
+      if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+      for (const p of players()) p.emit('picture', null);
+      return { ok: true };
     },
     'journal:service': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
