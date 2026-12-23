@@ -7,6 +7,7 @@
 // them total cover.
 
 import type { Vec3 } from '../model.ts';
+import { t } from '../i18n.ts';
 
 export type Cover = 'none' | 'half' | 'three' | 'full';
 
@@ -52,8 +53,8 @@ export function coverOf(clear: (a: Vec3, b: Vec3) => boolean, from: CoverBody, t
 
 /** The words over a target; null for no cover. */
 export function coverLabel(c: Cover): string | null {
-  if (c === 'half') return 'укрытие ½ · +2 к Защите';
-  if (c === 'three') return 'укрытие ¾ · +5 к Защите';
-  if (c === 'full') return 'полное укрытие';
+  if (c === 'half') return t('укрытие ½ · +2 к Защите');
+  if (c === 'three') return t('укрытие ¾ · +5 к Защите');
+  if (c === 'full') return t('полное укрытие');
   return null;
 }

@@ -10,11 +10,12 @@ import type { AssetId, Bonus, DiaryEntry, Id, Page, Person, Vis } from '../../..
 import type { SheetOp } from '../../../shared/protocol.ts';
 import { SKILLS } from '../../../shared/sheet.ts';
 import type { MagicWords } from './magic.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** How long after its last quick line an entry is still the session's. */
 export const SESSION_GAP_MS = 12 * 60 * 60 * 1000;
 
-const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const MONTHS = [t('января'), t('февраля'), t('марта'), t('апреля'), t('мая'), t('июня'), t('июля'), t('августа'), t('сентября'), t('октября'), t('ноября'), t('декабря')];
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The local calendar day of a moment: «2026-11-17». */
@@ -37,14 +38,14 @@ export function clockTime(ms: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const sessionWord = (n: number | null) => (n === null ? '' : `Сессия ${n}`);
+const sessionWord = (n: number | null) => (n === null ? '' : t`Сессия ${n}`);
 
 /** «Сессия 4 · 15 ноября»; an own title stands between them. */
 export function entryHead(e: Pick<DiaryEntry, 'session' | 'title' | 'date'>): string {
   const s = sessionWord(e.session);
   const title = e.title.trim();
   const parts = [s, title && title !== s ? title : '', dayLabel(e.date.trim())].filter(Boolean);
-  return parts.length ? parts.join(' · ') : 'Запись без номера';
+  return parts.length ? parts.join(' · ') : t('Запись без номера');
 }
 
 /** The latest entry of the campaign session among those the viewer gets; without a setting, the diary/date fallback. */
@@ -111,7 +112,7 @@ export function personFor(people: readonly Person[], char: Id, name: string, lab
 
 /** The ops of «Записать»: a card with the figurine's name, portrait and character, and the session number. `vis` absent: the server's default. */
 export function personOps(src: { char: Id; name: string; portrait: AssetId | null }, session: number | null, id: Id, vis?: Vis): SheetOp[] {
-  const name = src.name.trim().slice(0, LIMITS.shortText) || 'Без имени';
+  const name = src.name.trim().slice(0, LIMITS.shortText) || t('Без имени');
   const item: Extract<SheetOp, { op: 'add'; list: 'people' }>['item'] = {
     id, name, portrait: src.portrait, char: src.char, who: '', attitude: 'unknown', met: '', session, notes: '', tags: [],
   };
@@ -124,9 +125,9 @@ export function personOps(src: { char: Id; name: string; portrait: AssetId | nul
  * the sheet when «ведущему» reaches them (`owner`: the owner's name, null on a sheet nobody owns).
  */
 export function readersText(vis: Vis, gm: boolean, owner: string | null): string {
-  if (vis === 'party') return 'видят все за столом';
-  if (!gm) return vis === 'me' ? 'видишь только ты' : 'видят ты и ведущий';
-  return vis === 'gm' && owner !== null ? `видят ведущий и владелец (${owner})` : 'видит только ведущий';
+  if (vis === 'party') return t('видят все за столом');
+  if (!gm) return vis === 'me' ? t('видишь только ты') : t('видят ты и ведущий');
+  return vis === 'gm' && owner !== null ? t`видят ведущий и владелец (${owner})` : t('видит только ведущий');
 }
 
 /** The line under a card's name: «Сессия 4, двор таверны. Кто это». */
@@ -144,19 +145,19 @@ export function mentionsOf(diary: readonly DiaryEntry[], name: string): DiaryEnt
 }
 
 const TARGETS: Record<Exclude<Bonus['to'], 'ceDc' | 'ceAttack'>, string> = {
-  defense: 'Защита', hpMax: 'макс. хиты', speed: 'скорость', initiative: 'инициатива', save: 'спасбросок', skill: 'навык',
-  passive: 'пассивная Внимательность', hit: 'попадание',
+  defense: t('Защита'), hpMax: t('макс. хиты'), speed: t('скорость'), initiative: t('инициатива'), save: t('спасбросок'), skill: t('навык'),
+  passive: t('пассивная Внимательность'), hit: t('попадание'),
 };
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 
 /** «Защита +1», «спасбросок ЛОВ +2», «скорость + мод. ЛОВ». */
 export function bonusText(b: Bonus, statLabels: readonly string[], magic: MagicWords): string {
   let target = b.to === 'ceDc' ? magic.dc : b.to === 'ceAttack' ? magic.attackIn : TARGETS[b.to] ?? b.to;
-  if (b.to === 'save' && b.ref !== null) target = `спасбросок ${statLabels[Number(b.ref)] ?? ''}`.trim();
+  if (b.to === 'save' && b.ref !== null) target = t`спасбросок ${statLabels[Number(b.ref)] ?? ''}`.trim();
   if (b.to === 'skill' && b.ref !== null) target = SKILLS.find((s) => s.id === b.ref)?.label ?? target;
   const parts = [target];
   if (b.n !== 0 || b.stat === null) parts.push(signed(b.n));
-  if (b.stat !== null) parts.push(`+ мод. ${statLabels[b.stat] ?? ''}`.trim());
+  if (b.stat !== null) parts.push(t`+ мод. ${statLabels[b.stat] ?? ''}`.trim());
   return parts.join(' ');
 }
 
@@ -193,7 +194,7 @@ export function splitMentions(text: string, names: readonly string[]): MentionPi
 }
 
 /** The page the notes of a version 1 sheet move to (shared/migrate.ts NOTES_PAGE). */
-const NOTES_PAGE = { id: 'notes', title: 'Заметки' } as const;
+const NOTES_PAGE = { id: 'notes', title: t('Заметки') } as const;
 
 /**
  * Text left in the old notes field moved onto the page «Заметки» (ruling M8), never cut: appended after a blank line to

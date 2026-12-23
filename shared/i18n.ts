@@ -27,11 +27,12 @@ export function chooseLang(o: { search?: string; kept?: string | null; page?: st
 const CHOICE = /\{(\d+)\|([^|{}]*)\|([^{}]*)\}/g;
 const SLOT = /\{(\d+)\}/g;
 
+const fill = (text: string, values: readonly unknown[]): string => text
+  .replace(CHOICE, (_, i: string, one: string, many: string) => (Number(values[Number(i)]) === 1 ? one : many))
+  .replace(SLOT, (_, i: string) => String(values[Number(i)] ?? ''));
+
 /** The function `t` over a dictionary; null: every text stays as it is. */
 export function createT(words: () => Readonly<Record<string, string>> | null) {
-  const fill = (text: string, values: readonly unknown[]): string => text
-    .replace(CHOICE, (_, i: string, one: string, many: string) => (Number(values[Number(i)]) === 1 ? one : many))
-    .replace(SLOT, (_, i: string) => String(values[Number(i)] ?? ''));
   return (text: string | TemplateStringsArray, ...values: unknown[]): string => {
     const dict = words();
     const known = (key: string): string | undefined => (dict && Object.hasOwn(dict, key) ? dict[key] : undefined);
@@ -71,6 +72,41 @@ if (here !== kept() && isLang(new URLSearchParams(page.location?.search ?? '').g
 /** The language of this page. */
 export const lang = (): Lang => here;
 export const t = createT(() => words);
+/** For what the server says (`msg` of a refusal): never for a text of the people at the table. */
+export const heard = createHeard(() => words);
+
+/** «больше {0} слагаемых» as it looks filled in: what stands in the places, or null. */
+function valuesIn(key: string, text: string): string[] | null {
+  const parts = key.split(/\{(\d+)\}/);
+  const order = parts.filter((_, i) => i % 2 === 1).map(Number);
+  const found = new RegExp(`^${parts.map((p, i) => (i % 2 ? '(.+?)' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('')}$`, 's').exec(text);
+  if (!found) return null;
+  const values: string[] = [];
+  order.forEach((n, i) => (values[n] = found[i + 1]));
+  return values;
+}
+
+/** The function `heard` over a dictionary: a sentence of the server, which speaks Russian, by the phrase it was made from. */
+export function createHeard(words: () => Readonly<Record<string, string>> | null) {
+  // a phrase with little text of its own («{0}: {1}») would take any sentence for itself
+  const own = (key: string) => key.replace(/\{\d+\}/g, '').replace(/[^А-Яа-яЁё]/g, '').length;
+  let from: unknown = null;
+  let phrases: string[] = [];
+  return (text: string): string => {
+    const dict = words();
+    if (!dict) return text;
+    if (Object.hasOwn(dict, text)) return dict[text];
+    if (from !== dict) {
+      from = dict;
+      phrases = Object.keys(dict).filter((k) => /\{\d+\}/.test(k) && own(k) >= 8).sort((a, b) => own(b) - own(a));
+    }
+    for (const key of phrases) {
+      const values = valuesIn(key, text);
+      if (values) return fill(dict[key], values.map((v) => (Object.hasOwn(dict, v) ? dict[v] : v)));
+    }
+    return text;
+  };
+}
 
 /** Words of a part that is not in every bundle (the GM's, engine/gm/lang/en.ts): before the first text of that part. */
 export function addWords(more: Readonly<Record<string, string>>): void {

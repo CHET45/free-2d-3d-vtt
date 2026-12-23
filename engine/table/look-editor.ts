@@ -16,6 +16,7 @@ import type { VisualStats } from './figure/types.ts';
 import { createLookPreview } from './look-preview.ts';
 import type { LookPreview, PreviewEnv, PreviewStatus } from './look-preview.ts';
 import type { LookEditorHandle, LookEditorOptions } from './table.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** What the token layer adds to the options the sheet passes. */
 export interface LookEditorEnv {
@@ -32,13 +33,13 @@ type Props = Pick<LookEditorOptions, 'look' | 'portrait' | 'name' | 'disabled' |
 /** The sheet hears the look this long after the last edit. */
 const QUIET_MS = 250;
 const SCALE_STEP = 0.05;
-const KINDS: ReadonlyArray<readonly [LookKind, string]> = [['figure', 'Фигурка'], ['standee', 'Картинка'], ['model', 'Модель'], ['rig', 'Риг']];
+const KINDS: ReadonlyArray<readonly [LookKind, string]> = [['figure', t('Фигурка')], ['standee', t('Картинка')], ['model', t('Модель')], ['rig', t('Риг')]];
 /** Kinds the form no longer offers: a look that is one of them keeps its button until it is made the picture. */
 const RETIRED: ReadonlySet<LookKind> = new Set(['figure', 'model']);
-const FRAMES: ReadonlyArray<readonly [StandeeFrame, string]> = [['auto', 'Авто'], ['card', 'Карточка'], ['cutout', 'Вырез']];
-const QUICK_HEIGHTS: ReadonlyArray<readonly [number, string]> = [[1.5, '1,5 м'], [1.7, '1,7 м'], [2, '2 м']];
+const FRAMES: ReadonlyArray<readonly [StandeeFrame, string]> = [['auto', t('Авто')], ['card', t('Карточка')], ['cutout', t('Вырез')]];
+const QUICK_HEIGHTS: ReadonlyArray<readonly [number, string]> = [[1.5, t('1,5 м')], [1.7, t('1,7 м')], [2, t('2 м')]];
 const DEFAULT_STANDEE: StandeeSpec = { frame: 'auto', focus: [0.5, 0.25] };
-const NO_PREVIEW = 'Предпросмотр недоступен на этом устройстве';
+const NO_PREVIEW = t('Предпросмотр недоступен на этом устройстве');
 
 const round = (v: number, decimals: number) => Math.round(v * 10 ** decimals) / 10 ** decimals + 0;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -58,9 +59,10 @@ function plural(n: number, one: string, few: string, many: string): string {
 
 /** The status line of a model that is shown: «18 400 треугольников · 3 части». */
 export function modelStatsLine(s: VisualStats): string {
-  const t = Math.round(s.triangles);
+  const n = Math.round(s.triangles);
   const d = Math.round(s.drawCalls);
-  return `${grouped(t)} ${plural(t, 'треугольник', 'треугольника', 'треугольников')} · ${d} ${plural(d, 'часть', 'части', 'частей')}`;
+  // the forms of a Russian count: a translation chooses its own by the number
+  return t`${grouped(n)} ${plural(n, 'треугольник', 'треугольника', 'треугольников')} · ${d} ${plural(d, 'часть', 'части', 'частей')}`; // lang: as is
 }
 
 export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEditorEnv): LookEditorHandle {
@@ -158,17 +160,17 @@ export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEd
     // the picture always; a rig where the scene has rigs and the user may choose them; a look that is a rig, an assembled
     // figure or a model already keeps its button
     const kinds = KINDS.filter(([kind]) => kind === 'standee' || kind === draft.kind || (kind === 'rig' && rigIds.length > 0));
-    return html`<h3>Вид</h3>
-      <div class="seg le-seg" role="radiogroup" aria-label="Вид">
+    return html`<h3>${t('Вид')}</h3>
+      <div class="seg le-seg" role="radiogroup" aria-label=${t('Вид')}>
         ${kinds.map(([kind, label]) => html`<button class="btn small ${draft.kind === kind ? 'active' : ''}" type="button" role="radio"
           aria-checked=${String(draft.kind === kind)} ?disabled=${off} @click=${() => draft.kind !== kind && edit({ ...draft, kind })}>${label}</button>`)}
       </div>`;
   }
 
   function heightBlock(off: boolean) {
-    return html`<h3>Рост</h3>
+    return html`<h3>${t('Рост')}</h3>
       <div class="le-height-row">
-        <input class="le-range" type="range" aria-label="Рост" min=${String(minScale)} max=${String(maxScale)} step=${String(SCALE_STEP)}
+        <input class="le-range" type="range" aria-label=${t('Рост')} min=${String(minScale)} max=${String(maxScale)} step=${String(SCALE_STEP)}
           .value=${String(draft.scale)} ?disabled=${off} @input=${(e: Event) => setScale(Number((e.currentTarget as HTMLInputElement).value))}>
         <span class="le-height">${formatDistance(lookHeight(draft))}</span>
       </div>
@@ -186,25 +188,25 @@ export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEd
     const source = draft.image ?? props.portrait;
     const s = standee();
     return html`${source === null
-        ? html`<p class="hint">Картинки нет: на подставке будет карточка с монограммой имени.</p>`
-        : html`<button class="le-pic" type="button" title="Нажмите на лицо: оно останется в кадре" ?disabled=${off} @click=${setFocus}>
-            <img src=${url(source)} alt="Картинка фигурки" draggable="false">
+        ? html`<p class="hint">${t('Картинки нет: на подставке будет карточка с монограммой имени.')}</p>`
+        : html`<button class="le-pic" type="button" title=${t('Нажмите на лицо: оно останется в кадре')} ?disabled=${off} @click=${setFocus}>
+            <img src=${url(source)} alt=${t('Картинка фигурки')} draggable="false">
             <span class="le-cross" style=${`left:${round(s.focus[0] * 100, 1)}%;top:${round(s.focus[1] * 100, 1)}%`}></span>
           </button>`}
       <div class="le-actions">
         <label class="btn small le-file ${off || uploading ? 'off' : ''}">
-          ${uploading ? 'Загружаю…' : 'Загрузить картинку…'}
+          ${uploading ? t('Загружаю…') : t('Загрузить картинку…')}
           <input type="file" data-kind="image" accept="image/png,image/jpeg,image/webp" hidden ?disabled=${off || uploading}
             @change=${(e: Event) => {
               const file = fileOf(e);
               if (file) void uploadImage(file);
             }}>
         </label>
-        <button class="btn small" type="button" ?disabled=${off || draft.image === null} @click=${() => edit({ ...draft, image: null })}>Как портрет</button>
+        <button class="btn small" type="button" ?disabled=${off || draft.image === null} @click=${() => edit({ ...draft, image: null })}>${t('Как портрет')}</button>
       </div>
       ${imageError ? html`<p class="le-error" role="alert">${imageError}</p>` : nothing}
-      <h3>Рамка</h3>
-      <div class="seg le-seg" role="radiogroup" aria-label="Рамка">
+      <h3>${t('Рамка')}</h3>
+      <div class="seg le-seg" role="radiogroup" aria-label=${t('Рамка')}>
         ${FRAMES.map(([frame, label]) => html`<button class="btn small ${s.frame === frame ? 'active' : ''}" type="button" role="radio"
           aria-checked=${String(s.frame === frame)} ?disabled=${off}
           @click=${() => s.frame !== frame && edit({ ...draft, standee: { frame, focus: [s.focus[0], s.focus[1]] } })}>${label}</button>`)}
@@ -213,22 +215,22 @@ export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEd
 
   /** A look of a kind the form no longer offers: what it is, and the way to the picture. */
   function retiredBlock(off: boolean) {
-    const what = draft.kind === 'model' ? 'Сейчас фигурка — 3D-модель.' : 'Сейчас фигурка собрана из деталей.';
-    return html`<p class="hint">${what} Фигурка персонажа — его картинка.</p>
+    const what = draft.kind === 'model' ? t('Сейчас фигурка — 3D-модель.') : t('Сейчас фигурка собрана из деталей.');
+    return html`<p class="hint">${t`${what} Фигурка персонажа — его картинка.`}</p>
       <div class="le-actions">
-        <button class="btn small" type="button" ?disabled=${off} @click=${() => edit({ ...draft, kind: 'standee' })}>Сделать картинкой</button>
+        <button class="btn small" type="button" ?disabled=${off} @click=${() => edit({ ...draft, kind: 'standee' })}>${t('Сделать картинкой')}</button>
       </div>`;
   }
 
   /** The rigs of the scene: the scene makes them in code, the look only names one. */
   function rigBlock(off: boolean) {
-    if (rigIds.length === 0) return html`<p class="hint">В этой сцене нет ригов: фигурку заменит серая пешка</p>`;
-    return html`<h3>Риг сцены</h3>
-      <div class="seg le-seg" role="radiogroup" aria-label="Риг">
+    if (rigIds.length === 0) return html`<p class="hint">${t('В этой сцене нет ригов: фигурку заменит серая пешка')}</p>`;
+    return html`<h3>${t('Риг сцены')}</h3>
+      <div class="seg le-seg" role="radiogroup" aria-label=${t('Риг')}>
         ${rigIds.map(({ id, label }) => html`<button class="btn small ${draft.rig === id ? 'active' : ''}" type="button" role="radio"
           aria-checked=${String(draft.rig === id)} ?disabled=${off} @click=${() => draft.rig !== id && edit({ ...draft, rig: id })}>${label}</button>`)}
       </div>
-      <p class="hint">Рост рига задаёт сцена</p>`;
+      <p class="hint">${t('Рост рига задаёт сцена')}</p>`;
   }
 
   function template() {

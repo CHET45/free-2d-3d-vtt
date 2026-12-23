@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import ts from 'typescript';
-import { problems, readAll, textsOf, wordsProblems } from './lang.mjs';
+import { phrasesOf, problems, readAll, textsOf, wordsProblems } from './lang.mjs';
 
 const read = (source) => textsOf(ts, source);
 const check = (sources, o = {}) => problems({
@@ -36,6 +36,9 @@ test('a translation whose Russian text has changed is named, unless the server s
   const found = check({ 'engine/a.ts': "t('Войти')" }, { common, spoken: "msg: 'Этой двери больше нет.'" });
   assert.equal(found.length, 1);
   assert.match(found[0], /больше нет: «Старое»/);
+  const said = phrasesOf('fail(`хитов ${v.hp} из ${v.max}, ${n > 1 ? "много" : "мало"}`)');
+  assert.equal(said, '\nхитов {0} из {1}, {2}');
+  assert.deepEqual(check({ 'engine/a.ts': '' }, { common: { 'хитов {0} из {1}, {2}': '{0} of {1}, {2}' }, spoken: said }), []);
 });
 
 test('a word of the GM\'s page alone does not belong in the dictionary the players get', () => {

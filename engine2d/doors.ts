@@ -8,6 +8,7 @@ import type { Table } from '../engine/table/table.ts';
 import { refusalText } from '../engine/table/ui/errors.ts';
 import type { App2d } from './app.ts';
 import type { Sight2d } from './fog/sight.ts';
+import { t } from '../shared/i18n.ts';
 
 /** Under the figurines (100), over the things (90): a bar is thin, what lies in the doorway is picked beside it. */
 const INPUT_ORDER = 95;
@@ -79,8 +80,8 @@ export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: 
       hover(p) {
         const d = at(p.x, p.y);
         if (!d) return null;
-        if (d.gm && !gm) return { tip: 'Дверь: открывает ведущий' };
-        return { tip: d.open ? 'Закрыть дверь' : 'Открыть дверь', cursor: 'pointer' };
+        if (d.gm && !gm) return { tip: t('Дверь: открывает ведущий') };
+        return { tip: d.open ? t('Закрыть дверь') : t('Открыть дверь'), cursor: 'pointer' };
       },
       click(p) {
         const d = at(p.x, p.y);

@@ -7,6 +7,7 @@ import type { PartFoot } from '../shared/objects/blockers.ts';
 import type { BreakStyle } from '../shared/objects/shatter.ts';
 import { cornersOf, partOrder, type BatchPart } from './core/kit.ts';
 import type { BuiltScene, ObjectDef } from './scene.ts';
+import { t } from '../shared/i18n.ts';
 
 export interface RoomSide {
   /** `<room>-wall-<i>`, i as in RoomDef.outline. */
@@ -337,8 +338,8 @@ export function createScenePieces(built: BuiltScene, opts: ScenePiecesOptions = 
     const def: ScenePiece['def'] = e.kind === 'thing' && e.def
       ? { name: e.def.name, note: e.def.note ?? '', solid: e.def.solid ?? true, walk: e.def.walk ?? false }
       : e.kind === 'wall'
-        ? { name: side?.name ?? 'Стена', note: '', solid: true, walk: false }
-        : { name: floor?.name ?? 'Пол', note: '', solid: true, walk: true };
+        ? { name: side?.name ?? t('Стена'), note: '', solid: true, walk: false }
+        : { name: floor?.name ?? t('Пол'), note: '', solid: true, walk: true };
     const frames = side ? side.openings.flatMap((_o, n) => byTag.get(`${key}#f${n}`) ?? []) : [];
     const piece = describe(key, e.kind, def, e.level, own);
     const mech = e.kind === 'thing' && e.def ? mechOfDef(e.def, origin, piece.pivot) : undefined;

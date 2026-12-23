@@ -15,6 +15,7 @@ import type { Tpl } from '../ui/view.ts';
 import { noteView } from './note-view.ts';
 import { playerTraitCards, traitBlocks } from './traits/index.ts';
 import type { TraitCard } from './traits/index.ts';
+import { t } from '../../../shared/i18n.ts';
 
 const PHONE = '(max-width: 760px)';
 /** The dock's tab of the wide card: after «Лист» (0), before «Записи» (10). */
@@ -85,20 +86,20 @@ export function mountObjectCard<C extends TableHost>(
 
   const widen = (id: Id) => {
     if (tab === null) {
-      const t = ctx.ui.shell.dock.addTab({ id: OBJECT_TAB, label: 'Объект', order: OBJECT_TAB_ORDER });
+      const one = ctx.ui.shell.dock.addTab({ id: OBJECT_TAB, label: t('Объект'), order: OBJECT_TAB_ORDER });
       tabHost = document.createElement('div');
       tabHost.className = 'obj-wide-host';
-      t.body.appendChild(tabHost);
-      t.onShow(refresh);
-      t.onHide(refresh);
-      tab = t;
+      one.body.appendChild(tabHost);
+      one.onShow(refresh);
+      one.onHide(refresh);
+      tab = one;
     }
     if (pinned !== null && pinned !== id) pinned = null;
     ctx.ui.shell.dock.show(OBJECT_TAB);
     refresh();
   };
 
-  const kindOf = (s: Subject) => (s.card.kind === 'zone' ? 'Зона' : 'Объект');
+  const kindOf = (s: Subject) => (s.card.kind === 'zone' ? t('Зона') : t('Объект'));
 
   /** What both cards show under the head: state lines, the text, the blocks of the behaviours and the GM's block. */
   const body = (s: Subject, clip: boolean): Tpl => {
@@ -110,7 +111,7 @@ export function mountObjectCard<C extends TableHost>(
       ${c.rounds ? html`<p class="obj-card-line obj-card-rounds">${c.rounds}</p>` : nothing}
       ${c.picture ? html`<img class="obj-card-pic" src=${(table.assetUrl ?? assetUrl)(c.picture)} alt="" draggable="false">` : nothing}
       ${c.note ? noteView(c.note, clip ? 'obj-card-note obj-card-clip' : 'obj-card-note') : nothing}
-      ${c.note && clip && long ? html`<button class="btn obj-card-more" type="button" @click=${unfold}>Ещё</button>` : nothing}
+      ${c.note && clip && long ? html`<button class="btn obj-card-more" type="button" @click=${unfold}>${t('Ещё')}</button>` : nothing}
       ${traitBlocks(cards, s)}
       ${extra ? html`<div class="obj-card-extra">${extra(id)}</div>` : nothing}`;
   };
@@ -132,8 +133,8 @@ export function mountObjectCard<C extends TableHost>(
     return html`<section class="panel obj-card" aria-label=${`${kind}: ${s.card.title}`}>
       <div class="obj-card-head">
         <b class="obj-card-name">${s.card.title}</b>
-        <button class="icon-btn small obj-card-wide" type="button" aria-label="Развернуть" title="Развернуть в доке" @click=${() => widen(s.id)}>⤢</button>
-        <button class="icon-btn small obj-card-close" type="button" aria-label="Закрыть" title="Закрыть" @click=${() => layer.select(null)}>×</button>
+        <button class="icon-btn small obj-card-wide" type="button" aria-label=${t('Развернуть')} title=${t('Развернуть в доке')} @click=${() => widen(s.id)}>⤢</button>
+        <button class="icon-btn small obj-card-close" type="button" aria-label=${t('Закрыть')} title=${t('Закрыть')} @click=${() => layer.select(null)}>×</button>
       </div>
       <span class="obj-card-kind">${kind}</span>
       ${body(s, clip)}
@@ -142,16 +143,16 @@ export function mountObjectCard<C extends TableHost>(
 
   const wideTemplate = (): Tpl => {
     const s = subjectFor(wideId());
-    if (s === null) return html`<p class="obj-wide-empty">Выберите объект на сцене.</p>`;
+    if (s === null) return html`<p class="obj-wide-empty">${t('Выберите объект на сцене.')}</p>`;
     const isPinned = pinned === s.id;
     return html`<section class="obj-wide" aria-label=${`${kindOf(s)}: ${s.card.title}`}>
       <div class="obj-card-head">
         <b class="obj-card-name">${s.card.title}</b>
         <button class=${classMap({ btn: true, 'obj-wide-pin': true, on: isPinned })} type="button" aria-pressed=${isPinned ? 'true' : 'false'}
-          title=${isPinned ? 'Окно снова следует за выбором' : 'Держать окно на этом объекте'} @click=${() => {
+          title=${isPinned ? t('Окно снова следует за выбором') : t('Держать окно на этом объекте')} @click=${() => {
             pinned = isPinned ? null : s.id;
             refresh();
-          }}>${isPinned ? 'Открепить' : 'Закрепить'}</button>
+          }}>${isPinned ? t('Открепить') : t('Закрепить')}</button>
       </div>
       <span class="obj-card-kind">${kindOf(s)}</span>
       ${body(s, false)}

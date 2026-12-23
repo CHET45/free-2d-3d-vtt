@@ -8,6 +8,7 @@
 // Sides are those of a real die (DICE_SIDES); 'd%' is d100. kh/kl keep the n highest or lowest (1 when n is left out).
 
 import { LIMITS } from './limits.ts';
+import { t } from './i18n.ts';
 
 export const DICE_SIDES = [4, 6, 8, 10, 12, 20, 100] as const;
 export type DieSides = (typeof DICE_SIDES)[number];
@@ -35,7 +36,7 @@ const isSides = (n: number): n is DieSides => (DICE_SIDES as readonly number[]).
 const fail = (msg: string): Parsed => ({ ok: false, msg });
 
 export function parseFormula(src: string): Parsed {
-  if (src.length > LIMITS.rollFormula) return fail(`формула длиннее ${LIMITS.rollFormula} символов`);
+  if (src.length > LIMITS.rollFormula) return fail(t`формула длиннее ${LIMITS.rollFormula} символов`);
   const s = src.toLowerCase();
   let i = 0;
   const skip = () => {
@@ -49,7 +50,7 @@ export function parseFormula(src: string): Parsed {
   const terms: Term[] = [];
   let dice = 0;
   skip();
-  if (i === s.length) return fail('пустая формула: например 2d6+3');
+  if (i === s.length) return fail(t('пустая формула: например 2d6+3'));
   let sign: Sign = 1;
   if (s[i] === '+') i++;
   else if (MINUS.has(s[i])) {
@@ -59,44 +60,44 @@ export function parseFormula(src: string): Parsed {
   for (;;) {
     skip();
     const count = number();
-    if (s[i] === 'd' || s[i] === 'к') {
+    if (s[i] === 'd' || s[i] === 'к') { // lang: as is
       i++;
       let sides: number | null;
       if (s[i] === '%') {
         i++;
         sides = 100;
       } else sides = number();
-      if (sides === null) return fail('после «d» нужно число граней: d4, d6, d8, d10, d12, d20 или d100');
-      if (!isSides(sides)) return fail(`кубика d${sides} нет: бывают d4, d6, d8, d10, d12, d20 и d100`);
+      if (sides === null) return fail(t('после «d» нужно число граней: d4, d6, d8, d10, d12, d20 или d100'));
+      if (!isSides(sides)) return fail(t`кубика d${sides} нет: бывают d4, d6, d8, d10, d12, d20 и d100`);
       const n = count ?? 1;
-      if (n < 1) return fail('кубиков должно быть хотя бы 1');
+      if (n < 1) return fail(t('кубиков должно быть хотя бы 1'));
       let keep: Keep | null = null;
       if (s[i] === 'k') {
         const mode = s[i + 1] === 'h' ? 'high' : s[i + 1] === 'l' ? 'low' : null;
-        if (mode === null) return fail('после «k» пишется kh (лучшие) или kl (худшие)');
+        if (mode === null) return fail(t('после «k» пишется kh (лучшие) или kl (худшие)'));
         i += 2;
         const kept = number() ?? 1;
-        if (kept < 1 || kept > n) return fail(`оставить можно от 1 до ${n} кубиков`);
+        if (kept < 1 || kept > n) return fail(t`оставить можно от 1 до ${n} кубиков`);
         keep = { mode, n: kept };
       }
       dice += n;
-      if (dice > LIMITS.rollDice) return fail(`больше ${LIMITS.rollDice} кубиков за один бросок`);
+      if (dice > LIMITS.rollDice) return fail(t`больше ${LIMITS.rollDice} кубиков за один бросок`);
       terms.push({ kind: 'dice', sign, count: n, sides, keep });
     } else if (count !== null) {
-      if (count > LIMITS.rollConst) return fail(`число больше ${LIMITS.rollConst}`);
+      if (count > LIMITS.rollConst) return fail(t`число больше ${LIMITS.rollConst}`);
       terms.push({ kind: 'const', sign, value: count });
     } else {
-      return fail(i < s.length ? `непонятный знак «${src[i]}»` : 'формула обрывается: после знака нужен кубик или число');
+      return fail(i < s.length ? t`непонятный знак «${src[i]}»` : t('формула обрывается: после знака нужен кубик или число'));
     }
-    if (terms.length > LIMITS.rollTerms) return fail(`больше ${LIMITS.rollTerms} слагаемых`);
+    if (terms.length > LIMITS.rollTerms) return fail(t`больше ${LIMITS.rollTerms} слагаемых`);
     skip();
     if (i === s.length) break;
     if (s[i] === '+') sign = 1;
     else if (MINUS.has(s[i])) sign = -1;
-    else return fail(`непонятный знак «${src[i]}»: слагаемые соединяются через + или −`);
+    else return fail(t`непонятный знак «${src[i]}»: слагаемые соединяются через + или −`);
     i++;
   }
-  if (dice === 0) return fail('в формуле нет ни одного кубика');
+  if (dice === 0) return fail(t('в формуле нет ни одного кубика'));
   return { ok: true, formula: { terms } };
 }
 

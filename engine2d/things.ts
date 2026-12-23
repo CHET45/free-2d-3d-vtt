@@ -22,6 +22,7 @@ import { motionRuns } from '../shared/objects/motion.ts';
 import type { ObjectView } from '../shared/view.ts';
 import type { App2d, DrawFrame } from './app.ts';
 import type { TokenLayer2d } from './tokens/layer.ts';
+import { heard, t } from '../shared/i18n.ts';
 
 export interface Things2d {
   selected(): Id | null;
@@ -450,7 +451,7 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
             void store.objectSet({ kind: 'patch', id, set: { p: to } }).then((res) => {
               if (drag === mine) drag = null;
               sync();
-              if (!res.ok) table.toast(res.msg ?? 'Не получилось переставить');
+              if (!res.ok) table.toast(res.msg ? heard(res.msg) : t('Не получилось переставить'));
             });
           },
         };

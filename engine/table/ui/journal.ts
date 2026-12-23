@@ -25,11 +25,11 @@ import './journal.css';
 
 export const JOURNAL_TAB = 'journal';
 export const JOURNAL_LABEL = t('Журнал');
-const SERVICE_ON = 'показать служебное: метки, линейки, перемещения, хиты';
-const SERVICE_OFF = 'скрыть служебное';
-const EMPTY = 'Здесь появятся броски, приёмы и сообщения';
+const SERVICE_ON = t('показать служебное: метки, линейки, перемещения, хиты');
+const SERVICE_OFF = t('скрыть служебное');
+const EMPTY = t('Здесь появятся броски, приёмы и сообщения');
 /** A timeout leaves the outcome unknown: the message may have reached the table. */
-const MAYBE_SENT = 'Сервер не ответил: сообщение могло дойти — проверьте журнал, прежде чем отправить снова';
+const MAYBE_SENT = t('Сервер не ответил: сообщение могло дойти — проверьте журнал, прежде чем отправить снова');
 /** Within this many px of the end, the list counts as read at the bottom and follows new lines. */
 const BOTTOM_PX = 24;
 
@@ -79,7 +79,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab): Vie
     const b = l.body;
     if (b.type === 'roll') {
       return html`<div class=${b.critical ? 'rl rl-critical' : 'rl'}><span class="tot">${b.total}</span><div>${b.critical
-        ? html`<strong class="jr-critical">Критическое попадание · d20: 20</strong>` : nothing}<b>${b.label}</b><small>${b.how}</small></div></div>`;
+        ? html`<strong class="jr-critical">${t('Критическое попадание · d20: 20')}</strong>` : nothing}<b>${b.label}</b><small>${b.how}</small></div></div>`;
     }
     if (b.type === 'cast') {
       return html`<span class="txt"><span class="glyph" style=${`color:${b.glyphColor}`}>${b.glyph}</span> ${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}`;
@@ -104,7 +104,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab): Vie
     const res = await journal.say(text, to);
     sending = false;
     if (!res.ok) {
-      table.toast(res.code === 'timeout' ? MAYBE_SENT : `Не отправлено: ${errorText(res)}`);
+      table.toast(res.code === 'timeout' ? MAYBE_SENT : t`Не отправлено: ${errorText(res)}`);
       return;
     }
     // the field may hold a new draft by now; only the sent text goes
@@ -115,7 +115,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab): Vie
 
   async function toggleService(): Promise<void> {
     const res = await journal.setService(!journal.service());
-    if (!res.ok) table.toast(`Не получилось: ${errorText(res)}`);
+    if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
     refresh();
   }
 
@@ -126,7 +126,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab): Vie
       refresh();
     }}>${label}</button>`;
     return html`<div class="say">
-      <input class="f" type="text" maxlength=${LIMITS.sayText} placeholder="Сообщение. Enter — отправить" aria-label="Сообщение в журнал"
+      <input class="f" type="text" maxlength=${LIMITS.sayText} placeholder=${t('Сообщение. Enter — отправить')} aria-label=${t('Сообщение в журнал')}
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Escape') {
             // leaves the field with the draft kept; the next Escape reaches the table (the dock closes)
@@ -138,7 +138,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab): Vie
           e.preventDefault();
           void send(e.currentTarget as HTMLInputElement);
         }}>
-      <span class="sh-seg" role="group" aria-label="Кому">${choice('all', 'Всем')}${gm ? nothing : choice('gm', 'Ведущему')}</span>
+      <span class="sh-seg" role="group" aria-label=${t('Кому')}>${choice('all', t('Всем'))}${gm ? nothing : choice('gm', t('Ведущему'))}</span>
     </div>`;
   };
 

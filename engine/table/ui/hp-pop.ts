@@ -9,6 +9,7 @@ import { setHp, setHpBoth, setHpTemp } from '../state/edits.ts';
 import { applyDamage, applyHeal, applyTemp } from '../state/panel.ts';
 import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** The popover's width, px (the mockup). */
 export const HP_POP_WIDTH = 330;
@@ -21,7 +22,7 @@ export function readAmount(text: string): number | undefined {
 
 type Act = 'dmg' | 'heal' | 'tmp';
 
-export function openHpPop(table: Pick<Table, 'ctx' | 'store'>, anchor: Element, t: Target): void {
+export function openHpPop(table: Pick<Table, 'ctx' | 'store'>, anchor: Element, target: Target): void {
   const { store } = table;
   const pop = table.ctx.ui.shell.pop;
   let input: HTMLInputElement | null = null;
@@ -34,17 +35,17 @@ export function openHpPop(table: Pick<Table, 'ctx' | 'store'>, anchor: Element, 
       return;
     }
     // the values of this moment, not of the opening
-    const now = store.hpOf(t);
+    const now = store.hpOf(target);
     if (now) {
       if (act === 'dmg') {
         const next = applyDamage(now, n);
-        if (next.hp !== now.hp || next.hpTemp !== now.hpTemp) store.patchVitals(t, setHpBoth(next.hp, next.hpTemp));
+        if (next.hp !== now.hp || next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpBoth(next.hp, next.hpTemp));
       } else if (act === 'heal') {
         const next = applyHeal(now, n);
-        if (next.hp !== now.hp) store.patchVitals(t, setHp(next.hp));
+        if (next.hp !== now.hp) store.patchVitals(target, setHp(next.hp));
       } else {
         const next = applyTemp(n);
-        if (next.hpTemp !== now.hpTemp) store.patchVitals(t, setHpTemp(next.hpTemp));
+        if (next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpTemp(next.hpTemp));
       }
     }
     pop.close();
@@ -54,13 +55,13 @@ export function openHpPop(table: Pick<Table, 'ctx' | 'store'>, anchor: Element, 
   };
   pop.open(anchor, () => html`<div class="hpop">
     <div class="hpop-row">
-      <input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label="Сколько хитов" ${ref(bind)}
+      <input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label=${t('Сколько хитов')} ${ref(bind)}
         @input=${(e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid')}>
-      <button class="sh-btn" type="button" @click=${() => run('dmg')}>Нанести урон</button>
-      <button class="sh-btn" type="button" @click=${() => run('heal')}>Вылечить</button>
+      <button class="sh-btn" type="button" @click=${() => run('dmg')}>${t('Нанести урон')}</button>
+      <button class="sh-btn" type="button" @click=${() => run('heal')}>${t('Вылечить')}</button>
     </div>
-    <div class="hpop-row"><button class="sh-btn hpop-wide" type="button" @click=${() => run('tmp')}>Дать временные хиты (заменяют прежние)</button></div>
-    <div class="hpop-note">Урон сначала снимает временные хиты. Число вводишь ты, стол сам ничего не снимает.</div>
-  </div>`, { label: 'Урон, лечение, временные хиты', width: HP_POP_WIDTH });
+    <div class="hpop-row"><button class="sh-btn hpop-wide" type="button" @click=${() => run('tmp')}>${t('Дать временные хиты (заменяют прежние)')}</button></div>
+    <div class="hpop-note">${t('Урон сначала снимает временные хиты. Число вводишь ты, стол сам ничего не снимает.')}</div>
+  </div>`, { label: t('Урон, лечение, временные хиты'), width: HP_POP_WIDTH });
   (input as HTMLInputElement | null)?.focus();
 }

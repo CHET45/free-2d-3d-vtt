@@ -9,6 +9,7 @@ import type { Fail } from './state/outbox.ts';
 import { readVis, requestOf, type Adv, type RollChar, type RollMods, type RollSpec } from './state/rolls.ts';
 import type { TableStore, Wire } from './state/store.ts';
 import { errorText } from './ui/errors.ts';
+import { t } from '../../shared/i18n.ts';
 
 export type RollAck = ({ ok: true; id: Id; t0: number; until: number }) | Fail;
 
@@ -77,7 +78,7 @@ export function createRolls(o: {
     if (adv !== null) setNext(null);
     const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', requestOf(spec, held, vis));
     if (!res.ok && adv !== null) setNext(adv);
-    if (!res.ok) o.toast(`Бросок не удался: ${errorText(res)}`);
+    if (!res.ok) o.toast(t`Бросок не удался: ${errorText(res)}`);
     return res;
   }
 

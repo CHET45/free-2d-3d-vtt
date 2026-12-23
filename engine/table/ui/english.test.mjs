@@ -39,3 +39,20 @@ test('the menu shows the languages; another one is kept and the page starts anew
   assert.equal(localStorage.getItem('dnd3d:lang'), 'ru');
   assert.deepEqual(location.gone, ['http://table.test/?lang=ru']);
 });
+
+test('the addends of a number, which the server names in Russian, are in English; a name people gave stays', async () => {
+  const { partLabel } = await import('../../../shared/sheet-calc.ts');
+  const { calcTitle } = await import('./sheet-sections.ts');
+  assert.equal(partLabel({ label: 'Бонус мастерства ×2', n: 4 }), 'Proficiency bonus ×2');
+  assert.equal(partLabel({ label: 'Сила', n: 0, note: 'надет' }), 'Сила', 'an item of that name');
+  assert.equal(calcTitle('Bonus', { value: 2, override: null, parts: [{ label: 'Уровень 3', n: 2 }] }), 'Bonus 2 = Level 3 2');
+  assert.equal(calcTitle('Defense', { value: 13, override: null, parts: [{ label: 'База', n: 10, base: true }, { label: 'Ловкость', n: 1 }, { label: 'Щит Юлия', n: 2, note: 'в руках' }] }),
+    'Defense 13 = Base 10 Dexterity +1 Щит Юлия +2');
+});
+
+test('a refusal of the server with numbers in it and a length are in English', async () => {
+  const { formatFeet, formatFeetChip } = await import('../../../shared/units.ts');
+  assert.equal(errorText({ code: 'bad-input', msg: 'можно потратить от 1 до 5' }), `${errorText({ code: 'bad-input' })}: you can spend from 1 to 5`);
+  assert.equal(formatFeet(30), '30 ft (9.1 m)');
+  assert.equal(formatFeetChip(7.5), '7.5 ft · 2.3 m');
+});

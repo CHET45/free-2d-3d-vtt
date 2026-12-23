@@ -11,7 +11,7 @@ import {
   defaultBar, defaultDice, defaultRecords, type Bonus, type BonusTarget, type FeatureSource, type FeatureWhen, type Id,
 } from '../../../shared/model.ts';
 import { overrideRange, SKILLS } from '../../../shared/sheet.ts';
-import { sheetCalc, STAT_NAMES, type CalcNum, type SheetCalc } from '../../../shared/sheet-calc.ts';
+import { partLabel, sheetCalc, STAT_NAMES, type CalcNum, type SheetCalc } from '../../../shared/sheet-calc.ts';
 import type { CharGm, CharSheet } from '../../../shared/view.ts';
 import { orderList, setOverride } from '../state/edits.ts';
 import type { MagicWords } from '../state/magic.ts';
@@ -20,6 +20,7 @@ import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
 import { calcBreakdown, DEF_POP_PADDING, DEF_POP_WIDTH } from './def-pop.ts';
 import type { Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export type SheetChar = CharSheet | CharGm;
 export type Access = 'full' | 'vitals' | 'none';
@@ -50,22 +51,22 @@ export interface SectionCtx {
 
 /** The sources of a feature and when it is used, as the sheet writes them (spec «Особенности»). */
 export const FEATURE_SOURCE: ReadonlyArray<readonly [FeatureSource, string]> = [
-  ['class', 'класс'], ['origin', 'происхождение'], ['feat', 'черта'], ['profession', 'профессия'], ['oath', 'клятва'], ['other', 'прочее'],
+  ['class', t('класс')], ['origin', t('происхождение')], ['feat', t('черта')], ['profession', t('профессия')], ['oath', t('клятва')], ['other', t('прочее')],
 ];
 export const FEATURE_WHEN: ReadonlyArray<readonly [FeatureWhen, string]> = [
-  ['passive', 'пассив'], ['action', 'действие'], ['bonus', 'бонусное действие'], ['reaction', 'реакция'],
+  ['passive', t('пассив')], ['action', t('действие')], ['bonus', t('бонусное действие')], ['reaction', t('реакция')],
 ];
 /** What a bonus raises (spec «Бонус»), in the order of the editor. */
 export const bonusTargets = (magic: MagicWords): ReadonlyArray<readonly [BonusTarget, string]> => [
-  ['defense', 'Защита'], ['hpMax', 'Макс. хиты'], ['speed', 'Скорость'], ['initiative', 'Инициатива'], ['save', 'Спасброски'],
-  ['skill', 'Навыки'], ['passive', 'Пасс. Восприятие'], ['ceDc', magic.dc], ['ceAttack', magic.attack], ['hit', 'Попадание'],
+  ['defense', t('Защита')], ['hpMax', t('Макс. хиты')], ['speed', t('Скорость')], ['initiative', t('Инициатива')], ['save', t('Спасброски')],
+  ['skill', t('Навыки')], ['passive', t('Пасс. Восприятие')], ['ceDc', magic.dc], ['ceAttack', magic.attack], ['hit', t('Попадание')],
 ];
 const wordOf = <K extends string>(list: ReadonlyArray<readonly [K, string]>, k: K): string => list.find(([x]) => x === k)?.[1] ?? k;
 export const sourceWord = (s: FeatureSource): string => wordOf(FEATURE_SOURCE, s);
 export const whenWord = (w: FeatureWhen): string => wordOf(FEATURE_WHEN, w);
 
 /** The stats in the genitive, for «мод. Мудрости». */
-const STAT_GEN = ['Силы', 'Ловкости', 'Телосложения', 'Интеллекта', 'Мудрости', 'Харизмы'];
+const STAT_GEN = [t('Силы'), t('Ловкости'), t('Телосложения'), t('Интеллекта'), t('Мудрости'), t('Харизмы')];
 
 /** A modifier as the mockup writes it: «+2», «−1», «+0». */
 export const sg = (n: number): string => (n >= 0 ? `+${n}` : `−${-n}`);
@@ -73,26 +74,26 @@ export const sg = (n: number): string => (n >= 0 ? `+${n}` : `−${-n}`);
 /** What a bonus aims at, with its ref: «Восприятие», «Спасбросок Силы», «Попадание: Удар кулаком», «Защита». */
 export function bonusAim(b: Pick<Bonus, 'to' | 'ref'>, c: Pick<SheetChar, 'customSkills' | 'attacks'>, magic: MagicWords): string {
   if (b.ref !== null) {
-    if (b.to === 'save') return `Спасбросок ${STAT_GEN[Number(b.ref)] ?? ''}`.trim();
+    if (b.to === 'save') return t`Спасбросок ${STAT_GEN[Number(b.ref)] ?? ''}`.trim();
     if (b.to === 'skill') {
-      if (b.ref.startsWith('custom.')) return c.customSkills.find((s) => s.id === b.ref?.slice(7))?.name ?? 'свой навык';
+      if (b.ref.startsWith('custom.')) return c.customSkills.find((s) => s.id === b.ref?.slice(7))?.name ?? t('свой навык');
       return SKILLS.find((s) => s.id === b.ref)?.label ?? b.ref;
     }
-    if (b.to === 'hit') return `Попадание: ${c.attacks.find((a) => a.id === b.ref)?.name ?? 'атака'}`;
+    if (b.to === 'hit') return t`Попадание: ${c.attacks.find((a) => a.id === b.ref)?.name ?? t('атака')}`;
   }
   return wordOf(bonusTargets(magic), b.to);
 }
 
 /** A bonus as a chip of the mockup: «Восприятие +1», «Защита + мод. Ловкости», «Инициатива +1 + мод. Мудрости». */
 export function bonusText(b: Bonus, c: Pick<SheetChar, 'customSkills' | 'attacks'>, magic: MagicWords): string {
-  const stat = b.stat === null ? '' : `мод. ${STAT_GEN[b.stat] ?? ''}`;
+  const stat = b.stat === null ? '' : t`мод. ${STAT_GEN[b.stat] ?? ''}`;
   const value = b.stat === null ? sg(b.n) : b.n === 0 ? `+ ${stat}` : `${sg(b.n)} + ${stat}`;
   return `${bonusAim(b, c, magic)} ${value}`;
 }
 
 /** The buying rule of the table, said for this level. */
 export const wealthRule = (n: number): string =>
-  `Предмет с уровнем цены ${n} и ниже считается купленным, дороже — решает ведущий.`;
+  t`Предмет с уровнем цены ${n} и ниже считается купленным, дороже — решает ведущий.`;
 
 /**
  * The view with every member of version 2 present: a view of an older server (or a test's short one) lacks them; the
@@ -116,21 +117,21 @@ export function v2(c: SheetChar): SheetChar & { calc: SheetCalc } {
  */
 export function foldHead(ui: SheetUi, id: string, title: string, extra: Tpl | typeof nothing = nothing): TemplateResult {
   const folded = ui.folded(id);
-  return html`<h4 data-fold=${id}><button class="sheet-fold" type="button" aria-expanded=${String(!folded)} title=${folded ? 'Развернуть' : 'Свернуть'}
+  return html`<h4 data-fold=${id}><button class="sheet-fold" type="button" aria-expanded=${String(!folded)} title=${folded ? t('Развернуть') : t('Свернуть')}
     @click=${() => ui.fold(id)}>${folded ? html`<span class="sheet-fold-mark" aria-hidden="true">▸</span>` : nothing}${title}</button>${extra}</h4>`;
 }
 
 /** The title of a computed number: what it is made of, «задано вручную» when an override stands. */
 export function calcTitle(title: string, num: CalcNum): string {
-  const parts = num.parts.map((p, i) => (i === 0 || p.base ? `${p.label} ${p.n}` : `${p.label} ${sg(p.n)}`)).join(' ');
+  const parts = num.parts.map((p, i) => (i === 0 || p.base ? `${partLabel(p)} ${p.n}` : `${partLabel(p)} ${sg(p.n)}`)).join(' ');
   const sum = num.parts.reduce((s, p) => s + p.n, 0);
-  if (num.override !== null) return `${title} ${num.value}: задано вручную; по расчёту ${sum}${parts ? ` = ${parts}` : ''}`;
+  if (num.override !== null) return t`${title} ${num.value}: задано вручную; по расчёту ${sum}${parts ? ` = ${parts}` : ''}`;
   return parts ? `${title} ${num.value} = ${parts}` : `${title} ${num.value}`;
 }
 
 /** The mark of a number set by hand (spec: «введённое число закрепляется значком»). */
 export const pinMark = (num: CalcNum): Tpl | typeof nothing =>
-  num.override === null ? nothing : html`<span class="sheet-pin" title="Задано вручную" aria-label="задано вручную">✎</span>`;
+  num.override === null ? nothing : html`<span class="sheet-pin" title=${t('Задано вручную')} aria-label=${t('задано вручную')}>✎</span>`;
 
 /**
  * «Правка»: the popover of a computed number — what it is made of, a field for the number set by hand, «Задать» and
@@ -165,16 +166,16 @@ export function openOverridePop(table: Table, anchor: Element, o: { charId: Id; 
   pop.open(anchor, () => {
     const num = o.num();
     return html`<div class="ovpop">
-      ${num ? calcBreakdown(o.title, num, 'Число можно задать вручную; «По расчёту» вернёт расчёт.') : html`<b>${o.title}</b>`}
+      ${num ? calcBreakdown(o.title, num, t('Число можно задать вручную; «По расчёту» вернёт расчёт.')) : html`<b>${o.title}</b>`}
       ${o.extra ? o.extra() : nothing}
       <div class="npop-row">
-        <input class="inp num npop-in" inputmode="numeric" aria-label=${`${o.title}: вручную`} placeholder=${num ? String(num.parts.reduce((s, p) => s + p.n, 0)) : ''}
+        <input class="inp num npop-in" inputmode="numeric" aria-label=${t`${o.title}: вручную`} placeholder=${num ? String(num.parts.reduce((s, p) => s + p.n, 0)) : ''}
           ${ref(bind)} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && (e.preventDefault(), apply())}>
-        <button class="sh-btn" type="button" @click=${apply}>Задать</button>
-        <button class="sh-btn" type="button" ?disabled=${!num || num.override === null} @click=${() => send(null)}>По расчёту</button>
+        <button class="sh-btn" type="button" @click=${apply}>${t('Задать')}</button>
+        <button class="sh-btn" type="button" ?disabled=${!num || num.override === null} @click=${() => send(null)}>${t('По расчёту')}</button>
       </div>
     </div>`;
-  }, { label: `${o.title}: число вручную`, width: DEF_POP_WIDTH + 30, padding: DEF_POP_PADDING });
+  }, { label: t`${o.title}: число вручную`, width: DEF_POP_WIDTH + 30, padding: DEF_POP_PADDING });
   (input as HTMLInputElement | null)?.focus();
 }
 
@@ -201,10 +202,10 @@ export function download(file: { name: string; text: string }): boolean {
 }
 
 /** «7 из 24»: how many of a list's limit are used. */
-export const ofLimit = (n: number, max: number): string => `${n} из ${max}`;
+export const ofLimit = (n: number, max: number): string => t`${n} из ${max}`;
 
 /** The stats as a select's options: «нет» and the six names. */
-export const statOptions = (selected: number | null, none = 'нет'): Tpl => html`<option value="" ?selected=${selected === null}>${none}</option>${STAT_NAMES.map(
+export const statOptions = (selected: number | null, none = t('нет')): Tpl => html`<option value="" ?selected=${selected === null}>${none}</option>${STAT_NAMES.map(
   (s, i) => html`<option value=${String(i)} ?selected=${selected === i}>${s}</option>`,
 )}`;
 

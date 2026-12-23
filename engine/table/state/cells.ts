@@ -11,6 +11,7 @@ import { SKILLS } from '../../../shared/sheet.ts';
 import type { AbilityView, CharGm, CharSheet } from '../../../shared/view.ts';
 import type { MagicWords } from './magic.ts';
 import { cellRoll, sheetRoll, STAT_OF, type RollChar, type RollSpec } from './rolls.ts';
+import { t } from '../../../shared/i18n.ts';
 
 type Sheet = CharSheet | CharGm;
 
@@ -46,9 +47,9 @@ export interface CellInfo {
 }
 
 const SOURCE: Readonly<Record<FeatureSource, string>> = {
-  class: 'класс', origin: 'происхождение', feat: 'черта', profession: 'профессия', oath: 'клятва', other: 'прочее',
+  class: t('класс'), origin: t('происхождение'), feat: t('черта'), profession: t('профессия'), oath: t('клятва'), other: t('прочее'),
 };
-const WHEN: Readonly<Record<FeatureWhen, string>> = { passive: 'пассив', action: 'действие', bonus: 'бонусное действие', reaction: 'реакция' };
+const WHEN: Readonly<Record<FeatureWhen, string>> = { passive: t('пассив'), action: t('действие'), bonus: t('бонусное действие'), reaction: t('реакция') };
 
 /** A modifier as the mockup writes it: «+2», «−1», «+0». */
 const sg = (n: number): string => (n >= 0 ? `+${n}` : `−${-n}`);
@@ -81,58 +82,58 @@ const missing = (name: string, why: string): CellInfo => ({ ...base(name, '?'), 
 
 /** The glyph and the kind word of a roll of the sheet by its ref. */
 function rollFace(ref: string, d: CellDeps, label: string): { glyph: string; word: string } {
-  if (ref === 'init') return { glyph: 'Иниц', word: 'инициатива' };
-  if (ref === 'ce') return { glyph: d.magic.glyph, word: 'атака' };
+  if (ref === 'init') return { glyph: t('Иниц'), word: t('инициатива') };
+  if (ref === 'ce') return { glyph: d.magic.glyph, word: t('атака') };
   const stat = /^(stat|save)\.([0-5])$/.exec(ref);
   if (stat) {
     const l = d.statLabels[Number(stat[2])] ?? '';
-    return stat[1] === 'stat' ? { glyph: l, word: 'проверка' } : { glyph: `Сп${l}`, word: 'спасбросок' };
+    return stat[1] === 'stat' ? { glyph: l, word: t('проверка') } : { glyph: t`Сп${l}`, word: t('спасбросок') };
   }
-  return { glyph: short(label), word: 'навык' };
+  return { glyph: short(label), word: t('навык') };
 }
 
 export function cellInfo(c: Sheet, cell: BarCell, d: CellDeps): CellInfo {
   switch (cell.kind) {
     case 'technique': {
       const a = c.abilities.includes(cell.id) ? d.ability(cell.id) : undefined;
-      if (!a) return missing('Способность не найдена', 'Способность недоступна');
+      if (!a) return missing(t('Способность не найдена'), t('Способность недоступна'));
       return { ...base(a.name, a.icon.glyph), icon: a.icon, cast: a.id, view: a, desc: a.description };
     }
     case 'item': {
       const item = items(c).find((i) => i.id === cell.id);
-      if (!item) return missing('Предмет не найден', 'Предмета нет в инвентаре');
+      if (!item) return missing(t('Предмет не найден'), t('Предмета нет в инвентаре'));
       const a = item.ability ? d.ability(item.ability) : undefined;
-      if (!item.ability) return missing(item.name, 'У предмета нет способности');
+      if (!item.ability) return missing(item.name, t('У предмета нет способности'));
       // the server sends a player only the abilities assigned to his character; an item's are not here yet
-      if (!a) return missing(item.name, 'Способность предмета пока недоступна');
-      return { ...base(a.name, a.icon.glyph), icon: a.icon, cast: a.id, view: a, desc: a.description, chips: [`предмет: ${item.name}`] };
+      if (!a) return missing(item.name, t('Способность предмета пока недоступна'));
+      return { ...base(a.name, a.icon.glyph), icon: a.icon, cast: a.id, view: a, desc: a.description, chips: [t`предмет: ${item.name}`] };
     }
     case 'attack': {
       const roll = v2(c).calc ? cellRoll(rollChar(c), cell, d.magic) : null;
       const own = v2(c).attacks.find((a) => a.id === cell.id);
       const item = own ? undefined : items(c).find((i) => i.id === cell.id && i.attack);
       const at = own ?? item?.attack;
-      if (!at || !roll || roll.kind !== 'd20') return missing('Атака не найдена', 'Атаки нет в листе');
+      if (!at || !roll || roll.kind !== 'd20') return missing(t('Атака не найдена'), t('Атаки нет в листе'));
       const name = item ? item.name : at.name;
-      const chips = [`попадание ${sg(roll.mod)}`, 'атака', ...(at.range ? [at.range] : []), ...(item ? ['из инвентаря'] : [])];
-      const desc = [at.damage ? `Урон ${at.damage}${at.damage.endsWith('.') ? '' : '.'}` : '', at.note].filter(Boolean).join(' ');
+      const chips = [t`попадание ${sg(roll.mod)}`, t('атака'), ...(at.range ? [at.range] : []), ...(item ? [t('из инвентаря')] : [])];
+      const desc = [at.damage ? t`Урон ${at.damage}${at.damage.endsWith('.') ? '' : '.'}` : '', at.note].filter(Boolean).join(' ');
       return { ...base(name, short(name)), roll, chips, desc };
     }
     case 'feature': {
       const f = v2(c).features.find((x) => x.id === cell.id);
-      if (!f) return missing('Особенность не найдена', 'Особенности нет в листе');
+      if (!f) return missing(t('Особенность не найдена'), t('Особенности нет в листе'));
       return { ...base(f.name, short(f.name)), feature: true, chips: [SOURCE[f.source], WHEN[f.when]], desc: f.text };
     }
     case 'roll': {
       const roll = v2(c).calc ? cellRoll(rollChar(c), cell, d.magic) : null;
-      if (!roll || roll.kind !== 'd20') return missing('Бросок не найден', 'Этого броска нет в листе');
+      if (!roll || roll.kind !== 'd20') return missing(t('Бросок не найден'), t('Этого броска нет в листе'));
       const face = rollFace(cell.roll, d, roll.label);
-      return { ...base(roll.label, face.glyph), roll, chips: [`d20 ${sg(roll.mod)}`, face.word], desc: 'Быстрый бросок с панели.' };
+      return { ...base(roll.label, face.glyph), roll, chips: [`d20 ${sg(roll.mod)}`, face.word], desc: t('Быстрый бросок с панели.') };
     }
     case 'formula': {
       const roll = cellRoll(rollChar(c), cell, d.magic);
       const name = cell.label || cell.formula;
-      return { ...base(name, short(name)), roll, chips: [cell.formula, 'формула'], desc: 'Бросает записанные кубики.' };
+      return { ...base(name, short(name)), roll, chips: [cell.formula, t('формула')], desc: t('Бросает записанные кубики.') };
     }
   }
 }
@@ -165,21 +166,21 @@ export function pickerGroups(c: Sheet, d: CellDeps): PickGroup[] {
   const formulas = lists.sections.flatMap((s) => s.rows).flatMap((r): BarCell[] => (r.kind === 'roll' ? [{ kind: 'formula', formula: r.formula, label: r.label }] : []));
   const groups: PickGroup[] = [
     {
-      title: 'ТЕХНИКИ И СПОСОБНОСТИ ПРЕДМЕТОВ',
+      title: t('ТЕХНИКИ И СПОСОБНОСТИ ПРЕДМЕТОВ'),
       rows: rows([
         ...c.abilities.filter((id) => !gmCast(d.ability(id))).map((id): BarCell => ({ kind: 'technique', id })),
         ...items(c).filter((i) => i.ability).map((i): BarCell => ({ kind: 'item', id: i.id })),
       ]),
     },
     {
-      title: 'АТАКИ',
+      title: t('АТАКИ'),
       rows: rows([
         ...lists.attacks.map((a): BarCell => ({ kind: 'attack', id: a.id })),
         ...items(c).filter((i) => i.attack).map((i): BarCell => ({ kind: 'attack', id: i.id })),
       ]),
     },
-    { title: 'ОСОБЕННОСТИ', rows: rows(lists.features.map((f): BarCell => ({ kind: 'feature', id: f.id }))) },
-    { title: 'БРОСКИ', rows: rows([...refs.map((roll): BarCell => ({ kind: 'roll', roll })), ...formulas]) },
+    { title: t('ОСОБЕННОСТИ'), rows: rows(lists.features.map((f): BarCell => ({ kind: 'feature', id: f.id }))) },
+    { title: t('БРОСКИ'), rows: rows([...refs.map((roll): BarCell => ({ kind: 'roll', roll })), ...formulas]) },
   ];
   return groups.filter((g) => g.rows.length > 0);
 }

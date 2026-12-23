@@ -9,6 +9,7 @@ import { partyList, type PartyEntry } from '../state/select.ts';
 import type { Table } from '../table.ts';
 import { avatar, enterBlock, hpBar } from './parts.ts';
 import { mountView, type Tpl, type View } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Clearance between the column and the top-left block above it, the bottom panel below it. */
 export const PARTY_GAP = 10;
@@ -49,7 +50,7 @@ export function mountParty(host: HTMLElement, table: Table): View {
   let seen = false;
   let count = 0;
   host.setAttribute('role', 'group');
-  host.setAttribute('aria-label', 'Отряд');
+  host.setAttribute('aria-label', t('Отряд'));
 
   /** Place the column in the shell's left region from what stands above and below it now. */
   function fit(): void {
@@ -84,7 +85,7 @@ export function mountParty(host: HTMLElement, table: Table): View {
     if (!e.here || e.token === null) {
       const why = enterBlock(table, e.char);
       return html`<button class="party-m away mine" type="button" aria-label=${read}
-        title=${why ?? `${e.name} — не на сцене. Щёлкните, чтобы выйти`} ?disabled=${why !== null || !store.canEnter(e.char)}
+        title=${why ?? t`${e.name} — не на сцене. Щёлкните, чтобы выйти`} ?disabled=${why !== null || !store.canEnter(e.char)}
         @click=${() => void table.enterScene(e.char)}><span class="party-face">${avatar(c, 40, table.assetUrl)}<span class="plus" aria-hidden="true">+</span>${e.hp ? hpBar(e.hp) : nothing}</span>${nm}</button>`;
     }
     const token = e.token;

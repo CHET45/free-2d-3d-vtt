@@ -34,7 +34,8 @@ opens and closes it. Its sections, top to bottom: «Партия» (party),
 «Фигурки» (figures), «Сцена» (this scene), «Сцены» (all scenes), «Объекты» (things and zones), «Способности» (abilities),
 «Игроки» (players), «Настройки» (settings).
 
-The hints, the menu and the dice speak English once you choose it: the button «⋯» at the bottom right, then «English».
+The sheet, the dice, the menu and the hints speak English once you choose it: the button «⋯» at the bottom right, then
+«English». The console stays Russian for now.
 
 ## 3. Put your own map on the table
 

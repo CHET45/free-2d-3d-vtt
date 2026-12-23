@@ -45,6 +45,6 @@ The first public version.
 - A phone: the camera finds the own figurine, the screen stays lit, a held finger opens a figurine's menu, the next d20
   can be thrown with advantage or disadvantage.
 - Pages in English for a game master's first steps ([docs/en/](docs/en/quick-start.md)).
-- English for the first minutes of a player: the entry, the menu, the dice tray, refusals and hints (`?lang=en`, or the menu
-  «⋯»); the game master chooses the language new players meet.
+- The players' screen in English, all of it: the entry, the sheet, notes, the log, tools, settings and refusals (`?lang=en`,
+  or the menu «⋯»); the game master chooses the language new players meet. The game master's own panels are Russian still.
 - Pages and long messages go compressed; the flat map stays smooth with forty figurines on a weak computer.

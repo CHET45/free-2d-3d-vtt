@@ -7,12 +7,12 @@ export const CE_RESOURCE = 'cursed-energy';
 
 const namedEnergy = (c: Counter): boolean => {
   const k = nameKey(c.name);
-  return k.includes('проклятая энергия') || k === 'пэ' || k.startsWith('пэ ');
+  return k.includes('проклятая энергия') || k === 'пэ' || k.startsWith('пэ ') || k.includes('cursed energy') || k === 'ce';
 };
 
 /**
  * The counter of cursed energy: the one with its resource id, else a counter for no other resource named «Проклятая
- * энергия» or «ПЭ» (a sheet written before the id); null when the sheet has none.
+ * энергия» or «ПЭ» («Cursed energy», «CE») (a sheet written before the id); null when the sheet has none.
  */
 export function energyCounter(counters: readonly Counter[]): Counter | null {
   return counters.find((c) => c.resource === CE_RESOURCE) ?? counters.find((c) => c.resource === undefined && namedEnergy(c)) ?? null;

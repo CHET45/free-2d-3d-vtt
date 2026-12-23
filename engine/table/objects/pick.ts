@@ -6,6 +6,7 @@ import type { Id } from '../../../shared/model.ts';
 import type { FaceHit, ScenePieces } from '../../scene-pieces.ts';
 import type { Batches } from './batch.ts';
 import type { ObjectHit } from './types.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** How much nearer the face of the scene must be than the object to stand in front of it. */
 const FRONT_EPS = 1e-3;
@@ -99,10 +100,10 @@ export interface TipFacts {
 /** «{название}», with the state, the reason of a stand-in and « · скрыт» appended. */
 export function hoverTip(f: TipFacts): string {
   let tip = f.name;
-  if (f.destroyed) tip += ' · разрушено';
-  else if (f.wear > 0) tip += ' · повреждено';
-  if (f.model === 'failed') tip += ' · модель не загрузилась';
-  else if (f.model === 'over') tip += ' · упрощено';
-  if (f.hidden) tip += ' · скрыт';
+  if (f.destroyed) tip += t(' · разрушено');
+  else if (f.wear > 0) tip += t(' · повреждено');
+  if (f.model === 'failed') tip += t(' · модель не загрузилась');
+  else if (f.model === 'over') tip += t(' · упрощено');
+  if (f.hidden) tip += t(' · скрыт');
   return tip;
 }

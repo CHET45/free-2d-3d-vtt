@@ -7,25 +7,26 @@
 import { html, render, type TemplateResult } from 'lit-html';
 import type { KeyValue } from '../shell/prefs.ts';
 import './quality.css';
+import { t } from '../../shared/i18n.ts';
 
 /** Kept in localStorage once the player closed the card. */
 export const NOTICE_KEY = 'dnd3d-no-gpu-notice';
 
-export const NOTICE_TITLE = 'Браузер рисует без видеокарты';
+export const NOTICE_TITLE = t('Браузер рисует без видеокарты');
 
 /** What helps, in the player's words: the switch of Chrome and Edge, the driver, a remote desktop or a virtual machine. */
 export function softwareHelp(): TemplateResult {
   return html`<ul class="sh-nogpu-list">
-    <li>В Chrome или Edge: Настройки → Система → включите «Использовать аппаратное ускорение (при наличии)» и перезапустите браузер.</li>
-    <li>Обновите драйвер видеокарты.</li>
-    <li>В удалённом рабочем столе и в виртуальной машине видеокарты нет: откройте игру прямо на своём компьютере.</li>
+    <li>${t('В Chrome или Edge: Настройки → Система → включите «Использовать аппаратное ускорение (при наличии)» и перезапустите браузер.')}</li>
+    <li>${t('Обновите драйвер видеокарты.')}</li>
+    <li>${t('В удалённом рабочем столе и в виртуальной машине видеокарты нет: откройте игру прямо на своём компьютере.')}</li>
   </ul>`;
 }
 
 /** The line of the panel «Настройки». */
 export function softwareNote(): TemplateResult {
   return html`<div class="sh-q-note sh-q-gov sh-nogpu-note" role="note">
-    <b>${NOTICE_TITLE}</b>, поэтому игра идёт медленно. Из качества графики лучше всего подходит «Минимальное». Что помогает ещё:
+    <b>${NOTICE_TITLE}</b>${t(', поэтому игра идёт медленно. Из качества графики лучше всего подходит «Минимальное». Что помогает ещё:')}
     ${softwareHelp()}
   </div>`;
 }
@@ -59,12 +60,12 @@ export function showSoftwareNotice(kv: KeyValue, parent: HTMLElement = document.
     onClose();
   };
   render(html`
-    <button type="button" class="btn sh-nogpu-x" aria-label="Закрыть" title="Закрыть" @click=${close}>×</button>
+    <button type="button" class="btn sh-nogpu-x" aria-label=${t('Закрыть')} title=${t('Закрыть')} @click=${close}>×</button>
     <div class="sh-nogpu-title">${NOTICE_TITLE}</div>
-    <p class="sh-nogpu-text">Поэтому игра будет идти медленно. Что помогает:</p>
+    <p class="sh-nogpu-text">${t('Поэтому игра будет идти медленно. Что помогает:')}</p>
     ${softwareHelp()}
-    <div class="sh-nogpu-foot"><button type="button" class="btn sh-nogpu-ok" @click=${close}>Понятно</button>
-      <span>Это же написано в «⋯» → «Настройки».</span></div>`, box);
+    <div class="sh-nogpu-foot"><button type="button" class="btn sh-nogpu-ok" @click=${close}>${t('Понятно')}</button>
+      <span>${t('Это же написано в «⋯» → «Настройки».')}</span></div>`, box);
   parent.appendChild(box);
   return remove;
 }

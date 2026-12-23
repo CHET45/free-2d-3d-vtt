@@ -2,6 +2,7 @@
 // viewer already knows (`store.hpOf`): a page that does not see a figurine's hit points learns nothing from it.
 
 import type { Hp } from '../../../shared/view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface HpPop { kind: 'damage' | 'heal' | 'temp'; text: string }
 
@@ -16,6 +17,6 @@ export function hpChange(before: Hp | null, after: Hp | null): HpPop[] {
   if (lost > 0 && dHp <= 0) out.push({ kind: 'damage', text: `−${lost}` });
   else if (dTemp < 0) out.push({ kind: 'damage', text: `−${-dTemp}` });
   if (dHp > 0) out.push({ kind: 'heal', text: `+${dHp}` });
-  if (dTemp > 0) out.push({ kind: 'temp', text: `+${dTemp} врем.` });
+  if (dTemp > 0) out.push({ kind: 'temp', text: t`+${dTemp} врем.` });
   return out;
 }

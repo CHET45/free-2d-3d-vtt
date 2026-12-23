@@ -14,6 +14,7 @@ import { FT, formatDistance } from '../shared/units.ts';
 import type { App2d, DrawFrame } from './app.ts';
 import { traceArea } from './area.ts';
 import type { TokenLayer2d } from './tokens/layer.ts';
+import { t } from '../shared/i18n.ts';
 
 export interface Aiming2d extends AimSession {
   dispose(): void;
@@ -25,12 +26,12 @@ const AMBER = '#ffb84d';
 /** The shapes stay this long after a cast, fading, over the lead before the effect starts. */
 const FADE_MS = 400;
 
-const WAIT_HINT = { token: 'Выберите фигурку', point: 'Укажите точку', direction: 'Укажите направление' } as const;
-const WAIT_THING = 'Выберите фигурку или заряженный предмет';
-const WAIT_ANY = 'Выберите фигурку или предмет';
-const READY_MOUSE = 'Щелчок или Enter — применить';
-const READY_TOUCH = 'Нажмите «Применить»';
-const FAR_HINT = 'Вне дальности — подойдите ближе';
+const WAIT_HINT = { token: t('Выберите фигурку'), point: t('Укажите точку'), direction: t('Укажите направление') } as const;
+const WAIT_THING = t('Выберите фигурку или заряженный предмет');
+const WAIT_ANY = t('Выберите фигурку или предмет');
+const READY_MOUSE = t('Щелчок или Enter — применить');
+const READY_TOUCH = t('Нажмите «Применить»');
+const FAR_HINT = t('Вне дальности — подойдите ближе');
 
 /** What lies under the pointer: a figurine or a thing for a target of that kind, a point of the map for the rest. */
 interface Pointed { token: Id | null; thing: AimThing | null; ground: Vec3 | null }
@@ -171,9 +172,9 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
       // in cells too while the grid is shown, as the ruler counts them (plan v2, 3: «в футах и клетках»)
       const m = sol.distance * FT;
       const step = ctx.map.grid.step;
-      const lines = [ctx.state.grid && step > 0 ? `${formatDistance(m)} · ${Math.round(m / step)} кл.` : formatDistance(m)];
-      if (far) lines.push(`вне дальности на ${formatDistance((sol.over as number) * FT)}`);
-      else if (isLong(s.card.roll, sol.distance)) lines.push('дальняя дистанция: помеха');
+      const lines = [ctx.state.grid && step > 0 ? t`${formatDistance(m)} · ${Math.round(m / step)} кл.` : formatDistance(m)];
+      if (far) lines.push(t`вне дальности на ${formatDistance((sol.over as number) * FT)}`);
+      else if (isLong(s.card.roll, sol.distance)) lines.push(t('дальняя дистанция: помеха'));
       labelPast = picked ? picked.r : 0;
       setLabel(lines, [sol.point[0], sol.point[2]], far);
     } else {

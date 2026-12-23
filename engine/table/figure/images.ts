@@ -3,6 +3,7 @@
 import type { AssetId } from '../../../shared/model.ts';
 import type { VisualEnv } from './types.ts';
 import { trackLoad } from '../../loading/track.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** `retry` is true for failures of the network, false for failures of the file itself. The message is Russian. */
 export type LoadError = Error & { retry: boolean };
@@ -14,9 +15,9 @@ export interface AlphaInfo {
   opaqueBox: [number, number, number, number];
 }
 
-const NO_LINK = 'Картинка не загрузилась: нет связи';
-const NO_FILE = 'Картинка не загрузилась: файла нет на сервере';
-const BROKEN = 'Картинка не загрузилась: файл повреждён';
+const NO_LINK = t('Картинка не загрузилась: нет связи');
+const NO_FILE = t('Картинка не загрузилась: файла нет на сервере');
+const BROKEN = t('Картинка не загрузилась: файл повреждён');
 
 const TIMEOUT_MS = 20_000;
 /** Answers that say "not now" rather than anything about the file: a busy server, a proxy that ran out of time. */

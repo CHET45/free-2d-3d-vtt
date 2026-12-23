@@ -14,6 +14,7 @@ import { bringOut, CONSTRUCT_LIST, listItems, thingOf } from '../../make.ts';
 import type { MakeDoes } from '../../make.ts';
 import { shapeBounds } from '../../shapes.ts';
 import { MADE_COST } from './index.ts';
+import { t } from '../../../i18n.ts';
 
 export { CONSTRUCT_ABILITY, CONSTRUCT_LIST, facing, inReach, listItems, RANGE_SLACK_M } from '../../make.ts';
 export type { MakeDoes } from '../../make.ts';
@@ -27,10 +28,10 @@ export const REACTION_EXTRA = 2;
 /** Past this many defects the thing is a dud: it looks right and does not work at all. */
 export const MAX_DEFECTS = 10;
 /** The library group of a catalog item starts so; the picker shows the rest as the kind of thing. */
-export const CATALOG_PREFIX = 'Созидание · ';
+export const CATALOG_PREFIX = 'Созидание · '; // lang: as is
 
 /** The order the picker shows the kinds of things in; a group the GM names otherwise comes after them. */
-export const KINDS: readonly string[] = ['Оружие', 'Защита и укрытия', 'Инструменты', 'Ёмкости', 'Верёвки, лестницы, мосты', 'Транспорт', 'Быт'];
+export const KINDS: readonly string[] = ['Оружие', 'Защита и укрытия', 'Инструменты', 'Ёмкости', 'Верёвки, лестницы, мосты', 'Транспорт', 'Быт']; // lang: as is
 
 /** One entry of the catalog as a player's page lists it: no body, no hit points, no defect table. */
 /**
@@ -76,10 +77,10 @@ const FOOT = 0.3048;
  * a crowbar) stays small; a wall, a bridge or a boat does not.
  */
 export const SIZES: ReadonlyArray<{ name: string; upTo: number; extra: number }> = [
-  { name: 'маленький', upTo: (3 * FOOT) ** 2, extra: 0 },
-  { name: 'средний', upTo: (5 * FOOT) ** 2, extra: 1 },
-  { name: 'большой', upTo: (10 * FOOT) ** 2, extra: 2 },
-  { name: 'огромный', upTo: Infinity, extra: 3 },
+  { name: t('маленький'), upTo: (3 * FOOT) ** 2, extra: 0 },
+  { name: t('средний'), upTo: (5 * FOOT) ** 2, extra: 1 },
+  { name: t('большой'), upTo: (10 * FOOT) ** 2, extra: 2 },
+  { name: t('огромный'), upTo: Infinity, extra: 3 },
 ];
 
 /** The size of a thing: the area of its largest face, square metres, and its step of SIZES. A zone has no size. */
@@ -130,9 +131,9 @@ export type Quote =
 /** Whether the character may make a thing of price `cost` now: the energy it costs, with the reaction's extra. */
 export function quote(o: { cost: number; reaction: boolean; counters: readonly Counter[] }): Quote {
   const energy = energyCounter(o.counters);
-  if (energy === null) return { ok: false, why: 'counter', msg: 'на листе нет счётчика «Проклятая энергия»' };
+  if (energy === null) return { ok: false, why: 'counter', msg: t('на листе нет счётчика «Проклятая энергия»') };
   const price = o.cost + (o.reaction ? REACTION_EXTRA : 0);
-  if (price > energy.cur) return { ok: false, why: 'energy', msg: `не хватает проклятой энергии: нужно ${price}, есть ${energy.cur}` };
+  if (price > energy.cur) return { ok: false, why: 'energy', msg: t`не хватает проклятой энергии: нужно ${price}, есть ${energy.cur}` };
   return { ok: true, price, cur: energy.cur };
 }
 
@@ -151,12 +152,12 @@ export function checkOutcome(dc: number, total: number, natural: number): CheckO
 
 /** The GM's line about a check, for the thing's GM notes and his notice. */
 export function checkLine(name: string, o: CheckOutcome, table: string | null): string {
-  const roll = `проверка Интеллекта ${o.total} против Сл ${o.dc}${o.natural === 20 ? ' (натуральная 20)' : o.natural === 1 ? ' (натуральная 1)' : ''}`;
-  if (o.defects === 0) return `Созидание «${name}»: ${roll} — без дефектов.`;
-  const where = table ? `, таблица «${table}»` : '';
-  if (o.dud) return `Созидание «${name}»: ${roll} — дефектов ${o.defects}, больше ${MAX_DEFECTS}: муляж, не работает${where}.`;
-  const danger = o.natural === 1 ? ' (один из них — из опасной половины, 11–20)' : '';
-  return `Созидание «${name}»: ${roll} — дефектов ${o.defects}${danger}${where}. Бросает ведущий.`;
+  const roll = t`проверка Интеллекта ${o.total} против Сл ${o.dc}${o.natural === 20 ? t(' (натуральная 20)') : o.natural === 1 ? t(' (натуральная 1)') : ''}`;
+  if (o.defects === 0) return t`Созидание «${name}»: ${roll} — без дефектов.`;
+  const where = table ? t`, таблица «${table}»` : '';
+  if (o.dud) return t`Созидание «${name}»: ${roll} — дефектов ${o.defects}, больше ${MAX_DEFECTS}: муляж, не работает${where}.`;
+  const danger = o.natural === 1 ? t(' (один из них — из опасной половины, 11–20)') : '';
+  return t`Созидание «${name}»: ${roll} — дефектов ${o.defects}${danger}${where}. Бросает ведущий.`;
 }
 
 /** The face of the one d20 a check rolled; null when the formula had none. */
@@ -178,6 +179,6 @@ export function madeThing(item: LibraryItem, o: { id: Id; char: Id; by: string; 
  * One journal step: the thing comes and the counter `spent` remembers what it held before, so that Ctrl+Z gives the
  * energy back with the thing. 'limit' past the number of objects of a scene.
  */
-export function construct(f: ObjectsFile, thing: SceneObject, spent: StepCounter | null, now: number, label = `Созидание: «${thing.name}»`): ObjectsFile | 'limit' {
+export function construct(f: ObjectsFile, thing: SceneObject, spent: StepCounter | null, now: number, label = t`Созидание: «${thing.name}»`): ObjectsFile | 'limit' {
   return bringOut(f, thing, spent, now, label);
 }

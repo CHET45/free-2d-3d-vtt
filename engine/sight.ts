@@ -17,6 +17,7 @@ import { mapParts } from './parts.ts';
 import { SIGHT, type BuiltScene } from './scene.ts';
 import { CELLS_KEY } from './scenery-cells.ts';
 import type { ScenePieces } from './scene-pieces.ts';
+import { t } from '../shared/i18n.ts';
 
 export interface SceneSight {
   geometry: SightGeometry;
@@ -177,11 +178,11 @@ export function sightProblem(s: SceneSight): { why: 'empty' | 'over'; text: stri
   const m = s.geometry.mesh;
   const tris = m.indices.length / 3;
   if (tris === 0) {
-    return { why: 'empty', text: 'В сцене ничего не закрывает обзор (все наборы помечены sighted(…, false))' };
+    return { why: 'empty', text: t('В сцене ничего не закрывает обзор (все наборы помечены sighted(…, false))') };
   }
   if (s.bytes.length > L.bytes || tris > L.tris || m.vertices.length / 3 > L.vertices || m.solids.length - 1 > L.solids
     || s.geometry.frames.length > L.frames || (s.geometry.parts?.length ?? 0) > L.parts) {
-    return { why: 'over', text: `Геометрия обзора больше предела (${tris} треугольников, ${s.bytes.length} байт)` };
+    return { why: 'over', text: t`Геометрия обзора больше предела (${tris} треугольников, ${s.bytes.length} байт)` };
   }
   return null;
 }

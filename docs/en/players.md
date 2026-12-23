@@ -4,12 +4,11 @@ Send this page to your players, or tell them the three lines that matter: open t
 
 **Entering.** The name you type is yours, not your character's. Use the same one on every device: your characters belong to
 it. On a new device the game master may have to let you in first; the page opens by itself then. If the page is in Russian,
-press «⋯» at the bottom right and choose “English”. The entry, the menu, the dice and the hints are translated so far, the sheet
-and some messages are not yet; [buttons in English](interface.md) helps with those.
+press «⋯» at the bottom right and choose “English”. Names, notes and the descriptions of
+abilities stay as people wrote them.
 
 **Your figure.** Drag it to move it; a line shows how far you have gone. A figure does not pass walls: lead it through the door
-and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press «Выйти на карту» (enter the
-map), or ask the game master to place it.
+and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press “Enter the map”, or ask the game master to place it.
 
 **Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the
 right one moves, the wheel zooms. The key `Home` shows everything again.

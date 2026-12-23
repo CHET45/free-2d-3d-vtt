@@ -2,6 +2,7 @@
 // keeps them (server/sketch.ts) and sends each viewer what of them lies on the map he knows.
 
 import type { Id, Vec2 } from './model.ts';
+import { t } from './i18n.ts';
 
 /** The colours of the pencil; a line keeps the place of its own in this list. */
 export const INKS = ['#ff5a4d', '#ffd166', '#6fdc7a', '#5cc8ff', '#d58bff', '#f4f1ea', '#15191a'] as const;
@@ -45,14 +46,14 @@ export const sketchPoints = (lines: readonly SketchLine[]): number => lines.redu
 
 /** Why the line does not fit beside the others, in words, or null. */
 export function sketchIssue(lines: readonly SketchLine[], line: Omit<SketchLine, 'id'>): string | null {
-  if (lines.length >= SKETCH.lines) return `на карте уже ${SKETCH.lines} линий`;
-  if (line.by !== undefined && lines.filter((l) => l.by === line.by).length >= SKETCH.ofPlayer) return `у вас уже ${SKETCH.ofPlayer} линий`;
-  if (sketchPoints(lines) + line.points.length > SKETCH.points) return 'рисунок слишком подробный';
+  if (lines.length >= SKETCH.lines) return t`на карте уже ${SKETCH.lines} линий`;
+  if (line.by !== undefined && lines.filter((l) => l.by === line.by).length >= SKETCH.ofPlayer) return t`у вас уже ${SKETCH.ofPlayer} линий`;
+  if (sketchPoints(lines) + line.points.length > SKETCH.points) return t('рисунок слишком подробный');
   const metres = lineLength(line.points);
-  if (metres > SKETCH.length) return 'линия слишком длинная';
+  if (metres > SKETCH.length) return t('линия слишком длинная');
   const drawn = (of: readonly SketchLine[]): number => of.reduce((n, l) => n + lineLength(l.points), metres);
-  if (line.by !== undefined && drawn(lines.filter((l) => l.by === line.by)) > SKETCH.ofPlayerLength) return 'вы нарисовали слишком много, сотрите лишнее';
-  if (drawn(lines) > SKETCH.wholeLength) return 'рисунок слишком большой';
+  if (line.by !== undefined && drawn(lines.filter((l) => l.by === line.by)) > SKETCH.ofPlayerLength) return t('вы нарисовали слишком много, сотрите лишнее');
+  if (drawn(lines) > SKETCH.wholeLength) return t('рисунок слишком большой');
   return null;
 }
 

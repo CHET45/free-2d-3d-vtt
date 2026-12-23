@@ -159,7 +159,9 @@ button.sh-chip:hover { background: var(--bg3); }
 /* A phone has room for the status dot beside the scene button */
 @media (max-width: 760px) {
   .sh-top { flex-direction: row; }
-  /* the dock covers the scene here: it has one width and nowhere to float */
+  /* the dock covers the scene's button and the figures here: nothing may show through its text */
+  .sh-dock { background: rgb(17, 19, 24); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* it has one width and nowhere to float */
   .sh-dock-head > [data-act="base"], .sh-dock-head > [data-act="float"] { display: none; }
 }
 /* a finger, on a phone held either way and on a tablet */

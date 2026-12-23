@@ -11,14 +11,23 @@ import { join, relative } from 'node:path';
 import { isMain } from './main.mjs';
 import { ROOT } from './paths.mjs';
 
-/** What the English page shows whole: a Russian text added here without a translation fails the check. */
+/** What the English page of a player shows whole: a Russian text added here without a translation fails the check. «!»: not this one. */
 export const READY = [
-  'engine/app.ts', 'engine/ui.ts', 'engine/loading/jokes.ts', 'engine/loading/screen.ts', 'engine/net/', 'engine/shell/',
-  'engine/table/table.ts', 'engine/table/ui/dice-tray.ts', 'engine/table/ui/errors.ts', 'engine/table/ui/hud-buttons.ts',
-  'engine/table/ui/info-tip.ts', 'engine/table/ui/lobby.ts', 'engine/table/ui/panel-resize.ts', 'engine/table/ui/parts.ts',
-  'engine2d/app.ts', 'engine2d/net/',
-  'shared/i18n.ts',
+  'engine/app.ts', 'engine/ui.ts', 'engine/scene.ts', 'engine/scene-error.ts', 'engine/scene-pieces.ts', 'engine/sight.ts',
+  'engine/loading/', '!engine/loading/markup.ts', 'engine/net/', 'engine/settings/', 'engine/shell/', 'engine/world/',
+  // the inspector stands in the workshop and at the GM's, the meter behind ?debug
+  'engine/table/', '!engine/table/ability-inspector.ts', '!engine/table/tokens/debug.ts',
+  'engine2d/', '!engine2d/gm/',
+  // of shared/ what a player reads; the checks of files (validate/) and the editor of effects speak to the GM
+  'shared/i18n.ts', 'shared/checkers.ts', 'shared/conditions.ts', 'shared/dice.ts', 'shared/figure.ts', 'shared/glb.ts', 'shared/lasting.ts',
+  'shared/sheet.ts', 'shared/sheet-calc.ts', 'shared/sheet-ops.ts', 'shared/sketch.ts', 'shared/sniff.ts', 'shared/units.ts', 'shared/view.ts',
+  'shared/sight/cover.ts', 'shared/fx/describe.ts', 'shared/objects/traits/jjk/construct.ts', 'shared/objects/traits/jjk/ops.ts',
 ];
+/** Whether a file is under one of the names of a list, and under none of its «!». */
+export const under = (file, list) => {
+  const hit = (r) => (r.endsWith('/') ? file.startsWith(r) : file === r);
+  return list.some((r) => !r.startsWith('!') && hit(r)) && !list.some((r) => r.startsWith('!') && hit(r.slice(1)));
+};
 
 const FOLDERS = ['engine', 'engine2d', 'pages', 'shared', 'server'];
 /** Code only the GM's page runs: a word used nowhere else belongs to its own dictionary. */
@@ -70,6 +79,15 @@ export function textsOf(ts, source, name = 'x.ts') {
   return { keys, bare };
 }
 
+/** The template texts of a source as keys, `больше ${max} байт` as «больше {0} байт»: what the server says with values in it. */
+export function phrasesOf(source) {
+  const slots = (s) => {
+    let n = 0;
+    return s.replace(/\$\{[^{}`]*\}/g, () => `{${n++}}`);
+  };
+  return [...source.matchAll(/`((?:[^`\\$]|\$(?!\{)|\$\{[^{}`]*\})*)`/g)].map((m) => `\n${slots(m[1])}`).join('');
+}
+
 /** What is wrong with one dictionary by itself: empty texts, places for values the key does not have. */
 export function wordsProblems(words) {
   const out = [];
@@ -92,7 +110,7 @@ export function wordsProblems(words) {
  */
 export function problems({ texts, common, gm, ready, spoken = '' }) {
   const out = [];
-  const done = (f) => ready.some((r) => (r.endsWith('/') ? f.startsWith(r) : f === r));
+  const done = (f) => under(f, ready);
   const used = new Map();
   for (const [file, { keys, bare }] of texts) {
     for (const { key } of keys) used.set(key, [...(used.get(key) ?? []), file]);
@@ -121,7 +139,7 @@ export async function readAll() {
   for (const p of FOLDERS.flatMap((d) => files(join(ROOT, d)))) {
     const source = readFileSync(p, 'utf8');
     const name = slashed(p);
-    if (/^(server|shared)\//.test(name)) spoken += source;
+    if (/^(server|shared)\//.test(name)) spoken += source + phrasesOf(source);
     if (!name.startsWith('server/')) texts.set(name, textsOf(ts, source, name));
   }
   return { texts, common: EN, gm: EN_GM, ready: READY, spoken };
@@ -138,9 +156,9 @@ async function main(args) {
   }
   const known = (key) => Object.hasOwn(all.common, key) || Object.hasOwn(all.gm, key);
   if (args.length) {
-    const under = args.map((a) => slashed(join(ROOT, a)) + (statSync(join(ROOT, a)).isDirectory() ? '/' : ''));
+    const asked = args.map((a) => slashed(join(ROOT, a)) + (statSync(join(ROOT, a)).isDirectory() ? '/' : ''));
     for (const [file, { keys, bare }] of all.texts) {
-      if (!under.some((u) => file.startsWith(u))) continue;
+      if (!asked.some((u) => file.startsWith(u))) continue;
       for (const b of bare) console.log(`${file}:${b.line}  не в t(): «${b.text}»`);
       for (const k of keys) if (!known(k.key)) console.log(`${file}:${k.line}  нет перевода: «${k.key}»`);
     }

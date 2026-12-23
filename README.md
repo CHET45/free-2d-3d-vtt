@@ -53,8 +53,8 @@ master's buttons are still in Russian; the page says what each means, and there 
 
 This is an early version, 0.x. It grew at one table and shows it:
 
-- the interface and the game master's guide are in Russian. The entry, the menu, the dice tray and the hints also speak
-  English: choose it in the menu «⋯» or open the page with `?lang=en`; the rest follows step by step;
+- the game master's panels and the guide are in Russian. The players' screen also speaks English: choose it in the menu «⋯»
+  or open the page with `?lang=en`; [buttons in English](docs/en/interface.md) explains the panels;
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;
 - a 2D map has no darkness and no range of sight: in the open one sees to its edge;

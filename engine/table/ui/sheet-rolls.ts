@@ -16,7 +16,7 @@ import type { Attack, BarCell, Prof } from '../../../shared/model.ts';
 import { overrideRange, SKILLS } from '../../../shared/sheet.ts';
 import type { CalcNum } from '../../../shared/sheet-calc.ts';
 import { addElement, patchElement, removeElement, setOverride, setSheet, setSkill, setStat } from '../state/edits.ts';
-import { magicWords } from '../state/magic.ts';
+import { magicWords, statLabelsOf } from '../state/magic.ts';
 import { parseText } from '../state/parse.ts';
 import { attackRoll, damageFormula, sheetRoll, type Adv, type RollChar, type RollMods, type RollSpec } from '../state/rolls.ts';
 import type { Table } from '../table.ts';
@@ -30,6 +30,7 @@ import {
 } from './sheet-sections.ts';
 import type { Tpl } from './view.ts';
 import './rolls.css';
+import { t } from '../../../shared/i18n.ts';
 
 export { sg };
 
@@ -93,7 +94,7 @@ const quiet = (e: Event): void => e.stopPropagation();
 function plus(ctx: SectionCtx, cell: BarCell, what: string): Tpl | typeof nothing {
   const { table, char } = ctx;
   if (ctx.edit || !table.bar.canEdit(char.id)) return nothing;
-  return html`<button class="qp" type="button" title="На панель" aria-label=${`На панель: ${what}`} @mousedown=${quiet} @keydown=${quiet}
+  return html`<button class="qp" type="button" title=${t('На панель')} aria-label=${t`На панель: ${what}`} @mousedown=${quiet} @keydown=${quiet}
     @click=${(e: Event) => { e.stopPropagation(); table.bar.add(char.id, cell); }}></button>`;
 }
 
@@ -110,12 +111,12 @@ const SKILL_ORDER: readonly string[] = [
   'perception', 'insight', 'medicine', 'survival', 'animal-handling', 'persuasion', 'deception', 'intimidation', 'performance',
 ];
 const SHOWN_SKILLS = [...SKILLS].sort((a, b) => SKILL_ORDER.indexOf(a.id) - SKILL_ORDER.indexOf(b.id));
-const PROF_WORD = ['нет владения', 'владение', 'компетентность'];
+const PROF_WORD = [t('нет владения'), t('владение'), t('компетентность')];
 
 /** «Правка»: the proficiency mark as a button: none → владение → компетентность (a save: none ↔ владение). */
 function profDot(prof: Prof, what: string, top: Prof, set: (p: Prof) => void): Tpl {
   const next = (prof >= top ? 0 : prof + 1) as Prof;
-  return html`<button class=${`d sheet-prof p${prof}`} type="button" aria-label=${`Владение: ${what}`} title=${`${PROF_WORD[prof]}; клик: ${PROF_WORD[next]}`}
+  return html`<button class=${`d sheet-prof p${prof}`} type="button" aria-label=${t`Владение: ${what}`} title=${t`${PROF_WORD[prof]}; клик: ${PROF_WORD[next]}`}
     @click=${() => set(next)}></button>`;
 }
 
@@ -148,13 +149,13 @@ function numAt(k: ReturnType<typeof v2>['calc'], key: string): CalcNum | null {
   return null;
 }
 
-const NEXT: ReadonlyArray<readonly [Adv, string]> = [[null, 'обычно'], ['adv', 'преимущество'], ['dis', 'помеха']];
+const NEXT: ReadonlyArray<readonly [Adv, string]> = [[null, t('обычно')], ['adv', t('преимущество')], ['dis', t('помеха')]];
 
 /** The next d20 with advantage or disadvantage, for a hand without Shift and Ctrl: shown on a touch screen (rolls.css). */
 export function nextRoll(ctx: SectionCtx): Tpl {
   if (ctx.edit) return nothing;
   const { rolls } = ctx.table;
-  return html`<div class="next-roll"><span>Следующий d20</span><span class="sh-seg" role="group" aria-label="Следующий бросок d20">${NEXT.map(([adv, word]) =>
+  return html`<div class="next-roll"><span>${t('Следующий d20')}</span><span class="sh-seg" role="group" aria-label=${t('Следующий бросок d20')}>${NEXT.map(([adv, word]) =>
     html`<button type="button" aria-pressed=${String(rolls.next() === adv)} @click=${() => rolls.setNext(adv)}>${word}</button>`)}</span></div>`;
 }
 
@@ -163,10 +164,10 @@ export function statsBlock(ctx: SectionCtx): Tpl {
   const { table, ui, edit } = ctx;
   const c = v2(ctx.char);
   const only = ui.onlyMine() && !edit;
-  const head = foldHead(ui, 'stats', 'Характеристики и навыки', html`${infoTip('sheet.stats')}<span class="sp"></span><button class="sh-chip sheet-only" type="button"
-    aria-pressed=${String(ui.onlyMine())} title="Показать только навыки с владением" @click=${() => ui.setOnlyMine(!ui.onlyMine())}>только мои</button>`);
+  const head = foldHead(ui, 'stats', t('Характеристики и навыки'), html`${infoTip('sheet.stats')}<span class="sp"></span><button class="sh-chip sheet-only" type="button"
+    aria-pressed=${String(ui.onlyMine())} title=${t('Показать только навыки с владением')} @click=${() => ui.setOnlyMine(!ui.onlyMine())}>${t('только мои')}</button>`);
   if (ui.folded('stats')) return head;
-  const labels = table.store.campaign().statLabels;
+  const labels = statLabelsOf(table.store);
   const magic = magicWords(table.store);
   const rc = asRoll(c);
   const id = c.id;
@@ -194,12 +195,12 @@ export function statsBlock(ctx: SectionCtx): Tpl {
             },
           })}>
           <span class="m">${sg(mod)}</span></div>
-        <div class=${`sk sv${saveProf > 0 ? ' p' : ''}`}>${profDot(saveProf, `Спасбросок ${labels[i] ?? ''}`, 1, (p) => {
+        <div class=${`sk sv${saveProf > 0 ? ' p' : ''}`}>${profDot(saveProf, t`Спасбросок ${labels[i] ?? ''}`, 1, (p) => {
           const now = table.store.char(id);
           const saves = [...((now && now.view !== 'card' ? v2(now).saves : c.saves) as Prof[])];
           saves[i] = p;
           patch(setSheet({ saves }));
-        })} Спасбросок ${overrideField(ctx, `save.${i}`, 'Спасбросок', save)}</div>
+        })} ${t('Спасбросок')} ${overrideField(ctx, `save.${i}`, t('Спасбросок'), save)}</div>
         ${skills.map((s) => {
           const p = (c.skills[s.id] ?? 0) as Prof;
           const num = c.calc.skills[s.id] ?? { value: mod, parts: [], override: null };
@@ -208,23 +209,23 @@ export function statsBlock(ctx: SectionCtx): Tpl {
         ${repeat(own, (s) => s.id, (s) => {
           const num = c.calc.custom[s.id] ?? { value: mod, parts: [], override: null };
           return html`<div class=${`sk own${s.prof > 0 ? ' p' : ''}`}>${profDot(s.prof, s.name, 2, (prof) => patch(patchElement('customSkills', s.id, { prof })))}
-            <input class="inp sheet-own-name" aria-label=${`Свой навык: ${s.name}`} maxlength=${LIMITS.shortText} ${field<string>({
+            <input class="inp sheet-own-name" aria-label=${t`Свой навык: ${s.name}`} maxlength=${LIMITS.shortText} ${field<string>({
               value: s.name,
               parse: (text) => parseText(text, { max: LIMITS.shortText, required: true }),
               commit: (name) => patch(patchElement('customSkills', s.id, { name })),
             })}>
             ${overrideField(ctx, `custom.${s.id}`, s.name, num)}
-            ${twoStep('×', '×?', () => patch(removeElement('customSkills', s.id)), { cls: 'small', title: 'Убрать свой навык' })}</div>`;
+            ${twoStep('×', '×?', () => patch(removeElement('customSkills', s.id)), { cls: 'small', title: t('Убрать свой навык') })}</div>`;
         })}
         <button class="sh-chip sheet-add" type="button" ?disabled=${ownFull} title=${ofLimit(c.customSkills.length, LIMITS.customSkills)}
-          @click=${() => patch(addElement('customSkills', { id: newId(), name: 'Свой навык', stat: i, prof: 0 }))}>+ навык</button>
+          @click=${() => patch(addElement('customSkills', { id: newId(), name: t('Свой навык'), stat: i, prof: 0 }))}>${t('+ навык')}</button>
       </div>`;
     }
     const check = sheetRoll(rc, `stat.${i}`, magic);
     return html`<div class="card">
       ${rr(table, check, 'ab', check?.label ?? '', html`<span class="n">${labels[i] ?? ''}</span> <span class="v">${c.stats[i] ?? 10}</span> <span class="m">${sg(mod)}</span>${plus(ctx, { kind: 'roll', roll: `stat.${i}` }, check?.label ?? '')}`)}
-      ${rr(table, sheetRoll(rc, `save.${i}`, magic), `sk sv${saveProf > 0 ? ' p' : ''}`, calcTitle('Спасбросок', save),
-        html`<i class="d"></i> Спасбросок <span>${sg(save.value)}${pinMark(save)}</span>${plus(ctx, { kind: 'roll', roll: `save.${i}` }, `Спасбросок ${labels[i] ?? ''}`)}`)}
+      ${rr(table, sheetRoll(rc, `save.${i}`, magic), `sk sv${saveProf > 0 ? ' p' : ''}`, calcTitle(t('Спасбросок'), save),
+        html`<i class="d"></i> ${t('Спасбросок')} <span>${sg(save.value)}${pinMark(save)}</span>${plus(ctx, { kind: 'roll', roll: `save.${i}` }, t`Спасбросок ${labels[i] ?? ''}`)}`)}
       ${skills.map((s) => {
         const num = c.calc.skills[s.id] ?? { value: mod, parts: [], override: null };
         return rr(table, sheetRoll(rc, `skill.${s.id}`, magic), `sk${(c.skills[s.id] ?? 0) > 0 ? ' p' : ''}`, calcTitle(s.label, num),
@@ -240,8 +241,8 @@ export function statsBlock(ctx: SectionCtx): Tpl {
   return html`${head}
     <div class="g3">${[0, 1, 2, 3, 4, 5].map(card)}</div>
     <div class="roll-hint">${edit
-      ? html`Точка у строки — владение: нет, владение, компетентность. Клик по числу задаёт его вручную.`
-      : html`Клик по строке бросает d20. <kbd>Shift</kbd> преимущество · <kbd>Ctrl</kbd> помеха · <kbd>Alt</kbd> только ведущему · <kbd>Alt</kbd> + <kbd>Shift</kbd> только себе.`}</div>`;
+      ? html`${t('Точка у строки — владение: нет, владение, компетентность. Клик по числу задаёт его вручную.')}`
+      : html`${t('Клик по строке бросает d20.')} <kbd>Shift</kbd> ${t('преимущество ·')} <kbd>Ctrl</kbd> ${t('помеха ·')} <kbd>Alt</kbd> ${t('только ведущему ·')} <kbd>Alt</kbd> + <kbd>Shift</kbd> ${t('только себе.')}`}</div>`;
 }
 
 /** The tiles of «Бой»: key of the override, title, the number, the roll of the tile (null: a click shows the addends). */
@@ -250,7 +251,7 @@ type Tile = readonly [key: string, label: string, num: CalcNum, roll: RollSpec |
 /** «Бой»: the tiles (initiative and the cursed energy attack roll) and the attack table. */
 export function combatBlock(ctx: SectionCtx): Tpl {
   const { table, ui, edit } = ctx;
-  const head = foldHead(ui, 'combat', 'Бой', infoTip('sheet.combat'));
+  const head = foldHead(ui, 'combat', t('Бой'), infoTip('sheet.combat'));
   if (ui.folded('combat')) return head;
   const c = v2(ctx.char);
   const rc = asRoll(c);
@@ -259,14 +260,14 @@ export function combatBlock(ctx: SectionCtx): Tpl {
   const id = c.id;
   const patch = (e: Parameters<Table['store']['patchChar']>[1]) => table.store.patchChar(id, e);
   const tiles: Tile[] = [
-    ['initiative', 'Инициатива', k.initiative, sheetRoll(rc, 'init', magic), true, infoTip('sheet.initiative')],
+    ['initiative', t('Инициатива'), k.initiative, sheetRoll(rc, 'init', magic), true, infoTip('sheet.initiative')],
     ['ceDc', magic.dc, k.ceDc, null, false, infoTip(magic.tips.dc)],
     ['ceAttack', magic.attack, k.ceAttack, sheetRoll(rc, 'ce', magic), true, infoTip(magic.tips.attack)],
-    ['passive', 'Пасс. Восприятие', k.passive, null, false, infoTip('sheet.passive')],
-    ['prof', 'Бонус мастерства', k.prof, null, true, infoTip(magic.tips.prof)],
+    ['passive', t('Пасс. Восприятие'), k.passive, null, false, infoTip('sheet.passive')],
+    ['prof', t('Бонус мастерства'), k.prof, null, true, infoTip(magic.tips.prof)],
   ];
   // «Защита» stands in the head; its number set by hand is typed here, in «Правка»
-  if (edit) tiles.push(['defense', 'Защита', k.defense, null, false, infoTip('sheet.defense')]);
+  if (edit) tiles.push(['defense', t('Защита'), k.defense, null, false, infoTip('sheet.defense')]);
   const shown = (n: number, signed: boolean) => (signed ? sg(n) : String(n));
 
   // the mark stands in the tile's corner beside it, not inside: a tile is a button or a rolling row
@@ -308,17 +309,17 @@ export function combatBlock(ctx: SectionCtx): Tpl {
         ${field<string>({ value: a[key], parse: (t) => parseText(t, { max, required }), commit: (v) => patch(patchElement('attacks', a.id, { [key]: v })) })}>`;
       const form = () => attackForm(ctx, a);
       return html`<tr class="sheet-atk-edit" data-reorder-item="attacks" data-id=${a.id}>
-        <td><span class="sheet-atk-name">${listHandle(ctx, 'attacks', a.id, a.name)}${text('name', 'Атака', LIMITS.shortText, true)}</span></td>
-        <td>${overrideField(ctx, `hit.${a.id}`, `${a.name}: попадание`, hit, form)}</td>
-        <td>${text('damage', 'Урон', LIMITS.formula)}</td>
-        <td>${text('range', 'Дальность', LIMITS.rangeText)}</td>
-        <td>${twoStep('×', '×?', () => patch(removeElement('attacks', a.id)), { cls: 'small', title: 'Убрать атаку' })}</td>
+        <td><span class="sheet-atk-name">${listHandle(ctx, 'attacks', a.id, a.name)}${text('name', t('Атака'), LIMITS.shortText, true)}</span></td>
+        <td>${overrideField(ctx, `hit.${a.id}`, t`${a.name}: попадание`, hit, form)}</td>
+        <td>${text('damage', t('Урон'), LIMITS.formula)}</td>
+        <td>${text('range', t('Дальность'), LIMITS.rangeText)}</td>
+        <td>${twoStep('×', '×?', () => patch(removeElement('attacks', a.id)), { cls: 'small', title: t('Убрать атаку') })}</td>
       </tr>`;
     }
     return html`<tr>
       <td>${a.name}</td>
-      <td>${rollField(table, attackRoll(rc, a.id, 'hit'), `${sg(hit.value)}`, calcTitle(`${a.name}: попадание`, hit))}${pinMark(hit)}</td>
-      <td>${damageFormula(a.damage) ? rollField(table, attackRoll(rc, a.id, 'damage'), a.damage, `${a.name}: урон`) : a.damage}</td>
+      <td>${rollField(table, attackRoll(rc, a.id, 'hit'), `${sg(hit.value)}`, calcTitle(t`${a.name}: попадание`, hit))}${pinMark(hit)}</td>
+      <td>${damageFormula(a.damage) ? rollField(table, attackRoll(rc, a.id, 'damage'), a.damage, t`${a.name}: урон`) : a.damage}</td>
       <td>${a.range}</td>
       ${put ? html`<td>${onBar(ctx, { kind: 'attack', id: a.id })}</td>` : nothing}
     </tr>`;
@@ -328,11 +329,11 @@ export function combatBlock(ctx: SectionCtx): Tpl {
   return html`${head}
     <div class="kv">${tiles.map(tile)}</div>
     ${c.attacks.length || edit
-      ? html`<table class="attacks"><tr><th>Атака${infoTip('sheet.attacks')}</th><th>Попадание</th><th>Урон</th><th>Дальность</th>${cols === 5 ? html`<th></th>` : nothing}</tr>
+      ? html`<table class="attacks"><tr><th>${t('Атака')}${infoTip('sheet.attacks')}</th><th>${t('Попадание')}</th><th>${t('Урон')}</th><th>${t('Дальность')}</th>${cols === 5 ? html`<th></th>` : nothing}</tr>
         ${repeat(c.attacks, (a) => a.id, attackRow)}
         ${edit
           ? html`<tr class="ed"><td colspan=${cols}><button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(c.attacks.length, LIMITS.attacks)}
-              @click=${() => patch(addElement('attacks', { id: newId(), name: 'Новая атака', stat: 0, prof: true, hit: 0, damage: '', range: '', note: '', bonuses: [] }))}>+ атака</button>
+              @click=${() => patch(addElement('attacks', { id: newId(), name: t('Новая атака'), stat: 0, prof: true, hit: 0, damage: '', range: '', note: '', bonuses: [] }))}>${t('+ атака')}</button>
               <span class="mut sm">${ofLimit(c.attacks.length, LIMITS.attacks)}</span></td></tr>`
           : nothing}</table>`
       : nothing}`;
@@ -351,11 +352,11 @@ function attackForm(ctx: SectionCtx, a: Attack): Tpl {
   };
   const cur = now();
   return html`<div class="sheet-atk-form">
-    <label class="field"><span>Характеристика</span><select class="inp" aria-label="Характеристика атаки"
+    <label class="field"><span>${t('Характеристика')}</span><select class="inp" aria-label=${t('Характеристика атаки')}
       @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set({ stat: v === '' ? null : Number(v) }); }}>${statOptions(cur.stat)}</select></label>
-    <label class="gm-check"><input type="checkbox" aria-label="Владение атакой" .checked=${cur.prof}
-      @change=${(e: Event) => set({ prof: (e.target as HTMLInputElement).checked })}> Владение</label>
-    <label class="field"><span>Прибавка</span><input class="inp num" inputmode="numeric" aria-label="Прибавка" .value=${String(cur.hit)}
+    <label class="gm-check"><input type="checkbox" aria-label=${t('Владение атакой')} .checked=${cur.prof}
+      @change=${(e: Event) => set({ prof: (e.target as HTMLInputElement).checked })}> ${t('Владение')}</label>
+    <label class="field"><span>${t('Прибавка')}</span><input class="inp num" inputmode="numeric" aria-label=${t('Прибавка')} .value=${String(cur.hit)}
       @change=${(e: Event) => {
         const n = Number((e.target as HTMLInputElement).value.trim().replace('−', '-'));
         if (Number.isInteger(n) && n >= LIMITS.bonus[0] && n <= LIMITS.bonus[1]) set({ hit: n });

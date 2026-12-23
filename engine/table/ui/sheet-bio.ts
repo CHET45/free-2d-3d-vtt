@@ -17,12 +17,13 @@ import { infoTip } from './info-tip.ts';
 import { twoStep } from './parts.ts';
 import { listHandle, ofLimit, v2, type SectionCtx } from './sheet-sections.ts';
 import type { Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
-export const VIS_WORD: Readonly<Record<Vis, string>> = { me: 'только мне', gm: 'ведущему', party: 'партии' };
+export const VIS_WORD: Readonly<Record<Vis, string>> = { me: t('только мне'), gm: t('ведущему'), party: t('партии') };
 const VIS_ALL: readonly Vis[] = ['me', 'gm', 'party'];
 /** The spec's hint: the file lies on the GM's computer. */
-export const BIO_VIS_HINT = '«Только мне» не видит никто, кроме тебя, даже на экране ведущего. Файл персонажа лежит на компьютере ведущего, и открыть его он технически может.';
-const GM_VIS_HINT = 'Видимость выбирает автор: ведущий не открывает шире и не прячет от владельца блок, который писал не он.';
+export const BIO_VIS_HINT = t('«Только мне» не видит никто, кроме тебя, даже на экране ведущего. Файл персонажа лежит на компьютере ведущего, и открыть его он технически может.');
+const GM_VIS_HINT = t('Видимость выбирает автор: ведущий не открывает шире и не прячет от владельца блок, который писал не он.');
 const TEXT_DEBOUNCE_MS = 600;
 
 /** The visibility chip of the mockup: «партии» green, «ведущему» amber, «только мне» muted. */
@@ -42,7 +43,7 @@ export function bioTab(ctx: SectionCtx, notes: Tpl): Tpl {
   };
   const seg = (b: BioBlock, after?: () => void) => {
     const limited = gm && VIS_ALL.some((v) => !allowed(b, v));
-    return html`<span class="sh-seg sheet-bio-vis" role="group" aria-label=${`Кто видит: ${b.title}`} title=${limited ? GM_VIS_HINT : BIO_VIS_HINT}>${VIS_ALL.map((v) => html`<button
+    return html`<span class="sh-seg sheet-bio-vis" role="group" aria-label=${t`Кто видит: ${t(b.title)}`} title=${limited ? GM_VIS_HINT : BIO_VIS_HINT}>${VIS_ALL.map((v) => html`<button
       type="button" aria-pressed=${String(b.vis === v)} ?disabled=${!allowed(b, v)} @click=${() => { pick(b, v); after?.(); }}>${VIS_WORD[v]}</button>`)}</span>`;
   };
   /** «Игра»: the chip opens the switch in the popover; the GM's own private block reads «только мне» too. */
@@ -53,9 +54,9 @@ export function bioTab(ctx: SectionCtx, notes: Tpl): Tpl {
       ctx.ui.toggle(at, () => table.ctx.ui.shell.pop.open(at, () => {
         const now = store.char(c.id);
         const cur = (now && now.view !== 'card' ? v2(now).bio.find((x) => x.id === b.id) : undefined) ?? b;
-        return html`<div class="sheet-vis-pop"><div class="mut sm">Кто видит «${cur.title}»</div>${seg(cur, () => table.ctx.ui.shell.pop.close())}
+        return html`<div class="sheet-vis-pop"><div class="mut sm">${t`Кто видит «${cur.title}»`}</div>${seg(cur, () => table.ctx.ui.shell.pop.close())}
           <div class="mut sm">${BIO_VIS_HINT}</div></div>`;
-      }, { label: `Кто видит: ${b.title}`, width: 280 }));
+      }, { label: t`Кто видит: ${t(b.title)}`, width: 280 }));
     };
     return html`<button class=${visClass(b.vis)} type="button" aria-haspopup="dialog" title=${BIO_VIS_HINT} @click=${open}>${VIS_WORD[b.vis]}</button>`;
   };
@@ -63,11 +64,12 @@ export function bioTab(ctx: SectionCtx, notes: Tpl): Tpl {
     <h4>${edit
       // «Правка»: the title field asks for a readable width and fills its line; the switch and «Убрать» stay together after
       // it (under it in the dock's 404 px), right-aligned like the mockup's chip
-      ? html`${listHandle(ctx, 'bio', b.id, b.title)}<input class="inp sheet-bio-title" aria-label=${`Название блока: ${b.title}`} maxlength=${LIMITS.label}
+      ? html`${listHandle(ctx, 'bio', b.id, b.title)}<input class="inp sheet-bio-title" aria-label=${t`Название блока: ${b.title}`} maxlength=${LIMITS.label}
           ${field<string>({ value: b.title, parse: (t) => parseText(t, { max: LIMITS.label, required: true }), commit: (title) => store.patchChar(c.id, patchElement('bio', b.id, { title })) })}><span
-          class="sheet-bio-edit">${live ? seg(b) : chip(b)}${twoStep('Убрать', 'Убрать блок?', () => store.patchChar(c.id, removeElement('bio', b.id)), { cls: 'small', title: 'Убрать блок' })}</span>`
-      : html`${b.title}<span class="sp"></span>${chip(b)}`}</h4>
-    <textarea class="f inp sheet-bio-text" rows=${b.id === 'backstory' ? 4 : 2} aria-label=${b.title} maxlength=${LIMITS.bioText} ?readonly=${!live}
+          class="sheet-bio-edit">${live ? seg(b) : chip(b)}${twoStep(t('Убрать'), t('Убрать блок?'), () => store.patchChar(c.id, removeElement('bio', b.id)), { cls: 'small', title: t('Убрать блок') })}</span>`
+      // the blocks every sheet starts with are named in this page's language, the player's own as typed
+      : html`${t(b.title)}<span class="sp"></span>${chip(b)}`}</h4>
+    <textarea class="f inp sheet-bio-text" rows=${b.id === 'backstory' ? 4 : 2} aria-label=${t(b.title)} maxlength=${LIMITS.bioText} ?readonly=${!live}
       ${field<string>({
         value: b.text,
         parse: (t) => parseText(t, { max: LIMITS.bioText }),
@@ -77,13 +79,13 @@ export function bioTab(ctx: SectionCtx, notes: Tpl): Tpl {
   </div>`;
   const full = c.bio.length >= LIMITS.bioBlocks;
   return html`${repeat(c.bio, (b) => b.id, block)}
-    ${c.bio.length === 0 ? html`<p class="empty">Блоков нет.</p>` : nothing}
+    ${c.bio.length === 0 ? html`<p class="empty">${t('Блоков нет.')}</p>` : nothing}
     ${edit
       ? html`<div class="ed-row"><button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(c.bio.length, LIMITS.bioBlocks)}
-          @click=${() => store.patchChar(c.id, addElement('bio', { id: newId(), title: 'Новый блок', text: '', vis: gm ? 'gm' : 'me' }))}>+ блок</button>
+          @click=${() => store.patchChar(c.id, addElement('bio', { id: newId(), title: t('Новый блок'), text: '', vis: gm ? 'gm' : 'me' }))}>${t('+ блок')}</button>
           <span class="mut sm">${ofLimit(c.bio.length, LIMITS.bioBlocks)}</span></div>`
       : nothing}
-    <div class="mut sm sheet-bio-hint">У каждого блока своя видимость: только мне, ведущему, партии. В правке блоки можно переименовать, добавить свои и убрать лишние.${infoTip('sheet.bio')}</div>
+    <div class="mut sm sheet-bio-hint">${t('У каждого блока своя видимость: только мне, ведущему, партии. В правке блоки можно переименовать, добавить свои и убрать лишние.')}${infoTip('sheet.bio')}</div>
     ${notes}
     ${edit ? table.slots.sheetExtra?.('bio', ctx.t, ctx.char) ?? nothing : nothing}`;
 }

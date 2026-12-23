@@ -16,6 +16,7 @@ import { openDefensePop } from './def-pop.ts';
 import { openHpPop } from './hp-pop.ts';
 import { avatar, enterBlock, hpStep } from './parts.ts';
 import { mountView, type Tpl, type View } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 const PHONE = '(max-width: 760px)';
 /** The width one more column of bars adds, in em of the panel's font: a bar and the gap before it. */
@@ -40,7 +41,7 @@ const by = (e: MouseEvent): number => (e.shiftKey ? 5 : 1);
 const percent = (share: number): string => `${(Math.min(1, Math.max(0, share)) * 100).toFixed(1)}%`;
 /** The hit point button's title: what it opens, and the whole reading, which a narrow bar may cut at the temporary points. */
 export const hpTitle = (v: Hp): string =>
-  `Урон, лечение, временные хиты. Сейчас: ${v.hp} / ${v.hpMax}${v.hpTemp > 0 ? `, +${v.hpTemp} врем.` : ''}`;
+  t`Урон, лечение, временные хиты. Сейчас: ${v.hp} / ${v.hpMax}${v.hpTemp > 0 ? t`, +${v.hpTemp} врем.` : ''}`;
 
 /** `form`: the panel's rows and columns; without it the shell's, and this part tells the shell the columns it wants. */
 export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): View {
@@ -84,21 +85,21 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     else open();
   }
 
-  function hpBar(t: Target, v: Hp): Tpl {
+  function hpBar(target: Target, v: Hp): Tpl {
     const openHp = (e: Event) => {
       const at = e.currentTarget as Element;
       toggle(at, () => {
-        openHpPop(table, at, t);
-        opened(at, 'hp', t);
+        openHpPop(table, at, target);
+        opened(at, 'hp', target);
       });
     };
     return html`<div class="bar hp">
       <i style=${`width:${percent(hpPercent(v))}`}></i>
-      <button class="pm" type="button" aria-label="Убавить хиты" @click=${(e: MouseEvent) => hpStep(table, t, -by(e))}>−</button>
+      <button class="pm" type="button" aria-label=${t('Убавить хиты')} @click=${(e: MouseEvent) => hpStep(table, target, -by(e))}>−</button>
       <button class="mid" type="button" title=${hpTitle(v)} @click=${openHp}><span class="bv">${v.hp} / ${v.hpMax}</span>${v.hpTemp > 0
-        ? html`<span class="tm">+${v.hpTemp} врем.</span>`
+        ? html`<span class="tm">${t`+${v.hpTemp} врем.`}</span>`
         : nothing}</button>
-      <button class="pm" type="button" aria-label="Прибавить хиты" @click=${(e: MouseEvent) => hpStep(table, t, by(e))}>+</button>
+      <button class="pm" type="button" aria-label=${t('Прибавить хиты')} @click=${(e: MouseEvent) => hpStep(table, target, by(e))}>+</button>
     </div>`;
   }
 
@@ -108,7 +109,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
   /** Every counter of the subject, pinned or not (counter-list.ts); a row's number opens its popover at the bar «ещё». */
   const list = (t: Target): TemplateResult => counterList(table, t, { numberAt: () => popAt, onNumber: (at) => opened(at, 'number', t) });
 
-  function moreBar(t: Target, n: number): Tpl {
+  function moreBar(target: Target, n: number): Tpl {
     const open = (e: Event) => {
       const at = e.currentTarget as Element;
       // a second click closes the list; when the number popover of a row stands here, it brings the list back
@@ -116,10 +117,10 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
         shell.pop.close();
         return;
       }
-      shell.pop.open(at, () => list(t), COUNTER_LIST_POP);
-      opened(at, 'list', t);
+      shell.pop.open(at, () => list(target), COUNTER_LIST_POP);
+      opened(at, 'list', target);
     };
-    return html`<button class="bar more" type="button" aria-haspopup="dialog" title="Все счётчики" @click=${open}><span class="mid">ещё ${n}</span></button>`;
+    return html`<button class="bar more" type="button" aria-haspopup="dialog" title=${t('Все счётчики')} @click=${open}><span class="mid">${t`ещё ${n}`}</span></button>`;
   }
 
   function cell(t: Target, hp: Hp | null, c: GridCell): Tpl {
@@ -129,58 +130,58 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
   }
 
   /** «Защита»: the server's number; a press shows what it is made of (#defpop). */
-  function defenseChip(t: Target, sheet: CharSheet | CharGm): Tpl {
-    const d = defenseOf(sheet, defenseTokens(sheet, table.store.tokensOf(sheet.id), t.token));
+  function defenseChip(target: Target, sheet: CharSheet | CharGm): Tpl {
+    const d = defenseOf(sheet, defenseTokens(sheet, table.store.tokensOf(sheet.id), target.token));
     const open = (e: Event) => {
       const at = e.currentTarget as Element;
       toggle(at, () => {
-        openDefensePop(table, at, t.char, t.token);
-        opened(at, 'def', t);
+        openDefensePop(table, at, target.char, target.token);
+        opened(at, 'def', target);
       });
     };
-    return html`<button class="sh-chip vch-def" type="button" aria-haspopup="dialog" title=${`Защита ${d.value}: из чего сложена`}
-      @click=${open}><span class="vch-t">Защита <b>${d.value}</b></span></button>`;
+    return html`<button class="sh-chip vch-def" type="button" aria-haspopup="dialog" title=${t`Защита ${d.value}: из чего сложена`}
+      @click=${open}><span class="vch-t">${t('Защита')} <b>${d.value}</b></span></button>`;
   }
 
   /** The chip beside the name: «Не на сцене» for a character without a figurine, else what the GM layer puts there. */
-  const chip = (t: Target, char: CharView): Tpl => (t.token === null
-    ? html`<span class="sh-chip">Не на сцене</span>`
-    : table.slots.vitalsChip?.(t, char) ?? nothing);
+  const chip = (target: Target, char: CharView): Tpl => (target.token === null
+    ? html`<span class="sh-chip">${t('Не на сцене')}</span>`
+    : table.slots.vitalsChip?.(target, char) ?? nothing);
 
   /** The own character, and every one of the GM's. Until the character file v2 every counter counts as pinned. */
-  function editable(t: Target, char: CharView, hp: Hp | null): Tpl {
-    const pinned = store.countersOf(t);
+  function editable(target: Target, char: CharView, hp: Hp | null): Tpl {
+    const pinned = store.countersOf(target);
     const per = barsPerColumn(panel.rows());
     const grid = counterGrid(pinned, per, panel.maxColumns());
     const cols = grid.columns.length;
     report(Math.ceil((1 + pinned.length) / per), cols);
     const sheet = hasSheet(char) ? char : null;
-    const name = nameOf(t, char);
+    const name = nameOf(target, char);
     return html`<div class=${`vit vit-c${cols}`} style=${`--vit-cols:${cols}`} role="group" aria-label=${name}>
       ${avatar(char, 40, table.assetUrl)}
       <div class="vit-main">
-        <div class="vit-nm"><span class="vit-name" title=${name}>${name}</span>${chip(t, char)}</div>
-        <div class="vit-grid">${grid.columns.map((col) => html`<div class="vit-col">${col.map((c) => cell(t, hp, c))}</div>`)}</div>
+        <div class="vit-nm"><span class="vit-name" title=${name}>${name}</span>${chip(target, char)}</div>
+        <div class="vit-grid">${grid.columns.map((col) => html`<div class="vit-col">${col.map((c) => cell(target, hp, c))}</div>`)}</div>
       </div>
       ${sheet
-        ? html`<div class="vch sh-chips">${defenseChip(t, sheet)}<span class="sh-chip"
-            title=${`Скорость ${formatFeetChip(sheet.speed)}`}><span class="vch-t">${formatFeetChip(sheet.speed)}</span></span></div>`
+        ? html`<div class="vch sh-chips">${defenseChip(target, sheet)}<span class="sh-chip"
+            title=${t`Скорость ${formatFeetChip(sheet.speed)}`}><span class="vch-t">${formatFeetChip(sheet.speed)}</span></span></div>`
         : nothing}
     </div>`;
   }
 
   /** Somebody else's character: who it is, and its hit points when the view carries them; nothing to press. */
-  function readOnly(t: Target, char: CharView, hp: Hp | null): Tpl {
-    const name = nameOf(t, char);
+  function readOnly(target: Target, char: CharView, hp: Hp | null): Tpl {
+    const name = nameOf(target, char);
     report(1, 1);
     return html`<div class="vit vit-ro vit-c1" style="--vit-cols:1" role="group" aria-label=${name}>
       ${avatar(char, 40, table.assetUrl)}
       <div class="vit-main">
         <div class="vit-nm"><span class="vit-name" title=${name}>${name}</span></div>
         ${hp
-          ? html`<div class="vit-grid"><div class="vit-col"><div class="bar hp ro" role="img" aria-label=${`Хиты ${hp.hp} из ${hp.hpMax}`}>
+          ? html`<div class="vit-grid"><div class="vit-col"><div class="bar hp ro" role="img" aria-label=${t`Хиты ${hp.hp} из ${hp.hpMax}`}>
               <i style=${`width:${percent(hpPercent(hp))}`}></i><span class="mid"><span class="bv">${hp.hp} / ${hp.hpMax}</span>${hp.hpTemp > 0
-                ? html`<span class="tm">+${hp.hpTemp} врем.</span>`
+                ? html`<span class="tm">${t`+${hp.hpTemp} врем.`}</span>`
                 : nothing}</span>
             </div></div></div>`
           : nothing}
@@ -193,24 +194,24 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     const char = main === null ? undefined : store.char(main);
     if (main === null || !char) return nothing;
     const token = shownToken(store, main);
-    const t: Target = { char: main, token };
-    const hp = store.hpOf(t);
+    const target: Target = { char: main, token };
+    const hp = store.hpOf(target);
     const read = hp ? html`<span class="hp-read">${hp.hp} / ${hp.hpMax}</span>` : nothing;
     if (token === null) {
       const why = enterBlock(table, main);
       return html`<div class="panel pill away">
-        <button class="pill-avatar" type="button" aria-label=${why ?? `${char.name} — не на сцене. Щёлкните, чтобы выйти`}
+        <button class="pill-avatar" type="button" aria-label=${why ?? t`${char.name} — не на сцене. Щёлкните, чтобы выйти`}
           ?disabled=${why !== null || !store.canEnter(main)} @click=${() => void table.enterScene(main)}>${avatar(char, 36, table.assetUrl)}<span class="plus" aria-hidden="true">+</span></button>
         ${read}
       </div>`;
     }
     return html`<div class="panel pill">
-      <button class="pill-avatar" type="button" aria-label="Открыть лист персонажа" @click=${() => table.openSheet(t)}>${avatar(char, 36, table.assetUrl)}</button>
-      <button class="icon-btn step" type="button" aria-label="К фигурке" title="К фигурке" @click=${() => { store.select(token); table.focusToken(token); }}>⌖</button>
+      <button class="pill-avatar" type="button" aria-label=${t('Открыть лист персонажа')} @click=${() => table.openSheet(target)}>${avatar(char, 36, table.assetUrl)}</button>
+      <button class="icon-btn step" type="button" aria-label=${t('К фигурке')} title=${t('К фигурке')} @click=${() => { store.select(token); table.focusToken(token); }}>⌖</button>
       ${read}
       ${hp && store.access(main) !== 'none'
-        ? html`<button class="icon-btn step" type="button" aria-label="Убавить" @click=${(e: MouseEvent) => hpStep(table, t, -by(e))}>−</button><button
-            class="icon-btn step" type="button" aria-label="Прибавить" @click=${(e: MouseEvent) => hpStep(table, t, by(e))}>+</button>`
+        ? html`<button class="icon-btn step" type="button" aria-label=${t('Убавить')} @click=${(e: MouseEvent) => hpStep(table, target, -by(e))}>−</button><button
+            class="icon-btn step" type="button" aria-label=${t('Прибавить')} @click=${(e: MouseEvent) => hpStep(table, target, by(e))}>+</button>`
         : nothing}
     </div>`;
   }

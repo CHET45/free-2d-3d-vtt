@@ -3,6 +3,7 @@
 import { isId } from './ids.ts';
 import { LIMITS } from './limits.ts';
 import type { BioBlock, Item, Records, Vis, Visible } from './model.ts';
+import { t } from './i18n.ts';
 
 /**
  * The 18 skills of the fifth edition (SRD 5.1, CC-BY-4.0: CREDITS.md), each under its stat (index into `stats`),
@@ -10,24 +11,24 @@ import type { BioBlock, Item, Records, Vis, Visible } from './model.ts';
  * that «Скрытность» passes (tools/build.mjs, GM_OBJECT_PHRASES in engine/gm/objects/tab.ts).
  */
 export const SKILLS: ReadonlyArray<{ id: string; stat: number; label: string }> = [
-  { id: 'athletics', stat: 0, label: 'Атлетика' },
-  { id: 'acrobatics', stat: 1, label: 'Акробатика' },
-  { id: 'sleight-of-hand', stat: 1, label: 'Ловкость рук' },
-  { id: 'stealth', stat: 1, label: 'Скрытность' },
-  { id: 'investigation', stat: 3, label: 'Анализ' },
-  { id: 'history', stat: 3, label: 'История' },
-  { id: 'arcana', stat: 3, label: 'Магия' },
-  { id: 'nature', stat: 3, label: 'Природа' },
-  { id: 'religion', stat: 3, label: 'Религия' },
-  { id: 'perception', stat: 4, label: 'Восприятие' },
-  { id: 'survival', stat: 4, label: 'Выживание' },
-  { id: 'medicine', stat: 4, label: 'Медицина' },
-  { id: 'insight', stat: 4, label: 'Проницательность' },
-  { id: 'animal-handling', stat: 4, label: 'Уход за животными' },
-  { id: 'performance', stat: 5, label: 'Выступление' },
-  { id: 'intimidation', stat: 5, label: 'Запугивание' },
-  { id: 'deception', stat: 5, label: 'Обман' },
-  { id: 'persuasion', stat: 5, label: 'Убеждение' },
+  { id: 'athletics', stat: 0, label: t('Атлетика') },
+  { id: 'acrobatics', stat: 1, label: t('Акробатика') },
+  { id: 'sleight-of-hand', stat: 1, label: t('Ловкость рук') },
+  { id: 'stealth', stat: 1, label: t('Скрытность') },
+  { id: 'investigation', stat: 3, label: t('Анализ') },
+  { id: 'history', stat: 3, label: t('История') },
+  { id: 'arcana', stat: 3, label: t('Магия') },
+  { id: 'nature', stat: 3, label: t('Природа') },
+  { id: 'religion', stat: 3, label: t('Религия') },
+  { id: 'perception', stat: 4, label: t('Восприятие') },
+  { id: 'survival', stat: 4, label: t('Выживание') },
+  { id: 'medicine', stat: 4, label: t('Медицина') },
+  { id: 'insight', stat: 4, label: t('Проницательность') },
+  { id: 'animal-handling', stat: 4, label: t('Уход за животными') },
+  { id: 'performance', stat: 5, label: t('Выступление') },
+  { id: 'intimidation', stat: 5, label: t('Запугивание') },
+  { id: 'deception', stat: 5, label: t('Обман') },
+  { id: 'persuasion', stat: 5, label: t('Убеждение') },
 ];
 const SKILL_IDS = new Set(SKILLS.map((s) => s.id));
 export const isSkill = (id: string): boolean => SKILL_IDS.has(id);

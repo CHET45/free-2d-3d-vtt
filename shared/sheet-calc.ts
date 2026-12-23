@@ -8,6 +8,7 @@
 import type { Attack, Bonus, BonusTarget, Character, Feature, Item } from './model.ts';
 import { LIMITS } from './limits.ts';
 import { SKILLS } from './sheet.ts';
+import { t } from './i18n.ts';
 
 /** One addend of a number. `base`: a constant of the formula, shown without a sign; `note`: an item's «надет» or «в руках». */
 export interface CalcPart { label: string; n: number; base?: true; note?: string }
@@ -43,12 +44,23 @@ export type CalcInput = Pick<
 export type CalcSource = { kind: 'feature'; feature: Feature } | { kind: 'item'; item: Item };
 
 /** The stats by index, as the parts name them. The formulas assume the six stats of D&D in this order. */
-export const STAT_NAMES: readonly string[] = ['Сила', 'Ловкость', 'Телосложение', 'Интеллект', 'Мудрость', 'Харизма'];
+export const STAT_NAMES: readonly string[] = [t('Сила'), t('Ловкость'), t('Телосложение'), t('Интеллект'), t('Мудрость'), t('Харизма')];
 /** The label of a bonus whose item or feature the viewer may not read: its value only, no other text. */
-export const HIDDEN_ITEM = 'скрытый предмет';
-export const HIDDEN_FEATURE = 'скрытая особенность';
-const PROF = 'Бонус мастерства';
+export const HIDDEN_ITEM = t('скрытый предмет');
+export const HIDDEN_FEATURE = t('скрытая особенность');
+const PROF = t('Бонус мастерства');
 const DEX = 1;
+
+/**
+ * An addend in the language of this page. The numbers come from the server, which names the stats, the base and the level in
+ * Russian; an item keeps the name people gave it (it has a `note`).
+ */
+export function partLabel(p: CalcPart): string {
+  if (p.note !== undefined) return p.label;
+  const level = /^Уровень (\d+)$/.exec(p.label); // lang: as is
+  if (level) return t`Уровень ${level[1]}`;
+  return p.label.endsWith(' ×2') ? `${t(p.label.slice(0, -3))} ×2` : t(p.label);
+}
 
 export const modifier = (score: number): number => Math.floor((score - 10) / 2);
 /** 2 at levels 1–4, then one more every four levels. */
@@ -78,7 +90,7 @@ const statPartOf = (stats: readonly number[], i: number): CalcPart => ({ label: 
  * number with it.
  */
 export function defenseBase(stats: readonly number[]): CalcPart[] {
-  return [{ label: 'База', n: 10, base: true }, statPartOf(stats, DEX)];
+  return [{ label: t('База'), n: 10, base: true }, statPartOf(stats, DEX)];
 }
 
 /** Защита of a sheet without bonuses or a manual replacement: the sum of defenseBase. */
@@ -104,7 +116,7 @@ export function sheetCalc(c: CalcInput, reads: (s: CalcSource) => boolean): Shee
   for (const item of c.records.inventory.items) {
     if (!itemActive(item)) continue;
     const shown = reads({ kind: 'item', item });
-    const note = item.worn ? 'надет' : 'в руках';
+    const note = item.worn ? t('надет') : t('в руках');
     for (const bonus of item.bonuses) {
       sources.push({ bonus, part: (n) => (shown ? { label: item.name, n, note } : { label: HIDDEN_ITEM, n }) });
     }
@@ -115,7 +127,7 @@ export function sheetCalc(c: CalcInput, reads: (s: CalcSource) => boolean): Shee
       .map((s) => s.part(bonusValue(s.bonus, stats)));
 
   const profBase = profBonus(c.level);
-  const prof = num([{ label: `Уровень ${c.level}`, n: profBase }], overrides.prof);
+  const prof = num([{ label: t`Уровень ${c.level}`, n: profBase }], overrides.prof);
   const p = prof.value;
   const profPart = (level: number): CalcPart[] => (level === 0 ? [] : [{ label: level === 2 ? `${PROF} ×2` : PROF, n: p * level }]);
 
@@ -130,10 +142,10 @@ export function sheetCalc(c: CalcInput, reads: (s: CalcSource) => boolean): Shee
   }
 
   const initiative = num([statPart(DEX), ...bonuses('initiative')], overrides.initiative);
-  const passive = num([{ label: 'База', n: 10, base: true }, { label: 'Восприятие', n: skills.perception.value }, ...bonuses('passive')], overrides.passive);
+  const passive = num([{ label: t('База'), n: 10, base: true }, { label: t('Восприятие'), n: skills.perception.value }, ...bonuses('passive')], overrides.passive);
   // without a chosen stat of cursed energy the numbers carry no modifier
   const ce = c.ceAbility === null ? [] : [statPart(c.ceAbility)];
-  const ceDc = num([{ label: 'База', n: 8, base: true }, { label: PROF, n: p }, ...ce, ...bonuses('ceDc')], overrides.ceDc);
+  const ceDc = num([{ label: t('База'), n: 8, base: true }, { label: PROF, n: p }, ...ce, ...bonuses('ceDc')], overrides.ceDc);
   const ceAttack = num([{ label: PROF, n: p }, ...ce, ...bonuses('ceAttack')], overrides.ceAttack);
   const defense = num([...defenseBase(stats), ...bonuses('defense')], overrides.defense);
 
@@ -151,7 +163,7 @@ export function hitParts(a: Pick<Attack, 'name' | 'stat' | 'prof' | 'hit'> & { b
   const parts: CalcPart[] = [];
   if (a.stat !== null) parts.push({ label: STAT_NAMES[a.stat] ?? `#${a.stat + 1}`, n: modifier(stats[a.stat] ?? 10) });
   if (a.prof) parts.push({ label: PROF, n: prof });
-  if (a.hit !== 0) parts.push({ label: 'Прибавка', n: a.hit });
+  if (a.hit !== 0) parts.push({ label: t('Прибавка'), n: a.hit });
   for (const b of a.bonuses ?? []) if (b.to === 'hit') parts.push({ label: a.name, n: bonusValue(b, stats) });
   return [...parts, ...extra];
 }

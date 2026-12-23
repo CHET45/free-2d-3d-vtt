@@ -11,6 +11,7 @@ import type { RigFactory } from './figure/rig-contract.ts';
 import type { VisualEnv, VisualInfo, VisualSlot, VisualStats } from './figure/types.ts';
 import { createBase } from './tokens/chrome.ts';
 import { billboardAngles } from './tokens/math.ts';
+import { t } from '../../shared/i18n.ts';
 
 export interface PreviewEnv {
   assetUrl(id: AssetId): string;
@@ -53,7 +54,7 @@ const RESUME_MS = 4000;
 /** A frame after a long pause does not jump. */
 const MAX_DT = 0.1;
 const FLOOR_COLOR = 0x5d6168;
-const STOPPED = 'Предпросмотр остановлен';
+const STOPPED = t('Предпросмотр остановлен');
 
 /**
  * The visual environment of the preview: the table's own settings for this renderer, and the scene's rigs, so a look of

@@ -3,6 +3,7 @@
 
 import type { MapGrid } from '../../shared/map2d.ts';
 import { metresToFeet } from '../../shared/units.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** The share of its cells a figurine's disc fills across. */
 export const DISC_FILL = 0.86;
@@ -79,7 +80,7 @@ export function moveLabel(dx: number, dz: number, step: number): string {
   const ft = Math.round(metresToFeet(m));
   const cells = Math.max(Math.round(Math.abs(dx) / step), Math.round(Math.abs(dz) / step));
   const metres = (Math.round(m * 10) / 10).toLocaleString('ru-RU');
-  return `${metres} м · ${ft} фт · ${cells} кл.`;
+  return t`${metres} м · ${ft} фт · ${cells} кл.`;
 }
 
 /** The facing of a figurine on the map: 0 looks down the picture (+z), as on the 3D floor; the angle of (dx, dz). */

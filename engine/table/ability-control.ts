@@ -17,12 +17,13 @@ import type { AimSession } from './state/aim.ts';
 import { castRolls } from './state/rolls.ts';
 import type { AimController, Table } from './table.ts';
 import { ACT } from './ui/errors.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** Where the pages read the start state of the switch «Звук». */
 const SOUND_KEY = 'dnd3d-sound';
-const NO_ABILITY = 'Способность недоступна';
-const NEW_CATALOG = 'Вышла новая версия эффектов — обновите страницу';
-const SENDING = 'Применяется…';
+const NO_ABILITY = t('Способность недоступна');
+const NEW_CATALOG = t('Вышла новая версия эффектов — обновите страницу');
+const SENDING = t('Применяется…');
 /** The longest wait between the hit and the damage of a cast, ms. */
 const ROLL_GAP_MAX = 3000;
 
@@ -74,9 +75,9 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     if (max <= choice.min) return false;
     const vitals = (c && 'vitals' in c ? (c as { vitals: { counters: Counter[] } | null }).vitals : null) ?? table.store.token(token)?.vitals ?? null;
     const counter = vitals ? choiceCounter(choice, vitals.counters) : undefined;
-    const has = counter ? ` (есть ${counter.cur})` : '';
+    const has = counter ? t` (есть ${counter.cur})` : '';
     const options = Array.from({ length: max - choice.min + 1 }, (_, i) => choice.min + i);
-    choosing = { token, ability, hint: `Сколько потратить: ${counter?.name ?? 'ПЭ'}${has}`, options };
+    choosing = { token, ability, hint: t`Сколько потратить: ${counter?.name ?? t('ПЭ')}${has}`, options };
     emit();
     return true;
   }

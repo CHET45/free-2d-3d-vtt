@@ -20,6 +20,7 @@ import { FT } from '../../shared/units.ts';
 import type { App2d } from '../app.ts';
 import type { TokenLayer2d } from '../tokens/layer.ts';
 import type { Fx2d } from './runtime.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** How long the form waits for the table and the ability. */
 const WAIT_MS = 15_000;
@@ -52,7 +53,7 @@ export function formAim(a: Pick<Ability, 'target' | 'range'>, caster: FormFigure
   let picked: AimFigure | null = null;
   let ground: Vec3 | null = null;
   if (kind === 'token') {
-    if (listed.length === 0) throw new Error('для показа нужна фигурка-цель рядом с заклинателем');
+    if (listed.length === 0) throw new Error(t('для показа нужна фигурка-цель рядом с заклинателем'));
     picked = listed[0];
   } else if (kind === 'point' || kind === 'direction') {
     const dFt = o.distanceFt ?? (a.range !== null ? Math.min(a.range, MAX_DISTANCE_FT) : DEFAULT_DISTANCE_FT);
@@ -67,13 +68,13 @@ export function formAim(a: Pick<Ability, 'target' | 'range'>, caster: FormFigure
 }
 
 /** A moment of the effect: seconds, or an event such as "shot.hit+0.05". */
-export function formTime(t: string, marks: Timeline['marks']): number {
-  const s = t.trim();
+export function formTime(one: string, marks: Timeline['marks']): number {
+  const s = one.trim();
   if (s !== '' && Number.isFinite(Number(s))) return Number(s);
   const ref = parseRef(s);
   const mark = ref ? marks[ref.id] : undefined;
   const at = ref && mark ? mark[ref.event] : null;
-  if (!ref || at === null || at === undefined) throw new Error(`нет события «${t}»; есть: ${Object.keys(marks).join(', ') || 'никаких'}`);
+  if (!ref || at === null || at === undefined) throw new Error(t`нет события «${one}»; есть: ${Object.keys(marks).join(', ') || t('никаких')}`);
   return at + ref.shift;
 }
 
@@ -133,12 +134,12 @@ export function runFx2dForm(table: Table<App2d>, fx: Fx2d, tokens: TokenLayer2d)
     if (!ready) {
       if (Date.now() - started > WAIT_MS) {
         window.clearInterval(timer);
-        fail(view === undefined ? `нет способности «${id}»` : 'на карте нет фигурок');
+        fail(view === undefined ? t`нет способности «${id}»` : t('на карте нет фигурок'));
       }
       return;
     }
     window.clearInterval(timer);
-    if (view.view !== 'gm') return fail('форма показывает способности только на странице ведущего');
+    if (view.view !== 'gm') return fail(t('форма показывает способности только на странице ведущего'));
     try {
       play(view);
     } catch (e) {
@@ -156,7 +157,7 @@ export function runFx2dForm(table: Table<App2d>, fx: Fx2d, tokens: TokenLayer2d)
     const figures = store.tokens().map((t) => figure(t.id)).filter((f): f is FormFigure => f !== null);
     const casterId = params.get('caster') ?? store.selection() ?? figures[0]?.id;
     const caster = casterId ? figures.find((f) => f.id === casterId) : undefined;
-    if (!caster) throw new Error(`нет фигурки «${casterId ?? ''}»`);
+    if (!caster) throw new Error(t`нет фигурки «${casterId ?? ''}»`);
     const aim = formAim(ability, caster, figures, { count: num('count'), distanceFt: num('distance') });
     const token = (tid: Id): CastToken | null => {
       const f = figure(tid);
@@ -175,9 +176,9 @@ export function runFx2dForm(table: Table<App2d>, fx: Fx2d, tokens: TokenLayer2d)
       id: `form-${ability.id}`,
       seed: num('seed') ?? 1,
     }, '/aim', issues);
-    if (plan === null) throw new Error(issues.map((i) => i.msg).join('; ') || 'каст не собрался');
-    const t = params.get('t');
-    const time = t !== null && t.trim() !== '' ? formTime(t, castTimeline(plan.event).marks) : null;
+    if (plan === null) throw new Error(issues.map((i) => i.msg).join('; ') || t('каст не собрался'));
+    const one = params.get('t');
+    const time = one !== null && one.trim() !== '' ? formTime(one, castTimeline(plan.event).marks) : null;
     report.event = plan.event;
     report.t = time;
     if (time !== null) fx.hold(time);

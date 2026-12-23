@@ -5,6 +5,7 @@
 import { energyCounter } from '../../../shared/cursed-energy.ts';
 import type { HelpKey } from '../../../shared/help.ts';
 import type { TableStore } from './store.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface MagicWords {
   /** The field of the sheet that picks the stat. */
@@ -22,12 +23,12 @@ export interface MagicWords {
 }
 
 export const ENERGY_WORDS: MagicWords = {
-  stat: 'Характеристика ПЭ', dc: 'Сл техник', attack: 'Атака ПЭ', glyph: 'АтПЭ', attackIn: 'атака техник', counter: 'Проклятая энергия',
+  stat: t('Характеристика ПЭ'), dc: t('Сл техник'), attack: t('Атака ПЭ'), glyph: t('АтПЭ'), attackIn: t('атака техник'), counter: t('Проклятая энергия'),
   tips: { basics: 'sheet.basics', level: 'sheet.level', stat: 'sheet.ceStat', dc: 'sheet.ceDc', attack: 'sheet.ceAttack', prof: 'sheet.prof' },
 };
 
 export const SPELL_WORDS: MagicWords = {
-  stat: 'Характеристика заклинаний', dc: 'Сл заклинаний', attack: 'Атака заклинанием', glyph: 'АтЗк', attackIn: 'атака заклинанием', counter: 'Ячейки 1-го круга',
+  stat: t('Характеристика заклинаний'), dc: t('Сл заклинаний'), attack: t('Атака заклинанием'), glyph: t('АтЗк'), attackIn: t('атака заклинанием'), counter: t('Ячейки 1-го круга'),
   tips: { basics: 'spell.basics', level: 'spell.level', stat: 'spell.stat', dc: 'spell.dc', attack: 'spell.attack', prof: 'spell.prof' },
 };
 
@@ -40,3 +41,6 @@ export function energyOn(store: Pick<TableStore, 'campaign' | 'chars'>): boolean
 }
 
 export const magicWords = (store: Pick<TableStore, 'campaign' | 'chars'>): MagicWords => (energyOn(store) ? ENERGY_WORDS : SPELL_WORDS);
+
+/** The short names of the six abilities: the campaign's own as the GM typed them, the ones every campaign starts with in this page's language. */
+export const statLabelsOf = (store: Pick<TableStore, 'campaign'>): string[] => store.campaign().statLabels.map((l) => t(l));

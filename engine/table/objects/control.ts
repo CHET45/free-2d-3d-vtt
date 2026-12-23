@@ -20,11 +20,12 @@ import { refusalText } from '../ui/errors.ts';
 import type { Tpl } from '../ui/view.ts';
 import { startPlayerHand } from './hand.ts';
 import { handPicked } from './traits/jjk/held.ts';
+import { t } from '../../../shared/i18n.ts';
 
 const PLAYER = { role: 'player' } as const;
 const TURN = Math.PI / 4;
-const DOOR_ACTS: Record<string, string> = { open: 'Открыть', closed: 'Закрыть' };
-const LEVER_ACTS: Record<string, string> = { up: 'Поднять', down: 'Опустить' };
+const DOOR_ACTS: Record<string, string> = { open: t('Открыть'), closed: t('Закрыть') };
+const LEVER_ACTS: Record<string, string> = { up: t('Поднять'), down: t('Опустить') };
 
 /** What the rule asks of this page about its player. */
 export function pageControlWorld(table: Table<TableHost>): ControlWorld {
@@ -116,16 +117,16 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
     }
   }
   const row = [
-    hand ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && send({ kind: 'give', id, to: figure })}>В руку</button>` : nothing,
-    moves ? html`<button class="btn" type="button" title="Щёлкните по месту на сцене"
-      @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move')}>Переставить</button>` : nothing,
-    turns ? html`<button class="icon-btn small" type="button" title="Повернуть влево" aria-label="Повернуть влево"
+    hand ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && send({ kind: 'give', id, to: figure })}>${t('В руку')}</button>` : nothing,
+    moves ? html`<button class="btn" type="button" title=${t('Щёлкните по месту на сцене')}
+      @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move')}>${t('Переставить')}</button>` : nothing,
+    turns ? html`<button class="icon-btn small" type="button" title=${t('Повернуть влево')} aria-label=${t('Повернуть влево')}
       @click=${() => send({ kind: 'move', id, to: { p: [v.p[0], v.p[1], v.p[2]], ry: turned(v.ry, TURN) } })}>⟲</button>
-      <button class="icon-btn small" type="button" title="Повернуть вправо" aria-label="Повернуть вправо"
+      <button class="icon-btn small" type="button" title=${t('Повернуть вправо')} aria-label=${t('Повернуть вправо')}
       @click=${() => send({ kind: 'move', id, to: { p: [v.p[0], v.p[1], v.p[2]], ry: turned(v.ry, -TURN) } })}>⟳</button>` : nothing,
-    hand && throwable(v) ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => startPlayerHand(table, id, 'throw')}>Бросить</button>` : nothing,
+    hand && throwable(v) ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => startPlayerHand(table, id, 'throw')}>${t('Бросить')}</button>` : nothing,
     can('dismiss') ? html`<button class="btn" type="button" title=${o.dismissTitle ?? ''}
-      @click=${() => send({ kind: 'remove', ids: [id] }, o.dismissed)}>${o.dismissLabel ?? 'Убрать'}</button>` : nothing,
+      @click=${() => send({ kind: 'remove', ids: [id] }, o.dismissed)}>${o.dismissLabel ?? t('Убрать')}</button>` : nothing,
   ];
   return html`<div class="hold-card" data-rights=${rights.join(' ')}>
     ${o.line ?? nothing}

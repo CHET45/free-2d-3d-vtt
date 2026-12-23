@@ -7,27 +7,28 @@ import { roundsLabel } from './lasting.ts';
 import { LIMITS } from './limits.ts';
 import type { Condition } from './model.ts';
 import type { TokenCondition } from './protocol.ts';
+import { t } from './i18n.ts';
 
 /** `counted`: the condition carries a count (the levels of exhaustion). */
 export interface ConditionKind { id: string; name: string; counted: boolean }
 
 /** The conditions of the Player's Handbook, in its order; the Russian names of its translation. */
 export const CONDITIONS: readonly ConditionKind[] = [
-  { id: 'blinded', name: 'Ослеплён', counted: false },
-  { id: 'charmed', name: 'Очарован', counted: false },
-  { id: 'deafened', name: 'Оглох', counted: false },
-  { id: 'exhaustion', name: 'Истощение', counted: true },
-  { id: 'frightened', name: 'Испуган', counted: false },
-  { id: 'grappled', name: 'Схвачен', counted: false },
-  { id: 'incapacitated', name: 'Недееспособен', counted: false },
-  { id: 'invisible', name: 'Невидим', counted: false },
-  { id: 'paralyzed', name: 'Парализован', counted: false },
-  { id: 'petrified', name: 'Окаменел', counted: false },
-  { id: 'poisoned', name: 'Отравлен', counted: false },
-  { id: 'prone', name: 'Сбит с ног', counted: false },
-  { id: 'restrained', name: 'Опутан', counted: false },
-  { id: 'stunned', name: 'Ошеломлён', counted: false },
-  { id: 'unconscious', name: 'Без сознания', counted: false },
+  { id: 'blinded', name: t('Ослеплён'), counted: false },
+  { id: 'charmed', name: t('Очарован'), counted: false },
+  { id: 'deafened', name: t('Оглох'), counted: false },
+  { id: 'exhaustion', name: t('Истощение'), counted: true },
+  { id: 'frightened', name: t('Испуган'), counted: false },
+  { id: 'grappled', name: t('Схвачен'), counted: false },
+  { id: 'incapacitated', name: t('Недееспособен'), counted: false },
+  { id: 'invisible', name: t('Невидим'), counted: false },
+  { id: 'paralyzed', name: t('Парализован'), counted: false },
+  { id: 'petrified', name: t('Окаменел'), counted: false },
+  { id: 'poisoned', name: t('Отравлен'), counted: false },
+  { id: 'prone', name: t('Сбит с ног'), counted: false },
+  { id: 'restrained', name: t('Опутан'), counted: false },
+  { id: 'stunned', name: t('Ошеломлён'), counted: false },
+  { id: 'unconscious', name: t('Без сознания'), counted: false },
 ];
 
 const BY_KEY = new Map<string, string>(CONDITIONS.flatMap((c) => [[nameKey(c.id), c.id], [nameKey(c.name), c.id]] as Array<[string, string]>));
@@ -63,7 +64,7 @@ export function withCondition(
 ): { ok: true; list: Condition[] } | { ok: false; msg: string } {
   const at = list.findIndex((c) => c.id === id);
   if (set === null) return { ok: true, list: at < 0 ? (list as Condition[]) : list.filter((c) => c.id !== id) };
-  if (at < 0 && list.length >= LIMITS.conditions) return { ok: false, msg: `состояний не больше ${LIMITS.conditions}` };
+  if (at < 0 && list.length >= LIMITS.conditions) return { ok: false, msg: t`состояний не больше ${LIMITS.conditions}` };
   const was: Condition = at < 0 ? { id, n: null, rounds: null } : list[at];
   const next: Condition = { id, n: was.n, rounds: was.rounds === null ? null : { ...was.rounds } };
   if (set.n !== undefined) next.n = set.n;

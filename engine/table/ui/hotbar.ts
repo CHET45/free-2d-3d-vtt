@@ -24,6 +24,7 @@ import { ACT } from './errors.ts';
 import { longPress } from './long-press.ts';
 import { safeColor } from './parts.ts';
 import { mountView, type Tpl, type View } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 type AimState = NonNullable<ReturnType<AimController['state']>>;
 type SlotsState = Extract<HotbarState, { kind: 'slots' }>;
@@ -41,14 +42,15 @@ const DRAG_PX = 6;
 /** The GM's word for an ability that is not effectively approved; players hold no status and get none. */
 export function abilityMark(a: AbilityView): string | null {
   if (a.view !== 'gm' || a.effective === 'approved') return null;
-  return a.effective === 'draft' ? 'черновик' : 'изменено после проверки';
+  return a.effective === 'draft' ? t('черновик') : t('изменено после проверки');
 }
 
-/** The target line of an ability card: the abilities' own description when they are loaded, else the range. */
-export function abilityTarget(table: Table, a: AbilityView): string {
+/** The target line of an ability card: the abilities' own description when they are loaded, else the range; `inline`: among other words. */
+export function abilityTarget(table: Table, a: AbilityView, inline = false): string {
   const described = table.slots.describeTarget?.(a);
   if (described) return described;
-  return a.range !== null ? `Дальность: ${formatFeet(a.range)}` : '';
+  if (a.range === null) return '';
+  return inline ? t`дальность: ${formatFeet(a.range)}` : t`Дальность: ${formatFeet(a.range)}`;
 }
 
 /** After the confirm and until the server answers, the controller still reports the aim, busy and not ready. */
@@ -58,9 +60,9 @@ const sending = (st: AimState): boolean => st.busy && !st.ready;
 function actionsWord(n: number): string {
   const ten = n % 10;
   const hundred = n % 100;
-  if (ten === 1 && hundred !== 11) return 'действие';
-  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return 'действия';
-  return 'действий';
+  if (ten === 1 && hundred !== 11) return 'действие'; // lang: as is
+  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return 'действия'; // lang: as is
+  return 'действий'; // lang: as is
 }
 
 const NO_MODS: RollMods = { shift: false, ctrl: false, alt: false };
@@ -141,7 +143,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     if (info.cast) return aimAt(token, info.cast);
     if (info.feature) {
       // the owner's rule: a feature changes nothing; the player changes its counter himself
-      table.toast(`${info.name}: применено. Счётчик меняешь сам`);
+      table.toast(t`${info.name}: применено. Счётчик меняешь сам`);
       return true;
     }
     if (info.roll) {
@@ -153,14 +155,14 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
 
   /** Why a cell that aims is off now, or null when it may be used. Rolls and features never wait for a turn. */
   function castOff(token: Id): string | null {
-    if (store.phase() !== 'ready') return 'Нет связи с сервером';
-    if (!aim) return 'Прицеливание ещё загружается';
+    if (store.phase() !== 'ready') return t('Нет связи с сервером');
+    if (!aim) return t('Прицеливание ещё загружается');
     return store.canAct(token) ? null : ACT;
   }
   function offOf(token: Id, info: CellInfo): string | null {
     if (info.missing) return info.missing;
     if (info.cast) return castOff(token);
-    if (info.roll && store.phase() !== 'ready') return 'Нет связи с сервером';
+    if (info.roll && store.phase() !== 'ready') return t('Нет связи с сервером');
     return null;
   }
 
@@ -175,7 +177,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const target = abilityTarget(table, a);
     const range = a.range !== null ? formatFeet(a.range) : '';
     // the target line names the range when the abilities describe it («до …») and is the range line without them
-    return [...info.chips, a.cost, target, range && !target.includes(range) ? `Дальность: ${range}` : ''].filter((c) => c !== '');
+    return [...info.chips, a.cost, target, range && !target.includes(range) ? t`Дальность: ${range}` : ''].filter((c) => c !== '');
   }
 
   function detail(): TemplateResult {
@@ -191,7 +193,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     return html`<div class="detail">
       <div class="detail-head">
         <b class="detail-name">${drawnIcon(info.icon, 22) ?? info.glyph} ${info.name}</b>
-        <button class="sh-ib" type="button" aria-label="Закрыть" title="Закрыть" @click=${() => pop.close()}>${icon('x')}</button>
+        <button class="sh-ib" type="button" aria-label=${t('Закрыть')} title=${t('Закрыть')} @click=${() => pop.close()}>${icon('x')}</button>
       </div>
       ${chips.length > 0 || mark ? html`<div class="detail-chips">
         ${chips.map((c) => html`<span class="sh-chip">${c}</span>`)}
@@ -204,11 +206,11 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
           @click=${(e: Event) => {
             pop.close();
             use(state.token, item, modsOf(e));
-          }}>Применить</button>`}
+          }}>${t('Применить')}</button>`}
         ${bar.canEdit(state.char) ? html`<button class="sh-btn" type="button" @click=${() => {
           pop.close();
           bar.remove(state.char, at);
-        }}>Убрать с панели</button>` : nothing}
+        }}>${t('Убрать с панели')}</button>` : nothing}
       </div>
     </div>`;
   }
@@ -236,7 +238,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
         const item = shown!.items.get(at)!;
         const off = offOf(state.token, item.info);
         return html`<button class="sh-row more-row" type="button" aria-disabled=${off !== null ? 'true' : 'false'}
-          title=${`${off ?? item.info.name} · правый клик: подробно`}
+          title=${t`${off ?? item.info.name} · правый клик: подробно`}
           @click=${(e: Event) => {
             if (off !== null && !item.info.cast) return;
             pop.close();
@@ -263,7 +265,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     card = null;
     picker = null;
     list = anchor;
-    pop.open(anchor, moreList, { label: 'Ещё на панели' });
+    pop.open(anchor, moreList, { label: t('Ещё на панели') });
   }
 
   // ── the picker behind «+» ──
@@ -274,8 +276,8 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const at = picker.at;
     const groups = pickerGroups(sheet, bar.deps());
     return html`<div class="picker">
-      <p class="sh-pop-hint">Что положить в ячейку. Из листа то же делает кнопка ⊕ у строки и «на панель».</p>
-      ${groups.length === 0 ? html`<p class="sh-pop-hint">Всё уже на панели.</p>` : nothing}
+      <p class="sh-pop-hint">${t('Что положить в ячейку. Из листа то же делает кнопка ⊕ у строки и «на панель».')}</p>
+      ${groups.length === 0 ? html`<p class="sh-pop-hint">${t('Всё уже на панели.')}</p>` : nothing}
       ${groups.map((g) => html`<h6>${g.title}</h6>
         ${g.rows.map((r) => html`<button class="sh-row pick-row" type="button" @click=${() => {
           pop.close();
@@ -293,7 +295,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     card = null;
     list = null;
     picker = { at, anchor };
-    pop.open(anchor, pickerView, { width: PICKER_WIDTH, label: 'Что положить в ячейку' });
+    pop.open(anchor, pickerView, { width: PICKER_WIDTH, label: t('Что положить в ячейку') });
   }
 
   // ── a drag of a cell onto another ──
@@ -371,14 +373,14 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const off = offOf(token, info);
     const aimed = info.cast !== null && st?.ability === info.cast;
     const mark = info.view ? abilityMark(info.view) : null;
-    const name = digit ? `${info.name} — клавиша ${digit}` : info.name;
+    const name = digit ? t`${info.name} — клавиша ${digit}` : info.name;
     // A greyed cell is aria-disabled, not disabled: a disabled button gets no right click in every browser, and the
     // card is a look, not an act. A press on it is refused by use() as a digit is: the hint, or nothing offline.
     return html`<button class=${classMap({
       sl: true, off: off !== null, aimed, busy: aimed && st !== null && sending(st), draft: mark !== null, missing: info.missing !== null,
     })}
       type="button" data-i=${at} aria-pressed=${String(aimed)} aria-disabled=${off !== null ? 'true' : 'false'}
-      title=${`${off ?? info.name} · правый клик: подробно`} aria-label=${name}
+      title=${t`${off ?? info.name} · правый клик: подробно`} aria-label=${name}
       @click=${(e: Event) => {
         if (swallow) return;
         // a greyed cell that aims answers with the reason (the hint); one that rolls or names nothing does nothing
@@ -398,7 +400,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
   function moreCell(items: ReadonlyArray<{ at: number }>, st: AimState | null): Tpl {
     const aimed = st !== null && items.some(({ at }) => shown?.items.get(at)?.info.cast === st.ability);
     return html`<button class=${classMap({ sl: true, more: true, aimed })} type="button"
-      title=${`Ещё ${items.length} ${actionsWord(items.length)}`} aria-haspopup="dialog" @click=${toggleList}>
+      title=${t`Ещё ${items.length} ${actionsWord(items.length)}`} aria-haspopup="dialog" @click=${toggleList}>
       <b class="sl-more">+${items.length}</b>
     </button>`;
   }
@@ -406,7 +408,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
   /** Dashed with «+»; a click opens the picker for this position. Without the right to change the panel, a picture. */
   function emptyCell(at: number, editable: boolean): Tpl {
     if (!editable) return html`<span class="sl e" aria-hidden="true" data-i=${at}><span class="sl-plus">+</span></span>`;
-    return html`<button class="sl e" type="button" data-i=${at} title="Пустая ячейка: клик, чтобы положить" aria-haspopup="dialog"
+    return html`<button class="sl e" type="button" data-i=${at} title=${t('Пустая ячейка: клик, чтобы положить')} aria-haspopup="dialog"
       @click=${(e: Event) => openPicker(at, e)}><span class="sl-plus" aria-hidden="true">+</span></button>`;
   }
 
@@ -418,9 +420,9 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       <span class="aim-hint">${st.hint}</span>
       ${st.choose ? st.choose.options.map((n) => html`<button class="sh-btn pri aim-pick" type="button" @click=${() => st.choose?.pick(n)}>${n}</button>`) : nothing}
       ${!st.choose && (st.touch || coarse?.matches)
-        ? html`<button class="sh-btn pri" type="button" ?disabled=${!st.ready || st.busy} @click=${() => controller.confirm()}>Применить</button>`
+        ? html`<button class="sh-btn pri" type="button" ?disabled=${!st.ready || st.busy} @click=${() => controller.confirm()}>${t('Применить')}</button>`
         : nothing}
-      <button class="sh-btn" type="button" ?disabled=${sending(st)} @click=${() => controller.cancel()}>Отмена</button>
+      <button class="sh-btn" type="button" ?disabled=${sending(st)} @click=${() => controller.cancel()}>${t('Отмена')}</button>
     </div>`;
   }
 
@@ -446,7 +448,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const st = aim?.state() ?? null;
     const editable = bar.canEdit(state.char);
     // the grid's columns are the panel's --cols (shell.ts); the shell finds the grid by its class sh-cells and measures a cell off it
-    return html`<div class="hot sh-cells" role="toolbar" aria-label="Ячейки"
+    return html`<div class="hot sh-cells" role="toolbar" aria-label=${t('Ячейки')}
       @pointerdown=${onDown} @pointermove=${onMove} @pointerup=${onUp} @pointercancel=${dragEnd}>
       ${laid.grid.map((c) => {
         if (c.kind === 'cell') return filledCell(laid.items.get(c.at)!, st, state.token);
@@ -462,8 +464,8 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const offline = state.why === 'offline';
     const name = store.char(state.char)?.name ?? '';
     return html`<div class="hotbar enter">
-      <button class="sh-btn pri" type="button" title=${offline ? 'Нет связи с сервером' : `Поставить фигурку «${name}» у входа на сцену`}
-        ?disabled=${offline || entering} @click=${() => void enter(state.char)}>Выйти на сцену</button>
+      <button class="sh-btn pri" type="button" title=${offline ? t('Нет связи с сервером') : t`Поставить фигурку «${name}» у входа на сцену`}
+        ?disabled=${offline || entering} @click=${() => void enter(state.char)}>${t('Выйти на сцену')}</button>
     </div>`;
   }
 

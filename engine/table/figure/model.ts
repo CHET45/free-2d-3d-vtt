@@ -12,6 +12,7 @@ import type { LoadError } from './images.ts';
 import { applySkin } from './material.ts';
 import type { FigurineVisual, VisualEnv, VisualMetrics, VisualStats } from './types.ts';
 import { trackLoad } from '../../loading/track.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** A point or a size in metres. */
 type P3 = readonly [x: number, y: number, z: number];
@@ -28,10 +29,10 @@ export interface ModelTemplate {
   readonly skinned: boolean;
 }
 
-const NO_LINK = 'Модель не загрузилась: нет связи';
-const NO_FILE = 'Модель не найдена на сервере';
-const BROKEN = 'Файл модели повреждён';
-const EMPTY = 'В модели нет геометрии';
+const NO_LINK = t('Модель не загрузилась: нет связи');
+const NO_FILE = t('Модель не найдена на сервере');
+const BROKEN = t('Файл модели повреждён');
+const EMPTY = t('В модели нет геометрии');
 
 const TIMEOUT_MS = 20_000;
 /** Answers that say "not now" rather than anything about the file: a busy server, a proxy that ran out of time. */

@@ -4,6 +4,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { formatDistance } from '../../shared/units.ts';
 import type { CameraRig } from './camera';
+import { t } from '../../shared/i18n.ts';
 
 export interface Ruler {
   group: THREE.Group;
@@ -118,11 +119,11 @@ export function createRuler(o: Options): Ruler {
       label.classList.add('hidden');
     } else {
       const total = length(all);
-      const lines = [done ? `Путь: ${formatDistance(total)}` : formatDistance(total)];
+      const lines = [done ? t`Путь: ${formatDistance(total)}` : formatDistance(total)];
       const legs = all.length - 1;
-      if (legs > 1) lines.push(`последний отрезок ${formatDistance(all[legs].distanceTo(all[legs - 1]))}`);
+      if (legs > 1) lines.push(t`последний отрезок ${formatDistance(all[legs].distanceTo(all[legs - 1]))}`);
       const rise = all[legs].y - all[0].y;
-      if (Math.abs(rise) >= 0.3) lines.push(`${rise > 0 ? 'выше' : 'ниже'} старта на ${formatDistance(Math.abs(rise))}`);
+      if (Math.abs(rise) >= 0.3) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} старта на ${formatDistance(Math.abs(rise))}`);
       label.replaceChildren(...lines.map((t) => Object.assign(document.createElement('div'), { textContent: t })));
     }
     changed = true;
@@ -186,9 +187,9 @@ export function createRuler(o: Options): Ruler {
       return true;
     },
     hint() {
-      if (!pts.length || done) return 'Линейка: щёлкните, откуда идёт персонаж';
-      if (pts.length === 1) return 'Щёлкните следующую точку пути';
-      return 'Следующая точка; двойной щелчок — конец пути';
+      if (!pts.length || done) return t('Линейка: щёлкните, откуда идёт персонаж');
+      if (pts.length === 1) return t('Щёлкните следующую точку пути');
+      return t('Следующая точка; двойной щелчок — конец пути');
     },
     key(code) {
       if (!active || !pts.length) return false;

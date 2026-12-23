@@ -10,10 +10,11 @@ import type { Condition, Id } from '../../../shared/model.ts';
 import type { CharView, TokenView } from '../../../shared/view.ts';
 import { isMine } from './can.ts';
 import type { Me } from './mirror.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** «Раунд 3», «Р3» on a phone. */
 export function roundLabel(round: number, short = false): string {
-  return short ? `Р${round}` : `Раунд ${round}`;
+  return short ? t`Р${round}` : t`Раунд ${round}`;
 }
 
 /** One lasting thing on a figurine as its chip shows it. */
@@ -57,9 +58,9 @@ export interface ChipSource {
   turn(): { round: number } | null;
 }
 
-const UNNAMED = 'Эффект';
+const UNNAMED = t('Эффект');
 /** The source of an effect left by a cast this viewer never got (under the fog drawn by hand): the server sends `by` empty. */
-export const UNKNOWN_SOURCE = 'неизвестный источник';
+export const UNKNOWN_SOURCE = t('неизвестный источник');
 
 function tokenName(s: ChipSource, id: Id): string | null {
   const t = s.token(id);
@@ -76,15 +77,15 @@ function conditionsOf(t: TokenView, c: CharView | undefined): Condition[] {
 
 /** The chips of one figurine, in a fixed order: lasting effects, the states a cast set, then conditions. */
 export function lastingChips(s: ChipSource, tokenId: Id): LastingChip[] {
-  const t = s.token(tokenId);
-  if (!t) return [];
+  const tok = s.token(tokenId);
+  if (!tok) return [];
   const me = s.me();
   const gm = me.role === 'gm';
   const c = s.charOf(tokenId);
   const mine = c !== undefined && isMine(me, c);
   const round = s.turn()?.round ?? 1;
   const out: LastingChip[] = [];
-  for (const e of t.effects ?? []) {
+  for (const e of tok.effects ?? []) {
     const rounds: Rounds = e.ends === null ? null : { left: e.ends.left, of: e.ends.of };
     const name = e.name ?? UNNAMED;
     const caster = s.charOf(e.by);
@@ -92,7 +93,7 @@ export function lastingChips(s: ChipSource, tokenId: Id): LastingChip[] {
     const counts = e.count !== undefined && e.name !== null;
     const active = counts ? Math.max(1, round - (since ?? round) + 1) : null;
     const short = counts ? `${e.count}:` : name;
-    const span = active !== null ? `${active}-й раунд` : roundsLabel(rounds);
+    const span = active !== null ? t`${active}-й раунд` : roundsLabel(rounds);
     out.push({
       key: `e:${e.id}`, kind: 'effect', id: e.id, name, short, label: `${short} ${span}`, span, rounds, active,
       stages: active !== null ? (e.stages ?? []).slice(0, active) : [],
@@ -100,14 +101,14 @@ export function lastingChips(s: ChipSource, tokenId: Id): LastingChip[] {
       canDrop: gm || mine || (caster !== undefined && isMine(me, caster)), hidden: e.hidden === true,
     });
   }
-  for (const st of t.states ?? []) {
+  for (const st of tok.states ?? []) {
     if (st.name === undefined) continue;
     out.push({
       key: `s:${st.id}`, kind: 'state', id: st.id, name: st.name, short: st.name, label: `${st.name} ∞`, span: '∞', rounds: null, active: null, stages: [],
       color: null, from: tokenName(s, tokenId), since: st.round ?? null, left: roundsLeft(null), canDrop: gm, hidden: false,
     });
   }
-  for (const cond of conditionsOf(t, c)) {
+  for (const cond of conditionsOf(tok, c)) {
     const name = cond.n === null ? conditionName(cond.id) : `${conditionName(cond.id)} ${cond.n}`;
     out.push({
       key: `c:${cond.id}`, kind: 'condition', id: cond.id, name, short: name, label: `${name} ${roundsLabel(cond.rounds)}`, span: roundsLabel(cond.rounds), active: null, stages: [],
@@ -120,14 +121,14 @@ export function lastingChips(s: ChipSource, tokenId: Id): LastingChip[] {
 
 /** The lines of a chip's details: what, from whom, since which round, what is left. */
 export function chipDetails(chip: LastingChip): string[] {
-  const kind = chip.kind === 'condition' ? 'Состояние' : 'Эффект';
+  const kind = chip.kind === 'condition' ? t('Состояние') : t('Эффект');
   const lines = [`${kind}: ${chip.name}`];
-  if (chip.from !== null) lines.push(`От: ${chip.from}`);
-  if (chip.since !== null) lines.push(`С раунда ${chip.since}`);
+  if (chip.from !== null) lines.push(t`От: ${chip.from}`);
+  if (chip.since !== null) lines.push(t`С раунда ${chip.since}`);
   if (chip.active !== null) {
-    lines.push(`Активна: ${chip.span} · пока не прекратят`);
+    lines.push(t`Активна: ${chip.span} · пока не прекратят`);
     chip.stages.forEach((text, i) => lines.push(`${i + 1}. ${text}`));
-  } else lines.push(chip.rounds === null ? 'Длится: пока не снимут' : `Идёт раунд ${chip.span} · ${chip.left}`);
-  if (chip.hidden) lines.push('Игроки не видят');
+  } else lines.push(chip.rounds === null ? t('Длится: пока не снимут') : t`Идёт раунд ${chip.span} · ${chip.left}`);
+  if (chip.hidden) lines.push(t('Игроки не видят'));
   return lines;
 }

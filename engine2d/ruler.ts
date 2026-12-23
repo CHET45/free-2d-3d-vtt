@@ -7,6 +7,7 @@ import { formatDistance } from '../shared/units.ts';
 import type { MapGrid } from '../shared/map2d.ts';
 import type { DrawFrame } from './app.ts';
 import { snapPoint } from './tokens/geom.ts';
+import { t } from '../shared/i18n.ts';
 
 export type Point = [number, number];
 
@@ -33,10 +34,10 @@ export function pathLength(points: readonly Point[]): number {
 /** The lines of the read-out: «Путь: 9 м (29,5 фт) · 6 кл.», then the last leg when there are several. */
 export function rulerLines(points: readonly Point[], done: boolean, step: number): string[] {
   if (points.length < 2) return [];
-  const total = `${formatDistance(pathLength(points))} · ${pathCells(points, step)} кл.`;
-  const lines = [done ? `Путь: ${total}` : total];
+  const total = t`${formatDistance(pathLength(points))} · ${pathCells(points, step)} кл.`;
+  const lines = [done ? t`Путь: ${total}` : total];
   const legs = points.length - 1;
-  if (legs > 1) lines.push(`последний отрезок ${formatDistance(pathLength(points.slice(legs - 1)))}`);
+  if (legs > 1) lines.push(t`последний отрезок ${formatDistance(pathLength(points.slice(legs - 1)))}`);
   return lines;
 }
 
@@ -99,9 +100,9 @@ export function createRulerPath(): RulerPath {
       return true;
     },
     hint() {
-      if (!pts.length || done) return 'Линейка: щёлкните, откуда идёт персонаж';
-      if (pts.length === 1) return 'Щёлкните следующую точку пути';
-      return 'Следующая точка; двойной щелчок — конец пути';
+      if (!pts.length || done) return t('Линейка: щёлкните, откуда идёт персонаж');
+      if (pts.length === 1) return t('Щёлкните следующую точку пути');
+      return t('Следующая точка; двойной щелчок — конец пути');
     },
   };
 }

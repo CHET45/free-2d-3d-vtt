@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HELP } from './help.ts';
-import { chooseLang, createT, lang, t } from './i18n.ts';
+import { chooseLang, createHeard, createT, lang, t } from './i18n.ts';
+import { EN } from './lang/en.ts';
 import { HELP_EN } from './lang/help-en.ts';
 
 test('the address names the language, then the browser, then the page, then it is Russian', () => {
@@ -30,6 +31,29 @@ test('a value is never read as a place for a value', () => {
   const en = createT(() => ({ 'игрок: {0}': 'player: {0}', '{0} и {1}': '{0} and {1}' }));
   assert.equal(en`игрок: ${'{0} $&'}`, 'player: {0} $&');
   assert.equal(en`${'{1}'} и ${'Аня'}`, '{1} and Аня');
+});
+
+test('a sentence of the server is known by its text or by the phrase it was made from', () => {
+  const en = createHeard(() => EN);
+  assert.equal(en('такого счётчика нет'), 'there is no such counter');
+  assert.equal(en('больше 100 кубиков за один бросок'), 'more than 100 dice in one roll');
+  assert.equal(en('бросок не дальше 18 м: здесь 20,5'), 'a throw goes no farther than 18 m: here 20,5');
+  assert.equal(en('у персонажа нет счётчика «Удача {0}»'), 'the character has no counter “Удача {0}”', 'a name stays as it is');
+  assert.equal(en('у этого объекта\nнет ничего такого'), 'у этого объекта\nнет ничего такого');
+  assert.equal(createHeard(() => null)('такого счётчика нет'), 'такого счётчика нет');
+});
+
+test('a phrase with little text of its own takes no sentence for itself, the longer phrase goes first', () => {
+  const en = createHeard(() => ({ '{0}: {1}': 'WRONG', 'нет счётчика {0}': 'no counter {0}', 'у героя нет счётчика {0}': 'the hero has no counter {0}' }));
+  assert.equal(en('стол: закрыт'), 'стол: закрыт');
+  assert.equal(en('у героя нет счётчика Удача'), 'the hero has no counter Удача');
+  assert.equal(en('хиты (2 из 5) [a]'), 'хиты (2 из 5) [a]');
+});
+
+test('a label in the English «i» marks is a word of the English screen', () => {
+  const words = new Set(Object.values(EN).map((w) => w.toLowerCase()));
+  const lines = Object.values(HELP_EN).flatMap((h) => Object.values(h));
+  for (const label of lines.flatMap((l) => [...l.matchAll(/“([^”]+)”/g)].map((m) => m[1]))) assert.ok(words.has(label.toLowerCase()), label);
 });
 
 test('under Node, where the server and the tests run, everything is Russian', () => {

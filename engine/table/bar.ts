@@ -11,9 +11,10 @@ import type { SheetOp } from '../../shared/protocol.ts';
 import type { CharGm, CharSheet } from '../../shared/view.ts';
 import type { ShellGrid } from '../shell/shell.ts';
 import { barCells, cellInfo, type CellDeps } from './state/cells.ts';
-import { magicWords } from './state/magic.ts';
+import { magicWords, statLabelsOf } from './state/magic.ts';
 import { addPlan } from './state/panel.ts';
 import type { TableStore } from './state/store.ts';
+import { t } from '../../shared/i18n.ts';
 
 export interface TableBar {
   /** The viewer may change this character's panel: the GM any, a player his own. */
@@ -47,7 +48,7 @@ export function createBar(o: BarDeps): TableBar {
     const c = store.char(id);
     return c && c.view !== 'card' ? c : null;
   };
-  const deps = (): CellDeps => ({ ability: (id) => store.ability(id), statLabels: store.campaign().statLabels, magic: magicWords(store) });
+  const deps = (): CellDeps => ({ ability: (id) => store.ability(id), statLabels: statLabelsOf(store), magic: magicWords(store) });
 
   /** Positions changed, each against what this page shows there now. */
   function send(c: Sheet, changes: Array<{ at: number; cell: BarCell | null }>): void {
@@ -75,12 +76,12 @@ export function createBar(o: BarDeps): TableBar {
       const name = cellInfo(c, cell, deps()).name;
       const plan = addPlan(barCells(c), cell, grid.shownCols(), grid.rows(), at);
       if (!plan.ok) {
-        o.toast(plan.why === 'dup' ? `${name}: уже на панели` : 'Нет пустых ячеек: растяни панель');
+        o.toast(plan.why === 'dup' ? t`${name}: уже на панели` : t('Нет пустых ячеек: растяни панель'));
         return false;
       }
       if (plan.rows > grid.rows()) grid.set(plan.rows, grid.cols());
       send(c, [{ at: plan.at, cell }]);
-      o.toast(`${name}: на панели, ячейка ${plan.at + 1}`);
+      o.toast(t`${name}: на панели, ячейка ${plan.at + 1}`);
       return true;
     },
     remove(charId, at) {

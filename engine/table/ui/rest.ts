@@ -10,32 +10,33 @@ import { restEdit } from '../state/edits.ts';
 import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
 import type { Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export const REST_POP_WIDTH = 280;
 
-const TITLE: Record<RestKind, string> = { short: 'Короткий отдых', long: 'Длинный отдых' };
-const MARKED: Record<RestKind, string> = { short: 'со сбросом «короткий»', long: 'со сбросом «короткий» или «длинный»' };
+const TITLE: Record<RestKind, string> = { short: t('Короткий отдых'), long: t('Длинный отдых') };
+const MARKED: Record<RestKind, string> = { short: t('со сбросом «короткий»'), long: t('со сбросом «короткий» или «длинный»') };
 
 /** The confirmation of a rest at `at`. */
-export function openRest(table: Pick<Table, 'ctx' | 'store'>, at: Element, t: Target, kind: RestKind): void {
+export function openRest(table: Pick<Table, 'ctx' | 'store'>, at: Element, target: Target, kind: RestKind): void {
   const { store } = table;
   const pop = table.ctx.ui.shell.pop;
   pop.open(at, () => {
-    const plan = restPlan(store.countersOf(t), kind);
+    const plan = restPlan(store.countersOf(target), kind);
     return html`<div class="rest-pop">
       <b>${TITLE[kind]}</b>
       ${plan.length === 0
-        ? html`<p class="sh-pop-hint">Нечего возвращать: счётчики ${MARKED[kind]} уже полны.</p>
-            <div class="rest-btns"><button class="sh-btn" type="button" @click=${() => pop.close()}>Закрыть</button></div>`
-        : html`<div class="sm mut">Вернутся к максимуму:</div>
+        ? html`<p class="sh-pop-hint">${t`Нечего возвращать: счётчики ${MARKED[kind]} уже полны.`}</p>
+            <div class="rest-btns"><button class="sh-btn" type="button" @click=${() => pop.close()}>${t('Закрыть')}</button></div>`
+        : html`<div class="sm mut">${t('Вернутся к максимуму:')}</div>
             ${plan.map((l) => html`<div class="rest-line sm"><span class="sp">${l.name}</span> ${l.from} → ${l.to}</div>`)}
-            <p class="sh-pop-hint">Хиты отдых не трогает.</p>
+            <p class="sh-pop-hint">${t('Хиты отдых не трогает.')}</p>
             <div class="rest-btns">
               <button class="sh-btn pri" type="button" @click=${() => {
-                store.patchChar(t.char, restEdit(kind));
+                store.patchChar(target.char, restEdit(kind));
                 pop.close();
-              }}>Вернуть</button>
-              <button class="sh-btn" type="button" @click=${() => pop.close()}>Отмена</button>
+              }}>${t('Вернуть')}</button>
+              <button class="sh-btn" type="button" @click=${() => pop.close()}>${t('Отмена')}</button>
             </div>`}
     </div>`;
   }, { label: TITLE[kind], width: REST_POP_WIDTH });
@@ -54,7 +55,7 @@ export function restButtons(table: Pick<Table, 'ctx' | 'store'>, char: { id: Id;
     else openRest(table, at, { char: char.id, token: null }, kind);
   };
   return html`<span class="rest-buttons">
-    <button class="sh-btn rest-btn" type="button" aria-haspopup="dialog" @click=${press('short')}>Короткий отдых</button>
-    <button class="sh-btn rest-btn" type="button" aria-haspopup="dialog" @click=${press('long')}>Длинный отдых</button>
+    <button class="sh-btn rest-btn" type="button" aria-haspopup="dialog" @click=${press('short')}>${t('Короткий отдых')}</button>
+    <button class="sh-btn rest-btn" type="button" aria-haspopup="dialog" @click=${press('long')}>${t('Длинный отдых')}</button>
   </span>`;
 }

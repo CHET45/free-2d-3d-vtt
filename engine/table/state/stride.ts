@@ -6,6 +6,7 @@
 
 import type { Id, Vec3 } from '../../../shared/model.ts';
 import { FT, formatDistance } from '../../../shared/units.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface StrideLog {
   /** The figurine settled at `p` in `round`: adds the way from its last spot of the same round. */
@@ -62,7 +63,7 @@ export function speedRing(speedFt: number, spentM: number, draggedM: number): { 
   const radius = reachLeft(speedFt, spentM);
   const left = radius - draggedM;
   const over = left < -1e-6 || (radius === 0 && draggedM > 0);
-  return { radius, over, text: over ? `сверх скорости на ${formatDistance(-left)}` : `осталось ${formatDistance(Math.max(0, left))}` };
+  return { radius, over, text: over ? t`сверх скорости на ${formatDistance(-left)}` : t`осталось ${formatDistance(Math.max(0, left))}` };
 }
 
 /** The reach stops this far short of a wall, metres: the figurine's base does not go into it. */

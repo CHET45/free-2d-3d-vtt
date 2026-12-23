@@ -14,6 +14,7 @@ import { createPawn } from './pawn.ts';
 import type { Rig, RigFactory } from './rig-contract.ts';
 import { createStandee, monogramOf, reuseStandee, standeeBitmapSide } from './standee.ts';
 import type { FigurineVisual, Skin, VisualEnv, VisualInfo, VisualMetrics, VisualSlot } from './types.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** The disc a figurine stands on is this thick. */
 const BASE_LIFT = 0.05;
@@ -21,12 +22,12 @@ const BASE_LIFT = 0.05;
 const UNKNOWN_COLOR = '#8a8f98';
 /** The waits before the further tries of a download that failed for want of a connection. */
 const RETRY_AFTER_MS = [2_000, 8_000, 30_000];
-const NO_MODEL = 'Модель не выбрана';
+const NO_MODEL = t('Модель не выбрана');
 /** For a failure that came without a message of its own. */
-const MODEL_FAILED = 'Модель не загрузилась';
-const PICTURE_FAILED = 'Картинка не загрузилась';
-const NO_RIG = 'Риг не выбран';
-const rigMissing = (id: string) => `В сцене нет рига «${id}»`;
+const MODEL_FAILED = t('Модель не загрузилась');
+const PICTURE_FAILED = t('Картинка не загрузилась');
+const NO_RIG = t('Риг не выбран');
+const rigMissing = (id: string) => t`В сцене нет рига «${id}»`;
 
 /** What can be drawn without a model. Two plans with one `key` are drawn by the same object. */
 type Drawn =

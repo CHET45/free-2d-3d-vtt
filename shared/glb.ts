@@ -5,6 +5,7 @@ import { isPlainObject } from './checkers.ts';
 import type { GlbCaps } from './hooks.ts';
 import { LIMITS } from './limits.ts';
 import { glbJsonRange, sniffImage } from './sniff.ts';
+import { t } from './i18n.ts';
 
 export type { GlbCaps } from './hooks.ts';
 
@@ -247,9 +248,9 @@ function megabytes(bytes: number, up = false): string {
 /** Forms of «треугольник» after a number: 1, 2 to 4, 5 and on. */
 function triangleWord(n: number): string {
   const tens = n % 100;
-  if (tens >= 11 && tens <= 14) return 'треугольников';
-  if (n % 10 === 1) return 'треугольник';
-  return n % 10 >= 2 && n % 10 <= 4 ? 'треугольника' : 'треугольников';
+  if (tens >= 11 && tens <= 14) return 'треугольников'; // lang: as is
+  if (n % 10 === 1) return 'треугольник'; // lang: as is
+  return n % 10 >= 2 && n % 10 <= 4 ? 'треугольника' : 'треугольников'; // lang: as is
 }
 
 /** A name taken from a file, kept to one short line. */
@@ -260,19 +261,19 @@ function shown(name: string): string {
 
 /** Russian reason why a table will not show this model, or null. The first reason that applies wins. */
 export function glbProblem(f: GlbFacts, caps: GlbCaps = GLB_RENDER): string | null {
-  if (!f.readable) return 'Файл не похож на GLB';
-  if (f.external) return 'Модель ссылается на внешние файлы — сохраните её одним файлом .glb';
-  if (f.unsupported.includes(KTX2)) return 'Текстуры KTX2 не поддерживаются — экспортируйте с PNG или JPEG';
-  if (f.unsupported.length > 0) return `Модель требует неподдерживаемое расширение: ${shown(f.unsupported[0])}`;
-  if (f.instanced) return 'Модель использует инстансинг — экспортируйте обычные меши';
-  if (f.triangles === 0) return 'В модели нет геометрии';
-  if (f.bytes > caps.bytes) return `Модель слишком большая: ${megabytes(f.bytes, true)} МБ (максимум ${megabytes(caps.bytes)} МБ)`;
-  if (f.triangles > caps.triangles) return `Слишком много треугольников: ${grouped(f.triangles)} (максимум ${grouped(caps.triangles)})`;
-  if (f.draws > caps.draws) return `Слишком много частей: ${grouped(f.draws)} (максимум ${grouped(caps.draws)})`;
-  if (caps.images !== undefined && f.images > caps.images) return `Слишком много текстур: ${grouped(f.images)} (максимум ${grouped(caps.images)})`;
-  if (caps.pixels !== undefined && f.oddImages > 0) return 'Текстура модели не читается — экспортируйте их в PNG, JPEG или WebP';
+  if (!f.readable) return t('Файл не похож на GLB');
+  if (f.external) return t('Модель ссылается на внешние файлы — сохраните её одним файлом .glb');
+  if (f.unsupported.includes(KTX2)) return t('Текстуры KTX2 не поддерживаются — экспортируйте с PNG или JPEG');
+  if (f.unsupported.length > 0) return t`Модель требует неподдерживаемое расширение: ${shown(f.unsupported[0])}`;
+  if (f.instanced) return t('Модель использует инстансинг — экспортируйте обычные меши');
+  if (f.triangles === 0) return t('В модели нет геометрии');
+  if (f.bytes > caps.bytes) return t`Модель слишком большая: ${megabytes(f.bytes, true)} МБ (максимум ${megabytes(caps.bytes)} МБ)`;
+  if (f.triangles > caps.triangles) return t`Слишком много треугольников: ${grouped(f.triangles)} (максимум ${grouped(caps.triangles)})`;
+  if (f.draws > caps.draws) return t`Слишком много частей: ${grouped(f.draws)} (максимум ${grouped(caps.draws)})`;
+  if (caps.images !== undefined && f.images > caps.images) return t`Слишком много текстур: ${grouped(f.images)} (максимум ${grouped(caps.images)})`;
+  if (caps.pixels !== undefined && f.oddImages > 0) return t('Текстура модели не читается — экспортируйте их в PNG, JPEG или WebP');
   if (caps.pixels !== undefined && f.pixels > caps.pixels) {
-    return `Слишком большие текстуры: ${grouped(Math.ceil(f.pixels / 1e6))} млн точек (максимум ${grouped(Math.floor(caps.pixels / 1e6))}) — уменьшите их до 2048×2048`;
+    return t`Слишком большие текстуры: ${grouped(Math.ceil(f.pixels / 1e6))} млн точек (максимум ${grouped(Math.floor(caps.pixels / 1e6))}) — уменьшите их до 2048×2048`;
   }
   return null;
 }
@@ -281,14 +282,14 @@ export function glbProblem(f: GlbFacts, caps: GlbCaps = GLB_RENDER): string | nu
 export function glbWarnings(f: GlbFacts): string[] {
   if (!f.readable) return [];
   const out: string[] = [];
-  if (f.bytes > GLB_WARN.bytes) out.push(`Большой файл: ${megabytes(f.bytes, true)} МБ — у игроков он будет загружаться дольше`);
+  if (f.bytes > GLB_WARN.bytes) out.push(t`Большой файл: ${megabytes(f.bytes, true)} МБ — у игроков он будет загружаться дольше`);
   if (f.triangles > GLB_WARN.triangles) {
-    out.push(`Тяжёлая модель: ${grouped(f.triangles)} ${triangleWord(f.triangles)} — на слабых устройствах стол может тормозить`);
+    out.push(t`Тяжёлая модель: ${grouped(f.triangles)} ${triangleWord(f.triangles)} — на слабых устройствах стол может тормозить`);
   }
-  if (f.draws > GLB_WARN.draws) out.push(`Много частей: ${grouped(f.draws)} — модель будет рисоваться медленнее`);
+  if (f.draws > GLB_WARN.draws) out.push(t`Много частей: ${grouped(f.draws)} — модель будет рисоваться медленнее`);
   if (f.skinned && !f.animations.some((name) => REST_POSE.test(name))) {
-    out.push('Модель со скелетом без анимации покоя (idle, stand, pose или breath): на столе она может стоять в T-позе');
+    out.push(t('Модель со скелетом без анимации покоя (idle, stand, pose или breath): на столе она может стоять в T-позе'));
   }
-  if (f.lines > 0) out.push('Линии и точки модели на столе почти не видны — экспортируйте их полигонами');
+  if (f.lines > 0) out.push(t('Линии и точки модели на столе почти не видны — экспортируйте их полигонами'));
   return out;
 }

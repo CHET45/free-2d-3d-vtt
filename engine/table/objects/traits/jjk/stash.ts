@@ -13,8 +13,9 @@ import type { StashEntry } from '../../../../../shared/objects/traits/jjk/stash.
 import type { CastPrelude, Table } from '../../../table.ts';
 import { refusalText } from '../../../ui/errors.ts';
 import type { Tpl } from '../../../ui/view.ts';
+import { t } from '../../../../../shared/i18n.ts';
 
-const NOTHING = 'Ничего';
+const NOTHING = t('Ничего');
 
 export interface StashLayer {
   /** The list as it stands, for scripts: null while closed. */
@@ -50,22 +51,22 @@ export function attachStash(table: Table): StashLayer {
   const row = (e: StashEntry): Tpl => {
     const bare = e.thing === null;
     return html`<button class="made-item" type="button" ?disabled=${bare} data-item=${e.id}
-      title=${bare ? 'У предмета на листе не выбрана модель для стола' : e.note} @click=${() => close(e)}>
+      title=${bare ? t('У предмета на листе не выбрана модель для стола') : e.note} @click=${() => close(e)}>
       <span class="made-item-head"><b class="made-item-name">${e.name}</b>${e.qty !== 1 ? html`<span class="made-item-cost">× ${e.qty}</span>` : nothing}</span>
       ${e.note ? html`<span class="made-item-note">${e.note}</span>` : nothing}
-      ${bare ? html`<span class="made-item-warn">нет модели для стола</span>` : nothing}
-      ${e.out > 0 ? html`<span class="made-item-warn">уже на столе: ${e.out}</span>` : nothing}
+      ${bare ? html`<span class="made-item-warn">${t('нет модели для стола')}</span>` : nothing}
+      ${e.out > 0 ? html`<span class="made-item-warn">${t`уже на столе: ${e.out}`}</span>` : nothing}
     </button>`;
   };
-  const pickerTpl = (p: Picking): Tpl => html`<section class="panel made-picker" role="dialog" aria-label=${`${p.title}: что достать`}>
+  const pickerTpl = (p: Picking): Tpl => html`<section class="panel made-picker" role="dialog" aria-label=${t`${p.title}: что достать`}>
     <div class="made-head">
       <b class="made-title">${p.title}</b>
-      <button class="icon-btn small" type="button" aria-label="Закрыть" title="Закрыть" @click=${() => close(null)}>×</button>
+      <button class="icon-btn small" type="button" aria-label=${t('Закрыть')} title=${t('Закрыть')} @click=${() => close(null)}>×</button>
     </div>
-    <p class="made-line">Что достать в руку. Лист не меняется: что убыло, отмечаете сами.</p>
+    <p class="made-line">${t('Что достать в руку. Лист не меняется: что убыло, отмечаете сами.')}</p>
     <div class="made-list">
       ${p.entries.length === 0
-        ? html`<p class="made-line">В тайнике на листе пока ничего нет: в инвентаре это предметы с местом «в тайнике».</p>`
+        ? html`<p class="made-line">${t('В тайнике на листе пока ничего нет: в инвентаре это предметы с местом «в тайнике».')}</p>`
         : p.entries.map(row)}
     </div>
     <button class="btn made-nothing" type="button" @click=${() => close(null)}>${NOTHING}</button>
@@ -107,7 +108,7 @@ export function attachStash(table: Table): StashLayer {
               table.toast(refusalText(res));
               return false;
             }
-            table.toast(`В руке: «${entry.name}»`);
+            table.toast(t`В руке: «${entry.name}»`);
             return true;
           });
         },

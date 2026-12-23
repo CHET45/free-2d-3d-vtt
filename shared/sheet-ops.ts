@@ -10,6 +10,7 @@ import type { BioBlock, Character, DiaryEntry, Id, Item, Page, Person, Vis, Visi
 import { applyRest } from './rest.ts';
 import { fitAuthors, GM_AUTHOR, gmVisAllowed, invVis } from './sheet.ts';
 import type { ErrCode, SheetElements, SheetList, SheetOp, SheetSet } from './protocol.ts';
+import { t } from './i18n.ts';
 
 /**
  * The members ops read and write: a character, or a view of one with a sheet (the GM's view lacks what is 'me'). `owner`,
@@ -182,12 +183,12 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
   const owned = c.owner !== undefined && c.owner !== null;
   // a write that adds an author of the inventory stays within what the file's reader allows
   const keep = [who ?? '', ...(c.owner === undefined || c.owner === null ? [] : [nameKey(c.owner)])];
-  const tooMany = () => no('limit', path, `авторов в инвентаре не больше ${LIMITS.inventoryAuthors}`);
+  const tooMany = () => no('limit', path, t`авторов в инвентаре не больше ${LIMITS.inventoryAuthors}`);
   switch (op.op) {
     case 'set': {
       const s = op.set;
       if (s.inventoryVis !== undefined && gmMe(s.inventoryVis)) {
-        return no('forbidden', `${path}/set/inventoryVis`, 'видимость «только мне» выбирает только владелец');
+        return no('forbidden', `${path}/set/inventoryVis`, t('видимость «только мне» выбирает только владелец'));
       }
       const next: T = { ...c };
       for (const key of ['level', 'class', 'origin', 'profession', 'ceAbility', 'wealth'] as const) {
@@ -211,7 +212,7 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
       const cells = c.bar.cells;
       const now = cells[op.at] ?? null;
       const key = (x: typeof now) => (x === null ? '' : cellKey(x));
-      if (key(now) !== key(op.was)) return no('conflict', `${path}/was`, 'ячейку уже изменили: панель обновится');
+      if (key(now) !== key(op.was)) return no('conflict', `${path}/was`, t('ячейку уже изменили: панель обновится'));
       const next = op.cell === null ? clearCell(cells, op.at) : placeCell(cells, op.cell, op.at);
       return { ok: true, next: { ...c, bar: fitBar(next, c.bar) } };
     }
@@ -225,12 +226,12 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
       const overrides = { ...c.overrides };
       if (op.value === null) delete overrides[op.key];
       else overrides[op.key] = op.value;
-      if (Object.keys(overrides).length > LIMITS.overrides) return no('limit', path, `ручных замен не больше ${LIMITS.overrides}`);
+      if (Object.keys(overrides).length > LIMITS.overrides) return no('limit', path, t`ручных замен не больше ${LIMITS.overrides}`);
       return { ok: true, next: { ...c, overrides } };
     }
     case 'counter': {
       const at = c.vitals.counters.findIndex((x) => x.id === op.id);
-      if (at < 0) return no('not-found', `${path}/id`, 'такого счётчика нет');
+      if (at < 0) return no('not-found', `${path}/id`, t('такого счётчика нет'));
       const counters = [...c.vitals.counters];
       const one = { ...counters[at] };
       if (op.reset !== undefined) one.reset = op.reset;
@@ -249,16 +250,16 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
     }
     case 'quick': {
       const at = c.records.diary.findIndex((x) => x.id === op.id && seen(c, 'diary', x, who));
-      if (at < 0) return no('not-found', `${path}/id`, 'такой записи дневника нет');
+      if (at < 0) return no('not-found', `${path}/id`, t('такой записи дневника нет'));
       const entry = c.records.diary[at];
-      if (entry.quick.length >= LIMITS.quickLines) return no('limit', path, `строк быстрой записи не больше ${LIMITS.quickLines}`);
+      if (entry.quick.length >= LIMITS.quickLines) return no('limit', path, t`строк быстрой записи не больше ${LIMITS.quickLines}`);
       const diary = [...c.records.diary];
       diary[at] = { ...entry, quick: [...entry.quick, { at: env.now(), text: op.text }] };
       return { ok: true, next: { ...c, records: { ...c.records, diary } } };
     }
     case 'add': {
       const list = listOf(c, op.list);
-      if (list.length >= LIST_MAX[op.list]) return no('limit', path, `не больше ${LIST_MAX[op.list]}`);
+      if (list.length >= LIST_MAX[op.list]) return no('limit', path, t`не больше ${LIST_MAX[op.list]}`);
       const item = { ...(structuredClone(op.item) as Record<string, unknown>) };
       if (HAS_VIS.has(op.list)) {
         Object.assign(item, stamped((item.vis as Vis | undefined) ?? (who === null ? 'gm' : 'me'), who));
@@ -270,7 +271,7 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
         if (op.list === 'items') item.by = who ?? '';
       }
       let id = item.id as Id | undefined;
-      if (id !== undefined && list.some((x) => x.id === id && seen(c, op.list, x, who))) return no('bad-input', `${path}/item/id`, 'такой id уже есть');
+      if (id !== undefined && list.some((x) => x.id === id && seen(c, op.list, x, who))) return no('bad-input', `${path}/item/id`, t('такой id уже есть'));
       // an id held by an element the sender does not get is replaced quietly: the refusal would tell that it exists
       while (id === undefined || list.some((x) => x.id === id)) id = env.newId();
       delete item.id;
@@ -284,11 +285,11 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
     case 'patch': {
       const list = listOf(c, op.list);
       const at = list.findIndex((x) => x.id === op.id && seen(c, op.list, x, who));
-      if (at < 0) return no('not-found', `${path}/id`, 'такого элемента нет');
+      if (at < 0) return no('not-found', `${path}/id`, t('такого элемента нет'));
       const set = op.set as Record<string, unknown>;
-      if (!HAS_VIS.has(op.list) && set.vis !== undefined) return no('bad-input', `${path}/set/vis`, 'у этого элемента нет своей видимости');
+      if (!HAS_VIS.has(op.list) && set.vis !== undefined) return no('bad-input', `${path}/set/vis`, t('у этого элемента нет своей видимости'));
       if (who === null && set.vis !== undefined && !gmVisAllowed(list[at] as Visible, set.vis as Vis, owned)) {
-        return no('forbidden', `${path}/set/vis`, 'видимость выбирает автор: ведущий не открывает и не прячет чужую запись');
+        return no('forbidden', `${path}/set/vis`, t('видимость выбирает автор: ведущий не открывает и не прячет чужую запись'));
       }
       const copy = list.slice();
       const { vis, ...rest } = structuredClone(set) as { vis?: Vis } & Record<string, unknown>;
@@ -310,7 +311,7 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
       const visible = list.filter((x) => seen(c, op.list, x, who));
       const ids = visible.map((x) => x.id);
       const same = op.ids.length === ids.length && new Set(op.ids).size === ids.length && op.ids.every((id) => ids.includes(id));
-      if (!same) return no('bad-input', `${path}/ids`, 'новый порядок должен перечислять те же элементы');
+      if (!same) return no('bad-input', `${path}/ids`, t('новый порядок должен перечислять те же элементы'));
       const queue = op.ids.map((id) => visible.find((x) => x.id === id)!);
       let k = 0;
       return { ok: true, next: withList(c, op.list, list.map((x) => (seen(c, op.list, x, who) ? queue[k++] : x))) };

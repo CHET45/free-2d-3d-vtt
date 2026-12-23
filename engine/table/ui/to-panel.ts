@@ -7,6 +7,7 @@ import { html, nothing } from 'lit-html';
 import type { BarCell, Id } from '../../../shared/model.ts';
 import type { Table } from '../table.ts';
 import type { Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export function toPanel(table: Table, char: { id: Id }, cell: BarCell): Tpl {
   if (!table.bar.canEdit(char.id)) return nothing;
@@ -14,5 +15,5 @@ export function toPanel(table: Table, char: { id: Id }, cell: BarCell): Tpl {
     // the row under it opens, closes or rolls on a click of its own
     e.stopPropagation();
     table.bar.add(char.id, cell);
-  }}>на панель</button>`;
+  }}>${t('на панель')}</button>`;
 }

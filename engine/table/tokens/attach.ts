@@ -18,6 +18,7 @@ import { toDisplay } from './display.ts';
 import { createTokenManager } from './manager.ts';
 import { rightClick, wrapAngle } from './math.ts';
 import type { TokenDisplay, TokenHost, TokenManager } from './types.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface TokenLayer {
   readonly manager: TokenManager;
@@ -39,7 +40,7 @@ type Barrier = Parameters<TokenLayer['setBarrier']>[0];
 /** The tool mode of the pointer's carry: a figurine taken by a tap and put down by a second one. */
 const CARRY_MODE = 'move-token';
 
-const NOT_NOW = 'Сейчас фигурку двигать нельзя';
+const NOT_NOW = t('Сейчас фигурку двигать нельзя');
 /** One press of Q or E turns the selected figurine by this much; Q turns it to its left. */
 const TURN_STEP = Math.PI / 4;
 const layers = new WeakMap<AppContext, TokenLayer>();

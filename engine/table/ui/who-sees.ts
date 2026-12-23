@@ -6,14 +6,15 @@
 // `get()` and listens to `onChange`.
 
 import { html, type TemplateResult } from 'lit-html';
+import { t } from '../../../shared/i18n.ts';
 
 export type WhoSees = 'all' | 'gm' | 'players' | 'me';
 export type WhoSeesRole = 'player' | 'gm';
 
 /** The choices of each page, in the mockup's order: the player's «Ведущий» is its `.pl` button, the GM's «Игроки» its `.gm`. */
 export const WHO_SEES_CHOICES: Readonly<Record<WhoSeesRole, ReadonlyArray<readonly [WhoSees, string]>>> = {
-  player: [['all', 'Все'], ['gm', 'Ведущий'], ['me', 'Только я']],
-  gm: [['all', 'Все'], ['players', 'Игроки'], ['me', 'Только я']],
+  player: [['all', t('Все')], ['gm', t('Ведущий')], ['me', t('Только я')]],
+  gm: [['all', t('Все')], ['players', t('Игроки')], ['me', t('Только я')]],
 };
 
 /** The choice until one is made: the mockup's pressed button. */
@@ -82,8 +83,8 @@ export function createWhoSees(o: WhoSeesOptions): WhoSeesControl {
       o.redraw();
     },
     block() {
-      return html`<div class="sh-who"><h6>КТО ВИДИТ</h6>
-        <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label="Кто видит">${WHO_SEES_CHOICES[o.role].map(([id, label]) => html`<button
+      return html`<div class="sh-who"><h6>${t('КТО ВИДИТ')}</h6>
+        <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label=${t('Кто видит')}>${WHO_SEES_CHOICES[o.role].map(([id, label]) => html`<button
           type="button" aria-pressed=${String(choice === id)} @click=${() => control.set(id)}>${label}</button>`)}</span></div></div>`;
     },
     onChange(fn) {

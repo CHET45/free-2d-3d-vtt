@@ -5,6 +5,8 @@
 // is drawn on this screen (resolution, shadows, particles, effect detail, decorative motion, extra lights, shading,
 // how far the scenery reaches). «Минимальное» is for a browser that draws without the video card (software.ts).
 
+import { t } from '../../shared/i18n.ts';
+
 export type PresetId = 'minimal' | 'low' | 'medium' | 'high';
 /** Sun shadows: none, only big casters (radius from LARGE_CASTER_M), every caster. */
 export type ShadowLevel = 'off' | 'large' | 'all';
@@ -41,7 +43,7 @@ export const PRESETS: Readonly<Record<PresetId, Readonly<QualitySettings>>> = {
   high: { scale: 1, shadows: 'all', particles: 1, fx: 'high', decor: true, lights: true, shading: 'full' },
 };
 
-export const PRESET_LABELS: Readonly<Record<PresetId, string>> = { minimal: 'Минимальное', low: 'Низкое', medium: 'Среднее', high: 'Высокое' };
+export const PRESET_LABELS: Readonly<Record<PresetId, string>> = { minimal: t('Минимальное'), low: t('Низкое'), medium: t('Среднее'), high: t('Высокое') };
 
 /** The choices the settings panel offers. */
 export const SCALES: readonly number[] = [0.5, 0.6, 0.7, 0.85, 1];

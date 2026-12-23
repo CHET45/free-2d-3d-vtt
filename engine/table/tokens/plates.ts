@@ -6,6 +6,7 @@ import type * as THREE from 'three';
 import type { Id } from '../../../shared/model.ts';
 import { hpBar } from './math.ts';
 import type { HpBar } from './math.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface PlateData {
   /** The label of the token, else the name of its character. */
@@ -158,7 +159,7 @@ export function createPlates(layer: HTMLElement): Plates {
       dot.hidden = false;
     });
     const name = el('span', 'tk-name');
-    const ghost = el('span', 'tk-badge tk-ghost', 'скрыт');
+    const ghost = el('span', 'tk-badge tk-ghost', t('скрыт'));
     ghost.hidden = true;
     const warn = el('span', 'tk-badge tk-warn', '!');
     warn.hidden = true;

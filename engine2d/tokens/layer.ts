@@ -17,6 +17,7 @@ import type { App2d, DrawFrame } from '../app.ts';
 import { createDiscs } from './discs.ts';
 import { cellsOf, clamp, discRadius, facingOf, moveLabel, pickAt, snapPoint } from './geom.ts';
 import { combinePoses2d, samePoses2d } from '../fx/poses.ts';
+import { t } from '../../shared/i18n.ts';
 
 export interface TokenLayer2d {
   /** The figurine under a screen point (client pixels), or null. */
@@ -62,7 +63,7 @@ export interface TokenPose2d { dx: number; dz: number; turn: number; scale: numb
 /** A figurine whose card has not arrived, or without a colour. */
 const BARE_COLOR = '#8a8f98';
 const SELECT_COLOR = '#ffd36b';
-const NOT_NOW = 'Сейчас фигурку двигать нельзя';
+const NOT_NOW = t('Сейчас фигурку двигать нельзя');
 /** One press of Q or E turns the selected figurine by this much; Q turns it to its left. */
 const TURN_STEP = Math.PI / 4;
 /** How fast a figurine glides to a spot another page gave it (glideFactor's rate). */

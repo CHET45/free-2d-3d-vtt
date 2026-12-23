@@ -5,6 +5,7 @@ import { html } from 'lit-html';
 import { ref } from 'lit-html/directives/ref.js';
 import type { Table } from '../table.ts';
 import { readVital } from './parts.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface NumberPopOptions {
   /** What the number is: the counter's name in full. */
@@ -47,10 +48,10 @@ export function openNumberPop(table: Pick<Table, 'ctx'>, anchor: Element, o: Num
   pop.open(anchor, () => html`<div class="npop">
     <div class="npop-name" title=${o.label}>${o.label}</div>
     <div class="npop-row">
-      <input class="inp num npop-in" inputmode="numeric" aria-label=${o.label} title="Число, +5 или −7" ${ref(bind)} @keydown=${keys}>
-      <button class="sh-btn" type="button" @click=${apply}>Задать</button>
+      <input class="inp num npop-in" inputmode="numeric" aria-label=${o.label} title=${t('Число, +5 или −7')} ${ref(bind)} @keydown=${keys}>
+      <button class="sh-btn" type="button" @click=${apply}>${t('Задать')}</button>
     </div>
-    <div class="npop-hint">Число задаёт значение, +5 и −7 меняют его.</div>
+    <div class="npop-hint">${t('Число задаёт значение, +5 и −7 меняют его.')}</div>
   </div>`, { label: o.label, width: 250 });
   // the box is drawn by now: the field takes the keys at once
   const field = input as HTMLInputElement | null;

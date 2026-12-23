@@ -37,6 +37,7 @@ import {
   wealthRule, whenWord, type SectionCtx,
 } from './sheet-sections.ts';
 import type { Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** What «Персонаж» needs of the sheet beyond the context: the name field to focus, the counter field, the actions. */
 export interface MainHooks {
@@ -45,10 +46,10 @@ export interface MainHooks {
   release(): void;
 }
 
-const RESET_WORD: ReadonlyArray<readonly [CounterReset, string]> = [['none', 'нет'], ['short', 'короткий'], ['long', 'длинный']];
-const resetWord = (r: CounterReset): string => RESET_WORD.find(([k]) => k === r)?.[1] ?? 'нет';
+const RESET_WORD: ReadonlyArray<readonly [CounterReset, string]> = [['none', t('нет')], ['short', t('короткий')], ['long', t('длинный')]];
+const resetWord = (r: CounterReset): string => RESET_WORD.find(([k]) => k === r)?.[1] ?? t('нет');
 const ROW_KINDS: ReadonlyArray<readonly [SectionRow['kind'], string]> = [
-  ['text', 'текст'], ['number', 'число'], ['counter', 'счётчик'], ['roll', 'бросок'], ['list', 'список'],
+  ['text', t('текст')], ['number', t('число')], ['counter', t('счётчик')], ['roll', t('бросок')], ['list', t('список')],
 ];
 const percent = (share: number) => `${(Math.max(0, Math.min(1, share)) * 100).toFixed(1)}%`;
 const counterValue = (c: Counter): string => (c.max === null ? String(c.cur) : `${c.cur} / ${c.max}`);
@@ -74,13 +75,13 @@ function itemRow(ctx: SectionCtx, key: string, head: Tpl, more: () => Tpl, o: { 
 
 /** «Правка», above everything: what the head line and the bars are made of. */
 function basics(ctx: SectionCtx, hooks: MainHooks): Tpl {
-  const { table, t, ui } = ctx;
+  const { table, t: whom, ui } = ctx;
   const c = v2(ctx.char);
   const magic = magicWords(table.store);
-  const head = foldHead(ui, 'basics', 'Основное', infoTip(magic.tips.basics));
+  const head = foldHead(ui, 'basics', t('Основное'), infoTip(magic.tips.basics));
   if (ui.folded('basics')) return head;
   const store = table.store;
-  const hp = store.hpOf(t) ?? { hp: c.vitals.hp, hpMax: c.vitals.hpMax, hpTemp: c.vitals.hpTemp };
+  const hp = store.hpOf(whom) ?? { hp: c.vitals.hp, hpMax: c.vitals.hpMax, hpTemp: c.vitals.hpTemp };
   const text = (label: string, value: string, max: number, commit: (v: string) => void, o: { required?: boolean; placeholder?: string } = {}) =>
     html`<label class="field"><span>${label}</span><input class="inp" aria-label=${label} maxlength=${max} placeholder=${o.placeholder ?? ''}
       ${field<string>({ value, parse: textOf(max, o.required), commit })}></label>`;
@@ -90,24 +91,24 @@ function basics(ctx: SectionCtx, hooks: MainHooks): Tpl {
   const id = c.id;
   return html`${head}
     <div class="sheet-names">
-      <label class="field"><span>Имя</span><input class="inp" aria-label="Имя" maxlength=${LIMITS.charName} ${ref(hooks.takeName)}
+      <label class="field"><span>${t('Имя')}</span><input class="inp" aria-label=${t('Имя')} maxlength=${LIMITS.charName} ${ref(hooks.takeName)}
         ${field<string>({ value: c.name, parse: textOf(LIMITS.charName, true), commit: (name) => store.patchChar(id, { name }) })}></label>
-      ${text('Подзаголовок', c.subtitle, LIMITS.subtitle, (subtitle) => store.patchChar(id, { subtitle }), { placeholder: 'когда класса нет: 1 ур., джаггернаут' })}
-      ${number('Уровень', c.level, LIMITS.level, (level) => store.patchChar(id, setSheet({ level })), infoTip(magic.tips.level))}
-      ${text('Класс', c.class, LIMITS.shortText, (v) => store.patchChar(id, setSheet({ class: v })))}
-      ${text('Происхождение', c.origin, LIMITS.shortText, (origin) => store.patchChar(id, setSheet({ origin })))}
-      ${text('Профессия', c.profession, LIMITS.shortText, (profession) => store.patchChar(id, setSheet({ profession })))}
+      ${text(t('Подзаголовок'), c.subtitle, LIMITS.subtitle, (subtitle) => store.patchChar(id, { subtitle }), { placeholder: t('когда класса нет: 1 ур., джаггернаут') })}
+      ${number(t('Уровень'), c.level, LIMITS.level, (level) => store.patchChar(id, setSheet({ level })), infoTip(magic.tips.level))}
+      ${text(t('Класс'), c.class, LIMITS.shortText, (v) => store.patchChar(id, setSheet({ class: v })))}
+      ${text(t('Происхождение'), c.origin, LIMITS.shortText, (origin) => store.patchChar(id, setSheet({ origin })))}
+      ${text(t('Профессия'), c.profession, LIMITS.shortText, (profession) => store.patchChar(id, setSheet({ profession })))}
       <label class="field"><span>${magic.stat}${infoTip(magic.tips.stat)}</span><select class="inp" aria-label=${magic.stat}
-        @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; store.patchChar(id, setSheet({ ceAbility: v === '' ? null : Number(v) })); }}>${statOptions(c.ceAbility, 'не выбрана')}</select></label>
+        @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; store.patchChar(id, setSheet({ ceAbility: v === '' ? null : Number(v) })); }}>${statOptions(c.ceAbility, t('не выбрана'))}</select></label>
       <div class="field speed">
-        ${number('Скорость, фт', c.speed, LIMITS.speed, (speed) => store.patchChar(id, { speed }), infoTip('sheet.speed'))}
+        ${number(t('Скорость, фт'), c.speed, LIMITS.speed, (speed) => store.patchChar(id, { speed }), infoTip('sheet.speed'))}
         <span class="hint">${formatFeet(c.speed)}</span>
       </div>
-      <label class="field"><span>Хиты${infoTip('sheet.hp')}</span><input class="inp num" inputmode="numeric" aria-label="Хиты" title="Введите число, −7 или +5 и нажмите Enter"
-        ${field<number>({ value: hp.hp, parse: (text, current) => readVital(text, current, LIMITS.hp, store.hpOf(t)?.hpMax ?? hp.hpMax), commit: (v) => store.patchVitals(t, setHp(v)) })}></label>
-      ${number('Максимум', hp.hpMax, LIMITS.hpMax, (v) => store.patchVitals(t, setHpMax(v)))}
-      <label class="field"><span>Временные</span><input class="inp num" inputmode="numeric" aria-label="Временные"
-        ${field<number>({ value: hp.hpTemp, parse: (text, current) => readVital(text, current, LIMITS.hpTemp, LIMITS.hpTemp[1]), commit: (v) => store.patchVitals(t, setHpTemp(v)) })}></label>
+      <label class="field"><span>${t('Хиты')}${infoTip('sheet.hp')}</span><input class="inp num" inputmode="numeric" aria-label=${t('Хиты')} title=${t('Введите число, −7 или +5 и нажмите Enter')}
+        ${field<number>({ value: hp.hp, parse: (text, current) => readVital(text, current, LIMITS.hp, store.hpOf(whom)?.hpMax ?? hp.hpMax), commit: (v) => store.patchVitals(whom, setHp(v)) })}></label>
+      ${number(t('Максимум'), hp.hpMax, LIMITS.hpMax, (v) => store.patchVitals(whom, setHpMax(v)))}
+      <label class="field"><span>${t('Временные')}</span><input class="inp num" inputmode="numeric" aria-label=${t('Временные')}
+        ${field<number>({ value: hp.hpTemp, parse: (text, current) => readVital(text, current, LIMITS.hpTemp, LIMITS.hpTemp[1]), commit: (v) => store.patchVitals(whom, setHpTemp(v)) })}></label>
     </div>`;
 }
 
@@ -116,7 +117,7 @@ function basics(ctx: SectionCtx, hooks: MainHooks): Tpl {
 
 /** The mockup's `.mini` of a counter: «−», the fill, the value (its number popover), «+». */
 function counterMini(ctx: SectionCtx, c: Counter, live: boolean): Tpl {
-  const { table, t, ui } = ctx;
+  const { table, t: target, ui } = ctx;
   const share = c.max ? c.cur / c.max : c.cur > 0 ? 1 : 0;
   const fill = html`<i style=${`width:${percent(share)}`}></i>`;
   if (!live) return html`<span class="mini sheet-res-mini">${fill}<span class="counter-val">${counterValue(c)}</span></span>`;
@@ -125,37 +126,37 @@ function counterMini(ctx: SectionCtx, c: Counter, live: boolean): Tpl {
     const at = e.currentTarget as Element;
     ui.toggle(at, () => openNumberPop(table, at, {
       label: c.name,
-      value: () => latestCounter(table, t, c).cur,
+      value: () => latestCounter(table, target, c).cur,
       range: LIMITS.counter,
-      max: () => latestCounter(table, t, c).max ?? LIMITS.counter[1],
-      commit: (cur) => table.store.patchVitals(t, setCounter(c.id, { cur })),
+      max: () => latestCounter(table, target, c).max ?? LIMITS.counter[1],
+      commit: (cur) => table.store.patchVitals(target, setCounter(c.id, { cur })),
     }));
   };
   return html`<span class="mini sheet-res-mini">
-    <button class="counter-step" type="button" aria-label=${`Убавить: ${c.name}`} @click=${(e: MouseEvent) => counterStep(table, t, c, -by(e))}>−</button>
+    <button class="counter-step" type="button" aria-label=${t`Убавить: ${c.name}`} @click=${(e: MouseEvent) => counterStep(table, target, c, -by(e))}>−</button>
     ${fill}
-    <button class="counter-val" type="button" title="Число, +5 или −7" aria-label=${`${c.name}: ${counterValue(c)}`} @click=${openNumber}>${counterValue(c)}</button>
-    <button class="counter-step" type="button" aria-label=${`Прибавить: ${c.name}`} @click=${(e: MouseEvent) => counterStep(table, t, c, by(e))}>+</button>
+    <button class="counter-val" type="button" title=${t('Число, +5 или −7')} aria-label=${`${c.name}: ${counterValue(c)}`} @click=${openNumber}>${counterValue(c)}</button>
+    <button class="counter-step" type="button" aria-label=${t`Прибавить: ${c.name}`} @click=${(e: MouseEvent) => counterStep(table, target, c, by(e))}>+</button>
   </span>`;
 }
 
 /** «Ресурсы»: the table of counters, the rests in the heading; «Правка»: name, maximum, reset, removal, «+ счётчик». */
 function resources(ctx: SectionCtx, adder: CounterAdder): Tpl {
-  const { table, t, access, edit, ui } = ctx;
+  const { table, t: whom, access, edit, ui } = ctx;
   const c = v2(ctx.char);
   const live = access !== 'none';
-  const head = foldHead(ui, 'res', 'Ресурсы', html`${infoTip('sheet.resources')}<span class="sp"></span>${restButtons(table, c, live)}`);
+  const head = foldHead(ui, 'res', t('Ресурсы'), html`${infoTip('sheet.resources')}<span class="sp"></span>${restButtons(table, c, live)}`);
   if (ui.folded('res')) return head;
   const store = table.store;
-  const counters = store.countersOf(t);
+  const counters = store.countersOf(whom);
   // a template's figurine keeps its own counters: «На панели» and the reset are the template's defaults
-  const own = c.unique || t.token === null;
+  const own = c.unique || whom.token === null;
   const items = c.records.inventory.items;
   const atLimit = counters.length >= LIMITS.counters;
   const pin = (k: Counter) => (own && live
-    ? html`<button class="sh-chip sheet-pin-toggle" type="button" aria-pressed=${String(k.pinned !== false)} title="Показывать на нижней панели и в шапке листа"
-        @click=${() => store.patchChar(c.id, pinCounter(k.id, k.pinned === false))}>${k.pinned !== false ? 'да' : 'нет'}</button>`
-    : html`<span class="mut">${k.pinned !== false ? 'да' : 'нет'}</span>`);
+    ? html`<button class="sh-chip sheet-pin-toggle" type="button" aria-pressed=${String(k.pinned !== false)} title=${t('Показывать на нижней панели и в шапке листа')}
+        @click=${() => store.patchChar(c.id, pinCounter(k.id, k.pinned === false))}>${k.pinned !== false ? t('да') : t('нет')}</button>`
+    : html`<span class="mut">${k.pinned !== false ? t('да') : t('нет')}</span>`);
   const linked = (k: Counter) => {
     const item = items.find((i) => i.counter === k.id);
     return item ? html` <span class="sh-chip mut">${item.name}</span>` : nothing;
@@ -170,33 +171,33 @@ function resources(ctx: SectionCtx, adder: CounterAdder): Tpl {
       </tr>`;
     }
     return html`<tr class="counter-edit">
-      <td><input class="inp" aria-label=${`Название: ${k.name}`} placeholder="Название" maxlength=${LIMITS.counterName}
-        ${field<string>({ value: k.name, parse: textOf(LIMITS.counterName, true), commit: (name) => store.patchVitals(t, setCounter(k.id, { name })) })}></td>
+      <td><input class="inp" aria-label=${t`Название: ${k.name}`} placeholder=${t('Название')} maxlength=${LIMITS.counterName}
+        ${field<string>({ value: k.name, parse: textOf(LIMITS.counterName, true), commit: (name) => store.patchVitals(whom, setCounter(k.id, { name })) })}></td>
       <td>${counterMini(ctx, k, live)}</td>
-      <td><input class="inp num" inputmode="numeric" aria-label=${`Максимум: ${k.name}`} placeholder="без предела"
+      <td><input class="inp num" inputmode="numeric" aria-label=${t`Максимум: ${k.name}`} placeholder=${t('без предела')}
         ${field<number | null>({
           value: k.max,
           format: (v) => (v === null ? '' : String(v)),
           parse: (text) => parseMax(text, { min: 0, max: LIMITS.counter[1] }),
-          commit: (max) => store.patchVitals(t, setCounter(k.id, { max })),
+          commit: (max) => store.patchVitals(whom, setCounter(k.id, { max })),
         })}></td>
       <td>${own
-        ? html`<select class="inp" aria-label=${`Сброс: ${k.name}`} @change=${(e: Event) => store.patchChar(c.id, setCounterReset(k.id, (e.target as HTMLSelectElement).value as CounterReset))}>
+        ? html`<select class="inp" aria-label=${t`Сброс: ${k.name}`} @change=${(e: Event) => store.patchChar(c.id, setCounterReset(k.id, (e.target as HTMLSelectElement).value as CounterReset))}>
             ${RESET_WORD.map(([v, w]) => html`<option value=${v} ?selected=${(k.reset ?? 'none') === v}>${w}</option>`)}</select>`
         : html`<span class="mut">${resetWord(k.reset ?? 'none')}</span>`}</td>
       <td>${pin(k)}</td>
-      <td>${twoStep('×', '×?', () => store.patchVitals(t, dropCounter(k.id)), { cls: 'small', title: 'Убрать счётчик' })}</td>
+      <td>${twoStep('×', '×?', () => store.patchVitals(whom, dropCounter(k.id)), { cls: 'small', title: t('Убрать счётчик') })}</td>
     </tr>`;
   };
   const cols = edit ? 6 : 4;
   return html`${head}
     ${counters.length
       ? html`<table class="sheet-res"><tr>${edit
-          ? html`<th>Счётчик</th><th>Сейчас</th><th>Макс.</th><th>Сброс</th><th>На панели</th><th></th>`
-          : html`<th>Счётчик</th><th>Сейчас</th><th>Сброс</th><th>На панели</th>`}</tr>
+          ? html`<th>${t('Счётчик')}</th><th>${t('Сейчас')}</th><th>${t('Макс.')}</th><th>${t('Сброс')}</th><th>${t('На панели')}</th><th></th>`
+          : html`<th>${t('Счётчик')}</th><th>${t('Сейчас')}</th><th>${t('Сброс')}</th><th>${t('На панели')}</th>`}</tr>
         ${repeat(counters, (k) => k.id, row)}
         ${edit ? html`<tr class="ed"><td colspan=${cols}>${adder.render(atLimit, counters.length)}</td></tr>` : nothing}</table>`
-      : html`<p class="empty">Счётчиков нет. Добавьте, например, «${magicWords(table.store).counter}».</p>
+      : html`<p class="empty">${t`Счётчиков нет. Добавьте, например, «${magicWords(table.store).counter}».`}</p>
         ${edit ? html`<div class="counter-add">${adder.render(atLimit, 0)}</div>` : nothing}`}`;
 }
 
@@ -208,27 +209,27 @@ export interface CounterAdder { render(atLimit: boolean, count: number): Tpl }
 function techniques(ctx: SectionCtx): Tpl {
   const { table, ui } = ctx;
   const c = v2(ctx.char);
-  const head = foldHead(ui, 'tech', 'Техники', infoTip('sheet.techniques'));
+  const head = foldHead(ui, 'tech', t('Техники'), infoTip('sheet.techniques'));
   if (ui.folded('tech')) return head;
   const gm = table.store.me().role === 'gm';
   const list = c.abilities.map((id) => ({ id, a: table.store.ability(id) })).filter((x) => gm || x.a !== undefined);
   const row = (id: Id, a: AbilityView | undefined) => {
     if (!a) {
-      return html`<div class="item ability-missing"><div class="t"><b>? Способность не найдена</b><code class="ability-id">${id}</code></div></div>`;
+      return html`<div class="item ability-missing"><div class="t"><b>${t('? Способность не найдена')}</b><code class="ability-id">${id}</code></div></div>`;
     }
     const mark = abilityMark(a);
     const chips = a.cost.split(/\s*,\s*/).filter(Boolean);
-    const aim = abilityTarget(table, a);
+    const aim = abilityTarget(table, a, true);
     // castBy 'gm': on the sheet and in the export, but only the GM sees and casts it; never on a panel.
     const gmCast = 'castBy' in a && a.castBy === 'gm';
     return itemRow(ctx, `tech:${id}`, html`<b>${drawnIcon(a.icon, 20) ?? html`<span class="ability-glyph-t" style=${`color:${safeColor(a.icon.color)}`}>${a.icon.glyph}</span>`} ${a.name}</b>
-      ${mark ? html`<span class="sh-chip sheet-draft">${mark}</span>` : nothing}${gmCast ? html`<span class="sh-chip">применяет ведущий</span>` : nothing}${chips.map((x) => html`<span class="sh-chip">${x}</span>`)}`,
+      ${mark ? html`<span class="sh-chip sheet-draft">${mark}</span>` : nothing}${gmCast ? html`<span class="sh-chip">${t('применяет ведущий')}</span>` : nothing}${chips.map((x) => html`<span class="sh-chip">${x}</span>`)}`,
     () => html`${a.description ? html`<div class="sheet-text">${a.description}</div>` : nothing}
-      <div class="ln">${aim ? html`<span class="sh-chip">${aim.replace(/^Дальность: /, 'дальность: ')}</span>` : nothing}${gmCast ? gmCastButton(ctx, id) : onBar(ctx, { kind: 'technique', id })}</div>`);
+      <div class="ln">${aim ? html`<span class="sh-chip">${aim}</span>` : nothing}${gmCast ? gmCastButton(ctx, id) : onBar(ctx, { kind: 'technique', id })}</div>`);
   };
   return html`${head}
-    <div class="sheet-techs">${list.length ? repeat(list, (x) => x.id, (x) => row(x.id, x.a)) : html`<p class="empty">Пока ни одной.</p>`}
-    ${gm ? nothing : html`<p class="hint">Техники назначает ведущий.</p>`}
+    <div class="sheet-techs">${list.length ? repeat(list, (x) => x.id, (x) => row(x.id, x.a)) : html`<p class="empty">${t('Пока ни одной.')}</p>`}
+    ${gm ? nothing : html`<p class="hint">${t('Техники назначает ведущий.')}</p>`}
     ${ctx.edit ? table.slots.sheetExtra?.('main', ctx.t, ctx.char) ?? nothing : nothing}</div>`;
 }
 
@@ -240,9 +241,9 @@ function gmCastButton(ctx: SectionCtx, id: Id): Tpl {
   const { table } = ctx;
   const caster = ctx.t.token ?? table.store.tokensOf(ctx.char.id)[0]?.id ?? null;
   const controller = table.slots.aim;
-  const why = caster === null ? 'Фигурки персонажа нет на сцене' : controller ? '' : 'Прицеливание ещё загружается';
-  return html`<button class="sh-btn" type="button" title=${why || 'Применить от имени персонажа'} ?disabled=${why !== ''}
-    @click=${(e: Event) => { e.stopPropagation(); if (caster !== null) controller?.start(caster, id); }}>Применить</button>`;
+  const why = caster === null ? t('Фигурки персонажа нет на сцене') : controller ? '' : t('Прицеливание ещё загружается');
+  return html`<button class="sh-btn" type="button" title=${why || t('Применить от имени персонажа')} ?disabled=${why !== ''}
+    @click=${(e: Event) => { e.stopPropagation(); if (caster !== null) controller?.start(caster, id); }}>${t('Применить')}</button>`;
 }
 
 // ── «Особенности» ──
@@ -265,40 +266,40 @@ function bonusEditor(ctx: SectionCtx, list: readonly Bonus[], latest: () => read
   const one = (b: Bonus, i: number) => {
     const options = refs(b.to);
     return html`<div class="ln sheet-bonus">
-      <select class="inp" aria-label="Цель бонуса" @change=${(e: Event) => {
+      <select class="inp" aria-label=${t('Цель бонуса')} @change=${(e: Event) => {
         const to = (e.target as HTMLSelectElement).value as BonusTarget;
         set(i, { to, ref: isBonusRef(to, b.ref) ? b.ref : null });
       }}>${bonusTargets(magic).map(([v, w]) => html`<option value=${v} ?selected=${b.to === v}>${w}</option>`)}</select>
       ${options.length
-        ? html`<select class="inp" aria-label="Какой" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set(i, { ref: v === '' ? null : v }); }}>
-            <option value="" ?selected=${b.ref === null}>все</option>${options.map(([v, w]) => html`<option value=${v} ?selected=${b.ref === v}>${w}</option>`)}</select>`
+        ? html`<select class="inp" aria-label=${t('Какой')} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set(i, { ref: v === '' ? null : v }); }}>
+            <option value="" ?selected=${b.ref === null}>${t('все')}</option>${options.map(([v, w]) => html`<option value=${v} ?selected=${b.ref === v}>${w}</option>`)}</select>`
         : nothing}
-      <input class="inp num" inputmode="numeric" aria-label="Значение бонуса" .value=${String(b.n)} @change=${(e: Event) => {
+      <input class="inp num" inputmode="numeric" aria-label=${t('Значение бонуса')} .value=${String(b.n)} @change=${(e: Event) => {
         const el = e.target as HTMLInputElement;
         const n = Number(el.value.trim().replace('−', '-'));
         if (Number.isInteger(n) && n >= LIMITS.bonus[0] && n <= LIMITS.bonus[1]) set(i, { n });
         else el.setAttribute('aria-invalid', 'true');
       }}>
-      <select class="inp" aria-label="Модификатор" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set(i, { stat: v === '' ? null : Number(v) }); }}>
-        ${statOptions(b.stat, 'без модификатора')}</select>
-      <button class="sh-btn small" type="button" aria-label="Убрать бонус" @click=${() => commit(latest().filter((_x, k) => k !== i))}>×</button>
+      <select class="inp" aria-label=${t('Модификатор')} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set(i, { stat: v === '' ? null : Number(v) }); }}>
+        ${statOptions(b.stat, t('без модификатора'))}</select>
+      <button class="sh-btn small" type="button" aria-label=${t('Убрать бонус')} @click=${() => commit(latest().filter((_x, k) => k !== i))}>×</button>
     </div>`;
   };
   const full = list.length >= LIMITS.bonuses;
   return html`<div class="sheet-bonuses">${list.map(one)}
     <button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(list.length, LIMITS.bonuses)}
-      @click=${() => commit([...latest(), { to: 'defense', ref: null, n: 1, stat: null }])}>+ бонус</button></div>`;
+      @click=${() => commit([...latest(), { to: 'defense', ref: null, n: 1, stat: null }])}>${t('+ бонус')}</button></div>`;
 }
 
 function features(ctx: SectionCtx): Tpl {
-  const { table, ui, edit, t } = ctx;
+  const { table, ui, edit, t: whom } = ctx;
   const c = v2(ctx.char);
-  const head = foldHead(ui, 'feat', 'Особенности', infoTip('sheet.features'));
+  const head = foldHead(ui, 'feat', t('Особенности'), infoTip('sheet.features'));
   if (ui.folded('feat')) return head;
   const store = table.store;
   const magic = magicWords(store);
   const patch = (fid: Id, set: Partial<Omit<Feature, 'id'>>) => store.patchChar(c.id, patchElement('features', fid, set));
-  const counters = store.countersOf(t);
+  const counters = store.countersOf(whom);
   const latestFeature = (fid: Id): Feature | undefined => {
     const now = store.char(c.id);
     return (now && now.view !== 'card' ? v2(now) : c).features.find((x) => x.id === fid);
@@ -309,36 +310,36 @@ function features(ctx: SectionCtx): Tpl {
   const view = (f: Feature) => {
     const linked = counterName(f.counter);
     return html`${f.text ? html`<div class="sheet-text">${f.text}</div>` : nothing}
-      ${f.bonuses.length ? html`<div class="ln">Даёт бонус: ${f.bonuses.map((b) => html`<span class="sh-chip">${bonusText(b, c, magic)}</span>`)}<span class="mut">Бонус уже учтён в числах листа.</span></div>` : nothing}
-      ${linked || table.bar.canEdit(c.id) ? html`<div class="ln">${linked ? html`<span class="sh-chip">связан со счётчиком: ${linked}</span>` : nothing}${onBar(ctx, { kind: 'feature', id: f.id })}</div>` : nothing}`;
+      ${f.bonuses.length ? html`<div class="ln">${t('Даёт бонус:')} ${f.bonuses.map((b) => html`<span class="sh-chip">${bonusText(b, c, magic)}</span>`)}<span class="mut">${t('Бонус уже учтён в числах листа.')}</span></div>` : nothing}
+      ${linked || table.bar.canEdit(c.id) ? html`<div class="ln">${linked ? html`<span class="sh-chip">${t`связан со счётчиком: ${linked}`}</span>` : nothing}${onBar(ctx, { kind: 'feature', id: f.id })}</div>` : nothing}`;
   };
   const editor = (f: Feature) => html`<div class="sheet-feat-edit">
-    <label class="field"><span>Название</span><input class="inp" aria-label=${`Название особенности: ${f.name}`} maxlength=${LIMITS.shortText}
+    <label class="field"><span>${t('Название')}</span><input class="inp" aria-label=${t`Название особенности: ${f.name}`} maxlength=${LIMITS.shortText}
       ${field<string>({ value: f.name, parse: textOf(LIMITS.shortText, true), commit: (name) => patch(f.id, { name }) })}></label>
     <div class="ln">
-      <label class="field"><span>Источник</span><select class="inp" aria-label="Источник" @change=${(e: Event) => patch(f.id, { source: (e.target as HTMLSelectElement).value as FeatureSource })}>
+      <label class="field"><span>${t('Источник')}</span><select class="inp" aria-label=${t('Источник')} @change=${(e: Event) => patch(f.id, { source: (e.target as HTMLSelectElement).value as FeatureSource })}>
         ${FEATURE_SOURCE.map(([v, w]) => html`<option value=${v} ?selected=${f.source === v}>${w}</option>`)}</select></label>
-      <label class="field"><span>Когда</span><select class="inp" aria-label="Когда" @change=${(e: Event) => patch(f.id, { when: (e.target as HTMLSelectElement).value as FeatureWhen })}>
+      <label class="field"><span>${t('Когда')}</span><select class="inp" aria-label=${t('Когда')} @change=${(e: Event) => patch(f.id, { when: (e.target as HTMLSelectElement).value as FeatureWhen })}>
         ${FEATURE_WHEN.map(([v, w]) => html`<option value=${v} ?selected=${f.when === v}>${w}</option>`)}</select></label>
-      <label class="field"><span>Счётчик</span><select class="inp" aria-label="Связанный счётчик" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; patch(f.id, { counter: v === '' ? null : v }); }}>
-        <option value="" ?selected=${f.counter === null}>нет</option>${counters.map((k) => html`<option value=${k.id} ?selected=${f.counter === k.id}>${k.name}</option>`)}</select></label>
+      <label class="field"><span>${t('Счётчик')}</span><select class="inp" aria-label=${t('Связанный счётчик')} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; patch(f.id, { counter: v === '' ? null : v }); }}>
+        <option value="" ?selected=${f.counter === null}>${t('нет')}</option>${counters.map((k) => html`<option value=${k.id} ?selected=${f.counter === k.id}>${k.name}</option>`)}</select></label>
     </div>
-    <label class="field"><span>Текст</span><textarea class="inp" rows="3" aria-label=${`Текст особенности: ${f.name}`} maxlength=${LIMITS.featureText}
+    <label class="field"><span>${t('Текст')}</span><textarea class="inp" rows="3" aria-label=${t`Текст особенности: ${f.name}`} maxlength=${LIMITS.featureText}
       ${field<string>({ value: f.text, parse: textOf(LIMITS.featureText), commit: (text) => patch(f.id, { text }), debounce: 600 })}></textarea></label>
-    <div class="field"><span>Бонусы</span>${bonusEditor(ctx, f.bonuses, () => latestFeature(f.id)?.bonuses ?? f.bonuses, (bonuses) => patch(f.id, { bonuses }))}</div>
-    <div class="ln"><span class="sp"></span>${twoStep('Убрать особенность', 'Убрать?', () => store.patchChar(c.id, removeElement('features', f.id)), { cls: 'small' })}</div>
+    <div class="field"><span>${t('Бонусы')}</span>${bonusEditor(ctx, f.bonuses, () => latestFeature(f.id)?.bonuses ?? f.bonuses, (bonuses) => patch(f.id, { bonuses }))}</div>
+    <div class="ln"><span class="sp"></span>${twoStep(t('Убрать особенность'), t('Убрать?'), () => store.patchChar(c.id, removeElement('features', f.id)), { cls: 'small' })}</div>
   </div>`;
   const add = () => {
     const id = newId();
-    store.patchChar(c.id, addElement('features', { id, name: 'Новая особенность', source: 'other', when: 'passive', text: '', counter: null, bonuses: [] }));
+    store.patchChar(c.id, addElement('features', { id, name: t('Новая особенность'), source: 'other', when: 'passive', text: '', counter: null, bonuses: [] }));
     if (!ui.isOpen(`feat:${id}`)) ui.toggleOpen(`feat:${id}`);
   };
   return html`${head}
-    ${c.features.length === 0 && !edit ? html`<p class="empty">Особенностей нет.</p>` : nothing}
+    ${c.features.length === 0 && !edit ? html`<p class="empty">${t('Особенностей нет.')}</p>` : nothing}
     ${repeat(c.features, (f) => f.id, (f) => itemRow(ctx, `feat:${f.id}`,
       html`<b>${f.name}</b><span class="sh-chip">${sourceWord(f.source)}</span><span class="sh-chip">${whenWord(f.when)}</span>`,
       () => (edit ? editor(f) : view(f)), edit ? { order: { list: 'features', id: f.id, handle: listHandle(ctx, 'features', f.id, f.name) } } : {}))}
-    ${edit ? html`<div class="ed-row"><button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(c.features.length, LIMITS.features)} @click=${add}>+ особенность</button>
+    ${edit ? html`<div class="ed-row"><button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(c.features.length, LIMITS.features)} @click=${add}>${t('+ особенность')}</button>
       <span class="mut sm">${ofLimit(c.features.length, LIMITS.features)}</span></div>` : nothing}`;
 }
 
@@ -347,20 +348,20 @@ function features(ctx: SectionCtx): Tpl {
 function wealth(ctx: SectionCtx): Tpl {
   const { table, ui, edit } = ctx;
   const c = v2(ctx.char);
-  const head = foldHead(ui, 'wealth', 'Достаток', infoTip('sheet.wealth'));
+  const head = foldHead(ui, 'wealth', t('Достаток'), infoTip('sheet.wealth'));
   if (ui.folded('wealth')) return head;
   const w = c.wealth;
-  const pick = html`<select class="inp" aria-label="Уровень достатка" @change=${(e: Event) => {
+  const pick = html`<select class="inp" aria-label=${t('Уровень достатка')} @change=${(e: Event) => {
     const v = (e.target as HTMLSelectElement).value;
     table.store.patchChar(c.id, setSheet({ wealth: v === '' ? null : Number(v) }));
-  }}><option value="" ?selected=${w === null}>не задан</option>${Array.from({ length: LIMITS.wealth[1] + 1 }, (_, i) => html`<option value=${String(i)} ?selected=${w === i}>${i}</option>`)}</select>`;
-  if (edit) return html`${head}<div class="item sheet-wealth"><div class="t"><b>Уровень достатка</b>${pick}<span class="mut sm">0–6</span></div></div>`;
-  if (w === null) return html`${head}<div class="item sheet-wealth"><div class="t"><b>Уровень достатка не задан</b></div></div>`;
+  }}><option value="" ?selected=${w === null}>${t('не задан')}</option>${Array.from({ length: LIMITS.wealth[1] + 1 }, (_, i) => html`<option value=${String(i)} ?selected=${w === i}>${i}</option>`)}</select>`;
+  if (edit) return html`${head}<div class="item sheet-wealth"><div class="t"><b>${t('Уровень достатка')}</b>${pick}<span class="mut sm">0–6</span></div></div>`;
+  if (w === null) return html`${head}<div class="item sheet-wealth"><div class="t"><b>${t('Уровень достатка не задан')}</b></div></div>`;
   const key = 'wealth';
   const means = table.store.campaign().wealth?.[w];
   const open = ui.isOpen(key);
   return html`${head}<div class=${`item x sheet-wealth${open ? ' open' : ''}`}>
-    <div class="t"><b>Уровень достатка ${w} из 6</b><button class="sh-chip" type="button" aria-expanded=${String(open)} @click=${() => ui.toggleOpen(key)}>что это значит?</button></div>
+    <div class="t"><b>${t`Уровень достатка ${w} из 6`}</b><button class="sh-chip" type="button" aria-expanded=${String(open)} @click=${() => ui.toggleOpen(key)}>${t('что это значит?')}</button></div>
     ${open ? html`<div class="more mut">${means ? html`<div>${means}</div>` : nothing}<div>${wealthRule(w)}</div></div>` : nothing}
   </div>`;
 }
@@ -368,27 +369,27 @@ function wealth(ctx: SectionCtx): Tpl {
 // ── the sections of one's own ──
 
 function sectionRowView(ctx: SectionCtx, r: SectionRow): Tpl {
-  const { table, t } = ctx;
+  const { table, t: target } = ctx;
   const label = r.label ? html`<span class="mut">${r.label}</span>` : nothing;
   switch (r.kind) {
     case 'text': return html`<div class="ln">${label}<span class="sheet-text">${r.text}</span></div>`;
     case 'number': return html`<div class="ln">${label}<b>${r.n}</b></div>`;
     case 'counter': {
-      const k = table.store.countersOf(t).find((x) => x.id === r.counter);
-      return html`<div class="ln">${label}${k ? counterMini(ctx, k, ctx.access !== 'none') : html`<span class="mut">счётчик убран</span>`}</div>`;
+      const k = table.store.countersOf(target).find((x) => x.id === r.counter);
+      return html`<div class="ln">${label}${k ? counterMini(ctx, k, ctx.access !== 'none') : html`<span class="mut">${t('счётчик убран')}</span>`}</div>`;
     }
     case 'roll': {
       const formula = damageFormula(r.formula);
       if (!formula) return html`<div class="ln">${label}<span>${r.formula}</span></div>`;
       const h = rolling(table, { kind: 'formula', formula, label: r.label || formula, from: { kind: 'free', ref: '' }, char: ctx.char.id });
-      return html`<div class="ln">${label}<span class="fld" role="button" tabindex="0" title=${`Бросить ${formula}`} @click=${h.click} @mousedown=${h.down} @keydown=${h.key}>${r.formula}</span></div>`;
+      return html`<div class="ln">${label}<span class="fld" role="button" tabindex="0" title=${t`Бросить ${formula}`} @click=${h.click} @mousedown=${h.down} @keydown=${h.key}>${r.formula}</span></div>`;
     }
     case 'list': return html`<div class="ln">${label}${r.items.map((x) => html`<span class="sh-chip">${x}</span>`)}</div>`;
   }
 }
 
 function sectionRowEdit(ctx: SectionCtx, s: Section, r: SectionRow): Tpl {
-  const { table, t } = ctx;
+  const { table, t: whom } = ctx;
   const c = ctx.char;
   const rows = (next: SectionRow[]) => table.store.patchChar(c.id, patchElement('sections', s.id, { rows: next }));
   const latest = (): Section => {
@@ -400,23 +401,23 @@ function sectionRowEdit(ctx: SectionCtx, s: Section, r: SectionRow): Tpl {
   let value: Tpl;
   switch (r.kind) {
     case 'text':
-      value = html`<input class="inp" aria-label=${`Текст: ${r.label || kind}`} maxlength=${LIMITS.featureText} ${field<string>({ value: r.text, parse: textOf(LIMITS.featureText), commit: (text) => put({ text }) })}>`;
+      value = html`<input class="inp" aria-label=${t`Текст: ${r.label || kind}`} maxlength=${LIMITS.featureText} ${field<string>({ value: r.text, parse: textOf(LIMITS.featureText), commit: (text) => put({ text }) })}>`;
       break;
     case 'number':
-      value = html`<input class="inp num" inputmode="numeric" aria-label=${`Число: ${r.label || kind}`} ${field<number>({ value: r.n, parse: (x, cur) => parseNumber(x, cur, { min: LIMITS.counter[0], max: LIMITS.counter[1] }), commit: (n) => put({ n }) })}>`;
+      value = html`<input class="inp num" inputmode="numeric" aria-label=${t`Число: ${r.label || kind}`} ${field<number>({ value: r.n, parse: (x, cur) => parseNumber(x, cur, { min: LIMITS.counter[0], max: LIMITS.counter[1] }), commit: (n) => put({ n }) })}>`;
       break;
     case 'counter': {
-      const counters = table.store.countersOf(t);
-      value = html`<select class="inp" aria-label=${`Счётчик: ${r.label || kind}`} @change=${(e: Event) => put({ counter: (e.target as HTMLSelectElement).value })}>
-        ${counters.some((k) => k.id === r.counter) ? nothing : html`<option value=${r.counter} selected>счётчик убран</option>`}
+      const counters = table.store.countersOf(whom);
+      value = html`<select class="inp" aria-label=${t`Счётчик: ${r.label || kind}`} @change=${(e: Event) => put({ counter: (e.target as HTMLSelectElement).value })}>
+        ${counters.some((k) => k.id === r.counter) ? nothing : html`<option value=${r.counter} selected>${t('счётчик убран')}</option>`}
         ${counters.map((k) => html`<option value=${k.id} ?selected=${k.id === r.counter}>${k.name}</option>`)}</select>`;
       break;
     }
     case 'roll':
-      value = html`<input class="inp" aria-label=${`Формула: ${r.label || kind}`} placeholder="2d6+3" maxlength=${LIMITS.formula} ${field<string>({ value: r.formula, parse: textOf(LIMITS.formula), commit: (formula) => put({ formula }) })}>`;
+      value = html`<input class="inp" aria-label=${t`Формула: ${r.label || kind}`} placeholder="2d6+3" maxlength=${LIMITS.formula} ${field<string>({ value: r.formula, parse: textOf(LIMITS.formula), commit: (formula) => put({ formula }) })}>`;
       break;
     case 'list':
-      value = html`<input class="inp" aria-label=${`Список: ${r.label || kind}`} placeholder="через запятую" ${field<string[]>({
+      value = html`<input class="inp" aria-label=${t`Список: ${r.label || kind}`} placeholder=${t('через запятую')} ${field<string[]>({
         value: r.items,
         format: (v) => v.join(', '),
         parse: (x) => {
@@ -436,9 +437,9 @@ function sectionRowEdit(ctx: SectionCtx, s: Section, r: SectionRow): Tpl {
     },
   });
   return html`<div class="ln sheet-row-edit" data-reorder-item=${`rows:${s.id}`} data-id=${r.id}>${handle}<span class="sh-chip mut">${kind}</span>
-    <input class="inp sheet-row-label" aria-label="Подпись строки" placeholder="подпись" maxlength=${LIMITS.shortText} ${field<string>({ value: r.label, parse: textOf(LIMITS.shortText), commit: (label) => put({ label }) })}>
+    <input class="inp sheet-row-label" aria-label=${t('Подпись строки')} placeholder=${t('подпись')} maxlength=${LIMITS.shortText} ${field<string>({ value: r.label, parse: textOf(LIMITS.shortText), commit: (label) => put({ label }) })}>
     ${value}
-    <button class="sh-btn small" type="button" aria-label="Убрать строку" @click=${() => rows(latest().rows.filter((x) => x.id !== r.id))}>×</button></div>`;
+    <button class="sh-btn small" type="button" aria-label=${t('Убрать строку')} @click=${() => rows(latest().rows.filter((x) => x.id !== r.id))}>×</button></div>`;
 }
 
 function newRow(kind: SectionRow['kind'], counter: Id | undefined): SectionRow | null {
@@ -453,24 +454,24 @@ function newRow(kind: SectionRow['kind'], counter: Id | undefined): SectionRow |
 }
 
 function ownSections(ctx: SectionCtx): Tpl {
-  const { table, ui, edit, t } = ctx;
+  const { table, ui, edit, t: target } = ctx;
   const c = v2(ctx.char);
   const store = table.store;
   const one = (s: Section) => {
     const key = `sec:${s.id}`;
     const head = edit
-      ? html`<h4 data-fold=${key} class="sheet-sec-edit" data-reorder-item="sections" data-id=${s.id}>${listHandle(ctx, 'sections', s.id, s.title)}<input class="inp sheet-sec-title" aria-label="Заголовок раздела" maxlength=${LIMITS.shortText}
+      ? html`<h4 data-fold=${key} class="sheet-sec-edit" data-reorder-item="sections" data-id=${s.id}>${listHandle(ctx, 'sections', s.id, s.title)}<input class="inp sheet-sec-title" aria-label=${t('Заголовок раздела')} maxlength=${LIMITS.shortText}
           ${field<string>({ value: s.title, parse: textOf(LIMITS.shortText, true), commit: (title) => store.patchChar(c.id, patchElement('sections', s.id, { title })) })}>
-          <span class="sp"></span>${twoStep('Убрать раздел', 'Убрать?', () => store.patchChar(c.id, removeElement('sections', s.id)), { cls: 'small' })}</h4>`
+          <span class="sp"></span>${twoStep(t('Убрать раздел'), t('Убрать?'), () => store.patchChar(c.id, removeElement('sections', s.id)), { cls: 'small' })}</h4>`
       : foldHead(ui, key, s.title);
     if (!edit && ui.folded(key)) return head;
     const full = s.rows.length >= LIMITS.sectionRows;
-    const counters = store.countersOf(t);
+    const counters = store.countersOf(target);
     const addRow = (e: Event) => {
       const sel = (e.currentTarget as Element).parentElement?.querySelector('select.sheet-row-kind') as HTMLSelectElement | null;
       const row = newRow((sel?.value || 'text') as SectionRow['kind'], counters[0]?.id);
       if (!row) {
-        table.toast('Сначала добавьте счётчик в «Ресурсах»');
+        table.toast(t('Сначала добавьте счётчик в «Ресурсах»'));
         return;
       }
       // the rows as the store holds them now: two presses before the next draw add two (review m3)
@@ -480,11 +481,11 @@ function ownSections(ctx: SectionCtx): Tpl {
     };
     return html`${head}
       <div class="sheet-sec">
-        ${s.rows.length === 0 && !edit ? html`<p class="empty">Пусто.</p>` : nothing}
+        ${s.rows.length === 0 && !edit ? html`<p class="empty">${t('Пусто.')}</p>` : nothing}
         ${repeat(s.rows, (r) => r.id, (r) => (edit ? sectionRowEdit(ctx, s, r) : sectionRowView(ctx, r)))}
         ${edit
-          ? html`<div class="ln"><select class="inp sheet-row-kind" aria-label="Вид строки">${ROW_KINDS.map(([k, w]) => html`<option value=${k}>${w}</option>`)}</select>
-              <button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(s.rows.length, LIMITS.sectionRows)} @click=${addRow}>+ строка</button>
+          ? html`<div class="ln"><select class="inp sheet-row-kind" aria-label=${t('Вид строки')}>${ROW_KINDS.map(([k, w]) => html`<option value=${k}>${w}</option>`)}</select>
+              <button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(s.rows.length, LIMITS.sectionRows)} @click=${addRow}>${t('+ строка')}</button>
               <span class="mut sm">${ofLimit(s.rows.length, LIMITS.sectionRows)}</span></div>`
           : nothing}
       </div>`;
@@ -492,10 +493,10 @@ function ownSections(ctx: SectionCtx): Tpl {
   const full = c.sections.length >= LIMITS.sections;
   return html`${repeat(c.sections, (s) => s.id, one)}
     ${edit
-      ? html`<div class="sheet-own"><h4>Свой раздел</h4>
-          <div class="item mut">Добавь свой блок: заголовок и строки любого вида (текст, число, счётчик, бросок, список).
+      ? html`<div class="sheet-own"><h4>${t('Свой раздел')}</h4>
+          <div class="item mut">${t('Добавь свой блок: заголовок и строки любого вида (текст, число, счётчик, бросок, список).')}
             <button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(c.sections.length, LIMITS.sections)}
-              @click=${() => store.patchChar(c.id, addElement('sections', { id: newId(), title: 'Свой раздел', rows: [] }))}>+ раздел</button>
+              @click=${() => store.patchChar(c.id, addElement('sections', { id: newId(), title: t('Свой раздел'), rows: [] }))}>${t('+ раздел')}</button>
             <span class="sm">${ofLimit(c.sections.length, LIMITS.sections)}</span></div></div>`
       : nothing}`;
 }
@@ -508,12 +509,12 @@ function foot(ctx: SectionCtx, hooks: MainHooks): Tpl {
     const now = table.store.char(char.id);
     if (!now || now.view === 'card') return;
     const file = exportFile(now);
-    if (download(file)) table.toast(`Файл персонажа сохранён: ${file.name}`);
+    if (download(file)) table.toast(t`Файл персонажа сохранён: ${file.name}`);
   };
   return html`<div class="sheet-actions">
-    <button class="sh-btn" type="button" title="Скачать файл персонажа (JSON)" @click=${doExport}>Экспорт</button>
+    <button class="sh-btn" type="button" title=${t('Скачать файл персонажа (JSON)')} @click=${doExport}>${t('Экспорт')}</button>
     ${edit && char.view === 'sheet' && !byLink(table.store.me())
-      ? html`<span class="sp"></span>${twoStep('Отказаться от персонажа', 'Точно отказаться? Персонаж останется в игре', hooks.release, { cls: 'danger' })}`
+      ? html`<span class="sp"></span>${twoStep(t('Отказаться от персонажа'), t('Точно отказаться? Персонаж останется в игре'), hooks.release, { cls: 'danger' })}`
       : nothing}
   </div>`;
 }

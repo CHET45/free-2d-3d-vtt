@@ -32,6 +32,7 @@ import { bioTab } from './sheet-bio.ts';
 import { mainTab, type CounterAdder, type MainHooks } from './sheet-main.ts';
 import { ofLimit, type Access, type SectionCtx, type SheetUi } from './sheet-sections.ts';
 import { mountView, type Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface Sheet {
   open(t: Target, o?: { tab?: SheetTabId; fresh?: boolean }): void;
@@ -58,11 +59,11 @@ const DEATH_GAP_PX = 4;
 /** Where the page keeps the folded sections and the switch «только мои» (one page's choice, `localStorage`). */
 const FOLDS_KEY = 'dnd3d-sheet-folds';
 const ONLY_KEY = 'dnd3d-sheet-only';
-const TABS: ReadonlyArray<readonly [SheetTab, string]> = [['main', 'Персонаж'], ['bio', 'О себе']];
+const TABS: ReadonlyArray<readonly [SheetTab, string]> = [['main', t('Персонаж')], ['bio', t('О себе')]];
 /** The tab ids of the sheet before the rebuild, as `openSheet` still accepts them. */
 const OLD_TABS: Readonly<Record<string, SheetTab>> = { sheet: 'main', abilities: 'main', notes: 'bio', look: 'main' };
 /** Not the brief's wording: its first two words are a GM phrase of GM_WORDS (tools/build.mjs), which the players' build refuses. */
-const LOCKED_TITLE = 'Ведущий закрыл листы';
+const LOCKED_TITLE = t('Ведущий закрыл листы');
 const clearInvalid = (e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid');
 
 /** A value of the page's own storage; nothing where it cannot be read (a private window). */
@@ -104,7 +105,7 @@ export function sheetTabOf(id: unknown): SheetTab | null {
 export function headLine(c: Pick<CharView, 'subtitle'> & Partial<Pick<CharSheet, 'level' | 'class' | 'origin' | 'profession'>>): string {
   const parts = [c.class, c.origin, c.profession].map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
   if (parts.length === 0) return c.subtitle;
-  const level = typeof c.level === 'number' && c.level > 0 ? [`${c.level} ур.`] : [];
+  const level = typeof c.level === 'number' && c.level > 0 ? [t`${c.level} ур.`] : [];
   return [...level, ...parts].join(' · ');
 }
 
@@ -209,8 +210,10 @@ export function headLineWidth(i: HeadLineIn, f: HeadLineFit): number {
 }
 
 export function limitsLine(): string {
-  const n = (k: number, forms: readonly [string, string, string]) => `${k} ${plural(k, forms)}`;
-  return `Правка: меняй базовые числа, добавляй, перетаскивай и удаляй строки и разделы. Пунктир показывает, что можно менять. Пределы: ${n(LIMITS.counters, ['счётчик', 'счётчика', 'счётчиков'])}, ${n(LIMITS.features, ['особенность', 'особенности', 'особенностей'])}, ${n(LIMITS.items, ['предмет', 'предмета', 'предметов'])}, ${LIMITS.sections} своих разделов.`;
+  const counters = plural(LIMITS.counters, ['счётчик', 'счётчика', 'счётчиков']); // lang: as is
+  const features = plural(LIMITS.features, ['особенность', 'особенности', 'особенностей']); // lang: as is
+  const items = plural(LIMITS.items, ['предмет', 'предмета', 'предметов']); // lang: as is
+  return t`Правка: меняй базовые числа, добавляй, перетаскивай и удаляй строки и разделы. Пунктир показывает, что можно менять. Пределы: ${LIMITS.counters} ${counters}, ${LIMITS.features} ${features}, ${LIMITS.items} ${items}, ${LIMITS.sections} своих разделов.`;
 }
 
 const sameTarget = (a: Target | null, b: Target | null): boolean => a?.char === b?.char && (a?.token ?? null) === (b?.token ?? null);
@@ -378,9 +381,9 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
   }
 
   async function addCounter(): Promise<void> {
-    const t = target;
+    const whom = target;
     const input = counterEl;
-    if (!t || !input || adding) return;
+    if (!whom || !input || adding) return;
     const name = parseText(input.value, { max: LIMITS.counterName, required: true });
     if (name === undefined) {
       input.setAttribute('aria-invalid', 'true');
@@ -388,10 +391,10 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     }
     adding = true;
     view.refresh();
-    const res = await store.addCounter(t, name);
-    if (!res.ok) table.toast(`Не сохранено: ${errorText(res)}`);
+    const res = await store.addCounter(whom, name);
+    if (!res.ok) table.toast(t`Не сохранено: ${errorText(res)}`);
     // the drawer may show another character by now, and the field is that character's
-    if (target?.char !== t.char) return;
+    if (target?.char !== whom.char) return;
     adding = false;
     if (res.ok) input.value = '';
     view.refresh();
@@ -400,7 +403,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
   async function release(id: Id): Promise<void> {
     const res = await store.releaseChar(id);
     if (!res.ok) {
-      table.toast(`Не получилось: ${errorText(res)}`);
+      table.toast(t`Не получилось: ${errorText(res)}`);
       return;
     }
     if (target?.char === id) close();
@@ -431,15 +434,15 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
   /** Its number with what the lasting effects on the character's figurines add while they last. */
   const defenseChip = (char: CharSheet | CharGm, token: Id | null): Tpl => {
     const d = defenseOf(char, defenseTokens(char, store.tokensOf(char.id), token)).value;
-    return html`<button class="sh-chip sheet-def" type="button" title=${`Защита ${d}: из чего сложена`} aria-haspopup="dialog" @click=${defenseClick(char, token)}>Защита <b>${d}</b></button>`;
+    return html`<button class="sh-chip sheet-def" type="button" title=${t`Защита ${d}: из чего сложена`} aria-haspopup="dialog" @click=${defenseClick(char, token)}>${t('Защита')} <b>${d}</b></button>`;
   };
 
   /** The mockup's .mini: a bar with «hp / max»; a button that opens the hit point popover when the viewer may change it. */
-  function miniHp(t: Target, hp: Hp, live: boolean): Tpl {
+  function miniHp(target: Target, hp: Hp, live: boolean): Tpl {
     const fill = html`<i style=${`width:${percent(hpPercent(hp))}`}></i><span>${hp.hp} / ${hp.hpMax}</span>`;
     return live
-      ? html`<button class="sheet-mini" type="button" title="Урон, лечение, временные хиты" aria-label=${`Хиты ${hp.hp} из ${hp.hpMax}`} @click=${openHp(t)}>${fill}</button>`
-      : html`<span class="sheet-mini" role="img" aria-label=${`Хиты ${hp.hp} из ${hp.hpMax}`}>${fill}</span>`;
+      ? html`<button class="sheet-mini" type="button" title=${t('Урон, лечение, временные хиты')} aria-label=${t`Хиты ${hp.hp} из ${hp.hpMax}`} @click=${openHp(target)}>${fill}</button>`
+      : html`<span class="sheet-mini" role="img" aria-label=${t`Хиты ${hp.hp} из ${hp.hpMax}`}>${fill}</span>`;
   }
 
   /**
@@ -464,38 +467,38 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
    * out of the flow, invisible and measured, and «ещё N» counts them with the rest (rule «Many counters in the sheet's
    * head» of the rebuild plan). With nothing behind it «ещё» is drawn invisible too, so that its width is known.
    */
-  function headRow2(t: Target, char: CharView, access: Access): Tpl {
-    const hp = store.hpOf(t);
+  function headRow2(target: Target, char: CharView, access: Access): Tpl {
+    const hp = store.hpOf(target);
     const live = access !== 'none' && hasSheet(char);
     const sheet = hasSheet(char) ? char : null;
     // the counters that are bars on the bottom panel: those of the file v2 with `pinned` (a v1 view counts every one)
-    const pinned = sheet ? store.countersOf(t).filter((c) => c.pinned !== false) : [];
+    const pinned = sheet ? store.countersOf(target).filter((c) => c.pinned !== false) : [];
     return html`<div class="sheet-row2">
       ${sheet
-        ? html`<span class="sh-seg sheet-tabs" role="tablist" aria-label="Разделы листа">${tabsOf(t, char).map(([id, label]) => html`<button type="button" role="tab"
+        ? html`<span class="sh-seg sheet-tabs" role="tablist" aria-label=${t('Разделы листа')}>${tabsOf(target, char).map(([id, label]) => html`<button type="button" role="tab"
             aria-selected=${String(tab === id)} @click=${() => select(id)}>${label}</button>`)}</span>`
         : nothing}
-      ${hp ? miniHp(t, hp, live) : nothing}
+      ${hp ? miniHp(target, hp, live) : nothing}
       ${hp && sheet
         ? live
-          ? html`<button class="sh-chip sheet-temp" type="button" title="Изменить временные хиты" @click=${openHp(t)}>Временные хиты: ${hp.hpTemp}</button>`
-          : html`<span class="sh-chip sheet-temp">Временные хиты: ${hp.hpTemp}</span>`
+          ? html`<button class="sh-chip sheet-temp" type="button" title=${t('Изменить временные хиты')} @click=${openHp(target)}>${t`Временные хиты: ${hp.hpTemp}`}</button>`
+          : html`<span class="sh-chip sheet-temp">${t`Временные хиты: ${hp.hpTemp}`}</span>`
         : nothing}
-      ${sheet ? defenseChip(sheet, t.token) : nothing}
-      ${pinned.length > 0 ? counterChips(t, pinned) : nothing}
-      ${sheet ? conditionChips(table, t, sheet, access !== 'none', { compact: headFit.compact, fold: headFit.fold, bare: headFit.bare, add: headFit.add }) : nothing}
+      ${sheet ? defenseChip(sheet, target.token) : nothing}
+      ${pinned.length > 0 ? counterChips(target, pinned) : nothing}
+      ${sheet ? conditionChips(table, target, sheet, access !== 'none', { compact: headFit.compact, fold: headFit.fold, bare: headFit.bare, add: headFit.add }) : nothing}
     </div>`;
   }
 
-  function counterChips(t: Target, pinned: readonly Counter[]): Tpl {
+  function counterChips(target: Target, pinned: readonly Counter[]): Tpl {
     headTotal = pinned.length;
     const shown = Math.min(headFit.chips, HEAD_COUNTERS, pinned.length);
     const left = pinned.length - shown;
     const more = left > 0 && headFit.more;
     return html`<span class=${shown > 0 || more ? 'sheet-ces' : 'sheet-ces sheet-ces-empty'}>${repeat(pinned.slice(0, HEAD_COUNTERS), (c) => c.id, (c, i) => html`<span class=${i >= shown ? 'sh-chip sheet-ce sheet-out' : 'sh-chip sheet-ce'}
         aria-hidden=${i >= shown ? 'true' : nothing} title=${`${c.name} ${counterValue(c)}`}><span class="sheet-ce-n">${c.name}</span> <span class="sheet-ce-v">${counterValue(c)}</span></span>`)}${more
-        ? html`<button class="sh-chip sheet-more" type="button" aria-haspopup="dialog" title="Все счётчики" @click=${openList(t)}>ещё ${left}</button>`
-        : html`<span class="sh-chip sheet-more sheet-out" aria-hidden="true">ещё ${left > 0 ? left : pinned.length}</span>`}</span>`;
+        ? html`<button class="sh-chip sheet-more" type="button" aria-haspopup="dialog" title=${t('Все счётчики')} @click=${openList(target)}>${t`ещё ${left}`}</button>`
+        : html`<span class="sh-chip sheet-more sheet-out" aria-hidden="true">${t`ещё ${left > 0 ? left : pinned.length}`}</span>`}</span>`;
   }
 
   /**
@@ -577,21 +580,21 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
   function modeSwitch(char: CharView, access: Access): Tpl {
     if (!hasSheet(char)) return nothing;
     const on = editing(char.id);
-    const why = access === 'vitals' ? LOCKED_TITLE : access === 'none' ? 'Только просмотр' : nothing;
-    return html`<span class="sh-seg sheet-mode" role="group" aria-label="Режим листа">
-      <button type="button" aria-pressed=${String(!on)} @click=${() => setMode('play')}>Игра</button>
-      <button type="button" aria-pressed=${String(on)} ?disabled=${access !== 'full'} title=${why} @click=${() => setMode('edit')}>Правка</button>
+    const why = access === 'vitals' ? LOCKED_TITLE : access === 'none' ? t('Только просмотр') : nothing;
+    return html`<span class="sh-seg sheet-mode" role="group" aria-label=${t('Режим листа')}>
+      <button type="button" aria-pressed=${String(!on)} @click=${() => setMode('play')}>${t('Игра')}</button>
+      <button type="button" aria-pressed=${String(on)} ?disabled=${access !== 'full'} title=${why} @click=${() => setMode('edit')}>${t('Правка')}</button>
     </span>`;
   }
 
   /** The field and «+ счётчик» of «Правка»: the field is kept between draws (ref), so typed text survives a delta. */
   const adder: CounterAdder = {
     render: (atLimit, count) => html`<span class="counter-add-row">
-      <input class="inp" aria-label="Название счётчика" placeholder="Название счётчика" maxlength=${LIMITS.counterName} ?disabled=${atLimit}
+      <input class="inp" aria-label=${t('Название счётчика')} placeholder=${t('Название счётчика')} maxlength=${LIMITS.counterName} ?disabled=${atLimit}
         ${ref(takeCounter)} @input=${clearInvalid} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && void addCounter()}>
-      <button class="sh-chip sheet-add" type="button" ?disabled=${store.phase() !== 'ready' || adding || atLimit} @click=${() => void addCounter()}>+ счётчик</button>
+      <button class="sh-chip sheet-add" type="button" ?disabled=${store.phase() !== 'ready' || adding || atLimit} @click=${() => void addCounter()}>${t('+ счётчик')}</button>
       <span class="mut sm">${ofLimit(count, LIMITS.counters)}</span>
-      ${atLimit ? html`<span class="hint">Не больше ${LIMITS.counters} счётчиков.</span>` : nothing}
+      ${atLimit ? html`<span class="hint">${t`Не больше ${LIMITS.counters} счётчиков.`}</span>` : nothing}
     </span>`,
   };
 
@@ -632,7 +635,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
       if (moving || !now || !hasSheet(now) || !now.notes.trim()) return;
       const ops = notesToPage(now.records?.pages ?? [], now.notes, newId);
       if (ops === null) {
-        table.toast(`Не перенесено: страниц не больше ${LIMITS.pages}`);
+        table.toast(t`Не перенесено: страниц не больше ${LIMITS.pages}`);
         return;
       }
       moving = true;
@@ -641,19 +644,19 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
       moving = false;
       view.refresh();
       if (!res.ok) {
-        table.toast(`Не перенесено: ${errorText(res)}`);
+        table.toast(t`Не перенесено: ${errorText(res)}`);
         return;
       }
       store.patchChar(now.id, { notes: '' }, { notes: now.notes });
     };
-    return html`<h4>Заметки</h4>
-      <p class="sheet-notes-moved">Заметки теперь в «Записи» → «Страницы» → «Заметки».
-        <button class="sh-chip" type="button" @click=${() => table.records.open({ section: 'pages', page: 'notes' })}>Открыть</button></p>
+    return html`<h4>${t('Заметки')}</h4>
+      <p class="sheet-notes-moved">${t('Заметки теперь в «Записи» → «Страницы» → «Заметки».')}
+        <button class="sh-chip" type="button" @click=${() => table.records.open({ section: 'pages', page: 'notes' })}>${t('Открыть')}</button></p>
       ${left
         ? html`<div class="sheet-old-notes">
-            <p class="hint">В старом поле заметок остался текст. Его можно перенести на страницу «Заметки».</p>
+            <p class="hint">${t('В старом поле заметок остался текст. Его можно перенести на страницу «Заметки».')}</p>
             <pre class="theirs" tabindex="0">${char.notes}</pre>
-            ${access !== 'none' ? html`<button class="btn" type="button" ?disabled=${moving} @click=${() => void move()}>Перенести на страницу «Заметки»</button>` : nothing}
+            ${access !== 'none' ? html`<button class="btn" type="button" ?disabled=${moving} @click=${() => void move()}>${t('Перенести на страницу «Заметки»')}</button>` : nothing}
           </div>`
         : nothing}`;
   }
@@ -677,25 +680,25 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     if (phone?.matches && e.target instanceof HTMLElement) e.target.scrollIntoView({ block: 'center' });
   };
 
-  function subject(t: Target, char: CharView): Tpl {
+  function subject(target: Target, char: CharView): Tpl {
     const access = store.access(char.id);
     const edit = hasSheet(char) && editing(char.id);
-    const pending = store.pending('char', char.id) || (t.token !== null && store.pending('token', t.token));
+    const pending = store.pending('char', char.id) || (target.token !== null && store.pending('token', target.token));
     edited ||= pending;
     const offline = store.phase() !== 'ready';
-    const saved = access === 'none' ? 'Только просмотр'
-      : offline ? 'Нет связи — сохраню, когда она вернётся'
-      : pending ? 'Сохраняю…'
-      : edited ? 'Сохранено'
+    const saved = access === 'none' ? t('Только просмотр')
+      : offline ? t('Нет связи — сохраню, когда она вернётся')
+      : pending ? t('Сохраняю…')
+      : edited ? t('Сохранено')
       : '';
     const lines = [
-      access === 'vitals' ? 'Ведущий закрыл листы: сейчас можно менять только хиты, счётчики и заметки.' : '',
-      access === 'none' ? 'Это чужой персонаж: только просмотр.' : '',
-      hasSheet(char) && !char.unique && t.token !== null ? `Шаблон. Хиты и счётчики — у фигурки «${store.nameOf(t.token)}», остальное общее.` : '',
+      access === 'vitals' ? t('Ведущий закрыл листы: сейчас можно менять только хиты, счётчики и заметки.') : '',
+      access === 'none' ? t('Это чужой персонаж: только просмотр.') : '',
+      hasSheet(char) && !char.unique && target.token !== null ? t`Шаблон. Хиты и счётчики — у фигурки «${store.nameOf(target.token)}», остальное общее.` : '',
     ].filter(Boolean);
-    const shownName = t.token !== null && hasSheet(char) && !char.unique ? store.nameOf(t.token) || char.name : char.name;
+    const shownName = target.token !== null && hasSheet(char) && !char.unique ? store.nameOf(target.token) || char.name : char.name;
 
-    return html`<div class=${classMap({ 'sheet-inner': true, editing: edit })} role="dialog" aria-label="Лист персонажа" @focusin=${reveal}>
+    return html`<div class=${classMap({ 'sheet-inner': true, editing: edit })} role="dialog" aria-label=${t('Лист персонажа')} @focusin=${reveal}>
       <header class="sheet-head">
         <div class="sheet-row1">
           ${avatar(char, HEAD_PORTRAIT, table.assetUrl)}
@@ -705,28 +708,28 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
           </div>
           ${modeSwitch(char, access)}
         </div>
-        ${headRow2(t, char, access)}
+        ${headRow2(target, char, access)}
         ${edit ? html`<div class="sheet-limits">${limitsLine()}</div>` : nothing}
       </header>
       ${repeat(lines, (line) => line, (line) => html`<p class="sheet-line">${line}</p>`)}
-      ${hasSheet(char) ? body(t, char, access, edit) : nothing}
+      ${hasSheet(char) ? body(target, char, access, edit) : nothing}
     </div>`;
   }
 
   function template(): Tpl {
     // shown only while the tab is: opened by its button or key with no character to show
     if (!target) return store.me().role === 'player'
-      ? html`<div class="sheet-none"><p>Здесь будет лист вашего персонажа. Чужие листы открываются по щелчку на фигурке.</p>
-          <button class="btn primary" type="button" @click=${() => table.openLobby()}>Выбрать персонажа</button></div>`
-      : html`<p class="sheet-none">Выберите фигурку, чтобы открыть её лист.</p>`;
+      ? html`<div class="sheet-none"><p>${t('Здесь будет лист вашего персонажа. Чужие листы открываются по щелчку на фигурке.')}</p>
+          <button class="btn primary" type="button" @click=${() => table.openLobby()}>${t('Выбрать персонажа')}</button></div>`
+      : html`<p class="sheet-none">${t('Выберите фигурку, чтобы открыть её лист.')}</p>`;
     if (gone) {
-      return html`<div class="sheet-inner" role="dialog" aria-label="Лист персонажа"><p class="sheet-gone">Этого персонажа больше нет.</p></div>`;
+      return html`<div class="sheet-inner" role="dialog" aria-label=${t('Лист персонажа')}><p class="sheet-gone">${t('Этого персонажа больше нет.')}</p></div>`;
     }
     const char = store.char(target.char);
     if (!char) return nothing;
     // the figurine went away: its template's sheet now shows the defaults for new figurines
     if (target.token !== null && !store.token(target.token)) target = { char: target.char, token: null };
-    const t = target;
+    const whom = target;
     lastName = char.name;
 
     if (fresh) {
@@ -737,7 +740,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
       });
     }
     // one tree per subject: a render for the same subject updates values in place and replaces no node
-    return html`${keyed(`${t.char}|${t.token ?? ''}`, subject(t, char))}`;
+    return html`${keyed(`${whom.char}|${whom.token ?? ''}`, subject(whom, char))}`;
   }
 
   const view = mountView(host, store, ['chars', 'tokens', 'abilities', 'settings', 'campaign', 'pending', 'phase'], () => {
@@ -767,7 +770,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     gone = { timer: window.setTimeout(close, GONE_MS) };
     last = null;
     closePop();
-    table.toast(`Персонаж «${lastName}» удалён`);
+    table.toast(t`Персонаж «${lastName}» удалён`);
   });
 
   // The tab follows the selection while it is on the screen; a hidden tab catches up when it is shown.

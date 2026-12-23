@@ -25,6 +25,7 @@ import { copyAct, copyStates } from './rig.ts';
 import type { SceneMask } from './mask.ts';
 import { isPristine, wearOf } from './objects/rules.ts';
 import { roundOf } from './turn.ts';
+import { t } from './i18n.ts';
 
 export type Actor =
   | { role: 'gm' }
@@ -1024,7 +1025,7 @@ export function viewObject(record: SceneObject, rev: number, level: ObjectLevel,
 }
 
 /** The name a player reads of what a cast he did not get left (`viewObject`). */
-const PLAIN_NAME: Partial<Record<string, string>> = { zone: 'Зона' };
+const PLAIN_NAME: Partial<Record<string, string>> = { zone: t('Зона') };
 
 /** Whether a cast that left this record reached the viewer, so that he reads its name, origin and control (`castReaches`). */
 export function objectReached(a: Actor, o: Pick<SceneObject, 'traits'>): boolean {

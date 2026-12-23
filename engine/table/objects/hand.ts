@@ -7,6 +7,7 @@ import type { ObjectOp } from '../../../shared/protocol.ts';
 import type { TableHost } from '../host.ts';
 import type { Table } from '../table.ts';
 import { refusalText } from '../ui/errors.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export const PLAYER_HAND_MODE = 'player-object-hand';
 
@@ -31,10 +32,10 @@ export function startPlayerHand<C extends TableHost>(table: Table<C>, id: Id, ho
   const { ctx, store } = table;
   const picker = pickers.get(table);
   if (!picker) {
-    table.toast('На этой странице вещь не переставить');
+    table.toast(t('На этой странице вещь не переставить'));
     return;
   }
-  table.toast(how === 'throw' ? 'Укажите фигурку или место, куда бросить. Esc — отмена' : 'Укажите место на сцене. Esc — отмена');
+  table.toast(how === 'throw' ? t('Укажите фигурку или место, куда бросить. Esc — отмена') : t('Укажите место на сцене. Esc — отмена'));
   ctx.input.enter({
     id: PLAYER_HAND_MODE, cursor: 'crosshair',
     click(p) {

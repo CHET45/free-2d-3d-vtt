@@ -14,6 +14,7 @@ import { chipDetails, lastingChips } from './state/turn.ts';
 import type { LastingChip } from './state/turn.ts';
 import type { Table } from './table.ts';
 import { errorText } from './ui/errors.ts';
+import { t } from '../../shared/i18n.ts';
 
 export interface LastingRows {
   /** The chips written again from the store. */
@@ -99,11 +100,11 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
           ? html`<span class=${up ? 'lc-pop sh-glass lc-up' : 'lc-pop sh-glass'} @pointerdown=${(e: Event) => e.stopPropagation()}>
               ${details.map((line) => html`<span class="lc-line">${line}</span>`)}
               ${c.canDrop
-                ? html`<button type="button" class="sh-chip lc-drop" ?disabled=${off} title="Снять раньше срока на всех экранах"
+                ? html`<button type="button" class="sh-chip lc-drop" ?disabled=${off} title=${t('Снять раньше срока на всех экранах')}
                     @click=${(e: Event) => {
                       e.stopPropagation();
                       drop(token, c);
-                    }}>Снять</button>`
+                    }}>${t('Снять')}</button>`
                 : nothing}
             </span>`
           : nothing}

@@ -1,32 +1,15 @@
 # Buttons in English
 
-What the Russian labels mean, by where they stand. The player's entry, menu, dice and hints have an English version already
-(«⋯» → «English»); the rest is on its way, and this list shrinks with it.
+A player's screen speaks English whole: «⋯» → «English». The game master's own panels are still in Russian; this page says
+what their labels mean, by where they stand.
 
-## The bottom panel
+## The bottom panel, fight and rounds
 
 | On the screen | Meaning |
 |---|---|
-| «Кубики» | Dice |
-| «Инструменты» | Tools |
-| «Линейка» | Ruler |
-| «Метка» | Mark: shows everyone a spot |
-| «Карандаш» | Pencil, on a flat map |
-| «Лист» | Character sheet |
-| «Записи» | Notes |
-| «Журнал» | Log and chat |
 | «Консоль» | The game master's console |
-| «Готово» | Done |
-| «Кто видит» | Who sees it |
 | «Глазами игрока» | Through a player's eyes |
-
-## Fight and rounds
-
-| On the screen | Meaning |
-|---|---|
-| «Раунд» | Round |
 | «Следующий раунд» | Next round |
-| «Порядок ходов» (in «Инструменты») | Turn order: off until the game master switches it on |
 | «Начать», «Следующий ход» | Start, Next turn (after the last one the next round begins) |
 | «Список» | The list of the turn order: add, remove, write initiative |
 | «Бросить инициативу», «Бросить за остальных» | Roll initiative, Roll for the rest |
@@ -49,7 +32,6 @@ What the Russian labels mean, by where they stand. The player's entry, menu, dic
 | «Скрыть от игроков» | Hide from players |
 | «Показать игрокам» | Show to players |
 | «Убрать со сцены» | Take off the scene |
-| «Открыть лист» | Open the sheet |
 | «Игроки» | Players |
 | «Копировать» | Copy the link |
 | «Добавить игрока» | Add a player |
@@ -119,31 +101,3 @@ What the Russian labels mean, by where they stand. The player's entry, menu, dic
 | «Скачать кампанию» | Download the campaign |
 | «Место на диске» | Disk space |
 | «Журнал сервера» | Server log |
-
-## The sheet
-
-| On the screen | Meaning |
-|---|---|
-| «Правка» | Edit mode |
-| «Персонаж» | The main page |
-| «О себе» | About: looks, story, notes |
-| «Вид» | How the figure looks |
-| «Характеристики» | Ability scores |
-| «СИЛ», «ЛОВ», «ТЕЛ», «ИНТ», «МДР», «ХАР» | STR, DEX, CON, INT, WIS, CHA |
-| «Спасбросок» | Saving throw |
-| «Навыки» | Skills |
-| «Инициатива» | Initiative |
-| «Защита» | Defense, the armour class |
-| «Хиты» | Hit points |
-| «Атаки» | Attacks |
-| «Ресурсы» | Resources, counters |
-| «Особенности» | Features |
-| «Инвентарь» | Inventory |
-| «Короткий отдых» | Short rest |
-| «Длинный отдых» | Long rest |
-| «+ состояние» | Add a condition |
-| «преимущество» | Advantage |
-| «помеха» | Disadvantage |
-| «на панель» | Put it on the bottom panel |
-| «Применить» | Use |
-| «Выйти на карту» | Enter the map |

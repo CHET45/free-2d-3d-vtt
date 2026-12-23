@@ -2,18 +2,19 @@
 import type { TargetSpec } from '../ability.ts';
 import { formatFeet } from '../units.ts';
 import type { Timeline } from './compile.ts';
+import { t } from '../i18n.ts';
 
 /** How far after a hit the picture shows the impact rather than the moment before it. */
 const AFTER_HIT = 0.03;
 
-function shape(t: TargetSpec): string {
-  const area = t.area ?? null;
+function shape(one: TargetSpec): string {
+  const area = one.area ?? null;
   if (area === null) return '';
   switch (area.shape) {
-    case 'circle': return `круг радиусом ${formatFeet(area.radius)}`;
-    case 'cone': return `конус ${formatFeet(area.length)}, угол ${area.angle}°`;
-    case 'line': return `линия ${formatFeet(area.length)}, ширина ${formatFeet(area.width)}`;
-    case 'rect': return `прямоугольник ${formatFeet(area.length)} на ${formatFeet(area.width)}`;
+    case 'circle': return t`круг радиусом ${formatFeet(area.radius)}`;
+    case 'cone': return t`конус ${formatFeet(area.length)}, угол ${area.angle}°`;
+    case 'line': return t`линия ${formatFeet(area.length)}, ширина ${formatFeet(area.width)}`;
+    case 'rect': return t`прямоугольник ${formatFeet(area.length)} на ${formatFeet(area.width)}`;
   }
 }
 
@@ -21,15 +22,15 @@ function shape(t: TargetSpec): string {
  * One Russian line about what is aimed, the range and the area, for the hotbar card and the gallery. `near`: the normal
  * distance of `roll.near`, past which the hit rolls with disadvantage.
  */
-export function describeTarget(t: TargetSpec, range: number | null, near?: number): string {
-  const aimed = range !== null && (t.kind === 'token' || t.kind === 'point');
-  const reach = !aimed ? '' : near !== undefined && near < range ? `до ${formatFeet(range)}, без помехи до ${formatFeet(near)}` : `до ${formatFeet(range)}`;
-  const move = (t.relocate ?? 'none') !== 'caster' ? '' : t.kind === 'token' ? 'рывок к цели' : t.kind === 'point' ? 'перемещение в точку' : 'рывок до конца';
-  const head = t.kind === 'token' && t.objects !== undefined
-    ? (t.objects === 'cursed' ? 'Фигурка или заряженный предмет' : 'Фигурка или предмет')
-    : { self: 'На себя', token: 'Фигурка', point: 'Точка', direction: 'Направление' }[t.kind];
-  const parts = [reach, shape(t), move].filter((s) => s !== '');
-  if (t.kind === 'direction' && parts.length > 0) return `${head}: ${parts.join(', ')}`;
+export function describeTarget(one: TargetSpec, range: number | null, near?: number): string {
+  const aimed = range !== null && (one.kind === 'token' || one.kind === 'point');
+  const reach = !aimed ? '' : near !== undefined && near < range ? t`до ${formatFeet(range)}, без помехи до ${formatFeet(near)}` : t`до ${formatFeet(range)}`;
+  const move = (one.relocate ?? 'none') !== 'caster' ? '' : one.kind === 'token' ? t('рывок к цели') : one.kind === 'point' ? t('перемещение в точку') : t('рывок до конца');
+  const head = one.kind === 'token' && one.objects !== undefined
+    ? (one.objects === 'cursed' ? t('Фигурка или заряженный предмет') : t('Фигурка или предмет'))
+    : { self: t('На себя'), token: t('Фигурка'), point: t('Точка'), direction: t('Направление') }[one.kind];
+  const parts = [reach, shape(one), move].filter((s) => s !== '');
+  if (one.kind === 'direction' && parts.length > 0) return `${head}: ${parts.join(', ')}`;
   return [head, ...parts].join(', ');
 }
 

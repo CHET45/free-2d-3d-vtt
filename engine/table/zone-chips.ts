@@ -12,6 +12,7 @@ import type { TableHost } from './host.ts';
 import type { Table } from './table.ts';
 import { errorText } from './ui/errors.ts';
 import { opensUp } from './lasting-rows.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** One thing to draw: the zone body of an object, or the aura of an object. */
 export interface ZoneSpec {
@@ -79,12 +80,12 @@ export const zoneChipLabel = (name: string, rounds: { left: number; of: number }
 
 /** What the details of a lasting zone say: what, from whom, since which round, what is left. */
 export function zoneDetails(round: number, s: Pick<ZoneSpec, 'name' | 'by' | 'rounds' | 'hidden'>): string[] {
-  const lines = [`Зона: ${s.name}`];
-  if (s.by !== '') lines.push(`От: ${s.by}`);
+  const lines = [t`Зона: ${s.name}`];
+  if (s.by !== '') lines.push(t`От: ${s.by}`);
   const since = startRound(round, s.rounds);
-  if (since !== null) lines.push(`С раунда ${since}`);
-  lines.push(s.rounds === null ? 'Длится: пока не снимут' : `Идёт раунд ${roundsLabel(s.rounds)} · ${roundsLeft(s.rounds)}`);
-  if (s.hidden) lines.push('Игроки не видят');
+  if (since !== null) lines.push(t`С раунда ${since}`);
+  lines.push(s.rounds === null ? t('Длится: пока не снимут') : t`Идёт раунд ${roundsLabel(s.rounds)} · ${roundsLeft(s.rounds)}`);
+  if (s.hidden) lines.push(t('Игроки не видят'));
   return lines;
 }
 
@@ -155,8 +156,8 @@ export function createZoneChips<C extends TableHost>(table: Table<C>, labelLayer
       const off = document.createElement('button');
       off.type = 'button';
       off.className = 'sh-chip obj-chip-drop';
-      off.textContent = 'Снять';
-      off.title = 'Убрать зону раньше срока на всех экранах';
+      off.textContent = t('Снять');
+      off.title = t('Убрать зону раньше срока на всех экранах');
       off.disabled = store.phase() !== 'ready';
       off.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -172,7 +173,7 @@ export function createZoneChips<C extends TableHost>(table: Table<C>, labelLayer
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'sh-chip';
-      card.textContent = 'Карточка';
+      card.textContent = t('Карточка');
       card.addEventListener('click', (e) => {
         e.stopPropagation();
         openId = null;

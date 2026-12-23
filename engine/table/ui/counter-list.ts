@@ -11,6 +11,7 @@ import type { Table } from '../table.ts';
 import { openNumberPop } from './number-pop.ts';
 import { counterStep, latestCounter } from './parts.ts';
 import type { Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** The list scrolls inside this share of the stage's height. */
 const LIST_SHARE = 0.6;
@@ -30,7 +31,7 @@ export interface CounterBarOptions {
 }
 
 /** A counter's bar: minus, the number (it opens the number popover), plus. */
-export function counterBar(table: Table, t: Target, c: Counter, o: CounterBarOptions = {}): Tpl {
+export function counterBar(table: Table, target: Target, c: Counter, o: CounterBarOptions = {}): Tpl {
   const { store } = table;
   const shell = table.ctx.ui.shell;
   const openNumber = (e: Event) => {
@@ -42,21 +43,21 @@ export function counterBar(table: Table, t: Target, c: Counter, o: CounterBarOpt
     }
     openNumberPop(table, at, {
       label: c.name,
-      value: () => latestCounter(table, t, c).cur,
+      value: () => latestCounter(table, target, c).cur,
       range: LIMITS.counter,
-      max: () => latestCounter(table, t, c).max ?? LIMITS.counter[1],
-      commit: (cur) => store.patchVitals(t, setCounter(c.id, { cur })),
+      max: () => latestCounter(table, target, c).max ?? LIMITS.counter[1],
+      commit: (cur) => store.patchVitals(target, setCounter(c.id, { cur })),
     });
     o.onNumber?.(at);
   };
   const value = counterValue(c);
   return html`<div class=${o.mini ? 'bar ce mini' : 'bar ce'} title=${c.name}>
     ${c.max === null ? nothing : html`<i style=${`width:${percent(counterShare(c))}`}></i>`}
-    <button class="pm" type="button" aria-label=${`Убавить: ${c.name}`} @click=${(e: MouseEvent) => counterStep(table, t, c, -by(e))}>−</button>
+    <button class="pm" type="button" aria-label=${t`Убавить: ${c.name}`} @click=${(e: MouseEvent) => counterStep(table, target, c, -by(e))}>−</button>
     <button class="mid" type="button" title=${`${c.name}: ${value}`} @click=${openNumber}>${o.mini
       ? nothing
       : html`<span class="bn">${c.name}</span>`}<span class="bv">${value}</span></button>
-    <button class="pm" type="button" aria-label=${`Прибавить: ${c.name}`} @click=${(e: MouseEvent) => counterStep(table, t, c, by(e))}>+</button>
+    <button class="pm" type="button" aria-label=${t`Прибавить: ${c.name}`} @click=${(e: MouseEvent) => counterStep(table, target, c, by(e))}>+</button>
   </div>`;
 }
 
@@ -75,4 +76,4 @@ export function counterList(table: Table, t: Target, o: { numberAt: () => Elemen
 }
 
 /** The popover's options for the list. */
-export const COUNTER_LIST_POP = { label: 'Все счётчики', width: 330 } as const;
+export const COUNTER_LIST_POP = { label: t('Все счётчики'), width: 330 } as const;

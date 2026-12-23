@@ -10,10 +10,11 @@ import type { AssetId, Id } from '../../../shared/model.ts';
 import type { JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
 import { formatFeet } from '../../../shared/units.ts';
 import { isCriticalHit } from '../state/rolls.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** The GM's colour in the journal: the mockup's accent (--acc). */
 export const GM_COLOR = '#e0654f';
-export const GM_NAME = 'Ведущий';
+export const GM_NAME = t('Ведущий');
 
 /** Colours for a player whose character this page does not know: soft tones of the mockup's authors. */
 const PALETTE = ['#9db7f0', '#9fd0c0', '#e6b45a', '#c9a6e8', '#f0a38f', '#a8d08d', '#e8a3c6', '#8fd3e8'];
@@ -74,7 +75,7 @@ export function rollHow(parts: readonly RollPart[]): string {
     const n = p.faces.length;
     const faces = p.faces.map((f, k) => (p.kept[k] === false ? `(${f})` : String(f))).join(', ');
     out += `${n > 1 ? n : ''}d${p.sides} ${faces}`;
-    if (p.keep && p.keep.n === 1 && n === 2 && p.sides === 20) word = p.keep.mode === 'high' ? 'преимущество' : 'помеха';
+    if (p.keep && p.keep.n === 1 && n === 2 && p.sides === 20) word = p.keep.mode === 'high' ? t('преимущество') : t('помеха');
   });
   return word ? `${out} · ${word}` : out;
 }
@@ -82,8 +83,8 @@ export function rollHow(parts: readonly RollPart[]): string {
 /** The visibility mark of a roll, in the words of the mockup's «Кто видит бросок»; null for «Все». */
 export function visNote(r: Pick<RollEvent, 'vis' | 'role'>): string | null {
   if (r.vis === 'all') return null;
-  if (r.vis === 'me') return 'только себе';
-  return r.role === 'gm' ? 'скрыто от игроков' : 'только ведущему';
+  if (r.vis === 'me') return t('только себе');
+  return r.role === 'gm' ? t('скрыто от игроков') : t('только ведущему');
 }
 
 /** Whether a line by `by` in `role` is the viewer's own. */
@@ -105,9 +106,9 @@ function castLine(id: string, cast: JournalCast, c: LineCtx): LineView {
   const notes: string[] = [];
   const gm = cast.gm;
   if (gm) {
-    if (gm.audience === 'gm') notes.push('игроки не видят');
-    if (gm.unseen.length > 0) notes.push(`ещё цели: ${gm.unseen.map((t) => t.name).join(', ')}`);
-    if (gm.over !== null) notes.push(`вне дальности на ${formatFeet(gm.over)}`);
+    if (gm.audience === 'gm') notes.push(t('игроки не видят'));
+    if (gm.unseen.length > 0) notes.push(t`ещё цели: ${gm.unseen.map((t) => t.name).join(', ')}`);
+    if (gm.over !== null) notes.push(t`вне дальности на ${formatFeet(gm.over)}`);
   }
   return {
     id,
@@ -129,7 +130,7 @@ function castLine(id: string, cast: JournalCast, c: LineCtx): LineView {
 export function lineView(e: JournalEntry, c: LineCtx): LineView {
   switch (e.kind) {
     case 'round':
-      return { id: e.id, kind: 'sys', text: e.phase === 'start' ? 'Бой начался' : e.phase === 'stop' ? 'Бой окончен' : `Раунд ${e.round}` };
+      return { id: e.id, kind: 'sys', text: e.phase === 'start' ? t('Бой начался') : e.phase === 'stop' ? t('Бой окончен') : t`Раунд ${e.round}` };
     case 'service':
       return { id: e.id, kind: 'svc', text: e.text };
     case 'cast':
@@ -140,7 +141,7 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         kind: 'msg',
         mine: own(c, e.by, e.role),
         ...author(c, e.by, e.role),
-        body: { type: 'text', text: e.text, note: e.to === 'gm' ? 'только ведущему' : null },
+        body: { type: 'text', text: e.text, note: e.to === 'gm' ? t('только ведущему') : null },
       };
     case 'picture':
       return {
@@ -148,7 +149,7 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         kind: 'msg',
         mine: c.role === 'gm',
         ...author(c, '', 'gm'),
-        body: { type: 'picture', asset: e.asset, title: e.title, note: e.to ? `видят: ${e.to.join(', ')}` : null },
+        body: { type: 'picture', asset: e.asset, title: e.title, note: e.to ? t`видят: ${e.to.join(', ')}` : null },
       };
     case 'roll': {
       const r = e.roll;

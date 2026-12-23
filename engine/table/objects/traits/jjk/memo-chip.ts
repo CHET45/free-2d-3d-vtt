@@ -7,12 +7,13 @@ import { MEMO } from '../../../../../shared/objects/traits/jjk/memo.ts';
 import { motionRuns, poseAt } from '../../../../../shared/objects/motion.ts';
 import type { ObjectView } from '../../../../../shared/view.ts';
 import type { Table3D as Table } from '../../../stage3d.ts';
+import { t } from '../../../../../shared/i18n.ts';
 
 /** The name a page shows for a figurine: its label, else its character's name. */
 function figureName(table: Table, id: Id): string {
-  const t = table.store.token(id);
-  if (t === undefined) return 'фигурка не на сцене';
-  return t.label ?? table.store.char(t.char)?.name ?? 'фигурка';
+  const tok = table.store.token(id);
+  if (tok === undefined) return t('фигурка не на сцене');
+  return tok.label ?? table.store.char(tok.char)?.name ?? t('фигурка');
 }
 
 /** A floor further below a resting thing than this, metres, and it hangs. */
@@ -20,7 +21,7 @@ const HANGS = 0.3;
 
 /** Where a thing nobody holds is: in flight, hanging (no floor right under its bottom), or simply nobody's. */
 export function memoWhere(flying: boolean, hanging: boolean): string {
-  return flying ? 'в полёте' : hanging ? 'висит, ничьё' : 'ничьё';
+  return flying ? t('в полёте') : hanging ? t('висит, ничьё') : t('ничьё');
 }
 
 /** Mounts the line; returns its removal. */
@@ -47,14 +48,14 @@ export function mountMemoChip(table: Table): () => void {
       const c = o.carrier;
       const flying = motionRuns(o.motion, table.clock.now());
       if (flying && o.motion !== undefined) setTimeout(render, Math.max(50, o.motion.t0 + o.motion.dur - table.clock.now() + 50));
-      const where = c === undefined ? memoWhere(flying, !flying && hangs(o)) : c.kind === 'token' ? `у ${figureName(table, c.id)}` : 'ничьё';
+      const where = c === undefined ? memoWhere(flying, !flying && hangs(o)) : c.kind === 'token' ? t`у ${figureName(table, c.id)}` : t('ничьё');
       const marks = '●'.repeat(memo.marks) + '○'.repeat(Math.max(0, MEMO.MARKS - memo.marks));
-      const past = memo.past.length === 0 ? 'никого' : memo.past.map((id) => figureName(table, id)).join(', ');
-      lines.push(`${o.name}: ${where} · отметки ${marks} · помнит: ${past}`);
+      const past = memo.past.length === 0 ? t('никого') : memo.past.map((id) => figureName(table, id)).join(', ');
+      lines.push(t`${o.name}: ${where} · отметки ${marks} · помнит: ${past}`);
     }
     host.hidden = lines.length === 0;
     host.textContent = lines.join('  |  ');
-    host.title = 'Отметки владельца и двое прошлых владельцев';
+    host.title = t('Отметки владельца и двое прошлых владельцев');
   };
   const offs = [table.store.on(['objects', 'tokens', 'chars'], render)];
   render();

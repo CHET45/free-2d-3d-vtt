@@ -344,7 +344,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
       }
     }
     // a picture is judged by what is sent: a large photo becomes a small one before it goes
-    if (data.size > LIMITS.upload[o.role][kind]) return fail('limit');
+    if (data.size > LIMITS.upload[o.role][kind]) return fail('too-big');
     const res = await uploadAsset(wire, data, kind, name);
     return res.ok ? { ok: true, id: res.id } : fail(res.code);
   }

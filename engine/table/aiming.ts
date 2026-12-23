@@ -11,6 +11,7 @@ import type { TokenActor } from './tokens/types.ts';
 import { isLong } from './state/rolls.ts';
 
 import type { AimCard, AimResult, AimSession, AimThing } from './state/aim.ts';
+import { t } from '../../shared/i18n.ts';
 
 export type { AimCard, AimResult, AimThing } from './state/aim.ts';
 
@@ -54,13 +55,13 @@ const COVER_LIFT = 0.35;
 /** An area's cover is read from this far over its middle (a burst on the floor starts a little above it). */
 const AREA_EYE = 1;
 
-const WAIT_HINT = { token: 'Выберите фигурку', point: 'Укажите точку', direction: 'Укажите направление' } as const;
-const READY_MOUSE = 'Щелчок или Enter — применить';
-const READY_TOUCH = 'Нажмите «Применить»';
+const WAIT_HINT = { token: t('Выберите фигурку'), point: t('Укажите точку'), direction: t('Укажите направление') } as const;
+const READY_MOUSE = t('Щелчок или Enter — применить');
+const READY_TOUCH = t('Нажмите «Применить»');
 /** An aim past the range is drawn amber and never cast: the caster comes closer first. */
-const FAR_HINT = 'Вне дальности — подойдите ближе';
-const WAIT_THING = 'Выберите фигурку или заряженный предмет';
-const WAIT_ANY = 'Выберите фигурку или предмет';
+const FAR_HINT = t('Вне дальности — подойдите ближе');
+const WAIT_THING = t('Выберите фигурку или заряженный предмет');
+const WAIT_ANY = t('Выберите фигурку или предмет');
 
 interface Session {
   card: AimCard;
@@ -239,8 +240,8 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     if (sol.ready && (target.kind === 'token' || target.kind === 'point')) {
       labelAt.set(sol.point[0], sol.point[1] + LABEL_LIFT, sol.point[2]);
       const lines = [formatDistance(sol.distance * FT)];
-      if (far) lines.push(`вне дальности на ${formatDistance((sol.over as number) * FT)}`);
-      else if (isLong(s.card.roll, sol.distance)) lines.push('дальняя дистанция: помеха');
+      if (far) lines.push(t`вне дальности на ${formatDistance((sol.over as number) * FT)}`);
+      else if (isLong(s.card.roll, sol.distance)) lines.push(t('дальняя дистанция: помеха'));
       showLabel(lines, far);
     } else {
       showLabel(null, false);

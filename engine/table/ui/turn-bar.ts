@@ -11,6 +11,7 @@ import { roundLabel } from '../state/turn.ts';
 import type { Table } from '../table.ts';
 import { turnStrip } from './turn-strip.ts';
 import type { Tpl, View } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface TurnBarOptions {
   /** The GM page: its buttons beside the round. */
@@ -46,8 +47,8 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     const round = store.turn()?.round ?? 1;
     const label = roundLabel(round, phone?.matches === true);
     const extra = o.extra?.() ?? nothing;
-    return html`<div class=${classMap({ 'sh-glass': true, 'turn-bar': true, dim: !ready })} role="group" aria-label="Раунд">
-      <span class="sh-chip turn-round" title="Раунд стола: длительные эффекты считаются по раундам">${label}</span>${extra}
+    return html`<div class=${classMap({ 'sh-glass': true, 'turn-bar': true, dim: !ready })} role="group" aria-label=${t('Раунд')}>
+      <span class="sh-chip turn-round" title=${t('Раунд стола: длительные эффекты считаются по раундам')}>${label}</span>${extra}
     </div>${turnStrip(table)}`;
   }
 

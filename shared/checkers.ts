@@ -6,6 +6,7 @@ import { assetKind, isAssetId, isId } from './ids.ts';
 import type { Issue, IssueCode } from './issue.ts';
 import { LIMITS } from './limits.ts';
 import type { AssetId, Id, Vec3 } from './model.ts';
+import { t } from './i18n.ts';
 
 function fail(out: Issue[], path: string, code: IssueCode, msg: string): null {
   out.push({ path, code, msg, level: 'error' });
@@ -40,7 +41,7 @@ function cleanText(v: string): string {
     .normalize('NFC');
 }
 
-const signs = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'символа' : 'символов');
+const signs = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'символа' : 'символов'); // lang: as is
 
 /**
  * A string of at most `max` characters, counted after cleaning. One line by default: whitespace runs become
@@ -48,28 +49,28 @@ const signs = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'символа' 
  * A text that is too long is an error, never cut.
  */
 export function asString(v: unknown, max: number, path: string, out: Issue[], o: { min?: number; multiline?: boolean } = {}): string | null {
-  if (typeof v !== 'string') return fail(out, path, 'type', 'ожидалась строка');
+  if (typeof v !== 'string') return fail(out, path, 'type', t('ожидалась строка'));
   const text = o.multiline ? cleanText(v) : cleanLine(v);
-  if (text.length > max) return fail(out, path, 'length', `не длиннее ${max} ${signs(max)}, а здесь ${text.length}`);
+  if (text.length > max) return fail(out, path, 'length', t`не длиннее ${max} ${signs(max)}, а здесь ${text.length}`);
   const min = o.min ?? 0;
   if (text.length < min) {
-    return fail(out, path, 'length', min === 1 ? 'не может быть пустым' : `не короче ${min} ${signs(min)}, а здесь ${text.length}`);
+    return fail(out, path, 'length', min === 1 ? t('не может быть пустым') : t`не короче ${min} ${signs(min)}, а здесь ${text.length}`);
   }
   return text;
 }
 
 /** A whole number within `range`, ends included. */
 export function asInt(v: unknown, range: readonly [number, number], path: string, out: Issue[]): number | null {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return fail(out, path, 'type', 'ожидалось целое число');
-  if (!Number.isInteger(v)) return fail(out, path, 'type', `ожидалось целое число, а здесь ${v}`);
-  if (v < range[0] || v > range[1]) return fail(out, path, 'range', `число от ${range[0]} до ${range[1]}, а здесь ${v}`);
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fail(out, path, 'type', t('ожидалось целое число'));
+  if (!Number.isInteger(v)) return fail(out, path, 'type', t`ожидалось целое число, а здесь ${v}`);
+  if (v < range[0] || v > range[1]) return fail(out, path, 'range', t`число от ${range[0]} до ${range[1]}, а здесь ${v}`);
   return v + 0;
 }
 
 /** A finite number within `range`, ends included, rounded to `decimals` places. */
 export function asNumber(v: unknown, range: readonly [number, number], decimals: number, path: string, out: Issue[]): number | null {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return fail(out, path, 'type', 'ожидалось число');
-  if (v < range[0] || v > range[1]) return fail(out, path, 'range', `число от ${range[0]} до ${range[1]}, а здесь ${v}`);
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fail(out, path, 'type', t('ожидалось число'));
+  if (v < range[0] || v > range[1]) return fail(out, path, 'range', t`число от ${range[0]} до ${range[1]}, а здесь ${v}`);
   return round(v, decimals);
 }
 
@@ -81,32 +82,32 @@ function round(v: number, decimals: number): number {
 
 /** '#rrggbb', stored in lower case. */
 export function asColor(v: unknown, path: string, out: Issue[]): string | null {
-  if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) return fail(out, path, 'format', 'цвет вида #rrggbb');
+  if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) return fail(out, path, 'format', t('цвет вида #rrggbb'));
   return v.toLowerCase();
 }
 
 /** Three finite numbers inside the world, rounded to millimetres. */
 export function asVec3(v: unknown, path: string, out: Issue[]): Vec3 | null {
-  if (!Array.isArray(v) || v.length !== 3) return fail(out, path, 'type', 'ожидались три числа [x, y, z]');
+  if (!Array.isArray(v) || v.length !== 3) return fail(out, path, 'type', t('ожидались три числа [x, y, z]'));
   const p: Vec3 = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const n: unknown = v[i];
-    if (typeof n !== 'number' || !Number.isFinite(n)) return fail(out, path, 'type', 'ожидались три числа [x, y, z]');
-    if (Math.abs(n) > LIMITS.world) return fail(out, path, 'range', `координаты в пределах от -${LIMITS.world} до ${LIMITS.world}`);
+    if (typeof n !== 'number' || !Number.isFinite(n)) return fail(out, path, 'type', t('ожидались три числа [x, y, z]'));
+    if (Math.abs(n) > LIMITS.world) return fail(out, path, 'range', t`координаты в пределах от -${LIMITS.world} до ${LIMITS.world}`);
     p[i] = round(n, 3);
   }
   return p;
 }
 
 export function asId(v: unknown, path: string, out: Issue[]): Id | null {
-  if (!isId(v)) return fail(out, path, 'format', 'идентификатор: латинские буквы в нижнем регистре, цифры и дефис, до 40 знаков');
+  if (!isId(v)) return fail(out, path, 'format', t('идентификатор: латинские буквы в нижнем регистре, цифры и дефис, до 40 знаков'));
   return v;
 }
 
 /** The id of an uploaded file of the wanted kind. That such a file exists is checked by the caller. */
 export function asAssetId(v: unknown, kind: 'image' | 'model', path: string, out: Issue[]): AssetId | null {
   if (!isAssetId(v) || assetKind(v) !== kind) {
-    return fail(out, path, 'format', kind === 'image' ? 'ожидался файл картинки (png, jpg или webp)' : 'ожидался файл модели (glb)');
+    return fail(out, path, 'format', kind === 'image' ? t('ожидался файл картинки (png, jpg или webp)') : t('ожидался файл модели (glb)'));
   }
   return v;
 }

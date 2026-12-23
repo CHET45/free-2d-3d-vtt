@@ -8,6 +8,7 @@
 
 import { html, type TemplateResult } from 'lit-html';
 import type { Id } from '../../../shared/model.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** A pointer travels this far before a press becomes a drag, px. */
 const DRAG_PX = 4;
@@ -125,7 +126,7 @@ export function reorderHandle(o: ReorderOptions): TemplateResult {
     e.preventDefault();
     send(moveBy(o.ids(), o.id, e.key === 'ArrowUp' ? -1 : 1));
   };
-  return html`<button class="sheet-drag" type="button" data-handle=${key} aria-label=${`Переставить: ${o.label}`} title="Перетащить на другое место; ↑ и ↓ — на место выше или ниже"
+  return html`<button class="sheet-drag" type="button" data-handle=${key} aria-label=${t`Переставить: ${o.label}`} title=${t('Перетащить на другое место; ↑ и ↓ — на место выше или ниже')}
     @pointerdown=${down} @pointermove=${move} @pointerup=${up} @pointercancel=${cancel} @keydown=${keys}
     @click=${(e: Event) => e.stopPropagation()}>⋮⋮</button>`;
 }

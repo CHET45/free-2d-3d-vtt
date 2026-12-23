@@ -8,6 +8,7 @@ import type { Mark } from '../engine/net/protocol.ts';
 import type { Table } from '../engine/table/table.ts';
 import type { Vec3 } from '../shared/model.ts';
 import type { App2d } from './app.ts';
+import { t } from '../shared/i18n.ts';
 
 /** A mark lives this long, seconds, and fades over the last FADE of them. */
 const LIFE = 6;
@@ -129,7 +130,7 @@ export function mountMarkTool2d(table: Table<App2d>, send: (p: Vec3) => void, al
   // Escape and another tool end the mark tool too, without a click on its row
   marker.onChange(() => table.hudButtons.refresh());
   const toggle = (): void => marker.setArmed(!marker.isArmed());
-  table.hudButtons.addTool({ id: 'mark', label: 'Метка', key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle });
+  table.hudButtons.addTool({ id: 'mark', label: t('Метка'), key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle });
   ctx.input.bindKey('KeyM', (k) => {
     // a key held down repeats: the tool would blink
     if (k.repeat) return true;

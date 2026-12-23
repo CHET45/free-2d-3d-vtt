@@ -1,30 +1,30 @@
 // The texts of the sheet's «i» marks (shared/help.ts) in English, loaded on an English page alone. The workshop's
-// marks (`wk.*`) stay Russian with the workshop. While the sheet itself is Russian, its labels stand in quotes as they
-// are on the screen. i18n.test.ts checks that no mark of the sheet is missing.
+// marks (`wk.*`) stay Russian with the workshop. A label in quotes is
+// written as shared/lang/en.ts has it on the screen. i18n.test.ts checks that no mark of the sheet is missing.
 
 import type { Help, HelpKey } from '../help.ts';
 
-const AUTO = 'The numbers are worked out for you. In “Правка” (edit) you can set any of them by hand; an empty field brings the calculation back.';
-const PROF = 'Grows with level: 2 at levels 1–4, 3 at 5–8 and so on. You can set it by hand in “Правка” (edit).';
+const AUTO = 'The numbers are worked out for you. In “Edit” you can set any of them by hand; an empty field brings the calculation back.';
+const PROF = 'Grows with level: 2 at levels 1–4, 3 at 5–8 and so on. You can set it by hand in “Edit”.';
 
 export const HELP_EN: Partial<Record<HelpKey, Help>> = {
   'sheet.basics': {
     title: 'Basics',
     what: 'The character’s name, level, class, origin, occupation, speed and hit points.',
     affects: 'The name and the line under it show at the top of the sheet and over the figure. The level and the cursed energy ability change the combat numbers.',
-    change: 'This part shows only in “Правка” (edit). Type a value and press Enter or leave the field; the sheet saves itself.',
+    change: 'This part shows only in “Edit”. Type a value and press Enter or leave the field; the sheet saves itself.',
   },
   'sheet.level': {
     title: 'Level',
     what: 'The character’s level, from 1 to 20.',
     affects: 'The proficiency bonus: 2 at levels 1–4 and +1 more every four levels. Through it grow proficient saves and skills, the technique DC, the cursed energy attack and attack rolls. For the campaign’s classes the pool of cursed energy depends on the level too.',
-    change: 'The field “Уровень” (level) here, in “Правка” (edit).',
+    change: 'The field “Level” here, in “Edit”.',
   },
   'sheet.ceStat': {
     title: 'Cursed energy ability',
     what: 'The ability score the character controls cursed energy with. Usually Wisdom or Charisma.',
     affects: 'Its modifier goes into the technique DC and the cursed energy attack, and for the campaign’s classes into the maximum of the cursed energy counter.',
-    change: 'Choose it from the list. “Не выбрана” (none): the cursed energy numbers are worked out without a modifier.',
+    change: 'Choose it from the list. “Not chosen”: the cursed energy numbers are worked out without a modifier.',
   },
   'sheet.speed': {
     title: 'Speed',
@@ -34,7 +34,7 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
   },
   'sheet.hp': {
     title: 'Hit points',
-    what: 'How much damage the character can still take. “Максимум” is the total at full health, “Временные” are temporary hit points, spent first.',
+    what: 'How much damage the character can still take. “Maximum” is the total at full health, “Temporary” hit points are extra ones, spent first.',
     affects: 'At 0 hit points the character falls and makes death saves.',
     where: 'The bar at the top of the sheet and on the bottom panel.',
     change: 'Type a number, −7 (damage) or +5 (healing) and press Enter. During play a press on the hit point bar does the same.',
@@ -44,7 +44,7 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
     what: 'The six ability scores (Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma), each with its save and skills.',
     affects: 'The modifier is the small number beside the score: (score − 10) ÷ 2, rounded down. It goes into every roll of that ability. A dot by a row means proficiency: the roll adds the proficiency bonus, doubled with expertise.',
     where: 'Press a row to roll a d20 with that number. Point at the number to see what it is made of.',
-    change: 'In “Правка” (edit) type the score, press the dot to change proficiency, press the number to set it by hand. “+ навык” adds a skill of your own.',
+    change: 'In “Edit” type the score, press the dot to change proficiency, press the number to set it by hand. “+ skill” adds a skill of your own.',
   },
   'sheet.combat': {
     title: 'Combat',
@@ -62,7 +62,7 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
     title: 'Technique DC',
     what: 'The difficulty of a save against your techniques. The target rolls and must get this number or more.',
     affects: 'Worked out as 8 + proficiency bonus + modifier of the cursed energy ability + bonuses.',
-    change: 'The cursed energy ability is chosen in “Правка” (edit), under “Основное” (basics).',
+    change: 'The cursed energy ability is chosen in “Edit”, under “Basics”.',
   },
   'sheet.ceAttack': {
     title: 'Cursed energy attack',
@@ -86,21 +86,21 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
     what: 'How hard it is to hit the character. An attack hits when the attacker’s roll is not lower than the Defense.',
     affects: 'Worked out as 10 + the Dexterity modifier + bonuses of features and worn items. Technique effects on the figure add their own while they last.',
     where: 'The number at the top of the sheet. Press it to see what it is made of.',
-    change: 'You can set it by hand in “Правка” (edit), under “Бой” (combat), the tile “Защита”. An empty field brings the calculation back.',
+    change: 'You can set it by hand in “Edit”, under “Combat”, the tile “Defense”. An empty field brings the calculation back.',
   },
   'sheet.attacks': {
     title: 'Attacks',
     what: 'The character’s weapons and strikes: to hit, damage and range.',
     affects: 'To hit is the modifier of the chosen ability + proficiency bonus, if proficient, + the attack’s own addition and bonuses.',
     where: 'Press the to-hit number to roll a d20, press the damage to roll the damage dice.',
-    change: 'In “Правка” (edit): “+ атака” adds one; give it a name, damage like 1d8+3 and a range. Press the to-hit number to choose the ability and proficiency.',
+    change: 'In “Edit”: “+ attack” adds one; give it a name, damage like 1d8+3 and a range. Press the to-hit number to choose the ability and proficiency.',
   },
   'sheet.resources': {
     title: 'Resources',
     what: 'The character’s counters: energy, spell slots, charges, uses of features.',
-    affects: '“Сброс” is the rest that fills the counter up again. “На панели” shows the counter at the top of the sheet and on the bottom panel.',
+    affects: '“Reset” is the rest that fills the counter up again. “On the panel” shows the counter at the top of the sheet and on the bottom panel.',
     where: 'The rest buttons are in the heading of this part.',
-    change: 'During play − and + change it by 1 (by 5 with Shift), and a press on the number lets you type your own. “Правка” (edit) has the name, the maximum, the reset, removal and “+ счётчик” for a new one.',
+    change: 'During play − and + change it by 1 (by 5 with Shift), and a press on the number lets you type your own. “Edit” has the name, the maximum, the reset, removal and “+ counter” for a new one.',
   },
   'sheet.techniques': {
     title: 'Techniques',
@@ -112,43 +112,43 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
     title: 'Features',
     what: 'Traits of the class, origin and occupation, vows and other skills.',
     affects: 'The bonuses of a feature are added to the numbers of the sheet by themselves; do not type them in again.',
-    change: 'In “Правка” (edit): “+ особенность” adds one, with its source, when it applies (passive, action, reaction), a linked counter, a text and bonuses.',
+    change: 'In “Edit”: “+ feature” adds one, with its source, when it applies (passive, action, reaction), a linked counter, a text and bonuses.',
   },
   'sheet.wealth': {
     title: 'Wealth',
     what: 'How well off the character is, from 0 to 6. The GM writes what each level means.',
     affects: 'An item with a price level no higher than yours counts as bought. Anything dearer is up to the GM.',
-    change: 'Choose the level in “Правка” (edit).',
+    change: 'Choose the level in “Edit”.',
   },
   'sheet.bio': {
     title: 'About',
     what: 'Looks, personality, backstory and anything else you want to write about the character.',
-    affects: 'Every block has its own audience: only you, the GM or the party. Nobody but you sees a block marked “только мне” (only me).',
-    change: 'The text and its audience can change during play too. In “Правка” (edit) blocks can be renamed, added and removed.',
+    affects: 'Every block has its own audience: only you, the GM or the party. Nobody but you sees a block marked “only me”.',
+    change: 'The text and its audience can change during play too. In “Edit” blocks can be renamed, added and removed.',
   },
   'spell.basics': {
     title: 'Basics',
     what: 'The character’s name, level, class, origin, occupation, speed and hit points.',
     affects: 'The name and the line under it show at the top of the sheet and over the figure. The level and the spellcasting ability change the combat numbers.',
-    change: 'This part shows only in “Правка” (edit). Type a value and press Enter or leave the field; the sheet saves itself.',
+    change: 'This part shows only in “Edit”. Type a value and press Enter or leave the field; the sheet saves itself.',
   },
   'spell.level': {
     title: 'Level',
     what: 'The character’s level, from 1 to 20.',
     affects: 'The proficiency bonus: 2 at levels 1–4 and +1 more every four levels. Through it grow proficient saves and skills, the spell save DC, the spell attack and attack rolls.',
-    change: 'The field “Уровень” (level) here, in “Правка” (edit).',
+    change: 'The field “Level” here, in “Edit”.',
   },
   'spell.stat': {
     title: 'Spellcasting ability',
     what: 'The ability score the character casts with: Intelligence, Wisdom or Charisma, depending on the class.',
     affects: 'Its modifier goes into the spell save DC and the spell attack.',
-    change: 'Choose it from the list. A character who casts no spells does not need it: leave “не выбрана” (none).',
+    change: 'Choose it from the list. A character who casts no spells does not need it: leave “Not chosen”.',
   },
   'spell.dc': {
     title: 'Spell save DC',
     what: 'The difficulty of a save against your spells. The target rolls and must get this number or more.',
     affects: 'Worked out as 8 + proficiency bonus + spellcasting modifier + bonuses.',
-    change: 'The spellcasting ability is chosen in “Правка” (edit), under “Основное” (basics).',
+    change: 'The spellcasting ability is chosen in “Edit”, under “Basics”.',
   },
   'spell.attack': {
     title: 'Spell attack',

@@ -12,6 +12,7 @@ import type { Gesture, InputHandler, InputMode } from '../../input-core.ts';
 import type { Id, Vec3 } from '../../../shared/model.ts';
 import { FACING_STEP, facingAlong } from './math.ts';
 import type { TokenManagerOptions } from './types.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Every spot a drag or a carry finds is a floor: players' figurines never climb walls by hand, the GM's neither. */
 const FLOOR: Readonly<Vec3> = [0, 1, 0];
@@ -84,8 +85,8 @@ export interface TokenPointer {
 /** Positions of a figurine in hand go out no more often than this, ms; the last one always. */
 const MOVE_EVERY = 120;
 const CARRY = 'move-token';
-const CARRY_TIP = 'Щёлкните, куда поставить · Esc — отмена';
-const NO_FLOOR = 'Сюда фигурку не поставить';
+const CARRY_TIP = t('Щёлкните, куда поставить · Esc — отмена');
+const NO_FLOOR = t('Сюда фигурку не поставить');
 
 interface Drag {
   id: Id;
@@ -99,14 +100,14 @@ interface Drag {
   streamed: boolean;
 }
 
-function tipFor(t: PointerToken, selected: boolean): string {
-  const name = t.hidden ? `${t.name} · скрыт` : t.name;
+function tipFor(tok: PointerToken, selected: boolean): string {
+  const name = tok.hidden ? t`${tok.name} · скрыт` : tok.name;
   let tip = name;
-  if (!t.canMove) tip = t.own && t.blocked ? `${name} — ${t.blocked}` : name;
-  else if (selected) tip = `${name} — щёлкните ещё раз, чтобы взять в руку`;
-  else if (t.own) tip = `${name} — перетащите или щёлкните`;
-  else tip = `${name} — щёлкните, чтобы выбрать`;
-  return t.problem ? `${tip} · ${t.problem}` : tip;
+  if (!tok.canMove) tip = tok.own && tok.blocked ? `${name} — ${tok.blocked}` : name;
+  else if (selected) tip = t`${name} — щёлкните ещё раз, чтобы взять в руку`;
+  else if (tok.own) tip = t`${name} — перетащите или щёлкните`;
+  else tip = t`${name} — щёлкните, чтобы выбрать`;
+  return tok.problem ? `${tip} · ${tok.problem}` : tip;
 }
 
 export function createPointer(d: PointerDeps): TokenPointer {

@@ -7,6 +7,7 @@ import type { ServerClock } from '../net/clock.ts';
 import type { Fail } from './state/outbox.ts';
 import type { Wire } from './state/store.ts';
 import { ACT } from './ui/errors.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** What plays the casts of a page: the 3D fx runtime (`engine/fx/index.ts`) or the 2D one. */
 export interface CastPlayer {
@@ -41,24 +42,24 @@ const CAST_MS = 1500;
 const STOP_FADE_MS = 150;
 
 const REFUSED: Readonly<Record<string, string>> = {
-  'not-found': 'Способность недоступна',
-  'bad-input': 'Не удалось применить: проверьте цель',
-  rate: 'Слишком часто',
-  limit: 'Сейчас идёт слишком много эффектов',
+  'not-found': t('Способность недоступна'),
+  'bad-input': t('Не удалось применить: проверьте цель'),
+  rate: t('Слишком часто'),
+  limit: t('Сейчас идёт слишком много эффектов'),
   act: ACT,
-  range: 'Цель вне дальности',
-  timeout: 'Сервер не ответил',
-  offline: 'Нет связи с сервером',
+  range: t('Цель вне дальности'),
+  timeout: t('Сервер не ответил'),
+  offline: t('Нет связи с сервером'),
 };
-const REFUSED_OTHER = 'Не удалось применить';
+const REFUSED_OTHER = t('Не удалось применить');
 
 /** What the GM is told at once about a cast besides its journal line; null when there is nothing to add. */
 function gmNote(ev: CastEvent): string | null {
   const gm = ev.gm;
   if (!gm) return null;
   const parts: string[] = [];
-  if (gm.over !== null) parts.push(`«${ev.name}»: вне дальности на ${formatFeet(gm.over)}`);
-  if (gm.audience === 'gm') parts.push('Игроки не видят: фигурка скрыта');
+  if (gm.over !== null) parts.push(t`«${ev.name}»: вне дальности на ${formatFeet(gm.over)}`);
+  if (gm.audience === 'gm') parts.push(t('Игроки не видят: фигурка скрыта'));
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 

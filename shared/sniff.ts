@@ -1,6 +1,7 @@
 // What a file is, read from its bytes. Pure, so a page can check a file before it asks to upload it.
 
 import type { IssueCode, Result } from './issue.ts';
+import { t } from './i18n.ts';
 
 export type ImageInfo = { kind: 'image'; ext: 'png' | 'jpg' | 'webp'; w: number; h: number };
 
@@ -106,25 +107,25 @@ function webpSize(b: Uint8Array): [number, number] | null {
  */
 export function sniffImage(bytes: Uint8Array, maxSide: number): Result<ImageInfo> {
   const kind = sniffKind(bytes);
-  if (kind === null || kind === 'glb') return refused('format', 'это не картинка PNG, JPEG или WebP');
+  if (kind === null || kind === 'glb') return refused('format', t('это не картинка PNG, JPEG или WebP'));
   const size = kind === 'png' ? pngSize(bytes) : kind === 'jpg' ? jpegSize(bytes) : webpSize(bytes);
-  if (size === null || size[0] < 1 || size[1] < 1) return refused('format', 'размер картинки не читается: файл повреждён или обрезан');
+  if (size === null || size[0] < 1 || size[1] < 1) return refused('format', t('размер картинки не читается: файл повреждён или обрезан'));
   const [w, h] = size;
-  if (Math.max(w, h) > maxSide) return refused('range', `картинка ${w}×${h}: длинная сторона больше ${maxSide} пикселей`);
+  if (Math.max(w, h) > maxSide) return refused('range', t`картинка ${w}×${h}: длинная сторона больше ${maxSide} пикселей`);
   return { ok: true, value: { kind: 'image', ext: kind, w, h }, warnings: [] };
 }
 
 /** First 20 bytes: magic, version 2, declared length equal to `totalBytes`, first chunk is JSON within the cap. */
 export function glbJsonRange(head: Uint8Array, totalBytes: number, maxJsonBytes: number): Result<{ start: number; length: number }> {
-  if (head.length < 20) return refused('format', 'файл слишком короткий для модели GLB');
-  if (!has(head, 0, GLTF)) return refused('format', 'это не модель GLB');
+  if (head.length < 20) return refused('format', t('файл слишком короткий для модели GLB'));
+  if (!has(head, 0, GLTF)) return refused('format', t('это не модель GLB'));
   const version = le32(head, 4);
-  if (version !== 2) return refused('version', `модель GLB версии ${version}, нужна версия 2`);
+  if (version !== 2) return refused('version', t`модель GLB версии ${version}, нужна версия 2`);
   const declared = le32(head, 8);
-  if (declared !== totalBytes) return refused('size', `в заголовке модели длина ${declared} байт, а размер файла ${totalBytes}`);
-  if (!has(head, 16, JSON_CHUNK)) return refused('format', 'первый блок модели не JSON');
+  if (declared !== totalBytes) return refused('size', t`в заголовке модели длина ${declared} байт, а размер файла ${totalBytes}`);
+  if (!has(head, 16, JSON_CHUNK)) return refused('format', t('первый блок модели не JSON'));
   const length = le32(head, 12);
-  if (length === 0 || 20 + length > totalBytes) return refused('format', 'блок JSON модели пуст или выходит за конец файла');
-  if (length > maxJsonBytes) return refused('size', `блок JSON модели больше ${maxJsonBytes} байт: ${length}`);
+  if (length === 0 || 20 + length > totalBytes) return refused('format', t('блок JSON модели пуст или выходит за конец файла'));
+  if (length > maxJsonBytes) return refused('size', t`блок JSON модели больше ${maxJsonBytes} байт: ${length}`);
   return { ok: true, value: { start: 20, length }, warnings: [] };
 }

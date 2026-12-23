@@ -18,13 +18,14 @@ import type { TokenLayer } from '../tokens/attach.ts';
 import { pageCarry } from './carrying.ts';
 import { footprintOf, sideOf } from './footprints.ts';
 import type { ObjectsLayer } from './types.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface Blocking { list(): readonly Blocker[]; dispose(): void }
 
 /** A pointed spot this close to the top of a walkable thing is that top. */
 const GOAL_REACH = 0.05;
 /** A side of a room without a name of its own. */
-const WALL = 'Стена';
+const WALL = t('Стена');
 
 type Pieces = Pick<ScenePieces, 'list' | 'get' | 'rooms' | 'fits'>;
 
@@ -143,7 +144,7 @@ export function createBlocking(table: Table, _layer: ObjectsLayer): Blocking {
   const say = (id: Id): void => {
     if (hinted) return;
     hinted = true;
-    ctx.ui.flashHint(`Мешает: ${nameOf(id)}`);
+    ctx.ui.flashHint(t`Мешает: ${nameOf(id)}`);
   };
 
   const mover = (id: Id): Mover => {

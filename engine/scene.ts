@@ -13,6 +13,7 @@ import type { RoomInfo } from './scene-pieces.ts';
 import type { RigModule } from './table/figure/rig-contract.ts';
 import type { Materials } from './core/materials';
 import type { LightPreset } from './world/lights';
+import { t } from '../shared/i18n.ts';
 
 export type Vec3 = [number, number, number];
 
@@ -424,7 +425,7 @@ const ROOM_ID_MAX = 31;
 export const SIGHT = 'sight';
 
 const proxyMaterial = new THREE.MeshBasicMaterial({ visible: false });
-const DEFAULT_LEVEL: LevelDef = { id: 'ground', name: 'Сцена', y: 0 };
+const DEFAULT_LEVEL: LevelDef = { id: 'ground', name: t('Сцена'), y: 0 };
 
 /** `parts: false` builds the level static whole, as before map parts (the page's `?debug&parts=off`, for measuring). */
 /**

@@ -18,6 +18,7 @@ import { setCondition, setSheet } from '../state/edits.ts';
 import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
 import type { Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** The popovers' width, px. */
 export const COND_POP_WIDTH = 300;
@@ -112,20 +113,20 @@ function openPicker(table: Table, at: Element, h: Holder): void {
     const on = new Set(h.conditions().map((x) => x.id));
     const full = on.size >= LIMITS.conditions;
     return html`<div class="cond-pop">
-      ${full ? html`<p class="sh-pop-hint">Не больше ${LIMITS.conditions} состояний.</p>` : nothing}
+      ${full ? html`<p class="sh-pop-hint">${t`Не больше ${LIMITS.conditions} состояний.`}</p>` : nothing}
       <div class="cond-list">${CONDITIONS.filter((k) => !on.has(k.id)).map((k) => html`<button class="sh-chip cond-pick" type="button" ?disabled=${full}
         @click=${() => put(k.id, null)}>${k.name}</button>`)}</div>
       <div class="cond-own">
-        <input class="inp cond-name" aria-label="Своё состояние" placeholder="Своё: например, «Горит»" maxlength=${LIMITS.label}
+        <input class="inp cond-name" aria-label=${t('Своё состояние')} placeholder=${t('Своё: например, «Горит»')} maxlength=${LIMITS.label}
           @input=${clear} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && own()}
           ${refTo((el) => (name = el))}>
-        <input class="inp num cond-rounds" aria-label="Раундов" placeholder="раундов" inputmode="numeric" @input=${clear}
+        <input class="inp num cond-rounds" aria-label=${t('Раундов')} placeholder=${t('раундов')} inputmode="numeric" @input=${clear}
           @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && own()} ${refTo((el) => (rounds = el))}>
-        <button class="sh-btn" type="button" ?disabled=${full} @click=${own}>Добавить</button>
+        <button class="sh-btn" type="button" ?disabled=${full} @click=${own}>${t('Добавить')}</button>
       </div>
-      <p class="sh-pop-hint">Раунды снимаются с каждым ходом в бою; без числа состояние держится, пока его не снимут.</p>
+      <p class="sh-pop-hint">${t('Раунды снимаются с каждым ходом в бою; без числа состояние держится, пока его не снимут.')}</p>
     </div>`;
-  }, { label: 'Добавить состояние', width: COND_POP_WIDTH });
+  }, { label: t('Добавить состояние'), width: COND_POP_WIDTH });
 }
 
 /** A condition's popover: its count (for exhaustion, or one that has a count), its rounds, «Снять». */
@@ -148,26 +149,26 @@ function openCondition(table: Table, at: Element, h: Holder, id: string): void {
   };
   pop.open(at, () => {
     const cond = h.conditions().find((x) => x.id === id);
-    if (!cond) return html`<div class="cond-pop"><b>${conditionName(id)}</b><p class="sh-pop-hint">Состояние снято.</p></div>`;
+    if (!cond) return html`<div class="cond-pop"><b>${conditionName(id)}</b><p class="sh-pop-hint">${t('Состояние снято.')}</p></div>`;
     const counted = conditionKind(id)?.counted === true || cond.n !== null;
     const n = cond.n ?? 0;
     return html`<div class="cond-pop">
       <b>${conditionName(id)}</b>
       ${counted
-        ? html`<div class="cond-row"><span class="sp">Степень</span>
-            <button class="sh-btn cond-step" type="button" aria-label="Убавить" ?disabled=${n <= LIMITS.conditionN[0]} @click=${() => send({ n: n - 1 }, false)}>−</button>
+        ? html`<div class="cond-row"><span class="sp">${t('Степень')}</span>
+            <button class="sh-btn cond-step" type="button" aria-label=${t('Убавить')} ?disabled=${n <= LIMITS.conditionN[0]} @click=${() => send({ n: n - 1 }, false)}>−</button>
             <b class="cond-n">${cond.n ?? '—'}</b>
-            <button class="sh-btn cond-step" type="button" aria-label="Прибавить" ?disabled=${n >= LIMITS.conditionN[1]} @click=${() => send({ n: Math.max(n + 1, LIMITS.conditionN[0]) }, false)}>+</button></div>`
+            <button class="sh-btn cond-step" type="button" aria-label=${t('Прибавить')} ?disabled=${n >= LIMITS.conditionN[1]} @click=${() => send({ n: Math.max(n + 1, LIMITS.conditionN[0]) }, false)}>+</button></div>`
         : nothing}
-      <div class="cond-row"><span class="sp">${cond.rounds === null ? 'Пока не снимут' : `Осталось ${cond.rounds.left} из ${cond.rounds.of} р.`}</span>
-        <input class="inp num cond-rounds" aria-label="Раундов" placeholder="раундов" inputmode="numeric"
+      <div class="cond-row"><span class="sp">${cond.rounds === null ? t('Пока не снимут') : t`Осталось ${cond.rounds.left} из ${cond.rounds.of} р.`}</span>
+        <input class="inp num cond-rounds" aria-label=${t('Раундов')} placeholder=${t('раундов')} inputmode="numeric"
           @input=${(e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid')}
           @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && setRounds()} ${refTo((el) => (rounds = el))}>
-        <button class="sh-btn" type="button" @click=${setRounds}>Задать</button></div>
-      <div class="cond-row">${cond.rounds !== null ? html`<button class="sh-btn" type="button" @click=${() => send({ rounds: null }, true)}>Без срока</button>` : nothing}
-        <span class="sp"></span><button class="sh-btn" type="button" @click=${() => send(null, true)}>Снять</button></div>
+        <button class="sh-btn" type="button" @click=${setRounds}>${t('Задать')}</button></div>
+      <div class="cond-row">${cond.rounds !== null ? html`<button class="sh-btn" type="button" @click=${() => send({ rounds: null }, true)}>${t('Без срока')}</button>` : nothing}
+        <span class="sp"></span><button class="sh-btn" type="button" @click=${() => send(null, true)}>${t('Снять')}</button></div>
     </div>`;
-  }, { label: `Состояние: ${conditionName(id)}`, width: COND_POP_WIDTH });
+  }, { label: t`Состояние: ${conditionName(id)}`, width: COND_POP_WIDTH });
 }
 
 /** The input element after each render. */
@@ -188,12 +189,12 @@ function deathSaves(h: Holder, d: DeathSaves, live: boolean, bare: boolean): Tem
       : html`<i class="death-mark ${kind}" data-kind=${kind} aria-pressed=${String(on)}></i>`;
   });
   // three of one kind: a word for the GM; the table does nothing by itself
-  const end = d.ok >= MARKS ? html` <b class="death-end">стабилен</b>` : d.fail >= MARKS ? html` <b class="death-end">погиб</b>` : nothing;
+  const end = d.ok >= MARKS ? html` <b class="death-end">${t('стабилен')}</b>` : d.fail >= MARKS ? html` <b class="death-end">${t('погиб')}</b>` : nothing;
   // the word goes when the head's line is short (CondFit.bare): kept out of the flow, invisible, measured; the title stays
-  return html`<span class="sh-chip sheet-death" title="Спасброски от смерти: успехи и провалы"><span class=${bare ? 'death-word sheet-out' : 'death-word'}
-    aria-hidden=${bare ? 'true' : nothing}>Спасброски</span>
-    <span class="death-marks" aria-label="Успехи">${marks('ok', d.ok, 'Успех')}</span>
-    <span class="death-marks" aria-label="Провалы">${marks('fail', d.fail, 'Провал')}</span>${end}</span>`;
+  return html`<span class="sh-chip sheet-death" title=${t('Спасброски от смерти: успехи и провалы')}><span class=${bare ? 'death-word sheet-out' : 'death-word'}
+    aria-hidden=${bare ? 'true' : nothing}>${t('Спасброски')}</span>
+    <span class="death-marks" aria-label=${t('Успехи')}>${marks('ok', d.ok, t('Успех'))}</span>
+    <span class="death-marks" aria-label=${t('Провалы')}>${marks('fail', d.fail, t('Провал'))}</span>${end}</span>`;
 }
 
 /**
@@ -215,9 +216,9 @@ function openFolded(table: Table, at: Element, h: Holder): void {
   const pop = table.ctx.ui.shell.pop;
   pop.open(at, () => html`<div class="cond-pop">
     <div class="cond-list cond-folded">${repeat(h.conditions(), (c) => c.id, (c) => html`<button class="sh-chip sheet-cond-row" type="button"
-      title=${`${conditionLabel(c)}: изменить или снять`} @click=${() => openCondition(table, at, h, c.id)}>${conditionLabel(c)}</button>`)}</div>
-    <div class="cond-row"><span class="sp"></span><button class="sh-btn" type="button" @click=${() => openPicker(table, at, h)}>+ состояние</button></div>
-  </div>`, { label: 'Состояния', width: COND_POP_WIDTH });
+      title=${t`${conditionLabel(c)}: изменить или снять`} @click=${() => openCondition(table, at, h, c.id)}>${conditionLabel(c)}</button>`)}</div>
+    <div class="cond-row"><span class="sp"></span><button class="sh-btn" type="button" @click=${() => openPicker(table, at, h)}>${t('+ состояние')}</button></div>
+  </div>`, { label: t('Состояния'), width: COND_POP_WIDTH });
 }
 
 /**
@@ -225,9 +226,9 @@ function openFolded(table: Table, at: Element, h: Holder): void {
  * changes them (the GM, the owner; «Игра», so a closed sheet leaves them open). Nothing to show draws nothing. `fit`: the
  * head's choice of forms (CondFit); the death saves never fold.
  */
-export function conditionChips(table: Table, t: Target, char: CharSheet | CharGm, live: boolean, fit: CondFit = { compact: false, fold: false }): Tpl {
+export function conditionChips(table: Table, target: Target, char: CharSheet | CharGm, live: boolean, fit: CondFit = { compact: false, fold: false }): Tpl {
   const pop = table.ctx.ui.shell.pop;
-  const h = holderOf(table, t, char);
+  const h = holderOf(table, target, char);
   if (h === null) return nothing;
   const list = h.conditions();
   const dying = deathSavesShown(h.hp());
@@ -243,7 +244,7 @@ export function conditionChips(table: Table, t: Target, char: CharSheet | CharGm
   return html`<span class="sheet-conds">
     ${dying ? deathSaves(h, h.deathSaves(), live, fit.bare === true) : nothing}
     ${repeat(list, (c) => c.id, (c) => (live
-      ? html`<button class=${`sh-chip sheet-cond${out(fold)}`} type="button" aria-haspopup="dialog" aria-hidden=${hidden(fold)} title=${`${conditionLabel(c)}: изменить или снять`}
+      ? html`<button class=${`sh-chip sheet-cond${out(fold)}`} type="button" aria-haspopup="dialog" aria-hidden=${hidden(fold)} title=${t`${conditionLabel(c)}: изменить или снять`}
           @click=${(e: Event) => {
             const at = e.currentTarget as Element;
             toggle(pop, at, () => openCondition(table, at, h, c.id));
@@ -255,13 +256,13 @@ export function conditionChips(table: Table, t: Target, char: CharSheet | CharGm
             title=${list.map(conditionLabel).join(', ')} @click=${(e: Event) => {
               const at = e.currentTarget as Element;
               toggle(pop, at, () => openFolded(table, at, h));
-            }}>состояния: ${list.length}</button>`
-        : html`<span class=${`sh-chip sheet-cond-fold${out(!fold)}`} aria-hidden=${hidden(!fold)} title=${list.map(conditionLabel).join(', ')}>состояния: ${list.length}</span>`
+            }}>${t`состояния: ${list.length}`}</button>`
+        : html`<span class=${`sh-chip sheet-cond-fold${out(!fold)}`} aria-hidden=${hidden(!fold)} title=${list.map(conditionLabel).join(', ')}>${t`состояния: ${list.length}`}</span>`
       : nothing}
     ${live
-      ? html`<button class=${`sh-chip sheet-cond-add${out(fit.compact || noAdd)}`} type="button" aria-haspopup="dialog" aria-hidden=${hidden(fit.compact || noAdd)} @click=${add}>+ состояние</button>
+      ? html`<button class=${`sh-chip sheet-cond-add${out(fit.compact || noAdd)}`} type="button" aria-haspopup="dialog" aria-hidden=${hidden(fit.compact || noAdd)} @click=${add}>${t('+ состояние')}</button>
           <button class=${`sh-chip sheet-cond-add-mini sheet-cond-mini${out(!fit.compact || noAdd)}`} type="button" aria-haspopup="dialog" aria-hidden=${hidden(!fit.compact || noAdd)}
-            aria-label="Добавить состояние" title="Добавить состояние" @click=${add}>+</button>`
+            aria-label=${t('Добавить состояние')} title=${t('Добавить состояние')} @click=${add}>+</button>`
       : nothing}
   </span>`;
 }

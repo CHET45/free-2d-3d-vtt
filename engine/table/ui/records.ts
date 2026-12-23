@@ -28,7 +28,7 @@ import { STASH_PLACE } from '../../../shared/objects/traits/jjk/stash.ts';
 import { icon } from '../../shell/icons.ts';
 import type { DockTab } from '../../shell/dock.ts';
 import { addElement, patchElement, removeElement, setSheet } from '../state/edits.ts';
-import { magicWords } from '../state/magic.ts';
+import { magicWords, statLabelsOf } from '../state/magic.ts';
 import type { CharEdit } from '../state/patch.ts';
 import { parseText } from '../state/parse.ts';
 import {
@@ -41,6 +41,7 @@ import { field } from './field.ts';
 import { toPanel } from './to-panel.ts';
 import { avatar, safeColor, twoStep } from './parts.ts';
 import { mountView, type Tpl } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export type RecSection = 'people' | 'diary' | 'inv' | 'pages';
 
@@ -66,16 +67,16 @@ export interface RecordsTab {
 }
 
 export const RECORDS_TAB = 'records';
-const SECTIONS: ReadonlyArray<readonly [RecSection, string]> = [['people', 'Люди и существа'], ['diary', 'Дневник'], ['inv', 'Инвентарь'], ['pages', 'Страницы']];
-const VIS_WORD: Record<Vis, string> = { me: 'только мне', gm: 'ведущему', party: 'партии' };
+const SECTIONS: ReadonlyArray<readonly [RecSection, string]> = [['people', t('Люди и существа')], ['diary', t('Дневник')], ['inv', t('Инвентарь')], ['pages', t('Страницы')]];
+const VIS_WORD: Record<Vis, string> = { me: t('только мне'), gm: t('ведущему'), party: t('партии') };
 const VIS_ALL: readonly Vis[] = ['me', 'gm', 'party'];
-const ATTITUDES: ReadonlyArray<readonly [Attitude, string]> = [['ally', 'союзник'], ['neutral', 'нейтрально'], ['enemy', 'враг'], ['unknown', 'неизвестно']];
+const ATTITUDES: ReadonlyArray<readonly [Attitude, string]> = [['ally', t('союзник')], ['neutral', t('нейтрально')], ['enemy', t('враг')], ['unknown', t('неизвестно')]];
 const ATTITUDE_WORD = Object.fromEntries(ATTITUDES) as Record<Attitude, string>;
-const PLACES: ReadonlyArray<readonly [ItemPlace, string]> = [['body', 'на себе'], ['hands', 'в руках'], ['bag', 'в сумке'], ['home', 'дома'], ['own', 'своё'], ['stash', 'в тайнике']];
+const PLACES: ReadonlyArray<readonly [ItemPlace, string]> = [['body', t('на себе')], ['hands', t('в руках')], ['bag', t('в сумке')], ['home', t('дома')], ['own', t('своё')], ['stash', t('в тайнике')]];
 const PLACE_WORD = Object.fromEntries(PLACES) as Record<ItemPlace, string>;
-const VIS_HINT = '«Только мне» не видит никто, кроме тебя, даже на экране ведущего. Файл персонажа лежит на компьютере ведущего, и открыть его он технически может.';
-const GM_VIS_HINT = 'Видимость выбирает автор: ведущий не открывает шире и не прячет от владельца запись, которую писал не он. «Только мне» ведущего не видит никто, кроме него.';
-const PICK_HINT = 'Кто увидит то, что ты пишешь здесь: быструю запись, «Записать» и новые карточки, записи, страницы';
+const VIS_HINT = t('«Только мне» не видит никто, кроме тебя, даже на экране ведущего. Файл персонажа лежит на компьютере ведущего, и открыть его он технически может.');
+const GM_VIS_HINT = t('Видимость выбирает автор: ведущий не открывает шире и не прячет от владельца запись, которую писал не он. «Только мне» ведущего не видит никто, кроме него.');
+const PICK_HINT = t('Кто увидит то, что ты пишешь здесь: быструю запись, «Записать» и новые карточки, записи, страницы');
 const PREVIEW = 160;
 
 const visChip = (v: Vis): Tpl => html`<span class=${`sh-chip rec-vis-${v}`}>${VIS_WORD[v]}</span>`;
@@ -177,7 +178,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const id = subject();
     const rec = id === null ? null : recordsOf(id);
     if (id === null || !rec || !canWrite(id)) {
-      table.toast('Быстрая запись: нет персонажа, в чей дневник писать');
+      table.toast(t('Быстрая запись: нет персонажа, в чей дневник писать'));
       return false;
     }
     // a player's line goes only into an entry of their own «только мне»; the GM's only into one of the readers he picked
@@ -187,11 +188,11 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     // not optimistic: the line is said to be written once the server took it, and stays in the field when it did not
     const res = await store.wire.request('char:patch', { id, set: { ops: r.ops } });
     if (!res.ok) {
-      table.toast(`Не записано: ${errorText(res)}`);
+      table.toast(t`Не записано: ${errorText(res)}`);
       return false;
     }
-    const where = gm ? `в дневник «${store.char(id)?.name ?? ''}», сессия ${r.session}` : `в дневник сессии ${r.session}`;
-    table.toast(`Записано ${where} — ${readersText(only, gmOf(id), ownerOf(id))}`);
+    const where = gm ? t`в дневник «${store.char(id)?.name ?? ''}», сессия ${r.session}` : t`в дневник сессии ${r.session}`;
+    table.toast(t`Записано ${where} — ${readersText(only, gmOf(id), ownerOf(id))}`);
     return true;
   }
 
@@ -202,7 +203,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const rec = id === null ? null : recordsOf(id);
     if (!tok || !ch) return;
     if (id === null || !rec || !canWrite(id)) {
-      table.toast(gm ? 'Выберите фигурку, в чьи записи писать' : 'Записать: нет персонажа, в чьи записи писать');
+      table.toast(gm ? t('Выберите фигурку, в чьи записи писать') : t('Записать: нет персонажа, в чьи записи писать'));
       return;
     }
     const name = store.nameOf(tokenId) || ch.name;
@@ -213,7 +214,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     }
     const pid = newId();
     send(id, { ops: personOps({ char: ch.id, name, portrait: ch.portrait }, sessionNow(rec.diary, table.now(), store.campaign().session), pid, gmOf(id) ? gmPick : undefined) });
-    table.toast(`Карточка «${name}» записана — ${readers(id)}`);
+    table.toast(t`Карточка «${name}» записана — ${readers(id)}`);
     show({ person: pid });
   }
 
@@ -231,12 +232,12 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
         shell.pop.close();
         store.select(tokenId);
         table.openSheet({ char: charId, token: tokenId });
-      }}>${icon('sheet')}Открыть лист</button>` : nothing}
+      }}>${icon('sheet')}${t('Открыть лист')}</button>` : nothing}
       ${table.slots.figurineRows?.(tokenId, menu) ?? nothing}
-      <button type="button" class="sh-row" role="menuitem" title="Карточка в «Люди и существа»: новая или уже записанная" @click=${() => {
+      <button type="button" class="sh-row" role="menuitem" title=${t('Карточка в «Люди и существа»: новая или уже записанная')} @click=${() => {
         shell.pop.close();
         write(tokenId);
-      }}>${icon('book')}Записать</button>`, { label: 'Фигурка' });
+      }}>${icon('book')}${t('Записать')}</button>`, { label: t('Фигурка') });
   }
 
   // ── pieces ──
@@ -246,19 +247,19 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const owned = ownerOf(id) !== null;
     const allowed = (v: Vis) => !gmOf(id) || gmVisAllowed(e, v, owned);
     const limited = gmOf(id) && VIS_ALL.some((v) => !allowed(v));
-    return html`<span class="sh-seg rec-vis" role="group" aria-label="Кто видит" title=${limited ? GM_VIS_HINT : VIS_HINT}>${VIS_ALL.map((v) => html`<button type="button"
+    return html`<span class="sh-seg rec-vis" role="group" aria-label=${t('Кто видит')} title=${limited ? GM_VIS_HINT : VIS_HINT}>${VIS_ALL.map((v) => html`<button type="button"
       aria-pressed=${String(e.vis === v)} ?disabled=${!allowed(v)} @click=${() => e.vis !== v && pick(v)}>${VIS_WORD[v]}</button>`)}</span>`;
   }
 
   /** Who sees the author's own items: the GM's are never «только мне» (his items are for him and the owner). */
   function invSeg(id: Id, cur: Vis): Tpl {
     const options: readonly Vis[] = gmOf(id) ? ['gm', 'party'] : VIS_ALL;
-    return html`<span class="sh-seg rec-invvis" role="group" aria-label="Кто видит мои предметы" title=${VIS_HINT}>${options.map((v) => html`<button type="button"
+    return html`<span class="sh-seg rec-invvis" role="group" aria-label=${t('Кто видит мои предметы')} title=${VIS_HINT}>${options.map((v) => html`<button type="button"
       aria-pressed=${String(cur === v)} @click=${() => cur !== v && send(id, setSheet({ inventoryVis: v }))}>${VIS_WORD[v]}</button>`)}</span>`;
   }
 
   /** The GM's pick of readers (the tab's line and the quick note line show the same). */
-  const pickSeg = (): Tpl => html`<span class="sh-seg rec-pick" role="group" aria-label="Кто увидит мои записи" title=${PICK_HINT}>${VIS_ALL.map((v) => html`<button
+  const pickSeg = (): Tpl => html`<span class="sh-seg rec-pick" role="group" aria-label=${t('Кто увидит мои записи')} title=${PICK_HINT}>${VIS_ALL.map((v) => html`<button
     type="button" aria-pressed=${String(gmPick === v)} @click=${() => setPick(v)}>${VIS_WORD[v]}</button>`)}</span>`;
 
   const textField = (label: string, value: string, max: number, commit: (v: string) => void, o: { area?: boolean; required?: boolean; placeholder?: string; disabled?: boolean; cls?: string } = {}) => {
@@ -274,8 +275,8 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
       : html`<input class=${`rec-f ${o.cls ?? ''}`} aria-label=${label} placeholder=${o.placeholder ?? label} maxlength=${max} ?disabled=${o.disabled ?? false} ${f}>`;
   };
 
-  const sessionField = (value: number | null, commit: (v: number | null) => void) => html`<label class="rec-num"><span class="mut">Сессия</span><input class="rec-f"
-    inputmode="numeric" aria-label="Сессия" placeholder="—" ${field<number | null>({ value, format: (v) => (v === null ? '' : String(v)), parse: parseSession, commit })}></label>`;
+  const sessionField = (value: number | null, commit: (v: number | null) => void) => html`<label class="rec-num"><span class="mut">${t('Сессия')}</span><input class="rec-f"
+    inputmode="numeric" aria-label=${t('Сессия')} placeholder="—" ${field<number | null>({ value, format: (v) => (v === null ? '' : String(v)), parse: parseSession, commit })}></label>`;
 
   function piecesOf(text: string, people: readonly Person[]): MentionPiece[] {
     let byText = pieces.get(people);
@@ -304,7 +305,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   function showOnScene(char: Id): void {
     const tok = store.tokensOf(char)[0];
     if (tok) table.focusToken(tok.id);
-    else table.toast('Этой фигурки сейчас нет на сцене');
+    else table.toast(t('Этой фигурки сейчас нет на сцене'));
   }
 
   function personItem(id: Id, rec: Records, p: Person, live: boolean): Tpl {
@@ -316,18 +317,18 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
       ${line ? html`<div class="rec-line">${line}</div>` : nothing}
       ${open
         ? html`<div class="rec-more">
-            ${live ? html`<div class="rec-ln">${textField('Имя', p.name, LIMITS.shortText, (name) => patch({ name }), { required: true, cls: 'rec-name' })}</div>` : nothing}
-            ${textField('Заметки', p.notes, LIMITS.personNotes, (notes) => patch({ notes }), { area: true, disabled: !live, placeholder: 'Что о нём известно' })}
+            ${live ? html`<div class="rec-ln">${textField(t('Имя'), p.name, LIMITS.shortText, (name) => patch({ name }), { required: true, cls: 'rec-name' })}</div>` : nothing}
+            ${textField(t('Заметки'), p.notes, LIMITS.personNotes, (notes) => patch({ notes }), { area: true, disabled: !live, placeholder: t('Что о нём известно') })}
             ${live
-              ? html`<div class="rec-ln rec-pair">${textField('Кто это', p.who, LIMITS.who, (who) => patch({ who }))}${textField('Где и когда встретил', p.met, LIMITS.met, (met) => patch({ met }))}</div>
-                  <div class="rec-ln">${sessionField(p.session, (session) => patch({ session }))}<span class="sh-seg rec-att" role="group" aria-label="Отношение">${ATTITUDES.map(([a, w]) => html`<button type="button" aria-pressed=${String(p.attitude === a)}
+              ? html`<div class="rec-ln rec-pair">${textField(t('Кто это'), p.who, LIMITS.who, (who) => patch({ who }))}${textField(t('Где и когда встретил'), p.met, LIMITS.met, (met) => patch({ met }))}</div>
+                  <div class="rec-ln">${sessionField(p.session, (session) => patch({ session }))}<span class="sh-seg rec-att" role="group" aria-label=${t('Отношение')}>${ATTITUDES.map(([a, w]) => html`<button type="button" aria-pressed=${String(p.attitude === a)}
                     @click=${() => p.attitude !== a && patch({ attitude: a })}>${w}</button>`)}</span></div>
                   <div class="rec-ln">${visSeg(id, p, (vis) => patch({ vis }))}</div>`
               : nothing}
             <div class="rec-ln">
-              ${mentionsOf(rec.diary, p.name).map((e) => html`<span class="sh-chip">упоминается: Дневник${e.session === null ? '' : `, сессия ${e.session}`}</span>`)}
-              ${p.char !== null ? html`<button type="button" class="sh-chip" @click=${() => showOnScene(p.char as Id)}>показать на сцене</button>` : nothing}
-              ${live ? html`<span class="sp"></span>${twoStep('Убрать', 'Убрать карточку?', () => send(id, removeElement('people', p.id)), { cls: 'small' })}` : nothing}
+              ${mentionsOf(rec.diary, p.name).map((e) => html`<span class="sh-chip">${t`упоминается: Дневник${e.session === null ? '' : t`, сессия ${e.session}`}`}</span>`)}
+              ${p.char !== null ? html`<button type="button" class="sh-chip" @click=${() => showOnScene(p.char as Id)}>${t('показать на сцене')}</button>` : nothing}
+              ${live ? html`<span class="sp"></span>${twoStep(t('Убрать'), t('Убрать карточку?'), () => send(id, removeElement('people', p.id)), { cls: 'small' })}` : nothing}
             </div>
           </div>`
         : nothing}
@@ -347,12 +348,12 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
         ? html`<div class="rec-more">
             ${live
               ? html`<div class="rec-ln">${sessionField(e.session, (session) => patch({ session }))}
-                  <label class="rec-date"><span class="mut">Дата</span>${textField('Дата', e.date, LIMITS.date, (date) => patch({ date }), { placeholder: 'ГГГГ-ММ-ДД' })}</label></div>
-                  <div class="rec-ln">${textField('Заголовок', e.title, LIMITS.title, (title) => patch({ title }), { placeholder: 'Заголовок' })}</div>`
+                  <label class="rec-date"><span class="mut">${t('Дата')}</span>${textField(t('Дата'), e.date, LIMITS.date, (date) => patch({ date }), { placeholder: t('ГГГГ-ММ-ДД') })}</label></div>
+                  <div class="rec-ln">${textField(t('Заголовок'), e.title, LIMITS.title, (title) => patch({ title }), { placeholder: t('Заголовок') })}</div>`
               : nothing}
-            ${textField('Текст записи', e.text, LIMITS.pageText, (text) => patch({ text }), { area: true, disabled: !live, placeholder: 'Что было. «@Имя» ставит ссылку на карточку' })}
+            ${textField(t('Текст записи'), e.text, LIMITS.pageText, (text) => patch({ text }), { area: true, disabled: !live, placeholder: t('Что было. «@Имя» ставит ссылку на карточку') })}
             ${live
-              ? html`<div class="rec-ln">${visSeg(id, e, (vis) => patch({ vis }))}<span class="sp"></span>${twoStep('Убрать', 'Убрать запись?', () => send(id, removeElement('diary', e.id)), { cls: 'small' })}</div>`
+              ? html`<div class="rec-ln">${visSeg(id, e, (vis) => patch({ vis }))}<span class="sp"></span>${twoStep(t('Убрать'), t('Убрать запись?'), () => send(id, removeElement('diary', e.id)), { cls: 'small' })}</div>`
               : nothing}
           </div>`
         : nothing}
@@ -377,12 +378,12 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const list = modelList();
     const now = it.thing ?? '';
     const known = now === '' || list.some((m) => m.id === now);
-    return html`<label class="rec-ln" title="Что появится в руке, когда способность достанет предмет из тайника"><span class="mut">Модель на столе</span>
-      <select class="rec-f" aria-label="Модель на столе" ?disabled=${!live} @change=${(e: Event) => {
+    return html`<label class="rec-ln" title=${t('Что появится в руке, когда способность достанет предмет из тайника')}><span class="mut">${t('Модель на столе')}</span>
+      <select class="rec-f" aria-label=${t('Модель на столе')} ?disabled=${!live} @change=${(e: Event) => {
         const v = (e.target as HTMLSelectElement).value;
         patch({ thing: v === '' ? null : v });
       }}>
-        <option value="" ?selected=${now === ''}>— нет —</option>
+        <option value="" ?selected=${now === ''}>${t('— нет —')}</option>
         ${known ? nothing : html`<option value=${now} selected>${now}</option>`}
         ${list.map((m) => html`<option value=${m.id} ?selected=${m.id === now}>${m.group} · ${m.name}</option>`)}
       </select></label>`;
@@ -391,35 +392,35 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   function itemItem(id: Id, it: Item, live: boolean): Tpl {
     const open = opened.has(it.id);
     const patch = (set: Partial<Item>) => send(id, patchElement('items', it.id, set));
-    const labels = store.campaign().statLabels;
+    const labels = statLabelsOf(store);
     const magic = magicWords(store);
     const counter = it.counter === null ? undefined : store.countersOf({ char: id, token: null }).find((c) => c.id === it.counter);
-    const placeChip = it.worn ? html`<span class="sh-chip rec-on">надет</span>`
-      : it.where === 'hands' ? html`<span class="sh-chip rec-on">в руках</span>`
+    const placeChip = it.worn ? html`<span class="sh-chip rec-on">${t('надет')}</span>`
+      : it.where === 'hands' ? html`<span class="sh-chip rec-on">${t('в руках')}</span>`
       : html`<span class="sh-chip mut">${PLACE_WORD[it.where]}</span>`;
     return html`<div class=${classMap({ 'rec-item': true, x: true, open })} data-id=${it.id}>
       <div class="rec-t" @click=${() => toggle(it.id)}><b class="rec-n">${it.name}</b>${placeChip}
         ${it.qty !== 1 ? html`<span class="sh-chip">× ${it.qty}</span>` : nothing}
-        ${it.attack ? html`<span class="sh-chip">атака</span>` : nothing}${it.ability ? html`<span class="sh-chip">способность</span>` : nothing}
+        ${it.attack ? html`<span class="sh-chip">${t('атака')}</span>` : nothing}${it.ability ? html`<span class="sh-chip">${t('способность')}</span>` : nothing}
         ${counter ? html`<span class="sh-chip">${counter.cur}${counter.max === null ? '' : ` / ${counter.max}`}</span>` : nothing}
         ${it.bonuses.slice(0, 2).map((bn) => html`<span class="sh-chip">${bonusText(bn, labels, magic)}</span>`)}</div>
       ${open
         ? html`<div class="rec-more">
             ${live
-              ? html`<div class="rec-ln rec-pair">${textField('Название', it.name, LIMITS.shortText, (name) => patch({ name }), { required: true, cls: 'rec-name' })}
-                  <label class="rec-num"><span class="mut">Кол-во</span><input class="rec-f" inputmode="numeric" aria-label="Количество"
+              ? html`<div class="rec-ln rec-pair">${textField(t('Название'), it.name, LIMITS.shortText, (name) => patch({ name }), { required: true, cls: 'rec-name' })}
+                  <label class="rec-num"><span class="mut">${t('Кол-во')}</span><input class="rec-f" inputmode="numeric" aria-label=${t('Количество')}
                     ${field<number>({ value: it.qty, parse: (t) => { const n = Number(t.trim()); return Number.isInteger(n) && n >= LIMITS.qty[0] && n <= LIMITS.qty[1] ? n : undefined; }, commit: (qty) => patch({ qty }) })}></label></div>
-                  <div class="rec-ln"><span class="sh-seg rec-where" role="group" aria-label="Где">${PLACES.map(([w, word]) => html`<button type="button" aria-pressed=${String(it.where === w)}
+                  <div class="rec-ln"><span class="sh-seg rec-where" role="group" aria-label=${t('Где')}>${PLACES.map(([w, word]) => html`<button type="button" aria-pressed=${String(it.where === w)}
                     @click=${() => it.where !== w && patch({ where: w })}>${word}</button>`)}</span>
-                    <button type="button" class="sh-chip" @click=${() => patch({ worn: !it.worn })}>${it.worn ? 'снять' : 'надеть'}</button></div>`
+                    <button type="button" class="sh-chip" @click=${() => patch({ worn: !it.worn })}>${it.worn ? t('снять') : t('надеть')}</button></div>`
               : nothing}
             ${it.where === STASH_PLACE || it.thing ? modelRow(it, live, patch) : nothing}
-            ${it.bonuses.length ? html`<div class="rec-ln"><span class="mut">Даёт, пока надет или в руках:</span>${it.bonuses.map((bn) => html`<span class="sh-chip">${bonusText(bn, labels, magic)}</span>`)}</div>` : nothing}
-            ${it.attack ? html`<div class="rec-ln"><span class="mut">Атака:</span><span class="sh-chip">${it.attack.name || it.name}</span>${it.attack.damage ? html`<span class="sh-chip">урон ${it.attack.damage}</span>` : nothing}${toPanel(table, { id }, { kind: 'attack', id: it.id })}</div>` : nothing}
-            ${it.ability ? html`<div class="rec-ln"><span class="mut">Способность:</span><b>${store.ability(it.ability)?.name ?? 'способность'}</b>${toPanel(table, { id }, { kind: 'item', id: it.id })}</div>` : nothing}
-            ${counter ? html`<div class="rec-ln"><span class="mut">Счётчик:</span><span class="sh-chip">${counter.name} ${counter.cur}${counter.max === null ? '' : ` / ${counter.max}`}</span></div>` : nothing}
-            ${textField('Заметка', it.note, LIMITS.itemNote, (note) => patch({ note }), { area: true, disabled: !live, placeholder: 'Заметка' })}
-            ${live ? html`<div class="rec-ln"><span class="sp"></span>${twoStep('Убрать', 'Убрать предмет?', () => send(id, removeElement('items', it.id)), { cls: 'small' })}</div>` : nothing}
+            ${it.bonuses.length ? html`<div class="rec-ln"><span class="mut">${t('Даёт, пока надет или в руках:')}</span>${it.bonuses.map((bn) => html`<span class="sh-chip">${bonusText(bn, labels, magic)}</span>`)}</div>` : nothing}
+            ${it.attack ? html`<div class="rec-ln"><span class="mut">${t('Атака:')}</span><span class="sh-chip">${it.attack.name || it.name}</span>${it.attack.damage ? html`<span class="sh-chip">${t`урон ${it.attack.damage}`}</span>` : nothing}${toPanel(table, { id }, { kind: 'attack', id: it.id })}</div>` : nothing}
+            ${it.ability ? html`<div class="rec-ln"><span class="mut">${t('Способность:')}</span><b>${store.ability(it.ability)?.name ?? t('способность')}</b>${toPanel(table, { id }, { kind: 'item', id: it.id })}</div>` : nothing}
+            ${counter ? html`<div class="rec-ln"><span class="mut">${t('Счётчик:')}</span><span class="sh-chip">${counter.name} ${counter.cur}${counter.max === null ? '' : ` / ${counter.max}`}</span></div>` : nothing}
+            ${textField(t('Заметка'), it.note, LIMITS.itemNote, (note) => patch({ note }), { area: true, disabled: !live, placeholder: t('Заметка') })}
+            ${live ? html`<div class="rec-ln"><span class="sp"></span>${twoStep(t('Убрать'), t('Убрать предмет?'), () => send(id, removeElement('items', it.id)), { cls: 'small' })}</div>` : nothing}
           </div>`
         : nothing}
     </div>`;
@@ -434,9 +435,9 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
       ${!open && preview ? html`<div class="mut rec-preview">${preview}</div>` : nothing}
       ${open
         ? html`<div class="rec-more">
-            ${live ? html`<div class="rec-ln">${textField('Заголовок страницы', p.title, LIMITS.title, (title) => patch({ title }), { required: true, cls: 'rec-name' })}</div>` : nothing}
-            ${textField('Текст страницы', p.text, LIMITS.pageText, (text) => patch({ text }), { area: true, disabled: !live, cls: 'rec-page' })}
-            ${live ? html`<div class="rec-ln">${visSeg(id, p, (vis) => patch({ vis }))}<span class="sp"></span>${twoStep('Убрать', 'Убрать страницу?', () => send(id, removeElement('pages', p.id)), { cls: 'small' })}</div>` : nothing}
+            ${live ? html`<div class="rec-ln">${textField(t('Заголовок страницы'), p.title, LIMITS.title, (title) => patch({ title }), { required: true, cls: 'rec-name' })}</div>` : nothing}
+            ${textField(t('Текст страницы'), p.text, LIMITS.pageText, (text) => patch({ text }), { area: true, disabled: !live, cls: 'rec-page' })}
+            ${live ? html`<div class="rec-ln">${visSeg(id, p, (vis) => patch({ vis }))}<span class="sp"></span>${twoStep(t('Убрать'), t('Убрать страницу?'), () => send(id, removeElement('pages', p.id)), { cls: 'small' })}</div>` : nothing}
           </div>`
         : nothing}
     </div>`;
@@ -448,10 +449,10 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const eid = newId();
     // what the GM adds takes his pick; a player's takes the server's default («только мне»)
     const vis = gmOf(id) ? { vis: gmPick } : {};
-    if (what === 'people') send(id, addElement('people', { id: eid, name: 'Новая карточка', portrait: null, char: null, who: '', attitude: 'unknown', met: '', session: sessionNow(rec.diary, table.now(), store.campaign().session), notes: '', tags: [], ...vis }));
+    if (what === 'people') send(id, addElement('people', { id: eid, name: t('Новая карточка'), portrait: null, char: null, who: '', attitude: 'unknown', met: '', session: sessionNow(rec.diary, table.now(), store.campaign().session), notes: '', tags: [], ...vis }));
     else if (what === 'diary') send(id, addElement('diary', newEntry(eid, nextSession(rec.diary, store.campaign().session), table.now(), gmOf(id) ? gmPick : undefined)));
-    else if (what === 'inv') send(id, addElement('items', { id: eid, name: 'Новый предмет', qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null }));
-    else send(id, addElement('pages', { id: eid, title: 'Новая страница', text: '', ...vis }));
+    else if (what === 'inv') send(id, addElement('items', { id: eid, name: t('Новый предмет'), qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null }));
+    else send(id, addElement('pages', { id: eid, title: t('Новая страница'), text: '', ...vis }));
     opened.add(eid);
     reveal = { id: eid, focus: what === 'diary' ? 'textarea' : '.rec-name' };
     view.refresh();
@@ -466,29 +467,29 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   function sectionBody(id: Id, rec: Records, live: boolean): Tpl {
     switch (section) {
       case 'people':
-        return html`<div class="mut sm rec-hint">Правый клик по фигурке на сцене, «Записать»: создаёт карточку или открывает уже созданную.</div>
+        return html`<div class="mut sm rec-hint">${t('Правый клик по фигурке на сцене, «Записать»: создаёт карточку или открывает уже созданную.')}</div>
           ${repeat(rec.people, (p) => p.id, (p) => personItem(id, rec, p, live))}
-          ${live ? addButton(id, rec, 'people', '+ карточка', rec.people.length >= LIMITS.people) : nothing}`;
+          ${live ? addButton(id, rec, 'people', t('+ карточка'), rec.people.length >= LIMITS.people) : nothing}`;
       case 'diary': {
         const diary = [...rec.diary].reverse();
         return html`${repeat(diary, (e) => e.id, (e) => entryItem(id, rec, e, live))}
-          ${diary.length ? nothing : html`<div class="mut sm rec-hint">Записей пока нет. Клавиша N из любого места добавит строку в запись этой сессии.</div>`}
-          ${live ? addButton(id, rec, 'diary', '+ запись', rec.diary.length >= LIMITS.diary) : nothing}`;
+          ${diary.length ? nothing : html`<div class="mut sm rec-hint">${t('Записей пока нет. Клавиша N из любого места добавит строку в запись этой сессии.')}</div>`}
+          ${live ? addButton(id, rec, 'diary', t('+ запись'), rec.diary.length >= LIMITS.diary) : nothing}`;
       }
       case 'inv':
-        return html`${live ? html`<div class="rec-ln rec-invline"><span class="mut sm">Мои предметы видят:</span>${invSeg(id, invVis(rec.inventory, me(id)))}</div>` : nothing}
+        return html`${live ? html`<div class="rec-ln rec-invline"><span class="mut sm">${t('Мои предметы видят:')}</span>${invSeg(id, invVis(rec.inventory, me(id)))}</div>` : nothing}
           ${repeat(rec.inventory.items, (it) => it.id, (it) => itemItem(id, it, live))}
-          ${live ? addButton(id, rec, 'inv', '+ предмет', rec.inventory.items.length >= LIMITS.items) : nothing}`;
+          ${live ? addButton(id, rec, 'inv', t('+ предмет'), rec.inventory.items.length >= LIMITS.items) : nothing}`;
       case 'pages':
         return html`${repeat(rec.pages, (p) => p.id, (p) => pageItem(id, p, live))}
-          ${live ? addButton(id, rec, 'pages', '+ страница', rec.pages.length >= LIMITS.pages) : nothing}`;
+          ${live ? addButton(id, rec, 'pages', t('+ страница'), rec.pages.length >= LIMITS.pages) : nothing}`;
     }
   }
 
   function body(id: Id, char: CharView, rec: Records): Tpl {
     const live = canWrite(id);
-    return html`${gm ? html`<div class="rec-who"><span class="mut">Записи: ${char.name}</span>${live && gmOf(id) ? pickSeg() : nothing}</div>` : nothing}
-      <input class="rec-f rec-qin" aria-label="Быстрая запись" placeholder="Быстрая запись в дневник сессии (клавиша N из любого места)" maxlength=${LIMITS.quickLine}
+    return html`${gm ? html`<div class="rec-who"><span class="mut">${t`Записи: ${char.name}`}</span>${live && gmOf(id) ? pickSeg() : nothing}</div>` : nothing}
+      <input class="rec-f rec-qin" aria-label=${t('Быстрая запись')} placeholder=${t('Быстрая запись в дневник сессии (клавиша N из любого места)')} maxlength=${LIMITS.quickLine}
         ?disabled=${!live} @keydown=${(e: KeyboardEvent) => {
           const input = e.currentTarget as HTMLInputElement;
           if (e.key !== 'Enter' || !input.value.trim()) return;
@@ -496,7 +497,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
             if (ok) input.value = '';
           });
         }}>
-      <div class="rec-sub" role="group" aria-label="Разделы записей">${SECTIONS.map(([s, label]) => html`<button type="button" class="sh-btn" aria-pressed=${String(section === s)}
+      <div class="rec-sub" role="group" aria-label=${t('Разделы записей')}>${SECTIONS.map(([s, label]) => html`<button type="button" class="sh-btn" aria-pressed=${String(section === s)}
         @click=${() => { section = s; view.refresh(); }}>${label}</button>`)}</div>
       ${keyed(section, html`<div class="rec-section" data-section=${section}>${sectionBody(id, rec, live)}</div>`)}`;
   }
@@ -507,7 +508,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const char = id === null ? undefined : store.char(id);
     const rec = id === null ? null : recordsOf(id);
     if (id === null || !char || !rec) {
-      return html`<div class="rec"><p class="rec-none mut">${gm ? 'Выберите фигурку, чтобы открыть записи её персонажа.' : 'Записи появятся, когда у вас будет свой персонаж.'}</p></div>`;
+      return html`<div class="rec"><p class="rec-none mut">${gm ? t('Выберите фигурку, чтобы открыть записи её персонажа.') : t('Записи появятся, когда у вас будет свой персонаж.')}</p></div>`;
     }
     if (reveal) {
       const want = reveal;
@@ -561,8 +562,8 @@ export function mountQuickNote(table: Table, records: RecordsTab): { open(): voi
   box.hidden = true;
   const input = document.createElement('input');
   input.className = 'rec-f';
-  input.setAttribute('aria-label', 'Быстрая запись в дневник сессии');
-  input.setAttribute('placeholder', 'Быстрая запись в дневник сессии. Enter — сохранить');
+  input.setAttribute('aria-label', t('Быстрая запись в дневник сессии'));
+  input.setAttribute('placeholder', t('Быстрая запись в дневник сессии. Enter — сохранить'));
   input.maxLength = LIMITS.quickLine;
   box.appendChild(input);
   const pickHost = document.createElement('span');
@@ -573,7 +574,7 @@ export function mountQuickNote(table: Table, records: RecordsTab): { open(): voi
 
   const drawPick = () => {
     if (!gm) return;
-    render(html`<span class="sh-seg rec-pick" role="group" aria-label="Кто увидит запись" title=${PICK_HINT}>${VIS_ALL.map((v) => html`<button type="button"
+    render(html`<span class="sh-seg rec-pick" role="group" aria-label=${t('Кто увидит запись')} title=${PICK_HINT}>${VIS_ALL.map((v) => html`<button type="button"
       aria-pressed=${String(records.pick() === v)} @click=${() => {
         records.setPick(v);
         input.focus();
@@ -593,7 +594,7 @@ export function mountQuickNote(table: Table, records: RecordsTab): { open(): voi
   };
   const open = () => {
     if (!canQuick()) {
-      table.toast('Быстрая запись: нет персонажа, в чей дневник писать');
+      table.toast(t('Быстрая запись: нет персонажа, в чей дневник писать'));
       return;
     }
     drawPick();

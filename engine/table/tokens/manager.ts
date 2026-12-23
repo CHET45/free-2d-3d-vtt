@@ -27,6 +27,7 @@ import { createTokenView } from './view.ts';
 import { RETURN_MS, manifestAt, manifestRuns, returnAt } from './manifest.ts';
 import type { SpiritFrame } from './manifest.ts';
 import type { FrameClock, TokenView } from './view.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Visuals are made in `step` for at most this long per frame, so that a snapshot of forty fills in over a few frames. */
 const SLOT_BUDGET_MS = 6;
@@ -105,9 +106,9 @@ const sameDisplay = (a: TokenDisplay, b: TokenDisplay) =>
 function figurines(n: number): string {
   const tens = n % 100;
   const ones = n % 10;
-  if (tens >= 11 && tens <= 14) return `${n} фигурок`;
-  if (ones === 1) return `${n} фигурка`;
-  return ones >= 2 && ones <= 4 ? `${n} фигурки` : `${n} фигурок`;
+  if (tens >= 11 && tens <= 14) return t`${n} фигурок`;
+  if (ones === 1) return t`${n} фигурка`;
+  return ones >= 2 && ones <= 4 ? t`${n} фигурки` : t`${n} фигурок`;
 }
 
 const count = (n: number) => n.toLocaleString('ru-RU');
@@ -536,7 +537,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     const char = top.view.display.char;
     let same = 0;
     for (const e of entries.values()) if (e.view.display.char === char) same++;
-    return `«${top.view.display.monogram || top.view.display.name}» — ${count(most)} треугольников × ${figurines(same)}`;
+    return t`«${top.view.display.monogram || top.view.display.name}» — ${count(most)} треугольников × ${figurines(same)}`;
   };
 
   const checkLoad = (): void => {
@@ -544,11 +545,11 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     const warn = (cause: string, text: string): void => {
       if (warned.has(cause)) return;
       warned.add(cause);
-      o.onProblem?.(null, `Сцена тяжёлая: ${text}`);
+      o.onProblem?.(null, t`Сцена тяжёлая: ${text}`);
     };
     if (s.triangles > CEILING.triangles) warn('triangles', heaviest());
-    if (s.drawCalls > CEILING.drawCalls) warn('calls', `${count(s.drawCalls)} вызовов отрисовки на кадр`);
-    if (s.textureBytes > CEILING.textureBytes) warn('textures', `картинки фигурок занимают ${count(Math.round(s.textureBytes / 1048576))} МБ`);
+    if (s.drawCalls > CEILING.drawCalls) warn('calls', t`${count(s.drawCalls)} вызовов отрисовки на кадр`);
+    if (s.textureBytes > CEILING.textureBytes) warn('textures', t`картинки фигурок занимают ${count(Math.round(s.textureBytes / 1048576))} МБ`);
   };
 
   // ── Placing a drawn frame ──────────────────────────────────────────────────

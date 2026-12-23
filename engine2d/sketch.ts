@@ -13,6 +13,7 @@ import { INKS, SKETCH, touchesLine } from '../shared/sketch.ts';
 import type { SketchChange, SketchView } from '../shared/sketch.ts';
 import type { App2d } from './app.ts';
 import { strokeStep, thinStroke } from './fog/draft.ts';
+import { t } from '../shared/i18n.ts';
 
 const MODE = 'sketch';
 /** Over the zones and the things, under the figurines. */
@@ -26,7 +27,7 @@ const DOT = 1.8;
 const ERASE_PX = 10;
 /** A brush whose tenth, the slack a line is thinned within, is this many CSS pixels wide. */
 const THIN_PX = 12;
-const INK_NAMES = ['Красный', 'Жёлтый', 'Зелёный', 'Голубой', 'Сиреневый', 'Белый', 'Чёрный'] as const;
+const INK_NAMES = [t('Красный'), t('Жёлтый'), t('Зелёный'), t('Голубой'), t('Сиреневый'), t('Белый'), t('Чёрный')] as const;
 
 /** The lines as one path, metres of the map. */
 function pathOf(parts: readonly (readonly Vec2[])[]): Path2D {
@@ -120,20 +121,20 @@ export function attachSketch2d(table: Table<App2d>): () => void {
     // the line itself came before the answer
     drafts.delete(key);
     dirty();
-    if (!r.ok) table.toast(r.code === 'limit' && r.msg ? `Линия не сохранилась: ${r.msg}. Сотрите лишнее ластиком.` : `Линия не сохранилась: ${errorText(r)}`);
+    if (!r.ok) table.toast(r.code === 'limit' && r.msg ? t`Линия не сохранилась: ${r.msg}. Сотрите лишнее ластиком.` : t`Линия не сохранилась: ${errorText(r)}`);
   }
   async function erase(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     const r = await store.wire.request('sketch:erase', { ids });
     for (const id of ids) erased.delete(id);
     dirty();
-    if (!r.ok) table.toast(`Не стёрлось: ${errorText(r)}`);
+    if (!r.ok) table.toast(t`Не стёрлось: ${errorText(r)}`);
   }
   async function clear(): Promise<void> {
     asking = false;
     const r = await store.wire.request('sketch:clear', {});
     refresh();
-    if (!r.ok) table.toast(`Не стёрлось: ${errorText(r)}`);
+    if (!r.ok) table.toast(t`Не стёрлось: ${errorText(r)}`);
   }
 
   function pencil(p: Pointer): Gesture {
@@ -201,7 +202,7 @@ export function attachSketch2d(table: Table<App2d>): () => void {
     cursor: 'crosshair',
     down: (p) => (p.button !== 0 || !inside(p) ? null : rubber ? eraser(p) : pencil(p)),
     click: () => true,
-    hover: () => ({ cursor: 'crosshair', ...(rubber ? { tip: gm ? 'Ластик' : 'Ластик: стирает ваши линии' } : {}) }),
+    hover: () => ({ cursor: 'crosshair', ...(rubber ? { tip: gm ? t('Ластик') : t('Ластик: стирает ваши линии') } : {}) }),
     key(k) {
       const digit = /^Digit([1-9])$/.exec(k.code);
       if (digit && Number(digit[1]) <= INKS.length) pick({ color: Number(digit[1]) - 1, rubber: false });
@@ -212,7 +213,7 @@ export function attachSketch2d(table: Table<App2d>): () => void {
         const last = [...lines.values()].filter((l) => l.mine && !erased.has(l.id)).at(-1);
         if (k.repeat) return true;
         if (last) void erase([last.id]);
-        else ctx.ui.flashHint('Отменять нечего');
+        else ctx.ui.flashHint(t('Отменять нечего'));
       } else return false;
       return true;
     },
@@ -225,28 +226,28 @@ export function attachSketch2d(table: Table<App2d>): () => void {
     if (on()) ctx.input.leave(MODE);
     else {
       pick({ rubber: false });
-      ctx.ui.flashHint(ctx.device.coarse ? 'Карандаш: ведите пальцем по карте' : `Карандаш: ведите с зажатой кнопкой. 1–${INKS.length} — цвет, X — ластик, Z — отменить, Esc — выйти`);
+      ctx.ui.flashHint(ctx.device.coarse ? t('Карандаш: ведите пальцем по карте') : t`Карандаш: ведите с зажатой кнопкой. 1–${INKS.length} — цвет, X — ластик, Z — отменить, Esc — выйти`);
     }
   };
 
   const options = (): TemplateResult => {
     const some = mine().length > 0;
-    return html`<div class="sketch2d-row" role="group" aria-label="Цвет">${INKS.map((ink, i) => html`<button type="button" class="sketch2d-ink" style=${`--ink:${ink}`}
+    return html`<div class="sketch2d-row" role="group" aria-label=${t('Цвет')}>${INKS.map((ink, i) => html`<button type="button" class="sketch2d-ink" style=${`--ink:${ink}`}
         aria-label=${INK_NAMES[i]} title=${`${INK_NAMES[i]} (${i + 1})`} aria-pressed=${String(!rubber && color === i)} @click=${() => pick({ color: i, rubber: false })}></button>`)}</div>
-      <span class="sh-seg" role="group" aria-label="Рисовать или стирать">
-        <button type="button" aria-pressed=${String(!rubber)} @click=${() => pick({ rubber: false })}>Рисовать</button>
-        <button type="button" aria-pressed=${String(rubber)} title=${gm ? 'Стирает любую линию (X)' : 'Стирает ваши линии (X)'} @click=${() => pick({ rubber: true })}>Ластик</button>
+      <span class="sh-seg" role="group" aria-label=${t('Рисовать или стирать')}>
+        <button type="button" aria-pressed=${String(!rubber)} @click=${() => pick({ rubber: false })}>${t('Рисовать')}</button>
+        <button type="button" aria-pressed=${String(rubber)} title=${gm ? t('Стирает любую линию (X)') : t('Стирает ваши линии (X)')} @click=${() => pick({ rubber: true })}>${t('Ластик')}</button>
       </span>
       ${asking
-        ? html`<button type="button" class="sh-btn sketch2d-yes" @click=${() => void clear()}>Точно стереть</button><button type="button" class="sh-btn" @click=${() => { asking = false; refresh(); }}>Не надо</button>`
-        : html`<button type="button" class="sh-btn" ?disabled=${!some} title=${gm ? 'Все линии на карте, и линии игроков' : 'Все линии, которые нарисовали вы'} @click=${() => { asking = true; refresh(); }}>${gm ? 'Стереть всё' : 'Стереть моё'}</button>`}
-      ${gm && !store.campaign().policy.playerDraw ? html`<span class="mut sm">Игроки рисовать не могут: «Игроки» → «Что можно игрокам»</span>` : nothing}`;
+        ? html`<button type="button" class="sh-btn sketch2d-yes" @click=${() => void clear()}>${t('Точно стереть')}</button><button type="button" class="sh-btn" @click=${() => { asking = false; refresh(); }}>${t('Не надо')}</button>`
+        : html`<button type="button" class="sh-btn" ?disabled=${!some} title=${gm ? t('Все линии на карте, и линии игроков') : t('Все линии, которые нарисовали вы')} @click=${() => { asking = true; refresh(); }}>${gm ? t('Стереть всё') : t('Стереть моё')}</button>`}
+      ${gm && !store.campaign().policy.playerDraw ? html`<span class="mut sm">${t('Игроки рисовать не могут: «Игроки» → «Что можно игрокам»')}</span>` : nothing}`;
   };
 
   let row: (() => void) | null = null;
   const follow = (): void => {
     if (allowed() === (row !== null)) return refresh();
-    if (row === null) row = table.hudButtons.addTool({ id: MODE, label: 'Карандаш', key: 'P', icon: 'pencil', active: on, toggle, options });
+    if (row === null) row = table.hudButtons.addTool({ id: MODE, label: t('Карандаш'), key: 'P', icon: 'pencil', active: on, toggle, options });
     else {
       ctx.input.leave(MODE);
       row();

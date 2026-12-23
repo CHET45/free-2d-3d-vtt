@@ -20,10 +20,11 @@ import { errorText, refusalText } from '../../../ui/errors.ts';
 import type { Tpl } from '../../../ui/view.ts';
 import { controlBlock } from '../../control.ts';
 import { PLAYER_HAND_MODE } from '../../hand.ts';
+import { t } from '../../../../../shared/i18n.ts';
 
-const NOTHING = 'Ничего';
+const NOTHING = t('Ничего');
 
-const price = (n: number) => `${n} ПЭ`;
+const price = (n: number) => t`${n} ПЭ`;
 
 export interface MadeLayer {
   /** The block of the object card for `id`: what this player may do with it (control.ts); nothing when nothing. */
@@ -84,10 +85,10 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
     const row = (it: CatalogItem) => {
       const cost = paid === null ? 0 : it.price + (p.does.pay?.extra ?? 0) + (p.reaction ? REACTION_EXTRA : 0);
       const why = paid === null ? ''
-        : paid.counter === null ? 'на листе нет счётчика, с которого платить'
-        : cost > paid.counter.cur ? `не хватает: нужно ${paid.unit(cost)}, есть ${paid.counter.cur}` : '';
+        : paid.counter === null ? t('на листе нет счётчика, с которого платить')
+        : cost > paid.counter.cur ? t`не хватает: нужно ${paid.unit(cost)}, есть ${paid.counter.cur}` : '';
       const big = paid !== null && it.extra > 0 ? ` · ${it.size}, +${it.extra}` : '';
-      const dc = !check || it.dc === null ? '' : p.noCheck ? 'без броска' : `Сл ${it.dc}`;
+      const dc = !check || it.dc === null ? '' : p.noCheck ? t('без броска') : t`Сл ${it.dc}`;
       const tail = [paid === null ? '' : `${paid.unit(cost)}${big}`, dc].filter((x) => x !== '').join(' · ');
       return html`<button class="made-item" type="button" ?disabled=${why !== ''} title=${why || it.note}
         data-item=${it.id} @click=${() => close(it)}>
@@ -96,21 +97,21 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
       </button>`;
     };
     const pool = paid?.counter ?? null;
-    return html`<section class="panel made-picker" role="dialog" aria-label=${`${p.title}: что достать`}>
+    return html`<section class="panel made-picker" role="dialog" aria-label=${t`${p.title}: что достать`}>
       <div class="made-head">
         <b class="made-title">${p.title}</b>
-        <button class="icon-btn small" type="button" aria-label="Закрыть" title="Закрыть" @click=${() => close(null)}>×</button>
+        <button class="icon-btn small" type="button" aria-label=${t('Закрыть')} title=${t('Закрыть')} @click=${() => close(null)}>×</button>
       </div>
       ${paid === null ? nothing : html`<p class="made-line">
-        ${pool === null ? 'ПЭ —' : `${paid.unit(0).replace(/^0 /, '')} ${pool.max === null ? pool.cur : `${pool.cur}/${pool.max}`}`}
+        ${pool === null ? t('ПЭ —') : `${paid.unit(0).replace(/^0 /, '')} ${pool.max === null ? pool.cur : `${pool.cur}/${pool.max}`}`}
       </p>
       <label class="made-reaction"><input type="checkbox" .checked=${p.reaction}
-        @change=${(e: Event) => { p.reaction = (e.target as HTMLInputElement).checked; paint(); }}> Реакцией (+${paid.unit(REACTION_EXTRA)})</label>`}
-      ${!check ? nothing : html`<label class="made-reaction" title="Работа с источниками, от 30 минут до нескольких часов: без проверки и без дефектов"><input type="checkbox" .checked=${p.noCheck}
-        @change=${(e: Event) => { p.noCheck = (e.target as HTMLInputElement).checked; paint(); }}> Без броска: время и источники</label>`}
+        @change=${(e: Event) => { p.reaction = (e.target as HTMLInputElement).checked; paint(); }}> ${t`Реакцией (+${paid.unit(REACTION_EXTRA)})`}</label>`}
+      ${!check ? nothing : html`<label class="made-reaction" title=${t('Работа с источниками, от 30 минут до нескольких часов: без проверки и без дефектов')}><input type="checkbox" .checked=${p.noCheck}
+        @change=${(e: Event) => { p.noCheck = (e.target as HTMLInputElement).checked; paint(); }}> ${t('Без броска: время и источники')}</label>`}
       <div class="made-list">
-        ${p.items.length === 0 ? html`<p class="made-line">${paid === null ? 'В списке пока ничего нет.' : 'В каталоге пока ничего нет.'}</p>` : nothing}
-        ${groups.map((g) => html`<div class="made-group"><span class="made-group-name">${g.group}</span>${g.items.map(row)}</div>`)}
+        ${p.items.length === 0 ? html`<p class="made-line">${paid === null ? t('В списке пока ничего нет.') : t('В каталоге пока ничего нет.')}</p>` : nothing}
+        ${groups.map((g) => html`<div class="made-group"><span class="made-group-name">${t(g.group)}</span>${g.items.map(row)}</div>`)}
       </div>
       <button class="btn made-nothing" type="button" @click=${() => close(null)}>${NOTHING}</button>
     </section>`;
@@ -149,7 +150,7 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
     return catalog(does.from.list).then((items) => new Promise<((aim: AimData) => Promise<boolean>) | null>((resolve) => {
       if (items === null || dead) return resolve(null);
       const p: Picking = {
-        caster: token, char, title: legacy ? 'Созидание' : ab.name, does, items, reaction: false, noCheck: false,
+        caster: token, char, title: legacy ? t('Созидание') : ab.name, does, items, reaction: false, noCheck: false,
         done: (item) => {
           if (item === null) return resolve(null);
           const paid = does.pay !== undefined;
@@ -169,7 +170,7 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
             }
             const counters = store.countersOf({ char, token });
             const unit = payer(p, counters)?.unit ?? price;
-            table.toast(paid ? `Создано: «${item.name}», −${unit(res.price)}` : aim.point === null ? `В руке: «${item.name}»` : `На столе: «${item.name}»`);
+            table.toast(paid ? t`Создано: «${item.name}», −${unit(res.price)}` : aim.point === null ? t`В руке: «${item.name}»` : t`На столе: «${item.name}»`);
             return true;
           });
         },
@@ -189,9 +190,9 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
       const stash = made?.item !== undefined;
       return controlBlock(table, id, {
         line: made === undefined ? undefined
-          : html`<span class="made-card-line">${stash ? 'Из тайника техники' : made.cost > 0 ? `Создано Созиданием · ${price(made.cost)}` : 'Достано способностью'}</span>`,
-        dismissLabel: made === undefined ? undefined : stash ? 'Спрятать' : 'Развеять',
-        dismissTitle: stash ? 'Вернуть в тайник техники; лист не меняется' : undefined,
+          : html`<span class="made-card-line">${stash ? t('Из тайника техники') : made.cost > 0 ? t`Создано Созиданием · ${price(made.cost)}` : t('Достано способностью')}</span>`,
+        dismissLabel: made === undefined ? undefined : stash ? t('Спрятать') : t('Развеять'),
+        dismissTitle: stash ? t('Вернуть в тайник техники; лист не меняется') : undefined,
         dismissed: () => layer.select(null),
       });
     },

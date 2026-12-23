@@ -35,7 +35,7 @@ export interface RollChar {
 }
 
 /** The stats in the genitive, as a check and a save name them («Проверка Силы»); the six of D&D in their order. */
-export const STAT_OF: readonly string[] = ['Силы', 'Ловкости', 'Телосложения', 'Интеллекта', 'Мудрости', 'Харизмы'];
+export const STAT_OF: readonly string[] = [t('Силы'), t('Ловкости'), t('Телосложения'), t('Интеллекта'), t('Мудрости'), t('Харизмы')];
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `-${-n}` : '');
 
@@ -70,17 +70,17 @@ const d20Spec = (c: RollChar, mod: number, label: string, from: RollFrom): RollS
 /** A row of the sheet by its roll ref (`stat.N`, `save.N`, `skill.<id>`, `custom.<id>`, `init`, `ce`); null for none. */
 export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec | null {
   const k = c.calc;
-  if (ref === 'init') return d20Spec(c, k.initiative.value, 'Инициатива', { kind: 'init', ref: '' });
+  if (ref === 'init') return d20Spec(c, k.initiative.value, t('Инициатива'), { kind: 'init', ref: '' });
   if (ref === 'ce') return d20Spec(c, k.ceAttack.value, magic.attack, { kind: 'attack', ref: 'ce' });
   const stat = /^(stat|save)\.([0-5])$/.exec(ref);
   if (stat) {
     const i = Number(stat[2]);
     if (stat[1] === 'stat') {
       const mod = k.mods[i];
-      return mod === undefined ? null : d20Spec(c, mod, `Проверка ${STAT_OF[i]}`, { kind: 'ability', ref: String(i) });
+      return mod === undefined ? null : d20Spec(c, mod, t`Проверка ${STAT_OF[i]}`, { kind: 'ability', ref: String(i) });
     }
     const save = k.saves[i];
-    return save ? d20Spec(c, save.value, `Спасбросок ${STAT_OF[i]}`, { kind: 'save', ref: String(i) }) : null;
+    return save ? d20Spec(c, save.value, t`Спасбросок ${STAT_OF[i]}`, { kind: 'save', ref: String(i) }) : null;
   }
   if (ref.startsWith('skill.')) {
     const id = ref.slice(6);
@@ -106,7 +106,7 @@ export function attackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpe
     return hit ? d20Spec(c, hit.value, a.name, { kind: 'attack', ref: id }) : null;
   }
   const formula = damageFormula(a.damage);
-  return formula ? { kind: 'formula', formula, label: `${a.name}, урон`, from: { kind: 'damage', ref: id }, char: c.id } : null;
+  return formula ? { kind: 'formula', formula, label: t`${a.name}, урон`, from: { kind: 'damage', ref: id }, char: c.id } : null;
 }
 
 /**
@@ -123,7 +123,7 @@ function itemAttackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpec |
     return d20Spec(c, mod, item.name, { kind: 'attack', ref });
   }
   const formula = damageFormula(at.damage);
-  return formula ? { kind: 'formula', formula, label: `${item.name}, урон`, from: { kind: 'damage', ref }, char: c.id } : null;
+  return formula ? { kind: 'formula', formula, label: t`${item.name}, урон`, from: { kind: 'damage', ref }, char: c.id } : null;
 }
 
 /**
@@ -182,8 +182,8 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
   else if (c && attack !== undefined) hit = attackRoll(c, attack, 'hit');
   if (hit && isLong(roll, distance)) {
     const formula = hit.kind === 'd20' ? d20(hit.mod, 'dis') : disadvantaged(hit.formula);
-    out.push({ kind: 'formula', formula, label: label('попадание, дальняя дистанция'), from: hit.from, char: hit.char });
-  } else if (hit) out.push({ ...hit, label: label('попадание') });
+    out.push({ kind: 'formula', formula, label: label(t('попадание, дальняя дистанция')), from: hit.from, char: hit.char });
+  } else if (hit) out.push({ ...hit, label: label(t('попадание')) });
   let damage: string | null = null;
   if (roll.damage !== undefined) damage = roll.damage;
   else if (c && attack !== undefined) {
@@ -192,7 +192,7 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
   }
   if (damage !== null) {
     const steps = roll.doubles !== undefined && level !== null && level > 1 ? Math.min(Math.floor(level) - 1, 5) : 0;
-    out.push({ kind: 'formula', formula: timesDice(damage, 2 ** steps), label: label('урон'), from: { kind: 'damage', ref: card.id }, char });
+    out.push({ kind: 'formula', formula: timesDice(damage, 2 ** steps), label: label(t('урон')), from: { kind: 'damage', ref: card.id }, char });
   }
   return out;
 }
@@ -218,8 +218,8 @@ export const readVis = (raw: string | null): RollVis => (raw === 'gm' || raw ===
 /** The mark of a visibility on the label and in the journal, by who rolled; '' for «Все» (the mockup's data-v). */
 export function visLabel(vis: RollVis, role: 'gm' | 'player'): string {
   if (vis === 'all') return '';
-  if (vis === 'me') return 'только себе';
-  return role === 'gm' ? 'скрыто от игроков' : 'только ведущему';
+  if (vis === 'me') return t('только себе');
+  return role === 'gm' ? t('скрыто от игроков') : t('только ведущему');
 }
 
 const total = (n: number): string => (n < 0 ? `−${-n}` : String(n));
@@ -234,7 +234,7 @@ export function isCriticalHit(e: RollEvent): boolean {
 
 /** The label over the bottom panel (the mockup's rollOut): «Илья Дружинин: Восприятие 17 · только ведущему». */
 export function rollToast(e: RollEvent): string {
-  const who = e.char?.name ?? (e.role === 'gm' ? 'Ведущий' : e.by);
+  const who = e.char?.name ?? (e.role === 'gm' ? t('Ведущий') : e.by);
   const mark = visLabel(e.vis, e.role);
-  return `${who}: ${e.label || e.formula} ${total(e.total)}${mark ? ` · ${mark}` : ''}${isCriticalHit(e) ? ' · Критическое попадание' : ''}`;
+  return `${who}: ${e.label || e.formula} ${total(e.total)}${mark ? ` · ${mark}` : ''}${isCriticalHit(e) ? t(' · Критическое попадание') : ''}`;
 }

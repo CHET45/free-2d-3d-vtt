@@ -68,6 +68,8 @@ test('the counter of cursed energy is the one with its resource id, else the one
   const marked = { ...ce, id: 'mana', name: 'Мана', resource: CE_RESOURCE };
   assert.equal(energyCounter([ce])?.id, 'proklyataya-energiya');
   assert.equal(energyCounter([{ ...ce, name: 'ПЭ (запас)' }])?.id, 'proklyataya-energiya');
+  for (const name of ['Cursed energy', 'CE']) assert.equal(energyCounter([{ ...ce, name }])?.id, 'proklyataya-energiya', name);
+  assert.equal(energyCounter([{ ...ce, name: 'Ceremony' }]), null);
   assert.equal(energyCounter([named, marked])?.id, 'mana', 'the id wins over a name');
   assert.equal(energyCounter([{ ...named, resource: 'other' }]), null, 'a counter for another resource is never read by its name');
   assert.equal(energyCounter([{ ...ce, name: 'Патроны' }]), null);

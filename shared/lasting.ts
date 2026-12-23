@@ -5,6 +5,7 @@
 
 import type { CalcNum, CalcPart } from './sheet-calc.ts';
 import { HIDDEN_FEATURE } from './sheet-calc.ts';
+import { t } from './i18n.ts';
 
 /** A duration in rounds: `left` of `of` rounds of the table, counting the round now; null: until taken off. */
 export type Rounds = { left: number; of: number } | null;
@@ -59,13 +60,13 @@ export function startRound(now: number, r: Rounds): number | null {
 /** «ещё 2 р.» (the round now counted), «последний раунд», «пока не снимут». */
 export function roundsLeft(r: Rounds): string {
   if (r === null) return UNTIL_REMOVED;
-  return r.left <= 1 ? 'последний раунд' : `ещё ${r.left} р.`;
+  return r.left <= 1 ? t('последний раунд') : t`ещё ${r.left} р.`;
 }
 
 /** What the addend needs of an effect as a viewer got it: its source's name (null: not to be named), its addend, its end. */
 export interface DefenseSource { name: string | null; defense?: number | 'ce'; ends: Rounds }
 
-const UNTIL_REMOVED = 'пока не снимут';
+const UNTIL_REMOVED = t('пока не снимут');
 
 /**
  * Защита with the addends of lasting effects on top of what the server computed (`base`, its value the override when one

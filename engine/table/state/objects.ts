@@ -6,6 +6,7 @@ import { byOf, hpOf, roundsOf } from '../../../shared/objects/traits/read.ts';
 import type { Traited } from '../../../shared/objects/traits/read.ts';
 import type { ObjectGm, ObjectPublic, ObjectView } from '../../../shared/view.ts';
 import type { TableStore } from './store.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export type RowKind = 'placed' | 'zone' | 'thing' | 'wall' | 'floor';
 export interface ObjectRow {
@@ -85,14 +86,14 @@ export function objectRows(s: TableStore, pieces: ReadonlyArray<RowPiece>): Obje
 
 /** '' for wear 0, «Повреждено», «Сильно повреждено»; «Разрушено» when destroyed. */
 export function wearText(wear: 0 | 1 | 2, destroyed: boolean): string {
-  if (destroyed) return 'Разрушено';
-  return wear === 0 ? '' : wear === 1 ? 'Повреждено' : 'Сильно повреждено';
+  if (destroyed) return t('Разрушено');
+  return wear === 0 ? '' : wear === 1 ? t('Повреждено') : t('Сильно повреждено');
 }
 
 /** '' for no counter, «осталось раундов: 2». */
 export function roundsText(o: Traited): string {
   const r = roundsOf(o);
-  return r ? `осталось раундов: ${r.left}` : '';
+  return r ? t`осталось раундов: ${r.left}` : '';
 }
 
 /**
@@ -127,7 +128,7 @@ export function cardOf(s: TableStore, id: Id, piece?: { name: string; note: stri
     kind: zone ? 'zone' : 'object',
     note: o.note,
     state: wearText(o.wear, o.wreck !== null),
-    by: zone && byOf(o) !== '' ? `от: ${byOf(o)}` : '',
+    by: zone && byOf(o) !== '' ? t`от: ${byOf(o)}` : '',
     rounds: zone ? roundsText(o) : '',
     inside: insideOf(o),
     ...(o.traits?.picture?.card ? { picture: o.traits.picture.card } : {}),

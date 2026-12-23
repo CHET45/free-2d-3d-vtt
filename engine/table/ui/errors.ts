@@ -1,7 +1,7 @@
 // A refusal as a sentence of the page's language. The request texts start in lower case: they follow «Не сохранено: » or
 // «Не получилось: » in a toast.
 
-import { t } from '../../../shared/i18n.ts';
+import { heard, t } from '../../../shared/i18n.ts';
 
 /** The refusal of an act, as a whole sentence for hints and toasts. */
 export const ACT = t('Сейчас ваш персонаж не может действовать');
@@ -35,7 +35,7 @@ const BUSY = t('Сервер занят другими загрузками — 
 const UPLOAD: Record<string, string> = {
   read: t('Не удалось прочитать картинку. Подойдут PNG, JPG или WebP.'),
   policy: t('Загрузку отключил ведущий.'),
-  limit: TOO_BIG,
+  limit: t('Сервер больше не берёт файлы: запас на этот вечер вышел или в кампании их слишком много. Скажите ведущему.'),
   'too-big': TOO_BIG,
   length: TOO_BIG,
   type: NOT_TAKEN,
@@ -53,11 +53,11 @@ const lookup = (table: Record<string, string>, code: string): string | undefined
 export function errorText(res: { code: string; msg?: string }): string {
   const text = lookup(REQUEST, res.code) ?? t('сервер отклонил действие');
   const reason = typeof res.msg === 'string' ? res.msg.trim() : '';
-  return WITH_REASON.has(res.code) && reason ? `${text}: ${t(reason)}` : text;
+  return WITH_REASON.has(res.code) && reason ? `${text}: ${heard(reason)}` : text;
 }
 
 /** What to tell of a refused act: the server's own sentence when it sent one, else the words for its code. */
-export const refusalText = (res: { code: string; msg?: string }): string => (res.msg ? t(res.msg) : errorText(res));
+export const refusalText = (res: { code: string; msg?: string }): string => (res.msg ? heard(res.msg) : errorText(res));
 
 /** For the checks before an upload, the ticket ack and the answer of POST /upload. */
 export function uploadErrorText(code: string): string {

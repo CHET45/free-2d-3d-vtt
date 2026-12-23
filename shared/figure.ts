@@ -8,6 +8,7 @@ import { LIMITS } from './limits.ts';
 import type { AssetId } from './model.ts';
 import { isRigId } from './rig.ts';
 import { mulberry32 } from './rng.ts';
+import { t } from './i18n.ts';
 
 /** Height of a figurine at Look.scale = 1, metres. */
 export const HUMAN_HEIGHT = 1.7;
@@ -76,77 +77,77 @@ function frozen<T>(value: T): T {
 /** The only place where a part id and its label are declared. The first entry of a slot is its default. */
 export const FIGURE_CATALOG = frozen({
   build: [
-    { id: 'medium', name: 'Обычное' },
-    { id: 'slim', name: 'Стройное' },
-    { id: 'athletic', name: 'Спортивное' },
-    { id: 'heavy', name: 'Крупное' },
-    { id: 'petite', name: 'Миниатюрное' },
-    { id: 'hulking', name: 'Громила', creature: true },
+    { id: 'medium', name: t('Обычное') },
+    { id: 'slim', name: t('Стройное') },
+    { id: 'athletic', name: t('Спортивное') },
+    { id: 'heavy', name: t('Крупное') },
+    { id: 'petite', name: t('Миниатюрное') },
+    { id: 'hulking', name: t('Громила'), creature: true },
   ],
   head: [
-    { id: 'round', name: 'Круглая' },
-    { id: 'oval', name: 'Овальная' },
-    { id: 'angular', name: 'Угловатая' },
+    { id: 'round', name: t('Круглая') },
+    { id: 'oval', name: t('Овальная') },
+    { id: 'angular', name: t('Угловатая') },
   ],
   face: [
-    { id: 'dots', name: 'Точки' },
-    { id: 'calm', name: 'Спокойное' },
-    { id: 'wide', name: 'Большие глаза' },
-    { id: 'none', name: 'Без лица', creature: true },
-    { id: 'one', name: 'Один глаз', creature: true },
+    { id: 'dots', name: t('Точки') },
+    { id: 'calm', name: t('Спокойное') },
+    { id: 'wide', name: t('Большие глаза') },
+    { id: 'none', name: t('Без лица'), creature: true },
+    { id: 'one', name: t('Один глаз'), creature: true },
   ],
   hair: [
-    { id: 'short', name: 'Короткие' },
-    { id: 'none', name: 'Без волос' },
-    { id: 'spiky', name: 'Шипы' },
-    { id: 'bob', name: 'Каре' },
-    { id: 'long', name: 'Длинные' },
-    { id: 'ponytail', name: 'Хвост' },
-    { id: 'bun', name: 'Пучок' },
+    { id: 'short', name: t('Короткие') },
+    { id: 'none', name: t('Без волос') },
+    { id: 'spiky', name: t('Шипы') },
+    { id: 'bob', name: t('Каре') },
+    { id: 'long', name: t('Длинные') },
+    { id: 'ponytail', name: t('Хвост') },
+    { id: 'bun', name: t('Пучок') },
   ],
   headwear: [
-    { id: 'none', name: 'Нет' },
-    { id: 'cap', name: 'Кепка' },
-    { id: 'hood', name: 'Капюшон' },
-    { id: 'horns', name: 'Рога', creature: true },
+    { id: 'none', name: t('Нет') },
+    { id: 'cap', name: t('Кепка') },
+    { id: 'hood', name: t('Капюшон') },
+    { id: 'horns', name: t('Рога'), creature: true },
   ],
   facewear: [
-    { id: 'none', name: 'Нет' },
-    { id: 'glasses', name: 'Очки' },
-    { id: 'blindfold', name: 'Повязка на глаза' },
-    { id: 'mask', name: 'Маска' },
+    { id: 'none', name: t('Нет') },
+    { id: 'glasses', name: t('Очки') },
+    { id: 'blindfold', name: t('Повязка на глаза') },
+    { id: 'mask', name: t('Маска') },
   ],
   top: [
-    { id: 'tshirt', name: 'Футболка' },
-    { id: 'uniform', name: 'Форма с воротником' },
-    { id: 'jacket', name: 'Куртка' },
-    { id: 'coat', name: 'Пальто' },
-    { id: 'robe', name: 'Роба' },
-    { id: 'armor', name: 'Доспех' },
+    { id: 'tshirt', name: t('Футболка') },
+    { id: 'uniform', name: t('Форма с воротником') },
+    { id: 'jacket', name: t('Куртка') },
+    { id: 'coat', name: t('Пальто') },
+    { id: 'robe', name: t('Роба') },
+    { id: 'armor', name: t('Доспех') },
   ],
   bottom: [
-    { id: 'trousers', name: 'Брюки' },
-    { id: 'wide', name: 'Широкие штаны' },
-    { id: 'shorts', name: 'Шорты' },
-    { id: 'skirt', name: 'Юбка' },
+    { id: 'trousers', name: t('Брюки') },
+    { id: 'wide', name: t('Широкие штаны') },
+    { id: 'shorts', name: t('Шорты') },
+    { id: 'skirt', name: t('Юбка') },
   ],
   back: [
-    { id: 'none', name: 'Нет' },
-    { id: 'cape', name: 'Плащ' },
-    { id: 'backpack', name: 'Рюкзак' },
+    { id: 'none', name: t('Нет') },
+    { id: 'cape', name: t('Плащ') },
+    { id: 'backpack', name: t('Рюкзак') },
   ],
   held: [
-    { id: 'none', name: 'Пусто' },
-    { id: 'sword', name: 'Меч' },
-    { id: 'katana', name: 'Катана' },
-    { id: 'spear', name: 'Копьё' },
-    { id: 'staff', name: 'Посох' },
-    { id: 'shield', name: 'Щит' },
-    { id: 'orb', name: 'Сфера' },
+    { id: 'none', name: t('Пусто') },
+    { id: 'sword', name: t('Меч') },
+    { id: 'katana', name: t('Катана') },
+    { id: 'spear', name: t('Копьё') },
+    { id: 'staff', name: t('Посох') },
+    { id: 'shield', name: t('Щит') },
+    { id: 'orb', name: t('Сфера') },
   ],
   extra: [
-    { id: 'scarf', name: 'Шарф' },
-    { id: 'tail', name: 'Звериный хвост', creature: true },
+    { id: 'scarf', name: t('Шарф') },
+    { id: 'tail', name: t('Звериный хвост'), creature: true },
   ],
 } as const satisfies Record<CatalogKey, readonly PartInfo[]>);
 
@@ -173,18 +174,18 @@ export interface FigureSpec {
 }
 
 export const SLOT_NAMES: Readonly<Record<FigureSlot | 'extras', string>> = frozen({
-  build: 'Телосложение',
-  head: 'Голова',
-  face: 'Лицо',
-  hair: 'Причёска',
-  headwear: 'Головной убор',
-  facewear: 'На лице',
-  top: 'Верх',
-  bottom: 'Низ',
-  back: 'На спине',
-  held: 'В правой руке',
-  offhand: 'В левой руке',
-  extras: 'Дополнительно',
+  build: t('Сложение'),
+  head: t('Голова'),
+  face: t('Лицо'),
+  hair: t('Причёска'),
+  headwear: t('Головной убор'),
+  facewear: t('На лице'),
+  top: t('Верх'),
+  bottom: t('Низ'),
+  back: t('На спине'),
+  held: t('В правой руке'),
+  offhand: t('В левой руке'),
+  extras: t('Дополнительно'),
 });
 
 const NATURAL_SKIN = ['#f6d7c3', '#eec1a2', '#d9a37e', '#b97c56', '#8d5a3b', '#5c3a26'];
@@ -194,11 +195,11 @@ const CLOTH_SWATCHES = ['#1f2430', '#39404d', '#6b7280', '#e7e3da', '#7a2e2e', '
 
 /** The editor also has a free colour picker; the swatches are the quick choices and what random figures wear. */
 export const COLOR_KEYS: ReadonlyArray<{ id: ColorKey; name: string; swatches: readonly string[] }> = frozen([
-  { id: 'skin', name: 'Кожа', swatches: [...NATURAL_SKIN, ...UNNATURAL_SKIN] },
-  { id: 'hair', name: 'Волосы', swatches: [...HAIR_SWATCHES] },
-  { id: 'top', name: 'Верх', swatches: [...CLOTH_SWATCHES] },
-  { id: 'bottom', name: 'Низ', swatches: [...CLOTH_SWATCHES] },
-  { id: 'accent', name: 'Акцент', swatches: [...CLOTH_SWATCHES] },
+  { id: 'skin', name: t('Кожа'), swatches: [...NATURAL_SKIN, ...UNNATURAL_SKIN] },
+  { id: 'hair', name: t('Волосы'), swatches: [...HAIR_SWATCHES] },
+  { id: 'top', name: t('Верх'), swatches: [...CLOTH_SWATCHES] },
+  { id: 'bottom', name: t('Низ'), swatches: [...CLOTH_SWATCHES] },
+  { id: 'accent', name: t('Акцент'), swatches: [...CLOTH_SWATCHES] },
 ]);
 
 const KINDS: readonly LookKind[] = ['figure', 'standee', 'model', 'rig'];
@@ -213,18 +214,18 @@ const [SCALE_MIN, SCALE_MAX] = LIMITS.scale;
 
 /** What the error about an unknown id calls what the slot holds. */
 const UNKNOWN_PART: Readonly<Record<FigureSlot | 'extras', string>> = {
-  build: 'неизвестное телосложение',
-  head: 'неизвестная форма головы',
-  face: 'неизвестное лицо',
-  hair: 'неизвестная причёска',
-  headwear: 'неизвестный головной убор',
-  facewear: 'неизвестный предмет на лице',
-  top: 'неизвестный верх',
-  bottom: 'неизвестный низ',
-  back: 'неизвестный предмет на спине',
-  held: 'неизвестный предмет в правой руке',
-  offhand: 'неизвестный предмет в левой руке',
-  extras: 'неизвестное дополнение',
+  build: t('неизвестное телосложение'),
+  head: t('неизвестная форма головы'),
+  face: t('неизвестное лицо'),
+  hair: t('неизвестная причёска'),
+  headwear: t('неизвестный головной убор'),
+  facewear: t('неизвестный предмет на лице'),
+  top: t('неизвестный верх'),
+  bottom: t('неизвестный низ'),
+  back: t('неизвестный предмет на спине'),
+  held: t('неизвестный предмет в правой руке'),
+  offhand: t('неизвестный предмет в левой руке'),
+  extras: t('неизвестное дополнение'),
 };
 
 /** The member of `list` that equals `v`: the list's own value, so a negative zero comes back as a plain one. */
@@ -303,7 +304,7 @@ function nearest(v: string, list: readonly PartInfo[]): string {
   return best;
 }
 
-const extrasWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'дополнения' : 'дополнений');
+const extrasWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'дополнения' : 'дополнений'); // lang: as is
 
 // ── Figures ──────────────────────────────────────────────────────────────────
 
@@ -333,7 +334,7 @@ export function defaultFigure(color?: string): FigureSpec {
  */
 export function validateFigure(raw: unknown, path: string, out: Issue[]): FigureSpec | null {
   if (!isPlainObject(raw)) {
-    out.push({ path, code: 'type', msg: 'ожидался объект с частями фигуры или null', level: 'error' });
+    out.push({ path, code: 'type', msg: t('ожидался объект с частями фигуры или null'), level: 'error' });
     return null;
   }
   let ok = true;
@@ -343,14 +344,14 @@ export function validateFigure(raw: unknown, path: string, out: Issue[]): Figure
   };
 
   for (const key of Object.keys(raw)) {
-    if (!FIGURE_KEYS.includes(key)) bad(at(path, key), 'unknown-key', 'неизвестное поле фигуры', FIGURE_KEYS.join(', '));
+    if (!FIGURE_KEYS.includes(key)) bad(at(path, key), 'unknown-key', t('неизвестное поле фигуры'), FIGURE_KEYS.join(', '));
   }
 
   /** Pushes why `v` names no part of the slot. */
   const wrongPart = (v: unknown, slot: FigureSlot | 'extras', where: string): void => {
     const list = listOf(slot);
-    if (typeof v !== 'string') bad(where, 'type', 'ожидался идентификатор части: строка', list.map((p) => p.id).join(', '));
-    else bad(where, 'ref', `${UNKNOWN_PART[slot]} ${quoted(v)}`, `возможно, ${quoted(nearest(v, list))}`);
+    if (typeof v !== 'string') bad(where, 'type', t('ожидался идентификатор части: строка'), list.map((p) => p.id).join(', '));
+    else bad(where, 'ref', `${UNKNOWN_PART[slot]} ${quoted(v)}`, t`возможно, ${quoted(nearest(v, list))}`);
   };
 
   const part = <S extends FigureSlot>(slot: S): FigureSpec[S] => {
@@ -368,16 +369,16 @@ export function validateFigure(raw: unknown, path: string, out: Issue[]): Figure
     if (v === undefined) return list;
     const where = at(path, 'extras');
     if (!Array.isArray(v)) {
-      bad(where, 'type', 'ожидался список дополнений');
+      bad(where, 'type', t('ожидался список дополнений'));
       return list;
     }
     v.forEach((item: unknown, i) => {
       const id = knownExtra(item);
       if (id === undefined) wrongPart(item, 'extras', at(where, String(i)));
-      else if (list.includes(id)) bad(at(where, String(i)), 'invariant', `дополнение ${quoted(id)} уже выбрано`);
+      else if (list.includes(id)) bad(at(where, String(i)), 'invariant', t`дополнение ${quoted(id)} уже выбрано`);
       else list.push(id);
     });
-    if (v.length > MAX_EXTRAS) bad(where, 'count', `не больше ${MAX_EXTRAS} ${extrasWord(MAX_EXTRAS)}, а здесь ${v.length}`);
+    if (v.length > MAX_EXTRAS) bad(where, 'count', t`не больше ${MAX_EXTRAS} ${extrasWord(MAX_EXTRAS)}, а здесь ${v.length}`);
     return list;
   };
 
@@ -387,11 +388,11 @@ export function validateFigure(raw: unknown, path: string, out: Issue[]): Figure
     if (v === undefined) return result;
     const where = at(path, 'colors');
     if (!isPlainObject(v)) {
-      bad(where, 'type', `ожидался объект с цветами: ${COLOR_ORDER.join(', ')}`);
+      bad(where, 'type', t`ожидался объект с цветами: ${COLOR_ORDER.join(', ')}`);
       return result;
     }
     for (const key of Object.keys(v)) {
-      if (!(COLOR_ORDER as readonly string[]).includes(key)) bad(at(where, key), 'unknown-key', 'неизвестный цвет фигуры', COLOR_ORDER.join(', '));
+      if (!(COLOR_ORDER as readonly string[]).includes(key)) bad(at(where, key), 'unknown-key', t('неизвестный цвет фигуры'), COLOR_ORDER.join(', '));
     }
     for (const key of COLOR_ORDER) {
       if (v[key] === undefined) continue;
@@ -558,7 +559,7 @@ export function figureKey(spec: FigureSpec): string {
  */
 export function validateLook(raw: unknown, path: string, out: Issue[]): Look | null {
   if (!isPlainObject(raw)) {
-    out.push({ path, code: 'type', msg: 'ожидался объект с обликом', level: 'error' });
+    out.push({ path, code: 'type', msg: t('ожидался объект с обликом'), level: 'error' });
     return null;
   }
   let ok = true;
@@ -568,11 +569,11 @@ export function validateLook(raw: unknown, path: string, out: Issue[]): Look | n
   };
 
   for (const key of Object.keys(raw)) {
-    if (!LOOK_KEYS.includes(key)) bad(at(path, key), 'unknown-key', 'неизвестное поле облика', LOOK_KEYS.join(', '));
+    if (!LOOK_KEYS.includes(key)) bad(at(path, key), 'unknown-key', t('неизвестное поле облика'), LOOK_KEYS.join(', '));
   }
 
   const kind = raw.kind === undefined ? 'standee' : oneOf(KINDS, raw.kind);
-  if (kind === undefined) bad(at(path, 'kind'), 'format', 'неизвестный вид фигурки', KINDS.join(', '));
+  if (kind === undefined) bad(at(path, 'kind'), 'format', t('неизвестный вид фигурки'), KINDS.join(', '));
 
   let color = DEFAULT_COLOR;
   if (raw.color !== undefined) {
@@ -584,7 +585,7 @@ export function validateLook(raw: unknown, path: string, out: Issue[]): Look | n
   let scale = 1;
   if (raw.scale !== undefined) {
     if (typeof raw.scale === 'number' && raw.scale >= SCALE_MIN && raw.scale <= SCALE_MAX) scale = round(raw.scale, 2);
-    else bad(at(path, 'scale'), 'range', `масштаб от ${comma(SCALE_MIN)} до ${comma(SCALE_MAX)}`);
+    else bad(at(path, 'scale'), 'range', t`масштаб от ${comma(SCALE_MIN)} до ${comma(SCALE_MAX)}`);
   }
 
   let figure: FigureSpec | null = null;
@@ -610,23 +611,23 @@ export function validateLook(raw: unknown, path: string, out: Issue[]): Look | n
     const where = at(path, 'standee');
     const s = raw.standee;
     if (!isPlainObject(s)) {
-      bad(where, 'format', 'ожидался объект { frame, focus } или null');
+      bad(where, 'format', t('ожидался объект { frame, focus } или null'));
     } else {
       standee = { frame: 'auto', focus: [0.5, 0.25] };
       for (const key of Object.keys(s)) {
-        if (!STANDEE_KEYS.includes(key)) bad(at(where, key), 'unknown-key', 'неизвестное поле рамки', STANDEE_KEYS.join(', '));
+        if (!STANDEE_KEYS.includes(key)) bad(at(where, key), 'unknown-key', t('неизвестное поле рамки'), STANDEE_KEYS.join(', '));
       }
       if (s.frame !== undefined) {
         const frame = oneOf(FRAMES, s.frame);
-        if (frame === undefined) bad(at(where, 'frame'), 'format', 'неизвестная рамка картинки', FRAMES.join(', '));
+        if (frame === undefined) bad(at(where, 'frame'), 'format', t('неизвестная рамка картинки'), FRAMES.join(', '));
         else standee.frame = frame;
       }
       if (s.focus !== undefined) {
         const f: unknown = s.focus;
         if (!Array.isArray(f) || f.length !== 2 || !f.every((n) => typeof n === 'number' && Number.isFinite(n))) {
-          bad(at(where, 'focus'), 'format', 'ожидались две доли: [слева, сверху]');
+          bad(at(where, 'focus'), 'format', t('ожидались две доли: [слева, сверху]'));
         } else if (!f.every((n) => n >= 0 && n <= 1)) {
-          bad(at(where, 'focus'), 'range', 'доли от 0 до 1: [слева, сверху]');
+          bad(at(where, 'focus'), 'range', t('доли от 0 до 1: [слева, сверху]'));
         } else {
           standee.focus = [round(f[0], 3), round(f[1], 3)];
         }
@@ -635,20 +636,20 @@ export function validateLook(raw: unknown, path: string, out: Issue[]): Look | n
   }
 
   const modelYaw = raw.modelYaw === undefined ? 0 : oneOf(YAWS, raw.modelYaw);
-  if (modelYaw === undefined) bad(at(path, 'modelYaw'), 'range', 'поворот модели: 0, 90, 180 или 270', YAWS.join(', '));
+  if (modelYaw === undefined) bad(at(path, 'modelYaw'), 'range', t('поворот модели: 0, 90, 180 или 270'), YAWS.join(', '));
 
   let rig: string | undefined;
   if (raw.rig !== undefined && raw.rig !== null) {
     if (isRigId(raw.rig)) rig = raw.rig;
-    else bad(at(path, 'rig'), 'format', 'имя рига: латинские строчные буквы, цифры, - и _, до 32 знаков');
+    else bad(at(path, 'rig'), 'format', t('имя рига: латинские строчные буквы, цифры, - и _, до 32 знаков'));
   }
 
   if (!ok || kind === undefined || modelYaw === undefined) return null;
   if (kind === 'model' && model === null) {
-    out.push({ path: at(path, 'model'), code: 'missing', msg: 'модель не выбрана: будет показана замена', level: 'warn' });
+    out.push({ path: at(path, 'model'), code: 'missing', msg: t('модель не выбрана: будет показана замена'), level: 'warn' });
   }
   if (kind === 'rig' && rig === undefined) {
-    out.push({ path: at(path, 'rig'), code: 'missing', msg: 'риг не выбран: будет показана замена', level: 'warn' });
+    out.push({ path: at(path, 'rig'), code: 'missing', msg: t('риг не выбран: будет показана замена'), level: 'warn' });
   }
   const look: Look = { kind, color, scale, figure, image, model, standee, modelYaw };
   if (rig !== undefined) look.rig = rig;

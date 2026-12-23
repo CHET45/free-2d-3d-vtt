@@ -59,7 +59,7 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
     shown = round;
     // a snapshot is a page load or a reconnect: no toast for the round it finds
     if (!byDelta || before === null || before === round) return;
-    table.toast(round > before ? `${roundLabel(round)}` : `Назад: ${roundLabel(round).toLowerCase()}`);
+    table.toast(round > before ? `${roundLabel(round)}` : t`Назад: ${roundLabel(round).toLowerCase()}`);
     if (round > before) o.sound?.();
   };
   store.wire.on('snapshot', () => {

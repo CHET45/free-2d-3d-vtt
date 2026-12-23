@@ -6,6 +6,7 @@ import type { Vec3 } from '../../../shared/model.ts';
 import { onFloor } from '../../../shared/surface.ts';
 import { formatDistance } from '../../../shared/units.ts';
 import { layOn } from './math.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Keeps the overlay off the floor it lies on. */
 const LIFT = 0.03;
@@ -117,7 +118,7 @@ export function createMoveMeasure(labelLayer: HTMLElement): MoveMeasure {
         label.style.setProperty('--tk-ink', luminance > LIGHT ? DARK_INK : '#fff');
       }
       lines = [formatDistance(flat)];
-      if (Math.abs(rise) >= RISE_SHOWN) lines.push(`${rise > 0 ? 'выше' : 'ниже'} на ${formatDistance(Math.abs(rise))}`);
+      if (Math.abs(rise) >= RISE_SHOWN) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} на ${formatDistance(Math.abs(rise))}`);
       render();
     },
     hide,
