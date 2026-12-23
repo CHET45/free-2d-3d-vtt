@@ -52,10 +52,10 @@ export interface World extends WorldRead {
   masked(p: Vec3): boolean;
   /** The same for one of very many points asked of once: the answer is not kept. */
   maskedOnce(x: number, z: number): boolean;
-  unseen(a: Actor, p: Vec3): boolean;
+  unseen(a: Actor, p: Vec3, key?: string): boolean;
   walled(): boolean;
   /** What the walls of the 2D map hide (server/walls.ts), asked from now on; none before. */
-  setWalls(s: { active(): boolean; unseen(a: Actor, p: Vec3): boolean }): void;
+  setWalls(s: { active(): boolean; unseen(a: Actor, p: Vec3, key?: string): boolean }): void;
   /** The changes of the fog drawn by hand in this run: 0 at the start, one more for each `setMask`. */
   readonly maskRev: number;
   /** Replaces it and schedules its file soon. */
@@ -270,7 +270,7 @@ export function makeWorld(core: Core): World {
       return closed;
     },
     maskedOnce: (x, z) => maskActive(mask) && tester(x, z),
-    unseen: (a, p) => walls !== null && walls.unseen(a, p),
+    unseen: (a, p, key) => walls !== null && walls.unseen(a, p, key),
     walled: () => walls !== null && walls.active(),
     setWalls(s) {
       walls = s;

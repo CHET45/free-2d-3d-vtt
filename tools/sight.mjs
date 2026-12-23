@@ -10,7 +10,8 @@
 //       --bytes <n>  the budget of bytes (default 5 000 000)
 //
 // The budget is the scenes' own, far under the server's limits (LIMITS.sight): a scene within it leaves the server room
-// to build the cells and the GM page a short freeze. `--check` also says whether the file on disk holds this geometry
+// to build the cells and the GM page a short freeze. A scene over it loses its smallest pieces first, up to 30 cm
+// (shared/sight/fit.ts), so only one whose large parts alone are over it fails here. `--check` also says whether the file on disk holds this geometry
 // (for information; it does not change the exit code).
 //
 // A build whose geometry cannot serve the fog (nothing blocks sight, over the limits) writes nothing and removes the
@@ -29,8 +30,7 @@ import { sceneDir, sceneKind } from './config.mjs';
 import { places, ROOT } from './paths.mjs';
 import { sceneSightInNode } from './scene-node.mjs';
 
-/** The scenes' budget of sight geometry (the fog design review of 18 Nov): triangles and bytes. */
-const BUDGET = { tris: 250_000, bytes: 5_000_000 };
+const { SIGHT_BUDGET: BUDGET } = await import(pathToFileURL(join(ROOT, 'shared', 'sight', 'fit.ts')).href);
 
 const args = process.argv.slice(2);
 const VALUED = new Set(['--out', '--tris', '--bytes']);
@@ -80,6 +80,9 @@ const r = sight.report;
 const tris = mesh.indices.length / 3;
 console.log(`Сцена «${scene}»: ${tris} треугольников, ${mesh.solids.length - 1} замкнутых тел, ${mesh.vertices.length / 3} вершин, ${sight.bytes.length} байт, хэш ${sight.hash}`);
 console.log(`  частей ${r.parts}: замкнутых ${r.closed} (вывернуто наружу ${r.flipped}), утолщено открытых ${r.thickened}, пустых ${r.dropped}; предметов сцены ${sight.geometry.frames.length}; частей карты ${sight.geometry.parts.length}`);
+if (sight.fit.under > 0) {
+  console.log(`  Чтобы уложиться в бюджет, без мелочи короче ${sight.fit.under} см: ${sight.fit.solids} тел, ${sight.fit.tris} треугольников`);
+}
 if (sight.unframed.length > 0) {
   console.log(`  Предметы с состояниями без формы из набора, туман их не учтёт: ${sight.unframed.join(', ')}`);
 }
@@ -88,7 +91,6 @@ const { decodeSight, sightHash } = await import(pathToFileURL(join(ROOT, 'shared
 const { sightProblem } = await import(pathToFileURL(join(ROOT, 'engine', 'sight.ts')).href);
 const { LIMITS } = await import(pathToFileURL(join(ROOT, 'shared', 'limits.ts')).href);
 const { occludersOf, splittersOf } = await import(pathToFileURL(join(ROOT, 'shared', 'sight', 'occluders.ts')).href);
-decodeSight(sight.bytes);
 const rel = relative(ROOT, file).split('\\').join('/');
 const isSightFile = (f) => ['SGT1', 'SGT2'].includes(readFileSync(f).subarray(0, 4).toString('latin1'));
 const problem = sightProblem(sight);
@@ -102,6 +104,7 @@ if (problem !== null) {
   }
   process.exit(1);
 }
+decodeSight(sight.bytes);
 
 if (check) {
   // the doors, cages and hiding states as built: what hides now and what splits the cells

@@ -290,6 +290,7 @@ export async function startTable(o: {
   publicOrigin?: string;
   /** The walls and the size of a 2D map. */
   map?: WallMap;
+  sceneKind?: '2d' | '3d';
   /** The port of a table that was closed, to come back at its address. */
   port?: number;
 }): Promise<TestTable> {
@@ -324,6 +325,7 @@ export async function startTable(o: {
     frameCheck: o.frameCheck,
     publicOrigin: o.publicOrigin,
     map: o.map,
+    sceneKind: o.sceneKind,
   });
   if (o.recording) {
     const started = await table.playSession.control({ role: 'gm' }, { action: 'start', rev: table.playSession.status().rev });

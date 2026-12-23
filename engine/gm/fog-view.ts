@@ -8,10 +8,10 @@ import { t } from '../../shared/i18n.ts';
 /** The line under the switch. */
 export function fogLine(s: FogStatus | null): string {
   if (s === null) return t('Состояние тумана ещё не пришло с сервера');
-  if (!s.on) return t('Выключен: игроки видят всё, как раньше');
+  if (!s.on) return t('Выключен: игроки видят всех, кого вы не скрыли');
   if (!s.geometry) return t('Геометрии обзора нет: всё, что туман может скрыть, будет скрыто, пока страница ведущего её не пришлёт');
   if (s.cells !== 'ready') return t('Клетки обзора строятся…');
-  return t`Считает обзор: ${s.count} клеток, персонажей ${s.chars.length}. Игрокам пока ничего не скрывает`;
+  return t`Считает обзор: ${s.count} клеток, персонажей ${s.chars.length}. Игроки видят только тех, кого видят их персонажи; без фигурки на сцене — никого`;
 }
 
 /** The warning that the cells run on the server's main thread, or ''. */

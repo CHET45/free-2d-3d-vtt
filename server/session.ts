@@ -43,7 +43,7 @@ import type { PlaySessions } from './play-session.ts';
 import { captureWorld, castLine, changeLines, maskLines, snapshotLine, thingsLines, tokenName } from './chronicle-diff.ts';
 import { createFanout, moveFor } from './fanout.ts';
 import { openFog } from './fog.ts';
-import type { Fog } from './fog.ts';
+import type { Fog, FogTouched } from './fog.ts';
 import type { Fanout } from './fanout.ts';
 import { createJournal, pictureFor } from './journal.ts';
 import { openLayouts } from './layouts.ts';
@@ -145,7 +145,7 @@ export interface TableServer {
   onRollShown(fn: RollListener): () => void;
   /** The sight geometry of the scene and the occluders of the objects' states; no geometry until a file or a GM page brings one. */
   readonly sight: SightStore;
-  /** Every character's sight while the campaign setting `fog` is on (server/fog.ts); no view reads it yet. */
+  /** Every character's sight while the campaign setting `fog` is on (server/fog.ts). */
   readonly fog: Fog;
 }
 
@@ -600,7 +600,6 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   };
   walls.setMap(o.map ?? null);
   walls.follow(new Set());
-  w.setWalls(walls);
   /** The view past the walls each socket holds, as its text; absent before its snapshot. */
   const sentWalls = new WeakMap<TableSocket, string>();
   /** GM pages looking with the characters of one player («Глазами игрока»): his `nameKey`. */
@@ -621,8 +620,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   putBack = (t, to) => {
     const r = tokenMove(w, { role: 'gm' }, { id: t.id, p: to, final: true, ...(t.up ? { up: t.up } : {}) }, opEnv);
     if (!r.ok) return;
-    fog.move(t.id, true, clock());
+    const judged = fog.move(t.id, true, clock());
     fan.moved(r.data.token, true, null);
+    followFog(judged);
     if (r.touched.objects !== undefined || r.touched.tokens.size > 0) deliver(r.touched);
   };
   const everything = (): Touched => ({ ...emptyTouched(), tokens: new Set([...w.tokens()].map((t) => t.id)), objects: new Set([...w.objects()].map((x) => x.id)) });
@@ -641,6 +641,19 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     world: w, sight, file: path.join(o.campaignDir, 'fog', `${o.scene}.bin`), tmpDir: env.tmpDir, log: o.log, notice, clock,
     thread: o.fogThread, tickMs: o.fogTickMs, saveMs: o.fogSaveMs,
   });
+  // a flat map has its own sight, by its walls: the fog of war is a 3D scene's
+  const fogHides = () => o.sceneKind !== '2d' && fog.on();
+  /** Somebody of ordinary height at the spot would show: a low thing before the feet hides nothing. */
+  const spotSeen = (a: Actor, p: Vec3) => fog.seesPoint(a, p) || fog.seesPoint(a, [p[0], p[1] + 1, p[2]]);
+  w.setWalls({
+    active: () => walls.active() || fogHides(),
+    unseen: (a, p, key) => walls.unseen(a, p)
+      || (a.role !== 'gm' && fogHides() && (key === undefined ? !spotSeen(a, p) : fog.verdict(a, key) !== 'live' || !fog.seesEnd(a, key))),
+  });
+  /** After the fog judged anew: who sees a figurine or a thing now gets it, who lost it from sight loses it. */
+  const followFog = (t: FogTouched) => {
+    if (fogHides() && t.tokens.size + t.objects.size + t.chars.size > 0) fan.sync({ ...emptyTouched(), ...t });
+  };
   /** GM sockets looking through a character's eyes («глазами»), with the version of what they were sent last. */
   const eyesOf = new Map<TableSocket, { char: Id; ver: number }>();
   const pushEyes = () => {
@@ -652,12 +665,21 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       if (view !== null) s.emit('fog:eyes', view);
     }
   };
+  /** Whether the fog was on and had its geometry: with either everybody may see otherwise. */
+  let fogWas = '';
   fog.onStatus((st) => {
     io.to('gm').emit('fog:status', st);
+    const is = `${st.on}|${st.geometry}`;
+    if (is === fogWas) return;
+    fogWas = is;
+    if (o.sceneKind !== '2d') fan.sync(everything());
   });
   fog.onCells(pushEyes);
-  // the ticker, a new geometry, the switch: nobody's view reads the fog yet, only «глазами» does
-  fog.onChange(pushEyes);
+  // the ticker, a new geometry, a reset
+  fog.onChange((t) => {
+    followFog(t);
+    pushEyes();
+  });
   const casts = createLiveCasts();
   const rolls = createRolls({ clock, sockets, timers: o.timers, log: o.log, char: (id) => w.char(id), knows: (a, id) => knowsChar(w, a, id) });
   rolls.onRoll((e) => record(
@@ -687,8 +709,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   opened.onOutside((t, n) => {
     // the occluders and the fog follow the change before it is sent
     if (t.objects !== undefined || t.env === true) sight.refresh();
-    fog.update(t, clock());
+    const judged = fog.update(t, clock());
     fan.sync(t);
+    followFog(judged);
     followWalls();
     pushEyes();
     if (n) notice(n);
@@ -1000,8 +1023,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     // a door that closed, a state that hides: the occluders follow every change of the objects, and the fog follows
     // them and the change before anything is sent
     if (t.objects !== undefined || t.env === true) sight.refresh();
-    fog.update(t, clock());
+    const judged = fog.update(t, clock());
     fan.sync(t);
+    followFog(judged);
     followWalls();
     watchFlights(t);
     pushEyes();
@@ -1182,9 +1206,10 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         return refusal(r);
       }
       // the fog first: a final move (or a path) moves the figurine's eyes, a drag frame only the figurine
-      fog.move(req.id, req.final || req.path !== undefined, clock());
+      const judged = fog.move(req.id, req.final || req.path !== undefined, clock());
       // a path starts at the server's moment, which the mover learns as everyone does: its own screen plays it too
       fan.moved(r.data.token, req.final, req.path ? null : s);
+      followFog(judged);
       if (from && !req.final) {
         let drag = dragFrom.get(req.id);
         if (drag === undefined) dragFrom.set(req.id, (drag = { from, by: s, trail: [] }));
@@ -1228,8 +1253,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       }
       casts.add(r.data.cast);
       // a cast that moved its caster (a commit) moves its eyes as a final move does
-      if (r.data.moved) fog.move(r.data.moved.id, true, clock());
+      const judged = r.data.moved ? fog.move(r.data.moved.id, true, clock()) : null;
       fan.cast(r.data.cast, r.data.moved);
+      if (judged) followFog(judged);
       if (req.dry !== true) journal.cast(r.data.cast, figureName);
       // Spending a counter can change only the sheet; its owner pages still need the new value immediately.
       if (r.touched.turn || r.touched.objects !== undefined || r.touched.notices !== undefined || r.touched.tokens.size > 0 || r.touched.chars.size > 0) deliver(r.touched);

@@ -12,6 +12,8 @@ import { encodeSight, sightHash } from '../shared/sight/file.ts';
 import type { SightFrame, SightGeometry } from '../shared/sight/file.ts';
 import { buildSolids } from '../shared/sight/solids.ts';
 import type { SolidsReport } from '../shared/sight/solids.ts';
+import { fitSolids } from '../shared/sight/fit.ts';
+import type { FitReport } from '../shared/sight/fit.ts';
 import { batchParts, partOrder, type BatchPart } from './core/kit.ts';
 import { mapParts } from './parts.ts';
 import { SIGHT, type BuiltScene } from './scene.ts';
@@ -24,6 +26,8 @@ export interface SceneSight {
   bytes: Uint8Array;
   hash: string;
   report: SolidsReport;
+  /** The small pieces left out to keep the budget (`fitSolids`). */
+  fit: FitReport;
   /** Things with states or `sight: true` that got no frame (`unframedThings`): the GM is warned. */
   unframed: string[];
 }
@@ -165,11 +169,12 @@ export function unframedThings(pieces: ScenePieces, built: BuiltScene): string[]
  * of. `build`: the id stamped on the bytes (sixteen hex digits, or empty); the hash does not depend on it.
  */
 export function sceneSight(root: THREE.Object3D, built: BuiltScene, pieces: ScenePieces, build = ''): SceneSight {
-  const { mesh, report } = buildSolids(sightParts(root, built).map((p) => p.tris));
+  const all = buildSolids(sightParts(root, built).map((p) => p.tris));
+  const { mesh, fit } = fitSolids(all.mesh, all.sizes);
   const origin: Vec3 = built.origin ? [mm(built.origin.x), mm(built.origin.y), mm(built.origin.z)] : [0, 0, 0];
   const geometry: SightGeometry = { mesh, origin, frames: sightFrames(pieces, built), parts: mapParts(root), build };
   const bytes = encodeSight(geometry);
-  return { geometry, bytes, hash: sightHash(bytes), report, unframed: unframedThings(pieces, built) };
+  return { geometry, bytes, hash: sightHash(bytes), report: all.report, fit, unframed: unframedThings(pieces, built) };
 }
 
 /** Why a build's geometry cannot serve the fog (the page and the tool then make the server hold none); null when it can. */

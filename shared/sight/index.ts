@@ -18,5 +18,7 @@ export { decodeSight, encodeSight, sightBuildOf, sightBytes, sightHash, stampBui
 export type { SightData, SightFrame, SightGeometry, SightMapPart } from './file.ts';
 export { frameOf, occludersOf, splittersOf } from './occluders.ts';
 export type { FrameSource } from './occluders.ts';
+export { fitSolids, SIGHT_BUDGET, SMALL_CM } from './fit.ts';
+export type { FitReport } from './fit.ts';
 export { buildSolids, QUANTUM, solidCheck, THICKNESS, trianglesOf } from './solids.ts';
 export type { SightMesh, SolidsReport } from './solids.ts';

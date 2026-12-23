@@ -22,8 +22,9 @@
 // objects and what they carry). Explored space, ghosts and met figurines are kept in campaign/fog/<scene>.bin
 // (server/fog-store.ts), debounced, and survive a restart and a new cell table.
 //
-// The fog changes nothing any player is sent so far: the views and the fanout read none of this yet. The owner's open
-// questions have their defaults in one place each: `viewerChars` (a watcher without a character), `sweep` (a figurine
+// On a 3D scene a player is sent the figurines and the things that are live to him, and no other (`createSession` of
+// server/session.ts gives it to the world as `unseen`); ghosts, met figurines and cells reach no player yet. The owner's
+// rulings have their place each: `viewerChars` (a watcher without a character), `sweep` (a figurine
 // moved from A to B in one move).
 
 import { createHash } from 'node:crypto';
@@ -81,6 +82,8 @@ export interface Fog {
   move(id: Id, final: boolean, now: number): FogTouched;
   /** GM and the owner of a figurine: live. Off: live (today's table). On without geometry: none (fail closed). */
   verdict(viewer: Actor, key: string): FogVerdict;
+  /** Whether the viewer sees, from where his eyes are now, the place a figurine or a thing on its way goes to; true for one at rest. */
+  seesEnd(viewer: Actor, key: string): boolean;
   ghost(viewer: Actor, key: string): { at: number; view: PublicView } | null;
   met(viewer: Actor, token: Id): boolean;
   /** Whether any eye of the viewer's characters has a clear line to `p` (casts, drag frames, props, ruler ends). */
@@ -1255,10 +1258,14 @@ export function openFog(o: {
 
   // ── Viewers ────────────────────────────────────────────────────────────────
 
-  const viewerFogs = (viewer: Actor): CharFog[] => viewerChars(viewer, w.chars()).flatMap((id) => {
-    const c = chars.get(id);
-    return c ? [c] : [];
-  });
+  /** The characters of each player by his name's key, until something changes: every figurine asks for every page. */
+  const charsOf = new Map<string, Id[]>();
+  const viewerFogs = (viewer: Actor): CharFog[] => {
+    const key = viewer.role === 'player' ? viewer.key : '';
+    let ids = charsOf.get(key);
+    if (ids === undefined) charsOf.set(key, (ids = viewerChars(viewer, w.chars())));
+    return ids.flatMap((id) => chars.get(id) ?? []);
+  };
   const ownsKey = (viewer: Actor, key: string): boolean => {
     if (!key.startsWith('t:')) return false;
     const t = w.token(key.slice(2));
@@ -1283,6 +1290,7 @@ export function openFog(o: {
   return {
     on: () => enabled,
     update(t, now) {
+      charsOf.clear();
       if (t.campaign && (w.campaign.fog === true) !== enabled) {
         if (w.campaign.fog === true) start();
         else void stop();
@@ -1315,6 +1323,16 @@ export function openFog(o: {
         ghost ||= c.ghosts.has(key);
       }
       return ghost ? 'ghost' : 'none';
+    },
+    seesEnd(viewer, key) {
+      if (!enabled || viewer.role === 'gm' || ownsKey(viewer, key)) return true;
+      if (core === null) return false;
+      const now = o.clock();
+      const id = key.slice(2);
+      const runs = key.startsWith('t:') ? pathRuns(w.token(id)?.path, now) : motionRuns(objectNow(id)?.motion, now);
+      if (!runs) return true;
+      const t = target(reader(), key, Number.MAX_SAFE_INTEGER);
+      return t.holder !== undefined || viewerFogs(viewer).some((c) => eyesOf(c).some((e) => core!.sees(e, t.points, t.ignore)));
     },
     ghost(viewer, key) {
       let best: Seen | null = null;

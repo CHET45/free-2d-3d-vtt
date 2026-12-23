@@ -7,12 +7,12 @@ Sight geometry for the fog of war: every kit blocks sight by default (`Kit.sight
 - `engine/sight.ts` collects it into closed solids (`shared/sight/solids.ts`) and bytes (`shared/sight/file.ts`, format SGT2: the build id in the header, which the hash skips, and the map parts, the boxes of a scene's `part-<id>` groups)
 - The GM page sends them on connect with the id of its build (`engine/gm/sight.ts`, `window.__sight` overlay under `?debug&sight`; the id is `tools/build-id.mjs`, and the server takes geometry only from the build it serves)
 - `server/sight.ts` keeps `campaign/sight/<scene>.bin` (it serves only a geometry stamped with the build it serves now) and the occluders of the objects' states (`shared/sight/occluders.ts`)
-- `tools/sight.mjs` makes the file in Node through `tools/scene-node.mjs` (`--check`: the scenes' budget, 250 000 triangles and 5 MB).
+- `tools/sight.mjs` makes the file in Node through `tools/scene-node.mjs` (`--check`: the scenes' budget, 250 000 triangles and 5 MB). A scene over the budget loses its smallest pieces first, never one of 30 cm or more (`shared/sight/fit.ts`).
 - The core: `shared/sight/sight.ts` `createSightCore` (segments, targets, stances) and `createSight` (with the surface cells of `cells.ts`: a cell is seen by its centre and one of up to two extra samples; each names its map part).
 - The fog of war is the GM-only campaign setting `fog` (off: the table as before): `server/fog.ts` keeps every player character's sight on the server — verdicts `live`/`ghost`/`none` per figurine and thing decided at the change on the main thread, `met`, ghosts frozen at the last live moment, explored and visible cells from one worker thread (`server/fog-cells.ts`, `server/fog-worker.ts`), a 4 Hz ticker while paths and timed moves run, a swept final move (`sweep`), the owner's defaults in `keepsSight`, `viewerChars`, `SWEEP`
 - Its memory is `campaign/fog/<scene>.bin` (`server/fog-store.ts`, keys packed by the worker).
 - The GM's block «Туман войны» in «Настройки» (`engine/gm/fog.ts`): the switch and its state, «Глазами» (a character's seen and explored cells drawn over the scene, display only; requests `fog:eyes`, `fog:dir`), «Сбросить туман» (`fog:reset`).
-- No view reads the fog yet.
+- On a 3D scene a player gets the figurines and the things that are `live` to him: `server/session.ts` joins the fog to the walls in `World.setWalls`, so `WorldRead.unseen(actor, spot, key)` asks it by the figurine's or the thing's `key`, and by the spot for ways and casts. A figurine or a thing on its way shows only while its goal is in sight too (`Fog.seesEnd`). `followFog` sends what came into sight and what left it. A viewer without a figurine sees nobody. The scene's own surfaces and pieces are drawn whole for everyone; ghosts, met figurines and explored cells reach no player yet. A flat scene is left to its walls.
 
 ## Walls of a 2D map
 

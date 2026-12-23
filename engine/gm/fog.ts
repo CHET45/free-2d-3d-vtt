@@ -1,7 +1,7 @@
 // The GM's block «Туман войны» in the console section «Настройки»: the campaign switch `fog` with its state
 // (no geometry, cells building, figurines that see nothing), «Глазами» — the cells a character sees now (yellow) and
 // has explored (grey) drawn over the scene, display only — and «Сбросить туман» for that character or for everyone.
-// So far the fog hides nothing from players; the block says so.
+// A player gets the figurines and the things his characters see; the scene itself is drawn whole for everyone.
 
 import { html, nothing } from 'lit-html';
 import * as THREE from 'three';
@@ -82,7 +82,7 @@ export function mountFog(host: HTMLElement, table: Table): View {
     return html`<div class="gm-item gm-fog"><div class="gm-item-t"><b>${t('Туман войны')}</b>
       <span class="sh-chip gm-fog-state">${on ? t('включён') : t('выключен')}</span>
       <button class="sh-chip gm-fog-flip" type="button" ?disabled=${!ready}
-        title=${on ? t('Сервер перестанет считать, кто что видит; разведанное останется в памяти') : t('Сервер начнёт считать, что видит каждый персонаж; игрокам пока ничего не скрывается')}
+        title=${on ? t('Игроки снова увидят всех, кого вы не скрыли; разведанное останется в памяти') : t('Фигурки и вещи, которых не видит ни один персонаж игрока, исчезнут с его экрана')}
         @click=${() => void wire.request('campaign:patch', { fog: !on })}>${on ? t('выключить') : t('включить')}</button></div>
       <div class="gm-fog-line">${fogLine(status)}</div>
       ${main ? html`<div class="gm-fog-blind gm-fog-main">${main}</div>` : nothing}

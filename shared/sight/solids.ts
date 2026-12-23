@@ -131,15 +131,30 @@ const FLAT = 1e-9;
 
 /**
  * Welds, splits, checks and fixes the parts. Each part is nine numbers per triangle (three vertices, world metres),
- * as a non-indexed three geometry holds them after its world matrix.
+ * as a non-indexed three geometry holds them after its world matrix. `sizes`: of each solid, the longest side of the
+ * connected piece it came from, metres (the slabs of one open surface share it), for `fitSolids`.
  */
-export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?: number } = {}): { mesh: SightMesh; report: SolidsReport } {
+export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?: number } = {}): { mesh: SightMesh; report: SolidsReport; sizes: Float64Array } {
   const depth = o.thickness ?? THICKNESS;
   const weld = new Welder();
   const out = new U32();
   const solids = new U32();
   const report: SolidsReport = { parts: 0, closed: 0, flipped: 0, thickened: 0, dropped: 0 };
+  const sizes: number[] = [];
   const at = (i: number, axis: number) => weld.x(i, axis);
+  const longest = (g: readonly number[]): number => {
+    let side = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      let lo = Infinity, hi = -Infinity;
+      for (const v of g) {
+        const x = at(v, axis);
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+      side = Math.max(side, hi - lo);
+    }
+    return side;
+  };
 
   const prism = (a: number, b: number, c: number): void => {
     const ex = at(b, 0) - at(a, 0), ey = at(b, 1) - at(a, 1), ez = at(b, 2) - at(a, 2);
@@ -223,13 +238,17 @@ export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?:
         if (solids.n > before) report.thickened++;
         else report.dropped++;
       }
+      if (solids.n > sizes.length) {
+        const size = longest(g);
+        while (sizes.length < solids.n) sizes.push(size);
+      }
     }
   }
   const indices = out.done();
   solids.push(indices.length / 3);
   const vertices = new Float32Array(weld.count * 3);
   for (let i = 0; i < weld.count * 3; i++) vertices[i] = weld.q[i] * QUANTUM;
-  return { mesh: { vertices, indices, solids: solids.done() }, report };
+  return { mesh: { vertices, indices, solids: solids.done() }, report, sizes: Float64Array.from(sizes) };
 }
 
 /** Nine floats per triangle, the input of `indexTriangles` / `createSight`. */

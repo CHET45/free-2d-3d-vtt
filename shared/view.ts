@@ -274,9 +274,13 @@ export interface WorldRead {
   mask?(): SceneMask;
   /** Whether that fog closes the centre of a figurine standing at `p`; absent: it closes nothing. */
   masked?(p: Vec3): boolean;
-  /** Whether the walls of the 2D map part every eye of this viewer from `p` (server/walls.ts); absent: there are none. */
-  unseen?(a: Actor, p: Vec3): boolean;
-  /** Whether the map has walls, so that what a viewer gets follows the eyes of his figurines. */
+  /**
+   * Whether no eye of this viewer sees `p`: past the walls of the 2D map (server/walls.ts), in the fog of war of a 3D scene
+   * (server/fog.ts). `key`: the figurine ('t:' and its id) or the thing ('o:') that stands there, which the fog judges by
+   * its whole body. Absent: nothing parts them.
+   */
+  unseen?(a: Actor, p: Vec3, key?: string): boolean;
+  /** Whether the map has walls or the fog of war is on, so that what a viewer gets follows the eyes of his figurines. */
   walled?(): boolean;
 }
 
@@ -788,16 +792,16 @@ export function tokenLevelIn(w: TokenWorld, a: Actor, t: Token): TokenLevel | nu
  * the edge of the fog. A scene piece never: its `p` is an offset from where the scene built it, and the scene's geometry
  * is public (2D scenes have none). Never stored: the mask decides it at every look.
  */
-export function objectFogged(w: Partial<Pick<WorldRead, 'masked' | 'unseen'>>, a: Actor, o: Pick<SceneObject, 'p' | 'carrier' | 'body'>): boolean {
-  return a.role !== 'gm' && o.carrier === undefined && covered(w, a, o.p) && o.body.kind !== 'piece';
+export function objectFogged(w: Partial<Pick<WorldRead, 'masked' | 'unseen'>>, a: Actor, o: Pick<SceneObject, 'id' | 'p' | 'carrier' | 'body'>): boolean {
+  return a.role !== 'gm' && o.carrier === undefined && covered(w, a, o.p, `o:${o.id}`) && o.body.kind !== 'piece';
 }
 
-/** Whether a point is hidden from a viewer: closed by the fog drawn by hand, or parted by walls from every eye of his. */
-const covered = (w: Partial<Pick<WorldRead, 'masked' | 'unseen'>>, a: Actor, p: Vec3): boolean => w.masked?.(p) === true || w.unseen?.(a, p) === true;
+/** Whether a point, or what stands there (`key`), is hidden from a viewer: closed by the fog drawn by hand, or seen by no eye of his. */
+const covered = (w: Partial<Pick<WorldRead, 'masked' | 'unseen'>>, a: Actor, p: Vec3, key?: string): boolean => w.masked?.(p) === true || w.unseen?.(a, p, key) === true;
 
 /** The same of a figurine's centre, asked only for a viewer it may be hidden from. */
 function maskedFor(w: TokenWorld, a: Actor, t: Token): boolean {
-  return a.role !== 'gm' && covered(w, a, t.p);
+  return a.role !== 'gm' && covered(w, a, t.p, `t:${t.id}`);
 }
 
 /**
