@@ -5,6 +5,8 @@
 import '../../engine/gm/gm.css';
 import '../../engine/net/session.css';
 import { chroniclePlaces } from '../../engine/gm/chronicle-places.ts';
+import { mountGmFloors } from '../../engine/gm/floors.ts';
+import { mountStairs } from '../../engine/floors/stairs.ts';
 import { CONSOLE_BUTTON, CONSOLE_ID, createConsole } from '../../engine/gm/console.ts';
 import { mountGmLink } from '../../engine/gm/link.ts';
 import { mountPlaySession } from '../../engine/gm/play-session.ts';
@@ -23,6 +25,7 @@ import { attachRound } from '../../engine/table/round.ts';
 import { createTable } from '../../engine/table/table.ts';
 import { attachAbilities2d } from '../abilities.ts';
 import { attachDoors2d } from '../doors.ts';
+import { attachFloors2d } from '../floors.ts';
 import { attachFog2d } from '../fog/layer.ts';
 import { attachSight2d } from '../fog/sight.ts';
 import { mountEyes2d } from './eyes.ts';
@@ -65,10 +68,14 @@ function attach(ctx: App2d, scene: ScenePage): void {
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
   setPlacer(table, (req) => startPlacing2d(table, req));
   const hosts = attachGmTable(table, shell);
+  attachFloors2d(table);
   const tokens = attachTokens2d(table);
   attachTokenHud2d(table, tokens);
   // Shift: several figurines at once
-  mountGroup2d(table, tokens);
+  const group = mountGroup2d(table, tokens);
+  // the figurine's menu sends it, or the group, to another floor
+  mountGmFloors(table, { floors: ctx.floors, buttons: ctx.floorButtons, map: ctx.map, size: ctx.size, look: ([x, , z]) => ctx.lookAt(x, z, true) }, group);
+  mountStairs(table, { floors: ctx.floors, look: ([x, , z]) => ctx.lookAt(x, z, true) });
   // the things of the map with the object card; the zones under the figurines, whose chip's «Карточка» opens it
   const things = attachThings2d(table, tokens, { extra: (id) => gmObjectBlock(table, id) });
   attachZones2d(table, { select: (id) => things.select(id) });
@@ -119,8 +126,12 @@ function attach(ctx: App2d, scene: ScenePage): void {
   attachRound(table, { extra: turnActions(table) });
   socket.on('connect', () => void clock.measure());
   // every connect: the server's chronicle names the nearest place of each event, and forgets them with a restart
-  const places = chroniclePlaces(ctx.map.places.map((p) => ({ name: p.name, target: { x: p.at[0], y: 0, z: p.at[1] } })));
-  socket.on('snapshot', () => socket.emit('chronicle:places', { places }, () => {}));
+  const tellPlaces = (): void => {
+    const places = chroniclePlaces(ctx.floors.list().flatMap((f) => f.places.map((p) => ({ name: p.name, target: { x: p.at[0], y: f.y, z: p.at[1] } }))));
+    socket.emit('chronicle:places', { places }, () => {});
+  };
+  // the floors of the same snapshot are read first
+  socket.on('snapshot', tellPlaces);
 }
 
 /** The GM's page of a 2D scene. */

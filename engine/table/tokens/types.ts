@@ -66,6 +66,8 @@ export interface TokenHost {
   /** Standable surface straight below a world point, looked for from `reach` metres above it: where a drop line ends. */
   groundBelow?(p: THREE.Vector3, reach: number): THREE.Vector3 | null;
   shownAt(y: number): boolean;
+  /** Whether a floor looked at lies between, over the spot: the figurine under it is out of sight and out of reach. */
+  covered?(p: { x: number; y: number; z: number }): boolean;
   /** Whether a shown surface is right under a point: a stair climbs up to a hidden level and stays shown. */
   footing?(p: THREE.Vector3): boolean;
   /**

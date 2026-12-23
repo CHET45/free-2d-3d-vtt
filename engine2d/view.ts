@@ -113,11 +113,11 @@ export function wheelFactor(deltaY: number, deltaMode = 0): number {
 /**
  * The GM's «Смотрите сюда» of a 2D map as the table's camera message (`look`): a camera straight over the view's
  * middle, as high over the map as the screen shows metres from top to bottom. A player's page of another size shows
- * the same height of the map round the same point.
+ * the same height of the map round the same point. `y`: the floor looked at.
  */
-export function viewToLook(v: View, s: Size): { position: [number, number, number]; target: [number, number, number] } {
+export function viewToLook(v: View, s: Size, y = 0): { position: [number, number, number]; target: [number, number, number] } {
   const height = s.h / v.scale;
-  return { position: [v.x, height, v.z], target: [v.x, 0, v.z] };
+  return { position: [v.x, y + height, v.z], target: [v.x, y, v.z] };
 }
 
 /** The view of a camera message on this screen: its target in the middle, its height (or distance) top to bottom. */

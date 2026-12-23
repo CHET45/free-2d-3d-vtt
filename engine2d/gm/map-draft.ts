@@ -1,35 +1,47 @@
 // The map the GM sets up before it is saved, pure: the size in cells and metres, the grid, the places, the walls
 // (walls-draft.ts). Everything is in the draft's own metres; a change of the map's width carries all of it along, so they stay
-// where they are on the picture.
+// where they are on the picture. Of a map with floors one is in the hand: its places, walls, entry and picture are the draft's
+// own fields, whatever works on them; the rest wait in `floors` (`toFloor` changes hands).
 
 import type { AssetId } from '../../shared/model.ts';
-import { heightRefusal, MAP_PLACES, mapHeight, SIGHT, WALL_HEIGHTS, WALL_HIGH, type MapGrid, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
+import { FLOOR_GAP, FLOOR_TOP, heightRefusal, MAP_FLOORS, MAP_PLACES, mapHeight, SIGHT, WALL_HEIGHTS, WALL_HIGH, type Map2d, type MapGrid, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { t } from '../../shared/i18n.ts';
 
-export interface MapDraft {
+/** A floor of the draft: all it has of its own. */
+export interface DraftFloor {
+  /** Null: the map itself, the lowest one. */
+  floor: string | null;
+  floorName: string;
+  /** Metres over the map itself. */
+  y: number;
+  places: MapPlace[];
+  walls: readonly MapWall[];
+  /** Where the players' new figurines come onto the map; on a floor over it, where those sent to it stand. */
+  entry: [number, number] | null;
+  /** The picture's size, pixels. */
+  picture: { w: number; h: number };
+  /** Another picture, uploaded and not saved yet. */
+  asset: AssetId | null;
+  /** A picture out of the scene's folder by its file's name: of a floor its own, of the map itself one it had before. */
+  image: string | null;
+}
+
+export interface MapDraft extends DraftFloor {
   title: string;
   subtitle: string;
   /** Metres. */
   width: number;
   /** `offset`: a line of the grid, not yet brought into the first cell, so that a width changed and back changes nothing. */
   grid: MapGrid;
-  places: MapPlace[];
-  walls: readonly MapWall[];
   /** The walls let the players' figurines through. */
   pass: boolean;
-  /** Where the players' new figurines come onto the map. */
-  entry: [number, number] | null;
   /** How far a character sees in the dark, metres; null: the place is lit. */
   sight: number | null;
   /** The walls in the 3D view, metres. */
   wallHeight: number;
-  /** The picture's size, pixels. */
-  picture: { w: number; h: number };
-  /** Another picture, uploaded and not saved yet. */
-  asset: AssetId | null;
-  /** A picture the map had before, by its file's name. */
-  image: string | null;
+  /** Every floor from the map itself up. The row of the one in hand is out of date: read them with `floorsOf`. */
+  floors: readonly DraftFloor[];
 }
 
 export const PLACE_NAME = 80;
@@ -44,24 +56,47 @@ const offsetIn = (x: number, step: number): number => {
   return o >= step ? 0 : o;
 };
 
+type Size = { w: number; h: number };
+
+/** What of the draft is out of map.json; the map itself is in the hand. */
+function mapOf(map: Map2d, picture: Size, image: string | null, pictures: readonly Size[]): Omit<MapDraft, 'title' | 'subtitle'> {
+  const own = (f: Pick<Map2d, 'places' | 'walls' | 'entry'>): Pick<DraftFloor, 'places' | 'walls' | 'entry'> =>
+    ({ places: f.places.map((p) => ({ ...p, at: [...p.at], ...(p.to ? { to: { ...p.to, at: [...p.to.at] } } : {}) })), walls: f.walls ?? [], entry: f.entry ? [...f.entry] : null });
+  const lowest: DraftFloor = { floor: null, floorName: map.ground ?? '', y: 0, ...own(map), picture: { ...picture }, asset: null, image };
+  const over = (map.floors ?? []).map((f, i): DraftFloor =>
+    ({ floor: f.id, floorName: f.name, y: f.y, ...own(f), picture: { ...(pictures[i] ?? picture) }, asset: null, image: f.image }));
+  return {
+    ...lowest, width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] }, pass: map.pass === true, sight: map.sight ?? null,
+    wallHeight: map.wallHeight ?? WALL_HIGH, floors: [lowest, ...over],
+  };
+}
+
 export function draftOf(scene: ScenePage): MapDraft {
   const { map, meta } = scene;
-  return {
-    title: meta.title, subtitle: meta.subtitle ?? '', width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] },
-    places: map.places.map((p) => ({ ...p, at: [...p.at] })), walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, sight: map.sight ?? null, wallHeight: map.wallHeight ?? WALL_HIGH, picture: { ...scene.picture }, asset: null, image: null,
-  };
+  return { title: meta.title, subtitle: meta.subtitle ?? '', ...mapOf(map, scene.picture, null, (scene.floors ?? []).map((f) => f.picture)) };
 }
 
 /** The draft over an earlier state of the map; the name and the line under it stay. */
 export function setVersion(d: MapDraft, v: MapVersion, current: string): MapDraft {
-  const { map } = v;
-  return {
-    ...d, width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] }, places: map.places.map((p) => ({ ...p, at: [...p.at] })),
-    walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, sight: map.sight ?? null, wallHeight: map.wallHeight ?? WALL_HIGH, picture: { ...v.picture }, asset: null, image: map.image === current ? null : map.image,
-  };
+  return { title: d.title, subtitle: d.subtitle, ...mapOf(v.map, v.picture, v.map.image === current ? null : v.map.image, v.floors ?? []) };
 }
 
-export const draftHeight = (d: MapDraft): number => mapHeight(d.width, d.picture.w, d.picture.h);
+const inHand = ({ floor, floorName, y, places, walls, entry, picture, asset, image }: MapDraft): DraftFloor =>
+  ({ floor, floorName, y, places, walls, entry, picture, asset, image });
+/** Every floor as it is now, from the map itself up. */
+export const floorsOf = (d: MapDraft): DraftFloor[] => d.floors.map((f) => (f.floor === d.floor ? inHand(d) : f));
+/** Another floor in the hand; the draft unchanged when it has none of that id. */
+export function toFloor(d: MapDraft, id: string | null): MapDraft {
+  const next = id === d.floor ? undefined : d.floors.find((f) => f.floor === id);
+  return next === undefined ? d : { ...d, ...next, floors: floorsOf(d) };
+}
+/** The picture whose proportions give the height of the map: the lowest floor's. */
+export const basePicture = (d: MapDraft): Size => (d.floor === null ? d : d.floors[0]).picture;
+
+export const draftHeight = (d: MapDraft): number => {
+  const { w, h } = basePicture(d);
+  return mapHeight(d.width, w, h);
+};
 /** Cells across the map; not always whole. */
 export const cellsAcross = (d: MapDraft): number => round(d.width / d.grid.step);
 
@@ -78,7 +113,9 @@ function sized(d: MapDraft, width: number, step = d.grid.step): MapDraft {
 /** What stands on the picture, at the same spots of it once a metre of the old map is `kx` × `kz` of the new. */
 function carried(next: MapDraft, d: MapDraft, kx: number, kz: number): MapDraft {
   const at = (p: readonly [number, number]): [number, number] => within(next, p[0] * kx, p[1] * kz);
-  return { ...next, places: d.places.map((p) => ({ ...p, at: at(p.at) })), walls: d.walls.map((w) => ({ ...w, a: at(w.a), b: at(w.b) })), entry: d.entry && at(d.entry) };
+  const own = <T extends DraftFloor>(to: T, f: DraftFloor): T =>
+    ({ ...to, places: f.places.map((p) => ({ ...p, at: at(p.at), ...(p.to ? { to: { ...p.to, at: at(p.to.at) } } : {}) })), walls: f.walls.map((w) => ({ ...w, a: at(w.a), b: at(w.b) })), entry: f.entry && at(f.entry) });
+  return { ...own(next, d), floors: d.floors.map((f) => own(f, f)) };
 }
 
 /** A spot of the map to a millimetre, never past its edge. */
@@ -114,7 +151,7 @@ export function setOffset(d: MapDraft, x: number, z: number): MapDraft {
   return Number.isFinite(x) && Number.isFinite(z) ? { ...d, grid: { ...d.grid, offset: [offsetIn(x, step), offsetIn(z, step)] } } : d;
 }
 
-/** Another picture of the same width: a place and a wall keep their share of the way down it. */
+/** Another picture of the same width for the floor in hand: a place and a wall keep their share of the way down it. */
 export function setPicture(d: MapDraft, asset: AssetId, picture: { w: number; h: number }): MapDraft {
   const was = draftHeight(d);
   const next = { ...d, asset, image: null, picture };
@@ -124,20 +161,104 @@ export function setPicture(d: MapDraft, asset: AssetId, picture: { w: number; h:
 /** Whether pictures differ in proportions enough to move what stands on the map. */
 export const otherShape = (a: { w: number; h: number }, b: { w: number; h: number }): boolean => Math.abs(a.h / a.w - b.h / b.w) > 0.005;
 
+/** The height of a storey: how far over the last one a new floor comes, metres. */
+const STOREY = 3;
+const random = (of: string, taken: (id: string) => boolean): string => {
+  let id: string;
+  do id = `${of}-${Math.random().toString(36).slice(2, 8)}`; while (taken(id));
+  return id;
+};
+
+/** A new floor over the last one, in the hand; the draft unchanged when there is no room for it. */
+export function addFloor(d: MapDraft, asset: AssetId, picture: Size): MapDraft {
+  const floors = floorsOf(d);
+  const y = round(Math.min(FLOOR_TOP, floors[floors.length - 1].y + STOREY));
+  if (floors.length > MAP_FLOORS || y < floors[floors.length - 1].y + FLOOR_GAP) return d;
+  const id = random('floor', (x) => floors.some((f) => f.floor === x));
+  const next: DraftFloor = { floor: id, floorName: t`Этаж ${floors.length + 1}`, y, places: [], walls: [], entry: null, picture, asset, image: null };
+  return toFloor({ ...d, floors: [...floors, next] }, id);
+}
+/** The floor in hand is taken away, the one under it comes into the hand. */
+export function dropFloor(d: MapDraft): MapDraft {
+  const at = d.floors.findIndex((f) => f.floor === d.floor);
+  if (at < 1) return d;
+  const down = toFloor(d, d.floors[at - 1].floor);
+  // no stairs lead there any more
+  return eachPlace({ ...down, floors: down.floors.filter((f) => f.floor !== d.floor) }, (p) => (p.to?.floor === d.floor ? flat(p) : p));
+}
+/** The height of the floor in hand over the lowest one: brought between those under and over it. */
+export function setFloorY(d: MapDraft, y: number): MapDraft {
+  const at = d.floors.findIndex((f) => f.floor === d.floor);
+  if (at < 1 || !Number.isFinite(y)) return d;
+  const top = d.floors[at + 1] === undefined ? FLOOR_TOP : d.floors[at + 1].y - FLOOR_GAP;
+  return { ...d, y: Math.max(d.floors[at - 1].y + FLOOR_GAP, Math.min(top, round(y))) };
+}
+/** The walls of the floor under the one in hand, for this one too: whole, without its doors and the low ones. */
+export function wallsBelow(d: MapDraft): MapWall[] {
+  const at = d.floors.findIndex((f) => f.floor === d.floor);
+  return at < 1 ? [] : d.floors[at - 1].walls.filter((w) => !w.low).map((w) => ({ a: [...w.a], b: [...w.b] }));
+}
+
+/** Every place of the map with what `fn` makes of it; null takes it away. */
+function eachPlace(d: MapDraft, fn: (p: MapPlace, floor: string | null) => MapPlace | null): MapDraft {
+  const own = <T extends DraftFloor>(f: T): T => ({ ...f, places: f.places.flatMap((p) => fn(p, f.floor) ?? []) });
+  return { ...own(d), floors: floorsOf(d).map(own) };
+}
+const flat = ({ to: _, ...p }: MapPlace): MapPlace => p;
+/**
+ * The other end of the stairs a place of the floor in hand is: the place there that leads back to it. The two are one
+ * thing to the GM: he sets them in one go, and where one is moved the other comes out.
+ */
+export function stairsEnd(d: MapDraft, p: MapPlace): MapPlace | null {
+  const { to } = p;
+  if (!to) return null;
+  return floorsOf(d).find((f) => f.floor === to.floor)?.places.find((x) => x.to?.floor === d.floor && same(x.at, to.at) && same(x.to.at, p.at)) ?? null;
+}
+const same = (a: readonly [number, number], b: readonly [number, number]): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
+/** Made with the stairs and left as it was: it goes with them. */
+const untouched = (end: MapPlace, p: MapPlace): boolean => (end.name === p.name || end.name === t('Лестница')) && end.note === '';
+
+/** A place of the floor in hand becomes stairs to another floor and gets its other end over (or under) it; null: a place as any other. */
+export function setStairs(d: MapDraft, id: string, floor: string | null | undefined): MapDraft {
+  const p = d.places.find((x) => x.id === id);
+  if (p === undefined || p.to?.floor === floor) return d;
+  const end = stairsEnd(d, p);
+  const bare = eachPlace(d, (x) => (x.id === id ? flat(x) : x.id !== end?.id ? x : untouched(x, p) ? null : flat(x)));
+  const there = floor === undefined ? undefined : floorsOf(bare).find((f) => f.floor === floor);
+  if (floor === undefined || there === undefined) return bare;
+  const name = p.name.trim() ? p.name : t('Лестница');
+  const made: MapPlace = { id: placeId(d), name, note: '', at: [...p.at], ...(p.gm ? { gm: true } : {}), to: { floor: d.floor, at: [...p.at] } };
+  const full = there.places.length >= MAP_PLACES;
+  const next = eachPlace(bare, (x) => (x.id === id ? { ...x, name, to: { floor, at: [...p.at] } } : x));
+  return full ? next : { ...next, floors: next.floors.map((f) => (f.floor === floor ? { ...f, places: [...f.places, made] } : f)) };
+}
+
+/** A random id: numbers in a row would show the players that some place is missing from their list. */
+const placeId = (d: MapDraft): string => random('place', (x) => floorsOf(d).some((f) => f.places.some((p) => p.id === x)));
+
 /** A new place at a spot, unnamed yet; the draft unchanged at the cap. */
 export function addPlace(d: MapDraft, x: number, z: number): MapDraft {
   if (d.places.length >= MAP_PLACES) return d;
-  // a random id: numbers in a row would show the players that some place is missing from their list
-  const taken = new Set(d.places.map((p) => p.id));
-  let id: string;
-  do id = `place-${Math.random().toString(36).slice(2, 8)}`; while (taken.has(id));
-  return { ...d, places: [...d.places, { id, name: '', note: '', at: within(d, x, z) }] };
+  return { ...d, places: [...d.places, { id: placeId(d), name: '', note: '', at: within(d, x, z) }] };
 }
-export const editPlace = (d: MapDraft, id: string, set: Partial<Pick<MapPlace, 'name' | 'note' | 'gm'>>): MapDraft =>
-  ({ ...d, places: d.places.map((p) => (p.id === id ? { ...p, ...set } : p)) });
-export const movePlace = (d: MapDraft, id: string, x: number, z: number): MapDraft =>
-  ({ ...d, places: d.places.map((p) => (p.id === id ? { ...p, at: within(d, x, z) } : p)) });
-export const dropPlace = (d: MapDraft, id: string): MapDraft => ({ ...d, places: d.places.filter((p) => p.id !== id) });
+/** The other end of stairs has a name of its own; whether they are the GM's alone the two share. */
+export function editPlace(d: MapDraft, id: string, set: Partial<Pick<MapPlace, 'name' | 'note' | 'gm'>>): MapDraft {
+  const next = { ...d, places: d.places.map((p) => (p.id === id ? { ...p, ...set } : p)) };
+  const was = d.places.find((p) => p.id === id);
+  const end = was && 'gm' in set ? stairsEnd(d, was) : null;
+  return end ? eachPlace(next, (p) => (p.id === end.id ? { ...p, gm: set.gm } : p)) : next;
+}
+export function movePlace(d: MapDraft, id: string, x: number, z: number): MapDraft {
+  const at = within(d, x, z);
+  const next = { ...d, places: d.places.map((p) => (p.id === id ? { ...p, at } : p)) };
+  const was = d.places.find((p) => p.id === id);
+  const end = was && stairsEnd(d, was);
+  return end ? eachPlace(next, (p) => (p.id === end.id && p.to ? { ...p, to: { ...p.to, at } } : p)) : next;
+}
+export function dropPlace(d: MapDraft, id: string): MapDraft {
+  const bare = setStairs(d, id, undefined);
+  return { ...bare, places: bare.places.filter((p) => p.id !== id) };
+}
 
 /** How far one sees in the dark, metres: brought into what a map takes. */
 export const setSight = (d: MapDraft, metres: number | null): MapDraft =>
@@ -156,21 +277,30 @@ export function draftProblem(d: MapDraft): string | null {
   if (!(d.grid.step >= lo && d.grid.step <= hi)) return t('Клетка — от 0,1 до 100 м.');
   if (!(d.width > 0 && d.width <= LIMITS.world)) return t`Ширина карты — больше 0 и не больше ${LIMITS.world} м.`;
   if (heightRefusal(d.width, draftHeight(d))) return t`Карта выходит выше ${LIMITS.world} м: уменьшите ширину.`;
-  if (d.places.some((p) => !p.name.trim())) return t('У места нет названия. Впишите его или уберите место.');
+  const floors = floorsOf(d);
+  if (floors.length > 1 && floors.some((f) => !f.floorName.trim())) return t('У этажа нет названия.');
+  for (const f of floors) {
+    if (f.places.every((p) => p.name.trim())) continue;
+    return floors.length > 1 ? t`У места на этаже «${f.floorName}» нет названия. Впишите его или уберите место.` : t('У места нет названия. Впишите его или уберите место.');
+  }
   return null;
 }
 
 /** What «Сохранить» sends besides the scene's id and the state it began from. */
 export function draftBody(d: MapDraft): Record<string, unknown> {
+  const own = (f: DraftFloor): Record<string, unknown> => ({
+    places: f.places.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim() })),
+    ...(f.walls.length > 0 ? { walls: f.walls } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.asset ? { asset: f.asset } : f.image ? { image: f.image } : {}),
+  });
+  const [lowest, ...over] = floorsOf(d);
   return {
     title: d.title.trim(), subtitle: d.subtitle.trim(), width: d.width, grid: { ...d.grid, offset: firstLine(d) },
-    places: d.places.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim() })),
-    ...(d.walls.length > 0 ? { walls: d.walls } : {}), ...(d.pass ? { pass: true } : {}), ...(d.entry ? { entry: d.entry } : {}), ...(d.sight === null ? {} : { sight: d.sight }), ...(d.wallHeight === WALL_HIGH ? {} : { wallHeight: d.wallHeight }),
-    ...(d.asset ? { asset: d.asset } : d.image ? { image: d.image } : {}),
+    ...own(lowest), ...(d.pass ? { pass: true } : {}), ...(d.sight === null ? {} : { sight: d.sight }), ...(d.wallHeight === WALL_HIGH ? {} : { wallHeight: d.wallHeight }),
+    ...(over.length > 0 ? { ground: lowest.floorName.trim(), floors: over.map((f) => ({ id: f.floor, name: f.floorName.trim(), y: f.y, ...own(f) })) } : {}),
   };
 }
 
 export const sameDraft = (a: MapDraft, b: MapDraft): boolean => JSON.stringify(draftBody(a)) === JSON.stringify(draftBody(b));
 
 /** Whether what already stands on the map would lie elsewhere on the picture. */
-export const movesPicture = (d: MapDraft, saved: MapDraft): boolean => d.width !== saved.width || otherShape(d.picture, saved.picture);
+export const movesPicture = (d: MapDraft, saved: MapDraft): boolean => d.width !== saved.width || otherShape(basePicture(d), basePicture(saved));

@@ -217,7 +217,7 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
     // a figurine is where its disc is drawn now: a drag, a glide
     shown(id) {
       const at = tokens.at(id);
-      return at ? { p: [at[0], 0, at[1]], ry: tokens.facing(id), up: [0, 1, 0] } : null;
+      return at ? { p: [at[0], ctx.floors.now().y, at[1]], ry: tokens.facing(id), up: [0, 1, 0] } : null;
     },
   };
 
@@ -243,6 +243,13 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
   };
   /** The top of a thing as drawn: the highest of its parts. */
   const top = (d: Drawn): number => d.feet.reduce((m, f) => Math.max(m, f.y1), -Infinity);
+  /** The height its floor is told by: its own, or that of what carries it (a hand is far over the floor). */
+  const standsAt = (v: Shown, depth = 0): number => {
+    const c = v.carrier;
+    if (c?.kind === 'token') return store.token(c.id)?.p[1] ?? v.p[1];
+    const by = c?.kind === 'object' && depth <= 8 ? store.object(c.id) : undefined;
+    return by === undefined || by.view === 'absent' ? v.p[1] : standsAt(by, depth + 1);
+  };
   function sync(): void {
     const now = table.clock.now();
     moving = false;
@@ -252,6 +259,7 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
       if (v.view === 'gm' && v.gone) continue;
       // a wreck is drawn by its pieces on the 3D page; from above it is gone, but for the GM's faint outline
       if (v.wreck && !gm) continue;
+      if (!ctx.floors.here(standsAt(v))) continue;
       let pose: Pose = { p: v.p, ry: v.ry };
       // a thing in a hand follows the disc through tokens.onDraw and the store; frames only for a move that runs
       if (v.carrier !== undefined || motionRuns(v.motion, now)) pose = objectPoseAt(read, v, now) ?? pose;
@@ -472,6 +480,10 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
       return true;
     }, ESCAPE_ORDER),
     store.on(['objects', 'env'], () => sync()),
+    ctx.floors.onChange(() => {
+      drag = null;
+      sync();
+    }),
     // what a figurine carries follows its disc: a drag, a glide, a move from elsewhere
     store.on(['moves', 'tokens'], () => sync()),
     store.on('selection', () => {
@@ -502,7 +514,7 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
     ground(x, y) {
       const [mx, mz] = ctx.toMap(x, y);
       if (mx < 0 || mz < 0 || mx > ctx.size.w || mz > ctx.size.h) return null;
-      return [round(mx), 0, round(mz)];
+      return [round(mx), ctx.floors.now().y, round(mz)];
     },
   });
   offs.push(() => setHandPicker(table, null));

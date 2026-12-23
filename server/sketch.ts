@@ -29,7 +29,7 @@ export interface Sketch {
   /** The last screen of a viewer left: what was worked out for him goes. */
   leave(a: Actor): void;
   /** The map got another size and the drawing goes with the picture. */
-  fit(kx: number, kz: number): void;
+  fit(kx: number, kz: number, lift?: (y: number) => number): void;
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
   flush(): Promise<void>;
@@ -92,8 +92,10 @@ export async function openSketch(o: {
   env: StoreEnv;
   /** The fog drawn by hand, the same for every player: whether a spot lies under it; `rev`: another number when it changed. */
   fog: { rev(): number; closed(x: number, z: number): boolean };
-  /** The part of the map a player knows past the walls; null: all of it. */
-  known(a: Actor): KnownMap | null;
+  /** The part of a floor a player knows past the walls; null: all of it. */
+  known(a: Actor, floor: number): KnownMap | null;
+  /** The place of the floor a height is on, 0 the map itself: the fog drawn by hand lies there alone. */
+  floorOf(y: number): number;
   onNotice(n: Notice): void;
 }): Promise<Sketch> {
   const { file } = await openOwned<SketchFile>({
@@ -102,7 +104,7 @@ export async function openSketch(o: {
   }, o.env, o.onNotice);
 
   /** By viewer: each line as he gets it, null when he sees nothing of it, and what it was cut by. */
-  const viewers = new Map<string, { rev: number; known: KnownMap | null; views: Map<Id, SketchView | null> }>();
+  const viewers = new Map<string, { rev: number; known: Map<number, KnownMap | null>; views: Map<Id, SketchView | null> }>();
   /** What the fog drawn by hand leaves of a line. */
   const outside = new WeakMap<SketchLine, { rev: number; parts: SketchPoint[][] }>();
   /** What each socket holds: the very views it was sent. */
@@ -112,8 +114,11 @@ export async function openSketch(o: {
   const put = (next: SketchLine[]): void => void file.set({ scene: o.scene, lines: next });
   const mine = (a: Actor, l: SketchLine): boolean => (a.role === 'gm' ? l.by === undefined : a.role === 'player' && a.key !== '' && l.by === a.key);
 
+  const floorOf = (l: SketchLine): number => o.floorOf(l.points[0]?.[2] ?? 0);
+
   function outOfFog(l: SketchLine, rev: number): SketchPoint[][] {
     let cut = outside.get(l);
+    if (floorOf(l) > 0) return [l.points];
     if (cut?.rev !== rev) outside.set(l, (cut = { rev, parts: shownParts(l.points, o.fog.closed) }));
     return cut.parts;
   }
@@ -122,11 +127,11 @@ export async function openSketch(o: {
 
   function viewsFor(a: Actor): SketchView[] {
     const key = viewerKey(a);
-    const known = a.role === 'gm' ? null : o.known(a);
+    const known = new Map([...new Set(lines().map(floorOf))].map((n) => [n, a.role === 'gm' ? null : o.known(a, n)]));
     const rev = a.role === 'gm' ? 0 : o.fog.rev();
     let v = viewers.get(key);
-    /** Where the viewer knows the map otherwise than before; the whole of it when the fog is another. */
-    const news = v === undefined || v.rev !== rev ? EVERYWHERE : learnt(v.known, known);
+    /** By the floor, where the viewer knows it otherwise than before; the whole of it when the fog is another. */
+    const news = new Map([...known].map(([n, now]) => [n, v === undefined || v.rev !== rev || !v.known.has(n) ? EVERYWHERE : learnt(v.known.get(n)!, now)]));
     if (v === undefined) viewers.set(key, (v = { rev, known, views: new Map() }));
     v.rev = rev;
     v.known = known;
@@ -135,9 +140,11 @@ export async function openSketch(o: {
     v.views = new Map();
     for (const l of lines()) {
       let view = was.get(l.id);
-      if (view === undefined || (news !== null && a.role !== 'gm' && !mine(a, l) && touches(l, news))) {
+      const floor = floorOf(l);
+      const [knownHere, box] = [known.get(floor)!, news.get(floor)!];
+      if (view === undefined || (box !== null && a.role !== 'gm' && !mine(a, l) && touches(l, box))) {
         const parts = a.role === 'gm' || mine(a, l) ? [l.points]
-          : known === null ? outOfFog(l, rev) : outOfFog(l, rev).flatMap((p) => shownParts(p, (x, z) => !knows(known, x, z)));
+          : knownHere === null ? outOfFog(l, rev) : outOfFog(l, rev).flatMap((p) => shownParts(p, (x, z) => !knows(knownHere, x, z)));
         // the same pieces as before stay the same object: nothing goes to the page
         if (view === undefined || JSON.stringify(view?.parts ?? []) !== JSON.stringify(parts)) {
           view = parts.length ? { id: l.id, color: l.color, parts, ...(mine(a, l) ? { mine: true as const } : {}) } : null;
@@ -193,11 +200,11 @@ export async function openSketch(o: {
       return { ...(add.length ? { put: add } : {}), ...(drop.length ? { drop } : {}) };
     },
     leave: (a) => void viewers.delete(viewerKey(a)),
-    fit(kx, kz) {
+    fit(kx, kz, lift = (y) => y) {
       if (lines().length === 0) return;
       const round = (n: number): number => Math.round(n * 100) / 100;
       viewers.clear();
-      put(lines().map((l) => ({ ...l, points: l.points.map(([x, z]): SketchPoint => [round(x * kx), round(z * kz)]) })));
+      put(lines().map((l) => ({ ...l, points: l.points.map(([x, z, y]): SketchPoint => [round(x * kx), round(z * kz), ...(y === undefined ? [] : [lift(y)]) as [number?]]) })));
     },
     problems: () => file.problems(),
     onProblems: (fn) => file.onProblems(fn),

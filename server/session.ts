@@ -16,7 +16,7 @@ import type { Lang } from '../shared/i18n.ts';
 import type { Issue } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { motionRuns } from '../shared/objects/motion.ts';
-import type { AssetMeta, Id, Token, Vec2, Vec3 } from '../shared/model.ts';
+import type { AssetMeta, Id, Token, Vec3 } from '../shared/model.ts';
 import type { Switches } from '../shared/permissions.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { Ack, ClientEvents, FileProblem, Notice, PlayersLink, Requests, RollVis, RosterEntry, ServerEvents, Snapshot } from '../shared/protocol.ts';
@@ -29,6 +29,7 @@ import { openSound } from './sound.ts';
 import { createNameDoor } from './name-door.ts';
 import type { Want } from './name-door.ts';
 import { maskPoints } from '../shared/mask.ts';
+import { cellsOf } from '../shared/map-cells.ts';
 import { mayMoveToken } from '../shared/permissions.ts';
 import { knowsChar, tokenHidden } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
@@ -61,8 +62,11 @@ import type { OpEnv, OpResult, Touched } from './ops.ts';
 import { openPlayerKeys, passOf, PLAYERS_FILE, ROSTER_UNSETTLED } from './player-keys.ts';
 import type { Pass } from './player-keys.ts';
 import { fitWorld } from './map-fit.ts';
+import type { FloorShift } from './map-fit.ts';
+import { settled } from './settle.ts';
 import { maskSet } from './mask-ops.ts';
 import { openSketch } from './sketch.ts';
+import type { SketchPoint } from '../shared/sketch.ts';
 import { openWalls } from './walls.ts';
 import type { WallMap } from './walls.ts';
 import { openRelay } from './relay.ts';
@@ -132,7 +136,9 @@ export interface TableServer {
   /** Stops accepting and writes everything, in at most about 3 s. */
   close(): Promise<void>;
   /** The 2D map is `kx` times wider and `kz` times higher now: what stands on it keeps its spot of the picture. */
-  fitMap(kx: number, kz: number): Promise<void>;
+  fitMap(kx: number, kz: number, floors?: FloorShift | null): Promise<void>;
+  /** Whether a figurine or a thing stands on a floor over the 2D map. */
+  floorTaken(id: string): boolean;
   /** Runs the change of the map's size: until it is over nobody looks round on a map half changed. */
   resizing<T>(run: () => Promise<T>): Promise<T>;
   /** Writes what is waiting, synchronously, and keeps serving: after an error nobody caught. */
@@ -239,6 +245,8 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'door:set': { roles: TABLE, rate: 'edit', durable: false },
   'walls:forget': { roles: GM, rate: 'edit', durable: false },
   'walls:as': { roles: GM, rate: 'edit', durable: false },
+  'stairs:go': { roles: TABLE, rate: 'edit', durable: false },
+  'floor:show': { roles: GM, rate: 'edit', durable: false },
   'walls:parts': { roles: TABLE, rate: 'edit', durable: false },
   'sketch:draw': { roles: TABLE, rate: 'edit', durable: false },
   'sketch:erase': { roles: TABLE, rate: 'edit', durable: false },
@@ -257,7 +265,7 @@ const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset',
   // the fog drawn by hand writes its own line, the op as the screens got it
   'mask:set',
-  'door:set', 'walls:forget', 'walls:as', 'walls:parts', 'sketch:draw', 'sketch:erase', 'sketch:clear',
+  'door:set', 'walls:forget', 'walls:as', 'floor:show', 'stairs:go', 'walls:parts', 'sketch:draw', 'sketch:erase', 'sketch:clear',
 ]);
 
 /** A move shorter than this, a turn on the spot, is no line of the chronicle. */
@@ -518,9 +526,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
    * Where a figurine stood when its drag began, and the screen that drags it: a drag sends many moves and only the final
    * one is written. `trail`: where a player's figurine has been on the way round the walls, a spot each metre or more.
    */
-  const dragFrom = new Map<Id, { from: Vec3; by: TableSocket; trail: Vec2[] }>();
+  const dragFrom = new Map<Id, { from: Vec3; by: TableSocket; trail: Vec3[] }>();
   /** The ways of the drags that have ended, till the eyes have followed them. */
-  const went = new Map<Id, Vec2[]>();
+  const went = new Map<Id, Vec3[]>();
   /** A move line, with the place where the figurine went when the places are known. */
   const moveLine = (t: Token, from: Vec3, to: Vec3, cause?: 'cast'): ChronicleBody => {
     const line: ChronicleBody = { kind: 'token:move', token: t.id, name: tokenName(t, (id) => world?.char(id)), from, to };
@@ -531,13 +539,17 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   };
   /** Whether a wall of the map stops the actor's figurine on a way. */
   let stopped = (_a: Actor, ..._way: Vec3[]): boolean => false;
+  /** Whether the actor knows of the floor a height is on. */
+  let knowsFloor = (_a: Actor, _y: number): boolean => true;
+  /** A spot a player asks for on a 2D map, at a height he may know of (server/walls.ts `settle`). */
+  let settle = (_a: Actor, p: Vec3, _from?: Vec3): Vec3 => p;
   /** A figurine back where it was before the hand took it, on every screen. */
   let putBack = (_t: Token, _to: Vec3): void => {};
   /** One more spot of a drag round the walls; a long way keeps every other one. */
-  const goOn = (trail: Vec2[], p: Vec3): void => {
+  const goOn = (trail: Vec3[], p: Vec3): void => {
     const last = trail[trail.length - 1];
-    if (last !== undefined && Math.hypot(last[0] - p[0], last[1] - p[2]) < 1) return;
-    trail.push([p[0], p[2]]);
+    if (last !== undefined && Math.hypot(last[0] - p[0], last[2] - p[2]) < 1) return;
+    trail.push(point(p));
     if (trail.length > TRAIL) trail.splice(0, trail.length, ...trail.filter((_, i) => i % 2 === 1));
   };
   /**
@@ -564,6 +576,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       fanout!.sync({ ...emptyTouched(), settings: true });
     },
     env,
+    knows: (a, p) => knowsFloor(a, p[1]),
+    settle: (a, p) => settle(a, p),
     chronicle: { append: record, place: (p) => play?.place(p) },
     dispatch: (fn) => { void queued(fn); },
   });
@@ -587,7 +601,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   const sketch = await openSketch({
     scene: o.scene, env, onNotice: notice,
     fog: drawnFog,
-    known: (a) => walls.known(a),
+    known: (a, floor) => walls.known(a, floor), floorOf: (y) => walls.floorOf(y),
   });
   mapProblems = () => [...walls.problems(), ...sketch.problems()];
   walls.onProblems(emitProblems);
@@ -599,14 +613,23 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     }
   };
   walls.setMap(o.map ?? null);
+  knowsFloor = (a, y) => walls.knows(a, y);
+  if (o.map !== undefined) settle = (a, p, from) => walls.settle(a, p, from);
   walls.follow(new Set());
   /** The view past the walls each socket holds, as its text; absent before its snapshot. */
   const sentWalls = new WeakMap<TableSocket, string>();
   /** GM pages looking with the characters of one player («Глазами игрока»): his `nameKey`. */
   const wallsAs = new WeakMap<TableSocket, string>();
+  const sentFloors = new WeakMap<TableSocket, string>();
   const tellWalls = () => {
     for (const s of sockets()) {
       if (!sentWalls.has(s)) continue;
+      const floors = walls.floors(s.data.actor);
+      const known = JSON.stringify(floors);
+      if (known !== sentFloors.get(s)) {
+        sentFloors.set(s, known);
+        s.emit('floors', floors);
+      }
       const view = walls.view(s.data.actor, wallsAs.get(s));
       const text = JSON.stringify(view);
       if (text === sentWalls.get(s)) continue;
@@ -616,7 +639,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     // the page knows more of the map: more of the drawing too
     tellSketch();
   };
-  stopped = (a, ...way) => walls.holds(a) && walls.stops(way.map((p): Vec2 => [p[0], p[2]]));
+  stopped = (a, ...way) => walls.holds(a) && walls.stops(way);
   putBack = (t, to) => {
     const r = tokenMove(w, { role: 'gm' }, { id: t.id, p: to, final: true, ...(t.up ? { up: t.up } : {}) }, opEnv);
     if (!r.ok) return;
@@ -646,6 +669,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   /** Somebody of ordinary height at the spot would show: a low thing before the feet hides nothing. */
   const spotSeen = (a: Actor, p: Vec3) => fog.seesPoint(a, p) || fog.seesPoint(a, [p[0], p[1] + 1, p[2]]);
   w.setWalls({
+    floorOf: (y) => walls.floorOf(y),
     active: () => walls.active() || fogHides(),
     unseen: (a, p, key) => walls.unseen(a, p)
       || (a.role !== 'gm' && fogHides() && (key === undefined ? !spotSeen(a, p) : fog.verdict(a, key) !== 'live' || !fog.seesEnd(a, key))),
@@ -1174,8 +1198,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     'token:add': async (s, req, after) => {
       const a = s.data.actor;
       if (a.role === 'gm') return finish(tokenAdd(w, a, req, opEnv), after);
-      const at = walls.entrance(a, [...w.tokens()].filter((t) => !t.hidden).map((t): Vec2 => [t.p[0], t.p[2]]));
-      const r = tokenAdd(w, a, at === 'any' || at === null ? req : { ...req, at: req.at.map((p): Vec3 => [at[0], p[1], at[1]]) }, opEnv, at !== null);
+      const at = walls.entrance(a, [...w.tokens()].filter((t) => !t.hidden).map((t) => t.p));
+      const spot = (p: Vec3): Vec3 => (at !== 'any' && at !== null ? [...at] : p);
+      const r = tokenAdd(w, a, { ...req, at: req.at.map(spot) }, opEnv, at !== null);
       return finish(r, after);
     },
     'token:move': async (s, req) => {
@@ -1428,10 +1453,42 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     'walls:forget': async (s) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
       walls.forget();
-      tellWalls();
+      // a floor nobody stands on is forgotten whole, with what stands there
+      followWalls(true);
       return { ok: true };
     },
-    'walls:parts': async (s) => ({ ok: true, ...walls.parts(s.data.actor) }),
+    'floor:show': async (s, req) => {
+      if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+      if (walls.show(req.id, req.on)) followWalls(true);
+      return { ok: true };
+    },
+    'stairs:go': async (s, req) => {
+      const a = s.data.actor;
+      const t = w.token(req.token);
+      const c = t && w.char(t.char);
+      if (!t || !c || tokenHidden(w, a, t)) return { ok: false, code: 'not-found' };
+      const may = mayMoveToken(a, t, c);
+      if (!may.ok) return { ok: false, code: may.code };
+      const cells = (x: Token): number => cellsOf(w.char(x.char)?.look.scale);
+      const from = point(t.p);
+      const to = walls.climb(a, req.place, from, cells(t), [...w.tokens()].filter((x) => x.id !== t.id && !x.hidden).map((x) => ({ p: x.p, cells: cells(x) })));
+      if (to === 'none') return { ok: false, code: 'not-found', msg: 'Этой лестницы больше нет.' };
+      if (to === 'far') return { ok: false, code: 'range', msg: 'Подойдите к лестнице ближе.' };
+      const r = tokenMove(w, a, { id: t.id, p: to, ry: t.ry, final: true }, opEnv);
+      if (!r.ok) return refusal(r);
+      dragFrom.delete(t.id);
+      const judged = fog.move(t.id, true, clock());
+      // the floor first: whoever comes to a new one gets it before the figurine that stands there
+      followWalls();
+      fan.moved(r.data.token, true, null);
+      followFog(judged);
+      safely(() => record(moveLine(r.data.token, from, point(r.data.token.p)), a), undefined);
+      if (r.touched.objects !== undefined || r.touched.tokens.size > 0) deliver(r.touched);
+      else if (r.touched.turn) fan.sync(r.touched);
+      pushEyes();
+      return { ok: true, p: to };
+    },
+    'walls:parts': async (s, req) => ({ ok: true, ...walls.parts(s.data.actor, req.floor) }),
     'walls:as': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
       if (req.name === null) wallsAs.delete(s);
@@ -1442,8 +1499,10 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     'sketch:draw': async (s, req) => {
       const a = s.data.actor;
       if (a.role !== 'gm' && !w.campaign.policy.playerDraw) return { ok: false, code: 'forbidden', msg: 'Ведущий не разрешил игрокам рисовать на карте.' };
-      // a flat map has one floor
-      const r = sketch.add(a, o.map === undefined ? req : { color: req.color, points: req.points.map(([x, z]) => [x, z]) });
+      // a line of a flat map lies on one floor, the one it begins on; on the map itself it needs no height
+      const y = req.points[0][2] ?? 0;
+      const flat = o.map === undefined ? null : walls.floorOf(y) === 0 || !walls.knows(a, y) ? [] : [y];
+      const r = sketch.add(a, flat === null ? req : { color: req.color, points: req.points.map(([x, z]): SketchPoint => [x, z, ...flat as [number?]]) });
       if (!r.ok) return { ok: false, code: 'limit', msg: r.msg };
       tellSketch();
       return { ok: true, id: r.id };
@@ -1495,6 +1554,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         ? Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'worldEpoch' && key !== 'rid')) : raw;
       const read = readers[event](payload);
       if (!read.ok) return reply(badInput(read.issues));
+      const asked = settled(event, read.value, (p, token) => settle(socket.data.actor, p, token === undefined ? undefined : w.token(token)?.p));
       // Evaluated inside the mutation lane, after any earlier start/reset finished and advanced the boundary.
       if(runtimeWrite(event,read.value)&&receivedEpoch!==worldEpoch) return reply({ok:false,code:'stale',msg:'Состояние мира уже изменилось. Игровое действие из прежней сессии отменено.'});
       const handler = handlers[event] as (s: TableSocket, req: unknown, after: After) => Promise<unknown>;
@@ -1502,7 +1562,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       // every compared handler changes the world before its first await: the lines are read off before another request runs
       const before = UNCOMPARED.has(event) ? null : safely(() => captureWorld(w), null);
       const actor = socket.data.actor;
-      const pending = handler(socket, read.value, after);
+      const pending = handler(socket, asked, after);
       if (before) {
         const op = event === 'object:set' ? (read.value as Requests['object:set']['req']).op.kind : undefined;
         for (const line of safely(() => changeLines(before, w, { place: placeOf, op }), [])) record(line, actor);
@@ -1521,6 +1581,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     const shown = relay.snapshot(a);
     const past = walls.view(a, wallsAs.get(socket));
     sentWalls.set(socket, JSON.stringify(past));
+    const floors = walls.floors(a);
+    sentFloors.set(socket, JSON.stringify(floors));
     const drawn = sketch.view(a, socket);
     return {
       ...(gm ? { playSession: play!.status() } : {}),
@@ -1544,6 +1606,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       journal: journal.history(socket),
       mask: { rev: w.maskRev, base: w.mask().base, actions: w.mask().actions },
       ...(past !== null ? { walls: past } : {}),
+      ...(floors !== null ? { floors } : {}),
       ...(drawn.length ? { sketch: drawn } : {}),
       sound: sound.now(),
     };
@@ -1728,13 +1791,19 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         followWalls(walls.release());
       }
     },
-    async fitMap(kx, kz) {
-      if (kx === 1 && kz === 1) return;
-      fitWorld(w, kx, kz);
-      walls.fitting();
-      sketch.fit(kx, kz);
+    floorTaken: (id) => {
+      const at = [...w.tokens(), ...[...w.objects()].filter((x) => !x.carrier && !x.wreck)];
+      return at.some((x) => walls.floorId(x.p[1]) === id);
+    },
+    async fitMap(kx, kz, floors = null) {
+      if (kx === 1 && kz === 1 && floors === null) return;
+      const lift = floors?.lift;
+      fitWorld(w, kx, kz, lift);
+      for (const id of floors?.gone ?? []) walls.forgetFloor(id);
+      if (kx !== 1 || kz !== 1) walls.fitting();
+      sketch.fit(kx, kz, lift);
       try {
-        play?.fit(kx, kz);
+        play?.fit(kx, kz, lift);
         // the moved figurines on disk at once: a write a little later would keep the old spots as a copy of a later moment
         opened.flushSync();
         await layouts.fitted();

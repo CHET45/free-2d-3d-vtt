@@ -3,14 +3,14 @@
 
 import path from 'node:path';
 import type { Issue } from '../shared/issue.ts';
-import { heightRefusal, mapHeight, placesOutside, readMap2d } from '../shared/map2d.ts';
+import { heightRefusal, mapHeight, placesOutside, readMap2d, sameShape } from '../shared/map2d.ts';
 import type { Map2d } from '../shared/map2d.ts';
 import { sniffImage } from '../shared/sniff.ts';
 import { decodeJsonText } from '../shared/validate.ts';
 import { readCapped } from './store/atomic.ts';
 
 /** map.json at most, bytes. */
-export const MAP_BYTES = 128_000;
+export const MAP_BYTES = 512_000;
 /** The map picture is read only for its size: its header, or the whole of a large picture at most. */
 const MAP_PICTURE_BYTES = 64_000_000;
 const MAP_SIDE = 65_535;
@@ -25,6 +25,8 @@ export interface SceneMap {
   /** Metres: the width times the picture's proportions. */
   height: number;
   picture: { w: number; h: number };
+  /** The pictures of the floors above, as `map.floors` has them. */
+  floors: Array<{ w: number; h: number }>;
 }
 
 export type SceneMapRead = { ok: true; value: SceneMap } | { ok: false; missing?: true; issues: Issue[] };
@@ -55,8 +57,18 @@ export async function readSceneMap(sceneDir: string): Promise<SceneMapRead> {
   const height = mapHeight(width, w, h);
   const tall = heightRefusal(width, height);
   if (tall) return fail(`map.json: ${tall}`, '/width');
-  return { ok: true, value: { map: read.value, height, picture: { w, h } } };
+  const floors: SceneMap['floors'] = [];
+  for (const [i, f] of (read.value.floors ?? []).entries()) {
+    const own = await mapPicture(sceneDir, f.image);
+    if (!own.ok) return fail(`этаж «${f.name}»: ${own.msg}`, `/floors/${i}/image`);
+    if (!sameShape(pic, own)) return fail(shapeRefusal(f.name), `/floors/${i}/image`);
+    floors.push({ w: own.w, h: own.h });
+  }
+  return { ok: true, value: { map: read.value, height, picture: { w, h }, floors } };
 }
+
+/** Why the picture of a floor is not laid over the map. */
+export const shapeRefusal = (name: string): string => `картинка этажа «${name}» других пропорций, чем картинка первого: этажи лежат друг над другом, край в край`;
 
 /**
  * The check of `campaign.mjs check` for the map of a 2D scene: map.json and its picture as the server reads them, and
@@ -66,9 +78,9 @@ export async function checkSceneMap(sceneDir: string): Promise<{ file: string; i
   const file = path.join(sceneDir, MAP_FILE);
   const r = await readSceneMap(sceneDir);
   if (!r.ok) return r.missing ? null : { file, issues: r.issues };
-  const { map, height, picture: { w, h } } = r.value;
-  const heavy: Issue[] = w * h > HEAVY_POINTS
-    ? [{ path: '/image', code: 'size', level: 'warn', msg: `картинка карты ${w} × ${h} займёт в браузере около ${Math.round((w * h * 4) / 1e6)} МБ, на телефоне вкладка может закрыться; уменьшите её до 4096 точек по большей стороне` }]
-    : [];
+  const { map, height, picture, floors } = r.value;
+  const heavy = [picture, ...floors].flatMap(({ w, h }, i): Issue[] => (w * h > HEAVY_POINTS
+    ? [{ path: i === 0 ? '/image' : `/floors/${i - 1}/image`, code: 'size', level: 'warn', msg: `картинка карты ${w} × ${h} займёт в браузере около ${Math.round((w * h * 4) / 1e6)} МБ, на телефоне вкладка может закрыться; уменьшите её до 4096 точек по большей стороне` }]
+    : []));
   return { file, issues: [...heavy, ...placesOutside(map, height)] };
 }

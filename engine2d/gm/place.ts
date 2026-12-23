@@ -81,7 +81,7 @@ export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
       return { tip: req.title, cursor: 'crosshair' };
     },
     click(p) {
-      const points: Vec3[] = spots(p.x, p.y, p.alt).map(([x, z]) => [x, 0, z]);
+      const points: Vec3[] = spots(p.x, p.y, p.alt).map(([x, z]) => [x, ctx.floors.now().y, z]);
       queue = queue
         .then(() => req.commit(points))
         .catch((err: unknown) => {

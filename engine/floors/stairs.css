@@ -1,0 +1,10 @@
+/* The buttons of the stairs a figurine stands by, over the panel at the bottom */
+.stairs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.stairs:empty { display: none; }
+.stairs-go { pointer-events: auto; display: flex; align-items: center; gap: 8px; max-width: 280px; padding: 7px 14px; border: 1px solid var(--acc); color: inherit; font: inherit; font-size: 13.5px; cursor: pointer; }
+.stairs-go:hover { background: var(--bg3); }
+.stairs-go svg { flex: none; width: 17px; height: 17px; }
+.stairs-go span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mut); }
+@media (pointer: coarse) {
+  .stairs-go { padding: 11px 16px; }
+}

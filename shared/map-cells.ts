@@ -33,6 +33,27 @@ export function snapPoint(x: number, z: number, grid: Pick<MapGrid, 'step' | 'of
   return [snap(x, offset[0], w), snap(z, offset[1], h)];
 }
 
+/** How far round a spot a free one is looked for, cells. */
+const ROUND = 6;
+
+/**
+ * Where a figurine put on a spot stands: as near to it as `free` allows, on the grid; the spot itself where nothing round
+ * it is free.
+ */
+export function freeSpot(
+  x: number, z: number, grid: Pick<MapGrid, 'step' | 'offset'>, cells: number, w: number, h: number, free: (x: number, z: number) => boolean,
+): [number, number] {
+  const at = snapPoint(x, z, grid, cells, w, h);
+  const round: Array<{ p: [number, number]; far: number }> = [];
+  for (let i = -ROUND; i <= ROUND; i++) {
+    for (let j = -ROUND; j <= ROUND; j++) {
+      const p = snapPoint(at[0] + i * grid.step, at[1] + j * grid.step, grid, cells, w, h);
+      round.push({ p, far: Math.hypot(p[0] - at[0], p[1] - at[1]) });
+    }
+  }
+  return round.sort((a, b) => a.far - b.far).find(({ p }) => free(p[0], p[1]))?.p ?? at;
+}
+
 export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }

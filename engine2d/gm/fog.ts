@@ -3,7 +3,7 @@
 // last corner back, Esc drops it), «Кисть» (drawn with the button held, its size by the wheel, the stroke goes on
 // release, thinned, a long one as several actions in a row), «Закрыть / Открыть», «Отменить», «Закрыть всё» and «Открыть всё»
 // (asked once more: they cannot be undone), and what is left of the limits when it is little. No grid snapping.
-// The mask is the server's (shared/mask.ts, request `mask:set`); the page shows each stroke as a draft over the fog
+// Off the lowest floor the tool only says where it works. The mask is the server's (shared/mask.ts, request `mask:set`); the page shows each stroke as a draft over the fog
 // until the change that carries its `opId` comes back (../fog/layer.ts).
 
 import './fog.css';
@@ -64,6 +64,7 @@ export function overLimit(actions: number, points: number, add: number, n = 1): 
   return null;
 }
 
+const LOWEST = t('Туман рисуют только на нижнем этаже. Верхние этажи открывают стены и кнопка с глазом у этажа');
 const LIMIT_HELP = t('Отмените лишние действия или начните заново: «Закрыть всё» и «Открыть всё» очищают список.');
 
 /** Registers the row, the block and the mode; returns their removal. */
@@ -180,7 +181,13 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     };
   };
 
+  /** The fog drawn by hand lies on the lowest floor alone. */
+  const here = (): boolean => ctx.floors.at() === 0;
   function setShape(next: Shape): void {
+    if (!here()) {
+      ctx.ui.flashHint(LOWEST);
+      return;
+    }
     if (shape !== next) dropPoly();
     shape = next;
     if (!on()) ctx.input.enter(fogMode);
@@ -364,6 +371,11 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     }),
     ctx.input.onMode(() => refresh()),
     fog.onChange(() => refresh()),
+    ctx.floors.onChange(() => {
+      if (!on() || here()) return;
+      ctx.input.leave(FOG_MODE);
+      ctx.ui.flashHint(LOWEST);
+    }),
     store.on('phase', refresh),
     offDraw,
     () => top?.removeEventListener('wheel', onWheel, { capture: true }),

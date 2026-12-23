@@ -27,7 +27,7 @@ export interface Marks2d {
   dispose(): void;
 }
 
-interface Live { x: number; z: number; color: string; name: string; who: string; t: number }
+interface Live { x: number; y: number; z: number; color: string; name: string; who: string; t: number }
 
 export function createMarks2d(ctx: App2d): Marks2d {
   const live: Live[] = [];
@@ -35,6 +35,7 @@ export function createMarks2d(ctx: App2d): Marks2d {
 
   const offDraw = ctx.addDraw('over', (g, f) => {
     for (const m of live) {
+      if (!ctx.floors.here(m.y)) continue;
       const [sx, sy] = f.toScreen(m.x, m.z);
       const out = Math.min(1, (LIFE - m.t) / FADE);
       g.strokeStyle = m.color;
@@ -97,7 +98,8 @@ export function createMarks2d(ctx: App2d): Marks2d {
       const who = mark.gm ? '#gm' : mark.name;
       // a new mark from the same person replaces their previous one
       for (const m of live) if (m.who === who) m.t = Math.max(m.t, LIFE - 0.4);
-      live.push({ x: mark.p[0], z: mark.p[2], color: markColor(mark), name: mark.gm ? '' : mark.name, who, t: 0 });
+      live.push({ x: mark.p[0], y: mark.p[1], z: mark.p[2], color: markColor(mark), name: mark.gm ? '' : mark.name, who, t: 0 });
+      ctx.floorButtons.hint(ctx.floors.of(mark.p[1]));
       ctx.markDirty('over');
       if (!ticking) {
         ticking = true;
@@ -123,7 +125,7 @@ export function mountMarkTool2d(table: Table<App2d>, send: (p: Vec3) => void, al
   const { ctx } = table;
   const pick = (x: number, y: number): Vec3 | null => {
     const [mx, mz] = ctx.toMap(x, y);
-    return mx < 0 || mz < 0 || mx > ctx.size.w || mz > ctx.size.h ? null : [mx, 0, mz];
+    return mx < 0 || mz < 0 || mx > ctx.size.w || mz > ctx.size.h ? null : [mx, ctx.floors.now().y, mz];
   };
   // Alt+click inside the ruler or placing is a point off the grid, not a mark
   const marker = markSwitch(ctx.input, pick, send, allowed, { toolsFirst: true });

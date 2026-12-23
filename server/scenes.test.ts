@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
-import type { ScenePage } from '../shared/map2d.ts';
+import type { MapVersion, ScenePage } from '../shared/map2d.ts';
 import { readSceneMap } from './map2d.ts';
 import { openSceneData } from './scene-data.ts';
 import { openScenes, printMap, sceneIdFor, SCENES_MAX } from './scenes.ts';
@@ -29,6 +29,9 @@ const WIDE = `${'b2'.repeat(10)}.png`;
 
 const MAP = { v: 1, image: 'map.png', width: 20, grid: { step: 2, offset: [0, 0], show: true, snap: true }, places: [{ id: 'hall', name: 'Зал', note: '', at: [5, 5] }] };
 
+/** What the map settings send. */
+const DRAFT = { id: 'inn', title: 'Двор', width: 40, grid: { step: 1.5, offset: [0.5, 0], show: false, snap: true }, places: [{ id: 'place-1', name: 'Колодец', note: 'Вода', at: [3, 4] }] };
+
 function room(name: string, o: Partial<ScenesOptions> = {}) {
   const root = scratch(name);
   const scenesDir = path.join(root, 'scenes');
@@ -47,11 +50,11 @@ function room(name: string, o: Partial<ScenesOptions> = {}) {
   const log: string[] = [];
   const left: string[] = [];
   const kind = (id: string): SceneKind | null => (fs.existsSync(path.join(scenesDir, id, 'scene.ts')) ? '3d' : fs.existsSync(path.join(scenesDir, id, 'map.json')) ? '2d' : null);
-  const data = openSceneData({ dir: inn, id: 'inn', log: (l) => log.push(l) });
+  const data = openSceneData({ dir: inn, id: 'inn', secret: 'key', log: (l) => log.push(l) });
   const api = openScenes({
     scenesDir, campaignDir, tmpDir: path.join(root, 'tmp'), backups: openBackups(path.join(campaignDir, 'backups'), () => 1_700_000_000_000),
     current: 'inn', data, list: () => fs.readdirSync(scenesDir).filter((n) => !n.startsWith('_') && kind(n) !== null).sort(), kind,
-    settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: (to) => left.push(to), log: (l) => log.push(l), ...o,
+    settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: (to) => left.push(to), log: (l) => log.push(l), ...o,
   });
   const post = async (at: string, body: unknown) => {
     const a = await api.handle('POST', `/gm/api/scenes/${at}`, body);
@@ -138,10 +141,77 @@ describe('the map of the scene on the table as data', () => {
 
   test('of the files beside the map only the named picture is given', async () => {
     const r = room('scene-data-files');
-    assert.equal(r.data.picture('map.png'), null, 'not before the map is read');
+    assert.equal(r.data.picture('map.png', null), null, 'not before the map is read');
     await r.data.read();
-    assert.equal(r.data.picture('map.png'), path.join(r.inn, 'map.png'));
-    for (const name of ['tokens.json', 'map.json', '', '../inn/map.png', 'MAP.PNG', './map.png', 'x/../map.png']) assert.equal(r.data.picture(name), null, name);
+    assert.equal(r.data.picture('map.png', null), path.join(r.inn, 'map.png'));
+    for (const name of ['tokens.json', 'map.json', '', '../inn/map.png', 'MAP.PNG', './map.png', 'x/../map.png']) assert.equal(r.data.picture(name, null), null, name);
+  });
+});
+
+describe('the floors of a map', () => {
+  const upstairs = { id: 'up', name: 'Чердак', y: 3, image: 'up.png', places: [{ id: 'chest', name: 'Сундук', note: '', at: [2, 2] }] };
+  const floored = (name: string) => {
+    const r = room(name);
+    fs.writeFileSync(path.join(r.inn, 'up.png'), png(400, 200, 'up'));
+    fs.writeFileSync(path.join(r.inn, 'map.json'), JSON.stringify({ ...MAP, ground: 'Зал', floors: [upstairs] }));
+    return r;
+  };
+
+  test('the GM gets every floor with its picture; a player neither a word of them nor a picture he may not have', async () => {
+    const r = floored('scene-floors');
+    const page = await r.data.read() as ScenePage;
+    assert.deepEqual(page.map.floors?.map((f) => f.name), ['Чердак']);
+    assert.deepEqual(page.floors?.map((f) => f.picture), [{ w: 400, h: 200 }]);
+    assert.match(page.floors?.[0].image ?? '', /^\/scene\/picture\/up\.png\?v=[0-9a-f]{12}$/);
+    const open = await r.data.forPlayers() as ScenePage;
+    assert.doesNotMatch(JSON.stringify(open), /up\.png|Чердак|ground|Сундук|floors/);
+    // the picture goes by its whole address, and the address cannot be worked out of the file
+    const v = new URL(page.floors![0].image, 'http://x').searchParams.get('v');
+    for (const wrong of [null, '', 'x', v!.slice(1)]) assert.equal(r.data.picture('up.png', wrong), null);
+    assert.equal(r.data.picture('up.png', v), path.join(r.inn, 'up.png'));
+    const other = openSceneData({ dir: r.inn, id: 'inn', secret: 'another', log() {} });
+    assert.notEqual((await other.read())?.floors?.[0].image, page.floors![0].image);
+    // another picture upstairs is news for the GM's page alone
+    fs.writeFileSync(path.join(r.inn, 'up.png'), png(600, 300, 'other'));
+    assert.notEqual((await r.data.read())?.rev, page.rev);
+    assert.equal((await r.data.forPlayers())?.rev, open.rev);
+  });
+
+  test('a floor whose picture is gone or of another shape is told by its name', async () => {
+    const r = floored('scene-floors-bad');
+    fs.writeFileSync(path.join(r.inn, 'up.png'), png(400, 300));
+    assert.equal(await r.data.read(), null);
+    assert.match(r.data.problems()[0].issues[0].msg, /«Чердак» других пропорций/);
+    fs.rmSync(path.join(r.inn, 'up.png'));
+    await r.data.read();
+    assert.match(r.data.problems()[0].issues[0].msg, /^этаж «Чердак».*не прочитана/);
+  });
+
+  test('a save puts a floor with a new picture beside the map, keeps one it had and says which is wrong', async () => {
+    const r = room('scenes-floors-save');
+    const rev = async () => (await r.data.read())?.rev;
+    const floor = { id: 'up', name: 'Чердак', y: 3, places: [], walls: [{ a: [0, 0], b: [5, 0] }], entry: [1, 1] };
+    const save = async (floors: object[]) => r.post('map', { ...DRAFT, base: await rev(), ground: 'Зал', floors });
+    assert.match(String((await save([{ ...floor, asset: WIDE }])).body.error), /^Картинка этажа «Чердак» других пропорций/);
+    assert.match(String((await save([floor])).body.error), /Прежней картинки больше нет/);
+    const done = await save([{ ...floor, asset: ASSET }]);
+    assert.equal(done.code, 200, JSON.stringify(done.body));
+    const saved = await r.data.read() as ScenePage;
+    const image = saved.map.floors![0].image;
+    assert.match(image, /^map-[0-9a-f]{8}\.png$/);
+    assert.ok(fs.existsSync(path.join(r.inn, image)));
+    assert.deepEqual(saved.map.floors, [{ ...floor, image }]);
+    assert.equal(saved.map.ground, 'Зал');
+    assert.match(String((await save([{ ...floor, image, places: [{ id: 'a', name: 'Мост', note: '', at: [39, 30] }] }])).body.error), /«Мост» этажа «Чердак» за краем карты/);
+    assert.equal((await save([{ ...floor, image, name: 'Крыша' }])).code, 200);
+    assert.equal((await save([])).code, 200);
+    assert.equal((await r.data.read())?.map.floors, undefined);
+    // the earlier maps come back with the pictures of their floors
+    const { versions } = (await r.api.handle('GET', '/gm/api/scenes/versions', null))!.body as { versions: MapVersion[] };
+    assert.deepEqual(versions.find((v) => v.map.floors?.[0].name === 'Крыша')?.floors, [saved.floors![0].picture]);
+    const crowd = Array.from({ length: 200 }, (_, i) => ({ id: `p${i}`, name: 'Место', note: 'Ж'.repeat(600), at: [1, 1] }));
+    const many = [3, 6, 9].map((y) => ({ ...floor, id: `f${y}`, y, image, places: crowd.map((p) => ({ ...p, id: `${p.id}-${y}` })) }));
+    assert.match(String((await save(many)).body.error), /слишком длинные/);
   });
 });
 
@@ -200,7 +270,6 @@ describe('the scenes of the console', () => {
     assert.deepEqual(fs.readdirSync(r.scenesDir), before);
   });
 
-  const DRAFT = { id: 'inn', title: 'Двор', width: 40, grid: { step: 1.5, offset: [0.5, 0], show: false, snap: true }, places: [{ id: 'place-1', name: 'Колодец', note: 'Вода', at: [3, 4] }] };
 
   test('the scenes of the project, when the GM\'s lie apart, are played and copied but never changed', async () => {
     const kitDir = scratch('scenes-kit');
@@ -226,7 +295,7 @@ describe('the scenes of the console', () => {
     assert.ok(fs.existsSync(path.join(s.scenesDir, 'grotto-2', 'map.png')));
     assert.deepEqual(fs.readdirSync(kitDir).sort(), ['grotto', 'inn', 'src']);
     // its map is not saved over either
-    const data = openSceneData({ dir: path.join(kitDir, 'grotto'), id: 'grotto', log() {} });
+    const data = openSceneData({ dir: path.join(kitDir, 'grotto'), id: 'grotto', secret: 'key', log() {} });
     const t = room('scenes-kit-map', { kitDir, current: 'grotto', data, list: () => ['grotto', 'inn'], kind: () => '2d' });
     const saved = await t.post('map', { ...DRAFT, id: 'grotto', base: (await data.read())?.rev });
     assert.match(String(saved.body.error), /Сделайте копию/);
@@ -295,7 +364,6 @@ describe('the scenes of the console', () => {
       [{ width: 0 }, 400, /^Ширина карты/], [{ width: '40' }, 400, /^Ширина карты/], [{ grid: { step: 0 } }, 400, /^Шаг сетки/],
       [{ places: [{ id: 'a', name: 'Мост', note: '', at: [39, 30] }] }, 400, /«Мост» за краем карты/],
       [{ places: [{ id: 'a', name: '', note: '', at: [1, 1] }] }, 400, /название места/], [{ asset: 'x' }, 400, /Картинка не найдена/],
-      [{ places: Array.from({ length: 200 }, (_, i) => ({ id: `p${i}`, name: 'Место', note: 'Ж'.repeat(600), at: [1, 1] })) }, 400, /слишком длинные/],
     ] as Array<[object, number, RegExp]>) {
       const a = await r.post('map', { ...DRAFT, base, ...change });
       assert.equal(a.code, code, JSON.stringify(change).slice(0, 200));
@@ -332,6 +400,26 @@ describe('the scenes of the console', () => {
     assert.equal(width(), 60);
   });
 
+  test('a floor somebody stands on is not taken off the map; one set at another height tells the table where to', async () => {
+    const shifts: Array<[number, number, number | undefined]> = [];
+    let taken = true;
+    const r = room('scenes-map-floor-shift', { fit: (kx, kz, s) => void shifts.push([kx, kz, s?.lift(3)]), floorTaken: () => taken });
+    const save = async (floors: object[], more: object = {}) => r.post('map', { ...DRAFT, base: (await r.data.read())?.rev, floors, ...more });
+    const up = { id: 'up', name: 'Чердак', y: 3, asset: ASSET, places: [] };
+    assert.equal((await save([up])).code, 200);
+    assert.deepEqual(shifts, [], 'a new floor moves nothing');
+    const image = (await r.data.read())!.map.floors![0].image;
+    const kept = { id: 'up', name: 'Чердак', y: 4.5, image, places: [] };
+    assert.equal((await save([kept])).code, 200);
+    assert.deepEqual(shifts, [[1, 1, 4.5]]);
+    const no = await save([]);
+    assert.equal(no.code, 409);
+    assert.match(String((no.body as { msg?: string }).msg ?? JSON.stringify(no.body)), /Чердак/);
+    taken = false;
+    assert.equal((await save([])).code, 200);
+    assert.equal(shifts.length, 2);
+  });
+
   test('a scene that is there is told so, even when the chosen list cannot be written: no second try makes a double', async () => {
     const r = room('scenes-list-busy');
     await r.post('shown', { id: 'cave', shown: true });
@@ -366,7 +454,7 @@ describe('the scenes of the console', () => {
     const base = (await r.data.read())?.rev;
     const busy = openScenes({
       scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'x', 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => 1_700_000_000_000),
-      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
+      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
     });
     const a = await busy.handle('POST', '/gm/api/scenes/map', { ...DRAFT, base, title: 'Постоялый двор' });
     assert.equal(a?.code, 500);
@@ -407,7 +495,7 @@ describe('the scenes of the console', () => {
     fs.utimesSync(path.join(r.scenesDir, '_new-old'), past, past);
     openScenes({
       scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => 0),
-      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
+      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
     });
     assert.deepEqual(fs.readdirSync(r.scenesDir).filter((n) => n.startsWith('_')), ['_new-now']);
   });
@@ -469,7 +557,7 @@ describe('the scenes of the console', () => {
     const r = room('scenes-versions');
     const api = openScenes({
       scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => (now += 60_000)),
-      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
+      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
     });
     const rev = async () => (await r.data.read())?.rev;
     const save = async (more: object) => api.handle('POST', '/gm/api/scenes/map', { ...DRAFT, base: await rev(), ...more });
@@ -514,7 +602,8 @@ describe('the scenes of the console', () => {
 
   test('the printed map reads back the same', () => {
     const m = { ...MAP, v: 1 as const, grid: { ...MAP.grid, offset: [0, 0] as [number, number] }, places: [{ id: 'a', name: 'А "б"', note: 'x\ny', at: [1, 2] as [number, number] }],
-      walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], low: true as const }], pass: true as const, entry: [1, 2] as [number, number], sight: 9, wallHeight: 2.7 };
+      walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], low: true as const }], pass: true as const, entry: [1, 2] as [number, number], sight: 9, wallHeight: 2.7, ground: 'Зал',
+      floors: [{ id: 'up', name: 'Чердак', y: 3, image: 'up.png', places: [], walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], door: 'd' }], entry: [1, 1] as [number, number] }, { id: 'top', name: 'Крыша', y: 6, image: 'top.png', places: [] }] };
     assert.deepEqual(JSON.parse(printMap(m).toString('utf8')), m);
     assert.deepEqual(JSON.parse(printMap({ ...m, places: [] }).toString('utf8')).places, []);
   });

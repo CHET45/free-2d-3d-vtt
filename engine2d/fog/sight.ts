@@ -9,6 +9,7 @@ import type { App2d } from '../app.ts';
 /** Before the fog drawn by hand (0). */
 const ORDER = -10;
 
+/** `dark`, `doors` and `paint` are of the floor on the screen, and `unknown` unless it is told of which. */
 export interface Sight2d extends MapSight {
   /** The GM's «Глазами игрока». */
   setEyes(on: boolean): void;
@@ -37,7 +38,7 @@ export function attachSight2d(table: Table<App2d>): Sight2d {
     const [x0, y0] = f.toScreen(0, 0);
     g.setTransform(f.dpr, 0, 0, f.dpr, x0 * f.dpr, y0 * f.dpr);
     // a player's page has no figurine or thing out of sight to dim: the GM's has, and the bare picture goes over them
-    sight.paint(g, f.view.scale, gm ? ctx.image : undefined);
+    sight.paint(g, f.view.scale, gm ? ctx.image : undefined, ctx.floors.now().id);
     layer.setTransform(1, 0, 0, 1, 0, 0);
     layer.drawImage(scratch, 0, 0);
   }, ORDER);
@@ -45,6 +46,9 @@ export function attachSight2d(table: Table<App2d>): Sight2d {
 
   return {
     ...sight,
+    dark: (x, z, floor = ctx.floors.now().id) => sight.dark(x, z, floor),
+    unknown: (x, z, floor = ctx.floors.now().id) => sight.unknown(x, z, floor),
+    doors: () => sight.doors().filter((d) => (d.floor ?? null) === ctx.floors.now().id),
     setEyes(on) {
       eyes = on;
       ctx.markDirty('fog');

@@ -188,7 +188,8 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
 
   const display = (id: Id): TokenDisplay | null => {
     const token = store.token(id);
-    if (!token) return null;
+    // one on another floor is not on this page, as if it were not there
+    if (!token || !ctx.floors.here(token.p[1])) return null;
     const card = store.charOf(id);
     const hp = store.hpOf({ char: token.char, token: id });
     const mine = card?.view === 'sheet';
@@ -256,12 +257,12 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     wake();
   };
 
-  const syncAll = (): void => {
+  const syncAll = (snap = false): void => {
     const seen = new Set<Id>();
     for (const t of store.tokens()) {
       const d = display(t.id);
       if (!d) continue;
-      upsert(d, !entries.has(t.id));
+      upsert(d, snap || !entries.has(t.id));
       seen.add(t.id);
     }
     for (const id of [...entries.keys()]) {
@@ -489,7 +490,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     if (!e) return;
     const from: [number, number] = [e.x, e.z];
     Object.assign(e, { x, z, ry });
-    const p: Vec3 = [x, 0, z];
+    const p: Vec3 = [x, ctx.floors.now().y, z];
     store.drop(id, p, ry);
     for (const fn of [...drops]) fn(id, p, from);
   };
@@ -530,7 +531,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
           const to = landing(e, q, d);
           d.to = to;
           d.ry = facingOf(to[0] - d.from[0], to[1] - d.from[1], d.ry0);
-          store.moveToken(id, [to[0], 0, to[1]], d.ry);
+          store.moveToken(id, [to[0], ctx.floors.now().y, to[1]], d.ry);
           ctx.markDirty('tokens');
           ctx.markDirty('tools');
         },
@@ -548,7 +549,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
             store.select(id);
           } else if (d.moved) {
             // the spots it went through were streamed: it goes back by a move of its own
-            store.drop(id, [d.from[0], 0, d.from[1]], d.ry0);
+            store.drop(id, [d.from[0], ctx.floors.now().y, d.from[1]], d.ry0);
           } else {
             store.release(id);
           }
@@ -618,6 +619,8 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     ctx.input.bindKey('KeyQ', turn(TURN_STEP)),
     ctx.input.bindKey('KeyE', turn(-TURN_STEP)),
     ctx.onView(() => ctx.markDirty('tokens')),
+    // at once where they stand: nothing glides from one floor to another
+    ctx.floors.onChange(() => syncAll(true)),
     store.on('tokens', (c) => {
       if (c.ids) c.ids.forEach((id) => refresh(id));
       else syncAll();
@@ -626,9 +629,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       if (!c.ids) return syncAll();
       for (const charId of c.ids) for (const t of store.tokensOf(charId)) refresh(t.id);
     }),
-    store.on('settings', syncAll),
-    store.on('turn', syncAll),
-    store.on('phase', syncAll),
+    store.on('settings', () => syncAll()),
+    store.on('turn', () => syncAll()),
+    store.on('phase', () => syncAll()),
     store.on('moves', (c) => {
       if (!c.ids) return syncAll();
       for (const id of c.ids) refresh(id, c.snap === true);

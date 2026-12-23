@@ -24,6 +24,8 @@ export const MOVING_NEAR_M = 25;
 export const REACH_TIMES = 3;
 /** Room above and below the scene's box for what the table adds (a leaping rig), metres. */
 const HEADROOM_M = 20;
+/** Room for what stands on the highest floor of a map, metres. */
+const FLOOR_ROOM_M = 5;
 
 /** The start of the directional lights' loop (the source keeps blank lines that the build drops). */
 const PAIR_BEFORE = /\t#pragma unroll_loop_start\s*\n\s*for \( int i = 0; i < NUM_DIR_LIGHTS; i \+\+ \) \{/;
@@ -63,6 +65,8 @@ export interface SunShadows {
    * metres from the camera to what it looks at.
    */
   fit(camera: THREE.PerspectiveCamera, focus: number): boolean;
+  /** Something that casts stands as high as `top` (world metres) from now on: a floor of a map the viewer came to know. */
+  raise(top: number): void;
   /** Passes rendered since the page loaded, and the square of the moving map (sun space, metres). */
   stats(): { scene: number; moving: number; fit: Fit | null };
 }
@@ -189,6 +193,14 @@ export function createSunShadows(renderer: THREE.WebGLRenderer, scene: THREE.Sce
       }
       if (sceneMap) dueScene = true;
       if (movingMap) dueMoving = true;
+    },
+    raise(top) {
+      const high = Math.max(bounds.max.y + HEADROOM_M, top + FLOOR_ROOM_M);
+      if (high === box.max.y) return;
+      box.max.y = high;
+      aim();
+      current = null;
+      dueScene = dueMoving = true;
     },
     fit(camera, focus) {
       const far = Math.min(camera.far, MOVING_FAR_M, Math.max(MOVING_NEAR_M, REACH_TIMES * focus));

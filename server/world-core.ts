@@ -55,7 +55,7 @@ export interface World extends WorldRead {
   unseen(a: Actor, p: Vec3, key?: string): boolean;
   walled(): boolean;
   /** What the walls of the 2D map hide (server/walls.ts), asked from now on; none before. */
-  setWalls(s: { active(): boolean; unseen(a: Actor, p: Vec3, key?: string): boolean }): void;
+  setWalls(s: { active(): boolean; unseen(a: Actor, p: Vec3, key?: string): boolean; floorOf?(y: number): number }): void;
   /** The changes of the fog drawn by hand in this run: 0 at the start, one more for each `setMask`. */
   readonly maskRev: number;
   /** Replaces it and schedules its file soon. */
@@ -259,7 +259,8 @@ export function makeWorld(core: Core): World {
     objectRev: (id, level) => core.objects.rev(id, level),
     mask: () => mask,
     masked(p) {
-      if (!maskActive(mask)) return false;
+      // the fog is drawn by hand on the map itself, not on the floors over it
+      if (!maskActive(mask) || (walls?.floorOf?.(p[1]) ?? 0) > 0) return false;
       const key = `${p[0]},${p[2]}`;
       let closed = closedAt.get(key);
       if (closed === undefined) {

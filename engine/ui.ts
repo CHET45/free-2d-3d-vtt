@@ -58,6 +58,8 @@ export interface UI {
   setPlace(place: UiPlace | null, body?: Node | null): void;
   /** Takes the places this names out of the scene menu (the fog over them); null shows them all. */
   hidePlaces(fn: ((id: string) => boolean) | null): void;
+  /** Other places in the scene menu and other labels: a map told of another floor. With more than one level they are grouped. */
+  setPlaces(places: readonly UiPlace[], levels: UIConfig['levels']): void;
   setToggle(id: string, value: boolean): void;
   /** A note beside a switch's state (its title, and the mark `noted`): what holds it otherwise for now; null takes it away. */
   setToggleNote(id: string, note: string | null): void;
@@ -220,19 +222,24 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
     placeButtons.set(p.id, b);
     placesList.appendChild(b);
   };
-  if (cfg.levels.length > 1) {
-    for (const level of cfg.levels) {
-      const inLevel = cfg.places.filter((p) => p.level === level.id);
-      if (!inLevel.length) continue;
-      const label = el('div', 'group-label', level.name);
-      if (inLevel.every((p) => p.gm)) label.dataset.gm = '';
-      placesList.appendChild(label);
-      inLevel.forEach(addPlaceButton);
+  const listPlaces = (places: readonly UiPlace[], levels: UIConfig['levels']): void => {
+    placeButtons.clear();
+    placesList.replaceChildren();
+    if (levels.length > 1) {
+      for (const level of levels) {
+        const inLevel = places.filter((p) => p.level === level.id);
+        if (!inLevel.length) continue;
+        const label = el('div', 'group-label', level.name);
+        if (inLevel.every((p) => p.gm)) label.dataset.gm = '';
+        placesList.appendChild(label);
+        inLevel.forEach(addPlaceButton);
+      }
+    } else {
+      places.forEach(addPlaceButton);
     }
-  } else {
-    cfg.places.forEach(addPlaceButton);
-  }
-  placesList.hidden = cfg.places.length === 0;
+    placesList.hidden = places.length === 0;
+  };
+  listPlaces(cfg.places, cfg.levels);
   sceneMenu.appendChild(placesList);
 
   // Caption for the focused place
@@ -298,16 +305,21 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   const labelLayer = el('div', 'labels');
   hud.prepend(labelLayer);
   const labels = new Map<string, HTMLElement>();
-  for (const p of cfg.places) {
-    // hidden until it has its place on the screen
-    const l = el('button', 'label hidden', p.name);
-    l.dataset.place = p.id;
-    if (p.gm) l.dataset.gm = '';
-    l.tabIndex = -1;
-    l.addEventListener('click', () => h.onPlace(p.id));
-    labelLayer.appendChild(l);
-    labels.set(p.id, l);
-  }
+  const labelPlaces = (places: readonly UiPlace[]): void => {
+    for (const l of labels.values()) l.remove();
+    labels.clear();
+    for (const p of places) {
+      // hidden until it has its place on the screen
+      const l = el('button', 'label hidden', p.name);
+      l.dataset.place = p.id;
+      if (p.gm) l.dataset.gm = '';
+      l.tabIndex = -1;
+      l.addEventListener('click', () => h.onPlace(p.id));
+      labelLayer.appendChild(l);
+      labels.set(p.id, l);
+    }
+  };
+  labelPlaces(cfg.places);
 
   return {
     hud,
@@ -336,6 +348,10 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
         if (!b.hidden) left++;
       });
       placesList.hidden = left === 0;
+    },
+    setPlaces(places, levels) {
+      listPlaces(places, levels);
+      labelPlaces(places);
     },
     setToggle(id, value) {
       toggleButtons.get(id)?.setAttribute('aria-pressed', String(value));

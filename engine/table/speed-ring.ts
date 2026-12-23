@@ -2,7 +2,7 @@
 // still takes it in this round, BG3-style; while it is dragged or carried, a line in its distance read-out of what is
 // left or how far it goes over. Never a limit: a figurine goes wherever it is put. Shown only on a screen that may move the figurine
 // (its owner, the GM), so the ring of a figurine a player does not get is never drawn for him. The area stops at the walls
-// of the scene in a straight line from the spot (scene-sight.ts); a way round a corner is not looked for.
+// of the scene, and where an upper floor ends, in a straight line from the spot (scene-sight.ts); a way round a corner is not looked for.
 // Local: nothing is sent; what a figurine spent is what this page saw (state/stride.ts).
 
 import * as THREE from 'three';
@@ -124,7 +124,8 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
   const draw = (center: Vec3, radius: number, over: boolean): void => {
     const walls = sceneWalls(ctx);
     const [cx, cy, cz] = center;
-    const ray = (dx: number, dz: number, r: number): number => (walls
+    // a test's stand-in has no floors
+    const ray = (dx: number, dz: number, r: number): number => Math.min(ctx.floorEnd?.(center, dx, dz, r) ?? Infinity, walls
       ? walls.hit([cx, cy + RAY_RISE, cz], [cx + dx * (r + 0.01), cy + RAY_RISE, cz + dz * (r + 0.01)])
       : Infinity);
     const radii = reachOutline(radius, SIDES, ray);

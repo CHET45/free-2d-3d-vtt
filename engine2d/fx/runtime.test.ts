@@ -1,3 +1,4 @@
+import { createFloors } from '../../engine/floors/core.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CastEvent } from '../../shared/protocol.ts';
@@ -11,6 +12,7 @@ function page(o: { reducedMotion?: boolean; coarse?: boolean; quality?: () => 'l
   const ticks: Tick[] = [];
   let poses: ReadonlyMap<string, TokenPose2d> = new Map();
   const ctx = {
+    floors: createFloors({ places: [], image: '' }),
     state: {},
     device: { coarse: o.coarse ?? false, reducedMotion: o.reducedMotion ?? false },
     addDraw(layer: string, draw: Draw) {

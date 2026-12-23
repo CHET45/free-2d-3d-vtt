@@ -806,6 +806,8 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'door:set': { id: 'door-a1', open: true },
   'walls:forget': {},
   'walls:as': { name: 'Илья' },
+  'stairs:go': { place: 'stairs-1', token: 'tok-1' },
+  'floor:show': { id: 'up', on: true },
   'walls:parts': {},
   'sketch:draw': { color: 0, points: [[0, 0], [2.5, 1]] },
   'sketch:erase': { ids: ['k3v9q0x7m2ab'] },

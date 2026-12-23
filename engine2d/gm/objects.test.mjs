@@ -4,6 +4,7 @@ import { byText, click, dom, FakeEvent } from '../../engine/table/ui/fake-html.m
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
+const { createFloors } = await import('../../engine/floors/core.ts');
 const { gmObjectBlock, placeObject2d } = await import('./objects.ts');
 const { render } = await import('lit-html');
 const { setObjectsHidden } = await import('../../engine/gm/objects/place-core.ts');
@@ -17,7 +18,7 @@ function page() {
   const toasts = [];
   const hud = dom.document.createElement('div');
   const ctx = {
-    size: { w: 40, h: 30 },
+    size: { w: 40, h: 30 }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} },
     ui: { hud, flashHint() {} },
     // a screen pixel is a map decimetre
     toMap: (x, y) => [x / 10, y / 10],

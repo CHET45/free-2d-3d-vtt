@@ -3,7 +3,7 @@
 // anew whenever one of them may have changed. A click on a door opens or closes it, as on the flat page.
 //
 // Walls higher than one looks over go down by pieces when they stand in the way of the view (cutaway.ts), to the height
-// of the low ones, a door with its leaf and its lintel as one of them.
+// of the low ones, a door with its leaf and its lintel as one of them. Under a floor looked at they reach it (`WallLid`).
 
 import * as THREE from 'three';
 import { openLeaves, type Bar } from '../../shared/walls.ts';
@@ -13,8 +13,9 @@ import type { MapSight } from '../fog/view.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { refusalText } from '../table/ui/errors.ts';
 import { addBox, barsOf, noBoxes, type BoxArrays, type BoxStyle } from './boxes.ts';
-import { inTheWay, pieces, screenOf, type Look, type Screen } from './cutaway.ts';
+import { inTheWay, pieces, screenOf, type Look, type P3, type Screen } from './cutaway.ts';
 import type { RaisedFog } from './fog.ts';
+import { SLAB } from './slab.ts';
 import { t } from '../../shared/i18n.ts';
 
 const rgb = (hex: string): [number, number, number] => {
@@ -109,9 +110,38 @@ interface Standing {
   low: number[];
 }
 
+/** The floor of the map the walls stand on. */
+export interface WallFloor {
+  /** Null: the map itself. */
+  id: string | null;
+  /** Metres. */
+  y: number;
+  parent: THREE.Object3D;
+  /** Whether it is the one looked at: the doors of another are out of reach. */
+  here(): boolean;
+  /** Whether a height is on it. */
+  has(y: number): boolean;
+}
+
+/** The floor above, while it is looked at: the walls under it reach it, and nothing goes down. */
+export interface WallLid {
+  /** Metres from the floor to the underside of the slab above. */
+  high: number;
+  covers(x: number, z: number): boolean;
+}
+
+export interface RaisedWalls {
+  lid(over: WallLid | null): void;
+  dispose(): void;
+}
+
 /** @param secretTip the GM's words over a closed secret door */
-export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFog, size: { w: number; h: number }, high: number, secretTip?: string): void {
-  const style = stylesFor(high);
+export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFog, size: { w: number; h: number }, high: number, on: WallFloor, secretTip?: string): RaisedWalls {
+  let live = true;
+  const offs: Array<() => void> = [];
+  const own = stylesFor(high);
+  let lid: { over: WallLid; style: ReturnType<typeof stylesFor> } | null = null;
+  const styleOf = ({ a, b }: Bar): typeof own => (lid?.over.covers((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) ? lid.style : own);
   /** Only what one does not look over goes down. */
   const drops = high > WALL_HIGH + 1e-6;
   const { ctx, store } = table;
@@ -125,7 +155,7 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
     m.position.y = -SUNK;
     m.frustumCulled = false;
     m.visible = false;
-    ctx.scene.add(m);
+    on.parent.add(m);
     return m;
   };
   const walls = mesh('map-walls');
@@ -149,8 +179,10 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
   let sinking = false;
   /** The camera, what it looks at: as they were when the walls were last looked at; null: look again. */
   let looked: number[] | null = null;
+  const onFloor = ([x, y, z]: P3): P3 => [x, y - on.y, z];
   const look = (): Look => ({
-    eye: ctx.rig.camera.position.toArray(), target: ctx.rig.controls.target.toArray(), feet: store.tokens().map((k) => k.p),
+    eye: onFloor(ctx.rig.camera.position.toArray()), target: onFloor(ctx.rig.controls.target.toArray()),
+    feet: store.tokens().filter((k) => on.has(k.p[1])).map((k) => onFloor(k.p)),
   });
   /** Moves every piece towards where it belongs; `dt` null: at once. True while one moves. */
   const settle = (at: Look, dt: number | null): boolean => {
@@ -193,10 +225,14 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
     ctx.redraw();
   };
   if (drops) {
-    store.on('tokens', again);
+    offs.push(store.on('tokens', again));
     let at = look();
-    ctx.addFrame({
+    offs.push(ctx.addFrame({
       tick(dt) {
+        if (!on.parent.visible || lid !== null) {
+          looked = null;
+          return false;
+        }
         const now = [...ctx.rig.camera.position.toArray(), ...ctx.rig.controls.target.toArray()];
         const still = looked;
         if (still === null || now.some((n, i) => Math.abs(n - still[i]) > STIR)) {
@@ -208,14 +244,14 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
         sinking = settle(at, ctx.device.reducedMotion ? null : dt);
         return sinking;
       },
-    });
+    }));
   }
   // ── The pieces ──
-  let have = '';
+  let have: { k: KnownWalls; text: string } | null = null;
   function build(k: KnownWalls): void {
     const text = JSON.stringify(k);
-    if (text === have) return;
-    have = text;
+    if (text === have?.text) return;
+    have = { k, text };
     const b = noBoxes();
     const doors = barsOf(k.doors);
     around = [...barsOf(k.walls), ...doors];
@@ -225,16 +261,17 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
       const from = b.position.length / 3;
       boxes();
       const to = b.position.length / 3;
-      if (!drops || from === to) return;
+      if (!drops || lid !== null || from === to) return;
       const heights = Array.from({ length: to - from }, (_, i) => b.position[(from + i) * 3 + 1]);
       standing.push({ screen: screenOf(bar, tall, around), from, to, high: heights, low: heights.map(low) });
     };
-    for (const bar of drops ? pieces(barsOf(k.walls), around) : barsOf(k.walls)) add(bar, high, () => addBox(b, bar, style.wall), (y) => Math.min(y, WALL.high));
-    for (const bar of barsOf(k.low)) addBox(b, bar, style.low);
+    for (const bar of drops ? pieces(barsOf(k.walls), around) : barsOf(k.walls)) add(bar, high, () => addBox(b, bar, styleOf(bar).wall), (y) => Math.min(y, WALL.high));
+    for (const bar of barsOf(k.low)) addBox(b, bar, own.low);
     for (const bar of doors) {
+      const style = styleOf(bar);
       add(bar, high, () => posts(bar).forEach((post) => addBox(b, post, style.post)), (y) => Math.min(y, POST.high));
-      // under the floor: a lintel laid flat would hang between the posts
-      if (style.lintel) add(bar, high, () => addBox(b, bar, style.lintel as BoxStyle), () => -1);
+      // into the slab: a lintel laid flat would hang between the posts
+      if (style.lintel) add(bar, high, () => addBox(b, bar, style.lintel as BoxStyle), () => -SLAB / 2);
     }
     fill(walls, b);
     for (const h of hung.values()) h.screen = screenOf(h.door, high, around);
@@ -247,11 +284,12 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
   let asking = false;
   async function ask(): Promise<void> {
     wanted = true;
-    if (asking) return;
+    if (asking || !live) return;
     asking = true;
     while (wanted) {
       wanted = false;
-      const r = await wire.request<KnownWalls>('walls:parts', {});
+      const r = await wire.request<KnownWalls>('walls:parts', on.id === null ? {} : { floor: on.id });
+      if (!live) return;
       // no answer: the next event or the snapshot of a reconnect asks again
       if (r.ok) build({ walls: r.walls, low: r.low, doors: r.doors });
       await new Promise((done) => setTimeout(done, ASK_MS));
@@ -259,11 +297,14 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
     asking = false;
   }
   for (const event of ['snapshot', 'walls', 'mask']) wire.on(event, () => void ask());
+  // a floor the page came to know later: the snapshot is behind it
+  if (store.phase() === 'ready') void ask();
 
   // ── The leaves of the doors in sight ──
   const leaves = new Map<string, THREE.Mesh>();
   function showDoors(): void {
-    const now = new Map(sight.doors().filter((d) => gm || !fog.closed((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2)).map((d) => [d.id, d]));
+    if (!live) return;
+    const now = new Map(sight.doors().filter((d) => (d.floor ?? null) === on.id).filter((d) => gm || !fog.closed((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2)).map((d) => [d.id, d]));
     let changed = false;
     for (const [id, m] of leaves) {
       if (now.has(id)) continue;
@@ -279,9 +320,12 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
       if (m && m.userData.text === text) continue;
       if (!m) leaves.set(id, (m = mesh(`map-door-${id}`)));
       const b = noBoxes();
+      const style = styleOf(d);
       for (const bar of d.open ? openLeaves(d) : [d]) addBox(b, bar, d.secret && !d.open ? style.secret : d.gm ? style.kept : style.leaf);
       fill(m, b);
-      if (drops) hung.set(m, { door: d, screen: screenOf(d, high, around), share: d.secret && !d.open ? SECRET.high / style.secret.high : LEAF.high / style.leaf.high });
+      m.scale.y = 1;
+      hung.delete(m);
+      if (drops && lid === null) hung.set(m, { door: d, screen: screenOf(d, high, around), share: d.secret && !d.open ? SECRET.high / style.secret.high : LEAF.high / style.leaf.high });
       m.userData.text = text;
       m.userData.door = d;
       changed = true;
@@ -291,18 +335,18 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
       ctx.markDirty();
     }
   }
-  sight.onChange(showDoors);
-  fog.onChange(showDoors);
+  offs.push(sight.onChange(showDoors), fog.onChange(showDoors));
+  showDoors();
 
   const ray = new THREE.Raycaster();
   const at = (px: number, py: number): DoorView | null => {
-    if (leaves.size === 0) return null;
+    if (leaves.size === 0 || !on.here()) return null;
     ray.ray.copy(ctx.rig.rayAt(px, py));
     // a wall before the door takes the click
     const hit = ray.intersectObjects([walls, ...leaves.values()], false)[0];
     return (hit?.object.userData.door as DoorView | undefined) ?? null;
   };
-  ctx.input.layer({
+  offs.push(ctx.input.layer({
     hover(p) {
       const d = at(p.x, p.y);
       if (!d) return null;
@@ -317,5 +361,27 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
       });
       return true;
     },
-  }, INPUT_ORDER);
+  }, INPUT_ORDER));
+
+  return {
+    lid(over) {
+      if (over === null && lid === null) return;
+      lid = over && { over, style: stylesFor(over.high) };
+      const was = have;
+      have = null;
+      if (was) build(was.k);
+      for (const m of leaves.values()) m.userData.text = '';
+      showDoors();
+    },
+    dispose() {
+      live = false;
+      for (const off of offs) off();
+      for (const m of [walls, ...leaves.values()]) {
+        m.removeFromParent();
+        m.geometry.dispose();
+      }
+      material.dispose();
+      ctx.markDirty();
+    },
+  };
 }

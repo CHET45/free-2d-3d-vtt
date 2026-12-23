@@ -75,6 +75,8 @@ export function tokenHostFromApp(ctx: AppContext, url: (id: AssetId) => string):
     pickGround: (x, y) => ctx.pickGround(x, y),
     groundBelow: (p, reach) => ctx.groundBelow(p, reach),
     shownAt: (y) => ctx.shownAt(y),
+    // a test's stand-in has no floors
+    covered: (p) => ctx.covered?.(p) === true,
     footing: (p) => ctx.footing(p),
     flags: () => ({ quality: ctx.state.quality, labels: ctx.state.labels && ctx.state.cutaway, decor: ctx.state.motion }),
     enterMode: (mode) => ctx.input.enter(mode),

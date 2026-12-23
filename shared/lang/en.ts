@@ -136,6 +136,10 @@ export const EN: Readonly<Record<string, string>> = {
   'Этой двери больше нет.': 'This door no longer exists.',
   'Эту дверь открывает ведущий.': 'Only the GM opens this door.',
   'Подойдите к двери ближе.': 'Come closer to the door.',
+  'Этой лестницы больше нет.': 'These stairs no longer exist.',
+  'Подойдите к лестнице ближе.': 'Come closer to the stairs.',
+  'Подняться': 'Go up',
+  'Спуститься': 'Go down',
   'Ведущий не разрешил игрокам рисовать на карте.': 'The GM does not allow players to draw on the map.',
 
   // ── the table (engine/table/table.ts, parts.ts) ──
@@ -1433,4 +1437,7 @@ export const EN: Readonly<Record<string, string>> = {
   'такой картинки нет среди файлов кампании': 'there is no such picture among the campaign’s files',
   'такой модели нет среди файлов кампании': 'there is no such model among the campaign’s files',
   'способности с таким id нет': 'there is no ability with this id',
+  'Картинка этажа не загрузилась': 'The picture of this floor did not load',
+  'Этаж {0}': 'Floor {0}',
+  'Этажи': 'Floors',
 };

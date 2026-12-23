@@ -3,6 +3,7 @@ import { byText, click, dom, FakeEvent, text, type } from '../../engine/table/ui
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 
+const { createFloors } = await import('../../engine/floors/core.ts');
 const { createMapEditor } = await import('./map-editor.ts');
 const realFetch = globalThis.fetch;
 const tick = async () => {
@@ -14,7 +15,7 @@ const SCENE = {
   map: { v: 1, image: 'map.webp', width: 30, grid: { step: 1.5, offset: [0, 0], show: true, snap: true }, places: [{ id: 'well', name: 'Колодец', note: '', at: [10, 5] }] },
 };
 
-function page({ versions = [], tokens = [], fogged = false, answer = [200, { ok: true, rev: 'r2' }] } = {}) {
+function page({ scene = SCENE, versions = [], tokens = [], fogged = false, answer = [200, { ok: true, rev: 'r2' }] } = {}) {
   const posts = [];
   globalThis.fetch = async (url, init) => {
     if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => ({ versions }) };
@@ -25,7 +26,7 @@ function page({ versions = [], tokens = [], fogged = false, answer = [200, { ok:
   const layers = [];
   let editing = false;
   const ctx = {
-    size: SCENE.size,
+    size: SCENE.size, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} },
     ui: { hud: dom.document.createElement('div'), flashHint() {} },
     // a metre of the page is ten pixels
     toMap: (x, y) => [x / 10, y / 10], toScreen: (x, z) => [x * 10, z * 10], view: () => ({ x: 0, z: 0, scale: 10 }),
@@ -46,10 +47,10 @@ function page({ versions = [], tokens = [], fogged = false, answer = [200, { ok:
   const host = dom.document.createElement('div');
   dom.document.body.appendChild(host);
   const table = { ctx, slots: {}, store: { tokens: () => tokens, objects: () => [] }, upload: async () => ({ ok: false, error: 'нет' }) };
-  createMapEditor(table, SCENE, { fogged: () => fogged, reload: () => reloads++ }).open(host, () => closed++);
+  createMapEditor(table, scene, { fogged: () => fogged, reload: () => reloads++ }).open(host, () => closed++);
   const field = (label) => [...host.querySelectorAll('label')].find((l) => text(l).startsWith(label)).querySelector('input');
   return {
-    host, posts, field, button: (t) => byText(host, 'button', t), mode: () => mode, layers, layer: () => layers.find((l) => l.down) ?? null, editing: () => editing,
+    ctx, host, posts, field, button: (t) => byText(host, 'button', t), mode: () => mode, layers, layer: () => layers.find((l) => l.down) ?? null, editing: () => editing,
     reloads: () => reloads, closed: () => closed, ptr: (x, y) => ({ id: 1, x, y }),
   };
 }
@@ -332,4 +333,32 @@ test('a place is kept for the GM alone with one switch, and given back with it',
   click(p.button('Сохранить'));
   await tick();
   assert.equal(p.posts[0].places[0].gm, true);
+});
+
+test('floors: the editor and the page look at the same one, and a wall drawn goes to it; one taken away is not in the save', async () => {
+  const over = { id: 'up', name: 'Чердак', y: 3, image: 'up.webp', places: [] };
+  const scene = { ...SCENE, floors: [{ image: '/up', picture: SCENE.picture }], map: { ...SCENE.map, ground: 'Зал', floors: [over] } };
+  const p = page({ scene });
+  p.ctx.floors.take({ ground: 'Зал', floors: [{ ...over, picture: SCENE.picture }] });
+  p.ctx.floors.show(1);
+  assert.equal(p.field('Название этажа').value, 'Чердак');
+  click(p.button('Рисовать стены'));
+  for (const [x, y] of [[30, 30], [120, 30]]) p.mode().click(p.ptr(x, y));
+  click([...p.host.querySelectorAll('.gm-floors button')].find((b) => text(b).startsWith('Зал')));
+  assert.equal(p.mode(), null, 'the tool ends with the floor');
+  assert.equal(p.ctx.floors.at(), 0, 'the page goes along');
+  assert.equal(p.button('Убрать этаж'), null, 'the lowest stays');
+  click(p.button('Сохранить'));
+  await tick();
+  const [body] = p.posts;
+  assert.equal(body.walls, undefined);
+  assert.deepEqual([body.ground, body.floors[0].image, body.floors[0].walls], ['Зал', 'up.webp', [{ a: [3, 3], b: [12, 3] }]]);
+  const q = page({ scene });
+  q.ctx.floors.take({ ground: 'Зал', floors: [{ ...over, picture: SCENE.picture }] });
+  q.ctx.floors.show(1);
+  click(q.button('Убрать этаж'));
+  assert.equal(q.ctx.floors.at(), 0);
+  click(q.button('Сохранить'));
+  await tick();
+  assert.equal(q.posts[0].floors, undefined);
 });

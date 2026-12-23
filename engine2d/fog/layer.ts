@@ -76,13 +76,17 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   let eyes = false;
   let live = true;
 
-  const { mirror, closed, dispose: dropMask } = keepMask(table, {
+  const { mirror, closed: masked, dispose: dropMask } = keepMask(table, {
     changed(opId) {
       if (opId !== undefined) drafts.delete(opId);
       changed(opId);
     },
     resync: o.resync,
   });
+
+  /** The fog is drawn by hand on the map itself, not on the floors over it. */
+  const covers = (): boolean => ctx.floors.at() === 0;
+  const closed = (x: number, z: number): boolean => covers() && masked(x, z);
 
   // The GM's half-seen fog is composed at full strength on a screen-sized canvas first (a draft over the mask must not
   // double its darkness) and laid on the layer at GM_OPACITY. Not by the layer's CSS opacity: a browser drawing without
@@ -141,7 +145,7 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
     const m = mirror.mask();
     const lights = own();
     lit = litKey(lights);
-    if (!maskActive(m) && drafts.size === 0) return;
+    if (!covers() || (!maskActive(m) && drafts.size === 0)) return;
     const alpha = opacity();
     let g = layer;
     if (alpha < 1 && sg) {
@@ -205,7 +209,8 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   const veiled = (_id: Id, x: number, z: number): boolean => !ctx.editing() && (closed(x, z) || o.sight.dark(x, z));
   const veil = (): void => tokens.hidePlates(gm && eyes ? veiled : null);
   // a place's label over solid fog would tell what lies under it: a player's page (and «Глазами игрока») hides it
-  const veilPlace = (at: readonly [number, number]): boolean => closed(at[0], at[1]) || o.sight.unknown(at[0], at[1]);
+  const veilPlace = (at: readonly [number, number], floor: string | null): boolean =>
+    (floor === null && masked(at[0], at[1])) || o.sight.unknown(at[0], at[1], floor);
   const veilPlaces = (): void => ctx.veilPlaces(!gm || eyes ? veilPlace : null);
 
   const changed = (opId?: string): void => {

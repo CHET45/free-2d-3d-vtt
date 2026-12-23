@@ -8,6 +8,8 @@ import './app.css';
 import { bindHome } from '../engine/home-key.ts';
 import { watchDpr } from '../engine/dpr.ts';
 import type { InputMode } from '../engine/input-core.ts';
+import { createFloors, type Floor, type Floors } from '../engine/floors/core.ts';
+import { mountFloorSwitcher, type FloorSwitcher } from '../engine/floors/switcher.ts';
 import { createInput, type Input } from '../engine/input.ts';
 import { createLoadingCore } from '../engine/loading/core.ts';
 import { mountLoadingScreen } from '../engine/loading/screen.ts';
@@ -61,8 +63,11 @@ export interface App2d extends TableHost {
   map: Map2d;
   /** The map's size, metres. */
   size: Size;
-  /** The map picture once it has loaded. */
-  image: HTMLImageElement;
+  /** The picture of the floor looked at, once it has loaded. */
+  readonly image: HTMLImageElement;
+  /** The floors of the map the viewer knows of and the one on the screen: what stands on another is not drawn. */
+  floors: Floors;
+  floorButtons: FloorSwitcher;
   view(): View;
   /** A new view, limits applied; `glide`: over a short time. */
   setView(v: View, glide?: boolean): void;
@@ -95,8 +100,8 @@ export interface App2d extends TableHost {
   locked(): boolean;
   place(id: string): MapPlace | undefined;
   focusPlace(p: MapPlace | null): void;
-  /** Labels of the places this says hide (the fog over them, on a player's screen); null shows them all. */
-  veilPlaces(fn: ((at: readonly [number, number]) => boolean) | null): void;
+  /** Labels of the places this says hide (the fog over them, on a player's screen); null shows them all. `floor`: by its id, null the map itself. */
+  veilPlaces(fn: ((at: readonly [number, number], floor: string | null) => boolean) | null): void;
   /** The discs of the figurines, metres: a place's label steps aside for one that stands on it, or it would take its clicks. */
   coverPlaces(discs: ReadonlyArray<{ x: number; z: number; r: number }>): void;
   loading: { waitForPlayer(on: boolean): void };
@@ -150,7 +155,7 @@ const TOUCH_HELP: Array<[string, string]> = [
   [t('Линейка'), t('«Инструменты» на нижней панели')],
 ];
 
-const uiPlace = (p: MapPlace): UiPlace => ({ id: p.id, name: p.name, note: p.note, level: '', gm: p.gm === true });
+const uiPlace = (p: MapPlace, floor: string | null = null): UiPlace => ({ id: p.id, name: p.name, note: p.note, level: floor ?? '', gm: p.gm === true });
 
 export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   const root = document.getElementById('app') as HTMLElement;
@@ -201,14 +206,30 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   stack.append(fxLabels, fxScreen);
   top.tabIndex = -1;
 
+  const floors = createFloors({ places: map.places, image: scene.image }, map.ground);
   const image = new Image();
   image.decoding = 'async';
-  let imageReady = false;
   image.src = scene.image;
-  const pictureIn = (): void => {
-    imageReady = true;
-    markDirty('map');
+  /** The pictures of the floors, each from the moment it is looked at; the map itself at once. */
+  const pictures = new Map([[scene.image, image]]);
+  const pictureNow = (): HTMLImageElement => {
+    const { image: src } = floors.now();
+    let img = pictures.get(src);
+    if (img === undefined) {
+      img = new Image();
+      img.decoding = 'async';
+      img.addEventListener('load', () => markDirty(), { once: true });
+      img.addEventListener('error', () => {
+        // asked for again the next time the floor is looked at
+        pictures.delete(src);
+        ui.flashHint(t('Картинка этажа не загрузилась'));
+      }, { once: true });
+      img.src = src;
+      pictures.set(src, img);
+    }
+    return img;
   };
+  const pictureIn = (): void => markDirty('map');
   void trackLoad(image.decode().then(pictureIn, () => new Promise<void>((done) => {
     // a decode a browser refuses (a background tab, an old engine) may still end in a loaded picture
     const failed = (): void => {
@@ -389,14 +410,15 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     g.fillStyle = '#15191a';
     g.fillRect(0, 0, f.screen.w, f.screen.h);
     const [x0, y0] = f.toScreen(0, 0);
-    if (!imageReady) {
+    const picture = pictureNow();
+    if (!picture.complete || picture.naturalWidth === 0) {
       g.fillStyle = '#23292b';
       g.fillRect(x0, y0, size.w * f.view.scale, size.h * f.view.scale);
       return;
     }
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = f.moving ? 'low' : 'high';
-    g.drawImage(image, x0, y0, size.w * f.view.scale, size.h * f.view.scale);
+    g.drawImage(picture, x0, y0, size.w * f.view.scale, size.h * f.view.scale);
   });
   addDraw('grid', (g, f) => {
     if (state.grid && !editing) drawGrid(g, f, map.grid, size);
@@ -437,13 +459,19 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   }
 
   // ── The screen's regions and panels ───────────────────────────────────────
-  const placesById = new Map(map.places.map((p) => [p.id, p]));
+  /** The places of every floor, each with its own. */
+  const placesById = new Map<string, { place: MapPlace; floor: Floor }>();
+  const readPlaces = (): void => {
+    placesById.clear();
+    for (const floor of floors.list()) for (const place of floor.places) placesById.set(place.id, { place, floor });
+  };
+  readPlaces();
   let focused: MapPlace | null = null;
-  let placeVeiled: ((at: readonly [number, number]) => boolean) | null = null;
+  let placeVeiled: ((at: readonly [number, number], floor: string | null) => boolean) | null = null;
   const ui = setupUI(root, {
     title: scene.meta.title,
     subtitle: scene.meta.subtitle,
-    places: map.places.map(uiPlace),
+    places: map.places.map((p) => uiPlace(p)),
     levels: [],
     views: [{ id: 'all', label: t('Вся карта'), tip: t('Вся карта на экране (клавиша Home)') }],
     actions: [],
@@ -457,7 +485,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       fit(true);
     },
     onPlace(id) {
-      const p = placesById.get(id);
+      const p = placesById.get(id)?.place;
       if (p) focusPlace(p, true);
     },
     onToggle: setToggle,
@@ -465,6 +493,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     prefs: kv,
   });
   function focusPlace(p: MapPlace | null, move = false): void {
+    const on = p ? placesById.get(p.id)?.floor : undefined;
+    if (on && move && !locked) floors.show(floors.list().indexOf(on));
     focused = p;
     ui.setPlace(p ? uiPlace(p) : null);
     if (p && move && !locked) look(p.at[0], p.at[1]);
@@ -483,12 +513,16 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     });
   };
   function placeLabels(): void {
-    for (const p of map.places) {
+    for (const { place: p, floor } of placesById.values()) {
       const l = ui.labels.get(p.id);
       if (!l) continue;
+      if (floor !== floors.now()) {
+        l.classList.add('hidden');
+        continue;
+      }
       const [x, y] = toScreen(view, screen, p.at[0], p.at[1]);
       const off = x < -40 || y < -20 || x > screen.w + 40 || y > screen.h + 40;
-      l.classList.toggle('hidden', !state.labels || editing || off || placeVeiled?.(p.at) === true || covered(p.id, l, x, y));
+      l.classList.toggle('hidden', !state.labels || editing || off || placeVeiled?.(p.at, floor.id) === true || covered(p.id, l, x, y));
       if (!off) l.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
@@ -509,6 +543,30 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     },
   }, 0);
   bindHome(input, { locked: () => locked, show: () => fit(true) });
+
+  // ── The floors of the map ─────────────────────────────────────────────────
+  const floorButtons = mountFloorSwitcher(ui.hud, floors, input, { held: () => locked || input.dragging() });
+  const hidePlaces = (): void => {
+    const fn = placeVeiled;
+    ui.hidePlaces(fn === null ? null : (id) => {
+      const p = placesById.get(id);
+      return fn(p?.place.at ?? [0, 0], p?.floor.id ?? null);
+    });
+  };
+  let known = floors.list();
+  floors.onChange(() => {
+    if (focused) focusPlace(null);
+    if (known !== floors.list()) {
+      known = floors.list();
+      readPlaces();
+      labelHalf.clear();
+      ui.setPlaces([...placesById.values()].map(({ place, floor }) => uiPlace(place, floor.id)), known.map((f, i) => ({ id: f.id ?? '', name: f.name || t`Этаж ${i + 1}` })));
+      hidePlaces();
+    }
+    if (ruler.points().length > 0) ruler.clear();
+    placeLabels();
+    markDirty();
+  });
 
   // ── The ruler: a path of clicked points (ruler.ts) ────────────────────────
   const ruler = createRulerPath();
@@ -649,7 +707,11 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     holdProbe: () => (loadingScreen.closed() ? () => {} : loading.hold('table')),
     map,
     size,
-    image,
+    get image() {
+      return pictureNow();
+    },
+    floors,
+    floorButtons,
     view: () => view,
     // a view set from outside (the GM's «Смотрите сюда») is no longer the whole map: a resize keeps it (REVIEW-2)
     setView(v, smooth) {
@@ -698,16 +760,16 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       placeLabels();
       for (const layer of ['grid', 'under', 'tokens', 'fog', 'over'] as const) markDirty(layer);
     },
-    place: (id) => placesById.get(id),
+    place: (id) => placesById.get(id)?.place,
     focusPlace: (p) => focusPlace(p, true),
     veilPlaces(fn) {
       if (fn === null && placeVeiled === null) return;
       placeVeiled = fn;
       placeLabels();
-      ui.hidePlaces(fn === null ? null : (id) => fn(placesById.get(id)?.at ?? [0, 0]));
+      hidePlaces();
     },
     coverPlaces(list) {
-      if (map.places.length === 0 || (discs.length === 0 && list.length === 0)) return;
+      if (placesById.size === 0 || (discs.length === 0 && list.length === 0)) return;
       discs = list;
       placeLabels();
     },
@@ -743,15 +805,16 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   setTimeout(debug ? loadingScreen.close : releaseBuild, 60);
 }
 
-/** The scene side of a 2D table: the view glides to a figurine, it enters in the middle of the map, the floor is flat. */
+/** The scene side of a 2D table: the view glides to a figurine on its floor, one enters in the middle of the floor on the screen. */
 export function stage2d(ctx: App2d): TableStage {
   return {
     focus(p: Vec3, free: boolean) {
       if (ctx.locked() && !free) return;
+      ctx.floors.show(ctx.floors.of(p[1]));
       ctx.lookAt(p[0], p[2]);
     },
-    spawn: (): Vec3 => [ctx.size.w / 2, 0, ctx.size.h / 2],
-    ground: (p: Vec3): Vec3 => [Math.min(ctx.size.w, Math.max(0, p[0])), 0, Math.min(ctx.size.h, Math.max(0, p[2]))],
+    spawn: (): Vec3 => [ctx.size.w / 2, ctx.floors.now().y, ctx.size.h / 2],
+    ground: (p: Vec3): Vec3 => [Math.min(ctx.size.w, Math.max(0, p[0])), ctx.floors.now().y, Math.min(ctx.size.h, Math.max(0, p[2]))],
     richRolls: () => true,
   };
 }

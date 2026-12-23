@@ -25,6 +25,8 @@ export interface LevelDef {
   name: string;
   /** Floor height in local metres; things standing below `y - 1` stay visible when this level is hidden. */
   y: number;
+  /** That 1, when it is another: a floor of a raised map begins half a metre under itself, as on the server. */
+  slack?: number;
   /** Switch label if it should differ from `name`. */
   toggle?: string;
 }
@@ -434,6 +436,30 @@ export const SIGHT = 'sight';
 const proxyMaterial = new THREE.MeshBasicMaterial({ visible: false });
 const DEFAULT_LEVEL: LevelDef = { id: 'ground', name: t('Сцена'), y: 0 };
 
+/** A place with its click areas, which go into `picking`. */
+export function makePlace(p: PlaceDef, level: string, gm: boolean, picking: THREE.Group, origin: THREE.Vector3): Place {
+  const boxes = p.boxes ?? [{ min: [p.at[0] - 0.8, p.at[1] - 0.8, p.at[2] - 0.8], max: [p.at[0] + 0.8, p.at[1] + 0.8, p.at[2] + 0.8] }];
+  const proxies = boxes.map((b) => {
+    const size = new THREE.Vector3(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), proxyMaterial);
+    mesh.position.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
+    mesh.rotation.y = b.ry ?? 0;
+    mesh.userData.place = p.id;
+    picking.add(mesh);
+    return mesh;
+  });
+  return {
+    id: p.id,
+    name: p.name,
+    note: p.note,
+    level,
+    target: new THREE.Vector3(...p.at).add(origin),
+    offset: new THREE.Vector3(...(p.view ?? [4, 4, 6])),
+    proxies,
+    gm,
+  };
+}
+
 /** `parts: false` builds the level static whole, as before map parts (the page's `?debug&parts=off`, for measuring). */
 /**
  * `parts`: false builds without map parts (`?debug&parts=off`); `cells`: the scenery's static in cells of the ground
@@ -553,27 +579,7 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
     },
     place(p, gm = false) {
       if (built.places.some((x) => x.id === p.id)) throw new Error(`Place id "${p.id}" is used twice`);
-      const level = levelOf(p.level).def.id;
-      const boxes = p.boxes ?? [{ min: [p.at[0] - 0.8, p.at[1] - 0.8, p.at[2] - 0.8], max: [p.at[0] + 0.8, p.at[1] + 0.8, p.at[2] + 0.8] }];
-      const proxies = boxes.map((b) => {
-        const size = new THREE.Vector3(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), proxyMaterial);
-        mesh.position.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
-        mesh.rotation.y = b.ry ?? 0;
-        mesh.userData.place = p.id;
-        picking.add(mesh);
-        return mesh;
-      });
-      const place: Place = {
-        id: p.id,
-        name: p.name,
-        note: p.note,
-        level,
-        target: new THREE.Vector3(...p.at).add(origin),
-        offset: new THREE.Vector3(...(p.view ?? [4, 4, 6])),
-        proxies,
-        gm,
-      };
+      const place = makePlace(p, levelOf(p.level).def.id, gm, picking, origin);
       built.places.push(place);
       return place;
     },

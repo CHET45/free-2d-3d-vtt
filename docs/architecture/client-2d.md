@@ -18,6 +18,7 @@ One build (`dist/_2d`) plays every 2D scene. The page asks the server for the sc
 - `engine/gm/uvtt.ts` — pure: a Universal VTT file (`.dd2vtt`, `.uvtt`, `.df2vtt`) as our walls and doors. Its coordinates are cells counted from `map_origin`; lines are thinned, cut by the doors, and the outlines of things go first when there are more than `MAP_WALLS`. «Новая сцена» sends the picture and `map: {width, walls}` in one request, «Загрузить стены из файла…» of the editor puts the walls into the draft. A real export is in `fixtures/vtt/`
 - `engine/gm/picture-file.ts` — the file button and the upload, common with the quick form «Картинка» of «Объекты»
 
+- Floors («Этажи» of the form): one floor of the draft is in the hand, its places, walls, entry and picture in the draft's own fields, so nothing that works on them knows of floors; `toFloor` changes hands, `floorsOf` gives them all. The floor in the hand and the one the page looks at go together. A new floor comes over the last one, with a picture of the same proportions (`sameShape`); one of another shape is refused in words
 - `map-walls.ts`, `walls-draft.ts` (pure) — «Стены и двери» of the form (`wallEnd`: the grid is a gentle magnet, each axis by itself, and an end comes straight with the line in hand and level with other ends): a room by two corners (`addRoom`, sharing its sides with the rooms beside it), a wall as a line of clicks, a door cut into one, the chosen one's settings, «Отменить» over the last changes, the point where players' figurines come in
 
 ## Several figurines at once, `engine/gm/table/figure-group.ts`
@@ -44,6 +45,18 @@ What both views of the map share is in `engine/fog/`: `mirror.ts`, `mask.ts` (th
 
 What walls do is on the page `visibility.md`. On a player's page `engine/fog/view.ts` holds the server's `walls` view and `fog/layer.ts` paints it under the fog drawn by hand: solid where nobody looked, dim where they were, clear where they look now. `doors.ts` draws the doors and takes their clicks on both pages. The label of a place hides while a figurine stands on it (`coverPlaces` of `app.ts`): a label is a button and would take the figurine's clicks. The GM's page has no `areas`: he sees the whole map, until he takes the tool «Глазами игрока» (`gm/eyes.ts`): all players together, or one of them by `walls:as`. `fog/absent.ts` tells a player whose figurine is not on a map with walls why it is dark, with «Выйти на карту» where the map has an entry.
 
+## Floors, `engine/floors/`, `engine2d/floors.ts`
+
+A map may have floors over it (`Map2d.floors`; what the server tells of them is on the page `visibility.md`). A page gets them in the snapshot and by the event `floors`, never in `ScenePage`.
+
+- `core.ts` — pure: `ctx.floors`, the floors the viewer knows of and the one he looks at; `of(y)` is the floor a height is on, `here(y)` whether it is the one on the screen. Everything drawn or picked on the map asks `here`; everything put on it takes `now().y`
+- `switcher.ts` — the column of buttons (PageUp, PageDown), there only with two floors and more, silent during a drag; a dot: something was marked on that floor
+- `engine2d/floors.ts` — feeds the state from the server
+- `follow.ts` — a player's screen goes to another floor after his figurine, the selected one of several; the raised page has it too
+- `stairs.ts`, on both pages — «Подняться» and «Спуститься» over the panel of figurines while the player's own figurine, or the GM's selected one, stands within `STAIRS_REACH` of stairs on the floor looked at and the player sees them; the request `stairs:go`. In the editor's draft stairs are a pair of places, each the way out of the other (`setStairs`, `stairsEnd` of `map-draft.ts`)
+- `engine/gm/floors.ts`, on both pages — the GM's eye beside a floor (`floor:show`) and «На этаж …» of the figurine's menu: to the floor's `entry` or the same spot, on a free cell (`freeSpot`)
+- The picture of a floor is loaded when it is first looked at. The fog drawn by hand lies on the lowest floor alone
+
 ## The map raised, `engine/map3d/`
 
 `/3d/` and `/gm/3d/` show the scene of the table with the 3D client; «Объёмный вид» and «Плоский вид» of the menu «⋯» go from one to the other (`engine/net/view-switch.ts`). The server does not know which view a page has: the table, the fog and the refusals are the same. One build (`dist/_3d`) plays every map, as `dist/_2d` does; a scene of code has none, and the addresses lead to its ordinary pages.
@@ -55,6 +68,14 @@ What walls do is on the page `visibility.md`. On a player's page `engine/fog/vie
 - The request `walls:parts` gives the pieces of the walls a viewer knows (`KnownWalls`): the GM all of them, a player those beside which his characters saw the floor. Walls along one line come as one, so a closed secret door shows neither by a seam nor by a gap. The page asks again after `walls`, `mask` and a snapshot, at most every 300 ms
 - A figurine lands in the middle of its cells (`shared/map-cells.ts`, `TableSlots.snapSpot`), Alt lets it stand anywhere
 - Only on the flat view: the map editor, the drawing of the fog and «Глазами игрока»
+
+Floors stand one over the other (`storeys.ts`). Each one the viewer knows of is a level of the scene that comes and goes while the page runs: `ctx.storeys.set` puts it among `ctx.built.levels`, `show` hides those over the one looked at, and `lead` gives the floors every «show the level of …» of the page, so that a figurine to look at brings its own floor alone. A level of a map begins `FLOOR_SLACK` under its floor (`LevelDef.slack`), as on the server. A floor nobody told the page of leaves nothing there: no slab, no gap, no request for its picture.
+
+- `slab.ts` — the picture above, the same darkened below, sides along the edge of what is drawn; the picture is loaded when the floor is first looked at. `outline.ts`, pure: where the picture is clear there is no floor, so a click, a dropped figurine and the look go through it to the floor below
+- `fog.ts` `attachFloorFog` — what the walls of that floor hide, cut to the picture; the fog drawn by hand is the lowest floor's alone
+- `walls.ts` once per floor (`WallFloor`): the pieces of its own (`walls:parts {floor}`), its doors, which answer a click only while it is looked at. Walls are never higher than the room to the floor above, whatever `wallHeight` says; under the floor looked at they reach it (`lid`), and the house is closed
+- `ctx.covered` — what stands under the floor looked at has no plate and takes no click (figurines, chips of zones); `ctx.floorEnd` ends the ring of a figurine's speed where the floor ends
+- Going to another floor lifts the camera by the difference: the look stays as it was
 
 ## Speed
 

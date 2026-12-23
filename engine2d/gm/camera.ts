@@ -32,8 +32,9 @@ export function mountGmCamera2d(table: Table<App2d>, socket: SessionSocket, link
   const lookBtn = el('button', 'btn accent', t('Смотрите сюда'));
   lookBtn.title = t('Перевести карту всех игроков на то, что сейчас видите вы');
   lookBtn.addEventListener('click', () => {
-    socket.emit('look', viewToLook(ctx.view(), ctx.screen()));
-    table.toast(t('Карты игроков едут к вашему виду'));
+    socket.emit('look', viewToLook(ctx.view(), ctx.screen(), ctx.floors.now().y));
+    const { id } = ctx.floors.now();
+    table.toast(id === null || ctx.floors.open(id) ? t('Карты игроков едут к вашему виду') : t('К вашему виду едут карты тех, кто знает этот этаж'));
   });
   const [lockLabel, lockBox] = checkbox(t('Запретить игрокам двигать карту'), t('Пока включено, карту игроков двигаете только вы'));
   lockBox.addEventListener('change', () => socket.emit('settings', { camLock: lockBox.checked }));

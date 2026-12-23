@@ -71,6 +71,7 @@ export function attachZones2d(table: Table<App2d>, o: { select?(id: Id): void } 
     let busy = false;
     for (const spec of zoneSpecs(table)) {
       if (spec.end !== null && now - spec.end >= FADE_MS) continue;
+      if (!ctx.floors.here(spec.p[1])) continue;
       const pts = zoneOutline(spec);
       shapes.push({ spec, pts, mid: middle(pts) });
       if (moving(spec, now)) busy = true;
@@ -156,6 +157,7 @@ export function attachZones2d(table: Table<App2d>, o: { select?(id: Id): void } 
 
   const offStore = store.on(['objects', 'env'], () => sync());
   const offTurn = store.on('turn', () => sync());
+  const offFloors = ctx.floors.onChange(() => sync());
   // the labels' switch turns the chips into dots and back
   const offToggle = ctx.onToggle((id) => {
     if (id === 'labels') sync();
@@ -168,6 +170,7 @@ export function attachZones2d(table: Table<App2d>, o: { select?(id: Id): void } 
       offDraw();
       offStore();
       offTurn();
+      offFloors();
       offToggle();
       fading?.();
       chips.dispose();

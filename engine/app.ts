@@ -6,13 +6,14 @@ import { createMaterials, type Materials } from './core/materials';
 import { setMaxAnisotropy } from './core/textures';
 import { watchDpr } from './dpr.ts';
 import { bindHome } from './home-key.ts';
+import { levelAt, levelFrom } from './levels.ts';
 import { watchContextLoss } from './context-loss.ts';
 import { createInput, type Input, type InputMode } from './input.ts';
 import { createLoop, type FrameHooks } from './loop.ts';
 import { createParts, decorMode, decorPlace, PART_HIDDEN, PART_HIDDEN_LAYER, type DecorPlace, type Parts } from './parts.ts';
 import { installPerf } from './perf/install.ts';
 import { openDiag } from './perf/diag.ts';
-import { createBuilder, type ActionDef, type BuiltScene, type Place, type SceneBuilder, type SceneDef, type ViewDef } from './scene';
+import { createBuilder, type ActionDef, type BuiltScene, type LevelDef, type Place, type SceneBuilder, type SceneDef, type Vec3, type ViewDef } from './scene';
 import { sceneErrorText } from './scene-error.ts';
 import { createScenePieces, faceOf, type ScenePieces } from './scene-pieces.ts';
 import { setupUI, showFatal, type ButtonDef, type UI } from './ui';
@@ -50,6 +51,19 @@ const root = document.getElementById('app') as HTMLElement;
 
 export type { FrameHooks };
 
+/** The floors of a raised map, which come and go while the page runs (engine/map3d/storeys.ts): levels over the built one, one of them looked at. */
+export interface Storeys {
+  /** The levels over the built one, the lowest first, with the places of all; the places of a level taken away go with it. `ground`: the built one's name now. */
+  set(levels: ReadonlyArray<{ def: LevelDef; group: THREE.Group }>, places: readonly Place[], ground: string): void;
+  /** The place of the level looked at, 0 the built one: those over it are hidden. */
+  show(i: number): void;
+  /**
+   * Whoever asks for a level to be seen (a place, a figurine to look at) asks `go`, which chooses that one alone; the
+   * rest answers for the context.
+   */
+  lead(by: { go(i: number): void } & Pick<AppContext, 'covered' | 'floorEnd'>): void;
+}
+
 export interface AppContext {
   root: HTMLElement;
   def: SceneDef;
@@ -82,6 +96,11 @@ export interface AppContext {
   showLevel(id: string): void;
   /** Whether something standing at height `y` (world) is visible right now. */
   shownAt(y: number): boolean;
+  /** Whether a floor shown over a point hides it from above: the floors of a raised map, never those of a scene of code. */
+  covered(p: { x: number; y: number; z: number }): boolean;
+  /** How far from a spot along (dx, dz), a unit, its floor goes on, looked at up to `far` metres: an upper floor of a raised map ends. */
+  floorEnd(p: Vec3, dx: number, dz: number, far: number): number;
+  storeys: Storeys;
   /** Whether a surface shown now is right under a point: the top steps of a stair to a hidden level are. */
   footing(p: THREE.Vector3): boolean;
   /** Same as the action's button in the scene menu. */
@@ -422,12 +441,23 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   const levelShown = (i: number) => levels.slice(1, i + 1).every((l) => state[levelKey(l.def.id)]);
   const shownAt = (y: number) => {
     for (let i = 1; i < levels.length; i++) {
-      if (!levelShown(i)) return y < levels[i].def.y + built.origin.y - 1;
+      if (!levelShown(i)) return y < levelFrom(levels[i], built.origin.y);
     }
     return true;
   };
+  /** The floors of a raised map choose the level themselves (`Storeys.lead`). */
+  let lead: Parameters<Storeys['lead']>[0] | null = null;
+  /** The highest level shown. */
+  const topShown = () => {
+    let i = 0;
+    while (i + 1 < levels.length && levelShown(i + 1)) i++;
+    return i;
+  };
   let veiled: ((p: Place) => boolean) | null = null;
-  const placeShown = (p: Place) => levelShown(levelIndex(p.level)) && veiled?.(p) !== true;
+  const placeShown = (p: Place) => {
+    const i = levelIndex(p.level);
+    return levelShown(i) && (lead === null || i === topShown()) && veiled?.(p) !== true;
+  };
 
   let closeTimer = 0;
   // a flight the hand broke off may have left the camera inside: the walls it was to close behind itself stay open
@@ -598,10 +628,17 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     if (!v) return;
     window.clearTimeout(closeTimer);
     const top = v.level ? levelIndex(v.level) : levels.length - 1;
-    levels.slice(1).forEach((l, i) => setToggle(levelKey(l.def.id), i + 1 <= top));
+    if (lead === null) levels.slice(1).forEach((l, i) => setToggle(levelKey(l.def.id), i + 1 <= top));
     if (!v.closed && !state.cutaway && hasCutaway) setToggle('cutaway', true);
     focusPlace(null);
-    const duration = rig.flyTo(v === startView ? rig.fit(toView(v)) : toView(v), reducedMotion);
+    const pose = v === startView ? rig.fit(toView(v)) : toView(v);
+    if (lead !== null) {
+      // the same look at the floor chosen
+      const lift = levels[topShown()].def.y;
+      pose.position.y += lift;
+      pose.target.y += lift;
+    }
+    const duration = rig.flyTo(pose, reducedMotion);
     // Close the walls only once the camera is outside, so it never flies through them
     if (v.closed && hasCutaway) closeTimer = window.setTimeout(() => setToggle('cutaway', false), duration * 1000);
     ui.setView(id);
@@ -609,12 +646,14 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
 
   function showLevel(id: string): void {
     const i = levelIndex(id);
+    if (lead !== null) return lead.go(i);
     levels.slice(1, i + 1).forEach((l) => !state[levelKey(l.def.id)] && setToggle(levelKey(l.def.id), true));
   }
 
   function showLevelAt(y: number): void {
+    if (lead !== null) return lead.go(levelAt(levels, y, built.origin.y));
     for (const l of levels.slice(1)) {
-      if (y >= l.def.y + built.origin.y - 1 && !state[levelKey(l.def.id)]) setToggle(levelKey(l.def.id), true);
+      if (y >= levelFrom(l, built.origin.y) && !state[levelKey(l.def.id)]) setToggle(levelKey(l.def.id), true);
     }
   }
 
@@ -788,12 +827,13 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   };
   // The floor the camera rides above: a hidden level does not count, the camera passes where nothing is drawn, and
   // through a ceiling, which shows only from below
-  rig.setFloor((x, z, fromY) => {
+  const floorUnder = (x: number, z: number, fromY: number): number | null => {
     rayLayers();
     raycaster.set(above.set(x, fromY, z), straightDown);
     const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && facesUp(h) && standing(h.object));
     return hit ? hit.point.y : null;
-  }, standableTop(standOn));
+  };
+  rig.setFloor(floorUnder, standableTop(standOn));
   // What the camera turns about, holds in a pan, zooms and flies to: the first drawn surface under the pointer, as a
   // click on the scene finds it, a shown ceiling included (it may be turned about; it is still no floor). One look
   // per gesture start or wheel burst (camera.ts), never per frame
@@ -806,6 +846,40 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     });
     const hit = raycaster.intersectObjects(candidates, false)[0];
     return hit ? placesById.get(hit.object.userData.place) ?? null : null;
+  };
+
+  // ── The floors of a raised map ────────────────────────────────────────────
+  const ground = { levels: levels.length, top: bounds.max.y };
+  const storeys: Storeys = {
+    set(over, places, name) {
+      if (focused && !places.includes(focused)) focusPlace(null);
+      for (const l of levels.splice(ground.levels)) l.group.removeFromParent();
+      levels.push(...over);
+      for (const l of over) {
+        scene.add(l.group);
+        state[levelKey(l.def.id)] ??= false;
+      }
+      standOn.splice(0, standOn.length, ...levels.map((l) => l.group), built.scenery);
+      for (const p of built.places) if (!places.includes(p)) for (const m of p.proxies) m.removeFromParent();
+      built.places.splice(0, built.places.length, ...places);
+      placesById.clear();
+      for (const p of places) placesById.set(p.id, p);
+      ui.setPlaces(places, levels.map((l, i) => ({ id: l.def.id, name: (i === 0 ? name : l.def.name) || t`Этаж ${i + 1}` })));
+      if (veiled) ctx.veilPlaces(veiled);
+      const top = over[over.length - 1]?.def.y ?? 0;
+      bounds.max.y = ground.top + top;
+      sunShadows.raise(top);
+      scene.updateMatrixWorld();
+      rig.setFloor(floorUnder, standableTop(standOn));
+    },
+    show(i) {
+      levels.slice(ground.levels).forEach((l, k) => (state[levelKey(l.def.id)] = k + ground.levels <= i));
+      applyLevels();
+      for (const fn of toggleListeners) fn('level:', true);
+    },
+    lead(by) {
+      lead = by;
+    },
   };
 
   // ── Input: one arbiter decides who gets a click, a drag or a key ──────────
@@ -1025,6 +1099,9 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     setToggle,
     showLevel,
     shownAt,
+    covered: (p) => lead?.covered(p) === true,
+    floorEnd: (p, dx, dz, far) => lead?.floorEnd(p, dx, dz, far) ?? Infinity,
+    storeys,
     footing,
     playAction,
     pickPoint,

@@ -12,6 +12,7 @@ import type { RelayCheckpoint } from './relay.ts';
 import { CheckpointError, captureCheckpoint, checkedCheckpoint, prepareRestore, putLayout } from './session-checkpoint.ts';
 import type { SessionCheckpoint } from './session-checkpoint.ts';
 import { fitKept } from './map-fit.ts';
+import type { FloorShift } from './map-fit.ts';
 import type { Walls } from './walls.ts';
 import type { World } from './world.ts';
 import { maskLines, snapshotLine } from './chronicle-diff.ts';
@@ -33,7 +34,7 @@ export interface PlaySessions {
   /** After `leave` and `close`: what the next scene's server needs to go on with the session (`resume`); else null. */
   carried():ChronicleCarry|null;
   /** The map got another size and the table went with it: so does the kept start of the session. */
-  fit(kx:number,kz:number):void;
+  fit(kx:number,kz:number,lift?:FloorShift['lift']):void;
   /** Starts recording at once as the session of `carry`, the GM's start without a request; false when it could not. */
   resume(carry:ChronicleCarry):Promise<boolean>;
   close():void;
@@ -212,10 +213,10 @@ export function openPlaySessions(o:{
         return {ok:true,status:status()};
       } catch(e) {o.log(`Сессия: действие не выполнено: ${e instanceof Error?e.message:String(e)}`);return{ok:false,code:'internal',msg:e instanceof CheckpointError?`Не получилось: ${e.message}.`:'Не удалось выполнить действие сессии; проверьте сообщение сервера.'};}
     },
-    fit(kx,kz){
+    fit(kx,kz,lift){
       if(!baseline) return;
       const was=baseline;
-      baseline=fitKept(baseline,kx,kz);
+      baseline=fitKept(baseline,kx,kz,lift);
       try {persist();} catch(e) {baseline=was;throw e;}
     },
     append(body,by){if(state.active) chronicle?.append(body,by);},

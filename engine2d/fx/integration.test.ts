@@ -1,3 +1,4 @@
+import { createFloors } from '../../engine/floors/core.ts';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -24,6 +25,7 @@ function page(makers?: readonly BlockMaker2d[]) {
   const channels = new Map<string, ReadonlyMap<string, TokenPose2d>>();
   let screen: ScreenFrame2d | undefined;
   const ctx = {
+    floors: createFloors({ places: [], image: '' }),
     device: { reducedMotion: false }, state: {},
     screen: () => ({ w: 800, h: 600 }), view: () => ({ scale: 40 }),
     toScreen: (x: number, z: number) => [x * 40, z * 40],

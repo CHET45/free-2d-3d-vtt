@@ -9,7 +9,7 @@ import type { Issue, Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { SCHEMA } from '../shared/migrate.ts';
 import { DEFAULT_SWITCHES, SCENE_TIMES, WEATHERS } from '../shared/model.ts';
-import type { Settings } from '../shared/model.ts';
+import type { Settings, Vec3 } from '../shared/model.ts';
 import type { FileProblem, PropPayload, RevealPayload } from '../shared/protocol.ts';
 import { ORDER, printJson } from '../shared/stable-json.ts';
 import { READ_LEGACY } from '../shared/validate.ts';
@@ -118,6 +118,10 @@ export async function openRelay(o: {
   stateFile: string; io: TableIo; getSettings(): Settings; applySettings(patch: Partial<Settings>): void; env: StoreEnv;
   /** Every mark, reveal, hide, trap, scene action, camera turn and switch goes into it as a line. */
   chronicle?: Pick<Chronicle, 'append' | 'place'> | null;
+  /** Whether a viewer may hear of a spot: a mark on a floor he does not know of tells him there is one. */
+  knows?(a: Actor, p: Vec3): boolean;
+  /** A spot a player names, at a height he may know of. */
+  settle?(a: Actor, p: Vec3): Vec3;
   /** The table's mutation lane: a reset cannot interleave with a legacy world event. */
   dispatch?(fn: () => void): void;
 }): Promise<{ relay: Relay; settings: Settings }> {
@@ -193,9 +197,11 @@ export async function openRelay(o: {
         if (now - socket.data.lastMark < MARK_MS) return;
         socket.data.lastMark = now;
         const gm = a.role === 'gm';
-        o.io.emit('mark', { p: read.value.p, name: a.role === 'player' ? a.name : '', gm, look: gm && read.value.look, at: now });
+        const at = o.settle?.(a, read.value.p) ?? read.value.p;
+        const mark = { p: at, name: a.role === 'player' ? a.name : '', gm, look: gm && read.value.look, at: now };
+        for (const s of o.io.of('/').sockets.values()) if (o.knows?.(s.data.actor, mark.p) !== false) s.emit('mark', mark);
         if (chronicle) {
-          const p = point(read.value.p);
+          const p = point(at);
           const place = chronicle.place(p);
           chronicle.append(place === undefined ? { kind: 'mark', p, look: gm && read.value.look } : { kind: 'mark', p, place, look: gm && read.value.look }, a);
         }
@@ -267,7 +273,8 @@ export async function openRelay(o: {
       listen('look', (v: unknown) => {
         const read = READ_LEGACY.look(v);
         if (!read.ok) return;
-        for (const p of players()) p.emit('look', { position: read.value.position, target: read.value.target });
+        // of a floor he has not heard of a player hears nothing
+        for (const p of players()) if (o.knows?.(p.data.actor, read.value.target) !== false) p.emit('look', { position: read.value.position, target: read.value.target });
         chronicle?.append({ kind: 'look', position: point(read.value.position), target: point(read.value.target) }, socket.data.actor);
       });
 

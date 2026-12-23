@@ -6,12 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { MapWall } from '../shared/map2d.ts';
+import type { FloorsView, MapWall } from '../shared/map2d.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { CastEvent, Delta, Snapshot, TokenMove, WallsView } from '../shared/protocol.ts';
 import { printTable } from '../shared/stable-json.ts';
 import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestTable } from './testkit.ts';
+import { floorShift } from './map-fit.ts';
 import type { WallMap } from './walls.ts';
 
 after(removeScratch);
@@ -546,6 +547,203 @@ describe('walls on the table', () => {
       mio.close();
     } finally {
       await again.t.close();
+    }
+  });
+
+  test('a floor above: nobody below hears of it, sees who is there or gets there by himself', async () => {
+    const view = { name: 'Чердак', image: '/scene/picture/up.png?v=1', picture: { w: 2, h: 1 }, places: [{ id: 'chest', name: 'Сундук', note: '', at: [2, 2] as [number, number] }, { id: 'trap', name: 'Капкан', note: '', at: [3, 3] as [number, number], gm: true as const }] };
+    const floors = [{ id: 'up', y: 3, walls: [{ a: [8, 0], b: [8, 10] }, { a: [2, 0], b: [2, 1], door: 'hatch' }] as MapWall[], view }];
+    const { t, dir } = await open('walls-floors', { ...MAP, ground: 'Зал', floors });
+    try {
+      const [gm, mio, katya] = [await joinGm(t), await join(t, 'Мио'), await join(t, 'Катя')];
+      assert.deepEqual(gm.snapshot.floors?.floors.map((f) => [f.id, f.name, f.places.length]), [['up', 'Чердак', 2]]);
+      assert.equal(gm.snapshot.floors?.ground, 'Зал');
+      assert.doesNotMatch(JSON.stringify([mio.snapshot, katya.snapshot]), /Чердак|up\.png|Зал|hatch|"floors"/);
+      assert.deepEqual(await mio.request('walls:parts', { floor: 'up' }), { ok: true, walls: [], low: [], doors: [] });
+      assert.deepEqual(ids(katya.snapshot), ['t-kei', 't-shade']);
+
+      // the shade goes up: Katya, who stood by it, loses it from sight and learns no more
+      const lost = katya.next('delta');
+      await gm.request('token:move', { id: 't-shade', p: [15, 3, 5], ry: 0, final: true });
+      assert.deepEqual(((await lost)[0] as Delta).gone?.tokens, ['t-shade']);
+      // a player cannot send himself up, nor find by the answers that there is anything up there
+      assert.equal((await mio.request('token:move', { id: 't-rin', p: [5, 3, 5], ry: 0, final: true })).ok, true);
+      assert.deepEqual((await joinGm(t)).snapshot.table.tokens.find((x) => x.id === 't-rin')?.p, [5, 0, 5]);
+
+      // a mark up there says nothing to those below; one below is heard by all
+      gm.emit('mark', { p: [15, 3, 5] });
+      await sleep(400);
+      gm.emit('mark', { p: [15, 0, 5] });
+      await sleep(100);
+      assert.deepEqual(mio.all('mark').map(([m]) => (m as { p: number[] }).p[1]), [0]);
+
+      // Rin is brought up: first the floor, then who stands there past no wall
+      const [told, saw2] = [mio.next('floors'), mio.next('walls')];
+      await gm.request('token:move', { id: 't-rin', p: [15, 3, 2], ry: 0, final: true });
+      const known = (await told)[0] as FloorsView;
+      assert.deepEqual(known.floors.map((f) => [f.id, f.y, f.image, f.places.map((p) => p.id)]), [['up', 3, view.image, ['chest']]]);
+      assert.equal('shown' in known, false);
+      const now = (await saw2)[0] as WallsView;
+      assert.deepEqual(now.areas, []);
+      assert.equal(now.floors?.[0].areas.length, 1);
+      assert.deepEqual(now.doors, [], 'the hatch is behind the wall, the doors below are out of sight');
+      const parts = await mio.request('walls:parts', { floor: 'up' });
+      assert.ok(parts.ok && parts.walls.length > 0);
+      assert.equal('floors' in (await join(t, 'Катя')).snapshot, false);
+
+      // the way up is remembered over a restart of the page, and forgotten with the rest once nobody is there
+      assert.equal((await join(t, 'Мио')).snapshot.floors?.floors.length, 1);
+      await gm.request('token:move', { id: 't-rin', p: [5, 0, 5], ry: 0, final: true });
+      const gone = mio.next('floors');
+      await gm.request('walls:forget', {});
+      assert.equal((await gone)[0], null);
+
+      // the GM shows it to everybody
+      const shownTo = katya.next('floors');
+      assert.equal((await katya.request('floor:show', { id: 'up', on: true })).ok, false);
+      await gm.request('floor:show', { id: 'up', on: true });
+      assert.equal(((await shownTo)[0] as FloorsView).floors[0].name, 'Чердак');
+      assert.deepEqual((await joinGm(t)).snapshot.floors?.shown, ['up']);
+    } finally {
+      await t.close();
+    }
+    const kept = JSON.parse(fs.readFileSync(path.join(dir, 'walls', 'example.json'), 'utf8'));
+    assert.deepEqual(kept.shown, ['up']);
+  });
+
+  test('by the stairs a figurine goes up and back: a player from nearby on his own feet, told only which way they lead', async () => {
+    const stairs = [
+      { id: 'steps', floor: null, at: [5, 8] as [number, number], to: { floor: 'up', at: [5, 8] as [number, number] } },
+      { id: 'steps-up', floor: 'up', at: [5, 8] as [number, number], to: { floor: null, at: [5, 8] as [number, number] } },
+      { id: 'hidden', floor: null, at: [4, 5] as [number, number], to: { floor: 'up', at: [5, 8] as [number, number] }, gm: true as const },
+      { id: 'behind', floor: null, at: [11, 5] as [number, number], to: { floor: 'up', at: [15, 8] as [number, number] } },
+    ];
+    const places = [{ id: 'steps-up', name: 'Вниз', note: '', at: stairs[1].at, to: stairs[1].to }];
+    const view = { name: 'Чердак', image: '/up', picture: { w: 2, h: 1 }, places };
+    const { t } = await open('walls-stairs', { ...MAP, step: 1, stairs, floors: [{ id: 'up', y: 3, walls: [{ a: [0, 7.4], b: [20, 7.4] }], view }] });
+    try {
+      const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
+      const go = (place: string, token = 't-rin') => mio.request('stairs:go', { place, token });
+      const code = (r: { ok: boolean }) => (r.ok ? 'ok' : (r as unknown as { code: string }).code);
+      await gm.request('token:move', { id: 't-rin', p: [5, 0, 4], ry: 0, final: true });
+      assert.equal(code(await go('steps')), 'range', 'four metres off');
+      await gm.request('token:move', { id: 't-rin', p: [9, 0, 5], ry: 0, final: true });
+      assert.equal(code(await go('behind')), 'range', 'the wall is between');
+      await gm.request('token:move', { id: 't-rin', p: [5, 0, 6], ry: 1, final: true });
+      // the GM's own stairs, those of a floor not heard of and none at all answer alike
+      assert.deepEqual([await go('hidden'), await go('steps-up')], [await go('nowhere'), await go('nowhere')]);
+      assert.equal(code(await go('steps', 't-kei')), 'not-found');
+
+      // somebody stands at the head of the stairs: she comes out beside him
+      await gm.request('token:move', { id: 't-kei', p: [5.5, 3, 8.5], ry: 0, final: true });
+      await gm.request('token:move', { id: 't-shade', p: [4.5, 3, 7.5], ry: 0, final: true });
+      const told = mio.next('floors');
+      const moved = mio.next('token:move');
+      const up = await go('steps');
+      assert.ok(up.ok);
+      assert.equal(up.p[1], 3);
+      assert.ok([[5.5, 8.5], [4.5, 7.5]].every(([x, z]) => Math.max(Math.abs(up.p[0] - x), Math.abs(up.p[2] - z)) >= 1) && up.p[2] > 8, 'nor in the wall');
+      const known = (await told)[0] as FloorsView;
+      assert.deepEqual(known.floors[0].places, [{ id: 'steps-up', name: 'Вниз', note: '', at: [5, 8], stairs: 'down' }]);
+      assert.deepEqual(((await moved)[0] as TokenMove).p, up.p);
+      assert.equal(mio.all('delta').some(([d]) => (d as Delta).gone?.tokens?.includes('t-rin')), false, 'she never leaves her own screen');
+
+      // and down again; the GM takes anybody from anywhere
+      assert.deepEqual([code(await go('steps-up')), code(await go('steps-up'))], ['ok', 'range']);
+      const far = await gm.request('stairs:go', { place: 'behind', token: 't-kei' });
+      assert.ok(far.ok && far.p[1] === 3 && far.p[0] > 13);
+
+      // what a floor holds is told anew when the map is read with another place on it
+      const again = mio.next('floors');
+      t.table.mapRead({ ...MAP, step: 1, stairs, floors: [{ id: 'up', y: 3, walls: [], view: { ...view, places: [...places, { id: 'chest', name: 'Сундук', note: '', at: [1, 1] }] } }] });
+      assert.equal(((await again)[0] as FloorsView).floors[0].places.length, 2);
+    } finally {
+      await t.close();
+    }
+  });
+
+  test('the heights a player names answer alike, whether a floor hides there or not', async () => {
+    const tried = async (name: string, floors: WallMap['floors']): Promise<unknown[]> => {
+      const { t } = await open(name, { ...MAP, floors });
+      const out: unknown[] = [];
+      try {
+        const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
+        for (const y of [1, 2.6, 3, 3.4, 4.6, 9]) {
+          out.push(await mio.request('token:move', { id: 't-rin', p: [4, y, 5], ry: 0, final: true }));
+          const cast = gm.next('cast');
+          const { cast: _, id: _i, at: _a, ...said } = await mio.request('cast', { ability: 'blast', caster: 't-rin', aim: { token: null, point: [6, y, 5], targets: [], dest: null } }) as Record<string, unknown>;
+          out.push(said, ((await cast)[0] as CastEvent).point);
+          mio.emit('mark', { p: [4, y, 4] });
+          await sleep(400);
+        }
+        out.push(mio.all('mark').map(([m]) => (m as { p: number[] }).p), gm.all('token:move').map(([m]) => (m as TokenMove).p));
+      } finally {
+        await t.close();
+      }
+      return out;
+    };
+    const plain = await tried('walls-heights-none', undefined);
+    assert.deepEqual((plain.at(-2) as number[][]).map((p) => p[1]), [1, 0, 0, 0, 0, 0]);
+    assert.deepEqual(await tried('walls-heights', [{ id: 'up', y: 3, walls: [] }, { id: 'top', y: 6, walls: [] }]), plain);
+  });
+
+  test('the fog drawn by hand lies on the lowest floor; a floor set higher takes what stands on it along, one taken off is forgotten', async () => {
+    const at = (y: number): WallMap => ({ ...MAP, floors: [{ id: 'up', y, walls: [] }] });
+    const { t, dir } = await open('walls-floors-lift', at(3));
+    try {
+      const gm = await joinGm(t);
+      await gm.request('token:move', { id: 't-rin', p: [15, 3, 5], ry: 0, final: true });
+      await gm.request('token:move', { id: 't-kei', p: [14, 3, 5], ry: 0, final: true });
+      await gm.request('sketch:draw', { color: 0, points: [[14, 4, 3], [15, 4, 3]] });
+      await gm.request('mask:set', { op: { kind: 'fill', base: 'closed' } });
+      const seen = async () => (await join(t, 'Мио')).snapshot;
+      assert.deepEqual(ids(await seen()), ['t-kei', 't-rin'], 'the fog below does not hide Kei up here');
+
+      assert.equal(t.table.floorTaken('up'), true);
+      const lift = floorShift([{ id: 'up', y: 3 }], [{ id: 'low', y: 2.5 }, { id: 'up', y: 5 }]);
+      await t.table.resizing(async () => {
+        await t.table.fitMap(1, 1, lift);
+        t.table.mapRead({ ...MAP, floors: [{ id: 'low', y: 2.5, walls: [] }, { id: 'up', y: 5, walls: [] }] });
+      });
+      const now = await seen();
+      assert.deepEqual(now.table.tokens.map((x) => x.p[1]), [5, 5]);
+      assert.equal(now.sketch?.[0].parts[0][0][2], 5);
+      assert.deepEqual([t.table.floorTaken('up'), t.table.floorTaken('low')], [true, false]);
+
+      await t.table.resizing(async () => {
+        await t.table.fitMap(1, 1, floorShift([{ id: 'low', y: 2.5 }, { id: 'up', y: 5 }], []));
+        t.table.mapRead(MAP);
+      });
+      assert.deepEqual((await joinGm(t)).snapshot.table.tokens.map((x) => x.p[1]), [0, 0, 0]);
+    } finally {
+      await t.close();
+    }
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'walls', 'example.json'), 'utf8')).floors, undefined);
+  });
+
+  test('floors without a wall: what stands above shows once the floor is known; a line lies on the floor it was drawn on', async () => {
+    const { t } = await open('walls-floors-open', { walls: [], w: 20, h: 10, entry: [1, 1], floors: [{ id: 'up', y: 3, walls: [], view: { name: 'Чердак', image: 'x', picture: { w: 2, h: 1 }, places: [] } }] });
+    try {
+      const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
+      assert.equal('walls' in mio.snapshot, false);
+      const gone = mio.next('delta');
+      await gm.request('token:move', { id: 't-shade', p: [15, 3, 5], ry: 0, final: true });
+      assert.deepEqual(((await gone)[0] as Delta).gone?.tokens, ['t-shade']);
+      await gm.request('sketch:draw', { color: 0, points: [[1, 1, 3], [2, 2, 3]] });
+      await gm.request('sketch:draw', { color: 0, points: [[1, 1], [2, 2]] });
+      const parts = async () => (await join(t, 'Мио')).snapshot.sketch?.map((l) => l.parts[0][0]);
+      assert.deepEqual(await parts(), [[1, 1]]);
+      const back = mio.next('delta');
+      await gm.request('floor:show', { id: 'up', on: true });
+      assert.match(JSON.stringify((await back)[0]), /t-shade/);
+      assert.deepEqual(await parts(), [[1, 1, 3], [1, 1]]);
+      // a player who puts his figurine down does so by the entry, on the lowest floor
+      await gm.request('token:remove', { ids: ['t-rin'] });
+      const put = await mio.request('token:add', { char: 'rin', at: [[10, 3, 5]] });
+      assert.ok(put.ok, JSON.stringify(put));
+      assert.equal((await joinGm(t)).snapshot.table.tokens.find((x) => x.char === 'rin')?.p[1], 0);
+    } finally {
+      await t.close();
     }
   });
 });

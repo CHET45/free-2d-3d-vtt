@@ -15,6 +15,7 @@ import { areaOutline } from '../../../shared/objects/zones.ts';
 import type { ObjectGm, ObjectPublic, ObjectView } from '../../../shared/view.ts';
 import type { InputHandler } from '../../input-core.ts';
 import { lookAtPoint } from '../../net/marks.ts';
+import { levelAt, levelFrom } from '../../levels.ts';
 import { REFLOOR_NEAR } from '../../world/camera-limits.ts';
 import type { Lifted } from '../../scene-pieces.ts';
 import { acquireModel, createModelFigure } from '../figure/model.ts';
@@ -43,8 +44,6 @@ const MARK_LIFT = 0.02;
 const MARK_OPACITY = 0.6;
 const MARK_COLOR = 0x3a332c;
 const OUTLINE_COLOR = 0xe8d9a8;
-/** A level is the ground of an object whose base is at most this far below its floor. */
-const LEVEL_REACH = 1;
 
 type Extra = ((id: Id) => TemplateResult | typeof nothing) | null;
 type Seen = ObjectPublic | ObjectGm;
@@ -272,13 +271,10 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
   const { ctx, store } = table;
   const gm = table.role === 'gm';
   const origin = ctx.built.origin;
-  const levels = [...ctx.built.levels].sort((a, b) => a.def.y - b.def.y);
-  const floorOf = (level: string) => origin.y + (levels.find((l) => l.def.id === level)?.def.y ?? 0);
-  const levelFor = (y: number): string => {
-    let best = levels[0];
-    for (const l of levels) if (origin.y + l.def.y <= y + LEVEL_REACH) best = l;
-    return best.def.id;
-  };
+  // the lowest first; the floors of a raised map come into the list while the page runs
+  const { levels } = ctx.built;
+  const shownLevel = (level: string): boolean => ctx.shownAt(levelFrom(levels.find((l) => l.def.id === level) ?? levels[0], origin.y));
+  const levelFor = (y: number): string => levels[levelAt(levels, y, origin.y)].def.id;
 
   const root = new THREE.Group();
   root.name = 'objects';
@@ -292,13 +288,14 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     if (!g) {
       g = new THREE.Group();
       g.name = walk ? 'objects-walk' : `objects-${level}`;
-      if (walk) (levels.find((l) => l.def.id === level) ?? levels[0]).group.add(g);
-      else {
-        g.visible = ctx.shownAt(floorOf(level) - LEVEL_REACH);
+      if (!walk) {
+        g.visible = shownLevel(level);
         root.add(g);
       }
       map.set(level, g);
     }
+    // a floor told of again has another group
+    if (walk) (levels.find((l) => l.def.id === level) ?? levels[0]).group.add(g);
     return g;
   };
 
@@ -1009,7 +1006,14 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
   }
 
   const refreshVisibility = () => {
-    for (const [level, g] of loose) g.visible = ctx.shownAt(floorOf(level) - LEVEL_REACH);
+    // a floor of a raised map heard of after what stands on it
+    for (const d of drawn.values()) {
+      const level = levelFor(d.pose.p[1]);
+      if (level === d.level) continue;
+      d.level = level;
+      place(d);
+    }
+    for (const [level, g] of loose) g.visible = shownLevel(level);
     for (const d of drawn.values()) if (d.alone) d.alone.visible = d.walk || ctx.shownAt(shownPose(d).p[1]);
     for (const m of marks.values()) m.mesh.visible = ctx.shownAt(m.mesh.userData.markY as number);
     parts.wreck?.refreshVisibility();

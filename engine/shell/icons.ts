@@ -1,7 +1,7 @@
 // engine/shell/icons.ts
 // The line icons of the approved mockup, copied verbatim, as one hidden sprite in the HUD;
 // after them, drawn in the same line style, the icons of rows the mockup has not («Поставить фигурку» on a standee,
-// «На стену»: the GM's rows of «Инструменты», so that no two rows share the mark's pin; «Сетка» and «Туман» of the 2D map).
+// «На стену»: the GM's rows of «Инструменты», so that no two rows share the mark's pin; «Сетка», «Туман» and the floors of the 2D map).
 // `icon(id)` draws one of them at the size of the text around it (.sh-icon in shell.css: 1.3em, stroke 1.7).
 
 import { html, type TemplateResult } from 'lit-html';
@@ -27,6 +27,7 @@ const SYMBOLS = {
   wall: '<path d="M19 3v18M19 7l2-2M19 12l2-2M19 17l2-2M3 12h11M10 8l4 4-4 4"/>',
   pencil: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',
   picture: '<path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 2.5-2.5L20 17"/><circle cx="15.5" cy="9" r="1.4"/>',
+  stairs: '<path d="M3 20h4.5v-4.5H12V11h4.5V6.5H21"/>',
   fog: '<path d="M7 16a4 4 0 0 1-.4-8A6 6 0 0 1 18 9a3.5 3.5 0 0 1 0 7z"/><path d="M4 20h16M8 23h8"/>',
 } as const;
 

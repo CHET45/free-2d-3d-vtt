@@ -31,12 +31,12 @@ const STUBS = {
   '/engine2d/net/player.ts': {
     '/engine2d/app.ts': stub('export function startApp2d(scene, o) { globalThis.__page.extend = o.extend; }\nexport const stage2d = (ctx) => globalThis.__page.stage(ctx);'),
     '/engine2d/tokens/layer.ts': stub('export function attachTokens2d(table) { globalThis.__page.table = table; return {}; }'),
-    '/engine2d/fog/layer.ts': stub('export function attachFog2d(table, tokens, o) { globalThis.__page.resync = o.resync; return { closed() { return false; } }; }'),
+    '/engine2d/fog/layer.ts': stub('export function attachFog2d(table, tokens, o) { globalThis.__page.resync = o.resync; return { closed() { return false; }, onChange() {} }; }'),
     '/engine2d/tokens/hud.ts': nothing('attachTokenHud2d'),
     '/engine2d/things.ts': nothing('attachThings2d'),
     '/engine2d/zones.ts': nothing('attachZones2d'),
     '/engine2d/abilities.ts': nothing('attachAbilities2d'),
-    '/engine2d/fog/sight.ts': nothing('attachSight2d'),
+    '/engine2d/fog/sight.ts': stub('export function attachSight2d() { return { dark() { return false; }, onChange() {} }; }'),
     '/engine/fog/absent.ts': nothing('mountAbsent'),
     '/engine2d/doors.ts': nothing('attachDoors2d'),
     '/engine2d/sketch.ts': nothing('attachSketch2d'),
@@ -106,6 +106,7 @@ const place = () => [...page.table.store.tokens()].find((t) => t.id === 't-rin')
 /** Where the figurine stands for the GM: the last final move heard, or the snapshot. */
 const stands = (gm) => (gm.all('token:move').filter(([m]) => m.final).at(-1)?.[0].p ?? gm.snapshot.table.tokens.find((t) => t.id === 't-rin').p)[0];
 
+const { createFloors } = await import('../../engine/floors/core.ts');
 const pages = {
   async '3D'() { (await import('../../engine/net/player.ts')).startPlayer({ title: 'Проверка' }); },
   async '2D'() { (await import('./player.ts')).startPlayer2d({ id: 'example', title: 'Проверка' }); },
@@ -136,6 +137,8 @@ async function openPage(kind) {
     loading: { waitForPlayer() {} },
     setLocked() {},
     setGrid() {},
+    floors: createFloors({ places: [], image: '' }),
+    floorButtons: { hint() {}, setOpener() {}, dispose() {} },
   });
   app.ctx.rig.setLocked = () => {};
   page.extend(app.ctx);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { heightRefusal, mapHeight, placesOutside, playersMap, readMap2d } from './map2d.ts';
+import { floorAt, heightRefusal, mapHeight, placesOutside, playersMap, playersPlaces, readMap2d, sameShape } from './map2d.ts';
 import { LIMITS } from './limits.ts';
 
 test('a map with the grid and places left out gets the defaults', () => {
@@ -70,4 +70,59 @@ test('the height of the walls in the 3D view is read within its bounds, and the 
     assert.ok(!r.ok);
     assert.equal(r.issues[0].path, '/wallHeight');
   }
+});
+
+const upstairs = { id: 'up', name: ' Второй ', y: 3, image: 'up.webp', places: [{ id: 'bed', name: 'Спальня', at: [3, 4] }], walls: [{ a: [0, 0], b: [5, 0], door: 'd2' }], entry: [2, 2] };
+
+test('the floors above the map: their own pictures, places and walls, one set of ids for the scene', () => {
+  const base = { v: 1, image: 'm.webp', width: 30, places: [{ id: 'hall', name: 'Зал', at: [1, 1] }], walls: [{ a: [0, 0], b: [5, 0], door: 'd1' }] };
+  const r = readMap2d({ ...base, ground: 'Первый', floors: [upstairs, { id: 'attic', name: 'Чердак', y: 6, image: 'attic.webp' }] });
+  assert.ok(r.ok, JSON.stringify(!r.ok && r.issues));
+  assert.equal(r.value.ground, 'Первый');
+  assert.deepEqual(r.value.floors, [
+    { ...upstairs, name: 'Второй', places: [{ id: 'bed', name: 'Спальня', note: '', at: [3, 4] }] },
+    { id: 'attic', name: 'Чердак', y: 6, image: 'attic.webp', places: [] },
+  ]);
+  assert.deepEqual(readMap2d(JSON.parse(JSON.stringify(r.value))), r);
+  assert.deepEqual(placesOutside(r.value, 3).map((i) => i.path), ['/floors/0/places/0/at']);
+
+  const bad = readMap2d({ ...base, floors: [
+    { ...upstairs, y: 1 }, { ...upstairs, places: [{ id: 'hall', name: 'Ещё', at: [1, 1] }], walls: [{ a: [0, 0], b: [5, 0], door: 'd1' }] },
+    { ...upstairs, id: 'x', y: 4, places: [], walls: [] }, { ...upstairs, id: 'y', y: 6.5, image: '../m.webp' },
+  ] });
+  assert.ok(!bad.ok);
+  assert.deepEqual(bad.issues.map((i) => i.path), ['/floors/0/y', '/floors/1/id', '/floors/3/image']);
+  const same = readMap2d({ ...base, floors: [{ ...upstairs, places: [{ id: 'hall', name: 'Ещё', at: [1, 1] }], walls: [{ a: [0, 0], b: [5, 0], door: 'd1' }] }] });
+  assert.deepEqual(!same.ok && same.issues.map((i) => i.path).sort(), ['/floors/0/places/0/id', '/floors/0/walls/0/door']);
+  assert.ok(!readMap2d({ ...base, floors: Array.from({ length: 9 }, (_, i) => ({ id: `f${i}`, name: 'Э', y: 2 + i * 2, image: 'a.webp' })) }).ok);
+});
+
+test('stairs lead to another floor of the same map; a player is told only which way', () => {
+  const at = [2, 2];
+  const upper = { id: 'up', name: 'Второй', y: 3, image: 'up.webp', places: [{ id: 'back', name: 'Вниз', at, to: { floor: null, at: [2, 9] } }] };
+  const map = (to: unknown) => readMap2d({ v: 1, image: 'm.webp', width: 30, places: [{ id: 'steps', name: 'Лестница', at, to }], floors: [upper] });
+  const r = map({ floor: 'up', at: [40, 3] });
+  assert.ok(r.ok);
+  assert.deepEqual(r.value.places[0].to, { floor: 'up', at: [40, 3] });
+  assert.deepEqual(placesOutside(r.value, 5).map((i) => i.path), ['/places/0/to/at', '/floors/0/places/0/to/at']);
+  assert.deepEqual(playersMap(r.value).places, [{ id: 'steps', name: 'Лестница', note: '', at, stairs: 'up' }]);
+  assert.deepEqual(playersPlaces(r.value.floors![0].places, 3, r.value.floors!), [{ id: 'back', name: 'Вниз', note: '', at, stairs: 'down' }]);
+  for (const [to, path] of [[{ floor: null, at }, '/places/0/to/floor'], [{ floor: 'attic', at }, '/places/0/to/floor'], [{ floor: 'up' }, '/places/0/to'], ['up', '/places/0/to']] as const) {
+    const bad = map(to);
+    assert.deepEqual(!bad.ok && bad.issues.map((i) => i.path), [path]);
+  }
+});
+
+test('a player is told nothing of the floors with the map', () => {
+  const r = readMap2d({ v: 1, image: 'm.webp', width: 30, ground: 'Первый', floors: [upstairs] });
+  assert.ok(r.ok);
+  assert.deepEqual(Object.keys(playersMap(r.value)).sort(), ['grid', 'image', 'places', 'v', 'width']);
+});
+
+test('a height is on the highest floor under it, the last step of the stairs too', () => {
+  const floors = [{ y: 3 }, { y: 6 }];
+  assert.deepEqual([-1, 0, 2.4, 2.6, 3, 5.4, 6, 40].map((y) => floorAt(floors, y)), [0, 0, 0, 1, 1, 1, 2, 2]);
+  assert.equal(floorAt(undefined, 9), 0);
+  assert.ok(sameShape({ w: 1000, h: 800 }, { w: 2000, h: 1605 }));
+  assert.ok(!sameShape({ w: 1000, h: 800 }, { w: 1000, h: 830 }));
 });

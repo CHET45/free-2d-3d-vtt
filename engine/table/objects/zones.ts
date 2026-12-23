@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Id, Vec2, Vec3, ZoneArea, ZoneLook, ZonePattern } from '../../../shared/model.ts';
 import { areaOutline } from '../../../shared/objects/zones.ts';
+import { levelAt } from '../../levels.ts';
 import type { Table3D as Table } from '../stage3d.ts';
 import { createZoneChips, zoneChipLabel, zoneDetails, zoneSpecs, type ZoneSpec } from '../zone-chips.ts';
 
@@ -267,11 +268,7 @@ export function createZoneLayer(table: Table, o: ZoneOptions): ZoneLayer {
   const chips = createZoneChips(table, ctx.ui.labelLayer, { select: (id) => o.select(id), changed: () => sync() });
 
   const levelOf = (y: number): number => {
-    const list = ctx.built?.levels ?? [];
-    const lift = ctx.built?.origin?.y ?? 0;
-    let i = 0;
-    for (let k = 1; k < list.length; k++) if (y >= list[k].def.y + lift - 1) i = k;
-    return i;
+    return levelAt(ctx.built?.levels ?? [], y, ctx.built?.origin?.y ?? 0);
   };
 
   function patternMap(name: ZonePattern, drift: boolean): THREE.Texture | null {
@@ -653,7 +650,7 @@ export function createZoneLayer(table: Table, o: ZoneOptions): ZoneLayer {
         const shown = d.on && d.fade > 0 && ctx.shownAt(d.p[1]);
         if (d.group) d.group.visible = shown;
         if (!d.zone) continue;
-        const visible = shown && d.end === null && project(camera, d.at);
+        const visible = shown && d.end === null && ctx.covered?.({ x: d.p[0], y: d.p[1], z: d.p[2] }) !== true && project(camera, d.at);
         // written only when it moved by half a pixel: a table at rest touches no style
         chips.place(d.key, (spot.x * 0.5 + 0.5) * width, (-spot.y * 0.5 + 0.5) * height, visible);
       }

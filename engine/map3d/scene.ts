@@ -1,5 +1,5 @@
 // The 3D scene made of a flat map: a slab with the map's picture on it, the map's places and the camera's views. The
-// rest is the server's to say and comes with the table (attach.ts): the walls, the doors and the fog.
+// rest is the server's to say and comes with the table (attach.ts): the walls, the doors, the fog and the floors above.
 
 import * as THREE from 'three';
 import type { SceneDef } from '../scene.ts';
@@ -8,6 +8,9 @@ import { t } from '../../shared/i18n.ts';
 
 /** The name of the slab's mesh; its second material is the picture. */
 export const FLOOR = 'map-floor';
+/** Where the camera looks at a place, metres over its floor, and from where. */
+export const PLACE_RISE = 0.3;
+export const PLACE_VIEW: [number, number, number] = [0, 6, 5];
 /** The slab's thickness, metres. */
 const SLAB = 0.3;
 /** Around the map there is nothing: the dark the flat page has there. */
@@ -47,7 +50,7 @@ export function sceneOfMap(page: ScenePage): SceneDef {
       const [x, z] = page.map.entry ?? [w / 2, h / 2];
       b.spawn(x, 0, z);
       for (const p of page.map.places) {
-        b.place({ id: p.id, name: p.name, note: p.note, at: [p.at[0], 0.3, p.at[1]], view: [0, 6, 5] }, p.gm);
+        b.place({ id: p.id, name: p.name, note: p.note, at: [p.at[0], PLACE_RISE, p.at[1]], view: PLACE_VIEW }, p.gm);
       }
     },
   };

@@ -142,7 +142,7 @@ test('the lines of the server are drawn; one on a hidden level is not, and the e
 });
 
 test('on a raised map a line is flat, begins on the map and stays inside it', async () => {
-  const t = page({ w: 8, h: 8 });
+  const t = page({ w: 8, h: 8, y: () => 0 });
   t.tool();
   // straight under the camera is the middle of the canvas; its height covers 2 · tan 25° · 10 m
   t.drag([500, 500], [400, 500], [980, 500]);
@@ -152,4 +152,13 @@ test('on a raised map a line is flat, begins on the map and stays inside it', as
   assert.ok(Math.abs(points[0][0] - 5) < 1e-6 && Math.abs(points[0][1] - 5) < 1e-6);
   assert.equal(points.at(-1)[0], 8);
   assert.equal(t.drag([980, 500]), false);
+});
+
+test('on an upper floor of a raised map a line lies at the height of that floor', async () => {
+  const t = page({ w: 8, h: 8, y: () => 3 });
+  t.tool();
+  t.drag([500, 500], [400, 500]);
+  await settle();
+  const [[, { points }]] = t.sent;
+  assert.ok(points.every((p) => p.length === 3 && p[2] === 3));
 });

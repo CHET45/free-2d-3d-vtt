@@ -14,6 +14,9 @@ and around the corner. `Q` and `E` turn it. If the map is dark, your figure is n
 right one moves, the wheel zooms. The key `Home` shows everything again. A flat map can be seen in 3D as well: the menu “⋯” →
 “3D view”, and “Flat view” there brings you back. Everybody chooses for themselves.
 
+**Stairs.** A map may have several floors. Bring your figure to the stairs, and the button **Go up** or **Go down** appears over
+the bottom panel. The floors you have been to are listed under the name of the scene.
+
 **The sheet** opens with `C` or the button at the bottom. Press a row to roll it. With `Shift` the roll has advantage, with
 `Ctrl` disadvantage. On a phone choose that first in the strip at the bottom of the sheet. Hit points: press the bar and type
 `-7` or `+5`.

@@ -91,7 +91,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
 
   const figure = (id: Id): AimFigure | null => {
     const at = tokens.at(id);
-    return at ? { id, p: [at[0], 0, at[1]], r: tokens.radius(id) } : null;
+    return at ? { id, p: [at[0], ctx.floors.now().y, at[1]], r: tokens.radius(id) } : null;
   };
 
   function setLabel(lines: string[] | null, at: [number, number] | null, far: boolean): void {
@@ -126,7 +126,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     }
     if (target.kind === 'point' || target.kind === 'direction') {
       const [x, z] = ctx.toMap(s.pointer.x, s.pointer.y);
-      if (x >= 0 && z >= 0 && x <= ctx.size.w && z <= ctx.size.h) return { ...none, ground: [x, 0, z] };
+      if (x >= 0 && z >= 0 && x <= ctx.size.w && z <= ctx.size.h) return { ...none, ground: [x, ctx.floors.now().y, z] };
     }
     return none;
   }
@@ -226,7 +226,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     if (s.ended) return;
     if (!solve(s)) return;
     if (!s.ready || s.input === null || s.solution === null) return;
-    // a 2D map is one floor: the landing is where it was solved
+    // the landing is where it was solved, on the caster's own floor
     const aim = aimData(s.input, s.solution, null);
     // an aim at a thing names it, and no figurine
     if (s.thing !== null) {
@@ -277,7 +277,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
       end(s, null);
       return;
     }
-    if ([at[0], 0, at[1]].join(',') !== s.at) solve(s);
+    if ([at[0], ctx.floors.now().y, at[1]].join(',') !== s.at) solve(s);
   });
 
   // the view moved under a pointer that did not (keys, «Смотрите сюда», a resize): the point under a mouse is another
@@ -351,6 +351,9 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
 
   function begin(card: AimCard, caster: Id, done: (r: AimResult | null) => void): void {
     if (session) end(session, null);
+    // aimed from where the caster stands, whatever floor is on the screen
+    const stands = table.store.token(caster);
+    if (stands) ctx.floors.show(ctx.floors.of(stands.p[1]));
     const s: Session = { card, caster, done, ended: false, pointer: null, touch: false, touched: null, input: null, solution: null, ready: false, hint: '', at: '', thing: null };
     session = s;
     if (card.target.kind === 'self' && (card.target.area ?? null) === null) {

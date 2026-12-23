@@ -5,7 +5,7 @@
 
 /** The fields of an entity that hold words. */
 const WORDS: ReadonlySet<string> = new Set([
-  'name', 'title', 'subtitle', 'group', 'note', 'notes', 'gmNotes', 'description', 'source', 'cost', 'label', 'text', 'sub', 'ability',
+  'name', 'title', 'subtitle', 'group', 'note', 'notes', 'gmNotes', 'description', 'source', 'cost', 'label', 'text', 'sub', 'ability', 'ground',
 ]);
 /** Parts of a message that name the people at the table. */
 const PEOPLE: ReadonlySet<string> = new Set(['you', 'roster', 'players', 'knocks', 'waiting', 'by']);

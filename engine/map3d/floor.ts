@@ -4,11 +4,14 @@ import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import { trackLoad } from '../loading/track.ts';
 import type { ScenePage } from '../../shared/map2d.ts';
+import { overFloor, type Drawn } from './outline.ts';
 import { FLOOR } from './scene.ts';
 import { t } from '../../shared/i18n.ts';
 
 /** The lines lie over the picture, under the fog (fog.ts), metres. */
 const GRID_Y = 0.006;
+/** How finely a line of an upper floor's grid looks for where the floor ends, metres. */
+const LOOK = 0.08;
 
 /** Lays the picture on the slab; without it the slab stays plain and the page says so. */
 export async function layPicture(ctx: AppContext, page: ScenePage): Promise<void> {
@@ -39,12 +42,21 @@ export function gridLines(grid: ScenePage['map']['grid'], w: number, h: number):
   return out;
 }
 
-export function makeGrid(ctx: AppContext, page: ScenePage): THREE.LineSegments {
+/** `floor`: of an upper floor, over what is drawn of it alone. */
+export function makeGrid(ctx: AppContext, page: ScenePage, floor?: { parent: THREE.Object3D; drawn: Drawn }): THREE.LineSegments {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(gridLines(page.map.grid, page.size.w, page.size.h), 3));
+  let ends = gridLines(page.map.grid, page.size.w, page.size.h);
+  if (floor) {
+    const whole = ends;
+    ends = [];
+    for (let i = 0; i < whole.length; i += 6) {
+      for (const [a, b] of overFloor(floor.drawn, [whole[i], whole[i + 2]], [whole[i + 3], whole[i + 5]], LOOK)) ends.push(a[0], GRID_Y, a[1], b[0], GRID_Y, b[1]);
+    }
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(ends, 3));
   const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false }));
   lines.name = 'map-grid';
   lines.visible = page.map.grid.show;
-  ctx.scene.add(lines);
+  (floor?.parent ?? ctx.scene).add(lines);
   return lines;
 }

@@ -56,7 +56,7 @@ export function placeObject2d(table: Table<App2d>, init: QuickInit): Promise<Id 
   const ground = (x: number, y: number): Vec3 | null => {
     const [mx, mz] = ctx.toMap(x, y);
     if (mx < 0 || mz < 0 || mx > ctx.size.w || mz > ctx.size.h) return null;
-    return [mm(mx), 0, mm(mz)];
+    return [mm(mx), ctx.floors.now().y, mm(mz)];
   };
   const show = (p: Vec3 | null): void => {
     at = p;

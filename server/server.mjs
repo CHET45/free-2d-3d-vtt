@@ -402,7 +402,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { HOOKS } = await import(pathToFileURL(join(ROOT, 'shared', 'schema.ts')).href);
   const { openBackups } = await import(pathToFileURL(join(HERE, 'store', 'backups.ts')).href);
   const { gmOriginOk } = await import(pathToFileURL(join(HERE, 'session.ts')).href);
-  const { openSceneData, PICTURE_PATH } = await import(pathToFileURL(join(HERE, 'scene-data.ts')).href);
+  const { openSceneData, PICTURE_PATH, wallsOf } = await import(pathToFileURL(join(HERE, 'scene-data.ts')).href);
   const { IMAGE_RE } = await import(pathToFileURL(join(ROOT, 'shared', 'map2d.ts')).href);
   const GM_PICTURE_PATH = '/gm/api/scene/picture/';
   const { archiveBytes, archiveList, ARCHIVE_MAX } = await import(pathToFileURL(join(HERE, 'campaign-archive.ts')).href);
@@ -434,10 +434,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   if (clash) throw new Error(clash);
   const { kind = null, folder = ownScenes } = findScene(scene, folders) ?? {};
   // a 2D scene is data for its pages: read when they ask, so it needs no build of its own
+  const KEY = loadKey(keyFile);
   let sceneChanged = () => {};
   let mapRead = () => {};
   const map2d = kind === '2d'
-    ? openSceneData({ dir: join(folder, scene), id: scene, log: (line) => log.write(line), changed: () => sceneChanged(), fresh: (page) => mapRead(page) })
+    ? openSceneData({ dir: join(folder, scene), id: scene, secret: KEY, log: (line) => log.write(line), changed: () => sceneChanged(), fresh: (page) => mapRead(page) })
     : null;
   if (map2d && await map2d.read() === null) throw new Error(`Сцена «${scene}» не открывается: ${map2d.problems()[0]?.issues[0]?.msg ?? 'карта не читается'}`);
 
@@ -464,7 +465,6 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const site = publicUrl ? publicOrigin(publicUrl) : null;
   /** The browser is on https: the site is, or the tunnel or a proxy says so. Then a cookie with a key never goes over plain HTTP. */
   const overHttps = (req) => site?.startsWith('https:') === true || String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https';
-  const KEY = loadKey(keyFile);
   const keyBuf = Buffer.from(KEY);
   const keyMatches = (value) => {
     if (typeof value !== 'string') return false;
@@ -544,7 +544,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     list: () => listScenes(folders),
     kind: (id) => sceneKind(id, folders),
     settle: () => table.flushSync(),
-    fit: (kx, kz) => table.fitMap(kx, kz),
+    fit: (kx, kz, floors) => table.fitMap(kx, kz, floors),
+    floorTaken: (id) => table.floorTaken(id),
     resizing: (run) => table.resizing(run),
     saved: () => table.sceneSaved(),
     canSwitch,
@@ -684,7 +685,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if (byKey) res.setHeader('Set-Cookie', passCookie(key, overHttps(req)));
       return void map2d.forPlayers().then((page) => {
         if (path === '/scene/map.json') return page ? sendJson(res, 200, page) : notFound(res);
-        const file = path.startsWith(PICTURE_PATH) ? map2d.picture(path.slice(PICTURE_PATH.length)) : null;
+        const file = path.startsWith(PICTURE_PATH) ? map2d.picture(path.slice(PICTURE_PATH.length), url.searchParams.get('v')) : null;
         return file === null ? notFound(res) : sendPicture(res, file);
       }).catch(() => notFound(res));
     }
@@ -785,9 +786,6 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   }
 
   // ── The table ─────────────────────────────────────────────────────────────
-  const wallsOf = ({ map: m, size }) => ({
-    walls: m.walls ?? [], w: size.w, h: size.h, step: m.grid.step, ...(m.pass ? { pass: true } : {}), ...(m.entry ? { entry: m.entry } : {}), ...(m.sight === undefined ? {} : { sight: m.sight }),
-  });
   const page2d = await map2d?.read() ?? null;
   if (kind === '2d' && KIT.has(scene)) await firstLayout({ scene, scenesDir: folder, dir: campaignDir, hooks: HOOKS, log: (line) => log.write(line) });
   table = await createTableServer({

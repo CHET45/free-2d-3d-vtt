@@ -1,6 +1,8 @@
 // The players' page of a 2D scene: the map, the table and the link to the game-night server. The panels, the lobby,
 // the sheet and the round bar are the common client's; what the 2D client draws on the map joins in later stages.
 
+import { followOwn } from '../../engine/floors/follow.ts';
+import { mountStairs } from '../../engine/floors/stairs.ts';
 import '../../engine/net/session.css';
 import { createServerClock } from '../../engine/net/clock.ts';
 import { lookAtOwn } from '../../engine/net/own-figurine.ts';
@@ -13,6 +15,7 @@ import { attachRound } from '../../engine/table/round.ts';
 import { createTable } from '../../engine/table/table.ts';
 import { attachAbilities2d } from '../abilities.ts';
 import { attachDoors2d } from '../doors.ts';
+import { attachFloors2d } from '../floors.ts';
 import { attachFog2d } from '../fog/layer.ts';
 import { attachSight2d } from '../fog/sight.ts';
 import { mountAbsent } from '../../engine/fog/absent.ts';
@@ -35,6 +38,7 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   // the status line first in the top row after the scene button, before what the layers put there
   const link = mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.setLocked(s.camLock) });
   attachRound(table);
+  attachFloors2d(table);
   const tokens = attachTokens2d(table);
   attachTokenHud2d(table, tokens);
   const things = attachThings2d(table, tokens);
@@ -44,6 +48,10 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   const sight = attachSight2d(table);
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
   attachDoors2d(table, sight, fog.closed);
+  mountStairs(table, {
+    floors: ctx.floors, look: ([x, , z]) => ctx.lookAt(x, z, true),
+    hidden: (x, z, floor) => (floor === null && fog.closed(x, z)) || sight.dark(x, z, floor),
+  }, [sight.onChange, fog.onChange]);
   attachSketch2d(table);
   mountViewSwitch(table, false);
   mountAbsent(table, sight);
@@ -51,6 +59,9 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   socket.on('connect', () => void clock.measure());
   const { store } = table;
   if (ctx.device.coarse) lookAtOwn(table);
+  followOwn(table, ctx.floors, ([x, , z]) => {
+    if (!ctx.locked()) ctx.lookAt(x, z, true);
+  });
 
   // ── Marks and the GM's «Смотрите сюда» ─────────────────────────────────────
   const marks = createMarks2d(ctx);
@@ -63,11 +74,13 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
     marks.show(m);
     if (m.look) {
       ctx.focusPlace(null);
+      ctx.floors.show(ctx.floors.of(m.p[1]));
       ctx.lookAt(m.p[0], m.p[2], true);
     }
   });
   socket.on('look', (v) => {
     ctx.focusPlace(null);
+    ctx.floors.show(ctx.floors.of(v.target[1]));
     ctx.setView(lookToView(v, ctx.screen()), true);
   });
 

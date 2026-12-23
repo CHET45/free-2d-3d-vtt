@@ -187,7 +187,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
 
   const drawn = (e: Entry) => e.view.shown && e.view.chrome;
   // a figurine on a wall or a ceiling goes with the floor it hangs over, not with the height of its feet
-  const shownOf = (e: Entry) => enabled
+  const shownOf = (e: Entry) => enabled && host.covered?.(e.view.stand) !== true
     && (host.shownAt(e.view.levelY) || (e.view.levelY === e.view.stand.y && host.footing?.(e.view.stand) === true));
 
   /** Draws the token or stops drawing it; one that is no longer drawn is let go by whatever holds it. */

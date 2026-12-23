@@ -1,6 +1,6 @@
 // «Настроить карту»: the settings of the 2D scene on the table in the console's section «Сцены» (engine/gm/scenes-tab.ts):
 // the name, the picture, the size, the grid, the places and the walls (map-walls.ts). The draft (map-draft.ts) is drawn over the map as the GM
-// changes it, on this page alone; «Сохранить» writes it to the scene's files, and every page starts anew on the new map
+// changes it, on this page alone, a floor at a time: the one the page looks at; «Сохранить» writes it to the scene's files, and every page starts anew on the new map
 // (engine/net/scene-follow.ts). The map itself keeps its old size under the draft, so the draft is drawn scaled to it.
 
 import { html, nothing, render } from 'lit-html';
@@ -13,13 +13,13 @@ import type { Table } from '../../engine/table/table.ts';
 import { field } from '../../engine/table/ui/field.ts';
 import type { Tpl } from '../../engine/table/ui/view.ts';
 import { LIMITS } from '../../shared/limits.ts';
-import type { MapPlace, MapVersion, ScenePage } from '../../shared/map2d.ts';
+import { MAP_FLOORS, sameShape, type MapPlace, type MapVersion, type ScenePage } from '../../shared/map2d.ts';
 import { feetToMetres, metresToFeet } from '../../shared/units.ts';
 import type { App2d } from '../app.ts';
 import { drawGrid } from '../grid.ts';
 import {
-  addPlace, cellsAcross, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture,
-  otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setOffset, setPicture, setSight, setWallHeight, setStep, setVersion, setWidth, type MapDraft,
+  addFloor, addPlace, basePicture, cellsAcross, draftBody, draftHeight, draftOf, draftProblem, dropFloor, dropPlace, editPlace, firstLine, fitCells,
+  floorsOf, movePlace, movesPicture, otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setFloorY, setOffset, setPicture, setSight, setStairs, setWallHeight, setStep, setVersion, setWidth, stairsEnd, toFloor, type MapDraft,
 } from './map-draft.ts';
 import { createWallEditor, type WallTool } from './map-walls.ts';
 import { decimal, locale, t } from '../../shared/i18n.ts';
@@ -62,7 +62,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
 
   function open(host: HTMLElement, close: () => void): void {
     const saved = draftOf(scene);
-    let draft = draftOf(scene);
+    let draft = toFloor(saved, ctx.floors.now().id);
     let tool: Tool | null = null;
     /** Cells along the side of the square drawn for «Клетка по картинке», its first corner and the pointer, metres of the page. */
     let side = 1;
@@ -80,8 +80,8 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
     let newer: string | null = null;
     let error = '';
     let note = '';
-    /** Another picture over the old one until it is saved. */
-    let picture: HTMLImageElement | null = null;
+    /** By the floor: another picture over the old one until it is saved. */
+    let pictures = new Map<string | null, HTMLImageElement>();
     /** «Прежние версии»: null until asked for. */
     let versions: MapVersion[] | 'loading' | null = null;
     const offs: Array<() => void> = [];
@@ -105,8 +105,27 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       paint();
     }
 
+    /** Another floor into the hand, and on the page where the page has it. */
+    function lookAt(id: string | null): void {
+      const next = toFloor(draft, id);
+      if (next !== draft) {
+        if (tool) ctx.input.leave(modeId(tool));
+        wallEditor.other();
+        chosen = null;
+        set(next);
+      }
+      ctx.floors.show(ctx.floors.list().findIndex((f) => f.id === id));
+    }
+    let shown = ctx.floors.now().id;
+    offs.push(ctx.floors.onChange(() => {
+      const { id } = ctx.floors.now();
+      if (id === shown) return;
+      shown = id;
+      lookAt(id);
+    }));
+
     const wallEditor = createWallEditor({
-      ctx, set, paint, leave: () => { if (tool) ctx.input.leave(modeId(tool)); }, busy: () => saving, saved: saved.walls.length > 0 || saved.sight !== null,
+      ctx, set, paint, leave: () => { if (tool) ctx.input.leave(modeId(tool)); }, busy: () => saving, saved: saved.floors.some((f) => f.walls.length > 0) || saved.sight !== null,
       draft: () => draft, tool: () => (isWallTool(tool) ? tool : null), button: (t, label) => toolButton(t, label),
       forget() {
         void store.wire.request('walls:forget', {}).then((r) => ctx.ui.flashHint(r.ok ? t('Игроки видят только то, что видно сейчас') : t('Не получилось, попробуйте ещё раз')));
@@ -118,8 +137,12 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       const s = 1 / k();
       const w = ctx.size.w;
       const h = draftHeight(draft) * s;
+      const picture = pictures.get(draft.floor);
       if (picture) {
         const [x, y] = f.toScreen(0, 0);
+        // clear parts of it show no floor of the table
+        g.fillStyle = '#14181a';
+        g.fillRect(x, y, w * f.view.scale, h * f.view.scale);
         g.drawImage(picture, x, y, w * f.view.scale, h * f.view.scale);
       }
       const { grid } = draft;
@@ -134,7 +157,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         g.lineWidth = 2;
         g.strokeStyle = COLOR;
         for (const token of store.tokens()) {
-          if (token.hidden || !store.char(token.char)?.owner) continue;
+          if (token.hidden || !ctx.floors.here(token.p[1]) || !store.char(token.char)?.owner) continue;
           const [x, y] = f.toScreen(token.p[0], token.p[2]);
           g.beginPath();
           g.arc(x, y, draft.sight * s * f.view.scale, 0, Math.PI * 2);
@@ -301,12 +324,53 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       uploading = false;
       if (up.ok) {
         const { id, w, h, img } = up.picture;
-        note = otherShape({ w, h }, saved.picture) ? t('У новой картинки другие пропорции: высота карты изменится.') : '';
-        picture = img;
+        const others = draft.floors.length > 1;
+        if (others && !fits({ w, h })) return;
+        note = !others && otherShape({ w, h }, basePicture(saved)) ? t('У новой картинки другие пропорции: высота карты изменится.') : '';
+        pictures.set(draft.floor, img);
         return set(setPicture(draft, id, { w, h }));
       }
       error = up.error;
       paint();
+    }
+    /** Whether a picture can lie over the other floors; says why not. */
+    function fits(size: { w: number; h: number }): boolean {
+      if (sameShape(basePicture(draft), size)) return true;
+      const { w, h } = basePicture(draft);
+      error = t`Этажи лежат друг на друге, поэтому пропорции картинок одинаковые. У карты ${w} × ${h} точек, у этой картинки ${size.w} × ${size.h}.`;
+      paint();
+      return false;
+    }
+    async function newFloor(file: PictureSource): Promise<void> {
+      uploading = true;
+      error = '';
+      paint();
+      const up = await uploadPicture(table, file);
+      if (over) return;
+      uploading = false;
+      if (up.ok) {
+        const { id, w, h, img } = up.picture;
+        if (!fits({ w, h })) return;
+        const next = addFloor(draft, id, { w, h });
+        if (next === draft) error = t('Выше этажей уже не поставить.');
+        else {
+          if (tool) ctx.input.leave(modeId(tool));
+          pictures.set(next.floor, img);
+          wallEditor.other();
+          chosen = null;
+          return set(next.floors[0].floorName ? next : { ...next, floors: next.floors.map((f, i) => (i === 0 ? { ...f, floorName: t`Этаж ${1}` } : f)) });
+        }
+      } else error = up.error;
+      paint();
+    }
+    function takeFloor(): void {
+      const gone = draft.floor;
+      const next = dropFloor(draft);
+      pictures.delete(gone);
+      wallEditor.other();
+      chosen = null;
+      set(next);
+      ctx.floors.show(ctx.floors.list().findIndex((f) => f.id === next.floor));
     }
 
     async function showVersions(): Promise<void> {
@@ -324,20 +388,27 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
     }
     async function takeVersion(v: MapVersion): Promise<void> {
       const next = setVersion(draft, v, scene.map.image);
-      let img: HTMLImageElement | null = null;
-      if (next.image !== null) {
-        img = new Image();
-        img.src = `/gm/api/scene/picture/${encodeURIComponent(next.image)}`;
+      const old = new Map<string | null, HTMLImageElement>();
+      for (const f of next.floors) {
+        if (f.image === null || scene.map.floors?.some((now) => now.id === f.floor && now.image === f.image)) continue;
+        const img = new Image();
+        img.src = `/gm/api/scene/picture/${encodeURIComponent(f.image)}`;
         await img.decode().catch(() => {});
         if (over) return;
         if (img.naturalWidth === 0) {
           error = t('Картинка этой версии не открылась.');
           return paint();
         }
+        old.set(f.floor, img);
       }
-      picture = img;
+      pictures = old;
       note = '';
-      set(next);
+      if (tool) ctx.input.leave(modeId(tool));
+      wallEditor.other();
+      chosen = null;
+      const { floor } = draft;
+      set(toFloor(next, floor));
+      if (draft.floor !== floor) ctx.floors.show(0);
     }
 
     let over = false;
@@ -391,6 +462,18 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       html`<button class="btn" type="button" aria-pressed=${String(tool === t)} ?disabled=${saving} @click=${() => use(t)}>${label}</button>`;
 
     // one place at a time is open: a map has a dozen, and the walls stand below
+    /** Whether a place is stairs, and the floor they lead to. The value of a floor is its place in the list. */
+    const stairsLine = (p: MapPlace): Tpl | typeof nothing => {
+      const all = floorsOf(draft);
+      if (all.length < 2) return nothing;
+      const end = stairsEnd(draft, p);
+      return html`<label class="gm-field"><span>${t('Лестница')}</span><select class="inp" ?disabled=${saving}
+          @change=${(e: Event) => set(setStairs(draft, p.id, all[Number((e.target as HTMLSelectElement).value)]?.floor))}>
+          <option value="-1" .selected=${!p.to}>${t('нет')}</option>
+          ${all.map((f, i) => (f.floor === draft.floor ? nothing : html`<option value=${i} .selected=${p.to?.floor === f.floor}>${t`на этаж «${f.floorName || t('Без названия')}»`}</option>`))}</select></label>
+        ${p.to ? html`<p class="gm-note">${end ? t('На том этаже появилось такое же место, с него ведёт путь обратно. Его можно передвинуть: фигурка выйдет там, где оно стоит.')
+          : t('Обратного пути с того этажа нет.')}</p>` : nothing}`;
+    };
     const placeRow = (p: MapPlace): Tpl => p.id !== chosen ? html`<div data-place=${p.id}>
       <button class="btn gm-place" type="button" title=${t('Название, текст и положение')} @click=${() => choose(p.id, false)}><b>${p.name || t('Без названия')}</b>
         <span class="gm-note">${p.gm ? t('только для меня') : p.note}</span></button></div>` : html`<div class="gm-item" data-place=${p.id}>
@@ -401,6 +484,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         @input=${(e: Event) => set(editPlace(draft, p.id, { note: (e.currentTarget as HTMLTextAreaElement).value }))}></textarea></label>
       <label class="gm-check"><input type="checkbox" .checked=${p.gm === true} ?disabled=${saving}
         @change=${(e: Event) => set(editPlace(draft, p.id, { gm: (e.target as HTMLInputElement).checked ? true : undefined }))}>${t('Только для меня')}</label>
+      ${stairsLine(p)}
       <div class="gm-scenes-line">
         <button class="btn" type="button" @click=${() => {
           choose(p.id, false);
@@ -409,6 +493,32 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => set(dropPlace(draft, p.id))}>${t('Убрать')}</button>
       </div>
     </div>`;
+
+    const pictureLine = (): Tpl => html`<div class="gm-scenes-line">${pictureButtons(table, uploading ? t('Загружаю…') : t('Заменить картинку…'), uploading || saving, (file) => void replacePicture(file), true)}
+            <span class="gm-note">${t`${draft.picture.w} × ${draft.picture.h} точек`}</span></div>
+          ${note ? html`<p class="gm-note">${note}</p>` : nothing}`;
+    const addLine = (): Tpl => html`<div class="gm-scenes-line">${pictureButtons(table, t('Добавить этаж…'), uploading || saving, (file) => void newFloor(file), true)}</div>`;
+    const floorsPanel = (): Tpl => {
+      const all = floorsOf(draft);
+      if (all.length < 2) return html`<div class="gm-item">
+          <h3 class="gm-block-title">${t('Этажи')}</h3>
+          <p class="gm-note">${t('Второй этаж дома или ярус башни: ещё одна картинка тех же пропорций над этой. Карта, которая уже есть, станет нижним этажом.')}</p>
+          ${addLine()}
+        </div>`;
+      const at = all.findIndex((f) => f.floor === draft.floor);
+      return html`<div class="gm-item">
+          <h3 class="gm-block-title">${t('Этажи')}</h3>
+          <div class="gm-floors" role="group" aria-label=${t('Этажи')}>${all.map((f) => html`<button class="btn" type="button" aria-pressed=${String(f.floor === draft.floor)} @click=${() => lookAt(f.floor)}>
+            <b>${f.floorName || t('Без названия')}</b><span class="gm-note">${f.floor === null ? t('нижний') : t`на высоте ${number(f.y)} м`}</span></button>`).reverse()}</div>
+          <label class="gm-field"><span>${t('Название этажа')}</span><input class="inp" type="text" maxlength=${PLACE_NAME} .value=${draft.floorName} ?disabled=${saving}
+            @input=${(e: Event) => set({ ...draft, floorName: (e.currentTarget as HTMLInputElement).value })}></label>
+          ${at > 0 ? html`<div class="gm-scenes-line">${numberField(t`Высота над нижним этажом, м (${number(Math.round(metresToFeet(draft.y)))} фт)`, draft.y, (n) => set(setFloorY(draft, n)))}
+            <button class="btn gm-danger" type="button" ?disabled=${saving || uploading} @click=${takeFloor}>${t('Убрать этаж')}</button></div>` : nothing}
+          ${pictureLine()}
+          <p class="gm-note">${t('Стены, места и точка входа ниже относятся к этому этажу. Размер, сетка и темнота у всех этажей общие. Игрок узнаёт об этаже, когда там оказался его персонаж.')}</p>
+          ${all.length > MAP_FLOORS ? nothing : addLine()}
+        </div>`;
+    };
 
     function paint(): void {
       if (over) return;
@@ -430,10 +540,9 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
             @input=${(e: Event) => set({ ...draft, title: (e.currentTarget as HTMLInputElement).value })}></label>
           <label class="gm-field"><span>${t('Подпись под названием')}</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder=${t('Необязательно')} .value=${draft.subtitle} ?disabled=${saving}
             @input=${(e: Event) => set({ ...draft, subtitle: (e.currentTarget as HTMLInputElement).value })}></label>
-          <div class="gm-scenes-line">${pictureButtons(table, uploading ? t('Загружаю…') : t('Заменить картинку…'), uploading || saving, (file) => void replacePicture(file), true)}
-            <span class="gm-note">${t`${draft.picture.w} × ${draft.picture.h} точек`}</span></div>
-          ${note ? html`<p class="gm-note">${note}</p>` : nothing}
+          ${draft.floors.length > 1 ? nothing : pictureLine()}
         </div>
+        ${floorsPanel()}
         <div class="gm-item">
           <h3 class="gm-block-title">${t('Размер')}</h3>
           <div class="gm-scenes-line">
@@ -457,7 +566,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           </div>
         </div>
         ${wallEditor.panel()}
-        ${draft.walls.length === 0 ? nothing : html`<div class="gm-item">
+        ${floorsOf(draft).every((f) => f.walls.length === 0) ? nothing : html`<div class="gm-item">
           <h3 class="gm-block-title">${t('Стены в объёмном виде')}</h3>
           <div class="gm-scenes-line">
             ${numberField(t`Высота стен, м (${number(Math.round(metresToFeet(draft.wallHeight)))} фт)`, draft.wallHeight, (n) => set(setWallHeight(draft, n)))}</div>
@@ -473,7 +582,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
             : t('Каждый игрок видит карту и фигурки не дальше этого от своих персонажей. Где они уже были, карта остаётся притушенной.')}</p>
         </div>
         <div class="gm-item">
-          <h3 class="gm-block-title">${t('Места')}</h3>
+          <h3 class="gm-block-title">${t('Места')}${draft.floors.length > 1 ? ` · ${draft.floorName}` : nothing}</h3>
           <p class="gm-note">${t('Подписи на карте и список под названием сцены. Их видят игроки, кроме мест «Только для меня».')}</p>
           ${repeat(draft.places, (p) => p.id, placeRow)}
           <div>${toolButton('place', t('Добавить место'))}</div>
@@ -485,7 +594,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
               : versions.length === 0 ? html`<p class="gm-note">${t('Прежних версий пока нет. Они появятся, когда вы сохраните изменённую карту.')}</p>`
                 : html`<p class="gm-note">${t('Какой карта была до сохранения. Версия встанет на карту, но для всех вернётся только после «Сохранить».')}</p>
                   <ul class="gm-scenes-list">${versions.map((v) => html`<li><b>${when(v.at)}</b>
-                    <span class="gm-note">${t`${v.map.width === draft.width ? '' : t`ширина ${number(v.map.width)} м, `}мест: ${v.map.places.length}${v.map.walls ? t`, стен: ${v.map.walls.length}` : ''}`}</span>
+                    <span class="gm-note">${t`${v.map.width === draft.width ? '' : t`ширина ${number(v.map.width)} м, `}мест: ${v.map.places.length}${v.map.walls ? t`, стен: ${v.map.walls.length}` : ''}${v.map.floors ? t`, этажей: ${v.map.floors.length + 1}` : ''}`}</span>
                     <button class="btn" type="button" ?disabled=${saving} @click=${() => void takeVersion(v)}>${t('Посмотреть')}</button></li>`)}</ul>`}
         </div>
         <div class="gm-map-foot">

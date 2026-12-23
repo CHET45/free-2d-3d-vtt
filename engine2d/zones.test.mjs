@@ -4,6 +4,7 @@ import { dom } from '../engine/table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+const { createFloors } = await import('../engine/floors/core.ts');
 const { attachZones2d, zoneOutline } = await import('./zones.ts');
 
 const look = { body: 'flat', pattern: 'none', fill: 0.5, edge: 0.8, motion: 'none' };
@@ -23,7 +24,7 @@ function page(objects) {
   const listeners = [];
   const labelLayer = dom.document.createElement('div');
   const ctx = {
-    ui: { labelLayer },
+    ui: { labelLayer }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} },
     state: {},
     addDraw: (layer, fn) => (draws.push({ layer, fn }), () => {}),
     addFrame: (tick) => (frames.push(tick), () => frames.splice(frames.indexOf(tick), 1)),

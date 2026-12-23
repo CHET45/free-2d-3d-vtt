@@ -4,6 +4,7 @@ import { dom } from '../engine/table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+const { createFloors } = await import('../engine/floors/core.ts');
 const { createAiming2d, AIM_MODE } = await import('./aim.ts');
 
 function page(o = {}) {
@@ -15,7 +16,7 @@ function page(o = {}) {
   const hints = [];
   const labelLayer = dom.document.createElement('div');
   const ctx = {
-    size: { w: 30, h: 30 },
+    size: { w: 30, h: 30 }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} },
     map: { grid: { step: 1.5 } },
     state: { grid: true },
     onView: (fn) => (views.push(fn), () => {}),
@@ -52,7 +53,7 @@ function page(o = {}) {
     mark: (by, ids, color) => marks.set(by, { ids: [...ids], color }),
     onDraw: (fn) => (drawn.push(fn), () => {}),
   };
-  const aiming = createAiming2d({ ctx }, tokens, o);
+  const aiming = createAiming2d({ ctx, store: { token: () => undefined } }, tokens, o);
   const ptr = (id) => ({ x: figures[id][0] * 10, y: figures[id][1] * 10, mouse: true, alt: false, shift: false });
   return { aiming, ctx, figures, marks, hints, labelLayer, mode: () => mode, ptr, drawn, views };
 }

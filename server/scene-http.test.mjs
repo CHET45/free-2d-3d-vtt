@@ -19,9 +19,10 @@ let gm;
 before(async () => {
   work = mkdtempSync(join(tmpdir(), 'dnd3d-scene-'));
   cpSync(join(ROOT, 'scenes', 'example-2d'), join(work, 'scenes', 'inn'), { recursive: true });
-  // the map of the example without its walls: a test of the walls puts its own
+  // the map of the example without its walls and its rooms upstairs: a test of either puts its own
   const mapFile = join(work, 'scenes', 'inn', 'map.json');
-  const { walls: _w, entry: _e, ...bare } = JSON.parse(readFileSync(mapFile, 'utf8'));
+  const { walls: _w, entry: _e, ground: _g, floors: _f, ...bare } = JSON.parse(readFileSync(mapFile, 'utf8'));
+  bare.places = bare.places.filter((p) => !p.to);
   writeFileSync(mapFile, JSON.stringify(bare));
   for (const page of ['player', 'gm']) {
     mkdirSync(join(work, 'dist', '_2d', page), { recursive: true });
@@ -100,7 +101,7 @@ test('the scenes are changed only with the GM\'s key, from a page of this server
   assert.equal((await post({ cookie: 'gmkey=wrong' })).status, 404);
   assert.equal((await post({ cookie: gm, origin: 'https://evil.example' })).status, 404);
   assert.equal((await post({ cookie: gm })).status, 404, 'no Origin');
-  assert.equal((await post({ cookie: gm, origin: base }, { ...body, title: 'Я'.repeat(200_000) })).status, 413);
+  assert.equal((await post({ cookie: gm, origin: base }, { ...body, title: 'Я'.repeat(600_000) })).status, 413);
   assert.equal((await (await fetch(`${base}/scene.json`)).json()).rev, rev);
   const ok = await post({ cookie: gm, origin: base });
   assert.equal(ok.status, 200);
@@ -250,6 +251,24 @@ test('the pictures of the campaign are for the GM alone', async () => {
   assert.deepEqual([gone.status, gone.bin?.map((p) => p.id), await media()], [200, [id], 404], gone.error);
   const back = await act('restore');
   assert.deepEqual([back.status, back.bin, await media()], [200, [], 200], back.error);
+});
+
+test('a floor above the map: a player neither hears of it nor gets its picture, whatever he asks for', async () => {
+  const dir = join(work, 'scenes', 'inn');
+  const file = join(dir, 'map.json');
+  const was = readFileSync(file, 'utf8');
+  cpSync(join(dir, 'map.webp'), join(dir, 'attic.webp'));
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(was), floors: [{ id: 'up', name: 'Чердак', y: 3, image: 'attic.webp' }] }));
+  const [open, full] = await Promise.all(['/scene/map.json', '/gm/api/scene/map.json'].map(async (at) => (await fetch(base + at, { headers: { cookie: gm } })).text()));
+  assert.doesNotMatch(open, /attic|Чердак|floors/);
+  const at = JSON.parse(full).floors[0].image;
+  const [bare] = at.split('?');
+  for (const guess of [bare, `${bare}?v=000000000000`]) assert.equal((await fetch(base + guess)).status, 404);
+  // whoever knows of the floor has the address
+  const pic = await fetch(base + at);
+  assert.equal(pic.status, 200);
+  await pic.arrayBuffer();
+  writeFileSync(file, was);
 });
 
 test('no other site may show a page of the table in a frame', async () => {

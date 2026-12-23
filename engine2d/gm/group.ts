@@ -41,7 +41,8 @@ export function mountGroup2d(table: Table<App2d>, tokens: TokenLayer2d): Group2d
 
   const members = (): Member[] => group.ids().flatMap((id) => {
     const t = store.token(id);
-    return t ? [{ id, x: t.p[0], z: t.p[2], cells: cellsOf(store.charOf(id)?.look.scale) }] : [];
+    // those left on another floor stay where they are
+    return t && tokens.at(id) ? [{ id, x: t.p[0], z: t.p[2], cells: cellsOf(store.charOf(id)?.look.scale) }] : [];
   });
   /** Where the others go while `lead` is taken from `from` to `to`; the cells are kept when the hand keeps them. */
   function followers(lead: Id, from: readonly [number, number], to: readonly [number, number]): Map<Id, [number, number]> {

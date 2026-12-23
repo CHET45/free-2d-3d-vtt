@@ -132,13 +132,16 @@ export function openPictures(o: PicturesOptions): PicturesApi {
       const dir = path.join(o.scenesDir, id);
       const homes = [dir, path.join(backupsDir, 'scenes', id)].map((d) => d + path.sep);
       const mapFile = path.join(dir, 'map.json');
-      const current = textOf((await jsonOf(mapFile)).image);
-      const own = everything.filter((f) => path.dirname(f) === dir && (MAP_PICTURE_RE.test(path.basename(f)) || (path.basename(f) === current && IMAGE_RE.test(current))));
+      const map = await jsonOf(mapFile);
+      const floors = Array.isArray(map.floors) ? map.floors as Array<Record<string, unknown> | null> : [];
+      /** The pictures on the map now: its own and those of its floors. */
+      const current = new Set([map, ...floors].map((f) => textOf(f?.image)).filter((n) => IMAGE_RE.test(n)));
+      const own = everything.filter((f) => path.dirname(f) === dir && (MAP_PICTURE_RE.test(path.basename(f)) || current.has(path.basename(f))));
       const kept = own.filter((f) => MAP_PICTURE_RE.test(path.basename(f))).length;
       return (await sized(own)).map((f) => {
         const name = path.basename(f.file);
         const by = (users.get(name) ?? []).filter((u) => homes.some((d) => u.startsWith(d)));
-        if (name === current && !by.includes(mapFile)) by.push(mapFile);
+        if (current.has(name) && !by.includes(mapFile)) by.push(mapFile);
         return { ...f, id: name, scene: id, name, by, idle: by.length === 0 && kept > 1 && f.at < before };
       });
     }));

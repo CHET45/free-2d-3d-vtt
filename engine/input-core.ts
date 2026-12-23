@@ -100,6 +100,8 @@ export interface Input {
   /** Id of the current mode, null when idle. */
   mode(): string | null;
   onMode(fn: (id: string | null) => void): () => void;
+  /** Whether a drag is on. */
+  dragging(): boolean;
   /** Idle handler, asked in descending `order` while no mode is on. */
   layer(handler: InputHandler, order: number): () => void;
   /** Asked before the mode and the layers for every click: modifier shortcuts such as Alt+click. */
@@ -273,6 +275,7 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       // Called from the `exit` of a mode that a namesake replaced, it means the old one, which is gone already
       if (mode && mode.id === id && closing !== id) change(null, 'leave');
     },
+    dragging: () => drag !== null,
     mode: () => mode?.id ?? null,
     onMode: (fn) => listeners.add(fn, 0),
     layer: (handler, order) => layers.add(handler, order),

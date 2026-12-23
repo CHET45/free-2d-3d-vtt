@@ -90,6 +90,7 @@ export const COMMON = [
   'engine/net/own-figurine.ts',
   // what the flat page and the raised one show alike: the fog drawn by hand and what the walls hide
   'engine/fog/**',
+  'engine/floors/**',
   'engine/loading/**',
   'engine/fx/audio.ts',
   'engine/fx/ease.ts',
@@ -101,6 +102,7 @@ export const COMMON = [
   'engine/gm/console.ts',
   'engine/gm/link.ts',
   'engine/gm/chronicle-places.ts',
+  'engine/gm/floors.ts',
   'engine/gm/gm.css',
   'engine/gm/net.css',
   'engine/gm/picture-file.ts',

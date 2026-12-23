@@ -12,6 +12,7 @@ import type {
   Section, Settings, TokenPath, TokenState, Traits, Vec3, Vis,
 } from './model.ts';
 import type { MaskChange, MaskOp, MaskState } from './mask.ts';
+import type { FloorsView } from './map2d.ts';
 import type { SketchChange, SketchPoint, SketchView } from './sketch.ts';
 import type { RestKind } from './rest.ts';
 import type { CatalogItem } from './objects/traits/jjk/construct.ts';
@@ -808,13 +809,24 @@ export interface Requests {
   'door:set':       { req: { id: string; open: boolean };                                res: {} };
   /** GM only: every character forgets what of the map it saw before; what it sees now stays seen. */
   'walls:forget':   { req: {};                                                       res: {} };
+  /**
+   * GM only: a floor above the 2D map is shown to every player, or taken back from those whose characters have not been
+   * there. Who knows of what comes as the event `floors`.
+   */
+  'floor:show':     { req: { id: string; on: boolean };                                res: {} };
+  /**
+   * A figurine goes by the stairs of a 2D map (`place`: the id of the place) to the floor they lead to, onto a free cell
+   * at their other end: the GM's any, a player's own when it stands by them. `p`: where it stands now.
+   */
+  'stairs:go':      { req: { place: string; token: Id };                                res: { p: Vec3 } };
   /** GM only: `WallsView` of this page shows what the characters of that player see; null: of all the players together. */
   'walls:as':       { req: { name: string | null };                                  res: {} };
   /**
    * The walls of the 2D map this viewer knows, for a page that raises them (engine/map3d); a page asks anew after each
    * event `walls` and `mask`. A player gets the pieces his characters saw, and no word of a closed secret door.
+   * `floor`: those of a floor above; nothing when he does not know of it.
    */
-  'walls:parts':    { req: {};                                                       res: KnownWalls };
+  'walls:parts':    { req: { floor?: string };                                        res: KnownWalls };
   /**
    * The pencil (shared/sketch.ts): one line more, a colour of INKS and its points in metres, on a 3D scene with their heights. A player while
    * the GM lets the players draw (`Policy.playerDraw`). Refused 'limit' past SKETCH. Every screen, this one too, gets the
@@ -922,6 +934,8 @@ export interface Snapshot {
   mask?: MaskState;
   /** What this viewer sees past the walls of the 2D map (`WallsView`); absent on a map without walls. */
   walls?: WallsView;
+  /** The floors above the 2D map this viewer knows of; absent when there are none. */
+  floors?: FloorsView;
   /** The drawing by hand on the 2D map, as this viewer gets it; absent when there is nothing. */
   sketch?: SketchView[];
 }
@@ -936,6 +950,8 @@ export interface DoorView {
   gm?: true;
   /** No player is told of it while it is closed. For the GM alone. */
   secret?: true;
+  /** The floor above the map it is on. */
+  floor?: string;
 }
 
 /**
@@ -951,6 +967,8 @@ export interface WallsView {
   doors: DoorView[];
   /** A player without a figurine on the map may put his own down: the map has a point where they come in. */
   enter?: true;
+  /** The same of the floors above the viewer knows of, the lowest first. */
+  floors?: Array<Pick<WallsView, 'areas' | 'seen'> & { id: string }>;
 }
 
 /** The walls a viewer knows, metres: four numbers a piece, `x, z` of one end and of the other. */
@@ -1089,6 +1107,8 @@ export interface ServerEvents {
   mask(c: MaskChange): void;
   /** What this viewer sees past the walls of the 2D map changed; null: the map has no walls any more. */
   walls(v: WallsView | null): void;
+  /** The floors above the 2D map this viewer knows of are others now; null: none. It comes before what stands on them. */
+  floors(v: FloorsView | null): void;
   /** Lines of the drawing on the 2D map new or seen otherwise, and those gone. */
   sketch(c: SketchChange): void;
 }

@@ -10,10 +10,12 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assetKind, isAssetId, isId, slugify } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
-import { heightRefusal, IMAGE_RE, mapHeight, placesOutside, readMap2d } from '../shared/map2d.ts';
+import { heightRefusal, IMAGE_RE, mapHeight, MAP_FLOORS, placesOutside, readMap2d, sameShape } from '../shared/map2d.ts';
 import type { Map2d, MapVersion } from '../shared/map2d.ts';
 import { sniffImage } from '../shared/sniff.ts';
-import { MAP_BYTES, MAP_FILE, mapPicture, readSceneMap } from './map2d.ts';
+import { floorShift } from './map-fit.ts';
+import type { FloorShift } from './map-fit.ts';
+import { MAP_BYTES, MAP_FILE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
 import { META_FILE } from './scene-data.ts';
 import type { SceneData } from './scene-data.ts';
 import { replaceGuarded, sha256 } from './store/atomic.ts';
@@ -22,7 +24,7 @@ import type { Backups } from './store/backups.ts';
 /** Scenes a campaign may hold before the console makes no more. */
 export const SCENES_MAX = 200;
 /** A request body at most, bytes: the map, its places in Cyrillic and what JSON adds. */
-export const SCENES_BODY_BYTES = 256_000;
+export const SCENES_BODY_BYTES = 1_000_000;
 /** A new scene being filled aside; one left by a server that was killed is removed after this long. */
 const ASIDE = '_new-';
 const ASIDE_MS = 3_600_000;
@@ -60,7 +62,9 @@ export interface ScenesOptions {
   /** Writes what the scene on the table has not written yet: its files are about to be copied. */
   settle(): void;
   /** The map on the table is so many times wider and higher now: what stands on it goes along with the picture. */
-  fit(kx: number, kz: number): Promise<void> | void;
+  fit(kx: number, kz: number, floors: FloorShift | null): Promise<void> | void;
+  /** Whether a figurine or a thing stands on a floor over the map on the table. */
+  floorTaken(id: string): boolean;
   /** Runs a change of the map's size, the new map read at its end: the table follows it at once, not in parts. */
   resizing<T>(run: () => Promise<T>): Promise<T>;
   /** The map on the table was saved. */
@@ -103,10 +107,19 @@ const plain = (e: unknown): string => (e instanceof Error ? e.message : String(e
 /** map.json as a person would write it: a place, a wall to a line. */
 export function printMap(m: Map2d): Buffer {
   const line = JSON.stringify;
-  const list = (items: readonly unknown[]): string => (items.length === 0 ? '[]' : `[\n${items.map((x) => `    ${line(x)}`).join(',\n')}\n  ]`);
-  return Buffer.from(`{\n  "v": 1,\n  "image": ${line(m.image)},\n  "width": ${line(m.width)},\n  "grid": ${line(m.grid)},\n`
-    + `  "places": ${list(m.places)}${m.walls ? `,\n  "walls": ${list(m.walls)}` : ''}`
-    + `${m.pass ? ',\n  "pass": true' : ''}${m.entry ? `,\n  "entry": ${line(m.entry)}` : ''}${m.sight === undefined ? '' : `,\n  "sight": ${line(m.sight)}`}${m.wallHeight === undefined ? '' : `,\n  "wallHeight": ${line(m.wallHeight)}`}\n}\n`, 'utf8');
+  const list = (items: readonly unknown[], pad: string): string => (items.length === 0 ? '[]' : `[\n${items.map((x) => `${pad}  ${line(x)}`).join(',\n')}\n${pad}]`);
+  const object = (fields: Array<[string, string | undefined]>, pad: string): string =>
+    `{\n${fields.filter(([, v]) => v !== undefined).map(([k, v]) => `${pad}  "${k}": ${v}`).join(',\n')}\n${pad}}`;
+  const floors = m.floors?.map((f) => `    ${object([
+    ['id', line(f.id)], ['name', line(f.name)], ['y', line(f.y)], ['image', line(f.image)], ['places', list(f.places, '      ')],
+    ['walls', f.walls && list(f.walls, '      ')], ['entry', f.entry && line(f.entry)],
+  ], '    ')}`);
+  return Buffer.from(`${object([
+    ['v', '1'], ['image', line(m.image)], ['width', line(m.width)], ['grid', line(m.grid)], ['places', list(m.places, '  ')],
+    ['walls', m.walls && list(m.walls, '  ')], ['pass', m.pass && 'true'], ['entry', m.entry && line(m.entry)],
+    ['sight', m.sight === undefined ? undefined : line(m.sight)], ['wallHeight', m.wallHeight === undefined ? undefined : line(m.wallHeight)],
+    ['ground', m.ground && line(m.ground)], ['floors', floors && `[\n${floors.join(',\n')}\n  ]`],
+  ], '')}\n`, 'utf8');
 }
 
 /** The folder of a new scene out of its title: `scene` when nothing of it is left, `-2`, `-3` when it is taken. */
@@ -366,40 +379,61 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const name = words(body.title, LIMITS.title);
     if (!name) return refuse(400, 'Дайте сцене название.');
     const under = words(body.subtitle, LIMITS.title);
-    let pic: Awaited<ReturnType<typeof pictureOf>> = null;
-    if (body.asset !== undefined) {
-      pic = await pictureOf(body.asset);
-      if (!pic) return refuse(400, NO_PICTURE);
+    /** The picture asked for: a new one, or one of the scene's folder, where those the map had before lie still. */
+    const picture = async (from: Obj, held: string | null): Promise<{ from?: string; name: string; w: number; h: number } | string> => {
+      if (from.asset !== undefined) return await pictureOf(from.asset) ?? NO_PICTURE;
+      const image = typeof from.image === 'string' ? from.image : held;
+      if (image === now.map.image) return { name: image, ...now.picture };
+      const was = image !== null && IMAGE_RE.test(image) ? await mapPicture(path.join(o.scenesDir, id), image) : null;
+      return was?.ok ? { name: image!, w: was.w, h: was.h } : 'Прежней картинки больше нет в папке сцены.';
+    };
+    const pic = await picture(body, now.map.image);
+    if (typeof pic === 'string') return refuse(400, pic);
+    const { w, h } = pic;
+    const pictures = [pic];
+    const floors: Obj[] = [];
+    // a longer list is refused as the map is read, before any of its pictures
+    for (const f of Array.isArray(body.floors) ? body.floors.slice(0, MAP_FLOORS + 1).map(objOf) : []) {
+      const own = await picture(f, null);
+      if (typeof own === 'string') return refuse(400, own);
+      if (!sameShape(pic, own)) return refuse(400, sentence(shapeRefusal(words(f.name, LIMITS.title))));
+      pictures.push(own);
+      floors.push({ id: f.id, name: f.name, y: f.y, image: own.name, places: f.places, walls: f.walls, entry: f.entry });
     }
-    // a picture the map had before lies in the scene's folder still
-    let before: { image: string; w: number; h: number } | null = null;
-    if (!pic && typeof body.image === 'string' && body.image !== now.map.image) {
-      const was = IMAGE_RE.test(body.image) ? await mapPicture(path.join(o.scenesDir, id), body.image) : null;
-      if (!was?.ok) return refuse(400, 'Прежней картинки больше нет в папке сцены.');
-      before = { image: body.image, w: was.w, h: was.h };
-    }
-    const { w, h } = pic ?? before ?? now.picture;
-    const read = readMap2d({ v: 1, image: pic?.name ?? before?.image ?? now.map.image, width: body.width, grid: body.grid, places: body.places, walls: body.walls, pass: body.pass, entry: body.entry, sight: body.sight, wallHeight: body.wallHeight });
+    const read = readMap2d({ v: 1, image: pic.name, width: body.width, grid: body.grid, places: body.places, walls: body.walls, pass: body.pass, entry: body.entry, sight: body.sight, wallHeight: body.wallHeight, ground: body.ground, floors });
     if (!read.ok) return refuse(400, sentence(read.issues[0]?.msg ?? 'карта не читается'));
     const height = mapHeight(read.value.width, w, h);
     const tall = heightRefusal(read.value.width, height);
     if (tall) return refuse(400, sentence(tall));
     const outside = placesOutside(read.value, height)[0];
-    if (outside?.path === '/entry') return refuse(400, 'Точка входа за краем карты.');
     if (outside) {
-      const at = Number(outside.path.split('/')[2]);
-      return refuse(400, `Место «${read.value.places[at]?.name}» за краем карты.`);
+      const parts = outside.path.split('/').slice(1);
+      const on = parts[0] === 'floors' ? read.value.floors?.[Number(parts[1])] : undefined;
+      const [kind, at] = on ? parts.slice(2) : parts;
+      if (kind === 'entry') return refuse(400, on ? `Точка входа этажа «${on.name}» за краем карты.` : 'Точка входа за краем карты.');
+      const place = (on ?? read.value).places[Number(at)]?.name;
+      if (outside.path.endsWith('/to/at')) return refuse(400, `Выход лестницы «${place}» за краем карты.`);
+      return refuse(400, on ? `Место «${place}» этажа «${on.name}» за краем карты.` : `Место «${place}» за краем карты.`);
     }
+    const shift = floorShift(now.map.floors, read.value.floors);
+    const taken = shift?.gone.find((x) => o.floorTaken(x));
+    if (taken !== undefined) return refuse(409, `На этаже «${now.map.floors?.find((f) => f.id === taken)?.name}» ещё стоят фигурки или вещи. Сначала уберите их оттуда.`);
     const map = printMap(read.value);
     if (map.length > MAP_BYTES) return refuse(400, 'Описания мест слишком длинные: сократите их.');
     const { subtitle: _, ...kept } = metaOf(id);
     const meta = { ...kept, title: name, ...(under ? { subtitle: under } : {}) };
-    const write = async (): Promise<string | null> => (pic ? await replace(id, pic.name, await readFile(pic.from)) : null) ?? await replace(id, MAP_FILE, map, 'map');
+    const write = async (): Promise<string | null> => {
+      for (const p of pictures) {
+        const problem = p.from === undefined ? null : await replace(id, p.name, await readFile(p.from));
+        if (problem !== null) return problem;
+      }
+      return replace(id, MAP_FILE, map, 'map');
+    };
     try {
-      const problem = body.carry !== true ? await write() : await o.resizing(async () => {
+      const problem = body.carry !== true && shift === null ? await write() : await o.resizing(async () => {
         const failed = await write();
         if (failed !== null) return failed;
-        await o.fit(read.value.width / now.size.w, height / now.size.h);
+        await o.fit(...(body.carry === true ? [read.value.width / now.size.w, height / now.size.h] as const : [1, 1] as const), shift);
         await o.data?.read(true);
         return null;
       });
@@ -432,10 +466,15 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       const read = readMap2d(raw);
       if (!read.ok || seen.has(JSON.stringify(read.value))) continue;
       seen.add(JSON.stringify(read.value));
-      const { image } = read.value;
-      const size = sizes.get(image) ?? await mapPicture(dirOf(o.current), image);
-      sizes.set(image, size);
-      if (size.ok) list.push({ at, map: read.value, picture: { w: size.w, h: size.h } });
+      const found: Array<{ w: number; h: number }> = [];
+      const images = [read.value.image, ...(read.value.floors ?? []).map((f) => f.image)];
+      for (const image of images) {
+        const size = sizes.get(image) ?? await mapPicture(dirOf(o.current), image);
+        sizes.set(image, size);
+        if (size.ok) found.push({ w: size.w, h: size.h });
+      }
+      const [picture, ...floors] = found;
+      if (found.length === images.length) list.push({ at, map: read.value, picture, ...(floors.length > 0 ? { floors } : {}) });
     }
     return { code: 200, body: { versions: list } };
   }

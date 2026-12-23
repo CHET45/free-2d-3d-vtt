@@ -35,7 +35,99 @@ function canvasOf(w: number, h: number): CanvasRenderingContext2D | null {
   return c.getContext('2d');
 }
 
-/** Once per page. `resync`: a new snapshot from the server (a reconnect). */
+/** The plane that shows a picture of the darkness over a floor. */
+function planeOf(texture: THREE.Texture, w: number, h: number, opacity: number, parent: THREE.Object3D): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  const plane = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity, depthWrite: false, toneMapped: false, fog: false }),
+  );
+  plane.name = 'map-fog';
+  plane.position.set(w / 2, FOG_Y, h / 2);
+  plane.renderOrder = ORDER;
+  parent.add(plane);
+  return plane;
+}
+
+function textureOf(g: CanvasRenderingContext2D | null): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(g?.canvas ?? document.createElement('canvas'));
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.generateMipmaps = false;
+  texture.userData.live = true;
+  texture.minFilter = THREE.LinearFilter;
+  return texture;
+}
+
+/** The floor of a map the fog lies over. */
+export interface FogFloor {
+  id: string;
+  parent: THREE.Object3D;
+  /** The floor's picture: where it is clear there is no floor and no darkness on it. */
+  picture: { value: THREE.Texture | null };
+}
+
+/**
+ * What the characters do not see of an upper floor. The fog drawn by hand is the lowest floor's alone, so the GM's page
+ * has nothing here.
+ */
+export function attachFloorFog(table: Table3D, sight: MapSight, size: { w: number; h: number }, on: FogFloor): RaisedFog & { dispose(): void } {
+  const { ctx } = table;
+  const { w, h } = size;
+  const gm = table.role === 'gm';
+  const px = cacheScale(w, h, ctx.device.weak ? 1024 : 2048, 40);
+  const g = gm ? null : canvasOf(Math.ceil(w * px), Math.ceil(h * px));
+  const texture = textureOf(g);
+  const listeners = new Set<() => void>();
+  let stale = !gm;
+  let plane: ReturnType<typeof planeOf> | null = null;
+  const offs: Array<() => void> = [];
+  if (!gm) {
+    plane = planeOf(texture, w, h, 1, on.parent);
+    plane.material.onBeforeCompile = (shader) => {
+      shader.uniforms.uFloor = on.picture;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uFloor;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= step( 0.5, texture2D( uFloor, vMapUv ).a );');
+    };
+    plane.material.customProgramCacheKey = () => 'map-floor-fog';
+    offs.push(ctx.addFrame({
+      tick() {
+        // a hidden floor waits; until its picture is there it is dark by itself
+        if (!stale || !g || !on.parent.visible) return false;
+        stale = false;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+        sight.paint(g, px, undefined, on.id);
+        texture.needsUpdate = true;
+        return true;
+      },
+      shadows: false,
+    }), sight.onChange(() => {
+      stale = true;
+      ctx.redraw();
+      for (const fn of [...listeners]) fn();
+    }));
+  }
+  return {
+    texture,
+    color: new THREE.Color(FOG_COLOR),
+    opacity: 1,
+    closed: () => false,
+    onChange(fn) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    },
+    dispose() {
+      for (const off of offs) off();
+      listeners.clear();
+      plane?.removeFromParent();
+      plane?.geometry.dispose();
+      plane?.material.dispose();
+      texture.dispose();
+    },
+  };
+}
+
+/** Once per page, over the map itself. `resync`: a new snapshot from the server (a reconnect). */
 export function attachRaisedFog(table: Table3D, sight: MapSight, size: { w: number; h: number }, resync: () => void): RaisedFog {
   const { ctx, store } = table;
   const gm = table.role === 'gm';
@@ -58,20 +150,9 @@ export function attachRaisedFog(table: Table3D, sight: MapSight, size: { w: numb
     resync,
   });
 
-  const texture = new THREE.CanvasTexture(g?.canvas ?? document.createElement('canvas'));
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.generateMipmaps = false;
-  texture.userData.live = true;
-  texture.minFilter = THREE.LinearFilter;
+  const texture = textureOf(g);
   const opacity = gm ? GM_OPACITY : 1;
-  const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity, depthWrite: false, toneMapped: false, fog: false }),
-  );
-  plane.name = 'map-fog';
-  plane.position.set(w / 2, FOG_Y, h / 2);
-  plane.renderOrder = ORDER;
-  ctx.scene.add(plane);
+  planeOf(texture, w, h, opacity, ctx.scene);
 
   /** Where this player's figurines light: by the table's state, not where the hand holds one. */
   const own = (): Array<[number, number]> => (gm ? [] : store.tokens().filter((x) => store.charOf(x.id)?.view === 'sheet').map((x) => [x.p[0], x.p[2]]));

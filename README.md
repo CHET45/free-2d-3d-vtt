@@ -37,6 +37,7 @@ link through the internet.
 - **Walls and doors.** A player sees what their character sees, and the server does not send the rest. A room is two clicks;
   a Dungeondraft map (`.dd2vtt`) brings its walls along.
 - **The same map in 3D.** One row of the menu stands the walls and doors of a flat map up; each player looks as they like.
+- **Floors.** A house with rooms upstairs is one scene: a picture for each floor, stairs between them.
 - **One table for everybody.** Figurines, sheets, dice, a journal and chat, marks and a ruler.
 - **Abilities with animation.** Each is a JSON file: a card and a timeline of effect blocks, aimed on the map.
 - **A fight by rounds.** Lasting effects and conditions count down by themselves; players act in any order, or by

@@ -501,7 +501,7 @@ export function createFx2d(deps: Fx2dDeps): Fx2d {
       try { frameOf(e, now, poses, carriers.get(e.ev.caster.token) === e, 1); }
       catch (error) { remove(e); warnOnce(`frame:${e.ev.name}`, e.ev.id, error); }
     }
-    const frames = effects.flatMap((e) => e.screen);
+    const frames = effects.flatMap((e) => (onFloor(e) ? e.screen : []));
     screen?.render(frames.length ? mergeScreenFrames2d(frames) : emptyScreenFrame2d());
     ctx.markDirty('under');
     ctx.markDirty('over');
@@ -563,14 +563,19 @@ export function createFx2d(deps: Fx2dDeps): Fx2d {
     }
   }
 
+  /** Whether anything of a cast is on the floor on the screen; a cast of this page's own always is. */
+  const onFloor = (e: Effect): boolean =>
+    e.manual !== null || local.has(e.ev.id) || [e.ev.caster.p, e.ev.point, ...e.targets.map((t) => t.p)].some((p) => ctx.floors.here(p[1]));
+
   const offUnder = ctx.addDraw('under', (g, f) => {
     const now = performance.now();
     drawStandIns(g, f);
-    for (const e of effects) paintWorld(g, f, e.under, fadeOf(e, now));
+    for (const e of effects) if (onFloor(e)) paintWorld(g, f, e.under, fadeOf(e, now));
   }, 20);
   const offOver = ctx.addDraw('over', (g, f) => {
     const now = performance.now();
     for (const e of effects) {
+      if (!onFloor(e)) continue;
       const fade = fadeOf(e, now);
       paintWorld(g, f, e.over, fade);
       if (e.auto) drawAuto(g, f, e, fade);

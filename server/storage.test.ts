@@ -38,7 +38,7 @@ function table(name: string) {
   const shelf = openScenes({
     scenesDir, campaignDir: at('campaign'), tmpDir: at('tmp'), backups: openBackups(at('campaign/backups'), Date.now), current: 'inn', data: null,
     list: () => fs.readdirSync(scenesDir), kind: (s) => (flat().includes(s) ? '2d' : '3d'),
-    settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave() {}, log: (l) => log.push(l),
+    settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave() {}, log: (l) => log.push(l),
   });
   const assetsDir = at('campaign/assets');
   const pictures = openPictures({

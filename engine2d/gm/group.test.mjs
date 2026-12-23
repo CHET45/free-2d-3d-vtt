@@ -9,6 +9,7 @@ const { settle, snapshot, tableBench, token, gm: gmChar } = await import('../../
 const { gmFigurineRows } = await import('../../engine/gm/table/card-gm.ts');
 const { attachTokens2d } = await import('../tokens/layer.ts');
 const { GROUP_MAX, inFrame } = await import('../../engine/gm/table/figure-group.ts');
+const { createFloors } = await import('../../engine/floors/core.ts');
 const { groupSpots, mountGroup2d } = await import('./group.ts');
 
 const GRID = { step: 1.5, offset: [0, 0], show: true, snap: true };
@@ -40,7 +41,7 @@ function setup(tokens, chars = [gmChar('gob', 'Гоблин')]) {
   const keys = [];
   const draws = [];
   Object.assign(ctx, {
-    map: { grid: GRID, places: [] }, size: { w: 60, h: 45 }, root: document.createElement('div'), state: {},
+    map: { grid: GRID, places: [] }, size: { w: 60, h: 45 }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} }, root: document.createElement('div'), state: {},
     toMap: (x, y) => [x / 10, y / 10], view: () => ({ x: 30, z: 22, scale: 10 }),
     addDraw: (layer, fn) => (draws.push({ layer, fn }), () => {}), addFrame: () => () => {}, markDirty() {}, onView: () => () => {}, onToggle: () => () => {},
   });

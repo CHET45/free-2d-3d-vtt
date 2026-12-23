@@ -1,5 +1,5 @@
 // The lines of «Карандаш» on a 3D page (the tool: sketch.ts): ribbons just over the floor. On a flat map raised they lie
-// on the map's plane; on a scene of code each point keeps the height of the floor it was drawn on, so a line goes up the
+// on the plane of the floor looked at; on a scene of code each point keeps the height of the floor it was drawn on, so a line goes up the
 // stairs, and one on a hidden level is not drawn.
 
 import * as THREE from 'three';
@@ -76,8 +76,8 @@ export function ribbons(list: readonly Ink[], lift: number): { position: number[
   return { position, color };
 }
 
-/** Once per page. `size`: the sides of a flat map raised, metres; null: a scene of code with floors of its own. */
-export function attachSketch3d(table: Table3D, size: { w: number; h: number } | null): () => void {
+/** Once per page. `size`: the sides of a flat map raised and the height of the floor looked at, metres; null: a scene of code with floors of its own. */
+export function attachSketch3d(table: Table3D, size: { w: number; h: number; y(): number } | null): () => void {
   const { ctx } = table;
   const lift = size ? LIFT_MAP : LIFT_SCENE;
   const { camera } = ctx.rig;
@@ -113,10 +113,13 @@ export function attachSketch3d(table: Table3D, size: { w: number; h: number } | 
       }
       const r = canvas.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+      const floor = size.y();
+      plane.constant = -floor;
       const p = ray.ray.intersectPlane(plane, hit);
       // a line begins on the map; one that goes past the edge runs along it
       if (!p || (begins && (p.x < 0 || p.z < 0 || p.x > size.w || p.z > size.h))) return null;
-      return [Math.min(size.w, Math.max(0, p.x)), Math.min(size.h, Math.max(0, p.z))];
+      const at: [number, number] = [Math.min(size.w, Math.max(0, p.x)), Math.min(size.h, Math.max(0, p.z))];
+      return floor === 0 ? at : [...at, floor];
     },
     pixel: ([x, z, y]) => (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * hit.set(x, y ?? 0, z).distanceTo(camera.position)) / Math.max(1, canvas.clientHeight),
     changed(what) {
@@ -128,7 +131,7 @@ export function attachSketch3d(table: Table3D, size: { w: number; h: number } | 
   });
 
   /** The pieces of a line on the levels shown now. */
-  const shown = (l: Ink): Ink => (size ? l : { color: l.color, parts: l.parts.flatMap((part) => {
+  const shown = (l: Ink): Ink => ({ color: l.color, parts: l.parts.flatMap((part) => {
     const out: SketchPoint[][] = [];
     let run: SketchPoint[] = [];
     for (const p of part) {

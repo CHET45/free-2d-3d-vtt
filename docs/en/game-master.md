@@ -40,6 +40,7 @@ initiative** for everyone or **Roll for the others**, then **Next turn**. It sho
 - **It is dark here** limits how far a character sees, with walls or without. One distance for everybody: no torches and no
   darkvision of a single character yet.
 - **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
+- **Add a floor…** lays another picture of the same proportions over the map, see [Floors](#floors).
 - **Undo** takes back a step, **Earlier versions** a whole save.
 
 **Time of day** in the section **Scene** turns the light of a 3D scene, and of a flat map in the 3D view, to day, dusk or
@@ -50,6 +51,22 @@ roof, also while the roof is hidden to look inside. On the low graphics settings
 and the grey sky are left. No rule looks at the weather.
 
 **Through a player's eyes** in the bottom panel shows you the map as one of them sees it.
+
+## Floors
+
+The example “The Inn by the Crossing” has two, with stairs between them. Each floor has its own walls, places and entry
+point; the size, the grid and the darkness are common. The column of buttons under the name of the scene, or `PageUp` and
+`PageDown`, chooses the floor you look at. In the 3D view the floors stand one over another.
+
+- **Stairs.** Add a place, click it and choose in its field “Stairs” the floor they lead to. A second place appears there with
+  the way back: move it to where a figure should come out. A figure within three metres of the stairs gets the button **Go up**
+  or **Go down** over the bottom panel: a player for their own, you for the selected one.
+- The right click on a figure sends it, or its whole group, to another floor without stairs.
+- A player learns of a floor once their character is on it; before that they see the stairs and whether these go up or down.
+  The eye beside a floor shows it to everybody. Taking it back removes the floor from the lists of those who were not there,
+  but they may have kept its picture.
+- The fog you draw by hand lies on the lowest floor alone. Those above are covered by their walls and the dark.
+- A new floor goes on top. For a cellar begin the scene with its picture and add the house above it.
 
 ## Objects
 

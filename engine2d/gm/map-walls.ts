@@ -8,7 +8,7 @@ import { fileButton } from '../../engine/gm/picture-file.ts';
 import { openVtt, VTT_FILES, vttSummary } from '../../engine/gm/uvtt.ts';
 import { MAP_WALLS, type MapWall } from '../../shared/map2d.ts';
 import type { App2d, DrawFrame } from '../app.ts';
-import { draftHeight, otherShape, setOffset, setWalls, setWidth, type MapDraft } from './map-draft.ts';
+import { basePicture, draftHeight, otherShape, setOffset, setWalls, setWidth, wallsBelow, type MapDraft } from './map-draft.ts';
 import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, ontoWall, secretDoor, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
 import { decimal, t } from '../../shared/i18n.ts';
 
@@ -37,6 +37,8 @@ export interface WallEditor {
   draw(g: CanvasRenderingContext2D, f: DrawFrame): void;
   /** The line in hand is dropped: the tool ended. */
   stop(): void;
+  /** Another floor came into the hand. */
+  other(): void;
   panel(): Tpl;
 }
 
@@ -70,11 +72,17 @@ export function createWallEditor(o: {
   let to: [number, number] | null = null;
   let chosen: number | null = null;
 
-  /** The walls before each change, for «Отменить», and the size of the map they stood on. */
-  const before: Array<{ walls: readonly MapWall[]; w: number; h: number }> = [];
+  /** The walls before each change of every floor, for «Отменить», and the size of the map they stood on. */
+  const history = new Map<string | null, Array<{ walls: readonly MapWall[]; w: number; h: number }>>();
+  const before = (): Array<{ walls: readonly MapWall[]; w: number; h: number }> => {
+    const { floor } = o.draft();
+    const own = history.get(floor) ?? [];
+    history.set(floor, own);
+    return own;
+  };
   const keep = (): void => {
     const d = o.draft();
-    before.push({ walls: d.walls, w: d.width, h: draftHeight(d) });
+    before().push({ walls: d.walls, w: d.width, h: draftHeight(d) });
   };
   /** What came out of a file of walls, or why nothing did. */
   let said: { text: string; bad: boolean } | null = null;
@@ -87,7 +95,7 @@ export function createWallEditor(o: {
     o.set(setWalls(o.draft(), next));
   };
   const undo = (): void => {
-    const was = before.pop();
+    const was = before().pop();
     if (was === undefined) return;
     from = cutting = null;
     chosen = null;
@@ -104,7 +112,7 @@ export function createWallEditor(o: {
     const d = o.draft();
     const [w, h] = read.ok ? read.value.cells : [1, 1];
     if (!read.ok) said = { text: read.error, bad: true };
-    else if (otherShape(d.picture, { w, h })) {
+    else if (otherShape(basePicture(d), { w, h })) {
       said = { text: t`В файле карта ${w} × ${h} клеток, а у картинки другие пропорции: стены не совпадут. Сделайте из файла новую сцену, он принесёт и картинку.`, bad: true };
     } else {
       keep();
@@ -142,7 +150,7 @@ export function createWallEditor(o: {
       return { cursor: 'crosshair', ...(from ? {} : { tip: t('Начало стены') }) };
     },
     key(key) {
-      if (key.code === 'KeyZ' && before.length > 0) {
+      if (key.code === 'KeyZ' && before().length > 0) {
         // the line goes on from where it was before the piece taken back
         const last = walls()[walls().length - 1];
         const start = from && last && last.b[0] === from[0] && last.b[1] === from[1] ? last.a : null;
@@ -191,7 +199,7 @@ export function createWallEditor(o: {
 
   /** Escape drops the first corner or edge, Z takes back the change before. */
   const small = (key: KeyPress): boolean => {
-    if (key.code === 'KeyZ' && before.length > 0) undo();
+    if (key.code === 'KeyZ' && before().length > 0) undo();
     else if (from !== null && key.code === 'Escape') from = null;
     else return false;
     ctx.markDirty('tools');
@@ -255,6 +263,11 @@ export function createWallEditor(o: {
       from = null;
       to = null;
     },
+    other() {
+      from = to = cutting = null;
+      chosen = null;
+      said = null;
+    },
     draw(g, f) {
       const s = 1 / k();
       const line = (a: readonly [number, number], b: readonly [number, number], width: number, color: string): void => {
@@ -314,15 +327,18 @@ export function createWallEditor(o: {
     panel() {
       const list = walls();
       const d = o.draft();
+      const many = d.floors.length > 1;
+      const under = wallsBelow(d);
       const held = d.sight !== null || (list.some((x) => !x.low) && !d.pass);
       if (chosen !== null && list[chosen] === undefined) chosen = null;
       const w = chosen === null ? null : list[chosen];
       const doors = list.filter((x) => x.door !== undefined).length;
       return html`<div class="gm-item">
-        <h3 class="gm-block-title">${t('Стены и двери')}</h3>
+        <h3 class="gm-block-title">${t('Стены и двери')}${many ? ` · ${d.floorName}` : nothing}</h3>
         <p class="gm-note">${t('Со стенами каждый игрок видит только то, что видят его персонажи; где они уже были, карта остаётся притушенной. Самих стен игроки не видят. Окно — просто промежуток между стенами.')}</p>
         <div class="gm-scenes-line">${o.button('room', t('Комната'))}${o.button('wall', t('Рисовать стены'))}${list.length > doors ? o.button('door', t('Поставить дверь')) : nothing}
-          ${before.length ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${undo}>${t('Отменить')}</button>` : nothing}</div>
+          ${before().length ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${undo}>${t('Отменить')}</button>` : nothing}
+          ${list.length === 0 && under.length > 0 ? html`<button class="btn" type="button" title=${t('Без дверей и низких стен')} ?disabled=${o.busy()} @click=${() => put(under)}>${t('Взять стены этажа ниже')}</button>` : nothing}</div>
         <div class="gm-scenes-line">${fileButton(t('Загрузить стены из файла…'), o.busy(), VTT_FILES, (file) => void load(file))}<span class="gm-note">${t('карта Dungeondraft: .dd2vtt, .uvtt')}</span></div>
         ${said ? html`<p class=${said.bad ? 'gm-play-error' : 'gm-note'} role=${said.bad ? 'alert' : 'status'}>${said.text}</p>` : nothing}
         ${list.length === 0 ? nothing : html`<p class="gm-note">${t`На карте ${plural(list.length - doors, t`${list.length - doors} стена`, t`${list.length - doors} стены`, t`${list.length - doors} стен`)}${doors ? t` и ${plural(doors, t`${doors} дверь`, t`${doors} двери`, t`${doors} дверей`)}` : ''}. Чтобы убрать или изменить одну, щёлкните по ней.`}</p>`}
@@ -342,7 +358,8 @@ export function createWallEditor(o: {
           @change=${(e: Event) => o.set({ ...o.draft(), pass: !(e.target as HTMLInputElement).checked })}>${t('Стены не пускают фигурки игроков')}</label>`}
         <div class="gm-scenes-line">${o.button('entry', d.entry ? t('Переставить точку входа') : t('Точка входа'))}
           ${d.entry ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${() => o.set({ ...o.draft(), entry: null })}>${t('Убрать точку входа')}</button>` : nothing}</div>
-        <p class="gm-note">${d.entry ? t('Здесь появляются фигурки, которые игроки ставят сами.')
+        <p class="gm-note">${d.floor !== null ? d.entry ? t('Сюда встают фигурки, которые вы отправляете на этот этаж.') : t('Без точки входа фигурка встаёт на этаже над тем местом, где стояла.')
+          : d.entry ? t('Здесь появляются фигурки, которые игроки ставят сами.')
           : held ? t('Точки входа нет, поэтому фигурки игроков на карту ставите вы.') : t('Где появляются фигурки, которые игроки ставят сами.')}</p>
         ${o.saved ? html`<div><button class="btn" type="button" title=${t('Карта, где персонажи уже были, снова станет тёмной для игроков')} ?disabled=${o.busy()} @click=${o.forget}>${t('Забыть увиденное игроками')}</button></div>` : nothing}
       </div>`;

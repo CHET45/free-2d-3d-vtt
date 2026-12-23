@@ -14,7 +14,7 @@ const DIM = 0.55;
 const RIM = 0.12;
 
 /** The questions of a page to the view it holds; null: no walls. */
-export function sightOf(view: WallsView | null, w: number, h: number): Pick<MapSight, 'dark' | 'unknown'> & { bits: Uint8Array } {
+export function sightOf(view: Pick<WallsView, 'areas' | 'seen'> | null, w: number, h: number): { dark(x: number, z: number): boolean; unknown(x: number, z: number): boolean; bits: Uint8Array } {
   if (view === null) return { dark: () => false, unknown: () => false, bits: new Uint8Array() };
   const { cols, rows } = view.seen;
   const bits = Uint8Array.from(atob(view.seen.bits), (c) => c.charCodeAt(0));
@@ -30,13 +30,15 @@ export function sightOf(view: WallsView | null, w: number, h: number): Pick<MapS
   };
 }
 
+/** Everywhere below `floor` is the id of a floor over the map (shared/map2d.ts `MapFloor`); null or absent: the map itself. */
 export interface MapSight {
   /** The view held; null on a map without walls. */
   view(): WallsView | null;
   /** Whether a point is out of everybody's sight now; false on a map without walls. */
-  dark(x: number, z: number): boolean;
+  dark(x: number, z: number, floor?: string | null): boolean;
   /** Whether it was never seen. */
-  unknown(x: number, z: number): boolean;
+  unknown(x: number, z: number, floor?: string | null): boolean;
+  /** Those of every floor. */
   doors(): readonly DoorView[];
   /** Whether the map has walls that stop the sight. */
   walled(): boolean;
@@ -46,7 +48,7 @@ export interface MapSight {
    * The darkness of the view over a map of the size asked at the start, the canvas's transform at the map's corner and
    * `k` pixels to a metre. `under`: a picture laid where only the memory shows (the GM's page has the figurines there).
    */
-  paint(g: CanvasRenderingContext2D, k: number, under?: CanvasImageSource): void;
+  paint(g: CanvasRenderingContext2D, k: number, under?: CanvasImageSource, floor?: string | null): void;
   onChange(fn: () => void): () => void;
   dispose(): void;
 }
@@ -55,29 +57,32 @@ export interface MapSight {
 export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number): MapSight {
   const { wire } = table.store;
   let view: WallsView | null = null;
-  let asked = sightOf(null, w, h);
+  /** What is known of each floor; one missing here is dark all over. */
+  let asked = new Map<string | null, ReturnType<typeof sightOf> & Pick<WallsView, 'areas'> & { saw: HTMLCanvasElement | null }>();
   let live = true;
   const listeners = new Set<() => void>();
 
   /** What was seen, a pixel per cell. */
-  let seen: HTMLCanvasElement | null = null;
-  function paintSeen(v: WallsView): void {
-    seen ??= document.createElement('canvas');
+  function paintSeen(v: Pick<WallsView, 'seen'>, bits: Uint8Array): HTMLCanvasElement | null {
+    const seen = document.createElement('canvas');
     seen.width = v.seen.cols;
     seen.height = v.seen.rows;
     const g = seen.getContext('2d');
-    if (!g) return;
+    if (!g) return null;
     const img = g.createImageData(v.seen.cols, v.seen.rows);
-    for (let i = 0; i < v.seen.cols * v.seen.rows; i++) if (bitOf(asked.bits, i)) img.data[i * 4 + 3] = 255;
+    for (let i = 0; i < v.seen.cols * v.seen.rows; i++) if (bitOf(bits, i)) img.data[i * 4 + 3] = 255;
     g.putImageData(img, 0, 0);
+    return seen;
   }
 
   function take(next: WallsView | null | undefined): void {
     if (!live) return;
     if (view === null && !next) return;
     view = next ?? null;
-    asked = sightOf(view, w, h);
-    if (view) paintSeen(view);
+    asked = new Map((view === null ? [] : [{ ...view, id: null }, ...view.floors ?? []]).map((f) => {
+      const on = sightOf(f, w, h);
+      return [f.id, { ...on, areas: f.areas, saw: paintSeen(f, on.bits) }];
+    }));
     for (const fn of [...listeners]) fn();
   }
   wire.on('snapshot', (s: { walls?: WallsView }) => take(s?.walls));
@@ -85,13 +90,15 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
 
   return {
     view: () => view,
-    dark: (x, z) => asked.dark(x, z),
-    unknown: (x, z) => asked.unknown(x, z),
+    dark: (x, z, floor = null) => view !== null && (asked.get(floor)?.dark(x, z) ?? true),
+    unknown: (x, z, floor = null) => view !== null && (asked.get(floor)?.unknown(x, z) ?? true),
     doors: () => view?.doors ?? [],
     walled: () => view !== null,
     enter: () => view?.enter === true,
-    paint(g, k, under) {
+    paint(g, k, under, floor = null) {
       if (view === null) return;
+      const on = asked.get(floor);
+      const seen = on?.saw;
       g.save();
       g.globalCompositeOperation = 'source-over';
       g.globalAlpha = 1;
@@ -113,7 +120,7 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
       g.scale(k, k);
       g.lineWidth = RIM * 2;
       g.lineJoin = 'round';
-      for (const area of view.areas) {
+      for (const area of on?.areas ?? []) {
         g.beginPath();
         area.forEach(([x, z], i) => (i === 0 ? g.moveTo(x, z) : g.lineTo(x, z)));
         g.closePath();

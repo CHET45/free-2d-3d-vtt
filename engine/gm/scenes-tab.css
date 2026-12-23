@@ -23,5 +23,9 @@
 .gm-map { display: flex; flex-direction: column; gap: 8px; }
 .gm-map textarea.inp { min-height: 48px; resize: vertical; line-height: 1.4; }
 .gm-map .btn[aria-pressed='true'] { background: var(--accent-soft); color: #fff; }
+.gm-floors { display: flex; flex-direction: column; gap: 4px; }
+.gm-floors .btn { display: flex; align-items: baseline; gap: 8px; text-align: left; }
+.gm-floors .btn b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-floors .btn .gm-note { flex: none; }
 .gm-map-foot { position: sticky; bottom: -12px; margin: 0 -2px -12px; padding: 10px 2px 14px; background: #121417; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .gm-map-warn { margin: 0; font-size: 12px; line-height: 1.4; color: var(--warn, #e6b45a); }

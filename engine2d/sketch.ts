@@ -41,7 +41,9 @@ export function attachSketch2d(table: Table<App2d>): () => void {
       const { w, h } = ctx.size;
       // a line begins on the map; one that goes past the edge runs along it
       if (begins && (x < 0 || z < 0 || x > w || z > h)) return null;
-      return [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, z))];
+      const { y } = ctx.floors.now();
+      const at: [number, number] = [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, z))];
+      return y === 0 ? at : [...at, y];
     },
     pixel: () => 1 / ctx.view().scale,
     changed: () => ctx.markDirty('under'),
@@ -50,8 +52,9 @@ export function attachSketch2d(table: Table<App2d>): () => void {
 
   const offDraw = ctx.addDraw('under', (g, f) => {
     if (ctx.editing()) return;
-    const lines = sketch.lines();
-    const drafts = sketch.drafts();
+    const here = (l: { parts: readonly (readonly SketchPoint[])[] }): boolean => ctx.floors.here(l.parts[0]?.[0]?.[2] ?? 0);
+    const lines = sketch.lines().filter(here);
+    const drafts = sketch.drafts().filter(here);
     if (lines.length + drafts.length === 0) return;
     const wide = Math.min(WIDE_PX[1], Math.max(WIDE_PX[0], WIDE * f.view.scale));
     g.lineCap = g.lineJoin = 'round';

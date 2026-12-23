@@ -7,9 +7,10 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Issue } from '../shared/issue.ts';
 import { playersMap } from '../shared/map2d.ts';
-import type { ScenePage } from '../shared/map2d.ts';
+import type { Map2d, ScenePage } from '../shared/map2d.ts';
 import type { FileProblem } from '../shared/protocol.ts';
 import { MAP_FILE, readSceneMap } from './map2d.ts';
+import type { WallMap } from './walls.ts';
 
 export const META_FILE = 'meta.json';
 /** Where the pages ask for the picture: this path and the file's name. */
@@ -34,13 +35,28 @@ export async function readSceneMeta(dir: string): Promise<SceneMeta> {
   return { title: of('title') ?? path.basename(dir), ...(subtitle ? { subtitle } : {}) };
 }
 
+/** The map as far as sight, the way and the floors go (server/walls.ts). */
+export function wallsOf({ map: m, size, floors = [] }: ScenePage): WallMap {
+  const stairs = [{ id: null, places: m.places }, ...(m.floors ?? [])]
+    .flatMap((f) => f.places.flatMap((p) => (p.to ? [{ id: p.id, floor: f.id, at: p.at, to: p.to, ...(p.gm ? { gm: true as const } : {}) }] : [])));
+  return {
+    walls: m.walls ?? [], w: size.w, h: size.h, step: m.grid.step, offset: m.grid.offset, ...(stairs.length > 0 ? { stairs } : {}), ...(m.pass ? { pass: true } : {}), ...(m.entry ? { entry: m.entry } : {}), ...(m.sight === undefined ? {} : { sight: m.sight }),
+    ...(m.ground ? { ground: m.ground } : {}),
+    ...(m.floors ? { floors: m.floors.map((f, i) => ({ id: f.id, y: f.y, walls: f.walls ?? [], view: { name: f.name, places: f.places, ...floors[i] } })) } : {}),
+  };
+}
+
 export interface SceneData {
   /** The map as it is now, or the last valid one; null when the scene never had a valid one. `fresh`: the files have just been written. */
   read(fresh?: boolean): Promise<ScenePage | null>;
   /** The same for a player's page: nothing of the GM's own places, and a `rev` that does not tell they changed. */
   forPlayers(): Promise<ScenePage | null>;
-  /** The file of the picture by the name a page asks; null for any other file of the folder (the GM's notes lie there). */
-  picture(name: string): string | null;
+  /**
+   * The file of a picture by the name a page asks; null for any other file of the folder (the GM's notes lie there).
+   * `v`: the mark in the address asked. A floor above is given by its whole address alone, which a page learns only
+   * with the floor: the mark is made with `secret`, so nobody works it out.
+   */
+  picture(name: string, v: string | null): string | null;
   /** The map file as a problem for the GM while the last valid map stands in for it. */
   problems(): FileProblem[];
 }
@@ -60,46 +76,53 @@ const short = (...parts: Array<string | Uint8Array>): string => {
   return h.digest('hex').slice(0, 12);
 };
 
-/** @param o.changed called when the file breaks or is whole again; `o.fresh` with the map after every reading of a changed one */
-export function openSceneData(o: { dir: string; id: string; log(line: string): void; changed?(): void; fresh?(page: ScenePage): void }): SceneData {
+/**
+ * @param o.secret what only this server knows, for the addresses of the floors' pictures
+ * @param o.changed called when the file breaks or is whole again; `o.fresh` with the map after every reading of a changed one
+ */
+export function openSceneData(o: { dir: string; id: string; secret: string; log(line: string): void; changed?(): void; fresh?(page: ScenePage): void }): SceneData {
   let seen = '';
   let good: ScenePage | null = null;
   let players: ScenePage | null = null;
   let issues: Issue[] = [];
   let reading: Promise<void> | null = null;
 
-  const marksWith = async (image: string | undefined): Promise<{ all: string; image: string }> => {
-    const [map, meta, picture] = await Promise.all([mark(path.join(o.dir, MAP_FILE)), mark(path.join(o.dir, META_FILE)), image === undefined ? '' : mark(path.join(o.dir, image))]);
-    return { all: `${map}|${meta}|${picture}`, image: picture };
+  const picturesOf = (m: Map2d | undefined): string[] => (m ? [m.image, ...(m.floors ?? []).map((f) => f.image)] : []);
+  const marksWith = async (images: string[]): Promise<{ all: string; images: string[] }> => {
+    const [map, meta, ...pictures] = await Promise.all([MAP_FILE, META_FILE, ...images].map((name) => mark(path.join(o.dir, name))));
+    return { all: [map, meta, ...pictures].join('|'), images: pictures };
   };
 
   const refresh = async (): Promise<void> => {
     // the marks are taken before the reading: a file replaced while it is read has another mark at the next ask
-    let marks = await marksWith(good?.map.image);
+    let marks = await marksWith(picturesOf(good?.map));
     if (good !== null && marks.all === seen) return;
     let read = await readSceneMap(o.dir);
-    if (read.ok && read.value.map.image !== good?.map.image) {
-      marks = await marksWith(read.value.map.image);
+    if (read.ok && picturesOf(read.value.map).join('|') !== picturesOf(good?.map).join('|')) {
+      marks = await marksWith(picturesOf(read.value.map));
       read = await readSceneMap(o.dir);
     }
     const was = issues.length > 0;
     if (read.ok) {
-      const { map: value, height, picture } = read.value;
+      const { map: value, height, picture, floors } = read.value;
       const title = await readSceneMeta(o.dir);
-      const look = short(marks.image);
-      const revOf = (m: unknown): string => short(JSON.stringify(m), JSON.stringify(title), look);
+      const looks = marks.images.map((m) => short(m));
+      const revOf = (m: unknown, seenAs: string[]): string => short(JSON.stringify(m), JSON.stringify(title), ...seenAs);
+      // the mark of the file in the address: a picture changed under the same name is not taken from a browser's cache
+      const address = (image: string, i: number): string => `${PICTURE_PATH}${encodeURIComponent(image)}?v=${i === 0 ? looks[i] : short(o.secret, looks[i])}`;
       good = {
         id: o.id,
-        rev: revOf(value),
+        rev: revOf(value, looks),
         map: value,
         size: { w: value.width, h: height },
         picture,
-        // the mark of the file in the address: a picture changed under the same name is not taken from a browser's cache
-        image: `${PICTURE_PATH}${encodeURIComponent(value.image)}?v=${look}`,
+        image: address(value.image, 0),
+        ...(value.floors ? { floors: value.floors.map((f, i) => ({ image: address(f.image, i + 1), picture: floors[i] })) } : {}),
         meta: title,
       };
       const open = playersMap(value);
-      players = { ...good, map: open, rev: revOf(open) };
+      const { floors: _, ...ground } = good;
+      players = { ...ground, map: open, rev: revOf(open, looks.slice(0, 1)) };
       issues = [];
       seen = marks.all;
       o.fresh?.(good);
@@ -127,7 +150,11 @@ export function openSceneData(o: { dir: string; id: string; log(line: string): v
       await api.read();
       return players;
     },
-    picture: (name) => (good !== null && name === good.map.image ? path.join(o.dir, name) : null),
+    picture(name, v) {
+      if (good === null) return null;
+      const given = name === good.map.image || (good.floors ?? []).some((f) => f.image === `${PICTURE_PATH}${encodeURIComponent(name)}?v=${v}`);
+      return given ? path.join(o.dir, name) : null;
+    },
     problems: () => (issues.length === 0 ? [] : [{
       file: `scenes/${o.id}/${MAP_FILE}`, kind: 'schema', level: 'error', issues, at: Date.now(), entity: null,
       serving: good ? 'last-good' : 'nothing', pending: false, actions: [],

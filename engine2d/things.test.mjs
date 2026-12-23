@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { rawOf, viewV2 } from '../engine/table/objects/view-kit.mjs';
 
+const { createFloors } = await import('../engine/floors/core.ts');
 const { snapshot, tableBench, sheet, token } = await import('../engine/table/ui/bench.mjs');
 const { attachThings2d, fitPicture, footGap, pictureFrame, thingFeet } = await import('./things.ts');
 
@@ -32,7 +33,7 @@ function setup({ role = 'player', chars = [], tokens = [], at = {} } = {}) {
   const frames = [];
   // a screen pixel is a map decimetre
   Object.assign(ctx, {
-    size: { w: 40, h: 30 },
+    size: { w: 40, h: 30 }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} },
     toMap: (x, y) => [x / 10, y / 10],
     view: () => ({ x: 20, z: 15, scale: 10 }),
     addDraw: (layer, fn) => (draws.push({ layer, fn }), () => {}),

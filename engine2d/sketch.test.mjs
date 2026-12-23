@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 const { render } = await import('lit-html');
+const { createFloors } = await import('../engine/floors/core.ts');
 const { attachSketch2d } = await import('./sketch.ts');
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -15,7 +16,7 @@ function page({ role = 'gm', draws = true } = {}) {
   const tools = [];
   const policy = { playerDraw: draws };
   const ctx = {
-    size: { w: 20, h: 10 }, ui: { flashHint() {} }, editing: () => false, device: { coarse: false }, markDirty() {}, addDraw: () => () => {},
+    size: { w: 20, h: 10 }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} }, ui: { flashHint() {} }, editing: () => false, device: { coarse: false }, markDirty() {}, addDraw: () => () => {},
     // a metre of the map is fifty pixels
     toMap: (x, y) => [x / 50, y / 50], view: () => ({ scale: 50 }),
     input: {

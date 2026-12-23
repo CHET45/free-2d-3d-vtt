@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ScenePage } from '../../shared/map2d.ts';
 import {
-  addPlace, cellsAcross, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture, sameDraft, setCells,
-  setOffset, setPicture, setStep, setVersion, setWallHeight, setWidth,
+  addFloor, addPlace, cellsAcross, dropFloor, setFloorY, toFloor, wallsBelow, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture, sameDraft, setCells,
+  setOffset, setPicture, setStep, setVersion, setWallHeight, setWidth, setStairs, stairsEnd, floorsOf,
 } from './map-draft.ts';
 
 const scene: ScenePage = {
@@ -103,4 +103,76 @@ test('what cannot be saved is said in words, and an unchanged draft is known', (
   assert.equal(sameDraft(start(), { ...start(), title: 'Двор ' }), true);
   assert.equal(sameDraft(start(), setWidth(start(), 31)), false);
   assert.equal(sameDraft(start(), setWidth(setWidth(start(), 60), 30)), true);
+});
+
+const tower: ScenePage = {
+  ...scene, floors: [{ image: '/scene/picture/up.webp', picture: { w: 1000, h: 500 } }],
+  map: { ...scene.map, ground: 'Зал', floors: [{ id: 'up', name: 'Чердак', y: 3, image: 'up.webp', places: [{ id: 'bed', name: 'Кровать', note: '', at: [3, 3] }], walls: [{ a: [0, 0], b: [3, 0] }], entry: [6, 6] }] },
+};
+
+test('floors: each comes into the hand with what is its own, and all go into the save', () => {
+  const d = draftOf(tower);
+  assert.deepEqual([d.floor, d.floorName, d.places[0].id], [null, 'Зал', 'hall']);
+  const up = toFloor(d, 'up');
+  assert.deepEqual([up.floorName, up.y, up.places[0].id, up.entry], ['Чердак', 3, 'bed', [6, 6]]);
+  assert.ok(sameDraft(d, up), 'which one is in the hand is not a change');
+  assert.equal(toFloor(up, 'none'), up);
+  const edited = toFloor(editPlace(up, 'bed', { name: 'Сундук' }), null);
+  assert.equal(edited.places[0].id, 'hall');
+  assert.ok(!sameDraft(d, edited));
+  const body = draftBody(edited) as { ground: string; floors: Array<Record<string, unknown>> };
+  assert.equal(body.ground, 'Зал');
+  assert.deepEqual(body.floors, [{ id: 'up', name: 'Чердак', y: 3, places: [{ id: 'bed', name: 'Сундук', note: '', at: [3, 3] }], walls: [{ a: [0, 0], b: [3, 0] }], entry: [6, 6], image: 'up.webp' }]);
+  assert.equal('floors' in draftBody(start()), false, 'a map of one floor says nothing of them');
+});
+
+test('another width carries what stands on every floor', () => {
+  const wide = toFloor(setWidth(draftOf(tower), 60), 'up');
+  assert.deepEqual([wide.places[0].at, wide.walls[0].b, wide.entry], [[6, 6], [6, 0], [12, 12]]);
+});
+
+test('a floor is added over the last, moved between its neighbours and taken away', () => {
+  const d = addFloor(draftOf(tower), 'a'.repeat(64) as never, { w: 2000, h: 1000 });
+  assert.deepEqual([d.floors.length, d.y, d.floorName], [3, 6, 'Этаж 3']);
+  assert.equal(setFloorY(d, 1).y, 5, 'no nearer than two metres to the one under it');
+  const mid = setFloorY(toFloor(d, 'up'), 50);
+  assert.equal(mid.y, 4);
+  assert.equal(setFloorY(toFloor(d, null), 9).y, 0, 'the lowest stays where it is');
+  const fewer = dropFloor(d);
+  assert.deepEqual([fewer.floor, fewer.floors.length], ['up', 2]);
+  assert.ok(sameDraft(fewer, draftOf(tower)));
+  assert.equal(dropFloor(toFloor(d, null)).floors.length, 3, 'the lowest is not taken away');
+});
+
+test('the walls of the floor below: whole, without doors', () => {
+  assert.deepEqual(wallsBelow(toFloor(draftOf(tower), 'up')), [{ a: [0, 3], b: [6, 3] }, { a: [6, 3], b: [6, 15] }]);
+  assert.deepEqual(wallsBelow(draftOf(tower)), []);
+});
+
+test('stairs: a place gets its other end on the floor they lead to; the two are moved and taken off together', () => {
+  const at = (d: ReturnType<typeof start>, floor: string | null) => floorsOf(d).find((f) => f.floor === floor)!.places;
+  const base = toFloor(draftOf(tower), null);
+  const added = addPlace(base, 3, 3);
+  const { id } = added.places[added.places.length - 1];
+  const own = (d: ReturnType<typeof start>) => at(d, null).find((p) => p.id === id)!;
+  let d = setStairs(added, id, 'up');
+  const end = stairsEnd(d, own(d))!;
+  assert.deepEqual([own(d).name, own(d).to], ['Лестница', { floor: 'up', at: [3, 3] }]);
+  assert.deepEqual(end, { id: end.id, name: 'Лестница', note: '', at: [3, 3], to: { floor: null, at: [3, 3] } });
+
+  d = editPlace(movePlace(d, id, 6, 4), id, { name: 'Ступени', gm: true });
+  const moved = stairsEnd(d, own(d))!;
+  assert.deepEqual([moved.name, moved.gm, moved.at, moved.to?.at], ['Лестница', true, [3, 3], [6, 4]]);
+  // from the other side: where the end is moved, there the figurine comes out
+  d = toFloor(movePlace(toFloor(d, 'up'), end.id, 9, 9), null);
+  assert.deepEqual(own(d).to?.at, [9, 9]);
+  const wide = setWidth(d, d.width * 2);
+  assert.deepEqual([own(wide).at, own(wide).to?.at], [[12, 8], [18, 18]]);
+  assert.ok(stairsEnd(wide, own(wide)));
+
+  assert.equal(at(dropPlace(d, id), 'up').some((p) => p.id === end.id), false, 'left as it was made, it goes with them');
+  const named = toFloor(editPlace(toFloor(d, 'up'), end.id, { name: 'Чулан' }), null);
+  const kept = at(setStairs(named, id, undefined), 'up').find((p) => p.id === end.id)!;
+  assert.deepEqual([kept.name, kept.to], ['Чулан', undefined], 'a place of its own stays, stairs no more');
+  assert.equal(own(dropFloor(toFloor(d, 'up'))).to, undefined, 'the floor is gone, and the stairs to it');
 });

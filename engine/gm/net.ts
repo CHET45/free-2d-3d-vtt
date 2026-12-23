@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import type { SceneDef } from '../scene.ts';
-import type { SceneTime, Weather } from '../../shared/model.ts';
+import type { SceneTime, Vec3, Weather } from '../../shared/model.ts';
 import { createServerClock } from '../net/clock.ts';
 import { createMarks, markOnClick } from '../net/marks.ts';
 import { createPropAnimator } from '../net/props.ts';
@@ -37,7 +37,7 @@ import { setPlacer } from './table/place.ts';
 import { startPlacing } from './table/place-mode.ts';
 import { PLACE_SURFACE_MODE, startSurfacePlacing } from './table/surface-mode.ts';
 import { mountFog } from './fog.ts';
-import { mountGroup3d } from './group3d.ts';
+import { mountGroup3d, type Group3d } from './group3d.ts';
 import { turnActions } from './table/turn-tab.ts';
 import { mountPlaySession } from './play-session.ts';
 import { mountScenesTab, type SceneEditor } from './scenes-tab.ts';
@@ -110,6 +110,13 @@ function section(title: string, open = true): [HTMLDetailsElement, HTMLElement, 
   return [d, sum, body];
 }
 
+export interface RaisedTable {
+  /** The group's menu is there: what the page adds to it. */
+  grouped(group: Group3d): void;
+  /** «Смотрите сюда»: the view the players' screens are called to, and what the GM reads of it. */
+  call(): { position: Vec3; target: Vec3; said: string };
+}
+
 /** A flat map raised (raised.ts): its fog and its sight are the flat page's, not those of a scene of code. */
 export interface GmRaised {
   /** «Настроить карту» of the scenes tab. */
@@ -117,7 +124,7 @@ export interface GmRaised {
   /** The sides of the map, metres. */
   size: { w: number; h: number };
   /** What the page adds to the table once its layers are there; `resync` asks the server for a new snapshot. */
-  extend(table: Table3D, resync: () => void): void;
+  extend(table: Table3D, resync: () => void): RaisedTable;
 }
 
 function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: GmShell, raised?: GmRaised): void {
@@ -159,9 +166,10 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     sound: (name) => layer.fx.audio.play(name),
   });
   const objectsTab = mountObjectsTab(shell, table, objects, secrets.sheets);
-  if (raised) raised.extend(table, () => void socket.disconnect().connect());
-  else attachSketch3d(table, null);
-  mountGroup3d(table, tokens, raised?.size ?? null);
+  const map = raised?.extend(table, () => void socket.disconnect().connect());
+  if (!map) attachSketch3d(table, null);
+  const group = mountGroup3d(table, tokens, raised?.size ?? null);
+  map?.grouped(group);
   // the scene's own GM tools (g.table), on the mounted table
   for (const fn of secrets.tables ?? []) {
     try {
@@ -280,8 +288,10 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const lookBtn = el('button', 'btn accent', t('Смотрите сюда'));
   lookBtn.title = t('Перевести камеры всех игроков на то, что сейчас видите вы');
   lookBtn.addEventListener('click', () => {
-    socket.emit('look', { position: ctx.rig.camera.position.toArray(), target: ctx.rig.controls.target.toArray() });
-    toast(t('Камеры игроков летят к вашему виду'));
+    const { position, target, said } = map?.call()
+      ?? { position: ctx.rig.camera.position.toArray(), target: ctx.rig.controls.target.toArray(), said: t('Камеры игроков летят к вашему виду') };
+    socket.emit('look', { position, target });
+    toast(said);
   });
   const [lockLabel, lockBox] = checkbox(t('Запретить игрокам крутить камеру'), t('Пока включено, камеры игроков двигаете только вы'));
   lockBox.addEventListener('change', () => socket.emit('settings', { camLock: lockBox.checked }));

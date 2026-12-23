@@ -1,3 +1,4 @@
+import { createFloors } from '../../engine/floors/core.ts';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import type { App2d, Draw, DrawFrame, Tick } from '../app.ts';
@@ -16,6 +17,7 @@ function page(o: { reducedMotion?: boolean; coarse?: boolean; quality?: () => 'l
   const onDraws: Array<() => void> = [];
   let dirty = 0;
   const ctx = {
+    floors: createFloors({ places: [], image: '' }),
     device: { coarse: o.coarse ?? false, reducedMotion: o.reducedMotion ?? false },
     addDraw(layer: string, draw: Draw) {
       draws.push({ layer, draw });
