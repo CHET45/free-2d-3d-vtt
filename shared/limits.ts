@@ -78,6 +78,8 @@ export const LIMITS = {
   throwMetres: 40, throwRise: 15,
   // shapes, metres: no coordinate of a shape lies farther than shapeSize from its origin
   shapeParts: 24, tubePoints: 64, outlinePoints: 64, shapeBytes: 12_000, shapeSize: 40,
+  /** How far the light of a thing reaches, metres. */
+  lightRadius: [1, 30],
   // zones, metres: a radius, length or width of an area, and every point of a polygon area, within zoneSize; the casts
   // stop short of the scene's cap, so that the game master's own zones always have room
   zoneSize: [0.1, 60], zones: 60, zonesCast: 30, zonesPerCaster: 6, zoneRounds: [1, 999], zoneHeight: [0, 20],

@@ -9,6 +9,7 @@ import { DOOR_CARD } from './door.ts';
 import { HAND_CARD } from './hand.ts';
 import { HP_CARD } from './hp.ts';
 import { LASTING_CARD } from './lasting.ts';
+import { LIGHT_CARD } from './light.ts';
 import { CONTAINER_CARD, CONTROL_CARD, PORTABLE_CARD, TRAP_CARD } from './players.ts';
 import { ROUTE_CARD } from './route.ts';
 import type { GmTraitCard } from './types.ts';
@@ -16,7 +17,7 @@ import type { GmTraitCard } from './types.ts';
 export type { GmTraitCard } from './types.ts';
 
 export const GM_TRAIT_CARDS: readonly GmTraitCard[] = [
-  HP_CARD, DOOR_CARD, ROUTE_CARD, HAND_CARD, CONTROL_CARD, PORTABLE_CARD, CONTAINER_CARD, TRAP_CARD, AURA_CARD, LASTING_CARD,
+  HP_CARD, DOOR_CARD, ROUTE_CARD, HAND_CARD, CONTROL_CARD, PORTABLE_CARD, CONTAINER_CARD, TRAP_CARD, LIGHT_CARD, AURA_CARD, LASTING_CARD,
 ].sort((a, b) => a.order - b.order);
 
 /** The behaviours the object has now, in their order. */

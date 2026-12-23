@@ -13,7 +13,7 @@ import { invVis, readsItem, readsVis } from './sheet.ts';
 import { sheetCalc } from './sheet-calc.ts';
 import type { CalcInput, SheetCalc } from './sheet-calc.ts';
 import type {
-  Ability, AssetId, AssetMeta, Aura, CampaignSettings, Carrier, Character, Counter, DoorTrait, Id, LastingTrait, LeverTrait, Look, MechState, MechStateDef, Motion, ObjectControl, ObjectBody, ObjectMade, ObjectMemo, ObjectPicture, ObjectStop, RouteTrait, StatesTrait,
+  Ability, AssetId, AssetMeta, Aura, CampaignSettings, Carrier, Character, Counter, DoorTrait, Id, LastingTrait, LeverTrait, Look, MechState, MechStateDef, Motion, ObjectControl, ObjectBody, ObjectMade, ObjectMemo, ObjectLight, ObjectPicture, ObjectStop, RouteTrait, StatesTrait,
   Piece, Policy, Remark,
   EffectBlock, SceneObject, Settings, ShapePart, ShapeSpec, Token, TokenAct, TokenEffect, TokenPath, TokenState, TokenSummon, Traits, TurnState, Vec2, Vec3, Vitals, Wreck, ZoneArea, ZoneLeave,
   ZoneLook,
@@ -194,6 +194,7 @@ export interface TraitsPublic {
   control?: ObjectControl;
   portable?: Record<string, never>;
   picture?: ObjectPicture;
+  light?: ObjectLight;
   container?: { inside: string };
   'jjk.cursed'?: Record<string, never>;
   'jjk.memo'?: ObjectMemo;
@@ -954,6 +955,7 @@ export const TRAIT_COPY: { [K in keyof KnownTraits]: (v: KnownTraits[K]) => Know
   control: (c) => ({ who: c.who === 'party' ? 'party' : [...c.who], may: [...c.may] }),
   portable: () => ({}),
   picture: (p) => (p.card === undefined ? { top: p.top } : { top: p.top, card: p.card }),
+  light: (l) => ({ r: l.r, tone: l.tone, on: l.on }),
   container: (c) => rebuilt(c, { inside: scalar, shown: scalar }),
   trap: (t) => ({ armed: t.armed, note: t.note }),
   'jjk.cursed': () => ({}),

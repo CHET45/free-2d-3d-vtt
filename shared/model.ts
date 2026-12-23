@@ -773,6 +773,7 @@ export interface Traits {
   control?: ObjectControl;
   portable?: Record<string, never>;
   picture?: ObjectPicture;
+  light?: ObjectLight;
   container?: ObjectContainer;
   trap?: ObjectTrap;
   'jjk.cursed'?: Record<string, never>;
@@ -783,6 +784,11 @@ export interface Traits {
 
 /** «Картинка»: images of the asset store — the thing seen from above on a 2D map, and the larger one of its card. Public. */
 export interface ObjectPicture { top: AssetId; card?: AssetId }
+
+/** The colour of a thing's light. */
+export type LightTone = 'fire' | 'lamp' | 'pale' | 'blue' | 'green' | 'violet';
+/** «Свет»: how far it reaches, metres (LIMITS.lightRadius), its colour, and whether it burns now. Public. */
+export interface ObjectLight { r: number; tone: LightTone; on: boolean }
 
 /**
  * «Хиты»: `cur` within LIMITS.hp, `max` 0 means none (only a durability); `tough` (LIMITS.tough) the weakest single blow

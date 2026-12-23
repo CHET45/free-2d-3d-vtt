@@ -58,5 +58,8 @@
   "shatter": true,
   "hidden": false,
   "aura": null,
-  "rounds": null
+  "rounds": null,
+  "traits": {
+    "light": {"r":11,"tone":"lamp","on":true}
+  }
 }

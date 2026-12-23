@@ -32,7 +32,7 @@ function obj(id: Id, body: ObjectBody, extra: Partial<LegacyObject> = {}): Scene
 const file = (...objects: SceneObject[]): ObjectsFile => ({ scene: 'example', block: true, seq: 0, objects, undo: [], redo: [] });
 
 test('every behaviour of the registry has its id, a reader, a key order, a fresh value, a view and a rule of bodies', () => {
-  assert.deepEqual([...TRAITS.keys()].sort(), ['aura', 'container', 'control', 'door', 'hp', 'jjk.cursed', 'jjk.made', 'jjk.memo', 'lasting', 'lever', 'origin', 'picture', 'portable', 'route', 'states', 'trap']);
+  assert.deepEqual([...TRAITS.keys()].sort(), ['aura', 'container', 'control', 'door', 'hp', 'jjk.cursed', 'jjk.made', 'jjk.memo', 'lasting', 'lever', 'light', 'origin', 'picture', 'portable', 'route', 'states', 'trap']);
   for (const [id, def] of TRAITS) {
     assert.equal(def.id, id);
     assert.equal(typeof def.read, 'function', id);
@@ -140,6 +140,21 @@ test('«Ловушка» fits a zone, a figure or a scene thing; players never l
   assert.ok(TRAITS.get('control')?.secret !== true);
   const text = printObjects(file(plate));
   assert.ok(text.includes('"trap": {"armed":true,"note":"Ловкость Сл 13, 2к6 колющего"}'), text);
+});
+
+test('light: a thing or a zone, a reach within the limits, a colour of the list; players get it as it is', () => {
+  const light = TRAITS.get('light');
+  assert.ok(light && light.secret !== true);
+  assert.deepEqual([BOX, ZONE, PIECE, WALL].map((body) => traitFits('light', body)), [true, true, false, false]);
+  const torch = { r: 9, tone: 'fire', on: true };
+  assert.deepEqual(light.read(torch, '', [], {}), torch);
+  assert.equal(light.read({ ...torch, r: 0 }, '', [], {}), undefined);
+  assert.equal(light.read({ ...torch, r: 500 }, '', [], {}), undefined);
+  assert.equal(light.read({ ...torch, tone: 'red' }, '', [], {}), undefined);
+  assert.equal(light.read({ r: 9, tone: 'fire' }, '', [], {}), undefined, 'whether it burns is said');
+  const v = viewObject(obj('t', BOX, { traits: { light: torch } } as Partial<LegacyObject>), 1, 'public');
+  assert.ok(v.view === 'public');
+  assert.deepEqual(v.traits, { light: torch });
 });
 
 test('picture: two images of the store, a thing only, players get it as it is', () => {

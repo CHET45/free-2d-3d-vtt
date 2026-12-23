@@ -15,6 +15,7 @@ import { playerTraitCards } from './traits/index.ts';
 import { attachPackObjects, handPicked } from './traits/jjk/index.ts';
 import { createObjectLayer, extraOf } from './layer.ts';
 import type { ObjectLayerCore } from './layer.ts';
+import { attachLamps, type LampLayer } from './lamps-attach.ts';
 import type { ObjectsLayer, ObjectsOptions } from './types.ts';
 import { createWreckLayer } from './wreck.ts';
 import { createZoneLayer } from './zones.ts';
@@ -43,10 +44,12 @@ interface ObjectsDebug {
   feet(id: string): [number, number, number] | null;
   stress(n: number): Promise<number>;
   stats(): ReturnType<ObjectLayerCore['stats']>;
+  /** The burning lamps drawn and those that shine for real (lamps.ts). */
+  lamps(): { drawn: number; shining: number };
 }
 
 /** `window.__objects` with `?debug`: `stress` places boxes through the store (the game master's page only). */
-function installDebug(table: Table, core: ObjectLayerCore, pack: Record<string, unknown>): () => void {
+function installDebug(table: Table, core: ObjectLayerCore, pack: Record<string, unknown>, lamps: LampLayer): () => void {
   const w = window as unknown as { __objects?: ObjectsDebug };
   const debug: ObjectsDebug = {
     layer: core,
@@ -76,6 +79,7 @@ function installDebug(table: Table, core: ObjectLayerCore, pack: Record<string, 
       return placed;
     },
     stats: () => core.stats(),
+    lamps: () => lamps.stats(),
   };
   w.__objects = debug;
   return () => {
@@ -100,6 +104,7 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
     },
   });
   core.parts.card = card;
+  const lamps = attachLamps(table, core);
   const blocking = createBlocking(table, core);
   let live = true;
 
@@ -134,13 +139,15 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
         const a = core.tick(dt);
         const b = zones.tick(dt, time);
         const c = wreck.tick(dt, time);
+        const d = lamps.tick(dt, a);
         casters = a || c;
-        return a || b || c;
+        return a || b || c || d;
       },
       place: (w, h) => zones.place(w, h),
       // zones cast nothing: a spinning or drifting zone draws over the cached shadow map; objects and wrecks move casters
       shadows: () => casters,
     }),
+    store.on(['objects', 'env', 'moves', 'tokens'], () => lamps.stale()),
     store.on(['objects', 'env'], syncAll),
     store.on('selection', () => core.tokenSelected()),
     // what a figurine carries follows it as it is drawn: a drag, a glide, a move from elsewhere
@@ -150,7 +157,10 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
   // the app keeps its switch listeners for its whole life
   ctx.onToggle((id) => {
     if (!live) return;
-    if (id.startsWith('level:')) core.refreshVisibility();
+    if (id.startsWith('level:')) {
+      core.refreshVisibility();
+      lamps.stale();
+    }
     else if (id === 'quality') core.refreshQuality();
   });
 
@@ -161,6 +171,7 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
     for (const off of offs.splice(0).reverse()) off();
     layers.delete(ctx);
     blocking.dispose();
+    lamps.dispose();
     card.dispose();
     pack.dispose();
     wreck.dispose();
@@ -188,7 +199,7 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
   });
   offs.push(() => setHandPicker(table, null));
 
-  if (new URLSearchParams(location.search).has('debug')) offs.push(installDebug(table, core, pack.debug));
+  if (new URLSearchParams(location.search).has('debug')) offs.push(installDebug(table, core, pack.debug, lamps));
   syncAll();
   return core;
 }

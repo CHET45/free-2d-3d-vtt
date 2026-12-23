@@ -27,5 +27,8 @@
   "shatter": false,
   "hidden": false,
   "aura": null,
-  "rounds": null
+  "rounds": null,
+  "traits": {
+    "light": {"r":8,"tone":"fire","on":true}
+  }
 }

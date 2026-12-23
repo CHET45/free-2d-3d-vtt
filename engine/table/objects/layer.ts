@@ -87,6 +87,8 @@ interface Drawn {
   mech: Mechanism | null;
   /** The glow of cursed energy over a thing «Созидание» makes while it grows (appear.ts); its own material. */
   glow: Glow | null;
+  /** What is drawn of it while its light is out (`meshesNow`). */
+  out: { look: string; meshes: ShapeMesh[] } | null;
 }
 
 interface Glow { group: THREE.Group; mat: THREE.MeshBasicMaterial }
@@ -178,6 +180,11 @@ export interface ObjectLayerCore extends ObjectsLayer {
   extra(): Extra;
   /** The pose an object is drawn at now, mid-move on the server clock and mid-glide included; null when it is not drawn. */
   poseOf(id: Id): { p: Vec3; ry: number } | null;
+  /**
+   * Where a thing of its own shape burns as drawn now, world metres: the middle of its parts that shine by themselves,
+   * else of its top; and the floor under it. null when it is not drawn, broken, or on a floor not shown.
+   */
+  flameOf(id: Id): { at: Vec3; floor: number } | null;
   parts: LayerParts;
   /** `moving`: objects animated and figurines ridden by this layer in the last frame; 0 lets the page idle. */
   stats(): { calls: number; batches: number; vertices: number; rebuilds: number; built: number; moving: number };
@@ -527,6 +534,24 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     return id === null || spot === null ? null : { id, spot };
   };
 
+  /** Of a thing whose light is out: the flame of a fire is gone, a lamp's shining parts are dull. */
+  const lampOut = (v: Seen): 'fire' | 'lamp' | null => {
+    const light = v.traits?.light;
+    return light === undefined || light.on ? null : light.tone === 'fire' ? 'fire' : 'lamp';
+  };
+  const meshesNow = (d: Drawn): ShapeMesh[] => {
+    const out = lampOut(d.view);
+    if (out === null) return d.meshes;
+    // one list per look: a batch compares it to know whether anything changed
+    if (d.out?.look !== out) {
+      const rest = d.meshes.filter((m) => m.mat !== 'glow');
+      // a thing of flame alone stays to be seen and clicked
+      const meshes = out === 'fire' && rest.length > 0 ? rest : d.meshes.map((m) => (m.mat === 'glow' ? { ...m, mat: 'matte' as const } : m));
+      d.out = { look: out, meshes };
+    }
+    return d.out.meshes;
+  };
+
   const dropAlone = (d: Drawn) => {
     dropGlow(d);
     if (!d.alone) return;
@@ -539,7 +564,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     const kind: BatchKind | null = d.ghost ? 'ghost' : null;
     const wear = wearOfView(d.view);
     const pic = figure ? null : pictureNow(d);
-    const look = `${figure ? 'model' : 'shape'}|${d.ghost}|${wear}|${d.key}|${d.walk}|${d.level}|${pic?.id ?? ''}|${pic?.spot.flat}`;
+    const look = `${figure ? 'model' : 'shape'}|${d.ghost}|${wear}|${d.key}|${d.walk}|${d.level}|${pic?.id ?? ''}|${pic?.spot.flat}|${lampOut(d.view) ?? ''}`;
     if (!d.alone || d.aloneLook !== look) {
       dropAlone(d);
       const g = new THREE.Group();
@@ -560,7 +585,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
           d.model.figure.dispose();
           d.model.figure = null;
         }
-        for (const m of d.meshes) {
+        for (const m of meshesNow(d)) {
           const mesh = new THREE.Mesh(m.geometry, mats.alone(kind ?? m.mat, wear));
           mesh.castShadow = (kind ?? m.mat) !== 'glass' && kind !== 'ghost';
           mesh.receiveShadow = true;
@@ -602,7 +627,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       return;
     }
     dropAlone(d);
-    batches.set({ id: d.id, level: d.level, walk: d.walk, ghost: d.ghost, wear: wearOfView(d.view), matrix: matrixOf(d.pose).multiply(mechNow(d)), meshes: d.meshes });
+    batches.set({ id: d.id, level: d.level, walk: d.walk, ghost: d.ghost, wear: wearOfView(d.view), matrix: matrixOf(d.pose).multiply(mechNow(d)), meshes: meshesNow(d) });
   };
   const forget = (id: Id) => {
     const d = drawn.get(id);
@@ -701,7 +726,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       const meshes = buildShape(shape, { weak: ctx.device.weak });
       d = {
         id: v.id, view: v, shape, key, meshes, level: levelFor(pose.p[1]), walk: v.walk, ghost, pose,
-        glide: null, aloneLook: '', alone: null, model: null, shown, mech: mechanismOf(v), glow: null,
+        glide: null, aloneLook: '', alone: null, model: null, shown, mech: mechanismOf(v), glow: null, out: null,
       };
       drawn.set(v.id, d);
       if (shape.kind === 'model') d.model = loadModel(d, shape);
@@ -883,6 +908,27 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       return box;
     }
     return null;
+  };
+
+  const flameOf = (id: Id): { at: Vec3; floor: number } | null => {
+    const d = drawn.get(id);
+    if (!d || !d.shown || d.view.wreck !== null) return null;
+    const pose = shownPose(d);
+    if (!d.walk && !ctx.shownAt(pose.p[1])) return null;
+    const box = new THREE.Box3();
+    const shining = d.meshes.filter((m) => m.mat === 'glow');
+    for (const { geometry } of shining.length > 0 ? shining : d.meshes) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      if (geometry.boundingBox) box.union(geometry.boundingBox);
+    }
+    if (box.isEmpty()) return null;
+    const at = box.getCenter(new THREE.Vector3());
+    if (shining.length === 0) at.y = box.max.y;
+    at.applyMatrix4(worldMatrix(pose).multiply(mechNow(d)));
+    // what a figurine carries lights the floor the figurine stands on
+    const root = chainOf(carry.read, d.view.carrier).at(-1);
+    const bearer = root?.kind === 'token' ? store.token(root.id) : undefined;
+    return { at: [at.x, at.y, at.z], floor: bearer?.p[1] ?? pose.p[1] };
   };
 
   const refreshOutline = () => {
@@ -1303,6 +1349,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       const at = shownPose(d);
       return { p: at.p, ry: at.ry };
     },
+    flameOf,
     parts,
     stats() {
       const s = batches.stats();

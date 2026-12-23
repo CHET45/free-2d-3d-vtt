@@ -374,7 +374,7 @@ test('the counter buttons send rounds; «−» does nothing at 1', async () => {
 
 test('a placed object offers copy, library, restore, the hand, adding a door and removal; no order of a fight without one', () => {
   const b = bench({ objects: [crate()] });
-  assert.deepEqual(openMenu(mount(b, 'crate')), ['Копия', 'В библиотеку', 'Восстановить', 'Отдать', 'Положить', 'Бросить', 'Дверь', 'Управление игроков', 'Переносной', 'Тайник', 'Ловушка', 'Свой эффект', 'Удалить']);
+  assert.deepEqual(openMenu(mount(b, 'crate')), ['Копия', 'В библиотеку', 'Восстановить', 'Отдать', 'Положить', 'Бросить', 'Дверь', 'Управление игроков', 'Переносной', 'Тайник', 'Ловушка', 'Свет', 'Свой эффект', 'Удалить']);
 });
 
 test('«Вернуть на место» shows only for a displaced piece and sends the patch of S6 §14.8', async () => {
@@ -808,11 +808,11 @@ test('a thing made to be held (Созидание, the Core) keeps «Отдат�
   }
 });
 
-test('a zone offers no «Разрушить», no hand and of the behaviours only «Управление игроков»', () => {
+test('a zone offers no «Разрушить», no hand and of the behaviours only the players’ control, a trap and a light', () => {
   const b = bench({ objects: [gmObject('z', ZONE, { name: 'Огонь' })] });
   const m = mount(b, 'z');
   assert.equal(button(m.host, 'Разрушить'), null);
-  assert.deepEqual(openMenu(m), ['Копия', 'В библиотеку', 'Восстановить', 'Управление игроков', 'Ловушка', 'Удалить']);
+  assert.deepEqual(openMenu(m), ['Копия', 'В библиотеку', 'Восстановить', 'Управление игроков', 'Ловушка', 'Свет', 'Удалить']);
 });
 
 // ── the cards of the behaviours ─────────────────
@@ -829,15 +829,15 @@ test('a set of behaviours draws exactly their rows and offers exactly the others
   const STATES = { kind: 'states', ms: 1000, states: [{ id: 'down', label: 'Опустить' }, { id: 'up', label: 'Поднять', p: [0, 2, 0] }] };
   const cases = [
     ['a plain box', gmObject('box', BOX, { name: 'Коробка' }), [],
-      ['Хиты', 'Дверь', 'Управление игроков', 'Переносной', 'Тайник', 'Ловушка', 'Свой эффект']],
+      ['Хиты', 'Дверь', 'Управление игроков', 'Переносной', 'Тайник', 'Ловушка', 'Свет', 'Свой эффект']],
     ['a door with hit points, players and a stash', crate({ mech: DOOR, state: { v: 'closed', from: 'closed', since: 1 }, traits: { control: { who: 'party', may: ['operate'] }, container: { inside: 'Ключ' } } }),
-      ['hp', 'door', 'control', 'container'], ['Переносной', 'Ловушка', 'Свой эффект']],
+      ['hp', 'door', 'control', 'container'], ['Переносной', 'Ловушка', 'Свет', 'Свой эффект']],
     ['a gate of named states with an aura', gmObject('gate', BOX, { name: 'Ворота', mech: STATES, state: { v: 'down', from: 'down', since: 1 }, aura: { r: 1, h: 1, color: '#8a5cd6', look: { ...LOOK, body: 'haze' } } }),
-      ['door'], ['Хиты', 'Управление игроков', 'Переносной', 'Тайник', 'Ловушка']],
+      ['door'], ['Хиты', 'Управление игроков', 'Переносной', 'Тайник', 'Ловушка', 'Свет']],
     ['a zone of rounds with a trap', gmObject('z', ZONE, { name: 'Огонь', rounds: { left: 2, of: 3 }, traits: { trap: { armed: true, note: '' } } }),
-      ['trap', 'lasting'], ['Управление игроков']],
+      ['trap', 'lasting'], ['Управление игроков', 'Свет']],
     ['a made thing that may be carried', crate({ made: { char: 'ilya', cost: 1 }, traits: { portable: {} } }),
-      ['hp', 'hand'], ['Дверь', 'Управление игроков', 'Тайник', 'Ловушка', 'Свой эффект']],
+      ['hp', 'hand'], ['Дверь', 'Управление игроков', 'Тайник', 'Ловушка', 'Свет', 'Свой эффект']],
   ];
   for (const [what, o, rows, add] of cases) {
     const m = mount(bench({ objects: [o] }), o.id);
@@ -849,6 +849,23 @@ test('a set of behaviours draws exactly their rows and offers exactly the others
   assert.deepEqual(addItems(lift), ['Хиты', 'Управление игроков', 'Переносной', 'Тайник', 'Ловушка', 'Свой эффект']);
   const wall = mount(bench({ objects: [gmObject('hall-wall-0', { kind: 'piece' }, { name: 'Стена' })], pieces: [piece('hall-wall-0', 'wall')] }), 'hall-wall-0');
   assert.deepEqual(addItems(wall), ['Хиты'], 'a side of a room');
+});
+
+test('«Свет» gives the thing a torch\'s light; its row puts it out, «Настроить» has its tint and reach', async () => {
+  const b = bench({ objects: [gmObject('box', BOX, { name: 'Коробка' })] });
+  const m = mount(b, 'box');
+  openMenu(m);
+  await choose(m, 'Свет');
+  assert.deepEqual(ops(b)[0].set.traits.light, { r: 9, tone: 'fire', on: true });
+  click(button(m.host, 'Погасить'));
+  await settle();
+  m.paint();
+  assert.deepEqual(ops(b)[1].set.traits.light, { r: 9, tone: 'fire', on: false });
+  assert.ok(button(m.host, 'Зажечь'));
+  click(button(m.host, 'Настроить'));
+  m.paint();
+  const part = m.host.querySelector('[data-section=light]');
+  assert.ok(part.querySelector('input[data-field=light-r]') && part.querySelector('select'));
 });
 
 test('«Свой эффект» gives a haze around the base; «Настроить» then tunes it and «Убрать поведение» takes it off', async () => {

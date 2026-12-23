@@ -70,6 +70,10 @@ asks GitHub for the latest number and sends nothing of your table.
 
 ## The 3D view
 
+A **Torch**, a **Lantern** and a **Campfire** in the library of things light the 3D scene around them; one given into a
+figure’s hand goes with it. The card of the thing has **Put out** and **Light it**. The light is a look only: on a dark flat
+map nobody sees farther by it.
+
 The menu “⋯” → “3D view” lays a flat map on a floor and raises its walls and doors. You can play on either view, and
 everybody at the table chooses their own. The map, its walls and its fog are drawn on the flat view: “Set up the map” takes you
 there. The pencil and moving several figures at once are on the flat view too.

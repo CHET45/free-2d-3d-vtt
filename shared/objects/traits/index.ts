@@ -11,6 +11,7 @@ import { CONTAINER } from './container.ts';
 import { CONTROL } from './control.ts';
 import { HP } from './hp.ts';
 import { JJK_TRAITS } from './jjk/index.ts';
+import { LIGHT } from './light.ts';
 import { MECH_TRAITS, mechOfTrait, statesOf } from '../mech.ts';
 import type { MechTrait, MechTraitId } from '../mech.ts';
 import { DOOR, LEVER, STATES } from './mech-traits.ts';
@@ -25,7 +26,7 @@ export type { TraitDef } from './types.ts';
 const isMechTrait = (id: string): id is MechTraitId => (MECH_TRAITS as readonly string[]).includes(id);
 
 const LIST: ReadonlyArray<TraitDef<unknown>> = [
-  HP, DOOR, LEVER, STATES, ROUTE, LASTING, ORIGIN, AURA, CONTROL, PORTABLE, PICTURE, CONTAINER, TRAP,
+  HP, DOOR, LEVER, STATES, ROUTE, LASTING, ORIGIN, AURA, CONTROL, PORTABLE, PICTURE, LIGHT, CONTAINER, TRAP,
   ...JJK_TRAITS,
 ] as ReadonlyArray<TraitDef<unknown>> as never;
 export const TRAITS: ReadonlyMap<string, TraitDef<unknown>> = new Map(LIST.map((t) => [t.id, t]));

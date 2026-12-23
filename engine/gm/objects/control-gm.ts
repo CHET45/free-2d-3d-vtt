@@ -20,7 +20,7 @@ export function traitsOf(table: Table, id: Id): Traits | undefined {
 }
 
 /** Whether the subject may get the behaviour: it suits the body, and a wall or a floor never does. */
-export function fitsTrait(s: Pick<Subject, 'body' | 'kind'>, id: 'control' | 'portable' | 'container' | 'trap'): boolean {
+export function fitsTrait(s: Pick<Subject, 'body' | 'kind'>, id: 'control' | 'portable' | 'container' | 'trap' | 'light'): boolean {
   return s.kind !== 'wall' && s.kind !== 'floor' && traitFits(id, s.body);
 }
 

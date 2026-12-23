@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "id": "torch",
+  "group": "Подземелье",
+  "name": "Факел",
+  "note": "Смоляной факел. В объёме освещает всё вокруг, его можно нести в руке.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "cyl",
+          "r": 0.022,
+          "top": 0.028,
+          "h": 0.5,
+          "at": [0, 0, 0],
+          "color": "#5b3f28"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.04,
+          "top": 0.05,
+          "h": 0.1,
+          "at": [0, 0.5, 0],
+          "color": "#2f2f33",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.05,
+          "top": 0,
+          "h": 0.2,
+          "at": [0, 0.6, 0],
+          "color": "#ffb347",
+          "mat": "glow"
+        }
+      ]
+    }
+  },
+  "hp": 2,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null,
+  "traits": {
+    "portable": {},
+    "light": {"r":9,"tone":"fire","on":true}
+  }
+}

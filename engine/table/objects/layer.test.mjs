@@ -342,6 +342,46 @@ test('a low thing with a picture is the picture alone, whole in its outline; a t
 
 // ── batches ─────────────────────────────────────────────────────────────────
 
+test('a burning thing lights the floor it stands on, from its flame; put out, hidden from the players or on a floor not shown it does not', () => {
+  const b = setup();
+  const TORCH = { kind: 'parts', parts: [
+    { kind: 'cyl', r: 0.05, h: 1, at: [0, 0, 0], color: '#553311' },
+    { kind: 'cyl', r: 0.1, top: 0, h: 0.4, at: [0, 1, 0], color: '#ffaa33', mat: 'glow' },
+  ] };
+  const lit = (o, light = {}) => ({ ...shape('t', { shape: TORCH, ...o }), traits: { light: { r: 9, tone: 'fire', on: true, ...light } } });
+  const glow = () => b.app.ctx.scene.getObjectByName('lamp-glow');
+  const kinds = () => b.batchMeshes().map((m) => m.userData.kind).sort();
+  b.show([shape('t', { shape: TORCH })]);
+  b.frame();
+  assert.ok(!b.app.ctx.scene.getObjectByName('lamps'), 'nothing is made for a table without lamps');
+  b.show([lit({ p: [8, 0, 8] })]);
+  b.frame();
+  const at = glow().position;
+  assert.ok(near(at.x, 8) && near(at.y, 1.2) && near(at.z, 8), at.toArray().join());
+  assert.ok(near(b.app.ctx.scene.getObjectByName('lamp-pool').position.y, 0, 0.05));
+  assert.deepEqual(kinds(), ['glow', 'matte']);
+  b.show([lit({ p: [8, 0, 8] }, { on: false })]);
+  b.frame();
+  assert.ok(!glow());
+  assert.deepEqual(kinds(), ['matte'], 'the flame is gone');
+  b.show([lit({ p: [8, 0, 8] }, { on: false, tone: 'lamp' })]);
+  b.frame();
+  assert.deepEqual(kinds(), ['matte'], 'the glass of a lamp is dull');
+  b.show([]);
+  b.show([lit({ p: [8, 3, 8] })]);
+  b.frame();
+  assert.ok(glow());
+  b.toggle('level:up', false);
+  b.frame();
+  assert.ok(!glow());
+  b.toggle('level:up', true);
+  b.frame();
+  assert.ok(glow());
+  b.show([]);
+  b.frame();
+  assert.ok(!glow());
+});
+
 test('a batch per level, material kind and walk; walkable objects lie under their level, the rest under the root group', () => {
   const b = setup();
   b.show([
