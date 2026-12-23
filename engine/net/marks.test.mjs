@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { createInputCore } from '../input-core.ts';
-import { lookAtPoint, markOnClick } from './marks.ts';
+import { createMarks, lookAtPoint, markOnClick } from './marks.ts';
 
 const ptr = (x, y, over = {}) => ({ id: 1, x, y, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0, ...over });
 const escape = { code: 'Escape', key: 'Escape', shift: false, repeat: false };
@@ -54,6 +54,25 @@ test('Alt+click marks while another tool is on, and leaves that tool on', () => 
   assert.deepEqual(sent, [[3, 0, 4]]);
   assert.equal(rulerClicks, 0);
   assert.equal(input.mode(), 'ruler');
+});
+
+test('a shown mark asks for its frames over the cached shadows, and for none once it is gone', () => {
+  const frames = [];
+  const ctx = {
+    scene: new THREE.Scene(), rig: { camera: new THREE.PerspectiveCamera() },
+    addFrame: (h) => (frames.push(h), () => frames.splice(frames.indexOf(h), 1)),
+    markDirty: () => assert.fail('a mark casts nothing: no shadow map is drawn anew for it'),
+  };
+  const marks = createMarks(ctx);
+  assert.equal(frames.length, 0);
+  marks.show({ p: [1, 0, 2], gm: true, name: '' });
+  marks.show({ p: [2, 0, 2], gm: true, name: '' });
+  assert.equal(frames.length, 1, 'one hook for all of them');
+  assert.equal(frames[0].shadows, false);
+  assert.equal(ctx.scene.children.length, 2);
+  for (let s = 0; s < 7 && frames.length > 0; s += 0.1) assert.equal(frames[0].tick(0.1, 0), true);
+  assert.equal(ctx.scene.children.length, 0);
+  assert.equal(frames.length, 0);
 });
 
 // ── Armed ─────────────────────────────────────────────────────────────────────

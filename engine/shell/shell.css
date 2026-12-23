@@ -163,6 +163,19 @@ button.sh-chip:hover { background: var(--bg3); }
   .sh-dock { background: rgb(17, 19, 24); backdrop-filter: none; -webkit-backdrop-filter: none; }
   /* it has one width and nowhere to float */
   .sh-dock-head > [data-act="base"], .sh-dock-head > [data-act="float"] { display: none; }
+  /* the character and the tools on separate rows, with every control inside the viewport; no ability cells */
+  .hud .sh-hud {
+    left: 50%;
+    width: calc(100vw - 20px);
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+  }
+  .hud .sh-vitals { flex: 1 0 100%; justify-content: center; }
+  .hud .sh-slots, .hud .sh-sep, .hud .sh-hz { display: none; }
+  .hud .sh-buttons { display: flex; flex-wrap: wrap; justify-content: center; }
 }
 /* a finger, on a phone held either way and on a tablet */
 @media (pointer: coarse) {

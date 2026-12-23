@@ -295,3 +295,86 @@ export function refitSeen(bits: Uint8Array, was: SeenGrid, now: SeenGrid, kx: nu
   }
   return out;
 }
+
+// ── The walls a player knows, for the page that raises them ──────────────────
+
+/** A plain piece of wall, metres. */
+export interface Piece { a: Vec2; b: Vec2 }
+
+/** Walls whose ends are this near go on one into the other, metres. */
+const JOINT = 0.01;
+
+/**
+ * The walls of a kind with those along one line joined into one, whatever pieces the map has them in: a secret door in a
+ * wall leaves no seam, and neither its place nor its length can be read off the pieces.
+ */
+export function joined(walls: readonly Pick<MapWall, 'a' | 'b'>[]): Piece[] {
+  const out: Piece[] = [];
+  // the same list whatever the order in the map: the order would tell which one was drawn when
+  const rest = walls.map(({ a, b }): Piece => (a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? { a: [a[0], a[1]], b: [b[0], b[1]] } : { a: [b[0], b[1]], b: [a[0], a[1]] }))
+    .sort((p, q) => p.a[0] - q.a[0] || p.a[1] - q.a[1] || p.b[0] - q.b[0] || p.b[1] - q.b[1]);
+  for (let next = rest.shift(); next !== undefined; next = rest.shift()) {
+    let one = next;
+    for (let i = 0; i < rest.length; i++) {
+      const more = joint(one, rest[i]);
+      if (more === null) continue;
+      one = more;
+      rest.splice(i, 1);
+      i = -1;
+    }
+    out.push(one);
+  }
+  return out;
+}
+
+/** Two walls on one line that meet or overlap as one; null otherwise. The first is the one that begins earlier. */
+function joint(p: Piece, q: Piece): Piece | null {
+  const len = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+  const [ux, uz] = [(p.b[0] - p.a[0]) / len, (p.b[1] - p.a[1]) / len];
+  const off = (v: Vec2): number => Math.abs((v[0] - p.a[0]) * uz - (v[1] - p.a[1]) * ux);
+  if (off(q.a) > SAME_LINE || off(q.b) > SAME_LINE) return null;
+  const at = (v: Vec2): number => (v[0] - p.a[0]) * ux + (v[1] - p.a[1]) * uz;
+  const [s, e] = [at(q.a), at(q.b)];
+  if (Math.min(s, e) > len + JOINT || Math.max(s, e) < -JOINT) return null;
+  const ends = [{ t: 0, v: p.a }, { t: len, v: p.b }, { t: s, v: q.a }, { t: e, v: q.b }].sort((x, y) => x.t - y.t);
+  return { a: ends[0].v, b: ends[3].v };
+}
+
+/**
+ * The pieces of a wall that are known: beside which, on one side or the other, the map is (`known` of a point), looked at
+ * every `step` metres. A single look in a long wall is no piece: at a corner it would be the end of a wall behind it.
+ */
+export function knownPieces({ a, b }: Piece, step: number, known: (x: number, z: number) => boolean): Piece[] {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [ux, uz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  const side = step * 0.8;
+  const n = Math.max(1, Math.ceil(len / step - 1e-9));
+  const at = (i: number): Vec2 => [a[0] + (ux * len * i) / n, a[1] + (uz * len * i) / n];
+  const out: Piece[] = [];
+  let from = -1;
+  for (let i = 0; i <= n; i++) {
+    const t = ((i + 0.5) * len) / n;
+    const [x, z] = [a[0] + ux * t, a[1] + uz * t];
+    if (i < n && (known(x - uz * side, z + ux * side) || known(x + uz * side, z - ux * side))) {
+      if (from < 0) from = i;
+      continue;
+    }
+    if (from >= 0 && (i - from > 1 || n < 3)) out.push({ a: at(from), b: at(i) });
+    from = -1;
+  }
+  return out;
+}
+
+// ── Doors as they are drawn ──────────────────────────────────────────────────
+
+export type Bar = Pick<MapWall, 'a' | 'b'>;
+/** A doorway wider than this has two leaves, metres: more than a cell. */
+const TWO_LEAVES = 2.2;
+
+/** The bars of an open door: from its first post, turned a quarter aside; of a wide one a half from each post. */
+export function openLeaves({ a, b }: Bar): Bar[] {
+  const two = Math.hypot(b[0] - a[0], b[1] - a[1]) > TWO_LEAVES;
+  const k = two ? 0.5 : 1;
+  const aside = [-(b[1] - a[1]) * k, (b[0] - a[0]) * k];
+  return (two ? [a, b] : [a]).map((post) => ({ a: post, b: [post[0] + aside[0], post[1] + aside[1]] }));
+}

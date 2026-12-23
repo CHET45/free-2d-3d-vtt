@@ -1,5 +1,6 @@
 // Builds a scene's players' page and GM page into dist/<scene>/, then makes sure the players'
-// bundle carries nothing from the GM layer. The 2D scenes share one build, dist/_2d/: their maps are data.
+// bundle carries nothing from the GM layer. The 2D scenes share one build, dist/_2d/, and one with the map raised,
+// dist/_3d/: their maps are data.
 //
 //   node tools/build.mjs <scene>              build both pages
 //   node tools/build.mjs <scene> --if-needed  skip when dist/ is newer than every source file
@@ -9,7 +10,7 @@ import { basename, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildMetaPlugin, sceneBuildId } from './build-id.mjs';
 import { isMain } from './main.mjs';
-import { distDir, gmPaths, sceneDir, sceneKind, slash, viteConfig, walk } from './config.mjs';
+import { distDir, gmPaths, pagesOf, sceneDir, sceneKind, slash, viteConfig, walk } from './config.mjs';
 import { squeeze } from './squeeze.mjs';
 import { tableLanguage } from './first-language.mjs';
 import { zonesGuard } from './zones.mjs';
@@ -47,7 +48,7 @@ const forbiddenLists = () => [...new Set([CAMPAIGN_FORBIDDEN, join(places().camp
 
 function upToDate(name) {
   const kind = sceneKind(name);
-  const out = ['player', 'gm'].map((p) => join(distDir(kind, name, p), 'index.html'));
+  const out = pagesOf(kind).map((p) => join(distDir(kind, name, p), 'index.html'));
   if (!out.every(existsSync)) return false;
   const built = Math.min(...out.map((f) => statSync(f).mtimeMs));
   const sources = [
@@ -74,7 +75,7 @@ export function gmModule(id, banned, sceneDirPath) {
 
 /** Fails the players' build if any module of the GM layer ended up in it. */
 function gmGuard(name) {
-  const banned = [...gmPaths(name), join(ROOT, 'engine', 'gm'), join(ROOT, 'pages', 'gm'), join(ROOT, 'pages', 'gm2d'), join(ROOT, 'engine2d', 'gm')].map((p) => slash(p).toLowerCase());
+  const banned = [...gmPaths(name), join(ROOT, 'engine', 'gm'), join(ROOT, 'pages', 'gm'), join(ROOT, 'pages', 'gm2d'), join(ROOT, 'pages', 'gm3d'), join(ROOT, 'engine2d', 'gm')].map((p) => slash(p).toLowerCase());
   // nothing of any scene's folder belongs in the pages every 2D scene shares
   if (sceneKind(name) === '2d') banned.push(slash(join(ROOT, 'scenes')).toLowerCase());
   const dir = sceneDir(name);
@@ -176,17 +177,20 @@ export async function buildScene(name, { ifNeeded = false } = {}) {
     const { build } = await import(pathToFileURL(join(ROOT, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
     // the GM page carries the id of its sources: the server takes the sight geometry only from this build
     const id = await sceneBuildId(name);
-    for (const page of ['player', 'gm']) {
-      say(`Собираю «${name}»: ${page === 'gm' ? 'страница ведущего' : 'страница игроков'}…`);
+    for (const page of pagesOf(sceneKind(name))) {
+      const mine = page.startsWith('gm');
+      const up = page.endsWith('3d');
+      const what = mine ? (up ? 'объёмный вид, страница ведущего' : 'страница ведущего') : up ? 'объёмный вид, страница игроков' : 'страница игроков';
+      say(`Собираю «${name}»: ${what}…`);
       // the border of the client zones (tools/zones.mjs): no three.js in a 2D page but the dice, no 2D file in a 3D one
-      const zones = zonesGuard(sceneKind(name));
-      await build(viteConfig(name, { page, build: id, plugins: page === 'player' ? [gmGuard(name), zones] : [buildMetaPlugin(id), zones] }));
+      const zones = zonesGuard(up ? '3d' : sceneKind(name));
+      await build(viteConfig(name, { page, build: id, plugins: !mine ? [gmGuard(name), zones] : [buildMetaPlugin(id), zones] }));
     }
   }
   // Scanned on every start, also when the build was skipped: a bundle that failed this scan
   // stays in dist/ and would otherwise look up to date on the next start.
   scanPlayerBundle(name);
-  for (const page of ['player', 'gm']) await squeeze(distDir(sceneKind(name), name, page));
+  for (const page of pagesOf(sceneKind(name))) await squeeze(distDir(sceneKind(name), name, page));
 }
 
 /**
@@ -236,6 +240,9 @@ export function layoutPictureTest(dir) {
   };
 }
 
+/** Every file the players' pages of a scene are built of. */
+const playerFiles = (name) => pagesOf(sceneKind(name)).filter((p) => p.startsWith('player')).flatMap((p) => walk(distDir(sceneKind(name), name, p)));
+
 const PICTURE = /\.(webp|png|jpe?g|gif|avif)$/i;
 
 /** A 2D scene: no tokens.json, none of its GM's notes and none of its figurines' pictures in the players' build. */
@@ -244,7 +251,7 @@ function scanLayoutLeak(name) {
   const notes = layoutNotePhrases(sceneDir(name)).map((n) => n.toLowerCase());
   const isPicture = layoutPictureTest(sceneDir(name));
   let leaks = 0;
-  for (const file of walk(distDir(sceneKind(name), name, 'player'))) {
+  for (const file of playerFiles(name)) {
     if (isPicture(file)) {
       complain(`✗ Картинка фишки из tokens/ в сборке игроков: ${relative(ROOT, file)}`);
       leaks++;
@@ -269,7 +276,7 @@ function scanLayoutLeak(name) {
 function scanPlayerBundle(name) {
   const words = forbiddenPhrases(name);
   let leaks = scanLayoutLeak(name);
-  for (const file of walk(distDir(sceneKind(name), name, 'player'))) {
+  for (const file of playerFiles(name)) {
     if (!/.(html|js|css)$/.test(file)) continue;
     const text = readFileSync(file, 'utf8').toLowerCase();
     for (const word of words) {

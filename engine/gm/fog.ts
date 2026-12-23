@@ -43,7 +43,7 @@ export function mountFog(host: HTMLElement, table: Table): View {
     clear();
     if (watching === null || last === null || last.char !== watching) {
       overlay.removeFromParent();
-      ctx.markDirty();
+      ctx.redraw();
       return;
     }
     const p = eyesPoints(last, dir);
@@ -51,13 +51,15 @@ export function mountFog(host: HTMLElement, table: Table): View {
     points(p.visible, layers.visible);
     points(Float32Array.from(last.eyes.flatMap((e) => e.eye ?? [])), layers.eyes);
     if (overlay.parent === null) ctx.scene.add(overlay);
-    ctx.markDirty();
+    ctx.redraw();
   };
   /** The server's cell directory for the table of `cellsId`, asked once per table. */
   const ensureDir = (cellsId: string): void => {
     if (cellsId === '' || cellsId === dir.cellsId || asking !== null) return;
+    let got = false;
     asking = wire.request<{ cellsId: string; count: number; centres: ArrayBuffer | Uint8Array }>('fog:dir', {}, 30_000).then((r) => {
       if (r.ok) {
+        got = true;
         const bytes = r.centres instanceof Uint8Array ? r.centres : new Uint8Array(r.centres);
         const copy = bytes.slice();
         dir = { cellsId: r.cellsId, count: r.count, centres: new Int32Array(copy.buffer, 0, copy.byteLength / 4) };
@@ -65,7 +67,8 @@ export function mountFog(host: HTMLElement, table: Table): View {
     }).finally(() => {
       asking = null;
       draw();
-      if (last !== null && last.cellsId !== dir.cellsId) ensureDir(last.cellsId);
+      // a refused request waits for the next word of the server, else the two would talk without a pause
+      if (got && last !== null && last.cellsId !== dir.cellsId) ensureDir(last.cellsId);
     });
   };
 

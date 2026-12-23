@@ -276,3 +276,7 @@ body:has([data-modal]) .help-overlay { display: none; }
 body.measuring #app canvas { cursor: crosshair !important; }
 /* While a tool is on, place labels must not catch the clicks meant for it */
 body.tool-on .label { pointer-events: none; }
+
+/* why a player without a figurine sees a dark map (fog/absent.ts) */
+.map-absent { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; font-size: 14px; text-align: center; }
+.map-absent[hidden] { display: none; }

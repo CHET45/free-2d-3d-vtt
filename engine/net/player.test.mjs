@@ -144,6 +144,7 @@ async function openPage() {
     pickPoint: () => new THREE.Vector3(1, 0, 2),
     playAction: (id) => app.actions.push(id),
     showLevel() {},
+    addFrame: () => () => {},
     place: () => undefined,
     setToggle() {},
   });
@@ -665,4 +666,17 @@ test('a page cut off for its old key says so and stays off', async (t) => {
   } finally {
     mock.timers.reset();
   }
+});
+
+test('«смотрите сюда» and the GM’s view open the level they lead to', async () => {
+  returning();
+  const app = await openPage();
+  app.levels.length = 0;
+  const flights = app.flights.length;
+  socket.fire('mark', { p: [1, 3, 2], gm: true, name: '' });
+  assert.deepEqual(app.levels, [], 'a mark alone moves nothing');
+  socket.fire('mark', { p: [1, 3, 2], gm: true, name: '', look: true });
+  socket.fire('look', { position: [0, 9, 9], target: [0, 6, 0] });
+  assert.deepEqual(app.levels, [3, 6]);
+  assert.equal(app.flights.length, flights + 2);
 });

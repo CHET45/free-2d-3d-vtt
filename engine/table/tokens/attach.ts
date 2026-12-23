@@ -66,6 +66,7 @@ export function tokenHostFromApp(ctx: AppContext, url: (id: AssetId) => string):
     pickGround: (x, y) => ctx.pickGround(x, y),
     groundBelow: (p, reach) => ctx.groundBelow(p, reach),
     shownAt: (y) => ctx.shownAt(y),
+    footing: (p) => ctx.footing(p),
     flags: () => ({ quality: ctx.state.quality, labels: ctx.state.labels && ctx.state.cutaway, decor: ctx.state.motion }),
     enterMode: (mode) => ctx.input.enter(mode),
     leaveMode: (id) => ctx.input.leave(id),
@@ -110,10 +111,14 @@ export function attachTokens(table: Table): TokenLayer {
   const pickGround = host.pickGround;
   // the pointer takes every spot of a figurine in hand from here, drag and carry alike, so the floor it sees ends at a barrier
   host.pickGround = (x, y) => {
-    const spot = pickGround(x, y);
-    const id = spot && barrier ? manager.inHand() : null;
+    const floor = pickGround(x, y);
+    const snap = table.slots.snapSpot;
+    const id = floor && (barrier || snap) ? manager.inHand() : null;
     const hand = id === null ? null : manager.handle(id);
-    if (!spot || !barrier || id === null || !hand) return spot;
+    if (!floor || id === null || !hand) return floor;
+    const spot = floor;
+    if (snap) [spot.x, spot.z] = snap(store.charOf(id)?.look ?? null, floor.x, floor.z);
+    if (!barrier) return spot;
     return barrier(id, hand.feet(new THREE.Vector3(), false), spot, ctx.input.mode() === CARRY_MODE ? 'carry' : 'drag');
   };
 

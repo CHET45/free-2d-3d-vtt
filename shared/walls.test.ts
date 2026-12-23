@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { playersMap, readMap2d } from './map2d.ts';
 import type { MapWall } from './map2d.ts';
 import type { Vec2 } from './model.ts';
-import { beside, bitOf, blocking, clearWay, freeStep, holding, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesBody, seesPast, uncovered } from './walls.ts';
+import { beside, bitOf, blocking, clearWay, freeStep, holding, joined, knownPieces, markSeen, openLeaves, refitSeen, seenArea, seenBytes, seenGrid, seesBody, seesPast, uncovered } from './walls.ts';
 
 /** A map of 20 × 10 m cut in two at x = 10, with a door from z = 4 to 6. */
 const HALVES: MapWall[] = [{ a: [10, 0], b: [10, 4] }, { a: [10, 4], b: [10, 6], door: 'mid' }, { a: [10, 6], b: [10, 10] }];
@@ -145,4 +145,27 @@ test('map.json reads its walls, says what is wrong with one, and gives players n
     const r = readMap2d({ ...raw, walls });
     assert.equal(r.ok ? null : r.issues[0].path, at);
   }
+});
+
+test('an open door is one bar turned aside, a wide one two halves, one at each post', () => {
+  assert.deepEqual(openLeaves({ a: [0, 0], b: [1.5, 0] }), [{ a: [0, 0], b: [0, 1.5] }]);
+  assert.deepEqual(openLeaves({ a: [0, 0], b: [3, 0] }), [{ a: [0, 0], b: [0, 1.5] }, { a: [3, 0], b: [3, 1.5] }]);
+});
+
+test('walls along one line are joined whatever pieces they are in: a wall drawn whole and one with a secret door read the same', () => {
+  const whole = joined([{ a: [0, 0], b: [8, 0] }, { a: [8, 0], b: [8, 5] }]);
+  assert.deepEqual(whole, [{ a: [0, 0], b: [8, 0] }, { a: [8, 0], b: [8, 5] }]);
+  assert.deepEqual(joined([{ a: [8, 5], b: [8, 0] }, { a: [4, 0], b: [8, 0] }, { a: [3, 0], b: [0, 0] }, { a: [3, 0], b: [4, 0] }]), whole);
+  assert.equal(joined([{ a: [0, 0], b: [3, 0] }, { a: [4, 0], b: [8, 0] }]).length, 2, 'a doorway stays');
+  assert.equal(joined([{ a: [0, 0], b: [3, 0] }, { a: [0, 0.1], b: [3, 0.1] }]).length, 2, 'a wall beside it is another');
+  assert.deepEqual(joined([{ a: [0, 0], b: [3, 3] }, { a: [5, 5], b: [2.999, 3] }]), [{ a: [0, 0], b: [5, 5] }]);
+});
+
+test('of a wall the known pieces are those beside the known map, on either side', () => {
+  const wall = { a: [0, 5], b: [10, 5] } as { a: Vec2; b: Vec2 };
+  assert.deepEqual(knownPieces(wall, 0.25, () => false), []);
+  assert.deepEqual(knownPieces(wall, 0.25, () => true), [wall]);
+  assert.deepEqual(knownPieces(wall, 0.25, (x, z) => x < 4 && z < 5), [{ a: [0, 5], b: [4, 5] }], 'seen from the north side alone');
+  assert.deepEqual(knownPieces(wall, 0.25, (x) => x < 2 || x > 8).map((p) => [p.a[0], p.b[0]]), [[0, 2], [8, 10]]);
+  assert.deepEqual(knownPieces(wall, 0.25, (x) => x < 0.25), [], 'one look at its end alone is no piece');
 });

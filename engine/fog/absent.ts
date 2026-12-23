@@ -2,15 +2,14 @@
 // figurine down where the map has a point for it (`WallsView.enter`).
 
 import { html, nothing, render } from 'lit-html';
-import type { Table } from '../../engine/table/table.ts';
-import type { App2d } from '../app.ts';
-import type { Sight2d } from './sight.ts';
+import type { Table } from '../table/table.ts';
+import type { MapSight } from './view.ts';
 import { t } from '../../shared/i18n.ts';
 
-export function mountAbsent2d(table: Table<App2d>, sight: Sight2d): () => void {
+export function mountAbsent(table: Table, sight: MapSight): () => void {
   const { store } = table;
   const host = document.createElement('div');
-  host.className = 'sh-glass absent2d';
+  host.className = 'sh-glass map-absent';
   host.setAttribute('role', 'status');
   host.hidden = true;
   table.ctx.ui.shell.hud.above.appendChild(host);

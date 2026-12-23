@@ -239,6 +239,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'door:set': { roles: TABLE, rate: 'edit', durable: false },
   'walls:forget': { roles: GM, rate: 'edit', durable: false },
   'walls:as': { roles: GM, rate: 'edit', durable: false },
+  'walls:parts': { roles: TABLE, rate: 'edit', durable: false },
   'sketch:draw': { roles: TABLE, rate: 'edit', durable: false },
   'sketch:erase': { roles: TABLE, rate: 'edit', durable: false },
   'sketch:clear': { roles: TABLE, rate: 'edit', durable: false },
@@ -256,7 +257,7 @@ const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset',
   // the fog drawn by hand writes its own line, the op as the screens got it
   'mask:set',
-  'door:set', 'walls:forget', 'walls:as', 'sketch:draw', 'sketch:erase', 'sketch:clear',
+  'door:set', 'walls:forget', 'walls:as', 'walls:parts', 'sketch:draw', 'sketch:erase', 'sketch:clear',
 ]);
 
 /** A move shorter than this, a turn on the spot, is no line of the chronicle. */
@@ -1404,6 +1405,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       tellWalls();
       return { ok: true };
     },
+    'walls:parts': async (s) => ({ ok: true, ...walls.parts(s.data.actor) }),
     'walls:as': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
       if (req.name === null) wallsAs.delete(s);

@@ -3,18 +3,19 @@
 
 import '../../engine/net/session.css';
 import { createServerClock } from '../../engine/net/clock.ts';
+import { lookAtOwn } from '../../engine/net/own-figurine.ts';
 import { pageKey } from '../../engine/net/player-key.ts';
 import { mountPlayerLink, pageName } from '../../engine/net/player-link.ts';
 import { connect } from '../../engine/net/protocol.ts';
 import { createToasts } from '../../engine/net/ui.ts';
+import { mountViewSwitch } from '../../engine/net/view-switch.ts';
 import { attachRound } from '../../engine/table/round.ts';
-import { shownToken } from '../../engine/table/state/select.ts';
 import { createTable } from '../../engine/table/table.ts';
 import { attachAbilities2d } from '../abilities.ts';
 import { attachDoors2d } from '../doors.ts';
 import { attachFog2d } from '../fog/layer.ts';
 import { attachSight2d } from '../fog/sight.ts';
-import { mountAbsent2d } from '../fog/absent.ts';
+import { mountAbsent } from '../../engine/fog/absent.ts';
 import type { ScenePage } from '../../shared/map2d.ts';
 import { stage2d, startApp2d, type App2d } from '../app.ts';
 import { createMarks2d, mountMarkTool2d } from '../marks.ts';
@@ -44,21 +45,12 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
   attachDoors2d(table, sight, fog.closed);
   attachSketch2d(table);
-  mountAbsent2d(table, sight);
+  mountViewSwitch(table, false);
+  mountAbsent(table, sight);
   table.store.on('settings', () => ctx.setGrid(table.store.settings().grid !== false));
   socket.on('connect', () => void clock.measure());
   const { store } = table;
-  // on a phone the whole map leaves the own figurine a dot: the view goes to it when it first stands there
-  if (ctx.device.coarse) {
-    let there: string | null = null;
-    store.on(['phase', 'tokens', 'chars', 'selection'], () => {
-      if (store.phase() !== 'ready') return;
-      const main = store.mainChar();
-      const token = main === null ? null : shownToken(store, main);
-      if (token !== null && token !== there) table.focusToken(token);
-      there = token;
-    });
-  }
+  if (ctx.device.coarse) lookAtOwn(table);
 
   // ── Marks and the GM's «Смотрите сюда» ─────────────────────────────────────
   const marks = createMarks2d(ctx);

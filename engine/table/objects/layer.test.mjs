@@ -20,7 +20,7 @@ const STUBS = {
     }`,
   '/engine/table/objects/wreck.ts': `
     export function createWreckLayer() {
-      const w = { asked: [], sync() {}, tick: () => false, pick: (ray) => globalThis.wreckPick?.(ray) ?? null,
+      const w = { asked: [], levels: 0, refreshVisibility() { w.levels += 1; }, sync() {}, tick: () => false, pick: (ray) => globalThis.wreckPick?.(ray) ?? null,
         near(box, o) { w.asked.push(o); return globalThis.wreckNear ?? []; }, dispose() {} };
       globalThis.wreckLayer = w;
       return w;
@@ -320,6 +320,7 @@ test('a batch per level, material kind and walk; walkable objects lie under thei
   b.toggle('level:up', false);
   assert.equal(shownChain(up), false);
   assert.equal(shownChain(loose), true);
+  assert.equal(globalThis.wreckLayer.levels, 1, 'the rubble on it as well');
   b.toggle('level:up', true);
   assert.equal(shownChain(up), true);
 });
@@ -589,6 +590,30 @@ test('a small shared Core has a screen-sized hit area and is selected before its
   assert.equal(priority.handler.click(p), true);
   assert.equal(b.layer.selected(), 'core');
   assert.equal(b.store.selection(), null, 'the Core, not the larger holder selection volume, takes the click');
+});
+
+test('a thing in the hand on a hidden level takes no click', () => {
+  const b = setup({ chars: [charCard('owner', 'Боря')], tokens: [token('holder', 'owner', { p: [8, 3, 8] })] });
+  const ball = { kind: 'parts', parts: [{ kind: 'sphere', r: 0.08, at: [0, 0.08, 0], color: '#8800cc' }] };
+  b.show([shape('core', { shape: ball, p: [8, 4, 8], memo: { marks: 0, past: [] }, carrier: { kind: 'token', id: 'holder', offset: [0, 1, 0], ry: 0 } })]);
+  const at = b.layer.boxOf('core').getCenter(new THREE.Vector3());
+  const p = b.screen(at.x, at.y, at.z);
+  assert.equal(b.layer.pick(p.x + 6, p.y)?.id, 'core');
+  b.toggle('level:up', false);
+  assert.equal(b.layer.pick(p.x + 6, p.y), null);
+});
+
+test('a figurine that carries nothing redraws no shadow map; one with a thing in its hand, the moving one alone', () => {
+  const b = setup({ chars: [charCard('owner', 'Боря')], tokens: [token('holder', 'owner', { p: [8, 0, 8] }), token('empty', 'owner', { p: [4, 0, 8] })] });
+  b.show([shape('core', { carrier: { kind: 'token', id: 'holder', offset: [0, 1, 0], ry: 0 } })]);
+  let whole = 0;
+  let moving = 0;
+  b.app.ctx.markDirty = () => (whole += 1);
+  b.app.ctx.markShadows = () => (moving += 1);
+  b.layer.tokensMoved(['empty']);
+  assert.deepEqual([whole, moving], [0, 0]);
+  b.layer.tokensMoved(['holder']);
+  assert.deepEqual([whole, moving], [0, 1]);
 });
 
 test('picking by the ranges of a batch, the props of the scene file, and a click on nothing', () => {

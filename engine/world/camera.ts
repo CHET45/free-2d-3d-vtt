@@ -42,8 +42,6 @@ export interface CameraRig {
   /** Returns true while the camera is moving (tween or damping). */
   update(dt: number): boolean;
   resize(width: number, height: number): void;
-  /** Shift the projection centre right by `px` so side panels do not cover the subject. */
-  setShift(px: number): void;
   /** Pull a framing back on narrow screens so the whole subject fits. */
   fit(view: CameraView): CameraView;
   /**
@@ -122,7 +120,6 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
 
   let tween: { from: CameraView; to: CameraView; t: number; dur: number } | null = null;
   let changed = true;
-  let shift = 0;
   let locked = false;
   let size = { w: 1, h: 1 };
   // The controls orbit their own target (`orbitTarget`), which may sink the camera under the floor when it looks up.
@@ -411,11 +408,6 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
     aimAt(kind, x, y);
   });
   doc.addEventListener('pointerup', () => (pressed = null));
-  const applyOffset = () => {
-    if (shift) camera.setViewOffset(size.w, size.h, -shift, 0, size.w, size.h);
-    else camera.clearViewOffset();
-    camera.updateProjectionMatrix();
-  };
   controls.addEventListener('change', () => (changed = true));
   controls.addEventListener('start', () => (tween = null));
 
@@ -517,12 +509,7 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
       camera.aspect = size.w / size.h;
       // Narrow portrait screens: widen the vertical FOV so the scene still fits
       camera.fov = camera.aspect < 0.8 ? 52 : 40;
-      applyOffset();
-      changed = true;
-    },
-    setShift(px) {
-      shift = px;
-      applyOffset();
+      camera.updateProjectionMatrix();
       changed = true;
     },
     fit(view) {

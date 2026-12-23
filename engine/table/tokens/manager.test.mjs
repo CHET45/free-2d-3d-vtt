@@ -524,6 +524,15 @@ test('a token on a hidden level is neither drawn nor picked, and its drag ends; 
   assert.equal(rings(w).children[1].visible, false);
 });
 
+test('a figurine on the top steps of a stair stays shown while the level the stair climbs to is hidden', () => {
+  // the steps reach 2.8, the floor over them at 3 is hidden: only what is shown carries a figurine
+  const w = stage({}, [], { footing: (p) => Math.abs(p.y - 2.8) < 0.3 && p.x === 0 });
+  w.hiddenAbove = 2;
+  w.manager.sync([display('stair', 0, 0, { p: [0, 2.8, 0] }), display('gallery', 5, 0, { p: [5, 3, 0] })]);
+  assert.equal(root(w, 'stair').visible, true);
+  assert.equal(root(w, 'gallery').visible, false);
+});
+
 test('a figurine off a floor is drawn with the floor it hangs over, not with the height of its feet', () => {
   // a hall floor at 0 and, over z < -5, a gallery floor at 3; the level from 2 up is hidden
   const groundBelow = (p) => new THREE.Vector3(p.x, p.z < -5 && p.y >= 3 ? 3 : 0, p.z);

@@ -9,11 +9,11 @@ import type { Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { MapWall } from '../shared/map2d.ts';
 import type { Character, Id, Token, Vec2, Vec3 } from '../shared/model.ts';
-import type { DoorView, FileProblem, Notice, WallsView } from '../shared/protocol.ts';
+import type { DoorView, FileProblem, KnownWalls, Notice, WallsView } from '../shared/protocol.ts';
 import { owns } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
-import { beside, blocking, clearWay, facing, freeStep, gapTo, holding, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesPast } from '../shared/walls.ts';
-import type { SeenGrid, Seg } from '../shared/walls.ts';
+import { beside, bitOf, blocking, clearWay, facing, freeStep, gapTo, holding, joined, knownPieces, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesPast } from '../shared/walls.ts';
+import type { Piece, SeenGrid, Seg } from '../shared/walls.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
@@ -89,6 +89,11 @@ export interface Walls {
   view(a: Actor, as?: string): WallsView | null;
   /** The part of the map the viewer knows, now and before; null for the GM and on a map with neither walls nor dark. */
   known(a: Actor): KnownMap | null;
+  /**
+   * The walls the viewer knows, for a page that raises them: the pieces beside what his characters ever saw and the fog
+   * drawn by hand leaves open, a closed secret door among the walls. The GM gets them all.
+   */
+  parts(a: Actor): KnownWalls;
   door(id: string): MapWall | null;
   /** Whether an eye of the player sees the door and stands by it. */
   byDoor(a: Actor, id: string): boolean;
@@ -235,6 +240,14 @@ export async function openWalls(o: {
     return list;
   };
 
+  /** The walls and the ways through them, those along one line joined; as of `ver`. */
+  let whole: { ver: number; high: Piece[]; low: Piece[]; doors: Piece[] } | null = null;
+  /** What the viewer ever saw, as of now. */
+  const viewerSeen = (a: Actor): Viewer => {
+    api.view(a);
+    return viewerOf(a);
+  };
+
   const api: Walls = {
     setMap(m) {
       if (held !== null) {
@@ -379,6 +392,30 @@ export async function openWalls(o: {
       return v.view;
     },
     known: (a) => (a.role === 'gm' || api.view(a) === null ? null : { grid, ...size, bits: viewerOf(a).bits }),
+    parts(a) {
+      const gm = a.role === 'gm';
+      const { bits } = viewerSeen(a);
+      const shown = (x: number, z: number): boolean => {
+        if (gm) return true;
+        if (x < 0 || z < 0 || x > rules.w || z > rules.h || o.fog.closed(x, z)) return false;
+        if (!sighted) return true;
+        const col = Math.min(grid.cols - 1, Math.floor((x / size.w) * grid.cols));
+        const row = Math.min(grid.rows - 1, Math.floor((z / size.h) * grid.rows));
+        return bitOf(bits, row * grid.cols + col);
+      };
+      const step = sighted ? Math.max(size.w / grid.cols, size.h / grid.rows) : 0.25;
+      const flat = (list: readonly Piece[]): number[] => list.flatMap((p) => (gm ? [p] : knownPieces(p, step, shown)))
+        .flatMap((p) => [...p.a, ...p.b].map((v) => Math.round(v * 1000) / 1000));
+      if (whole?.ver !== ver) {
+        const door = (w: MapWall): boolean => w.door !== undefined && !(w.secret && !open.has(w.door));
+        whole = {
+          ver, high: joined(walls.filter((w) => !w.low && !door(w))), low: joined(walls.filter((w) => w.low)),
+          doors: walls.filter(door).map(({ a: from, b: to }) => ({ a: from, b: to })),
+        };
+      }
+      const doors = whole.doors.filter((d) => gm || knownPieces(d, step, shown).length > 0);
+      return { walls: flat(whole.high), low: flat(whole.low), doors: doors.flatMap((d) => [...d.a, ...d.b]) };
+    },
     door: doorOf,
     byDoor(a, id) {
       const d = doorOf(id);

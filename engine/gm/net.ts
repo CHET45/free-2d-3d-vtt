@@ -12,7 +12,7 @@ import '../net/session.css';
 import { attachDice } from '../dice/attach.ts';
 import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
-import { stage3d } from '../table/stage3d.ts';
+import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
 import { attachTurns } from '../table/turns.ts';
@@ -36,7 +36,7 @@ import { PLACE_SURFACE_MODE, startSurfacePlacing } from './table/surface-mode.ts
 import { mountFog } from './fog.ts';
 import { turnActions } from './table/turn-tab.ts';
 import { mountPlaySession } from './play-session.ts';
-import { mountScenesTab } from './scenes-tab.ts';
+import { mountScenesTab, type SceneEditor } from './scenes-tab.ts';
 import { mountReplayEntry } from './replay/entry.ts';
 import { attachReplay, replaySession } from './replay/page.ts';
 import './net.css';
@@ -106,12 +106,20 @@ function section(title: string, open = true): [HTMLDetailsElement, HTMLElement, 
   return [d, sum, body];
 }
 
-function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: GmShell): void {
+/** A flat map raised (raised.ts): its fog and its sight are the flat page's, not those of a scene of code. */
+export interface GmRaised {
+  /** «Настроить карту» of the scenes tab. */
+  editor: SceneEditor;
+  /** What the page adds to the table once its layers are there; `resync` asks the server for a new snapshot. */
+  extend(table: Table3D, resync: () => void): void;
+}
+
+function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: GmShell, raised?: GmRaised): void {
   const toast = createToasts(ctx.ui.shell.hud.above);
   const box = el('div', 'gm-net');
   const socket = connect('gm');
   // the sight geometry is read off the build now, before the table lifts or hides any piece of it
-  attachSight(ctx, socket, toast);
+  if (!raised) attachSight(ctx, socket, toast);
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
   const table = createTable(ctx, socket, { role: 'gm', toast, clock, stage: stage3d(ctx) });
   setPlacer(table, (req) => startPlacing(table, req));
@@ -122,6 +130,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     ctx.ui.shell.dock.show(CONSOLE_ID);
   } });
   mountScenesTab(shell, table, {
+    ...(raised ? { editor: raised.editor } : {}),
     greet: () => {
       if (new URLSearchParams(location.search).has('debug')) return;
       shell.show('scenes');
@@ -133,7 +142,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
   const tokens = attachTokens(table);
   const layer = attachAbilities(table);
-  const hosts = attachGmTable(table, shell, { fog: mountFog });
+  const hosts = attachGmTable(table, shell, raised ? {} : { fog: mountFog });
   mountAbilitiesTab(shell, table, layer, (entries) => installGmFxDebug(layer, entries));
   // the fight is by rounds: the round bar with «‹» and «Следующий раунд»
   attachTurns(table, { extra: turnActions(table) });
@@ -143,6 +152,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     sound: (name) => layer.fx.audio.play(name),
   });
   const objectsTab = mountObjectsTab(shell, table, objects, secrets.sheets);
+  raised?.extend(table, () => void socket.disconnect().connect());
   // the scene's own GM tools (g.table), on the mounted table
   for (const fn of secrets.tables ?? []) {
     try {
@@ -334,10 +344,9 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   trapSec.hidden = secrets.props.length === 0 && ctx.built.actions.length === 0;
 
   // «Сцена» keeps what plays on the scene: reveals and their audience, the camera and marks switches, traps
-  box.append(
-    el('div', 'gm-sub', t('Кому раскрывать')), chips, flyLabel,
-    revSec, camSec, trapSec,
-  );
+  // (a flat map has no hidden pieces of its own to reveal)
+  if (!raised) box.append(el('div', 'gm-sub', t('Кому раскрывать')), chips, flyLabel, revSec);
+  box.append(camSec, trapSec);
   sceneTab.appendChild(box);
   syncReveals();
 
@@ -400,9 +409,9 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
 }
 
 /** The GM's page: the scene, the GM layer, the table and the link to the game-night server. */
-export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined): void {
+export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined, raised?: GmRaised): void {
   const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: loadPref(SOUND_KEY) !== '0' }];
   // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
   const replay = replaySession();
-  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : attach, toggles }), 40);
+  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : (ctx, data, tab, shell) => attach(ctx, data, tab, shell, raised), toggles }), 40);
 }

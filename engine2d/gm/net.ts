@@ -18,6 +18,7 @@ import { turnActions } from '../../engine/gm/table/turn-tab.ts';
 import { createServerClock } from '../../engine/net/clock.ts';
 import { connect } from '../../engine/net/protocol.ts';
 import { createToasts, el } from '../../engine/net/ui.ts';
+import { mountViewSwitch } from '../../engine/net/view-switch.ts';
 import { attachRound } from '../../engine/table/round.ts';
 import { createTable } from '../../engine/table/table.ts';
 import { attachAbilities2d } from '../abilities.ts';
@@ -97,6 +98,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
   attachDoors2d(table, sight, fog.closed, t('Открыть потайную дверь: пока она закрыта, игроки видят стену'));
   attachSketch2d(table);
+  mountViewSwitch(table, false);
   mountFogTool2d(table, fog);
   mountEyes2d(table, fog, sight);
   // «Сцены»: the list, a new scene, and the settings of this one's map

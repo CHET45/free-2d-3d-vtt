@@ -168,14 +168,12 @@ function boot(hooks = {}, gmModule = undefined) {
     },
   });
   const { opts } = calls[0];
-  const insets = [];
   const hud = fakeNode('div');
   const dock = createDock({ host: hud, room: () => ({ stage: 1920, hud: 856 }), widths: {}, floats: {}, changed() {} });
   const ctx = {
     root: fakeNode('div'),
     ui: { hud, shell: { dock }, setPlace() {} },
     rig: { controls: { target: { clone: () => ({}) } }, camera: { position: { clone: () => ({ sub: () => ({}) }) } } },
-    setInset: (side, key, px) => insets.push([side, key, px]),
     refreshCaption() {},
     markDirty() {},
     focusPlace() {},
@@ -183,7 +181,7 @@ function boot(hooks = {}, gmModule = undefined) {
   };
   opts.prepare(builder());
   opts.extend(ctx);
-  return { opts, ctx, insets, got, shell: got.shell, dock };
+  return { opts, ctx, got, shell: got.shell, dock };
 }
 
 test.beforeEach(() => storage.clear());
@@ -220,10 +218,9 @@ test('the dock has a tab gm, closed until the GM opens it', () => {
   assert.ok(all(b.dock.root, (n) => n === b.shell.panel).length === 1, 'the console is the body of the dock tab');
 });
 
-test('the old panel is gone: nothing of the GM in the HUD itself and no camera inset of its own', () => {
+test('the old panel is gone: nothing of the GM in the HUD itself', () => {
   const b = boot();
   assert.deepEqual(b.ctx.ui.hud.children, [b.dock.root]);
-  assert.deepEqual(b.insets, []);
 });
 
 test('no head above the rail: the version line went to «Настройки», and there is no Players / GM switch', () => {

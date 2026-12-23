@@ -230,6 +230,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'mask:set': request<Req<'mask:set'>>({ op: { read: maskOp }, opId: { read: text(LIMITS.maskOpId, { min: 1 }), optional: true } }),
     'door:set': request<Req<'door:set'>>({ id: { read: entityId }, open: { read: flag } }),
     'walls:forget': request<Req<'walls:forget'>>({}),
+    'walls:parts': request<Req<'walls:parts'>>({}),
     'walls:as': request<Req<'walls:as'>>({ name: { read: nullable(text(LIMITS.playerName, { min: 1 })) } }),
     'sketch:draw': request<Req<'sketch:draw'>>(SKETCH_LINE),
     'sketch:erase': request<Req<'sketch:erase'>>({ ids: { read: listOf(entityId, { min: 1, max: SKETCH.lines }) } }),

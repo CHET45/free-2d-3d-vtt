@@ -26,6 +26,8 @@ before(async () => {
   for (const page of ['player', 'gm']) {
     mkdirSync(join(work, 'dist', '_2d', page), { recursive: true });
     writeFileSync(join(work, 'dist', '_2d', page, 'index.html'), `<!doctype html><title>${page}</title>`);
+    mkdirSync(join(work, 'dist', '_3d', page), { recursive: true });
+    writeFileSync(join(work, 'dist', '_3d', page, 'index.html'), `<!doctype html><title>raised ${page}</title>`);
   }
   const at = (name) => JSON.stringify(join(work, name));
   const boot = `
@@ -67,6 +69,19 @@ test('a page gets the map as data and its one picture, and nothing else of the s
   assert.doesNotMatch(JSON.stringify(map), /gmNotes|подпилили/);
   for (const p of ['/scene/picture/tokens.json', '/scene/picture/map.json', '/scene/picture/..%2Finn%2Ftokens.json', '/scene/picture/tokens%2Finnkeeper.webp',
     '/scene/picture/', '/scene/tokens.json', '/scene/', '/scenes/inn/tokens.json']) assert.equal((await fetch(base + p)).status, 404, p);
+});
+
+test('the map raised has pages of its own, the GM\'s only with the key; without a build of them their addresses lead to the flat ones', async () => {
+  const get = (path, headers = {}) => fetch(base + path, { headers, redirect: 'manual' });
+  assert.match(await (await get('/3d/')).text(), /<title>raised player</);
+  assert.equal((await get('/3d')).headers.get('location'), '/3d/');
+  assert.equal((await get('/3d/none.js')).status, 404);
+  assert.equal((await get('/gm/3d/')).status, 404);
+  assert.match(await (await get('/gm/3d/', { cookie: gm })).text(), /<title>raised gm</);
+  assert.equal((await get('/gm/3d', { cookie: gm })).headers.get('location'), '/gm/3d/');
+  rmSync(join(work, 'dist', '_3d'), { recursive: true });
+  assert.equal((await get('/3d/')).headers.get('location'), '/');
+  assert.equal((await get('/gm/3d/', { cookie: gm })).headers.get('location'), '/gm/');
 });
 
 test('an edit of map.json by hand reaches the pages of a running server', async () => {

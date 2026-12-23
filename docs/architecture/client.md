@@ -51,9 +51,9 @@ Render on demand, the decision of a frame (pure): draw only on camera movement, 
 
 The key Home: back to the overview («Общий план», CAM2); ignored only while a text field has the focus or another control used the key (the turn bar's portraits), never because a button is focused.
 
-## `pages/player`, `pages/gm`
+## `pages/player`, `pages/gm`, `pages/player3d`, `pages/gm3d`
 
-Entry points; they import the active scene through the `@scene/` alias (`tools/config.mjs`).
+Entry points; the first two import the active scene through the `@scene/` alias (`tools/config.mjs`), the other two raise the flat map of the table (`engine/map3d/`, [client-2d.md](client-2d.md)).
 
 ## `scenes/<name>/scene.ts`
 

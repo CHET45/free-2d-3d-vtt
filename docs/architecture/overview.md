@@ -1,7 +1,8 @@
 # How the code is put together
 
 One Node server keeps the table. Every browser page draws it: the players' page and the game master's page, each in a 3D
-and a 2D version.
+and a 2D version. A flat map has a second pair, `pages/player3d` and `pages/gm3d`: the 3D client on the same map, raised
+([client-2d.md](client-2d.md#the-map-raised-enginemap3d)).
 
 ```
 pages/player   pages/gm        3D pages            pages/player2d   pages/gm2d      2D pages

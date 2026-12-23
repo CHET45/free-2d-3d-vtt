@@ -30,9 +30,9 @@ The stage of the section «Способности» on a map. Without a figurine
 
 The section «Прежние версии» of the map editor lists the states of `map.json` out of the backups (`/gm/api/scenes/versions`); a version goes into the draft and is saved like any other edit.
 
-## `engine2d/fog/` and `engine2d/gm/fog.ts`
+## `engine/fog/`, `engine2d/fog/` and `engine2d/gm/fog.ts`
 
-The fog drawn by hand on a 2D map: `mirror.ts` (pure: `snapshot.mask`, then each event `mask` through `applyMaskOp`; a `rev` the snapshot holds is ignored, a skipped one reconnects the page for a new snapshot)
+What both views of the map share is in `engine/fog/`: `mirror.ts`, `mask.ts` (the page's copy of the mask), `paint.ts`, `view.ts` (what the walls hide) and `absent.ts`. The fog drawn by hand on a 2D map: `mirror.ts` (pure: `snapshot.mask`, then each event `mask` through `applyMaskOp`; a `rev` the snapshot holds is ignored, a skipped one reconnects the page for a new snapshot)
 
 - `paint.ts` — pure: the base, then the actions in order — close paints, open wipes with `destination-out`; `repaintPlan`: added strokes are painted over the cached picture, an undo or a fill paints it anew
 - `draft.ts` — pure: the polygon's clicks, a stroke thinned within a quarter of its radius, a longer one sent as several actions in a row, the brush's wheel steps
@@ -42,7 +42,18 @@ The fog drawn by hand on a 2D map: `mirror.ts` (pure: `snapshot.mask`, then each
 
 ## Walls and doors
 
-What walls do is on the page `visibility.md`. On a player's page `fog/sight.ts` holds the server's `walls` view and `fog/layer.ts` paints it under the fog drawn by hand: solid where nobody looked, dim where they were, clear where they look now. `doors.ts` draws the doors and takes their clicks on both pages. The label of a place hides while a figurine stands on it (`coverPlaces` of `app.ts`): a label is a button and would take the figurine's clicks. The GM's page has no `areas`: he sees the whole map, until he takes the tool «Глазами игрока» (`gm/eyes.ts`): all players together, or one of them by `walls:as`. `fog/absent.ts` tells a player whose figurine is not on a map with walls why it is dark, with «Выйти на карту» where the map has an entry.
+What walls do is on the page `visibility.md`. On a player's page `engine/fog/view.ts` holds the server's `walls` view and `fog/layer.ts` paints it under the fog drawn by hand: solid where nobody looked, dim where they were, clear where they look now. `doors.ts` draws the doors and takes their clicks on both pages. The label of a place hides while a figurine stands on it (`coverPlaces` of `app.ts`): a label is a button and would take the figurine's clicks. The GM's page has no `areas`: he sees the whole map, until he takes the tool «Глазами игрока» (`gm/eyes.ts`): all players together, or one of them by `walls:as`. `fog/absent.ts` tells a player whose figurine is not on a map with walls why it is dark, with «Выйти на карту» where the map has an entry.
+
+## The map raised, `engine/map3d/`
+
+`/3d/` and `/gm/3d/` show the scene of the table with the 3D client; «Объёмный вид» and «Плоский вид» of the menu «⋯» go from one to the other (`engine/net/view-switch.ts`). The server does not know which view a page has: the table, the fog and the refusals are the same. One build (`dist/_3d`) plays every map, as `dist/_2d` does; a scene of code has none, and the addresses lead to its ordinary pages.
+
+- `scene.ts` — a `SceneDef` made of the `ScenePage`: a slab with the picture, the places, two views. The page loads the engine only after it knows the scene's id (`__SCENE_ID__` is read as the modules load)
+- `fog.ts` — one picture in metres of the map, laid a centimetre over the floor: what the characters do not see, over it the mask. A player's page is solid before the first snapshot
+- `walls.ts`, `boxes.ts` — the walls as boxes 1.2 m high (a low one 0.5 m), the doors as leaves. A corner of a box carries the points of the floor beside it, and the material reads the fog there: the far side of a wall is as dark as the room behind it
+- The request `walls:parts` gives the pieces of the walls a viewer knows (`KnownWalls`): the GM all of them, a player those beside which his characters saw the floor. Walls along one line come as one, so a closed secret door shows neither by a seam nor by a gap. The page asks again after `walls`, `mask` and a snapshot, at most every 300 ms
+- A figurine lands in the middle of its cells (`shared/map-cells.ts`, `TableSlots.snapSpot`), Alt lets it stand anywhere
+- Only on the flat view: the map editor, the drawing of the fog and «Глазами игрока», the pencil and its lines, several figurines at once
 
 ## Speed
 

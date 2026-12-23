@@ -49,8 +49,8 @@ test('the sheet opens as the dock tab «Лист» with the head and its tabs, l
   dom.flush();
   assert.equal(b.app.ctx.ui.shell.dock.current(), 'sheet');
   assert.ok(b.app.ctx.ui.shell.dock.root.querySelector('.sh-page[data-tab="sheet"] .sheet'));
-  // the dock never moves the camera (remark 3): no inset is reported
-  assert.deepEqual(b.app.insets, []);
+  // the dock never moves the camera (remark 3)
+  assert.deepEqual(b.app.flights, []);
   assert.equal(nameShown(b), 'Юлий');
   assert.deepEqual(drawer(b).querySelectorAll('.sheet-tabs button').map(text), ['Персонаж', 'О себе']);
   // the sheet has no close button of its own: the dock's head closes the tab
@@ -60,7 +60,7 @@ test('the sheet opens as the dock tab «Лист» with the head and its tabs, l
   assert.equal(b.app.key('Escape'), true);
   dom.flush();
   assert.equal(b.app.ctx.ui.shell.dock.current(), null);
-  assert.deepEqual(b.app.insets, []);
+  assert.deepEqual(b.app.flights, []);
   assert.equal(b.app.key('Escape'), false);
   // the bottom panel's menus hold Escape at 35; the sheet's own binding is at 20
   assert.ok(b.app.keys.some((k) => k.code === 'Escape' && k.order === 20));

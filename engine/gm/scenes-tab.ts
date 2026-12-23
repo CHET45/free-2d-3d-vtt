@@ -91,6 +91,9 @@ export function copyTitle(title: string, taken: readonly string[]): string {
 /** Whether this page is the first one of the scene the GM has just made with «Создать и перейти». Asked once. */
 export const isFreshScene = (id: string): boolean => session.take(FRESH_KEY) === id;
 
+/** The next page of the scene in this tab of the browser opens «Настроить карту» at once. */
+export const markFreshScene = (id: string): void => session.put(FRESH_KEY, id);
+
 export type ScenesAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; error: string; /** The map as the server has it, when that is what the refusal is about. */ rev?: string; status?: number };
 
 /** A POST to `/gm/api/scenes/<at>`; the error is Russian, ready to show. */
@@ -185,7 +188,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     await load();
     if (!c.setUp || !state?.canSwitch) return;
     const id = String(res.data.id);
-    session.put(FRESH_KEY, id);
+    markFreshScene(id);
     if (!(await go(id))) session.take(FRESH_KEY);
   }
   function startCopy(from: SceneEntry, setUp: boolean): void {

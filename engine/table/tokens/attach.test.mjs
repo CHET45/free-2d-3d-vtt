@@ -147,6 +147,7 @@ function fakeApp() {
       return ray.ray.intersectPlane(floor, new THREE.Vector3());
     },
     shownAt: (y) => y < app.hiddenAbove,
+    footing: () => false,
     spawnPoint: () => new THREE.Vector3(),
     groundBelow: () => null,
     onToggle: (fn) => (app.toggles.push(fn), () => app.toggles.splice(app.toggles.indexOf(fn), 1)),

@@ -67,6 +67,22 @@ test('a page that comes late draws the pieces at rest at once and plays no sound
   assert.deepEqual(sounds, []);
 });
 
+test('the pieces are hidden and shown with the level they lie on', () => {
+  const t = { now: 100_000 };
+  const { table, scene } = fakeTable([view()], t);
+  let up = true;
+  table.ctx.shownAt = () => up;
+  const layer = createWreckLayer(table, {});
+  layer.sync();
+  assert.ok(meshesOf(scene).every((m) => m.visible));
+  up = false;
+  layer.refreshVisibility();
+  assert.ok(meshesOf(scene).every((m) => !m.visible));
+  up = true;
+  layer.refreshVisibility();
+  assert.ok(meshesOf(scene).every((m) => m.visible));
+});
+
 test('pick and near answer the resting pieces; a mended object takes its pieces away', () => {
   const t = { now: 500_000 };
   const objects = [view()];

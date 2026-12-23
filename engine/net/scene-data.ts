@@ -1,11 +1,11 @@
 // The map of the 2D scene on the table, asked of the server when the page starts (server/scene-data.ts): the page is
 // the same for every 2D scene, and an edited map needs no build.
 
-import { BOOT_ID } from '../../engine/loading/markup.ts';
-import { pageKey } from '../../engine/net/player-key.ts';
-import { followScene } from '../../engine/net/scene-follow.ts';
-import { showKeyNeeded } from '../../engine/net/ui.ts';
-import { showFatal } from '../../engine/ui.ts';
+import { BOOT_ID } from '../loading/markup.ts';
+import { pageKey } from './player-key.ts';
+import { followScene } from './scene-follow.ts';
+import { showKeyNeeded } from './ui.ts';
+import { showFatal } from '../ui.ts';
 import type { ScenePage } from '../../shared/map2d.ts';
 import { t } from '../../shared/i18n.ts';
 import { starter } from '../../shared/starter.ts';
@@ -34,15 +34,15 @@ export async function loadScene(
   }
 }
 
-/** Starts a page of the 2D client on the scene of the table, and anew whenever the scene or its map changes. */
-export async function openScene(start: (scene: ScenePage) => void, gm = false): Promise<void> {
+/** Starts a page, flat or raised, on the scene of the table, and anew whenever the scene or its map changes. */
+export async function openScene(start: (scene: ScenePage) => void | Promise<void>, gm = false): Promise<void> {
   // the GM's page gets the places he keeps to himself as well
   const from = gm ? '/gm/api/scene' : '/scene';
   try {
     // the key goes in a header, never in an address; the server answers with a cookie that opens the picture too
     const key = gm ? null : pageKey();
     const scene = await loadScene(() => fetch(`${from}/map.json`, { cache: 'no-store', ...(key ? { headers: { 'X-Player-Key': key } } : {}) }));
-    start(starter.fill(scene));
+    await start(starter.fill(scene));
     followScene(scene, `${from}.json`);
   } catch (e) {
     if (e instanceof KeyNeeded) {

@@ -443,6 +443,20 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
 
   const distPlayer = distDir(kind, scene, 'player', distRoot);
   const distGm = distDir(kind, scene, 'gm', distRoot);
+  /** The pages with the flat map raised (engine/map3d), at `/3d/` and `/gm/3d/`; a scene of code has none. */
+  const raisedDir = (page) => (kind === '2d' && (dev || existsSync(join(distDir(kind, scene, page, distRoot), 'index.html'))) ? distDir(kind, scene, page, distRoot) : null);
+  /** `rel`: the path under the page's own; without such a page its reader goes to the flat one, `home`. */
+  const serveRaised = (req, res, path, home, page) => {
+    const dir = raisedDir(page);
+    const rel = path.slice(`${home}3d`.length);
+    if (dir === null || rel === '') {
+      res.writeHead(302, { Location: dir === null ? home : `${home}3d/` });
+      return res.end();
+    }
+    const file = rel.slice(1) || 'index.html';
+    if (dev) return serveDev(req, res, path, file === 'index.html' ? page : null);
+    return sendFile(req, res, dir, file, table?.lang());
+  };
   if (!dev && (!existsSync(join(distPlayer, 'index.html')) || !existsSync(join(distGm, 'index.html')))) {
     throw new Error(`Нет сборки сцены «${scene}». Сначала: node tools/build.mjs ${scene}`);
   }
@@ -468,7 +482,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       const dir = pageDir(scene, page, folders);
       let raw = readFileSync(join(ROOT, 'pages', dir, 'index.html'), 'utf8').replace('./main.ts', `/pages/${dir}/main.ts`);
       // the GM page carries the id of the sources it is served from: the sight geometry is taken only from this build
-      if (page === 'gm') raw = withBuildMeta(raw, await sceneBuildId(scene));
+      if (page.startsWith('gm')) raw = withBuildMeta(raw, await sceneBuildId(scene));
       if (page) raw = withLang(raw, table?.lang() ?? 'ru');
       const html = await vite.transformIndexHtml(req.url ?? '/', raw);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
@@ -748,11 +762,13 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
         res.writeHead(302, { Location: '/gm/' });
         return res.end();
       }
+      if (path === '/gm/3d' || path.startsWith('/gm/3d/')) return serveRaised(req, res, path, '/gm/', 'gm3d');
       const rel = path.slice('/gm/'.length) || 'index.html';
       if (dev) return serveDev(req, res, path, rel === 'index.html' ? 'gm' : null);
       return sendFile(req, res, distGm, rel, table?.lang());
     }
 
+    if (path === '/3d' || path.startsWith('/3d/')) return serveRaised(req, res, path, '/', 'player3d');
     if (dev) return serveDev(req, res, path, path === '/' || path === '/index.html' ? 'player' : null);
     return sendFile(req, res, distPlayer, path === '/' ? 'index.html' : path.slice(1), table?.lang());
   });

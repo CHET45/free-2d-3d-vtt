@@ -36,7 +36,7 @@ const STUBS = {
     '/engine2d/zones.ts': nothing('attachZones2d'),
     '/engine2d/abilities.ts': nothing('attachAbilities2d'),
     '/engine2d/fog/sight.ts': nothing('attachSight2d'),
-    '/engine2d/fog/absent.ts': nothing('mountAbsent2d'),
+    '/engine/fog/absent.ts': nothing('mountAbsent'),
     '/engine2d/doors.ts': nothing('attachDoors2d'),
     '/engine2d/sketch.ts': nothing('attachSketch2d'),
     '/engine2d/marks.ts': nothing('createMarks2d', 'mountMarkTool2d'),

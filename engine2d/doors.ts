@@ -3,7 +3,7 @@
 // knows the doors his characters see; what is behind the wall comes with the next view (fog/sight.ts).
 
 import type { DoorView } from '../shared/protocol.ts';
-import { gapTo } from '../shared/walls.ts';
+import { gapTo, openLeaves } from '../shared/walls.ts';
 import type { Table } from '../engine/table/table.ts';
 import { refusalText } from '../engine/table/ui/errors.ts';
 import type { App2d } from './app.ts';
@@ -18,18 +18,6 @@ const PICK_TOUCH_PX = 16;
 const WOOD = '#d79a4e';
 /** A door the GM alone opens. */
 const KEPT = '#b07ad0';
-
-type Bar = Pick<DoorView, 'a' | 'b'>;
-/** A doorway wider than this has two leaves, metres: more than a cell. */
-const TWO_LEAVES = 2.2;
-
-/** The bars of an open door: from its first post, turned a quarter aside; of a wide one a half from each post. */
-export function openLeaves({ a, b }: Bar): Bar[] {
-  const two = Math.hypot(b[0] - a[0], b[1] - a[1]) > TWO_LEAVES;
-  const k = two ? 0.5 : 1;
-  const aside = [-(b[1] - a[1]) * k, (b[0] - a[0]) * k];
-  return (two ? [a, b] : [a]).map((post) => ({ a: post, b: [post[0] + aside[0], post[1] + aside[1]] }));
-}
 
 /**
  * @param covered whether the fog drawn by hand lies over a point of the map

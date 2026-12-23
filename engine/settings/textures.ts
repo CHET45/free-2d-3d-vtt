@@ -83,7 +83,8 @@ function texturesOf(root: THREE.Object3D): Set<THREE.Texture> {
     for (const m of Array.isArray(mat) ? mat : [mat]) {
       for (const v of Object.values(m)) {
         const t = v as THREE.Texture | null;
-        if (!t || t.isTexture !== true) continue;
+        // a picture its owner paints again and again: a halved copy would stay as it was
+        if (!t || t.isTexture !== true || t.userData.live === true) continue;
         const k = t as THREE.Texture & { isRenderTargetTexture?: boolean; isCubeTexture?: boolean; isDepthTexture?: boolean; isVideoTexture?: boolean };
         if (k.isRenderTargetTexture || k.isCubeTexture || k.isDepthTexture || k.isVideoTexture) continue;
         out.add(t);

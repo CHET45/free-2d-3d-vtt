@@ -36,5 +36,5 @@ export const privateDevPath = (path) => {
 export function gmDevPath(path) {
   const p = plain(path);
   const rest = /^\/@(?:fs|id)\//i.test(p) ? p.replace(/^\/@(?:fs|id)/i, '') : p;
-  return /(?:^|\/)(?:pages\/gm(?:2d)?|engine(?:2d)?\/gm|scenes\/[^/]+\/gm)(?:[./]|$)/i.test(rest);
+  return /(?:^|\/)(?:pages\/gm(?:[23]d)?|engine(?:2d)?\/gm|scenes\/[^/]+\/gm)(?:[./]|$)/i.test(rest);
 }

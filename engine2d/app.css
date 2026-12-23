@@ -5,22 +5,6 @@
 #app .map2d canvas.map2d-tools { pointer-events: auto; cursor: grab; }
 #app .map2d canvas.map2d-tools.panning { cursor: grabbing; }
 
-/* A phone keeps the character pill and the tools on separate rows, with every control inside the viewport. */
-@media (max-width: 760px) {
-  .map2d ~ .hud .sh-hud {
-    left: 50%;
-    width: calc(100vw - 20px);
-    box-sizing: border-box;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
-    padding: 8px;
-  }
-  .map2d ~ .hud .sh-vitals { flex: 1 0 100%; justify-content: center; }
-  .map2d ~ .hud .sh-slots, .map2d ~ .hud .sh-sep, .map2d ~ .hud .sh-hz { display: none; }
-  .map2d ~ .hud .sh-buttons { display: flex; flex-wrap: wrap; justify-content: center; }
-}
-
 /* the plate of a figurine on a map: the disc shows its face and colour, so the plate has neither chip nor dot (layer.ts) */
 .tk-row > .tk-dot { display: none; }
 
@@ -31,7 +15,4 @@
 .sketch2d-ink[aria-pressed="true"] { outline: 2px solid var(--tx); outline-offset: -2px; }
 @media (pointer: coarse) { .sketch2d-ink { width: 42px; height: 42px; padding: 8px; } }
 
-/* why a player without a figurine sees a dark map (fog/absent.ts) */
-.absent2d { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; font-size: 14px; text-align: center; }
-.absent2d[hidden] { display: none; }
 .sketch2d-yes { border-color: #b0623f; }

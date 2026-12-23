@@ -108,6 +108,39 @@ describe('walls on the table', () => {
     }
   });
 
+  test('a page that raises the map gets the walls its viewer knows, no more, and a secret door as the wall it is in', async () => {
+    const far: MapWall = { a: [15, 0], b: [15, 10] };
+    const secret = WALLS.map((w) => (w.door === 'mid' ? { ...w, gm: true, secret: true } as MapWall : w));
+    const plain = WALLS.map((w): MapWall => (w.door === 'mid' ? { a: w.a, b: w.b } : w));
+    const parts = async (name: string, walls: MapWall[]) => {
+      const { t } = await open(name, { ...MAP, walls: [...walls, far] });
+      try {
+        const [mio, gm] = [await join(t, 'Мио'), await joinGm(t)];
+        const got = [await mio.request('walls:parts', {}), await gm.request('walls:parts', {})];
+        // the door opened: the wall has a way through, and what is behind it is seen
+        if (walls === secret) {
+          const seen = mio.next('walls');
+          await gm.request('door:set', { id: 'mid', open: true });
+          await seen;
+          got.push(await mio.request('walls:parts', {}));
+        }
+        mio.close();
+        gm.close();
+        return got;
+      } finally {
+        await t.close();
+      }
+    };
+    const [hidden, all, opened] = await parts('walls-parts-secret', secret);
+    const [bare] = await parts('walls-parts-plain', plain);
+    assert.deepEqual(hidden, bare, 'nothing tells a secret door from a wall');
+    assert.deepEqual(hidden, { ok: true, walls: [10, 0, 10, 10], low: [], doors: [0, 1, 1, 1] }, 'and the wall behind is not told');
+    assert.deepEqual(all, { ok: true, walls: [10, 0, 10, 10, 15, 0, 15, 10], low: [], doors: [0, 1, 1, 1] });
+    assert.ok(opened.ok && opened.doors.length === 8 && opened.doors.slice(0, 4).join() === '10,4,10,6');
+    const behind = opened.ok ? opened.walls.slice(8) : [];
+    assert.ok(behind.length === 4 && behind[0] === 15 && behind[1] > 0 && behind[3] < 10, `of the wall behind, what is seen through the door: ${behind.join()}`);
+  });
+
   test('a secret door is a wall for the players until the GM opens it', async () => {
     const { t } = await open('walls-secret', { ...MAP, walls: WALLS.map((w) => (w.door === 'mid' ? { ...w, gm: true, secret: true } : w)) });
     try {

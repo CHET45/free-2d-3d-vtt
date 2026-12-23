@@ -72,6 +72,8 @@ export const WINDOW_EN: Readonly<Record<string, string>> = {
   'Собираю «{0}»: {1}…': 'Building “{0}”: {1}…',
   'страница ведущего': 'the game master’s page',
   'страница игроков': 'the players’ page',
+  'объёмный вид, страница ведущего': 'the 3D view, the game master’s page',
+  'объёмный вид, страница игроков': 'the 3D view, the players’ page',
   'Картинка фишки из tokens/ в сборке игроков: {0}': 'A figure’s picture from tokens/ in the players’ build: {0}',
   'Раскладка мастера в сборке игроков: {0}': 'The game master’s layout in the players’ build: {0}',
   'Заметка мастера из tokens.json в сборке игроков («{0}…»): {1}': 'A note of the game master from tokens.json in the players’ build (“{0}…”): {1}',

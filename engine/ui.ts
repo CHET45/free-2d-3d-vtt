@@ -299,7 +299,8 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   hud.prepend(labelLayer);
   const labels = new Map<string, HTMLElement>();
   for (const p of cfg.places) {
-    const l = el('button', 'label', p.name);
+    // hidden until it has its place on the screen
+    const l = el('button', 'label hidden', p.name);
     l.dataset.place = p.id;
     if (p.gm) l.dataset.gm = '';
     l.tabIndex = -1;

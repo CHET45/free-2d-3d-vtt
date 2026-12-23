@@ -82,6 +82,12 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
   for (const m of markers) group.add(m.object);
 
   const below = (p: THREE.Vector3) => ctx.groundBelow(p);
+  /** One figurine lands in its cell on a map with a grid; a group stands close round the pointer. */
+  const aimed = (x: number, y: number): THREE.Vector3 | null => {
+    const at = ctx.pickGround(x, y);
+    const cell = at && count === 1 ? table.slots.snapSpot?.(req.look ?? null, at.x, at.z) : undefined;
+    return at && cell ? at.setX(cell[0]).setZ(cell[1]) : at;
+  };
   /** Where the mouse is, until the next frame moves the preview there. */
   let pointer: { x: number; y: number } | null = null;
   let hinted = performance.now();
@@ -105,7 +111,7 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
       if (!pointer) return false;
       const at = pointer;
       pointer = null;
-      layout(ctx.pickGround(at.x, at.y));
+      layout(aimed(at.x, at.y));
       // ghosts turn to the camera only on drawn frames
       return true;
     },
@@ -120,7 +126,7 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
       return { tip: req.title, cursor: 'crosshair' };
     },
     click(p) {
-      const centre = ctx.pickGround(p.x, p.y);
+      const centre = aimed(p.x, p.y);
       if (!centre) {
         ctx.ui.flashHint(NO_GROUND);
         return true;

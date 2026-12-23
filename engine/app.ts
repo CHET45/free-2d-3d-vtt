@@ -4,6 +4,7 @@ import './shell/shell.css';
 import { CEILING_LAYER, attachCeilings, standableTop } from './ceiling.ts';
 import { createMaterials, type Materials } from './core/materials';
 import { setMaxAnisotropy } from './core/textures';
+import { watchDpr } from './dpr.ts';
 import { bindHome } from './home-key.ts';
 import { watchContextLoss } from './context-loss.ts';
 import { createInput, type Input, type InputMode } from './input.ts';
@@ -21,7 +22,7 @@ import { setupCamera, type CameraRig, type CameraView } from './world/camera';
 import { isDouble } from './world/camera-aim.ts';
 import { surfacePick } from './world/surface-pick.ts';
 import { createLights, presetSky, type SceneLights } from './world/lights';
-import { createSunShadows } from './world/sun-shadows.ts';
+import { createSunShadows, type SunShadows } from './world/sun-shadows.ts';
 import { createQualityApplier } from './settings/apply.ts';
 import { applyTextureDetail, watchTextures } from './settings/textures.ts';
 import { createQualityControl, type QualityControl } from './settings/control.ts';
@@ -66,6 +67,8 @@ export interface AppContext {
   /** Only the view changed (camera, labels, an overlay): redraw over the cached shadow map. */
   redraw(): void;
   place(id: string): Place | undefined;
+  /** Hides the places the function names, their labels and their rows of the scene menu (the fog of a raised map); null: none. */
+  veilPlaces(fn: ((p: Place) => boolean) | null): void;
   focusPlace(place: Place | null, fly?: boolean): void;
   /** Re-render the caption of the focused place, e.g. after `describe` changes its answer. */
   refreshCaption(): void;
@@ -74,6 +77,8 @@ export interface AppContext {
   showLevel(id: string): void;
   /** Whether something standing at height `y` (world) is visible right now. */
   shownAt(y: number): boolean;
+  /** Whether a surface shown now is right under a point: the top steps of a stair to a hidden level are. */
+  footing(p: THREE.Vector3): boolean;
   /** Same as the action's button in the scene menu. */
   playAction(id: string): void;
   /** World point on the nearest visible surface under a screen position (walls count). */
@@ -94,8 +99,6 @@ export interface AppContext {
   spawnPoint(): THREE.Vector3;
   /** Make every level up to height `y` visible. */
   showLevelAt(y: number): void;
-  /** Width a tall side panel covers; the camera centres the scene in the rest. 0 removes the entry. */
-  setInset(side: 'left' | 'right', key: string, px: number): void;
   /** Device traits decided at start. */
   /**
    * `software`: the browser draws without the video card (settings/software.ts); such a device is also `weak`.
@@ -287,10 +290,21 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   let piecesChanged = () => {};
   const pieces = createScenePieces(built, { changed: () => piecesChanged() });
   const shadowCenter = def.shadow?.center ? new THREE.Vector3(...def.shadow.center) : built.origin.clone();
-  const lights = createLights(scene, renderer, def.lighting, def.shadow?.radius ?? 30, shadowCenter);
-  // the sun's two maps: the scene's casters are what is built now; the table's figurines and objects come later
-  const sunShadows = createSunShadows(renderer, scene, lights.sun, builtBounds(built, def));
-  sunShadows.markScene(scene);
+  let lights: SceneLights;
+  let sunShadows: SunShadows;
+  try {
+    lights = createLights(scene, renderer, def.lighting, def.shadow?.radius ?? 30, shadowCenter);
+    // the sun's two maps: the scene's casters are what is built now; the table's figurines and objects come later
+    sunShadows = createSunShadows(renderer, scene, lights.sun, builtBounds(built, def));
+    sunShadows.markScene(scene);
+  } catch (err) {
+    // both change three.js's own shaders and refuse a version whose text is another
+    console.error(err);
+    renderer.domElement.remove();
+    renderer.dispose();
+    showFatal(root, t('Не удалось включить свет сцены'), t('Похоже, установлена другая версия three.js. Запустите npm ci в папке стола и соберите его заново.'));
+    return;
+  }
 
   const bounds = def.bounds
     ? new THREE.Box3(new THREE.Vector3(...def.bounds.min), new THREE.Vector3(...def.bounds.max))
@@ -386,22 +400,17 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     }
     return true;
   };
-  const placeShown = (p: Place) => levelShown(levelIndex(p.level));
+  let veiled: ((p: Place) => boolean) | null = null;
+  const placeShown = (p: Place) => levelShown(levelIndex(p.level)) && veiled?.(p) !== true;
 
   let closeTimer = 0;
+  // a flight the hand broke off may have left the camera inside: the walls it was to close behind itself stay open
+  rig.controls.addEventListener('start', () => window.clearTimeout(closeTimer));
   const actionBusy = new Set<ActionDef>();
 
   // ── Render on demand (loop.ts); the parts run only from the first frame on, when everything below exists ──
   const loop = createLoop({
-    camera: (dt) => {
-      let moving = rig.update(dt);
-      if (shift !== shiftWanted) {
-        shift = shiftWanted;
-        rig.setShift(shift);
-        moving = true;
-      }
-      return moving;
-    },
+    camera: (dt) => rig.update(dt),
     actions: (dt) => {
       const playing = actionBusy.size > 0;
       // a Set may lose the entry being visited: no copy per frame
@@ -439,7 +448,9 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   // The graphics settings: the renderer and the scene here; the figurines, objects, zones and effects follow the
   // switches `quality` and `motion`, and the fx host reads the settings themselves
   const applySettings = createQualityApplier({ renderer, lights, scene, extraLights: built.extraLights, dpr: () => window.devicePixelRatio, maxAnisotropy });
+  let dprNow = window.devicePixelRatio;
   const applyQuality = (s: QualitySettings) => {
+    dprNow = window.devicePixelRatio;
     // `s` is in force, the governor's lowering included: the canvas resolution, shadows, particles and decor follow it;
     // the textures and distances keep the choice's detail, so the governor's steps never upload a texture again
     const chosen = quality.chosen();
@@ -459,19 +470,6 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   const applyCutaway = () => {
     built.roof.visible = !state.cutaway;
     markDirty();
-  };
-
-  // ── Insets: tall side panels the camera centres the scene beside ──────────
-  // Declared before the UI. The right dock reports none: it lies over the scene and never moves the camera
-  const insets = { left: new Map<string, number>(), right: new Map<string, number>() };
-  let shift = 0;
-  let shiftWanted = 0;
-  const setInset = (side: 'left' | 'right', key: string, px: number): void => {
-    if (px > 0) insets[side].set(key, px);
-    else insets[side].delete(key);
-    const widest = (entries: Map<string, number>) => Math.max(0, ...entries.values());
-    // A narrow screen has no room to centre beside a panel: the panel covers the scene there
-    shiftWanted = root.clientWidth > 760 ? THREE.MathUtils.clamp((widest(insets.left) - widest(insets.right)) / 2, -240, 240) : 0;
   };
 
   const ui = setupUI(root, {
@@ -704,6 +702,12 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && facesUp(h));
     return hit ? hit.point.clone() : null;
   };
+  const footing = (p: THREE.Vector3): boolean => {
+    rayLayers();
+    raycaster.set(above.set(p.x, p.y + 0.3, p.z), straightDown);
+    const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && facesUp(h) && standing(h.object));
+    return hit !== undefined && Math.abs(hit.point.y - p.y) < 0.3;
+  };
   // The floor the camera rides above: a hidden level does not count, the camera passes where nothing is drawn, and
   // through a ceiling, which shows only from below
   rig.setFloor((x, z, fromY) => {
@@ -828,12 +832,15 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   const resize = () => {
     const w = root.clientWidth;
     const h = root.clientHeight;
+    // the browser's zoom or another monitor: another number of pixels to a CSS pixel
+    if (window.devicePixelRatio !== dprNow) applyQuality(quality.get());
     renderer.setSize(w, h, false);
     rig.resize(w, h);
     loop.redraw();
   };
   new ResizeObserver(resize).observe(root);
   resize();
+  watchDpr(resize);
   rig.flyTo(rig.fit(toView(startView)), true);
 
   // the loop stops at once; when the browser gives the context back the page loads again (the table is on the server)
@@ -920,11 +927,20 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     markShadows: loop.markShadows,
     redraw: loop.redraw,
     place: (id) => placesById.get(id),
+    veilPlaces(fn) {
+      veiled = fn;
+      ui.hidePlaces(fn === null ? null : (id) => {
+        const p = placesById.get(id);
+        return p !== undefined && fn(p);
+      });
+      loop.redraw();
+    },
     focusPlace,
     refreshCaption: () => ui.setPlace(focused, focused ? opts.describe?.(focused) : null),
     setToggle,
     showLevel,
     shownAt,
+    footing,
     playAction,
     pickPoint,
     onToggle: (fn) => {
@@ -940,7 +956,6 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     groundBelow,
     spawnPoint: () => spawn.clone(),
     showLevelAt,
-    setInset,
     device: { coarse, reducedMotion, weak: weakDevice, software: softwareDevice, renderer: gl.renderer },
     lights,
     quality,

@@ -9,7 +9,7 @@ test('private campaign/checkpoint and backend paths are denied through direct an
 
 test('a GM source is known through the direct route and through Vite /@fs/ and /@id/, whatever the case, slashes or dot segments', async () => {
   for (const request of [
-    '/pages/gm/main.ts', '/pages/gm2d/main.ts', '/engine2d/gm/net.ts', '/@fs/C:/project/pages/GM2D/index.html', '/engine/gm/net.ts', '/scenes/example/gm.ts', '/scenes/example/gm/cards.ts', '/ENGINE/GM/net.ts',
+    '/pages/gm/main.ts', '/pages/gm2d/main.ts', '/pages/gm3d/main.ts', '/engine2d/gm/net.ts', '/@fs/C:/project/pages/GM2D/index.html', '/engine/gm/net.ts', '/scenes/example/gm.ts', '/scenes/example/gm/cards.ts', '/ENGINE/GM/net.ts',
     '/@fs/C:/project/scenes/example/gm.ts', '/@fs/D:/games & tables/my table/x/engine/gm/net.ts', String.raw`/@fs/C:\project\engine\gm\net.ts`,
     '/@FS/c:/Project/Scenes/Example/GM.ts', '/@fs/C:/project/engine/table/../gm/net.ts', '/@fs//C:/project//pages/gm/main.ts',
     '/@id/C:/project/scenes/example/gm.ts', '/engine/table/../gm/net.ts', '/@fs/srv/p/engine/gm',

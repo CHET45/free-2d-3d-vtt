@@ -101,6 +101,8 @@ export interface TableSlots {
   lookEditor?: (host: HTMLElement, o: LookEditorOptions) => LookEditorHandle;
   /** A preview object for the place mode instead of the flat ring: an object of the client's scene (3D: a THREE.Object3D). */
   placeGhost?: (look: Look) => { object: unknown; dispose(): void };
+  /** Where a figurine put on a spot of the floor lands, by its look: the middle of its cells on a map with a grid. Absent: right there. */
+  snapSpot?(look: Look | null, x: number, z: number): [number, number];
   /** Aiming and casting. */
   aim?: AimController;
   /** One line about range and area for the ability card. */

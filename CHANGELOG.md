@@ -6,6 +6,14 @@ The version stands in the menu «⋯» of the table, in the line “Source code�
 While the version begins with 0, the files of a campaign may change their form between versions. The server says which
 files it could not read, and `node tools/campaign.mjs migrate` rewrites the old ones, with a copy beside.
 
+## Next
+
+- A flat map in 3D: “3D view” in the menu “⋯” lays the map on a floor and raises its walls and doors. The fog, the figures
+  and the rules are the same, so at one table some may look from above and others in 3D.
+- 3D: what carried its shadow along or lost it, marks and “Look here” on a hidden floor, figures on the top steps of a
+  stair, and a blurred picture after the browser's zoom changed are put right; three.js is pinned to the version the table is checked with.
+- A phone in 3D: the panel fits the screen; before, its last buttons, the menu among them, stood outside it.
+
 ## 0.2.0
 
 - The game master's console speaks English, all of it: every section, the map editor, the editor of abilities, the replay

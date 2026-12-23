@@ -36,6 +36,7 @@ link through the internet.
   with pictures on it; no code and no restart.
 - **Walls and doors.** A player sees what their character sees, and the server does not send the rest. A room is two clicks;
   a Dungeondraft map (`.dd2vtt`) brings its walls along.
+- **The same map in 3D.** One row of the menu stands the walls and doors of a flat map up; each player looks as they like.
 - **One table for everybody.** Figurines, sheets, dice, a journal and chat, marks and a ruler.
 - **Abilities with animation.** Each is a JSON file: a card and a timeline of effect blocks, aimed on the map.
 - **A fight by rounds.** Lasting effects and conditions count down by themselves; players act in any order, or by
@@ -48,6 +49,8 @@ link through the internet.
 - **A replay** of a recorded evening, seen through the eyes of any player.
 
 ![A flat map as a player sees it: the crypt opens room by room, and behind a secret door lies the hoard](docs/images/crypt-walk.webp)
+
+![The same map in “3D view”: the walls stand up, the fog stays](docs/images/crypt-3d.webp)
 
 ## What to know before you start
 

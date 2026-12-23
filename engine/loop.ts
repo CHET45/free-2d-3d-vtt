@@ -54,7 +54,7 @@ export type TickerMode = 'run' | 'slow' | 'lazy' | 'rest';
 export const SLOW_HZ = 8;
 
 export interface LoopParts {
-  /** Camera damping, flights and the inset shift; true while the camera moves. */
+  /** Camera damping, and flights; true while the camera moves. */
   camera(dt: number): boolean;
   /** Scene actions; true while one was playing at the start of the frame. */
   actions(dt: number): boolean;

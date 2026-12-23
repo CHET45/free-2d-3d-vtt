@@ -6,6 +6,7 @@ import '../engine/style.css';
 import '../engine/shell/shell.css';
 import './app.css';
 import { bindHome } from '../engine/home-key.ts';
+import { watchDpr } from '../engine/dpr.ts';
 import type { InputMode } from '../engine/input-core.ts';
 import { createInput, type Input } from '../engine/input.ts';
 import { createLoadingCore } from '../engine/loading/core.ts';
@@ -621,15 +622,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
 
   new ResizeObserver(resize).observe(root);
   resize();
-  // another monitor or the browser's zoom changes the pixels per CSS pixel without a resize
-  const watchDpr = (): void => {
-    const q = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
-    q.addEventListener('change', () => {
-      resize();
-      watchDpr();
-    }, { once: true });
-  };
-  watchDpr();
+  watchDpr(resize);
   // the GM's console opens on the right: a view of the whole map makes room for it
   dockWidth = () => ui.shell.dock.width();
   ui.shell.onChange(() => {

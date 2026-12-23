@@ -811,6 +811,11 @@ export interface Requests {
   /** GM only: `WallsView` of this page shows what the characters of that player see; null: of all the players together. */
   'walls:as':       { req: { name: string | null };                                  res: {} };
   /**
+   * The walls of the 2D map this viewer knows, for a page that raises them (engine/map3d); a page asks anew after each
+   * event `walls` and `mask`. A player gets the pieces his characters saw, and no word of a closed secret door.
+   */
+  'walls:parts':    { req: {};                                                       res: KnownWalls };
+  /**
    * The pencil on a 2D map (shared/sketch.ts): one line more, a colour of INKS and its points in metres. A player while
    * the GM lets the players draw (`Policy.playerDraw`). Refused 'limit' past SKETCH. Every screen, this one too, gets the
    * event `sketch` first.
@@ -946,6 +951,15 @@ export interface WallsView {
   doors: DoorView[];
   /** A player without a figurine on the map may put his own down: the map has a point where they come in. */
   enter?: true;
+}
+
+/** The walls a viewer knows, metres: four numbers a piece, `x, z` of one end and of the other. */
+export interface KnownWalls {
+  walls: number[];
+  /** Those one sees over. */
+  low: number[];
+  /** The ways through: of a door that is out of sight nobody says how it stands now. */
+  doors: number[];
 }
 
 /**

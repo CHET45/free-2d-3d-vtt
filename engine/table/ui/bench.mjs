@@ -123,7 +123,7 @@ export function fakeApp() {
   const hud = document.createElement('div');
   hud.className = 'hud';
   document.body.appendChild(hud);
-  const app = { keys: [], insets: [], flights: [], refloors: [], levels: [], hints: [], toggles: [], helps: 0, spawn: [1, 0, 2], ground: 0.25, locked: false, probe: { holds: 0, released: 0 } };
+  const app = { keys: [], flights: [], refloors: [], levels: [], hints: [], toggles: [], helps: 0, spawn: [1, 0, 2], ground: 0.25, locked: false, probe: { holds: 0, released: 0 } };
   const toggleListeners = [];
   app.ctx = {
     root: document.body,
@@ -153,7 +153,6 @@ export function fakeApp() {
     spawnPoint: () => new THREE.Vector3(...app.spawn),
     groundBelow: (p) => (app.ground === null ? null : new THREE.Vector3(p.x, app.ground, p.z)),
     showLevelAt: (y) => app.levels.push(y),
-    setInset: (side, key, px) => app.insets.push([side, key, px]),
     rig: {
       isLocked: () => app.locked,
       camera: { position: new THREE.Vector3(0, 10, 10) },

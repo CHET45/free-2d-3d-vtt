@@ -14,6 +14,8 @@ import type { ObjectsOptions } from './types.ts';
 export interface WreckLayer {
   sync(): void;
   tick(dt: number, time: number): boolean;
+  /** A level was shown or hidden: the pieces lying on it go with it. */
+  refreshVisibility(): void;
   pick(ray: THREE.Ray): Id | null;
   /** The resting pieces inside a box; `hidden` false: none of the rubble of hidden objects. */
   near(box: THREE.Box3, o: { hidden: boolean }): Array<{ id: Id; i: number; piece: Piece }>;
@@ -190,6 +192,10 @@ export function createWreckLayer(table: Table, o: ObjectsOptions): WreckLayer {
         flying = true;
       }
       return flying;
+    },
+    refreshVisibility() {
+      const t = now();
+      for (const d of drawn.values()) place(d, t);
     },
     pick(ray) {
       raycaster.ray.copy(ray);

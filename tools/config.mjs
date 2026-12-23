@@ -42,17 +42,24 @@ export function listScenes(scenes = sceneFolders()) {
   return [...new Set(names)].filter((name) => !name.startsWith('_') && sceneKind(name, scenes) !== null).sort();
 }
 
-/** The folder of a page's sources for a scene: `pages/player` and `pages/gm`, or `pages/player2d` and `pages/gm2d`. */
+/** A page that raises a flat map (engine/map3d): the 3D engine on the map of a 2D scene. */
+const raised = (page) => page?.endsWith('3d') === true;
+
+/** The pages of a scene: a flat one has a second pair, its map raised, at `/3d/` and `/gm/3d/`. */
+export const pagesOf = (kind) => (kind === '2d' ? ['player', 'gm', 'player3d', 'gm3d'] : ['player', 'gm']);
+
+/** The folder of a page's sources for a scene: `pages/player` and `pages/gm`, or `pages/player2d` and `pages/gm2d`; a raised page's is its name. */
 export function pageDir(name, page, scenes = sceneFolders()) {
-  return sceneKind(name, scenes) === '2d' ? `${page}2d` : page;
+  return sceneKind(name, scenes) === '2d' && !raised(page) ? `${page}2d` : page;
 }
 
 /**
  * The folder of a built page. A 3D scene is code and has a build of its own; every 2D scene is played by one build,
- * its map comes from the server as data (server/scene-data.ts).
+ * its map comes from the server as data (server/scene-data.ts), and by another with the map raised.
  */
 export function distDir(kind, name, page, dist = join(ROOT, 'dist')) {
-  return join(dist, kind === '2d' ? '_2d' : name, page);
+  if (kind !== '2d') return join(dist, name, page);
+  return raised(page) ? join(dist, '_3d', page.slice(0, -2)) : join(dist, '_2d', page);
 }
 
 export function sceneDir(name, scenes = sceneFolders()) {
@@ -142,9 +149,9 @@ export function viteConfig(name, { page, dev = false, build = '', plugins = [] }
     base: dev ? '/' : './',
     logLevel: dev ? 'info' : 'warn',
     clearScreen: false,
-    // a 2D page learns its scene from the server
     define: {
-      ...(kind === '2d' ? {} : { __SCENE_ID__: JSON.stringify(name) }),
+      // a page of a 2D scene learns its scene from the server (engine/net/scene-data.ts)
+      __SCENE_ID__: kind === '2d' ? 'globalThis.__sceneId' : JSON.stringify(name),
       __TABLE_VERSION__: JSON.stringify(`${VERSION} · ${dev ? 'dev' : build.slice(0, 7)}`),
     },
     plugins: [...(kind === '2d' ? [] : [scenePlugin(name)]), bootLoaderPlugin(), ...plugins],
@@ -152,8 +159,8 @@ export function viteConfig(name, { page, dev = false, build = '', plugins = [] }
     server: { fs: { allow: [ROOT] }, watch: { ignored: ['**/campaign/**', '**/server/state/**'] } },
     // Pre-bundled at start: found on first use, lit-html would make the dev server reload the page
     optimizeDeps: {
-      // the dev server serves these two pages; the workshop's virtual @workshop/rigs would fail the scan and skip it all
-      ...(dev ? { entries: [`pages/${pageDir(name, 'player')}/index.html`, `pages/${pageDir(name, 'gm')}/index.html`] } : {}),
+      // the dev server serves these pages; the workshop's virtual @workshop/rigs would fail the scan and skip it all
+      ...(dev ? { entries: pagesOf(kind).map((p) => `pages/${pageDir(name, p)}/index.html`) } : {}),
       include: ['lit-html', 'lit-html/directive.js', 'lit-html/directives/repeat.js', 'lit-html/directives/class-map.js', 'lit-html/directives/ref.js'],
     },
     build: {

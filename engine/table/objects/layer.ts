@@ -941,6 +941,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     for (const [level, g] of loose) g.visible = ctx.shownAt(floorOf(level) - LEVEL_REACH);
     for (const d of drawn.values()) if (d.alone) d.alone.visible = d.walk || ctx.shownAt(shownPose(d).p[1]);
     for (const m of marks.values()) m.mesh.visible = ctx.shownAt(m.mesh.userData.markY as number);
+    parts.wreck?.refreshVisibility();
     ctx.markDirty();
   };
 
@@ -976,6 +977,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       const box = boxOf(v.id);
       if (box === null || box.isEmpty()) continue;
       const center = box.getCenter(new THREE.Vector3());
+      if (!ctx.shownAt(center.y)) continue;
       const radius = Math.max(0.2, box.getSize(new THREE.Vector3()).length() / 2);
       const projected = center.clone().project(ctx.rig.camera);
       if (projected.z < -1 || projected.z > 1) continue;
@@ -1247,6 +1249,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     },
     tokensMoved(ids) {
       refreshRiders();
+      let carried = false;
       for (const v of store.objects()) {
         if (v.view === 'absent' || v.carrier === undefined) continue;
         if (ids !== undefined && !ids.some((id) => carriedBy(carry.read, v.carrier, id))) continue;
@@ -1254,9 +1257,11 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
         if (d) {
           track(v.id, d.shown ? d.view : null);
           place(d);
+          carried = true;
         } else if (pieceStates.has(v.id)) syncPiece(v);
       }
-      ctx.markDirty();
+      // the figurine itself is marked by its own layer; a carried thing casts into the moving map alone
+      if (carried) ctx.markShadows();
     },
     tokenSelected() {
       if (store.selection() !== null && selected !== null) {

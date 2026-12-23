@@ -7,15 +7,16 @@
 // the server show over it as drafts until their change comes back. What walls hide (sight.ts) lies under it: the labels of the
 // places and, with «Глазами игрока», the plates of the figurines go with both.
 
-import { maskActive, maskTester } from '../../shared/mask.ts';
-import type { MaskAction, MaskChange, MaskState } from '../../shared/mask.ts';
+import { maskActive } from '../../shared/mask.ts';
+import type { MaskAction } from '../../shared/mask.ts';
 import type { Id } from '../../shared/model.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import type { TokenLayer2d } from '../tokens/layer.ts';
-import { FOG_COLOR } from './color.ts';
-import { createMaskMirror, type MaskMirror } from './mirror.ts';
-import { cacheScale, paintAction, paintMask, repaintPlan } from './paint.ts';
+import { FOG_COLOR } from '../../engine/fog/color.ts';
+import { keepMask } from '../../engine/fog/mask.ts';
+import type { MaskMirror } from '../../engine/fog/mirror.ts';
+import { cacheScale, paintAction, paintMask, repaintPlan } from '../../engine/fog/paint.ts';
 import type { Sight2d } from './sight.ts';
 
 /** The GM's fog over the map: the map shows through it, in a cold tint that reads apart from the map's own shadows. */
@@ -23,8 +24,6 @@ export const GM_OPACITY = 0.6;
 export const GM_TINT = 'rgb(64, 78, 104)';
 /** A mask of at most this many actions is drawn as shapes when zoomed in past the cached picture. */
 const CRISP_ACTIONS = 160;
-/** A missed change asks for a new snapshot at most this often, ms. */
-const RESYNC_MS = 4_000;
 /** The light round a player's own figurine: from this share of its disc's radius, soft out to the second. */
 const LIGHT = [1.05, 1.9] as const;
 
@@ -71,13 +70,19 @@ export interface Fog2d {
 export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sight: Sight2d; resync(): void }): Fog2d {
   const { ctx, store } = table;
   const gm = table.role === 'gm';
-  const mirror = createMaskMirror();
   const drafts = new Map<string, MaskAction>();
   const listeners = new Set<(opId?: string) => void>();
   const { w, h } = ctx.size;
   let eyes = false;
   let live = true;
-  let resyncAt = -Infinity;
+
+  const { mirror, closed, dispose: dropMask } = keepMask(table, {
+    changed(opId) {
+      if (opId !== undefined) drafts.delete(opId);
+      changed(opId);
+    },
+    resync: o.resync,
+  });
 
   // The GM's half-seen fog is composed at full strength on a screen-sized canvas first (a draft over the mask must not
   // double its darkness) and laid on the layer at GM_OPACITY. Not by the layer's CSS opacity: a browser drawing without
@@ -197,11 +202,6 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   });
 
   // with «Глазами игрока» the plates of the figurines under the fog go too (they are HTML, over every canvas)
-  let tester: { version: number; closed: (x: number, z: number) => boolean } | null = null;
-  const closed = (x: number, z: number): boolean => {
-    if (!tester || tester.version !== mirror.version()) tester = { version: mirror.version(), closed: maskTester(mirror.mask()) };
-    return tester.closed(x, z);
-  };
   const veiled = (_id: Id, x: number, z: number): boolean => !ctx.editing() && (closed(x, z) || o.sight.dark(x, z));
   const veil = (): void => tokens.hidePlates(gm && eyes ? veiled : null);
   // a place's label over solid fog would tell what lies under it: a player's page (and «Глазами игрока») hides it
@@ -218,27 +218,6 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   const offSight = o.sight.onChange(() => {
     if (gm && eyes) ctx.markDirty('tokens');
     veilPlaces();
-  });
-
-  store.wire.on('snapshot', (s: { mask?: MaskState }) => {
-    if (!live) return;
-    mirror.snapshot(s?.mask);
-    changed();
-  });
-  store.wire.on('mask', (c: MaskChange) => {
-    if (!live || typeof c?.rev !== 'number' || typeof c.op !== 'object' || c.op === null) return;
-    const r = mirror.change(c);
-    if (r === 'applied') {
-      if (typeof c.opId === 'string') drafts.delete(c.opId);
-      changed(c.opId);
-    } else if (r === 'gap') {
-      // a change was missed: this copy is not the server's any more, and only a snapshot tells it whole
-      const now = performance.now();
-      if (now - resyncAt < RESYNC_MS) return;
-      resyncAt = now;
-      console.warn('fog: a change of the mask was missed, asking for a snapshot', mirror.rev(), c.rev);
-      o.resync();
-    }
   });
 
   // a player's light follows his figurines: drawn again when one of them moved since
@@ -270,6 +249,7 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
     dispose() {
       if (!live) return;
       live = false;
+      dropMask();
       offDraw();
       offTokens();
       offSight();

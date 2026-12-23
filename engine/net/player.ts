@@ -4,7 +4,7 @@ import type { SceneDef } from '../scene.ts';
 import { attachDice } from '../dice/attach.ts';
 import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
-import { stage3d } from '../table/stage3d.ts';
+import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
 import { attachTurns } from '../table/turns.ts';
@@ -78,8 +78,13 @@ function frame(ctx: AppContext, r: RevealPayload): void {
   ctx.ui.setView(null);
 }
 
+export interface PlayerPage {
+  /** What a page adds to the table once its layers are there (engine/map3d); `resync` asks the server for a new snapshot. */
+  extend?(table: Table3D, resync: () => void): void;
+}
+
 /** Everything up to the name runs at once, so that nothing the server sends after the connect can be missed. */
-async function join(ctx: AppContext, namePromise: Promise<string>, key: string | null): Promise<void> {
+async function join(ctx: AppContext, namePromise: Promise<string>, key: string | null, o: PlayerPage): Promise<void> {
   // the toasts over the bottom panel
   const toast = createToasts(ctx.ui.shell.hud.above);
 
@@ -96,6 +101,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
     pattern: (name) => abilities.fx.prims.pattern(name),
     sound: (name) => abilities.fx.audio.play(name),
   });
+  o.extend?.(table, () => void socket.disconnect().connect());
   socket.on('connect', () => void clock.measure());
   const { store } = table;
 
@@ -201,10 +207,12 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   socket.on('propGone', dropProp);
   socket.on('mark', (m) => {
     marks.show(m);
+    if (m.look) ctx.showLevelAt(m.p[1]);
     if (m.look) lookAtPoint(ctx, new THREE.Vector3(...m.p));
   });
   socket.on('look', (v) => {
     ctx.focusPlace(null);
+    ctx.showLevelAt(v.target[1]);
     ctx.rig.flyTo({ position: new THREE.Vector3(...v.position), target: new THREE.Vector3(...v.target) }, false, true);
     ctx.ui.setView(null);
   });
@@ -217,11 +225,11 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
 }
 
 /** The players' page: the scene plus the link to the game-night server. */
-export function startPlayer(scene: SceneDef): void {
+export function startPlayer(scene: SceneDef, o: PlayerPage = {}): void {
   // Ask for the name while the scene is still building; a page with a personal link is named by the server, never asked
   const key = pageKey();
   const namePromise = pageName(key);
   // Let the loading veil paint before the heavy procedural build starts
   const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: !soundWasOff() }];
-  setTimeout(() => startApp(scene, { extend: (ctx) => void join(ctx, namePromise, key), toggles }), 40);
+  setTimeout(() => startApp(scene, { extend: (ctx) => void join(ctx, namePromise, key, o), toggles }), 40);
 }

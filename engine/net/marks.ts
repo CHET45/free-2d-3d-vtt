@@ -55,14 +55,11 @@ export function createMarks(ctx: AppContext): Marks {
   const ringGeo = new THREE.RingGeometry(0.42, 0.5, 48).rotateX(-Math.PI / 2);
   const beamGeo = new THREE.CylinderGeometry(0.025, 0.025, 2.4, 8, 1, true).translate(0, 1.2, 0);
   const gemGeo = new THREE.OctahedronGeometry(0.14);
-  let last = performance.now();
-  let running = false;
+  /** The frame hook, only while a mark is shown. */
+  let stop: (() => void) | null = null;
 
   const fade = (o: THREE.Mesh | THREE.Sprite, a: number) => ((o.material as THREE.Material).opacity = a);
-  const loop = () => {
-    const now = performance.now();
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
+  const tick = (dt: number): boolean => {
     for (let i = live.length - 1; i >= 0; i--) {
       const m = live[i];
       m.t += dt;
@@ -92,9 +89,11 @@ export function createMarks(ctx: AppContext): Marks {
       fade(m.gem, out);
       m.group.children.forEach((o) => o instanceof THREE.Sprite && fade(o, out));
     }
-    ctx.markDirty();
-    if (live.length) requestAnimationFrame(loop);
-    else running = false;
+    if (live.length === 0) {
+      stop?.();
+      stop = null;
+    }
+    return true;
   };
 
   return {
@@ -126,11 +125,8 @@ export function createMarks(ctx: AppContext): Marks {
       for (const m of live) if (m.group.userData.who === (mark.gm ? '#gm' : mark.name)) m.t = Math.max(m.t, LIFE - 0.4);
       group.userData.who = mark.gm ? '#gm' : mark.name;
       live.push({ group, rings, beam, gem, t: 0 });
-      if (!running) {
-        running = true;
-        last = performance.now();
-        requestAnimationFrame(loop);
-      }
+      // a mark casts nothing
+      stop ??= ctx.addFrame({ tick, shadows: false });
     },
   };
 }

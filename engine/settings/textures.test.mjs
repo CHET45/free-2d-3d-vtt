@@ -60,6 +60,13 @@ test('half resolution shrinks big drawable images only, and the way back gives t
   assert.equal(t.wall.anisotropy, 8);
 });
 
+test('a picture painted again and again keeps its size: a halved copy would show what it was', () => {
+  const t = scene();
+  t.wall.userData.live = true;
+  applyTextureDetail(t.s, { scale: 0.5, anisotropy: 1, half: true }, host);
+  assert.equal(t.wall.image, t.big);
+});
+
 test('render targets and environment maps are left alone', () => {
   const s = new THREE.Scene();
   const rt = new THREE.WebGLRenderTarget(512, 512);
