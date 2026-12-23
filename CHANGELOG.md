@@ -6,6 +6,13 @@ The version stands in the menu «⋯» of the table, in the line «Исходн�
 While the version begins with 0, the files of a campaign may change their form between versions. The server says which
 files it could not read, and `node tools/campaign.mjs migrate` rewrites the old ones, with a copy beside.
 
+## Next
+
+- One folder for everything of yours: `start.cmd --data D:\my-table` keeps the campaign, the scenes made in the browser and
+  the game master's key outside the project. Without it nothing moves.
+- [Docker](docs/en/docker.md): `docker compose up -d`.
+- Without a terminal the start asks no question and takes the scene played last.
+
 ## 0.1.0
 
 The first public version.

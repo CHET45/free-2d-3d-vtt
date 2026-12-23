@@ -2,7 +2,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, SCENES } from './paths.mjs';
+import { ROOT, SCENES, sceneFolders } from './paths.mjs';
 import { bootLoaderPlugin } from './boot-loader.mjs';
 import { sceneKindOf } from './zones.mjs';
 
@@ -12,23 +12,37 @@ export const TEMPLATE = '_template';
 export const slash = (p) => p.replace(/\\/g, '/');
 
 /**
- * The kind of a scene folder: '3d' when it holds a scene.ts (code that builds the geometry), '2d' when it holds a
- * map.json (a picture with its width and grid, played by the 2D client: plan v2 of the 2D engine), else null. The rule
- * is tools/zones.mjs `sceneKindOf`, which the border of the zones asks too.
+ * The folder a scene lies in and its kind; null when there is no such scene. The kind: '3d' when the scene holds a
+ * scene.ts (code that builds the geometry), '2d' when it holds a map.json (a picture with its width and grid, played by
+ * the 2D client: plan v2 of the 2D engine); the rule is tools/zones.mjs `sceneKindOf`, which the border of the zones
+ * asks too. `scenes`: a folder, or several (tools/paths.mjs `sceneFolders`), of which only the last, the project's, may
+ * hold 3D scenes: their code is built with the project.
  */
-export function sceneKind(name, scenes = SCENES) {
-  return sceneKindOf(join(scenes, name));
+export function findScene(name, scenes = sceneFolders()) {
+  const all = [scenes].flat();
+  for (const folder of all) {
+    const kind = sceneKindOf(join(folder, name));
+    if (kind !== null && (kind === '2d' || folder === all.at(-1))) return { folder, kind };
+  }
+  return null;
+}
+
+export const sceneKind = (name, scenes = sceneFolders()) => findScene(name, scenes)?.kind ?? null;
+
+/** Why a scene of this name cannot be opened: two folders hold one, and neither may stand in for the other; else null. */
+export function sceneClash(name, scenes = sceneFolders()) {
+  const found = [scenes].flat().filter((folder) => sceneKind(name, folder) !== null);
+  return found.length < 2 ? null : `Сцена «${name}» есть в двух папках: ${found.map((f) => join(f, name)).join(' и ')}. Переименуйте одну из них.`;
 }
 
 /** Scene folders that hold a scene.ts or a map.json; folders starting with "_" are templates. */
-export function listScenes(scenes = SCENES) {
-  return readdirSync(scenes)
-    .filter((name) => !name.startsWith('_') && sceneKind(name, scenes) !== null)
-    .sort();
+export function listScenes(scenes = sceneFolders()) {
+  const names = [scenes].flat().flatMap((folder) => (existsSync(folder) ? readdirSync(folder) : []));
+  return [...new Set(names)].filter((name) => !name.startsWith('_') && sceneKind(name, scenes) !== null).sort();
 }
 
 /** The folder of a page's sources for a scene: `pages/player` and `pages/gm`, or `pages/player2d` and `pages/gm2d`. */
-export function pageDir(name, page, scenes = SCENES) {
+export function pageDir(name, page, scenes = sceneFolders()) {
   return sceneKind(name, scenes) === '2d' ? `${page}2d` : page;
 }
 
@@ -40,13 +54,14 @@ export function distDir(kind, name, page, dist = join(ROOT, 'dist')) {
   return join(dist, kind === '2d' ? '_2d' : name, page);
 }
 
-export function sceneDir(name) {
-  const dir = join(SCENES, name);
-  if (sceneKind(name) === null) {
-    const known = listScenes();
-    throw new Error(`Нет сцены «${name}». Есть: ${known.join(', ') || '(пусто)'}`);
-  }
-  return dir;
+export function sceneDir(name, scenes = sceneFolders()) {
+  const clash = sceneClash(name, scenes);
+  if (clash) throw new Error(clash);
+  const found = findScene(name, scenes);
+  if (found) return join(found.folder, name);
+  const code = [scenes].flat().find((folder) => sceneKindOf(join(folder, name)) === '3d');
+  if (code) throw new Error(`Сцена «${name}» объёмная, она собирается вместе с проектом. Перенесите её папку из ${code} в ${SCENES}`);
+  throw new Error(`Нет сцены «${name}». Есть: ${listScenes(scenes).join(', ') || '(пусто)'}`);
 }
 
 /** Files of the GM layer of a scene: gm.ts and anything in a gm/ folder. */

@@ -12,7 +12,7 @@ import { isMain } from './main.mjs';
 import { distDir, gmPaths, sceneDir, sceneKind, slash, viteConfig, walk } from './config.mjs';
 import { squeeze } from './squeeze.mjs';
 import { zonesGuard } from './zones.mjs';
-import { CAMPAIGN_FORBIDDEN, ROOT } from './paths.mjs';
+import { CAMPAIGN_FORBIDDEN, places, ROOT } from './paths.mjs';
 import { readSceneMap } from '../server/map2d.ts';
 import { TRAITS } from '../shared/objects/traits/index.ts';
 
@@ -40,13 +40,16 @@ export const GM_WORDS = [
   'Что сервер писал в своё окно', 'Персонажей у одного игрока',
 ];
 
+/** The campaign's lists of what no page of the players may say: the project's and, with a data folder, the one there. */
+const forbiddenLists = () => [...new Set([CAMPAIGN_FORBIDDEN, join(places().campaignDir, 'forbidden.txt')])];
+
 function upToDate(name) {
   const kind = sceneKind(name);
   const out = ['player', 'gm'].map((p) => join(distDir(kind, name, p), 'index.html'));
   if (!out.every(existsSync)) return false;
   const built = Math.min(...out.map((f) => statSync(f).mtimeMs));
   const sources = [
-    join(ROOT, 'engine'), join(ROOT, 'engine2d'), join(ROOT, 'pages'), join(ROOT, 'shared'), join(ROOT, 'tools'), CAMPAIGN_FORBIDDEN,
+    join(ROOT, 'engine'), join(ROOT, 'engine2d'), join(ROOT, 'pages'), join(ROOT, 'shared'), join(ROOT, 'tools'), ...forbiddenLists(),
     // the folder of a 2D scene is data: a map edited or a scene added builds nothing
     ...(kind === '2d' ? [] : [sceneDir(name)]),
   ].flatMap(walk);
@@ -95,7 +98,7 @@ function forbiddenPhrases(name) {
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(/\btitle:\s*(['"`])((?:(?!\1).){4,200})\1/g)) words.push(m[2]);
   }
-  for (const list of [join(sceneDir(name), 'forbidden.txt'), CAMPAIGN_FORBIDDEN]) {
+  for (const list of [join(sceneDir(name), 'forbidden.txt'), ...forbiddenLists()]) {
     if (!existsSync(list)) continue;
     // Notepad saves with a byte order mark, which would glue itself to the first phrase
     const lines = readFileSync(list, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);

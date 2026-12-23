@@ -9,12 +9,16 @@
 //   node tools/campaign.mjs migrate [--dry] [--dir campaign]     characters and scene objects to the current file version
 //   node tools/campaign.mjs restore <tables|objects>/<scene> [copy|newest] [--dir campaign]
 //
+// `--data <folder>` instead of `--dir` and `--scenes`: the campaign and the scenes of a data folder (tools/paths.mjs), as
+// the environment variable VTT_DATA says too.
+//
 // Exit codes: 0 fine, 1 errors were found (warnings do not count), 2 the arguments are wrong.
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { campaignDir, ROOT, SCENES } from './paths.mjs';
+import { findScene } from './config.mjs';
+import { campaignDir, DATA_ENV, ROOT, sceneFolders, SCENES } from './paths.mjs';
 
 const USAGE = [
   'Как запускать:',
@@ -41,6 +45,8 @@ const USAGE = [
   '  node tools/campaign.mjs restore <tables|objects>/<сцена> [копия|newest] [--dir campaign]',
   '                                                                     копии стола или объектов сцены; с именем копии — вернуть её',
   '                                                                     (только при остановленном сервере; заменённый файл в backups)',
+  '',
+  'С ключом --data <папка> любая команда работает с кампанией и сценами в папке данных.',
 ].join('\n');
 
 function wrong(msg) {
@@ -56,7 +62,7 @@ if (major < 22 || (major === 22 && minor < 18)) {
 
 const [command, ...rest] = process.argv.slice(2);
 const FLAGS = { check: ['json', 'dir', 'scenes'], place: ['dry', 'reset', 'replace', 'dir', 'campaign', 'scenes'], seed: ['kind', 'owner', 'dry', 'dir'], fmt: ['check', 'dir'], migrate: ['dry', 'dir'], restore: ['dir'] };
-const WITH_VALUE = new Set(['dir', 'campaign', 'kind', 'owner', 'scenes']);
+const WITH_VALUE = new Set(['dir', 'campaign', 'kind', 'owner', 'scenes', 'data']);
 if (!command || !Object.hasOwn(FLAGS, command)) wrong(command ? `Нет такой команды: ${command}` : 'Не указана команда.');
 
 const opts = {};
@@ -68,7 +74,7 @@ for (let i = 0; i < rest.length; i++) {
     continue;
   }
   const name = arg.slice(2);
-  if (!FLAGS[command].includes(name)) wrong(`У команды ${command} нет ключа ${arg}`);
+  if (name !== 'data' && !FLAGS[command].includes(name)) wrong(`У команды ${command} нет ключа ${arg}`);
   if (WITH_VALUE.has(name)) {
     const value = rest[++i];
     if (value === undefined || value.startsWith('--')) wrong(`После ${arg} нужно значение`);
@@ -79,6 +85,11 @@ for (let i = 0; i < rest.length; i++) {
 }
 
 if (opts.dir !== undefined && opts.campaign !== undefined) wrong('Папка кампании указывается один раз: --dir или --campaign');
+if (opts.data !== undefined) {
+  if ((opts.dir ?? opts.campaign ?? opts.scenes) !== undefined) wrong('--data уже называет папку кампании и сцен: без --dir, --campaign и --scenes');
+  if (!existsSync(join(opts.data, 'campaign'))) wrong(`Нет папки кампании ${join(opts.data, 'campaign')}`);
+  process.env[DATA_ENV] = opts.data;
+}
 const dir = campaignDir(opts.dir ?? opts.campaign);
 const load = (rel) => import(pathToFileURL(join(ROOT, rel)).href);
 const { HOOKS } = await load('shared/schema.ts');
@@ -93,18 +104,18 @@ if (command === 'check') {
   // the layouts of the scenes (scenes/<scene>/tokens.json) are no campaign files: the ones named, or every scene's of
   // the project with its own campaign, or of the folder --scenes names
   const isLayout = (p) => p.split(/[\\/]/).pop() === LAYOUT_FILE;
+  const sceneDirs = opts.scenes !== undefined ? [resolve(opts.scenes)] : sceneFolders();
   const layouts = positional.length > 0
     ? positional.filter(isLayout).map((p) => resolve(p))
-    : opts.scenes !== undefined || opts.dir === undefined ? await layoutFiles(resolve(opts.scenes ?? SCENES)) : [];
+    : opts.scenes !== undefined || opts.dir === undefined ? (await Promise.all(sceneDirs.filter((d) => existsSync(d)).map((d) => layoutFiles(d)))).flat() : [];
   const files = positional.filter((p) => !isLayout(p));
   const report = positional.length > 0 && files.length === 0
     ? { files: [], checked: 0, errors: 0, warnings: 0 }
     : await checkCampaign(dir, HOOKS, files);
   // the maps of the 2D scenes: of the layouts named, or of every scene when the layouts are every scene's
-  const scenesDir = resolve(opts.scenes ?? SCENES);
   const mapDirs = positional.length > 0 ? [...new Set(layouts.map((f) => dirname(f)))]
     : opts.scenes !== undefined || opts.dir === undefined
-      ? readdirSync(scenesDir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => join(scenesDir, e.name))
+      ? sceneDirs.filter((d) => existsSync(d)).flatMap((d) => readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => join(d, e.name)))
       : [];
   for (const sceneDir of mapDirs) {
     const checked = await checkSceneMap(sceneDir);
@@ -136,7 +147,7 @@ if (command === 'place') {
   if (positional.length !== 1) wrong('Нужно ровно одно имя сцены: node tools/campaign.mjs place <сцена>');
   if ((opts.dir !== undefined || opts.campaign !== undefined) && !existsSync(dir)) wrong(`Нет папки кампании ${opts.dir ?? opts.campaign}`);
   const { placeLayout, LAYOUT_FILE } = await load('server/place.ts');
-  const scenesDir = resolve(opts.scenes ?? SCENES);
+  const scenesDir = resolve(opts.scenes ?? findScene(positional[0])?.folder ?? SCENES);
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(positional[0]) || !existsSync(join(scenesDir, positional[0], LAYOUT_FILE))) {
     wrong(`Нет файла раскладки ${shown(join(scenesDir, positional[0], LAYOUT_FILE))}`);
   }

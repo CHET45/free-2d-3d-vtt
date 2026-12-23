@@ -25,3 +25,10 @@ jobs:
       - run: node tools/check.mjs example
       # the tests ran once above; a build checks the pages for leaks by itself
       - run: node tools/build.mjs example-2d
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # builds the image, starts it, makes a scene and starts it anew
+      - run: node tools/docker-check.mjs

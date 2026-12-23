@@ -24,6 +24,6 @@ The table is meant to stand open on the internet for an evening, through a Cloud
 - **A link without names on it lets in whoever has it.** Personal links («Игроки» → «Личные ссылки») close the door: then
   only the people on the list get in. Without them a typed name is guarded only by the game master's «Пустить».
 - **`--dev` is for one computer.** It serves the sources, the game master's among them, and refuses a network address.
-- **The game master's key opens everything.** It stands in the link the server's window prints and in `server/.gm-key`.
+- **The game master's key opens everything.** It stands in the link the server's window prints and in `server/.gm-key` (`gm-key` of the data folder with `--data`; in Docker the link is in the container's log).
   Delete the file and start again to get a new one.
 - **A page over plain `http://` in the home network** is not encrypted, as any other such page.

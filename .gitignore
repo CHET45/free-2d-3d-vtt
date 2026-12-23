@@ -4,6 +4,7 @@ server/state/
 server/.gm-key
 server/bin/
 *.log
+.env
 .DS_Store
 .claude-scratch/
 .claude/

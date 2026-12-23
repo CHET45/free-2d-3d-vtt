@@ -9,22 +9,20 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Resolver } from 'node:dns/promises';
-import { appendFileSync, createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import http from 'node:http';
 import { networkInterfaces } from 'node:os';
-import { extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CAMPAIGN, RELAY_STATE, ROOT, SCENES } from '../tools/paths.mjs';
+import { places, ROOT, sceneFolders } from '../tools/paths.mjs';
 import { SQUEEZED } from '../tools/squeeze.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
 import { openLog } from './log.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
-const KEY_FILE = join(HERE, '.gm-key');
-const CRASH_LOG = join(HERE, 'crash.log');
 
 /** Exit code of a server that asks tools/run.mjs to start it again on another scene. */
 export const SWITCH_EXIT = 75;
@@ -77,11 +75,12 @@ const readJson = async (req, max) => {
 };
 
 // ── GM key: kept between runs so the GM's bookmark keeps working ────────────
-function loadKey() {
-  let key = existsSync(KEY_FILE) ? readFileSync(KEY_FILE, 'utf8').trim() : '';
+function loadKey(file) {
+  let key = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
   if (key.length < 12) {
     key = randomBytes(12).toString('base64url');
-    writeFileSync(KEY_FILE, key + '\n');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, key + '\n');
   }
   return key;
 }
@@ -381,17 +380,18 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
 }
 
 /**
- * @param {{ scene: string, port?: number, host?: string | null, publicUrl?: string | null, tunnel?: boolean, dev?: boolean, campaignDir?: string, scenesDir?: string, distRoot?: string, stateDir?: string, carry?: object, notice?: string }} opts
+ * @param {{ scene: string, port?: number, host?: string | null, publicUrl?: string | null, tunnel?: boolean, dev?: boolean, campaignDir?: string, scenesDir?: string, distRoot?: string, stateDir?: string, keyFile?: string, carry?: object, notice?: string }} opts
  *   `host`: the address to listen on; by default every address, in dev mode this computer only.
  *   `publicUrl`: the site of the GM's own domain in front of this server (docs/reverse-proxy.md): it is the players'
  *   link, a GM page from it may open the GM's socket whatever Host the proxy passes, and an https site makes the GM's
  *   cookie Secure.
+ *   `scenesDir`: the one folder scenes are looked for in; by default those of tools/paths.mjs `sceneFolders`.
  *   `carry`: the session the scene before was recording (server/chronicle.ts ChronicleCarry): recording goes on here.
  *   `notice`: why tools/run.mjs brought the table back to this scene; every GM page that connects in the first
  *   NOTICE_MS is told.
  * @returns {Promise<{ port: number, close(): Promise<void> }>}
  */
-export async function startServer({ scene, port = 3000, host = null, publicUrl = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = CAMPAIGN, scenesDir = SCENES, distRoot = join(ROOT, 'dist'), stateDir = RELAY_STATE, carry, notice }) {
+export async function startServer({ scene, port = 3000, host = null, publicUrl = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, notice }) {
   // dev mode serves the GM layer's sources: never to the network (devAddressProblem)
   const devProblem = devAddressProblem({ dev, host, publicUrl });
   if (devProblem) throw new Error(devProblem);
@@ -414,17 +414,22 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { openPictures } = await import(pathToFileURL(join(HERE, 'pictures.ts')).href);
   const { openStorage } = await import(pathToFileURL(join(HERE, 'storage.ts')).href);
   const { UPLOAD_CAPS } = await import(pathToFileURL(join(HERE, 'assets.ts')).href);
-  const { distDir, listScenes, pageDir, sceneKind } = await import(pathToFileURL(join(ROOT, 'tools', 'config.mjs')).href);
+  const { distDir, findScene, listScenes, pageDir, sceneClash, sceneKind } = await import(pathToFileURL(join(ROOT, 'tools', 'config.mjs')).href);
   const { sceneBuildId, servedBuild, withBuildMeta } = await import(pathToFileURL(join(ROOT, 'tools', 'build-id.mjs')).href);
 
   const log = openLog();
   if (notice) log.keep(notice);
-  const kind = sceneKind(scene, scenesDir);
+  // the GM's scenes, and behind them the project's when his lie apart (`--data`)
+  const folders = scenesDir ? [scenesDir] : sceneFolders();
+  const [ownScenes] = folders;
+  const clash = sceneClash(scene, folders);
+  if (clash) throw new Error(clash);
+  const { kind = null, folder = ownScenes } = findScene(scene, folders) ?? {};
   // a 2D scene is data for its pages: read when they ask, so it needs no build of its own
   let sceneChanged = () => {};
   let mapRead = () => {};
   const map2d = kind === '2d'
-    ? openSceneData({ dir: join(scenesDir, scene), id: scene, log: (line) => log.write(line), changed: () => sceneChanged(), fresh: (page) => mapRead(page) })
+    ? openSceneData({ dir: join(folder, scene), id: scene, log: (line) => log.write(line), changed: () => sceneChanged(), fresh: (page) => mapRead(page) })
     : null;
   if (map2d && await map2d.read() === null) throw new Error(`Сцена «${scene}» не открывается: ${map2d.problems()[0]?.issues[0]?.msg ?? 'карта не читается'}`);
 
@@ -435,7 +440,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   }
 
   const site = publicUrl ? publicOrigin(publicUrl) : null;
-  const KEY = loadKey();
+  const KEY = loadKey(keyFile);
   const keyBuf = Buffer.from(KEY);
   const keyMatches = (value) => {
     if (typeof value !== 'string') return false;
@@ -450,7 +455,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const devPage = async (req, res, page) => {
     try {
       // a 2D scene is played by the pages of the 2D client (tools/config.mjs pageDir), on the same addresses
-      const dir = pageDir(scene, page, scenesDir);
+      const dir = pageDir(scene, page, folders);
       let raw = readFileSync(join(ROOT, 'pages', dir, 'index.html'), 'utf8').replace('./main.ts', `/pages/${dir}/main.ts`);
       // the GM page carries the id of the sources it is served from: the sight geometry is taken only from this build
       if (page === 'gm') raw = withBuildMeta(raw, await sceneBuildId(scene));
@@ -505,14 +510,15 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     });
   };
   const scenes = openScenes({
-    scenesDir,
+    scenesDir: ownScenes,
+    kitDir: folders[1],
     campaignDir,
     tmpDir: join(campaignDir, '.runtime', 'tmp'),
     backups: openBackups(join(campaignDir, 'backups'), Date.now),
     current: scene,
     data: map2d,
-    list: () => listScenes(scenesDir),
-    kind: (id) => sceneKind(id, scenesDir),
+    list: () => listScenes(folders),
+    kind: (id) => sceneKind(id, folders),
     settle: () => table.flushSync(),
     fit: (kx, kz) => table.fitMap(kx, kz),
     resizing: (run) => table.resizing(run),
@@ -537,13 +543,13 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     },
     log: (line) => log.write(line),
   });
-  const flatScenes = () => listScenes(scenesDir).filter((id) => sceneKind(id, scenesDir) === '2d');
+  const flatScenes = (where = folders) => listScenes(where).filter((id) => sceneKind(id, where) === '2d');
   /** «Скачать кампанию», sent as it is read: a campaign may be bigger than the memory. `check`: only its size, or why not. */
   async function campaignArchive(res, check) {
     const leaving = scenes.leaving();
     if (leaving) return sendJson(res, 409, { error: leaving });
     table.flushSync();
-    const files = await archiveList({ campaignDir, scenesDir, stateDir, scenes: flatScenes().filter((id) => !KIT.has(id)) });
+    const files = await archiveList({ campaignDir, stateDir, scenes: flatScenes().filter((id) => !KIT.has(id)).map((id) => ({ id, dir: scenes.dirOf(id) })) });
     const bytes = files.reduce((n, f) => n + f.size, 0);
     if (bytes > ARCHIVE_MAX) return sendJson(res, 413, { error: 'Кампания больше 4 ГБ: одним архивом её не собрать. Скопируйте папку campaign.' });
     if (check) return sendJson(res, 200, { files: files.length, bytes });
@@ -567,9 +573,10 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   }
   const pictures = openPictures({
     campaignDir,
-    scenesDir,
+    scenesDir: ownScenes,
+    kitDir: folders[1],
     stateDir,
-    scenes: flatScenes,
+    scenes: () => flatScenes(ownScenes),
     shelf: scenes,
     assets: () => table.assets.list(),
     drop: (ids, to) => table.assets.drop(ids, to),
@@ -667,7 +674,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (path.startsWith(GM_PICTURE_PATH)) {
       const name = path.slice(GM_PICTURE_PATH.length);
       if (!map2d || req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie)) || !IMAGE_RE.test(name)) return notFound(res);
-      return void sendPicture(res, join(scenesDir, scene, name), 'no-store');
+      return void sendPicture(res, join(folder, scene, name), 'no-store');
     }
     if (/^\/gm\/api\/(scenes|storage|pictures|workshop|layouts|campaign)(\/|$)/.test(path)) {
       if (!keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
@@ -741,7 +748,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     walls: m.walls ?? [], w: size.w, h: size.h, step: m.grid.step, ...(m.pass ? { pass: true } : {}), ...(m.entry ? { entry: m.entry } : {}),
   });
   const page2d = await map2d?.read() ?? null;
-  if (kind === '2d' && KIT.has(scene)) await firstLayout({ scene, scenesDir, dir: campaignDir, hooks: HOOKS, log: (line) => log.write(line) });
+  if (kind === '2d' && KIT.has(scene)) await firstLayout({ scene, scenesDir: folder, dir: campaignDir, hooks: HOOKS, log: (line) => log.write(line) });
   table = await createTableServer({
     server,
     scene,
@@ -780,6 +787,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     });
   }
 
+  const { crashLog } = places();
   // An error nobody caught must not end the evening: the tunnel and its link die with the process.
   const survive = (kind) => (err) => {
     const text = err instanceof Error && err.stack ? err.stack : String(err);
@@ -790,13 +798,13 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       /* the log below still says what happened */
     }
     try {
-      appendFileSync(CRASH_LOG, `${new Date().toISOString()} ${kind}: ${text}\n`);
+      appendFileSync(crashLog, `${new Date().toISOString()} ${kind}: ${text}\n`);
     } catch {
       /* nowhere to write: the console has it */
     }
     // a throw inside this handler would end the process after all: a closed console or a broken socket stays quiet
     try {
-      console.error(`Сбой на сервере (${kind}); сервер продолжает работу. Подробности в server/crash.log`);
+      console.error(`Сбой на сервере (${kind}); сервер продолжает работу. Подробности в ${crashLog}`);
       table.io.to('gm').emit('notice', { level: 'error', code: 'internal', text: `Сбой на сервере: ${err instanceof Error ? err.message : String(err)}. Сервер продолжает работу` });
     } catch {
       /* the crash log has it */

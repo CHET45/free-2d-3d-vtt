@@ -67,7 +67,7 @@ This is an early version, 0.x. It grew at one table and shows it:
 - **Another device at home cannot open the link.** The firewall holds Node.js back. On Windows allow it for private
   networks: Windows Security → Firewall → Allow an app.
 - **There is no link through the internet.** It needs `cloudflared`; the window says how to install it. A provider that blocks
-  Cloudflare's tunnels leaves [a domain of your own](docs/reverse-proxy.md) (in Russian).
+  Cloudflare's tunnels leaves [a domain of your own](docs/reverse-proxy.md) (in Russian) or [Docker](docs/en/docker.md).
 - **The link opens nothing at first.** The address may take a minute to become known; reload the page.
 - **The picture is slow.** The browser may draw without the graphics card: turn hardware acceleration on in its settings.
 - **Something else.** The server's window and the section «Настройки» of the console name the reason. Write to

@@ -81,4 +81,8 @@ Before the evening, walk through [the check with your phone](first-game.md). For
 Everything you make lies in two folders: `campaign/` (characters, abilities, settings, backups) and `scenes/` (maps).
 «Настройки» → «Скачать кампанию» (download the campaign) packs both into one archive. `git pull` leaves them alone.
 
+To keep them out of the project altogether, start with `start.cmd --data D:\my-table` (`./start.sh --data ~/my-table`): the
+campaign, your scenes and your key then lie in that folder, and an update is a new copy of the project. On a server:
+[the table in Docker](docker.md).
+
 The full guide is in Russian: [docs/README.md](../README.md).

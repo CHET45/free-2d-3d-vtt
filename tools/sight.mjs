@@ -26,7 +26,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sceneBuildId } from './build-id.mjs';
 import { sceneDir, sceneKind } from './config.mjs';
-import { CAMPAIGN, ROOT } from './paths.mjs';
+import { places, ROOT } from './paths.mjs';
 import { sceneSightInNode } from './scene-node.mjs';
 
 /** The scenes' budget of sight geometry (the fog design review of 18 Nov): triangles and bytes. */
@@ -65,7 +65,7 @@ if (sceneKind(scene) === '2d') {
   process.exit(2);
 }
 const budget = { tris: number('--tris', BUDGET.tris), bytes: number('--bytes', BUDGET.bytes) };
-const file = valueOf('--out') !== undefined ? resolve(valueOf('--out')) : join(CAMPAIGN, 'sight', `${scene}.bin`);
+const file = valueOf('--out') !== undefined ? resolve(valueOf('--out')) : join(places().campaignDir, 'sight', `${scene}.bin`);
 
 let sight;
 try {
@@ -125,7 +125,7 @@ if (check) {
 }
 const { replaceGuarded, readCapped } = await import(pathToFileURL(join(ROOT, 'server', 'store', 'atomic.ts')).href);
 await mkdir(dirname(file), { recursive: true });
-const tmpDir = join(CAMPAIGN, '.runtime', 'tmp');
+const tmpDir = join(places().campaignDir, '.runtime', 'tmp');
 await mkdir(tmpDir, { recursive: true });
 const now = await readCapped(file, LIMITS.sight.bytes + 1);
 const expect = now.state === 'ok' ? now.tag : null;

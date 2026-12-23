@@ -28,6 +28,8 @@ const API = '/gm/api/pictures';
 export interface PicturesOptions {
   campaignDir: string;
   scenesDir: string;
+  /** The project's scenes when the GM's lie apart: what they name is in use too. */
+  kitDir?: string;
   stateDir: string;
   /** The folders of `scenesDir` whose pictures are listed and may be cleaned: the flat scenes. */
   scenes(): string[];
@@ -108,7 +110,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
 
   async function scan(): Promise<Picture[]> {
     o.settle();
-    const everything = (await Promise.all([o.campaignDir, o.scenesDir, o.stateDir].map(filesUnder))).flat();
+    const everything = (await Promise.all([o.campaignDir, o.scenesDir, o.stateDir, ...(o.kitDir ? [o.kitDir] : [])].map(filesUnder))).flat();
     const found = await names.of(await sized(everything.filter((f) => !BYTES_RE.test(f) && !silent.some((d) => f.startsWith(d)))));
     const users = new Map<string, string[]>();
     for (const [file, named] of found) for (const n of named) users.set(n, [...users.get(n) ?? [], file]);
@@ -145,7 +147,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
   /** What a file is to the GM: «copy» and «record» only remember, the rest is in play. */
   async function useOf(file: string): Promise<PictureUse> {
     const inside = (dir: string) => (file.startsWith(dir + path.sep) ? path.relative(dir, file).split(path.sep) : null);
-    const scene = inside(o.scenesDir);
+    const scene = inside(o.scenesDir) ?? (o.kitDir ? inside(o.kitDir) : null);
     if (scene) return { what: 'scene', name: o.shelf.title(scene[0]) };
     const [folder, item = ''] = inside(o.campaignDir) ?? [''];
     const id = path.basename(item, '.json');

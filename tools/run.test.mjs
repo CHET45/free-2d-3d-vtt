@@ -77,13 +77,13 @@ test('Ctrl+C that only this process got asks the server child to save and exit t
 test('the command line: a scene, the switches, the port, and the address to listen on and the public site', async () => {
   const { parseArgs } = await import('./run.mjs');
   // today's defaults stay: every address (dev mode this computer), port 3000 or PORT, no public site
-  assert.deepEqual(parseArgs([], {}), { scene: null, dev: false, tunnel: false, port: 3000, host: null, publicUrl: null });
+  assert.deepEqual(parseArgs([], {}), { scene: null, dev: false, tunnel: false, port: 3000, host: null, publicUrl: null, data: null });
   assert.equal(parseArgs([], { PORT: '3005' }).port, 3005);
   assert.deepEqual(parseArgs(['--tunnel', 'cave', '--port', '3001'], {}),
-    { scene: 'cave', dev: false, tunnel: true, port: 3001, host: null, publicUrl: null });
+    { scene: 'cave', dev: false, tunnel: true, port: 3001, host: null, publicUrl: null, data: null });
   // the value of an option is never taken for the scene
   assert.deepEqual(parseArgs(['--host', '127.0.0.1', '--public-url', 'https://Table.Example.org/', 'cave', '--tunnel'], {}),
-    { scene: 'cave', dev: false, tunnel: true, port: 3000, host: '127.0.0.1', publicUrl: 'https://table.example.org' });
+    { scene: 'cave', dev: false, tunnel: true, port: 3000, host: '127.0.0.1', publicUrl: 'https://table.example.org', data: null });
   assert.equal(parseArgs(['--public-url', 'http://10.0.0.5:8080'], {}).publicUrl, 'http://10.0.0.5:8080');
   // a site with a path, another scheme, nothing after the option: refused with a word why
   assert.throws(() => parseArgs(['--public-url', 'https://example.org/game'], {}), /--public-url/);

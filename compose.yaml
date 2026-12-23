@@ -1,0 +1,19 @@
+# docker compose up -d           starts the table on port 3000 (docs/en/docker.md, по-русски docs/guide/docker.md)
+# docker compose logs table      shows the game master's link: whoever reads this log can run your game
+services:
+  table:
+    build: .
+    image: free-2d-3d-vtt
+    # the address the players open; name yours in a file .env beside this one:
+    #   VTT_PUBLIC_URL=https://table.example.org
+    command: ["node", "tools/run.mjs", "--public-url", "${VTT_PUBLIC_URL:-http://localhost:3000}"]
+    ports:
+      # behind a proxy on this computer: "127.0.0.1:3000:3000"
+      - "3000:3000"
+    volumes:
+      - table:/data
+    restart: unless-stopped
+    # the server saves the table before it goes
+    stop_grace_period: 15s
+volumes:
+  table:

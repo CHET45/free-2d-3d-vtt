@@ -6,6 +6,7 @@
 2. [Before the first game: a check with your phone](en/first-game.md)
 3. [For players](en/players.md)
 4. [Buttons in English](en/interface.md)
+5. [The table in Docker](en/docker.md)
 
 ## For the game master (in Russian)
 
@@ -19,7 +20,8 @@
 8. [Мастерская персонажа](guide/workshop.md)
 9. [Как защищены секреты](guide/secrets.md)
 10. [Сервер за своим доменом](reverse-proxy.md)
-11. [Как обновиться](guide/updating.md)
+11. [Стол в Docker](guide/docker.md)
+12. [Как обновиться](guide/updating.md)
 
 ## For the author of scenes and abilities (in Russian)
 

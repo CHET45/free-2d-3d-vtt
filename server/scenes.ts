@@ -44,6 +44,8 @@ export interface SceneAnswer {
 
 export interface ScenesOptions {
   scenesDir: string;
+  /** The project's scenes when the GM's lie apart (tools/paths.mjs `sceneFolders`): they are played, never changed. */
+  kitDir?: string;
   campaignDir: string;
   /** Same volume as `scenesDir`, for files on their way into it. */
   tmpDir: string;
@@ -76,6 +78,8 @@ export interface ScenesApi {
   /** Null: nothing lives at this address. */
   handle(method: string | undefined, at: string, body: unknown): Promise<SceneAnswer | null>;
   title(id: string): string;
+  /** The folder of a scene. */
+  dirOf(id: string): string;
   /** The scenes removed in the console: since when (ms) and where their folders lie. */
   removed(): Array<{ id: string; title: string; at: number; dir: string }>;
   /** Throws removed scenes away for good, with their figurines, things, fog and copies of those; answers how many are gone. */
@@ -140,7 +144,12 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       return {};
     }
   }
-  const metaOf = (id: string): Obj => metaIn(path.join(o.scenesDir, id));
+  const own = (id: string): boolean => o.kitDir === undefined || existsSync(path.join(o.scenesDir, id)) || !existsSync(path.join(o.kitDir, id));
+  const dirOf = (id: string): string => path.join(own(id) ? o.scenesDir : o.kitDir!, id);
+  /** A scene of the GM's and one of the project's under one name: neither may stand in for the other. */
+  const twice = (id: string): string | null => (o.kitDir !== undefined && existsSync(path.join(o.scenesDir, id)) && existsSync(path.join(o.kitDir, id))
+    ? `Сцена «${id}» есть и в папке данных, и в папке проекта. Переименуйте папку одной из них.` : null);
+  const metaOf = (id: string): Obj => metaIn(dirOf(id));
   const title = (id: string): string => words(metaOf(id).title, LIMITS.title) || id;
 
   /** The GM's choice of the scenes listed, `campaign/scenes.json`; null when there is none yet. */
@@ -153,7 +162,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     }
     return null;
   }
-  const shownOf = (all: string[]): Set<string> => chosen(all) ?? new Set(all.filter((id) => existsSync(path.join(o.scenesDir, id, META_FILE))));
+  const shownOf = (all: string[]): Set<string> => chosen(all) ?? new Set(all.filter((id) => existsSync(path.join(dirOf(id), META_FILE))));
   async function writeShown(shown: Set<string>): Promise<void> {
     const old = await readFile(listFile).catch(() => null);
     const w = await replaceGuarded(listFile, pretty({ shown: [...shown].sort() }), old ? sha256(old) : null, { tmpDir: o.tmpDir });
@@ -176,7 +185,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
   const removedDir = path.join(o.campaignDir, 'backups', 'scenes-removed');
   const ofScene = (kind: string, id: string): string => path.join(o.campaignDir, kind, `${id}.json`);
   /** A folder's name nobody has: nor a removed scene, nor files in the campaign that would put their figurines on the new map. */
-  const freeId = (name: string): string => sceneIdFor(name, (x) => existsSync(path.join(o.scenesDir, x))
+  const freeId = (name: string): string => sceneIdFor(name, (x) => existsSync(dirOf(x))
     || existsSync(path.join(removedDir, x)) || OF_SCENE.some((kind) => existsSync(ofScene(kind, x))));
 
   /** A folder moved; an antivirus looks into a new one for a moment. */
@@ -205,6 +214,8 @@ export function openScenes(o: ScenesOptions): ScenesApi {
   async function copy(body: Obj): Promise<SceneAnswer> {
     const from = body.id;
     if (typeof from !== 'string' || !o.list().includes(from)) return refuse(400, 'Нет такой сцены.');
+    const both = twice(from);
+    if (both) return refuse(409, both);
     if (o.kind(from) !== '2d') return refuse(400, 'Скопировать можно только плоскую сцену: объёмная собирается из кода.');
     const name = words(body.title, LIMITS.title);
     if (!name) return refuse(400, 'Дайте сцене название.');
@@ -213,7 +224,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const id = freeId(name);
     const made: string[] = [];
     try {
-      await cp(path.join(o.scenesDir, from), aside, { recursive: true });
+      await cp(dirOf(from), aside, { recursive: true });
       await writeFile(path.join(aside, META_FILE), pretty({ ...metaOf(from), title: name }));
       const read = await readSceneMap(aside);
       if (!read.ok) return refuse(400, `Эта сцена не открывается: ${read.issues[0]?.msg ?? 'карта не читается'}.`);
@@ -245,6 +256,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (typeof id !== 'string' || !o.list().includes(id)) return refuse(400, 'Нет такой сцены.');
     if (id === o.current) return refuse(409, 'Эта сцена на столе. Сначала перейдите на другую.');
     if (KIT.has(id)) return refuse(400, 'Это сцена-пример: её можно только скрыть.');
+    if (!own(id)) return refuse(400, 'Эта сцена лежит в папке проекта: её можно только скрыть.');
     if (o.kind(id) !== '2d') return refuse(400, 'Объёмная сцена собирается из кода: её папку уберите сами.');
     if (existsSync(path.join(removedDir, id))) return refuse(409, `Среди удалённых уже есть папка ${id}. Верните ту сцену или переименуйте папку этой.`);
     const name = title(id);
@@ -264,7 +276,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
 
   async function restore(id: unknown): Promise<SceneAnswer> {
     if (!isId(id) || !existsSync(path.join(removedDir, id))) return refuse(400, 'Этой сцены нет среди удалённых.');
-    if (existsSync(path.join(o.scenesDir, id))) return refuse(409, `Папка scenes/${id} уже занята.`);
+    if (existsSync(dirOf(id))) return refuse(409, `Папка scenes/${id} уже занята.`);
     try {
       await moveFolder(path.join(removedDir, id), path.join(o.scenesDir, id));
     } catch (e) {
@@ -286,7 +298,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       try {
         await rm(dir, { recursive: true });
         // a folder of the same name put back by hand owns these files now
-        if (!existsSync(path.join(o.scenesDir, id))) {
+        if (!existsSync(dirOf(id))) {
           await Promise.all(OF_SCENE.map((kind) => rm(ofScene(kind, id), { force: true })));
           await Promise.all([...OF_SCENE, 'scenes'].map((kind) => rm(path.join(o.campaignDir, 'backups', kind, id), { recursive: true, force: true })));
         }
@@ -348,6 +360,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const now = await o.data?.read() ?? null;
     if (body.id !== id || o.data === null || now === null) return refuse(400, 'Настроить можно только 2D-сцену, которая сейчас на столе.');
     if (body.base !== now.rev) return refuse(409, 'Карту уже изменили в другой вкладке.', { rev: now.rev });
+    if (!own(id)) return refuse(400, 'Эта сцена лежит в папке проекта, при обновлении её заменят. Сделайте копию в разделе «Сцены» и меняйте её.');
     // its earlier versions are kept under the folder's name
     if (!isId(id)) return refuse(400, `Папка сцены называется «${id}». Чтобы менять карту в браузере, назовите её латинскими строчными буквами, цифрами и дефисом.`);
     const name = words(body.title, LIMITS.title);
@@ -420,7 +433,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       if (!read.ok || seen.has(JSON.stringify(read.value))) continue;
       seen.add(JSON.stringify(read.value));
       const { image } = read.value;
-      const size = sizes.get(image) ?? await mapPicture(path.join(o.scenesDir, o.current), image);
+      const size = sizes.get(image) ?? await mapPicture(dirOf(o.current), image);
       sizes.set(image, size);
       if (size.ok) list.push({ at, map: read.value, picture: { w: size.w, h: size.h } });
     }
@@ -431,6 +444,8 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (!o.canSwitch) return refuse(409, 'Сервер запущен без переключения сцен');
     if (typeof to !== 'string' || !o.list().includes(to)) return refuse(400, 'Нет такой сцены');
     if (to === o.current) return { code: 200, body: { ok: true } };
+    const both = twice(to);
+    if (both) return refuse(409, both);
     if (switching) return refuse(409, 'Переход уже идёт');
     switching = true;
     // what is being written is finished first; nothing new begins
@@ -439,7 +454,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     let problem: string | null = null;
     try {
       if (o.kind(to) === '2d') {
-        const read = await readSceneMap(path.join(o.scenesDir, to));
+        const read = await readSceneMap(dirOf(to));
         if (!read.ok) problem = read.issues[0]?.msg ?? 'карта не читается';
       }
       problem ??= await o.prepare(to);
@@ -459,6 +474,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
 
   return {
     title,
+    dirOf,
     removed,
     purge: (ids) => inTurn(() => purge(ids)),
     inTurn,
@@ -468,7 +484,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       if (method === 'GET' && at === '/gm/api/scenes') {
         const all = o.list();
         const shown = shownOf(all);
-        const scenes = all.map((id) => ({ id, title: title(id), shown: shown.has(id), kind: o.kind(id), kit: KIT.has(id) }));
+        const scenes = all.map((id) => ({ id, title: title(id), shown: shown.has(id), kind: o.kind(id), kit: KIT.has(id) || !own(id) }));
         return { code: 200, body: { current: o.current, canSwitch: o.canSwitch, scenes, removed: removed().map((s) => ({ id: s.id, title: s.title })) } };
       }
       if (method === 'GET' && at === '/gm/api/scenes/versions') return versions();

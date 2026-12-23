@@ -19,7 +19,7 @@ test('the archive holds the campaign and the flat scenes, never the keys of the 
   const goes = ['campaign/settings.json', 'campaign/characters/rin.json', 'campaign/assets/a.png', 'campaign/chronicle/1.jsonl', 'scenes/inn/map.json', 'scenes/inn/tokens/a.webp', 'server/state/inn.json'];
   const stays = ['campaign/players.json', 'campaign/backups/players/players/1.json', 'campaign/.runtime/lock', 'campaign/tables/inn.json.tmp', 'scenes/cave/scene.ts', 'server/state/.gm-key', 'server/state/deep/x.json'];
   for (const f of [...goes, ...stays]) put(f, `secret of ${f}`);
-  const files = await archiveList({ campaignDir: path.join(root, 'campaign'), scenesDir: path.join(root, 'scenes'), stateDir: path.join(root, 'server', 'state'), scenes: ['inn'] });
+  const files = await archiveList({ campaignDir: path.join(root, 'campaign'), stateDir: path.join(root, 'server', 'state'), scenes: [{ id: 'inn', dir: path.join(root, 'scenes', 'inn') }] });
   // one goes while the archive is on its way
   fs.rmSync(path.join(root, 'campaign/chronicle/1.jsonl'));
   const parts: Uint8Array[] = [];

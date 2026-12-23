@@ -21,6 +21,8 @@ const README = `Кампания стола одним архивом.
 2. Распакуйте архив прямо в папку стола и согласитесь заменить файлы. Папки campaign, scenes и server лягут на свои места.
 3. Запустите стол снова.
 
+Если там стол запускается с папкой данных (--data), положите campaign и scenes в неё, а файлы из server/state — в её папку state.
+
 Если архив не открывается, он скачался не целиком: скачайте его ещё раз.
 
 В архиве нет личных ссылок игроков: это ключи от стола. Выдайте новые в разделе «Игроки».
@@ -29,7 +31,7 @@ const README = `Кампания стола одним архивом.
 
 export interface ArchiveFile { name: string; file: string; size: number }
 
-export async function archiveList(o: { campaignDir: string; scenesDir: string; stateDir: string; scenes: string[] }): Promise<ArchiveFile[]> {
+export async function archiveList(o: { campaignDir: string; stateDir: string; scenes: Array<{ id: string; dir: string }> }): Promise<ArchiveFile[]> {
   const from = async (dir: string, as: string, keep: (rel: string[]) => boolean = () => true): Promise<ArchiveFile[]> => {
     const found = await sized(await filesUnder(dir));
     return found.flatMap(({ file, size }) => {
@@ -41,7 +43,7 @@ export async function archiveList(o: { campaignDir: string; scenesDir: string; s
   const parts = await Promise.all([
     from(o.campaignDir, 'campaign', (rel) => !LEFT.has(rel[0])),
     from(o.stateDir, 'server/state', (rel) => rel.length === 1 && rel[0].endsWith('.json')),
-    ...o.scenes.map((id) => from(path.join(o.scenesDir, id), `scenes/${id}`)),
+    ...o.scenes.map(({ id, dir }) => from(dir, `scenes/${id}`)),
   ]);
   return parts.flat();
 }

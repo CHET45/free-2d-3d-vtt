@@ -1,10 +1,12 @@
 // One entry point for start.cmd and dev.cmd: picks the scene, builds it when needed and starts the server.
 //
 //   node tools/run.mjs [scene] [--dev] [--tunnel] [--port 3000] [--host 127.0.0.1] [--public-url https://игра.example.org]
+//                      [--data D:\my-table]
 //
 // `--host`: the address to listen on (by default every address, in dev mode this computer only). `--public-url`: the
 // site of the GM's own domain in front of the server (docs/reverse-proxy.md); it becomes the players' link and no tunnel
-// starts.
+// starts. `--data`: one folder outside the project with the campaign, the GM's scenes and key (tools/data-folder.mjs);
+// the environment variable VTT_DATA says the same.
 //
 // The server runs in a child process: when the GM moves the table to another scene (console section «Сцены») the
 // child first has this process build and check the other scene while it still serves; a scene that fails is refused
@@ -16,22 +18,23 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { buildScene } from './build.mjs';
-import { listScenes } from './config.mjs';
+import { findScene, listScenes } from './config.mjs';
+import { dataFolder, played, prepareData } from './data-folder.mjs';
 import { chosen, fresh, keepLast, titleOf, usual } from './last-scene.mjs';
 import { isMain } from './main.mjs';
-import { RELAY_STATE, SCENES } from './paths.mjs';
+import { DATA_ENV, places } from './paths.mjs';
 import { SWITCH_EXIT, devAddressProblem, nodeVersionProblem, publicOrigin, startServer, startTunnel } from '../server/server.mjs';
 
 /** The scene played last: the answer Enter gives next time. */
-const LAST_SCENE = join(RELAY_STATE, 'last.txt');
+const lastScene = () => join(places().stateDir, 'last.txt');
 
 /** Options that take the next argument as their value. */
-const VALUED = ['--port', '--host', '--public-url'];
+const VALUED = ['--port', '--host', '--public-url', '--data'];
 
 /**
  * The command line. `scene`: null when none is named (the parent asks). `host`, `publicUrl`: null by default, which
- * keeps the server as it was before these options; `publicUrl` is the site's origin. Throws on a value that is missing
- * or not a site, and on dev mode asked to serve the network (devAddressProblem of server/server.mjs).
+ * keeps the server as it was before these options; `publicUrl` is the site's origin. `data`: the data folder, null for
+ * the project's own places. Throws on a value that is missing or not a site, on a data folder inside the project, and on dev mode asked to serve the network (devAddressProblem of server/server.mjs).
  */
 export function parseArgs(argv, env = process.env) {
   const valueOf = (f) => {
@@ -44,6 +47,7 @@ export function parseArgs(argv, env = process.env) {
   const portAt = argv.indexOf('--port');
   const host = valueOf('--host') ?? null;
   const url = valueOf('--public-url');
+  const data = valueOf('--data') ?? (env[DATA_ENV]?.trim() || null);
   const opts = {
     scene: argv.find((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1])) ?? null,
     dev: argv.includes('--dev'),
@@ -51,6 +55,7 @@ export function parseArgs(argv, env = process.env) {
     port: (portAt >= 0 && Number(argv[portAt + 1])) || Number(env.PORT) || 3000,
     host,
     publicUrl: url === undefined ? null : publicOrigin(url),
+    data: data === null ? null : dataFolder(data),
   };
   const devProblem = devAddressProblem(opts);
   if (devProblem) throw new Error(devProblem);
@@ -68,6 +73,8 @@ try {
     process.exit(1);
   }
 }
+// from here on every module and the server child ask tools/paths.mjs, which reads this
+if (opts?.data && isMain(import.meta.url)) process.env[DATA_ENV] = opts.data;
 const port = opts?.port ?? 3000;
 const dev = opts?.dev ?? false;
 const CHILD = process.env.DND3D_SERVER_CHILD === '1';
@@ -85,16 +92,18 @@ async function pickScene() {
   const scenes = listScenes();
   if (!scenes.length) throw new Error('В папке scenes нет ни одной сцены. Создайте: new-scene.cmd');
   if (scenes.length === 1) return scenes[0];
-  const first = fresh(LAST_SCENE, scenes);
+  const first = fresh(lastScene(), scenes);
   if (first) return first;
+  const byEnter = usual(lastScene(), scenes);
+  // a container, a service: nobody is there to answer
+  if (!process.stdin.isTTY) return byEnter;
+  const title = (id) => titleOf(findScene(id).folder, id);
   console.log('Какую сцену запустить? · Which scene?');
   scenes.forEach((s, i) => {
-    const title = titleOf(SCENES, s);
-    console.log(`  ${i + 1}. ${title === s ? s : `${title} (${s})`}`);
+    console.log(`  ${i + 1}. ${title(s) === s ? s : `${title(s)} (${s})`}`);
   });
-  const byEnter = usual(LAST_SCENE, scenes);
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await rl.question(`Номер · Number (Enter — ${titleOf(SCENES, byEnter)}): `));
+  const answer = (await rl.question(`Номер · Number (Enter — ${title(byEnter)}): `));
   rl.close();
   return chosen(answer, scenes, byEnter);
 }
@@ -174,6 +183,11 @@ export function onStopSignal(kid, exit = () => process.exit(0)) {
 
 /** The parent: keeps the tunnel and restarts the server on the scene the GM chose. */
 async function parent() {
+  if (opts.data) {
+    const made = prepareData(opts.data);
+    console.log(`Папка данных · Data folder: ${opts.data}`);
+    if (made && played()) console.log('Она новая. Прежняя кампания осталась в папке проекта; как перенести её сюда — docs/guide/updating.md');
+  }
   let scene = await pickScene();
   const childArgs = [
     ...(dev ? ['--dev'] : []), '--port', String(port),
@@ -228,7 +242,7 @@ async function parent() {
         }
         if (m && typeof m === 'object' && m.ready) {
           ready = true;
-          keepLast(LAST_SCENE, scene);
+          keepLast(lastScene(), scene);
           if (link && kid.connected) kid.send({ link });
         }
         // the GM chose another scene: it is built and checked while the child still serves this one, and the child
