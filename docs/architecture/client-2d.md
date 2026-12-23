@@ -20,6 +20,10 @@ One build (`dist/_2d`) plays every 2D scene. The page asks the server for the sc
 
 - `map-walls.ts`, `walls-draft.ts` (pure) — «Стены и двери» of the form (`wallEnd`: the grid is a gentle magnet, each axis by itself, and an end comes straight with the line in hand and level with other ends): a room by two corners (`addRoom`, sharing its sides with the rooms beside it), a wall as a line of clicks, a door cut into one, the chosen one's settings, «Отменить» over the last changes, the point where players' figurines come in
 
+## Several figurines at once, `engine2d/gm/group.ts`
+
+The group is the GM's page's own; `store.selection()` stays one figurine. The layer of figurines knows nothing of it and gives neutral entries: `mark` draws the rings, `setPoses` (channel `group`) shows the others beside the hand, `onDrop` tells where the one in hand landed and from where, `land` puts another down the same way. Only the figurine in hand is streamed. The server is asked per figurine, as always; `GROUP_MAX` keeps a group within `removeIds` and within the bucket `any` of `server/session.ts`.
+
 ## Previews of abilities, `engine2d/gm/lab.ts`
 
 The stage of the section «Способности» on a map. Without a figurine chosen it puts stand-ins (plain discs the effects' runtime draws and answers for, `setStandIns`) into the part of the screen the console leaves free (`App2d.room`), builds the cast with the server's `prepareCast` and plays it on a clock of its own (`playManual` of `fx/runtime.ts`): held, moved, slowed, repeated. The server's sync and stop leave it alone; the GM's view comes back when the preview ends.

@@ -40,8 +40,10 @@ export interface TokenLayer2d {
   setPoses(poses: ReadonlyMap<Id, TokenPose2d>, channel?: string): void;
   /** Current displayed body, including all pose channels except an optional producer's own. */
   visual(id: Id, except?: string): { x: number; z: number; radius: number; facing: number; alpha: number } | null;
-  /** After every final spot this page puts a figurine on; returns the removal. */
-  onDrop(fn: (id: Id, p: Vec3) => void): () => void;
+  /** Puts a figurine on a spot as the hand does at the end of a drag: at once here, then to the server and `onDrop`. */
+  land(id: Id, x: number, z: number, ry: number): void;
+  /** After every final spot this page puts a figurine on, with the one it was taken from; returns the removal. */
+  onDrop(fn: (id: Id, p: Vec3, from: [number, number]) => void): () => void;
   /** After each drawn frame of the figurines (positions may have moved). */
   onDraw(fn: (f: DrawFrame) => void): () => void;
   /** The figurine in hand (dragged) now, or null. */
@@ -159,7 +161,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   const pictures = new Map<string, HTMLImageElement | null>();
   const plates = createPlates(ctx.ui.labelLayer);
   const discs = createDiscs();
-  const drops = new Set<(id: Id, p: Vec3) => void>();
+  const drops = new Set<(id: Id, p: Vec3, from: [number, number]) => void>();
   const drawn = new Set<(f: DrawFrame) => void>();
   let note: { text: string; warn: boolean } | null = null;
   const marks = new Map<string, { ids: Set<Id>; color: string }>();
@@ -478,6 +480,16 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     return snapPoint(x, z, ctx.map.grid, e.cells, ctx.size.w, ctx.size.h);
   };
 
+  const land = (id: Id, x: number, z: number, ry: number): void => {
+    const e = entries.get(id);
+    if (!e) return;
+    const from: [number, number] = [e.x, e.z];
+    Object.assign(e, { x, z, ry });
+    const p: Vec3 = [x, 0, z];
+    store.drop(id, p, ry);
+    for (const fn of [...drops]) fn(id, p, from);
+  };
+
   const setHovered = (id: Id | null): void => {
     if (hovered === id) return;
     hovered = id;
@@ -528,16 +540,8 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
           if (how === 'tap') {
             store.select(id);
           } else if (how === 'drop' && d.moved) {
-            const p: Vec3 = [d.to[0], 0, d.to[1]];
-            const ent = entries.get(id);
-            if (ent) {
-              ent.x = d.to[0];
-              ent.z = d.to[1];
-              ent.ry = d.ry;
-            }
-            store.drop(id, p, d.ry);
+            land(id, d.to[0], d.to[1], d.ry);
             store.select(id);
-            for (const fn of [...drops]) fn(id, p);
           } else if (d.moved) {
             // the spots it went through were streamed: it goes back by a move of its own
             store.drop(id, [d.from[0], 0, d.from[1]], d.ry0);
@@ -678,6 +682,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       marks.set(by, { ids: new Set(ids), color });
       ctx.markDirty('tokens');
     },
+    land,
     onDrop(fn) {
       drops.add(fn);
       return () => drops.delete(fn);

@@ -190,10 +190,11 @@ test('a retry stops when a newer connect has begun or the link is down', async (
   const s = socket(() => {
     throw new Error('operation has timed out');
   });
-  attachSight(ctx, s, () => {}, { retryMs: [30, 30, 30] });
+  // the first pause is long: on a loaded machine the link must go down before it is over
+  attachSight(ctx, s, () => {}, { retryMs: [300, 30, 30] });
   await s.snapshot();
   s.connected = false;
-  await new Promise((r) => setTimeout(r, 150));
+  await new Promise((r) => setTimeout(r, 450));
   assert.equal(s.sent.length, 1, 'no try while the link is down');
   s.connected = true;
   await s.snapshot();

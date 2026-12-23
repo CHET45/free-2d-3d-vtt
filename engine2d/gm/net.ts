@@ -36,6 +36,7 @@ import { attachThings2d } from '../things.ts';
 import { attachZones2d } from '../zones.ts';
 import { mountGmCamera2d } from './camera.ts';
 import { mountFogTool2d } from './fog.ts';
+import { mountGroup2d } from './group.ts';
 import { createMapEditor } from './map-editor.ts';
 import { gmObjectBlock, mountObjects2d } from './objects.ts';
 import { startPlacing2d } from './place.ts';
@@ -64,6 +65,8 @@ function attach(ctx: App2d, scene: ScenePage): void {
   const hosts = attachGmTable(table, shell);
   const tokens = attachTokens2d(table);
   attachTokenHud2d(table, tokens);
+  // Shift: several figurines at once
+  mountGroup2d(table, tokens);
   // the things of the map with the object card; the zones under the figurines, whose chip's «Карточка» opens it
   const things = attachThings2d(table, tokens, { extra: (id) => gmObjectBlock(table, id) });
   attachZones2d(table, { select: (id) => things.select(id) });

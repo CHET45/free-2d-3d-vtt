@@ -19,17 +19,19 @@ const must = (ok, what) => {
   console.log(`✓ ${what}`);
 };
 const key = () => docker(['exec', '-T', 'table', 'cat', '/data/gm-key'], true).trim();
+/** Every request on a connection of its own: one kept open would lead to the container that is gone. */
+const ask = (path, { headers, ...o } = {}) => fetch(SITE + path, { ...o, headers: { ...headers, connection: 'close' } });
 /** The scenes the GM's page lists. */
-const scenes = async (gm) => (await (await fetch(`${SITE}/gm/api/scenes`, { headers: { cookie: `gmkey=${gm}` } })).json()).scenes.map((s) => s.id);
+const scenes = async (gm) => (await (await ask('/gm/api/scenes', { headers: { cookie: `gmkey=${gm}` } })).json()).scenes.map((s) => s.id);
 
 let failed = false;
 try {
   docker(['up', '-d', '--build', '--wait', '--wait-timeout', '120']);
-  must((await (await fetch(`${SITE}/scene.json`)).json()).id === 'example-2d', 'the table opens on the flat example');
-  must((await fetch(SITE)).status === 200, 'the page of the players is built');
+  must((await (await ask('/scene.json')).json()).id === 'example-2d', 'the table opens on the flat example');
+  must((await ask('/')).status === 200, 'the page of the players is built');
   const gm = key();
   docker(['exec', '-T', 'table', 'sh', '-c', `cp scenes/example-2d/map.webp /data/campaign/assets/${'a1'.repeat(10)}.webp`]);
-  const made = await fetch(`${SITE}/gm/api/scenes/new`, {
+  const made = await ask('/gm/api/scenes/new', {
     method: 'POST', headers: { 'Content-Type': 'application/json', cookie: `gmkey=${gm}`, origin: SITE },
     body: JSON.stringify({ title: 'Docker wood', asset: `${'a1'.repeat(10)}.webp` }),
   });

@@ -110,3 +110,6 @@ body.gm-mode .caption {
 .gm-desk-list { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .gm-desk-things { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .gm-desk-error { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* the hit points of several figurines at once, in their menu (engine2d/gm/group.ts) */
+.gm-group-hp .hpop-in { width: 92px; }
