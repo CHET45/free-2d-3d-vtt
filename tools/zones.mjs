@@ -25,6 +25,7 @@ const slash = (p) => p.replace(/\\/g, '/');
  * folder; `!` takes a file or a folder out again.
  */
 export const COMMON = [
+  'engine/gm/lang/**',
   'engine/table/host.ts',
   'engine/table/table.ts',
   'engine/table/state/**',

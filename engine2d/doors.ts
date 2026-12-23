@@ -5,7 +5,7 @@
 import type { DoorView } from '../shared/protocol.ts';
 import { gapTo } from '../shared/walls.ts';
 import type { Table } from '../engine/table/table.ts';
-import { errorText } from '../engine/table/ui/errors.ts';
+import { refusalText } from '../engine/table/ui/errors.ts';
 import type { App2d } from './app.ts';
 import type { Sight2d } from './fog/sight.ts';
 
@@ -86,7 +86,7 @@ export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: 
         const d = at(p.x, p.y);
         if (!d) return false;
         void store.wire.request('door:set', { id: d.id, open: !d.open }).then((r) => {
-          if (!r.ok) ctx.ui.flashHint(r.msg ?? errorText(r));
+          if (!r.ok) ctx.ui.flashHint(refusalText(r));
         });
         return true;
       },

@@ -1,0 +1,15 @@
+name: An idea
+description: Something the table could do. Russian or English, as you like.
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you wanted to do at the table
+      description: The moment of the game, and what you do now instead.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it could look

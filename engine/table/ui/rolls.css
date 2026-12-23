@@ -77,3 +77,10 @@
 /* the «i» mark of a tile of «Бой» (info-tip.ts) in its upper right corner, beside the tile and not inside it */
 .sheet-body .kv .sheet-tile-box { position: relative; display: flex; }
 .sheet-body .kv .sheet-tile-box > .info-tip { position: absolute; top: -6px; right: -6px; margin: 0; background: var(--bg, rgba(17,19,24,.9)); }
+
+/* The switch of the next d20 (sheet-rolls.ts nextRoll): a keyboard has Shift and Ctrl for it */
+.next-roll { display: none; }
+@media (any-pointer: coarse) {
+  .next-roll { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 -12px; padding: 6px 12px; font-size: 13px; color: var(--mut); background: rgba(17, 19, 24, .97); border-top: 1px solid var(--line); }
+  .next-roll .sh-seg button { min-height: 40px; }
+}

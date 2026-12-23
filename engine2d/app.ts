@@ -22,6 +22,7 @@ import { drawGrid } from './grid.ts';
 import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerPoint } from './ruler.ts';
 import { blend, clampView, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
+import { t } from '../shared/i18n.ts';
 
 /** The canvas layers from the bottom up. */
 export const LAYERS = ['map', 'grid', 'under', 'tokens', 'over', 'fog', 'tools'] as const;
@@ -34,6 +35,8 @@ export interface DrawFrame {
   screen: Size;
   /** Device pixels per CSS pixel. */
   dpr: number;
+  /** The view is being moved: what is dear to draw well may be drawn cheaply, a still frame follows. */
+  moving: boolean;
   /** The map's size, metres. */
   map: Size;
   /** A map point (metres) on the screen (CSS pixels). */
@@ -104,6 +107,8 @@ const TOP_ROW_PX = 56;
 /** The bottom panel at its usual height, CSS pixels: «Вся карта» leaves it free. */
 const BOTTOM_PANEL_PX = 92;
 /** The view glides this long to a place or a figurine, ms. */
+/** The view rests this long after its last move: then one frame is drawn well. */
+const REST_MS = 160;
 const GLIDE_MS = 380;
 /** A place or a figurine is looked at no farther out than this share of the closest look past the whole map. */
 const LOOK_SCALE = 2.4;
@@ -127,19 +132,19 @@ const kv: KeyValue = {
 };
 
 const BASE_HELP: Array<[string, string]> = [
-  ['Сдвиг карты', 'тяните мышью за пустое место карты'],
-  ['Приближение', 'колесо мыши или два пальца на тачпаде'],
-  ['Вся карта', 'клавиша Home или «Вся карта» в меню сцены'],
-  ['Места', 'кнопка с названием сцены слева вверху: щёлкните по месту — карта покажет его'],
-  ['Линейка', '«Инструменты» на нижней панели или клавиша R'],
+  [t('Сдвиг карты'), t('тяните мышью за пустое место карты')],
+  [t('Приближение'), t('колесо мыши или два пальца на тачпаде')],
+  [t('Вся карта'), t('клавиша Home или «Вся карта» в меню сцены')],
+  [t('Места'), t('кнопка с названием сцены слева вверху: щёлкните по месту — карта покажет его')],
+  [t('Линейка'), t('«Инструменты» на нижней панели или клавиша R')],
 ];
 /** The same for a screen worked with fingers. */
 const TOUCH_HELP: Array<[string, string]> = [
-  ['Сдвиг карты', 'ведите одним пальцем по пустому месту карты'],
-  ['Приближение', 'разведите или сведите два пальца'],
-  ['Вся карта', '«Вся карта» в меню сцены'],
-  ['Места', 'кнопка с названием сцены слева вверху: коснитесь места — карта покажет его'],
-  ['Линейка', '«Инструменты» на нижней панели'],
+  [t('Сдвиг карты'), t('ведите одним пальцем по пустому месту карты')],
+  [t('Приближение'), t('разведите или сведите два пальца')],
+  [t('Вся карта'), t('«Вся карта» в меню сцены')],
+  [t('Места'), t('кнопка с названием сцены слева вверху: коснитесь места — карта покажет его')],
+  [t('Линейка'), t('«Инструменты» на нижней панели')],
 ];
 
 const uiPlace = (p: MapPlace): UiPlace => ({ id: p.id, name: p.name, note: p.note, level: '', gm: p.gm === true });
@@ -177,7 +182,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     canvas.style.zIndex = String(LAYERS.indexOf(name) * 10);
     const g = canvas.getContext('2d');
     if (!g) {
-      showFatal(root, 'Не удалось открыть карту', 'Браузер не дал рисовать на странице. Обновите её или попробуйте свежую версию Chrome, Firefox, Edge или Safari.');
+      showFatal(root, t('Не удалось открыть карту'), t('Браузер не дал рисовать на странице. Обновите её или попробуйте свежую версию Chrome, Firefox, Edge или Safari.'));
       return;
     }
     stack.appendChild(canvas);
@@ -205,7 +210,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     // a decode a browser refuses (a background tab, an old engine) may still end in a loaded picture
     const failed = (): void => {
       console.warn('map picture did not load', scene.image);
-      ui.flashHint('Картинка карты не загрузилась — обновите страницу');
+      ui.flashHint(t('Картинка карты не загрузилась — обновите страницу'));
       done();
     };
     if (image.complete && image.naturalWidth > 0) {
@@ -249,6 +254,19 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     for (const fn of viewListeners) fn();
   };
 
+  /** The view moved a moment ago: the map and the discs are drawn the cheap way until it rests. */
+  let moving = false;
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  const stir = (): void => {
+    moving = true;
+    clearTimeout(resting);
+    resting = setTimeout(() => {
+      moving = false;
+      markDirty('map');
+      markDirty('tokens');
+    }, REST_MS);
+  };
+
   const setView = (v: View, smooth = false): void => {
     const next = clampView(v, screen, size, inset());
     if (smooth && !reducedMotion) {
@@ -258,6 +276,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     }
     glide = null;
     view = next;
+    stir();
     markDirty();
     for (const fn of viewListeners) fn();
   };
@@ -287,7 +306,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     else for (const l of LAYERS) dirty.add(l);
     request();
   }
-  const drawFrame = (): DrawFrame => ({ view, screen, dpr, map: size, toScreen: (x, z) => toScreen(view, screen, x, z) });
+  const drawFrame = (): DrawFrame => ({ view, screen, dpr, moving, map: size, toScreen: (x, z) => toScreen(view, screen, x, z) });
   function frame(time: number): void {
     raf = 0;
     const dt = last ? Math.min(0.1, (time - last) / 1000) : 0;
@@ -297,6 +316,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       const k = (time - glide.t0) / GLIDE_MS;
       const ease = k >= 1 ? 1 : 1 - (1 - k) ** 3;
       view = blend(glide.from, glide.to, ease);
+      stir();
       if (k >= 1) glide = null;
       else again = true;
       dirty.clear();
@@ -370,7 +390,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       return;
     }
     g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
+    g.imageSmoothingQuality = f.moving ? 'low' : 'high';
     g.drawImage(image, x0, y0, size.w * f.view.scale, size.h * f.view.scale);
   });
   addDraw('grid', (g, f) => {
@@ -380,7 +400,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   // ── Switches ──────────────────────────────────────────────────────────────
   const toggles: ButtonDef[] = [];
   const state: Record<string, boolean> = { ruler: false, grid: map.grid.show };
-  if (map.places.length) toggles.push({ id: 'labels', label: 'Подписи', tip: 'Названия мест поверх карты' });
+  if (map.places.length) toggles.push({ id: 'labels', label: t('Подписи'), tip: t('Названия мест поверх карты') });
   state.labels = true;
   for (const t of opts.toggles ?? []) {
     toggles.push({ id: t.id, label: t.label, tip: t.tip });
@@ -400,8 +420,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       if (value) {
         input.enter(rulerMode);
         ui.flashHint(coarse
-          ? 'Линейка: касайтесь точек пути; второе касание последней — конец'
-          : 'Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Alt — не по клеткам, Esc — стереть');
+          ? t('Линейка: касайтесь точек пути; второе касание последней — конец')
+          : t('Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Alt — не по клеткам, Esc — стереть'));
       } else {
         input.leave('ruler');
       }
@@ -420,12 +440,12 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     subtitle: scene.meta.subtitle,
     places: map.places.map(uiPlace),
     levels: [],
-    views: [{ id: 'all', label: 'Вся карта', tip: 'Вся карта на экране (клавиша Home)' }],
+    views: [{ id: 'all', label: t('Вся карта'), tip: t('Вся карта на экране (клавиша Home)') }],
     actions: [],
     toggles,
     help: [],
     baseHelp: coarse ? TOUCH_HELP : BASE_HELP,
-    helpTitle: 'Как смотреть карту',
+    helpTitle: t('Как смотреть карту'),
   }, state, {
     onView: () => {
       focusPlace(null);

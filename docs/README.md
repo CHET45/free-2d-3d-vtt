@@ -24,4 +24,4 @@
 
 - [How the code is put together](architecture/overview.md)
 - [Как добавлять функции](guide/extending.md) (in Russian)
-- [CONTRIBUTING.md](../CONTRIBUTING.md)
+- [CONTRIBUTING.md](../CONTRIBUTING.md), [CHANGELOG.md](../CHANGELOG.md), [SECURITY.md](../SECURITY.md)

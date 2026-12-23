@@ -286,8 +286,8 @@ test('the menu «⋯»: heading, sizes, hint, reset, camera follow, clean scene,
   click(byLabel(buttons(b), 'Меню'));
   assert.equal(pop(b).querySelector('h6').textContent, 'РАЗМЕР ЯЧЕЕК');
   const sizes = pop(b).querySelectorAll('.sh-seg button');
-  assert.deepEqual(sizes.map((x) => x.textContent), ['Мелкие', 'Обычные', 'Крупные']);
-  assert.deepEqual(sizes.map((x) => x.getAttribute('aria-pressed')), ['false', 'true', 'false']);
+  assert.deepEqual(sizes.map((x) => x.textContent), ['Мелкие', 'Обычные', 'Крупные', 'Русский', 'English']);
+  assert.deepEqual(sizes.map((x) => x.getAttribute('aria-pressed')), ['false', 'true', 'false', 'true', 'false']);
   assert.match(pop(b).textContent, /Ширина и высота панели: тяни за её правый, левый или верхний край\./);
   const rows = pop(b).querySelectorAll('.sh-row').map((x) => x.textContent.replace(/\s+/g, ' ').trim());
   assert.deepEqual(rows, ['Вернуть панель как была', 'Камера следует за ходом', 'Чистая сценаH', 'Управление', 'Настройки', 'Диагностика', 'Исходный код']);

@@ -40,6 +40,13 @@ test('two concurrent GM next requests each advance and broadcast the campaign se
     await player.sync();
     assert.equal((player.all('delta').at(-1)![0] as Delta).campaign?.energy, false);
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).energy, false);
+    // the language of new players: Russian is no member of the file
+    const kept = () => JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).lang;
+    assert.equal((await gm.request('campaign:patch', { lang: 'de' as 'en' })).ok, false);
+    assert.equal((await gm.request('campaign:patch', { lang: 'en' })).ok, true);
+    assert.equal(kept(), 'en');
+    assert.equal((await gm.request('campaign:patch', { lang: 'ru' })).ok, true);
+    assert.equal(kept(), undefined);
     assert.equal((await gm.request('campaign:patch', { session: 0 })).ok, true);
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).session, 0);
     assert.equal((await gm.request('campaign:patch', { session: 9_999 })).ok, true);

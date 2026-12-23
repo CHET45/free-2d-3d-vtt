@@ -40,6 +40,14 @@ The fog drawn by hand on a 2D map: `mirror.ts` (pure: `snapshot.mask`, then each
 
 What walls do is on the page `visibility.md`. On a player's page `fog/sight.ts` holds the server's `walls` view and `fog/layer.ts` paints it under the fog drawn by hand: solid where nobody looked, dim where they were, clear where they look now. `doors.ts` draws the doors and takes their clicks on both pages. The GM's page has no `areas`: he sees the whole map, until he takes the tool «Глазами игрока» (`gm/eyes.ts`): all players together, or one of them by `walls:as`. `fog/absent.ts` tells a player whose figurine is not on a map with walls why it is dark, with «Выйти на карту» where the map has an entry.
 
+## Speed
+
+Forty figurines on a weak device set the measure. What a frame may not do and what stands instead:
+
+- A clip and a scaled portrait for every figurine: `tokens/discs.ts` paints a disc once, at its size on the screen, and the frames copy it. Its key names all it looks like (picture, colour, hidden, size of the figurine); what is added to a disc and is not in the key (the selection, a target's ring, the notch) is drawn by `tokens/layer.ts` over the copy. All discs together hold at most 48 MB.
+- Fine smoothing of a moving picture: `DrawFrame.moving` is true while the view moves and `REST_MS` after; the map is drawn with cheap smoothing and the discs are stretched until then, and one still frame draws both well.
+- Points of a pencil line turned into screen points: a line keeps its `Path2D` in metres, the view moves the canvas.
+
 ## The drawing by hand, `sketch.ts`
 
 «Карандаш» (P) on both pages: lines of the colours of `INKS` (`shared/sketch.ts`) on the layer `under`, below the figurines and the fog. A stroke is thinned like a brush of the fog (`fog/draft.ts`) and sent as `sketch:draw`; a line in hand, one on its way and one under the eraser are shown at once, the rest is what the server sent. `server/sketch.ts` keeps the lines in `campaign/sketches/<scene>.json`, knows whose each is, and cuts them for a viewer where the fog drawn by hand or a part of the map he never saw begins; `Snapshot.sketch` is the whole of it, the event `sketch` what changed for this viewer. When a viewer learns more of the map only the lines that cross the new cells are cut again. The file has timed copies in the backups, and one (`….cleared.json`) before «Стереть всё».

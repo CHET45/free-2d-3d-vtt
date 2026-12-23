@@ -86,7 +86,7 @@ test('kind token: hover highlights the figurine, a mouse click on it casts', () 
   aiming.onChange(() => changes++);
   const results = begin(aiming, card({ kind: 'token' }, 30));
   assert.deepEqual(log, ['capture']);
-  assert.deepEqual(aiming.active(), { ability: 'zap', caster: 'me', ready: false, hint: 'Выберите фигурку' });
+  assert.deepEqual(aiming.active(), { ability: 'zap', caster: 'me', ready: false, hint: 'Выберите фигурку', touch: false });
   assert.ok(changes >= 1);
 
   handlers().move(100, 0, false);

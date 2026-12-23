@@ -31,7 +31,7 @@ import { openNumberPop } from './number-pop.ts';
 import { counterStep, latestCounter, readVital, safeColor, twoStep } from './parts.ts';
 import { reorderHandle } from './reorder.ts';
 import { restButtons } from './rest.ts';
-import { combatBlock, onBar, rolling, statsBlock } from './sheet-rolls.ts';
+import { combatBlock, nextRoll, onBar, rolling, statsBlock } from './sheet-rolls.ts';
 import {
   bonusTargets, bonusText, download, exportFile, FEATURE_SOURCE, FEATURE_WHEN, foldHead, listHandle, ofLimit, sourceWord, statOptions, v2,
   wealthRule, whenWord, type SectionCtx,
@@ -528,6 +528,7 @@ export function mainTab(ctx: SectionCtx, hooks: MainHooks, adder: CounterAdder):
     ${features(ctx)}
     ${wealth(ctx)}
     ${ownSections(ctx)}
-    ${foot(ctx, hooks)}`;
+    ${foot(ctx, hooks)}
+    ${nextRoll(ctx)}`;
 }
 

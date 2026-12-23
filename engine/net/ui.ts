@@ -1,5 +1,6 @@
 import type { Settings } from '../../shared/model.ts';
 import { el } from '../ui.ts';
+import { t } from '../../shared/i18n.ts';
 
 export { el };
 
@@ -30,7 +31,7 @@ export function createNotices(hud: Element): Notices {
   // only tells: a press on a notice reaches the scene (sh-pass, shell.css)
   const row = el('div', 'net-notices sh-pass');
   row.setAttribute('aria-live', 'polite');
-  const lock = el('div', 'panel net-chip', 'Камера закреплена — смотрим вместе');
+  const lock = el('div', 'panel net-chip', t('Камера закреплена — смотрим вместе'));
   row.append(lock);
   row.hidden = true;
   hud.appendChild(row);
@@ -47,7 +48,7 @@ export function createNotices(hud: Element): Notices {
 /** What a player is told when the GM flips a switch; the camera lock shows for itself. */
 export function switchToasts(before: Settings, after: Settings, _name: string): string[] {
   const out: string[] = [];
-  if (after.lockSheets !== before.lockSheets) out.push(after.lockSheets ? 'Ведущий закрыл листы от правки' : 'Листы снова можно править');
+  if (after.lockSheets !== before.lockSheets) out.push(after.lockSheets ? t('Ведущий закрыл листы от правки') : t('Листы снова можно править'));
   return out;
 }
 
@@ -62,8 +63,8 @@ export function showKeyNeeded(): void {
   back.setAttribute('role', 'alertdialog');
   const card = el('div', 'panel net-join-card');
   card.append(
-    el('h2', '', 'Нужна личная ссылка от ведущего'),
-    el('p', 'muted', 'За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.'),
+    el('h2', '', t('Нужна личная ссылка от ведущего')),
+    el('p', 'muted', t('За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.')),
   );
   back.appendChild(card);
   document.body.appendChild(back);
@@ -79,14 +80,14 @@ export function askName(prefill = ''): Promise<string> {
     const input = el('input');
     input.maxLength = 24;
     input.setAttribute('autocomplete', 'nickname');
-    input.placeholder = 'Ваш ник игрока';
+    input.placeholder = t('Ваш ник игрока');
     input.value = prefill;
     input.required = true;
-    const go = el('button', 'btn primary', 'Войти');
+    const go = el('button', 'btn primary', t('Войти'));
     go.type = 'submit';
     form.append(
-      el('h2', '', 'Ваш ник игрока'),
-      el('p', 'muted', 'По нику стол узнаёт вас и ваших персонажей. Пишите его одинаково на всех устройствах. Это ваш ник, а не имя персонажа.'),
+      el('h2', '', t('Ваш ник игрока')),
+      el('p', 'muted', t('По нику стол узнаёт вас и ваших персонажей. Пишите его одинаково на всех устройствах. Это ваш ник, а не имя персонажа.')),
       input,
       go,
     );

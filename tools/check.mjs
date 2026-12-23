@@ -13,6 +13,7 @@ const steps = [
   ['Типы страниц', [tsc, '--noEmit', '-p', '.']],
   ['Типы сервера', [tsc, '-p', 'tsconfig.server.json']],
   ['Граница 2D и 3D', [join(ROOT, 'tools', 'zones.mjs')]],
+  ['Переводы', [join(ROOT, 'tools', 'lang.mjs'), '--check']],
   ['Тесты', ['--test']],
   ['Способности', [join(ROOT, 'tools', 'abilities.mjs'), 'check']],
   [`Сборка «${scene}»`, [join(ROOT, 'tools', 'build.mjs'), scene]],

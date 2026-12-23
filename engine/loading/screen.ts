@@ -6,6 +6,7 @@
 import type { LoadingCore, LoadingStage } from './core.ts';
 import { FUN } from './jokes.ts';
 import { BOOT_CSS, BOOT_HTML, BOOT_ID } from './markup.ts';
+import { lang, t } from '../../shared/i18n.ts';
 
 export interface LoadingScreen {
   /** Takes the screen away now (a debug page, a fatal error); `onDone` runs once either way. */
@@ -14,12 +15,12 @@ export interface LoadingScreen {
 }
 
 const STAGE: Record<Exclude<LoadingStage, 'assets'>, string> = {
-  build: 'Строим сцену',
-  table: 'Подключаемся к столу',
-  graphics: 'Готовим графику',
-  settle: 'Даём миру устояться',
-  wait: 'Ждём вас',
-  done: 'Готово',
+  build: t('Строим сцену'),
+  table: t('Подключаемся к столу'),
+  graphics: t('Готовим графику'),
+  settle: t('Даём миру устояться'),
+  wait: t('Ждём вас'),
+  done: t('Готово'),
 };
 
 const POLL_MS = 120;
@@ -53,6 +54,14 @@ export function mountLoadingScreen(core: LoadingCore, onDone: () => void): Loadi
   const rollLine = q<HTMLElement>('.bl-roll');
   const die = q<HTMLButtonElement>('.bl-die');
   const num = q<SVGTextElement>('.bl-num');
+
+  // the HTML was written in Russian: its fixed lines in the page's language
+  if (lang() !== 'ru') {
+    die?.setAttribute('title', t('Бросить кубик'));
+    const title = q<HTMLElement>('.bl-title');
+    if (title) title.textContent = t('Мир загружается');
+    if (rollLine) rollLine.textContent = t('Нажмите на кубик — бросок на удачу');
+  }
 
   // the jokes in a shuffled order, none twice in a row
   const order = FUN.map((t) => ({ t, k: Math.random() })).sort((a, b) => a.k - b.k).map((x) => x.t);
@@ -93,12 +102,12 @@ export function mountLoadingScreen(core: LoadingCore, onDone: () => void): Loadi
       rollLine.classList.toggle('bl-hot', n === 20);
       rollLine.classList.toggle('bl-cold', n === 1);
       rollLine.textContent =
-        n === 20 ? 'Двадцатка! Сегодня кубики на вашей стороне'
-        : n === 1 ? 'Единица. Мир обиделся, но всё равно загрузится'
-        : n >= 15 ? `Выпало ${n}. Хороший знак`
-        : n <= 5 ? `Выпало ${n}. Бывает`
-        : `Выпало ${n}`;
-      if (best > n) rollLine.textContent += ` · лучший бросок ${best}`;
+        n === 20 ? t('Двадцатка! Сегодня кубики на вашей стороне')
+        : n === 1 ? t('Единица. Мир обиделся, но всё равно загрузится')
+        : n >= 15 ? t`Выпало ${n}. Хороший знак`
+        : n <= 5 ? t`Выпало ${n}. Бывает`
+        : t`Выпало ${n}`;
+      if (best > n) rollLine.textContent += t` · лучший бросок ${best}`;
     }, 800);
   };
   die?.addEventListener('click', roll);
@@ -125,7 +134,7 @@ export function mountLoadingScreen(core: LoadingCore, onDone: () => void): Loadi
     if (pct) pct.textContent = `${Math.round(s.progress * 100)} %`;
     if (status) {
       status.textContent =
-        s.stage === 'assets' ? `Загружаем модели и картинки · ${s.loaded} из ${s.total}` : STAGE[s.stage];
+        s.stage === 'assets' ? t`Загружаем модели и картинки · ${s.loaded} из ${s.total}` : STAGE[s.stage];
     }
     if (s.done) close();
   };

@@ -49,7 +49,8 @@ To put your own map on the table: the game master's link, the key `G`, «Сце�
 
 This is an early version, 0.x. It grew at one table and shows it:
 
-- the interface and the game master's guide are in Russian;
+- the interface and the game master's guide are in Russian. The entry, the menu, the dice tray and the hints also speak
+  English: choose it in the menu «⋯» or open the page with `?lang=en`; the rest follows step by step;
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;
 - a 2D map has no darkness and no range of sight: in the open one sees to its edge;
@@ -60,6 +61,7 @@ This is an early version, 0.x. It grew at one table and shows it:
 
 [The index](docs/README.md) has everything. A developer starts with
 [how the code is put together](docs/architecture/overview.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+[CHANGELOG.md](CHANGELOG.md) says what each version brought, [SECURITY.md](SECURITY.md) where to write about a hole.
 
 ## Licence and thanks
 

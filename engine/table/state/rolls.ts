@@ -4,6 +4,7 @@
 // panel when a roll lands. Pure: the numbers are the server's (`calc` of the sheet view); the server draws the faces.
 
 import { parseFormula } from '../../../shared/dice.ts';
+import { t } from '../../../shared/i18n.ts';
 import { isSkill, SKILLS } from '../../../shared/sheet.ts';
 import type { AbilityRoll, Attack, BarCell, CustomSkill, Id, Item } from '../../../shared/model.ts';
 import type { RollEvent, RollFrom, RollRequest, RollVis } from '../../../shared/protocol.ts';
@@ -207,8 +208,8 @@ export function requestOf(spec: RollSpec, mods: RollMods | null, trayVis: RollVi
 
 /** «Кто видит бросок» (spec «Кубики и броски»; the mockup's #sRoll): a player's three and the GM's three. */
 export const VIS_CHOICES: Readonly<Record<'player' | 'gm', ReadonlyArray<readonly [RollVis, string]>>> = {
-  player: [['all', 'Все'], ['gm', 'Ведущий'], ['me', 'Только я']],
-  gm: [['all', 'Все'], ['gm', 'Никто'], ['me', 'Только я']],
+  player: [['all', t('Все')], ['gm', t('Ведущий')], ['me', t('Только я')]],
+  gm: [['all', t('Все')], ['gm', t('Никто')], ['me', t('Только я')]],
 };
 
 /** A choice kept in the browser; anything else is «Все». */

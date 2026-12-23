@@ -717,6 +717,8 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
       await player.until('40{');
       const pu = player.upgrade();
       await pu.opened;
+      // squeezed to a few bytes: the limit is on what it unfolds to
+      assert.match(pu.ws.extensions, /permessage-deflate/);
       pu.ws.send(`4${'x'.repeat(BIG)}`);
       assert.equal(await outcome(pu.closed), 1009);
 

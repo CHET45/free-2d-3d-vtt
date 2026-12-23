@@ -18,7 +18,7 @@ import type { CalcNum } from '../../../shared/sheet-calc.ts';
 import { addElement, patchElement, removeElement, setOverride, setSheet, setSkill, setStat } from '../state/edits.ts';
 import { magicWords } from '../state/magic.ts';
 import { parseText } from '../state/parse.ts';
-import { attackRoll, damageFormula, sheetRoll, type RollChar, type RollMods, type RollSpec } from '../state/rolls.ts';
+import { attackRoll, damageFormula, sheetRoll, type Adv, type RollChar, type RollMods, type RollSpec } from '../state/rolls.ts';
 import type { Table } from '../table.ts';
 import { openCalcPop } from './def-pop.ts';
 import { field } from './field.ts';
@@ -146,6 +146,16 @@ function numAt(k: ReturnType<typeof v2>['calc'], key: string): CalcNum | null {
   if (head === 'custom') return k.custom[tail] ?? null;
   if (head === 'hit') return k.hits[tail] ?? null;
   return null;
+}
+
+const NEXT: ReadonlyArray<readonly [Adv, string]> = [[null, 'обычно'], ['adv', 'преимущество'], ['dis', 'помеха']];
+
+/** The next d20 with advantage or disadvantage, for a hand without Shift and Ctrl: shown on a touch screen (rolls.css). */
+export function nextRoll(ctx: SectionCtx): Tpl {
+  if (ctx.edit) return nothing;
+  const { rolls } = ctx.table;
+  return html`<div class="next-roll"><span>Следующий d20</span><span class="sh-seg" role="group" aria-label="Следующий бросок d20">${NEXT.map(([adv, word]) =>
+    html`<button type="button" aria-pressed=${String(rolls.next() === adv)} @click=${() => rolls.setNext(adv)}>${word}</button>`)}</span></div>`;
 }
 
 /** «Характеристики и навыки»: six cards, the switch «только мои», the hint of the keys. */

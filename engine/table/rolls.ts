@@ -6,7 +6,7 @@
 import type { Id } from '../../shared/model.ts';
 import type { RollVis } from '../../shared/protocol.ts';
 import type { Fail } from './state/outbox.ts';
-import { readVis, requestOf, type RollChar, type RollMods, type RollSpec } from './state/rolls.ts';
+import { readVis, requestOf, type Adv, type RollChar, type RollMods, type RollSpec } from './state/rolls.ts';
 import type { TableStore, Wire } from './state/store.ts';
 import { errorText } from './ui/errors.ts';
 
@@ -23,6 +23,9 @@ export interface TableRolls {
   /** «Кто видит бросок», as the tray shows it. */
   vis(): RollVis;
   setVis(v: RollVis): void;
+  /** Advantage or disadvantage of the next d20, for a hand without a keyboard; back to null with that roll. */
+  next(): Adv;
+  setNext(adv: Adv): void;
   onChange(fn: () => void): () => void;
   /** A character as a roll reads it: its sheet view with the numbers; null when this viewer has no sheet of it. */
   charOf(id: Id): RollChar | null;
@@ -44,7 +47,13 @@ export function createRolls(o: {
   toast(text: string): void;
 }): TableRolls {
   let vis = readVis(o.prefs.get(visKey(o.role)));
+  let next: Adv = null;
   const fns = new Set<() => void>();
+  const setNext = (adv: Adv): void => {
+    if (adv === next) return;
+    next = adv;
+    for (const fn of [...fns]) fn();
+  };
 
   function charOf(id: Id): RollChar | null {
     const c = o.store.char(id);
@@ -62,14 +71,23 @@ export function createRolls(o: {
   }
 
   async function roll(spec: RollSpec, mods: RollMods | null = null): Promise<RollAck> {
-    const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', requestOf(spec, mods, vis));
+    const adv = spec.kind === 'd20' ? next : null;
+    // the keys in the hand say more than the switch
+    const held = adv === null || mods?.shift || mods?.ctrl ? mods : { alt: false, ...mods, shift: adv === 'adv', ctrl: adv === 'dis' };
+    if (adv !== null) setNext(null);
+    const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', requestOf(spec, held, vis));
+    if (!res.ok && adv !== null) setNext(adv);
     if (!res.ok) o.toast(`Бросок не удался: ${errorText(res)}`);
     return res;
   }
 
   return {
     roll,
-    free: (formula, label) => roll({ kind: 'formula', formula, label, from: { kind: 'free', ref: '' }, char: trayChar() }),
+    free(formula, label) {
+      const about = { label, from: { kind: 'free', ref: '' }, char: trayChar() } as const;
+      // the bare d20 of the tray takes the switch of the next d20 as a row of the sheet does
+      return roll(formula === '1d20' ? { kind: 'd20', mod: 0, ...about } : { kind: 'formula', formula, ...about });
+    },
     vis: () => vis,
     setVis(v) {
       if (v === vis) return;
@@ -77,6 +95,8 @@ export function createRolls(o: {
       o.prefs.set(visKey(o.role), v);
       for (const fn of fns) fn();
     },
+    next: () => next,
+    setNext,
     onChange(fn) {
       fns.add(fn);
       return () => {

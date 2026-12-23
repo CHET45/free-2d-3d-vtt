@@ -874,6 +874,9 @@ export function campaignPatch(w: World, a: Actor, patch: Requests['campaign:patc
   if (patch.fog === true) next.fog = true;
   else if (patch.fog === false) delete next.fog;
   if (patch.energy !== undefined) next.energy = patch.energy;
+  // Russian is no member at all, like the fog
+  if (patch.lang === 'ru') delete next.lang;
+  else if (patch.lang !== undefined) next.lang = patch.lang;
   // setCampaign updates authoritative memory synchronously, before the request awaits durability: concurrent next ops add up.
   w.setCampaign(next);
   return done({}, touching({ campaign: true }));

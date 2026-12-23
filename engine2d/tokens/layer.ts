@@ -14,6 +14,7 @@ import { assetUrl } from '../../shared/ids.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import { pathRuns, placeOnPath } from '../../shared/path.ts';
 import type { App2d, DrawFrame } from '../app.ts';
+import { createDiscs } from './discs.ts';
 import { cellsOf, clamp, discRadius, facingOf, moveLabel, pickAt, snapPoint } from './geom.ts';
 import { combinePoses2d, samePoses2d } from '../fx/poses.ts';
 
@@ -107,12 +108,57 @@ const samePlate = (a: PlateData | null, b: PlateData): boolean =>
   a.hidden === b.hidden && a.problem === b.problem &&
   (a.hp === b.hp || (a.hp !== null && b.hp !== null && a.hp.cur === b.hp.cur && a.hp.max === b.hp.max && a.hp.temp === b.hp.temp));
 
+/** The rim of a disc of radius `r`. */
+const rimOf = (r: number): number => Math.max(2, r * 0.13);
+
+interface DiscFace { img: HTMLImageElement | null; letter: string; color: string; hidden: boolean; turn: number }
+
+/** The shadow, the portrait (or the letter) and the rim in the figurine's colour, round (0, 0). */
+function paintDisc(g: CanvasRenderingContext2D, r: number, face: DiscFace): void {
+  g.fillStyle = 'rgba(0,0,0,0.38)';
+  g.beginPath();
+  g.arc(0, r * 0.08, r * 1.04, 0, Math.PI * 2);
+  g.fill();
+  g.save();
+  g.beginPath();
+  g.arc(0, 0, r, 0, Math.PI * 2);
+  g.clip();
+  // the normal portrait stands upright; a turn of an effect rotates its actual pixels as well as the notch
+  g.rotate(-face.turn);
+  const { img } = face;
+  if (img) {
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const ix = (img.naturalWidth - side) / 2;
+    // a portrait shows its upper part: the face
+    const iy = Math.max(0, (img.naturalHeight - side) * 0.2);
+    g.drawImage(img, ix, iy, side, side, -r, -r, r * 2, r * 2);
+  } else {
+    g.fillStyle = '#2a2f33';
+    g.fillRect(-r, -r, r * 2, r * 2);
+    g.fillStyle = face.color;
+    g.font = `600 ${Math.round(r * 0.95)}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(face.letter, 0, r * 0.04);
+  }
+  g.restore();
+  const rim = rimOf(r);
+  g.lineWidth = rim;
+  g.strokeStyle = face.color;
+  if (face.hidden) g.setLineDash([rim * 1.6, rim]);
+  g.beginPath();
+  g.arc(0, 0, r - rim / 2, 0, Math.PI * 2);
+  g.stroke();
+  g.setLineDash([]);
+}
+
 export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   const { ctx, store } = table;
   const url = (id: string) => (table.assetUrl ?? assetUrl)(id);
   const entries = new Map<Id, Entry>();
   const pictures = new Map<string, HTMLImageElement | null>();
   const plates = createPlates(ctx.ui.labelLayer);
+  const discs = createDiscs();
   const drops = new Set<(id: Id, p: Vec3) => void>();
   const drawn = new Set<(f: DrawFrame) => void>();
   let note: { text: string; warn: boolean } | null = null;
@@ -285,6 +331,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     const rp = e.r * f.view.scale * (pose?.scale ?? 1);
     alpha *= pose?.alpha ?? 1;
     if (alpha <= 0.01) return;
+    // off the screen with its rings and notch
+    const far = rp * 1.4 + 8;
+    if (sx < -far || sy < -far || sx > f.screen.w + far || sy > f.screen.h + far) return;
     const ry = e.ry + (pose?.turn ?? 0);
     const color = e.d.look?.color ?? BARE_COLOR;
     g.globalAlpha = alpha * (e.d.hidden ? 0.5 : 1);
@@ -295,44 +344,22 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       g.fill();
       return;
     }
-    // the shadow under the disc
-    g.fillStyle = 'rgba(0,0,0,0.38)';
-    g.beginPath();
-    g.arc(sx, sy + rp * 0.08, rp * 1.04, 0, Math.PI * 2);
-    g.fill();
     const img = picture(e.picture);
-    g.save();
-    g.beginPath();
-    g.arc(sx, sy, rp, 0, Math.PI * 2);
-    g.clip();
-    // Keep the normal portrait upright; temporary FX turns rotate its actual pixels as well as the notch.
-    g.translate(sx, sy);
-    g.rotate(-(pose?.turn ?? 0));
-    if (img) {
-      const side = Math.min(img.naturalWidth, img.naturalHeight);
-      const ix = (img.naturalWidth - side) / 2;
-      // a portrait shows its upper part: the face
-      const iy = Math.max(0, (img.naturalHeight - side) * 0.2);
-      g.drawImage(img, ix, iy, side, side, -rp, -rp, rp * 2, rp * 2);
-    } else {
-      g.fillStyle = '#2a2f33';
-      g.fillRect(-rp, -rp, rp * 2, rp * 2);
-      g.fillStyle = color;
-      g.font = `600 ${Math.round(rp * 0.95)}px system-ui, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText((e.d.monogram || e.d.name).slice(0, 1).toUpperCase(), 0, rp * 0.04);
+    const turn = pose?.turn ?? 0;
+    const letter = (e.d.monogram || e.d.name).slice(0, 1).toUpperCase();
+    const look = {
+      key: `${img ? e.picture : `:${letter}`}|${color}|${e.d.hidden ? 1 : 0}|${e.r}`,
+      paint: (c: CanvasRenderingContext2D, r: number) => paintDisc(c, r, { img, letter, color, hidden: e.d.hidden, turn }),
+    };
+    if (turn === 0) discs.draw(g, look, sx, sy, rp, f.dpr, f.moving || (pose?.scale ?? 1) !== 1);
+    else {
+      // an effect turns the portrait itself: such a disc is another one every frame
+      g.save();
+      g.translate(sx, sy);
+      look.paint(g, rp);
+      g.restore();
     }
-    g.restore();
-    // the rim in the figurine's colour, and a notch where it looks
-    const rim = Math.max(2, rp * 0.13);
-    g.lineWidth = rim;
-    g.strokeStyle = color;
-    if (e.d.hidden) g.setLineDash([rim * 1.6, rim]);
-    g.beginPath();
-    g.arc(sx, sy, rp - rim / 2, 0, Math.PI * 2);
-    g.stroke();
-    g.setLineDash([]);
+    const rim = rimOf(rp);
     if (rp >= 8) {
       const fx = Math.sin(ry);
       const fz = Math.cos(ry);
@@ -531,6 +558,11 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       }
       if (store.selection() !== null) store.select(null);
       return false;
+    },
+    hold(p) {
+      const e = pickEntry(p.x, p.y, true);
+      if (e) table.records.figurineMenu(e.d.id, p.x, p.y);
+      return e !== null;
     },
   }, 100);
 

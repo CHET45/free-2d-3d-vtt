@@ -21,6 +21,7 @@ import { hotbarState, type HotbarState } from '../state/select.ts';
 import type { AimController, Table } from '../table.ts';
 import { drawnIcon } from './ability-icon.ts';
 import { ACT } from './errors.ts';
+import { longPress } from './long-press.ts';
 import { safeColor } from './parts.ts';
 import { mountView, type Tpl, type View } from './view.ts';
 
@@ -386,6 +387,8 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       }}
       @contextmenu=${(e: Event) => {
         e.preventDefault();
+        // a finger held for the card carries no cell away
+        dragEnd();
         openCard(at, e.currentTarget as Element);
       }}>
       ${drawnIcon(info.icon, 40, 'sl-icon') ?? html`<b class=${classMap({ 'sl-glyph': true, t: info.long })}>${info.glyph}</b>`}${mark ? html`<i class="sl-dot" title=${mark}></i>` : nothing}${key}
@@ -414,7 +417,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
         <b class="aim-name">${a.name}</b>` : nothing}
       <span class="aim-hint">${st.hint}</span>
       ${st.choose ? st.choose.options.map((n) => html`<button class="sh-btn pri aim-pick" type="button" @click=${() => st.choose?.pick(n)}>${n}</button>`) : nothing}
-      ${!st.choose && coarse?.matches
+      ${!st.choose && (st.touch || coarse?.matches)
         ? html`<button class="sh-btn pri" type="button" ?disabled=${!st.ready || st.busy} @click=${() => controller.confirm()}>Применить</button>`
         : nothing}
       <button class="sh-btn" type="button" ?disabled=${sending(st)} @click=${() => controller.cancel()}>Отмена</button>
@@ -553,6 +556,8 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     if (store.phase() !== 'ready' || !store.token(st.token) || !store.canAct(st.token)) controller.cancel();
   });
   const offMode = ctx.input.onMode(() => view.refresh());
+  // the rows of «+N» stand in the popover, off the panel
+  const offHold = longPress(document.body, (t) => cellAt(t) ?? ((t as Element | null)?.closest?.('.more-row') ?? null));
 
   return {
     host,
@@ -561,6 +566,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       for (const off of offKeys) off();
       offWatch();
       offMode();
+      offHold();
       offAim?.();
       offAim = null;
       aim = null;

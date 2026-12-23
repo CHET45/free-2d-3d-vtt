@@ -6,6 +6,8 @@ export const TAP_PX = 6;
 export const TAP_TOUCH_PX = 12;
 export const tapPx = (p: { mouse: boolean }): number => (p.mouse ? TAP_PX : TAP_TOUCH_PX);
 export const TAP_MS = 450;
+/** A finger resting this long in one place is the right click it does not have. */
+export const HOLD_MS = 500;
 /**
  * A key binding at this order or above is asked before the current tool mode: it belongs to what stands over
  * everything on the screen (the popover), which Escape closes first. Every other binding is asked after the mode.
@@ -56,6 +58,11 @@ export interface InputHandler {
   down?(p: Pointer): Gesture | null;
   /** A plain click or tap. Return true when used. */
   click?(p: Pointer): boolean;
+  /**
+   * A finger or a pen held still for HOLD_MS: what a right click does here. Return true when used; no click and no drag
+   * follow. Not asked while a tool mode is on.
+   */
+  hold?(p: Pointer): boolean;
   /** Mouse hover, at most once per frame. Null lets the next handler answer. */
   hover?(p: Pointer): Hover | null;
 }
@@ -121,6 +128,8 @@ export interface InputCore extends Input {
   move(p: Pointer): void;
   up(p: Pointer): void;
   cancel(pointerId: number): void;
+  /** The pointer has rested for HOLD_MS (the driver's timer); true when a handler used it. */
+  hold(pointerId: number): boolean;
   /** Window blur: end a gesture as 'cancel', forget presses. */
   reset(): void;
   /** Returns true when something used the key. */
@@ -162,7 +171,7 @@ function createChain<T>(): Chain<T> {
 }
 
 /** A pointer that went down and that nobody took: a click, if it comes up soon and close by. */
-interface Press { id: number; x: number; y: number; t: number; click: boolean }
+interface Press { id: number; x: number; y: number; t: number; click: boolean; last: Pointer }
 
 /** A pointer whose drag a handler took, with where it started. */
 interface Drag { id: number; gesture: Gesture; x: number; y: number; moved: boolean; last: Pointer; pending: Pointer | null }
@@ -290,7 +299,7 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       if (!alone || p.button !== 0) return 'pass';
       const gesture = (mode ? mode.down?.(p) : layers.ask((h) => h.down?.(p))) ?? null;
       if (!gesture) {
-        press = { id: p.id, x: p.x, y: p.y, t: p.t, click: true };
+        press = { id: p.id, x: p.x, y: p.y, t: p.t, click: true, last: p };
         return 'pass';
       }
       held.delete(p.id);
@@ -305,6 +314,8 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
         if (!drag.moved && Math.hypot(p.x - drag.x, p.y - drag.y) < (drag.gesture.slack ?? tapPx(p))) return;
         drag.moved = true;
         drag.pending = p;
+      } else if (press?.id === p.id && p.buttons !== 0) {
+        press.last = p;
       } else if (p.buttons === 0) {
         // Moving with nothing pressed, it is not down: its release was never reported (it happened off the window)
         held.delete(p.id);
@@ -332,6 +343,22 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       held.delete(pointerId);
       if (press?.id === pointerId) press = null;
       if (drag?.id === pointerId) endDrag('cancel');
+    },
+    hold(pointerId) {
+      if (mode) return false;
+      const d = drag?.id === pointerId && !drag.moved ? drag : null;
+      const was = press?.id === pointerId && press.click ? press : null;
+      const at = d?.last ?? was?.last;
+      const from = d ?? was;
+      if (!at || !from || at.mouse || held.size > (d ? 0 : 1) || Math.hypot(at.x - from.x, at.y - from.y) > TAP_TOUCH_PX) return false;
+      if (!layers.ask((h) => h.hold?.(at))) return false;
+      press = null;
+      // the finger still rests on the canvas; a drag that began under it is given back unmoved
+      if (drag !== null && drag === d) {
+        held.add(pointerId);
+        endDrag('cancel');
+      }
+      return true;
     },
     reset() {
       held.clear();

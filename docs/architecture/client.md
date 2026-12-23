@@ -8,7 +8,7 @@ Client code.
 - `app.ts` runs it (`AppContext`, frame hooks)
 - `room.ts` builds walls with cutaway
 - `ceiling.ts` shows a ceiling of `b.ceiling(level)` only from below (fade to 35 % while the camera under it looks up steeper than 10°; no shadow, no floor)
-- `input-core.ts` (pure) and `input.ts` (DOM binding) decide who gets pointer and key input: idle layers, one tool mode at a time, key bindings. A tap may travel `tapPx`: 6 px for a mouse, 12 for a finger; a gesture that draws a line asks for less by its `slack`. Never compare with `TAP_PX` where a finger may come
+- `input-core.ts` (pure) and `input.ts` (DOM binding) decide who gets pointer and key input: idle layers, one tool mode at a time, key bindings. A tap may travel `tapPx`: 6 px for a mouse, 12 for a finger; a gesture that draws a line asks for less by its `slack`. A finger resting for `HOLD_MS` is asked of the layers as `hold` (the menu of a figurine): no click and no drag follow it. On HTML buttons the same is `table/ui/long-press.ts`: a held finger sends `contextmenu`, which iPhones never do. Never compare with `TAP_PX` where a finger may come
 
 ## `engine/shell/`
 

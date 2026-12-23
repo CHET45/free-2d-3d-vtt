@@ -60,7 +60,7 @@ npm run dev -- example-2d    # тот же стол над плоской кар
 ## Документация
 
 Всё собрано в [оглавлении](docs/README.md). Разработчику лучше начать с
-[устройства кода](docs/architecture/overview.md) и [CONTRIBUTING.md](CONTRIBUTING.md) (на английском).
+[устройства кода](docs/architecture/overview.md) и [CONTRIBUTING.md](CONTRIBUTING.md) (на английском). Что изменилось между версиями — [CHANGELOG.md](CHANGELOG.md), куда писать об уязвимости — [SECURITY.md](SECURITY.md).
 
 ## Лицензия и благодарности
 

@@ -9,6 +9,7 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import { icon, type IconId } from '../../shell/icons.ts';
 import type { HudSize } from '../../shell/prefs.ts';
 import type { Table } from '../table.ts';
+import { lang, LANGS, setLang, t } from '../../../shared/i18n.ts';
 
 export interface ToolDef {
   id: string;
@@ -81,10 +82,10 @@ export interface HudButtons {
   refresh(): void;
 }
 
-const SIZES: ReadonlyArray<readonly [HudSize, string]> = [['s', 'Мелкие'], ['m', 'Обычные'], ['l', 'Крупные']];
+const SIZES: ReadonlyArray<readonly [HudSize, string]> = [['s', t('Мелкие')], ['m', t('Обычные')], ['l', t('Крупные')]];
 const TOOLS_ORDER = 0;
 const DOCK_ORDER = 50;
-const HINT = 'Ширина и высота панели: тяни за её правый, левый или верхний край.';
+const HINT = t('Ширина и высота панели: тяни за её правый, левый или верхний край.');
 
 const byOrder = <T extends { order?: number }>(list: readonly T[]): T[] =>
   list.map((d, i) => ({ d, i })).sort((a, b) => (a.d.order ?? 0) - (b.d.order ?? 0) || a.i - b.i).map((x) => x.d);
@@ -117,20 +118,20 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
   const ours = (): boolean => openAt !== null && pop.isOpen(openAt);
 
   function toolsMenu() {
-    return html`${tools.map((t) => html`<button type="button" role="menuitemcheckbox" aria-checked=${String(t.active())} class="sh-row"
+    return html`${tools.map((tool) => html`<button type="button" role="menuitemcheckbox" aria-checked=${String(tool.active())} class="sh-row"
         @click=${() => {
-          t.toggle();
+          tool.toggle();
           // the tool is in the hand: the menu would lie over the scene it works on
-          if (!t.setting && t.active()) pop.close();
+          if (!tool.setting && tool.active()) pop.close();
           paint();
-        }}>${t.icon ? icon(t.icon) : nothing}${t.label}${t.key ? html`<kbd>${t.key}</kbd>` : nothing}</button>`)}
-      ${tools.length || blocks.length ? nothing : html`<p class="sh-pop-hint">Инструментов пока нет</p>`}
+        }}>${tool.icon ? icon(tool.icon) : nothing}${tool.label}${tool.key ? html`<kbd>${tool.key}</kbd>` : nothing}</button>`)}
+      ${tools.length || blocks.length ? nothing : html`<p class="sh-pop-hint">${t('Инструментов пока нет')}</p>`}
       ${byOrder(blocks).map((b) => b.render())}`;
   }
 
   function mainMenu() {
     // a phone has no ability cells (table.css): nothing to size
-    return html`<div class="sh-cells-menu"><h6>РАЗМЕР ЯЧЕЕК</h6>
+    return html`<div class="sh-cells-menu"><h6>${t('РАЗМЕР ЯЧЕЕК')}</h6>
       <div class="sh-pop-pad"><span class="sh-seg">${SIZES.map(([id, label]) => html`<button type="button" aria-pressed=${String(shell.size() === id)}
         @click=${() => {
           shell.setSize(id);
@@ -141,19 +142,22 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
         shell.grid.reset();
         shell.setSize('m');
         pop.close();
-      }}>Вернуть панель как была</button></div>
+      }}>${t('Вернуть панель как была')}</button></div>
       <button type="button" class="sh-row sh-switch-row" role="menuitemcheckbox" aria-checked=${String(following())} @click=${() => {
         shell.setFollow(!following());
         pop.refresh();
-      }}>Камера следует за ходом<span class="sh-switch" aria-hidden="true"></span></button>
+      }}>${t('Камера следует за ходом')}<span class="sh-switch" aria-hidden="true"></span></button>
       <button type="button" class="sh-row" @click=${() => {
         shell.setClean(true);
         pop.close();
-      }}>Чистая сцена<kbd>H</kbd></button>
+      }}>${t('Чистая сцена')}<kbd>H</kbd></button>
       ${byOrder(items).map((i) => html`<button type="button" class="sh-row" @click=${() => {
         pop.close();
         i.run();
-      }}>${i.label}${i.key ? html`<kbd>${i.key}</kbd>` : nothing}</button>`)}`;
+      }}>${i.label}${i.key ? html`<kbd>${i.key}</kbd>` : nothing}</button>`)}
+      <h6>${t('ЯЗЫК')}</h6>
+      <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label=${t('Язык страницы')}>${LANGS.map(([id, name]) => html`<button type="button" lang=${id}
+        aria-pressed=${String(id === lang())} @click=${() => id !== lang() && setLang(id)}>${name}</button>`)}</span></div>`;
   }
 
   /** Opens the popover at a button with `draw`, or closes it when it stands at that button already. */
@@ -172,11 +176,11 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
   function paint(): void {
     queued = false;
     painted = dockState();
-    const inHand = tools.filter((t) => !t.setting && t.active());
+    const inHand = tools.filter((tool) => !tool.setting && tool.active());
     const anyTool = inHand.length > 0;
     const toolsButton: Slot = { key: 'tools', order: TOOLS_ORDER, tpl: html`<button type="button" class=${`sh-btn sh-tools${anyTool ? ' active' : ''}`}
-      aria-label="Инструменты" aria-expanded="false" title="Инструменты" @click=${(e: Event) => flip(e.currentTarget as Element, toolsMenu, 'Инструменты')}
-      >${icon('tools')}<span class="sh-lbl">Инструменты</span>${icon('down')}</button>` };
+      aria-label=${t('Инструменты')} aria-expanded="false" title=${t('Инструменты')} @click=${(e: Event) => flip(e.currentTarget as Element, toolsMenu, t('Инструменты'))}
+      >${icon('tools')}<span class="sh-lbl">${t('Инструменты')}</span>${icon('down')}</button>` };
     const dockButtons = docks.map((d): Slot => {
       const on = shell.dock.visible(d.tab);
       return { key: `dock:${d.tab}`, order: d.order ?? DOCK_ORDER, tpl: html`<button type="button" class=${`sh-btn${on ? ' active' : ''}`} aria-pressed=${String(on)}
@@ -189,16 +193,16 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
       aria-label=${d.label} aria-expanded="false" title=${d.label} @click=${(e: Event) => flip(e.currentTarget as Element, () => d.menu(), d.label)}
       >${icon(d.icon)}<span class="sh-lbl">${d.label}</span></button>` }));
     const slots = [...byOrder([toolsButton, ...popButtons, ...dockButtons]), {
-      key: 'menu', order: Infinity, tpl: html`<button type="button" class="sh-btn sh-more" aria-label="Меню" aria-expanded="false" title="Меню панели"
-        @click=${(e: Event) => flip(e.currentTarget as Element, mainMenu, 'Меню панели')}>${icon('menu')}</button>`,
+      key: 'menu', order: Infinity, tpl: html`<button type="button" class="sh-btn sh-more" aria-label=${t('Меню')} aria-expanded="false" title=${t('Меню панели')}
+        @click=${(e: Event) => flip(e.currentTarget as Element, mainMenu, t('Меню панели'))}>${icon('menu')}</button>`,
     }];
     render(html`${repeat(slots, (b) => b.key, (b) => b.tpl)}`, host);
-    const chosen = inHand.filter((t) => t.options);
-    render(html`${repeat(chosen, (t) => t.id, (t) => html`<div class="sh-opt" role="group" aria-label=${t.label}>${t.options!()}
-      <button type="button" class="sh-btn" title="Убрать инструмент (Esc)" @click=${() => {
-        t.toggle();
+    const chosen = inHand.filter((tool) => tool.options);
+    render(html`${repeat(chosen, (tool) => tool.id, (tool) => html`<div class="sh-opt" role="group" aria-label=${tool.label}>${tool.options!()}
+      <button type="button" class="sh-btn" title=${t('Убрать инструмент (Esc)')} @click=${() => {
+        tool.toggle();
         paint();
-      }}>Готово</button></div>`)}`, options);
+      }}>${t('Готово')}</button></div>`)}`, options);
     options.hidden = chosen.length === 0;
     if (ours()) pop.refresh();
     shell.relayout();

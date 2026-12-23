@@ -465,7 +465,8 @@ i.death-mark { cursor: default; }
 @media (max-width: 760px) {
   .sh-party > .party, .sh-slots > .hotbar-wrap, .sh-cells-menu { display: none; }
   .sheet { inset: 0; width: auto; border: none; border-radius: 0; }
-  .sheet-inner { overflow-x: hidden; overflow-y: auto; }
+  /* clip, not hidden: a scroll box here would hold the strip «Следующий d20» at the end of the sheet, off the screen */
+  .sheet-inner { overflow-x: clip; }
   .sheet-body { flex: none; overflow: visible; }
   .lobby { padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
   .panel.lobby-card { width: 100%; height: 100%; border: none; border-radius: 0; }

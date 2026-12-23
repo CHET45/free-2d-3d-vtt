@@ -11,7 +11,7 @@ import type { MadeLike } from '../../../../../shared/objects/traits/jjk/construc
 import { stashEntries, stashOf, takesFromStash } from '../../../../../shared/objects/traits/jjk/stash.ts';
 import type { StashEntry } from '../../../../../shared/objects/traits/jjk/stash.ts';
 import type { CastPrelude, Table } from '../../../table.ts';
-import { errorText } from '../../../ui/errors.ts';
+import { refusalText } from '../../../ui/errors.ts';
 import type { Tpl } from '../../../ui/view.ts';
 
 const NOTHING = 'Ничего';
@@ -104,7 +104,7 @@ export function attachStash(table: Table): StashLayer {
           resolve(async () => {
             const res = await store.wire.request<{ id: Id }>('stash:take', { caster: token, ability, item: entry.id });
             if (!res.ok) {
-              table.toast(res.msg ?? errorText(res));
+              table.toast(refusalText(res));
               return false;
             }
             table.toast(`В руке: «${entry.name}»`);

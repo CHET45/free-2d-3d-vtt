@@ -1,0 +1,26 @@
+# Changes
+
+The version stands in the menu «⋯» of the table, in the line «Исходный код». How to update without losing a campaign:
+[docs/guide/updating.md](docs/guide/updating.md) (in Russian).
+
+While the version begins with 0, the files of a campaign may change their form between versions. The server says which
+files it could not read, and `node tools/campaign.mjs migrate` rewrites the old ones, with a copy beside.
+
+## 0.1.0
+
+The first public version.
+
+- 3D scenes as code and 2D scenes as a picture; a new flat map from the browser, with a grid fitted to it, places,
+  walls, doors and the walls of a Dungeondraft map.
+- Figurines, sheets of D&D 5e, dice, a journal and chat, marks, a ruler, a pencil.
+- Abilities as JSON files with an animation that plays on every screen.
+- A fight by rounds; lasting effects count down by themselves.
+- Things on the scene: doors, levers, chests, traps, carried and thrown things, zones.
+- The game master's console: figurines, scenes, players, settings, pictures, backups, the download of a campaign.
+- Players come in by a personal link or by a name; a name somebody plays under lets a new browser in only when the game
+  master says so.
+- A phone: the camera finds the own figurine, the screen stays lit, a held finger opens a figurine's menu, the next d20
+  can be thrown with advantage or disadvantage.
+- English for the first minutes of a player: the entry, the menu, the dice tray, refusals and hints (`?lang=en`, or the menu
+  «⋯»); the game master chooses the language new players meet.
+- Pages and long messages go compressed; the flat map stays smooth with forty figurines on a weak computer.

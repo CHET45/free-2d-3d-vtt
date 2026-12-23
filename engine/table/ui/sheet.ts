@@ -752,6 +752,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
   });
 
   shell.onChange(fitHead);
+  table.rolls.onChange(view.refresh);
 
   // The right to edit went (the GM closed the sheets, the character changed hands): back to «Игра», so that the sheets
   // opened again do not bring the fields back without a press; a value still in a field is committed first.

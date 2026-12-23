@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { buildMetaPlugin, sceneBuildId } from './build-id.mjs';
 import { isMain } from './main.mjs';
 import { distDir, gmPaths, sceneDir, sceneKind, slash, viteConfig, walk } from './config.mjs';
+import { squeeze } from './squeeze.mjs';
 import { zonesGuard } from './zones.mjs';
 import { CAMPAIGN_FORBIDDEN, ROOT } from './paths.mjs';
 import { readSceneMap } from '../server/map2d.ts';
@@ -174,12 +175,13 @@ export async function buildScene(name, { ifNeeded = false } = {}) {
       console.log(`Собираю «${name}»: ${page === 'gm' ? 'страница ведущего' : 'страница игроков'}…`);
       // the border of the client zones (tools/zones.mjs): no three.js in a 2D page but the dice, no 2D file in a 3D one
       const zones = zonesGuard(sceneKind(name));
-      await build(viteConfig(name, { page, plugins: page === 'player' ? [gmGuard(name), zones] : [buildMetaPlugin(id), zones] }));
+      await build(viteConfig(name, { page, build: id, plugins: page === 'player' ? [gmGuard(name), zones] : [buildMetaPlugin(id), zones] }));
     }
   }
   // Scanned on every start, also when the build was skipped: a bundle that failed this scan
   // stays in dist/ and would otherwise look up to date on the next start.
   scanPlayerBundle(name);
+  for (const page of ['player', 'gm']) await squeeze(distDir(sceneKind(name), name, page));
 }
 
 /**

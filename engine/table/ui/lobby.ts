@@ -9,6 +9,7 @@ import { colorHexForName, defaultLook } from '../../../shared/figure.ts';
 import { nameKey } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import { defaultSettings } from '../../../shared/model.ts';
+import { t } from '../../../shared/i18n.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { Waiting } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
@@ -30,7 +31,7 @@ export interface Lobby {
 }
 
 /** «не больше 4 персонажей», but «не больше 1 персонажа» and «21 персонажа». */
-const characters = (n: number): string => (n % 10 === 1 && n % 100 !== 11 ? 'персонажа' : 'персонажей');
+const characters = (n: number): string => (n % 10 === 1 && n % 100 !== 11 ? 'персонажа' : 'персонажей'); // lang: as is
 /** Error texts start in lower case for toasts; on their own line they start a sentence. */
 const sentence = (text: string): string => text.charAt(0).toLocaleUpperCase('ru') + text.slice(1);
 
@@ -104,7 +105,7 @@ export function mountLobby(table: Table): Lobby {
       const mine = store.myChars();
       if (mine.length === 1) {
         store.setMainChar(mine[0].id);
-        table.toast(`Вы играете за персонажа «${mine[0].name}»`);
+        table.toast(t`Вы играете за персонажа «${mine[0].name}»`);
         if (!byHand) close();
         return;
       }
@@ -188,7 +189,7 @@ export function mountLobby(table: Table): Lobby {
       view.refresh();
       return;
     }
-    table.toast(`Вы вошли как «${res.name}»`);
+    table.toast(t`Вы вошли как «${res.name}»`);
     if (store.myChars().some((x) => x.id === c.id)) await play(c.id);
     else view.refresh();
   }
@@ -232,10 +233,10 @@ export function mountLobby(table: Table): Lobby {
       view.refresh();
       return;
     }
-    table.toast(`Теперь вы «${res.name}». Перенесено персонажей: ${res.carried}`);
+    table.toast(t`Теперь вы «${res.name}». Перенесено персонажей: ${res.carried}`);
     // a new spelling of the same name keeps its characters: the server carries nothing because nothing has to move
     const leftBehind = res.carried === 0 && hadCharacters && nameKey(res.name) !== fromKey;
-    mainNote = leftBehind ? `Имя «${res.name}» уже занято: персонажи остались за прежним именем.` : null;
+    mainNote = leftBehind ? t`Имя «${res.name}» уже занято: персонажи остались за прежним именем.` : null;
     step = 'main';
     view.refresh();
   }
@@ -260,26 +261,26 @@ export function mountLobby(table: Table): Lobby {
   /** The campaign's name over the question, once the GM gave it one. */
   function heading(): Tpl {
     const { title } = store.campaign();
-    return html`${title === UNNAMED ? nothing : html`<p class="lobby-campaign">${title}</p>`}<h2 id="lobby-title">Кем вы играете?</h2>`;
+    return html`${title === UNNAMED ? nothing : html`<p class="lobby-campaign">${title}</p>`}<h2 id="lobby-title">${t('Кем вы играете?')}</h2>`;
   }
 
   /** The name typed owns characters and does not know this browser: the GM lets it in. */
   function waitStep({ name, state }: Waiting, offline: boolean): Tpl {
-    return html`<h2 id="lobby-title">${state === 'refused' ? 'Ведущий не пустил это устройство' : 'Ждём ведущего'}</h2>
+    return html`<h2 id="lobby-title">${state === 'refused' ? t('Ведущий не пустил это устройство') : t('Ждём ведущего')}</h2>
       <p class="lobby-lead" role="status">${state === 'refused'
-        ? `Под именем «${name}» играют с другого устройства. Если это вы, скажите ведущему и через минуту обновите страницу.`
-        : `Под именем «${name}» уже играли с другого устройства. ${state === 'asked'
-          ? 'Ведущий видит вашу просьбу: как только он пустит вас, стол откроется сам.'
-          : 'Ведущий сейчас не на связи: он увидит просьбу, когда придёт. Страницу можно не закрывать.'}`}</p>
-      <p class="hint">Другой браузер, окно инкогнито или очищенная память браузера для стола тоже новое устройство.</p>
-      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>Смотреть без персонажа</button>
-        <button class="btn" type="button" ?disabled=${offline} @click=${toRename}>Сменить имя</button></div>`;
+        ? t`Под именем «${name}» играют с другого устройства. Если это вы, скажите ведущему и через минуту обновите страницу.`
+        : html`${t`Под именем «${name}» уже играли с другого устройства.`} ${state === 'asked'
+          ? t('Ведущий видит вашу просьбу: как только он пустит вас, стол откроется сам.')
+          : t('Ведущий сейчас не на связи: он увидит просьбу, когда придёт. Страницу можно не закрывать.')}`}</p>
+      <p class="hint">${t('Другой браузер, окно инкогнито или очищенная память браузера для стола тоже новое устройство.')}</p>
+      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>${t('Смотреть без персонажа')}</button>
+        <button class="btn" type="button" ?disabled=${offline} @click=${toRename}>${t('Сменить имя')}</button></div>`;
   }
 
   function guestStep(offline: boolean): Tpl {
     return html`${heading()}
-      <p class="lobby-lead">Вы зашли как гость: имя пустое или служебное. Смените имя, чтобы играть.</p>
-      <div class="lobby-actions"><button class="btn primary" type="button" ?disabled=${offline} @click=${toRename}>Сменить имя</button></div>`;
+      <p class="lobby-lead">${t('Вы зашли как гость: имя пустое или служебное. Смените имя, чтобы играть.')}</p>
+      <div class="lobby-actions"><button class="btn primary" type="button" ?disabled=${offline} @click=${toRename}>${t('Сменить имя')}</button></div>`;
   }
 
   /** A table of personal links: the characters the GM gave this player, or word that none is given yet. */
@@ -287,19 +288,19 @@ export function mountLobby(table: Table): Lobby {
     const me = store.me();
     const mine = store.myChars();
     return html`${heading()}
-      <p class="lobby-lead">${mine.length ? `${me.name}, выберите персонажа — его увидят остальные за столом.` : `${me.name}, добро пожаловать за стол.`}</p>
-      ${offline ? html`<p class="lobby-note">Нет связи с сервером — список появится, как только она вернётся.</p>` : nothing}
+      <p class="lobby-lead">${mine.length ? t`${me.name}, выберите персонажа — его увидят остальные за столом.` : t`${me.name}, добро пожаловать за стол.`}</p>
+      ${offline ? html`<p class="lobby-note">${t('Нет связи с сервером — список появится, как только она вернётся.')}</p>` : nothing}
       ${mine.length
-        ? html`<section class="lobby-sec"><h3>Ваши персонажи</h3>
-            ${repeat(mine, (c) => c.id, (c) => row(c, html`<button class="btn primary" type="button" ?disabled=${offline} @click=${() => void play(c.id)}>Играть</button>`))}
+        ? html`<section class="lobby-sec"><h3>${t('Ваши персонажи')}</h3>
+            ${repeat(mine, (c) => c.id, (c) => row(c, html`<button class="btn primary" type="button" ?disabled=${offline} @click=${() => void play(c.id)}>${t('Играть')}</button>`))}
           </section>`
-        : html`<p class="empty lobby-none">Ведущий ещё не выдал вам персонажа. Он появится здесь сам, как только ведущий его назначит.</p>`}
-      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>Смотреть без персонажа</button></div>`;
+        : html`<p class="empty lobby-none">${t('Ведущий ещё не выдал вам персонажа. Он появится здесь сам, как только ведущий его назначит.')}</p>`}
+      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>${t('Смотреть без персонажа')}</button></div>`;
   }
 
   function mainStep(): Tpl {
     const me = store.me();
-    if (!seen) return html`${heading()}<p class="lobby-lead muted">Загружаю персонажей…</p>`;
+    if (!seen) return html`${heading()}<p class="lobby-lead muted">${t('Загружаю персонажей…')}</p>`;
     const offline = store.phase() !== 'ready';
     if (byLink(me)) return keyedStep(offline);
     const wait = store.waiting();
@@ -314,63 +315,63 @@ export function mountLobby(table: Table): Lobby {
     const named = mine.length ? [] : charsNamed(me.name, store.chars());
     const canCreate = store.canCreate();
     return html`${heading()}
-      <p class="lobby-lead">${mine.length || free.length || named.length || canCreate ? `${me.name}, выберите персонажа — его увидят остальные за столом.` : `${me.name}, добро пожаловать за стол.`}</p>
-      ${offline ? html`<p class="lobby-note">Нет связи с сервером — список появится, как только она вернётся.</p>` : nothing}
+      <p class="lobby-lead">${mine.length || free.length || named.length || canCreate ? t`${me.name}, выберите персонажа — его увидят остальные за столом.` : t`${me.name}, добро пожаловать за стол.`}</p>
+      ${offline ? html`<p class="lobby-note">${t('Нет связи с сервером — список появится, как только она вернётся.')}</p>` : nothing}
       ${mainNote ? html`<p class="lobby-note" role="status">${mainNote}</p>` : nothing}
       ${named.length
-        ? html`<section class="lobby-sec lobby-named"><h3>Это ваш персонаж?</h3>
-            <p class="hint">«${me.name}» — имя персонажа, а стол узнаёт игроков по нику. Нажмите «Это я», и вы войдёте под ником его игрока.</p>
+        ? html`<section class="lobby-sec lobby-named"><h3>${t('Это ваш персонаж?')}</h3>
+            <p class="hint">${t`«${me.name}» — имя персонажа, а стол узнаёт игроков по нику. Нажмите «Это я», и вы войдёте под ником его игрока.`}</p>
             ${repeat(named, (c) => c.id, (c) => html`<div class="lobby-row">
               ${avatar(c, 40, table.assetUrl)}
-              <div class="lobby-who"><b>${c.name}</b><span class="muted">игрок: ${c.owner}</span></div>
-              <button class="btn primary" type="button" ?disabled=${offline || busy.has('rename')} @click=${() => void identify(c)}>Это я</button>
+              <div class="lobby-who"><b>${c.name}</b><span class="muted">${t`игрок: ${c.owner}`}</span></div>
+              <button class="btn primary" type="button" ?disabled=${offline || busy.has('rename')} @click=${() => void identify(c)}>${t('Это я')}</button>
             </div>`)}
           </section>`
         : nothing}
       ${mine.length
-        ? html`<section class="lobby-sec"><h3>Ваши персонажи</h3>
-            ${repeat(mine, (c) => c.id, (c) => row(c, html`<button class="btn primary" type="button" ?disabled=${offline} @click=${() => void play(c.id)}>Играть</button>`))}
+        ? html`<section class="lobby-sec"><h3>${t('Ваши персонажи')}</h3>
+            ${repeat(mine, (c) => c.id, (c) => row(c, html`<button class="btn primary" type="button" ?disabled=${offline} @click=${() => void play(c.id)}>${t('Играть')}</button>`))}
           </section>`
         : nothing}
       ${free.length || claimNote
-        ? html`<section class="lobby-sec"><h3>Свободные персонажи</h3>
-            <p class="hint">Их подготовил ведущий. Заберите своего — он закрепится за именем «${me.name}».</p>
+        ? html`<section class="lobby-sec"><h3>${t('Свободные персонажи')}</h3>
+            <p class="hint">${t`Их подготовил ведущий. Заберите своего — он закрепится за именем «${me.name}».`}</p>
             ${repeat(free, (c) => c.id, (c) => row(c, html`<button class="btn" type="button"
-              ?disabled=${offline || busy.has(`claim:${c.id}`) || !store.canClaim(c.id)} @click=${() => void claim(c.id)}>Забрать</button>`))}
+              ?disabled=${offline || busy.has(`claim:${c.id}`) || !store.canClaim(c.id)} @click=${() => void claim(c.id)}>${t('Забрать')}</button>`))}
             ${claimNote ? html`<p class="lobby-error" role="alert">${claimNote}</p>` : nothing}
           </section>`
         : nothing}
       ${!mine.length && !free.length && !named.length
         ? html`<p class="empty">${canCreate
-          ? 'За вашим именем пока нет персонажей. Создайте нового или попросите ведущего выдать готового.'
-          : `За ником «${me.name}» пока нет персонажей. Попросите ведущего выдать вам персонажа — он появится здесь сам. Если ошиблись в нике, смените его ниже.`}</p>`
+          ? t('За вашим именем пока нет персонажей. Создайте нового или попросите ведущего выдать готового.')
+          : t`За ником «${me.name}» пока нет персонажей. Попросите ведущего выдать вам персонажа — он появится здесь сам. Если ошиблись в нике, смените его ниже.`}</p>`
         : nothing}
-      ${full ? html`<p class="hint">За одним именем не больше ${policy.maxOwned} ${characters(policy.maxOwned)}.</p>` : nothing}
+      ${full ? html`<p class="hint">${t`За одним именем не больше ${policy.maxOwned} ${characters(policy.maxOwned)}.`}</p>` : nothing}
       ${canCreate || creating
-        ? html`<section class="lobby-sec"><h3>Новый персонаж</h3>
+        ? html`<section class="lobby-sec"><h3>${t('Новый персонаж')}</h3>
             <div class="lobby-create">
-              <input class="inp" placeholder="Имя персонажа" aria-label="Имя персонажа" maxlength=${LIMITS.charName} ?disabled=${creating}
+              <input class="inp" placeholder=${t('Имя персонажа')} aria-label=${t('Имя персонажа')} maxlength=${LIMITS.charName} ?disabled=${creating}
                 ${ref(takeName)} @input=${clearInvalid} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && void create()}>
-              <button class="btn primary" type="button" ?disabled=${offline || creating} @click=${() => void create()}>${creating ? 'Создаю…' : 'Создать'}</button>
+              <button class="btn primary" type="button" ?disabled=${offline || creating} @click=${() => void create()}>${creating ? t('Создаю…') : t('Создать')}</button>
             </div>
             ${createNote ? html`<p class="lobby-error" role="alert">${createNote}</p>` : nothing}
           </section>`
         : nothing}
-      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>Смотреть без персонажа</button></div>
-      <p class="lobby-foot">Вы вошли как «${me.name}». <button class="btn link" type="button" ?disabled=${offline} @click=${toRename}>Сменить имя</button></p>`;
+      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>${t('Смотреть без персонажа')}</button></div>
+      <p class="lobby-foot">${t`Вы вошли как «${me.name}».`} <button class="btn link" type="button" ?disabled=${offline} @click=${toRename}>${t('Сменить имя')}</button></p>`;
   }
 
   function renameStep(): Tpl {
     const me = store.me();
     const offline = store.phase() !== 'ready';
-    return html`<h2 id="lobby-title">Новое имя</h2>
-      ${store.myChars().length ? html`<p class="hint">Персонажи привязаны к имени. Их можно перенести на новое, если оно свободно.</p>` : nothing}
-      <input class="inp" aria-label="Новое имя" maxlength=${LIMITS.playerName} .value=${me.role === 'player' ? me.name : ''}
+    return html`<h2 id="lobby-title">${t('Новое имя')}</h2>
+      ${store.myChars().length ? html`<p class="hint">${t('Персонажи привязаны к имени. Их можно перенести на новое, если оно свободно.')}</p>` : nothing}
+      <input class="inp" aria-label=${t('Новое имя')} maxlength=${LIMITS.playerName} .value=${me.role === 'player' ? me.name : ''}
         ${ref(takeRename)} @input=${clearInvalid} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && void rename()}>
       ${renameNote ? html`<p class="lobby-error" role="alert">${renameNote}</p>` : nothing}
       <div class="lobby-actions">
-        <button class="btn" type="button" @click=${back}>Отмена</button>
-        <button class="btn primary" type="button" ?disabled=${offline || busy.has('rename')} @click=${() => void rename()}>Сменить</button>
+        <button class="btn" type="button" @click=${back}>${t('Отмена')}</button>
+        <button class="btn primary" type="button" ?disabled=${offline || busy.has('rename')} @click=${() => void rename()}>${t('Сменить')}</button>
       </div>`;
   }
 
@@ -378,7 +379,7 @@ export function mountLobby(table: Table): Lobby {
     if (!isOpen) return nothing;
     return html`<div class="lobby" data-modal role="dialog" aria-modal="true" aria-labelledby="lobby-title">
       <div class="panel lobby-card" tabindex="-1" ${ref(takeCard)}>
-        ${byHand ? html`<button class="icon-btn small lobby-close" type="button" aria-label="Закрыть" @click=${close}>×</button>` : nothing}
+        ${byHand ? html`<button class="icon-btn small lobby-close" type="button" aria-label=${t('Закрыть')} @click=${close}>×</button>` : nothing}
         ${step === 'rename' && !byLink(store.me()) ? renameStep() : mainStep()}
       </div>
     </div>`;
@@ -400,7 +401,7 @@ export function mountLobby(table: Table): Lobby {
       if (!store.watching()) show(false);
     } else if (store.me().role === 'player') {
       store.setWatching(false);
-      table.toast(`Ведущий пустил вас под именем «${store.me().name}»`);
+      table.toast(t`Ведущий пустил вас под именем «${store.me().name}»`);
       decide();
     }
   });

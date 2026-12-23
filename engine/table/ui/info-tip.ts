@@ -5,7 +5,8 @@
 // game page and every panel of the workshop use it.
 
 import { html, render, nothing } from 'lit-html';
-import { HELP, type HelpKey } from '../../../shared/help.ts';
+import { HELP, type Help, type HelpKey } from '../../../shared/help.ts';
+import { lang, t } from '../../../shared/i18n.ts';
 import type { Tpl } from './view.ts';
 import './info-tip.css';
 
@@ -70,16 +71,21 @@ function listen(): void {
   }, true);
 }
 
+let english: Partial<Record<HelpKey, Help>> = {};
+// its own piece of the bundle, for an English page alone; a mark drawn before it came takes its words with the next paint
+if (lang() === 'en') void import('../../../shared/lang/help-en.ts').then((m) => { english = m.HELP_EN; }, () => {});
+const helpOf = (key: HelpKey): Help => english[key] ?? HELP[key];
+
 const line = (label: string, s: string | undefined): Tpl | typeof nothing =>
   s ? html`<p><span class="info-tip-l">${label}</span> ${s}</p>` : nothing;
 
 function body(key: HelpKey): Tpl {
-  const h: { title: string; what: string; affects?: string; where?: string; change?: string } = HELP[key];
+  const h = helpOf(key);
   return html`<b class="info-tip-t">${h.title}</b>
     <p>${h.what}</p>
-    ${line('На что влияет:', h.affects)}
-    ${line('Где смотреть:', h.where)}
-    ${line('Как поменять:', h.change)}`;
+    ${line(t('На что влияет:'), h.affects)}
+    ${line(t('Где смотреть:'), h.where)}
+    ${line(t('Как поменять:'), h.change)}`;
 }
 
 const viewW = (): number => window.innerWidth || document.documentElement?.clientWidth || 1024;
@@ -142,8 +148,8 @@ function leaveSoon(): void {
 
 /** The «i» mark of `key`: put it after the label or heading it explains. */
 export function infoTip(key: HelpKey): Tpl {
-  const title = HELP[key].title;
-  return html`<button class="info-tip" type="button" aria-label=${`Что это: ${title}`} aria-expanded="false" aria-controls=${BOX_ID}
+  const title = helpOf(key).title;
+  return html`<button class="info-tip" type="button" aria-label=${t`Что это: ${title}`} aria-expanded="false" aria-controls=${BOX_ID}
     @pointerenter=${(e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
       const at = e.currentTarget as HTMLElement;

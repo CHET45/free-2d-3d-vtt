@@ -1,12 +1,13 @@
 // The campaign's settings file and the index of its uploaded files.
 
 import { isPlainObject } from '../checkers.ts';
+import { LANG_IDS } from '../i18n.ts';
 import { assetKind, isAssetId } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import { defaultSettings } from '../model.ts';
 import type { AssetId, AssetMeta, CampaignSettings, Policy } from '../model.ts';
-import { at, FILE_KEYS, finish, flag, int, listOf, positive, readObject, refuse, revision, sameAs, text } from './common.ts';
+import { at, FILE_KEYS, finish, flag, int, listOf, oneOf, positive, readObject, refuse, revision, sameAs, text } from './common.ts';
 import type { Read, Shape } from './common.ts';
 
 const DEFAULTS = defaultSettings();
@@ -31,6 +32,7 @@ const SETTINGS_FILE: Shape<CampaignSettings> = {
   policy: { read: (v, path, out) => readObject(v, path, out, POLICY_FILE, 'file'), fallback: () => ({ ...DEFAULTS.policy }) },
   fog: { read: flag, optional: true },
   energy: { read: flag, optional: true },
+  lang: { read: oneOf(...LANG_IDS), optional: true },
 };
 
 export function parseSettingsFile(raw: unknown): Result<CampaignSettings> {

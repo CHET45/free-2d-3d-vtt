@@ -2,6 +2,7 @@
 // would otherwise change by hand in the file. The server broadcasts the result to every screen, this one included.
 
 import { html } from 'lit-html';
+import { LANGS, t, type Lang } from '../../../shared/i18n.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Policy } from '../../../shared/model.ts';
 import type { Table } from '../../table/table.ts';
@@ -21,7 +22,7 @@ const RIGHTS: ReadonlyArray<[keyof Omit<Policy, 'maxOwned'>, string, string]> = 
 
 const [LO, HI] = LIMITS.maxOwned;
 
-async function patch(table: Table, req: { policy: Partial<Policy> } | { statLabels: string[] } | { wealth: string[] } | { title: string } | { energy: boolean }): Promise<void> {
+async function patch(table: Table, req: { policy: Partial<Policy> } | { statLabels: string[] } | { wealth: string[] } | { title: string } | { energy: boolean } | { lang: Lang }): Promise<void> {
   const r = await table.store.wire.request('campaign:patch', req);
   if (!r.ok) table.toast(`Не сохранено: ${errorText(r)}`);
 }
@@ -97,4 +98,13 @@ export function mountEnergySwitch(host: HTMLElement, table: Table): View {
     <input type="checkbox" name="energy" .checked=${energyOn(store)} ?disabled=${store.phase() !== 'ready'}
       @change=${(e: Event) => void patch(table, { energy: (e.target as HTMLInputElement).checked })}>Дополнение «Проклятая энергия»</label>
     <p class="gm-note">Правила по «Магической битве»: в листах «Сл техник» и «Атака ПЭ», в «Партии» запас ПЭ, у предметов отметка «Заряжен». Без него в листах «Сл заклинаний» и «Атака заклинанием». Числа одни и те же, данные листов не меняются.</p></div>`);
+}
+
+/** «Язык стола»: what the page of a player is in until his browser chooses another («⋯» at the bottom panel). */
+export function mountTableLang(host: HTMLElement, table: Table): View {
+  const { store } = table;
+  return mountView(host, store, ['campaign', 'phase'], () => html`<div class="gm-item"><label class="gm-field"><span>${t('Язык стола для новых игроков')}</span>
+    <select class="inp" name="table-lang" ?disabled=${store.phase() !== 'ready'} @change=${(e: Event) => void patch(table, { lang: (e.target as HTMLSelectElement).value as Lang })}>
+      ${LANGS.map(([id, name]) => html`<option value=${id} ?selected=${id === (store.campaign().lang ?? 'ru')}>${name}</option>`)}</select></label>
+    <p class="gm-note">${t('На этом языке игрок увидит вход и кнопки, пока сам не выберет другой в меню «⋯». По-английски пока вход, подсказки и меню, остальное по-русски.')}</p></div>`);
 }

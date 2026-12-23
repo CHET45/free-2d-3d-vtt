@@ -23,3 +23,23 @@ What client and server both run: the model, the protocol, limits, file parsing a
 - A «Назад» never brings an ended effect back beside a newer cast of the same ability
 - `shared/lasting.ts` `lastingDefense` adds their `defense` to Защита on the page (`defenseOf(c, defenseTokens(…))`: every figurine of a unique character, the one in view of a template), never to the sheet.
 - `shared/rig.ts`: the id grammar of rigs, acts and states and a token's lasting `states` (≤ 8; rig states only, condition icons read `conditions`) and current `act` (id, target, `t0` stamped by the server): set by the GM alone through `token:patch` or by a cast's `does` of kind `state` (which stamps `name`, the chain of abilities before its colon, and `round`, so the state shows as a chip «Рвётся к вратам ∞»), kept in the table file, public in views except a target the viewer may not know (`actTargetShown`).
+
+## The words of the interface: `shared/i18n.ts`
+
+The Russian text in the code is the key: `t('Войти')`, and a phrase with values is t`Хиты ${hp} из ${max}` with the key
+«Хиты {0} из {1}». A text nobody has translated stays Russian, so files move to English one by one.
+
+- The language is known when `i18n.ts` is first read, before any text is made: `?lang=en` in the address (remembered), what
+  this browser chose in the menu «⋯», the `lang` of the page's `<html>`, Russian. A change loads the page anew. The server
+  writes the campaign's `lang` («Язык стола для новых игроков», `settings.json`) into the page of the players
+  (`withLang` in `server/server.mjs`); a GM page is Russian until its browser chooses.
+- `shared/lang/en.ts` goes into every page. `engine/gm/lang/en.ts` holds what only the GM reads: `engine/gm/lang/use.ts`, the
+  first import of a GM page, adds it, and the players' build refuses any file of `engine/gm/`. `shared/lang/help-en.ts` has the
+  texts of the sheet's «i» marks, loaded on an English page alone.
+- The server and Node speak Russian. A sentence the server sends (`msg`) is translated where the page shows it: `errorText`
+  and `refusalText` of `engine/table/ui/errors.ts`. One with a number in it stays Russian for now, as do the labels of rolls,
+  which everyone at the table gets.
+- Never through `t()`: names, notes, abilities, anything people wrote.
+- `node tools/lang.mjs` counts what is left by folder, with a path it lists the texts; `--check` (a step of `tools/check.mjs`)
+  holds the files of its list `READY` to be whole and names a translation whose Russian text is gone, one with a lost value
+  and a GM's word in the common dictionary.

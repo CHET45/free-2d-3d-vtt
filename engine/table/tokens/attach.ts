@@ -211,6 +211,14 @@ export function attachTokens(table: Table): TokenLayer {
     () => canvas.removeEventListener('pointerup', released),
     () => canvas.removeEventListener('contextmenu', noMenu),
     ctx.input.layer(manager.layer, 100),
+    ctx.input.layer({
+      hold(p) {
+        const id = manager.inHand() === null ? manager.pick(p.x, p.y, (h) => h.visible) : null;
+        if (id === null || !store.token(id)) return false;
+        table.records.figurineMenu(id, p.x, p.y);
+        return true;
+      },
+    }, 100),
     ctx.input.bindKey('Escape', () => manager.cancelDrag(), 30),
     ctx.input.bindKey('Escape', () => manager.clearSelection(), 10),
     ctx.input.bindKey('KeyQ', turn(TURN_STEP)),

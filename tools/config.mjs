@@ -115,7 +115,10 @@ export function workshopRigsPlugin(list = WORKSHOP_RIGS) {
   };
 }
 
-export function viteConfig(name, { page, dev = false, plugins = [] } = {}) {
+const { version: VERSION } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+
+/** @param {{ page?: string, dev?: boolean, build?: string, plugins?: unknown[] }} [o] `build`: the id of the sources (build-id.mjs), shown in the menu beside the version */
+export function viteConfig(name, { page, dev = false, build = '', plugins = [] } = {}) {
   const kind = sceneKind(name);
   return {
     configFile: false,
@@ -124,7 +127,10 @@ export function viteConfig(name, { page, dev = false, plugins = [] } = {}) {
     logLevel: dev ? 'info' : 'warn',
     clearScreen: false,
     // a 2D page learns its scene from the server
-    ...(kind === '2d' ? {} : { define: { __SCENE_ID__: JSON.stringify(name) } }),
+    define: {
+      ...(kind === '2d' ? {} : { __SCENE_ID__: JSON.stringify(name) }),
+      __TABLE_VERSION__: JSON.stringify(`${VERSION} · ${dev ? 'dev' : build.slice(0, 7)}`),
+    },
     plugins: [...(kind === '2d' ? [] : [scenePlugin(name)]), bootLoaderPlugin(), ...plugins],
     // Campaign data and the relay state are written while the game runs; they are not sources
     server: { fs: { allow: [ROOT] }, watch: { ignored: ['**/campaign/**', '**/server/state/**'] } },

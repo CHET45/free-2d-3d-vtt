@@ -27,6 +27,10 @@
 - `chronicle-files.ts` lists the recorded sessions and reads one across its parts for `/gm/api/chronicle` (GM cookie only); a recording starts with a `snapshot` line (figurines, hit points, round) and a cast line keeps `seed`, `face`, `dest`.
 - `journal.ts` is the journal per viewer: the newest lines of the run (rolls, casts, the rounds of a fight, messages `say`, and the GM's service lines on request), each sent and replayed on connect through one rule, `journalView`; the page keeps them in `engine/table/state/journal.ts` (`table.journal`).
 
+What goes over the wire is squeezed: a build writes `.br` and `.gz` beside its texts (`tools/squeeze.mjs`) and `sendFile` gives the one the browser takes, never a copy older than its file; a socket message over 2 KB goes through `permessage-deflate` without a dictionary kept between messages. `frames.ts` limits a message both by its frame and by what it unfolds to.
+
+Pages follow the scene by the socket (`engine/net/scene-follow.ts`): the event `scene` says the map was saved or read anew. They also ask `/scene.json` themselves, every 30 s with the link up and every 2 s without it: a move to another scene restarts the server, and a page without a socket has nothing else to hear of it.
+
 An html page may be framed only by the table itself (`X-Frame-Options`, `frame-ancestors`), so that another site cannot lay the GM's page under its own buttons.
 
 ## `campaign/`

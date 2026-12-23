@@ -1,38 +1,40 @@
-// A refusal as a Russian sentence. The request texts start in lower case: they follow «Не сохранено: » or
+// A refusal as a sentence of the page's language. The request texts start in lower case: they follow «Не сохранено: » or
 // «Не получилось: » in a toast.
 
+import { t } from '../../../shared/i18n.ts';
+
 /** The refusal of an act, as a whole sentence for hints and toasts. */
-export const ACT = 'Сейчас ваш персонаж не может действовать';
+export const ACT = t('Сейчас ваш персонаж не может действовать');
 
 const REQUEST: Record<string, string> = {
-  'bad-input': 'сервер не принял значение',
-  'not-found': 'этого уже нет — возможно, ведущий удалил или скрыл',
-  forbidden: 'это может делать только владелец персонажа или ведущий',
-  locked: 'ведущий закрыл листы от правки',
-  act: 'сейчас ваш персонаж не может действовать',
-  turn: 'сейчас не ход этой фигурки',
-  taken: 'этого персонажа уже забрал другой игрок',
-  limit: 'достигнут предел',
-  rate: 'слишком часто — попробуйте через секунду',
-  stale: 'данные успели измениться — попробуйте ещё раз',
-  conflict: 'текст успел изменить кто-то ещё',
-  internal: 'ошибка на сервере — причина в «Настройках» ведущего, «Журнал сервера»',
-  range: 'цель вне дальности',
-  wall: 'на пути стена, ведите фигурку в обход',
-  entry: 'фигурку на эту карту ставит ведущий',
-  waiting: 'под этим именем играют с другого устройства — ведущий видит вашу просьбу',
-  offline: 'нет связи с сервером',
-  timeout: 'сервер не ответил — попробуйте ещё раз',
+  'bad-input': t('сервер не принял значение'),
+  'not-found': t('этого уже нет — возможно, ведущий удалил или скрыл'),
+  forbidden: t('это может делать только владелец персонажа или ведущий'),
+  locked: t('ведущий закрыл листы от правки'),
+  act: t('сейчас ваш персонаж не может действовать'),
+  turn: t('сейчас не ход этой фигурки'),
+  taken: t('этого персонажа уже забрал другой игрок'),
+  limit: t('достигнут предел'),
+  rate: t('слишком часто — попробуйте через секунду'),
+  stale: t('данные успели измениться — попробуйте ещё раз'),
+  conflict: t('текст успел изменить кто-то ещё'),
+  internal: t('ошибка на сервере — причина в «Настройках» ведущего, «Журнал сервера»'),
+  range: t('цель вне дальности'),
+  wall: t('на пути стена, ведите фигурку в обход'),
+  entry: t('фигурку на эту карту ставит ведущий'),
+  waiting: t('под этим именем играют с другого устройства — ведущий видит вашу просьбу'),
+  offline: t('нет связи с сервером'),
+  timeout: t('сервер не ответил — попробуйте ещё раз'),
 };
 /** Only for these two does the server's own message say more than the code. */
 const WITH_REASON = new Set(['bad-input', 'limit']);
 
-const TOO_BIG = 'Файл слишком большой.';
-const NOT_TAKEN = 'Сервер не принял файл: формат или размер не подходят.';
-const BUSY = 'Сервер занят другими загрузками — попробуйте ещё раз.';
+const TOO_BIG = t('Файл слишком большой.');
+const NOT_TAKEN = t('Сервер не принял файл: формат или размер не подходят.');
+const BUSY = t('Сервер занят другими загрузками — попробуйте ещё раз.');
 const UPLOAD: Record<string, string> = {
-  read: 'Не удалось прочитать картинку. Подойдут PNG, JPG или WebP.',
-  policy: 'Загрузку отключил ведущий.',
+  read: t('Не удалось прочитать картинку. Подойдут PNG, JPG или WebP.'),
+  policy: t('Загрузку отключил ведущий.'),
   limit: TOO_BIG,
   'too-big': TOO_BIG,
   length: TOO_BIG,
@@ -41,7 +43,7 @@ const UPLOAD: Record<string, string> = {
   model: NOT_TAKEN,
   busy: BUSY,
   rate: BUSY,
-  full: 'На сервере кончилось место для файлов.',
+  full: t('На сервере кончилось место для файлов.'),
 };
 
 // Own keys only: a code such as "constructor" must not find a member of Object.prototype.
@@ -49,12 +51,15 @@ const lookup = (table: Record<string, string>, code: string): string | undefined
 
 /** For the ack of a request: the server's codes, plus 'timeout' and 'offline' made on this side. */
 export function errorText(res: { code: string; msg?: string }): string {
-  const text = lookup(REQUEST, res.code) ?? 'сервер отклонил действие';
+  const text = lookup(REQUEST, res.code) ?? t('сервер отклонил действие');
   const reason = typeof res.msg === 'string' ? res.msg.trim() : '';
-  return WITH_REASON.has(res.code) && reason ? `${text}: ${reason}` : text;
+  return WITH_REASON.has(res.code) && reason ? `${text}: ${t(reason)}` : text;
 }
+
+/** What to tell of a refused act: the server's own sentence when it sent one, else the words for its code. */
+export const refusalText = (res: { code: string; msg?: string }): string => (res.msg ? t(res.msg) : errorText(res));
 
 /** For the checks before an upload, the ticket ack and the answer of POST /upload. */
 export function uploadErrorText(code: string): string {
-  return lookup(UPLOAD, code) ?? 'Не удалось загрузить файл. Попробуйте ещё раз.';
+  return lookup(UPLOAD, code) ?? t('Не удалось загрузить файл. Попробуйте ещё раз.');
 }

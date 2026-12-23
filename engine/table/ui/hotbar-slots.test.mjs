@@ -320,6 +320,33 @@ test('on a touch screen the row has «Применить»: on when a target is 
   assert.equal(apply().disabled, true);
 });
 
+test('an aim begun with a finger on a laptop with a touch screen has «Применить» too', () => {
+  const { b, aim } = playing();
+  aim.set({ token: 't1', ability: 'blue', ready: true, hint: 'Коснитесь точки', busy: false, touch: true });
+  assert.ok(byText(strip(b), 'button', 'Применить'));
+});
+
+test('a finger held on a cell opens its card, carries no cell away and uses nothing', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.MouseEvent = FakeEvent;
+  const { b, aim } = playing();
+  const touch = (el, type, x) => el.dispatchEvent(new FakeEvent(type, {
+    bubbles: true, pointerId: 1, pointerType: 'touch', button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: 0,
+  }));
+  const [first, second] = slots(b);
+  touch(first, 'pointerdown', 0);
+  t.mock.timers.tick(500);
+  dom.flush();
+  assert.equal(text(card(b).querySelector('.detail-name')), '◎ Синий');
+  touch(second, 'pointermove', 60);
+  touch(second, 'pointerup', 60);
+  click(first);
+  dom.flush();
+  assert.equal(b.socket.requests('char:set').length, 0);
+  assert.deepEqual(aim.calls, []);
+  assert.ok(card(b), 'the release leaves the card open');
+});
+
 // ── the detail card ─────────────────────────────────────────────────────────
 
 test('no hover card any more: nothing has the class ability-pop', () => {

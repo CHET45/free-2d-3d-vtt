@@ -28,6 +28,25 @@ const ERASE_PX = 10;
 const THIN_PX = 12;
 const INK_NAMES = ['Красный', 'Жёлтый', 'Зелёный', 'Голубой', 'Сиреневый', 'Белый', 'Чёрный'] as const;
 
+/** The lines as one path, metres of the map. */
+function pathOf(parts: readonly (readonly Vec2[])[]): Path2D {
+  const path = new Path2D();
+  for (const pts of parts) {
+    pts.forEach((p, i) => (i === 0 ? path.moveTo(p[0], p[1]) : path.lineTo(p[0], p[1])));
+    // a dot: two round ends; a canvas leaves out a line of no length at all
+    if (pts.length === 1) path.lineTo(pts[0][0] + 0.0005, pts[0][1]);
+  }
+  return path;
+}
+
+/** The paths of the server's lines, each kept as long as its line: a changed line comes as another object. */
+const kept = new WeakMap<SketchView, Path2D>();
+function pathFor(line: SketchView): Path2D {
+  let path = kept.get(line);
+  if (!path) kept.set(line, (path = pathOf(line.parts)));
+  return path;
+}
+
 export function attachSketch2d(table: Table<App2d>): () => void {
   const { ctx, store } = table;
   const gm = table.role === 'gm';
@@ -58,28 +77,24 @@ export function attachSketch2d(table: Table<App2d>): () => void {
     if (ctx.editing() || lines.size + drafts.size === 0) return;
     const wide = Math.min(WIDE_PX[1], Math.max(WIDE_PX[0], WIDE * f.view.scale));
     g.lineCap = g.lineJoin = 'round';
-    const line = (parts: readonly (readonly Vec2[])[], ink: number): void => {
-      const w = parts.length === 1 && parts[0].length === 1 ? wide * DOT : wide;
-      g.beginPath();
-      for (const pts of parts) {
-        pts.forEach((p, i) => {
-          const [x, y] = f.toScreen(p[0], p[1]);
-          if (i === 0) g.moveTo(x, y);
-          else g.lineTo(x, y);
-          // a dot: two round ends; a canvas leaves out a line of no length at all
-          if (pts.length === 1) g.lineTo(x + 0.01, y);
-        });
-      }
+    // the paths are in metres and kept: the view moves the canvas, not the points
+    const { scale } = f.view;
+    g.translate(...f.toScreen(0, 0));
+    g.scale(scale, scale);
+    const line = (path: Path2D, dot: boolean, ink: number): void => {
+      const w = dot ? wide * DOT : wide;
       // a thin edge keeps a line of any colour apart from the picture under it
-      g.lineWidth = w + 2;
+      g.lineWidth = (w + 2) / scale;
       g.strokeStyle = ink === INKS.length - 1 ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.45)';
-      g.stroke();
-      g.lineWidth = w;
+      g.stroke(path);
+      g.lineWidth = w / scale;
       g.strokeStyle = INKS[ink] ?? INKS[0];
-      g.stroke();
+      g.stroke(path);
     };
-    for (const l of lines.values()) if (!erased.has(l.id)) line(l.parts, l.color);
-    for (const d of drafts.values()) line([d.points], d.color);
+    const isDot = (parts: readonly (readonly Vec2[])[]): boolean => parts.length === 1 && parts[0].length === 1;
+    for (const l of lines.values()) if (!erased.has(l.id)) line(pathFor(l), isDot(l.parts), l.color);
+    // a line in hand grows: its path is made anew
+    for (const d of drafts.values()) line(pathOf([d.points]), d.points.length === 1, d.color);
   }, DRAW_ORDER);
 
   store.wire.on('snapshot', (s: { sketch?: SketchView[] }) => {

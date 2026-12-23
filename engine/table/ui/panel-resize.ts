@@ -6,11 +6,12 @@
 import { MIN_COLS } from '../../shell/layout.ts';
 import { ROWS } from '../../shell/prefs.ts';
 import type { ShellGrid } from '../../shell/shell.ts';
+import { t } from '../../../shared/i18n.ts';
 
 type Side = 't' | 'r' | 'l';
 
-const ROWS_TITLE = 'Потяни вверх: ещё ряд ячеек';
-const COLS_TITLE = 'Потяни: больше или меньше ячеек в ряду';
+const ROWS_TITLE = t('Потяни вверх: ещё ряд ячеек');
+const COLS_TITLE = t('Потяни: больше или меньше ячеек в ряду');
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 

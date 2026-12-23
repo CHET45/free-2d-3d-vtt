@@ -16,7 +16,7 @@ import type { ObjectPublic } from '../../../shared/view.ts';
 import { FT } from '../../../shared/units.ts';
 import type { TableHost } from '../host.ts';
 import type { Table } from '../table.ts';
-import { errorText } from '../ui/errors.ts';
+import { refusalText } from '../ui/errors.ts';
 import type { Tpl } from '../ui/view.ts';
 import { startPlayerHand } from './hand.ts';
 import { handPicked } from './traits/jjk/held.ts';
@@ -88,7 +88,7 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
   const can = (r: ObjectRight) => rights.includes(r);
   const send = (op: ObjectOp, after?: () => void) => {
     void store.objectSet(op).then((res) => {
-      if (!res.ok) table.toast(res.msg ?? errorText(res));
+      if (!res.ok) table.toast(refusalText(res));
       else after?.();
     });
   };

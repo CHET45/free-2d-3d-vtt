@@ -6,6 +6,7 @@
 import { iconHtml, type IconId } from './icons.ts';
 import { clampDock, DOCK_BASE, dockMax } from './layout.ts';
 import type { FloatRect } from './prefs.ts';
+import { t } from '../../shared/i18n.ts';
 
 export interface DockTabDef {
   id: string;
@@ -137,14 +138,14 @@ export function createDock(deps: DockDeps): Dock {
   // the tabs take the free width, so the buttons stand at the right end (the mockup's spacer)
   const bar = el('div', 'sh-tabs');
   bar.setAttribute('role', 'tablist');
-  const base = iconButton('base', 'Обычная ширина', 'def');
-  const floatBtn = iconButton('float', 'Отцепить в плавающее окно или вернуть к краю', 'float');
+  const base = iconButton('base', t('Обычная ширина'), 'def');
+  const floatBtn = iconButton('float', t('Отцепить в плавающее окно или вернуть к краю'), 'float');
   // «в отдельное окно браузера» (the mockup's #i-pop) waits for the browser-window page
-  const hideBtn = iconButton('hide', 'Скрыть (Esc)', 'x');
+  const hideBtn = iconButton('hide', t('Скрыть (Esc)'), 'x');
   head.append(bar, base, floatBtn, hideBtn);
   const pages = el('div', 'sh-pages');
   const edge = el('div', 'sh-rz sh-rz-w');
-  edge.title = 'Тяни: ширина. Двойной клик: обычная ширина';
+  edge.title = t('Тяни: ширина. Двойной клик: обычная ширина');
   root.append(edge, head, pages);
   deps.host.appendChild(root);
 
@@ -212,8 +213,8 @@ export function createDock(deps: DockDeps): Dock {
     win.dataset.tab = e.def.id;
     const bar2 = el('header', 'sh-dock-head sh-float-head');
     // the mockup's one button floats the dock and brings it back; Escape leaves a floating window open
-    const back = iconButton('dock', 'Вернуть к краю', 'float');
-    const close = iconButton('close', 'Закрыть', 'x');
+    const back = iconButton('dock', t('Вернуть к краю'), 'float');
+    const close = iconButton('close', t('Закрыть'), 'x');
     bar2.append(el('span', 'sh-float-title', e.def.label), back, close);
     const right = el('div', 'sh-rz sh-rz-e');
     const bottom = el('div', 'sh-rz sh-rz-s');

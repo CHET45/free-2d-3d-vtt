@@ -6,7 +6,7 @@ import type { Id, Vec3 } from '../../../shared/model.ts';
 import type { ObjectOp } from '../../../shared/protocol.ts';
 import type { TableHost } from '../host.ts';
 import type { Table } from '../table.ts';
-import { errorText } from '../ui/errors.ts';
+import { refusalText } from '../ui/errors.ts';
 
 export const PLAYER_HAND_MODE = 'player-object-hand';
 
@@ -52,7 +52,7 @@ export function startPlayerHand<C extends TableHost>(table: Table<C>, id: Id, ho
         : how === 'move' ? { kind: 'move', id, to: { p: landing, ry: ry() } }
         : { kind: how, id, at: landing };
       ctx.input.leave(PLAYER_HAND_MODE);
-      void store.objectSet(op).then((res) => { if (!res.ok) table.toast(res.msg ?? errorText(res)); });
+      void store.objectSet(op).then((res) => { if (!res.ok) table.toast(refusalText(res)); });
       return true;
     },
   });

@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import { PROTOCOL } from '../../shared/protocol.ts';
-import { checkScene } from './scene-follow.ts';
+import { checkScene, sceneLink } from './scene-follow.ts';
 import type { ClientEvents, HandshakeAuth, ServerEvents } from '../../shared/protocol.ts';
 
 export { PROTOCOL } from '../../shared/protocol.ts';
@@ -17,6 +17,8 @@ export function connect(role: 'player' | 'gm', name = '', o: { autoConnect?: boo
   const auth: HandshakeAuth = { role, name, protocol: PROTOCOL };
   const socket: SessionSocket = io({ transports: ['websocket', 'polling'], auth, autoConnect: o.autoConnect ?? true });
   socket.on('scene', checkScene);
+  socket.on('connect', () => sceneLink(true));
+  socket.on('disconnect', () => sceneLink(false));
   return socket;
 }
 

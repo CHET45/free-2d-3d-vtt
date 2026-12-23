@@ -12,6 +12,7 @@
 
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
+import { t } from '../../../shared/i18n.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { SayTo } from '../../../shared/protocol.ts';
 import type { DockTab } from '../../shell/dock.ts';
@@ -22,7 +23,7 @@ import type { View } from './view.ts';
 import './journal.css';
 
 export const JOURNAL_TAB = 'journal';
-export const JOURNAL_LABEL = 'Журнал';
+export const JOURNAL_LABEL = t('Журнал');
 const SERVICE_ON = 'показать служебное: метки, линейки, перемещения, хиты';
 const SERVICE_OFF = 'скрыть служебное';
 const EMPTY = 'Здесь появятся броски, приёмы и сообщения';

@@ -12,6 +12,7 @@ import type { Socket } from 'socket.io';
 import type { SchemaHooks } from '../shared/hooks.ts';
 import { nameKey, newId } from '../shared/ids.ts';
 import { isPlainObject } from '../shared/checkers.ts';
+import type { Lang } from '../shared/i18n.ts';
 import type { Issue } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { motionRuns } from '../shared/objects/motion.ts';
@@ -110,6 +111,8 @@ export interface TableServer {
   readonly io: TableIo;
   http(req: IncomingMessage, res: ServerResponse, path: string): boolean;
   setLink(link: PlayersLink): void;
+  /** The language the GM set for the pages of new players. */
+  lang(): Lang;
   /** Whether a player's key or its digest (`passHex`) admits to the table; anybody while no personal links are given. */
   admits(by: { key?: unknown; passHex?: unknown }): boolean;
   /** The pictures and models of the campaign, and their removal (server/storage.ts). */
@@ -250,6 +253,8 @@ const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
 
 /** A move shorter than this, a turn on the spot, is no line of the chronicle. */
 const MOVE_MIN_M = 0.01;
+/** A message to a page shorter than this goes as it is. */
+const SQUEEZE_BYTES = 2048;
 const far = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) >= MOVE_MIN_M;
 
 /** The scene relay's events: `mark` keeps its own interval, the GM's events count against the 'any' bucket only. */
@@ -438,6 +443,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   const frameProblem = await (o.frameCheck ?? frameSelfCheck)();
   const io: TableIo = new Server(o.server, {
     serveClient: false, maxHttpBufferSize: frameProblem === null ? LIMITS.frameBytes.gm : LIMITS.frameBytes.whole, destroyUpgrade: false,
+    // a long message (the snapshot, a layer of fog) goes squeezed; no dictionary is kept between messages, it would
+    // hold memory for every link
+    perMessageDeflate: { threshold: SQUEEZE_BYTES, serverNoContextTakeover: true, clientNoContextTakeover: true },
   });
   const frameCaps = capFrames(io as unknown as Server, o.log, frameProblem);
   const sockets = () => io.of('/').sockets.values();
@@ -1549,6 +1557,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       link = l;
       io.to('gm').emit('link', l);
     },
+    lang: () => w.campaign.lang ?? 'ru',
     admits({ key, passHex }) {
       if (!keys.keyed()) return true;
       const pass = typeof key === 'string' ? passOf(key) : typeof passHex === 'string' && /^[0-9a-f]{64}$/.test(passHex) ? Buffer.from(passHex, 'hex') : null;

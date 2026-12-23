@@ -866,3 +866,61 @@ test('reset ends a gesture as cancelled and forgets every press', () => {
   offer = gesture;
   assert.equal(core.down(finger(6, 0, 0)), 'take', 'no forgotten finger stands in the way');
 });
+
+// ── A held finger ─────────────────────────────────────────────────────────────
+
+test('a finger held still is asked about once, and neither a click nor a drop follows', () => {
+  const core = createInputCore();
+  const log = [];
+  core.layer({ click: () => (log.push('click'), true), hold: (p) => (log.push(`hold ${p.x},${p.y}`), true) }, 0);
+  core.down(finger(1, 10, 10));
+  core.move(finger(1, 14, 10));
+  assert.equal(core.hold(1), true);
+  assert.equal(core.hold(1), false, 'once');
+  core.up(finger(1, 14, 10, { buttons: 0, t: 100 }));
+  assert.deepEqual(log, ['hold 14,10']);
+
+  const dragged = createInputCore();
+  const r = recorder();
+  dragged.layer({ down: () => r.gesture, hold: () => true }, 0);
+  dragged.down(finger(1, 10, 10));
+  assert.equal(dragged.hold(1), true);
+  dragged.move(finger(1, 60, 10));
+  dragged.frame();
+  dragged.up(finger(1, 60, 10, { buttons: 0 }));
+  assert.deepEqual(r.log, ['cancel 10,10'], 'the figurine under the finger stays where it stood');
+});
+
+test('no hold for a mouse, a finger that moved, two fingers, a tool, or where nobody uses it', () => {
+  let asked = 0;
+  const stage = (use = true) => {
+    const core = createInputCore();
+    core.layer({ hold: () => (asked++, use) }, 0);
+    return core;
+  };
+  const mouse = stage();
+  mouse.down(ptr(10, 10));
+  assert.equal(mouse.hold(1), false);
+  const moved = stage();
+  moved.down(finger(1, 10, 10));
+  moved.move(finger(1, 10 + TAP_TOUCH_PX + 1, 10));
+  assert.equal(moved.hold(1), false);
+  const two = stage();
+  two.down(finger(1, 10, 10));
+  two.down(finger(2, 90, 10));
+  assert.equal(two.hold(1), false);
+  assert.equal(two.hold(2), false);
+  const tool = stage();
+  tool.enter({ id: 'pencil' });
+  tool.down(finger(1, 10, 10));
+  assert.equal(tool.hold(1), false);
+  assert.equal(asked, 0);
+
+  const idle = stage(false);
+  let clicks = 0;
+  idle.layer({ click: () => (clicks++, true) }, 0);
+  idle.down(finger(1, 10, 10));
+  assert.equal(idle.hold(1), false);
+  idle.up(finger(1, 10, 10, { buttons: 0, t: 100 }));
+  assert.equal(clicks, 1, 'a hold nobody used changes nothing');
+});

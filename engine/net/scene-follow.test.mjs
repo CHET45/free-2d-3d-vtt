@@ -2,8 +2,8 @@
 // The page follows the served scene: no requests from a hidden tab, one at a time, a hung one given up.
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { createSceneCheck } from './scene-follow.ts';
+import { mock, test } from 'node:test';
+import { createSceneCheck, createScenePoll } from './scene-follow.ts';
 
 function setup(answer, scene = { id: 'example' }, held = undefined) {
   const s = { hidden: false, asks: 0, reloads: 0, signals: [] };
@@ -83,4 +83,32 @@ test('a page with a map not saved yet is told of an edited one and stays; it sti
   const other = setup(async () => ({ id: 'les', rev: 'c3' }), { id: 'inn', rev: 'a1' }, () => true);
   await other.check();
   assert.equal(other.s.reloads, 1);
+});
+
+test('with the link up the page asks rarely, without it often, and at once when it comes back', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let asks = 0;
+    const poll = createScenePoll(() => asks++, { linked: 30_000, alone: 2000 });
+    mock.timers.tick(2000);
+    mock.timers.tick(2000);
+    assert.equal(asks, 2, 'before the link');
+    poll.linked(true);
+    assert.equal(asks, 3);
+    for (let i = 0; i < 14; i++) mock.timers.tick(2000);
+    assert.equal(asks, 3);
+    mock.timers.tick(2000);
+    assert.equal(asks, 4);
+    // the server restarts on another scene
+    poll.linked(false);
+    mock.timers.tick(2000);
+    assert.equal(asks, 5);
+    poll.linked(true);
+    assert.equal(asks, 6);
+    poll.stop();
+    mock.timers.tick(60_000);
+    assert.equal(asks, 6);
+  } finally {
+    mock.timers.reset();
+  }
 });

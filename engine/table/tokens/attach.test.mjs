@@ -291,10 +291,10 @@ const at = ([x, y], over = {}) => ({ id: 1, x, y, button: 0, buttons: 1, mouse: 
 
 // ── Wiring ───────────────────────────────────────────────────────────────────
 
-test('attachTokens takes its places on the page: a layer of order 100, Escape, Q, E, the frame hooks, the two slots', () => {
+test('attachTokens takes its places on the page: its layer and the held finger at order 100, Escape, Q, E, the frame hooks, the two slots', () => {
   const { app, table } = stage();
   const layer = attachTokens(table);
-  assert.deepEqual(app.layers.map((l) => l.order), [100]);
+  assert.deepEqual(app.layers.map((l) => l.order), [100, 100]);
   assert.equal(app.layers[0].handler, layer.manager.layer);
   assert.deepEqual(app.keys.map((k) => `${k.code}:${k.order}`).sort(), ['Escape:10', 'Escape:30', 'KeyE:0', 'KeyQ:0']);
   assert.equal(app.frames.length, 1);
@@ -332,6 +332,22 @@ test('dispose gives every place back', () => {
   // the switches of the app outlive the layer: they no longer reach it
   for (const fn of app.toggles) fn('quality', false);
   layer.dispose();
+});
+
+test('a finger held on a figurine opens its menu; on the empty floor nothing uses it', () => {
+  const { app, store, table } = stage();
+  attachTokens(table);
+  store.charMap.set('rin', char('rin'));
+  store.tokenMap.set('t1', token('t1', 'rin', 0, 0));
+  store.emit({ topic: 'tokens' });
+  app.settle();
+  const [x, y] = app.screen(0, 0.9, 0);
+  const hold = (px, py) => app.layers.some((l) => l.handler.hold?.({ x: px, y: py }));
+  assert.equal(hold(5, 5), false);
+  assert.deepEqual(table.menus, []);
+  assert.equal(hold(x, y), true);
+  assert.equal(table.menus.length, 1);
+  assert.equal(table.menus[0][0], 't1');
 });
 
 test('a right click on a figurine opens its menu on release, on every system; a right drag pans; nothing with a tool on', () => {

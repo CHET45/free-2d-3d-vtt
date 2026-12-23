@@ -1,0 +1,47 @@
+name: Something is broken
+description: The table does not do what it should. Russian or English, as you like.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: The steps that lead to it, if you know them. A screenshot helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: scene
+    attributes:
+      label: The scene
+      options: [2D (a flat map), 3D, both, does not matter]
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Whose page
+      options: [the game master's, a player's on a computer, a player's on a phone or a tablet, the server itself]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The menu «⋯» of the table, the line «Исходный код».
+      placeholder: 0.1.0 · a1b2c3d
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System, Node.js and browser
+      description: "`node -v` prints the version of Node.js."
+      placeholder: Windows 11, Node 24.1, Chrome 143
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: What the server's window says
+      description: The last lines, or «Настройки» → «Журнал сервера». Cut out the game master's link, it holds the key.
+      render: text

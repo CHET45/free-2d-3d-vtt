@@ -7,8 +7,9 @@ import './ui/aim.css';
 import './zone-chips.css';
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { assetUrl } from '../../shared/ids.ts';
-import { SOURCE_URL } from '../../shared/source.ts';
+import { SOURCE_URL, VERSION } from '../../shared/source.ts';
 import { LIMITS } from '../../shared/limits.ts';
+import { t } from '../../shared/i18n.ts';
 import type { AssetId, Id, Look, Vec3 } from '../../shared/model.ts';
 import type { AimData, CampaignPicture } from '../../shared/protocol.ts';
 import type { AbilityView, CharView } from '../../shared/view.ts';
@@ -78,8 +79,11 @@ export interface AimController {
   cancel(): void;
   /** Touch screens: cast at the target set by the last tap. */
   confirm(): void;
-  /** Null when not aiming. `hint`: one Russian line for the aim strip. `busy`: the cast request is on its way. */
-  state(): { token: Id; ability: Id; ready: boolean; hint: string; busy: boolean; choose?: AimChoose } | null;
+  /**
+   * Null when not aiming. `hint`: one Russian line for the aim strip. `busy`: the cast request is on its way. `touch`:
+   * a finger aimed last, and a finger confirms by a button.
+   */
+  state(): { token: Id; ability: Id; ready: boolean; hint: string; busy: boolean; touch?: boolean; choose?: AimChoose } | null;
   onChange(fn: () => void): () => void;
 }
 
@@ -196,8 +200,8 @@ function staleLayer(store: TableStore): Tpl {
   if (store.phase() !== 'stale') return nothing;
   return html`<div class="stale" data-modal role="alertdialog" aria-modal="true" aria-labelledby="stale-text">
     <div class="panel stale-card">
-      <p id="stale-text">Страница устарела: сервер работает на другой версии. Обновите её (Ctrl+F5), чтобы продолжить игру.</p>
-      <button class="btn primary" type="button" @click=${() => location.reload()}>Обновить страницу</button>
+      <p id="stale-text">${t('Страница устарела: сервер работает на другой версии. Обновите её (Ctrl+F5), чтобы продолжить игру.')}</p>
+      <button class="btn primary" type="button" @click=${() => location.reload()}>${t('Обновить страницу')}</button>
     </div>
   </div>`;
 }
@@ -216,9 +220,9 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     now: () => o.clock.now(),
     prefs: storage(() => localStorage),
     tab: storage(() => sessionStorage),
-    onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? 'На пути стена. Ведите фигурку в обход, через дверь' : `Не сохранено: ${errorText(res)}`),
-    onResent: () => o.toast('Связь вернулась, изменения отправлены'),
-    onBegun: () => o.toast('Ведущий начал стол заново: последние ходы и хиты с этого экрана отброшены'),
+    onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? t('На пути стена. Ведите фигурку в обход, через дверь') : t`Не сохранено: ${errorText(res)}`),
+    onResent: () => o.toast(t('Связь вернулась, изменения отправлены')),
+    onBegun: () => o.toast(t('Ведущий начал стол заново: последние ходы и хиты с этого экрана отброшены')),
     // a notice reaches the screen one way only: the GM layer listens to the wire for it
     onNotice: () => {},
   });
@@ -267,11 +271,11 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   const vitalsHost = host('vitals-host', shell.hud.vitals);
   const hotbarHost = host('hotbar-wrap', shell.hud.slots);
   // the first tab of the dock (DockTabDef.order)
-  const sheetTab = shell.dock.addTab({ id: 'sheet', label: 'Лист', order: 0 });
+  const sheetTab = shell.dock.addTab({ id: 'sheet', label: t('Лист'), order: 0 });
   const sheetHost = host('sheet', sheetTab.body);
   // the journal of this viewer as a chat (DockTabDef.order: after «Записи»)
   const journalTab = shell.dock.addTab({ id: JOURNAL_TAB, label: JOURNAL_LABEL, order: 20 });
-  const recordsTab = shell.dock.addTab({ id: RECORDS_TAB, label: 'Записи', order: 10 });
+  const recordsTab = shell.dock.addTab({ id: RECORDS_TAB, label: t('Записи'), order: 10 });
   const recordsHost = host('records', recordsTab.body);
 
   let sheet: ReturnType<typeof mountSheet> | null = null;
@@ -306,14 +310,14 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     const known = new Set(store.tokensOf(charId).map((t) => t.id));
     const res = await store.addTokens({ char: charId, at: [at] });
     if (!res.ok) {
-      o.toast(`Не получилось: ${errorText(res)}`);
+      o.toast(t`Не получилось: ${errorText(res)}`);
       return res;
     }
     const id = res.ids[0];
     if (id !== undefined) {
       store.select(id);
       // the server names a figurine the player already sees instead of adding another
-      if (!known.has(id)) o.toast(`${store.char(charId)?.name ?? ''} выходит на сцену`);
+      if (!known.has(id)) o.toast(t`${store.char(charId)?.name ?? ''} выходит на сцену`);
     }
     return res;
   }
@@ -384,27 +388,27 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     rulerOn = on;
     buttons.refresh();
   });
-  buttons.addTool({ id: 'ruler', label: 'Линейка', key: 'R', icon: 'ruler', active: () => rulerOn, toggle: () => ctx.setToggle(RULER, !rulerOn) });
+  buttons.addTool({ id: 'ruler', label: t('Линейка'), key: 'R', icon: 'ruler', active: () => rulerOn, toggle: () => ctx.setToggle(RULER, !rulerOn) });
   // «КТО ВИДИТ» at the foot of the tools menu: one choice for the ruler and the tools that register later (the mark)
   buttons.addToolsBlock({ id: 'who-sees', render: () => whoSees.block() });
-  buttons.addMenuItem({ id: 'help', label: 'Управление', order: 10, run: () => ctx.ui.openHelp() });
+  buttons.addMenuItem({ id: 'help', label: t('Управление'), order: 10, run: () => ctx.ui.openHelp() });
   const { settings, diagnose } = o.stage;
-  if (settings) buttons.addMenuItem({ id: 'quality', label: 'Настройки', order: 20, run: settings });
-  if (diagnose) buttons.addMenuItem({ id: 'diag', label: 'Диагностика', order: 25, run: diagnose });
-  buttons.addMenuItem({ id: 'source', label: 'Исходный код', order: 90, run: () => void window.open(SOURCE_URL, '_blank', 'noopener') });
-  buttons.addDockButton({ tab: 'sheet', label: 'Лист', key: 'C', icon: 'sheet', order: 10 });
+  if (settings) buttons.addMenuItem({ id: 'quality', label: t('Настройки'), order: 20, run: settings });
+  if (diagnose) buttons.addMenuItem({ id: 'diag', label: t('Диагностика'), order: 25, run: diagnose });
+  buttons.addMenuItem({ id: 'source', label: VERSION ? t`Исходный код · ${VERSION}` : t('Исходный код'), order: 90, run: () => void window.open(SOURCE_URL, '_blank', 'noopener') });
+  buttons.addDockButton({ tab: 'sheet', label: t('Лист'), key: 'C', icon: 'sheet', order: 10 });
   buttons.addDockButton({ tab: JOURNAL_TAB, label: JOURNAL_LABEL, key: 'L', icon: 'chat', order: 30 });
   // «Кубики» stands first; the label of a landed roll over the bottom panel
   mountDiceTray(table);
   mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true));
-  buttons.addDockButton({ tab: RECORDS_TAB, label: 'Записи', key: 'J', icon: 'book', order: 20 });
+  buttons.addDockButton({ tab: RECORDS_TAB, label: t('Записи'), key: 'J', icon: 'book', order: 20 });
   // the grips of the bottom panel: its rows and cells in a row
   mountPanelResize(shell.hud.root, shell.grid);
   // The clean scene: H hides the interface, H or this button brings it back
   const unclean = document.createElement('button');
   unclean.type = 'button';
   unclean.className = 'panel btn sh-unclean';
-  unclean.textContent = 'Показать интерфейс (H)';
+  unclean.textContent = t('Показать интерфейс (H)');
   unclean.addEventListener('click', () => shell.setClean(false));
   ctx.ui.hud.appendChild(unclean);
   // Below the GM's «скрыть объект» on the same key: with an object selected that one answers
@@ -447,10 +451,10 @@ function watchOwnership(store: TableStore, toast: (text: string) => void, busy: 
         const char = store.char(id);
         // a character that is gone is told by its open sheet, not here
         if (!char) continue;
-        if (next.has(id) && !owned.has(id)) toast(`Персонаж «${char.name}» теперь ваш`);
+        if (next.has(id) && !owned.has(id)) toast(t`Персонаж «${char.name}» теперь ваш`);
         // the GM's hand-over and this player's rename on another screen look the same here: name the new owner only
         else if (!next.has(id) && owned.has(id)) {
-          toast(char.owner ? `Персонаж «${char.name}» теперь у игрока «${char.owner}»` : `Персонаж «${char.name}» больше не ваш`);
+          toast(char.owner ? t`Персонаж «${char.name}» теперь у игрока «${char.owner}»` : t`Персонаж «${char.name}» больше не ваш`);
         }
       }
     }

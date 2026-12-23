@@ -1,7 +1,7 @@
 // The arbiter on a real page: turns the pointer events of the canvas and the keys of the window into
 // the plain samples of the core, and does to each event what the core's answer asks for.
 
-import { createInputCore, type Input, type KeyPress, type Pointer } from './input-core.ts';
+import { HOLD_MS, createInputCore, type Input, type KeyPress, type Pointer } from './input-core.ts';
 
 export type { Gesture, Hover, Input, InputHandler, InputMode, KeyPress, Pointer } from './input-core.ts';
 
@@ -37,6 +37,8 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
   /** Whether the mouse is over the canvas. */
   let over = false;
   let cursor = '';
+  /** A finger is down: at the end of this it is held. A second finger or its release starts it anew or ends it. */
+  let holding: ReturnType<typeof setTimeout> | undefined;
 
   // Capture phase: on the canvas it runs before the listener of the camera controls, so a stopped press never orbits
   canvas.addEventListener('pointerdown', (e) => {
@@ -45,6 +47,8 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
     if (focused instanceof HTMLElement && focused.matches(FIELDS)) focused.blur();
     host.hideTooltip();
     const verdict = core.down(sample(e));
+    clearTimeout(holding);
+    if (e.pointerType !== 'mouse') holding = setTimeout(() => core.hold(e.pointerId), HOLD_MS);
     if (verdict === 'pass') return;
     e.stopImmediatePropagation();
     e.preventDefault();
@@ -69,6 +73,7 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
   // On the window, not on the canvas: with the camera locked nothing captures a press the core let through,
   // and its release over a panel would never be heard of
   window.addEventListener('pointerup', (e) => {
+    clearTimeout(holding);
     if (e.pointerId === captured) captured = null;
     core.up(sample(e));
   }, { capture: true });

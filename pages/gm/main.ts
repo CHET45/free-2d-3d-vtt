@@ -1,3 +1,4 @@
+import '../../engine/gm/lang/use.ts';
 import scene from '@scene/scene';
 import gm from '@scene/gm';
 import * as rigs from '@scene/rig/index.ts';

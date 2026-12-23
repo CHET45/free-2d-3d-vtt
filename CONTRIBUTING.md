@@ -3,13 +3,16 @@
 ## Before you write code
 
 - Read [how the code is put together](docs/architecture/overview.md) and the page of the part you change.
+- A hole in the security goes to the maintainers privately: [SECURITY.md](SECURITY.md).
 - For anything larger than a fix, open an issue first and say what you want to change and why.
 
 ## Rules of the code
 
 - **The players' page never gets what only the game master knows.** The server sends each entity as its viewer's view
   (`shared/view.ts`). Public code never imports `engine/gm/`, `pages/gm/` or a scene's `gm.ts`.
-- Code and comments are in English; the interface is in Russian.
+- Code and comments are in English. The texts of the interface are Russian in the code and go through `t()` of
+  `shared/i18n.ts`; add the English to `shared/lang/en.ts`, or to `engine/gm/lang/en.ts` when only the game master sees it.
+  `node tools/lang.mjs <file>` lists what a file lacks.
 - A comment says why the code is as it is. Who decided it and when belongs in the commit message.
 - Files keep feet for speed and range, the world is in metres; `shared/units.ts` converts.
 - Modules that Node runs directly (`shared/`, `server/`, whatever a test imports) use relative imports with the `.ts`
@@ -23,7 +26,8 @@ npm run check          # types, tests, abilities, a build of the example with it
 node --test            # the tests alone
 ```
 
-A pull request runs the same checks on Linux and Windows. A fix comes with a test that fails without it.
+A pull request runs the same checks on Linux and Windows, on the oldest Node.js the table supports and on a current one. A fix comes with a test that fails without it.
+What the people at the table will notice gets a line in [CHANGELOG.md](CHANGELOG.md).
 
 ## Abilities, objects and scenes
 

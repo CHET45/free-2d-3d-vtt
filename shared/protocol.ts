@@ -4,6 +4,7 @@
 import type { RollPart } from './dice.ts';
 import type { AreaSpec, FxSpec, TargetSpec } from './foreign.ts';
 import type { ConditionSet } from './conditions.ts';
+import type { Lang } from './i18n.ts';
 import type { Issue } from './issue.ts';
 import type {
   ActTarget, AssetId, AssetMeta, Attack, Bar, BarCell, BioBlock, CampaignSettings, Carrier, Collection, Condition, CounterReset, CustomSkill, DeathSaves, DiaryEntry, DiceLook,
@@ -699,7 +700,7 @@ export interface Requests {
   'asset:list':     { req: {};                                                       res: { items: AssetMeta[] } };
   'cast':           { req: CastRequest;                                              res: { id: Id; at: number; audience: 'all' | 'gm' } };
   'cast:stop':      { req: { id: Id | null };                                        res: {} };
-  'campaign:patch': { req: { title?: string; session?: number | 'next'; statLabels?: string[]; wealth?: string[]; policy?: Partial<Policy>; fog?: boolean; energy?: boolean }; res: {} };
+  'campaign:patch': { req: { title?: string; session?: number | 'next'; statLabels?: string[]; wealth?: string[]; policy?: Partial<Policy>; fog?: boolean; energy?: boolean; lang?: Lang }; res: {} };
   'file:resolve':   { req: { file: string; action: 'overwrite' | 'restore' };        res: {} };
   'turn:set':       { req: { op: TurnOp };                                           res: {} };
   'object:set':     { req: { op: ObjectOp };                                         res: { ids: Id[] } };

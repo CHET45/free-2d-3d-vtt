@@ -16,6 +16,7 @@ import { pageKey } from './player-key.ts';
 import { mountPlayerLink, pageName } from './player-link.ts';
 import { createToasts } from './ui.ts';
 import './session.css';
+import { t } from '../../shared/i18n.ts';
 
 /** attachAbilities writes the state of the switch «Звук» here; the page only reads where it starts. */
 const SOUND_KEY = 'dnd3d-sound';
@@ -110,7 +111,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   marker.onChange(() => table.hudButtons.refresh());
   const toggleMarking = (): void => marker.setArmed(!marker.isArmed());
   // A player marks always (spec «Инструменты»: the GM's switch «метки игроков» is gone)
-  table.hudButtons.addTool({ id: 'mark', label: 'Метка', key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
+  table.hudButtons.addTool({ id: 'mark', label: t('Метка'), key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
   ctx.input.bindKey('KeyM', () => {
     toggleMarking();
     table.hudButtons.refresh();
@@ -182,7 +183,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   });
   socket.on('reveal', (r, fly, personal) => {
     if (!show(r)) return;
-    toast(personal ? `Только вы замечаете: ${r.title}` : `Замечено: ${r.title}`);
+    toast(personal ? t`Только вы замечаете: ${r.title}` : t`Замечено: ${r.title}`);
     if (fly) frame(ctx, r);
   });
   socket.on('hide', hide);
@@ -221,6 +222,6 @@ export function startPlayer(scene: SceneDef): void {
   const key = pageKey();
   const namePromise = pageName(key);
   // Let the loading veil paint before the heavy procedural build starts
-  const toggles = [{ id: 'sound', label: 'Звук', tip: 'Звуки приёмов на этом устройстве', on: !soundWasOff() }];
+  const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Звуки приёмов на этом устройстве'), on: !soundWasOff() }];
   setTimeout(() => startApp(scene, { extend: (ctx) => void join(ctx, namePromise, key), toggles }), 40);
 }

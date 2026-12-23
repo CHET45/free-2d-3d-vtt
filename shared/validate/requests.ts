@@ -2,6 +2,7 @@
 
 import { asString, isPlainObject } from '../checkers.ts';
 import type { SchemaHooks } from '../hooks.ts';
+import { LANG_IDS } from '../i18n.ts';
 import { joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
@@ -156,6 +157,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       policy: { read: (v, path, out) => readObject(v, path, out, POLICY_PATCH, 'request'), optional: true },
       fog: { read: flag, optional: true },
       energy: { read: flag, optional: true },
+      lang: { read: oneOf(...LANG_IDS), optional: true },
     }),
     'file:resolve': request<Req<'file:resolve'>>({ file: { read: campaignFile }, action: { read: oneOf('overwrite', 'restore') } }),
     'turn:set': request<Req<'turn:set'>>({ op: { read: turnOp } }),

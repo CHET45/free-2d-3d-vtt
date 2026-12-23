@@ -7,6 +7,7 @@ import { followScene } from '../../engine/net/scene-follow.ts';
 import { showKeyNeeded } from '../../engine/net/ui.ts';
 import { showFatal } from '../../engine/ui.ts';
 import type { ScenePage } from '../../shared/map2d.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** The waits between the tries: a server that is moving the table to another scene is back within these. */
 const WAITS_MS: readonly number[] = [500, 1000, 2000, 4000, 8000];
@@ -49,6 +50,6 @@ export async function openScene(start: (scene: ScenePage) => void, gm = false): 
       return showKeyNeeded();
     }
     console.error(e);
-    showFatal(document.getElementById('app') as HTMLElement, 'Карта не загрузилась', 'Обновите страницу. Если не поможет, проверьте, что сервер запущен.');
+    showFatal(document.getElementById('app') as HTMLElement, t('Карта не загрузилась'), t('Обновите страницу. Если не поможет, проверьте, что сервер запущен.'));
   }
 }

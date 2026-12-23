@@ -336,6 +336,45 @@ test('with text selected in the sheet a click rolls nothing; a held key keeps th
   assert.equal(plain.defaultPrevented, false, 'a plain press may start a selection');
 });
 
+test('«Следующий d20» gives one roll advantage or disadvantage without the keys; damage does not spend it, a failure gives it back', async () => {
+  const b = player();
+  const main = openSheet(b);
+  const pick = (word) => {
+    click(byText(main.querySelector('.next-roll'), 'button', word));
+    dom.flush();
+  };
+  const on = () => text(main.querySelector('.next-roll button[aria-pressed="true"]'));
+  assert.equal(on(), 'обычно');
+  pick('преимущество');
+  assert.equal(on(), 'преимущество');
+  click(byText(openTray(b), 'button', 'd6'));
+  await settle();
+  dom.flush();
+  assert.equal(on(), 'преимущество', 'a die that is no d20 leaves it');
+  click(row(main, 'Скрытность'));
+  await settle();
+  dom.flush();
+  assert.equal(on(), 'обычно');
+  pick('преимущество');
+  click(byText(popBox(b), 'button', 'd20'));
+  await settle();
+  dom.flush();
+  assert.equal(on(), 'обычно', 'the d20 of the tray takes it as well');
+  click(row(main, 'Скрытность'));
+  pick('помеха');
+  b.socket.answer('roll', () => ({ ok: false, error: 'rate' }));
+  click(row(main, 'Скрытность'));
+  await settle();
+  dom.flush();
+  assert.equal(on(), 'помеха');
+  assert.deepEqual(rolls(b).map((r) => r.formula), ['1d6', '2d20kh1+6', '2d20kh1', '1d20+6', '2d20kl1+6']);
+});
+
+test('on a phone nothing between the strip «Следующий d20» and the page of the dock scrolls, so it stays at the lower edge', () => {
+  const css = readFileSync(new URL('../table.css', import.meta.url), 'utf8');
+  for (const [, body] of css.matchAll(/\.sheet-inner\s*\{([^}]*)\}/g)) assert.doesNotMatch(body, /overflow[^:]*:[^;]*(hidden|auto|scroll)/);
+});
+
 test('«Правка» keeps the fields of the numbers and rolls nothing', () => {
   const b = player();
   openSheet(b);

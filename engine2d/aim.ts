@@ -373,7 +373,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     },
     active() {
       const s = session;
-      return s ? { ability: s.card.id, caster: s.caster, ready: s.ready, hint: s.hint } : null;
+      return s ? { ability: s.card.id, caster: s.caster, ready: s.ready, hint: s.hint, touch: s.touch } : null;
     },
     onChange(fn) {
       listeners.add(fn);

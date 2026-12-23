@@ -10,6 +10,7 @@ import { checkReturn, createAwake, type ScreenLock } from './awake.ts';
 import { deviceSecret } from './device.ts';
 import { PROTOCOL } from './protocol.ts';
 import { askName, createNotices, el, showKeyNeeded, switchToasts } from './ui.ts';
+import { t } from '../../shared/i18n.ts';
 
 const NAME_KEY = 'dnd3d-player-name';
 /** The server answers a page that came back to the front within this long, or the link is made anew. */
@@ -53,7 +54,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   status.type = 'button';
   const text = el('span', 'net-text');
   status.append(el('span', 'net-dot'), text);
-  status.title = key ? 'Щёлкните, чтобы сменить персонажа' : 'Щёлкните, чтобы сменить персонажа или имя';
+  status.title = key ? t('Щёлкните, чтобы сменить персонажа') : t('Щёлкните, чтобы сменить персонажа или имя');
   // in the top-left row after the scene button, the notices on the line under it
   const { top, notices: noticeLine } = host.ui.shell;
   top.appendChild(status);
@@ -68,21 +69,21 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
    */
   let held: 'full' | 'screens' | 'watchers' | 'key' | null = null;
   const HELD_TEXT = {
-    full: 'Стол заполнен — пробую снова…',
-    key: 'Нужна личная ссылка от ведущего',
-    screens: 'Имя открыто на других экранах — нажмите, чтобы вернуться',
-    watchers: 'Слишком много экранов без имени — нажмите, чтобы вернуться',
+    full: t('Стол заполнен — пробую снова…'),
+    key: t('Нужна личная ссылка от ведущего'),
+    screens: t('Имя открыто на других экранах — нажмите, чтобы вернуться'),
+    watchers: t('Слишком много экранов без имени — нажмите, чтобы вернуться'),
   } as const;
   const showStatus = (): void => {
     const phase = store.phase();
     const name = store.me().name;
     const [state, label] =
-      phase === 'stale' ? ['offline', 'Страница устарела — обновите её (Ctrl+F5)']
+      phase === 'stale' ? ['offline', t('Страница устарела — обновите её (Ctrl+F5)')]
       : held && phase !== 'ready' ? ['offline', HELD_TEXT[held]]
-      : phase === 'ready' && store.waiting() ? ['connecting', `Ждём ведущего · ${store.waiting()!.name}`]
-      : phase === 'ready' ? ['online', name ? `На связи · ${name}` : 'На связи']
-      : phase === 'offline' || (phase === 'connecting' && failed) ? ['offline', 'Нет связи — переподключаюсь…']
-      : ['connecting', 'Подключение…'];
+      : phase === 'ready' && store.waiting() ? ['connecting', t`Ждём ведущего · ${store.waiting()!.name}`]
+      : phase === 'ready' ? ['online', name ? t`На связи · ${name}` : t('На связи')]
+      : phase === 'offline' || (phase === 'connecting' && failed) ? ['offline', t('Нет связи — переподключаюсь…')]
+      : ['connecting', t('Подключение…')];
     status.dataset.state = state;
     text.textContent = label;
   };

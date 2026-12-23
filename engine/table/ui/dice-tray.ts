@@ -6,6 +6,7 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { ref } from 'lit-html/directives/ref.js';
 import { DICE_SIDES, parseFormula } from '../../../shared/dice.ts';
+import { t } from '../../../shared/i18n.ts';
 import { VIS_CHOICES } from '../state/rolls.ts';
 import type { Table } from '../table.ts';
 import './rolls.css';
@@ -43,7 +44,7 @@ export function mountDiceTray(table: Table): () => void {
     }
     return html`<div class="dice-tray-box" style=${`width:${TRAY_WIDTH - 14}px`}>
       <div class="dice-tray-dice">${DICE_SIDES.map((d) => html`<button type="button" class="sh-btn" @click=${() => void rolls.free(`1d${d}`, `d${d}`)}>d${d}</button>`)}</div>
-      <div class="dice-tray-pad"><input class="sh-f dice-formula" ${ref((el) => (field = el instanceof HTMLInputElement ? el : null))} aria-label="Формула броска" placeholder="Формула: 2d6+3" maxlength="80"
+      <div class="dice-tray-pad"><input class="sh-f dice-formula" ${ref((el) => (field = el instanceof HTMLInputElement ? el : null))} aria-label=${t('Формула броска')} placeholder=${t('Формула: 2d6+3')} maxlength="80"
         aria-invalid=${problem ? 'true' : 'false'}
         @input=${() => {
           if (problem === null) return;
@@ -56,8 +57,8 @@ export function mountDiceTray(table: Table): () => void {
           throwFormula(e.currentTarget as HTMLInputElement);
         }}></div>
       ${problem ? html`<p class="sh-pop-hint dice-problem" role="alert">${problem}</p>` : nothing}
-      <h6>КТО ВИДИТ БРОСОК</h6>
-      <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label="Кто видит бросок">${VIS_CHOICES[table.role].map(([v, label]) => html`<button type="button"
+      <h6>${t('КТО ВИДИТ БРОСОК')}</h6>
+      <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label=${t('Кто видит бросок')}>${VIS_CHOICES[table.role].map(([v, label]) => html`<button type="button"
         aria-pressed=${String(vis === v)} @click=${() => {
           rolls.setVis(v);
           pop.refresh();
@@ -65,5 +66,5 @@ export function mountDiceTray(table: Table): () => void {
     </div>`;
   }
 
-  return table.hudButtons.addPopButton({ id: 'dice', label: 'Кубики', icon: 'dice', order: -10, menu });
+  return table.hudButtons.addPopButton({ id: 'dice', label: t('Кубики'), icon: 'dice', order: -10, menu });
 }

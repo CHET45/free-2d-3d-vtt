@@ -4,12 +4,16 @@ import { PROTOCOL } from '../shared/protocol.ts';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { io } from 'socket.io-client';
+import { squeeze } from '../tools/squeeze.mjs';
+import { takesEncoding, withLang } from './server.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const scene = `zz-http-${process.pid}`;
@@ -26,8 +30,11 @@ before(async () => {
   writeFileSync(join(work, 'campaign', 'chronicle', '2026-11-20-1.jsonl'), `${JSON.stringify(head)}${String.fromCharCode(10)}`);
   for (const page of ['player', 'gm']) {
     mkdirSync(join(dist, page), { recursive: true });
-    writeFileSync(join(dist, page, 'index.html'), `<!doctype html><title>${page}</title>`);
+    writeFileSync(join(dist, page, 'index.html'), `<!doctype html><html lang="ru"><title>${page}</title>`);
+    writeFileSync(join(dist, page, 'index.html.gz'), gzipSync('<!doctype html><html lang="ru">squeezed'));
   }
+  // the GM chose English for new players
+  writeFileSync(join(work, 'campaign', 'settings.json'), JSON.stringify({ v: 1, title: 'Кампания', lang: 'en' }));
   const boot = `
     import { startServer } from ${JSON.stringify(pathToFileURL(join(ROOT, 'server', 'server.mjs')).href)};
     const s = await startServer({ scene: ${JSON.stringify(scene)}, port: 0, campaignDir: ${JSON.stringify(join(work, 'campaign'))}, stateDir: ${JSON.stringify(join(work, 'state'))} });
@@ -128,4 +135,56 @@ test('a GM handshake with an undecodable cookie is refused, not a crash', async 
     socket.close();
   }
   assert.equal(crashed(), false, out);
+});
+
+test('a built file goes squeezed to the browser that takes it, plain to the others and when the copy is old', async () => {
+  const dir = join(dist, 'player', 'assets');
+  mkdirSync(dir, { recursive: true });
+  const code = 'export const words = "table";\n'.repeat(400);
+  writeFileSync(join(dir, 'app-1.js'), code);
+  writeFileSync(join(dir, 'tiny-1.js'), 'let a;');
+  writeFileSync(join(dir, 'face-1.webp'), Buffer.alloc(4000));
+  assert.equal(await squeeze(join(dist, 'player')), 2, 'neither the tiny one nor the picture');
+  assert.equal(await squeeze(join(dist, 'player')), 0, 'nothing to do twice');
+  assert.equal(existsSync(join(dir, 'face-1.webp.br')), false);
+  const get = (name, accept) => new Promise((resolve, reject) => {
+    http.get({ port, host: '127.0.0.1', path: `/assets/${name}`, headers: accept ? { 'accept-encoding': accept } : {} }, (res) => {
+      const parts = [];
+      res.on('data', (d) => parts.push(d)).on('end', () => resolve({ h: res.headers, status: res.statusCode, size: Buffer.concat(parts).length }));
+    }).on('error', reject);
+  });
+  const br = await get('app-1.js', 'gzip, deflate, br, zstd');
+  assert.equal(br.h['content-encoding'], 'br');
+  assert.equal(br.h['content-type'], 'text/javascript; charset=utf-8');
+  assert.equal(br.h.vary, 'Accept-Encoding');
+  assert.equal(Number(br.h['content-length']), br.size);
+  assert.ok(br.size < 300);
+  assert.equal((await get('app-1.js', 'gzip')).h['content-encoding'], 'gzip');
+  for (const accept of [null, 'br;q=0, gzip;q=0']) {
+    const plain = await get('app-1.js', accept);
+    assert.equal(plain.h['content-encoding'], undefined);
+    assert.equal(plain.size, code.length);
+    assert.equal(plain.h.vary, 'Accept-Encoding');
+  }
+  assert.equal((await get('face-1.webp', 'br')).h['content-encoding'], undefined);
+  // the file was built again and its copies were not
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(join(dir, 'app-1.js'), later, later);
+  assert.equal((await get('app-1.js', 'br')).h['content-encoding'], undefined);
+});
+
+test('what an Accept-Encoding takes', () => {
+  assert.equal(takesEncoding('gzip, br;q=0.8', 'br'), true);
+  assert.equal(takesEncoding('*;q=0.5', 'br'), true);
+  assert.equal(takesEncoding('*, br;q=0', 'br'), false);
+  assert.equal(takesEncoding('br;q=0.0', 'br'), false);
+  assert.equal(takesEncoding('brotli', 'br'), false);
+  assert.equal(takesEncoding(undefined, 'gzip'), false);
+});
+
+test('the page of a player comes in the language the GM set, the GM\'s own as it was built', async () => {
+  const get = async (path, headers) => (await fetch(`http://127.0.0.1:${port}${path}`, { headers })).text();
+  assert.match(await get('/', { 'accept-encoding': 'identity' }), /^<!doctype html><html lang="en"><title>player/);
+  assert.match(await get('/', { 'accept-encoding': 'gzip' }), /^<!doctype html><html lang="en"><title>player/, 'never the squeezed copy, which is Russian');
+  assert.equal(withLang('<html lang="ru"><body lang="ru">', 'en'), '<html lang="en"><body lang="ru">');
 });

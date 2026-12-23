@@ -1,7 +1,9 @@
 // Every page follows the scene the server serves: when the GM moves the table to another scene the server restarts
 // on it, and a page built for the old one reloads itself; a page of a 2D scene does so too when the GM saved its map.
-// Cheap: one tiny request every two seconds, only while the tab
-// is shown (a tab coming back asks at once), one at a time, each given up after a few seconds.
+// While the table's socket is up the server says itself that the map was saved, so the page asks twice a minute, to be
+// sure; without the link (the server restarts on another scene) it asks every two seconds, and at once when the link is
+// back. Only while the tab is shown (a tab coming back asks at once), one request at a time, each given up after a few
+// seconds.
 
 /** `/scene.json`: the scene served and, for a 2D scene, which state of its map. */
 export interface SceneTag { id?: string; rev?: string }
@@ -50,12 +52,46 @@ export function holdScene(fn: typeof holder): void {
   holder = fn;
 }
 
+/** How often a page asks, ms: with the table's socket up and without it. */
+export const POLL_MS = { linked: 30_000, alone: 2000 };
+
+/** Asks `check` again and again: rarely while the link is up, often while it is down, at once when it comes up. */
+export function createScenePoll(check: () => void, waits = POLL_MS): { linked(up: boolean): void; stop(): void } {
+  let up = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const next = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      check();
+      next();
+    }, up ? waits.linked : waits.alone);
+  };
+  next();
+  return {
+    linked(now) {
+      if (now) check();
+      if (now === up) return;
+      up = now;
+      next();
+    },
+    stop: () => clearTimeout(timer),
+  };
+}
+
+/** Whether the table's socket is up (engine/net/protocol.ts); it may come up before the page follows anything. */
+let link = false;
+let told = (_up: boolean): void => {};
+export function sceneLink(up: boolean): void {
+  link = up;
+  told(up);
+}
+
 /** Asks at once: the server says the map was saved (its event `scene`). Nothing on a page that follows no scene. */
 let ask = (): void => {};
 export const checkScene = (): void => ask();
 
 /** @param at what is asked: the GM's page of a 2D scene has an address of its own (his places change the `rev`) */
-export function followScene(scene: SceneTag, at = '/scene.json', every = 2000): void {
+export function followScene(scene: SceneTag, at = '/scene.json'): void {
   const check = createSceneCheck({
     scene,
     ask: async (signal) => {
@@ -68,9 +104,11 @@ export function followScene(scene: SceneTag, at = '/scene.json', every = 2000): 
       return holder !== null;
     },
     reload: () => location.reload(),
-    timeoutMs: Math.max(every * 2, 4000),
+    timeoutMs: 4000,
   });
   ask = () => void check();
-  setInterval(ask, every);
+  const poll = createScenePoll(ask);
+  told = poll.linked;
+  if (link) told(true);
   document.addEventListener('visibilitychange', ask);
 }

@@ -3,6 +3,7 @@
 
 import type { Vec3 } from '../../shared/model.ts';
 import type { Input, InputMode } from '../input-core.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** Each player's own hue (degrees), the same on every screen; the GM's marks are red. */
 export function markHue(name: string): number {
@@ -50,7 +51,7 @@ export function markSwitch(
       if (allowed()) mark(p.x, p.y);
       return true;
     },
-    hover: () => ({ tip: 'Щёлкните, чтобы поставить метку' }),
+    hover: () => ({ tip: t('Щёлкните, чтобы поставить метку') }),
     // Escape and another tool end it as well as the switch does, and the button that shows the state must hear of all three
     exit() {
       armed = false;

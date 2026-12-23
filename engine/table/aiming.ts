@@ -35,7 +35,7 @@ export interface Aiming extends AimSession {
   confirm(): void;
   cancel(): void;
   /** Null when not aiming. `ready`: confirming would cast now. `hint`: one Russian line for the aim strip above the hotbar. */
-  active(): { ability: Id; caster: Id; ready: boolean; hint: string } | null;
+  active(): { ability: Id; caster: Id; ready: boolean; hint: string; touch?: boolean } | null;
   /** Fires when aiming starts, ends, or its `ready` or `hint` changes. */
   onChange(fn: () => void): () => void;
   dispose(): void;
@@ -390,7 +390,7 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     },
     active() {
       const s = session;
-      return s ? { ability: s.card.id, caster: s.caster, ready: s.ready, hint: s.hint } : null;
+      return s ? { ability: s.card.id, caster: s.caster, ready: s.ready, hint: s.hint, touch: s.touch } : null;
     },
     onChange(fn) {
       listeners.add(fn);

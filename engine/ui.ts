@@ -5,6 +5,7 @@ import { render } from 'lit-html';
 import { BOOT_ID } from './loading/markup.ts';
 import { icon } from './shell/icons.ts';
 import { createShell, type Shell } from './shell/shell.ts';
+import { t } from '../shared/i18n.ts';
 
 export interface ButtonDef {
   id: string;
@@ -98,25 +99,25 @@ function writeFlag(key: string): void {
 }
 
 const BASE_HELP: Array<[string, string]> = [
-  ['Вращение', 'левая кнопка мыши, один палец или перетаскивание с нажатым тачпадом — вокруг точки под курсором'],
-  ['Сдвиг', 'правая кнопка, Shift + перетаскивание, два пальца на экране или на тачпаде — точка, за которую взялись, идёт за курсором'],
-  ['Приближение', 'колесо мыши или щипок — на экране и на тачпаде — к точке под курсором, вплотную до 40 см'],
-  ['Поворот на тачпаде', 'Shift + два пальца, тоже вокруг точки под курсором'],
-  ['Подлёт к детали', 'двойной щелчок или двойное касание по сцене (не по фигурке); назад — клавиша Home или «Общий план» в меню сцены'],
-  ['Осмотр места', 'щелчок или касание по объекту, либо место из меню сцены — кнопка с названием сцены слева вверху'],
-  ['Фигурки', 'свою фигурку можно перетащить: пока несёте, видно, сколько прошли. Щелчок по фигурке показывает её карточку'],
-  ['Линейка', '«Инструменты» на нижней панели или клавиша R: щёлкайте по точкам пути — отрезки складываются. Двойной щелчок заканчивает путь, Backspace убирает последнюю точку, Esc стирает'],
+  [t('Вращение'), t('левая кнопка мыши, один палец или перетаскивание с нажатым тачпадом — вокруг точки под курсором')],
+  [t('Сдвиг'), t('правая кнопка, Shift + перетаскивание, два пальца на экране или на тачпаде — точка, за которую взялись, идёт за курсором')],
+  [t('Приближение'), t('колесо мыши или щипок — на экране и на тачпаде — к точке под курсором, вплотную до 40 см')],
+  [t('Поворот на тачпаде'), t('Shift + два пальца, тоже вокруг точки под курсором')],
+  [t('Подлёт к детали'), t('двойной щелчок или двойное касание по сцене (не по фигурке); назад — клавиша Home или «Общий план» в меню сцены')],
+  [t('Осмотр места'), t('щелчок или касание по объекту, либо место из меню сцены — кнопка с названием сцены слева вверху')],
+  [t('Фигурки'), t('свою фигурку можно перетащить: пока несёте, видно, сколько прошли. Щелчок по фигурке показывает её карточку')],
+  [t('Линейка'), t('«Инструменты» на нижней панели или клавиша R: щёлкайте по точкам пути — отрезки складываются. Двойной щелчок заканчивает путь, Backspace убирает последнюю точку, Esc стирает')],
 ];
 
 /** The same for a screen worked with fingers. */
 const TOUCH_HELP: Array<[string, string]> = [
-  ['Вращение', 'ведите одним пальцем'],
-  ['Сдвиг', 'ведите двумя пальцами'],
-  ['Приближение', 'разведите или сведите два пальца'],
-  ['Подлёт к детали', 'двойное касание по сцене (не по фигурке); назад — «Общий план» в меню сцены'],
-  ['Осмотр места', 'касание по объекту, либо место из меню сцены — кнопка с названием сцены слева вверху'],
-  ['Фигурки', 'свою фигурку можно перетащить: пока несёте, видно, сколько прошли. Касание по фигурке показывает её карточку'],
-  ['Линейка', '«Инструменты» на нижней панели: касайтесь точек пути — отрезки складываются, двойное касание заканчивает путь'],
+  [t('Вращение'), t('ведите одним пальцем')],
+  [t('Сдвиг'), t('ведите двумя пальцами')],
+  [t('Приближение'), t('разведите или сведите два пальца')],
+  [t('Подлёт к детали'), t('двойное касание по сцене (не по фигурке); назад — «Общий план» в меню сцены')],
+  [t('Осмотр места'), t('касание по объекту, либо место из меню сцены — кнопка с названием сцены слева вверху')],
+  [t('Фигурки'), t('свою фигурку можно перетащить: пока несёте, видно, сколько прошли. Касание по фигурке показывает её карточку')],
+  [t('Линейка'), t('«Инструменты» на нижней панели: касайтесь точек пути — отрезки складываются, двойное касание заканчивает путь')],
 ];
 
 export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string, boolean>, h: UIHandlers): UI {
@@ -130,7 +131,7 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   sceneBtn.type = 'button';
   sceneBtn.setAttribute('aria-expanded', 'false');
   const sceneText = el('span', 'sh-scene-text');
-  sceneText.append(el('small', 'eyebrow', cfg.subtitle || 'СЦЕНА'), el('b', 'sh-scene-name', cfg.title));
+  sceneText.append(el('small', 'eyebrow', cfg.subtitle || t('СЦЕНА')), el('b', 'sh-scene-name', cfg.title));
   sceneBtn.appendChild(sceneText);
   render(icon('down'), sceneBtn);
   shell.top.appendChild(sceneBtn);
@@ -160,7 +161,7 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   // Help overlay; the bottom panel's menu opens it
   const help = el('div', 'help-overlay');
   help.setAttribute('role', 'dialog');
-  const helpTitle = cfg.helpTitle ?? 'Как осматривать сцену';
+  const helpTitle = cfg.helpTitle ?? t('Как осматривать сцену');
   help.setAttribute('aria-label', helpTitle);
   const card = el('div', 'panel help-card');
   card.append(el('h2', '', helpTitle));
@@ -174,18 +175,18 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   const wheelRow = el('div', 'wheel-row');
   const wheelSeg = el('div', 'seg wheel-seg');
   const wheelButtons = new Map<WheelMode, HTMLButtonElement>();
-  for (const [mode, label] of [['auto', 'Авто'], ['mouse', 'Мышь'], ['touchpad', 'Тачпад']] as Array<[WheelMode, string]>) {
+  for (const [mode, label] of [['auto', t('Авто')], ['mouse', t('Мышь')], ['touchpad', t('Тачпад')]] as Array<[WheelMode, string]>) {
     const b = el('button', 'btn', label);
     b.addEventListener('click', () => h.onWheelMode?.(mode));
     wheelButtons.set(mode, b);
     wheelSeg.appendChild(b);
   }
   const wheelNow = el('span', 'muted');
-  wheelRow.append(el('b', '', 'Прокрутка'), wheelSeg, wheelNow);
+  wheelRow.append(el('b', '', t('Прокрутка')), wheelSeg, wheelNow);
   card.append(list);
   if (h.onWheelMode && !cfg.coarse) card.append(wheelRow);
-  card.append(el('p', 'muted', 'Камера у каждого своя. Фигурки, хиты и приёмы видят все за столом.'));
-  const ok = el('button', 'btn primary', 'Понятно');
+  card.append(el('p', 'muted', t('Камера у каждого своя. Фигурки, хиты и приёмы видят все за столом.')));
+  const ok = el('button', 'btn primary', t('Понятно'));
   card.appendChild(ok);
   help.appendChild(card);
   root.appendChild(help);
@@ -240,7 +241,7 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   const capTitle = el('h3');
   const capText = el('p');
   const capClose = el('button', 'icon-btn small', '×');
-  capClose.setAttribute('aria-label', 'Закрыть описание');
+  capClose.setAttribute('aria-label', t('Закрыть описание'));
   caption.append(capClose, capTitle, capText);
   hud.appendChild(caption);
   capClose.addEventListener('click', () => {
@@ -282,7 +283,7 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
     toggleGroup.appendChild(b);
   }
   const viewBlock = el('div', 'sh-view');
-  viewBlock.append(el('div', 'group-label', 'Вид сцены'), viewGroup);
+  viewBlock.append(el('div', 'group-label', t('Вид сцены')), viewGroup);
   if (cfg.actions.length) viewBlock.append(actionGroup);
   viewBlock.append(toggleGroup);
   sceneMenu.appendChild(viewBlock);
@@ -360,7 +361,7 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
     },
     setWheel(mode, device) {
       wheelButtons.forEach((b, k) => b.classList.toggle('active', k === mode));
-      wheelNow.textContent = mode === 'auto' ? `сейчас: ${device === 'touchpad' ? 'тачпад' : 'мышь'}` : '';
+      wheelNow.textContent = mode === 'auto' ? t`сейчас: ${device === 'touchpad' ? t('тачпад') : t('мышь')}` : '';
     },
     flashHint(text) {
       hint.textContent = text;

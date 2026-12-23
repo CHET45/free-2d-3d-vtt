@@ -38,6 +38,7 @@ import { createSceneryCells } from './scenery-cells.ts';
 import type { KeyValue } from './shell/prefs.ts';
 import { createRuler } from './world/ruler';
 import type { WheelMode } from './world/wheel';
+import { t } from '../shared/i18n.ts';
 
 const root = document.getElementById('app') as HTMLElement;
 
@@ -160,8 +161,8 @@ function saveWheelMode(mode: WheelMode): void {
 }
 
 const WHEEL_HINTS = {
-  touchpad: 'Тачпад: два пальца — сдвиг, щипок — приближение, Shift + два пальца — поворот',
-  mouse: 'Мышь: колесо — приближение, левая кнопка — поворот, правая — сдвиг',
+  touchpad: t('Тачпад: два пальца — сдвиг, щипок — приближение, Shift + два пальца — поворот'),
+  mouse: t('Мышь: колесо — приближение, левая кнопка — поворот, правая — сдвиг'),
 };
 
 /** The flight to a detail hears a click after the figurines (100) and before the objects (90) and the places (0). */
@@ -181,7 +182,7 @@ function webglAvailable(): boolean {
 export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   document.title = def.title;
   if (!webglAvailable()) {
-    showFatal(root, 'Не удалось запустить 3D', 'Браузер или видеокарта не поддерживают WebGL. Попробуйте свежую версию Chrome, Firefox, Edge или Safari и включите аппаратное ускорение.');
+    showFatal(root, t('Не удалось запустить 3D'), t('Браузер или видеокарта не поддерживают WebGL. Попробуйте свежую версию Chrome, Firefox, Edge или Safari и включите аппаратное ускорение.'));
     return;
   }
   if (!def.views.length) throw new Error('Scene needs at least one view');
@@ -246,7 +247,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     const aa = debug ? new URLSearchParams(location.search).get('aa') : null;
     renderer = new THREE.WebGLRenderer({ antialias: aa === 'on' || (aa !== 'off' && !weakDevice), powerPreference: 'high-performance' });
   } catch {
-    showFatal(root, 'Не удалось запустить 3D', 'Браузер не смог создать WebGL-контекст. Закройте другие тяжёлые вкладки или включите аппаратное ускорение и обновите страницу.');
+    showFatal(root, t('Не удалось запустить 3D'), t('Браузер не смог создать WebGL-контекст. Закройте другие тяжёлые вкладки или включите аппаратное ускорение и обновите страницу.'));
     return;
   }
   renderer.shadowMap.enabled = true;
@@ -279,7 +280,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     console.error(err);
     renderer.domElement.remove();
     renderer.dispose();
-    showFatal(root, 'Ошибка в коде сцены', `${sceneErrorText(err).replace(/\.$/, '')}. Подробности — в консоли браузера (F12).`);
+    showFatal(root, t('Ошибка в коде сцены'), t`${sceneErrorText(err).replace(/\.$/, '')}. Подробности — в консоли браузера (F12).`);
     return;
   }
   // a piece written into or out of the merged meshes changes the scene's casters; the loop is made further down
@@ -353,13 +354,13 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   let roofHasMesh = false;
   built.roof.traverse((o) => (roofHasMesh ||= (o as THREE.Mesh).isMesh === true));
   const hasCutaway = built.walls.length > 0 || roofHasMesh;
-  if (hasCutaway) toggles.push({ id: 'cutaway', label: 'Срез', tip: 'Скрывать крышу и стены, обращённые к камере' });
+  if (hasCutaway) toggles.push({ id: 'cutaway', label: t('Срез'), tip: t('Скрывать крышу и стены, обращённые к камере') });
   for (const l of levels.slice(1)) {
-    toggles.push({ id: levelKey(l.def.id), label: l.def.toggle ?? l.def.name, tip: `Показать или скрыть: ${l.def.name.toLowerCase()} и всё выше` });
+    toggles.push({ id: levelKey(l.def.id), label: l.def.toggle ?? l.def.name, tip: t`Показать или скрыть: ${l.def.name.toLowerCase()} и всё выше` });
   }
-  if (built.places.length) toggles.push({ id: 'labels', label: 'Подписи', tip: 'Названия мест поверх сцены' });
+  if (built.places.length) toggles.push({ id: 'labels', label: t('Подписи'), tip: t('Названия мест поверх сцены') });
   // The ruler is a switch too, but its button is in «Инструменты» of the bottom panel (engine/table/table.ts)
-  if (built.tickers.length) toggles.push({ id: 'motion', label: 'Анимация', tip: 'Декоративное движение сцены: пыль, вентиляторы, мерцание' });
+  if (built.tickers.length) toggles.push({ id: 'motion', label: t('Анимация'), tip: t('Декоративное движение сцены: пыль, вентиляторы, мерцание') });
   for (const t of extraToggles) toggles.push({ id: t.id, label: t.label, tip: t.tip });
   // «Качество» grew into the graphics settings (settings/panel.ts): the menu «⋯» → «Настройки»
 
@@ -483,7 +484,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     actions: built.actions.map((a) => ({ id: a.id, label: a.label, tip: a.tip })),
     toggles,
     help: [
-      ...(levels.length > 1 ? [['Ярусы', 'переключатели ярусов в меню сцены скрывают верхние этажи'] as [string, string]] : []),
+      ...(levels.length > 1 ? [[t('Ярусы'), t('переключатели ярусов в меню сцены скрывают верхние этажи')] as [string, string]] : []),
       ...(def.help ?? []),
     ],
   }, state, {
@@ -582,7 +583,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
       ruler.setActive(value);
       if (value) {
         input.enter(rulerMode);
-        ui.flashHint('Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Esc — стереть');
+        ui.flashHint(t('Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Esc — стереть'));
       } else {
         input.leave('ruler');
       }
@@ -597,7 +598,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   function showMotion(): void {
     const sw = pageSwitches(quality.chosen(), quality.get());
     ui.setToggle('motion', sw.motionShown);
-    ui.setToggleNote('motion', sw.motionLowered ? 'сейчас остановлена: кадры шли медленно' : null);
+    ui.setToggleNote('motion', sw.motionLowered ? t('сейчас остановлена: кадры шли медленно') : null);
   }
   quality.onChange((s) => {
     applyQuality(s);
@@ -773,7 +774,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
         focusPlace(null);
         setToggle('cutaway', prev.cutaway);
         ui.setView(null);
-        if (!detailHinted) ui.flashHint('Назад к общему плану — клавиша Home или «Общий план» в меню сцены');
+        if (!detailHinted) ui.flashHint(t('Назад к общему плану — клавиша Home или «Общий план» в меню сцены'));
         detailHinted = true;
         return true;
       }
@@ -838,7 +839,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   // the loop stops at once; when the browser gives the context back the page loads again (the table is on the server)
   watchContextLoss(renderer.domElement, {
     stop: () => renderer.setAnimationLoop(null),
-    lost: () => showFatal(root, 'Графика остановлена', 'Браузер сбросил 3D-контекст (обычно из-за нехватки видеопамяти). Страница обновится сама, когда браузер вернёт графику, или обновите её вручную; при повторении выберите «Низкое» в настройках графики (меню «⋯»).'),
+    lost: () => showFatal(root, t('Графика остановлена'), t('Браузер сбросил 3D-контекст (обычно из-за нехватки видеопамяти). Страница обновится сама, когда браузер вернёт графику, или обновите её вручную; при повторении выберите «Низкое» в настройках графики (меню «⋯»).')),
     reload: () => location.reload(),
   });
 

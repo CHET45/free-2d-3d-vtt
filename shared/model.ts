@@ -2,6 +2,7 @@
 
 import type { FxSpec, TargetSpec } from './foreign.ts';
 import type { Look, ModelYaw } from './figure.ts';
+import type { Lang } from './i18n.ts';
 import type { AbilityIcon } from './icon.ts';
 import { nameKey } from './ids.ts';
 
@@ -485,6 +486,8 @@ export interface CampaignSettings {
    * its counter (engine/table/state/magic.ts), so campaigns from before the switch keep theirs. No number depends on it.
    */
   energy?: boolean;
+  /** The language of the pages for a browser that chose none (shared/i18n.ts); the server writes it into them. Absent: Russian. */
+  lang?: Lang;
 }
 
 /** Live switches of the running scene, on the `settings` event; kept in the scene's relay state. */

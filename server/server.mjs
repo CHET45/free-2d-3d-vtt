@@ -18,6 +18,7 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CAMPAIGN, RELAY_STATE, ROOT, SCENES } from '../tools/paths.mjs';
+import { SQUEEZED } from '../tools/squeeze.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
 import { openLog } from './log.mjs';
 
@@ -208,19 +209,51 @@ async function sendPicture(res, file, cache = 'private, max-age=31536000, immuta
 /** No other site shows a page of the table in a frame, where the clicks on it could be guided. */
 const UNFRAMED = { 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'" };
 
-async function sendFile(res, root, rel) {
+/** Whether an Accept-Encoding takes `name`: named (or `*`) and not with q=0. */
+export function takesEncoding(header, name) {
+  let any = false;
+  for (const part of String(header ?? '').toLowerCase().split(',')) {
+    const [what, ...params] = part.split(';').map((x) => x.trim());
+    const yes = !params.some((p) => /^q=0(\.0*)?$/.test(p));
+    if (what === name) return yes;
+    if (what === '*') any = yes;
+  }
+  return any;
+}
+
+/** The squeezed copy of a built file (tools/squeeze.mjs) this browser takes, unless the file is newer than it. */
+async function squeezed(file, since, accept) {
+  for (const [ext, name] of [['.br', 'br'], ['.gz', 'gzip']]) {
+    if (!takesEncoding(accept, name)) continue;
+    const s = await stat(file + ext).catch(() => null);
+    if (s?.isFile() && s.mtimeMs >= since) return { path: file + ext, name };
+  }
+  return null;
+}
+
+/** A page of the table in the language the GM set for browsers that chose none (shared/i18n.ts reads the `lang`). */
+export const withLang = (html, lang) => html.replace(/<html lang="[^"]*"/, () => `<html lang="${lang}"`);
+
+/** @param lang the language to write into the page; without one, or for Russian, the file goes out as it was built */
+async function sendFile(req, res, root, rel, lang = 'ru') {
   const file = normalize(join(root, rel));
   if (!file.startsWith(root + sep)) return notFound(res);
   try {
     const s = await stat(file);
     if (!s.isFile()) return notFound(res);
-    const body = await readFile(file);
+    const worded = lang !== 'ru' && extname(file).toLowerCase() === '.html';
+    const small = !worded && SQUEEZED.has(extname(file).toLowerCase()) ? await squeezed(file, s.mtimeMs, req.headers['accept-encoding']) : null;
+    const raw = await readFile(small?.path ?? file);
+    const body = worded ? Buffer.from(withLang(raw.toString('utf8'), lang)) : raw;
     const hashed = rel.startsWith('assets/');
     res.writeHead(200, {
       'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
       'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
+      'Content-Length': body.length,
+      ...(SQUEEZED.has(extname(file).toLowerCase()) ? { Vary: 'Accept-Encoding' } : {}),
+      ...(small ? { 'Content-Encoding': small.name } : {}),
       ...(extname(file).toLowerCase() === '.html' ? UNFRAMED : {}),
     });
     res.end(body);
@@ -421,6 +454,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       let raw = readFileSync(join(ROOT, 'pages', dir, 'index.html'), 'utf8').replace('./main.ts', `/pages/${dir}/main.ts`);
       // the GM page carries the id of the sources it is served from: the sight geometry is taken only from this build
       if (page === 'gm') raw = withBuildMeta(raw, await sceneBuildId(scene));
+      if (page === 'player') raw = withLang(raw, table?.lang() ?? 'ru');
       const html = await vite.transformIndexHtml(req.url ?? '/', raw);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(html);
@@ -684,11 +718,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       }
       const rel = path.slice('/gm/'.length) || 'index.html';
       if (dev) return serveDev(req, res, path, rel === 'index.html' ? 'gm' : null);
-      return sendFile(res, distGm, rel);
+      return sendFile(req, res, distGm, rel);
     }
 
     if (dev) return serveDev(req, res, path, path === '/' || path === '/index.html' ? 'player' : null);
-    return sendFile(res, distPlayer, path === '/' ? 'index.html' : path.slice(1));
+    return sendFile(req, res, distPlayer, path === '/' ? 'index.html' : path.slice(1), table?.lang());
   });
 
   if (dev) {
@@ -732,7 +766,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   });
 
   sceneChanged = () => table.problemsChanged();
-  mapRead = (page) => table.mapRead(wallsOf(page));
+  mapRead = (page) => {
+    table.mapRead(wallsOf(page));
+    // a map edited by hand: one page asked and the file was read anew, the others hear of it at once
+    table.sceneSaved();
+  };
 
   if (notice) {
     // after the table's own handler: a GM socket is in the room 'gm' and has its snapshot

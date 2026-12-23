@@ -16,7 +16,7 @@ import type { AimData } from '../../../../../shared/protocol.ts';
 import type { CastPrelude } from '../../../table.ts';
 import type { TableHost } from '../../../host.ts';
 import type { Table } from '../../../table.ts';
-import { errorText } from '../../../ui/errors.ts';
+import { errorText, refusalText } from '../../../ui/errors.ts';
 import type { Tpl } from '../../../ui/view.ts';
 import { controlBlock } from '../../control.ts';
 import { PLAYER_HAND_MODE } from '../../hand.ts';
@@ -164,7 +164,7 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
               ? await store.wire.request<{ id: Id; price: number }>('construct', { caster: token, item: item.id, at: aim.point, reaction: p.reaction, noCheck: p.noCheck, vis: table.rolls.vis() })
               : await store.wire.request<{ id: Id; price: number }>('make', { caster: token, ability, item: item.id, ...(aim.point === null ? {} : { at: aim.point }), ...extra });
             if (!res.ok) {
-              table.toast(res.msg ?? errorText(res));
+              table.toast(refusalText(res));
               return false;
             }
             const counters = store.countersOf({ char, token });

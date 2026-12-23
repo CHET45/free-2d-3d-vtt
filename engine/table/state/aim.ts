@@ -31,8 +31,8 @@ export interface AimSession {
   /** The confirm button on touch screens, and Enter. Does nothing while the aim is not ready. */
   confirm(): void;
   cancel(): void;
-  /** Null when not aiming. `ready`: confirming would cast now. `hint`: one Russian line for the aim strip above the hotbar. */
-  active(): { ability: Id; caster: Id; ready: boolean; hint: string } | null;
+  /** Null when not aiming. `ready`: confirming would cast now. `hint`: one Russian line for the aim strip above the hotbar. `touch`: a finger aimed last, so a button has to confirm. */
+  active(): { ability: Id; caster: Id; ready: boolean; hint: string; touch?: boolean } | null;
   /** Fires when aiming starts, ends, or its `ready` or `hint` changes. */
   onChange(fn: () => void): () => void;
 }

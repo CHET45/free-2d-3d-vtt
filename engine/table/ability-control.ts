@@ -171,7 +171,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
         return { token: q.token, ability: q.ability, ready: false, hint: q.hint, busy: false, choose: { options: q.options, pick } };
       }
       const a = aiming.active();
-      if (a) return { token: a.caster, ability: a.ability, ready: a.ready, hint: a.hint, busy: busy !== null };
+      if (a) return { token: a.caster, ability: a.ability, ready: a.ready, hint: a.hint, busy: busy !== null, touch: a.touch === true };
       return busy ? { token: busy.token, ability: busy.ability, ready: false, hint: SENDING, busy: true } : null;
     },
     onChange(fn) {

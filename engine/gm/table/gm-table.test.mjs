@@ -216,4 +216,9 @@ test('what players may do and the names of the stats are set on the page, one th
   energy.dispatchEvent(new FakeEvent('change', { bubbles: true }));
   await settle();
   assert.deepEqual(b.socket.requests('campaign:patch').at(-1), { energy: true });
+  const language = page('settings').querySelector('select[name="table-lang"]');
+  language.value = 'en';
+  language.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  await settle();
+  assert.deepEqual(b.socket.requests('campaign:patch').at(-1), { lang: 'en' });
 });

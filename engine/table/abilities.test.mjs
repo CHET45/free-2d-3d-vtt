@@ -65,7 +65,7 @@ function setup({ role = 'player', layer = true, sound = true, abilities = {} } =
         begin(card, caster, done) {
           log.push(['begin', card.id, caster]);
           aimDone = done;
-          aimActive = { ability: card.id, caster, ready: false, hint: 'Выберите фигурку' };
+          aimActive = { ability: card.id, caster, ready: false, hint: 'Выберите фигурку', touch: false };
           aimListeners.forEach((fn) => fn());
         },
         confirm: () => log.push(['confirm']),
@@ -182,7 +182,7 @@ test('start aims with the ability card, sends the cast in 1500 ms and is busy wh
   aim.onChange(() => changes++);
   aim.start('me', 'zap');
   assert.deepEqual(s.log.find((e) => e[0] === 'begin'), ['begin', 'zap', 'me']);
-  assert.deepEqual(aim.state(), { token: 'me', ability: 'zap', ready: false, hint: 'Выберите фигурку', busy: false });
+  assert.deepEqual(aim.state(), { token: 'me', ability: 'zap', ready: false, hint: 'Выберите фигурку', busy: false, touch: false });
   s.endAim();
   const target = { token: 'foe', point: null, targets: [], dest: null };
   s.aimDone()({ aim: target, over: null });
