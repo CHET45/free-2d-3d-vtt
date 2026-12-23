@@ -6,10 +6,10 @@ import { LANG_IDS } from '../i18n.ts';
 import { assetKind, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
-import type { Id } from '../model.ts';
+import type { AssetId, Id } from '../model.ts';
 import type { CharPatch, CharSet, PlayersOp, Requests, RollFrom } from '../protocol.ts';
 import {
-  angle, entityId, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
+  angle, decimal, entityId, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
 } from './common.ts';
 import type { Read, Shape } from './common.ts';
@@ -64,6 +64,9 @@ const ROLL_FROM: Shape<RollFrom> = {
   kind: { read: oneOf('skill', 'save', 'ability', 'attack', 'damage', 'init', 'free') },
   ref: { read: text(LIMITS.rollRef) },
 };
+
+const soundChannel = oneOf('music', 'ambient');
+const soundAsset: Read<AssetId> = (v, path, out) => (isAssetId(v) && assetKind(v) === 'sound' ? v : refuse(out, path, 'format', 'ожидался звук кампании'));
 
 function request<T>(shape: Shape<T>): (raw: unknown) => Result<T> {
   return (raw) => {
@@ -138,7 +141,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       status: { read: oneOf('draft', 'approved') },
     }),
     'ability:remark': request<Req<'ability:remark'>>({ id: { read: entityId }, op: { read: remarkOp } }),
-    'asset:ticket': request<Req<'asset:ticket'>>({ kind: { read: oneOf('image', 'model') }, bytes: { read: int([1, LIMITS.assetsDirBytes]) } }),
+    'asset:ticket': request<Req<'asset:ticket'>>({ kind: { read: oneOf('image', 'model', 'sound') }, bytes: { read: int([1, LIMITS.assetsDirBytes]) } }),
     'asset:list': request<Req<'asset:list'>>({}),
     'cast': request<Req<'cast'>>({
       ability: { read: entityId },
@@ -212,6 +215,9 @@ export function createReaders(hooks: SchemaHooks): Readers {
       to: { read: nullable(listOf(playerName, { min: 1, max: LIMITS.sockets })) },
     }),
     'picture:hide': request<Req<'picture:hide'>>({}),
+    'sound:play': request<Req<'sound:play'>>({ channel: { read: soundChannel }, asset: { read: soundAsset } }),
+    'sound:set': request<Req<'sound:set'>>({ channel: { read: soundChannel }, loop: { read: flag, optional: true }, volume: { read: decimal([0, 1], 2), optional: true } }),
+    'sound:stop': request<Req<'sound:stop'>>({ channel: { read: soundChannel } }),
     'journal:service': request<Req<'journal:service'>>({ on: { read: flag } }),
     'sight:check': request<Req<'sight:check'>>({ hash: { read: tag('хэш геометрии обзора') }, build: { read: buildId } }),
     'sight:put': request<Req<'sight:put'>>({ data: { read: bytes(LIMITS.sight.bytes) }, build: { read: buildId } }),

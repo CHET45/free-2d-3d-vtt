@@ -104,6 +104,12 @@ What the Russian labels mean, by where they stand. The player's entry, menu, dic
 | «Показать картинку» (in the tools) | Show a picture on the players' screens |
 | «Подпись, её прочтут игроки» | Words under it, the players read them |
 | «Убрать с экранов игроков» | Take it off the players' screens |
+| «Музыка» | Music: what plays for everyone |
+| «Фон» | Ambience: rain, a tavern, over the music |
+| «Музыкой», «Фоном» | Play it for everyone as music, as ambience |
+| «По кругу» | Loop |
+| «Стоп» | Stop |
+| «Звуки кампании», «Загрузить…» | The tracks of the campaign, upload |
 | «Быстрый объект» | Quick thing |
 | «Быстрая зона» | Quick zone |
 | «Способности» | Abilities |

@@ -24,6 +24,7 @@ import { runtimeWrite } from '../shared/epoch.ts';
 import { createReaders, readHandshake } from '../shared/validate.ts';
 import { NO_PRINT, openNameBinds, printOf } from './name-binds.ts';
 import type { Print } from './name-binds.ts';
+import { openSound } from './sound.ts';
 import { createNameDoor } from './name-door.ts';
 import type { Want } from './name-door.ts';
 import { maskPoints } from '../shared/mask.ts';
@@ -222,6 +223,9 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'journal:service': { roles: GM, rate: 'edit', durable: false },
   'picture:show': { roles: GM, rate: 'edit', durable: false },
   'picture:hide': { roles: GM, rate: 'edit', durable: false },
+  'sound:play': { roles: GM, rate: 'edit', durable: false },
+  'sound:set': { roles: GM, rate: 'edit', durable: false },
+  'sound:stop': { roles: GM, rate: 'edit', durable: false },
   'sight:check': { roles: GM, rate: 'edit', durable: false },
   'sight:put': { roles: GM, rate: 'edit', durable: false },
   'sight:get': { roles: GM, rate: 'edit', durable: false },
@@ -247,6 +251,7 @@ const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'session:control', 'players:set', 'player:admit',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'say', 'journal:service', 'picture:show', 'picture:hide',
+  'sound:play', 'sound:set', 'sound:stop',
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset',
   // the fog drawn by hand writes its own line, the op as the screens got it
   'mask:set',
@@ -480,6 +485,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       emitProblems();
     },
   });
+  const sound = await openSound(env, (s) => io.emit('sound', s), notice);
   let play: PlaySessions | null = null;
   const journal = createJournal({ clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id) });
   /** A line of the session: to the chronicle, and to the journal, which takes the rounds and the GM's service lines of it. */
@@ -1281,6 +1287,22 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       for (const p of players()) p.emit('picture', null);
       return { ok: true };
     },
+    'sound:play': async (s, req) => {
+      if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+      if (assets.get(req.asset)?.kind !== 'sound') return { ok: false, code: 'not-found' };
+      sound.play(req.channel, req.asset);
+      return { ok: true };
+    },
+    'sound:set': async (s, req) => {
+      if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+      sound.set(req.channel, req);
+      return { ok: true };
+    },
+    'sound:stop': async (s, req) => {
+      if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+      sound.stop(req.channel);
+      return { ok: true };
+    },
     'journal:service': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
       journal.setService(s, req.on);
@@ -1477,6 +1499,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       mask: { rev: w.maskRev, base: w.mask().base, actions: w.mask().actions },
       ...(past !== null ? { walls: past } : {}),
       ...(drawn.length ? { sketch: drawn } : {}),
+      sound: sound.now(),
     };
   }
 
@@ -1633,7 +1656,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         // the sockets close once the requests already taken are answered (their writes are flushed below)
         const stopped = Promise.race([Promise.all([...replying]), deadline]).then(() => io.close()).catch(() => {});
         const flushed = (async () => {
-          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), assets.flush(), o.probe?.closing?.()]);
+          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.flush(), assets.flush(), o.probe?.closing?.()]);
           play?.close();
           assets.close();
           // after close the poller makes no pass of its own; this one waits for a pass and a file still being taken in
@@ -1673,6 +1696,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       opened.flushSync();
       keys.flushSync();
       binds.flushSync();
+      sound.flushSync();
       relay.flushSync();
       walls.flushSync();
       sketch.flushSync();
@@ -1686,6 +1710,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       opened.closeSync();
       keys.flushSync();
       binds.flushSync();
+      sound.flushSync();
       relay.flushSync();
       play?.close();
       assets.close();

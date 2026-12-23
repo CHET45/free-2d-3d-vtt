@@ -13,6 +13,12 @@ const GLTF = codes('glTF');
 const IHDR = codes('IHDR');
 const JSON_CHUNK = codes('JSON');
 
+const OGG = codes('OggS');
+const ID3 = codes('ID3');
+const FTYP = codes('ftyp');
+/** The brands of an MPEG-4 file with nothing but sound in it, or that players open as such. */
+const M4A_BRANDS = ['M4A ', 'M4B ', 'mp42', 'mp41', 'isom', 'iso2', 'iso5', 'iso6', 'dash'].map(codes);
+
 const has = (b: Uint8Array, at: number, signature: readonly number[]) =>
   b.length >= at + signature.length && signature.every((x, i) => b[at + i] === x);
 
@@ -27,6 +33,15 @@ export function sniffKind(head: Uint8Array): 'png' | 'jpg' | 'webp' | 'glb' | nu
   if (has(head, 0, RIFF) && has(head, 8, WEBP)) return 'webp';
   if (has(head, 0, GLTF)) return 'glb';
   return null;
+}
+
+/** From the first 12 bytes: MP3 (an ID3 tag or a frame of layer III), Ogg, MPEG-4 audio. What is inside no one checks: a page that cannot play it stays silent. */
+export function sniffSound(head: Uint8Array): 'mp3' | 'ogg' | 'm4a' | null {
+  if (has(head, 0, OGG)) return 'ogg';
+  if (has(head, 0, ID3)) return 'mp3';
+  if (has(head, 4, FTYP) && M4A_BRANDS.some((b) => has(head, 8, b))) return 'm4a';
+  // eleven bits of sync, then the layer: 01 is III
+  return head.length >= 3 && head[0] === 0xff && (head[1] & 0xe6) === 0xe2 ? 'mp3' : null;
 }
 
 const be16 = (b: Uint8Array, at: number) => (b[at] << 8) | b[at + 1];

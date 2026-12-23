@@ -2,7 +2,7 @@
 
 import { assetKind, isAssetId } from '../../shared/ids.ts';
 import { LIMITS } from '../../shared/limits.ts';
-import type { AssetId } from '../../shared/model.ts';
+import type { AssetId, AssetKind } from '../../shared/model.ts';
 import type { Wire } from './state/store.ts';
 
 const UPLOAD_PATH = '/upload';
@@ -21,7 +21,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 type Outcome = { ok: true; id: AssetId } | { ok: false; code: string };
 
-function outcome(body: unknown, status: number, kind: 'image' | 'model'): Outcome {
+function outcome(body: unknown, status: number, kind: AssetKind): Outcome {
   if (isObject(body) && body.ok === true) {
     const id = isObject(body.asset) ? body.asset.id : undefined;
     if (!isAssetId(id)) return { ok: false, code: 'io' };
@@ -36,7 +36,7 @@ function outcome(body: unknown, status: number, kind: 'image' | 'model'): Outcom
  * `asset:ticket { kind, bytes }`, then `POST /upload` with the ticket and the original name. Codes: the ticket's
  * (a refusal by the campaign's rules is 'policy'), the server's answer, the HTTP status, or 'offline'.
  */
-export async function uploadAsset(wire: Wire, data: Blob, kind: 'image' | 'model', name: string): Promise<Outcome> {
+export async function uploadAsset(wire: Wire, data: Blob, kind: AssetKind, name: string): Promise<Outcome> {
   const ticket = await wire.request<{ ticket: string; max: number }>('asset:ticket', { kind, bytes: data.size });
   if (!ticket.ok) return { ok: false, code: ticket.code === 'forbidden' ? 'policy' : ticket.code };
   if (typeof ticket.ticket !== 'string' || ticket.ticket === '') return { ok: false, code: 'internal' };

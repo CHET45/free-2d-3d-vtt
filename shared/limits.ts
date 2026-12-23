@@ -21,6 +21,7 @@ export const LIMITS = {
     characters: 1_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 4_000_000, state: 64_000_000,
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
     binds: 1_000_000,
+    sound: 10_000,
   },
   // Bytes of one frame. `open`: what the transport reads of any socket that is not an authenticated GM (one not yet
   // joined, a player, a spectator) before it cuts the link; a player is also cut after decoding past `player`. `whole`:
@@ -30,9 +31,9 @@ export const LIMITS = {
   // limits allow (12.4 MB) would not fit there; WebSocket, the page's first choice, carries it as it is.
   frameBytes: { player: 64_000, open: 256_000, whole: 8_000_000, gm: 16_000_000 },
   upload: {
-    player: { image: 4_000_000, model: 8_000_000 },
-    gm: { image: 12_000_000, model: 24_000_000 },
-    inbox: { image: 24_000_000, model: 32_000_000 },
+    player: { image: 4_000_000, model: 8_000_000, sound: 0 },
+    gm: { image: 12_000_000, model: 24_000_000, sound: 60_000_000 },
+    inbox: { image: 24_000_000, model: 32_000_000, sound: 60_000_000 },
   },
   /** Bytes per player name per server run. */
   uploadQuota: 60_000_000,

@@ -24,6 +24,10 @@ everyone, the game master, or only you.
 **A picture from the game master** opens over the table. Click it to see it in full size, press “Close” or `Esc` to put it
 away. It stays in the log, so you can open it again.
 
+**Music and ambience** are started by the game master and heard by everyone. Set your own volume in “⋯” → “Volume”: one for
+abilities, one for the music. After a reload the browser stays silent until your first tap or click. On an iPhone the
+music follows the buttons of the phone; in the menu only “Mute” works.
+
 **Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
 plays the animation for everybody but does not count damage; you and the game master do.
 

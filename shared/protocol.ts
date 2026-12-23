@@ -7,7 +7,7 @@ import type { ConditionSet } from './conditions.ts';
 import type { Lang } from './i18n.ts';
 import type { Issue } from './issue.ts';
 import type {
-  ActTarget, AssetId, AssetMeta, Attack, Bar, BarCell, BioBlock, CampaignSettings, Carrier, Collection, Condition, CounterReset, CustomSkill, DeathSaves, DiaryEntry, DiceLook,
+  ActTarget, AssetId, AssetKind, AssetMeta, Attack, Bar, BarCell, BioBlock, CampaignSettings, Carrier, Collection, Condition, CounterReset, CustomSkill, DeathSaves, DiaryEntry, DiceLook,
   Feature, Id, Item, LibraryItem, Look, MotionCurve, ObjectBody, Page, PathSeg, Person, Piece, PlayerKey, Policy, Pose, Prof,
   Section, Settings, TokenPath, TokenState, Traits, Vec3, Vis,
 } from './model.ts';
@@ -18,7 +18,7 @@ import type { CatalogItem } from './objects/traits/jjk/construct.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from './view.ts';
 
 /** Raised whenever a page of the previous version could no longer talk to the server. */
-export const PROTOCOL = 18;
+export const PROTOCOL = 19;
 
 /** What an archive of the workshop would change, before the GM accepts it (server/desk-http.ts). */
 export interface WorkshopLook {
@@ -59,6 +59,7 @@ export interface StorageAmount { files: number; bytes: number }
 export interface StorageLook {
   pictures: StorageAmount;
   models: StorageAmount;
+  sounds: StorageAmount;
   copies: StorageAmount;
   /** Pictures nothing names any more. */
   unused: StorageAmount;
@@ -72,8 +73,8 @@ export interface StorageLook {
 
 /** Where a picture of the campaign is met: «copy» and «record» only remember it, everything else is in play. */
 export interface PictureUse { what: 'char' | 'ability' | 'thing' | 'scene' | 'other' | 'record' | 'copy'; name: string }
-/** `scene`: null for a picture of campaign/assets/, else the scene whose map it is or was. */
-export interface CampaignPicture { id: string; scene: string | null; name: string; url: string; bytes: number; at: number; w?: number; h?: number; uses: PictureUse[] }
+/** `scene`: null for a picture of campaign/assets/, else the scene whose map it is or was. `sound`: not a picture, a track of the table's sound. */
+export interface CampaignPicture { id: string; scene: string | null; name: string; url: string; bytes: number; at: number; w?: number; h?: number; uses: PictureUse[]; sound?: true }
 /** `at`: when it was removed. */
 export type RemovedPicture = Omit<CampaignPicture, 'uses' | 'w' | 'h'>;
 /** `GET /gm/api/pictures` (server/pictures.ts), newest first. */
@@ -715,7 +716,7 @@ export interface Requests {
   'ability:delete': { req: { id: Id };                                                 res: {} };
   'ability:status': { req: { id: Id; base: number; status: 'draft' | 'approved' };   res: { rev: number } };
   'ability:remark': { req: { id: Id; op: RemarkOp };                                 res: { rev: number; at: number } };
-  'asset:ticket':   { req: { kind: 'image' | 'model'; bytes: number };               res: { ticket: string; max: number } };
+  'asset:ticket':   { req: { kind: AssetKind; bytes: number };                       res: { ticket: string; max: number } };
   'asset:list':     { req: {};                                                       res: { items: AssetMeta[] } };
   'cast':           { req: CastRequest;                                              res: { id: Id; at: number; audience: 'all' | 'gm' } };
   'cast:stop':      { req: { id: Id | null };                                        res: {} };
@@ -747,6 +748,10 @@ export interface Requests {
   'picture:show':   { req: { asset: AssetId; title: string; to: string[] | null };   res: { screens: number } };
   /** GM only: takes it off every screen; the lines of the journal stay. */
   'picture:hide':   { req: {};                                                       res: {} };
+  /** GM only: every screen plays the sound from its beginning, over what the channel played; `sound` goes to each. */
+  'sound:play':     { req: { channel: SoundChannel; asset: AssetId };                res: {} };
+  'sound:set':      { req: { channel: SoundChannel; loop?: boolean; volume?: number }; res: {} };
+  'sound:stop':     { req: { channel: SoundChannel };                                res: {} };
   /**
    * GM only: this screen's journal shows the service lines (marks, moves, sheets, appearances, states) or not. The
    * server answers with `journal:history` for the new choice before the ack. Every connect starts without them.
@@ -851,6 +856,19 @@ interface LegacyClientEvents {
 export interface ClientEvents extends RequestEvents, LegacyClientEvents {}
 
 // ── Server to client ────────────────────────────────────────────────────────
+/** The music of the table and, over it, the noise of the place: rain, a tavern, a forest. */
+export type SoundChannel = 'music' | 'ambient';
+export interface SoundTrack {
+  /** null: silent. The name of the file stays with the GM (`asset:list`): it may say too much. */
+  asset: AssetId | null;
+  /** Server clock, ms, at which it began: a page that comes later joins it where it is. */
+  t0: number;
+  loop: boolean;
+  /** 0..1, the GM's; every page has a volume of its own over it. */
+  volume: number;
+}
+export type TableSound = Record<SoundChannel, SoundTrack>;
+
 export interface Snapshot {
   /** Opaque runtime boundary, always supplied by the server; absent only in older in-memory fixtures. */
   worldEpoch?: string;
@@ -883,6 +901,8 @@ export interface Snapshot {
   table: TableView;
   /** Still running, in this viewer's version. */
   casts: CastEvent[];
+  /** What plays at the table; absent: from a server or a replay that has none. */
+  sound?: TableSound;
   /** GM only, else []. */
   problems: FileProblem[];
   /** Version of the block catalogue the server validates with; 0 before abilities can be cast. */
@@ -1007,6 +1027,8 @@ export interface ServerEvents {
   journal(e: JournalEntry): void;
   /** The GM shows this screen a picture; null: he takes it off. */
   picture(p: ShownPicture | null): void;
+  /** Every screen: what plays at the table now. */
+  sound(s: TableSound): void;
   /**
    * The newest lines of this socket's journal, as `Snapshot.journal`, after a rename and after `journal:service`. It
    * replaces what the page holds.

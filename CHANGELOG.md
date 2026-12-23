@@ -19,6 +19,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   their log.
 - An order of turns by initiative for those who want one («Инструменты» → «Порядок ходов», off by default): portraits under
   the round, a roll of initiative puts its number there by itself. It shows whose turn it is and stops nobody.
+- Music and ambience: the game master uploads tracks and plays them for everyone, each player sets a volume of their own.
 - Without a terminal the start asks no question and takes the scene played last.
 
 ## 0.1.0

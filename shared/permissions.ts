@@ -4,7 +4,7 @@
 import { sameName } from './ids.ts';
 import { LIMITS } from './limits.ts';
 import type {
-  Ability, Character, Id, Look, ObjectBody, ObjectControl, ObjectRight, Policy, SceneObject, Settings, Token, TokenEffect, Traits,
+  AssetKind, Ability, Character, Id, Look, ObjectBody, ObjectControl, ObjectRight, Policy, SceneObject, Settings, Token, TokenEffect, Traits,
 } from './model.ts';
 import type { CharCreateReq, CharPatch, CounterOp, ErrCode, TokenPatchReq } from './protocol.ts';
 import { owns } from './view.ts';
@@ -286,8 +286,8 @@ export function mayCast(
   return mayAct(a, c.owner) ? OK : no('act');
 }
 
-export function mayUpload(a: Actor, kind: 'image' | 'model', s: Switches): Verdict {
+export function mayUpload(a: Actor, kind: AssetKind, s: Switches): Verdict {
   if (a.role === 'gm') return OK;
-  if (a.role !== 'player') return no('forbidden');
+  if (a.role !== 'player' || kind === 'sound') return no('forbidden');
   return (kind === 'image' ? s.policy.playerUploads : s.policy.playerModels) ? OK : no('forbidden');
 }

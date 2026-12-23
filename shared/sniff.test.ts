@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Issue, Result } from './issue.ts';
-import { glbJsonRange, sniffImage, sniffKind } from './sniff.ts';
+import { glbJsonRange, sniffImage, sniffKind, sniffSound } from './sniff.ts';
 
 const ascii = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
 const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -179,4 +179,15 @@ test('the sniffers never throw, whatever the bytes', () => {
     if (r.ok) assert.ok(r.value.w >= 1 && r.value.h >= 1 && r.value.w <= 4096 && r.value.h <= 4096);
     glbJsonRange(b, b.length, 1000);
   }
+});
+
+test('a sound is known by its first bytes; a picture is none', () => {
+  assert.equal(sniffSound(bytes(ascii('ID3'), [4, 0, 0, 0, 0, 0, 0])), 'mp3');
+  for (const second of [0xfb, 0xfa, 0xf3, 0xe3]) assert.equal(sniffSound(bytes([0xff, second, 0x90, 0x64])), 'mp3', String(second));
+  assert.equal(sniffSound(bytes(ascii('OggS'), [0, 2])), 'ogg');
+  assert.equal(sniffSound(bytes([0, 0, 0, 32], ascii('ftypM4A '))), 'm4a');
+  assert.equal(sniffSound(bytes([0, 0, 0, 32], ascii('ftypavif'))), null);
+  // AAC frames, a JPEG, a BOM
+  for (const head of [[0xff, 0xf1, 0x50, 0x80], [0xff, 0xd8, 0xff, 0xe0], [0xff, 0xfe, 0x41, 0x00], [], [0xff]]) assert.equal(sniffSound(bytes(head)), null, head.join(' '));
+  assert.equal(sniffKind(bytes(ascii('ID3'), [4, 0, 0, 0, 0, 0, 0, 0, 0])), null, 'and a sound is no picture');
 });

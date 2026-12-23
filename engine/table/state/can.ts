@@ -1,7 +1,7 @@
 // What to enable on this screen. It mirrors the server's permission matrix so that a control is not offered
 // only to be refused; the server stays the judge. Pure: no DOM, no three.js.
 
-import type { CampaignSettings, Settings } from '../../../shared/model.ts';
+import type { AssetKind, CampaignSettings, Settings } from '../../../shared/model.ts';
 import { mayAct } from '../../../shared/permissions.ts';
 import type { CharView } from '../../../shared/view.ts';
 import type { Me } from './mirror.ts';
@@ -53,8 +53,8 @@ export function canCreate(me: Me, campaign: CampaignSettings, s: Settings, owned
   return me.role === 'player' && !byLink(me) && campaign.policy.playerCreate && !s.lockSheets && owned < campaign.policy.maxOwned;
 }
 
-export function canUpload(me: Me, kind: 'image' | 'model', campaign: CampaignSettings): boolean {
+export function canUpload(me: Me, kind: AssetKind, campaign: CampaignSettings): boolean {
   if (me.role === 'gm') return true;
-  if (me.role !== 'player') return false;
+  if (me.role !== 'player' || kind === 'sound') return false;
   return kind === 'image' ? campaign.policy.playerUploads : campaign.policy.playerModels;
 }

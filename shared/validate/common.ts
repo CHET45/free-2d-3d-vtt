@@ -5,13 +5,13 @@ import { asAssetId, asColor, asId, asInt, asNumber, asString, asVec3, copyJson, 
 import { parseFormula } from '../dice.ts';
 import type { Issue, IssueCode, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
-import type { AssetId, Id, Vec3 } from '../model.ts';
+import type { AssetId, AssetKind, Id, Vec3 } from '../model.ts';
 import { isRigId } from '../rig.ts';
 import { unitUp } from '../surface.ts';
 
 /** Cross-reference lookups; every member optional. A missing reference in a file is a warning; in a request it is an error. */
 export interface RefCtx {
-  asset?(id: AssetId): 'image' | 'model' | null;
+  asset?(id: AssetId): AssetKind | null;
   ability?(id: Id): boolean;
   character?(id: Id): boolean;
 }

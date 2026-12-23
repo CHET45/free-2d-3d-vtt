@@ -3,7 +3,7 @@
 
 import { nameKey, newId, textTag } from '../../../shared/ids.ts';
 import type { Issue } from '../../../shared/issue.ts';
-import type { CampaignSettings, Counter, Id, LibraryItem, PathSeg, Settings, TokenState, Vec3 } from '../../../shared/model.ts';
+import type { AssetKind, CampaignSettings, Counter, Id, LibraryItem, PathSeg, Settings, TokenState, Vec3 } from '../../../shared/model.ts';
 import { pathEnd } from '../../../shared/path.ts';
 import { PROTOCOL } from '../../../shared/protocol.ts';
 import { authoredPart } from '../../../shared/epoch.ts';
@@ -100,7 +100,7 @@ export interface TableStore {
   canEnter(charId: Id): boolean;
   canClaim(charId: Id): boolean;
   canCreate(): boolean;
-  canUpload(kind: 'image' | 'model'): boolean;
+  canUpload(kind: AssetKind): boolean;
   /** Edits of this entity are still on their way. */
   pending(kind: 'char' | 'token', id: Id): boolean;
   /** A text the server refused because someone changed it meanwhile. */

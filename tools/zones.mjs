@@ -58,6 +58,7 @@ export const COMMON = [
   'engine/table/upload.ts',
   'engine/table/casts.ts',
   'engine/table/ability-control.ts',
+  'engine/table/sound.ts',
   'engine/table/ability-inspector.ts',
   'engine/table/tokens/plates.ts',
   'engine/table/tokens/display.ts',
@@ -87,7 +88,7 @@ export const COMMON = [
   // window.__fx: a debug api over the effects runtime, which it reads as a type
   'engine/fx/debug.ts',
   'engine/settings/hints.ts',
-  'engine/settings/volume.ts',
+  'engine/settings/volume.ts', 'engine/settings/volume-view.ts', 'engine/settings/quality.css',
   // the GM's console and sections; the 3D placing modes are given to them from outside (place.ts, tools.ts)
   'engine/gm/console.ts',
   'engine/gm/link.ts',

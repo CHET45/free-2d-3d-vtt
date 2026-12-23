@@ -58,7 +58,6 @@ This is an early version, 0.x. It grew at one table and shows it:
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;
 - a 2D map has no darkness and no range of sight: in the open one sees to its edge;
-- there is no music or ambient sound, only the abilities make a sound;
 - the layout of the folders will change when rules and content become separate packs.
 
 ## If something goes wrong

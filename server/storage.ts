@@ -41,8 +41,9 @@ export function openStorage(o: StorageOptions): StorageApi {
     const gone = removed.filter((s) => expired.has(s.id));
     const elsewhere = [o.pictures.binDir, ...shelf.map((s) => s.dir)].map((d) => d + path.sep);
     return {
-      pictures: sum(all),
+      pictures: sum(all.filter((p) => !p.sound)),
       models: sum(o.assets().filter((a) => a.kind === 'model').map((a) => ({ size: a.bytes }))),
+      sounds: sum(all.filter((p) => p.sound)),
       copies: sum(copies.filter((f) => !elsewhere.some((d) => f.file.startsWith(d)))),
       unused: sum(all.filter((p) => p.idle)),
       bin: sum(bin),

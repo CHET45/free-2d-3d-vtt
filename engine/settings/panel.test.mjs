@@ -155,18 +155,22 @@ test('a switch turns the governor off and on, kept, and gives the picture back',
   assert.equal(localStorage.getItem('dnd3d-governor'), null);
 });
 
-test('«Громкость» shows the steps with the one in force, and a press keeps the new one in this browser', async () => {
-  const { setPageVolume, volumeNow } = await import('./volume.ts');
+test('«Громкость приёмов» shows the steps with the one in force, and a press keeps the new one in this browser', async () => {
+  const { musicVolume, setPageVolume, volumeNow } = await import('./volume.ts');
   const b = bench();
   openQualitySettings(b.ctx);
-  assert.ok(pressed(choice(b.box(), 'Громкость', '60%')), 'the volume the sounds always had');
-  assert.ok(choice(b.box(), 'Громкость', 'Без звука'));
-  click(choice(b.box(), 'Громкость', '20%'));
+  assert.ok(pressed(choice(b.box(), 'Громкость приёмов', '60%')), 'the volume the sounds always had');
+  assert.ok(choice(b.box(), 'Громкость приёмов', 'Без звука'));
+  click(choice(b.box(), 'Громкость приёмов', '20%'));
   assert.equal(volumeNow(), 0.2);
   assert.equal(localStorage.getItem('dnd3d-volume'), '0.2');
-  assert.ok(pressed(choice(b.box(), 'Громкость', '20%')), 'redrawn at once');
-  assert.ok(!pressed(choice(b.box(), 'Громкость', '60%')));
+  assert.ok(pressed(choice(b.box(), 'Громкость приёмов', '20%')), 'redrawn at once');
+  assert.ok(!pressed(choice(b.box(), 'Громкость приёмов', '60%')));
   setPageVolume(0.6);
+  click(choice(b.box(), 'Музыка и фон', 'Без звука'));
+  assert.equal(localStorage.getItem('dnd3d-music'), '0');
+  assert.equal(volumeNow(), 0.6, 'the two are apart');
+  musicVolume.set(0.6);
 });
 
 test('the hints of a fight are switches of their own, on by default, kept in this browser', async () => {

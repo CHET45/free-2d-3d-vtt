@@ -37,7 +37,7 @@ export const CONSOLE_BUTTON = { tab: CONSOLE_ID, label: CONSOLE_LABEL, key: 'G',
 const SECTION_KEY = 'dnd3d-gm-section';
 
 /** The rail's order in the approved mockup, whatever order the modules register in; an unknown id goes last. */
-export const SECTION_ORDER: readonly string[] = ['party', 'tokens', 'scene', 'scenes', 'objects', 'abilities', 'players', 'settings'];
+export const SECTION_ORDER: readonly string[] = ['party', 'tokens', 'scene', 'scenes', 'objects', 'sound', 'abilities', 'players', 'settings'];
 /** Sections that are gone, and where their remembered visit goes now: «Персонажи» stands in «Фигурки». */
 const RENAMED: Readonly<Record<string, string>> = { chars: 'tokens' };
 

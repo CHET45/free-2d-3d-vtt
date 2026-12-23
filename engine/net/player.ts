@@ -222,6 +222,6 @@ export function startPlayer(scene: SceneDef): void {
   const key = pageKey();
   const namePromise = pageName(key);
   // Let the loading veil paint before the heavy procedural build starts
-  const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Звуки приёмов на этом устройстве'), on: !soundWasOff() }];
+  const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: !soundWasOff() }];
   setTimeout(() => startApp(scene, { extend: (ctx) => void join(ctx, namePromise, key), toggles }), 40);
 }

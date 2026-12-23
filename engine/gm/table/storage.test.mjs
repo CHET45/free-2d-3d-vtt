@@ -7,7 +7,7 @@ import { mountStorage, sizeText } from './storage.ts';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const LOOK = {
-  pictures: { files: 12, bytes: 34_000_000 }, models: { files: 1, bytes: 1_250_000 }, copies: { files: 21, bytes: 900 }, bin: { files: 2, bytes: 1000 },
+  pictures: { files: 12, bytes: 34_000_000 }, models: { files: 1, bytes: 1_250_000 }, copies: { files: 21, bytes: 900 }, bin: { files: 2, bytes: 1000 }, sounds: { files: 4, bytes: 21_000_000 },
   unused: { files: 3, bytes: 2_400_000 }, removed: [{ id: 'yard', title: 'Двор', bytes: 5000 }], old: { files: 0, bytes: 0 }, days: 30,
 };
 
@@ -32,6 +32,7 @@ test('the block says what is not needed and removes it on the second click', asy
   block.dispatchEvent(new FakeEvent('toggle'));
   await flush();
   assert.match(text(host), /Картинки\s*12 файлов\s*34 МБ/);
+  assert.match(text(host), /Музыка и фон\s*4 файла\s*21 МБ/);
   assert.match(text(host), /Не нужны: 3 картинки, 2,4 МБ/);
   const button = byText(host, 'button', 'Убрать ненужные картинки');
   click(button);

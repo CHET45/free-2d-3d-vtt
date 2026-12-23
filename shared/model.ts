@@ -10,7 +10,7 @@ export type { Look, StandeeSpec } from './figure.ts';
 
 /** `^[a-z0-9][a-z0-9-]{0,39}$` and not a Windows device name. */
 export type Id = string;
-/** `^[0-9a-f]{20}\.(png|jpg|webp|glb)$`; served at /media/<id>. */
+/** `^[0-9a-f]{20}\.(png|jpg|webp|glb|mp3|ogg|m4a)$`; served at /media/<id>. */
 export type AssetId = string;
 export type Vec3 = [number, number, number];
 export type Collection = 'characters' | 'abilities' | 'settings' | 'tables' | 'assets' | 'state' | 'objects' | 'players' | 'masks' | 'walls' | 'sketches';
@@ -1011,9 +1011,11 @@ export interface LibraryItem {
   traits?: Traits;
 }
 
+export type AssetKind = 'image' | 'model' | 'sound';
+
 export interface AssetMeta {
   id: AssetId;
-  kind: 'image' | 'model';
+  kind: AssetKind;
   bytes: number;
   /** Original file name, cleaned, at most 80 characters. */
   name: string;

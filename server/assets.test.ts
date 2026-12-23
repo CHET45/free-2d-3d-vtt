@@ -12,7 +12,7 @@ import { PERMISSIVE_HOOKS } from '../shared/hooks.ts';
 import type { GlbCaps, GlbVerdict, SchemaHooks } from '../shared/hooks.ts';
 import { nameKey } from '../shared/ids.ts';
 import { DEFAULT_SWITCHES, defaultSettings } from '../shared/model.ts';
-import type { AssetMeta, Policy } from '../shared/model.ts';
+import type { AssetKind, AssetMeta, Policy } from '../shared/model.ts';
 import type { Switches } from '../shared/permissions.ts';
 import type { FileProblem, Notice } from '../shared/protocol.ts';
 import { HOOKS } from '../shared/schema.ts';
@@ -213,7 +213,7 @@ function request(port: number, o: { method?: string; path: string; headers?: htt
 
 type Reply = { ok: true; asset: AssetMeta } | { ok: false; code: string; msg: string };
 
-function ticketFor(b: Bench, actor: Actor, kind: 'image' | 'model', bytes: number, s: Switches = SWITCHES): string {
+function ticketFor(b: Bench, actor: Actor, kind: AssetKind, bytes: number, s: Switches = SWITCHES): string {
   const r = b.assets.ticket(actor, kind, bytes, s);
   assert.ok(r.ok, `ticket refused: ${JSON.stringify(r)}`);
   return r.ticket;
@@ -246,7 +246,7 @@ function browserLike(t: TestContext): http.Agent {
 async function upload(
   b: Bench,
   body: Buffer,
-  o: { actor?: Actor; kind?: 'image' | 'model'; name?: string; s?: Switches } = {},
+  o: { actor?: Actor; kind?: AssetKind; name?: string; s?: Switches } = {},
 ): Promise<{ status: number; reply: Reply }> {
   const kind = o.kind ?? (body.subarray(0, 4).toString('latin1') === 'glTF' ? 'model' : 'image');
   const ticket = ticketFor(b, o.actor ?? GM, kind, Math.max(1, body.length), o.s ?? (kind === 'model' ? MODELS_ON : SWITCHES));
@@ -894,6 +894,34 @@ describe('GET /media/<id>', () => {
     assert.equal((await request(b.port, { path: `/media/${id}`, headers: { 'If-None-Match': '"other"' } })).status, 200);
   });
 
+  test('a sound is served with its type and in the parts a player asks for', async (t) => {
+    const b = await bench(t);
+    const body = Buffer.from(`ID3 ${'0123456789'.repeat(20)}`);
+    const { id, kind } = accepted(await upload(b, body, { kind: 'sound', name: 'Дождь.mp3' }));
+    assert.equal(kind, 'sound');
+    const part = async (range: string, extra: http.OutgoingHttpHeaders = {}) => request(b.port, { path: `/media/${id}`, headers: { Range: range, ...extra } });
+    const whole = await request(b.port, { path: `/media/${id}` });
+    assert.deepEqual([whole.status, whole.headers['content-type'], whole.headers['accept-ranges']], [200, 'audio/mpeg', 'bytes']);
+    for (const [range, from, to] of [['bytes=0-1', 0, 1], ['bytes=10-', 10, 203], ['bytes=-5', 199, 203], ['bytes=200-9999', 200, 203]] as const) {
+      const r = await part(range);
+      assert.equal(r.status, 206, range);
+      assert.equal(r.headers['content-range'], `bytes ${from}-${to}/204`);
+      assert.ok(r.body.equals(body.subarray(from, to + 1)), range);
+    }
+    assert.equal((await part('bytes=204-')).status, 416);
+    assert.equal((await part('bytes=204-')).headers['content-range'], 'bytes */204');
+    for (const range of ['bytes=0-1,4-5', 'bytes=5-2', 'bytes=-', 'lines=1-2']) assert.equal((await part(range)).status, 200, range);
+    assert.equal((await part('bytes=0-1', { 'If-Range': '"other"' })).status, 200, 'another file: the whole of this one');
+    assert.equal((await part('bytes=0-1', { 'If-Range': `"${id}"` })).status, 206);
+  });
+
+  test('a sound is the GM\'s to upload, and what is no sound is told by its name', async (t) => {
+    const b = await bench(t);
+    assert.deepEqual(b.assets.ticket(ANYA, 'sound', 10, switches({ playerUploads: true, playerModels: true })), { ok: false, code: 'forbidden' });
+    assert.match(refusedWith(await upload(b, png(5, 5), { kind: 'sound' }), 415, 'type'), /звук MP3, Ogg или M4A, а это картинка/);
+    assert.match(refusedWith(await upload(b, Buffer.from('OggS and more'), { kind: 'image' }), 415, 'type'), /а это звук/);
+  });
+
   test('a path that is not an asset id never reaches the disk', async (t) => {
     const b = await bench(t);
     fs.writeFileSync(path.join(b.dir, 'secret.json'), '{}');
@@ -1228,8 +1256,8 @@ describe('ingest', () => {
   });
 
   test('UPLOAD_CAPS follow LIMITS for every kind of uploader', () => {
-    assert.deepEqual(UPLOAD_CAPS.player, { image: 4_000_000, model: 8_000_000, side: 2_048, tris: 60_000, draws: 24 });
-    assert.deepEqual(UPLOAD_CAPS.gm, { image: 12_000_000, model: 24_000_000, side: 4_096, tris: 300_000, draws: 64 });
-    assert.deepEqual(UPLOAD_CAPS.inbox, { image: 24_000_000, model: 32_000_000, side: 4_096, tris: 300_000, draws: 64 });
+    assert.deepEqual(UPLOAD_CAPS.player, { image: 4_000_000, model: 8_000_000, sound: 0, side: 2_048, tris: 60_000, draws: 24 });
+    assert.deepEqual(UPLOAD_CAPS.gm, { image: 12_000_000, model: 24_000_000, sound: 60_000_000, side: 4_096, tris: 300_000, draws: 64 });
+    assert.deepEqual(UPLOAD_CAPS.inbox, { image: 24_000_000, model: 32_000_000, sound: 60_000_000, side: 4_096, tris: 300_000, draws: 64 });
   });
 });

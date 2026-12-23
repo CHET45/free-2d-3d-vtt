@@ -76,8 +76,9 @@ export function mountStorage(host: HTMLElement): void {
     const removed = { files: l.removed.length, bytes: l.removed.reduce((n, s) => n + s.bytes, 0) };
     return html`<ul class="gm-storage">
         ${row('Картинки', l.pictures, files)}
-        ${row('Корзина картинок', l.bin, files)}
         ${row('Модели', l.models, files)}
+        ${row('Музыка и фон', l.sounds, files)}
+        ${row('Корзина картинок и звуков', l.bin, files)}
         ${row('Резервные копии', l.copies, files)}
         ${row('Удалённые сцены', removed, scenes)}
       </ul>

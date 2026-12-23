@@ -19,7 +19,8 @@ async function ask(at = '', body?: object): Promise<Answer> {
   try {
     const res = await fetch(`/gm/api/pictures${at}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
     const data = (await res.json().catch(() => ({}))) as PicturesLook & { error?: string };
-    return res.ok ? { ok: true, look: data } : { ok: false, error: data.error ?? `Сервер ответил ${res.status}.` };
+    // the sounds have a section of their own (sound-tab.ts); only the bin is one
+    return res.ok ? { ok: true, look: { ...data, items: data.items.filter((p) => !p.sound) } } : { ok: false, error: data.error ?? `Сервер ответил ${res.status}.` };
   } catch {
     return { ok: false, error: 'Сервер не ответил. Проверьте, что он запущен, и нажмите ещё раз.' };
   }
@@ -83,8 +84,8 @@ export function mountPictures(host: HTMLElement): void {
     <span class="gm-picture"><b>${p.name}</b><span class="gm-note">${facts(p)}</span><span class="gm-note">${usesText(p)}</span></span>
     ${inPlay(p) ? nothing : twoStep('Убрать', 'В корзину?', () => void run('/remove', which(p), `Убрано в корзину: ${p.name}.`), { disabled: busy })}</li>`;
   const gone = (p: RemovedPicture): Tpl => html`<li>
-    <img src=${p.url} alt="" loading="lazy" decoding="async">
-    <span class="gm-picture"><b>${p.name}</b><span class="gm-note">Убрана ${when(p.at)}, ${sizeText(p.bytes)}</span></span>
+    ${p.sound ? html`<span class="gm-bin-sound" aria-hidden="true">♪</span>` : html`<img src=${p.url} alt="" loading="lazy" decoding="async">`}
+    <span class="gm-picture"><b>${p.name}</b><span class="gm-note">${p.sound ? 'Звук, убран' : 'Убрана'} ${when(p.at)}, ${sizeText(p.bytes)}</span></span>
     <button class="btn" type="button" ?disabled=${busy} @click=${() => void run('/restore', which(p), `Возвращено: ${p.name}.`)}>Вернуть</button></li>`;
 
   function body(l: PicturesLook): Tpl {
@@ -97,7 +98,7 @@ export function mountPictures(host: HTMLElement): void {
       ${list.length > shown ? html`<div><button class="btn" type="button" @click=${() => { shown += PAGE; paint(); }}>Показать ещё (${list.length - shown})</button></div>` : nothing}
       ${l.bin.length === 0 ? nothing : html`<details class="gm-pictures-bin"><summary>Корзина: ${l.bin.length}</summary>
         <ul class="gm-pictures">${repeat(l.bin, keyOf, gone)}</ul>
-        ${old ? html`<div>${twoStep(`Очистить старые (${old})`, 'Точно? Вернуть будет нельзя', () => void run('/purge', {}, 'Старые картинки убраны насовсем.'), { cls: 'danger', disabled: busy })}</div>`
+        ${old ? html`<div>${twoStep(`Очистить старые (${old})`, 'Точно? Вернуть будет нельзя', () => void run('/purge', {}, 'Старое убрано насовсем.'), { cls: 'danger', disabled: busy })}</div>`
           : html`<p class="gm-note">Убрать насовсем можно через ${l.days} дней: кнопка появится здесь.</p>`}</details>`}`;
   }
 

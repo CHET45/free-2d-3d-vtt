@@ -37,7 +37,7 @@ export const GM_WORDS = [
   // «Новая способность» (table/abilities/gallery.ts)
   'Пустая: свечение вокруг себя', 'Вернуть убранный',
   // «Настройки» (table/server-log.ts, table/campaign-rules.ts)
-  'Что сервер писал в своё окно', 'Персонажей у одного игрока',
+  'Что сервер писал в своё окно', 'Послушать только у себя', 'Звуки кампании', 'Персонажей у одного игрока',
 ];
 
 /** The campaign's lists of what no page of the players may say: the project's and, with a data folder, the one there. */

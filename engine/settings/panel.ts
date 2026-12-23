@@ -1,6 +1,6 @@
 // engine/settings/panel.ts
 // The panel «Настройки» of the graphics in the shell's one popover: the four presets, the manual settings, the way
-// back to the automatic choice, what the frame-time governor lowered now and its switch, the volume and the switches of
+// back to the automatic choice, what the frame-time governor lowered now and its switch, the volumes and the switches of
 // the hints of a fight (hints.ts); where the browser draws without the video card, that and what helps (notice.ts). The bottom panel's menu «⋯» opens it (`openQualitySettings`); under ?debug,
 // `window.__quality.open()` does too.
 
@@ -10,7 +10,7 @@ import type { QualityControl } from './control.ts';
 import { DENSITIES, PRESET_IDS, PRESET_LABELS, SCALES, type QualitySettings, type ShadowLevel, type Shading } from './quality.ts';
 import { softwareNote } from './notice.ts';
 import { HINT_IDS, HINT_LABELS, HINT_TIPS, hintsNow, setHint } from './hints.ts';
-import { VOLUMES, setPageVolume, volumeNow } from './volume.ts';
+import { volumeRows } from './volume-view.ts';
 import './quality.css';
 
 export interface SettingsHost {
@@ -48,7 +48,7 @@ export function loweredWords(q: QualityControl): string[] {
 
 /**
  * The panel's content; `q` is read on every render. `redraw`: draws it again after a change it does not watch (the
- * volume). `software`: the browser draws without the video card, said first.
+ * volumes). `software`: the browser draws without the video card, said first.
  */
 export function qualityView(q: QualityControl, redraw: () => void = () => {}, software = false): TemplateResult {
   // the rows show the choice; what the governor lowered under it has its own line
@@ -89,11 +89,7 @@ export function qualityView(q: QualityControl, redraw: () => void = () => {}, so
         () => q.setGovernor(!q.governor()))}
     </div>
     <p class="sh-q-note">Эти настройки меняют только картинку на этом экране: что видит персонаж, от них не зависит.</p>
-    ${seg('Громкость', VOLUMES.map((v) => [v, v === 0 ? 'Без звука' : percent(v)] as const), volumeNow(), (v) => {
-      setPageVolume(v);
-      redraw();
-    })}
-    <p class="sh-q-note">Громкость всех звуков на этой вкладке, только у вас.</p>
+    ${volumeRows(redraw)}
     <div class="group-label">Подсказки в бою</div>
     <div class="sh-q-toggles">
       ${HINT_IDS.map((id) => {

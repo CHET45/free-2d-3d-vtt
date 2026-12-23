@@ -1,12 +1,13 @@
 // The pictures of the campaign for the GM: what lies there, who names each of them, and the bin they go to first
 // (campaign/backups/assets-removed/). A picture counts as used when any file of the campaign, of a scene or of the
 // server's state names it, the backups and the recorded sessions included: an earlier sheet that comes back must find
-// its portrait. Pictures are uploaded in assets.ts; the maps of the scenes are put beside map.json by scenes.ts.
+// its portrait. The sounds of the table are listed here too and share the bin, but only the GM removes one: a track that
+// does not play now is no rubbish. Pictures are uploaded in assets.ts; the maps of the scenes are put beside map.json by scenes.ts.
 
 import type { Dirent } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { isAssetId, isId } from '../shared/ids.ts';
+import { assetKind, isAssetId, isId } from '../shared/ids.ts';
 import type { Result } from '../shared/issue.ts';
 import { IMAGE_RE } from '../shared/map2d.ts';
 import type { AssetId, AssetMeta } from '../shared/model.ts';
@@ -49,7 +50,7 @@ export interface PicturesOptions {
 export interface Found { file: string; size: number; at: number }
 
 /** A picture of campaign/assets/ (`scene` null) or of the folder of a scene, with the files that name it. */
-interface Picture extends Found { id: string; scene: string | null; name: string; w?: number; h?: number; by: string[]; idle: boolean }
+interface Picture extends Found { id: string; scene: string | null; name: string; w?: number; h?: number; by: string[]; idle: boolean; sound?: true }
 
 export interface PicturesApi {
   /** Null: nothing lives at this address. */
@@ -57,7 +58,7 @@ export interface PicturesApi {
   /** The file behind an address of a picture that is not in campaign/assets/, for the GM alone. */
   file(at: string): string | null;
   /** `idle`: nothing names it any more, and it is not of today. */
-  all(): Promise<Array<Found & { idle: boolean }>>;
+  all(): Promise<Array<Found & { idle: boolean; sound?: true }>>;
   /** Looks again and puts them into the bin: what goes is unused now, not when the page was drawn. Answers how many went. */
   clean(): Promise<number>;
   bin(): Promise<Found[]>;
@@ -97,6 +98,8 @@ const jsonOf = async (file: string): Promise<Record<string, unknown>> => {
 };
 const textOf = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+const isSound = (id: string): boolean => isAssetId(id) && assetKind(id) === 'sound';
+
 const refuse = (code: number, error: string): SceneAnswer => ({ code, body: { error } });
 
 export function openPictures(o: PicturesOptions): PicturesApi {
@@ -116,13 +119,13 @@ export function openPictures(o: PicturesOptions): PicturesApi {
     for (const [file, named] of found) for (const n of named) users.set(n, [...users.get(n) ?? [], file]);
     const before = o.clock() - FRESH_MS;
 
-    const uploaded = o.assets().filter((a) => a.kind === 'image');
+    const uploaded = o.assets().filter((a) => a.kind !== 'model');
     const there = new Map((await sized(uploaded.map((a) => path.join(assetsDir, a.id)))).map((f) => [path.basename(f.file), f]));
     const pictures = uploaded.flatMap((a): Picture[] => {
       const f = there.get(a.id);
       const by = users.get(a.id) ?? [];
       // by the file, not the index alone: the same picture sent again keeps its first date there
-      return f ? [{ ...f, at: Math.max(a.at, f.at), id: a.id, scene: null, name: a.name, w: a.w, h: a.h, by, idle: by.length === 0 && a.at < before && f.at < before }] : [];
+      return f ? [{ ...f, at: Math.max(a.at, f.at), id: a.id, scene: null, name: a.name, w: a.w, h: a.h, by, ...(a.kind === 'sound' ? { sound: true as const, idle: false } : { idle: by.length === 0 && a.at < before && f.at < before }) }] : [];
     });
 
     const ofScenes = await Promise.all(o.scenes().map(async (id): Promise<Picture[]> => {
@@ -179,10 +182,10 @@ export function openPictures(o: PicturesOptions): PicturesApi {
   async function look(): Promise<PicturesLook> {
     const told = new Map<string, Promise<PictureUse>>();
     const items = await Promise.all((await scan()).map(async (p): Promise<CampaignPicture> => ({
-      id: p.id, scene: p.scene, name: p.name, bytes: p.size, at: p.at, ...(p.w && p.h ? { w: p.w, h: p.h } : {}),
+      id: p.id, scene: p.scene, name: p.name, bytes: p.size, at: p.at, ...(p.w && p.h ? { w: p.w, h: p.h } : {}), ...(p.sound ? { sound: true as const } : {}),
       url: p.scene === null ? `/media/${p.id}` : urlOf(p, 'map'), uses: await usesOf(p.by, told),
     })));
-    const bin = (await removed()).map(({ file: _, size, by: __, ...p }): RemovedPicture => ({ ...p, bytes: size, url: urlOf(p, 'bin') }));
+    const bin = (await removed()).map(({ file: _, size, by: __, ...p }): RemovedPicture => ({ ...p, bytes: size, url: urlOf(p, 'bin'), ...(isSound(p.id) ? { sound: true as const } : {}) }));
     const newest = (a: { at: number }, b: { at: number }) => b.at - a.at;
     return { items: items.sort(newest), bin: bin.sort(newest), days: REMOVED_DAYS };
   }
@@ -234,18 +237,18 @@ export function openPictures(o: PicturesOptions): PicturesApi {
 
   async function remove(w: Which): Promise<SceneAnswer> {
     const p = (await scan()).find(same(w));
-    if (!p) return refuse(404, 'Этой картинки в кампании уже нет.');
+    if (!p) return refuse(404, isSound(w.id) ? 'Этого звука в кампании уже нет.' : 'Этой картинки в кампании уже нет.');
     const live = (await usesOf(p.by, new Map())).some((u) => u.what !== 'copy' && u.what !== 'record');
-    if (live) return refuse(409, 'Эта картинка ещё нужна: сначала замените её там, где она стоит.');
-    return await toBin([p]) ? { code: 200, body: { ...await look() } } : refuse(500, `Картинка не убрана. ${WHY}`);
+    if (live) return refuse(409, p.sound ? 'Этот звук сейчас играет: сначала остановите его.' : 'Эта картинка ещё нужна: сначала замените её там, где она стоит.');
+    return await toBin([p]) ? { code: 200, body: { ...await look() } } : refuse(500, `${p.sound ? 'Звук не убран' : 'Картинка не убрана'}. ${WHY}`);
   }
 
   async function restore(w: Which): Promise<SceneAnswer> {
     const p = (await removed()).find(same(w));
-    if (!p) return refuse(404, 'Этой картинки в корзине уже нет.');
+    if (!p) return refuse(404, isSound(w.id) ? 'Этого звука в корзине уже нет.' : 'Этой картинки в корзине уже нет.');
     if (p.scene === null) {
       const back = await o.take(p.file, p);
-      if (!back.ok) return refuse(500, `Картинка не вернулась: ${back.issues[0]?.msg ?? 'файл не читается'}.`);
+      if (!back.ok) return refuse(500, `${isSound(p.id) ? 'Звук не вернулся' : 'Картинка не вернулась'}: ${back.issues[0]?.msg ?? 'файл не читается'}.`);
     } else {
       const dir = path.join(o.scenesDir, p.scene);
       if (!o.scenes().includes(p.scene)) return refuse(409, 'Сцены этой картинки сейчас нет. Верните сначала сцену.');

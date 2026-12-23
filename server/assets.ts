@@ -1,4 +1,4 @@
-// Pictures and models of the campaign. Uploads come over HTTP with a one-time ticket from the socket, files
+// Pictures, models and sounds of the campaign. Uploads come over HTTP with a one-time ticket from the socket, files
 // dropped into campaign/inbox/ are taken in by the poller, and everything is served at /media/<id>, where the id
 // is the start of the content's hash. Files leave campaign/assets/ only when the GM asks for it (storage.ts).
 
@@ -16,11 +16,11 @@ import { ASSET_RE, assetKind, isAssetId } from '../shared/ids.ts';
 import type { Issue, IssueCode, Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { SCHEMA } from '../shared/migrate.ts';
-import type { AssetId, AssetMeta } from '../shared/model.ts';
+import type { AssetId, AssetKind, AssetMeta } from '../shared/model.ts';
 import { mayUpload } from '../shared/permissions.ts';
 import type { Switches } from '../shared/permissions.ts';
 import type { Ack, FileProblem, Notice } from '../shared/protocol.ts';
-import { sniffImage, sniffKind } from '../shared/sniff.ts';
+import { sniffImage, sniffKind, sniffSound } from '../shared/sniff.ts';
 import { ORDER, printJson } from '../shared/stable-json.ts';
 import { parseAssetIndex } from '../shared/validate.ts';
 import type { Actor } from '../shared/view.ts';
@@ -30,12 +30,13 @@ import { openOwned } from './store/owned.ts';
 import { pollDir } from './store/poll.ts';
 
 /** What one upload or ingest may be: bytes per kind, the longer side of a picture, triangles and draw calls of a model. */
-export interface UploadCaps { image: number; model: number; side: number; tris: number; draws: number }
+export interface UploadCaps { image: number; model: number; sound: number; side: number; tris: number; draws: number }
 
 function capsOf(role: 'player' | 'gm' | 'inbox'): Readonly<UploadCaps> {
   return Object.freeze({
     image: LIMITS.upload[role].image,
     model: LIMITS.upload[role].model,
+    sound: LIMITS.upload[role].sound,
     side: LIMITS.imageSide[role],
     tris: LIMITS.glbTris[role],
     draws: LIMITS.glbDraws[role],
@@ -53,7 +54,7 @@ export interface Assets {
   /** A file of the campaign; one that is on disk but not known yet is adopted. */
   get(id: AssetId): AssetMeta | undefined;
   list(): AssetMeta[];
-  ticket(a: Actor, kind: 'image' | 'model', bytes: number, s: Switches): Ack<{ ticket: string; max: number }>;
+  ticket(a: Actor, kind: AssetKind, bytes: number, s: Switches): Ack<{ ticket: string; max: number }>;
   /** Handles POST /upload and GET|HEAD /media/<id>; false when the path is not its own. `path` is decoded. */
   http(req: IncomingMessage, res: ServerResponse, path: string): boolean;
   /** Validate, hash and adopt a local file (inbox: moved; seed tool: copied). */
@@ -83,8 +84,7 @@ export interface AssetsProbe {
   fault?(step: 'write'): void;
 }
 
-type Kind = 'image' | 'model';
-type Ext = 'png' | 'jpg' | 'webp' | 'glb';
+type Ext = 'png' | 'jpg' | 'webp' | 'glb' | 'mp3' | 'ogg' | 'm4a';
 type Index = { items: Record<AssetId, AssetMeta> };
 type UploadCode = 'auth' | 'length' | 'too-big' | 'busy' | 'type' | 'dims' | 'model' | 'full' | 'io';
 
@@ -92,7 +92,7 @@ interface Ticket {
   /** Whose quota and name the upload carries: a name key, or 'gm'. */
   owner: string;
   role: 'gm' | 'player';
-  kind: Kind;
+  kind: AssetKind;
   max: number;
   /** Valid while the clock is before this. */
   until: number;
@@ -100,7 +100,7 @@ interface Ticket {
 
 /** What a file's bytes are, or why it is not taken: the HTTP answer of an upload and the issue of an ingest. */
 type Inspected =
-  | { ok: true; ext: Ext; kind: Kind; w?: number; h?: number; tris?: number }
+  | { ok: true; ext: Ext; kind: AssetKind; w?: number; h?: number; tris?: number }
   | { ok: false; status: 415 | 422; code: 'type' | 'dims' | 'model'; issue: IssueCode; msg: string };
 
 const TICKET_MS = 60_000;
@@ -113,7 +113,7 @@ const MISS_MS = 5_000;
 const MISSES_KEPT = 1_000;
 /** 32 random bytes in base64url. */
 const TICKET_RE = /^[A-Za-z0-9_-]{43}$/;
-const TYPES: Record<Ext, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary' };
+const TYPES: Record<Ext, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4' };
 /** A file is never sniffed into something that runs, nor shown inside another site. */
 const MEDIA_HEADERS: OutgoingHttpHeaders = {
   'Cache-Control': 'public, max-age=31536000, immutable',
@@ -124,7 +124,13 @@ const MEDIA_HEADERS: OutgoingHttpHeaders = {
 };
 /** Files the system puts into any folder it shows; they are nobody's upload. */
 const SYSTEM_FILES = new Set(['desktop.ini', 'thumbs.db']);
-const NOT_TAKEN = 'это не картинка PNG, JPEG или WebP и не модель GLB';
+const NOT_TAKEN = 'это не картинка PNG, JPEG или WebP, не модель GLB и не звук MP3, Ogg или M4A';
+/** What an upload was meant to be, and what came instead. */
+const WANTED: Record<AssetKind, string> = { image: 'картинка PNG, JPEG или WebP', model: 'модель GLB', sound: 'звук MP3, Ogg или M4A' };
+const CAME: Record<AssetKind, string> = { image: 'картинка', model: 'модель', sound: 'звук' };
+/** The kind of a file by its first bytes. */
+const extOf = (head: Uint8Array): Ext | null => sniffKind(head) ?? sniffSound(head);
+const kindOf = (ext: Ext): AssetKind => assetKind(`.${ext}`);
 const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 const codeOf = (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : '');
@@ -151,7 +157,7 @@ function publicMeta(m: AssetMeta): AssetMeta {
   return out;
 }
 
-function metaOf(id: AssetId, bytes: number, name: string, by: string, at: number, facts: { kind: Kind; w?: number; h?: number; tris?: number }): AssetMeta {
+function metaOf(id: AssetId, bytes: number, name: string, by: string, at: number, facts: { kind: AssetKind; w?: number; h?: number; tris?: number }): AssetMeta {
   return publicMeta({ id, kind: facts.kind, bytes, name, by, at, w: facts.w, h: facts.h, tris: facts.tris });
 }
 
@@ -194,17 +200,28 @@ function matchesTag(header: string | undefined, tag: string): boolean {
   });
 }
 
+/** One part of a file as `Range` asks for it; undefined: the whole of it (no range, several, or a file of another tag); null: past the end. */
+function partOf(header: string | undefined, size: number, ifRange: string | string[] | undefined, tag: string): { start: number; end: number } | null | undefined {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header ?? '');
+  if (m === null || (m[1] === '' && m[2] === '') || (ifRange !== undefined && ifRange !== tag)) return undefined;
+  const start = m[1] === '' ? Math.max(0, size - Number(m[2])) : Number(m[1]);
+  const end = m[1] === '' || m[2] === '' ? size - 1 : Math.min(size - 1, Number(m[2]));
+  if (m[1] !== '' && m[2] !== '' && Number(m[2]) < start) return undefined;
+  return start >= size || (m[1] === '' && Number(m[2]) === 0) ? null : { start, end };
+}
+
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 /** The checks an upload and an ingest share. The model check is the hook alone. */
-function inspect(bytes: Uint8Array, want: Kind | null, caps: UploadCaps, hooks: SchemaHooks): Inspected {
-  const ext = sniffKind(bytes.subarray(0, 12));
+function inspect(bytes: Uint8Array, want: AssetKind | null, caps: UploadCaps, hooks: SchemaHooks): Inspected {
+  const ext = extOf(bytes.subarray(0, 12));
   if (ext === null) return { ok: false, status: 415, code: 'type', issue: 'format', msg: NOT_TAKEN };
-  const kind: Kind = ext === 'glb' ? 'model' : 'image';
+  const kind = kindOf(ext);
   if (want !== null && kind !== want) {
-    const msg = want === 'image' ? 'ожидалась картинка PNG, JPEG или WebP, а пришла модель' : 'ожидалась модель GLB, а пришла картинка';
-    return { ok: false, status: 415, code: 'type', issue: 'format', msg };
+    return { ok: false, status: 415, code: 'type', issue: 'format', msg: `нужен файл: ${WANTED[want]}, а это ${CAME[kind]}` };
   }
+  // what is inside a sound no one checks here: a page that cannot play it stays silent
+  if (kind === 'sound') return { ok: true, ext, kind };
   if (kind === 'image') {
     const r = sniffImage(bytes, caps.side);
     if (!r.ok) return { ok: false, status: 422, code: 'dims', issue: r.issues[0].code, msg: r.issues[0].msg };
@@ -444,7 +461,7 @@ export async function openAssets(
   /** And all the players together. */
   let usedAll = 0;
 
-  function ticket(a: Actor, kind: Kind, bytes: number, s: Switches): Ack<{ ticket: string; max: number }> {
+  function ticket(a: Actor, kind: AssetKind, bytes: number, s: Switches): Ack<{ ticket: string; max: number }> {
     const verdict = mayUpload(a, kind, s);
     if (!verdict.ok) return { ok: false, code: verdict.code };
     if (!Number.isSafeInteger(bytes) || bytes < 1) return { ok: false, code: 'bad-input', msg: 'размер файла: целое число байт от 1' };
@@ -687,14 +704,24 @@ export async function openAssets(
       await handle.close().catch(() => {});
       throw e;
     }
-    res.writeHead(200, { ...headers, 'Content-Type': TYPES[path.extname(id).slice(1) as Ext], 'Content-Length': size });
+    // a player of sound asks for a file in parts and jumps in it; some browsers play nothing without that
+    const part = partOf(req.headers.range, size, req.headers['if-range'], tag);
+    if (part === null) {
+      await handle.close();
+      return plain(res, 416, 'Range not satisfiable', { 'Content-Range': `bytes */${size}` });
+    }
+    const partial = part !== undefined;
+    res.writeHead(partial ? 206 : 200, {
+      ...headers, 'Content-Type': TYPES[path.extname(id).slice(1) as Ext], 'Accept-Ranges': 'bytes',
+      'Content-Length': partial ? part.end - part.start + 1 : size, ...(partial ? { 'Content-Range': `bytes ${part.start}-${part.end}/${size}` } : {}),
+    });
     if (req.method === 'HEAD') {
       await handle.close();
       res.end();
       return;
     }
     // a client that leaves in the middle of a file is no error of the server's
-    await pipeline(handle.createReadStream(), res).catch(() => {});
+    await pipeline(handle.createReadStream(part ?? {}), res).catch(() => {});
   }
 
   function failed(res: ServerResponse, e: unknown): void {
@@ -735,11 +762,11 @@ export async function openAssets(
     } catch (e) {
       return refused('missing', ABSENT.has(codeOf(e)) ? 'файла нет' : `файл не читается: ${reason(e)}`);
     }
-    const ext = sniffKind(head);
+    const ext = extOf(head);
     if (ext === null) return refused('format', NOT_TAKEN);
-    const kind: Kind = ext === 'glb' ? 'model' : 'image';
+    const kind = kindOf(ext);
     const cap = opt.caps[kind];
-    const tooBig = (bytes: number) => refused<AssetMeta>('size', `файл слишком большой: ${bytes} байт, ${kind === 'image' ? 'картинка' : 'модель'} может быть не больше ${cap}`);
+    const tooBig = (bytes: number) => refused<AssetMeta>('size', `файл слишком большой: ${bytes} байт, ${CAME[kind]} может быть не больше ${cap}`);
     if (size > cap) return tooBig(size);
     const read = await readCapped(file, cap);
     if (read.state === 'missing') return refused('missing', 'файла нет');

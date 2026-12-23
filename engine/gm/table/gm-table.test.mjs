@@ -29,10 +29,10 @@ function open(settings = {}) {
   return { b, shell, hosts, page, row };
 }
 
-test('the rail reads Партия, Фигурки, Сцена, Объекты, Способности, Игроки, Настройки; «Персонажи» and «Бой» are gone', () => {
+test('the rail reads Партия, Фигурки, Сцена, Объекты, Музыка, Способности, Игроки, Настройки; «Персонажи» and «Бой» are gone', () => {
   const { shell } = open();
   const labels = shell.panel.querySelectorAll('.gm-rail-item .gm-tab-label').map((x) => text(x));
-  assert.deepEqual(labels, ['Партия', 'Фигурки', 'Сцена', 'Объекты', 'Способности', 'Игроки', 'Настройки']);
+  assert.deepEqual(labels, ['Партия', 'Фигурки', 'Сцена', 'Объекты', 'Музыка', 'Способности', 'Игроки', 'Настройки']);
   assert.equal(shell.panel.querySelector('.gm-head'), null);
 });
 

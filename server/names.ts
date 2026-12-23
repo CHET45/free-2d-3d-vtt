@@ -1,10 +1,10 @@
-// Which pictures the files of a campaign name. An evening's record may be hundreds of megabytes, so a file is read in
+// Which pictures and sounds the files of a campaign name. An evening's record may be hundreds of megabytes, so a file is read in
 // pieces, and once: what it names is remembered until the file changes.
 
 import { createReadStream } from 'node:fs';
 
-/** A picture of campaign/assets/, and one the console put beside map.json (scenes.ts). */
-const NAMED_RE = /map-[0-9a-f]{8}\.(?:png|jpg|webp)|[0-9a-f]{20}\.(?:png|jpg|webp)/g;
+/** A picture or a sound of campaign/assets/, and a picture the console put beside map.json (scenes.ts). */
+const NAMED_RE = /map-[0-9a-f]{8}\.(?:png|jpg|webp)|[0-9a-f]{20}\.(?:png|jpg|webp|mp3|ogg|m4a)/g;
 /** No name is longer: so much of a piece is read again with the next one. */
 const LONGEST = 24;
 /** A file of the last seconds may change once more within the step of its clock: it is read every time. */

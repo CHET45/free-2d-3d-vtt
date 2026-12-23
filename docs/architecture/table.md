@@ -21,6 +21,7 @@ What a page did while its link was down goes out after the next snapshot, under 
 - `slots.figurineRows` — rows of a figurine's right-click menu (`ui/records.ts`): «Открыть лист» on both pages, the GM's from `gmFigurineRows` of `engine/gm/table/card-gm.ts`
 - `ui/who-sees.ts` is «Кто видит» at the foot of «Инструменты»: `table.whoSees`, whom the page's marks and lines go to (player `all | gm | me`, GM `all | players | me`): one choice for every tool, kept on the page (an older choice, kept per tool, reads as the mark's); senders read `get()` and `onChange`.
 - `ui/shown-picture.ts` is `table.picture`: a picture the GM shows (the event `picture`, null takes it off) over the page; the journal's line of kind `picture` opens it again
+- `sound.ts` is `table.sound`: one `<audio>` per channel, its place in the track read off the server's clock, the GM's volume times this browser's own (`engine/settings/volume.ts`, rows in `volume-view.ts`: «Громкость» of the menu «⋯» and the panel «Настройки»); muted, it lets the file go; blocked by the browser, it plays at the first touch
 - So far a player's mark not set to «Все» stays on his page (`engine/net/player.ts`).
 
 ## `engine/net/`

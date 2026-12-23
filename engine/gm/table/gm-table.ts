@@ -1,5 +1,5 @@
 // The GM's part of the table: the sections «Партия», «Фигурки» (the characters' list under the figurines), «Игроки»
-// (the players with their characters, players-list.ts, and the sheets switch, beside what net.ts puts there) and
+// (the players with their characters, players-list.ts, and the sheets switch, beside what net.ts puts there), «Музыка» and
 // «Настройки» (the file problems, the fog of war, the version line), and the GM's chip in the bottom panel and blocks in
 // the sheet of the HUD.
 
@@ -17,6 +17,7 @@ import { defectsTab } from './defects-tab.ts';
 import { mountServerLog } from './server-log.ts';
 import { mountPictures, pictureChoice } from './pictures.ts';
 import { mountShowPicture } from './show-picture.ts';
+import { mountSoundTab } from './sound-tab.ts';
 import { mountStorage } from './storage.ts';
 import { mountWorkshopDesk } from './workshop-desk.ts';
 import { gmSheetExtra } from './sheet-gm.ts';
@@ -42,7 +43,7 @@ function div(cls: string, text = ''): HTMLDivElement {
 /** The line at the foot of «Настройки»: which page this is and the protocol it speaks with the server. */
 export const versionLine = (): string => `Версия ведущего · протокол ${PROTOCOL}`;
 
-/** Adds «Партия», «Фигурки», «Игроки» and «Настройки», fills vitalsChip and sheetExtra; no abilities section. */
+/** Adds «Партия», «Фигурки», «Игроки», «Музыка» and «Настройки», fills vitalsChip and sheetExtra; no abilities section. */
 export interface GmTableOptions {
   /** The block «Туман войны» of «Настройки» (3D: the fog by the characters' sight, engine/gm/fog.ts); left out without it. */
   fog?(host: HTMLElement, table: Table): void;
@@ -66,6 +67,8 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   mountPlayersList(list, table, (text) => players.setBadge(text, 'warn'));
   mountSwitches(sheets, table);
   mountPlayerRights(rights, table);
+
+  mountSoundTab(shell.addTab({ id: 'sound', label: 'Музыка', title: 'Музыка и фон для всех' }), table);
 
   const settings = shell.addTab({ id: 'settings', label: 'Настройки' });
   const session = div('gm-part gm-campaign-session');

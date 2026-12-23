@@ -280,7 +280,7 @@ test('the tools menu is the popover with icon rows', () => {
   assert.equal(b.app.ctx.ui.shell.pop.isOpen(), false);
 });
 
-test('the menu «⋯»: heading, sizes, hint, reset, camera follow, clean scene, help, graphics settings, diagnostic, in this order', () => {
+test('the menu «⋯»: heading, sizes, hint, reset, camera follow, clean scene, help, graphics settings, volume, diagnostic, in this order', () => {
   const b = tableBench();
   b.connect(snapshot({}));
   click(byLabel(buttons(b), 'Меню'));
@@ -290,7 +290,7 @@ test('the menu «⋯»: heading, sizes, hint, reset, camera follow, clean scene,
   assert.deepEqual(sizes.map((x) => x.getAttribute('aria-pressed')), ['false', 'true', 'false', 'true', 'false']);
   assert.match(pop(b).textContent, /Ширина и высота панели: тяни за её правый, левый или верхний край\./);
   const rows = pop(b).querySelectorAll('.sh-row').map((x) => x.textContent.replace(/\s+/g, ' ').trim());
-  assert.deepEqual(rows, ['Вернуть панель как была', 'Камера следует за ходом', 'Чистая сценаH', 'Управление', 'Настройки', 'Диагностика', 'Исходный код']);
+  assert.deepEqual(rows, ['Вернуть панель как была', 'Камера следует за ходом', 'Чистая сценаH', 'Управление', 'Настройки', 'Громкость', 'Диагностика', 'Исходный код']);
 });
 
 test('«Вернуть панель как была» brings back one row of six cells at «Обычные»', () => {
@@ -330,7 +330,7 @@ test('other parts add rows to the menu «⋯» in their order: the table «На�
   dom.flush();
   click(byLabel(buttons(b), 'Меню'));
   const rows = pop(b).querySelectorAll('.sh-row').map((x) => x.textContent.replace(/\s+/g, ' ').trim());
-  assert.deepEqual(rows.slice(3), ['Раньше', 'Управление', 'Настройки', 'Диагностика', 'Позже', 'Исходный код']);
+  assert.deepEqual(rows.slice(3), ['Раньше', 'Управление', 'Настройки', 'Громкость', 'Диагностика', 'Позже', 'Исходный код']);
   click(rowOf(b, 'Позже'));
   assert.equal(runs, 1);
 });

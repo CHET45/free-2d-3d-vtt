@@ -1,10 +1,10 @@
 // Ids of entities and assets, display names and their identity keys, and the tag that tells two texts apart.
 
 import { LIMITS } from './limits.ts';
-import type { AssetId, Id } from './model.ts';
+import type { AssetId, AssetKind, Id } from './model.ts';
 
 export const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
-export const ASSET_RE = /^[0-9a-f]{20}\.(png|jpg|webp|glb)$/;
+export const ASSET_RE = /^[0-9a-f]{20}\.(png|jpg|webp|glb|mp3|ogg|m4a)$/;
 
 /** Windows keeps these file names for devices whatever the extension, and an id becomes a file name. */
 const DEVICE_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
@@ -17,8 +17,8 @@ export function isAssetId(v: unknown): v is AssetId {
   return typeof v === 'string' && ASSET_RE.test(v);
 }
 
-export function assetKind(id: AssetId): 'image' | 'model' {
-  return id.endsWith('.glb') ? 'model' : 'image';
+export function assetKind(id: AssetId): AssetKind {
+  return id.endsWith('.glb') ? 'model' : /\.(?:mp3|ogg|m4a)$/.test(id) ? 'sound' : 'image';
 }
 
 /** The only place that knows where assets are served. */

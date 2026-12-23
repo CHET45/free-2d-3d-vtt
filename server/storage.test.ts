@@ -10,6 +10,7 @@ import { openScenes } from './scenes.ts';
 import { openPictures, REMOVED_DAYS } from './pictures.ts';
 import { openStorage } from './storage.ts';
 import { openBackups } from './store/backups.ts';
+import { assetKind } from '../shared/ids.ts';
 import { removeScratch, scratch } from './testkit.ts';
 
 after(removeScratch);
@@ -31,7 +32,7 @@ function table(name: string) {
   let onSettle = () => {};
   const log: string[] = [];
   const list = (): AssetMeta[] => (fs.existsSync(at('campaign/assets')) ? fs.readdirSync(at('campaign/assets')) : []).filter((n) => n !== 'index.json')
-    .map((n) => ({ id: n, kind: n.endsWith('.glb') ? 'model' : 'image', bytes: fs.statSync(at('campaign/assets', n)).size, name: n, by: 'gm', at: fs.statSync(at('campaign/assets', n)).mtimeMs }));
+    .map((n) => ({ id: n, kind: assetKind(n), bytes: fs.statSync(at('campaign/assets', n)).size, name: n, by: 'gm', at: fs.statSync(at('campaign/assets', n)).mtimeMs }));
   const scenesDir = at('scenes');
   const flat = () => fs.readdirSync(scenesDir).filter((n) => fs.existsSync(at('scenes', n, 'map.json')));
   const shelf = openScenes({
@@ -168,6 +169,24 @@ test('the list says who uses a picture, and one in use cannot be removed', async
   assert.equal((await t.act('remove', { id: 'map-aaaaaaaa.png', scene: 'inn' }))?.code, 409);
   assert.equal((await t.act('remove', { id: id('2') }))?.code, 200, 'one that only copies remember may go');
   assert.equal(t.left(), '13');
+});
+
+test('a track is counted apart, never cleaned away by itself, and does not go while it plays', async () => {
+  const t = table('sounds');
+  t.put(`campaign/assets/${id('1', 'mp3')}`, 'xx');
+  t.put(`campaign/assets/${id('2', 'ogg')}`, 'x');
+  t.put(`campaign/sound.json`, JSON.stringify({ v: 1, music: { asset: id('1', 'mp3') } }));
+  const l = await t.look();
+  assert.deepEqual([l.sounds, l.pictures.files, l.unused.files], [{ files: 2, bytes: 3 }, 0, 0]);
+  assert.deepEqual((await t.shown()).items.map((p) => p.sound), [true, true]);
+  assert.equal((await t.clean()).files, 0);
+  const refused = await t.act('remove', { id: id('1', 'mp3') });
+  assert.equal(refused?.code, 409);
+  assert.match(String(refused?.body.error), /сейчас играет/);
+  assert.equal((await t.act('remove', { id: id('2', 'ogg') }))?.code, 200);
+  assert.equal((await t.shown()).bin[0].sound, true);
+  assert.equal((await t.act('restore', { id: id('2', 'ogg') }))?.code, 200);
+  assert.equal(t.left(), '12');
 });
 
 test('no address leads out of the folders of the pictures', () => {

@@ -400,7 +400,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
 
 /** The GM's page: the scene, the GM layer, the table and the link to the game-night server. */
 export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined): void {
-  const toggles = [{ id: 'sound', label: 'Звук', tip: 'Звуки приёмов на этом устройстве', on: loadPref(SOUND_KEY) !== '0' }];
+  const toggles = [{ id: 'sound', label: 'Звук', tip: 'Приёмы, музыка и фон на этом устройстве', on: loadPref(SOUND_KEY) !== '0' }];
   // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
   const replay = replaySession();
   setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : attach, toggles }), 40);

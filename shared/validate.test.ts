@@ -809,6 +809,9 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'sketch:draw': { color: 0, points: [[0, 0], [2.5, 1]] },
   'sketch:erase': { ids: ['k3v9q0x7m2ab'] },
   'sketch:clear': {},
+  'sound:play': { channel: 'music', asset: `${'a1'.repeat(10)}.mp3` },
+  'sound:set': { channel: 'ambient', volume: 0.35, loop: false },
+  'sound:stop': { channel: 'music' },
 };
 
 /** As the wire carries a request: JSON, except binary members, which Socket.IO sends as they are. */

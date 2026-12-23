@@ -10,7 +10,7 @@ import { assetUrl } from '../../shared/ids.ts';
 import { SOURCE_URL, VERSION } from '../../shared/source.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { t } from '../../shared/i18n.ts';
-import type { AssetId, Id, Look, Vec3 } from '../../shared/model.ts';
+import type { AssetId, AssetKind, Id, Look, Vec3 } from '../../shared/model.ts';
 import type { AimData, CampaignPicture } from '../../shared/protocol.ts';
 import type { AbilityView, CharView } from '../../shared/view.ts';
 import type { ServerClock } from '../net/clock.ts';
@@ -41,6 +41,8 @@ import { createRolls, type TableRolls } from './rolls.ts';
 import { createBar, type TableBar } from './bar.ts';
 import { mountDiceTray } from './ui/dice-tray.ts';
 import { mountRollToasts } from './ui/roll-toast.ts';
+import { mountSound, type SoundPlayer } from './sound.ts';
+import { openVolumes } from '../settings/volume-view.ts';
 import { mountShownPicture, type PictureView } from './ui/shown-picture.ts';
 
 /** The sheet's tabs: «Персонаж», «О себе», «Вид». */
@@ -62,7 +64,7 @@ export interface LookEditorOptions {
   models: boolean;
   /** The whole look; the editor calls it 250 ms after the last edit, the sheet sends it through the outbox. */
   onChange(look: Look): void;
-  upload(file: Blob, kind: 'image' | 'model'): Promise<UploadResult>;
+  upload(file: Blob, kind: AssetKind): Promise<UploadResult>;
 }
 export interface LookEditorHandle {
   flush?(): void;
@@ -148,11 +150,13 @@ export interface Table<C extends TableHost = TableHost> {
   /** Put a character on the scene at the entry point, clear of other figurines; selects it. A refusal is shown as a toast. */
   enterScene(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail>;
   /** Pre-check, scale a picture down to `maxSide` (default 1024), get a ticket, POST /upload. */
-  upload(file: Blob, kind: 'image' | 'model', maxSide?: number): Promise<UploadResult>;
+  upload(file: Blob, kind: AssetKind, maxSide?: number): Promise<UploadResult>;
   /** This viewer's journal as the server sends it: rolls, casts, rounds, messages; for the GM also the service lines he asks for. */
   readonly journal: JournalFeed;
   /** The picture the GM shows, over the page; a line of the journal opens it again. */
   readonly picture: PictureView;
+  /** The music and the noise of the place, as they stand on this page. */
+  readonly sound: SoundPlayer;
   /** Every roll of this page goes through here: the tray «Кубики», the rows of the sheet, the cells of the bottom panel. */
   readonly rolls: TableRolls;
   /** The cells of the bottom panel as edits: put a quick action there (the picker, «на панель», ⊕), take it off, swap two. */
@@ -325,7 +329,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     return res;
   }
 
-  async function upload(file: Blob, kind: 'image' | 'model', maxSide = 1024): Promise<UploadResult> {
+  async function upload(file: Blob, kind: AssetKind, maxSide = 1024): Promise<UploadResult> {
     const fail = (code: string): UploadResult => ({ ok: false, error: uploadErrorText(code) });
     if (!store.canUpload(kind)) return fail('policy');
     let data = file;
@@ -362,6 +366,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     assetUrl: o.assetUrl ?? assetUrl,
     journal,
     picture: mountShownPicture(wire, o.assetUrl ?? assetUrl),
+    sound: mountSound(ctx, wire, { now: () => o.clock.now() }),
     rolls: createRolls({ wire, store, role: o.role, prefs: storage(() => localStorage), toast: (text) => o.toast(text) }),
     bar: createBar({ store, grid: shell.grid, toast: (text) => o.toast(text) }),
     slots: {},
@@ -398,6 +403,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   buttons.addMenuItem({ id: 'help', label: t('Управление'), order: 10, run: () => ctx.ui.openHelp() });
   const { settings, diagnose } = o.stage;
   if (settings) buttons.addMenuItem({ id: 'quality', label: t('Настройки'), order: 20, run: settings });
+  buttons.addMenuItem({ id: 'volume', label: t('Громкость'), order: 22, run: () => openVolumes(shell.pop) });
   if (diagnose) buttons.addMenuItem({ id: 'diag', label: t('Диагностика'), order: 25, run: diagnose });
   buttons.addMenuItem({ id: 'source', label: VERSION ? t`Исходный код · ${VERSION}` : t('Исходный код'), order: 90, run: () => void window.open(SOURCE_URL, '_blank', 'noopener') });
   buttons.addDockButton({ tab: 'sheet', label: t('Лист'), key: 'C', icon: 'sheet', order: 10 });
