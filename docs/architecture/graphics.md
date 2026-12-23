@@ -49,3 +49,24 @@ The simple light of `shading: 'simple'`: three's light chunks patched once with 
 
 - It refuses a hidden page.
 - `diag.ts` is «Диагностика графики» (menu «⋯» → «Диагностика», or `?diag`): the player's 12 s, then the page's own turn of the camera per variant, as text to send back (v2: the start probe paused throughout, phases with the tab hidden or frames stopped marked void, the display's refresh from undrawn frames or a stretch with the 3D drawing held back, `ctx.device.software`).
+
+## How long a frame takes
+
+`node tools/frame-bench.mjs` opens the GM's page of the example scenes in a Chrome with no window, puts twelve figures, two torches and a campfire on the table and runs the script of `engine/perf` at every preset. It waits for the video card after every frame, so a page in a window is a little faster. Compare its numbers with those of the same computer before a change.
+
+Intel UHD Graphics (the one inside the processor), 1574 × 800, 23 December 2026, mean milliseconds a frame (16.7 is 60 frames a second):
+
+| Scene | View | High | Medium | Low | Minimal |
+|---|---|---:|---:|---:|---:|
+| `example` | overview | 9.4 | 11.8 | 8.7 | 7.4 |
+| `example` | camera going round | 10.5 | 12.0 | 11.2 | 8.2 |
+| `example` | walk at eye height | 29.8 | 19.6 | 18.3 | 8.8 |
+| `example` | overview, rainy night | 13.5 | 10.5 | | |
+| `example-crypt` | overview | 13.1 | 10.7 | 7.7 | 5.0 |
+| `example-crypt` | camera going round | 12.2 | 11.4 | 8.0 | 5.5 |
+| `example-crypt` | walk at eye height | 36.0 | 18.6 | 10.8 | 6.8 |
+| `example-crypt` | overview, rainy night | 9.4 | 8.7 | | |
+
+- Two runs differ by up to 3 ms, so a smaller difference says nothing.
+- From above every preset has room to spare. At eye height the walls fill the screen, and every pixel is lit by the sun, the sky and on «Высокое» by up to four torches: there the governor takes the preset down on such a card.
+- Rain costs less than the noise of the measurement.
