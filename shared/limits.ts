@@ -47,6 +47,8 @@ export const LIMITS = {
   glbJsonBytes: 4_000_000,
   // spectators (screens without a name) have a cap of their own, so they can never lock named players out
   sockets: 64, screensPerName: 6, spectators: 8,
+  // screens that wait for the GM to let them in under a name (server/name-door.ts), apart from the spectators
+  knocks: 8,
   // the players of the roster (campaign/players.json)
   players: 32,
   // the browsers known under a typed name (campaign/name-binds.json)

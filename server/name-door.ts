@@ -25,6 +25,8 @@ export interface NameDoor {
   settle(): void;
   list(): Knock[];
   waiting(s: TableSocket): Waiting | null;
+  /** The GM has said no to this page a moment ago. */
+  refused(s: TableSocket): boolean;
 }
 
 export function createNameDoor(o: {
@@ -126,5 +128,6 @@ export function createNameDoor(o: {
     },
     list,
     waiting,
+    refused: (s) => s.data.want !== undefined && isRefused(s, s.data.want.name),
   };
 }

@@ -11,6 +11,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - One folder for everything of yours: `start.cmd --data D:\my-table` keeps the campaign, the scenes made in the browser and
   the game master's key outside the project. Without it nothing moves.
 - [Docker](docs/en/docker.md): `docker compose up -d`.
+- New abilities and things of the kit come into a data folder by themselves, and those you have not changed are renewed.
+- A player who waits for «Пустить» is no longer pushed out by a crowd of nameless spectators.
 - The game master takes several figurines of a flat map at once (Shift+click, or a frame with Shift): moves, hides, hurts,
   heals or removes them together.
 - Without a terminal the start asks no question and takes the scene played last.

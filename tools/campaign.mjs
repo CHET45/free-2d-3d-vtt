@@ -17,7 +17,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { findScene } from './config.mjs';
+import { findScene, sceneClash } from './config.mjs';
 import { campaignDir, DATA_ENV, ROOT, sceneFolders, SCENES } from './paths.mjs';
 
 const USAGE = [
@@ -147,6 +147,8 @@ if (command === 'place') {
   if (positional.length !== 1) wrong('Нужно ровно одно имя сцены: node tools/campaign.mjs place <сцена>');
   if ((opts.dir !== undefined || opts.campaign !== undefined) && !existsSync(dir)) wrong(`Нет папки кампании ${opts.dir ?? opts.campaign}`);
   const { placeLayout, LAYOUT_FILE } = await load('server/place.ts');
+  const clash = opts.scenes === undefined ? sceneClash(positional[0]) : null;
+  if (clash) wrong(clash);
   const scenesDir = resolve(opts.scenes ?? findScene(positional[0])?.folder ?? SCENES);
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(positional[0]) || !existsSync(join(scenesDir, positional[0], LAYOUT_FILE))) {
     wrong(`Нет файла раскладки ${shown(join(scenesDir, positional[0], LAYOUT_FILE))}`);

@@ -148,7 +148,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
   const dirOf = (id: string): string => path.join(own(id) ? o.scenesDir : o.kitDir!, id);
   /** A scene of the GM's and one of the project's under one name: neither may stand in for the other. */
   const twice = (id: string): string | null => (o.kitDir !== undefined && existsSync(path.join(o.scenesDir, id)) && existsSync(path.join(o.kitDir, id))
-    ? `Сцена «${id}» есть и в папке данных, и в папке проекта. Переименуйте папку одной из них.` : null);
+    ? `Сцена «${id}» есть и в папке данных, и в папке проекта. Оставьте одну; если вы переносили игру, уберите ту, что в папке проекта.` : null);
   const metaOf = (id: string): Obj => metaIn(dirOf(id));
   const title = (id: string): string => words(metaOf(id).title, LIMITS.title) || id;
 

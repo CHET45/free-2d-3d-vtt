@@ -1,8 +1,8 @@
-# Nothing of the GM's goes into the image: it may be sent to others, and the container keeps its own in /data.
-.git
-.github
-.claude*
-.env
+# The container keeps the campaign in /data. What does go in: the scenes of scenes/ (a 3D scene is code, it is built with the
+# project), the abilities and the things. An image built in a folder somebody has played in holds theirs: never publish it.
+.*
+layouts
+CREDITS.md
 node_modules
 dist
 docs

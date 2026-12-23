@@ -64,16 +64,36 @@ test('a new data folder gets the abilities and the things, nothing else of the c
   put(join(from, 'characters', 'sam.json'), '{}');
   put(join(from, 'players.json'), '{}');
   const data = join(work, 'made', 'here');
-  assert.equal(prepareData(data, from), true);
+  assert.deepEqual(prepareData(data, from), { made: true, added: 0, updated: 0 });
   assert.deepEqual(readdirSync(join(data, 'campaign')).sort(), ['abilities', 'library']);
-  assert.deepEqual(readdirSync(data).sort(), ['campaign', 'scenes', 'state']);
+  assert.deepEqual(readdirSync(data).sort(), ['campaign', 'scenes', 'starter.json', 'state']);
   rmSync(join(data, 'campaign', 'abilities'), { recursive: true });
-  assert.equal(prepareData(data, from), false);
+  assert.deepEqual(prepareData(data, from), { made: false, added: 0, updated: 0 });
   assert.ok(!existsSync(join(data, 'campaign', 'abilities')), 'what the GM removed stays removed');
   assert.equal(played(from), true);
   assert.equal(played(join(data, 'campaign')), false);
   put(join(work, 'file'));
   assert.throws(() => prepareData(join(work, 'file'), from), /не открывается/);
+});
+
+test('a newer kit: the new comes, the untouched is renewed, the changed and the deleted stay as the GM left them', () => {
+  const [from, data] = [join(work, 'kit'), join(work, 'older')];
+  const kit = (name, text) => put(join(from, 'abilities', `${name}.json`), text);
+  const mine = (name) => join(data, 'campaign', 'abilities', `${name}.json`);
+  for (const name of ['same', 'touched', 'gone']) kit(name, 'v1');
+  prepareData(data, from);
+  put(mine('touched'), 'of the GM');
+  put(mine('taken'), 'of the GM too');
+  rmSync(mine('gone'));
+  for (const name of ['same', 'touched', 'gone', 'fresh', 'taken']) kit(name, 'v2');
+  assert.deepEqual(prepareData(data, from), { made: false, added: 1, updated: 1 });
+  assert.deepEqual(['same', 'fresh', 'touched', 'taken'].map((n) => readFileSync(mine(n), 'utf8')), ['v2', 'v2', 'of the GM', 'of the GM too']);
+  assert.ok(!existsSync(mine('gone')));
+  assert.deepEqual(prepareData(data, from), { made: false, added: 0, updated: 0 });
+  // a folder of the first version has no list yet: what differs counts as the GM's
+  rmSync(join(data, 'starter.json'));
+  assert.deepEqual(prepareData(data, from), { made: false, added: 1, updated: 0 });
+  assert.equal(readFileSync(mine('touched'), 'utf8'), 'of the GM');
 });
 
 test('scenes of two folders: a flat one from either, code only from the project, one name in both opens neither', () => {

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import type { Knock, Waiting } from '../shared/protocol.ts';
+import { LIMITS } from '../shared/limits.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import { newPlayerKey } from '../shared/validate/players.ts';
 import { connectClient, GM_COOKIE, makeChar, makeToken, refusal, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
@@ -84,6 +85,29 @@ describe('the door of a name', () => {
       assert.equal((await again.join('Мио')).snapshot.you.role, 'spectator', 'a page without a secret is a browser of its own');
     } finally {
       await again.done();
+    }
+  });
+
+  test('a crowd of watchers does not push out a page that waits; too many that wait push out a refused one first', async () => {
+    const r = await room();
+    try {
+      await r.join('Мио', HOME);
+      const gm = await r.gm();
+      const knocks = gm.next('knocks');
+      const refused = await r.join('Мио', STRANGER);
+      const [{ id }] = (await knocks)[0] as Knock[];
+      assert.deepEqual(await gm.request('player:admit', { id, ok: false }), { ok: true });
+      const waits = [await r.join('Мио', PHONE)];
+      const watchers: TestClient[] = [];
+      for (let i = 0; i <= LIMITS.spectators; i++) watchers.push(await r.join(''));
+      assert.equal(await watchers[0].dropped(), 'io server disconnect');
+      assert.ok(waits[0].socket.connected && refused.socket.connected);
+      for (let i = 0; i < LIMITS.knocks - 1; i++) waits.push(await r.join('Мио', newPlayerKey()));
+      assert.equal(await refused.dropped(), 'io server disconnect');
+      assert.ok(waits.every((w) => w.socket.connected));
+      assert.equal(watchers.filter((w) => w.socket.connected).length, LIMITS.spectators);
+    } finally {
+      await r.done();
     }
   });
 

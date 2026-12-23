@@ -32,7 +32,8 @@ export const sceneKind = (name, scenes = sceneFolders()) => findScene(name, scen
 /** Why a scene of this name cannot be opened: two folders hold one, and neither may stand in for the other; else null. */
 export function sceneClash(name, scenes = sceneFolders()) {
   const found = [scenes].flat().filter((folder) => sceneKind(name, folder) !== null);
-  return found.length < 2 ? null : `Сцена «${name}» есть в двух папках: ${found.map((f) => join(f, name)).join(' и ')}. Переименуйте одну из них.`;
+  return found.length < 2 ? null
+    : `Сцена «${name}» есть в двух папках: ${found.map((f) => join(f, name)).join(' и ')}. Оставьте одну; если вы переносили игру, уберите ту, что в папке проекта. Не переименовывайте: фигурки сцены привязаны к имени папки.`;
 }
 
 /** Scene folders that hold a scene.ts or a map.json; folders starting with "_" are templates. */

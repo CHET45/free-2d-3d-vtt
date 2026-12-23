@@ -184,9 +184,10 @@ export function onStopSignal(kid, exit = () => process.exit(0)) {
 /** The parent: keeps the tunnel and restarts the server on the scene the GM chose. */
 async function parent() {
   if (opts.data) {
-    const made = prepareData(opts.data);
+    const { made, added, updated } = prepareData(opts.data);
     console.log(`Папка данных · Data folder: ${opts.data}`);
     if (made && played()) console.log('Она новая. Прежняя кампания осталась в папке проекта; как перенести её сюда — docs/guide/updating.md');
+    if (added + updated > 0) console.log(`Способности и предметы из комплекта: новых ${added}, обновлено ${updated} · Abilities and things of the kit: ${added} new, ${updated} updated`);
   }
   let scene = await pickScene();
   const childArgs = [

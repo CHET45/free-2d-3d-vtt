@@ -771,11 +771,13 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   function evictScreens(socket: TableSocket): void {
     const a = socket.data.actor;
     if (a.role === 'spectator') {
-      // nameless screens push out the oldest nameless one instead of filling the players' places
+      // nameless screens push out the oldest nameless one instead of filling the players' places; those who wait for
+      // the GM's word are counted apart, so that no crowd of watchers pushes a player out of the door
+      const waits = (s: TableSocket): boolean => s.data.want !== undefined;
       const watchers = players()
-        .filter((s) => s !== socket && s.data.actor.role === 'spectator')
-        .sort((x, y) => x.data.since - y.data.since);
-      while (watchers.length >= LIMITS.spectators) {
+        .filter((s) => s !== socket && s.data.actor.role === 'spectator' && waits(s) === waits(socket))
+        .sort((x, y) => Number(door.refused(y)) - Number(door.refused(x)) || x.data.since - y.data.since);
+      while (watchers.length >= (waits(socket) ? LIMITS.knocks : LIMITS.spectators)) {
         const out = watchers.shift()!;
         out.emit('bye', 'watchers');
         out.disconnect(true);

@@ -13,6 +13,9 @@ docker compose logs table
 The first start builds the image and takes a few minutes. The table opens on port 3000. The last command shows the game
 master's link. **There is a key in it**: whoever reads this log can enter as the game master.
 
+Build the image from a clean copy of the project, as above. An image built in a folder you have played in holds your scenes,
+abilities and things: do not publish it.
+
 ## The address of the players
 
 There is no tunnel in the image. Name the address the players will open in a file `.env` beside `compose.yaml`:
@@ -40,10 +43,40 @@ pass web sockets on; [the settings for it](../reverse-proxy.md) are on a page in
 Everything of yours (characters, pictures, scenes made in the browser, the key) lies in the volume `table`, which the
 container sees as `/data`. A rebuild or a restart leaves it alone. Only `docker compose down -v` deletes it.
 
-- A copy on the disk: `docker compose cp table:/data ./table-backup`.
+- A copy on the disk: `docker compose cp table:/data ./table-backup`. Or «Настройки» → «Скачать кампанию» (download the
+  campaign) in the game master's console.
 - A check of the files: `docker compose exec table node tools/campaign.mjs check`.
 
-Run one container on a volume: two servers would write over each other's files.
+Run one container on a volume: two servers would write over each other's files. So stop the table before
+`node tools/campaign.mjs migrate`: `docker compose stop`, then
+`docker compose run --rm --no-deps table node tools/campaign.mjs migrate`.
+
+If you mount a folder of the disk instead of the volume (`./data:/data`), give it to the user of the container:
+`sudo chown -R 1000:1000 ./data`. Otherwise the server cannot write there.
+
+## Move your game here
+
+Stop the table you played on, make a folder `my-table` and put into it:
+
+| What | From the project's folder | To |
+|---|---|---|
+| Characters, figurines, pictures, the journal, settings | `campaign/` | `campaign/` |
+| Your own flat scenes: **cut** them, do not copy | their folders in `scenes/` | `scenes/` |
+| The game master's key | `server/.gm-key` | `gm-key` |
+| What is revealed on the scenes | `server/state/` | `state/` |
+
+Leave `example`, `example-2d` and your 3D scenes in the project. A flat scene that lies in both folders does not open. Do not
+rename a scene's folder: its figurines are tied to the name.
+
+Then start the new table once and run:
+
+```sh
+docker compose stop
+docker compose run --rm --no-deps -u root -v ./my-table:/from table sh -c "cp -r /from/. /data/ && chown -R node:node /data"
+docker compose up -d
+```
+
+The same folder serves a table without Docker: `start.cmd --data D:\my-table` or `./start.sh --data ~/my-table`.
 
 ## Update
 
