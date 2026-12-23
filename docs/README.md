@@ -1,5 +1,12 @@
 # free-2d-3d-vtt: documentation
 
+## First steps in English
+
+1. [Quick start](en/quick-start.md)
+2. [Before the first game: a check with your phone](en/first-game.md)
+3. [For players](en/players.md)
+4. [Buttons in English](en/interface.md)
+
 ## For the game master (in Russian)
 
 1. [Быстрый старт](guide/quick-start.md)

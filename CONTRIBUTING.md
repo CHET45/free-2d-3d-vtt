@@ -13,6 +13,8 @@
 - Code and comments are in English. The texts of the interface are Russian in the code and go through `t()` of
   `shared/i18n.ts`; add the English to `shared/lang/en.ts`, or to `engine/gm/lang/en.ts` when only the game master sees it.
   `node tools/lang.mjs <file>` lists what a file lacks.
+- The pages of `docs/en/` are short on purpose and are not a translation of the Russian guide. A change of the start, the
+  entry or a button they quote changes them too; `tools/docs-en.test.mjs` finds a label that is gone.
 - A comment says why the code is as it is. Who decided it and when belongs in the commit message.
 - Files keep feet for speed and range, the world is in metres; `shared/units.ts` converts.
 - Modules that Node runs directly (`shared/`, `server/`, whatever a test imports) use relative imports with the `.ts`

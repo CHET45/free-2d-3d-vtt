@@ -1140,7 +1140,10 @@ describe('the campaign folder', () => {
     });
     const r = await room({ probe: { closing: () => held, closeMs: 100 } });
     const lock = path.join(r.campaignDir, '.runtime', 'server.lock');
+    // the deadline of `close` keeps no process awake; a real write would, and Node 22 ends a test nothing keeps awake
+    const awake = setInterval(() => {}, 1_000);
     await r.t.close();
+    clearInterval(awake);
     assert.equal(fs.existsSync(lock), true, 'a write still on its way holds the folder');
     release();
     await new Promise((done) => setTimeout(done, 50));

@@ -23,8 +23,11 @@ npm run dev -- example-2d    # the same table over a flat map
 ```
 
 The window prints the game master's link. Open it, then open the players' link in another browser.
-On Windows `start.cmd` does all of it with a double click and gives the players a link through the internet.
-To put your own map on the table: the game master's link, the key `G`, «Сцены» → «Новая сцена из картинки».
+For a game night there is `start.cmd` on Windows, by a double click, and `./start.sh` elsewhere: they also give the players a
+link through the internet.
+
+**[Quick start](docs/en/quick-start.md)** leads from here to your own map with a player on it in ten minutes. The game
+master's buttons are still in Russian; the page says what each means, and there is [a list](docs/en/interface.md).
 
 ## What it does
 
@@ -57,9 +60,22 @@ This is an early version, 0.x. It grew at one table and shows it:
 - there is no music or ambient sound, only the abilities make a sound;
 - the layout of the folders will change when rules and content become separate packs.
 
+## If something goes wrong
+
+- **“Node.js 22.18 or newer is needed”.** Install the current version from [nodejs.org](https://nodejs.org) and start again.
+- **“Port 3000 is taken”.** The table already runs in another window, or another program has the port: add `--port 3001`.
+- **Another device at home cannot open the link.** The firewall holds Node.js back. On Windows allow it for private
+  networks: Windows Security → Firewall → Allow an app.
+- **There is no link through the internet.** It needs `cloudflared`; the window says how to install it. A provider that blocks
+  Cloudflare's tunnels leaves [a domain of your own](docs/reverse-proxy.md) (in Russian).
+- **The link opens nothing at first.** The address may take a minute to become known; reload the page.
+- **The picture is slow.** The browser may draw without the graphics card: turn hardware acceleration on in its settings.
+- **Something else.** The server's window and the section «Настройки» of the console name the reason. Write to
+  [the issues](https://github.com/CHET45/free-2d-3d-vtt/issues) with the version from the menu «⋯».
+
 ## Documentation
 
-[The index](docs/README.md) has everything. A developer starts with
+[The index](docs/README.md) has everything; the full guide is in Russian, the first steps are [in English](docs/en/quick-start.md). A developer starts with
 [how the code is put together](docs/architecture/overview.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, [SECURITY.md](SECURITY.md) where to write about a hole.
 

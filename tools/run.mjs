@@ -87,14 +87,14 @@ async function pickScene() {
   if (scenes.length === 1) return scenes[0];
   const first = fresh(LAST_SCENE, scenes);
   if (first) return first;
-  console.log('Какую сцену запустить?');
+  console.log('Какую сцену запустить? · Which scene?');
   scenes.forEach((s, i) => {
     const title = titleOf(SCENES, s);
     console.log(`  ${i + 1}. ${title === s ? s : `${title} (${s})`}`);
   });
   const byEnter = usual(LAST_SCENE, scenes);
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await rl.question(`Номер (Enter — ${titleOf(SCENES, byEnter)}): `));
+  const answer = (await rl.question(`Номер · Number (Enter — ${titleOf(SCENES, byEnter)}): `));
   rl.close();
   return chosen(answer, scenes, byEnter);
 }
@@ -109,7 +109,7 @@ const short = (text) => {
 };
 
 const fail = (err) => {
-  console.error(`\n${err?.code === 'EADDRINUSE' ? `Порт ${port} занят: сервер уже запущен в другом окне? Или укажите другой: --port 3001` : plain(err)}`);
+  console.error(`\n${err?.code === 'EADDRINUSE' ? `Порт ${port} занят: сервер уже запущен в другом окне? Или укажите другой: --port 3001\nPort ${port} is taken: is the server running in another window? Or choose another: --port 3001` : plain(err)}`);
   process.exit(1);
 };
 

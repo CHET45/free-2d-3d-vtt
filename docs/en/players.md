@@ -1,0 +1,38 @@
+# For players
+
+Send this page to your players, or tell them the three lines that matter: open the link, type your name, press “Play”.
+
+**Entering.** The name you type is yours, not your character's. Use the same one on every device: your characters belong to
+it. On a new device the game master may have to let you in first; the page opens by itself then. If the page is in Russian,
+press «⋯» at the bottom right and choose “English”. The entry, the menu, the dice and the hints are translated so far, the sheet
+and some messages are not yet; [buttons in English](interface.md) helps with those.
+
+**Your figure.** Drag it to move it; a line shows how far you have gone. A figure does not pass walls: lead it through the door
+and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press «Выйти на карту» (enter the
+map), or ask the game master to place it.
+
+**Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the
+right one moves, the wheel zooms. The key `Home` shows everything again.
+
+**The sheet** opens with `C` or the button at the bottom. Press a row to roll it. With `Shift` the roll has advantage, with
+`Ctrl` disadvantage. On a phone choose that first in the strip at the bottom of the sheet. Hit points: press the bar and type
+`-7` or `+5`.
+
+**Dice.** The die button opens a tray: d4 to d100, or a formula such as `2d6+3`. Below it you choose who sees the roll:
+everyone, the game master, or only you.
+
+**Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
+plays the animation for everybody but does not count damage; you and the game master do.
+
+**On a phone** a held finger works as the right mouse button, and ⌖ brings the camera to your figure.
+
+| Key | What it does |
+|---|---|
+| `C` | your sheet |
+| `L`, `J` | the log, your notes |
+| `R` | ruler |
+| `M` | mark: everyone sees where you point |
+| `P` | pencil, on a flat map |
+| `H` | hide the interface and bring it back |
+| `1` to `9`, `0` | the first ten slots |
+| `Esc` | put a tool away, cancel, close |

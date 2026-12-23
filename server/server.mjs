@@ -267,7 +267,7 @@ async function sendFile(req, res, root, rel, lang = 'ru') {
 export function nodeVersionProblem(version = process.versions.node) {
   const [major, minor] = version.split('.').map(Number);
   if (major > 22 || (major === 22 && minor >= 18)) return null;
-  return `Нужен Node.js 22.18 или новее (сейчас ${version}). Скачайте его с https://nodejs.org и запустите снова.`;
+  return `Нужен Node.js 22.18 или новее (сейчас ${version}). Скачайте его с https://nodejs.org и запустите снова.\nNode.js 22.18 or newer is needed (this is ${version}). Get it from https://nodejs.org and start again.`;
 }
 
 // ── Cloudflare quick tunnel ─────────────────────────────────────────────────
@@ -312,7 +312,7 @@ const TUNNEL_RETRY_MS = [5_000, 60_000];
 const CLOUDFLARED_HOW = {
   win32: 'winget install --id Cloudflare.cloudflared',
   darwin: 'brew install cloudflared',
-  linux: 'пакет с сайта Cloudflare, https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/',
+  linux: 'https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/',
 };
 
 /**
@@ -323,7 +323,7 @@ const CLOUDFLARED_HOW = {
  */
 export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = console.log, retryMs = TUNNEL_RETRY_MS, platform = process.platform } = {}) {
   if (!exe) {
-    log(`  Через интернет: cloudflared не найден — установите: ${CLOUDFLARED_HOW[platform] ?? CLOUDFLARED_HOW.linux}`);
+    log(`  Через интернет: cloudflared не найден — установите · No link through the internet, install cloudflared: ${CLOUDFLARED_HOW[platform] ?? CLOUDFLARED_HOW.linux}`);
     return null;
   }
   const [firstWait, longestWait] = retryMs;
@@ -346,7 +346,7 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
         if (stopped || child !== kid || pending !== m[0]) return;
         current = pending;
         wait = firstWait;
-        log(`\n  ▶ Ссылка для игроков: ${current}\n`);
+        log(`\n  ▶ Ссылка для игроков · Players' link: ${current}\n`);
         if (!ok) log('  (DNS ещё не подтвердил адрес — если ссылка не открывается, подождите минуту и обновите страницу)\n');
         onLink(current);
       });
@@ -849,15 +849,18 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
 
   console.log(`\nСцена «${scene}» запущена${dev ? ' в режиме разработки: страницы обновляются при сохранении файлов' : ''}.`);
   const local = everyAddress || ['127.0.0.1', 'localhost', '::1'].includes(host) ? `http://localhost:${port}` : `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
-  console.log(`  Ведущий (ссылку никому не давать): ${site ?? local}/gm/?key=${KEY}`);
-  if (site) console.log(`  Игроки: ${site}`);
-  else console.log(`  Игроки на этом компьютере: ${local}`);
+  // the links and how to stop also in English, for a GM who reads docs/en/quick-start.md
+  console.log(`  Ведущий, никому не давать · Game master, keep it to yourself: ${site ?? local}/gm/?key=${KEY}`);
+  if (site) console.log(`  Игроки · Players: ${site}`);
+  else console.log(`  Игроки на этом компьютере · Players on this computer: ${local}`);
   if (dev) {
     console.log('  Для игры по сети запускайте start.cmd: в режиме разработки сцена открыта только на этом компьютере.');
+    console.log('  To play over a network use start.cmd or start.sh: here the scene opens on this computer alone.');
   }
-  for (const u of lan) console.log(`  Игроки в домашней сети:   ${u}`);
+  for (const u of lan) console.log(`  Игроки в домашней сети · Players in your home network: ${u}`);
   for (const line of table.report()) console.log(`  ${line}`);
   console.log('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
+  console.log('  A map of your own: the game master\'s link → key G → «Сцены» (scenes) → «Новая сцена из картинки» (new scene from a picture).');
   if (tunnel && !dev && !site) tunnelled = startTunnel(port, showLink) !== null;
   showLink(null);
   // under tools/run.mjs the tunnel lives in the parent, which outlives a change of scene, and hands its link down
@@ -878,7 +881,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       }
     });
   }
-  console.log('\nОстановить: Ctrl+C\n');
+  console.log('\nОстановить · Stop: Ctrl+C\n');
 
   return {
     port: server.address().port,

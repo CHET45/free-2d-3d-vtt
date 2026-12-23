@@ -1578,7 +1578,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         if (first) lines.push(`  ${p.file} [${first.code}] ${first.msg}`);
       }
       const held = sight.current();
-      lines.push(held
+      // a flat map has its walls in the scene, nothing of this kind to wait for
+      if (o.sceneKind !== '2d') lines.push(held
         ? `Геометрия обзора: ${held.geometry.mesh.indices.length / 3} треугольников (campaign/sight/${o.scene}.bin)`
         : `Геометрии обзора нет: её пришлёт страница ведущего, или заранее: node tools/sight.mjs ${o.scene}`);
       if (fog.on()) lines.push(`Туман войны включён: память в campaign/fog/${o.scene}.bin`);
