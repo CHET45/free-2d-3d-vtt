@@ -35,8 +35,11 @@ export function createBucket(rate: Rate, clock: () => number): Bucket {
   };
 }
 
-/** One address: a house of players behind one router is one address too. All together: whatever addresses are made up. */
-export const CONNECTS: { each: Rate; all: Rate } = { each: { burst: 160, perSec: 2 }, all: { burst: 400, perSec: 10 } };
+/**
+ * One address: a house of players behind one router is one address too. All together: whatever addresses there are. The
+ * crowd: the addresses past `ADDRESSES`, which are made up, so that they cannot use up what the players connect by.
+ */
+export const CONNECTS: { each: Rate; all: Rate; crowd: Rate } = { each: { burst: 160, perSec: 2 }, all: { burst: 400, perSec: 10 }, crowd: { burst: 40, perSec: 2 } };
 /** Characters all the players together make: a table of new players at the start, then one now and then. */
 export const MAKES: Rate = { burst: 24, perSec: 1 / 30 };
 const ADDRESSES = 1_000;
@@ -45,14 +48,15 @@ export interface ConnectRate { admit(address: string): boolean }
 
 export function createConnectRate(clock: () => number, rates = CONNECTS): ConnectRate {
   const all = createBucket(rates.all, clock);
+  const crowd = createBucket(rates.crowd, clock);
   const each = new Map<string, Bucket>();
   return {
     admit(address) {
       let b = each.get(address);
       if (b === undefined) {
         if (each.size >= ADDRESSES) for (const [key, x] of each) if (x.full()) each.delete(key);
-        // that many addresses at work at once are made up: the common limit alone holds them
-        if (each.size >= ADDRESSES) return all.take();
+        // that many addresses at work at once are made up
+        if (each.size >= ADDRESSES) return crowd.take() && all.take();
         each.set(address, (b = createBucket(rates.each, clock)));
       }
       return b.take() && all.take();
@@ -66,11 +70,13 @@ const NEAR = /^(?:::1|(?:::ffff:)?(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[
 /**
  * Whose connection it is: behind the tunnel or a proxy everybody comes from one address, and the header tells them
  * apart. A header is believed from nearby only; the last address of X-Forwarded-For is the one the proxy itself saw.
+ * `cloudflare`: the table opened its tunnel, whose edge writes CF-Connecting-IP; any other proxy hands on what a visitor
+ * wrote there himself.
  */
-export function addressOf(remote: string, headers: IncomingHttpHeaders): string {
+export function addressOf(remote: string, headers: IncomingHttpHeaders, cloudflare: boolean): string {
   if (!NEAR.test(remote)) return remote;
   const cf = headers['cf-connecting-ip'];
-  if (typeof cf === 'string' && cf !== '') return cf.slice(0, 64);
+  if (cloudflare && typeof cf === 'string' && cf !== '') return cf.slice(0, 64);
   const forwarded = headers['x-forwarded-for'];
   const last = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded ?? '').split(',').pop()!.trim();
   return last === '' ? remote : last.slice(0, 64);

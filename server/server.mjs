@@ -794,6 +794,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     port,
     host: host || undefined,
     publicOrigin: site ?? undefined,
+    cloudflare: tunnelAhead || (tunnel && !dev && !site),
     hooks: HOOKS,
     isGmCookie: (header) => keyMatches(cookieKey(header)),
     log: (line) => log.write(line),

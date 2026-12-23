@@ -94,7 +94,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   // «Туман»: the fog drawn by hand, half-seen by the GM; a missed change of it asks the server for a new snapshot
   const sight = attachSight2d(table);
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
-  attachDoors2d(table, sight, fog.closed);
+  attachDoors2d(table, sight, fog.closed, 'Открыть потайную дверь: пока она закрыта, игроки видят стену');
   attachSketch2d(table);
   mountFogTool2d(table, fog);
   mountEyes2d(table, fog, sight);

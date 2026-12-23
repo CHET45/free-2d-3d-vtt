@@ -31,8 +31,11 @@ export function openLeaves({ a, b }: Bar): Bar[] {
   return (two ? [a, b] : [a]).map((post) => ({ a: post, b: [post[0] + aside[0], post[1] + aside[1]] }));
 }
 
-/** @param covered whether the fog drawn by hand lies over a point of the map */
-export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: number, z: number) => boolean): () => void {
+/**
+ * @param covered whether the fog drawn by hand lies over a point of the map
+ * @param secretTip the GM's words over a closed secret door
+ */
+export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: number, z: number) => boolean, secretTip?: string): () => void {
   const { ctx, store } = table;
   const gm = table.role === 'gm';
 
@@ -91,7 +94,7 @@ export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: 
         const d = at(p.x, p.y);
         if (!d) return null;
         if (d.gm && !gm) return { tip: t('Дверь: открывает ведущий') };
-        return { tip: d.secret && !d.open ? t('Открыть потайную дверь: пока она закрыта, игроки видят стену') : d.open ? t('Закрыть дверь') : t('Открыть дверь'), cursor: 'pointer' };
+        return { tip: secretTip && d.secret && !d.open ? secretTip : d.open ? t('Закрыть дверь') : t('Открыть дверь'), cursor: 'pointer' };
       },
       click(p) {
         const d = at(p.x, p.y);

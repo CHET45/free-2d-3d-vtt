@@ -220,8 +220,8 @@ describe('the order of turns over real sockets', () => {
     try {
       const gm = await r.gm();
       const mio = await r.player('Мио');
-      const roll = async () => {
-        const ack = await mio.request('roll', { formula: '1d20+2', label: 'Инициатива', vis: 'all', from: { kind: 'init', ref: '' }, char: 'rin' });
+      const roll = async (vis: 'all' | 'me' = 'all') => {
+        const ack = await mio.request('roll', { formula: '1d20+2', label: 'Инициатива', vis, from: { kind: 'init', ref: '' }, char: 'rin' });
         assert.ok(ack.ok);
         const total = (mio.all('roll:throw').at(-1)![0] as { total: number }).total;
         await gm.sync();
@@ -234,6 +234,7 @@ describe('the order of turns over real sockets', () => {
       assert.deepEqual((await roll()).after, undefined, 'without an order a roll is a roll');
       await op(r, gm, { kind: 'queue', on: true });
       await op(r, gm, { kind: 'leave', token: 't-rin' });
+      assert.equal((await roll('me')).after, undefined, 'a roll only its player saw puts no number');
       const first = await roll();
       assert.equal(first.before, undefined, 'not before the dice stop');
       assert.equal(first.after, first.total, 'and the figurine joins by it');

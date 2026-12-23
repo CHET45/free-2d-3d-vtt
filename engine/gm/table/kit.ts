@@ -1,5 +1,5 @@
 // «Готовые противники» under the quick NPC: ten sheets with a portrait, attacks and a feature or two, for the evening when
-// a fight begins that nobody prepared. The numbers and the words are our own, near what D&D 5e gives such creatures. An
+// a fight begins that nobody prepared. The numbers are based on the creatures of the SRD 5.1 (CREDITS.md), the words are our own. An
 // opponent becomes a template of the campaign when the GM puts the first figurine down; from then on the sheet is his, and
 // the next figurines come from it. The pictures are drawn by publish/draw-opponents.py.
 

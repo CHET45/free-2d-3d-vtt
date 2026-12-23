@@ -364,6 +364,8 @@ export async function createTableServer(o: {
   stateDir: string;
   hooks: SchemaHooks;
   isGmCookie(cookieHeader: string | undefined): boolean;
+  /** The table stands behind the Cloudflare tunnel it opened: CF-Connecting-IP names the visitor (rate.ts). */
+  cloudflare?: boolean;
   clock?(): number;
   pollMs?: number;
   log(line: string): void;
@@ -664,8 +666,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   // the journal line of a roll appears when the roll is shown, to the same audience
   rolls.onShown((e, origin) => {
     journal.roll(e, origin);
-    // a roll of initiative puts its number into the order of turns, while the GM keeps one
-    const touched = e.from?.kind === 'init' && e.char !== null ? initiativeRolled(w, e.char.id, e.total) : null;
+    // a roll of initiative puts its number into the order of turns, while the GM keeps one; a player's that nobody else
+    // saw does not: the GM could not tell where the number comes from
+    const touched = e.from?.kind === 'init' && e.char !== null && (e.vis !== 'me' || e.role === 'gm') ? initiativeRolled(w, e.char.id, e.total) : null;
     if (touched) deliver(touched);
   });
   /** What the table calls a figurine, for the journal: its label, else its character's name. */
@@ -814,7 +817,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   io.use((socket, next) => {
     const auth = readHandshake(socket.handshake.auth);
     // the GM is never held back; a player's page that is comes again by itself
-    if (!(auth.role === 'gm' && o.isGmCookie(socket.handshake.headers.cookie)) && !connects.admit(addressOf(socket.handshake.address, socket.handshake.headers))) {
+    if (!(auth.role === 'gm' && o.isGmCookie(socket.handshake.headers.cookie)) && !connects.admit(addressOf(socket.handshake.address, socket.handshake.headers, o.cloudflare === true))) {
       return next(new Error('busy'));
     }
     // a page of another version (an old one from the cache) would send requests of a form this server no longer reads.

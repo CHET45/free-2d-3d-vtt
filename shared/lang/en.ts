@@ -1069,7 +1069,6 @@ export const EN: Readonly<Record<string, string>> = {
   'Следующая точка; двойной щелчок — конец пути': 'The next point; a double click ends the path',
   '{0} · {1} кл.': '{0} · {1} sq.',
   'Дверь: открывает ведущий': 'Door: the GM opens it',
-  'Открыть потайную дверь: пока она закрыта, игроки видят стену': 'Open the secret door: while it is closed, the players see a wall',
   'Закрыть дверь': 'Close the door',
   'Открыть дверь': 'Open the door',
   'Здесь темно: вашей фигурки нет на карте.': 'It is dark here: your figure is not on the map.',
