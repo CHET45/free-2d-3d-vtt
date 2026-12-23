@@ -58,6 +58,8 @@ export interface Map2d {
   entry?: [number, number];
   /** A dark place: how far from himself a character sees, metres. Absent: as far as the walls let him. */
   sight?: number;
+  /** How high the walls stand in the 3D view, metres. Absent: `WALL_HIGH`. */
+  wallHeight?: number;
 }
 
 /** An earlier state of the map, out of the backups of its file (`GET /gm/api/scenes/versions`); `at`: when it was replaced, ms. */
@@ -98,6 +100,9 @@ export const MAP_PLACES = 200;
 export const MAP_WALLS = 600;
 /** How far one may see in a dark place, metres. */
 export const SIGHT: readonly [number, number] = [0.5, LIMITS.world];
+/** The height of the walls in the 3D view, metres: of a map that names none, low enough to look over; and what a map may name. */
+export const WALL_HIGH = 1.2;
+export const WALL_HEIGHTS: readonly [number, number] = [0.3, 4];
 /** A wall shorter than this is a slip of the hand, metres. */
 export const WALL_MIN = 0.05;
 
@@ -184,16 +189,18 @@ export function readMap2d(raw: unknown): MapRead {
       walls.push({ a: [a[0], a[1]], b: [b[0], b[1]], ...(door !== undefined ? { door } : {}), ...(door !== undefined && (gm === true || secret === true) ? { gm: true } : {}), ...(door !== undefined && secret === true ? { secret: true } : {}), ...(low === true ? { low: true } : {}) });
     });
   }
-  const { pass, entry, sight } = raw;
+  const { pass, entry, sight, wallHeight } = raw;
   if (pass !== undefined && typeof pass !== 'boolean') bad('/pass', 'pass — true или false: стены пропускают фигурки игроков');
   const enter = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every((n) => finite(n) && n >= 0 && n <= LIMITS.world);
   if (entry !== undefined && !enter(entry)) bad('/entry', `entry — точка входа [x, z] в метрах от левого верхнего угла, каждое от 0 до ${LIMITS.world}`);
   const far = (v: unknown): v is number => finite(v) && v >= SIGHT[0] && v <= SIGHT[1];
   if (sight !== undefined && !far(sight)) bad('/sight', `sight — как далеко видит персонаж в темноте, метры, от 0,5 до ${SIGHT[1]}`);
+  const tall = (v: unknown): v is number => finite(v) && v >= WALL_HEIGHTS[0] && v <= WALL_HEIGHTS[1];
+  if (wallHeight !== undefined && !tall(wallHeight)) bad('/wallHeight', 'wallHeight — высота стен в объёмном виде, метры, от 0,3 до 4');
   if (issues.length) return { ok: false, issues };
   return { ok: true, value: {
     v: 1, image: image as string, width: width as number, grid, places, ...(walls.length > 0 ? { walls } : {}),
-    ...(pass === true ? { pass: true } : {}), ...(enter(entry) ? { entry: [entry[0], entry[1]] } : {}), ...(far(sight) ? { sight } : {}),
+    ...(pass === true ? { pass: true } : {}), ...(enter(entry) ? { entry: [entry[0], entry[1]] } : {}), ...(far(sight) ? { sight } : {}), ...(tall(wallHeight) ? { wallHeight } : {}),
   } };
 }
 

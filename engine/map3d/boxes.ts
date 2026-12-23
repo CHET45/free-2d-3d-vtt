@@ -8,6 +8,8 @@ export interface BoxStyle {
   /** Thickness and height, metres. */
   thick: number;
   high: number;
+  /** Its underside, metres over the floor; 0: it stands on it. */
+  from?: number;
   /** How far the box goes past the ends of its line, metres: walls that meet at a corner leave no notch. */
   past?: number;
   /** Linear red, green and blue of the sides and of the top. */
@@ -48,13 +50,15 @@ export function addBox(out: BoxArrays, { a, b }: Bar, s: BoxStyle): void {
     out.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   };
   const h = s.high;
+  const y0 = s.from ?? 0;
   const across: readonly [number, number] = [nx * LOOK, nz * LOOK];
   const back: readonly [number, number] = [-across[0], -across[1]];
-  face([at(1, 1, 0), at(-1, 1, 0), at(-1, 1, h), at(1, 1, h)].reverse() as [P3, P3, P3, P3], [nx, 0, nz], s.side, across);
-  face([at(-1, -1, 0), at(1, -1, 0), at(1, -1, h), at(-1, -1, h)].reverse() as [P3, P3, P3, P3], [-nx, 0, -nz], s.side, back);
-  face([at(1, -1, 0), at(1, 1, 0), at(1, 1, h), at(1, -1, h)].reverse() as [P3, P3, P3, P3], [ux, 0, uz], s.side, [ux * LOOK, uz * LOOK]);
-  face([at(-1, 1, 0), at(-1, -1, 0), at(-1, -1, h), at(-1, 1, h)].reverse() as [P3, P3, P3, P3], [-ux, 0, -uz], s.side, [-ux * LOOK, -uz * LOOK]);
+  face([at(1, 1, y0), at(-1, 1, y0), at(-1, 1, h), at(1, 1, h)].reverse() as [P3, P3, P3, P3], [nx, 0, nz], s.side, across);
+  face([at(-1, -1, y0), at(1, -1, y0), at(1, -1, h), at(-1, -1, h)].reverse() as [P3, P3, P3, P3], [-nx, 0, -nz], s.side, back);
+  face([at(1, -1, y0), at(1, 1, y0), at(1, 1, h), at(1, -1, h)].reverse() as [P3, P3, P3, P3], [ux, 0, uz], s.side, [ux * LOOK, uz * LOOK]);
+  face([at(-1, 1, y0), at(-1, -1, y0), at(-1, -1, h), at(-1, 1, h)].reverse() as [P3, P3, P3, P3], [-ux, 0, -uz], s.side, [-ux * LOOK, -uz * LOOK]);
   face([at(-1, -1, h), at(1, -1, h), at(1, 1, h), at(-1, 1, h)].reverse() as [P3, P3, P3, P3], [0, 1, 0], s.top, across, back);
+  if (y0 > 0) face([at(-1, -1, y0), at(1, -1, y0), at(1, 1, y0), at(-1, 1, y0)], [0, -1, 0], s.side, across, back);
 }
 
 /** The pieces of `KnownWalls`: four numbers each. */

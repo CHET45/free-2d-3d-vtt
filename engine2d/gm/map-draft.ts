@@ -3,7 +3,7 @@
 // where they are on the picture.
 
 import type { AssetId } from '../../shared/model.ts';
-import { heightRefusal, MAP_PLACES, mapHeight, SIGHT, type MapGrid, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
+import { heightRefusal, MAP_PLACES, mapHeight, SIGHT, WALL_HEIGHTS, WALL_HIGH, type MapGrid, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -22,6 +22,8 @@ export interface MapDraft {
   entry: [number, number] | null;
   /** How far a character sees in the dark, metres; null: the place is lit. */
   sight: number | null;
+  /** The walls in the 3D view, metres. */
+  wallHeight: number;
   /** The picture's size, pixels. */
   picture: { w: number; h: number };
   /** Another picture, uploaded and not saved yet. */
@@ -46,7 +48,7 @@ export function draftOf(scene: ScenePage): MapDraft {
   const { map, meta } = scene;
   return {
     title: meta.title, subtitle: meta.subtitle ?? '', width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] },
-    places: map.places.map((p) => ({ ...p, at: [...p.at] })), walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, sight: map.sight ?? null, picture: { ...scene.picture }, asset: null, image: null,
+    places: map.places.map((p) => ({ ...p, at: [...p.at] })), walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, sight: map.sight ?? null, wallHeight: map.wallHeight ?? WALL_HIGH, picture: { ...scene.picture }, asset: null, image: null,
   };
 }
 
@@ -55,7 +57,7 @@ export function setVersion(d: MapDraft, v: MapVersion, current: string): MapDraf
   const { map } = v;
   return {
     ...d, width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] }, places: map.places.map((p) => ({ ...p, at: [...p.at] })),
-    walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, sight: map.sight ?? null, picture: { ...v.picture }, asset: null, image: map.image === current ? null : map.image,
+    walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, sight: map.sight ?? null, wallHeight: map.wallHeight ?? WALL_HIGH, picture: { ...v.picture }, asset: null, image: map.image === current ? null : map.image,
   };
 }
 
@@ -141,6 +143,10 @@ export const dropPlace = (d: MapDraft, id: string): MapDraft => ({ ...d, places:
 export const setSight = (d: MapDraft, metres: number | null): MapDraft =>
   ({ ...d, sight: metres === null ? null : Math.min(SIGHT[1], Math.max(SIGHT[0], round(metres))) });
 
+/** The height of the walls in the 3D view, metres: brought into what a map takes. */
+export const setWallHeight = (d: MapDraft, metres: number): MapDraft =>
+  ({ ...d, wallHeight: Math.min(WALL_HEIGHTS[1], Math.max(WALL_HEIGHTS[0], round(metres))) });
+
 export const setWalls = (d: MapDraft, walls: readonly MapWall[]): MapDraft => ({ ...d, walls });
 
 /** What keeps the draft from being saved, in the GM's words; null when nothing does. */
@@ -159,7 +165,7 @@ export function draftBody(d: MapDraft): Record<string, unknown> {
   return {
     title: d.title.trim(), subtitle: d.subtitle.trim(), width: d.width, grid: { ...d.grid, offset: firstLine(d) },
     places: d.places.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim() })),
-    ...(d.walls.length > 0 ? { walls: d.walls } : {}), ...(d.pass ? { pass: true } : {}), ...(d.entry ? { entry: d.entry } : {}), ...(d.sight === null ? {} : { sight: d.sight }),
+    ...(d.walls.length > 0 ? { walls: d.walls } : {}), ...(d.pass ? { pass: true } : {}), ...(d.entry ? { entry: d.entry } : {}), ...(d.sight === null ? {} : { sight: d.sight }), ...(d.wallHeight === WALL_HIGH ? {} : { wallHeight: d.wallHeight }),
     ...(d.asset ? { asset: d.asset } : d.image ? { image: d.image } : {}),
   };
 }

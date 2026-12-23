@@ -514,7 +514,7 @@ describe('the scenes of the console', () => {
 
   test('the printed map reads back the same', () => {
     const m = { ...MAP, v: 1 as const, grid: { ...MAP.grid, offset: [0, 0] as [number, number] }, places: [{ id: 'a', name: 'А "б"', note: 'x\ny', at: [1, 2] as [number, number] }],
-      walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], low: true as const }], pass: true as const, entry: [1, 2] as [number, number] };
+      walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], low: true as const }], pass: true as const, entry: [1, 2] as [number, number], sight: 9, wallHeight: 2.7 };
     assert.deepEqual(JSON.parse(printMap(m).toString('utf8')), m);
     assert.deepEqual(JSON.parse(printMap({ ...m, places: [] }).toString('utf8')).places, []);
   });

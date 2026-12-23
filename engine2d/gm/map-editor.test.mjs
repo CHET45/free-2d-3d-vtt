@@ -163,6 +163,22 @@ test('a dark place: the switch gives a torch and a little more, the number is in
   assert.equal(p.posts[0].sight, 18.288);
 });
 
+test('the height of the walls in the 3D view: asked for once there are walls, held within what a map takes', () => {
+  const p = page();
+  const title = () => [...p.host.querySelectorAll('.gm-block-title')].some((h) => text(h) === 'Стены в объёмном виде');
+  const had = title();
+  click(p.button('Комната'));
+  [[30, 30], [120, 90]].forEach(([x, y]) => p.mode().click(p.ptr(x, y)));
+  assert.deepEqual([had, title()], [false, true]);
+  const high = p.field('Высота стен');
+  assert.equal(high.value, '1,2');
+  type(high, '2,7');
+  high.blur();
+  assert.match(text(high.parentElement), /9 фт/);
+  click(p.button('Сохранить'));
+  assert.equal(p.posts.at(-1).wallHeight, 2.7);
+});
+
 test('a door made secret is the GM\'s own', () => {
   const p = page();
   click(p.button('Комната'));

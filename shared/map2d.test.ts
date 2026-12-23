@@ -57,3 +57,17 @@ test('a map no taller than the world: a narrow picture with a wide map is refuse
   const h = mapHeight(LIMITS.world, 1000, 2000);
   assert.match(heightRefusal(LIMITS.world, h) ?? '', /высотой/);
 });
+
+test('the height of the walls in the 3D view is read within its bounds, and the players get it', () => {
+  const of = (wallHeight?: unknown) => readMap2d({ v: 1, image: 'map.webp', width: 24, ...(wallHeight === undefined ? {} : { wallHeight }) });
+  const none = of();
+  const high = of(2.7);
+  assert.ok(none.ok && high.ok);
+  assert.equal('wallHeight' in none.value, false);
+  assert.equal(playersMap(high.value).wallHeight, 2.7);
+  for (const bad of [0, 4.5, '3', null]) {
+    const r = of(bad);
+    assert.ok(!r.ok);
+    assert.equal(r.issues[0].path, '/wallHeight');
+  }
+});

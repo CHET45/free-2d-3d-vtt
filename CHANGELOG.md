@@ -10,6 +10,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 - A flat map in 3D: “3D view” in the menu “⋯” lays the map on a floor and raises its walls and doors. The fog, the figures
   and the rules are the same, so at one table some may look from above and others in 3D.
+- **High walls** in the 3D view: “Set up the map” → “Height of the walls”. The ones that stand in the way of the view go down by
+  themselves, the others stay up, doors with their lintels. The crypt of the examples has them.
 - 3D: what carried its shadow along or lost it, marks and “Look here” on a hidden floor, figures on the top steps of a
   stair, and a blurred picture after the browser's zoom changed are put right; three.js is pinned to the version the table is checked with.
 - **Time of day** in the console's section “Scene”: day, dusk or night in 3D for everybody, with the sky to match.

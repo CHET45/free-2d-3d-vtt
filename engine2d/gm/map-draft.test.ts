@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { ScenePage } from '../../shared/map2d.ts';
 import {
   addPlace, cellsAcross, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture, sameDraft, setCells,
-  setOffset, setPicture, setStep, setWidth,
+  setOffset, setPicture, setStep, setVersion, setWallHeight, setWidth,
 } from './map-draft.ts';
 
 const scene: ScenePage = {
@@ -11,6 +11,17 @@ const scene: ScenePage = {
   map: { v: 1, image: 'map.webp', width: 30, grid: { step: 1.5, offset: [0.5, 1], show: true, snap: true }, places: [{ id: 'hall', name: 'Зал', note: '', at: [15, 7.5] }], walls: [{ a: [0, 3], b: [6, 3] }, { a: [6, 3], b: [6, 15], door: 'back' }] },
 };
 const start = () => draftOf(scene);
+
+test('the height of the walls: a map that names none has the low ones and sends none; it is held within what a map takes', () => {
+  const d = start();
+  assert.equal(d.wallHeight, 1.2);
+  assert.equal('wallHeight' in draftBody(d), false);
+  assert.equal(draftBody(setWallHeight(d, 2.5)).wallHeight, 2.5);
+  assert.deepEqual([setWallHeight(d, 90).wallHeight, setWallHeight(d, 0.01).wallHeight], [4, 0.3]);
+  // an earlier state of the map brings its own height back
+  const was = { at: 1, map: { ...scene.map, wallHeight: 3 }, picture: scene.picture };
+  assert.equal(setVersion(d, was, 'map.webp').wallHeight, 3);
+});
 
 test('the width, the cell and the number of cells follow each other, and the places stay on their spot of the picture', () => {
   const d = start();

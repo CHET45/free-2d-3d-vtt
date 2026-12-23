@@ -41,3 +41,15 @@ test('a wall of no length adds nothing; a flat list is read by fours', () => {
   assert.equal(g.index.length, 0);
   assert.deepEqual(barsOf([1, 2, 3, 4, 5, 6, 7, 8]), [{ a: [1, 2], b: [3, 4] }, { a: [5, 6], b: [7, 8] }]);
 });
+
+test('a box over a doorway has an underside that looks down', () => {
+  const g = noBoxes();
+  addBox(g, { a: [1, 1], b: [3, 1] }, { ...STYLE, from: 0.8 });
+  assert.equal(g.index.length, 36);
+  const ys = g.position.filter((_, i) => i % 3 === 1);
+  assert.deepEqual([Math.min(...ys), Math.max(...ys)], [0.8, 1]);
+  const [p, q, r] = g.index.slice(-6, -3).map((i) => g.position.slice(i * 3, i * 3 + 3));
+  const up = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]);
+  assert.ok(up < 0, 'the corners go against the clock as seen from below');
+  assert.deepEqual(g.normal.slice(-3), [0, -1, 0]);
+});

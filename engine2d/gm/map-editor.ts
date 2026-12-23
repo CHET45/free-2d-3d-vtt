@@ -19,7 +19,7 @@ import type { App2d } from '../app.ts';
 import { drawGrid } from '../grid.ts';
 import {
   addPlace, cellsAcross, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture,
-  otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setOffset, setPicture, setSight, setStep, setVersion, setWidth, type MapDraft,
+  otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setOffset, setPicture, setSight, setWallHeight, setStep, setVersion, setWidth, type MapDraft,
 } from './map-draft.ts';
 import { createWallEditor, type WallTool } from './map-walls.ts';
 import { decimal, locale, t } from '../../shared/i18n.ts';
@@ -457,6 +457,12 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           </div>
         </div>
         ${wallEditor.panel()}
+        ${draft.walls.length === 0 ? nothing : html`<div class="gm-item">
+          <h3 class="gm-block-title">${t('Стены в объёмном виде')}</h3>
+          <div class="gm-scenes-line">
+            ${numberField(t`Высота стен, м (${number(Math.round(metresToFeet(draft.wallHeight)))} фт)`, draft.wallHeight, (n) => set(setWallHeight(draft, n)))}</div>
+          <p class="gm-note">${t('До 1,2 м стены низкие, и поверх них всё видно. Высокая стена, которая закрывает вид, опускается сама.')}</p>
+        </div>`}
         <div class="gm-item">
           <h3 class="gm-block-title">${t('Темнота')}</h3>
           <label class="gm-check"><input type="checkbox" .checked=${draft.sight !== null} ?disabled=${saving}

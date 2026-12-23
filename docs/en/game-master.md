@@ -84,4 +84,6 @@ map nobody sees farther by it.
 
 The menu “⋯” → “3D view” lays a flat map on a floor and raises its walls and doors. You can play on either view, and
 everybody at the table chooses their own. The map, its walls and its fog are drawn on the flat view: “Set up the map” takes you
-there.
+there. The height of the walls is set there as well: up to 1.2 m they are low and you see over them, higher ones stand
+full size. A high wall with a room or a figure behind it goes down by itself while you look from above, and stands up again
+when the camera comes down inside.

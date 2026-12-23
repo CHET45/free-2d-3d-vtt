@@ -2,7 +2,7 @@
 // The figurines, the things, the effects and the panels are the 3D page's own; the server is the same for both views.
 
 import { cellsOf, snapPoint } from '../../shared/map-cells.ts';
-import type { ScenePage } from '../../shared/map2d.ts';
+import { WALL_HIGH, type ScenePage } from '../../shared/map2d.ts';
 import { mountAbsent } from '../fog/absent.ts';
 import { createMapSight } from '../fog/view.ts';
 import { lookAtOwn } from '../net/own-figurine.ts';
@@ -29,7 +29,7 @@ export function raiseMap(table: Table3D, page: ScenePage, o: { resync(): void; s
 
   const sight = createMapSight(table, w, h);
   const fog = attachRaisedFog(table, sight, page.size, o.resync);
-  attachRaisedWalls(table, sight, fog, page.size, o.secretTip);
+  attachRaisedWalls(table, sight, fog, page.size, page.map.wallHeight ?? WALL_HIGH, o.secretTip);
   attachSketch3d(table, page.size);
 
   // a place's label over solid fog would tell what lies under it

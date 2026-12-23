@@ -106,7 +106,7 @@ export function printMap(m: Map2d): Buffer {
   const list = (items: readonly unknown[]): string => (items.length === 0 ? '[]' : `[\n${items.map((x) => `    ${line(x)}`).join(',\n')}\n  ]`);
   return Buffer.from(`{\n  "v": 1,\n  "image": ${line(m.image)},\n  "width": ${line(m.width)},\n  "grid": ${line(m.grid)},\n`
     + `  "places": ${list(m.places)}${m.walls ? `,\n  "walls": ${list(m.walls)}` : ''}`
-    + `${m.pass ? ',\n  "pass": true' : ''}${m.entry ? `,\n  "entry": ${line(m.entry)}` : ''}${m.sight === undefined ? '' : `,\n  "sight": ${line(m.sight)}`}\n}\n`, 'utf8');
+    + `${m.pass ? ',\n  "pass": true' : ''}${m.entry ? `,\n  "entry": ${line(m.entry)}` : ''}${m.sight === undefined ? '' : `,\n  "sight": ${line(m.sight)}`}${m.wallHeight === undefined ? '' : `,\n  "wallHeight": ${line(m.wallHeight)}`}\n}\n`, 'utf8');
 }
 
 /** The folder of a new scene out of its title: `scene` when nothing of it is left, `-2`, `-3` when it is taken. */
@@ -379,7 +379,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       before = { image: body.image, w: was.w, h: was.h };
     }
     const { w, h } = pic ?? before ?? now.picture;
-    const read = readMap2d({ v: 1, image: pic?.name ?? before?.image ?? now.map.image, width: body.width, grid: body.grid, places: body.places, walls: body.walls, pass: body.pass, entry: body.entry, sight: body.sight });
+    const read = readMap2d({ v: 1, image: pic?.name ?? before?.image ?? now.map.image, width: body.width, grid: body.grid, places: body.places, walls: body.walls, pass: body.pass, entry: body.entry, sight: body.sight, wallHeight: body.wallHeight });
     if (!read.ok) return refuse(400, sentence(read.issues[0]?.msg ?? 'карта не читается'));
     const height = mapHeight(read.value.width, w, h);
     const tall = heightRefusal(read.value.width, height);
