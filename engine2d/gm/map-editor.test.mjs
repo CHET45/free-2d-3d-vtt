@@ -150,6 +150,19 @@ test('a room by two corners, taken back and drawn again; a low wall, the entry a
   assert.deepEqual(body.entry, [6.75, 5.25]);
 });
 
+test('a dark place: the switch gives a torch and a little more, the number is in feet and saved in metres', () => {
+  const p = page();
+  const dark = [...p.host.querySelectorAll('.gm-check')].find((l) => text(l).startsWith('Здесь темно')).querySelector('input');
+  dark.checked = true;
+  dark.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  const far = p.field('Видно на');
+  assert.equal(far.value, '30');
+  type(far, '60');
+  far.blur();
+  click(p.button('Сохранить'));
+  assert.equal(p.posts[0].sight, 18.288);
+});
+
 test('a door made secret is the GM\'s own', () => {
   const p = page();
   click(p.button('Комната'));

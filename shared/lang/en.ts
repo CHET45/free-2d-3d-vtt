@@ -1111,6 +1111,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Игроки рисовать не могут: «Игроки» → «Что можно игрокам»': 'Players cannot draw: “Players” → “What players may do”',
   'Карандаш': 'Pencil',
   'Не получилось переставить': 'It could not be moved',
+  'м': 'm',
   '{0} м · {1} фт · {2} кл.': '{1} ft · {0} m · {2} sq.',
 
   // ── conditions, scores and skills (shared: conditions.ts, sheet.ts, sheet-calc.ts, lasting.ts) ──

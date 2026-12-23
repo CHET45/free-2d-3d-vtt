@@ -20,7 +20,9 @@ export const GM_NAME = t('Ведущий');
 const PALETTE = ['#9db7f0', '#9fd0c0', '#e6b45a', '#c9a6e8', '#f0a38f', '#a8d08d', '#e8a3c6', '#8fd3e8'];
 
 /** A service line in the page's language: the server writes who did it, then a phrase, or several with marks between them. */
-export function serviceText(text: string, say: (text: string) => string = heard): string {
+export function serviceText(line: string, say: (text: string) => string = heard, unit = t('м')): string {
+  // «Двор, 3,1 м»: the distance to a place stands beside a name, no phrase holds it
+  const text = /[а-я]/.test(unit) ? line : line.replace(/(\d+)(?:,(\d+))? м(?![а-яё])/gi, (_, n: string, part?: string) => `${n}${part ? `.${part}` : ''} ${unit}`);
   const [, who, rest] = /^([^:«]{1,60}: )?(.*)$/s.exec(text)!;
   const name = who === undefined ? '' : `${say(who.slice(0, -2))}: `;
   const said = say(rest);

@@ -14,12 +14,12 @@ import { field } from '../../engine/table/ui/field.ts';
 import type { Tpl } from '../../engine/table/ui/view.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { MapPlace, MapVersion, ScenePage } from '../../shared/map2d.ts';
-import { metresToFeet } from '../../shared/units.ts';
+import { feetToMetres, metresToFeet } from '../../shared/units.ts';
 import type { App2d } from '../app.ts';
 import { drawGrid } from '../grid.ts';
 import {
   addPlace, cellsAcross, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture,
-  otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setOffset, setPicture, setStep, setVersion, setWidth, type MapDraft,
+  otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setOffset, setPicture, setSight, setStep, setVersion, setWidth, type MapDraft,
 } from './map-draft.ts';
 import { createWallEditor, type WallTool } from './map-walls.ts';
 import { decimal, locale, t } from '../../shared/i18n.ts';
@@ -31,6 +31,8 @@ const GRAB_PX = 14;
 const COLOR = '#ffd166';
 /** A place of the GM's own, as its label on the map has it. */
 const GM_COLOR = '#e0486c';
+/** How far one sees in a place just made dark, feet: a torch and a little more. */
+const DARK_FEET = 30;
 
 type Tool = 'cell' | 'grid' | 'place' | WallTool;
 const isWallTool = (t: Tool | null): t is WallTool => t === 'wall' || t === 'room' || t === 'door' || t === 'entry';
@@ -104,7 +106,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
     }
 
     const wallEditor = createWallEditor({
-      ctx, set, paint, leave: () => { if (tool) ctx.input.leave(modeId(tool)); }, busy: () => saving, saved: saved.walls.length > 0,
+      ctx, set, paint, leave: () => { if (tool) ctx.input.leave(modeId(tool)); }, busy: () => saving, saved: saved.walls.length > 0 || saved.sight !== null,
       draft: () => draft, tool: () => (isWallTool(tool) ? tool : null), button: (t, label) => toolButton(t, label),
       forget() {
         void store.wire.request('walls:forget', {}).then((r) => ctx.ui.flashHint(r.ok ? t('Игроки видят только то, что видно сейчас') : t('Не получилось, попробуйте ещё раз')));
@@ -125,6 +127,21 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       g.save();
       wallEditor.draw(g, f);
       g.restore();
+      if (draft.sight !== null) {
+        // round every player's figurine: how much of the map the dark leaves
+        g.save();
+        g.setLineDash([7, 6]);
+        g.lineWidth = 2;
+        g.strokeStyle = COLOR;
+        for (const token of store.tokens()) {
+          if (token.hidden || !store.char(token.char)?.owner) continue;
+          const [x, y] = f.toScreen(token.p[0], token.p[2]);
+          g.beginPath();
+          g.arc(x, y, draft.sight * s * f.view.scale, 0, Math.PI * 2);
+          g.stroke();
+        }
+        g.restore();
+      }
       if (corner && pointer) {
         const [x0, y0] = f.toScreen(corner[0], corner[1]);
         const [x1, y1] = f.toScreen(pointer[0], pointer[1]);
@@ -440,6 +457,15 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           </div>
         </div>
         ${wallEditor.panel()}
+        <div class="gm-item">
+          <h3 class="gm-block-title">${t('Темнота')}</h3>
+          <label class="gm-check"><input type="checkbox" .checked=${draft.sight !== null} ?disabled=${saving}
+            @change=${(e: Event) => set(setSight(draft, (e.target as HTMLInputElement).checked ? feetToMetres(DARK_FEET) : null))}>${t('Здесь темно')}</label>
+          ${draft.sight === null ? nothing : html`<div class="gm-scenes-line">
+            ${numberField(t`Видно на, фт (${number(Math.round(draft.sight * 10) / 10)} м)`, metresToFeet(draft.sight), (n) => set(setSight(draft, feetToMetres(n))))}</div>`}
+          <p class="gm-note">${draft.sight === null ? t('Ночь, подземелье, густой туман: персонаж видит только на заданное расстояние вокруг себя.')
+            : t('Каждый игрок видит карту и фигурки не дальше этого от своих персонажей. Где они уже были, карта остаётся притушенной.')}</p>
+        </div>
         <div class="gm-item">
           <h3 class="gm-block-title">${t('Места')}</h3>
           <p class="gm-note">${t('Подписи на карте и список под названием сцены. Их видят игроки, кроме мест «Только для меня».')}</p>

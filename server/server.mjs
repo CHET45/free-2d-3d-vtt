@@ -770,7 +770,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
 
   // ── The table ─────────────────────────────────────────────────────────────
   const wallsOf = ({ map: m, size }) => ({
-    walls: m.walls ?? [], w: size.w, h: size.h, step: m.grid.step, ...(m.pass ? { pass: true } : {}), ...(m.entry ? { entry: m.entry } : {}),
+    walls: m.walls ?? [], w: size.w, h: size.h, step: m.grid.step, ...(m.pass ? { pass: true } : {}), ...(m.entry ? { entry: m.entry } : {}), ...(m.sight === undefined ? {} : { sight: m.sight }),
   });
   const page2d = await map2d?.read() ?? null;
   if (kind === '2d' && KIT.has(scene)) await firstLayout({ scene, scenesDir: folder, dir: campaignDir, hooks: HOOKS, log: (line) => log.write(line) });

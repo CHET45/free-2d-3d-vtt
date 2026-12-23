@@ -3,7 +3,7 @@
 // where they are on the picture.
 
 import type { AssetId } from '../../shared/model.ts';
-import { heightRefusal, MAP_PLACES, mapHeight, type MapGrid, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
+import { heightRefusal, MAP_PLACES, mapHeight, SIGHT, type MapGrid, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -20,6 +20,8 @@ export interface MapDraft {
   pass: boolean;
   /** Where the players' new figurines come onto the map. */
   entry: [number, number] | null;
+  /** How far a character sees in the dark, metres; null: the place is lit. */
+  sight: number | null;
   /** The picture's size, pixels. */
   picture: { w: number; h: number };
   /** Another picture, uploaded and not saved yet. */
@@ -44,7 +46,7 @@ export function draftOf(scene: ScenePage): MapDraft {
   const { map, meta } = scene;
   return {
     title: meta.title, subtitle: meta.subtitle ?? '', width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] },
-    places: map.places.map((p) => ({ ...p, at: [...p.at] })), walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, picture: { ...scene.picture }, asset: null, image: null,
+    places: map.places.map((p) => ({ ...p, at: [...p.at] })), walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, sight: map.sight ?? null, picture: { ...scene.picture }, asset: null, image: null,
   };
 }
 
@@ -53,7 +55,7 @@ export function setVersion(d: MapDraft, v: MapVersion, current: string): MapDraf
   const { map } = v;
   return {
     ...d, width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] }, places: map.places.map((p) => ({ ...p, at: [...p.at] })),
-    walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, picture: { ...v.picture }, asset: null, image: map.image === current ? null : map.image,
+    walls: map.walls ?? [], pass: map.pass === true, entry: map.entry ? [...map.entry] : null, sight: map.sight ?? null, picture: { ...v.picture }, asset: null, image: map.image === current ? null : map.image,
   };
 }
 
@@ -135,6 +137,10 @@ export const movePlace = (d: MapDraft, id: string, x: number, z: number): MapDra
   ({ ...d, places: d.places.map((p) => (p.id === id ? { ...p, at: within(d, x, z) } : p)) });
 export const dropPlace = (d: MapDraft, id: string): MapDraft => ({ ...d, places: d.places.filter((p) => p.id !== id) });
 
+/** How far one sees in the dark, metres: brought into what a map takes. */
+export const setSight = (d: MapDraft, metres: number | null): MapDraft =>
+  ({ ...d, sight: metres === null ? null : Math.min(SIGHT[1], Math.max(SIGHT[0], round(metres))) });
+
 export const setWalls = (d: MapDraft, walls: readonly MapWall[]): MapDraft => ({ ...d, walls });
 
 /** What keeps the draft from being saved, in the GM's words; null when nothing does. */
@@ -153,7 +159,7 @@ export function draftBody(d: MapDraft): Record<string, unknown> {
   return {
     title: d.title.trim(), subtitle: d.subtitle.trim(), width: d.width, grid: { ...d.grid, offset: firstLine(d) },
     places: d.places.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim() })),
-    ...(d.walls.length > 0 ? { walls: d.walls } : {}), ...(d.pass ? { pass: true } : {}), ...(d.entry ? { entry: d.entry } : {}),
+    ...(d.walls.length > 0 ? { walls: d.walls } : {}), ...(d.pass ? { pass: true } : {}), ...(d.entry ? { entry: d.entry } : {}), ...(d.sight === null ? {} : { sight: d.sight }),
     ...(d.asset ? { asset: d.asset } : d.image ? { image: d.image } : {}),
   };
 }

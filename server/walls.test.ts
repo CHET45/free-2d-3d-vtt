@@ -69,6 +69,45 @@ describe('walls on the table', () => {
     assert.equal(fs.existsSync(path.join(dir, 'walls')), false);
   });
 
+  test('in the dark a player gets what is near his character, and more as it walks; light brings the rest back', async () => {
+    const { t, dir } = await open('walls-dark', { walls: [], w: 20, h: 10, sight: 4 });
+    try {
+      const [gm, mio, katya] = [await joinGm(t), await join(t, 'Мио'), await join(t, 'Катя')];
+      assert.deepEqual([ids(gm.snapshot).length, ids(mio.snapshot), ids(katya.snapshot)], [3, ['t-rin'], ['t-kei', 't-shade']]);
+      const view = mio.snapshot.walls!;
+      assert.ok(saw(view, 2, 5) && !saw(view, 12, 5));
+      assert.equal(JSON.stringify(mio.snapshot).includes('shade'), false, 'not a word of who stands in the dark');
+
+      // a long walk leaves no dark gaps behind, and at its end the shade comes out of the dark
+      const [walked, met] = [mio.next('walls'), mio.next('delta')];
+      await mio.request('token:move', { id: 't-rin', p: [15, 0, 8], ry: 0, final: true });
+      const after = (await walked)[0] as WallsView;
+      for (let x = 5; x <= 15; x++) assert.ok(saw(after, x, 5 + (x - 5) * 0.3), `${x} m`);
+      assert.match(JSON.stringify((await met)[0]), /t-shade/);
+
+      const lit = mio.next('walls');
+      t.table.mapRead({ walls: [], w: 20, h: 10 });
+      assert.equal((await lit)[0], null, 'no dark, no walls: the map is whole');
+      for (const c of [gm, mio, katya]) c.close();
+    } finally {
+      await t.close();
+    }
+    assert.ok(fs.existsSync(path.join(dir, 'walls', 'example.json')));
+  });
+
+  test('on a dark map a stranger does not pick where to stand', async () => {
+    const { t } = await open('walls-dark-door', { walls: [], w: 20, h: 10, sight: 4 });
+    try {
+      const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
+      await gm.request('token:remove', { ids: ['t-rin'] });
+      const r = await mio.request('token:add', { char: 'rin', at: [[15, 0, 8]] });
+      assert.equal(!r.ok && r.code, 'entry');
+      for (const c of [gm, mio]) c.close();
+    } finally {
+      await t.close();
+    }
+  });
+
   test('a secret door is a wall for the players until the GM opens it', async () => {
     const { t } = await open('walls-secret', { ...MAP, walls: WALLS.map((w) => (w.door === 'mid' ? { ...w, gm: true, secret: true } : w)) });
     try {

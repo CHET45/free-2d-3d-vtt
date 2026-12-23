@@ -314,7 +314,7 @@ export function createWallEditor(o: {
     panel() {
       const list = walls();
       const d = o.draft();
-      const walled = list.some((x) => !x.low);
+      const held = d.sight !== null || (list.some((x) => !x.low) && !d.pass);
       if (chosen !== null && list[chosen] === undefined) chosen = null;
       const w = chosen === null ? null : list[chosen];
       const doors = list.filter((x) => x.door !== undefined).length;
@@ -343,7 +343,7 @@ export function createWallEditor(o: {
         <div class="gm-scenes-line">${o.button('entry', d.entry ? t('Переставить точку входа') : t('Точка входа'))}
           ${d.entry ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${() => o.set({ ...o.draft(), entry: null })}>${t('Убрать точку входа')}</button>` : nothing}</div>
         <p class="gm-note">${d.entry ? t('Здесь появляются фигурки, которые игроки ставят сами.')
-          : walled && !d.pass ? t('Точки входа нет, поэтому фигурки игроков на карту ставите вы.') : t('Где появляются фигурки, которые игроки ставят сами.')}</p>
+          : held ? t('Точки входа нет, поэтому фигурки игроков на карту ставите вы.') : t('Где появляются фигурки, которые игроки ставят сами.')}</p>
         ${o.saved ? html`<div><button class="btn" type="button" title=${t('Карта, где персонажи уже были, снова станет тёмной для игроков')} ?disabled=${o.busy()} @click=${o.forget}>${t('Забыть увиденное игроками')}</button></div>` : nothing}
       </div>`;
     },

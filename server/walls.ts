@@ -1,4 +1,4 @@
-// What the players see past the walls of a 2D map (shared/walls.ts). Each figurine of a player's character that stands
+// What the players see past the walls of a 2D map and in a dark one (shared/walls.ts). Each figurine of a player's character that stands
 // in the open is an eye; a player sees what the eyes of his characters see, and his page is sent that area alone, never
 // the walls. An eye goes with its figurine once the move is over: a figurine dragged about in the hand shows nothing
 // new on its way. What a character saw is remembered by the character, and with the open doors of the scene it lives in
@@ -22,6 +22,9 @@ export const DOOR_REACH = 3;
 /** The looks taken along a straight move, the end not counted: one about every metre, never more than this. */
 const LOOKS = 10;
 
+/** On a dark map, where a look shows little, a long move has more of them. */
+const DARK_LOOKS = 40;
+
 /** How many cells off the entry a free spot is looked for. */
 const ROOM = 3;
 
@@ -33,6 +36,8 @@ export interface WallMap {
   /** As in map.json: the walls let the players' figurines through; where the players' new figurines come onto the map. */
   pass?: boolean;
   entry?: Vec2;
+  /** How far an eye sees, metres; absent: any far. */
+  sight?: number;
   /** The side of a cell, metres: how far apart figurines that come together stand. */
   step?: number;
 }
@@ -65,7 +70,7 @@ export interface Walls {
   release(): boolean;
   /** The next map is the same picture at another size: what was seen goes with the picture. */
   fitting(): void;
-  /** Whether the map has walls that stop the sight. */
+  /** Whether something stops the sight: walls, or the dark. */
   active(): boolean;
   /** Whether a player's figurine is stopped on its way through these points. */
   stops(way: readonly Vec2[]): boolean;
@@ -78,11 +83,11 @@ export interface Walls {
   entrance(a: Actor, taken: readonly Vec2[]): Vec2 | 'any' | null;
   /** Every eye where its figurine stands now, but those of the figurines in a hand; true when somebody sees otherwise. */
   follow(inHand: ReadonlySet<Id>, went?: ReadonlyMap<Id, readonly Vec2[]>): boolean;
-  /** Whether no eye of the viewer sees a figurine or a thing at `p`; false for the GM and on a map without walls. */
+  /** Whether no eye of the viewer sees a figurine or a thing at `p`; false for the GM and on a map with neither walls nor dark. */
   unseen(a: Actor, p: Vec3): boolean;
   /** `as`: the GM looks with the characters of one player, by his `nameKey`; the doors stay the GM's. */
   view(a: Actor, as?: string): WallsView | null;
-  /** The part of the map the viewer knows, now and before; null for the GM and on a map without walls. */
+  /** The part of the map the viewer knows, now and before; null for the GM and on a map with neither walls nor dark. */
   known(a: Actor): KnownMap | null;
   door(id: string): MapWall | null;
   /** Whether an eye of the player sees the door and stands by it. */
@@ -150,9 +155,11 @@ export async function openWalls(o: {
   let segs: Seg[] = [];
   /** What holds the players' figurines; empty when the walls let them through. */
   let bars: Seg[] = [];
-  /** Whether a wall stops the sight: a map with a fence alone shows as one without walls. */
+  /** Whether a wall or the dark stops the sight: a map with a fence alone shows as one without walls. */
   let sighted = false;
   let rules: Omit<WallMap, 'walls'> = { w: 0, h: 0 };
+  /** How far an eye sees, metres. */
+  const range = (): number => rules.sight ?? Infinity;
   /** Another one whenever the walls or the doors changed: every eye looks again. */
   let ver = 0;
   /** The walls beside the points asked of, till the walls or the doors change. */
@@ -190,7 +197,8 @@ export async function openWalls(o: {
     if (!t.path && !clearWay(facing(segs, from[0], from[1]), from[0], from[1], to[0], to[1])) return [];
     const legs = points.slice(1).map((p, i) => ({ a: points[i], b: p, len: Math.hypot(p[0] - points[i][0], p[1] - points[i][1]) }));
     const whole = legs.reduce((n, l) => n + l.len, 0);
-    const looks = Math.min(LOOKS, Math.ceil(whole) - 1);
+    const enough = Math.max(LOOKS, Math.min(DARK_LOOKS, Math.ceil((whole * 2) / range())));
+    const looks = Math.min(enough, Math.ceil(whole) - 1);
     const out: Vec2[] = [];
     for (let i = 1; i <= looks; i++) {
       let left = (whole * i) / (looks + 1);
@@ -215,7 +223,7 @@ export async function openWalls(o: {
   };
   const doorOf = (id: string): MapWall | null => walls.find((w) => w.door === id) ?? null;
   /** Whether an eye sees the door itself, whichever way it stands: its middle, past every other wall. */
-  const seesDoor = (e: Eye, d: MapWall): boolean => clearWay(e.front, e.at[0], e.at[1], (d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, d.door);
+  const seesDoor = (e: Eye, d: MapWall): boolean => gapTo({ ax: d.a[0], az: d.a[1], bx: d.b[0], bz: d.b[1] }, e.at[0], e.at[1]) <= range() && clearWay(e.front, e.at[0], e.at[1], (d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, d.door);
   const owned = (): string => [...seen.keys()].map((id) => `${id}:${o.world.char(id)?.owner ?? ''}`).join('|');
   const underFog = (d: MapWall): boolean => o.fog.closed((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2);
   const near = (key: string, x: number, z: number): Seg[] => {
@@ -236,9 +244,9 @@ export async function openWalls(o: {
       const was = walls;
       const next = m?.walls ?? [];
       const { walls: _, ...rest } = m ?? { walls: [], w: 0, h: 0 };
-      const { entry } = rules;
+      const { entry, sight } = rules;
       rules = rest;
-      const looks = next.some((w) => !w.low);
+      const looks = next.some((w) => !w.low) || rest.sight !== undefined;
       const resized = m !== null && looks && (m.w !== size.w || m.h !== size.h);
       if (m !== null && resized) {
         const now = seenGrid(m.w, m.h);
@@ -249,7 +257,7 @@ export async function openWalls(o: {
         grid = now;
       }
       fitted = false;
-      if (!resized && JSON.stringify(next) === JSON.stringify(was)) {
+      if (!resized && rest.sight === sight && JSON.stringify(next) === JSON.stringify(was)) {
         look();
         // a player without a figurine is told whether there is a way in
         if (JSON.stringify(rest.entry) === JSON.stringify(entry)) return false;
@@ -283,7 +291,7 @@ export async function openWalls(o: {
     holds: (a) => a.role !== 'gm' && bars.length > 0,
     stops: (way) => way.some((p, i) => i > 0 && !freeStep(bars, way[i - 1], p)),
     entrance(a, taken) {
-      const from = rules.entry ?? (bars.length === 0 || !sighted ? null : viewerOf(a).eyes[0]?.at);
+      const from = rules.entry ?? ((bars.length === 0 && rules.sight === undefined) || !sighted ? null : viewerOf(a).eyes[0]?.at);
       if (from === null) return 'any';
       if (from === undefined) return null;
       const step = rules.step ?? 1.5;
@@ -313,9 +321,9 @@ export async function openWalls(o: {
           continue;
         }
         if (was !== undefined && was.char === t.char && was.ver === ver) {
-          for (const p of went?.get(t.id) ?? way(t, was.at, at)) if (mark(t.char, seenArea(segs, p, size.w, size.h))) news = true;
+          for (const p of went?.get(t.id) ?? way(t, was.at, at)) if (mark(t.char, seenArea(segs, p, size.w, size.h, range()))) news = true;
         }
-        const area = seenArea(segs, at, size.w, size.h);
+        const area = seenArea(segs, at, size.w, size.h, range());
         if (mark(t.char, area)) news = true;
         eyes.set(t.id, { char: t.char, owner: c.owner, at, ver, area, front: facing(segs, at[0], at[1]) });
       }
@@ -339,7 +347,7 @@ export async function openWalls(o: {
         // a drag asks of every frame's point
         if (v.asked.size >= 2_000) v.asked.clear();
         const body = near(key, p[0], p[2]);
-        hidden = !v.eyes.some((e) => seesPast(e.front, body, e.at, p[0], p[2]));
+        hidden = !v.eyes.some((e) => seesPast(e.front, body, e.at, p[0], p[2], range()));
         v.asked.set(key, hidden);
       }
       return hidden;

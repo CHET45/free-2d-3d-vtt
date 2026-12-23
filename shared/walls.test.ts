@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { playersMap, readMap2d } from './map2d.ts';
 import type { MapWall } from './map2d.ts';
 import type { Vec2 } from './model.ts';
-import { beside, bitOf, blocking, clearWay, freeStep, holding, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesBody, uncovered } from './walls.ts';
+import { beside, bitOf, blocking, clearWay, freeStep, holding, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesBody, seesPast, uncovered } from './walls.ts';
 
 /** A map of 20 × 10 m cut in two at x = 10, with a door from z = 4 to 6. */
 const HALVES: MapWall[] = [{ a: [10, 0], b: [10, 4] }, { a: [10, 4], b: [10, 6], door: 'mid' }, { a: [10, 6], b: [10, 10] }];
@@ -98,6 +98,21 @@ test('walls glued along one line leave no gap: a wall a little to the side stays
   }
 });
 
+test('in the dark an eye sees a ring round itself, less what the walls take from it', () => {
+  const far = (area: readonly Vec2[], x: number, z: number) => area.map((p) => Math.hypot(p[0] - x, p[1] - z));
+  const open = seenArea([], [10, 10], 20, 20, 3);
+  assert.ok(far(open, 10, 10).every((r) => r >= 2.999 && r < 3.01), 'a circle, not a hair short');
+  // a wall two metres to the right cuts the ring, one past its edge leaves it
+  const wall = (x: number) => blocking([{ a: [x, 0], b: [x, 20] }], new Set());
+  const cut = seenArea(wall(12), [10, 10], 20, 20, 3);
+  assert.ok(cut.every(([x]) => x <= 12.001) && far(cut, 10, 10).some((r) => r > 2.99));
+  assert.deepEqual(seenArea(wall(14), [10, 10], 20, 20, 3), open);
+  assert.ok(seenArea([], [1, 1], 20, 20, 3).every(([x, z]) => x >= 0 && z >= 0), 'never past the edge of the map');
+  assert.equal(seesPast([], [], [10, 10], 13.2, 10, 3), true, 'a side of the body is near enough');
+  assert.equal(seesPast([], [], [10, 10], 13.5, 10, 3), false);
+  assert.equal(seesPast([], [], [10, 10], 19, 10), true, 'by daylight any far');
+});
+
 test('six hundred walls are looked past in good time', () => {
   const many: MapWall[] = [];
   for (let i = 0; i < 600; i++) many.push({ a: [(i % 30) * 3 + 1, Math.floor(i / 30) * 4 + 1], b: [(i % 30) * 3 + 2.5, Math.floor(i / 30) * 4 + 2] });
@@ -115,11 +130,11 @@ test('map.json reads its walls, says what is wrong with one, and gives players n
   const read = readMap2d({ ...raw, walls: [...HALVES, { a: [0, 0], b: [1, 0], gm: true }] });
   assert.ok(read.ok);
   assert.deepEqual(read.value.walls, [...HALVES, { a: [0, 0], b: [1, 0] }], 'only a door is the GM\'s to open');
-  const more = readMap2d({ ...raw, walls: [{ a: [0, 0], b: [1, 0], low: true }], pass: true, entry: [3, 4] });
+  const more = readMap2d({ ...raw, walls: [{ a: [0, 0], b: [1, 0], low: true }], pass: true, entry: [3, 4], sight: 9 });
   assert.ok(more.ok);
-  assert.deepEqual([more.value.walls, more.value.pass, more.value.entry], [[{ a: [0, 0], b: [1, 0], low: true }], true, [3, 4]]);
+  assert.deepEqual([more.value.walls, more.value.pass, more.value.entry, more.value.sight], [[{ a: [0, 0], b: [1, 0], low: true }], true, [3, 4], 9]);
   for (const m of [read.value, more.value]) assert.deepEqual(playersMap(m), plain.ok && plain.value);
-  for (const [bad, path] of [[{ entry: [1] }, '/entry'], [{ entry: [-1, 2] }, '/entry'], [{ pass: 1 }, '/pass']] as const) {
+  for (const [bad, path] of [[{ entry: [1] }, '/entry'], [{ entry: [-1, 2] }, '/entry'], [{ pass: 1 }, '/pass'], [{ sight: 0 }, '/sight'], [{ sight: '9' }, '/sight']] as const) {
     const r = readMap2d({ ...raw, ...bad });
     assert.equal(r.ok ? null : r.issues[0].path, path);
   }

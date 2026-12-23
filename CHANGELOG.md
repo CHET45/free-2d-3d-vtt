@@ -12,6 +12,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   and the service lines of the journal. So do the starter abilities, the library of things and the three example scenes.
 - A new table begins in the language of the computer it runs on (`VTT_LANG=en` or `ru` says it instead), and the page of the
   game master follows the language of the table until its browser chooses another. A table you already have stays as it is.
+- A 2D map may be dark: “It is dark here” in its settings sets how far a character sees, and whoever stands farther is not
+  sent to the player at all.
 - The server's window speaks the language of the table: the links, what went wrong and what to do about it.
 - An old Node.js is told which version the table needs; before, the start broke with a message about a file extension.
 - The map moves out from under the console also when the page opens with it, as after a new scene.

@@ -33,6 +33,8 @@ initiative** for everyone or **Roll for the others**, then **Next turn**. It sho
 - **Add a place** names a spot. With **For me only** the players never get it.
 - **Draw walls**, **Room**, **Put a door**; **Load walls from a file…** reads a Dungeondraft map. A door may be locked,
   **Only the GM opens it**, or secret: the players see a wall until you open it.
+- **It is dark here** limits how far a character sees, with walls or without. One distance for everybody: no torches and no
+  darkvision of a single character yet.
 - **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
 - **Undo** takes back a step, **Earlier versions** a whole save.
 

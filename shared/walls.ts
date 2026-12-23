@@ -129,12 +129,13 @@ export const beside = (segs: readonly Seg[], x: number, z: number): Seg[] => seg
 
 /**
  * Whether an eye sees a figurine or a thing standing at a point: its middle, or a spot of its body no wall parts from
- * it. `front`: the walls the eye has before it (`facing`), `near`: those `beside` the body.
+ * it. `front`: the walls the eye has before it (`facing`), `near`: those `beside` the body, `range`: how far it sees, metres.
  */
-export function seesPast(front: readonly Seg[], near: readonly Seg[], eye: Vec2, x: number, z: number): boolean {
-  if (clearWay(front, eye[0], eye[1], x, z)) return true;
+export function seesPast(front: readonly Seg[], near: readonly Seg[], eye: Vec2, x: number, z: number, range = Infinity): boolean {
+  const far = (px: number, pz: number): boolean => Math.hypot(px - eye[0], pz - eye[1]) > range;
+  if (!far(x, z) && clearWay(front, eye[0], eye[1], x, z)) return true;
   for (const [dx, dz] of [[BODY, 0], [-BODY, 0], [0, BODY], [0, -BODY]] as const) {
-    if (clearWay(near, x, z, x + dx, z + dz) && clearWay(front, eye[0], eye[1], x + dx, z + dz)) return true;
+    if (!far(x + dx, z + dz) && clearWay(near, x, z, x + dx, z + dz) && clearWay(front, eye[0], eye[1], x + dx, z + dz)) return true;
   }
   return false;
 }
@@ -144,9 +145,10 @@ export const seesBody = (segs: readonly Seg[], eye: Vec2, x: number, z: number):
 
 /**
  * The area an eye sees inside a map of `w` × `h` metres, as a polygon round it: a ray to every end of a wall and just
- * past it on both sides, each cut at the first wall it meets.
+ * past it on both sides, each cut at the first wall it meets. `range`: how far the eye sees, metres; a ring round it
+ * stops the rays as a wall would.
  */
-export function seenArea(segs: readonly Seg[], eye: Vec2, w: number, h: number): Vec2[] {
+export function seenArea(segs: readonly Seg[], eye: Vec2, w: number, h: number, range = Infinity): Vec2[] {
   const [ex, ez] = eye;
   // the edge of the map stops the rays; an eye outside it carries the edge along
   const x0 = Math.min(0, ex - 1);
@@ -156,7 +158,7 @@ export function seenArea(segs: readonly Seg[], eye: Vec2, w: number, h: number):
   const edge: Seg[] = [
     { ax: x0, az: z0, bx: x1, bz: z0 }, { ax: x1, az: z0, bx: x1, bz: z1 }, { ax: x1, az: z1, bx: x0, bz: z1 }, { ax: x0, az: z1, bx: x0, bz: z0 },
   ];
-  const all = [...edge, ...facing(segs, ex, ez)];
+  const all = [...edge, ...ring(eye, range), ...facing(range === Infinity ? segs : segs.filter((s) => gapTo(s, ex, ez) < range), ex, ez)];
   const angles = new Set<number>();
   for (const s of all) for (const [x, z] of [[s.ax, s.az], [s.bx, s.bz]] as const) {
     const a = Math.atan2(z - ez, x - ex);
@@ -191,6 +193,20 @@ export function seenArea(segs: readonly Seg[], eye: Vec2, w: number, h: number):
     if (t < Infinity) pts.push([ex + rx[i] * t, ez + rz[i] * t]);
   });
   return straightened(pts);
+}
+
+/** Sides of the ring a dark place draws round an eye. */
+const RING = 48;
+
+/** Its sides touch the circle from outside, so nothing within the range is cut; none when the eye sees any far. */
+function ring([x, z]: Vec2, range: number): Seg[] {
+  if (range === Infinity) return [];
+  const r = range / Math.cos(Math.PI / RING);
+  const at = (i: number): Vec2 => [x + r * Math.cos((i * 2 * Math.PI) / RING), z + r * Math.sin((i * 2 * Math.PI) / RING)];
+  return Array.from({ length: RING }, (_, i) => {
+    const [a, b] = [at(i), at(i + 1)];
+    return { ax: a[0], az: a[1], bx: b[0], bz: b[1] };
+  });
 }
 
 /** The place of the first number not under `v` in a sorted list. */
