@@ -12,7 +12,8 @@ import type { Issue } from './issue.ts';
 import type { Ability, Id, Look, Vec3 } from './model.ts';
 import type { CastEvent, CastRequest } from './protocol.ts';
 
-export interface GlbCaps { bytes: number; triangles: number; draws: number }
+/** `images`, `pixels`: of the pictures inside, checked where a cap is given (a player's upload). */
+export interface GlbCaps { bytes: number; triangles: number; draws: number; images?: number; pixels?: number }
 /** `msg`: Russian, ready to show. */
 export type GlbVerdict = { ok: true; triangles: number; draws: number } | { ok: false; msg: string };
 

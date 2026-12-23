@@ -18,7 +18,7 @@ import type { CatalogItem } from './objects/traits/jjk/construct.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from './view.ts';
 
 /** Raised whenever a page of the previous version could no longer talk to the server. */
-export const PROTOCOL = 19;
+export const PROTOCOL = 20;
 
 /** What an archive of the workshop would change, before the GM accepts it (server/desk-http.ts). */
 export interface WorkshopLook {
@@ -873,10 +873,11 @@ export interface Snapshot {
   /** Opaque runtime boundary, always supplied by the server; absent only in older in-memory fixtures. */
   worldEpoch?: string;
   /**
-   * This world was begun by the GM (a session started, a return to its start, an earlier arrangement), not by a start of
-   * the server: what a page kept for the world before (moves, hit points, conditions) is not for it.
+   * The mark of the world on this scene, kept over a restart of the server: another one means that the GM began the world
+   * anew (a session started, a return to its start, an earlier arrangement), and what a page kept for the world before
+   * (moves, hit points, conditions) is not for it. '' or absent: never begun anew.
    */
-  begun?: true;
+  world?: string;
   /** Recording controls, GM only. Gameplay state continues to persist while recording is stopped. */
   playSession?: PlaySessionStatus;
   protocol: number;

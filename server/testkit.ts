@@ -7,6 +7,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { crc32 } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { io as connectIo } from 'socket.io-client';
 import type { Socket as ClientSocket } from 'socket.io-client';
@@ -116,13 +117,19 @@ export function writeCampaign(dir: string, o: {
   for (const [rel, data] of Object.entries(o.files ?? {})) put(rel, data);
 }
 
-/** A PNG up to its header chunk, which is all the sniffer reads; `tail` makes two pictures of one size differ. */
+/** A PNG whole by its chunks (the pixels are nothing a browser could draw); `tail` makes two pictures of one size differ. */
 export function pngBytes(w: number, h: number, tail = ''): Buffer {
   const be32 = (n: number) => Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+  const chunk = (type: string, body: Buffer) => {
+    const named = Buffer.concat([Buffer.from(type, 'latin1'), body]);
+    return Buffer.concat([be32(body.length), named, be32(crc32(named))]);
+  };
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    be32(13), Buffer.from('IHDR'), be32(w), be32(h), Buffer.from([8, 6, 0, 0, 0]), be32(0),
-    Buffer.from(tail),
+    chunk('IHDR', Buffer.concat([be32(w), be32(h), Buffer.from([8, 6, 0, 0, 0])])),
+    ...(tail === '' ? [] : [chunk('tEXt', Buffer.from(tail))]),
+    chunk('IDAT', Buffer.from([1])),
+    chunk('IEND', Buffer.alloc(0)),
   ]);
 }
 

@@ -65,8 +65,8 @@ test('what can be given: free player characters first, then the ones others hold
 });
 
 test('a personal link is the players\' site with the key', () => {
-  assert.equal(personalLink('https://x.trycloudflare.com', BAZ), `https://x.trycloudflare.com/?key=${BAZ}`);
-  assert.equal(personalLink('https://table.example/', BAZ), `https://table.example/?key=${BAZ}`);
+  assert.equal(personalLink('https://x.trycloudflare.com', BAZ), `https://x.trycloudflare.com/#key=${BAZ}`);
+  assert.equal(personalLink('https://table.example/', BAZ), `https://table.example/#key=${BAZ}`);
 });
 
 test('every known player has a row, online or not, with the characters he holds', () => {
@@ -130,7 +130,7 @@ test('«Добавить игрока» puts the name on the roster; his row com
   const row = b.rowOf('Radish42');
   assert.ok(row);
   assert.match(text(row), /не на связи персонажа нет/);
-  assert.equal(row.querySelector('.gm-player-link input').value, `/?key=${NEW}`, 'no tunnel: the address of this page');
+  assert.equal(row.querySelector('.gm-player-link input').value, `/#key=${NEW}`, 'no tunnel: the address of this page');
   assert.ok(row.querySelector('.gm-player-give-list'), 'his list opens at once');
   assert.match(text(b.host), /Стол пускает игроков только по личным ссылкам/);
 });
@@ -139,7 +139,7 @@ test('a player of the roster: his link on the players\' site, «Новый кл�
   const b = bench({ players: [{ name: 'Baz', key: BAZ }], link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
   b.socket.answer('players:set', () => ({ ok: true }));
   const row = b.rowOf('Baz');
-  assert.equal(row.querySelector('.gm-player-link input').value, `https://x.trycloudflare.com/?key=${BAZ}`);
+  assert.equal(row.querySelector('.gm-player-link input').value, `https://x.trycloudflare.com/#key=${BAZ}`);
   assert.ok(byText(row, 'button', 'Копировать'));
   const rekey = row.querySelector('.gm-player-rekey');
   click(rekey);
@@ -156,7 +156,7 @@ test('a player of the roster: his link on the players\' site, «Новый кл�
   // a new tunnel moves every link
   b.socket.fire('link', { url: 'https://y.trycloudflare.com', reach: 'web' });
   dom.flush();
-  assert.equal(b.rowOf('Baz').querySelector('.gm-player-link input').value, `https://y.trycloudflare.com/?key=${BAZ}`);
+  assert.equal(b.rowOf('Baz').querySelector('.gm-player-link input').value, `https://y.trycloudflare.com/#key=${BAZ}`);
 });
 
 test('a refusal of the roster is told under the list', async () => {

@@ -18,7 +18,7 @@ export const LIMITS = {
   // JSON sizes of hook-owned values
   lookBytes: 16_000, targetBytes: 4_000, fxBytes: 16_384, aimBytes: 2_000,
   fileBytes: {
-    characters: 1_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 4_000_000, state: 64_000_000,
+    characters: 1_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 8_000_000, state: 64_000_000,
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
     binds: 1_000_000,
     sound: 10_000,
@@ -39,6 +39,10 @@ export const LIMITS = {
   uploadQuota: 60_000_000,
   /** Bytes of all players together per server run: another name is not another quota. */
   uploadQuotaAll: 600_000_000,
+  /** Files per player name per server run, and of all players together: thousands of tiny ones would weigh nothing. */
+  uploadFiles: 200, uploadFilesAll: 1_500,
+  /** Files of the campaign the index can name (`fileBytes.assetIndex`); the last of them are the GM's. */
+  assetFiles: 10_000, assetFilesGm: 2_000,
   assetsDirBytes: 4_000_000_000,
   /** The end of the folder is the GM's: players' uploads stop this far before `assetsDirBytes`. */
   assetsDirGm: 500_000_000,
@@ -46,6 +50,8 @@ export const LIMITS = {
   glbTris: { player: 60_000, gm: 300_000, inbox: 300_000 },
   glbDraws: { player: 24, gm: 64, inbox: 64 },
   glbJsonBytes: 4_000_000,
+  /** The pictures inside a player's model: how many, and the pixels of all of them (three of 4096×4096, or twelve of 2048×2048). */
+  glbImages: 16, glbPixels: 52_000_000,
   // spectators (screens without a name) have a cap of their own, so they can never lock named players out
   sockets: 64, screensPerName: 6, spectators: 8,
   // screens that wait for the GM to let them in under a name (server/name-door.ts), apart from the spectators

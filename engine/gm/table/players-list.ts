@@ -59,9 +59,9 @@ export function giveChoices(name: string, chars: readonly CharView[]): { free: C
   return { free: pcs.filter((c) => c.owner === null), taken: pcs.filter((c) => c.owner !== null) };
 }
 
-/** `<site>/?key=<key>`: the site players use (the tunnel or the public address), else the address of this page. */
+/** `<site>/#key=<key>`: the site players use (the tunnel or the public address), else the address of this page. After `#` no server on the way reads it. */
 export function personalLink(site: string, key: string): string {
-  return `${site.replace(/\/+$/, '')}/?key=${key}`;
+  return `${site.replace(/\/+$/, '')}/#key=${key}`;
 }
 
 const pageOrigin = (): string => {

@@ -12,6 +12,7 @@ import type { Delta, FileProblem, Mark, Notice, Requests, RevealPayload, RosterE
 import type { AbilityGm, CharView } from '../shared/view.ts';
 import { gmOriginOk, RATES } from './session.ts';
 import type { TableServerProbe } from './session.ts';
+import { CONNECTS, MAKES } from './rate.ts';
 import {
   connectClient, fakeClock, GM_COOKIE, makeAbility, makeChar, makeToken, pngBytes, refusal, removeScratch, scratch, startTable, writeCampaign,
 } from './testkit.ts';
@@ -215,6 +216,21 @@ describe('handshake', () => {
       for (let i = 0; i < LIMITS.sockets; i++) await r.player(`Игрок ${i}`);
       assert.equal(await refusal(r.t.url, { role: 'player', name: 'Лишний', protocol: PROTOCOL }), 'full');
       assert.equal((await r.gm()).snapshot.you.role, 'gm');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a page that connects in a loop is told to wait; the GM still gets in, and with time so does the player', async () => {
+    const clock = fakeClock();
+    const r = await room({ clock });
+    try {
+      const ask = { role: 'player', name: 'Петля', protocol: PROTOCOL } as const;
+      for (let i = 0; i < CONNECTS.each.burst; i++) (await r.player('Петля')).close();
+      assert.equal(await refusal(r.t.url, ask), 'busy');
+      assert.equal((await r.gm()).snapshot.you.role, 'gm');
+      clock.advance(5_000);
+      assert.equal((await r.player('Петля')).snapshot.you.role, 'player');
     } finally {
       await r.done();
     }
@@ -1149,6 +1165,44 @@ describe('the campaign folder', () => {
     await new Promise((done) => setTimeout(done, 50));
     assert.equal(fs.existsSync(lock), false);
     await r.done();
+  });
+
+  test('a close that stops waiting still says where the recorded session stands, so the next scene goes on with it', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    const r = await room({ probe: { closing: () => held, closeMs: 100 } });
+    const play = r.t.table.playSession;
+    assert.equal((await play.control({ role: 'gm' }, { action: 'start', rev: play.status().rev })).ok, true);
+    assert.equal(play.leave('harbour', 'Гавань'), true);
+    const awake = setInterval(() => {}, 1_000);
+    await r.t.close();
+    clearInterval(awake);
+    assert.notEqual(play.carried(), null);
+    release();
+    await new Promise((done) => setTimeout(done, 50));
+    await r.done();
+  });
+
+  test('characters made under one name after another run into a pace of all the players; the GM has none', async () => {
+    const r = await room({ clock: fakeClock() });
+    try {
+      const gm = await r.gm();
+      await ask(gm, 'campaign:patch', { policy: { playerCreate: true } });
+      let made = 0;
+      for (let i = 0; i <= MAKES.burst; i++) {
+        const p = await r.player(`Гость ${i}`);
+        const got = await p.request('char:create', { kind: 'pc', name: `Герой ${i}` });
+        if (got.ok) made++;
+        else assert.equal(got.code, 'rate');
+        p.close();
+      }
+      assert.equal(made, MAKES.burst);
+      await ask(gm, 'char:create', { kind: 'npc', name: 'Стражник' });
+    } finally {
+      await r.done();
+    }
   });
 
   test('a request that comes once the close has begun is neither run nor answered, so the next process runs it once', async () => {

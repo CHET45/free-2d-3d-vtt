@@ -17,7 +17,7 @@ interface Shape {
   /** The bytes of the JSON chunk instead of the JSON text of the value. */
   bytes?: Uint8Array;
   /** Bytes of a BIN chunk after the JSON chunk. */
-  bin?: number;
+  bin?: number | Uint8Array;
   magic?: string;
   version?: number;
   /** The length the header claims instead of the real one. */
@@ -28,7 +28,7 @@ interface Shape {
 function glb(json: unknown, o: Shape = {}): Uint8Array {
   const text = o.bytes ?? enc.encode(JSON.stringify(json));
   const jsonLength = pad4(text.length);
-  const bin = o.bin ?? 0;
+  const bin = typeof o.bin === 'number' ? o.bin : o.bin?.length ?? 0;
   const total = 20 + jsonLength + (bin > 0 ? 8 + pad4(bin) : 0);
   const out = new Uint8Array(total);
   const view = new DataView(out.buffer);
@@ -42,6 +42,7 @@ function glb(json: unknown, o: Shape = {}): Uint8Array {
   if (bin > 0) {
     view.setUint32(20 + jsonLength, pad4(bin), true);
     out.set(enc.encode('BIN\u{0}'), 24 + jsonLength);
+    if (typeof o.bin === 'object') out.set(o.bin, 28 + jsonLength);
   }
   return out;
 }
@@ -74,7 +75,7 @@ const oneLine = (text: string) => text.length > 0 && !/[\n\r\u{2028}\u{2029}]/u.
 test('one triangle is readable, and nothing is wrong with it', () => {
   const data = glb(scene());
   assert.deepEqual(describeGlb(data), {
-    readable: true, bytes: data.length, triangles: 1, draws: 1, lines: 0, materials: 0, images: 0, skinned: false, animations: [],
+    readable: true, bytes: data.length, triangles: 1, draws: 1, lines: 0, materials: 0, images: 0, pixels: 0, oddImages: 0, skinned: false, animations: [],
     needsDraco: false, needsMeshopt: false, instanced: false, external: false, unsupported: [],
   });
   assert.equal(glbProblem(describeGlb(data)), null);
@@ -134,6 +135,46 @@ test('a buffer or an image outside the file is refused; data URIs are part of th
   const inside = facts({ buffers: [{ byteLength: 4 }], images: [{ uri: 'data:image/png;base64,AAAA' }, { bufferView: 0, mimeType: 'image/png' }] });
   assert.equal(inside.external, false);
   assert.equal(inside.images, 2);
+});
+
+/** The head of a PNG: all that tells its size. */
+function pngHead(w: number, h: number): Uint8Array {
+  const out = new Uint8Array(24);
+  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const view = new DataView(out.buffer);
+  view.setUint32(8, 13);
+  out.set(enc.encode('IHDR'), 12);
+  view.setUint32(16, w);
+  view.setUint32(20, h);
+  return out;
+}
+
+test('the pictures inside a model are counted with their pixels: a player may not bring many or huge ones', () => {
+  const model = (...sizes: Array<[number, number]>) => {
+    const heads = sizes.map(([w, h]) => pngHead(w, h));
+    const bin = new Uint8Array(heads.length * 24);
+    heads.forEach((b, i) => bin.set(b, i * 24));
+    return glb(scene({
+      images: heads.map((_, i) => ({ bufferView: i, mimeType: 'image/png' })),
+      bufferViews: heads.map((_, i) => ({ buffer: 0, byteOffset: i * 24, byteLength: 24 })),
+    }), { bin });
+  };
+  const two = describeGlb(model([2048, 2048], [1024, 512]));
+  assert.deepEqual([two.images, two.pixels, two.oddImages], [2, 2048 * 2048 + 1024 * 512, 0]);
+  assert.equal(glbProblem(two, GLB_PLAYER), null);
+  const huge = describeGlb(model([16_384, 16_384]));
+  assert.match(glbProblem(huge, GLB_PLAYER) ?? '', /^Слишком большие текстуры: 269 млн точек/);
+  assert.equal(glbProblem(huge), null, 'the game master may');
+  const many = describeGlb(model(...Array.from({ length: LIMITS.glbImages + 1 }, (): [number, number] => [8, 8])));
+  assert.match(glbProblem(many, GLB_PLAYER) ?? '', /^Слишком много текстур: 17/);
+  const inText = Buffer.from(pngHead(64, 32)).toString('base64');
+  assert.equal(facts({ images: [{ uri: `data:image/png;base64,${inText}` }] }).pixels, 64 * 32);
+  // a kind a browser may know and this check does not, a view past the end, base64 that is none
+  for (const images of [[{ bufferView: 5 }], [{ uri: 'data:image/avif;base64,AAAA' }], [{ uri: 'data:image/png;base64,***' }], [null]]) {
+    const odd = facts({ images });
+    assert.equal(odd.oddImages, 1, JSON.stringify(images));
+    assert.match(glbProblem(odd, GLB_PLAYER) ?? '', /Текстура модели не читается/);
+  }
 });
 
 test('textures that must be KTX2 are refused with their own reason', () => {
@@ -369,7 +410,7 @@ test('the assembled hook judges a model with the caps of the uploader', () => {
 });
 
 test('what any table draws and what a player may upload come from the limits', () => {
-  assert.deepEqual(GLB_PLAYER, { bytes: LIMITS.upload.player.model, triangles: LIMITS.glbTris.player, draws: LIMITS.glbDraws.player });
+  assert.deepEqual(GLB_PLAYER, { bytes: LIMITS.upload.player.model, triangles: LIMITS.glbTris.player, draws: LIMITS.glbDraws.player, images: LIMITS.glbImages, pixels: LIMITS.glbPixels });
   assert.deepEqual(GLB_RENDER, { bytes: 32_000_000, triangles: 300_000, draws: 64 });
   for (const role of ['player', 'gm', 'inbox'] as const) {
     assert.ok(GLB_RENDER.bytes >= LIMITS.upload[role].model, role);

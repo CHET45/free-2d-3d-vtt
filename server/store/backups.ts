@@ -69,6 +69,19 @@ function timeOf(stamp: string): number {
 
 const byAge = (a: Copy, b: Copy) => (a.stamp === b.stamp ? a.n - b.n : a.stamp < b.stamp ? -1 : 1);
 
+/** A copy this far ahead of the clock was made before the clock was set back, not a moment ago. */
+const AHEAD_MS = 60_000;
+
+/**
+ * Oldest first, as the copies were made: ones from the future (the clock was set back since) are older than any made by
+ * the clock as it goes now. By the names alone every new copy would be the oldest, the first to be pruned.
+ */
+function asMade(copies: Copy[], now: number): Copy[] {
+  const line = stampOf(now + AHEAD_MS);
+  const ahead = copies.filter((c) => c.stamp > line);
+  return ahead.length === 0 ? copies : [...ahead, ...copies.filter((c) => c.stamp <= line)];
+}
+
 async function copiesIn(folder: string): Promise<Copy[]> {
   let names: string[];
   try {
@@ -143,16 +156,17 @@ export function openBackups(dir: string, clock: () => number): Backups {
   async function newestTimed(folder: string): Promise<number | null> {
     const known = lastTimed.get(folder);
     if (known !== undefined) return known;
-    const timed = (await copiesIn(folder)).filter((c) => c.reason === null);
+    const timed = asMade(await copiesIn(folder), clock()).filter((c) => c.reason === null);
     if (timed.length === 0) return null;
     const at = timeOf(timed[timed.length - 1].stamp);
     lastTimed.set(folder, at);
     return at;
   }
 
-  async function prune(folder: string): Promise<void> {
+  /** `made`: the copies just written, which stay whatever the clock says. */
+  async function prune(folder: string, made: ReadonlySet<string>): Promise<void> {
     const groups = new Map<string | null, Copy[]>();
-    for (const copy of await copiesIn(folder)) {
+    for (const copy of asMade(await copiesIn(folder), clock())) {
       const group = groups.get(copy.reason);
       if (group) group.push(copy);
       else groups.set(copy.reason, [copy]);
@@ -160,7 +174,7 @@ export function openBackups(dir: string, clock: () => number): Backups {
     const extra: Copy[] = [];
     for (const [reason, group] of groups) {
       const keep = reason === null ? KEEP_TIMED : KEEP_OF[reason] ?? KEEP_PER_REASON;
-      extra.push(...group.slice(0, Math.max(0, group.length - keep)));
+      extra.push(...group.slice(0, Math.max(0, group.length - keep)).filter((c) => !made.has(c.name)));
     }
     await Promise.all(extra.map((copy) => rm(path.join(folder, copy.name), { force: true }).catch(() => {})));
   }
@@ -178,13 +192,14 @@ export function openBackups(dir: string, clock: () => number): Backups {
       await mkdir(folder, { recursive: true });
       const stamp = stampOf(now);
       const file = await writeCopy(folder, stamp, reason ?? null, bytes);
+      const made = new Set([path.basename(file)]);
       if (reason === undefined) {
         lastTimed.set(folder, now);
         // an evening rotates the twelve timed copies away; one a day keeps the weeks before it
         const day = stamp.slice(0, 8);
-        if (!(await copiesIn(folder)).some((c) => c.reason === 'daily' && c.stamp.startsWith(day))) await writeCopy(folder, stamp, 'daily', bytes);
+        if (!(await copiesIn(folder)).some((c) => c.reason === 'daily' && c.stamp.startsWith(day))) made.add(path.basename(await writeCopy(folder, stamp, 'daily', bytes)));
       }
-      await prune(folder);
+      await prune(folder, made);
       return file;
     },
 
@@ -219,7 +234,7 @@ export function openBackups(dir: string, clock: () => number): Backups {
     async copies(collection, id, reason) {
       const folder = folderOf(collection, id);
       const out: Array<{ at: number; reason: string | null; bytes: Buffer }> = [];
-      for (const copy of (await copiesIn(folder)).reverse()) {
+      for (const copy of asMade(await copiesIn(folder), clock()).reverse()) {
         if (typeof reason === 'function' ? !reason(copy.reason) : copy.reason !== reason) continue;
         const bytes = await readFile(path.join(folder, copy.name)).catch(() => null);
         if (bytes) out.push({ at: timeOf(copy.stamp), reason: copy.reason, bytes });
@@ -229,7 +244,7 @@ export function openBackups(dir: string, clock: () => number): Backups {
 
     async newestValid(collection, id, parse) {
       const folder = folderOf(collection, id);
-      const copies = await copiesIn(folder);
+      const copies = asMade(await copiesIn(folder), clock());
       for (let i = copies.length - 1; i >= 0; i--) {
         if (!fallsBack(copies[i].reason)) continue;
         try {

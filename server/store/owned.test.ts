@@ -223,6 +223,32 @@ test('flushSync writes the newest value before it returns, and the pending sets 
   assert.equal(r.prints(), 2);
 });
 
+test('flushSync while the system is moving an older file into place: the newest value is what stays', async () => {
+  for (let round = 0; round < 10; round++) {
+    const r = room({ minGapMs: 0 });
+    let armed = false;
+    let seen = '';
+    const fault = (s: 'temp' | 'guard' | 'rename') => {
+      if (!armed || s !== 'rename') return;
+      armed = false;
+      // right after the rename was handed to the system
+      process.nextTick(() => {
+        void file.set(table(3));
+        file.flushSync();
+        seen = r.text();
+      });
+    };
+    const { file } = await r.open({ fault });
+    await file.set(table(1));
+    armed = true;
+    await file.set(table(2));
+    await file.flush();
+    assert.equal(seen, printTable(table(3)), 'at once');
+    assert.equal(r.text(), printTable(table(3)), 'and after everything settled');
+    assert.deepEqual(r.notices, []);
+  }
+});
+
 test('flushSync writes a value whose own write is still on its way, and that write changes nothing after it', async () => {
   for (const step of ['temp', 'guard', 'rename'] as const) {
     const r = room();

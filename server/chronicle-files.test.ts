@@ -24,9 +24,9 @@ function folder(): string {
   return dir;
 }
 
-test('the sessions of the folder, newest first, each with its parts, scenes, counts and whether it ended in order', () => {
+test('the sessions of the folder, newest first, each with its parts, scenes, counts and whether it ended in order', async () => {
   const dir = folder();
-  const list = listSessions(dir);
+  const list = await listSessions(dir);
   assert.deepEqual(list.map((s) => s.session), ['2026-11-21-1', '2026-11-20-1']);
   const two = list[1];
   assert.deepEqual(two.files, ['2026-11-20-1.jsonl', '2026-11-20-2.jsonl']);
@@ -41,19 +41,37 @@ test('the sessions of the folder, newest first, each with its parts, scenes, cou
   assert.equal(list[0].lines, 1, 'the torn line is not counted');
 });
 
-test('a session reads as the lines of all its parts in order; names that are not a session read as nothing', () => {
+test('a session reads as the lines of all its parts in order; names that are not a session read as nothing', async () => {
   const dir = folder();
-  const read = readSession(dir, '2026-11-20-1');
+  const read = await readSession(dir, '2026-11-20-1');
   assert.ok(read);
   assert.deepEqual(read.lines.map((l) => l.n), [1, 2, 3, 4, 1, 6, 7]);
   assert.equal(read.torn, false);
-  assert.equal(readSession(dir, '2026-11-21-1')?.torn, true);
-  assert.equal(readSession(dir, '2026-11-30-1'), null);
-  assert.equal(readSession(dir, '../secret'), null);
+  assert.equal((await readSession(dir, '2026-11-21-1'))?.torn, true);
+  assert.equal(await readSession(dir, '2026-11-30-1'), null);
+  assert.equal(await readSession(dir, '../secret'), null);
   assert.equal(SESSION_RE.test('2026-11-20-1'), true);
   assert.equal(SESSION_RE.test('2026-11-20-1/../x'), false);
 });
 
-test('a folder that does not exist has no sessions', () => {
-  assert.deepEqual(listSessions(path.join(scratch('chronicle-none'), 'chronicle')), []);
+test('a folder that does not exist has no sessions', async () => {
+  assert.deepEqual(await listSessions(path.join(scratch('chronicle-none'), 'chronicle')), []);
+});
+
+test('a file read once is not read again while it stays as it was, and is read again when it grows', async () => {
+  const dir = folder();
+  const file = path.join(dir, '2026-11-21-1.jsonl');
+  const mtime = new Date('2026-11-21T20:00:00Z');
+  fs.utimesSync(file, mtime, mtime);
+  await listSessions(dir);
+  const size = fs.statSync(file).size;
+  // other bytes of the same length and time: only what was kept answers
+  fs.writeFileSync(file, 'x'.repeat(size));
+  fs.utimesSync(file, mtime, mtime);
+  assert.equal((await listSessions(dir)).length, 2);
+  fs.writeFileSync(file, head('2026-11-21-1', 1) + line({ n: 2, at: 1500, kind: 'cast', who: 'gm' }));
+  const again = (await listSessions(dir)).find((s) => s.session === '2026-11-21-1');
+  assert.equal(again?.casts, 1);
+  fs.rmSync(file);
+  assert.deepEqual((await listSessions(dir)).map((s) => s.session), ['2026-11-20-1']);
 });

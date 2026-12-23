@@ -9,7 +9,8 @@ import { LIMITS } from '../../shared/limits.ts';
 import { SCHEMA } from '../../shared/migrate.ts';
 import type { Collection, Id } from '../../shared/model.ts';
 import type { FileProblem, Notice } from '../../shared/protocol.ts';
-import { DELAYS_MS, readCapped, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
+import { DELAYS_MS, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './atomic.ts';
+import type { Flight } from './atomic.ts';
 import { COPY_MAX_BYTES, parseStored } from './collection.ts';
 import type { StoreEnv, StoreProbe } from './collection.ts';
 
@@ -254,6 +255,8 @@ export async function openOwned<T>(
   let writing: string | null = null;
   /** Hash of the bytes flushSync put in place while a write was on its way: the server's own, never an outside edit. */
   let flushedMidWrite: string | null = null;
+  /** The replace on its way, for flushSync to outwait and to stop. */
+  let flight: Flight | null = null;
   let waiters: Array<() => void> = [];
   /** The value flushSync last kept as .pending, so that a second exit path does not copy it again. */
   let pendingKept: T | null = null;
@@ -346,7 +349,9 @@ export async function openOwned<T>(
     let foreign = false;
     for (let round = 0; round < 3; round++) {
       writing = sha256(bytes);
+      flight = { moving: null, stopped: false };
       const r = await replaceGuarded(spec.file, bytes, expect, {
+        flight,
         tmpDir: env.tmpDir,
         delaysMs: probe.delaysMs,
         fault: probe.fault,
@@ -361,13 +366,21 @@ export async function openOwned<T>(
         },
       });
       writing = null;
+      flight = null;
       if (r.state === 'written') {
         onWritten(r.tag);
         if (flushedMidWrite !== null) {
-          // flushSync wrote a newer value before this older one landed over it: write the newest again
+          const newest = flushedMidWrite;
           flushedMidWrite = null;
-          dirty = true;
-          want(0);
+          const now = await readCapped(spec.file, COPY_MAX_BYTES);
+          if (now.state === 'ok' && now.tag === newest) {
+            // flushSync wrote its newer value after this one: the newest is in place
+            onWritten(newest);
+          } else {
+            // this older one landed over it: write the newest again
+            dirty = true;
+            want(0);
+          }
         }
         if (foreign) reportOutside();
         return true;
@@ -450,6 +463,7 @@ export async function openOwned<T>(
       if (!dirty && running === null) return;
       try {
         const bytes = Buffer.from(spec.print(value), 'utf8');
+        if (flight !== null) settleFlight(flight);
         let state = replaceGuardedSync(spec.file, bytes, diskTag, env.tmpDir);
         // a write that was on its way may have landed already: its bytes are the server's own
         if (state === 'changed' && writing !== null) state = replaceGuardedSync(spec.file, bytes, writing, env.tmpDir);
@@ -468,6 +482,7 @@ export async function openOwned<T>(
         }
         onWritten(sha256(bytes));
         if (writing !== null) flushedMidWrite = sha256(bytes);
+        if (flight !== null) flight.stopped = true;
         dirty = false;
         release();
       } catch (e) {

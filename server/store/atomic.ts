@@ -18,7 +18,16 @@ export type ReadResult =
   | { state: 'too-big'; size: number }
   | { state: 'busy'; error: string };
 
+/** A replace on its way, for the last write of a process that is exiting (`settleFlight`). */
+export interface Flight {
+  /** The temp file whose rename is with the system right now; null at any other moment. */
+  moving: string | null;
+  /** Newer bytes are in place: the replace goes no further than the step it is at. */
+  stopped: boolean;
+}
+
 export interface ReplaceOptions {
+  flight?: Flight;
   /** Outside the polled folders. On another drive or volume than the target the temp file is written beside the target. */
   tmpDir: string;
   /** The bytes about to be replaced (for backups); null when the file is new. */
@@ -259,9 +268,14 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
 
     const move = () => patiently(async () => {
       o.fault?.('guard');
-      if (tagOrNull(await currentBytes(file)) !== expect) return false;
+      if (tagOrNull(await currentBytes(file)) !== expect || o.flight?.stopped) return false;
       o.fault?.('rename');
-      await moveInto(temp.tmp, file);
+      if (o.flight) o.flight.moving = temp.tmp;
+      try {
+        await moveInto(temp.tmp, file);
+      } finally {
+        if (o.flight) o.flight.moving = null;
+      }
       return true;
     });
     const moved = await move().catch(async (e: unknown) => {
@@ -325,6 +339,14 @@ export async function removeGuarded(file: string, expect: string, o: RemoveOptio
 /** Blocks the thread: only for the last writes of a process that is exiting. */
 function pause(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Waits, at most a third of a second, until a rename already given to the system is done: started after the check of
+ * the bytes, it could otherwise put an older state over the last one a process writes before it exits.
+ */
+export function settleFlight(flight: Flight): void {
+  for (let i = 0; i < 60 && flight.moving !== null && fs.existsSync(flight.moving); i++) pause(5);
 }
 
 /** The same guard without backups and with three short retries, for the moment the process exits. */

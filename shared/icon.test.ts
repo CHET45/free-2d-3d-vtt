@@ -12,6 +12,10 @@ test('a plain emblem of shapes and gradients is accepted', () => {
   assert.equal(emblemIssue(`<polygon points="1,2 3,4 5,6" fill="#fff" opacity=".5"/>`), null);
 });
 
+test('colours, transforms and a gradient of its own may stand with brackets', () => {
+  assert.equal(emblemIssue(`<g transform='translate(2 3) rotate(45) scale(1.5)'><circle cx='1' cy='1' r='1' fill='rgba(1,2,3,.5)' stroke='hsl(10 20% 30%)'/></g>`), null);
+});
+
 test('an emblem that could run, fetch or break the picture is refused', () => {
   for (const bad of [
     '<script>alert(1)</script>',
@@ -21,6 +25,9 @@ test('an emblem that could run, fetch or break the picture is refused', () => {
     `<foreignObject><div/></foreignObject>`,
     `<circle cx='1' cy='1' r='1' fill='url(http://x/y)'/>`,
     `<circle cx='1' cy='1' r='1' style='fill:red'/>`,
+    `<circle cx='1' cy='1' r='1' fill='u\\72l(http://x/y)'/>`,
+    `<circle cx='1' cy='1' r='1' fill='image-set("http://x/y" 1x)'/>`,
+    `<circle cx='1' cy='1' r='1' fill='var(--x)'/>`,
     `<g><circle cx='1' cy='1' r='1'/>`,
     `<circle cx='1' cy='1' r='1'></g>`,
     `text <circle cx='1' cy='1' r='1'/>`,

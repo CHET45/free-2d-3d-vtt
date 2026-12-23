@@ -370,6 +370,21 @@ test('a full table is said so, and the page tries again by itself', async () => 
   }
 });
 
+test('a server that lets no more connections in for now is asked again by the page itself', async () => {
+  returning();
+  await openPage();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const before = socket.connects;
+    socket.fire('connect_error', new Error('busy'));
+    assert.equal(text(statusOf()), 'Слишком много подключений — пробую снова…');
+    mock.timers.tick(5_000);
+    assert.equal(socket.connects, before + 1);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('a page the server refuses for another protocol says it is stale and stops trying, even after a full table', async () => {
   returning();
   await openPage();
@@ -588,7 +603,7 @@ function at(href) {
 
 test('a personal link: no name is asked, the key is kept, taken off the address bar and sent in every handshake', async (t) => {
   t.after(() => delete location.href);
-  const rewrites = at(`http://localhost:3143/?key=${KEY}`);
+  const rewrites = at(`http://localhost:3143/#key=${KEY}`);
   await openPage();
   await settle();
   assert.equal(document.querySelector('.net-join[data-modal]'), null, 'no name dialog');
@@ -611,7 +626,7 @@ test('a page opened later without the key in the address uses the kept one', asy
 
 test('a key the table refuses: the page says a personal link is needed and does not try again', async (t) => {
   t.after(() => delete location.href);
-  at(`http://localhost:3143/?key=${KEY}`);
+  at(`http://localhost:3143/#key=${KEY}`);
   await openPage();
   await settle();
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -634,7 +649,7 @@ test('a key the table refuses: the page says a personal link is needed and does 
 
 test('a page cut off for its old key says so and stays off', async (t) => {
   t.after(() => delete location.href);
-  at(`http://localhost:3143/?key=${KEY}`);
+  at(`http://localhost:3143/#key=${KEY}`);
   await openPage();
   await settle();
   mock.timers.enable({ apis: ['setTimeout'] });

@@ -17,6 +17,16 @@ test('the key of a link is kept and taken off the address, the rest of the addre
   assert.deepEqual(takeKey(`http://localhost:3143/?debug&key=${KEY}#top`, memory()), { key: KEY, address: '/?debug=#top' });
 });
 
+test('the key after # is kept and taken off; the rest of the address stays, and it comes before one in the query', () => {
+  const store = memory();
+  assert.deepEqual(takeKey(`https://x.trycloudflare.com/#key=${KEY}`, store), { key: KEY, address: '/' });
+  assert.equal(store.m.get(KEY_STORE), KEY);
+  assert.deepEqual(takeKey(`http://localhost:3143/?debug=1#key=${KEY}`, memory()), { key: KEY, address: '/?debug=1' });
+  assert.deepEqual(takeKey(`https://x/?key=${OTHER}#key=${KEY}`, memory()), { key: KEY, address: '/' });
+  assert.deepEqual(takeKey('https://x/#key=short', memory({ [KEY_STORE]: KEY })), { key: KEY, address: '/' });
+  assert.deepEqual(takeKey('https://x/#top', memory()), { key: null, address: null });
+});
+
 test('without a key in the address the kept one is used and the address is left alone; a new link replaces the kept key', () => {
   const store = memory({ [KEY_STORE]: KEY });
   assert.deepEqual(takeKey('https://x.trycloudflare.com/', store), { key: KEY, address: null });

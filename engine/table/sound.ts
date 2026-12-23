@@ -75,6 +75,8 @@ export function mountSound(ctx: Pick<TableHost, 'state' | 'onToggle'>, wire: Pic
       let step = 0;
       const steps = Math.max(1, Math.round(ms / STEP_MS));
       fading = setInterval(() => {
+        // a timer cleared from inside itself may still tick once more: the volume stays where it was led
+        if (step >= steps) return;
         step++;
         if (el) el.volume = Math.min(1, Math.max(0, from + (to - from) * (step / steps)));
         if (step < steps) return;

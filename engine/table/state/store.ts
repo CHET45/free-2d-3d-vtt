@@ -532,8 +532,8 @@ export function createStore(deps: StoreDeps): TableStore {
   /** What the server last said of this page at the door of a name. */
   let atDoor: AtDoor | null = null;
 
-  /** The world this page's edits were made in (`Snapshot.worldEpoch`). */
-  let world: string | undefined;
+  /** The scene and the world on it this page's edits were made in (`Snapshot.world`). */
+  let world: { scene: string; mark: string } | undefined;
 
   /** The GM began the world anew: what was done to the one before, and has not reached the server, is not for this one. */
   function beginAnew(): void {
@@ -556,8 +556,9 @@ export function createStore(deps: StoreDeps): TableStore {
     atDoor = s.waiting ?? null;
     if (another) forget();
     known = true;
-    if (world !== undefined && s.worldEpoch !== world && s.begun === true) beginAnew();
-    world = s.worldEpoch;
+    const mark = s.world ?? '';
+    if (world !== undefined && world.scene === s.scene && world.mark !== mark) beginAnew();
+    world = { scene: s.scene, mark };
     for (const w of waiting.values()) w.commit = false;
     for (const t of s.table.tokens) {
       if (held.has(t.id)) missed.set(t.id, told(t));

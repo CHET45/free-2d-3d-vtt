@@ -242,6 +242,6 @@ test('no other site may show a page of the table in a frame', async () => {
     const res = await fetch(base + path, { headers });
     assert.equal(res.status, 200, path);
     assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
-    assert.equal(res.headers.get('content-security-policy'), "frame-ancestors 'self'");
+    assert.match(res.headers.get('content-security-policy'), /^script-src 'self' [^;]*;.*frame-ancestors 'self'$/);
   }
 });

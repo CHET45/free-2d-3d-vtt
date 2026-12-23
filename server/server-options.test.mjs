@@ -73,6 +73,10 @@ test('the server sets the Secure flag on the GM cookie exactly when its public s
         const key = readFileSync(${JSON.stringify(join(ROOT, 'server', '.gm-key'))}, 'utf8').trim();
         const r = await fetch('http://127.0.0.1:' + s.port + '/gm/?key=' + encodeURIComponent(key), { redirect: 'manual' });
         out[name] = r.headers.get('set-cookie');
+        if (name === 'none') {
+          const t = await fetch('http://127.0.0.1:' + s.port + '/gm/?key=' + encodeURIComponent(key), { redirect: 'manual', headers: { 'x-forwarded-proto': 'https' } });
+          out.tunnel = t.headers.get('set-cookie');
+        }
         await s.close();
       }
       console.log('COOKIES=' + JSON.stringify(out));
@@ -86,6 +90,7 @@ test('the server sets the Secure flag on the GM cookie exactly when its public s
     assert.doesNotMatch(cookies.none, /Secure/);
     assert.doesNotMatch(cookies.http, /Secure/);
     assert.match(cookies.https, /; Secure$/);
+    assert.match(cookies.tunnel, /; Secure$/, 'a tunnel says the browser is on https');
   } finally {
     rmSync(dist, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });

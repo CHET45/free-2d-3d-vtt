@@ -24,6 +24,7 @@ import { runtimeWrite } from '../shared/epoch.ts';
 import { createReaders, readHandshake } from '../shared/validate.ts';
 import { NO_PRINT, openNameBinds, printOf } from './name-binds.ts';
 import type { Print } from './name-binds.ts';
+import { addressOf, createBucket, createConnectRate, MAKES } from './rate.ts';
 import { openSound } from './sound.ts';
 import { createNameDoor } from './name-door.ts';
 import type { Want } from './name-door.ts';
@@ -417,8 +418,6 @@ export async function createTableServer(o: {
 async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () => void): Promise<TableServer> {
   const clock = o.clock ?? Date.now;
   let worldEpoch = newId();
-  /** The GM began the world anew since this server started (a session, a return, an earlier arrangement). */
-  let begun = false;
   let lane: Promise<unknown> = Promise.resolve();
   const queued = (fn: () => unknown | Promise<unknown>) => {
     const next = lane.then(fn);
@@ -808,8 +807,16 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     }
   }
 
+  const connects = createConnectRate(clock);
+  /** Characters of the players: another name is another count of `maxOwned`, so all of them together have a pace. */
+  const makes = createBucket(MAKES, clock);
+
   io.use((socket, next) => {
     const auth = readHandshake(socket.handshake.auth);
+    // the GM is never held back; a player's page that is comes again by itself
+    if (!(auth.role === 'gm' && o.isGmCookie(socket.handshake.headers.cookie)) && !connects.admit(addressOf(socket.handshake.address, socket.handshake.headers))) {
+      return next(new Error('busy'));
+    }
     // a page of another version (an old one from the cache) would send requests of a form this server no longer reads.
     // One that reads the refusal is refused; an older one would hang on «Нет связи» (Socket.IO never retries after a
     // refusal): it joins, the other protocol of its snapshot turns its store stale, and the gate refuses all it sends
@@ -1004,7 +1011,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   /** Before the table is replaced whole: casts, flights and drags of the old one end. */
   const clearRuntime = () => {
     worldEpoch = newId();
-    begun = true;
+    relay.beginWorld(worldEpoch);
     const stopped = casts.stop(null);
     fan.castStop(stopped, true);
     dragFrom.clear();
@@ -1123,7 +1130,15 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       return { ok: true };
     },
     'player:admit': async (_s, req) => (door.answer(req.id, req.ok) ? { ok: true } : { ok: false, code: 'not-found' }),
-    'char:create': (s, req, after) => lockedOut(s) ?? finish(charCreate(w, s.data.actor, req, opEnv), after),
+    'char:create': (s, req, after) => {
+      const locked = lockedOut(s);
+      if (locked) return locked;
+      const player = s.data.actor.role !== 'gm';
+      if (player && !makes.has()) return Promise.resolve({ ok: false, code: 'rate' });
+      const r = charCreate(w, s.data.actor, req, opEnv);
+      if (player && r.ok) makes.take();
+      return finish(r, after);
+    },
     'char:patch': (s, req, after) => finish(charPatch(w, s.data.actor, req, opEnv), after),
     'char:claim': (s, req, after) => lockedOut(s) ?? finish(charClaim(w, s.data.actor, req.id), after),
     'char:release': (s, req, after) => lockedOut(s) ?? finish(charRelease(w, s.data.actor, req.id, opEnv), after),
@@ -1479,7 +1494,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     return {
       ...(gm ? { playSession: play!.status() } : {}),
       worldEpoch,
-      ...(begun ? { begun: true as const } : {}),
+      world: relay.world(),
       protocol: PROTOCOL,
       now: clock(),
       scene: o.scene,
@@ -1664,8 +1679,13 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         })();
         // the campaign folder is let go only once the last writes are done; a close that stops waiting leaves the lock
         // to them (or to closeSync and the end of the process), so another server never takes a folder still written
-        const done = Promise.all([stopped, flushed, fogged]).then(unlock, unlock);
+        let finished = false;
+        const done = Promise.all([stopped, flushed, fogged]).then(unlock, unlock).then(() => (finished = true));
         await Promise.race([done, deadline]);
+        if (finished) return;
+        o.log('Стол закрывается дольше обычного: последние записи на диск ещё идут.');
+        // the recording says where it stands before the next scene starts, whatever the disk is still busy with
+        play?.close();
       })();
       return closing;
     },

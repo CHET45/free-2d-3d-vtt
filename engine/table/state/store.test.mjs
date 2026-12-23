@@ -552,7 +552,7 @@ test('a reconnect with nothing unsent raises no toast', () => {
 /** Аня's page while the link is down: hit points, a line of notes and a drop that never left. */
 function editedOffline(world) {
   const b = bench();
-  b.join(playerSnapshot({ worldEpoch: 'w1' }));
+  b.join(playerSnapshot({ worldEpoch: 'e1', world: 'w1' }));
   b.server.disconnect();
   b.store.patchVitals({ char: 'yuli', token: 't-yuli' }, { vitals: { hp: 3 } });
   b.store.patchChar('yuli', { name: 'Игнатий' });
@@ -564,7 +564,7 @@ function editedOffline(world) {
 }
 
 test('the GM began the world anew while the link was down: moves and hit points of the old one do not rise in it, a name does', () => {
-  const b = editedOffline({ worldEpoch: 'w2', begun: true });
+  const b = editedOffline({ worldEpoch: 'e2', world: 'w2' });
   assert.deepEqual(b.requests().map((r) => [r.event, r.req]), [['char:patch', { id: 'yuli', set: { name: 'Игнатий' } }]]);
   assert.deepEqual(b.store.token('t-yuli').p, [1, 0, 1]);
   assert.equal(b.store.char('yuli').vitals.hp, 31);
@@ -572,8 +572,8 @@ test('the GM began the world anew while the link was down: moves and hit points 
   assert.deepEqual(b.begun, [true], 'and the screen says so, once');
 });
 
-test('the same world, or one a restart of the server renamed, gets everything done offline', () => {
-  for (const world of [{ worldEpoch: 'w1', begun: true }, { worldEpoch: 'w2' }]) {
+test('the same world gets everything done offline, over a restart of the server too', () => {
+  for (const world of [{ worldEpoch: 'e1', world: 'w1' }, { worldEpoch: 'e2', world: 'w1' }]) {
     const b = editedOffline(world);
     assert.equal(b.requests('token:move').length, 1, JSON.stringify(world));
     assert.ok(b.requests('char:patch').some((r) => r.req.set.vitals?.hp === 3), JSON.stringify(world));
@@ -583,8 +583,8 @@ test('the same world, or one a restart of the server renamed, gets everything do
 
 test('a world begun anew with nothing waiting says nothing', () => {
   const b = bench();
-  b.join(playerSnapshot({ worldEpoch: 'w1' }));
-  b.server.send('snapshot', playerSnapshot({ worldEpoch: 'w2', begun: true }));
+  b.join(playerSnapshot({ world: '' }));
+  b.server.send('snapshot', playerSnapshot({ world: 'w2' }));
   assert.deepEqual(b.begun, []);
 });
 

@@ -11,6 +11,7 @@ import type { TestContext } from 'node:test';
 import { PERMISSIVE_HOOKS } from '../shared/hooks.ts';
 import type { GlbCaps, GlbVerdict, SchemaHooks } from '../shared/hooks.ts';
 import { nameKey } from '../shared/ids.ts';
+import { LIMITS } from '../shared/limits.ts';
 import { DEFAULT_SWITCHES, defaultSettings } from '../shared/model.ts';
 import type { AssetKind, AssetMeta, Policy } from '../shared/model.ts';
 import type { Switches } from '../shared/permissions.ts';
@@ -21,6 +22,7 @@ import type { Actor } from '../shared/view.ts';
 import { openAssets, UPLOAD_CAPS } from './assets.ts';
 import type { Assets, AssetsProbe } from './assets.ts';
 import { openBackups } from './store/backups.ts';
+import { pngBytes } from './testkit.ts';
 import type { StoreEnv } from './store/collection.ts';
 
 const ROOT = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'assets-'));
@@ -28,24 +30,14 @@ after(() => fs.rmSync(ROOT, { recursive: true, force: true }));
 
 // ── Bytes ────────────────────────────────────────────────────────────────────
 
-/** A PNG up to its header chunk, which is all the sniffer reads; `tail` makes pictures of one size differ. */
-function png(w: number, h: number, tail = ''): Buffer {
-  const head = Buffer.alloc(33);
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(head, 0);
-  head.writeUInt32BE(13, 8);
-  head.write('IHDR', 12, 'latin1');
-  head.writeUInt32BE(w, 16);
-  head.writeUInt32BE(h, 20);
-  head[24] = 8;
-  head[25] = 6;
-  return Buffer.concat([head, Buffer.from(tail, 'utf8')]);
-}
+const png = pngBytes;
 
 const APP0 = [0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00];
 
 function jpeg(w: number, h: number): Buffer {
   const frame = [0xff, 0xc0, 0x00, 0x11, 0x08, h >> 8, h & 255, w >> 8, w & 255, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01];
-  return Buffer.from([0xff, 0xd8, ...APP0, ...frame, 0xff, 0xd9]);
+  const scan = [0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x12];
+  return Buffer.from([0xff, 0xd8, ...APP0, ...frame, ...scan, 0xff, 0xd9]);
 }
 
 /** Ends before any frame header: nobody can tell its size. */
@@ -88,6 +80,7 @@ const idOf = (bytes: Uint8Array, ext: string) => `${createHash('sha256').update(
 const GM: Actor = { role: 'gm' };
 const ANYA: Actor = { role: 'player', name: 'Аня', key: nameKey('Аня') };
 const KATYA: Actor = { role: 'player', name: 'Катя', key: nameKey('Катя') };
+const YUKI: Actor = { role: 'player', name: 'Юки', key: nameKey('Юки') };
 const SPECTATOR: Actor = { role: 'spectator' };
 
 const switches = (policy: Partial<Policy> = {}): Switches => ({
@@ -351,7 +344,7 @@ describe('tickets', () => {
 
   test('what a player uploaded in this run counts against the quota; the GM has none', async (t) => {
     const b = await bench(t, { probe: { quota: 3000 } });
-    const first = png(10, 10, 'x'.repeat(967));
+    const first = png(10, 10, 'x'.repeat(1000 - png(10, 10, 'x').length + 1));
     assert.equal(first.length, 1000);
     accepted(await upload(b, first, { actor: ANYA }));
     const refused = b.assets.ticket(ANYA, 'image', 2001, SWITCHES);
@@ -374,6 +367,31 @@ describe('tickets', () => {
     const full = await bench(t, { probe: { dirCap: 1000 } });
     refusedWith(await upload(full, png(10, 10, 'x'.repeat(857)), { actor: ANYA }), 507, 'full');
     accepted(await upload(full, png(10, 10, 'x'.repeat(857)), { actor: GM }));
+  });
+
+  test('files are counted too: tiny ones run out for a player, for all of them and, last, for the campaign', async (t) => {
+    const b = await bench(t, { probe: { files: { each: 2, all: 3, campaign: 100 } } });
+    const code = (actor: Actor) => {
+      const r = b.assets.ticket(actor, 'image', 100, SWITCHES);
+      return r.ok ? '' : r.code;
+    };
+    accepted(await upload(b, png(1, 1), { actor: ANYA }));
+    accepted(await upload(b, png(1, 2), { actor: ANYA }));
+    assert.equal(code(ANYA), 'limit');
+    accepted(await upload(b, png(1, 3), { actor: KATYA }));
+    assert.equal(code(KATYA), 'limit', 'all the players together');
+    assert.equal(code(GM), '');
+    const full = await bench(t, { probe: { files: { each: 100, all: 100, campaign: 5 } } });
+    for (let i = 1; i <= 4; i++) accepted(await upload(full, png(2, i)));
+    assert.equal(full.assets.ticket(ANYA, 'image', 100, SWITCHES).ok, false, 'the last places are the GM\'s');
+    accepted(await upload(full, png(2, 5)));
+    const no = full.assets.ticket(GM, 'image', 100, SWITCHES);
+    assert.match(no.ok ? '' : no.msg ?? '', /слишком много файлов/);
+    const inbox = path.join(full.dir, 'inbox', 'late.png');
+    fs.writeFileSync(inbox, png(3, 3));
+    const late = await full.assets.ingest(inbox, { by: 'inbox', name: 'late.png', caps: UPLOAD_CAPS.inbox, move: true });
+    assert.equal(late.ok, false);
+    assert.ok(fs.existsSync(inbox));
   });
 
   test('at most two tickets are open per name at once', async (t) => {
@@ -504,7 +522,7 @@ describe('POST /upload', () => {
     assert.equal(asset.tris, 1234);
     assert.equal(asset.id, idOf(body, 'glb'));
     accepted(await upload(b, glb({ asset: { version: '2.0' }, nodes: [] }), { actor: ANYA, s: MODELS_ON }));
-    assert.deepEqual(calls[1].caps, { bytes: 8_000_000, triangles: 60_000, draws: 24 });
+    assert.deepEqual(calls[1].caps, { bytes: 8_000_000, triangles: 60_000, draws: 24, images: LIMITS.glbImages, pixels: LIMITS.glbPixels });
   });
 
   test('a model the hook refuses is 422 with the hook text; the real hook refuses a model without geometry', async (t) => {
@@ -648,7 +666,6 @@ describe('POST /upload', () => {
 
   test('players never take the last upload slot: the GM can always upload', async (t) => {
     const b = await bench(t);
-    const YUKI: Actor = { role: 'player', name: 'Юки', key: nameKey('Юки') };
     const slow = [ANYA, KATYA].map((actor) => {
       const c = rawClient(b.port);
       c.socket.write(head(ticketFor(b, actor, 'image', 1000), 1000));
@@ -660,6 +677,34 @@ describe('POST /upload', () => {
     accepted(await upload(b, png(7, 7)));
     for (const c of slow) c.socket.destroy();
     await until('every part removed', () => b.files('.runtime/uploads').length === 0);
+  });
+
+  test('two uploads that crawl give a place up to a player who waits; nobody is hurried while nobody waits', async (t) => {
+    const b = await bench(t, { probe: { slowMs: 200 } });
+    const slow = [ANYA, KATYA].map((actor) => {
+      const c = rawClient(b.port);
+      c.socket.write(head(ticketFor(b, actor, 'image', 1000), 1000));
+      c.socket.write(png(10, 10));
+      return c;
+    });
+    await until('two uploads in flight', () => b.files('.runtime/uploads').length === 2);
+    refusedWith(await upload(b, png(5, 5), { actor: YUKI }), 429, 'busy');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(b.files('.runtime/uploads').length, 2);
+    accepted(await upload(b, png(6, 6), { actor: YUKI }));
+    await until('one of them ended', () => b.files('.runtime/uploads').length === 1);
+    for (const c of slow) c.socket.destroy();
+    await until('every part removed', () => b.files('.runtime/uploads').length === 0);
+  });
+
+  test('a player\'s picture has to be there to its end; a header alone is no picture', async (t) => {
+    const b = await bench(t);
+    const whole = png(20, 20);
+    assert.equal(refusedWith(await upload(b, whole.subarray(0, 33), { actor: ANYA }), 422, 'dims'), 'картинка повреждена или обрезана');
+    refusedWith(await upload(b, whole.subarray(0, whole.length - 4), { actor: ANYA }), 422, 'dims');
+    accepted(await upload(b, whole, { actor: ANYA }));
+    // the game master's own files are his to judge: a camera leaves bytes after the picture
+    accepted(await upload(b, Buffer.concat([jpeg(30, 30), Buffer.from('tail')]), { actor: GM }));
   });
 
   test('a 429 reaches a client that sends a large body at once, and the connection stays open', async (t) => {
@@ -1256,7 +1301,7 @@ describe('ingest', () => {
   });
 
   test('UPLOAD_CAPS follow LIMITS for every kind of uploader', () => {
-    assert.deepEqual(UPLOAD_CAPS.player, { image: 4_000_000, model: 8_000_000, sound: 0, side: 2_048, tris: 60_000, draws: 24 });
+    assert.deepEqual(UPLOAD_CAPS.player, { image: 4_000_000, model: 8_000_000, sound: 0, side: 2_048, tris: 60_000, draws: 24, strict: true });
     assert.deepEqual(UPLOAD_CAPS.gm, { image: 12_000_000, model: 24_000_000, sound: 60_000_000, side: 4_096, tris: 300_000, draws: 64 });
     assert.deepEqual(UPLOAD_CAPS.inbox, { image: 24_000_000, model: 32_000_000, sound: 60_000_000, side: 4_096, tris: 300_000, draws: 64 });
   });

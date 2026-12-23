@@ -20,6 +20,13 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - An order of turns by initiative for those who want one («Инструменты» → «Порядок ходов», off by default): portraits under
   the round, a roll of initiative puts its number there by itself. It shows whose turn it is and stops nobody.
 - Music and ambience: the game master uploads tracks and plays them for everyone, each player sets a volume of their own.
+- A personal link carries its key after `#`, so it stays out of the logs of a tunnel or a proxy; the links given before
+  still work.
+- The server stands more: a page that connects in a loop is told to wait, tiny files are counted as well as heavy ones, a
+  player's picture has to be whole and the textures of a player's model have a limit, and a page runs no script but the
+  table's own.
+- A clock set back no longer stops the backups from rotating, a slow change of scene no longer cuts the recording of a
+  session, and the list of recordings no longer holds the table while it is read.
 - Without a terminal the start asks no question and takes the scene played last.
 
 ## 0.1.0

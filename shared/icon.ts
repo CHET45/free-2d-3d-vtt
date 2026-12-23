@@ -38,6 +38,8 @@ const ATTRIBUTES = new Set([
   'stroke-dashoffset', 'stroke-miterlimit', 'stroke-opacity', 'opacity', 'offset', 'stop-color', 'stop-opacity',
   'gradientUnits', 'gradientTransform', 'spreadMethod', 'clip-path', 'clip-rule', 'paint-order',
 ]);
+/** What may stand before a bracket in a value: a gradient of its own, colours, transforms. */
+const FUNCTIONS = new Set(['url', 'rgb', 'rgba', 'hsl', 'hsla', 'translate', 'scale', 'rotate', 'matrix', 'skewx', 'skewy']);
 const TAG = /<(\/?)([A-Za-z]+)((?:\s+[A-Za-z][A-Za-z0-9-]*\s*=\s*(?:'[^'<>]*'|"[^"<>]*"))*)\s*(\/?)>/y;
 const ATTR = /([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:'([^'<>]*)'|"([^"<>]*)")/g;
 const SPACE = /\s*/y;
@@ -72,6 +74,9 @@ export function emblemIssue(svg: string): string | null {
       if (seen.has(key)) return `атрибут ${key} дважды`;
       seen.add(key);
       if (value.includes('&')) return 'знак & нельзя';
+      // a backslash spells a letter by its code: u\72l( is url( to a browser
+      if (value.includes('\\')) return 'знак \\ нельзя';
+      for (const [, name] of value.matchAll(/([A-Za-z-]+)\s*\(/g)) if (!FUNCTIONS.has(name.toLowerCase())) return `${name}() нельзя`;
       if (/url\(/i.test(value) && !/^url\(#[A-Za-z][\w-]*\)$/.test(value.trim())) return 'url() только на свой градиент: url(#имя)';
       if (key === 'id' && value.startsWith('f-')) return 'имена на f- заняты рамкой';
     }

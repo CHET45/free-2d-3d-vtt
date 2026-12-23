@@ -85,21 +85,32 @@ test('a final move repeated under its request id is not made again, and the page
   }
 });
 
-test('the snapshot tells a world the GM began from one a start of the server named', async () => {
+test('the snapshot tells a world the GM began from one a start of the server named, and a restart keeps its mark', async () => {
   const root = scratch('page-begun');
   const dir = path.join(root, 'campaign');
   writeCampaign(dir, { chars: [], table: { scene: 'example', tokens: [] } });
-  const t = await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), clock: fakeClock().now, timers: manualTimers() });
+  const open = () => startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), clock: fakeClock().now, timers: manualTimers() });
+  const t = await open();
+  let begun = '';
   const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
   try {
-    assert.equal(gm.snapshot.begun, undefined);
+    assert.equal(gm.snapshot.world, '');
     assert.ok((await gm.request('session:control', { action: 'start', rev: gm.snapshot.playSession.rev })).ok);
     const later = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
-    assert.equal(later.snapshot.begun, true);
+    assert.notEqual(later.snapshot.world, '');
+    begun = later.snapshot.world;
     assert.notEqual(later.snapshot.worldEpoch, gm.snapshot.worldEpoch);
     later.close();
   } finally {
     gm.close();
     await t.close();
+  }
+  const again = await open();
+  const back = await connectClient(again.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  try {
+    assert.equal(back.snapshot.world, begun, 'the same world after a restart');
+  } finally {
+    back.close();
+    await again.close();
   }
 });

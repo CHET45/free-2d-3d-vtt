@@ -1,6 +1,6 @@
 // What belongs to one world of the table and what outlives it. A session started, a return to its start or an earlier
 // arrangement begins the world anew: moves, hit points and conditions meant for the one before are dropped, by the
-// server (`Snapshot.worldEpoch`) and by a page that kept them while its link was down. Notes, things and definitions stay.
+// server (`Snapshot.world`) and by a page that kept them while its link was down. Notes, things and definitions stay.
 
 import type { CharSet, Requests, SheetOp } from './protocol.ts';
 

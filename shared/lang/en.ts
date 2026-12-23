@@ -26,6 +26,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Щёлкните, чтобы сменить персонажа': 'Click to change character',
   'Щёлкните, чтобы сменить персонажа или имя': 'Click to change character or name',
   'Стол заполнен — пробую снова…': 'The table is full, trying again…',
+  'Слишком много подключений — пробую снова…': 'Too many connections, trying again…',
   'Нужна личная ссылка от ведущего': 'You need a personal link from the GM',
   'Имя открыто на других экранах — нажмите, чтобы вернуться': 'This name is open on other screens. Press to return',
   'Слишком много экранов без имени — нажмите, чтобы вернуться': 'Too many screens without a name. Press to return',

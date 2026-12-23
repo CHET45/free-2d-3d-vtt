@@ -4,7 +4,7 @@
 import { isPlainObject } from './checkers.ts';
 import type { GlbCaps } from './hooks.ts';
 import { LIMITS } from './limits.ts';
-import { glbJsonRange } from './sniff.ts';
+import { glbJsonRange, sniffImage } from './sniff.ts';
 
 export type { GlbCaps } from './hooks.ts';
 
@@ -28,6 +28,8 @@ export const GLB_PLAYER: Readonly<GlbCaps> = Object.freeze({
   bytes: LIMITS.upload.player.model,
   triangles: LIMITS.glbTris.player,
   draws: LIMITS.glbDraws.player,
+  images: LIMITS.glbImages,
+  pixels: LIMITS.glbPixels,
 });
 /** Above these the uploader gets a warning. */
 export const GLB_WARN: Readonly<GlbCaps> = Object.freeze({ bytes: 3_000_000, triangles: 25_000, draws: 8 });
@@ -50,6 +52,10 @@ export interface GlbFacts {
   lines: number;
   materials: number;
   images: number;
+  /** Of the pictures inside, all together, by their headers: what a page has to unpack before it makes them smaller. */
+  pixels: number;
+  /** Pictures inside whose size cannot be told: not PNG, JPEG or WebP, or broken. */
+  oddImages: number;
   skinned: boolean;
   animations: string[];
   needsDraco: boolean;
@@ -76,7 +82,7 @@ type Drawn = Pick<GlbFacts, 'triangles' | 'draws' | 'lines'>;
 
 function blank(bytes: number): GlbFacts {
   return {
-    readable: false, bytes, triangles: 0, draws: 0, lines: 0, materials: 0, images: 0, skinned: false, animations: [],
+    readable: false, bytes, triangles: 0, draws: 0, lines: 0, materials: 0, images: 0, pixels: 0, oddImages: 0, skinned: false, animations: [],
     needsDraco: false, needsMeshopt: false, instanced: false, external: false, unsupported: [],
   };
 }
@@ -178,6 +184,37 @@ function read(json: Record<string, unknown>, f: GlbFacts): void {
   walk(sceneDef.nodes, 0);
 }
 
+/** Pictures looked at one by one; a model with more of them is over any cap by their number. */
+const IMAGES_READ = 64;
+
+/** The bytes of a picture inside the file: a view into the binary chunk, or a `data:` address. */
+function imageBytes(json: Record<string, unknown>, image: unknown, bin: Uint8Array): Uint8Array | null {
+  if (!isPlainObject(image)) return null;
+  if (typeof image.uri === 'string') {
+    const m = /^data:[^,]*;base64,/i.exec(image.uri);
+    return m === null ? null : Uint8Array.from(atob(image.uri.slice(m[0].length)), (c) => c.charCodeAt(0));
+  }
+  const view = item(list(json.bufferViews), image.bufferView);
+  if (!isPlainObject(view) || (view.buffer !== undefined && view.buffer !== 0)) return null;
+  const { byteOffset: from = 0, byteLength: length } = view;
+  return Number.isSafeInteger(from) && Number.isSafeInteger(length) ? bin.subarray(from as number, (from as number) + (length as number)) : null;
+}
+
+function readImages(json: Record<string, unknown>, bin: Uint8Array, f: GlbFacts): void {
+  for (const image of list(json.images).slice(0, IMAGES_READ)) {
+    let size: { w: number; h: number } | null = null;
+    try {
+      const bytes = imageBytes(json, image, bin);
+      const read = bytes === null ? null : sniffImage(bytes, Number.MAX_SAFE_INTEGER);
+      if (read?.ok) size = read.value;
+    } catch {
+      // base64 that is none
+    }
+    if (size === null) f.oddImages++;
+    else f.pixels = capped(f.pixels + size.w * size.h);
+  }
+}
+
 /** Never throws, also on random bytes. The JSON chunk is located with glbJsonRange(head, bytes, LIMITS.glbJsonBytes). */
 export function describeGlb(data: Uint8Array): GlbFacts {
   try {
@@ -187,6 +224,9 @@ export function describeGlb(data: Uint8Array): GlbFacts {
     if (json === null) return blank(data.length);
     const facts = blank(data.length);
     read(json, facts);
+    // the binary chunk follows the JSON one: its length, its kind, then the bytes
+    const bin = range.value.start + range.value.length + 8;
+    readImages(json, data.subarray(Math.min(bin, data.length)), facts);
     facts.readable = true;
     return facts;
   } catch {
@@ -229,6 +269,11 @@ export function glbProblem(f: GlbFacts, caps: GlbCaps = GLB_RENDER): string | nu
   if (f.bytes > caps.bytes) return `Модель слишком большая: ${megabytes(f.bytes, true)} МБ (максимум ${megabytes(caps.bytes)} МБ)`;
   if (f.triangles > caps.triangles) return `Слишком много треугольников: ${grouped(f.triangles)} (максимум ${grouped(caps.triangles)})`;
   if (f.draws > caps.draws) return `Слишком много частей: ${grouped(f.draws)} (максимум ${grouped(caps.draws)})`;
+  if (caps.images !== undefined && f.images > caps.images) return `Слишком много текстур: ${grouped(f.images)} (максимум ${grouped(caps.images)})`;
+  if (caps.pixels !== undefined && f.oddImages > 0) return 'Текстура модели не читается — экспортируйте их в PNG, JPEG или WebP';
+  if (caps.pixels !== undefined && f.pixels > caps.pixels) {
+    return `Слишком большие текстуры: ${grouped(Math.ceil(f.pixels / 1e6))} млн точек (максимум ${grouped(Math.floor(caps.pixels / 1e6))}) — уменьшите их до 2048×2048`;
+  }
   return null;
 }
 

@@ -205,8 +205,14 @@ async function sendPicture(res, file, cache = 'private, max-age=31536000, immuta
   createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
-/** No other site shows a page of the table in a frame, where the clicks on it could be guided. */
-const UNFRAMED = { 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'" };
+/**
+ * No other site shows a page of the table in a frame, where the clicks on it could be guided; and a page runs the scripts
+ * of this server alone, whatever a text on it holds. WebAssembly and blobs are the decoders of the models.
+ */
+const PAGE_HEADERS = {
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Content-Security-Policy': "script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+};
 
 /** Whether an Accept-Encoding takes `name`: named (or `*`) and not with q=0. */
 export function takesEncoding(header, name) {
@@ -253,7 +259,7 @@ async function sendFile(req, res, root, rel, lang = 'ru') {
       'Content-Length': body.length,
       ...(SQUEEZED.has(extname(file).toLowerCase()) ? { Vary: 'Accept-Encoding' } : {}),
       ...(small ? { 'Content-Encoding': small.name } : {}),
-      ...(extname(file).toLowerCase() === '.html' ? UNFRAMED : {}),
+      ...(extname(file).toLowerCase() === '.html' ? PAGE_HEADERS : {}),
     });
     res.end(body);
   } catch {
@@ -440,6 +446,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   }
 
   const site = publicUrl ? publicOrigin(publicUrl) : null;
+  /** The browser is on https: the site is, or the tunnel or a proxy says so. Then a cookie with a key never goes over plain HTTP. */
+  const overHttps = (req) => site?.startsWith('https:') === true || String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https';
   const KEY = loadKey(keyFile);
   const keyBuf = Buffer.from(KEY);
   const keyMatches = (value) => {
@@ -529,14 +537,16 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       console.log(`\nПереход на сцену «${to}»: сохраняю «${scene}»…`);
       setTimeout(() => {
         // a session being recorded goes on in the next scene: its last line here says where the GM went
+        let recorded = false;
         try {
-          table.playSession.leave(to, title);
+          recorded = table.playSession.leave(to, title);
         } catch (e) {
           log.write(`Запись сессии не передана новой сцене: ${e?.message ?? e}`);
         }
         table.close().catch(() => {}).finally(() => {
           // taken after close: the pages that drop on the way out still write into this scene's file
           const carry = table.playSession.carried();
+          if (recorded && !carry) log.write(`Запись сессии на сцене «${to}» сама не продолжится: начните её снова.`);
           process.send({ switchTo: to, carry }, () => process.exit(SWITCH_EXIT));
         });
       }, 100);
@@ -655,7 +665,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if (!byKey && !table?.admits({ passHex: cookieOf(req.headers.cookie, PASS) }) && !keyMatches(cookieKey(req.headers.cookie))) {
         return sendJson(res, 403, { error: 'key' });
       }
-      if (byKey) res.setHeader('Set-Cookie', passCookie(key, site?.startsWith('https:') === true));
+      if (byKey) res.setHeader('Set-Cookie', passCookie(key, overHttps(req)));
       return void map2d.forPlayers().then((page) => {
         if (path === '/scene/map.json') return page ? sendJson(res, 200, page) : notFound(res);
         const file = path.startsWith(PICTURE_PATH) ? map2d.picture(path.slice(PICTURE_PATH.length)) : null;
@@ -701,9 +711,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (path === '/gm/api/chronicle' || path.startsWith('/gm/api/chronicle/')) {
       if (req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
       const dir = join(campaignDir, 'chronicle');
-      if (path === '/gm/api/chronicle') return sendJson(res, 200, { sessions: listSessions(dir) });
-      const read = readSession(dir, path.slice('/gm/api/chronicle/'.length));
-      return read ? sendJson(res, 200, read) : notFound(res);
+      const read = path === '/gm/api/chronicle' ? listSessions(dir).then((sessions) => ({ sessions })) : readSession(dir, path.slice('/gm/api/chronicle/'.length));
+      return void read.then((found) => (found ? sendJson(res, 200, found) : notFound(res))).catch((e) => {
+        log.write(`Записи сессий не прочитаны: ${e?.message ?? e}`);
+        sendJson(res, 500, { error: `Не получилось. ${WHY}` });
+      });
     }
     if (table?.http(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);
@@ -713,7 +725,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       const fromQuery = url.searchParams.get('key');
       if (keyMatches(fromQuery)) {
         res.writeHead(302, {
-          'Set-Cookie': gmCookie(KEY, site?.startsWith('https:') === true),
+          'Set-Cookie': gmCookie(KEY, overHttps(req)),
           Location: '/gm/',
         });
         return res.end();

@@ -22,7 +22,12 @@ import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
 /** What is shown, each with its audience (null: everyone), and the live switches of the scene. */
-export interface RelayState { reveals: Array<RevealPayload & { to: string[] | null }>; settings: Settings }
+export interface RelayState {
+  reveals: Array<RevealPayload & { to: string[] | null }>;
+  settings: Settings;
+  /** The mark of the world the GM began last on this scene (`Snapshot.world`); absent: none was begun anew yet. */
+  world?: string;
+}
 export interface RelayCheckpoint extends RelayState { props: PropPayload[] }
 
 export interface Relay {
@@ -36,6 +41,10 @@ export interface Relay {
   snapshot(a: Actor): { reveals: RevealPayload[]; props: PropPayload[] };
   /** Registers time, mark, reveal, hide, hideAll, anim, prop, propKeys, look and settings on a socket. */
   attach(socket: TableSocket): void;
+  /** The mark of the world the GM began last, '' before the first; kept in the state file over a restart. */
+  world(): string;
+  /** The GM began the world anew: another mark. */
+  beginWorld(mark: string): void;
   shownIds(): string[];
   flush(): Promise<void>;
   flushSync(): void;
@@ -81,7 +90,8 @@ export function parseRelayState(raw: unknown): Result<RelayState> {
     if (typeof v === 'boolean') settings[key] = v;
     else if (v !== undefined) warnings.push({ path: `/settings/${key}`, code: 'type', msg: 'ожидалось true или false: переключатель как по умолчанию', level: 'warn' });
   }
-  return { ok: true, value: { reveals, settings }, warnings };
+  const world = typeof raw.world === 'string' && /^[\w-]{1,64}$/.test(raw.world) ? { world: raw.world } : {};
+  return { ok: true, value: { reveals, settings, ...world }, warnings };
 }
 
 const canSee = (a: Actor, r: { to: string[] | null }) => r.to === null || (a.role === 'player' && r.to.some((n) => nameKey(n) === a.key));
@@ -112,7 +122,7 @@ export async function openRelay(o: {
     id: path.basename(o.stateFile, '.json'),
     backups: false,
     parse: parseRelayState,
-    print: (s) => printJson({ v: SCHEMA.state, reveals: s.reveals, settings: s.settings }, ORDER.state),
+    print: (s) => printJson({ v: SCHEMA.state, reveals: s.reveals, settings: s.settings, world: s.world }, ORDER.state),
     empty: () => ({ reveals: [], settings: { ...DEFAULT_SWITCHES } }),
     minGapMs: 200,
   }, o.env, () => {});
@@ -122,8 +132,10 @@ export async function openRelay(o: {
   const clock = o.env.clock;
   const chronicle = o.chronicle ?? null;
 
+  let world = file.get().world;
+
   const save = () => {
-    void file.set({ reveals: [...reveals.values()], settings: { ...o.getSettings() } });
+    void file.set({ reveals: [...reveals.values()], settings: { ...o.getSettings() }, ...(world === undefined ? {} : { world }) });
   };
   const players = () => [...o.io.of('/').sockets.values()].filter((s) => s.data.actor.role !== 'gm');
 
@@ -262,6 +274,12 @@ export async function openRelay(o: {
         const line = settingsLine(before, o.getSettings());
         if (line) chronicle?.append(line, socket.data.actor);
       });
+    },
+
+    world: () => world ?? '',
+    beginWorld(mark) {
+      world = mark;
+      save();
     },
 
     shownIds: () => [...reveals.keys()],

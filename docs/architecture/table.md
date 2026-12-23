@@ -4,7 +4,7 @@
 
 The table of one page: `state/` (mirror, outbox, optimistic patches, the store, `turn.ts` with the round label and the chips of lasting effects, `lastingChips`; pure)
 
-What a page did while its link was down goes out after the next snapshot, under the request id it had, so the server does it once. A snapshot of another `worldEpoch` with `begun` means the GM began the world anew: `store.ts` drops the waiting moves, hit points and conditions (`shared/epoch.ts` `authoredPart` keeps names, notes and things) and says so with a toast. A new epoch without `begun` is a restart of the server, and everything goes out.
+What a page did while its link was down goes out after the next snapshot, under the request id it had, so the server does it once. A snapshot of the same scene with another `world` (a mark the server keeps in the scene's state file) means the GM began the world anew: `store.ts` drops the waiting moves, hit points and conditions (`shared/epoch.ts` `authoredPart` keeps names, notes and things) and says so with a toast. After a restart of the server the mark is the same, and everything goes out.
 
 - `wire.ts`
 - `table.ts` — composition root; other subsystems plug in through `table.slots`
@@ -26,6 +26,6 @@ What a page did while its link was down goes out after the next snapshot, under 
 
 ## `engine/net/`
 
-The page side of the link: `protocol.ts` (`connect`), `clock.ts` (the page's server clock), `player.ts` (the players' page wiring), `player-key.ts` (`takeKey`: the key of a personal link `/?key=`, kept in localStorage and taken off the address bar), `marks.ts`, `props.ts`, `ui.ts`.
+The page side of the link: `protocol.ts` (`connect`), `clock.ts` (the page's server clock), `player.ts` (the players' page wiring), `player-key.ts` (`takeKey`: the key of a personal link `/#key=`, which stays out of the logs of a tunnel or a proxy, kept in localStorage and taken off the address bar; the older `/?key=` works too), `marks.ts`, `props.ts`, `ui.ts`.
 
 A phone (`awake.ts`, mounted by `player-link.ts`): the screen is kept lit while the page is seen and linked, and a page that comes back to the front asks the server once; no answer in 3 s, and the link is made anew. Rules for a finger stand under `(pointer: coarse)` without a width, since a phone lies on its side too; fields are 16 px there, or Safari zooms the page. What stands at an edge of the screen adds `env(safe-area-inset-…)`.

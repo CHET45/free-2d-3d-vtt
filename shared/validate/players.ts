@@ -11,7 +11,7 @@ import type { Read, Shape } from './common.ts';
 
 const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
 
-/** 22 characters of base64url: what a link carries after `?key=`. */
+/** 22 characters of base64url: what a link carries after `#key=`. */
 export function isPlayerKey(v: unknown): v is string {
   return typeof v === 'string' && KEY_RE.test(v);
 }

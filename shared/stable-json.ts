@@ -132,7 +132,7 @@ export const ORDER: {
     children: { items: { keys: [], each: { keys: ['id', 'kind', 'bytes', 'name', 'by', 'at', 'w', 'h', 'tris'] } } },
   },
   state: {
-    keys: ['v', 'reveals', 'settings'],
+    keys: ['v', 'reveals', 'settings', 'world'],
     children: {
       reveals: { keys: [], each: { keys: ['id', 'title', 'level', 'object', 'view', 'to'] } },
       settings: { keys: ['camLock', 'lockSheets', 'grid'] },

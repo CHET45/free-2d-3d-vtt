@@ -20,6 +20,7 @@ import type { AssetId, AssetKind, AssetMeta } from '../shared/model.ts';
 import { mayUpload } from '../shared/permissions.ts';
 import type { Switches } from '../shared/permissions.ts';
 import type { Ack, FileProblem, Notice } from '../shared/protocol.ts';
+import { completeImageContainer } from '../shared/portable-images.ts';
 import { sniffImage, sniffKind, sniffSound } from '../shared/sniff.ts';
 import { ORDER, printJson } from '../shared/stable-json.ts';
 import { parseAssetIndex } from '../shared/validate.ts';
@@ -30,7 +31,10 @@ import { openOwned } from './store/owned.ts';
 import { pollDir } from './store/poll.ts';
 
 /** What one upload or ingest may be: bytes per kind, the longer side of a picture, triangles and draw calls of a model. */
-export interface UploadCaps { image: number; model: number; sound: number; side: number; tris: number; draws: number }
+export interface UploadCaps { image: number; model: number; sound: number; side: number; tris: number; draws: number;
+  /** A picture must be there to its end, and the pictures inside a model are counted: what strangers send. */
+  strict?: boolean;
+}
 
 function capsOf(role: 'player' | 'gm' | 'inbox'): Readonly<UploadCaps> {
   return Object.freeze({
@@ -40,6 +44,7 @@ function capsOf(role: 'player' | 'gm' | 'inbox'): Readonly<UploadCaps> {
     side: LIMITS.imageSide[role],
     tris: LIMITS.glbTris[role],
     draws: LIMITS.glbDraws[role],
+    ...(role === 'player' ? { strict: true } : {}),
   });
 }
 
@@ -80,6 +85,10 @@ export interface AssetsProbe {
   quota?: number;
   /** LIMITS.uploadQuotaAll when absent. */
   quotaAll?: number;
+  /** Files of one player and of all of them in a run, and files of the campaign. Default from LIMITS. */
+  files?: { each: number; all: number; campaign: number };
+  /** An upload slower than SLOW_BYTES a second gives its place up once it ran this long. Default 20 s. */
+  slowMs?: number;
   /** Called before each write to the part file of an upload; what it throws is taken as the error of the write. */
   fault?(step: 'write'): void;
 }
@@ -108,6 +117,9 @@ const OPEN_TICKETS = 2;
 const IN_FLIGHT = 3;
 const IDLE_MS = 30_000;
 const TOTAL_MS = 300_000;
+/** An upload that keeps a place somebody waits for, and brings less than this a second after its first SLOW_MS, is ended. */
+const SLOW_MS = 20_000;
+const SLOW_BYTES = 4_000;
 /** A file that was not there is not looked for again before this; every request for a random id would cost a stat. */
 const MISS_MS = 5_000;
 const MISSES_KEPT = 1_000;
@@ -124,6 +136,7 @@ const MEDIA_HEADERS: OutgoingHttpHeaders = {
 };
 /** Files the system puts into any folder it shows; they are nobody's upload. */
 const SYSTEM_FILES = new Set(['desktop.ini', 'thumbs.db']);
+const FILES_FULL = 'в кампании слишком много файлов: уберите ненужные в консоли, «Картинки»';
 const NOT_TAKEN = 'это не картинка PNG, JPEG или WebP, не модель GLB и не звук MP3, Ogg или M4A';
 /** What an upload was meant to be, and what came instead. */
 const WANTED: Record<AssetKind, string> = { image: 'картинка PNG, JPEG или WebP', model: 'модель GLB', sound: 'звук MP3, Ogg или M4A' };
@@ -225,11 +238,17 @@ function inspect(bytes: Uint8Array, want: AssetKind | null, caps: UploadCaps, ho
   if (kind === 'image') {
     const r = sniffImage(bytes, caps.side);
     if (!r.ok) return { ok: false, status: 422, code: 'dims', issue: r.issues[0].code, msg: r.issues[0].msg };
+    // a page sends what it encoded itself; a header with nothing behind it is a picture nobody can see
+    if (caps.strict && !completeImageContainer(bytes, r.value.ext)) {
+      return { ok: false, status: 422, code: 'dims', issue: 'format', msg: 'картинка повреждена или обрезана' };
+    }
     return { ok: true, ext, kind, w: r.value.w, h: r.value.h };
   }
   let verdict: GlbVerdict | null = null;
   try {
-    verdict = hooks.glb(bytes, { bytes: caps.model, triangles: caps.tris, draws: caps.draws });
+    verdict = hooks.glb(bytes, {
+      bytes: caps.model, triangles: caps.tris, draws: caps.draws, ...(caps.strict ? { images: LIMITS.glbImages, pixels: LIMITS.glbPixels } : {}),
+    });
   } catch {
     // a hook must never throw; one that does has not judged the model
   }
@@ -310,6 +329,10 @@ export async function openAssets(
   const dirCap = probe.dirCap ?? LIMITS.assetsDirBytes;
   const quota = probe.quota ?? LIMITS.uploadQuota;
   const quotaAll = probe.quotaAll ?? LIMITS.uploadQuotaAll;
+  const slowMs = probe.slowMs ?? SLOW_MS;
+  const files = probe.files ?? { each: LIMITS.uploadFiles, all: LIMITS.uploadFilesAll, campaign: LIMITS.assetFiles };
+  /** Files the index still has a line for: past it a start would find the index too big and lose the names in it. */
+  const roomFor = (role: 'player' | 'gm') => known.size < files.campaign - (role === 'gm' ? 0 : Math.min(LIMITS.assetFilesGm, files.campaign / 5));
   /** Where the folder is full for the players; the rest is the GM's. */
   const playersCap = dirCap - Math.min(LIMITS.assetsDirGm, dirCap / 8);
 
@@ -460,6 +483,9 @@ export async function openAssets(
   const used = new Map<string, number>();
   /** And all the players together. */
   let usedAll = 0;
+  /** The same in files. */
+  const sent = new Map<string, number>();
+  let sentAll = 0;
 
   function ticket(a: Actor, kind: AssetKind, bytes: number, s: Switches): Ack<{ ticket: string; max: number }> {
     const verdict = mayUpload(a, kind, s);
@@ -471,12 +497,13 @@ export async function openAssets(
     if (bytes > max) return { ok: false, code: 'limit', msg: `файл больше ${max} байт` };
     if (role === 'player') {
       const left = Math.min(quota - (used.get(owner) ?? 0), quotaAll - usedAll);
-      if (bytes > left) return { ok: false, code: 'limit', msg: 'объём загрузок на этот вечер исчерпан' };
+      if (bytes > left || (sent.get(owner) ?? 0) >= files.each || sentAll >= files.all) return { ok: false, code: 'limit', msg: 'объём загрузок на этот вечер исчерпан' };
       max = Math.min(max, left);
     }
+    if (!roomFor(role)) return { ok: false, code: 'limit', msg: FILES_FULL };
     const at = env.clock();
     // a started upload spent its ticket but still counts until it ends, so a name cannot hold every slot
-    let open = [...receiving.values()].filter((o) => o === owner).length;
+    let open = [...receiving.values()].filter((r) => r.owner === owner).length;
     for (const [key, t] of tickets) {
       if (t.until <= at) tickets.delete(key);
       else if (t.owner === owner) open++;
@@ -545,8 +572,20 @@ export async function openAssets(
 
   // ── POST /upload ───────────────────────────────────────────────────────────
 
-  /** Uploads in flight, by owner: a player name key or 'gm'. */
-  const receiving = new Map<IncomingMessage, string>();
+  /** An upload in flight. `owner`: a player name key or 'gm'. */
+  interface Receiving { owner: string; since: number; got: number; stop(status: number, code: UploadCode, msg: string): void }
+  const receiving = new Map<IncomingMessage, Receiving>();
+
+  /** Ends the slowest upload of a player that crawls, so that two names sending by the byte cannot keep both places. */
+  function freePlace(): boolean {
+    const rate = (r: Receiving) => r.got / Math.max(1, performance.now() - r.since) * 1000;
+    const slow = [...receiving].filter(([, r]) => r.owner !== 'gm' && performance.now() - r.since >= slowMs && rate(r) < SLOW_BYTES)
+      .sort((a, b) => rate(a[1]) - rate(b[1]))[0];
+    if (slow === undefined) return false;
+    receiving.delete(slow[0]);
+    slow[1].stop(408, 'io', 'файл шёл слишком медленно, а место понадобилось другому: попробуйте ещё раз');
+    return true;
+  }
 
   async function upload(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const t = takeTicket(req.headers['x-ticket']);
@@ -557,20 +596,23 @@ export async function openAssets(
     if (length > t.max) return refuse(res, 413, 'too-big', `файл больше ${t.max} байт`, req);
     // from here on the ticket bounds the body, so a refusal leaves the rest to Node and the client reads the answer
     // one upload per player name, and the last slot is the GM's alone
-    const flying = [...receiving.values()];
-    const full = flying.length >= IN_FLIGHT
-      || (t.owner !== 'gm' && (flying.includes(t.owner) || flying.filter((o) => o !== 'gm').length >= IN_FLIGHT - 1));
-    if (full) return refuse(res, 429, 'busy', 'сервер принимает другие файлы, попробуйте ещё раз');
+    const full = () => {
+      const flying = [...receiving.values()].map((r) => r.owner);
+      return flying.length >= IN_FLIGHT || (t.owner !== 'gm' && flying.filter((o) => o !== 'gm').length >= IN_FLIGHT - 1);
+    };
+    const own = t.owner !== 'gm' && [...receiving.values()].some((r) => r.owner === t.owner);
+    if (own || (full() && !(freePlace() && !full()))) return refuse(res, 429, 'busy', 'сервер принимает другие файлы, попробуйте ещё раз');
     if (dirBytes + length > (t.role === 'gm' ? dirCap : playersCap)) return refuse(res, 507, 'full', 'на сервере кончилось место для файлов');
-    receiving.set(req, t.owner);
+    const mine: Receiving = { owner: t.owner, since: performance.now(), got: 0, stop() {} };
+    receiving.set(req, mine);
     try {
-      await receive(req, res, t, length);
+      await receive(req, res, t, length, mine);
     } finally {
       receiving.delete(req);
     }
   }
 
-  async function receive(req: IncomingMessage, res: ServerResponse, t: Ticket, length: number): Promise<void> {
+  async function receive(req: IncomingMessage, res: ServerResponse, t: Ticket, length: number, state: Receiving): Promise<void> {
     const part = newPart();
     const hash = createHash('sha256');
     let received = 0;
@@ -587,6 +629,7 @@ export async function openAssets(
       stopped = true;
       refuse(res, status, code, msg, req);
     };
+    state.stop = stop;
     const idle = setTimeout(() => stop(408, 'io', 'данные перестали приходить, загрузка прервана'), idleMs);
     const total = setTimeout(() => stop(408, 'io', 'загрузка шла слишком долго и прервана'), totalMs);
     idle.unref();
@@ -607,6 +650,7 @@ export async function openAssets(
       for await (const chunk of req as AsyncIterable<Buffer>) {
         idle.refresh();
         received += chunk.length;
+        state.got = received;
         // the parser ends a body at its declared length; this counter is the guard should it ever not
         if (received > length) {
           stop(413, 'too-big', `файл больше ${t.max} байт`);
@@ -666,6 +710,8 @@ export async function openAssets(
       if (t.role === 'player') {
         used.set(t.owner, (used.get(t.owner) ?? 0) + length);
         usedAll += length;
+        sent.set(t.owner, (sent.get(t.owner) ?? 0) + 1);
+        sentAll++;
       }
       // the index entry may be another uploader's, with the GM's file name: the answer tells only what this upload
       // brought, the same whether or not the file was there
@@ -778,6 +824,7 @@ export async function openAssets(
     if (dirBytes + read.bytes.length > dirCap && !(await isFile(path.join(assetsDir, id)))) {
       return refused('size', 'в папке файлов кампании кончилось место');
     }
+    if (!known.has(id) && !roomFor('gm')) return refused('size', FILES_FULL);
     try {
       if (await placeBytes(read.bytes, id)) dirBytes += read.bytes.length;
     } catch (e) {

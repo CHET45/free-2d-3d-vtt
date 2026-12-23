@@ -67,9 +67,10 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
    * Why the link is down when it is not a plain loss: a full table, the server sent this screen away, or the table
    * admits by personal links and this page has none it knows ('key': no attempt is made again).
    */
-  let held: 'full' | 'screens' | 'watchers' | 'key' | null = null;
+  let held: 'full' | 'busy' | 'screens' | 'watchers' | 'key' | null = null;
   const HELD_TEXT = {
     full: t('Стол заполнен — пробую снова…'),
+    busy: t('Слишком много подключений — пробую снова…'),
     key: t('Нужна личная ссылка от ведущего'),
     screens: t('Имя открыто на других экранах — нажмите, чтобы вернуться'),
     watchers: t('Слишком много экранов без имени — нажмите, чтобы вернуться'),
@@ -98,10 +99,11 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
       held = 'key';
       showKeyNeeded();
     }
-    if (err?.message === 'full') {
-      held = 'full';
+    const again = err?.message;
+    if (again === 'full' || again === 'busy') {
+      held = again;
       setTimeout(() => {
-        if (held === 'full') socket.connect();
+        if (held === again) socket.connect();
       }, 5_000);
     }
     showStatus();
