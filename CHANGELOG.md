@@ -13,6 +13,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - 3D: what carried its shadow along or lost it, marks and “Look here” on a hidden floor, figures on the top steps of a
   stair, and a blurred picture after the browser's zoom changed are put right; three.js is pinned to the version the table is checked with.
 - **Time of day** in the console's section “Scene”: day, dusk or night in 3D for everybody, with the sky to match.
+- A thing with a picture shows it in 3D: a rug, a letter or a lot lies as the picture itself, a crate wears it on top. The
+  game master puts such things on the map from the 3D page as well (“Objects” → “Picture”).
+- Figures in 3D stand in a soft shadow on any graphics setting; before, on “Medium” and below they seemed to hang.
 - A phone in 3D: the panel fits the screen; before, its last buttons, the menu among them, stood outside it.
 
 ## 0.2.0

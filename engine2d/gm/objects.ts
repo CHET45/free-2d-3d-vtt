@@ -9,14 +9,14 @@ import { mountLibrarySection } from '../../engine/gm/objects/library.ts';
 import {
   HINT_EVERY_MS, mountPlaceBar, placeHint, refusalText, storedAngle, TURN, TURN_FINE,
 } from '../../engine/gm/objects/place-core.ts';
+import { pictureRow } from '../../engine/gm/objects/picture-row.ts';
 import type { QuickInit } from '../../engine/gm/objects/quick.ts';
 import { sizable, sizeGesture } from '../../engine/gm/objects/zone-place.ts';
-import { pictureButtons, uploadPicture } from '../../engine/gm/picture-file.ts';
 import { PLACE_OBJECT_MODE } from '../../engine/gm/table/place.ts';
 import type { Table } from '../../engine/table/table.ts';
 import { html, nothing } from 'lit-html';
 import { assetUrl } from '../../shared/ids.ts';
-import type { Id, ObjectPicture, Vec3, ZoneArea } from '../../shared/model.ts';
+import type { Id, Vec3, ZoneArea } from '../../shared/model.ts';
 import type { ObjectInit, ObjectOp } from '../../shared/protocol.ts';
 import type { Tpl } from '../../engine/table/ui/view.ts';
 import type { App2d } from '../app.ts';
@@ -221,22 +221,8 @@ export function gmObjectBlock(table: Table<App2d>, id: Id): Tpl {
         <button class="btn" type="button" title=${t('Повернуть на 45°')} ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { ry: turned(v.ry, -TURN) } })}>↻</button>` : nothing}
       <button class="btn gm-danger" type="button" ?disabled=${off} @click=${() => send({ kind: 'remove', ids: [id] }, t`Удалено: ${v.name}`)}>${t('Убрать')}</button>
     </div>
-    ${v.body.kind === 'shape' ? pictureRow(table, id, v.traits?.picture ?? null, off, send) : nothing}
+    ${v.body.kind === 'shape' ? pictureRow(table, v.traits?.picture ?? null, off, (picture) => send({ kind: 'patch', id, set: { traits: { picture } } })) : nothing}
   </div>`;
-}
-
-/** «Картинка» of a thing: what it looks like from above in place of its colours, and whether its card shows it large. */
-function pictureRow(table: Table<App2d>, id: Id, now: ObjectPicture | null, off: boolean, send: (op: ObjectOp, done?: string) => void): Tpl {
-  const set = (picture: ObjectPicture | null): void => send({ kind: 'patch', id, set: { traits: { picture } } });
-  return html`<div class="gm-row"><span>${t('Картинка')}</span>
-      ${pictureButtons(table, now === null ? t('Загрузить…') : t('Заменить…'), off, (file) => void uploadPicture(table, file).then((res) => {
-        if (!res.ok) return table.toast(res.error);
-        set(now?.card === undefined ? { top: res.picture.id } : { top: res.picture.id, card: res.picture.id });
-      }))}
-      ${now === null ? nothing : html`<button class="btn" type="button" ?disabled=${off} @click=${() => set(null)}>${t('Без картинки')}</button>`}
-    </div>
-    ${now === null ? nothing : html`<label class="gm-check"><input type="checkbox" .checked=${now.card !== undefined} ?disabled=${off}
-      @change=${(e: Event) => set((e.target as HTMLInputElement).checked ? { top: now.top, card: now.top } : { top: now.top })}>${t('Показывать крупно в карточке вещи')}</label>`}`;
 }
 
 /** The tab «Объекты» of a 2D page: the library and its quick forms. `showLibrary`: «Объект или зона». */
@@ -247,7 +233,6 @@ export function mountObjects2d(table: Table<App2d>, shell: GmShell): { showLibra
   tab.body.appendChild(host);
   const library = mountLibrarySection(host, table, {
     place: (init) => void placeObject2d(table, init),
-    forms: ['picture', 'object', 'zone', 'model'],
   });
   return {
     showLibrary: () => shell.show('objects'),

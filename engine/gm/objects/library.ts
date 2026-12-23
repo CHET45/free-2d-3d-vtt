@@ -79,12 +79,10 @@ export interface LibraryOptions {
   place(init: QuickInit): void;
   /** The marks of the behaviours an item gives (traits/); none without it. */
   badges?(item: LibraryItem): ReadonlyArray<{ badge: string; title: string }>;
-  /** The items this page can place, and its quick forms; every one without it. */
+  /** The items this page can place; every one without it. */
   only?(item: LibraryItem): boolean;
-  forms?: ReadonlyArray<QuickKind>;
 }
 
-/** «Картинка» is for a map seen from above alone: a page names it in `forms`. */
 export type QuickKind = 'picture' | 'object' | 'zone' | 'model';
 
 export function mountLibrarySection<C extends TableHost>(host: HTMLElement, table: Table<C>, o: LibraryOptions): View {
@@ -140,7 +138,6 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
   };
 
   const place = (init: QuickInit): void => o.place(init);
-  const formOn = (which: QuickKind): boolean => (o.forms ? o.forms.includes(which) : which !== 'picture');
 
   const remove = async (item: LibraryItem): Promise<void> => {
     menu = null;
@@ -290,7 +287,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
   </div>`;
 
   const forms = (off: boolean): Tpl => html`<div class="objlib-forms">
-    ${!formOn('picture') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'picture' ? 'true' : 'false'} @click=${() => toggle('picture')}>${t('Картинка')}</button>`}
+    <button class="btn objlib-toggle" type="button" aria-expanded=${open === 'picture' ? 'true' : 'false'} @click=${() => toggle('picture')}>${t('Картинка')}</button>
     ${open === 'picture' ? quickPictureForm({
       table,
       file: pic?.file.name ?? null, bad: badPicture, error: pictureError, sending: sendingPicture, off,
@@ -302,7 +299,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       },
       submit: (f) => void submitPicture(f),
     }) : nothing}
-    ${!formOn('object') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'object' ? 'true' : 'false'} @click=${() => toggle('object')}>${t('Быстрый объект')}</button>`}
+    <button class="btn objlib-toggle" type="button" aria-expanded=${open === 'object' ? 'true' : 'false'} @click=${() => toggle('object')}>${t('Быстрый объект')}</button>
     ${open === 'object' ? quickObjectForm({
       form, bad: badObject, off,
       setForm: (f) => {
@@ -312,7 +309,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       },
       submit: submitObject,
     }) : nothing}
-    ${!formOn('zone') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'zone' ? 'true' : 'false'} @click=${() => toggle('zone')}>${t('Быстрая зона')}</button>`}
+    <button class="btn objlib-toggle" type="button" aria-expanded=${open === 'zone' ? 'true' : 'false'} @click=${() => toggle('zone')}>${t('Быстрая зона')}</button>
     ${open === 'zone' ? quickZoneForm({
       shape, bad: badZone, off,
       setShape: (s) => {
@@ -322,7 +319,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       },
       submit: submitZone,
     }) : nothing}
-    ${!formOn('model') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'model' ? 'true' : 'false'} @click=${() => toggle('model')}>${t('Модель…')}</button>`}
+    <button class="btn objlib-toggle" type="button" aria-expanded=${open === 'model' ? 'true' : 'false'} @click=${() => toggle('model')}>${t('Модель…')}</button>
     ${open === 'model' ? modelPanel(off) : nothing}
   </div>`;
 

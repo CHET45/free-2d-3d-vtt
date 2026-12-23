@@ -14,6 +14,11 @@ const NOTCH_OUT = 0.1;
 const NOTCH_HALF = 0.09;
 /** Share of the owner's colour the top face keeps: a dark centre inside a bright rim. */
 const TOP_SHADE = 0.16;
+/** The soft dark spot a figurine stands in, on any graphics setting: [radius against the base's own, darkness]. */
+const SPOT_RINGS: readonly (readonly [number, number])[] = [[0, 0.75], [1, 0.75], [1.5, 0.5], [2.1, 0.2], [2.9, 0]];
+const SPOT_SEGMENTS = 24;
+/** Over all that lies on a map's floor: its lines, its fog, the pictures of flat things (objects/pictures.ts), metres. */
+const SPOT_Y = 0.045;
 /** How solid a ghost is: a hidden token on the GM's screen, a placement preview. The figure on the base takes the same. */
 export const GHOST_OPACITY = 0.45;
 /** A token whose character card has not arrived has no colour of its own yet. */
@@ -89,14 +94,42 @@ function buildBaseGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
+/** A disc whose darkness is in its corners: no texture to draw or to load. */
+function buildSpotGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const index: number[] = [];
+  const across = SPOT_SEGMENTS + 1;
+  SPOT_RINGS.forEach(([r, dark], ring) => {
+    for (let i = 0; i < across; i++) {
+      const t = (i / SPOT_SEGMENTS) * Math.PI * 2;
+      positions.push(Math.sin(t) * r * BASE_RADIUS, SPOT_Y, Math.cos(t) * r * BASE_RADIUS);
+      colors.push(0, 0, 0, dark);
+      if (ring === 0 || i === SPOT_SEGMENTS) continue;
+      const out = ring * across + i;
+      const inner = out - across;
+      index.push(inner, out, out + 1);
+      if (ring > 1) index.push(inner, out + 1, inner + 1);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 // One geometry for every base and one material per colour, both counted: the last base to go takes them along,
 // so a table that was filled and emptied holds nothing on the graphics card.
 let baseGeometry: THREE.BufferGeometry | null = null;
+let spotGeometry: THREE.BufferGeometry | null = null;
+let spotMaterial: THREE.MeshBasicMaterial | null = null;
 let baseUses = 0;
 const baseMaterials = new Map<string, { material: THREE.MeshStandardMaterial; uses: number }>();
 
 /** Triangles of one base, for the layer's statistics. */
-export const BASE_TRIANGLES = BASE_SEGMENTS * 4 + 8;
+export const BASE_TRIANGLES = BASE_SEGMENTS * 4 + 8 + SPOT_SEGMENTS * (SPOT_RINGS.length * 2 - 3);
 
 const materialKey = (color: string, ghost: boolean) => `${color.toLowerCase()}${ghost ? ' ghost' : ''}`;
 
@@ -124,11 +157,18 @@ function releaseMaterial(key: string): void {
 
 export function createBase(): TokenBase {
   baseGeometry ??= buildBaseGeometry();
+  spotGeometry ??= buildSpotGeometry();
+  spotMaterial ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
   baseUses += 1;
   let key = materialKey(BARE_COLOR, false);
   const mesh = new THREE.Mesh(baseGeometry, acquireMaterial(BARE_COLOR, false));
   mesh.name = 'token-base';
   mesh.receiveShadow = true;
+  // it goes, turns and hides with the base, and nobody can point at it
+  const spot = new THREE.Mesh(spotGeometry, spotMaterial);
+  spot.name = 'token-spot';
+  spot.raycast = () => {};
+  mesh.add(spot);
   let disposed = false;
   return {
     mesh,
@@ -141,6 +181,7 @@ export function createBase(): TokenBase {
         key = next;
       }
       mesh.scale.set(radius / BASE_RADIUS, 1, radius / BASE_RADIUS);
+      spot.visible = !ghost;
     },
     dispose() {
       if (disposed) return;
@@ -151,6 +192,10 @@ export function createBase(): TokenBase {
       if (baseUses > 0) return;
       baseGeometry?.dispose();
       baseGeometry = null;
+      spotGeometry?.dispose();
+      spotGeometry = null;
+      spotMaterial?.dispose();
+      spotMaterial = null;
     },
   };
 }

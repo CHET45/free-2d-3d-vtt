@@ -75,6 +75,9 @@ body.gm-mode .caption {
 
 /* a file chosen from the disk (picture-file.ts) */
 .gm-file[aria-disabled='true'] { opacity: 0.45; pointer-events: none; }
+/* the picture of a thing (objects/picture-row.ts): its buttons go to a second line in a narrow card */
+.gm-picture-row { flex-wrap: wrap; align-items: center; }
+.gm-picture-row > span { flex: 1 0 100%; color: var(--muted); font-size: 12px; }
 .gm-stats-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .gm-stats-row .inp { width: 100%; box-sizing: border-box; text-align: center; padding-inline: 4px; }
 

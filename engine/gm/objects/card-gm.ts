@@ -30,6 +30,7 @@ import { keepWithin, readVital } from '../../table/ui/parts.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import type { GmData } from '../define.ts';
 import { sendBreak, settleLoose } from './break.ts';
+import { pictureRow } from './picture-row.ts';
 import { placeObject } from './place.ts';
 import { startHand } from './hand.ts';
 import { setPortable, traitsOf } from './control-gm.ts';
@@ -645,6 +646,7 @@ function sheetFields(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
       ${checkBox(t('Преграда'), s.solid, (solid) => patch({ solid }), off)}
       ${checkBox(t('По нему ходят'), s.walk, (walk) => patch({ walk }), off)}
     </div>
+    ${s.body.kind === 'shape' ? pictureRow(ctx.table, traitsOf(ctx.table, id)?.picture ?? null, off, (picture) => patch({ traits: { picture } })) : nothing}
     ${cardsOf(ctx, s).filter((c) => hasPart(ctx, s, c)).map((c) => traitPart(ctx, s, c, off))}
   </div>`;
 }

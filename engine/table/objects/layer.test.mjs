@@ -33,6 +33,10 @@ const STUBS = {
     }`,
   '/engine/table/objects/blocking.ts': `
     export function createBlocking() { return { list: () => [], dispose() {} }; }`,
+  '/engine/table/figure/images.ts': `
+    export const loadBitmap = (id) => globalThis.bitmaps?.[id] ?? Promise.reject(new Error('no picture'));
+    export const probeAlpha = () => null;
+    export const cachedBitmap = () => null;`,
   '/engine/table/figure/model.ts': `
     import * as THREE from 'three';
     export function acquireModel(id) {
@@ -292,6 +296,48 @@ test('attachObjects registers shared-prop selection before figures, ordinary obj
   assert.equal(objectsLayer(b.app.ctx), null);
   assert.ok(globalThis.zoneLayer.calls.includes('dispose'));
   assert.equal(globalThis.objectCard.disposed, true);
+});
+
+// ── «Картинка» ──────────────────────────────────────────────────────────────
+
+test('a low thing with a picture is the picture alone, whole in its outline; a tall one wears it on top; until it loads the body stands in', async () => {
+  const createElement = document.createElement;
+  document.createElement = (tag) => (tag === 'canvas' ? { width: 0, height: 0, getContext: () => ({ drawImage() {} }) } : createElement.call(document, tag));
+  try {
+    let arrive;
+    globalThis.bitmaps = { art: new Promise((done) => (arrive = done)) };
+    const RUG = { kind: 'parts', parts: [{ kind: 'box', size: [2, 0.4, 2], at: [0, 0, 0], color: '#808080' }] };
+    const picture = { picture: { top: 'art' } };
+    const b = setup();
+    b.show([{ ...shape('low', { shape: RUG }), traits: picture }, { ...shape('tall', { p: [11, 0, 8] }), traits: picture }, shape('plain', { p: [14, 0, 8] })]);
+    assert.equal(b.alone('low'), undefined, 'the body among the others');
+    arrive({ width: 200, height: 100 });
+    await settle();
+    b.frame();
+    const parts = (id) => {
+      const all = b.alone(id).children.filter((m) => m.isMesh);
+      return { quad: all.find((m) => m.name === 'object-picture'), body: all.filter((m) => m.name !== 'object-picture') };
+    };
+    const low = parts('low');
+    assert.ok(low.body.every((m) => !m.visible), 'the grey box is not drawn');
+    const box = sizeOf(low.quad);
+    const size = box.getSize(new THREE.Vector3());
+    assert.ok(near(size.x, 2) && near(size.z, 1), `the picture keeps its shape: ${size.toArray()}`);
+    assert.ok(box.min.y > 0.015 && box.max.y < 0.045, 'just over the floor');
+    const tall = parts('tall');
+    assert.ok(tall.body.every((m) => m.visible));
+    assert.ok(sizeOf(tall.quad).min.y > 1, 'over the top face, not in it');
+    assert.equal(b.alone('plain'), undefined);
+    b.app.ctx.scene.updateMatrixWorld(true);
+    assert.equal(b.layer.pick(b.screen(8, 0.03, 8).x, b.screen(8, 0.03, 8).y)?.id, 'low', 'the picture is what one points at');
+    // without the picture the body is back
+    b.change({ objects: [shape('low', { shape: RUG, rev: 2 })] });
+    assert.equal(b.alone('low'), undefined);
+    b.layer.dispose();
+  } finally {
+    document.createElement = createElement;
+    globalThis.bitmaps = undefined;
+  }
 });
 
 // ── batches ─────────────────────────────────────────────────────────────────

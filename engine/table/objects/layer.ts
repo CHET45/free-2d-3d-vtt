@@ -28,6 +28,7 @@ import type { BatchKind } from './batch.ts';
 import { modelsWithin } from './budget.ts';
 import { footprintOf } from './footprints.ts';
 import { hoverTip, pickAt } from './pick.ts';
+import { createPictures, pictureSpot, type PictureSpot } from './pictures.ts';
 import { appearRuns, appearT, GLOW_COLOR, glowColorOf, glowOf, growth, STASH_GLOW_COLOR, STASH_VANISH_MS, stashVanishOf, leavesAs, VANISH_MS, vanishOf } from './traits/jjk/appear.ts';
 import { handPicked } from './traits/jjk/held.ts';
 import { inkSurface } from '../../fx/code/ink-portal.ts';
@@ -507,6 +508,25 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
   };
   const wearOfView = (v: Seen) => (v.wreck !== null ? 0 : v.wear);
 
+  /** «Картинка» of a thing with a shape of its own; a model is looked at as it is. */
+  const pictureOf = (v: Seen): string | null => (v.body.kind === 'shape' && v.body.shape.kind !== 'model' ? v.traits?.picture?.top ?? null : null);
+  const pictures = createPictures({
+    assetUrl: table.assetUrl ?? assetUrl,
+    weak: ctx.device.weak,
+    loaded(id) {
+      if (!live) return;
+      for (const d of drawn.values()) if (pictureOf(d.view) === id) place(d);
+      ctx.markDirty();
+    },
+  });
+  /** The picture to draw now and where it lies; null for none, or while it loads. */
+  const pictureNow = (d: Drawn): { id: string; spot: PictureSpot } | null => {
+    const id = pictureOf(d.view);
+    const size = id === null ? null : pictures.size(id);
+    const spot = size === null ? null : pictureSpot(d.id, d.meshes, d.view.s, size.w, size.h);
+    return id === null || spot === null ? null : { id, spot };
+  };
+
   const dropAlone = (d: Drawn) => {
     dropGlow(d);
     if (!d.alone) return;
@@ -518,7 +538,8 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     const figure = d.model && d.model.state === 'ready' && d.model.template && allowed.has(d.id) ? d.model : null;
     const kind: BatchKind | null = d.ghost ? 'ghost' : null;
     const wear = wearOfView(d.view);
-    const look = `${figure ? 'model' : 'shape'}|${d.ghost}|${wear}|${d.key}|${d.walk}|${d.level}`;
+    const pic = figure ? null : pictureNow(d);
+    const look = `${figure ? 'model' : 'shape'}|${d.ghost}|${wear}|${d.key}|${d.walk}|${d.level}|${pic?.id ?? ''}|${pic?.spot.flat}`;
     if (!d.alone || d.aloneLook !== look) {
       dropAlone(d);
       const g = new THREE.Group();
@@ -543,8 +564,11 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
           const mesh = new THREE.Mesh(m.geometry, mats.alone(kind ?? m.mat, wear));
           mesh.castShadow = (kind ?? m.mat) !== 'glass' && kind !== 'ghost';
           mesh.receiveShadow = true;
+          mesh.visible = pic?.spot.flat !== true;
           g.add(mesh);
         }
+        const top = pic ? pictures.mesh(pic.id, pic.spot, d.ghost, wear) : null;
+        if (top) g.add(top);
       }
       container(d.level, d.walk).add(g);
       d.alone = g;
@@ -572,7 +596,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       dropAlone(d);
       return;
     }
-    if (d.model || d.glide || animating.has(d.id) || carry.cardPose(d.view, clockNow()) !== null) {
+    if (d.model || d.glide || animating.has(d.id) || carry.cardPose(d.view, clockNow()) !== null || pictureNow(d) !== null) {
       batches.remove(d.id);
       placeAlone(d);
       return;
@@ -919,6 +943,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       forgetPiece(id);
     }
     for (const id of [...marks.keys()]) if (!seen.has(id)) dropMark(id);
+    pictures.keep(new Set([...drawn.values()].map((d) => pictureOf(d.view)).filter((id) => id !== null)));
     recount();
     for (const d of drawn.values()) if (d.model) place(d);
     if (selected !== null && !selectable(selected)) {
@@ -1189,6 +1214,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       selected = null;
       refreshOutline();
       batches.dispose();
+      pictures.dispose();
       mats.dispose();
       markMaterial.map?.dispose();
       markMaterial.dispose();

@@ -117,6 +117,7 @@ export const COMMON = [
   '!engine/gm/replay/page.ts',
   // the GM's library of objects and zones and what placing means; each page brings its own placing mode
   'engine/gm/objects/library.ts',
+  'engine/gm/objects/picture-row.ts',
   'engine/gm/objects/library.css',
   'engine/gm/objects/place-core.ts',
   'engine/gm/objects/quick.ts',

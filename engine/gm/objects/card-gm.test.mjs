@@ -318,6 +318,27 @@ test('a field of the sheet sends its patch: a turn in degrees, a lift in metres'
   ]);
 });
 
+test('«Настроить» of a placed thing shows its picture large or takes it off; a piece of the scene file has none', async () => {
+  const lot = gmObject('lot', BOX, { name: 'Лот' });
+  const b = bench({
+    objects: [{ ...lot, traits: { ...lot.traits, picture: { top: 'art.webp' } } }, gmObject('bar', { kind: 'piece' }, { name: 'Стойка' })],
+    pieces: [piece('bar', 'thing')],
+  });
+  const m = mount(b, 'lot');
+  click(button(m.host, 'Настроить'));
+  await settle();
+  const row = m.host.querySelector('.gm-picture-row');
+  assert.ok(byText(row, 'label', 'Заменить…'));
+  click(button(row, 'Без картинки'));
+  await settle();
+  assert.deepEqual(ops(b), [{ kind: 'patch', id: 'lot', set: { traits: { picture: null } } }]);
+  assert.equal(button(m.host.querySelector('.gm-picture-row'), 'Без картинки'), null);
+  const p = mount(b, 'bar');
+  click(button(p.host, 'Настроить'));
+  await settle();
+  assert.equal(p.host.querySelector('.gm-picture-row'), null);
+});
+
 // ── the zone counter ──────────────────────────────────────────────────────────
 
 test('the counter reads «{n} из {m} р.» or «∞»; «−» stops at 1, «+» below, at and from «∞»', () => {

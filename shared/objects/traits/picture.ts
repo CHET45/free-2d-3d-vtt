@@ -1,4 +1,4 @@
-// «Картинка»: what a thing looks like from above on a 2D map (`top`, drawn over its footprint in place of the colour of
+// «Картинка»: what a thing looks like from above (`top`, drawn over its footprint in place of the colour of
 // its parts) and, when given, the larger picture its card shows (`card`). Both are images of the asset store; public.
 
 import type { ObjectPicture } from '../../model.ts';
