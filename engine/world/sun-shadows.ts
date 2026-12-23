@@ -54,6 +54,8 @@ export interface SunShadows {
   readonly moving: THREE.DirectionalLight;
   /** Everything under `root` that casts now is the scene's: called once, after the scene is built. */
   markScene(root: THREE.Object3D): void;
+  /** The sun stands elsewhere now: both maps are fitted to it again and due. */
+  aim(): void;
   /** Before a render: which maps to render with it. The moving map is also due when its square moved (`fit`). */
   due(scene: boolean, moving: boolean): void;
   /**
@@ -73,43 +75,48 @@ export function createSunShadows(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   patchShadowPair();
   const moving = new THREE.DirectionalLight(0xffffff, 0);
   moving.name = 'sun-moving-shadows';
-  moving.position.copy(sun.position);
-  moving.target.position.copy(sun.target.position);
   moving.shadow.bias = sun.shadow.bias;
   moving.shadow.normalBias = sun.shadow.normalBias;
   moving.shadow.radius = sun.shadow.radius;
   moving.shadow.mapSize.copy(sun.shadow.mapSize);
   scene.add(moving, moving.target);
-  moving.updateMatrixWorld();
-  moving.target.updateMatrixWorld();
 
-  // The sun's space: where the moving light looks from, fixed for the page
+  // The sun's space: where the moving light looks from, the same until the sun stands elsewhere (`aim`)
   // a camera: its lookAt turns -z to the target, as the light shadow camera does
   const eye = new THREE.OrthographicCamera();
-  eye.position.copy(moving.position);
-  eye.lookAt(moving.target.position);
-  eye.updateMatrixWorld();
-  const toSun = eye.matrixWorld.clone().invert();
+  const toSun = new THREE.Matrix4();
   const box = bounds.clone();
   box.min.y -= HEADROOM_M;
   box.max.y += HEADROOM_M;
   const sceneRect: Rect = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-  let nearest = Infinity;
-  let farthest = -Infinity;
   const v = new THREE.Vector3();
-  for (let i = 0; i < 8; i++) {
-    v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(toSun);
-    sceneRect.minX = Math.min(sceneRect.minX, v.x);
-    sceneRect.maxX = Math.max(sceneRect.maxX, v.x);
-    sceneRect.minY = Math.min(sceneRect.minY, v.y);
-    sceneRect.maxY = Math.max(sceneRect.maxY, v.y);
-    // the camera looks down -z: depth is -z
-    nearest = Math.min(nearest, -v.z);
-    farthest = Math.max(farthest, -v.z);
-  }
   const cam = moving.shadow.camera;
-  cam.near = Math.max(0.1, nearest - 1);
-  cam.far = farthest + 1;
+  const aim = (): void => {
+    moving.position.copy(sun.position);
+    moving.target.position.copy(sun.target.position);
+    moving.updateMatrixWorld();
+    moving.target.updateMatrixWorld();
+    eye.position.copy(moving.position);
+    eye.lookAt(moving.target.position);
+    eye.updateMatrixWorld();
+    toSun.copy(eye.matrixWorld).invert();
+    Object.assign(sceneRect, { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+    let nearest = Infinity;
+    let farthest = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(toSun);
+      sceneRect.minX = Math.min(sceneRect.minX, v.x);
+      sceneRect.maxX = Math.max(sceneRect.maxX, v.x);
+      sceneRect.minY = Math.min(sceneRect.minY, v.y);
+      sceneRect.maxY = Math.max(sceneRect.maxY, v.y);
+      // the camera looks down -z: depth is -z
+      nearest = Math.min(nearest, -v.z);
+      farthest = Math.max(farthest, -v.z);
+    }
+    cam.near = Math.max(0.1, nearest - 1);
+    cam.far = farthest + 1;
+  };
+  aim();
 
   const sceneCasters: THREE.Object3D[] = [];
   const sceneEye = new THREE.Camera();
@@ -164,6 +171,12 @@ export function createSunShadows(renderer: THREE.WebGLRenderer, scene: THREE.Sce
         sceneCasters.push(o);
       });
       dueScene = true;
+    },
+    aim() {
+      aim();
+      current = null;
+      dueScene = true;
+      dueMoving = true;
     },
     due(sceneMap, movingMap) {
       // the moving map follows the sun: its size, and whether shadows are on at all

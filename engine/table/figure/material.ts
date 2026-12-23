@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { simpleKey } from '../../world/simple-shading.ts';
+import { mixed, type TimeMix } from '../../world/time.ts';
 import type { Skin } from './types.ts';
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
@@ -146,6 +147,11 @@ export function applySkin(material: THREE.Material, skin: Skin): void {
 /** Light floor of every patched lit material: 0.06 by day, 0.14 at dusk, 0.34 at night. */
 export function setFigureLighting(preset: 'day' | 'dusk' | 'night'): void {
   uFloor.value = FLOOR[preset];
+}
+
+/** The same between two times of day. */
+export function mixFigureLighting(mix: TimeMix): void {
+  uFloor.value = mixed(mix, (time) => FLOOR[time]);
 }
 
 let gradient: THREE.DataTexture | null = null;

@@ -135,7 +135,7 @@ export const ORDER: {
     keys: ['v', 'reveals', 'settings', 'world'],
     children: {
       reveals: { keys: [], each: { keys: ['id', 'title', 'level', 'object', 'view', 'to'] } },
-      settings: { keys: ['camLock', 'lockSheets', 'grid'] },
+      settings: { keys: ['camLock', 'lockSheets', 'grid', 'light'] },
     },
   },
   objects: {

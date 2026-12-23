@@ -6,6 +6,7 @@ import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
 import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
+import { attachDaylight } from '../table/daylight.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
 import { attachTurns } from '../table/turns.ts';
 import { createServerClock } from './clock.ts';
@@ -94,6 +95,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   // the status line first in the top row after the scene button, before what the layers put there
   const link = mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.rig.setLocked(s.camLock) });
   attachTokens(table);
+  attachDaylight(table);
   const abilities = attachAbilities(table);
   attachTurns(table, { sound: () => abilities.fx.audio.play('chime') });
   attachDice(table);

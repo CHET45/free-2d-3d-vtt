@@ -983,6 +983,16 @@ describe('the scene relay', () => {
       await gm.sync();
       await watcher.sync();
       assert.deepEqual(watcher.all('settings').at(-1), [{ camLock: true, lockSheets: true, grid: true }]);
+      gm.emit('settings', { light: 'night' });
+      await gm.sync();
+      await watcher.sync();
+      assert.deepEqual(watcher.all('settings').at(-1), [{ camLock: true, lockSheets: true, grid: true, light: 'night' }]);
+      gm.emit('settings', { light: 'scene' });
+      await gm.sync();
+      mio.emit('settings', { light: 'day' });
+      await mio.sync();
+      await watcher.sync();
+      assert.deepEqual(watcher.all('settings').at(-1), [{ camLock: true, lockSheets: true, grid: true, light: 'scene' }]);
       // a player's own switches go nowhere
       const told = watcher.all('settings').length;
       mio.emit('settings', { camLock: false });
@@ -990,7 +1000,7 @@ describe('the scene relay', () => {
       await gm.sync();
       await watcher.sync();
       assert.equal(watcher.all('settings').length, told);
-      assert.deepEqual(gm.all('settings').at(-1), [{ camLock: true, lockSheets: true, grid: true }]);
+      assert.deepEqual(gm.all('settings').at(-1), [{ camLock: true, lockSheets: true, grid: true, light: 'scene' }]);
       mio.emit('mark', { p: [1, 0, 1], look: true });
       mio.emit('mark', { p: [2, 0, 2] });
       await mio.sync();

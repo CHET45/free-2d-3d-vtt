@@ -395,6 +395,26 @@ test('«Камеры и метки» has no switch «метки игроков»
   assert.equal(socket.sentOf('settings').some(([patch]) => 'marks' in patch), false);
 });
 
+test('«Время суток» asks the server, and the light follows its answer: at once with the first snapshot, smoothly later', async () => {
+  const { app, sceneTab } = await openPage();
+  socket.up();
+  await settle();
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' }, settings: { light: 'dusk' } }));
+  dom.flush();
+  assert.deepEqual(app.times, [['dusk', false]]);
+  assert.equal(button(sceneTab, 'Сумерки').getAttribute('aria-pressed'), 'true');
+  button(sceneTab, 'Ночь').click();
+  assert.deepEqual(socket.sentOf('settings').at(-1), [{ light: 'night' }]);
+  assert.equal(app.times.length, 1, 'not before the server says so');
+  socket.fire('settings', { camLock: false, lockSheets: false, grid: true, light: 'night' });
+  dom.flush();
+  assert.deepEqual(app.times.at(-1), ['night', true]);
+  socket.fire('settings', { camLock: false, lockSheets: false, grid: true, light: 'scene' });
+  dom.flush();
+  assert.deepEqual(app.times.at(-1), [null, true]);
+  assert.equal(button(sceneTab, 'Как в сцене').getAttribute('aria-pressed'), 'true');
+});
+
 test('an animation for everyone starts on the server clock, wherever this device\'s clock stands', async () => {
   const { app } = await openPage();
   // 5 s behind: a page on its own clock would skip the moment as long gone

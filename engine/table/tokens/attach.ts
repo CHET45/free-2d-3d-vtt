@@ -58,7 +58,10 @@ export function tokenHostFromApp(ctx: AppContext, url: (id: AssetId) => string):
     camera: rig.camera,
     canvas: renderer.domElement,
     labelLayer: ctx.ui.labelLayer,
-    lighting: ctx.def.lighting ?? 'day',
+    get lighting() {
+      // a test's stand-in has no lights
+      return ctx.lights?.day?.time ?? ctx.def.lighting ?? 'day';
+    },
     device: ctx.device,
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
     assetUrl: url,

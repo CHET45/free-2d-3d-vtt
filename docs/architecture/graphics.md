@@ -17,6 +17,14 @@ The graphics settings of one browser: `quality.ts` (pure: presets «Минима
 - The old switches `quality` (the choice) and `motion` (in force; the menu shows the choice, marked while the governor holds decor off) follow the settings (`pageSwitches`).
 - A scene's `b.animate` loops are decorative; `b.extraLight` lights follow «Дополнительный свет».
 
+## `engine/world/time.ts`, `lights.ts`, `sky.ts`
+
+The time of day: the scene's `lighting` until the GM chooses another («Время суток», `Settings.light`, `engine/table/daylight.ts` → `ctx.setTime`)
+
+- `time.ts` (pure) runs a change as three weights of day, dusk and night, so a change broken off goes on from where it stood; `ctx.lights.day.onMix` tells the lights, the sky, the figurines' light floor and the cards
+- The sun turns once, in the middle, while it is dimmed to nothing: `sunShadows.aim()` fits both shadow maps and each is drawn once. No light is added or removed, so nothing compiles again
+- `sky.ts` — the background and the haze of one colour, and a dome that darkens to the zenith, drawn last and only where nothing covers it. A scene with `sky` of its own has no dome: its colour is tinted by the time, and without a haze (a room, a map on the table) it stays
+
 ## `engine/world/simple-shading.ts`
 
 The simple light of `shading: 'simple'`: three's light chunks patched once with branches under SIMPLE_LIGHT (guarded like `patchShadowPair`; Lambert diffuse of the colour from sun, sky and lamps, no specular, no environment, no bump or normal maps, no derivatives, metals keep their colour), the define in `ShaderLib.physical` and `|simple` in the program key of every MeshStandardMaterial (`simpleKey`, which the figure skin and the objects' cracks add to their own keys)

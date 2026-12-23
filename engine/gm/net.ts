@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import type { SceneDef } from '../scene.ts';
+import type { SceneTime } from '../../shared/model.ts';
 import { createServerClock } from '../net/clock.ts';
 import { createMarks, markOnClick } from '../net/marks.ts';
 import { createPropAnimator } from '../net/props.ts';
@@ -14,6 +15,7 @@ import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
 import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
+import { attachDaylight } from '../table/daylight.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
 import { attachTurns } from '../table/turns.ts';
 import { chroniclePlaces } from './chronicle-places.ts';
@@ -141,6 +143,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   // the console (buildPanel) is a dock tab before the table exists; its button and key G need the table's buttons
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
   const tokens = attachTokens(table);
+  attachDaylight(table);
   const layer = attachAbilities(table);
   const hosts = attachGmTable(table, shell, raised ? {} : { fog: mountFog });
   mountAbilitiesTab(shell, table, layer, (entries) => installGmFxDebug(layer, entries));
@@ -238,6 +241,21 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     revSum.textContent = t`Показать игрокам · ${shown.size} / ${secrets.reveals.length}`;
   };
 
+  // ── The time of day ───────────────────────────────────────────────────────
+  const [timeSec, , timeBody] = section(t('Время суток'));
+  const times = el('span', 'sh-seg gm-times');
+  times.setAttribute('role', 'group');
+  times.setAttribute('aria-label', t('Время суток'));
+  const TIMES: ReadonlyArray<[SceneTime, string]> = [['scene', t('Как в сцене')], ['day', t('День')], ['dusk', t('Сумерки')], ['night', t('Ночь')]];
+  const timeButtons = TIMES.map(([time, label]) => {
+    const b = el('button', '', label);
+    b.title = raised ? t('Свет меняется у всех, кто смотрит в объёмном виде') : t('Свет меняется у всех');
+    b.addEventListener('click', () => socket.emit('settings', { light: time }));
+    times.append(b);
+    return b;
+  });
+  timeBody.append(times);
+
   // ── Camera and marks ──────────────────────────────────────────────────────
   const [camSec, , camBody] = section(t('Камеры и метки'));
   const lookBtn = el('button', 'btn accent', t('Смотрите сюда'));
@@ -277,6 +295,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
 
   const applySettings = (s: Settings) => {
     lockBox.checked = s.camLock;
+    TIMES.forEach(([time], i) => timeButtons[i].setAttribute('aria-pressed', String(time === (s.light ?? 'scene'))));
   };
 
   // ── Traps that rise out of the floor ─────────────────────────────────────
@@ -346,14 +365,14 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   // «Сцена» keeps what plays on the scene: reveals and their audience, the camera and marks switches, traps
   // (a flat map has no hidden pieces of its own to reveal)
   if (!raised) box.append(el('div', 'gm-sub', t('Кому раскрывать')), chips, flyLabel, revSec);
-  box.append(camSec, trapSec);
+  box.append(timeSec, camSec, trapSec);
   sceneTab.appendChild(box);
   syncReveals();
 
   // ── Socket ────────────────────────────────────────────────────────────────
   const setHead = () => {
     const live = link.live();
-    const controls = [hideAll, lookBtn, ...trapButtons, ...[...rows.values()].flatMap((r) => [r.main, r.widen])];
+    const controls = [hideAll, lookBtn, ...timeButtons, ...trapButtons, ...[...rows.values()].flatMap((r) => [r.main, r.widen])];
     for (const b of controls) b.disabled = !live;
     for (const c of [lockBox, markLook]) c.disabled = !live;
     if (live) hideAll.disabled = shown.size === 0 && onServer.size === 0;

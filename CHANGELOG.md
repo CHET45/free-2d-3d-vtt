@@ -12,6 +12,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   and the rules are the same, so at one table some may look from above and others in 3D.
 - 3D: what carried its shadow along or lost it, marks and “Look here” on a hidden floor, figures on the top steps of a
   stair, and a blurred picture after the browser's zoom changed are put right; three.js is pinned to the version the table is checked with.
+- **Time of day** in the console's section “Scene”: day, dusk or night in 3D for everybody, with the sky to match.
 - A phone in 3D: the panel fits the screen; before, its last buttons, the menu among them, stood outside it.
 
 ## 0.2.0

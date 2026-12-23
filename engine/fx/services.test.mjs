@@ -101,6 +101,24 @@ test('the last release writes the captured exposure and sky back exactly, once',
   assert.equal(host.renderer.toneMappingExposure, 3, 'nothing more is written after the restore');
 });
 
+test('the time of day changes the sky under a running effect: the new colour is dimmed, and it stays when the effect ends', () => {
+  const host = gradeHost(1);
+  const grade = createGrade(host);
+  const s = grade.push();
+  s.dim = 0.5;
+  s.sky = true;
+  grade.apply();
+  const night = new THREE.Color(0.1, 0.2, 0.4);
+  host.scene.background.copy(night);
+  grade.apply();
+  assert.equal(host.scene.background.getHexString(), night.clone().multiplyScalar(0.5).getHexString());
+  grade.apply();
+  assert.equal(host.scene.background.getHexString(), night.clone().multiplyScalar(0.5).getHexString(), 'dimmed once');
+  s.release();
+  grade.apply();
+  assert.ok(host.scene.background.equals(night));
+});
+
 test('dim is clamped to 0..1 and a released slot no longer counts', () => {
   const host = gradeHost(1);
   const grade = createGrade(host);

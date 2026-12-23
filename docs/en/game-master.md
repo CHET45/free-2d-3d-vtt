@@ -38,6 +38,9 @@ initiative** for everyone or **Roll for the others**, then **Next turn**. It sho
 - **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
 - **Undo** takes back a step, **Earlier versions** a whole save.
 
+**Time of day** in the section **Scene** turns the light of a 3D scene, and of a flat map in the 3D view, to day, dusk or
+night for everyone. **As in the scene** brings its own light back.
+
 **Through a player's eyes** in the bottom panel shows you the map as one of them sees it.
 
 ## Objects

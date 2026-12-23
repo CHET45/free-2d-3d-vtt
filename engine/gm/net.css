@@ -48,6 +48,8 @@
 .gm-sec { border-top: 1px solid var(--line); padding-top: 7px; }
 .gm-sec > summary { cursor: pointer; color: var(--text); }
 .gm-sec-body { display: flex; flex-direction: column; gap: 6px; margin-top: 7px; }
+/* as wide as its buttons, not as the section */
+.gm-times { align-self: flex-start; flex-wrap: wrap; }
 .gm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .gm-chip {
   padding: 4px 9px;

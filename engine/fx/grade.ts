@@ -23,10 +23,19 @@ export function createGrade(host: Pick<FxHost, 'renderer' | 'scene'>): Grade {
   // Captured when the first slot opens and written back when the last one closes, so a scene that changes its own
   // exposure between casts is never overwritten with a stale value.
   let captured: { exposure: number; sky: THREE.Color | null } | null = null;
+  /** The sky as `apply` left it: found otherwise, the time of day changed it meanwhile (world/sky.ts). */
+  let wrote: THREE.Color | null = null;
   let restore = false;
+
+  function readSky(): void {
+    const bg = host.scene.background;
+    if (wrote && captured?.sky && bg instanceof THREE.Color && !bg.equals(wrote)) captured.sky.copy(bg);
+  }
 
   function writeBack(): void {
     if (!captured) return;
+    readSky();
+    wrote = null;
     host.renderer.toneMappingExposure = captured.exposure;
     const bg = host.scene.background;
     if (captured.sky && bg instanceof THREE.Color) bg.copy(captured.sky);
@@ -69,7 +78,11 @@ export function createGrade(host: Pick<FxHost, 'renderer' | 'scene'>): Grade {
       }
       host.renderer.toneMappingExposure = captured.exposure * all;
       const bg = host.scene.background;
-      if (captured.sky && bg instanceof THREE.Color) bg.copy(captured.sky).multiplyScalar(sky);
+      if (captured.sky && bg instanceof THREE.Color) {
+        readSky();
+        bg.copy(captured.sky).multiplyScalar(sky);
+        wrote = (wrote ?? new THREE.Color()).copy(bg);
+      }
     },
     dispose() {
       slots.length = 0;

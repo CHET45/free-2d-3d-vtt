@@ -500,7 +500,13 @@ export interface Settings {
    * default; a 3D scene has no grid and ignores it.
    */
   grid: boolean;
+  /** The time of day in 3D, for everyone; absent or `scene`: the scene's own. A flat map drawn flat ignores it. */
+  light?: SceneTime;
 }
+
+/** Whose light a 3D page has: the scene's own, or the time of day the GM chose. */
+export type SceneTime = 'scene' | 'day' | 'dusk' | 'night';
+export const SCENE_TIMES: readonly SceneTime[] = ['scene', 'day', 'dusk', 'night'];
 
 /**
  * The fight by rounds (players act freely, whether or not the GM keeps an order of turns): the round counter of the table,

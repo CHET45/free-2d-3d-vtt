@@ -144,7 +144,9 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     assetUrl: (id) => host.assetUrl(id),
     quality: host.flags().quality,
     weak: host.device.weak,
-    lighting: host.lighting,
+    get lighting() {
+      return host.lighting;
+    },
     anisotropy: host.anisotropy,
     viewport: new THREE.Vector2(host.canvas.clientWidth || 1, host.canvas.clientHeight || 1),
     invalidate: () => {

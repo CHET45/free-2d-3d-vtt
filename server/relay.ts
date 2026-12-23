@@ -8,7 +8,7 @@ import { nameKey } from '../shared/ids.ts';
 import type { Issue, Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { SCHEMA } from '../shared/migrate.ts';
-import { DEFAULT_SWITCHES } from '../shared/model.ts';
+import { DEFAULT_SWITCHES, SCENE_TIMES } from '../shared/model.ts';
 import type { Settings } from '../shared/model.ts';
 import type { FileProblem, PropPayload, RevealPayload } from '../shared/protocol.ts';
 import { ORDER, printJson } from '../shared/stable-json.ts';
@@ -90,6 +90,9 @@ export function parseRelayState(raw: unknown): Result<RelayState> {
     if (typeof v === 'boolean') settings[key] = v;
     else if (v !== undefined) warnings.push({ path: `/settings/${key}`, code: 'type', msg: 'ожидалось true или false: переключатель как по умолчанию', level: 'warn' });
   }
+  const light = SCENE_TIMES.find((time) => Object.hasOwn(given, 'light') && time === given.light);
+  if (light !== undefined && light !== 'scene') settings.light = light;
+  else if (light === undefined && Object.hasOwn(given, 'light')) warnings.push({ path: '/settings/light', code: 'type', msg: 'ожидалось scene, day, dusk или night: свет как в сцене', level: 'warn' });
   const world = typeof raw.world === 'string' && /^[\w-]{1,64}$/.test(raw.world) ? { world: raw.world } : {};
   return { ok: true, value: { reveals, settings, ...world }, warnings };
 }

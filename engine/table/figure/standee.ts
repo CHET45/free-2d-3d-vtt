@@ -5,6 +5,7 @@ import { HUMAN_HEIGHT } from '../../../shared/figure.ts';
 import type { Look, StandeeSpec } from '../../../shared/figure.ts';
 import { probeAlpha } from './images.ts';
 import type { AlphaInfo } from './images.ts';
+import { mixed, type TimeMix } from '../../world/time.ts';
 import { applySkin, patchSkin } from './material.ts';
 import type { FigurineVisual, VisualEnv, VisualInfo } from './types.ts';
 
@@ -36,6 +37,14 @@ const PAPER = '#efe6d0';
 const HAIRLINE = 'rgba(20, 22, 26, 0.85)';
 /** Nothing in the scene lights an unlit card, so the time of day is painted on. */
 const DAYLIGHT = { day: 1, dusk: 0.94, night: 0.8 } as const;
+/** Every card there is. */
+const cards = new Set<THREE.MeshBasicMaterial>();
+
+/** All cards at once, between two times of day. */
+export function mixCardLighting(mix: TimeMix): void {
+  const k = mixed(mix, (time) => DAYLIGHT[time]);
+  for (const c of cards) c.color.setScalar(k);
+}
 const KEEP_MS = 30_000;
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -272,6 +281,7 @@ function standeeOf(key: string | null, entry: Baked, env: VisualEnv): FigurineVi
     forceSinglePass: true,
   }), { floor: false });
   material.color.setScalar(DAYLIGHT[env.lighting]);
+  cards.add(material);
   const mesh = new THREE.Mesh(takeQuad(), material);
   mesh.name = 'standee';
   mesh.scale.set(w, h, 1);
@@ -290,6 +300,7 @@ function standeeOf(key: string | null, entry: Baked, env: VisualEnv): FigurineVi
     dispose() {
       if (disposed) return;
       disposed = true;
+      cards.delete(material);
       material.dispose();
       dropQuad();
       entry.users--;

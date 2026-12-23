@@ -44,6 +44,20 @@ test('a file without switches has them as by default; today\'s file reads back a
   assert.ok(text.indexOf('"camLock"') < text.indexOf('"lockSheets"'));
 });
 
+test('the time of day is kept over a restart; one the table does not know is the light of the scene, with a warning', () => {
+  const of = (light: unknown) => load({ v: 2, reveals: [], settings: { camLock: false, light } });
+  const night = of('night');
+  assert.ok(night.ok);
+  assert.equal(night.value.settings.light, 'night');
+  assert.match(printJson({ v: SCHEMA.state, ...night.value }, ORDER.state), /"light": "night"/);
+  const scene = of('scene');
+  assert.ok(scene.ok);
+  assert.deepEqual([scene.value.settings.light, scene.warnings], [undefined, []]);
+  const odd = of('noon');
+  assert.ok(odd.ok);
+  assert.deepEqual([odd.value.settings.light, odd.warnings.map((w) => w.path)], [undefined, ['/settings/light']]);
+});
+
 test('a switch that is not true or false is as by default, with a warning; the scene still starts', () => {
   const r = load({ v: 2, reveals: [], settings: { camLock: 'yes', lockSheets: true } });
   assert.ok(r.ok);

@@ -21,7 +21,9 @@ import { POP_ESCAPE_ORDER } from './shell/pop.ts';
 import { setupCamera, type CameraRig, type CameraView } from './world/camera';
 import { isDouble } from './world/camera-aim.ts';
 import { surfacePick } from './world/surface-pick.ts';
-import { createLights, presetSky, type SceneLights } from './world/lights';
+import { createLights, type SceneLights } from './world/lights';
+import { createSky } from './world/sky.ts';
+import type { LightPreset } from './world/time.ts';
 import { createSunShadows, type SunShadows } from './world/sun-shadows.ts';
 import { createQualityApplier } from './settings/apply.ts';
 import { applyTextureDetail, watchTextures } from './settings/textures.ts';
@@ -105,8 +107,10 @@ export interface AppContext {
    * `renderer`: the name of the WebGL renderer, as the browser gave it (null when it gave none).
    */
   device: { coarse: boolean; reducedMotion: boolean; weak: boolean; software: boolean; renderer: string | null };
-  /** Sun and sky fill, for effects that tint the light. */
+  /** Sun and sky fill, for effects that tint the light, and the time of day (`lights.day`). */
   lights: SceneLights;
+  /** The time of day the GM chose; null: the scene's own. `smooth`: over a few seconds, not at once. */
+  setTime(time: LightPreset | null, smooth: boolean): void;
   /** The graphics settings of this browser: presets, manual settings, the automatic choice. */
   quality: QualityControl;
   /** Holds the graphics probe back until what will be played is in the scene (the table: its first snapshot); returns the release. */
@@ -144,6 +148,8 @@ export interface AppOptions {
   toggles?: Array<ButtonDef & { on?: boolean }>;
 }
 
+/** The day turns into the night in this many seconds. */
+const TIME_S = 2.5;
 const WHEEL_KEY = 'dnd3d-wheel';
 
 function loadWheelMode(): WheelMode {
@@ -263,12 +269,8 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
 
   const scene = new THREE.Scene();
-  const sky = def.sky ?? presetSky(def.lighting);
-  scene.background = new THREE.Color(sky);
-  if (def.fog !== null) {
-    const [near, far] = def.fog ?? [110, 560];
-    scene.fog = new THREE.Fog(sky, near, far);
-  }
+  // its colour, and the background's, are the sky's (world/sky.ts), made with the lights below
+  if (def.fog !== null) scene.fog = new THREE.Fog(0xffffff, ...(def.fog ?? [110, 560]));
 
   // ── Build the scene ───────────────────────────────────────────────────────
   const m = createMaterials();
@@ -444,6 +446,18 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   const checkTextures = watchTextures(() => renderer.info.memory.textures, () => applyTextureDetail(scene, detail));
   const markDirty = loop.markDirty;
   piecesChanged = markDirty;
+
+  // The time of day (world/time.ts): the sky follows the lights, and the shadow maps are drawn once, when the sun turns
+  const sky = createSky(scene, { own: def.lighting ?? 'day', sky: def.sky, mix: lights.day.mix });
+  let aimed = lights.day.mix.aimed;
+  lights.day.onMix((mix) => {
+    sky.apply(mix);
+    if (mix.aimed === aimed) return loop.redraw();
+    aimed = mix.aimed;
+    sunShadows.aim();
+    loop.redraw();
+  });
+  loop.addFrame({ tick: (dt) => lights.day.step(dt), shadows: false });
 
   // The graphics settings: the renderer and the scene here; the figurines, objects, zones and effects follow the
   // switches `quality` and `motion`, and the fx host reads the settings themselves
@@ -927,6 +941,10 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     markShadows: loop.markShadows,
     redraw: loop.redraw,
     place: (id) => placesById.get(id),
+    setTime(time, smooth) {
+      lights.day.set(time, smooth && !reducedMotion ? TIME_S : 0);
+      loop.redraw();
+    },
     veilPlaces(fn) {
       veiled = fn;
       ui.hidePlaces(fn === null ? null : (id) => {
