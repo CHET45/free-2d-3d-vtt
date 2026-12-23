@@ -3,6 +3,7 @@
 // The scrubber, the speed and repeat work on the local preview.
 
 import { html, nothing } from 'lit-html';
+import { live } from 'lit-html/directives/live.js';
 import type { Timeline } from '../../../../shared/fx/compile.ts';
 import type { FxSpec } from '../../../../shared/fx/types.ts';
 import type { Id } from '../../../../shared/model.ts';
@@ -222,9 +223,12 @@ export function createPreview(deps: PreviewDeps): Preview {
   return preview;
 }
 
+const timeText = (t: number, duration: number): string => `${fmtNum(t)} / ${fmtNum(duration)} с`;
+
 /**
  * Keeps the scrubber and the time on the running preview without rendering the whole tab every frame. It runs only
- * while a preview exists; `kick` starts it again after one began.
+ * while a preview exists; `kick` starts it again after one began. The template keeps no text of its own in `.ab-time`
+ * (a property, not a child): lit-html would lose it to the text written here.
  */
 export function scrubLoop(host: HTMLElement, preview: Preview): { kick(): void; stop(): void } {
   let raf = 0;
@@ -238,7 +242,7 @@ export function scrubLoop(host: HTMLElement, preview: Preview): { kick(): void; 
     const label = host.querySelector<HTMLElement>('.ab-time');
     // the hand dragging the scrubber decides where it is
     if (scrub && !scrub.matches(':active')) scrub.value = String(t);
-    if (label) label.textContent = `${fmtNum(t)} / ${fmtNum(h.timeline.duration)} с`;
+    if (label) label.textContent = timeText(t, h.timeline.duration);
   };
   return {
     kick() {
@@ -288,7 +292,7 @@ export function previewBar(d: PreviewBarDeps): Tpl {
         <input class="ab-scrub" type="range" min="0" max=${duration} step="0.01" ?disabled=${p.ability() !== a?.id}
           @input=${(e: Event) => p.seek(Number((e.target as HTMLInputElement).value))}>
       </span>
-      <span class="ab-time">${fmtNum(now)} / ${fmtNum(duration)} с</span>
+      <span class="ab-time" .textContent=${live(timeText(now, duration))}></span>
     </div>
     <div class="ab-preview-opts">
       <span class="ab-seg">${RATES.map((r) => html`<button type="button" aria-pressed=${p.rate() === r ? 'true' : 'false'}

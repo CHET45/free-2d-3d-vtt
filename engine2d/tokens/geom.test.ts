@@ -34,6 +34,8 @@ test('the pick takes the figurine drawn last among those touched', () => {
   assert.equal(pickAt(list, 0.5, 1)?.id, 'a');
   assert.equal(pickAt(list, 5, 5), null);
   assert.equal(pickAt(list, 2.3, 1, 0.3)?.id, 'b');
+  assert.equal(pickAt(list, 0.45, 1, 1)?.id, 'a', 'one touched outright before one within the slack, though it is drawn over');
+  assert.equal(pickAt([{ id: 'far', x: 5, z: 1, r: 0.5 }, { id: 'near', x: 3, z: 1, r: 0.5 }, { id: 'farther', x: 6, z: 1, r: 0.5 }], 3.8, 1, 2)?.id, 'near', 'the nearest rim');
 });
 
 test('the move read-out in metres, feet and cells; the facing of a step', () => {

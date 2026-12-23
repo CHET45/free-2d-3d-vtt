@@ -17,7 +17,7 @@ import type { CatalogItem } from './objects/traits/jjk/construct.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from './view.ts';
 
 /** Raised whenever a page of the previous version could no longer talk to the server. */
-export const PROTOCOL = 15;
+export const PROTOCOL = 16;
 
 /** What an archive of the workshop would change, before the GM accepts it (server/desk-http.ts). */
 export interface WorkshopLook {
@@ -94,7 +94,18 @@ export interface PlayersLink {
 }
 
 /** `key`: the personal key of a player's link (campaign/players.json); while the table has a roster it alone admits a player. */
-export interface HandshakeAuth { role: 'player' | 'gm'; name?: string; key?: string; protocol?: number }
+export interface HandshakeAuth {
+  role: 'player' | 'gm';
+  name?: string;
+  key?: string;
+  /** A secret of this browser (engine/net/device.ts), by which a name that owns characters knows it. */
+  device?: string;
+  protocol?: number;
+}
+/** The page waits for the GM under a name that owns characters. `away`: no GM is on the line; `refused`: he said no. */
+export interface Waiting { name: string; state: 'asked' | 'away' | 'refused' }
+/** A browser never seen under a name that owns characters, for the GM. `since`: server clock, ms. */
+export interface Knock { id: Id; name: string; since: number }
 
 export interface PlaySessionStatus {
   rev: number;
@@ -111,7 +122,9 @@ export type ErrCode =
   /** A cast aimed past the ability's range: refused, never played. */
   | 'range'
   /** A wall of the 2D map stops the figurine: it is back where it was. / The map has no spot for a player's new figurine. */
-  | 'wall' | 'entry';
+  | 'wall' | 'entry'
+  /** The name owns characters and does not know this browser: the GM is asked (`Waiting`). */
+  | 'waiting';
 export type Ack<T = {}> = ({ ok: true } & T) | { ok: false; code: ErrCode; msg?: string; issues?: Issue[]; current?: string };
 export type AckFn<T = {}> = (r: Ack<T>) => void;
 
@@ -663,6 +676,8 @@ export interface Requests {
   'rename':         { req: { to: string; carry: boolean };                          res: { name: string; carried: number } };
   /** GM only: the roster of players and their keys; the list comes back as the event `players`. */
   'players:set':    { req: { op: PlayersOp };                                        res: {} };
+  /** GM only: the answer to a browser that waits (`Knock`). */
+  'player:admit':   { req: { id: Id; ok: boolean };                                  res: {} };
   'char:create':    { req: CharCreateReq;                                            res: { id: Id } };
   'char:patch':     { req: CharPatchReq;                                             res: { rev: number } };
   'char:claim':     { req: { id: Id };                                               res: {} };
@@ -812,6 +827,11 @@ export interface ClientEvents extends RequestEvents, LegacyClientEvents {}
 export interface Snapshot {
   /** Opaque runtime boundary, always supplied by the server; absent only in older in-memory fixtures. */
   worldEpoch?: string;
+  /**
+   * This world was begun by the GM (a session started, a return to its start, an earlier arrangement), not by a start of
+   * the server: what a page kept for the world before (moves, hit points, conditions) is not for it.
+   */
+  begun?: true;
   /** Recording controls, GM only. Gameplay state continues to persist while recording is stopped. */
   playSession?: PlaySessionStatus;
   protocol: number;
@@ -829,6 +849,10 @@ export interface Snapshot {
   link: PlayersLink | null;
   /** GM only, else absent: the roster of players with their keys (campaign/players.json). */
   players?: PlayerKey[];
+  /** GM only: the browsers that wait for him; absent: none. */
+  knocks?: Knock[];
+  /** This page waits for the GM under a name; absent: it does not. */
+  waiting?: Waiting;
   table: TableView;
   /** Still running, in this viewer's version. */
   casts: CastEvent[];
@@ -972,6 +996,10 @@ export interface ServerEvents {
   roster(list: RosterEntry[]): void;
   /** GM only: the roster of players with their keys, the whole list on every change. */
   players(list: PlayerKey[]): void;
+  /** GM only: the browsers that wait for him, the whole list on every change. */
+  knocks(list: Knock[]): void;
+  /** This page waits for the GM under a name, or (null) no longer does. Let in, it gets a snapshot under the name. */
+  waiting(w: Waiting | null): void;
   link(l: PlayersLink): void;
   /** The map of the 2D scene on the table was saved: a page asks now which map is served, not at its next check. */
   scene(): void;

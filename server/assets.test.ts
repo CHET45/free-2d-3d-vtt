@@ -365,6 +365,17 @@ describe('tickets', () => {
     assert.ok(b.assets.ticket(GM, 'image', 5000, SWITCHES).ok);
   });
 
+  test('another name is not another disk: all players share one limit of a run, and the end of the folder is the GM\'s', async (t) => {
+    const b = await bench(t, { probe: { quotaAll: 1500 } });
+    accepted(await upload(b, png(10, 10, 'x'.repeat(967)), { actor: ANYA }));
+    const refused = b.assets.ticket(KATYA, 'image', 501, SWITCHES);
+    assert.equal(refused.ok ? '' : refused.code, 'limit');
+    assert.ok(b.assets.ticket(GM, 'image', 5000, SWITCHES).ok);
+    const full = await bench(t, { probe: { dirCap: 1000 } });
+    refusedWith(await upload(full, png(10, 10, 'x'.repeat(857)), { actor: ANYA }), 507, 'full');
+    accepted(await upload(full, png(10, 10, 'x'.repeat(857)), { actor: GM }));
+  });
+
   test('at most two tickets are open per name at once', async (t) => {
     const b = await bench(t);
     const one = ticketFor(b, ANYA, 'image', 100);

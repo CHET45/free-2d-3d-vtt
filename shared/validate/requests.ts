@@ -2,7 +2,7 @@
 
 import { asString, isPlainObject } from '../checkers.ts';
 import type { SchemaHooks } from '../hooks.ts';
-import { cleanName } from '../ids.ts';
+import { joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { Id } from '../model.ts';
@@ -26,7 +26,7 @@ import { SKETCH_LINE } from './sketch.ts';
 const playerName: Read<string> = (v, path, out) => {
   const typed = asString(v, LIMITS.playerName, path, out);
   if (typed === null) return undefined;
-  const name = cleanName(typed);
+  const name = joinName(typed);
   return name === '' ? refuse(out, path, 'format', 'имя пустое или зарезервировано') : name;
 };
 
@@ -82,6 +82,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'players:set': request<Req<'players:set'>>({
       op: { read: tagged<PlayersOp>('kind', { add: BY_NAME, rekey: BY_NAME, remove: BY_NAME }) },
     }),
+    'player:admit': request<Req<'player:admit'>>({ id: { read: entityId }, ok: { read: flag } }),
     'char:create': request<Req<'char:create'>>({
       kind: { read: oneOf('pc', 'npc') },
       name: { read: text(LIMITS.charName, { min: 1 }) },
@@ -222,12 +223,13 @@ export function createReaders(hooks: SchemaHooks): Readers {
   };
 }
 
-/** `key`: a well-formed personal key, else null (none sent, or one no roster can hold). */
-export function readHandshake(auth: unknown): { role: 'player' | 'gm'; name: string; key: string | null; protocol: number | null } {
+/** `key`: a well-formed personal key, else null (none sent, or one no roster can hold). `device`: the browser's secret, of the same form. */
+export function readHandshake(auth: unknown): { role: 'player' | 'gm'; name: string; key: string | null; device: string | null; protocol: number | null } {
   const a = isPlainObject(auth) ? auth : {};
   const role = a.role === 'gm' ? 'gm' : 'player';
   const p = a.protocol;
   const protocol = typeof p === 'number' && Number.isInteger(p) && p >= 0 ? p : null;
   // the one name that is cut instead of refused: a page with a long name still joins, as it always did
-  return { role, name: role === 'gm' ? '' : cleanName(a.name), key: role === 'player' && isPlayerKey(a.key) ? a.key : null, protocol };
+  const secret = (v: unknown): string | null => (role === 'player' && isPlayerKey(v) ? v : null);
+  return { role, name: role === 'gm' ? '' : joinName(a.name), key: secret(a.key), device: secret(a.device), protocol };
 }

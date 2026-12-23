@@ -387,7 +387,7 @@ const vitalsOf = (v: Vitals): Vitals => rebuilt(v, VITALS_COPY);
 const ICON_COPY: Copy<Ability['icon']> = { glyph: scalar, color: scalar, frame: scalar, svg: scalar };
 const REMARK_COPY: Copy<Remark> = { at: scalar, text: scalar, done: scalar, t: scalar, block: scalar, reply: scalar };
 const POLICY_COPY: Copy<Policy> = {
-  claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, maxOwned: scalar,
+  claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, anyDevice: scalar, maxOwned: scalar,
 };
 const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, energy: scalar };
 
@@ -462,6 +462,12 @@ export function recordsFor(r: Records, level: CharLevel, owner: string | null): 
     inventory,
     pages: r.pages.filter(sees).map((x) => rebuilt(x, PAGE_COPY)),
   };
+}
+
+/** Characters of a sheet's records and «О себе» that the whole party reads (LIMITS.partyText). */
+export function partyText(c: Pick<Character, 'owner' | 'bio' | 'records'>): number {
+  const owner = c.owner === null ? null : nameKey(c.owner);
+  return JSON.stringify([bioFor(c.bio, 'card', owner), recordsFor(c.records, 'card', owner)]).length;
 }
 
 // In the order of the field tables, which is the order of a view's members.

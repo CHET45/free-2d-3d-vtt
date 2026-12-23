@@ -19,7 +19,7 @@ import { combinePoses2d, samePoses2d } from '../fx/poses.ts';
 
 export interface TokenLayer2d {
   /** The figurine under a screen point (client pixels), or null. */
-  pick(px: number, py: number): Id | null;
+  pick(px: number, py: number, touch?: boolean): Id | null;
   /** Where a figurine is drawn now (the one in hand: where it would land), metres; null when it is not on this page. */
   at(id: Id): [number, number] | null;
   /** Where a figurine stands by the table's state, the one in hand too (not where the hand holds it), metres. */
@@ -68,8 +68,11 @@ const GLIDE_RATE = 14;
 const NEAR_PX = 22;
 /** From this radius the names of the party and of the GM's view; under it dots. */
 const MID_PX = 14;
-/** The pointer catches a figurine this far past its rim, CSS pixels (a finger is wide). */
+/** The pointer catches a figurine this far past its rim, CSS pixels; a finger is wide. */
 const PICK_SLACK_PX = 4;
+const PICK_TOUCH_PX = 12;
+/** The read-out of a move under a finger stands this far over it, CSS pixels. */
+const FINGER_PX = 48;
 
 interface Entry {
   d: TokenDisplay;
@@ -95,6 +98,8 @@ interface Drag {
   to: [number, number];
   ry: number;
   moved: boolean;
+  /** A finger covers what lies under it: the read-out stands over it. */
+  touch: boolean;
 }
 
 const samePlate = (a: PlateData | null, b: PlateData): boolean =>
@@ -414,8 +419,8 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     const second = note?.text ?? '';
     const w = Math.max(g.measureText(text).width, second ? g.measureText(second).width : 0) + 14;
     const h = second ? 40 : 22;
-    const tx = bx + 18;
-    const ty = by - 26;
+    const tx = drag.touch ? clamp(bx - w / 2, 4, Math.max(4, f.screen.w - w - 4)) : bx + 18;
+    const ty = drag.touch ? Math.max(4, by - FINGER_PX - h) : by - 26;
     g.fillStyle = 'rgba(14,16,17,0.88)';
     g.beginPath();
     g.roundRect(tx, ty, w, h, 11);
@@ -431,9 +436,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   });
 
   // ── The pointer ───────────────────────────────────────────────────────────
-  const pickEntry = (px: number, py: number): Entry | null => {
+  const pickEntry = (px: number, py: number, touch = false): Entry | null => {
     const [x, z] = ctx.toMap(px, py);
-    const slack = PICK_SLACK_PX / ctx.view().scale;
+    const slack = (touch ? PICK_TOUCH_PX : PICK_SLACK_PX) / ctx.view().scale;
     const list = order().map((e) => ({ id: e.d.id, x: e.x, z: e.z, r: e.r, e }));
     return pickAt(list, x, z, slack)?.e ?? null;
   };
@@ -461,7 +466,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     },
     down(p): Gesture | null {
       if (p.button !== 0) return null;
-      const e = pickEntry(p.x, p.y);
+      const e = pickEntry(p.x, p.y, !p.mouse);
       if (!e) return null;
       if (!e.d.canMove) {
         if (e.d.blocked) ctx.ui.flashHint(e.d.blocked);
@@ -469,7 +474,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       }
       const [mx, mz] = ctx.toMap(p.x, p.y);
       const id = e.d.id;
-      const d: Drag = { id, from: [e.x, e.z], ry0: e.ry, ox: e.x - mx, oz: e.z - mz, to: [e.x, e.z], ry: e.ry, moved: false };
+      const d: Drag = { id, from: [e.x, e.z], ry0: e.ry, ox: e.x - mx, oz: e.z - mz, to: [e.x, e.z], ry: e.ry, moved: false, touch: !p.mouse };
       return {
         cursor: 'grabbing',
         move(q) {
@@ -519,7 +524,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       };
     },
     click(p) {
-      const e = pickEntry(p.x, p.y);
+      const e = pickEntry(p.x, p.y, !p.mouse);
       if (e) {
         store.select(e.d.id);
         return true;
@@ -601,7 +606,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   table.refresh();
 
   return {
-    pick: (px, py) => pickEntry(px, py)?.d.id ?? null,
+    pick: (px, py, touch) => pickEntry(px, py, touch)?.d.id ?? null,
     at(id) {
       if (drag?.moved && drag.id === id) return [drag.to[0], drag.to[1]];
       const e = entries.get(id);

@@ -11,7 +11,7 @@ const SWITCHES = { camLock: false, marks: false, lockSheets: false };
 const CAMPAIGN = {
   title: 'Кампания',
   statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, maxOwned: 4 },
+  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
 };
 const token = (id, over = {}) => ({ rev: 1, id, char: 'yuli', p: [0, 0, 0], ry: 0, label: null, hidden: false, vitals: null, ...over });
 const SEGS = [

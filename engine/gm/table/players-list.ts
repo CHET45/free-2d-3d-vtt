@@ -10,7 +10,7 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import { sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Id, PlayerKey } from '../../../shared/model.ts';
-import type { PlayersLink, PlayersOp, RosterEntry, Snapshot } from '../../../shared/protocol.ts';
+import type { Knock, PlayersLink, PlayersOp, RosterEntry, Snapshot } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
 import { parseText } from '../../table/state/parse.ts';
 import type { Table } from '../../table/table.ts';
@@ -72,13 +72,31 @@ const pageOrigin = (): string => {
   }
 };
 
-export function mountPlayersList(host: HTMLElement, table: Table): View {
+/** Those who wait at the door shown by name under the scene button; the rest are counted. */
+const AT_DOOR = 3;
+
+export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: string) => void = () => {}): View {
   const { store } = table;
   const wire = store.wire;
   /** The roster with the keys: GM sockets only (snapshot `players`, event `players`). */
   let keys: PlayerKey[] = [];
   /** The site players open (tunnel or public address); null without one. */
   let site: string | null = null;
+  /** The link works for anybody on the internet. */
+  let web = false;
+  /** Browsers that wait for the GM under a name that does not know them. */
+  let knocks: Knock[] = [];
+  const knocked = new Set<string>();
+  const hear = (list: Knock[]): void => {
+    knocks = list;
+    badge(list.length > 0 ? String(list.length) : '');
+    door.refresh();
+    for (const k of list) {
+      if (knocked.has(k.id)) continue;
+      knocked.add(k.id);
+      table.toast(`${k.name} входит с нового устройства: ответьте вверху слева`);
+    }
+  };
   /** The row whose «+ персонаж» list is open. */
   let open: string | null = null;
   /** A name just added: its list opens once the roster arrives with it. */
@@ -90,6 +108,12 @@ export function mountPlayersList(host: HTMLElement, table: Table): View {
   wire.on('snapshot', (s: Snapshot) => {
     keys = s.players ?? [];
     site = s.link?.url ?? null;
+    web = s.link?.reach === 'web';
+    hear(s.knocks ?? []);
+    view.refresh();
+  });
+  wire.on('knocks', (list: Knock[]) => {
+    hear(list);
     view.refresh();
   });
   wire.on('players', (list: PlayerKey[]) => {
@@ -102,6 +126,7 @@ export function mountPlayersList(host: HTMLElement, table: Table): View {
   });
   wire.on('link', (link: PlayersLink) => {
     site = link.url;
+    web = link.reach === 'web';
     view.refresh();
   });
 
@@ -141,6 +166,40 @@ export function mountPlayersList(host: HTMLElement, table: Table): View {
   const addPlayer = (name: string): Promise<boolean> => {
     added = name;
     return send({ kind: 'add', name }, `Игрок ${name} добавлен: отправьте ему его личную ссылку`);
+  };
+
+  const answer = async (k: Knock, ok: boolean): Promise<void> => {
+    note = null;
+    const r = await wire.request('player:admit', { id: k.id, ok });
+    if (!r.ok) note = r.code === 'not-found' ? `${k.name}: эта страница уже закрыта` : `Не получилось: ${errorText(r)}`;
+    else if (ok) table.toast(`${k.name} за столом`);
+    view.refresh();
+  };
+  const knockRow = (k: Knock, off: boolean): Tpl => html`<div class="gm-item gm-knock" data-knock=${k.id}>
+      <div class="gm-item-t"><b>${k.name}</b> входит с нового устройства <span class="gm-player-state">${new Date(k.since).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}</span></div>
+      <p class="gm-hint">У этого имени есть персонажи. Спросите игрока, он ли это: устройство запомнится.</p>
+      <div class="gm-picks"><button class="btn primary gm-knock-yes" type="button" ?disabled=${off} @click=${() => void answer(k, true)}>Пустить</button>
+        <button class="btn gm-knock-no" type="button" ?disabled=${off} @click=${() => void answer(k, false)}>Отказать</button></div>
+    </div>`;
+  // who waits is seen with the console closed too: under the scene button, with the two answers
+  const doorHost = document.createElement('div');
+  doorHost.className = 'gm-door';
+  doorHost.hidden = true;
+  table.ctx.ui.shell.notices.appendChild(doorHost);
+  const door = mountView(doorHost, store, ['phase'], () => {
+    const off = store.phase() !== 'ready';
+    doorHost.hidden = knocks.length === 0;
+    if (knocks.length === 0) return nothing;
+    return html`${repeat(knocks.slice(0, AT_DOOR), (k) => k.id, (k) => html`<div class="panel gm-door-row" role="group" aria-label=${`${k.name} ждёт у стола`}>
+        <span class="gm-door-name" title="У этого имени есть персонажи, а устройство новое. Спросите игрока, он ли это"><b>${k.name}</b> ждёт у стола</span>
+        <button class="btn primary gm-door-yes" type="button" ?disabled=${off} @click=${() => void answer(k, true)}>Пустить</button>
+        <button class="btn gm-door-no" type="button" ?disabled=${off} @click=${() => void answer(k, false)}>Отказать</button></div>`)}
+      ${knocks.length > AT_DOOR ? html`<div class="panel gm-door-row">и ещё ${knocks.length - AT_DOOR}: раздел «Игроки»</div>` : nothing}`;
+  });
+  /** A personal link for every name the table knows; the pages open now join again by them. */
+  const giveLinks = async (names: string[]): Promise<void> => {
+    for (const name of names) if (!(await send({ kind: 'add', name }, `Игрок ${name}: ссылка готова`))) return;
+    view.refresh();
   };
 
   const copy = async (name: string, link: string, input: HTMLInputElement | null): Promise<void> => {
@@ -216,6 +275,10 @@ export function mountPlayersList(host: HTMLElement, table: Table): View {
     const lines = playerLines(store.roster(), store.chars(), keys);
     const keyed = keys.length > 0;
     return html`<div class="gm-players-list">
+      ${repeat(knocks, (k) => k.id, (k) => knockRow(k, off))}
+      ${web && !keyed ? html`<div class="gm-item gm-open-link"><p class="gm-hint">Стол открыт по общей ссылке: любой, у кого она есть, войдёт под свободным именем. Надёжнее дать каждому свою ссылку.</p>
+        ${lines.length ? twoStep('Раздать личные ссылки', 'Точно? Общая ссылка перестанет работать', () => void giveLinks(lines.map((l) => l.name)),
+          { cls: 'gm-give-links', title: 'Личная ссылка каждому игроку из списка ниже: скопируйте и отправьте их', disabled: off }) : nothing}</div>` : nothing}
       <div class="gm-block-title">Личные ссылки игроков</div>
       <p class="gm-hint gm-players-mode">${keyed
         ? 'Стол пускает игроков только по личным ссылкам: ссылка открывает стол под именем игрока, с его персонажами.'

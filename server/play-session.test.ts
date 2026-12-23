@@ -176,6 +176,31 @@ test('a failed pre-reset backup or an externally changed checkpoint leaves recor
   s.play.close();
 });
 
+test('a reset that failed after it wrote its copy can be tried again: the copy takes the table as it is now', async () => {
+  const s=setup(); await s.act('start');
+  s.w.putToken({...s.w.token('t-rin')!,p:[9,0,9]});
+  const dir=path.join(s.root,'.runtime','play-sessions');
+  const copy=path.join(dir,`before-reset-example-${s.play.status().rev}.json`);
+  fs.writeFileSync(copy,'{"left":"by the first try"}');
+  assert.ok((await s.act('reset')).ok);
+  assert.deepEqual(s.w.token('t-rin')!.p,[1,0,2]);
+  assert.ok(fs.readFileSync(copy,'utf8').includes('[9,0,9]'));
+  s.play.close();
+});
+
+test('a file another program holds for a moment does not stop a start or a reset', async (t) => {
+  const s=setup();
+  const real=fs.renameSync; let busy=2;
+  t.mock.method(fs,'renameSync',(a: string,b: string)=>{
+    if(busy>0){busy--;throw Object.assign(new Error('busy'),{code:'EBUSY'});}
+    return real(a,b);
+  });
+  assert.ok((await s.act('start')).ok);
+  busy=2;
+  assert.ok((await s.act('reset')).ok);
+  s.play.close();
+});
+
 test('a checkpoint samples a moving platform and its passenger, and rebases restored effects instead of replaying old flights', async () => {
   const s=setup();const now=s.clock.now();
   const platform=record('platform',{p:[10,0,0],motion:{from:{p:[0,0,0],ry:0},to:{p:[10,0,0],ry:0},t0:now-500,dur:1000,curve:'linear',apex:0}});

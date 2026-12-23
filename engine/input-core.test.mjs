@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { OVER_MODE, TAP_MS, TAP_PX, createInputCore } from './input-core.ts';
+import { OVER_MODE, TAP_MS, TAP_PX, TAP_TOUCH_PX, createInputCore } from './input-core.ts';
 
 /** A pointer sample: the mouse with its left button held, unless told otherwise. */
 const ptr = (x, y, over = {}) => ({ id: 1, x, y, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0, ...over });
@@ -65,6 +65,34 @@ test('a press that travelled farther than the tap radius is no click', () => {
   core.down(ptr(10, 10));
   core.up(ptr(16.5, 10, { t: 50 }));
   assert.equal(clicks, 0);
+});
+
+test('a finger may roll farther than a mouse: its tap stays a tap, and a drag that asks for less begins sooner', () => {
+  const core = createInputCore();
+  const ends = [];
+  let slack;
+  core.layer({ down: () => ({ slack, move() {}, end: (_p, how) => ends.push(how) }) }, 0);
+  const drag = (dx, mouse) => {
+    core.down(ptr(10, 10, { mouse }));
+    core.move(ptr(10 + dx, 10, { mouse }));
+    core.frame();
+    core.up(ptr(10 + dx, 10, { mouse, buttons: 0 }));
+  };
+  drag(TAP_TOUCH_PX - 2, false);
+  drag(TAP_TOUCH_PX + 1, false);
+  drag(TAP_TOUCH_PX - 2, true);
+  slack = TAP_PX;
+  drag(TAP_TOUCH_PX - 2, false);
+  assert.deepEqual(ends, ['tap', 'drop', 'drop', 'drop']);
+
+  const plain = createInputCore();
+  let clicks = 0;
+  plain.layer({ click: () => (clicks++, true) }, 0);
+  for (const mouse of [true, false]) {
+    plain.down(ptr(10, 10, { mouse }));
+    plain.up(ptr(20, 10, { mouse, t: 50 }));
+  }
+  assert.equal(clicks, 1, 'the finger alone');
 });
 
 test('a press held for the tap time or longer is no click', () => {

@@ -48,18 +48,20 @@ button.sh-chip:hover { background: var(--bg3); }
 /* The top-left block (the mockup's #tl): line one is the row of the scene button and what follows it, line two the
    notices of the link. Nothing in it is wider than its content, so the row's right edge is a number the turn bar reads
    (Shell.topRight) */
-.sh-top { position: absolute; left: 12px; top: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; z-index: 6; }
+.sh-top { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(10px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; z-index: 6; }
 .sh-top-row { display: flex; gap: 8px; align-items: flex-start; }
 .sh-notices { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .sh-notices:not(:has(> :not([hidden]))) { display: none; }
 /* The turn bar's region (the mockup's #turn): its centre and top come from placeTurn (layout.ts) through the relayout;
    row 0 stands right of the top-left block, row 1 (sh-row1) under it */
-.sh-strip { position: absolute; left: var(--sh-tx); top: var(--sh-ty); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 5; }
-.sh-party { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); opacity: .4; transition: opacity .15s; z-index: 4; }
+.sh-strip { position: absolute; left: var(--sh-tx); top: calc(var(--sh-ty) + env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 5; }
+/* row 1 is measured from the block, which stands clear of the notch already */
+.sh-strip.sh-row1 { top: var(--sh-ty); }
+.sh-party { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); opacity: .4; transition: opacity .15s; z-index: 4; }
 /* keyboard focus brightens the party, a mouse click (which focuses the button and keeps it) does not */
 .sh-party:hover, .sh-party:has(:focus-visible) { opacity: 1; }
 /* Toasts and the aim row, over everything: over the dock and the floating windows too */
-.sh-above { position: absolute; left: var(--sh-hx); bottom: calc(var(--sh-hh) + 22px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2 * var(--gutter, 16px)); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 40; }
+.sh-above { position: absolute; left: var(--sh-hx); bottom: calc(var(--sh-hh) + 22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2 * var(--gutter, 16px)); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 40; }
 /* The strip of the tool in the hand (hud-buttons.ts): right over the panel, under the toasts */
 .sh-options { order: 10; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; font-size: 13px; }
 .sh-options[hidden] { display: none; }
@@ -73,7 +75,7 @@ button.sh-chip:hover { background: var(--bg3); }
 /* The two lines of the top-left block pass presses like a region; what stands in them takes clicks, unless it only tells */
 .hud > .sh-top > .sh-line > * { pointer-events: auto; }
 .hud > .sh-top > .sh-line > .sh-pass { pointer-events: none; }
-.sh-hud { --hs: 1; position: absolute; left: var(--sh-hx); bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: .9em; padding: .6em .9em; white-space: nowrap; z-index: 10; font-size: calc(12.5px * var(--hs)); }
+.sh-hud { --hs: 1; position: absolute; left: var(--sh-hx); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: .9em; padding: .6em .9em; white-space: nowrap; z-index: 10; font-size: calc(12.5px * var(--hs)); }
 /* The cell sizes scale the whole panel (the mockup's --hs); shell.ts HUD_SCALE holds the same factors */
 .sh-hud[data-size="s"] { --hs: .82; }
 .sh-hud[data-size="l"] { --hs: 1.2; }
@@ -108,9 +110,9 @@ button.sh-chip:hover { background: var(--bg3); }
 
 /* The dock lies over the scene (the mockup's #R): 10 px from the top, the right and the bottom edge; it ends
    above the bottom panel only when the panel cannot stand beside it (sh-lift, the mockup's fit()) */
-.sh-dock { position: absolute; right: 10px; top: 10px; bottom: 10px; display: flex; flex-direction: column; overflow: hidden; z-index: 20; }
+.sh-dock { position: absolute; right: calc(10px + env(safe-area-inset-right, 0px)); top: calc(10px + env(safe-area-inset-top, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; overflow: hidden; z-index: 20; }
 .sh-dock[hidden], .sh-float[hidden], .sh-page[hidden], .sh-tab[hidden] { display: none; }
-.sh-dock.sh-lift { bottom: calc(var(--sh-hh) + 20px); }
+.sh-dock.sh-lift { bottom: calc(var(--sh-hh) + 20px + env(safe-area-inset-bottom, 0px)); }
 /* Tabs that do not fit one row go on to a second one instead of sliding under the buttons; the buttons keep their size */
 .sh-dock-head { display: flex; align-items: flex-start; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .sh-dock-head > .sh-ib { flex: none; }
@@ -143,7 +145,7 @@ button.sh-chip:hover { background: var(--bg3); }
 .sh-scene { display: flex; align-items: center; gap: 8px; padding: 5px 12px; text-align: left; color: inherit; cursor: pointer; }
 .sh-scene .eyebrow { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
 .sh-scene-name { font-size: 15px; font-weight: 700; font-family: Georgia, "Times New Roman", serif; }
-.sh-scene-menu { position: absolute; left: 12px; top: 64px; z-index: 30; padding: 6px; min-width: 230px; max-height: calc(100% - 180px); overflow: auto; scrollbar-width: thin; }
+.sh-scene-menu { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 30; padding: 6px; min-width: 230px; max-height: calc(100% - 180px); overflow: auto; scrollbar-width: thin; }
 .sh-scene-menu[hidden] { display: none; }
 .sh-scene-menu .place { display: block; width: 100%; text-align: left; }
 .sh-scene-menu .place[hidden] { display: none; }
@@ -160,7 +162,8 @@ button.sh-chip:hover { background: var(--bg3); }
   /* the dock covers the scene here: it has one width and nowhere to float */
   .sh-dock-head > [data-act="base"], .sh-dock-head > [data-act="float"] { display: none; }
 }
-@media (max-width: 760px) and (pointer: coarse) {
+/* a finger, on a phone held either way and on a tablet */
+@media (pointer: coarse) {
   .sh-buttons .sh-btn { min-width: 48px; min-height: 44px; }
   .sh-dock-head > .sh-ib { width: 44px; height: 44px; }
   .sh-tab { min-height: 44px; }

@@ -147,3 +147,33 @@ test('the view moving under a still pointer aims anew at what is under it now', 
   assert.notDeepEqual(p.marks.get('aim').ids, before);
   assert.ok(p.marks.get('aim').ids.includes('foe'));
 });
+
+test('a finger lifted off its target: the map moves and the aim stays on it, a point stays the same point', () => {
+  const p = page();
+  let result;
+  p.aiming.begin(card({ kind: 'token' }), 'me', (r) => (result = r));
+  p.mode().click({ ...p.ptr('foe'), mouse: false });
+  assert.equal(result, undefined, 'a touch only picks');
+  assert.equal(p.aiming.active()?.ready, true);
+  const toMap = p.ctx.toMap;
+  // the map dragged: the caster's own cell is under the old pixel now
+  p.ctx.toMap = (x, y) => [x / 10 - 3, y / 10 + 2];
+  for (const fn of p.views) fn();
+  p.aiming.confirm();
+  assert.equal(result.aim.token, 'foe');
+
+  p.ctx.toMap = toMap;
+  p.aiming.begin(card({ kind: 'point', area: { shape: 'circle', radius: 5 } }), 'me', (r) => (result = r));
+  p.mode().click({ x: 60, y: 60, mouse: false });
+  p.ctx.toMap = (x, y) => [x / 10 + 5, y / 10];
+  for (const fn of p.views) fn();
+  p.aiming.confirm();
+  assert.deepEqual(result.aim.point, [6, 0, 6]);
+
+  p.ctx.toMap = toMap;
+  p.aiming.begin(card({ kind: 'token' }), 'me', (r) => (result = r));
+  p.mode().click({ ...p.ptr('foe'), mouse: false });
+  p.mode().click({ ...p.ptr('near'), mouse: false });
+  p.aiming.confirm();
+  assert.equal(result.aim.token, 'near', 'another touch picks another');
+});

@@ -108,6 +108,15 @@ export function cleanName(v: unknown): string {
   return key === '' || RESERVED.has(key) ? '' : name;
 }
 
+/** A name is a key of records («кто видит инвентарь»), and no file may hold these as keys (validate/common.ts). */
+const UNKEEPABLE = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** The name a player may take at the table; files that hold an old name of this kind are still read (`cleanName`). */
+export function joinName(v: unknown): string {
+  const name = cleanName(v);
+  return UNKEEPABLE.has(nameKey(name)) ? '' : name;
+}
+
 /**
  * Who a name is: the same for "Катя", "катя " and "КАТЯ", for "Алёна" and "Алена". A name and its cleaned form
  * have one key, and the key of a key is that key.

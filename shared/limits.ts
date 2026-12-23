@@ -20,6 +20,7 @@ export const LIMITS = {
   fileBytes: {
     characters: 1_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 4_000_000, state: 64_000_000,
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
+    binds: 1_000_000,
   },
   // Bytes of one frame. `open`: what the transport reads of any socket that is not an authenticated GM (one not yet
   // joined, a player, a spectator) before it cuts the link; a player is also cut after decoding past `player`. `whole`:
@@ -35,7 +36,11 @@ export const LIMITS = {
   },
   /** Bytes per player name per server run. */
   uploadQuota: 60_000_000,
+  /** Bytes of all players together per server run: another name is not another quota. */
+  uploadQuotaAll: 600_000_000,
   assetsDirBytes: 4_000_000_000,
+  /** The end of the folder is the GM's: players' uploads stop this far before `assetsDirBytes`. */
+  assetsDirGm: 500_000_000,
   imageSide: { player: 2_048, gm: 4_096, inbox: 4_096 },
   glbTris: { player: 60_000, gm: 300_000, inbox: 300_000 },
   glbDraws: { player: 24, gm: 64, inbox: 64 },
@@ -44,6 +49,10 @@ export const LIMITS = {
   sockets: 64, screensPerName: 6, spectators: 8,
   // the players of the roster (campaign/players.json)
   players: 32,
+  // the browsers known under a typed name (campaign/name-binds.json)
+  devicesPerName: 12, boundNames: 200,
+  /** Characters of a sheet's records and «О себе» the whole party reads: every change of the sheet sends them to every screen. */
+  partyText: 200_000,
   castLeadMs: 300, castMaxMs: 60_000,
   /**
    * The GM's fog of a scene drawn by hand (shared/mask.ts): actions, the points of all of them and of one (a page thins a

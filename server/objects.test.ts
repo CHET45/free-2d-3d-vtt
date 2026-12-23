@@ -527,6 +527,18 @@ describe('round counters', () => {
     assert.equal(w.env.seq, seq);
   });
 
+  test('a zone made in a later round: two rounds back and forward again leave its counter as it was', () => {
+    const { w, env, add } = setup({ turn: { round: 5 } });
+    const [z] = add(zone('Туман', { rounds: 2 }));
+    const left = () => { const o = w.object(z); return o ? legacyOf(o).rounds!.left : null; };
+    for (const kind of ['back', 'back', 'next', 'next'] as const) ok(turnSet(w, GM, { kind }, env));
+    assert.equal(left(), 2);
+    ok(turnSet(w, GM, { kind: 'next' }, env));
+    assert.equal(left(), 1);
+    ok(turnSet(w, GM, { kind: 'next' }, env));
+    assert.equal(left(), null);
+  });
+
   test('a counter that runs out: the whole zone is gone for every viewer in the same delta, one step; undo brings it back, «Назад» does not', () => {
     const { w, env, add, top } = setup({ turn: fight() });
     const [z] = add(zone('Туман', { rounds: 1 }));

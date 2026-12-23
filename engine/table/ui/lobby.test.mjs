@@ -373,3 +373,18 @@ test('at a table of personal links the one character given is played at once, as
   assert.equal(b.store.canCreate(), false);
   assert.equal(b.store.canClaim('yuli'), false);
 });
+
+test('a name played from another device: the page waits for the GM, says when he is away or refused, and goes on once let in', () => {
+  const b = open([card('yuli', 'Юлий', { owner: 'Аня' })], { you: { role: 'spectator', name: '' }, waiting: { name: 'Аня', state: 'asked' } });
+  assert.match(text(lobby()), /Ждём ведущего Под именем «Аня» уже играли с другого устройства\. Ведущий видит вашу просьбу/);
+  b.socket.fire('waiting', { name: 'Аня', state: 'away' });
+  dom.flush();
+  assert.match(text(lobby()), /Ведущий сейчас не на связи/);
+  b.socket.fire('waiting', { name: 'Аня', state: 'refused' });
+  dom.flush();
+  assert.match(text(lobby()), /Ведущий не пустил это устройство/);
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')], you: { role: 'player', name: 'Аня' } }));
+  dom.flush();
+  assert.ok(b.toasts.includes('Ведущий пустил вас под именем «Аня»'));
+  assert.match(text(lobby()), /Аня, выберите персонажа/);
+});

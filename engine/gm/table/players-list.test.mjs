@@ -32,7 +32,8 @@ function bench(o = {}) {
   const host = document.createElement('div');
   document.body.appendChild(host);
   // mounted before the first snapshot, as the GM page does
-  mountPlayersList(host, b.table);
+  const badges = [];
+  mountPlayersList(host, b.table, (t) => badges.push(t));
   const snap = snapshot({ you: { role: 'gm', name: '' }, settings: o.settings ?? {}, chars: o.chars ?? chars() });
   snap.roster = o.roster ?? [{ name: 'Baz', screens: 1 }, { name: 'ember', screens: 2 }];
   snap.players = o.players ?? [];
@@ -41,7 +42,7 @@ function bench(o = {}) {
   dom.flush();
   const rows = () => host.querySelectorAll('.gm-player');
   const rowOf = (name) => rows().find((r) => r.dataset.name.toLowerCase() === name.toLowerCase());
-  return { ...b, host, rows, rowOf };
+  return { ...b, host, rows, rowOf, badges };
 }
 
 test('the lines: the roster, online names first, owners offline after, one line per name however spelled', () => {
@@ -187,4 +188,57 @@ test('without the server the buttons are off', () => {
   assert.equal(b.rowOf('Baz').querySelector('.gm-player-give').disabled, true);
   assert.equal(b.rowOf('Baz').querySelector('.gm-player-take').disabled, true);
   assert.equal(b.rowOf('Baz').querySelector('.gm-player-rekey').disabled, true);
+});
+
+test('a browser that waits under a name: the GM is told once, lets it in or refuses', async () => {
+  const b = bench();
+  b.socket.answer('player:admit', () => ({ ok: true }));
+  const knock = { id: 'k1', name: 'Baz', since: 0 };
+  b.socket.fire('knocks', [knock]);
+  b.socket.fire('knocks', [knock]);
+  dom.flush();
+  assert.equal(b.toasts.filter((t) => t.includes('Baz входит с нового устройства')).length, 1);
+  click(b.host.querySelector('.gm-knock-yes'));
+  await settle();
+  click(b.host.querySelector('.gm-knock-no'));
+  await settle();
+  assert.deepEqual(b.socket.requests('player:admit'), [{ id: 'k1', ok: true }, { id: 'k1', ok: false }]);
+  b.socket.fire('knocks', []);
+  dom.flush();
+  assert.equal(b.host.querySelector('.gm-knock'), null);
+});
+
+test('who waits at the door stands under the scene button with both answers, the console closed or not', async () => {
+  const b = bench();
+  b.socket.answer('player:admit', () => ({ ok: true }));
+  const door = b.app.ctx.ui.shell.notices.querySelector('.gm-door');
+  assert.equal(door.hidden, true);
+  b.socket.fire('knocks', ['Baz', 'ember', 'Осип', 'Четвёртый'].map((name, i) => ({ id: `k${i}`, name, since: 0 })));
+  dom.flush();
+  assert.equal(door.hidden, false);
+  assert.deepEqual(door.querySelectorAll('.gm-door-name').map(text), ['Baz ждёт у стола', 'ember ждёт у стола', 'Осип ждёт у стола']);
+  assert.match(text(door), /и ещё 1/);
+  assert.equal(b.badges.at(-1), '4');
+  click(door.querySelector('.gm-door-yes'));
+  await settle();
+  assert.deepEqual(b.socket.requests('player:admit'), [{ id: 'k0', ok: true }]);
+  b.socket.fire('knocks', []);
+  dom.flush();
+  assert.equal(door.hidden, true);
+  assert.equal(b.badges.at(-1), '');
+});
+
+test('while the common link is open to the internet the GM may give a link to every name at once, in two presses', async () => {
+  const home = bench({ link: { url: 'http://192.168.0.5:3000', reach: 'home' } });
+  assert.equal(home.host.querySelector('.gm-open-link'), null);
+  dom.reset();
+  const b = bench({ link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
+  b.socket.answer('players:set', () => ({ ok: true }));
+  assert.match(text(b.host.querySelector('.gm-open-link')), /Стол открыт по общей ссылке/);
+  click(b.host.querySelector('.gm-give-links'));
+  dom.flush();
+  assert.deepEqual(b.socket.requests('players:set'), []);
+  click(b.host.querySelector('.gm-give-links'));
+  for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(b.socket.requests('players:set').map((r) => r.op.name.toLowerCase()), ['baz', 'ember']);
 });

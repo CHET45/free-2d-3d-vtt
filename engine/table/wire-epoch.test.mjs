@@ -58,3 +58,48 @@ test('a real page keeps moving its figurine and rolling across start and reset, 
     await t.close();
   }
 });
+
+test('a final move repeated under its request id is not made again, and the page hears where the figurine stands now', async () => {
+  const root = scratch('page-repeat');
+  const dir = path.join(root, 'campaign');
+  writeCampaign(dir, { chars: [makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио' })], table: { scene: 'example', tokens: [makeToken('t-rin', 'rin')] } });
+  const t = await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), clock: fakeClock().now, timers: manualTimers() });
+  const mio = await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
+  const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  try {
+    const move = { id: 't-rin', p: [2, 0, 2], final: true, rid: 'abcd1234-m1' };
+    assert.ok((await mio.request('token:move', move)).ok);
+    assert.ok((await gm.request('token:move', { id: 't-rin', p: [7, 0, 7], final: true })).ok);
+    const heard = mio.all('token:move').length;
+    assert.ok((await mio.request('token:move', move)).ok, 'the lost answer again');
+    const last = mio.all('token:move').at(-1)[0];
+    assert.ok(mio.all('token:move').length > heard);
+    assert.deepEqual([last.id, last.p, last.final], ['t-rin', [7, 0, 7], true]);
+    const later = await connectClient(t.url, { role: 'spectator', protocol: PROTOCOL });
+    assert.deepEqual(later.snapshot.table.tokens.find((x) => x.id === 't-rin').p, [7, 0, 7]);
+    later.close();
+  } finally {
+    mio.close();
+    gm.close();
+    await t.close();
+  }
+});
+
+test('the snapshot tells a world the GM began from one a start of the server named', async () => {
+  const root = scratch('page-begun');
+  const dir = path.join(root, 'campaign');
+  writeCampaign(dir, { chars: [], table: { scene: 'example', tokens: [] } });
+  const t = await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), clock: fakeClock().now, timers: manualTimers() });
+  const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  try {
+    assert.equal(gm.snapshot.begun, undefined);
+    assert.ok((await gm.request('session:control', { action: 'start', rev: gm.snapshot.playSession.rev })).ok);
+    const later = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    assert.equal(later.snapshot.begun, true);
+    assert.notEqual(later.snapshot.worldEpoch, gm.snapshot.worldEpoch);
+    later.close();
+  } finally {
+    gm.close();
+    await t.close();
+  }
+});

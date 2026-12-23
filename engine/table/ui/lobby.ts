@@ -10,6 +10,7 @@ import { nameKey } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import { defaultSettings } from '../../../shared/model.ts';
 import type { Id } from '../../../shared/model.ts';
+import type { Waiting } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
 import { byLink } from '../state/can.ts';
 import { charsNamed } from '../state/identity.ts';
@@ -262,6 +263,19 @@ export function mountLobby(table: Table): Lobby {
     return html`${title === UNNAMED ? nothing : html`<p class="lobby-campaign">${title}</p>`}<h2 id="lobby-title">Кем вы играете?</h2>`;
   }
 
+  /** The name typed owns characters and does not know this browser: the GM lets it in. */
+  function waitStep({ name, state }: Waiting, offline: boolean): Tpl {
+    return html`<h2 id="lobby-title">${state === 'refused' ? 'Ведущий не пустил это устройство' : 'Ждём ведущего'}</h2>
+      <p class="lobby-lead" role="status">${state === 'refused'
+        ? `Под именем «${name}» играют с другого устройства. Если это вы, скажите ведущему и через минуту обновите страницу.`
+        : `Под именем «${name}» уже играли с другого устройства. ${state === 'asked'
+          ? 'Ведущий видит вашу просьбу: как только он пустит вас, стол откроется сам.'
+          : 'Ведущий сейчас не на связи: он увидит просьбу, когда придёт. Страницу можно не закрывать.'}`}</p>
+      <p class="hint">Другой браузер, окно инкогнито или очищенная память браузера для стола тоже новое устройство.</p>
+      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>Смотреть без персонажа</button>
+        <button class="btn" type="button" ?disabled=${offline} @click=${toRename}>Сменить имя</button></div>`;
+  }
+
   function guestStep(offline: boolean): Tpl {
     return html`${heading()}
       <p class="lobby-lead">Вы зашли как гость: имя пустое или служебное. Смените имя, чтобы играть.</p>
@@ -288,6 +302,8 @@ export function mountLobby(table: Table): Lobby {
     if (!seen) return html`${heading()}<p class="lobby-lead muted">Загружаю персонажей…</p>`;
     const offline = store.phase() !== 'ready';
     if (byLink(me)) return keyedStep(offline);
+    const wait = store.waiting();
+    if (wait) return waitStep(wait, offline);
     if (me.role === 'spectator') return guestStep(offline);
     const mine = store.myChars();
     const policy = store.campaign().policy;
@@ -371,6 +387,22 @@ export function mountLobby(table: Table): Lobby {
   // a character the GM gives while the lobby waits on its own is played at once, as one owned at the start would be
   store.on('chars', () => {
     if (isOpen && !byHand && step === 'main' && seen && !busy.has('rename') && store.phase() === 'ready') decide();
+  });
+
+  // the GM is asked: the page says so; let in, it asks whom to play as after any joining
+  let waited = store.waiting() !== null;
+  store.on('selection', () => {
+    const waits = store.waiting() !== null;
+    if (waits === waited) return;
+    waited = waits;
+    if (waits) {
+      if (step === 'rename') back();
+      if (!store.watching()) show(false);
+    } else if (store.me().role === 'player') {
+      store.setWatching(false);
+      table.toast(`Ведущий пустил вас под именем «${store.me().name}»`);
+      decide();
+    }
   });
 
   let phase = store.phase();

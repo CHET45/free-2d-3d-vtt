@@ -94,7 +94,9 @@ test('the shared classes carry the mockup\'s values', () => {
 
 test('the dock lies 10 px from the top, the right and the bottom, and its tabs and edge look as the mockup\'s', () => {
   const body = (sel) => rules(shell).filter(([s]) => s.includes(sel)).map(([, b]) => b).join('').replace(/\s+/g, ' ');
-  assert.match(body('.sh-dock'), /right: 10px; top: 10px; bottom: 10px;/);
+  // clear of a phone's notch and home bar too, where a screen has them
+  const edge = (side) => `calc\\(10px \\+ env\\(safe-area-inset-${side}, 0px\\)\\)`;
+  assert.match(body('.sh-dock'), new RegExp(`right: ${edge('right')}; top: ${edge('top')}; bottom: ${edge('bottom')};`));
   assert.match(body('.sh-tab'), /color: var\(--mut\)/);
   assert.match(body('.sh-tab[aria-selected="true"]'), /background: var\(--bg3\); color: var\(--tx\)/);
   assert.match(body('.sh-rz.sh-rz-fixed'), /cursor: default/);

@@ -399,7 +399,9 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       markDirty('tools');
       if (value) {
         input.enter(rulerMode);
-        ui.flashHint('Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Alt — не по клеткам, Esc — стереть');
+        ui.flashHint(coarse
+          ? 'Линейка: касайтесь точек пути; второе касание последней — конец'
+          : 'Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Alt — не по клеткам, Esc — стереть');
       } else {
         input.leave('ruler');
       }

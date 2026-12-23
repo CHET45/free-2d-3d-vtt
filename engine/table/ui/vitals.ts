@@ -206,6 +206,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     }
     return html`<div class="panel pill">
       <button class="pill-avatar" type="button" aria-label="Открыть лист персонажа" @click=${() => table.openSheet(t)}>${avatar(char, 36, table.assetUrl)}</button>
+      <button class="icon-btn step" type="button" aria-label="К фигурке" title="К фигурке" @click=${() => { store.select(token); table.focusToken(token); }}>⌖</button>
       ${read}
       ${hp && store.access(main) !== 'none'
         ? html`<button class="icon-btn step" type="button" aria-label="Убавить" @click=${(e: MouseEvent) => hpStep(table, t, -by(e))}>−</button><button

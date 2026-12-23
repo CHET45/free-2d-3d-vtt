@@ -14,7 +14,7 @@ const SWITCHES = { camLock: false, marks: false, lockSheets: false };
 const CAMPAIGN = {
   title: 'Кампания',
   statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, maxOwned: 4 },
+  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
 };
 const COUNTERS = [{ id: 'ce', name: 'Проклятая энергия', cur: 6, max: 10 }];
 const VITALS = { hp: 31, hpMax: 31, hpTemp: 0, counters: COUNTERS };
@@ -85,6 +85,7 @@ function memory() {
 }
 
 function bench() {
+  const begun = [];
   const clock = { now: 1_000_000 };
   /** How far the server clock the store reads is from the clock the timers run on: a first measurement moves it. */
   const skew = { ms: 0 };
@@ -142,6 +143,7 @@ function bench() {
     wire, later, now: () => clock.now + skew.ms, prefs, tab,
     onReject: (what, id, res) => rejected.push({ what, id, res }),
     onResent: (n) => resent.push(n),
+    onBegun: () => begun.push(true),
     onNotice: (n) => notices.push(n),
   });
   const changes = [];
@@ -171,7 +173,7 @@ function bench() {
     return () => changes.slice(from);
   };
   const has = (list, topic, id) => list.some((c) => c.topic === topic && (id === undefined ? !c.ids : c.ids?.includes(id)));
-  return { store, server, clock, skew, advance, calls, requests, volatiles, changes, rejected, resent, notices, prefs, tab, join, mark, has };
+  return { store, server, clock, skew, advance, calls, requests, volatiles, changes, rejected, resent, begun, notices, prefs, tab, join, mark, has };
 }
 
 // ── phase and identity ──────────────────────────────────────────────────────
@@ -547,6 +549,45 @@ test('a reconnect with nothing unsent raises no toast', () => {
   assert.deepEqual(b.resent, []);
 });
 
+/** Аня's page while the link is down: hit points, a line of notes and a drop that never left. */
+function editedOffline(world) {
+  const b = bench();
+  b.join(playerSnapshot({ worldEpoch: 'w1' }));
+  b.server.disconnect();
+  b.store.patchVitals({ char: 'yuli', token: 't-yuli' }, { vitals: { hp: 3 } });
+  b.store.patchChar('yuli', { name: 'Игнатий' });
+  b.store.hold('t-yuli');
+  b.store.drop('t-yuli', [9, 0, 9], 1);
+  b.join(playerSnapshot(world));
+  b.advance(FLUSH_MS * 3);
+  return b;
+}
+
+test('the GM began the world anew while the link was down: moves and hit points of the old one do not rise in it, a name does', () => {
+  const b = editedOffline({ worldEpoch: 'w2', begun: true });
+  assert.deepEqual(b.requests().map((r) => [r.event, r.req]), [['char:patch', { id: 'yuli', set: { name: 'Игнатий' } }]]);
+  assert.deepEqual(b.store.token('t-yuli').p, [1, 0, 1]);
+  assert.equal(b.store.char('yuli').vitals.hp, 31);
+  assert.equal(b.store.pending('token', 't-yuli'), false);
+  assert.deepEqual(b.begun, [true], 'and the screen says so, once');
+});
+
+test('the same world, or one a restart of the server renamed, gets everything done offline', () => {
+  for (const world of [{ worldEpoch: 'w1', begun: true }, { worldEpoch: 'w2' }]) {
+    const b = editedOffline(world);
+    assert.equal(b.requests('token:move').length, 1, JSON.stringify(world));
+    assert.ok(b.requests('char:patch').some((r) => r.req.set.vitals?.hp === 3), JSON.stringify(world));
+    assert.deepEqual(b.begun, []);
+  }
+});
+
+test('a world begun anew with nothing waiting says nothing', () => {
+  const b = bench();
+  b.join(playerSnapshot({ worldEpoch: 'w1' }));
+  b.server.send('snapshot', playerSnapshot({ worldEpoch: 'w2', begun: true }));
+  assert.deepEqual(b.begun, []);
+});
+
 // ── moving a figurine ───────────────────────────────────────────────────────
 
 test('a held figurine keeps foreign moves out of the view; release shows where the server has it', () => {
@@ -686,6 +727,8 @@ test('a final move whose answer never came is sent again after the next snapshot
     { id: 't-yuli', p: [3, 0, 3], ry: 1, final: true },
     { id: 't-yuli', p: [3, 0, 3], ry: 1, final: true },
   ]);
+  assert.ok(b.requests()[0].rid);
+  assert.equal(b.requests()[1].rid, b.requests()[0].rid, 'under the request id of the lost one: the server moves it once');
 });
 
 test('an older final move that timed out does not undo a newer one', async () => {

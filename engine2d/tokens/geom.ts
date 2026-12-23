@@ -53,13 +53,24 @@ export interface Pickable {
   r: number;
 }
 
-/** The figurine under a map point: the one drawn last (the end of the list) among those it touches; null for none. */
+/**
+ * The figurine under a map point: the one drawn last (the end of the list) among those it touches; a point that touches
+ * none takes the nearest rim within `slack`; null for none.
+ */
 export function pickAt<T extends Pickable>(list: readonly T[], x: number, z: number, slack = 0): T | null {
   for (let i = list.length - 1; i >= 0; i--) {
     const t = list[i];
-    if (Math.hypot(x - t.x, z - t.z) <= t.r + slack) return t;
+    if (Math.hypot(x - t.x, z - t.z) <= t.r) return t;
   }
-  return null;
+  let near: T | null = null;
+  let best = slack;
+  for (const t of list) {
+    const off = Math.hypot(x - t.x, z - t.z) - t.r;
+    if (off > best) continue;
+    best = off;
+    near = t;
+  }
+  return near;
 }
 
 /** The read-out of a move: «4,5 м · 15 фт · 3 кл.», the cells by the longer side (diagonals count as one, 5e's rule). */

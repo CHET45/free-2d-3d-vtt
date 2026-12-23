@@ -114,3 +114,32 @@ test('an empty lock that stays empty is broken and taken over', async () => {
   (await takeLock(dir, { scene: 'other' }, { pid: 2222, alive: () => true })).release();
   assert.equal(fs.existsSync(file), false);
 });
+
+test('a server on one address of the network is asked at that address', async () => {
+  const dir = campaign();
+  fs.mkdirSync(path.dirname(lockFile(dir)), { recursive: true });
+  const asked: unknown[] = [];
+  const probe = { pid: 2222, alive: (pid: number) => pid === 1111, listening: async (port: number, host?: string) => (asked.push([port, host]), true) };
+  (await takeLock(dir, { scene: 'example', port: 3100, host: '192.168.1.5' }, { pid: 1111, alive: () => true }));
+  const held = JSON.parse(fs.readFileSync(lockFile(dir), 'utf8'));
+  assert.equal(held.host, '192.168.1.5');
+  fs.writeFileSync(lockFile(dir), JSON.stringify({ ...held, at: new Date(Date.now() - HOUR).toISOString() }));
+  await assert.rejects(takeLock(dir, { scene: 'other', port: 3101 }, probe), /1111/);
+  assert.deepEqual(asked, [[3100, '192.168.1.5']]);
+});
+
+test('a living server bound to an address other than 127.0.0.1 keeps its lock', async (t) => {
+  const own = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
+  if (!own) return t.skip('this computer has no address of a network');
+  const dir = campaign();
+  const live = net.createServer();
+  await new Promise<void>((done) => live.listen(0, own, done));
+  const port = (live.address() as AddressInfo).port;
+  try {
+    fs.mkdirSync(path.dirname(lockFile(dir)), { recursive: true });
+    fs.writeFileSync(lockFile(dir), JSON.stringify({ pid: 1111, scene: 'example', port, host: own, at: new Date(Date.now() - HOUR).toISOString(), token: 'x' }));
+    await assert.rejects(takeLock(dir, { scene: 'other', port: 3101 }, { pid: 2222, alive: (pid) => pid === 1111 }), /1111/);
+  } finally {
+    await new Promise<void>((done) => live.close(() => done()));
+  }
+});

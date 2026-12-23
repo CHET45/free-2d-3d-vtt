@@ -26,6 +26,8 @@ export interface Sketch {
   view(a: Actor, holder: object): SketchView[];
   /** What changed for a viewer since `holder` was told last; null: nothing, or no snapshot went to it yet. */
   changes(a: Actor, holder: object): SketchChange | null;
+  /** The last screen of a viewer left: what was worked out for him goes. */
+  leave(a: Actor): void;
   /** The map got another size and the drawing goes with the picture. */
   fit(kx: number, kz: number): void;
   problems(): FileProblem[];
@@ -116,8 +118,10 @@ export async function openSketch(o: {
     return cut.parts;
   }
 
+  const viewerKey = (a: Actor): string => (a.role === 'player' ? `p:${a.key}` : a.role);
+
   function viewsFor(a: Actor): SketchView[] {
-    const key = a.role === 'player' ? `p:${a.key}` : a.role;
+    const key = viewerKey(a);
     const known = a.role === 'gm' ? null : o.known(a);
     const rev = a.role === 'gm' ? 0 : o.fog.rev();
     let v = viewers.get(key);
@@ -188,6 +192,7 @@ export async function openSketch(o: {
       if (add.length + drop.length === 0) return null;
       return { ...(add.length ? { put: add } : {}), ...(drop.length ? { drop } : {}) };
     },
+    leave: (a) => void viewers.delete(viewerKey(a)),
     fit(kx, kz) {
       if (lines().length === 0) return;
       const round = (n: number): number => Math.round(n * 100) / 100;

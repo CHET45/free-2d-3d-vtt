@@ -207,6 +207,12 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-ability-order .icon-btn.small:disabled { opacity: 0.35; cursor: default; }
 
 /* Touch: steppers, swatches and icon buttons big enough for a finger */
+/* who waits at the door (players-list.ts), under the scene button */
+.gm-door { display: flex; flex-direction: column; gap: 6px; }
+.gm-door[hidden] { display: none; }
+.gm-door-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font-size: 13px; }
+.gm-door-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 @media (pointer: coarse) {
   .gm-trow .icon-btn.small, .gm-count .icon-btn.small, .gm-ability-order .icon-btn.small { width: 40px; height: 40px; }
   .gm-swatch { width: 32px; height: 32px; }

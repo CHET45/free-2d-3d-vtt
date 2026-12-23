@@ -4,6 +4,7 @@
 
 import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
+import { TAP_PX } from '../engine/input-core.ts';
 import type { Gesture, InputMode, Pointer } from '../engine/input-core.ts';
 import type { Table } from '../engine/table/table.ts';
 import { errorText } from '../engine/table/ui/errors.ts';
@@ -129,6 +130,7 @@ export function attachSketch2d(table: Table<App2d>): () => void {
     dirty();
     return {
       cursor: 'crosshair',
+      slack: TAP_PX,
       move(q) {
         if (strokeStep(points, mapOf(q), brush)) dirty();
       },
@@ -159,6 +161,7 @@ export function attachSketch2d(table: Table<App2d>): () => void {
     rub(p);
     return {
       cursor: 'crosshair',
+      slack: TAP_PX,
       move: rub,
       end(q, how) {
         if (how !== 'cancel') {

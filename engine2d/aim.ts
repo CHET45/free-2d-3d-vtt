@@ -32,6 +32,9 @@ const READY_MOUSE = 'Щелчок или Enter — применить';
 const READY_TOUCH = 'Нажмите «Применить»';
 const FAR_HINT = 'Вне дальности — подойдите ближе';
 
+/** What lies under the pointer: a figurine or a thing for a target of that kind, a point of the map for the rest. */
+interface Pointed { token: Id | null; thing: AimThing | null; ground: Vec3 | null }
+
 interface Session {
   card: AimCard;
   caster: Id;
@@ -40,6 +43,8 @@ interface Session {
   /** Client pixels of the pointer, or null before it came over the map. */
   pointer: { x: number; y: number } | null;
   touch: boolean;
+  /** What a finger touched: it is off the glass when the map moves, and the aim stays where it was put. */
+  touched: Pointed | null;
   input: AimInput | null;
   solution: AimSolution | null;
   ready: boolean;
@@ -107,6 +112,24 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     }
   }
 
+  function pointed(s: Session): Pointed {
+    const none: Pointed = { token: null, thing: null, ground: null };
+    const target = s.card.target;
+    if (s.pointer === null) return none;
+    if (target.kind === 'token') {
+      const token = tokens.pick(s.pointer.x, s.pointer.y, s.touch);
+      const thing = target.objects === undefined ? null : o.pickThing?.(s.pointer.x, s.pointer.y) ?? null;
+      // a thing in a hand lies over the disc that holds it: an exact pick reaches it first
+      const allowed = thing !== null && (target.objects === 'any' || thing.cursed);
+      return allowed && (token === null || thing.held) ? { ...none, thing } : { ...none, token };
+    }
+    if (target.kind === 'point' || target.kind === 'direction') {
+      const [x, z] = ctx.toMap(s.pointer.x, s.pointer.y);
+      if (x >= 0 && z >= 0 && x <= ctx.size.w && z <= ctx.size.h) return { ...none, ground: [x, 0, z] };
+    }
+    return none;
+  }
+
   /** Solves the aim for the pointer now. False when the caster is gone and the aim has ended. */
   function solve(s: Session): boolean {
     const me = figure(s.caster);
@@ -117,22 +140,15 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     const target = s.card.target;
     const caster = { ...me, ry: tokens.facing(s.caster) };
     s.at = caster.p.join(',');
-    let picked: AimFigure | null = null;
-    let ground: Vec3 | null = null;
     s.thing = null;
-    if (s.pointer !== null && target.kind === 'token') {
-      const id = tokens.pick(s.pointer.x, s.pointer.y);
-      const thing = target.objects === undefined ? null : o.pickThing?.(s.pointer.x, s.pointer.y) ?? null;
-      // a thing in a hand lies over the disc that holds it: an exact pick reaches it first
-      const allowed = thing !== null && (target.objects === 'any' || thing.cursed);
-      if (allowed && (id === null || thing.held)) {
-        s.thing = thing.id;
-        picked = { id: thing.id, p: thing.p, r: thing.r };
-      } else picked = id === null ? null : figure(id);
-    } else if (s.pointer !== null && (target.kind === 'point' || target.kind === 'direction')) {
-      const [x, z] = ctx.toMap(s.pointer.x, s.pointer.y);
-      if (x >= 0 && z >= 0 && x <= ctx.size.w && z <= ctx.size.h) ground = [x, 0, z];
-    }
+    const at = s.touched ?? pointed(s);
+    if (s.touch) s.touched = at;
+    let picked: AimFigure | null = null;
+    if (at.thing !== null) {
+      s.thing = at.thing.id;
+      picked = { id: at.thing.id, p: at.thing.p, r: at.thing.r };
+    } else if (at.token !== null) picked = figure(at.token);
+    const ground = at.ground;
     const others = (target.area ?? null) === null
       ? []
       : tokens.ids().filter((id) => id !== s.caster).map(figure).filter((f): f is AimFigure => f !== null);
@@ -227,6 +243,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
       if (s.ended) return null;
       s.pointer = { x: p.x, y: p.y };
       s.touch = !p.mouse;
+      s.touched = null;
       solve(s);
       return { cursor: 'crosshair' };
     },
@@ -234,6 +251,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
       if (s.ended) return false;
       s.pointer = { x: p.x, y: p.y };
       s.touch = !p.mouse;
+      s.touched = null;
       if (!solve(s) || s.touch) return true;
       if (s.ready) confirm(s);
       else ctx.ui.flashHint(s.hint);
@@ -261,10 +279,10 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     if ([at[0], 0, at[1]].join(',') !== s.at) solve(s);
   });
 
-  // the view moved under a pointer that did not (keys, «Смотрите сюда», a resize): the point under it is another
+  // the view moved under a pointer that did not (keys, «Смотрите сюда», a resize): the point under a mouse is another
   const offView = ctx.onView(() => {
     const s = session;
-    if (s && s.pointer !== null && !s.ended) solve(s);
+    if (s && s.pointer !== null && !s.touch && !s.ended) solve(s);
   });
 
   const offPaint = ctx.addDraw('under', (g: CanvasRenderingContext2D, f: DrawFrame) => {
@@ -332,7 +350,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
 
   function begin(card: AimCard, caster: Id, done: (r: AimResult | null) => void): void {
     if (session) end(session, null);
-    const s: Session = { card, caster, done, ended: false, pointer: null, touch: false, input: null, solution: null, ready: false, hint: '', at: '', thing: null };
+    const s: Session = { card, caster, done, ended: false, pointer: null, touch: false, touched: null, input: null, solution: null, ready: false, hint: '', at: '', thing: null };
     session = s;
     if (card.target.kind === 'self' && (card.target.area ?? null) === null) {
       confirm(s);

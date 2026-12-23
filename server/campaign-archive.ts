@@ -1,17 +1,18 @@
 // «Скачать кампанию»: the campaign with the GM's own flat scenes as one archive, written as it is read. It unpacks over
-// the folder of a table on another computer. The players' personal links stay behind (they are keys), and so do the
-// backups and what the server keeps for itself while it runs.
+// the folder of a table on another computer. The players' personal links and the browsers known under their names stay behind
+// (they are keys), and so do the backups and what the server keeps for itself while it runs.
 
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { safeZipName, zipWriter } from '../shared/zip.ts';
+import { BINDS_FILE } from './name-binds.ts';
 import { PLAYERS_FILE } from './player-keys.ts';
 import { filesUnder, sized } from './pictures.ts';
 
 /** Without zip64 an archive ends at 4 GB; the rest is room for names. */
 export const ARCHIVE_MAX = 4_200_000_000;
 /** Of the campaign's folder, by the first part of the path. */
-const LEFT = new Set([PLAYERS_FILE, 'backups', '.runtime']);
+const LEFT = new Set([PLAYERS_FILE, BINDS_FILE, 'backups', '.runtime']);
 
 const README = `Кампания стола одним архивом.
 

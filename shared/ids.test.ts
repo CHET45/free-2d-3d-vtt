@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ASSET_RE, ID_RE, assetKind, assetUrl, cleanName, freeId, isAssetId, isId, nameKey, newId, sameName, slugify, textTag,
+  ASSET_RE, ID_RE, assetKind, assetUrl, cleanName, joinName, freeId, isAssetId, isId, nameKey, newId, sameName, slugify, textTag,
 } from './ids.ts';
 import { mulberry32 } from './rng.ts';
 
@@ -245,4 +245,8 @@ test('textTag tells texts apart, lone surrogates included, and never throws', ()
   const tags = new Set(texts.map((t) => textTag(t)));
   assert.equal(tags.size, texts.length);
   for (const tag of tags) assert.match(tag, /^[0-9a-f]{16}$/);
+});
+
+test('a name that no file may hold as a key is nobody\'s', () => {
+  for (const name of ['__proto__', 'constructor', 'Prototype', ' __PROTO__ ']) assert.equal(joinName(name), '', name);
 });

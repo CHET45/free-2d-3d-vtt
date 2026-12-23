@@ -11,7 +11,7 @@ const SWITCHES = { camLock: false, marks: false, lockSheets: false };
 const CAMPAIGN = {
   title: 'Кампания',
   statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, maxOwned: 4 },
+  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
 };
 const token = (id, over = {}) => ({ rev: 1, id, char: 'yuli', p: [0, 0, 0], ry: 0, label: null, hidden: false, vitals: null, ...over });
 
@@ -98,7 +98,9 @@ test('a drop onto a wall writes up into the figurine at once and sends it with t
   const b = storeBench();
   b.store.drop('t1', [4.9, 1.4, 2], 0.5, [-1, 0, 0]);
   assert.deepEqual(b.store.token('t1').up, [-1, 0, 0]);
-  assert.deepEqual(b.moves().at(-1), { id: 't1', p: [4.9, 1.4, 2], ry: 0.5, up: [-1, 0, 0], final: true });
+  const { rid, ...sent } = b.moves().at(-1);
+  assert.ok(rid);
+  assert.deepEqual(sent, { id: 't1', p: [4.9, 1.4, 2], ry: 0.5, up: [-1, 0, 0], final: true });
 });
 
 test('a drop without up keeps the surface (a turn on the ceiling); a drop with +Y puts it on the floor', () => {

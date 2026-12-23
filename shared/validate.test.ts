@@ -739,6 +739,7 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'session:control': { action: 'start', rev: 1 },
   'rename': { to: 'Катя', carry: true },
   'players:set': { op: { kind: 'add', name: 'Катя' } },
+  'player:admit': { id: 'k1', ok: true },
   'char:create': { kind: 'pc', name: 'Рин', init: { look: LOOK as Look } },
   'char:patch': {
     id: 'rin',
@@ -1065,8 +1066,8 @@ test('2 000 random JSON values per file parser: no throw, and what is accepted s
 // ── Handshake and the scene relay ────────────────────────────────────────────
 
 test('the handshake: the GM role is asked for, a player name is cleaned and cut as always, the protocol is a number', () => {
-  assert.deepEqual(readHandshake({ role: 'gm', name: 'Катя', protocol: PROTOCOL }), { role: 'gm', name: '', key: null, protocol: PROTOCOL });
-  assert.deepEqual(readHandshake({ role: 'player', name: '  Катя  ', protocol: PROTOCOL }), { role: 'player', name: 'Катя', key: null, protocol: PROTOCOL });
+  assert.deepEqual(readHandshake({ role: 'gm', name: 'Катя', protocol: PROTOCOL }), { role: 'gm', name: '', key: null, device: null, protocol: PROTOCOL });
+  assert.deepEqual(readHandshake({ role: 'player', name: '  Катя  ', protocol: PROTOCOL }), { role: 'player', name: 'Катя', key: null, device: null, protocol: PROTOCOL });
   // a personal key is read only when it is one: a key of another form is no key, and a GM page carries none
   const key = 'AAAAAAAAAAAAAAAAAAAAAA';
   assert.equal(readHandshake({ role: 'player', key, protocol: PROTOCOL }).key, key);
@@ -1074,7 +1075,7 @@ test('the handshake: the GM role is asked for, a player name is cleaned and cut 
   for (const bad of [`${key}A`, 'short', 42, null, ['x']]) assert.equal(readHandshake({ role: 'player', key: bad }).key, null);
   assert.equal(readHandshake({ name: 'К'.repeat(40) }).name, 'К'.repeat(LIMITS.playerName));
   for (const auth of [null, undefined, 5, 'gm', [], { role: 'admin' }]) {
-    assert.deepEqual(readHandshake(auth), { role: 'player', name: '', key: null, protocol: null });
+    assert.deepEqual(readHandshake(auth), { role: 'player', name: '', key: null, device: null, protocol: null });
   }
   for (const protocol of ['2', 1.5, -1, null, Number.NaN]) assert.equal(readHandshake({ protocol }).protocol, null);
   assert.equal(readHandshake({ name: 'gm' }).name, '');

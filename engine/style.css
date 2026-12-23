@@ -47,6 +47,14 @@ html, body {
 .hud > * { pointer-events: auto; }
 .hud > .labels, .hud > .tooltip { pointer-events: none; }
 
+/* A finger: under 16 px Safari zooms the page into a field that is touched and never back out; a quick double tap on
+   «+» zooms too, and a long press selects the text of a panel. What is read (the sheet, the journal) stays selectable */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
+  .hud, .net-join { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .hud .sh-page, .hud :is(input, textarea) { user-select: text; -webkit-user-select: text; }
+}
+
 /* Bottom edge of everything that stands at the bottom of the screen. */
 .hud { --dock-b: calc(var(--gutter) + 8px + env(safe-area-inset-bottom)); }
 
@@ -95,7 +103,7 @@ button { font: inherit; color: inherit; }
   position: absolute;
   /* beside the open dock and over the bottom panel (engine/shell publishes both) */
   right: calc(var(--gutter) + env(safe-area-inset-right) + var(--sh-dock, 0px));
-  bottom: calc(var(--sh-hh, 80px) + 22px);
+  bottom: calc(var(--sh-hh, 80px) + 22px + env(safe-area-inset-bottom, 0px));
   width: min(340px, calc(100% - 2 * var(--gutter)));
   padding: 12px 40px 12px 14px;
   opacity: 0;
@@ -241,7 +249,7 @@ body:has([data-modal]) .help-overlay { display: none; }
   position: absolute;
   /* over the bottom panel and in the middle of what the open dock leaves of the scene (engine/shell publishes both) */
   left: calc((100% - var(--sh-dock, 0px)) / 2);
-  bottom: calc(max(var(--dock-b) + 8px + var(--hot-h), var(--sh-hh, 0px) + 20px) + var(--sh-oh, 0px));
+  bottom: calc(max(var(--dock-b) + 8px + var(--hot-h), var(--sh-hh, 0px) + 20px + env(safe-area-inset-bottom, 0px)) + var(--sh-oh, 0px));
   width: max-content;
   max-width: calc(100% - 2 * var(--gutter) - var(--sh-dock, 0px));
   box-sizing: border-box;

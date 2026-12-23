@@ -14,6 +14,7 @@ import { LIMITS } from '../../shared/limits.ts';
 import { maskPoints } from '../../shared/mask.ts';
 import type { MaskAction, MaskBase, MaskMode, MaskOp } from '../../shared/mask.ts';
 import type { Vec2 } from '../../shared/model.ts';
+import { TAP_PX } from '../../engine/input-core.ts';
 import type { Gesture, InputMode, Pointer } from '../../engine/input-core.ts';
 import type { Fail } from '../../engine/table/state/outbox.ts';
 import type { Table } from '../../engine/table/table.ts';
@@ -161,6 +162,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     fog.setDraft(LIVE, stroke([...pts]));
     return {
       cursor: 'crosshair',
+      slack: TAP_PX,
       move(q) {
         pointer = { x: q.x, y: q.y };
         if (strokeStep(pts, mapOf(q), r)) fog.setDraft(LIVE, stroke(pts));

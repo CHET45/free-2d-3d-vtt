@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
-export interface LockInfo { scene: string; port?: number }
+/** `host`: the address the server listens on; absent: every one of this computer, or 127.0.0.1. */
+export interface LockInfo { scene: string; port?: number; host?: string }
 
 export interface Lock {
   /** Removes the lock file while it is still this lock's. Never throws. */
@@ -24,13 +25,15 @@ interface Held extends LockInfo { pid: number; at: string; token: string }
 export interface LockProbe {
   pid?: number;
   alive?(pid: number): boolean;
-  listening?(port: number): Promise<boolean>;
+  listening?(port: number, host?: string): Promise<boolean>;
 }
 
 /** A lock younger than this is trusted on its pid alone: its server may still be opening files before it listens. */
 const STARTING_MS = 60_000;
 /** A connect to a port on this computer answers at once when something listens; Windows takes about 2 s to refuse. */
 const CONNECT_MS = 1_000;
+/** The same for an address of the network, where silence says nothing: a refusal is waited for. */
+const CONNECT_FAR_MS = 4_000;
 
 const codeOf = (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : '');
 
@@ -44,18 +47,24 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/** Whether something accepts a connection on this port of this computer (the server listens on 0.0.0.0 or 127.0.0.1). */
-function portListening(port: number): Promise<boolean> {
+/**
+ * Whether something listens on this port at `host`. An address of the network that neither accepts nor refuses (the
+ * cable is out, the address is another today) leaves the lock to its living process.
+ */
+async function portListening(port: number, host?: string): Promise<boolean> {
+  if (host === '::') return (await portListening(port, '::1')) || portListening(port, '127.0.0.1');
+  const at = host === undefined || host === '0.0.0.0' || host === 'localhost' ? '127.0.0.1' : host;
+  const near = at === '::1' || at.startsWith('127.');
   return new Promise((resolve) => {
-    const socket = net.connect({ host: '127.0.0.1', port });
+    const socket = net.connect({ host: at, port });
     const done = (yes: boolean) => {
       clearTimeout(timer);
       socket.destroy();
       resolve(yes);
     };
-    const timer = setTimeout(() => done(false), CONNECT_MS);
+    const timer = setTimeout(() => done(!near), near ? CONNECT_MS : CONNECT_FAR_MS);
     socket.once('connect', () => done(true));
-    socket.once('error', () => done(false));
+    socket.once('error', (e) => done(!near && codeOf(e) !== 'ECONNREFUSED'));
   });
 }
 
@@ -77,7 +86,7 @@ async function stillHeld(held: Held, probe: LockProbe): Promise<boolean> {
   if (typeof port !== 'number' || !Number.isInteger(port) || port <= 0 || port > 65_535) return true;
   const at = Date.parse(held.at);
   if (Number.isFinite(at) && Math.abs(Date.now() - at) < STARTING_MS) return true;
-  return (probe.listening ?? portListening)(port);
+  return (probe.listening ?? portListening)(port, typeof held.host === 'string' ? held.host : undefined);
 }
 
 /** An unreadable lock younger than this may be another start between creating the file and writing it. */
@@ -119,6 +128,7 @@ export async function takeLock(campaignDir: string, info: LockInfo, probe: LockP
   const file = path.join(campaignDir, '.runtime', 'server.lock');
   const mine: Held = { pid, scene: info.scene, at: new Date().toISOString(), token: randomBytes(8).toString('hex') };
   if (info.port !== undefined) mine.port = info.port;
+  if (info.host !== undefined) mine.host = info.host;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   for (let round = 0; ; round++) {
     try {

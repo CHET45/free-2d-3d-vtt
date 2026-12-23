@@ -49,6 +49,11 @@ export interface Outbox<P> {
   /** A fresh snapshot is in: drop entries whose entity is gone, send the rest. Returns how many entities were resent. */
   resync(exists: (entity: EntityKey) => boolean): number;
   clear(): void;
+  /**
+   * Every patch that has not left, or goes again, through `fn` (null: nothing of it stays; the same object: untouched).
+   * True when any changed. One in the air is the server's to judge.
+   */
+  sift(fn: (patch: P) => P | null): boolean;
 }
 
 export const FLUSH_MS = 120;
@@ -230,6 +235,28 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
         for (const slot of lanes.values()) retire(slot);
       }
       entities.clear();
+    },
+
+    sift(fn) {
+      let changed = false;
+      for (const [entity, lanes] of [...entities]) {
+        let here = false;
+        for (const [lane, slot] of [...lanes]) {
+          for (const part of ['again', 'dirty'] as const) {
+            const was = slot[part];
+            const now = was === null ? null : fn(was);
+            if (now === was) continue;
+            here = true;
+            slot[part] = now;
+          }
+          if (slot.dirty === null && slot.flying === null && slot.again === null) forget(entity, lane, slot);
+        }
+        if (here) {
+          changed = true;
+          deps.onChange(entity);
+        }
+      }
+      return changed;
     },
   };
 }

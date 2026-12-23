@@ -3,7 +3,7 @@
    Each throw sets its left and width inline (layer.ts stripBox: inside the free stage, left of an open dock); the
    numbers here (1000 px at most, 16 px from the edges) are the place before the first throw. */
 .dice-tray {
-  position: absolute; left: var(--sh-hx, 50%); bottom: calc(var(--sh-hh, 80px) + 18px); transform: translateX(-50%);
+  position: absolute; left: var(--sh-hx, 50%); bottom: calc(var(--sh-hh, 80px) + 18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
   width: min(1000px, calc(100% - 32px)); height: clamp(180px, 36vh, 360px);
   pointer-events: none; z-index: 8; transition: opacity .45s ease;
 }

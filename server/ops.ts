@@ -40,7 +40,7 @@ import { printCharacter } from '../shared/stable-json.ts';
 import { maskActive } from '../shared/mask.ts';
 import { createReaders, parseAbilityFile } from '../shared/validate.ts';
 import type { Readers } from '../shared/validate.ts';
-import { ANY_PLAYER, charLevel, charSeen, objectFogged, owns, tokenFlagged, tokenHidden } from '../shared/view.ts';
+import { ANY_PLAYER, charLevel, charSeen, objectFogged, owns, partyText, tokenFlagged, tokenHidden } from '../shared/view.ts';
 import type { Actor, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import type { LiveCast } from './casts.ts';
@@ -357,6 +357,13 @@ export function charPatch(w: World, a: Actor, req: CharPatchReq, env: OpEnv): Op
   if (refused !== null) return fail(refused);
   const r = applyPatch(w, c, req.set, env, '/set', who);
   if (!r.ok) return r;
+  // every later change of the sheet sends what the party reads of it to every screen: no more of it past the limit
+  if (req.set.ops) {
+    const open = partyText(r.next);
+    if (open > LIMITS.partyText && open > partyText(c)) {
+      return { ok: false, code: 'limit', msg: `для всей партии открыто слишком много текста (не больше ${LIMITS.partyText} знаков на лист): сделайте часть записей личными` };
+    }
+  }
   const touched = touching({ chars: [c.id], access: r.access });
   if (!deepEqual(r.next, c)) {
     w.putChar(r.next);

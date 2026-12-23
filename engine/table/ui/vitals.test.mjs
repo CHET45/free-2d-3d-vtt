@@ -331,6 +331,8 @@ test('on a phone the dock is a pill of the character played: its avatar opens th
   assert.match(text(pill), /23 \/ 31/);
   click(pill.querySelector('button[aria-label="Убавить"]'));
   assert.equal(b.store.hpOf({ char: 'ilya', token: 't1' }).hp, 22);
+  click(pill.querySelector('button[aria-label="К фигурке"]'));
+  assert.equal(b.store.selection(), 't1');
   click(pill.querySelector('.pill-avatar'));
   dom.flush();
   assert.equal(b.app.ctx.ui.shell.dock.current(), 'sheet');

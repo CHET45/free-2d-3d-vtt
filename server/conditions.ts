@@ -3,6 +3,8 @@
 // by «Назад» past the round it ran out in.
 
 import { reviveConditions, tickConditions } from '../shared/conditions.ts';
+import { createUnbegun } from '../shared/lasting.ts';
+import type { Unbegun } from '../shared/lasting.ts';
 import type { Condition, Token, TurnState } from '../shared/model.ts';
 import { roundsPassed } from '../shared/turn.ts';
 import type { OpEnv, Touched } from './ops.ts';
@@ -17,28 +19,36 @@ function untouched(): Touched {
  * the round they ran out in brings them back. Memory only; a restart of the server forgets them.
  */
 const lapsed = new WeakMap<World, Map<string, Condition[]>>();
+const unbegun = new WeakMap<World, Unbegun>();
 
 /** A new session or a checkpoint restore discards the previous world's round-undo history. */
-export function clearConditionHistory(w:World):void { lapsed.delete(w); }
+export function clearConditionHistory(w:World):void { lapsed.delete(w); unbegun.delete(w); }
 
 /** `before` and `after` are the table around a change of its round; a condition whose rounds run out is taken off, a character's or a template figurine's. */
 export function tickCharConditions(w: World, before: TurnState | null, after: TurnState | null, _env: OpEnv): Touched {
   const touched = untouched();
   const n = roundsPassed(before, after);
   if (n === 0) return touched;
-  const passed = () => n;
+  let early = unbegun.get(w);
+  if (!early) unbegun.set(w, (early = createUnbegun()));
+  const { passed, forget } = early;
   let memory = lapsed.get(w);
   if (!memory) lapsed.set(w, (memory = new Map()));
   const mem = memory;
+  // the holders that are gone take what is remembered of them along
+  const gone = (key: string): boolean => (key.startsWith('c:') ? !w.char(key.slice(2)) : !w.token(key.slice(2)));
+  for (const key of [...mem.keys()]) if (gone(key)) mem.delete(key);
+  forget((key) => gone(key.slice(0, key.indexOf('/'))));
   /** The holder's list after the tick, or null when it stays as it is. */
   const step = (key: string, list: Condition[]): Condition[] | null => {
     const was = mem.get(key) ?? [];
     if (was.length === 0 && list.every((c) => c.rounds === null)) return null;
-    const ticked = tickConditions(list, passed);
+    const counted = (c: Condition): number => (c.rounds === null ? 0 : passed(`${key}/${c.id}`, c.rounds, n));
+    const ticked = tickConditions(list, counted);
     // the ones gone before: this tick's rounds apply to them alone; the ones gone now have had theirs
-    const revived = reviveConditions(ticked.list, was, passed);
-    const gone = [...revived.gone, ...ticked.gone];
-    if (gone.length > 0) mem.set(key, gone);
+    const revived = reviveConditions(ticked.list, was, counted);
+    const over = [...revived.gone, ...ticked.gone];
+    if (over.length > 0) mem.set(key, over);
     else mem.delete(key);
     return revived.list === list ? null : revived.list;
   };

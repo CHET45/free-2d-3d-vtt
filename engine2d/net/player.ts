@@ -8,6 +8,7 @@ import { mountPlayerLink, pageName } from '../../engine/net/player-link.ts';
 import { connect } from '../../engine/net/protocol.ts';
 import { createToasts } from '../../engine/net/ui.ts';
 import { attachRound } from '../../engine/table/round.ts';
+import { shownToken } from '../../engine/table/state/select.ts';
 import { createTable } from '../../engine/table/table.ts';
 import { attachAbilities2d } from '../abilities.ts';
 import { attachDoors2d } from '../doors.ts';
@@ -47,6 +48,17 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   table.store.on('settings', () => ctx.setGrid(table.store.settings().grid !== false));
   socket.on('connect', () => void clock.measure());
   const { store } = table;
+  // on a phone the whole map leaves the own figurine a dot: the view goes to it when it first stands there
+  if (ctx.device.coarse) {
+    let there: string | null = null;
+    store.on(['phase', 'tokens', 'chars', 'selection'], () => {
+      if (store.phase() !== 'ready') return;
+      const main = store.mainChar();
+      const token = main === null ? null : shownToken(store, main);
+      if (token !== null && token !== there) table.focusToken(token);
+      there = token;
+    });
+  }
 
   // ── Marks and the GM's «Смотрите сюда» ─────────────────────────────────────
   const marks = createMarks2d(ctx);

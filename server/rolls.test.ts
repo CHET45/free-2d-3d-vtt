@@ -269,7 +269,7 @@ describe('the roll', () => {
 
   test('a player may not roll for a character that is not his, and nobody for one that does not exist', () => {
     const r = room();
-    for (const [by, char, code] of [[r.p2, 'rin', 'forbidden'], [r.p1, 'skarna', 'forbidden'], [r.p1, 'nobody', 'not-found'], [r.gm, 'nobody', 'not-found']] as const) {
+    for (const [by, char, code] of [[r.p2, 'rin', 'forbidden'], [r.p1, 'skarna', 'not-found'], [r.p1, 'nobody', 'not-found'], [r.gm, 'nobody', 'not-found']] as const) {
       const ack = r.rolls.roll(by.socket, { formula: '1d20', label: '', vis: 'all', char });
       assert.equal(!ack.ok && ack.code, code, `${by.name} for ${char}`);
     }

@@ -12,7 +12,7 @@ const SWITCHES = { camLock: false, lockSheets: false, grid: true };
 const CAMPAIGN = {
   title: 'Кампания',
   statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, maxOwned: 4 },
+  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
 };
 
 const card = (id, over = {}) => ({

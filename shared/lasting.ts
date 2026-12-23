@@ -9,6 +9,34 @@ import { HIDDEN_FEATURE } from './sheet-calc.ts';
 /** A duration in rounds: `left` of `of` rounds of the table, counting the round now; null: until taken off. */
 export type Rounds = { left: number; of: number } | null;
 
+/**
+ * Lasting things the table went back past the beginning of: `left` never exceeds `of`, so how many rounds before its
+ * first one a thing stands is kept here, by its key, and those rounds cost it nothing on the way forward again. Memory
+ * only, as what ran out is (server/conditions.ts).
+ */
+export interface Unbegun {
+  /** The rounds of these `n` (negative: the table went back) that count for the thing. Asked once per change of the round. */
+  passed(key: string, r: { left: number; of: number }, n: number): number;
+  /** The things that are gone for good. */
+  forget(gone: (key: string) => boolean): void;
+}
+export function createUnbegun(): Unbegun {
+  const ahead = new Map<string, number>();
+  return {
+    passed(key, r, n) {
+      // a duration changed by hand meanwhile counts from where the hand put it
+      const was = r.left === r.of ? (ahead.get(key) ?? 0) : 0;
+      const over = r.left + was - n - r.of;
+      if (over > 0) ahead.set(key, over);
+      else ahead.delete(key);
+      return n - was;
+    },
+    forget(gone) {
+      for (const key of [...ahead.keys()]) if (gone(key)) ahead.delete(key);
+    },
+  };
+}
+
 /** Which round of its duration a lasting thing is in (1 in the round it began) and of how many; null without an end. */
 export function roundsSpan(r: Rounds): { at: number; of: number } | null {
   if (r === null) return null;

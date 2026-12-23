@@ -467,13 +467,13 @@ i.death-mark { cursor: default; }
   .sheet { inset: 0; width: auto; border: none; border-radius: 0; }
   .sheet-inner { overflow-x: hidden; overflow-y: auto; }
   .sheet-body { flex: none; overflow: visible; }
-  .lobby { padding: 0; }
+  .lobby { padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
   .panel.lobby-card { width: 100%; height: 100%; border: none; border-radius: 0; }
   /* no ability cells here (above), so nothing to put on them */
   .sheet-body .to-panel { display: none; }
 }
 /* a finger on the sheet: what is pressed is at least 40 high, the lines stay as close as they can */
-@media (max-width: 760px) and (pointer: coarse) {
+@media (pointer: coarse) {
   .sheet-mode button, .sheet-tabs button { min-height: 40px; }
   .sheet-row2 { gap: 8px; }
   .sheet-row2 .sheet-mini { height: 40px; }

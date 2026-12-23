@@ -74,7 +74,7 @@ export const COMMON = [
   'engine/home-key.ts',
   'engine/net/clock.ts',
   'engine/net/protocol.ts',
-  'engine/net/player-key.ts',
+  'engine/net/awake.ts', 'engine/net/device.ts', 'engine/net/player-key.ts',
   'engine/net/player-link.ts',
   'engine/net/mark-switch.ts',
   'engine/net/ui.ts',

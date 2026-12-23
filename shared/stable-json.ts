@@ -106,7 +106,7 @@ export const ORDER: {
   players: { keys: ['v', 'players'], children: { players: { keys: [], each: { keys: ['name', 'key'] } } } },
   settings: {
     keys: ['v', 'title', 'statLabels', 'wealth', 'policy', 'fog', 'energy', 'session'],
-    children: { policy: { keys: ['claims', 'playerCreate', 'playerUploads', 'playerModels', 'playerDraw', 'maxOwned'] } },
+    children: { policy: { keys: ['claims', 'playerCreate', 'playerUploads', 'playerModels', 'playerDraw', 'anyDevice', 'maxOwned'] } },
   },
   table: {
     keys: ['v', 'scene', 'tokens', 'turn'],

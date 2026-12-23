@@ -19,7 +19,12 @@ import type { AssetMeta, Id, Token, Vec2, Vec3 } from '../shared/model.ts';
 import type { Switches } from '../shared/permissions.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { Ack, ClientEvents, FileProblem, Notice, PlayersLink, Requests, RollVis, RosterEntry, ServerEvents, Snapshot } from '../shared/protocol.ts';
+import { runtimeWrite } from '../shared/epoch.ts';
 import { createReaders, readHandshake } from '../shared/validate.ts';
+import { NO_PRINT, openNameBinds, printOf } from './name-binds.ts';
+import type { Print } from './name-binds.ts';
+import { createNameDoor } from './name-door.ts';
+import type { Want } from './name-door.ts';
 import { maskPoints } from '../shared/mask.ts';
 import { mayMoveToken } from '../shared/permissions.ts';
 import { knowsChar, tokenHidden } from '../shared/view.ts';
@@ -68,12 +73,18 @@ import type { StoreEnv } from './store/collection.ts';
 import { openWorld } from './world.ts';
 import type { World } from './world.ts';
 
-export type RateClass = 'move' | 'path' | 'edit' | 'cast' | 'ticket' | 'time' | 'roll' | 'say';
+export type RateClass = 'move' | 'drop' | 'path' | 'edit' | 'cast' | 'ticket' | 'time' | 'roll' | 'say';
 
 export interface SocketData {
   actor: Actor;
   /** The digest of the personal key this page joined with (server/player-keys.ts); never the key itself. */
   pass?: Pass;
+  /** The digest of the browser's secret, by which a typed name knows it (server/name-binds.ts). */
+  print?: Print;
+  /** The key of the name whose binds hold this browser already. */
+  bound?: string;
+  /** The name this page waits for the GM under (server/name-door.ts). */
+  want?: Want;
   /** A page older than PROTOCOL_REFUSAL: it gets its snapshot, which turns it stale, and every packet it sends is refused. */
   outdated?: boolean;
   since: number;
@@ -82,6 +93,9 @@ export interface SocketData {
   buckets: Record<RateClass | 'any', { tokens: number; at: number }>;
   /** Times of dropped packets within the last 10 s. */
   drops: number[];
+  /** Ends of drags over the bucket, oldest first, one per figurine: let through one by one. */
+  held?: Map<string, { go(): void; ack: ((r: unknown) => void) | null }>;
+  holding?: ReturnType<typeof setTimeout>;
   lastMark: number;
   /** 'c:<id>' | 't:<id>' | 'a:<id>' | 'o:<id>' → '<level>:<rev>'. */
   seen: Map<string, string>;
@@ -147,6 +161,8 @@ export interface TableServerProbe {
 export const RATES: Record<RateClass | 'any', { perSec: number; burst: number }> = {
   any: { perSec: 60, burst: 120 },
   move: { perSec: 25, burst: 25 },
+  /** Ends of drags: each may move the eyes of a player on a map with walls. One over the bucket waits (`hold`). */
+  drop: { perSec: 5, burst: 10 },
   /** A move along a path: one reliable message of up to LIMITS.pathPoints points to every screen that holds the figurine. */
   path: { perSec: 2, burst: 4 },
   edit: { perSec: 15, burst: 30 },
@@ -166,6 +182,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'session:control': { roles: GM, rate: 'edit', durable: true },
   'rename': { roles: ['player', 'spectator'], rate: 'edit', durable: true },
   'players:set': { roles: GM, rate: 'edit', durable: true },
+  'player:admit': { roles: GM, rate: 'edit', durable: false },
   'char:create': { roles: TABLE, rate: 'edit', durable: true },
   'char:patch': { roles: TABLE, rate: 'edit', durable: true },
   'char:claim': { roles: TABLE, rate: 'edit', durable: true },
@@ -222,7 +239,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
  * drag ends; the rest change nothing of the table, or change it from disk.
  */
 const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
-  'session:control', 'players:set',
+  'session:control', 'players:set', 'player:admit',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'say', 'journal:service',
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset',
@@ -230,16 +247,6 @@ const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'mask:set',
   'door:set', 'walls:forget', 'walls:as', 'sketch:draw', 'sketch:erase', 'sketch:clear',
 ]);
-
-/** Only gameplay writes belong to a runtime epoch; authored notes, inventory and definitions can cross it. */
-function runtimeWrite(event:keyof Requests,req:unknown):boolean {
-  if(['token:add','token:move','token:patch','token:remove','cast','cast:stop','construct','stash:take','make','object:set','turn:set','roll','roll:landed'].includes(event)) return true;
-  if(event!=='char:patch') return false;
-  const set=(req as Requests['char:patch']['req']).set;
-  if(set.vitals!==undefined) return true;
-  if(set.counters?.some(x=>x.op==='set'&&x.cur!==undefined)) return true;
-  return set.ops?.some(x=>x.op==='rest'||x.op==='condition'||(x.op==='set'&&(x.set.conditions!==undefined||x.set.deathSaves!==undefined)))??false;
-}
 
 /** A move shorter than this, a turn on the spot, is no line of the chronicle. */
 const MOVE_MIN_M = 0.01;
@@ -262,6 +269,9 @@ const LEGACY: Record<string, { roles: ReadonlyArray<Role>; rate: RateClass | nul
 /** A page of an older build that keeps sending what nobody listens to any more is cut off, and reloads. */
 const MAX_DROPS = 300;
 const DROP_WINDOW_MS = 10_000;
+/** Between two held ends of drags of one page, and how many figurines may wait so (`hold`). */
+const DROP_GAP_MS = 200;
+const HELD_MOST = 32;
 /** The first protocol whose pages read the handshake's refusal 'protocol' and turn stale on it. */
 const PROTOCOL_REFUSAL = 8;
 /** How many answers of requests with an id the table keeps for repeats (N6). */
@@ -289,6 +299,21 @@ export function gmOriginOk(origin: string, host: string | undefined, site?: stri
   } catch {
     return false;
   }
+}
+
+/**
+ * A page of another site, open in a browser that reaches this server, would join the table as a player. `forwarded`: the
+ * proxy's `X-Forwarded-Host`, which no page can set; `sites`: the public site and the tunnel.
+ */
+export function playerOriginOk(origin: string, host: string | undefined, forwarded: string | undefined, sites: ReadonlyArray<string | null | undefined>): boolean {
+  return [host, ...(forwarded ?? '').split(',').map((h) => h.trim())].some((h) => h !== undefined && h !== '' && gmOriginOk(origin, h))
+    || sites.some((s) => {
+      try {
+        return typeof s === 'string' && new URL(s).origin === new URL(origin).origin;
+      } catch {
+        return false;
+      }
+    });
 }
 
 /** Known members only: a hand-edited asset index may carry keys nobody is to receive. */
@@ -362,11 +387,13 @@ export async function createTableServer(o: {
   carry?: ChronicleCarry;
   /** The port it will listen on, for the lock of the campaign folder (store/lock.ts). */
   port?: number;
+  /** And the address, when it listens on one alone. */
+  host?: string;
   /** The origin of the public site in front of the server (server.mjs publicOrigin): GM pages from it are this server's. */
   publicOrigin?: string;
 }): Promise<TableServer> {
   // one server per campaign folder; the start that cannot take it throws before it touches a file
-  const lock = await takeLock(o.campaignDir, { scene: o.scene, port: o.port });
+  const lock = await takeLock(o.campaignDir, { scene: o.scene, port: o.port, host: o.host });
   try {
     return await openTable(o, lock.release);
   } catch (e) {
@@ -378,6 +405,8 @@ export async function createTableServer(o: {
 async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () => void): Promise<TableServer> {
   const clock = o.clock ?? Date.now;
   let worldEpoch = newId();
+  /** The GM began the world anew since this server started (a session, a return, an earlier arrangement). */
+  let begun = false;
   let lane: Promise<unknown> = Promise.resolve();
   const queued = (fn: () => unknown | Promise<unknown>) => {
     const next = lane.then(fn);
@@ -403,6 +432,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     pollMs: o.pollMs ?? 700,
   };
   const keys = await openPlayerKeys(env);
+  const binds = await openNameBinds(env, (n) => notice(n));
   // the server-wide limit is the GM's; every connection reads at most the open cap until it is an authenticated GM;
   // without the transport hooks (server/frames.ts) everyone keeps the open cap
   const frameProblem = await (o.frameCheck ?? frameSelfCheck)();
@@ -638,6 +668,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     followWalls();
     pushEyes();
     if (n) notice(n);
+    if (t.chars.size > 0 || t.campaign) door.settle();
   });
   opened.onProblems(emitProblems);
 
@@ -692,6 +723,38 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   const lockedOut = (s: TableSocket): Promise<Ack<never>> | null =>
     (keys.keyed() && s.data.actor.role !== 'gm' ? Promise.resolve({ ok: false, code: 'forbidden' }) : null);
 
+  const door = createNameDoor({
+    binds, sockets, clock,
+    keyed: () => keys.keyed(),
+    open: () => keys.keyed() || w.campaign.policy.anyDevice,
+    owners: () => new Set([...w.chars()].flatMap((c) => (c.owner === null ? [] : [nameKey(c.owner)]))),
+    become(s, name) {
+      for (const id of [...dragFrom.keys()]) endDrag(id, s);
+      const was = s.data.actor;
+      s.data.actor = name === null ? { role: 'spectator' } : { role: 'player', name, key: nameKey(name) };
+      delete s.data.bound;
+      if (name !== null) record({ kind: 'rename', from: was.role === 'player' ? was.name : '', to: name, carried: 0 }, was);
+      evictScreens(s);
+      s.emit('snapshot', snapshotFor(s));
+      followWalls();
+      announceRoster();
+    },
+    tellGm: (list) => void io.to('gm').emit('knocks', list),
+  });
+  /** Origins refused so far, each told once: a proxy that hides the site's name would leave its GM without a word. */
+  const foreign = new Set<string>();
+  function ownOrigin(headers: IncomingMessage['headers']): boolean {
+    const { origin, host } = headers;
+    if (typeof origin !== 'string') return true;
+    const forwarded = headers['x-forwarded-host'];
+    if (playerOriginOk(origin, host, Array.isArray(forwarded) ? forwarded.join(',') : forwarded, [o.publicOrigin, link.url])) return true;
+    if (!foreign.has(origin) && foreign.size < 20) {
+      foreign.add(origin);
+      o.log(`Страница с чужого адреса ${origin.slice(0, 200)} не пущена за стол. Если это ваш адрес, запустите сервер с --public-url`);
+    }
+    return false;
+  }
+
   /**
    * A seventh screen of one name pushes out the one silent longest: half-dead sockets of a phone must not lock
    * its player out, and a live laptop that joined first must not go before them. The page is told why, so it
@@ -733,6 +796,10 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     const headers = socket.handshake.headers;
     let actor: Actor;
     let pass: Pass | undefined;
+    const print = printOf(auth.device);
+    /** A name that owns characters, asked for from a browser it does not know: a watcher until the GM answers. */
+    let wants: string | null = null;
+    if (auth.role !== 'gm' && !ownOrigin(headers)) return next(new Error('forbidden'));
     if (auth.role === 'gm') {
       if (!o.isGmCookie(headers.cookie)) return next(new Error('forbidden'));
       if (typeof headers.origin === 'string' && !gmOriginOk(headers.origin, headers.host, o.publicOrigin)) return next(new Error('forbidden'));
@@ -745,7 +812,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       actor = { role: 'player', name, key: nameKey(name) };
       if (players().filter((s) => s.data.actor.role === 'player').length >= LIMITS.sockets) return next(new Error('full'));
     } else {
-      actor = auth.name === '' ? { role: 'spectator' } : { role: 'player', name: auth.name, key: nameKey(auth.name) };
+      if (auth.name !== '' && door.shut(auth.name, print)) wants = auth.name;
+      actor = auth.name === '' || wants !== null ? { role: 'spectator' } : { role: 'player', name: auth.name, key: nameKey(auth.name) };
       if (actor.role === 'player' && players().filter((s) => s.data.actor.role === 'player').length >= LIMITS.sockets) return next(new Error('full'));
     }
     const now = clock();
@@ -753,17 +821,19 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     socket.data = {
       actor,
       ...(pass !== undefined ? { pass } : {}),
+      print,
       outdated,
       since: now,
       heard: now,
       buckets: {
-        any: bucket('any'), move: bucket('move'), path: bucket('path'), edit: bucket('edit'), cast: bucket('cast'), ticket: bucket('ticket'),
+        any: bucket('any'), move: bucket('move'), drop: bucket('drop'), path: bucket('path'), edit: bucket('edit'), cast: bucket('cast'), ticket: bucket('ticket'),
         time: bucket('time'), roll: bucket('roll'), say: bucket('say'),
       },
       drops: [],
       lastMark: 0,
       seen: new Map(),
     };
+    if (wants !== null) door.ask(socket, wants);
     next();
   });
 
@@ -795,6 +865,37 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     }
   }
 
+  /**
+   * An end of a drag over its bucket is never lost, or the figurine would stay in the hand: it waits, a newer one of the
+   * same figurine takes its place, and one goes through per DROP_GAP_MS.
+   */
+  function hold(socket: TableSocket, id: string, go: () => void, ack: ((r: unknown) => void) | null): boolean {
+    const held = (socket.data.held ??= new Map());
+    if (!held.has(id) && held.size >= HELD_MOST) return false;
+    release(socket, id);
+    held.set(id, { go, ack });
+    socket.data.holding ??= setTimeout(function step() {
+      const [first] = held;
+      delete socket.data.holding;
+      if (first === undefined || !socket.connected) return;
+      held.delete(first[0]);
+      if (held.size > 0) socket.data.holding = setTimeout(step, DROP_GAP_MS).unref();
+      first[1].go();
+    }, DROP_GAP_MS).unref();
+    return true;
+  }
+  /** A held end that a newer place of the figurine overtook: answered as done, never played. */
+  function release(socket: TableSocket, id: string): void {
+    const was = socket.data.held?.get(id);
+    if (was === undefined) return;
+    socket.data.held?.delete(id);
+    try {
+      was.ack?.({ ok: true });
+    } catch {
+      // the sender's acknowledgement cannot fail the server
+    }
+  }
+
   function gate(socket: TableSocket, packet: unknown[], next: () => void): void {
     const event = String(packet[0]);
     const last = packet[packet.length - 1];
@@ -820,9 +921,14 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     const pathed = event === 'token:move' && typeof raw === 'object' && raw !== null && (raw as { path?: unknown }).path !== undefined;
     if (pathed) return take(socket, 'path') ? next() : drop(socket, ack, 'rate');
     const final = event === 'token:move' && typeof raw === 'object' && raw !== null && (raw as { final?: unknown }).final === true;
+    const moved = event === 'token:move' && isPlainObject(raw) && typeof raw.id === 'string' ? raw.id : '';
     // a final move is never lost to the bucket; intermediate frames over it go silently
-    if (final) return next();
+    if (final) {
+      if (!socket.data.held?.size && take(socket, 'drop')) return next();
+      return hold(socket, moved, next, ack) ? undefined : drop(socket, ack, 'rate');
+    }
     if (!take(socket, spec.rate)) return drop(socket, event === 'token:move' ? null : ack, 'rate');
+    if (moved !== '') release(socket, moved);
     next();
   }
 
@@ -856,6 +962,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   }
 
   function deliver(t: Touched): void {
+    for (const id of dragFrom.keys()) if (!w.token(id)) dragFrom.delete(id);
     // a door that closed, a state that hides: the occluders follow every change of the objects, and the fog follows
     // them and the change before anything is sent
     if (t.objects !== undefined || t.env === true) sight.refresh();
@@ -867,11 +974,14 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     // the switches live in the relay state: an operation that changed them writes it as the settings event does
     if (t.settings) relay.saveSettings();
     for (const n of t.notices ?? []) notice(n);
+    // a character changed hands, or the switch for unknown browsers turned
+    if (t.chars.size > 0 || t.campaign) door.settle();
   }
 
   /** Before the table is replaced whole: casts, flights and drags of the old one end. */
   const clearRuntime = () => {
     worldEpoch = newId();
+    begun = true;
     const stopped = casts.stop(null);
     fan.castStop(stopped, true);
     dragFrom.clear();
@@ -884,6 +994,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     walls.follow(new Set());
     for (const socket of sockets()) socket.emit('snapshot', snapshotFor(socket));
     pushEyes();
+    door.settle();
   };
   play = openPlaySessions({
     dir: o.campaignDir, scene: o.scene, title: o.sceneTitle, world: w, hooks: o.hooks, clock, log: o.log, frames, relay,
@@ -947,6 +1058,12 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       const a = s.data.actor;
       const fromKey = a.role === 'player' ? a.key : '';
       const toKey = nameKey(req.to);
+      if (door.shut(req.to, s.data.print ?? NO_PRINT)) {
+        door.ask(s, req.to);
+        door.settle();
+        return { ok: false, code: 'waiting' };
+      }
+      delete s.data.want;
       let carried = 0;
       let touched = emptyTouched();
       const othersUse = players().some((x) => x !== s && x.data.actor.role === 'player' && x.data.actor.key === toKey);
@@ -967,6 +1084,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       // another name may know other lines: its own hidden rolls and messages
       journal.sendHistory(s);
       announceRoster();
+      door.settle();
       after.wait = durableNow();
       return { ok: true, name: req.to, carried };
     },
@@ -981,6 +1099,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       if ((await r.wait) === 'parked') return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
       return { ok: true };
     },
+    'player:admit': async (_s, req) => (door.answer(req.id, req.ok) ? { ok: true } : { ok: false, code: 'not-found' }),
     'char:create': (s, req, after) => lockedOut(s) ?? finish(charCreate(w, s.data.actor, req, opEnv), after),
     'char:patch': (s, req, after) => finish(charPatch(w, s.data.actor, req, opEnv), after),
     'char:claim': (s, req, after) => lockedOut(s) ?? finish(charClaim(w, s.data.actor, req.id), after),
@@ -1306,6 +1425,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     return {
       ...(gm ? { playSession: play!.status() } : {}),
       worldEpoch,
+      ...(begun ? { begun: true as const } : {}),
       protocol: PROTOCOL,
       now: clock(),
       scene: o.scene,
@@ -1315,7 +1435,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       settings: { ...w.settings },
       roster: gm ? roster() : [],
       link: gm ? link : null,
-      ...(gm ? { players: keys.list() } : {}),
+      ...(gm ? { players: keys.list(), ...(door.list().length > 0 ? { knocks: door.list() } : {}) } : {}),
+      ...(door.waiting(socket) !== null ? { waiting: door.waiting(socket)! } : {}),
       table: fan.attach(socket, a),
       casts: casts.list(a, clock()),
       problems: gm ? problems() : [],
@@ -1362,6 +1483,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
               } catch {
                 // the sender's acknowledgement cannot fail the server
               }
+              // the page put the figurine where its move meant it: it may have been moved on since
+              const t = event === 'token:move' && isPlainObject(raw) && typeof raw.id === 'string' ? w.token(raw.id) : undefined;
+              if (t && w.char(t.char) && !tokenHidden(w, socket.data.actor, t)) socket.emit('token:move', moveFor(w, socket.data.actor, t, true, clock()));
             });
             return;
           }
@@ -1399,13 +1523,18 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       followWalls();
       record({ kind: 'disconnect', role: socket.data.actor.role }, socket.data.actor);
       fan.detach(socket);
+      clearTimeout(socket.data.holding);
+      const gone = socket.data.actor;
+      if (![...sockets()].some((s) => s !== socket && s.data.actor.role === gone.role && (gone.role !== 'player' || (s.data.actor.role === 'player' && s.data.actor.key === gone.key)))) sketch.leave(gone);
       announceRoster();
+      door.settle();
     });
     // an outdated page from a cache pushes out no live screen
     if (!socket.data.outdated) evictScreens(socket);
     socket.emit('snapshot', snapshotFor(socket));
     if (a.role === 'gm') socket.emit('fog:status', fog.status());
     announceRoster();
+    door.settle();
   });
 
   void assets.scanInbox().catch((e: unknown) => o.log(`Папка inbox не просмотрена: ${textOf(e)}`));
@@ -1426,7 +1555,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       return pass !== null && keys.nameOf(pass) !== null;
     },
     assets: { list: assets.list, drop: assets.drop, ingest: assets.ingest },
-    layouts,
+    // a request that waits for the library, or a move, never lands on the table half returned
+    layouts: { ...layouts, restore: (at) => queued(() => layouts.restore(at)) as Promise<boolean> },
     mapRead(m) {
       if (walls.setMap(m)) followWalls(true);
     },
@@ -1469,7 +1599,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         // the sockets close once the requests already taken are answered (their writes are flushed below)
         const stopped = Promise.race([Promise.all([...replying]), deadline]).then(() => io.close()).catch(() => {});
         const flushed = (async () => {
-          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), assets.flush(), o.probe?.closing?.()]);
+          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), assets.flush(), o.probe?.closing?.()]);
           play?.close();
           assets.close();
           // after close the poller makes no pass of its own; this one waits for a pass and a file still being taken in
@@ -1508,6 +1638,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     flushSync() {
       opened.flushSync();
       keys.flushSync();
+      binds.flushSync();
       relay.flushSync();
       walls.flushSync();
       sketch.flushSync();
@@ -1520,6 +1651,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       sketch.flushSync();
       opened.closeSync();
       keys.flushSync();
+      binds.flushSync();
       relay.flushSync();
       play?.close();
       assets.close();

@@ -1,0 +1,74 @@
+// While players join by a typed name, a name that owns characters belongs to the browsers that played under it. A page
+// sends a secret of its own (engine/net/device.ts); of it only the digest is kept, in campaign/name-binds.json. The first
+// browser under a name is taken at its word; every other one waits until the GM lets it in (server/session.ts).
+
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { nameKey } from '../shared/ids.ts';
+import type { Issue, Result } from '../shared/issue.ts';
+import { LIMITS } from '../shared/limits.ts';
+import type { Notice } from '../shared/protocol.ts';
+import { FILE_KEYS, finish, listOf, readObject, refuse, text } from '../shared/validate/common.ts';
+import type { Read, Shape } from '../shared/validate/common.ts';
+import type { StoreEnv } from './store/collection.ts';
+import { openOwned } from './store/owned.ts';
+
+export const BINDS_FILE = 'name-binds.json';
+
+/** The digest of a page's secret. A page that sends none is one browser more, the same for all such pages. */
+export type Print = string;
+export const NO_PRINT: Print = 'none';
+export const printOf = (device: string | null): Print => (device === null ? NO_PRINT : createHash('sha256').update(device, 'utf8').digest('hex'));
+
+interface Bound { name: string; prints: Print[] }
+interface BindsFile { names: Bound[] }
+
+const PRINT_RE = /^(none|[0-9a-f]{64})$/;
+const print: Read<Print> = (v, at, out) => (typeof v === 'string' && PRINT_RE.test(v) ? v : refuse(out, at, 'format', 'ожидался отпечаток браузера'));
+const BOUND: Shape<Bound> = {
+  name: { read: text(LIMITS.playerName, { min: 1 }) },
+  prints: { read: listOf(print, { max: LIMITS.devicesPerName }) },
+};
+const FILE: Shape<BindsFile> = {
+  names: { read: listOf((v, at, out) => readObject(v, at, out, BOUND, 'file'), { max: LIMITS.boundNames }), fallback: () => [] },
+};
+export function parseBinds(raw: unknown): Result<BindsFile> {
+  const out: Issue[] = [];
+  return finish(readObject(raw, '', out, FILE, 'file', FILE_KEYS), out);
+}
+const printed = (f: BindsFile): string => `${JSON.stringify({ v: 1, names: f.names }, null, 2)}\n`;
+
+export interface NameBinds {
+  /** This browser may join under the name at once: it played under it before, or nobody did. */
+  knows(name: string, print: Print): boolean;
+  /** From now on the name knows this browser. The oldest browser makes room, and so does the oldest name. */
+  remember(name: string, print: Print): void;
+  flush(): Promise<void>;
+  flushSync(): void;
+}
+
+export async function openNameBinds(env: StoreEnv, onNotice: (n: Notice) => void): Promise<NameBinds> {
+  const { file } = await openOwned<BindsFile>({
+    file: path.join(env.campaignDir, BINDS_FILE), maxBytes: LIMITS.fileBytes.binds, collection: 'players', id: 'name-binds', backups: false,
+    parse: parseBinds, print: printed, empty: () => ({ names: [] }), minGapMs: 200,
+  }, env, onNotice);
+  const of = (name: string): Bound | undefined => {
+    const key = nameKey(name);
+    return file.get().names.find((b) => nameKey(b.name) === key);
+  };
+  return {
+    knows(name, p) {
+      const b = of(name);
+      return b === undefined || b.prints.length === 0 || b.prints.includes(p);
+    },
+    remember(name, p) {
+      const b = of(name);
+      if (b?.prints.includes(p)) return;
+      const rest = file.get().names.filter((x) => x !== b);
+      const prints = [...(b?.prints ?? []), p].slice(-LIMITS.devicesPerName);
+      void file.set({ names: [...rest, { name, prints }].slice(-LIMITS.boundNames) }, { soon: true });
+    },
+    flush: () => file.flush(),
+    flushSync: () => file.flushSync(),
+  };
+}

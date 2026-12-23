@@ -218,6 +218,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     tab: storage(() => sessionStorage),
     onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? 'На пути стена. Ведите фигурку в обход, через дверь' : `Не сохранено: ${errorText(res)}`),
     onResent: () => o.toast('Связь вернулась, изменения отправлены'),
+    onBegun: () => o.toast('Ведущий начал стол заново: последние ходы и хиты с этого экрана отброшены'),
     // a notice reaches the screen one way only: the GM layer listens to the wire for it
     onNotice: () => {},
   });

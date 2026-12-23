@@ -8,6 +8,8 @@ import { isRecord } from '../shared/fx/compile.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { EffectBlock, Id, Token, TokenEffect, TurnState } from '../shared/model.ts';
 import type { CastEvent } from '../shared/protocol.ts';
+import { createUnbegun } from '../shared/lasting.ts';
+import type { Unbegun } from '../shared/lasting.ts';
 import { roundOf, roundsPassed } from '../shared/turn.ts';
 import type { OpEnv, Touched } from './ops.ts';
 import type { World } from './world.ts';
@@ -121,9 +123,10 @@ export function withoutEffect(t: Token, id: Id): Token | null {
  * them back, as it brings conditions back. Memory only; a restart of the server forgets them.
  */
 const lapsed = new WeakMap<World, Map<Id, TokenEffect[]>>();
+const unbegun = new WeakMap<World, Unbegun>();
 
 /** A new session or a checkpoint restore discards effects from the previous round-undo history. */
-export function clearEffectHistory(w:World):void { lapsed.delete(w); }
+export function clearEffectHistory(w:World):void { lapsed.delete(w); unbegun.delete(w); }
 
 /**
  * The hook of the round tick: an effect with rounds loses one each «Следующий раунд» and goes at 0; one the table goes back
@@ -135,7 +138,13 @@ export function tickEffects(w: World, before: TurnState | null, after: TurnState
   if (n === 0) return touched;
   let memory = lapsed.get(w);
   if (!memory) lapsed.set(w, (memory = new Map()));
+  for (const id of [...memory.keys()]) if (!w.token(id)) memory.delete(id);
+  let early = unbegun.get(w);
+  if (!early) unbegun.set(w, (early = createUnbegun()));
+  early.forget((key) => !w.token(key.slice(0, key.indexOf('/'))));
   for (const t of [...w.tokens()]) {
+    const leftOf = (e: TokenEffect & { ends: NonNullable<TokenEffect['ends']> }): number =>
+      Math.min(e.ends.left - early.passed(`${t.id}/${e.id}`, e.ends, n), e.ends.of);
     const was = memory.get(t.id) ?? [];
     const list = t.effects ?? [];
     if (was.length === 0 && !list.some((e) => e.ends !== null)) continue;
@@ -147,7 +156,7 @@ export function tickEffects(w: World, before: TurnState | null, after: TurnState
         kept.push(e);
         continue;
       }
-      const left = Math.min(e.ends.left - n, e.ends.of);
+      const left = leftOf({ ...e, ends: e.ends });
       if (left === e.ends.left) {
         kept.push(e);
         continue;
@@ -162,7 +171,7 @@ export function tickEffects(w: World, before: TurnState | null, after: TurnState
       // a newer cast of the same ability and effect holds its place, as a new cast replaces an old one (leaveEffects):
       // the returning one is forgotten, or the figurine would carry it twice
       if (kept.some((x) => sameSource(x, e))) continue;
-      const left = Math.min(e.ends.left - n, e.ends.of);
+      const left = leftOf({ ...e, ends: e.ends });
       if (left > 0 && kept.length < LIMITS.tokenEffects) {
         kept.push({ ...e, ends: { left, of: e.ends.of } });
         changed = true;

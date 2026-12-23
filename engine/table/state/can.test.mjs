@@ -26,7 +26,7 @@ const switches = (over = {}) => ({ camLock: false, marks: false, lockSheets: fal
 const campaign = (policy = {}) => ({
   title: 'Кампания',
   statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, maxOwned: 4, ...policy },
+  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4, ...policy },
 });
 
 test('a character is mine when I am a player and hold its sheet', () => {

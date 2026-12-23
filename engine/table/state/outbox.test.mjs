@@ -370,3 +370,23 @@ test('clear forgets everything, and a late answer changes nothing', async () => 
   assert.deepEqual(rejected, []);
   assert.deepEqual(wire(), ['c:yuli play a']);
 });
+
+test('sift goes over what has not left and what goes again, leaves alone what is in the air, and an emptied lane is forgotten', async () => {
+  const b = bench();
+  b.box.push('a', 'play', ['hp']);
+  b.advance(FLUSH_MS);
+  b.sent[0].answer(refused('timeout'));
+  b.state.online = false;
+  await settled();
+  b.box.push('a', 'play', ['name']);
+  b.box.push('b', 'play', ['hp']);
+  b.changed.length = 0;
+  assert.equal(b.box.sift((p) => { const kept = p.filter((x) => x !== 'hp'); return kept.length === p.length ? p : kept.length ? kept : null; }), true);
+  assert.deepEqual(b.changed, ['a', 'b']);
+  assert.equal(b.box.pending('b'), false);
+  assert.equal(b.box.sift((p) => p), false, 'the same patches back: nothing changed');
+  b.state.online = true;
+  assert.equal(b.box.resync(() => true), 1);
+  b.advance(FLUSH_MS);
+  assert.deepEqual(b.wire(), ['a play hp', 'a play name']);
+});

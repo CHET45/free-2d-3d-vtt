@@ -32,15 +32,17 @@ function fakeShell() {
 
 function fakeLayer() {
   const log = [];
+  const clock = { t: 0 };
   let current = null;
   const timeline = { duration: 1, blocks: [], marks: {}, instances: [], track: null, peak: {}, skipped: [] };
   return {
     log,
+    clock,
     lab: {
       stage: (a, o) => log.push(['stage', a.id, o]),
       play(a, o) {
         log.push(['play', a.id, o]);
-        current = { timeline, time: () => 0, seek() {}, pause() {}, resume() {}, stop() {}, done: new Promise(() => {}) };
+        current = { timeline, time: () => clock.t, seek() {}, pause() {}, resume() {}, stop() {}, done: new Promise(() => {}) };
         return current;
       },
       clear() {
@@ -109,6 +111,32 @@ test('the gallery lists every ability with its line, status and holders; search 
   click(byText(b.body, '.ab-chips button', 'Проверено'));
   dom.flush();
   assert.deepEqual(b.body.querySelectorAll('.ab-card-name').map(text), ['Волна']);
+});
+
+test('the time of a running preview goes on through redraws of the tab, and is right after another ability is opened', (t) => {
+  const anew = t.mock.method(console, 'error', () => {});
+  const b = bench();
+  openCard(b, 'Проклятый снаряд');
+  const time = () => text(b.body.querySelector('.ab-time'));
+  const idle = time();
+  click(byText(b.body, 'button', '▶ У меня'));
+  dom.flush();
+  const node = b.body.querySelector('.ab-time');
+  for (const at of [0.25, 0.5]) {
+    b.layer.clock.t = at;
+    dom.flush();
+    b.layer.clock.t = at + 0.1;
+    click(b.body.querySelector('.ab-scrubber button'));
+    dom.flush();
+    assert.match(time(), new RegExp(`^${String(at + 0.1).replace('.', '[.,]')} / 1 с$`));
+  }
+  assert.equal(b.body.querySelector('.ab-time'), node, 'the same node: the panel was not drawn anew');
+  click(byText(b.body, 'button', '←'));
+  dom.flush();
+  openCard(b, 'Волна');
+  assert.match(time(), /^0 \/ /);
+  assert.ok(idle.startsWith('0 / '));
+  assert.equal(anew.mock.callCount(), 0);
 });
 
 test('an inspector round trip: select a block, change a value, save one ability:save, the saved version ends the draft', async () => {

@@ -2,7 +2,7 @@
 // record what the page asks of them; the table, the store, the clock, the mark tool and the page's own panels are
 // the real ones, on the HUD tests' stand-in document.
 
-import { dom, click, text } from '../table/ui/fake-html.mjs';
+import { FakeEvent, dom, click, text } from '../table/ui/fake-html.mjs';
 import { fakeApp, settle, sheet, snapshot } from '../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -71,6 +71,7 @@ function fakeSocket() {
         emitWithAck(event) {
           if (event !== 'time') return new Promise(() => {});
           s.pings++;
+          if (s.dead) return Promise.reject(new Error('timeout'));
           return Promise.resolve(Date.now() + s.skew);
         },
       };
@@ -79,6 +80,10 @@ function fakeSocket() {
     up() {
       s.connected = true;
       s.fire('connect');
+    },
+    disconnect() {
+      s.down('io client disconnect');
+      return s;
     },
     down(reason = 'transport close') {
       s.connected = false;
@@ -165,6 +170,9 @@ function returning() {
   localStorage.setItem('dnd3d-char:аня', 'yuli');
 }
 
+/** The handshake without the browser's secret, which has the form of a personal key. */
+const told = ({ device, ...rest }) => (assert.match(device, /^[\w-]{22}$/), rest);
+
 test('everything is wired before the name is known; the socket connects with the name and the protocol', async () => {
   returning();
   await openPage();
@@ -178,7 +186,7 @@ test('everything is wired before the name is known; the socket connects with the
 
   await settle();
   assert.equal(socket.connects, 1);
-  assert.deepEqual(socket.auth, { role: 'player', name: 'Аня', protocol: PROTOCOL });
+  assert.deepEqual(told(socket.auth), { role: 'player', name: 'Аня', protocol: PROTOCOL });
 });
 
 test('a reset snapshot removes old raised props and rebuilds only the props present in the restored world', async () => {
@@ -264,7 +272,7 @@ test('on the first visit the name dialog comes first; the typed name is kept and
   document.querySelector('.net-join form').dispatchEvent(new Event('submit'));
   await settle();
   assert.equal(localStorage.getItem('dnd3d-player-name'), 'Боря');
-  assert.deepEqual(socket.auth, { role: 'player', name: 'Боря', protocol: PROTOCOL });
+  assert.deepEqual(told(socket.auth), { role: 'player', name: 'Боря', protocol: PROTOCOL });
   assert.equal(socket.connects, 1);
 });
 
@@ -282,6 +290,23 @@ test('every connect measures the clock, and the table reads that clock', async (
   socket.up();
   await settle();
   assert.equal(socket.pings, 10);
+});
+
+test('a page back in front asks the server once: a dead link is made anew, a live one stays', async () => {
+  returning();
+  await openPage();
+  socket.up();
+  await settle();
+  const back = () => document.dispatchEvent(new FakeEvent('visibilitychange'));
+  const connects = socket.connects;
+  back();
+  await settle();
+  assert.equal(socket.connects, connects);
+  assert.equal(statusOf().dataset.state === 'offline', false);
+  socket.dead = true;
+  back();
+  await settle();
+  assert.equal(socket.connects, connects + 1);
 });
 
 test('the status button follows the link and the name, and opens the lobby', async () => {
@@ -569,7 +594,7 @@ test('a personal link: no name is asked, the key is kept, taken off the address 
   assert.equal(document.querySelector('.net-join[data-modal]'), null, 'no name dialog');
   assert.deepEqual(rewrites, ['/']);
   assert.equal(localStorage.getItem('dnd3d-player-key'), KEY);
-  assert.deepEqual(socket.auth, { role: 'player', name: '', key: KEY, protocol: PROTOCOL });
+  assert.deepEqual(told(socket.auth), { role: 'player', name: '', key: KEY, protocol: PROTOCOL });
   assert.equal(socket.connects, 1);
   assert.equal(statusOf().title, 'Щёлкните, чтобы сменить персонажа');
 });
@@ -581,7 +606,7 @@ test('a page opened later without the key in the address uses the kept one', asy
   await openPage();
   await settle();
   assert.deepEqual(rewrites, []);
-  assert.deepEqual(socket.auth, { role: 'player', name: '', key: KEY, protocol: PROTOCOL });
+  assert.deepEqual(told(socket.auth), { role: 'player', name: '', key: KEY, protocol: PROTOCOL });
 });
 
 test('a key the table refuses: the page says a personal link is needed and does not try again', async (t) => {

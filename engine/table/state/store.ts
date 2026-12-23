@@ -6,7 +6,9 @@ import type { Issue } from '../../../shared/issue.ts';
 import type { CampaignSettings, Counter, Id, LibraryItem, PathSeg, Settings, TokenState, Vec3 } from '../../../shared/model.ts';
 import { pathEnd } from '../../../shared/path.ts';
 import { PROTOCOL } from '../../../shared/protocol.ts';
+import { authoredPart } from '../../../shared/epoch.ts';
 import type {
+  Waiting as AtDoor,
   ActReq, StateReq, CastEvent, CharCreateReq, CharPatch, CharSet, CounterOp, Delta, FileProblem, LibOp, Notice, ObjectOp, RosterEntry, SheetOp,
   Snapshot, TextEdit, TokenAddReq, TokenMove, TokenPatchReq, TurnOp,
 } from '../../../shared/protocol.ts';
@@ -53,6 +55,8 @@ export interface StoreDeps {
   onReject(what: 'char' | 'token', id: Id, res: Fail): void;
   /** Unsent edits went out after a reconnect. */
   onResent(count: number): void;
+  /** Moves and hit points this page kept were for the world before a start or a return: they are dropped. */
+  onBegun?(): void;
   /** GM: a ready-made Russian notice from the server. */
   onNotice(n: Notice): void;
 }
@@ -61,6 +65,8 @@ export interface TableStore {
   // ── read; entities already include unconfirmed local edits ──
   phase(): Phase;
   me(): Me;
+  /** This page waits for the GM under a name that does not know this browser; null: it does not. Topic 'selection'. */
+  waiting(): AtDoor | null;
   settings(): Settings;
   campaign(): CampaignSettings;
   char(id: Id): CharView | undefined;
@@ -256,7 +262,10 @@ export function createStore(deps: StoreDeps): TableStore {
   const missed = new Map<Id, Place>();
   const lastStreamed = new Map<Id, number>();
   const trailing = new Map<Id, () => void>();
-  const pendingDrops = new Map<Id, Place>();
+  /** `rid`: it was sent already and its outcome is unknown; it goes again under the same id, which the server answers once. */
+  const pendingDrops = new Map<Id, { place: Place; rid?: string }>();
+  const ridBase = Math.random().toString(36).slice(2, 10);
+  let rids = 0;
   /** The final move whose answer still counts, per figurine; an older one's answer is ignored. */
   const dropFlights = new Map<Id, Flight>();
 
@@ -520,14 +529,35 @@ export function createStore(deps: StoreDeps): TableStore {
     return hand;
   }
 
+  /** What the server last said of this page at the door of a name. */
+  let atDoor: AtDoor | null = null;
+
+  /** The world this page's edits were made in (`Snapshot.worldEpoch`). */
+  let world: string | undefined;
+
+  /** The GM began the world anew: what was done to the one before, and has not reached the server, is not for this one. */
+  function beginAnew(): void {
+    const sheets = charBox.sift(authoredPart);
+    const tokens = tokenBox.sift(() => null);
+    const drops = [...pendingDrops.keys()];
+    pendingDrops.clear();
+    dropFlights.clear();
+    if (drops.length > 0) emit([{ topic: 'pending', ids: drops }]);
+    if (sheets || tokens || drops.length > 0) deps.onBegun?.();
+  }
+
   function onSnapshot(s: Snapshot): void {
     if (s.protocol !== PROTOCOL) {
       setPhase('stale');
       return;
     }
     const another = known && !sameViewer(mirror.me, s.you);
+    const door = atDoor !== null || s.waiting !== undefined;
+    atDoor = s.waiting ?? null;
     if (another) forget();
     known = true;
+    if (world !== undefined && s.worldEpoch !== world && s.begun === true) beginAnew();
+    world = s.worldEpoch;
     for (const w of waiting.values()) w.commit = false;
     for (const t of s.table.tokens) {
       if (held.has(t.id)) missed.set(t.id, told(t));
@@ -540,7 +570,8 @@ export function createStore(deps: StoreDeps): TableStore {
     const more = followUps(true, mainBefore);
     emit([
       ...(turned ? [{ topic: 'phase' } as const] : []),
-      ...(another ? [{ topic: 'selection' } as const, { topic: 'pending' } as const] : []),
+      ...(another || door ? [{ topic: 'selection' } as const] : []),
+      ...(another ? [{ topic: 'pending' } as const] : []),
       ...changes,
       ...more,
     ]);
@@ -580,17 +611,17 @@ export function createStore(deps: StoreDeps): TableStore {
     }, Math.min(wait, MOVE_MS)));
   }
 
-  function sendFinal(id: Id, place: Place): void {
+  function sendFinal(id: Id, place: Place, rid = `${ridBase}-m${++rids}`): void {
     const flight: Flight = { keep: true };
     dropFlights.set(id, flight);
-    void ask('token:move', moveReq(id, place, true)).then((res) => {
+    void ask('token:move', { ...moveReq(id, place, true), rid }).then((res) => {
       if (dropFlights.get(id) !== flight) return;
       dropFlights.delete(id);
       if (res.ok) return;
       if (res.code === 'timeout' || res.code === 'offline') {
         // the link may have dropped before the move left: it goes again after the next snapshot, unless overtaken
         if (!flight.keep) return;
-        pendingDrops.set(id, place);
+        pendingDrops.set(id, { place, rid });
         emit([{ topic: 'pending', ids: [id] }]);
         return;
       }
@@ -601,11 +632,11 @@ export function createStore(deps: StoreDeps): TableStore {
   function sendDrops(): number {
     const moved: Id[] = [];
     const settledIds = [...pendingDrops.keys()];
-    for (const [id, place] of [...pendingDrops]) {
+    for (const [id, { place, rid }] of [...pendingDrops]) {
       pendingDrops.delete(id);
       if (!canActToken(id)) continue;
       writePlace(id, place);
-      sendFinal(id, place);
+      sendFinal(id, place, rid);
       moved.push(id);
     }
     if (settledIds.length) emit([{ topic: 'pending', ids: settledIds }, ...(moved.length ? [{ topic: 'moves', ids: moved } as const] : [])]);
@@ -643,7 +674,7 @@ export function createStore(deps: StoreDeps): TableStore {
       if (pendingDrops.delete(tokenId)) changes.push({ topic: 'pending', ids: [tokenId] });
       sendFinal(tokenId, place);
     } else {
-      pendingDrops.set(tokenId, place);
+      pendingDrops.set(tokenId, { place });
       // an older final move still on its way must not overwrite this spot when its answer comes
       dropFlights.delete(tokenId);
       changes.push({ topic: 'pending', ids: [tokenId] });
@@ -781,6 +812,10 @@ export function createStore(deps: StoreDeps): TableStore {
   wire.on('delta', (d: Delta) => onServer({ type: 'delta', delta: d }));
   wire.on('token:move', (m: TokenMove) => onServer({ type: 'token:move', move: m }));
   wire.on('settings', (s: Settings) => onServer({ type: 'settings', settings: s }));
+  wire.on('waiting', (w: AtDoor | null) => {
+    atDoor = w;
+    emit([{ topic: 'selection' }]);
+  });
   wire.on('roster', (r: RosterEntry[]) => onServer({ type: 'roster', roster: r }));
   wire.on('problems', (p: FileProblem[]) => onServer({ type: 'problems', problems: p }));
   wire.on('notice', (n: Notice) => deps.onNotice(n));
@@ -789,6 +824,7 @@ export function createStore(deps: StoreDeps): TableStore {
   return {
     phase: () => phase,
     me: () => mirror.me,
+    waiting: () => atDoor,
     settings: () => mirror.settings,
     campaign: () => mirror.campaign,
     char: charView,

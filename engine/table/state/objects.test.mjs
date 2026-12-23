@@ -13,7 +13,7 @@ const SWITCHES = { camLock: false, marks: false, lockSheets: false };
 const CAMPAIGN = {
   title: 'Кампания',
   statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, maxOwned: 4 },
+  policy: { claims: true, playerCreate: true, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
 };
 const TOPICS = ['phase', 'settings', 'campaign', 'chars', 'tokens', 'moves', 'abilities', 'roster', 'selection', 'pending', 'problems', 'turn', 'objects', 'env'];
 const SEVEN = ['abilities', 'campaign', 'chars', 'problems', 'roster', 'settings', 'tokens'];

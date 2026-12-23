@@ -37,6 +37,8 @@ import { isPortable, mayCast, mayControlObject, mayEditObjects } from '../shared
 import type { ControlWorld } from '../shared/permissions.ts';
 import type { CastEvent, ConstructReq, ErrCode, MakeReq, ObjectOp, ObjectPatch, StashTakeReq } from '../shared/protocol.ts';
 import { undoStepBytes } from '../shared/stable-json.ts';
+import { createUnbegun } from '../shared/lasting.ts';
+import type { Unbegun } from '../shared/lasting.ts';
 import { roundsPassed } from '../shared/turn.ts';
 import { objectFogged, owns, tokenHidden } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
@@ -899,12 +901,22 @@ export function leaveZone(w: World, ability: Ability, ev: CastEvent, audience: '
   return t;
 }
 
+const unbegun = new WeakMap<World, Unbegun>();
 /** Counters follow the round of the table: `before` and `after` are the table around a change of its round (10.5). A zone whose counter runs out is removed as one journal step, stamped with `env.now()`. */
 export function tickZones(w: World, before: TurnState | null, after: TurnState | null, env: OpEnv): Touched {
   const f = w.env;
   const n = roundsPassed(before, after);
   if (n === 0) return blank();
-  const passed = () => n;
+  let early = unbegun.get(w);
+  if (!early) unbegun.set(w, (early = createUnbegun()));
+  const counted = new Map<Id, number>();
+  // the count is asked twice below, and once of `early`
+  const passed = (o: SceneObject): number => {
+    let c = counted.get(o.id);
+    if (c === undefined) counted.set(o.id, (c = early.passed(o.id, o.traits.lasting!, n)));
+    return c;
+  };
+  early.forget((id) => !w.object(id));
   const first = tickRounds(f, passed);
   if (first.file === f) return blank();
   if (first.out.length === 0) return store(w, first.file);

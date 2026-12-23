@@ -19,7 +19,7 @@ import { castShown, effectsFor, viewOf, viewToken } from '../shared/view.ts';
 import { lastingDefense } from '../shared/lasting.ts';
 import type { Actor } from '../shared/view.ts';
 import { createFanout } from './fanout.ts';
-import { castResolve, tokenPatch, turnSet } from './ops.ts';
+import { castResolve, charPatch, tokenPatch, turnSet } from './ops.ts';
 import type { OpEnv, OpResult } from './ops.ts';
 import type { SocketData, TableSocket } from './session.ts';
 import { makeAbility, makeChar, makeToken, testHooks } from './testkit.ts';
@@ -137,6 +137,27 @@ describe('it lasts its rounds of the table', () => {
     next(w, env);
     assert.deepEqual(effects(w, 't-rin'), []);
     assert.equal(effects(w, 't-kei').length, 1);
+  });
+
+  test('back past the beginning of a thing and forward again costs it no round', () => {
+    const w = table();
+    w.putAbility?.(makeAbility('dance', { name: 'Молитвенная песнь', target: { kind: 'self' }, range: null, fx: DANCE_FX }));
+    w.putChar({ ...w.char('rin')!, abilities: ['reaction', 'dance'] });
+    const env = opEnv();
+    for (let i = 0; i < 4; i++) next(w, env);
+    ok(castResolve(w, MIO, { ability: 'dance', caster: 't-rin', aim: SELF_AIM }, env, 0));
+    ok(charPatch(w, GM, { id: 'rin', set: { ops: [{ op: 'condition', id: 'prone', set: { rounds: 2 } }] } }, env));
+    const left = () => [effects(w, 't-rin')[0]?.ends?.left, w.char('rin')!.conditions[0]?.rounds?.left];
+    const start = left();
+    assert.deepEqual(start, [2, 2]);
+    for (let i = 0; i < 3; i++) back(w, env);
+    assert.deepEqual(left(), start, 'never more than its whole length');
+    for (let i = 0; i < 3; i++) next(w, env);
+    assert.deepEqual(left(), start, 'the round it began in again');
+    next(w, env);
+    assert.deepEqual(left(), [1, 1]);
+    next(w, env);
+    assert.deepEqual(left(), [undefined, undefined]);
   });
 
   test('the dance lasts two rounds (1/2, 2/2, gone); «Продлить» counts on from where it is; «Остановить» ends it', () => {

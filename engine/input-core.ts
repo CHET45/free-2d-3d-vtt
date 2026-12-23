@@ -2,6 +2,9 @@
 // Pure: no DOM, no three.js. The DOM binding feeds it; so does a test.
 
 export const TAP_PX = 6;
+/** The same for a finger or a pen: a finger rolls as it presses, and a tap on a figurine must not become its move. */
+export const TAP_TOUCH_PX = 12;
+export const tapPx = (p: { mouse: boolean }): number => (p.mouse ? TAP_PX : TAP_TOUCH_PX);
 export const TAP_MS = 450;
 /**
  * A key binding at this order or above is asked before the current tool mode: it belongs to what stands over
@@ -37,6 +40,8 @@ export type DragEnd = 'drop' | 'tap' | 'cancel';
 export interface Gesture {
   /** Cursor while the drag lasts. Default 'grabbing'. */
   cursor?: string;
+  /** The tap radius of this drag, pixels, when it is not the pointer's own (`tapPx`): a line drawn by hand begins sooner. */
+  slack?: number;
   /** At most once per frame, and only after the pointer left the tap radius. */
   move(p: Pointer): void;
   /**
@@ -297,7 +302,7 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
     move(p) {
       if (drag && p.id === drag.id) {
         drag.last = p;
-        if (!drag.moved && Math.hypot(p.x - drag.x, p.y - drag.y) < TAP_PX) return;
+        if (!drag.moved && Math.hypot(p.x - drag.x, p.y - drag.y) < (drag.gesture.slack ?? tapPx(p))) return;
         drag.moved = true;
         drag.pending = p;
       } else if (p.buttons === 0) {
@@ -321,7 +326,7 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       if (!was || was.id !== p.id) return;
       press = null;
       const travel = Math.hypot(p.x - was.x, p.y - was.y);
-      if (was.click && p.button === 0 && travel <= TAP_PX && p.t - was.t < TAP_MS) click(p);
+      if (was.click && p.button === 0 && travel <= tapPx(p) && p.t - was.t < TAP_MS) click(p);
     },
     cancel(pointerId) {
       held.delete(pointerId);

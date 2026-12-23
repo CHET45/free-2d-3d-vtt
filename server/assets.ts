@@ -77,6 +77,8 @@ export interface AssetsProbe {
   dirCap?: number;
   /** Bytes one player may upload in a run. Default LIMITS.uploadQuota. */
   quota?: number;
+  /** LIMITS.uploadQuotaAll when absent. */
+  quotaAll?: number;
   /** Called before each write to the part file of an upload; what it throws is taken as the error of the write. */
   fault?(step: 'write'): void;
 }
@@ -290,6 +292,9 @@ export async function openAssets(
   const totalMs = probe.totalMs ?? TOTAL_MS;
   const dirCap = probe.dirCap ?? LIMITS.assetsDirBytes;
   const quota = probe.quota ?? LIMITS.uploadQuota;
+  const quotaAll = probe.quotaAll ?? LIMITS.uploadQuotaAll;
+  /** Where the folder is full for the players; the rest is the GM's. */
+  const playersCap = dirCap - Math.min(LIMITS.assetsDirGm, dirCap / 8);
 
   /** A listener that throws must not stop an upload or the inbox. */
   function tell(what: string, fn: () => void): void {
@@ -436,6 +441,8 @@ export async function openAssets(
   const tickets = new Map<string, Ticket>();
   /** Bytes each player name uploaded in this run. */
   const used = new Map<string, number>();
+  /** And all the players together. */
+  let usedAll = 0;
 
   function ticket(a: Actor, kind: Kind, bytes: number, s: Switches): Ack<{ ticket: string; max: number }> {
     const verdict = mayUpload(a, kind, s);
@@ -446,7 +453,7 @@ export async function openAssets(
     let max: number = LIMITS.upload[role][kind];
     if (bytes > max) return { ok: false, code: 'limit', msg: `файл больше ${max} байт` };
     if (role === 'player') {
-      const left = quota - (used.get(owner) ?? 0);
+      const left = Math.min(quota - (used.get(owner) ?? 0), quotaAll - usedAll);
       if (bytes > left) return { ok: false, code: 'limit', msg: 'объём загрузок на этот вечер исчерпан' };
       max = Math.min(max, left);
     }
@@ -537,7 +544,7 @@ export async function openAssets(
     const full = flying.length >= IN_FLIGHT
       || (t.owner !== 'gm' && (flying.includes(t.owner) || flying.filter((o) => o !== 'gm').length >= IN_FLIGHT - 1));
     if (full) return refuse(res, 429, 'busy', 'сервер принимает другие файлы, попробуйте ещё раз');
-    if (dirBytes + length > dirCap) return refuse(res, 507, 'full', 'на сервере кончилось место для файлов');
+    if (dirBytes + length > (t.role === 'gm' ? dirCap : playersCap)) return refuse(res, 507, 'full', 'на сервере кончилось место для файлов');
     receiving.set(req, t.owner);
     try {
       await receive(req, res, t, length);
@@ -639,7 +646,10 @@ export async function openAssets(
       const by = fit(t.owner, LIMITS.assetName) || t.role;
       const mine = metaOf(id, length, originalName(headerName(req.headers['x-asset-name']), id), by, now(), facts);
       record(mine);
-      if (t.role === 'player') used.set(t.owner, (used.get(t.owner) ?? 0) + length);
+      if (t.role === 'player') {
+        used.set(t.owner, (used.get(t.owner) ?? 0) + length);
+        usedAll += length;
+      }
       // the index entry may be another uploader's, with the GM's file name: the answer tells only what this upload
       // brought, the same whether or not the file was there
       return () => reply(res, 200, { ok: true, asset: mine }, false);

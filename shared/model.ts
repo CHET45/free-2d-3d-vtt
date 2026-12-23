@@ -456,6 +456,11 @@ export interface Policy {
   playerModels: boolean;
   /** Players may draw on a 2D map («Карандаш»). Default true. */
   playerDraw: boolean;
+  /**
+   * A browser never seen under a name that owns characters joins at once. Default false: the GM lets it in
+   * (server/name-binds.ts). Without a meaning while the table admits by personal links.
+   */
+  anyDevice: boolean;
   /** PCs one name may hold by claim or create. Default 4, range 1..12. */
   maxOwned: number;
 }
@@ -1080,7 +1085,7 @@ export function defaultSettings(): CampaignSettings {
     session: 1,
     statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
     // players get their characters from the GM; a campaign may open creating in its settings.json
-    policy: { claims: true, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, maxOwned: 4 },
+    policy: { claims: true, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
   };
 }
 

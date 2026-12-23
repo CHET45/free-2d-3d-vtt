@@ -54,6 +54,7 @@ export function snapshot(o = {}) {
     casts: [],
     problems: [],
     fxCatalog: 0,
+    ...(o.waiting ? { waiting: o.waiting } : {}),
   };
 }
 

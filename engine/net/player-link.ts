@@ -6,10 +6,14 @@ import type { Settings } from '../../shared/model.ts';
 import type { TableHost } from '../table/host.ts';
 import type { Table } from '../table/table.ts';
 import type { SessionSocket } from './protocol.ts';
+import { checkReturn, createAwake, type ScreenLock } from './awake.ts';
+import { deviceSecret } from './device.ts';
 import { PROTOCOL } from './protocol.ts';
 import { askName, createNotices, el, showKeyNeeded, switchToasts } from './ui.ts';
 
 const NAME_KEY = 'dnd3d-player-name';
+/** The server answers a page that came back to the front within this long, or the link is made anew. */
+const RETURN_MS = 3_000;
 
 function loadName(): string {
   try {
@@ -75,6 +79,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     const [state, label] =
       phase === 'stale' ? ['offline', 'Страница устарела — обновите её (Ctrl+F5)']
       : held && phase !== 'ready' ? ['offline', HELD_TEXT[held]]
+      : phase === 'ready' && store.waiting() ? ['connecting', `Ждём ведущего · ${store.waiting()!.name}`]
       : phase === 'ready' ? ['online', name ? `На связи · ${name}` : 'На связи']
       : phase === 'offline' || (phase === 'connecting' && failed) ? ['offline', 'Нет связи — переподключаюсь…']
       : ['connecting', 'Подключение…'];
@@ -103,6 +108,12 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   socket.on('connect', () => {
     held = null;
   });
+  // let in under a name the GM was asked for: the page comes back by it
+  socket.on('snapshot', ({ you }) => {
+    if (key || you.role !== 'player') return;
+    saveName(you.name);
+    if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, name: you.name };
+  });
   let sentAway: 'screens' | 'watchers' | 'key' | null = null;
   socket.on('bye', (reason) => {
     sentAway = reason;
@@ -119,6 +130,23 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     showStatus();
   });
   showStatus();
+  // a phone: the screen stays lit at the table, and a page that comes back asks whether the link still lives
+  const awake = createAwake({
+    lock: (globalThis.navigator as { wakeLock?: ScreenLock } | undefined)?.wakeLock,
+    visible: () => document.visibilityState !== 'hidden',
+  });
+  const stayLit = (): void => awake.sync(store.phase() === 'ready');
+  store.on('phase', stayLit);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') return;
+    stayLit();
+    void checkReturn({
+      get connected() { return socket.connected; },
+      get id() { return socket.id; },
+      ping: () => socket.timeout(RETURN_MS).emitWithAck('time'),
+      renew: () => void socket.disconnect().connect(),
+    }, () => void table.clock.measure());
+  });
   status.addEventListener('click', () => {
     if (store.phase() === 'stale') {
       location.reload();
@@ -158,7 +186,8 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
 
   return {
     start(name) {
-      socket.auth = { role: 'player', name, ...(key ? { key } : {}), protocol: PROTOCOL };
+      const device = deviceSecret({ get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
+      socket.auth = { role: 'player', name, ...(key ? { key } : {}), device, protocol: PROTOCOL };
       socket.connect();
     },
   };

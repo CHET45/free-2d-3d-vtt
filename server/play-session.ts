@@ -47,6 +47,17 @@ const bytes=(file:string):Buffer|null=>{
   return fs.readFileSync(file);
 };
 
+const BUSY=new Set(['EBUSY','EPERM','EACCES']);
+/** An antivirus or a cloud folder holds a file for a moment: the change of its name waits a little, as atomic.ts does. */
+function renamePatiently(from:string,to:string):void {
+  for(const ms of [20,60,150,300,0]) {
+    try {return fs.renameSync(from,to);} catch(e) {
+      if(ms===0||!BUSY.has((e as NodeJS.ErrnoException).code??'')) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
+    }
+  }
+}
+
 function atomic(file:string,value:unknown,expect?:string|null):string {
   const raw=Buffer.from(JSON.stringify(value));
   if(raw.length>MAX_BYTES) throw new Error('снимок превышает предел 32 МиБ');
@@ -59,7 +70,7 @@ function atomic(file:string,value:unknown,expect?:string|null):string {
     fd=fs.openSync(tmp,'wx'); fs.writeFileSync(fd,raw); fs.fsyncSync(fd); fs.closeSync(fd);fd=null;
     const current=bytes(file);
     if(expect!==undefined&&(current===null?null:hash(current))!==expect) throw new Error('файл снимка изменён вне стола');
-    fs.renameSync(tmp,file);
+    renamePatiently(tmp,file);
   } finally {if(fd!==null) fs.closeSync(fd);if(fs.existsSync(tmp)) fs.unlinkSync(tmp);}
   return hash(raw);
 }
@@ -185,7 +196,8 @@ export function openPlaySessions(o:{
           prepareRestore(o.world,checked,o.clock(),o.hooks);
           // This recovery copy must succeed before recording is stopped or any live value is changed.
           const copy=`before-reset-${o.scene}-${state.rev}.json`;
-          atomic(path.join(path.dirname(file),copy),capture(),null);
+          // a reset that failed after it left a copy of this name: the table now is the one to keep
+          atomic(path.join(path.dirname(file),copy),capture());
           pruneResetCopies(path.dirname(file),o.scene,o.log,copy);
           // Validate references and merge runtime onto fresh sheets after the last disk operation.
           const fresh=prepareRestore(o.world,checked,o.clock(),o.hooks);

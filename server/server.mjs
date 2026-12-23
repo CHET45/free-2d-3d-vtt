@@ -720,6 +720,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     map: page2d ? wallsOf(page2d) : undefined,
     carry: carry ?? undefined,
     port,
+    host: host || undefined,
     publicOrigin: site ?? undefined,
     hooks: HOOKS,
     isGmCookie: (header) => keyMatches(cookieKey(header)),

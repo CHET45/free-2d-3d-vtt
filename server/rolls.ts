@@ -129,7 +129,8 @@ export function createRolls(o: {
       if (req.char !== undefined) {
         const c = o.char?.(req.char);
         if (!c) return refuse({ ok: false, code: 'not-found' });
-        if (actor.role !== 'gm' && !owns(actor, c)) return refuse({ ok: false, code: 'forbidden' });
+        // a character the player does not know is answered as one that is not there
+        if (actor.role !== 'gm' && !owns(actor, c)) return refuse({ ok: false, code: o.knows?.(actor, c.id) === false ? 'not-found' : 'forbidden' });
         char = { id: c.id, name: c.name };
         privateRoll = c.privateRolls === true;
       }
