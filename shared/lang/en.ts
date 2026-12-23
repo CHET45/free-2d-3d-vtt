@@ -288,4 +288,9 @@ export const EN: Readonly<Record<string, string>> = {
   'Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Alt — не по клеткам, Esc — стереть': 'Ruler: click the points of a path, double click to end, Alt to ignore the grid, Esc to clear',
   'Вся карта на экране (клавиша Home)': 'The whole map on the screen (Home key)',
   'Как смотреть карту': 'How to look at the map',
+  // ── the order of turns (engine/table/ui/turn-strip.ts, engine/table/round.ts) ──
+  'Порядок ходов': 'Turn order',
+  '{0}: сейчас ходит': '{0}: taking a turn now',
+  'Бросить инициативу': 'Roll initiative',
+  'Ваш ход: {0}': 'Your turn: {0}',
 };

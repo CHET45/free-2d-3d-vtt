@@ -19,8 +19,9 @@ export interface OrderSpec { keys: readonly string[]; children?: Record<string, 
 const COUNTER: OrderSpec = { keys: ['id', 'name', 'cur', 'max', 'reset', 'pinned', 'resource'] };
 const VITALS: OrderSpec = { keys: ['hp', 'hpMax', 'hpTemp', 'counters'], children: { counters: { keys: [], each: COUNTER } } };
 const TURN: OrderSpec = {
-  keys: ['round', 'seq', 'active', 'order', 'undo'],
+  keys: ['round', 'queue', 'seq', 'active', 'order', 'undo'],
   children: {
+    queue: { keys: ['at', 'list'], children: { list: { keys: [], each: { keys: ['token', 'init'] } } } },
     order: {
       keys: [],
       each: { keys: ['id', 'tokens', 'env', 'init', 'ready', 'went', 'shown'], children: { env: { keys: ['name', 'hidden', 'ref'], children: { ref: { keys: ['kind', 'id'] } } } } },

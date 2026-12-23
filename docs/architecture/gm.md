@@ -23,6 +23,7 @@ The GM layer: `define.ts` (`defineGm`)
 - `engine/gm/table/abilities/` is the section «Способности» of both clients (gallery, a new ability, the card, preview, inspector, remarks). It plays on the `AbilityStage` of `lab.ts`: the lab of the effects on a 3D page (`engine/fx/lab.ts`), the map on a 2D one (`engine2d/gm/lab.ts`)
 - `engine/gm/table/show-picture.ts` is the tool «Показать картинку» of both clients: a picture, the words under it and the names it goes to, sent as `picture:show`; the file's name never leaves this page
 - `engine/gm/table/turn-tab.ts` is the GM's buttons of the round bar (`turnActions`: «‹» back a round, «Следующий раунд»)
+- `engine/gm/table/turn-queue.ts` is the order of turns for the GM: the switch in «Инструменты», the list behind «Список», the row of the figurine's menu
 - `table/party-tab.ts` is the section «Партия» (the party's table: hit points with buttons, Защита, passive Perception, cursed energy).
 - `table/tools.ts` is the GM's rows of «Инструменты» (`mountGmTools`): «Поставить фигурку», «На стену» (the selected figurine on a wall or ceiling, `surface-mode.ts`), «Объект или зона», «Раскрыть место»
 - `table/rig-tools.ts` is the block «ФИГУРКА» there: the scene's buttons for the acts and states of the selected rig figurine (`store.rigToken`).

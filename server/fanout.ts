@@ -280,8 +280,8 @@ export function createFanout(w: WorldRead, sockets: () => Iterable<TableSocket>)
    * these views without touching the fight, so they are compared on every pass, not only when the fight was touched.
    */
   const sentTurn = new WeakMap<TableSocket, string>();
-  const turnInto = (socket: TableSocket, delta: Delta) => {
-    const view = viewTurn(w);
+  const turnInto = (socket: TableSocket, a: Actor, delta: Delta) => {
+    const view = viewTurn(w, a);
     const text = turnText(view);
     if (text === (sentTurn.get(socket) ?? '')) return;
     delta.turn = view;
@@ -353,7 +353,7 @@ export function createFanout(w: WorldRead, sockets: () => Iterable<TableSocket>)
       }
       if (campaign) delta.campaign = a.role === 'gm' ? campaign.gm : campaign.others;
       if (t.env) envInto(socket, a, delta);
-      turnInto(socket, delta);
+      turnInto(socket, a, delta);
       if (!isEmpty(delta)) socket.emit('delta', ordered(delta));
       // a place the server changed goes as a move: the view of a figurine leaves its place out
       for (const id of t.moved ?? []) {
@@ -390,7 +390,7 @@ export function createFanout(w: WorldRead, sockets: () => Iterable<TableSocket>)
       for (const key of seen.keys()) if (!next.has(key)) gone(delta, key);
       socket.data.seen = next;
       envInto(socket, actor, delta);
-      turnInto(socket, delta);
+      turnInto(socket, actor, delta);
       if (!isEmpty(delta)) socket.emit('delta', ordered(delta));
     },
 

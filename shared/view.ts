@@ -159,9 +159,19 @@ export interface AbilityPublic {
 export interface AbilityGm extends Ability { view: 'gm'; rev: number; effective: 'draft' | 'approved' | 'changed' }
 export type AbilityView = AbilityPublic | AbilityGm;
 
-/** The round counter of the table (the fight is by rounds), the same for every viewer. */
+/** The round counter of the table and, while the GM keeps one, the order of turns as this viewer may know it. */
 export interface TurnView {
   round: number;
+  queue?: TurnQueueView;
+}
+/**
+ * The figurines of the order the viewer gets, no others, and no word that others are there. `at`: the one whose turn it is;
+ * while one goes that he does not get, the last before it whom he does, null when there is none.
+ */
+export interface TurnQueueView {
+  at: Id | null;
+  /** `init`: for the GM and the owner of the figurine, once there is one. */
+  list: Array<{ token: Id; init?: number }>;
 }
 
 /** A wreck without the hit points it remembers. */
@@ -840,9 +850,24 @@ export function viewAbility(ab: Ability, rev: number, level: AbilityLevel): Abil
 }
 
 const vec3Of = (p: Vec3): Vec3 => [p[0], p[1], p[2]];
-/** The round counter as every viewer gets it. */
-export function viewTurn(w: WorldRead): TurnView {
-  return { round: roundOf(w.turn) };
+/** The round counter, and the order of turns without the figurines the viewer does not get. */
+export function viewTurn(w: WorldRead, a: Actor): TurnView {
+  const view: TurnView = { round: roundOf(w.turn) };
+  const queue = w.turn?.queue;
+  if (queue === undefined) return view;
+  const out: TurnQueueView = { at: null, list: [] };
+  let reached = queue.at === null;
+  for (const s of queue.list) {
+    const t = w.token(s.token);
+    const level = t === undefined ? null : tokenLevelIn(w, a, t);
+    if (level !== null) {
+      out.list.push({ token: s.token, ...(level !== 'public' && s.init !== null ? { init: s.init } : {}) });
+      if (!reached) out.at = s.token;
+    }
+    if (s.token === queue.at) reached = true;
+  }
+  view.queue = out;
+  return view;
 }
 
 // The objects of the scene, rebuilt member by member down to the last point (AM 15).
@@ -1053,7 +1078,7 @@ export function viewOf(w: WorldRead, a: Actor): TableView {
     if (level !== null) abilities.push(viewAbility(ab, w.rev('ability', ab.id, level), level));
   }
   const view: TableView = { campaign: viewCampaign(w.campaign, a.role === 'gm'), chars, tokens, abilities };
-  view.turn = viewTurn(w);
+  view.turn = viewTurn(w, a);
   const env = viewEnv(w, a);
   if (env !== null) view.env = env;
   return view;

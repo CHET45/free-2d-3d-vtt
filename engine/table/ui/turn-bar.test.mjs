@@ -1,0 +1,90 @@
+// The round bar with the order of turns under it: nothing while the GM keeps none, portraits with the one whose turn it is,
+// the player's own roll of initiative; on the GM's page the switch, the buttons and the list.
+
+import { byText, click, dom, text, type } from './fake-html.mjs';
+import { card, gm, sheet, snapshot, tableBench, token } from './bench.mjs';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+const { attachRound } = await import('../round.ts');
+const { turnActions } = await import('../../gm/table/turn-tab.ts');
+const { mountTurnQueue } = await import('../../gm/table/turn-queue.ts');
+const { settle } = await import('./bench.mjs');
+
+beforeEach(() => dom.reset());
+
+const tokens = [token('m1', 'mirra', { p: [2, 0, 3] }), token('t1', 'yuli'), token('x1', 'mahito')];
+const faces = (b) => b.hud.querySelectorAll('.turn-p');
+const names = (b) => faces(b).map((f) => f.getAttribute('title'));
+
+test('without an order there is the round alone; with it a player sees who goes, hears of his turn and rolls his initiative', async () => {
+  const b = tableBench();
+  attachRound(b.table);
+  const chars = [card('mirra', 'Мирра'), sheet('yuli', 'Юлий', { calc: { initiative: { value: 2, parts: [], override: null } } }), card('mahito', 'Махито', { kind: 'npc', hp: null })];
+  b.connect(snapshot({ chars, tokens }));
+  b.socket.fire('delta', { turn: { round: 2 } });
+  dom.flush();
+  assert.equal(b.hud.querySelector('.turn-strip'), null);
+  assert.match(text(b.hud.querySelector('.turn-bar')), /Раунд 2/);
+
+  const queue = (at, init) => ({ round: 2, queue: { at, list: [{ token: 'x1' }, { token: 't1', ...(init === undefined ? {} : { init }) }, { token: 'gone' }, { token: 'm1' }] } });
+  b.socket.fire('delta', { turn: queue(null) });
+  dom.flush();
+  assert.deepEqual(names(b), ['Махито', 'Юлий', 'Мирра'], 'one the page does not hold is left out');
+  click(byText(b.hud, '.turn-roll', 'Бросить инициативу'));
+  assert.deepEqual(b.socket.requests('roll')[0].from, { kind: 'init', ref: '' });
+  assert.equal(b.socket.requests('roll')[0].char, 'yuli');
+
+  b.socket.fire('delta', { turn: queue('x1', 14) });
+  dom.flush();
+  assert.equal(b.hud.querySelector('.turn-roll'), null, 'rolled');
+  assert.equal(text(faces(b)[1].querySelector('.turn-n')), '14');
+  assert.ok(faces(b)[0].classList.contains('at'));
+  assert.equal(b.toasts.filter((x) => /Ваш ход/.test(x)).length, 0);
+  b.socket.fire('delta', { turn: queue('t1', 14) });
+  dom.flush();
+  assert.equal(b.toasts.at(-1), 'Ваш ход: Юлий');
+  assert.equal(faces(b)[1].getAttribute('aria-current'), 'step');
+  click(faces(b)[2]);
+  assert.equal(b.table.store.selection(), 'm1');
+});
+
+test('the GM switches it on in «Инструменты», passes turns, writes initiative in «Список»', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  mountTurnQueue(b.table);
+  const chars = [gm('mirra', 'Мирра'), gm('yuli', 'Юлий'), gm('mahito', 'Махито', { kind: 'npc' })];
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars, tokens }));
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  dom.flush();
+  assert.ok(b.hud.querySelector('.turn-next-round'), 'off: the button of the rounds');
+  const ops = () => b.socket.requests('turn:set').map((q) => q.op);
+  click(b.hud.querySelector('.sh-tools'));
+  click(byText(document, '.sh-row', 'Порядок ходов'));
+  await settle();
+  assert.deepEqual(ops(), [{ kind: 'queue', on: true }]);
+
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list: [{ token: 't1', init: 14.5 }, { token: 'm1' }] } } });
+  dom.flush();
+  assert.equal(text(b.hud.querySelector('.turn-pass')).trim(), 'Начать');
+  assert.equal(b.hud.querySelector('.turn-next-round'), null);
+  click(b.hud.querySelector('.turn-pass'));
+  await settle();
+  assert.deepEqual(ops().at(-1), { kind: 'pass' });
+
+  click(b.hud.querySelector('.turn-edit'));
+  dom.flush();
+  const box = () => document.querySelector('.gm-queue');
+  const fields = box().querySelectorAll('input');
+  assert.deepEqual(fields.map((f) => f.value), ['14,5', '']);
+  type(fields[1], '14,75');
+  fields[1].blur();
+  await settle();
+  assert.deepEqual(ops().at(-1), { kind: 'init', token: 'm1', init: 14.75 });
+  click(byText(box(), 'button', 'Бросить за остальных'));
+  await settle();
+  assert.deepEqual(ops().at(-1), { kind: 'roll' });
+  click(byText(box(), 'button', 'Добавить всех видимых (1)'));
+  await settle();
+  assert.deepEqual(ops().at(-1), { kind: 'join', tokens: ['x1'] });
+});

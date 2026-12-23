@@ -10,6 +10,7 @@ import type {
 } from '../shared/model.ts';
 import type { Result } from '../shared/issue.ts';
 import { emptyMask, maskActive, maskTester } from '../shared/mask.ts';
+import { leaveQueue } from '../shared/turn.ts';
 import type { SceneMask } from '../shared/mask.ts';
 import { viewAbility, viewChar, viewToken } from '../shared/view.ts';
 import type { AbilityLevel, Actor, CharLevel, ObjectLevel, TokenLevel, WorldRead } from '../shared/view.ts';
@@ -214,6 +215,7 @@ export function makeWorld(core: Core): World {
     dropToken(id) {
       if (!core.tokens.delete(id)) return;
       core.book.forget('token', id);
+      turn = leaveQueue(turn, id);
       track(saveTable(true));
     },
     putAbility(a) {

@@ -11,6 +11,22 @@
 .turn-bar .sh-chip { font-size: 12px; }
 .turn-bar .sh-btn { font: inherit; font-size: 13px; padding: 3px 10px; }
 
+/* ── the order of turns (turn-strip.ts) ── */
+.turn-bar-host { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.turn-strip { pointer-events: auto; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: max-content; max-width: 100%; padding: 6px 8px; }
+.turn-list { position: relative; display: flex; gap: 8px; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+.turn-list::-webkit-scrollbar { display: none; }
+.turn-p { position: relative; flex: none; padding: 0; color: inherit; font: inherit; background: none; border: 0; border-radius: 50%; cursor: pointer; opacity: 0.75; }
+.turn-p .avatar { box-sizing: border-box; width: 34px; height: 34px; border: 2px solid rgba(0, 0, 0, 0.5); font: 600 13px / 1 system-ui, 'Segoe UI', sans-serif; }
+.turn-p .avatar > b { font-size: inherit; }
+.turn-p.mine .avatar { border-color: var(--ce); }
+.turn-p.unseen .avatar { opacity: 0.5; }
+.turn-p.at { opacity: 1; }
+.turn-p.at .avatar { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc); }
+.turn-p:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
+.turn-n { position: absolute; right: -5px; bottom: -3px; padding: 0 4px; font: 600 10px / 1.4 system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; background: #111318; border: 1px solid var(--line); border-radius: 99px; }
+.turn-roll { flex: none; font: inherit; font-size: 13px; }
+
 /* ── the chips of lasting effects ── */
 .lc-layer { position: absolute; inset: 0; pointer-events: none; }
 .lc-row { position: absolute; left: 0; top: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 240px; }

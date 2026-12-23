@@ -22,6 +22,7 @@ import { mountWorkshopDesk } from './workshop-desk.ts';
 import { gmSheetExtra } from './sheet-gm.ts';
 import { mountSwitches } from './switches.ts';
 import { mountFigurines } from './tokens-tab.ts';
+import { mountTurnQueue } from './turn-queue.ts';
 
 /** Where the GM page's network parts go (net.ts): they need the link, which the table does not hold. */
 export interface GmTableHosts {
@@ -94,6 +95,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
 
   table.slots.choosePicture = pictureChoice(table);
   mountShowPicture(table);
+  mountTurnQueue(table);
   table.slots.vitalsChip = gmVitalsChip(table);
   table.slots.figurineRows = gmFigurineRows(table);
   table.slots.sheetExtra = gmSheetExtra(table);

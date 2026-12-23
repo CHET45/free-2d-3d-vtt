@@ -17,6 +17,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   heals or removes them together.
 - The game master shows the players a picture, all of them or some («Инструменты» → «Показать картинку»); it stays in
   their log.
+- An order of turns by initiative for those who want one («Инструменты» → «Порядок ходов», off by default): portraits under
+  the round, a roll of initiative puts its number there by itself. It shows whose turn it is and stops nobody.
 - Without a terminal the start asks no question and takes the scene played last.
 
 ## 0.1.0

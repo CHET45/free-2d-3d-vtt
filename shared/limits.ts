@@ -63,6 +63,8 @@ export const LIMITS = {
   maskActions: 400, maskPoints: 20_000, maskActionPoints: 2_000, maskRadius: [0.05, 30], maskOpId: 64,
   /** The round counter of the table stops at the top. */
   rounds: [0, 9_999],
+  /** A place in the order of turns; kept to hundredths, so that the GM can part a tie. */
+  initiative: [-99, 999],
   // objects of the scene: a page bounds the models it draws again by its own budget
   objects: 300, objectsPerAdd: 20, objectModels: 12, objName: 60, objNote: 2000, objScale: [0.1, 10], tough: [0, 999],
   /** A thrown thing, metres: the straight way from where it leaves to where it ends, and how far up or down it ends. */

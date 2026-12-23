@@ -8,7 +8,7 @@ import type {
   ActTarget, Carrier, EffectBlock, Id, PathSeg, TableFile, Token, TokenAct, TokenEffect, TokenState, TokenSummon, TurnState, Vec3,
 } from '../model.ts';
 import { PATH, PATH_KINDS } from '../path.ts';
-import { readRound } from '../turn.ts';
+import { leaveQueue, readRound } from '../turn.ts';
 import { storedUp } from '../surface.ts';
 import type { ActReq, PathReq, StateReq, TurnOp } from '../protocol.ts';
 import {
@@ -203,6 +203,11 @@ export function parseTableFile(raw: unknown, scene: string, ctx: RefCtx = {}): R
   };
   const table = readObject(raw, '', out, shape, 'file', FILE_KEYS);
   const character = ctx.character;
+  if (table?.turn?.queue) {
+    // a figurine that is not on the table has no turn
+    const here = new Set(table.tokens.map((t) => t.id));
+    for (const s of table.turn.queue.list) if (!here.has(s.token)) table.turn = leaveQueue(table.turn ?? null, s.token);
+  }
   if (table && character) {
     table.tokens.forEach((t, i) => {
       if (!character(t.char)) warn(out, `/tokens/${i}/char`, 'ref', 'персонажа с таким id нет');
@@ -214,6 +219,13 @@ export function parseTableFile(raw: unknown, scene: string, ctx: RefCtx = {}): R
 const TURN_OPS: { [K in TurnOp['kind']]: Shape<Extract<TurnOp, { kind: K }>> } = {
   next: { kind: { read: exactly('next') } },
   back: { kind: { read: exactly('back') } },
+  queue: { kind: { read: exactly('queue') }, on: { read: flag } },
+  pass: { kind: { read: exactly('pass') } },
+  at: { kind: { read: exactly('at') }, token: { read: entityId } },
+  join: { kind: { read: exactly('join') }, tokens: { read: listOf(entityId, { min: 1, max: LIMITS.tokens }) } },
+  leave: { kind: { read: exactly('leave') }, token: { read: entityId } },
+  init: { kind: { read: exactly('init') }, token: { read: entityId }, init: { read: nullable(decimal(LIMITS.initiative, 2)) } },
+  roll: { kind: { read: exactly('roll') } },
 };
 const TURN_OP_NAMES = Object.keys(TURN_OPS).join(', ');
 const isTurnKind = (k: unknown): k is TurnOp['kind'] => typeof k === 'string' && Object.hasOwn(TURN_OPS, k);

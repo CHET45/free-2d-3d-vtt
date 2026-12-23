@@ -8,6 +8,7 @@ import { errorText } from '../../table/ui/errors.ts';
 import type { TokenView } from '../../../shared/view.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
+import { queueRow } from './turn-queue.ts';
 
 /** What the chip says and does for a figurine; null without one (the public part then says «Не на сцене»). */
 export function vitalsChipState(token: TokenView | undefined): { text: 'скрыт' | 'виден'; title: string; hidden: boolean } | null {
@@ -42,6 +43,7 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
         store.patchToken(id, { hidden: !t.hidden });
         menu.close();
       }}>${icon('eye')}${t.hidden ? 'Показать игрокам' : 'Скрыть от игроков'}</button>
+      ${queueRow(table, id, () => menu.close())}
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title="Лист персонажа остаётся" @click=${() => {
         if (!sure) {
           asked = { id, menu };

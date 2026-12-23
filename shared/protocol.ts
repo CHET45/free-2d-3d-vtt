@@ -18,7 +18,7 @@ import type { CatalogItem } from './objects/traits/jjk/construct.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from './view.ts';
 
 /** Raised whenever a page of the previous version could no longer talk to the server. */
-export const PROTOCOL = 17;
+export const PROTOCOL = 18;
 
 /** What an archive of the workshop would change, before the GM accepts it (server/desk-http.ts). */
 export interface WorkshopLook {
@@ -511,8 +511,22 @@ export type RemarkOp =
 export type TurnOp =
   /** «Следующий раунд»: the counter one up; every lasting thing counts one round. */
   | { kind: 'next' }
-  /** «Назад»: the counter one down, what ran out in that round comes back; nothing in the first round. */
-  | { kind: 'back' };
+  /**
+   * «Назад»: the counter one down, what ran out in that round comes back; nothing in the first round. With an order of
+   * turns: the turn before this one, which from the first of the list is the last of the round before.
+   */
+  | { kind: 'back' }
+  /** Switches the order of turns on, with the visible figurines of the players' characters in it, or off. */
+  | { kind: 'queue'; on: boolean }
+  /** «Следующий ход»; after the last of the list the next round begins, as by `next`. */
+  | { kind: 'pass' }
+  /** The turn goes to this figurine; no round passes. */
+  | { kind: 'at'; token: Id }
+  | { kind: 'join'; tokens: Id[] }
+  | { kind: 'leave'; token: Id }
+  | { kind: 'init'; token: Id; init: number | null }
+  /** 1d20 + initiative of the sheet for everyone in the list who has no number yet. */
+  | { kind: 'roll' };
 
 // ── Objects of the scene ─────────────────────────────────────────────────────
 

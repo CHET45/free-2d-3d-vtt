@@ -38,7 +38,8 @@ master's buttons are still in Russian; the page says what each means, and there 
   a Dungeondraft map (`.dd2vtt`) brings its walls along.
 - **One table for everybody.** Figurines, sheets, dice, a journal and chat, marks and a ruler.
 - **Abilities with animation.** Each is a JSON file: a card and a timeline of effect blocks, aimed on the map.
-- **A fight by rounds.** Lasting effects and conditions count down by themselves; players act in any order.
+- **A fight by rounds.** Lasting effects and conditions count down by themselves; players act in any order, or by
+  initiative if you switch the order of turns on.
 - **Things you can handle.** Doors, levers, chests, traps, carried and thrown things, zones of fire or fog.
 - **Secrets stay secret.** The server sends each player only what their character may know, and the build fails when
   something of the game master's lands in the players' page.

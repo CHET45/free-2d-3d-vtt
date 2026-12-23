@@ -1,7 +1,7 @@
 // The one bar of the fight (the approved mockup's #turn): the fight is by rounds,
 // so the bar is the round counter of the table in one glass row, and on the GM page his buttons beside it («Назад»,
-// «Следующий раунд»). No portraits, no initiative, no turn to end. The shell places it (layout.ts, placeTurn) from the
-// widths it reports. Public code binds no key.
+// «Следующий раунд»); under it, while the GM keeps an order of turns, its portraits (turn-strip.ts). The shell places it
+// (layout.ts, placeTurn) from the widths it reports. Public code binds no key.
 
 import { html, nothing, render } from 'lit-html';
 import { classMap } from 'lit-html/directives/class-map.js';
@@ -9,6 +9,7 @@ import type { TurnOut } from '../../shell/layout.ts';
 import type { TurnSource } from '../../shell/shell.ts';
 import { roundLabel } from '../state/turn.ts';
 import type { Table } from '../table.ts';
+import { turnStrip } from './turn-strip.ts';
 import type { Tpl, View } from './view.ts';
 
 export interface TurnBarOptions {
@@ -47,7 +48,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     const extra = o.extra?.() ?? nothing;
     return html`<div class=${classMap({ 'sh-glass': true, 'turn-bar': true, dim: !ready })} role="group" aria-label="Раунд">
       <span class="sh-chip turn-round" title="Раунд стола: длительные эффекты считаются по раундам">${label}</span>${extra}
-    </div>`;
+    </div>${turnStrip(table)}`;
   }
 
   const steady = (last: number | undefined, now: number): number =>
@@ -56,7 +57,11 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
   function measure(): { full: number; short: number; min: number } | null {
     const bar = host.querySelector('.turn-bar');
     if (!bar) return null;
-    const w = widthOf(bar);
+    // the strip under it stands as wide as its portraits want, else in the room there is, and scrolls
+    host.style.maxWidth = '';
+    const strip = host.querySelector('.turn-strip');
+    const row = widthOf(bar);
+    const w = strip ? Math.max(row, widthOf(strip)) : row;
     reported = { full: steady(reported?.full, w), short: steady(reported?.short, w), min: steady(reported?.min, w) };
     return reported;
   }
@@ -74,7 +79,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     queued = true;
     requestAnimationFrame(paint);
   }
-  const off = store.on(['turn', 'phase'], refresh);
+  const off = store.on(['turn', 'phase', 'tokens', 'chars'], refresh);
   phone?.addEventListener('change', refresh);
   paint();
 
@@ -82,8 +87,12 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     host,
     refresh,
     measure,
-    place(_out: TurnOut) {
-      // one short row fits every form
+    place(out: TurnOut) {
+      host.style.maxWidth = out.form === 'window' ? `${Math.floor(out.room)}px` : '';
+      const list = host.querySelector<HTMLElement>('.turn-list');
+      const at = list?.querySelector<HTMLElement>('.turn-p.at');
+      // whose turn it is stands in the middle of a strip that scrolls
+      if (list && at) list.scrollLeft = at.offsetLeft - (list.clientWidth - at.offsetWidth) / 2;
     },
     dispose() {
       dead = true;

@@ -1,9 +1,13 @@
 // The round bar of a page, the same on the 3D and the 2D client: «Раунд N» in the top region of the shell (the shell
 // places it beside the top-left block, layout.ts placeTurn) with the GM's buttons, and a short toast when the round
-// changes. The 3D page adds the chips, the speed ring and the hit point numbers over it (turns.ts).
+// changes. While the GM keeps an order of turns, the same place shows it, a player hears of his own turn, and the camera
+// goes to whose turn it is where the viewer lets it (menu «⋯»). The 3D page adds the chips, the speed ring and the hit point numbers over it (turns.ts).
 
 import './turns.css';
+import { t } from '../../shared/i18n.ts';
+import type { Id } from '../../shared/model.ts';
 import type { Delta } from '../../shared/protocol.ts';
+import { isMine } from './state/can.ts';
 import { roundLabel } from './state/turn.ts';
 import type { Table } from './table.ts';
 import { mountTurnBar } from './ui/turn-bar.ts';
@@ -35,6 +39,20 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
 
   /** The round the page last showed; null before the first snapshot. */
   let shown: number | null = null;
+  /** Whose turn the page last showed. */
+  let turnOf: Id | null = null;
+  const turnCue = (byDelta: boolean): void => {
+    const at = store.turn()?.queue?.at ?? null;
+    if (at === turnOf) return;
+    turnOf = at;
+    if (!byDelta || at === null) return;
+    const c = store.charOf(at);
+    if (c && isMine(store.me(), c)) {
+      table.toast(t`Ваш ход: ${store.nameOf(at)}`);
+      o.sound?.();
+    }
+    if (shell.following(table.role)) table.focusToken(at);
+  };
   const cue = (byDelta: boolean): void => {
     const round = store.turn()?.round ?? 1;
     const before = shown;
@@ -45,10 +63,14 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
     if (round > before) o.sound?.();
   };
   store.wire.on('snapshot', () => {
-    if (!dead) cue(false);
+    if (dead) return;
+    cue(false);
+    turnCue(false);
   });
   store.wire.on('delta', (d: Delta) => {
-    if (!dead && d.turn !== undefined) cue(true);
+    if (dead || d.turn === undefined) return;
+    cue(true);
+    turnCue(true);
   });
 
   return {

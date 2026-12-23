@@ -26,6 +26,10 @@ What the Russian labels mean, by where they stand. The player's entry, menu, dic
 |---|---|
 | «Раунд» | Round |
 | «Следующий раунд» | Next round |
+| «Порядок ходов» (in «Инструменты») | Turn order: off until the game master switches it on |
+| «Начать», «Следующий ход» | Start, Next turn (after the last one the next round begins) |
+| «Список» | The list of the turn order: add, remove, write initiative |
+| «Бросить инициативу», «Бросить за остальных» | Roll initiative, Roll for the rest |
 | «Начать сессию» | Start the session: keeps the table as it is now, starts the recording |
 | «Вернуть к началу» | Back to how the table was at that moment |
 

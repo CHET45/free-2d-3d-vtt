@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from './limits.ts';
 import { roundsLabel, roundsLeft, roundsSpan, startRound } from './lasting.ts';
-import { backRound, FIRST_ROUND, nextRound, readRound, roundOf, roundsPassed } from './turn.ts';
+import type { TurnState } from './model.ts';
+import { backRound, FIRST_ROUND, joinQueue, leaveQueue, nextRound, passTurn, queueOn, readRound, roundOf, roundsPassed, setInitiative, turnAt } from './turn.ts';
 
 test('a table without a counter is in the first round; next moves it on, back takes it back, never below the first', () => {
   assert.equal(roundOf(null), FIRST_ROUND);
@@ -45,4 +46,62 @@ test('a duration reads the same on every chip: the round of it, of how many, or 
   assert.equal(startRound(7, { left: 1, of: 3 }), 5);
   assert.equal(startRound(1, { left: 1, of: 3 }), 1);
   assert.equal(startRound(4, null), null);
+});
+
+const order = (t: TurnState | null) => t?.queue?.list.map((s) => s.token).join(' ');
+
+test('the order of turns: off by default, by initiative, ties as they stood, without a number last', () => {
+  assert.equal(queueOn(null, false, ['a']), null);
+  let t = queueOn({ round: 3 }, true, ['a', 'b', 'c']);
+  assert.deepEqual(t, { round: 3, queue: { at: null, list: [{ token: 'a', init: null }, { token: 'b', init: null }, { token: 'c', init: null }] } });
+  assert.equal(queueOn(t, true, []), t, 'on already');
+  t = setInitiative(t, 'c', 12);
+  t = setInitiative(t, 'b', 12);
+  assert.equal(order(t), 'c b a');
+  t = setInitiative(t, 'b', 12.5);
+  assert.equal(order(t), 'b c a', 'a fraction parts a tie');
+  assert.equal(setInitiative(t, 'b', 12.5), t);
+  assert.equal(setInitiative(t, 'nobody', 1), t);
+  t = joinQueue(t, ['a', 'd', 'd']);
+  assert.equal(order(t), 'b c a d');
+  assert.equal(joinQueue(t, ['a']), t);
+  assert.deepEqual(queueOn(t, false, []), { round: 3 }, 'the round stays');
+});
+
+test('the next turn walks the list and its end is the next round; «Назад» walks it back', () => {
+  let t: TurnState = { round: 1, queue: { at: null, list: [{ token: 'a', init: 9 }, { token: 'b', init: 5 }] } };
+  const seen: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    t = passTurn(t);
+    seen.push(`${t.round}${t.queue?.at}`);
+  }
+  assert.deepEqual(seen, ['1a', '1b', '2a', '2b']);
+  const back: string[] = [];
+  for (let s: TurnState | null = t; (s = backRound(s)) !== null;) back.push(`${s.round}${s.queue?.at}`);
+  assert.deepEqual(back, ['2a', '1b', '1a', '1null'], 'back to the collecting of initiative, and no further');
+  assert.deepEqual(nextRound(t).queue?.at, 'a', '«Следующий раунд» starts the list over');
+  assert.equal(nextRound({ round: 1, queue: { at: null, list: [{ token: 'a', init: null }] } }).queue?.at, null);
+  assert.deepEqual(passTurn({ round: 1, queue: { at: null, list: [] } }), { round: 2, queue: { at: null, list: [] } });
+  assert.deepEqual(passTurn(null), { round: 2 });
+  const top: TurnState = { round: LIMITS.rounds[1], queue: { at: 'b', list: t.queue!.list } };
+  assert.deepEqual(passTurn(top), { ...top, queue: { ...top.queue, at: 'a' } }, 'at the top of the counter turns still go round');
+});
+
+test('one who leaves gives the turn to the next, the last one back to the last left', () => {
+  const list = ['a', 'b', 'c'].map((token) => ({ token, init: null }));
+  const at = (token: string) => leaveQueue({ round: 1, queue: { at: token, list } }, token)?.queue?.at;
+  assert.deepEqual([at('a'), at('b'), at('c')], ['b', 'c', 'b']);
+  assert.equal(leaveQueue({ round: 1, queue: { at: 'a', list: [list[0]] } }, 'a')?.queue?.at, null);
+  assert.equal(leaveQueue({ round: 1, queue: { at: 'c', list } }, 'a')?.queue?.at, 'c');
+  assert.equal(turnAt({ round: 1, queue: { at: 'a', list } }, 'b')?.queue?.at, 'b');
+  const t = { round: 1 };
+  for (const same of [leaveQueue(t, 'a'), joinQueue(t, ['a']), setInitiative(t, 'a', 1), turnAt(t, 'a')]) assert.equal(same, t);
+});
+
+test('a stored order reads in its order; what does not read in it is left out', () => {
+  const list = [{ token: 'goblin1', init: 4 }, { token: 'goblin2', init: 'x' }, { token: 'goblin1', init: 9 }, null, { token: 7 }, { token: 'mira', init: 1e9 }];
+  assert.deepEqual(readRound({ round: 2, queue: { at: 'gone', list } }), {
+    round: 2, queue: { at: null, list: [{ token: 'mira', init: LIMITS.initiative[1] }, { token: 'goblin1', init: 4 }, { token: 'goblin2', init: null }] },
+  });
+  assert.deepEqual(readRound({ round: 2, queue: 5 }), { round: 2 });
 });

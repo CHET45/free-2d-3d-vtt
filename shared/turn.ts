@@ -1,9 +1,12 @@
 // The fight by rounds: one round counter for the table, moved on by the GM's «Следующий раунд» and
-// taken back by «Назад»; no turns, no initiative, players act freely. Pure: the server and the page both run it.
+// taken back by «Назад»; players act freely. Pure: the server and the page both run it.
 // Every lasting thing (conditions, lasting effects, zones) counts its rounds by the difference of two states.
+// The GM may also keep an order of turns (`queue`): a list by initiative with a mark on whose turn it is. It moves the
+// round counter when it runs out and changes nothing else: nothing on the table asks whose turn it is.
 
+import { isId } from './ids.ts';
 import { LIMITS } from './limits.ts';
-import type { TurnState } from './model.ts';
+import type { Id, TurnQueue, TurnSlot, TurnState } from './model.ts';
 
 /** The round a table starts in, and the one a table without a counter reads as. */
 export const FIRST_ROUND = 1;
@@ -13,16 +16,109 @@ export function roundOf(t: TurnState | null | undefined): number {
   return t?.round ?? FIRST_ROUND;
 }
 
-/** «Следующий раунд»: the counter one up (at most the top of LIMITS.rounds); the same object at the top. */
-export function nextRound(t: TurnState | null | undefined): TurnState {
-  const round = Math.min(LIMITS.rounds[1], roundOf(t) + 1);
-  return t && t.round === round ? t : { round };
+const lastOf = (q: TurnQueue): Id | null => q.list.at(-1)?.token ?? null;
+
+/** The state with another round; an order of turns that has begun goes on from `at`. */
+function atRound(t: TurnState | null | undefined, round: number, at: (q: TurnQueue) => Id | null): TurnState {
+  const q = t?.queue;
+  return q === undefined ? { round } : { round, queue: q.at === null ? q : { ...q, at: at(q) } };
 }
 
-/** «Назад»: the counter one down; null in the first round, where there is nothing to take back. */
+/**
+ * «Следующий раунд»: the counter one up (at most the top of LIMITS.rounds); the same object at the top. An order of turns
+ * that has begun starts over from its first.
+ */
+export function nextRound(t: TurnState | null | undefined): TurnState {
+  const round = Math.min(LIMITS.rounds[1], roundOf(t) + 1);
+  const first = t?.queue?.list[0]?.token ?? null;
+  if (t && t.round === round && (t.queue === undefined || t.queue.at === null || t.queue.at === first)) return t;
+  return atRound(t, round, () => first);
+}
+
+/**
+ * «Назад»: the turn before this one; without an order of turns, or from its first, the counter one down. null in the first
+ * round with nothing to take back.
+ */
 export function backRound(t: TurnState | null | undefined): TurnState | null {
+  const q = t?.queue;
+  const i = q === undefined || q.at === null ? -1 : q.list.findIndex((s) => s.token === q.at);
+  if (t && q && i > 0) return { ...t, queue: { ...q, at: q.list[i - 1].token } };
   const round = roundOf(t);
-  return round <= FIRST_ROUND ? null : { round: round - 1 };
+  if (round > FIRST_ROUND) return atRound(t, round - 1, lastOf);
+  // the first turn of all is taken back to the collecting of initiative
+  return t && q && q.at !== null ? { ...t, queue: { ...q, at: null } } : null;
+}
+
+// ── The order of turns ───────────────────────────────────────────────────────
+
+/** The highest initiative first, those without a number last; those who are equal stay as they stood. */
+const sorted = (list: readonly TurnSlot[]): TurnSlot[] =>
+  [...list].sort((a, b) => (a.init === null ? (b.init === null ? 0 : 1) : b.init === null ? -1 : b.init - a.init));
+
+/** A number of the order: within LIMITS.initiative, to hundredths. */
+export const initiativeOf = (n: number): number => Math.round(Math.min(LIMITS.initiative[1], Math.max(LIMITS.initiative[0], n)) * 100) / 100;
+
+/** Switches the order of turns on with `tokens` in it, or off. The same object when it is so already. */
+export function queueOn(t: TurnState | null, on: boolean, tokens: readonly Id[]): TurnState | null {
+  if (on === (t?.queue !== undefined)) return t;
+  const round = roundOf(t);
+  return on ? { round, queue: { at: null, list: tokens.map((token) => ({ token, init: null })) } } : { round };
+}
+
+/** «Следующий ход»: the first turn, the next one, or after the last the next round. Without anybody in the list: the next round. */
+export function passTurn(t: TurnState | null): TurnState {
+  const q = t?.queue;
+  if (!t || !q || q.list.length === 0) return nextRound(t);
+  const i = q.at === null ? -1 : q.list.findIndex((s) => s.token === q.at);
+  return i + 1 < q.list.length ? { ...t, queue: { ...q, at: q.list[i + 1].token } } : nextRound(t);
+}
+
+/** Changes the list of the order; the same object when `change` gives the same list, or there is no order. */
+function relist(t: TurnState | null, change: (list: TurnSlot[]) => TurnSlot[]): TurnState | null {
+  const q = t?.queue;
+  if (!t || !q) return t;
+  const list = change(q.list);
+  return list === q.list ? t : { ...t, queue: { ...q, list: sorted(list) } };
+}
+
+export function turnAt(t: TurnState | null, token: Id): TurnState | null {
+  const q = t?.queue;
+  return !t || !q || q.at === token || !q.list.some((s) => s.token === token) ? t : { ...t, queue: { ...q, at: token } };
+}
+
+export function joinQueue(t: TurnState | null, tokens: readonly Id[]): TurnState | null {
+  return relist(t, (list) => {
+    const more = [...new Set(tokens)].filter((id) => !list.some((s) => s.token === id));
+    return more.length === 0 ? list : [...list, ...more.map((token) => ({ token, init: null }))];
+  });
+}
+
+export function setInitiative(t: TurnState | null, token: Id, init: number | null): TurnState | null {
+  const n = init === null ? null : initiativeOf(init);
+  return relist(t, (list) => (list.some((s) => s.token === token && s.init !== n) ? list.map((s) => (s.token === token ? { token, init: n } : s)) : list));
+}
+
+/** The figurine leaves the order; its turn goes to the one after it, or stays with the last when it was the last. */
+export function leaveQueue(t: TurnState | null, token: Id): TurnState | null {
+  const q = t?.queue;
+  const i = q?.list.findIndex((s) => s.token === token) ?? -1;
+  if (!t || !q || i < 0) return t;
+  const list = q.list.filter((s) => s.token !== token);
+  return { ...t, queue: { at: q.at === token ? (list[Math.min(i, list.length - 1)]?.token ?? null) : q.at, list } };
+}
+
+/** A stored order of turns; a slot that does not read, or names a figurine twice, is left out. */
+function readQueue(raw: unknown): TurnQueue | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { at, list } = raw as { at?: unknown; list?: unknown };
+  if (!Array.isArray(list)) return null;
+  const slots = new Map<Id, TurnSlot>();
+  for (const s of list as unknown[]) {
+    const { token, init } = (typeof s === 'object' && s !== null ? s : {}) as { token?: unknown; init?: unknown };
+    if (!isId(token) || slots.has(token) || slots.size >= LIMITS.tokens) continue;
+    slots.set(token, { token, init: typeof init === 'number' && Number.isFinite(init) ? initiativeOf(init) : null });
+  }
+  return { at: isId(at) && slots.has(at) ? at : null, list: sorted([...slots.values()]) };
 }
 
 /** Rounds between two states of the table; negative when it went back. */
@@ -38,5 +134,6 @@ export function readRound(raw: unknown): TurnState | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = (raw as { round?: unknown }).round;
   if (typeof r !== 'number' || !Number.isFinite(r)) return null;
-  return { round: Math.min(LIMITS.rounds[1], Math.max(FIRST_ROUND, Math.round(r))) };
+  const queue = readQueue((raw as { queue?: unknown }).queue);
+  return { round: Math.min(LIMITS.rounds[1], Math.max(FIRST_ROUND, Math.round(r))), ...(queue === null ? {} : { queue }) };
 }

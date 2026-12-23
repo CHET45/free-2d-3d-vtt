@@ -503,14 +503,26 @@ export interface Settings {
 }
 
 /**
- * The fight by rounds (no turns, no initiative, players act freely): the round counter of the table,
+ * The fight by rounds (players act freely, whether or not the GM keeps an order of turns): the round counter of the table,
  * 1 from the start. «Следующий раунд» of the GM moves it on and every lasting thing (conditions, lasting effects, zones)
  * counts its rounds by it; «Назад» takes one back.
  */
 export interface TurnState {
   /** LIMITS.rounds. */
   round: number;
+  /** The order of turns, absent while the GM has not switched it on: the table then keeps rounds alone. */
+  queue?: TurnQueue;
 }
+
+/** Who goes after whom, by initiative. It shows whose turn it is and stops nobody. */
+export interface TurnQueue {
+  /** The figurine whose turn it is; null before the first turn, while initiative is collected. */
+  at: Id | null;
+  /** The highest initiative first, those without a number last. */
+  list: TurnSlot[];
+}
+/** `init`: one of LIMITS.initiative, null until it is rolled or written. */
+export interface TurnSlot { token: Id; init: number | null }
 
 /** `turn` absent or null: round 1. A file of the fight by turns reads as its round. */
 export interface TableFile { scene: string; tokens: Token[]; turn?: TurnState | null }

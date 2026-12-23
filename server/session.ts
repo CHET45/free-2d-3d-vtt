@@ -53,7 +53,7 @@ import { catalogOf, CONSTRUCT_ABILITY, d20Face } from '../shared/objects/traits/
 import { modifier } from '../shared/sheet-calc.ts';
 import {
   abilityRemark, abilityBlock, abilityDelete, abilityNew, abilitySave, abilityStatus, campaignPatch, castResolve, charClaim, charCreate, charDelete, charPatch, charRelease,
-  emptyTouched, renameOwner, tokenAdd, tokenMove, tokenPatch, tokenRemove, turnSet,
+  emptyTouched, initiativeRolled, renameOwner, tokenAdd, tokenMove, tokenPatch, tokenRemove, turnSet,
 } from './ops.ts';
 import type { OpEnv, OpResult, Touched } from './ops.ts';
 import { openPlayerKeys, passOf, PLAYERS_FILE, ROSTER_UNSETTLED } from './player-keys.ts';
@@ -657,7 +657,12 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     e.role === 'gm' ? { role: 'gm' } : { role: 'player', name: e.by, key: nameKey(e.by) },
   ));
   // the journal line of a roll appears when the roll is shown, to the same audience
-  rolls.onShown((e, origin) => journal.roll(e, origin));
+  rolls.onShown((e, origin) => {
+    journal.roll(e, origin);
+    // a roll of initiative puts its number into the order of turns, while the GM keeps one
+    const touched = e.from?.kind === 'init' && e.char !== null ? initiativeRolled(w, e.char.id, e.total) : null;
+    if (touched) deliver(touched);
+  });
   /** What the table calls a figurine, for the journal: its label, else its character's name. */
   const figureName = (id: Id) => {
     const t = w.token(id);

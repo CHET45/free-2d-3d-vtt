@@ -154,3 +154,98 @@ describe('the fight by rounds over real sockets', () => {
     }
   });
 });
+
+describe('the order of turns over real sockets', () => {
+  /** Rin and Aoi of the players, a goblin everyone sees, an ambusher only the GM does. */
+  async function fight(): Promise<Room> {
+    const root = scratch('turn-queue');
+    const table = { scene: 'example', tokens: [
+      ...tokens(), makeToken('t-gob', 'gob', { p: [3, 0, 0] }), makeToken('t-ambush', 'ambush', { p: [6, 0, 0], hidden: true }),
+    ] };
+    writeCampaign(path.join(root, 'campaign'), {
+      chars: [...chars(), makeChar('gob', { kind: 'npc', name: 'Гоблин' }), makeChar('ambush', { kind: 'npc', name: 'Засада' })], table,
+    });
+    return room({ dir: root });
+  }
+  const op = (r: Room, c: TestClient, o: unknown) => send(r, c, 'turn:set', { op: o });
+
+  test('the GM switches it on; players get the figurines they see, their own number alone, and never learn of the hidden one', async () => {
+    const r = await fight();
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      assert.equal(await op(r, mio, { kind: 'queue', on: true }), 'forbidden');
+      assert.equal(await op(r, gm, { kind: 'queue', on: true }), 'ok');
+      await mio.sync();
+      assert.deepEqual(held(mio)?.queue, { at: null, list: [{ token: 't-rin' }, { token: 't-aoi' }] }, 'the players\' figurines are in it at once');
+      assert.equal(await op(r, gm, { kind: 'join', tokens: ['t-gob', 't-ambush', 'nobody'] }), 'ok');
+      for (const [token, init] of [['t-ambush', 20], ['t-gob', 15], ['t-rin', 10], ['t-aoi', 5]] as const) assert.equal(await op(r, gm, { kind: 'init', token, init }), 'ok');
+      await gm.sync();
+      await mio.sync();
+      assert.deepEqual(held(gm)?.queue?.list, [{ token: 't-ambush', init: 20 }, { token: 't-gob', init: 15 }, { token: 't-rin', init: 10 }, { token: 't-aoi', init: 5 }]);
+      const seen = [{ token: 't-gob' }, { token: 't-rin', init: 10 }, { token: 't-aoi' }];
+      assert.deepEqual(held(mio)?.queue, { at: null, list: seen });
+      const turns: Array<[number, string | null, string | null]> = [];
+      for (let i = 0; i < 6; i++) {
+        assert.equal(await op(r, gm, { kind: 'pass' }), 'ok');
+        await gm.sync();
+        await mio.sync();
+        turns.push([held(gm)!.round, held(gm)!.queue!.at, held(mio)!.queue!.at]);
+      }
+      assert.deepEqual(turns, [
+        [1, 't-ambush', null], [1, 't-gob', 't-gob'], [1, 't-rin', 't-rin'], [1, 't-aoi', 't-aoi'],
+        [2, 't-ambush', null], [2, 't-gob', 't-gob'],
+      ]);
+      assert.doesNotMatch(JSON.stringify(mio.events), /ambush|Засада/);
+      // shown, it takes its place on the player's screen too
+      assert.equal(await send(r, gm, 'token:patch', { id: 't-ambush', hidden: false }), 'ok');
+      await mio.sync();
+      assert.deepEqual(held(mio)?.queue?.list, [{ token: 't-ambush' }, ...seen]);
+      // off the scene, out of the order, in the file as well
+      assert.equal(await send(r, gm, 'token:remove', { ids: ['t-gob'] }), 'ok');
+      await gm.sync();
+      assert.deepEqual([held(gm)?.queue?.at, held(gm)?.queue?.list.length], ['t-rin', 3]);
+      const file = JSON.parse(fs.readFileSync(path.join(r.root, 'campaign', 'tables', 'example.json'), 'utf8')) as { turn?: TurnView };
+      assert.deepEqual(file.turn?.queue?.list.map((s) => s.token), ['t-ambush', 't-rin', 't-aoi']);
+      assert.equal(await op(r, gm, { kind: 'queue', on: false }), 'ok');
+      await mio.sync();
+      assert.deepEqual(held(mio), { round: 2 });
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('initiative rolled from the sheet comes into the order when the dice are shown; the GM rolls for the rest', async () => {
+    const r = await fight();
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      const roll = async () => {
+        const ack = await mio.request('roll', { formula: '1d20+2', label: 'Инициатива', vis: 'all', from: { kind: 'init', ref: '' }, char: 'rin' });
+        assert.ok(ack.ok);
+        const total = (mio.all('roll:throw').at(-1)![0] as { total: number }).total;
+        await gm.sync();
+        const before = held(gm)?.queue?.list.find((s) => s.token === 't-rin')?.init;
+        r.clock.advance(2_000);
+        assert.ok((await mio.request('roll:landed', { id: ack.id })).ok);
+        await gm.sync();
+        return { total, before, after: held(gm)?.queue?.list.find((s) => s.token === 't-rin')?.init };
+      };
+      assert.deepEqual((await roll()).after, undefined, 'without an order a roll is a roll');
+      await op(r, gm, { kind: 'queue', on: true });
+      await op(r, gm, { kind: 'leave', token: 't-rin' });
+      const first = await roll();
+      assert.equal(first.before, undefined, 'not before the dice stop');
+      assert.equal(first.after, first.total, 'and the figurine joins by it');
+      assert.equal((await roll()).after, first.total, 'a second roll changes nothing: the number is the GM\'s to change');
+      await op(r, gm, { kind: 'roll' });
+      await gm.sync();
+      const list = held(gm)!.queue!.list;
+      assert.equal(list.length, 2);
+      assert.ok(list.every((s) => typeof s.init === 'number'));
+      assert.equal(list.find((s) => s.token === 't-rin')!.init, first.total);
+    } finally {
+      await r.done();
+    }
+  });
+});

@@ -26,12 +26,12 @@ import type {
   AbilitySaveReq, CastEvent, CastRequest, CharCreateReq, CharPatchReq, CharSet, CounterOp, ErrCode, Notice, PathReq, RemarkOp, Requests,
   SaveOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
 } from '../shared/protocol.ts';
-import { backRound, nextRound } from '../shared/turn.ts';
+import { backRound, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, turnAt } from '../shared/turn.ts';
 import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns } from '../shared/path.ts';
 import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
 import { dropPrivate, fitAuthors, rekeyAuthors } from '../shared/sheet.ts';
 import { withCondition } from '../shared/conditions.ts';
-import { modifier } from '../shared/sheet-calc.ts';
+import { modifier, sheetCalc } from '../shared/sheet-calc.ts';
 import { ceStat, stampEnergy } from '../shared/cursed-energy.ts';
 import { settleDeathSaves } from '../shared/rest.ts';
 import { applySheetOps, sheetOpsRefusal } from '../shared/sheet-ops.ts';
@@ -1076,20 +1076,64 @@ function tickTurn(w: World, before: TurnState | null, after: TurnState | null, e
   return touched;
 }
 
+/** The order of turns as the GM's request leaves it: the round, or who goes when. */
+function turnAfter(w: World, op: TurnOp, env: OpEnv): TurnState | null {
+  const t = w.turn;
+  switch (op.kind) {
+    case 'next': return nextRound(t);
+    case 'back': return backRound(t) ?? t;
+    case 'pass': return passTurn(t);
+    case 'queue': return queueOn(t, op.on, [...w.tokens()].filter((x) => !x.hidden && w.char(x.char)?.kind === 'pc').map((x) => x.id));
+    case 'at': return turnAt(t, op.token);
+    case 'join': return joinQueue(t, op.tokens.filter((id) => w.token(id) !== undefined));
+    case 'leave': return leaveQueue(t, op.token);
+    case 'init': return setInitiative(t, op.token, op.init);
+    case 'roll': {
+      let next = t;
+      for (const s of t?.queue?.list ?? []) {
+        const c = w.char(w.token(s.token)?.char ?? '');
+        if (s.init === null && c) next = setInitiative(next, s.token, 1 + Math.floor(env.random() * 20) + sheetCalc(c, () => true).initiative.value);
+      }
+      return next;
+    }
+  }
+}
+
 /**
- * The GM's «Следующий раунд» and «Назад» (the fight is by rounds): the counter moves and every lasting
- * thing counts with it. «Назад» in the first round, or «Следующий» at the top of LIMITS.rounds, finds nothing to do.
+ * What the GM does to the rounds and the order of turns. A change of the round counts every lasting thing with it,
+ * whichever button made it. «Назад» in the first round, or «Следующий» at the top of LIMITS.rounds, finds nothing to do.
  */
 export function turnSet(w: World, a: Actor, op: TurnOp, env: OpEnv): OpResult<{}> {
   const v = mayEditTurn(a);
   if (!v.ok) return fail(v.code);
   const before = w.turn;
-  const next = op.kind === 'next' ? nextRound(before) : backRound(before);
+  const next = turnAfter(w, op, env);
   const touched = touching({});
-  if (next === null || next.round === (before?.round ?? 1)) return done({}, touched);
+  if (next === null || next === before) return done({}, touched);
+  // «Следующий» at the top on a table that never had a counter: nothing changed
+  if (roundOf(next) === roundOf(before) && next.queue === before?.queue) return done({}, touched);
   storeTurn(w, next, touched);
-  mergeTouched(touched, tickTurn(w, before, next, env));
+  if (roundOf(next) !== roundOf(before)) mergeTouched(touched, tickTurn(w, before, next, env));
   return done({}, touched);
+}
+
+/**
+ * A roll of initiative from the sheet of `char`, once everyone has seen it: the number goes to its figurine in the order of
+ * turns, which it joins when it stands on the scene in sight of the players. A number that is there already stays: the GM
+ * changes it. null: nothing to do.
+ */
+export function initiativeRolled(w: World, char: Id, total: number): Touched | null {
+  const q = w.turn?.queue;
+  if (!q) return null;
+  const mine = [...w.tokensOf(char)];
+  const inList = mine.filter((t) => q.list.some((s) => s.token === t.id));
+  const token = inList.length > 0
+    ? inList.find((t) => q.list.some((s) => s.token === t.id && s.init === null))
+    : mine.find((t) => !t.hidden);
+  if (!token) return null;
+  const touched = emptyTouched();
+  storeTurn(w, setInitiative(joinQueue(w.turn, [token.id]), token.id, total), touched);
+  return touched;
 }
 
 // ── Changes from disk ────────────────────────────────────────────────────────
