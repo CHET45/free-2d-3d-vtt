@@ -70,7 +70,7 @@ asks GitHub for the latest number and sends nothing of your table.
 
 ## The 3D view
 
-A **Torch**, a **Lantern** and a **Campfire** in the library of things light the 3D scene around them; one given into a
+A torch, a lantern and a campfire in the library of things light the 3D scene around them; one given into a
 figure’s hand goes with it. The card of the thing has **Put out** and **Light it**. The light is a look only: on a dark flat
 map nobody sees farther by it.
 
