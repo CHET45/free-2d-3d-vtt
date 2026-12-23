@@ -18,6 +18,7 @@ test('a string and a template in t() are keys, the rest of the Russian texts are
 
 test('a comment, the console and a line marked «lang: as is» are left alone', () => {
   assert.deepEqual(read("// Войти\nconsole.warn('Сбой', `сбой ${x}`);\nconst n = 'Русский'; // lang: as is\n"), { keys: [], bare: [] });
+  assert.deepEqual(read("// jokes (lang: the whole file as is)\nconst a = ['Шутка', 'Ещё'];"), { keys: [], bare: [] });
 });
 
 test('a file declared ready may have neither a bare text nor one without a translation; another may', () => {

@@ -4,7 +4,7 @@
 //   node tools/lang.mjs <path…>    what is left there: texts not in t(), texts without a translation
 //   node tools/lang.mjs --check    the files of READY are whole, and the dictionaries hold nothing odd
 //
-// A line with the comment «lang: as is» keeps its Russian text on purpose.
+// A line with the comment «lang: as is» keeps its Russian text on purpose, a file with «lang: the whole file as is» all.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -25,6 +25,7 @@ const FOLDERS = ['engine', 'engine2d', 'pages', 'shared', 'server'];
 const GM = /^(engine|engine2d)\/gm\/|^pages\/gm/;
 const RUSSIAN = /[А-Яа-яЁё]/;
 const AS_IS = 'lang: as is';
+const ALL_AS_IS = 'lang: the whole file as is';
 
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = join(dir, e.name);
@@ -37,12 +38,13 @@ const slashed = (p) => relative(ROOT, p).replaceAll('\\', '/');
 export function textsOf(ts, source, name = 'x.ts') {
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
   const lines = source.split('\n');
+  const whole = source.includes(ALL_AS_IS);
   const keys = [];
   const bare = [];
   const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
   const note = (node, text) => {
     const line = lineOf(node);
-    if (RUSSIAN.test(text) && !lines[line - 1].includes(AS_IS)) bare.push({ line, text: text.replace(/\s+/g, ' ').trim() });
+    if (!whole && RUSSIAN.test(text) && !lines[line - 1].includes(AS_IS)) bare.push({ line, text: text.replace(/\s+/g, ' ').trim() });
   };
   const visit = (node) => {
     if (ts.isCallExpression(node) && node.expression.getText() === 't' && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
