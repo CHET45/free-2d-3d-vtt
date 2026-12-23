@@ -23,7 +23,10 @@ import { isDouble } from './world/camera-aim.ts';
 import { surfacePick } from './world/surface-pick.ts';
 import { createLights, type SceneLights } from './world/lights';
 import { createSky } from './world/sky.ts';
-import type { LightPreset } from './world/time.ts';
+import { mixed, type LightPreset } from './world/time.ts';
+import { createWeather, hazeFor, type Haze } from './world/weather.ts';
+import { createPrecipitation } from './world/precipitation.ts';
+import type { Weather } from '../shared/model.ts';
 import { createSunShadows, type SunShadows } from './world/sun-shadows.ts';
 import { createQualityApplier } from './settings/apply.ts';
 import { applyTextureDetail, watchTextures } from './settings/textures.ts';
@@ -111,6 +114,8 @@ export interface AppContext {
   lights: SceneLights;
   /** The time of day the GM chose; null: the scene's own. `smooth`: over a few seconds, not at once. */
   setTime(time: LightPreset | null, smooth: boolean): void;
+  /** The weather the GM chose, over a few seconds or at once. */
+  setWeather(weather: Weather, smooth: boolean): void;
   /** The graphics settings of this browser: presets, manual settings, the automatic choice. */
   quality: QualityControl;
   /** Holds the graphics probe back until what will be played is in the scene (the table: its first snapshot); returns the release. */
@@ -150,6 +155,8 @@ export interface AppOptions {
 
 /** The day turns into the night in this many seconds. */
 const TIME_S = 2.5;
+/** The weather comes and goes in this many seconds. */
+const WEATHER_S = 4;
 const WHEEL_KEY = 'dnd3d-wheel';
 
 function loadWheelMode(): WheelMode {
@@ -346,13 +353,30 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   // The scenery's cells: three's culling leaves out those behind the camera; at the lowest detail the far ones go
   // (settings/quality.ts `sceneryReach`) and the fog closes in over their edge. A scene without fog keeps them all
   const sceneryCells = createSceneryCells(built.sceneryCells);
-  const sceneFog = scene.fog instanceof THREE.Fog ? { fog: scene.fog, near: scene.fog.near, far: scene.fog.far } : null;
+  const sceneFog = scene.fog instanceof THREE.Fog ? { near: scene.fog.near, far: scene.fog.far } : null;
+  /** The scene's haze at this detail; the weather draws it closer (`applyHaze`). */
+  let ownHaze: Haze | null = sceneFog;
   let reach: number | null = null;
   const setReach = (s: QualitySettings) => {
     reach = sceneFog ? sceneryReach(s) : null;
     if (!sceneFog) return;
-    sceneFog.fog.far = reach === null ? sceneFog.far : Math.min(sceneFog.far, reach * FOG_REACH);
-    sceneFog.fog.near = reach === null ? sceneFog.near : Math.min(sceneFog.near, sceneFog.fog.far * FOG_NEAR);
+    const far = reach === null ? sceneFog.far : Math.min(sceneFog.far, reach * FOG_REACH);
+    ownHaze = { near: reach === null ? sceneFog.near : Math.min(sceneFog.near, far * FOG_NEAR), far };
+    applyHaze();
+  };
+  const weather = createWeather();
+  /** The haze of the scene and the weather for where the camera is. A scene without one has it only while the weather brings it: every material compiles again then. */
+  const applyHaze = (): void => {
+    const haze = hazeFor(ownHaze, weather.mix.mist, rig.camera.position.distanceTo(rig.controls.target));
+    if (haze === null) {
+      scene.fog = null;
+      return;
+    }
+    if (!(scene.fog instanceof THREE.Fog)) {
+      scene.fog = new THREE.Fog(0xffffff);
+      sky.apply(lights.day.mix, weather.mix);
+    }
+    Object.assign(scene.fog as THREE.Fog, haze);
   };
   const updateView = (): boolean => {
     const partsChanged = updateParts();
@@ -437,6 +461,10 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     },
     render: (sceneMap, movingMap) => {
       sunShadows.fit(rig.camera, rig.camera.position.distanceTo(rig.controls.target));
+      applyHaze();
+      if (sceneMap) falling.stale();
+      if (falling.falling) falling.frame(fallen, rig.camera, rig.controls.target, renderer.domElement.height);
+      fallen = 0;
       sunShadows.due(sceneMap, movingMap);
       renderer.render(scene, rig.camera);
       // textures made after the last settings change (figurines, dice, pattern copies) take the current detail
@@ -450,8 +478,43 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   // The time of day (world/time.ts): the sky follows the lights, and the shadow maps are drawn once, when the sun turns
   const sky = createSky(scene, { own: def.lighting ?? 'day', sky: def.sky, mix: lights.day.mix });
   let aimed = lights.day.mix.aimed;
+  // what falls: rain and snow (world/precipitation.ts); under the scene's roofs, hidden or not, it stays dry
+  const falling = createPrecipitation(renderer, scene, {
+    bounds: builtBounds(built, def),
+    only: def.fog === null,
+    hides: () => [built.roof, ...built.ceilings.map((c) => c.group), ...built.walls.map((w) => w.upper), ...levels.map((l) => l.group)],
+  });
+  for (const l of levels) falling.markCover(l.group);
+  falling.markCover(built.roof, true);
+  falling.markCover(built.scenery);
+  for (const c of built.ceilings) falling.markCover(c.group, true);
+  /** Seconds of falling since the last drawn frame. */
+  let fallen = 0;
+  const drops = new THREE.Color();
+  const applyWeather = (): void => {
+    const day = lights.day.mix;
+    lights.setClouds(weather.mix.dull);
+    sky.apply(day, weather.mix);
+    drops.setRGB(mixed(day, (t) => DROPS[t][0]), mixed(day, (t) => DROPS[t][1]), mixed(day, (t) => DROPS[t][2]));
+    falling.tone(drops);
+    showFalling();
+    loop.redraw();
+  };
+  /** Nothing falls while «Анимация» is off or the page's governor stopped the decoration: a frozen rain tells nothing, the haze stays. */
+  const showFalling = (): void => {
+    const share = state.motion ? quality.get().particles : 0;
+    falling.show(weather.mix.rain * share, weather.mix.snow * share);
+  };
+  loop.addFrame({
+    tick: (dt) => {
+      if (weather.step(dt)) applyWeather();
+      if (falling.falling) fallen += dt;
+      return falling.falling;
+    },
+    shadows: false,
+  });
   lights.day.onMix((mix) => {
-    sky.apply(mix);
+    applyWeather();
     if (mix.aimed === aimed) return loop.redraw();
     aimed = mix.aimed;
     sunShadows.aim();
@@ -621,6 +684,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
       if (id === 'quality') ui.setToggle(id, value);
       toggleListeners.forEach((fn) => fn(id, value));
     }
+    showFalling();
     showMotion();
   });
 
@@ -945,6 +1009,9 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
       lights.day.set(time, smooth && !reducedMotion ? TIME_S : 0);
       loop.redraw();
     },
+    setWeather(next, smooth) {
+      if (weather.set(next, smooth && !reducedMotion ? WEATHER_S : 0)) applyWeather();
+    },
     veilPlaces(fn) {
       veiled = fn;
       ui.hidePlaces(fn === null ? null : (id) => {
@@ -1088,6 +1155,9 @@ const PROBE_AGAIN_MS = 800;
 
 /** After the gate opens, the scene settles (shader compiles, texture and model uploads) before the probe measures it. */
 const PROBE_DELAY_MS = 1500;
+
+/** The rain and the snow by the time of day, as the screen shows them. */
+const DROPS: Record<LightPreset, [number, number, number]> = { day: [0.88, 0.92, 0.95], dusk: [0.8, 0.72, 0.72], night: [0.56, 0.62, 0.73] };
 
 /** What is built (levels, scenery, roof), inside the scene's declared bounds when it has them: where shadows fall. */
 function builtBounds(built: BuiltScene, def: SceneDef): THREE.Box3 {

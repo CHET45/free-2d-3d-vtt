@@ -25,6 +25,16 @@ The time of day: the scene's `lighting` until the GM chooses another («Врем
 - The sun turns once, in the middle, while it is dimmed to nothing: `sunShadows.aim()` fits both shadow maps and each is drawn once. No light is added or removed, so nothing compiles again
 - `sky.ts` — the background and the haze of one colour, and a dome that darkens to the zenith, drawn last and only where nothing covers it. A scene with `sky` of its own has no dome: its colour is tinted by the time, and without a haze (a room, a map on the table) it stays
 
+## `engine/world/weather.ts`, `precipitation.ts`
+
+The weather the GM chose («Погода», `Settings.weather`, `engine/table/daylight.ts` → `ctx.setWeather`)
+
+- `weather.ts` (pure) — one mix of numbers per weather, run over seconds like the time: how much sun the clouds take (`lights.setClouds`), how grey the sky is, how thick the haze (`hazeFor`: it grows with the distance to what the camera looks at and never thins the scene's own), how much rain and snow falls
+- A scene without a haze gets `scene.fog` only while the weather brings one: every material compiles again when it comes and when it goes
+- `precipitation.ts` — rain and snow as one instanced mesh each, up to `FLAKES` cards in a cube wrapped round the view, moved in the shader. Under what the scene built nothing falls: a depth picture from straight above (`COVER_LAYER`), drawn when the weather comes and at most every 0.7 s while the scene changes, with the hidden roofs, ceilings, upper walls and levels shown for that pass
+- Nothing falls while decorative animation is off (the setting, the governor, reduced motion), so the page is silent then; the haze stays. While it falls every frame is drawn, over the cached shadow maps
+- `engine/core/ripple.ts` — `b.ripple(mesh)`: the normal map read as two waves running across each other, in a loop with no place (8 steps a second when nothing else draws), silent while no water was in the last frame
+
 ## `engine/world/simple-shading.ts`
 
 The simple light of `shading: 'simple'`: three's light chunks patched once with branches under SIMPLE_LIGHT (guarded like `patchShadowPair`; Lambert diffuse of the colour from sun, sky and lamps, no specular, no environment, no bump or normal maps, no derivatives, metals keep their colour), the define in `ShaderLib.physical` and `|simple` in the program key of every MeshStandardMaterial (`simpleKey`, which the figure skin and the objects' cracks add to their own keys)

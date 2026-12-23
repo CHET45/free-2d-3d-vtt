@@ -417,6 +417,23 @@ test('«Время суток» asks the server, and the light follows its answe
   assert.equal(button(sceneTab, 'Как в сцене').getAttribute('aria-pressed'), 'true');
 });
 
+test('«Погода» asks the server, and the sky follows its answer; a table without one is clear', async () => {
+  const { app, sceneTab } = await openPage();
+  socket.up();
+  await settle();
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  dom.flush();
+  assert.deepEqual(app.weathers, [['clear', false]]);
+  assert.equal(button(sceneTab, 'Ясно').getAttribute('aria-pressed'), 'true');
+  button(sceneTab, 'Дождь').click();
+  assert.deepEqual(socket.sentOf('settings').at(-1), [{ weather: 'rain' }]);
+  socket.fire('settings', { camLock: false, lockSheets: false, grid: true, weather: 'rain' });
+  dom.flush();
+  assert.deepEqual(app.weathers.at(-1), ['rain', true]);
+  assert.equal(button(sceneTab, 'Дождь').getAttribute('aria-pressed'), 'true');
+  assert.equal(button(sceneTab, 'Ясно').getAttribute('aria-pressed'), 'false');
+});
+
 test('an animation for everyone starts on the server clock, wherever this device\'s clock stands', async () => {
   const { app } = await openPage();
   // 5 s behind: a page on its own clock would skip the moment as long gone

@@ -45,6 +45,10 @@ initiative** for everyone or **Roll for the others**, then **Next turn**. It sho
 **Time of day** in the section **Scene** turns the light of a 3D scene, and of a flat map in the 3D view, to day, dusk or
 night for everyone. **As in the scene** brings its own light back.
 
+**Weather** beside it sends **Rain**, **Snow** or **Haze** over the same scenes, and **Clear** ends it. It stays dry under a
+roof, also while the roof is hidden to look inside. On the low graphics settings and with the animation off only the haze
+and the grey sky are left. No rule looks at the weather.
+
 **Through a player's eyes** in the bottom panel shows you the map as one of them sees it.
 
 ## Objects

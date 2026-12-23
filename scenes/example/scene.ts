@@ -248,6 +248,22 @@ function yard(b: SceneBuilder) {
     w.span(16.0, 2.2, D + 3.3, 18.0, 2.3, D + 4.7, m.roof);
   });
 
+  // A pond by the fence: the ground shows through the water, and it ripples while «Анимация» is on
+  const pond = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape().absellipse(0, 0, 2.7, 1.9, 0, Math.PI * 2, false, 0), 24).rotateX(-Math.PI / 2), m.water);
+  pond.position.set(1.5, 0.02, D + 4.6);
+  pond.receiveShadow = true;
+  b.level().add(pond);
+  b.passThrough(pond);
+  b.ripple(pond);
+  const stones = mulberry32(11);
+  k.sighted(() => {
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + range(stones, -0.05, 0.05);
+      const r = range(stones, 0.22, 0.4);
+      k.cyl(r * 0.7, r, range(stones, 0.14, 0.26), m.stone, 1.5 + Math.cos(a) * 2.8, -0.04, D + 4.6 + Math.sin(a) * 2, 7);
+    }
+  }, false);
+
   // Trees around, none on the path
   const rnd = mulberry32(5);
   const trunk = new THREE.CylinderGeometry(0.16, 0.24, 2.6, 7);

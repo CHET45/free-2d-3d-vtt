@@ -13,6 +13,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - 3D: what carried its shadow along or lost it, marks and “Look here” on a hidden floor, figures on the top steps of a
   stair, and a blurred picture after the browser's zoom changed are put right; three.js is pinned to the version the table is checked with.
 - **Time of day** in the console's section “Scene”: day, dusk or night in 3D for everybody, with the sky to match.
+- **Weather** beside it: rain, snow or haze in 3D for everybody. It stays dry under a roof, also while the roof is hidden to
+  look inside. On the low graphics settings and with “Animation” off only the haze and the grey sky are left.
+- For the authors of 3D scenes: `b.ripple(mesh)` makes water ripple; the tavern of the examples has a pond.
 - A thing with a picture shows it in 3D: a rug, a letter or a lot lies as the picture itself, a crate wears it on top. The
   game master puts such things on the map from the 3D page as well (“Objects” → “Picture”).
 - **Torches, lanterns and campfires** in the library of things light the 3D scene around them; one in a figure's hand goes

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import type { SceneDef } from '../scene.ts';
-import type { SceneTime } from '../../shared/model.ts';
+import type { SceneTime, Weather } from '../../shared/model.ts';
 import { createServerClock } from '../net/clock.ts';
 import { createMarks, markOnClick } from '../net/marks.ts';
 import { createPropAnimator } from '../net/props.ts';
@@ -261,6 +261,19 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     return b;
   });
   timeBody.append(times);
+  const [skySec, , skyBody] = section(t('Погода'));
+  const skies = el('span', 'sh-seg gm-times');
+  skies.setAttribute('role', 'group');
+  skies.setAttribute('aria-label', t('Погода'));
+  const SKIES: ReadonlyArray<[Weather, string]> = [['clear', t('Ясно')], ['rain', t('Дождь')], ['snow', t('Снег')], ['haze', t('Дымка')]];
+  const skyButtons = SKIES.map(([weather, label]) => {
+    const b = el('button', '', label);
+    b.title = raised ? t('Погода меняется у всех, кто смотрит в объёмном виде') : t('Погода меняется у всех');
+    b.addEventListener('click', () => socket.emit('settings', { weather }));
+    skies.append(b);
+    return b;
+  });
+  skyBody.append(skies);
 
   // ── Camera and marks ──────────────────────────────────────────────────────
   const [camSec, , camBody] = section(t('Камеры и метки'));
@@ -302,6 +315,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const applySettings = (s: Settings) => {
     lockBox.checked = s.camLock;
     TIMES.forEach(([time], i) => timeButtons[i].setAttribute('aria-pressed', String(time === (s.light ?? 'scene'))));
+    SKIES.forEach(([weather], i) => skyButtons[i].setAttribute('aria-pressed', String(weather === (s.weather ?? 'clear'))));
   };
 
   // ── Traps that rise out of the floor ─────────────────────────────────────
@@ -371,7 +385,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   // «Сцена» keeps what plays on the scene: reveals and their audience, the camera and marks switches, traps
   // (a flat map has no hidden pieces of its own to reveal)
   if (!raised) box.append(el('div', 'gm-sub', t('Кому раскрывать')), chips, flyLabel, revSec);
-  box.append(timeSec, camSec, trapSec);
+  box.append(timeSec, skySec, camSec, trapSec);
   sceneTab.appendChild(box);
   syncReveals();
 

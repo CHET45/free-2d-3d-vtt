@@ -58,6 +58,18 @@ test('the time of day is kept over a restart; one the table does not know is the
   assert.deepEqual([odd.value.settings.light, odd.warnings.map((w) => w.path)], [undefined, ['/settings/light']]);
 });
 
+test('the weather is kept over a restart; clear is nothing to keep, an unknown one is clear with a warning', () => {
+  const of = (weather: unknown) => {
+    const r = load({ v: 2, reveals: [], settings: { camLock: false, weather } });
+    assert.ok(r.ok);
+    return r;
+  };
+  const rain = of('rain');
+  assert.match(printJson({ v: SCHEMA.state, ...rain.value }, ORDER.state), /"weather": "rain"/);
+  assert.deepEqual([of('clear').value.settings.weather, of('clear').warnings], [undefined, []]);
+  assert.deepEqual([of('frogs').value.settings.weather, of('frogs').warnings.map((w) => w.path)], [undefined, ['/settings/weather']]);
+});
+
 test('a switch that is not true or false is as by default, with a warning; the scene still starts', () => {
   const r = load({ v: 2, reveals: [], settings: { camLock: 'yes', lockSheets: true } });
   assert.ok(r.ok);

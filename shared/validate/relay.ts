@@ -3,7 +3,7 @@
 import { isPlainObject } from '../checkers.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
-import { SCENE_TIMES, type Settings, type Vec3 } from '../model.ts';
+import { SCENE_TIMES, WEATHERS, type Settings, type Vec3 } from '../model.ts';
 import type { CameraLook, Keys, PropPayload, RevealPayload } from '../protocol.ts';
 import { at, finish, jsonObject, listOf, nullable, readObject, refuse, text } from './common.ts';
 import type { Read, Shape } from './common.ts';
@@ -119,6 +119,8 @@ export const READ_LEGACY: {
     }
     const light = SCENE_TIMES.find((time) => Object.hasOwn(p, 'light') && time === p.light);
     if (light !== undefined) patch.light = light;
+    const weather = WEATHERS.find((w) => Object.hasOwn(p, 'weather') && w === p.weather);
+    if (weather !== undefined) patch.weather = weather;
     return finish(patch, out);
   },
   id(v) {

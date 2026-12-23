@@ -7,6 +7,7 @@ import { declaredTraits } from '../shared/objects/traits/index.ts';
 import type { Traits } from '../shared/model.ts';
 import { prepareCeiling, type Ceiling } from './ceiling.ts';
 import { Kit, StaticBatch, type BatchPart } from './core/kit.ts';
+import { rippleLoop } from './core/ripple.ts';
 import { buildCells } from './scenery-cells.ts';
 import { mapParts, PART_KEY, smallestHolder } from './parts.ts';
 import type { RoomInfo } from './scene-pieces.ts';
@@ -179,6 +180,12 @@ export interface SceneBuilder {
    * every frame the loops run. Default false: the map is cached while they run (lights, emissive, shadowless meshes).
    */
   animate(fn: (t: number, dt: number) => boolean | void, o?: AnimateOptions): void;
+  /**
+   * Water that ripples: meshes with `m.water` (or another material with a normal map). Decorative as every `animate`
+   * loop; with nothing else to draw it steps 8 times a second, and not at all while no water is in the view. All meshes
+   * of one material ripple together, and a mesh gets the hook `onBeforeRender` here.
+   */
+  ripple(...surfaces: THREE.Mesh[]): void;
   /**
    * A part of the map (a zone: `hall`, `yard`, …): these objects hide together while the part is out of the camera's
    * view and its sun shadow cannot reach the view, at any distance. In the view it hides only past `far` metres from
@@ -577,6 +584,12 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
       // one loop that declares a caster makes them all count as casters, as before; the loop keeps its own flag too
       if (o.shadows === true) built.tickerShadows = true;
       built.loops.push({ run: fn, lite: o.lite, shadows: o.shadows === true, part: o.part ?? null, at: o.at ?? null, far: o.far ?? null });
+    },
+    ripple(...surfaces) {
+      if (surfaces.length === 0) return;
+      const run = rippleLoop(surfaces);
+      built.tickers.push(run);
+      built.loops.push({ run, lite: undefined, shadows: false, part: null, at: null, far: null });
     },
     part(id, objects, o = {}) {
       if (!isId(id)) throw new Error(`Map part id "${id}": latin lower case, digits and dashes, at most 40 characters`);

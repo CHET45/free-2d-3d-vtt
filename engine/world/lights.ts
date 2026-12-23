@@ -10,6 +10,8 @@ export interface SceneLights {
   hemi: THREE.HemisphereLight;
   /** The time of day: the lights here follow it first, then whoever listens to it. */
   readonly day: TimeOfDay;
+  /** 0..1: how much of the sun the clouds take (weather.ts). */
+  setClouds(dull: number): void;
   setShadowQuality(level: 'high' | 'low' | 'off'): void;
   /**
    * The simple light of the setting «Освещение» (simple-shading.ts): on, the scene's environment goes (its reflections
@@ -99,6 +101,7 @@ export function createLights(
   scene.add(fill);
 
   let aimed: LightPreset | null = null;
+  let clouds = 0;
   const apply = (mix: TimeMix): void => {
     const env = mixed(mix, (t) => PRESETS[t].env);
     scene.environmentIntensity = env;
@@ -107,7 +110,7 @@ export function createLights(
     mixColor(hemi.groundColor, mix, (p) => p.hemi[1]);
     hemi.intensity = mixed(mix, (t) => PRESETS[t].hemi[2]);
     mixColor(sun.color, mix, (p) => p.sun[0]);
-    sun.intensity = mixed(mix, (t) => PRESETS[t].sun[1]) * mix.sun;
+    sun.intensity = mixed(mix, (t) => PRESETS[t].sun[1]) * mix.sun * (1 - clouds);
     bounce.intensity = mixed(mix, (t) => PRESETS[t].bounce);
     if (mix.aimed === aimed) return;
     aimed = mix.aimed;
@@ -130,6 +133,10 @@ export function createLights(
     sun,
     hemi,
     day,
+    setClouds(dull) {
+      clouds = dull;
+      apply(day.mix);
+    },
     setShading(simple) {
       if (!setSimpleShading(simple)) return;
       scene.environment = simple ? null : environment;

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createSky, skyColor } from './sky.ts';
 import { createTimeOfDay, type LightPreset } from './time.ts';
+import { WEATHER_OF } from './weather.ts';
 
 const at = (time: LightPreset, sky: number | undefined, open = true): string => {
   const day = createTimeOfDay('day');
@@ -38,4 +39,33 @@ test('the haze has the colour of the horizon; only a sky of the presets over a h
   assert.equal(ray.intersectObject(open.scene, true).length, 0);
   assert.equal(make(0x123456, true).dome, undefined);
   assert.equal(make(undefined, false).dome, undefined);
+});
+
+test('clouds take the sky to grey and darker, and the haze with it', () => {
+  const day = createTimeOfDay('day');
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xffffff, 1, 2);
+  const sky = createSky(scene, { own: 'day', sky: 0x3377cc, mix: day.mix });
+  const clear = (scene.background as THREE.Color).clone();
+  sky.apply(day.mix, WEATHER_OF.rain);
+  const now = scene.background as THREE.Color;
+  assert.ok(now.b - now.r < (clear.b - clear.r) / 2, 'nearly grey');
+  assert.ok(now.b < clear.b);
+  assert.ok(scene.fog.color.equals(now));
+  sky.apply(day.mix);
+  assert.equal(now.getHexString(), '3377cc');
+});
+
+test('a haze the weather brings to a room or a map has a colour of its own, and leaves with it', () => {
+  const day = createTimeOfDay('day');
+  const scene = new THREE.Scene();
+  const sky = createSky(scene, { own: 'day', sky: 0x14181b, mix: day.mix });
+  scene.fog = new THREE.Fog(0xffffff, 1, 2);
+  sky.apply(day.mix, WEATHER_OF.haze);
+  const around = scene.background as THREE.Color;
+  assert.equal(scene.fog.color.getHexString(), 'b9c1c4');
+  assert.ok(around.r > new THREE.Color(0x14181b).r && around.r < scene.fog.color.r);
+  scene.fog = null;
+  sky.apply(day.mix);
+  assert.equal(around.getHexString(), '14181b');
 });

@@ -123,7 +123,7 @@ export function fakeApp() {
   const hud = document.createElement('div');
   hud.className = 'hud';
   document.body.appendChild(hud);
-  const app = { keys: [], flights: [], times: [], refloors: [], levels: [], hints: [], toggles: [], helps: 0, spawn: [1, 0, 2], ground: 0.25, locked: false, probe: { holds: 0, released: 0 } };
+  const app = { keys: [], flights: [], times: [], weathers: [], refloors: [], levels: [], hints: [], toggles: [], helps: 0, spawn: [1, 0, 2], ground: 0.25, locked: false, probe: { holds: 0, released: 0 } };
   const toggleListeners = [];
   app.ctx = {
     root: document.body,
@@ -164,6 +164,7 @@ export function fakeApp() {
     markDirty() {},
     lights: { day: { onMix: () => () => {} } },
     setTime: (time, smooth) => app.times.push([time, smooth]),
+    setWeather: (weather, smooth) => app.weathers.push([weather, smooth]),
     /** The graphics probe's gate: holds and releases are counted. */
     holdProbe() {
       app.probe.holds++;

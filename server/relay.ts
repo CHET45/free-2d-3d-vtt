@@ -8,7 +8,7 @@ import { nameKey } from '../shared/ids.ts';
 import type { Issue, Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { SCHEMA } from '../shared/migrate.ts';
-import { DEFAULT_SWITCHES, SCENE_TIMES } from '../shared/model.ts';
+import { DEFAULT_SWITCHES, SCENE_TIMES, WEATHERS } from '../shared/model.ts';
 import type { Settings } from '../shared/model.ts';
 import type { FileProblem, PropPayload, RevealPayload } from '../shared/protocol.ts';
 import { ORDER, printJson } from '../shared/stable-json.ts';
@@ -93,6 +93,9 @@ export function parseRelayState(raw: unknown): Result<RelayState> {
   const light = SCENE_TIMES.find((time) => Object.hasOwn(given, 'light') && time === given.light);
   if (light !== undefined && light !== 'scene') settings.light = light;
   else if (light === undefined && Object.hasOwn(given, 'light')) warnings.push({ path: '/settings/light', code: 'type', msg: 'ожидалось scene, day, dusk или night: свет как в сцене', level: 'warn' });
+  const weather = WEATHERS.find((w) => Object.hasOwn(given, 'weather') && w === given.weather);
+  if (weather !== undefined && weather !== 'clear') settings.weather = weather;
+  else if (weather === undefined && Object.hasOwn(given, 'weather')) warnings.push({ path: '/settings/weather', code: 'type', msg: 'ожидалось clear, rain, snow или haze: ясно', level: 'warn' });
   const world = typeof raw.world === 'string' && /^[\w-]{1,64}$/.test(raw.world) ? { world: raw.world } : {};
   return { ok: true, value: { reveals, settings, ...world }, warnings };
 }

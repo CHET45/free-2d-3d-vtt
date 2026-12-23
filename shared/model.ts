@@ -502,11 +502,17 @@ export interface Settings {
   grid: boolean;
   /** The time of day in 3D, for everyone; absent or `scene`: the scene's own. A flat map drawn flat ignores it. */
   light?: SceneTime;
+  /** The weather in 3D, for everyone; absent: clear. A flat map drawn flat ignores it. */
+  weather?: Weather;
 }
 
 /** Whose light a 3D page has: the scene's own, or the time of day the GM chose. */
 export type SceneTime = 'scene' | 'day' | 'dusk' | 'night';
 export const SCENE_TIMES: readonly SceneTime[] = ['scene', 'day', 'dusk', 'night'];
+
+/** The weather the GM chose for a 3D page. */
+export type Weather = 'clear' | 'rain' | 'snow' | 'haze';
+export const WEATHERS: readonly Weather[] = ['clear', 'rain', 'snow', 'haze'];
 
 /**
  * The fight by rounds (players act freely, whether or not the GM keeps an order of turns): the round counter of the table,

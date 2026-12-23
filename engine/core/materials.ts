@@ -49,7 +49,7 @@ export function createMaterials() {
       color: 0x6f7478, roughness: 0.5, metalness: 0.7, alphaMap: tiled(tx.grille, 0.5, false), alphaTest: 0.5, side: THREE.DoubleSide,
     }),
     slot: plain({ color: 0x141414, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }),
-    // Liquids, glass, fire. Animate water with `m.water.normalMap.offset` in an ambient loop.
+    // Liquids, glass, fire. Water ripples by `b.ripple(mesh)`.
     water: () => new THREE.MeshStandardMaterial({
       color: 0x12302c, roughness: 0.07, metalness: 0.0, transparent: true, opacity: 0.5,
       normalMap: tiled(tx.water, 4.5, false), normalScale: new THREE.Vector2(0.16, 0.16), depthWrite: false,

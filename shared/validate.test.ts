@@ -1121,6 +1121,8 @@ test('marks, camera looks and live switches from the relay', () => {
   assert.deepEqual(accepted(READ_LEGACY.settings({ camLock: true, marks: 'x', freeze: false, lockSheets: true, other: 1 })), { camLock: true, lockSheets: true });
   assert.deepEqual(accepted(READ_LEGACY.settings({ light: 'dusk' })), { light: 'dusk' });
   assert.deepEqual(accepted(READ_LEGACY.settings({ light: 'noon' })), {});
+  assert.deepEqual(accepted(READ_LEGACY.settings({ weather: 'snow' })), { weather: 'snow' });
+  assert.deepEqual(accepted(READ_LEGACY.settings({ weather: 'frogs' })), {});
   refused(READ_LEGACY.settings(null));
   const rnd = mulberry32(5);
   for (let n = 0; n < 2000; n++) {

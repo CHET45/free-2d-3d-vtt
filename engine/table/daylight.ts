@@ -1,5 +1,5 @@
-// The time of day the GM chose, on a 3D page: the lights and the sky are the app's (ctx.setTime), the figurines take
-// their share of it here.
+// The time of day and the weather the GM chose, on a 3D page: the lights, the sky and what falls are the app's
+// (ctx.setTime, ctx.setWeather), the figurines take their share of the time here.
 
 import type { Settings } from '../../shared/model.ts';
 import { mixFigureLighting } from './figure/material.ts';
@@ -18,6 +18,7 @@ export function attachDaylight(table: Table3D): void {
   let known = false;
   store.on('settings', () => {
     ctx.setTime(chosen(store.settings()), known);
+    ctx.setWeather(store.settings().weather ?? 'clear', known);
     known = true;
   });
 }
