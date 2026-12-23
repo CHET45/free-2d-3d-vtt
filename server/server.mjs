@@ -475,7 +475,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       let raw = readFileSync(join(ROOT, 'pages', dir, 'index.html'), 'utf8').replace('./main.ts', `/pages/${dir}/main.ts`);
       // the GM page carries the id of the sources it is served from: the sight geometry is taken only from this build
       if (page === 'gm') raw = withBuildMeta(raw, await sceneBuildId(scene));
-      if (page === 'player') raw = withLang(raw, table?.lang() ?? 'ru');
+      if (page) raw = withLang(raw, table?.lang() ?? 'ru');
       const html = await vite.transformIndexHtml(req.url ?? '/', raw);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(html);
@@ -756,7 +756,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       }
       const rel = path.slice('/gm/'.length) || 'index.html';
       if (dev) return serveDev(req, res, path, rel === 'index.html' ? 'gm' : null);
-      return sendFile(req, res, distGm, rel);
+      return sendFile(req, res, distGm, rel, table?.lang());
     }
 
     if (dev) return serveDev(req, res, path, path === '/' || path === '/index.html' ? 'player' : null);
@@ -900,7 +900,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   for (const u of lan) console.log(`  Игроки в домашней сети · Players in your home network: ${u}`);
   for (const line of table.report()) console.log(`  ${line}`);
   console.log('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
-  console.log('  A map of your own: the game master\'s link → key G → «Сцены» (scenes) → «Новая сцена из картинки» (new scene from a picture).');
+  console.log('  A map of your own: the game master\'s link → key G → “Scenes” → “New scene from a picture”.');
   if (tunnel && !dev && !site) tunnelled = startTunnel(port, showLink) !== null;
   showLink(null);
   // under tools/run.mjs the tunnel lives in the parent, which outlives a change of scene, and hands its link down

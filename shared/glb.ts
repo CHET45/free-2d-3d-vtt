@@ -5,7 +5,7 @@ import { isPlainObject } from './checkers.ts';
 import type { GlbCaps } from './hooks.ts';
 import { LIMITS } from './limits.ts';
 import { glbJsonRange, sniffImage } from './sniff.ts';
-import { t } from './i18n.ts';
+import { decimal, t } from './i18n.ts';
 
 export type { GlbCaps } from './hooks.ts';
 
@@ -242,7 +242,7 @@ const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d
 /** Megabytes with one decimal; `up` rounds up, so a file just over a cap never reads as the cap itself. */
 function megabytes(bytes: number, up = false): string {
   const tenths = up ? Math.ceil(bytes / 100_000) : Math.round(bytes / 100_000);
-  return String(tenths / 10).replace('.', ',');
+  return decimal(tenths / 10);
 }
 
 /** Forms of «треугольник» after a number: 1, 2 to 4, 5 and on. */

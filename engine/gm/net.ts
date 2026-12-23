@@ -40,6 +40,7 @@ import { mountScenesTab } from './scenes-tab.ts';
 import { mountReplayEntry } from './replay/entry.ts';
 import { attachReplay, replaySession } from './replay/page.ts';
 import './net.css';
+import { t } from '../../shared/i18n.ts';
 
 declare const __SCENE_ID__: string;
 const FLY_KEY = 'dnd3d-gm-fly';
@@ -162,7 +163,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const chips = el('div', 'gm-chips');
   const renderChips = () => {
     chips.replaceChildren();
-    const all = el('button', 'gm-chip', 'Всем');
+    const all = el('button', 'gm-chip', t('Всем'));
     all.classList.toggle('on', audience.size === 0);
     all.addEventListener('click', () => {
       audience.clear();
@@ -176,7 +177,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
       const c = el('button', 'gm-chip', entry && entry.screens > 1 ? `${name} ×${entry.screens}` : name);
       c.classList.toggle('on', audience.has(name));
       c.classList.toggle('away', !entry);
-      c.title = entry ? 'Раскрывать только этому игроку (можно выбрать нескольких)' : 'Сейчас не на связи';
+      c.title = entry ? t('Раскрывать только этому игроку (можно выбрать нескольких)') : t('Сейчас не на связи');
       c.addEventListener('click', () => {
         if (audience.has(name)) audience.delete(name);
         else audience.add(name);
@@ -188,11 +189,11 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   renderChips();
 
   // ── Reveals ───────────────────────────────────────────────────────────────
-  const [flyLabel, fly] = checkbox('Наводить камеры игроков');
+  const [flyLabel, fly] = checkbox(t('Наводить камеры игроков'));
   fly.checked = loadPref(FLY_KEY) !== '0';
   fly.addEventListener('change', () => savePref(FLY_KEY, fly.checked ? '1' : '0'));
 
-  const [revSec, revSum, revBody] = section('Показать игрокам');
+  const [revSec, revSum, revBody] = section(t('Показать игрокам'));
   const shown = new Map<string, string[] | null>();
   const rows = new Map<string, { main: HTMLButtonElement; widen: HTMLButtonElement }>();
   for (const r of secrets.reveals) {
@@ -200,44 +201,44 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     const main = el('button', 'gm-reveal');
     if (r.tag) main.appendChild(el('b', '', r.tag));
     main.appendChild(document.createTextNode(r.title));
-    main.title = 'Показать выбранным игрокам / скрыть';
+    main.title = t('Показать выбранным игрокам / скрыть');
     main.addEventListener('click', () => {
       if (shown.has(r.id)) socket.emit('hide', r.id);
       else socket.emit('reveal', pack(r), fly.checked, audience.size ? [...audience] : null);
     });
-    const widen = el('button', 'gm-widen', 'всем');
-    widen.title = 'Игрок рассказал остальным: показать всем';
+    const widen = el('button', 'gm-widen', t('всем'));
+    widen.title = t('Игрок рассказал остальным: показать всем');
     widen.addEventListener('click', () => socket.emit('reveal', pack(r), false, null));
     row.append(main, widen);
     rows.set(r.id, { main, widen });
     revBody.appendChild(row);
   }
-  if (!secrets.reveals.length) revBody.appendChild(el('p', 'gm-hint', 'В этой сцене нет скрытого. Добавьте его в gm.ts через g.reveal(...).'));
-  const hideAll = el('button', 'btn', 'Скрыть всё у игроков');
-  hideAll.title = 'Убрать всё раскрытое и опустить ловушки — для нового захода';
+  if (!secrets.reveals.length) revBody.appendChild(el('p', 'gm-hint', t('В этой сцене нет скрытого. Добавьте его в gm.ts через g.reveal(...).')));
+  const hideAll = el('button', 'btn', t('Скрыть всё у игроков'));
+  hideAll.title = t('Убрать всё раскрытое и опустить ловушки — для нового захода');
   revBody.appendChild(hideAll);
 
   const syncReveals = () => {
     rows.forEach(({ main, widen }, id) => {
       const to = shown.get(id);
       main.classList.toggle('on', shown.has(id));
-      main.dataset.who = to === undefined ? '' : to ? `видит: ${to.join(', ')}` : 'видят';
+      main.dataset.who = to === undefined ? '' : to ? t`видит: ${to.join(', ')}` : t('видят');
       widen.hidden = !to;
     });
-    revSum.textContent = `Показать игрокам · ${shown.size} / ${secrets.reveals.length}`;
+    revSum.textContent = t`Показать игрокам · ${shown.size} / ${secrets.reveals.length}`;
   };
 
   // ── Camera and marks ──────────────────────────────────────────────────────
-  const [camSec, , camBody] = section('Камеры и метки');
-  const lookBtn = el('button', 'btn accent', 'Смотрите сюда');
-  lookBtn.title = 'Перевести камеры всех игроков на то, что сейчас видите вы';
+  const [camSec, , camBody] = section(t('Камеры и метки'));
+  const lookBtn = el('button', 'btn accent', t('Смотрите сюда'));
+  lookBtn.title = t('Перевести камеры всех игроков на то, что сейчас видите вы');
   lookBtn.addEventListener('click', () => {
     socket.emit('look', { position: ctx.rig.camera.position.toArray(), target: ctx.rig.controls.target.toArray() });
-    toast('Камеры игроков летят к вашему виду');
+    toast(t('Камеры игроков летят к вашему виду'));
   });
-  const [lockLabel, lockBox] = checkbox('Запретить игрокам крутить камеру', 'Пока включено, камеры игроков двигаете только вы');
+  const [lockLabel, lockBox] = checkbox(t('Запретить игрокам крутить камеру'), t('Пока включено, камеры игроков двигаете только вы'));
   lockBox.addEventListener('change', () => socket.emit('settings', { camLock: lockBox.checked }));
-  const [markLookLabel, markLook] = checkbox('Метка наводит камеры игроков');
+  const [markLookLabel, markLook] = checkbox(t('Метка наводит камеры игроков'));
   // players mark always: the GM's switch «метки игроков» is gone (spec «Инструменты»)
   camBody.append(lookBtn, lockLabel, markLookLabel);
 
@@ -246,7 +247,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   // The tool lives in «Инструменты» of the bottom panel; Escape and another tool end it too, without a click on its row
   marker.onChange(() => table.hudButtons.refresh());
   const toggleMarking = (): void => marker.setArmed(!marker.isArmed());
-  table.hudButtons.addTool({ id: 'mark', label: 'Метка', key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
+  table.hudButtons.addTool({ id: 'mark', label: t('Метка'), key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
   // the GM's rows after the ruler and the mark: a figurine, on a wall, an object or a zone, a reveal (mockup #tools)
   mountGmTools(table, { shell, showLibrary: () => objectsTab.showLibrary(), surface: { mode: PLACE_SURFACE_MODE, start: startSurfacePlacing } });
   // the acts and states of the selected rig figurine, the scene's buttons
@@ -272,7 +273,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const anim = createPropAnimator(ctx, serverNow);
   const onServer = new Set<string>();
   for (const p of secrets.props) anim.add(p.id, p.group, p.height, [[0, 0]]);
-  const [trapSec, , trapBody] = section('Ловушки и анимации у всех');
+  const [trapSec, , trapBody] = section(t('Ловушки и анимации у всех'));
   const trapButtons: HTMLButtonElement[] = [];
   const sendKeys = (p: TrapProp, keys: Keys) => {
     if (onServer.has(p.id)) socket.emit('propKeys', p.id, keys);
@@ -289,8 +290,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     row.appendChild(el('div', 'gm-trap-name', p.tag ? `${p.tag} · ${p.name}` : p.name));
     const btns = el('div', 'gm-row');
     if (p.hold > 0) {
-      const fire = el('button', 'btn accent', 'Сработать');
-      fire.title = 'Выскочить, постоять и уйти обратно';
+      const fire = el('button', 'btn accent', t('Сработать'));
+      fire.title = t('Выскочить, постоять и уйти обратно');
       fire.addEventListener('click', () => {
         const t0 = serverNow() + LEAD;
         const up = t0 + p.rise * 1000;
@@ -304,7 +305,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     if (p.riseChoices?.length) {
       const select = el('select', 'gm-select');
       for (const v of p.riseChoices) {
-        const o = el('option', '', v > 0 ? `за ${v} с` : 'сразу');
+        const o = el('option', '', v > 0 ? t`за ${v} с` : t('сразу'));
         o.value = String(v);
         select.appendChild(o);
       }
@@ -313,9 +314,9 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
       select.addEventListener('change', () => savePref(riseKey(p.id), select.value));
       choice = select;
     }
-    const raise = el('button', 'btn', 'Поднять');
+    const raise = el('button', 'btn', t('Поднять'));
     raise.addEventListener('click', () => move(p, 1, choice ? Number(choice.value) : p.rise));
-    const lower = el('button', 'btn', 'Опустить');
+    const lower = el('button', 'btn', t('Опустить'));
     lower.addEventListener('click', () => move(p, 0, p.sink));
     btns.append(raise, lower);
     trapButtons.push(raise, lower);
@@ -324,8 +325,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     trapBody.appendChild(row);
   }
   for (const a of ctx.built.actions) {
-    const b = el('button', 'btn accent', `${a.label} — всем`);
-    b.title = 'Запустить анимацию одновременно на всех экранах';
+    const b = el('button', 'btn accent', t`${a.label} — всем`);
+    b.title = t('Запустить анимацию одновременно на всех экранах');
     b.addEventListener('click', () => socket.emit('anim', a.id));
     trapBody.appendChild(b);
     trapButtons.push(b);
@@ -334,7 +335,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
 
   // «Сцена» keeps what plays on the scene: reveals and their audience, the camera and marks switches, traps
   box.append(
-    el('div', 'gm-sub', 'Кому раскрывать'), chips, flyLabel,
+    el('div', 'gm-sub', t('Кому раскрывать')), chips, flyLabel,
     revSec, camSec, trapSec,
   );
   sceneTab.appendChild(box);
@@ -373,8 +374,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     shown.set(r.id, r.to ?? null);
     syncReveals();
     setHead();
-    const who = r.to ? r.to.join(', ') : 'все игроки';
-    if (was === undefined || (was && !r.to)) toast(`${r.to ? 'Видит' : 'Видят'} ${who}: ${r.title}`);
+    const who = r.to ? r.to.join(', ') : t('все игроки');
+    if (was === undefined || (was && !r.to)) toast(`${r.to ? t('Видит') : t('Видят')} ${who}: ${r.title}`);
   });
   socket.on('hide', (id) => {
     shown.delete(id);
@@ -400,7 +401,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
 
 /** The GM's page: the scene, the GM layer, the table and the link to the game-night server. */
 export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined): void {
-  const toggles = [{ id: 'sound', label: 'Звук', tip: 'Приёмы, музыка и фон на этом устройстве', on: loadPref(SOUND_KEY) !== '0' }];
+  const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: loadPref(SOUND_KEY) !== '0' }];
   // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
   const replay = replaySession();
   setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : attach, toggles }), 40);

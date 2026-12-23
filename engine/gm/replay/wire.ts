@@ -3,13 +3,14 @@
 
 import type { Wire } from '../../table/state/store.ts';
 import type { ServerClock } from '../../net/clock.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface ReplayWire extends Wire {
   /** Tells the page's listeners an event, as the server would have. */
   emit(event: string, value: unknown): void;
 }
 
-export const READ_ONLY = 'Это повтор: здесь ничего не меняется.';
+export const READ_ONLY = t('Это повтор: здесь ничего не меняется.');
 
 export function replayWire(): ReplayWire {
   const listeners = new Map<string, Array<(...args: unknown[]) => void>>();

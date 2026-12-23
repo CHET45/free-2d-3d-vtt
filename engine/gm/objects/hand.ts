@@ -17,6 +17,7 @@ import type { Table3D as Table } from '../../table/stage3d.ts';
 import { tokenLayer } from '../../table/tokens/attach.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { landingOf } from './landing.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export type HandHow = 'give' | 'place' | 'throw';
 /** The input mode of the aim. */
@@ -30,8 +31,8 @@ type Aim = { token: Id; name: string } | { at: Vec3 } | null;
 
 /** The name a figurine is called by on the GM's page. */
 function tokenName(table: Table, id: Id): string {
-  const t = table.store.token(id);
-  return t?.label ?? table.store.charOf(id)?.name ?? 'фигурка';
+  const tok = table.store.token(id);
+  return tok?.label ?? table.store.charOf(id)?.name ?? t('фигурка');
 }
 
 /**
@@ -58,12 +59,12 @@ export function startHand(table: Table, id: Id, how: HandHow): void {
   const { ctx, store } = table;
   const name = (() => {
     const v = store.object(id);
-    return v !== undefined && v.view === 'gm' ? v.name : 'предмет';
+    return v !== undefined && v.view === 'gm' ? v.name : t('предмет');
   })();
   const instruction = {
-    give: `Щёлкните по фигурке, которой отдать «${name}». Esc — отмена`,
-    place: `Щёлкните по полу, куда положить «${name}». Esc — отмена`,
-    throw: `Щёлкните по фигурке или по полу, куда бросить «${name}». Esc — отмена`,
+    give: t`Щёлкните по фигурке, которой отдать «${name}». Esc — отмена`,
+    place: t`Щёлкните по полу, куда положить «${name}». Esc — отмена`,
+    throw: t`Щёлкните по фигурке или по полу, куда бросить «${name}». Esc — отмена`,
   }[how];
 
   const ringGeometry = new THREE.RingGeometry(0.18, 0.26, 32).rotateX(-Math.PI / 2);
@@ -97,19 +98,19 @@ export function startHand(table: Table, id: Id, how: HandHow): void {
       ring.position.set(aim.at[0], aim.at[1] + RING_LIFT, aim.at[2]);
       ring.visible = true;
     }
-    if (how === 'give') return aim !== null && 'token' in aim ? `Отдать: ${aim.name}` : 'Наведите на фигурку';
-    if (how === 'place') return aim === null ? 'Наведите на пол' : 'Положить сюда';
-    if (aim === null) return 'Наведите на фигурку или на пол';
+    if (how === 'give') return aim !== null && 'token' in aim ? t`Отдать: ${aim.name}` : t('Наведите на фигурку');
+    if (how === 'place') return aim === null ? t('Наведите на пол') : t('Положить сюда');
+    if (aim === null) return t('Наведите на фигурку или на пол');
     const flight = previewThrow(table, id, 'token' in aim ? { token: aim.token } : { at: aim.at });
-    if (flight === null) return 'Бросить нельзя';
+    if (flight === null) return t('Бросить нельзя');
     const pos = lineGeometry.getAttribute('position') as THREE.BufferAttribute;
     flight.points.forEach((q, i) => pos.setXYZ(i, q[0], q[1], q[2]));
     pos.needsUpdate = true;
     lineGeometry.computeBoundingSphere();
     line.visible = true;
     const to = 'token' in aim ? ` → ${aim.name}` : '';
-    const far = flight.metres > LIMITS.throwMetres ? ` — дальше ${LIMITS.throwMetres} м, не бросить` : '';
-    return `Бросок${to}: ${formatDistance(flight.metres)}${far}`;
+    const far = flight.metres > LIMITS.throwMetres ? t` — дальше ${LIMITS.throwMetres} м, не бросить` : '';
+    return t`Бросок${to}: ${formatDistance(flight.metres)}${far}`;
   };
 
   const opOf = (aim: Aim): ObjectOp | null => {
@@ -136,7 +137,7 @@ export function startHand(table: Table, id: Id, how: HandHow): void {
       }
       ctx.input.leave(HAND_MODE);
       void store.objectSet(op).then((res) => {
-        if (!res.ok) table.toast(res.code === 'not-found' ? 'Этого объекта уже нет' : `Не получилось: ${errorText(res)}`);
+        if (!res.ok) table.toast(res.code === 'not-found' ? t('Этого объекта уже нет') : t`Не получилось: ${errorText(res)}`);
       });
       return true;
     },

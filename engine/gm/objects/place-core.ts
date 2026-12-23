@@ -9,6 +9,7 @@ import type { ObjectInit } from '../../../shared/protocol.ts';
 import type { Fail } from '../../table/state/outbox.ts';
 import type { TableStore } from '../../table/state/store.ts';
 import { errorText } from '../../table/ui/errors.ts';
+import { t } from '../../../shared/i18n.ts';
 
 const HIDDEN_KEY = 'dnd3d-gm-object-hidden';
 /** The hint chip fades after 6 s; shown again sooner, it stays up while the mode lasts. */
@@ -37,8 +38,8 @@ export function setObjectsHidden(on: boolean): void {
 /** The instruction of the mode: a zone that can be sized says how; anything else names itself and the keys. */
 export function placeHint(name: string, sizing: boolean): string {
   return sizing
-    ? 'Щёлкните центр зоны и потяните, чтобы задать размер · Esc — отмена'
-    : `${name}: щёлкните, куда поставить · Q и E — повернуть · Shift — ещё · Esc — отмена`;
+    ? t('Щёлкните центр зоны и потяните, чтобы задать размер · Esc — отмена')
+    : t`${name}: щёлкните, куда поставить · Q и E — повернуть · Shift — ещё · Esc — отмена`;
 }
 
 const isModel = (body: ObjectBody): boolean => body.kind === 'shape' && body.shape.kind === 'model';
@@ -48,15 +49,15 @@ const isModel = (body: ObjectBody): boolean => body.kind === 'shape' && body.sha
  * was reached: the records of the scene first, then the zones or the models.
  */
 export function refusalText(res: Fail, store?: Pick<TableStore, 'objects'>, add?: readonly ObjectInit[]): string {
-  if (res.code === 'not-found') return 'Этого объекта уже нет';
+  if (res.code === 'not-found') return t('Этого объекта уже нет');
   if (res.code === 'limit' && add && store) {
     const all = store.objects();
-    if (all.length + add.length > LIMITS.objects) return `Предел объектов на сцене: ${LIMITS.objects}`;
-    if (add.some((i) => i.body.kind === 'zone')) return `Предел зон на сцене: ${LIMITS.zones}`;
-    if (add.some((i) => isModel(i.body))) return `Предел моделей на сцене: ${LIMITS.objectModels}`;
-    return `Предел объектов на сцене: ${LIMITS.objects}`;
+    if (all.length + add.length > LIMITS.objects) return t`Предел объектов на сцене: ${LIMITS.objects}`;
+    if (add.some((i) => i.body.kind === 'zone')) return t`Предел зон на сцене: ${LIMITS.zones}`;
+    if (add.some((i) => isModel(i.body))) return t`Предел моделей на сцене: ${LIMITS.objectModels}`;
+    return t`Предел объектов на сцене: ${LIMITS.objects}`;
   }
-  return `Не получилось: ${errorText(res)}`;
+  return t`Не получилось: ${errorText(res)}`;
 }
 
 /** An angle as the reader of a pose keeps it: inside (−π, π], three decimals. */
@@ -76,12 +77,12 @@ export function mountPlaceBar(hud: HTMLElement, name: string, forced: boolean): 
   const bar = document.createElement('div');
   bar.className = 'objplace-bar';
   render(html`<span class="objplace-name">${name}</span>
-    <label class="gm-check objplace-hidden" title="Игроки не увидят объект, пока вы его не покажете">
+    <label class="gm-check objplace-hidden" title=${t('Игроки не увидят объект, пока вы его не покажете')}>
       <input type="checkbox" .checked=${hidden} @change=${(e: Event) => {
         hidden = (e.target as HTMLInputElement).checked;
         // a placing that ticked the box by itself changes nothing the device remembers
         if (!forced) setObjectsHidden(hidden);
-      }}>Скрытно</label>`, bar);
+      }}>${t('Скрытно')}</label>`, bar);
   hud.appendChild(bar);
   return {
     hidden: () => hidden,

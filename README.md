@@ -26,8 +26,8 @@ The window prints the game master's link. Open it, then open the players' link i
 For a game night there is `start.cmd` on Windows, by a double click, and `./start.sh` elsewhere: they also give the players a
 link through the internet.
 
-**[Quick start](docs/en/quick-start.md)** leads from here to your own map with a player on it in ten minutes. The game
-master's buttons are still in Russian; the page says what each means, and there is [a list](docs/en/interface.md).
+**[Quick start](docs/en/quick-start.md)** leads from here to your own map with a player on it in ten minutes, and
+[the game master's console](docs/en/game-master.md) says what each section is for. The table speaks English and Russian.
 
 ## What it does
 
@@ -53,8 +53,8 @@ master's buttons are still in Russian; the page says what each means, and there 
 
 This is an early version, 0.x. It grew at one table and shows it:
 
-- the game master's panels and the guide are in Russian. The players' screen also speaks English: choose it in the menu «⋯»
-  or open the page with `?lang=en`; [buttons in English](docs/en/interface.md) explains the panels;
+- the full guide and the server's error messages in its window are in Russian; the pages of the table are in both languages.
+  A new table takes the one of your computer, and everybody may choose another in the menu “⋯”;
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;
 - a 2D map has no darkness and no range of sight: in the open one sees to its edge;
@@ -70,8 +70,8 @@ This is an early version, 0.x. It grew at one table and shows it:
   Cloudflare's tunnels leaves [a domain of your own](docs/reverse-proxy.md) (in Russian) or [Docker](docs/en/docker.md).
 - **The link opens nothing at first.** The address may take a minute to become known; reload the page.
 - **The picture is slow.** The browser may draw without the graphics card: turn hardware acceleration on in its settings.
-- **Something else.** The server's window and the section «Настройки» of the console name the reason. Write to
-  [the issues](https://github.com/CHET45/free-2d-3d-vtt/issues) with the version from the menu «⋯».
+- **Something else.** The server's window and the section “Settings” of the console name the reason. Write to
+  [the issues](https://github.com/CHET45/free-2d-3d-vtt/issues) with the version from the menu “⋯”.
 
 ## Documentation
 

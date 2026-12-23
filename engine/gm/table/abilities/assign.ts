@@ -7,11 +7,12 @@ import { LIMITS } from '../../../../shared/limits.ts';
 import type { Id } from '../../../../shared/model.ts';
 import type { CharView } from '../../../../shared/view.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 export interface AssignRow { id: Id; name: string; owner: string | null; kind: 'pc' | 'npc'; checked: boolean; full: boolean; list: Id[] }
 
 const collator = new Intl.Collator('ru');
-const fold = (s: string): string => s.toLocaleLowerCase('ru').replace(/ё/g, 'е');
+const fold = (s: string): string => s.toLocaleLowerCase('ru').replace(/ё/g, 'е'); // lang: as is
 
 export function assignRows(chars: readonly CharView[], ability: Id, query: string): AssignRow[] {
   const q = fold(query.trim());
@@ -55,17 +56,17 @@ export function assignPanel(d: AssignDeps): Tpl {
       <input type="checkbox" .checked=${r.checked} ?disabled=${d.off || (!d.usable && !r.checked) || (r.full && !r.checked)}
         @change=${(e: Event) => d.setList(r.id, toggled(r.list, d.ability, (e.target as HTMLInputElement).checked))}>
       <span class="ab-assign-name">${r.name}</span>
-      <span class="ab-sub">${r.kind === 'pc' ? (r.owner ? `игрок: ${r.owner}` : 'свободен') : 'NPC'}</span>
-      ${r.checked && !d.usable ? html`<span class="ab-badge bad">нет файла</span>` : nothing}
-      ${r.full && !r.checked ? html`<span class="ab-sub">уже ${LIMITS.abilitiesPerChar}, больше нельзя</span>` : nothing}
+      <span class="ab-sub">${r.kind === 'pc' ? (r.owner ? t`игрок: ${r.owner}` : t('свободен')) : 'NPC'}</span>
+      ${r.checked && !d.usable ? html`<span class="ab-badge bad">${t('нет файла')}</span>` : nothing}
+      ${r.full && !r.checked ? html`<span class="ab-sub">${t`уже ${LIMITS.abilitiesPerChar}, больше нельзя`}</span>` : nothing}
     </label>
   </li>`;
   return html`<section class="ab-section">
-    <h4 class="gm-block-title">Кому назначена</h4>
-    ${d.usable ? nothing : html`<p class="ab-hint">У способности нет рабочей версии, назначить её нельзя.</p>`}
-    <input class="inp" type="search" placeholder="Найти персонажа" .value=${d.query}
+    <h4 class="gm-block-title">${t('Кому назначена')}</h4>
+    ${d.usable ? nothing : html`<p class="ab-hint">${t('У способности нет рабочей версии, назначить её нельзя.')}</p>`}
+    <input class="inp" type="search" placeholder=${t('Найти персонажа')} .value=${d.query}
       @input=${(e: Event) => d.setQuery((e.target as HTMLInputElement).value)}>
     ${rows.length ? html`<ul class="ab-assign">${repeat(rows, (r) => r.id, row)}</ul>`
-      : html`<p class="ab-hint">${d.query.trim() ? 'Никого не нашлось.' : 'Персонажей пока нет.'}</p>`}
+      : html`<p class="ab-hint">${d.query.trim() ? t('Никого не нашлось.') : t('Персонажей пока нет.')}</p>`}
   </section>`;
 }

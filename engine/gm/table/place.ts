@@ -5,6 +5,7 @@
 import type { Look, Vec3 } from '../../../shared/model.ts';
 import type { TableHost } from '../../table/host.ts';
 import type { Table } from '../../table/table.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface PlaceRequest {
   /** Shown at the pointer and in the hint: "Гоблин ×3". */
@@ -59,5 +60,5 @@ export function setPlacer(table: Table<TableHost>, placer: Placer): void {
 export function placeTokens(table: Table<TableHost>, req: PlaceRequest): void {
   const placer = placers.get(table);
   if (placer) placer(req);
-  else table.toast('На этой странице фигурку на сцену не поставить');
+  else table.toast(t('На этой странице фигурку на сцену не поставить'));
 }

@@ -19,6 +19,7 @@ import type { PresentToken, Replay, Viewer } from './model.ts';
 import { createPlayer } from './play.ts';
 import type { Player } from './play.ts';
 import { localClock, replayWire } from './wire.ts';
+import { locale, t } from '../../../shared/i18n.ts';
 
 declare const __SCENE_ID__: string;
 
@@ -38,7 +39,7 @@ function baseSnapshot(): Promise<Snapshot> {
     const socket = connect('gm');
     const timer = window.setTimeout(() => {
       socket.disconnect();
-      reject(new Error('сервер не ответил'));
+      reject(new Error(t('сервер не ответил')));
     }, 15_000);
     socket.once('snapshot', (s: Snapshot) => {
       window.clearTimeout(timer);
@@ -55,13 +56,13 @@ function baseSnapshot(): Promise<Snapshot> {
 
 async function chronicle(session: string): Promise<ChronicleLine[]> {
   const res = await fetch(`/gm/api/chronicle/${encodeURIComponent(session)}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(res.status === 404 ? 'такой записи нет' : `ответ ${res.status}`);
+  if (!res.ok) throw new Error(res.status === 404 ? t('такой записи нет') : t`ответ ${res.status}`);
   const body = (await res.json()) as { lines: ChronicleLine[] };
   return body.lines;
 }
 
-const fmtDay = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const fmtDay = (iso: string) => new Date(iso).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** The players of the session and the characters each owns now: whose eyes the replay can show. */
 function viewersOf(lines: readonly ChronicleLine[], base: Snapshot): Array<{ name: string; chars: Set<string> }> {
@@ -79,20 +80,20 @@ export function attachReplay(session: string): (ctx: AppContext) => void {
 
 async function start(ctx: AppContext, session: string): Promise<void> {
   document.body.classList.add('replay-page');
-  document.title = `Повтор ${session}`;
+  document.title = t`Повтор ${session}`;
   const toast = createToasts(ctx.ui.shell.hud.above);
   const host = document.createElement('div');
   host.className = 'replay-host';
   document.body.appendChild(host);
   const say = (text: string) => render(html`<div class="panel replay-bar replay-wait">${text}</div>`, host);
-  say(`Повтор ${session}: загрузка…`);
+  say(t`Повтор ${session}: загрузка…`);
 
   let base: Snapshot;
   let lines: ChronicleLine[];
   try {
     [base, lines] = await Promise.all([baseSnapshot(), chronicle(session)]);
   } catch (e) {
-    say(`Повтор не открылся: ${e instanceof Error ? e.message : String(e)}`);
+    say(t`Повтор не открылся: ${e instanceof Error ? e.message : String(e)}`);
     return;
   }
 
@@ -161,41 +162,41 @@ async function start(ctx: AppContext, session: string): Promise<void> {
     const elsewhere = scene !== '' && scene !== __SCENE_ID__;
     render(html`<div class="panel replay-bar" @pointerdown=${(e: Event) => e.stopPropagation()}>
       <div class="replay-row">
-        <b class="replay-title" title=${session}>Повтор · ${title}</b>
-        <span class="replay-clock">${clockText(rt)} / ${clockText(replay.duration)} · ${fmtTime(replay.atOf(rt))}${state.round !== null ? ` · Раунд ${state.round}` : ''}</span>
+        <b class="replay-title" title=${session}>${t`Повтор · ${title}`}</b>
+        <span class="replay-clock">${clockText(rt)} / ${clockText(replay.duration)} · ${fmtTime(replay.atOf(rt))}${state.round !== null ? t` · Раунд ${state.round}` : ''}</span>
       </div>
       <div class="replay-row">
-        <button class="btn replay-play" type="button" title="Пробел" @click=${toggle}>${playing ? '⏸' : '▶'}</button>
-        <button class="btn" type="button" title="К прошлому раунду" @click=${() => roundJump(-1)}>‹ раунд</button>
+        <button class="btn replay-play" type="button" title=${t('Пробел')} @click=${toggle}>${playing ? '⏸' : '▶'}</button>
+        <button class="btn" type="button" title=${t('К прошлому раунду')} @click=${() => roundJump(-1)}>${t('‹ раунд')}</button>
         <div class="replay-track">
-          <input type="range" min="0" max=${replay.duration} step="100" .value=${String(rt)} aria-label="Время повтора"
+          <input type="range" min="0" max=${replay.duration} step="100" .value=${String(rt)} aria-label=${t('Время повтора')}
             @pointerdown=${() => (scrubbing = true)} @pointerup=${() => (scrubbing = false)}
             @input=${(e: Event) => seek(Number((e.target as HTMLInputElement).value))} />
           <div class="replay-marks">
-            ${replay.marks.rounds.map((m) => html`<span class="replay-round" style="left:${pct(m.rt)}%" title="Раунд ${m.round}"
+            ${replay.marks.rounds.map((m) => html`<span class="replay-round" style="left:${pct(m.rt)}%" title=${t`Раунд ${m.round}`}
               @click=${() => seek(m.rt)}></span>`)}
             ${replay.marks.casts.map((m) => html`<span class="replay-cast" style="left:${pct(m.rt)}%" title=${m.title}
               @click=${() => seek(Math.max(0, m.rt - 400))}></span>`)}
           </div>
         </div>
-        <button class="btn" type="button" title="К следующему раунду" @click=${() => roundJump(1)}>раунд ›</button>
+        <button class="btn" type="button" title=${t('К следующему раунду')} @click=${() => roundJump(1)}>${t('раунд ›')}</button>
         <span class="replay-speeds">${SPEEDS.map((s) => html`<button class="btn ${s === speed ? 'on' : ''}" type="button"
           @click=${() => { speed = s; paint(); }}>${s}×</button>`)}</span>
       </div>
       <div class="replay-row replay-opts">
         <label><input type="checkbox" .checked=${skip} @change=${(e: Event) => { skip = (e.target as HTMLInputElement).checked; rebuild(); paint(); }} />
-          Пропускать паузы</label>
-        <label>Глазами:
+          ${t('Пропускать паузы')}</label>
+        <label>${t('Глазами:')}
           <select @change=${(e: Event) => {
             const name = (e.target as HTMLSelectElement).value;
             viewer = viewers.find((v) => v.name === name) ?? null;
             player.setViewer(viewer);
             paint();
           }}>
-            <option value="" ?selected=${viewer === null}>ведущего</option>
+            <option value="" ?selected=${viewer === null}>${t('ведущего')}</option>
             ${viewers.map((v) => html`<option value=${v.name} ?selected=${viewer?.name === v.name}>${v.name}</option>`)}
           </select></label>
-        <span class="replay-note">${replay.start === 'inferred' ? 'Старая запись: начало восстановлено по строкам. ' : ''}${elsewhere ? `Этот отрезок шёл на сцене «${scene}». ` : ''}${unknown.length ? `Не показаны: ${unknown.join(', ')}.` : ''}</span>
+        <span class="replay-note">${replay.start === 'inferred' ? t('Старая запись: начало восстановлено по строкам. ') : ''}${elsewhere ? t`Этот отрезок шёл на сцене «${scene}». ` : ''}${unknown.length ? t`Не показаны: ${unknown.join(', ')}.` : ''}</span>
       </div>
     </div>`, host);
   }
@@ -237,6 +238,6 @@ async function start(ctx: AppContext, session: string): Promise<void> {
     },
     unknown: () => player.unknown(),
   };
-  if (base.scene !== replay.scenes[0]?.scene && replay.scenes[0]) toast(`Запись сделана на сцене «${replay.scenes[0].title}», открыта «${base.scene}»`);
+  if (base.scene !== replay.scenes[0]?.scene && replay.scenes[0]) toast(t`Запись сделана на сцене «${replay.scenes[0].title}», открыта «${base.scene}»`);
 }
 

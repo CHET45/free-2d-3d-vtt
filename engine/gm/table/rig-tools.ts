@@ -13,13 +13,14 @@ import type { RigActDef, RigControls, RigStateDef } from '../../table/figure/rig
 import type { Table3D as Table } from '../../table/stage3d.ts';
 import { tokenLayer } from '../../table/tokens/attach.ts';
 import { errorText } from '../../table/ui/errors.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** The input mode of picking what an act aims at. */
 export const RIG_AIM_MODE = 'rig-aim';
 /** Before «Раскрыть место» (−10) and «КТО ВИДИТ» (0). */
 const BLOCK_ORDER = -20;
-const NOT_THERE = 'Щёлкните по фигурке или по месту на сцене';
-const ONLY_FIGURINE = 'Щёлкните по фигурке';
+const NOT_THERE = t('Щёлкните по фигурке или по месту на сцене');
+const ONLY_FIGURINE = t('Щёлкните по фигурке');
 
 export interface RigToolsDeps {
   /** The buttons of a rig by its id; default: the scene's (`ctx.def.rigs.controls`). */
@@ -75,7 +76,7 @@ export function mountRigTools(table: Table, deps: RigToolsDeps = {}): () => void
 
   const aimAt = (id: Id, act: RigActDef): void => {
     const aim = act.aim ?? 'none';
-    const instruction = `${act.label}: ${aim === 'token' ? ONLY_FIGURINE.toLowerCase() : NOT_THERE.toLowerCase()}. Esc — отмена`;
+    const instruction = t`${act.label}: ${aim === 'token' ? ONLY_FIGURINE.toLowerCase() : NOT_THERE.toLowerCase()}. Esc — отмена`;
     const mode: InputMode = {
       id: RIG_AIM_MODE,
       bodyClass: 'placing',
@@ -124,7 +125,7 @@ export function mountRigTools(table: Table, deps: RigToolsDeps = {}): () => void
         @click=${() => set(now === undefined ? true : null)}>${def.label}</button>`;
     }
     return html`<span class="gm-rig-line">${def.label}<span class="sh-seg">
-      <button type="button" aria-pressed=${String(now === undefined)} @click=${() => set(null)}>Нет</button>
+      <button type="button" aria-pressed=${String(now === undefined)} @click=${() => set(null)}>${t('Нет')}</button>
       ${def.values.map((v) => html`<button type="button" aria-pressed=${String(now !== undefined && (now.n ?? 1) === v)}
         @click=${() => set(v)}>${v}</button>`)}
     </span></span>`;
@@ -136,13 +137,13 @@ export function mountRigTools(table: Table, deps: RigToolsDeps = {}): () => void
     const token = store.token(c.id);
     const act = token?.act;
     const busy = store.phase() !== 'ready';
-    return html`<h6>ФИГУРКА · ${c.name}</h6>
+    return html`<h6>${t`ФИГУРКА · ${c.name}`}</h6>
       <div class="sh-pop-pad gm-rig" ?inert=${busy}>
         ${(c.controls.acts ?? []).length > 0 ? html`<div class="gm-rig-acts">
           ${(c.controls.acts ?? []).map((a) => html`<button type="button" class="sh-chip gm-rig-act" data-act=${a.id}
             @click=${() => startAct(c.id, a)}>${a.label}</button>`)}
-          ${act ? html`<button type="button" class="sh-chip gm-rig-clear" title="Действие больше не текущее"
-            @click=${() => send(c.id, { act: null })}>Снять действие</button>` : nothing}
+          ${act ? html`<button type="button" class="sh-chip gm-rig-clear" title=${t('Действие больше не текущее')}
+            @click=${() => send(c.id, { act: null })}>${t('Снять действие')}</button>` : nothing}
         </div>` : nothing}
         ${(c.controls.states ?? []).length > 0 ? html`<div class="gm-rig-states">
           ${(c.controls.states ?? []).map((s) => stateRow(c.id, s, token?.states))}

@@ -8,7 +8,7 @@ import { LIMITS } from './limits.ts';
 import type { AssetId } from './model.ts';
 import { isRigId } from './rig.ts';
 import { mulberry32 } from './rng.ts';
-import { t } from './i18n.ts';
+import { decimal, t } from './i18n.ts';
 
 /** Height of a figurine at Look.scale = 1, metres. */
 export const HUMAN_HEIGHT = 1.7;
@@ -233,7 +233,7 @@ const oneOf = <T>(list: readonly T[], v: unknown): T | undefined => list.find((x
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 /** Adding zero turns a negative zero into a plain one. */
 const round = (v: number, decimals: number) => Math.round(v * 10 ** decimals) / 10 ** decimals + 0;
-const comma = (n: number) => String(n).replace('.', ',');
+const comma = (n: number) => decimal(n);
 /** One more segment of a JSON pointer. */
 const at = (path: string, key: string) => `${path}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`;
 

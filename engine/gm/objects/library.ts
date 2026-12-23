@@ -22,6 +22,7 @@ import {
 } from './quick.ts';
 import type { QuickForm, QuickInit, QuickObjectField, QuickPictureField, QuickZoneField } from './quick.ts';
 import { uploadPicture, type PictureFile, type PictureSource } from '../picture-file.ts';
+import { heard, t } from '../../../shared/i18n.ts';
 
 const MODEL_COLOR = '#8a8378';
 const MODEL_HEIGHT = 1.8;
@@ -30,7 +31,7 @@ const MODEL_HEIGHTS: readonly [number, number] = [0.1, LIMITS.shapeSize];
 const ESCAPE_ORDER = 40;
 /** The page keeps «Для способностей» open once the GM opened it. */
 const ABILITIES_KEY = 'dnd3d:gm-objlib-abilities';
-const ABILITIES = 'Для способностей';
+const ABILITIES = t('Для способностей');
 
 /** An item made for abilities: of the catalog of «Созидание», or with a price in cursed energy. */
 export function forAbilities(item: LibraryItem): boolean {
@@ -62,15 +63,15 @@ export function itemInit(item: LibraryItem): QuickInit {
 /** One file that did not parse: the server puts its name before the reason. */
 export function brokenLine(issue: Issue): string {
   const at = issue.msg.indexOf(': ');
-  return at > 0 ? `Не читается: ${issue.msg.slice(0, at)} — ${issue.msg.slice(at + 2)}` : `Не читается: ${issue.msg}`;
+  return at > 0 ? t`Не читается: ${issue.msg.slice(0, at)} — ${heard(issue.msg.slice(at + 2))}` : t`Не читается: ${heard(issue.msg)}`;
 }
 
-const fold = (s: string): string => s.toLocaleLowerCase('ru').replace(/ё/g, 'е');
+const fold = (s: string): string => s.toLocaleLowerCase('ru').replace(/ё/g, 'е'); // lang: as is
 
 /** The name a model gets on the scene: its file name without the extension. */
 function modelName(file: string): string {
   const bare = file.replace(/\.glb$/i, '').trim();
-  return [...(bare || 'Модель')].slice(0, LIMITS.objName).join('').trim() || 'Модель';
+  return [...(bare || t('Модель'))].slice(0, LIMITS.objName).join('').trim() || t('Модель');
 }
 
 export interface LibraryOptions {
@@ -175,7 +176,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       pictureError = error;
       view.refresh();
     };
-    if (chosen === null) return fail('file', 'Выберите картинку.');
+    if (chosen === null) return fail('file', t('Выберите картинку.'));
     if (chosen.loaded === null) {
       sendingPicture = true;
       fail(null, '');
@@ -186,7 +187,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       chosen.loaded = res.picture;
     }
     const q = parseQuickPicture({ ...readQuickPicture(f), picture: chosen.loaded });
-    if ('bad' in q) return fail(q.bad, q.bad === 'w' ? 'Такая ширина не подходит: стороны картинки — от 5 см до 100 м.' : '');
+    if ('bad' in q) return fail(q.bad, q.bad === 'w' ? t('Такая ширина не подходит: стороны картинки — от 5 см до 100 м.') : '');
     fail(null, '');
     place(q);
   };
@@ -228,21 +229,21 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       <div class="objlib-row-main">
         <button class="btn objlib-place" type="button" title=${item.note || nothing} ?disabled=${off} @click=${() => place(itemInit(item))}>${item.name}${priceTag(item)}</button>
         ${badges(item)}
-        ${item.hidden ? html`<span class="objlib-hidden-mark">скрыт</span>` : nothing}
-        <button class="icon-btn small gm-more" type="button" aria-label="Ещё" aria-expanded=${opened ? 'true' : 'false'} @click=${() => {
+        ${item.hidden ? html`<span class="objlib-hidden-mark">${t('скрыт')}</span>` : nothing}
+        <button class="icon-btn small gm-more" type="button" aria-label=${t('Ещё')} aria-expanded=${opened ? 'true' : 'false'} @click=${() => {
           menu = opened ? null : item.id;
           view.refresh();
         }}>⋯</button>
       </div>
       ${opened ? html`<div class="gm-menu">
-        ${twoStep('Удалить из библиотеки', 'Удалить?', () => void remove(item), { cls: 'gm-danger', disabled: off })}
+        ${twoStep(t('Удалить из библиотеки'), t('Удалить?'), () => void remove(item), { cls: 'gm-danger', disabled: off })}
       </div>` : nothing}
     </li>`;
   };
 
   const list = (off: boolean): Tpl => {
     if (items === null) return nothing;
-    if (items.length === 0 && issues.length === 0) return html`<p class="gm-empty">В папке campaign/library пока нет файлов</p>`;
+    if (items.length === 0 && issues.length === 0) return html`<p class="gm-empty">${t('В папке campaign/library пока нет файлов')}</p>`;
     const q = fold(query.trim());
     const mine = o.only ? items.filter(o.only) : items;
     const shown = q === '' ? mine : mine.filter((i) => fold(i.name).includes(q) || fold(i.group).includes(q));
@@ -274,22 +275,22 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
   };
 
   const modelPanel = (off: boolean): Tpl => html`<div class="objlib-form objlib-model">
-    <div class="gm-block-title">Загруженные модели</div>
+    <div class="gm-block-title">${t('Загруженные модели')}</div>
     ${models === null ? nothing : models.length === 0
-      ? html`<p class="gm-empty">Загруженных моделей нет. Положите файл .glb в папку campaign/inbox</p>`
+      ? html`<p class="gm-empty">${t('Загруженных моделей нет. Положите файл .glb в папку campaign/inbox')}</p>`
       : html`<ul class="objlib-models">${repeat(models, (a) => a.id, (a) => html`<li>
           <button class="btn objlib-place" type="button" ?disabled=${off} @click=${() => placeModel(a)}>${a.name}</button></li>`)}</ul>`}
     <div class="objlib-form-row">
-      <label class="gm-field"><span>Высота, м</span>
+      <label class="gm-field"><span>${t('Высота, м')}</span>
         <input class="inp num" name="qm-height" type="text" inputmode="decimal" autocomplete="off" placeholder="1,8"
           aria-invalid=${badHeight ? 'true' : 'false'} ?disabled=${off}></label>
-      <label class="btn objlib-upload">Загрузить файл…
+      <label class="btn objlib-upload">${t('Загрузить файл…')}
         <input type="file" accept=".glb,model/gltf-binary" hidden ?disabled=${off || !store.canUpload('model')} @change=${(e: Event) => void upload(e)}></label>
     </div>
   </div>`;
 
   const forms = (off: boolean): Tpl => html`<div class="objlib-forms">
-    ${!formOn('picture') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'picture' ? 'true' : 'false'} @click=${() => toggle('picture')}>Картинка</button>`}
+    ${!formOn('picture') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'picture' ? 'true' : 'false'} @click=${() => toggle('picture')}>${t('Картинка')}</button>`}
     ${open === 'picture' ? quickPictureForm({
       table,
       file: pic?.file.name ?? null, bad: badPicture, error: pictureError, sending: sendingPicture, off,
@@ -301,7 +302,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       },
       submit: (f) => void submitPicture(f),
     }) : nothing}
-    ${!formOn('object') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'object' ? 'true' : 'false'} @click=${() => toggle('object')}>Быстрый объект</button>`}
+    ${!formOn('object') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'object' ? 'true' : 'false'} @click=${() => toggle('object')}>${t('Быстрый объект')}</button>`}
     ${open === 'object' ? quickObjectForm({
       form, bad: badObject, off,
       setForm: (f) => {
@@ -311,7 +312,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       },
       submit: submitObject,
     }) : nothing}
-    ${!formOn('zone') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'zone' ? 'true' : 'false'} @click=${() => toggle('zone')}>Быстрая зона</button>`}
+    ${!formOn('zone') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'zone' ? 'true' : 'false'} @click=${() => toggle('zone')}>${t('Быстрая зона')}</button>`}
     ${open === 'zone' ? quickZoneForm({
       shape, bad: badZone, off,
       setShape: (s) => {
@@ -321,7 +322,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       },
       submit: submitZone,
     }) : nothing}
-    ${!formOn('model') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'model' ? 'true' : 'false'} @click=${() => toggle('model')}>Модель…</button>`}
+    ${!formOn('model') ? nothing : html`<button class="btn objlib-toggle" type="button" aria-expanded=${open === 'model' ? 'true' : 'false'} @click=${() => toggle('model')}>${t('Модель…')}</button>`}
     ${open === 'model' ? modelPanel(off) : nothing}
   </div>`;
 
@@ -330,14 +331,14 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
     if (menu && !items?.some((i) => i.id === menu)) menu = null;
     return html`<div class="objlib">
       <div class="objlib-head">
-        <input class="inp objlib-search" type="search" autocomplete="off" placeholder="Найти в библиотеке" aria-label="Найти в библиотеке"
+        <input class="inp objlib-search" type="search" autocomplete="off" placeholder=${t('Найти в библиотеке')} aria-label=${t('Найти в библиотеке')}
           .value=${query} @input=${(e: Event) => {
             query = (e.target as HTMLInputElement).value;
             view.refresh();
           }}>
-        <button class="btn" type="button" ?disabled=${off || loading} @click=${() => void load()}>Обновить</button>
-        <label class="gm-check objlib-hidden" title="Игроки не увидят новые объекты, пока вы их не покажете">
-          <input type="checkbox" .checked=${objectsHidden()} @change=${(e: Event) => setObjectsHidden((e.target as HTMLInputElement).checked)}>Скрытно</label>
+        <button class="btn" type="button" ?disabled=${off || loading} @click=${() => void load()}>${t('Обновить')}</button>
+        <label class="gm-check objlib-hidden" title=${t('Игроки не увидят новые объекты, пока вы их не покажете')}>
+          <input type="checkbox" .checked=${objectsHidden()} @change=${(e: Event) => setObjectsHidden((e.target as HTMLInputElement).checked)}>${t('Скрытно')}</label>
       </div>
       ${forms(off)}
       ${list(off)}

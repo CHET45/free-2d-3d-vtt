@@ -578,7 +578,7 @@ test('no phrase of GM_OBJECT_PHRASES occurs in a .ts file under engine/table, en
   };
   for (const dir of ['engine/table', 'engine/net', 'engine/fx', 'shared']) walk(join(root, dir));
   assert.ok(files.length > 50);
-  assert.equal(GM_OBJECT_PHRASES.length, 19);
+  assert.equal(GM_OBJECT_PHRASES.length, 18);
   const found = files.flatMap((f) => {
     const source = readFileSync(f, 'utf8');
     return GM_OBJECT_PHRASES.filter((p) => source.includes(p)).map((p) => `${f}: ${p}`);

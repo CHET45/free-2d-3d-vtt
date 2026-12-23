@@ -36,6 +36,7 @@ import { setPortable, traitsOf } from './control-gm.ts';
 import type { HandHow } from './hand.ts';
 import { addable, cardsOf, GM_TRAIT_CARDS, hasPart, removable } from './traits/index.ts';
 import type { GmTraitCard } from './traits/index.ts';
+import { decimal, t } from '../../../shared/i18n.ts';
 
 /** Degrees a press of Q or E turns, with Shift. */
 const TURN_DEG = 45;
@@ -43,7 +44,7 @@ const TURN_FINE_DEG = 15;
 const SCALE_STEP = 0.1;
 const LIFT_STEP = 0.1;
 /** The group a thing saved from the scene goes under in the library. */
-const SAVED_GROUP = 'Со сцены';
+const SAVED_GROUP = t('Со сцены');
 const DEG = Math.PI / 180;
 
 /** What the tab and the card keep open. */
@@ -166,22 +167,22 @@ const displaced = (s: Subject): boolean => s.p[0] !== 0 || s.p[1] !== 0 || s.p[2
 function addCap(table: Table, items: readonly ObjectInit[]): string {
   const all = table.store.objects();
   const zones = all.filter((o) => o.body.kind === 'zone').length + items.filter((i) => i.body.kind === 'zone').length;
-  if (items.some((i) => i.body.kind === 'zone') && zones > LIMITS.zones) return `Предел зон на сцене: ${LIMITS.zones}`;
+  if (items.some((i) => i.body.kind === 'zone') && zones > LIMITS.zones) return t`Предел зон на сцене: ${LIMITS.zones}`;
   const model = (b: ObjectBody) => b.kind === 'shape' && b.shape.kind === 'model';
   const models = all.filter((o) => model(o.body)).length + items.filter((i) => model(i.body)).length;
-  if (items.some((i) => model(i.body)) && models > LIMITS.objectModels) return `Предел моделей на сцене: ${LIMITS.objectModels}`;
-  return `Предел объектов на сцене: ${LIMITS.objects}`;
+  if (items.some((i) => model(i.body)) && models > LIMITS.objectModels) return t`Предел моделей на сцене: ${LIMITS.objectModels}`;
+  return t`Предел объектов на сцене: ${LIMITS.objects}`;
 }
 
 /** A refusal of `object:set` or `object:lib` in words. */
 export function refusalText(table: Table, res: Fail, op?: ObjectOp | { kind: 'lib-save' }): string {
-  if (res.code === 'not-found') return 'Этого объекта уже нет';
+  if (res.code === 'not-found') return t('Этого объекта уже нет');
   if (res.code === 'limit' && op) {
     if (op.kind === 'add') return addCap(table, op.items);
-    if (op.kind === 'lib-save') return `В библиотеке нет места: предел ${LIMITS.library}`;
-    return 'Состояние сцены слишком велико: уберите обломки или почините часть разрушенного';
+    if (op.kind === 'lib-save') return t`В библиотеке нет места: предел ${LIMITS.library}`;
+    return t('Состояние сцены слишком велико: уберите обломки или почините часть разрушенного');
   }
-  return `Не получилось: ${errorText(res)}`;
+  return t`Не получилось: ${errorText(res)}`;
 }
 
 /** One request; a refusal is told as a toast. */
@@ -230,7 +231,7 @@ export function breakObject(ctx: ObjectsCtx, id: Id, hp?: number): Promise<void>
       ctx.table.toast(refusalText(ctx.table, res, { kind: 'break', id: rid, wreck: { colors: [], pieces: [] } }));
       return;
     }
-    ctx.table.toast(`Разрушено: ${nameOf(ctx, rid, rid)} · Ctrl+Z — отменить`);
+    ctx.table.toast(t`Разрушено: ${nameOf(ctx, rid, rid)} · Ctrl+Z — отменить`);
   });
 }
 
@@ -360,7 +361,7 @@ export function removeObject(ctx: ObjectsCtx, id: Id): Promise<void> {
   return ctx.run(async () => {
     const s = subjectOf(ctx, id);
     if (!s) return;
-    const told = `Удалено: ${s.name} · Ctrl+Z — вернуть`;
+    const told = t`Удалено: ${s.name} · Ctrl+Z — вернуть`;
     if (builtByScene(s) && !s.orphan) {
       if (s.gone) return;
       const rid = await ctx.ensure(id);
@@ -446,14 +447,14 @@ export function saveToLibrary(ctx: ObjectsCtx, id: Id): Promise<void> {
     if (known.length > 0) item.traits = Object.fromEntries(known);
     const res = await ctx.table.store.objectLib({ kind: 'save', item });
     if (!res.ok) ctx.table.toast(refusalText(ctx.table, res, { kind: 'lib-save' }));
-    else ctx.table.toast(`Сохранено в библиотеке: ${o.name}`);
+    else ctx.table.toast(t`Сохранено в библиотеке: ${o.name}`);
   });
 }
 
 // ── the zone counter ──────────────────────────────────────────────────────────
 
 export function roundsLabel(r: { left: number; of: number } | null): string {
-  return r ? `${r.left} из ${r.of} р.` : '∞';
+  return r ? t`${r.left} из ${r.of} р.` : '∞';
 }
 
 /** What «−» sends; null when it does nothing: it stops at 1, a zone is ended with «Удалить». */
@@ -484,7 +485,7 @@ export function parseDecimal(raw: string, min: number, max: number): number | un
 
 /** Metres and factors as a person reads them: at most two decimals, a decimal comma. */
 export function formatNumber(v: number): string {
-  return String(round(v, 2)).replace('.', ',');
+  return decimal(round(v, 2));
 }
 
 /** A number field of the tab or the card: the undo chords may take it over while it holds no unsent text. */
@@ -526,12 +527,12 @@ export function choice<T extends string>(label: string, value: T, options: Reado
     </select></label>`;
 }
 
-export const ZONE_BODIES: ReadonlyArray<readonly [ZoneLook['body'], string]> = [['flat', 'Пятно'], ['haze', 'Дымка'], ['wall', 'Стена'], ['dome', 'Купол']];
+export const ZONE_BODIES: ReadonlyArray<readonly [ZoneLook['body'], string]> = [['flat', t('Пятно')], ['haze', t('Дымка')], ['wall', t('Стена')], ['dome', t('Купол')]];
 export const PATTERNS: ReadonlyArray<readonly [ZoneLook['pattern'], string]> = [
-  ['plain', 'Ровный'], ['sigil', 'Печать'], ['cracks', 'Трещины'], ['ripples', 'Рябь'], ['grid', 'Сетка'],
-  ['runes', 'Руны'], ['flames', 'Пламя'], ['pool', 'Лужа'], ['hex', 'Соты'], ['veil', 'Пелена'],
+  ['plain', t('Ровный')], ['sigil', t('Печать')], ['cracks', t('Трещины')], ['ripples', t('Рябь')], ['grid', t('Сетка')],
+  ['runes', t('Руны')], ['flames', t('Пламя')], ['pool', t('Лужа')], ['hex', t('Соты')], ['veil', t('Пелена')],
 ];
-const MOTIONS: ReadonlyArray<readonly [ZoneLook['motion'], string]> = [['still', 'Покой'], ['spin', 'Вращение'], ['pulse', 'Пульс'], ['drift', 'Течение']];
+const MOTIONS: ReadonlyArray<readonly [ZoneLook['motion'], string]> = [['still', t('Покой')], ['spin', t('Вращение')], ['pulse', t('Пульс')], ['drift', t('Течение')]];
 export const AURA_DEFAULT: Omit<Aura, 'look'> & { look: Omit<ZoneLook, 'body'> } = {
   r: 1, h: 1, color: '#8a5cd6', look: { pattern: 'plain', fill: 0.35, edge: 0.8, motion: 'still' },
 };
@@ -548,19 +549,19 @@ function bodyFields(s: Subject, send: (body: Extract<ObjectBody, { kind: 'shape'
       send({ ...b, ...(area ? { area } : {}), ...over });
     const a = b.area;
     const out: Tpl[] = [];
-    if (a.shape === 'circle') out.push(numberField('Радиус, м', a.r, metres(SIZE[0], SIZE[1]), (r) => zone({ ...a, r }), { off }));
+    if (a.shape === 'circle') out.push(numberField(t('Радиус, м'), a.r, metres(SIZE[0], SIZE[1]), (r) => zone({ ...a, r }), { off }));
     if (a.shape === 'rect' || a.shape === 'line' || a.shape === 'cone') {
-      out.push(numberField('Длина, м', a.len, metres(SIZE[0], SIZE[1]), (len) => zone({ ...a, len }), { off }));
+      out.push(numberField(t('Длина, м'), a.len, metres(SIZE[0], SIZE[1]), (len) => zone({ ...a, len }), { off }));
     }
-    if (a.shape === 'rect' || a.shape === 'line') out.push(numberField('Ширина, м', a.w, metres(SIZE[0], SIZE[1]), (w) => zone({ ...a, w }), { off }));
+    if (a.shape === 'rect' || a.shape === 'line') out.push(numberField(t('Ширина, м'), a.w, metres(SIZE[0], SIZE[1]), (w) => zone({ ...a, w }), { off }));
     if (a.shape === 'cone') {
-      out.push(numberField('Угол, °', (a.half * 2) / DEG, metres(1, 179), (deg) => zone({ ...a, half: round((deg * DEG) / 2, 4) }), { off }));
+      out.push(numberField(t('Угол, °'), (a.half * 2) / DEG, metres(1, 179), (deg) => zone({ ...a, half: round((deg * DEG) / 2, 4) }), { off }));
     }
-    out.push(numberField('Высота, м', b.h, metres(LIMITS.zoneHeight[0], LIMITS.zoneHeight[1]), (h) => zone(null, { h }), { off }));
-    out.push(choice('Вид', b.look.body, ZONE_BODIES, (v) => zone(null, { look: { ...b.look, body: v } }), off));
-    out.push(choice('Узор', b.look.pattern, PATTERNS, (v) => zone(null, { look: { ...b.look, pattern: v } }), off));
-    out.push(choice('Движение', b.look.motion, MOTIONS, (v) => zone(null, { look: { ...b.look, motion: v } }), off));
-    out.push(html`<label class="gm-field og-field"><span>Цвет</span><input class="og-color" type="color" .value=${b.color} ?disabled=${off}
+    out.push(numberField(t('Высота, м'), b.h, metres(LIMITS.zoneHeight[0], LIMITS.zoneHeight[1]), (h) => zone(null, { h }), { off }));
+    out.push(choice(t('Вид'), b.look.body, ZONE_BODIES, (v) => zone(null, { look: { ...b.look, body: v } }), off));
+    out.push(choice(t('Узор'), b.look.pattern, PATTERNS, (v) => zone(null, { look: { ...b.look, pattern: v } }), off));
+    out.push(choice(t('Движение'), b.look.motion, MOTIONS, (v) => zone(null, { look: { ...b.look, motion: v } }), off));
+    out.push(html`<label class="gm-field og-field"><span>${t('Цвет')}</span><input class="og-color" type="color" .value=${b.color} ?disabled=${off}
       @change=${(e: Event) => zone(null, { color: (e.target as HTMLInputElement).value.toLowerCase() })}></label>`);
     return out;
   }
@@ -578,23 +579,23 @@ function bodyFields(s: Subject, send: (body: Extract<ObjectBody, { kind: 'shape'
         one({ ...part, size: next });
       };
       return [
-        numberField('Ширина, м', part.size[0], range, (v) => size(0, v), { off }),
-        numberField('Высота, м', part.size[1], range, (v) => size(1, v), { off }),
-        numberField('Глубина, м', part.size[2], range, (v) => size(2, v), { off }),
+        numberField(t('Ширина, м'), part.size[0], range, (v) => size(0, v), { off }),
+        numberField(t('Высота, м'), part.size[1], range, (v) => size(1, v), { off }),
+        numberField(t('Глубина, м'), part.size[2], range, (v) => size(2, v), { off }),
       ];
     }
     if (part.kind === 'cyl') {
       return [
-        numberField('Радиус, м', part.r, range, (r) => one({ ...part, r }), { off }),
-        numberField('Высота, м', part.h, range, (h) => one({ ...part, h }), { off }),
+        numberField(t('Радиус, м'), part.r, range, (r) => one({ ...part, r }), { off }),
+        numberField(t('Высота, м'), part.h, range, (h) => one({ ...part, h }), { off }),
       ];
     }
-    return [numberField('Радиус, м', part.r, range, (r) => one({ ...part, r }), { off })];
+    return [numberField(t('Радиус, м'), part.r, range, (r) => one({ ...part, r }), { off })];
   }
   if (sh.kind === 'tube') {
-    return [numberField('Толщина, см', sh.r * 200, metres(1, 400), (cm) => shape({ ...sh, r: round(cm / 200, 4) }), { off })];
+    return [numberField(t('Толщина, см'), sh.r * 200, metres(1, 400), (cm) => shape({ ...sh, r: round(cm / 200, 4) }), { off })];
   }
-  if (sh.kind === 'prism') return [numberField('Высота, м', sh.h, range, (h) => shape({ ...sh, h }), { off })];
+  if (sh.kind === 'prism') return [numberField(t('Высота, м'), sh.h, range, (h) => shape({ ...sh, h }), { off })];
   return [];
 }
 
@@ -614,7 +615,7 @@ function traitPart(ctx: ObjectsCtx, s: Subject, card: GmTraitCard, off: boolean)
     ${open ? html`<div class="og-section-body">
       ${card.form ? card.form(ctx, s, off) : nothing}
       ${removable(ctx, s, card) ? html`<button class="btn small og-section-remove" type="button" ?disabled=${off}
-        @click=${() => card.remove?.(ctx, s)}>Убрать поведение</button>` : nothing}
+        @click=${() => card.remove?.(ctx, s)}>${t('Убрать поведение')}</button>` : nothing}
     </div>` : nothing}
   </section>`;
 }
@@ -627,22 +628,22 @@ function sheetFields(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
   const move = !fixed(s);
   const deg = (r: number) => r / DEG;
   return html`<div class="og-sheet">
-    ${textField('Название', s.name, LIMITS.objName, (name) => patch({ name }), { off, required: true })}
-    ${textField('Что видят игроки', s.note, LIMITS.objNote, (note) => patch({ note }), { off, area: 4 })}
-    ${textField('Заметки ведущего', s.gmNotes, LIMITS.notes, (gmNotes) => patch({ gmNotes }), { off, area: 8 })}
+    ${textField(t('Название'), s.name, LIMITS.objName, (name) => patch({ name }), { off, required: true })}
+    ${textField(t('Что видят игроки'), s.note, LIMITS.objNote, (note) => patch({ note }), { off, area: 4 })}
+    ${textField(t('Заметки ведущего'), s.gmNotes, LIMITS.notes, (gmNotes) => patch({ gmNotes }), { off, area: 8 })}
     <div class="og-grid">
       ${move ? html`
-        ${numberField('X, м', s.p[0], metres(-1e4, 1e4), (x) => { const p = latest().p; patch({ p: [x, p[1], p[2]] }, true); }, { off, name: 'x' })}
-        ${numberField('Y (высота), м', s.p[1], metres(-1e3, 1e3), (y) => { const p = latest().p; patch({ p: [p[0], y, p[2]] }, true); }, { off, name: 'y' })}
-        ${numberField('Z, м', s.p[2], metres(-1e4, 1e4), (z) => { const p = latest().p; patch({ p: [p[0], p[1], z] }, true); }, { off, name: 'z' })}
-        ${numberField('Размер ×', s.s, metres(LIMITS.objScale[0], LIMITS.objScale[1]), (v) => patch({ s: v }, true), { off, name: 's' })}
-        ${numberField('Поворот, °', deg(s.ry), metres(-360, 360), (d) => patch({ ry: round(wrap(d * DEG), 4) }, true), { off, name: 'ry' })}
+        ${numberField(t('X, м'), s.p[0], metres(-1e4, 1e4), (x) => { const p = latest().p; patch({ p: [x, p[1], p[2]] }, true); }, { off, name: 'x' })}
+        ${numberField(t('Y (высота), м'), s.p[1], metres(-1e3, 1e3), (y) => { const p = latest().p; patch({ p: [p[0], y, p[2]] }, true); }, { off, name: 'y' })}
+        ${numberField(t('Z, м'), s.p[2], metres(-1e4, 1e4), (z) => { const p = latest().p; patch({ p: [p[0], p[1], z] }, true); }, { off, name: 'z' })}
+        ${numberField(t('Размер ×'), s.s, metres(LIMITS.objScale[0], LIMITS.objScale[1]), (v) => patch({ s: v }, true), { off, name: 's' })}
+        ${numberField(t('Поворот, °'), deg(s.ry), metres(-360, 360), (d) => patch({ ry: round(wrap(d * DEG), 4) }, true), { off, name: 'ry' })}
       ` : nothing}
       ${bodyFields(s, (body) => patch({ body }), off)}
     </div>
     <div class="og-checks">
-      ${checkBox('Преграда', s.solid, (solid) => patch({ solid }), off)}
-      ${checkBox('По нему ходят', s.walk, (walk) => patch({ walk }), off)}
+      ${checkBox(t('Преграда'), s.solid, (solid) => patch({ solid }), off)}
+      ${checkBox(t('По нему ходят'), s.walk, (walk) => patch({ walk }), off)}
     </div>
     ${cardsOf(ctx, s).filter((c) => hasPart(ctx, s, c)).map((c) => traitPart(ctx, s, c, off))}
   </div>`;
@@ -668,7 +669,7 @@ export function heldThing(ctx: ObjectsCtx, id: Id): boolean {
 const breakable = (s: Subject): boolean => !s.destroyed && !s.orphan && !s.gone && s.body.kind !== 'zone';
 /** A thing that may be given, put down or thrown (handRow). */
 export const handy = (s: Subject): boolean => (s.kind === 'placed' || s.kind === 'thing') && !s.destroyed && !s.gone && !s.orphan;
-const ADD = 'Добавить поведение';
+const ADD = t('Добавить поведение');
 
 /** The GM's aim of the hand for a thing, adopting an untouched piece first. */
 export function aimHand(ctx: ObjectsCtx, id: Id, how: HandHow): void {
@@ -682,44 +683,44 @@ export function aimHand(ctx: ObjectsCtx, id: Id, how: HandHow): void {
 export function menuItems(ctx: ObjectsCtx, s: Subject, where: 'row' | 'card'): MenuItem[] {
   const id = s.id;
   const items: MenuItem[] = [];
-  if (s.orphan) return [{ label: 'Удалить запись', danger: true, run: () => void removeObject(ctx, id) }];
+  if (s.orphan) return [{ label: t('Удалить запись'), danger: true, run: () => void removeObject(ctx, id) }];
   if (where === 'row') {
-    items.push({ label: 'Настроить', run: () => {
+    items.push({ label: t('Настроить'), run: () => {
       ctx.layer.select(id);
       ctx.ui.sheet = id;
       ctx.refresh();
     } });
   }
   const free = s.body.kind === 'shape' || s.body.kind === 'zone';
-  if (free) items.push({ label: 'Копия', run: () => void copyObject(ctx, id) });
-  if (free) items.push({ label: 'В библиотеку', run: () => void saveToLibrary(ctx, id) });
-  if (s.stored) items.push({ label: 'Восстановить', run: () => void restoreObject(ctx, id) });
-  if (s.destroyed && wreckPieces(ctx, id) > 0) items.push({ label: 'Убрать обломки', run: () => void sweepObject(ctx, id) });
+  if (free) items.push({ label: t('Копия'), run: () => void copyObject(ctx, id) });
+  if (free) items.push({ label: t('В библиотеку'), run: () => void saveToLibrary(ctx, id) });
+  if (s.stored) items.push({ label: t('Восстановить'), run: () => void restoreObject(ctx, id) });
+  if (s.destroyed && wreckPieces(ctx, id) > 0) items.push({ label: t('Убрать обломки'), run: () => void sweepObject(ctx, id) });
   if (builtByScene(s) && s.stored && displaced(s)) {
-    items.push({ label: 'Вернуть на место', run: () => void patchObject(ctx, id, { p: [0, 0, 0], ry: 0, s: 1 }, { settle: true }) });
+    items.push({ label: t('Вернуть на место'), run: () => void patchObject(ctx, id, { p: [0, 0, 0], ry: 0, s: 1 }, { settle: true }) });
   }
   // what the card leaves off for a thing it does not fit
-  if (s.hpMax <= 0 && breakable(s)) items.push({ label: 'Разрушить', run: () => void breakObject(ctx, id) });
+  if (s.hpMax <= 0 && breakable(s)) items.push({ label: t('Разрушить'), run: () => void breakObject(ctx, id) });
   if (handy(s) && !heldThing(ctx, id)) {
     items.push(
-      { label: 'Отдать', run: () => aimHand(ctx, id, 'give') },
-      { label: 'Положить', run: () => aimHand(ctx, id, 'place') },
-      { label: 'Бросить', run: () => aimHand(ctx, id, 'throw') },
+      { label: t('Отдать'), run: () => aimHand(ctx, id, 'give') },
+      { label: t('Положить'), run: () => aimHand(ctx, id, 'place') },
+      { label: t('Бросить'), run: () => aimHand(ctx, id, 'throw') },
     );
   }
   // «Добавить поведение»: the behaviours of the registry the object lacks and may get (traits/index.ts)
   for (const { card, run } of addable(ctx, s)) items.push({ label: card.title, group: ADD, run });
   // the old ways to take one off stay here beside «Убрать поведение» of «Настроить»
-  if (traitsOf(ctx.table, id)?.portable != null) items.push({ label: 'Не переносной', run: () => void setPortable(ctx, id, false) });
+  if (traitsOf(ctx.table, id)?.portable != null) items.push({ label: t('Не переносной'), run: () => void setPortable(ctx, id, false) });
   if (s.body.kind === 'shape' && s.stored) {
     const m = mechOf(ctx, id);
-    if (m !== null && m.kind !== 'states') items.push({ label: m.kind === 'lever' ? 'Убрать рычаг' : 'Убрать дверь', run: () => void patchObject(ctx, id, MECH_OFF) });
+    if (m !== null && m.kind !== 'states') items.push({ label: m.kind === 'lever' ? t('Убрать рычаг') : t('Убрать дверь'), run: () => void patchObject(ctx, id, MECH_OFF) });
   }
   if (builtByScene(s)) {
-    if (s.gone) items.push({ label: 'Вернуть на сцену', run: () => void patchObject(ctx, id, { gone: false }) });
-    else items.push({ label: 'Убрать со сцены', danger: true, run: () => void removeObject(ctx, id) });
+    if (s.gone) items.push({ label: t('Вернуть на сцену'), run: () => void patchObject(ctx, id, { gone: false }) });
+    else items.push({ label: t('Убрать со сцены'), danger: true, run: () => void removeObject(ctx, id) });
   } else {
-    items.push({ label: 'Удалить', danger: true, run: () => void removeObject(ctx, id) });
+    items.push({ label: t('Удалить'), danger: true, run: () => void removeObject(ctx, id) });
   }
   return items;
 }
@@ -742,7 +743,7 @@ export function isMenuOpen(ctx: ObjectsCtx, id: Id, where: 'row' | 'card'): bool
 
 export function moreButton(ctx: ObjectsCtx, id: Id, where: 'row' | 'card'): Tpl {
   const open = isMenuOpen(ctx, id, where);
-  return html`<button class="icon-btn small og-more" type="button" title="Ещё" aria-label="Ещё" aria-haspopup="menu" aria-expanded=${open ? 'true' : 'false'}
+  return html`<button class="icon-btn small og-more" type="button" title=${t('Ещё')} aria-label=${t('Ещё')} aria-haspopup="menu" aria-expanded=${open ? 'true' : 'false'}
     @click=${() => {
       ctx.ui.menu = open ? null : { id, where, fresh: true };
       ctx.refresh();
@@ -784,7 +785,7 @@ export function objectMenu(ctx: ObjectsCtx, s: Subject, where: 'row' | 'card', o
 export function hpInput(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
   const id = s.id;
   return html`<input class="inp num og-hp-input" type="text" inputmode="numeric" data-scene-undo data-hp=${id}
-    aria-label=${`Хиты: ${s.name}`} title="Хиты: число, +5 или −5" ?disabled=${off}
+    aria-label=${t`Хиты: ${s.name}`} title=${t('Хиты: число, +5 или −5')} ?disabled=${off}
     ${field<number>({
       value: s.hp,
       // the maximum of this moment, not of the render: another screen may have changed it since
@@ -796,13 +797,13 @@ export function hpInput(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
 
 export function eyeButton(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
   if (s.kind === 'floor') return nothing;
-  const label = s.hidden ? 'Показать игрокам' : 'Скрыть от игроков';
+  const label = s.hidden ? t('Показать игрокам') : t('Скрыть от игроков');
   return html`<button class=${classMap({ 'icon-btn': true, small: true, 'gm-eye': true, off: s.hidden })} type="button" title=${label} aria-label=${label}
     aria-pressed=${s.hidden ? 'true' : 'false'} ?disabled=${off} @click=${() => void toggleHidden(ctx, s.id)}>👁</button>`;
 }
 
-const FIGURES: readonly [string, string, string] = ['фигурка', 'фигурки', 'фигурок'];
-const THINGS: readonly [string, string, string] = ['предмет', 'предмета', 'предметов'];
+const figures = (n: number): string => plural(n, [t`${n} фигурка`, t`${n} фигурки`, t`${n} фигурок`]);
+const things = (n: number): string => plural(n, [t`${n} предмет`, t`${n} предмета`, t`${n} предметов`]);
 
 /**
  * The row of carrying: how many figurines stand on its top now (requirement 2), how many things it carries, and what
@@ -823,16 +824,16 @@ function carryRow(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
   for (const x of store.objects()) if (x.view !== 'absent' && x.carrier?.kind === 'object' && x.carrier.id === s.id) holds++;
   const c = view?.carrier;
   const by = c === undefined ? null : c.kind === 'object'
-    ? `на «${store.object(c.id)?.view === 'gm' ? (store.object(c.id) as ObjectGm).name : c.id}»`
-    : `в руке: ${(() => { const t = store.token(c.id); return t ? t.label ?? store.charOf(c.id)?.name ?? 'фигурка' : 'фигурка'; })()}`;
+    ? t`на «${store.object(c.id)?.view === 'gm' ? (store.object(c.id) as ObjectGm).name : c.id}»`
+    : t`в руке: ${(() => { const tok = store.token(c.id); return tok ? tok.label ?? store.charOf(c.id)?.name ?? t('фигурка') : t('фигурка'); })()}`;
   if (!s.walk && holds === 0 && by === null) return nothing;
   const hiddenWith = c !== undefined && carriersHidden(table, c);
   return html`<div class="og-carry" data-standing=${standing} data-holds=${holds}>
-    ${s.walk ? html`<span class="og-standing">На опоре: ${standing === 0 ? 'никого' : `${standing} ${plural(standing, FIGURES)}`}</span>` : nothing}
-    ${holds > 0 ? html`<span class="og-holds">Несёт: ${holds} ${plural(holds, THINGS)}</span>` : nothing}
+    ${s.walk ? html`<span class="og-standing">${t`На опоре: ${standing === 0 ? t('никого') : figures(standing)}`}</span>` : nothing}
+    ${holds > 0 ? html`<span class="og-holds">${t`Несёт: ${things(holds)}`}</span>` : nothing}
     ${by !== null ? html`<span class="og-carried">${by}</span>
-      <button class="btn small og-set-down" type="button" ?disabled=${off} @click=${() => void send(ctx, { kind: 'carry', id: s.id, by: null })}>Снять</button>` : nothing}
-    ${hiddenWith ? html`<span class="og-hidden-with">скрыт от игроков вместе с носителем</span>` : nothing}
+      <button class="btn small og-set-down" type="button" ?disabled=${off} @click=${() => void send(ctx, { kind: 'carry', id: s.id, by: null })}>${t('Снять')}</button>` : nothing}
+    ${hiddenWith ? html`<span class="og-hidden-with">${t('скрыт от игроков вместе с носителем')}</span>` : nothing}
   </div>`;
 }
 
@@ -896,22 +897,22 @@ export function objectBlock(ctx: ObjectsCtx, id: Id): Tpl {
   const cards = GM_TRAIT_CARDS.filter((c) => c.row !== undefined && c.has(ctx, s));
   return html`<div class="gm-block og-block" data-object=${id}>
     ${hints.length > 0
-      ? html`<div class="og-hints" title="Подсказка ведущему: игроки её не видят">
-          <span class="og-hints-label">Ведущему</span>${hints.map((t) => noteView(t, 'og-hint'))}</div>`
+      ? html`<div class="og-hints" title=${t('Подсказка ведущему: игроки её не видят')}>
+          <span class="og-hints-label">${t('Ведущему')}</span>${hints.map((t) => noteView(t, 'og-hint'))}</div>`
       : nothing}
     ${traitRows(ctx, s, off, cards.filter((c) => c.order < ABOVE))}
     <div class="og-actions">
       ${s.destroyed
-        ? html`<button class="btn og-mend" type="button" ?disabled=${off} @click=${() => void mendObject(ctx, id)}>Починить</button>`
+        ? html`<button class="btn og-mend" type="button" ?disabled=${off} @click=${() => void mendObject(ctx, id)}>${t('Починить')}</button>`
         : s.hpMax > 0
-          ? html`<button class="btn og-break" type="button" ?disabled=${off || s.orphan || s.gone} @click=${() => void breakObject(ctx, id)}>Разрушить</button>`
+          ? html`<button class="btn og-break" type="button" ?disabled=${off || s.orphan || s.gone} @click=${() => void breakObject(ctx, id)}>${t('Разрушить')}</button>`
           : nothing}
       ${eyeButton(ctx, s, off)}
       <button class="btn og-sheet-btn" type="button" aria-expanded=${sheetOpen ? 'true' : 'false'} @click=${() => {
         ctx.ui.sheet = sheetOpen ? null : id;
         if (sheetOpen) ctx.ui.adding = null;
         ctx.refresh();
-      }}>Настроить</button>
+      }}>${t('Настроить')}</button>
       ${moreButton(ctx, id, 'card')}
     </div>
     ${traitRows(ctx, s, off, cards.filter((c) => c.order >= ABOVE && c.order < CARRY_BEFORE))}

@@ -7,11 +7,12 @@ import { html } from 'lit-html';
 import type { Table } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { queueButton, sendTurn } from './turn-queue.ts';
+import { t } from '../../../shared/i18n.ts';
 
-const NEXT_TITLE = 'Следующий раунд: длительные эффекты, состояния и зоны отсчитывают один раунд, истёкшие снимаются';
-const BACK_TITLE = 'Назад на раунд: счётчик и длительности вернутся, истёкшие в этом раунде эффекты появятся снова';
-const PASS_TITLE = 'Следующий ход: после последнего в списке начинается новый раунд, и всё, что длится, отсчитывает его';
-const UNPASS_TITLE = 'Назад на ход: с первого в списке — к последнему ходу прошлого раунда, длительности вернутся';
+const NEXT_TITLE = t('Следующий раунд: длительные эффекты, состояния и зоны отсчитывают один раунд, истёкшие снимаются');
+const BACK_TITLE = t('Назад на раунд: счётчик и длительности вернутся, истёкшие в этом раунде эффекты появятся снова');
+const PASS_TITLE = t('Следующий ход: после последнего в списке начинается новый раунд, и всё, что длится, отсчитывает его');
+const UNPASS_TITLE = t('Назад на ход: с первого в списке — к последнему ходу прошлого раунда, длительности вернутся');
 
 /** The GM's buttons for the bar. */
 export function turnActions(table: Table): () => Tpl {
@@ -28,13 +29,13 @@ export function turnActions(table: Table): () => Tpl {
     const queue = turn?.queue;
     const off = store.phase() !== 'ready';
     if (queue !== undefined) {
-      return html`<button class="sh-ib turn-back" type="button" title=${UNPASS_TITLE} aria-label="Назад на ход" ?disabled=${off || (round <= 1 && queue.at === null)}
+      return html`<button class="sh-ib turn-back" type="button" title=${UNPASS_TITLE} aria-label=${t('Назад на ход')} ?disabled=${off || (round <= 1 && queue.at === null)}
         @click=${() => send('back')}>‹</button>
-      <button class="sh-btn pri turn-pass" type="button" title=${PASS_TITLE} ?disabled=${off || queue.list.length === 0} @click=${() => send('pass')}>${queue.at === null ? 'Начать' : 'Следующий ход'}</button>
+      <button class="sh-btn pri turn-pass" type="button" title=${PASS_TITLE} ?disabled=${off || queue.list.length === 0} @click=${() => send('pass')}>${queue.at === null ? t('Начать') : t('Следующий ход')}</button>
       ${queueButton(table)}`;
     }
-    return html`<button class="sh-ib turn-back" type="button" title=${BACK_TITLE} aria-label="Назад на раунд" ?disabled=${off || round <= 1}
+    return html`<button class="sh-ib turn-back" type="button" title=${BACK_TITLE} aria-label=${t('Назад на раунд')} ?disabled=${off || round <= 1}
         @click=${() => send('back')}>‹</button>
-      <button class="sh-btn pri turn-next-round" type="button" title=${NEXT_TITLE} ?disabled=${off} @click=${() => send('next')}>Следующий раунд</button>`;
+      <button class="sh-btn pri turn-next-round" type="button" title=${NEXT_TITLE} ?disabled=${off} @click=${() => send('next')}>${t('Следующий раунд')}</button>`;
   };
 }

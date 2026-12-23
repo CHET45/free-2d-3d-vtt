@@ -3,6 +3,7 @@
 // a rail of 118 px in the approved order (mockup `#p-gm`, `.rail`), the section shown beside it, no head above.
 
 import type { Dock } from '../shell/dock.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** 340 px, 480 px; the console ignores it and gives every section its own width of 600 px. */
 export type GmWidth = 'normal' | 'wide' | 'xwide';
@@ -30,7 +31,7 @@ export interface GmShell {
 
 /** The dock tab of the console. */
 export const CONSOLE_ID = 'gm';
-const CONSOLE_LABEL = 'Консоль';
+const CONSOLE_LABEL = t('Консоль');
 const CONSOLE_WIDTH = 600;
 /** Its button in the bottom panel (hud-buttons.ts): the mockup's icon `gm` and key G, after «Журнал». */
 export const CONSOLE_BUTTON = { tab: CONSOLE_ID, label: CONSOLE_LABEL, key: 'G', icon: 'gm', order: 40 } as const;
@@ -90,7 +91,7 @@ export function createConsole(dock: Dock, _c: { readonly root: unknown }): GmShe
   const tab = dock.addTab({ id: CONSOLE_ID, label: CONSOLE_LABEL, width: CONSOLE_WIDTH, order: 30 });
   tab.body.classList.add('gm-console');
   const rail = el('nav', 'gm-rail');
-  rail.setAttribute('aria-label', 'Разделы');
+  rail.setAttribute('aria-label', t('Разделы'));
   const pages = el('div', 'gm-pages');
   tab.body.append(rail, pages);
 

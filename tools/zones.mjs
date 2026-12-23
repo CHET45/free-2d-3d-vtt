@@ -98,6 +98,7 @@ export const COMMON = [
   'engine/gm/picture-file.ts',
   'engine/gm/uvtt.ts',
   'engine/gm/layouts.ts',
+  'engine/gm/said.ts',
   'engine/gm/scenes-tab.ts',
   'engine/gm/scenes-tab.css',
   'engine/gm/play-session.ts',

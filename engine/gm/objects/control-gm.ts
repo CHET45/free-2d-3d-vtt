@@ -11,6 +11,7 @@ import type { Table } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { patchObject } from './card-gm.ts';
 import type { ObjectsCtx, Subject } from './card-gm.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** The behaviours of the GM's record of `id`; undefined for an untouched piece or a record without any. */
 export function traitsOf(table: Table, id: Id): Traits | undefined {
@@ -33,7 +34,7 @@ export function defaultRights(table: Table, s: Pick<Subject, 'id' | 'body'>): Ob
 
 /** «партия» or the names of the characters, for the card and the chip of a row. */
 export function whoText(table: Table, c: ObjectControl): string {
-  return c.who === 'party' ? 'партия' : c.who.map((id) => table.store.char(id)?.name ?? 'персонаж').join(', ');
+  return c.who === 'party' ? t('партия') : c.who.map((id) => table.store.char(id)?.name ?? t('персонаж')).join(', ');
 }
 
 /** «⋯ → Добавить поведение → Управление игроков»: the party may move it (and use it), the card then tunes it. */
@@ -59,10 +60,10 @@ function candidates(table: Table, c: ObjectControl): Array<{ id: Id; name: strin
  */
 export function controlRow(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
   const { table } = ctx;
-  const t = traitsOf(table, s.id);
-  const c = t?.control;
+  const one = traitsOf(table, s.id);
+  const c = one?.control;
   if (c == null) return nothing;
-  const portable = t?.portable != null;
+  const portable = one?.portable != null;
   const send = (control: ObjectControl | null) => void patchObject(ctx, s.id, { traits: { control } });
   const toggleWho = (id: Id | 'party') => {
     if (id === 'party') return send({ who: 'party', may: c.may });
@@ -76,18 +77,18 @@ export function controlRow(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
   };
   const shown = RIGHTS.filter((r) => (r !== 'carry' || portable || c.may.includes(r)) && (s.body.kind !== 'zone' || r === 'dismiss' || r === 'operate'));
   return html`<div class="og-control" data-who=${c.who === 'party' ? 'party' : c.who.join(' ')}>
-    <span class="og-control-who">Игроки: ${whoText(table, c)}</span>
-    <div class="og-control-to" role="group" aria-label="Кому">
+    <span class="og-control-who">${t`Игроки: ${whoText(table, c)}`}</span>
+    <div class="og-control-to" role="group" aria-label=${t('Кому')}>
       <button class="btn small" type="button" aria-pressed=${c.who === 'party' ? 'true' : 'false'} ?disabled=${off}
-        @click=${() => toggleWho('party')}>Партия</button>
+        @click=${() => toggleWho('party')}>${t('Партия')}</button>
       ${candidates(table, c).map((ch) => html`<button class="btn small" type="button" data-char=${ch.id}
         aria-pressed=${c.who !== 'party' && c.who.includes(ch.id) ? 'true' : 'false'} ?disabled=${off}
         @click=${() => toggleWho(ch.id)}>${ch.name}</button>`)}
     </div>
-    <div class="og-control-may" role="group" aria-label="Что можно">
+    <div class="og-control-may" role="group" aria-label=${t('Что можно')}>
       ${shown.map((r) => html`<label class="gm-check"><input type="checkbox" data-right=${r} .checked=${c.may.includes(r)} ?disabled=${off}
         @change=${() => toggleRight(r)}> ${RIGHT_LABELS[r]}</label>`)}
     </div>
-    <button class="btn small og-control-off" type="button" ?disabled=${off} @click=${() => send(null)}>Забрать</button>
+    <button class="btn small og-control-off" type="button" ?disabled=${off} @click=${() => send(null)}>${t('Забрать')}</button>
   </div>`;
 }

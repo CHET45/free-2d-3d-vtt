@@ -17,6 +17,7 @@ import type { Table } from '../../table/table.ts';
 import { hpStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export interface PartyRow {
   name: string;
@@ -86,7 +87,7 @@ export function partyLines(store: TableStore): PartyLine[] {
   return lines;
 }
 
-const NOTE = 'Игроки действуют свободно: бой идёт по раундам, длительные эффекты считаются кнопкой «Следующий раунд». Броски, лист, линейка и метка доступны всегда.';
+const NOTE = t('Игроки действуют свободно: бой идёт по раундам, длительные эффекты считаются кнопкой «Следующий раунд». Броски, лист, линейка и метка доступны всегда.');
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 const step = (e: MouseEvent): number => (e.shiftKey ? 5 : 1);
 
@@ -104,33 +105,33 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
   };
 
   const who = (l: PartyLine): string => {
-    if (l.owner === null) return 'без игрока';
-    const where = l.online ? 'на связи' : 'не в сети';
-    return l.char === null ? `персонажа нет · ${where}` : `${l.owner} · ${where}`;
+    if (l.owner === null) return t('без игрока');
+    const where = l.online ? t('на связи') : t('не в сети');
+    return l.char === null ? t`персонажа нет · ${where}` : `${l.owner} · ${where}`;
   };
 
   /** The mockup's .mini with its buttons: «−», the bar under «hp / max», «+». */
   const mini = (l: PartyLine, hp: Hp, off: boolean) => {
-    const t = { char: l.char as Id, token: null };
+    const one = { char: l.char as Id, token: null };
     return html`<span class="pt-mini">
-      <button type="button" aria-label=${`Убавить хиты: ${l.name}`} title="−1, с Shift −5" ?disabled=${off} @click=${(e: MouseEvent) => hpStep(table, t, -step(e))}>−</button>
+      <button type="button" aria-label=${t`Убавить хиты: ${l.name}`} title=${t('−1, с Shift −5')} ?disabled=${off} @click=${(e: MouseEvent) => hpStep(table, one, -step(e))}>−</button>
       <i style=${`width:${percent(hpPercent(hp))}`}></i><span>${hp.hp} / ${hp.hpMax}</span>
-      <button type="button" aria-label=${`Прибавить хиты: ${l.name}`} title="+1, с Shift +5" ?disabled=${off} @click=${(e: MouseEvent) => hpStep(table, t, step(e))}>+</button>
+      <button type="button" aria-label=${t`Прибавить хиты: ${l.name}`} title=${t('+1, с Shift +5')} ?disabled=${off} @click=${(e: MouseEvent) => hpStep(table, one, step(e))}>+</button>
     </span>`;
   };
 
   const view = mountView(tab.body, store, ['roster', 'chars', 'tokens', 'settings', 'campaign', 'phase', 'turn'], () => {
     const off = store.phase() !== 'ready';
     const lines = partyLines(store);
-    if (lines.length === 0) return html`<p class="gm-empty">Игроков пока нет: они появятся, когда зайдут по ссылке или получат персонажа</p>`;
+    if (lines.length === 0) return html`<p class="gm-empty">${t('Игроков пока нет: они появятся, когда зайдут по ссылке или получат персонажа')}</p>`;
     const dash = html`<span class="mut">—</span>`;
     const energy = energyOn(store);
     return html`<table class="pt-table">
-      <tr><th>Персонаж</th><th>Хиты</th><th>Защ.</th><th>Воспр.</th>${energy ? html`<th>ПЭ</th>` : nothing}</tr>
+      <tr><th>${t('Персонаж')}</th><th>${t('Хиты')}</th><th>${t('Защ.')}</th><th>${t('Воспр.')}</th>${energy ? html`<th>${t('ПЭ')}</th>` : nothing}</tr>
       ${repeat(lines, (l) => l.char ?? `name:${l.name}`, (l) => html`<tr class="pt-row" data-char=${l.char ?? nothing} data-name=${l.owner ?? nothing}>
         <td>${l.char === null
           ? html`<b class="pt-name">${l.name}</b>`
-          : html`<button class="pt-char" type="button" title=${l.token === null ? 'Открыть лист. Фигурки нет на сцене' : 'Открыть лист и навести камеру'}
+          : html`<button class="pt-char" type="button" title=${l.token === null ? t('Открыть лист. Фигурки нет на сцене') : t('Открыть лист и навести камеру')}
               @click=${() => open(l.char as Id, l.token)}>${l.name}</button>`}<div class="mut pt-who">${who(l)}</div></td>
         <td>${l.hp ? mini(l, l.hp, off) : dash}</td>
         <td>${l.defense ?? dash}</td>

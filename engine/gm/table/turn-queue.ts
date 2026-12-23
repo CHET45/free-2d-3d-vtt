@@ -13,6 +13,7 @@ import { avatar } from '../../table/ui/parts.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { field } from '../../table/ui/field.ts';
 import type { Tpl } from '../../table/ui/view.ts';
+import { decimal, t } from '../../../shared/i18n.ts';
 
 /** «14», «14,5», «-1»; an empty field takes the number away. */
 function initiative(raw: string): number | null | undefined {
@@ -23,53 +24,53 @@ function initiative(raw: string): number | null | undefined {
   return n < LIMITS.initiative[0] || n > LIMITS.initiative[1] ? undefined : n;
 }
 
-const written = (n: number | null): string => (n === null ? '' : String(n).replace('.', ','));
+const written = (n: number | null): string => (n === null ? '' : decimal(n));
 
 export async function sendTurn(table: Table, op: TurnOp): Promise<void> {
   const r = await table.store.turnSet(op);
-  if (!r.ok) table.toast(`Не получилось: ${errorText(r)}`);
+  if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
 }
 
 /** The list behind «Список», as the shell's popover shows it. */
 function queueBox(table: Table): Tpl {
   const { store } = table;
   const queue = store.turn()?.queue;
-  if (!queue) return html`<p class="sh-pop-hint">Порядок ходов выключен.</p>`;
+  if (!queue) return html`<p class="sh-pop-hint">${t('Порядок ходов выключен.')}</p>`;
   const off = store.phase() !== 'ready';
   const send = (op: TurnOp) => () => void sendTurn(table, op);
   const inList = (id: Id): boolean => queue.list.some((s) => s.token === id);
   const selected = store.selection();
   const others = store.tokens().filter((x) => !inList(x.id)).map((x) => x.id);
   const shown = others.filter((id) => store.token(id)?.hidden === false);
-  return html`<div class="gm-queue"><h6>ПОРЯДОК ХОДОВ</h6>
-    ${queue.list.length === 0 ? html`<p class="sh-pop-hint">Пока никого. Добавьте фигурки кнопками ниже или из меню фигурки.</p>` : html`<div class="gm-queue-list">${repeat(queue.list, (s) => s.token, (s) => {
+  return html`<div class="gm-queue"><h6>${t('ПОРЯДОК ХОДОВ')}</h6>
+    ${queue.list.length === 0 ? html`<p class="sh-pop-hint">${t('Пока никого. Добавьте фигурки кнопками ниже или из меню фигурки.')}</p>` : html`<div class="gm-queue-list">${repeat(queue.list, (s) => s.token, (s) => {
       const c = store.charOf(s.token);
       const name = store.nameOf(s.token);
       const now = s.token === queue.at;
       return html`<div class=${`gm-queue-row${now ? ' at' : ''}`}>${c ? avatar(c, 26, table.assetUrl) : nothing}
-        <span class="gm-queue-name" title=${name}>${name}${store.token(s.token)?.hidden ? html` <small>скрыта</small>` : nothing}</span>
-        <input class="inp" type="text" inputmode="decimal" size="4" placeholder="—" aria-label=${`Инициатива: ${name}`} ?disabled=${off}
+        <span class="gm-queue-name" title=${name}>${name}${store.token(s.token)?.hidden ? html` <small>${t('скрыта')}</small>` : nothing}</span>
+        <input class="inp" type="text" inputmode="decimal" size="4" placeholder="—" aria-label=${t`Инициатива: ${name}`} ?disabled=${off}
           ${field<number | null>({ value: s.init ?? null, format: written, parse: initiative, commit: (init) => void sendTurn(table, { kind: 'init', token: s.token, init }) })}>
-        <button type="button" class="sh-btn" aria-pressed=${String(now)} ?disabled=${off || now} title="Отдать ход этой фигурке" @click=${send({ kind: 'at', token: s.token })}>${now ? 'Ходит' : 'Ход'}</button>
-        <button type="button" class="sh-ib" ?disabled=${off} title="Убрать из порядка ходов" aria-label=${`Убрать из порядка: ${name}`} @click=${send({ kind: 'leave', token: s.token })}>${icon('x')}</button></div>`;
+        <button type="button" class="sh-btn" aria-pressed=${String(now)} ?disabled=${off || now} title=${t('Отдать ход этой фигурке')} @click=${send({ kind: 'at', token: s.token })}>${now ? t('Ходит') : t('Ход')}</button>
+        <button type="button" class="sh-ib" ?disabled=${off} title=${t('Убрать из порядка ходов')} aria-label=${t`Убрать из порядка: ${name}`} @click=${send({ kind: 'leave', token: s.token })}>${icon('x')}</button></div>`;
     })}</div>
-    <p class="sh-pop-hint">Больше число — раньше ход. Ничью решает дробь: 14,5 ходит раньше 14. Бросок инициативы из листа попадает сюда сам.</p>`}
+    <p class="sh-pop-hint">${t('Больше число — раньше ход. Ничью решает дробь: 14,5 ходит раньше 14. Бросок инициативы из листа попадает сюда сам.')}</p>`}
     <div class="gm-queue-acts">
-      ${queue.list.some((s) => s.init === undefined) ? html`<button type="button" class="sh-btn" ?disabled=${off} title="1к20 и инициатива из листа — каждому, у кого ещё нет числа" @click=${send({ kind: 'roll' })}>Бросить за остальных</button>` : nothing}
-      ${selected !== null && !inList(selected) ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: [selected] })}>Добавить: ${store.nameOf(selected)}</button>` : nothing}
-      ${shown.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: shown })}>Добавить всех видимых (${shown.length})</button>` : nothing}
-      <button type="button" class="sh-btn" ?disabled=${off} title="Не дожидаясь конца списка" @click=${send({ kind: 'next' })}>Следующий раунд</button>
+      ${queue.list.some((s) => s.init === undefined) ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${t('1к20 и инициатива из листа — каждому, у кого ещё нет числа')} @click=${send({ kind: 'roll' })}>${t('Бросить за остальных')}</button>` : nothing}
+      ${selected !== null && !inList(selected) ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: [selected] })}>${t`Добавить: ${store.nameOf(selected)}`}</button>` : nothing}
+      ${shown.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: shown })}>${t`Добавить всех видимых (${shown.length})`}</button>` : nothing}
+      <button type="button" class="sh-btn" ?disabled=${off} title=${t('Не дожидаясь конца списка')} @click=${send({ kind: 'next' })}>${t('Следующий раунд')}</button>
     </div></div>`;
 }
 
 /** «Список» of the round bar. */
 export function queueButton(table: Table): Tpl {
   const pop = table.ctx.ui.shell.pop;
-  return html`<button type="button" class="sh-btn turn-edit" title="Кто за кем ходит: добавить, убрать, вписать инициативу" @click=${(e: Event) => {
+  return html`<button type="button" class="sh-btn turn-edit" title=${t('Кто за кем ходит: добавить, убрать, вписать инициативу')} @click=${(e: Event) => {
     const at = e.currentTarget as Element;
     if (pop.isOpen(at)) pop.close();
-    else pop.open(at, () => queueBox(table) as ReturnType<typeof html>, { label: 'Порядок ходов', width: 380 });
-  }}>Список</button>`;
+    else pop.open(at, () => queueBox(table) as ReturnType<typeof html>, { label: t('Порядок ходов'), width: 380 });
+  }}>${t('Список')}</button>`;
 }
 
 /** The row of the figurine's menu; nothing while there is no order of turns. */
@@ -80,7 +81,7 @@ export function queueRow(table: Table, id: Id, close: () => void): Tpl {
   return html`<button type="button" class="sh-row" role="menuitem" ?disabled=${table.store.phase() !== 'ready'} @click=${() => {
     close();
     void sendTurn(table, inside ? { kind: 'leave', token: id } : { kind: 'join', tokens: [id] });
-  }}>${icon('figure')}${inside ? 'Убрать из порядка ходов' : 'Добавить в порядок ходов'}</button>`;
+  }}>${icon('figure')}${inside ? t('Убрать из порядка ходов') : t('Добавить в порядок ходов')}</button>`;
 }
 
 export function mountTurnQueue(table: Table): () => void {
@@ -88,7 +89,7 @@ export function mountTurnQueue(table: Table): () => void {
   const on = (): boolean => store.turn()?.queue !== undefined;
   const offs = [
     table.hudButtons.addTool({
-      id: 'turn-queue', label: 'Порядок ходов', icon: 'figure', setting: true, active: on,
+      id: 'turn-queue', label: t('Порядок ходов'), icon: 'figure', setting: true, active: on,
       toggle: () => void sendTurn(table, { kind: 'queue', on: !on() }),
     }),
     // the list open over the page follows the table; `refresh` of the buttons draws only a popover of their own

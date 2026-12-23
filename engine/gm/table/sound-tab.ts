@@ -15,12 +15,14 @@ import { twoStep } from '../../table/ui/parts.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
 import { sizeText } from './storage.ts';
+import { t } from '../../../shared/i18n.ts';
+import { said } from '../said.ts';
 
-const NAME: Record<SoundChannel, string> = { music: 'Музыка', ambient: 'Фон' };
+const NAME: Record<SoundChannel, string> = { music: t('Музыка'), ambient: t('Фон') };
 /** How it stands on the GM's own page; the players' pages are not asked. */
 const STATUS: Partial<Record<SoundStatus, string>> = {
-  muted: 'У вас звук выключен, у игроков играет.', blocked: 'Нажмите в любом месте страницы, и браузер включит звук.',
-  failed: 'Ваш браузер не смог проиграть этот файл.', ended: 'Доиграло до конца.',
+  muted: t('У вас звук выключен, у игроков играет.'), blocked: t('Нажмите в любом месте страницы, и браузер включит звук.'),
+  failed: t('Ваш браузер не смог проиграть этот файл.'), ended: t('Доиграло до конца.'),
 };
 const ACCEPT = '.mp3,.ogg,.oga,.m4a,audio/mpeg,audio/ogg,audio/mp4';
 /** A slider under the hand sends no more often than this. */
@@ -46,12 +48,12 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
 
   async function send(name: 'sound:play' | 'sound:set' | 'sound:stop', body: object): Promise<void> {
     const r = await store.wire.request(name, body);
-    if (!r.ok) table.toast(`Не получилось: ${errorText(r)}`);
+    if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
   }
   async function list(): Promise<void> {
     const r = await store.wire.request<{ items: AssetMeta[] }>('asset:list', {});
     if (r.ok) tracks = r.items.filter((a) => a.kind === 'sound').sort((a, b) => trackName(a.name).localeCompare(trackName(b.name), 'ru', { numeric: true }));
-    else error = `Список не пришёл: ${errorText(r)}`;
+    else error = t`Список не пришёл: ${errorText(r)}`;
     paint();
   }
 
@@ -59,7 +61,7 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
     if (sending) return;
     error = '';
     for (const [i, file] of files.entries()) {
-      sending = files.length > 1 ? `${i + 1} из ${files.length}: ${trackName(file.name)}` : trackName(file.name);
+      sending = files.length > 1 ? t`${i + 1} из ${files.length}: ${trackName(file.name)}` : trackName(file.name);
       paint();
       const r = await table.upload(file, 'sound');
       if (!r.ok) error += `${error && ' '}${trackName(file.name)}: ${r.error}`;
@@ -73,9 +75,9 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
     quiet();
     try {
       const res = await fetch('/gm/api/pictures/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: a.id, scene: null }) });
-      if (!res.ok) error = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Сервер ответил ${res.status}.`;
+      if (!res.ok) error = said(((await res.json().catch(() => ({}))) as { error?: string }).error, res.status);
     } catch {
-      error = 'Сервер не ответил. Проверьте, что он запущен, и нажмите ещё раз.';
+      error = t('Сервер не ответил. Проверьте, что он запущен, и нажмите ещё раз.');
     }
     await list();
   }
@@ -114,15 +116,15 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
   const channelBlock = (ch: SoundChannel): Tpl => {
     const track = sound.now()[ch];
     const volume = held[ch] ?? track.volume;
-    const name = track.asset === null ? '' : trackName(tracks?.find((a) => a.id === track.asset)?.name ?? 'файл');
+    const name = track.asset === null ? '' : trackName(tracks?.find((a) => a.id === track.asset)?.name ?? t('файл'));
     const said = track.asset === null ? undefined : STATUS[sound.status(ch)];
     return html`<div class="gm-item gm-sound" data-channel=${ch}>
-      <div class="gm-item-t"><b>${NAME[ch]}</b><span class="gm-sound-now">${track.asset === null ? 'не играет' : name}</span>
-        ${track.asset === null ? nothing : html`<button class="btn" type="button" @click=${() => void send('sound:stop', { channel: ch })}>Стоп</button>`}</div>
+      <div class="gm-item-t"><b>${NAME[ch]}</b><span class="gm-sound-now">${track.asset === null ? t('не играет') : name}</span>
+        ${track.asset === null ? nothing : html`<button class="btn" type="button" @click=${() => void send('sound:stop', { channel: ch })}>${t('Стоп')}</button>`}</div>
       <div class="gm-sound-row">
-        <label>Громкость<input type="range" min="0" max="1" step="0.05" .value=${String(volume)} aria-label=${`Громкость: ${NAME[ch].toLowerCase()}`}
+        <label>${t('Громкость')}<input type="range" min="0" max="1" step="0.05" .value=${String(volume)} aria-label=${t`Громкость: ${NAME[ch].toLowerCase()}`}
           @input=${(e: Event) => slide(ch, Number((e.currentTarget as HTMLInputElement).value))}><span>${Math.round(volume * 100)}%</span></label>
-        <label class="gm-check"><input type="checkbox" .checked=${track.loop} @change=${(e: Event) => void send('sound:set', { channel: ch, loop: (e.currentTarget as HTMLInputElement).checked })}>По кругу</label>
+        <label class="gm-check"><input type="checkbox" .checked=${track.loop} @change=${(e: Event) => void send('sound:set', { channel: ch, loop: (e.currentTarget as HTMLInputElement).checked })}>${t('По кругу')}</label>
       </div>
       ${said ? html`<p class="gm-note">${said}</p>` : nothing}</div>`;
   };
@@ -132,22 +134,22 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
     const plays = CHANNELS.filter((ch) => now[ch].asset === a.id);
     const heard = trying?.id === a.id;
     return html`<li class=${plays.length ? 'on' : ''}>
-      <button class="btn gm-sound-try" type="button" aria-pressed=${String(heard)} aria-label=${heard ? `Остановить: ${trackName(a.name)}` : `Послушать только у себя: ${trackName(a.name)}`}
-        title=${heard ? 'Остановить' : 'Послушать только у себя'} @click=${() => listen(a.id)}>${heard ? '■' : '▶'}</button>
-      <span class="gm-sound-name"><b>${trackName(a.name)}</b><span class="gm-note">${plays.length ? `Играет: ${plays.map((ch) => NAME[ch].toLowerCase()).join(' и ')}` : sizeText(a.bytes)}</span></span>
-      <button class="btn" type="button" title="Включить всем как музыку" @click=${() => { quiet(); void send('sound:play', { channel: 'music', asset: a.id }); }}>Музыкой</button>
-      <button class="btn" type="button" title="Включить всем поверх музыки: дождь, таверна, лес" @click=${() => { quiet(); void send('sound:play', { channel: 'ambient', asset: a.id }); }}>Фоном</button>
-      ${plays.length ? nothing : twoStep('Убрать', 'В корзину?', () => void remove(a), { disabled: sending !== '' })}</li>`;
+      <button class="btn gm-sound-try" type="button" aria-pressed=${String(heard)} aria-label=${heard ? t`Остановить: ${trackName(a.name)}` : t`Послушать только у себя: ${trackName(a.name)}`}
+        title=${heard ? t('Остановить') : t('Послушать только у себя')} @click=${() => listen(a.id)}>${heard ? '■' : '▶'}</button>
+      <span class="gm-sound-name"><b>${trackName(a.name)}</b><span class="gm-note">${plays.length ? t`Играет: ${plays.map((ch) => NAME[ch].toLowerCase()).join(t(' и '))}` : sizeText(a.bytes)}</span></span>
+      <button class="btn" type="button" title=${t('Включить всем как музыку')} @click=${() => { quiet(); void send('sound:play', { channel: 'music', asset: a.id }); }}>${t('Музыкой')}</button>
+      <button class="btn" type="button" title=${t('Включить всем поверх музыки: дождь, таверна, лес')} @click=${() => { quiet(); void send('sound:play', { channel: 'ambient', asset: a.id }); }}>${t('Фоном')}</button>
+      ${plays.length ? nothing : twoStep(t('Убрать'), t('В корзину?'), () => void remove(a), { disabled: sending !== '' })}</li>`;
   };
 
   function library(): Tpl {
-    if (tracks === null) return html`<p class="gm-empty">Загружаю список…</p>`;
-    if (tracks.length === 0) return html`<p class="gm-empty">Звуков пока нет. Загрузите файл MP3, Ogg или M4A.</p>`;
+    if (tracks === null) return html`<p class="gm-empty">${t('Загружаю список…')}</p>`;
+    if (tracks.length === 0) return html`<p class="gm-empty">${t('Звуков пока нет. Загрузите файл MP3, Ogg или M4A.')}</p>`;
     const words = query.toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
     const found = tracks.filter((a) => words.every((w) => a.name.toLocaleLowerCase('ru').includes(w)));
-    return html`${tracks.length < SEARCH_FROM ? nothing : html`<input class="inp" type="search" placeholder="Поиск по названию" aria-label="Поиск звука" .value=${query}
+    return html`${tracks.length < SEARCH_FROM ? nothing : html`<input class="inp" type="search" placeholder=${t('Поиск по названию')} aria-label=${t('Поиск звука')} .value=${query}
         @input=${(e: Event) => { query = (e.currentTarget as HTMLInputElement).value; paint(); }}>`}
-      ${found.length === 0 ? html`<p class="gm-empty">Таких звуков нет.</p>` : html`<ul class="gm-sounds">${repeat(found, (a) => a.id, row)}</ul>`}`;
+      ${found.length === 0 ? html`<p class="gm-empty">${t('Таких звуков нет.')}</p>` : html`<ul class="gm-sounds">${repeat(found, (a) => a.id, row)}</ul>`}`;
   }
 
   const host = document.createElement('div');
@@ -155,8 +157,8 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
   tab.body.append(host);
   function paint(): void {
     render(html`${CHANNELS.map(channelBlock)}
-      <div class="gm-item"><div class="gm-item-t"><b>Звуки кампании</b>
-        <label class="btn gm-file" aria-disabled=${String(sending !== '')}>Загрузить…
+      <div class="gm-item"><div class="gm-item-t"><b>${t('Звуки кампании')}</b>
+        <label class="btn gm-file" aria-disabled=${String(sending !== '')}>${t('Загрузить…')}
           <input type="file" accept=${ACCEPT} multiple hidden ?disabled=${sending !== ''} @change=${(e: Event) => {
             const input = e.currentTarget as HTMLInputElement;
             const files = [...input.files ?? []];
@@ -164,10 +166,10 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
             input.value = '';
             if (files.length) void upload(files);
           }}></label></div>
-        ${sending ? html`<p class="gm-note" role="status">Загружается ${sending}</p>` : nothing}
+        ${sending ? html`<p class="gm-note" role="status">${t`Загружается ${sending}`}</p>` : nothing}
         ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
         ${library()}
-        <p class="gm-note">Слышат все на связи. Названия файлов игрокам не показываются. Свою громкость каждый меняет в меню «⋯», «Громкость».</p></div>`, host);
+        <p class="gm-note">${t('Слышат все на связи. Названия файлов игрокам не показываются. Свою громкость каждый меняет в меню «⋯», «Громкость».')}</p></div>`, host);
   }
 
   sound.onChange(paint);

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GM_COLORS, defineGm, glow, patch, pin, ring } from '../../engine/gm';
 import { D, DOOR, FIREPLACE, TRAPDOOR } from './scene';
+import { t } from '../../shared/i18n.ts';
+import './gm/words-en.ts';
 
 /**
  * The GM layer of the example tavern. Nothing from this file reaches the players' page:
@@ -9,44 +11,44 @@ import { D, DOOR, FIREPLACE, TRAPDOOR } from './scene';
 export default defineGm((g) => {
   const { m } = g.b;
 
-  g.legend([[GM_COLORS.loot, 'находка'], [GM_COLORS.trap, 'ловушка'], [GM_COLORS.fall, 'проход']]);
+  g.legend([[GM_COLORS.loot, t('находка')], [GM_COLORS.trap, t('ловушка')], [GM_COLORS.fall, t('проход')]]);
   g.rules([
-    'Пример общих правил. **Жирным** выделяйте числа и проверки.',
-    'Заметить тайник: **пассивная Внимательность 13+** или **Анализ Сл 12**.',
-    'Решётка в двери поднимается за **3 раунда**; поднять руками — **Атлетика Сл 18**.',
+    t('Пример общих правил. **Жирным** выделяйте числа и проверки.'),
+    t('Заметить тайник: **пассивная Внимательность 13+** или **Анализ Сл 12**.'),
+    t('Решётка в двери поднимается за **3 раунда**; поднять руками — **Атлетика Сл 18**.'),
   ]);
-  g.tracker('Находки', [['Т', 1], ['П', 2]]);
+  g.tracker(t('Находки'), [[t('Т'), 1], [t('П'), 2]]);
   // the GM's buttons of the scene's rigs (rig/index.ts) and their names in the look editor
   g.rigs({
     puppet: {
-      label: 'Кукла',
-      acts: [{ id: 'strike', label: 'Удар', aim: 'any' }, { id: 'wave', label: 'Помахать' }],
-      states: [{ id: 'held', label: 'Схвачен' }, { id: 'glow', label: 'Свечение', values: [1, 2, 3] }],
+      label: t('Кукла'),
+      acts: [{ id: 'strike', label: t('Удар'), aim: 'any' }, { id: 'wave', label: t('Помахать') }],
+      states: [{ id: 'held', label: t('Схвачен') }, { id: 'glow', label: t('Свечение'), values: [1, 2, 3] }],
     },
   });
 
   // Cards for public places: shown in the caption in GM mode
   g.card('bar', {
     tags: ['1'],
-    rules: ['Трактирщик Бруно знает про погреб, но молчит, пока не предложат **5 зм** или **Убеждение Сл 14**.'],
-    tip: 'Если героев больше трёх, Бруно зовёт вышибалу.',
+    rules: [t('Трактирщик Бруно знает про погреб, но молчит, пока не предложат **5 зм** или **Убеждение Сл 14**.')],
+    tip: t('Если героев больше трёх, Бруно зовёт вышибалу.'),
   });
   g.card('fireplace', {
     tags: ['2'],
-    rules: ['Один камень над топкой вынимается: за ним **тайник** (подсвечен).'],
-    solutions: 'осмотреть кладку, заметить следы сажи на полу.',
+    rules: [t('Один камень над топкой вынимается: за ним **тайник** (подсвечен).')],
+    solutions: t('осмотреть кладку, заметить следы сажи на полу.'),
   });
   g.card('trapdoor', {
     tags: ['3'],
-    rules: ['Люк заперт снизу на засов: **Атлетика Сл 15** или **Воровские инструменты Сл 13**.', 'Под люком — погреб (место ведущего «Погреб»).'],
+    rules: [t('Люк заперт снизу на засов: **Атлетика Сл 15** или **Воровские инструменты Сл 13**.'), t('Под люком — погреб (место ведущего «Погреб»).')],
   });
 
   // Hit points and secrets of the objects of scene.ts live here: the players load scene.ts, never this file
-  g.sheet('bar', { hp: 40, tough: 5, gmNotes: 'Под стойкой Бруно держит дубинку и ключ от погреба.' });
-  g.sheet('chest', { hp: 12, tough: 3, gmNotes: 'Заперт, Воровские инструменты Сл 12. Внутри 30 зм и письмо контрабандистов.' });
+  g.sheet('bar', { hp: 40, tough: 5, gmNotes: t('Под стойкой Бруно держит дубинку и ключ от погреба.') });
+  g.sheet('chest', { hp: 12, tough: 3, gmNotes: t('Заперт, Воровские инструменты Сл 12. Внутри 30 зм и письмо контрабандистов.') });
 
   // Hidden thing: a pouch behind a loose stone of the fireplace
-  const stash = g.reveal({ id: 'stash', tag: 'Т', title: 'Тайник за камнем камина', view: { place: 'fireplace' } });
+  const stash = g.reveal({ id: 'stash', tag: t('Т'), title: t('Тайник за камнем камина'), view: { place: 'fireplace' } });
   const niche = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.02), glow(0x0c0b0a, 1));
   niche.position.set(FIREPLACE.x + 0.9, 1.8, 0.905);
   const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10).scale(1, 0.8, 0.9), m.leather);
@@ -56,7 +58,7 @@ export default defineGm((g) => {
   stash.add(niche, pouch, coin);
 
   // Another reveal: soot footprints from the fireplace to the trapdoor
-  const prints = g.reveal({ id: 'prints', title: 'Следы сажи на полу', view: { at: [5, 0, 5], offset: [2, 6, 5] } });
+  const prints = g.reveal({ id: 'prints', title: t('Следы сажи на полу'), view: { at: [5, 0, 5], offset: [2, 6, 5] } });
   const soot = glow(0x1a1a1a, 0.75);
   const from = new THREE.Vector3(FIREPLACE.x, 0.006, 1.6);
   const to = new THREE.Vector3(TRAPDOOR.x + 0.4, 0.006, TRAPDOOR.z - 0.7);
@@ -70,7 +72,7 @@ export default defineGm((g) => {
 
   // A trap that rises out of the floor in the doorway
   const bars = g.trap({
-    id: 'door-bars', tag: 'Р', name: 'Решётка в двери', title: 'В дверном проёме поднимается решётка',
+    id: 'door-bars', tag: t('Р'), name: t('Решётка в двери'), title: t('В дверном проёме поднимается решётка'),
     height: 2.5, rise: 3, sink: 2, riseChoices: [3, 10, 0],
   });
   for (let i = 0; i <= 8; i++) {
@@ -87,11 +89,11 @@ export default defineGm((g) => {
 
   // GM-only place with its own card
   g.place({
-    id: 'gm-cellar', name: 'Погреб (под люком)', note: '',
+    id: 'gm-cellar', name: t('Погреб (под люком)'), note: '',
     at: [TRAPDOOR.x, 0.3, TRAPDOOR.z], view: [-2.5, 3, 3],
   }, {
-    tags: ['П'],
-    rules: ['Погреб 4 × 4 м, высота 2 м. Две бочки с контрабандой (**2 находки**).', 'Крысиный рой: **CR 1/4**, нападает, если шуметь.'],
+    tags: [t('П')],
+    rules: [t('Погреб 4 × 4 м, высота 2 м. Две бочки с контрабандой (**2 находки**).'), t('Крысиный рой: **CR 1/4**, нападает, если шуметь.')],
   });
 
   // Markers: GM eyes only, never sent to players

@@ -14,18 +14,20 @@ import type { AbilityOp } from '../../shared/fx/ops.ts';
 import type { FxSpec } from '../../shared/fx/types.ts';
 import { SOUNDS, SOUND_CAPTIONS } from '../../shared/fx/vocab.ts';
 import type { Vec3 } from '../../shared/model.ts';
+import { decimal, heard } from '../../shared/i18n.ts';
 import { formatFeet } from '../../shared/units.ts';
 import { field } from './ui/field.ts';
 import type { Tpl } from './ui/view.ts';
+import { t } from '../../shared/i18n.ts';
 
 export type Group = 'block' | 'time' | 'place' | 'look' | 'shape';
 export const GROUPS: readonly Group[] = ['block', 'time', 'place', 'look', 'shape'];
 export const GROUP_LABELS: Readonly<Record<Group, string>> = {
-  block: 'Блок',
-  time: 'Время',
-  place: 'Место',
-  look: 'Вид',
-  shape: 'Форма и движение',
+  block: t('Блок'),
+  time: t('Время'),
+  place: t('Место'),
+  look: t('Вид'),
+  shape: t('Форма и движение'),
 };
 
 export type Control =
@@ -57,20 +59,20 @@ export interface BlockRows {
 }
 
 const LOOK_KEYS = ['style', 'glow', 'pattern', 'look', 'sprite'];
-const AT_DESC = num(0, 0, FX_LIMITS.duration, 's', 'Начало', '');
-const SHIFT_DESC = num(0, -FX_LIMITS.duration, FX_LIMITS.duration, 's', 'Сдвиг', '');
+const AT_DESC = num(0, 0, FX_LIMITS.duration, 's', t('Начало'), '');
+const SHIFT_DESC = num(0, -FX_LIMITS.duration, FX_LIMITS.duration, 's', t('Сдвиг'), '');
 const COMMON: Record<'repeat' | 'every' | 'stagger' | 'off' | 'note', ParamDesc> = {
-  repeat: int(COMMON_DEFAULTS.repeat, 1, FX_LIMITS.repeat, 'Повторов', ''),
-  every: num(COMMON_DEFAULTS.every, 0, 5, 's', 'Пауза между повторами', ''),
-  stagger: num(COMMON_DEFAULTS.stagger, 0, 2, 's', 'Задержка между целями', ''),
-  off: bool(false, 'Выключить блок', ''),
-  note: text('', 0, 120, 'Заметка', ''),
+  repeat: int(COMMON_DEFAULTS.repeat, 1, FX_LIMITS.repeat, t('Повторов'), ''),
+  every: num(COMMON_DEFAULTS.every, 0, 5, 's', t('Пауза между повторами'), ''),
+  stagger: num(COMMON_DEFAULTS.stagger, 0, 2, 's', t('Задержка между целями'), ''),
+  off: bool(false, t('Выключить блок'), ''),
+  note: text('', 0, 120, t('Заметка'), ''),
 };
-const COMMON_LABELS: Readonly<Record<string, string>> = { at: 'Начало', sfx: 'Звук', dur: 'Длительность' };
+const COMMON_LABELS: Readonly<Record<string, string>> = { at: t('Начало'), sfx: t('Звук'), dur: t('Длительность') };
 for (const [k, d] of Object.entries(COMMON)) (COMMON_LABELS as Record<string, string>)[k] = d.label;
 
 const UNITS: Readonly<Record<Unit, string>> = {
-  ft: 'фт', s: 'с', deg: '°', 'ft/s': 'фт/с', 'ft/s2': 'фт/с²', hz: 'Гц', 'turn/s': 'об/с', st: 'полутон.', x: '×', '': '',
+  ft: t('фт'), s: t('с'), deg: '°', 'ft/s': t('фт/с'), 'ft/s2': t('фт/с²'), hz: t('Гц'), 'turn/s': t('об/с'), st: t('полутон.'), x: '×', '': '',
 };
 export const unitText = (u: Unit): string => UNITS[u];
 
@@ -136,10 +138,10 @@ export function blockRows(raw: unknown, index: number): BlockRows | null {
 
 /** «блок 2, Снаряд: Время полёта»: how a refused or dropped edit is named to the GM. */
 export function paramLabel(fx: FxSpec | unknown, op: AbilityOp): string {
-  if (op.op === 'palette') return `палитра: ${op.name}`;
+  if (op.op === 'palette') return t`палитра: ${op.name}`;
   const blocks = isRecord(fx) && Array.isArray(fx.blocks) ? fx.blocks : [];
   const raw: unknown = blocks[op.block];
-  const head = `блок ${op.block + 1}`;
+  const head = t`блок ${op.block + 1}`;
   const kind = describeBlock(raw);
   if (kind === null) {
     if (op.op === 'param' && Object.hasOwn(BLOCKS, op.type)) {
@@ -163,7 +165,7 @@ const MINUS = /[\u{2212}\u{2013}]/gu;
 
 export function fmtNum(v: number): string {
   const r = Math.round(v * 1000) / 1000 + 0;
-  return String(r).replace('.', ',');
+  return decimal(r);
 }
 
 /** A typed number with a comma or a point, clamped to the parameter's range; undefined when it is not a number. */
@@ -268,18 +270,18 @@ export function paletteStrip(d: InspectorDeps): Tpl {
     const value = Object.hasOwn(p, name) ? p[name] : d.iconColor;
     const set = Object.hasOwn(p, name);
     const pending = d.pending.has(`/fx/palette/${esc(name)}`);
-    return html`<label class="ab-swatch ${pending ? 'pending' : ''}" title=${name === 'main' && !set ? 'main: цвет значка' : name}>
+    return html`<label class="ab-swatch ${pending ? 'pending' : ''}" title=${name === 'main' && !set ? t('main: цвет значка') : name}>
       <input type="color" .value=${HEX.test(value) ? value.toLowerCase() : '#ffffff'} ?disabled=${d.readOnly}
         @change=${(e: Event) => d.edit({ op: 'palette', name, value: (e.target as HTMLInputElement).value.toLowerCase() })}>
       <span class="ab-swatch-name">${name}</span>
-      ${name === 'main' && set && !d.readOnly ? html`<button class="ab-reset" type="button" title="Вернуть цвет значка"
+      ${name === 'main' && set && !d.readOnly ? html`<button class="ab-reset" type="button" title=${t('Вернуть цвет значка')}
         @click=${(e: Event) => {
           e.preventDefault();
           d.edit({ op: 'palette', name, value: null });
         }}>×</button>` : nothing}
     </label>`;
   };
-  return html`<div class="ab-palette"><span class="ab-palette-title">Палитра</span>${names.map(swatch)}</div>`;
+  return html`<div class="ab-palette"><span class="ab-palette-title">${t('Палитра')}</span>${names.map(swatch)}</div>`;
 }
 
 function opFor(r: Row, block: number, type: BlockType, value: unknown): AbilityOp {
@@ -288,16 +290,16 @@ function opFor(r: Row, block: number, type: BlockType, value: unknown): AbilityO
 
 /** The inspector of the selected block. */
 export function inspectorPanel(d: InspectorDeps): Tpl {
-  if (d.block === null) return html`<p class="ab-hint">Выберите блок на шкале, чтобы настроить его.</p>`;
+  if (d.block === null) return html`<p class="ab-hint">${t('Выберите блок на шкале, чтобы настроить его.')}</p>`;
   const blocks = Array.isArray(d.fx.blocks) ? d.fx.blocks : [];
   const block = d.block;
   const b = blockRows(blocks[block], block);
-  if (b === null) return html`<p class="ab-hint">Этот блок здесь не настраивается.</p>`;
+  if (b === null) return html`<p class="ab-hint">${t('Этот блок здесь не настраивается.')}</p>`;
   const set = (r: Row, value: unknown): void => d.edit(opFor(r, block, b.type, value));
   if (d.hideNotes) b.rows = b.rows.filter(r => r.key !== 'note');
   const groups = GROUPS.filter((g) => b.rows.some((r) => r.group === g));
   return html`<div class="ab-inspector">
-    <div class="ab-insp-head">Блок ${block + 1} · ${b.label}</div>
+    <div class="ab-insp-head">${t`Блок ${block + 1} · ${b.label}`}</div>
     ${groups.map((g) => html`<fieldset class="ab-group">
       <legend>${GROUP_LABELS[g]}</legend>
       ${repeat(b.rows.filter((r) => r.group === g), (r) => `${block}:${r.key}`, (r) => rowView(d, r, set, block))}
@@ -311,11 +313,11 @@ function rowView(d: InspectorDeps, r: Row, set: (r: Row, v: unknown) => void, bl
   const off = d.readOnly;
   return html`<div class="ab-row ${issue ? 'bad' : ''} ${pending ? 'pending' : ''}">
     <div class="ab-row-head">
-      <span class="ab-row-label">${r.label}${r.set ? html`<i class="ab-dot" title="Задано в файле"></i>` : nothing}</span>
-      ${r.set && !off ? html`<button class="ab-default" type="button" @click=${() => set(r, null)}>по умолчанию</button>` : nothing}
+      <span class="ab-row-label">${r.label}${r.set ? html`<i class="ab-dot" title=${t('Задано в файле')}></i>` : nothing}</span>
+      ${r.set && !off ? html`<button class="ab-default" type="button" @click=${() => set(r, null)}>${t('по умолчанию')}</button>` : nothing}
     </div>
     <div class="ab-ctl">${control(d, r, set, block)}</div>
-    ${issue ? html`<div class="ab-row-err">Значение не подходит: <code>${issue.msg}</code></div>` : nothing}
+    ${issue ? html`<div class="ab-row-err">${t('Значение не подходит:')} <code>${heard(issue.msg)}</code></div>` : nothing}
   </div>`;
 }
 
@@ -325,7 +327,7 @@ function control(d: InspectorDeps, r: Row, set: (r: Row, v: unknown) => void, bl
   if (r.control.kind === 'sfx') {
     const v = typeof r.value === 'string' ? r.value : '';
     return html`<select class="inp" aria-label=${r.label} ?disabled=${off} @change=${(e: Event) => set(r, (e.target as HTMLSelectElement).value || null)}>
-      <option value="" ?selected=${v === ''}>Без звука</option>
+      <option value="" ?selected=${v === ''}>${t('Без звука')}</option>
       ${SOUNDS.map((s) => html`<option value=${s} ?selected=${v === s}>${SOUND_CAPTIONS[s]}</option>`)}
     </select>`;
   }
@@ -365,9 +367,9 @@ function numControl(r: Row, d: NumParam, set: (r: Row, v: unknown) => void, off:
   const feet = d.unit === 'ft' && !fixed ? html`<span class="ab-sub">${formatFeet(shown)}</span>` : nothing;
   return html`
     ${d.def === null ? html`<label class="ab-tick"><input type="checkbox" .checked=${auto} ?disabled=${off}
-      @change=${(e: Event) => set(r, (e.target as HTMLInputElement).checked ? null : shown)}>авто</label>` : nothing}
+      @change=${(e: Event) => set(r, (e.target as HTMLInputElement).checked ? null : shown)}>${t('авто')}</label>` : nothing}
     ${d.area ? html`<label class="ab-tick"><input type="checkbox" .checked=${area} ?disabled=${off}
-      @change=${(e: Event) => set(r, (e.target as HTMLInputElement).checked ? 'area' : shown)}>по области</label>` : nothing}
+      @change=${(e: Event) => set(r, (e.target as HTMLInputElement).checked ? 'area' : shown)}>${t('по области')}</label>` : nothing}
     <input class="ab-slider" type="range" aria-label=${r.label} min=${d.min} max=${d.max} step=${sliderStep(d)} .value=${String(shown)} ?disabled=${off || fixed}
       @change=${(e: Event) => set(r, parseNum((e.target as HTMLInputElement).value, d))}>
     <input class="inp ab-num" aria-label=${r.label} type="text" inputmode="decimal" ?disabled=${off || fixed}
@@ -382,13 +384,13 @@ function colorControl(d: InspectorDeps, r: Row, def: string | null, set: (r: Row
   const hex = resolveColor(v ?? '$main', d.fx, d.iconColor);
   return html`
     ${def === null ? html`<label class="ab-tick"><input type="checkbox" .checked=${auto} ?disabled=${off}
-      @change=${(e: Event) => set(r, (e.target as HTMLInputElement).checked ? null : '$main')}>авто</label>` : nothing}
+      @change=${(e: Event) => set(r, (e.target as HTMLInputElement).checked ? null : '$main')}>${t('авто')}</label>` : nothing}
     <span class="ab-swatches">${names.map((n) => html`<button type="button" class="ab-chip-color" title=${n}
       aria-pressed=${!auto && v === `$${n}` ? 'true' : 'false'} ?disabled=${off}
       style=${`background:${resolveColor(`$${n}`, d.fx, d.iconColor)}`} @click=${() => set(r, `$${n}`)}></button>`)}</span>
     <input type="color" aria-label=${r.label} class="ab-picker" .value=${hex.toLowerCase()} ?disabled=${off}
       @change=${(e: Event) => set(r, (e.target as HTMLInputElement).value.toLowerCase())}>
-    <span class="ab-sub">${auto ? 'по стилю' : v}</span>`;
+    <span class="ab-sub">${auto ? t('по стилю') : v}</span>`;
 }
 
 function anchorControl(r: Row, d: AnchorParam, set: (r: Row, v: unknown) => void, off: boolean): Tpl {
@@ -399,10 +401,10 @@ function anchorControl(r: Row, d: AnchorParam, set: (r: Row, v: unknown) => void
     <select class="inp" aria-label=${r.label} ?disabled=${off} @change=${(e: Event) => set(r, anchorWrite(d, (e.target as HTMLSelectElement).value as AnchorBase, a.part, offset))}>
       ${d.allow.map((b) => html`<option value=${b} ?selected=${b === a.base}>${ANCHOR_CAPTIONS[b]}</option>`)}
     </select>
-    <select class="inp" aria-label=${r.label + " · часть фигурки"} ?disabled=${off} @change=${(e: Event) => set(r, anchorWrite(d, a.base, (e.target as HTMLSelectElement).value as Part, offset))}>
+    <select class="inp" aria-label=${r.label + t(" · часть фигурки")} ?disabled=${off} @change=${(e: Event) => set(r, anchorWrite(d, a.base, (e.target as HTMLSelectElement).value as Part, offset))}>
       ${parts.map((p) => html`<option value=${p} ?selected=${p === a.part}>${PART_CAPTIONS[p]}</option>`)}
     </select>
-    ${offset.some((x) => x !== 0) ? html`<span class="ab-sub">смещение ${offset.map(fmtNum).join('; ')} фт</span>` : nothing}`;
+    ${offset.some((x) => x !== 0) ? html`<span class="ab-sub">${t`смещение ${offset.map(fmtNum).join('; ')} фт`}</span>` : nothing}`;
 }
 
 function atControl(d: InspectorDeps, r: Row, set: (r: Row, v: unknown) => void, block: number): Tpl {
@@ -411,12 +413,12 @@ function atControl(d: InspectorDeps, r: Row, set: (r: Row, v: unknown) => void, 
   if (ref === null) {
     return html`<input class="inp ab-num" aria-label=${r.label} type="text" inputmode="decimal" ?disabled=${off}
       ${field<number>({ value: shift, format: fmtNum, parse: (t) => parseNum(t, AT_DESC), commit: (v) => set(r, atWrite(null, v)) })}>
-      <span class="ab-unit">с</span>`;
+      <span class="ab-unit">${t('с')}</span>`;
   }
   const at = d.startOf(block);
   return html`<code class="ab-ref">${ref}</code>
-    <input class="inp ab-num" aria-label=${r.label} type="text" inputmode="decimal" title="Сдвиг, с" ?disabled=${off}
+    <input class="inp ab-num" aria-label=${r.label} type="text" inputmode="decimal" title=${t('Сдвиг, с')} ?disabled=${off}
       ${field<number>({ value: shift, format: (v) => (v > 0 ? `+${fmtNum(v)}` : fmtNum(v)), parse: (t) => parseNum(t, SHIFT_DESC), commit: (v) => set(r, atWrite(ref, v)) })}>
-    <span class="ab-unit">с</span>
-    ${at !== null ? html`<span class="ab-sub">= ${fmtNum(at)} с</span>` : nothing}`;
+    <span class="ab-unit">${t('с')}</span>
+    ${at !== null ? html`<span class="ab-sub">${t`= ${fmtNum(at)} с`}</span>` : nothing}`;
 }

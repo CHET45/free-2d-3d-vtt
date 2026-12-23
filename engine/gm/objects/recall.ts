@@ -3,6 +3,7 @@ import type { Id } from '../../../shared/model.ts';
 import type { ObjectInit } from '../../../shared/protocol.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
 import { errorText } from '../../table/ui/errors.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export function mountRecallTool(table: Table, o: { id: Id; label: string; item(): ObjectInit | null }): () => void {
   const { ctx, store } = table;
@@ -12,7 +13,7 @@ export function mountRecallTool(table: Table, o: { id: Id; label: string; item()
     toggle() {
       if (ctx.input.mode() === mode) { ctx.input.leave(mode); return; }
       ctx.ui.shell.pop.close();
-      table.toast('Укажите место на карте. Esc — отмена');
+      table.toast(t('Укажите место на карте. Esc — отмена'));
       ctx.input.enter({
         id: mode, cursor: 'crosshair',
         click(p) {

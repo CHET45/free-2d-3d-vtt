@@ -12,11 +12,12 @@ import { sizable, sizeGesture } from './zone-place.ts';
 import { PLACE_OBJECT_MODE } from '../table/place.ts';
 import './library.css';
 import './place.css';
+import { t } from '../../../shared/i18n.ts';
 
 export { objectsHidden, placeHint, refusalText, setObjectsHidden } from './place-core.ts';
 
 export const PLACE_MODE = PLACE_OBJECT_MODE;
-const NO_GROUND = 'Сюда объект не поставить — выберите ровное место';
+const NO_GROUND = t('Сюда объект не поставить — выберите ровное место');
 
 type Placeable = Extract<ObjectBody, { kind: 'shape' | 'zone' }>;
 
@@ -89,7 +90,7 @@ export function placeObject(table: Table, layer: ObjectsLayer, init: Omit<Object
       const res = await store.objectSet({ kind: 'add', items: [item] });
       if (res.ok) {
         last = res.ids[0] ?? last;
-        table.toast(`Поставлено: ${item.name}`);
+        table.toast(t`Поставлено: ${item.name}`);
       } else table.toast(refusalText(res, store, [item]));
     });
   };

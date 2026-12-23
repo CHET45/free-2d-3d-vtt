@@ -6,6 +6,7 @@
 import { MAP_WALLS, WALL_MIN, type MapWall } from '../../shared/map2d.ts';
 import { plural } from '../../shared/objects/rules.ts';
 import { gapTo, newDoor, uncovered } from '../../shared/walls.ts';
+import { decimal, t } from '../../shared/i18n.ts';
 
 export const VTT_FILES = '.dd2vtt,.uvtt,.df2vtt';
 export const isVtt = (name: string): boolean => VTT_FILES.split(',').some((ext) => name.toLowerCase().endsWith(ext));
@@ -42,7 +43,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const gap = (a: Spot, b: Spot): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const pointOf = (v: unknown): Spot | null => (isObj(v) && Number.isFinite(v.x) && Number.isFinite(v.y) ? [v.x as number, v.y as number] : null);
 
-const NOT_A_MAP = 'Это не файл карты Universal VTT. Нужен .dd2vtt, .uvtt или .df2vtt.';
+const NOT_A_MAP = t('Это не файл карты Universal VTT. Нужен .dd2vtt, .uvtt или .df2vtt.');
 
 /** `step`: the side of a cell on the table, metres. */
 export function readVtt(text: string, step: number): VttRead {
@@ -73,7 +74,7 @@ export function readVtt(text: string, step: number): VttRead {
   }
   const walls = lines(raw.line_of_sight);
   const things = lines(raw.objects_line_of_sight);
-  if ([...walls, ...things].reduce((n, l) => n + l.length, 0) > POINTS_MAX) return { ok: false, error: 'В файле слишком много линий: это не похоже на карту.' };
+  if ([...walls, ...things].reduce((n, l) => n + l.length, 0) > POINTS_MAX) return { ok: false, error: t('В файле слишком много линий: это не похоже на карту.') };
 
   const cut: MapWall[] = [];
   for (const [a, b] of doors) cut.push({ a, b, door: newDoor(cut) });
@@ -92,10 +93,10 @@ export function readVtt(text: string, step: number): VttRead {
   };
   let plain = add(cut, walls, WALL_OFF);
   if (plain.length > MAP_WALLS) plain = add(cut, walls, CLOSE);
-  if (plain.length > MAP_WALLS) return { ok: false, error: `Стен в файле больше ${MAP_WALLS}, столько стол не потянет. Разделите карту на части.` };
+  if (plain.length > MAP_WALLS) return { ok: false, error: t`Стен в файле больше ${MAP_WALLS}, столько стол не потянет. Разделите карту на части.` };
   const full = add(plain, things, THING_OFF);
   const bare = full.length > MAP_WALLS;
-  if (full.length === 0) return { ok: false, error: 'Стен в этом файле нет. При выгрузке из программы включите линии обзора (line of sight).' };
+  if (full.length === 0) return { ok: false, error: t('Стен в этом файле нет. При выгрузке из программы включите линии обзора (line of sight).') };
   const all = bare ? plain : full;
   return { ok: true, value: { cells, walls: [...all.slice(count), ...all.slice(0, count)], openings, bare, picture: pictureOf(raw.image) } };
 }
@@ -151,17 +152,17 @@ export function vttPicture(p: NonNullable<VttMap['picture']>, name: string): Fil
 
 /** The file read and understood; the error is Russian, ready to show. */
 export async function openVtt(file: File, step: number): Promise<VttRead> {
-  if (file.size > VTT_BYTES) return { ok: false, error: `Файл больше ${VTT_BYTES / 1_000_000} МБ. Выгрузите карту с меньшей картинкой.` };
+  if (file.size > VTT_BYTES) return { ok: false, error: t`Файл больше ${VTT_BYTES / 1_000_000} МБ. Выгрузите карту с меньшей картинкой.` };
   const text = await file.text().catch(() => null);
-  return text === null ? { ok: false, error: 'Файл не прочитался.' } : readVtt(text, step);
+  return text === null ? { ok: false, error: t('Файл не прочитался.') } : readVtt(text, step);
 }
 
 /** What came out of the file, for the GM. */
 export function vttSummary(m: VttMap): string {
   const doors = m.walls.filter((w) => w.door !== undefined).length;
   const walls = m.walls.length - doors;
-  return `Из файла: ${m.cells.map((n) => String(Math.round(n * 10) / 10).replace('.', ',')).join(' × ')} клеток, ${walls} ${plural(walls, ['стена', 'стены', 'стен'])}`
-    + `${doors ? `, ${doors} ${plural(doors, ['дверь', 'двери', 'дверей'])}` : ''}.`
-    + `${m.openings ? ` Окон и проёмов без двери: ${m.openings}, на их месте промежутки. Нужно окно, сквозь которое не пройти, — поставьте там низкую стену.` : ''}`
-    + `${m.bare ? ' Колонны и деревья не вошли: с ними стен слишком много.' : ''}`;
+  return t`Из файла: ${m.cells.map((n) => decimal(Math.round(n * 10) / 10)).join(' × ')} клеток, ${plural(walls, [t`${walls} стена`, t`${walls} стены`, t`${walls} стен`])}`
+    + `${doors ? `, ${plural(doors, [t`${doors} дверь`, t`${doors} двери`, t`${doors} дверей`])}` : ''}.`
+    + `${m.openings ? t` Окон и проёмов без двери: ${m.openings}, на их месте промежутки. Нужно окно, сквозь которое не пройти, — поставьте там низкую стену.` : ''}`
+    + `${m.bare ? t(' Колонны и деревья не вошли: с ними стен слишком много.') : ''}`;
 }

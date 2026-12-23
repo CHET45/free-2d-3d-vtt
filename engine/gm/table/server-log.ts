@@ -3,10 +3,11 @@
 
 import { html, nothing, render } from 'lit-html';
 import type { Tpl } from '../../table/ui/view.ts';
+import { locale, t } from '../../../shared/i18n.ts';
 
 interface LogLine { at: number; text: string }
 
-const time = (at: number): string => new Date(at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const time = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export function mountServerLog(host: HTMLElement): void {
   let lines: LogLine[] | null = null;
@@ -19,7 +20,7 @@ export function mountServerLog(host: HTMLElement): void {
       lines = ((await res.json()) as { lines: LogLine[] }).lines.reverse();
       error = '';
     } catch {
-      error = 'Сервер не ответил. Если он остановился, причина — в его окне.';
+      error = t('Сервер не ответил. Если он остановился, причина — в его окне.');
     }
     paint();
   }
@@ -27,17 +28,17 @@ export function mountServerLog(host: HTMLElement): void {
   const list = (): Tpl | typeof nothing => {
     if (error) return html`<p class="gm-play-error" role="alert">${error}</p>`;
     if (lines === null) return nothing;
-    if (lines.length === 0) return html`<p class="gm-empty">С запуска стола записей нет.</p>`;
+    if (lines.length === 0) return html`<p class="gm-empty">${t('С запуска стола записей нет.')}</p>`;
     return html`<ol class="gm-log">${lines.map((l) => html`<li><time>${time(l.at)}</time><span>${l.text}</span></li>`)}</ol>`;
   };
   function paint(): void {
     render(html`<details class="gm-item gm-log-block" @toggle=${(e: Event) => {
       if ((e.currentTarget as HTMLDetailsElement).open) void load();
     }}>
-      <summary><b>Журнал сервера</b></summary>
-      <p class="gm-note">Что сервер писал в своё окно с запуска, свежее сверху. Видите только вы.</p>
+      <summary><b>${t('Журнал сервера')}</b></summary>
+      <p class="gm-note">${t('Что сервер писал в своё окно с запуска, свежее сверху. Видите только вы.')}</p>
       ${list()}
-      <div><button class="btn" type="button" @click=${() => void load()}>Обновить</button></div>
+      <div><button class="btn" type="button" @click=${() => void load()}>${t('Обновить')}</button></div>
     </details>`, host);
   }
   paint();

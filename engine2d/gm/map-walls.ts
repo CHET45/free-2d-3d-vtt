@@ -10,6 +10,7 @@ import { MAP_WALLS, type MapWall } from '../../shared/map2d.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { draftHeight, otherShape, setOffset, setWalls, setWidth, type MapDraft } from './map-draft.ts';
 import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, ontoWall, secretDoor, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
+import { decimal, t } from '../../shared/i18n.ts';
 
 export type WallTool = 'wall' | 'room' | 'door' | 'entry';
 
@@ -25,7 +26,7 @@ const ENTRY = '#5cc8ff';
 
 const plural = (n: number, one: string, few: string, many: string): string => {
   const [a, b] = [n % 10, n % 100];
-  return `${n} ${a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many}`;
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
 };
 
 export interface WallEditor {
@@ -104,7 +105,7 @@ export function createWallEditor(o: {
     const [w, h] = read.ok ? read.value.cells : [1, 1];
     if (!read.ok) said = { text: read.error, bad: true };
     else if (otherShape(d.picture, { w, h })) {
-      said = { text: `В файле карта ${w} × ${h} клеток, а у картинки другие пропорции: стены не совпадут. Сделайте из файла новую сцену, он принесёт и картинку.`, bad: true };
+      said = { text: t`В файле карта ${w} × ${h} клеток, а у картинки другие пропорции: стены не совпадут. Сделайте из файла новую сцену, он принесёт и картинку.`, bad: true };
     } else {
       keep();
       from = cutting = null;
@@ -127,7 +128,7 @@ export function createWallEditor(o: {
       if (from === null) from = at;
       else if (Math.hypot(at[0] - from[0], at[1] - from[1]) < 1e-6) from = null;
       else {
-        if (walls().length >= MAP_WALLS) ctx.ui.flashHint(`Стен на карте не больше ${MAP_WALLS}`);
+        if (walls().length >= MAP_WALLS) ctx.ui.flashHint(t`Стен на карте не больше ${MAP_WALLS}`);
         put(addWall(walls(), from, at));
         from = at;
       }
@@ -138,7 +139,7 @@ export function createWallEditor(o: {
     hover(p) {
       to = spot(p);
       ctx.markDirty('tools');
-      return { cursor: 'crosshair', ...(from ? {} : { tip: 'Начало стены' }) };
+      return { cursor: 'crosshair', ...(from ? {} : { tip: t('Начало стены') }) };
     },
     key(key) {
       if (key.code === 'KeyZ' && before.length > 0) {
@@ -166,7 +167,7 @@ export function createWallEditor(o: {
       if (from === null || cutting === null) {
         const i = wallAt(walls(), toDraft(p), near());
         if (i < 0 || walls()[i].door !== undefined) {
-          ctx.ui.flashHint(i < 0 ? 'Дверь ставят в стену: щёлкните по стене' : 'Здесь уже дверь');
+          ctx.ui.flashHint(i < 0 ? t('Дверь ставят в стену: щёлкните по стене') : t('Здесь уже дверь'));
           return true;
         }
         cutting = wholeWall(walls(), i);
@@ -175,7 +176,7 @@ export function createWallEditor(o: {
         const cut = cutDoor(cutting.walls, cutting.at, from, onWall(p, cutting));
         from = null;
         if (cut) put(cut.walls, cut.at);
-        else ctx.ui.flashHint('Слишком узко: щёлкните по двум краям проёма');
+        else ctx.ui.flashHint(t('Слишком узко: щёлкните по двум краям проёма'));
       }
       ctx.markDirty('tools');
       return true;
@@ -183,7 +184,7 @@ export function createWallEditor(o: {
     hover(p) {
       if (from && cutting) to = onWall(p, cutting);
       ctx.markDirty('tools');
-      return { cursor: 'crosshair', tip: from ? 'Другой край двери' : 'Край двери' };
+      return { cursor: 'crosshair', tip: from ? t('Другой край двери') : t('Край двери') };
     },
     key: (key) => small(key),
   };
@@ -203,7 +204,7 @@ export function createWallEditor(o: {
       else {
         const next = addRoom(walls(), from, at);
         if (next) put(next);
-        else ctx.ui.flashHint(walls().length + 4 > MAP_WALLS ? `Стен на карте не больше ${MAP_WALLS}` : 'Слишком узко: щёлкните по двум противоположным углам');
+        else ctx.ui.flashHint(walls().length + 4 > MAP_WALLS ? t`Стен на карте не больше ${MAP_WALLS}` : t('Слишком узко: щёлкните по двум противоположным углам'));
         from = null;
       }
       to = at;
@@ -213,7 +214,7 @@ export function createWallEditor(o: {
     hover(p) {
       to = spot(p);
       ctx.markDirty('tools');
-      return { cursor: 'crosshair', tip: from ? 'Противоположный угол' : 'Угол комнаты' };
+      return { cursor: 'crosshair', tip: from ? t('Противоположный угол') : t('Угол комнаты') };
     },
     key: small,
   };
@@ -227,7 +228,7 @@ export function createWallEditor(o: {
       o.leave();
       return true;
     },
-    hover: () => ({ cursor: 'crosshair', tip: 'Точка входа' }),
+    hover: () => ({ cursor: 'crosshair', tip: t('Точка входа') }),
     key: () => false,
   };
   const modes = { wall: wallMode, room: roomMode, door: doorMode, entry: entryMode };
@@ -239,7 +240,7 @@ export function createWallEditor(o: {
     idle: {
       hover: (p) => {
         const w = walls()[pick(p)];
-        return w ? { tip: w.door ? 'Дверь: щёлкните, чтобы настроить' : 'Стена: щёлкните, чтобы выбрать', cursor: 'pointer' } : null;
+        return w ? { tip: w.door ? t('Дверь: щёлкните, чтобы настроить') : t('Стена: щёлкните, чтобы выбрать'), cursor: 'pointer' } : null;
       },
       click(p) {
         const i = pick(p);
@@ -318,32 +319,32 @@ export function createWallEditor(o: {
       const w = chosen === null ? null : list[chosen];
       const doors = list.filter((x) => x.door !== undefined).length;
       return html`<div class="gm-item">
-        <h3 class="gm-block-title">Стены и двери</h3>
-        <p class="gm-note">Со стенами каждый игрок видит только то, что видят его персонажи; где они уже были, карта остаётся притушенной. Самих стен игроки не видят. Окно — просто промежуток между стенами.</p>
-        <div class="gm-scenes-line">${o.button('room', 'Комната')}${o.button('wall', 'Рисовать стены')}${list.length > doors ? o.button('door', 'Поставить дверь') : nothing}
-          ${before.length ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${undo}>Отменить</button>` : nothing}</div>
-        <div class="gm-scenes-line">${fileButton('Загрузить стены из файла…', o.busy(), VTT_FILES, (file) => void load(file))}<span class="gm-note">карта Dungeondraft: .dd2vtt, .uvtt</span></div>
+        <h3 class="gm-block-title">${t('Стены и двери')}</h3>
+        <p class="gm-note">${t('Со стенами каждый игрок видит только то, что видят его персонажи; где они уже были, карта остаётся притушенной. Самих стен игроки не видят. Окно — просто промежуток между стенами.')}</p>
+        <div class="gm-scenes-line">${o.button('room', t('Комната'))}${o.button('wall', t('Рисовать стены'))}${list.length > doors ? o.button('door', t('Поставить дверь')) : nothing}
+          ${before.length ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${undo}>${t('Отменить')}</button>` : nothing}</div>
+        <div class="gm-scenes-line">${fileButton(t('Загрузить стены из файла…'), o.busy(), VTT_FILES, (file) => void load(file))}<span class="gm-note">${t('карта Dungeondraft: .dd2vtt, .uvtt')}</span></div>
         ${said ? html`<p class=${said.bad ? 'gm-play-error' : 'gm-note'} role=${said.bad ? 'alert' : 'status'}>${said.text}</p>` : nothing}
-        ${list.length === 0 ? nothing : html`<p class="gm-note">На карте ${plural(list.length - doors, 'стена', 'стены', 'стен')}${doors ? ` и ${plural(doors, 'дверь', 'двери', 'дверей')}` : ''}. Чтобы убрать или изменить одну, щёлкните по ней.</p>`}
-        ${w === null || chosen === null ? nothing : html`<div class="gm-item" role="group" aria-label=${w.door ? 'Выбранная дверь' : 'Выбранная стена'}>
-          <b>${w.door ? 'Дверь' : 'Стена'}, ${String(Math.round(Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) * 10) / 10).replace('.', ',')} м</b>
+        ${list.length === 0 ? nothing : html`<p class="gm-note">${t`На карте ${plural(list.length - doors, t`${list.length - doors} стена`, t`${list.length - doors} стены`, t`${list.length - doors} стен`)}${doors ? t` и ${plural(doors, t`${doors} дверь`, t`${doors} двери`, t`${doors} дверей`)}` : ''}. Чтобы убрать или изменить одну, щёлкните по ней.`}</p>`}
+        ${w === null || chosen === null ? nothing : html`<div class="gm-item" role="group" aria-label=${w.door ? t('Выбранная дверь') : t('Выбранная стена')}>
+          <b>${t`${w.door ? t('Дверь') : t('Стена')}, ${decimal(Math.round(Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) * 10) / 10)} м`}</b>
           ${w.door ? html`<label class="gm-check"><input type="checkbox" .checked=${w.gm === true} ?disabled=${o.busy()}
-            @change=${(e: Event) => put(keptDoor(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>Открывает только ведущий</label>
+            @change=${(e: Event) => put(keptDoor(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>${t('Открывает только ведущий')}</label>
           <label class="gm-check"><input type="checkbox" .checked=${w.secret === true} ?disabled=${o.busy()}
-            @change=${(e: Event) => put(secretDoor(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>Потайная: пока закрыта, игроки видят стену</label>` : nothing}
+            @change=${(e: Event) => put(secretDoor(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>${t('Потайная: пока закрыта, игроки видят стену')}</label>` : nothing}
           ${w.door ? nothing : html`<label class="gm-check"><input type="checkbox" .checked=${w.low === true} ?disabled=${o.busy()}
-            @change=${(e: Event) => put(asLow(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>Низкая: не пускает, но не закрывает вид</label>`}
+            @change=${(e: Event) => put(asLow(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>${t('Низкая: не пускает, но не закрывает вид')}</label>`}
           <div class="gm-scenes-line">
-            <button class="btn" type="button" ?disabled=${o.busy()} @click=${() => put(asDoor(list, chosen!, !w.door), chosen)}>${w.door ? 'Сделать стеной' : 'Сделать дверью'}</button>
-            <button class="btn gm-danger" type="button" ?disabled=${o.busy()} @click=${() => put(dropWall(list, chosen!))}>Убрать</button>
+            <button class="btn" type="button" ?disabled=${o.busy()} @click=${() => put(asDoor(list, chosen!, !w.door), chosen)}>${w.door ? t('Сделать стеной') : t('Сделать дверью')}</button>
+            <button class="btn gm-danger" type="button" ?disabled=${o.busy()} @click=${() => put(dropWall(list, chosen!))}>${t('Убрать')}</button>
           </div></div>`}
         ${list.length === 0 ? nothing : html`<label class="gm-check"><input type="checkbox" .checked=${!d.pass} ?disabled=${o.busy()}
-          @change=${(e: Event) => o.set({ ...o.draft(), pass: !(e.target as HTMLInputElement).checked })}>Стены не пускают фигурки игроков</label>`}
-        <div class="gm-scenes-line">${o.button('entry', d.entry ? 'Переставить точку входа' : 'Точка входа')}
-          ${d.entry ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${() => o.set({ ...o.draft(), entry: null })}>Убрать точку входа</button>` : nothing}</div>
-        <p class="gm-note">${d.entry ? 'Здесь появляются фигурки, которые игроки ставят сами.'
-          : walled && !d.pass ? 'Точки входа нет, поэтому фигурки игроков на карту ставите вы.' : 'Где появляются фигурки, которые игроки ставят сами.'}</p>
-        ${o.saved ? html`<div><button class="btn" type="button" title="Карта, где персонажи уже были, снова станет тёмной для игроков" ?disabled=${o.busy()} @click=${o.forget}>Забыть увиденное игроками</button></div>` : nothing}
+          @change=${(e: Event) => o.set({ ...o.draft(), pass: !(e.target as HTMLInputElement).checked })}>${t('Стены не пускают фигурки игроков')}</label>`}
+        <div class="gm-scenes-line">${o.button('entry', d.entry ? t('Переставить точку входа') : t('Точка входа'))}
+          ${d.entry ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${() => o.set({ ...o.draft(), entry: null })}>${t('Убрать точку входа')}</button>` : nothing}</div>
+        <p class="gm-note">${d.entry ? t('Здесь появляются фигурки, которые игроки ставят сами.')
+          : walled && !d.pass ? t('Точки входа нет, поэтому фигурки игроков на карту ставите вы.') : t('Где появляются фигурки, которые игроки ставят сами.')}</p>
+        ${o.saved ? html`<div><button class="btn" type="button" title=${t('Карта, где персонажи уже были, снова станет тёмной для игроков')} ?disabled=${o.busy()} @click=${o.forget}>${t('Забыть увиденное игроками')}</button></div>` : nothing}
       </div>`;
     },
   };

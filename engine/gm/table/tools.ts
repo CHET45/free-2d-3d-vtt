@@ -14,18 +14,19 @@ import type { Table } from '../../table/table.ts';
 import { CONSOLE_ID } from '../console.ts';
 import type { GmShell } from '../console.ts';
 import { PLACE_OBJECT_MODE as PLACE_MODE, PLACE_TOKEN_MODE } from './place.ts';
+import { t } from '../../../shared/i18n.ts';
 
-const NO_SELECTION = 'Сначала выберите фигурку на сцене или в «Фигурках»';
-const NO_CHARACTER = 'У этой фигурки нет листа, её не поставить на стену';
+const NO_SELECTION = t('Сначала выберите фигурку на сцене или в «Фигурках»');
+const NO_CHARACTER = t('У этой фигурки нет листа, её не поставить на стену');
 
 /**
  * The rows of modes in the mockup's order, after the ruler and the mark; each with an icon of its own (the mark keeps
  * the pin). «Раскрыть место» follows them as a plain action row (`REVEAL_ORDER`).
  */
 export const GM_TOOL_ROWS: ReadonlyArray<{ id: string; label: string; icon: IconId }> = [
-  { id: 'gm-place', label: 'Поставить фигурку', icon: 'figure' },
-  { id: 'gm-wall', label: 'На стену', icon: 'wall' },
-  { id: 'gm-object', label: 'Объект или зона', icon: 'tools' },
+  { id: 'gm-place', label: t('Поставить фигурку'), icon: 'figure' },
+  { id: 'gm-wall', label: t('На стену'), icon: 'wall' },
+  { id: 'gm-object', label: t('Объект или зона'), icon: 'tools' },
 ];
 /** «Раскрыть место» is a block of the tools menu before «КТО ВИДИТ» (order 0): an action, so no checkbox. */
 const REVEAL_ORDER = -10;
@@ -108,7 +109,7 @@ export function mountGmTools(table: Table, deps: GmToolsDeps): () => void {
   removers.push(table.hudButtons.addToolsBlock({
     id: 'gm-reveal',
     order: REVEAL_ORDER,
-    render: () => html`<button type="button" class="sh-row" @click=${revealPlace}>${icon('eye')}Раскрыть место</button>`,
+    render: () => html`<button type="button" class="sh-row" @click=${revealPlace}>${icon('eye')}${t('Раскрыть место')}</button>`,
   }));
   // a mode ends by Escape, its click or another tool: the rows and the outline of the tools button follow
   const offMode = ctx.input.onMode(() => table.hudButtons.refresh());

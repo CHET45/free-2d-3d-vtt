@@ -22,6 +22,7 @@ import type { Tpl } from '../../engine/table/ui/view.ts';
 import type { App2d } from '../app.ts';
 import { drawPicture, footOutline, pictureFrame, thingFeet } from '../things.ts';
 import { zoneOutline } from '../zones.ts';
+import { t } from '../../shared/i18n.ts';
 
 const mm = (n: number): number => Math.round(n * 1000) / 1000 + 0;
 
@@ -69,7 +70,7 @@ export function placeObject2d(table: Table<App2d>, init: QuickInit): Promise<Id 
       const res = await store.objectSet({ kind: 'add', items: [item] });
       if (res.ok) {
         last = res.ids[0] ?? last;
-        table.toast(`Поставлено: ${item.name}`);
+        table.toast(t`Поставлено: ${item.name}`);
       } else table.toast(refusalText(res, store, [item]));
     });
   };
@@ -163,7 +164,7 @@ export function placeObject2d(table: Table<App2d>, init: QuickInit): Promise<Id 
     click(p) {
       const spot = ground(p.x, p.y);
       if (!spot) {
-        ctx.ui.flashHint('Сюда не поставить — щёлкните по карте');
+        ctx.ui.flashHint(t('Сюда не поставить — щёлкните по карте'));
         return true;
       }
       send(spot, null);
@@ -215,10 +216,10 @@ export function gmObjectBlock(table: Table<App2d>, id: Id): Tpl {
   const turnable = v.body.kind === 'shape' || v.body.kind === 'zone';
   return html`<div class="gm-block obj2d-gm">
     <div class="gm-row">
-      <button class="btn" type="button" ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { hidden: !v.hidden } })}>${v.hidden ? 'Показать игрокам' : 'Скрыть от игроков'}</button>
-      ${turnable ? html`<button class="btn" type="button" title="Повернуть на 45°" ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { ry: turned(v.ry, TURN) } })}>↺</button>
-        <button class="btn" type="button" title="Повернуть на 45°" ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { ry: turned(v.ry, -TURN) } })}>↻</button>` : nothing}
-      <button class="btn gm-danger" type="button" ?disabled=${off} @click=${() => send({ kind: 'remove', ids: [id] }, `Удалено: ${v.name}`)}>Убрать</button>
+      <button class="btn" type="button" ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { hidden: !v.hidden } })}>${v.hidden ? t('Показать игрокам') : t('Скрыть от игроков')}</button>
+      ${turnable ? html`<button class="btn" type="button" title=${t('Повернуть на 45°')} ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { ry: turned(v.ry, TURN) } })}>↺</button>
+        <button class="btn" type="button" title=${t('Повернуть на 45°')} ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { ry: turned(v.ry, -TURN) } })}>↻</button>` : nothing}
+      <button class="btn gm-danger" type="button" ?disabled=${off} @click=${() => send({ kind: 'remove', ids: [id] }, t`Удалено: ${v.name}`)}>${t('Убрать')}</button>
     </div>
     ${v.body.kind === 'shape' ? pictureRow(table, id, v.traits?.picture ?? null, off, send) : nothing}
   </div>`;
@@ -227,20 +228,20 @@ export function gmObjectBlock(table: Table<App2d>, id: Id): Tpl {
 /** «Картинка» of a thing: what it looks like from above in place of its colours, and whether its card shows it large. */
 function pictureRow(table: Table<App2d>, id: Id, now: ObjectPicture | null, off: boolean, send: (op: ObjectOp, done?: string) => void): Tpl {
   const set = (picture: ObjectPicture | null): void => send({ kind: 'patch', id, set: { traits: { picture } } });
-  return html`<div class="gm-row"><span>Картинка</span>
-      ${pictureButtons(table, now === null ? 'Загрузить…' : 'Заменить…', off, (file) => void uploadPicture(table, file).then((res) => {
+  return html`<div class="gm-row"><span>${t('Картинка')}</span>
+      ${pictureButtons(table, now === null ? t('Загрузить…') : t('Заменить…'), off, (file) => void uploadPicture(table, file).then((res) => {
         if (!res.ok) return table.toast(res.error);
         set(now?.card === undefined ? { top: res.picture.id } : { top: res.picture.id, card: res.picture.id });
       }))}
-      ${now === null ? nothing : html`<button class="btn" type="button" ?disabled=${off} @click=${() => set(null)}>Без картинки</button>`}
+      ${now === null ? nothing : html`<button class="btn" type="button" ?disabled=${off} @click=${() => set(null)}>${t('Без картинки')}</button>`}
     </div>
     ${now === null ? nothing : html`<label class="gm-check"><input type="checkbox" .checked=${now.card !== undefined} ?disabled=${off}
-      @change=${(e: Event) => set((e.target as HTMLInputElement).checked ? { top: now.top, card: now.top } : { top: now.top })}>Показывать крупно в карточке вещи</label>`}`;
+      @change=${(e: Event) => set((e.target as HTMLInputElement).checked ? { top: now.top, card: now.top } : { top: now.top })}>${t('Показывать крупно в карточке вещи')}</label>`}`;
 }
 
 /** The tab «Объекты» of a 2D page: the library and its quick forms. `showLibrary`: «Объект или зона». */
 export function mountObjects2d(table: Table<App2d>, shell: GmShell): { showLibrary(): void; dispose(): void } {
-  const tab = shell.addTab({ id: 'objects', label: 'Объекты', title: 'Библиотека объектов и зон', width: 'normal' });
+  const tab = shell.addTab({ id: 'objects', label: t('Объекты'), title: t('Библиотека объектов и зон'), width: 'normal' });
   const host = document.createElement('div');
   host.className = 'og-library';
   tab.body.appendChild(host);

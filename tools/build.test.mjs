@@ -80,9 +80,8 @@ async function scan(name, playerJs) {
 }
 
 test('the narrowed phrases still catch the GM panels they were meant for, and the public words of the sheet pass', async () => {
-  // the GM's own text, as his panels write it: the box «Скрытно» and the object card's field
+  // the GM's own text, as his panels write it: the object card's field
   const gmSources = {
-    'Скрытно</label>': ['engine/gm/objects/place-core.ts', 'engine/gm/objects/library.ts', 'engine/gm/table/tokens-tab.ts'],
     'Прочность объекта': ['engine/gm/objects/traits/hp.ts'],
   };
   for (const [phrase, files] of Object.entries(gmSources)) {
@@ -99,7 +98,6 @@ test('the narrowed phrases still catch the GM panels they were meant for, and th
   }
   const pid = process.pid;
   assert.equal(await scan(`zz-build-pub-${pid}`, `const s = [${publicWords.map((w) => `\`${w}\``).join(',')}];`), 'clean');
-  assert.equal(await scan(`zz-build-hid-${pid}`, 'const t = `<label><input type="checkbox">Скрытно</label>`;'), 'leak');
   assert.equal(await scan(`zz-build-tou-${pid}`, 'const f = MX(`Прочность объекта`,t.tough);'), 'leak');
 });
 

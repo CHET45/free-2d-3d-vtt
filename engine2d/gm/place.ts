@@ -11,6 +11,7 @@ import { clusterOffsets } from '../../engine/table/state/geometry.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d } from '../app.ts';
 import { cellsOf, clamp, discRadius, snapPoint } from '../tokens/geom.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** The hint chip fades after 6 s; shown again sooner, it stays up while the mode lasts. */
 const HINT_EVERY_MS = 4_000;
@@ -34,7 +35,7 @@ export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
   const count = Math.min(LIMITS.tokensPerAdd, Math.max(1, Math.round(req.count) || 1));
   const cells = cellsOf(req.look?.scale);
   const r = discRadius(cells, ctx.map.grid.step);
-  const instruction = `Щёлкните по карте, куда поставить: ${req.title}. Alt — не по клеткам. Shift — поставить ещё. Esc — отмена`;
+  const instruction = t`Щёлкните по карте, куда поставить: ${req.title}. Alt — не по клеткам. Shift — поставить ещё. Esc — отмена`;
   let pointer: { x: number; y: number; alt: boolean } | null = null;
   let hinted = performance.now();
   // Each click's commit waits for the one before: a second group of a new NPC must find the first one's character

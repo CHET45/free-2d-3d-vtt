@@ -8,6 +8,7 @@ import type { Tpl } from '../../table/ui/view.ts';
 import { patchObject, textField } from './card-gm.ts';
 import type { ObjectsCtx, Subject } from './card-gm.ts';
 import { traitsOf } from './control-gm.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** «⋯ → Добавить поведение → Тайник»: an empty stash the card then fills. */
 export function giveContainer(ctx: ObjectsCtx, id: Id): Promise<void> {
@@ -23,10 +24,10 @@ export function containerRow(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
   const send = (container: ObjectContainer | null) => void patchObject(ctx, s.id, { traits: { container } });
   const shown = c.shown === true;
   return html`<div class="og-stash" data-shown=${shown ? 'yes' : 'no'}>
-    <span class="og-stash-title">Тайник</span>
-    ${textField('Внутри', c.inside, LIMITS.notes, (inside) => send(value(inside, shown)), { off, area: 4 })}
+    <span class="og-stash-title">${t('Тайник')}</span>
+    ${textField(t('Внутри'), c.inside, LIMITS.notes, (inside) => send(value(inside, shown)), { off, area: 4 })}
     <label class="gm-check"><input type="checkbox" .checked=${shown} ?disabled=${off}
-      @change=${(e: Event) => send(value(c.inside, (e.target as HTMLInputElement).checked))}> Показать игрокам</label>
-    <button class="btn small og-stash-off" type="button" ?disabled=${off} @click=${() => send(null)}>Убрать тайник</button>
+      @change=${(e: Event) => send(value(c.inside, (e.target as HTMLInputElement).checked))}> ${t('Показать игрокам')}</label>
+    <button class="btn small og-stash-off" type="button" ?disabled=${off} @click=${() => send(null)}>${t('Убрать тайник')}</button>
   </div>`;
 }

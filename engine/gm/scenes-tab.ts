@@ -14,6 +14,9 @@ import type { Tpl } from '../table/ui/view.ts';
 import type { GmShell } from './console.ts';
 import { assetOf, pictureButtons, type PictureSource } from './picture-file.ts';
 import { isVtt, openVtt, VTT_FILES, vttPicture, vttSummary } from './uvtt.ts';
+import { heard, t } from '../../shared/i18n.ts';
+import { starter } from '../../shared/starter.ts';
+import { said } from './said.ts';
 
 /** `kit`: comes with the table and is replaced with it, so the GM works on a copy. */
 interface SceneEntry { id: string; title: string; shown: boolean; kind: '2d' | '3d' | null; kit?: boolean }
@@ -80,7 +83,7 @@ const session = {
 export function copyTitle(title: string, taken: readonly string[]): string {
   const base = title.replace(/ — копия( \d+)?$/, '').slice(0, LIMITS.title - 11).trimEnd();
   for (let n = 1; ; n++) {
-    const name = `${base} — копия${n > 1 ? ` ${n}` : ''}`;
+    const name = t`${base} — копия${n > 1 ? ` ${n}` : ''}`;
     if (!taken.includes(name)) return name;
   }
 }
@@ -96,18 +99,18 @@ export async function postScenes(at: string, body: object): Promise<ScenesAnswer
   try {
     res = await fetch(`/gm/api/scenes/${at}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch {
-    return { ok: false, error: 'Сервер не ответил. Проверьте, что он запущен, и нажмите ещё раз.' };
+    return { ok: false, error: t('Сервер не ответил. Проверьте, что он запущен, и нажмите ещё раз.') };
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  return res.ok ? { ok: true, data } : { ok: false, error: typeof data.error === 'string' ? data.error : `Сервер ответил ${res.status}.`, status: res.status, ...(typeof data.rev === 'string' ? { rev: data.rev } : {}) };
+  return res.ok ? { ok: true, data } : { ok: false, error: said(typeof data.error === 'string' ? data.error : undefined, res.status), status: res.status, ...(typeof data.rev === 'string' ? { rev: data.rev } : {}) };
 }
 
 /** `note`: the scene is there, but something about it is left for the GM. */
 const made = (title: string, data: Record<string, unknown>): string =>
-  `Сцена «${title}» создана.${typeof data.note === 'string' ? ` ${data.note}` : ''}`;
+  t`Сцена «${title}» создана.${typeof data.note === 'string' ? ` ${heard(data.note)}` : ''}`;
 
 export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'slots'>, o: { editor?: SceneEditor; /** Opens the console on this section: a fresh copy of the table greets its GM here. */ greet?: () => void } = {}): ScenesTab {
-  const tab = shell.addTab({ id: 'scenes', label: 'Сцены', title: 'Сцены кампании, новая сцена и настройка карты' });
+  const tab = shell.addTab({ id: 'scenes', label: t('Сцены'), title: t('Сцены кампании, новая сцена и настройка карты') });
   const list = document.createElement('div');
   const editorHost = document.createElement('div');
   tab.body.append(list, editorHost);
@@ -130,13 +133,13 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       const res = await fetch('/gm/api/scenes', { cache: 'no-store' });
       if (!res.ok) throw new Error(String(res.status));
       const first = state === null;
-      state = (await res.json()) as ScenesState;
+      state = starter.fill((await res.json()) as ScenesState);
       error = '';
       // nothing but the examples yet: the GM has just installed the table
       welcome = state.scenes.length > 0 && state.scenes.every((s) => s.kit) && !welcomed.get();
       if (welcome && first) o.greet?.();
     } catch {
-      error = 'Не удалось получить список сцен.';
+      error = t('Не удалось получить список сцен.');
     }
     paint();
   }
@@ -167,7 +170,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     const c = copying;
     if (!c || c.sending) return;
     const title = c.title.trim();
-    c.error = title === '' ? 'Дайте сцене название.' : '';
+    c.error = title === '' ? t('Дайте сцене название.') : '';
     if (c.error) return paint();
     c.sending = true;
     paint();
@@ -198,7 +201,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     const res = await postScenes(at, { id: s.id });
     error = '';
     done = '';
-    if (res.ok) done = at === 'remove' ? `Сцена «${s.title}» удалена. Вернуть её можно ниже, под списком.` : typeof res.data.note === 'string' ? `Сцена «${s.title}» возвращена. ${res.data.note}` : `Сцена «${s.title}» снова в списке.`;
+    if (res.ok) done = at === 'remove' ? t`Сцена «${s.title}» удалена. Вернуть её можно ниже, под списком.` : typeof res.data.note === 'string' ? t`Сцена «${s.title}» возвращена. ${heard(res.data.note)}` : t`Сцена «${s.title}» снова в списке.`;
     changing = false;
     await load();
     if (!res.ok) error = res.error;
@@ -216,7 +219,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     const f = form;
     if (!f || f.sending) return;
     const title = f.title.trim();
-    f.error = title === '' ? 'Дайте сцене название.' : f.file === null ? 'Выберите картинку карты.' : '';
+    f.error = title === '' ? t('Дайте сцене название.') : f.file === null ? t('Выберите картинку карты.') : '';
     if (f.error || f.file === null) return paint();
     f.sending = then;
     done = '';
@@ -263,7 +266,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       const read = await openVtt(file, CELL);
       const picture = read.ok && read.value.picture ? vttPicture(read.value.picture, name) : null;
       if (!read.ok) f.error = read.error;
-      else if (picture === null) f.error = 'В файле нет картинки. Выгрузите карту вместе с ней.';
+      else if (picture === null) f.error = t('В файле нет картинки. Выгрузите карту вместе с ней.');
       else {
         f.file = picture;
         f.map = { width: Math.round(read.value.cells[0] * CELL * 1000) / 1000, walls: read.value.walls, said: vttSummary(read.value) };
@@ -275,7 +278,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
 
   function formBlock(f: NonNullable<typeof form>): Tpl {
     const off = f.sending !== null;
-    return html`<form class="gm-item" aria-label="Новая сцена" @submit=${(e: Event) => {
+    return html`<form class="gm-item" aria-label=${t('Новая сцена')} @submit=${(e: Event) => {
       e.preventDefault();
       void make(state?.canSwitch ? 'go' : 'make');
     }} @keydown=${(e: KeyboardEvent) => {
@@ -284,29 +287,29 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       form = null;
       paint();
     }}>
-      <label class="gm-field"><span>Название</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder="Например: Таверна у моста" .value=${f.title} ?disabled=${off}
+      <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder=${t('Например: Таверна у моста')} .value=${f.title} ?disabled=${off}
         @input=${(e: Event) => { f.title = (e.currentTarget as HTMLInputElement).value; }}
         ${ref((el) => {
           if (!el || !f.focus) return;
           f.focus = false;
           queueMicrotask(() => (el as HTMLInputElement).focus());
         })}></label>
-      <div class="gm-field"><span>Картинка карты</span>
-        <div class="gm-scenes-line">${pictureButtons(table, 'Выбрать файл…', off, (file) => void take(f, file), true, VTT_FILES)}<span>${f.file ? f.file.name : 'png, jpg, webp или карта Dungeondraft (.dd2vtt)'}</span></div></div>
+      <div class="gm-field"><span>${t('Картинка карты')}</span>
+        <div class="gm-scenes-line">${pictureButtons(table, t('Выбрать файл…'), off, (file) => void take(f, file), true, VTT_FILES)}<span>${f.file ? f.file.name : t('png, jpg, webp или карта Dungeondraft (.dd2vtt)')}</span></div></div>
       ${f.map ? html`<p class="gm-note" role="status">${f.map.said}</p>` : nothing}
-      <p class="gm-note">Большую картинку уменьшу до ${LIMITS.imageSide.gm} точек по длинной стороне. Размер клетки и сетку настроите на самой карте.</p>
+      <p class="gm-note">${t`Большую картинку уменьшу до ${LIMITS.imageSide.gm} точек по длинной стороне. Размер клетки и сетку настроите на самой карте.`}</p>
       ${f.error ? html`<p class="gm-play-error" role="alert">${f.error}</p>` : nothing}
       <div class="gm-scenes-line">
-        ${state?.canSwitch ? html`<button class="btn primary" type="button" ?disabled=${off} @click=${() => void make('go')}>${f.sending === 'go' ? 'Загружаю…' : 'Создать и перейти'}</button>` : nothing}
-        <button class="btn" type="button" ?disabled=${off} @click=${() => void make('make')}>${f.sending === 'make' ? 'Загружаю…' : 'Создать'}</button>
-        <button class="btn" type="button" ?disabled=${off} @click=${() => { form = null; paint(); }}>Отмена</button>
+        ${state?.canSwitch ? html`<button class="btn primary" type="button" ?disabled=${off} @click=${() => void make('go')}>${f.sending === 'go' ? t('Загружаю…') : t('Создать и перейти')}</button>` : nothing}
+        <button class="btn" type="button" ?disabled=${off} @click=${() => void make('make')}>${f.sending === 'make' ? t('Загружаю…') : t('Создать')}</button>
+        <button class="btn" type="button" ?disabled=${off} @click=${() => { form = null; paint(); }}>${t('Отмена')}</button>
       </div>
     </form>`;
   }
 
   function copyBlock(c: NonNullable<typeof copying>): Tpl {
     const close = (): void => { copying = null; paint(); };
-    return html`<form class="gm-item" aria-label="Копия сцены" @submit=${(e: Event) => {
+    return html`<form class="gm-item" aria-label=${t('Копия сцены')} @submit=${(e: Event) => {
       e.preventDefault();
       void duplicate();
     }} @keydown=${(e: KeyboardEvent) => {
@@ -314,35 +317,35 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       e.stopPropagation();
       close();
     }}>
-      ${c.setUp ? html`<p class="gm-note">«${c.from.title}» — сцена-пример, она обновляется вместе со столом. Настройте свою копию: пример останется как был.</p>` : nothing}
-      <label class="gm-field"><span>Название копии</span><input class="inp" type="text" maxlength=${LIMITS.title} .value=${c.title} ?disabled=${c.sending}
+      ${c.setUp ? html`<p class="gm-note">${t`«${c.from.title}» — сцена-пример, она обновляется вместе со столом. Настройте свою копию: пример останется как был.`}</p>` : nothing}
+      <label class="gm-field"><span>${t('Название копии')}</span><input class="inp" type="text" maxlength=${LIMITS.title} .value=${c.title} ?disabled=${c.sending}
         @input=${(e: Event) => { c.title = (e.currentTarget as HTMLInputElement).value; }}></label>
-      <label class="gm-check"><input type="checkbox" .checked=${c.table} ?disabled=${c.sending} @change=${(e: Event) => { c.table = (e.target as HTMLInputElement).checked; }}>Вместе с фигурками, вещами и туманом</label>
+      <label class="gm-check"><input type="checkbox" .checked=${c.table} ?disabled=${c.sending} @change=${(e: Event) => { c.table = (e.target as HTMLInputElement).checked; }}>${t('Вместе с фигурками, вещами и туманом')}</label>
       ${c.error ? html`<p class="gm-play-error" role="alert">${c.error}</p>` : nothing}
       <div class="gm-scenes-line">
-        <button class="btn primary" type="button" ?disabled=${c.sending} @click=${() => void duplicate()}>${c.sending ? 'Копирую…' : c.setUp && state?.canSwitch ? 'Скопировать и настроить' : 'Скопировать'}</button>
-        <button class="btn" type="button" ?disabled=${c.sending} @click=${close}>Отмена</button>
+        <button class="btn primary" type="button" ?disabled=${c.sending} @click=${() => void duplicate()}>${c.sending ? t('Копирую…') : c.setUp && state?.canSwitch ? t('Скопировать и настроить') : t('Скопировать')}</button>
+        <button class="btn" type="button" ?disabled=${c.sending} @click=${close}>${t('Отмена')}</button>
       </div>
     </form>`;
   }
 
   /** The first steps, on a fresh copy only. */
   function welcomeBlock(): Tpl {
-    return html`<section class="gm-item gm-welcome" aria-label="С чего начать">
-      <h3 class="gm-block-title">С чего начать</h3>
-      <p class="gm-note">На столе сцена-пример, в ней можно трогать всё. Для своей игры нужны три вещи:</p>
+    return html`<section class="gm-item gm-welcome" aria-label=${t('С чего начать')}>
+      <h3 class="gm-block-title">${t('С чего начать')}</h3>
+      <p class="gm-note">${t('На столе сцена-пример, в ней можно трогать всё. Для своей игры нужны три вещи:')}</p>
       <ol>
-        <li><b>Карта.</b> Кнопка «Новая сцена из картинки» ниже: подойдёт план, рисунок или фото.</li>
-        <li><b>Персонажи.</b> По одному на игрока: «Поставить из персонажей», затем «+ Персонаж».
-          <button class="btn" type="button" @click=${() => shell.show('tokens')}>Открыть «Фигурки»</button></li>
-        <li><b>Игроки.</b> Там ссылка на стол и всё, что игрокам можно.
-          <button class="btn" type="button" @click=${() => shell.show('players')}>Открыть «Игроки»</button></li>
+        <li><b>${t('Карта.')}</b> ${t('Кнопка «Новая сцена из картинки» ниже: подойдёт план, рисунок или фото.')}</li>
+        <li><b>${t('Персонажи.')}</b> ${t('По одному на игрока: «Поставить из персонажей», затем «+ Персонаж».')}
+          <button class="btn" type="button" @click=${() => shell.show('tokens')}>${t('Открыть «Фигурки»')}</button></li>
+        <li><b>${t('Игроки.')}</b> ${t('Там ссылка на стол и всё, что игрокам можно.')}
+          <button class="btn" type="button" @click=${() => shell.show('players')}>${t('Открыть «Игроки»')}</button></li>
       </ol>
       <div><button class="btn" type="button" @click=${() => {
         welcomed.set();
         welcome = false;
         paint();
-      }}>Понятно</button></div>
+      }}>${t('Понятно')}</button></div>
     </section>`;
   }
 
@@ -351,38 +354,38 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     if (editing) return;
     const shown = state?.scenes.filter((s) => showAll || s.shown || s.id === state?.current) ?? [];
     const alone = state !== null && state.scenes.every((s) => s.id === state?.current);
-    render(html`${welcome ? welcomeBlock() : nothing}<section class="gm-item gm-scenes" aria-label="Сцены">
+    render(html`${welcome ? welcomeBlock() : nothing}<section class="gm-item gm-scenes" aria-label=${t('Сцены')}>
       ${form ? formBlock(form) : html`<div><button class="btn" type="button" @click=${() => {
         copying = null;
         form = { title: '', file: null, map: null, asset: null, sending: null, error: '', focus: true };
         done = '';
         paint();
-      }}>Новая сцена из картинки</button></div>`}
+      }}>${t('Новая сцена из картинки')}</button></div>`}
       ${done ? html`<p class="gm-note" role="status">${done}</p>` : nothing}
-      ${state && !state.canSwitch ? html`<p class="gm-play-error" role="alert">Сервер запущен без переключения сцен. Запускайте его через start.cmd или tools/run.mjs.</p>` : nothing}
+      ${state && !state.canSwitch ? html`<p class="gm-play-error" role="alert">${t('Сервер запущен без переключения сцен. Запускайте его через start.cmd или tools/run.mjs.')}</p>` : nothing}
       ${copying ? copyBlock(copying) : nothing}
       <ul class=${showAll ? 'gm-scenes-list gm-scenes-all' : 'gm-scenes-list'}>
         ${shown.map((s) => {
           const on = s.id === state?.current;
           return html`<li>
             <b>${s.title}</b>
-            ${on ? html`<span class="sh-chip" role="status">На столе</span>` : nothing}
-            ${on && o.editor && s.kind === '2d' ? html`<button class="btn" type="button" ?disabled=${busy !== null} @click=${() => (s.kit ? startCopy(s, true) : edit())}>Настроить карту</button>` : nothing}
-            ${on ? html`<button class="btn" type="button" aria-expanded=${String(layouts.shown)} @click=${layouts.toggle}>Прежняя расстановка</button>` : nothing}
-            ${on ? nothing : html`<button class="btn primary" type="button" ?disabled=${busy !== null || !state?.canSwitch} @click=${() => void go(s.id)}>${busy === s.id ? 'Переход…' : 'Перейти'}</button>`}
-            ${showAll ? html`<button class="btn" type="button" title=${s.shown ? 'Убрать из списка' : 'Вернуть в список'} @click=${() => void toggle(s)}>${s.shown ? 'Скрыть' : 'Показать'}</button>
-              ${s.kind === '2d' ? html`<button class="btn" type="button" @click=${() => startCopy(s, false)}>Копия</button>` : nothing}
-              ${s.kind === '2d' && !on && !s.kit ? html`<button class="btn gm-danger" type="button" ?disabled=${busy !== null || changing} @click=${() => void change('remove', s)}>Удалить</button>` : nothing}` : nothing}
+            ${on ? html`<span class="sh-chip" role="status">${t('На столе')}</span>` : nothing}
+            ${on && o.editor && s.kind === '2d' ? html`<button class="btn" type="button" ?disabled=${busy !== null} @click=${() => (s.kit ? startCopy(s, true) : edit())}>${t('Настроить карту')}</button>` : nothing}
+            ${on ? html`<button class="btn" type="button" aria-expanded=${String(layouts.shown)} @click=${layouts.toggle}>${t('Прежняя расстановка')}</button>` : nothing}
+            ${on ? nothing : html`<button class="btn primary" type="button" ?disabled=${busy !== null || !state?.canSwitch} @click=${() => void go(s.id)}>${busy === s.id ? t('Переход…') : t('Перейти')}</button>`}
+            ${showAll ? html`<button class="btn" type="button" title=${s.shown ? t('Убрать из списка') : t('Вернуть в список')} @click=${() => void toggle(s)}>${s.shown ? t('Скрыть') : t('Показать')}</button>
+              ${s.kind === '2d' ? html`<button class="btn" type="button" @click=${() => startCopy(s, false)}>${t('Копия')}</button>` : nothing}
+              ${s.kind === '2d' && !on && !s.kit ? html`<button class="btn gm-danger" type="button" ?disabled=${busy !== null || changing} @click=${() => void change('remove', s)}>${t('Удалить')}</button>` : nothing}` : nothing}
           </li>`;
         })}
       </ul>
       ${layouts.template()}
-      ${showAll && state?.removed?.length ? html`<h3 class="gm-block-title">Удалённые</h3>
-        <ul class="gm-scenes-list">${state.removed.map((s) => html`<li><b>${s.title}</b><button class="btn" type="button" ?disabled=${changing} @click=${() => void change('restore', s)}>Вернуть</button></li>`)}</ul>` : nothing}
-      ${alone && !state?.removed?.length ? html`<p class="gm-empty">Других сцен пока нет. Сделайте новую из картинки карты: подойдёт любой план, рисунок или фото.</p>`
-        : html`<label class="gm-check"><input type="checkbox" .checked=${showAll} @change=${(e: Event) => { showAll = (e.target as HTMLInputElement).checked; paint(); }}>Настроить список (все сцены)</label>`}
-      <p class="gm-note">При переходе страницы у всех перезагрузятся сами. Фигурки, объекты и раунд у каждой сцены свои и сохраняются сами.</p>
-      ${busy ? html`<p class="gm-note" role="status">Сохраняю и перехожу на другую сцену…</p>` : nothing}
+      ${showAll && state?.removed?.length ? html`<h3 class="gm-block-title">${t('Удалённые')}</h3>
+        <ul class="gm-scenes-list">${state.removed.map((s) => html`<li><b>${s.title}</b><button class="btn" type="button" ?disabled=${changing} @click=${() => void change('restore', s)}>${t('Вернуть')}</button></li>`)}</ul>` : nothing}
+      ${alone && !state?.removed?.length ? html`<p class="gm-empty">${t('Других сцен пока нет. Сделайте новую из картинки карты: подойдёт любой план, рисунок или фото.')}</p>`
+        : html`<label class="gm-check"><input type="checkbox" .checked=${showAll} @change=${(e: Event) => { showAll = (e.target as HTMLInputElement).checked; paint(); }}>${t('Настроить список (все сцены)')}</label>`}
+      <p class="gm-note">${t('При переходе страницы у всех перезагрузятся сами. Фигурки, объекты и раунд у каждой сцены свои и сохраняются сами.')}</p>
+      ${busy ? html`<p class="gm-note" role="status">${t('Сохраняю и перехожу на другую сцену…')}</p>` : nothing}
       ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
     </section>`, list);
   }

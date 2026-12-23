@@ -15,6 +15,7 @@ import { STATUS_LABELS, glyph } from './gallery.ts';
 import { fmtNum } from './inspector.ts';
 import type { AbilityLab, LabHandle } from './lab.ts';
 import { filterEntries, type AbilityEntry } from './store.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 /** A pause between two abilities of «Подряд», seconds: the stage settles and the eye catches the next card. */
 const GAP_S = 0.8;
@@ -23,7 +24,7 @@ export type CatalogFilter = 'all' | 'undrawn' | 'broken' | IconFrame;
 export const CATALOG_FILTERS: readonly CatalogFilter[] = ['all', 'undrawn', 'broken', ...ICON_FRAMES];
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const FILTER_NAMES: Readonly<Record<CatalogFilter, string>> = {
-  all: 'Все', undrawn: 'Без рисунка', broken: 'С ошибкой',
+  all: t('Все'), undrawn: t('Без рисунка'), broken: t('С ошибкой'),
   ...(Object.fromEntries(ICON_FRAMES.map((f) => [f, capital(FRAME_LABELS[f])])) as Record<IconFrame, string>),
 };
 
@@ -77,11 +78,11 @@ export interface CatalogDeps {
 function card(d: CatalogDeps, e: AbilityEntry): Tpl {
   const a = e.ability;
   const first = e.problems[0] ? problemRow(e.problems[0]) : null;
-  const issue = first?.first ? html`<p class="cat-issue">${first.dev ? html`<b>Для разработчика:</b> ` : nothing}<code>${first.first}</code></p>` : nothing;
+  const issue = first?.first ? html`<p class="cat-issue">${first.dev ? html`<b>${t('Для разработчика:')}</b> ` : nothing}<code>${first.first}</code></p>` : nothing;
   if (a === null) {
     return html`<li class="cat-card broken" data-id=${e.id}>
       <div class="cat-head"><span class="ab-glyph empty">!</span><div class="cat-title"><b class="cat-name">${e.file}</b>
-        <span class="cat-line">Рабочей версии нет</span></div></div>${issue}
+        <span class="cat-line">${t('Рабочей версии нет')}</span></div></div>${issue}
     </li>`;
   }
   const holders = d.holders(e.id);
@@ -93,26 +94,26 @@ function card(d: CatalogDeps, e: AbilityEntry): Tpl {
       <div class="cat-title">
         <b class="cat-name">${a.name}</b>
         <span class="cat-badges">
-          ${drawn(a) ? html`<span class="ab-badge frame">${FRAME_LABELS[frameOf(a.icon)]}</span>` : html`<span class="ab-badge bad">без рисунка</span>`}
+          ${drawn(a) ? html`<span class="ab-badge frame">${FRAME_LABELS[frameOf(a.icon)]}</span>` : html`<span class="ab-badge bad">${t('без рисунка')}</span>`}
           <span class="ab-badge ${a.effective}">${STATUS_LABELS[a.effective]}</span>
-          ${e.openRemarks ? html`<span class="ab-badge remarks">замечаний: ${e.openRemarks}</span>` : nothing}
-          ${e.broken ? html`<span class="ab-badge bad">ошибка в файле</span>` : nothing}
+          ${e.openRemarks ? html`<span class="ab-badge remarks">${t`замечаний: ${e.openRemarks}`}</span>` : nothing}
+          ${e.broken ? html`<span class="ab-badge bad">${t('ошибка в файле')}</span>` : nothing}
         </span>
         <code class="cat-id">${a.id}</code>
       </div>
-      <button type="button" class="cat-play" aria-pressed=${playing ? 'true' : 'false'} title=${playing ? 'Остановить' : 'Показать на болванках'}
-        aria-label=${`${playing ? 'Остановить' : 'Показать'}: ${a.name}`} @click=${() => d.play(e.id)}>${playing ? '■' : '▶'}</button>
+      <button type="button" class="cat-play" aria-pressed=${playing ? 'true' : 'false'} title=${playing ? t('Остановить') : t('Показать на болванках')}
+        aria-label=${`${playing ? t('Остановить') : t('Показать')}: ${a.name}`} @click=${() => d.play(e.id)}>${playing ? '■' : '▶'}</button>
     </div>
     <dl class="cat-facts">
-      ${a.cost ? html`<dt>Цена</dt><dd class="cat-cost">${a.cost}</dd>` : nothing}
-      <dt>Цель</dt><dd class="cat-target">${target}</dd>
-      <dt>Длится</dt><dd>${fmtNum(d.duration(a))} с</dd>
+      ${a.cost ? html`<dt>${t('Цена')}</dt><dd class="cat-cost">${a.cost}</dd>` : nothing}
+      <dt>${t('Цель')}</dt><dd class="cat-target">${target}</dd>
+      <dt>${t('Длится')}</dt><dd>${t`${fmtNum(d.duration(a))} с`}</dd>
     </dl>
-    ${a.description ? html`<p class="cat-desc">${a.description}</p>` : html`<p class="cat-desc muted">Описания нет.</p>`}
+    ${a.description ? html`<p class="cat-desc">${a.description}</p>` : html`<p class="cat-desc muted">${t('Описания нет.')}</p>`}
     ${issue}
     <div class="cat-foot">
-      <span class="cat-holders">${holders.length ? holders.join(', ') : 'ни у кого'}</span>
-      <button type="button" class="cat-open" @click=${() => d.open(e.id)}>Открыть</button>
+      <span class="cat-holders">${holders.length ? holders.join(', ') : t('ни у кого')}</span>
+      <button type="button" class="cat-open" @click=${() => d.open(e.id)}>${t('Открыть')}</button>
     </div>
   </li>`;
 }
@@ -121,22 +122,22 @@ export function catalogView(d: CatalogDeps): Tpl {
   const counts = catalogCounts(d.entries);
   const list = catalogEntries(d.entries, d.query, d.filter);
   const playable = list.filter((e) => e.ability !== null).map((e) => e.id);
-  return html`<section class="ab-catalog" role="dialog" aria-label="Каталог способностей">
+  return html`<section class="ab-catalog" role="dialog" aria-label=${t('Каталог способностей')}>
     <header class="cat-top">
-      <h3>Каталог способностей <small>${d.entries.length}</small></h3>
-      <input class="inp cat-search" type="search" placeholder="Поиск: название, стоимость, источник" .value=${d.query}
+      <h3>${t('Каталог способностей')} <small>${d.entries.length}</small></h3>
+      <input class="inp cat-search" type="search" placeholder=${t('Поиск: название, стоимость, источник')} .value=${d.query}
         @input=${(e: Event) => d.setQuery((e.target as HTMLInputElement).value)}>
       <button type="button" class="cat-row" aria-pressed=${d.row ? 'true' : 'false'} ?disabled=${!d.row && playable.length === 0}
-        title="Показать все найденные по очереди" @click=${() => d.playRow(playable)}>${d.row ? '■ Стоп' : '▶ Подряд'}</button>
-      <label class="cat-loop"><input type="checkbox" .checked=${d.loop} @change=${(e: Event) => d.setLoop((e.target as HTMLInputElement).checked)}> повтор</label>
-      <button type="button" class="cat-close" aria-label="Закрыть каталог" title="Закрыть" @click=${() => d.close()}>×</button>
+        title=${t('Показать все найденные по очереди')} @click=${() => d.playRow(playable)}>${d.row ? t('■ Стоп') : t('▶ Подряд')}</button>
+      <label class="cat-loop"><input type="checkbox" .checked=${d.loop} @change=${(e: Event) => d.setLoop((e.target as HTMLInputElement).checked)}> ${t('повтор')}</label>
+      <button type="button" class="cat-close" aria-label=${t('Закрыть каталог')} title=${t('Закрыть')} @click=${() => d.close()}>×</button>
     </header>
     <div class="ab-chips cat-chips">${CATALOG_FILTERS.map((f) => html`<button type="button" class="gm-flag" aria-pressed=${d.filter === f ? 'true' : 'false'}
       ?disabled=${f !== 'all' && counts[f] === 0 && d.filter !== f} @click=${() => d.setFilter(f)}>${FILTER_NAMES[f]} ${counts[f]}</button>`)}</div>
     ${d.entries.length === 0
-      ? html`<p class="gm-empty">Способностей пока нет.</p>`
+      ? html`<p class="gm-empty">${t('Способностей пока нет.')}</p>`
       : list.length === 0
-        ? html`<p class="gm-empty">Ничего не нашлось.</p>`
+        ? html`<p class="gm-empty">${t('Ничего не нашлось.')}</p>`
         : html`<ul class="cat-grid">${repeat(list, (e) => e.id, (e) => card(d, e))}</ul>`}
   </section>`;
 }
@@ -191,7 +192,7 @@ export function createCatalog(host: CatalogHost, parent: HTMLElement = document.
       host.lab.stage(a, { caption: true, left: root.getBoundingClientRect?.().right ?? 0 });
       h = host.lab.play(a, { loop: loop && queue === null, sound: true });
     } catch {
-      host.toast(`Не удалось показать: ${a.name}`);
+      host.toast(t`Не удалось показать: ${a.name}`);
       return false;
     }
     handle = h;

@@ -33,12 +33,12 @@ test('a file declared ready may have neither a bare text nor one without a trans
 
 test('a translation whose Russian text has changed is named, unless the server says that text', () => {
   const common = { 'Войти': 'Enter', 'Старое': 'Old', 'Этой двери больше нет.': 'Gone.' };
-  const found = check({ 'engine/a.ts': "t('Войти')" }, { common, spoken: "msg: 'Этой двери больше нет.'" });
+  const found = check({ 'engine/a.ts': "t('Войти')" }, { common, spoken: new Set(['Этой двери больше нет.']) });
   assert.equal(found.length, 1);
   assert.match(found[0], /больше нет: «Старое»/);
-  const said = phrasesOf('fail(`хитов ${v.hp} из ${v.max}, ${n > 1 ? "много" : "мало"}`)');
-  assert.equal(said, '\nхитов {0} из {1}, {2}');
-  assert.deepEqual(check({ 'engine/a.ts': '' }, { common: { 'хитов {0} из {1}, {2}': '{0} of {1}, {2}' }, spoken: said }), []);
+  const said = phrasesOf(ts, 'fail(`хитов ${v.hp} из ${v.max}, ${n > 1 ? "много" : "мало"}`)');
+  assert.deepEqual(said, ['хитов {0} из {1}, {2}', 'много', 'мало']);
+  assert.deepEqual(check({ 'engine/a.ts': '' }, { common: { 'хитов {0} из {1}, {2}': '{0} of {1}, {2}' }, spoken: new Set(said) }), []);
 });
 
 test('a word of the GM\'s page alone does not belong in the dictionary the players get', () => {

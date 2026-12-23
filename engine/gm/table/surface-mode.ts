@@ -8,13 +8,14 @@ import { UP, onFloor, unitUp } from '../../../shared/surface.ts';
 import type { InputMode } from '../../input-core.ts';
 import { layOn } from '../../table/tokens/math.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** The input mode of placing on a surface; the tools menu's row «На стену» shows it (tools.ts). */
 export const PLACE_SURFACE_MODE = 'place-surface';
 /** The ring lies this far off the face, metres. */
 const RING_LIFT = 0.02;
 const HINT_EVERY_MS = 4_000;
-const NO_FACE = 'Здесь нет поверхности — щёлкните по стене, потолку или полу.';
+const NO_FACE = t('Здесь нет поверхности — щёлкните по стене, потолку или полу.');
 
 /**
  * Where a click on a face puts a figurine: the point, and the face's unit normal turned to the camera (a double-sided
@@ -33,7 +34,7 @@ export function surfaceSpot(point: readonly number[], normal: readonly number[],
 /** Enters the mode for one figurine of the table; one click puts it, Escape cancels. */
 export function startSurfacePlacing(table: Table, tokenId: Id, title: string, radius: number, color: string): void {
   const { ctx, store } = table;
-  const instruction = `Щёлкните по стене, потолку или полу, куда поставить: ${title}. Esc — отмена`;
+  const instruction = t`Щёлкните по стене, потолку или полу, куда поставить: ${title}. Esc — отмена`;
   const geometry = new THREE.RingGeometry(radius * 0.8, radius * 1.1, 40).rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(geometry, material);

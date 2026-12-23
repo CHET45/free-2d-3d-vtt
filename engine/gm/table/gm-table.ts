@@ -25,6 +25,7 @@ import { gmSheetExtra } from './sheet-gm.ts';
 import { mountSwitches } from './switches.ts';
 import { mountFigurines } from './tokens-tab.ts';
 import { mountTurnQueue } from './turn-queue.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Where the GM page's network parts go (net.ts): they need the link, which the table does not hold. */
 export interface GmTableHosts {
@@ -42,7 +43,7 @@ function div(cls: string, text = ''): HTMLDivElement {
 }
 
 /** The line at the foot of «Настройки»: which page this is and the protocol it speaks with the server. */
-export const versionLine = (): string => `Версия ведущего · протокол ${PROTOCOL}`;
+export const versionLine = (): string => t`Версия ведущего · протокол ${PROTOCOL}`;
 
 /** Adds «Партия», «Фигурки», «Игроки», «Музыка» and «Настройки», fills vitalsChip and sheetExtra; no abilities section. */
 export interface GmTableOptions {
@@ -51,15 +52,15 @@ export interface GmTableOptions {
 }
 
 export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = {}): GmTableHosts {
-  mountPartyTab(shell.addTab({ id: 'party', label: 'Партия', title: 'Партия: хиты, Защита, пассивное Восприятие' }), table);
-  const figurines = shell.addTab({ id: 'tokens', label: 'Фигурки' });
+  mountPartyTab(shell.addTab({ id: 'party', label: t('Партия'), title: t('Партия: хиты, Защита, пассивное Восприятие') }), table);
+  const figurines = shell.addTab({ id: 'tokens', label: t('Фигурки') });
   mountFigurines(figurines, table);
   // here and not in mountFigurines: the workshop shows that part too, and it has no server to ask
   const archives = div('gm-part');
   figurines.body.insertBefore(archives, figurines.body.lastElementChild);
   mountWorkshopDesk(archives, table, figurines);
 
-  const players = shell.addTab({ id: 'players', label: 'Игроки' });
+  const players = shell.addTab({ id: 'players', label: t('Игроки') });
   const playersNet = div('gm-part gm-players-net');
   const list = div('gm-part gm-players-part');
   const sheets = div('gm-part gm-switches');
@@ -69,9 +70,9 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   mountSwitches(sheets, table);
   mountPlayerRights(rights, table);
 
-  mountSoundTab(shell.addTab({ id: 'sound', label: 'Музыка', title: 'Музыка и фон для всех' }), table);
+  mountSoundTab(shell.addTab({ id: 'sound', label: t('Музыка'), title: t('Музыка и фон для всех') }), table);
 
-  const settings = shell.addTab({ id: 'settings', label: 'Настройки' });
+  const settings = shell.addTab({ id: 'settings', label: t('Настройки') });
   const session = div('gm-part gm-campaign-session');
   const problems = div('gm-part gm-problems');
   const fog = div('gm-part gm-fog-part');

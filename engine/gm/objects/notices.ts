@@ -12,6 +12,7 @@ import { footprintOf } from '../../table/objects/footprints.ts';
 import type { ObjectsLayer } from '../../table/objects/types.ts';
 import type { Change } from '../../table/state/mirror.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Closer than this, two places are one: a leg that short crosses nothing. */
 const SAME = 0.001;
@@ -105,7 +106,7 @@ export function startNotices(table: Table, layer: ObjectsLayer): { dispose(): vo
     const o = store.object(id);
     if (o && o.view !== 'absent') return o.name;
     const piece = ctx.pieces.get(id);
-    return piece?.def?.name || (piece?.kind === 'wall' ? 'Стена' : 'Объект');
+    return piece?.def?.name || (piece?.kind === 'wall' ? t('Стена') : t('Объект'));
   };
 
   /** What a player's page blocks with: records as the store holds them, and pieces of the scene file that have none. */
@@ -141,13 +142,13 @@ export function startNotices(table: Table, layer: ObjectsLayer): { dispose(): vo
       const short = Math.hypot(to[0] - leg.p[0], to[1] - leg.p[1], to[2] - leg.p[2]);
       if (leg.hit !== null && short > BLOCK.SKIN) hit = leg.hit;
     }
-    if (hit !== null) table.toast(`${store.nameOf(id)}: прошла сквозь «${nameOf(hit)}»`);
+    if (hit !== null) table.toast(t`${store.nameOf(id)}: прошла сквозь «${nameOf(hit)}»`);
   };
 
   const stepped = (id: Id, m: Mover, to: Vec3): void => {
     const now = new Set(hiddenFootprints().filter((b) => onFoot(b, to, m)).map((b) => b.id));
     const before = standing.get(id) ?? new Set<Id>();
-    for (const obj of now) if (!before.has(obj)) table.toast(`${store.nameOf(id)} стоит на скрытом объекте «${nameOf(obj)}»`);
+    for (const obj of now) if (!before.has(obj)) table.toast(t`${store.nameOf(id)} стоит на скрытом объекте «${nameOf(obj)}»`);
     standing.set(id, now);
   };
 
@@ -170,9 +171,9 @@ export function startNotices(table: Table, layer: ObjectsLayer): { dispose(): vo
   const sprung = (id: Id, m: Mover, to: Vec3): void => {
     const now = trapsAt(m, to);
     const before = trapped.get(id) ?? new Set<Id>();
-    for (const t of now) {
-      if (before.has(t.id)) continue;
-      table.toast(`${store.nameOf(id)} наступила на ловушку «${nameOf(t.id)}»${t.note === '' ? '' : `: ${t.note}`}`);
+    for (const one of now) {
+      if (before.has(one.id)) continue;
+      table.toast(t`${store.nameOf(id)} наступила на ловушку «${nameOf(one.id)}»${one.note === '' ? '' : `: ${one.note}`}`);
     }
     trapped.set(id, new Set(now.map((t) => t.id)));
   };

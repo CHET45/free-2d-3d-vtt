@@ -9,6 +9,7 @@ declare const __SCENE_ID__: string;
 const TRACK_KEY = `dnd3d:${__SCENE_ID__}:gm-tracker`;
 
 import type { GmShell } from './console.ts';
+import { t } from '../../shared/i18n.ts';
 export type { GmShell, GmTab, GmWidth } from './console.ts';
 
 function load(key: string): string | null {
@@ -50,11 +51,11 @@ function cardFor(place: Place): HTMLElement | null {
     for (const t of card.tags) head.appendChild(el('span', 'gm-tag', t));
     box.appendChild(head);
   }
-  if (place.note && !place.gm) box.appendChild(rich(`Игроки видят: ${place.note}`, 'p')).classList.add('gm-players');
+  if (place.note && !place.gm) box.appendChild(rich(t`Игроки видят: ${place.note}`, 'p')).classList.add('gm-players');
   const list = el('ul');
   for (const r of card.rules) list.appendChild(rich(r, 'li'));
   box.appendChild(list);
-  if (card.solutions) box.appendChild(rich(`**Решения:** ${card.solutions}`, 'p'));
+  if (card.solutions) box.appendChild(rich(t`**Решения:** ${card.solutions}`, 'p'));
   if (card.tip) box.appendChild(rich(card.tip, 'p')).classList.add('gm-tip');
   return box;
 }
@@ -81,7 +82,7 @@ function applyGm(): void {
 function buildPanel(c: AppContext, d: GmData): { sceneTab: HTMLElement; shell: GmShell } {
   // The console is a tab of the right dock; the version line stands in «Настройки» (gm-table.ts)
   const shell = createConsole(c.ui.shell.dock, c);
-  const sceneTab = shell.addTab({ id: 'scene', label: 'Сцена' }).body;
+  const sceneTab = shell.addTab({ id: 'scene', label: t('Сцена') }).body;
 
   if (d.legend.length) {
     const legend = el('div', 'gm-legend');
@@ -97,14 +98,14 @@ function buildPanel(c: AppContext, d: GmData): { sceneTab: HTMLElement; shell: G
 
   if (d.rules.length) {
     const tools = el('div', 'gm-tools');
-    const rulesBtn = el('button', 'btn', 'Общие правила');
+    const rulesBtn = el('button', 'btn', t('Общие правила'));
     rulesBtn.addEventListener('click', () => {
       const box = el('div', 'gm-card');
       const list = el('ul');
       for (const r of d.rules) list.appendChild(rich(r, 'li'));
       box.appendChild(list);
       const fake: Place = {
-        id: 'gm-rules', name: 'Общие правила', note: '', level: '', target: c.rig.controls.target.clone(),
+        id: 'gm-rules', name: t('Общие правила'), note: '', level: '', target: c.rig.controls.target.clone(),
         offset: c.rig.camera.position.clone().sub(c.rig.controls.target), proxies: [], gm: true,
       };
       c.ui.setPlace(fake, box);
@@ -135,7 +136,7 @@ function buildPanel(c: AppContext, d: GmData): { sceneTab: HTMLElement; shell: G
         boxes.push(cb);
       }
     }
-    const reset = el('button', 'btn', 'Сбросить');
+    const reset = el('button', 'btn', t('Сбросить'));
     reset.addEventListener('click', () => {
       boxes.forEach((b) => (b.checked = false));
       update();

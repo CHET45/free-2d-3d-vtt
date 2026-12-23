@@ -2,6 +2,7 @@
 // this screen knows (selection, the character played). Pure: no DOM, no three.js, no lit-html.
 
 import { nameKey, newId, textTag } from '../../../shared/ids.ts';
+import { starter } from '../../../shared/starter.ts';
 import type { Issue } from '../../../shared/issue.ts';
 import type { AssetKind, CampaignSettings, Counter, Id, LibraryItem, PathSeg, Settings, TokenState, Vec3 } from '../../../shared/model.ts';
 import { pathEnd } from '../../../shared/path.ts';
@@ -761,7 +762,7 @@ export function createStore(deps: StoreDeps): TableStore {
         touched.push({ topic: 'chars', ids: [id] });
         continue;
       }
-      Object.assign(patch, textPatch(field, { base: textTag(bases?.[field] ?? textIn(view, field) ?? ''), text }));
+      Object.assign(patch, textPatch(field, { base: textTag(starter.original(bases?.[field] ?? textIn(view, field) ?? '')), text }));
     }
     pushChar(id, patch);
     emit(touched);

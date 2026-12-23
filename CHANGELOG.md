@@ -1,10 +1,19 @@
 # Changes
 
-The version stands in the menu «⋯» of the table, in the line «Исходный код». How to update without losing a campaign:
+The version stands in the menu «⋯» of the table, in the line “Source code”. How to update without losing a campaign:
 [docs/guide/updating.md](docs/guide/updating.md) (in Russian).
 
 While the version begins with 0, the files of a campaign may change their form between versions. The server says which
 files it could not read, and `node tools/campaign.mjs migrate` rewrites the old ones, with a copy beside.
+
+## Next
+
+- The game master's console speaks English, all of it: every section, the map editor, the editor of abilities, the replay
+  and the service lines of the journal. So do the starter abilities, the library of things and the three example scenes.
+- A new table begins in the language of the computer it runs on (`VTT_LANG=en` or `ru` says it instead), and the page of the
+  game master follows the language of the table until its browser chooses another. A table you already have stays as it is.
+- The map moves out from under the console also when the page opens with it, as after a new scene.
+- [The game master's console](docs/en/game-master.md) in English; the first steps quote the English buttons.
 
 ## 0.1.0
 

@@ -6,6 +6,7 @@ import type { FileProblem } from '../../../../shared/protocol.ts';
 import type { AbilityGm, AbilityView } from '../../../../shared/view.ts';
 import type { Change } from '../../../table/state/mirror.ts';
 import type { TableStore } from '../../../table/state/store.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 export interface AbilityEntry {
   readonly id: Id;
@@ -23,12 +24,12 @@ export interface AbilityEntry {
 export type GalleryFilter = 'all' | 'draft' | 'approved' | 'changed' | 'remarks' | 'broken';
 export const FILTERS: readonly GalleryFilter[] = ['all', 'draft', 'approved', 'changed', 'remarks', 'broken'];
 export const FILTER_LABELS: Readonly<Record<GalleryFilter, string>> = {
-  all: 'Все',
-  draft: 'Черновики',
-  approved: 'Проверено',
-  changed: 'Изменено после проверки',
-  remarks: 'С замечаниями',
-  broken: 'С ошибкой',
+  all: t('Все'),
+  draft: t('Черновики'),
+  approved: t('Проверено'),
+  changed: t('Изменено после проверки'),
+  remarks: t('С замечаниями'),
+  broken: t('С ошибкой'),
 };
 
 const collator = new Intl.Collator('ru');
@@ -68,7 +69,7 @@ export function deriveEntries(abilities: readonly AbilityView[], problems: reado
   return out;
 }
 
-const fold = (s: string): string => s.toLocaleLowerCase('ru').replace(/ё/g, 'е');
+const fold = (s: string): string => s.toLocaleLowerCase('ru').replace(/ё/g, 'е'); // lang: as is
 
 function matches(e: AbilityEntry, query: string): boolean {
   const a = e.ability;

@@ -19,6 +19,7 @@ import { safeColor, twoStep } from '../../table/ui/parts.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { assetOf, pictureButtons, type PictureSource } from '../picture-file.ts';
 import { assignList } from './library-tab.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Same pause as the players' notes: the text goes out while the GM types, not on every key. */
 const NOTES_DEBOUNCE_MS = 600;
@@ -66,9 +67,9 @@ export function gmSheetExtra(table: Table): NonNullable<TableSlots['sheetExtra']
   }
   /** «Портрет»; not in the workshop, whose page has its own. */
   const portraitField = (char: CharGm, off: boolean): Tpl => (table.slots.choosePicture === undefined ? nothing : html`<div class="gm-field">
-    <span>Портрет: он же картинка фигурки, если у неё нет своей</span>
-    <div class="gm-owner">${pictureButtons(table, sending === char.id ? 'Загружаю…' : char.portrait === null ? 'Загрузить…' : 'Заменить…', off || sending !== null, (p) => void setPortrait(char, p))}
-      ${char.portrait === null ? nothing : html`<button class="btn" type="button" ?disabled=${off || sending !== null} @click=${() => store.patchChar(char.id, { portrait: null })}>Убрать</button>`}</div>
+    <span>${t('Портрет: он же картинка фигурки, если у неё нет своей')}</span>
+    <div class="gm-owner">${pictureButtons(table, sending === char.id ? t('Загружаю…') : char.portrait === null ? t('Загрузить…') : t('Заменить…'), off || sending !== null, (p) => void setPortrait(char, p))}
+      ${char.portrait === null ? nothing : html`<button class="btn" type="button" ?disabled=${off || sending !== null} @click=${() => store.patchChar(char.id, { portrait: null })}>${t('Убрать')}</button>`}</div>
   </div>`);
 
   const toggleAssign = (id: Id | null): void => {
@@ -77,11 +78,11 @@ export function gmSheetExtra(table: Table): NonNullable<TableSlots['sheetExtra']
   };
 
   const conflictBar = (id: Id, c: { current: string }): Tpl => html`<div class="gm-conflict" role="alert">
-    <p>Пока вы писали, этот текст изменил кто-то ещё. Ниже — их вариант.</p>
+    <p>${t('Пока вы писали, этот текст изменил кто-то ещё. Ниже — их вариант.')}</p>
     <div class="gm-conflict-text">${c.current}</div>
     <div class="gm-conflict-actions">
-      <button class="btn" type="button" @click=${() => store.resolveConflict(id, 'gmNotes', 'mine')}>Оставить мой текст</button>
-      <button class="btn" type="button" @click=${() => store.resolveConflict(id, 'gmNotes', 'theirs')}>Взять их текст</button>
+      <button class="btn" type="button" @click=${() => store.resolveConflict(id, 'gmNotes', 'mine')}>${t('Оставить мой текст')}</button>
+      <button class="btn" type="button" @click=${() => store.resolveConflict(id, 'gmNotes', 'theirs')}>${t('Взять их текст')}</button>
     </div>
   </div>`;
 
@@ -100,15 +101,15 @@ export function gmSheetExtra(table: Table): NonNullable<TableSlots['sheetExtra']
         <input type="checkbox" .checked=${live(on)} ?disabled=${!on && full}
           @change=${(e: Event) => assign(char, toggleAbility(assigned(char), id, (e.target as HTMLInputElement).checked))}>
         ${drawnIcon(a?.icon, 22) ?? html`<span class="gm-ability-glyph" style=${a ? `--slot:${safeColor(a.icon.color)}` : ''} aria-hidden="true">${a ? a.icon.glyph : '?'}</span>`}
-        <span class="gm-ability-name">${a ? a.name : 'Способность не найдена'}</span>
+        <span class="gm-ability-name">${a ? a.name : t('Способность не найдена')}</span>
         ${a ? nothing : html`<code class="gm-ability-id">${id}</code>`}
       </label>
       ${mark ? html`<span class="gm-ability-mark">${mark}</span>` : nothing}
       ${on
         ? html`<span class="gm-ability-order">
-            <button class="icon-btn small" type="button" aria-label="Выше в панели" ?disabled=${at === 0}
+            <button class="icon-btn small" type="button" aria-label=${t('Выше в панели')} ?disabled=${at === 0}
               @click=${() => assign(char, moveAbility(assigned(char), id, -1))}>▲</button>
-            <button class="icon-btn small" type="button" aria-label="Ниже в панели" ?disabled=${at === count - 1}
+            <button class="icon-btn small" type="button" aria-label=${t('Ниже в панели')} ?disabled=${at === count - 1}
               @click=${() => assign(char, moveAbility(assigned(char), id, 1))}>▼</button>
           </span>`
         : nothing}
@@ -128,9 +129,9 @@ export function gmSheetExtra(table: Table): NonNullable<TableSlots['sheetExtra']
       ...rest.map((a) => ({ id: a.id, a, at: null })),
     ];
     return html`<section class="gm-block gm-abilities">
-      <h3 class="gm-block-title">Назначить способности</h3>
+      <h3 class="gm-block-title">${t('Назначить способности')}</h3>
       ${entries.length === 0
-        ? html`<p class="gm-empty">В кампании пока нет способностей. Они появляются из файлов в campaign/abilities.</p>`
+        ? html`<p class="gm-empty">${t('В кампании пока нет способностей. Они появляются из файлов в campaign/abilities.')}</p>`
         : html`<ul class="gm-ability-list">
             ${repeat(entries, (e) => e.id, (e) => abilityRow(char, e.id, e.a, e.at, list.length, full))}
           </ul>`}
@@ -148,11 +149,11 @@ export function gmSheetExtra(table: Table): NonNullable<TableSlots['sheetExtra']
       if (kind !== char.kind) store.patchChar(id, kindPatch(kind));
     };
     return html`<section class="gm-block">
-      <h3 class="gm-block-title">Только для ведущего</h3>
+      <h3 class="gm-block-title">${t('Только для ведущего')}</h3>
       <div class="gm-field">
-        <span>Заметки ведущего</span>
+        <span>${t('Заметки ведущего')}</span>
         ${conflict ? conflictBar(id, conflict) : nothing}
-        <textarea class="inp gm-notes" rows="5" aria-label="Заметки ведущего" ${field({
+        <textarea class="inp gm-notes" rows="5" aria-label=${t('Заметки ведущего')} ${field({
           // while the conflict is open the field holds the GM's own text and nothing goes out
           value: conflict ? conflict.mine : char.gmNotes,
           commit: (text, shown) => store.patchChar(id, { gmNotes: text }, { gmNotes: shown }),
@@ -161,30 +162,30 @@ export function gmSheetExtra(table: Table): NonNullable<TableSlots['sheetExtra']
       </div>
       ${portraitField(char, off)}
       <div class="gm-field">
-        <span>Тип</span>
-        <div class="seg gm-seg" role="group" aria-label="Тип">
+        <span>${t('Тип')}</span>
+        <div class="seg gm-seg" role="group" aria-label=${t('Тип')}>
           <button class=${char.kind === 'pc' ? 'btn active' : 'btn'} type="button" aria-pressed=${char.kind === 'pc' ? 'true' : 'false'}
-            @click=${() => setKind('pc')}>Игрок</button>
+            @click=${() => setKind('pc')}>${t('Игрок')}</button>
           <button class=${char.kind === 'npc' ? 'btn active' : 'btn'} type="button" aria-pressed=${char.kind === 'npc' ? 'true' : 'false'}
             @click=${() => setKind('npc')}>NPC</button>
         </div>
       </div>
       <label class="gm-check" ?hidden=${char.kind !== 'npc'}>
         <input type="checkbox" .checked=${!char.unique} @change=${(e: Event) => store.patchChar(id, { unique: !(e.target as HTMLInputElement).checked })}>
-        Шаблон: у каждой фигурки свои хиты</label>
+        ${t('Шаблон: у каждой фигурки свои хиты')}</label>
       <div class="gm-field">
-        <span>Владелец</span>
+        <span>${t('Владелец')}</span>
         <div class="gm-owner">
-          <span class="gm-owner-name">${char.owner ?? 'никому'}</span>
+          <span class="gm-owner-name">${char.owner ?? t('никому')}</span>
           <button class="btn" type="button" aria-expanded=${assigning === id ? 'true' : 'false'}
-            @click=${() => toggleAssign(assigning === id ? null : id)}>Назначить игроку…</button>
+            @click=${() => toggleAssign(assigning === id ? null : id)}>${t('Назначить игроку…')}</button>
         </div>
       </div>
       ${assigning === id ? assignList(table, char, () => toggleAssign(null), false) : nothing}
       <div class="gm-block-foot">
-        ${twoStep('Удалить персонажа', 'Удалить навсегда?', () => {
+        ${twoStep(t('Удалить персонажа'), t('Удалить навсегда?'), () => {
           void store.deleteChar(id).then((res) => {
-            if (!res.ok) table.toast(`Не получилось: ${errorText(res)}`);
+            if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
           });
         }, { cls: 'gm-danger', disabled: off })}
       </div>

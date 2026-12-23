@@ -1,0 +1,64 @@
+# The game master's console
+
+You have the same screen as a player and the console beside it: `G` opens and closes it. Bold words are the buttons as they
+stand on the screen. A right click on a figure or a thing opens its menu: the sheet, hide or show, take off the scene.
+
+## Party and Figures
+
+**Party** lists everyone with hit points and Defense; − and + change the hit points, with Shift by five. A click on a name
+opens the sheet.
+
+**Figures** is who stands on the scene and who may join it:
+
+- **Quick NPC**: a name, hit points, how many of them. **Ready opponents**: a bandit, a wolf, a skeleton and more, with a
+  sheet and attacks.
+- **Hidden** places a figure only you see; **Show to the players** reveals it.
+- **+ Character** is one person with one sheet. **+ Template** is a kind of enemy: every figure of it has its own hit points.
+- **Give to a player…** makes the character theirs.
+
+## A fight
+
+There is no start of a fight to press: **Next round** counts the rounds, and everything that lasts counts down with them.
+Players act freely. For an order by initiative switch the order of turns on in the tools of the bottom panel: **Roll
+initiative** for everyone or **Roll for the others**, then **Next turn**. It shows whose turn it is and stops nobody.
+
+**Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back.
+
+## Scenes and the map
+
+**Scenes** holds every map. **Open** moves the whole table there; figures and things of each scene stay where they were.
+**Set up the map** opens its settings:
+
+- **Cells across** or **Cell by the picture** fit the grid, **Snap figures to cells** makes figures stand in the squares.
+- **Add a place** names a spot. With **For me only** the players never get it.
+- **Draw walls**, **Room**, **Put a door**; **Load walls from a file…** reads a Dungeondraft map. A door may be locked,
+  **Only the GM opens it**, or secret: the players see a wall until you open it.
+- **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
+- **Undo** takes back a step, **Earlier versions** a whole save.
+
+**Through a player's eyes** in the bottom panel shows you the map as one of them sees it.
+
+## Objects
+
+Doors, chests, traps, barrels, zones of fire or fog. Take one from **Library** or make a **Quick object** or a **Quick
+zone**, then click the map. The card of a placed thing holds its behaviour: opens, carried, thrown, broken, a stash, a trap.
+
+## Abilities
+
+Each is a card with an animation. **▶ For me** plays it on your screen only. Give an ability to a character on the tab
+**Abilities** of their sheet; the player finds it in the slots of the bottom panel. Making your own is described in
+[docs/abilities.md](../abilities.md) (in Russian).
+
+## Pictures and sound
+
+The tools of the bottom panel have **Show a picture**: it opens on the players' screens with a caption, for everyone or for a
+few. **Music** plays one track and **Ambience** another over it, rain or a tavern; each player has a volume of their own.
+
+## Players and Settings
+
+**Players** has the link for the players, personal links (**Give a personal link**, **New key** makes the old one stop
+working) and **What the players may do**: create characters, draw on the map, upload pictures.
+
+**Settings** holds the name of the campaign, the language of the table, the names of the six abilities, **Disk space**,
+**Download the campaign** and **Server log**, the place to look when something did not work. **Tell me about new versions**
+asks GitHub for the latest number and sends nothing of your table.

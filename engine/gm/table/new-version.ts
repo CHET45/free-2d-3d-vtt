@@ -5,6 +5,7 @@
 import { html, nothing, render } from 'lit-html';
 import type { NewVersion } from '../../../server/new-version.ts';
 import { SOURCE_URL } from '../../../shared/source.ts';
+import { t } from '../../../shared/i18n.ts';
 
 const OFF_KEY = 'gm-no-version-check';
 const wanted = (): boolean => {
@@ -16,9 +17,9 @@ const wanted = (): boolean => {
 };
 
 const HOW: Record<NewVersion['how'], string> = {
-  git: 'Остановите стол, выполните git pull в папке проекта и запустите снова.',
-  docker: 'Выполните в папке проекта git pull и docker compose up -d --build.',
-  zip: 'Скачайте новую папку проекта и замените ею старую. Если игра лежит внутри неё, сначала прочтите, что перенести.',
+  git: t('Остановите стол, выполните git pull в папке проекта и запустите снова.'),
+  docker: t('Выполните в папке проекта git pull и docker compose up -d --build.'),
+  zip: t('Скачайте новую папку проекта и замените ею старую. Если игра лежит внутри неё, сначала прочтите, что перенести.'),
 };
 
 export function mountNewVersion(top: HTMLElement, foot: HTMLElement, version: string): void {
@@ -34,11 +35,11 @@ export function mountNewVersion(top: HTMLElement, foot: HTMLElement, version: st
   }
   function paint(): void {
     const on = wanted();
-    render(on && found?.newer ? html`<div class="gm-item gm-new-version" role="status"><b>Вышла версия ${found.latest}, у вас ${found.current}</b>
+    render(on && found?.newer ? html`<div class="gm-item gm-new-version" role="status"><b>${t('Вышла версия')} ${found.latest}${t`, у вас ${found.current}`}</b>
       <p class="gm-note">${HOW[found.how]}</p>
-      <div class="gm-scenes-line"><a class="btn" href=${`${SOURCE_URL}/blob/HEAD/CHANGELOG.md`} target="_blank" rel="noopener">Что нового</a>
-        <a class="btn" href=${`${SOURCE_URL}/blob/HEAD/docs/guide/updating.md`} target="_blank" rel="noopener">Как обновиться</a></div></div>` : nothing, top);
-    render(html`<label class="gm-check" title="Сервер раз в несколько часов спрашивает у GitHub номер последней версии. О вашем столе он ничего не отправляет"><input type="checkbox" .checked=${on}
+      <div class="gm-scenes-line"><a class="btn" href=${`${SOURCE_URL}/blob/HEAD/CHANGELOG.md`} target="_blank" rel="noopener">${t('Что нового')}</a>
+        <a class="btn" href=${`${SOURCE_URL}/blob/HEAD/docs/guide/updating.md`} target="_blank" rel="noopener">${t('Как обновиться')}</a></div></div>` : nothing, top);
+    render(html`<label class="gm-check" title=${t('Сервер раз в несколько часов спрашивает у GitHub номер последней версии. О вашем столе он ничего не отправляет')}><input type="checkbox" .checked=${on}
         @change=${(e: Event) => {
           const yes = (e.target as HTMLInputElement).checked;
           try {
@@ -48,7 +49,7 @@ export function mountNewVersion(top: HTMLElement, foot: HTMLElement, version: st
           }
           if (yes) void ask();
           paint();
-        }}>Сообщать о новых версиях</label>
+        }}>${t('Сообщать о новых версиях')}</label>
       <span>${version}</span>`, foot);
   }
   paint();

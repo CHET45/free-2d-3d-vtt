@@ -17,6 +17,7 @@ import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
 import { groupTitle, placeHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
+import { t } from '../../../shared/i18n.ts';
 
 const TEMPLATE_MAX = 12;
 const collator = new Intl.Collator('ru');
@@ -26,9 +27,9 @@ const isTemplate = (c: CharView): boolean => c.view !== 'card' && !c.unique;
 
 /** What a row says of a character besides its name: who holds it, whether it is a template, how many figurines stand. */
 export function charChips(c: CharView, onScene: number): string[] {
-  const chips = [c.owner ? `игрок: ${c.owner}` : c.kind === 'pc' ? 'свободен' : 'у ведущего'];
-  if (isTemplate(c)) chips.push('шаблон');
-  if (onScene > 0) chips.push(`на сцене: ${onScene}`);
+  const chips = [c.owner ? t`игрок: ${c.owner}` : c.kind === 'pc' ? t('свободен') : t('у ведущего')];
+  if (isTemplate(c)) chips.push(t('шаблон'));
+  if (onScene > 0) chips.push(t`на сцене: ${onScene}`);
   return chips;
 }
 
@@ -48,14 +49,14 @@ export function ownerChoices(roster: readonly RosterEntry[], chars: readonly Cha
 }
 
 export function deleteConfirm(name: string, onScene: number): string {
-  return onScene > 0 ? `Удалить «${name}»? Его фигурки на сцене (${onScene}) тоже исчезнут` : `Удалить «${name}»?`;
+  return onScene > 0 ? t`Удалить «${name}»? Его фигурки на сцене (${onScene}) тоже исчезнут` : t`Удалить «${name}»?`;
 }
 
 /** «+ Персонаж» and «+ Шаблон»: the server makes it, its sheet opens with the name ready to be typed over. */
 export async function createNew(table: Pick<Table, 'store' | 'toast' | 'openSheet'>, kind: 'pc' | 'npc'): Promise<void> {
-  const res = await table.store.createChar({ kind, name: kind === 'pc' ? 'Новый персонаж' : 'Новый шаблон' });
+  const res = await table.store.createChar({ kind, name: kind === 'pc' ? t('Новый персонаж') : t('Новый шаблон') });
   if (!res.ok) {
-    table.toast(`Не получилось: ${errorText(res)}`);
+    table.toast(t`Не получилось: ${errorText(res)}`);
     return;
   }
   table.openSheet({ char: res.id, token: null }, { fresh: true });
@@ -70,7 +71,7 @@ export function placeRequest(table: Pick<Table, 'store' | 'toast'>, c: CharView,
     count,
     async commit(points) {
       const res = await table.store.addTokens({ char: c.id, at: points, hidden: placeHidden() });
-      if (!res.ok) table.toast(`Не получилось: ${errorText(res)}`);
+      if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
     },
   };
 }
@@ -103,14 +104,14 @@ export function assignList(table: Table, char: CharView, done: () => void, off: 
     else give(name);
   };
   return html`<div class="gm-assign">
-    <div class="gm-assign-title">Кому отдать персонажа?</div>
-    ${here.length ? html`<div class="gm-assign-sub">Сейчас за столом</div><div class="gm-picks">${here.map(choice)}</div>` : nothing}
+    <div class="gm-assign-title">${t('Кому отдать персонажа?')}</div>
+    ${here.length ? html`<div class="gm-assign-sub">${t('Сейчас за столом')}</div><div class="gm-picks">${here.map(choice)}</div>` : nothing}
     ${known.length ? html`<div class="gm-picks">${known.map(choice)}</div>` : nothing}
     <div class="gm-picks"><button class="gm-pick" type="button" aria-pressed=${char.owner === null ? 'true' : 'false'} ?disabled=${off}
-      @click=${() => give(null)}>Никому</button></div>
-    <label class="gm-field"><span>Другое имя</span>
+      @click=${() => give(null)}>${t('Никому')}</button></div>
+    <label class="gm-field"><span>${t('Другое имя')}</span>
       <input class="inp" type="text" autocomplete="off" maxlength=${LIMITS.playerName} ?disabled=${off} @keydown=${typed}></label>
-    <button class="btn" type="button" @click=${done}>Отмена</button>
+    <button class="btn" type="button" @click=${done}>${t('Отмена')}</button>
   </div>`;
 }
 
@@ -142,7 +143,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     menu = null;
     view.refresh();
     void store.deleteChar(c.id).then((res) => {
-      if (!res.ok) table.toast(`Не получилось: ${errorText(res)}`);
+      if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
     });
   };
 
@@ -161,13 +162,13 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
       </div>
       <div class="gm-lrow-actions">
         ${isTemplate(c) ? html`<span class="stepper gm-count">
-          <button type="button" class="icon-btn small" aria-label="Убавить" ?disabled=${off || count <= 1} @click=${() => step(c.id, -1)}>−</button>
-          <span class="gm-count-n" title="Сколько фигурок">${count}</span>
-          <button type="button" class="icon-btn small" aria-label="Прибавить" ?disabled=${off || count >= TEMPLATE_MAX} @click=${() => step(c.id, 1)}>+</button>
+          <button type="button" class="icon-btn small" aria-label=${t('Убавить')} ?disabled=${off || count <= 1} @click=${() => step(c.id, -1)}>−</button>
+          <span class="gm-count-n" title=${t('Сколько фигурок')}>${count}</span>
+          <button type="button" class="icon-btn small" aria-label=${t('Прибавить')} ?disabled=${off || count >= TEMPLATE_MAX} @click=${() => step(c.id, 1)}>+</button>
         </span>` : nothing}
-        <button class="btn" type="button" ?disabled=${off} @click=${() => place(c)}>Поставить</button>
-        <button class="btn" type="button" @click=${() => table.openSheet({ char: c.id, token: null })}>Лист</button>
-        <button class="icon-btn small gm-more" type="button" aria-label="Ещё" aria-expanded=${open ? 'true' : 'false'} @click=${() => {
+        <button class="btn" type="button" ?disabled=${off} @click=${() => place(c)}>${t('Поставить')}</button>
+        <button class="btn" type="button" @click=${() => table.openSheet({ char: c.id, token: null })}>${t('Лист')}</button>
+        <button class="icon-btn small gm-more" type="button" aria-label=${t('Ещё')} aria-expanded=${open ? 'true' : 'false'} @click=${() => {
           menu = open ? null : { id: c.id, view: 'menu' };
           view.refresh();
         }}>⋯</button>
@@ -176,8 +177,8 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
         <button class="btn" type="button" ?disabled=${off} @click=${() => {
           menu = { id: c.id, view: 'assign' };
           view.refresh();
-        }}>Назначить игроку…</button>
-        ${twoStep('Удалить', deleteConfirm(c.name, onScene), () => remove(c), { cls: 'gm-danger', disabled: off })}
+        }}>${t('Назначить игроку…')}</button>
+        ${twoStep(t('Удалить'), deleteConfirm(c.name, onScene), () => remove(c), { cls: 'gm-danger', disabled: off })}
       </div>` : nothing}
       ${open === 'assign' ? assignList(table, c, closeMenu, off) : nothing}
     </li>`;
@@ -187,13 +188,13 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     const off = store.phase() !== 'ready';
     const chars = store.chars();
     if (menu && !store.char(menu.id)) menu = null;
-    return html`<h3 class="gm-group-title gm-lib-title">Поставить из персонажей</h3>
+    return html`<h3 class="gm-group-title gm-lib-title">${t('Поставить из персонажей')}</h3>
       <div class="gm-lib-head">
-        <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'pc')}>+ Персонаж</button>
-        <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'npc')}>+ Шаблон</button>
+        <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'pc')}>${t('+ Персонаж')}</button>
+        <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'npc')}>${t('+ Шаблон')}</button>
       </div>
       ${chars.length === 0
-        ? html`<p class="gm-empty">Персонажей пока нет. «+ Персонаж» — для игрока, «+ Шаблон» — для NPC, которых ставят много раз.</p>`
+        ? html`<p class="gm-empty">${t('Персонажей пока нет. «+ Персонаж» — для игрока, «+ Шаблон» — для NPC, которых ставят много раз.')}</p>`
         : html`<ul class="gm-llist">${repeat(chars, (c) => c.id, (c) => row(c, off))}</ul>`}`;
   };
 

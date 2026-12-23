@@ -252,6 +252,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       canvas.height = Math.round(screen.h * dpr);
     }
     view = viewOnScreenChange(view, whole, glide !== null, size, screen, inset());
+    // a glide on its way to the whole map ends at the whole map of the new size
+    if (glide && whole) glide.to = clampView(fitView(size, screen, inset()), screen, size, inset());
     markDirty();
     for (const fn of viewListeners) fn();
   };
@@ -631,7 +633,11 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   // the GM's console opens on the right: a view of the whole map makes room for it
   dockWidth = () => ui.shell.dock.width();
   ui.shell.onChange(() => {
-    if (whole && !glide) fit(true);
+    if (!whole) return;
+    // two changes in a row (the console opens, then its section widens it): the second one turns the glide of the first
+    const to = clampView(fitView(size, screen, inset()), screen, size, inset());
+    const now = glide?.to ?? view;
+    if (now.scale !== to.scale || now.x !== to.x || now.z !== to.z) fit(true);
   });
 
   const ctx: App2d = {

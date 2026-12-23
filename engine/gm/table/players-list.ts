@@ -18,6 +18,7 @@ import { errorText } from '../../table/ui/errors.ts';
 import { twoStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
+import { heard, locale, t } from '../../../shared/i18n.ts';
 
 const collator = new Intl.Collator('ru');
 
@@ -94,7 +95,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     for (const k of list) {
       if (knocked.has(k.id)) continue;
       knocked.add(k.id);
-      table.toast(`${k.name} входит с нового устройства: ответьте вверху слева`);
+      table.toast(t`${k.name} входит с нового устройства: ответьте вверху слева`);
     }
   };
   /** The row whose «+ персонаж» list is open. */
@@ -132,7 +133,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
 
   const give = (c: CharView, owner: string | null): void => {
     store.patchChar(c.id, { owner });
-    table.toast(owner === null ? `«${c.name}» больше ни за кем не закреплён` : `«${c.name}» теперь у игрока ${owner}`);
+    table.toast(owner === null ? t`«${c.name}» больше ни за кем не закреплён` : t`«${c.name}» теперь у игрока ${owner}`);
     open = null;
     view.refresh();
   };
@@ -141,7 +142,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     note = null;
     const r = await wire.request('players:set', { op });
     if (!r.ok) {
-      note = `Не получилось: ${r.code === 'taken' ? 'такой игрок уже есть в списке' : r.code === 'conflict' && r.msg ? r.msg : errorText(r)}`;
+      note = t`Не получилось: ${r.code === 'taken' ? t('такой игрок уже есть в списке') : r.code === 'conflict' && r.msg ? heard(r.msg) : errorText(r)}`;
       view.refresh();
       return false;
     }
@@ -165,21 +166,21 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   };
   const addPlayer = (name: string): Promise<boolean> => {
     added = name;
-    return send({ kind: 'add', name }, `Игрок ${name} добавлен: отправьте ему его личную ссылку`);
+    return send({ kind: 'add', name }, t`Игрок ${name} добавлен: отправьте ему его личную ссылку`);
   };
 
   const answer = async (k: Knock, ok: boolean): Promise<void> => {
     note = null;
     const r = await wire.request('player:admit', { id: k.id, ok });
-    if (!r.ok) note = r.code === 'not-found' ? `${k.name}: эта страница уже закрыта` : `Не получилось: ${errorText(r)}`;
-    else if (ok) table.toast(`${k.name} за столом`);
+    if (!r.ok) note = r.code === 'not-found' ? t`${k.name}: эта страница уже закрыта` : t`Не получилось: ${errorText(r)}`;
+    else if (ok) table.toast(t`${k.name} за столом`);
     view.refresh();
   };
   const knockRow = (k: Knock, off: boolean): Tpl => html`<div class="gm-item gm-knock" data-knock=${k.id}>
-      <div class="gm-item-t"><b>${k.name}</b> входит с нового устройства <span class="gm-player-state">${new Date(k.since).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}</span></div>
-      <p class="gm-hint">У этого имени есть персонажи. Спросите игрока, он ли это: устройство запомнится.</p>
-      <div class="gm-picks"><button class="btn primary gm-knock-yes" type="button" ?disabled=${off} @click=${() => void answer(k, true)}>Пустить</button>
-        <button class="btn gm-knock-no" type="button" ?disabled=${off} @click=${() => void answer(k, false)}>Отказать</button></div>
+      <div class="gm-item-t"><b>${k.name}</b> ${t('входит с нового устройства')} <span class="gm-player-state">${new Date(k.since).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</span></div>
+      <p class="gm-hint">${t('У этого имени есть персонажи. Спросите игрока, он ли это: устройство запомнится.')}</p>
+      <div class="gm-picks"><button class="btn primary gm-knock-yes" type="button" ?disabled=${off} @click=${() => void answer(k, true)}>${t('Пустить')}</button>
+        <button class="btn gm-knock-no" type="button" ?disabled=${off} @click=${() => void answer(k, false)}>${t('Отказать')}</button></div>
     </div>`;
   // who waits is seen with the console closed too: under the scene button, with the two answers
   const doorHost = document.createElement('div');
@@ -190,15 +191,15 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     const off = store.phase() !== 'ready';
     doorHost.hidden = knocks.length === 0;
     if (knocks.length === 0) return nothing;
-    return html`${repeat(knocks.slice(0, AT_DOOR), (k) => k.id, (k) => html`<div class="panel gm-door-row" role="group" aria-label=${`${k.name} ждёт у стола`}>
-        <span class="gm-door-name" title="У этого имени есть персонажи, а устройство новое. Спросите игрока, он ли это"><b>${k.name}</b> ждёт у стола</span>
-        <button class="btn primary gm-door-yes" type="button" ?disabled=${off} @click=${() => void answer(k, true)}>Пустить</button>
-        <button class="btn gm-door-no" type="button" ?disabled=${off} @click=${() => void answer(k, false)}>Отказать</button></div>`)}
-      ${knocks.length > AT_DOOR ? html`<div class="panel gm-door-row">и ещё ${knocks.length - AT_DOOR}: раздел «Игроки»</div>` : nothing}`;
+    return html`${repeat(knocks.slice(0, AT_DOOR), (k) => k.id, (k) => html`<div class="panel gm-door-row" role="group" aria-label=${t`${k.name} ждёт у стола`}>
+        <span class="gm-door-name" title=${t('У этого имени есть персонажи, а устройство новое. Спросите игрока, он ли это')}><b>${k.name}</b> ${t('ждёт у стола')}</span>
+        <button class="btn primary gm-door-yes" type="button" ?disabled=${off} @click=${() => void answer(k, true)}>${t('Пустить')}</button>
+        <button class="btn gm-door-no" type="button" ?disabled=${off} @click=${() => void answer(k, false)}>${t('Отказать')}</button></div>`)}
+      ${knocks.length > AT_DOOR ? html`<div class="panel gm-door-row">${t`и ещё ${knocks.length - AT_DOOR}: раздел «Игроки»`}</div>` : nothing}`;
   });
   /** A personal link for every name the table knows; the pages open now join again by them. */
   const giveLinks = async (names: string[]): Promise<void> => {
-    for (const name of names) if (!(await send({ kind: 'add', name }, `Игрок ${name}: ссылка готова`))) return;
+    for (const name of names) if (!(await send({ kind: 'add', name }, t`Игрок ${name}: ссылка готова`))) return;
     view.refresh();
   };
 
@@ -209,7 +210,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     } catch {
       input?.select();
       copied = null;
-      table.toast('Скопируйте ссылку сами: Ctrl+C');
+      table.toast(t('Скопируйте ссылку сами: Ctrl+C'));
     }
     view.refresh();
     window.setTimeout(() => {
@@ -222,13 +223,13 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     const all = store.chars();
     const { free, taken } = giveChoices(l.name, all);
     const pick = (c: CharView, label: string): Tpl => html`<button class="gm-pick" type="button" data-char=${c.id} ?disabled=${off}
-      title=${c.owner ? `Забрать у ${c.owner} и отдать ${l.name}` : `Отдать ${l.name}`} @click=${() => give(c, l.name)}>${label}</button>`;
+      title=${c.owner ? t`Забрать у ${c.owner} и отдать ${l.name}` : t`Отдать ${l.name}`} @click=${() => give(c, l.name)}>${label}</button>`;
     return html`<div class="gm-assign gm-player-give-list">
-      <div class="gm-assign-title">Какого персонажа отдать ${l.name}?</div>
-      ${free.length ? html`<div class="gm-assign-sub">Свободные</div><div class="gm-picks">${free.map((c) => pick(c, c.name))}</div>` : nothing}
-      ${taken.length ? html`<div class="gm-assign-sub">У других игроков</div><div class="gm-picks">${taken.map((c) => pick(c, `${c.name} · ${c.owner}`))}</div>` : nothing}
-      ${!free.length && !taken.length ? html`<p class="gm-empty">Нет персонажей игроков. Создайте их в «Фигурках».</p>` : nothing}
-      <button class="btn" type="button" @click=${() => { open = null; view.refresh(); }}>Отмена</button>
+      <div class="gm-assign-title">${t`Какого персонажа отдать ${l.name}?`}</div>
+      ${free.length ? html`<div class="gm-assign-sub">${t('Свободные')}</div><div class="gm-picks">${free.map((c) => pick(c, c.name))}</div>` : nothing}
+      ${taken.length ? html`<div class="gm-assign-sub">${t('У других игроков')}</div><div class="gm-picks">${taken.map((c) => pick(c, `${c.name} · ${c.owner}`))}</div>` : nothing}
+      ${!free.length && !taken.length ? html`<p class="gm-empty">${t('Нет персонажей игроков. Создайте их в «Фигурках».')}</p>` : nothing}
+      <button class="btn" type="button" @click=${() => { open = null; view.refresh(); }}>${t('Отмена')}</button>
     </div>`;
   };
 
@@ -236,14 +237,14 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   const linkRow = (l: PlayerLine & { key: string }, off: boolean): Tpl => {
     const link = personalLink(site ?? pageOrigin(), l.key);
     return html`<div class="gm-player-link">
-      <input class="inp" readonly aria-label=${`Личная ссылка ${l.name}`} .value=${link}>
+      <input class="inp" readonly aria-label=${t`Личная ссылка ${l.name}`} .value=${link}>
       <button class="btn gm-player-copy" type="button"
         @click=${(e: Event) => void copy(l.name, link, (e.currentTarget as HTMLElement).previousElementSibling as HTMLInputElement | null)}
-        >${copied === l.name ? 'Скопировано' : 'Копировать'}</button>
-      ${twoStep('Новый ключ', 'Точно? Старая ссылка перестанет работать', () => void send({ kind: 'rekey', name: l.name }, `У игрока ${l.name} новая ссылка`),
-        { cls: 'gm-player-rekey', title: 'Новая ссылка вместо старой: открытые по старой страницы отключатся', disabled: off })}
-      ${twoStep('Удалить', 'Точно удалить из списка?', () => void send({ kind: 'remove', name: l.name }, `Игрок ${l.name} убран из списка`),
-        { cls: 'danger gm-player-remove', title: 'Убрать игрока из списка: его ссылка перестанет работать, персонажи останутся за его именем', disabled: off })}
+        >${copied === l.name ? t('Скопировано') : t('Копировать')}</button>
+      ${twoStep(t('Новый ключ'), t('Точно? Старая ссылка перестанет работать'), () => void send({ kind: 'rekey', name: l.name }, t`У игрока ${l.name} новая ссылка`),
+        { cls: 'gm-player-rekey', title: t('Новая ссылка вместо старой: открытые по старой страницы отключатся'), disabled: off })}
+      ${twoStep(t('Удалить'), t('Точно удалить из списка?'), () => void send({ kind: 'remove', name: l.name }, t`Игрок ${l.name} убран из списка`),
+        { cls: 'danger gm-player-remove', title: t('Убрать игрока из списка: его ссылка перестанет работать, персонажи останутся за его именем'), disabled: off })}
     </div>`;
   };
 
@@ -252,20 +253,20 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     const key = l.key;
     return html`<div class="gm-item gm-player" data-name=${l.name} data-state=${l.screens > 0 ? 'online' : 'offline'}>
       <div class="gm-item-t"><span class="net-dot"></span><b class="gm-player-name">${l.name}</b>
-        <span class="gm-player-state">${l.screens > 1 ? `на связи · экранов: ${l.screens}` : l.screens === 1 ? 'на связи' : 'не на связи'}</span></div>
+        <span class="gm-player-state">${l.screens > 1 ? t`на связи · экранов: ${l.screens}` : l.screens === 1 ? t('на связи') : t('не на связи')}</span></div>
       <div class="gm-picks gm-player-chars">
         ${l.chars.length
           ? repeat(l.chars, (c) => c.id, (c) => html`<span class="sh-chip gm-player-char" data-char=${c.id}>${c.name}
-              <button class="gm-player-take" type="button" aria-label=${`Забрать «${c.name}» у ${l.name}`} title="Забрать персонажа у игрока"
+              <button class="gm-player-take" type="button" aria-label=${t`Забрать «${c.name}» у ${l.name}`} title=${t('Забрать персонажа у игрока')}
                 ?disabled=${off} @click=${() => { const ch = chars.find((x) => x.id === c.id); if (ch) give(ch, null); }}>×</button></span>`)
-          : html`<span class="gm-player-none">персонажа нет</span>`}
+          : html`<span class="gm-player-none">${t('персонажа нет')}</span>`}
         <button class="sh-chip gm-player-give" type="button" aria-expanded=${open !== null && sameName(open, l.name) ? 'true' : 'false'} ?disabled=${off}
-          @click=${() => { open = open !== null && sameName(open, l.name) ? null : l.name; view.refresh(); }}>+ персонаж</button>
+          @click=${() => { open = open !== null && sameName(open, l.name) ? null : l.name; view.refresh(); }}>${t('+ персонаж')}</button>
       </div>
       ${key !== undefined
         ? linkRow({ ...l, key }, off)
         : html`<div class="gm-player-link"><button class="btn gm-player-invite" type="button" ?disabled=${off}
-            title="Добавить в список игроков и дать личную ссылку" @click=${() => void addPlayer(l.name)}>Дать личную ссылку</button></div>`}
+            title=${t('Добавить в список игроков и дать личную ссылку')} @click=${() => void addPlayer(l.name)}>${t('Дать личную ссылку')}</button></div>`}
       ${open !== null && sameName(open, l.name) ? choices(l, off) : nothing}
     </div>`;
   };
@@ -276,20 +277,20 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     const keyed = keys.length > 0;
     return html`<div class="gm-players-list">
       ${repeat(knocks, (k) => k.id, (k) => knockRow(k, off))}
-      ${web && !keyed ? html`<div class="gm-item gm-open-link"><p class="gm-hint">Стол открыт по общей ссылке: любой, у кого она есть, войдёт под свободным именем. Надёжнее дать каждому свою ссылку.</p>
-        ${lines.length ? twoStep('Раздать личные ссылки', 'Точно? Общая ссылка перестанет работать', () => void giveLinks(lines.map((l) => l.name)),
-          { cls: 'gm-give-links', title: 'Личная ссылка каждому игроку из списка ниже: скопируйте и отправьте их', disabled: off }) : nothing}</div>` : nothing}
-      <div class="gm-block-title">Личные ссылки игроков</div>
+      ${web && !keyed ? html`<div class="gm-item gm-open-link"><p class="gm-hint">${t('Стол открыт по общей ссылке: любой, у кого она есть, войдёт под свободным именем. Надёжнее дать каждому свою ссылку.')}</p>
+        ${lines.length ? twoStep(t('Раздать личные ссылки'), t('Точно? Общая ссылка перестанет работать'), () => void giveLinks(lines.map((l) => l.name)),
+          { cls: 'gm-give-links', title: t('Личная ссылка каждому игроку из списка ниже: скопируйте и отправьте их'), disabled: off }) : nothing}</div>` : nothing}
+      <div class="gm-block-title">${t('Личные ссылки игроков')}</div>
       <p class="gm-hint gm-players-mode">${keyed
-        ? 'Стол пускает игроков только по личным ссылкам: ссылка открывает стол под именем игрока, с его персонажами.'
-        : 'Сейчас игроки входят по нику. Добавьте первого игрока — и стол будет пускать только по личным ссылкам.'}</p>
-      ${keyed && !site ? html`<p class="gm-hint">Ссылки построены по адресу этой страницы: другим компьютерам нужен адрес туннеля.</p>` : nothing}
+        ? t('Стол пускает игроков только по личным ссылкам: ссылка открывает стол под именем игрока, с его персонажами.')
+        : t('Сейчас игроки входят по нику. Добавьте первого игрока — и стол будет пускать только по личным ссылкам.')}</p>
+      ${keyed && !site ? html`<p class="gm-hint">${t('Ссылки построены по адресу этой страницы: другим компьютерам нужен адрес туннеля.')}</p>` : nothing}
       ${lines.length
         ? repeat(lines, (l) => l.name, (l) => row(l, off))
-        : html`<p class="gm-empty">Пока никого: добавьте игроков и отправьте каждому его ссылку.</p>`}
+        : html`<p class="gm-empty">${t('Пока никого: добавьте игроков и отправьте каждому его ссылку.')}</p>`}
       ${note ? html`<p class="gm-error" role="alert">${note}</p>` : nothing}
-      <label class="gm-field"><span>Добавить игрока</span>
-        <input class="inp gm-player-add" type="text" autocomplete="off" maxlength=${LIMITS.playerName} placeholder="Имя и Enter"
+      <label class="gm-field"><span>${t('Добавить игрока')}</span>
+        <input class="inp gm-player-add" type="text" autocomplete="off" maxlength=${LIMITS.playerName} placeholder=${t('Имя и Enter')}
           ?disabled=${off} @keydown=${addName}></label>
     </div>`;
   });

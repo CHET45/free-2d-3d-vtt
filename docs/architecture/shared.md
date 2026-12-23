@@ -32,18 +32,28 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
 
 - The language is known when `i18n.ts` is first read, before any text is made: `?lang=en` in the address (remembered), what
   this browser chose in the menu «⋯», the `lang` of the page's `<html>`, Russian. A change loads the page anew. The server
-  writes the campaign's `lang` («Язык стола для новых игроков», `settings.json`) into the page of the players
-  (`withLang` in `server/server.mjs`); a GM page is Russian until its browser chooses.
+  writes the campaign's `lang` («Язык стола для новых игроков», `settings.json`) into the pages (`withLang` in
+  `server/server.mjs`). A GM who changes it there keeps the language of his own page (`keepLang`). A campaign nobody has
+  opened yet gets the language of the computer, or of `VTT_LANG` (`tools/first-language.mjs`).
 - `shared/lang/en.ts` goes into every page. `engine/gm/lang/en.ts` holds what only the GM reads: `engine/gm/lang/use.ts`, the
-  first import of a GM page, adds it, and the players' build refuses any file of `engine/gm/`. `shared/lang/help-en.ts` has the
+  first import of a GM page, adds it, and the players' build refuses any file of `engine/gm/`. The words of the effect blocks
+  (`shared/fx/`) are there too: only the GM's editor and the workshop show them. `shared/lang/help-en.ts` has the
   texts of the sheet's «i» marks, loaded on an English page alone.
 - The server and Node speak Russian. A sentence the server sends (`msg`) is translated where the page shows it: `errorText`
   and `refusalText` of `engine/table/ui/errors.ts` ask `heard`, which knows a sentence by its text or by the phrase it was
-  made from («больше {0} кубиков за один бросок»). `lang.mjs` takes the phrases from the templates of `server/` and `shared/`.
+  made from («больше {0} кубиков за один бросок»); a value inside is looked up the same way. `lang.mjs` takes the phrases
+  from the strings and templates of `server/` and `shared/`. What comes over HTTP to the GM's page goes through `said`
+  (`engine/gm/said.ts`), a service line of the journal through `serviceText`.
   The labels of rolls stay as the roller's page wrote them: everyone at the table gets the same line.
 - A module of `shared/` that a page reads makes its texts through `t()` too; under Node it stays Russian. What only the
   author of a file or the GM reads (`shared/validate/`) is not translated yet.
-- Never through `t()`: names, notes, abilities, anything people wrote.
+- Never through `t()`: names, notes, abilities, anything people wrote. The content that comes with the table (the starter
+  abilities, the library, the flat example scenes) is the exception, and not through `t()` either: its files are Russian,
+  and `shared/starter.ts` puts the English of `shared/lang/starter-en.ts` in where a message or a file enters an English
+  page, the whole text or nothing. A note the GM edits is checked against the server's text by `starter.original`. A 3D scene
+  is code: `scenes/example` writes its texts through `t()` and brings `words-en.ts` with it. `tools/starter.test.mjs` holds
+  both whole.
+- Dates and numbers: `locale()` and `decimal()`.
 - `node tools/lang.mjs` counts what is left by folder, with a path it lists the texts; `--check` (a step of `tools/check.mjs`)
   holds the files of its list `READY` to be whole and names a translation whose Russian text is gone, one with a lost value
   and a GM's word in the common dictionary.

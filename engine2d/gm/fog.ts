@@ -22,6 +22,7 @@ import { errorText } from '../../engine/table/ui/errors.ts';
 import type { App2d } from '../app.ts';
 import { BRUSH_MAX, BRUSH_MIN, brushStep, CLOSE_PX, polygonClick, strokeStep, thinStroke } from '../fog/draft.ts';
 import type { Fog2d } from '../fog/layer.ts';
+import { decimal, heard, locale, t } from '../../shared/i18n.ts';
 
 export const FOG_MODE = 'fog';
 /** What is left of the mask's limits is told once less than this share of either is. */
@@ -33,12 +34,12 @@ const WHEEL_MS = 70;
 type Shape = 'poly' | 'brush';
 
 const HINT: Record<Shape, string> = {
-  poly: 'Туман: щёлкайте по углам, двойной щелчок замыкает. Backspace — убрать точку, Esc — выйти',
-  brush: 'Кисть тумана: ведите с зажатой кнопкой, колесо меняет размер. Масштаб карты — Ctrl и колесо, Esc — выйти',
+  poly: t('Туман: щёлкайте по углам, двойной щелчок замыкает. Backspace — убрать точку, Esc — выйти'),
+  brush: t('Кисть тумана: ведите с зажатой кнопкой, колесо меняет размер. Масштаб карты — Ctrl и колесо, Esc — выйти'),
 };
 
 /** «1,5». */
-const metres = (v: number): string => (Math.round(v * 100) / 100).toString().replace('.', ',');
+const metres = (v: number): string => decimal(Math.round(v * 100) / 100);
 
 function plural(n: number, forms: readonly [string, string, string]): string {
   const a = Math.abs(n) % 100;
@@ -51,17 +52,18 @@ export function leftText(actions: number, points: number): string {
   if (actions < LIMITS.maskActions * (1 - LOW) && points < LIMITS.maskPoints * (1 - LOW)) return '';
   const a = Math.max(0, LIMITS.maskActions - actions);
   const p = Math.max(0, LIMITS.maskPoints - points);
-  return `Осталось: ${a} ${plural(a, ['действие', 'действия', 'действий'])} из ${LIMITS.maskActions} · ${p.toLocaleString('ru-RU')} ${plural(p, ['точка', 'точки', 'точек'])}`;
+  const long = p.toLocaleString(locale());
+  return t`Осталось: ${plural(a, [t`${a} действие`, t`${a} действия`, t`${a} действий`])} из ${LIMITS.maskActions} · ${plural(p, [t`${long} точка`, t`${long} точки`, t`${long} точек`])}`;
 }
 
 /** Why `n` actions of `add` points in all cannot go (the mask is full), or null. The server says the same with 'limit'. */
 export function overLimit(actions: number, points: number, add: number, n = 1): string | null {
-  if (actions + n > LIMITS.maskActions) return `в тумане уже ${LIMITS.maskActions} действий`;
-  if (points + add > LIMITS.maskPoints) return `в тумане не больше ${LIMITS.maskPoints.toLocaleString('ru-RU')} точек`;
+  if (actions + n > LIMITS.maskActions) return t`в тумане уже ${LIMITS.maskActions} действий`;
+  if (points + add > LIMITS.maskPoints) return t`в тумане не больше ${LIMITS.maskPoints.toLocaleString(locale())} точек`;
   return null;
 }
 
-const LIMIT_HELP = 'Отмените лишние действия или начните заново: «Закрыть всё» и «Открыть всё» очищают список.';
+const LIMIT_HELP = t('Отмените лишние действия или начните заново: «Закрыть всё» и «Открыть всё» очищают список.');
 
 /** Registers the row, the block and the mode; returns their removal. */
 export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
@@ -92,7 +94,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     refresh();
   };
   const refusal = (res: Fail): string =>
-    res.code === 'limit' ? `Туман не сохранён: ${res.msg ?? 'достигнут предел'}. ${LIMIT_HELP}` : `Туман: ${errorText(res)}`;
+    res.code === 'limit' ? t`Туман не сохранён: ${res.msg ? heard(res.msg) : t('достигнут предел')}. ${LIMIT_HELP}` : t`Туман: ${errorText(res)}`;
 
   const nextId = (): string => `f${Date.now().toString(36)}-${++seq}`;
   async function send(op: MaskOp, draft: MaskAction | null, opId = nextId()): Promise<boolean> {
@@ -105,7 +107,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
       return false;
     }
     problem = null;
-    if (op.kind === 'undo' && !res.changed) ctx.ui.flashHint('Отменять нечего');
+    if (op.kind === 'undo' && !res.changed) ctx.ui.flashHint(t('Отменять нечего'));
     refresh();
     return true;
   }
@@ -115,7 +117,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     const c = counts();
     const over = overLimit(c.actions, c.points, list.reduce((n, a) => n + a.points.length, 0), list.length);
     if (over) {
-      say(`Туман не сохранён: ${over}. ${LIMIT_HELP}`);
+      say(t`Туман не сохранён: ${over}. ${LIMIT_HELP}`);
       return;
     }
     const ids = list.map((a) => {
@@ -209,9 +211,9 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
       pointer = { x: p.x, y: p.y };
       if (shape === 'poly') livePoly();
       else ctx.markDirty('tools');
-      const what = mode === 'close' ? 'закрыть' : 'открыть';
-      if (shape === 'brush') return { tip: `Кисть ${metres(r)} м · ${what}`, cursor: 'crosshair' };
-      if (corners.length >= 3 && near(p)(corners[0])) return { tip: `Замкнуть и ${what}`, cursor: 'crosshair' };
+      const what = mode === 'close' ? t('закрыть') : t('открыть');
+      if (shape === 'brush') return { tip: t`Кисть ${metres(r)} м · ${what}`, cursor: 'crosshair' };
+      if (corners.length >= 3 && near(p)(corners[0])) return { tip: t`Замкнуть и ${what}`, cursor: 'crosshair' };
       return { cursor: 'crosshair' };
     },
     key(k) {
@@ -233,7 +235,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
         case 'KeyX':
           if (k.repeat) return true;
           setMode(mode === 'close' ? 'open' : 'close');
-          ctx.ui.flashHint(mode === 'close' ? 'Туман: закрыть' : 'Туман: открыть');
+          ctx.ui.flashHint(mode === 'close' ? t('Туман: закрыть') : t('Туман: открыть'));
           return true;
         case 'KeyB':
           setShape('brush');
@@ -302,7 +304,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     if (now - wheelAt < WHEEL_MS || e.deltaY === 0) return;
     wheelAt = now;
     r = brushStep(r, e.deltaY < 0);
-    ctx.ui.flashHint(`Кисть: ${metres(r)} м`);
+    ctx.ui.flashHint(t`Кисть: ${metres(r)} м`);
     ctx.markDirty('tools');
     refresh();
   };
@@ -328,21 +330,21 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     const c = counts();
     const left = leftText(c.actions, c.points);
     if (asking) return html`<div class="fog2d-ask" role="alertdialog" ${ref(askSeen)}>
-      <span>${asking === 'closed' ? 'Закрыть туманом всю карту?' : 'Открыть всю карту?'} Все действия тумана сотрутся. Отменить это нельзя.</span>
-      <button type="button" class="sh-btn fog2d-yes" @click=${() => fill(asking!)}>${asking === 'closed' ? 'Закрыть всё' : 'Открыть всё'}</button>
-      <button type="button" class="sh-btn" @click=${() => { asking = null; refresh(); }}>Не надо</button></div>`;
-    return html`<span class="sh-seg" role="group" aria-label="Чем рисовать">
-        <button type="button" aria-pressed=${String(shape === 'poly')} @click=${() => setShape('poly')}>Многоугольник</button>
-        <button type="button" aria-pressed=${String(shape === 'brush')} @click=${() => setShape('brush')}>Кисть</button>
-      </span>${shape === 'brush' ? html`<span class="mut sm" title="Колесо мыши над картой меняет размер">${metres(r)} м</span>` : nothing}
-      <span class="sh-seg" role="group" aria-label="Закрыть или открыть">
-        <button type="button" aria-pressed=${String(mode === 'close')} title="Фигура или кисть закрывает карту туманом (X)" @click=${() => setMode('close')}>Закрыть</button>
-        <button type="button" aria-pressed=${String(mode === 'open')} title="Фигура или кисть стирает туман (X)" @click=${() => setMode('open')}>Открыть</button>
+      <span>${t`${asking === 'closed' ? t('Закрыть туманом всю карту?') : t('Открыть всю карту?')} Все действия тумана сотрутся. Отменить это нельзя.`}</span>
+      <button type="button" class="sh-btn fog2d-yes" @click=${() => fill(asking!)}>${asking === 'closed' ? t('Закрыть всё') : t('Открыть всё')}</button>
+      <button type="button" class="sh-btn" @click=${() => { asking = null; refresh(); }}>${t('Не надо')}</button></div>`;
+    return html`<span class="sh-seg" role="group" aria-label=${t('Чем рисовать')}>
+        <button type="button" aria-pressed=${String(shape === 'poly')} @click=${() => setShape('poly')}>${t('Многоугольник')}</button>
+        <button type="button" aria-pressed=${String(shape === 'brush')} @click=${() => setShape('brush')}>${t('Кисть')}</button>
+      </span>${shape === 'brush' ? html`<span class="mut sm" title=${t('Колесо мыши над картой меняет размер')}>${t`${metres(r)} м`}</span>` : nothing}
+      <span class="sh-seg" role="group" aria-label=${t('Закрыть или открыть')}>
+        <button type="button" aria-pressed=${String(mode === 'close')} title=${t('Фигура или кисть закрывает карту туманом (X)')} @click=${() => setMode('close')}>${t('Закрыть')}</button>
+        <button type="button" aria-pressed=${String(mode === 'open')} title=${t('Фигура или кисть стирает туман (X)')} @click=${() => setMode('open')}>${t('Открыть')}</button>
       </span>
       <span class="fog2d-row" ?inert=${store.phase() !== 'ready'}>
-        <button type="button" class="sh-btn" title="Убрать последнее действие тумана (Z)" ?disabled=${c.actions === 0} @click=${() => void send({ kind: 'undo' }, null)}>Отменить</button>
-        <button type="button" class="sh-btn" @click=${() => ask('closed')}>Закрыть всё</button>
-        <button type="button" class="sh-btn" @click=${() => ask('open')}>Открыть всё</button>
+        <button type="button" class="sh-btn" title=${t('Убрать последнее действие тумана (Z)')} ?disabled=${c.actions === 0} @click=${() => void send({ kind: 'undo' }, null)}>${t('Отменить')}</button>
+        <button type="button" class="sh-btn" @click=${() => ask('closed')}>${t('Закрыть всё')}</button>
+        <button type="button" class="sh-btn" @click=${() => ask('open')}>${t('Открыть всё')}</button>
       </span>
       ${left ? html`<span class="mut sm">${left}</span>` : nothing}
       ${problem ? html`<span class="sm fog2d-problem">${problem}</span>` : nothing}`;
@@ -350,7 +352,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
 
   const offs: Array<() => void> = [
     table.hudButtons.addTool({
-      id: FOG_MODE, label: 'Туман', key: 'F', icon: 'fog', active: on,
+      id: FOG_MODE, label: t('Туман'), key: 'F', icon: 'fog', active: on,
       toggle: () => (on() ? ctx.input.leave(FOG_MODE) : setShape(shape)), options,
     }),
     ctx.input.bindKey('KeyF', (k) => {

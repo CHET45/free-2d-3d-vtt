@@ -5,6 +5,7 @@
 import type { AssetId } from '../../shared/model.ts';
 import { heightRefusal, MAP_PLACES, mapHeight, type MapGrid, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
 import { LIMITS } from '../../shared/limits.ts';
+import { t } from '../../shared/i18n.ts';
 
 export interface MapDraft {
   title: string;
@@ -138,12 +139,12 @@ export const setWalls = (d: MapDraft, walls: readonly MapWall[]): MapDraft => ({
 
 /** What keeps the draft from being saved, in the GM's words; null when nothing does. */
 export function draftProblem(d: MapDraft): string | null {
-  if (!d.title.trim()) return 'Дайте сцене название.';
+  if (!d.title.trim()) return t('Дайте сцене название.');
   const [lo, hi] = STEP;
-  if (!(d.grid.step >= lo && d.grid.step <= hi)) return 'Клетка — от 0,1 до 100 м.';
-  if (!(d.width > 0 && d.width <= LIMITS.world)) return `Ширина карты — больше 0 и не больше ${LIMITS.world} м.`;
-  if (heightRefusal(d.width, draftHeight(d))) return `Карта выходит выше ${LIMITS.world} м: уменьшите ширину.`;
-  if (d.places.some((p) => !p.name.trim())) return 'У места нет названия. Впишите его или уберите место.';
+  if (!(d.grid.step >= lo && d.grid.step <= hi)) return t('Клетка — от 0,1 до 100 м.');
+  if (!(d.width > 0 && d.width <= LIMITS.world)) return t`Ширина карты — больше 0 и не больше ${LIMITS.world} м.`;
+  if (heightRefusal(d.width, draftHeight(d))) return t`Карта выходит выше ${LIMITS.world} м: уменьшите ширину.`;
+  if (d.places.some((p) => !p.name.trim())) return t('У места нет названия. Впишите его или уберите место.');
   return null;
 }
 

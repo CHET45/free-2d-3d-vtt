@@ -1,14 +1,14 @@
 # Before the first game
 
 A check of fifteen minutes: the computer with the table, and your phone as a player. Turn Wi-Fi off on the phone, so it takes
-the same road as your players. Russian buttons are quoted as they stand on the screen, with their meaning in brackets.
+the same road as your players. Bold words are the buttons as they stand on the screen.
 
 ## On the computer
 
 1. Run `start.cmd` (or `./start.sh`) with the scene you will play and wait for the link `https://….trycloudflare.com`.
-2. Open your own link, then the console (`G`) → «Сцена» (scene) → «Начать сессию» (start the session). The table remembers
+2. Open your own link, then the console (`G`) → **Scene** → **Start the session**. The table remembers
    this moment, and you can return to it after the check.
-3. Give yourself a character: «Игроки» (players) → «+ персонаж» (character) beside your player name.
+3. Give yourself a character: **Players** → **+ character** beside your player name.
 4. Send the players' link to your phone.
 
 ## On the phone
@@ -27,7 +27,7 @@ Abilities are cast from a computer; a phone has no slots for them, on purpose.
 
 ## After the check
 
-Console → «Сцена» → «Вернуть к началу» (back to the start): figures, hit points and doors return. Pencil lines stay; erase
+Console → **Scene** → **Return to the start**: figures, hit points and doors return. Pencil lines stay; erase
 them yourself.
 
 If something broke, write down what you pressed, what you expected and what you saw, and look into the server's window: the

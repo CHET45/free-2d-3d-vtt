@@ -6,6 +6,7 @@ import { html, nothing } from 'lit-html';
 import type { LibraryItem, Traits } from '../../../../../shared/model.ts';
 import { priceOf, sizeOf } from '../../../../../shared/objects/traits/jjk/construct.ts';
 import type { Tpl } from '../../../../table/ui/view.ts';
+import { t } from '../../../../../shared/i18n.ts';
 
 export { JJK_TRAIT_IDS } from '../../../../../shared/objects/traits/jjk/index.ts';
 
@@ -16,7 +17,7 @@ export function heldByPack(traits: Traits): boolean {
 
 /** The price of a library item in the catalog of «Созидание», after its name in the library; nothing without one. */
 export function priceTag(item: LibraryItem): Tpl | typeof nothing {
-  return item.cost === undefined ? nothing : html` <span class="objlib-cost" title=${`Цена в каталоге Созидания: сложность ${item.cost}, размер «${sizeOf(item).name}» +${sizeOf(item).extra}`}>· ${priceOf(item)} ПЭ</span>`;
+  return item.cost === undefined ? nothing : html` <span class="objlib-cost" title=${t`Цена в каталоге Созидания: сложность ${item.cost}, размер «${sizeOf(item).name}» +${sizeOf(item).extra}`}>${t`· ${priceOf(item)} ПЭ`}</span>`;
 }
 
 /** What a scene piece's declaration gives its record by the pack: the Core's memory and its hands, the mark «заряжен». */

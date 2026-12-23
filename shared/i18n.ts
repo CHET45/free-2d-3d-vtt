@@ -4,11 +4,13 @@
 // translation may choose the word: «{0} {0|figure|figures}».
 //
 // The language is known when this module is first read, before any text is made: the address (`?lang=en`, which is
-// remembered), then what this browser chose, then the language the server wrote into the page (the campaign's setting),
+// remembered), then what this browser chose, then the language the server wrote into the page (the table's, a setting of the campaign),
 // then Russian. Another choice loads the page anew. Under Node it is Russian: the server's words are not translated here.
 // Never a text of the people at the table: names, notes, abilities.
 
 import { EN } from './lang/en.ts';
+import { STARTER_EN } from './lang/starter-en.ts';
+import { starter } from './starter.ts';
 
 export const LANG_IDS = ['ru', 'en'] as const;
 export type Lang = (typeof LANG_IDS)[number];
@@ -60,6 +62,7 @@ const kept = (): string | null => {
 const here: Lang = page.document === undefined ? 'ru'
   : chooseLang({ search: page.location?.search, kept: kept(), page: page.document.documentElement?.lang });
 let words: Record<string, string> | null = here === 'en' ? { ...EN } : null;
+if (here === 'en') starter.use(STARTER_EN);
 if (page.document?.documentElement) page.document.documentElement.lang = here;
 if (here !== kept() && isLang(new URLSearchParams(page.location?.search ?? '').get('lang'))) {
   try {
@@ -71,9 +74,13 @@ if (here !== kept() && isLang(new URLSearchParams(page.location?.search ?? '').g
 
 /** The language of this page. */
 export const lang = (): Lang => here;
+/** How dates and long numbers are written on this page. */
+export const locale = (): string => (here === 'en' ? 'en-GB' : 'ru-RU');
+/** A number as a person reads it: «1,5» in Russian, 1.5 in English. */
+export const decimal = (n: number | string): string => (here === 'en' ? String(n) : String(n).replace('.', ','));
 export const t = createT(() => words);
 /** For what the server says (`msg` of a refusal): never for a text of the people at the table. */
-export const heard = createHeard(() => words);
+export const heard = createHeard(() => words, starter.word);
 
 /** «больше {0} слагаемых» as it looks filled in: what stands in the places, or null. */
 function valuesIn(key: string, text: string): string[] | null {
@@ -86,31 +93,46 @@ function valuesIn(key: string, text: string): string[] | null {
   return values;
 }
 
-/** The function `heard` over a dictionary: a sentence of the server, which speaks Russian, by the phrase it was made from. */
-export function createHeard(words: () => Readonly<Record<string, string>> | null) {
-  // a phrase with little text of its own («{0}: {1}») would take any sentence for itself
+/**
+ * The function `heard` over a dictionary: a sentence of the server, which speaks Russian, by the phrase it was made from.
+ * `named`: the names of the starter content, which stand inside such sentences.
+ */
+export function createHeard(words: () => Readonly<Record<string, string>> | null, named: (text: string) => string | undefined = () => undefined) {
+  // a phrase with little text of its own («{0}: {1}») would take any sentence for itself; a word at the start holds it better
   const own = (key: string) => key.replace(/\{\d+\}/g, '').replace(/[^А-Яа-яЁё]/g, '').length;
   let from: unknown = null;
   let phrases: string[] = [];
-  return (text: string): string => {
+  const hear = (text: string): string => {
     const dict = words();
     if (!dict) return text;
     if (Object.hasOwn(dict, text)) return dict[text];
+    const name = named(text);
+    if (name !== undefined) return name;
     if (from !== dict) {
       from = dict;
-      phrases = Object.keys(dict).filter((k) => /\{\d+\}/.test(k) && own(k) >= 8).sort((a, b) => own(b) - own(a));
+      phrases = Object.keys(dict).filter((k) => /\{\d+\}/.test(k) && own(k) >= (/^[{ ]/.test(k) ? 6 : 2)).sort((a, b) => own(b) - own(a));
     }
     for (const key of phrases) {
       const values = valuesIn(key, text);
-      if (values) return fill(dict[key], values.map((v) => (Object.hasOwn(dict, v) ? dict[v] : v)));
+      if (values) return fill(dict[key], values.map((v) => v.split('\n').map(hear).join('\n')));
     }
     return text;
   };
+  return hear;
 }
 
 /** Words of a part that is not in every bundle (the GM's, engine/gm/lang/en.ts): before the first text of that part. */
 export function addWords(more: Readonly<Record<string, string>>): void {
   if (words) words = { ...words, ...more };
+}
+
+/** This browser stays with the language it shows now, whatever the table's becomes. */
+export function keepLang(): void {
+  try {
+    if (!isLang(kept())) page.localStorage?.setItem(LANG_KEY, here);
+  } catch {
+    /* private mode: the page follows the table */
+  }
 }
 
 /** Another language for this browser: kept, and the page starts anew in it. */

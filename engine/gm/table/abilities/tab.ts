@@ -27,6 +27,7 @@ import { createPreview, scrubLoop } from './preview.ts';
 import { createEntryStore, tabBadge } from './store.ts';
 import type { EntryStore, GalleryFilter } from './store.ts';
 import { previewTimeline } from './timeline-view.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 /** Ids of the abilities the GM has opened, for the badge of drafts not opened yet. */
 const SEEN_KEY = 'dnd3d-gm-abilities-seen';
@@ -89,7 +90,7 @@ async function toClipboard(text: string): Promise<boolean> {
  */
 export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | 'toast'>, layer: AbilityStage, ready?: (entries: EntryStore) => void): { dispose(): void } {
   const { store } = table;
-  const tab = shell.addTab({ id: 'abilities', label: 'Способности', width: 'wide' });
+  const tab = shell.addTab({ id: 'abilities', label: t('Способности'), width: 'wide' });
   const entries = createEntryStore(store);
   const drafts = new Map<Id, Draft>();
   const seen = readSeen();
@@ -149,7 +150,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     }
     tab.setBadge(tabBadge(list, seen));
   };
-  const fail = (res: { code: string; msg?: string }): void => table.toast(`Не получилось: ${errorText(res)}`);
+  const fail = (res: { code: string; msg?: string }): void => table.toast(t`Не получилось: ${errorText(res)}`);
 
   const offEntries = entries.onChange(() => {
     for (const [id, d] of drafts) d.sync(stored(id));
@@ -209,9 +210,9 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     if (dead) return;
     if (res.ok) {
       saveIssues = [];
-      table.toast('Сохранено в файл');
+      table.toast(t('Сохранено в файл'));
     } else if (res.code === 'stale') {
-      table.toast('Файл изменён снаружи: проверьте правки и сохраните ещё раз');
+      table.toast(t('Файл изменён снаружи: проверьте правки и сохраните ещё раз'));
     } else {
       saveIssues = res.issues ?? [];
       fail(res);
@@ -237,7 +238,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
       view.refresh();
       return;
     }
-    table.toast(`Способность «${name}» создана: это черновик, правьте его здесь`);
+    table.toast(t`Способность «${name}» создана: это черновик, правьте его здесь`);
     if (entries.get(res.id)) openAbility(res.id);
     else awaited = res.id;
   }
@@ -248,7 +249,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     if (!a) return;
     const res = await store.wire.request('ability:save', { id: a.id, base: a.rev, ops });
     if (dead) return;
-    table.toast(res.ok ? 'Сохранено в файл' : `Не сохранено: ${res.issues ? blockRefusal(res.issues) : errorText(res)}`);
+    table.toast(res.ok ? t('Сохранено в файл') : t`Не сохранено: ${res.issues ? blockRefusal(res.issues) : errorText(res)}`);
     view.refresh();
   }
 
@@ -259,7 +260,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     const back: BlockOp | null = op.kind === 'remove' ? { kind: 'add', block: { ...a.fx.blocks[op.at] }, to: op.at } : null;
     const res = await store.wire.request('ability:block', { id: a.id, base: a.rev, op });
     if (dead) return;
-    if (!res.ok) table.toast(`Не получилось: ${res.issues ? blockRefusal(res.issues) : errorText(res)}`);
+    if (!res.ok) table.toast(t`Не получилось: ${res.issues ? blockRefusal(res.issues) : errorText(res)}`);
     else if (open === a.id) {
       block = select;
       taken = back;
@@ -271,8 +272,8 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     const name = stored(id)?.name ?? id;
     const res = await store.wire.request('ability:delete', { id });
     if (dead) return;
-    if (res.ok) table.toast(`Способность «${name}» удалена. Её файл лежит в campaign/backups`);
-    else if (res.code === 'conflict') table.toast(`«${name}» есть у персонажа: сначала снимите её с него`);
+    if (res.ok) table.toast(t`Способность «${name}» удалена. Её файл лежит в campaign/backups`);
+    else if (res.code === 'conflict') table.toast(t`«${name}» есть у персонажа: сначала снимите её с него`);
     else fail(res);
   }
 
@@ -283,7 +284,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     const res = await store.wire.request('ability:status', { id: a.id, base: a.rev, status });
     if (dead) return;
     if (!res.ok) {
-      if (res.code === 'stale') table.toast('Файл только что изменился: посмотрите ещё раз и отметьте снова');
+      if (res.code === 'stale') table.toast(t('Файл только что изменился: посмотрите ещё раз и отметьте снова'));
       else fail(res);
     }
     view.refresh();
@@ -300,7 +301,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     void toClipboard(text).then((done) => {
       if (dead) return;
       if (!done) {
-        table.toast('Не удалось скопировать: браузер не дал доступа к буферу обмена');
+        table.toast(t('Не удалось скопировать: браузер не дал доступа к буферу обмена'));
         return;
       }
       copied = true;
@@ -364,7 +365,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
         },
         changeBlocks: (op, select) => void changeBlocks(op, select),
         undoBlock: ((op) => op && (() => void changeBlocks(op, op.kind === 'add' ? op.to ?? null : null)))(taken),
-        duplicate: () => void create(`${entry.ability?.name ?? ''} — копия`.slice(-LIMITS.abilityName), entry.id),
+        duplicate: () => void create(t`${entry.ability?.name ?? ''} — копия`.slice(-LIMITS.abilityName), entry.id),
         remove: () => void remove(entry.id),
         holders: holders(entry.id),
         copy,

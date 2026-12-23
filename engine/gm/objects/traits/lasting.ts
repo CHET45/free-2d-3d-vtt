@@ -4,9 +4,10 @@
 import { html, nothing } from 'lit-html';
 import { patchObject, roundsLabel, roundsLess, roundsMore } from '../card-gm.ts';
 import type { GmTraitCard } from './types.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 export const LASTING_CARD: GmTraitCard = {
-  id: 'lasting', title: 'Раунды', order: 90, badge: '⏳',
+  id: 'lasting', title: t('Раунды'), order: 90, badge: '⏳',
   has: (_ctx, s) => s.body.kind === 'zone',
   row(ctx, s, off) {
     if (s.body.kind !== 'zone') return nothing;
@@ -15,10 +16,10 @@ export const LASTING_CARD: GmTraitCard = {
     const more = roundsMore(r);
     const rounds = (v: { left: number; of: number } | null) => void patchObject(ctx, s.id, { traits: { lasting: v } });
     return html`<div class="og-rounds">
-      <button class="icon-btn small" type="button" aria-label="Убавить раунд" ?disabled=${off || less === undefined}
+      <button class="icon-btn small" type="button" aria-label=${t('Убавить раунд')} ?disabled=${off || less === undefined}
         @click=${() => less !== undefined && rounds(less)}>−</button>
       <span class="og-rounds-n">${roundsLabel(r)}</span>
-      <button class="icon-btn small" type="button" aria-label="Прибавить раунд" ?disabled=${off || more === undefined}
+      <button class="icon-btn small" type="button" aria-label=${t('Прибавить раунд')} ?disabled=${off || more === undefined}
         @click=${() => more !== undefined && rounds(more)}>+</button>
       <button class="btn og-endless" type="button" aria-pressed=${r === null ? 'true' : 'false'} ?disabled=${off}
         @click=${() => rounds(null)}>∞</button>

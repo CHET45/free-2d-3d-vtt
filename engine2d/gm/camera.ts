@@ -11,6 +11,7 @@ import type { App2d } from '../app.ts';
 import { createMarks2d, mountMarkTool2d } from '../marks.ts';
 import { viewToLook } from '../view.ts';
 import './camera.css';
+import { t } from '../../shared/i18n.ts';
 
 function checkbox(label: string, title = ''): [HTMLLabelElement, HTMLInputElement] {
   const lab = el('label', 'gm-fly');
@@ -26,17 +27,17 @@ export function mountGmCamera2d(table: Table<App2d>, socket: SessionSocket, link
   const sec = el('details', 'gm-sec cam2d');
   sec.open = true;
   const body = el('div', 'gm-sec-body');
-  sec.append(el('summary', '', 'Камеры и метки'), body);
+  sec.append(el('summary', '', t('Камеры и метки')), body);
 
-  const lookBtn = el('button', 'btn accent', 'Смотрите сюда');
-  lookBtn.title = 'Перевести карту всех игроков на то, что сейчас видите вы';
+  const lookBtn = el('button', 'btn accent', t('Смотрите сюда'));
+  lookBtn.title = t('Перевести карту всех игроков на то, что сейчас видите вы');
   lookBtn.addEventListener('click', () => {
     socket.emit('look', viewToLook(ctx.view(), ctx.screen()));
-    table.toast('Карты игроков едут к вашему виду');
+    table.toast(t('Карты игроков едут к вашему виду'));
   });
-  const [lockLabel, lockBox] = checkbox('Запретить игрокам двигать карту', 'Пока включено, карту игроков двигаете только вы');
+  const [lockLabel, lockBox] = checkbox(t('Запретить игрокам двигать карту'), t('Пока включено, карту игроков двигаете только вы'));
   lockBox.addEventListener('change', () => socket.emit('settings', { camLock: lockBox.checked }));
-  const [markLookLabel, markLook] = checkbox('Метка наводит камеры игроков');
+  const [markLookLabel, markLook] = checkbox(t('Метка наводит камеры игроков'));
   body.append(lookBtn, lockLabel, markLookLabel);
   host.appendChild(sec);
 

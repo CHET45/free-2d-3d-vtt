@@ -17,7 +17,9 @@ export const READY = [
   'engine/loading/', '!engine/loading/markup.ts', 'engine/net/', 'engine/settings/', 'engine/shell/', 'engine/world/',
   // the inspector stands in the workshop and at the GM's, the meter behind ?debug
   'engine/table/', '!engine/table/ability-inspector.ts', '!engine/table/tokens/debug.ts',
-  'engine2d/', '!engine2d/gm/',
+  'engine2d/',
+  // the GM's console; a table of defects is a text of the campaign, not of the interface
+  'engine/gm/', '!engine/gm/table/defects-data.ts',
   // of shared/ what a player reads; the checks of files (validate/) and the editor of effects speak to the GM
   'shared/i18n.ts', 'shared/checkers.ts', 'shared/conditions.ts', 'shared/dice.ts', 'shared/figure.ts', 'shared/glb.ts', 'shared/lasting.ts',
   'shared/sheet.ts', 'shared/sheet-calc.ts', 'shared/sheet-ops.ts', 'shared/sketch.ts', 'shared/sniff.ts', 'shared/units.ts', 'shared/view.ts',
@@ -30,8 +32,8 @@ export const under = (file, list) => {
 };
 
 const FOLDERS = ['engine', 'engine2d', 'pages', 'shared', 'server'];
-/** Code only the GM's page runs: a word used nowhere else belongs to its own dictionary. */
-const GM = /^(engine|engine2d)\/gm\/|^pages\/gm/;
+/** Code whose texts only the GM's page shows: a word used nowhere else belongs to its own dictionary. */
+const GM = /^(engine|engine2d)\/gm\/|^pages\/gm|^shared\/fx\/(catalog|code-catalog|vocab|desc|target|blocks)\.ts$|^engine\/table\/ability-inspector\.ts$/;
 const RUSSIAN = /[А-Яа-яЁё]/;
 const AS_IS = 'lang: as is';
 const ALL_AS_IS = 'lang: the whole file as is';
@@ -39,7 +41,7 @@ const ALL_AS_IS = 'lang: the whole file as is';
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = join(dir, e.name);
   if (e.isDirectory()) return files(p);
-  return /\.ts$/.test(e.name) && !/\.test\.ts$/.test(e.name) && !/[\\/]lang[\\/]/.test(p) ? [p] : [];
+  return (/\.ts$/.test(e.name) || (/\.mjs$/.test(e.name) && /[\\/]server[\\/]/.test(p))) && !/\.test\.(ts|mjs)$/.test(e.name) && !/[\\/]lang[\\/]/.test(p) ? [p] : [];
 });
 const slashed = (p) => relative(ROOT, p).replaceAll('\\', '/');
 
@@ -80,12 +82,15 @@ export function textsOf(ts, source, name = 'x.ts') {
 }
 
 /** The template texts of a source as keys, `больше ${max} байт` as «больше {0} байт»: what the server says with values in it. */
-export function phrasesOf(source) {
-  const slots = (s) => {
-    let n = 0;
-    return s.replace(/\$\{[^{}`]*\}/g, () => `{${n++}}`);
+export function phrasesOf(ts, source) {
+  const out = [];
+  const visit = (node) => {
+    if (ts.isTemplateExpression(node)) out.push(node.head.text + node.templateSpans.map((s, i) => `{${i}}${s.literal.text}`).join(''));
+    else if (ts.isStringLiteralLike(node)) out.push(node.text);
+    ts.forEachChild(node, visit);
   };
-  return [...source.matchAll(/`((?:[^`\\$]|\$(?!\{)|\$\{[^{}`]*\})*)`/g)].map((m) => `\n${slots(m[1])}`).join('');
+  visit(ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true));
+  return out;
 }
 
 /** What is wrong with one dictionary by itself: empty texts, places for values the key does not have. */
@@ -108,7 +113,7 @@ export function wordsProblems(words) {
  * Everything wrong, as lines to print.
  * @param {Map<string, {keys: {key: string, line: number}[], bare: {text: string, line: number}[]}>} texts by file
  */
-export function problems({ texts, common, gm, ready, spoken = '' }) {
+export function problems({ texts, common, gm, ready, spoken = new Set() }) {
   const out = [];
   const done = (f) => under(f, ready);
   const used = new Map();
@@ -121,7 +126,7 @@ export function problems({ texts, common, gm, ready, spoken = '' }) {
   for (const [name, words] of [['shared/lang/en.ts', common], ['engine/gm/lang/en.ts', gm]]) {
     for (const p of wordsProblems(words)) out.push(`${name}  ${p}`);
     // a word of the server's comes to the page as it is and is translated there
-    for (const key of Object.keys(words)) if (!used.has(key) && !spoken.includes(key)) out.push(`${name}  такого текста в коде больше нет: «${key}»`);
+    for (const key of Object.keys(words)) if (!used.has(key) && !spoken.has(key)) out.push(`${name}  такого текста в коде больше нет: «${key}»`);
   }
   for (const key of Object.keys(common)) {
     if (Object.hasOwn(gm, key)) out.push(`shared/lang/en.ts  есть и в словаре ведущего: «${key}»`);
@@ -135,11 +140,11 @@ export async function readAll() {
   const { EN } = await import('../shared/lang/en.ts');
   const { EN_GM } = await import('../engine/gm/lang/en.ts');
   const texts = new Map();
-  let spoken = '';
+  const spoken = new Set();
   for (const p of FOLDERS.flatMap((d) => files(join(ROOT, d)))) {
     const source = readFileSync(p, 'utf8');
     const name = slashed(p);
-    if (/^(server|shared)\//.test(name)) spoken += source + phrasesOf(source);
+    if (/^(server|shared)\//.test(name)) phrasesOf(ts, source).forEach((p) => spoken.add(p));
     if (!name.startsWith('server/')) texts.set(name, textsOf(ts, source, name));
   }
   return { texts, common: EN, gm: EN_GM, ready: READY, spoken };

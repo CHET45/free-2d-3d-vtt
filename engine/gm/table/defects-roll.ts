@@ -3,6 +3,7 @@
 // the maker's check adds one more from the dangerous half (1d10 + 10). Pure: the dice come from `d`.
 
 import type { DefectRow, DefectTable } from './defects-data.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Most defects a thing carries; past this it is a dud and nothing is rolled. */
 export const MAX_ROLLED = 10;
@@ -40,7 +41,7 @@ export function rollDefects(table: DefectTable, count: number, dangerous: boolea
 
 /** The journal lines of a roll, each within `max` characters: a head, then one line per defect. */
 export function defectLines(table: DefectTable, roll: DefectRoll, max: number): string[] {
-  const head = `Дефекты «${table.name}»: ${roll.rows.length} — броски ${roll.faces.join(', ')} → ${roll.rows.map((r) => r.n).join(', ')}`;
+  const head = t`Дефекты «${table.name}»: ${roll.rows.length} — броски ${roll.faces.join(', ')} → ${roll.rows.map((r) => r.n).join(', ')}`;
   const cut = (s: string) => (s.length <= max ? s : `${s.slice(0, max - 1)}…`);
   return [cut(head), ...roll.rows.map((r) => cut(`${r.n}. ${r.cursed ? '◆ ' : ''}${r.name} — ${r.text}`))];
 }

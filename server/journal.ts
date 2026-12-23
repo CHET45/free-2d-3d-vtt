@@ -156,40 +156,40 @@ function vitalsText(c: VitalsChange): string {
   }
 }
 
-/** The service line of a line of the chronicle, Russian; null for a kind that is no service line. */
+/** The service line of a line of the chronicle, Russian: who, then a phrase the page may translate (`serviceText`); null for a kind that is no service line. */
 export function serviceOf(body: ChronicleBody, by: Actor | null): { what: JournalServiceWhat; text: string } | null {
   const w = who(by);
   switch (body.kind) {
     case 'mark':
-      return { what: 'mark', text: `${w}метка — ${where(body.p, body.place)}` };
+      return { what: 'mark', text: w + `метка — ${where(body.p, body.place)}` };
     case 'token:move':
-      return { what: 'move', text: `${w}${body.name} → ${where(body.to, body.place)}${body.cause === 'cast' ? ' (техникой)' : ''}` };
+      return { what: 'move', text: w + (body.cause === 'cast' ? `${body.name} → ${where(body.to, body.place)} (техникой)` : `${body.name} → ${where(body.to, body.place)}`) };
     case 'vitals':
-      return { what: 'vitals', text: `${w}${body.name} — ${body.changes.map(vitalsText).join('; ')}` };
+      return { what: 'vitals', text: w + `${body.name} — ${body.changes.map(vitalsText).join('; ')}` };
     case 'token:add':
-      return { what: 'appear', text: `${w}появился ${body.name}${body.hidden ? ' (скрыт)' : ''} — ${where(body.p, body.place)}` };
+      return { what: 'appear', text: w + (body.hidden ? `появился ${body.name} (скрыт) — ${where(body.p, body.place)}` : `появился ${body.name} — ${where(body.p, body.place)}`) };
     case 'token:remove':
-      return { what: 'appear', text: `${w}убран ${body.name}` };
+      return { what: 'appear', text: w + `убран ${body.name}` };
     case 'token:hide':
-      return { what: 'appear', text: `${w}${body.name} ${body.hidden ? 'скрыт' : 'показан'}` };
+      return { what: 'appear', text: w + (body.hidden ? `${body.name} скрыт` : `${body.name} показан`) };
     case 'object:state':
-      return { what: 'state', text: `${w}${body.name} — ${body.from ?? '—'} → ${body.to}` };
+      return { what: 'state', text: w + `${body.name} — ${body.from ?? '—'} → ${body.to}` };
     case 'object':
       return { what: 'state', text: `${w}${body.label ?? `${body.op}: ${body.objects.map((o) => o.name).join(', ')}`}` };
     case 'object:block':
-      return { what: 'state', text: `${w}преграды ${body.on ? 'включены' : 'выключены'}` };
+      return { what: 'state', text: w + (body.on ? 'преграды включены' : 'преграды выключены') };
     case 'turn:active':
       return { what: 'turn', text: `Ход: ${body.name ?? '—'}` };
     case 'turn:enter':
-      return { what: 'turn', text: `${w}в бою: ${body.name}` };
+      return { what: 'turn', text: w + `в бою: ${body.name}` };
     case 'turn:leave':
-      return { what: 'turn', text: `${w}вне боя: ${body.name}` };
+      return { what: 'turn', text: w + `вне боя: ${body.name}` };
     case 'turn:init':
-      return { what: 'turn', text: `${w}инициатива ${body.name}: ${body.value ?? '—'}` };
+      return { what: 'turn', text: w + `инициатива ${body.name}: ${body.value ?? '—'}` };
     case 'turn:ready':
-      return { what: 'turn', text: `${w}${body.name} готов` };
+      return { what: 'turn', text: w + `${body.name} готов` };
     case 'turn:order':
-      return { what: 'turn', text: `${w}порядок: ${body.order.join(', ')}` };
+      return { what: 'turn', text: w + `порядок: ${body.order.join(', ')}` };
     default:
       return null;
   }

@@ -11,13 +11,14 @@ import type { AimData } from '../../../../shared/protocol.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
 import { fmtNum } from './inspector.ts';
 import type { AbilityStage, LabAbility, LabHandle } from './lab.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 /** A replay after an edit starts this long before the changed block, so the change is seen coming. */
 const LEAD_IN = 0.3;
 export const RATES = [0.25, 0.5, 1] as const;
 const RATE_LABELS: Readonly<Record<number, string>> = { 0.25: '¼', 0.5: '½', 1: '1' };
-const NO_FIGURINE = 'Выберите фигурку на сцене';
-const NOT_SHOWN = 'Не удалось показать: проверьте цель';
+const NO_FIGURINE = t('Выберите фигурку на сцене');
+const NOT_SHOWN = t('Не удалось показать: проверьте цель');
 
 /** Moments the scrubber marks: every block start and hit, blocks that are off left out. */
 export function scrubTicks(t: Pick<Timeline, 'blocks'>): number[] {
@@ -223,7 +224,7 @@ export function createPreview(deps: PreviewDeps): Preview {
   return preview;
 }
 
-const timeText = (t: number, duration: number): string => `${fmtNum(t)} / ${fmtNum(duration)} с`;
+const timeText = (one: number, duration: number): string => t`${fmtNum(one)} / ${fmtNum(duration)} с`;
 
 /**
  * Keeps the scrubber and the time on the running preview without rendering the whole tab every frame. It runs only
@@ -271,22 +272,22 @@ export function previewBar(d: PreviewBarDeps): Tpl {
   const p = d.preview;
   const a = d.ability;
   const h = p.ability() === a?.id ? p.handle() : null;
-  const t = h ? h.timeline : d.timeline;
-  const duration = t.duration;
-  const ticks = scrubTicks(t);
+  const one = h ? h.timeline : d.timeline;
+  const duration = one.duration;
+  const ticks = scrubTicks(one);
   const can = a !== null && d.blocked === null;
   const now = h ? h.time() : 0;
   return html`<div class="ab-preview">
     <div class="ab-preview-buttons">
-      <button class="btn accent" type="button" ?disabled=${!can} title=${d.blocked ?? 'Показать только на этом экране'}
-        @click=${() => a && p.mine({ ...a, fx: d.draftFx ?? a.fx })}>▶ У меня</button>
-      <button class="btn" type="button" ?disabled=${!can || d.offline} title=${d.blocked ?? 'Показать всем: стол не меняется'}
-        @click=${() => a && p.all(a, d.draftFx)}>▶ Всем…</button>
-      <button class="btn" type="button" ?disabled=${d.offline} @click=${() => p.stopAll()}>■ Стоп у всех</button>
+      <button class="btn accent" type="button" ?disabled=${!can} title=${d.blocked ?? t('Показать только на этом экране')}
+        @click=${() => a && p.mine({ ...a, fx: d.draftFx ?? a.fx })}>${t('▶ У меня')}</button>
+      <button class="btn" type="button" ?disabled=${!can || d.offline} title=${d.blocked ?? t('Показать всем: стол не меняется')}
+        @click=${() => a && p.all(a, d.draftFx)}>${t('▶ Всем…')}</button>
+      <button class="btn" type="button" ?disabled=${d.offline} @click=${() => p.stopAll()}>${t('■ Стоп у всех')}</button>
     </div>
     <div class="ab-scrubber">
       <button class="icon-btn small" type="button" ?disabled=${!h && p.ability() !== a?.id}
-        aria-label=${h && !p.paused() ? 'Пауза' : 'Играть'} @click=${() => (h && !p.paused() ? p.pause() : p.resume())}>${h && !p.paused() ? '❚❚' : '▶'}</button>
+        aria-label=${h && !p.paused() ? t('Пауза') : t('Играть')} @click=${() => (h && !p.paused() ? p.pause() : p.resume())}>${h && !p.paused() ? '❚❚' : '▶'}</button>
       <span class="ab-scrub-wrap">
         ${ticks.map((x) => html`<i class="ab-tick-mark" style=${`left:${duration > 0 ? (x / duration) * 100 : 0}%`}></i>`)}
         <input class="ab-scrub" type="range" min="0" max=${duration} step="0.01" ?disabled=${p.ability() !== a?.id}
@@ -296,9 +297,9 @@ export function previewBar(d: PreviewBarDeps): Tpl {
     </div>
     <div class="ab-preview-opts">
       <span class="ab-seg">${RATES.map((r) => html`<button type="button" aria-pressed=${p.rate() === r ? 'true' : 'false'}
-        title="Скорость" @click=${() => p.setRate(r)}>${RATE_LABELS[r]}</button>`)}</span>
-      <label class="ab-tick"><input type="checkbox" .checked=${p.loop()} @change=${(e: Event) => p.setLoop((e.target as HTMLInputElement).checked)}>повтор</label>
-      <label class="ab-tick"><input type="checkbox" .checked=${p.replay()} @change=${(e: Event) => p.setReplay((e.target as HTMLInputElement).checked)}>повтор при правке</label>
+        title=${t('Скорость')} @click=${() => p.setRate(r)}>${RATE_LABELS[r]}</button>`)}</span>
+      <label class="ab-tick"><input type="checkbox" .checked=${p.loop()} @change=${(e: Event) => p.setLoop((e.target as HTMLInputElement).checked)}>${t('повтор')}</label>
+      <label class="ab-tick"><input type="checkbox" .checked=${p.replay()} @change=${(e: Event) => p.setReplay((e.target as HTMLInputElement).checked)}>${t('повтор при правке')}</label>
     </div>
     ${d.blocked ? html`<p class="ab-hint">${d.blocked}</p>` : nothing}
   </div>`;

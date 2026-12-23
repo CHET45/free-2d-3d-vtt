@@ -10,6 +10,7 @@ import type { BlockType } from './catalog.ts';
 import type { CodeFxId } from './code-catalog.ts';
 import { describeBlock } from './compile.ts';
 import type { FxBlock, FxSpec } from './types.ts';
+import { t } from '../i18n.ts';
 
 /** A block's id nobody has: later blocks may name it in their `at`. */
 function freeBlockId(fx: FxSpec): string {
@@ -29,7 +30,7 @@ function fitting(type: BlockType | 'code', target: TargetSpec): Record<string, u
 export function newBlock(a: { fx: FxSpec; target: TargetSpec }, type: BlockType | 'code', effect?: CodeFxId): FxBlock {
   const common = { id: freeBlockId(a.fx) };
   if (type !== 'code') return { type, ...common, ...fitting(type, a.target) } as FxBlock;
-  if (!effect) throw new Error('Выберите эффект из каталога');
+  if (!effect) throw new Error(t('Выберите эффект из каталога'));
   return { type, effect, ...common } as FxBlock;
 }
 
@@ -57,21 +58,21 @@ export function dependents(fx: FxSpec, at: number): number[] {
  */
 export function applyBlockOp(raw: { fx?: unknown; target: TargetSpec; remarks?: Remark[] }, op: BlockOp): string | null {
   const blocks = (raw.fx as { blocks?: unknown } | undefined)?.blocks;
-  if (!Array.isArray(blocks)) return 'в анимации нет списка блоков';
+  if (!Array.isArray(blocks)) return t('в анимации нет списка блоков');
   const last = blocks.length - 1;
   /** Where the block that stood at `i` stands now; null: gone. */
   let now: (i: number) => number | null;
   if (op.kind === 'add') {
     const to = op.to ?? blocks.length;
-    if (to > blocks.length) return 'в списке нет такого места';
+    if (to > blocks.length) return t('в списке нет такого места');
     blocks.splice(to, 0, copyJson(op.block));
     now = (i) => (i >= to ? i + 1 : i);
-  } else if (op.at > last) return 'такого блока нет';
+  } else if (op.at > last) return t('такого блока нет');
   else if (op.kind === 'remove') {
     blocks.splice(op.at, 1);
     now = (i) => (i === op.at ? null : i > op.at ? i - 1 : i);
   } else {
-    if (op.to > last) return 'в списке нет такого места';
+    if (op.to > last) return t('в списке нет такого места');
     blocks.splice(op.to, 0, ...blocks.splice(op.at, 1));
     now = (i) => (i === op.at ? op.to : i > op.at && i <= op.to ? i - 1 : i < op.at && i >= op.to ? i + 1 : i);
   }
@@ -94,10 +95,10 @@ export function applyBlockOp(raw: { fx?: unknown; target: TargetSpec; remarks?: 
 /** Why the animation refuses a change, in the words of a person who has not read the file. */
 export function blockRefusal(issues: readonly Issue[]): string {
   const i = issues.find((x) => x.level === 'error');
-  if (!i) return 'анимация не прошла проверку';
+  if (!i) return t('анимация не прошла проверку');
   const n = /^\/fx\/blocks\/(\d+)/.exec(i.path)?.[1];
   if (n !== undefined && (i.code === 'target' || i.code === 'anchor')) {
-    return `блок ${Number(n) + 1} не подходит к цели способности. Поменяйте «Цель» или «Область» в карточке или настройте блок`;
+    return t`блок ${Number(n) + 1} не подходит к цели способности. Поменяйте «Цель» или «Область» в карточке или настройте блок`;
   }
-  return `${n === undefined ? '' : `блок ${Number(n) + 1}: `}${i.msg}`;
+  return `${n === undefined ? '' : t`блок ${Number(n) + 1}: `}${i.msg}`;
 }

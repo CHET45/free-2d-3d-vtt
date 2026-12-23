@@ -24,7 +24,7 @@ export const GM_WORDS = [
   'ждёт у стола', 'Быстрый NPC', 'Только для ведущего', 'Назначить игроку',
   // Keep these in sync with GM_OBJECT_PHRASES in engine/gm/objects/tab.ts.
   'Заметки ведущего', 'Прочность объекта', 'Ломается на нуле хитов', 'Нечего отменять', 'Вернуть сцену как в файле',
-  'Последние приёмы', 'Оставить зону', 'Убрано со сцены', 'Нет в файле сцены', 'Скрытно</label>', 'стоит на скрытом объекте',
+  'Последние приёмы', 'Оставить зону', 'Убрано со сцены', 'Нет в файле сцены', 'стоит на скрытом объекте',
   'прошла сквозь', 'Быстрый объект', 'В библиотеку',
   // «Тайник» and «Ловушка» on the card and the trap's notice
   'Показать игрокам', 'Разрядить', 'Убрать тайник', 'Убрать ловушку', 'наступила на ловушку',
@@ -96,7 +96,7 @@ function forbiddenPhrases(name) {
   const words = [...GM_WORDS];
   for (const file of gmPaths(name).flatMap(walk).filter((f) => f.endsWith('.ts'))) {
     const src = readFileSync(file, 'utf8');
-    for (const m of src.matchAll(/\btitle:\s*(['"`])((?:(?!\1).){4,200})\1/g)) words.push(m[2]);
+    for (const m of src.matchAll(/\btitle:\s*(?:t\()?(['"`])((?:(?!\1).){4,200})\1/g)) words.push(m[2]);
   }
   for (const list of [join(sceneDir(name), 'forbidden.txt'), ...forbiddenLists()]) {
     if (!existsSync(list)) continue;

@@ -25,10 +25,11 @@ import type { Preview } from './preview.ts';
 import { blockRef, remarksPanel } from './remarks.ts';
 import type { AbilityEntry } from './store.ts';
 import { timelineView } from './timeline-view.ts';
+import { heard, t } from '../../../../shared/i18n.ts';
 
-export const BROKEN_TEXT = 'Файл не прошёл проверку. Играет последняя рабочая версия.';
-export const NO_VERSION_TEXT = 'Рабочей версии нет.';
-const NO_VERSION_HEAD = `Файл не прошёл проверку. ${NO_VERSION_TEXT}`;
+export const BROKEN_TEXT = t('Файл не прошёл проверку. Играет последняя рабочая версия.');
+export const NO_VERSION_TEXT = t('Рабочей версии нет.');
+const NO_VERSION_HEAD = t`Файл не прошёл проверку. ${NO_VERSION_TEXT}`;
 
 export interface DetailDeps {
   entry: AbilityEntry;
@@ -75,13 +76,13 @@ export function devText(problems: readonly FileProblem[], file: string, draftIss
 }
 
 /** An issue as the panel lists it: line · pointer · message. */
-const issueLine = (i: Issue): string => [i.line !== undefined ? `строка ${i.line}` : '', i.path || '/', i.msg].filter((s) => s !== '').join(' · ');
+const issueLine = (i: Issue): string => [i.line !== undefined ? t`строка ${i.line}` : '', i.path || '/', heard(i.msg)].filter((s) => s !== '').join(' · ');
 
 function sourceView(source: string | null): Tpl {
   if (!source) return nothing;
   return /^https?:\/\//i.test(source)
-    ? html`<a class="ab-source" href=${source} target="_blank" rel="noreferrer">Источник</a>`
-    : html`<span class="ab-source">Источник: ${source}</span>`;
+    ? html`<a class="ab-source" href=${source} target="_blank" rel="noreferrer">${t('Источник')}</a>`
+    : html`<span class="ab-source">${t`Источник: ${source}`}</span>`;
 }
 
 function statusSwitch(d: DetailDeps, a: AbilityEntry['ability']): Tpl {
@@ -89,12 +90,12 @@ function statusSwitch(d: DetailDeps, a: AbilityEntry['ability']): Tpl {
   const off = d.offline;
   if (a.effective === 'changed') {
     return html`<span class="ab-status"><span class="ab-badge changed">${STATUS_LABELS.changed}</span>
-      <button class="btn accent" type="button" ?disabled=${off} @click=${() => d.setStatus('approved')}>Проверено снова</button></span>`;
+      <button class="btn accent" type="button" ?disabled=${off} @click=${() => d.setStatus('approved')}>${t('Проверено снова')}</button></span>`;
   }
   const on = a.effective === 'approved';
   return html`<label class="ab-status ab-switch">
     <input type="checkbox" role="switch" .checked=${live(on)} ?disabled=${off} @change=${(e: Event) => d.setStatus((e.target as HTMLInputElement).checked ? 'approved' : 'draft')}>
-    <span>Проверено</span>
+    <span>${t('Проверено')}</span>
   </label>`;
 }
 
@@ -104,20 +105,20 @@ function errorPanel(d: DetailDeps, draftIssues: readonly Issue[]): Tpl {
   const warns = e.problems.filter((p) => p.level !== 'error');
   if (!e.problems.length && !draftIssues.length) return nothing;
   const head = e.ability === null ? NO_VERSION_HEAD : errors.length ? BROKEN_TEXT
-    : draftIssues.length ? 'В правках есть ошибки: сохранить их нельзя.' : 'Проверка файла: есть предупреждения.';
+    : draftIssues.length ? t('В правках есть ошибки: сохранить их нельзя.') : t('Проверка файла: есть предупреждения.');
   const list = (ps: readonly FileProblem[]): Tpl[] => ps.flatMap((p) => p.issues.map((i) => html`<li><code>${issueLine(i)}</code></li>`));
   return html`<div class="ab-errors ${errors.length || draftIssues.length || e.ability === null ? 'bad' : 'warn'}">
     <div class="ab-errors-head">${head}</div>
-    <div class="ab-sub">Для разработчика:</div>
+    <div class="ab-sub">${t('Для разработчика:')}</div>
     <ul class="ab-issues">${list(errors)}${list(warns)}${draftIssues.map((i) => html`<li><code>${issueLine(i)}</code></li>`)}</ul>
-    <button class="btn" type="button" @click=${() => d.copy(devText(e.problems, e.file, draftIssues))}>${d.copied ? 'Скопировано' : 'Скопировать для разработчика'}</button>
+    <button class="btn" type="button" @click=${() => d.copy(devText(e.problems, e.file, draftIssues))}>${d.copied ? t('Скопировано') : t('Скопировать для разработчика')}</button>
   </div>`;
 }
 
 export function detailView(d: DetailDeps): Tpl {
   const e = d.entry;
   const stored = e.ability;
-  const back = html`<button class="btn ab-back" type="button" @click=${d.back}>← Все способности</button>`;
+  const back = html`<button class="btn ab-back" type="button" @click=${d.back}>${t('← Все способности')}</button>`;
   if (stored === null) {
     return html`<div class="ab-detail">${back}<h3 class="ab-title">${e.file}</h3>${errorPanel(d, [])}
       ${assignPanel({ chars: d.chars, ability: e.id, usable: false, off: d.offline, query: d.assignQuery, setQuery: d.setAssignQuery, setList: d.setList })}</div>`;
@@ -134,10 +135,10 @@ export function detailView(d: DetailDeps): Tpl {
   const startOf = (i: number): number | null => timeline.blocks.find((b) => b.index === i)?.start ?? null;
   const pinT = d.preview.ability() === e.id && d.preview.paused() ? d.preview.time() : null;
   const pinBlock = d.block !== null ? blockRef(a.fx, d.block) : null;
-  const blocked = view.errors ? 'Сначала исправьте ошибки в правках' : null;
+  const blocked = view.errors ? t('Сначала исправьте ошибки в правках') : null;
   const dropped = d.draft.dropped();
 
-  const waits = readOnly ? BROKEN_TEXT : d.offline ? 'Нет связи с сервером.' : dirty ? 'Сначала сохраните или сбросьте правки анимации.' : null;
+  const waits = readOnly ? BROKEN_TEXT : d.offline ? t('Нет связи с сервером.') : dirty ? t('Сначала сохраните или сбросьте правки анимации.') : null;
 
   return html`<div class="ab-detail">
     ${back}
@@ -145,40 +146,40 @@ export function detailView(d: DetailDeps): Tpl {
       ${glyph(a.icon, 40)}
       <div class="ab-head-text">
         <h3 class="ab-title">${a.name}</h3>
-        <div class="ab-card-line">${[a.cost, a.range !== null ? `дальность ${formatFeet(a.range)}` : '', describeTarget(a.target, a.range, a.roll?.near)].filter((s) => s !== '').join(' · ')}</div>
+        <div class="ab-card-line">${[a.cost, a.range !== null ? t`дальность ${formatFeet(a.range)}` : '', describeTarget(a.target, a.range, a.roll?.near)].filter((s) => s !== '').join(' · ')}</div>
       </div>
       ${statusSwitch(d, stored)}
     </header>
     ${a.description ? html`<p class="ab-desc">${a.description}</p>` : nothing}
-    ${a.gmNotes ? html`<p class="ab-sub">Заметки ведущего: ${a.gmNotes}</p>` : nothing}
+    ${a.gmNotes ? html`<p class="ab-sub">${t`Заметки ведущего: ${a.gmNotes}`}</p>` : nothing}
     ${sourceView(a.source)}
     <div class="ab-actions">
-      <button class="btn" type="button" ?disabled=${d.offline} title="Новый черновик с той же карточкой и анимацией" @click=${d.duplicate}>Сделать копию</button>
-      ${twoStep('Удалить', 'Точно удалить?', d.remove, { cls: 'danger', disabled: d.offline || d.holders.length > 0,
-        title: d.holders.length ? `Сначала снимите её: ${d.holders.join(', ')}` : 'Файл останется в campaign/backups' })}
+      <button class="btn" type="button" ?disabled=${d.offline} title=${t('Новый черновик с той же карточкой и анимацией')} @click=${d.duplicate}>${t('Сделать копию')}</button>
+      ${twoStep(t('Удалить'), t('Точно удалить?'), d.remove, { cls: 'danger', disabled: d.offline || d.holders.length > 0,
+        title: d.holders.length ? t`Сначала снимите её: ${d.holders.join(', ')}` : t('Файл останется в campaign/backups') })}
     </div>
     ${errorPanel(d, draftIssues)}
     ${d.draft.outside() ? html`<div class="ab-banner">
-      <b>Файл изменён снаружи.</b>
-      ${dropped.length ? html`<div>Эти правки больше не подходят и отброшены:</div>
+      <b>${t('Файл изменён снаружи.')}</b>
+      ${dropped.length ? html`<div>${t('Эти правки больше не подходят и отброшены:')}</div>
         <ul>${dropped.map((op) => html`<li>${paramLabel(a.fx, op)}</li>`)}</ul>` : nothing}
-      <div>${dirty ? 'Проверьте остальные правки и сохраните ещё раз.' : html`<button class="btn" type="button" @click=${d.reset}>Понятно</button>`}</div>
+      <div>${dirty ? t('Проверьте остальные правки и сохраните ещё раз.') : html`<button class="btn" type="button" @click=${d.reset}>${t('Понятно')}</button>`}</div>
     </div>` : nothing}
     ${readOnly ? nothing : html`<div class="ab-savebar">
-      <button class="btn accent" type="button" ?disabled=${!canSave} title="Ctrl+S" @click=${d.save}>${d.draft.saving() ? 'Сохраняется…' : 'Сохранить в файл'}</button>
-      <button class="btn" type="button" ?disabled=${!dirty} @click=${d.reset}>Сбросить</button>
-      <span class="ab-sub">${dirty ? `несохранённых правок: ${d.draft.ops().length}` : 'правок нет'}</span>
+      <button class="btn accent" type="button" ?disabled=${!canSave} title="Ctrl+S" @click=${d.save}>${d.draft.saving() ? t('Сохраняется…') : t('Сохранить в файл')}</button>
+      <button class="btn" type="button" ?disabled=${!dirty} @click=${d.reset}>${t('Сбросить')}</button>
+      <span class="ab-sub">${dirty ? t`несохранённых правок: ${d.draft.ops().length}` : t('правок нет')}</span>
     </div>`}
     ${cardForm({ ability: stored, blocked: waits, save: d.saveCard })}
     ${previewBar({ preview: d.preview, ability: a, draftFx: dirty ? a.fx : undefined, blocked, offline: d.offline, timeline })}
     <section class="ab-section">
-      <h4 class="gm-block-title">Шкала</h4>
+      <h4 class="gm-block-title">${t('Шкала')}</h4>
       ${timelineView({ fx: a.fx, timeline, remarks: a.remarks, selected: d.block, select: (i) => d.select(d.block === i ? null : i), edited })}
       ${blockBar({ ability: stored, block: d.block, blocked: waits, kind: d.blockKind, setKind: d.setBlockKind, change: d.changeBlocks, edit: d.edit, undo: d.undoBlock })}
     </section>
     <section class="ab-section">
-      <h4 class="gm-block-title">Настройка</h4>
-      ${readOnly ? html`<p class="ab-hint">${BROKEN_TEXT} Править можно, когда файл снова пройдёт проверку.</p>` : nothing}
+      <h4 class="gm-block-title">${t('Настройка')}</h4>
+      ${readOnly ? html`<p class="ab-hint">${t`${BROKEN_TEXT} Править можно, когда файл снова пройдёт проверку.`}</p>` : nothing}
       ${paletteStrip({ fx: a.fx, iconColor: a.icon.color, block: d.block, issues: draftIssues, pending, readOnly, startOf, edit: d.edit })}
       ${inspectorPanel({ fx: a.fx, iconColor: a.icon.color, block: d.block, issues: draftIssues, pending, readOnly, startOf, edit: d.edit })}
     </section>

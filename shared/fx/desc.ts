@@ -1,23 +1,25 @@
 // Descriptor types and the helpers the catalogue is written with.
 
+import { t } from '../i18n.ts';
+
 export type Unit = 'ft' | 's' | 'deg' | 'ft/s' | 'ft/s2' | 'hz' | 'turn/s' | 'st' | 'x' | '';
 export type AnchorBase = 'caster' | 'target' | 'targets' | 'point' | 'area' | 'path';
 export type Part = 'feet' | 'center' | 'head' | 'top';
 
 /** Russian captions of the anchor bases and parts, for the GM's inspector. A file spells the base or part itself. */
 export const ANCHOR_CAPTIONS: Readonly<Record<AnchorBase, string>> = {
-  caster: 'Заклинатель',
-  target: 'Цель',
-  targets: 'Каждая цель',
-  point: 'Точка',
-  area: 'Точки в области',
-  path: 'Точки на пути',
+  caster: t('Заклинатель'),
+  target: t('Цель'),
+  targets: t('Каждая цель'),
+  point: t('Точка'),
+  area: t('Точки в области'),
+  path: t('Точки на пути'),
 };
 export const PART_CAPTIONS: Readonly<Record<Part, string>> = {
-  feet: 'Ноги',
-  center: 'Середина',
-  head: 'Голова',
-  top: 'Над головой',
+  feet: t('Ноги'),
+  center: t('Середина'),
+  head: t('Голова'),
+  top: t('Над головой'),
 };
 
 interface Base {

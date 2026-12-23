@@ -8,9 +8,10 @@ import './net.css';
 import type { Table } from '../table/table.ts';
 import type { GmTableHosts } from './table/gm-table.ts';
 import { partyRows } from './table/party-tab.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** The connection line of a page of another protocol. */
-const STALE_TEXT = 'Страница устарела — обновите её (Ctrl+F5)';
+const STALE_TEXT = t('Страница устарела — обновите её (Ctrl+F5)');
 
 /**
  * «На связи: 2 из 6»: the names online out of the players the table knows (`known`: names online, owners of player
@@ -19,8 +20,8 @@ const STALE_TEXT = 'Страница устарела — обновите её 
 export function onlineText(roster: readonly RosterEntry[], known: number): string {
   const screens = roster.reduce((a, r) => a + r.screens, 0);
   const of = Math.max(known, roster.length);
-  const line = of === 0 ? 'На связи: никого' : `На связи: ${roster.length} из ${of}`;
-  return screens === roster.length ? line : `${line} · экранов: ${screens}`;
+  const line = of === 0 ? t('На связи: никого') : t`На связи: ${roster.length} из ${of}`;
+  return screens === roster.length ? line : t`${line} · экранов: ${screens}`;
 }
 
 export interface GmLink {
@@ -34,14 +35,14 @@ export interface GmLink {
 
 /** Who the players' link works for, when that is not everybody. */
 export function linkText({ url, reach, others = [] }: PlayersLink): string {
-  const more = others.length > 0 ? ` Если не открывается, попробуйте другой адрес этого компьютера: ${others.join(', ')}.` : '';
+  const more = others.length > 0 ? t` Если не открывается, попробуйте другой адрес этого компьютера: ${others.join(', ')}.` : '';
   switch (reach) {
     case 'web': return '';
-    case 'here': return 'Стол открыт только на этом компьютере. Чтобы пустить игроков, запустите его через start.cmd (start.sh).';
-    case 'offline': return 'Компьютер не подключён к сети, игрокам сюда не попасть. Подключитесь и запустите стол заново.';
-    case 'soon': return url === null ? 'Ссылка для интернета готовится и появится здесь сама.'
-      : `Ссылка для интернета готовится и появится здесь сама. Пока вы видите ссылку для домашней сети: через интернет она не откроется.${more}`;
-    case 'home': return `Ссылка работает у тех, кто в вашей домашней сети. Для игры через интернет поставьте cloudflared и запустите стол через start.cmd (start.sh).${more}`;
+    case 'here': return t('Стол открыт только на этом компьютере. Чтобы пустить игроков, запустите его через start.cmd (start.sh).');
+    case 'offline': return t('Компьютер не подключён к сети, игрокам сюда не попасть. Подключитесь и запустите стол заново.');
+    case 'soon': return url === null ? t('Ссылка для интернета готовится и появится здесь сама.')
+      : t`Ссылка для интернета готовится и появится здесь сама. Пока вы видите ссылку для домашней сети: через интернет она не откроется.${more}`;
+    case 'home': return t`Ссылка работает у тех, кто в вашей домашней сети. Для игры через интернет поставьте cloudflared и запустите стол через start.cmd (start.sh).${more}`;
   }
 }
 
@@ -55,16 +56,16 @@ export function mountGmLink(table: Table, socket: SessionSocket, hosts: GmTableH
   // ── Connection («Настройки») ──────────────────────────────────────────────
   const head = el('div', 'gm-net-head');
   head.dataset.state = 'connecting';
-  const headText = el('span', '', 'Подключение к серверу…');
+  const headText = el('span', '', t('Подключение к серверу…'));
   head.append(el('span', 'net-dot'), headText);
   const netItem = el('div', 'gm-item gm-net-item');
   const netTitle = el('div', 'gm-item-t');
-  netTitle.appendChild(el('b', '', 'Сеть'));
+  netTitle.appendChild(el('b', '', t('Сеть')));
   netItem.append(netTitle, head);
   hosts.settings.appendChild(netItem);
 
   // ── Who is online and the players' link («Игроки») ────────────────────────
-  const onlineLine = el('b', 'gm-online', 'Подключение к серверу…');
+  const onlineLine = el('b', 'gm-online', t('Подключение к серверу…'));
   const onlineItem = el('div', 'gm-item gm-online-item');
   const onlineTitle = el('div', 'gm-item-t');
   onlineTitle.appendChild(onlineLine);
@@ -72,17 +73,17 @@ export function mountGmLink(table: Table, socket: SessionSocket, hosts: GmTableH
   const linkRow = el('div', 'gm-link');
   const linkInput = el('input');
   linkInput.readOnly = true;
-  linkInput.setAttribute('aria-label', 'Ссылка для игроков');
-  const copyBtn = el('button', 'btn', 'Копировать');
+  linkInput.setAttribute('aria-label', t('Ссылка для игроков'));
+  const copyBtn = el('button', 'btn', t('Копировать'));
   copyBtn.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(linkInput.value);
-      copyBtn.textContent = 'Скопировано';
+      copyBtn.textContent = t('Скопировано');
     } catch {
       linkInput.select();
       copyBtn.textContent = 'Ctrl+C';
     }
-    window.setTimeout(() => (copyBtn.textContent = 'Копировать'), 1600);
+    window.setTimeout(() => (copyBtn.textContent = t('Копировать')), 1600);
   });
   linkRow.append(linkInput, copyBtn);
   const linkNote = el('p', 'gm-note');
@@ -106,8 +107,8 @@ export function mountGmLink(table: Table, socket: SessionSocket, hosts: GmTableH
     // a page of another protocol: the store is stale (refused handshake or snapshot), and only a reload helps
     const stale = table.store.phase() === 'stale';
     head.dataset.state = live() ? 'online' : stale || tried ? 'offline' : 'connecting';
-    const away = stale ? STALE_TEXT : tried ? 'Нет связи с сервером' : 'Подключение к серверу…';
-    headText.textContent = live() ? 'На связи с сервером' : away;
+    const away = stale ? STALE_TEXT : tried ? t('Нет связи с сервером') : t('Подключение к серверу…');
+    headText.textContent = live() ? t('На связи с сервером') : away;
     onlineLine.textContent = live() ? onlineText(roster, partyRows(table.store).length) : away;
     for (const fn of listeners) fn();
   };
@@ -117,13 +118,13 @@ export function mountGmLink(table: Table, socket: SessionSocket, hosts: GmTableH
   const tellLost = (): void => {
     if (toldLost) return;
     toldLost = true;
-    toast('Нет связи с сервером…');
+    toast(t('Нет связи с сервером…'));
   };
   socket.on('connect', () => {
     online = true;
     tried = true;
     setHead();
-    if (toldLost) toast('Связь восстановлена');
+    if (toldLost) toast(t('Связь восстановлена'));
     toldLost = false;
   });
   socket.on('connect_error', (err) => {

@@ -8,6 +8,7 @@ import type { AssetId } from '../../shared/model.ts';
 import type { CampaignPicture } from '../../shared/protocol.ts';
 import type { Table } from '../table/table.ts';
 import type { Tpl } from '../table/ui/view.ts';
+import { t } from '../../shared/i18n.ts';
 
 export type PictureSource = File | CampaignPicture;
 type Sender = Pick<Table, 'upload'>;
@@ -21,7 +22,7 @@ export const pictureButton = (label: string, off: boolean, picked: (file: File) 
 export const pictureButtons = (table: Pick<Table, 'slots'>, label: string, off: boolean, picked: (p: PictureSource) => void, maps = false, /** Other files taken too, `.ext,.ext`. */ also = ''): Tpl =>
   html`${fileButton(label, off, `${PICTURES}${also && `,${also}`}`, picked)}${table.slots.choosePicture === undefined ? nothing
     : html`<button class="btn" type="button" aria-haspopup="dialog" ?disabled=${off}
-        @click=${(e: Event) => table.slots.choosePicture?.(e.currentTarget as Element, picked, maps)}>Из загруженных…</button>`}`;
+        @click=${(e: Event) => table.slots.choosePicture?.(e.currentTarget as Element, picked, maps)}>${t('Из загруженных…')}</button>`}`;
 
 export function fileButton(label: string, off: boolean, accept: string, picked: (file: File) => void): Tpl {
   return html`<label class="btn gm-file" aria-disabled=${String(off)}>${label}
@@ -39,7 +40,7 @@ export async function assetOf(table: Sender, p: PictureSource): Promise<{ ok: tr
   if (!('url' in p)) return table.upload(p, 'image', LIMITS.imageSide.gm);
   if (p.scene === null) return { ok: true, id: p.id as AssetId };
   const bytes = await fetch(p.url).then((r) => (r.ok ? r.blob() : null), () => null);
-  if (bytes === null) return { ok: false, error: 'Картинка не прочиталась. Откройте список ещё раз.' };
+  if (bytes === null) return { ok: false, error: t('Картинка не прочиталась. Откройте список ещё раз.') };
   return table.upload(new File([bytes], p.name, { type: bytes.type }), 'image', LIMITS.imageSide.gm);
 }
 
@@ -52,6 +53,6 @@ export async function uploadPicture(table: Sender, p: PictureSource): Promise<{ 
   const img = new Image();
   img.src = assetUrl(up.id);
   await img.decode().catch(() => {});
-  if (img.naturalWidth === 0) return { ok: false, error: 'Картинка не открылась. Попробуйте другой файл.' };
+  if (img.naturalWidth === 0) return { ok: false, error: t('Картинка не открылась. Попробуйте другой файл.') };
   return { ok: true, picture: { id: up.id, w: img.naturalWidth, h: img.naturalHeight, img } };
 }

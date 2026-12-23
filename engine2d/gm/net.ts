@@ -40,13 +40,14 @@ import { mountGroup2d } from './group.ts';
 import { createMapEditor } from './map-editor.ts';
 import { gmObjectBlock, mountObjects2d } from './objects.ts';
 import { startPlacing2d } from './place.ts';
+import { t } from '../../shared/i18n.ts';
 
 function attach(ctx: App2d, scene: ScenePage): void {
   document.body.classList.add('gm-mode');
   const toast = createToasts(ctx.ui.shell.hud.above);
   // the console is a tab of the right dock
   const shell = createConsole(ctx.ui.shell.dock, ctx);
-  const sceneTab = shell.addTab({ id: 'scene', label: 'Сцена' }).body;
+  const sceneTab = shell.addTab({ id: 'scene', label: t('Сцена') }).body;
 
   const socket = connect('gm');
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
@@ -85,7 +86,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   // «Сетка»: the GM's switch of the grid, for every screen of the table
   const gridOn = (): boolean => table.store.settings().grid !== false;
   table.hudButtons.addTool({
-    id: 'grid', label: 'Сетка', icon: 'grid', setting: true, active: gridOn, toggle: () => table.store.setSettings({ grid: !gridOn() }),
+    id: 'grid', label: t('Сетка'), icon: 'grid', setting: true, active: gridOn, toggle: () => table.store.setSettings({ grid: !gridOn() }),
   });
   table.store.on('settings', () => {
     ctx.setGrid(gridOn());
@@ -94,7 +95,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   // «Туман»: the fog drawn by hand, half-seen by the GM; a missed change of it asks the server for a new snapshot
   const sight = attachSight2d(table);
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
-  attachDoors2d(table, sight, fog.closed, 'Открыть потайную дверь: пока она закрыта, игроки видят стену');
+  attachDoors2d(table, sight, fog.closed, t('Открыть потайную дверь: пока она закрыта, игроки видят стену'));
   attachSketch2d(table);
   mountFogTool2d(table, fog);
   mountEyes2d(table, fog, sight);

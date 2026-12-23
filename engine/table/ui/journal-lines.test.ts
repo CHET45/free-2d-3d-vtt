@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { evaluate, parseFormula } from '../../../shared/dice.ts';
 import type { JournalEntry, RollEvent } from '../../../shared/protocol.ts';
-import { GM_COLOR, authorColor, authorsOf, createLineCache, lineView, rollHow, visNote, type LineCtx } from './journal-lines.ts';
+import { GM_COLOR, authorColor, authorsOf, createLineCache, lineView, rollHow, visNote, type LineCtx, serviceText } from './journal-lines.ts';
+import { createHeard } from '../../../shared/i18n.ts';
 
 const formula = (src: string) => {
   const p = parseFormula(src);
@@ -182,4 +183,16 @@ test('finished lines are kept by id: a paint with the same authors computes noth
   const renamed = cache.lines(entries, 'k2', () => player({ authorOf: () => ({ name: 'Акира Второй', color: '#9db7f0' }) }));
   assert.notEqual(renamed[0], first[0]);
   assert.equal(renamed[0].kind === 'msg' && renamed[0].who, 'Акира Второй');
+});
+
+test('a service line is translated by its phrases: who, the whole of the rest, or the parts between the marks', () => {
+  const say = createHeard(() => ({
+    'Ведущий': 'GM', 'убран {0}': '{0} removed', 'в бою: {0}': 'in the fight: {0}', 'ПЗ {0} → {1}': 'HP {0} → {1}', '{0} → {1} (техникой)': '{0} → {1} (by an ability)',
+  }));
+  assert.equal(serviceText('Ведущий: убран Волк', say), 'GM: Волк removed');
+  assert.equal(serviceText('Аня: Рин — ПЗ 12 → 7; «Ки» 3 → 2', say), 'Аня: Рин — HP 12 → 7; «Ки» 3 → 2');
+  assert.equal(serviceText('Ведущий: Волк → мост (техникой)', say), 'GM: Волк → мост (by an ability)');
+  assert.equal(serviceText('в бою: Рин', say), 'in the fight: Рин');
+  assert.equal(serviceText('Ведущий: в бою: Рин', say), 'GM: in the fight: Рин');
+  assert.equal(serviceText('Рин → 1,0; 2,0; 3,0', say), 'Рин → 1,0; 2,0; 3,0');
 });

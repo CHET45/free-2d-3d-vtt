@@ -30,14 +30,15 @@ import { placeObject } from './place.ts';
 import { itemCards } from './traits/index.ts';
 import { startNotices } from './notices.ts';
 import { mountSceneSection, sceneRows } from './rows.ts';
+import { heard, t } from '../../../shared/i18n.ts';
 
 /** The guard list: none of these may occur under engine/table/, engine/net/, engine/fx/ or shared/. */
 export const GM_OBJECT_PHRASES = [
-  'Заметки ведущего', 'Прочность объекта', 'Ломается на нуле хитов', 'Нечего отменять', 'Вернуть сцену как в файле',
-  'Последние приёмы', 'Оставить зону', 'Убрано со сцены', 'Нет в файле сцены', 'Скрытно</label>', 'стоит на скрытом объекте',
-  'прошла сквозь', 'Быстрый объект', 'В библиотеку',
+  'Заметки ведущего', 'Прочность объекта', 'Ломается на нуле хитов', 'Нечего отменять', 'Вернуть сцену как в файле', // lang: as is
+  'Последние приёмы', 'Оставить зону', 'Убрано со сцены', 'Нет в файле сцены', 'стоит на скрытом объекте', // lang: as is
+  'прошла сквозь', 'Быстрый объект', 'В библиотеку', // lang: as is
   // «Тайник» and «Ловушка» on the card and the trap's notice
-  'Показать игрокам', 'Разрядить', 'Убрать тайник', 'Убрать ловушку', 'наступила на ловушку',
+  'Показать игрокам', 'Разрядить', 'Убрать тайник', 'Убрать ловушку', 'наступила на ловушку', // lang: as is
 ] as const;
 
 const SECTION_KEY = 'dnd3d:gm-objects-section';
@@ -164,7 +165,7 @@ const MOVES_MS = 250;
  */
 export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLayer, sheets: GmData['sheets']): { showLibrary(): void; dispose(): void } {
   const { store, ctx: app } = table;
-  const tab = shell.addTab({ id: 'objects', label: 'Объекты', title: 'Объекты сцены, зоны и библиотека', width: 'normal' });
+  const tab = shell.addTab({ id: 'objects', label: t('Объекты'), title: t('Объекты сцены, зоны и библиотека'), width: 'normal' });
   let visible = false;
   let section = loadSection();
   let headMenu: { fresh: boolean } | null = null;
@@ -202,14 +203,14 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
     if (!step) return;
     const res = await store.objectSet({ kind: 'undo', seq: step.seq });
     if (!res.ok) table.toast(refusalText(table, res));
-    else table.toast(`Отменено: ${step.label}`);
+    else table.toast(t`Отменено: ${heard(step.label)}`);
   });
   const redo = (): Promise<void> => ctx.run(async () => {
     const step = store.env().redo;
     if (!step) return;
     const res = await store.objectSet({ kind: 'redo', seq: step.seq });
     if (!res.ok) table.toast(refusalText(table, res));
-    else table.toast(`Возвращено: ${step.label}`);
+    else table.toast(t`Возвращено: ${heard(step.label)}`);
   });
   const toggleBlock = (): Promise<void> => ctx.run(async () => {
     await send(ctx, { kind: 'block', on: !store.env().block });
@@ -238,7 +239,7 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
   const debrisItem = (first: boolean): Tpl => {
     const on = debrisOn();
     return html`<button class="btn og-debris" type="button" role="menuitemcheckbox" aria-checked=${on ? 'true' : 'false'}
-      title="Разрушенный объект рассыпается на куски. Только в этом браузере; без галочки он просто гаснет"
+      title=${t('Разрушенный объект рассыпается на куски. Только в этом браузере; без галочки он просто гаснет')}
       ${ref((el) => {
         if (!el || !first || !headMenu?.fresh) return;
         headMenu.fresh = false;
@@ -247,7 +248,7 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
       @click=${() => {
         setDebris(!on);
         head.refresh();
-      }}>${on ? '☑' : '☐'} Обломки при разрушении</button>`;
+      }}>${t`${on ? '☑' : '☐'} Обломки при разрушении`}</button>`;
   };
   /** Whether pieces of a wreck lie anywhere on the scene: only then is there something to sweep. */
   const piecesLie = (): boolean => store.objects().some((o) => o.view === 'gm' && o.wreck !== null && o.wreck.pieces.length > 0);
@@ -282,48 +283,48 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
     const env = store.env();
     const off = store.phase() !== 'ready';
     return html`<div class="og-headrow">
-        <button class="btn og-undo" type="button" title="Отменить последнее изменение сцены (Ctrl+Z)" ?disabled=${off || !env.undo}
-          @click=${() => void undo()}>${env.undo ? `↶ ${env.undo.label}` : '↶ Нечего отменять'}</button>
-        <button class="btn og-redo" type="button" aria-label="Вернуть отменённое" title=${env.redo ? `Вернуть отменённое: ${env.redo.label} (Ctrl+Shift+Z)` : nothing}
+        <button class="btn og-undo" type="button" title=${t('Отменить последнее изменение сцены (Ctrl+Z)')} ?disabled=${off || !env.undo}
+          @click=${() => void undo()}>${env.undo ? `↶ ${heard(env.undo.label)}` : t('↶ Нечего отменять')}</button>
+        <button class="btn og-redo" type="button" aria-label=${t('Вернуть отменённое')} title=${env.redo ? t`Вернуть отменённое: ${heard(env.redo.label)} (Ctrl+Shift+Z)` : nothing}
           ?disabled=${off || !env.redo} @click=${() => void redo()}>↷</button>
         <button class="gm-flag og-block-chip" type="button" aria-pressed=${env.block ? 'true' : 'false'}
-          title="Объекты и стены останавливают фигурки игроков. Вас они не останавливают" ?disabled=${off}
-          @click=${() => void toggleBlock()}>Преграды</button>
+          title=${t('Объекты и стены останавливают фигурки игроков. Вас они не останавливают')} ?disabled=${off}
+          @click=${() => void toggleBlock()}>${t('Преграды')}</button>
         ${env.handsOff === true ? html`<button class="gm-flag og-hands-chip" type="button" aria-pressed="true"
-          title="Игроки сейчас не двигают объекты и не пользуются ими, даже где управление дано. Нажмите, чтобы снова разрешить" ?disabled=${off}
-          @click=${() => void toggleHands()}>Игроки не трогают</button>` : nothing}
-        <button class="icon-btn small og-more" type="button" title="Ещё" aria-label="Ещё" aria-haspopup="menu" aria-expanded=${headMenu ? 'true' : 'false'}
+          title=${t('Игроки сейчас не двигают объекты и не пользуются ими, даже где управление дано. Нажмите, чтобы снова разрешить')} ?disabled=${off}
+          @click=${() => void toggleHands()}>${t('Игроки не трогают')}</button>` : nothing}
+        <button class="icon-btn small og-more" type="button" title=${t('Ещё')} aria-label=${t('Ещё')} aria-haspopup="menu" aria-expanded=${headMenu ? 'true' : 'false'}
           @click=${() => {
             headMenu = headMenu ? null : { fresh: true };
             head.refresh();
           }}>⋯</button>
       </div>
       ${headMenu ? html`<div class="gm-menu og-menu" role="menu" @keydown=${menuKeys}>
-        ${piecesLie() ? headItem('Убрать все обломки', true, () => void ctx.run(async () => {
+        ${piecesLie() ? headItem(t('Убрать все обломки'), true, () => void ctx.run(async () => {
           await send(ctx, { kind: 'sweep', ids: null });
         })) : nothing}
         ${debrisItem(!piecesLie())}
         <button class="btn og-hands" type="button" role="menuitemcheckbox" aria-checked=${env.handsOff === true ? 'true' : 'false'}
-          title="Игроки не двигают объекты и не пользуются ими, даже где управление дано. Созданное их персонажами остаётся их" ?disabled=${off}
-          @click=${() => void toggleHands()}>${env.handsOff === true ? '☑' : '☐'} Игроки не трогают объекты</button>
-        ${headItem('Вернуть сцену как в файле…', false, () => {
+          title=${t('Игроки не двигают объекты и не пользуются ими, даже где управление дано. Созданное их персонажами остаётся их')} ?disabled=${off}
+          @click=${() => void toggleHands()}>${t`${env.handsOff === true ? '☑' : '☐'} Игроки не трогают объекты`}</button>
+        ${headItem(t('Вернуть сцену как в файле…'), false, () => {
           dialog = { scope: 'scene', fresh: true };
           head.refresh();
         })}
       </div>` : nothing}
-      ${dialog ? html`<div class="og-dialog" role="dialog" aria-modal="true" data-modal aria-label="Вернуть сцену как в файле?" @keydown=${dialogKeys}>
-        <div class="og-dialog-title">Вернуть сцену как в файле?</div>
-        ${choice('scene', 'Только построенное файлом', 'Стены, полы и предметы из файла сцены станут целыми и встанут на места. Поставленные объекты и зоны останутся.')}
-        ${choice('all', 'Всё', 'Со сцены уйдёт и всё поставленное: объекты, зоны, рисунки.')}
-        <p class="gm-note">Отменить можно кнопкой «↶»; копия состояния сохраняется в backups.</p>
+      ${dialog ? html`<div class="og-dialog" role="dialog" aria-modal="true" data-modal aria-label=${t('Вернуть сцену как в файле?')} @keydown=${dialogKeys}>
+        <div class="og-dialog-title">${t('Вернуть сцену как в файле?')}</div>
+        ${choice('scene', t('Только построенное файлом'), t('Стены, полы и предметы из файла сцены станут целыми и встанут на места. Поставленные объекты и зоны останутся.'))}
+        ${choice('all', t('Всё'), t('Со сцены уйдёт и всё поставленное: объекты, зоны, рисунки.'))}
+        <p class="gm-note">${t('Отменить можно кнопкой «↶»; копия состояния сохраняется в backups.')}</p>
         <div class="og-dialog-actions">
-          <button class="btn primary og-reset-go" type="button" ?disabled=${off} @click=${() => void reset()}>Вернуть</button>
+          <button class="btn primary og-reset-go" type="button" ?disabled=${off} @click=${() => void reset()}>${t('Вернуть')}</button>
           <button class="btn" type="button" @click=${closeDialog}
             ${ref((el) => {
               if (!el || !dialog?.fresh) return;
               dialog.fresh = false;
               queueMicrotask(() => (el as HTMLElement).focus());
-            })}>Отмена</button>
+            })}>${t('Отмена')}</button>
         </div>
       </div>` : nothing}`;
   };
@@ -339,8 +340,8 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
     sceneWrap.hidden = section !== 'scene';
     libraryHost.hidden = section !== 'library';
     return html`<div class="gm-seg og-seg" role="tablist">
-      <button class="btn" type="button" role="tab" aria-selected=${section === 'scene' ? 'true' : 'false'} @click=${() => setSection('scene')}>На сцене</button>
-      <button class="btn" type="button" role="tab" aria-selected=${section === 'library' ? 'true' : 'false'} @click=${() => setSection('library')}>Библиотека</button>
+      <button class="btn" type="button" role="tab" aria-selected=${section === 'scene' ? 'true' : 'false'} @click=${() => setSection('scene')}>${t('На сцене')}</button>
+      <button class="btn" type="button" role="tab" aria-selected=${section === 'library' ? 'true' : 'false'} @click=${() => setSection('library')}>${t('Библиотека')}</button>
     </div>`;
   };
 
@@ -433,7 +434,7 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
     if (told || store.phase() !== 'ready') return;
     told = true;
     const n = orphans();
-    if (n > 0) table.toast(`Записей без пары в файле сцены: ${n}. Они на вкладке «Объекты»`);
+    if (n > 0) table.toast(t`Записей без пары в файле сцены: ${n}. Они на вкладке «Объекты»`);
   };
   const loadAssets = (): void => {
     if (store.phase() !== 'ready') return;

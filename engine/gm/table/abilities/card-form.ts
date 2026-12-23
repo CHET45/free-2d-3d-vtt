@@ -10,6 +10,7 @@ import type { AbilityGm } from '../../../../shared/view.ts';
 import { parseNumber, parseText } from '../../../table/state/parse.ts';
 import { field } from '../../../table/ui/field.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 export interface CardFormDeps {
   ability: AbilityGm;
@@ -46,31 +47,31 @@ export function cardForm(d: CardFormDeps): Tpl {
   const long = (value: string, max: number, path: string) =>
     field<string>({ value, format: (s) => s, parse: (raw) => (raw.trim().length <= max ? raw.trim() : undefined), commit: put(path) });
   return html`<details class="ab-section ab-card-form">
-    <summary class="gm-block-title">Карточка</summary>
+    <summary class="gm-block-title">${t('Карточка')}</summary>
     ${d.blocked ? html`<p class="ab-hint">${d.blocked}</p>` : nothing}
-    <label class="gm-field"><span>Название</span><input class="inp" type="text" name="name" maxlength=${LIMITS.abilityName} ?disabled=${off} ${line(a.name, LIMITS.abilityName, '/name', true)}></label>
-    <label class="gm-field"><span>Что читают игроки</span><textarea class="inp" name="description" rows="4" maxlength=${LIMITS.description} ?disabled=${off} ${long(a.description, LIMITS.description, '/description')}></textarea></label>
+    <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" name="name" maxlength=${LIMITS.abilityName} ?disabled=${off} ${line(a.name, LIMITS.abilityName, '/name', true)}></label>
+    <label class="gm-field"><span>${t('Что читают игроки')}</span><textarea class="inp" name="description" rows="4" maxlength=${LIMITS.description} ?disabled=${off} ${long(a.description, LIMITS.description, '/description')}></textarea></label>
     <div class="ab-card-row">
-      <label class="gm-field"><span>Цена</span><input class="inp" type="text" name="cost" placeholder="действие" maxlength=${LIMITS.cost} ?disabled=${off} ${line(a.cost, LIMITS.cost, '/cost')}></label>
-      <label class="gm-field"><span>Дальность, футов</span><input class="inp" type="text" inputmode="decimal" name="range" placeholder="нет" ?disabled=${off || !hasRange(a.target.kind)}
+      <label class="gm-field"><span>${t('Цена')}</span><input class="inp" type="text" name="cost" placeholder=${t('действие')} maxlength=${LIMITS.cost} ?disabled=${off} ${line(a.cost, LIMITS.cost, '/cost')}></label>
+      <label class="gm-field"><span>${t('Дальность, футов')}</span><input class="inp" type="text" inputmode="decimal" name="range" placeholder=${t('нет')} ?disabled=${off || !hasRange(a.target.kind)}
         ${field<number | null>({
           value: a.range,
           format: (n) => (n === null ? '' : String(n)),
           parse: (raw) => (raw.trim() === '' ? null : parseNumber(raw, a.range ?? 0, { min: LIMITS.range[0], max: LIMITS.range[1] })),
           commit: put('/range'),
         })}></label>
-      <label class="gm-field"><span>Знак</span><input class="inp" type="text" name="glyph" maxlength=${LIMITS.glyph} ?disabled=${off} ${line(a.icon.glyph, LIMITS.glyph, '/icon/glyph', true)}></label>
-      <label class="gm-field"><span>Цвет</span><input type="color" name="color" .value=${a.icon.color} ?disabled=${off} @change=${(e: Event) => put('/icon/color')((e.target as HTMLInputElement).value)}></label>
+      <label class="gm-field"><span>${t('Знак')}</span><input class="inp" type="text" name="glyph" maxlength=${LIMITS.glyph} ?disabled=${off} ${line(a.icon.glyph, LIMITS.glyph, '/icon/glyph', true)}></label>
+      <label class="gm-field"><span>${t('Цвет')}</span><input type="color" name="color" .value=${a.icon.color} ?disabled=${off} @change=${(e: Event) => put('/icon/color')((e.target as HTMLInputElement).value)}></label>
     </div>
     <div class="ab-card-target">
-      <label class="gm-field"><span>Цель</span><select class="inp" name="target" ?disabled=${off} @change=${(e: Event) => d.save(aimOps(a, (e.target as HTMLSelectElement).value as TargetSpec['kind']))}>
+      <label class="gm-field"><span>${t('Цель')}</span><select class="inp" name="target" ?disabled=${off} @change=${(e: Event) => d.save(aimOps(a, (e.target as HTMLSelectElement).value as TargetSpec['kind']))}>
         ${Object.entries(TARGET_KINDS).map(([k, label]) => html`<option value=${k} ?selected=${k === a.target.kind}>${label}</option>`)}</select></label>
-      <label class="gm-field"><span>Область</span><select class="inp" name="area" ?disabled=${off} @change=${(e: Event) => d.save(areaOps(a.target, AREAS[(e.target as HTMLSelectElement).value as AreaSpec['shape']]))}>
-        ${needsArea(a.target.kind) ? nothing : html`<option value="" ?selected=${!a.target.area}>нет</option>`}
+      <label class="gm-field"><span>${t('Область')}</span><select class="inp" name="area" ?disabled=${off} @change=${(e: Event) => d.save(areaOps(a.target, AREAS[(e.target as HTMLSelectElement).value as AreaSpec['shape']]))}>
+        ${needsArea(a.target.kind) ? nothing : html`<option value="" ?selected=${!a.target.area}>${t('нет')}</option>`}
         ${shapesFor(a.target.kind).map((k) => html`<option value=${k} ?selected=${k === a.target.area?.shape}>${AREA_NAMES[k]}</option>`)}</select></label>
       ${a.target.area ? sizesOf(a.target.area).map(({ key, label, value: size, range: [min, max] }) => html`<label class="gm-field"><span>${label}</span><input class="inp" type="text" inputmode="decimal" name=${`area-${key}`} ?disabled=${off}
         ${field<number>({ value: size, parse: (raw) => parseNumber(raw, size, { min, max }), commit: put(`/target/area/${key}`) })}></label>`) : nothing}
     </div>
-    <label class="gm-field"><span>Заметки ведущего</span><textarea class="inp" name="gmNotes" rows="2" ?disabled=${off} ${long(a.gmNotes, LIMITS.notes, '/gmNotes')}></textarea></label>
+    <label class="gm-field"><span>${t('Заметки ведущего')}</span><textarea class="inp" name="gmNotes" rows="2" ?disabled=${off} ${long(a.gmNotes, LIMITS.notes, '/gmNotes')}></textarea></label>
   </details>`;
 }

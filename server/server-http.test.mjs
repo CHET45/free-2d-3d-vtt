@@ -182,7 +182,7 @@ test('what an Accept-Encoding takes', () => {
   assert.equal(takesEncoding(undefined, 'gzip'), false);
 });
 
-test('the page of a player comes in the language the GM set, the GM\'s own as it was built', async () => {
+test('the page of a player comes in the language the GM set', async () => {
   const get = async (path, headers) => (await fetch(`http://127.0.0.1:${port}${path}`, { headers })).text();
   assert.match(await get('/', { 'accept-encoding': 'identity' }), /^<!doctype html><html lang="en"><title>player/);
   assert.match(await get('/', { 'accept-encoding': 'gzip' }), /^<!doctype html><html lang="en"><title>player/, 'never the squeezed copy, which is Russian');

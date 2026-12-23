@@ -16,6 +16,7 @@ import type { AppContext } from '../app.ts';
 import type { SessionSocket } from '../net/protocol.ts';
 import { decodeSight } from '../../shared/sight/file.ts';
 import { framesBytes, sceneSight, sightProblem, type SceneSight } from '../sight.ts';
+import { heard, t } from '../../shared/i18n.ts';
 
 export interface SightDebug {
   /** Fetches what the server holds and draws it, cut above world y `below` if given; resolves with its hash, null when it holds none. */
@@ -52,9 +53,9 @@ export function attachSight(
     problem = sightProblem(sight);
   } catch (e) {
     console.error('sight geometry', e);
-    problem = { why: 'failed', text: 'Геометрия обзора не собрана' };
+    problem = { why: 'failed', text: t('Геометрия обзора не собрана') };
   }
-  if (problem) toast(`${problem.text}: туман войны скроет всё`);
+  if (problem) toast(t`${problem.text}: туман войны скроет всё`);
   // the frames of the things alone, sent apart so carrying never waits for the sight geometry
   let frames: Uint8Array | null = null;
   try {
@@ -66,7 +67,7 @@ export function attachSight(
     // a door or a state on a thing without kit geometry has no box, so it hides nothing
     const list = sight.unframed.join(', ');
     console.warn(`sight: things with states but no box, the fog ignores them: ${list}`);
-    toast(`Туман войны не учтёт предметы без формы из набора: ${list}`);
+    toast(t`Туман войны не учтёт предметы без формы из набора: ${list}`);
   }
   /** Each kind of trouble is told once per page, not on every reconnect. */
   const told = new Set<string>();
@@ -75,7 +76,7 @@ export function attachSight(
     told.add(key);
     toast(text);
   };
-  const stale = () => tell('stale', 'Страница ведущего устарела: обновите её, иначе сервер не примет геометрию обзора этой сборки');
+  const stale = () => tell('stale', t('Страница ведущего устарела: обновите её, иначе сервер не примет геометрию обзора этой сборки'));
 
   /** One exchange with the server; false when it did not get through (a timeout, a lost link, a refused check). */
   async function attempt(): Promise<boolean> {
@@ -83,7 +84,7 @@ export function attachSight(
       if (frames !== null) {
         const f = await socket.timeout(10_000).emitWithAck('sight:frames', { data: frames, build });
         if (!f.ok && f.code === 'stale') stale();
-        else if (!f.ok) tell('frames', `Сервер не принял кадры предметов: ${f.msg ?? f.code}; платформа не повезёт фигурки`);
+        else if (!f.ok) tell('frames', t`Сервер не принял кадры предметов: ${heard(f.msg ?? f.code)}; платформа не повезёт фигурки`);
       }
       if (problem !== null || sight === null) {
         const r = await socket.timeout(10_000).emitWithAck('sight:drop', { build, why: problem?.why ?? 'failed' });
@@ -98,9 +99,9 @@ export function attachSight(
       }
       if (!check.need) return true;
       const put = await socket.timeout(60_000).emitWithAck('sight:put', { data: sight.bytes, build });
-      if (put.ok) toast(`Геометрия обзора передана серверу: ${put.tris} треугольников`);
+      if (put.ok) toast(t`Геометрия обзора передана серверу: ${put.tris} треугольников`);
       else if (put.code === 'stale') stale();
-      else tell('refused', `Сервер не принял геометрию обзора: ${put.msg ?? put.code}; туман войны скроет всё`);
+      else tell('refused', t`Сервер не принял геометрию обзора: ${heard(put.msg ?? put.code)}; туман войны скроет всё`);
       return true;
     } catch {
       return false;
@@ -116,7 +117,7 @@ export function attachSight(
   async function sync(): Promise<void> {
     const mine = ++round;
     if (await attempt()) return;
-    toast('Геометрия обзора не отправлена: туман скроет всё, пока не получится');
+    toast(t('Геометрия обзора не отправлена: туман скроет всё, пока не получится'));
     for (const ms of retryMs) {
       await new Promise((r) => setTimeout(r, ms));
       if (round !== mine || socket.connected === false) return;

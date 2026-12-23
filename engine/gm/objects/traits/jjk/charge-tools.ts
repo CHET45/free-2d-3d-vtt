@@ -9,6 +9,7 @@ import { objectsLayer } from '../../../../table/objects/attach.ts';
 import type { Table3D as Table } from '../../../../table/stage3d.ts';
 import { energyOn } from '../../../../table/state/magic.ts';
 import { errorText } from '../../../../table/ui/errors.ts';
+import { t } from '../../../../../shared/i18n.ts';
 
 /** After «ЭФФЕКТЫ» (−25), before «ФИГУРКА» (−20). */
 const BLOCK_ORDER = -22;
@@ -21,7 +22,7 @@ export function mountChargeTools(table: Table, ensure: (id: Id) => Promise<Id | 
   const set = async (id: Id, on: boolean): Promise<void> => {
     const rid = await ensure(id);
     if (rid === null) {
-      table.toast('Этот предмет нельзя пометить');
+      table.toast(t('Этот предмет нельзя пометить'));
       return;
     }
     const res = await store.objectSet({ kind: 'patch', id: rid, set: { traits: { 'jjk.cursed': on ? {} : null } } });
@@ -33,16 +34,16 @@ export function mountChargeTools(table: Table, ensure: (id: Id) => Promise<Id | 
     if (id === null) return html``;
     const v = store.object(id);
     if (v !== undefined && (v.view === 'absent' || v.body.kind === 'zone')) return html``;
-    const name = v?.name ?? ctx.pieces.get(id)?.def?.name ?? 'предмет';
+    const name = v?.name ?? ctx.pieces.get(id)?.def?.name ?? t('предмет');
     const remembers = v?.traits?.['jjk.memo'] !== undefined;
     const on = remembers || v?.traits?.['jjk.cursed'] !== undefined;
     if (!on && !energyOn(store)) return html``;
-    return html`<h6>ПРЕДМЕТ · ${name}</h6>
+    return html`<h6>${t`ПРЕДМЕТ · ${name}`}</h6>
       <div class="sh-pop-pad">
-        <label class="gm-check" title=${remembers ? 'Помнит владельцев — заряжен всегда' : 'Его может выбрать целью способность, которой нужен заряженный предмет: например, обмен местами'}>
+        <label class="gm-check" title=${remembers ? t('Помнит владельцев — заряжен всегда') : t('Его может выбрать целью способность, которой нужен заряженный предмет: например, обмен местами')}>
           <input type="checkbox" .checked=${on} ?disabled=${remembers || store.phase() !== 'ready'}
             @change=${(e: Event) => void set(id, (e.target as HTMLInputElement).checked)}>
-          Заряжен проклятой энергией
+          ${t('Заряжен проклятой энергией')}
         </label>
       </div>`;
   };

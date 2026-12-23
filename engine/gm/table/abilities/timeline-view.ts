@@ -9,6 +9,7 @@ import type { FxSpec } from '../../../../shared/fx/types.ts';
 import type { Ability, Remark } from '../../../../shared/model.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
 import { fmtNum } from './inspector.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 /** Stand-ins a preview without a selection uses: the lab's defaults. */
 const STAND_IN_TARGETS = { token: 1, area: 3 } as const;
@@ -89,14 +90,14 @@ const pct = (x: number): string => `${(x * 100).toFixed(2)}%`;
 
 export function timelineView(d: TimelineDeps): Tpl {
   const { duration, rows, free } = timelineRows(d.fx, d.timeline, d.remarks);
-  if (rows.length === 0) return html`<p class="ab-hint">В эффекте нет блоков, которые эта версия умеет показать.</p>`;
-  const pin = (p: Pin): Tpl => html`<i class="ab-pin" style=${`left:${pct(p.frac)}`} title=${`${fmtNum(p.at)} с: ${p.text}`}></i>`;
+  if (rows.length === 0) return html`<p class="ab-hint">${t('В эффекте нет блоков, которые эта версия умеет показать.')}</p>`;
+  const pin = (p: Pin): Tpl => html`<i class="ab-pin" style=${`left:${pct(p.frac)}`} title=${t`${fmtNum(p.at)} с: ${p.text}`}></i>`;
   return html`<div class="ab-timeline" role="list">
-    <div class="ab-tl-scale"><span>0 с</span>${free.map(pin)}<span>${fmtNum(duration)} с</span></div>
+    <div class="ab-tl-scale"><span>${t('0 с')}</span>${free.map(pin)}<span>${t`${fmtNum(duration)} с`}</span></div>
     ${repeat(rows, (r) => r.index, (r) => html`<button type="button" role="listitem" class="ab-tl-row ${r.off ? 'off' : ''}"
       aria-pressed=${d.selected === r.index ? 'true' : 'false'} @click=${() => d.select(r.index)}
-      title=${`${fmtNum(r.start)}–${fmtNum(r.end)} с`}>
-      <span class="ab-tl-caption">${r.index + 1}. ${r.caption}${d.edited.has(r.index) ? html`<i class="ab-dot" title="Есть несохранённые правки"></i>` : nothing}</span>
+      title=${t`${fmtNum(r.start)}–${fmtNum(r.end)} с`}>
+      <span class="ab-tl-caption">${r.index + 1}. ${r.caption}${d.edited.has(r.index) ? html`<i class="ab-dot" title=${t('Есть несохранённые правки')}></i>` : nothing}</span>
       <span class="ab-tl-track">
         <span class="ab-tl-bar" style=${`left:${pct(r.left)};width:${pct(Math.max(r.width, 0.004))}`}></span>
         ${r.hit === null ? nothing : html`<span class="ab-tl-hit" style=${`left:${pct(r.hit)}`}></span>`}

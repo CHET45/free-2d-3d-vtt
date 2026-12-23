@@ -10,7 +10,7 @@ import type { AssetId, Id } from '../../../shared/model.ts';
 import type { JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
 import { formatFeet } from '../../../shared/units.ts';
 import { isCriticalHit } from '../state/rolls.ts';
-import { t } from '../../../shared/i18n.ts';
+import { heard, t } from '../../../shared/i18n.ts';
 
 /** The GM's colour in the journal: the mockup's accent (--acc). */
 export const GM_COLOR = '#e0654f';
@@ -18,6 +18,17 @@ export const GM_NAME = t('Ведущий');
 
 /** Colours for a player whose character this page does not know: soft tones of the mockup's authors. */
 const PALETTE = ['#9db7f0', '#9fd0c0', '#e6b45a', '#c9a6e8', '#f0a38f', '#a8d08d', '#e8a3c6', '#8fd3e8'];
+
+/** A service line in the page's language: the server writes who did it, then a phrase, or several with marks between them. */
+export function serviceText(text: string, say: (text: string) => string = heard): string {
+  const [, who, rest] = /^([^:«]{1,60}: )?(.*)$/s.exec(text)!;
+  const name = who === undefined ? '' : `${say(who.slice(0, -2))}: `;
+  const said = say(rest);
+  if (said !== rest) return name + said;
+  // «в бою: Рин» names nobody before its colon
+  const whole = say(text);
+  return whole !== text ? whole : name + rest.split(/(; | — )/).map(say).join('');
+}
 
 export interface LineCtx {
   /** This page's viewer. */
@@ -132,7 +143,7 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
     case 'round':
       return { id: e.id, kind: 'sys', text: e.phase === 'start' ? t('Бой начался') : e.phase === 'stop' ? t('Бой окончен') : t`Раунд ${e.round}` };
     case 'service':
-      return { id: e.id, kind: 'svc', text: e.text };
+      return { id: e.id, kind: 'svc', text: serviceText(e.text) };
     case 'cast':
       return castLine(e.id, e.cast, c);
     case 'say':

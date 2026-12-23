@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { defineScene, metricPlane, mulberry32, plaque, range, room, stairs, type SceneBuilder } from '../../engine';
+import { t } from '../../shared/i18n.ts';
+import './words-en.ts';
 
 /**
  * Example scene: a roadside tavern with a gallery, a fireplace, a trapdoor and the yard outside.
@@ -69,7 +71,7 @@ function building(b: SceneBuilder) {
   ceiling.span(0.005, H - 0.34, D / 2 - 0.09, W - 0.005, H - 0.125, D / 2 + 0.09, m.beam);
 
   // Sign over the door: hung on the front wall, so it hides with the wall in the cutaway
-  const sign = new THREE.CanvasTexture(plaque('«Сонный барсук»'));
+  const sign = new THREE.CanvasTexture(plaque(t('«Сонный барсук»')));
   sign.colorSpace = THREE.SRGBColorSpace;
   const board = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.06), [
     m.darkWood, m.darkWood, m.darkWood, m.darkWood,
@@ -97,7 +99,7 @@ function gallery(b: SceneBuilder) {
   // Crates and a chest up there. The chest is an object: the table can move, damage or hide it
   up.block(0.8, 0.8, 0.8, m.lightWood, 1.2, GALLERY_Y, 0.8, 0.1);
   up.block(0.6, 0.6, 0.6, m.lightWood, 1.3, GALLERY_Y + 0.8, 0.85, -0.3);
-  b.object({ id: 'chest', name: 'Сундук', note: 'Тёмный деревянный сундук, по крышке идёт медная полоса.', level: 'gallery' }, (k) => {
+  b.object({ id: 'chest', name: t('Сундук'), note: t('Тёмный деревянный сундук, по крышке идёт медная полоса.'), level: 'gallery' }, (k) => {
     k.block(1.0, 0.55, 0.6, m.darkWood, 4.0, GALLERY_Y, 0.6);
     k.span(3.5, GALLERY_Y + 0.55, 0.28, 4.5, GALLERY_Y + 0.62, 0.92, m.brass);
   });
@@ -118,7 +120,7 @@ function furniture(b: SceneBuilder) {
   const k = b.kit();
   // Bar counter along the left wall, shelves with bottles behind it. Every kit call inside b.object belongs to that
   // object; the id is where the table keeps its state, so it stays the same when the file is edited
-  b.object({ id: 'bar', name: 'Стойка', note: 'Длинная деревянная стойка трактирщика.' }, (bar) => {
+  b.object({ id: 'bar', name: t('Стойка'), note: t('Длинная деревянная стойка трактирщика.') }, (bar) => {
     bar.span(1.6, 0, 3.8, 2.2, 1.1, 7.6, m.darkWood);
     bar.span(1.5, 1.1, 3.7, 2.3, 1.16, 7.7, m.lightWood);
   });
@@ -136,16 +138,16 @@ function furniture(b: SceneBuilder) {
   // Round tables with stools and candles: one object each, the stools with their table
   const tables: Array<[number, number]> = [[5.2, 6.4], [8.4, 7.6], [8.6, 5.0]];
   tables.forEach(([x, z], n) => {
-    b.object({ id: `table-${n + 1}`, name: 'Круглый стол', note: 'Круглый стол с четырьмя табуретами, на нём свеча.' }, (t) => {
-      t.cyl(0.6, 0.6, 0.06, m.lightWood, x, 0.74, z, 20);
-      t.cyl(0.07, 0.1, 0.74, m.darkWood, x, 0, z, 8);
-      t.cyl(0.04, 0.04, 0.12, m.candle, x, 0.8, z, 8);
+    b.object({ id: `table-${n + 1}`, name: t('Круглый стол'), note: t('Круглый стол с четырьмя табуретами, на нём свеча.') }, (set) => {
+      set.cyl(0.6, 0.6, 0.06, m.lightWood, x, 0.74, z, 20);
+      set.cyl(0.07, 0.1, 0.74, m.darkWood, x, 0, z, 8);
+      set.cyl(0.04, 0.04, 0.12, m.candle, x, 0.8, z, 8);
       for (let i = 0; i < 4; i++) {
         const ang = i * (Math.PI / 2) + 0.4;
         const sx = x + Math.cos(ang) * 0.95;
         const sz = z + Math.sin(ang) * 0.95;
-        t.cyl(0.2, 0.2, 0.05, m.lightWood, sx, 0.45, sz, 12);
-        t.cyl(0.03, 0.04, 0.45, m.darkWood, sx, 0, sz, 6);
+        set.cyl(0.2, 0.2, 0.05, m.lightWood, sx, 0.45, sz, 12);
+        set.cyl(0.03, 0.04, 0.45, m.darkWood, sx, 0, sz, 6);
       }
     });
   });
@@ -201,24 +203,24 @@ function trapdoor(b: SceneBuilder) {
   b.level().add(hole, hinge);
 
   // One-shot animation: open, hold, close. The GM can run it on every screen at once.
-  let t = -1;
+  let time = -1;
   const OPEN = 1.0;
   const HOLD = 4.0;
   b.action({
     id: 'trapdoor',
-    label: 'Люк в погреб',
-    tip: 'Показать, как открывается люк',
+    label: t('Люк в погреб'),
+    tip: t('Показать, как открывается люк'),
     focus: { place: 'trapdoor' },
     start() {
-      t = 0;
+      time = 0;
     },
     update(dt) {
-      if (t < 0) return false;
-      t += dt;
-      const k = t < OPEN ? t / OPEN : t < OPEN + HOLD ? 1 : Math.max(0, 1 - (t - OPEN - HOLD) / OPEN);
+      if (time < 0) return false;
+      time += dt;
+      const k = time < OPEN ? time / OPEN : time < OPEN + HOLD ? 1 : Math.max(0, 1 - (time - OPEN - HOLD) / OPEN);
       hinge.rotation.x = -1.9 * k * k * (3 - 2 * k);
-      if (t > OPEN * 2 + HOLD) t = -1;
-      return t >= 0;
+      if (time > OPEN * 2 + HOLD) time = -1;
+      return time >= 0;
     },
   });
 }
@@ -239,7 +241,7 @@ function yard(b: SceneBuilder) {
     k.span(-6, 0.75, D + 7.92, DOOR.x - 1, 0.85, D + 8.0, m.darkWood);
     k.span(DOOR.x + 1, 0.75, D + 7.92, 20, 0.85, D + 8.0, m.darkWood);
   }, false);
-  b.object({ id: 'well', name: 'Колодец', note: 'Старый каменный колодец под деревянным навесом.' }, (w) => {
+  b.object({ id: 'well', name: t('Колодец'), note: t('Старый каменный колодец под деревянным навесом.') }, (w) => {
     w.cyl(0.9, 0.95, 0.8, m.stone, 17, 0, D + 4, 16);
     w.cyl(0.75, 0.75, 0.05, m.slot, 17, 0.78, D + 4, 16);
     for (const dx of [-0.85, 0.85]) w.span(17 + dx - 0.05, 0.8, D + 3.95, 17 + dx + 0.05, 2.2, D + 4.05, m.darkWood);
@@ -266,19 +268,19 @@ function yard(b: SceneBuilder) {
 }
 
 export default defineScene({
-  title: 'Таверна «Сонный барсук»',
-  subtitle: 'Пример сцены',
+  title: t('Таверна «Сонный барсук»'),
+  subtitle: t('Пример сцены'),
   lighting: 'day',
   origin: [-W / 2, 0, -D / 2],
   levels: [
-    { id: 'ground', name: 'Зал', y: 0 },
-    { id: 'gallery', name: 'Галерея', y: GALLERY_Y },
+    { id: 'ground', name: t('Зал'), y: 0 },
+    { id: 'gallery', name: t('Галерея'), y: GALLERY_Y },
   ],
   views: [
-    { id: 'overview', label: 'Общий план', tip: 'Сбросить камеру', position: [10, 17, 21], target: [0, 1, 0.5] },
-    { id: 'hall', label: 'Зал', tip: 'Скрыть галерею и осмотреть зал', position: [3, 13, 15], target: [0, 0, 0.5], level: 'ground' },
-    { id: 'gallery', label: 'Галерея', tip: 'Приблизиться к галерее', position: [-2, 9.5, 8], target: [-1, GALLERY_Y, -3.8] },
-    { id: 'outside', label: 'Снаружи', tip: 'Таверна целиком, с крышей', position: [24, 11, 30], target: [0, 2.5, 0], closed: true },
+    { id: 'overview', label: t('Общий план'), tip: t('Сбросить камеру'), position: [10, 17, 21], target: [0, 1, 0.5] },
+    { id: 'hall', label: t('Зал'), tip: t('Скрыть галерею и осмотреть зал'), position: [3, 13, 15], target: [0, 0, 0.5], level: 'ground' },
+    { id: 'gallery', label: t('Галерея'), tip: t('Приблизиться к галерее'), position: [-2, 9.5, 8], target: [-1, GALLERY_Y, -3.8] },
+    { id: 'outside', label: t('Снаружи'), tip: t('Таверна целиком, с крышей'), position: [24, 11, 30], target: [0, 2.5, 0], closed: true },
   ],
   bounds: { min: [-60, -1, -60], max: [60, 15, 60] },
   shadow: { radius: 22 },
@@ -293,41 +295,41 @@ export default defineScene({
 
     // Places: what players can click; notes say only what a character plainly sees
     b.place({
-      id: 'entrance', name: 'Вход', note: 'Тяжёлая дубовая дверь, над ней вывеска с барсуком.',
+      id: 'entrance', name: t('Вход'), note: t('Тяжёлая дубовая дверь, над ней вывеска с барсуком.'),
       at: [DOOR.x, 1, D - 0.6], view: [3, 3.5, 6],
       boxes: [{ min: [DOOR.x - 1, 0, D - 1], max: [DOOR.x + 1, 2.4, D + 0.5] }],
     });
     b.place({
-      id: 'bar', name: 'Стойка', note: 'Длинная стойка, за ней полки с бутылками и кувшинами.',
+      id: 'bar', name: t('Стойка'), note: t('Длинная стойка, за ней полки с бутылками и кувшинами.'),
       at: [1.8, 1, 5.7], view: [4.5, 3.5, 3],
       boxes: [{ min: [0, 0, 3.7], max: [2.4, 2.2, 7.7] }],
     });
     b.place({
-      id: 'fireplace', name: 'Камин', note: 'Каменный камин, в нём потрескивают поленья.',
+      id: 'fireplace', name: t('Камин'), note: t('Каменный камин, в нём потрескивают поленья.'),
       at: [FIREPLACE.x, 1, 0.8], view: [2.5, 2.2, 5],
       boxes: [{ min: [FIREPLACE.x - 1.3, 0, 0], max: [FIREPLACE.x + 1.3, 2, 1.4] }],
     });
     b.place({
-      id: 'tables', name: 'Столы', note: 'Три круглых стола с табуретами, на каждом свеча.',
+      id: 'tables', name: t('Столы'), note: t('Три круглых стола с табуретами, на каждом свеча.'),
       at: [7.4, 0.8, 6.3], view: [3, 5, 6],
       boxes: tables.map(([x, z]) => ({ min: [x - 1.2, 0, z - 1.2], max: [x + 1.2, 1, z + 1.2] })),
     });
     b.place({
-      id: 'stairs', name: 'Лестница', note: 'Крутая деревянная лестница на галерею.',
+      id: 'stairs', name: t('Лестница'), note: t('Крутая деревянная лестница на галерею.'),
       at: [13.1, 1.6, 6.2], view: [-4, 3, 5],
       boxes: [{ min: [STAIRS.x0, 0, STAIRS.zTop], max: [STAIRS.x1, GALLERY_Y, STAIRS.zBottom] }],
     });
     b.place({
-      id: 'trapdoor', name: 'Люк в полу', note: 'Квадратный люк с железным кольцом.',
+      id: 'trapdoor', name: t('Люк в полу'), note: t('Квадратный люк с железным кольцом.'),
       at: [TRAPDOOR.x, 0.2, TRAPDOOR.z], view: [1.6, 4.2, 1.3],
     });
     b.place({
-      id: 'gallery', name: 'Галерея', level: 'gallery', note: 'Деревянная галерея над залом: две кровати, ящики и сундук.',
+      id: 'gallery', name: t('Галерея'), level: 'gallery', note: t('Деревянная галерея над залом: две кровати, ящики и сундук.'),
       at: [6, GALLERY_Y + 0.6, 1.6], view: [1, 4, 7],
       boxes: [{ min: [0, GALLERY_Y, 0], max: [W, GALLERY_Y + 1.6, GALLERY_D] }],
     });
     b.place({
-      id: 'well', name: 'Колодец', note: 'Старый каменный колодец под навесом.',
+      id: 'well', name: t('Колодец'), note: t('Старый каменный колодец под навесом.'),
       at: [17, 1, D + 4], view: [4, 4, 5],
     });
 

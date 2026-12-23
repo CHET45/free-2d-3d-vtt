@@ -10,19 +10,20 @@ import { parseNumber, parseText } from '../../table/state/parse.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import type { Table } from '../../table/table.ts';
 import { pictureButtons, type PictureSource } from '../picture-file.ts';
+import { decimal, t } from '../../../shared/i18n.ts';
 
 export type QuickForm = 'box' | 'pillar' | 'slab';
 export type QuickInit = Omit<ObjectInit, 'p'>;
 
 /** The words of the selects, in the order of the model's values. */
-export const FORMS: ReadonlyArray<[QuickForm, string]> = [['box', 'Ящик'], ['pillar', 'Столб'], ['slab', 'Плита']];
-export const BODIES: ReadonlyArray<[ZoneLook['body'], string]> = [['flat', 'След на полу'], ['haze', 'Дымка'], ['wall', 'Стена'], ['dome', 'Купол']];
+export const FORMS: ReadonlyArray<[QuickForm, string]> = [['box', t('Ящик')], ['pillar', t('Столб')], ['slab', t('Плита')]];
+export const BODIES: ReadonlyArray<[ZoneLook['body'], string]> = [['flat', t('След на полу')], ['haze', t('Дымка')], ['wall', t('Стена')], ['dome', t('Купол')]];
 export const PATTERNS: ReadonlyArray<[ZonePattern, string]> = [
-  ['plain', 'Без рисунка'], ['sigil', 'Печать'], ['cracks', 'Трещины'], ['ripples', 'Рябь'], ['grid', 'Сетка'],
-  ['runes', 'Руны'], ['flames', 'Пламя'], ['pool', 'Лужа'], ['hex', 'Соты'], ['veil', 'Вуаль'],
+  ['plain', t('Без рисунка')], ['sigil', t('Печать')], ['cracks', t('Трещины')], ['ripples', t('Рябь')], ['grid', t('Сетка')],
+  ['runes', t('Руны')], ['flames', t('Пламя')], ['pool', t('Лужа')], ['hex', t('Соты')], ['veil', t('Вуаль')],
 ];
-export const MOTIONS: ReadonlyArray<[ZoneLook['motion'], string]> = [['still', 'Нет'], ['spin', 'Вращение'], ['pulse', 'Пульс'], ['drift', 'Течение']];
-export const SHAPES: ReadonlyArray<['circle' | 'rect', string]> = [['circle', 'Круг'], ['rect', 'Прямоугольник']];
+export const MOTIONS: ReadonlyArray<[ZoneLook['motion'], string]> = [['still', t('Нет')], ['spin', t('Вращение')], ['pulse', t('Пульс')], ['drift', t('Течение')]];
+export const SHAPES: ReadonlyArray<['circle' | 'rect', string]> = [['circle', t('Круг')], ['rect', t('Прямоугольник')]];
 
 const OBJECT_COLOR = '#9a8f80';
 const ZONE_COLOR = '#8a5cd6';
@@ -59,7 +60,7 @@ export type QuickObjectField = 'name' | 'w' | 'h' | 'd' | 'r' | 'hp' | 'color';
  * of the form; empty sizes their defaults; empty «Хиты» means none. A slab is something to stand on.
  */
 export function parseQuickObject(raw: QuickObjectRaw): QuickInit | { bad: QuickObjectField } {
-  const word = FORMS.find(([f]) => f === raw.form)?.[1] ?? 'Ящик';
+  const word = FORMS.find(([f]) => f === raw.form)?.[1] ?? t('Ящик');
   const name = raw.name.trim() === '' ? word : parseText(raw.name, { max: LIMITS.objName, required: true });
   if (name === undefined) return { bad: 'name' };
   const color = raw.color.trim() === '' ? OBJECT_COLOR : raw.color.trim().toLowerCase();
@@ -94,7 +95,7 @@ export interface QuickPictureRaw { name: string; w: string; card: boolean; pictu
 
 /** A flat thing as wide as typed and as deep as the picture's proportions make it; it blocks nobody's way. */
 export function parseQuickPicture(raw: QuickPictureRaw): QuickInit | { bad: QuickPictureField } {
-  const name = raw.name.trim() === '' ? 'Картинка' : parseText(raw.name, { max: LIMITS.objName, required: true });
+  const name = raw.name.trim() === '' ? t('Картинка') : parseText(raw.name, { max: LIMITS.objName, required: true });
   if (name === undefined) return { bad: 'name' };
   const w = parseMetres(raw.w, DEFAULTS.picture.w, SHAPE_SIZE);
   if (w === undefined) return { bad: 'w' };
@@ -115,7 +116,7 @@ export type QuickZoneField = 'name' | 'r' | 'len' | 'w' | 'h' | 'rounds' | 'colo
 
 /** The form «Быстрая зона» as what placing sends, or the first field that cannot be read. Empty «Раундов»: until removed. */
 export function parseQuickZone(raw: QuickZoneRaw): QuickInit | { bad: QuickZoneField } {
-  const name = raw.name.trim() === '' ? 'Зона' : parseText(raw.name, { max: LIMITS.objName, required: true });
+  const name = raw.name.trim() === '' ? t('Зона') : parseText(raw.name, { max: LIMITS.objName, required: true });
   if (name === undefined) return { bad: 'name' };
   const color = raw.color.trim() === '' ? ZONE_COLOR : raw.color.trim().toLowerCase();
   if (!isHexColor(color)) return { bad: 'color' };
@@ -167,7 +168,7 @@ export function readQuickZone(f: Element, shape: 'circle' | 'rect'): QuickZoneRa
 export const readQuickPicture = (f: Element): Omit<QuickPictureRaw, 'picture'> => ({ name: value(f, 'qp-name'), w: value(f, 'qp-w'), card: checked(f, 'qp-card') });
 
 const metres = (name: string, label: string, def: number, bad: boolean, off: boolean): Tpl => html`<label class="gm-field"><span>${label}</span>
-  <input class="inp num" name=${name} type="text" inputmode="decimal" autocomplete="off" placeholder=${String(def).replace('.', ',')}
+  <input class="inp num" name=${name} type="text" inputmode="decimal" autocomplete="off" placeholder=${decimal(def)}
     aria-invalid=${bad ? 'true' : 'false'} ?disabled=${off}></label>`;
 
 const select = <T extends string>(name: string, label: string, list: ReadonlyArray<[T, string]>, off: boolean): Tpl => html`<label class="gm-field"><span>${label}</span>
@@ -185,20 +186,20 @@ export function quickObjectForm(o: QuickObjectForm): Tpl {
       e.preventDefault();
       o.submit(e.currentTarget as HTMLFormElement);
     }}>
-    <label class="gm-field"><span>Название</span>
+    <label class="gm-field"><span>${t('Название')}</span>
       <input class="inp" name="qo-name" type="text" autocomplete="off" maxlength=${LIMITS.objName} aria-invalid=${o.bad === 'name' ? 'true' : 'false'} ?disabled=${o.off}></label>
-    ${segment('Форма', FORMS, o.form, o.setForm, o.off)}
+    ${segment(t('Форма'), FORMS, o.form, o.setForm, o.off)}
     <div class="objlib-form-row">
       ${o.form === 'pillar'
-        ? html`${metres('qo-r', 'Радиус, м', DEFAULTS.pillar.r, o.bad === 'r', o.off)}${metres('qo-h', 'Высота, м', DEFAULTS.pillar.h, o.bad === 'h', o.off)}`
-        : html`${metres('qo-w', 'Ширина, м', d.w, o.bad === 'w', o.off)}${metres('qo-h', 'Высота, м', d.h, o.bad === 'h', o.off)}${metres('qo-d', 'Глубина, м', d.d, o.bad === 'd', o.off)}`}
+        ? html`${metres('qo-r', t('Радиус, м'), DEFAULTS.pillar.r, o.bad === 'r', o.off)}${metres('qo-h', t('Высота, м'), DEFAULTS.pillar.h, o.bad === 'h', o.off)}`
+        : html`${metres('qo-w', t('Ширина, м'), d.w, o.bad === 'w', o.off)}${metres('qo-h', t('Высота, м'), d.h, o.bad === 'h', o.off)}${metres('qo-d', t('Глубина, м'), d.d, o.bad === 'd', o.off)}`}
     </div>
     <div class="objlib-form-row">
-      <label class="gm-field"><span>Хиты</span>
-        <input class="inp num" name="qo-hp" type="text" inputmode="numeric" autocomplete="off" placeholder="нет" aria-invalid=${o.bad === 'hp' ? 'true' : 'false'} ?disabled=${o.off}></label>
-      <label class="gm-field"><span>Цвет</span>
+      <label class="gm-field"><span>${t('Хиты')}</span>
+        <input class="inp num" name="qo-hp" type="text" inputmode="numeric" autocomplete="off" placeholder=${t('нет')} aria-invalid=${o.bad === 'hp' ? 'true' : 'false'} ?disabled=${o.off}></label>
+      <label class="gm-field"><span>${t('Цвет')}</span>
         <input class="objlib-color" name="qo-color" type="color" value=${OBJECT_COLOR} ?disabled=${o.off}></label>
-      <button class="btn gm-quick-go" type="submit" ?disabled=${o.off}>Поставить</button>
+      <button class="btn gm-quick-go" type="submit" ?disabled=${o.off}>${t('Поставить')}</button>
     </div>
   </form>`;
 }
@@ -221,16 +222,16 @@ export function quickPictureForm(o: QuickPictureForm): Tpl {
       e.preventDefault();
       o.submit(e.currentTarget as HTMLFormElement);
     }}>
-    <label class="gm-field"><span>Название</span>
-      <input class="inp" name="qp-name" type="text" autocomplete="off" maxlength=${LIMITS.objName} placeholder="Например: Стол" aria-invalid=${o.bad === 'name' ? 'true' : 'false'} ?disabled=${off}></label>
+    <label class="gm-field"><span>${t('Название')}</span>
+      <input class="inp" name="qp-name" type="text" autocomplete="off" maxlength=${LIMITS.objName} placeholder=${t('Например: Стол')} aria-invalid=${o.bad === 'name' ? 'true' : 'false'} ?disabled=${off}></label>
     <div class="objlib-form-row">
-      ${pictureButtons(o.table, 'Выбрать файл…', off, o.pick)}
-      <span class="objlib-file" aria-invalid=${o.bad === 'file' ? 'true' : 'false'}>${o.file ?? 'png, jpg или webp'}</span>
+      ${pictureButtons(o.table, t('Выбрать файл…'), off, o.pick)}
+      <span class="objlib-file" aria-invalid=${o.bad === 'file' ? 'true' : 'false'}>${o.file ?? t('png, jpg или webp')}</span>
     </div>
-    <label class="gm-check"><input name="qp-card" type="checkbox" ?disabled=${off}>Показывать крупно в карточке вещи</label>
+    <label class="gm-check"><input name="qp-card" type="checkbox" ?disabled=${off}>${t('Показывать крупно в карточке вещи')}</label>
     <div class="objlib-form-row">
-      ${metres('qp-w', 'Ширина, м', DEFAULTS.picture.w, o.bad === 'w', off)}
-      <button class="btn gm-quick-go" type="submit" ?disabled=${off}>${o.sending ? 'Загружаю…' : 'Поставить'}</button>
+      ${metres('qp-w', t('Ширина, м'), DEFAULTS.picture.w, o.bad === 'w', off)}
+      <button class="btn gm-quick-go" type="submit" ?disabled=${off}>${o.sending ? t('Загружаю…') : t('Поставить')}</button>
     </div>
     ${o.error ? html`<p class="gm-play-error" role="alert">${o.error}</p>` : nothing}
   </form>`;
@@ -243,25 +244,25 @@ export function quickZoneForm(o: QuickZoneForm): Tpl {
       e.preventDefault();
       o.submit(e.currentTarget as HTMLFormElement);
     }}>
-    <label class="gm-field"><span>Название</span>
+    <label class="gm-field"><span>${t('Название')}</span>
       <input class="inp" name="qz-name" type="text" autocomplete="off" maxlength=${LIMITS.objName} aria-invalid=${o.bad === 'name' ? 'true' : 'false'} ?disabled=${o.off}></label>
     <div class="objlib-form-row">
-      ${select('qz-body', 'Вид', BODIES, o.off)}${select('qz-pattern', 'Рисунок', PATTERNS, o.off)}${select('qz-motion', 'Движение', MOTIONS, o.off)}
+      ${select('qz-body', t('Вид'), BODIES, o.off)}${select('qz-pattern', t('Рисунок'), PATTERNS, o.off)}${select('qz-motion', t('Движение'), MOTIONS, o.off)}
     </div>
-    <div class="gm-field"><span>Форма</span>${segment('Форма', SHAPES, o.shape, o.setShape, o.off)}</div>
+    <div class="gm-field"><span>${t('Форма')}</span>${segment(t('Форма'), SHAPES, o.shape, o.setShape, o.off)}</div>
     <div class="objlib-form-row">
       ${o.shape === 'rect'
-        ? html`${metres('qz-len', 'Длина, м', DEFAULTS.zone.len, o.bad === 'len', o.off)}${metres('qz-w', 'Ширина, м', DEFAULTS.zone.w, o.bad === 'w', o.off)}`
-        : metres('qz-r', 'Радиус, м', DEFAULTS.zone.r, o.bad === 'r', o.off)}
-      ${metres('qz-h', 'Высота, м', DEFAULTS.zone.h, o.bad === 'h', o.off)}
-      <label class="gm-field"><span>Раундов</span>
+        ? html`${metres('qz-len', t('Длина, м'), DEFAULTS.zone.len, o.bad === 'len', o.off)}${metres('qz-w', t('Ширина, м'), DEFAULTS.zone.w, o.bad === 'w', o.off)}`
+        : metres('qz-r', t('Радиус, м'), DEFAULTS.zone.r, o.bad === 'r', o.off)}
+      ${metres('qz-h', t('Высота, м'), DEFAULTS.zone.h, o.bad === 'h', o.off)}
+      <label class="gm-field"><span>${t('Раундов')}</span>
         <input class="inp num" name="qz-rounds" type="text" inputmode="numeric" autocomplete="off" placeholder="∞" aria-invalid=${o.bad === 'rounds' ? 'true' : 'false'} ?disabled=${o.off}></label>
     </div>
     <div class="objlib-form-row">
-      <label class="gm-field"><span>Цвет</span>
+      <label class="gm-field"><span>${t('Цвет')}</span>
         <input class="objlib-color" name="qz-color" type="color" value=${ZONE_COLOR} ?disabled=${o.off}></label>
-      <label class="gm-check"><input name="qz-solid" type="checkbox" ?disabled=${o.off}>Преграда</label>
-      <button class="btn gm-quick-go" type="submit" ?disabled=${o.off}>Поставить</button>
+      <label class="gm-check"><input name="qz-solid" type="checkbox" ?disabled=${o.off}>${t('Преграда')}</label>
+      <button class="btn gm-quick-go" type="submit" ?disabled=${o.off}>${t('Поставить')}</button>
     </div>
   </form>`;
 }

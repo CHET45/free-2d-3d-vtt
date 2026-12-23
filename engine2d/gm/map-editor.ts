@@ -22,6 +22,7 @@ import {
   otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setOffset, setPicture, setStep, setVersion, setWidth, type MapDraft,
 } from './map-draft.ts';
 import { createWallEditor, type WallTool } from './map-walls.ts';
+import { decimal, locale, t } from '../../shared/i18n.ts';
 
 /** Over the figurines and the things: a place's mark under the pointer is what the GM means while the settings are open. */
 const INPUT_ORDER = 200;
@@ -34,17 +35,17 @@ const GM_COLOR = '#e0486c';
 type Tool = 'cell' | 'grid' | 'place' | WallTool;
 const isWallTool = (t: Tool | null): t is WallTool => t === 'wall' || t === 'room' || t === 'door' || t === 'entry';
 const HINT: Record<Tool, string> = {
-  cell: 'Щёлкните по двум противоположным углам квадрата на картинке. Esc — отмена',
-  grid: 'Тяните сетку по карте. Esc — готово',
-  place: 'Щёлкните по карте, где это место. Esc — отмена',
-  wall: 'Стены: щёлкайте по углам, щелчок по последней точке или Esc — закончить линию, Backspace или Z — убрать отрезок, Alt — не по сетке',
-  room: 'Комната: щёлкните по двум противоположным углам. Z — отменить, Alt — не по сетке, Esc — готово',
-  entry: 'Щёлкните, где появляются новые фигурки игроков. Esc — отмена',
-  door: 'Дверь: щёлкните по двум краям проёма на стене. Esc — готово',
+  cell: t('Щёлкните по двум противоположным углам квадрата на картинке. Esc — отмена'),
+  grid: t('Тяните сетку по карте. Esc — готово'),
+  place: t('Щёлкните по карте, где это место. Esc — отмена'),
+  wall: t('Стены: щёлкайте по углам, щелчок по последней точке или Esc — закончить линию, Backspace или Z — убрать отрезок, Alt — не по сетке'),
+  room: t('Комната: щёлкните по двум противоположным углам. Z — отменить, Alt — не по сетке, Esc — готово'),
+  entry: t('Щёлкните, где появляются новые фигурки игроков. Esc — отмена'),
+  door: t('Дверь: щёлкните по двум краям проёма на стене. Esc — готово'),
 };
 
-const when = (ms: number): string => new Date(ms).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const number = (n: number): string => String(Math.round(n * 100) / 100).replace('.', ',');
+const when = (ms: number): string => new Date(ms).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const number = (n: number): string => decimal(Math.round(n * 100) / 100);
 const parse = (text: string): number | undefined => {
   const n = Number(text.trim().replace(/\s/g, '').replace(',', '.'));
   return text.trim() !== '' && Number.isFinite(n) ? n : undefined;
@@ -106,7 +107,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       ctx, set, paint, leave: () => { if (tool) ctx.input.leave(modeId(tool)); }, busy: () => saving, saved: saved.walls.length > 0,
       draft: () => draft, tool: () => (isWallTool(tool) ? tool : null), button: (t, label) => toolButton(t, label),
       forget() {
-        void store.wire.request('walls:forget', {}).then((r) => ctx.ui.flashHint(r.ok ? 'Игроки видят только то, что видно сейчас' : 'Не получилось, попробуйте ещё раз'));
+        void store.wire.request('walls:forget', {}).then((r) => ctx.ui.flashHint(r.ok ? t('Игроки видят только то, что видно сейчас') : t('Не получилось, попробуйте ещё раз')));
       },
     });
 
@@ -145,7 +146,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         g.lineWidth = 2;
         g.strokeStyle = color;
         g.stroke();
-        const label = p.name.trim() || 'Без названия';
+        const label = p.name.trim() || t('Без названия');
         g.lineWidth = 4;
         g.strokeStyle = 'rgba(0,0,0,0.8)';
         g.strokeText(label, x, y - 12);
@@ -185,7 +186,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
     };
     offs.push(ctx.input.layer({
       down: dragMark,
-      hover: (p) => (markAt(p.x, p.y) ? { tip: 'Потяните, чтобы передвинуть место', cursor: 'grab' } : null),
+      hover: (p) => (markAt(p.x, p.y) ? { tip: t('Потяните, чтобы передвинуть место'), cursor: 'grab' } : null),
     }, INPUT_ORDER));
     offs.push(ctx.input.layer(wallEditor.idle, INPUT_ORDER - 1));
 
@@ -232,7 +233,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           const [x, z] = toDraft(p.x, p.y);
           if (next === 'place') {
             const added = addPlace(draft, x, z);
-            if (added === draft) error = 'Мест на карте уже 200, больше нельзя.';
+            if (added === draft) error = t('Мест на карте уже 200, больше нельзя.');
             else {
               set(added);
               choose(added.places[added.places.length - 1].id, true);
@@ -245,7 +246,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
               return true;
             }
             const fitted = fitCells(draft, [corner[0] * k(), corner[1] * k()], [x, z], side);
-            if (!fitted) ctx.ui.flashHint('Точки слишком близко: щёлкните по углам одного квадрата');
+            if (!fitted) ctx.ui.flashHint(t('Точки слишком близко: щёлкните по углам одного квадрата'));
             else {
               ctx.input.leave(mode.id);
               set(fitted);
@@ -283,7 +284,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       uploading = false;
       if (up.ok) {
         const { id, w, h, img } = up.picture;
-        note = otherShape({ w, h }, saved.picture) ? 'У новой картинки другие пропорции: высота карты изменится.' : '';
+        note = otherShape({ w, h }, saved.picture) ? t('У новой картинки другие пропорции: высота карты изменится.') : '';
         picture = img;
         return set(setPicture(draft, id, { w, h }));
       }
@@ -300,7 +301,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         versions = ((await res.json()) as { versions: MapVersion[] }).versions;
       } catch {
         versions = null;
-        error = 'Не удалось получить прежние версии.';
+        error = t('Не удалось получить прежние версии.');
       }
       if (!over) paint();
     }
@@ -313,7 +314,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         await img.decode().catch(() => {});
         if (over) return;
         if (img.naturalWidth === 0) {
-          error = 'Картинка этой версии не открылась.';
+          error = t('Картинка этой версии не открылась.');
           return paint();
         }
       }
@@ -374,21 +375,21 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
 
     // one place at a time is open: a map has a dozen, and the walls stand below
     const placeRow = (p: MapPlace): Tpl => p.id !== chosen ? html`<div data-place=${p.id}>
-      <button class="btn gm-place" type="button" title="Название, текст и положение" @click=${() => choose(p.id, false)}><b>${p.name || 'Без названия'}</b>
-        <span class="gm-note">${p.gm ? 'только для меня' : p.note}</span></button></div>` : html`<div class="gm-item" data-place=${p.id}>
-      <label class="gm-field"><span>Название</span><input class="inp" type="text" maxlength=${PLACE_NAME} .value=${p.name} ?disabled=${saving}
+      <button class="btn gm-place" type="button" title=${t('Название, текст и положение')} @click=${() => choose(p.id, false)}><b>${p.name || t('Без названия')}</b>
+        <span class="gm-note">${p.gm ? t('только для меня') : p.note}</span></button></div>` : html`<div class="gm-item" data-place=${p.id}>
+      <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${PLACE_NAME} .value=${p.name} ?disabled=${saving}
         @focus=${() => { chosen = p.id; ctx.markDirty('tools'); }}
         @input=${(e: Event) => set(editPlace(draft, p.id, { name: (e.currentTarget as HTMLInputElement).value }))}></label>
-      <label class="gm-field"><span>${p.gm ? 'Заметка для себя' : 'Что видят игроки'}</span><textarea class="inp" maxlength=${PLACE_NOTE} rows="2" .value=${p.note} ?disabled=${saving}
+      <label class="gm-field"><span>${p.gm ? t('Заметка для себя') : t('Что видят игроки')}</span><textarea class="inp" maxlength=${PLACE_NOTE} rows="2" .value=${p.note} ?disabled=${saving}
         @input=${(e: Event) => set(editPlace(draft, p.id, { note: (e.currentTarget as HTMLTextAreaElement).value }))}></textarea></label>
       <label class="gm-check"><input type="checkbox" .checked=${p.gm === true} ?disabled=${saving}
-        @change=${(e: Event) => set(editPlace(draft, p.id, { gm: (e.target as HTMLInputElement).checked ? true : undefined }))}>Только для меня</label>
+        @change=${(e: Event) => set(editPlace(draft, p.id, { gm: (e.target as HTMLInputElement).checked ? true : undefined }))}>${t('Только для меня')}</label>
       <div class="gm-scenes-line">
         <button class="btn" type="button" @click=${() => {
           choose(p.id, false);
           ctx.lookAt(p.at[0] / k(), p.at[1] / k());
-        }}>Показать</button>
-        <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => set(dropPlace(draft, p.id))}>Убрать</button>
+        }}>${t('Показать')}</button>
+        <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => set(dropPlace(draft, p.id))}>${t('Убрать')}</button>
       </div>
     </div>`;
 
@@ -399,7 +400,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       const standing = store.tokens().length + store.objects().length > 0 || o.fogged();
       const feet = Math.round(metresToFeet(draft.grid.step));
       const grid = (set_: Partial<MapDraft['grid']>): void => set({ ...draft, grid: { ...draft.grid, ...set_ } });
-      render(html`<section class="gm-map" aria-label="Настройка карты" @keydown=${(e: KeyboardEvent) => {
+      render(html`<section class="gm-map" aria-label=${t('Настройка карты')} @keydown=${(e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
         e.stopPropagation();
         if (asking) {
@@ -408,69 +409,69 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         } else cancel();
       }}>
         <div class="gm-item">
-          <label class="gm-field"><span>Название</span><input class="inp" type="text" maxlength=${LIMITS.title} .value=${draft.title} ?disabled=${saving}
+          <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${LIMITS.title} .value=${draft.title} ?disabled=${saving}
             @input=${(e: Event) => set({ ...draft, title: (e.currentTarget as HTMLInputElement).value })}></label>
-          <label class="gm-field"><span>Подпись под названием</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder="Необязательно" .value=${draft.subtitle} ?disabled=${saving}
+          <label class="gm-field"><span>${t('Подпись под названием')}</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder=${t('Необязательно')} .value=${draft.subtitle} ?disabled=${saving}
             @input=${(e: Event) => set({ ...draft, subtitle: (e.currentTarget as HTMLInputElement).value })}></label>
-          <div class="gm-scenes-line">${pictureButtons(table, uploading ? 'Загружаю…' : 'Заменить картинку…', uploading || saving, (file) => void replacePicture(file), true)}
-            <span class="gm-note">${draft.picture.w} × ${draft.picture.h} точек</span></div>
+          <div class="gm-scenes-line">${pictureButtons(table, uploading ? t('Загружаю…') : t('Заменить картинку…'), uploading || saving, (file) => void replacePicture(file), true)}
+            <span class="gm-note">${t`${draft.picture.w} × ${draft.picture.h} точек`}</span></div>
           ${note ? html`<p class="gm-note">${note}</p>` : nothing}
         </div>
         <div class="gm-item">
-          <h3 class="gm-block-title">Размер</h3>
+          <h3 class="gm-block-title">${t('Размер')}</h3>
           <div class="gm-scenes-line">
-            ${numberField(`Клетка, м (${number(feet)} фт)`, draft.grid.step, (n) => set(setStep(draft, n)))}
-            ${numberField('Клеток по ширине', cellsAcross(draft), (n) => set(setCells(draft, n)))}
-            ${numberField('Ширина карты, м', draft.width, (n) => set(setWidth(draft, n)))}
+            ${numberField(t`Клетка, м (${number(feet)} фт)`, draft.grid.step, (n) => set(setStep(draft, n)))}
+            ${numberField(t('Клеток по ширине'), cellsAcross(draft), (n) => set(setCells(draft, n)))}
+            ${numberField(t('Ширина карты, м'), draft.width, (n) => set(setWidth(draft, n)))}
           </div>
-          <p class="gm-note">Карта ${number(draft.width)} × ${number(draftHeight(draft))} м.</p>
-          <div class="gm-scenes-line">${toolButton('cell', 'Клетка по картинке')}
-            ${numberField('Клеток в стороне квадрата', side, (n) => { side = Math.max(1, Math.round(n)); paint(); })}</div>
-          <p class="gm-note">Если клетки нарисованы на самой картинке: обведите двумя щелчками одну клетку или квадрат из нескольких. По большому квадрату выйдет точнее.</p>
+          <p class="gm-note">${t`Карта ${number(draft.width)} × ${number(draftHeight(draft))} м.`}</p>
+          <div class="gm-scenes-line">${toolButton('cell', t('Клетка по картинке'))}
+            ${numberField(t('Клеток в стороне квадрата'), side, (n) => { side = Math.max(1, Math.round(n)); paint(); })}</div>
+          <p class="gm-note">${t('Если клетки нарисованы на самой картинке: обведите двумя щелчками одну клетку или квадрат из нескольких. По большому квадрату выйдет точнее.')}</p>
         </div>
         <div class="gm-item">
-          <h3 class="gm-block-title">Сетка</h3>
-          <label class="gm-check"><input type="checkbox" .checked=${draft.grid.show} ?disabled=${saving} @change=${(e: Event) => grid({ show: (e.target as HTMLInputElement).checked })}>Показывать сетку</label>
-          <label class="gm-check"><input type="checkbox" .checked=${draft.grid.snap} ?disabled=${saving} @change=${(e: Event) => grid({ snap: (e.target as HTMLInputElement).checked })}>Ставить фигурки по клеткам</label>
+          <h3 class="gm-block-title">${t('Сетка')}</h3>
+          <label class="gm-check"><input type="checkbox" .checked=${draft.grid.show} ?disabled=${saving} @change=${(e: Event) => grid({ show: (e.target as HTMLInputElement).checked })}>${t('Показывать сетку')}</label>
+          <label class="gm-check"><input type="checkbox" .checked=${draft.grid.snap} ?disabled=${saving} @change=${(e: Event) => grid({ snap: (e.target as HTMLInputElement).checked })}>${t('Ставить фигурки по клеткам')}</label>
           <div class="gm-scenes-line">
-            ${numberField('Сдвиг вправо, м', ox, (n) => set(setOffset(draft, n, oz)), parse)}
-            ${numberField('Сдвиг вниз, м', oz, (n) => set(setOffset(draft, ox, n)), parse)}
-            ${toolButton('grid', 'Подвинуть сетку')}
+            ${numberField(t('Сдвиг вправо, м'), ox, (n) => set(setOffset(draft, n, oz)), parse)}
+            ${numberField(t('Сдвиг вниз, м'), oz, (n) => set(setOffset(draft, ox, n)), parse)}
+            ${toolButton('grid', t('Подвинуть сетку'))}
           </div>
         </div>
         ${wallEditor.panel()}
         <div class="gm-item">
-          <h3 class="gm-block-title">Места</h3>
-          <p class="gm-note">Подписи на карте и список под названием сцены. Их видят игроки, кроме мест «Только для меня».</p>
+          <h3 class="gm-block-title">${t('Места')}</h3>
+          <p class="gm-note">${t('Подписи на карте и список под названием сцены. Их видят игроки, кроме мест «Только для меня».')}</p>
           ${repeat(draft.places, (p) => p.id, placeRow)}
-          <div>${toolButton('place', 'Добавить место')}</div>
+          <div>${toolButton('place', t('Добавить место'))}</div>
         </div>
         <div class="gm-item">
-          <h3 class="gm-block-title">Прежние версии</h3>
-          ${versions === null ? html`<div><button class="btn" type="button" ?disabled=${saving} @click=${() => void showVersions()}>Показать прежние версии</button></div>`
-            : versions === 'loading' ? html`<p class="gm-note" role="status">Загружаю…</p>`
-              : versions.length === 0 ? html`<p class="gm-note">Прежних версий пока нет. Они появятся, когда вы сохраните изменённую карту.</p>`
-                : html`<p class="gm-note">Какой карта была до сохранения. Версия встанет на карту, но для всех вернётся только после «Сохранить».</p>
+          <h3 class="gm-block-title">${t('Прежние версии')}</h3>
+          ${versions === null ? html`<div><button class="btn" type="button" ?disabled=${saving} @click=${() => void showVersions()}>${t('Показать прежние версии')}</button></div>`
+            : versions === 'loading' ? html`<p class="gm-note" role="status">${t('Загружаю…')}</p>`
+              : versions.length === 0 ? html`<p class="gm-note">${t('Прежних версий пока нет. Они появятся, когда вы сохраните изменённую карту.')}</p>`
+                : html`<p class="gm-note">${t('Какой карта была до сохранения. Версия встанет на карту, но для всех вернётся только после «Сохранить».')}</p>
                   <ul class="gm-scenes-list">${versions.map((v) => html`<li><b>${when(v.at)}</b>
-                    <span class="gm-note">${v.map.width === draft.width ? '' : `ширина ${number(v.map.width)} м, `}мест: ${v.map.places.length}${v.map.walls ? `, стен: ${v.map.walls.length}` : ''}</span>
-                    <button class="btn" type="button" ?disabled=${saving} @click=${() => void takeVersion(v)}>Посмотреть</button></li>`)}</ul>`}
+                    <span class="gm-note">${t`${v.map.width === draft.width ? '' : t`ширина ${number(v.map.width)} м, `}мест: ${v.map.places.length}${v.map.walls ? t`, стен: ${v.map.walls.length}` : ''}`}</span>
+                    <button class="btn" type="button" ?disabled=${saving} @click=${() => void takeVersion(v)}>${t('Посмотреть')}</button></li>`)}</ul>`}
         </div>
         <div class="gm-map-foot">
           ${standing && movesPicture(draft, saved) ? html`<label class="gm-check"><input type="checkbox" .checked=${carry} ?disabled=${saving}
-              @change=${(e: Event) => { carry = (e.target as HTMLInputElement).checked; paint(); }}>Перенести фигурки, вещи и туман вместе с картинкой</label>
-            ${carry ? nothing : html`<p class="gm-map-warn">Всё останется на прежних метрах и сдвинется относительно картинки.</p>`}` : nothing}
+              @change=${(e: Event) => { carry = (e.target as HTMLInputElement).checked; paint(); }}>${t('Перенести фигурки, вещи и туман вместе с картинкой')}</label>
+            ${carry ? nothing : html`<p class="gm-map-warn">${t('Всё останется на прежних метрах и сдвинется относительно картинки.')}</p>`}` : nothing}
           ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
-          ${newer !== null ? html`<div class="gm-item" role="alert"><b>Карту изменили в другой вкладке</b>
-              <p class="gm-note">Ваши изменения ещё здесь. Если сохранить их, те изменения пропадут.</p>
-              <div class="gm-scenes-line"><button class="btn" type="button" ?disabled=${saving} @click=${saveOver}>Сохранить мои</button>
-              <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => o.reload()}>Открыть новую карту</button></div></div>` : nothing}
-          ${asking ? html`<div class="gm-scenes-line" role="alert"><b>Не сохранять изменения?</b>
-              <button class="btn gm-danger" type="button" @click=${finish}>Не сохранять</button>
-              <button class="btn" type="button" @click=${() => { asking = false; paint(); }}>Вернуться</button></div>`
+          ${newer !== null ? html`<div class="gm-item" role="alert"><b>${t('Карту изменили в другой вкладке')}</b>
+              <p class="gm-note">${t('Ваши изменения ещё здесь. Если сохранить их, те изменения пропадут.')}</p>
+              <div class="gm-scenes-line"><button class="btn" type="button" ?disabled=${saving} @click=${saveOver}>${t('Сохранить мои')}</button>
+              <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => o.reload()}>${t('Открыть новую карту')}</button></div></div>` : nothing}
+          ${asking ? html`<div class="gm-scenes-line" role="alert"><b>${t('Не сохранять изменения?')}</b>
+              <button class="btn gm-danger" type="button" @click=${finish}>${t('Не сохранять')}</button>
+              <button class="btn" type="button" @click=${() => { asking = false; paint(); }}>${t('Вернуться')}</button></div>`
             : html`<div class="gm-scenes-line">
-              <button class="btn primary" type="button" ?disabled=${saving || uploading} @click=${() => void save()}>${saving ? 'Сохраняю…' : 'Сохранить'}</button>
-              <button class="btn" type="button" ?disabled=${saving} @click=${cancel}>Отмена</button>
-              ${changed && !saving ? html`<span class="gm-note">Есть несохранённые изменения. Игроки их пока не видят.</span>` : nothing}</div>`}
+              <button class="btn primary" type="button" ?disabled=${saving || uploading} @click=${() => void save()}>${saving ? t('Сохраняю…') : t('Сохранить')}</button>
+              <button class="btn" type="button" ?disabled=${saving} @click=${cancel}>${t('Отмена')}</button>
+              ${changed && !saving ? html`<span class="gm-note">${t('Есть несохранённые изменения. Игроки их пока не видят.')}</span>` : nothing}</div>`}
         </div>
       </section>`, host);
     }

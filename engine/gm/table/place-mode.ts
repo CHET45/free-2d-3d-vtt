@@ -9,6 +9,7 @@ import type { InputMode } from '../../input-core.ts';
 import { clusterOffsets } from '../../table/state/geometry.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
 import { PLACE_TOKEN_MODE, type PlaceRequest } from './place.ts';
+import { t } from '../../../shared/i18n.ts';
 
 // the client-neutral part moved to place.ts; these stay importable from here for the 3D layers and the tests
 export { PLACE_TOKEN_MODE, groupTitle, placeHidden, setPlaceHidden } from './place.ts';
@@ -20,7 +21,7 @@ const SPACING = 0.9;
 const RING_LIFT = 0.02;
 /** The hint chip fades after 6 s; shown again sooner, it stays up while the mode lasts. */
 const HINT_EVERY_MS = 4_000;
-const NO_GROUND = 'Сюда фигурку не поставить — выберите ровное место.';
+const NO_GROUND = t('Сюда фигурку не поставить — выберите ровное место.');
 
 /**
  * Feet positions of a group around `centre`: the cluster of `count` spots `SPACING` apart, each dropped onto the
@@ -73,7 +74,7 @@ function makeMarkers(table: Table, req: PlaceRequest, count: number): { markers:
 export function startPlacing(table: Table, req: PlaceRequest): void {
   const { ctx } = table;
   const count = Math.min(LIMITS.tokensPerAdd, Math.max(1, Math.round(req.count) || 1));
-  const instruction = `Щёлкните по сцене, куда поставить: ${req.title}. Shift — поставить ещё. Esc — отмена`;
+  const instruction = t`Щёлкните по сцене, куда поставить: ${req.title}. Shift — поставить ещё. Esc — отмена`;
   const { markers, dispose } = makeMarkers(table, req, count);
   const group = new THREE.Group();
   group.name = 'place-preview';

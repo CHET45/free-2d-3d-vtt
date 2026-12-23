@@ -27,7 +27,7 @@ import { createTokenView } from './view.ts';
 import { RETURN_MS, manifestAt, manifestRuns, returnAt } from './manifest.ts';
 import type { SpiritFrame } from './manifest.ts';
 import type { FrameClock, TokenView } from './view.ts';
-import { t } from '../../../shared/i18n.ts';
+import { locale, t } from '../../../shared/i18n.ts';
 
 /** Visuals are made in `step` for at most this long per frame, so that a snapshot of forty fills in over a few frames. */
 const SLOT_BUDGET_MS = 6;
@@ -111,7 +111,7 @@ function figurines(n: number): string {
   return ones >= 2 && ones <= 4 ? t`${n} фигурки` : t`${n} фигурок`;
 }
 
-const count = (n: number) => n.toLocaleString('ru-RU');
+const count = (n: number) => n.toLocaleString(locale());
 
 /**
  * The manager of the figurines of a page, and the visual environment it builds them in, for callers that build

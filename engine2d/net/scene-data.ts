@@ -8,6 +8,7 @@ import { showKeyNeeded } from '../../engine/net/ui.ts';
 import { showFatal } from '../../engine/ui.ts';
 import type { ScenePage } from '../../shared/map2d.ts';
 import { t } from '../../shared/i18n.ts';
+import { starter } from '../../shared/starter.ts';
 
 /** The waits between the tries: a server that is moving the table to another scene is back within these. */
 const WAITS_MS: readonly number[] = [500, 1000, 2000, 4000, 8000];
@@ -41,7 +42,7 @@ export async function openScene(start: (scene: ScenePage) => void, gm = false): 
     // the key goes in a header, never in an address; the server answers with a cookie that opens the picture too
     const key = gm ? null : pageKey();
     const scene = await loadScene(() => fetch(`${from}/map.json`, { cache: 'no-store', ...(key ? { headers: { 'X-Player-Key': key } } : {}) }));
-    start(scene);
+    start(starter.fill(scene));
     followScene(scene, `${from}.json`);
   } catch (e) {
     if (e instanceof KeyNeeded) {

@@ -9,13 +9,14 @@ import type { TokenView } from '../../../shared/view.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { queueRow } from './turn-queue.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** What the chip says and does for a figurine; null without one (the public part then says «Не на сцене»). */
-export function vitalsChipState(token: TokenView | undefined): { text: 'скрыт' | 'виден'; title: string; hidden: boolean } | null {
+export function vitalsChipState(token: TokenView | undefined): { text: string; title: string; hidden: boolean } | null {
   if (!token) return null;
   return token.hidden
-    ? { text: 'скрыт', title: 'Скрыта от игроков. Щёлкните, чтобы показать', hidden: false }
-    : { text: 'виден', title: 'Видна игрокам. Щёлкните, чтобы скрыть', hidden: true };
+    ? { text: t('скрыт'), title: t('Скрыта от игроков. Щёлкните, чтобы показать'), hidden: false }
+    : { text: t('виден'), title: t('Видна игрокам. Щёлкните, чтобы скрыть'), hidden: true };
 }
 
 export function gmVitalsChip(table: Table): NonNullable<TableSlots['vitalsChip']> {
@@ -35,16 +36,16 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
   /** The figurine whose taking off is asked about; another menu asks anew. */
   let asked: { id: string; menu: object } | null = null;
   return (id, menu) => {
-    const t = store.token(id);
-    if (!t) return html``;
+    const tok = store.token(id);
+    if (!tok) return html``;
     const off = store.phase() !== 'ready';
     const sure = asked?.id === id && asked.menu === menu;
     return html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} @click=${() => {
-        store.patchToken(id, { hidden: !t.hidden });
+        store.patchToken(id, { hidden: !tok.hidden });
         menu.close();
-      }}>${icon('eye')}${t.hidden ? 'Показать игрокам' : 'Скрыть от игроков'}</button>
+      }}>${icon('eye')}${tok.hidden ? t('Показать игрокам') : t('Скрыть от игроков')}</button>
       ${queueRow(table, id, () => menu.close())}
-      <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title="Лист персонажа остаётся" @click=${() => {
+      <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Лист персонажа остаётся')} @click=${() => {
         if (!sure) {
           asked = { id, menu };
           menu.redraw();
@@ -53,8 +54,8 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
         asked = null;
         menu.close();
         void store.removeTokens([id]).then((r) => {
-          if (!r.ok) table.toast(`Не получилось: ${errorText(r)}`);
+          if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
         });
-      }}>${icon('x')}${sure ? 'Точно убрать?' : 'Убрать со сцены'}</button>`;
+      }}>${icon('x')}${sure ? t('Точно убрать?') : t('Убрать со сцены')}</button>`;
   };
 }

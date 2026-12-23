@@ -19,15 +19,16 @@ import { eyeButton, hpInput, moreButton, objectMenu, subjectOf } from './card-gm
 import type { ObjectsCtx, Subject } from './card-gm.ts';
 import { traitChips } from './traits/index.ts';
 import type { TraitChip } from './traits/index.ts';
+import { t } from '../../../shared/i18n.ts';
 
 export type GroupId = 'placed' | 'zones' | 'file' | 'walls' | 'gone' | 'orphans';
 export const GROUPS: ReadonlyArray<{ id: GroupId; title: string }> = [
-  { id: 'placed', title: 'Поставленные' },
-  { id: 'zones', title: 'Зоны' },
-  { id: 'file', title: 'Из файла сцены' },
-  { id: 'walls', title: 'Стены и полы' },
-  { id: 'gone', title: 'Убрано со сцены' },
-  { id: 'orphans', title: 'Нет в файле сцены' },
+  { id: 'placed', title: t('Поставленные') },
+  { id: 'zones', title: t('Зоны') },
+  { id: 'file', title: t('Из файла сцены') },
+  { id: 'walls', title: t('Стены и полы') },
+  { id: 'gone', title: t('Убрано со сцены') },
+  { id: 'orphans', title: t('Нет в файле сцены') },
 ];
 const FOLD_KEY = 'dnd3d:gm-objects-folded';
 const FOLDED_FIRST: readonly GroupId[] = ['walls'];
@@ -37,7 +38,7 @@ const collator = new Intl.Collator('ru');
 
 /** «1 объект», «2 объекта», «5 объектов». */
 export function objectCount(n: number): string {
-  return `${n} ${plural(n, ['объект', 'объекта', 'объектов'])}`;
+  return plural(n, [t`${n} объект`, t`${n} объекта`, t`${n} объектов`]);
 }
 
 /**
@@ -84,11 +85,11 @@ export function rowChips(
   o: { modelMissing: boolean; standing: readonly string[]; traits?: readonly TraitChip[] },
 ): TraitChip[] {
   const chips: string[] = [];
-  if (r.hidden) chips.push('скрыт');
-  if (r.destroyed) chips.push('Разрушено');
-  else if (r.wear > 0) chips.push('Повреждено');
-  if (o.modelMissing) chips.push('модель не найдена');
-  if (o.standing.length > 0) chips.push(`на нём стоят: ${o.standing.join(', ')}`);
+  if (r.hidden) chips.push(t('скрыт'));
+  if (r.destroyed) chips.push(t('Разрушено'));
+  else if (r.wear > 0) chips.push(t('Повреждено'));
+  if (o.modelMissing) chips.push(t('модель не найдена'));
+  if (o.standing.length > 0) chips.push(t`на нём стоят: ${o.standing.join(', ')}`);
   return [...chips.map((text) => ({ text, secret: false })), ...(o.traits ?? [])];
 }
 
@@ -152,9 +153,9 @@ export function mountSceneSection(host: HTMLElement, ctx: ObjectsCtx, o: { visib
       <div class="og-row-main">
         <button class="og-name" type="button" title=${r.name} @click=${() => pick(r.id)}>${r.name}</button>
         ${s && r.hp ? html`<span class="gm-trow-hp og-row-hp">${hpInput(ctx, s, off)}<span class="og-max">/ ${r.hp.hpMax}</span></span>` : nothing}
-        ${r.tough !== 0 ? html`<span class="og-tough">прочность ${r.tough}</span>` : nothing}
+        ${r.tough !== 0 ? html`<span class="og-tough">${t`прочность ${r.tough}`}</span>` : nothing}
         ${s ? eyeButton(ctx, s, off) : nothing}
-        <button class="icon-btn small" type="button" title="Показать на сцене" aria-label="Показать на сцене" @click=${() => {
+        <button class="icon-btn small" type="button" title=${t('Показать на сцене')} aria-label=${t('Показать на сцене')} @click=${() => {
           layer.select(r.id);
           layer.focus(r.id);
         }}>⌖</button>
@@ -173,7 +174,7 @@ export function mountSceneSection(host: HTMLElement, ctx: ObjectsCtx, o: { visib
     const selected = layer.selected();
     const groups = GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => groupOf(r) === g.id) })).filter((g) => g.rows.length > 0);
     return html`<div class="og-search">
-        <input class="inp" type="search" placeholder="Найти объект" aria-label="Найти объект" autocomplete="off"
+        <input class="inp" type="search" placeholder=${t('Найти объект')} aria-label=${t('Найти объект')} autocomplete="off"
           @input=${(e: Event) => {
             query = (e.target as HTMLInputElement).value;
             view.refresh();
@@ -181,7 +182,7 @@ export function mountSceneSection(host: HTMLElement, ctx: ObjectsCtx, o: { visib
         <span class="og-count">${objectCount(rows.length)}</span>
       </div>
       ${all.length === 0
-        ? html`<p class="gm-empty">На сцене пока нет объектов. Поставьте из библиотеки или сделайте быстрый</p>`
+        ? html`<p class="gm-empty">${t('На сцене пока нет объектов. Поставьте из библиотеки или сделайте быстрый')}</p>`
         : groups.map((g) => {
           const open = needle !== '' || !folded.has(g.id);
           return html`<section class="gm-group og-group" data-group=${g.id}>

@@ -3,25 +3,26 @@
 
 import type { FogEyes, FogStatus } from '../../shared/protocol.ts';
 import { decodeIds } from '../../shared/sight/codec.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** The line under the switch. */
 export function fogLine(s: FogStatus | null): string {
-  if (s === null) return 'Состояние тумана ещё не пришло с сервера';
-  if (!s.on) return 'Выключен: игроки видят всё, как раньше';
-  if (!s.geometry) return 'Геометрии обзора нет: всё, что туман может скрыть, будет скрыто, пока страница ведущего её не пришлёт';
-  if (s.cells !== 'ready') return 'Клетки обзора строятся…';
-  return `Считает обзор: ${s.count} клеток, персонажей ${s.chars.length}. Игрокам пока ничего не скрывает`;
+  if (s === null) return t('Состояние тумана ещё не пришло с сервера');
+  if (!s.on) return t('Выключен: игроки видят всё, как раньше');
+  if (!s.geometry) return t('Геометрии обзора нет: всё, что туман может скрыть, будет скрыто, пока страница ведущего её не пришлёт');
+  if (s.cells !== 'ready') return t('Клетки обзора строятся…');
+  return t`Считает обзор: ${s.count} клеток, персонажей ${s.chars.length}. Игрокам пока ничего не скрывает`;
 }
 
 /** The warning that the cells run on the server's main thread, or ''. */
 export function mainLine(s: FogStatus | null): string {
-  return s !== null && s.on && s.cellsOnMain ? 'Поток клеток обзора не держится: они считаются в основном потоке сервера, стол может подтормаживать' : '';
+  return s !== null && s.on && s.cellsOnMain ? t('Поток клеток обзора не держится: они считаются в основном потоке сервера, стол может подтормаживать') : '';
 }
 
 /** «Ничего не видит: …», or '' when every figurine sees. */
 export function blindLine(s: FogStatus | null): string {
   if (s === null || s.blind.length === 0) return '';
-  return `Ничего не видит (внутри стены или пола): ${s.blind.map((b) => b.name).join(', ')}`;
+  return t`Ничего не видит (внутри стены или пола): ${s.blind.map((b) => b.name).join(', ')}`;
 }
 
 const bytesOf = (v: ArrayBuffer | Uint8Array): Uint8Array => (v instanceof Uint8Array ? v : new Uint8Array(v));

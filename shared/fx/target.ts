@@ -3,15 +3,16 @@
 
 import type { AreaSpec, TargetSpec } from '../ability.ts';
 import { SHAPES_OF, SIZES } from './validate.ts';
+import { t } from '../i18n.ts';
 
-export const TARGET_KINDS: Record<TargetSpec['kind'], string> = { self: 'На себя', token: 'Фигурка', point: 'Точка', direction: 'Направление' };
-export const AREA_NAMES: Record<AreaSpec['shape'], string> = { circle: 'Круг', cone: 'Конус', line: 'Линия', rect: 'Прямоугольник' };
+export const TARGET_KINDS: Record<TargetSpec['kind'], string> = { self: t('На себя'), token: t('Фигурка'), point: t('Точка'), direction: t('Направление') };
+export const AREA_NAMES: Record<AreaSpec['shape'], string> = { circle: t('Круг'), cone: t('Конус'), line: t('Линия'), rect: t('Прямоугольник') };
 export const AREAS = {
   circle: { shape: 'circle', radius: 10 }, cone: { shape: 'cone', length: 15, angle: 60 },
   line: { shape: 'line', length: 30, width: 5 }, rect: { shape: 'rect', length: 10, width: 10 },
 } satisfies Record<AreaSpec['shape'], AreaSpec>;
 /** The sizes a shape has, with their labels. */
-export const AREA_SIZES: Record<string, string> = { radius: 'Радиус, фт', length: 'Длина, фт', width: 'Ширина, фт', angle: 'Угол, °' };
+export const AREA_SIZES: Record<string, string> = { radius: t('Радиус, фт'), length: t('Длина, фт'), width: t('Ширина, фт'), angle: t('Угол, °') };
 
 export interface AreaSize { key: string; label: string; value: number; range: readonly [number, number] }
 export const sizesOf = (area: AreaSpec): AreaSize[] => Object.entries(SIZES[area.shape])

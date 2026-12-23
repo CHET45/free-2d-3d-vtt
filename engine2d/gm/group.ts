@@ -19,6 +19,7 @@ import type { Id } from '../../shared/model.ts';
 import type { App2d } from '../app.ts';
 import { cellsOf, clamp, facingOf, snapPoint } from '../tokens/geom.ts';
 import type { TokenLayer2d, TokenPose2d } from '../tokens/layer.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** The most figurines in one group: the server takes that many off at once, and answers so many moves without a wait. */
 export const GROUP_MAX = LIMITS.removeIds;
@@ -68,7 +69,7 @@ export function mountGroup2d(table: Table<App2d>, tokens: TokenLayer2d): Group2d
   const paint = (): void => tokens.mark('group', group.size > 1 ? [...group] : [], FRAME_COLOR);
   function set(next: Iterable<Id>): void {
     const ids = [...new Set(next)];
-    if (ids.length > GROUP_MAX) table.toast(`Больше ${GROUP_MAX} фигурок сразу не взять`);
+    if (ids.length > GROUP_MAX) table.toast(t`Больше ${GROUP_MAX} фигурок сразу не взять`);
     group = new Set(ids.slice(0, GROUP_MAX));
     paint();
   }
@@ -155,13 +156,13 @@ export function mountGroup2d(table: Table<App2d>, tokens: TokenLayer2d): Group2d
         for (const t of list) if (t.hidden !== hidden) store.patchToken(t.id, { hidden });
         menu.close();
       }}>${icon('eye')}${label}</button>` : nothing);
-    return html`<h6>${`Выбрано фигурок: ${list.length}`.toLocaleUpperCase('ru')}</h6>
-      ${hide(true, 'Скрыть всех')}${hide(false, 'Показать всех')}
-      <div class="hpop-row gm-group-hp"><input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label="Сколько хитов каждому" placeholder="Хиты"
+    return html`<h6>${t`Выбрано фигурок: ${list.length}`.toLocaleUpperCase('ru')}</h6>
+      ${hide(true, t('Скрыть всех'))}${hide(false, t('Показать всех'))}
+      <div class="hpop-row gm-group-hp"><input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label=${t('Сколько хитов каждому')} placeholder=${t('Хиты')}
           @input=${(e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid')}>
-        <button class="sh-btn" type="button" ?disabled=${off} title="Число снимается с каждого, сначала временные хиты" @click=${hurt('dmg')}>Урон всем</button>
-        <button class="sh-btn" type="button" ?disabled=${off} @click=${hurt('heal')}>Вылечить всех</button></div>
-      <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title="Листы персонажей остаются" @click=${() => {
+        <button class="sh-btn" type="button" ?disabled=${off} title=${t('Число снимается с каждого, сначала временные хиты')} @click=${hurt('dmg')}>${t('Урон всем')}</button>
+        <button class="sh-btn" type="button" ?disabled=${off} @click=${hurt('heal')}>${t('Вылечить всех')}</button></div>
+      <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Листы персонажей остаются')} @click=${() => {
         if (asked !== menu) {
           asked = menu;
           menu.redraw();
@@ -170,9 +171,9 @@ export function mountGroup2d(table: Table<App2d>, tokens: TokenLayer2d): Group2d
         asked = null;
         menu.close();
         void store.removeTokens(list.map((t) => t.id)).then((r) => {
-          if (!r.ok) table.toast(`Не получилось: ${errorText(r)}`);
+          if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
         });
-      }}>${icon('x')}${asked === menu ? `Точно убрать ${list.length}?` : 'Убрать всех со сцены'}</button>`;
+      }}>${icon('x')}${asked === menu ? t`Точно убрать ${list.length}?` : t('Убрать всех со сцены')}</button>`;
   }
   const single: TableSlots['figurineRows'] = table.slots.figurineRows;
   table.slots.figurineRows = (id, menu) => (group.size > 1 && group.has(id) ? rows(menu) : single?.(id, menu) ?? html``);

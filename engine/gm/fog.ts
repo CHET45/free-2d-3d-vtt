@@ -11,6 +11,7 @@ import type { Table3D as Table } from '../table/stage3d.ts';
 import { mountView } from '../table/ui/view.ts';
 import type { View } from '../table/ui/view.ts';
 import { blindLine, eyesPoints, fogLine, mainLine } from './fog-view.ts';
+import { t } from '../../shared/i18n.ts';
 
 export function mountFog(host: HTMLElement, table: Table): View {
   const { store, ctx } = table;
@@ -75,26 +76,26 @@ export function mountFog(host: HTMLElement, table: Table): View {
     const blind = blindLine(status);
     const main = mainLine(status);
     const known = last !== null && last.char === watching;
-    return html`<div class="gm-item gm-fog"><div class="gm-item-t"><b>Туман войны</b>
-      <span class="sh-chip gm-fog-state">${on ? 'включён' : 'выключен'}</span>
+    return html`<div class="gm-item gm-fog"><div class="gm-item-t"><b>${t('Туман войны')}</b>
+      <span class="sh-chip gm-fog-state">${on ? t('включён') : t('выключен')}</span>
       <button class="sh-chip gm-fog-flip" type="button" ?disabled=${!ready}
-        title=${on ? 'Сервер перестанет считать, кто что видит; разведанное останется в памяти' : 'Сервер начнёт считать, что видит каждый персонаж; игрокам пока ничего не скрывается'}
-        @click=${() => void wire.request('campaign:patch', { fog: !on })}>${on ? 'выключить' : 'включить'}</button></div>
+        title=${on ? t('Сервер перестанет считать, кто что видит; разведанное останется в памяти') : t('Сервер начнёт считать, что видит каждый персонаж; игрокам пока ничего не скрывается')}
+        @click=${() => void wire.request('campaign:patch', { fog: !on })}>${on ? t('выключить') : t('включить')}</button></div>
       <div class="gm-fog-line">${fogLine(status)}</div>
       ${main ? html`<div class="gm-fog-blind gm-fog-main">${main}</div>` : nothing}
       ${blind ? html`<div class="gm-fog-blind">${blind}</div>` : nothing}
-      ${on ? html`<label class="gm-fog-eyes">Глазами
+      ${on ? html`<label class="gm-fog-eyes">${t('Глазами')}
         <select class="gm-select" ?disabled=${!ready} @change=${(e: Event) => void look(((e.target as HTMLSelectElement).value || null) as Id | null)}>
           <option value="" ?selected=${watching === null}>—</option>
           ${chars.map((c) => html`<option value=${c.id} ?selected=${watching === c.id}>${c.name}</option>`)}
           ${watching !== null && !chars.some((c) => c.id === watching) ? html`<option value=${watching} selected>${store.char(watching)?.name ?? watching}</option>` : nothing}
         </select></label>
-      ${watching !== null && known ? html`<div class="gm-fog-legend">Жёлтое — видит сейчас, серое — разведано; видит фигурок и вещей: ${last!.live.length}, призраков: ${last!.ghosts.length}</div>` : nothing}
+      ${watching !== null && known ? html`<div class="gm-fog-legend">${t`Жёлтое — видит сейчас, серое — разведано; видит фигурок и вещей: ${last!.live.length}, призраков: ${last!.ghosts.length}`}</div>` : nothing}
       <div class="gm-fog-reset">
-        <button class="sh-chip" type="button" ?disabled=${!ready || watching === null} @click=${() => void reset(watching)}>Сбросить туман персонажа</button>
+        <button class="sh-chip" type="button" ?disabled=${!ready || watching === null} @click=${() => void reset(watching)}>${t('Сбросить туман персонажа')}</button>
         <button class="sh-chip" type="button" ?disabled=${!ready} @click=${() => {
-          if (confirm('Сбросить туман всех персонажей? Разведанное, встреченные и последние виденные будут забыты')) void reset(null);
-        }}>Сбросить всем</button>
+          if (confirm(t('Сбросить туман всех персонажей? Разведанное, встреченные и последние виденные будут забыты'))) void reset(null);
+        }}>${t('Сбросить всем')}</button>
       </div>` : nothing}
     </div>`;
   });
@@ -105,11 +106,11 @@ export function mountFog(host: HTMLElement, table: Table): View {
     draw();
     view.refresh();
     const r = await wire.request('fog:eyes', { char });
-    if (!r.ok) table.toast('Не получилось посмотреть глазами персонажа');
+    if (!r.ok) table.toast(t('Не получилось посмотреть глазами персонажа'));
   }
   async function reset(char: Id | null): Promise<void> {
     const r = await wire.request('fog:reset', { char });
-    if (!r.ok) table.toast('Туман не сброшен');
+    if (!r.ok) table.toast(t('Туман не сброшен'));
   }
 
   wire.on('fog:status', (s: FogStatus) => {

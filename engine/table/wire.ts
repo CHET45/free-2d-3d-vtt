@@ -1,11 +1,15 @@
 // The page's socket as client modules use it: one object in, one ack out, and nothing queued for later.
 
 import type { Socket } from 'socket.io-client';
+import { starter } from '../../shared/starter.ts';
 import type { SessionSocket } from '../net/protocol.ts';
 import type { Fail } from './state/outbox.ts';
 import type { Wire } from './state/store.ts';
 
 const REQUEST_MS = 5_000;
+
+/** The answers that bring abilities and things; the others may name people, whose names stay as they are. */
+const CONTENT = /^(ability:|object:lib$|construct:list$)/;
 
 const failure = (code: 'offline' | 'timeout' | 'internal'): Fail => ({ ok: false, code });
 
@@ -47,7 +51,7 @@ export function socketWire(socket: SessionSocket): Wire {
       return new Promise((resolve) => {
         try {
           // A timed emit calls back with an error on timeout and when the link drops: the outcome is unknown.
-          raw.timeout(ms).emit(event, stamp(req), (err: unknown, res: unknown) => resolve(err ? failure('timeout') : asAck<T>(res)));
+          raw.timeout(ms).emit(event, stamp(req), (err: unknown, res: unknown) => resolve(err ? failure('timeout') : asAck<T>(CONTENT.test(event) ? starter.fill(res) : res)));
         } catch {
           resolve(failure('internal'));
         }

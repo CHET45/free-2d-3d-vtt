@@ -25,10 +25,11 @@ import { kitBlock } from './kit.ts';
 import { mountLibraryTab } from './library-tab.ts';
 import { groupTitle, placeHidden, setPlaceHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Base colours a quick NPC can take, lower case as the server stores them. */
 export const NPC_COLORS: readonly string[] = ['#c8644a', '#d64545', '#e0a030', '#5aa34a', '#2fa5a0', '#3d7dd6', '#8a5cd6', '#8a8378'];
-const COLOR_NAMES = ['Терракотовый', 'Красный', 'Янтарный', 'Зелёный', 'Бирюзовый', 'Синий', 'Фиолетовый', 'Серый'];
+const COLOR_NAMES = [t('Терракотовый'), t('Красный'), t('Янтарный'), t('Зелёный'), t('Бирюзовый'), t('Синий'), t('Фиолетовый'), t('Серый')];
 const QUICK_MAX = 12;
 const DEFAULT_HP = '10';
 const CONFIRM_MS = 3_000;
@@ -96,14 +97,14 @@ export function quickRequest(table: Pick<Table, 'store' | 'toast'>, q: QuickNpc,
           kind: 'npc', name: q.name, init: { vitals: { hp: q.hp, hpMax: q.hp }, look: defaultLook('npc', undefined, q.color) },
         });
         if (!made.ok) {
-          table.toast(`Не получилось: ${errorText(made)}`);
+          table.toast(t`Не получилось: ${errorText(made)}`);
           return;
         }
         char = made.id;
       }
       const res = await store.addTokens({ char, at: points, hidden: q.hidden });
       if (!res.ok) {
-        table.toast(`Не получилось: ${errorText(res)}`);
+        table.toast(t`Не получилось: ${errorText(res)}`);
         return;
       }
       placed();
@@ -198,7 +199,7 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
     confirming = null;
     view.refresh();
     void store.removeTokens([id]).then((res) => {
-      if (!res.ok) table.toast(`Не получилось: ${errorText(res)}`);
+      if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
     });
   };
 
@@ -252,16 +253,16 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
       e.preventDefault();
       submit(e.currentTarget as HTMLFormElement);
     }} @keydown=${onFormKey}>
-    <div class="gm-block-title">Быстрый NPC</div>
+    <div class="gm-block-title">${t('Быстрый NPC')}</div>
     <div class="gm-quick-row">
-      <label class="gm-field gm-quick-name"><span>Имя</span>
+      <label class="gm-field gm-quick-name"><span>${t('Имя')}</span>
         <input class="inp" name="npc-name" type="text" autocomplete="off" maxlength=${LIMITS.charName}
           aria-invalid=${bad === 'name' ? 'true' : 'false'} ?disabled=${off}></label>
-      <label class="gm-field gm-quick-hp"><span>Хиты</span>
+      <label class="gm-field gm-quick-hp"><span>${t('Хиты')}</span>
         <input class="inp num" name="npc-hp" type="text" inputmode="numeric" value=${DEFAULT_HP}
           aria-invalid=${bad === 'hp' ? 'true' : 'false'} ?disabled=${off}></label>
     </div>
-    <div class="gm-swatches" role="radiogroup" aria-label="Цвет подставки" @keydown=${swatchKeys}>${NPC_COLORS.map((c, i) => html`<button type="button"
+    <div class="gm-swatches" role="radiogroup" aria-label=${t('Цвет подставки')} @keydown=${swatchKeys}>${NPC_COLORS.map((c, i) => html`<button type="button"
         class="gm-swatch" tabindex=${i === color ? '0' : '-1'} role="radio" aria-checked=${i === color ? 'true' : 'false'} aria-label=${COLOR_NAMES[i]}
         title=${COLOR_NAMES[i]} style=${`--swatch: ${c}`} ?disabled=${off} @click=${() => {
           color = i;
@@ -269,25 +270,25 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
         }}></button>`)}</div>
     <div class="gm-quick-row">
       <span class="stepper gm-count">
-        <button type="button" class="icon-btn small" tabindex="-1" aria-label="Убавить" ?disabled=${off} @click=${(e: Event) => step(e, -1)}>−</button>
-        <input class="inp num" name="npc-count" type="text" inputmode="numeric" value="1" aria-label="Сколько фигурок"
+        <button type="button" class="icon-btn small" tabindex="-1" aria-label=${t('Убавить')} ?disabled=${off} @click=${(e: Event) => step(e, -1)}>−</button>
+        <input class="inp num" name="npc-count" type="text" inputmode="numeric" value="1" aria-label=${t('Сколько фигурок')}
           aria-invalid=${bad === 'count' ? 'true' : 'false'} ?disabled=${off}>
-        <button type="button" class="icon-btn small" tabindex="-1" aria-label="Прибавить" ?disabled=${off} @click=${(e: Event) => step(e, 1)}>+</button>
+        <button type="button" class="icon-btn small" tabindex="-1" aria-label=${t('Прибавить')} ?disabled=${off} @click=${(e: Event) => step(e, 1)}>+</button>
       </span>
-      <label class="gm-check" title="Игроки не увидят фигурки, пока вы их не покажете">
+      <label class="gm-check" title=${t('Игроки не увидят фигурки, пока вы их не покажете')}>
         <input type="checkbox" ?checked=${hidden} ?disabled=${off} @change=${(e: Event) => {
           hidden = (e.target as HTMLInputElement).checked;
           setPlaceHidden(hidden);
           view.refresh();
-        }}> Скрытно</label>
-      <button class="btn primary gm-quick-go" type="submit" ?disabled=${off}>Поставить</button>
+        }}> ${t('Скрытно')}</label>
+      <button class="btn primary gm-quick-go" type="submit" ?disabled=${off}>${t('Поставить')}</button>
     </div>
-    <p class="gm-note">Enter — и щёлкните по сцене, куда ставить.</p>
+    <p class="gm-note">${t('Enter — и щёлкните по сцене, куда ставить.')}</p>
   </form>`;
 
   /** HP of the figurine, or of its character when they share one sheet. Tab goes on to the next row's field. */
-  const hpField = (target: Target, hp: Hp): Tpl => html`<span class="gm-trow-hp" title="Введите число, −7 или +5 и нажмите Enter">
-    <input class="inp num" type="text" inputmode="numeric" aria-label="Хиты" ${field({
+  const hpField = (target: Target, hp: Hp): Tpl => html`<span class="gm-trow-hp" title=${t('Введите число, −7 или +5 и нажмите Enter')}>
+    <input class="inp num" type="text" inputmode="numeric" aria-label=${t('Хиты')} ${field({
       value: hp.hp,
       // the maximum of this moment, not of the render: another screen may have changed it since
       parse: (text, current) => readRowHp(text, current, store.hpOf(target)?.hpMax ?? hp.hpMax),
@@ -296,29 +297,29 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
     })}><span class="gm-trow-max">/ ${hp.hpMax}</span></span>`;
 
   const row = (r: TokenRow, off: boolean, selected: Id | null): Tpl => {
-    const t = r.token;
-    const target: Target = { char: t.char, token: t.id };
-    const ask = confirming === t.id;
-    return html`<li class=${classMap({ 'gm-trow': true, sel: t.id === selected, hid: t.hidden })} data-token=${t.id}
-        @click=${(e: Event) => pick(e, t.id)} @keydown=${rowKeys}>
+    const tok = r.token;
+    const target: Target = { char: tok.char, token: tok.id };
+    const ask = confirming === tok.id;
+    return html`<li class=${classMap({ 'gm-trow': true, sel: tok.id === selected, hid: tok.hidden })} data-token=${tok.id}
+        @click=${(e: Event) => pick(e, tok.id)} @keydown=${rowKeys}>
       ${r.char ? avatar(r.char, 24, table.assetUrl) : html`<span class="gm-trow-dot"></span>`}
-      <span class="gm-trow-name"><button class="btn link gm-trow-open" type="button" tabindex="-1" title="Открыть лист и навести камеру"
+      <span class="gm-trow-name"><button class="btn link gm-trow-open" type="button" tabindex="-1" title=${t('Открыть лист и навести камеру')}
         @click=${() => {
           // the name opens the sheet (spec «Экран ведущего») and flies to the figurine (spec, camera)
-          store.select(t.id);
-          table.focusToken(t.id);
+          store.select(tok.id);
+          table.focusToken(tok.id);
           table.openSheet(target);
-        }}>${r.name || '—'}</button>${t.hidden ? html` <span class="gm-trow-hid">скрыта</span>` : nothing}</span>
+        }}>${r.name || '—'}</button>${tok.hidden ? html` <span class="gm-trow-hid">${t('скрыта')}</span>` : nothing}</span>
       ${r.hp ? hpField(target, r.hp) : nothing}
-      <button class=${classMap({ 'icon-btn': true, small: true, 'gm-eye': true, off: t.hidden })} type="button" tabindex=${r.hp ? '-1' : '0'}
-        title=${t.hidden ? 'Показать игрокам' : 'Скрыть от игроков'} aria-label=${t.hidden ? 'Показать игрокам' : 'Скрыть от игроков'}
-        ?disabled=${off} @click=${() => store.patchToken(t.id, { hidden: !t.hidden })}>👁</button>
-      <button class="icon-btn small" type="button" tabindex="-1" title="Навести камеру" aria-label="Навести камеру"
-        @click=${() => table.focusToken(t.id)}>⌖</button>
-      <button class="icon-btn small" type="button" tabindex="-1" title="Открыть лист" aria-label="Открыть лист"
+      <button class=${classMap({ 'icon-btn': true, small: true, 'gm-eye': true, off: tok.hidden })} type="button" tabindex=${r.hp ? '-1' : '0'}
+        title=${tok.hidden ? t('Показать игрокам') : t('Скрыть от игроков')} aria-label=${tok.hidden ? t('Показать игрокам') : t('Скрыть от игроков')}
+        ?disabled=${off} @click=${() => store.patchToken(tok.id, { hidden: !tok.hidden })}>👁</button>
+      <button class="icon-btn small" type="button" tabindex="-1" title=${t('Навести камеру')} aria-label=${t('Навести камеру')}
+        @click=${() => table.focusToken(tok.id)}>⌖</button>
+      <button class="icon-btn small" type="button" tabindex="-1" title=${t('Открыть лист')} aria-label=${t('Открыть лист')}
         @click=${() => table.openSheet(target)}>✎</button>
-      <button class=${classMap({ 'icon-btn': true, small: true, 'gm-ask': ask })} type="button" tabindex="-1" title="Убрать со сцены"
-        aria-label=${ask ? 'Убрать?' : 'Убрать со сцены'} ?disabled=${off} @click=${() => remove(t.id)}>${ask ? 'Убрать?' : '×'}</button>
+      <button class=${classMap({ 'icon-btn': true, small: true, 'gm-ask': ask })} type="button" tabindex="-1" title=${t('Убрать со сцены')}
+        aria-label=${ask ? t('Убрать?') : t('Убрать со сцены')} ?disabled=${off} @click=${() => remove(tok.id)}>${ask ? t('Убрать?') : '×'}</button>
     </li>`;
   };
 
@@ -334,10 +335,10 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
     const empty = g.players.length + g.others.length === 0;
     return html`${quick(off)}${kit(off)}
       ${empty
-        ? html`<p class="gm-empty">На сцене пока нет фигурок. Создайте быстрого NPC, возьмите готового противника, поставьте кого-то из персонажей ниже или подождите игроков.</p>`
-        : html`${group(`Игроки · ${g.players.length}`, g.players, off, selected)}
-          ${group(`Остальные · ${g.others.length}`, g.others, off, selected)}
-          ${g.hidden ? html`<button class="btn gm-show-all" type="button" ?disabled=${off} @click=${showAll}>Показать всех скрытых</button>` : nothing}`}`;
+        ? html`<p class="gm-empty">${t('На сцене пока нет фигурок. Создайте быстрого NPC, возьмите готового противника, поставьте кого-то из персонажей ниже или подождите игроков.')}</p>`
+        : html`${group(t`Игроки · ${g.players.length}`, g.players, off, selected)}
+          ${group(t`Остальные · ${g.others.length}`, g.others, off, selected)}
+          ${g.hidden ? html`<button class="btn gm-show-all" type="button" ?disabled=${off} @click=${showAll}>${t('Показать всех скрытых')}</button>` : nothing}`}`;
   };
 
   const kit = kitBlock(table, () => hidden, () => view.refresh());

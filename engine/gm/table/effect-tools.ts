@@ -9,10 +9,11 @@ import { roundsLabel, roundsLeft } from '../../../shared/lasting.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { Table } from '../../table/table.ts';
 import { errorText } from '../../table/ui/errors.ts';
+import { t } from '../../../shared/i18n.ts';
 
 /** Before «ФИГУРКА» (−20) of a rig figurine. */
 const BLOCK_ORDER = -25;
-const GM_ONLY = 'игроки не видят';
+const GM_ONLY = t('игроки не видят');
 
 /** Registers the block; returns a function that removes it. */
 export function mountEffectTools(table: Table): () => void {
@@ -31,12 +32,12 @@ export function mountEffectTools(table: Table): () => void {
     if (!token || effects.length === 0) return html``;
     const name = token.label ?? store.charOf(token.id)?.name ?? '';
     const busy = store.phase() !== 'ready';
-    return html`<h6>ЭФФЕКТЫ · ${name}</h6>
+    return html`<h6>${t`ЭФФЕКТЫ · ${name}`}</h6>
       <div class="sh-pop-pad gm-fx" ?inert=${busy}>
         ${effects.map((e) => html`<div class="gm-fx-row" data-effect=${e.id}>
-          <span class="gm-fx-name">${e.name ?? 'эффект'} ${roundsLabel(e.ends)}</span>
+          <span class="gm-fx-name">${e.name ?? t('эффект')} ${roundsLabel(e.ends)}</span>
           <span class="mut sm">${[roundsLeft(e.ends), ...(e.hidden ? [GM_ONLY] : [])].join(' · ')}</span>
-          <button type="button" class="sh-chip gm-fx-drop" title="Снять эффект с фигурки на всех экранах" @click=${() => drop(token.id, e.id)}>Снять</button>
+          <button type="button" class="sh-chip gm-fx-drop" title=${t('Снять эффект с фигурки на всех экранах')} @click=${() => drop(token.id, e.id)}>${t('Снять')}</button>
         </div>`)}
       </div>`;
   };

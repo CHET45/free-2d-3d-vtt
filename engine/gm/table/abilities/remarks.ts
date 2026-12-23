@@ -12,6 +12,7 @@ import { parseText } from '../../../table/state/parse.ts';
 import { twoStep } from '../../../table/ui/parts.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
 import { fmtNum } from './inspector.ts';
+import { t } from '../../../../shared/i18n.ts';
 
 /** Open remarks first, then resolved ones; each group oldest first. */
 export function sortRemarks(list: readonly Remark[]): Remark[] {
@@ -29,13 +30,13 @@ export function blockRef(fx: FxSpec, index: number): string | number {
 /** «1,2 с · блок 3, снаряд»; '' for a remark about the whole ability. */
 export function remarkMoment(r: Remark, fx: FxSpec): string {
   const parts: string[] = [];
-  if (typeof r.t === 'number') parts.push(`${fmtNum(r.t)} с`);
+  if (typeof r.t === 'number') parts.push(t`${fmtNum(r.t)} с`);
   if (r.block !== undefined) {
     const blocks = blocksOf(fx);
     const i = typeof r.block === 'number' ? r.block : blocks.findIndex((b) => isRecord(b) && b.id === r.block);
     const kind = i >= 0 ? describeBlock(blocks[i]) : null;
-    if (kind) parts.push(`блок ${i + 1}, ${(kind.code?.desc.label ?? kind.desc.label).toLocaleLowerCase('ru')}`);
-    else parts.push(typeof r.block === 'number' ? `блок ${r.block + 1}` : `блок «${r.block}»`);
+    if (kind) parts.push(t`блок ${i + 1}, ${(kind.code?.desc.label ?? kind.desc.label).toLocaleLowerCase('ru')}`);
+    else parts.push(typeof r.block === 'number' ? t`блок ${r.block + 1}` : t`блок «${r.block}»`);
   }
   return parts.join(' · ');
 }
@@ -83,21 +84,21 @@ export function remarksPanel(d: RemarksDeps): Tpl {
     return html`<li class="ab-remark ${r.done ? 'done' : ''}">
       <div class="ab-remark-text">${r.text}</div>
       ${moment ? html`<div class="ab-remark-moment">${moment}</div>` : nothing}
-      ${r.done && r.reply ? html`<div class="ab-remark-reply"><b>Ответ:</b> ${r.reply}</div>` : nothing}
+      ${r.done && r.reply ? html`<div class="ab-remark-reply"><b>${t('Ответ:')}</b> ${r.reply}</div>` : nothing}
       <div class="ab-remark-actions">
-        ${typeof r.t === 'number' && !r.done ? html`<button class="btn" type="button" @click=${() => d.seek(r.t as number)}>К моменту</button>` : nothing}
-        ${r.done ? html`<button class="btn" type="button" ?disabled=${d.off} @click=${() => void d.send({ kind: 'done', at: r.at, done: false })}>Вернуть</button>` : nothing}
-        ${twoStep('Удалить', 'Точно удалить?', () => void d.send({ kind: 'remove', at: r.at }), { disabled: d.off })}
+        ${typeof r.t === 'number' && !r.done ? html`<button class="btn" type="button" @click=${() => d.seek(r.t as number)}>${t('К моменту')}</button>` : nothing}
+        ${r.done ? html`<button class="btn" type="button" ?disabled=${d.off} @click=${() => void d.send({ kind: 'done', at: r.at, done: false })}>${t('Вернуть')}</button>` : nothing}
+        ${twoStep(t('Удалить'), t('Точно удалить?'), () => void d.send({ kind: 'remove', at: r.at }), { disabled: d.off })}
       </div>
     </li>`;
   };
   return html`<section class="ab-section">
-    <h4 class="gm-block-title">Замечания для разработчика</h4>
-    ${list.length ? html`<ul class="ab-remarks">${repeat(list, (r) => r.at, item)}</ul>` : html`<p class="ab-hint">Замечаний нет.</p>`}
+    <h4 class="gm-block-title">${t('Замечания для разработчика')}</h4>
+    ${list.length ? html`<ul class="ab-remarks">${repeat(list, (r) => r.at, item)}</ul>` : html`<p class="ab-hint">${t('Замечаний нет.')}</p>`}
     <form class="ab-remark-new" @submit=${submit}>
-      <textarea class="inp" rows="2" maxlength=${LIMITS.remarkText} placeholder="Что поправить: «медленнее», «тряску сильнее»…" ?disabled=${d.off}></textarea>
-      <label class="ab-tick"><input type="checkbox" .checked=${d.pin !== null} ?disabled=${d.off || d.pin === null}>привязать к моменту и блоку</label>
-      <button class="btn" type="submit" ?disabled=${d.off}>Добавить замечание</button>
+      <textarea class="inp" rows="2" maxlength=${LIMITS.remarkText} placeholder=${t('Что поправить: «медленнее», «тряску сильнее»…')} ?disabled=${d.off}></textarea>
+      <label class="ab-tick"><input type="checkbox" .checked=${d.pin !== null} ?disabled=${d.off || d.pin === null}>${t('привязать к моменту и блоку')}</label>
+      <button class="btn" type="submit" ?disabled=${d.off}>${t('Добавить замечание')}</button>
     </form>
   </section>`;
 }

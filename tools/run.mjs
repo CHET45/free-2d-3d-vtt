@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { buildScene } from './build.mjs';
 import { findScene, listScenes } from './config.mjs';
 import { dataFolder, played, prepareData } from './data-folder.mjs';
+import { firstLanguage } from './first-language.mjs';
 import { chosen, fresh, keepLast, titleOf, usual } from './last-scene.mjs';
 import { isMain } from './main.mjs';
 import { DATA_ENV, places } from './paths.mjs';
@@ -189,6 +190,7 @@ async function parent() {
     if (made && played()) console.log('Она новая. Прежняя кампания осталась в папке проекта; как перенести её сюда — docs/guide/updating.md');
     if (added + updated > 0) console.log(`Способности и предметы из комплекта: новых ${added}, обновлено ${updated} · Abilities and things of the kit: ${added} new, ${updated} updated`);
   }
+  if (await firstLanguage(places().campaignDir)) console.log('Стол начинается на английском, язык меняется в «Настройках» · The table begins in English; Settings change it');
   let scene = await pickScene();
   const childArgs = [
     ...(dev ? ['--dev'] : []), '--port', String(port),

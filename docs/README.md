@@ -5,7 +5,7 @@
 1. [Quick start](en/quick-start.md)
 2. [Before the first game: a check with your phone](en/first-game.md)
 3. [For players](en/players.md)
-4. [Buttons in English](en/interface.md)
+4. [The game master's console](en/game-master.md)
 5. [The table in Docker](en/docker.md)
 
 ## For the game master (in Russian)

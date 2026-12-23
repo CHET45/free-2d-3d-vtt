@@ -12,6 +12,7 @@ import type { Table } from '../../table/table.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import { objectsHidden, refusalText } from './place.ts';
+import { t } from '../../../shared/i18n.ts';
 
 const KEPT = 6;
 /** «След на полу»: what the offered zone looks like until its card changes it. */
@@ -76,7 +77,7 @@ export function mountRecentCasts(host: HTMLElement, table: Table, layer: Objects
       const id = res.ids[0];
       // the delta came before the ack: the new zone is on the page, so its card opens on it
       if (id !== undefined) layer.select(id);
-      table.toast(`Поставлено: ${init.name}`);
+      table.toast(t`Поставлено: ${init.name}`);
     } else table.toast(refusalText(res, store, [init]));
     view.refresh();
   };
@@ -87,10 +88,10 @@ export function mountRecentCasts(host: HTMLElement, table: Table, layer: Objects
     if (rows.length === 0) return nothing;
     const off = store.phase() !== 'ready';
     return html`<div class="objcast">
-      <div class="gm-block-title">Последние приёмы</div>
+      <div class="gm-block-title">${t('Последние приёмы')}</div>
       <ul class="objcast-rows">${repeat(rows, (ev) => ev.id, (ev) => html`<li class="objcast-row">
-        <span class="objcast-label">${ev.name} · ${who(ev)}${secret(ev) ? ' · скрыто' : ''}</span>
-        <button class="btn" type="button" ?disabled=${off || busy.has(ev.id)} @click=${() => void leave(ev)}>Оставить зону</button>
+        <span class="objcast-label">${ev.name} · ${who(ev)}${secret(ev) ? t(' · скрыто') : ''}</span>
+        <button class="btn" type="button" ?disabled=${off || busy.has(ev.id)} @click=${() => void leave(ev)}>${t('Оставить зону')}</button>
       </li>`)}</ul>
     </div>`;
   };

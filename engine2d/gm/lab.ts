@@ -15,6 +15,7 @@ import type { View } from '../view.ts';
 import type { TokenLayer2d } from '../tokens/layer.ts';
 import { castToken, formAim, frameOf, type FormFigure } from '../fx/form.ts';
 import type { Fx2d, LocalCast2d } from '../fx/runtime.ts';
+import { heard, t } from '../../shared/i18n.ts';
 
 const RADIUS = 0.6;
 const MAX_DISTANCE_FT = 40;
@@ -103,11 +104,11 @@ export function createLab2d(table: Pick<Table<App2d>, 'ctx' | 'store' | 'clock'>
     play(a: LabAbility, o = {}): LabHandle {
       const caster = o.caster ?? CASTER;
       const from = figure(caster);
-      if (!from) throw new Error(`нет фигурки «${caster}»`);
+      if (!from) throw new Error(t`нет фигурки «${caster}»`);
       const ability: Ability = { ...a, description: '', source: null, gmNotes: '', cost: '', status: 'draft', remarks: [] };
       const token = (id: Id): CastToken | null => {
         const f = figure(id);
-        return f ? castToken(f, id === caster ? (o.casterName ?? 'Персонаж') : (store.nameOf(id) || id)) : null;
+        return f ? castToken(f, id === caster ? (o.casterName ?? t('Персонаж')) : (store.nameOf(id) || id)) : null;
       };
       const issues: Issue[] = [];
       const plan = prepareCast({
@@ -120,7 +121,7 @@ export function createLab2d(table: Pick<Table<App2d>, 'ctx' | 'store' | 'clock'>
         id: `lab-${++plays}`,
         seed: 1,
       }, '/aim', issues);
-      if (plan === null) throw new Error(issues.map((i) => i.msg).join('; ') || 'показ не собрался');
+      if (plan === null) throw new Error(issues.map((i) => heard(i.msg)).join('; ') || t('показ не собрался'));
       stopCurrent();
       const h = fx.playManual(plan.event, { rate: o.rate, loop: o.loop, sound: o.sound });
       current = h;
