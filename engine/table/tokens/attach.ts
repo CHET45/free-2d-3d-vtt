@@ -30,8 +30,14 @@ export interface TokenLayer {
   setObjectPoint(fn: ((id: Id) => Vec3 | null) | null): void;
   /** The names of the scene's rigs in the GM's look editor (the GM page sets them from gm.ts); null: the id. */
   setRigNames(fn: ((rig: string) => string | null) | null): void;
-  /** Called with every final spot this page puts a figurine on (a drag, a carry, a turn in place); returns the removal. */
-  onDrop(fn: (id: Id, p: Vec3) => void): () => void;
+  /** Called with every final spot this page puts a figurine on (a drag, a carry, a turn in place), with the one it was taken from; returns the removal. */
+  onDrop(fn: (id: Id, p: Vec3, from: Vec3) => void): () => void;
+  /** Where the figurine in hand was taken from; null when no hand holds one. */
+  heldFrom(): Vec3 | null;
+  /** Puts a figurine on a spot of a floor as a hand would, without one: the others of a group. `atOnce`: no glide. */
+  land(id: Id, p: Vec3, ry: number, atOnce?: boolean): void;
+  /** Figurines a drag takes at once though they are not the one selected (the GM's group); null: only the selected one. */
+  setGrip(fn: ((id: Id) => boolean) | null): void;
   dispose(): void;
 }
 
@@ -95,13 +101,17 @@ export function attachTokens(table: Table): TokenLayer {
   let barrier: Barrier = null;
   let objectPoint: ((id: Id) => Vec3 | null) | null = null;
   let rigNames: ((rig: string) => string | null) | null = null;
-  const drops = new Set<(id: Id, p: Vec3) => void>();
+  const drops = new Set<(id: Id, p: Vec3, from: Vec3) => void>();
+  let grip: ((id: Id) => boolean) | null = null;
+  let from: Vec3 | null = null;
 
   // `up` absent: a turn in place, which keeps the surface
   const onMove = (id: Id, p: Vec3, ry: number, final: boolean, up?: Vec3): void => {
     if (!final) return store.moveToken(id, p, ry, up);
+    const was = from ?? p;
+    from = null;
     store.drop(id, p, ry, up);
-    for (const fn of [...drops]) fn(id, p);
+    for (const fn of [...drops]) fn(id, p, was);
   };
 
   const host = tokenHostFromApp(ctx, (id) => files.get(id) ?? (table.assetUrl ?? assetUrl)(id));
@@ -128,9 +138,17 @@ export function attachTokens(table: Table): TokenLayer {
   const manager = createTokenManager(host, {
     plateMode: table.role === 'gm' ? 'all' : 'auto',
     onSelect: (id) => store.select(id),
-    onGrab: (id) => store.hold(id),
+    onGrab(id) {
+      const at = store.token(id)?.p;
+      from = at ? [...at] : null;
+      store.hold(id);
+    },
     onMove,
-    onRelease: (id) => store.release(id),
+    onRelease(id) {
+      from = null;
+      store.release(id);
+    },
+    grip: (id) => grip?.(id) === true,
     onProblem: (id, text) => {
       // a heavy scene is for the GM to deal with
       if (id !== null || table.role === 'gm') table.toast(text);
@@ -300,11 +318,23 @@ export function attachTokens(table: Table): TokenLayer {
       drops.add(fn);
       return () => drops.delete(fn);
     },
+    land(id, p, ry, atOnce) {
+      const was = store.token(id)?.p;
+      if (!was) return;
+      if (atOnce) manager.move(id, p, ry, { snap: true });
+      store.drop(id, p, ry, [0, 1, 0]);
+      for (const fn of [...drops]) fn(id, p, was);
+    },
+    heldFrom: () => (manager.inHand() === null ? null : from),
+    setGrip(fn) {
+      grip = live ? fn : null;
+    },
     dispose() {
       if (!live) return;
       live = false;
       barrier = null;
       objectPoint = null;
+      grip = null;
       drops.clear();
       for (const off of offs.splice(0).reverse()) off();
       layers.delete(ctx);

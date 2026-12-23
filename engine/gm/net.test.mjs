@@ -20,6 +20,7 @@ const PAGE_STUBS = {
   '/engine/gm/table/gm-table.ts': stub('export function attachGmTable(table, shell, o) { return globalThis.__gmPage.attachGmTable(table, shell, o); }'),
   '/engine/gm/table/place-mode.ts': stub('export function startPlacing(table, req) { globalThis.__gmPage.placed.push({ table, req }); }'),
   '/engine/table/tokens/attach.ts': stub('export function attachTokens(table) { return globalThis.__gmPage.attachTokens(table); }'),
+  '/engine/gm/group3d.ts': stub('export function mountGroup3d(table, tokens, size) { globalThis.__gmPage.order.push(`group ${size}`); }'),
   '/engine/table/objects/attach.ts': stub('export function attachObjects() { return { setExtra() {}, dispose() {} }; }\nexport function objectsLayer() { return null; }'),
   '/engine/gm/objects/tab.ts': stub('export function mountObjectsTab() { return { showLibrary() {}, dispose() {} }; } export function ensure() { return Promise.resolve(null); }'),
   '/engine/table/abilities.ts': stub('export function attachAbilities(table) { return globalThis.__gmPage.attachAbilities(table); }'),
@@ -214,7 +215,7 @@ const button = (root, label) => root.querySelectorAll('button').find((b) => text
 
 test('the GM page connects at once, builds the table, the figurine layer, the abilities, the GM table, then its tab', async () => {
   const { shell } = await openPage();
-  assert.deepEqual(page.order, ['socket', 'tokens', 'abilities', 'gm-table', 'abilities-tab']);
+  assert.deepEqual(page.order, ['socket', 'tokens', 'abilities', 'gm-table', 'abilities-tab', 'group null']);
   assert.equal(page.layer.table, page.table);
   assert.deepEqual(page.tab, { shell, table: page.table, layer: page.layer });
   const [sound] = page.starts[0].hooks.toggles;

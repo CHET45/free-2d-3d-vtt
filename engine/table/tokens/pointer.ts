@@ -67,6 +67,8 @@ export interface PointerDeps {
   enterMode(mode: InputMode): void;
   leaveMode(id: string): void;
   hint(text: string): void;
+  /** Whether a drag takes this figurine of the GM's though it is not the one selected. */
+  grip?(id: Id): boolean;
   out: Pick<TokenManagerOptions, 'onSelect' | 'onGrab' | 'onMove' | 'onRelease'>;
 }
 
@@ -286,7 +288,7 @@ export function createPointer(d: PointerDeps): TokenPointer {
           if (t.own && t.blocked) d.hint(t.blocked);
           return null;
         }
-        if (!t.own && d.selected() !== id) return null;
+        if (!t.own && d.selected() !== id && d.grip?.(id) !== true) return null;
         const [fx, fy] = t.feetOnScreen();
         return startDrag(id, p.x - fx, p.y - fy);
       },
@@ -310,7 +312,7 @@ export function createPointer(d: PointerDeps): TokenPointer {
         }
         d.setHover(id);
         const selected = d.selected() === id;
-        return { tip: tipFor(t, selected), cursor: t.canMove && (t.own || selected) ? 'grab' : 'pointer' };
+        return { tip: tipFor(t, selected), cursor: t.canMove && (t.own || selected || d.grip?.(id) === true) ? 'grab' : 'pointer' };
       },
     },
     cancelDrag() {

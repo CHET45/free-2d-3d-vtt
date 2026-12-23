@@ -170,6 +170,8 @@ export interface TokenManagerOptions {
   onMove(id: Id, p: Vec3, ry: number, final: boolean, up?: Vec3): void;
   /** The grab ended without a move: cancelled, put back. */
   onRelease(id: Id): void;
+  /** Whether a drag takes this figurine of the GM's at once though another is selected (one of a group). */
+  grip?(id: Id): boolean;
   /** A look could not be shown as asked (only for tokens with `canMove`), or the scene is heavy (id null on the GM page). Once per token and cause. */
   onProblem?(id: Id | null, message: string): void;
 }

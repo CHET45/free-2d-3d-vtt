@@ -8,7 +8,8 @@ import { beforeEach, test } from 'node:test';
 const { settle, snapshot, tableBench, token, gm: gmChar } = await import('../../engine/table/ui/bench.mjs');
 const { gmFigurineRows } = await import('../../engine/gm/table/card-gm.ts');
 const { attachTokens2d } = await import('../tokens/layer.ts');
-const { GROUP_MAX, groupSpots, inFrame, mountGroup2d } = await import('./group.ts');
+const { GROUP_MAX, inFrame } = await import('../../engine/gm/table/figure-group.ts');
+const { groupSpots, mountGroup2d } = await import('./group.ts');
 
 const GRID = { step: 1.5, offset: [0, 0], show: true, snap: true };
 

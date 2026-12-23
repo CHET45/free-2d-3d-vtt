@@ -36,6 +36,7 @@ import { setPlacer } from './table/place.ts';
 import { startPlacing } from './table/place-mode.ts';
 import { PLACE_SURFACE_MODE, startSurfacePlacing } from './table/surface-mode.ts';
 import { mountFog } from './fog.ts';
+import { mountGroup3d } from './group3d.ts';
 import { turnActions } from './table/turn-tab.ts';
 import { mountPlaySession } from './play-session.ts';
 import { mountScenesTab, type SceneEditor } from './scenes-tab.ts';
@@ -112,6 +113,8 @@ function section(title: string, open = true): [HTMLDetailsElement, HTMLElement, 
 export interface GmRaised {
   /** «Настроить карту» of the scenes tab. */
   editor: SceneEditor;
+  /** The sides of the map, metres. */
+  size: { w: number; h: number };
   /** What the page adds to the table once its layers are there; `resync` asks the server for a new snapshot. */
   extend(table: Table3D, resync: () => void): void;
 }
@@ -156,6 +159,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   });
   const objectsTab = mountObjectsTab(shell, table, objects, secrets.sheets);
   raised?.extend(table, () => void socket.disconnect().connect());
+  mountGroup3d(table, tokens, raised?.size ?? null);
   // the scene's own GM tools (g.table), on the mounted table
   for (const fn of secrets.tables ?? []) {
     try {

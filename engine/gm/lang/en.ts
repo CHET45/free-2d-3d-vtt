@@ -1114,6 +1114,7 @@ export const EN_GM: Readonly<Record<string, string>> = {
   'Вылечить всех': 'Heal all',
   'Листы персонажей остаются': 'The characters’ sheets stay',
   'Точно убрать {0}?': 'Remove {0}?',
+  'Без пола под ногами остались на месте: {0}': 'No floor under them, left where they were: {0}',
   'Убрать всех со сцены': 'Take all off the scene',
   'показ не собрался': 'the preview could not be built',
   'Клетка — от 0,1 до 100 м.': 'A cell is from 0.1 to 100 m.',

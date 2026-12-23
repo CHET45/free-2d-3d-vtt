@@ -16,6 +16,10 @@ opens the sheet.
 - **+ Character** is one person with one sheet. **+ Template** is a kind of enemy: every figure of it has its own hit points.
 - **Give to a player…** makes the character theirs.
 
+Several figures at once, on a flat map and in 3D: `Shift` and a click adds one or takes it out, a frame drawn with `Shift`
+takes everyone inside it. Drag one and the others go along, in the same order. A right click on any of them hides, hurts,
+heals or takes off them all; a click aside or `Esc` lets them go.
+
 ## A fight
 
 There is no start of a fight to press: **Next round** counts the rounds, and everything that lasts counts down with them.

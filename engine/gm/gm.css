@@ -114,8 +114,11 @@ body.gm-mode .caption {
 .gm-desk-things { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .gm-desk-error { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* the hit points of several figurines at once, in their menu (engine2d/gm/group.ts) */
+/* the hit points of several figurines at once, in their menu (table/figure-group.ts) */
 .gm-group-hp .hpop-in { width: 92px; }
+/* the frame that takes several figurines at once on a 3D page (group3d.ts) */
+.gm-frame { position: absolute; box-sizing: border-box; border: 1.5px solid #ffd36b; background: rgb(255 211 107 / 0.12); pointer-events: none; }
+.gm-frame[hidden] { display: none; }
 
 
 .gm-bin-sound { display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 6px; background: rgba(0, 0, 0, 0.35); font-size: 22px; color: var(--muted); }

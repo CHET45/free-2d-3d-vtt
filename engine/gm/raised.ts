@@ -18,6 +18,7 @@ export function startRaisedGm(page: ScenePage): void {
   if (isFreshScene(page.id)) return editFlat();
   startGmSession(sceneOfMap(page), undefined, {
     editor: { open: editFlat },
+    size: page.size,
     extend(table, resync) {
       raiseMap(table, page, { resync, secretTip: t('Открыть потайную дверь: пока она закрыта, игроки видят стену') });
       const gridOn = (): boolean => table.store.settings().grid !== false;

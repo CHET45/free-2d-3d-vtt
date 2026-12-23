@@ -502,6 +502,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       dirty = true;
     },
     measure: (m) => (m ? showMeasure(m) : hideMeasure()),
+    grip: (id) => o.grip?.(id) === true,
     enterMode: (mode) => host.enterMode(mode),
     leaveMode: (id) => host.leaveMode(id),
     hint: (text) => host.hint(text),

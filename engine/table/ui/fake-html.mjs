@@ -122,6 +122,10 @@ class FakeNode {
   append(...nodes) {
     for (const n of nodes) this.appendChild(typeof n === 'string' ? doc.createTextNode(n) : n);
   }
+  replaceChildren(...nodes) {
+    for (const c of [...this.childNodes]) c.remove();
+    this.append(...nodes);
+  }
   prepend(...nodes) {
     const first = this.firstChild;
     for (const n of nodes) this.insertBefore(typeof n === 'string' ? doc.createTextNode(n) : n, first);
