@@ -1,0 +1,66 @@
+{
+  "v": 1,
+  "id": "door",
+  "group": "Школа",
+  "name": "Дверь",
+  "note": "Деревянная дверь с узким окошком и латунной ручкой.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.9, 2, 0.04],
+          "at": [0, 0, 0],
+          "color": "#8a5a3b"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 2.06, 0.1],
+          "at": [-0.48, 0, 0],
+          "color": "#5c3d28"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 2.06, 0.1],
+          "at": [0.48, 0, 0],
+          "color": "#5c3d28"
+        },
+        {
+          "kind": "box",
+          "size": [1.02, 0.06, 0.1],
+          "at": [0, 2, 0],
+          "color": "#5c3d28"
+        },
+        {
+          "kind": "box",
+          "size": [0.3, 0.4, 0.01],
+          "at": [0, 1.4, 0.022],
+          "color": "#9fd3e6",
+          "mat": "glass"
+        },
+        {
+          "kind": "box",
+          "size": [0.12, 0.02, 0.04],
+          "at": [0.33, 1, 0.04],
+          "color": "#c9b27a",
+          "mat": "metal"
+        }
+      ]
+    }
+  },
+  "hp": 18,
+  "tough": 2,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null,
+  "mech": {
+    "kind": "door",
+    "hinge": [-0.45,0],
+    "angle": 1.571
+  }
+}

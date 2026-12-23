@@ -1,0 +1,31 @@
+{
+  "name": "free-2d-3d-vtt",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A shared table for D&D nights in the browser, in 3D and 2D: a local server, a page for the players, a page for the game master.",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "start": "node tools/run.mjs --tunnel",
+    "dev": "node tools/run.mjs --dev",
+    "check": "node tools/check.mjs",
+    "test": "node --test",
+    "build": "node tools/build.mjs",
+    "new-scene": "node tools/new-scene.mjs"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "lit-html": "^3.3.0",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/three": "^0.186.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.3.5"
+  }
+}

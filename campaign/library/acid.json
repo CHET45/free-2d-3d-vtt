@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "acid",
+  "group": "Эффекты",
+  "name": "Кислота",
+  "note": "Шипящая зелёная лужа, от неё поднимается едкий пар.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 1.5
+    },
+    "h": 0,
+    "look": {
+      "body": "flat",
+      "pattern": "pool",
+      "fill": 0.65,
+      "edge": 0.6,
+      "motion": "pulse"
+    },
+    "color": "#8fd13a"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

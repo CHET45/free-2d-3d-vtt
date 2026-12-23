@@ -1,0 +1,79 @@
+/* engine/table/ui/rolls.css: the tray «Кубики», the label of a roll and the rolling rows of the sheet, as the approved
+   mockup draws them. */
+
+/* The tray (#dice) */
+.dice-tray-dice { display: flex; gap: 4px; flex-wrap: wrap; padding: 4px; }
+.dice-tray-pad { padding: 4px; }
+/* input.f */
+.hud input.sh-f { width: 100%; box-sizing: border-box; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; color: inherit; font: inherit; }
+.hud input.sh-f[aria-invalid="true"] { border-color: var(--acc); }
+.dice-problem { color: var(--warn); }
+
+/* The label over the bottom panel (#toast) */
+.roll-toasts { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+/* The clean scene (H) hides the interface but keeps the labels, as the mockup keeps #toast: a player in it still
+   sees the dice and then the number. The shell hides its region over the panel as a whole; the box shows through. */
+.hud.sh-clean .sh-above > .roll-toasts { visibility: visible; }
+.roll-toast { padding: 6px 14px; border-radius: 99px; background: rgba(10, 11, 14, .92); border: 1px solid var(--line); color: var(--tx); white-space: nowrap; animation: roll-fade 4.5s forwards; }
+@keyframes roll-fade { 0% { opacity: 0; transform: translateY(6px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* One strong gold impact at the revealed natural twenty, followed by a readable result. No hidden roll is drawn. */
+.roll-toast-critical { position: relative; isolation: isolate; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px;
+  align-items: center; max-width: min(520px, calc(100vw - 36px)); white-space: normal; padding: 12px 24px;
+  border: 2px solid #ffd777; border-radius: 12px; color: #fff5cf; background: linear-gradient(120deg, #291608, #4f2e0c 55%, #21130b);
+  box-shadow: 0 0 22px #fcbf4970, inset 0 0 20px #ffd77720; animation: roll-critical-life 6s both; }
+.roll-critical-title { grid-column: 1 / -1; text-transform: uppercase; font-size: 13px; letter-spacing: .08em; color: #ffdf8c; }
+.roll-critical-total { font: 800 44px/1.1 Georgia, serif; color: #fff7d8; text-shadow: 0 0 12px #ffbe45; }
+.roll-critical-detail { font-size: 13px; }
+.roll-toast-critical::before { content: ''; position: absolute; inset: -45px -65px; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 5deg, transparent 0deg 14deg, #ffd86d99 15deg 18deg, transparent 19deg 30deg);
+  mask-image: radial-gradient(ellipse, transparent 20%, #000 32%, transparent 72%); animation: roll-critical-impact .75s ease-out both; }
+@keyframes roll-critical-impact { 0% { opacity: 0; transform: scale(.35) rotate(-12deg); } 18% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.5) rotate(7deg); } }
+@keyframes roll-critical-life { 0% { opacity: 0; transform: scale(.65) translateY(16px); }
+  3% { opacity: 1; transform: scale(1.14) translateY(-5px); box-shadow: 0 0 64px #ffd166b0; }
+  7%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+.roll-toast-critical.roll-critical-quiet { animation: roll-quiet 6s both; }
+.roll-critical-quiet::before { display: none; }
+@keyframes roll-quiet { 0%, 100% { opacity: 0; } 5%, 88% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .roll-toast-critical { animation: roll-quiet 6s both; }
+  .roll-toast-critical::before { display: none; }
+  .roll-toast:not(.roll-toast-critical) { animation-name: roll-quiet; }
+}
+
+/* The rolling rows of «Персонаж»: the stat cards, the «Бой» tiles and the attack table */
+.sheet-body .g3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.sheet-body .card { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+.sheet-body .rr { display: flex; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.sheet-body .rr:hover, .sheet-body .rr:focus-visible { background: var(--acc); color: #fff; outline: none; }
+.sheet-body .rr:hover *, .sheet-body .rr:focus-visible * { color: #fff !important; border-color: #fff !important; }
+.sheet-body .ab .n { font-size: 11px; color: var(--mut); width: 30px; }
+.sheet-body .ab .v { font-size: 18px; font-weight: 600; width: 26px; }
+.sheet-body .ab .m { margin-left: auto; font-weight: 600; font-size: 16px; }
+.sheet-body .sk { font-size: 13px; }
+.sheet-body .sk .d { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--mut); flex: none; }
+.sheet-body .sk.p .d { background: var(--tx); border-color: var(--tx); }
+.sheet-body .sk:not(.p) { color: var(--mut); }
+.sheet-body .sk > span:last-of-type { margin-left: auto; }
+.sheet-body .sk.sv { border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; margin-bottom: 2px; }
+.sheet-body .roll-hint { margin-top: 6px; font-size: 12px; color: var(--mut); }
+.sheet-body .kv { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet-body .kv .card { min-width: 92px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 6px 10px; }
+.sheet-body .kv .card small { display: block; color: var(--mut); font-size: 11px; }
+.sheet-body .kv .card b { font-size: 17px; }
+.sheet-body .fld { cursor: pointer; border-radius: 5px; padding: 1px 6px; background: rgba(255, 255, 255, .08); }
+.sheet-body .fld:hover, .sheet-body .fld:focus-visible { background: var(--acc); color: #fff; outline: none; }
+.sheet-body table.attacks { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+.sheet-body table.attacks td, .sheet-body table.attacks th { padding: 5px 6px; text-align: left; font-weight: 400; }
+.sheet-body table.attacks tr + tr td { border-top: 1px solid var(--line); }
+.sheet-body table.attacks th { color: var(--mut); font-size: 11px; }
+
+/* ⊕ of a rolling row (the mockup's .qp): shown while the row is hovered or focused; puts its roll on the panel */
+.sheet-body .qp { display: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(0, 0, 0, .4); border: 0; padding: 0; color: inherit; font-size: 13px; line-height: 1; flex: none; cursor: pointer; }
+.sheet-body .qp::before { content: '⊕'; }
+.sheet-body .rr:hover .qp, .sheet-body .rr:focus-within .qp { display: inline-grid; }
+.sheet-body .ab .qp { margin-left: 4px; }
+/* the «i» mark of a tile of «Бой» (info-tip.ts) in its upper right corner, beside the tile and not inside it */
+.sheet-body .kv .sheet-tile-box { position: relative; display: flex; }
+.sheet-body .kv .sheet-tile-box > .info-tip { position: absolute; top: -6px; right: -6px; margin: 0; background: var(--bg, rgba(17,19,24,.9)); }

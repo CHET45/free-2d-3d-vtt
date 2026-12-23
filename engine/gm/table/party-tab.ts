@@ -1,0 +1,152 @@
+// The console's section «Партия» (the approved mockup's #g-party; spec «Экран ведущего»): the table
+// of the party — character and player, hit points with «−» and «+», Защита, passive Perception, cursed energy — a row per
+// player character, then a row per player with no character (a name on the line). The numbers are the server's (`calc`
+// of the GM's view, shared/sheet-calc.ts); the page computes none. Players act freely: no column of
+// who may act, no permission out of turn.
+
+import { html, nothing } from 'lit-html';
+import { repeat } from 'lit-html/directives/repeat.js';
+import { energyCounter } from '../../../shared/cursed-energy.ts';
+import { sameName } from '../../../shared/ids.ts';
+import type { Counter, Id } from '../../../shared/model.ts';
+import type { Hp } from '../../../shared/view.ts';
+import { energyOn } from '../../table/state/magic.ts';
+import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../../table/state/read.ts';
+import type { TableStore } from '../../table/state/store.ts';
+import type { Table } from '../../table/table.ts';
+import { hpStep } from '../../table/ui/parts.ts';
+import { mountView } from '../../table/ui/view.ts';
+import type { GmTab } from '../console.ts';
+
+export interface PartyRow {
+  name: string;
+  /** Has a screen open now. */
+  online: boolean;
+  /** Player characters this name owns, with the figurine this page holds of each; null: none on the scene. */
+  chars: Array<{ id: Id; name: string; token: Id | null }>;
+}
+
+/** One row per player, by name key: every name on the line, every owner of a player character. */
+export function partyRows(store: TableStore): PartyRow[] {
+  const rows: PartyRow[] = [];
+  const row = (name: string): PartyRow => {
+    let r = rows.find((x) => sameName(x.name, name));
+    if (!r) {
+      r = { name, online: false, chars: [] };
+      rows.push(r);
+    }
+    return r;
+  };
+  for (const r of store.roster()) if (r.screens > 0) row(r.name).online = true;
+  for (const c of store.chars()) {
+    if (c.kind === 'pc' && c.owner) row(c.owner).chars.push({ id: c.id, name: c.name, token: store.tokensOf(c.id)[0]?.id ?? null });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+}
+
+/** A line of the table: a player character, or (`char` null) a player with none. */
+export interface PartyLine {
+  char: Id | null;
+  name: string;
+  /** The player; null for a character nobody owns. */
+  owner: string | null;
+  online: boolean;
+  token: Id | null;
+  hp: Hp | null;
+  defense: number | null;
+  passive: number | null;
+  /** «cur/max» of the counter of cursed energy, null when the sheet has none. */
+  ce: string | null;
+}
+
+const counterText = (c: Counter): string => (c.max === null ? String(c.cur) : `${c.cur}/${c.max}`);
+
+/** The table of «Партия»: the player characters by name, then the players with none, as partyRows orders them. */
+export function partyLines(store: TableStore): PartyLine[] {
+  const online = (name: string | null) => name !== null && store.roster().some((r) => r.screens > 0 && sameName(r.name, name));
+  const lines: PartyLine[] = [];
+  for (const c of store.chars()) {
+    if (c.kind !== 'pc') continue;
+    const token = store.tokensOf(c.id)[0]?.id ?? null;
+    const sheet = hasSheet(c) ? c : null;
+    const ce = sheet ? energyCounter(store.countersOf({ char: c.id, token: null })) : null;
+    lines.push({
+      char: c.id, name: c.name, owner: c.owner, online: online(c.owner), token,
+      hp: store.hpOf({ char: c.id, token: null }),
+      defense: sheet ? defenseOf(sheet, defenseTokens(sheet, store.tokensOf(c.id), token)).value : null,
+      passive: sheet?.calc?.passive.value ?? null,
+      ce: ce ? counterText(ce) : null,
+    });
+  }
+  lines.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  for (const r of partyRows(store)) {
+    if (r.chars.length > 0) continue;
+    lines.push({ char: null, name: r.name, owner: r.name, online: r.online, token: null, hp: null, defense: null, passive: null, ce: null });
+  }
+  return lines;
+}
+
+const NOTE = 'Игроки действуют свободно: бой идёт по раундам, длительные эффекты считаются кнопкой «Следующий раунд». Броски, лист, линейка и метка доступны всегда.';
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+const step = (e: MouseEvent): number => (e.shiftKey ? 5 : 1);
+
+export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
+  const { store } = table;
+  let visible = false;
+
+  /** A name opens the character's sheet (spec «Экран ведущего») and flies to its figurine when it has one (spec, camera). */
+  const open = (char: Id, token: Id | null): void => {
+    if (token !== null) {
+      store.select(token);
+      table.focusToken(token);
+    }
+    table.openSheet({ char, token });
+  };
+
+  const who = (l: PartyLine): string => {
+    if (l.owner === null) return 'без игрока';
+    const where = l.online ? 'на связи' : 'не в сети';
+    return l.char === null ? `персонажа нет · ${where}` : `${l.owner} · ${where}`;
+  };
+
+  /** The mockup's .mini with its buttons: «−», the bar under «hp / max», «+». */
+  const mini = (l: PartyLine, hp: Hp, off: boolean) => {
+    const t = { char: l.char as Id, token: null };
+    return html`<span class="pt-mini">
+      <button type="button" aria-label=${`Убавить хиты: ${l.name}`} title="−1, с Shift −5" ?disabled=${off} @click=${(e: MouseEvent) => hpStep(table, t, -step(e))}>−</button>
+      <i style=${`width:${percent(hpPercent(hp))}`}></i><span>${hp.hp} / ${hp.hpMax}</span>
+      <button type="button" aria-label=${`Прибавить хиты: ${l.name}`} title="+1, с Shift +5" ?disabled=${off} @click=${(e: MouseEvent) => hpStep(table, t, step(e))}>+</button>
+    </span>`;
+  };
+
+  const view = mountView(tab.body, store, ['roster', 'chars', 'tokens', 'settings', 'campaign', 'phase', 'turn'], () => {
+    const off = store.phase() !== 'ready';
+    const lines = partyLines(store);
+    if (lines.length === 0) return html`<p class="gm-empty">Игроков пока нет: они появятся, когда зайдут по ссылке или получат персонажа</p>`;
+    const dash = html`<span class="mut">—</span>`;
+    const energy = energyOn(store);
+    return html`<table class="pt-table">
+      <tr><th>Персонаж</th><th>Хиты</th><th>Защ.</th><th>Воспр.</th>${energy ? html`<th>ПЭ</th>` : nothing}</tr>
+      ${repeat(lines, (l) => l.char ?? `name:${l.name}`, (l) => html`<tr class="pt-row" data-char=${l.char ?? nothing} data-name=${l.owner ?? nothing}>
+        <td>${l.char === null
+          ? html`<b class="pt-name">${l.name}</b>`
+          : html`<button class="pt-char" type="button" title=${l.token === null ? 'Открыть лист. Фигурки нет на сцене' : 'Открыть лист и навести камеру'}
+              @click=${() => open(l.char as Id, l.token)}>${l.name}</button>`}<div class="mut pt-who">${who(l)}</div></td>
+        <td>${l.hp ? mini(l, l.hp, off) : dash}</td>
+        <td>${l.defense ?? dash}</td>
+        <td>${l.passive ?? dash}</td>
+        ${energy ? html`<td>${l.ce ?? dash}</td>` : nothing}
+      </tr>`)}
+    </table>
+    <div class="mut sm pt-note">${NOTE}</div>`;
+  }, () => visible);
+
+  tab.onShow(() => {
+    visible = true;
+    view.refresh();
+  });
+  tab.onHide(() => {
+    visible = false;
+  });
+  return { dispose: () => view.dispose() };
+}

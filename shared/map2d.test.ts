@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { heightRefusal, mapHeight, placesOutside, readMap2d } from './map2d.ts';
+import { LIMITS } from './limits.ts';
+
+test('a map with the grid and places left out gets the defaults', () => {
+  const r = readMap2d({ v: 1, image: 'map.png', width: 30 });
+  assert.ok(r.ok);
+  assert.deepEqual(r.value, { v: 1, image: 'map.png', width: 30, grid: { step: 1.5, offset: [0, 0], show: true, snap: true }, places: [] });
+});
+
+test('the grid offset is taken inside one step', () => {
+  const r = readMap2d({ v: 1, image: 'm.webp', width: 30, grid: { step: 1.5, offset: [2, -0.5], show: false } });
+  assert.ok(r.ok);
+  assert.deepEqual(r.value.grid, { step: 1.5, offset: [0.5, 1], show: false, snap: true });
+});
+
+test('every problem is named by its pointer', () => {
+  const r = readMap2d({
+    v: 2, image: '../secret.webp', width: -1, grid: { step: 0 },
+    places: [{ id: 'a', name: 'А', at: [1, 1] }, { id: 'a', name: 'Б', at: [1, 1] }, { id: 'Bad', name: 'В', at: [0, 0] }, { id: 'c', name: 'Г', at: [-1, 0] }, { id: 'd', name: 'Д', at: [1, LIMITS.world + 1] }],
+  });
+  assert.ok(!r.ok);
+  assert.deepEqual(r.issues.map((i) => i.path), ['/v', '/image', '/width', '/grid/step', '/places/1/id', '/places/2/id', '/places/3/at', '/places/4/at']);
+});
+
+test('the height comes from the picture and places past the edge are warned', () => {
+  assert.equal(mapHeight(30, 1334, 2000), 44.978);
+  const r = readMap2d({ v: 1, image: 'm.webp', width: 30, places: [{ id: 'in', name: 'В', at: [15, 40] }, { id: 'out', name: 'З', at: [15, 50] }] });
+  assert.ok(r.ok);
+  assert.deepEqual(placesOutside(r.value, 45).map((i) => i.path), ['/places/1/at']);
+});
+
+test('the example map of the repository reads', () => {
+  const raw = JSON.parse(readFileSync(new URL('../scenes/example-2d/map.json', import.meta.url), 'utf8'));
+  const r = readMap2d(raw);
+  assert.ok(r.ok, JSON.stringify(!r.ok && r.issues));
+  assert.equal(r.value.width, 24);
+  assert.deepEqual(placesOutside(r.value, mapHeight(24, 1536, 1152)), []);
+});
+
+test('a map no taller than the world: a narrow picture with a wide map is refused in words', () => {
+  assert.equal(heightRefusal(30, 44.978), null);
+  const h = mapHeight(LIMITS.world, 1000, 2000);
+  assert.match(heightRefusal(LIMITS.world, h) ?? '', /высотой/);
+});

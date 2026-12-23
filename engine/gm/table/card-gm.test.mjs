@@ -1,0 +1,85 @@
+// The GM's chip beside the name in the bottom panel: «виден» or «скрыт», a button that hides or shows the figurine.
+
+import { dom, click, text } from '../../table/ui/fake-html.mjs';
+import { gm, settle, snapshot, tableBench, token } from '../../table/ui/bench.mjs';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+const { gmFigurineRows, gmVitalsChip, vitalsChipState } = await import('./card-gm.ts');
+
+beforeEach(() => dom.reset());
+
+test('a visible figurine says «виден» and hides; a hidden one says «скрыт» and shows; none: no chip', () => {
+  assert.deepEqual(vitalsChipState({ id: 't1', hidden: false }), { text: 'виден', title: 'Видна игрокам. Щёлкните, чтобы скрыть', hidden: true });
+  assert.deepEqual(vitalsChipState({ id: 't1', hidden: true }), { text: 'скрыт', title: 'Скрыта от игроков. Щёлкните, чтобы показать', hidden: false });
+  assert.equal(vitalsChipState(undefined), null);
+});
+
+function gmBench(hidden) {
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false })], tokens: [token('g1', 'goblin', { hidden, label: 'Гоблин 1' })] }));
+  b.table.slots.vitalsChip = gmVitalsChip(b.table);
+  b.table.refresh();
+  b.store.select('g1');
+  dom.flush();
+  return b;
+}
+
+const chipOf = (b) => b.hud.querySelector('.sh-vitals .vit-nm .gm-vchip');
+
+test('the chip stands beside the name; one click sends the hide request once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = gmBench(false);
+  const chip = chipOf(b);
+  assert.equal(text(chip), 'виден');
+  click(chip);
+  t.mock.timers.tick(150);
+  await settle();
+  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', hidden: true }]);
+  assert.match(b.socket.rids('token:patch')[0], /^\S{1,64}$/, 'under a request id, so a repeat is answered once');
+  assert.equal(text(chipOf(b)), 'скрыт');
+});
+
+test('a hidden figurine\'s chip shows it again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = gmBench(true);
+  assert.equal(text(chipOf(b)), 'скрыт');
+  click(chipOf(b));
+  t.mock.timers.tick(150);
+  await settle();
+  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', hidden: false }]);
+});
+
+test('no other GM button is left in the panel: «Убрать» and «Ещё одна» live in the console', () => {
+  const b = gmBench(false);
+  const labels = b.hud.querySelector('.sh-vitals').querySelectorAll('button').map(text);
+  assert.equal(labels.some((l) => /Убрать|Ещё одна|Скрыть|Показать/.test(l)), false);
+});
+
+test('the menu of a figurine opens its sheet, hides it, and takes it off the scene when asked twice', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = gmBench(false);
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  const row = (label) => [...b.hud.querySelectorAll('.sh-pop [role="menuitem"]')].find((x) => text(x).includes(label));
+  const menu = () => {
+    b.table.records.figurineMenu('g1', 300, 200);
+    dom.flush();
+  };
+  menu();
+  assert.ok(row('Открыть лист') && row('Записать'));
+  click(row('Скрыть от игроков'));
+  t.mock.timers.tick(150);
+  await settle();
+  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', hidden: true }]);
+  assert.equal(b.hud.querySelector('.sh-pop').hidden, true);
+  menu();
+  assert.ok(row('Показать игрокам'));
+  click(row('Убрать со сцены'));
+  assert.equal(b.socket.requests('token:remove').length, 0);
+  // another menu asks anew
+  menu();
+  click(row('Убрать со сцены'));
+  click(row('Точно убрать?'));
+  await settle();
+  assert.deepEqual(b.socket.requests('token:remove'), [{ ids: ['g1'] }]);
+});

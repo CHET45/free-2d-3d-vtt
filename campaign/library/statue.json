@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "id": "statue",
+  "group": "Подземелье",
+  "name": "Статуя",
+  "note": "Каменная статуя фигуры в длинном одеянии на постаменте.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.9, 0.8, 0.9],
+          "at": [0, 0, 0],
+          "color": "#8c877d"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.22,
+          "top": 0.18,
+          "h": 1,
+          "at": [0, 0.8, 0],
+          "color": "#b5b0a6"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.2,
+          "top": 0.24,
+          "h": 0.5,
+          "at": [0, 1.8, 0],
+          "color": "#b5b0a6"
+        },
+        {
+          "kind": "ball",
+          "r": 0.13,
+          "at": [0, 2.45, 0],
+          "color": "#b5b0a6"
+        },
+        {
+          "kind": "box",
+          "size": [0.1, 0.55, 0.1],
+          "at": [-0.29, 1.75, 0],
+          "color": "#b5b0a6"
+        },
+        {
+          "kind": "box",
+          "size": [0.1, 0.55, 0.1],
+          "at": [0.29, 1.75, 0],
+          "color": "#b5b0a6"
+        }
+      ]
+    }
+  },
+  "hp": 40,
+  "tough": 8,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

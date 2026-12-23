@@ -1,0 +1,39 @@
+# Objects of a scene
+
+## `shared/objects/traits/`
+
+Is the registry of an object's behaviours (`SceneObject.traits`: `control` «Управление игроков» and `portable` «Переносной»; `container` «Тайник» (the GM's text, a player gets `{ inside }` once `shown`) and `trap` «Ловушка» (`armed`, the GM's note; never in a view), both `secret` — no scene's public `scene.ts` may declare them; `picture` «Картинка» (public, any figure of the table): `top`, the image a 2D map draws whole within its footprint, and an optional larger `card` for its card, asset ids; the old fields of the record moved here too — `hp`, `door`/`lever`/`states` with their `state`, `route`, `lasting`, `origin`, `aura`, `jjk.cursed`, `jjk.memo`, `jjk.made`): one module each with its rule of bodies, reader, key order and player's view.
+
+- The objects file is version 2 (`SCHEMA.objects`): `SceneObject` holds `traits` always and none of the old fields
+- `shared/objects/to-v2.ts` — `objectsToV2`, the migration on read, which also writes the grants of the old cases as `control` + `portable`
+- `shared/objects/legacy.ts` (`legacyOf`: the old shape `LegacyObject` that `shared/view.ts` hands the pages, so `engine/**` is unchanged; `fromLegacy`; readers and setters of single behaviours such as `hpOf`, `withHp`, `withTrait`, `mechOf`, `originOf`) are the bridge
+- Requests in the old fields (`ObjectInit`, `ObjectPatch`) still read and become traits in `shared/objects/rules.ts`.
+- The store keeps a `.v1` copy of a scene's file before its first write of version 2; the workshop migrates a kept sandbox on open (`keptEnv`).
+- `isPristine` asks `viewTraits(o.traits) === undefined`, so a trap or a closed stash keeps a piece untouched for players.
+- A library item's `traits` and old `mech` reach a new object through `itemObject` of `shared/objects/library.ts` (and `thingOf` of `shared/objects/make.ts`)
+- A scene declares public ones in `b.object({ traits })` and any in `g.sheet(id, { traits })` (both read by `declaredTraits`), adoption gives the record both
+- `b.object` and `tools/build.mjs` (`secretTraitsIn`) refuse a secret one in a scene's public files.
+- Their GM rows are `engine/gm/objects/container-gm.ts` and `trap-gm.ts`; `notices.ts` tells the GM once when a player's figurine stands on an armed trap (a zone by `inZone`, a figure or piece by its footprint) and disarms nothing.
+- `shared/permissions.ts` `mayControlObject` is the one rule of a player's hands on an object, the server's (`server/object-ops.ts` `playerRefusal`: which operation asks which right) and a page's (`engine/table/objects/control.ts`, the player's block of the card)
+- `controlsOf` reads `traits.control` alone: a thing «Созидание» made, a scene's key thing and a cast's zone got theirs from the migration.
+- There is one way to bring a thing out — an ability's `does` `make` (`from: { list } | { stash: true }`, `pay`, `check`, `owner`; `makeOf` in `shared/objects/traits/jjk/construct.ts` also reads `take` and «Созидание» without `does`) is the request `make`, `server/object-ops.ts` `makeThing` (`construct` and `stash:take` are wrappers over it)
+- A list is the library items whose `lists` name it (`listItems`; an item without `lists` is in «construct» by its `cost`)
+- The page's picker is `engine/table/objects/traits/jjk/made.ts`.
+- `ObjectsFile.handsOff` is the GM's switch «Игроки не трогают объекты»; a player's journal steps carry his name and join within ten seconds.
+- The GM's row is `engine/gm/objects/control-gm.ts`.
+
+## The JJK parts of objects
+
+The JJK parts of objects (until the server loads a pack's code, then the folders move into the pack) live in folders named `jjk`: `shared/objects/traits/jjk/` (the behaviours `jjk.cursed`, `jjk.memo`, `jjk.made` joined to the registry by one line `JJK_TRAITS`; the catalog and price of «Созидание» `construct.ts`, a thing's memory `memo.ts`, a technique's stash `stash.ts`, their readers `read.ts`, and `ops.ts`, all that `server/object-ops.ts` asks of the pack)
+
+- `engine/table/objects/traits/jjk/` — the catalog window and the block «Создано Созиданием · N ПЭ» `made.ts`, the stash's list, the memory chip, the growth and glow `appear.ts`; `attach.ts` joins them by `attachPackObjects`) and `engine/gm/objects/traits/jjk/` (the block «ПРЕДМЕТ» «Заряжен ПЭ» `charge-tools.ts`, the price tag «· N ПЭ» of the library, the adoption of `remember`/`cursed`
+- The general way of bringing a thing out stays in the core: `shared/objects/make.ts` (`listItems`, `MakeDoes`, `thingOf` — the record without the pack's mark, `bringOut` — the journal step, `facing`, `inReach`), `server/object-ops.ts` `makeThing`, `throw.ts` `giveTo`
+- `server/step-counters.ts` writes the counter a step spends.
+- `tools/jjk-guard.mjs` (test `tools/jjk-guard.test.mjs`) fails when the code of objects outside those folders (`shared/objects/**`, `engine/gm/objects/**`, `engine/table/objects/**`, `server/object*.ts`; comments and test files aside) names `cursed`, `made`, `memo`, «Созидание» or «ПЭ»
+- Its exceptions are a list with a reason each (the migration v1→v2, the server's test kit).
+
+## `shared/objects/`
+
+Holds object transitions, library parsing, shape and zone geometry, movement rules, the states of objects (`mech.ts`: doors, levers, named states, their poses over time), their timed moves (`motion.ts`: named stops, a move between two poses on the server clock, `poseAt`) and carrying (`carry.ts`: a record's `carrier` and offset, the passengers a walkable thing takes when its move starts, `handPoint` for a figurine, `settle`, the invariant the server keeps after every change; the server reads pieces' pivots from the sight frames, a page from its own build, `engine/table/objects/carrying.ts`) and a thing in hand (`throw.ts`: into a figurine's hand, on the ground at a point, thrown along an arc to a point or into a hand; ops `give`, `place`, `throw`; a carried record's own move flies through the world before it rides, re-aimed by `settle` when its catcher moves, walks or is gone; `Motion.left` names the hand a move left: players who may not know that carrier get the thing only when it lands (`objectLevelIn`, the session's delivery timer per flight), and nobody below the GM gets such a move once it is over; the GM's aim with the drawn arc and its distance is `engine/gm/objects/hand.ts`).
+
+- `server/objects.ts` manages per-viewer revisions, `server/object-ops.ts` applies changes and ticks durations, and `server/library.ts` keeps the library files.

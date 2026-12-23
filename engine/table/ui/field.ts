@@ -1,0 +1,109 @@
+// An input that keeps the user's text while live updates re-render the panel around it:
+// the DOM input itself holds the draft, the model value is written into it only when that is safe.
+
+import { noChange } from 'lit-html';
+import { Directive, directive, PartType, type ElementPart, type PartInfo } from 'lit-html/directive.js';
+
+export interface FieldOptions<T> {
+  /** Model value: the store view, which already includes unconfirmed edits. */
+  value: T;
+  format?(v: T): string;
+  /** Undefined: not acceptable. `current` is the model value, for relative input ("-7"). */
+  parse?(text: string, current: T): T | undefined;
+  /** `shown`: the model value this input last showed, the one the user's edit started from. */
+  commit(v: T, shown: T): void;
+  /** Also commit while typing, after this many ms of silence (notes only). Such a field is never rewritten while it has focus. */
+  debounce?: number;
+  /** After Enter keep the focus, show the new value and select it (quick HP). Without it Enter commits and blurs. */
+  reset?: boolean;
+}
+type El = HTMLInputElement | HTMLTextAreaElement;
+
+class Field extends Directive {
+  private el: El | null = null;
+  private o!: FieldOptions<unknown>;
+  private dirty = false;
+  /** The model value last written into the input, or the value last committed from it. */
+  private shown: unknown = undefined;
+  private reselect = false;
+  private timer = 0;
+
+  constructor(info: PartInfo) {
+    super(info);
+    if (info.type !== PartType.ELEMENT) throw new Error('field() is an element directive');
+  }
+  render(_o: FieldOptions<any>): unknown {
+    return noChange;
+  }
+  override update(part: ElementPart, [o]: [FieldOptions<any>]): unknown {
+    this.o = o;
+    if (!this.el) this.listen((this.el = part.element as El));
+    const focused = document.activeElement === this.el;
+    // A focused field the user has changed, or one that saves while typing, is theirs until they leave it.
+    if (!(focused && (this.dirty || o.debounce))) this.show();
+    if (this.reselect && focused) this.el.select();
+    this.reselect = false;
+    return noChange;
+  }
+  private text(v: unknown): string {
+    return (this.o.format ?? String)(v);
+  }
+  private show(): void {
+    const el = this.el as El;
+    const text = this.text(this.o.value);
+    if (el.value !== text) el.value = text;
+    this.shown = this.o.value;
+    el.removeAttribute('aria-invalid');
+    this.dirty = false;
+  }
+  /** Returns false when the text is not acceptable. */
+  private commit(): boolean {
+    window.clearTimeout(this.timer);
+    if (!this.dirty) return true;
+    const el = this.el as El;
+    const v = this.o.parse ? this.o.parse(el.value, this.o.value) : el.value;
+    if (v === undefined) {
+      el.setAttribute('aria-invalid', 'true');
+      return false;
+    }
+    this.dirty = false;
+    if (v !== this.o.value) {
+      this.o.commit(v, this.shown);
+      // a field that saves while typing goes on from what it sent, not from what it showed first
+      this.shown = v;
+    }
+    if (this.o.reset) el.value = this.text(v);
+    return true;
+  }
+  private listen(el: El): void {
+    el.addEventListener('input', () => {
+      this.dirty = true;
+      if (!this.o.debounce) return;
+      window.clearTimeout(this.timer);
+      this.timer = window.setTimeout(() => this.commit(), this.o.debounce);
+    });
+    el.addEventListener('blur', () => {
+      this.commit();
+      // unacceptable text falls back to the model value
+      this.show();
+    });
+    el.addEventListener('keydown', (e) => {
+      const key = (e as KeyboardEvent).key;
+      if (key === 'Enter' && !(el instanceof HTMLTextAreaElement)) {
+        if (!this.commit()) return;
+        if (this.o.reset) {
+          el.select();
+          // the next render may rewrite the text (a clamped value)
+          this.reselect = true;
+        } else el.blur();
+      } else if (key === 'Escape') {
+        // the tool mode and the drawer do not see this Escape
+        e.stopPropagation();
+        this.dirty = false;
+        this.show();
+        el.blur();
+      }
+    });
+  }
+}
+export const field = directive(Field) as <T>(o: FieldOptions<T>) => unknown;

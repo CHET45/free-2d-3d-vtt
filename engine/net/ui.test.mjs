@@ -1,0 +1,88 @@
+// The small page parts of the players' screen on the HUD tests' stand-in document: toasts, the notices row, the
+// texts for a switch the GM flips, and the name dialog.
+
+import { dom, text } from '../table/ui/fake-html.mjs';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { DEFAULT_SWITCHES } from '../../shared/model.ts';
+import { askName, createNotices, createToasts, switchToasts } from './ui.ts';
+
+beforeEach(() => dom.reset());
+
+const hud = () => {
+  const h = document.createElement('div');
+  h.className = 'hud';
+  document.body.appendChild(h);
+  return h;
+};
+const switches = (over = {}) => ({ ...DEFAULT_SWITCHES, ...over });
+
+test('a toast is plain text in its own panel at once, fades by itself, and at most three stay', () => {
+  const h = hud();
+  const toast = createToasts(h);
+  const box = h.querySelector('.net-toasts');
+  assert.equal(box.getAttribute('aria-live'), 'polite');
+  toast('Замечено: <b>люк</b>');
+  // the GM layer marks an error notice on the toast that has just appeared, so it must be there now and be text
+  const first = box.querySelector('.net-toast');
+  assert.ok(first.classList.contains('panel'));
+  assert.equal(first.textContent, 'Замечено: <b>люк</b>');
+  assert.equal(first.querySelector('b'), null);
+  first.dispatchEvent(new Event('animationend'));
+  assert.equal(box.children.length, 0);
+  for (const n of [1, 2, 3, 4]) toast(`Тост ${n}`);
+  assert.deepEqual(box.children.map(text), ['Тост 2', 'Тост 3', 'Тост 4']);
+});
+
+test('the notices row is absent until a switch is on: the camera lock, and «Ведущий остановил игроков» while stopped without a permission', () => {
+  const h = hud();
+  const notices = createNotices(h);
+  const row = h.querySelector('.net-notices');
+  assert.equal(row.hidden, true);
+  assert.equal(document.body.classList.contains('has-notice'), false);
+  const chips = () => row.querySelectorAll('.net-chip').filter((c) => !c.hidden).map(text);
+
+  notices.show(switches({ camLock: true }), 'Аня');
+  assert.equal(row.hidden, false);
+  assert.deepEqual(chips(), ['Камера закреплена — смотрим вместе']);
+  assert.equal(document.body.classList.contains('has-notice'), true);
+
+  notices.show(switches({ lockSheets: true, marks: true }), 'Аня');
+  assert.equal(row.hidden, true);
+  assert.equal(document.body.classList.contains('has-notice'), false);
+});
+
+test('a switch the GM flips is told once per change; the camera lock and the marks are not', () => {
+  assert.deepEqual(switchToasts(switches(), switches(), 'Аня'), []);
+  assert.deepEqual(switchToasts(switches(), switches({ lockSheets: true }), 'Аня'), ['Ведущий закрыл листы от правки']);
+  assert.deepEqual(switchToasts(switches({ lockSheets: true }), switches(), 'Аня'), ['Листы снова можно править']);
+  assert.deepEqual(switchToasts(switches(), switches({ camLock: true, marks: true }), 'Аня'), []);
+});
+
+test('the name dialog is modal, says what the name is for, and resolves with the trimmed name', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const answer = askName('Аня');
+  const layer = document.querySelector('.net-join');
+  assert.ok(layer.hasAttribute('data-modal'));
+  assert.match(text(layer), /Ваш ник игрока/);
+  assert.match(text(layer), /По нику стол узнаёт вас и ваших персонажей\./);
+  assert.match(text(layer), /Это ваш ник, а не имя персонажа\./);
+  const input = layer.querySelector('input');
+  assert.equal(input.placeholder, 'Ваш ник игрока');
+  assert.equal(input.maxLength, 24);
+  assert.equal(input.value, 'Аня');
+  t.mock.timers.tick(50);
+  assert.equal(document.activeElement, input);
+
+  const form = layer.querySelector('form');
+  input.value = '   ';
+  form.dispatchEvent(new Event('submit'));
+  assert.ok(document.querySelector('.net-join'), 'an empty name keeps the dialog');
+
+  input.value = '  Аня 2 ';
+  const submit = new Event('submit');
+  form.dispatchEvent(submit);
+  assert.equal(submit.defaultPrevented, true);
+  assert.equal(await answer, 'Аня 2');
+  assert.equal(document.querySelector('.net-join'), null);
+});

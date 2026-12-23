@@ -1,0 +1,456 @@
+// The table of one page: the store, the panels of the HUD, and the slots through which the figurine layer,
+// the abilities and the GM layer plug in. This file imports none of them.
+
+import './table.css';
+// the aim row and read-out, the chips of zones: the panels' parts both clients draw (ui/aim.css, zone-chips.css)
+import './ui/aim.css';
+import './zone-chips.css';
+import { html, nothing, type TemplateResult } from 'lit-html';
+import { assetUrl } from '../../shared/ids.ts';
+import { LIMITS } from '../../shared/limits.ts';
+import type { AssetId, Id, Look, Vec3 } from '../../shared/model.ts';
+import type { AimData, CampaignPicture } from '../../shared/protocol.ts';
+import type { AbilityView, CharView } from '../../shared/view.ts';
+import type { ServerClock } from '../net/clock.ts';
+import type { SessionSocket } from '../net/protocol.ts';
+import type { TableHost, TableStage } from './host.ts';
+import { freeSpot } from './state/geometry.ts';
+import type { Fail } from './state/outbox.ts';
+import { createStore } from './state/store.ts';
+import type { StoreDeps, TableStore, Target, Wire } from './state/store.ts';
+import { errorText, uploadErrorText } from './ui/errors.ts';
+import { mountHotbar } from './ui/hotbar.ts';
+import { mountHudButtons, type HudButtons } from './ui/hud-buttons.ts';
+import { prepareImage } from './ui/image.ts';
+import { JOURNAL_LABEL, JOURNAL_TAB, mountJournal } from './ui/journal.ts';
+import { mountLobby } from './ui/lobby.ts';
+import { mountPanelResize } from './ui/panel-resize.ts';
+import { mountParty } from './ui/party.ts';
+import { mountQuickNote, mountRecords, RECORDS_TAB, type RecordsTab } from './ui/records.ts';
+import { mountSheet } from './ui/sheet.ts';
+import { mountVitals } from './ui/vitals.ts';
+import { mountView, type Tpl, type View } from './ui/view.ts';
+import { createWhoSees, type WhoSeesControl } from './ui/who-sees.ts';
+import { uploadAsset } from './upload.ts';
+import { socketWire } from './wire.ts';
+import { createJournalFeed } from './state/journal.ts';
+import type { JournalFeed } from './state/journal.ts';
+import { createRolls, type TableRolls } from './rolls.ts';
+import { createBar, type TableBar } from './bar.ts';
+import { mountDiceTray } from './ui/dice-tray.ts';
+import { mountRollToasts } from './ui/roll-toast.ts';
+
+/** The sheet's tabs: «Персонаж», «О себе», «Вид». */
+export type SheetTab = 'main' | 'bio' | 'look' | 'gm';
+/** What `openSheet` accepts: a tab of the sheet, or an id of the four tabs before them ('sheet' and 'abilities' open
+ *  «Персонаж», 'notes' opens «О себе»). */
+export type SheetTabId = SheetTab | 'sheet' | 'abilities' | 'notes';
+/** The id of the app's ruler switch (engine/app.ts). */
+const RULER = 'ruler';
+/** `error` is a Russian sentence ready to show. */
+export type UploadResult = { ok: true; id: AssetId } | { ok: false; error: string };
+
+export interface LookEditorOptions {
+  look: Look;
+  portrait: AssetId | null;
+  name: string;
+  disabled: boolean;
+  /** Whether this viewer may upload GLB models (campaign policy). */
+  models: boolean;
+  /** The whole look; the editor calls it 250 ms after the last edit, the sheet sends it through the outbox. */
+  onChange(look: Look): void;
+  upload(file: Blob, kind: 'image' | 'model'): Promise<UploadResult>;
+}
+export interface LookEditorHandle {
+  flush?(): void;
+  update(o: Pick<LookEditorOptions, 'look' | 'portrait' | 'name' | 'disabled' | 'models'>): void;
+  dispose(): void;
+}
+
+/** The hotbar drives it; whoever fills the slot owns the aim mode, the cast request and its error toasts. */
+/** The question an ability asks before its aim: the numbers to pick from; a pick starts the aim. */
+export interface AimChoose { options: number[]; pick(n: number): void }
+
+export interface AimController {
+  /** Begin aiming; an ability with nothing to aim casts at once. Starting while aiming switches the ability. */
+  start(tokenId: Id, abilityId: Id): void;
+  cancel(): void;
+  /** Touch screens: cast at the target set by the last tap. */
+  confirm(): void;
+  /** Null when not aiming. `hint`: one Russian line for the aim strip. `busy`: the cast request is on its way. */
+  state(): { token: Id; ability: Id; ready: boolean; hint: string; busy: boolean; choose?: AimChoose } | null;
+  onChange(fn: () => void): () => void;
+}
+
+/**
+ * Asked when a cast starts, before the aim. undefined: the ability asks nothing, aim at once. Otherwise a promise of null
+ * (cancelled: no aim, no cast) or of the step that runs with the aim before the cast is sent; false from it sends no cast.
+ */
+export type CastPrelude = (token: Id, ability: Id) => Promise<((aim: AimData) => Promise<boolean>) | null> | undefined;
+
+export interface TableSlots {
+  /** The look editor inside the sheet's tab «Вид». */
+  lookEditor?: (host: HTMLElement, o: LookEditorOptions) => LookEditorHandle;
+  /** A preview object for the place mode instead of the flat ring: an object of the client's scene (3D: a THREE.Object3D). */
+  placeGhost?: (look: Look) => { object: unknown; dispose(): void };
+  /** Aiming and casting. */
+  aim?: AimController;
+  /** One line about range and area for the ability card. */
+  describeTarget?: (a: AbilityView) => string;
+  /** What an ability asks before its aim (the catalog of «Созидание», `engine/table/objects/traits/jjk/made.ts`); see CastPrelude. */
+  castPrelude?: CastPrelude;
+  /** GM layer: the chip beside the name in the bottom panel (for the GM: «скрыт» / «виден», which hides or shows the figurine). */
+  vitalsChip?: (t: Target, char: CharView) => TemplateResult | typeof nothing;
+  /** GM layer: more rows of a figurine's menu (right click on it), after «Открыть лист»; drawn anew with every `redraw`. */
+  figurineRows?: (tokenId: Id, menu: { close(): void; redraw(): void }) => TemplateResult;
+  /** GM layer: a block of a sheet tab in «Правка»: «Персонаж» under «Техники», «О себе» at its end. */
+  sheetExtra?: (tab: SheetTab, t: Target, char: CharView) => TemplateResult | typeof nothing;
+  /** GM layer: the choice among the uploaded pictures in a popover at `at`; `maps`: the maps of the scenes too. Absent: no server to ask. */
+  choosePicture?: (at: Element, picked: (p: CampaignPicture) => void, maps?: boolean) => void;
+  /** GM layer: a tab of the sheet only the GM has (the defects of «Созидание»); null: no such tab for this character. */
+  sheetGmTab?: (t: Target, char: CharView) => { label: string; body: () => TemplateResult } | null;
+}
+
+export interface TableOptions {
+  assetUrl?: (id: AssetId) => string;
+  upload?: Table['upload'];
+  lobby?: boolean;
+  role: 'player' | 'gm';
+  toast(text: string): void;
+  /** The page's clock. */
+  clock: ServerClock;
+  /** The scene side: the view to a figurine, where figurines enter, the menu rows of this client. */
+  stage: TableStage;
+}
+
+/** `C`: the host the page gave; the 3D layers read `Table<AppContext>`, the panels only `TableHost`. */
+export interface Table<C extends TableHost = TableHost> {
+  readonly assetUrl?: (id: AssetId) => string;
+  readonly ctx: C;
+  readonly stage: TableStage;
+  readonly store: TableStore;
+  readonly role: 'player' | 'gm';
+  readonly clock: ServerClock;
+  /** clock.now(). */
+  now(): number;
+  toast(text: string): void;
+  /** Camera to a figurine from the side it already looks from, showing its level. */
+  focusToken(tokenId: Id): void;
+  openSheet(t: Target, o?: { tab?: SheetTabId; fresh?: boolean }): void;
+  closeSheet(): void;
+  openLobby(): void;
+  /** Put a character on the scene at the entry point, clear of other figurines; selects it. A refusal is shown as a toast. */
+  enterScene(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail>;
+  /** Pre-check, scale a picture down to `maxSide` (default 1024), get a ticket, POST /upload. */
+  upload(file: Blob, kind: 'image' | 'model', maxSide?: number): Promise<UploadResult>;
+  /** This viewer's journal as the server sends it: rolls, casts, rounds, messages; for the GM also the service lines he asks for. */
+  readonly journal: JournalFeed;
+  /** Every roll of this page goes through here: the tray «Кубики», the rows of the sheet, the cells of the bottom panel. */
+  readonly rolls: TableRolls;
+  /** The cells of the bottom panel as edits: put a quick action there (the picker, «на панель», ⊕), take it off, swap two. */
+  readonly bar: TableBar;
+  readonly slots: TableSlots;
+  /** The buttons of the bottom panel; layers register tools, menu rows and dock buttons here. */
+  readonly hudButtons: HudButtons;
+  /**
+   * «Кто видит» of the tools menu: whom each tool's marks or lines go to, as this page last chose. Tools that show
+   * something to others register with `track` and say when they are turned on with `used`.
+   */
+  readonly whoSees: WhoSeesControl;
+  /** The dock tab «Записи», the quick note and «Записать» on a figurine (the token layer's right click). */
+  readonly records: RecordsTab;
+  /** Re-render the HUD after a slot was filled. */
+  refresh(): void;
+}
+
+/** Small persistent values; a browser that refuses storage (private mode, blocked site data) forgets them with the tab. */
+function storage(area: () => Storage): StoreDeps['prefs'] {
+  return {
+    get(key) {
+      try {
+        return area().getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    set(key, value) {
+      try {
+        if (value === null) area().removeItem(key);
+        else area().setItem(key, value);
+      } catch {
+        // the choice lives as long as this page then
+      }
+    },
+  };
+}
+
+/** The original name with the extension of what is really sent: the server keeps it as the asset's name. */
+function sentName(file: Blob, ext: string): string {
+  const name = file instanceof File ? file.name : '';
+  return name ? `${name.replace(/\.[^./\\]*$/, '')}.${ext}` : '';
+}
+
+/** The reload layer: a page of another protocol (told by the snapshot or by a refused handshake) may not send anything to this server. */
+function staleLayer(store: TableStore): Tpl {
+  if (store.phase() !== 'stale') return nothing;
+  return html`<div class="stale" data-modal role="alertdialog" aria-modal="true" aria-labelledby="stale-text">
+    <div class="panel stale-card">
+      <p id="stale-text">Страница устарела: сервер работает на другой версии. Обновите её (Ctrl+F5), чтобы продолжить игру.</p>
+      <button class="btn primary" type="button" @click=${() => location.reload()}>Обновить страницу</button>
+    </div>
+  </div>`;
+}
+
+/** Works with a socket that is not connected yet: the store starts in phase 'connecting'. */
+export function createTable<C extends TableHost>(ctx: C, transport: SessionSocket | Wire, o: TableOptions): Table<C> {
+  const wire = 'request' in transport ? transport : socketWire(transport);
+  // listens before the first snapshot, which carries the history
+  const journal = createJournalFeed(wire, { gm: o.role === 'gm' });
+  const core = createStore({
+    wire,
+    later: (fn, ms) => {
+      const id = window.setTimeout(fn, ms);
+      return () => window.clearTimeout(id);
+    },
+    now: () => o.clock.now(),
+    prefs: storage(() => localStorage),
+    tab: storage(() => sessionStorage),
+    onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? 'На пути стена. Ведите фигурку в обход, через дверь' : `Не сохранено: ${errorText(res)}`),
+    onResent: () => o.toast('Связь вернулась, изменения отправлены'),
+    // a notice reaches the screen one way only: the GM layer listens to the wire for it
+    onNotice: () => {},
+  });
+
+  // While the viewer's own request about ownership is out, the deltas it causes are no news to them
+  let own = 0;
+  const quietly = <T>(p: Promise<T>): Promise<T> => {
+    own++;
+    return p.finally(() => own--);
+  };
+  /** The socket carries the accepted name into the next handshake, so a reconnect keeps the identity. */
+  const carryName = (name: string): void => {
+    if ('request' in transport) return;
+    const auth = transport.auth;
+    if (typeof auth === 'object' && auth !== null) transport.auth = { ...auth, name };
+  };
+  // The graphics probe measures the scene that is played: it waits for the first snapshot (figurines, objects)
+  const releaseProbe = ctx.holdProbe?.();
+  if (releaseProbe) {
+    const off = core.on('phase', () => {
+      if (core.phase() !== 'ready') return;
+      off();
+      releaseProbe();
+    });
+  }
+  const store: TableStore = {
+    ...core,
+    claimChar: (id) => quietly(core.claimChar(id)),
+    releaseChar: (id) => quietly(core.releaseChar(id)),
+    createChar: (req) => quietly(core.createChar(req)),
+    async rename(to, carry) {
+      const res = await quietly(core.rename(to, carry));
+      if (res.ok) carryName(res.name);
+      return res;
+    },
+  };
+
+  const shell = ctx.ui.shell;
+  const host = (cls: string, parent: HTMLElement): HTMLElement => {
+    const el = document.createElement('div');
+    el.className = cls;
+    parent.appendChild(el);
+    return el;
+  };
+  const partyHost = host('party', shell.party);
+  const vitalsHost = host('vitals-host', shell.hud.vitals);
+  const hotbarHost = host('hotbar-wrap', shell.hud.slots);
+  // the first tab of the dock (DockTabDef.order)
+  const sheetTab = shell.dock.addTab({ id: 'sheet', label: 'Лист', order: 0 });
+  const sheetHost = host('sheet', sheetTab.body);
+  // the journal of this viewer as a chat (DockTabDef.order: after «Записи»)
+  const journalTab = shell.dock.addTab({ id: JOURNAL_TAB, label: JOURNAL_LABEL, order: 20 });
+  const recordsTab = shell.dock.addTab({ id: RECORDS_TAB, label: 'Записи', order: 10 });
+  const recordsHost = host('records', recordsTab.body);
+
+  let sheet: ReturnType<typeof mountSheet> | null = null;
+  let lobby: ReturnType<typeof mountLobby> | null = null;
+  let hudButtons: HudButtons | null = null;
+  let records: RecordsTab | null = null;
+  const views: View[] = [];
+  const whoSees = createWhoSees({ role: o.role, prefs: storage(() => localStorage), redraw: () => shell.pop.refresh() });
+
+  function focusToken(tokenId: Id): void {
+    const t = store.token(tokenId);
+    if (!t) return;
+    // a player's camera stays where the GM locked it
+    o.stage.focus(t.p, o.role === 'gm');
+  }
+
+  /** Characters whose enter request is out: a double click would send a second one and toast its refusal. */
+  const entering = new Map<Id, Promise<({ ok: true; ids: Id[] }) | Fail>>();
+
+  function enterScene(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail> {
+    const out = entering.get(charId);
+    if (out) return out;
+    const run = enterOnce(charId).finally(() => entering.delete(charId));
+    entering.set(charId, run);
+    return run;
+  }
+
+  async function enterOnce(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail> {
+    const home = o.stage.spawn();
+    const spot = freeSpot(home, store.tokens().map((t) => t.p));
+    const at: Vec3 = o.stage.ground(spot) ?? home;
+    const known = new Set(store.tokensOf(charId).map((t) => t.id));
+    const res = await store.addTokens({ char: charId, at: [at] });
+    if (!res.ok) {
+      o.toast(`Не получилось: ${errorText(res)}`);
+      return res;
+    }
+    const id = res.ids[0];
+    if (id !== undefined) {
+      store.select(id);
+      // the server names a figurine the player already sees instead of adding another
+      if (!known.has(id)) o.toast(`${store.char(charId)?.name ?? ''} выходит на сцену`);
+    }
+    return res;
+  }
+
+  async function upload(file: Blob, kind: 'image' | 'model', maxSide = 1024): Promise<UploadResult> {
+    const fail = (code: string): UploadResult => ({ ok: false, error: uploadErrorText(code) });
+    if (!store.canUpload(kind)) return fail('policy');
+    let data = file;
+    let name = file instanceof File ? file.name : '';
+    if (kind === 'image') {
+      try {
+        const ready = await prepareImage(file, maxSide);
+        data = ready.blob;
+        name = sentName(file, ready.ext);
+      } catch {
+        return fail('read');
+      }
+    }
+    // a picture is judged by what is sent: a large photo becomes a small one before it goes
+    if (data.size > LIMITS.upload[o.role][kind]) return fail('limit');
+    const res = await uploadAsset(wire, data, kind, name);
+    return res.ok ? { ok: true, id: res.id } : fail(res.code);
+  }
+
+  const table: Table<C> = {
+    ctx,
+    stage: o.stage,
+    store,
+    role: o.role,
+    clock: o.clock,
+    now: () => o.clock.now(),
+    toast: (text) => o.toast(text),
+    focusToken,
+    openSheet: (t, opt) => sheet?.open(t, opt),
+    closeSheet: () => sheet?.close(),
+    openLobby: () => lobby?.open(),
+    enterScene,
+    upload: o.upload ?? upload,
+    assetUrl: o.assetUrl ?? assetUrl,
+    journal,
+    rolls: createRolls({ wire, store, role: o.role, prefs: storage(() => localStorage), toast: (text) => o.toast(text) }),
+    bar: createBar({ store, grid: shell.grid, toast: (text) => o.toast(text) }),
+    slots: {},
+    get hudButtons() {
+      if (!hudButtons) throw new Error('the bottom panel is not mounted yet');
+      return hudButtons;
+    },
+    whoSees,
+    get records() {
+      if (!records) throw new Error('the records are not mounted yet');
+      return records;
+    },
+    refresh() {
+      for (const v of views) v.refresh();
+      sheet?.refresh();
+      records?.refresh();
+      lobby?.refresh();
+      hudButtons?.refresh();
+    },
+  };
+
+  const buttons = mountHudButtons(shell.hud.buttons, table);
+  hudButtons = buttons;
+  // The ruler is a switch of the app; its row mirrors the switch however it changes (the key R, Escape, a second click)
+  let rulerOn = ctx.state.ruler === true;
+  ctx.onToggle((id, on) => {
+    if (id !== RULER) return;
+    rulerOn = on;
+    buttons.refresh();
+  });
+  buttons.addTool({ id: 'ruler', label: 'Линейка', key: 'R', icon: 'ruler', active: () => rulerOn, toggle: () => ctx.setToggle(RULER, !rulerOn) });
+  // «КТО ВИДИТ» at the foot of the tools menu: one choice for the ruler and the tools that register later (the mark)
+  buttons.addToolsBlock({ id: 'who-sees', render: () => whoSees.block() });
+  buttons.addMenuItem({ id: 'help', label: 'Управление', order: 10, run: () => ctx.ui.openHelp() });
+  const { settings, diagnose } = o.stage;
+  if (settings) buttons.addMenuItem({ id: 'quality', label: 'Настройки', order: 20, run: settings });
+  if (diagnose) buttons.addMenuItem({ id: 'diag', label: 'Диагностика', order: 25, run: diagnose });
+  buttons.addDockButton({ tab: 'sheet', label: 'Лист', key: 'C', icon: 'sheet', order: 10 });
+  buttons.addDockButton({ tab: JOURNAL_TAB, label: JOURNAL_LABEL, key: 'L', icon: 'chat', order: 30 });
+  // «Кубики» stands first; the label of a landed roll over the bottom panel
+  mountDiceTray(table);
+  mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true));
+  buttons.addDockButton({ tab: RECORDS_TAB, label: 'Записи', key: 'J', icon: 'book', order: 20 });
+  // the grips of the bottom panel: its rows and cells in a row
+  mountPanelResize(shell.hud.root, shell.grid);
+  // The clean scene: H hides the interface, H or this button brings it back
+  const unclean = document.createElement('button');
+  unclean.type = 'button';
+  unclean.className = 'panel btn sh-unclean';
+  unclean.textContent = 'Показать интерфейс (H)';
+  unclean.addEventListener('click', () => shell.setClean(false));
+  ctx.ui.hud.appendChild(unclean);
+  // Below the GM's «скрыть объект» on the same key: with an object selected that one answers
+  ctx.input.bindKey('KeyH', (k) => {
+    if (k.repeat) return false;
+    shell.setClean(!shell.clean());
+    return true;
+  }, -5);
+
+  views.push(mountParty(partyHost, table));
+  views.push(mountVitals(vitalsHost, table));
+  views.push(mountHotbar(hotbarHost, table));
+  views.push(mountJournal(journalTab.body, table, journalTab));
+  sheet = mountSheet(sheetHost, table, sheetTab);
+  records = mountRecords(recordsHost, table, recordsTab);
+  mountQuickNote(table, records);
+  if (o.role === 'player' && o.lobby !== false) lobby = mountLobby(table);
+  // the views painted at once: place the bottom panel for what it holds now
+  shell.relayout();
+
+  const staleHost = document.createElement('div');
+  document.body.appendChild(staleHost);
+  views.push(mountView(staleHost, store, ['phase'], () => staleLayer(store)));
+
+  if (o.role === 'player') watchOwnership(store, o.toast, () => own > 0);
+  return table;
+}
+
+/**
+ * A player hears when the GM gives them a character or takes one away. Deltas only: a snapshot replaces what this
+ * screen knew without telling a story, and the viewer's own claims, releases and renames are no news to them.
+ */
+function watchOwnership(store: TableStore, toast: (text: string) => void, busy: () => boolean): void {
+  const ownedNow = () => new Set(store.myChars().map((c) => c.id));
+  let owned = ownedNow();
+  store.on(['chars', 'phase'], (c) => {
+    const next = ownedNow();
+    if (c.topic === 'chars' && c.ids && store.phase() === 'ready' && !busy()) {
+      for (const id of c.ids) {
+        const char = store.char(id);
+        // a character that is gone is told by its open sheet, not here
+        if (!char) continue;
+        if (next.has(id) && !owned.has(id)) toast(`Персонаж «${char.name}» теперь ваш`);
+        // the GM's hand-over and this player's rename on another screen look the same here: name the new owner only
+        else if (!next.has(id) && owned.has(id)) {
+          toast(char.owner ? `Персонаж «${char.name}» теперь у игрока «${char.owner}»` : `Персонаж «${char.name}» больше не ваш`);
+        }
+      }
+    }
+    owned = next;
+  });
+}

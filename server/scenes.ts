@@ -1,0 +1,504 @@
+// The scenes of the campaign for the GM's console section «Сцены» (server.mjs answers /gm/api/scenes* with it): the
+// list, the choice of the listed ones, the move of the table to another scene, a new 2D scene out of a picture, and the
+// settings of the 2D scene on the table. A scene is a folder of `scenes/`; the files written here are the ones a person
+// may write by hand (docs/guide/scene-files.md).
+
+import { randomBytes } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFile, cp, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { assetKind, isAssetId, isId, slugify } from '../shared/ids.ts';
+import { LIMITS } from '../shared/limits.ts';
+import { heightRefusal, IMAGE_RE, mapHeight, placesOutside, readMap2d } from '../shared/map2d.ts';
+import type { Map2d, MapVersion } from '../shared/map2d.ts';
+import { sniffImage } from '../shared/sniff.ts';
+import { MAP_BYTES, MAP_FILE, mapPicture, readSceneMap } from './map2d.ts';
+import { META_FILE } from './scene-data.ts';
+import type { SceneData } from './scene-data.ts';
+import { replaceGuarded, sha256 } from './store/atomic.ts';
+import type { Backups } from './store/backups.ts';
+
+/** Scenes a campaign may hold before the console makes no more. */
+export const SCENES_MAX = 200;
+/** A request body at most, bytes: the map, its places in Cyrillic and what JSON adds. */
+export const SCENES_BODY_BYTES = 256_000;
+/** A new scene being filled aside; one left by a server that was killed is removed after this long. */
+const ASIDE = '_new-';
+const ASIDE_MS = 3_600_000;
+/** The scenes that come with the table: an update of the project replaces them, so the GM works on copies. */
+export const KIT: ReadonlySet<string> = new Set(['example', 'example-2d']);
+/** What a scene keeps in the campaign beside its folder: figurines, things, the fog drawn by hand, the open doors and what the characters saw, the drawing. */
+const OF_SCENE = ['tables', 'objects', 'masks', 'walls', 'sketches'];
+/** What a new scene starts with: 20 cells of 5 feet across. */
+const NEW_MAP = { width: 30, grid: { step: 1.5, offset: [0, 0] as [number, number], show: true, snap: true } };
+
+export type SceneKind = '2d' | '3d';
+
+export interface SceneAnswer {
+  code: number;
+  body: Record<string, unknown>;
+  /** Run once the answer is on its way. */
+  after?(): void;
+}
+
+export interface ScenesOptions {
+  scenesDir: string;
+  campaignDir: string;
+  /** Same volume as `scenesDir`, for files on their way into it. */
+  tmpDir: string;
+  backups: Backups;
+  /** The scene on the table. */
+  current: string;
+  /** Its map, when it is a 2D scene. */
+  data: SceneData | null;
+  /** The folders that are scenes, and the kind of one (tools/config.mjs). */
+  list(): string[];
+  kind(id: string): SceneKind | null;
+  /** Writes what the scene on the table has not written yet: its files are about to be copied. */
+  settle(): void;
+  /** The map on the table is so many times wider and higher now: what stands on it goes along with the picture. */
+  fit(kx: number, kz: number): Promise<void> | void;
+  /** Runs a change of the map's size, the new map read at its end: the table follows it at once, not in parts. */
+  resizing<T>(run: () => Promise<T>): Promise<T>;
+  /** The map on the table was saved. */
+  saved(): void;
+  /** Whether the server can move the table to another scene (tools/run.mjs runs it). */
+  canSwitch: boolean;
+  /** Makes the other scene ready while this one still runs: why it cannot be played, or null. */
+  prepare(to: string): Promise<string | null>;
+  /** Saves this scene and moves the table. */
+  leave(to: string, title: string): void;
+  log(line: string): void;
+}
+
+export interface ScenesApi {
+  /** Null: nothing lives at this address. */
+  handle(method: string | undefined, at: string, body: unknown): Promise<SceneAnswer | null>;
+  title(id: string): string;
+  /** The scenes removed in the console: since when (ms) and where their folders lie. */
+  removed(): Array<{ id: string; title: string; at: number; dir: string }>;
+  /** Throws removed scenes away for good, with their figurines, things, fog and copies of those; answers how many are gone. */
+  purge(ids: readonly string[]): Promise<number>;
+  /** Runs when no change of the scenes' files is under way, and holds the next one back. */
+  inTurn<T>(run: () => Promise<T>): Promise<T>;
+  /** Why nothing of the table may be changed now: it is going to another scene. */
+  leaving(): string | null;
+}
+
+type Obj = Record<string, unknown>;
+const objOf = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
+const refuse = (code: number, error: string, more: Obj = {}): SceneAnswer => ({ code, body: { error, ...more } });
+/** Where the GM reads why the server could not (engine/gm/table/server-log.ts). */
+export const WHY = 'Причина — в «Настройках», «Журнал сервера».';
+const LEAVING = 'Стол переходит на другую сцену.';
+const words = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const pretty = (v: unknown): Buffer => Buffer.from(`${JSON.stringify(v, null, 2)}\n`, 'utf8');
+const plain = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** map.json as a person would write it: a place, a wall to a line. */
+export function printMap(m: Map2d): Buffer {
+  const line = JSON.stringify;
+  const list = (items: readonly unknown[]): string => (items.length === 0 ? '[]' : `[\n${items.map((x) => `    ${line(x)}`).join(',\n')}\n  ]`);
+  return Buffer.from(`{\n  "v": 1,\n  "image": ${line(m.image)},\n  "width": ${line(m.width)},\n  "grid": ${line(m.grid)},\n`
+    + `  "places": ${list(m.places)}${m.walls ? `,\n  "walls": ${list(m.walls)}` : ''}`
+    + `${m.pass ? ',\n  "pass": true' : ''}${m.entry ? `,\n  "entry": ${line(m.entry)}` : ''}\n}\n`, 'utf8');
+}
+
+/** The folder of a new scene out of its title: `scene` when nothing of it is left, `-2`, `-3` when it is taken. */
+export function sceneIdFor(title: string, taken: (id: string) => boolean): string {
+  const slug = slugify(title);
+  const base = isId(slug) ? slug : 'scene';
+  if (!taken(base)) return base;
+  for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+export function openScenes(o: ScenesOptions): ScenesApi {
+  const listFile = path.join(o.campaignDir, 'scenes.json');
+  let switching = false;
+  /** One change of the scenes' files at a time: two tabs of the GM must not write between each other's checks. */
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = queue.then(run, run);
+    queue = next.catch(() => {});
+    return next;
+  };
+  for (const name of existsSync(o.scenesDir) ? readdirSync(o.scenesDir) : []) {
+    if (!name.startsWith(ASIDE)) continue;
+    const dir = path.join(o.scenesDir, name);
+    try {
+      if (Date.now() - statSync(dir).mtimeMs > ASIDE_MS) rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // held by another program: the next start tries again
+    }
+  }
+
+  function metaIn(dir: string): Obj {
+    try {
+      return objOf(JSON.parse(readFileSync(path.join(dir, META_FILE), 'utf8').replace(/^\uFEFF/, '')));
+    } catch {
+      return {};
+    }
+  }
+  const metaOf = (id: string): Obj => metaIn(path.join(o.scenesDir, id));
+  const title = (id: string): string => words(metaOf(id).title, LIMITS.title) || id;
+
+  /** The GM's choice of the scenes listed, `campaign/scenes.json`; null when there is none yet. */
+  function chosen(all: string[]): Set<string> | null {
+    try {
+      const { shown } = objOf(JSON.parse(readFileSync(listFile, 'utf8')));
+      if (Array.isArray(shown)) return new Set(shown.filter((x): x is string => all.includes(x)));
+    } catch {
+      /* no choice yet */
+    }
+    return null;
+  }
+  const shownOf = (all: string[]): Set<string> => chosen(all) ?? new Set(all.filter((id) => existsSync(path.join(o.scenesDir, id, META_FILE))));
+  async function writeShown(shown: Set<string>): Promise<void> {
+    const old = await readFile(listFile).catch(() => null);
+    const w = await replaceGuarded(listFile, pretty({ shown: [...shown].sort() }), old ? sha256(old) : null, { tmpDir: o.tmpDir });
+    if (w.state !== 'written') throw new Error(`campaign/scenes.json: ${w.state === 'busy' ? w.error : 'файл изменился в эту же минуту'}`);
+  }
+
+  /** A picture the GM has uploaded: its bytes read from campaign/assets/ and the name it takes beside map.json. */
+  async function pictureOf(asset: unknown): Promise<{ from: string; name: string; w: number; h: number } | null> {
+    if (!isAssetId(asset) || assetKind(asset) !== 'image') return null;
+    const from = path.join(o.campaignDir, 'assets', asset);
+    try {
+      const info = sniffImage(await readFile(from), LIMITS.imageSide.gm);
+      return info.ok ? { from, name: `map-${asset.slice(0, 8)}.${info.value.ext}`, w: info.value.w, h: info.value.h } : null;
+    } catch {
+      return null;
+    }
+  }
+  const NO_PICTURE = 'Картинка не найдена. Загрузите её ещё раз.';
+
+  const removedDir = path.join(o.campaignDir, 'backups', 'scenes-removed');
+  const ofScene = (kind: string, id: string): string => path.join(o.campaignDir, kind, `${id}.json`);
+  /** A folder's name nobody has: nor a removed scene, nor files in the campaign that would put their figurines on the new map. */
+  const freeId = (name: string): string => sceneIdFor(name, (x) => existsSync(path.join(o.scenesDir, x))
+    || existsSync(path.join(removedDir, x)) || OF_SCENE.some((kind) => existsSync(ofScene(kind, x))));
+
+  /** A folder moved; an antivirus looks into a new one for a moment. */
+  async function moveFolder(from: string, to: string): Promise<void> {
+    for (let n = 0; ; n++) {
+      try {
+        return await rename(from, to);
+      } catch (e) {
+        if (n >= 5) throw e;
+        await sleep(60 * 2 ** n);
+      }
+    }
+  }
+  /** The scene is there already: a list that cannot be written is told beside the success, never instead of it. */
+  async function listed(id: string): Promise<{ note?: string }> {
+    try {
+      const choice = chosen(o.list());
+      if (choice) await writeShown(choice.add(id));
+      return {};
+    } catch (e) {
+      o.log(`Список сцен не записан: ${plain(e)}`);
+      return { note: 'В короткий список она не попала: поставьте галочку «Настроить список» и нажмите «Показать».' };
+    }
+  }
+
+  async function copy(body: Obj): Promise<SceneAnswer> {
+    const from = body.id;
+    if (typeof from !== 'string' || !o.list().includes(from)) return refuse(400, 'Нет такой сцены.');
+    if (o.kind(from) !== '2d') return refuse(400, 'Скопировать можно только плоскую сцену: объёмная собирается из кода.');
+    const name = words(body.title, LIMITS.title);
+    if (!name) return refuse(400, 'Дайте сцене название.');
+    if (o.list().length >= SCENES_MAX) return refuse(409, `Сцен уже слишком много (${SCENES_MAX}).`);
+    const aside = path.join(o.scenesDir, `${ASIDE}${randomBytes(6).toString('hex')}`);
+    const id = freeId(name);
+    const made: string[] = [];
+    try {
+      await cp(path.join(o.scenesDir, from), aside, { recursive: true });
+      await writeFile(path.join(aside, META_FILE), pretty({ ...metaOf(from), title: name }));
+      const read = await readSceneMap(aside);
+      if (!read.ok) return refuse(400, `Эта сцена не открывается: ${read.issues[0]?.msg ?? 'карта не читается'}.`);
+      if (body.table === true) {
+        if (from === o.current) o.settle();
+        for (const kind of OF_SCENE) {
+          // the copy starts unexplored, its doors closed
+          if (kind === 'walls') continue;
+          const was = await readFile(ofScene(kind, from), 'utf8').catch(() => null);
+          if (was === null) continue;
+          await writeFile(ofScene(kind, id), pretty({ ...objOf(JSON.parse(was)), scene: id }), { flag: 'wx' });
+          made.push(ofScene(kind, id));
+        }
+      }
+      await moveFolder(aside, path.join(o.scenesDir, id));
+      o.log(`Копия сцены «${title(from)}»: scenes/${id}`);
+      return { code: 200, body: { ok: true, id, title: name, ...await listed(id) } };
+    } catch (e) {
+      if (!existsSync(path.join(o.scenesDir, id))) await Promise.all(made.map((f) => rm(f, { force: true }).catch(() => {})));
+      o.log(`Копия сцены «${title(from)}» не сделана: ${plain(e)}`);
+      return refuse(500, `Копия не сделана: файлы не записались. ${WHY}`);
+    } finally {
+      await rm(aside, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  /** The folder goes to the backups; its figurines and things stay in the campaign and wait for it to come back. */
+  async function remove(id: unknown): Promise<SceneAnswer> {
+    if (typeof id !== 'string' || !o.list().includes(id)) return refuse(400, 'Нет такой сцены.');
+    if (id === o.current) return refuse(409, 'Эта сцена на столе. Сначала перейдите на другую.');
+    if (KIT.has(id)) return refuse(400, 'Это сцена-пример: её можно только скрыть.');
+    if (o.kind(id) !== '2d') return refuse(400, 'Объёмная сцена собирается из кода: её папку уберите сами.');
+    if (existsSync(path.join(removedDir, id))) return refuse(409, `Среди удалённых уже есть папка ${id}. Верните ту сцену или переименуйте папку этой.`);
+    const name = title(id);
+    try {
+      await mkdir(removedDir, { recursive: true });
+      await moveFolder(path.join(o.scenesDir, id), path.join(removedDir, id));
+      // the folder's own time says since when it lies here
+      const now = new Date();
+      await utimes(path.join(removedDir, id), now, now).catch(() => {});
+    } catch (e) {
+      o.log(`Сцена «${name}» не удалена: ${plain(e)}`);
+      return refuse(500, 'Сцена не удалена: её файлы заняты другой программой. Попробуйте ещё раз.');
+    }
+    o.log(`Сцена «${name}» удалена: campaign/backups/scenes-removed/${id}`);
+    return { code: 200, body: { ok: true } };
+  }
+
+  async function restore(id: unknown): Promise<SceneAnswer> {
+    if (!isId(id) || !existsSync(path.join(removedDir, id))) return refuse(400, 'Этой сцены нет среди удалённых.');
+    if (existsSync(path.join(o.scenesDir, id))) return refuse(409, `Папка scenes/${id} уже занята.`);
+    try {
+      await moveFolder(path.join(removedDir, id), path.join(o.scenesDir, id));
+    } catch (e) {
+      o.log(`Сцена ${id} не возвращена: ${plain(e)}`);
+      return refuse(500, 'Сцена не возвращена: её файлы заняты другой программой. Попробуйте ещё раз.');
+    }
+    return { code: 200, body: { ok: true, ...await listed(id) } };
+  }
+  const removed = (): ReturnType<ScenesApi['removed']> => (existsSync(removedDir) ? readdirSync(removedDir) : []).filter((id) => isId(id)).flatMap((id) => {
+    const dir = path.join(removedDir, id);
+    const st = statSync(dir, { throwIfNoEntry: false });
+    // the later of the two: a folder removed before its time was set still has the day of the last edit there
+    return st?.isDirectory() ? [{ id, title: words(metaIn(dir).title, LIMITS.title) || id, at: Math.max(st.mtimeMs, st.ctimeMs), dir }] : [];
+  });
+
+  async function purge(ids: readonly string[]): Promise<number> {
+    let gone = 0;
+    for (const { id, title: name, dir } of removed().filter((s) => ids.includes(s.id))) {
+      try {
+        await rm(dir, { recursive: true });
+        // a folder of the same name put back by hand owns these files now
+        if (!existsSync(path.join(o.scenesDir, id))) {
+          await Promise.all(OF_SCENE.map((kind) => rm(ofScene(kind, id), { force: true })));
+          await Promise.all([...OF_SCENE, 'scenes'].map((kind) => rm(path.join(o.campaignDir, 'backups', kind, id), { recursive: true, force: true })));
+        }
+        gone++;
+        o.log(`Удалённая сцена «${name}» убрана насовсем`);
+      } catch (e) {
+        o.log(`Удалённая сцена «${name}» убрана не вся: ${plain(e)}`);
+      }
+    }
+    return gone;
+  }
+
+  async function create(body: Obj): Promise<SceneAnswer> {
+    const name = words(body.title, LIMITS.title);
+    if (!name) return refuse(400, 'Дайте сцене название.');
+    if (o.list().length >= SCENES_MAX) return refuse(409, `Сцен уже слишком много (${SCENES_MAX}).`);
+    const pic = await pictureOf(body.asset);
+    if (!pic) return refuse(400, NO_PICTURE);
+    // the size and the walls out of a map file, checked like any other map
+    const given: Obj = typeof body.map === 'object' && body.map !== null ? body.map as Obj : {};
+    const read = readMap2d({ v: 1, image: pic.name, ...NEW_MAP, ...(given.width === undefined ? {} : { width: given.width }), ...(given.walls === undefined ? {} : { walls: given.walls }) });
+    if (!read.ok) return refuse(400, sentence(read.issues[0]?.msg ?? 'карта не читается'));
+    if (heightRefusal(read.value.width, mapHeight(read.value.width, pic.w, pic.h))) return refuse(400, 'Картинка слишком узкая и высокая для карты.');
+    // the folder is filled aside and moved in whole, so nobody meets a scene without its picture
+    const aside = path.join(o.scenesDir, `${ASIDE}${randomBytes(6).toString('hex')}`);
+    try {
+      await mkdir(aside, { recursive: true });
+      await copyFile(pic.from, path.join(aside, pic.name));
+      await writeFile(path.join(aside, META_FILE), pretty({ title: name }));
+      await writeFile(path.join(aside, MAP_FILE), printMap(read.value));
+      const made = await readSceneMap(aside);
+      if (!made.ok) throw new Error(made.issues[0]?.msg ?? 'карта не читается');
+      const id = freeId(name);
+      await moveFolder(aside, path.join(o.scenesDir, id));
+      o.log(`Новая сцена «${name}»: scenes/${id}`);
+      return { code: 200, body: { ok: true, id, title: name, ...await listed(id) } };
+    } catch (e) {
+      await rm(aside, { recursive: true, force: true }).catch(() => {});
+      o.log(`Сцена «${name}» не создана: ${plain(e)}`);
+      return refuse(500, `Сцена не создана: файлы не записались. ${WHY}`);
+    }
+  }
+
+  /** A file of the scene replaced as the store does it: the old bytes to backups (when `kept`), the new ones whole or not at all. */
+  async function replace(id: string, file: string, bytes: Buffer, kept?: 'map' | 'meta'): Promise<string | null> {
+    const target = path.join(o.scenesDir, id, file);
+    const old = await readFile(target).catch(() => null);
+    if (old?.equals(bytes)) return null;
+    const w = await replaceGuarded(target, bytes, old ? sha256(old) : null, {
+      tmpDir: o.tmpDir,
+      onBefore: async (was) => { if (was && kept) await o.backups.keep('scenes', id, was, kept); },
+    });
+    if (w.state === 'written') return null;
+    return w.state === 'busy' ? w.error : 'файл изменился в эту же минуту';
+  }
+
+  async function save(body: Obj): Promise<SceneAnswer> {
+    const id = o.current;
+    const now = await o.data?.read() ?? null;
+    if (body.id !== id || o.data === null || now === null) return refuse(400, 'Настроить можно только 2D-сцену, которая сейчас на столе.');
+    if (body.base !== now.rev) return refuse(409, 'Карту уже изменили в другой вкладке.', { rev: now.rev });
+    // its earlier versions are kept under the folder's name
+    if (!isId(id)) return refuse(400, `Папка сцены называется «${id}». Чтобы менять карту в браузере, назовите её латинскими строчными буквами, цифрами и дефисом.`);
+    const name = words(body.title, LIMITS.title);
+    if (!name) return refuse(400, 'Дайте сцене название.');
+    const under = words(body.subtitle, LIMITS.title);
+    let pic: Awaited<ReturnType<typeof pictureOf>> = null;
+    if (body.asset !== undefined) {
+      pic = await pictureOf(body.asset);
+      if (!pic) return refuse(400, NO_PICTURE);
+    }
+    // a picture the map had before lies in the scene's folder still
+    let before: { image: string; w: number; h: number } | null = null;
+    if (!pic && typeof body.image === 'string' && body.image !== now.map.image) {
+      const was = IMAGE_RE.test(body.image) ? await mapPicture(path.join(o.scenesDir, id), body.image) : null;
+      if (!was?.ok) return refuse(400, 'Прежней картинки больше нет в папке сцены.');
+      before = { image: body.image, w: was.w, h: was.h };
+    }
+    const { w, h } = pic ?? before ?? now.picture;
+    const read = readMap2d({ v: 1, image: pic?.name ?? before?.image ?? now.map.image, width: body.width, grid: body.grid, places: body.places, walls: body.walls, pass: body.pass, entry: body.entry });
+    if (!read.ok) return refuse(400, sentence(read.issues[0]?.msg ?? 'карта не читается'));
+    const height = mapHeight(read.value.width, w, h);
+    const tall = heightRefusal(read.value.width, height);
+    if (tall) return refuse(400, sentence(tall));
+    const outside = placesOutside(read.value, height)[0];
+    if (outside?.path === '/entry') return refuse(400, 'Точка входа за краем карты.');
+    if (outside) {
+      const at = Number(outside.path.split('/')[2]);
+      return refuse(400, `Место «${read.value.places[at]?.name}» за краем карты.`);
+    }
+    const map = printMap(read.value);
+    if (map.length > MAP_BYTES) return refuse(400, 'Описания мест слишком длинные: сократите их.');
+    const { subtitle: _, ...kept } = metaOf(id);
+    const meta = { ...kept, title: name, ...(under ? { subtitle: under } : {}) };
+    const write = async (): Promise<string | null> => (pic ? await replace(id, pic.name, await readFile(pic.from)) : null) ?? await replace(id, MAP_FILE, map, 'map');
+    try {
+      const problem = body.carry !== true ? await write() : await o.resizing(async () => {
+        const failed = await write();
+        if (failed !== null) return failed;
+        await o.fit(read.value.width / now.size.w, height / now.size.h);
+        await o.data?.read(true);
+        return null;
+      });
+      if (problem) return refuse(500, `Карта не сохранилась: ${problem}. Попробуйте ещё раз.`);
+      const second = await replace(id, META_FILE, pretty(meta), 'meta');
+      if (second) return refuse(500, `Карта сохранилась, а название и подпись нет: ${second}. Попробуйте ещё раз.`, { rev: (await o.data.read(true))?.rev });
+    } catch (e) {
+      o.log(`Карта сцены «${id}» не сохранилась: ${plain(e)}`);
+      return refuse(500, `Карта не сохранилась. ${WHY}`);
+    }
+    const after = await o.data.read(true);
+    o.saved();
+    return { code: 200, body: { ok: true, rev: after?.rev } };
+  }
+
+  /** What the map on the table was before its saves, newest first, each once; one whose picture is gone is left out. */
+  async function versions(): Promise<SceneAnswer> {
+    const now = await o.data?.read() ?? null;
+    if (now === null) return refuse(400, 'Прежние версии есть только у 2D-сцены.');
+    const sizes = new Map<string, Awaited<ReturnType<typeof mapPicture>>>();
+    const seen = new Set([JSON.stringify(now.map)]);
+    const list: MapVersion[] = [];
+    for (const { at, bytes } of await o.backups.copies('scenes', o.current, 'map')) {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+      } catch {
+        continue;
+      }
+      const read = readMap2d(raw);
+      if (!read.ok || seen.has(JSON.stringify(read.value))) continue;
+      seen.add(JSON.stringify(read.value));
+      const { image } = read.value;
+      const size = sizes.get(image) ?? await mapPicture(path.join(o.scenesDir, o.current), image);
+      sizes.set(image, size);
+      if (size.ok) list.push({ at, map: read.value, picture: { w: size.w, h: size.h } });
+    }
+    return { code: 200, body: { versions: list } };
+  }
+
+  async function move(to: unknown): Promise<SceneAnswer> {
+    if (!o.canSwitch) return refuse(409, 'Сервер запущен без переключения сцен');
+    if (typeof to !== 'string' || !o.list().includes(to)) return refuse(400, 'Нет такой сцены');
+    if (to === o.current) return { code: 200, body: { ok: true } };
+    if (switching) return refuse(409, 'Переход уже идёт');
+    switching = true;
+    // what is being written is finished first; nothing new begins
+    await queue;
+    // the other scene is checked and built while this one still runs: one that fails leaves the table here
+    let problem: string | null = null;
+    try {
+      if (o.kind(to) === '2d') {
+        const read = await readSceneMap(path.join(o.scenesDir, to));
+        if (!read.ok) problem = read.issues[0]?.msg ?? 'карта не читается';
+      }
+      problem ??= await o.prepare(to);
+    } catch (e) {
+      // the channel to tools/run.mjs is gone: no build can be asked for
+      problem = plain(e) || 'ошибка сборки';
+    }
+    if (problem !== null) {
+      switching = false;
+      o.log(`Сцена «${to}» не открывается, стол остаётся на «${o.current}».`);
+      // without the colour codes Vite writes for a terminal
+      const short = problem.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').replace(/\s+/g, ' ').trim();
+      return refuse(409, `Сцена «${title(to)}» не собирается, стол остался здесь: ${short.length > 400 ? `${short.slice(0, 400)}…` : short}`);
+    }
+    return { code: 200, body: { ok: true }, after: () => o.leave(to, title(to)) };
+  }
+
+  return {
+    title,
+    removed,
+    purge: (ids) => inTurn(() => purge(ids)),
+    inTurn,
+    leaving: () => (switching ? LEAVING : null),
+    async handle(method, at, body) {
+      const b = objOf(body);
+      if (method === 'GET' && at === '/gm/api/scenes') {
+        const all = o.list();
+        const shown = shownOf(all);
+        const scenes = all.map((id) => ({ id, title: title(id), shown: shown.has(id), kind: o.kind(id), kit: KIT.has(id) }));
+        return { code: 200, body: { current: o.current, canSwitch: o.canSwitch, scenes, removed: removed().map((s) => ({ id: s.id, title: s.title })) } };
+      }
+      if (method === 'GET' && at === '/gm/api/scenes/versions') return versions();
+      if (method !== 'POST') return null;
+      if (switching && at !== '/gm/api/scenes/switch') return refuse(409, LEAVING);
+      switch (at) {
+        case '/gm/api/scenes/shown': return inTurn(async () => {
+          const all = o.list();
+          if (typeof b.id !== 'string' || !all.includes(b.id)) return refuse(400, 'Нет такой сцены');
+          const shown = shownOf(all);
+          if (b.shown) shown.add(b.id);
+          else shown.delete(b.id);
+          try {
+            await writeShown(shown);
+          } catch (e) {
+            o.log(`Список сцен не записан: ${plain(e)}`);
+            return refuse(500, 'Список не сохранился. Попробуйте ещё раз.');
+          }
+          return { code: 200, body: { ok: true } };
+        });
+        case '/gm/api/scenes/switch': return move(b.to);
+        case '/gm/api/scenes/new': return inTurn(() => create(b));
+        case '/gm/api/scenes/copy': return inTurn(() => copy(b));
+        case '/gm/api/scenes/remove': return inTurn(() => remove(b.id));
+        case '/gm/api/scenes/restore': return inTurn(() => restore(b.id));
+        case '/gm/api/scenes/map': return inTurn(() => save(b));
+        default: return null;
+      }
+    },
+  };
+}
+
+const sentence = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?…]$/.test(s) ? '' : '.'}`;

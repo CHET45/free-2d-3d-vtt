@@ -1,0 +1,314 @@
+// The figurine layer of a page, tied to its table: the only file of the layer that knows the table, its store and
+// the app. Public code: nothing in it is the GM's alone.
+
+import './tokens.css';
+import * as THREE from 'three';
+import type { AppContext } from '../../app.ts';
+import type { KeyPress } from '../../input-core.ts';
+import type { Look } from '../../../shared/figure.ts';
+import { assetUrl } from '../../../shared/ids.ts';
+import { LIMITS } from '../../../shared/limits.ts';
+import type { AssetId, Id, Vec3 } from '../../../shared/model.ts';
+import type { VisualEnv } from '../figure/types.ts';
+import { mountLookEditor } from '../look-editor.ts';
+import type { LookEditorOptions } from '../table.ts';
+import type { Table3D as Table } from '../stage3d.ts';
+import { installTokenDebug } from './debug.ts';
+import { toDisplay } from './display.ts';
+import { createTokenManager } from './manager.ts';
+import { rightClick, wrapAngle } from './math.ts';
+import type { TokenDisplay, TokenHost, TokenManager } from './types.ts';
+
+export interface TokenLayer {
+  readonly manager: TokenManager;
+  /** The table's visual environment, for callers that build visuals of their own. */
+  readonly env: VisualEnv;
+  /** Asked for every spot a figurine in hand is put on: where it stands, where the pointer wants it; the answer is where it goes. null: no barrier. */
+  setBarrier(fn: ((id: Id, from: THREE.Vector3, to: THREE.Vector3, how: 'drag' | 'carry') => THREE.Vector3) | null): void;
+  /** Where an object is this frame, for the acts of rigs that aim at one; the objects layer sets it. */
+  setObjectPoint(fn: ((id: Id) => Vec3 | null) | null): void;
+  /** The names of the scene's rigs in the GM's look editor (the GM page sets them from gm.ts); null: the id. */
+  setRigNames(fn: ((rig: string) => string | null) | null): void;
+  /** Called with every final spot this page puts a figurine on (a drag, a carry, a turn in place); returns the removal. */
+  onDrop(fn: (id: Id, p: Vec3) => void): () => void;
+  dispose(): void;
+}
+
+type Barrier = Parameters<TokenLayer['setBarrier']>[0];
+
+/** The tool mode of the pointer's carry: a figurine taken by a tap and put down by a second one. */
+const CARRY_MODE = 'move-token';
+
+const NOT_NOW = 'Сейчас фигурку двигать нельзя';
+/** One press of Q or E turns the selected figurine by this much; Q turns it to its left. */
+const TURN_STEP = Math.PI / 4;
+const layers = new WeakMap<AppContext, TokenLayer>();
+
+/** The layer of this app, or null before attachTokens. */
+export function tokenLayer(ctx: AppContext): TokenLayer | null {
+  return layers.get(ctx) ?? null;
+}
+
+/** The slice of the app the manager needs. */
+export function tokenHostFromApp(ctx: AppContext, url: (id: AssetId) => string): TokenHost {
+  const { renderer, rig } = ctx;
+  return {
+    scene: ctx.scene,
+    camera: rig.camera,
+    canvas: renderer.domElement,
+    labelLayer: ctx.ui.labelLayer,
+    lighting: ctx.def.lighting ?? 'day',
+    device: ctx.device,
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+    assetUrl: url,
+    warm: (object) => renderer.compileAsync(object, rig.camera, ctx.scene),
+    pickGround: (x, y) => ctx.pickGround(x, y),
+    groundBelow: (p, reach) => ctx.groundBelow(p, reach),
+    shownAt: (y) => ctx.shownAt(y),
+    flags: () => ({ quality: ctx.state.quality, labels: ctx.state.labels && ctx.state.cutaway, decor: ctx.state.motion }),
+    enterMode: (mode) => ctx.input.enter(mode),
+    leaveMode: (id) => ctx.input.leave(id),
+    hint: (text) => ctx.ui.flashHint(text),
+    // figurines and rigs cast into the moving shadow map only
+    markDirty: () => ctx.markShadows(),
+  };
+}
+
+/**
+ * Called once per page, before attachAbilities: its frame hooks must come first, because the layer opens the pose
+ * frame that the effects then write into. Registers the input layer, the frame hooks, Escape, Q and E, and fills
+ * `slots.placeGhost` and `slots.lookEditor`.
+ */
+export function attachTokens(table: Table): TokenLayer {
+  const { ctx, store } = table;
+  if (layers.has(ctx)) throw new Error('The token layer of this page is attached already');
+  /** Figurines of this screen alone (the debug crowd); a snapshot keeps them. */
+  const extras = new Map<Id, TokenDisplay>();
+  /** Files of this screen alone (the debug crowd's model), by asset id. */
+  const files = new Map<AssetId, string>();
+  let live = true;
+  let barrier: Barrier = null;
+  let objectPoint: ((id: Id) => Vec3 | null) | null = null;
+  let rigNames: ((rig: string) => string | null) | null = null;
+  const drops = new Set<(id: Id, p: Vec3) => void>();
+
+  // `up` absent: a turn in place, which keeps the surface
+  const onMove = (id: Id, p: Vec3, ry: number, final: boolean, up?: Vec3): void => {
+    if (!final) return store.moveToken(id, p, ry, up);
+    store.drop(id, p, ry, up);
+    for (const fn of [...drops]) fn(id, p);
+  };
+
+  const host = tokenHostFromApp(ctx, (id) => files.get(id) ?? (table.assetUrl ?? assetUrl)(id));
+  // paths play on the one server clock of the page
+  host.now = () => table.clock.now();
+  // the rigs of the scene (`@scene/rig/index.ts`, handed to the app by the page)
+  const rigs = ctx.def.rigs?.rigs;
+  host.rig = (id) => (rigs !== undefined && Object.hasOwn(rigs, id) ? rigs[id] : null);
+  host.objectPoint = (id) => objectPoint?.(id) ?? null;
+  const pickGround = host.pickGround;
+  // the pointer takes every spot of a figurine in hand from here, drag and carry alike, so the floor it sees ends at a barrier
+  host.pickGround = (x, y) => {
+    const spot = pickGround(x, y);
+    const id = spot && barrier ? manager.inHand() : null;
+    const hand = id === null ? null : manager.handle(id);
+    if (!spot || !barrier || id === null || !hand) return spot;
+    return barrier(id, hand.feet(new THREE.Vector3(), false), spot, ctx.input.mode() === CARRY_MODE ? 'carry' : 'drag');
+  };
+
+  const manager = createTokenManager(host, {
+    plateMode: table.role === 'gm' ? 'all' : 'auto',
+    onSelect: (id) => store.select(id),
+    onGrab: (id) => store.hold(id),
+    onMove,
+    onRelease: (id) => store.release(id),
+    onProblem: (id, text) => {
+      // a heavy scene is for the GM to deal with
+      if (id !== null || table.role === 'gm') table.toast(text);
+    },
+  });
+
+
+  const display = (id: Id): TokenDisplay | null => {
+    const token = store.token(id);
+    if (!token) return null;
+    const card = store.charOf(id);
+    const hp = store.hpOf({ char: token.char, token: id });
+    // a player sees the sheet of a character only when it is theirs; the GM sees another level, so nothing is the GM's own
+    const mine = card?.view === 'sheet';
+    const canMove = store.canAct(id);
+    return toDisplay({
+      token: {
+        id, char: token.char, p: token.p, ry: token.ry, up: token.up, path: token.path, label: token.label, hidden: token.hidden,
+        states: token.states, act: token.act, summon: token.summon,
+      },
+      card: card && { kind: card.kind, name: card.name, subtitle: card.subtitle, portrait: card.portrait, look: card.look },
+      hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
+      mine,
+      canMove,
+      blocked: mine && !canMove ? NOT_NOW : null,
+    });
+  };
+
+  const syncAll = (): void => {
+    const list: TokenDisplay[] = [];
+    for (const t of store.tokens()) {
+      const d = display(t.id);
+      if (d) list.push(d);
+    }
+    list.push(...extras.values());
+    manager.sync(list);
+  };
+
+  const refresh = (id: Id): void => {
+    const d = display(id);
+    if (d) manager.upsert(d);
+    else manager.remove(id);
+  };
+
+  // reported as the final move of a grab that did not move it
+  const turn = (by: number) => (k: KeyPress): boolean => {
+    const id = manager.selected();
+    const token = id === null ? undefined : store.token(id);
+    if (id === null || !token || k.repeat || manager.inHand() !== null || manager.handle(id)?.visible !== true) return false;
+    if (!store.canAct(id)) {
+      const why = display(id)?.blocked ?? null;
+      if (why !== null) ctx.ui.flashHint(why);
+      return why !== null;
+    }
+    onMove(id, [token.p[0], token.p[1], token.p[2]], wrapAngle(token.ry + by), true);
+    return true;
+  };
+
+  let phase = store.phase();
+  const canvas = ctx.renderer.domElement;
+  const pointerLeft = (): void => manager.pointerLeft();
+  canvas.addEventListener('pointerleave', pointerLeft, { passive: true });
+  // A right click on a figurine opens its menu («Записать», engine/table/ui/records.ts) on the release, on every system
+  // (macOS and Linux fire contextmenu on the press, Windows on the release); a right drag stays the camera's pan
+  let rightDown: { x: number; y: number } | null = null;
+  const pressed = (e: PointerEvent): void => {
+    rightDown = e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
+  };
+  const released = (e: PointerEvent): void => {
+    if (e.button !== 2) return;
+    const down = rightDown;
+    rightDown = null;
+    if (!rightClick(down, { x: e.clientX, y: e.clientY }) || ctx.input.mode() !== null || manager.inHand() !== null) return;
+    const id = manager.pick(e.clientX, e.clientY, (h) => h.visible);
+    if (id === null || !store.token(id)) return;
+    table.records.figurineMenu(id, e.clientX, e.clientY);
+  };
+  // the browser's own menu never opens over the scene (the camera controls refuse it too)
+  const noMenu = (e: MouseEvent): void => e.preventDefault();
+  canvas.addEventListener('pointerdown', pressed, { capture: true, passive: true });
+  canvas.addEventListener('pointerup', released);
+  canvas.addEventListener('contextmenu', noMenu);
+
+  const offs: Array<() => void> = [
+    () => canvas.removeEventListener('pointerleave', pointerLeft),
+    () => canvas.removeEventListener('pointerdown', pressed, { capture: true }),
+    () => canvas.removeEventListener('pointerup', released),
+    () => canvas.removeEventListener('contextmenu', noMenu),
+    ctx.input.layer(manager.layer, 100),
+    ctx.input.bindKey('Escape', () => manager.cancelDrag(), 30),
+    ctx.input.bindKey('Escape', () => manager.clearSelection(), 10),
+    ctx.input.bindKey('KeyQ', turn(TURN_STEP)),
+    ctx.input.bindKey('KeyE', turn(-TURN_STEP)),
+    // a tool mode takes the hover from the layers: the ring under the pointer would stay behind
+    ctx.input.onMode((id) => {
+      if (id !== null) manager.pointerLeft();
+    }),
+    ctx.addFrame({ tick: (dt) => manager.step(dt), place: (w, h) => manager.place(w, h), shadows: () => manager.castsLast() }),
+    store.on('tokens', (c) => {
+      if (c.ids) c.ids.forEach(refresh);
+      else syncAll();
+    }),
+    store.on('chars', (c) => {
+      if (!c.ids) return syncAll();
+      for (const charId of c.ids) for (const t of store.tokensOf(charId)) refresh(t.id);
+    }),
+    store.on('settings', syncAll),
+    // every display, not only the active entry's: a figurine that stays held still changes its reason, which no
+    // `tokens` change reports because its canAct did not flip
+    store.on('turn', syncAll),
+    store.on('phase', () => {
+      const before = phase;
+      phase = store.phase();
+      syncAll();
+      if (phase === 'ready' && before !== 'ready') manager.retryFailed();
+    }),
+    store.on('moves', (c) => {
+      if (!c.ids) return syncAll();
+      for (const id of c.ids) {
+        const t = store.token(id);
+        if (t) manager.move(id, t.p, t.ry, { snap: c.snap === true, up: t.up, path: t.path });
+      }
+    }),
+    store.on('selection', () => manager.setSelected(store.selection())),
+  ];
+
+  // the app keeps its switch listeners for its whole life
+  ctx.onToggle((id, value) => {
+    if (!live) return;
+    if (id.startsWith('level:')) manager.refreshVisibility();
+    else if (id === 'quality') manager.setQuality(value);
+    else if (id === 'labels' || id === 'cutaway') ctx.markDirty();
+  });
+
+  const placeGhost = (look: Look) => manager.ghost(look);
+  table.slots.placeGhost = placeGhost;
+  const gm = table.role === 'gm';
+  const scaleRange = gm ? LIMITS.scale : LIMITS.scalePlayer;
+  // a rig is the GM's to give: the scene makes it, and its acts and states are the GM's buttons
+  const rigIds = gm && rigs !== undefined ? Object.keys(rigs) : [];
+  const rigChoices = () => rigIds.map((id) => ({ id, label: rigNames?.(id) ?? id }));
+  const lookEditor = (host: HTMLElement, o: LookEditorOptions) =>
+    mountLookEditor(host, { ...o, env: manager.env, scaleRange, ...(rigIds.length > 0 ? { rigs: rigChoices() } : {}) });
+  table.slots.lookEditor = lookEditor;
+
+  const layer: TokenLayer = {
+    manager,
+    env: manager.env,
+    setBarrier(fn) {
+      barrier = live ? fn : null;
+    },
+    setObjectPoint(fn) {
+      objectPoint = live ? fn : null;
+    },
+    setRigNames(fn) {
+      rigNames = live ? fn : null;
+    },
+    onDrop(fn) {
+      drops.add(fn);
+      return () => drops.delete(fn);
+    },
+    dispose() {
+      if (!live) return;
+      live = false;
+      barrier = null;
+      objectPoint = null;
+      drops.clear();
+      for (const off of offs.splice(0).reverse()) off();
+      layers.delete(ctx);
+      manager.dispose();
+      let emptied = false;
+      if (table.slots.placeGhost === placeGhost) {
+        delete table.slots.placeGhost;
+        emptied = true;
+      }
+      if (table.slots.lookEditor === lookEditor) {
+        delete table.slots.lookEditor;
+        emptied = true;
+      }
+      if (emptied) table.refresh();
+    },
+  };
+  layers.set(ctx, layer);
+
+  manager.setSelected(store.selection());
+  syncAll();
+  if (new URLSearchParams(location.search).has('debug')) offs.push(installTokenDebug({ ctx, layer, extras, files, store, now: () => table.clock.now() }));
+  table.refresh();
+  return layer;
+}

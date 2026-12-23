@@ -1,0 +1,142 @@
+/* The GM's tab «Объекты» and his block in the object card. GM bundle only; every rule under `.og-`. */
+
+.og-head, .og-sections, .og-scene, .og-library, .og-rows, .og-casts { display: flex; flex-direction: column; gap: 6px; }
+.og-scene[hidden], .og-library[hidden] { display: none; }
+.og-headrow { display: flex; align-items: center; gap: 4px; }
+.og-headrow .og-undo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border: 1px solid var(--line); }
+.og-headrow .og-redo { flex: none; border: 1px solid var(--line); }
+.og-headrow .btn:disabled { opacity: 0.45; cursor: default; }
+.og-menu { margin-top: 2px; }
+.og-menu-group { padding: 4px 8px 0; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+.og-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.og-dialog-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.og-choice { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.og-choice input { margin: 3px 0 0; accent-color: var(--accent); }
+.og-choice > span { display: flex; flex-direction: column; gap: 2px; }
+.og-dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.og-dialog-actions .btn { border: 1px solid var(--line); }
+
+.og-search { display: flex; align-items: center; gap: 6px; }
+.og-search .inp { flex: 1; }
+.og-count { flex: none; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+.og-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.og-group-head::before { content: '▸'; font-size: 10px; color: var(--muted); }
+.og-group-head[aria-expanded='true']::before { content: '▾'; }
+.og-group-n { font-size: 11px; color: var(--muted); }
+.og-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+
+.og-row { display: flex; flex-direction: column; gap: 3px; padding: 3px 4px; border: 1px solid transparent; border-radius: 7px; }
+.og-row:hover { background: rgba(255, 255, 255, 0.05); }
+.og-row.hid { border-style: dashed; border-color: var(--line); }
+.og-row.sel { background: var(--accent-soft); border-color: var(--accent); }
+.og-row-main { display: flex; align-items: center; gap: 4px; }
+.og-name {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  overflow: hidden;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.og-row .icon-btn.small { flex: none; width: 26px; height: 26px; font-size: 14px; }
+.og-row .icon-btn.small:disabled { opacity: 0.45; cursor: default; }
+.og-row-hp .inp { width: 50px; padding: 3px 5px; }
+.og-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.og-tough { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.og-hints { display: flex; flex-direction: column; gap: 6px; margin: 0 0 6px; padding: 6px 9px; border-left: 3px solid #d9a441; background: rgba(217, 164, 65, 0.08); border-radius: 3px; }
+.og-hints-label { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #d9a441; }
+.og-hint { display: flex; flex-direction: column; gap: 5px; font-size: 14px; line-height: 1.4; }
+.og-hint .note-head { color: #d9a441; }
+.og-hint + .og-hint { padding-top: 6px; border-top: 1px dashed rgba(217, 164, 65, 0.35); color: var(--muted); }
+.og-field textarea.inp { resize: vertical; line-height: 1.4; }
+.og-max { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* ── the block in the card ── */
+.og-block { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.og-hp, .og-actions, .og-rounds { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.og-stepper { display: inline-flex; align-items: center; gap: 2px; }
+.og-stepper .inp { width: 58px; text-align: center; }
+.og-actions .btn, .og-rounds .btn { padding: 4px 9px; border: 1px solid var(--line); }
+.og-actions .btn:disabled { opacity: 0.45; cursor: default; }
+.og-rounds-n { min-width: 64px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.og-endless[aria-pressed='true'] { color: #fff; background: var(--accent-soft); border-color: var(--accent); }
+.og-states, .og-stops { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.og-hand { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.og-hand .btn { padding: 4px 9px; border: 1px solid var(--line); }
+.og-hand .btn:disabled { opacity: 0.45; cursor: default; }
+.og-states .btn, .og-stops .btn { padding: 4px 9px; border: 1px solid var(--line); }
+.og-states .btn:disabled, .og-stops .btn:disabled { opacity: 0.45; cursor: default; }
+.og-states .btn[aria-pressed='true'], .og-stops .btn[aria-pressed='true'] { color: #fff; background: var(--accent-soft); border-color: var(--accent); opacity: 1; }
+.og-state, .og-stop { font-size: 12.5px; margin-right: 4px; }
+/* «Игроки» (control-gm.ts): whom the object answers to, what they may, «Забрать» */
+.og-control { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.og-control-who { font-size: 12.5px; }
+.og-control-to, .og-control-may { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.og-control .btn { padding: 4px 9px; border: 1px solid var(--line); }
+.og-control .btn:disabled { opacity: 0.45; cursor: default; }
+.og-control .btn[aria-pressed='true'] { color: #fff; background: var(--accent-soft); border-color: var(--accent); }
+.og-control-may .gm-check { font-size: 12.5px; }
+.og-control-off { align-self: flex-start; }
+/* «Тайник» and «Ловушка»: the GM's own; their chips in a row read apart from the public ones */
+.og-stash, .og-trap { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.og-stash-title, .og-trap-state { font-size: 12.5px; }
+.og-stash .gm-check { font-size: 12.5px; }
+.og-trap-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.og-trap[data-armed='yes'] .og-trap-state { color: #e0a050; }
+.og-stash .btn, .og-trap .btn { padding: 4px 9px; border: 1px solid var(--line); }
+.og-stash .btn:disabled, .og-trap .btn:disabled { opacity: 0.45; cursor: default; }
+.og-stash-off, .og-trap-off { align-self: flex-start; }
+.gm-lchip.og-chip-secret { border-style: dashed; }
+.og-sheet { display: flex; flex-direction: column; gap: 6px; }
+.og-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.og-field .inp { width: 100%; }
+.og-color { width: 100%; height: 28px; padding: 0; background: none; border: 1px solid var(--line); border-radius: 6px; }
+.og-checks { display: flex; flex-direction: column; gap: 4px; }
+
+/* the behaviours of an object (traits/): a row keeps its own layout, «Настроить» a folding part per behaviour */
+.og-trait { display: contents; }
+.og-section { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.og-section-head { display: flex; align-items: center; gap: 6px; padding: 2px 0; background: none; border: 0; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; text-align: left; cursor: pointer; }
+.og-section-head::before { content: '▸'; font-size: 10px; color: var(--muted); }
+.og-section-head[aria-expanded='true']::before { content: '▾'; }
+.og-section-body { display: flex; flex-direction: column; gap: 6px; }
+.og-section-remove { align-self: flex-start; padding: 4px 9px; border: 1px solid var(--line); }
+
+/* «Библиотека»: the marks of the behaviours an item gives, the folded items for abilities */
+.objlib-badges { display: inline-flex; gap: 2px; font-size: 12px; opacity: 0.85; }
+.objlib-badge { cursor: default; }
+.objlib-abilities-list { display: flex; flex-direction: column; gap: 6px; padding-left: 8px; }
+
+/* «Ломается как» in the card's «⋯» menu */
+.og-break-style { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.og-break-label { font-size: 11.5px; color: var(--muted); }
+.og-break-style .btn { border: 1px solid var(--line); }
+.og-break-style .btn[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }

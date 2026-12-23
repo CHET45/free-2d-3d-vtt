@@ -1,0 +1,17 @@
+/* The lab's caption: what a screenshot shows and at which moment. Outside the HUD, so clean shots keep it. */
+.fx-caption {
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  z-index: 6;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(20, 22, 26, 0.78);
+  color: #fff;
+  font: 600 13px/1.35 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* The lab's clean shots: the scene alone. */
+body.fx-clean .hud { visibility: hidden; }

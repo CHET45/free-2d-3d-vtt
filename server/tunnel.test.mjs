@@ -1,0 +1,85 @@
+// The Node version is checked before anything is built, and a Cloudflare tunnel that falls is started again.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { nodeVersionProblem, startTunnel } from './server.mjs';
+
+test('a Node older than 22.18 is named with the version needed, a newer one passes', () => {
+  assert.match(nodeVersionProblem('20.11.1'), /22\.18.*20\.11\.1/);
+  assert.match(nodeVersionProblem('22.17.0'), /22\.18/);
+  assert.equal(nodeVersionProblem('22.18.0'), null);
+  assert.equal(nodeVersionProblem('24.1.0'), null);
+});
+
+/** A stand-in for the cloudflared process: prints what it is told, closes when told. */
+function fakeCloudflared() {
+  const kids = [];
+  const run = () => {
+    const kid = new EventEmitter();
+    kid.stdout = new EventEmitter();
+    kid.stderr = new EventEmitter();
+    kid.killed = false;
+    kid.kill = () => { kid.killed = true; };
+    kids.push(kid);
+    return kid;
+  };
+  return { kids, run };
+}
+
+const until = async (check) => {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(check(), 'the condition came true in time');
+};
+
+test('a tunnel that falls is started again and its new link handed on', async () => {
+  const cf = fakeCloudflared();
+  const links = [];
+  const tunnel = startTunnel(3000, (l) => links.push(l), {
+    exe: 'cloudflared', run: cf.run, dnsReady: async () => true, log: () => {}, retryMs: [10, 40],
+  });
+  try {
+    assert.equal(cf.kids.length, 1);
+    cf.kids[0].stderr.emit('data', 'INF |  https://first-link.trycloudflare.com  |');
+    await until(() => links.length === 1);
+    assert.deepEqual(links, ['https://first-link.trycloudflare.com']);
+
+    cf.kids[0].emit('close', 1);
+    assert.deepEqual(links, ['https://first-link.trycloudflare.com', null], 'the dead link is taken back at once');
+    await until(() => cf.kids.length === 2);
+    cf.kids[1].stdout.emit('data', 'https://second-link.trycloudflare.com');
+    await until(() => links.length === 3);
+    assert.equal(links[2], 'https://second-link.trycloudflare.com');
+  } finally {
+    tunnel.stop();
+  }
+  assert.equal(cf.kids[1].killed, true, 'stop ends the running cloudflared');
+});
+
+test('a tunnel stopped on purpose is not started again', async () => {
+  const cf = fakeCloudflared();
+  const tunnel = startTunnel(3000, () => {}, { exe: 'cloudflared', run: cf.run, dnsReady: async () => true, log: () => {}, retryMs: [10, 40] });
+  tunnel.stop();
+  cf.kids[0].emit('close', null);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(cf.kids.length, 1);
+});
+
+test('without cloudflared there is no tunnel and a word how to get it', () => {
+  const lines = [];
+  assert.equal(startTunnel(3000, () => {}, { exe: null, log: (l) => lines.push(l) }), null);
+  assert.match(lines.join('\n'), /cloudflared не найден/);
+});
+
+test('the word how to get cloudflared is the one of the computer: winget on Windows, brew on macOS, the package on Linux', () => {
+  const said = (platform) => {
+    const lines = [];
+    startTunnel(3000, () => {}, { exe: null, log: (l) => lines.push(l), platform });
+    return lines.join('\n');
+  };
+  assert.match(said('win32'), /winget install --id Cloudflare\.cloudflared/);
+  assert.match(said('darwin'), /brew install cloudflared/);
+  assert.doesNotMatch(said('darwin'), /winget/);
+  assert.match(said('linux'), /developers\.cloudflare\.com/);
+  assert.doesNotMatch(said('linux'), /winget|brew/);
+});

@@ -1,0 +1,121 @@
+{
+  "v": 2,
+  "id": "bolotnik-2",
+  "kind": "npc",
+  "unique": false,
+  "owner": null,
+  "name": "Болотник 2 яруса",
+  "subtitle": "",
+  "portrait": null,
+  "look": {
+    "kind": "standee",
+    "color": "#c8644a",
+    "scale": 1.2,
+    "figure": null,
+    "image": null,
+    "model": null,
+    "standee": null,
+    "modelYaw": 0
+  },
+  "stats": [14, 12, 14, 6, 10, 6],
+  "defense": 13,
+  "speed": 30,
+  "vitals": {
+    "hp": 22,
+    "hpMax": 22,
+    "hpTemp": 0,
+    "counters": []
+  },
+  "notes": "",
+  "gmNotes": "Слабо к свету.",
+  "abilities": [],
+  "level": 1,
+  "class": "",
+  "origin": "",
+  "profession": "",
+  "ceAbility": null,
+  "saves": [0, 0, 0, 0, 0, 0],
+  "skills": {},
+  "customSkills": [],
+  "overrides": {
+    "defense": 13
+  },
+  "conditions": [],
+  "deathSaves": {
+    "ok": 0,
+    "fail": 0
+  },
+  "attacks": [],
+  "features": [],
+  "sections": [],
+  "wealth": null,
+  "bio": [
+    {
+      "id": "backstory",
+      "title": "Предыстория",
+      "text": "",
+      "vis": "gm"
+    },
+    {
+      "id": "character",
+      "title": "Характер",
+      "text": "",
+      "vis": "gm"
+    },
+    {
+      "id": "ideals",
+      "title": "Ценности и идеалы",
+      "text": "",
+      "vis": "gm"
+    },
+    {
+      "id": "morals",
+      "title": "Моральные устои",
+      "text": "",
+      "vis": "gm"
+    },
+    {
+      "id": "bonds",
+      "title": "Привязанности и слабости",
+      "text": "",
+      "vis": "gm"
+    },
+    {
+      "id": "goals",
+      "title": "Цели",
+      "text": "",
+      "vis": "gm"
+    },
+    {
+      "id": "appearance",
+      "title": "Внешность и языки",
+      "text": "",
+      "vis": "gm"
+    },
+    {
+      "id": "undisclosed",
+      "title": "Секрет",
+      "text": "",
+      "vis": "gm"
+    }
+  ],
+  "dice": {
+    "body": "#2b2b33",
+    "digits": "#ffffff",
+    "material": "plastic"
+  },
+  "bar": {
+    "rows": 1,
+    "cols": 6,
+    "cells": []
+  },
+  "records": {
+    "people": [],
+    "diary": [],
+    "inventory": {
+      "vis": {},
+      "items": []
+    },
+    "pages": []
+  }
+}

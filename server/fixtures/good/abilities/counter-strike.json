@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "counter-strike",
+  "name": "Встречный удар",
+  "status": "approved",
+  "remarks": [
+    { "at": 1794510000000, "text": "Пусть вспышка будет короче", "done": true, "t": 0.3, "block": "punch", "reply": "dur 0.5 → 0.35" }
+  ],
+  "icon": { "glyph": "反", "color": "#e0102a" },
+  "description": "Ответ на удар врага, пока он открыт.",
+  "source": null,
+  "gmNotes": "Только после промаха противника.",
+  "cost": "реакция",
+  "range": 5,
+  "target": { "kind": "token" },
+  "fx": {
+    "blocks": [
+      { "type": "aura", "dur": 0.7, "motes": 6 },
+      { "type": "strike", "id": "punch", "at": 0.25, "sfx": "thud" },
+      { "type": "burst", "at": "punch.hit", "dur": 0.35, "shape": "star", "radius": 3 },
+      { "type": "react", "at": "punch.hit" },
+      { "type": "shake", "at": "punch.hit", "dur": 0.25, "power": 0.3 }
+    ]
+  }
+}

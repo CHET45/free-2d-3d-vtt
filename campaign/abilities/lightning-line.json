@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": "lightning-line",
+  "name": "Разряд",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "雷", "color": "#8fd0ff" },
+  "description": "Молния бьёт по прямой на 60 футов и задевает всех на линии.",
+  "source": "стартовый набор: луч-молния по линии, два слоя луча",
+  "gmNotes": "",
+  "cost": "3-й круг, действие",
+  "range": null,
+  "target": { "kind": "direction", "area": { "shape": "line", "length": 60, "width": 5 } },
+  "fx": {
+    "blocks": [
+      { "type": "aura", "dur": 0.5, "shell": false, "motes": 20, "style": "lightning" },
+      { "type": "beam", "id": "bolt", "at": 0.35, "to": "point", "dur": 0.5, "width": 2, "jitter": 0.8, "style": "lightning", "light": true, "sfx": "zap" },
+      { "type": "beam", "at": "bolt.start+0.12", "to": "point", "dur": 0.3, "width": 0.8, "jitter": 1, "style": "lightning", "color": "#ffffff" },
+      { "type": "flash", "at": "bolt.start", "dur": 0.15, "power": 0.35 },
+      { "type": "area", "at": "bolt.start", "dur": 1.2, "pattern": "cracks", "fill": 0.15, "in": 0.1, "out": 0.6 },
+      { "type": "burst", "at": "bolt.hit", "on": "targets", "dur": 0.3, "shape": "star", "radius": 3, "style": "lightning", "stagger": 0.03 },
+      { "type": "react", "at": "bolt.hit", "dur": 0.5, "shake": 0.3, "stagger": 0.03 },
+      { "type": "shake", "at": "bolt.start", "dur": 0.3, "power": 0.35, "freq": 45 }
+    ]
+  }
+}

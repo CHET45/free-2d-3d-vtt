@@ -1,0 +1,262 @@
+// The left part of the bottom panel (the approved mockup's .vit): the avatar, the name
+// over a grid of bars — hit points first, then the pinned counters, column after column — and the chips «Защита» and
+// speed. Its width follows the number of columns only. On a phone it is a pill of the character played.
+
+import { html, nothing, type TemplateResult } from 'lit-html';
+import type { Counter } from '../../../shared/model.ts';
+import { formatFeetChip } from '../../../shared/units.ts';
+import type { CharGm, CharSheet, CharView, Hp } from '../../../shared/view.ts';
+import { barsPerColumn, counterGrid, VIT, type GridCell } from '../state/panel.ts';
+import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../state/read.ts';
+import { cardSubject, shownToken } from '../state/select.ts';
+import type { Target } from '../state/store.ts';
+import type { Table } from '../table.ts';
+import { COUNTER_LIST_POP, counterBar, counterList } from './counter-list.ts';
+import { openDefensePop } from './def-pop.ts';
+import { openHpPop } from './hp-pop.ts';
+import { avatar, enterBlock, hpStep } from './parts.ts';
+import { mountView, type Tpl, type View } from './view.ts';
+
+const PHONE = '(max-width: 760px)';
+/** The width one more column of bars adds, in em of the panel's font: a bar and the gap before it. */
+const COLUMN_EM = VIT.bar + VIT.colGap;
+
+/** How tall the panel is and how many columns of bars it may give the left part. */
+export interface PanelForm {
+  /** Slot rows of the panel, 1..4. */
+  rows(): number;
+  /** The most columns of bars for which the panel stays inside the stage. */
+  maxColumns(): number;
+}
+
+/** The panel's rows and the columns of bars it lets the left part take (shell.grid, shell.form: layout.ts panelForm). */
+export function shellForm(table: Pick<Table, 'ctx'>): PanelForm {
+  const shell = table.ctx.ui.shell;
+  return { rows: () => shell.grid.rows(), maxColumns: () => shell.form().columns };
+}
+
+const query = (q: string): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(q) : null);
+const by = (e: MouseEvent): number => (e.shiftKey ? 5 : 1);
+const percent = (share: number): string => `${(Math.min(1, Math.max(0, share)) * 100).toFixed(1)}%`;
+/** The hit point button's title: what it opens, and the whole reading, which a narrow bar may cut at the temporary points. */
+export const hpTitle = (v: Hp): string =>
+  `Урон, лечение, временные хиты. Сейчас: ${v.hp} / ${v.hpMax}${v.hpTemp > 0 ? `, +${v.hpTemp} врем.` : ''}`;
+
+/** `form`: the panel's rows and columns; without it the shell's, and this part tells the shell the columns it wants. */
+export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): View {
+  const { store } = table;
+  const shell = table.ctx.ui.shell;
+  const own = form === undefined;
+  const panel = form ?? shellForm(table);
+  /** Columns of bars the counters want and the columns drawn by this paint, for the shell (the panel gives the width
+   *  it can); told once the paint is done. */
+  let bars = { want: 0, shown: 0 };
+  const report = (want: number, shown: number): void => {
+    bars = { want, shown };
+  };
+  const phone = query(PHONE);
+  /** Nothing is shown before the first snapshot; afterwards the part keeps its last state while the server is away. */
+  let seen = false;
+  let dead = false;
+  /** The rows and columns the last paint was laid for: a relayout that changes neither paints nothing. */
+  let laidFor = '';
+  const formKey = (): string => `${panel.rows()}|${panel.maxColumns()}`;
+  /**
+   * The popover this part opened last: its anchor, what it is and whose. The list follows the store while it is open;
+   * any of them closes when the subject changes, so that a number never lands on another character.
+   */
+  let popAt: Element | null = null;
+  let popKind: 'hp' | 'number' | 'list' | 'def' = 'hp';
+  let popFor = '';
+  /** The subject of the last paint, as a key; '' for none. */
+  let subject = '';
+  const keyOf = (t: Target): string => `${t.char}|${t.token ?? ''}`;
+  const opened = (at: Element, kind: 'hp' | 'number' | 'list' | 'def', t: Target): void => {
+    popAt = at;
+    popKind = kind;
+    popFor = keyOf(t);
+  };
+
+  const nameOf = (t: Target, char: CharView): string => (t.token ? store.nameOf(t.token) : char.name);
+
+  function toggle(anchor: Element, open: () => void): void {
+    if (shell.pop.isOpen(anchor)) shell.pop.close();
+    else open();
+  }
+
+  function hpBar(t: Target, v: Hp): Tpl {
+    const openHp = (e: Event) => {
+      const at = e.currentTarget as Element;
+      toggle(at, () => {
+        openHpPop(table, at, t);
+        opened(at, 'hp', t);
+      });
+    };
+    return html`<div class="bar hp">
+      <i style=${`width:${percent(hpPercent(v))}`}></i>
+      <button class="pm" type="button" aria-label="Убавить хиты" @click=${(e: MouseEvent) => hpStep(table, t, -by(e))}>−</button>
+      <button class="mid" type="button" title=${hpTitle(v)} @click=${openHp}><span class="bv">${v.hp} / ${v.hpMax}</span>${v.hpTemp > 0
+        ? html`<span class="tm">+${v.hpTemp} врем.</span>`
+        : nothing}</button>
+      <button class="pm" type="button" aria-label="Прибавить хиты" @click=${(e: MouseEvent) => hpStep(table, t, by(e))}>+</button>
+    </div>`;
+  }
+
+  /** A counter's bar of the grid; its number opens the number popover. */
+  const counterBarOf = (t: Target, c: Counter): Tpl => counterBar(table, t, c, { onNumber: (at) => opened(at, 'number', t) });
+
+  /** Every counter of the subject, pinned or not (counter-list.ts); a row's number opens its popover at the bar «ещё». */
+  const list = (t: Target): TemplateResult => counterList(table, t, { numberAt: () => popAt, onNumber: (at) => opened(at, 'number', t) });
+
+  function moreBar(t: Target, n: number): Tpl {
+    const open = (e: Event) => {
+      const at = e.currentTarget as Element;
+      // a second click closes the list; when the number popover of a row stands here, it brings the list back
+      if (shell.pop.isOpen(at) && popKind === 'list') {
+        shell.pop.close();
+        return;
+      }
+      shell.pop.open(at, () => list(t), COUNTER_LIST_POP);
+      opened(at, 'list', t);
+    };
+    return html`<button class="bar more" type="button" aria-haspopup="dialog" title="Все счётчики" @click=${open}><span class="mid">ещё ${n}</span></button>`;
+  }
+
+  function cell(t: Target, hp: Hp | null, c: GridCell): Tpl {
+    if (c.kind === 'hp') return hp ? hpBar(t, hp) : nothing;
+    if (c.kind === 'counter') return counterBarOf(t, c.c);
+    return moreBar(t, c.n);
+  }
+
+  /** «Защита»: the server's number; a press shows what it is made of (#defpop). */
+  function defenseChip(t: Target, sheet: CharSheet | CharGm): Tpl {
+    const d = defenseOf(sheet, defenseTokens(sheet, table.store.tokensOf(sheet.id), t.token));
+    const open = (e: Event) => {
+      const at = e.currentTarget as Element;
+      toggle(at, () => {
+        openDefensePop(table, at, t.char, t.token);
+        opened(at, 'def', t);
+      });
+    };
+    return html`<button class="sh-chip vch-def" type="button" aria-haspopup="dialog" title=${`Защита ${d.value}: из чего сложена`}
+      @click=${open}><span class="vch-t">Защита <b>${d.value}</b></span></button>`;
+  }
+
+  /** The chip beside the name: «Не на сцене» for a character without a figurine, else what the GM layer puts there. */
+  const chip = (t: Target, char: CharView): Tpl => (t.token === null
+    ? html`<span class="sh-chip">Не на сцене</span>`
+    : table.slots.vitalsChip?.(t, char) ?? nothing);
+
+  /** The own character, and every one of the GM's. Until the character file v2 every counter counts as pinned. */
+  function editable(t: Target, char: CharView, hp: Hp | null): Tpl {
+    const pinned = store.countersOf(t);
+    const per = barsPerColumn(panel.rows());
+    const grid = counterGrid(pinned, per, panel.maxColumns());
+    const cols = grid.columns.length;
+    report(Math.ceil((1 + pinned.length) / per), cols);
+    const sheet = hasSheet(char) ? char : null;
+    const name = nameOf(t, char);
+    return html`<div class=${`vit vit-c${cols}`} style=${`--vit-cols:${cols}`} role="group" aria-label=${name}>
+      ${avatar(char, 40, table.assetUrl)}
+      <div class="vit-main">
+        <div class="vit-nm"><span class="vit-name" title=${name}>${name}</span>${chip(t, char)}</div>
+        <div class="vit-grid">${grid.columns.map((col) => html`<div class="vit-col">${col.map((c) => cell(t, hp, c))}</div>`)}</div>
+      </div>
+      ${sheet
+        ? html`<div class="vch sh-chips">${defenseChip(t, sheet)}<span class="sh-chip"
+            title=${`Скорость ${formatFeetChip(sheet.speed)}`}><span class="vch-t">${formatFeetChip(sheet.speed)}</span></span></div>`
+        : nothing}
+    </div>`;
+  }
+
+  /** Somebody else's character: who it is, and its hit points when the view carries them; nothing to press. */
+  function readOnly(t: Target, char: CharView, hp: Hp | null): Tpl {
+    const name = nameOf(t, char);
+    report(1, 1);
+    return html`<div class="vit vit-ro vit-c1" style="--vit-cols:1" role="group" aria-label=${name}>
+      ${avatar(char, 40, table.assetUrl)}
+      <div class="vit-main">
+        <div class="vit-nm"><span class="vit-name" title=${name}>${name}</span></div>
+        ${hp
+          ? html`<div class="vit-grid"><div class="vit-col"><div class="bar hp ro" role="img" aria-label=${`Хиты ${hp.hp} из ${hp.hpMax}`}>
+              <i style=${`width:${percent(hpPercent(hp))}`}></i><span class="mid"><span class="bv">${hp.hp} / ${hp.hpMax}</span>${hp.hpTemp > 0
+                ? html`<span class="tm">+${hp.hpTemp} врем.</span>`
+                : nothing}</span>
+            </div></div></div>`
+          : nothing}
+      </div>
+    </div>`;
+  }
+
+  function pill(): Tpl {
+    const main = store.mainChar();
+    const char = main === null ? undefined : store.char(main);
+    if (main === null || !char) return nothing;
+    const token = shownToken(store, main);
+    const t: Target = { char: main, token };
+    const hp = store.hpOf(t);
+    const read = hp ? html`<span class="hp-read">${hp.hp} / ${hp.hpMax}</span>` : nothing;
+    if (token === null) {
+      const why = enterBlock(table, main);
+      return html`<div class="panel pill away">
+        <button class="pill-avatar" type="button" aria-label=${why ?? `${char.name} — не на сцене. Щёлкните, чтобы выйти`}
+          ?disabled=${why !== null || !store.canEnter(main)} @click=${() => void table.enterScene(main)}>${avatar(char, 36, table.assetUrl)}<span class="plus" aria-hidden="true">+</span></button>
+        ${read}
+      </div>`;
+    }
+    return html`<div class="panel pill">
+      <button class="pill-avatar" type="button" aria-label="Открыть лист персонажа" @click=${() => table.openSheet(t)}>${avatar(char, 36, table.assetUrl)}</button>
+      ${read}
+      ${hp && store.access(main) !== 'none'
+        ? html`<button class="icon-btn step" type="button" aria-label="Убавить" @click=${(e: MouseEvent) => hpStep(table, t, -by(e))}>−</button><button
+            class="icon-btn step" type="button" aria-label="Прибавить" @click=${(e: MouseEvent) => hpStep(table, t, by(e))}>+</button>`
+        : nothing}
+    </div>`;
+  }
+
+  function template(): Tpl {
+    laidFor = formKey();
+    subject = '';
+    seen ||= store.phase() === 'ready';
+    // no grid of bars until one is drawn below
+    report(0, 0);
+    if (!seen) return nothing;
+    if (phone?.matches) return pill();
+    const t = cardSubject(store);
+    const char = t ? store.char(t.char) : undefined;
+    if (!t || !char) return nothing;
+    subject = keyOf(t);
+    const hp = store.hpOf(t);
+    return store.access(t.char) === 'none' ? readOnly(t, char, hp) : editable(t, char, hp);
+  }
+
+  const view = mountView(host, store, ['chars', 'tokens', 'selection', 'settings', 'turn', 'pending', 'phase'], () => {
+    const out = template();
+    if (own) shell.bars({ ...bars, column: COLUMN_EM });
+    // after this paint, so that the anchor is the one on the page: the open list shows the values just painted
+    if (popAt) queueMicrotask(() => {
+      if (!popAt || !shell.pop.isOpen(popAt)) popAt = null;
+      else if (popFor !== subject) shell.pop.close();
+      // the list and «Защита» show the values just painted
+      else if (popKind === 'list' || popKind === 'def') shell.pop.refresh();
+    });
+    return out;
+  });
+
+  const redraw = () => view.refresh();
+  phone?.addEventListener('change', redraw);
+  // the stage or the cell size changed: the grid may take more or fewer columns now
+  shell.onChange(() => {
+    if (!dead && formKey() !== laidFor) view.refresh();
+  });
+
+  return {
+    host,
+    refresh: view.refresh,
+    dispose() {
+      dead = true;
+      view.dispose();
+      phone?.removeEventListener('change', redraw);
+    },
+  };
+}

@@ -1,0 +1,190 @@
+// The list of players in «Игроки»: every player the table knows, online or not, with the characters they hold; the
+// GM gives a character with «+ персонаж» and takes it back with «×», both as the character's owner. A player of the
+// roster has his personal link, «Новый ключ» and «Удалить»; «Добавить игрока» puts a name on the roster.
+
+import { dom, byText, click, press, text, type } from '../../table/ui/fake-html.mjs';
+import { gm, settle, snapshot, tableBench } from '../../table/ui/bench.mjs';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { giveChoices, mountPlayersList, personalLink, playerLines } from './players-list.ts';
+
+beforeEach(() => dom.reset());
+
+/** A character patch leaves after the outbox's short gather. */
+const sent = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await settle();
+};
+
+const BAZ = 'BazBazBazBazBazBazBaz0';
+const NEW = 'NewNewNewNewNewNewNew0';
+const pc = (id, name, owner) => gm(id, name, { kind: 'pc', owner });
+const chars = () => [
+  pc('akira', 'Акира', 'Baz'),
+  pc('dorin', 'Илья Дорин', 'Ember'),
+  pc('osip', 'Осип', 'Ember'),
+  pc('free', 'Свободный', null),
+  gm('curse', 'Проклятье'),
+];
+
+function bench(o = {}) {
+  const b = tableBench({ role: 'gm', name: '' });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  // mounted before the first snapshot, as the GM page does
+  mountPlayersList(host, b.table);
+  const snap = snapshot({ you: { role: 'gm', name: '' }, settings: o.settings ?? {}, chars: o.chars ?? chars() });
+  snap.roster = o.roster ?? [{ name: 'Baz', screens: 1 }, { name: 'ember', screens: 2 }];
+  snap.players = o.players ?? [];
+  snap.link = o.link ?? null;
+  b.connect(snap);
+  dom.flush();
+  const rows = () => host.querySelectorAll('.gm-player');
+  const rowOf = (name) => rows().find((r) => r.dataset.name.toLowerCase() === name.toLowerCase());
+  return { ...b, host, rows, rowOf };
+}
+
+test('the lines: the roster, online names first, owners offline after, one line per name however spelled', () => {
+  const lines = playerLines(
+    [{ name: 'Baz', screens: 1 }, { name: 'ember', screens: 2 }],
+    chars(),
+    [{ name: 'Новенький', key: NEW }, { name: 'BAZ', key: BAZ }],
+  );
+  assert.deepEqual(lines.map((l) => [l.name, l.screens, l.chars.map((c) => c.name), l.key ?? null]), [
+    ['BAZ', 1, ['Акира'], BAZ],
+    ['ember', 2, ['Илья Дорин', 'Осип'], null],
+    ['Новенький', 0, [], NEW],
+  ]);
+});
+
+test('what can be given: free player characters first, then the ones others hold; never an NPC or one of his own', () => {
+  const { free, taken } = giveChoices('Baz', chars());
+  assert.deepEqual(free.map((c) => c.id), ['free']);
+  assert.deepEqual(taken.map((c) => c.id), ['dorin', 'osip']);
+});
+
+test('a personal link is the players\' site with the key', () => {
+  assert.equal(personalLink('https://x.trycloudflare.com', BAZ), `https://x.trycloudflare.com/?key=${BAZ}`);
+  assert.equal(personalLink('https://table.example/', BAZ), `https://table.example/?key=${BAZ}`);
+});
+
+test('every known player has a row, online or not, with the characters he holds', () => {
+  const b = bench({ roster: [{ name: 'Baz', screens: 1 }] });
+  assert.deepEqual(b.rows().map((r) => r.dataset.name), ['Baz', 'Ember']);
+  assert.equal(b.rowOf('Baz').dataset.state, 'online');
+  assert.match(text(b.rowOf('Baz')), /Baz на связи Акира/);
+  assert.equal(b.rowOf('Ember').dataset.state, 'offline');
+  assert.match(text(b.rowOf('Ember')), /не на связи Илья Дорин.*Осип/);
+});
+
+test('«+ персонаж» gives a character: its owner becomes the player', async () => {
+  const b = bench();
+  click(b.rowOf('Baz').querySelector('.gm-player-give'));
+  dom.flush();
+  const list = b.rowOf('Baz').querySelector('.gm-player-give-list');
+  assert.match(text(list), /Какого персонажа отдать Baz\? Свободные\s*Свободный У других игроков\s*Илья Дорин · Ember\s*Осип · Ember/);
+  click(list.querySelector('[data-char="free"]'));
+  dom.flush();
+  await sent();
+  const [req] = b.socket.requests('char:patch');
+  assert.equal(req.id, 'free');
+  assert.equal(req.set.owner, 'Baz');
+  assert.ok(b.toasts.includes('«Свободный» теперь у игрока Baz'));
+  assert.match(text(b.rowOf('Baz')), /Акира.*Свободный/);
+  assert.equal(b.rowOf('Baz').querySelector('.gm-player-give-list'), null);
+});
+
+test('«×» takes a character back: it has no owner then', async () => {
+  const b = bench();
+  click(b.rowOf('Ember').querySelector('[data-char="osip"] .gm-player-take'));
+  dom.flush();
+  await sent();
+  const [req] = b.socket.requests('char:patch');
+  assert.equal(req.id, 'osip');
+  assert.equal(req.set.owner, null);
+  assert.doesNotMatch(text(b.rowOf('Ember')), /Осип/);
+});
+
+test('without a roster the GM is told players come by nick; a known name gets «Дать личную ссылку»', async () => {
+  const b = bench();
+  assert.match(text(b.host), /Сейчас игроки входят по нику\. Добавьте первого игрока — и стол будет пускать только по личным ссылкам\./);
+  assert.equal(b.rowOf('Baz').querySelector('.gm-player-link input'), null);
+  b.socket.answer('players:set', () => ({ ok: true }));
+  click(byText(b.rowOf('Baz'), 'button', 'Дать личную ссылку'));
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Baz' } }]);
+});
+
+test('«Добавить игрока» puts the name on the roster; his row comes with his link and the list of characters to give', async () => {
+  const b = bench();
+  b.socket.answer('players:set', () => ({ ok: true }));
+  const input = b.host.querySelector('.gm-player-add');
+  type(input, 'Radish42');
+  press(input, 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Radish42' } }]);
+  assert.equal(input.value, '');
+  b.socket.fire('players', [{ name: 'Radish42', key: NEW }]);
+  dom.flush();
+  const row = b.rowOf('Radish42');
+  assert.ok(row);
+  assert.match(text(row), /не на связи персонажа нет/);
+  assert.equal(row.querySelector('.gm-player-link input').value, `/?key=${NEW}`, 'no tunnel: the address of this page');
+  assert.ok(row.querySelector('.gm-player-give-list'), 'his list opens at once');
+  assert.match(text(b.host), /Стол пускает игроков только по личным ссылкам/);
+});
+
+test('a player of the roster: his link on the players\' site, «Новый ключ» and «Удалить» each in two presses', async () => {
+  const b = bench({ players: [{ name: 'Baz', key: BAZ }], link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
+  b.socket.answer('players:set', () => ({ ok: true }));
+  const row = b.rowOf('Baz');
+  assert.equal(row.querySelector('.gm-player-link input').value, `https://x.trycloudflare.com/?key=${BAZ}`);
+  assert.ok(byText(row, 'button', 'Копировать'));
+  const rekey = row.querySelector('.gm-player-rekey');
+  click(rekey);
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [], 'the first press only arms it');
+  click(rekey);
+  await settle();
+  const remove = b.rowOf('Baz').querySelector('.gm-player-remove');
+  click(remove);
+  click(remove);
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'rekey', name: 'Baz' } }, { op: { kind: 'remove', name: 'Baz' } }]);
+  assert.ok(b.toasts.includes('У игрока Baz новая ссылка'));
+  // a new tunnel moves every link
+  b.socket.fire('link', { url: 'https://y.trycloudflare.com', reach: 'web' });
+  dom.flush();
+  assert.equal(b.rowOf('Baz').querySelector('.gm-player-link input').value, `https://y.trycloudflare.com/?key=${BAZ}`);
+});
+
+test('a refusal of the roster is told under the list', async () => {
+  const b = bench({ players: [{ name: 'Baz', key: BAZ }] });
+  b.socket.answer('players:set', () => ({ ok: false, code: 'taken' }));
+  const input = b.host.querySelector('.gm-player-add');
+  type(input, 'baz');
+  press(input, 'Enter');
+  await settle();
+  assert.match(text(b.host.querySelector('.gm-error')), /Не получилось: такой игрок уже есть в списке/);
+  assert.equal(input.value, 'baz');
+});
+
+test('a roster file being edited by hand: the reason of the server is told as it is', async () => {
+  const b = bench({ players: [{ name: 'Baz', key: BAZ }] });
+  const msg = 'список игроков в campaign/players.json изменён вручную или не читается: подождите';
+  b.socket.answer('players:set', () => ({ ok: false, code: 'conflict', msg }));
+  const input = b.host.querySelector('.gm-player-add');
+  type(input, 'Надя');
+  press(input, 'Enter');
+  await settle();
+  assert.equal(text(b.host.querySelector('.gm-error')), `Не получилось: ${msg}`);
+});
+
+test('without the server the buttons are off', () => {
+  const b = bench({ players: [{ name: 'Baz', key: BAZ }] });
+  b.drop();
+  dom.flush();
+  assert.equal(b.rowOf('Baz').querySelector('.gm-player-give').disabled, true);
+  assert.equal(b.rowOf('Baz').querySelector('.gm-player-take').disabled, true);
+  assert.equal(b.rowOf('Baz').querySelector('.gm-player-rekey').disabled, true);
+});

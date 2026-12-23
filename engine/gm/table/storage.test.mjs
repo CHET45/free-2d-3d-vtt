@@ -1,0 +1,58 @@
+// «Место на диске» in «Настройки»: counted when opened, thrown away on the second click only.
+
+import { FakeEvent, dom, byText, click, text } from '../../table/ui/fake-html.mjs';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mountStorage, sizeText } from './storage.ts';
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+const LOOK = {
+  pictures: { files: 12, bytes: 34_000_000 }, models: { files: 1, bytes: 1_250_000 }, copies: { files: 21, bytes: 900 }, bin: { files: 2, bytes: 1000 },
+  unused: { files: 3, bytes: 2_400_000 }, removed: [{ id: 'yard', title: 'Двор', bytes: 5000 }], old: { files: 0, bytes: 0 }, days: 30,
+};
+
+test('a size is said in the unit a person would', () => {
+  assert.deepEqual([900, 34_000, 2_400_000, 34_400_000, 1_250_000_000].map(sizeText), ['1 КБ', '34 КБ', '2,4 МБ', '34 МБ', '1,3 ГБ']);
+});
+
+test('the block says what is not needed and removes it on the second click', async () => {
+  dom.reset();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const asked = [];
+  globalThis.fetch = async (url, o) => {
+    asked.push(`${o?.method ?? 'GET'} ${url}`);
+    const body = o?.method === 'POST' ? { files: 3, look: { ...LOOK, unused: { files: 0, bytes: 0 } } } : LOOK;
+    return { ok: true, status: 200, json: async () => body };
+  };
+  mountStorage(host);
+  assert.deepEqual(asked, [], 'nothing is counted while the block is closed');
+  const block = host.querySelector('details');
+  block.open = true;
+  block.dispatchEvent(new FakeEvent('toggle'));
+  await flush();
+  assert.match(text(host), /Картинки\s*12 файлов\s*34 МБ/);
+  assert.match(text(host), /Не нужны: 3 картинки, 2,4 МБ/);
+  const button = byText(host, 'button', 'Убрать ненужные картинки');
+  click(button);
+  assert.equal(asked.length, 1);
+  click(button);
+  await flush();
+  assert.equal(asked[1], 'POST /gm/api/storage/pictures');
+  assert.match(text(host), /Убрано в корзину: 3 картинки/);
+  assert.match(text(host), /Ненужных картинок нет/);
+});
+
+test('a campaign that cannot be archived says so instead of a broken download', async () => {
+  dom.reset();
+  const host = document.createElement('div');
+  document.body.append(host);
+  globalThis.fetch = async (url) => {
+    assert.equal(url, '/gm/api/campaign?check');
+    return { ok: false, status: 413, json: async () => ({ error: 'Кампания больше 4 ГБ.' }) };
+  };
+  mountStorage(host);
+  click(byText(host, 'button', 'Скачать кампанию'));
+  await flush();
+  assert.match(text(host), /Кампания больше 4 ГБ/);
+});

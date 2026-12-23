@@ -1,0 +1,56 @@
+// What the GM's block «Туман войны» shows, as pure functions: the state line and the points of «глазами» (the cells a
+// character sees now and has explored, from the server's cell directory). No three, no DOM.
+
+import type { FogEyes, FogStatus } from '../../shared/protocol.ts';
+import { decodeIds } from '../../shared/sight/codec.ts';
+
+/** The line under the switch. */
+export function fogLine(s: FogStatus | null): string {
+  if (s === null) return 'Состояние тумана ещё не пришло с сервера';
+  if (!s.on) return 'Выключен: игроки видят всё, как раньше';
+  if (!s.geometry) return 'Геометрии обзора нет: всё, что туман может скрыть, будет скрыто, пока страница ведущего её не пришлёт';
+  if (s.cells !== 'ready') return 'Клетки обзора строятся…';
+  return `Считает обзор: ${s.count} клеток, персонажей ${s.chars.length}. Игрокам пока ничего не скрывает`;
+}
+
+/** The warning that the cells run on the server's main thread, or ''. */
+export function mainLine(s: FogStatus | null): string {
+  return s !== null && s.on && s.cellsOnMain ? 'Поток клеток обзора не держится: они считаются в основном потоке сервера, стол может подтормаживать' : '';
+}
+
+/** «Ничего не видит: …», or '' when every figurine sees. */
+export function blindLine(s: FogStatus | null): string {
+  if (s === null || s.blind.length === 0) return '';
+  return `Ничего не видит (внутри стены или пола): ${s.blind.map((b) => b.name).join(', ')}`;
+}
+
+const bytesOf = (v: ArrayBuffer | Uint8Array): Uint8Array => (v instanceof Uint8Array ? v : new Uint8Array(v));
+
+/**
+ * World positions (metres, three per point) of the cells the character sees now and of those it has explored and does
+ * not see now; empty while the directory is of another table than the eyes'.
+ */
+export function eyesPoints(eyes: FogEyes, dir: { cellsId: string; count: number; centres: Int32Array }): { visible: Float32Array; explored: Float32Array } {
+  if (dir.cellsId !== eyes.cellsId || dir.count === 0) return { visible: new Float32Array(0), explored: new Float32Array(0) };
+  const visible = decodeIds(bytesOf(eyes.visible), dir.count - 1);
+  const seen = new Uint8Array(dir.count);
+  for (const i of visible) seen[i] = 1;
+  const bits = bytesOf(eyes.explored);
+  const grey: number[] = [];
+  for (let i = 0; i < dir.count; i++) {
+    if (seen[i] === 1 || (bits[i >> 3] & (1 << (i & 7))) === 0) continue;
+    grey.push(i);
+  }
+  const at = (ids: ArrayLike<number>): Float32Array => {
+    const out = new Float32Array(ids.length * 3);
+    for (let k = 0; k < ids.length; k++) {
+      const i = ids[k];
+      // a hair off the surface, so a point is not buried in the floor it marks
+      out[k * 3] = dir.centres[i * 3] / 1000;
+      out[k * 3 + 1] = dir.centres[i * 3 + 1] / 1000 + 0.03;
+      out[k * 3 + 2] = dir.centres[i * 3 + 2] / 1000;
+    }
+    return out;
+  };
+  return { visible: at(visible), explored: at(grey) };
+}

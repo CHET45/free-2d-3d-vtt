@@ -1,0 +1,33 @@
+# Graphics settings and performance
+
+## `engine/settings/`
+
+The graphics settings of one browser: `quality.ts` (pure: presets «Минимальное», «Низкое», «Среднее», «Высокое», manual settings — `shading: 'simple' | 'full'` among them, a stored record without it reads as full — storage, the probe's decision with the hopeless rule: a few frames in a row over 4× the slow line end a preset at once and go straight to the lowest; `sceneryReach`: at scene resolution 50 % and under only the scenery within 65 m is drawn)
+
+- `software.ts` — whether the browser draws without the video card — the renderer's name of a throwaway context (SwiftShader, llvmpipe, Basic Render, WARP) or a context refused for `failIfMajorPerformanceCaveat` — read before the renderer is made: `ctx.device.software`, a weak device, no smoothing, «Минимальное» first whatever the last probe kept; `?debug&software=on|off`
+- `notice.ts` — the card «Браузер рисует без видеокарты» with what helps, once the page has loaded, until closed — kept in localStorage — and the same line in the panel
+- `control.ts` — `ctx.quality`: manual choice kept in localStorage, automatic choice, a script's temporary layer; `get()` is in force, `chosen()` the choice, the governor's lowering under it and its kept switch
+- `probe.ts` — the start preset from a short frame-time probe in the visible tab, after the table's first snapshot: `ctx.holdProbe`; `ctx.pauseProbe` stops it for a measurement of its own
+- `apply.ts` — shadow casters, extra lights, texture detail
+- `textures.ts` — anisotropy per preset and half-size textures on «Низкое», from `detailOf`, which also gives the distance scale of the map parts and loops
+- `refresh.ts` — the display's refresh period, learnt from the frames a page does not draw; the slow and cheap lines of the governor and the probe are relative to it
+- `governor.ts` — the frame-time governor, pure: told each animation frame and whether it was drawn, skipping the first two intervals of a burst and samples older than 25 s, on a slow median of 60 drawn frames it lowers the settings in force one rung — scene resolution, then shadows, particles, decor — under the choice through `ctx.quality.lower`, and gives them back slowly; `governQuality` binds it to the page; off on `?debug` pages, `window.__quality.governor`
+- `panel.ts` — `openQualitySettings`, the panel «Настройки» in the shell's popover, with what the governor lowered and its switch, the row «Освещение», and the line of `notice.ts` without the video card
+- `hints.ts` — the switches «Подсказки в бою» of that panel, one per hint of a fight, on by default, kept in localStorage
+- The old switches `quality` (the choice) and `motion` (in force; the menu shows the choice, marked while the governor holds decor off) follow the settings (`pageSwitches`).
+- A scene's `b.animate` loops are decorative; `b.extraLight` lights follow «Дополнительный свет».
+
+## `engine/world/simple-shading.ts`
+
+The simple light of `shading: 'simple'`: three's light chunks patched once with branches under SIMPLE_LIGHT (guarded like `patchShadowPair`; Lambert diffuse of the colour from sun, sky and lamps, no specular, no environment, no bump or normal maps, no derivatives, metals keep their colour), the define in `ShaderLib.physical` and `|simple` in the program key of every MeshStandardMaterial (`simpleKey`, which the figure skin and the objects' cracks add to their own keys)
+
+- `lights.ts` `setShading` drops the scene's environment while it is on and stands in for it with an even fill (`SIMPLE_FILL`), and marks every material for an update.
+- `engine/scenery-cells.ts` — on a weak device (`?debug&cells=on|off`) the scenery's static (`b.scenery`) is merged per 40 m cell of the ground instead of whole (`StaticBatch.split` with `keepWeld`), so frustum culling drops the cells out of view and `sceneryReach` hides the far ones from the camera (off layer 0, as a hidden map part) while the fog closes in
+- `built.batches` holds every cell's parts, pieces lift and settle in their cell, and `sight.ts` takes the cells' parts in the order of the one batch, so the sight bytes are the tools' (they never build cells).
+
+## `engine/perf/`
+
+`window.__perf` under `?debug`: a script of camera paths, held views, a moving object, an ability and switches, each step measured (mean, p95, max frame time, draw calls, triangles, frames drawn while idle); `runner.ts` is pure, `install.ts` binds it to the page; `__perf.report()` gives Markdown.
+
+- It refuses a hidden page.
+- `diag.ts` is «Диагностика графики» (menu «⋯» → «Диагностика», or `?diag`): the player's 12 s, then the page's own turn of the camera per variant, as text to send back (v2: the start probe paused throughout, phases with the tab hidden or frames stopped marked void, the display's refresh from undrawn frames or a stretch with the 3D drawing held back, `ctx.device.software`).

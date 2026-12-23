@@ -1,0 +1,257 @@
+{
+  "v": 1,
+  "scene": "example",
+  "block": true,
+  "seq": 4,
+  "objects": [
+    {
+      "id": "table-1",
+      "body": {
+        "kind": "piece"
+      },
+      "tpl": null,
+      "base": {
+        "name": "Круглый стол",
+        "note": "Круглый стол с четырьмя табуретами, на нём свеча.",
+        "solid": true,
+        "walk": false
+      },
+      "name": "Круглый стол",
+      "note": "Круглый стол с четырьмя табуретами, на нём свеча.",
+      "gmNotes": "",
+      "p": [0, 0, 0],
+      "ry": 0,
+      "s": 1,
+      "hidden": false,
+      "gone": false,
+      "solid": true,
+      "walk": false,
+      "hp": 0,
+      "hpMax": 0,
+      "tough": 0,
+      "shatter": false,
+      "aura": null,
+      "holes": [],
+      "wreck": null,
+      "rounds": null,
+      "by": "",
+      "ability": null,
+      "cast": null,
+      "since": 1794921715152
+    },
+    {
+      "id": "chest",
+      "body": {
+        "kind": "piece"
+      },
+      "tpl": null,
+      "base": {
+        "name": "Сундук",
+        "note": "Тёмный деревянный сундук, по крышке идёт медная полоса.",
+        "solid": true,
+        "walk": false
+      },
+      "name": "Сундук",
+      "note": "Тёмный деревянный сундук, по крышке идёт медная полоса.",
+      "gmNotes": "Заперт, Воровские инструменты Сл 12. Внутри 30 зм и письмо контрабандистов.",
+      "p": [0, 0, 0],
+      "ry": 0,
+      "s": 1,
+      "hidden": false,
+      "gone": false,
+      "solid": true,
+      "walk": false,
+      "hp": 12,
+      "hpMax": 12,
+      "tough": 3,
+      "shatter": true,
+      "aura": null,
+      "holes": [],
+      "wreck": null,
+      "rounds": null,
+      "by": "",
+      "ability": null,
+      "cast": null,
+      "since": 1794921716872
+    }
+  ],
+  "undo": [
+    {
+      "label": "скрытие «Круглый стол»",
+      "at": 1794921710396,
+      "objects": [
+        {
+          "id": "table-1",
+          "was": {
+            "id": "table-1",
+            "body": {
+              "kind": "piece"
+            },
+            "tpl": null,
+            "base": {
+              "name": "Круглый стол",
+              "note": "Круглый стол с четырьмя табуретами, на нём свеча.",
+              "solid": true,
+              "walk": false
+            },
+            "name": "Круглый стол",
+            "note": "Круглый стол с четырьмя табуретами, на нём свеча.",
+            "gmNotes": "",
+            "p": [0, 0, 0],
+            "ry": 0,
+            "s": 1,
+            "hidden": false,
+            "gone": false,
+            "solid": true,
+            "walk": false,
+            "hp": 0,
+            "hpMax": 0,
+            "tough": 0,
+            "shatter": false,
+            "aura": null,
+            "holes": [],
+            "wreck": null,
+            "rounds": null,
+            "by": "",
+            "ability": null,
+            "cast": null,
+            "since": 1794921710374
+          }
+        }
+      ]
+    },
+    {
+      "label": "скрытие «Сундук»",
+      "at": 1794921713301,
+      "objects": [
+        {
+          "id": "chest",
+          "was": {
+            "id": "chest",
+            "body": {
+              "kind": "piece"
+            },
+            "tpl": null,
+            "base": {
+              "name": "Сундук",
+              "note": "Тёмный деревянный сундук, по крышке идёт медная полоса.",
+              "solid": true,
+              "walk": false
+            },
+            "name": "Сундук",
+            "note": "Тёмный деревянный сундук, по крышке идёт медная полоса.",
+            "gmNotes": "Заперт, Воровские инструменты Сл 12. Внутри 30 зм и письмо контрабандистов.",
+            "p": [0, 0, 0],
+            "ry": 0,
+            "s": 1,
+            "hidden": false,
+            "gone": false,
+            "solid": true,
+            "walk": false,
+            "hp": 12,
+            "hpMax": 12,
+            "tough": 3,
+            "shatter": true,
+            "aura": null,
+            "holes": [],
+            "wreck": null,
+            "rounds": null,
+            "by": "",
+            "ability": null,
+            "cast": null,
+            "since": 1794921713272
+          }
+        }
+      ]
+    },
+    {
+      "label": "скрытие «Круглый стол»",
+      "at": 1794921715152,
+      "objects": [
+        {
+          "id": "table-1",
+          "was": {
+            "id": "table-1",
+            "body": {
+              "kind": "piece"
+            },
+            "tpl": null,
+            "base": {
+              "name": "Круглый стол",
+              "note": "Круглый стол с четырьмя табуретами, на нём свеча.",
+              "solid": true,
+              "walk": false
+            },
+            "name": "Круглый стол",
+            "note": "Круглый стол с четырьмя табуретами, на нём свеча.",
+            "gmNotes": "",
+            "p": [0, 0, 0],
+            "ry": 0,
+            "s": 1,
+            "hidden": true,
+            "gone": false,
+            "solid": true,
+            "walk": false,
+            "hp": 0,
+            "hpMax": 0,
+            "tough": 0,
+            "shatter": false,
+            "aura": null,
+            "holes": [],
+            "wreck": null,
+            "rounds": null,
+            "by": "",
+            "ability": null,
+            "cast": null,
+            "since": 1794921710374
+          }
+        }
+      ]
+    },
+    {
+      "label": "скрытие «Сундук»",
+      "at": 1794921716872,
+      "objects": [
+        {
+          "id": "chest",
+          "was": {
+            "id": "chest",
+            "body": {
+              "kind": "piece"
+            },
+            "tpl": null,
+            "base": {
+              "name": "Сундук",
+              "note": "Тёмный деревянный сундук, по крышке идёт медная полоса.",
+              "solid": true,
+              "walk": false
+            },
+            "name": "Сундук",
+            "note": "Тёмный деревянный сундук, по крышке идёт медная полоса.",
+            "gmNotes": "Заперт, Воровские инструменты Сл 12. Внутри 30 зм и письмо контрабандистов.",
+            "p": [0, 0, 0],
+            "ry": 0,
+            "s": 1,
+            "hidden": true,
+            "gone": false,
+            "solid": true,
+            "walk": false,
+            "hp": 12,
+            "hpMax": 12,
+            "tough": 3,
+            "shatter": true,
+            "aura": null,
+            "holes": [],
+            "wreck": null,
+            "rounds": null,
+            "by": "",
+            "ability": null,
+            "cast": null,
+            "since": 1794921713272
+          }
+        }
+      ]
+    }
+  ],
+  "redo": []
+}

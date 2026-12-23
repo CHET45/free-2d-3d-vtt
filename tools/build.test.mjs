@@ -1,0 +1,204 @@
+// The phrase scan of the players' bundle runs on every start, also when the build is skipped as up to date.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT, SCENES } from './config.mjs';
+import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest } from './build.mjs';
+import { SKILLS } from '../shared/sheet.ts';
+import { HIDDEN_FEATURE, HIDDEN_ITEM, STAT_NAMES } from '../shared/sheet-calc.ts';
+
+function stageScene(name, { playerJs, sceneTs = 'export default {};\n', gmTs }) {
+  const scene = join(SCENES, name);
+  const dist = join(ROOT, 'dist', name);
+  mkdirSync(scene, { recursive: true });
+  writeFileSync(join(scene, 'scene.ts'), sceneTs);
+  if (gmTs !== undefined) writeFileSync(join(scene, 'gm.ts'), gmTs);
+  writeFileSync(join(scene, 'forbidden.txt'), 'Истинное имя\n');
+  for (const page of ['player', 'gm']) {
+    mkdirSync(join(dist, page, 'assets'), { recursive: true });
+    writeFileSync(join(dist, page, 'index.html'), '<script src="assets/index.js"></script>');
+  }
+  writeFileSync(join(dist, 'player', 'assets', 'index.js'), playerJs);
+  // newer than every source, so upToDate() says the build can be skipped
+  const later = new Date(Date.now() + 60_000);
+  for (const page of ['player', 'gm']) utimesSync(join(dist, page, 'index.html'), later, later);
+  return () => {
+    rmSync(scene, { recursive: true, force: true });
+    rmSync(dist, { recursive: true, force: true });
+  };
+}
+
+test('a skipped build still refuses a players\' bundle that holds a forbidden phrase', async () => {
+  const name = `zz-build-leak-${process.pid}`;
+  const cleanup = stageScene(name, { playerJs: 'const note = `Истинное имя Рёмен`;' });
+  const log = console.log;
+  const err = console.error;
+  console.log = () => {};
+  console.error = () => {};
+  try {
+    await assert.rejects(buildScene(name, { ifNeeded: true }), /данные ведущего/);
+  } finally {
+    console.log = log;
+    console.error = err;
+    cleanup();
+  }
+});
+
+test('a skipped build of a clean bundle goes through', async () => {
+  const name = `zz-build-clean-${process.pid}`;
+  const cleanup = stageScene(name, { playerJs: 'const note = `Стол`;' });
+  const log = console.log;
+  console.log = () => {};
+  try {
+    await buildScene(name, { ifNeeded: true });
+  } finally {
+    console.log = log;
+    cleanup();
+  }
+});
+
+async function scan(name, playerJs) {
+  const cleanup = stageScene(name, { playerJs });
+  const log = console.log;
+  const err = console.error;
+  console.log = () => {};
+  console.error = () => {};
+  try {
+    await buildScene(name, { ifNeeded: true });
+    return 'clean';
+  } catch (e) {
+    // only the scan's own refusal is a leak; anything else (a scene that failed to stage) fails the test
+    if (/данные ведущего/.test(String(e?.message ?? e))) return 'leak';
+    throw e;
+  } finally {
+    console.log = log;
+    console.error = err;
+    cleanup();
+  }
+}
+
+test('the narrowed phrases still catch the GM panels they were meant for, and the public words of the sheet pass', async () => {
+  // the GM's own text, as his panels write it: the box «Скрытно» and the object card's field
+  const gmSources = {
+    'Скрытно</label>': ['engine/gm/objects/place-core.ts', 'engine/gm/objects/library.ts', 'engine/gm/table/tokens-tab.ts'],
+    'Прочность объекта': ['engine/gm/objects/traits/hp.ts'],
+  };
+  for (const [phrase, files] of Object.entries(gmSources)) {
+    // the same list as GM_OBJECT_PHRASES of the objects tab, which imports styles and so is read here as text
+    assert.ok(GM_WORDS.includes(phrase), phrase);
+    assert.ok(readFileSync(join(ROOT, 'engine/gm/objects/tab.ts'), 'utf8').includes(`'${phrase}'`), phrase);
+    for (const f of files) assert.ok(readFileSync(join(ROOT, f), 'utf8').includes(phrase), `${f}: ${phrase}`);
+  }
+  // public words: the skills, the parts of the numbers, a counter of durability, as the players' page writes them
+  const publicWords = [...SKILLS.map((s) => s.label), ...STAT_NAMES, HIDDEN_ITEM, HIDDEN_FEATURE, 'Прочность бронежилета', 'прочность'];
+  for (const word of publicWords) {
+    const hit = GM_WORDS.filter((p) => word.toLowerCase().includes(p.toLowerCase()));
+    assert.deepEqual(hit, [], word);
+  }
+  const pid = process.pid;
+  assert.equal(await scan(`zz-build-pub-${pid}`, `const s = [${publicWords.map((w) => `\`${w}\``).join(',')}];`), 'clean');
+  assert.equal(await scan(`zz-build-hid-${pid}`, 'const t = `<label><input type="checkbox">Скрытно</label>`;'), 'leak');
+  assert.equal(await scan(`zz-build-tou-${pid}`, 'const f = MX(`Прочность объекта`,t.tough);'), 'leak');
+});
+
+test('every phrase of GM_WORDS is still written by the GM layer, so none guards a text that is gone', async () => {
+  const { walk } = await import('./config.mjs');
+  const gm = [join(ROOT, 'engine', 'gm'), join(ROOT, 'engine2d', 'gm'), join(ROOT, 'pages', 'gm')].flatMap(walk).filter((f) => /\.(ts|html|css)$/.test(f));
+  const text = gm.map((f) => readFileSync(f, 'utf8')).join('\n');
+  assert.deepEqual(GM_WORDS.filter((w) => !text.includes(w)), []);
+});
+
+/** Runs a skipped build of a staged scene quietly; what it printed to the error stream comes back. */
+async function quietBuild(name) {
+  const log = console.log;
+  const err = console.error;
+  const said = [];
+  console.log = () => {};
+  console.error = (...a) => said.push(a.join(' '));
+  try {
+    await buildScene(name, { ifNeeded: true });
+    return { ok: true, said };
+  } catch (e) {
+    return { ok: false, said, msg: String(e?.message ?? e) };
+  } finally {
+    console.log = log;
+    console.error = err;
+  }
+}
+
+const SECRET_SCENE = `export default {
+  build(b) {
+    b.object({ id: 'chest', name: 'Сундук', traits: { portable: {}, 'trap': { armed: true, note: 'Игла' } } }, () => {});
+    b.object({ id: 'desk', name: 'Парта', traits: {
+      container: { inside: 'Записка' },
+    } }, () => {});
+  },
+};
+`;
+
+test('the build refuses a scene whose public scene.ts gives a thing a behaviour of the GM\'s own, naming file and behaviour', async () => {
+  const name = `zz-build-secret-${process.pid}`;
+  const cleanup = stageScene(name, { playerJs: 'const note = `Стол`;', sceneTs: SECRET_SCENE });
+  try {
+    const r = await quietBuild(name);
+    assert.equal(r.ok, false);
+    assert.match(r.msg, /g\.sheet/);
+    assert.ok(r.said.some((l) => l.includes('scene.ts') && l.includes('trap')), r.said.join('\n'));
+    assert.ok(r.said.some((l) => l.includes('scene.ts') && l.includes('container')), r.said.join('\n'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('the same behaviours in gm.ts, and public ones in scene.ts, build', async () => {
+  const name = `zz-build-sheet-${process.pid}`;
+  const cleanup = stageScene(name, {
+    playerJs: 'const note = `Стол`;',
+    sceneTs: "export default { build(b) { b.object({ id: 'crate', name: 'Ящик', traits: { portable: {}, control: { who: 'party', may: ['move'] } } }, () => {}); } };\n",
+    gmTs: "export default (g) => { g.sheet('crate', { traits: { trap: { armed: true, note: 'Игла' }, container: { inside: 'Записка' } } }); };\n",
+  });
+  try {
+    const r = await quietBuild(name);
+    assert.equal(r.ok, true, r.msg);
+  } finally {
+    cleanup();
+  }
+});
+
+test('the GM notes of a 2D layout are phrases of the scan: each line of a note, cut, short lines left out', () => {
+  const dir = join(ROOT, 'dist', '_layout-notes-test');
+  mkdirSync(dir, { recursive: true });
+  try {
+    writeFileSync(join(dir, 'tokens.json'), JSON.stringify({ characters: [
+      { id: 'a', name: 'А', gmNotes: `Тайная цена лота — двадцать тысяч.\nкоротко\n${'Очень длинная строка заметки '.repeat(4)}` },
+      { id: 'b', name: 'Б' },
+    ] }));
+    assert.deepEqual(layoutNotePhrases(dir), ['Тайная цена лота — двадцать тысяч.', 'Очень длинная строка заметки Очень длинная строка заметки Оч']);
+    assert.ok(layoutNotePhrases(join(SCENES, 'example-2d')).length >= 8);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a picture of a 2D scene\'s figurines is known in the players\' build by its name, with Vite\'s hash or without', () => {
+  const isPicture = layoutPictureTest(join(SCENES, 'example-2d'));
+  assert.equal(isPicture('dist/example-2d/player/assets/stable-boy-Bq3xZ_9a.webp'), true);
+  assert.equal(isPicture('dist/example-2d/player/assets/stable-boy.webp'), true);
+  assert.equal(isPicture('dist/example-2d/player/assets/map-Bq3xZ_9a.webp'), false);
+  assert.equal(isPicture('dist/example-2d/player/assets/stable-boy-Bq3xZ_9a.js'), false);
+  assert.equal(layoutPictureTest(join(ROOT, 'no-such-scene'))('x.webp'), false);
+});
+
+test('the players\' guard knows a 2D scene\'s layout by its module id, a ?query or \\0 aside', () => {
+  const dir = 'C:/p/scenes/example-2d';
+  const banned = ['c:/p/engine/gm'];
+  for (const id of [`${dir}/tokens.json`, `${dir}/tokens.json?raw`, `${dir}/TOKENS-old.json?url`, `${dir}/tokens/innkeeper.webp?url`,
+    `${dir}/tokens/innkeeper.webp`, `${dir}/gm.json`, 'C:/p/engine/gm/net.ts', '\0C:/p/engine/gm/x.ts?inline']) {
+    assert.equal(gmModule(id, banned, dir), true, id);
+  }
+  for (const id of [`${dir}/map.webp?url`, `${dir}/map.json`, 'C:/p/scenes/other/tokens.json', 'C:/p/engine/gmx.ts', 'C:/p/shared/validate/tokens.ts']) {
+    assert.equal(gmModule(id, banned, dir), false, id);
+  }
+});

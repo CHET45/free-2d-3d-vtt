@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "id": "street-lamp",
+  "group": "Улица",
+  "name": "Фонарный столб",
+  "note": "Высокий металлический фонарь, свет падает вниз.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "cyl",
+          "r": 0.18,
+          "top": 0.12,
+          "h": 0.3,
+          "at": [0, 0, 0],
+          "color": "#2b2b2f",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.06,
+          "top": 0.05,
+          "h": 4.2,
+          "at": [0, 0.3, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 0.06, 0.9],
+          "at": [0, 4.3, 0.4],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.3, 0.12, 0.45],
+          "at": [0, 4.18, 0.85],
+          "color": "#2b2b2f",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.24, 0.03, 0.38],
+          "at": [0, 4.15, 0.85],
+          "color": "#ffe7a3",
+          "mat": "glow"
+        }
+      ]
+    }
+  },
+  "hp": 20,
+  "tough": 5,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

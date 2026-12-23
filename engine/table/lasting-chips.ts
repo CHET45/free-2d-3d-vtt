@@ -1,0 +1,44 @@
+// The chips of lasting effects under the figurines on a 3D page: the rows of lasting-rows.ts (common to both clients),
+// placed under the feet on drawn frames only.
+
+import * as THREE from 'three';
+import { mountLastingRows } from './lasting-rows.ts';
+import type { Table3D as Table } from './stage3d.ts';
+import { tokenLayer } from './tokens/attach.ts';
+
+export interface LastingChips { refresh(): void; dispose(): void }
+
+/** Pixels under the feet the row of chips starts. */
+const DROP_PX = 10;
+
+export function attachLastingChips(table: Table): LastingChips {
+  const { ctx } = table;
+  const rows = mountLastingRows(table, ctx.ui.labelLayer, () => ctx.markDirty());
+  const feet = new THREE.Vector3();
+  const v = new THREE.Vector3();
+
+  // a stand-in app of a test may have no frames: the chips are then written and never placed
+  const offFrame = ctx.addFrame?.({
+    place(width, height) {
+      const manager = tokenLayer(ctx)?.manager;
+      const camera = ctx.rig.camera;
+      rows.place((id) => {
+        const h = manager?.handle(id) ?? null;
+        if (h === null || !h.visible) return null;
+        h.feet(feet);
+        v.copy(feet).project(camera);
+        if (!(v.z < 1 && Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1.05)) return null;
+        return [(v.x * 0.5 + 0.5) * width, (-v.y * 0.5 + 0.5) * height + DROP_PX];
+      });
+    },
+    shadows: false,
+  }) ?? (() => {});
+
+  return {
+    refresh: rows.paint,
+    dispose() {
+      offFrame();
+      rows.dispose();
+    },
+  };
+}

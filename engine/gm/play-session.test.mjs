@@ -1,0 +1,156 @@
+import { byText, click, dom, press, text } from '../table/ui/fake-html.mjs';
+import { snapshot, tableBench, settle } from '../table/ui/bench.mjs';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+const { mountPlaySession } = await import('./play-session.ts');
+const initial = { rev: 0, active: false, id: null, startedAt: null, stoppedAt: null, hasStart: false };
+const active = { rev: 1, active: true, id: 'session-1', startedAt: 1795125600000, stoppedAt: null, hasStart: true };
+beforeEach(() => dom.reset());
+
+function setup(status = initial, connected = true) {
+  const b = tableBench({ role: 'gm', name: 'Ведущий' });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const opens = [];
+  const view = mountPlaySession(host, b.table, { open: () => opens.push('scene') });
+  if (connected) b.connect({ ...snapshot({ you: { role: 'gm', name: '' } }), playSession: status });
+  const button = (label) => byText(host, 'button', label);
+  const modal = () => document.body.querySelector('.gm-play-dialog');
+  const confirm = () => modal()?.querySelector('[data-play-confirm]');
+  return { ...b, host, view, opens, button, modal, confirm, requests: () => b.socket.requests('session:control') };
+}
+
+test('the GM sees paused session controls; no mutation is sent by mount, opening confirmation, cancellation or Escape', async () => {
+  const b = setup();
+  assert.match(text(b.host), /Сессия не начата/);
+  assert.equal(b.button('Начать сессию').disabled, false);
+  assert.equal(b.button('Остановить сессию').disabled, true);
+  assert.equal(b.button('Вернуть к началу').disabled, true);
+  click(b.button('Начать сессию'));
+  assert.match(text(b.modal()), /Текущее состояние мира станет точкой начала/);
+  assert.deepEqual(b.requests(), []);
+  click(byText(b.modal(), 'button', 'Отмена'));
+  assert.equal(b.modal(), null);
+  click(b.button('Начать сессию'));
+  press(b.modal(), 'Escape');
+  assert.equal(b.modal(), null);
+  assert.deepEqual(b.requests(), []);
+  b.view.dispose();
+});
+
+test('confirm sends one revision-bound start despite double click and shows recording state and time without a technical identifier', async () => {
+  const b = setup();
+  b.socket.answer('session:control', () => ({ ok: true, status: active }));
+  click(b.button('Начать сессию'));
+  const confirm = b.confirm();
+  click(confirm); click(confirm);
+  assert.deepEqual(b.requests(), [{ action: 'start', rev: 0 }]);
+  assert.equal(b.button('Начать сессию').disabled, true);
+  await settle();
+  assert.match(text(b.host), /Запись идёт/);
+  assert.ok(!text(b.host).includes(active.id));
+  assert.ok(b.host.querySelector('time'));
+  assert.equal(b.button('Остановить сессию').disabled, false);
+  assert.equal(b.button('Вернуть к началу').disabled, false);
+  b.view.dispose();
+});
+
+test('cancelling each action leaves the world untouched, including return-to-start while recording', () => {
+  for (const [state, label] of [[initial, 'Начать сессию'], [active, 'Остановить сессию'], [active, 'Вернуть к началу']]) {
+    const b = setup(state);
+    click(b.button(label));
+    assert.ok(b.modal());
+    click(byText(b.modal(), 'button', 'Отмена'));
+    assert.deepEqual(b.requests(), []);
+    assert.equal(b.modal(), null);
+    b.view.dispose();
+  }
+});
+
+test('a failed reset keeps the displayed session and permits an explicit new attempt without auto retrying', async () => {
+  const b = setup(active);
+  b.socket.answer('session:control', () => ({ ok: false, code: 'bad-input', msg: 'Точка начала не прошла проверку' }));
+  click(b.button('Вернуть к началу')); click(b.confirm());
+  await settle();
+  assert.equal(b.requests().length, 1);
+  assert.match(text(b.host), /Точка начала не прошла проверку/);
+  assert.match(text(b.host), /Запись идёт/);
+  assert.ok(!text(b.host).includes(active.id));
+  assert.equal(b.button('Вернуть к началу').disabled, false);
+  b.view.dispose();
+});
+
+test('a timeout reports an unconfirmed outcome without saying the world was unchanged and never retries', async () => {
+  const b = setup(active);
+  click(b.button('Вернуть к началу')); click(b.confirm());
+  const request = b.socket.waiting.find((p) => p.event === 'session:control');
+  assert.ok(request);
+  request.done(new Error('timeout'));
+  await settle();
+  assert.equal(b.requests().length, 1);
+  assert.match(text(b.host), /Ответ не получен/);
+  assert.match(text(b.host), /Проверьте состояние сессии/);
+  b.view.dispose();
+});
+
+test('stop and reset have distinct confirmations; active reset says recording stops and preserves inventory and records', async () => {
+  const b = setup(active);
+  click(b.button('Остановить сессию'));
+  assert.match(text(b.modal()), /Остановить сессию/);
+  assert.match(text(b.modal()), /запись событий/);
+  click(byText(b.modal(), 'button', 'Отмена'));
+  click(b.button('Вернуть к началу'));
+  assert.match(text(b.modal()), /Запись будет остановлена/);
+  assert.match(text(b.modal()), /позиции, объекты, хиты, счётчики и эффекты/);
+  assert.match(text(b.modal()), /Инвентарь и записи сохранятся/);
+  assert.deepEqual(b.requests(), []);
+  b.socket.answer('session:control', () => ({ ok: true, status: { ...active, rev: 2, active: false, stoppedAt: 1795125660000 } }));
+  click(b.confirm());
+  await settle();
+  assert.deepEqual(b.requests(), [{ action: 'reset', rev: 1 }]);
+  assert.match(text(b.host), /Запись остановлена/);
+  click(b.button('Начать сессию'));
+  assert.match(text(b.modal()), /Новая точка начала заменит предыдущую/);
+  b.view.dispose();
+});
+
+test('a state update invalidates an open confirmation and an old button cannot submit; stale replies never retry', async () => {
+  const b = setup(active);
+  click(b.button('Вернуть к началу'));
+  const oldConfirm = b.confirm();
+  b.socket.fire('session:state', { ...active, rev: 2, active: false });
+  dom.flush();
+  click(oldConfirm);
+  assert.deepEqual(b.requests(), []);
+  assert.equal(b.modal(), null);
+  assert.match(text(b.host), /Состояние сессии изменилось/);
+  b.socket.answer('session:control', () => ({ ok: false, code: 'stale', msg: 'Состояние изменилось на другом экране' }));
+  click(b.button('Начать сессию')); click(b.confirm());
+  await settle();
+  assert.deepEqual(b.requests(), [{ action: 'start', rev: 2 }]);
+  assert.match(text(b.host), /Состояние изменилось на другом экране/);
+  b.view.dispose();
+});
+
+test('disconnection disables actions and cancels a confirmation; the top chip only opens the scene panel', () => {
+  const b = setup(active);
+  click(byText(b.app.ctx.ui.shell.top, 'button', 'Сессия'));
+  assert.deepEqual(b.opens, ['scene']);
+  assert.deepEqual(b.requests(), []);
+  click(b.button('Вернуть к началу'));
+  b.drop();
+  assert.equal(b.modal(), null);
+  assert.equal(b.button('Начать сессию').disabled, true);
+  assert.equal(b.button('Остановить сессию').disabled, true);
+  assert.equal(b.button('Вернуть к началу').disabled, true);
+  b.view.dispose();
+});
+
+test('the confirmation lives on the page body, never inside the bottom panel, whose transform would pin a fixed backdrop to it', () => {
+  const b = setup();
+  click(b.button('Начать сессию'));
+  const back = b.modal()?.parentElement?.parentElement;
+  assert.equal(back?.parentElement, document.body);
+  assert.equal(b.hud.querySelector('.gm-play-dialog'), null);
+});

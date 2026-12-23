@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "id": "bench",
+  "group": "Улица",
+  "name": "Скамья",
+  "note": "Деревянная скамья на чугунных ножках.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [1.6, 0.05, 0.4],
+          "at": [0, 0.43, 0],
+          "color": "#a0703f"
+        },
+        {
+          "kind": "box",
+          "size": [1.6, 0.28, 0.04],
+          "at": [0, 0.58, -0.2],
+          "color": "#a0703f"
+        },
+        {
+          "kind": "box",
+          "size": [0.05, 0.43, 0.4],
+          "at": [-0.7, 0, 0],
+          "color": "#2b2b2f",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.05, 0.43, 0.4],
+          "at": [0.7, 0, 0],
+          "color": "#2b2b2f",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.05, 0.45, 0.04],
+          "at": [-0.7, 0.43, -0.2],
+          "color": "#2b2b2f",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.05, 0.45, 0.04],
+          "at": [0.7, 0.43, -0.2],
+          "color": "#2b2b2f",
+          "mat": "metal"
+        }
+      ]
+    }
+  },
+  "hp": 10,
+  "tough": 2,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

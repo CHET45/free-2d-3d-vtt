@@ -1,0 +1,1 @@
+# Names the campaign keeps from the players, one per line: the build of the players fails when one is in it.

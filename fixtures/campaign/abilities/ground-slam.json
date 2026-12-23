@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": "ground-slam",
+  "name": "Сокрушение земли",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "震", "color": "#ffb347", "frame": "technique", "svg": "<ellipse cx='32' cy='47' rx='21' ry='5' fill='none' stroke='currentColor' stroke-width='2.5'/><ellipse cx='32' cy='47' rx='12' ry='3' fill='none' stroke='currentColor' stroke-width='2.5'/><path d='M9 47h46' stroke='#ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/><g transform='translate(32 42) scale(0.62)'><g transform='rotate(180) translate(-32 -54)'><path d='M18 25a5 5 0 0 1 5-5h19a5 5 0 0 1 5 5v14a9 9 0 0 1-9 9H27a9 9 0 0 1-9-9z' fill='#e9eef5' stroke='#0b0b10' stroke-width='2'/><path d='M24.5 20.5v8M30.5 20.5v8M36.5 20.5v8' stroke='#0b0b10' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/><path d='M18 32h15a4.5 4.5 0 0 1 0 9H20' fill='#e9eef5' stroke='#0b0b10' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/><path d='M22 23.5h21' stroke='#ffffff' stroke-opacity='.55' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/><rect x='23' y='48' width='18' height='6' rx='2' fill='#e9eef5' stroke='#0b0b10' stroke-width='2'/></g></g><path d='M20 12v6M44 12v6' stroke='#ffffff' stroke-opacity='.7' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/><polygon points='11,38 16,35 17,41' fill='currentColor'/><polygon points='48,36 54,38 50,43' fill='currentColor'/><polygon points='14,28 17,25 19,30' fill='currentColor'/>" },
+  "description": "Подпрыгивает и бьёт в землю: волна расходится на 15 футов вокруг и подбрасывает стоящих рядом.",
+  "source": "стартовый набор: область вокруг себя, прыжок с ударом в землю, пыль",
+  "gmNotes": "",
+  "cost": "действие",
+  "range": null,
+  "target": { "kind": "self", "area": { "shape": "circle", "radius": 15 } },
+  "fx": {
+    "palette": { "dust": "#b8a58c" },
+    "blocks": [
+      { "type": "strike", "id": "slam", "to": "point", "windup": 0.25, "lunge": 0.15, "recoil": 0.2, "reach": 0, "back": 0, "hop": 5, "swing": "slam", "knock": 0, "sfx": "thud" },
+      { "type": "area", "at": "slam.hit", "dur": 2.5, "pattern": "cracks", "edge": 0.7, "fill": 0.3, "in": 0.1, "out": 1.2 },
+      { "type": "burst", "at": "slam.hit", "on": "caster.feet", "dur": 1, "shape": "ring", "radius": "area", "sparks": 60, "style": "smoke", "color": "$dust" },
+      { "type": "burst", "at": "slam.hit", "on": "caster.feet", "dur": 0.9, "shape": "column", "radius": 3, "sparks": 40, "style": "smoke", "color": "$dust" },
+      { "type": "shake", "at": "slam.hit", "dur": 0.7, "power": 0.9, "freq": 18 },
+      { "type": "sound", "at": "slam.hit", "gain": 0.6, "pitch": -5 },
+      { "type": "react", "at": "slam.hit+0.08", "dur": 0.6, "flash": 0.5, "push": 3, "lift": 1.5, "stagger": 0.04 }
+    ]
+  }
+}

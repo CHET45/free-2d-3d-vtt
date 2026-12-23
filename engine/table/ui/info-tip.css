@@ -1,0 +1,27 @@
+/* The «i» mark (info-tip.ts): a small round button after a label; its text in one box over the page. */
+.info-tip {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 15px; height: 15px; margin: 0 0 0 5px; padding: 0; vertical-align: 1px;
+  border: 1px solid var(--line, rgba(255,255,255,.13)); border-radius: 50%;
+  background: transparent; color: var(--mut, #a5a29a);
+  font: italic 600 10px / 1 Georgia, 'Times New Roman', serif; cursor: help;
+}
+.info-tip::before { content: 'i'; }
+.info-tip:hover, .info-tip[aria-expanded='true'] { color: var(--tx, #ece9e2); border-color: var(--mut, #a5a29a); }
+.info-tip:focus-visible { outline: 2px solid var(--acc, #e0654f); outline-offset: 1px; }
+/* a bigger target for a finger, the same look */
+@media (pointer: coarse) {
+  .info-tip { position: relative; }
+  .info-tip::after { content: ''; position: absolute; inset: -8px; }
+}
+
+.info-tip-box {
+  position: fixed; z-index: 10000; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100vw - 16px));
+  padding: 9px 11px; border: 1px solid var(--line, rgba(255,255,255,.13)); border-radius: 8px;
+  background: rgba(22, 24, 30, .97); color: var(--tx, #ece9e2); box-shadow: 0 6px 22px rgba(0,0,0,.45);
+  font: 13px / 1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; text-align: left; white-space: normal;
+}
+.info-tip-box[hidden] { display: none; }
+.info-tip-box p { margin: 5px 0 0; }
+.info-tip-t { display: block; font: 600 14px Georgia, 'Times New Roman', serif; }
+.info-tip-l { color: var(--mut, #a5a29a); }

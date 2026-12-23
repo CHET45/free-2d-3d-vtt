@@ -1,0 +1,86 @@
+// engine/net/scene-follow.test.mjs
+// The page follows the served scene: no requests from a hidden tab, one at a time, a hung one given up.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createSceneCheck } from './scene-follow.ts';
+
+function setup(answer, scene = { id: 'example' }, held = undefined) {
+  const s = { hidden: false, asks: 0, reloads: 0, signals: [] };
+  const check = createSceneCheck({
+    scene,
+    ask: (signal) => {
+      s.asks++;
+      s.signals.push(signal);
+      return answer(signal);
+    },
+    hidden: () => s.hidden,
+    held,
+    reload: () => s.reloads++,
+    timeoutMs: 20,
+  });
+  return { s, check };
+}
+
+test('another scene served reloads the page once; the same one does nothing', async () => {
+  let id = 'example';
+  const { s, check } = setup(async () => ({ id }));
+  await check();
+  assert.equal(s.reloads, 0);
+  id = 'harbour';
+  await check();
+  await check();
+  assert.equal(s.reloads, 1);
+  assert.equal(s.asks, 2, 'no more requests once reloading');
+});
+
+test('an edited map of the same 2D scene reloads the page; the same rev, or an answer without one, does not', async () => {
+  let answer = { id: 'inn', rev: 'a1' };
+  const { s, check } = setup(async () => answer, { id: 'inn', rev: 'a1' });
+  await check();
+  answer = { id: 'inn' };
+  await check();
+  answer = undefined;
+  await check();
+  assert.equal(s.reloads, 0);
+  answer = { id: 'inn', rev: 'b2' };
+  await check();
+  assert.equal(s.reloads, 1);
+});
+
+test('a hidden tab asks nothing', async () => {
+  const { s, check } = setup(async () => ({ id: 'example' }));
+  s.hidden = true;
+  await check();
+  assert.equal(s.asks, 0);
+  s.hidden = false;
+  await check();
+  assert.equal(s.asks, 1);
+});
+
+test('one request at a time, and a hung one is given up so the checks go on', async () => {
+  const { s, check } = setup((signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))));
+  const first = check();
+  await check();
+  assert.equal(s.asks, 1, 'the second check waits for the first');
+  await first;
+  assert.equal(s.signals[0].aborted, true);
+  const second = check();
+  assert.equal(s.asks, 2, 'asked again after the time-out');
+  await second;
+});
+
+test('a page with a map not saved yet is told of an edited one and stays; it still follows the table to another scene', async () => {
+  let answer = { id: 'inn', rev: 'b2' };
+  const told = [];
+  let holds = true;
+  const { s, check } = setup(async () => answer, { id: 'inn', rev: 'a1' }, (tag) => (told.push(tag.rev), holds));
+  await check();
+  assert.deepEqual([told, s.reloads], [['b2'], 0]);
+  holds = false;
+  await check();
+  assert.equal(s.reloads, 1);
+  const other = setup(async () => ({ id: 'les', rev: 'c3' }), { id: 'inn', rev: 'a1' }, () => true);
+  await other.check();
+  assert.equal(other.s.reloads, 1);
+});

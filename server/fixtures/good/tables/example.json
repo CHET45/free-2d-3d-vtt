@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "scene": "example",
+  "tokens": [
+    {
+      "id": "tok-rin-1",
+      "char": "rin",
+      "p": [1.5, 0, -2.25],
+      "ry": 0,
+      "hidden": false,
+      "label": null,
+      "vitals": null
+    },
+    {
+      "id": "tok-curse-1",
+      "char": "bolotnik-2",
+      "p": [4, 0, 3],
+      "ry": 3.141,
+      "hidden": true,
+      "label": "Болотник 2 яруса 1",
+      "vitals": {
+        "hp": 22,
+        "hpMax": 22,
+        "hpTemp": 0,
+        "counters": []
+      }
+    }
+  ]
+}

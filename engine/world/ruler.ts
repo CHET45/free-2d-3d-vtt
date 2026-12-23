@@ -1,0 +1,242 @@
+import * as THREE from 'three';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { formatDistance } from '../../shared/units.ts';
+import type { CameraRig } from './camera';
+
+export interface Ruler {
+  group: THREE.Group;
+  setActive(on: boolean): void;
+  isActive(): boolean;
+  /** Handles a plain click on the scene; returns true when the ruler used it. */
+  click(clientX: number, clientY: number): boolean;
+  /** What a click would do now, for the tooltip. */
+  hint(): string;
+  /** A key by KeyboardEvent.code: Escape clears the path, Backspace drops its last point. False when there was nothing to do. */
+  key(code: string): boolean;
+  /** Applies the latest pointer move; returns true when the scene needs a redraw. */
+  step(): boolean;
+  /** Keeps the read-out in place and the line width right; call after the camera has moved. */
+  place(width: number, height: number): void;
+}
+
+interface Options {
+  canvas: HTMLCanvasElement;
+  rig: CameraRig;
+  labelLayer: HTMLElement;
+  /** World point under a screen position, or null over the sky. */
+  pick(clientX: number, clientY: number): THREE.Vector3 | null;
+}
+
+const COLOR = 0xffd166;
+const LIFT = 0.04;
+/** A click this close to the last point on screen ends the path. */
+const CLOSE_PX = 12;
+
+function dotTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.fillStyle = '#1d2224';
+  g.beginPath();
+  g.arc(32, 32, 30, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(32, 32, 21, 0, Math.PI * 2);
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * Measures a path for movement: click point after point, the read-out sums the legs.
+ * Double click (or a click on the last point) ends the path; Backspace drops the last point, Esc clears.
+ */
+export function createRuler(o: Options): Ruler {
+  const group = new THREE.Group();
+  group.name = 'ruler';
+  group.visible = false;
+
+  const lineMat = new LineMaterial({ color: COLOR, linewidth: 3.5, depthTest: false, transparent: true, toneMapped: false });
+  const previewMat = new LineMaterial({
+    color: COLOR, linewidth: 2.5, dashed: true, dashSize: 0.35, gapSize: 0.22, depthTest: false, transparent: true, opacity: 0.85, toneMapped: false,
+  });
+  const line = new Line2(new LineGeometry(), lineMat);
+  const preview = new Line2(new LineGeometry(), previewMat);
+  for (const l of [line, preview]) {
+    l.renderOrder = 12;
+    l.frustumCulled = false;
+    l.visible = false;
+  }
+  const dotsGeo = new THREE.BufferGeometry();
+  const dotsMat = new THREE.PointsMaterial({
+    color: COLOR, map: dotTexture(), size: 13, sizeAttenuation: false, transparent: true, alphaTest: 0.4, depthTest: false, toneMapped: false,
+  });
+  const dots = new THREE.Points(dotsGeo, dotsMat);
+  dots.renderOrder = 13;
+  dots.frustumCulled = false;
+  group.add(line, preview, dots);
+
+  const label = document.createElement('div');
+  label.className = 'ruler-label path hidden';
+  o.labelLayer.appendChild(label);
+
+  const pts: THREE.Vector3[] = [];
+  const cursor = new THREE.Vector3();
+  let hasCursor = false;
+  let done = false;
+  let active = false;
+  let pendingHover: { x: number; y: number } | null = null;
+  let changed = false;
+  const tmp = new THREE.Vector3();
+  const camDir = new THREE.Vector3();
+
+  const lifted = (p: THREE.Vector3) => [p.x, p.y + LIFT, p.z];
+  const setLine = (l: Line2, from: THREE.Vector3[]) => {
+    l.visible = from.length >= 2;
+    if (!l.visible) return;
+    l.geometry.dispose();
+    l.geometry = new LineGeometry().setPositions(from.flatMap(lifted));
+    if ((l.material as LineMaterial).dashed) l.computeLineDistances();
+  };
+  const length = (list: THREE.Vector3[]) => list.reduce((sum, p, i) => (i ? sum + p.distanceTo(list[i - 1]) : 0), 0);
+
+  const redraw = () => {
+    const tail = !done && hasCursor && pts.length ? cursor : null;
+    setLine(line, pts);
+    setLine(preview, tail ? [pts[pts.length - 1], tail] : []);
+    dotsGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(lifted), 3));
+    dotsGeo.computeBoundingSphere();
+    group.visible = active && pts.length > 0;
+
+    const all = tail ? [...pts, tail] : pts;
+    if (all.length < 2) {
+      label.replaceChildren();
+      label.classList.add('hidden');
+    } else {
+      const total = length(all);
+      const lines = [done ? `Путь: ${formatDistance(total)}` : formatDistance(total)];
+      const legs = all.length - 1;
+      if (legs > 1) lines.push(`последний отрезок ${formatDistance(all[legs].distanceTo(all[legs - 1]))}`);
+      const rise = all[legs].y - all[0].y;
+      if (Math.abs(rise) >= 0.3) lines.push(`${rise > 0 ? 'выше' : 'ниже'} старта на ${formatDistance(Math.abs(rise))}`);
+      label.replaceChildren(...lines.map((t) => Object.assign(document.createElement('div'), { textContent: t })));
+    }
+    changed = true;
+  };
+
+  const clear = () => {
+    pts.length = 0;
+    done = false;
+    redraw();
+  };
+
+  const screenOf = (p: THREE.Vector3) => {
+    const rect = o.canvas.getBoundingClientRect();
+    tmp.copy(p).project(o.rig.camera);
+    return [rect.left + (tmp.x * 0.5 + 0.5) * rect.width, rect.top + (-tmp.y * 0.5 + 0.5) * rect.height];
+  };
+
+  o.canvas.addEventListener('pointermove', (e) => {
+    if (active && e.buttons === 0) pendingHover = { x: e.clientX, y: e.clientY };
+  });
+  o.canvas.addEventListener('pointerleave', () => {
+    if (!active || !hasCursor) return;
+    hasCursor = false;
+    redraw();
+  });
+
+  return {
+    group,
+    setActive(on) {
+      if (on === active) return;
+      active = on;
+      hasCursor = false;
+      pendingHover = null;
+      clear();
+    },
+    isActive: () => active,
+    click(clientX, clientY) {
+      if (!active) return false;
+      if (done) {
+        // A finished path stays on screen until the next click starts a new one
+        pts.length = 0;
+        done = false;
+      }
+      const last = pts[pts.length - 1];
+      if (last) {
+        const [lx, ly] = screenOf(last);
+        if (Math.hypot(clientX - lx, clientY - ly) < CLOSE_PX) {
+          if (pts.length > 1) done = true;
+          else pts.length = 0;
+          redraw();
+          return true;
+        }
+      }
+      const p = o.pick(clientX, clientY);
+      if (p) {
+        pts.push(p);
+        cursor.copy(p);
+        hasCursor = false;
+      }
+      redraw();
+      return true;
+    },
+    hint() {
+      if (!pts.length || done) return 'Линейка: щёлкните, откуда идёт персонаж';
+      if (pts.length === 1) return 'Щёлкните следующую точку пути';
+      return 'Следующая точка; двойной щелчок — конец пути';
+    },
+    key(code) {
+      if (!active || !pts.length) return false;
+      if (code === 'Escape') {
+        clear();
+        return true;
+      }
+      if (code !== 'Backspace') return false;
+      pts.pop();
+      done = false;
+      redraw();
+      return true;
+    },
+    step() {
+      if (pendingHover && active) {
+        const { x, y } = pendingHover;
+        pendingHover = null;
+        if (pts.length && !done) {
+          const p = o.pick(x, y);
+          hasCursor = !!p;
+          if (p) cursor.copy(p);
+          redraw();
+        }
+      }
+      const result = changed;
+      changed = false;
+      return result;
+    },
+    place(width, height) {
+      lineMat.resolution.set(width, height);
+      previewMat.resolution.set(width, height);
+      const anchor = !done && hasCursor && pts.length ? cursor : pts[pts.length - 1];
+      if (!group.visible || !anchor || !label.childElementCount) {
+        label.classList.add('hidden');
+        return;
+      }
+      tmp.copy(anchor).setY(anchor.y + 0.45);
+      o.rig.camera.getWorldDirection(camDir);
+      const behind = tmp.clone().sub(o.rig.camera.position).dot(camDir) < 0;
+      tmp.project(o.rig.camera);
+      if (behind || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05) {
+        label.classList.add('hidden');
+        return;
+      }
+      label.classList.remove('hidden');
+      const x = (tmp.x * 0.5 + 0.5) * width;
+      const y = (-tmp.y * 0.5 + 0.5) * height;
+      label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    },
+  };
+}

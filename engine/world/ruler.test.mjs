@@ -1,0 +1,142 @@
+// The path ruler on stand-ins for the page. What it answers to a key decides whether one Escape clears
+// the path or ends the tool, so that a single press never does both.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { createRuler } from './ruler.ts';
+
+/** Just enough of an element for the read-out: classes, children, a transform. */
+function element() {
+  const classes = new Set();
+  return {
+    className: '',
+    textContent: '',
+    children: [],
+    style: {},
+    classList: { add: (name) => void classes.add(name), remove: (name) => void classes.delete(name) },
+    get childElementCount() {
+      return this.children.length;
+    },
+    replaceChildren(...nodes) {
+      this.children = nodes;
+    },
+    appendChild(node) {
+      this.children.push(node);
+      return node;
+    },
+  };
+}
+
+/** A canvas the dot texture can be painted on: every drawing call does nothing. */
+function paper() {
+  return { width: 0, height: 0, getContext: () => ({ beginPath() {}, arc() {}, fill() {} }) };
+}
+
+const START_HINT = 'Линейка: щёлкните, откуда идёт персонаж';
+const SECOND_HINT = 'Щёлкните следующую точку пути';
+const NEXT_HINT = 'Следующая точка; двойной щелчок — конец пути';
+
+/** A ruler over a flat floor seen from above on a 1000 × 1000 canvas: a click picks the floor point under it. */
+function stage() {
+  globalThis.document = { createElement: (tag) => (tag === 'canvas' ? paper() : element()) };
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  camera.position.set(0, 20, 10);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const ray = new THREE.Raycaster();
+  const readout = element();
+  const ruler = createRuler({
+    canvas: { addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 1000 }) },
+    rig: { camera },
+    labelLayer: readout,
+    pick(x, y) {
+      ray.setFromCamera(new THREE.Vector2(x / 500 - 1, 1 - y / 500), camera);
+      return ray.ray.intersectPlane(floor, new THREE.Vector3());
+    },
+  });
+  /** The lines of the distance read-out. */
+  const lines = () => readout.children[0].children.map((line) => line.textContent);
+  return { ruler, lines };
+}
+
+test('while the ruler is off, no key is its business', () => {
+  const { ruler } = stage();
+
+  assert.equal(ruler.key('Escape'), false);
+  assert.equal(ruler.key('Backspace'), false);
+});
+
+test('with nothing measured, Escape and Backspace are left unused, so the arbiter ends the tool', () => {
+  const { ruler } = stage();
+  ruler.setActive(true);
+
+  assert.equal(ruler.key('Escape'), false);
+  assert.equal(ruler.key('Backspace'), false);
+});
+
+test('Escape clears the path and is used; the next Escape finds nothing to clear', () => {
+  const { ruler } = stage();
+  ruler.setActive(true);
+  ruler.click(300, 300);
+  ruler.click(700, 700);
+  assert.equal(ruler.hint(), NEXT_HINT);
+
+  assert.equal(ruler.key('Escape'), true);
+  assert.equal(ruler.hint(), START_HINT);
+  assert.equal(ruler.group.visible, false);
+  assert.equal(ruler.key('Escape'), false);
+});
+
+test('Backspace drops the last point, and is unused once no point is left', () => {
+  const { ruler } = stage();
+  ruler.setActive(true);
+  ruler.click(300, 300);
+  ruler.click(700, 700);
+
+  assert.equal(ruler.key('Backspace'), true);
+  assert.equal(ruler.hint(), SECOND_HINT);
+  assert.equal(ruler.key('Backspace'), true);
+  assert.equal(ruler.hint(), START_HINT);
+  assert.equal(ruler.key('Backspace'), false);
+});
+
+test('Backspace on a finished path opens it again: the next click goes on from there', () => {
+  const { ruler, lines } = stage();
+  ruler.setActive(true);
+  ruler.click(300, 300);
+  ruler.click(700, 300);
+  ruler.click(700, 700);
+  // A click on the last point ends the path
+  ruler.click(700, 700);
+  assert.equal(ruler.hint(), START_HINT);
+  assert.match(lines()[0], /^Путь: /);
+
+  assert.equal(ruler.key('Backspace'), true);
+  assert.equal(ruler.hint(), NEXT_HINT);
+  ruler.click(300, 700);
+  assert.equal(ruler.hint(), NEXT_HINT);
+  assert.equal(lines().length, 2, 'two legs again: the total and the last leg');
+});
+
+test('other keys are left to the rest of the page', () => {
+  const { ruler } = stage();
+  ruler.setActive(true);
+  ruler.click(300, 300);
+
+  for (const code of ['KeyR', 'Enter', 'Delete', 'Space']) assert.equal(ruler.key(code), false);
+  assert.equal(ruler.hint(), SECOND_HINT);
+});
+
+test('switched off, the ruler forgets its path, and a key finds nothing to do', () => {
+  const { ruler } = stage();
+  ruler.setActive(true);
+  ruler.click(300, 300);
+  ruler.click(700, 700);
+
+  ruler.setActive(false);
+  assert.equal(ruler.key('Escape'), false);
+  ruler.setActive(true);
+  assert.equal(ruler.hint(), START_HINT);
+});

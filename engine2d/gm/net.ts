@@ -1,0 +1,123 @@
+// The GM's page of a 2D scene: the map, the console with its sections («Сцена», «Партия», «Фигурки», «Игроки»,
+// «Настройки», «Сцены»), the table, the round bar with the GM's buttons and the link to the server. What the GM draws
+// and places on the map joins in later stages.
+
+import '../../engine/gm/gm.css';
+import '../../engine/net/session.css';
+import { chroniclePlaces } from '../../engine/gm/chronicle-places.ts';
+import { CONSOLE_BUTTON, CONSOLE_ID, createConsole } from '../../engine/gm/console.ts';
+import { mountGmLink } from '../../engine/gm/link.ts';
+import { mountPlaySession } from '../../engine/gm/play-session.ts';
+import { isFreshScene, mountScenesTab } from '../../engine/gm/scenes-tab.ts';
+import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
+import { attachGmTable } from '../../engine/gm/table/gm-table.ts';
+import { setPlacer } from '../../engine/gm/table/place.ts';
+import { mountEffectTools } from '../../engine/gm/table/effect-tools.ts';
+import { mountGmTools } from '../../engine/gm/table/tools.ts';
+import { turnActions } from '../../engine/gm/table/turn-tab.ts';
+import { createServerClock } from '../../engine/net/clock.ts';
+import { connect } from '../../engine/net/protocol.ts';
+import { createToasts, el } from '../../engine/net/ui.ts';
+import { attachRound } from '../../engine/table/round.ts';
+import { createTable } from '../../engine/table/table.ts';
+import { attachAbilities2d } from '../abilities.ts';
+import { attachDoors2d } from '../doors.ts';
+import { attachFog2d } from '../fog/layer.ts';
+import { attachSight2d } from '../fog/sight.ts';
+import { mountEyes2d } from './eyes.ts';
+import { attachSketch2d } from '../sketch.ts';
+import { createLab2d } from './lab.ts';
+import type { ScenePage } from '../../shared/map2d.ts';
+import { maskActive } from '../../shared/mask.ts';
+import { stage2d, startApp2d, type App2d } from '../app.ts';
+import { attachTokenHud2d } from '../tokens/hud.ts';
+import { attachTokens2d } from '../tokens/layer.ts';
+import { attachThings2d } from '../things.ts';
+import { attachZones2d } from '../zones.ts';
+import { mountGmCamera2d } from './camera.ts';
+import { mountFogTool2d } from './fog.ts';
+import { createMapEditor } from './map-editor.ts';
+import { gmObjectBlock, mountObjects2d } from './objects.ts';
+import { startPlacing2d } from './place.ts';
+
+function attach(ctx: App2d, scene: ScenePage): void {
+  document.body.classList.add('gm-mode');
+  const toast = createToasts(ctx.ui.shell.hud.above);
+  // the console is a tab of the right dock
+  const shell = createConsole(ctx.ui.shell.dock, ctx);
+  const sceneTab = shell.addTab({ id: 'scene', label: 'Сцена' }).body;
+
+  const socket = connect('gm');
+  const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
+  const table = createTable(ctx, socket, { role: 'gm', toast, clock, stage: stage2d(ctx) });
+  const playHost = el('div', 'gm-play-host');
+  sceneTab.appendChild(playHost);
+  mountPlaySession(playHost, table, {
+    open() {
+      shell.show('scene');
+      ctx.ui.shell.dock.show(CONSOLE_ID);
+    },
+  });
+  // the console's button and key G need the table's buttons
+  table.hudButtons.addDockButton(CONSOLE_BUTTON);
+  setPlacer(table, (req) => startPlacing2d(table, req));
+  const hosts = attachGmTable(table, shell);
+  const tokens = attachTokens2d(table);
+  attachTokenHud2d(table, tokens);
+  // the things of the map with the object card; the zones under the figurines, whose chip's «Карточка» opens it
+  const things = attachThings2d(table, tokens, { extra: (id) => gmObjectBlock(table, id) });
+  attachZones2d(table, { select: (id) => things.select(id) });
+  // the hotbar's abilities: the aim from above (at a figurine or a thing), the casts with the 2D effects or the auto-view
+  const abilities = attachAbilities2d(table, tokens, things);
+  mountAbilitiesTab(shell, table, { lab: createLab2d(table, abilities.fx, tokens), aiming: abilities.aiming, casting: abilities.casting });
+  const link = mountGmLink(table, socket, hosts, toast);
+  // «Камеры и метки» in «Сцена» and the tool «Метка», right after the ruler (mockup #tools)
+  mountGmCamera2d(table, socket, link, sceneTab);
+  // «Объекты»: the library and its quick forms, placed on the map from above
+  const objects = mountObjects2d(table, shell);
+  // «Поставить фигурку» and «Объект или зона»
+  mountGmTools(table, { shell, showLibrary: objects.showLibrary });
+  // the lasting effects on the selected figurine, each with «Снять»
+  mountEffectTools(table);
+  // «Сетка»: the GM's switch of the grid, for every screen of the table
+  const gridOn = (): boolean => table.store.settings().grid !== false;
+  table.hudButtons.addTool({
+    id: 'grid', label: 'Сетка', icon: 'grid', setting: true, active: gridOn, toggle: () => table.store.setSettings({ grid: !gridOn() }),
+  });
+  table.store.on('settings', () => {
+    ctx.setGrid(gridOn());
+    table.hudButtons.refresh();
+  });
+  // «Туман»: the fog drawn by hand, half-seen by the GM; a missed change of it asks the server for a new snapshot
+  const sight = attachSight2d(table);
+  const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
+  attachDoors2d(table, sight, fog.closed);
+  attachSketch2d(table);
+  mountFogTool2d(table, fog);
+  mountEyes2d(table, fog, sight);
+  // «Сцены»: the list, a new scene, and the settings of this one's map
+  const scenes = mountScenesTab(shell, table, {
+    editor: createMapEditor(table, scene, { fogged: () => maskActive(fog.mirror.mask()), reload: () => location.reload() }),
+    greet: () => {
+      if (new URLSearchParams(location.search).has('debug')) return;
+      shell.show('scenes');
+      ctx.ui.shell.dock.show(CONSOLE_ID);
+    },
+  });
+  if (isFreshScene(scene.id)) {
+    shell.show('scenes');
+    ctx.ui.shell.dock.show(CONSOLE_ID);
+    scenes.edit();
+  }
+  // the fight is by rounds: the round bar with «‹» and «Следующий раунд»
+  attachRound(table, { extra: turnActions(table) });
+  socket.on('connect', () => void clock.measure());
+  // every connect: the server's chronicle names the nearest place of each event, and forgets them with a restart
+  const places = chroniclePlaces(ctx.map.places.map((p) => ({ name: p.name, target: { x: p.at[0], y: 0, z: p.at[1] } })));
+  socket.on('snapshot', () => socket.emit('chronicle:places', { places }, () => {}));
+}
+
+/** The GM's page of a 2D scene. */
+export function startGm2d(scene: ScenePage): void {
+  startApp2d(scene, { extend: (ctx) => attach(ctx, scene) });
+}

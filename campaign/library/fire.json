@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "fire",
+  "group": "Эффекты",
+  "name": "Пламя",
+  "note": "Языки огня пляшут над землёй.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 1.5
+    },
+    "h": 1.5,
+    "look": {
+      "body": "haze",
+      "pattern": "flames",
+      "fill": 0.55,
+      "edge": 0.8,
+      "motion": "drift"
+    },
+    "color": "#ff6a1a"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

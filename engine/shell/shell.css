@@ -1,0 +1,169 @@
+/* engine/shell/shell.css */
+/* The approved mockup's look, defined inside the HUD only: its
+   tokens, its shared classes with the prefix sh- and its z-order. The old .panel
+   look stays for what this rebuild does not touch (the lobby, the bodies of the GM's sections); the HUD's accent is
+   the mockup's, so that a primary button is the same colour in either look. */
+.hud {
+  --sh-hx: 50%; --sh-tx: 50%; --sh-ty: 10px; --sh-hh: 80px;
+  --bg: rgba(17,19,24,.9); --bg2: rgba(255,255,255,.06); --bg3: rgba(255,255,255,.12); --line: rgba(255,255,255,.13);
+  --tx: #ece9e2; --mut: #a5a29a; --acc: #e0654f; --ce: #7fa8ff; --ok: #62c48d; --warn: #e6b45a;
+  --accent: var(--acc); --accent-soft: rgba(224, 101, 79, .22);
+}
+.sh-icon { width: 1.3em; height: 1.3em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sh-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.hud kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--mut); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.sh-glass { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+/* The mockup resets every button (background none, no border, no padding, a hand); here each class carries it */
+.sh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 10px; border-radius: 7px; background: var(--bg2); border: 1px solid var(--line); color: inherit; cursor: pointer; }
+.sh-ib { display: inline-flex; align-items: center; justify-content: center; width: 2.1em; height: 2.1em; border-radius: 7px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
+.sh-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 6px; text-align: left; background: none; border: 0; color: inherit; cursor: pointer; }
+.sh-btn:hover, .sh-ib:hover, .sh-row:hover { background: var(--bg3); }
+.sh-btn.pri { background: var(--acc); border-color: transparent; color: #fff; }
+.sh-btn:disabled, .sh-ib:disabled, .sh-row:disabled { opacity: .45; cursor: default; }
+.sh-row.on, .sh-row[aria-checked="true"] { background: var(--bg3); outline: 1px solid var(--acc); }
+.sh-row kbd { margin-left: auto; }
+.sh-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.sh-seg button { padding: 4px 10px; color: var(--mut); background: none; border: 0; cursor: pointer; }
+.sh-seg button[aria-pressed="true"] { background: var(--bg3); color: var(--tx); }
+.sh-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 99px; background: var(--bg2); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
+button.sh-chip { color: inherit; cursor: pointer; }
+button.sh-chip:hover { background: var(--bg3); }
+
+/* Popovers (pop.ts): one at a time, over everything but the toasts. The layer spans the stage, so a box can stand
+   by its bottom edge, and passes every press it does not hold. */
+.hud > .sh-pops { position: absolute; inset: 0; pointer-events: none; z-index: 30; }
+.sh-pop { position: absolute; padding: 6px; min-width: 210px; max-height: calc(100% - 16px); overflow: auto; pointer-events: auto; scrollbar-width: thin; }
+.sh-pop[hidden] { display: none; }
+.sh-pop h6 { margin: 6px 8px 2px; font-size: 10px; letter-spacing: .08em; color: var(--mut); font-weight: 500; }
+/* The rows of the menus (#hmenu, #tools): a padded line for a control, a muted hint, a switch */
+.sh-pop-pad { padding: 2px 8px 6px; }
+.sh-pop-hint { padding: 2px 8px 6px; max-width: 250px; white-space: normal; font-size: 12px; color: var(--mut); margin: 0; }
+.sh-switch { margin-left: auto; position: relative; width: 26px; height: 14px; border-radius: 7px; background: var(--bg3); flex: none; }
+.sh-switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--mut); transition: left .12s; }
+.sh-switch-row[aria-checked="true"] { outline: 0; background: none; }
+.sh-switch-row[aria-checked="true"]:hover { background: var(--bg3); }
+.sh-switch-row[aria-checked="true"] .sh-switch { background: var(--acc); }
+.sh-switch-row[aria-checked="true"] .sh-switch::after { left: 14px; background: #fff; }
+
+/* The top-left block (the mockup's #tl): line one is the row of the scene button and what follows it, line two the
+   notices of the link. Nothing in it is wider than its content, so the row's right edge is a number the turn bar reads
+   (Shell.topRight) */
+.sh-top { position: absolute; left: 12px; top: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; z-index: 6; }
+.sh-top-row { display: flex; gap: 8px; align-items: flex-start; }
+.sh-notices { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.sh-notices:not(:has(> :not([hidden]))) { display: none; }
+/* The turn bar's region (the mockup's #turn): its centre and top come from placeTurn (layout.ts) through the relayout;
+   row 0 stands right of the top-left block, row 1 (sh-row1) under it */
+.sh-strip { position: absolute; left: var(--sh-tx); top: var(--sh-ty); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 5; }
+.sh-party { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); opacity: .4; transition: opacity .15s; z-index: 4; }
+/* keyboard focus brightens the party, a mouse click (which focuses the button and keeps it) does not */
+.sh-party:hover, .sh-party:has(:focus-visible) { opacity: 1; }
+/* Toasts and the aim row, over everything: over the dock and the floating windows too */
+.sh-above { position: absolute; left: var(--sh-hx); bottom: calc(var(--sh-hh) + 22px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2 * var(--gutter, 16px)); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 40; }
+/* The strip of the tool in the hand (hud-buttons.ts): right over the panel, under the toasts */
+.sh-options { order: 10; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; font-size: 13px; }
+.sh-options[hidden] { display: none; }
+.sh-opt { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; }
+/* The regions over the scene take no clicks themselves, so an empty stretch of one and the gaps between what it holds
+   pass the press to the scene. Everything put straight into a region takes clicks: a control can never be left
+   without them by a rule it forgot. What only tells (a toast, a notice, the aim row) opts out with sh-pass. */
+.hud > .sh-top, .hud > .sh-strip, .hud > .sh-party, .hud > .sh-above { pointer-events: none; }
+.hud > .sh-top > *, .hud > .sh-strip > *, .hud > .sh-party > *, .hud > .sh-above > * { pointer-events: auto; }
+.hud > .sh-top > .sh-pass, .hud > .sh-strip > .sh-pass, .hud > .sh-party > .sh-pass, .hud > .sh-above > .sh-pass { pointer-events: none; }
+/* The two lines of the top-left block pass presses like a region; what stands in them takes clicks, unless it only tells */
+.hud > .sh-top > .sh-line > * { pointer-events: auto; }
+.hud > .sh-top > .sh-line > .sh-pass { pointer-events: none; }
+.sh-hud { --hs: 1; position: absolute; left: var(--sh-hx); bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: .9em; padding: .6em .9em; white-space: nowrap; z-index: 10; font-size: calc(12.5px * var(--hs)); }
+/* The cell sizes scale the whole panel (the mockup's --hs); shell.ts HUD_SCALE holds the same factors */
+.sh-hud[data-size="s"] { --hs: .82; }
+.sh-hud[data-size="l"] { --hs: 1.2; }
+/* A part with nothing drawn takes no room; nothing drawn at all: no empty frame at the bottom of the screen */
+.sh-hud > .sh-part:not(:has(> :not(:empty))) { display: none; }
+.sh-hud:not(:has(> .sh-part > :not(:empty))) { display: none; }
+.sh-vitals, .sh-slots { display: flex; align-items: center; gap: .4em; }
+/* The 1 px line between two parts (.sep); none beside a part with nothing drawn */
+.sh-sep { width: 1px; align-self: stretch; flex: none; background: var(--line); }
+.sh-hud > .sh-part:not(:has(> :not(:empty))) + .sh-sep, .sh-hud > .sh-sep:not(:has(~ .sh-part > :not(:empty))) { display: none; }
+/* The buttons (.act): as many rows as the cells, so a taller panel is narrower (--rows, shell.ts) */
+.sh-buttons { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 1), auto); gap: .3em; align-items: center; }
+.sh-buttons .sh-btn { padding: .45em .7em; }
+.sh-buttons .sh-btn[aria-pressed="true"] { background: var(--bg3); }
+/* a tool is on */
+.sh-buttons .sh-tools.active { outline: 2px solid var(--warn); }
+/* labels and key hints at «Крупные» only, and only while the panel keeps them (layout.ts panelForm) */
+.sh-hud:not([data-size="l"]) .sh-buttons :is(.sh-lbl, kbd) { display: none; }
+/* What the panel gives up stands out of the flow, unseen, and keeps its box: the shell measures it there in the same
+   layout as the rest (shell.ts measure). The chips column is the left part's (vitals.ts, class sh-chips). */
+.sh-hud.sh-nolabels .sh-buttons :is(.sh-lbl, kbd), .sh-hud.sh-nochips .sh-chips { position: absolute; visibility: hidden; pointer-events: none; }
+/* The three grips (.hz): the top edge changes the rows, the side edges the cells in a row (panel-resize.ts) */
+.sh-hz { position: absolute; display: grid; place-items: center; touch-action: none; z-index: 1; }
+.sh-hz i { border-radius: 4px; background: rgba(255, 255, 255, .3); }
+.sh-hz:hover i, .sh-hz.on i, .sh-hz:focus-visible i { background: var(--acc); }
+.sh-hz:focus-visible { outline: none; }
+.sh-hz-t { left: 20%; right: 20%; top: -7px; height: 12px; cursor: ns-resize; }
+.sh-hz-t i { width: 44px; height: 4px; }
+.sh-hz-r { right: -7px; top: 10%; bottom: 10%; width: 12px; cursor: ew-resize; }
+.sh-hz-l { left: -7px; top: 10%; bottom: 10%; width: 12px; cursor: ew-resize; }
+.sh-hz-r i, .sh-hz-l i { width: 4px; height: 26px; }
+
+/* The dock lies over the scene (the mockup's #R): 10 px from the top, the right and the bottom edge; it ends
+   above the bottom panel only when the panel cannot stand beside it (sh-lift, the mockup's fit()) */
+.sh-dock { position: absolute; right: 10px; top: 10px; bottom: 10px; display: flex; flex-direction: column; overflow: hidden; z-index: 20; }
+.sh-dock[hidden], .sh-float[hidden], .sh-page[hidden], .sh-tab[hidden] { display: none; }
+.sh-dock.sh-lift { bottom: calc(var(--sh-hh) + 20px); }
+/* Tabs that do not fit one row go on to a second one instead of sliding under the buttons; the buttons keep their size */
+.sh-dock-head { display: flex; align-items: flex-start; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.sh-dock-head > .sh-ib { flex: none; }
+.sh-tabs { display: flex; flex-wrap: wrap; gap: 2px; flex: 1; min-width: 0; }
+.sh-tab { white-space: nowrap; padding: 6px 10px; border-radius: 7px; background: none; border: 0; color: var(--mut); cursor: pointer; }
+.sh-tab[aria-selected="true"] { background: var(--bg3); color: var(--tx); }
+.sh-badge { margin-left: 6px; padding: 0 5px; border-radius: 9px; font-size: 10px; background: #e6b45a; color: #000; }
+.sh-pages, .sh-float > .sh-page { flex: 1; min-height: 0; overflow: auto; user-select: text; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; }
+.sh-rz { position: absolute; z-index: 3; }
+.sh-rz:hover { background: rgba(224, 101, 79, .5); }
+.sh-rz-w { left: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.sh-rz-e { right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.sh-rz-s { left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+.sh-rz-se { right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; border-right: 3px solid var(--mut); border-bottom: 3px solid var(--mut); border-radius: 0 0 9px 0; }
+/* No room to widen beyond the base (the console at 1300 px): the edge offers nothing (dock.ts) */
+.sh-rz.sh-rz-fixed { cursor: default; }
+.sh-rz.sh-rz-fixed:hover { background: none; }
+.sh-float { position: absolute; display: flex; flex-direction: column; overflow: hidden; z-index: 25; box-shadow: 0 10px 40px rgba(0, 0, 0, .55); }
+.sh-float-head { cursor: move; }
+.sh-float-title { flex: 1; font-weight: 600; }
+
+.hud.sh-clean > :not(.sh-unclean) { visibility: hidden; }
+.sh-unclean { display: none; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 9; }
+.hud.sh-clean > .sh-unclean { display: block; visibility: visible; }
+/* .btn comes after .panel and would leave it bare text: the frame of a panel again */
+.btn.sh-unclean { padding: 8px 14px; background: var(--panel-strong); border: 1px solid var(--line, rgba(255, 255, 255, .13)); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+.btn.sh-unclean:hover { background: rgba(40, 44, 46, .95); }
+
+/* The mockup's #scene: the eyebrow in small capitals over the name in serif, then the down icon */
+.sh-scene { display: flex; align-items: center; gap: 8px; padding: 5px 12px; text-align: left; color: inherit; cursor: pointer; }
+.sh-scene .eyebrow { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
+.sh-scene-name { font-size: 15px; font-weight: 700; font-family: Georgia, "Times New Roman", serif; }
+.sh-scene-menu { position: absolute; left: 12px; top: 64px; z-index: 30; padding: 6px; min-width: 230px; max-height: calc(100% - 180px); overflow: auto; scrollbar-width: thin; }
+.sh-scene-menu[hidden] { display: none; }
+.sh-scene-menu .place { display: block; width: 100%; text-align: left; }
+.sh-scene-menu .place[hidden] { display: none; }
+.sh-view { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, rgba(255, 255, 255, .13)); }
+/* A map without places: nothing above to divide from */
+.places-list[hidden] + .sh-view { margin-top: 0; padding-top: 0; border-top: 0; }
+.sh-view .seg { flex-wrap: wrap; }
+/* The groups stand in rows here: no divider on the left of the second and third */
+.sh-view .seg + .seg { border-left: 0; padding-left: 0; }
+
+/* A phone has room for the status dot beside the scene button */
+@media (max-width: 760px) {
+  .sh-top { flex-direction: row; }
+  /* the dock covers the scene here: it has one width and nowhere to float */
+  .sh-dock-head > [data-act="base"], .sh-dock-head > [data-act="float"] { display: none; }
+}
+@media (max-width: 760px) and (pointer: coarse) {
+  .sh-buttons .sh-btn { min-width: 48px; min-height: 44px; }
+  .sh-dock-head > .sh-ib { width: 44px; height: 44px; }
+  .sh-tab { min-height: 44px; }
+  .sh-pop .sh-row, .sh-options .sh-btn { min-height: 44px; }
+  .sh-pop .sh-seg button, .sh-options .sh-seg button { min-height: 40px; }
+}

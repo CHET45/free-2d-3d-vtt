@@ -1,0 +1,1454 @@
+// The fog of war on the server: every character's sight, kept while the campaign setting `fog` is on.
+//
+// Two speeds. Entity verdicts — does this character see this figurine or thing — are decided here, on the
+// main thread, at the moment of the change, against the sight core (`createSightCore`: the BVH of the static triangles
+// and the occluder boxes). Cells — which surfaces it sees and has explored — are decided in one worker thread that owns
+// the cell table (server/fog-cells.ts, server/fog-worker.ts); they may trail by tens of milliseconds and only ever light
+// or darken surfaces. A camera never enters it.
+//
+// Per character (sight belongs to a character; a viewer is the union of the characters it owns):
+// - its eyes, one per figurine, from `Sight.stand` at where the figurine stands now (a path by `placeOnPath`, a carried
+//   figurine through its carriers); a figurine whose feet are inside a solid is blind and the GM is told;
+// - `live`: the keys 't:<id>' / 'o:<id>' it sees now; `lastSeen`: each thing's public view at the last moment it was
+//   live, with its sample points; `ghosts`: a thing no longer live keeps that frozen view until it is live
+//   again or the character sees the ghost's own points and the thing is not there; `met`: figurines ever live;
+// - `visible` and `explored` cells from the worker, and `rev`, which counts their changes.
+// A figurine of the character itself is always live to it; a thing in a figurine's hand takes its holder's verdict; a
+// thing on an object carrier is judged by its own points where its carriers have it now.
+//
+// What moves things: `update` after every change of the world (synchronous: the verdicts are known before anything is
+// sent), `move` for a figurine's own moves (a drag frame changes it as a target only; a final move moves its eyes, swept
+// along the way), and a ticker at 4 Hz while anything sight-relevant moves on the server clock (paths, timed moves of
+// objects and what they carry). Explored space, ghosts and met figurines are kept in campaign/fog/<scene>.bin
+// (server/fog-store.ts), debounced, and survive a restart and a new cell table.
+//
+// The fog changes nothing any player is sent so far: the views and the fanout read none of this yet. The owner's open
+// questions have their defaults in one place each: `viewerChars` (a watcher without a character), `sweep` (a figurine
+// moved from A to B in one move).
+
+import { createHash } from 'node:crypto';
+import type { Character, Id, SceneObject, Token, Vec3 } from '../shared/model.ts';
+import type { FogEyes, FogStatus, Notice } from '../shared/protocol.ts';
+import { basesOf, objectPoseAt, readerOf, tokenFeet } from '../shared/objects/carry.ts';
+import type { CarryRead } from '../shared/objects/carry.ts';
+import { freshState, mechOf, orientedBox, withState } from '../shared/objects/mech.ts';
+import { withMech } from '../shared/objects/legacy.ts';
+
+/** A record with its mechanism in the old fields, as the rules of the pose read it. */
+import { motionRuns } from '../shared/objects/motion.ts';
+import { areaOutline } from '../shared/objects/zones.ts';
+import { pathRuns } from '../shared/path.ts';
+import type { SightBox } from '../shared/sight/boxes.ts';
+import { CELL_SIZE } from '../shared/sight/cells.ts';
+import { encodeIds } from '../shared/sight/codec.ts';
+import { frameOf, occludersOf } from '../shared/sight/occluders.ts';
+import type { FrameSource } from '../shared/sight/occluders.ts';
+import { boxPoints } from '../shared/sight/points.ts';
+import { createSightCore } from '../shared/sight/sight.ts';
+import type { SightCore, Stance } from '../shared/sight/sight.ts';
+import { indexTriangles } from '../shared/sight/tris.ts';
+import { owns, viewObject, viewToken } from '../shared/view.ts';
+import type { Actor, ObjectAbsent, ObjectPublic, TokenView } from '../shared/view.ts';
+import { bitsFor, idsOf, setBit } from './fog-cells.ts';
+import type { FromCells, ToCells } from './fog-cells.ts';
+import { openFogStore } from './fog-store.ts';
+import type { FogFile, FogOut, FogStore, PackedKeys, StoredGhost } from './fog-store.ts';
+import { openCells } from './fog-worker.ts';
+import type { CellLink } from './fog-worker.ts';
+import type { Touched } from './ops.ts';
+import type { SightStore } from './sight.ts';
+import type { World } from './world.ts';
+
+export type FogVerdict = 'live' | 'ghost' | 'none';
+/** A thing as a character last saw it: a figurine's or an object's public view, or a scene piece as its build has it. */
+export type PublicView = TokenView | ObjectPublic | ObjectAbsent;
+/** Whose verdict changed for some character: what a fanout would sync after the world's own changes. */
+export interface FogTouched { tokens: Set<Id>; objects: Set<Id>; chars: Set<Id> }
+export interface FogCells {
+  cellsId: string; rev: number; visible: Uint32Array; explored: Uint8Array;
+  /** Map parts (the sight file's `parts`) with a cell explored, with a cell seen now. */
+  parts: { explored: string[]; visible: string[] };
+}
+interface Seen { at: number; view: PublicView; points: Vec3[] }
+
+/** The interface for the views and the GM's tools. */
+export interface Fog {
+  /** The campaign setting. */
+  on(): boolean;
+  /** After every change of the world, before it is sent: the verdicts follow it. */
+  update(t: Touched, now: number): FogTouched;
+  /** A figurine's own move: `final` moves its eyes (swept along the way); a drag frame changes it as a target only. */
+  move(id: Id, final: boolean, now: number): FogTouched;
+  /** GM and the owner of a figurine: live. Off: live (today's table). On without geometry: none (fail closed). */
+  verdict(viewer: Actor, key: string): FogVerdict;
+  ghost(viewer: Actor, key: string): { at: number; view: PublicView } | null;
+  met(viewer: Actor, token: Id): boolean;
+  /** Whether any eye of the viewer's characters has a clear line to `p` (casts, drag frames, props, ruler ends). */
+  seesPoint(viewer: Actor, p: Vec3): boolean;
+  /** The viewer's cells: the union of its characters'. null for the GM (everything) and while the fog is off. */
+  cells(viewer: Actor): FogCells | null;
+  /** Worker results arrived for these characters. Returns the removal. */
+  onCells(fn: (chars: Id[]) => void): () => void;
+  /** Verdicts changed outside `update`/`move`: the ticker, a new geometry, the fog switched. Returns the removal. */
+  onChange(fn: (t: FogTouched) => void): () => void;
+  status(): FogStatus;
+  onStatus(fn: (s: FogStatus) => void): () => void;
+  /** «Сбросить туман»: forgets what the characters explored, met and last saw (null: every character). */
+  reset(char: Id | null): void;
+  /** «глазами»: keeps the character's sight while watched, even an NPC the fog does not keep otherwise. */
+  watch(char: Id, on: boolean): void;
+  /** What one character sees, for «глазами»; null when the fog keeps nothing of it. */
+  eyes(char: Id): FogEyes | null;
+  /** Counts the changes of what `eyes(char)` gives; -1 when the fog keeps nothing of it. */
+  eyesVer(char: Id): number;
+  /** The centres of the cells (mm, three per cell), for drawing them on the GM page. */
+  dir(): { cellsId: string; count: number; centres: Int32Array };
+  /** Timings for the report and the tests. */
+  stats(): {
+    ticks: number; tickMs: number; tickMaxMs: number; cellsMs: number; cellsMaxMs: number; buildMs: number; fileBytes: number; saveMs: number;
+    occluderRuns: number;
+    /** Entries of every character's memory of things: last seen views, ghosts, met figurines. */
+    remembered: number;
+  };
+  /** Resolves when the worker has answered everything asked so far (tests). */
+  settled(): Promise<void>;
+  /** Tests only: the cells' worker dies as in a crash. */
+  killCells(): Promise<void>;
+  flush(): Promise<void>;
+  flushSync(): void;
+  close(): Promise<void>;
+}
+
+// ── The owner's open questions: the defaults, one place each ────────────────
+
+/**
+ * Whose sight the fog keeps: player characters and characters with an owner. An NPC is kept only while
+ * the GM looks through its eyes (`watch`).
+ */
+export function keepsSight(c: Character): boolean {
+  return c.kind === 'pc' || c.owner !== null;
+}
+
+/**
+ * Owner question 1, default: a viewer sees through the characters it owns, and a watcher without a character (a screen
+ * without a name, a player whose figurine is not placed) through none: it sees nothing.
+ */
+export function viewerChars(viewer: Actor, chars: Iterable<Character>): Id[] {
+  if (viewer.role !== 'player') return [];
+  const out: Id[] = [];
+  for (const c of chars) if (owns(viewer, c)) out.push(c.id);
+  return out;
+}
+
+/** Worker deaths without a table built in between before the cells run on the main thread. */
+const WORKER_TRIES = 4;
+
+/** The most passed eyes one request to the worker carries: four swept moves' worth. */
+const PASSED_MAX = 64;
+
+/** Metres between two samples of a swept move, and the most samples of one move. */
+export const SWEEP = { step: 1, max: 16 } as const;
+
+/**
+ * Owner question 2, default: a figurine moved from A to B in one move sees what it would see along the way, but not
+ * through walls: the samples every metre from A to B, ends excluded, at most 16 of them; if the line from eye to eye
+ * is blocked anywhere on the way (the drag crossed a wall), or an eye on the way is inside a solid, only B counts.
+ * A closed door the player never saw closed is not decided here.
+ */
+export function sweep(core: Pick<SightCore, 'stand' | 'clear'>, from: Vec3, to: Vec3, up?: Vec3): Vec3[] {
+  const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  const n = Math.min(SWEEP.max + 1, Math.ceil(d / SWEEP.step));
+  if (n < 2) return [];
+  const eyes: Vec3[] = [];
+  let prev = core.stand(from, { up }).eye;
+  if (prev === null) return [];
+  for (let i = 1; i <= n; i++) {
+    const k = i / n;
+    const feet: Vec3 = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k];
+    const eye = core.stand(feet, { up }).eye;
+    if (eye === null || !core.clear(prev, eye)) return [];
+    if (i < n) eyes.push(eye);
+    prev = eye;
+  }
+  return eyes;
+}
+
+// ── State ────────────────────────────────────────────────────────────────────
+
+interface CharFog {
+  id: Id;
+  /** The fog keeps its eyes: kept by `keepsSight`, or watched. */
+  keep: boolean;
+  eyes: Map<Id, Stance>;
+  /** Where each figurine's eyes were last put: a swept move starts here. */
+  feet: Map<Id, { p: Vec3; up?: Vec3 }>;
+  live: Set<string>;
+  lastSeen: Map<string, Seen>;
+  ghosts: Map<string, Seen>;
+  met: Set<Id>;
+  visible: Uint32Array;
+  /** Over the ids of the table now; null until the worker gave it. */
+  explored: Uint8Array | null;
+  /** Explored keys from the file, until the worker gave the bits. */
+  fileKeys: Float64Array | null;
+  rev: number;
+  /** Counts every change of what `eyes` gives for it (verdicts, ghosts, met, cells, eyes). */
+  ver: number;
+  seq: number;
+  inFlight: boolean;
+  pending: { eyes: Vec3[]; passed: Vec3[] } | null;
+  /** The last request asked before the last reset: what its answer added is not kept. */
+  resetSeq: number;
+}
+
+/** The table a memory file is made against: its name, size, keys, and the file read at start. */
+interface MemoryAt { cellsId: string; count: number; keys: Float64Array; file: FogFile | null }
+
+interface Target {
+  /** Neither hidden, gone nor removed. */
+  there: boolean;
+  points: Vec3[];
+  ignore?: string;
+  /** A thing held in a figurine's hand: that figurine's key. */
+  holder?: string;
+}
+
+const emptyTouched = (): FogTouched => ({ tokens: new Set(), objects: new Set(), chars: new Set() });
+const sameVec = (a: Vec3 | null, b: Vec3 | null) => (a === null || b === null ? a === b : Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[2] - b[2]) < 1e-6);
+const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Names a cell table: the geometry, the splitters it was cut by and the cell size. */
+export function cellsIdOf(hash: string, splitters: readonly SightBox[]): string {
+  return createHash('sha1').update(`${hash}|${CELL_SIZE}|${JSON.stringify(splitters)}`).digest('hex').slice(0, 16);
+}
+
+export function openFog(o: {
+  world: World;
+  sight: Pick<SightStore, 'current' | 'occluders' | 'onChange'>;
+  /** campaign/fog/<scene>.bin */
+  file: string;
+  tmpDir: string;
+  log(line: string): void;
+  notice(n: Notice): void;
+  clock(): number;
+  /** false: the cell engine runs on this thread (tests). Default true. */
+  thread?: boolean;
+  /** Tests only: opens the link to the cells in place of `openCells`. */
+  cellsLink?: (thread: boolean) => CellLink;
+  /** Milliseconds the worker may take to pack the memory before this thread makes it (default 10 s). */
+  packMs?: number;
+  /** Milliseconds a worker must stay up for its deaths to start counting again (default 30 s). */
+  stableMs?: number;
+  /** Milliseconds the worker may stay silent while an answer is owed before it is killed and started again (default 15 s). */
+  answerMs?: number;
+  /**
+   * The same while a table is built (default 2 min): one build (the triangles, the cells, the explored space carried
+   * over) sends nothing until it is ready, and the largest geometry accepted takes seconds on a slow machine.
+   */
+  buildAnswerMs?: number;
+  tickMs?: number;
+  saveMs?: number;
+}): Fog {
+  const w = o.world;
+  const store: FogStore = openFogStore({ file: o.file, tmpDir: o.tmpDir, log: o.log, delayMs: o.saveMs });
+  const cellsListeners = new Set<(chars: Id[]) => void>();
+  const changeListeners = new Set<(t: FogTouched) => void>();
+  const statusListeners = new Set<(s: FogStatus) => void>();
+  const watched = new Map<Id, number>();
+
+  let enabled = false;
+  let link: CellLink | null = null;
+  let core: SightCore | null = null;
+  let coreHash: string | null = null;
+  let src: FrameSource | null = null;
+  let partIds: string[] = [];
+  /** The occluder boxes the core and the worker hold, as JSON, and the rev of the store's they came from. */
+  let occKey = '';
+  let occRev = -1;
+  /** Occluders of the last placing that stand on a timed move or a carrier, and the moment they were placed for. */
+  let occPosed: Id[] = [];
+  let occAt = 0;
+  /** The cell table: the one wanted (geometry + splitters), the one built. */
+  let wantId = '';
+  let cellsId = '';
+  let building = false;
+  let sentHash: string | null = null;
+  let count = 0;
+  let cellPart: Uint16Array = new Uint16Array(0);
+  let keys: Float64Array = new Float64Array(0);
+  let centres: Int32Array = new Int32Array(0);
+  /** Splitters of the table built, and the boxes that changed since (their voxels count as unseen until the next table). */
+  let builtSplitters: SightBox[] = [];
+  let staleBoxes: SightBox[] = [];
+  let file: FogFile | null = null;
+  let loading: Promise<void> | null = null;
+  let chars = new Map<Id, CharFog>();
+  const blindTold = new Set<Id>();
+  let ticker: ReturnType<typeof setInterval> | null = null;
+  let waits: Array<() => void> = [];
+  const st = { ticks: 0, tickMs: 0, tickMaxMs: 0, cellsMs: 0, cellsMaxMs: 0, buildMs: 0, occluderRuns: 0 };
+
+  // ── Reading the world ──────────────────────────────────────────────────────
+
+  const reader = (): CarryRead => readerOf(w.env, w.tokens(), basesOf(src));
+
+  /** The records, then every piece of the build that has none (it stands as built, in its first state). */
+  function objectsNow(): SceneObject[] {
+    const out = [...w.objects()];
+    if (src === null) return out;
+    const have = new Set(out.map((x) => x.id));
+    for (const f of src.frames.values()) {
+      if (have.has(f.key)) continue;
+      const piece: SceneObject = {
+        id: f.key, body: { kind: 'piece' }, tpl: null, base: null, name: f.key, note: '', gmNotes: '', p: [0, 0, 0], ry: 0, s: 1,
+        hidden: false, gone: false, solid: false, walk: false, wreck: null, since: 0, traits: {},
+      };
+      out.push(f.mech === undefined ? piece : withMech(piece, f.mech, freshState(f.mech, 0)));
+    }
+    return out;
+  }
+  /** The objects of one recompute by id (records and untouched pieces); dropped at the start of the next. */
+  let objCache: Map<Id, SceneObject> | null = null;
+  const objMap = (): Map<Id, SceneObject> => (objCache ??= new Map(objectsNow().map((x) => [x.id, x])));
+  const objectNow = (id: Id): SceneObject | undefined => objMap().get(id);
+
+  /** Where an object stands at `now` in record form: its timed move and its carriers applied. */
+  function posed(r: CarryRead, x: SceneObject, now: number): SceneObject {
+    const pose = objectPoseAt(r, x, now);
+    if (pose === null) return x;
+    return { ...x, p: pose.p, ry: pose.ry };
+  }
+
+  function frameFor(x: SceneObject): { origin: Vec3; min: Vec3; max: Vec3 } | null {
+    if (x.body.kind === 'zone') {
+      const ring = areaOutline(x.body.area);
+      const xs = ring.map((q) => q[0]), zs = ring.map((q) => q[1]);
+      return { origin: [0, 0, 0], min: [Math.min(...xs), 0, Math.min(...zs)], max: [Math.max(...xs), x.body.h, Math.max(...zs)] };
+    }
+    return src === null ? null : frameOf(x, src);
+  }
+
+  function target(r: CarryRead, key: string, now: number): Target {
+    const id = key.slice(2);
+    if (key.startsWith('t:')) {
+      const t = w.token(id);
+      if (t === undefined || core === null) return { there: false, points: [] };
+      if (t.carrier?.kind === 'token') return { there: !t.hidden, points: [], holder: `t:${t.carrier.id}` };
+      const feet = tokenFeet(r, id, now);
+      if (feet === null) return { there: !t.hidden, points: [] };
+      return { there: !t.hidden, points: core.stand(feet.o, { up: feet.up }).points };
+    }
+    const x = objectNow(id);
+    if (x === undefined) return { there: false, points: [] };
+    const there = !x.hidden && !x.gone;
+    // in a hand: the holder's verdict; thrown into one, the thing is judged where it flies until it lands
+    if (x.carrier?.kind === 'token' && !motionRuns(x.motion, now)) return { there, points: [], holder: `t:${x.carrier.id}` };
+    const frame = frameFor(x);
+    if (frame === null) return { there, points: [] };
+    const b = orientedBox(posed(r, x, now), frame);
+    return { there, points: boxPoints({ id: x.id, center: b.c, half: b.half, yaw: (b.ry * 180) / Math.PI }), ignore: x.id };
+  }
+
+  /** The public view of a thing now: where it stands at this moment, no path, no motion, no carrier, no act, its state at rest. */
+  function viewNow(r: CarryRead, key: string, now: number): PublicView | null {
+    const id = key.slice(2);
+    if (key.startsWith('t:')) {
+      const t = w.token(id);
+      if (t === undefined) return null;
+      // a frozen view has no way, no carrier and no act (nor its target): what the figurine did is no state of it
+      const { path: _path, carrier: _carrier, up: _up, act: _act, ...rest } = t;
+      const feet = tokenFeet(r, id, now);
+      const at: Token = feet === null ? { ...rest } : { ...rest, p: feet.o, ry: feet.ry };
+      if (feet?.up !== undefined) at.up = feet.up;
+      else if (feet === null && t.up !== undefined) at.up = t.up;
+      return viewToken(at, 0, 'public');
+    }
+    const record = w.object(id);
+    if (record === undefined) return objectNow(id) ? { view: 'absent', rev: 0, id, body: { kind: 'piece' } } : null;
+    const { motion: _m, carrier: _c, ...rest } = posed(r, record, now);
+    const state = mechOf(rest)?.state;
+    // frozen: it stands in its state, no swing plays
+    const still: SceneObject = state === undefined ? rest : withState(rest, { v: state.v, from: state.v, since: state.since });
+    return viewObject(still, 0, 'public', false) as ObjectPublic | ObjectAbsent;
+  }
+
+  const allKeys = (): string[] => [...[...w.tokens()].map((t) => `t:${t.id}`), ...[...objMap().keys()].map((id) => `o:${id}`)];
+
+  /** Keys of everything carried, through any chain, by a thing among `keys`. */
+  function withCarried(set: Set<string>): void {
+    const carriedBy = (c: { kind: string; id: Id } | undefined): boolean => {
+      let at = c;
+      for (let n = 0; at !== undefined && n < 8; n++) {
+        if (set.has(`${at.kind === 'object' ? 'o' : 't'}:${at.id}`)) return true;
+        at = at.kind === 'object' ? w.object(at.id)?.carrier : w.token(at.id)?.carrier;
+      }
+      return false;
+    };
+    for (const t of w.tokens()) if (t.carrier !== undefined && carriedBy(t.carrier)) set.add(`t:${t.id}`);
+    for (const x of w.objects()) if (x.carrier !== undefined && carriedBy(x.carrier)) set.add(`o:${x.id}`);
+  }
+
+  /** The figurine or thing of a key is still in the world (a piece whose record went stands as built). */
+  const exists = (key: string): boolean => (key.startsWith('t:') ? w.token(key.slice(2)) !== undefined : objectNow(key.slice(2)) !== undefined);
+
+  /**
+   * A thing gone from the world leaves the memory: its last seen view at once, and the figurine its place among the met
+   * once no ghost of it is held (a ghost stays until its place is seen empty). Without this the memory and
+   * its file would grow with every figurine and thing a campaign ever removed.
+   */
+  function forget(c: CharFog, key: string): void {
+    c.lastSeen.delete(key);
+    if (key.startsWith('t:') && !c.ghosts.has(key) && c.met.delete(key.slice(2))) {
+      c.ver++;
+      dirty = true;
+    }
+  }
+  /** Something was removed: every character forgets what is gone (`forget`). */
+  let goneSoon = false;
+  function forgetGone(): void {
+    for (const c of chars.values()) {
+      for (const key of [...c.lastSeen.keys()]) if (!exists(key)) forget(c, key);
+      for (const id of [...c.met]) if (w.token(id) === undefined) forget(c, `t:${id}`);
+    }
+    for (const id of [...blindTold]) {
+      if (w.token(id) !== undefined) continue;
+      blindTold.delete(id);
+      statusChanged = true;
+    }
+  }
+
+  // ── Characters ─────────────────────────────────────────────────────────────
+
+  function charFog(id: Id): CharFog {
+    let c = chars.get(id);
+    if (!c) {
+      c = {
+        id, keep: false, eyes: new Map(), feet: new Map(), live: new Set(), lastSeen: new Map(), ghosts: new Map(), met: new Set(),
+        visible: new Uint32Array(0), explored: null, fileKeys: null, rev: 0, ver: 0, seq: 0, inFlight: false, pending: null, resetSeq: 0,
+      };
+      chars.set(id, c);
+    }
+    return c;
+  }
+
+  /** The characters of the world: a state for every kept one, and for any with memory; gone characters are forgotten. */
+  function syncChars(): Set<Id> {
+    const changed = new Set<Id>();
+    const alive = new Set<Id>();
+    for (const c of w.chars()) {
+      alive.add(c.id);
+      const keep = keepsSight(c) || (watched.get(c.id) ?? 0) > 0;
+      const had = chars.get(c.id);
+      if (!keep && had === undefined) continue;
+      const cf = charFog(c.id);
+      if (cf.keep !== keep) {
+        cf.keep = keep;
+        changed.add(c.id);
+        if (!keep) {
+          cf.eyes.clear();
+          cf.live.clear();
+          cf.visible = new Uint32Array(0);
+        }
+      }
+    }
+    for (const id of [...chars.keys()]) {
+      if (alive.has(id)) continue;
+      chars.delete(id);
+      link?.post({ t: 'reset', chars: [id] });
+      changed.add(id);
+    }
+    if (changed.size > 0) statusChanged = true;
+    return changed;
+  }
+
+  const nameOf = (t: Token) => t.label ?? w.char(t.char)?.name ?? t.id;
+
+  /**
+   * The character's eyes: the figurines in `moved` (and any not placed yet) where they stand now, the others where their
+   * eyes were last put (a drag in progress moves no eyes), each stance checked again against the occluders now. True
+   * when an eye moved, appeared or went.
+   */
+  function placeEyes(r: CarryRead, c: CharFog, now: number, moved: ReadonlySet<Id>): boolean {
+    if (core === null || !c.keep) return false;
+    let changed = false;
+    const seen = new Set<Id>();
+    for (const t of w.tokensOf(c.id)) {
+      seen.add(t.id);
+      const pinned = moved.has(t.id) ? undefined : c.feet.get(t.id);
+      const now3 = pinned === undefined ? tokenFeet(r, t.id, now) : null;
+      const feet = pinned !== undefined ? { o: pinned.p, up: pinned.up } : now3 === null ? null : { o: now3.o, up: now3.up };
+      const stance: Stance = feet === null ? { eye: null, points: [], blind: true } : core.stand(feet.o, { up: feet.up });
+      if (feet !== null) c.feet.set(t.id, { p: feet.o, up: feet.up });
+      const was = c.eyes.get(t.id);
+      if (was === undefined || !sameVec(was.eye, stance.eye)) changed = true;
+      c.eyes.set(t.id, stance);
+      if (stance.blind && !blindTold.has(t.id)) {
+        blindTold.add(t.id);
+        o.notice({ level: 'warn', code: 'fog', text: `Туман войны: фигурка «${nameOf(t)}» стоит внутри стены или пола и ничего не видит` });
+        statusChanged = true;
+      } else if (!stance.blind && blindTold.delete(t.id)) {
+        statusChanged = true;
+      }
+    }
+    for (const id of [...c.eyes.keys()]) {
+      if (seen.has(id)) continue;
+      c.eyes.delete(id);
+      c.feet.delete(id);
+      if (blindTold.delete(id)) statusChanged = true;
+      changed = true;
+    }
+    return changed;
+  }
+
+  const eyesOf = (c: CharFog): Vec3[] => [...c.eyes.values()].flatMap((s) => (s.eye === null ? [] : [s.eye]));
+
+  /**
+   * Decides `keys` for the character with these eyes (the ghosts it holds too when `ghostsAll`): live ones refresh what
+   * it last saw, a thing no longer live leaves a ghost, a ghost whose place the character sees empty goes.
+   */
+  function judge(
+    r: CarryRead, c: CharFog, keyList: Iterable<string>, now: number, out: FogTouched, ghostsAll: boolean, tcache: Map<string, Target>,
+    /** Keys a passed eye of a swept move saw a moment ago: live for that moment, so told either way. */
+    glimpsed: ReadonlySet<string> = new Set(),
+  ): void {
+    if (core === null) return;
+    const eyes = eyesOf(c);
+    const tgt = (key: string): Target => {
+      let t = tcache.get(key);
+      if (!t) tcache.set(key, (t = target(r, key, now)));
+      return t;
+    };
+    const own = (key: string): boolean => key.startsWith('t:') && w.token(key.slice(2))?.char === c.id;
+    const liveOf = (key: string, depth = 0): boolean => {
+      if (own(key)) return true;
+      const t = tgt(key);
+      if (!t.there) return false;
+      if (t.holder !== undefined) return depth < 4 && liveOf(t.holder, depth + 1);
+      return t.points.length > 0 && eyes.some((e) => core!.sees(e, t.points, t.ignore));
+    };
+    const touch = (key: string) => {
+      c.ver++;
+      const id = key.slice(2);
+      if (key.startsWith('t:')) {
+        out.tokens.add(id);
+        const ch = w.token(id)?.char;
+        if (ch !== undefined) out.chars.add(ch);
+      } else {
+        out.objects.add(id);
+      }
+    };
+    const checked = new Set<string>();
+    for (const key of keyList) {
+      checked.add(key);
+      const live = liveOf(key);
+      if (live) {
+        const view = viewNow(r, key, now);
+        const t = tgt(key);
+        const points = t.holder !== undefined ? tgt(t.holder).points : t.points;
+        if (view !== null) c.lastSeen.set(key, { at: now, view, points });
+        if (!c.live.has(key) || c.ghosts.has(key)) touch(key);
+        c.live.add(key);
+        if (c.ghosts.delete(key)) dirty = true;
+        if (key.startsWith('t:') && !c.met.has(key.slice(2))) {
+          c.met.add(key.slice(2));
+          c.ver++;
+          dirty = true;
+        }
+      } else if (c.live.delete(key) || glimpsed.has(key)) {
+        const last = c.lastSeen.get(key);
+        if (last !== undefined) c.ghosts.set(key, last);
+        touch(key);
+        dirty = true;
+      }
+    }
+    // a ghost whose own points the character sees, with the thing not there: the place is seen empty
+    for (const [key, g] of [...c.ghosts]) {
+      if (!ghostsAll && !checked.has(key)) continue;
+      if (c.live.has(key)) continue;
+      if (g.points.length > 0 && eyes.some((e) => core!.sees(e, g.points))) {
+        c.ghosts.delete(key);
+        touch(key);
+        dirty = true;
+        if (!exists(key)) forget(c, key);
+      }
+    }
+  }
+
+  /**
+   * The verdicts a passed eye gives (a swept move): what it sees is live for a moment (its last-seen view, met), and is
+   * added to `into` for `judge` to decide at the end: still seen, told as newly live; not, a ghost.
+   */
+  function glimpse(r: CarryRead, c: CharFog, eye: Vec3, now: number, tcache: Map<string, Target>, into: Set<string>): void {
+    if (core === null) return;
+    for (const key of allKeys()) {
+      if (c.live.has(key) || into.has(key)) continue;
+      let t = tcache.get(key);
+      if (!t) tcache.set(key, (t = target(r, key, now)));
+      if (!t.there || t.holder !== undefined || t.points.length === 0 || !core.sees(eye, t.points, t.ignore)) continue;
+      const view = viewNow(r, key, now);
+      if (view !== null) c.lastSeen.set(key, { at: now, view, points: t.points });
+      into.add(key);
+      if (key.startsWith('t:') && !c.met.has(key.slice(2))) {
+        c.met.add(key.slice(2));
+        c.ver++;
+        dirty = true;
+      }
+    }
+  }
+
+  // ── Cells ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Asks the worker for the character's cells; one request in flight, the latest wins, and the eyes of the requests it
+   * replaced add up as passed eyes (at most PASSED_MAX, the newest).
+   */
+  function askCells(c: CharFog, passed: Vec3[] = []): void {
+    if (link === null || !c.keep) return;
+    const eyes = eyesOf(c);
+    if (c.inFlight) {
+      // the eyes of a request replaced before it went out were stood at too: they add to explored space
+      const more = [...(c.pending?.passed ?? []), ...(c.pending?.eyes ?? []), ...passed].slice(-PASSED_MAX);
+      c.pending = { eyes, passed: more };
+      return;
+    }
+    c.inFlight = true;
+    c.pending = null;
+    c.seq++;
+    link.post({ t: 'see', char: c.id, seq: c.seq, eyes, passed });
+    guard();
+  }
+
+  /** Visible cells in the voxels of the boxes that changed are unseen until the next table (a door moved). */
+  function withoutStale(ids: Uint32Array): Uint32Array {
+    if (staleBoxes.length === 0 || ids.length === 0) return ids;
+    const pad = CELL_SIZE;
+    const boxes = staleBoxes.map((b) => {
+      const r = Math.hypot(b.half[0], b.half[2]);
+      return { x0: b.center[0] - r - pad, x1: b.center[0] + r + pad, y0: b.center[1] - b.half[1] - pad, y1: b.center[1] + b.half[1] + pad, z0: b.center[2] - r - pad, z1: b.center[2] + r + pad };
+    });
+    return ids.filter((i) => {
+      const x = centres[i * 3] / 1000, y = centres[i * 3 + 1] / 1000, z = centres[i * 3 + 2] / 1000;
+      return !boxes.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && z >= b.z0 && z <= b.z1);
+    });
+  }
+
+  function onCellsMessage(m: FromCells): void {
+    if (m.t === 'error') {
+      o.log(`Туман войны: сбой в потоке клеток (${m.op ?? '?'}): ${m.msg}`);
+      if (m.op === 'build') {
+        // no table: the next change asks for one again, with the triangles and the file's keys
+        building = false;
+        wantId = '';
+        sentHash = null;
+        statusChanged = true;
+        flushStatus();
+      }
+      const c = m.char === undefined ? undefined : chars.get(m.char);
+      if (c !== undefined && m.seq === c.seq) release(c);
+      wake();
+      return;
+    }
+    if (m.t === 'packed') {
+      packs.get(m.seq)?.done(m);
+      return;
+    }
+    if (m.t === 'ready') {
+      building = false;
+      cellsId = m.cellsId;
+      count = m.count;
+      cellPart = m.cellPart;
+      keys = m.keys;
+      centres = m.centres;
+      st.buildMs = m.ms;
+      staleBoxes = [];
+      // the file's keys are in a table now; later tables remap from the one before
+      if (file !== null) file = { ...file, chars: [] };
+      for (const e of m.explored) {
+        const c = chars.get(e.id) ?? (w.char(e.id) ? charFog(e.id) : null);
+        if (c === null) continue;
+        c.explored = e.bits;
+        c.fileKeys = null;
+        c.rev++;
+      }
+      for (const c of chars.values()) {
+        if (c.explored === null || c.explored.length !== Math.ceil(count / 8)) c.explored = bitsFor(count);
+        c.fileKeys = null;
+        c.visible = new Uint32Array(0);
+      }
+      if (m.dropped > 0) {
+        const text = `Туман войны: клетки обзора построены заново, ${m.dropped} разведанных клеток не перенесены (новая геометрия или двери)`;
+        o.log(text);
+        o.notice({ level: 'warn', code: 'fog', text });
+      }
+      o.log(`Туман войны: ${count} клеток обзора за ${Math.round(m.ms)} мс; разведанное перенесено (${m.kept} клеток)`);
+      statusChanged = true;
+      saveSoon();
+      // a newer table was asked for while this one was built
+      if (wantId !== cellsId) build();
+      for (const c of chars.values()) askCells(c);
+      flushStatus();
+      wake();
+      return;
+    }
+    // seen
+    const c = chars.get(m.char);
+    st.cellsMs = m.ms;
+    st.cellsMaxMs = Math.max(st.cellsMaxMs, m.ms);
+    if (c !== undefined && m.cellsId === cellsId && m.cellsId !== '') {
+      c.visible = withoutStale(m.visible);
+      if (c.explored === null) c.explored = bitsFor(count);
+      // asked before a reset: the worker forgot what it added then, and so does this mirror
+      if (m.seq > c.resetSeq) for (const i of m.added) setBit(c.explored, i);
+      c.rev++;
+      c.ver++;
+      if (m.added.length > 0) saveSoon();
+    }
+    // an answer to an older request than the last one asked: the last one is still coming
+    if (c !== undefined && m.seq === c.seq) release(c);
+    wake();
+  }
+
+  /** The last request of the character is answered (or failed): the one waiting goes out. */
+  function release(c: CharFog): void {
+    c.inFlight = false;
+    if (c.pending !== null) {
+      const p = c.pending;
+      c.pending = null;
+      askCells(c, p.passed);
+    }
+    for (const fn of cellsListeners) fn([c.id]);
+  }
+
+  function build(): void {
+    if (link === null || core === null || building) return;
+    const scene = o.sight.current();
+    if (scene === null) return;
+    const splitters = o.sight.occluders().splitters;
+    building = true;
+    const triangles = sentHash === scene.hash ? undefined : scene.triangles.slice();
+    sentHash = scene.hash;
+    // the file's keys go with every build until a table is ready (a failed build keeps them)
+    const load = file !== null && cellsId === '' ? { cellsId: file.cellsId, chars: file.chars.map((c) => ({ id: c.id, keys: c.explored })) } : undefined;
+    builtSplitters = splitters;
+    const m: ToCells = { t: 'build', cellsId: wantId, hash: scene.hash, occluders: JSON.parse(occKey || '[]') as SightBox[], splitters, parts: (scene.geometry.parts ?? []).map((p) => ({ min: p.min, max: p.max })) };
+    if (triangles !== undefined) m.triangles = triangles;
+    if (load !== undefined) m.load = load;
+    link.post(m, triangles === undefined ? [] : [triangles.buffer as ArrayBuffer]);
+    statusChanged = true;
+    // a «see» armed the short wait: the build behind it gets its own
+    if (watchMs < buildWait()) unguard();
+    guard();
+  }
+
+  // ── Geometry and occluders ────────────────────────────────────────────────
+
+  /** The occluders as they stand at `now` (timed moves and carriers applied); true when they changed. */
+  function placeOccluders(now: number): boolean {
+    if (core === null || src === null) return false;
+    st.occluderRuns++;
+    const r = reader();
+    const posedIds = new Set<Id>();
+    const moving = objectsNow().map((x) => {
+      if (x.motion === undefined && x.carrier === undefined) return x;
+      posedIds.add(x.id);
+      return posed(r, x, now);
+    });
+    const boxes = occludersOf(moving.filter((x) => w.object(x.id) !== undefined), src);
+    occRev = o.sight.occluders().rev;
+    occPosed = boxes.filter((b) => posedIds.has(b.id)).map((b) => b.id);
+    occAt = now;
+    const key = JSON.stringify(boxes);
+    if (key === occKey) return false;
+    occKey = key;
+    core.setOccluders(boxes);
+    link?.post({ t: 'occluders', boxes });
+    return true;
+  }
+
+  /**
+   * Whether an occluder placed through a timed move or a carrier may stand elsewhere now than when it was placed: its
+   * move, or one of a carrier up its chain, ran after `occAt`, or a figurine of the chain is on a path or is `dragged`.
+   * A finished move keeps its record until a pose is set by hand, and a carrier at rest moves nothing.
+   */
+  function occludersMoved(dragged: Id): boolean {
+    for (const id of occPosed) {
+      const x = w.object(id);
+      if (x === undefined || motionRuns(x.motion, occAt)) return true;
+      let at = x.carrier;
+      for (let n = 0; at !== undefined; n++) {
+        if (n >= 8) return true;
+        if (at.kind === 'object') {
+          const y = w.object(at.id);
+          if (y === undefined || motionRuns(y.motion, occAt)) return true;
+          at = y.carrier;
+        } else {
+          const t = w.token(at.id);
+          if (t === undefined || t.id === dragged || pathRuns(t.path, occAt)) return true;
+          at = t.carrier;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** The splitters of the store against the table built: a new table when they changed. */
+  function checkSplitters(): void {
+    const scene = o.sight.current();
+    if (scene === null) return;
+    const splitters = o.sight.occluders().splitters;
+    const id = cellsIdOf(scene.hash, splitters);
+    if (id === wantId) return;
+    wantId = id;
+    if (cellsId !== '') {
+      // the voxels of every box that came, went or moved are unseen until the new table arrives
+      const before = new Set(builtSplitters.map((b) => JSON.stringify(b)));
+      const after = new Set(splitters.map((b) => JSON.stringify(b)));
+      staleBoxes = [...builtSplitters.filter((b) => !after.has(JSON.stringify(b))), ...splitters.filter((b) => !before.has(JSON.stringify(b)))];
+      for (const c of chars.values()) c.visible = withoutStale(c.visible);
+    }
+    build();
+  }
+
+  /** The core follows the geometry that serves: rebuilt on a new one (about a second), null without (fail closed). */
+  function placeGeometry(): boolean {
+    const scene = o.sight.current();
+    const hash = scene?.hash ?? null;
+    if (hash === coreHash) return false;
+    coreHash = hash;
+    statusChanged = true;
+    if (scene === null) {
+      core = null;
+      src = null;
+      partIds = [];
+      occKey = '';
+      // the worker stops seeing until a build: the next geometry, the same hash included, must build one
+      wantId = '';
+      link?.post({ t: 'drop' });
+      for (const c of chars.values()) {
+        c.visible = new Uint32Array(0);
+        c.eyes.clear();
+        c.live.clear();
+      }
+      if (enabled) {
+        o.notice({ level: 'warn', code: 'fog', text: 'Туман войны включён, но геометрии обзора нет: всё, что туман может скрыть, скрыто, пока страница ведущего её не пришлёт' });
+      }
+      return true;
+    }
+    const start = performance.now();
+    core = createSightCore(indexTriangles(scene.triangles));
+    src = { origin: scene.geometry.origin, frames: scene.frames };
+    partIds = (scene.geometry.parts ?? []).map((p) => p.id);
+    occKey = '';
+    o.log(`Туман войны: ядро обзора за ${Math.round(performance.now() - start)} мс`);
+    return true;
+  }
+
+  // ── The ticker ─────────────────────────────────────────────────────────────
+
+  /** What moves on the server clock now: figurines on a path, objects in a timed move, and everything they carry. */
+  function movingKeys(now: number): Set<string> {
+    const set = new Set<string>();
+    for (const t of w.tokens()) if (t.path !== undefined && pathRuns(t.path, now)) set.add(`t:${t.id}`);
+    for (const x of w.objects()) if (motionRuns(x.motion, now)) set.add(`o:${x.id}`);
+    if (set.size > 0) withCarried(set);
+    return set;
+  }
+
+  let lastMoving = new Set<string>();
+  function tick(): void {
+    if (!enabled || core === null) return stopTicker();
+    const start = performance.now();
+    const now = o.clock();
+    const moving = movingKeys(now);
+    // the moment after the last move: once more where everything ended
+    const keysNow = new Set([...moving, ...lastMoving]);
+    lastMoving = moving;
+    if (keysNow.size === 0) return stopTicker();
+    const out = refresh(now, keysNow, new Set([...keysNow].filter((k) => k.startsWith('t:')).map((k) => k.slice(2))));
+    st.ticks++;
+    const ms = performance.now() - start;
+    st.tickMs = ms;
+    st.tickMaxMs = Math.max(st.tickMaxMs, ms);
+    emitChange(out);
+  }
+  function startTicker(now: number): void {
+    if (ticker !== null || !enabled) return;
+    if (movingKeys(now).size === 0) return;
+    ticker = setInterval(tick, o.tickMs ?? 250);
+    ticker.unref?.();
+  }
+  function stopTicker(): void {
+    if (ticker !== null) clearInterval(ticker);
+    ticker = null;
+    lastMoving = new Set();
+  }
+
+  // ── The one recompute ──────────────────────────────────────────────────────
+
+  let dirty = false;
+  let statusChanged = false;
+
+  /**
+   * Recomputes after a change: the geometry, the occluders and the splitters first, then the eyes of the characters
+   * (`eyesMoved`: figurines whose eyes go to where they stand now), then the verdicts of `keys` for everyone and of
+   * everything for a character whose eyes moved or that is in `force` (a reset). `frame`: the figurine of a drag frame,
+   * which skips the occluders and the splitters while the store's revision is the one placed and none of them moved.
+   */
+  function refresh(
+    now: number, keyList: Set<string>, eyesMoved: ReadonlySet<Id>, passed?: { char: Id; eyes: Vec3[] }, force?: ReadonlySet<Id>, frame?: Id,
+  ): FogTouched {
+    const out = emptyTouched();
+    objCache = null;
+    const geometry = placeGeometry();
+    if (core === null) {
+      // fail closed: every verdict below the GM and the owners went to none
+      if (geometry) {
+        for (const t of w.tokens()) {
+          out.tokens.add(t.id);
+          out.chars.add(t.char);
+        }
+        for (const x of w.objects()) out.objects.add(x.id);
+      }
+      flushStatus();
+      return out;
+    }
+    // up to 25 frames a second per dragging player: the boxes, their JSON and the splitters' hash cost O(objects) each
+    const still = frame !== undefined && !geometry && occKey !== '' && o.sight.occluders().rev === occRev && !occludersMoved(frame);
+    const occluders = !still && (placeOccluders(now) || geometry);
+    if (!still) checkSplitters();
+    const r = reader();
+    const membership = syncChars();
+    const tcache = new Map<string, Target>();
+    let all: string[] | null = null;
+    for (const c of chars.values()) {
+      if (!c.keep) continue;
+      const moved = placeEyes(r, c, now, eyesMoved) || membership.has(c.id);
+      if (moved) c.ver++;
+      const glimpsed = new Set<string>();
+      if (passed !== undefined && passed.char === c.id) for (const e of passed.eyes) glimpse(r, c, e, now, tcache, glimpsed);
+      if (moved || occluders || geometry || force?.has(c.id) || (passed !== undefined && passed.char === c.id)) {
+        all ??= allKeys();
+        judge(r, c, [...all, ...c.live], now, out, true, tcache, glimpsed);
+        askCells(c, passed !== undefined && passed.char === c.id ? passed.eyes : []);
+      } else if (keyList.size > 0) {
+        judge(r, c, keyList, now, out, false, tcache);
+      }
+    }
+    // after the verdicts: a thing removed in sight has left its ghost (or been seen gone) first
+    if (goneSoon) {
+      goneSoon = false;
+      forgetGone();
+    }
+    if (dirty) saveSoon();
+    dirty = false;
+    startTicker(now);
+    flushStatus();
+    return out;
+  }
+
+  function keysOf(t: Touched): Set<string> {
+    const set = new Set<string>();
+    for (const id of t.tokens) set.add(`t:${id}`);
+    for (const id of t.moved ?? []) set.add(`t:${id}`);
+    for (const id of t.objects ?? []) set.add(`o:${id}`);
+    if (t.env === true) for (const x of objectsNow()) set.add(`o:${x.id}`);
+    // a character's figurines follow a change of the character (a new owner, a figurine hidden with it)
+    for (const id of t.chars) for (const tok of w.tokensOf(id)) set.add(`t:${tok.id}`);
+    withCarried(set);
+    return set;
+  }
+
+  // ── Switching on and off ───────────────────────────────────────────────────
+
+  /** Counts every switch on or off: what a switch started checks it after every wait and gives up when it changed. */
+  let gen = 0;
+  /** Switches run one after another: an off writes the memory and closes its worker before the next on reads it. */
+  let switching: Promise<void> = Promise.resolve();
+  /**
+   * Worker deaths in a row: a worker that stayed up `stableMs` (default 30 s) starts the count again; at WORKER_TRIES the
+   * cells run on the main thread (a worker that builds and dies at once must not restart every 0.2 s for ever).
+   */
+  let failures = 0;
+  /**
+   * `pack` requests waiting for their answer, with the link asked; null: no answer (the link died, or none came in
+   * `packMs`), and the file is made on this thread from the copy taken when it was asked.
+   */
+  let packSeq = 0;
+  const packs = new Map<number, { link: CellLink; done: (m: Extract<FromCells, { t: 'packed' }> | null) => void }>();
+  /** Answers every pack waiting on `l` with null. */
+  const dropPacks = (l: CellLink | null) => {
+    for (const p of [...packs.values()]) if (l === null || p.link === l) p.done(null);
+  };
+
+  /**
+   * The watchdog of the link: armed while an answer is owed (a build, a «see», a pack), started again by every message.
+   * A worker alive but stuck would otherwise leave the cells as they are until the server restarts; killed, it takes
+   * the path of a crash (`attach`), which starts a new one with the explored space.
+   */
+  let watchdog: ReturnType<typeof setTimeout> | null = null;
+  /** The wait the watchdog was armed with. */
+  let watchMs = 0;
+  const buildWait = () => o.buildAnswerMs ?? 120_000;
+  const owed = (l: CellLink): boolean => building || [...chars.values()].some((c) => c.inFlight) || [...packs.values()].some((p) => p.link === l);
+  function unguard(): void {
+    if (watchdog !== null) clearTimeout(watchdog);
+    watchdog = null;
+  }
+  function guard(): void {
+    const l = link;
+    if (watchdog !== null || l === null) return;
+    const ms = building ? buildWait() : o.answerMs ?? 15_000;
+    watchMs = ms;
+    watchdog = setTimeout(() => {
+      watchdog = null;
+      if (link !== l || !owed(l)) return;
+      o.log(`Туман войны: поток клеток не отвечает ${Math.round(ms / 1000)} с; останавливаю его и запускаю заново`);
+      void l.kill().catch((e: unknown) => o.log(`Туман войны: поток клеток не остановлен: ${textOf(e)}`));
+    }, ms);
+    watchdog.unref?.();
+  }
+
+  /** Opens the cell link: a worker, or this thread after a failure to start one or too many deaths. */
+  function openLink(): CellLink {
+    const thread = (o.thread ?? true) && failures < WORKER_TRIES;
+    try {
+      return o.cellsLink?.(thread) ?? openCells({ thread });
+    } catch (e) {
+      o.log(`Туман войны: поток клеток не запущен (${textOf(e)}), клетки считаются в основном потоке`);
+      return o.cellsLink?.(false) ?? openCells({ thread: false });
+    }
+  }
+
+  /** Listens to a link; when it dies, the explored space goes to a new one as keys of the table it had. */
+  function attach(l: CellLink): void {
+    link = l;
+    const up = Date.now();
+    statusChanged = true;
+    if (!l.thread && (o.thread ?? true)) o.log('Туман войны: поток клеток не держится, клетки считаются в основном потоке');
+    // a link being closed by an off still answers the memory it was asked for
+    l.onMessage((m) => {
+      if (link === l) unguard();
+      if (link === l || m.t === 'packed') onCellsMessage(m);
+      if (link === l && owed(l)) guard();
+    });
+    l.onExit((why) => {
+      // a memory asked of this link is made here, from the copy taken when asked, whoever holds the link now
+      dropPacks(l);
+      if (link !== l) return;
+      unguard();
+      if (Date.now() - up >= (o.stableMs ?? 30_000)) failures = 0;
+      failures++;
+      // the keys are labelled with the table they come from before that name is cleared
+      file = memoryFileSync();
+      link = null;
+      sentHash = null;
+      cellsId = '';
+      count = 0;
+      building = false;
+      for (const c of chars.values()) {
+        c.inFlight = false;
+        c.pending = null;
+        c.explored = null;
+        c.fileKeys = file.chars.find((x) => x.id === c.id)?.explored ?? null;
+      }
+      statusChanged = true;
+      flushStatus();
+      const my = gen;
+      const wait = Math.min(5_000, 200 * 2 ** (failures - 1));
+      o.log(`Туман войны: поток клеток остановился (${why}); запускаю заново через ${wait} мс`);
+      const t = setTimeout(() => {
+        if (my !== gen || !enabled || link !== null) return;
+        try {
+          attach(openLink());
+          wantId = '';
+          emitChange(refresh(o.clock(), new Set(), new Set()));
+        } catch (e) {
+          o.log(`Туман войны: поток клеток не запущен заново: ${textOf(e)}`);
+        }
+      }, wait);
+      t.unref?.();
+    });
+  }
+
+  function start(): void {
+    enabled = true;
+    const my = ++gen;
+    statusChanged = true;
+    const run = switching.then(async () => {
+      if (my !== gen) return;
+      attach(openLink());
+      const f = await store.load().catch((e: unknown) => {
+        o.log(`Туман войны: память не прочитана: ${textOf(e)}`);
+        return null;
+      });
+      if (my !== gen) return;
+      file = f;
+      if (f !== null) {
+        for (const c of f.chars) {
+          if (w.char(c.id) === undefined) continue;
+          const cf = charFog(c.id);
+          cf.fileKeys = c.explored;
+          for (const m of c.met) cf.met.add(m);
+          for (const g of c.ghosts) cf.ghosts.set(g.key, { at: g.at, view: g.view as PublicView, points: g.points });
+        }
+        // figurines removed while the fog was off
+        goneSoon = true;
+      }
+    });
+    loading = run.finally(() => {
+      if (my !== gen) return;
+      loading = null;
+      const out = refresh(o.clock(), new Set(), new Set());
+      if (o.sight.current() === null) {
+        o.notice({ level: 'warn', code: 'fog', text: 'Туман войны включён, но геометрии обзора нет: всё, что туман может скрыть, скрыто, пока страница ведущего её не пришлёт' });
+      }
+      emitChange(out);
+      wake();
+    });
+    switching = loading.catch(() => {});
+  }
+
+  /** Off: the state goes now; the memory as it is now is written and the worker closed, then the next switch may run. */
+  function stop(): Promise<void> {
+    enabled = false;
+    gen++;
+    stopTicker();
+    const l = link;
+    // asked of the worker before anything is cleared; the answer comes while this switch waits
+    const memory = chars.size > 0 ? memoryFile() : null;
+    link = null;
+    unguard();
+    loading = null;
+    core = null;
+    coreHash = null;
+    src = null;
+    occKey = '';
+    occRev = -1;
+    occPosed = [];
+    wantId = '';
+    cellsId = '';
+    building = false;
+    sentHash = null;
+    count = 0;
+    chars = new Map();
+    blindTold.clear();
+    file = null;
+    statusChanged = true;
+    flushStatus();
+    switching = switching.then(async () => {
+      if (memory !== null) {
+        const f = await memory;
+        store.schedule(() => f);
+      }
+      await store.flush();
+      dropPacks(l);
+      await l?.close();
+    }).catch((e: unknown) => o.log(`Туман войны: память при выключении не записана: ${textOf(e)}`));
+    wake();
+    return switching;
+  }
+
+  /** Met figurines and ghosts of every character with memory, as the file keeps them; explored keys left to the caller. */
+  function memoryHeads(): Array<{ id: Id; met: Id[]; ghosts: StoredGhost[]; c: CharFog }> {
+    return [...chars.values()].map((c) => ({
+      id: c.id, met: [...c.met].sort(), ghosts: [...c.ghosts].map(([key, g]) => ({ key, at: g.at, view: g.view, points: g.points })), c,
+    }));
+  }
+
+  /**
+   * The memory file: the explored keys packed and deflated by the worker (`pack`), which owns the bits and the keys, so
+   * this thread only joins the parts; on this thread while no table is built or no worker answers.
+   */
+  function memoryFile(): FogOut | Promise<FogOut> {
+    const l = link;
+    if (l === null || cellsId === '' || building) return memoryFileSync();
+    const heads = memoryHeads();
+    // what the file is made of on this thread if no answer comes: an off may clear the state meanwhile
+    const at: MemoryAt = { cellsId, count, keys, file };
+    const seq = ++packSeq;
+    const answer = new Promise<FogOut>((resolve) => {
+      const timer = setTimeout(() => packs.get(seq)?.done(null), o.packMs ?? 10_000);
+      timer.unref?.();
+      packs.set(seq, { link: l, done: (m) => {
+        clearTimeout(timer);
+        packs.delete(seq);
+        if (m === null || m.cellsId === '') return resolve(memoryFrom(heads, at));
+        const packed = new Map(m.chars.map((c) => [c.id, c]));
+        const out: FogOut = { cellsId: m.cellsId, chars: [] };
+        for (const h of heads) {
+          const k = packed.get(h.id);
+          const explored: PackedKeys | Float64Array = k !== undefined ? { n: k.n, deflated: k.bytes } : new Float64Array(0);
+          const n = k?.n ?? 0;
+          if (n === 0 && h.ghosts.length === 0 && h.met.length === 0) continue;
+          out.chars.push({ id: h.id, explored, met: h.met, ghosts: h.ghosts });
+        }
+        resolve(out);
+      } });
+    });
+    l.post({ t: 'pack', seq });
+    guard();
+    return answer;
+  }
+
+  /** The memory file made on this thread from the mirror: before the first table, after a worker died, at exit. */
+  function memoryFileSync(): FogFile {
+    return memoryFrom(memoryHeads(), { cellsId, count, keys, file });
+  }
+
+  /** The memory file from these heads and the table they were taken with. */
+  function memoryFrom(heads: ReturnType<typeof memoryHeads>, at: MemoryAt): FogFile {
+    const out: FogFile = { cellsId: at.cellsId, chars: [] };
+    for (const h of heads) {
+      const c = h.c;
+      const explored = c.explored !== null && at.count > 0 && c.explored.length === Math.ceil(at.count / 8)
+        ? keysOfBits(c.explored, at.keys)
+        : c.fileKeys ?? new Float64Array(0);
+      if (explored.length === 0 && h.ghosts.length === 0 && h.met.length === 0) continue;
+      out.chars.push({ id: h.id, explored, met: h.met, ghosts: h.ghosts });
+    }
+    // keys from a file not yet given to a table keep the file's table name
+    if ((at.cellsId === '' || at.count === 0) && at.file !== null) out.cellsId = at.file.cellsId;
+    return out;
+  }
+  /** The keys of the cells set in `bits`, sorted (ids are sorted by key). */
+  function keysOfBits(bits: Uint8Array, table: Float64Array): Float64Array {
+    const ids = idsOf(bits);
+    const out = new Float64Array(ids.length);
+    for (let k = 0; k < ids.length; k++) out[k] = table[ids[k]];
+    return out;
+  }
+  const saveSoon = () => {
+    if (enabled) store.schedule(memoryFile);
+  };
+
+  // ── Notifications ──────────────────────────────────────────────────────────
+
+  function emitChange(t: FogTouched): void {
+    if (t.tokens.size + t.objects.size + t.chars.size === 0) return;
+    for (const fn of changeListeners) fn(t);
+  }
+  function status(): FogStatus {
+    const blind: FogStatus['blind'] = [];
+    for (const id of blindTold) {
+      const t = w.token(id);
+      if (t) blind.push({ token: id, name: nameOf(t) });
+    }
+    const kept: FogStatus['chars'] = [];
+    for (const c of chars.values()) if (c.keep) kept.push({ id: c.id, name: w.char(c.id)?.name ?? c.id });
+    return {
+      on: enabled, geometry: core !== null, cellsOnMain: enabled && link !== null && !link.thread && (o.thread ?? true),
+      cells: !enabled ? 'off' : core === null ? 'none' : building || cellsId === '' ? 'building' : 'ready',
+      count, chars: kept, blind,
+    };
+  }
+  function flushStatus(): void {
+    if (!statusChanged) return;
+    statusChanged = false;
+    const s = status();
+    for (const fn of statusListeners) fn(s);
+  }
+  function wake(): void {
+    const list = waits;
+    waits = [];
+    for (const fn of list) fn();
+  }
+
+  // ── Viewers ────────────────────────────────────────────────────────────────
+
+  const viewerFogs = (viewer: Actor): CharFog[] => viewerChars(viewer, w.chars()).flatMap((id) => {
+    const c = chars.get(id);
+    return c ? [c] : [];
+  });
+  const ownsKey = (viewer: Actor, key: string): boolean => {
+    if (!key.startsWith('t:')) return false;
+    const t = w.token(key.slice(2));
+    const c = t ? w.char(t.char) : undefined;
+    return c !== undefined && owns(viewer, c);
+  };
+
+  // ── Start ──────────────────────────────────────────────────────────────────
+
+  o.sight.onChange(() => {
+    if (!enabled || loading !== null) return;
+    // a GM page brought or dropped the geometry, or the occluders changed outside a request
+    queueMicrotask(() => {
+      if (!enabled) return;
+      const now = o.clock();
+      if (o.sight.occluders().rev === occRev && o.sight.current()?.hash === coreHash) return;
+      emitChange(refresh(now, new Set(), new Set()));
+    });
+  });
+  if (w.campaign.fog === true) start();
+
+  return {
+    on: () => enabled,
+    update(t, now) {
+      if (t.campaign && (w.campaign.fog === true) !== enabled) {
+        if (w.campaign.fog === true) start();
+        else void stop();
+        return emptyTouched();
+      }
+      if (!enabled || loading !== null) return emptyTouched();
+      if (t.env === true || [...t.tokens].some((id) => w.token(id) === undefined) || [...t.objects ?? []].some((id) => w.object(id) === undefined)) goneSoon = true;
+      // a figurine added, patched, set down or carried off by the server: its eyes go where it stands
+      return refresh(now, keysOf(t), new Set([...t.tokens, ...(t.moved ?? [])]));
+    },
+    move(id, final, now) {
+      if (!enabled || loading !== null || core === null) return emptyTouched();
+      const t = w.token(id);
+      const set = new Set([`t:${id}`]);
+      withCarried(set);
+      if (t === undefined || !final) return refresh(now, set, new Set(), undefined, undefined, id);
+      const c = chars.get(t.char);
+      if (c === undefined || !c.keep) return refresh(now, set, new Set([id]));
+      const from = c.feet.get(id);
+      const runs = t.path !== undefined && pathRuns(t.path, now);
+      const passed = from !== undefined && !runs && t.carrier === undefined ? sweep(core, from.p, t.p, t.up ?? from.up) : [];
+      return refresh(now, set, new Set([id]), passed.length > 0 ? { char: t.char, eyes: passed } : undefined);
+    },
+    verdict(viewer, key) {
+      if (!enabled || viewer.role === 'gm' || ownsKey(viewer, key)) return 'live';
+      if (core === null) return 'none';
+      let ghost = false;
+      for (const c of viewerFogs(viewer)) {
+        if (c.live.has(key)) return 'live';
+        ghost ||= c.ghosts.has(key);
+      }
+      return ghost ? 'ghost' : 'none';
+    },
+    ghost(viewer, key) {
+      let best: Seen | null = null;
+      for (const c of viewerFogs(viewer)) {
+        const g = c.ghosts.get(key);
+        if (g !== undefined && (best === null || g.at > best.at)) best = g;
+      }
+      return best === null ? null : { at: best.at, view: best.view };
+    },
+    met(viewer, token) {
+      if (!enabled || viewer.role === 'gm' || ownsKey(viewer, `t:${token}`)) return true;
+      return viewerFogs(viewer).some((c) => c.met.has(token));
+    },
+    seesPoint(viewer, p) {
+      if (!enabled || viewer.role === 'gm') return true;
+      if (core === null) return false;
+      return viewerFogs(viewer).some((c) => eyesOf(c).some((e) => core!.clear(e, p)));
+    },
+    cells(viewer) {
+      if (!enabled || viewer.role === 'gm') return null;
+      const list = viewerFogs(viewer);
+      let visible: Uint32Array = new Uint32Array(0);
+      const explored = bitsFor(count);
+      let rev = 0;
+      for (const c of list) {
+        rev += c.rev;
+        visible = visible.length === 0 ? c.visible : Uint32Array.from(new Set([...visible, ...c.visible])).sort();
+        if (c.explored !== null && c.explored.length === explored.length) for (let i = 0; i < explored.length; i++) explored[i] |= c.explored[i];
+      }
+      const partsOf = (ids: Iterable<number>) => {
+        const set = new Set<number>();
+        for (const i of ids) if (cellPart[i] > 0) set.add(cellPart[i]);
+        return [...set].sort((a, b) => a - b).map((k) => partIds[k - 1]).filter((x) => x !== undefined);
+      };
+      return { cellsId, rev, visible, explored, parts: { explored: partsOf(idsOf(explored)), visible: partsOf(visible) } };
+    },
+    onCells(fn) {
+      cellsListeners.add(fn);
+      return () => void cellsListeners.delete(fn);
+    },
+    onChange(fn) {
+      changeListeners.add(fn);
+      return () => void changeListeners.delete(fn);
+    },
+    status,
+    onStatus(fn) {
+      statusListeners.add(fn);
+      return () => void statusListeners.delete(fn);
+    },
+    reset(char) {
+      if (!enabled || loading !== null) return;
+      const list = char === null ? [...chars.values()] : [chars.get(char)].filter((c): c is CharFog => c !== undefined);
+      // what each knew: told as changed, whatever it is after the reset
+      const knew = new Set<string>();
+      for (const c of list) {
+        for (const k of c.live) knew.add(k);
+        for (const k of c.ghosts.keys()) knew.add(k);
+        c.explored = count > 0 ? bitsFor(count) : null;
+        c.fileKeys = null;
+        c.visible = new Uint32Array(0);
+        c.ghosts.clear();
+        c.lastSeen.clear();
+        c.met.clear();
+        c.live.clear();
+        // the request asked before and the eyes waiting to be asked belong to the forgotten memory
+        c.resetSeq = c.seq;
+        c.pending = null;
+        c.rev++;
+        c.ver++;
+      }
+      link?.post({ t: 'reset', chars: char === null ? null : [char] });
+      // judged again at once: what it sees now is live (and met) again before anything else happens
+      const out = refresh(o.clock(), new Set(), new Set(), undefined, new Set(list.map((c) => c.id)));
+      for (const k of knew) {
+        const id = k.slice(2);
+        if (k.startsWith('t:')) {
+          out.tokens.add(id);
+          const ch = w.token(id)?.char;
+          if (ch !== undefined) out.chars.add(ch);
+        } else {
+          out.objects.add(id);
+        }
+      }
+      dirty = false;
+      saveSoon();
+      emitChange(out);
+    },
+    watch(char, on) {
+      const was = chars.get(char)?.keep === true;
+      const n = Math.max(0, (watched.get(char) ?? 0) + (on ? 1 : -1));
+      if (n === 0) watched.delete(char);
+      else watched.set(char, n);
+      // a character the fog keeps anyway: looking through its eyes moves none (a drag in progress stays a drag)
+      const moved = was ? new Set<Id>() : new Set([...w.tokensOf(char)].map((t) => t.id));
+      if (enabled && loading === null) emitChange(refresh(o.clock(), new Set(), moved));
+    },
+    eyes(char) {
+      const c = chars.get(char);
+      if (!enabled || c === undefined) return null;
+      const out: FogEyes = {
+        char, cellsId, rev: c.rev, visible: encodeIds(c.visible), explored: c.explored ?? new Uint8Array(0), live: [...c.live].sort(),
+        ghosts: [...c.ghosts].map(([key, g]) => ({ key, at: g.at })), met: [...c.met].sort(),
+        eyes: [...c.eyes].map(([token, s]) => ({ token, eye: s.eye })),
+      };
+      return out;
+    },
+    eyesVer: (char) => (enabled ? chars.get(char)?.ver ?? -1 : -1),
+    dir: () => ({ cellsId, count, centres }),
+    stats: () => ({
+      ...st, fileBytes: store.lastBytes(), saveMs: store.lastMs(),
+      remembered: [...chars.values()].reduce((n, c) => n + c.lastSeen.size + c.ghosts.size + c.met.size, 0),
+    }),
+    settled() {
+      const busy = () => loading !== null || building || [...chars.values()].some((c) => c.inFlight);
+      if (!busy()) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        const check = () => (busy() ? waits.push(check) : resolve());
+        waits.push(check);
+        // a load finishing wakes through its own path
+        void loading?.then(() => setImmediate(wake));
+      });
+    },
+    flush: () => store.flush(),
+    flushSync() {
+      if (enabled && chars.size > 0) store.schedule(memoryFileSync);
+      store.flushSync(memoryFileSync);
+    },
+    async close() {
+      if (enabled) await stop();
+      else await switching;
+    },
+    async killCells() {
+      await link?.kill();
+    },
+  };
+}
+

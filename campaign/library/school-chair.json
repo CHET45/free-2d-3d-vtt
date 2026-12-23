@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "id": "school-chair",
+  "group": "Школа",
+  "name": "Стул",
+  "note": "Школьный стул с деревянным сиденьем на металлических ножках.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.42, 0.03, 0.4],
+          "at": [0, 0.44, 0],
+          "color": "#c49a6c"
+        },
+        {
+          "kind": "box",
+          "size": [0.4, 0.28, 0.02],
+          "at": [0, 0.62, -0.19],
+          "color": "#c49a6c"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.012,
+          "h": 0.44,
+          "at": [-0.18, 0, 0.17],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.012,
+          "h": 0.44,
+          "at": [0.18, 0, 0.17],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.012,
+          "h": 0.9,
+          "at": [-0.18, 0, -0.18],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.012,
+          "h": 0.9,
+          "at": [0.18, 0, -0.18],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        }
+      ]
+    }
+  },
+  "hp": 4,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

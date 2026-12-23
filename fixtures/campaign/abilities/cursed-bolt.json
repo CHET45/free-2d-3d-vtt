@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "cursed-bolt",
+  "name": "Тёмный заряд",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "弾", "color": "#5a6cff" },
+  "description": "Сгусток тьмы летит в одну цель и разрывается при попадании.",
+  "source": "стартовый набор: накопление, снаряд по одной цели, взрыв",
+  "gmNotes": "",
+  "cost": "заговор, действие",
+  "range": 60,
+  "target": { "kind": "token" },
+  "fx": {
+    "blocks": [
+      { "type": "particles", "dur": 0.5, "mode": "gather", "count": 30, "life": 0.4, "sfx": "charge" },
+      { "type": "projectile", "id": "shot", "at": 0.5, "dur": 0.45, "shape": "bolt", "style": "cursed", "sfx": "whoosh" },
+      { "type": "burst", "at": "shot.hit", "radius": 4, "style": "cursed", "sfx": "boom" },
+      { "type": "react", "at": "shot.hit", "push": 1.5 },
+      { "type": "shake", "at": "shot.hit", "dur": 0.2, "power": 0.25 }
+    ]
+  }
+}

@@ -1,0 +1,83 @@
+// The players' page of a 2D scene: the map, the table and the link to the game-night server. The panels, the lobby,
+// the sheet and the round bar are the common client's; what the 2D client draws on the map joins in later stages.
+
+import '../../engine/net/session.css';
+import { createServerClock } from '../../engine/net/clock.ts';
+import { pageKey } from '../../engine/net/player-key.ts';
+import { mountPlayerLink, pageName } from '../../engine/net/player-link.ts';
+import { connect } from '../../engine/net/protocol.ts';
+import { createToasts } from '../../engine/net/ui.ts';
+import { attachRound } from '../../engine/table/round.ts';
+import { createTable } from '../../engine/table/table.ts';
+import { attachAbilities2d } from '../abilities.ts';
+import { attachDoors2d } from '../doors.ts';
+import { attachFog2d } from '../fog/layer.ts';
+import { attachSight2d } from '../fog/sight.ts';
+import { mountAbsent2d } from '../fog/absent.ts';
+import type { ScenePage } from '../../shared/map2d.ts';
+import { stage2d, startApp2d, type App2d } from '../app.ts';
+import { createMarks2d, mountMarkTool2d } from '../marks.ts';
+import { attachSketch2d } from '../sketch.ts';
+import { attachTokenHud2d } from '../tokens/hud.ts';
+import { lookToView } from '../view.ts';
+import { attachTokens2d } from '../tokens/layer.ts';
+import { attachThings2d } from '../things.ts';
+import { attachZones2d } from '../zones.ts';
+
+/** Everything up to the name runs at once, so that nothing the server sends after the connect can be missed. */
+async function join(ctx: App2d, namePromise: Promise<string>, key: string | null): Promise<void> {
+  const toast = createToasts(ctx.ui.shell.hud.above);
+  const socket = connect('player', '', { autoConnect: false });
+  const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
+  const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage2d(ctx) });
+  // the status line first in the top row after the scene button, before what the layers put there
+  const link = mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.setLocked(s.camLock) });
+  attachRound(table);
+  const tokens = attachTokens2d(table);
+  attachTokenHud2d(table, tokens);
+  const things = attachThings2d(table, tokens);
+  attachZones2d(table, { select: (id) => things.select(id) });
+  attachAbilities2d(table, tokens, things);
+  // the fog drawn by hand, over all but this player's own figurines; a missed change of it reconnects for a snapshot
+  const sight = attachSight2d(table);
+  const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
+  attachDoors2d(table, sight, fog.closed);
+  attachSketch2d(table);
+  mountAbsent2d(table, sight);
+  table.store.on('settings', () => ctx.setGrid(table.store.settings().grid !== false));
+  socket.on('connect', () => void clock.measure());
+  const { store } = table;
+
+  // ── Marks and the GM's «Смотрите сюда» ─────────────────────────────────────
+  const marks = createMarks2d(ctx);
+  // A mark is not sent to chosen viewers yet: one not shown to everybody stays on this page
+  mountMarkTool2d(table, (p) => {
+    if (table.whoSees.get('mark') === 'all') socket.emit('mark', { p });
+    else marks.show({ p, name: store.me().name, gm: false, look: false, at: clock.now() });
+  }, () => socket.connected || table.whoSees.get('mark') !== 'all');
+  socket.on('mark', (m) => {
+    marks.show(m);
+    if (m.look) {
+      ctx.focusPlace(null);
+      ctx.lookAt(m.p[0], m.p[2], true);
+    }
+  });
+  socket.on('look', (v) => {
+    ctx.focusPlace(null);
+    ctx.setView(lookToView(v, ctx.screen()), true);
+  });
+
+  // while the player types the nick the table cannot load: the loading screen waits under the dialog
+  ctx.loading.waitForPlayer(true);
+  const name = await namePromise;
+  ctx.loading.waitForPlayer(false);
+  link.start(name);
+}
+
+/** The players' page of a 2D scene. */
+export function startPlayer2d(scene: ScenePage): void {
+  // a page with a personal link is named by the server, never asked
+  const key = pageKey();
+  const namePromise = pageName(key);
+  startApp2d(scene, { extend: (ctx) => void join(ctx, namePromise, key) });
+}

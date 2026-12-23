@@ -1,0 +1,239 @@
+// Rolls of the page as arithmetic: what a row of the sheet, an attack or a cell of the bottom panel
+// rolls, how the keys of a click change it (spec «Броски из листа»: Shift advantage, Ctrl disadvantage, Alt only the
+// GM, Alt+Shift only me), the request it becomes, the choices of «Кто видит бросок» and the label shown over the bottom
+// panel when a roll lands. Pure: the numbers are the server's (`calc` of the sheet view); the server draws the faces.
+
+import { parseFormula } from '../../../shared/dice.ts';
+import { isSkill, SKILLS } from '../../../shared/sheet.ts';
+import type { AbilityRoll, Attack, BarCell, CustomSkill, Id, Item } from '../../../shared/model.ts';
+import type { RollEvent, RollFrom, RollRequest, RollVis } from '../../../shared/protocol.ts';
+import { hitParts, type SheetCalc } from '../../../shared/sheet-calc.ts';
+import type { MagicWords } from './magic.ts';
+
+export type Adv = 'adv' | 'dis' | null;
+/** The keys held at a click or a key press. */
+export interface RollMods { shift: boolean; ctrl: boolean; alt: boolean }
+
+/**
+ * What to roll: a d20 with a modifier (advantage and disadvantage apply), or a formula as it stands. `char`: the
+ * character it is for; null for a free roll.
+ */
+export type RollSpec =
+  | { kind: 'd20'; mod: number; label: string; from: RollFrom; char: Id | null }
+  | { kind: 'formula'; formula: string; label: string; from: RollFrom; char: Id | null };
+
+/** What a roll reads of a sheet view (CharSheet or CharGm). */
+export interface RollChar {
+  id: Id;
+  calc: Pick<SheetCalc, 'mods' | 'saves' | 'skills' | 'custom' | 'initiative' | 'ceAttack' | 'hits'> & Partial<Pick<SheetCalc, 'prof'>>;
+  customSkills: ReadonlyArray<Pick<CustomSkill, 'id' | 'name'>>;
+  attacks: ReadonlyArray<Pick<Attack, 'id' | 'name' | 'damage'>>;
+  /** The scores and the items the viewer reads: an item's attack is rolled off them (the table of attacks has no row for it). */
+  stats?: readonly number[];
+  records?: { inventory: { items: ReadonlyArray<Pick<Item, 'id' | 'name' | 'attack'>> } };
+}
+
+/** The stats in the genitive, as a check and a save name them («Проверка Силы»); the six of D&D in their order. */
+export const STAT_OF: readonly string[] = ['Силы', 'Ловкости', 'Телосложения', 'Интеллекта', 'Мудрости', 'Харизмы'];
+
+const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `-${-n}` : '');
+
+/** A d20 with modifier `mod`: «1d20+5»; with advantage «2d20kh1+5», with disadvantage «2d20kl1+5». */
+export function d20(mod: number, adv: Adv): string {
+  const dice = adv === 'adv' ? '2d20kh1' : adv === 'dis' ? '2d20kl1' : '1d20';
+  return `${dice}${signed(Math.trunc(mod))}`;
+}
+
+/**
+ * The formula of a damage as typed: the whole text when it parses, else the longest run of its first words that does
+ * («1d8+3 руб.» → «1d8+3»); null when no start of it is a formula.
+ */
+export function damageFormula(text: string): string | null {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  for (let k = words.length; k > 0; k--) {
+    const f = words.slice(0, k).join(' ');
+    if (parseFormula(f).ok) return f;
+  }
+  return null;
+}
+
+/** The keys of a click: Shift advantage unless Alt is held, Ctrl disadvantage; Alt only the GM, Alt+Shift only me. */
+export function modsRule(m: RollMods): { adv: Adv; vis: RollVis | null } {
+  const adv: Adv = m.shift && !m.alt ? 'adv' : m.ctrl ? 'dis' : null;
+  const vis: RollVis | null = m.alt ? (m.shift ? 'me' : 'gm') : null;
+  return { adv, vis };
+}
+
+const d20Spec = (c: RollChar, mod: number, label: string, from: RollFrom): RollSpec => ({ kind: 'd20', mod, label, from, char: c.id });
+
+/** A row of the sheet by its roll ref (`stat.N`, `save.N`, `skill.<id>`, `custom.<id>`, `init`, `ce`); null for none. */
+export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec | null {
+  const k = c.calc;
+  if (ref === 'init') return d20Spec(c, k.initiative.value, 'Инициатива', { kind: 'init', ref: '' });
+  if (ref === 'ce') return d20Spec(c, k.ceAttack.value, magic.attack, { kind: 'attack', ref: 'ce' });
+  const stat = /^(stat|save)\.([0-5])$/.exec(ref);
+  if (stat) {
+    const i = Number(stat[2]);
+    if (stat[1] === 'stat') {
+      const mod = k.mods[i];
+      return mod === undefined ? null : d20Spec(c, mod, `Проверка ${STAT_OF[i]}`, { kind: 'ability', ref: String(i) });
+    }
+    const save = k.saves[i];
+    return save ? d20Spec(c, save.value, `Спасбросок ${STAT_OF[i]}`, { kind: 'save', ref: String(i) }) : null;
+  }
+  if (ref.startsWith('skill.')) {
+    const id = ref.slice(6);
+    const num = isSkill(id) ? k.skills[id] : undefined;
+    const label = SKILLS.find((s) => s.id === id)?.label;
+    return num && label ? d20Spec(c, num.value, label, { kind: 'skill', ref: id }) : null;
+  }
+  if (ref.startsWith('custom.')) {
+    const id = ref.slice(7);
+    const num = k.custom[id];
+    const skill = c.customSkills.find((s) => s.id === id);
+    return num && skill ? d20Spec(c, num.value, skill.name, { kind: 'skill', ref }) : null;
+  }
+  return null;
+}
+
+/** An attack of the table: its hit (a d20) or its damage (its formula), two separate rolls; null for none. */
+export function attackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpec | null {
+  const a = c.attacks.find((x) => x.id === id);
+  if (!a) return itemAttackRoll(c, id, part);
+  if (part === 'hit') {
+    const hit = c.calc.hits[id];
+    return hit ? d20Spec(c, hit.value, a.name, { kind: 'attack', ref: id }) : null;
+  }
+  const formula = damageFormula(a.damage);
+  return formula ? { kind: 'formula', formula, label: `${a.name}, урон`, from: { kind: 'damage', ref: id }, char: c.id } : null;
+}
+
+/**
+ * The attack of the item `id` (an attack cell may name an item, spec «Атака (из листа или предмета)»): its hit is the sum of
+ * hitParts over the sheet's scores and proficiency, its damage its formula; null for an item without an attack.
+ */
+function itemAttackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpec | null {
+  const item = c.records?.inventory.items.find((x) => x.id === id);
+  const at = item?.attack;
+  if (!item || !at) return null;
+  const ref = `item.${id}`;
+  if (part === 'hit') {
+    const mod = hitParts(at, c.stats ?? [], c.calc.prof?.value ?? 0).reduce((sum, p) => sum + p.n, 0);
+    return d20Spec(c, mod, item.name, { kind: 'attack', ref });
+  }
+  const formula = damageFormula(at.damage);
+  return formula ? { kind: 'formula', formula, label: `${item.name}, урон`, from: { kind: 'damage', ref }, char: c.id } : null;
+}
+
+/**
+ * A cell of the bottom panel (state/cells.ts): a roll cell rolls its row of the sheet, a formula cell its dice, an attack cell
+ * its hit; a technique, an item or a feature rolls nothing.
+ */
+export function cellRoll(c: RollChar, cell: BarCell, magic: MagicWords): RollSpec | null {
+  switch (cell.kind) {
+    case 'roll':
+      return sheetRoll(c, cell.roll, magic);
+    case 'formula':
+      return { kind: 'formula', formula: cell.formula, label: cell.label || cell.formula, from: { kind: 'free', ref: '' }, char: c.id };
+    case 'attack':
+      return attackRoll(c, cell.id, 'hit');
+    default:
+      return null;
+  }
+}
+
+/** Every die count of a formula times `k`: «1d4» → «4d4» for 4; constants stay. */
+export function timesDice(formula: string, k: number): string {
+  if (k === 1) return formula;
+  return formula.replace(/(\d*)([dDкК])(\d+)/g, (_m, n: string, d: string, sides: string) => `${(n === '' ? 1 : Number(n)) * k}${d}${sides}`);
+}
+
+/** Feet a distance may pass `near` and still count as normal, as the range check allows. */
+const NEAR_SLACK = 0.5;
+
+/** Whether a cast at `distance` feet is at long range: past `roll.near` (by more than the slack). */
+export function isLong(roll: Pick<AbilityRoll, 'near'> | null | undefined, distance: number | null): boolean {
+  return roll?.near !== undefined && distance !== null && distance - roll.near > NEAR_SLACK;
+}
+
+/** A written hit with disadvantage: its one d20 becomes the lower of two («1d20+5» → «2d20kl1+5»); another formula stays. */
+export function disadvantaged(formula: string): string {
+  return formula.replace(/^(\s*)1?[dк]20(?![\dkhl])/i, '$12d20kl1');
+}
+
+/**
+ * What a cast rolls by itself, in order: the hit, then the damage. `roll.attack` names attacks of the
+ * sheet, the first the caster has gives both; `hit` ('ce' or a formula) and `damage` (a formula) stand over it. `level`: the
+ * caster's rig state that `doubles` names, after the cast; each step above the first doubles the damage dice. `c` null:
+ * no sheet of the caster on this page, so only written formulas roll. `distance`: feet from the caster to the aimed point;
+ * past `roll.near` the hit rolls with disadvantage (long range).
+ */
+export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll?: AbilityRoll | null }, level: number | null = null, distance: number | null = null): RollSpec[] {
+  const roll = card.roll;
+  if (!roll) return [];
+  const char = c?.id ?? null;
+  const attack = c && roll.attack ? roll.attack.find((id) => c.attacks.some((a) => a.id === id) || c.records?.inventory.items.some((x) => x.id === id && x.attack)) : undefined;
+  const label = (part: string) => `${card.name}: ${part}`;
+  const out: RollSpec[] = [];
+  let hit: RollSpec | null = null;
+  if (roll.hit === 'ce') hit = c ? { kind: 'd20', mod: c.calc.ceAttack.value, label: '', from: { kind: 'attack', ref: card.id }, char } : null;
+  else if (roll.hit !== undefined) hit = { kind: 'formula', formula: roll.hit, label: '', from: { kind: 'attack', ref: card.id }, char };
+  else if (c && attack !== undefined) hit = attackRoll(c, attack, 'hit');
+  if (hit && isLong(roll, distance)) {
+    const formula = hit.kind === 'd20' ? d20(hit.mod, 'dis') : disadvantaged(hit.formula);
+    out.push({ kind: 'formula', formula, label: label('попадание, дальняя дистанция'), from: hit.from, char: hit.char });
+  } else if (hit) out.push({ ...hit, label: label('попадание') });
+  let damage: string | null = null;
+  if (roll.damage !== undefined) damage = roll.damage;
+  else if (c && attack !== undefined) {
+    const d = attackRoll(c, attack, 'damage');
+    damage = d && d.kind === 'formula' ? d.formula : null;
+  }
+  if (damage !== null) {
+    const steps = roll.doubles !== undefined && level !== null && level > 1 ? Math.min(Math.floor(level) - 1, 5) : 0;
+    out.push({ kind: 'formula', formula: timesDice(damage, 2 ** steps), label: label('урон'), from: { kind: 'damage', ref: card.id }, char });
+  }
+  return out;
+}
+
+/** The request of a roll: the keys held (null: none) over the tray's visibility. */
+export function requestOf(spec: RollSpec, mods: RollMods | null, trayVis: RollVis): RollRequest {
+  const rule = mods ? modsRule(mods) : { adv: null, vis: null };
+  const formula = spec.kind === 'd20' ? d20(spec.mod, rule.adv) : spec.formula;
+  const req: RollRequest = { formula, label: spec.label, vis: rule.vis ?? trayVis, from: { ...spec.from } };
+  if (spec.char !== null) req.char = spec.char;
+  return req;
+}
+
+/** «Кто видит бросок» (spec «Кубики и броски»; the mockup's #sRoll): a player's three and the GM's three. */
+export const VIS_CHOICES: Readonly<Record<'player' | 'gm', ReadonlyArray<readonly [RollVis, string]>>> = {
+  player: [['all', 'Все'], ['gm', 'Ведущий'], ['me', 'Только я']],
+  gm: [['all', 'Все'], ['gm', 'Никто'], ['me', 'Только я']],
+};
+
+/** A choice kept in the browser; anything else is «Все». */
+export const readVis = (raw: string | null): RollVis => (raw === 'gm' || raw === 'me' ? raw : 'all');
+
+/** The mark of a visibility on the label and in the journal, by who rolled; '' for «Все» (the mockup's data-v). */
+export function visLabel(vis: RollVis, role: 'gm' | 'player'): string {
+  if (vis === 'all') return '';
+  if (vis === 'me') return 'только себе';
+  return role === 'gm' ? 'скрыто от игроков' : 'только ведущему';
+}
+
+const total = (n: number): string => (n < 0 ? `−${-n}` : String(n));
+
+/** Whether an attack's one kept d20 is a natural twenty. */
+export function isCriticalHit(e: RollEvent): boolean {
+  if (e.from?.kind !== 'attack') return false;
+  const faces = e.parts.flatMap((part) => part.kind === 'dice' && part.sign === 1 && part.sides === 20
+    ? part.faces.filter((_, i) => part.kept[i]) : []);
+  return faces.length === 1 && faces[0] === 20;
+}
+
+/** The label over the bottom panel (the mockup's rollOut): «Илья Дружинин: Восприятие 17 · только ведущему». */
+export function rollToast(e: RollEvent): string {
+  const who = e.char?.name ?? (e.role === 'gm' ? 'Ведущий' : e.by);
+  const mark = visLabel(e.vis, e.role);
+  return `${who}: ${e.label || e.formula} ${total(e.total)}${mark ? ` · ${mark}` : ''}${isCriticalHit(e) ? ' · Критическое попадание' : ''}`;
+}

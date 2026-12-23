@@ -1,0 +1,274 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { HOOKS } from '../shared/schema.ts';
+import { parseCharacterFile } from '../shared/validate.ts';
+import { openPlaySessions } from './play-session.ts';
+import { memoryWorld } from './world.ts';
+import { fakeClock, makeChar, makeToken, removeScratch, scratch } from './testkit.ts';
+import { record } from './objects-testkit.ts';
+import { emptyObjects } from './objects.ts';
+import { tickCharConditions } from './conditions.ts';
+import { tickEffects } from './effects.ts';
+import type { OpEnv } from './ops.ts';
+
+after(removeScratch);
+
+function setup() {
+  const root = scratch('play-sessions');
+  const clock = fakeClock();
+  const char = makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', class: 'Разведчик', level: 2, ceAbility: 5, stats: [10,10,10,10,10,16], vitals: { hp: 12, hpMax: 15, hpTemp: 2, counters: [{id:'ce',name:'ПЭ',cur:4,max:5,reset:'long',pinned:true}] } });
+  const w = memoryWorld({ chars: [char], tokens: [makeToken('t-rin','rin',{p:[1,0,2]})] });
+  let relay = { reveals: [], props: [], settings: w.settings };
+  let resets = 0;
+  const options = { dir: root, scene: 'example', world: w, hooks: HOOKS, clock: clock.now, log: () => {}, frames: () => null, relay: { checkpoint: () => structuredClone(relay), restore: (r: typeof relay) => { relay = r; } }, clearRuntime: () => {resets++;}, resync: () => {} };
+  const play = openPlaySessions(options);
+  const act = (action: 'start'|'stop'|'reset', rev = play.status().rev) => play.control({role:'gm'}, {action,rev});
+  return {root,w,char,clock,play,act,options,resets:()=>resets};
+}
+
+/** A recovery copy of the scene example made `minutes` minutes after the epoch, as a reset writes its head. */
+function oldCopy(dir: string, rev: number, minutes: number): void {
+  const file=path.join(dir,`before-reset-example-${rev}.json`);
+  fs.writeFileSync(file,JSON.stringify({v:1,scene:'example',at:0}));
+  fs.utimesSync(file,new Date(minutes*60_000),new Date(minutes*60_000));
+}
+/** The revs in the names of the files that look like recovery copies of example, ascending. */
+const copies=(dir: string)=>fs.readdirSync(dir).filter(f=>/^before-reset-example-\d+\.json$/.test(f)).map(f=>Number(f.slice('before-reset-example-'.length,-'.json'.length))).sort((a,b)=>a-b);
+
+test('recording starts paused, start/stop are revision guarded, and no file grows outside recording', async () => {
+  const s=setup();
+  assert.equal(s.play.status().active,false);
+  s.play.append({kind:'connect',role:'gm'}, {role:'gm'});
+  assert.equal(fs.existsSync(path.join(s.root,'chronicle')),false);
+  const rev=s.play.status().rev;
+  assert.equal((await s.act('start')).ok,true);
+  assert.equal(s.play.status().active,true);
+  const stale=await s.act('stop',rev);
+  assert.ok(!stale.ok&&stale.code==='stale');
+  s.play.append({kind:'connect',role:'gm'}, {role:'gm'});
+  assert.equal((await s.act('stop')).ok,true);
+  const file=fs.readdirSync(path.join(s.root,'chronicle'))[0];
+  const before=fs.readFileSync(path.join(s.root,'chronicle',file),'utf8');
+  s.play.append({kind:'disconnect',role:'gm'}, {role:'gm'});
+  assert.equal(fs.readFileSync(path.join(s.root,'chronicle',file),'utf8'),before);
+  assert.equal(s.play.status().hasStart,true);
+});
+
+test('reset restores the start runtime while preserving current notes, inventory and character definitions', async () => {
+  const s=setup();
+  await s.act('start');
+  const current=structuredClone(s.w.char('rin')!);
+  current.notes='changed notes'; current.level=3; current.stats[5]=18;
+  current.records.pages.push({id:'new',title:'New',text:'Keep me',vis:'gm'});
+  current.vitals.hp=1; current.vitals.hpMax=20; current.vitals.hpTemp=0; current.vitals.counters[0].cur=0;
+  s.w.putChar(current);
+  s.w.putToken({...s.w.token('t-rin')!,p:[8,0,8]});
+  s.w.putChar(makeChar('newcomer'));
+  const r=await s.act('reset');
+  assert.equal(r.ok,true);
+  assert.equal(s.play.status().active,false);
+  assert.deepEqual(s.w.token('t-rin')!.p,[1,0,2]);
+  const restored=s.w.char('rin')!;
+  assert.equal(restored.notes,'changed notes'); assert.equal(restored.level,3);
+  assert.equal(restored.records.pages[0].text,'Keep me');
+  assert.deepEqual([restored.vitals.hp,restored.vitals.hpMax,restored.vitals.hpTemp],[12,15,2]);
+  assert.deepEqual([restored.vitals.counters[0].cur,restored.vitals.counters[0].max],[4,7]);
+  assert.ok(s.w.char('newcomer'));
+  assert.ok(fs.readdirSync(path.join(s.root,'.runtime','play-sessions')).some(f=>f.startsWith('before-reset-')));
+});
+
+test('only the newest five recovery copies of the scene stay; the copies of another scene and other files are left alone', async () => {
+  const s=setup(); await s.act('start');
+  const dir=path.join(s.root,'.runtime','play-sessions');
+  const others=['before-reset-example-2-1.json','before-reset-other-1.json','notes.json'];
+  for(const name of others) fs.writeFileSync(path.join(dir,name),'{}');
+  // older copies made one minute apart, in the order of their revs
+  for(const [i,rev] of [3,7,20,50,100,1000].entries()) oldCopy(dir,rev,i);
+  const r=await s.act('reset');assert.equal(r.ok,true);
+  const kept=copies(dir);
+  assert.equal(kept.length,5);
+  assert.deepEqual(kept.slice(0,4),[20,50,100,1000]);
+  assert.ok(kept[4]>1000,'the copy this reset made is kept');
+  for(const name of others) assert.ok(fs.existsSync(path.join(dir,name)),name);
+  s.play.close();
+});
+
+test('the copy a reset just made is kept even when older copies carry higher revs, after the clock was set back', async () => {
+  const s=setup(); await s.act('start');
+  const dir=path.join(s.root,'.runtime','play-sessions');
+  const high=Number.MAX_SAFE_INTEGER-100;
+  for(let i=0;i<6;i++) oldCopy(dir,high+i,i);
+  const rev=s.play.status().rev;
+  const r=await s.act('reset');assert.equal(r.ok,true);
+  const kept=copies(dir);
+  assert.equal(kept.length,5);
+  assert.ok(kept.includes(rev),'the new copy');
+  assert.deepEqual(kept.filter(k=>k!==rev),[high+2,high+3,high+4,high+5]);
+  s.play.close();
+});
+
+test('the state file of a scene whose name looks like a recovery copy of this one is never taken for one', async () => {
+  const s=setup(); await s.act('start');
+  const dir=path.join(s.root,'.runtime','play-sessions');
+  const lookalike='before-reset-example-12.json';
+  fs.writeFileSync(path.join(dir,lookalike),JSON.stringify({v:1,scene:'before-reset-example-12',status:{},baseline:null}));
+  fs.utimesSync(path.join(dir,lookalike),new Date(0),new Date(0));
+  for(let i=0;i<6;i++) oldCopy(dir,100+i,i);
+  const r=await s.act('reset');assert.equal(r.ok,true);
+  assert.ok(fs.existsSync(path.join(dir,lookalike)));
+  assert.equal(copies(dir).length,6,'five copies and the look-alike');
+  s.play.close();
+});
+
+test('a restart retains the baseline but pauses recording; a new start replaces the baseline', async () => {
+  const s=setup(); await s.act('start');
+  s.w.putToken({...s.w.token('t-rin')!,p:[9,0,9]});
+  s.play.close();
+  const restarted=openPlaySessions(s.options);
+  assert.equal(restarted.status().active,false); assert.equal(restarted.status().hasStart,true);
+  const r=await restarted.control({role:'gm'},{action:'reset',rev:restarted.status().rev});
+  assert.equal(r.ok,true); assert.deepEqual(s.w.token('t-rin')!.p,[1,0,2]);
+  s.w.putToken({...s.w.token('t-rin')!,p:[7,0,7]});
+  await restarted.control({role:'gm'},{action:'start',rev:restarted.status().rev});
+  await restarted.control({role:'gm'},{action:'reset',rev:restarted.status().rev});
+  assert.deepEqual(s.w.token('t-rin')!.p,[7,0,7]);
+});
+
+test('a sheet that was warned of before the session does not stop the reset; a broken one does and is named', async () => {
+  const s=setup();
+  s.w.putChar({...s.w.char('rin')!,look:{...s.w.char('rin')!.look,kind:'model',model:null}});
+  const read=parseCharacterFile(s.w.char('rin')!,'rin',HOOKS);
+  assert.ok(read.ok&&read.warnings.length===1);
+  await s.act('start');
+  s.w.putToken({...s.w.token('t-rin')!,p:[9,0,9]});
+  const back=await s.act('reset');
+  assert.ok(back.ok,JSON.stringify(back));
+  assert.deepEqual(s.w.token('t-rin')!.p,[1,0,2]);
+  const name=s.w.char('rin')!.name;
+  s.w.putChar({...s.w.char('rin')!,speed:'нет' as never});
+  const no=await s.act('reset');
+  assert.ok(!no.ok&&no.code==='internal'&&no.msg?.includes(`«${name}»`),JSON.stringify(no));
+});
+
+test('players and stale commands cannot change recording or the reset point', async () => {
+  const s=setup();
+  const r=await s.play.control({role:'player',name:'Мио',key:'мио'},{action:'start',rev:s.play.status().rev});
+  assert.ok(!r.ok&&r.code==='forbidden');
+  assert.equal(s.play.status().hasStart,false);
+  const reset=await s.act('reset'); assert.ok(!reset.ok&&reset.code==='bad-input');
+});
+
+test('a failed pre-reset backup or an externally changed checkpoint leaves recording and the world intact', async () => {
+  const s=setup(); await s.act('start');
+  s.w.putToken({...s.w.token('t-rin')!,p:[9,0,9]});
+  const before=JSON.stringify(s.w.token('t-rin'));
+  const status=s.play.status();
+  const collision=path.join(s.root,'.runtime','play-sessions',`before-reset-example-${status.rev}.json`);
+  fs.mkdirSync(collision);
+  const r=await s.act('reset');assert.ok(!r.ok&&r.code==='internal');
+  assert.deepEqual(s.play.status(),status);assert.equal(JSON.stringify(s.w.token('t-rin')),before);
+  const checkpoint=path.join(s.root,'.runtime','play-sessions','example.json');
+  fs.appendFileSync(checkpoint,' ');
+  const altered=await s.act('reset');assert.ok(!altered.ok&&altered.code==='stale');
+  assert.deepEqual(s.play.status(),status);assert.equal(JSON.stringify(s.w.token('t-rin')),before);
+  s.play.close();
+});
+
+test('a checkpoint samples a moving platform and its passenger, and rebases restored effects instead of replaying old flights', async () => {
+  const s=setup();const now=s.clock.now();
+  const platform=record('platform',{p:[10,0,0],motion:{from:{p:[0,0,0],ry:0},to:{p:[10,0,0],ry:0},t0:now-500,dur:1000,curve:'linear',apex:0}});
+  s.w.setEnv({...emptyObjects('example'),objects:[platform]},['platform']);
+  s.w.putToken({...s.w.token('t-rin')!,p:[10,1,0],carrier:{kind:'object',id:'platform',offset:[0,1,0],ry:0},effects:[{id:'e1',block:{type:'code',effect:'contour'},color:'#ffffff',t0:now-2000,seed:1,ability:'reaction-defense',name:'Protection',by:'t-rin',ends:{left:1,of:1}}]});
+  const started=await s.act('start');assert.ok(started.ok);
+  s.clock.advance(60_000);
+  s.w.putToken({...s.w.token('t-rin')!,p:[10,1,0]});
+  const reset=await s.act('reset');assert.ok(reset.ok);
+  assert.deepEqual(s.w.object('platform')!.p,[5,0,0]);assert.equal(s.w.object('platform')!.motion,undefined);
+  assert.deepEqual(s.w.token('t-rin')!.p,[5,1,0]);
+  assert.equal(s.w.token('t-rin')!.effects![0].t0,s.clock.now()-2000);
+});
+
+test('an active persisted status from an interrupted server loads paused without opening a new chronicle', async () => {
+  const s=setup();await s.act('start');s.play.close();
+  const file=path.join(s.root,'.runtime','play-sessions','example.json');
+  const raw=JSON.parse(fs.readFileSync(file,'utf8'));raw.status.active=true;raw.status.stoppedAt=null;
+  fs.writeFileSync(file,JSON.stringify(raw));
+  const count=fs.readdirSync(path.join(s.root,'chronicle')).length;
+  const resumed=openPlaySessions(s.options);
+  assert.equal(resumed.status().active,false);assert.equal(resumed.status().hasStart,true);
+  assert.equal(fs.readdirSync(path.join(s.root,'chronicle')).length,count);
+});
+
+test('starting or resetting a session discards round-undo caches from the previous gameplay history', async () => {
+  for(const action of ['start','reset'] as const) {
+    const s=setup();s.w.setTurn({round:2});
+    if(action==='reset') await s.act('start');
+    s.w.putChar({...s.w.char('rin')!,conditions:[{id:'poisoned',n:null,rounds:{left:1,of:1}}]});
+    s.w.putToken({...s.w.token('t-rin')!,effects:[{id:'expired',block:{type:'code',effect:'contour'},color:'#ffffff',t0:s.clock.now(),seed:1,ability:'reaction-defense',name:'Trial effect',by:'t-rin',ends:{left:1,of:1}}]});
+    const env:OpEnv={now:s.clock.now,newId:()=> 'generated',random:()=>0.5,hooks:HOOKS};
+    tickCharConditions(s.w,{round:2},{round:3},env);tickEffects(s.w,{round:2},{round:3},env);s.w.setTurn({round:3});
+    assert.deepEqual(s.w.char('rin')!.conditions,[]);assert.equal(s.w.token('t-rin')!.effects,undefined);
+    const r=await s.act(action);assert.ok(r.ok);
+    const from=action==='start'?3:2;
+    tickCharConditions(s.w,{round:from},{round:from-1},env);tickEffects(s.w,{round:from},{round:from-1},env);
+    assert.deepEqual(s.w.char('rin')!.conditions,[],action);
+    assert.equal(s.w.token('t-rin')!.effects,undefined,action);
+    s.play.close();
+  }
+});
+
+test('a scene switch while recording hands the session over and the next scene records on at once', async () => {
+  const s=setup();
+  assert.equal(s.play.leave('harbour','Погоня'),false,'nothing to hand over while not recording');
+  await s.act('start');
+  assert.equal(s.play.leave('harbour','Погоня'),true);
+  // a page that drops while the server closes still writes into this file
+  s.play.append({kind:'disconnect',role:'gm'},{role:'gm'});
+  s.play.close();
+  const carry=s.play.carried();
+  assert.ok(carry);
+  // the next server: a memory world names its scene 'example', so the scene's own name only shows in the title
+  const next=openPlaySessions({...s.options,title:'Погоня'});
+  assert.equal(await next.resume(carry!),true);
+  assert.equal(next.status().active,true);
+  const file=next.file()!;
+  next.close();
+  const lines=fs.readFileSync(file,'utf8').trim().split(/\r?\n/).map((l)=>JSON.parse(l));
+  assert.equal(lines[0].session,carry!.session);
+  assert.equal(lines[0].title,'Погоня');
+  assert.equal(lines[0].part,2);
+  assert.equal(lines[0].from,'example');
+  const before=fs.readFileSync(carry!.file,'utf8').trim().split(/\r?\n/).map((l)=>JSON.parse(l));
+  assert.deepEqual(before.slice(-3).map((l)=>l.kind),['scene:switch','disconnect','end']);
+  assert.equal(before.at(-3).to,'harbour');
+  assert.equal(lines[0].n,before.at(-1).n+1,'the next scene numbers on after the end line, no number twice');
+});
+
+test('the session line carries the campaign session number the GM set', async () => {
+  const s=setup();
+  s.w.setCampaign({...s.w.campaign,session:4});
+  await s.act('start');
+  const file=s.play.file()!;
+  s.play.close();
+  const head=JSON.parse(fs.readFileSync(file,'utf8').split(/\r?\n/)[0]);
+  assert.equal(head.campaign,4);
+  assert.equal(head.scene,'example');
+});
+
+test('the second line of a recording is a snapshot of the table: figurines, their hit points and the round', async () => {
+  const s=setup();
+  s.w.setTurn({round:3});
+  await s.act('start');
+  const file=s.play.file()!;
+  s.play.close();
+  const lines=fs.readFileSync(file,'utf8').trim().split(/\r?\n/).map((l)=>JSON.parse(l));
+  assert.deepEqual(lines.map((l)=>l.kind).slice(0,2),['session','snapshot']);
+  const snap=lines[1];
+  assert.equal(snap.round,3);
+  assert.deepEqual(snap.tokens,[{token:'t-rin',char:'rin',name:'Персонаж rin',p:[1,0,2],ry:0,hidden:false,label:null}]);
+  assert.deepEqual(snap.chars,[{char:'rin',name:'Персонаж rin',hp:12,hpMax:15,hpTemp:2}]);
+  // the next scene's part starts with its own snapshot too
+  assert.equal(snap.n,2);
+});

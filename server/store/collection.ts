@@ -1,0 +1,955 @@
+// A folder of JSON files as a set of live entities: characters, abilities, the campaign settings.
+// Memory is what the table serves and it changes at once; the file follows through guarded writes. An edit made
+// outside the server comes back through the poller and is merged field by field. A file that cannot be used never
+// replaces the live value and is never written over without a decision of the GM.
+
+import { mkdir, readdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { isId } from '../../shared/ids.ts';
+import type { Issue, Result } from '../../shared/issue.ts';
+import { locate } from '../../shared/json-locate.ts';
+import { LIMITS } from '../../shared/limits.ts';
+import { changedPaths, deepEqual, merge3 } from '../../shared/merge.ts';
+import type { MergeSpec } from '../../shared/merge.ts';
+import { migrate, SCHEMA } from '../../shared/migrate.ts';
+import type { Collection, Id } from '../../shared/model.ts';
+import type { Verdict } from '../../shared/permissions.ts';
+import type { FileProblem, Notice } from '../../shared/protocol.ts';
+import { decodeJsonText } from '../../shared/validate.ts';
+import { readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
+import type { ReplaceOptions } from './atomic.ts';
+import type { BackupReason, Backups } from './backups.ts';
+import { pollDir } from './poll.ts';
+import type { DirPoller, FileStat } from './poll.ts';
+
+export interface StoreEnv {
+  campaignDir: string;
+  /** Same volume as the campaign, outside the polled folders. */
+  tmpDir: string;
+  backups: Backups;
+  clock(): number;
+  nextRev(): number;
+  log(line: string): void;
+  /** Interval of the folder pollers; 0: no timer, the owner calls tick(). */
+  pollMs: number;
+}
+
+export interface CollectionSpec<T extends object> {
+  name: Collection;
+  dir: string;
+  /** null: every '<id>.json' in dir; a string: exactly that file, id = its base name ('settings'). */
+  single: string | null;
+  maxBytes: number;
+  maxCount: number;
+  /** After migration. */
+  parse(raw: Record<string, unknown>, id: Id): Result<T>;
+  print(value: T): string;
+  merge: MergeSpec;
+}
+
+export type ChangeKind = 'added' | 'outside' | 'merged' | 'removed';
+
+export interface FileCollection<T extends object> {
+  /** Do not mutate the result. */
+  get(id: Id): T | undefined;
+  /** 0 for an entity that is not there. */
+  rev(id: Id): number;
+  ids(): Id[];
+  has(id: Id): boolean;
+  /**
+   * A put of this id would go to its file now: no edit of the file from outside waits to be taken in, the file is not
+   * broken or in use, and none of its problems waits for the GM. A value merged as one unit (the roster of players)
+   * asks this first, so that an edit waiting on disk cannot silently undo the change.
+   */
+  settled(id: Id): boolean;
+  /** Replace the value in memory, mark it dirty, start the write. Resolves when it is durable or parked. */
+  put(id: Id, next: T): Promise<'saved' | 'parked'>;
+  /** Drops the entity and moves its file into backups as .deleted. 'parked': the file could not be taken away and the entity comes back. */
+  remove(id: Id): Promise<'saved' | 'parked'>;
+  problems(): FileProblem[];
+  /** 'not-found': the file has no such way out now. 'stale': the file changed again. 'internal': it could not be written. */
+  resolve(id: Id, action: 'overwrite' | 'restore'): Promise<Verdict>;
+  /** Changes that came from disk. `fields`: changed pointers. */
+  on(fn: (id: Id, kind: ChangeKind, fields: string[], notice: Notice | null) => void): void;
+  onProblems(fn: () => void): void;
+  poller: DirPoller;
+  /** Resolves when every file job queued so far is done; a file that was in use is tried once more first. */
+  flush(): Promise<void>;
+  /**
+   * For a process that is exiting: writes what is dirty and can be written, without backups. Edits a file cannot take
+   * (broken, changed outside, in use) go to backups as .pending, as they do at close.
+   */
+  flushSync(): void;
+  close(): void;
+}
+
+export interface LoadReport { loaded: number; problems: FileProblem[] }
+
+/** Tests only. */
+export interface StoreProbe {
+  /** Passed to every guarded replace. */
+  fault?: ReplaceOptions['fault'];
+  /** Called before a file of the store is read; what it throws is taken as the error of the read. */
+  readFault?(file: string): void;
+  delaysMs?: readonly number[];
+  /** Pause before a write to a file in use is tried again. Default 2000; 0: only flush() tries again. */
+  retryMs?: number;
+  /** A file of the server's own (owned.ts) in use at open is waited for this long before the start is refused. Default 15000. */
+  openWaitMs?: number;
+}
+
+/** The largest file that is read whole to keep a copy of it before the server puts its own bytes in its place. */
+export const COPY_MAX_BYTES = 64_000_000;
+const BUSY_RETRY_MS = 2_000;
+const BUSY_PROBLEM_MS = 10_000;
+
+export type Stored<T> =
+  /** `from`: the schema version of the bytes; lower than the code's when they were migrated. */
+  | { ok: true; value: T; warnings: Issue[]; from: number }
+  | { ok: false; issues: Issue[] };
+
+const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Errors before warnings, and no more than a problem can carry: each kept issue costs a scan of the text. */
+const firstIssues = (issues: Issue[]) =>
+  [...issues.filter((i) => i.level === 'error'), ...issues.filter((i) => i.level !== 'error')].slice(0, LIMITS.issuesPerFile);
+const UNEXPLAINED: Issue = { path: '', code: 'invariant', msg: 'файл не прошёл проверку', level: 'error' };
+
+/**
+ * The bytes of a stored file as a value: decoding, migration, the parser of the collection, and line and column
+ * for every issue whose pointer can be found in the text. Never throws; a refusal always names at least one issue.
+ */
+export function parseStored<T>(
+  bytes: Uint8Array,
+  maxBytes: number,
+  collection: Collection,
+  parse: (raw: Record<string, unknown>) => Result<T>,
+): Stored<T> {
+  try {
+    const decoded = decodeJsonText(bytes, maxBytes);
+    if (!decoded.ok) return { ok: false, issues: decoded.issues.length > 0 ? firstIssues(decoded.issues) : [UNEXPLAINED] };
+    const migrated = migrate(collection, decoded.value);
+    if (!migrated.ok) return { ok: false, issues: [migrated.issue] };
+    // pointers address the migrated object; in the text of an older version they may name another place
+    const sameVersion = migrated.from === SCHEMA[collection];
+    let text: string | undefined;
+    const placed = (issues: Issue[]) =>
+      firstIssues(issues).map((issue) => {
+        if (!sameVersion || issue.line !== undefined) return issue;
+        text ??= new TextDecoder().decode(bytes);
+        const at = locate(text, issue.path);
+        return at ? { ...issue, line: at.line, col: at.col } : issue;
+      });
+    const parsed = parse(migrated.raw);
+    if (parsed.ok) return { ok: true, value: parsed.value, warnings: placed([...decoded.warnings, ...parsed.warnings]), from: migrated.from };
+    const issues = placed([...parsed.issues, ...decoded.warnings]);
+    return { ok: false, issues: issues.length > 0 ? issues : [UNEXPLAINED] };
+  } catch (e) {
+    return { ok: false, issues: [{ path: '', code: 'hook', msg: `проверка файла прервалась: ${textOf(e)}`, level: 'error' }] };
+  }
+}
+
+function deepFreeze<V>(value: V): V {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) deepFreeze(inner);
+  }
+  return value;
+}
+
+interface Entry<T> {
+  value: T;
+  /** Deep-frozen value as of `diskTag`; null when it was never on disk. */
+  synced: T | null;
+  /** Hash of the bytes last read or written; null when the file does not exist. */
+  diskTag: string | null;
+  rev: number;
+  dirty: boolean;
+  /** 'broken': the file cannot be used, edits stay in memory. 'busy': the file is in use, the write is tried again. */
+  parked: null | 'broken' | 'busy';
+  /** Schema version of the file while it is older than the code's: its bytes get a copy before the first rewrite. */
+  oldVersion: number | null;
+  /** The value last kept in backups as .pending, so that the same edits are copied once. */
+  pendingKept?: T;
+}
+
+interface Slot<T> {
+  id: Id;
+  name: string;
+  file: string;
+  /** Relative to campaign/, forward slashes. */
+  rel: string;
+  entry: Entry<T> | null;
+  /** The file cannot be used, or stays in use. */
+  problem: FileProblem | null;
+  /** Warnings of the last parse of the file; gone once the server writes the file itself. */
+  notes: FileProblem | null;
+  /** Hash of the bytes `problem` was found in; null when they were not read. */
+  brokenTag: string | null;
+  /** A write found bytes it did not expect: the poller owes a reconcile, and nothing is written before it. */
+  outsidePending: boolean;
+  busySince: number | null;
+  retry: ReturnType<typeof setTimeout> | null;
+  /** The write that has not started yet; later puts join it. */
+  queued: Promise<'saved' | 'parked'> | null;
+  /** Hash of the bytes a write is putting in place right now. */
+  writing: string | null;
+  /** Removals asked for in the app whose job has not finished. Until it has, that job alone decides about the file. */
+  removing: number;
+  chain: Promise<void>;
+}
+
+type NoticeKind = 'added' | 'changed' | 'removed' | 'override';
+
+/** What a notice says, per collection: `t` is the entity's name, `draft` whether it reads as a draft. */
+const WORDING: Partial<Record<Collection, Record<NoticeKind, (t: string, draft: boolean) => string>>> = {
+  characters: {
+    added: (t) => `Новый персонаж из файла: «${t}»`,
+    changed: (t) => `Персонаж «${t}» изменён в файле`,
+    removed: (t) => `Файл персонажа «${t}» удалён: за столом его больше нет`,
+    override: (t) => `Персонаж «${t}»: одно и то же изменили и в файле, и за столом. Взята версия из файла, версия стола сохранена в backups`,
+  },
+  abilities: {
+    added: (t, draft) => `Новая способность: «${t}»${draft ? ' (черновик)' : ''}`,
+    changed: (t) => `Способность «${t}» изменена в файле`,
+    removed: (t) => `Файл способности «${t}» удалён: за столом её больше нет`,
+    override: (t) => `Способность «${t}»: одно и то же изменили и в файле, и за столом. Взята версия из файла, версия стола сохранена в backups`,
+  },
+  settings: {
+    added: () => 'Настройки кампании взяты из файла',
+    changed: () => 'Настройки кампании изменены в файле',
+    removed: () => 'Файл настроек кампании удалён',
+    override: () => 'Настройки кампании: одно и то же изменили и в файле, и за столом. Взята версия из файла, версия стола сохранена в backups',
+  },
+  players: {
+    added: () => 'Список игроков взят из файла',
+    changed: () => 'Список игроков изменён в файле',
+    removed: () => 'Файл списка игроков удалён: игроки снова входят по нику',
+    override: () => 'Список игроков: его изменили и в файле, и за столом. Взята версия из файла, версия стола сохранена в backups',
+  },
+};
+
+const NOTICE: Record<NoticeKind, { code: Notice['code']; level: Notice['level'] }> = {
+  added: { code: 'file-added', level: 'info' },
+  changed: { code: 'file-changed', level: 'info' },
+  removed: { code: 'file-removed', level: 'warn' },
+  override: { code: 'merge-override', level: 'warn' },
+};
+
+export async function openCollection<T extends object>(
+  spec: CollectionSpec<T>,
+  env: StoreEnv,
+  probe: StoreProbe = {},
+): Promise<{ store: FileCollection<T>; report: LoadReport }> {
+  const slots = new Map<Id, Slot<T>>();
+  /** Problems of '.json' files whose name is not an id, by file name. */
+  const strays = new Map<string, FileProblem>();
+  /** Names of files that were not loaded because the folder holds more than `maxCount`. */
+  const overflow = new Set<string>();
+  let crowd: FileProblem | null = null;
+  const changeFns: Array<(id: Id, kind: ChangeKind, fields: string[], notice: Notice | null) => void> = [];
+  const problemFns: Array<() => void> = [];
+  let closed = false;
+
+  const relOf = (file: string) => path.relative(env.campaignDir, file).split(path.sep).join('/');
+  const accept = (name: string) => (spec.single !== null ? name === spec.single : name.toLowerCase().endsWith('.json'));
+  const parseFile = (bytes: Uint8Array, id: Id) => parseStored(bytes, spec.maxBytes, spec.name, (raw) => spec.parse(raw, id));
+
+  function idOf(name: string): Id | null {
+    const id = name.endsWith('.json') ? name.slice(0, -5) : '';
+    return isId(id) ? id : null;
+  }
+
+  function slotOf(id: Id): Slot<T> {
+    let slot = slots.get(id);
+    if (!slot) {
+      const name = `${id}.json`;
+      const file = path.join(spec.dir, name);
+      slot = {
+        id, name, file, rel: relOf(file), entry: null, problem: null, notes: null, brokenTag: null,
+        outsidePending: false, busySince: null, retry: null, queued: null, writing: null, removing: 0, chain: Promise.resolve(),
+      };
+      slots.set(id, slot);
+    }
+    return slot;
+  }
+
+  const read = (slot: Slot<T>, maxBytes: number) => {
+    const fault = probe.readFault;
+    return readCapped(slot.file, maxBytes, fault ? () => fault(slot.file) : undefined);
+  };
+
+  /** All file work on one entity goes through one chain, so a write and a reconcile of one file never interleave. */
+  function run<R>(slot: Slot<T>, job: () => Promise<R>, lost: R): Promise<R> {
+    const done = slot.chain.then(job).catch((e) => {
+      env.log(`Сбой хранилища (${slot.rel}): ${textOf(e)}`);
+      return lost;
+    });
+    slot.chain = done.then(() => {});
+    return done;
+  }
+
+  function emit(id: Id, kind: ChangeKind, fields: string[], notice: Notice | null): void {
+    for (const fn of changeFns) {
+      try {
+        fn(id, kind, fields, notice);
+      } catch (e) {
+        env.log(`Сбой при разборе изменения (${spec.name}/${id}): ${textOf(e)}`);
+      }
+    }
+  }
+
+  function problemsChanged(): void {
+    for (const fn of problemFns) {
+      try {
+        fn();
+      } catch (e) {
+        env.log(`Сбой при рассылке списка проблем (${spec.name}): ${textOf(e)}`);
+      }
+    }
+  }
+
+  function noticeOf(kind: NoticeKind, slot: Slot<T>, value: T, fields?: string[]): Notice {
+    const seen = value as { name?: unknown; status?: unknown };
+    const title = typeof seen.name === 'string' && seen.name !== '' ? seen.name : slot.id;
+    const generic: Record<NoticeKind, string> = {
+      added: `Новый файл: ${slot.rel}`,
+      changed: `Файл ${slot.rel} изменён снаружи`,
+      removed: `Файл ${slot.rel} удалён`,
+      override: `Файл ${slot.rel}: одно и то же изменили и в файле, и за столом. Взята версия из файла, версия стола сохранена в backups`,
+    };
+    const text = WORDING[spec.name]?.[kind](title, seen.status === 'draft') ?? generic[kind];
+    return { ...NOTICE[kind], text, file: slot.rel, ...(fields ? { fields } : {}) };
+  }
+
+  function problemOf(slot: Slot<T>, kind: FileProblem['kind'], issues: Issue[], rest: Pick<FileProblem, 'level' | 'serving' | 'pending' | 'actions'>): FileProblem {
+    return {
+      file: slot.rel, kind, issues: issues.slice(0, LIMITS.issuesPerFile), at: env.clock(),
+      entity: { collection: spec.name, id: slot.id }, ...rest,
+    };
+  }
+
+  function notesOf(slot: Slot<T>, warnings: Issue[]): FileProblem | null {
+    if (warnings.length === 0) return null;
+    return problemOf(slot, 'schema', warnings, { level: 'warn', serving: 'last-good', pending: false, actions: [] });
+  }
+
+  function busyProblem(slot: Slot<T>, error: string): FileProblem {
+    const entry = slot.entry;
+    return problemOf(slot, 'busy', [{ path: '', code: 'missing', msg: error, level: 'error' }], {
+      level: 'error', serving: entry ? 'last-good' : 'nothing', pending: entry?.dirty ?? false, actions: [],
+    });
+  }
+
+  /** The file is in use. It becomes a problem of the GM only when that lasts. */
+  function stillBusy(slot: Slot<T>, error: string): void {
+    slot.busySince ??= env.clock();
+    if (env.clock() - slot.busySince < BUSY_PROBLEM_MS || slot.problem?.kind === 'busy') return;
+    slot.problem = busyProblem(slot, error);
+    problemsChanged();
+  }
+
+  function clearRetry(slot: Slot<T>): void {
+    if (slot.retry) clearTimeout(slot.retry);
+    slot.retry = null;
+  }
+
+  function retryLater(slot: Slot<T>): void {
+    const ms = probe.retryMs ?? BUSY_RETRY_MS;
+    if (ms <= 0 || slot.retry || closed) return;
+    slot.retry = setTimeout(() => {
+      slot.retry = null;
+      if (slot.entry?.parked === 'busy') void enqueueWrite(slot);
+    }, ms);
+    slot.retry.unref();
+  }
+
+  /** A copy in backups must not stop the table from saving: a failure is logged and the work goes on. */
+  async function keepCopy(slot: Slot<T>, bytes: Uint8Array, reason?: BackupReason): Promise<boolean> {
+    try {
+      await env.backups.keep(spec.name, slot.id, bytes, reason);
+      return true;
+    } catch (e) {
+      env.log(`Не удалось сохранить копию ${slot.rel} в backups: ${textOf(e)}`);
+      return false;
+    }
+  }
+
+  const occupied = () => {
+    let n = 0;
+    for (const slot of slots.values()) if (slot.entry || slot.problem) n++;
+    return n;
+  };
+
+  /** A place became free: the files that did not fit are looked at again, in name order. */
+  function admitOverflow(): void {
+    let free = spec.maxCount - occupied();
+    for (const name of [...overflow].sort()) {
+      if (free-- <= 0) break;
+      poller.kick(name);
+    }
+  }
+
+  function setCrowd(on: boolean): void {
+    if (on === (crowd !== null)) return;
+    crowd = on
+      ? {
+          file: relOf(spec.dir), kind: 'count', level: 'error', at: env.clock(), entity: null, serving: 'nothing', pending: false, actions: [],
+          issues: [{ path: '', code: 'count', msg: `в папке больше ${spec.maxCount} файлов: лишние не загружены`, level: 'error' }],
+        }
+      : null;
+    problemsChanged();
+  }
+
+  function onChanged(name: string, present: boolean): void {
+    if (closed) return;
+    const id = idOf(name);
+    if (id === null) {
+      if (present === strays.has(name)) return;
+      if (present) {
+        strays.set(name, {
+          file: relOf(path.join(spec.dir, name)), kind: 'name', level: 'error', at: env.clock(), entity: null, serving: 'nothing', pending: false, actions: [],
+          issues: [{ path: '', code: 'name', msg: 'имя файла должно быть id: строчные латинские буквы, цифры и дефис, например bolotnik-2.json', level: 'error' }],
+        });
+      } else {
+        strays.delete(name);
+      }
+      problemsChanged();
+      return;
+    }
+    const slot = slots.get(id);
+    if (!slot || (!slot.entry && !slot.problem)) {
+      if (present && occupied() >= spec.maxCount) {
+        overflow.add(name);
+        setCrowd(true);
+        return;
+      }
+      if (overflow.delete(name)) setCrowd(overflow.size > 0);
+      if (!present && !slot) return;
+    }
+    const target = slotOf(id);
+    void run(target, () => reconcile(target), undefined);
+  }
+
+  function enqueueWrite(slot: Slot<T>): Promise<'saved' | 'parked'> {
+    if (slot.queued) return slot.queued;
+    const entry = slot.entry;
+    const queued: Promise<'saved' | 'parked'> = run(
+      slot,
+      async () => {
+        if (slot.queued === queued) slot.queued = null;
+        // queued for an entity that is gone since, removed in the app or with its file deleted outside. An entity made
+        // again under the same id queues a write of its own, which must not run here, ahead of a removal in the chain
+        if (slot.entry !== entry) return 'parked';
+        return write(slot);
+      },
+      'parked',
+    );
+    slot.queued = queued;
+    return queued;
+  }
+
+  async function write(slot: Slot<T>): Promise<'saved' | 'parked'> {
+    const entry = slot.entry;
+    if (!entry || entry.parked === 'broken' || slot.outsidePending) return 'parked';
+    if (!entry.dirty) return 'saved';
+    clearRetry(slot);
+    const written = entry.value;
+    const bytes = Buffer.from(spec.print(written), 'utf8');
+    const synced = deepFreeze(structuredClone(written));
+    slot.writing = sha256(bytes);
+    const r = await replaceGuarded(slot.file, bytes, entry.diskTag, {
+      tmpDir: env.tmpDir,
+      delaysMs: probe.delaysMs,
+      fault: probe.fault,
+      onBefore: async (old) => {
+        if (!old) return;
+        await keepCopy(slot, old, entry.oldVersion === null ? undefined : `v${entry.oldVersion}`);
+      },
+    });
+    slot.writing = null;
+    if (r.state === 'written') poller.wrote(slot.name, r);
+    // removed in the app while the bytes were on their way: the removal that waits in the chain takes the file
+    if (slot.entry !== entry) return 'parked';
+    if (r.state === 'changed') {
+      // an outside edit won the race and is never written over: the poller delivers it once the file rests
+      slot.outsidePending = true;
+      poller.kick(slot.name);
+      return 'parked';
+    }
+    if (r.state === 'busy') {
+      entry.parked = 'busy';
+      stillBusy(slot, r.error);
+      retryLater(slot);
+      return 'parked';
+    }
+    entry.diskTag = r.tag;
+    entry.synced = synced;
+    entry.oldVersion = null;
+    entry.parked = null;
+    entry.dirty = entry.value !== written;
+    slot.busySince = null;
+    // the warnings belong to the bytes now on disk: a replaced portrait no longer points nowhere
+    const check = parseFile(bytes, slot.id);
+    if (!check.ok) env.log(`Файл ${slot.rel} записан, но не читается обратно: ${check.issues[0].msg}`);
+    const notes = check.ok ? notesOf(slot, check.warnings) : null;
+    const sameNotes = deepEqual(slot.notes?.issues ?? null, notes?.issues ?? null);
+    if (slot.problem || !sameNotes) {
+      slot.problem = null;
+      if (!sameNotes) slot.notes = notes;
+      problemsChanged();
+    }
+    // a put that came while the file was in use started no write of its own
+    if (entry.dirty) void enqueueWrite(slot);
+    return 'saved';
+  }
+
+  /** The file is gone. */
+  async function vanished(slot: Slot<T>): Promise<void> {
+    const entry = slot.entry;
+    slot.outsidePending = false;
+    slot.busySince = null;
+    slot.brokenTag = null;
+    const hadProblem = slot.problem !== null;
+    slot.problem = null;
+    if (!entry || entry.diskTag === null) {
+      // nothing of the server's was on disk: a broken file was taken away, or the entity was never saved
+      if (entry) {
+        if (entry.parked === 'broken') entry.parked = null;
+        if (entry.dirty && entry.parked === null) void enqueueWrite(slot);
+      }
+      if (hadProblem) problemsChanged();
+      if (!entry) admitOverflow();
+      return;
+    }
+    slot.entry = null;
+    // the write waiting in the queue was the vanished entity's: a put that makes the id again queues its own
+    slot.queued = null;
+    const hadNotes = slot.notes !== null;
+    slot.notes = null;
+    clearRetry(slot);
+    emit(slot.id, 'removed', [], noticeOf('removed', slot, entry.value));
+    if (hadProblem || hadNotes) problemsChanged();
+    admitOverflow();
+    await keepCopy(slot, Buffer.from(spec.print(entry.value), 'utf8'), 'deleted');
+  }
+
+  /** The file cannot be used. `tag`: the hash of its bytes, null when they were not read. */
+  async function fail(slot: Slot<T>, issues: Issue[], tag: string | null): Promise<void> {
+    // the same broken bytes as before say nothing new
+    if (tag !== null && tag === slot.brokenTag && slot.problem && slot.problem.kind !== 'busy') return;
+    const kind = ((code: Issue['code']): FileProblem['kind'] =>
+      code === 'syntax' || code === 'encoding' || code === 'size' || code === 'version' || code === 'name' ? code : 'schema')(issues[0].code);
+    const restorable = !slot.entry && kind !== 'version' && (await env.backups.newestValid(spec.name, slot.id, (bytes) => parseFile(bytes, slot.id))) !== null;
+    // removed in the app during the lookup: the removal takes the file, and a problem set now would outlive it
+    if (slot.removing > 0) return;
+    const entry = slot.entry;
+    slot.brokenTag = tag;
+    slot.busySince = null;
+    slot.problem = problemOf(slot, kind, issues, {
+      level: 'error',
+      serving: entry ? 'last-good' : 'nothing',
+      pending: entry?.dirty ?? false,
+      // a file of a newer version is never written over
+      actions: kind === 'version' ? [] : entry ? ['overwrite'] : restorable ? ['restore'] : [],
+    });
+    if (entry) {
+      entry.parked = 'broken';
+      clearRetry(slot);
+    }
+    problemsChanged();
+  }
+
+  /** Whether a value would be read back from its own file. */
+  function valid(value: T, id: Id): boolean {
+    try {
+      return spec.parse(JSON.parse(spec.print(value)) as Record<string, unknown>, id).ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The poller reported the file, or the store loads it for the first time. While a removal asked for in the app
+   * waits in the chain, also one asked for during the read, the file is that removal's: adopting it would bring
+   * the removed entity back, or let the old file win over an entity made again under the same id, and the removal
+   * would then delete the file of what memory serves. A removal that fails asks the poller for the file again.
+   */
+  async function reconcile(slot: Slot<T>): Promise<void> {
+    if (closed || slot.removing > 0) return;
+    const r = await read(slot, spec.maxBytes);
+    if (slot.removing > 0) return;
+    if (r.state === 'busy') {
+      poller.kick(slot.name);
+      stillBusy(slot, r.error);
+      return;
+    }
+    if (r.state === 'missing') return vanished(slot);
+    slot.outsidePending = false;
+    if (r.state === 'too-big') {
+      return fail(slot, [{ path: '', code: 'size', msg: `файл слишком большой: ${r.size} байт при пределе ${spec.maxBytes}`, level: 'error' }], null);
+    }
+    if (slot.entry && r.tag === slot.entry.diskTag) {
+      // the server's own bytes: a write the poller had not been told of, or a broken file put back as it was
+      const entry = slot.entry;
+      slot.busySince = null;
+      slot.brokenTag = null;
+      if (entry.parked === 'broken') entry.parked = null;
+      if (slot.problem) {
+        slot.problem = null;
+        problemsChanged();
+      }
+      if (entry.dirty && entry.parked === null) void enqueueWrite(slot);
+      return;
+    }
+    const parsed = parseFile(r.bytes, slot.id);
+    if (!parsed.ok) return fail(slot, parsed.issues, r.tag);
+
+    // from here to the end of the function memory changes in one step: nothing is awaited before the copies
+    const theirs = deepFreeze(parsed.value);
+    const oldVersion = parsed.from < SCHEMA[spec.name] ? parsed.from : null;
+    const notes = notesOf(slot, parsed.warnings);
+    const listChanged = slot.problem !== null || slot.notes !== null || notes !== null;
+    slot.problem = null;
+    slot.notes = notes;
+    slot.brokenTag = null;
+    slot.busySince = null;
+    const entry = slot.entry;
+    let lost: { value: T; reason: BackupReason } | null = null;
+    if (!entry) {
+      slot.entry = { value: theirs, synced: theirs, diskTag: r.tag, rev: env.nextRev(), dirty: false, parked: null, oldVersion };
+      emit(slot.id, 'added', [], noticeOf('added', slot, theirs));
+    } else if (!entry.dirty) {
+      const before = entry.value;
+      entry.synced = theirs;
+      entry.diskTag = r.tag;
+      entry.parked = null;
+      entry.oldVersion = oldVersion;
+      if (!deepEqual(before, theirs)) {
+        const fields = changedPaths(before, theirs, spec.merge);
+        entry.value = theirs;
+        entry.rev = env.nextRev();
+        lost = { value: before, reason: 'outside' };
+        emit(slot.id, 'outside', fields, noticeOf('changed', slot, theirs, fields));
+      }
+    } else {
+      const ours = entry.value;
+      const base = entry.synced;
+      // without a base the entity was made in the app and outside at once: the file wins whole
+      let m = base ? merge3(base, ours, theirs, spec.merge) : { value: theirs, overridden: [''], taken: [''] };
+      if (base && !valid(m.value, slot.id)) {
+        m = { value: theirs, overridden: changedPaths(base, ours, spec.merge), taken: changedPaths(base, theirs, spec.merge) };
+      }
+      const moved = !deepEqual(ours, m.value);
+      entry.synced = theirs;
+      entry.diskTag = r.tag;
+      entry.parked = null;
+      entry.oldVersion = oldVersion;
+      clearRetry(slot);
+      if (moved) {
+        entry.value = m.value;
+        entry.rev = env.nextRev();
+      }
+      entry.dirty = !deepEqual(entry.value, theirs);
+      if (m.overridden.length > 0) lost = { value: ours, reason: 'overridden' };
+      if (moved) {
+        const notice = m.overridden.length > 0 ? noticeOf('override', slot, entry.value, m.overridden) : noticeOf('changed', slot, entry.value, m.taken);
+        emit(slot.id, 'merged', m.taken, notice);
+      }
+      if (entry.dirty) void enqueueWrite(slot);
+    }
+    if (listChanged) problemsChanged();
+    if (lost) await keepCopy(slot, Buffer.from(spec.print(lost.value), 'utf8'), lost.reason);
+  }
+
+  async function resolveNow(slot: Slot<T>, action: 'overwrite' | 'restore'): Promise<Verdict> {
+    if (!slot.problem?.actions.includes(action)) return { ok: false, code: 'not-found' };
+    let restored: T | null = null;
+    if (action === 'restore') {
+      const found = await env.backups.newestValid(spec.name, slot.id, (bytes) => parseFile(bytes, slot.id));
+      if (!found) return { ok: false, code: 'not-found' };
+      restored = deepFreeze(found.value);
+    }
+    const r = await read(slot, COPY_MAX_BYTES);
+    if (r.state === 'busy' || r.state === 'too-big') {
+      env.log(`Файл ${slot.rel} не заменён: ${r.state === 'busy' ? r.error : 'он слишком большой, чтобы сохранить его копию'}`);
+      return { ok: false, code: 'internal' };
+    }
+    let expect: string | null = null;
+    if (r.state === 'ok') {
+      if (slot.brokenTag !== null && r.tag !== slot.brokenTag) {
+        // not the bytes the GM decided about: the poller brings the new state first
+        poller.kick(slot.name);
+        return { ok: false, code: 'stale' };
+      }
+      // these bytes are somebody's work: without a copy they are not written over
+      if (!(await keepCopy(slot, r.bytes, 'broken'))) return { ok: false, code: 'internal' };
+      expect = r.tag;
+    }
+    const entry = slot.entry;
+    const value = action === 'restore' ? restored : entry ? entry.value : null;
+    if (value === null) return { ok: false, code: 'not-found' };
+    const bytes = Buffer.from(spec.print(value), 'utf8');
+    const synced = deepFreeze(structuredClone(value));
+    const w = await replaceGuarded(slot.file, bytes, expect, { tmpDir: env.tmpDir, delaysMs: probe.delaysMs, fault: probe.fault });
+    if (w.state === 'changed') {
+      poller.kick(slot.name);
+      return { ok: false, code: 'stale' };
+    }
+    if (w.state === 'busy') {
+      env.log(`Файл ${slot.rel} не заменён: ${w.error}`);
+      return { ok: false, code: 'internal' };
+    }
+    poller.wrote(slot.name, w);
+    slot.problem = null;
+    slot.notes = null;
+    slot.brokenTag = null;
+    slot.busySince = null;
+    if (slot.removing > 0) {
+      // removed in the app meanwhile: the removal that waits in the chain takes the file and tells the poller it is
+      // gone, so nothing here may wait for a reconcile of it; an entity made again is written after the removal
+      problemsChanged();
+      return { ok: true };
+    }
+    if (slot.entry !== entry) {
+      // the entity was made in the app meanwhile: the file that now exists comes back through the poller
+      slot.outsidePending = true;
+      poller.kick(slot.name);
+    } else if (entry) {
+      slot.outsidePending = false;
+      entry.diskTag = w.tag;
+      entry.synced = synced;
+      entry.oldVersion = null;
+      entry.parked = null;
+      entry.dirty = entry.value !== value;
+      if (entry.dirty) void enqueueWrite(slot);
+    } else {
+      slot.outsidePending = false;
+      slot.entry = { value, synced, diskTag: w.tag, rev: env.nextRev(), dirty: false, parked: null, oldVersion: null };
+      emit(slot.id, 'added', [], null);
+    }
+    problemsChanged();
+    return { ok: true };
+  }
+
+  /** The entity is already gone from memory; its file follows once a copy of exactly its bytes is in backups. */
+  async function removeFile(slot: Slot<T>): Promise<'saved' | 'parked'> {
+    for (let round = 0; round < 3; round++) {
+      const r = await read(slot, COPY_MAX_BYTES);
+      if (r.state === 'missing') {
+        poller.wrote(slot.name, null);
+        return 'saved';
+      }
+      let why = r.state === 'busy' ? r.error : 'он слишком большой, чтобы сохранить его копию';
+      if (r.state === 'ok') {
+        if (!(await keepCopy(slot, r.bytes, 'deleted'))) break;
+        const gone = await removeGuarded(slot.file, r.tag, { delaysMs: probe.delaysMs });
+        if (gone.state === 'removed') {
+          poller.wrote(slot.name, null);
+          admitOverflow();
+          return 'saved';
+        }
+        if (gone.state === 'changed') continue;
+        why = gone.error;
+      }
+      env.log(`Файл ${slot.rel} не удалён: ${why}`);
+      break;
+    }
+    // the file stays, so the entity is still there: the poller brings it back
+    poller.kick(slot.name);
+    return 'parked';
+  }
+
+  async function statOf(file: string): Promise<FileStat | null> {
+    try {
+      const st = await stat(file);
+      return st.isFile() ? { mtimeMs: st.mtimeMs, size: st.size } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A folder that cannot be listed now loads nothing: the server still starts, and the poller keeps trying. */
+  async function listNames(): Promise<string[]> {
+    try {
+      await mkdir(spec.dir, { recursive: true });
+      return spec.single !== null ? [spec.single] : (await readdir(spec.dir)).filter(accept).sort();
+    } catch (e) {
+      env.log(`Папка ${relOf(spec.dir) || '.'} не читается: ${textOf(e)}`);
+      return spec.single !== null ? [spec.single] : [];
+    }
+  }
+
+  const poller = pollDir(spec.dir, accept, onChanged, { everyMs: env.pollMs, log: env.log });
+  const listed = await listNames();
+  for (const name of listed) {
+    const st = await statOf(path.join(spec.dir, name));
+    if (!st) continue;
+    // the poller is told what the load is about to read, so the first passes report only what changed since
+    poller.wrote(name, st);
+    onChanged(name, true);
+    const id = idOf(name);
+    if (id !== null) await slots.get(id)?.chain;
+  }
+
+  const store: FileCollection<T> = {
+    get: (id) => slots.get(id)?.entry?.value,
+    rev: (id) => slots.get(id)?.entry?.rev ?? 0,
+    ids: () => [...slots.values()].filter((slot) => slot.entry).map((slot) => slot.id),
+    has: (id) => Boolean(slots.get(id)?.entry),
+    settled(id) {
+      const slot = slots.get(id);
+      return !slot || (slot.problem === null && !slot.outsidePending && (slot.entry?.parked ?? null) === null);
+    },
+
+    put(id, next) {
+      const slot = slotOf(id);
+      let entry = slot.entry;
+      if (entry) {
+        entry.value = next;
+        entry.rev = env.nextRev();
+        entry.dirty = true;
+      } else {
+        entry = slot.entry = { value: next, synced: null, diskTag: null, rev: env.nextRev(), dirty: true, parked: null, oldVersion: null };
+        // a file that cannot be used already holds the place: the new value waits in memory like any edit of a broken file
+        if (slot.problem && slot.problem.kind !== 'busy') entry.parked = 'broken';
+      }
+      if (entry.parked !== null) {
+        const p = slot.problem;
+        if (p && !(p.pending && p.serving === 'last-good')) {
+          const actions: FileProblem['actions'] = p.kind === 'version' || p.kind === 'busy' ? [] : ['overwrite'];
+          slot.problem = { ...p, pending: true, serving: 'last-good', actions };
+          problemsChanged();
+        }
+        return Promise.resolve('parked');
+      }
+      if (slot.outsidePending) return Promise.resolve('parked');
+      return enqueueWrite(slot);
+    },
+
+    remove(id) {
+      const slot = slots.get(id);
+      if (!slot?.entry) return Promise.resolve('saved');
+      slot.entry = null;
+      slot.brokenTag = null;
+      slot.busySince = null;
+      slot.outsidePending = false;
+      // the write waiting in the queue was the removed entity's: a put that makes the id again queues behind the removal
+      slot.queued = null;
+      slot.removing++;
+      clearRetry(slot);
+      if (slot.problem || slot.notes) {
+        slot.problem = null;
+        slot.notes = null;
+        problemsChanged();
+      }
+      const job = () =>
+        removeFile(slot).finally(() => {
+          slot.removing--;
+        });
+      return run(slot, job, 'parked');
+    },
+
+    problems() {
+      const list: FileProblem[] = [...strays.values()];
+      for (const slot of slots.values()) {
+        const p = slot.problem ?? slot.notes;
+        if (p) list.push(p);
+      }
+      if (crowd) list.push(crowd);
+      return list.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+    },
+
+    resolve(id, action) {
+      const slot = slots.get(id);
+      if (!slot) return Promise.resolve({ ok: false, code: 'not-found' });
+      return run<Verdict>(slot, () => resolveNow(slot, action), { ok: false, code: 'internal' });
+    },
+
+    on(fn) {
+      changeFns.push(fn);
+    },
+    onProblems(fn) {
+      problemFns.push(fn);
+    },
+    poller,
+
+    async flush() {
+      for (const slot of slots.values()) if (slot.entry?.parked === 'busy' && slot.entry.dirty) void enqueueWrite(slot);
+      // a job may queue another one behind it: wait until no chain has grown
+      for (;;) {
+        const chains = [...slots.values()].map((slot) => slot.chain);
+        await Promise.all(chains);
+        const now = [...slots.values()];
+        if (now.length === chains.length && now.every((slot, i) => slot.chain === chains[i])) return;
+      }
+    },
+
+    flushSync() {
+      try {
+        flushNow();
+      } finally {
+        keepPending();
+      }
+    },
+
+    close() {
+      keepPending();
+      closed = true;
+      poller.close();
+      for (const slot of slots.values()) clearRetry(slot);
+    },
+  };
+
+  /** What memory holds and the file cannot take now (broken, changed outside, in use) is copied to backups as .pending. */
+  function keepPending(): void {
+    for (const slot of slots.values()) {
+      const entry = slot.entry;
+      if (!entry || !entry.dirty || (entry.parked === null && !slot.outsidePending) || entry.pendingKept === entry.value) continue;
+      try {
+        const copy = env.backups.keepSync(spec.name, slot.id, Buffer.from(spec.print(entry.value), 'utf8'), 'pending');
+        entry.pendingKept = entry.value;
+        const why = entry.parked === 'busy' ? 'он занят' : entry.parked === 'broken' ? 'он сломан' : 'он изменён снаружи';
+        env.log(`Правки ${slot.rel} не записаны в файл (${why}); они сохранены в ${path.relative(env.campaignDir, copy).split(path.sep).join('/')}`);
+      } catch (e) {
+        env.log(`Правки ${slot.rel} не записаны и не сохранены: ${textOf(e)}`);
+      }
+    }
+  }
+
+  function flushNow(): void {
+    for (const slot of slots.values()) {
+      const entry = slot.entry;
+      if (!entry || !entry.dirty || entry.parked === 'broken' || slot.outsidePending) continue;
+      try {
+        const value = entry.value;
+        const bytes = Buffer.from(spec.print(value), 'utf8');
+        let state = replaceGuardedSync(slot.file, bytes, entry.diskTag, env.tmpDir);
+        // a write that was on its way may have landed already: its bytes are the server's own
+        if (state === 'changed' && slot.writing !== null) state = replaceGuardedSync(slot.file, bytes, slot.writing, env.tmpDir);
+        // not written: marked as the async write marks it, so that keepPending copies an edit that never tried before
+        if (state === 'changed') {
+          slot.outsidePending = true;
+          if (!closed) poller.kick(slot.name);
+          continue;
+        }
+        if (state !== 'written') {
+          // as the async write does: tried again later (a flushSync of a server that goes on, `survive`), named when it lasts
+          entry.parked = 'busy';
+          stillBusy(slot, 'файл занят');
+          retryLater(slot);
+          continue;
+        }
+        entry.diskTag = sha256(bytes);
+        entry.synced = deepFreeze(structuredClone(value));
+        entry.oldVersion = null;
+        entry.dirty = false;
+        entry.parked = null;
+        clearRetry(slot);
+      } catch (e) {
+        env.log(`Сбой хранилища (${slot.rel}): ${textOf(e)}`);
+      }
+    }
+  }
+
+  return { store, report: { loaded: store.ids().length, problems: store.problems() } };
+}

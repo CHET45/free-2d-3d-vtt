@@ -1,0 +1,114 @@
+// The socket side of a cast on a page: sending one, playing what arrives, joining what still runs after a connect.
+// Common to both clients: what plays a cast is the client's (`CastPlayer`: the 3D fx runtime, the 2D one).
+import type { Id } from '../../shared/model.ts';
+import type { CastEvent, CastRequest } from '../../shared/protocol.ts';
+import { formatFeet } from '../../shared/units.ts';
+import type { ServerClock } from '../net/clock.ts';
+import type { Fail } from './state/outbox.ts';
+import type { Wire } from './state/store.ts';
+import { ACT } from './ui/errors.ts';
+
+/** What plays the casts of a page: the 3D fx runtime (`engine/fx/index.ts`) or the 2D one. */
+export interface CastPlayer {
+  play(ev: CastEvent): unknown;
+  /** The casts that still run after a connect: the ones not listed end. */
+  sync(events: readonly CastEvent[]): void;
+  stop(id: Id, fadeMs?: number): void;
+  /** Every cast the server sent ends. */
+  stopServer(fadeMs?: number): void;
+}
+
+export interface CastingDeps {
+  wire: Wire;
+  fx: CastPlayer;
+  clock: ServerClock;
+  toast(text: string): void;
+  gm: boolean;
+}
+
+export interface Casting {
+  /** Send a cast (1500 ms). A failure has already been shown as a toast. */
+  request(req: CastRequest): Promise<({ ok: true; id: Id; at: number; audience: 'all' | 'gm' }) | Fail>;
+  /** GM: stop one cast, or all with null, on every screen. */
+  stop(id: Id | null): void;
+  /** Call with the snapshot's casts after every connect. */
+  snapshot(casts: readonly CastEvent[]): void;
+  dispose(): void;
+}
+
+const CAST_MS = 1500;
+/** Server casts end this fast on a stop, here and on every other screen. */
+const STOP_FADE_MS = 150;
+
+const REFUSED: Readonly<Record<string, string>> = {
+  'not-found': 'Способность недоступна',
+  'bad-input': 'Не удалось применить: проверьте цель',
+  rate: 'Слишком часто',
+  limit: 'Сейчас идёт слишком много эффектов',
+  act: ACT,
+  range: 'Цель вне дальности',
+  timeout: 'Сервер не ответил',
+  offline: 'Нет связи с сервером',
+};
+const REFUSED_OTHER = 'Не удалось применить';
+
+/** What the GM is told at once about a cast besides its journal line; null when there is nothing to add. */
+function gmNote(ev: CastEvent): string | null {
+  const gm = ev.gm;
+  if (!gm) return null;
+  const parts: string[] = [];
+  if (gm.over !== null) parts.push(`«${ev.name}»: вне дальности на ${formatFeet(gm.over)}`);
+  if (gm.audience === 'gm') parts.push('Игроки не видят: фигурка скрыта');
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+export function attachCasting(deps: CastingDeps): Casting {
+  const { wire, fx, clock } = deps;
+  let disposed = false;
+  let epoch = 0;
+
+  // Every screen shows the same instant only on a measured clock; casts and snapshots wait for it in arrival order.
+  const whenReady = (fn: () => void): void => {
+    const at = epoch;
+    void clock.whenSynced().then(() => {
+      if (!disposed && at === epoch) fn();
+    });
+  };
+
+  wire.on('cast', (ev: CastEvent) => {
+    if (disposed) return;
+    whenReady(() => {
+      fx.play(ev);
+      const note = deps.gm ? gmNote(ev) : null;
+      if (note !== null) deps.toast(note);
+    });
+  });
+
+  wire.on('cast:stop', (id: Id | null) => {
+    if (disposed) return;
+    if (id === null) fx.stopServer(STOP_FADE_MS);
+    else fx.stop(id, STOP_FADE_MS);
+  });
+
+  return {
+    async request(req) {
+      const res = await wire.request<{ id: Id; at: number; audience: 'all' | 'gm' }>('cast', req, CAST_MS);
+      if (!res.ok && !disposed) deps.toast(REFUSED[res.code] ?? REFUSED_OTHER);
+      return res;
+    },
+    stop(id) {
+      void wire.request('cast:stop', { id }).then((res) => {
+        if (!res.ok && !disposed && REFUSED[res.code]) deps.toast(REFUSED[res.code]);
+      });
+    },
+    snapshot(casts) {
+      if (disposed) return;
+      epoch++;
+      const list = [...casts];
+      whenReady(() => fx.sync(list));
+    },
+    dispose() {
+      disposed = true;
+    },
+  };
+}

@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "id": "made-pistol",
+  "group": "Созидание · Оружие",
+  "name": "Пистолет",
+  "note": "Компактный пистолет, магазин полон.",
+  "cost": 3,
+  "dc": 14,
+  "defects": "Огнестрел",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "model",
+      "asset": "7187b5fe22c11bef1e5a.glb",
+      "yaw": 0,
+      "height": 0.11,
+      "color": "#1a1b1e",
+      "collide": [
+        {
+          "kind": "box",
+          "size": [0.19, 0.035, 0.03],
+          "at": [0.02, 0.05, 0],
+          "color": "#2b2d31",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.057, 0.11, 0.042],
+          "at": [-0.05, 0, 0],
+          "color": "#1a1b1e"
+        }
+      ]
+    }
+  },
+  "hp": 3,
+  "tough": 4,
+  "solid": false,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

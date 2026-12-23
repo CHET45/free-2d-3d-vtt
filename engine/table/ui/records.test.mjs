@@ -1,0 +1,422 @@
+// The dock tab «Записи» (the approved mockup's #p-rec), the quick note (#quick, :272, the key N)
+// and «Записать» on a figurine: the views on the real table and store, the server played by the test.
+
+import { dom, byText, click, press, text, type } from './fake-html.mjs';
+import { card, gm, settle, sheet, snapshot, tableBench, token } from './bench.mjs';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { defaultSettings, defaultSheetV2 } from '../../../shared/model.ts';
+import { localDay } from '../state/records.ts';
+
+beforeEach(() => dom.reset());
+
+const pane = (b) => b.hud.querySelector('.rec');
+const dock = (b) => b.app.ctx.ui.shell.dock;
+const quickBox = (b) => b.hud.querySelector('.rec-quick');
+const sectionButton = (b, label) => byText(pane(b), '.rec-sub button', label);
+const visible = (b) => pane(b).querySelectorAll('.rec-section').find((el) => !el.hasAttribute('hidden'));
+const items = (b) => visible(b).querySelectorAll('.rec-item');
+const ops = (b) => b.socket.requests('char:patch').flatMap((r) => r.set.ops ?? []);
+
+const TODAY = localDay(Date.now());
+const legacyCampaign = () => {
+  const c = defaultSettings();
+  delete c.session;
+  return c;
+};
+const RECORDS = {
+  people: [
+    { id: 'p1', name: 'Мирра Тест', portrait: null, char: 'mirra', who: 'Слишком много знает про люк', attitude: 'unknown', met: 'двор таверны', session: 4, notes: 'Дерётся двумя руками.', tags: [], vis: 'me', by: 'аня' },
+    { id: 'p2', name: 'Акира', portrait: null, char: null, who: 'Бронежилет. Должен мне обед.', attitude: 'ally', met: '', session: null, notes: '', tags: [], vis: 'party' },
+  ],
+  diary: [
+    { id: 'd3', session: 3, date: '2026-11-08', title: '', text: '', quick: [], vis: 'gm' },
+    { id: 'd4', session: 4, date: '2026-11-15', title: '', text: 'Видели @Мирра Тест', quick: [{ at: new Date(2026, 10, 15, 21, 31).getTime(), text: 'Пришли в таверну' }], vis: 'me', by: 'аня' },
+  ],
+  inventory: { vis: { аня: 'party' }, items: [
+    { id: 'i1', name: 'Бронежилет', qty: 1, where: 'body', worn: true, note: '', bonuses: [], attack: null, ability: null, counter: null, by: 'аня' },
+    { id: 'i2', name: 'Аптечка', qty: 2, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null, by: 'аня' },
+  ] },
+  pages: [{ id: 'notes', title: 'Заметки', text: 'Старые заметки из поля заметок', vis: 'gm' }, { id: 'goals', title: 'Цели', text: '', vis: 'party' }],
+};
+
+function owner(records = RECORDS, more = {}) {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = tableBench();
+  b.socket.answer('char:patch', () => ({ ok: true }));
+  b.connect(snapshot({
+    campaign: legacyCampaign(),
+    chars: [sheet('yuli', 'Юлий', { ...defaultSheetV2('Аня'), records }), card('mirra', 'Мирра', { portrait: 'abcdefabcdefabcdefab.png' })],
+    tokens: [token('t-yuli', 'yuli'), token('t-meg', 'mirra')],
+    ...more,
+  }));
+  return b;
+}
+
+function openRec(b) {
+  b.app.key('KeyJ');
+  dom.flush();
+}
+
+test('«Записи» is the dock tab after «Лист», with the button and the key J; the quick note line on top, four sections, people first', () => {
+  const b = owner();
+  const tabs = dock(b).root.querySelectorAll('.sh-tab').map(text);
+  assert.deepEqual(tabs.slice(0, 2), ['Лист', 'Записи']);
+  openRec(b);
+  assert.equal(dock(b).current(), 'records');
+  const first = pane(b).children[0];
+  assert.equal(first.tagName, 'INPUT');
+  assert.equal(first.getAttribute('placeholder'), 'Быстрая запись в дневник сессии (клавиша N из любого места)');
+  assert.deepEqual(pane(b).querySelectorAll('.rec-sub button').map(text), ['Люди и существа', 'Дневник', 'Инвентарь', 'Страницы']);
+  assert.equal(sectionButton(b, 'Люди и существа').getAttribute('aria-pressed'), 'true');
+  // the hint and the cards of the mockup
+  assert.ok(text(pane(b)).includes('Правый клик по фигурке на сцене, «Записать»'));
+  const [meg, akira] = items(b);
+  assert.equal(text(meg.querySelector('.rec-t .rec-n')), 'Мирра Тест');
+  assert.deepEqual(meg.querySelectorAll('.rec-t .sh-chip').map(text), ['неизвестно', 'только мне']);
+  assert.equal(text(meg.querySelector('.rec-line')), 'Сессия 4, двор таверны. Слишком много знает про люк');
+  assert.deepEqual(akira.querySelectorAll('.rec-t .sh-chip').map(text), ['союзник', 'партии']);
+  assert.ok(byText(visible(b), 'button', '+ карточка'));
+  // a dock button with the key hint, after «Лист»
+  const labels = b.hud.querySelectorAll('.sh-buttons .sh-btn').map((el) => el.getAttribute('title') ?? '');
+  assert.ok(labels.some((l) => l.startsWith('Записи')), labels.join(' | '));
+  b.app.key('KeyJ');
+  dom.flush();
+  assert.equal(dock(b).current(), null, 'J closes it again');
+});
+
+test('a card opens on a click on its head: notes, where it is mentioned in the diary, «показать на сцене»', () => {
+  const b = owner();
+  openRec(b);
+  const meg = items(b)[0];
+  click(meg.querySelector('.rec-t'));
+  dom.flush();
+  const open = items(b)[0];
+  assert.ok(open.classList.contains('open'));
+  assert.equal(open.querySelector('textarea[aria-label="Заметки"]').value, 'Дерётся двумя руками.');
+  assert.ok(text(open).includes('упоминается: Дневник, сессия 4'));
+  click(byText(open, 'button', 'показать на сцене'));
+  assert.equal(b.app.flights.length, 1, 'the camera goes to the figurine');
+});
+
+test('the diary: entries newest first, «Сессия 4 · 15 ноября», the quick lines with their time, mentions as links', () => {
+  const b = owner();
+  openRec(b);
+  click(sectionButton(b, 'Дневник'));
+  dom.flush();
+  const [d4, d3] = items(b);
+  assert.equal(text(d4.querySelector('.rec-t .rec-n')), 'Сессия 4 · 15 ноября');
+  assert.equal(text(d4.querySelector('.rec-q')), '21:31 Пришли в таверну');
+  assert.deepEqual(d3.querySelectorAll('.rec-t .sh-chip').map(text), ['ведущему']);
+  const link = d4.querySelector('.rec-at');
+  assert.equal(text(link), '@Мирра Тест');
+  click(link);
+  dom.flush();
+  assert.equal(sectionButton(b, 'Люди и существа').getAttribute('aria-pressed'), 'true');
+  assert.ok(items(b)[0].classList.contains('open'), 'the link opens the card');
+});
+
+test('«Страницы» show the old notes on the page «Заметки» (ruling M8); the inventory its items and who sees them', () => {
+  const b = owner();
+  openRec(b);
+  click(sectionButton(b, 'Страницы'));
+  dom.flush();
+  const [notes, goals] = items(b);
+  assert.equal(text(notes.querySelector('.rec-t .rec-n')), 'Заметки');
+  assert.deepEqual(notes.querySelectorAll('.rec-t .sh-chip').map(text), ['ведущему']);
+  assert.ok(text(notes).includes('Старые заметки из поля заметок'));
+  assert.deepEqual(goals.querySelectorAll('.rec-t .sh-chip').map(text), ['партии']);
+  click(notes.querySelector('.rec-t'));
+  dom.flush();
+  assert.equal(items(b)[0].querySelector('textarea').value, 'Старые заметки из поля заметок');
+
+  click(sectionButton(b, 'Инвентарь'));
+  dom.flush();
+  const [vest, kit] = items(b);
+  assert.deepEqual(vest.querySelectorAll('.rec-t .sh-chip').map(text), ['надет']);
+  assert.deepEqual(kit.querySelectorAll('.rec-t .sh-chip').map(text), ['в сумке', '× 2']);
+  assert.equal(visible(b).querySelector('.rec-invvis button[aria-pressed="true"]').textContent.trim(), 'партии');
+});
+
+test('N opens the quick line over the bottom panel from anywhere; Enter writes a timed line into tonight’s entry, making it', async () => {
+  const b = owner();
+  assert.equal(quickBox(b).hidden, true);
+  assert.equal(b.app.key('KeyN'), true);
+  dom.flush();
+  const box = quickBox(b);
+  assert.equal(box.hidden, false);
+  const input = box.querySelector('input');
+  assert.equal(document.activeElement, input);
+  assert.equal(input.getAttribute('placeholder'), 'Быстрая запись в дневник сессии. Enter — сохранить');
+  assert.equal(dock(b).current(), null, 'the sheet does not open');
+  type(input, 'Под стойкой люк');
+  press(input, 'Enter');
+  // nothing is claimed before the server answers
+  assert.notEqual(b.toasts.at(-1), 'Записано в дневник сессии 5 — видишь только ты');
+  await settle();
+  assert.equal(quickBox(b).hidden, true);
+  assert.equal(b.toasts.at(-1), 'Записано в дневник сессии 5 — видишь только ты');
+  const sent = ops(b);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[0].op, 'add');
+  assert.deepEqual({ ...sent[0].item, id: 'x' }, { id: 'x', session: 5, date: TODAY, title: '', text: '', quick: [], vis: 'me' });
+  assert.deepEqual(sent[1], { op: 'quick', id: sent[0].item.id, text: 'Под стойкой люк' });
+});
+
+test('a refused quick line keeps its text in the line and says why', async () => {
+  const b = owner();
+  b.socket.answer('char:patch', () => ({ ok: false, code: 'limit', path: '/ops/1', msg: 'строк быстрой записи не больше 200' }));
+  b.app.key('KeyN');
+  dom.flush();
+  const input = quickBox(b).querySelector('input');
+  type(input, 'не пропади');
+  press(input, 'Enter');
+  await settle();
+  assert.equal(quickBox(b).hidden, false);
+  assert.equal(input.value, 'не пропади');
+  assert.ok(b.toasts.at(-1).startsWith('Не записано'), b.toasts.at(-1));
+});
+
+test('campaign session drives new cards, diary entries and quick notes while historical numbers stay unchanged', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const records = { ...RECORDS, diary: [{ ...RECORDS.diary[1], date: TODAY, session: 50 }] };
+  const b = owner(records, { campaign: { ...defaultSettings(), session: 8 } });
+  openRec(b);
+  assert.ok(text(pane(b)).includes('Сессия 4'), 'existing card keeps its edited number');
+  click(byText(visible(b), 'button', '+ карточка'));
+  click(sectionButton(b, 'Дневник'));
+  dom.flush();
+  assert.ok(text(pane(b)).includes('Сессия 50'));
+  click(byText(visible(b), 'button', '+ запись'));
+  t.mock.timers.tick(1000);
+  await settle();
+  const added = ops(b).filter(o => o.op === 'add');
+  assert.deepEqual(added.map(o => [o.list, o.item.session]), [['people', 8], ['diary', 8]]);
+  b.app.key('KeyN');
+  dom.flush();
+  const input = quickBox(b).querySelector('input');
+  type(input, 'сессия восемь');
+  press(input, 'Enter');
+  await settle();
+  assert.ok(ops(b).filter(o => o.op === 'add' && o.list === 'diary').every(o => o.item.session === 8));
+  assert.equal(ops(b).some(o => o.op === 'quick' && o.id === 'd4'), false, 'today in session 50 is not reused');
+  assert.equal(records.diary[0].session, 50);
+});
+
+test('N in the clean scene does nothing and takes the key, so no letter of it reaches a shortcut', () => {
+  const b = owner();
+  b.app.ctx.ui.shell.setClean(true);
+  assert.equal(b.app.key('KeyN'), true);
+  dom.flush();
+  assert.equal(quickBox(b).hidden, true);
+  // nor does a figurine's menu open there
+  b.table.records.figurineMenu('t-meg', 300, 200);
+  dom.flush();
+  assert.equal(b.hud.querySelector('.sh-pop').hidden, true);
+});
+
+test('a figurine moving does not draw the open tab again (the owner’s performance rule)', () => {
+  const b = owner();
+  openRec(b);
+  const before = b.table.records.paints();
+  b.delta({ tokens: [token('t-meg', 'mirra', { rev: 2, p: [3, 0, 1] })] });
+  b.delta({ tokens: [token('t-meg', 'mirra', { rev: 3, p: [4, 0, 1] })] });
+  dom.flush();
+  assert.equal(b.table.records.paints(), before);
+});
+
+test('only the section on the screen is drawn, and mentions are looked up for open cards only', () => {
+  const b = owner();
+  openRec(b);
+  assert.equal(pane(b).querySelectorAll('.rec-section').length, 1);
+  assert.equal(text(pane(b)).includes('упоминается'), false);
+  click(items(b)[0].querySelector('.rec-t'));
+  dom.flush();
+  assert.ok(text(pane(b)).includes('упоминается: Дневник, сессия 4'));
+});
+
+test('an entry’s session number and date and a card’s session number are edited in place', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = owner();
+  openRec(b);
+  click(items(b)[0].querySelector('.rec-t'));
+  dom.flush();
+  const cardSession = items(b)[0].querySelector('input[aria-label="Сессия"]');
+  assert.equal(cardSession.value, '4');
+  type(cardSession, '7');
+  press(cardSession, 'Enter');
+  click(sectionButton(b, 'Дневник'));
+  dom.flush();
+  click(items(b)[0].querySelector('.rec-t'));
+  dom.flush();
+  const entrySession = items(b)[0].querySelector('input[aria-label="Сессия"]');
+  const entryDate = items(b)[0].querySelector('input[aria-label="Дата"]');
+  assert.equal(entrySession.value, '4');
+  assert.equal(entryDate.value, '2026-11-15');
+  type(entrySession, '9');
+  press(entrySession, 'Enter');
+  type(entryDate, '2026-10-02');
+  press(entryDate, 'Enter');
+  t.mock.timers.tick(1000);
+  await settle();
+  const sent = ops(b);
+  assert.deepEqual(sent.find((o) => o.list === 'people'), { op: 'patch', list: 'people', id: 'p1', set: { session: 7 } });
+  assert.deepEqual(sent.filter((o) => o.list === 'diary').map((o) => o.set), [{ session: 9 }, { date: '2026-10-02' }]);
+});
+
+test('the quick line: Escape closes it with nothing written; an empty Enter writes nothing', () => {
+  const b = owner();
+  b.app.key('KeyN');
+  dom.flush();
+  const input = quickBox(b).querySelector('input');
+  press(input, 'Enter');
+  assert.equal(quickBox(b).hidden, false);
+  type(input, 'передумал');
+  press(input, 'Escape');
+  dom.flush();
+  assert.equal(quickBox(b).hidden, true);
+  assert.deepEqual(ops(b), []);
+  // opened again it starts empty; Escape from outside the line closes it before anything else
+  b.app.key('KeyN');
+  dom.flush();
+  assert.equal(quickBox(b).querySelector('input').value, '');
+  quickBox(b).querySelector('input').blur();
+  assert.equal(b.app.key('Escape'), true);
+  dom.flush();
+  assert.equal(quickBox(b).hidden, true);
+});
+
+test('«Записать» on a figurine makes a card with its name, portrait and the session; a second time opens that card', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const records = { ...RECORDS, people: [], diary: [{ id: 'd5', session: 5, date: TODAY, title: '', text: '', quick: [], vis: 'me', by: 'аня' }] };
+  const b = owner(records);
+  b.table.records.figurineMenu('t-meg', 300, 200);
+  dom.flush();
+  const box = b.hud.querySelector('.sh-pop');
+  assert.equal(box.hidden, false);
+  click(byText(box, 'button', 'Записать'));
+  dom.flush();
+  // shown at once, before the server answers
+  assert.equal(dock(b).current(), 'records', 'the card is shown at once');
+  assert.ok(items(b)[0].classList.contains('open'));
+  assert.equal(text(items(b)[0].querySelector('.rec-n')), 'Мирра');
+  assert.equal(b.toasts.at(-1), 'Карточка «Мирра» записана — видишь только ты');
+  t.mock.timers.tick(1000);
+  await settle();
+  const [add] = ops(b);
+  assert.equal(add.op, 'add');
+  assert.equal(add.list, 'people');
+  assert.deepEqual({ ...add.item, id: 'x' }, { id: 'x', name: 'Мирра', portrait: 'abcdefabcdefabcdefab.png', char: 'mirra', who: '', attitude: 'unknown', met: '', session: 5, notes: '', tags: [] });
+  // the server's delta brings the card; the figurine is hidden from this player afterwards: the card stays
+  const made = { ...add.item, vis: 'me', by: 'аня' };
+  b.delta({ chars: [sheet('yuli', 'Юлий', { ...defaultSheetV2('Аня'), rev: 2, records: { ...records, people: [made] } })], gone: { tokens: ['t-meg'] } });
+  assert.equal(text(items(b)[0].querySelector('.rec-n')), 'Мирра');
+  // the second time (the figurine back): nothing new, the card opens
+  b.delta({ tokens: [token('t-meg', 'mirra', { rev: 3 })] });
+  dock(b).hide();
+  opened(b);
+  b.table.records.write('t-meg');
+  dom.flush();
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.equal(ops(b).length, 1);
+  assert.equal(dock(b).current(), 'records');
+  assert.ok(items(b)[0].classList.contains('open'));
+});
+
+/** Folds every open card, as a person does by clicking their heads. */
+function opened(b) {
+  for (const el of b.hud.querySelectorAll('.rec-item.open')) click(el.querySelector('.rec-t'));
+  dom.flush();
+}
+
+function gmBench(records = { ...RECORDS, people: [RECORDS.people[1]] }) {
+  const b = tableBench({ role: 'gm', name: '' });
+  b.socket.answer('char:patch', () => ({ ok: true }));
+  const v = { ...gm('yuli', 'Юлий'), kind: 'pc', owner: 'Аня', ...defaultSheetV2(), records };
+  b.connect(snapshot({ campaign: legacyCampaign(), you: { role: 'gm', name: '' }, chars: [v, gm('mirra', 'Мирра')], tokens: [token('t-yuli', 'yuli'), token('t-meg', 'mirra')] }));
+  return b;
+}
+
+test('the GM sees whose records he reads and follows the selection; on an owned sheet he cannot open a player’s «ведущему» wider (M10)', () => {
+  const b = gmBench({ ...RECORDS, people: [RECORDS.people[1], { ...RECORDS.people[1], id: 'p3', name: 'Назар', vis: 'gm' }] });
+  openRec(b);
+  assert.ok(text(pane(b)).includes('Выберите фигурку'));
+  b.store.select('t-yuli');
+  dom.flush();
+  assert.equal(text(pane(b).querySelector('.rec-who .mut')), 'Записи: Юлий');
+  assert.deepEqual(pane(b).querySelectorAll('.rec-who .rec-pick button').map(text), ['только мне', 'ведущему', 'партии']);
+  click(items(b)[1].querySelector('.rec-t'));
+  dom.flush();
+  const seg = items(b)[1].querySelectorAll('.rec-vis button');
+  assert.deepEqual(seg.map(text), ['только мне', 'ведущему', 'партии']);
+  assert.deepEqual(seg.map((x) => x.disabled === true), [true, false, true]);
+  assert.ok(items(b)[1].querySelector('.rec-vis').getAttribute('title').includes('Видимость выбирает автор'));
+  // a «партии» card may be narrowed to «ведущему»
+  click(items(b)[0].querySelector('.rec-t'));
+  dom.flush();
+  assert.deepEqual(items(b)[0].querySelectorAll('.rec-vis button').map((x) => x.disabled === true), [true, false, false]);
+});
+
+test('the GM’s N writes «только мне» by default and the toast names who reads; picking «ведущему» names the owner', async () => {
+  const b = gmBench();
+  b.store.select('t-yuli');
+  b.app.key('KeyN');
+  dom.flush();
+  const box = quickBox(b);
+  assert.deepEqual(box.querySelectorAll('.rec-pick button').map(text), ['только мне', 'ведущему', 'партии']);
+  assert.equal(box.querySelector('.rec-pick button[aria-pressed="true"]').textContent.trim(), 'только мне');
+  type(box.querySelector('input'), 'двойной агент');
+  press(box.querySelector('input'), 'Enter');
+  await settle();
+  const [add] = ops(b);
+  assert.equal(add.item.vis, 'me');
+  assert.equal(b.toasts.at(-1), 'Записано в дневник «Юлий», сессия 5 — видит только ведущий');
+  b.app.key('KeyN');
+  dom.flush();
+  click(byText(quickBox(b), '.rec-pick button', 'ведущему'));
+  type(quickBox(b).querySelector('input'), 'для Ани');
+  press(quickBox(b).querySelector('input'), 'Enter');
+  await settle();
+  assert.equal(ops(b).at(-2).item.vis, 'gm');
+  assert.equal(b.toasts.at(-1), 'Записано в дневник «Юлий», сессия 5 — видят ведущий и владелец (Аня)');
+  // «Записать» takes the same pick and says it
+  b.table.records.write('t-meg');
+  assert.equal(b.toasts.at(-1), 'Карточка «Мирра» записана — видят ведущий и владелец (Аня)');
+});
+
+test('another player’s character is not a subject: the tab says so and N writes nothing', () => {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = tableBench();
+  b.connect(snapshot({ chars: [card('kei', 'Кэй', { bio: [], records: RECORDS })], tokens: [token('t-kei', 'kei')] }));
+  openRec(b);
+  assert.ok(text(pane(b)).includes('Записи появятся'), text(pane(b)));
+  b.app.key('KeyN');
+  dom.flush();
+  assert.equal(quickBox(b).hidden, true);
+  assert.equal(b.toasts.at(-1), 'Быстрая запись: нет персонажа, в чей дневник писать');
+});
+
+test('an item with an attack or an ability has «на панель» on that line; the panel gets the attack or the item\'s ability', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const gun = { id: 'i3', name: 'Пистолет', qty: 1, where: 'hands', worn: false, note: '', bonuses: [], counter: null, by: 'аня', ability: null,
+    attack: { name: 'Пистолет', stat: 1, prof: true, hit: 0, damage: '1d10+2', range: '15 м', note: '' } };
+  const dagger = { id: 'i4', name: 'Проклятый кинжал', qty: 1, where: 'hands', worn: false, note: '', bonuses: [], counter: null, by: 'аня', attack: null, ability: 'cut' };
+  const cut = { view: 'public', rev: 1, id: 'cut', name: 'Рассечение', icon: { glyph: '斬', color: '#e04040' }, description: '', cost: '', range: null, target: { kind: 'self' } };
+  const b = owner({ ...RECORDS, inventory: { ...RECORDS.inventory, items: [...RECORDS.inventory.items, gun, dagger] } }, { abilities: [cut] });
+  openRec(b);
+  click(sectionButton(b, 'Инвентарь'));
+  dom.flush();
+  const [vest, , gunRow, daggerRow] = items(b);
+  for (const row of [vest, gunRow, daggerRow]) click(row.querySelector('.rec-t'));
+  dom.flush();
+  const rows = items(b);
+  assert.equal(byText(rows[0], 'button', 'на панель'), null, 'a vest has nothing to put on the panel');
+  click(byText(rows[2], 'button', 'на панель'));
+  assert.ok(text(rows[3]).includes('Рассечение'), 'the item\'s ability is named');
+  click(byText(rows[3], 'button', 'на панель'));
+  dom.flush();
+  t.mock.timers.tick(150);
+  await settle();
+  assert.deepEqual(ops(b).filter((op) => op.op === 'cell').map((op) => op.cell), [{ kind: 'attack', id: 'i3' }, { kind: 'item', id: 'i4' }]);
+});

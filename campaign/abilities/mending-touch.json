@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "id": "mending-touch",
+  "name": "Исцеляющее касание",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "癒", "color": "#ffe9a8", "frame": "support", "svg": "<path d='M14 41Q20 47 32 47Q44 47 50 39L46 36Q40 40 34 40L36 37Q30 34 22 37Q17 37 14 41z' fill='#f3e6cc' stroke='#0b0b10' stroke-width='1.6' stroke-linejoin='round'/><path d='M29 14h6v6h6v6h-6v6h-6v-6h-6v-6h6z' fill='currentColor' stroke='#ffffff' stroke-width='1.5' stroke-linejoin='round'/><path d='M18 16Q18.72 19.28 22 20Q18.72 20.72 18 24Q17.28 20.72 14 20Q17.28 19.28 18 16z' fill='#ffffff'/><path d='M46 13.5Q46.63 16.37 49.5 17Q46.63 17.63 46 20.5Q45.37 17.63 42.5 17Q45.37 16.37 46 13.5z' fill='#ffffff'/>" },
+  "description": "Касанием затягивает раны союзника или свои.",
+  "source": "стартовый набор: мягкий эффект на одной фигурке, текст над ней",
+  "gmNotes": "",
+  "cost": "1-й круг, действие",
+  "range": 5,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "leaf": "#b6ffb0" },
+    "blocks": [
+      { "type": "aura", "on": "target", "dur": 2, "motes": 30, "in": 0.4, "out": 0.6, "style": "light", "sfx": "chime" },
+      { "type": "particles", "on": "target.feet", "dur": 2, "mode": "rise", "radius": 2.5, "speed": 4, "life": 1.2, "gravity": -3, "sprite": "flake" },
+      { "type": "area", "shape": "circle", "on": "target", "dur": 2, "radius": 4, "pattern": "sigil", "spin": 0.2, "style": "light" },
+      { "type": "light", "dur": 2, "power": 2, "radius": 20, "in": 0.4, "out": 0.8 },
+      { "type": "text", "at": 0.8, "text": "исцеление", "look": "rise", "color": "$leaf" }
+    ]
+  }
+}

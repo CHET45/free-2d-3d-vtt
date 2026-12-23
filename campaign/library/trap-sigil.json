@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "trap-sigil",
+  "group": "Ловушки",
+  "name": "Печать-ловушка",
+  "note": "Начерченный на полу круг из незнакомых знаков.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 1.5
+    },
+    "h": 0,
+    "look": {
+      "body": "flat",
+      "pattern": "sigil",
+      "fill": 0.25,
+      "edge": 0.9,
+      "motion": "spin"
+    },
+    "color": "#c03030"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": true,
+  "aura": null,
+  "rounds": null
+}

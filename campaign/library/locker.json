@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "id": "locker",
+  "group": "Школа",
+  "name": "Шкафчик",
+  "note": "Узкий металлический шкафчик с прорезями на дверце.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.45, 1.9, 0.5],
+          "at": [0, 0, 0],
+          "color": "#5a6b78",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.47, 0.03, 0.52],
+          "at": [0, 1.9, 0],
+          "color": "#4a5863",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.3, 0.12, 0.02],
+          "at": [0, 1.55, 0.255],
+          "color": "#2e373e"
+        },
+        {
+          "kind": "box",
+          "size": [0.03, 0.15, 0.03],
+          "at": [0.16, 0.95, 0.26],
+          "color": "#c9c9c9",
+          "mat": "metal"
+        }
+      ]
+    }
+  },
+  "hp": 15,
+  "tough": 5,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

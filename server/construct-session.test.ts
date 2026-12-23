@@ -1,0 +1,115 @@
+import { PROTOCOL } from '../shared/protocol.ts';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import type { Notice, RollEvent } from '../shared/protocol.ts';
+import { checkOutcome } from '../shared/objects/traits/jjk/construct.ts';
+import {
+  connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign,
+} from './testkit.ts';
+
+after(removeScratch);
+
+// «Созидание» over real sockets: Ilya's player makes the campaign's own pistol (tier III,
+// DC 14); the server rolls his Intelligence check as his roll, the GM is told the defects and sees them in the thing's
+// notes, the other player sees the thing and the roll but never the GM's line.
+
+const LIBRARY = path.join(import.meta.dirname, '..', 'fixtures', 'campaign', 'library');
+
+test('a quick making rolls the check as the maker\'s roll and tells only the GM its defects; without a roll nothing is rolled', async () => {
+  const root = scratch('construct-session');
+  const campaignDir = path.join(root, 'campaign');
+  const ilya = makeChar('ilya-druzhinin', { kind: 'pc', unique: true, owner: 'Moonbeam', name: 'Илья Дружинин', abilities: ['construct'] });
+  ilya.stats = [10, 14, 12, 16, 16, 10];
+  ilya.vitals = { ...ilya.vitals, counters: [{ id: 'proklyataya-energiya', name: 'Проклятая энергия', cur: 7, max: 7, reset: 'long', pinned: true }] };
+  writeCampaign(campaignDir, {
+    chars: [ilya, makeChar('kei', { kind: 'pc', unique: true, owner: 'Катя', name: 'Кэй' })],
+    abilities: [makeAbility('construct', { name: 'Созидание', range: 30, target: { kind: 'point' } })],
+    table: { scene: 'example', tokens: [makeToken('t-ilya', 'ilya-druzhinin', { p: [0, 0, 0] }), makeToken('t-kei', 'kei', { p: [0, 0, 4] })] },
+    files: {
+      'library/made-pistol.json': fs.readFileSync(path.join(LIBRARY, 'made-pistol.json')),
+      'library/made-knife.json': fs.readFileSync(path.join(LIBRARY, 'made-knife.json')),
+    },
+  });
+  const t = await startTable({ campaignDir, stateDir: path.join(root, 'state') });
+  const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  const me = await connectClient(t.url, { role: 'player', name: 'Moonbeam', protocol: PROTOCOL });
+  const kei = await connectClient(t.url, { role: 'player', name: 'Катя', protocol: PROTOCOL });
+  try {
+    const list = await me.request('construct:list', {});
+    assert.ok(list.ok);
+    const pistol = list.items.find((i) => i.id === 'made-pistol');
+    assert.deepEqual(pistol && [pistol.cost, pistol.dc], [3, 14]);
+    assert.equal(JSON.stringify(list.items).includes('Огнестрел'), false, 'the defect table is the GM\'s');
+
+    const notice = gm.next('notice', 3_000);
+    const r = await me.request('construct', { caster: 't-ilya', item: 'made-pistol', at: [1, 0, 1], vis: 'all' });
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(r.price, 3);
+    const thrown = me.all('roll:throw').map((a) => a[0] as RollEvent);
+    assert.equal(thrown.length, 1);
+    assert.equal(thrown[0].label, 'Созидание «Пистолет»: Интеллект, Сл 14');
+    assert.equal(thrown[0].formula, '1d20+3');
+    assert.equal(thrown[0].char?.id, 'ilya-druzhinin');
+    const told = (await notice)[0] as Notice;
+    const face = thrown[0].parts.find((p) => p.kind === 'dice')!;
+    const want = checkOutcome(14, thrown[0].total, face.kind === 'dice' ? face.faces[0] : 0);
+    assert.match(told.text, new RegExp(`^Созидание «Пистолет»: проверка Интеллекта ${thrown[0].total} против Сл 14`));
+    assert.ok(want.defects === 0 ? /без дефектов/.test(told.text) : told.text.includes(`дефектов ${want.defects}`), told.text);
+
+    await Promise.all([gm.sync(), kei.sync(), me.sync()]);
+    const line = told.text;
+    assert.ok(JSON.stringify(gm.events).includes(line), 'the GM gets the thing with its notes');
+    assert.equal(JSON.stringify(kei.events).includes(line), false, 'another player never gets the GM\'s line');
+    assert.equal(JSON.stringify(me.events.filter((e) => e.event !== 'notice')).includes(line), false, 'nor the maker');
+    assert.equal(me.all('notice').length, 0);
+
+    // made with time and sources: no roll at all; a thing without a DC rolls nothing either
+    const before = me.all('roll:throw').length;
+    const quiet = await me.request('construct', { caster: 't-ilya', item: 'made-pistol', at: [1, 0, 2], noCheck: true });
+    assert.ok(quiet.ok, JSON.stringify(quiet));
+    const knife = await me.request('construct', { caster: 't-ilya', item: 'made-knife', at: [1, 0, 3] });
+    assert.ok(knife.ok, JSON.stringify(knife));
+    await me.sync();
+    assert.equal(me.all('roll:throw').length, before);
+  } finally {
+    for (const c of [gm, me, kei]) c.close();
+    await t.close();
+  }
+});
+
+test('«Достать из списка» (does make without pay): the list comes by construct:list, the request make puts the item and spends nothing', async () => {
+  const root = scratch('make-session');
+  const campaignDir = path.join(root, 'campaign');
+  const ilya = makeChar('ilya-druzhinin', { kind: 'pc', unique: true, owner: 'Moonbeam', name: 'Илья Дружинин', abilities: ['fetch'] });
+  ilya.vitals = { ...ilya.vitals, counters: [{ id: 'proklyataya-energiya', name: 'Проклятая энергия', cur: 7, max: 7, reset: 'long', pinned: true }] };
+  const knife = JSON.parse(fs.readFileSync(path.join(LIBRARY, 'made-knife.json'), 'utf8')) as Record<string, unknown>;
+  writeCampaign(campaignDir, {
+    chars: [ilya],
+    abilities: [makeAbility('fetch', { name: 'Достать', range: 30, target: { kind: 'point' }, does: { kind: 'make', from: { list: 'gear' } } })],
+    table: { scene: 'example', tokens: [makeToken('t-ilya', 'ilya-druzhinin', { p: [0, 0, 0] })] },
+    files: {
+      'library/gear-knife.json': JSON.stringify({ ...knife, id: 'gear-knife', group: 'Снаряжение', lists: ['gear'] }),
+      'library/made-pistol.json': fs.readFileSync(path.join(LIBRARY, 'made-pistol.json')),
+    },
+  });
+  const t = await startTable({ campaignDir, stateDir: path.join(root, 'state') });
+  const me = await connectClient(t.url, { role: 'player', name: 'Moonbeam', protocol: PROTOCOL });
+  try {
+    const list = await me.request('construct:list', { list: 'gear' });
+    assert.ok(list.ok, JSON.stringify(list));
+    assert.deepEqual(list.items.map((i) => i.id), ['gear-knife']);
+    const r = await me.request('make', { caster: 't-ilya', ability: 'fetch', item: 'gear-knife', at: [1, 0, 1] });
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(r.price, 0);
+    const outside = await me.request('make', { caster: 't-ilya', ability: 'fetch', item: 'made-pistol', at: [1, 0, 1] });
+    assert.equal(outside.ok, false);
+    await me.sync();
+    assert.ok(JSON.stringify(me.events).includes(r.id), 'the thing reaches the player');
+    assert.equal(me.all('roll:throw').length, 0);
+  } finally {
+    me.close();
+    await t.close();
+  }
+});

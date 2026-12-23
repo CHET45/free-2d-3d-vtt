@@ -1,0 +1,226 @@
+import * as THREE from 'three';
+import { startApp, type AppContext } from '../app.ts';
+import type { SceneDef } from '../scene.ts';
+import { attachDice } from '../dice/attach.ts';
+import { attachAbilities } from '../table/abilities.ts';
+import { attachObjects } from '../table/objects/attach.ts';
+import { stage3d } from '../table/stage3d.ts';
+import { createTable } from '../table/table.ts';
+import { attachTokens } from '../table/tokens/attach.ts';
+import { attachTurns } from '../table/turns.ts';
+import { createServerClock } from './clock.ts';
+import { createMarks, lookAtPoint, markOnClick } from './marks.ts';
+import { createPropAnimator } from './props.ts';
+import { connect, runAt, type PropPayload, type RevealPayload } from './protocol.ts';
+import { pageKey } from './player-key.ts';
+import { mountPlayerLink, pageName } from './player-link.ts';
+import { createToasts } from './ui.ts';
+import './session.css';
+
+/** attachAbilities writes the state of the switch «Звук» here; the page only reads where it starts. */
+const SOUND_KEY = 'dnd3d-sound';
+const loader = new THREE.ObjectLoader();
+const shown = new Map<string, THREE.Object3D>();
+
+function soundWasOff(): boolean {
+  try {
+    return localStorage.getItem(SOUND_KEY) === '0';
+  } catch {
+    return false;
+  }
+}
+/** Frees what the loader built for a reveal or a prop: geometries, materials and the textures of those materials. */
+function dispose(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
+      for (const v of Object.values(mat)) if ((v as THREE.Texture | null)?.isTexture === true) (v as THREE.Texture).dispose();
+      mat.dispose();
+    }
+  });
+}
+
+/** What makes a sent prop the same build: its level, its height and the root of the GM's copy (a new copy, a new uuid). */
+function propBuild(p: PropPayload): string {
+  const root = (p.object as { object?: { uuid?: unknown } } | null)?.object?.uuid;
+  return `${p.level}|${p.height}|${typeof root === 'string' ? root : Math.random()}`;
+}
+
+function build(object: unknown, id: string): THREE.Object3D | null {
+  try {
+    return loader.parse(object as Parameters<THREE.ObjectLoader['parse']>[0]);
+  } catch (err) {
+    console.warn('Could not build object', id, err);
+    return null;
+  }
+}
+
+function levelGroup(ctx: AppContext, id: string): THREE.Group {
+  return (ctx.built.levels.find((l) => l.def.id === id) ?? ctx.built.levels[0]).group;
+}
+
+function frame(ctx: AppContext, r: RevealPayload): void {
+  ctx.showLevel(r.level);
+  if ('place' in r.view) {
+    const p = ctx.place(r.view.place);
+    if (!p) return;
+    ctx.focusPlace(p);
+    ctx.rig.flyTo({ position: p.target.clone().add(p.offset), target: p.target.clone() }, false, true);
+    ctx.ui.setView(null);
+    return;
+  }
+  if (ctx.state.cutaway === false) ctx.setToggle('cutaway', true);
+  ctx.focusPlace(null);
+  const target = new THREE.Vector3(...r.view.target);
+  ctx.rig.flyTo({ position: target.clone().add(new THREE.Vector3(...r.view.offset)), target }, false, true);
+  ctx.ui.setView(null);
+}
+
+/** Everything up to the name runs at once, so that nothing the server sends after the connect can be missed. */
+async function join(ctx: AppContext, namePromise: Promise<string>, key: string | null): Promise<void> {
+  // the toasts over the bottom panel
+  const toast = createToasts(ctx.ui.shell.hud.above);
+
+  const socket = connect('player', '', { autoConnect: false });
+  const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
+  const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage3d(ctx) });
+  // the status line first in the top row after the scene button, before what the layers put there
+  const link = mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.rig.setLocked(s.camLock) });
+  attachTokens(table);
+  const abilities = attachAbilities(table);
+  attachTurns(table, { sound: () => abilities.fx.audio.play('chime') });
+  attachDice(table);
+  attachObjects(table, {
+    pattern: (name) => abilities.fx.prims.pattern(name),
+    sound: (name) => abilities.fx.audio.play(name),
+  });
+  socket.on('connect', () => void clock.measure());
+  const { store } = table;
+
+  // ── Marks and the table switches ──────────────────────────────────────────
+  const marks = createMarks(ctx);
+  // A mark is not sent to chosen viewers yet: one not shown to everybody stays on this page
+  const sendMark = (p: THREE.Vector3): void => {
+    if (table.whoSees.get('mark') === 'all') socket.emit('mark', { p: p.toArray() });
+    else marks.show({ p: p.toArray(), name: store.me().name, gm: false, look: false, at: clock.now() });
+  };
+  const marker = markOnClick(ctx, sendMark, () => socket.connected || table.whoSees.get('mark') !== 'all');
+  // Escape and another tool end the mark tool too, without a click on its row
+  marker.onChange(() => table.hudButtons.refresh());
+  const toggleMarking = (): void => marker.setArmed(!marker.isArmed());
+  // A player marks always (spec «Инструменты»: the GM's switch «метки игроков» is gone)
+  table.hudButtons.addTool({ id: 'mark', label: 'Метка', key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
+  ctx.input.bindKey('KeyM', () => {
+    toggleMarking();
+    table.hudButtons.refresh();
+    return true;
+  });
+
+  // ── Revealed things and moving props ──────────────────────────────────────
+  const props = createPropAnimator(ctx, () => clock.now());
+  const hide = (id: string) => {
+    const o = shown.get(id);
+    if (!o) return;
+    o.removeFromParent();
+    dispose(o);
+    shown.delete(id);
+    ctx.markDirty();
+  };
+  const show = (r: RevealPayload): boolean => {
+    hide(r.id);
+    const obj = build(r.object, r.id);
+    if (!obj) return false;
+    levelGroup(ctx, r.level).add(obj);
+    shown.set(r.id, obj);
+    ctx.markDirty();
+    return true;
+  };
+  const propTitles = new Map<string, string>();
+  /** The build of each prop shown (propBuild): a snapshot that sends it unchanged moves its keys only. */
+  const propBuilds = new Map<string, string>();
+  const dropProp = (id: string) => {
+    propTitles.delete(id);
+    propBuilds.delete(id);
+    const o = props.remove(id);
+    if (!o) return;
+    o.removeFromParent();
+    dispose(o);
+    ctx.markDirty();
+  };
+  /** Announce a prop when it starts going up. */
+  const announce = (title: string, keys: PropPayload['keys'], before: number) => {
+    const peak = Math.max(...keys.map(([, v]) => v));
+    const fresh = keys[keys.length - 1][0] > clock.now();
+    if (title && fresh && peak > before + 0.01) toast(title);
+  };
+  const addProp = (p: PropPayload) => {
+    const before = props.value(p.id);
+    const same = propBuild(p);
+    if (props.has(p.id) && propBuilds.get(p.id) === same) {
+      propTitles.set(p.id, p.title);
+      props.setKeys(p.id, p.keys);
+      return before;
+    }
+    dropProp(p.id);
+    propTitles.set(p.id, p.title);
+    const obj = build(p.object, p.id);
+    if (!obj) return;
+    levelGroup(ctx, p.level).add(obj);
+    props.add(p.id, obj, p.height, p.keys);
+    propBuilds.set(p.id, same);
+    return before;
+  };
+
+  socket.on('snapshot', (s) => {
+    const keep = new Set(s.reveals.map((r) => r.id));
+    for (const id of [...shown.keys()]) if (!keep.has(id)) hide(id);
+    for (const r of s.reveals) if (!shown.has(r.id)) show(r);
+    const keepProps = new Set(s.props.map((p) => p.id));
+    for (const id of [...propTitles.keys()]) if (!keepProps.has(id)) dropProp(id);
+    for (const p of s.props) addProp(p);
+  });
+  socket.on('reveal', (r, fly, personal) => {
+    if (!show(r)) return;
+    toast(personal ? `Только вы замечаете: ${r.title}` : `Замечено: ${r.title}`);
+    if (fly) frame(ctx, r);
+  });
+  socket.on('hide', hide);
+  // the server's moment on this page's clock, for the code that still counts in Date.now()
+  socket.on('anim', (a) => runAt(a.at, clock.now() - Date.now(), () => ctx.playAction(a.name)));
+  socket.on('prop', (p) => {
+    const before = addProp(p);
+    if (before !== undefined) announce(p.title, p.keys, before);
+  });
+  socket.on('propKeys', (id, keys) => {
+    const before = props.value(id);
+    props.setKeys(id, keys);
+    announce(propTitles.get(id) ?? '', keys, before);
+  });
+  socket.on('propGone', dropProp);
+  socket.on('mark', (m) => {
+    marks.show(m);
+    if (m.look) lookAtPoint(ctx, new THREE.Vector3(...m.p));
+  });
+  socket.on('look', (v) => {
+    ctx.focusPlace(null);
+    ctx.rig.flyTo({ position: new THREE.Vector3(...v.position), target: new THREE.Vector3(...v.target) }, false, true);
+    ctx.ui.setView(null);
+  });
+
+  // while the player types the nick the table cannot load: the loading screen waits under the dialog
+  ctx.loading?.waitForPlayer(true);
+  const name = await namePromise;
+  ctx.loading?.waitForPlayer(false);
+  link.start(name);
+}
+
+/** The players' page: the scene plus the link to the game-night server. */
+export function startPlayer(scene: SceneDef): void {
+  // Ask for the name while the scene is still building; a page with a personal link is named by the server, never asked
+  const key = pageKey();
+  const namePromise = pageName(key);
+  // Let the loading veil paint before the heavy procedural build starts
+  const toggles = [{ id: 'sound', label: 'Звук', tip: 'Звуки приёмов на этом устройстве', on: !soundWasOff() }];
+  setTimeout(() => startApp(scene, { extend: (ctx) => void join(ctx, namePromise, key), toggles }), 40);
+}

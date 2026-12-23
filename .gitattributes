@@ -1,0 +1,5 @@
+# Text keeps LF on every checkout: tests and the canonical-form check compare files byte for byte, and a CR at the
+# end of a line breaks the shell launchers. Pictures, models and other binary files are left alone.
+* text=auto eol=lf
+# The Windows launchers need CRLF.
+*.cmd text eol=crlf

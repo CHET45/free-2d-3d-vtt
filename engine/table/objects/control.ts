@@ -1,0 +1,135 @@
+// A player's hands on an object: the block of the object card with what his characters may do
+// with it — into the hand, put elsewhere, turned, thrown, used (a door, a lever, a state, a stop), put away. The buttons
+// follow the same rule the server judges with (shared/permissions.ts `mayControlObject`); a thing «Созидание» made and
+// the Core of a scene are its old cases. Public code.
+
+import { html, nothing } from 'lit-html';
+import type { Id, Mech, ObjectRight } from '../../../shared/model.ts';
+import { mechOf, publicState, statesOf } from '../../../shared/objects/mech.ts';
+import { stopAt } from '../../../shared/objects/motion.ts';
+import { shapeBounds } from '../../../shared/objects/shapes.ts';
+import { RIGHTS } from '../../../shared/objects/traits/control.ts';
+import { isPortable, mayControlObject } from '../../../shared/permissions.ts';
+import type { ControlWorld } from '../../../shared/permissions.ts';
+import type { ObjectOp } from '../../../shared/protocol.ts';
+import type { ObjectPublic } from '../../../shared/view.ts';
+import { FT } from '../../../shared/units.ts';
+import type { TableHost } from '../host.ts';
+import type { Table } from '../table.ts';
+import { errorText } from '../ui/errors.ts';
+import type { Tpl } from '../ui/view.ts';
+import { startPlayerHand } from './hand.ts';
+import { handPicked } from './traits/jjk/held.ts';
+
+const PLAYER = { role: 'player' } as const;
+const TURN = Math.PI / 4;
+const DOOR_ACTS: Record<string, string> = { open: 'Открыть', closed: 'Закрыть' };
+const LEVER_ACTS: Record<string, string> = { up: 'Поднять', down: 'Опустить' };
+
+/** What the rule asks of this page about its player. */
+export function pageControlWorld(table: Table<TableHost>): ControlWorld {
+  const { store } = table;
+  const mine = store.myChars();
+  return {
+    mine: (id) => mine.some((c) => c.id === id),
+    present: () => mine.some((c) => store.tokensOf(c.id).some((t) => !t.hidden)),
+    handsOff: store.env().handsOff === true,
+  };
+}
+
+/** The rights this page's player has on the object now, in the order of RIGHTS. */
+export function playerRights(table: Table<TableHost>, v: ObjectPublic): ObjectRight[] {
+  if (table.role !== 'player') return [];
+  const w = pageControlWorld(table);
+  return RIGHTS.filter((r) => mayControlObject(PLAYER, v, r, w).ok);
+}
+
+/** A figurine of his own that may take the thing in hand: the selected one, the active caster, else the first. */
+function handFigure(table: Table<TableHost>, v: ObjectPublic): Id | null {
+  const { store } = table;
+  const w = pageControlWorld(table);
+  const own = store.myChars().flatMap((c) => store.tokensOf(c.id)).filter((t) => !t.hidden
+    && mayControlObject(PLAYER, v, 'carry', { ...w, mine: (c) => c === t.char && w.mine(c) }).ok);
+  const pick = (id: Id | null) => own.find((t) => t.id === id)?.id;
+  return pick(store.selection()) ?? pick(store.activeCaster()) ?? own[0]?.id ?? null;
+}
+
+/** A thing of at most five feet across and ten long flies; so does every thing given as portable and the Core. */
+function throwable(v: ObjectPublic): boolean {
+  if (handPicked(v) || v.traits?.portable !== undefined) return true;
+  const bounds = v.body.kind === 'shape' ? shapeBounds(v.body.shape) : null;
+  const size = bounds?.max.map((n, i) => v.s * (n - bounds.min[i])).sort((a, b) => a - b);
+  return size !== undefined && size[0] <= 5 * FT + 0.001 && size[1] <= 5 * FT + 0.001 && size[2] <= 10 * FT + 0.001;
+}
+
+function actLabel(m: Mech, to: string): string {
+  if (m.kind === 'states') return m.states.find((x) => x.id === to)?.label ?? to;
+  return (m.kind === 'lever' ? LEVER_ACTS : DOOR_ACTS)[to] ?? to;
+}
+
+/** The angle a turn of an eighth goes to, within (−π, π]. */
+function turned(ry: number, by: number): number {
+  let r = ry + by;
+  while (r > Math.PI) r -= 2 * Math.PI;
+  while (r <= -Math.PI) r += 2 * Math.PI;
+  return Math.round(r * 1000) / 1000;
+}
+
+/**
+ * The player's block of the object card; nothing when he may do nothing with it. `line`: what the card says above the
+ * buttons (a thing «Созидание» made says so). `after`: what to do once a removal went through.
+ */
+export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; dismissLabel?: string; dismissTitle?: string; dismissed?: () => void } = {}): Tpl {
+  const { store } = table;
+  const v = store.object(id);
+  if (v === undefined || v.view !== 'public' || v.wreck !== null) return nothing;
+  const rights = playerRights(table, v);
+  if (rights.length === 0) return nothing;
+  const can = (r: ObjectRight) => rights.includes(r);
+  const send = (op: ObjectOp, after?: () => void) => {
+    void store.objectSet(op).then((res) => {
+      if (!res.ok) table.toast(res.msg ?? errorText(res));
+      else after?.();
+    });
+  };
+  const zone = v.body.kind === 'zone';
+  const hand = can('carry') && isPortable(v);
+  const figure = hand ? handFigure(table, v) : null;
+  const moves = can('move') && !zone;
+  const turns = can('turn') && !zone && v.carrier === undefined;
+  const ops: Tpl[] = [];
+  const mech = mechOf(v);
+  if (can('operate') && mech !== undefined) {
+    const m = mech.mech;
+    const now = publicState(mech.state.v);
+    for (const to of statesOf(m)) {
+      if (to === now || to === 'locked') continue;
+      ops.push(html`<button class="btn" type="button" data-to=${to} @click=${() => send({ kind: 'state', id, to })}>${actLabel(m, to)}</button>`);
+    }
+  }
+  const stops = v.traits?.route?.stops;
+  if (can('operate') && stops !== undefined) {
+    const here = stopAt(v)?.id;
+    for (const st of stops) {
+      if (st.id === here) continue;
+      ops.push(html`<button class="btn" type="button" data-stop=${st.id} @click=${() => send({ kind: 'move', id, stop: st.id })}>${st.label}</button>`);
+    }
+  }
+  const row = [
+    hand ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && send({ kind: 'give', id, to: figure })}>В руку</button>` : nothing,
+    moves ? html`<button class="btn" type="button" title="Щёлкните по месту на сцене"
+      @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move')}>Переставить</button>` : nothing,
+    turns ? html`<button class="icon-btn small" type="button" title="Повернуть влево" aria-label="Повернуть влево"
+      @click=${() => send({ kind: 'move', id, to: { p: [v.p[0], v.p[1], v.p[2]], ry: turned(v.ry, TURN) } })}>⟲</button>
+      <button class="icon-btn small" type="button" title="Повернуть вправо" aria-label="Повернуть вправо"
+      @click=${() => send({ kind: 'move', id, to: { p: [v.p[0], v.p[1], v.p[2]], ry: turned(v.ry, -TURN) } })}>⟳</button>` : nothing,
+    hand && throwable(v) ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => startPlayerHand(table, id, 'throw')}>Бросить</button>` : nothing,
+    can('dismiss') ? html`<button class="btn" type="button" title=${o.dismissTitle ?? ''}
+      @click=${() => send({ kind: 'remove', ids: [id] }, o.dismissed)}>${o.dismissLabel ?? 'Убрать'}</button>` : nothing,
+  ];
+  return html`<div class="hold-card" data-rights=${rights.join(' ')}>
+    ${o.line ?? nothing}
+    <div class="hold-card-row">${row}</div>
+    ${ops.length > 0 ? html`<div class="hold-card-row hold-card-use">${ops}</div>` : nothing}
+  </div>`;
+}

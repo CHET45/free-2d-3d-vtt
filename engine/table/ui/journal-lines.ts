@@ -1,0 +1,217 @@
+// The lines of the journal tab as the approved mockup draws them (#p-chat). Pure: a line of
+// this viewer's journal becomes what the tab shows — which side, the author's name and colour, a roll's total
+// large with its label, breakdown and visibility mark, a cast, a round or a service line in the middle. It never
+// decides what the viewer may see: the server sent only that (server/journal.ts, `journalView`).
+
+import type { RollPart } from '../../../shared/dice.ts';
+import { DEFAULT_COLOR, isHexColor } from '../../../shared/figure.ts';
+import { nameKey } from '../../../shared/ids.ts';
+import type { Id } from '../../../shared/model.ts';
+import type { JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
+import { formatFeet } from '../../../shared/units.ts';
+import { isCriticalHit } from '../state/rolls.ts';
+
+/** The GM's colour in the journal: the mockup's accent (--acc). */
+export const GM_COLOR = '#e0654f';
+export const GM_NAME = 'Ведущий';
+
+/** Colours for a player whose character this page does not know: soft tones of the mockup's authors. */
+const PALETTE = ['#9db7f0', '#9fd0c0', '#e6b45a', '#c9a6e8', '#f0a38f', '#a8d08d', '#e8a3c6', '#8fd3e8'];
+
+export interface LineCtx {
+  /** This page's viewer. */
+  role: 'gm' | 'player' | 'spectator';
+  name: string;
+  /** The character a player plays, as this page knows it (name and look colour); null when there is none or several. */
+  authorOf(player: string): { name: string; color: string } | null;
+  /** The look colour of a figurine's character; null when this page does not know it. */
+  colorOfToken(token: Id): string | null;
+  /** The look colour of a character; null when this page does not hold it. */
+  colorOfChar(char: Id): string | null;
+}
+
+export type LineBody =
+  | { type: 'text'; text: string; note: string | null }
+  | { type: 'roll'; total: number; label: string; how: string; critical?: true }
+  | { type: 'cast'; glyph: string; glyphColor: string; text: string; note: string | null };
+
+export type LineView =
+  /** A round of a fight: centred, small (the mockup's .msg.sys). */
+  | { id: string; kind: 'sys'; text: string }
+  /** The GM's service line: centred, small, italic (.msg.svc). */
+  | { id: string; kind: 'svc'; text: string }
+  /**
+   * A message, a roll or a cast: on the right when it is the viewer's own, else on the left with the name. `named`: a roll
+   * for a character, whose name stays on the GM's own line too (he has to see which NPC rolled).
+   */
+  | { id: string; kind: 'msg'; mine: boolean; who: string; color: string; body: LineBody; named?: true };
+
+const MINUS = '−';
+const hex = (c: string | null | undefined): string | null => (c && isHexColor(c) ? c : null);
+
+/** A colour for a name: the character's look colour when it is a hex colour, else one of the palette by the name's key. */
+export function authorColor(name: string, look: string | null): string {
+  const own = hex(look);
+  if (own) return own;
+  const key = nameKey(name);
+  let h = 0;
+  for (const ch of key) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+  return PALETTE[h % PALETTE.length] ?? DEFAULT_COLOR;
+}
+
+/** The breakdown of a roll, term by term: «d20 13 + 5», dropped faces in brackets, «· преимущество» for 2d20kh1. */
+export function rollHow(parts: readonly RollPart[]): string {
+  let out = '';
+  let word = '';
+  parts.forEach((p, i) => {
+    if (i > 0) out += p.sign < 0 ? ` ${MINUS} ` : ' + ';
+    else if (p.sign < 0) out += MINUS;
+    if (p.kind === 'const') {
+      out += String(p.value);
+      return;
+    }
+    const n = p.faces.length;
+    const faces = p.faces.map((f, k) => (p.kept[k] === false ? `(${f})` : String(f))).join(', ');
+    out += `${n > 1 ? n : ''}d${p.sides} ${faces}`;
+    if (p.keep && p.keep.n === 1 && n === 2 && p.sides === 20) word = p.keep.mode === 'high' ? 'преимущество' : 'помеха';
+  });
+  return word ? `${out} · ${word}` : out;
+}
+
+/** The visibility mark of a roll, in the words of the mockup's «Кто видит бросок»; null for «Все». */
+export function visNote(r: Pick<RollEvent, 'vis' | 'role'>): string | null {
+  if (r.vis === 'all') return null;
+  if (r.vis === 'me') return 'только себе';
+  return r.role === 'gm' ? 'скрыто от игроков' : 'только ведущему';
+}
+
+/** Whether a line by `by` in `role` is the viewer's own. */
+function own(c: LineCtx, by: string, role: 'gm' | 'player'): boolean {
+  if (role === 'gm') return c.role === 'gm';
+  return c.role === 'player' && by !== '' && nameKey(by) === nameKey(c.name);
+}
+
+/** Who wrote or rolled: «Ведущий», the player's character, else the player's name. */
+function author(c: LineCtx, by: string, role: 'gm' | 'player'): { who: string; color: string } {
+  if (role === 'gm') return { who: GM_NAME, color: GM_COLOR };
+  const ch = c.authorOf(by);
+  return ch ? { who: ch.name, color: authorColor(by, ch.color) } : { who: by, color: authorColor(by, null) };
+}
+
+function castLine(id: string, cast: JournalCast, c: LineCtx): LineView {
+  const mine = cast.by === '' ? c.role === 'gm' : own(c, cast.by, 'player');
+  const targets = cast.targets.map((t) => t.name).join(', ');
+  const notes: string[] = [];
+  const gm = cast.gm;
+  if (gm) {
+    if (gm.audience === 'gm') notes.push('игроки не видят');
+    if (gm.unseen.length > 0) notes.push(`ещё цели: ${gm.unseen.map((t) => t.name).join(', ')}`);
+    if (gm.over !== null) notes.push(`вне дальности на ${formatFeet(gm.over)}`);
+  }
+  return {
+    id,
+    kind: 'msg',
+    mine,
+    who: cast.caster.name,
+    color: authorColor(cast.caster.name, c.colorOfToken(cast.caster.token)),
+    body: {
+      type: 'cast',
+      glyph: cast.icon.glyph,
+      glyphColor: hex(cast.icon.color) ?? DEFAULT_COLOR,
+      text: targets ? `${cast.ability} → ${targets}` : cast.ability,
+      note: notes.length > 0 ? notes.join(' · ') : null,
+    },
+  };
+}
+
+/** What the tab shows of one line of this viewer's journal. */
+export function lineView(e: JournalEntry, c: LineCtx): LineView {
+  switch (e.kind) {
+    case 'round':
+      return { id: e.id, kind: 'sys', text: e.phase === 'start' ? 'Бой начался' : e.phase === 'stop' ? 'Бой окончен' : `Раунд ${e.round}` };
+    case 'service':
+      return { id: e.id, kind: 'svc', text: e.text };
+    case 'cast':
+      return castLine(e.id, e.cast, c);
+    case 'say':
+      return {
+        id: e.id,
+        kind: 'msg',
+        mine: own(c, e.by, e.role),
+        ...author(c, e.by, e.role),
+        body: { type: 'text', text: e.text, note: e.to === 'gm' ? 'только ведущему' : null },
+      };
+    case 'roll': {
+      const r = e.roll;
+      const note = visNote(r);
+      const how = rollHow(r.parts);
+      return {
+        id: e.id,
+        kind: 'msg',
+        mine: own(c, r.by, r.role),
+        // a roll for a character is signed by it (the server names it only to whom it may: a hidden NPC comes as null
+        // and reads «Ведущий»); the guess from the player's one character is for a free roll
+        ...(r.char ? { who: r.char.name, color: authorColor(r.char.name, c.colorOfChar(r.char.id)) } : author(c, r.by, r.role)),
+        body: { type: 'roll', total: r.total, label: r.label || r.formula, how: note ? `${how} · ${note}` : how,
+          ...(isCriticalHit(r) ? { critical: true as const } : {}) },
+        ...(r.char ? { named: true as const } : {}),
+      };
+    }
+  }
+}
+
+/** What `authorsOf` reads of a character. */
+export interface AuthorChar { name: string; owner: string | null; kind: 'pc' | 'npc'; look: { color: string } }
+
+/**
+ * Who signs a player's lines, from one pass over the characters this page holds: his one PC (name and look colour);
+ * none when he has several PCs or only companions, and his own name signs them.
+ */
+export function authorsOf(chars: readonly AuthorChar[]): LineCtx['authorOf'] {
+  const pcs = new Map<string, AuthorChar[]>();
+  for (const c of chars) {
+    if (c.kind !== 'pc' || c.owner === null) continue;
+    const key = nameKey(c.owner);
+    const list = pcs.get(key);
+    if (list) list.push(c);
+    else pcs.set(key, [c]);
+  }
+  const known = new Map<string, { name: string; color: string } | null>();
+  for (const [key, list] of pcs) known.set(key, list.length === 1 && list[0] ? { name: list[0].name, color: list[0].look.color } : null);
+  return (player) => known.get(nameKey(player)) ?? null;
+}
+
+export interface LineCache {
+  /**
+   * The lines of `entries`, oldest first. A line already finished under the same `authors` key is the same object as
+   * before; `ctx` is built only when some line has to be made.
+   */
+  lines(entries: readonly JournalEntry[], authors: string, ctx: () => LineCtx): LineView[];
+}
+
+/** Finished lines kept by their id while the authors stay the same; lines that left the journal are forgotten. */
+export function createLineCache(): LineCache {
+  let key: string | null = null;
+  let done = new Map<string, LineView>();
+  return {
+    lines(entries, authors, ctx) {
+      if (authors !== key) {
+        key = authors;
+        done = new Map();
+      }
+      let c: LineCtx | null = null;
+      const next = new Map<string, LineView>();
+      const out = entries.map((e) => {
+        let l = done.get(e.id);
+        if (!l) {
+          c ??= ctx();
+          l = lineView(e, c);
+        }
+        next.set(e.id, l);
+        return l;
+      });
+      done = next;
+      return out;
+    },
+  };
+}

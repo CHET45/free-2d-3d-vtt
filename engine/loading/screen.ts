@@ -1,0 +1,142 @@
+// engine/loading/screen.ts
+// The loading screen on the page: the bar and the stage from the core (core.ts), a line of small jokes that changes,
+// and a d20 the player may roll while the world loads. It polls the core on a timer, not on animation frames: a hidden
+// page gets no frames, and the screen must still go.
+
+import type { LoadingCore, LoadingStage } from './core.ts';
+import { FUN } from './jokes.ts';
+import { BOOT_CSS, BOOT_HTML, BOOT_ID } from './markup.ts';
+
+export interface LoadingScreen {
+  /** Takes the screen away now (a debug page, a fatal error); `onDone` runs once either way. */
+  close(): void;
+  closed(): boolean;
+}
+
+const STAGE: Record<Exclude<LoadingStage, 'assets'>, string> = {
+  build: 'Строим сцену',
+  table: 'Подключаемся к столу',
+  graphics: 'Готовим графику',
+  settle: 'Даём миру устояться',
+  wait: 'Ждём вас',
+  done: 'Готово',
+};
+
+const POLL_MS = 120;
+const FUN_MS = 3500;
+const FADE_MS = 750;
+
+/** The page's screen: the one from the HTML, else made here. */
+function element(): HTMLElement {
+  const found = document.getElementById(BOOT_ID);
+  if (found) return found;
+  if (!document.getElementById(`${BOOT_ID}-css`)) {
+    const style = document.createElement('style');
+    style.id = `${BOOT_ID}-css`;
+    style.textContent = BOOT_CSS;
+    document.head.appendChild(style);
+  }
+  const box = document.createElement('div');
+  box.innerHTML = BOOT_HTML;
+  const made = box.firstElementChild as HTMLElement;
+  document.body.prepend(made);
+  return made;
+}
+
+export function mountLoadingScreen(core: LoadingCore, onDone: () => void): LoadingScreen {
+  const root = element();
+  const q = <T extends Element>(sel: string) => root.querySelector<T>(sel);
+  const bar = q<HTMLElement>('.bl-bar i');
+  const status = q<HTMLElement>('.bl-status');
+  const pct = q<HTMLElement>('.bl-pct');
+  const fun = q<HTMLElement>('.bl-fun');
+  const rollLine = q<HTMLElement>('.bl-roll');
+  const die = q<HTMLButtonElement>('.bl-die');
+  const num = q<SVGTextElement>('.bl-num');
+
+  // the jokes in a shuffled order, none twice in a row
+  const order = FUN.map((t) => ({ t, k: Math.random() })).sort((a, b) => a.k - b.k).map((x) => x.t);
+  let funAt = 0;
+  const nextFun = () => {
+    if (!fun) return;
+    fun.textContent = order[funAt++ % order.length];
+    fun.classList.remove('bl-new');
+    void fun.offsetWidth;
+    fun.classList.add('bl-new');
+  };
+  nextFun();
+
+  let best = 0;
+  let rolling = false;
+  const roll = () => {
+    if (rolling || !die || !num) return;
+    rolling = true;
+    die.classList.remove('bl-crit', 'bl-fail');
+    die.classList.remove('bl-rolling');
+    void die.offsetWidth;
+    die.classList.add('bl-rolling');
+    const n = 1 + Math.floor(Math.random() * 20);
+    // the faces flicker while it spins, then the result stays
+    let flick = 0;
+    const flicker = window.setInterval(() => {
+      num.textContent = String(1 + Math.floor(Math.random() * 20));
+      if (++flick >= 6) window.clearInterval(flicker);
+    }, 110);
+    window.setTimeout(() => {
+      window.clearInterval(flicker);
+      num.textContent = String(n);
+      rolling = false;
+      best = Math.max(best, n);
+      die.classList.toggle('bl-crit', n === 20);
+      die.classList.toggle('bl-fail', n === 1);
+      if (!rollLine) return;
+      rollLine.classList.toggle('bl-hot', n === 20);
+      rollLine.classList.toggle('bl-cold', n === 1);
+      rollLine.textContent =
+        n === 20 ? 'Двадцатка! Сегодня кубики на вашей стороне'
+        : n === 1 ? 'Единица. Мир обиделся, но всё равно загрузится'
+        : n >= 15 ? `Выпало ${n}. Хороший знак`
+        : n <= 5 ? `Выпало ${n}. Бывает`
+        : `Выпало ${n}`;
+      if (best > n) rollLine.textContent += ` · лучший бросок ${best}`;
+    }, 800);
+  };
+  die?.addEventListener('click', roll);
+
+  let done = false;
+  let poll = 0;
+  let funTimer = 0;
+  const close = () => {
+    if (done) return;
+    done = true;
+    window.clearInterval(poll);
+    window.clearInterval(funTimer);
+    if (bar) bar.style.transform = 'scaleX(1)';
+    if (pct) pct.textContent = '100 %';
+    if (status) status.textContent = STAGE.done;
+    root.classList.add('bl-out');
+    window.setTimeout(() => root.remove(), FADE_MS);
+    onDone();
+  };
+
+  const paint = () => {
+    const s = core.state();
+    if (bar) bar.style.transform = `scaleX(${Math.max(0.02, s.progress).toFixed(3)})`;
+    if (pct) pct.textContent = `${Math.round(s.progress * 100)} %`;
+    if (status) {
+      status.textContent =
+        s.stage === 'assets' ? `Загружаем модели и картинки · ${s.loaded} из ${s.total}` : STAGE[s.stage];
+    }
+    if (s.done) close();
+  };
+  poll = window.setInterval(paint, POLL_MS);
+  funTimer = window.setInterval(nextFun, FUN_MS);
+  paint();
+
+  return { close, closed: () => done };
+}
+
+/** Takes the screen off the page without its core (a fatal error before the scene). */
+export function dropLoadingScreen(): void {
+  document.getElementById(BOOT_ID)?.remove();
+}

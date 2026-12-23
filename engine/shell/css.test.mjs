@@ -1,0 +1,102 @@
+// engine/shell/css.test.mjs
+// The fake DOM has no hit testing and reads no CSS: these tests guard the rules in the style sheets themselves, and
+// the browser (window.__shell.hits() under ?debug) proves them.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+
+const engine = fileURLToPath(new URL('..', import.meta.url));
+const read = (file) => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const shell = read(join(engine, 'shell', 'shell.css'));
+
+/** Every rule of a sheet as [selectors, body]; rules inside @media come out as rules of their own. */
+function rules(css) {
+  const out = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const head = m[1].trim();
+    if (head.startsWith('@')) continue;
+    out.push([head.split(',').map((s) => s.trim()), m[2]]);
+  }
+  return out;
+}
+const sheets = readdirSync(engine, { recursive: true })
+  .filter((f) => f.endsWith('.css'))
+  .map((f) => ({ file: f, rules: rules(read(join(engine, f))) }));
+
+const REGIONS = ['sh-top', 'sh-strip', 'sh-party', 'sh-above'];
+/** What the pages put straight into the regions (ui.ts, net/player.ts, net/ui.ts, gm/net.ts, table.ts, turns.ts, card.ts,
+ *  hud-buttons.ts, hotbar.ts). Kept by hand: a class newly mounted straight into a region belongs here. */
+const DIRECT = ['sh-scene', 'gm-players', 'net-status', 'net-notices', 'net-toasts', 'obj-card-host', 'sh-menu-host', 'turn-bar-host', 'party', 'aim-host'];
+
+test('every direct child of the four regions takes clicks, and sh-pass opts one out', () => {
+  assert.ok(shell.includes('.hud > .sh-top > *, .hud > .sh-strip > *, .hud > .sh-party > *, .hud > .sh-above > * { pointer-events: auto; }'));
+  assert.ok(shell.includes('.hud > .sh-top > .sh-pass, .hud > .sh-strip > .sh-pass, .hud > .sh-party > .sh-pass, .hud > .sh-above > .sh-pass { pointer-events: none; }'));
+  // the regions themselves pass the presses in their gaps to the scene
+  assert.ok(shell.includes('.hud > .sh-top, .hud > .sh-strip, .hud > .sh-party, .hud > .sh-above { pointer-events: none; }'));
+});
+
+test('no rule but sh-pass makes a direct child of a region pass clicks through', () => {
+  const bad = [];
+  for (const { file, rules: list } of sheets) {
+    for (const [selectors, body] of list) {
+      if (!/pointer-events\s*:\s*none/.test(body)) continue;
+      for (const sel of selectors) {
+        const last = sel.split(/\s*[\s>+~]\s*/).at(-1);
+        if (last.includes('.sh-pass')) continue;
+        const child = new RegExp(`\\.(${REGIONS.join('|')})\\s*>\\s*[^\\s>+~]+$`).test(sel);
+        const known = DIRECT.some((c) => new RegExp(`\\.${c}(?![\\w-])`).test(last));
+        if (child || known) bad.push(`${file}: ${sel}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('the controls that opted in by hand do not any more', () => {
+  const body = (css, sel) => rules(css).filter(([s]) => s.includes(sel)).map(([, b]) => b).join('');
+  assert.doesNotMatch(body(shell, '.sh-scene'), /pointer-events/);
+  assert.doesNotMatch(body(read(join(engine, 'net', 'session.css')), '.net-status'), /pointer-events/);
+});
+
+test('the z-order is the mockup\'s', () => {
+  const z = (sel) => {
+    const found = rules(shell).find(([s, b]) => /z-index/.test(b) && s.some((x) => x === sel || x.endsWith(`> ${sel}`)));
+    assert.ok(found, sel);
+    return Number(found[1].match(/z-index:\s*(\d+)/)?.[1]);
+  };
+  assert.deepEqual(
+    { above: z('.sh-above'), pops: z('.sh-pops'), float: z('.sh-float'), dock: z('.sh-dock'), hud: z('.sh-hud'), top: z('.sh-top'), strip: z('.sh-strip'), party: z('.sh-party') },
+    { above: 40, pops: 30, float: 25, dock: 20, hud: 10, top: 6, strip: 5, party: 4 },
+  );
+});
+
+test('the mockup\'s tokens are defined on the HUD with its values', () => {
+  const hud = rules(shell).filter(([s]) => s.length === 1 && s[0] === '.hud').map(([, b]) => b).join('');
+  const want = {
+    '--bg': 'rgba(17,19,24,.9)', '--bg2': 'rgba(255,255,255,.06)', '--bg3': 'rgba(255,255,255,.12)', '--line': 'rgba(255,255,255,.13)',
+    '--tx': '#ece9e2', '--mut': '#a5a29a', '--acc': '#e0654f', '--ce': '#7fa8ff', '--ok': '#62c48d', '--warn': '#e6b45a',
+  };
+  for (const [name, value] of Object.entries(want)) {
+    const m = hud.match(new RegExp(`${name}:\\s*([^;]+);`));
+    assert.equal(m?.[1].replace(/\s+/g, ''), value, name);
+  }
+});
+
+test('the shared classes carry the mockup\'s values', () => {
+  const body = (sel) => rules(shell).filter(([s]) => s.includes(sel)).map(([, b]) => b).join('').replace(/\s+/g, ' ');
+  assert.match(body('.sh-glass'), /background: var\(--bg\); border: 1px solid var\(--line\); border-radius: 10px; backdrop-filter: blur\(8px\)/);
+  assert.match(body('.sh-btn.pri'), /background: var\(--acc\); border-color: transparent; color: #fff/);
+  assert.match(body('.sh-seg button[aria-pressed="true"]'), /background: var\(--bg3\); color: var\(--tx\)/);
+  assert.match(body('.sh-icon'), /width: 1\.3em; height: 1\.3em; fill: none; stroke: currentColor; stroke-width: 1\.7/);
+});
+
+test('the dock lies 10 px from the top, the right and the bottom, and its tabs and edge look as the mockup\'s', () => {
+  const body = (sel) => rules(shell).filter(([s]) => s.includes(sel)).map(([, b]) => b).join('').replace(/\s+/g, ' ');
+  assert.match(body('.sh-dock'), /right: 10px; top: 10px; bottom: 10px;/);
+  assert.match(body('.sh-tab'), /color: var\(--mut\)/);
+  assert.match(body('.sh-tab[aria-selected="true"]'), /background: var\(--bg3\); color: var\(--tx\)/);
+  assert.match(body('.sh-rz.sh-rz-fixed'), /cursor: default/);
+  assert.match(body('.sh-rz.sh-rz-fixed:hover'), /background: none/);
+});

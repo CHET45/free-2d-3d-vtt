@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "bad-shape",
+  "group": "Склад",
+  "name": "Кривая плита",
+  "note": "",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "prism",
+      "axis": "y",
+      "outline": [[0,0],[1,1],[1,0],[0,1]],
+      "h": 0.2,
+      "color": "#777777"
+    }
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": true,
+  "walk": true,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

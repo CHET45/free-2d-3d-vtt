@@ -1,0 +1,1097 @@
+// Every change a request can make to the table, as a synchronous step over the world: no sockets, no files.
+// Each answers with the data of its ack and what it touched, or with the refusal its ack carries. A refusal
+// changes nothing: every check comes before the first write.
+
+import { abilityTag, effectiveStatus } from '../shared/approval.ts';
+import { syncAssigned } from '../shared/bar.ts';
+import { isPlainObject } from '../shared/checkers.ts';
+import { baseRadius, lookHeight, normalizeLook } from '../shared/figure.ts';
+import { PERMISSIVE_HOOKS } from '../shared/hooks.ts';
+import type { CastToken, SchemaHooks } from '../shared/hooks.ts';
+import { freeId, isId, nameKey, newId, slugify, textTag } from '../shared/ids.ts';
+import type { Issue, IssueCode } from '../shared/issue.ts';
+import { LIMITS } from '../shared/limits.ts';
+import { deepEqual } from '../shared/merge.ts';
+import { blankAbility, defaultCharacter } from '../shared/model.ts';
+import type {
+  Ability, AssetId, CampaignSettings, Character, Counter, Id, Look, Remark, Token, TokenAct, TokenState, TurnState, Vec3, Vitals,
+} from '../shared/model.ts';
+import { copyStates, copyTarget } from '../shared/rig.ts';
+import {
+  mayAddToken, mayCast, mayClaim, mayCreateChar, mayDeleteChar, mayDropEffect, mayEditTurn, mayMoveToken, mayPatchChar, mayPatchToken,
+  mayRelease, mayRemoveToken,
+} from '../shared/permissions.ts';
+import type { Switches } from '../shared/permissions.ts';
+import type {
+  AbilitySaveReq, CastEvent, CastRequest, CharCreateReq, CharPatchReq, CharSet, CounterOp, ErrCode, Notice, PathReq, RemarkOp, Requests,
+  SaveOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
+} from '../shared/protocol.ts';
+import { backRound, nextRound } from '../shared/turn.ts';
+import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns } from '../shared/path.ts';
+import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
+import { dropPrivate, fitAuthors, rekeyAuthors } from '../shared/sheet.ts';
+import { withCondition } from '../shared/conditions.ts';
+import { modifier } from '../shared/sheet-calc.ts';
+import { ceStat, stampEnergy } from '../shared/cursed-energy.ts';
+import { settleDeathSaves } from '../shared/rest.ts';
+import { applySheetOps, sheetOpsRefusal } from '../shared/sheet-ops.ts';
+import type { SheetWho } from '../shared/sheet-ops.ts';
+import { printCharacter } from '../shared/stable-json.ts';
+import { maskActive } from '../shared/mask.ts';
+import { createReaders, parseAbilityFile } from '../shared/validate.ts';
+import type { Readers } from '../shared/validate.ts';
+import { ANY_PLAYER, charLevel, charSeen, objectFogged, owns, tokenFlagged, tokenHidden } from '../shared/view.ts';
+import type { Actor, TokenWorld } from '../shared/view.ts';
+import type { FrameSource } from '../shared/sight/occluders.ts';
+import type { LiveCast } from './casts.ts';
+import { tickCharConditions } from './conditions.ts';
+import { leaveEffects, tickEffects, withoutEffect } from './effects.ts';
+import { leaveZone, settleCarried, tickZones } from './object-ops.ts';
+import { castThing } from './object-ops.ts';
+import { applyDoes, planSpend } from './does.ts';
+import { applyBlockOp } from '../shared/fx/blocks.ts';
+import { checkAim, scaledTarget } from '../shared/fx/cast.ts';
+import type { AimData } from '../shared/protocol.ts';
+import type { World } from './world.ts';
+
+/**
+ * What an op changed, for the fanout. `access`: which abilities a player may know can have changed.
+ * `turn` and the members of the objects are optional so that every literal written before them still compiles.
+ * `env`: the switch or the journal's head changed. `notices`: what the game master is told.
+ */
+export interface Touched {
+  chars: Set<Id>; tokens: Set<Id>; abilities: Set<Id>; access: boolean; campaign: boolean; settings: boolean; turn?: boolean;
+  objects?: Set<Id>; env?: boolean; notices?: Notice[];
+  /**
+   * Figurines the server itself put elsewhere (the passengers of a move, what settles on a carrier, an undo): a place
+   * is no change of a token's view (`revBook`), so the fanout sends each as a move to every screen that holds it.
+   */
+  moved?: Set<Id>;
+}
+
+export type OpResult<T> =
+  | { ok: true; data: T; touched: Touched }
+  | { ok: false; code: ErrCode; msg?: string; issues?: Issue[]; current?: string };
+
+/**
+ * `frames`: the frames of the scene's pieces from the sight geometry, which carrying composes with; absent or null
+ * while the server holds none, and then a piece can be neither carried nor carry (shared/objects/carry.ts).
+ */
+export interface OpEnv { now(): number; newId(): Id; random(): number; hooks: SchemaHooks; frames?: () => FrameSource | null }
+
+type Fail = Extract<OpResult<never>, { ok: false }>;
+
+const UTF8 = new TextEncoder();
+
+export function emptyTouched(): Touched {
+  return { chars: new Set(), tokens: new Set(), abilities: new Set(), access: false, campaign: false, settings: false };
+}
+
+function touching(o: { chars?: Iterable<Id>; tokens?: Iterable<Id>; abilities?: Iterable<Id>; access?: boolean; campaign?: boolean }): Touched {
+  return {
+    chars: new Set(o.chars ?? []), tokens: new Set(o.tokens ?? []), abilities: new Set(o.abilities ?? []),
+    access: o.access ?? false, campaign: o.campaign ?? false, settings: false,
+  };
+}
+
+const fail = (code: ErrCode): Fail => ({ ok: false, code });
+const done = <T>(data: T, touched: Touched): OpResult<T> => ({ ok: true, data, touched });
+const issue = (path: string, code: IssueCode, msg: string): Issue => ({ path, code, msg, level: 'error' });
+
+function badInput(issues: Issue[]): Fail {
+  const errors = [...issues.filter((i) => i.level === 'error'), ...issues.filter((i) => i.level !== 'error')];
+  const out: Fail = { ok: false, code: 'bad-input', issues: errors.slice(0, LIMITS.issuesPerFile) };
+  if (errors.length > 0) out.msg = errors[0].msg;
+  return out;
+}
+
+const switchesOf = (w: World): Switches => ({ settings: w.settings, policy: w.campaign.policy });
+
+/** Player characters a name holds, by claim or by creation: what policy.maxOwned counts. */
+function ownedBy(w: World, a: Actor): number {
+  let n = 0;
+  for (const c of w.chars()) if (c.kind === 'pc' && owns(a, c)) n++;
+  return n;
+}
+
+/**
+ * Characters a player made during this run, by the name key that made them. A character made and let go counts
+ * against that name until somebody else takes it; memory only, so a restart forgets it.
+ */
+const madeBy = new WeakMap<World, Map<Id, string>>();
+const madeIn = (w: World): Map<Id, string> => {
+  let m = madeBy.get(w);
+  if (!m) madeBy.set(w, (m = new Map()));
+  return m;
+};
+
+/** Characters this name made and let go, which nobody has taken since. */
+function releasedBy(w: World, key: string): number {
+  let n = 0;
+  for (const [id, by] of madeIn(w)) if (by === key && w.char(id)?.owner === null) n++;
+  return n;
+}
+
+/** A character the actor cannot see does not exist for them. */
+function seesChar(w: World, a: Actor, c: Character): boolean {
+  return charLevel(a, c, a.role === 'gm' || charSeen(w, a, c.id)) !== null;
+}
+
+function findToken(w: World, a: Actor, id: Id): { t: Token; c: Character } | null {
+  const t = w.token(id);
+  const c = t ? w.char(t.char) : undefined;
+  return t && c && !tokenHidden(w, a, t) ? { t, c } : null;
+}
+
+// ── The round of the table, as the operations see it ────────────────────────
+
+/** Transitions answer the same object when nothing changed, so identity decides whether anything is stored. */
+function storeTurn(w: World, next: TurnState | null, touched: Touched): void {
+  if (next === w.turn) return;
+  w.setTurn(next);
+  touched.turn = true;
+}
+
+/** For a caller without an environment of its own: a journal step it makes is stamped 0. */
+const UNSTAMPED: OpEnv = { now: () => 0, newId, random: () => 0, hooks: PERMISSIVE_HOOKS };
+
+/** The known members only: a template's figurine starts from its sheet, without what the sheet file adds. */
+function copyVitals(v: Vitals): Vitals {
+  return { hp: v.hp, hpMax: v.hpMax, hpTemp: v.hpTemp, counters: v.counters.map((c) => ({ id: c.id, name: c.name, cur: c.cur, max: c.max, reset: c.reset, pinned: c.pinned, ...(c.resource === undefined ? {} : { resource: c.resource }) })) };
+}
+
+function setVitals(v: Vitals, set: VitalsSet | undefined): Vitals {
+  const next = { ...v };
+  if (set?.hp !== undefined) next.hp = set.hp;
+  if (set?.hpMax !== undefined) next.hpMax = set.hpMax;
+  if (set?.hpTemp !== undefined) next.hpTemp = set.hpTemp;
+  return next;
+}
+
+/** A unique character's figurines share its sheet; a template's figurines each keep their own. */
+function fixVitals(w: World, c: Character): Id[] {
+  const fixed: Id[] = [];
+  for (const t of [...w.tokensOf(c.id)]) {
+    if (c.unique && t.vitals !== null) w.putToken({ ...t, vitals: null });
+    else if (!c.unique && t.vitals === null) w.putToken({ ...t, vitals: copyVitals(c.vitals) });
+    else continue;
+    fixed.push(t.id);
+  }
+  return fixed;
+}
+
+/** A hook that throws, or answers null without saying why, has failed with an issue of its own. */
+function callHook<T>(run: () => T | null, path: string, issues: Issue[]): T | null {
+  let value: T | null = null;
+  let thrown = false;
+  try {
+    value = run();
+  } catch {
+    thrown = true;
+  }
+  const said = issues.some((i) => i.level === 'error');
+  if (!thrown && !said && value !== null && value !== undefined) return value;
+  if (thrown || !said) issues.push(issue(path, 'hook', 'внутренняя ошибка проверки'));
+  return null;
+}
+
+function defaultLook(hooks: SchemaHooks): Look {
+  const out: Issue[] = [];
+  return callHook(() => hooks.look({}, '/look', out), '/look', out) ?? normalizeLook({});
+}
+
+// ── Characters ───────────────────────────────────────────────────────────────
+
+function applyCounters(list: Counter[], ops: CounterOp[], env: OpEnv, path: string): { ok: true; list: Counter[] } | Fail {
+  // the counter of cursed energy keeps its pool when this request renames it
+  let out = stampEnergy(list).map((c) => ({ ...c }));
+  for (let i = 0; i < ops.length; i++) {
+    const op = ops[i];
+    if (op.op === 'add') {
+      if (out.length >= LIMITS.counters) return fail('limit');
+      let id = env.newId();
+      while (out.some((c) => c.id === id)) id = env.newId();
+      // a new counter is on the panel, as every counter was before version 2, and resets only by hand
+      out.push({ id, name: op.name, cur: op.cur, max: op.max, reset: 'none', pinned: true });
+    } else if (op.op === 'set') {
+      const at = out.findIndex((c) => c.id === op.id);
+      if (at < 0) return fail('not-found');
+      const c = { ...out[at] };
+      if (op.cur !== undefined) c.cur = op.cur;
+      if (op.max !== undefined) c.max = op.max;
+      if (op.name !== undefined) c.name = op.name;
+      out[at] = c;
+    } else if (op.op === 'remove') {
+      // a remove sent again after a lost answer finds nothing to do
+      out = out.filter((c) => c.id !== op.id);
+    } else {
+      const ids = out.map((c) => c.id);
+      const same = op.ids.length === ids.length && new Set(op.ids).size === ids.length && op.ids.every((id) => ids.includes(id));
+      if (!same) return badInput([issue(`${path}/${i}/ids`, 'invariant', 'новый порядок должен перечислять те же счётчики')]);
+      out = op.ids.map((id) => out.find((c) => c.id === id)!);
+    }
+  }
+  return { ok: true, list: out };
+}
+
+const keyOf = (owner: string | null) => (owner === null ? '' : nameKey(owner));
+
+/**
+ * The character a patch makes. Text edits are compare-and-set: a base that does not match is a conflict and
+ * changes nothing. A reference that the patch changes must name a known file of its kind.
+ */
+function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string, who: SheetWho = null): { ok: true; next: Character; access: boolean } | Fail {
+  if (p.notes && p.notes.base !== textTag(c.notes)) return { ok: false, code: 'conflict', current: c.notes };
+  if (p.gmNotes && p.gmNotes.base !== textTag(c.gmNotes)) return { ok: false, code: 'conflict', current: c.gmNotes };
+  const issues: Issue[] = [];
+  const known = (id: AssetId | null | undefined, was: AssetId | null, kind: 'image' | 'model', where: string) => {
+    if (id === undefined || id === null || id === was || w.asset(id)?.kind === kind) return;
+    issues.push(issue(where, 'ref', kind === 'image' ? 'такой картинки нет среди файлов кампании' : 'такой модели нет среди файлов кампании'));
+  };
+  known(p.portrait, c.portrait, 'image', `${path}/portrait`);
+  if (p.look) {
+    known(p.look.image, c.look.image, 'image', `${path}/look/image`);
+    known(p.look.model, c.look.model, 'model', `${path}/look/model`);
+  }
+  p.abilities?.forEach((id, i) => {
+    if (!c.abilities.includes(id) && !w.ability(id)) issues.push(issue(`${path}/abilities/${i}`, 'ref', 'способности с таким id нет'));
+  });
+  if ((p.kind ?? c.kind) === 'pc' && p.unique === false) {
+    issues.push(issue(`${path}/unique`, 'invariant', 'персонаж игрока всегда уникален: unique должно быть true'));
+  }
+  if (issues.length > 0) return badInput(issues);
+
+  let vitals = p.vitals ? setVitals(c.vitals, p.vitals) : c.vitals;
+  if (p.counters) {
+    const r = applyCounters(vitals.counters, p.counters, env, `${path}/counters`);
+    if (!r.ok) return r;
+    vitals = { ...vitals, counters: r.list };
+  }
+  let next: Character = { ...c, vitals };
+  if (p.name !== undefined) next.name = p.name;
+  if (p.subtitle !== undefined) next.subtitle = p.subtitle;
+  if (p.portrait !== undefined) next.portrait = p.portrait;
+  if (p.look !== undefined) next.look = p.look;
+  if (p.stats !== undefined) next.stats = [...p.stats];
+  // the number typed into Защита of the version 1 sheet is a manual replacement (as the migration made the old one)
+  if (p.defense !== undefined) next.overrides = { ...next.overrides, defense: p.defense };
+  if (p.speed !== undefined) next.speed = p.speed;
+  if (p.notes !== undefined) next.notes = p.notes.text;
+  if (p.gmNotes !== undefined) next.gmNotes = p.gmNotes.text;
+  if (p.abilities !== undefined) {
+    next.abilities = [...p.abilities];
+    // a technique the GM gives comes onto the panel, one he takes away leaves it (a reorder changes neither); one only
+    // the GM casts never goes onto the panel the player shares, and one found there leaves it
+    const panel = next.abilities.filter((id) => w.ability(id)?.castBy !== 'gm');
+    next.bar = syncAssigned(c.bar, c.abilities, panel);
+  }
+  if (p.owner !== undefined) next.owner = p.owner;
+  if (p.kind !== undefined) next.kind = p.kind;
+  if (p.unique !== undefined) next.unique = p.unique;
+  if (next.kind === 'pc') next.unique = true;
+  if (p.ops) {
+    const r = applySheetOps(next, p.ops, who, { newId: env.newId, now: env.now }, `${path}/ops`);
+    if (!r.ok) return r.code === 'bad-input' ? badInput([issue(r.path, 'invariant', r.msg)]) : { ok: false, code: r.code, msg: r.msg };
+    next = r.next;
+  }
+  // death saves exist at 0 hit points and below: a heal clears them (spec «Лист»)
+  next = settleDeathSaves(next);
+  // a sheet that would not fit its file could never be read back
+  if (UTF8.encode(printCharacter(next)).length > LIMITS.fileBytes.characters) {
+    return { ok: false, code: 'limit', msg: `лист не помещается в файл: больше ${LIMITS.fileBytes.characters} байт` };
+  }
+  const access = keyOf(c.owner) !== keyOf(next.owner) || !deepEqual(c.abilities, next.abilities) || c.kind !== next.kind;
+  return { ok: true, next, access };
+}
+
+/** The name's slug with a random tail of six, whatever else is taken; a name without letters gets a random id. */
+function playerId(slug: string, taken: (id: Id) => boolean, env: OpEnv): Id {
+  for (let round = 0; slug && round < 8; round++) {
+    const id = `${slug}-${env.newId().slice(-6)}`;
+    if (isId(id) && !taken(id)) return id;
+  }
+  let id = env.newId();
+  while (taken(id)) id = env.newId();
+  return id;
+}
+
+export function charCreate(w: World, a: Actor, req: CharCreateReq, env: OpEnv): OpResult<{ id: Id }> {
+  const v = mayCreateChar(a, req, switchesOf(w), ownedBy(w, a));
+  if (!v.ok) return fail(v.code);
+  const count = [...w.chars()].length;
+  if (count >= LIMITS.characters) return fail('limit');
+  if (a.role === 'player' && (count >= LIMITS.playerCharacters || releasedBy(w, a.key) >= LIMITS.releasedPerName)) return fail('limit');
+  const taken = (id: Id) => w.char(id) !== undefined || w.reserved('characters', id);
+  const fresh = () => {
+    let id = env.newId();
+    while (taken(id)) id = env.newId();
+    return id;
+  };
+  // A player's id must not depend on what else exists: a "-2" would tell that a hidden character or a broken
+  // file holds that name. The GM keeps the readable slugs.
+  const id = a.role === 'player' ? playerId(slugify(req.name), taken, env) : freeId(slugify(req.name), taken, fresh);
+  let base: Character;
+  if (req.from !== undefined) {
+    const from = w.char(req.from);
+    if (!from) return fail('not-found');
+    // what is private on the original stays its author's: a copy keeps none of it (only the GM copies, and he writes none)
+    base = { ...dropPrivate(structuredClone(from), null), id, kind: req.kind, name: req.name, owner: null, unique: req.kind === 'pc' || from.unique };
+  } else {
+    base = defaultCharacter(id, req.kind, req.name, a.role === 'player' ? a.name : null, defaultLook(env.hooks));
+  }
+  const made = req.init ? applyPatch(w, base, req.init, env, '/init') : { ok: true as const, next: base };
+  if (!made.ok) return made;
+  w.putChar(made.next);
+  if (a.role === 'player') madeIn(w).set(id, a.key);
+  return done({ id }, touching({ chars: [id], access: true }));
+}
+
+export function charPatch(w: World, a: Actor, req: CharPatchReq, env: OpEnv): OpResult<{ rev: number }> {
+  const c = w.char(req.id);
+  if (!c || !seesChar(w, a, c)) return fail('not-found');
+  const v = mayPatchChar(a, c, req.set, switchesOf(w));
+  if (!v.ok) return fail(v.code);
+  // mayPatchChar let only the GM and the owner through
+  const who: SheetWho = a.role === 'player' ? a.key : null;
+  const refused = req.set.ops ? sheetOpsRefusal(who, req.set.ops, w.settings.lockSheets) : null;
+  if (refused !== null) return fail(refused);
+  const r = applyPatch(w, c, req.set, env, '/set', who);
+  if (!r.ok) return r;
+  const touched = touching({ chars: [c.id], access: r.access });
+  if (!deepEqual(r.next, c)) {
+    w.putChar(r.next);
+    // handed to somebody else: no longer the maker's leftover
+    if (keyOf(r.next.owner) !== keyOf(c.owner) && r.next.owner !== null) madeIn(w).delete(c.id);
+    if (r.next.unique !== c.unique) for (const t of fixVitals(w, r.next)) touched.tokens.add(t);
+  }
+  // an owner given or taken changes who counts as a player in the fight
+  return done({ rev: w.rev('char', c.id, 'gm') }, touched);
+}
+
+export function charClaim(w: World, a: Actor, id: Id): OpResult<{}> {
+  const c = w.char(id);
+  if (!c) return fail('not-found');
+  const v = mayClaim(a, c, switchesOf(w), ownedBy(w, a));
+  if (!v.ok) return fail(v.code);
+  if (a.role !== 'player' || owns(a, c)) return done({}, touching({}));
+  w.putChar({ ...c, owner: a.name });
+  if (madeIn(w).get(id) !== a.key) madeIn(w).delete(id);
+  return done({}, touching({ chars: [id], access: true }));
+}
+
+export function charRelease(w: World, a: Actor, id: Id, _env: OpEnv = UNSTAMPED): OpResult<{}> {
+  const c = w.char(id);
+  if (!c || !seesChar(w, a, c)) return fail('not-found');
+  const v = mayRelease(a, c);
+  if (!v.ok) return fail(v.code);
+  if (c.owner === null) return done({}, touching({}));
+  w.putChar({ ...c, owner: null });
+  return done({}, touching({ chars: [id], access: true }));
+}
+
+export function charDelete(w: World, a: Actor, id: Id, _env: OpEnv = UNSTAMPED): OpResult<{}> {
+  const v = mayDeleteChar(a);
+  if (!v.ok) return fail(v.code);
+  const c = w.char(id);
+  if (!c) return fail('not-found');
+  const tokens = [...w.tokensOf(id)].map((t) => t.id);
+  for (const t of tokens) w.dropToken(t);
+  w.dropChar(id);
+  return done({}, touching({ chars: [id], tokens, access: true }));
+}
+
+/**
+ * Moves every character owned by `fromKey` to the display name `to`, and the permission to act out of turn with them
+ * (R2 keys it by name), unless the new name owns characters already.
+ */
+export function renameOwner(w: World, fromKey: string, to: string): OpResult<{ carried: number }> {
+  const toKey = nameKey(to);
+  const chars = [...w.chars()];
+  if (fromKey === '' || chars.some((c) => keyOf(c.owner) === toKey)) return done({ carried: 0 }, touching({}));
+  const theirs = chars.filter((c) => keyOf(c.owner) === fromKey);
+  for (const c of theirs) w.putChar({ ...c, owner: to });
+  const made = madeIn(w);
+  for (const c of theirs) if (made.get(c.id) === fromKey) made.set(c.id, toKey);
+  const touched = touching({ chars: theirs.map((c) => c.id), access: theirs.length > 0 });
+  // what the player wrote private follows the name, on every sheet: one they own, and one they owned before
+  for (const id of chars.map((c) => c.id)) {
+    const moved = rekeyAuthors(w.char(id)!, fromKey, toKey);
+    if (moved === null) continue;
+    // one name takes another's place, or two become one: never more authors than before; held to the limit all the same
+    const inventory = fitAuthors(moved.records.inventory, [toKey, keyOf(moved.owner)]);
+    if (inventory === null) continue;
+    w.putChar({ ...moved, records: { ...moved.records, inventory } });
+    touched.chars.add(id);
+  }
+  return done({ carried: theirs.length }, touched);
+}
+
+// ── Figurines ────────────────────────────────────────────────────────────────
+
+/** A label that keeps its number when the name is too long for it. */
+function numbered(name: string, n: number): string {
+  const tail = ` ${n}`;
+  let head = name;
+  if (head.length + tail.length > LIMITS.label) {
+    head = head.slice(0, LIMITS.label - tail.length);
+    const last = head.charCodeAt(head.length - 1);
+    // the cut went through a pair: half of it is a character nobody can draw
+    if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1);
+  }
+  return head.trimEnd() + tail;
+}
+
+/** A template's figurines are numbered after the highest number among its labels in the scene. */
+function labelsFor(w: World, c: Character, count: number, label: string | null | undefined): Array<string | null> {
+  if (label !== undefined) return Array.from({ length: count }, () => label);
+  if (c.unique) return Array.from({ length: count }, () => null);
+  let top = 0;
+  for (const t of w.tokensOf(c.id)) {
+    const m = /(\d+)$/.exec(t.label ?? '');
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  return Array.from({ length: count }, (_, i) => numbered(c.name, top + i + 1));
+}
+
+/** The token standing on the surface `up`, in the stored form: no member on a floor. */
+function standing(t: Token, up: Vec3 | undefined): Token {
+  const { up: _was, ...rest } = t;
+  return up === undefined ? rest : { ...rest, up: [up[0], up[1], up[2]] };
+}
+
+/** The token without the way of its last move: any other change of its place ends what a page plays. */
+function pathless(t: Token): Token {
+  const { path: _was, ...rest } = t;
+  return rest;
+}
+
+/** A wall a body climbs faces sideways or up; a normal that looks down more than a floor looks up is a ceiling. */
+const facesDown = (up: Vec3): boolean => up[1] < -FLOOR_Y;
+
+/**
+ * Walls and ceilings are the GM's: a player's figurine goes only where it can stand as on a floor. A path of a player
+ * takes only the ways a body takes on foot (PLAYER_PATH_KINDS) and ends on a floor; a run, a leap or a drop lies on a
+ * floor, a climb or a ladder never faces down: the kind is a word the page chooses, the normal is what the figurine
+ * hangs on. Ceilings, swings and the ends off a floor stay the GM's until the scene's network decides per scene.
+ * With a path the request's `up` says nothing.
+ */
+function surfaceRefused(a: Actor, up: Vec3 | undefined, path: PathReq | undefined): boolean {
+  if (a.role === 'gm') return false;
+  if (path === undefined) return up !== undefined && !onFloor(up);
+  const astray = (s: PathReq['segs'][number]) => {
+    if (!PLAYER_PATH_KINDS.has(s.kind)) return true;
+    return s.kind === 'climb' || s.kind === 'ladder' ? facesDown(s.up) : !onFloor(s.up);
+  };
+  return path.segs.some(astray) || !onFloor(pathEnd(path.segs).up);
+}
+
+/** What a token keeps of a requested normal: nothing on a floor, a slope included, so that no figurine leans on one; a wall or a ceiling as it is. */
+const keptUp = (up: Vec3 | undefined): Vec3 | undefined => (onFloor(up) ? undefined : storedUp(up));
+
+/** @param open false: there is no spot on the map for a player's new figurine */
+export function tokenAdd(w: World, a: Actor, req: TokenAddReq, env: OpEnv, open = true): OpResult<{ ids: Id[] }> {
+  const c = w.char(req.char);
+  if (!c || !seesChar(w, a, c)) return fail('not-found');
+  if (a.role === 'player' && c.unique && owns(a, c)) {
+    // the owner already sees their figurine: the page selects it instead of adding a second one
+    const seen = [...w.tokensOf(c.id)].find((t) => !tokenHidden(w, a, t));
+    if (seen) return done({ ids: [seen.id] }, touching({}));
+  }
+  const visible = [...w.tokensOf(c.id)].filter((t) => !tokenHidden(w, a, t)).length;
+  const v = mayAddToken(a, c, { count: req.at.length, hidden: req.hidden === true, label: req.label !== undefined }, visible);
+  if (!v.ok) return fail(v.code);
+  if (!open) return fail('entry');
+  if (surfaceRefused(a, req.up, undefined)) return fail('forbidden');
+  const up = keptUp(req.up);
+  const total = [...w.tokens()].length + req.at.length;
+  if (total > LIMITS.tokens || (a.role === 'player' && total > LIMITS.playerTokens)) return fail('limit');
+  const labels = labelsFor(w, c, req.at.length, req.label);
+  const ids: Id[] = [];
+  req.at.forEach((p, i) => {
+    let id = env.newId();
+    while (w.token(id) || ids.includes(id)) id = env.newId();
+    w.putToken({
+      id, char: c.id, p: [p[0], p[1], p[2]], ry: req.ry ?? 0, ...(up ? { up: [up[0], up[1], up[2]] as Vec3 } : {}),
+      hidden: req.hidden ?? false, label: labels[i], vitals: c.unique ? null : copyVitals(c.vitals),
+    });
+    ids.push(id);
+  });
+  return done({ ids }, touching({ tokens: ids, chars: [c.id] }));
+}
+
+/**
+ * A move. With a path the figurine goes along it from the server moment `env.now()`: the token takes the end (feet,
+ * normal, the facing along the end unless the request turns it) and keeps the path for the pages that play it.
+ * A move of the figurine itself, along a path or not, is also stepping off whatever carried it: a carried figurine
+ * leaves its carrier (a change of the token, with its revision, which `touched` names). A final move, a path, or one
+ * that took the figurine off, puts what it holds at its hand again (`settleCarried`).
+ */
+export function tokenMove(w: World, a: Actor, req: TokenMoveReq, env: OpEnv = UNSTAMPED): OpResult<{ token: Token }> {
+  const found = findToken(w, a, req.id);
+  if (!found) return fail('not-found');
+  const v = mayMoveToken(a, found.t, found.c);
+  if (!v.ok) return fail(v.code);
+  if (surfaceRefused(a, req.up, req.path)) return fail('forbidden');
+  const was = pathless(found.t);
+  if (req.path !== undefined) {
+    const segs = copySegs(req.path.segs);
+    const end = pathEnd(segs);
+    const path = { t0: env.now(), dur: pathDur(segs, req.path.speed), segs };
+    const { carrier: rodeOn, ...free } = was;
+    const token = standing({ ...free, p: end.p, ry: req.ry ?? endFacing(segs, was.ry), path }, keptUp(end.up));
+    const went = touching(rodeOn === undefined ? {} : { tokens: [was.id] });
+    // a path is the figurine's own move: it leaves what carried it, and what it holds goes to its hand at the end
+    if (rodeOn === undefined) w.putToken(token, { positionOnly: true, final: true });
+    else w.putToken(token);
+    mergeTouched(went, settleCarried(w, env));
+    return done({ token }, went);
+  }
+  const p: Vec3 = [req.p[0], req.p[1], req.p[2]];
+  const moved = p[0] !== was.p[0] || p[1] !== was.p[1] || p[2] !== was.p[2];
+  // without up the surface stays, as the facing does without ry; a player's figurine that goes elsewhere lands on a floor
+  const up = req.up !== undefined ? keptUp(req.up) : a.role !== 'gm' && moved ? undefined : was.up;
+  const { carrier: rode, ...rest } = was;
+  const token = standing({ ...rest, p, ry: req.ry ?? was.ry }, up);
+  const touched = touching(rode === undefined ? {} : { tokens: [was.id] });
+  if (rode === undefined) w.putToken(token, { positionOnly: true, final: req.final });
+  else w.putToken(token);
+  if (req.final || rode !== undefined) mergeTouched(touched, settleCarried(w, env));
+  return done({ token }, touched);
+}
+
+export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): OpResult<{ rev: number }> {
+  const found = findToken(w, a, req.id);
+  if (!found) return fail('not-found');
+  const { t, c } = found;
+  // taking a lasting effect off early has its own rule: the owner of the bearer or of the caster may
+  const dropOnly = req.dropEffect !== undefined && Object.keys(req).every((k) => k === 'id' || k === 'dropEffect');
+  const effect = req.dropEffect === undefined ? undefined : t.effects?.find((e) => e.id === req.dropEffect);
+  const casterChar = effect === undefined ? undefined : w.char(w.token(effect.by)?.char ?? '');
+  const v = dropOnly ? mayDropEffect(a, t, c, effect, casterChar) : mayPatchToken(a, t, c, req, switchesOf(w));
+  if (!v.ok) return fail(v.code);
+  const play = req.conditions !== undefined || req.deathSaves !== undefined;
+  const sheet = req.vitals !== undefined || req.counters !== undefined || play;
+  if (sheet && t.vitals === null) {
+    return badInput([issue('', 'invariant', 'у этой фигурки нет своего листа: у уникального персонажа он один на все фигурки')]);
+  }
+  const target = req.act?.target;
+  if (target !== undefined && 'token' in target && w.token(target.token) === undefined) {
+    return badInput([issue('/act/target/token', 'ref', 'такой фигурки на сцене нет')]);
+  }
+  if (target !== undefined && 'object' in target && w.object(target.object) === undefined) {
+    return badInput([issue('/act/target/object', 'ref', 'такого объекта на сцене нет')]);
+  }
+  // a way that is over, or one the figurine took while hidden, is nobody's to see any more: players never learn the route
+  const ended = t.path !== undefined && (!pathRuns(t.path, env.now()) || (t.hidden && req.hidden === false));
+  const next: Token = ended ? pathless(t) : { ...t };
+  if (req.hidden !== undefined) next.hidden = req.hidden;
+  if (req.label !== undefined) next.label = req.label;
+  if (req.states !== undefined) {
+    if (req.states.length > 0) next.states = copyStates(req.states);
+    else delete next.states;
+  }
+  if (req.state !== undefined) {
+    const list = (next.states ?? []).filter((s) => s.id !== req.state?.id);
+    const at = (next.states ?? []).findIndex((s) => s.id === req.state?.id);
+    if (req.state.n !== null) {
+      const one: TokenState = req.state.n === undefined ? { id: req.state.id } : { id: req.state.id, n: req.state.n };
+      // a state a cast set keeps its name and round through the GM's step of its number
+      const was = at >= 0 ? next.states?.[at] : undefined;
+      if (was?.name !== undefined) one.name = was.name;
+      if (was?.round !== undefined) one.round = was.round;
+      if (at >= 0) list.splice(at, 0, one);
+      else list.push(one);
+    }
+    if (list.length > LIMITS.tokenStates) return badInput([issue('/state', 'count', `состояний у фигурки не больше ${LIMITS.tokenStates}`)]);
+    if (list.length > 0) next.states = list;
+    else delete next.states;
+  }
+  if (req.act === null) delete next.act;
+  else if (req.act !== undefined) {
+    // stamped here: every page plays it from the same moment of the shared clock, and the same act again starts again
+    const act: TokenAct = { id: req.act.id, t0: env.now() };
+    if (req.act.target !== undefined) act.target = copyTarget(req.act.target);
+    next.act = act;
+  }
+  if (req.dropEffect !== undefined) {
+    const off = withoutEffect(next, req.dropEffect);
+    if (off !== null) {
+      if (off.effects === undefined) delete next.effects;
+      else next.effects = off.effects;
+    }
+  }
+  if (sheet && t.vitals !== null) {
+    let vitals = setVitals(t.vitals, req.vitals);
+    if (req.counters) {
+      const r = applyCounters(vitals.counters, req.counters, env, '/counters');
+      if (!r.ok) return r;
+      vitals = { ...vitals, counters: r.list };
+    }
+    next.vitals = vitals;
+  }
+  if (play && t.vitals !== null) {
+    const r = tokenPlay(next, req);
+    if (!r.ok) return r;
+    Object.assign(next, r.token);
+  }
+  // a template's figurine: death saves exist at its 0 hit points and below (spec «Лист»), and what holds nothing is not kept
+  if (next.vitals !== null) settleTokenSheet(next);
+  if (!deepEqual(next, t)) w.putToken(next);
+  return done({ rev: w.rev('token', t.id, 'gm') }, touching({ tokens: [t.id], chars: [c.id] }));
+}
+
+/** The conditions and death saves a request gives a template's figurine; a condition past the limit refuses it all. */
+function tokenPlay(t: Token, req: TokenPatchReq): { ok: true; token: Pick<Token, 'conditions' | 'deathSaves'> } | Fail {
+  const out: Pick<Token, 'conditions' | 'deathSaves'> = {};
+  let list = t.conditions ?? [];
+  for (const c of req.conditions ?? []) {
+    const r = withCondition(list, c.id, c.set);
+    if (!r.ok) return { ok: false, code: 'limit', msg: r.msg };
+    list = r.list;
+  }
+  if (req.conditions !== undefined) out.conditions = list;
+  if (req.deathSaves !== undefined) out.deathSaves = { ...req.deathSaves };
+  return { ok: true, token: out };
+}
+
+/** In place: no death saves above 0 hit points, no empty members. */
+function settleTokenSheet(t: Token): void {
+  if (t.vitals !== null && t.deathSaves !== undefined) {
+    const kept = settleDeathSaves({ vitals: t.vitals, deathSaves: t.deathSaves }).deathSaves;
+    if (kept.ok === 0 && kept.fail === 0) delete t.deathSaves;
+    else t.deathSaves = kept;
+  }
+  if (t.conditions !== undefined && t.conditions.length === 0) delete t.conditions;
+}
+
+export function tokenRemove(w: World, a: Actor, ids: Id[], env: OpEnv = UNSTAMPED): OpResult<{ removed: number }> {
+  const gone: Token[] = [];
+  for (const id of ids) {
+    // already gone, or never seen: nothing to do, as for a remove sent again after a lost answer
+    const found = findToken(w, a, id);
+    if (!found) continue;
+    const v = mayRemoveToken(a, found.t, found.c);
+    if (!v.ok) return fail(v.code);
+    gone.push(found.t);
+  }
+  for (const t of gone) w.dropToken(t.id);
+  const touched = touching({ tokens: gone.map((t) => t.id), chars: gone.map((t) => t.char) });
+  // what a removed figurine held is set down where it stood
+  if (gone.length > 0) mergeTouched(touched, settleCarried(w, env));
+  return done({ removed: gone.length }, touched);
+}
+
+// ── Abilities ────────────────────────────────────────────────────────────────
+
+/** The parts of an ability an inspector save may reach: a leaf on its own, or something inside the three objects. */
+const SAVE_ROOTS: Record<string, 'leaf' | 'inside'> = {
+  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside',
+};
+const PROTO = new Set(['__proto__', 'constructor', 'prototype']);
+const INDEX = /^(0|[1-9][0-9]*)$/;
+
+function memberOf(parent: unknown, key: string): unknown {
+  if (Array.isArray(parent)) return INDEX.test(key) ? parent[Number(key)] : undefined;
+  return isPlainObject(parent) && Object.hasOwn(parent, key) ? parent[key] : undefined;
+}
+
+/** Assigned plainly, a key called "__proto__" would replace the prototype instead of becoming a member. */
+function define(o: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(o, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+/**
+ * One operation on a draft of the ability, or what is wrong with it. set: the grandparent must exist, a missing
+ * parent is made as an empty object, an array index must exist; remove: the parent is an object that has the key.
+ */
+function applySaveOp(root: Record<string, unknown>, op: SaveOp): string | null {
+  if (!op.path.startsWith('/')) return 'путь вида /fx/blocks/0/dur';
+  const segments = op.path.slice(1).split('/').map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'));
+  if (segments.some((s) => PROTO.has(s))) return 'в пути запрещённое имя ключа';
+  const root0 = Object.hasOwn(SAVE_ROOTS, segments[0]) ? SAVE_ROOTS[segments[0]] : undefined;
+  if (root0 === undefined || (root0 === 'leaf' && segments.length !== 1) || (root0 === 'inside' && segments.length < 2)) {
+    return `поле ${JSON.stringify(segments[0])} так не меняется`;
+  }
+  let parent: unknown = root;
+  for (let i = 0; i < segments.length - 1; i++) {
+    let child = memberOf(parent, segments[i]);
+    if (child === undefined && i === segments.length - 2 && 'value' in op && isPlainObject(parent)) {
+      child = {};
+      define(parent, segments[i], child);
+    }
+    if (typeof child !== 'object' || child === null) return `нет такого места: /${segments.slice(0, i + 1).join('/')}`;
+    parent = child;
+  }
+  const key = segments[segments.length - 1];
+  if ('remove' in op) {
+    if (!isPlainObject(parent) || !Object.hasOwn(parent, key)) return 'удалить можно только существующее поле объекта';
+    delete parent[key];
+    return null;
+  }
+  const value = Array.isArray(op.value) ? [...op.value] : op.value;
+  if (Array.isArray(parent)) {
+    if (!INDEX.test(key) || Number(key) >= parent.length) return 'в списке нет такого места: длина списка не меняется';
+    parent[Number(key)] = value;
+    return null;
+  }
+  if (!isPlainObject(parent)) return `нет такого места: ${op.path}`;
+  define(parent, key, value);
+  return null;
+}
+
+function editable(w: World, a: Actor, id: Id, base: number | null): { ok: true; ab: Ability } | Fail {
+  if (a.role !== 'gm') return fail('forbidden');
+  const ab = w.ability(id);
+  if (!ab) return fail('not-found');
+  if (base !== null && base !== w.rev('ability', id, 'gm')) return fail('stale');
+  return { ok: true, ab };
+}
+
+/**
+ * «Новая способность»: a draft under a readable free id. A copy keeps the card and the animation of the one it is made
+ * from; the remarks and the GM's approval stay with that one.
+ */
+export function abilityNew(w: World, a: Actor, req: Requests['ability:new']['req'], env: OpEnv): OpResult<{ id: Id }> {
+  if (a.role !== 'gm') return fail('forbidden');
+  if ([...w.abilities()].length >= LIMITS.abilities) return fail('limit');
+  const from = req.from === null ? null : w.ability(req.from);
+  if (from === undefined) return fail('not-found');
+  const taken = (id: Id): boolean => w.ability(id) !== undefined || w.reserved('abilities', id);
+  const fresh = (): Id => {
+    let id = env.newId();
+    while (taken(id)) id = env.newId();
+    return id;
+  };
+  const id = freeId(slugify(req.name), taken, fresh);
+  let next = blankAbility(id, req.name);
+  if (from !== null) {
+    next = { ...structuredClone(from), id, name: req.name, status: 'draft', remarks: [] };
+    delete next.approvedTag;
+  }
+  w.putAbility(next);
+  return done({ id }, touching({ abilities: [id] }));
+}
+
+/** Never out of a character's hands: the GM takes it off the sheets first. The file goes to the backups. */
+export function abilityDelete(w: World, a: Actor, id: Id): OpResult<{}> {
+  if (a.role !== 'gm') return fail('forbidden');
+  if (!w.ability(id)) return fail('not-found');
+  for (const c of w.chars()) if (c.abilities.includes(id)) return fail('conflict');
+  w.dropAbility(id);
+  return done({}, touching({ abilities: [id] }));
+}
+
+/** The GM's inspector: pointer operations, all or nothing, then the whole ability is validated (section 3.5). */
+export function abilitySave(w: World, a: Actor, req: AbilitySaveReq, env: OpEnv): OpResult<{ rev: number }> {
+  const e = editable(w, a, req.id, req.base);
+  if (!e.ok) return e;
+  const draft = structuredClone(e.ab) as unknown as Record<string, unknown>;
+  for (let i = 0; i < req.ops.length; i++) {
+    const msg = applySaveOp(draft, req.ops[i]);
+    if (msg !== null) return badInput([issue(`/ops/${i}/path`, 'format', msg)]);
+  }
+  return putEdited(w, e.ab, draft, env);
+}
+
+/** «Добавить блок», «Выше», «Убрать»: one change of the list of blocks, then the whole ability is validated. */
+export function abilityBlock(w: World, a: Actor, req: Requests['ability:block']['req'], env: OpEnv): OpResult<{ rev: number }> {
+  const e = editable(w, a, req.id, req.base);
+  if (!e.ok) return e;
+  const draft = structuredClone(e.ab);
+  const msg = applyBlockOp(draft, req.op);
+  if (msg !== null) return badInput([issue('/op', 'format', msg)]);
+  return putEdited(w, e.ab, draft as unknown as Record<string, unknown>, env);
+}
+
+function putEdited(w: World, was: Ability, draft: Record<string, unknown>, env: OpEnv): OpResult<{ rev: number }> {
+  const parsed = parseAbilityFile(draft, was.id, env.hooks);
+  if (!parsed.ok) return badInput(parsed.issues);
+  // the GM's own edit of an approved ability is reviewed by definition; a changed one stays changed
+  const next = effectiveStatus(was) === 'approved' ? { ...parsed.value, approvedTag: abilityTag(parsed.value) } : parsed.value;
+  w.putAbility(next);
+  return done({ rev: w.rev('ability', was.id, 'gm') }, touching({ abilities: [was.id] }));
+}
+
+export function abilityStatus(w: World, a: Actor, req: Requests['ability:status']['req']): OpResult<{ rev: number }> {
+  const e = editable(w, a, req.id, req.base);
+  if (!e.ok) return e;
+  const next: Ability = { ...e.ab, status: req.status };
+  if (req.status === 'approved') next.approvedTag = abilityTag(e.ab);
+  else delete next.approvedTag;
+  w.putAbility(next);
+  return done({ rev: w.rev('ability', e.ab.id, 'gm') }, touching({ abilities: [e.ab.id] }));
+}
+
+export function abilityRemark(w: World, a: Actor, id: Id, op: RemarkOp, env: OpEnv): OpResult<{ rev: number; at: number }> {
+  const e = editable(w, a, id, null);
+  if (!e.ok) return e;
+  const remarks = e.ab.remarks.map((r) => ({ ...r }));
+  let at: number;
+  if (op.kind === 'add') {
+    if (remarks.length >= LIMITS.remarks) return fail('limit');
+    at = env.now();
+    while (remarks.some((r) => r.at === at)) at++;
+    const remark: Remark = { at, text: op.text, done: false };
+    if (op.t !== undefined) remark.t = op.t;
+    if (op.block !== undefined) remark.block = op.block;
+    remarks.push(remark);
+  } else {
+    at = op.at;
+    const i = remarks.findIndex((r) => r.at === op.at);
+    if (i < 0) return fail('not-found');
+    if (op.kind === 'done') remarks[i] = { ...remarks[i], done: op.done };
+    else remarks.splice(i, 1);
+  }
+  w.putAbility({ ...e.ab, remarks });
+  return done({ rev: w.rev('ability', id, 'gm'), at }, touching({ abilities: [id] }));
+}
+
+export function campaignPatch(w: World, a: Actor, patch: Requests['campaign:patch']['req']): OpResult<{}> {
+  if (a.role !== 'gm') return fail('forbidden');
+  const cur = w.campaign;
+  const next: CampaignSettings = { ...cur };
+  if (patch.session === 'next') {
+    const session = cur.session ?? 1;
+    if (session >= LIMITS.session[1]) return fail('limit');
+    next.session = session + 1;
+  } else if (patch.session !== undefined) next.session = patch.session;
+  if (patch.title !== undefined) next.title = patch.title;
+  if (patch.statLabels !== undefined) next.statLabels = [...patch.statLabels];
+  if (patch.wealth !== undefined) {
+    // nothing written is no member at all, as in the file of a campaign that never named its levels
+    if (patch.wealth.some((s) => s !== '')) next.wealth = [...patch.wealth];
+    else delete next.wealth;
+  }
+  if (patch.policy !== undefined) next.policy = { ...cur.policy, ...patch.policy };
+  // off is no member at all: the settings file of a table that never had the fog stays byte for byte
+  if (patch.fog === true) next.fog = true;
+  else if (patch.fog === false) delete next.fog;
+  if (patch.energy !== undefined) next.energy = patch.energy;
+  // setCampaign updates authoritative memory synchronously, before the request awaits durability: concurrent next ops add up.
+  w.setCampaign(next);
+  return done({}, touching({ campaign: true }));
+}
+
+// ── Casts ────────────────────────────────────────────────────────────────────
+
+const moveReaders = new WeakMap<SchemaHooks, Readers['token:move']>();
+
+/** A commit is checked like a move: the reader of token:move, one per set of hooks. */
+function readMove(hooks: SchemaHooks): Readers['token:move'] {
+  let read = moveReaders.get(hooks);
+  if (!read) {
+    read = createReaders(hooks)['token:move'];
+    moveReaders.set(hooks, read);
+  }
+  return read;
+}
+
+/**
+ * The versions of a cast that touches the GM's fog drawn by hand (its caster, a figurine it aims at or takes in, its aimed
+ * point or where it moves the caster closed) by the name key of each player who gets one; null for a cast that does not
+ * touch it, whose one players' copy goes to everyone. Such a cast goes to the owners of the figurines it involves alone,
+ * each who sees its caster, whole as that player sees its figurines (`version`); everyone else gets nothing of it, so no
+ * point of the fog reaches a player through it. On a map with walls every cast goes by versions: to those owners, and,
+ * unless the fog drawn by hand is touched, to each player whose characters see its caster and where it goes. Asked before the cast moves its caster; `event` is the GM's.
+ */
+function fogVersions(w: World, event: CastEvent, caster: Token, version: (viewer: Actor) => CastEvent | null): Record<string, CastEvent> | null {
+  const walled = w.walled();
+  if (!maskActive(w.mask()) && !walled) return null;
+  const figures = [event.caster, ...event.targets, ...(event.gm?.hidden ?? [])]
+    .map((f) => w.token(f.token))
+    .filter((t): t is Token => t !== undefined && !tokenFlagged(w, ANY_PLAYER, t));
+  const spots = [event.point, ...(event.move !== null ? [event.move.to] : [])];
+  // the fog alone, as a map without walls has it
+  const fogOnly: TokenWorld = {
+    char: (id) => w.char(id), token: (id) => w.token(id), tokensOf: (id) => w.tokensOf(id), object: (id) => w.object(id), masked: (p) => w.masked(p),
+  };
+  const masked = figures.some((t) => tokenHidden(fogOnly, ANY_PLAYER, t)) || spots.some((p) => w.masked(p));
+  if (!masked && !walled) return null;
+  const out: Record<string, CastEvent> = {};
+  const give = (owner: string | null | undefined, sees: (viewer: Actor) => boolean): void => {
+    if (!owner) return;
+    const viewer: Actor = { role: 'player', name: owner, key: nameKey(owner) };
+    if (Object.hasOwn(out, viewer.key) || tokenHidden(w, viewer, caster) || !sees(viewer)) return;
+    const ev = version(viewer);
+    if (ev !== null) out[viewer.key] = ev;
+  };
+  for (const t of figures) give(w.char(t.char)?.owner, () => true);
+  if (!masked) for (const c of w.chars()) give(c.owner, (viewer) => spots.every((p) => !w.unseen(viewer, p)));
+  return out;
+}
+
+/**
+ * Section 3.3 of the contract, steps 2 to 10 without the emits: rights, the cap on running casts, the GM's fx
+ * through `hooks.fx`, the plan through `hooks.cast`, audience, commit. `running`: casts still playing.
+ * `moved`: the caster after a commit, for the sockets the cast does not reach.
+ */
+export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, running: number): OpResult<{ cast: LiveCast; moved: Token | null }> {
+  const ab = w.ability(req.ability);
+  const found = findToken(w, a, req.caster);
+  if (!ab || !found) return fail('not-found');
+  const { t: caster } = found;
+  const v = mayCast(a, caster, found.c, ab, { fx: req.fx !== undefined, dry: req.dry !== undefined });
+  if (!v.ok) return fail(v.code);
+  if (running >= LIMITS.liveCasts) return fail('limit');
+  const gm = a.role === 'gm';
+  let ability = ab;
+  if (req.fx !== undefined) {
+    const issues: Issue[] = [];
+    const fx = callHook(() => env.hooks.fx(req.fx, { target: ab.target, range: ab.range }, '/fx', issues), '/fx', issues);
+    if (fx === null) return badInput(issues);
+    ability = { ...ab, fx };
+  }
+  // the figurines as the players a version of the cast goes to see them: hidden by the GM (`hidden`, for every version),
+  // or by his fog drawn by hand from these players (`fogged`)
+  const tokenFor = (viewer: Actor) => (id: Id): CastToken | null => {
+    const t = w.token(id);
+    const c = t ? w.char(t.char) : undefined;
+    if (!t || !c) return null;
+    // a figurine the asking player does not get does not exist for him: his own under the fog he may pick
+    if (!gm && tokenHidden(w, a, t)) return null;
+    const hidden = tokenFlagged(w, ANY_PLAYER, t);
+    const fogged = !hidden && tokenHidden(w, viewer, t);
+    return { id: t.id, p: [t.p[0], t.p[1], t.p[2]], ry: t.ry, h: lookHeight(c.look), r: baseRadius(c.look), hidden, ...(fogged ? { fogged } : {}), name: t.label ?? c.name };
+  };
+  const issues: Issue[] = [];
+  const input = {
+    ability, request: req, gm, by: a.role === 'player' ? a.name : '', token: tokenFor(ANY_PLAYER), now: env.now(), id: env.newId(),
+    seed: Math.floor(env.random() * 0x1_0000_0000) >>> 0,
+    // a thing under the GM's fog drawn by hand does not exist for a player's aim
+    thing: (id: Id) => {
+      const o = w.object(id);
+      return !gm && o !== undefined && objectFogged(w, a, o) ? null : castThing(w, id, env);
+    },
+  };
+  const plan = callHook(() => env.hooks.cast(input, '/aim', issues), '/aim', issues);
+  if (plan === null) return badInput(issues);
+  // an aim past the range is refused; only the GM's dry preview plays anyway
+  if (req.dry !== true && (plan.event.gm?.over ?? null) !== null) return fail('range');
+  // the cursed energy a choice spends: checked before anything is written, taken with the cast
+  const spending = req.dry === true ? null : planSpend(w, ab, caster, found.c, req.spend);
+  if (spending !== null && 'code' in spending) return { ok: false, code: spending.code, msg: spending.msg };
+
+  const commit = req.dry === true ? null : plan.commit;
+  let moved: Token | null = null;
+  if (commit) {
+    const read = readMove(env.hooks)({ id: caster.id, p: commit.p ?? caster.p, ry: commit.ry ?? caster.ry, final: true });
+    if (!read.ok) return badInput(read.issues);
+    moved = { ...pathless(caster), p: read.value.p, ry: read.value.ry ?? caster.ry };
+    // a relocation lands on the aimed floor; a turn alone keeps the surface
+    if (commit.p !== null) moved = standing(moved, undefined);
+    // a relocation is a move of the figurine itself: it leaves whatever carried it
+    if (commit.p !== null && moved.carrier !== undefined) {
+      const { carrier: _c, ...rest } = moved;
+      moved = rest;
+    }
+  }
+  // a caster the GM hid casts for him alone; the fog drawn by hand only decides which players get it (`own`)
+  const audience = tokenFlagged(w, ANY_PLAYER, caster) ? 'gm' : plan.audience;
+  // every screen writes face and move.to into its copy of the figurine: they must be what the table stored
+  const stored = (ev: CastEvent): CastEvent => {
+    const out = { ...ev };
+    if (moved && commit) {
+      if (commit.ry !== null) out.face = moved.ry;
+      if (commit.p !== null && out.move) out.move = { from: out.move.from, to: moved.p };
+    }
+    return out;
+  };
+  const event: CastEvent = stored({ ...plan.event, gm: { ...(plan.event.gm ?? { ability: ab.id, over: null, hidden: [] }), audience } });
+  const playersOf = (ev: CastEvent): CastEvent => {
+    const out = stored(ev);
+    delete out.gm;
+    return out;
+  };
+  const own = audience === 'all' ? fogVersions(w, event, caster, (viewer) => {
+    const theirs = callHook(() => env.hooks.cast({ ...input, token: tokenFor(viewer) }, '/aim', []), '/aim', []);
+    return theirs === null ? null : playersOf(theirs.event);
+  }) : null;
+  const players = playersOf(event);
+  const length = Math.min(Math.max(Number.isFinite(event.dur) ? event.dur : 0, 0), LIMITS.castMaxMs / 1000);
+  const leftCarrier = moved !== null && caster.carrier !== undefined && moved.carrier === undefined;
+  if (moved) w.putToken(moved, leftCarrier ? undefined : { positionOnly: true, final: true });
+  const touched = touching(leftCarrier ? { tokens: [caster.id] } : {});
+  if (moved) mergeTouched(touched, settleCarried(w, env));
+  const cast: LiveCast = { gm: event, players: audience === 'all' && own === null ? players : null, until: event.at + length * 1000 + 1000 };
+  if (own !== null) cast.own = own;
+  // the stored ability decides what is left, whatever fx the GM sent; a dry preview leaves nothing
+  if (req.dry !== true && ab.leaves) {
+    // a choice grows the zone with the area it grew, and its height by the points spent
+    const n = spending?.n ?? 0;
+    const per = ab.choice?.height ?? 0;
+    const leaves = { ...ab.leaves };
+    if (per > 0 && n > 0) leaves.height = Math.min(65, (ab.leaves.height ?? 3) + per * n);
+    if ((ab.choice?.hp ?? 0) > 0) leaves.hp = Math.min(LIMITS.hpMax[1], (leaves.hp ?? 0) + ab.choice!.hp! * n);
+    if (leaves.minutes !== undefined) {
+      const stat = ceStat(found.c);
+      const minutes = leaves.minutes === 'ce' ? Math.max(0, modifier(found.c.stats[stat] ?? 10)) : leaves.minutes;
+      leaves.rounds = Math.max(1, Math.min(LIMITS.zoneRounds[1], Math.round(10 * minutes)));
+    }
+    mergeTouched(touched, leaveZone(w, { ...ab, target: scaledTarget(ab.target, ab.choice, n), leaves }, event, audience, env, own === null ? undefined : Object.keys(own)));
+  }
+  // what lasts on a figurine follows the fx that played: every page leaves those blocks to the lasting layer
+  if (req.dry !== true) mergeTouched(touched, leaveEffects(w, event, ab.id, audience, env, own === null ? undefined : Object.keys(own)));
+  if (spending !== null) mergeTouched(touched, spending.apply());
+  // what the cast changes on the table: a swap, a charge, its effects extended or ended, a rig state
+  if (req.dry !== true) mergeTouched(touched, applyDoes(w, ab, event, checkAim(req.aim, ab.target) as AimData, env));
+  return done({ cast, moved }, touched);
+}
+
+/** Adds what `more` touched to `into`; the optional members appear only when `more` has them. */
+function mergeTouched(into: Touched, more: Touched): void {
+  for (const id of more.chars) into.chars.add(id);
+  for (const id of more.tokens) into.tokens.add(id);
+  for (const id of more.abilities) into.abilities.add(id);
+  into.access ||= more.access;
+  into.campaign ||= more.campaign;
+  into.settings ||= more.settings;
+  if (more.turn) into.turn = true;
+  if (more.moved !== undefined) into.moved = new Set([...(into.moved ?? []), ...more.moved]);
+  if (more.objects) for (const id of more.objects) (into.objects ??= new Set()).add(id);
+  if (more.env) into.env = true;
+  if (more.notices) (into.notices ??= []).push(...more.notices);
+}
+
+// ── The round of the table ───────────────────────────────────────────────────
+
+/**
+ * The hooks of the round tick: what follows a change of the round, each given the table before and after it. The zones'
+ * round counters, the conditions' rounds and the lasting effects.
+ */
+const TURN_TICKS: ReadonlyArray<(w: World, before: TurnState | null, after: TurnState | null, env: OpEnv) => Touched> = [tickZones, tickCharConditions, tickEffects];
+
+function tickTurn(w: World, before: TurnState | null, after: TurnState | null, env: OpEnv): Touched {
+  const touched = emptyTouched();
+  for (const tick of TURN_TICKS) mergeTouched(touched, tick(w, before, after, env));
+  return touched;
+}
+
+/**
+ * The GM's «Следующий раунд» and «Назад» (the fight is by rounds): the counter moves and every lasting
+ * thing counts with it. «Назад» in the first round, or «Следующий» at the top of LIMITS.rounds, finds nothing to do.
+ */
+export function turnSet(w: World, a: Actor, op: TurnOp, env: OpEnv): OpResult<{}> {
+  const v = mayEditTurn(a);
+  if (!v.ok) return fail(v.code);
+  const before = w.turn;
+  const next = op.kind === 'next' ? nextRound(before) : backRound(before);
+  const touched = touching({});
+  if (next === null || next.round === (before?.round ?? 1)) return done({}, touched);
+  storeTurn(w, next, touched);
+  mergeTouched(touched, tickTurn(w, before, next, env));
+  return done({}, touched);
+}
+
+// ── Changes from disk ────────────────────────────────────────────────────────
+
+/** Restores the invariants after a change that came from disk; returns what it touched in addition. */
+export function normalize(w: World, changed: Touched, env: OpEnv): Touched {
+  const extra = emptyTouched();
+  for (const id of changed.chars) {
+    const c = w.char(id);
+    if (c) for (const t of fixVitals(w, c)) extra.tokens.add(t);
+  }
+  // a file edited by hand may move a carrier, remove one or name one that is not there
+  mergeTouched(extra, settleCarried(w, env));
+  return extra;
+}

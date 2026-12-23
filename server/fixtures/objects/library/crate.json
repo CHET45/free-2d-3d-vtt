@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "id": "crate",
+  "group": "Склад",
+  "name": "Деревянный ящик",
+  "note": "Старые доски, гвозди торчат.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.9, 0.9, 0.9],
+          "at": [0, 0, 0],
+          "color": "#8a5a2b"
+        },
+        {
+          "kind": "box",
+          "size": [0.94, 0.08, 0.94],
+          "at": [0, 0.82, 0],
+          "color": "#6b4420"
+        }
+      ]
+    }
+  },
+  "hp": 12,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

@@ -1,0 +1,349 @@
+// Reading a file under a size cap, and replacing a file only while it still holds the bytes the server last saw.
+// An edit made outside the server is never overwritten: every replace re-reads the target and compares hashes.
+
+import { randomBytes, createHash } from 'node:crypto';
+import fs from 'node:fs';
+import { mkdir, open, readFile, rename, rm, stat, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+/** Hex. */
+export function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+export type ReadResult =
+  | { state: 'ok'; bytes: Buffer; tag: string; mtimeMs: number; size: number }
+  | { state: 'missing' }
+  | { state: 'too-big'; size: number }
+  | { state: 'busy'; error: string };
+
+export interface ReplaceOptions {
+  /** Same volume as the target, outside the polled folders. */
+  tmpDir: string;
+  /** The bytes about to be replaced (for backups); null when the file is new. */
+  onBefore?(old: Buffer | null): Promise<void>;
+  /** Waits between attempts while the target is in use. Default 15, 30, 60, 120, 250, 500. */
+  delaysMs?: readonly number[];
+  /** Tests only: called before the named step; may throw or edit the target. */
+  fault?(step: 'temp' | 'guard' | 'rename'): void;
+}
+
+export type ReplaceResult =
+  | { state: 'written'; tag: string; mtimeMs: number; size: number }
+  /** The target no longer hashes to `expect`. */
+  | { state: 'changed' }
+  /** Locked, or no space. `error` is Russian, ready to show. */
+  | { state: 'busy'; error: string };
+
+/** Waits between attempts while another program holds a file: about a second in all. */
+export const DELAYS_MS: readonly number[] = [15, 30, 60, 120, 250, 500];
+// A process that is exiting cannot wait a second per file
+const SYNC_DELAYS_MS: readonly number[] = [15, 30, 60];
+/** What Windows answers while an editor, an indexer or an antivirus holds the file. */
+const IN_USE = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
+
+function codeOf(e: unknown): string {
+  return typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : '';
+}
+
+function reason(e: unknown, doing: 'чтения' | 'записи'): string {
+  const code = codeOf(e);
+  if (code === 'ENOSPC') return 'нет места на диске';
+  if (IN_USE.has(code)) return 'файл занят другой программой';
+  // the code, not the message: Node's message spells the full local path
+  return `ошибка ${doing}: ${code || (e instanceof Error ? e.message : String(e))}`;
+}
+
+/**
+ * The whole file when it is at most `maxBytes` long. `mtimeMs` and `size` are taken before the bytes are read:
+ * a change that lands during the read then shows as a stat the caller has not seen yet.
+ * `fault`: tests only, called before the file is opened; what it throws is taken as the error of the open.
+ */
+export async function readCapped(file: string, maxBytes: number, fault?: () => void): Promise<ReadResult> {
+  let handle;
+  try {
+    fault?.();
+    handle = await open(file, 'r');
+  } catch (e) {
+    return ABSENT.has(codeOf(e)) ? { state: 'missing' } : { state: 'busy', error: reason(e, 'чтения') };
+  }
+  try {
+    const st = await handle.stat();
+    if (!st.isFile()) return { state: 'missing' };
+    if (st.size > maxBytes) return { state: 'too-big', size: st.size };
+    // one spare byte, so that the end of the file is seen without another allocation
+    let buf = Buffer.allocUnsafe(st.size + 1);
+    let total = 0;
+    for (;;) {
+      if (total === buf.length) {
+        // the file grew while it was being read
+        if (total > maxBytes) return { state: 'too-big', size: total };
+        const wider = Buffer.allocUnsafe(Math.min(maxBytes + 1, Math.max(buf.length * 2, 4096)));
+        buf.copy(wider, 0, 0, total);
+        buf = wider;
+      }
+      const { bytesRead } = await handle.read(buf, total, buf.length - total, null);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+    }
+    const bytes = buf.subarray(0, total);
+    return { state: 'ok', bytes, tag: sha256(bytes), mtimeMs: st.mtimeMs, size: st.size };
+  } catch (e) {
+    return { state: 'busy', error: reason(e, 'чтения') };
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+const tagOrNull = (bytes: Uint8Array | null) => (bytes === null ? null : sha256(bytes));
+
+async function currentBytes(file: string): Promise<Buffer | null> {
+  try {
+    return await readFile(file);
+  } catch (e) {
+    if (ABSENT.has(codeOf(e))) return null;
+    throw e;
+  }
+}
+
+function currentBytesSync(file: string): Buffer | null {
+  try {
+    return fs.readFileSync(file);
+  } catch (e) {
+    if (ABSENT.has(codeOf(e))) return null;
+    throw e;
+  }
+}
+
+let tempCount = 0;
+const tempPath = (tmpDir: string, file: string) =>
+  path.join(tmpDir, `${path.basename(file)}.${process.pid}.${++tempCount}.${randomBytes(4).toString('hex')}.tmp`);
+
+/** Writes and syncs a new file in `tmpDir`. Its stat is what the target will show: a rename keeps time and size. */
+async function writeTemp(tmpDir: string, file: string, bytes: Uint8Array): Promise<{ tmp: string; mtimeMs: number; size: number }> {
+  const tmp = tempPath(tmpDir, file);
+  let handle;
+  try {
+    handle = await open(tmp, 'wx');
+  } catch (e) {
+    if (codeOf(e) !== 'ENOENT') throw e;
+    await mkdir(tmpDir, { recursive: true });
+    handle = await open(tmp, 'wx');
+  }
+  try {
+    try {
+      await handle.writeFile(bytes);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    const st = await stat(tmp);
+    return { tmp, mtimeMs: st.mtimeMs, size: st.size };
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+function writeTempSync(tmpDir: string, file: string, bytes: Uint8Array): string {
+  const tmp = tempPath(tmpDir, file);
+  let fd;
+  try {
+    fd = fs.openSync(tmp, 'wx');
+  } catch (e) {
+    if (codeOf(e) !== 'ENOENT') throw e;
+    fs.mkdirSync(tmpDir, { recursive: true });
+    fd = fs.openSync(tmp, 'wx');
+  }
+  try {
+    try {
+      fs.writeFileSync(fd, bytes);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+  return tmp;
+}
+
+/** The folder of a file that never existed may be missing too. */
+async function moveInto(tmp: string, file: string): Promise<void> {
+  try {
+    await rename(tmp, file);
+  } catch (e) {
+    if (codeOf(e) !== 'ENOENT') throw e;
+    await mkdir(path.dirname(file), { recursive: true });
+    await rename(tmp, file);
+  }
+}
+
+function moveIntoSync(tmp: string, file: string): void {
+  try {
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    if (codeOf(e) !== 'ENOENT') throw e;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.renameSync(tmp, file);
+  }
+}
+
+/** Makes the new directory entry durable. Windows refuses to sync a folder and does not need it. */
+async function syncDir(dir: string): Promise<void> {
+  if (process.platform === 'win32') return;
+  try {
+    const handle = await open(dir, 'r');
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    // the rename has happened; a file system that cannot sync a folder still has the file
+  }
+}
+
+function syncDirSync(dir: string): void {
+  if (process.platform === 'win32') return;
+  try {
+    const fd = fs.openSync(dir, 'r');
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    // the rename has happened; a file system that cannot sync a folder still has the file
+  }
+}
+
+/**
+ * Replace `file` with `bytes` only if its current content hashes to `expect` (null: it must not exist).
+ * Never rejects. The target holds either the old or the new bytes at every moment, and no temp file stays behind.
+ *
+ * What is left open: an in-place write by another program between the last check and the rename. Windows refuses
+ * the rename while that program holds the file, the check then runs again and sees the edit; elsewhere such a
+ * write is lost.
+ */
+export async function replaceGuarded(file: string, bytes: Buffer, expect: string | null, o: ReplaceOptions): Promise<ReplaceResult> {
+  const delays = o.delaysMs ?? DELAYS_MS;
+  let waits = 0;
+  /** Repeats a step that failed because the file is in use, after the next delay of the list. */
+  const patiently = async <V>(step: () => Promise<V>): Promise<V> => {
+    for (;;) {
+      try {
+        return await step();
+      } catch (e) {
+        if (!IN_USE.has(codeOf(e)) || waits >= delays.length) throw e;
+        await sleep(delays[waits++]);
+      }
+    }
+  };
+
+  let tmp: string | null = null;
+  try {
+    const old = await patiently(() => currentBytes(file));
+    if (tagOrNull(old) !== expect) return { state: 'changed' };
+    await o.onBefore?.(old);
+
+    o.fault?.('temp');
+    const temp = await writeTemp(o.tmpDir, file, bytes);
+    tmp = temp.tmp;
+
+    const moved = await patiently(async () => {
+      o.fault?.('guard');
+      if (tagOrNull(await currentBytes(file)) !== expect) return false;
+      o.fault?.('rename');
+      await moveInto(temp.tmp, file);
+      return true;
+    });
+    if (!moved) return { state: 'changed' };
+    tmp = null;
+
+    await syncDir(path.dirname(file));
+    return { state: 'written', tag: sha256(bytes), mtimeMs: temp.mtimeMs, size: temp.size };
+  } catch (e) {
+    return { state: 'busy', error: reason(e, 'записи') };
+  } finally {
+    if (tmp !== null) await rm(tmp, { force: true }).catch(() => {});
+  }
+}
+
+export interface RemoveOptions {
+  /** Waits between attempts while the file is in use. Default 15, 30, 60, 120, 250, 500. */
+  delaysMs?: readonly number[];
+  /** Tests only: called before the named step; may throw or edit the file. */
+  fault?(step: 'guard' | 'unlink'): void;
+}
+
+export type RemoveResult =
+  | { state: 'removed' }
+  /** The file no longer hashes to `expect`. */
+  | { state: 'changed' }
+  /** Locked. `error` is Russian, ready to show. */
+  | { state: 'busy'; error: string };
+
+/**
+ * Removes `file` only while its content still hashes to `expect`: the caller has a copy of exactly these bytes.
+ * A file that is already gone counts as removed. Never rejects.
+ */
+export async function removeGuarded(file: string, expect: string, o: RemoveOptions = {}): Promise<RemoveResult> {
+  const delays = o.delaysMs ?? DELAYS_MS;
+  for (let waits = 0; ; ) {
+    try {
+      o.fault?.('guard');
+      const now = await currentBytes(file);
+      if (now === null) return { state: 'removed' };
+      if (sha256(now) !== expect) return { state: 'changed' };
+      o.fault?.('unlink');
+      await unlink(file);
+      await syncDir(path.dirname(file));
+      return { state: 'removed' };
+    } catch (e) {
+      if (ABSENT.has(codeOf(e))) return { state: 'removed' };
+      if (!IN_USE.has(codeOf(e)) || waits >= delays.length) return { state: 'busy', error: reason(e, 'записи') };
+      await sleep(delays[waits++]);
+    }
+  }
+}
+
+/** Blocks the thread: only for the last writes of a process that is exiting. */
+function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** The same guard without backups and with three short retries, for the moment the process exits. */
+export function replaceGuardedSync(file: string, bytes: Buffer, expect: string | null, tmpDir: string): 'written' | 'changed' | 'busy' {
+  let tmp: string | null = null;
+  try {
+    if (tagOrNull(currentBytesSync(file)) !== expect) return 'changed';
+    const temp = writeTempSync(tmpDir, file, bytes);
+    tmp = temp;
+    for (let waits = 0; ; waits++) {
+      try {
+        if (tagOrNull(currentBytesSync(file)) !== expect) return 'changed';
+        moveIntoSync(temp, file);
+        tmp = null;
+        syncDirSync(path.dirname(file));
+        return 'written';
+      } catch (e) {
+        if (!IN_USE.has(codeOf(e)) || waits >= SYNC_DELAYS_MS.length) return 'busy';
+        pause(SYNC_DELAYS_MS[waits]);
+      }
+    }
+  } catch {
+    return 'busy';
+  } finally {
+    if (tmp !== null) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {
+        // the start of the next server empties the temp folder
+      }
+    }
+  }
+}

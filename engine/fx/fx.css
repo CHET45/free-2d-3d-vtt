@@ -1,0 +1,10 @@
+/* The overlay of screen effects: over the scene, under the HUD (z-index 5), never in the way of the pointer.
+   It needs its own rule because `#app canvas` would lay it out as a second full-size block below the first. */
+#app canvas.fx-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}

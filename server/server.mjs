@@ -1,0 +1,851 @@
+// Game-night server: serves a scene's players' page and the GM page behind a key, and runs the table: the
+// campaign files, the figurines of the scene, the scene relay (reveals, animations, marks), uploads and casts,
+// all over Socket.IO (server/session.ts). Secrets never live here: the GM's browser sends a reveal's geometry
+// only at the moment it is shown.
+//
+// Started through tools/run.mjs (start.cmd / dev.cmd). In dev mode the pages come straight from the sources
+// through Vite and reload on every save; nothing is built.
+
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { Resolver } from 'node:dns/promises';
+import { appendFileSync, createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import http from 'node:http';
+import { networkInterfaces } from 'node:os';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { CAMPAIGN, RELAY_STATE, ROOT, SCENES } from '../tools/paths.mjs';
+import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
+import { openLog } from './log.mjs';
+
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+const KEY_FILE = join(HERE, '.gm-key');
+const CRASH_LOG = join(HERE, 'crash.log');
+
+/** Exit code of a server that asks tools/run.mjs to start it again on another scene. */
+export const SWITCH_EXIT = 75;
+/** How long after a start every GM page that connects is told why the table came back to this scene. */
+const NOTICE_MS = 120_000;
+/** How long a switch waits for tools/run.mjs to build the other scene before it is refused. */
+const PREPARE_MS = 5 * 60_000;
+/** How long after tools/run.mjs asked for a stop the console's own Ctrl+C may still reach this process. */
+const SAME_STOP_MS = 5_000;
+
+/**
+ * What a stop does. The first saves and goes. A second Ctrl+C goes at once, writing what it can synchronously; but a
+ * console gives one Ctrl+C to tools/run.mjs and to this process alike, and tools/run.mjs passes it on as well: the
+ * signal that comes soon after that ask is the same stop. A second ask never forces.
+ * @param {{ stopping: boolean, signal: boolean, askedAt: number | null, now: number }} o
+ * @returns {'close' | 'force' | 'ignore'}
+ */
+export function stopAction({ stopping, signal, askedAt, now }) {
+  if (!stopping) return 'close';
+  if (!signal) return 'ignore';
+  return askedAt !== null && now - askedAt < SAME_STOP_MS ? 'ignore' : 'force';
+}
+
+const sendJson = (res, code, body) => {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(JSON.stringify(body));
+};
+/** A body: null when it broke off, undefined when it is longer than `max` bytes. */
+const readBody = (req, max) => new Promise((resolve) => {
+  const parts = [];
+  let size = 0;
+  req.on('data', (c) => {
+    size += c.length;
+    // the rest of a body too long is read past, so that the answer still finds its way
+    if (size <= max) parts.push(c);
+    else if (size > max * 8) req.destroy();
+  });
+  req.on('close', () => resolve(null));
+  req.on('end', () => {
+    if (size > max) return resolve(undefined);
+    resolve(Buffer.concat(parts));
+  });
+  req.on('error', () => resolve(null));
+});
+/** A JSON body: null when it is none, undefined when it is longer than `max` bytes. */
+const readJson = async (req, max) => {
+  const bytes = await readBody(req, max);
+  if (!bytes) return bytes;
+  try { return JSON.parse(bytes.toString('utf8')); } catch { return null; }
+};
+
+// ── GM key: kept between runs so the GM's bookmark keeps working ────────────
+function loadKey() {
+  let key = existsSync(KEY_FILE) ? readFileSync(KEY_FILE, 'utf8').trim() : '';
+  if (key.length < 12) {
+    key = randomBytes(12).toString('base64url');
+    writeFileSync(KEY_FILE, key + '\n');
+  }
+  return key;
+}
+
+/**
+ * The site players open when the server stands behind the GM's own domain (`--public-url`, docs/reverse-proxy.md): its
+ * origin, `https://table.example.org`. The pages ask the server by absolute paths, so a site under a path cannot work.
+ */
+export function publicOrigin(raw) {
+  const why = `--public-url: нужен адрес сайта вида https://игра.example.org, без пути (получено: ${raw ?? 'ничего'})`;
+  let url;
+  try {
+    url = new URL(String(raw ?? ''));
+  } catch {
+    throw new Error(why);
+  }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
+    throw new Error(why);
+  }
+  return url.origin;
+}
+
+/** This computer only: 127.0.0.0/8, ::1 or localhost. */
+const loopback = (host) => /^(?:localhost|::1|\[::1\]|127(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})$/i.test(host);
+
+/** Adapters of virtual machines, containers and VPNs: an address nobody else in the house reaches. */
+const VIRTUAL = /vethernet|wsl|docker|virtualbox|vmware|hyper-v|^(veth|br-|virbr|vmnet|utun|tun|tap|wg\d)|tailscale|zerotier|radmin|hamachi|wireguard|openvpn|nordlynx|proton/i;
+
+/**
+ * The addresses of the table in the home network, the likeliest first: a real adapter before a virtual one, then
+ * 192.168.x.x, 10.x.x.x and the rest. An address the system gave itself without a network (169.254) is left out.
+ */
+export function lanSites(port, adapters = networkInterfaces()) {
+  const rank = (name, address) => (VIRTUAL.test(name) ? 10 : 0) + (address.startsWith('192.168.') ? 0 : address.startsWith('10.') ? 1 : 2);
+  return Object.entries(adapters)
+    .flatMap(([name, list]) => (list ?? []).map((a) => ({ name, a })))
+    .filter(({ a }) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
+    .sort((x, y) => rank(x.name, x.a.address) - rank(y.name, y.a.address))
+    .map(({ a }) => `http://${a.address}:${port}`);
+}
+
+/**
+ * Why the server may not start so, or null. Dev mode serves the sources, the GM layer among them, and relies on being
+ * reachable from this computer alone: a `host` other than loopback, or a public site in front of it, is refused.
+ */
+export function devAddressProblem({ dev, host = null, publicUrl = null }) {
+  if (!dev) return null;
+  const why = 'Режим разработки открыт только на этом компьютере: в нём сервер отдаёт исходники, а в них секреты сцены и слой ведущего.';
+  const instead = 'Для игры по сети или за прокси запускайте без --dev (start.cmd или node tools/run.mjs сцена --host … --public-url …).';
+  if (publicUrl) return `${why} --public-url с --dev не работает. ${instead}`;
+  if (host && !loopback(host)) return `${why} --host может быть только 127.0.0.1, ::1 или localhost (получено: ${host}). ${instead}`;
+  return null;
+}
+
+/** The GM's cookie. `secure`: the site is https (behind a proxy), so the browser never sends the key over plain HTTP. */
+export function gmCookie(key, secure = false) {
+  return `gmkey=${encodeURIComponent(key)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure ? '; Secure' : ''}`;
+}
+
+/** The cookie that opens the map and its picture to a player with a personal link: the key's digest, never the key. */
+export function passCookie(key, secure = false) {
+  return `${PASS}=${createHash('sha256').update(key, 'utf8').digest('hex')}; Path=/scene/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+}
+const PASS = 'playerpass';
+
+const cookieOf = (header, name) => {
+  for (const part of (header ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k !== name) continue;
+    // a cookie anyone can set by hand: one that does not decode is no key, not a fault
+    try {
+      return decodeURIComponent(v.join('='));
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+const cookieKey = (header) => cookieOf(header, 'gmkey');
+
+function badRequest(res) {
+  res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Bad request');
+}
+
+// ── Static files ────────────────────────────────────────────────────────────
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+};
+
+function notFound(res) {
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Not found');
+}
+
+/** One file by its full path, for good in the browser's cache: its address changes with it. */
+async function sendPicture(res, file, cache = 'private, max-age=31536000, immutable') {
+  let size;
+  try {
+    size = (await stat(file)).size;
+  } catch {
+    return notFound(res);
+  }
+  res.writeHead(200, {
+    'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'Content-Length': size,
+    'Cache-Control': cache,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  });
+  createReadStream(file).on('error', () => res.destroy()).pipe(res);
+}
+
+/** No other site shows a page of the table in a frame, where the clicks on it could be guided. */
+const UNFRAMED = { 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'" };
+
+async function sendFile(res, root, rel) {
+  const file = normalize(join(root, rel));
+  if (!file.startsWith(root + sep)) return notFound(res);
+  try {
+    const s = await stat(file);
+    if (!s.isFile()) return notFound(res);
+    const body = await readFile(file);
+    const hashed = rel.startsWith('assets/');
+    res.writeHead(200, {
+      'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+      'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      ...(extname(file).toLowerCase() === '.html' ? UNFRAMED : {}),
+    });
+    res.end(body);
+  } catch {
+    notFound(res);
+  }
+}
+
+// ── Node: the table is TypeScript that Node runs as it is from 22.18 on ─────
+/** Why this Node cannot run the table, or null when it can; tools/run.mjs asks before it builds anything. */
+export function nodeVersionProblem(version = process.versions.node) {
+  const [major, minor] = version.split('.').map(Number);
+  if (major > 22 || (major === 22 && minor >= 18)) return null;
+  return `Нужен Node.js 22.18 или новее (сейчас ${version}). Скачайте его с https://nodejs.org и запустите снова.`;
+}
+
+// ── Cloudflare quick tunnel ─────────────────────────────────────────────────
+function findCloudflared() {
+  const candidates = [
+    join(HERE, 'bin', 'cloudflared.exe'),
+    'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe',
+    'C:\\Program Files\\cloudflared\\cloudflared.exe',
+  ];
+  for (const c of candidates) if (existsSync(c)) return c;
+  const which = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['cloudflared'], { encoding: 'utf8' });
+  const found = which.status === 0 ? which.stdout.split(/\r?\n/)[0].trim() : '';
+  return found || null;
+}
+
+// The quick-tunnel URL is printed a few seconds before its DNS record exists. Opening it too
+// early gets "name does not exist" cached by Windows and the browser for minutes, so the link
+// is only shown once public resolvers answer. They are asked directly: asking the system
+// resolver would itself cache the miss.
+async function waitForDns(host, timeoutMs = 60000) {
+  const resolver = new Resolver({ timeout: 3000, tries: 1 });
+  resolver.setServers(['1.1.1.1', '8.8.8.8']);
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    try {
+      if ((await resolver.resolve4(host)).length) {
+        // Give the other resolvers a moment to catch up
+        await new Promise((r) => setTimeout(r, 3000));
+        return true;
+      }
+    } catch {
+      /* not there yet */
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return false;
+}
+
+/** The wait before a fallen tunnel starts again, and the longest: it doubles on every fall, a link that came up resets it. */
+const TUNNEL_RETRY_MS = [5_000, 60_000];
+/** How to get cloudflared, per platform, as README says. */
+const CLOUDFLARED_HOW = {
+  win32: 'winget install --id Cloudflare.cloudflared',
+  darwin: 'brew install cloudflared',
+  linux: 'пакет с сайта Cloudflare, https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/',
+};
+
+/**
+ * Runs a Cloudflare quick tunnel to the port and hands every link it shows to `onLink` (null while there is none). When
+ * cloudflared falls it is started again, with a new link: a quick tunnel never gets its old address back.
+ * The options are for tests: the program, how it is started, the DNS wait, the log and the waits before a restart.
+ * @returns {{ stop(): void } | null} null without cloudflared
+ */
+export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = console.log, retryMs = TUNNEL_RETRY_MS, platform = process.platform } = {}) {
+  if (!exe) {
+    log(`  Через интернет: cloudflared не найден — установите: ${CLOUDFLARED_HOW[platform] ?? CLOUDFLARED_HOW.linux}`);
+    return null;
+  }
+  const [firstWait, longestWait] = retryMs;
+  let wait = firstWait;
+  let child = null;
+  let current = null;
+  let pending = null;
+  let stopped = false;
+  let timer = null;
+  const up = () => {
+    log('  Через интернет: поднимаю туннель Cloudflare…');
+    const kid = run(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true });
+    child = kid;
+    const scan = (chunk) => {
+      const m = String(chunk).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+      if (!m || m[0] === current || m[0] === pending) return;
+      pending = m[0];
+      log('  Туннель создан, жду, пока адрес появится в DNS…');
+      dnsReady(new URL(pending).hostname).then((ok) => {
+        if (stopped || child !== kid || pending !== m[0]) return;
+        current = pending;
+        wait = firstWait;
+        log(`\n  ▶ Ссылка для игроков: ${current}\n`);
+        if (!ok) log('  (DNS ещё не подтвердил адрес — если ссылка не открывается, подождите минуту и обновите страницу)\n');
+        onLink(current);
+      });
+    };
+    kid.stdout.on('data', scan);
+    kid.stderr.on('data', scan);
+    // a program that cannot start says so here, and closes after it
+    kid.on('error', (err) => log(`  Туннель не запустился: ${err?.message ?? err}`));
+    kid.on('close', (code) => {
+      if (child !== kid) return;
+      child = null;
+      pending = null;
+      if (current) {
+        current = null;
+        onLink(null);
+      }
+      if (stopped) return;
+      log(`  Туннель остановлен (код ${code}). Поднимаю снова через ${Math.round(wait / 1000)} с; ссылка для игроков будет новой.`);
+      timer = setTimeout(up, wait);
+      wait = Math.min(wait * 2, longestWait);
+    });
+  };
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+    child?.kill();
+    process.off('exit', stop);
+  };
+  process.on('exit', stop);
+  up();
+  return { stop };
+}
+
+/**
+ * @param {{ scene: string, port?: number, host?: string | null, publicUrl?: string | null, tunnel?: boolean, dev?: boolean, campaignDir?: string, scenesDir?: string, distRoot?: string, stateDir?: string, carry?: object, notice?: string }} opts
+ *   `host`: the address to listen on; by default every address, in dev mode this computer only.
+ *   `publicUrl`: the site of the GM's own domain in front of this server (docs/reverse-proxy.md): it is the players'
+ *   link, a GM page from it may open the GM's socket whatever Host the proxy passes, and an https site makes the GM's
+ *   cookie Secure.
+ *   `carry`: the session the scene before was recording (server/chronicle.ts ChronicleCarry): recording goes on here.
+ *   `notice`: why tools/run.mjs brought the table back to this scene; every GM page that connects in the first
+ *   NOTICE_MS is told.
+ * @returns {Promise<{ port: number, close(): Promise<void> }>}
+ */
+export async function startServer({ scene, port = 3000, host = null, publicUrl = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = CAMPAIGN, scenesDir = SCENES, distRoot = join(ROOT, 'dist'), stateDir = RELAY_STATE, carry, notice }) {
+  // dev mode serves the GM layer's sources: never to the network (devAddressProblem)
+  const devProblem = devAddressProblem({ dev, host, publicUrl });
+  if (devProblem) throw new Error(devProblem);
+  // an older Node would fail on the import of the table with no word why
+  const tooOld = nodeVersionProblem();
+  if (tooOld) throw new Error(tooOld);
+  const { createTableServer } = await import(pathToFileURL(join(HERE, 'session.ts')).href);
+  const { HOOKS } = await import(pathToFileURL(join(ROOT, 'shared', 'schema.ts')).href);
+  const { openBackups } = await import(pathToFileURL(join(HERE, 'store', 'backups.ts')).href);
+  const { gmOriginOk } = await import(pathToFileURL(join(HERE, 'session.ts')).href);
+  const { openSceneData, PICTURE_PATH } = await import(pathToFileURL(join(HERE, 'scene-data.ts')).href);
+  const { IMAGE_RE } = await import(pathToFileURL(join(ROOT, 'shared', 'map2d.ts')).href);
+  const GM_PICTURE_PATH = '/gm/api/scene/picture/';
+  const { archiveBytes, archiveList, ARCHIVE_MAX } = await import(pathToFileURL(join(HERE, 'campaign-archive.ts')).href);
+  const { KIT, openScenes, SCENES_BODY_BYTES, WHY } = await import(pathToFileURL(join(HERE, 'scenes.ts')).href);
+  const { firstLayout } = await import(pathToFileURL(join(HERE, 'place.ts')).href);
+  const { openDesk } = await import(pathToFileURL(join(HERE, 'portable-desk.ts')).href);
+  const { openDeskHttp } = await import(pathToFileURL(join(HERE, 'desk-http.ts')).href);
+  const { PORTABLE_LIMITS } = await import(pathToFileURL(join(ROOT, 'shared', 'portable-assets.ts')).href);
+  const { openPictures } = await import(pathToFileURL(join(HERE, 'pictures.ts')).href);
+  const { openStorage } = await import(pathToFileURL(join(HERE, 'storage.ts')).href);
+  const { UPLOAD_CAPS } = await import(pathToFileURL(join(HERE, 'assets.ts')).href);
+  const { distDir, listScenes, pageDir, sceneKind } = await import(pathToFileURL(join(ROOT, 'tools', 'config.mjs')).href);
+  const { sceneBuildId, servedBuild, withBuildMeta } = await import(pathToFileURL(join(ROOT, 'tools', 'build-id.mjs')).href);
+
+  const log = openLog();
+  if (notice) log.keep(notice);
+  const kind = sceneKind(scene, scenesDir);
+  // a 2D scene is data for its pages: read when they ask, so it needs no build of its own
+  let sceneChanged = () => {};
+  let mapRead = () => {};
+  const map2d = kind === '2d'
+    ? openSceneData({ dir: join(scenesDir, scene), id: scene, log: (line) => log.write(line), changed: () => sceneChanged(), fresh: (page) => mapRead(page) })
+    : null;
+  if (map2d && await map2d.read() === null) throw new Error(`Сцена «${scene}» не открывается: ${map2d.problems()[0]?.issues[0]?.msg ?? 'карта не читается'}`);
+
+  const distPlayer = distDir(kind, scene, 'player', distRoot);
+  const distGm = distDir(kind, scene, 'gm', distRoot);
+  if (!dev && (!existsSync(join(distPlayer, 'index.html')) || !existsSync(join(distGm, 'index.html')))) {
+    throw new Error(`Нет сборки сцены «${scene}». Сначала: node tools/build.mjs ${scene}`);
+  }
+
+  const site = publicUrl ? publicOrigin(publicUrl) : null;
+  const KEY = loadKey();
+  const keyBuf = Buffer.from(KEY);
+  const keyMatches = (value) => {
+    if (typeof value !== 'string') return false;
+    const b = Buffer.from(value);
+    return b.length === keyBuf.length && timingSafeEqual(b, keyBuf);
+  };
+
+  // ── HTTP ──────────────────────────────────────────────────────────────────
+  /** Dev mode: pages are built on the fly from the sources. */
+  let vite = null;
+  let table = null;
+  const devPage = async (req, res, page) => {
+    try {
+      // a 2D scene is played by the pages of the 2D client (tools/config.mjs pageDir), on the same addresses
+      const dir = pageDir(scene, page, scenesDir);
+      let raw = readFileSync(join(ROOT, 'pages', dir, 'index.html'), 'utf8').replace('./main.ts', `/pages/${dir}/main.ts`);
+      // the GM page carries the id of the sources it is served from: the sight geometry is taken only from this build
+      if (page === 'gm') raw = withBuildMeta(raw, await sceneBuildId(scene));
+      const html = await vite.transformIndexHtml(req.url ?? '/', raw);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(html);
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(String(err?.stack ?? err));
+    }
+  };
+  const serveDev = (req, res, path, page) => {
+    if (page) return devPage(req, res, page);
+    // the campaign files and the server's own folder are data, never sources: nobody gets them through Vite
+    if (privateDevPath(path)) return notFound(res);
+    // GM sources are served only with the GM key, like the built GM page, whether asked for directly or through Vite's
+    // absolute-file routes (/@fs/, /@id/)
+    if (gmDevPath(path) && !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+    vite.middlewares(req, res, () => notFound(res));
+  };
+
+  const { listSessions, readSession } = await import(pathToFileURL(join(HERE, 'chronicle-files.ts')).href);
+  const canSwitch = typeof process.send === 'function';
+  // tools/run.mjs builds a scene on request (`prepare`, answered by `prepared` with an error text or none); a parent that
+  // does not say it can (DND3D_PREPARE) and dev mode, which builds nothing, switch at once as before
+  const builds = new Map();
+  let buildSeq = 0;
+  /** @returns {Promise<string | null>} why the scene cannot be played, or null */
+  const buildBeforeSwitch = (to) => {
+    if (dev || process.env.DND3D_PREPARE !== '1') return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const id = ++buildSeq;
+      // a build that hangs, or an answer that never comes, must not hold «Переход уже идёт» for the rest of the evening
+      const waitMs = Number(process.env.DND3D_PREPARE_MS) || PREPARE_MS;
+      const timer = setTimeout(() => {
+        builds.delete(id);
+        resolve(`сервер не дождался конца сборки за ${Math.round(waitMs / 1000)} с`);
+      }, waitMs);
+      timer.unref?.();
+      const answer = (error) => {
+        if (!builds.has(id)) return;
+        builds.delete(id);
+        clearTimeout(timer);
+        resolve(error);
+      };
+      builds.set(id, answer);
+      // a channel to tools/run.mjs that is gone fails here, not with a throw
+      process.send({ prepare: to, id }, (err) => {
+        if (err) answer(`нет связи с tools/run.mjs: ${err.message}`);
+      });
+    });
+  };
+  const scenes = openScenes({
+    scenesDir,
+    campaignDir,
+    tmpDir: join(campaignDir, '.runtime', 'tmp'),
+    backups: openBackups(join(campaignDir, 'backups'), Date.now),
+    current: scene,
+    data: map2d,
+    list: () => listScenes(scenesDir),
+    kind: (id) => sceneKind(id, scenesDir),
+    settle: () => table.flushSync(),
+    fit: (kx, kz) => table.fitMap(kx, kz),
+    resizing: (run) => table.resizing(run),
+    saved: () => table.sceneSaved(),
+    canSwitch,
+    prepare: buildBeforeSwitch,
+    leave(to, title) {
+      console.log(`\nПереход на сцену «${to}»: сохраняю «${scene}»…`);
+      setTimeout(() => {
+        // a session being recorded goes on in the next scene: its last line here says where the GM went
+        try {
+          table.playSession.leave(to, title);
+        } catch (e) {
+          log.write(`Запись сессии не передана новой сцене: ${e?.message ?? e}`);
+        }
+        table.close().catch(() => {}).finally(() => {
+          // taken after close: the pages that drop on the way out still write into this scene's file
+          const carry = table.playSession.carried();
+          process.send({ switchTo: to, carry }, () => process.exit(SWITCH_EXIT));
+        });
+      }, 100);
+    },
+    log: (line) => log.write(line),
+  });
+  const flatScenes = () => listScenes(scenesDir).filter((id) => sceneKind(id, scenesDir) === '2d');
+  /** «Скачать кампанию», sent as it is read: a campaign may be bigger than the memory. `check`: only its size, or why not. */
+  async function campaignArchive(res, check) {
+    const leaving = scenes.leaving();
+    if (leaving) return sendJson(res, 409, { error: leaving });
+    table.flushSync();
+    const files = await archiveList({ campaignDir, scenesDir, stateDir, scenes: flatScenes().filter((id) => !KIT.has(id)) });
+    const bytes = files.reduce((n, f) => n + f.size, 0);
+    if (bytes > ARCHIVE_MAX) return sendJson(res, 413, { error: 'Кампания больше 4 ГБ: одним архивом её не собрать. Скопируйте папку campaign.' });
+    if (check) return sendJson(res, 200, { files: files.length, bytes });
+    res.writeHead(200, {
+      'Content-Type': 'application/zip', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `attachment; filename="campaign-${new Date().toISOString().slice(0, 10)}.zip"`,
+    });
+    await pipeline(Readable.from(archiveBytes(files)), res);
+  }
+  /** «Прежняя расстановка» of the scene on the table. */
+  async function layoutsApi(req, res, path) {
+    if (path === '/gm/api/layouts' && req.method === 'GET') return sendJson(res, 200, { versions: await table.layouts.list() });
+    if (path !== '/gm/api/layouts/restore' || req.method !== 'POST') return notFound(res);
+    const body = await readJson(req, 1000);
+    // not while the files of the scenes are changed, and never on a table that is going to another scene
+    const refusal = await scenes.inTurn(async () => scenes.leaving()
+      ?? (await table.layouts.restore(body?.at) ? null : 'Этой расстановки больше нет среди резервных копий. Откройте список ещё раз.'));
+    if (refusal) return sendJson(res, 409, { error: refusal });
+    log.write('Возвращена прежняя расстановка сцены');
+    sendJson(res, 200, { ok: true });
+  }
+  const pictures = openPictures({
+    campaignDir,
+    scenesDir,
+    stateDir,
+    scenes: flatScenes,
+    shelf: scenes,
+    assets: () => table.assets.list(),
+    drop: (ids, to) => table.assets.drop(ids, to),
+    take: (file, { name, by }) => table.assets.ingest(file, { name, by, caps: UPLOAD_CAPS.inbox, move: true }),
+    settle: () => table.flushSync(),
+    clock: Date.now,
+    log: (line) => log.write(line),
+  });
+  const storage = openStorage({
+    campaignDir,
+    pictures,
+    shelf: scenes,
+    assets: () => table.assets.list(),
+    clock: Date.now,
+    log: (line) => log.write(line),
+  });
+  const deskHttp = openDeskHttp({
+    desk: openDesk({ campaignDir, hooks: HOOKS, backups: openBackups(join(campaignDir, 'backups'), Date.now) }),
+    settle: () => table.flushSync(),
+    log: (line) => log.write(line),
+  });
+  /** «Архивы мастерской»: an archive comes and goes as bytes, everything else as JSON. */
+  async function deskApi(req, res, path, query) {
+    const body = req.method === 'POST' ? await readBody(req, PORTABLE_LIMITS.file) : null;
+    if (body === undefined) return sendJson(res, 413, { error: `Архив больше ${PORTABLE_LIMITS.file / 1048576} МБ: сервер такой не принимает.` });
+    const answer = await deskHttp.handle(req.method, path.slice('/gm/api/workshop/'.length), query, body);
+    if (!answer) return notFound(res);
+    if (!('file' in answer)) return sendJson(res, answer.code, answer.body);
+    res.writeHead(200, {
+      'Content-Type': 'application/zip', 'Content-Length': answer.file.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `attachment; filename="${answer.file.name}"`,
+    });
+    res.end(answer.file.bytes);
+  }
+  async function scenesApi(req, res, path) {
+    const body = req.method === 'POST' ? await readJson(req, SCENES_BODY_BYTES) : null;
+    if (body === undefined) return sendJson(res, 413, { error: 'Слишком много текста: сократите описания мест.' });
+    let answer;
+    try {
+      answer = path.startsWith('/gm/api/storage') ? await storage.handle(req.method, path)
+        : path.startsWith('/gm/api/pictures') ? await pictures.handle(req.method, path, body) : await scenes.handle(req.method, path, body);
+    } catch (e) {
+      log.write(`${path}: ${e?.stack ?? e}`);
+      answer = { code: 500, body: { error: `Не получилось. ${WHY}` } };
+    }
+    if (!answer) return notFound(res);
+    sendJson(res, answer.code, answer.body);
+    answer.after?.();
+  }
+
+  const server = http.createServer((req, res) => {
+    // '//', '//:0' or an absolute form with a broken host: anyone can send them, so they are answered, not thrown
+    let url;
+    try {
+      url = new URL(req.url ?? '/', 'http://local');
+    } catch {
+      return badRequest(res);
+    }
+    let path;
+    try {
+      path = decodeURIComponent(url.pathname);
+    } catch {
+      return notFound(res);
+    }
+    // uploads come as POST, pictures and models as GET; both before the page routes and before Vite
+    if (path === '/scene.json' && req.method === 'GET') {
+      if (!map2d) return sendJson(res, 200, { id: scene });
+      return void map2d.forPlayers().then((page) => sendJson(res, 200, { id: scene, rev: page?.rev })).catch(() => notFound(res));
+    }
+    // the map of a 2D scene: the page's data and its one picture, never another file of the folder (the GM's notes)
+    if (path.startsWith('/scene/')) {
+      if (!map2d || req.method !== 'GET') return notFound(res);
+      // with personal links given, the map is for those who hold one; the page shows its key once, with the map
+      const key = req.headers['x-player-key'];
+      const byKey = typeof key === 'string' && table?.admits({ key }) === true;
+      if (!byKey && !table?.admits({ passHex: cookieOf(req.headers.cookie, PASS) }) && !keyMatches(cookieKey(req.headers.cookie))) {
+        return sendJson(res, 403, { error: 'key' });
+      }
+      if (byKey) res.setHeader('Set-Cookie', passCookie(key, site?.startsWith('https:') === true));
+      return void map2d.forPlayers().then((page) => {
+        if (path === '/scene/map.json') return page ? sendJson(res, 200, page) : notFound(res);
+        const file = path.startsWith(PICTURE_PATH) ? map2d.picture(path.slice(PICTURE_PATH.length)) : null;
+        return file === null ? notFound(res) : sendPicture(res, file);
+      }).catch(() => notFound(res));
+    }
+    // the same two for the GM's page of a 2D scene, with the places he keeps to himself
+    if (path === '/gm/api/scene.json' || path === '/gm/api/scene/map.json') {
+      if (!map2d || req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+      return void map2d.read().then((page) => {
+        if (path === '/gm/api/scene.json') return sendJson(res, 200, { id: scene, rev: page?.rev });
+        return page ? sendJson(res, 200, page) : notFound(res);
+      }).catch(() => notFound(res));
+    }
+    // a picture the map had before, for «Прежние версии» of its settings
+    if (path.startsWith(GM_PICTURE_PATH)) {
+      const name = path.slice(GM_PICTURE_PATH.length);
+      if (!map2d || req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie)) || !IMAGE_RE.test(name)) return notFound(res);
+      return void sendPicture(res, join(scenesDir, scene, name), 'no-store');
+    }
+    if (/^\/gm\/api\/(scenes|storage|pictures|workshop|layouts|campaign)(\/|$)/.test(path)) {
+      if (!keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+      // a page of another site cannot change the scenes with the GM's cookie
+      const { origin, host: at } = req.headers;
+      if (req.method !== 'GET' && (typeof origin !== 'string' || !gmOriginOk(origin, at, site ?? undefined))) return notFound(res);
+      if (path.startsWith('/gm/api/workshop')) return void deskApi(req, res, path, url.searchParams);
+      const picture = req.method === 'GET' ? pictures.file(path) : null;
+      if (picture) return void sendPicture(res, picture, 'no-store');
+      if (/^\/gm\/api\/(scenes|storage|pictures)/.test(path)) return void scenesApi(req, res, path);
+      const job = path.startsWith('/gm/api/layouts') ? layoutsApi(req, res, path)
+        : req.method === 'GET' && path === '/gm/api/campaign' ? campaignArchive(res, url.searchParams.has('check')) : notFound(res);
+      return void Promise.resolve(job).catch((e) => {
+        log.write(`${path}: ${e?.message ?? e}`);
+        if (res.headersSent) res.destroy();
+        else sendJson(res, 500, { error: `Не получилось. ${WHY}` });
+      });
+    }
+    if (path === '/gm/api/log') {
+      if (req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+      return sendJson(res, 200, { lines: log.lines() });
+    }
+    // the recorded sessions, read only, for the GM's replay page
+    if (path === '/gm/api/chronicle' || path.startsWith('/gm/api/chronicle/')) {
+      if (req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+      const dir = join(campaignDir, 'chronicle');
+      if (path === '/gm/api/chronicle') return sendJson(res, 200, { sessions: listSessions(dir) });
+      const read = readSession(dir, path.slice('/gm/api/chronicle/'.length));
+      return read ? sendJson(res, 200, read) : notFound(res);
+    }
+    if (table?.http(req, res, path)) return;
+    if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);
+
+    if (path === '/gm' || path.startsWith('/gm/')) {
+      // The key in the link becomes a cookie, then the address bar is cleaned
+      const fromQuery = url.searchParams.get('key');
+      if (keyMatches(fromQuery)) {
+        res.writeHead(302, {
+          'Set-Cookie': gmCookie(KEY, site?.startsWith('https:') === true),
+          Location: '/gm/',
+        });
+        return res.end();
+      }
+      if (!keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+      if (path === '/gm') {
+        res.writeHead(302, { Location: '/gm/' });
+        return res.end();
+      }
+      const rel = path.slice('/gm/'.length) || 'index.html';
+      if (dev) return serveDev(req, res, path, rel === 'index.html' ? 'gm' : null);
+      return sendFile(res, distGm, rel);
+    }
+
+    if (dev) return serveDev(req, res, path, path === '/' || path === '/index.html' ? 'player' : null);
+    return sendFile(res, distPlayer, path === '/' ? 'index.html' : path.slice(1));
+  });
+
+  if (dev) {
+    const { createServer } = await import(pathToFileURL(join(ROOT, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
+    const { viteConfig } = await import(pathToFileURL(join(ROOT, 'tools', 'config.mjs')).href);
+    const cfg = viteConfig(scene, { dev: true });
+    vite = await createServer({
+      ...cfg,
+      appType: 'custom',
+      server: { ...cfg.server, middlewareMode: true, hmr: { server } },
+    });
+  }
+
+  // ── The table ─────────────────────────────────────────────────────────────
+  const wallsOf = ({ map: m, size }) => ({
+    walls: m.walls ?? [], w: size.w, h: size.h, step: m.grid.step, ...(m.pass ? { pass: true } : {}), ...(m.entry ? { entry: m.entry } : {}),
+  });
+  const page2d = await map2d?.read() ?? null;
+  if (kind === '2d' && KIT.has(scene)) await firstLayout({ scene, scenesDir, dir: campaignDir, hooks: HOOKS, log: (line) => log.write(line) });
+  table = await createTableServer({
+    server,
+    scene,
+    campaignDir,
+    stateDir,
+    sceneTitle: scenes.title(scene),
+    // the 3D pages draw no fog drawn by hand, the server warns the GM of one there
+    sceneKind: kind === '2d' ? '2d' : '3d',
+    sceneProblems: map2d ? map2d.problems : undefined,
+    map: page2d ? wallsOf(page2d) : undefined,
+    carry: carry ?? undefined,
+    port,
+    publicOrigin: site ?? undefined,
+    hooks: HOOKS,
+    isGmCookie: (header) => keyMatches(cookieKey(header)),
+    log: (line) => log.write(line),
+    sightBuild: servedBuild(scene, { dev, gmDir: distGm }),
+    // production reads the built page's id again now and then, so a rebuild while running stops the old geometry
+    // serving at once; dev mode hashes the sources on each GM check instead (a reload follows every edit)
+    sightBuildEvery: dev ? undefined : 15_000,
+  });
+
+  sceneChanged = () => table.problemsChanged();
+  mapRead = (page) => table.mapRead(wallsOf(page));
+
+  if (notice) {
+    // after the table's own handler: a GM socket is in the room 'gm' and has its snapshot
+    const until = Date.now() + NOTICE_MS;
+    table.io.on('connection', (socket) => {
+      if (Date.now() < until && socket.rooms.has('gm')) socket.emit('notice', { level: 'error', code: 'internal', text: notice });
+    });
+  }
+
+  // An error nobody caught must not end the evening: the tunnel and its link die with the process.
+  const survive = (kind) => (err) => {
+    const text = err instanceof Error && err.stack ? err.stack : String(err);
+    log.keep(`Сбой на сервере (${kind}): ${text}`);
+    try {
+      table.flushSync();
+    } catch {
+      /* the log below still says what happened */
+    }
+    try {
+      appendFileSync(CRASH_LOG, `${new Date().toISOString()} ${kind}: ${text}\n`);
+    } catch {
+      /* nowhere to write: the console has it */
+    }
+    // a throw inside this handler would end the process after all: a closed console or a broken socket stays quiet
+    try {
+      console.error(`Сбой на сервере (${kind}); сервер продолжает работу. Подробности в server/crash.log`);
+      table.io.to('gm').emit('notice', { level: 'error', code: 'internal', text: `Сбой на сервере: ${err instanceof Error ? err.message : String(err)}. Сервер продолжает работу` });
+    } catch {
+      /* the crash log has it */
+    }
+  };
+  process.on('uncaughtException', survive('uncaughtException'));
+  process.on('unhandledRejection', survive('unhandledRejection'));
+
+  // Dev mode listens on this computer only (a loopback --host at most, devAddressProblem): its sources include the GM layer
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host || (dev ? '127.0.0.1' : '0.0.0.0'), resolve);
+  });
+  // behind the GM's own domain the players' link is that site; a tunnel's link is not wanted then
+  // a named address other than this computer's or every one: the pages are reached there, not on localhost
+  const everyAddress = !host || host === '0.0.0.0' || host === '::';
+  const lan = !dev && !site && everyAddress ? lanSites(port) : [];
+  // without a tunnel (yet) the players' link is the one of the home network
+  const [nearby = null, ...others] = lan;
+  /** Whether a tunnel is on its way (or coming back): its link takes the place of the home network's. */
+  let tunnelled = tunnelAhead;
+  const showLink = (url) => {
+    if (site || url) return table.setLink({ url: site ?? url, reach: 'web' });
+    // a server told to listen on one address of the network is reached there
+    if (!everyAddress && !dev && !loopback(host)) return table.setLink({ url: local, reach: 'home' });
+    if (dev || !everyAddress) return table.setLink({ url: null, reach: 'here' });
+    table.setLink({ url: nearby, reach: tunnelled ? 'soon' : nearby ? 'home' : 'offline', ...(others.length ? { others } : {}) });
+  };
+
+  // Ctrl+C, a kill, or closing the console window (SIGHUP on Windows): write everything, then go
+  let stopping = false;
+  /** When tools/run.mjs asked for the stop; cleared once the console's own copy of that Ctrl+C has come. */
+  let askedAt = null;
+  const stop = (signal) => {
+    const action = stopAction({ stopping, signal, askedAt, now: Date.now() });
+    if (action === 'ignore') {
+      if (signal) askedAt = null;
+      return;
+    }
+    if (action === 'force') {
+      table.closeSync();
+      process.exit(0);
+    }
+    stopping = true;
+    console.log('\nОстанавливаю сервер и сохраняю всё…');
+    table.close().finally(() => process.exit(0));
+  };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(true));
+  process.on('exit', () => table.closeSync());
+
+  console.log(`\nСцена «${scene}» запущена${dev ? ' в режиме разработки: страницы обновляются при сохранении файлов' : ''}.`);
+  const local = everyAddress || ['127.0.0.1', 'localhost', '::1'].includes(host) ? `http://localhost:${port}` : `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
+  console.log(`  Ведущий (ссылку никому не давать): ${site ?? local}/gm/?key=${KEY}`);
+  if (site) console.log(`  Игроки: ${site}`);
+  else console.log(`  Игроки на этом компьютере: ${local}`);
+  if (dev) {
+    console.log('  Для игры по сети запускайте start.cmd: в режиме разработки сцена открыта только на этом компьютере.');
+  }
+  for (const u of lan) console.log(`  Игроки в домашней сети:   ${u}`);
+  for (const line of table.report()) console.log(`  ${line}`);
+  console.log('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
+  if (tunnel && !dev && !site) tunnelled = startTunnel(port, showLink) !== null;
+  showLink(null);
+  // under tools/run.mjs the tunnel lives in the parent, which outlives a change of scene, and hands its link down
+  if (canSwitch) {
+    process.on('message', (m) => {
+      if (!m || typeof m !== 'object') return;
+      if ('link' in m) showLink(m.link);
+      // the answer of tools/run.mjs to buildBeforeSwitch
+      if (typeof m.prepared === 'string' && builds.has(m.id)) {
+        builds.get(m.id)(typeof m.error === 'string' && m.error ? m.error : null);
+        builds.delete(m.id);
+      }
+      // tools/run.mjs asks this way, since a kill on Windows would end the process before it saves; the console's own
+      // signal may have started the stop already
+      if (m.stop === true && !stopping) {
+        askedAt = Date.now();
+        stop(false);
+      }
+    });
+  }
+  console.log('\nОстановить: Ctrl+C\n');
+
+  return {
+    port: server.address().port,
+    async close() {
+      await table.close();
+      await vite?.close();
+    },
+  };
+}

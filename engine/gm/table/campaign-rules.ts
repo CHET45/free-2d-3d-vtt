@@ -1,0 +1,99 @@
+// What the campaign allows the players and how it names the six stats: the parts of `campaign/settings.json` the GM
+// would otherwise change by hand in the file. The server broadcasts the result to every screen, this one included.
+
+import { html } from 'lit-html';
+import { LIMITS } from '../../../shared/limits.ts';
+import type { Policy } from '../../../shared/model.ts';
+import type { Table } from '../../table/table.ts';
+import { energyOn } from '../../table/state/magic.ts';
+import { errorText } from '../../table/ui/errors.ts';
+import { field } from '../../table/ui/field.ts';
+import { mountView, type View } from '../../table/ui/view.ts';
+
+const RIGHTS: ReadonlyArray<[keyof Omit<Policy, 'maxOwned'>, string, string]> = [
+  ['playerCreate', 'Создавать себе персонажей', 'Кнопка «Создать» появится в окне «Кем вы играете?»'],
+  ['claims', 'Забирать свободных персонажей', 'Персонажи без игрока видны в окне «Кем вы играете?»'],
+  ['playerUploads', 'Загружать картинки', 'Портреты и фигурки своих персонажей'],
+  ['playerModels', 'Загружать модели', 'Файлы .glb для фигурок. Тяжёлая модель замедлит стол у всех'],
+  ['playerDraw', 'Рисовать на карте', '«Карандаш» в «Инструментах», только на плоской карте. Стереть игрок может лишь своё'],
+];
+
+const [LO, HI] = LIMITS.maxOwned;
+
+async function patch(table: Table, req: { policy: Partial<Policy> } | { statLabels: string[] } | { wealth: string[] } | { title: string } | { energy: boolean }): Promise<void> {
+  const r = await table.store.wire.request('campaign:patch', req);
+  if (!r.ok) table.toast(`Не сохранено: ${errorText(r)}`);
+}
+
+/** «Что можно игрокам» of the section «Игроки». */
+export function mountPlayerRights(host: HTMLElement, table: Table): View {
+  const { store } = table;
+  return mountView(host, store, ['campaign', 'phase'], () => {
+    const { policy } = store.campaign();
+    const off = store.phase() !== 'ready';
+    return html`<div class="gm-item gm-rights"><b>Что можно игрокам</b>
+      ${RIGHTS.map(([key, label, tip]) => html`<label class="gm-check" title=${tip}><input type="checkbox" name=${key} .checked=${policy[key]} ?disabled=${off}
+        @change=${(e: Event) => void patch(table, { policy: { [key]: (e.target as HTMLInputElement).checked } })}>${label}</label>`)}
+      <label class="gm-field"><span>Персонажей у одного игрока</span><input class="inp" type="number" name="maxOwned" min=${LO} max=${HI} ?disabled=${off}
+        ${field<number>({
+          value: policy.maxOwned, format: String,
+          parse: (raw) => (/^\d+$/.test(raw.trim()) && Number(raw) >= LO && Number(raw) <= HI ? Number(raw) : undefined),
+          commit: (n) => void patch(table, { policy: { maxOwned: n } }),
+        })}></label>
+      <p class="gm-note">Предел считается, когда игрок создаёт или забирает персонажа сам; вы можете выдать и больше. Кто входит по личной ссылке, получает персонажей только от вас.</p>
+    </div>`;
+  });
+}
+
+/** «Название кампании» of the section «Настройки»: the players read it where they choose whom to play. */
+export function mountCampaignTitle(host: HTMLElement, table: Table): View {
+  const { store } = table;
+  return mountView(host, store, ['campaign', 'phase'], () => html`<div class="gm-item"><label class="gm-field"><span>Название кампании</span>
+    <input class="inp" type="text" name="title" maxlength=${LIMITS.title} ?disabled=${store.phase() !== 'ready'}
+      ${field<string>({
+        value: store.campaign().title, format: (s) => s,
+        parse: (raw) => raw.trim() || undefined,
+        commit: (title) => void patch(table, { title }),
+      })}></label><p class="gm-note">Игроки видят его, когда выбирают персонажа.</p></div>`);
+}
+
+/** «Характеристики» of the section «Настройки»: the names of the six stats on every sheet. */
+export function mountStatLabels(host: HTMLElement, table: Table): View {
+  const { store } = table;
+  return mountView(host, store, ['campaign', 'phase'], () => {
+    const labels = store.campaign().statLabels;
+    const off = store.phase() !== 'ready';
+    return html`<div class="gm-item gm-stats"><b>Характеристики</b><div class="gm-stats-row">
+      ${labels.map((label, i) => html`<input class="inp" type="text" aria-label=${`Характеристика ${i + 1}`} maxlength=${LIMITS.statLabel} ?disabled=${off}
+        ${field<string>({
+          value: label, format: (s) => s,
+          parse: (raw) => raw.trim() || undefined,
+          // the server's list as it is now: another name may have come since this field was drawn
+          commit: (s) => void patch(table, { statLabels: store.campaign().statLabels.map((l, n) => (n === i ? s : l)) }),
+        })}>`)}
+    </div><p class="gm-note">Так они подписаны в листах у всех.</p></div>`;
+  });
+}
+
+/** «Достаток» of the section «Настройки»: what each level means, in the GM's words; the players read it in the sheet. */
+export function mountWealthTexts(host: HTMLElement, table: Table): View {
+  const { store } = table;
+  const levels = LIMITS.wealth[1] + 1;
+  const texts = (): string[] => Array.from({ length: levels }, (_, i) => store.campaign().wealth?.[i] ?? '');
+  return mountView(host, store, ['campaign', 'phase'], () => html`<details class="gm-item gm-wealth"><summary><b>Достаток</b></summary>
+    <p class="gm-note">Что значит каждый уровень в вашей игре. Игрок читает это в листе, у «Уровня достатка». Можно оставить пустым.</p>
+    ${texts().map((s, i) => html`<label class="gm-field"><span>Уровень ${i}</span><input class="inp" type="text" maxlength=${LIMITS.wealthText} ?disabled=${store.phase() !== 'ready'}
+      ${field<string>({
+        value: s, format: (v) => v, parse: (raw) => raw.trim(),
+        commit: (v) => void patch(table, { wealth: texts().map((t, n) => (n === i ? v : t)) }),
+      })}></label>`)}</details>`);
+}
+
+/** «Проклятая энергия» of the section «Настройки»: the addition of the Jujutsu Kaisen rules, words and tools. */
+export function mountEnergySwitch(host: HTMLElement, table: Table): View {
+  const { store } = table;
+  return mountView(host, store, ['campaign', 'chars', 'phase'], () => html`<div class="gm-item"><label class="gm-check">
+    <input type="checkbox" name="energy" .checked=${energyOn(store)} ?disabled=${store.phase() !== 'ready'}
+      @change=${(e: Event) => void patch(table, { energy: (e.target as HTMLInputElement).checked })}>Дополнение «Проклятая энергия»</label>
+    <p class="gm-note">Правила по «Магической битве»: в листах «Сл техник» и «Атака ПЭ», в «Партии» запас ПЭ, у предметов отметка «Заряжен». Без него в листах «Сл заклинаний» и «Атака заклинанием». Числа одни и те же, данные листов не меняются.</p></div>`);
+}

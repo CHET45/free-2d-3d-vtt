@@ -1,0 +1,88 @@
+// The rolls of one page: one call that every place rolling goes through — the tray «Кубики», the rows of
+// the sheet, the cells of the bottom panel (they call `roll(cellRoll(…))`) — and the choice of «Кто видит бросок» kept in
+// the browser. The server draws the faces; the 3D dice (engine/dice/attach.ts) throw them on `roll:throw` and the label
+// over the bottom panel comes with the server's `roll` (ui/roll-toast.ts). A roll changes nothing on the table.
+
+import type { Id } from '../../shared/model.ts';
+import type { RollVis } from '../../shared/protocol.ts';
+import type { Fail } from './state/outbox.ts';
+import { readVis, requestOf, type RollChar, type RollMods, type RollSpec } from './state/rolls.ts';
+import type { TableStore, Wire } from './state/store.ts';
+import { errorText } from './ui/errors.ts';
+
+export type RollAck = ({ ok: true; id: Id; t0: number; until: number }) | Fail;
+
+export interface TableRolls {
+  /** Rolls `spec` with the keys held (none when left out) over the tray's visibility. A refusal is told as a toast. */
+  roll(spec: RollSpec, mods?: RollMods | null): Promise<RollAck>;
+  /**
+   * A roll of the tray: the formula as typed, for the viewer's character (a player's selected own one, else his first);
+   * the GM's are free.
+   */
+  free(formula: string, label: string): Promise<RollAck>;
+  /** «Кто видит бросок», as the tray shows it. */
+  vis(): RollVis;
+  setVis(v: RollVis): void;
+  onChange(fn: () => void): () => void;
+  /** A character as a roll reads it: its sheet view with the numbers; null when this viewer has no sheet of it. */
+  charOf(id: Id): RollChar | null;
+}
+
+interface Prefs {
+  get(key: string): string | null;
+  set(key: string, value: string | null): void;
+}
+
+/** The key of the kept choice, per role: a GM and a player sharing a browser keep their own. */
+export const visKey = (role: 'player' | 'gm'): string => `dnd3d-roll-vis:${role}`;
+
+export function createRolls(o: {
+  wire: Pick<Wire, 'request'>;
+  store: Pick<TableStore, 'char' | 'charOf' | 'myChars' | 'selection'>;
+  role: 'player' | 'gm';
+  prefs: Prefs;
+  toast(text: string): void;
+}): TableRolls {
+  let vis = readVis(o.prefs.get(visKey(o.role)));
+  const fns = new Set<() => void>();
+
+  function charOf(id: Id): RollChar | null {
+    const c = o.store.char(id);
+    return c && c.view !== 'card' && 'calc' in c && c.calc ? (c as RollChar) : null;
+  }
+
+  /** The player's character for a roll of the tray: the selected figurine's when it is his, else his first. */
+  function trayChar(): Id | null {
+    if (o.role === 'gm') return null;
+    const mine = o.store.myChars();
+    const sel = o.store.selection();
+    const picked = sel ? o.store.charOf(sel) : undefined;
+    const c = picked && mine.some((m) => m.id === picked.id) ? picked : mine[0];
+    return c ? c.id : null;
+  }
+
+  async function roll(spec: RollSpec, mods: RollMods | null = null): Promise<RollAck> {
+    const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', requestOf(spec, mods, vis));
+    if (!res.ok) o.toast(`Бросок не удался: ${errorText(res)}`);
+    return res;
+  }
+
+  return {
+    roll,
+    free: (formula, label) => roll({ kind: 'formula', formula, label, from: { kind: 'free', ref: '' }, char: trayChar() }),
+    vis: () => vis,
+    setVis(v) {
+      if (v === vis) return;
+      vis = v;
+      o.prefs.set(visKey(o.role), v);
+      for (const fn of fns) fn();
+    },
+    onChange(fn) {
+      fns.add(fn);
+      return () => {
+        fns.delete(fn);
+      };
+    },
+    charOf,
+  };
+}

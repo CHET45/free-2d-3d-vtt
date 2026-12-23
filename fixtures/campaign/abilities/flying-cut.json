@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "flying-cut",
+  "name": "Летящий разрез",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "斬", "color": "#f2f2f2" },
+  "description": "Лезвие воздуха летит по прямой и ранит всех на пути. Линия 30 футов.",
+  "source": "стартовый набор: летящий разрез по линии, разрезы на каждой задетой фигурке",
+  "gmNotes": "",
+  "cost": "1-й круг, действие",
+  "range": null,
+  "target": { "kind": "direction", "area": { "shape": "line", "length": 30, "width": 5 } },
+  "fx": {
+    "blocks": [
+      { "type": "area", "dur": 0.6, "fill": 0.15, "in": 0.15, "appear": "draw" },
+      { "type": "projectile", "id": "cut", "at": 0.15, "to": "point", "dur": 0.25, "shape": "crescent", "size": 5, "trail": 12, "style": "solid", "sfx": "slash" },
+      { "type": "slash", "at": "cut.start+0.05", "on": "targets", "length": 7, "angle": 20, "stagger": 0.06 },
+      { "type": "react", "at": "cut.start+0.05", "shake": 0.3, "stagger": 0.06 },
+      { "type": "particles", "at": "cut.hit", "on": "point", "count": 20, "speed": 25, "sprite": "spark" }
+    ]
+  }
+}

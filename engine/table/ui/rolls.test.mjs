@@ -1,0 +1,367 @@
+// Rolls from the tray «Кубики», the rows of the sheet and the label over the bottom panel (master plan C2; the approved
+// mockup's #dice, #toast, #abil and «Бой»).
+
+import { dom, byText, click, press, text, type, FakeEvent } from './fake-html.mjs';
+import { campaign, gm, LOOK, settle, sheet, snapshot, tableBench, token } from './bench.mjs';
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { defaultCharacter } from '../../../shared/model.ts';
+import { sheetCalc } from '../../../shared/sheet-calc.ts';
+
+beforeEach(() => dom.reset());
+afterEach(() => {
+  delete globalThis.getSelection;
+});
+
+const buttons = (b) => b.hud.querySelector('.sh-buttons');
+const byLabel = (root, label) => root.querySelectorAll('button').find((x) => x.getAttribute('aria-label') === label);
+const popBox = (b) => {
+  const box = b.hud.querySelector('.sh-pop');
+  return box && !box.hidden ? box : null;
+};
+const rolls = (b) => b.socket.requests('roll');
+
+/** Юлий's file: Ловкость 14, Мудрость 16, proficient in Wisdom saves and Perception, an own skill, two attacks. */
+function yuliFile(owner = 'Аня') {
+  const c = defaultCharacter('yuli', 'pc', 'Юлий', owner, LOOK);
+  c.stats = [12, 14, 12, 10, 16, 8];
+  c.level = 1;
+  c.saves = [0, 0, 0, 0, 1, 0];
+  c.skills = { perception: 1, stealth: 2 };
+  c.customSkills = [{ id: 'c1', name: 'Взлом', stat: 1, prof: 0 }];
+  c.attacks = [
+    { id: 'a1', name: 'Удар кулаком', stat: 0, prof: true, hit: 0, damage: '1d4+1', range: '5 фт', note: '', bonuses: [] },
+    { id: 'a2', name: 'Пустой выпад', stat: null, prof: false, hit: 0, damage: 'по ситуации', range: '', note: '', bonuses: [] },
+  ];
+  return c;
+}
+
+function sheetView(owner = 'Аня') {
+  const c = yuliFile(owner);
+  const calc = sheetCalc(c, () => true);
+  const { gmNotes: _gm, ...rest } = c;
+  return sheet('yuli', 'Юлий', { ...rest, view: 'sheet', rev: 1, calc });
+}
+
+function player() {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = tableBench();
+  b.connect(snapshot({ campaign: { ...campaign(), energy: true }, chars: [sheetView()], tokens: [token('t-yuli', 'yuli')] }));
+  b.socket.answer('roll', () => ({ ok: true, id: 'r1', t0: 1, until: 4001 }));
+  return b;
+}
+
+function openTray(b) {
+  click(byLabel(buttons(b), 'Кубики'));
+  dom.flush();
+  return popBox(b);
+}
+
+// ── the tray ──
+
+test('«Кубики» stands first among the buttons and opens the tray of the mockup: seven dice, the formula, «Кто видит бросок»', () => {
+  const b = player();
+  const labels = buttons(b).querySelectorAll('.sh-btn').map((x) => x.getAttribute('aria-label'));
+  assert.equal(labels[0], 'Кубики');
+  assert.equal(labels[1], 'Инструменты');
+  const pop = openTray(b);
+  assert.ok(pop, 'the tray opens in the shell\'s popover');
+  assert.deepEqual(pop.querySelectorAll('.dice-tray-dice button').map(text), ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']);
+  assert.equal(pop.querySelector('input.dice-formula').getAttribute('placeholder'), 'Формула: 2d6+3');
+  assert.equal(text(pop.querySelector('h6')), 'КТО ВИДИТ БРОСОК');
+  assert.deepEqual(pop.querySelectorAll('.sh-seg button').map(text), ['Все', 'Ведущий', 'Только я']);
+  assert.equal(pop.querySelector('.sh-seg button[aria-pressed="true"]').textContent, 'Все');
+});
+
+test('a die of the tray rolls for the player\'s character, seen by everyone by default', async () => {
+  const b = player();
+  click(byText(openTray(b), 'button', 'd20'));
+  await settle();
+  assert.deepEqual(rolls(b), [{ formula: '1d20', label: 'd20', vis: 'all', from: { kind: 'free', ref: '' }, char: 'yuli' }]);
+  assert.ok(popBox(b), 'the tray stays open for the next throw');
+});
+
+test('«Ведущий» is taken for the next rolls and kept in the browser for the next visit', async () => {
+  const b = player();
+  const pop = openTray(b);
+  click(byText(pop, '.sh-seg button', 'Ведущий'));
+  dom.flush();
+  assert.equal(popBox(b).querySelector('.sh-seg button[aria-pressed="true"]').textContent, 'Ведущий');
+  click(byText(popBox(b), 'button', 'd6'));
+  await settle();
+  assert.equal(rolls(b)[0].vis, 'gm');
+  assert.equal(localStorage.getItem('dnd3d-roll-vis:player'), 'gm');
+  assert.equal(b.table.rolls.vis(), 'gm');
+});
+
+test('the formula rolls on Enter; a formula the dice cannot throw is told under the field and sends nothing', async () => {
+  const b = player();
+  const field = openTray(b).querySelector('input.dice-formula');
+  type(field, '2к6 + 3');
+  press(field, 'Enter');
+  await settle();
+  assert.deepEqual(rolls(b).map((r) => [r.formula, r.label]), [['2к6 + 3', '2к6 + 3']]);
+  type(field, '2d7');
+  press(field, 'Enter');
+  await settle();
+  assert.equal(rolls(b).length, 1);
+  assert.match(text(popBox(b).querySelector('[role="alert"]')), /d7/);
+  // typing again clears the message
+  type(field, '1d8');
+  dom.flush();
+  assert.equal(popBox(b).querySelector('[role="alert"]'), null);
+});
+
+test('a refused formula is no longer told once the tray was closed and opened again', () => {
+  const b = player();
+  const field = openTray(b).querySelector('input.dice-formula');
+  type(field, '2d7');
+  press(field, 'Enter');
+  dom.flush();
+  assert.ok(popBox(b).querySelector('[role="alert"]'));
+  click(byLabel(buttons(b), 'Кубики'));
+  dom.flush();
+  assert.equal(popBox(b) === null, true, 'closed');
+  const again = openTray(b);
+  assert.equal(again.querySelector('[role="alert"]') === null, true, 'the old message is gone');
+  assert.equal(again.querySelector('input.dice-formula').getAttribute('aria-invalid'), 'false');
+});
+
+test('the GM\'s tray says «Все, Никто, Только я» and rolls free', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect(snapshot({ you: { role: 'gm' }, chars: [gm('skarna', 'Скарна')] }));
+  b.socket.answer('roll', () => ({ ok: true, id: 'r1', t0: 1, until: 4001 }));
+  const pop = openTray(b);
+  assert.deepEqual(pop.querySelectorAll('.sh-seg button').map(text), ['Все', 'Никто', 'Только я']);
+  click(byText(pop, '.sh-seg button', 'Никто'));
+  click(byText(popBox(b), 'button', 'd100'));
+  await settle();
+  assert.deepEqual(rolls(b), [{ formula: '1d100', label: 'd100', vis: 'gm', from: { kind: 'free', ref: '' } }]);
+  assert.equal(localStorage.getItem('dnd3d-roll-vis:gm'), 'gm');
+});
+
+test('a refused roll is told as a toast', async () => {
+  const b = player();
+  b.socket.answer('roll', () => ({ ok: false, code: 'rate' }));
+  click(byText(openTray(b), 'button', 'd4'));
+  await settle();
+  assert.match(b.toasts.at(-1), /^Бросок не удался/);
+});
+
+// ── the label over the bottom panel ──
+
+const shownRoll = (o = {}) => ({
+  id: 'r9', t0: 1, until: 4001, by: 'Аня', role: 'player', formula: '1d20+5', label: 'Восприятие', vis: 'gm', from: null,
+  char: { id: 'yuli', name: 'Юлий' }, parts: [], total: 17, ...o,
+});
+
+test('a roll shown to this page puts the mockup\'s label over the bottom panel; it only tells, and fades on its own', () => {
+  const b = player();
+  b.socket.fire('roll', shownRoll());
+  dom.flush();
+  const box = b.hud.querySelector('.sh-above .roll-toasts');
+  assert.ok(box.classList.contains('sh-pass'), 'a press on the label reaches the scene');
+  const labels = box.querySelectorAll('.roll-toast');
+  assert.deepEqual(labels.map(text), ['Юлий: Восприятие 17 · только ведущему']);
+  labels[0].dispatchEvent(new FakeEvent('animationend'));
+  assert.equal(box.querySelectorAll('.roll-toast').length, 0);
+});
+
+test('the roller\'s own throw shows no label before the server shows the roll', () => {
+  const b = player();
+  b.socket.fire('roll:throw', shownRoll());
+  dom.flush();
+  assert.equal(b.hud.querySelectorAll('.roll-toast').length, 0);
+});
+
+test('a revealed critical hit has an impact banner and an emphasized result, never before reveal', () => {
+  const b = player();
+  const critical = shownRoll({ from: { kind: 'attack', ref: 'a1' }, total: 25,
+    parts: [{ kind: 'dice', sign: 1, sides: 20, faces: [20], kept: [true], keep: null, value: 20 }] });
+  b.socket.fire('roll:throw', critical);
+  assert.equal(b.hud.querySelectorAll('.roll-toast-critical').length, 0);
+  b.socket.fire('roll', critical);
+  const banner = b.hud.querySelector('.roll-toast-critical');
+  assert.ok(banner);
+  assert.match(text(banner), /Критическое попадание/);
+  assert.equal(text(banner.querySelector('.roll-critical-total')), '25');
+  assert.match(text(banner), /только ведущему/);
+});
+
+test('medium quality keeps the critical result prominent with a quiet impact', () => {
+  const b = player();
+  b.table.ctx.quality = { info: () => ({ preset: 'medium' }) };
+  b.socket.fire('roll', shownRoll({ from: { kind: 'attack', ref: 'a1' }, total: 25,
+    parts: [{ kind: 'dice', sign: 1, sides: 20, faces: [20], kept: [true], keep: null, value: 20 }] }));
+  const banner = b.hud.querySelector('.roll-toast-critical');
+  assert.ok(banner.classList.contains('roll-critical-quiet'));
+  assert.equal(text(banner.querySelector('.roll-critical-total')), '25');
+});
+
+test('at most three labels at once, the newest at the bottom', () => {
+  const b = player();
+  for (let i = 1; i <= 5; i++) b.socket.fire('roll', shownRoll({ id: `r${i}`, total: i }));
+  dom.flush();
+  assert.deepEqual(b.hud.querySelectorAll('.roll-toast').map((x) => text(x).split(' ').at(-4)), ['3', '4', '5']);
+});
+
+test('an authoritative reset snapshot removes old roll labels before any new roll', () => {
+  const b = player();
+  b.socket.fire('roll', shownRoll());
+  assert.equal(b.hud.querySelectorAll('.roll-toast').length, 1);
+  b.socket.fire('snapshot', snapshot({ chars: [sheetView()], tokens: [token('t-yuli', 'yuli')], casts: [] }));
+  assert.equal(b.hud.querySelectorAll('.roll-toast').length, 0);
+  b.socket.fire('roll', shownRoll({ id: 'after' }));
+  assert.equal(b.hud.querySelectorAll('.roll-toast').length, 1);
+});
+
+// ── the rows of the sheet ──
+
+function openSheet(b) {
+  b.table.openSheet({ char: 'yuli', token: 't-yuli' });
+  dom.flush();
+  return b.hud.querySelector('.sheet [data-tab="main"]');
+}
+const row = (main, label) => main.querySelectorAll('.rr').find((x) => text(x).startsWith(label));
+
+test('«Персонаж» in «Игра» shows the mockup\'s stats and skills from the server\'s numbers, with the hint of the keys', () => {
+  const b = player();
+  const main = openSheet(b);
+  const cards = main.querySelectorAll('.g3 .card');
+  assert.equal(cards.length, 6);
+  // Ловкость 14: +2; the save, then the skills of that stat and the own skill under it
+  assert.deepEqual(cards[1].querySelectorAll('.rr').map(text), ['ЛОВ 14 +2', 'Спасбросок +2', 'Акробатика +2', 'Ловкость рук +2', 'Скрытность +6', 'Взлом +2']);
+  // Мудрость 16: proficient save and Perception carry the dot
+  assert.deepEqual(cards[4].querySelectorAll('.sk.p').map(text), ['Спасбросок +5', 'Восприятие +5']);
+  assert.equal(text(cards[5].querySelector('.ab')), 'ХАР 8 −1');
+  assert.match(text(main.querySelector('.roll-hint')), /Shift преимущество · Ctrl помеха · Alt только ведущему · Alt \+ Shift только себе/);
+  assert.deepEqual(main.querySelectorAll('.kv .card small').map(text), ['Инициатива', 'Сл техник', 'Атака ПЭ', 'Пасс. Восприятие', 'Бонус мастерства']);
+});
+
+test('a click on a skill rolls it for the character over the tray\'s choice; Shift, Ctrl, Alt and Alt+Shift as the spec says', async () => {
+  const b = player();
+  const main = openSheet(b);
+  const perception = row(main, 'Восприятие');
+  click(perception);
+  click(perception, { shiftKey: true });
+  click(perception, { ctrlKey: true });
+  click(perception, { altKey: true });
+  click(perception, { altKey: true, shiftKey: true });
+  await settle();
+  const from = { kind: 'skill', ref: 'perception' };
+  assert.deepEqual(rolls(b), [
+    { formula: '1d20+5', label: 'Восприятие', vis: 'all', from, char: 'yuli' },
+    { formula: '2d20kh1+5', label: 'Восприятие', vis: 'all', from, char: 'yuli' },
+    { formula: '2d20kl1+5', label: 'Восприятие', vis: 'all', from, char: 'yuli' },
+    { formula: '1d20+5', label: 'Восприятие', vis: 'gm', from, char: 'yuli' },
+    { formula: '1d20+5', label: 'Восприятие', vis: 'me', from, char: 'yuli' },
+  ]);
+});
+
+test('the stat\'s check, its save, initiative, the cursed energy attack and an own skill roll their numbers', async () => {
+  const b = player();
+  const main = openSheet(b);
+  click(main.querySelectorAll('.g3 .card')[1].querySelector('.ab'));
+  click(row(main, 'Спасбросок +5'));
+  click(main.querySelectorAll('.kv .card.rr').find((x) => text(x).startsWith('Инициатива')));
+  click(main.querySelectorAll('.kv .card.rr').find((x) => text(x).startsWith('Атака ПЭ')));
+  click(row(main, 'Взлом'));
+  await settle();
+  assert.deepEqual(rolls(b).map((r) => [r.label, r.formula, r.from.kind, r.from.ref]), [
+    ['Проверка Ловкости', '1d20+2', 'ability', '1'],
+    ['Спасбросок Мудрости', '1d20+5', 'save', '4'],
+    ['Инициатива', '1d20+2', 'init', ''],
+    ['Атака ПЭ', '1d20+2', 'attack', 'ce'],
+    ['Взлом', '1d20+2', 'skill', 'custom.c1'],
+  ]);
+});
+
+test('an attack\'s hit and its damage are separate fields, each rolls its own; a damage without dice is no button', async () => {
+  const b = player();
+  const main = openSheet(b);
+  const rows = main.querySelectorAll('table.attacks tr');
+  // the fifth column holds «на панель»
+  assert.deepEqual(rows[0].querySelectorAll('th').map(text), ['Атака', 'Попадание', 'Урон', 'Дальность', '']);
+  const [hit, dmg] = rows[1].querySelectorAll('.fld');
+  assert.equal(text(hit), '+3');
+  assert.equal(text(dmg), '1d4+1');
+  click(hit, { shiftKey: true });
+  click(dmg, { shiftKey: true });
+  await settle();
+  assert.deepEqual(rolls(b).map((r) => [r.label, r.formula, r.from.kind]), [
+    ['Удар кулаком', '2d20kh1+3', 'attack'],
+    ['Удар кулаком, урон', '1d4+1', 'damage'],
+  ]);
+  assert.equal(rows[2].querySelectorAll('.fld').length, 1, 'only the hit of «Пустой выпад» rolls');
+});
+
+test('a row rolls from the keyboard too, with the keys held', async () => {
+  const b = player();
+  const perception = row(openSheet(b), 'Восприятие');
+  assert.equal(perception.getAttribute('role'), 'button');
+  assert.equal(perception.getAttribute('tabindex'), '0');
+  press(perception, 'Enter', { altKey: true });
+  press(perception, ' ');
+  press(perception, 'a');
+  await settle();
+  assert.deepEqual(rolls(b).map((r) => r.vis), ['gm', 'all']);
+});
+
+test('a key held down on a row rolls once, not once per repeat', async () => {
+  const b = player();
+  const perception = row(openSheet(b), 'Восприятие');
+  press(perception, 'Enter');
+  press(perception, 'Enter', { repeat: true });
+  press(perception, 'Enter', { repeat: true });
+  await settle();
+  assert.equal(rolls(b).length, 1);
+});
+
+test('with text selected in the sheet a click rolls nothing; a held key keeps the press from selecting text', async () => {
+  const b = player();
+  const main = openSheet(b);
+  const perception = row(main, 'Восприятие');
+  globalThis.getSelection = () => ({ isCollapsed: false, anchorNode: perception, toString: () => 'Восприятие' });
+  click(perception);
+  await settle();
+  assert.equal(rolls(b).length, 0);
+  let cleared = 0;
+  globalThis.getSelection = () => ({ isCollapsed: true, anchorNode: null, toString: () => '', removeAllRanges: () => cleared++ });
+  const down = new FakeEvent('mousedown', { bubbles: true, shiftKey: true });
+  perception.dispatchEvent(down);
+  assert.equal(down.defaultPrevented, true);
+  const plain = new FakeEvent('mousedown', { bubbles: true });
+  perception.dispatchEvent(plain);
+  assert.equal(plain.defaultPrevented, false, 'a plain press may start a selection');
+});
+
+test('«Правка» keeps the fields of the numbers and rolls nothing', () => {
+  const b = player();
+  openSheet(b);
+  click(b.hud.querySelectorAll('.sheet-mode button').find((el) => text(el) === 'Правка'));
+  dom.flush();
+  const main = b.hud.querySelector('.sheet [data-tab="main"]');
+  assert.equal(main.querySelectorAll('.rr').length, 0);
+  assert.ok(main.querySelector('input[aria-label="СИЛ"]'));
+});
+
+test('the GM rolls from the sheet of any character, for that character', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  const c = yuliFile();
+  b.connect(snapshot({ you: { role: 'gm' }, chars: [gm('yuli', 'Юлий', { ...c, view: 'gm', rev: 1, calc: sheetCalc(c, () => true) })] }));
+  b.socket.answer('roll', () => ({ ok: true, id: 'r1', t0: 1, until: 4001 }));
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  click(row(b.hud.querySelector('.sheet [data-tab="main"]'), 'Скрытность'), { altKey: true });
+  await settle();
+  assert.deepEqual(rolls(b), [{ formula: '1d20+6', label: 'Скрытность', vis: 'gm', from: { kind: 'skill', ref: 'stealth' }, char: 'yuli' }]);
+});
+
+test('the clean scene (H) keeps the label of a roll: the stylesheet shows the labels while the rest of the interface is hidden', () => {
+  const css = readFileSync(new URL('./rolls.css', import.meta.url), 'utf8');
+  assert.match(css, /\.hud\.sh-clean [^{]*\.roll-toasts[^{]*\{[^}]*visibility:\s*visible/);
+  // the label box stands in the shell's region over the panel, which the clean scene hides as a whole
+  const b = player();
+  assert.ok(b.hud.querySelector('.sh-above .roll-toasts'));
+});

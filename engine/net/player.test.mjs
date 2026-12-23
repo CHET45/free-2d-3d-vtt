@@ -1,0 +1,628 @@
+// The players' page wired on stand-ins: the app shell, the figurine layer and the socket library are stubs that
+// record what the page asks of them; the table, the store, the clock, the mark tool and the page's own panels are
+// the real ones, on the HUD tests' stand-in document.
+
+import { dom, click, text } from '../table/ui/fake-html.mjs';
+import { fakeApp, settle, sheet, snapshot } from '../table/ui/bench.mjs';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import * as THREE from 'three';
+import { DEFAULT_SWITCHES } from '../../shared/model.ts';
+import { PROTOCOL } from '../../shared/protocol.ts';
+import { createInputCore } from '../input-core.ts';
+
+const stub = (source) => `data:text/javascript,${encodeURIComponent(source)}`;
+/** By the file the page imports, however the import is spelled. */
+const PAGE_STUBS = {
+  '/engine/app.ts': stub('export function startApp(def, opts) { globalThis.__page.apps.push({ def, opts }); }'),
+  '/engine/table/tokens/attach.ts': stub('export function attachTokens(table) { return globalThis.__page.attachTokens(table); }'),
+  '/engine/table/objects/attach.ts': stub('export function attachObjects() { return { setExtra() {}, dispose() {} }; }\nexport function objectsLayer() { return null; }'),
+  '/engine/table/abilities.ts': stub('export function attachAbilities(table) { return globalThis.__page.attachAbilities(table); }'),
+};
+const IO_STUB = stub('export function io(o) { return globalThis.__page.io(o); }');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const parent = context.parentURL ?? '';
+    if (specifier === 'socket.io-client' && parent.endsWith('/engine/net/protocol.ts')) {
+      return { url: IO_STUB, format: 'module', shortCircuit: true };
+    }
+    if (parent.endsWith('/engine/net/player.ts') && /^\.\.?\//.test(specifier)) {
+      const target = new URL(/\.[a-z]+$/.test(specifier) ? specifier : `${specifier}.ts`, parent).href;
+      const hit = Object.keys(PAGE_STUBS).find((tail) => target.endsWith(tail));
+      if (hit) return { url: PAGE_STUBS[hit], format: 'module', shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+/**
+ * A socket the test plays the server on. Requests of the table wait for the test to call their `answer`; the clock's
+ * pings are answered with this machine's clock moved by `skew` ms.
+ */
+function fakeSocket() {
+  const handlers = new Map();
+  const s = {
+    connected: false,
+    auth: null,
+    connects: 0,
+    pings: 0,
+    skew: 0,
+    sent: [],
+    on(event, fn) {
+      if (!handlers.has(event)) handlers.set(event, []);
+      handlers.get(event).push(fn);
+    },
+    fire(event, ...args) {
+      for (const fn of handlers.get(event) ?? []) fn(...args);
+    },
+    connect() {
+      s.connects++;
+    },
+    emit(event, ...args) {
+      s.sent.push({ event, args });
+    },
+    timeout() {
+      return {
+        emit(event, req, answer) {
+          s.sent.push({ event, args: [req], answer: (res) => answer(null, res) });
+        },
+        emitWithAck(event) {
+          if (event !== 'time') return new Promise(() => {});
+          s.pings++;
+          return Promise.resolve(Date.now() + s.skew);
+        },
+      };
+    },
+    volatile: { emit: (event, req) => s.sent.push({ event, args: [req], volatile: true }) },
+    up() {
+      s.connected = true;
+      s.fire('connect');
+    },
+    down(reason = 'transport close') {
+      s.connected = false;
+      s.fire('disconnect', reason);
+    },
+  };
+  return s;
+}
+
+const page = (globalThis.__page = {});
+let socket;
+
+// a page's clock measures again every minute for as long as the page lives
+afterEach(() => page.table?.clock.dispose());
+
+beforeEach(() => {
+  dom.reset();
+  socket = fakeSocket();
+  Object.assign(page, {
+    table: null,
+    apps: [],
+    order: [],
+    io(o) {
+      page.order.push('socket');
+      page.ioOptions = o;
+      return socket;
+    },
+    attachTokens(table) {
+      page.order.push('tokens');
+      page.table = table;
+      page.connectedAtTokens = socket.connected;
+      return { manager: null, env: null, dispose() {} };
+    },
+    attachAbilities(table) {
+      page.order.push('abilities');
+      page.abilitiesTable = table;
+      return { dispose() {} };
+    },
+  });
+});
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The page started as `pages/player/main.ts` starts it, with the app's `extend` run on a stand-in context. */
+async function openPage() {
+  const { startPlayer } = await import('./player.ts');
+  const scene = { title: 'Проверка' };
+  startPlayer(scene);
+  await wait(60);
+  assert.equal(page.apps.length, 1, 'the app starts once');
+  assert.equal(page.apps[0].def, scene);
+  const app = fakeApp();
+  app.actions = [];
+  Object.assign(app.ctx, {
+    input: createInputCore({ bodyClass: (name, on) => document.body.classList.toggle(name, on) }),
+    scene: new THREE.Scene(),
+    built: { levels: [], actions: [] },
+    pickPoint: () => new THREE.Vector3(1, 0, 2),
+    playAction: (id) => app.actions.push(id),
+    showLevel() {},
+    place: () => undefined,
+    setToggle() {},
+  });
+  app.ctx.rig.setLocked = (on) => (app.locked = on);
+  page.apps[0].opts.extend(app.ctx);
+  return app;
+}
+
+const statusOf = () => document.querySelector('.net-status');
+const toasts = () => document.querySelectorAll('.net-toast').map(text);
+const chips = () => document.querySelectorAll('.net-chip').filter((c) => !c.hidden).map(text);
+/** The row «Метка» of «Инструменты» in the bottom panel, with the menu opened; null while the menu has none. */
+function markRow() {
+  const menu = () => document.querySelector('.sh-pop[aria-label="Инструменты"]');
+  if (!menu() || menu().hidden) click(document.querySelector('.sh-buttons button[aria-label="Инструменты"]'));
+  return menu().querySelectorAll('[role="menuitemcheckbox"]').find((b) => text(b).includes('Метка')) ?? null;
+}
+const switches = (over = {}) => ({ ...DEFAULT_SWITCHES, ...over });
+const escape = { code: 'Escape', key: 'Escape', shift: false, repeat: false };
+
+/** A player who comes back to a character of theirs: no lobby opens by itself. */
+function returning() {
+  localStorage.setItem('dnd3d-player-name', 'Аня');
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+}
+
+test('everything is wired before the name is known; the socket connects with the name and the protocol', async () => {
+  returning();
+  await openPage();
+  assert.deepEqual(page.order, ['socket', 'tokens', 'abilities']);
+  assert.equal(page.abilitiesTable, page.table);
+  assert.equal(page.ioOptions.autoConnect, false);
+  assert.deepEqual(page.ioOptions.auth, { role: 'player', name: '', protocol: PROTOCOL });
+  assert.equal(page.table.role, 'player');
+  assert.equal(page.connectedAtTokens, false);
+  assert.equal(page.table.store.phase(), 'connecting');
+
+  await settle();
+  assert.equal(socket.connects, 1);
+  assert.deepEqual(socket.auth, { role: 'player', name: 'Аня', protocol: PROTOCOL });
+});
+
+test('a reset snapshot removes old raised props and rebuilds only the props present in the restored world', async () => {
+  returning();
+  const app = await openPage();
+  const floor = new THREE.Group();
+  app.ctx.scene.add(floor);
+  app.ctx.built.levels.push({ def: { id: 'ground' }, group: floor });
+  const payload = (id) => { const group = new THREE.Group(); group.name = id; return { id, title: id, level: 'ground', height: 1, keys: [[0, 1]], object: group.toJSON() }; };
+  socket.fire('prop', payload('after-start'));
+  assert.deepEqual(floor.children.map((g) => g.name), ['after-start']);
+  socket.fire('snapshot', { ...snapshot(), props: [payload('baseline')] });
+  assert.deepEqual(floor.children.map((g) => g.name), ['baseline']);
+  socket.fire('snapshot', { ...snapshot(), props: [] });
+  assert.equal(floor.children.length, 0);
+});
+
+test('a snapshot keeps a prop already shown as it was built, and only a prop sent anew is built again', async () => {
+  returning();
+  const app = await openPage();
+  const floor = new THREE.Group();
+  app.ctx.scene.add(floor);
+  app.ctx.built.levels.push({ def: { id: 'ground' }, group: floor });
+  const group = new THREE.Group();
+  group.name = 'gate';
+  const first = { id: 'gate', title: 'gate', level: 'ground', height: 1, keys: [[0, 1]], object: group.toJSON() };
+  socket.fire('prop', first);
+  const built = floor.children[0];
+  socket.fire('snapshot', { ...snapshot(), props: [{ ...first, keys: [[0, 2]] }] });
+  assert.equal(floor.children[0], built, 'the same object, not a rebuilt one');
+  const again = new THREE.Group();
+  again.name = 'gate';
+  socket.fire('snapshot', { ...snapshot(), props: [{ ...first, object: again.toJSON() }] });
+  assert.notEqual(floor.children[0], built, 'the GM sent the prop again');
+  assert.equal(floor.children.length, 1);
+});
+
+test('a hidden reveal and a dropped prop free the textures of their materials', async () => {
+  returning();
+  const app = await openPage();
+  const floor = new THREE.Group();
+  app.ctx.scene.add(floor);
+  app.ctx.built.levels.push({ def: { id: 'ground' }, group: floor });
+  const textured = (name) => {
+    const g = new THREE.Group();
+    g.name = name;
+    const map = new THREE.DataTexture(new Uint8Array(16), 2, 2);
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map })));
+    return g.toJSON();
+  };
+  const freed = [];
+  const watch = (o) => o.traverse((m) => m.material?.map?.addEventListener('dispose', () => freed.push(o.name)));
+  socket.fire('reveal', { id: 'chest', title: 'Сундук', level: 'ground', object: textured('chest'), view: { target: [0, 0, 0], offset: [0, 1, 1] } }, false, false);
+  watch(floor.children.at(-1));
+  socket.fire('hide', 'chest');
+  socket.fire('prop', { id: 'lift', title: 'lift', level: 'ground', height: 1, keys: [[0, 1]], object: textured('lift') });
+  watch(floor.children.at(-1));
+  socket.fire('propGone', 'lift');
+  assert.deepEqual(freed, ['chest', 'lift']);
+});
+
+test('the switch «Звук» starts on, and off when this device turned it off', async () => {
+  returning();
+  await openPage();
+  const [sound] = page.apps[0].opts.toggles;
+  assert.deepEqual({ id: sound.id, label: sound.label, on: sound.on }, { id: 'sound', label: 'Звук', on: true });
+
+  page.table.clock.dispose();
+  page.apps.length = 0;
+  localStorage.setItem('dnd3d-sound', '0');
+  await openPage();
+  assert.equal(page.apps[0].opts.toggles[0].on, false);
+});
+
+test('on the first visit the name dialog comes first; the typed name is kept and connects the page', async () => {
+  await openPage();
+  assert.ok(document.querySelector('.net-join[data-modal]'));
+  await settle();
+  assert.equal(socket.connects, 0);
+
+  const input = document.querySelector('.net-join input');
+  input.value = ' Боря ';
+  document.querySelector('.net-join form').dispatchEvent(new Event('submit'));
+  await settle();
+  assert.equal(localStorage.getItem('dnd3d-player-name'), 'Боря');
+  assert.deepEqual(socket.auth, { role: 'player', name: 'Боря', protocol: PROTOCOL });
+  assert.equal(socket.connects, 1);
+});
+
+test('every connect measures the clock, and the table reads that clock', async () => {
+  returning();
+  await openPage();
+  await settle();
+  assert.equal(socket.pings, 0);
+  socket.up();
+  await settle();
+  assert.equal(socket.pings, 5);
+  assert.equal(page.table.clock.synced, true);
+  assert.ok(Math.abs(page.table.now() - Date.now()) < 1000);
+  socket.down();
+  socket.up();
+  await settle();
+  assert.equal(socket.pings, 10);
+});
+
+test('the status button follows the link and the name, and opens the lobby', async () => {
+  returning();
+  await openPage();
+  const status = statusOf();
+  assert.equal(status.title, 'Щёлкните, чтобы сменить персонажа или имя');
+  assert.equal(status.dataset.state, 'connecting');
+  assert.equal(text(status), 'Подключение…');
+
+  socket.up();
+  socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')] }));
+  dom.flush();
+  assert.equal(status.dataset.state, 'online');
+  assert.equal(text(status), 'На связи · Аня');
+  assert.equal(document.querySelector('.lobby[data-modal]'), null);
+
+  click(status);
+  dom.flush();
+  assert.ok(document.querySelector('.lobby[data-modal]'), 'a click opens the lobby');
+
+  socket.down();
+  assert.equal(status.dataset.state, 'offline');
+  assert.equal(text(status), 'Нет связи — переподключаюсь…');
+
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { role: 'player', name: 'Анна' }, chars: [sheet('yuli', 'Юлий', { owner: 'Анна' })] }));
+  dom.flush();
+  assert.equal(text(status), 'На связи · Анна', 'the name the server settled on');
+});
+
+test('a first connect that fails shows the link as lost, as a link lost later does', async () => {
+  returning();
+  await openPage();
+  const status = statusOf();
+  assert.equal(status.dataset.state, 'connecting');
+  socket.fire('connect_error', new Error('websocket error'));
+  assert.equal(status.dataset.state, 'offline');
+  assert.equal(text(status), 'Нет связи — переподключаюсь…');
+
+  socket.up();
+  socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')] }));
+  dom.flush();
+  assert.equal(status.dataset.state, 'online');
+  assert.equal(text(status), 'На связи · Аня');
+});
+
+test('a full table is said so, and the page tries again by itself', async () => {
+  returning();
+  await openPage();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const before = socket.connects;
+    socket.fire('connect_error', new Error('full'));
+    assert.equal(statusOf().dataset.state, 'offline');
+    assert.equal(text(statusOf()), 'Стол заполнен — пробую снова…');
+    mock.timers.tick(5_000);
+    assert.equal(socket.connects, before + 1);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a page the server refuses for another protocol says it is stale and stops trying, even after a full table', async () => {
+  returning();
+  await openPage();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const before = socket.connects;
+    socket.fire('connect_error', new Error('full'));
+    socket.fire('connect_error', new Error('protocol'));
+    dom.flush();
+    assert.equal(statusOf().dataset.state, 'offline');
+    assert.equal(text(statusOf()), 'Страница устарела — обновите её (Ctrl+F5)');
+    mock.timers.tick(60_000);
+    assert.equal(socket.connects, before, 'no new attempt');
+    click(statusOf());
+    assert.equal(location.reloads, 1, 'a click on the line reloads the page');
+    location.reloads = 0;
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a page the server dropped comes back by itself', async () => {
+  returning();
+  await openPage();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    socket.up();
+    const before = socket.connects;
+    socket.down('io server disconnect');
+    assert.equal(text(statusOf()), 'Нет связи — переподключаюсь…');
+    mock.timers.tick(2_000);
+    assert.equal(socket.connects, before + 1);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a page pushed out because its name is open on too many screens says so and comes back on a click', async () => {
+  returning();
+  await openPage();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    socket.up();
+    socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')] }));
+    dom.flush();
+    const before = socket.connects;
+    socket.fire('bye', 'screens');
+    socket.down('io server disconnect');
+    mock.timers.tick(60_000);
+    assert.equal(socket.connects, before, 'no reconnect by itself: it would push out another screen');
+    assert.equal(statusOf().dataset.state, 'offline');
+    assert.equal(text(statusOf()), 'Имя открыто на других экранах — нажмите, чтобы вернуться');
+    click(statusOf());
+    dom.flush();
+    assert.equal(socket.connects, before + 1);
+    assert.equal(document.querySelector('.lobby[data-modal]'), null, 'the click reconnects instead of opening the lobby');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('the notices row shows the camera lock; only closed sheets are told', async () => {
+  returning();
+  const app = await openPage();
+  assert.deepEqual(chips(), []);
+  socket.up();
+  socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')], settings: { camLock: true } }));
+  dom.flush();
+  assert.deepEqual(chips(), ['Камера закреплена — смотрим вместе']);
+  assert.equal(document.body.classList.contains('has-notice'), true);
+  assert.equal(app.locked, true);
+  socket.fire('settings', switches({ camLock: true }));
+  assert.deepEqual(toasts(), []);
+  socket.fire('settings', switches({ lockSheets: true }));
+  assert.deepEqual(chips(), []);
+  assert.equal(document.body.classList.contains('has-notice'), false);
+  assert.equal(app.locked, false);
+  assert.deepEqual(toasts(), ['Ведущий закрыл листы от правки'], 'the camera lock is no toast');
+});
+
+test('the mark is always a tool, with no switch of the GM, and its row follows the tool however it ends', async () => {
+  returning();
+  const app = await openPage();
+  dom.flush();
+  // the GM's switch «метки игроков» is gone (spec «Инструменты»): the row is there before any snapshot
+  assert.ok(markRow());
+  const keyM = { ...escape, code: 'KeyM', key: 'm' };
+  socket.up();
+  socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')] }));
+  dom.flush();
+  assert.ok(markRow());
+  assert.equal(document.body.classList.contains('marks-on'), false, 'no class of a switch that is gone');
+
+  click(markRow());
+  assert.equal(markRow().getAttribute('aria-checked'), 'true');
+  const at = { id: 1, x: 5, y: 5, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0 };
+  app.ctx.input.down(at);
+  app.ctx.input.up({ ...at, buttons: 0, t: 10 });
+  assert.deepEqual(socket.sent.filter((m) => m.event === 'mark').map((m) => m.args[0]), [{ p: [1, 0, 2] }]);
+
+  // Escape ends the tool without a click on its row
+  assert.equal(app.ctx.input.key(escape), true);
+  dom.flush();
+  assert.equal(markRow().getAttribute('aria-checked'), 'false');
+
+  assert.equal(app.ctx.input.key(keyM), true);
+  dom.flush();
+  assert.equal(markRow().getAttribute('aria-checked'), 'true');
+  // switches the GM flips leave the tool alone
+  socket.fire('settings', switches({ lockSheets: true, camLock: true }));
+  dom.flush();
+  assert.equal(markRow().getAttribute('aria-checked'), 'true');
+  assert.equal(app.ctx.input.key(escape), true);
+  assert.equal(app.ctx.input.mode(), null);
+});
+
+test("«Кто видит» is one choice for the page: one made with no tool on holds for the mark", async () => {
+  returning();
+  const app = await openPage();
+  dom.flush();
+  const heading = () => text(document.querySelector('.sh-pop .sh-who h6'));
+  assert.ok(markRow());
+  assert.equal(heading(), 'КТО ВИДИТ');
+  click(document.querySelectorAll('.sh-pop .sh-who button').find((b) => text(b) === 'Ведущий'));
+  assert.equal(localStorage.getItem('dnd3d-who-sees-player'), '"gm"');
+  // M arms the mark with the menu closed; the block shows the same choice the next time the menu opens
+  app.ctx.ui.shell.pop.close();
+  assert.equal(app.ctx.input.key({ ...escape, code: 'KeyM', key: 'm' }), true);
+  assert.equal(app.ctx.input.mode(), 'mark');
+  assert.equal(app.ctx.input.key(escape), true);
+  dom.flush();
+  assert.ok(markRow());
+  assert.equal(heading(), 'КТО ВИДИТ');
+  assert.deepEqual(document.querySelectorAll('.sh-pop .sh-who button[aria-pressed="true"]').map((b) => text(b)), ['Ведущий']);
+  assert.equal(page.table.whoSees.get('mark'), 'gm');
+});
+
+test("until G2, a mark whose «Кто видит» is not «Все» stays on this page and is not sent", async (t) => {
+  returning();
+  // a choice kept per tool by G1: the mark's is the one choice now (the ruler's «Все» is passed over)
+  localStorage.setItem('dnd3d-who-sees-player', JSON.stringify({ ruler: 'all', mark: 'me' }));
+  const app = await openPage();
+  socket.up();
+  socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')] }));
+  dom.flush();
+  const marksOn = () => app.ctx.scene.children.filter((o) => o.userData.who === 'Аня').length;
+  // the mark's name tag draws on a canvas, which the stand-in document lacks
+  const proto = Object.getPrototypeOf(document.createElement('canvas'));
+  const ctx2d = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 40 }) : () => {}), set: () => true });
+  proto.getContext = () => ctx2d;
+  t.after(() => delete proto.getContext);
+  const at = { id: 1, x: 5, y: 5, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0 };
+  const clickScene = () => {
+    app.ctx.input.down(at);
+    app.ctx.input.up({ ...at, buttons: 0, t: 10 });
+  };
+  assert.equal(app.ctx.input.key({ ...escape, code: 'KeyM', key: 'm' }), true);
+  clickScene();
+  assert.deepEqual(socket.sent.filter((m) => m.event === 'mark'), [], 'nothing goes to the server');
+  assert.equal(marksOn(), 1, 'the mark stands on this page');
+  // «Ведущий» is not «Все» either
+  assert.equal(markRow().getAttribute('aria-checked'), 'true', 'the menu opens on the armed mark');
+  click(document.querySelectorAll('.sh-pop .sh-who button').find((b) => text(b) === 'Ведущий'));
+  clickScene();
+  assert.deepEqual(socket.sent.filter((m) => m.event === 'mark'), []);
+  // «Все» sends it as before
+  click(document.querySelectorAll('.sh-pop .sh-who button').find((b) => text(b) === 'Все'));
+  clickScene();
+  assert.deepEqual(socket.sent.filter((m) => m.event === 'mark').map((m) => m.args[0]), [{ p: [1, 0, 2] }]);
+});
+
+test('an animation of the GM starts on the server clock, wherever this device\'s clock stands', async () => {
+  returning();
+  const app = await openPage();
+  // 5 s behind: a page on its own clock would skip the moment as long gone
+  socket.skew = -5000;
+  socket.up();
+  await settle();
+  socket.fire('anim', { name: 'door', at: page.table.now() - 10 });
+  await wait(20);
+  assert.deepEqual(app.actions, ['door']);
+  socket.fire('anim', { name: 'late', at: page.table.now() - 10_000 });
+  await wait(20);
+  assert.deepEqual(app.actions, ['door'], 'a moment long gone is skipped');
+
+  // 5 s ahead: a page on its own clock would wait those 5 s
+  socket.skew = 5000;
+  socket.down();
+  socket.up();
+  await settle();
+  socket.fire('anim', { name: 'hatch', at: page.table.now() - 10 });
+  await wait(20);
+  assert.deepEqual(app.actions, ['door', 'hatch']);
+});
+
+test('the status stands in the row after the scene button, the notices on the line under it, the toasts over the bottom panel', async () => {
+  returning();
+  const app = await openPage();
+  const { shell } = app.ctx.ui;
+  assert.equal(statusOf().parentNode, shell.top);
+  assert.equal(document.querySelector('.net-notices').parentNode, shell.notices);
+  assert.equal(document.querySelector('.net-toasts').parentNode, shell.hud.above);
+});
+
+// ── a personal link ─────────────────────────────────────────────────────
+
+const KEY = 'AAAAAAAAAAAAAAAAAAAAAA';
+
+/** The page opened at `href`; the address bar's rewrites are recorded. */
+function at(href) {
+  const rewrites = [];
+  location.href = href;
+  globalThis.history = { state: null, replaceState: (_s, _t, url) => rewrites.push(url) };
+  return rewrites;
+}
+
+test('a personal link: no name is asked, the key is kept, taken off the address bar and sent in every handshake', async (t) => {
+  t.after(() => delete location.href);
+  const rewrites = at(`http://localhost:3143/?key=${KEY}`);
+  await openPage();
+  await settle();
+  assert.equal(document.querySelector('.net-join[data-modal]'), null, 'no name dialog');
+  assert.deepEqual(rewrites, ['/']);
+  assert.equal(localStorage.getItem('dnd3d-player-key'), KEY);
+  assert.deepEqual(socket.auth, { role: 'player', name: '', key: KEY, protocol: PROTOCOL });
+  assert.equal(socket.connects, 1);
+  assert.equal(statusOf().title, 'Щёлкните, чтобы сменить персонажа');
+});
+
+test('a page opened later without the key in the address uses the kept one', async (t) => {
+  t.after(() => delete location.href);
+  localStorage.setItem('dnd3d-player-key', KEY);
+  const rewrites = at('http://localhost:3143/');
+  await openPage();
+  await settle();
+  assert.deepEqual(rewrites, []);
+  assert.deepEqual(socket.auth, { role: 'player', name: '', key: KEY, protocol: PROTOCOL });
+});
+
+test('a key the table refuses: the page says a personal link is needed and does not try again', async (t) => {
+  t.after(() => delete location.href);
+  at(`http://localhost:3143/?key=${KEY}`);
+  await openPage();
+  await settle();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const before = socket.connects;
+    socket.fire('connect_error', new Error('key'));
+    mock.timers.tick(60_000);
+    assert.equal(socket.connects, before);
+    assert.equal(text(statusOf()), 'Нужна личная ссылка от ведущего');
+    const card = document.querySelector('.net-key[data-modal]');
+    assert.ok(card);
+    assert.match(text(card), /Нужна личная ссылка от ведущего/);
+    click(statusOf());
+    assert.equal(socket.connects, before, 'a click does not knock again either');
+    assert.equal(document.querySelectorAll('.net-key').length, 1);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a page cut off for its old key says so and stays off', async (t) => {
+  t.after(() => delete location.href);
+  at(`http://localhost:3143/?key=${KEY}`);
+  await openPage();
+  await settle();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    socket.up();
+    const before = socket.connects;
+    socket.fire('bye', 'key');
+    socket.down('io server disconnect');
+    mock.timers.tick(60_000);
+    assert.equal(socket.connects, before);
+    assert.equal(text(statusOf()), 'Нужна личная ссылка от ведущего');
+    assert.ok(document.querySelector('.net-key[data-modal]'));
+  } finally {
+    mock.timers.reset();
+  }
+});

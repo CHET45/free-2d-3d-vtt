@@ -1,0 +1,46 @@
+/* «Созидание»: the catalog over the bottom panel, and the maker's block of the object card. */
+
+.made-host:empty { display: none; }
+.made-host { width: 340px; max-width: calc(100vw - 32px); }
+
+.made-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 60vh;
+  padding: 10px 12px;
+  pointer-events: auto;
+}
+.made-head { display: flex; align-items: center; gap: 8px; }
+.made-title { flex: 1; font: 600 15px / 1.25 Georgia, 'Times New Roman', serif; }
+.made-line { margin: 0; font-size: 12.5px; color: var(--muted); }
+.made-reaction { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.made-list { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+.made-group { display: flex; flex-direction: column; gap: 4px; }
+.made-group-name { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.made-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.made-item:hover:not(:disabled), .made-item:focus-visible { border-color: var(--accent); }
+.made-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.made-item-head { display: flex; align-items: baseline; gap: 8px; }
+.made-item-name { flex: 1; min-width: 0; font-size: 13px; }
+.made-item-cost { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; color: #4fd18b; }
+.made-item-note { font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+.made-item-warn { font-size: 11px; color: #ffb84d; }
+.made-nothing { align-self: stretch; }
+
+.made-card-line { font-size: 12px; color: var(--muted); }
+
+@media (max-width: 760px) {
+  .made-picker { max-height: 55vh; }
+}

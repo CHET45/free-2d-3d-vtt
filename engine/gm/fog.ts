@@ -1,0 +1,136 @@
+// The GM's block «Туман войны» in the console section «Настройки»: the campaign switch `fog` with its state
+// (no geometry, cells building, figurines that see nothing), «Глазами» — the cells a character sees now (yellow) and
+// has explored (grey) drawn over the scene, display only — and «Сбросить туман» for that character or for everyone.
+// So far the fog hides nothing from players; the block says so.
+
+import { html, nothing } from 'lit-html';
+import * as THREE from 'three';
+import type { Id } from '../../shared/model.ts';
+import type { FogEyes, FogStatus } from '../../shared/protocol.ts';
+import type { Table3D as Table } from '../table/stage3d.ts';
+import { mountView } from '../table/ui/view.ts';
+import type { View } from '../table/ui/view.ts';
+import { blindLine, eyesPoints, fogLine, mainLine } from './fog-view.ts';
+
+export function mountFog(host: HTMLElement, table: Table): View {
+  const { store, ctx } = table;
+  const wire = store.wire;
+  let status: FogStatus | null = null;
+  let watching: Id | null = null;
+  let dir: { cellsId: string; count: number; centres: Int32Array } = { cellsId: '', count: 0, centres: new Int32Array(0) };
+  let asking: Promise<void> | null = null;
+  let last: FogEyes | null = null;
+
+  const overlay = new THREE.Group();
+  overlay.name = 'fog-eyes';
+  overlay.renderOrder = 12;
+  const material = (color: number, size: number) => new THREE.PointsMaterial({ color, size, sizeAttenuation: true, depthTest: true, transparent: true, opacity: 0.9 });
+  const layers = { explored: material(0x8a8a8a, 0.14), visible: material(0xffd23f, 0.18), eyes: material(0xff3b30, 0.45) };
+  const clear = () => {
+    for (const c of [...overlay.children]) {
+      (c as THREE.Points).geometry.dispose();
+      overlay.remove(c);
+    }
+  };
+  const points = (pos: Float32Array, m: THREE.PointsMaterial) => {
+    if (pos.length === 0) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    overlay.add(new THREE.Points(g, m));
+  };
+  const draw = () => {
+    clear();
+    if (watching === null || last === null || last.char !== watching) {
+      overlay.removeFromParent();
+      ctx.markDirty();
+      return;
+    }
+    const p = eyesPoints(last, dir);
+    points(p.explored, layers.explored);
+    points(p.visible, layers.visible);
+    points(Float32Array.from(last.eyes.flatMap((e) => e.eye ?? [])), layers.eyes);
+    if (overlay.parent === null) ctx.scene.add(overlay);
+    ctx.markDirty();
+  };
+  /** The server's cell directory for the table of `cellsId`, asked once per table. */
+  const ensureDir = (cellsId: string): void => {
+    if (cellsId === '' || cellsId === dir.cellsId || asking !== null) return;
+    asking = wire.request<{ cellsId: string; count: number; centres: ArrayBuffer | Uint8Array }>('fog:dir', {}, 30_000).then((r) => {
+      if (r.ok) {
+        const bytes = r.centres instanceof Uint8Array ? r.centres : new Uint8Array(r.centres);
+        const copy = bytes.slice();
+        dir = { cellsId: r.cellsId, count: r.count, centres: new Int32Array(copy.buffer, 0, copy.byteLength / 4) };
+      }
+    }).finally(() => {
+      asking = null;
+      draw();
+      if (last !== null && last.cellsId !== dir.cellsId) ensureDir(last.cellsId);
+    });
+  };
+
+  const view = mountView(host, store, ['phase'], () => {
+    const on = status?.on ?? store.campaign().fog === true;
+    const ready = store.phase() === 'ready';
+    const chars = status?.chars ?? [];
+    const blind = blindLine(status);
+    const main = mainLine(status);
+    const known = last !== null && last.char === watching;
+    return html`<div class="gm-item gm-fog"><div class="gm-item-t"><b>Туман войны</b>
+      <span class="sh-chip gm-fog-state">${on ? 'включён' : 'выключен'}</span>
+      <button class="sh-chip gm-fog-flip" type="button" ?disabled=${!ready}
+        title=${on ? 'Сервер перестанет считать, кто что видит; разведанное останется в памяти' : 'Сервер начнёт считать, что видит каждый персонаж; игрокам пока ничего не скрывается'}
+        @click=${() => void wire.request('campaign:patch', { fog: !on })}>${on ? 'выключить' : 'включить'}</button></div>
+      <div class="gm-fog-line">${fogLine(status)}</div>
+      ${main ? html`<div class="gm-fog-blind gm-fog-main">${main}</div>` : nothing}
+      ${blind ? html`<div class="gm-fog-blind">${blind}</div>` : nothing}
+      ${on ? html`<label class="gm-fog-eyes">Глазами
+        <select class="gm-select" ?disabled=${!ready} @change=${(e: Event) => void look(((e.target as HTMLSelectElement).value || null) as Id | null)}>
+          <option value="" ?selected=${watching === null}>—</option>
+          ${chars.map((c) => html`<option value=${c.id} ?selected=${watching === c.id}>${c.name}</option>`)}
+          ${watching !== null && !chars.some((c) => c.id === watching) ? html`<option value=${watching} selected>${store.char(watching)?.name ?? watching}</option>` : nothing}
+        </select></label>
+      ${watching !== null && known ? html`<div class="gm-fog-legend">Жёлтое — видит сейчас, серое — разведано; видит фигурок и вещей: ${last!.live.length}, призраков: ${last!.ghosts.length}</div>` : nothing}
+      <div class="gm-fog-reset">
+        <button class="sh-chip" type="button" ?disabled=${!ready || watching === null} @click=${() => void reset(watching)}>Сбросить туман персонажа</button>
+        <button class="sh-chip" type="button" ?disabled=${!ready} @click=${() => {
+          if (confirm('Сбросить туман всех персонажей? Разведанное, встреченные и последние виденные будут забыты')) void reset(null);
+        }}>Сбросить всем</button>
+      </div>` : nothing}
+    </div>`;
+  });
+
+  async function look(char: Id | null): Promise<void> {
+    watching = char;
+    last = null;
+    draw();
+    view.refresh();
+    const r = await wire.request('fog:eyes', { char });
+    if (!r.ok) table.toast('Не получилось посмотреть глазами персонажа');
+  }
+  async function reset(char: Id | null): Promise<void> {
+    const r = await wire.request('fog:reset', { char });
+    if (!r.ok) table.toast('Туман не сброшен');
+  }
+
+  wire.on('fog:status', (s: FogStatus) => {
+    status = s;
+    if (!s.on && watching !== null) {
+      watching = null;
+      last = null;
+      draw();
+    }
+    view.refresh();
+  });
+  wire.on('fog:eyes', (e: FogEyes) => {
+    if (e.char !== watching) return;
+    last = e;
+    ensureDir(e.cellsId);
+    draw();
+    view.refresh();
+  });
+  // a new connection watches nothing on the server: ask again
+  wire.on('snapshot', () => {
+    if (watching !== null) void wire.request('fog:eyes', { char: watching });
+  });
+  return view;
+}

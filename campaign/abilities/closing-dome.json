@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "id": "closing-dome",
+  "name": "Закрытый купол",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "◎", "color": "#c0182a" },
+  "description": "На 40 футов вокруг встаёт глухой купол, и воздух внутри него режет всех, кто не успел выйти.",
+  "source": "стартовый набор: коронный приём: купол, название, долгие блоки и эффект кодом",
+  "gmNotes": "",
+  "cost": "раз в день, действие",
+  "range": null,
+  "target": { "kind": "self", "area": { "shape": "circle", "radius": 40 } },
+  "fx": {
+    "palette": { "bone": "#e9e2d0", "void": "#07060a" },
+    "blocks": [
+      { "type": "grade", "dur": 2, "dim": 0.7, "in": 0.3 },
+      { "type": "aura", "dur": 1.6, "size": 1.6, "motes": 40, "sfx": "charge" },
+      { "type": "beat", "id": "open", "at": 1.6, "note": "момент раскрытия: всё главное привязано к нему" },
+      { "type": "flash", "at": "open.start", "mode": "impact", "dur": 0.14 },
+      { "type": "banner", "at": "open.start", "sub": "Купол закрыт", "dur": 3, "look": "vertical", "place": "left", "size": 1.4 },
+      { "type": "sound", "at": "open.start", "name": "gong", "pitch": -9 },
+      { "type": "shake", "at": "open.start", "dur": 1, "power": 0.6 },
+      { "type": "dome", "id": "dom", "at": "open.start", "on": "caster", "dur": 18, "radius": "area", "in": 1.2, "out": 2, "appear": "weave", "vanish": "shatter", "pattern": "cracks", "opacity": 0.9, "dim": 0.85, "color2": "$void" },
+      { "type": "area", "at": "dom.start+0.4", "shape": "circle", "on": "caster", "dur": 17, "radius": "area", "pattern": "pool", "edge": 0, "fill": 0.6, "in": 1.5, "out": 1.5, "style": "ink" },
+      { "type": "code", "at": "dom.start+0.6", "effect": "gate-ring", "dur": 16, "params": { "on": "caster", "radius": 28, "height": 16, "rise": 1.4, "color": "$bone" } },
+      { "type": "slash", "at": "dom.start+3", "on": "area", "length": 10, "randomAngle": 180, "color": "#ffffff", "repeat": 24, "every": 0.5, "sfx": "slash" },
+      { "type": "react", "at": "dom.start+3", "dur": 0.6, "shake": 0.3, "repeat": 6, "every": 2, "stagger": 0 },
+      { "type": "sound", "at": "dom.end-2", "name": "shatter" }
+    ]
+  }
+}

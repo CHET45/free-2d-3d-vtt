@@ -1,0 +1,968 @@
+// The table as one page sees it: what the server sent, the edits still on their way, and what only
+// this screen knows (selection, the character played). Pure: no DOM, no three.js, no lit-html.
+
+import { nameKey, newId, textTag } from '../../../shared/ids.ts';
+import type { Issue } from '../../../shared/issue.ts';
+import type { CampaignSettings, Counter, Id, LibraryItem, PathSeg, Settings, TokenState, Vec3 } from '../../../shared/model.ts';
+import { pathEnd } from '../../../shared/path.ts';
+import { PROTOCOL } from '../../../shared/protocol.ts';
+import type {
+  ActReq, StateReq, CastEvent, CharCreateReq, CharPatch, CharSet, CounterOp, Delta, FileProblem, LibOp, Notice, ObjectOp, RosterEntry, SheetOp,
+  Snapshot, TextEdit, TokenAddReq, TokenMove, TokenPatchReq, TurnOp,
+} from '../../../shared/protocol.ts';
+import type { AbilityView, CharView, EnvHead, Hp, ObjectView, TokenView, TurnView } from '../../../shared/view.ts';
+import * as can from './can.ts';
+import { emptyMirror, placed, reduce } from './mirror.ts';
+import { storedUp } from '../../../shared/surface.ts';
+import type { Change, Me, MirrorEvent, Topic } from './mirror.ts';
+import { createOutbox } from './outbox.ts';
+import type { EntityKey, Fail, Lane } from './outbox.ts';
+import { applyCharPatch, applyTokenPatch, mergeCharPatch, mergeTokenPatch, splitCharPatch, splitTokenPatch } from './patch.ts';
+import type { CharEdit, TokenEdit, VitalsEdit } from './patch.ts';
+import { hasSheet, publicHp } from './read.ts';
+
+export type Phase = 'connecting' | 'syncing' | 'ready' | 'offline' | 'stale';
+
+/** The socket as client modules use it; a fake one drives the tests. */
+export interface Wire {
+  connected(): boolean;
+  /** Any server event, table or scene, and the socket's own `connect_error`. */
+  on(event: string, fn: (...args: any[]) => void): void;
+  onLink(fn: (online: boolean) => void): void;
+  /**
+   * One object in, one ack out, 5 s timeout (`ms` overrides; `cast` uses 1500). Never throws: 'offline' without
+   * emitting when disconnected, 'timeout' when no ack came.
+   */
+  request<T = {}>(event: string, req: unknown, ms?: number): Promise<({ ok: true } & T) | Fail>;
+  /** Fire and forget, dropped when it cannot go out now. */
+  volatile(event: string, req: unknown): void;
+}
+
+/** A character, and the figurine it is looked at through (null: opened from a list). */
+export interface Target { char: Id; token: Id | null }
+
+export interface StoreDeps {
+  wire: Wire;
+  later(fn: () => void, ms: number): () => void;
+  /** Server clock, ms. */
+  now(): number;
+  /** Small persistent values (localStorage) and per-tab values (sessionStorage). */
+  prefs: { get(key: string): string | null; set(key: string, value: string | null): void };
+  tab: { get(key: string): string | null; set(key: string, value: string | null): void };
+  /** A refused edit or move, for a toast. Text conflicts are not reported here (see `conflict`). */
+  onReject(what: 'char' | 'token', id: Id, res: Fail): void;
+  /** Unsent edits went out after a reconnect. */
+  onResent(count: number): void;
+  /** GM: a ready-made Russian notice from the server. */
+  onNotice(n: Notice): void;
+}
+
+export interface TableStore {
+  // ── read; entities already include unconfirmed local edits ──
+  phase(): Phase;
+  me(): Me;
+  settings(): Settings;
+  campaign(): CampaignSettings;
+  char(id: Id): CharView | undefined;
+  /** Sorted by name, Russian collation. */
+  chars(): CharView[];
+  token(id: Id): TokenView | undefined;
+  tokens(): TokenView[];
+  ability(id: Id): AbilityView | undefined;
+  abilities(): AbilityView[];
+  roster(): RosterEntry[];
+  /** GM only; [] for players. */
+  problems(): FileProblem[];
+
+  // ── derived ──
+  charOf(tokenId: Id): CharView | undefined;
+  tokensOf(charId: Id): TokenView[];
+  /** `token.label ?? char.name`. */
+  nameOf(tokenId: Id): string;
+  /** HP as this viewer may see it: the token's own copy, the sheet's, the card's, or null. */
+  hpOf(t: Target): Hp | null;
+  /** Counters as this viewer may see them, else []. */
+  countersOf(t: Target): Counter[];
+  myChars(): CharView[];
+  /** PCs without an owner. */
+  freeChars(): CharView[];
+  access(charId: Id): 'full' | 'vitals' | 'none';
+  /** Whether this viewer may act with the figurine now: move it and cast from it, allowed and refused together. */
+  canAct(tokenId: Id): boolean;
+  /** The GM, or the character's view is 'sheet'. */
+  canCast(tokenId: Id): boolean;
+  canEnter(charId: Id): boolean;
+  canClaim(charId: Id): boolean;
+  canCreate(): boolean;
+  canUpload(kind: 'image' | 'model'): boolean;
+  /** Edits of this entity are still on their way. */
+  pending(kind: 'char' | 'token', id: Id): boolean;
+  /** A text the server refused because someone changed it meanwhile. */
+  conflict(charId: Id, field: 'notes' | 'gmNotes'): { mine: string; current: string } | null;
+
+  // ── local, never sent ──
+  selection(): Id | null;
+  select(tokenId: Id | null): void;
+  /** The character this player plays; remembered per name. */
+  mainChar(): Id | null;
+  setMainChar(id: Id | null): void;
+  /** Watching without a character, remembered for this tab. */
+  watching(): boolean;
+  setWatching(on: boolean): void;
+  /** Token the hotbar acts for: the selection if this viewer may cast with it, else the main character's figurine. */
+  activeCaster(): Id | null;
+
+  // ── optimistic edits ──
+  /**
+   * `bases`: per text field, the text the user's edit started from (what their field showed); without it the
+   * mirror's text is the base, which may already hold another screen's text the field never showed.
+   */
+  patchChar(id: Id, edit: CharEdit, bases?: Partial<Record<'notes' | 'gmNotes', string>>): void;
+  patchToken(id: Id, edit: TokenEdit): void;
+  /** Routes to the token when it has its own vitals, to the character otherwise. */
+  patchVitals(t: Target, edit: VitalsEdit): void;
+  /** 'mine': send my text again on top of theirs. 'theirs': drop mine. */
+  resolveConflict(charId: Id, field: 'notes' | 'gmNotes', keep: 'mine' | 'theirs'): void;
+
+  // ── moving a figurine ──
+  /** A drag began: server positions of this token are ignored until `drop` or `release`. */
+  hold(tokenId: Id): void;
+  /**
+   * New spot while dragging: the view changes now, the server hears at most every 120 ms. `up`: the surface at `p`
+   * ([0, 1, 0] for a floor); absent, the surface stays, as for a turn.
+   */
+  moveToken(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void;
+  /** Final spot: written into the mirror and always sent; offline it is kept and sent after the next snapshot. `up` as for moveToken. */
+  drop(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void;
+  /** The drag was cancelled and nothing was streamed: the view returns to the server position. */
+  release(tokenId: Id): void;
+  /**
+   * Sends the figurine along `segs` at `speed` metres per second (the server's pace when absent). Nothing changes here
+   * before the server's move comes back with the moment it starts, to this screen as to every other; any later move
+   * without a path (a drop, a turn, a cast) ends it and is drawn at once, without a glide.
+   */
+  movePath(tokenId: Id, segs: PathSeg[], speed?: number): Promise<{ ok: true } | Fail>;
+  /**
+   * The GM: the figurine's lasting states from now on (the whole list) and/or a new act (null clears it). Nothing changes
+   * here before the server's change comes back: the act starts at the moment it stamps, on every screen alike.
+   */
+  rigToken(tokenId: Id, set: { states?: TokenState[]; act?: ActReq | null; state?: StateReq; dropEffect?: Id }): Promise<{ ok: true } | Fail>;
+
+  // ── requests that wait for the server ──
+  createChar(req: CharCreateReq): Promise<({ ok: true; id: Id }) | Fail>;
+  claimChar(id: Id): Promise<{ ok: true } | Fail>;
+  releaseChar(id: Id): Promise<{ ok: true } | Fail>;
+  deleteChar(id: Id): Promise<{ ok: true } | Fail>;
+  addTokens(req: TokenAddReq): Promise<({ ok: true; ids: Id[] }) | Fail>;
+  removeTokens(ids: Id[]): Promise<{ ok: true } | Fail>;
+  /** The server assigns the id, so a new counter appears with the delta. */
+  addCounter(t: Target, name: string): Promise<{ ok: true } | Fail>;
+  /** The answer emits 'settings' again: the switches read by name (a permission) apply to the new name now. */
+  rename(to: string, carry: boolean): Promise<({ ok: true; name: string; carried: number }) | Fail>;
+  /** The name a rename asked for while its answer is on the way, null otherwise: the settings it moved arrive first. */
+  renaming(): string | null;
+  /** GM. Not optimistic: the server broadcasts `settings` to the sender too. */
+  setSettings(patch: Partial<Settings>): void;
+  /** GM. */
+  resolveFile(file: string, action: 'overwrite' | 'restore'): Promise<{ ok: true } | Fail>;
+
+  // ── the round of the table (the fight is by rounds); nothing is optimistic, every change arrives with a delta ──
+  /** The round counter as the server sent it; null before the first snapshot. */
+  turn(): TurnView | null;
+  /** GM: «Следующий раунд», «Назад». */
+  turnSet(op: TurnOp): Promise<{ ok: true } | Fail>;
+
+  // ── the objects of the scene; nothing is optimistic, every change arrives with a delta ──
+  /** In the order the server sent them. */
+  objects(): ObjectView[];
+  object(id: Id): ObjectView | undefined;
+  env(): EnvHead;
+  /** GM. Answers `offline` without touching the wire while the phase is not `ready`. */
+  objectSet(op: ObjectOp): Promise<({ ok: true; ids: Id[] }) | Fail>;
+  /** GM. */
+  objectLib(op: LibOp): Promise<({ ok: true; items: LibraryItem[]; issues: Issue[] }) | Fail>;
+
+  // ── events ──
+  on(topics: Topic | Topic[], fn: (c: Change) => void): () => void;
+  /** For other subsystems: `cast`, `cast:stop`, the `ability:*` requests, `snapshot`. */
+  readonly wire: Wire;
+  /** Forget everything local; a new snapshot follows. Also runs by itself when the snapshot names another viewer. */
+  reset(): void;
+}
+
+export const MOVE_MS = 120;
+
+const PLAYER_NAME_KEY = 'dnd3d-player-name';
+const WATCH_KEY = 'dnd3d-watching';
+const MAIN_PREFIX = 'dnd3d-char:';
+/** Enough to recognise a cast that arrives twice; a game night does not keep more running at once. */
+const CASTS_KEPT = 200;
+
+type TextField = 'notes' | 'gmNotes';
+/** Where a figurine is put. `up` absent: the surface it stands on stays. */
+interface Place { p: Vec3; ry: number; up?: Vec3 }
+
+const FLOOR: Vec3 = [0, 1, 0];
+/** A place the server told: its surface always said, a floor as +Y. */
+const told = (t: { p: Vec3; ry: number; up?: Vec3 }): Place => ({ p: t.p, ry: t.ry, up: t.up ?? FLOOR });
+/** The move request of a place: `up` only when the place says it. */
+const moveReq = (id: Id, place: Place, final: boolean) =>
+  (place.up === undefined ? { id, p: place.p, ry: place.ry, final } : { id, p: place.p, ry: place.ry, up: place.up, final });
+interface Conflict { id: Id; field: TextField; mine: string; current: string }
+/** A cast whose start time has not come yet. `commit` turns false when a newer position of the caster arrives. */
+interface Waiting { ev: CastEvent; commit: boolean; cancel: () => void }
+/** A final move whose answer has not come. `keep` turns false when the server shows a newer place of the figurine. */
+interface Flight { keep: boolean }
+
+const collator = new Intl.Collator('ru');
+const charKey = (id: Id): EntityKey => `c:${id}`;
+const tokenKey = (id: Id): EntityKey => `t:${id}`;
+const idOf = (entity: EntityKey): Id => entity.slice(2);
+const conflictKey = (id: Id, field: TextField) => `${field}/${id}`;
+const offline = (): Fail => ({ ok: false, code: 'offline' });
+
+/** A card carries no notes and a sheet no GM notes: undefined then, so that nothing is compared with an absent text. */
+function textIn(c: CharView, field: TextField): string | undefined {
+  if (field === 'notes') return hasSheet(c) ? c.notes : undefined;
+  return c.view === 'gm' ? c.gmNotes : undefined;
+}
+
+function textPatch(field: TextField, edit: TextEdit): CharPatch {
+  return field === 'notes' ? { notes: edit } : { gmNotes: edit };
+}
+
+const sameViewer = (a: Me, b: Me): boolean => a.role === b.role && nameKey(a.name) === nameKey(b.name);
+
+/**
+ * An element to add gets its id on the page when its builder gave none: it shows at once, and a resend of the patch can
+ * never make the server add a second one (the server still makes the id for an older page that sends none).
+ */
+function withOwnId(op: SheetOp): SheetOp {
+  return op.op === 'add' && op.item.id === undefined ? ({ ...op, item: { ...op.item, id: newId() } } as SheetOp) : op;
+}
+
+export function createStore(deps: StoreDeps): TableStore {
+  const { wire } = deps;
+  const mirror = emptyMirror();
+  let phase: Phase = wire.connected() ? 'syncing' : 'connecting';
+  /** A snapshot has named the viewer; a later one that names somebody else starts over. */
+  let known = false;
+  const listeners = new Map<Topic, Set<(c: Change) => void>>();
+
+  const held = new Set<Id>();
+  /** Where the hand is, for figurines being dragged. */
+  const local = new Map<Id, Place>();
+  /** Where the server put a figurine while it was in hand: what `release` goes back to. */
+  const missed = new Map<Id, Place>();
+  const lastStreamed = new Map<Id, number>();
+  const trailing = new Map<Id, () => void>();
+  const pendingDrops = new Map<Id, Place>();
+  /** The final move whose answer still counts, per figurine; an older one's answer is ignored. */
+  const dropFlights = new Map<Id, Flight>();
+
+  const waiting = new Map<Id, Waiting>();
+  const castsSeen = new Set<Id>();
+  const conflicts = new Map<string, Conflict>();
+  let selection: Id | null = null;
+  /** See `renaming()`. */
+  let renamingTo: string | null = null;
+
+  function emit(changes: Change[]): void {
+    for (const c of changes) {
+      for (const fn of [...(listeners.get(c.topic) ?? [])]) {
+        try {
+          fn(c);
+        } catch (err) {
+          // one broken panel must not keep the others, or the figurines, from hearing the change
+          queueMicrotask(() => {
+            throw err;
+          });
+        }
+      }
+    }
+  }
+
+  function setPhase(next: Phase): void {
+    if (phase === next) return;
+    phase = next;
+    emit([{ topic: 'phase' }]);
+  }
+
+  /** Only a synced page of this protocol sends; before the snapshot an edit could meet an entity that is gone. */
+  const live = (): boolean => phase === 'ready';
+
+  function ask<T = {}>(event: string, req: unknown, ms?: number): Promise<({ ok: true } & T) | Fail> {
+    if (phase === 'stale' || !wire.connected()) return Promise.resolve(offline());
+    return wire.request<T>(event, req, ms);
+  }
+
+  const charBox = createOutbox<CharSet>({
+    send: (entity, _lane, patch, rid) => ask('char:patch', { id: idOf(entity), set: patch, rid }),
+    online: live,
+    later: deps.later,
+    merge: mergeCharPatch,
+    onReject: (entity, lane, patch, res) => charRefused(idOf(entity), lane, patch, res),
+    onChange: (entity) => emit([{ topic: 'pending', ids: [idOf(entity)] }, { topic: 'chars', ids: [idOf(entity)] }]),
+  });
+  const tokenBox = createOutbox<TokenEdit>({
+    send: (entity, _lane, patch, rid) => ask('token:patch', { id: idOf(entity), ...patch, rid }),
+    online: live,
+    later: deps.later,
+    merge: mergeTokenPatch,
+    onReject: (entity, _lane, _patch, res) => deps.onReject('token', idOf(entity), res),
+    onChange: (entity) => emit([{ topic: 'pending', ids: [idOf(entity)] }, { topic: 'tokens', ids: [idOf(entity)] }]),
+  });
+
+  // ── views ─────────────────────────────────────────────────────────────────
+
+  function charView(id: Id): CharView | undefined {
+    const c = mirror.chars.get(id);
+    if (!c) return undefined;
+    const patch = charBox.overlay(charKey(id));
+    return patch ? applyCharPatch(c, patch) : c;
+  }
+
+  function tokenView(id: Id): TokenView | undefined {
+    const t = mirror.tokens.get(id);
+    if (!t) return undefined;
+    const patch = tokenBox.overlay(tokenKey(id));
+    const out = patch ? applyTokenPatch(t, patch) : t;
+    const hand = local.get(id);
+    return hand ? placed(out, hand.p, hand.ry, hand.up === undefined ? out.up : storedUp(hand.up)) : out;
+  }
+
+  const allChars = (): CharView[] =>
+    [...mirror.chars.keys()]
+      .map((id) => charView(id) as CharView)
+      .sort((a, b) => collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const allTokens = (): TokenView[] => [...mirror.tokens.keys()].map((id) => tokenView(id) as TokenView);
+  // an edit never moves a figurine to another character, so the mirror can be filtered before views are built
+  const tokensOfChar = (charId: Id): TokenView[] =>
+    [...mirror.tokens.values()].filter((t) => t.char === charId).map((t) => tokenView(t.id) as TokenView);
+  const myChars = (): CharView[] => allChars().filter((c) => can.isMine(mirror.me, c));
+  const ownedPcs = (): number => myChars().filter((c) => c.kind === 'pc').length;
+
+  function nameOf(tokenId: Id): string {
+    const t = tokenView(tokenId);
+    if (!t) return '';
+    return t.label ?? charView(t.char)?.name ?? '';
+  }
+
+  /** The figurine's own vitals, when the target is a figurine of a template. */
+  function ownVitals(t: Target) {
+    return t.token === null ? null : (tokenView(t.token)?.vitals ?? null);
+  }
+
+  function canActToken(tokenId: Id): boolean {
+    const t = mirror.tokens.get(tokenId);
+    return t !== undefined && can.canAct(mirror.me, charView(t.char));
+  }
+
+  /**
+   * The token layer reads `canAct` when it builds a figurine's display, so a change of the fight or of the switches must
+   * name every figurine whose answer flipped, those outside the order too: the fight holds them as well. A snapshot needs
+   * none of this: it reports the whole collection.
+   */
+  function movable(): Map<Id, boolean> {
+    const out = new Map<Id, boolean>();
+    for (const id of mirror.tokens.keys()) out.set(id, canActToken(id));
+    return out;
+  }
+
+  function flipped(before: Map<Id, boolean>, changes: Change[]): Change[] {
+    const ids = [...before].filter(([id, was]) => mirror.tokens.has(id) && canActToken(id) !== was).map(([id]) => id);
+    if (!ids.length) return changes;
+    const i = changes.findIndex((c) => c.topic === 'tokens' && c.ids);
+    if (i < 0) return [...changes, { topic: 'tokens', ids }];
+    // one change per topic, so a panel redraws once
+    const merged = [...(changes[i].ids as Id[]), ...ids.filter((id) => !changes[i].ids?.includes(id))];
+    return changes.map((c, k) => (k === i ? { ...c, ids: merged } : c));
+  }
+
+  function canCastWith(tokenId: Id): boolean {
+    const t = mirror.tokens.get(tokenId);
+    return t !== undefined && can.canCast(mirror.me, charView(t.char));
+  }
+
+  // ── the character played ──────────────────────────────────────────────────
+
+  /** Only a named player has a character to remember; the key follows the name, not the spelling. */
+  function mainKey(): string | null {
+    const key = mirror.me.role === 'player' ? nameKey(mirror.me.name) : '';
+    return key ? MAIN_PREFIX + key : null;
+  }
+
+  function storedMain(): Id | null {
+    const key = mainKey();
+    return key ? deps.prefs.get(key) : null;
+  }
+
+  const owned = (id: Id): boolean => {
+    const c = mirror.chars.get(id);
+    return c !== undefined && can.isMine(mirror.me, c);
+  };
+
+  /**
+   * A character given away is not played, but its record stays until the next snapshot: the deltas of a rename
+   * reach this screen before the answer that names the new owner.
+   */
+  function mainChar(): Id | null {
+    const id = storedMain();
+    return id !== null && owned(id) ? id : null;
+  }
+
+  function renamed(name: string, carried: number): void {
+    const before = mainKey();
+    const main = before ? deps.prefs.get(before) : null;
+    const could = movable();
+    // a spectator who picks a usable name becomes a player
+    mirror.me = { role: 'player', name };
+    deps.prefs.set(PLAYER_NAME_KEY, name);
+    const after = mainKey();
+    if (carried > 0 && main !== null && after !== null && after !== before) deps.prefs.set(after, main);
+    // a permission to act out of turn is kept by name: the switches and the figurines are read again for the new one
+    emit(flipped(could, [{ topic: 'selection' }, { topic: 'settings' }]));
+  }
+
+  // ── after the server spoke ────────────────────────────────────────────────
+
+  function endHold(id: Id): void {
+    held.delete(id);
+    local.delete(id);
+    missed.delete(id);
+    lastStreamed.delete(id);
+    trailing.get(id)?.();
+    trailing.delete(id);
+  }
+
+  /** A position of `id` newer than any cast still waiting for its start. */
+  function newerPlace(id: Id): void {
+    for (const w of waiting.values()) {
+      if (w.ev.caster.token === id) w.commit = false;
+    }
+  }
+
+  /**
+   * The server shows a newer place of `id` than this screen's last drop. A drop whose outcome is unknown must not go
+   * out after the next snapshot, or it would put the figurine back on every screen; section 3.4 treats a waiting
+   * commit the same way. A snapshot never counts here: a drop made offline goes out after it.
+   */
+  function overtaken(id: Id): Change[] {
+    const flight = dropFlights.get(id);
+    if (flight) flight.keep = false;
+    return pendingDrops.delete(id) ? [{ topic: 'pending', ids: [id] }] : [];
+  }
+
+  function heard(id: Id, place: { p: Vec3; ry: number; up?: Vec3 }): Change[] {
+    newerPlace(id);
+    if (held.has(id)) missed.set(id, told(place));
+    return overtaken(id);
+  }
+
+  /**
+   * What follows from a new state of the mirror: things that point at what is gone, and texts in conflict.
+   * `mainBefore`: what `mainChar()` answered before the event. A snapshot forgets a main character that is not owned;
+   * any event forgets one that is gone.
+   */
+  function followUps(snapshot: boolean, mainBefore: Id | null): Change[] {
+    const out: Change[] = [];
+    let moved = false;
+    if (selection !== null && !mirror.tokens.has(selection)) {
+      selection = null;
+      moved = true;
+    }
+    for (const id of [...held]) {
+      if (!mirror.tokens.has(id)) endHold(id);
+    }
+    const key = mainKey();
+    const stored = storedMain();
+    if (key && stored !== null && (!mirror.chars.has(stored) || (snapshot && !owned(stored)))) deps.prefs.set(key, null);
+    if (moved || mainChar() !== mainBefore) out.push({ topic: 'selection' });
+    for (const [k, c] of [...conflicts]) {
+      const view = mirror.chars.get(c.id);
+      const text = view && textIn(view, c.field);
+      if (text === undefined || text === c.mine) {
+        conflicts.delete(k);
+        out.push({ topic: 'chars', ids: [c.id] });
+      } else if (text !== c.current) {
+        conflicts.set(k, { ...c, current: text });
+        out.push({ topic: 'chars', ids: [c.id] });
+      }
+    }
+    return out;
+  }
+
+  function onServer(e: Exclude<MirrorEvent, { type: 'snapshot' }>): void {
+    if (phase === 'stale') return;
+    const settled: Change[] = [];
+    if (e.type === 'token:move') settled.push(...heard(e.move.id, e.move));
+    if (e.type === 'delta') {
+      for (const t of e.delta.tokens ?? []) settled.push(...heard(t.id, t));
+    }
+    const mainBefore = mainChar();
+    const before = (e.type === 'delta' && e.delta.turn !== undefined) || e.type === 'settings' ? movable() : null;
+    const reduced = reduce(mirror, e, held);
+    const changes = before ? flipped(before, reduced) : reduced;
+    emit([...changes, ...settled, ...followUps(false, mainBefore)]);
+  }
+
+  function forget(): Id[] {
+    const hand = [...held];
+    charBox.clear();
+    tokenBox.clear();
+    for (const id of hand) endHold(id);
+    pendingDrops.clear();
+    dropFlights.clear();
+    for (const w of waiting.values()) w.cancel();
+    waiting.clear();
+    conflicts.clear();
+    selection = null;
+    return hand;
+  }
+
+  function onSnapshot(s: Snapshot): void {
+    if (s.protocol !== PROTOCOL) {
+      setPhase('stale');
+      return;
+    }
+    const another = known && !sameViewer(mirror.me, s.you);
+    if (another) forget();
+    known = true;
+    for (const w of waiting.values()) w.commit = false;
+    for (const t of s.table.tokens) {
+      if (held.has(t.id)) missed.set(t.id, told(t));
+    }
+    for (const ev of s.casts) remember(ev.id);
+    const mainBefore = mainChar();
+    const changes = reduce(mirror, { type: 'snapshot', snapshot: s }, held);
+    const turned = phase !== 'ready';
+    phase = 'ready';
+    const more = followUps(true, mainBefore);
+    emit([
+      ...(turned ? [{ topic: 'phase' } as const] : []),
+      ...(another ? [{ topic: 'selection' } as const, { topic: 'pending' } as const] : []),
+      ...changes,
+      ...more,
+    ]);
+    const resent =
+      charBox.resync((entity) => mirror.chars.has(idOf(entity))) +
+      tokenBox.resync((entity) => mirror.tokens.has(idOf(entity))) +
+      sendDrops();
+    if (resent > 0) deps.onResent(resent);
+  }
+
+  // ── moving a figurine ─────────────────────────────────────────────────────
+
+  function writePlace(id: Id, place: Place): void {
+    const t = mirror.tokens.get(id);
+    if (t) mirror.tokens.set(id, placed(t, place.p, place.ry, place.up === undefined ? t.up : storedUp(place.up)));
+  }
+
+  function streamNow(id: Id): void {
+    const hand = local.get(id);
+    if (!hand || !live()) return;
+    lastStreamed.set(id, deps.now());
+    wire.volatile('token:move', moveReq(id, hand, false));
+  }
+
+  /** At most one intermediate move per MOVE_MS; the spot the hand rests on still goes out when the wait is over. */
+  function stream(id: Id): void {
+    if (trailing.has(id)) return;
+    const wait = (lastStreamed.get(id) ?? -Infinity) + MOVE_MS - deps.now();
+    if (wait <= 0) {
+      streamNow(id);
+      return;
+    }
+    // the server clock steps when it is first measured: a step back must not hold the stream for longer than one spacing
+    trailing.set(id, deps.later(() => {
+      trailing.delete(id);
+      streamNow(id);
+    }, Math.min(wait, MOVE_MS)));
+  }
+
+  function sendFinal(id: Id, place: Place): void {
+    const flight: Flight = { keep: true };
+    dropFlights.set(id, flight);
+    void ask('token:move', moveReq(id, place, true)).then((res) => {
+      if (dropFlights.get(id) !== flight) return;
+      dropFlights.delete(id);
+      if (res.ok) return;
+      if (res.code === 'timeout' || res.code === 'offline') {
+        // the link may have dropped before the move left: it goes again after the next snapshot, unless overtaken
+        if (!flight.keep) return;
+        pendingDrops.set(id, place);
+        emit([{ topic: 'pending', ids: [id] }]);
+        return;
+      }
+      deps.onReject('token', id, res);
+    });
+  }
+
+  function sendDrops(): number {
+    const moved: Id[] = [];
+    const settledIds = [...pendingDrops.keys()];
+    for (const [id, place] of [...pendingDrops]) {
+      pendingDrops.delete(id);
+      if (!canActToken(id)) continue;
+      writePlace(id, place);
+      sendFinal(id, place);
+      moved.push(id);
+    }
+    if (settledIds.length) emit([{ topic: 'pending', ids: settledIds }, ...(moved.length ? [{ topic: 'moves', ids: moved } as const] : [])]);
+    return moved.length;
+  }
+
+  function movePath(tokenId: Id, segs: PathSeg[], speed?: number): Promise<{ ok: true } | Fail> {
+    if (!mirror.tokens.has(tokenId)) return Promise.resolve({ ok: false, code: 'not-found' });
+    newerPlace(tokenId);
+    // an older drop of this figurine still waiting must not go out after this move
+    const changes = overtaken(tokenId);
+    if (changes.length > 0) emit(changes);
+    const path = speed === undefined ? { segs } : { segs, speed };
+    return ask('token:move', { id: tokenId, p: pathEnd(segs).p, final: true, path });
+  }
+
+  function rigToken(tokenId: Id, set: { states?: TokenState[]; act?: ActReq | null; state?: StateReq; dropEffect?: Id }): Promise<{ ok: true } | Fail> {
+    if (!mirror.tokens.has(tokenId)) return Promise.resolve({ ok: false, code: 'not-found' });
+    const req: TokenPatchReq = { id: tokenId };
+    if (set.states !== undefined) req.states = set.states;
+    if (set.act !== undefined) req.act = set.act;
+    if (set.state !== undefined) req.state = set.state;
+    if (set.dropEffect !== undefined) req.dropEffect = set.dropEffect;
+    return ask('token:patch', req).then((r) => (r.ok ? { ok: true } : r));
+  }
+
+  function drop(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void {
+    endHold(tokenId);
+    if (!mirror.tokens.has(tokenId)) return;
+    newerPlace(tokenId);
+    const place: Place = up === undefined ? { p, ry } : { p, ry, up };
+    writePlace(tokenId, place);
+    const changes: Change[] = [{ topic: 'moves', ids: [tokenId] }];
+    if (live()) {
+      if (pendingDrops.delete(tokenId)) changes.push({ topic: 'pending', ids: [tokenId] });
+      sendFinal(tokenId, place);
+    } else {
+      pendingDrops.set(tokenId, place);
+      // an older final move still on its way must not overwrite this spot when its answer comes
+      dropFlights.delete(tokenId);
+      changes.push({ topic: 'pending', ids: [tokenId] });
+    }
+    emit(changes);
+  }
+
+  // ── a fight by turns ──────────────────────────────────────────────────────
+
+  /** A button of the fight waits for the delta, so a page that is not synced has nothing to send it from. */
+  function askTurn(event: string, req: unknown): Promise<{ ok: true } | Fail> {
+    return live() ? ask(event, req) : Promise.resolve(offline());
+  }
+
+  // ── casts ─────────────────────────────────────────────────────────────────
+
+  function remember(id: Id): void {
+    castsSeen.add(id);
+    if (castsSeen.size > CASTS_KEPT) castsSeen.delete(castsSeen.values().next().value as Id);
+  }
+
+  /** Writes the turn and the relocation into the caster's figurine; the id when the view changed. */
+  function commit(ev: CastEvent): Id | null {
+    const id = ev.caster.token;
+    const t = mirror.tokens.get(id);
+    if (!t || (ev.face === null && !ev.move)) return null;
+    if (held.has(id)) {
+      const now = missed.get(id) ?? told(t);
+      // a relocation lands on the aimed floor, a turn alone keeps the surface: as the server stores it
+      missed.set(id, { p: ev.move?.to ?? now.p, ry: ev.face ?? now.ry, up: ev.move ? FLOOR : now.up });
+      return null;
+    }
+    mirror.tokens.set(id, placed(t, ev.move?.to ?? t.p, ev.face ?? t.ry, ev.move ? undefined : t.up));
+    return id;
+  }
+
+  function start(w: Waiting): void {
+    const { ev } = w;
+    remember(ev.id);
+    const changes: Change[] = [];
+    const moved = w.commit ? commit(ev) : null;
+    if (moved !== null) changes.push({ topic: 'moves', ids: [moved], snap: true });
+    emit(changes);
+  }
+
+  function onCast(ev: CastEvent): void {
+    if (phase === 'stale' || castsSeen.has(ev.id) || waiting.has(ev.id)) return;
+    // the server stored the caster's new place before it sent the cast, not at its start
+    if (ev.committed && (ev.face !== null || ev.move)) emit(overtaken(ev.caster.token));
+    const w: Waiting = { ev, commit: ev.committed, cancel: () => {} };
+    const wait = ev.at - deps.now();
+    if (wait <= 0) {
+      start(w);
+      return;
+    }
+    waiting.set(ev.id, w);
+    w.cancel = deps.later(() => {
+      waiting.delete(ev.id);
+      start(w);
+    }, wait);
+  }
+
+  // ── edits ─────────────────────────────────────────────────────────────────
+
+  function pushChar(id: Id, patch: CharSet): void {
+    for (const [lane, part] of Object.entries(splitCharPatch(patch)) as Array<[Lane, CharSet]>) charBox.push(charKey(id), lane, part);
+  }
+
+  function patchChar(id: Id, edit: CharEdit, bases?: Partial<Record<TextField, string>>): void {
+    const view = charView(id);
+    if (!view) return;
+    const { notes, gmNotes, ...rest } = edit;
+    const patch: CharSet = { ...rest };
+    if (rest.ops) patch.ops = rest.ops.map(withOwnId);
+    const touched: Change[] = [];
+    for (const [field, text] of [['notes', notes], ['gmNotes', gmNotes]] as Array<[TextField, string | undefined]>) {
+      if (text === undefined) continue;
+      const k = conflictKey(id, field);
+      const open = conflicts.get(k);
+      if (open) {
+        // nothing is sent while the user has not chosen between the two texts
+        conflicts.set(k, { ...open, mine: text });
+        touched.push({ topic: 'chars', ids: [id] });
+        continue;
+      }
+      Object.assign(patch, textPatch(field, { base: textTag(bases?.[field] ?? textIn(view, field) ?? ''), text }));
+    }
+    pushChar(id, patch);
+    emit(touched);
+  }
+
+  function patchToken(id: Id, edit: TokenEdit): void {
+    if (!mirror.tokens.has(id)) return;
+    for (const [lane, part] of Object.entries(splitTokenPatch(edit)) as Array<[Lane, TokenEdit]>) tokenBox.push(tokenKey(id), lane, part);
+  }
+
+  function charRefused(id: Id, lane: Lane, patch: CharSet, res: Fail): void {
+    if ((lane === 'notes' || lane === 'gmNotes') && res.code === 'conflict' && res.current !== undefined) {
+      textConflict(id, lane, patch, res.current);
+      return;
+    }
+    deps.onReject('char', id, res);
+  }
+
+  function textConflict(id: Id, field: TextField, sent: CharPatch, current: string): void {
+    const sentText = sent[field]?.text;
+    // the first send landed and only its ack was lost
+    if (current === sentText) return;
+    const k = conflictKey(id, field);
+    const newer = charBox.peek(charKey(id), field)?.[field]?.text;
+    conflicts.set(k, { id, field, mine: conflicts.get(k)?.mine ?? newer ?? sentText ?? '', current });
+    charBox.drop(charKey(id), field);
+    emit([{ topic: 'chars', ids: [id] }]);
+  }
+
+  // ── wiring ────────────────────────────────────────────────────────────────
+
+  wire.onLink((online) => {
+    if (phase === 'stale') return;
+    if (online) {
+      setPhase('syncing');
+      return;
+    }
+    charBox.offline();
+    tokenBox.offline();
+    for (const cancel of trailing.values()) cancel();
+    trailing.clear();
+    setPhase('offline');
+  });
+  // the server refuses a page of another protocol already at the handshake, and Socket.IO gives the socket up
+  wire.on('connect_error', (err: unknown) => {
+    if (err instanceof Error && err.message === 'protocol') setPhase('stale');
+  });
+  wire.on('snapshot', (s: Snapshot) => onSnapshot(s));
+  wire.on('delta', (d: Delta) => onServer({ type: 'delta', delta: d }));
+  wire.on('token:move', (m: TokenMove) => onServer({ type: 'token:move', move: m }));
+  wire.on('settings', (s: Settings) => onServer({ type: 'settings', settings: s }));
+  wire.on('roster', (r: RosterEntry[]) => onServer({ type: 'roster', roster: r }));
+  wire.on('problems', (p: FileProblem[]) => onServer({ type: 'problems', problems: p }));
+  wire.on('notice', (n: Notice) => deps.onNotice(n));
+  wire.on('cast', (ev: CastEvent) => onCast(ev));
+
+  return {
+    phase: () => phase,
+    me: () => mirror.me,
+    settings: () => mirror.settings,
+    campaign: () => mirror.campaign,
+    char: charView,
+    chars: allChars,
+    token: tokenView,
+    tokens: allTokens,
+    ability: (id) => mirror.abilities.get(id),
+    abilities: () => [...mirror.abilities.values()],
+    roster: () => mirror.roster,
+    problems: () => mirror.problems,
+
+    charOf(tokenId) {
+      const t = mirror.tokens.get(tokenId);
+      return t ? charView(t.char) : undefined;
+    },
+    tokensOf: tokensOfChar,
+    nameOf,
+    hpOf(t) {
+      const own = ownVitals(t);
+      if (own) return { hp: own.hp, hpMax: own.hpMax, hpTemp: own.hpTemp };
+      const c = charView(t.char);
+      return c ? publicHp(c) : null;
+    },
+    countersOf(t) {
+      const own = ownVitals(t);
+      if (own) return own.counters;
+      const c = charView(t.char);
+      return c && hasSheet(c) ? c.vitals.counters : [];
+    },
+    myChars,
+    freeChars: () => allChars().filter((c) => c.kind === 'pc' && c.owner === null),
+    access(charId) {
+      const c = charView(charId);
+      return c ? can.access(mirror.me, c, mirror.settings) : 'none';
+    },
+    canAct: canActToken,
+    canCast: canCastWith,
+    canEnter(charId) {
+      const c = charView(charId);
+      return c !== undefined && can.canEnter(mirror.me, c, tokensOfChar(charId).filter((t) => !t.hidden).length);
+    },
+    canClaim(charId) {
+      const c = charView(charId);
+      return c !== undefined && can.canClaim(mirror.me, c, mirror.campaign, ownedPcs());
+    },
+    canCreate: () => can.canCreate(mirror.me, mirror.campaign, mirror.settings, ownedPcs()),
+    canUpload: (kind) => can.canUpload(mirror.me, kind, mirror.campaign),
+    pending(kind, id) {
+      return kind === 'char' ? charBox.pending(charKey(id)) : tokenBox.pending(tokenKey(id)) || pendingDrops.has(id);
+    },
+    conflict(charId, field) {
+      const c = conflicts.get(conflictKey(charId, field));
+      return c ? { mine: c.mine, current: c.current } : null;
+    },
+
+    selection: () => selection,
+    select(tokenId) {
+      if (tokenId === selection || (tokenId !== null && !mirror.tokens.has(tokenId))) return;
+      selection = tokenId;
+      emit([{ topic: 'selection' }]);
+    },
+    mainChar,
+    setMainChar(id) {
+      const key = mainKey();
+      if (!key) return;
+      deps.prefs.set(key, id);
+      emit([{ topic: 'selection' }]);
+    },
+    watching: () => deps.tab.get(WATCH_KEY) === '1',
+    setWatching(on) {
+      deps.tab.set(WATCH_KEY, on ? '1' : null);
+      emit([{ topic: 'selection' }]);
+    },
+    activeCaster() {
+      if (selection !== null && canCastWith(selection)) return selection;
+      const main = mainChar();
+      return main === null ? null : (tokensOfChar(main)[0]?.id ?? null);
+    },
+
+    patchChar,
+    patchToken,
+    patchVitals(t, edit) {
+      if (ownVitals(t) && t.token !== null) patchToken(t.token, edit);
+      else patchChar(t.char, edit);
+    },
+    resolveConflict(charId, field, keep) {
+      const k = conflictKey(charId, field);
+      const c = conflicts.get(k);
+      if (!c) return;
+      conflicts.delete(k);
+      if (keep === 'mine') charBox.push(charKey(charId), field, textPatch(field, { base: textTag(c.current), text: c.mine }));
+      emit([{ topic: 'chars', ids: [charId] }]);
+    },
+
+    hold(tokenId) {
+      if (mirror.tokens.has(tokenId)) held.add(tokenId);
+    },
+    moveToken(tokenId, p, ry, up) {
+      if (!mirror.tokens.has(tokenId)) return;
+      held.add(tokenId);
+      local.set(tokenId, up === undefined ? { p, ry } : { p, ry, up });
+      emit([{ topic: 'moves', ids: [tokenId] }]);
+      stream(tokenId);
+    },
+    drop,
+    movePath,
+    rigToken,
+    release(tokenId) {
+      const back = missed.get(tokenId);
+      endHold(tokenId);
+      if (!mirror.tokens.has(tokenId)) return;
+      if (back) writePlace(tokenId, back);
+      emit([{ topic: 'moves', ids: [tokenId] }]);
+    },
+
+    createChar: (req) => ask<{ id: Id }>('char:create', req),
+    claimChar: (id) => ask('char:claim', { id }),
+    releaseChar: (id) => ask('char:release', { id }),
+    deleteChar: (id) => ask('char:delete', { id }),
+    addTokens: (req) => ask<{ ids: Id[] }>('token:add', req),
+    removeTokens: (ids) => ask('token:remove', { ids }),
+    addCounter(t, name) {
+      const add: CounterOp = { op: 'add', name, cur: 0, max: null };
+      if (ownVitals(t) && t.token !== null) return ask('token:patch', { id: t.token, counters: [add] });
+      return ask('char:patch', { id: t.char, set: { counters: [add] } });
+    },
+    async rename(to, carry) {
+      renamingTo = to;
+      let res: Awaited<ReturnType<TableStore['rename']>>;
+      try {
+        res = await ask<{ name: string; carried: number }>('rename', { to, carry });
+      } finally {
+        renamingTo = null;
+      }
+      if (res.ok) renamed(res.name, res.carried);
+      // what was read for the name asked for is read again for the name kept
+      else emit([{ topic: 'settings' }]);
+      return res;
+    },
+    renaming: () => renamingTo,
+    setSettings(patch) {
+      // the legacy event has no ack; a toggle that does not go out leaves the switch as the server has it
+      if (live()) wire.volatile('settings', patch);
+    },
+    resolveFile: (file, action) => ask('file:resolve', { file, action }),
+
+    turn: () => mirror.turn,
+    turnSet: (op) => askTurn('turn:set', { op }),
+
+    objects: () => [...mirror.objects.values()],
+    object: (id) => mirror.objects.get(id),
+    env: () => mirror.env,
+    // a control of the objects waits for its delta, so a page that is not synced has nothing to send it from
+    objectSet: (op) => (live() ? ask<{ ids: Id[] }>('object:set', { op }) : Promise.resolve(offline())),
+    objectLib: (op) => (live() ? ask<{ items: LibraryItem[]; issues: Issue[] }>('object:lib', { op }) : Promise.resolve(offline())),
+
+    on(topics, fn) {
+      const list = Array.isArray(topics) ? topics : [topics];
+      for (const topic of list) {
+        let set = listeners.get(topic);
+        if (!set) listeners.set(topic, (set = new Set()));
+        set.add(fn);
+      }
+      return () => {
+        for (const topic of list) listeners.get(topic)?.delete(fn);
+      };
+    },
+    wire,
+    reset() {
+      const hand = forget();
+      emit([
+        { topic: 'selection' }, { topic: 'pending' }, { topic: 'chars' }, { topic: 'tokens' },
+        ...(hand.length ? [{ topic: 'moves', ids: hand } as const] : []),
+      ]);
+    },
+  };
+}

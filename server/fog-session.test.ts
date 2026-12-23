@@ -1,0 +1,129 @@
+// The fog over real sockets: the GM's switch (never sent to a player), its status, «глазами» through the worker
+// thread, a player's move that opens a room, «Сбросить туман», GM-only requests, and the memory file after a restart.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, describe, test } from 'node:test';
+import { defaultSettings } from '../shared/model.ts';
+import { PROTOCOL } from '../shared/protocol.ts';
+import type { Delta, FogEyes, FogStatus } from '../shared/protocol.ts';
+import { encodeSight } from '../shared/sight/file.ts';
+import { buildSolids } from '../shared/sight/solids.ts';
+import { decodeFog } from './fog-store.ts';
+import { twoRooms } from './fog-testkit.ts';
+import { connectClient, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+import type { TestClient } from './testkit.ts';
+
+after(removeScratch);
+
+function campaign() {
+  const root = scratch('fog-session');
+  const campaignDir = path.join(root, 'campaign');
+  writeCampaign(campaignDir, {
+    settings: defaultSettings(),
+    chars: [makeChar('ilya', { kind: 'pc', owner: 'Мио', name: 'Илья' }), makeChar('shade', { kind: 'npc', name: 'Тень' })],
+    table: { scene: 'example', tokens: [makeToken('t-ilya', 'ilya', { p: [1, 0, 1] }), makeToken('t-shade', 'shade', { p: [6, 0, 4.5] })] },
+    files: { 'sight/example.bin': encodeSight({ mesh: buildSolids([twoRooms()]).mesh, origin: [0, 0, 0], frames: [] }) },
+  });
+  return { root, campaignDir, stateDir: path.join(root, 'state') };
+}
+
+/** The first event of this name, among those after the first `from` received, whose payload passes `ok`. */
+async function until<T>(c: TestClient, event: string, ok: (v: T) => boolean, ms = 15_000, from = 0): Promise<T> {
+  const end = Date.now() + ms;
+  // every pass reads the list, not what next() gives: of two events that arrive together next() sees only the first
+  for (let seen = from; ;) {
+    const got = c.all(event) as Array<[T]>;
+    for (; seen < got.length; seen++) if (ok(got[seen][0])) return got[seen][0];
+    const left = end - Date.now();
+    if (left <= 0) assert.fail(`no ${event} as wanted`);
+    await c.next(event, left);
+  }
+}
+
+describe('the fog over the sockets', () => {
+  test('the GM switches it on; players are told nothing; «глазами» follows a move; reset; memory on disk', async () => {
+    const c = campaign();
+    const t = await startTable({ ...c });
+    let gm: TestClient | null = null, mio: TestClient | null = null;
+    try {
+      gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+      mio = await connectClient(t.url, { name: 'Мио', protocol: PROTOCOL });
+      const status0 = (await until<FogStatus>(gm, 'fog:status', () => true));
+      assert.equal(status0.on, false);
+      assert.equal(status0.cells, 'off');
+      assert.equal('fog' in mio.snapshot.table.campaign, false);
+
+      // only the GM may look or switch
+      assert.equal((await mio.request('fog:eyes', { char: 'ilya' })).ok, false);
+      assert.equal((await mio.request('campaign:patch', { fog: true })).ok, false);
+
+      const playerDelta = mio.next('delta');
+      assert.deepEqual(await gm.request('campaign:patch', { fog: true }), { ok: true });
+      const [d] = (await playerDelta) as [Delta];
+      assert.deepEqual(d.campaign, mio.snapshot.table.campaign, 'a player gets the campaign as before, no fog in it');
+      const ready = await until<FogStatus>(gm, 'fog:status', (s) => s.on && s.cells === 'ready');
+      assert.ok(ready.count > 100);
+      assert.deepEqual(ready.chars.map((x) => x.id), ['ilya']);
+      assert.match(fs.readFileSync(path.join(c.campaignDir, 'settings.json'), 'utf8'), /"fog": true/);
+      assert.equal(mio.all('fog:status').length, 0);
+
+      assert.deepEqual(await gm.request('fog:eyes', { char: 'ilya' }), { ok: true });
+      const first = await until<FogEyes>(gm, 'fog:eyes', (e) => e.char === 'ilya' && e.cellsId !== '' && e.visible.byteLength > 0);
+      assert.ok(first.live.includes('t:t-ilya'));
+      assert.ok(!first.live.includes('t:t-shade'));
+      const dir = await gm.request('fog:dir', {});
+      assert.ok(dir.ok && dir.count === ready.count && dir.centres.byteLength === dir.count * 12);
+
+      // Ilya's player walks him to the doorway: the shade is seen
+      await mio.request('token:move', { id: 't-ilya', p: [5, 0, 2.5], ry: 0, final: true });
+      const seen = await until<FogEyes>(gm, 'fog:eyes', (e) => e.live.includes('t:t-shade'));
+      assert.ok(seen.met.includes('t-shade'));
+      await mio.request('token:move', { id: 't-ilya', p: [1, 0, 1], ry: 0, final: true });
+      const ghost = await until<FogEyes>(gm, 'fog:eyes', (e) => e.ghosts.some((g) => g.key === 't:t-shade'));
+      assert.ok(!ghost.live.includes('t:t-shade'));
+      assert.equal(mio.all('fog:eyes').length, 0);
+
+      // «Сбросить туман»: only what the server sends after it counts
+      const before = gm.all('fog:eyes').length;
+      assert.deepEqual(await gm.request('fog:reset', { char: 'ilya' }), { ok: true });
+      const fresh = await until<FogEyes>(gm, 'fog:eyes', (e) => e.ghosts.length === 0 && !e.met.includes('t-shade')
+        && new Uint8Array(e.explored as ArrayBuffer).some((b) => b !== 0), 15_000, before);
+      assert.ok(fresh.live.includes('t:t-ilya'));
+      assert.equal((await gm.request('fog:reset', { char: 'nobody' })).ok, false);
+      // the NPC through its own eyes, while watched
+      assert.deepEqual(await gm.request('fog:eyes', { char: 'shade' }), { ok: true });
+      const npc = await until<FogEyes>(gm, 'fog:eyes', (e) => e.char === 'shade');
+      assert.ok(npc.live.includes('t:t-shade'));
+    } finally {
+      gm?.close();
+      mio?.close();
+      await t.close();
+    }
+    const file = path.join(c.campaignDir, 'fog', 'example.bin');
+    const memory = decodeFog(new Uint8Array(fs.readFileSync(file)));
+    assert.ok(memory.chars.some((x) => x.id === 'ilya' && x.explored.length > 0));
+    assert.ok(t.log.some((l) => /Туман войны: \d+ клеток обзора/.test(l)), t.log.join('\n'));
+
+    // after a restart the fog is still on and Ilya's explored space is back
+    const t2 = await startTable({ ...c });
+    try {
+      const gm2 = await connectClient(t2.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+      await until<FogStatus>(gm2, 'fog:status', (s) => s.on && s.cells === 'ready');
+      await gm2.request('fog:eyes', { char: 'ilya' });
+      const back = await until<FogEyes>(gm2, 'fog:eyes', (e) => e.cellsId !== '' && e.visible.byteLength > 0);
+      const bits = new Uint8Array(back.explored as ArrayBuffer);
+      let n = 0;
+      for (const b of bits) for (let k = 0; k < 8; k++) if (b & (1 << k)) n++;
+      assert.ok(n >= memory.chars.find((x) => x.id === 'ilya')!.explored.length);
+      // off again: the settings file loses the member
+      assert.deepEqual(await gm2.request('campaign:patch', { fog: false }), { ok: true });
+      await until<FogStatus>(gm2, 'fog:status', (s) => !s.on);
+      assert.doesNotMatch(fs.readFileSync(path.join(c.campaignDir, 'settings.json'), 'utf8'), /fog/);
+      gm2.close();
+    } finally {
+      await t2.close();
+    }
+  });
+});

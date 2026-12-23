@@ -1,0 +1,95 @@
+// The one bar of the fight (the approved mockup's #turn): the fight is by rounds,
+// so the bar is the round counter of the table in one glass row, and on the GM page his buttons beside it («Назад»,
+// «Следующий раунд»). No portraits, no initiative, no turn to end. The shell places it (layout.ts, placeTurn) from the
+// widths it reports. Public code binds no key.
+
+import { html, nothing, render } from 'lit-html';
+import { classMap } from 'lit-html/directives/class-map.js';
+import type { TurnOut } from '../../shell/layout.ts';
+import type { TurnSource } from '../../shell/shell.ts';
+import { roundLabel } from '../state/turn.ts';
+import type { Table } from '../table.ts';
+import type { Tpl, View } from './view.ts';
+
+export interface TurnBarOptions {
+  /** The GM page: its buttons beside the round. */
+  extra?(): Tpl;
+  /** After every paint: the page places the bar again (Shell.relayout), which measures it. */
+  painted?(): void;
+  /** Width of a painted element, px; the layout's own by default. Tests lay the bar out with it. */
+  width?(el: Element): number;
+}
+export interface TurnBarView extends View, TurnSource {}
+
+const PHONE = '(max-width: 760px)';
+/** A width that shrinks by less than this is reported as before: rounding between forms cannot flip the form every frame. */
+const HYSTERESIS = 2;
+
+const query = (q: string): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(q) : null);
+
+export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions = {}): TurnBarView {
+  const { store } = table;
+  const phone = query(PHONE);
+  const widthOf = o.width ?? ((el: Element) => el.getBoundingClientRect().width);
+  let reported: { full: number; short: number; min: number } | null = null;
+  /** The bar is drawn once the first snapshot came, and stays: a lost link greys it instead of hiding it. */
+  let seen = false;
+
+  function template(): Tpl {
+    const ready = store.phase() === 'ready';
+    seen ||= ready;
+    if (!seen) {
+      reported = null;
+      return nothing;
+    }
+    const round = store.turn()?.round ?? 1;
+    const label = roundLabel(round, phone?.matches === true);
+    const extra = o.extra?.() ?? nothing;
+    return html`<div class=${classMap({ 'sh-glass': true, 'turn-bar': true, dim: !ready })} role="group" aria-label="Раунд">
+      <span class="sh-chip turn-round" title="Раунд стола: длительные эффекты считаются по раундам">${label}</span>${extra}
+    </div>`;
+  }
+
+  const steady = (last: number | undefined, now: number): number =>
+    last !== undefined && now <= last && last - now < HYSTERESIS ? last : Math.ceil(now);
+
+  function measure(): { full: number; short: number; min: number } | null {
+    const bar = host.querySelector('.turn-bar');
+    if (!bar) return null;
+    const w = widthOf(bar);
+    reported = { full: steady(reported?.full, w), short: steady(reported?.short, w), min: steady(reported?.min, w) };
+    return reported;
+  }
+
+  let queued = false;
+  let dead = false;
+  function paint(): void {
+    queued = false;
+    if (dead) return;
+    render(template(), host);
+    o.painted?.();
+  }
+  function refresh(): void {
+    if (queued || dead) return;
+    queued = true;
+    requestAnimationFrame(paint);
+  }
+  const off = store.on(['turn', 'phase'], refresh);
+  phone?.addEventListener('change', refresh);
+  paint();
+
+  return {
+    host,
+    refresh,
+    measure,
+    place(_out: TurnOut) {
+      // one short row fits every form
+    },
+    dispose() {
+      dead = true;
+      off();
+      phone?.removeEventListener('change', refresh);
+      render(nothing, host);
+    },
+  };
+}

@@ -1,0 +1,247 @@
+// A 2D scene on the real server.mjs in a child process: what of its folder a page gets, and who may change it.
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+let work;
+let child;
+let out = '';
+let base;
+let gm;
+
+before(async () => {
+  work = mkdtempSync(join(tmpdir(), 'dnd3d-scene-'));
+  cpSync(join(ROOT, 'scenes', 'example-2d'), join(work, 'scenes', 'inn'), { recursive: true });
+  // the map of the example without its walls: a test of the walls puts its own
+  const mapFile = join(work, 'scenes', 'inn', 'map.json');
+  const { walls: _w, entry: _e, ...bare } = JSON.parse(readFileSync(mapFile, 'utf8'));
+  writeFileSync(mapFile, JSON.stringify(bare));
+  for (const page of ['player', 'gm']) {
+    mkdirSync(join(work, 'dist', '_2d', page), { recursive: true });
+    writeFileSync(join(work, 'dist', '_2d', page, 'index.html'), `<!doctype html><title>${page}</title>`);
+  }
+  const at = (name) => JSON.stringify(join(work, name));
+  const boot = `
+    import { startServer } from ${JSON.stringify(pathToFileURL(join(ROOT, 'server', 'server.mjs')).href)};
+    const s = await startServer({ scene: 'inn', port: 0, campaignDir: ${at('campaign')}, scenesDir: ${at('scenes')}, distRoot: ${at('dist')}, stateDir: ${at('state')} });
+    console.log('PORT=' + s.port);
+    process.on('message', async () => { await s.close(); process.exit(0); });
+  `;
+  child = spawn(process.execPath, ['--input-type=module', '-e', boot], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  for (let i = 0; i < 300 && !/PORT=\d+/.test(out); i++) await new Promise((r) => setTimeout(r, 50));
+  const m = /PORT=(\d+)/.exec(out);
+  if (!m) throw new Error(`the server did not start:\n${out}`);
+  base = `http://127.0.0.1:${m[1]}`;
+  gm = `gmkey=${encodeURIComponent(readFileSync(join(ROOT, 'server', '.gm-key'), 'utf8').trim())}`;
+});
+
+after(async () => {
+  if (child?.connected) {
+    const gone = new Promise((r) => child.once('exit', r));
+    child.send('stop');
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 3000))]);
+  }
+  child?.kill();
+  rmSync(work, { recursive: true, force: true });
+});
+
+test('a page gets the map as data and its one picture, and nothing else of the scene\'s folder', async () => {
+  const map = await (await fetch(`${base}/scene/map.json`)).json();
+  assert.equal(map.id, 'inn');
+  assert.equal(map.map.places.length, 5);
+  assert.deepEqual(await (await fetch(`${base}/scene.json`)).json(), { id: 'inn', rev: map.rev });
+  const pic = await fetch(base + map.image);
+  assert.equal(pic.status, 200);
+  assert.equal(pic.headers.get('content-type'), 'image/webp');
+  assert.match(pic.headers.get('cache-control'), /immutable/);
+  assert.deepEqual(Buffer.from(await pic.arrayBuffer()), readFileSync(join(work, 'scenes', 'inn', 'map.webp')));
+  assert.doesNotMatch(JSON.stringify(map), /gmNotes|подпилили/);
+  for (const p of ['/scene/picture/tokens.json', '/scene/picture/map.json', '/scene/picture/..%2Finn%2Ftokens.json', '/scene/picture/tokens%2Finnkeeper.webp',
+    '/scene/picture/', '/scene/tokens.json', '/scene/', '/scenes/inn/tokens.json']) assert.equal((await fetch(base + p)).status, 404, p);
+});
+
+test('an edit of map.json by hand reaches the pages of a running server', async () => {
+  const file = join(work, 'scenes', 'inn', 'map.json');
+  const { rev } = await (await fetch(`${base}/scene.json`)).json();
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), width: 36 }));
+  assert.notEqual((await (await fetch(`${base}/scene.json`)).json()).rev, rev);
+  assert.equal((await (await fetch(`${base}/scene/map.json`)).json()).size.w, 36);
+});
+
+test('the scenes are changed only with the GM\'s key, from a page of this server, by a body of a sane size', async () => {
+  const { rev, map, meta } = await (await fetch(`${base}/scene/map.json`)).json();
+  const body = { id: 'inn', base: rev, title: meta.title, width: 48, grid: map.grid, places: map.places };
+  const post = (headers, b = body) => fetch(`${base}/gm/api/scenes/map`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(b) });
+  assert.equal((await post({})).status, 404);
+  assert.equal((await post({ cookie: 'gmkey=wrong' })).status, 404);
+  assert.equal((await post({ cookie: gm, origin: 'https://evil.example' })).status, 404);
+  assert.equal((await post({ cookie: gm })).status, 404, 'no Origin');
+  assert.equal((await post({ cookie: gm, origin: base }, { ...body, title: 'Я'.repeat(200_000) })).status, 413);
+  assert.equal((await (await fetch(`${base}/scene.json`)).json()).rev, rev);
+  const ok = await post({ cookie: gm, origin: base });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).rev, (await (await fetch(`${base}/scene.json`)).json()).rev);
+  assert.doesNotMatch(out, /Сбой на сервере/);
+});
+
+test('a place of the GM\'s own is given to the GM\'s page alone', async () => {
+  const file = join(work, 'scenes', 'inn', 'map.json');
+  const was = readFileSync(file, 'utf8');
+  const map = JSON.parse(was);
+  writeFileSync(file, JSON.stringify({ ...map, places: [...map.places, { id: 'ambush', name: 'Засада', note: '', at: [1, 1], gm: true }] }));
+  const text = async (path, headers = {}) => (await fetch(base + path, { headers })).text();
+  assert.doesNotMatch(await text('/scene/map.json'), /ambush/);
+  assert.doesNotMatch(await text('/scene/map.json', { cookie: gm }), /ambush/, 'the player\'s address, whoever asks');
+  assert.match(await text('/gm/api/scene/map.json', { cookie: gm }), /ambush/);
+  assert.notEqual(JSON.parse(await text('/gm/api/scene.json', { cookie: gm })).rev, JSON.parse(await text('/scene.json')).rev);
+  assert.equal((await fetch(`${base}/gm/api/scene/picture/map.webp`, { headers: { cookie: gm } })).status, 200);
+  for (const name of ['tokens.json', '..%2Finn%2Fmap.webp', 'none.webp']) assert.equal((await fetch(`${base}/gm/api/scene/picture/${name}`, { headers: { cookie: gm } })).status, 404, name);
+  for (const path of ['/gm/api/scene/map.json', '/gm/api/scene/picture/map.webp', '/gm/api/scene.json']) assert.equal((await fetch(base + path)).status, 404);
+  writeFileSync(file, was);
+});
+
+test('the walls of the map are the GM\'s: saved from his page, kept by the scene, and no word of them to the players', async () => {
+  const file = join(work, 'scenes', 'inn', 'map.json');
+  const was = readFileSync(file, 'utf8');
+  const { rev, map, meta } = await (await fetch(`${base}/gm/api/scene/map.json`, { headers: { cookie: gm } })).json();
+  const players = await (await fetch(`${base}/scene/map.json`)).text();
+  const walls = [{ a: [0, 4], b: [6, 4] }, { a: [6, 4], b: [7.5, 4], door: 'cellar', gm: true }];
+  const save = (more) => fetch(`${base}/gm/api/scenes/map`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie: gm, origin: base },
+    body: JSON.stringify({ id: 'inn', base: rev, title: meta.title, subtitle: meta.subtitle, width: map.width, grid: map.grid, places: map.places, ...more }),
+  });
+  assert.equal((await save({ walls: [{ a: [0, 4], b: [0, 4] }] })).status, 400);
+  assert.equal((await save({ walls })).status, 200);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).walls, walls);
+  assert.deepEqual((await (await fetch(`${base}/gm/api/scene/map.json`, { headers: { cookie: gm } })).json()).map.walls, walls);
+  assert.equal(await (await fetch(`${base}/scene/map.json`)).text(), players, 'the players\' map is the same to a byte');
+  writeFileSync(file, was);
+});
+
+test('with personal links given, the map and its picture are for those who hold one', async () => {
+  const roster = join(work, 'campaign', 'players.json');
+  const key = 'A'.repeat(22);
+  const { image } = await (await fetch(`${base}/scene/map.json`)).json();
+  const get = (path, headers = {}) => fetch(base + path, { headers });
+  const until = async (status) => {
+    for (let i = 0; i < 100 && (await get('/scene/map.json')).status !== status; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await get('/scene/map.json')).status, status);
+  };
+  writeFileSync(roster, JSON.stringify({ v: 1, players: [{ name: 'Мио', key }] }));
+  await until(403);
+  assert.equal((await get(image)).status, 403);
+  assert.equal((await get('/scene/map.json', { 'x-player-key': 'B'.repeat(22) })).status, 403);
+  assert.equal((await get(image, { cookie: 'playerpass=zz' })).status, 403);
+  const map = await get('/scene/map.json', { 'x-player-key': key });
+  assert.equal(map.status, 200);
+  const cookie = map.headers.get('set-cookie').split(';')[0];
+  assert.ok(!cookie.includes(key));
+  assert.equal((await get(image, { cookie })).status, 200);
+  assert.equal((await get(image, { cookie: gm })).status, 200, 'the GM\'s page shows the same picture');
+  assert.equal((await get('/scene.json')).status, 200, 'which scene is served is no secret');
+  rmSync(roster);
+  await until(200);
+});
+
+test('the GM reads in the browser what the server wrote in its window; nobody else does', async () => {
+  const file = join(work, 'scenes', 'inn', 'map.json');
+  const was = readFileSync(file, 'utf8');
+  writeFileSync(file, '{ broken');
+  await fetch(`${base}/scene.json`);
+  const res = await fetch(`${base}/gm/api/log`, { headers: { cookie: gm } });
+  const { lines } = await res.json();
+  assert.ok(lines.length > 0 && lines.every((l) => typeof l.at === 'number' && typeof l.text === 'string'), JSON.stringify(lines));
+  assert.equal((await fetch(`${base}/gm/api/log`)).status, 404);
+  assert.equal((await fetch(`${base}/gm/api/log`, { method: 'POST', headers: { cookie: gm, origin: base } })).status, 404);
+  writeFileSync(file, was);
+  await fetch(`${base}/scene.json`);
+});
+
+test('what the campaign takes on the disk is counted and cleaned by the GM alone, from a page of this server', async () => {
+  const at = `${base}/gm/api/storage`;
+  assert.equal((await fetch(at)).status, 404);
+  assert.equal((await fetch(`${at}/pictures`, { method: 'POST', headers: { cookie: gm, origin: 'https://evil.example' } })).status, 404);
+  assert.equal((await fetch(`${at}/other`, { method: 'POST', headers: { cookie: gm, origin: base } })).status, 404);
+  const look = await (await fetch(at, { headers: { cookie: gm } })).json();
+  assert.deepEqual([look.unused.files, look.removed], [0, []]);
+  const done = await fetch(`${at}/pictures`, { method: 'POST', headers: { cookie: gm, origin: base } });
+  assert.equal(done.status, 200);
+  assert.equal((await done.json()).files, 0);
+});
+
+test('the archives of the workshop come and go only for the GM, from a page of this server', async () => {
+  const at = `${base}/gm/api/workshop`;
+  assert.equal((await fetch(`${at}/things`)).status, 404);
+  assert.equal((await fetch(`${at}/file/rin`)).status, 404);
+  assert.equal((await fetch(`${at}/read`, { method: 'POST', headers: { cookie: gm, origin: 'https://evil.example' }, body: 'x' })).status, 404);
+  assert.deepEqual(await (await fetch(`${at}/things`, { headers: { cookie: gm } })).json(), { things: [] });
+  const bad = await fetch(`${at}/read`, { method: 'POST', headers: { cookie: gm, origin: base }, body: 'not an archive' });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /Файл не принят/);
+});
+
+test('an earlier arrangement and the archive of the campaign are for the GM alone', async () => {
+  const at = `${base}/gm/api/layouts`;
+  const body = JSON.stringify({ at: 1 });
+  assert.equal((await fetch(at)).status, 404);
+  assert.equal((await fetch(`${base}/gm/api/campaign`)).status, 404);
+  assert.equal((await fetch(`${at}/restore`, { method: 'POST', headers: { cookie: gm, origin: 'https://evil.example' }, body })).status, 404);
+  assert.ok(Array.isArray((await (await fetch(at, { headers: { cookie: gm } })).json()).versions));
+  const none = await fetch(`${at}/restore`, { method: 'POST', headers: { cookie: gm, origin: base }, body });
+  assert.ok(none.status >= 400 && none.status < 500, String(none.status));
+  assert.equal((await fetch(`${base}/gm/api/campaign/typo`, { headers: { cookie: gm } })).status, 404);
+  const check = await (await fetch(`${base}/gm/api/campaign?check`, { headers: { cookie: gm } })).json();
+  assert.ok(check.files > 0 && check.bytes > 0, JSON.stringify(check));
+  const zip = await fetch(`${base}/gm/api/campaign`, { headers: { cookie: gm } });
+  assert.equal(zip.status, 200);
+  assert.match(zip.headers.get('content-disposition') ?? '', /attachment/);
+  assert.equal(Buffer.from(await zip.arrayBuffer()).subarray(0, 2).toString(), 'PK');
+});
+
+test('the pictures of the campaign are for the GM alone', async () => {
+  const at = `${base}/gm/api/pictures`;
+  assert.equal((await fetch(at)).status, 404);
+  assert.equal((await fetch(`${at}/remove`, { method: 'POST', headers: { cookie: gm, origin: 'https://evil.example' }, body: '{}' })).status, 404);
+  const look = await (await fetch(at, { headers: { cookie: gm } })).json();
+  const map = look.items.find((p) => p.scene !== null);
+  assert.ok(map, JSON.stringify(look));
+  assert.equal((await fetch(base + map.url)).status, 404);
+  const picture = await fetch(base + map.url, { headers: { cookie: gm } });
+  assert.equal(picture.status, 200);
+  assert.match(picture.headers.get('content-type') ?? '', /^image\//);
+  await picture.arrayBuffer();
+  assert.equal((await fetch(`${at}/remove`, { method: 'POST', headers: { cookie: gm, origin: base }, body: JSON.stringify({ id: 'x' }) })).status, 400);
+
+  // one laid into the folder by hand goes to the bin and comes back, through everything a request passes
+  const bytes = readFileSync(join(work, 'scenes', 'inn', 'map.webp'));
+  const id = `${createHash('sha256').update(bytes).digest('hex').slice(0, 20)}.webp`;
+  writeFileSync(join(work, 'campaign', 'assets', id), bytes);
+  const media = async () => (await fetch(`${base}/media/${id}`, { method: 'HEAD' })).status;
+  const act = async (what) => {
+    const res = await fetch(`${at}/${what}`, { method: 'POST', headers: { cookie: gm, origin: base }, body: JSON.stringify({ id }) });
+    return { status: res.status, ...await res.json() };
+  };
+  assert.equal(await media(), 200);
+  const gone = await act('remove');
+  assert.deepEqual([gone.status, gone.bin?.map((p) => p.id), await media()], [200, [id], 404], gone.error);
+  const back = await act('restore');
+  assert.deepEqual([back.status, back.bin, await media()], [200, [], 200], back.error);
+});
+
+test('no other site may show a page of the table in a frame', async () => {
+  for (const [path, headers] of [['/', {}], ['/gm/', { cookie: gm }]]) {
+    const res = await fetch(base + path, { headers });
+    assert.equal(res.status, 200, path);
+    assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.equal(res.headers.get('content-security-policy'), "frame-ancestors 'self'");
+  }
+});

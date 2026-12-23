@@ -1,0 +1,64 @@
+{
+  "v": 1,
+  "id": "school-desk",
+  "group": "Школа",
+  "name": "Парта",
+  "note": "Двухместная парта со светлой столешницей и полкой под ней.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [1.2, 0.04, 0.55],
+          "at": [0, 0.72, 0],
+          "color": "#c49a6c"
+        },
+        {
+          "kind": "box",
+          "size": [1.1, 0.02, 0.4],
+          "at": [0, 0.55, -0.05],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.04, 0.72, 0.04],
+          "at": [-0.55, 0, -0.23],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.04, 0.72, 0.04],
+          "at": [0.55, 0, -0.23],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.04, 0.72, 0.04],
+          "at": [-0.55, 0, 0.23],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.04, 0.72, 0.04],
+          "at": [0.55, 0, 0.23],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        }
+      ]
+    }
+  },
+  "hp": 10,
+  "tough": 2,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

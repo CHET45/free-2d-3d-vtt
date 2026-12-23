@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "fog",
+  "group": "Эффекты",
+  "name": "Туман",
+  "note": "Густой белёсый туман, в нём ничего не разглядеть.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 3
+    },
+    "h": 2.5,
+    "look": {
+      "body": "haze",
+      "pattern": "veil",
+      "fill": 0.6,
+      "edge": 0.2,
+      "motion": "drift"
+    },
+    "color": "#c8ccd2"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

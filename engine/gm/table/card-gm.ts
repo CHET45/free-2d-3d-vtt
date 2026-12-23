@@ -1,0 +1,58 @@
+// The GM's chip beside the name in the bottom panel, through the panel's slot: «скрыт» or «виден», a button that hides
+// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, take off the scene (asked
+// once more). «На стену» is in «Инструменты»; more figurines of a template are placed from «Персонажи».
+
+import { html, nothing } from 'lit-html';
+import { icon } from '../../shell/icons.ts';
+import { errorText } from '../../table/ui/errors.ts';
+import type { TokenView } from '../../../shared/view.ts';
+import type { Table, TableSlots } from '../../table/table.ts';
+import type { Tpl } from '../../table/ui/view.ts';
+
+/** What the chip says and does for a figurine; null without one (the public part then says «Не на сцене»). */
+export function vitalsChipState(token: TokenView | undefined): { text: 'скрыт' | 'виден'; title: string; hidden: boolean } | null {
+  if (!token) return null;
+  return token.hidden
+    ? { text: 'скрыт', title: 'Скрыта от игроков. Щёлкните, чтобы показать', hidden: false }
+    : { text: 'виден', title: 'Видна игрокам. Щёлкните, чтобы скрыть', hidden: true };
+}
+
+export function gmVitalsChip(table: Table): NonNullable<TableSlots['vitalsChip']> {
+  const { store } = table;
+  return (t): Tpl => {
+    const token = t.token === null ? undefined : store.token(t.token);
+    const s = vitalsChipState(token);
+    if (!s || !token) return nothing;
+    const id = token.id;
+    return html`<button class=${`sh-chip gm-vchip${token.hidden ? ' off' : ''}`} type="button" title=${s.title} aria-pressed=${String(token.hidden)}
+      ?disabled=${store.phase() !== 'ready'} @click=${() => store.patchToken(id, { hidden: s.hidden })}>${s.text}</button>`;
+  };
+}
+
+export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRows']> {
+  const { store } = table;
+  /** The figurine whose taking off is asked about; another menu asks anew. */
+  let asked: { id: string; menu: object } | null = null;
+  return (id, menu) => {
+    const t = store.token(id);
+    if (!t) return html``;
+    const off = store.phase() !== 'ready';
+    const sure = asked?.id === id && asked.menu === menu;
+    return html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} @click=${() => {
+        store.patchToken(id, { hidden: !t.hidden });
+        menu.close();
+      }}>${icon('eye')}${t.hidden ? 'Показать игрокам' : 'Скрыть от игроков'}</button>
+      <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title="Лист персонажа остаётся" @click=${() => {
+        if (!sure) {
+          asked = { id, menu };
+          menu.redraw();
+          return;
+        }
+        asked = null;
+        menu.close();
+        void store.removeTokens([id]).then((r) => {
+          if (!r.ok) table.toast(`Не получилось: ${errorText(r)}`);
+        });
+      }}>${icon('x')}${sure ? 'Точно убрать?' : 'Убрать со сцены'}</button>`;
+  };
+}

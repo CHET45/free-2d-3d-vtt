@@ -1,0 +1,75 @@
+// The roster of the campaign's players (campaign/players.json), the GM's alone: a name and a personal key per player.
+// No issue ever quotes a key: problems reach the console and the GM's screen.
+
+import { asString } from '../checkers.ts';
+import { cleanName, nameKey } from '../ids.ts';
+import type { Issue, Result } from '../issue.ts';
+import { LIMITS } from '../limits.ts';
+import type { PlayerKey, PlayerRoster } from '../model.ts';
+import { at, FILE_KEYS, finish, readObject, refuse } from './common.ts';
+import type { Read, Shape } from './common.ts';
+
+const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
+
+/** 22 characters of base64url: what a link carries after `?key=`. */
+export function isPlayerKey(v: unknown): v is string {
+  return typeof v === 'string' && KEY_RE.test(v);
+}
+
+/** 128 random bits as 22 characters of base64url. */
+export function newPlayerKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** A player's name as the table shows it; never cut: a roster name too long is the GM's typo to fix. */
+const playerName: Read<string> = (v, path, out) => {
+  const typed = asString(v, LIMITS.playerName, path, out);
+  if (typed === null) return undefined;
+  const name = cleanName(typed);
+  return name === '' ? refuse(out, path, 'format', 'имя пустое или зарезервировано') : name;
+};
+
+const playerKey: Read<string> = (v, path, out) =>
+  isPlayerKey(v) ? v : refuse(out, path, 'format', 'ключ: 22 знака из A-Z, a-z, 0-9, - и _', 'новый ключ даёт кнопка «Новый ключ» в разделе «Игроки»');
+
+const PLAYER_FILE: Shape<PlayerKey> = { name: { read: playerName }, key: { read: playerKey } };
+
+const playersList: Read<PlayerKey[]> = (v, path, out) => {
+  if (!Array.isArray(v)) return refuse(out, path, 'type', 'ожидался список [ … ]');
+  if (v.length > LIMITS.players) return refuse(out, path, 'count', `не больше ${LIMITS.players} игроков, а здесь ${v.length}`);
+  const list: PlayerKey[] = [];
+  const names = new Set<string>();
+  const keys = new Set<string>();
+  let failed = false;
+  for (let i = 0; i < v.length; i++) {
+    const where = at(path, i);
+    const p = readObject(v[i], where, out, PLAYER_FILE, 'file');
+    if (p === undefined) {
+      failed = true;
+      continue;
+    }
+    // the repeated value is named by its place only: a key in a message would land in the console
+    if (names.has(nameKey(p.name))) {
+      refuse(out, at(where, 'name'), 'invariant', `имя «${p.name}» уже есть в списке`);
+      failed = true;
+    }
+    if (keys.has(p.key)) {
+      refuse(out, at(where, 'key'), 'invariant', 'этот ключ уже есть у другого игрока');
+      failed = true;
+    }
+    names.add(nameKey(p.name));
+    keys.add(p.key);
+    list.push(p);
+  }
+  return failed ? undefined : list;
+};
+
+const PLAYERS_FILE: Shape<PlayerRoster> = { players: { read: playersList, fallback: () => [] } };
+
+export function parsePlayersFile(raw: unknown): Result<PlayerRoster> {
+  const out: Issue[] = [];
+  return finish(readObject(raw, '', out, PLAYERS_FILE, 'file', FILE_KEYS), out);
+}

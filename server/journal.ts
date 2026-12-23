@@ -1,0 +1,335 @@
+// The journal per viewer. The server keeps the newest lines of the run and sends each socket the lines
+// it may know: rolls as their audience got them, casts in the version that socket was sent, the start, rounds and end
+// of a fight, messages. The service lines (marks, rulers, moves, hit points and counters, appearances, states, the
+// turns of a fight) go to no player ever, and to a GM screen only while it asked for them. One function decides what
+// a viewer gets of a line, `journalView`: the live lines, the event `roll` (server/rolls.ts asks it too) and the
+// history on connect all go through it. A line goes out with an opaque id; the order the server keeps is its own
+// (a number from one counter would tell a player how much happened out of sight). The chronicle is a
+// separate, complete record that nobody is shown.
+
+import { newId } from '../shared/ids.ts';
+import { castLineId, rollLineId } from '../shared/journal.ts';
+import { LIMITS } from '../shared/limits.ts';
+import type { Id, Vec3 } from '../shared/model.ts';
+import type { CastEvent, JournalCast, JournalEntry, JournalFigure, JournalServiceWhat, RollEvent, SayRequest } from '../shared/protocol.ts';
+import type { Actor } from '../shared/view.ts';
+import { castFor } from './casts.ts';
+import type { LiveCast } from './casts.ts';
+import type { ChronicleBody, VitalsChange } from './chronicle.ts';
+import type { RollOrigin } from './rolls.ts';
+import type { TableSocket } from './session.ts';
+
+/**
+ * Who looks: the actor behind the screen, whether this screen shows the service lines, and which characters it may
+ * know (shared/view.ts `knowsChar`), asked when the line is sent.
+ */
+export interface Viewer { actor: Actor; service: boolean; knows(char: Id): boolean }
+
+type Line<K extends JournalEntry['kind']> = Extract<JournalEntry, { kind: K }>;
+
+/**
+ * A line as the server keeps it: `n`, its place in the server's own order (never sent), what decides its audience,
+ * and every version of it.
+ */
+export type JournalRecord =
+  | { kind: 'roll'; n: number; entry: Line<'roll'>; roller: Actor }
+  /**
+   * The two versions castResolve made, decided at cast time. The fog will judge a cast by its caster and its area against each
+   * viewer's characters: it has to add the caster's point and the area here, and to decide whether a later history keeps
+   * the decision of cast time or judges again by what the viewer sees then.
+   */
+  | { kind: 'cast'; n: number; gm: Line<'cast'>; players: Line<'cast'> | null; own?: Record<string, Line<'cast'>> }
+  | { kind: 'round'; n: number; entry: Line<'round'> }
+  | { kind: 'say'; n: number; entry: Line<'say'>; sender: Actor }
+  | { kind: 'service'; n: number; entry: Line<'service'> };
+
+/**
+ * What `v` gets of a line, or null: the one rule of the journal, for every line, live or replayed, the event `roll`
+ * included.
+ * - A roll: «всем» everyone; «ГМ» the GM's screens; else the roller himself: a player is every screen of that name, the
+ *   GM every GM screen. A socket is no identity: a page that reconnects comes back as a new one and must still find
+ *   its roll. Its character is named only to a viewer who may know it (`knows`), else left out.
+ * - A cast: the version that viewer's socket was sent (`castFor`); a cast whose caster players do not see has no players'
+ *   version, one that touches the GM's fog drawn by hand goes to the owners of its figurines alone (`own`).
+ * - A round: everyone.
+ * - A message: to all, everyone; to the GM, the GM's screens and the sender's own.
+ * - A service line: a GM screen that shows them.
+ * A watcher is a player without a name and without characters. Fog adds its reasons here and nowhere else: a cast
+ * whose caster and area the viewer's characters do not see, a roll of an NPC they do not see.
+ */
+export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
+  const a = v.actor;
+  switch (r.kind) {
+    case 'roll': {
+      const vis = r.entry.roll.vis;
+      const roller = r.roller;
+      const reaches = vis === 'all' || (vis === 'gm' && a.role === 'gm')
+        || (roller.role === 'player' ? a.role === 'player' && a.key === roller.key : roller.role === 'gm' && a.role === 'gm');
+      if (!reaches) return null;
+      // the character a roll is for is named only to whom the table gives that character: a hidden NPC stays unnamed
+      const char = r.entry.roll.char;
+      if (char === null || a.role === 'gm' || v.knows(char.id)) return r.entry;
+      return { ...r.entry, roll: { ...r.entry.roll, char: null } };
+    }
+    case 'cast':
+      return castFor(r, a);
+    case 'round':
+      return r.entry;
+    case 'say': {
+      if (r.entry.to === 'all' || a.role === 'gm') return r.entry;
+      const s = r.sender;
+      return s.role === 'player' && a.role === 'player' && a.key === s.key ? r.entry : null;
+    }
+    case 'service':
+      return a.role === 'gm' && v.service ? r.entry : null;
+  }
+}
+
+/** The line of a roll shown now: what the event `roll` and the history are both decided on. */
+export function rollRecord(e: RollEvent, origin: RollOrigin, at: number, n = 0): Extract<JournalRecord, { kind: 'roll' }> {
+  return { kind: 'roll', n, entry: { id: rollLineId(e.id), at, kind: 'roll', roll: e }, roller: origin.actor };
+}
+
+// ── What a line says ─────────────────────────────────────────────────────────
+
+/**
+ * The GM's and the players' line of a cast, each read off its own version of the event, so that whatever the players'
+ * copy leaves out never reaches their line. The players' line is null when they got no copy.
+ */
+export function castEntries(c: LiveCast, name: (token: Id) => string): { gm: JournalCast; players: JournalCast | null; own?: Record<string, JournalCast> } {
+  const figure = (token: Id): JournalFigure => ({ token, name: name(token) });
+  const lineOf = (ev: CastEvent): JournalCast => ({
+    id: ev.id, by: ev.by, ability: ev.name, icon: { glyph: ev.icon.glyph, color: ev.icon.color },
+    caster: figure(ev.caster.token), targets: ev.targets.map((t) => figure(t.token)),
+  });
+  const ev = c.gm;
+  const gm = lineOf(ev);
+  gm.gm = { audience: ev.gm?.audience ?? 'all', unseen: (ev.gm?.hidden ?? []).map((t) => figure(t.token)), over: ev.gm?.over ?? null };
+  if (c.own === undefined) return { gm, players: c.players ? lineOf(c.players) : null };
+  const own: Record<string, JournalCast> = {};
+  for (const [key, ev] of Object.entries(c.own)) own[key] = lineOf(ev);
+  return { gm, players: c.players ? lineOf(c.players) : null, own };
+}
+
+/** The line of a fight's start, round or end; null for any other line of the chronicle. */
+export function roundOf(body: ChronicleBody): { phase: 'start' | 'round' | 'stop'; round: number } | null {
+  if (body.kind === 'turn:start') return { phase: 'start', round: 0 };
+  if (body.kind === 'turn:round') return { phase: 'round', round: body.round };
+  if (body.kind === 'turn:stop') return { phase: 'stop', round: body.round };
+  return null;
+}
+
+const num = (n: number) => n.toFixed(1).replace('.', ',');
+const where = (p: Vec3, place: string | undefined) => place ?? p.map(num).join('; ');
+const who = (by: Actor | null) => (by === null || by.role === 'spectator' ? '' : by.role === 'gm' ? 'Ведущий: ' : `${by.name}: `);
+const counterMax = (max: number | null) => (max === null ? '' : `/${max}`);
+
+function vitalsText(c: VitalsChange): string {
+  switch (c.field) {
+    case 'hp':
+      return `ПЗ ${c.from} → ${c.to}`;
+    case 'hpMax':
+      return `макс. ПЗ ${c.from} → ${c.to}`;
+    case 'hpTemp':
+      return `временные ПЗ ${c.from} → ${c.to}`;
+    case 'counter':
+      return `«${c.name}» ${c.from}${c.max ? counterMax(c.max.from) : ''} → ${c.to}${c.max ? counterMax(c.max.to) : ''}`;
+    case 'counter:add':
+      return `«${c.name}» добавлен, ${c.cur}${counterMax(c.max)}`;
+    case 'counter:remove':
+      return `«${c.name}» убран`;
+    case 'counter:rename':
+      return `«${c.from}» → «${c.to}»`;
+  }
+}
+
+/** The service line of a line of the chronicle, Russian; null for a kind that is no service line. */
+export function serviceOf(body: ChronicleBody, by: Actor | null): { what: JournalServiceWhat; text: string } | null {
+  const w = who(by);
+  switch (body.kind) {
+    case 'mark':
+      return { what: 'mark', text: `${w}метка — ${where(body.p, body.place)}` };
+    case 'token:move':
+      return { what: 'move', text: `${w}${body.name} → ${where(body.to, body.place)}${body.cause === 'cast' ? ' (техникой)' : ''}` };
+    case 'vitals':
+      return { what: 'vitals', text: `${w}${body.name} — ${body.changes.map(vitalsText).join('; ')}` };
+    case 'token:add':
+      return { what: 'appear', text: `${w}появился ${body.name}${body.hidden ? ' (скрыт)' : ''} — ${where(body.p, body.place)}` };
+    case 'token:remove':
+      return { what: 'appear', text: `${w}убран ${body.name}` };
+    case 'token:hide':
+      return { what: 'appear', text: `${w}${body.name} ${body.hidden ? 'скрыт' : 'показан'}` };
+    case 'object:state':
+      return { what: 'state', text: `${w}${body.name} — ${body.from ?? '—'} → ${body.to}` };
+    case 'object':
+      return { what: 'state', text: `${w}${body.label ?? `${body.op}: ${body.objects.map((o) => o.name).join(', ')}`}` };
+    case 'object:block':
+      return { what: 'state', text: `${w}преграды ${body.on ? 'включены' : 'выключены'}` };
+    case 'turn:active':
+      return { what: 'turn', text: `Ход: ${body.name ?? '—'}` };
+    case 'turn:enter':
+      return { what: 'turn', text: `${w}в бою: ${body.name}` };
+    case 'turn:leave':
+      return { what: 'turn', text: `${w}вне боя: ${body.name}` };
+    case 'turn:init':
+      return { what: 'turn', text: `${w}инициатива ${body.name}: ${body.value ?? '—'}` };
+    case 'turn:ready':
+      return { what: 'turn', text: `${w}${body.name} готов` };
+    case 'turn:order':
+      return { what: 'turn', text: `${w}порядок: ${body.order.join(', ')}` };
+    default:
+      return null;
+  }
+}
+
+// ── The journal of a server run ──────────────────────────────────────────────
+
+export interface Journal {
+  /** A new recording or a restored checkpoint starts with an empty live history. */
+  clear(): void;
+  /** A roll at the moment it is shown, for the history (live, the event `roll` is its line); `origin`: the actor of the rolling screen then. */
+  roll(e: RollEvent, origin: RollOrigin): void;
+  /** A committed cast; `name`: what the table calls a figurine. A dry preview is no line. */
+  cast(c: LiveCast, name: (token: Id) => string): void;
+  /** A message from `s`; returns the id of its line. */
+  say(s: TableSocket, req: SayRequest): string;
+  /** A line of the chronicle: a fight's start, round or end, or a service line. Every other kind is passed over. */
+  line(body: ChronicleBody, by: Actor | null): void;
+  /** The lines `s` may know, oldest first: of each kind kept, at most the cap. */
+  history(s: TableSocket): JournalEntry[];
+  /** Sends `s` its history. */
+  sendHistory(s: TableSocket): void;
+  /** A GM screen shows the service lines or not, and gets its history for the choice; any other screen is passed over. */
+  setService(s: TableSocket, on: boolean): void;
+  service(s: TableSocket): boolean;
+}
+
+export function createJournal(o: {
+  clock(): number;
+  sockets(): Iterable<TableSocket>;
+  log?(line: string): void;
+  /** Lines kept of each kind; default LIMITS.journalHistory. */
+  cap?: number;
+  /** Whether an actor may know a character (shared/view.ts `knowsChar`); without it nobody but the GM does. */
+  knows?(a: Actor, char: Id): boolean;
+}): Journal {
+  const cap = o.cap ?? LIMITS.journalHistory;
+  /**
+   * Three rings: rolls, casts and rounds; messages; the GM's service lines. Neither a flood of moves nor a talkative
+   * player can push a roll out of the history.
+   */
+  const main: JournalRecord[] = [];
+  const messages: JournalRecord[] = [];
+  const service: JournalRecord[] = [];
+  const ringOf = (r: JournalRecord) => (r.kind === 'service' ? service : r.kind === 'say' ? messages : main);
+  const serviceOn = new WeakSet<TableSocket>();
+  let n = 0;
+  let sendFailed = false;
+  let lineFailed = false;
+
+  const viewer = (s: TableSocket): Viewer => ({
+    actor: s.data.actor, service: serviceOn.has(s), knows: (char) => o.knows?.(s.data.actor, char) ?? false,
+  });
+
+  /** A socket that throws is told to the console once per run; the others still get the line. */
+  const send = (fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      if (!sendFailed) o.log?.(`Журнал: строка не отправлена: ${e instanceof Error ? e.message : String(e)}`);
+      sendFailed = true;
+    }
+  };
+
+  /** The journal never fails what the table does: a fault costs the line and is told to the console once per run. */
+  const guard = (fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      if (!lineFailed) o.log?.(`Журнал: строка пропущена: ${e instanceof Error ? e.message : String(e)}`);
+      lineFailed = true;
+    }
+  };
+
+  function add(r: JournalRecord): void {
+    const ring = ringOf(r);
+    ring.push(r);
+    if (ring.length > cap) ring.splice(0, ring.length - cap);
+    // a roll's live line is the event `roll` itself, which server/rolls.ts sends by journalView at the same moment
+    if (r.kind === 'roll') return;
+    for (const s of o.sockets()) {
+      const line = journalView(r, viewer(s));
+      if (line) send(() => s.emit('journal', line));
+    }
+  }
+
+  const next = () => ++n;
+  const head = () => ({ id: `j-${newId()}`, at: o.clock() });
+
+  function history(s: TableSocket): JournalEntry[] {
+    const v = viewer(s);
+    const kept = [...main, ...messages, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
+    const out: JournalEntry[] = [];
+    for (const r of kept) {
+      const line = journalView(r, v);
+      if (line) out.push(line);
+    }
+    return out;
+  }
+
+  return {
+    clear() { main.length=0; messages.length=0; service.length=0; },
+    roll(e, origin) {
+      guard(() => add(rollRecord(e, origin, o.clock(), next())));
+    },
+
+    cast(c, name) {
+      guard(() => {
+        const { gm, players, own } = castEntries(c, name);
+        const h = { id: castLineId(c.gm.id), at: o.clock() };
+        add({ kind: 'cast', n: next(), gm: { ...h, kind: 'cast', cast: gm }, players: players ? { ...h, kind: 'cast', cast: players } : null, ...(own !== undefined ? { own: lines(own) } : {}) });
+        function lines(all: Record<string, JournalCast>): Record<string, Line<'cast'>> {
+          const out: Record<string, Line<'cast'>> = {};
+          for (const [key, cast] of Object.entries(all)) out[key] = { ...h, kind: 'cast', cast };
+          return out;
+        }
+      });
+    },
+
+    say(s, req) {
+      const a = s.data.actor;
+      const h = head();
+      add({
+        kind: 'say',
+        n: next(),
+        entry: { ...h, kind: 'say', by: a.role === 'player' ? a.name : '', role: a.role === 'gm' ? 'gm' : 'player', to: req.to, text: req.text },
+        sender: { ...a },
+      });
+      return h.id;
+    },
+
+    line(body, by) {
+      guard(() => {
+        const round = roundOf(body);
+        if (round) return add({ kind: 'round', n: next(), entry: { ...head(), kind: 'round', ...round } });
+        const sv = serviceOf(body, by);
+        if (sv) add({ kind: 'service', n: next(), entry: { ...head(), kind: 'service', ...sv } });
+      });
+    },
+
+    history,
+
+    sendHistory(s) {
+      send(() => s.emit('journal:history', history(s)));
+    },
+
+    setService(s, on) {
+      if (s.data.actor.role !== 'gm') return;
+      if (on) serviceOn.add(s);
+      else serviceOn.delete(s);
+      send(() => s.emit('journal:history', history(s)));
+    },
+
+    service: (s) => serviceOn.has(s),
+  };
+}

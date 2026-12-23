@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "ice",
+  "group": "Эффекты",
+  "name": "Лёд",
+  "note": "Земля покрыта гладкой коркой льда в трещинах.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 2
+    },
+    "h": 0,
+    "look": {
+      "body": "flat",
+      "pattern": "cracks",
+      "fill": 0.5,
+      "edge": 0.7,
+      "motion": "still"
+    },
+    "color": "#a8e0f5"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

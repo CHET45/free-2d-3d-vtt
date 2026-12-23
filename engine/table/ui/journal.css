@@ -1,0 +1,31 @@
+/* engine/table/ui/journal.css */
+/* The journal tab, ported from the approved mockup: the pane
+   #p-chat, the list #msgs and its lines .msg, the roll line .rl, the message line
+   #say, the field input.f. The rules keep the mockup's selectors and their weights, scoped to .jr, the root
+   of the tab (journal.ts); the mockup's body[data-role=gm] is .jr[data-role=gm]. */
+.sh-page[data-tab="journal"]:not([hidden]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.jr { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.jr-bar { padding: 8px 12px 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.jr .msgs { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; user-select: text; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; }
+.jr .msg { max-width: 84%; padding: 6px 10px; border-radius: 12px; background: var(--bg2); align-self: flex-start; font-size: 13px; overflow-wrap: anywhere; }
+.jr .msg .who { font-size: 11px; font-weight: 600; color: var(--c, var(--mut)); display: block; }
+.jr .msg.me { align-self: flex-end; background: rgba(127, 168, 255, .2); }
+.jr .msg.me .who { display: none; }
+.jr[data-role=gm] .msg:not(.sys):not(.svc) { border-left: 3px solid var(--c, #888); background: color-mix(in srgb, var(--c, #888) 13%, transparent); }
+.jr[data-role=gm] .msg.gmm { align-self: flex-end; border-left: 0; background: rgba(224, 101, 79, .22); }
+.jr[data-role=gm] .msg.gmm .who { display: none; }
+/* the GM's own roll for an NPC keeps the NPC's name: he has to see which one rolled (his free rolls and messages do not) */
+.jr[data-role=gm] .msg.gmm.named .who { display: block; }
+.jr .msg.sys { align-self: center; background: none; color: var(--mut); font-size: 12px; padding: 0; }
+.jr .msg.svc { align-self: center; background: none; color: var(--mut); font-size: 12px; padding: 0; font-style: italic; }
+.jr .msg small.mut { display: block; color: var(--mut); }
+.jr .rl { display: flex; align-items: center; gap: 10px; }
+.jr .rl .tot { font: 600 22px Georgia, serif; min-width: 30px; text-align: center; }
+.jr .rl small { display: block; color: var(--mut); }
+.jr .rl-critical { padding: 7px 8px; border: 1px solid #e8bd59; border-radius: 7px; background: #b97b1726; }
+.jr .rl-critical .tot { font-size: 30px; color: #ffe197; text-shadow: 0 0 10px #f9be4d66; }
+.jr .jr-critical { display: block; color: #ffdc83; font-size: 11px; margin-bottom: 3px; }
+.jr .say { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); align-items: center; }
+.jr input.f { width: 100%; min-width: 0; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; color: inherit; }
+.jr .say .sh-seg { flex: none; }
+.jr .say .sh-seg button { font: inherit; }

@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "stone-slab",
+  "group": "Подземелье",
+  "name": "Каменная плита",
+  "note": "Широкая плоская плита из серого камня, лежит чуть выше пола.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "prism",
+      "axis": "y",
+      "outline": [[-1,-0.6],[1,-0.6],[1,0.6],[-1,0.6]],
+      "h": 0.25,
+      "color": "#7d786f"
+    }
+  },
+  "hp": 30,
+  "tough": 8,
+  "solid": false,
+  "walk": true,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

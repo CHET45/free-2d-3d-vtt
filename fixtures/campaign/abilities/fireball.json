@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "id": "fireball",
+  "name": "Огненный шар",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "炎", "color": "#ff7a1a", "frame": "technique", "svg": "<path d='M40 42C29 46 16 38 11 13C19 23 25 22 27 17C29 26 35 24 34 15C42 22 49 31 40 42z' fill='#ffb347' stroke='#0b0b10' stroke-width='1.5' stroke-linejoin='round'/><circle cx='38' cy='38' r='11' fill='currentColor' stroke='#0b0b10' stroke-width='1.5'/><circle cx='38' cy='38' r='6.5' fill='#ffd36a'/><circle cx='38' cy='38' r='3' fill='#ffffff'/>" },
+  "description": "Сгусток пламени летит в точку и взрывается, накрывая всех в радиусе 20 футов.",
+  "source": "стартовый набор: снаряд по дуге, взрыв по размеру области, след на земле, свет",
+  "gmNotes": "",
+  "cost": "3-й круг, действие",
+  "range": 150,
+  "target": { "kind": "point", "area": { "shape": "circle", "radius": 20 } },
+  "fx": {
+    "palette": { "hot": "#ffe08a" },
+    "blocks": [
+      { "type": "particles", "dur": 0.6, "mode": "gather", "count": 60, "life": 0.5, "sprite": "spark", "color": "$hot", "sfx": "charge" },
+      { "type": "projectile", "id": "ball", "at": 0.5, "to": "point", "dur": 0.7, "size": 2.5, "arc": 6, "trail": 14, "sparks": 30, "style": "fire", "color2": "$hot", "light": true, "ease": "in", "sfx": "whoosh" },
+      { "type": "burst", "at": "ball.hit", "on": "point", "dur": 1.1, "radius": "area", "sparks": 120, "scorch": 6, "style": "fire", "color2": "$hot", "light": true, "sfx": "boom" },
+      { "type": "burst", "at": "ball.hit", "on": "point.feet", "dur": 0.7, "shape": "ring", "radius": "area", "sparks": 0, "style": "fire" },
+      { "type": "area", "at": "ball.hit", "dur": 2.2, "pattern": "flames", "in": 0.15, "out": 1, "style": "fire" },
+      { "type": "flash", "at": "ball.hit", "color": "$hot", "power": 0.5 },
+      { "type": "shake", "at": "ball.hit", "dur": 0.6, "power": 0.7 },
+      { "type": "react", "at": "ball.hit+0.05", "from": "point", "color": "$hot", "push": 3, "stagger": 0.03 }
+    ]
+  }
+}

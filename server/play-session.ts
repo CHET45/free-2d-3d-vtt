@@ -1,0 +1,230 @@
+// Recording has an explicit GM boundary. The private checkpoint persists independently of the JSONL chronicle.
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID, createHash } from 'node:crypto';
+import type { SchemaHooks } from '../shared/hooks.ts';
+import type { FrameSource } from '../shared/sight/occluders.ts';
+import type { Ack, ChroniclePlace, PlaySessionStatus, Requests } from '../shared/protocol.ts';
+import type { Actor } from '../shared/view.ts';
+import { openChronicle, placeText } from './chronicle.ts';
+import type { Chronicle, ChronicleBody, ChronicleCarry } from './chronicle.ts';
+import type { RelayCheckpoint } from './relay.ts';
+import { CheckpointError, captureCheckpoint, checkedCheckpoint, prepareRestore, putLayout } from './session-checkpoint.ts';
+import type { SessionCheckpoint } from './session-checkpoint.ts';
+import { fitKept } from './map-fit.ts';
+import type { Walls } from './walls.ts';
+import type { World } from './world.ts';
+import { maskLines, snapshotLine } from './chronicle-diff.ts';
+import { clearConditionHistory } from './conditions.ts';
+import { clearEffectHistory } from './effects.ts';
+
+export interface PlaySessions {
+  status(): PlaySessionStatus;
+  control(actor: Actor, req: Requests['session:control']['req']): Promise<Ack<{status:PlaySessionStatus}>>;
+  append(body:ChronicleBody, by?:Actor|null):void;
+  setPlaces(places:readonly ChroniclePlace[]):void;
+  place(p:[number,number,number]):string|undefined;
+  file():string|null;
+  /**
+   * Before the server closes for another scene: writes `scene:switch` while recording, so that `carried` tells after
+   * `close` where the session stands; false while not recording.
+   */
+  leave(to:string,title:string):boolean;
+  /** After `leave` and `close`: what the next scene's server needs to go on with the session (`resume`); else null. */
+  carried():ChronicleCarry|null;
+  /** The map got another size and the table went with it: so does the kept start of the session. */
+  fit(kx:number,kz:number):void;
+  /** Starts recording at once as the session of `carry`, the GM's start without a request; false when it could not. */
+  resume(carry:ChronicleCarry):Promise<boolean>;
+  close():void;
+}
+
+const MAX_BYTES=32*1024*1024;
+const hash=(raw:Buffer)=>createHash('sha256').update(raw).digest('hex');
+const bytes=(file:string):Buffer|null=>{
+  if(!fs.existsSync(file)) return null;
+  if(fs.statSync(file).size>MAX_BYTES) throw new Error('снимок превышает предел 32 МиБ');
+  return fs.readFileSync(file);
+};
+
+function atomic(file:string,value:unknown,expect?:string|null):string {
+  const raw=Buffer.from(JSON.stringify(value));
+  if(raw.length>MAX_BYTES) throw new Error('снимок превышает предел 32 МиБ');
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const old=bytes(file);
+  if(expect!==undefined&&(old===null?null:hash(old))!==expect) throw new Error('файл снимка изменён вне стола');
+  const tmp=`${file}.${randomUUID()}.tmp`;
+  let fd:number|null=null;
+  try {
+    fd=fs.openSync(tmp,'wx'); fs.writeFileSync(fd,raw); fs.fsyncSync(fd); fs.closeSync(fd);fd=null;
+    const current=bytes(file);
+    if(expect!==undefined&&(current===null?null:hash(current))!==expect) throw new Error('файл снимка изменён вне стола');
+    fs.renameSync(tmp,file);
+  } finally {if(fd!==null) fs.closeSync(fd);if(fs.existsSync(tmp)) fs.unlinkSync(tmp);}
+  return hash(raw);
+}
+
+/** Recovery copies of a reset kept per scene: up to 32 MB each, and only the newest tell what a reset undid. */
+const KEEP_RESET_COPIES=5;
+
+/** Whether the file begins as a recovery copy of `scene` does (captureCheckpoint): a scene's own state file in this folder never does. */
+function copyOf(file:string,scene:string):boolean {
+  const want=Buffer.from(`{"v":1,"scene":${JSON.stringify(scene)},`);
+  const fd=fs.openSync(file,'r');
+  try {
+    const got=Buffer.alloc(want.length);
+    return fs.readSync(fd,got,0,want.length,0)===want.length&&got.equals(want);
+  } finally {fs.closeSync(fd);}
+}
+
+/**
+ * Removes all but the newest KEEP_RESET_COPIES recovery copies of `scene`, newest by the time they were written; `made`,
+ * the copy a reset has just written, is always one of them, whatever the clock did. A copy is a file
+ * `before-reset-<scene>-<rev>.json` that begins as a copy of this scene does: the state file of a scene whose name has that
+ * form is not one. A failure costs nothing but space.
+ */
+function pruneResetCopies(dir:string,scene:string,log:(line:string)=>void,made?:string):void {
+  const head=`before-reset-${scene}-`;
+  try {
+    if(!fs.existsSync(dir)) return;
+    const found=fs.readdirSync(dir).flatMap(name=>{
+      const rest=name.startsWith(head)?name.slice(head.length):'';
+      if(name===made||!/^\d+\.json$/.test(rest)) return [];
+      const at=path.join(dir,name);
+      return copyOf(at,scene)?[{name,rev:Number(rest.slice(0,-'.json'.length)),ms:fs.statSync(at).mtimeMs}]:[];
+    }).sort((a,b)=>b.ms-a.ms||b.rev-a.rev);
+    const room=made===undefined?KEEP_RESET_COPIES:KEEP_RESET_COPIES-1;
+    for(const old of found.slice(room)) fs.rmSync(path.join(dir,old.name),{force:true});
+  } catch(e) {log(`Сессия: старые копии перед сбросом не удалены: ${e instanceof Error?e.message:String(e)}`);}
+}
+
+export function openPlaySessions(o:{
+  dir:string;scene:string;
+  /** The scene's name for the session line of the chronicle. */
+  title?:string;
+  world:World;hooks:SchemaHooks;clock():number;log(line:string):void;
+  frames():FrameSource|null;
+  relay:{checkpoint():RelayCheckpoint;restore(r:RelayCheckpoint):void};
+  /** The doors and what was seen on a map with walls; null on another. */
+  walls?():Pick<Walls,'keep'|'restore'>|null;
+  clearRuntime():void;resync():void;
+  chronicle?:false|{maxFileBytes?:number;maxFiles?:number};
+}):PlaySessions {
+  const file=path.join(o.dir,'.runtime','play-sessions',`${o.scene}.json`);
+  let state:PlaySessionStatus={rev:Math.max(1,o.clock()),active:false,id:null,startedAt:null,stoppedAt:null,hasStart:false};
+  let baseline:SessionCheckpoint|null=null;
+  let tag:string|null=null;
+  let chronicle:Chronicle|null=null;
+  let places:ChroniclePlace[]=[];
+  const status=()=>({...state,hasStart:baseline!==null});
+  const capture=():SessionCheckpoint=>{
+    const kept=o.walls?.()?.keep();
+    return {...captureCheckpoint(o.world,o.relay.checkpoint(),o.clock(),o.frames()),...(kept?{walls:kept}:{})};
+  };
+  const persist=()=>{tag=atomic(file,{v:1,scene:o.scene,status:state,baseline},tag);};
+  try {
+    const raw=bytes(file);
+    if(raw) {
+      tag=hash(raw);
+      const stored=JSON.parse(raw.toString('utf8'));
+      if(stored.v!==1||stored.scene!==o.scene||!stored.status||!Number.isSafeInteger(stored.status.rev)) throw new Error('неверное состояние сессии');
+      baseline=stored.baseline===null?null:checkedCheckpoint(stored.baseline,o.scene,o.hooks);
+      state={...state,...stored.status,rev:Math.max(state.rev,stored.status.rev+1),active:false,stoppedAt:stored.status.active?o.clock():stored.status.stoppedAt,hasStart:baseline!==null};
+      persist();
+    }
+  } catch(e) {baseline=null;o.log(`Сессия: сохранённый снимок недоступен: ${e instanceof Error?e.message:String(e)}`);}
+  pruneResetCopies(path.dirname(file),o.scene,o.log);
+
+  function pause():void {
+    // the lines that come between leave and close (the pages that drop) are still this file's: the number is taken last
+    if(leaving&&chronicle) carriedOut=chronicle.carry();
+    chronicle?.close();chronicle=null;
+    state={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
+  }
+  const openRecord=(carry?:ChronicleCarry)=>openChronicle({dir:path.join(o.dir,'chronicle'),scene:o.scene,title:o.title,campaign:o.world.campaign.session,carry,clock:o.clock,log:o.log,...(o.chronicle??{})});
+  let carrying:ChronicleCarry|undefined;
+  let leaving=false;
+  let carriedOut:ChronicleCarry|null=null;
+  const api:PlaySessions = {
+    status,
+    async control(actor,req) {
+      if(actor.role!=='gm') return {ok:false,code:'forbidden'};
+      if(req.rev!==state.rev) return {ok:false,code:'stale',msg:'Состояние сессии уже изменилось; проверьте кнопки.'};
+      if(req.action==='start'&&state.active) return {ok:false,code:'bad-input',msg:'Запись сессии уже идёт.'};
+      if(req.action==='stop'&&!state.active) return {ok:false,code:'bad-input',msg:'Запись сессии уже остановлена.'};
+      if(req.action==='reset'&&baseline===null) return {ok:false,code:'bad-input',msg:'Сначала начните сессию, чтобы создать снимок.'};
+      try {
+        await o.world.durable();
+        if(req.rev!==state.rev) return {ok:false,code:'stale',msg:'Состояние сессии уже изменилось.'};
+        // All guarded disk writes and the in-memory commit below are synchronous, so even file pollers cannot interleave.
+        const current=bytes(file);
+        if((current===null?null:hash(current))!==tag) return {ok:false,code:'stale',msg:'Сохранённый снимок изменён вне стола; действие отменено.'};
+        if(req.action==='start') {
+          const before=baseline;
+          const previous={...state};
+          const snapshot=checkedCheckpoint(capture(),o.scene,o.hooks);
+          const starting={rev:state.rev+1,active:false,id:randomUUID(),startedAt:o.clock(),stoppedAt:null,hasStart:true};
+          tag=atomic(file,{v:1,scene:o.scene,status:starting,baseline:snapshot},tag);
+          baseline=snapshot;state=starting;
+          chronicle=o.chronicle===false?null:openRecord(carrying);carrying=undefined;
+          if(o.chronicle!==false&&chronicle?.file()===null) {baseline=before;state=previous;chronicle=null;persist();return{ok:false,code:'internal',msg:'Не удалось открыть запись сессии.'};}
+          chronicle?.setPlaces(places);
+          // where the replay starts from: the table as the checkpoint just froze it
+          chronicle?.append(snapshotLine(snapshot,o.world),null);
+          for(const line of maskLines(o.world.mask())) chronicle?.append(line,null);
+          const recording={...state,active:true};
+          try { tag=atomic(file,{v:1,scene:o.scene,status:recording,baseline},tag);state=recording; }
+          catch(e) {chronicle?.close();chronicle=null;baseline=before;state=previous;try{persist();}catch{}throw e;}
+          clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime();o.resync();
+        } else if(req.action==='stop') {
+          const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
+          tag=atomic(file,{v:1,scene:o.scene,status:stopped,baseline},tag);
+          chronicle?.close();chronicle=null;state=stopped;
+        } else {
+          const checked=checkedCheckpoint(baseline,o.scene,o.hooks);
+          prepareRestore(o.world,checked,o.clock(),o.hooks);
+          // This recovery copy must succeed before recording is stopped or any live value is changed.
+          const copy=`before-reset-${o.scene}-${state.rev}.json`;
+          atomic(path.join(path.dirname(file),copy),capture(),null);
+          pruneResetCopies(path.dirname(file),o.scene,o.log,copy);
+          // Validate references and merge runtime onto fresh sheets after the last disk operation.
+          const fresh=prepareRestore(o.world,checked,o.clock(),o.hooks);
+          const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
+          tag=atomic(file,{v:1,scene:o.scene,status:stopped,baseline},tag);
+          chronicle?.close();chronicle=null;state=stopped;clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime();
+          for(const c of fresh.chars) o.world.putChar(c);
+          putLayout(o.world,fresh);o.world.setSettings(fresh.settings);o.relay.restore(fresh.relay);
+          if(checked.walls) o.walls?.()?.restore(checked.walls);
+          await o.world.durable();o.resync();
+        }
+        return {ok:true,status:status()};
+      } catch(e) {o.log(`Сессия: действие не выполнено: ${e instanceof Error?e.message:String(e)}`);return{ok:false,code:'internal',msg:e instanceof CheckpointError?`Не получилось: ${e.message}.`:'Не удалось выполнить действие сессии; проверьте сообщение сервера.'};}
+    },
+    fit(kx,kz){
+      if(!baseline) return;
+      const was=baseline;
+      baseline=fitKept(baseline,kx,kz);
+      try {persist();} catch(e) {baseline=was;throw e;}
+    },
+    append(body,by){if(state.active) chronicle?.append(body,by);},
+    setPlaces(list){places=structuredClone([...list]);chronicle?.setPlaces(places);},
+    place:p=>placeText(p,places),
+    file:()=>chronicle?.file()??null,
+    leave(to,title){
+      if(!state.active||!chronicle) return false;
+      chronicle.append({kind:'scene:switch',to,title},null);
+      leaving=true;
+      return true;
+    },
+    carried:()=>carriedOut,
+    async resume(carry){
+      carrying=carry;
+      const r=await api.control({role:'gm'},{action:'start',rev:state.rev});
+      carrying=undefined;
+      if(!r.ok) o.log(`Запись сессии ${carry.session} не продолжена на этой сцене: ${r.msg??r.code}`);
+      return r.ok;
+    },
+    close(){if(state.active){pause();try{persist();}catch(e){o.log(`Сессия: состояние остановки не сохранено: ${String(e)}`);}}},
+  };
+  return api;
+}

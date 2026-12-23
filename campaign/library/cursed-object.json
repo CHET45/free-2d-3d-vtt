@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "id": "cursed-object",
+  "group": "Ловушки",
+  "name": "Проклятый предмет",
+  "note": "Тёмный шар, светящийся изнутри лиловым. Рядом с ним холодно.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "cyl",
+          "r": 0.1,
+          "top": 0.08,
+          "h": 0.1,
+          "at": [0, 0, 0],
+          "color": "#2b2b2f"
+        },
+        {
+          "kind": "ball",
+          "r": 0.12,
+          "at": [0, 0.22, 0],
+          "color": "#7a2fa0",
+          "mat": "glow"
+        }
+      ]
+    }
+  },
+  "hp": 5,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": {
+    "r": 1.2,
+    "h": 0.6,
+    "look": {
+      "body": "haze",
+      "pattern": "runes",
+      "fill": 0.35,
+      "edge": 0.6,
+      "motion": "pulse"
+    },
+    "color": "#3a1046"
+  },
+  "rounds": null
+}

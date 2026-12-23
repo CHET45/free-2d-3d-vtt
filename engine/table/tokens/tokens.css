@@ -1,0 +1,84 @@
+/* Plates over figurines. They live in the label layer and never take a pointer event:
+   a click on a plate reaches the canvas, and the figurine is picked by the plate's rectangle. */
+/* Their box makes a stacking context: the z-index that orders the plates by depth stays inside it. The box is the
+   first node of the label layer, which is the first of the HUD, so every other label, every panel, the sheet and
+   the menus are drawn over the plates. */
+.tk-plates { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.tk-plate {
+  --tk: #c8644a;
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 240px;
+  padding: 2px 8px 3px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  background: rgba(16, 18, 19, 0.72);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+}
+.tk-plate[data-level='off'], .tk-plate [hidden] { display: none; }
+
+.tk-row { display: flex; align-items: center; gap: 5px; max-width: 100%; }
+.tk-chip {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  box-shadow: 0 0 0 2px var(--tk);
+}
+.tk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tk); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.tk-name { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.tk-plate[data-down] .tk-name { opacity: 0.55; }
+.tk-badge { flex: none; padding: 0 5px; border-radius: 999px; font-size: 10.5px; line-height: 1.45; }
+.tk-ghost { border: 1px dashed rgba(255, 255, 255, 0.55); color: var(--muted); }
+.tk-warn { background: #e0a83a; color: #1d2224; font-weight: 700; }
+.tk-sub, .tk-note { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
+.tk-note { color: #f0c36a; }
+.tk-sub:empty, .tk-note:empty { display: none; }
+
+/* Hit points: a thin bar, with numbers on the full plate */
+.tk-hp {
+  position: relative;
+  align-self: stretch;
+  min-width: 44px;
+  height: 3px;
+  margin-top: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.tk-hp-fill, .tk-hp-temp { position: absolute; top: 0; bottom: 0; }
+.tk-hp-fill { left: 0; background: #6fbf73; transition: width 0.3s ease, filter 0.15s; }
+.tk-hp[data-hp='low'] .tk-hp-fill { background: #e0a83a; }
+.tk-hp[data-hp='crit'] .tk-hp-fill { background: #d9534f; }
+.tk-hp-temp { background: #58a6ff; transition: left 0.3s ease, width 0.3s ease; }
+.tk-hp.tk-hit .tk-hp-fill { filter: brightness(1.9); }
+.tk-hp-num { display: none; position: relative; font-size: 10px; font-weight: 600; line-height: 12px; text-shadow: 0 0 2px #000; }
+
+.tk-plate[data-level='full'] { border-color: var(--tk); background: var(--panel-strong); }
+.tk-plate[data-level='full'] .tk-hp { height: 12px; min-width: 76px; border-radius: 4px; text-align: center; }
+.tk-plate[data-level='full'] .tk-hp-num { display: block; }
+.tk-plate[data-level='name'] .tk-sub, .tk-plate[data-level='name'] .tk-note { display: none; }
+
+/* From afar: the chip or the dot alone, and a sliver of the bar */
+.tk-plate[data-level='dot'] { padding: 0; border: 0; background: none; }
+.tk-plate[data-level='dot'] .tk-name, .tk-plate[data-level='dot'] .tk-badge,
+.tk-plate[data-level='dot'] .tk-sub, .tk-plate[data-level='dot'] .tk-note { display: none; }
+.tk-plate[data-level='dot'] .tk-dot { width: 10px; height: 10px; }
+.tk-plate[data-level='dot'] .tk-hp { align-self: center; min-width: 0; width: 20px; height: 2px; }
+
+/* The distance a figurine was moved, in its own colour */
+.ruler-label.tk-measure { background: color-mix(in srgb, var(--tk, #c8644a) 90%, transparent); color: var(--tk-ink, #fff); }
+/* past the speed of the ring (engine/table/speed-ring.ts): amber, never a refusal */
+.ruler-label.tk-measure.warn { background: rgba(255, 184, 77, 0.95); color: #1d2224; }

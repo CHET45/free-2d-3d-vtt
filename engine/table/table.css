@@ -1,0 +1,578 @@
+/* The table's HUD: the party, the bottom panel (the character block, the ability slots; its buttons and grips are
+   styled with the shell, shell.css), the sheet in its dock tab, the lobby and the reload layer. The regions are the shell's
+   (engine/shell/shell.css); these rules style what the table puts into them. */
+
+/* The regions take no clicks (shell.css); what the table puts into them and a player presses takes them again. */
+.party-m, .hotbar, .aim-strip { pointer-events: auto; }
+
+/* The hint chip stands over the bottom panel's slots */
+@media (min-width: 761px) {
+  body.has-hotbar { --hot-h: 64px; }
+}
+
+/* ── bottom panel ── */
+/* what stands in the left part (the bars, or the phone's pill) has no frame of its own: the panel is the frame */
+.sh-vitals .vitals-host > * { display: flex; align-items: center; gap: .6em; background: none; border: 0; padding: 0; box-shadow: none; }
+.sh-slots .hotbar-wrap { position: static; }
+
+/* The left part of the bottom panel (vitals.ts): the approved mockup's .vit, .bar and .vch. Its width is a function of the grid only — avatar + columns × (11.5em + .6em) + the chips column, all in
+   em of the panel's font, so the cell size scales it; names and values are cut, they never widen it. */
+.vitals-host:empty { display: none; }
+/* no subject (the GM with nothing selected): the left part takes no room at all */
+.sh-vitals:has(> .vitals-host:empty) { display: none; }
+.vit { display: flex; align-items: center; gap: .6em; }
+.vit > .avatar { width: 3.2em; height: 3.2em; font-size: 1em; }
+.vit > .avatar > b { font-size: 1.44em; }
+.vit-main { flex: none; width: calc(var(--vit-cols, 1) * 11.5em + (var(--vit-cols, 1) - 1) * .6em); min-width: 0; }
+.vit-nm { display: flex; align-items: center; gap: .4em; min-width: 0; height: 1.4em; }
+.vit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 1.05em / 1.3 Georgia, 'Times New Roman', serif; }
+.vit-nm .sh-chip { flex: none; }
+.vit-grid { display: flex; align-items: flex-start; gap: .6em; }
+.vit-col { display: flex; flex-direction: column; width: 11.5em; }
+.bar { position: relative; display: flex; align-items: center; width: 11.5em; height: 1.5em; margin: .25em 0 0; padding: 0; border: 0; border-radius: 5px; background: rgba(255, 255, 255, .1); color: inherit; font: inherit; overflow: hidden; }
+.bar > i { position: absolute; inset: 0 auto 0 0; background: var(--ok); opacity: .75; pointer-events: none; }
+.bar.ce > i { background: var(--ce); }
+.bar .mid { position: relative; flex: 1; min-width: 0; overflow: hidden; height: 100%; display: flex; align-items: center; gap: .4em; padding: 0 .5em; border: 0; background: none; color: inherit; font-size: .9em; font-weight: 600; text-shadow: 0 1px 2px #000; text-align: left; white-space: nowrap; cursor: pointer; }
+.bar.ro .mid { cursor: default; }
+.bar .bn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar .bv { flex: none; font-variant-numeric: tabular-nums; }
+/* the number never shrinks; the temporary points give way with «…» (the whole reading is in the button's title) */
+.bar .tm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #bcd3ff; }
+.bar .pm { position: relative; flex: none; width: 1.6em; height: 100%; padding: 0; border: 0; background: rgba(0, 0, 0, .35); color: inherit; font: inherit; cursor: pointer; }
+.bar .pm:hover { background: rgba(0, 0, 0, .6); }
+/* «ещё N»: the same size, a muted fill */
+.bar.more { background: var(--bg2); cursor: pointer; }
+.bar.more:hover { background: var(--bg3); }
+.bar.more .mid { color: var(--mut); }
+.vch { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: .25em; width: 9em; font-size: .88em; }
+/* a chip is inline-flex, whose bare text cannot end in «…»: the text sits in .vch-t, which can */
+.vch .sh-chip { max-width: 100%; min-width: 0; overflow: hidden; font-size: 1em; }
+.vch .vch-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* «Мелкие»: the name and the chips give their room to the scene; «ещё N» stays */
+.sh-hud[data-size="s"] .vit-nm, .sh-hud[data-size="s"] .vch { display: none; }
+/* The list behind «ещё N», the hit point popover and the number popover (popovers of the shell, pop.ts) */
+.vit-list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: thin; }
+.vit-lrow { display: flex; align-items: center; gap: 8px; padding: 2px 6px; }
+.vit-lname { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bar.mini { flex: none; width: 9em; margin: 0; }
+.hpop-row, .npop-row { display: flex; gap: 6px; padding: 4px; }
+.hpop-in { width: 76px; }
+.hpop-wide { width: 100%; }
+.hpop-note, .npop-hint { padding: 2px 6px 4px; font-size: 12px; color: var(--mut); white-space: normal; }
+.npop-name { padding: 4px 6px 0; font-weight: 600; overflow-wrap: anywhere; }
+/* «Защита» (def-pop.ts, the mockup's #defpop and its classes .ln, .sp, .mut, .sm) */
+.vch .vch-def { font-family: inherit; text-align: left; }
+.defpop .ln { display: flex; gap: 8px; align-items: center; padding: 3px 0; flex-wrap: wrap; }
+.defpop .sp { flex: 1; }
+.defpop .mut { color: var(--mut); }
+.defpop .sm { font-size: 12px; }
+.defpop .defpop-hint { white-space: normal; }
+.npop-in { flex: 1; width: auto; }
+
+/* ── shared pieces ── */
+.avatar {
+  --av-size: 40px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--av-size);
+  height: var(--av-size);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--av-color, var(--accent));
+  color: #fff;
+  font: 600 calc(var(--av-size) * 0.45) / 1 Georgia, 'Times New Roman', serif;
+  user-select: none;
+}
+.avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.avatar img[hidden] { display: none; }
+
+.hpbar {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.hpbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
+.hpbar .hp-high { background: #3ddc84; }
+.hpbar .hp-mid { background: #ffd166; }
+.hpbar .hp-low { background: #ff5a5a; }
+.hpbar .hp-temp { background: #9fb4ff; }
+
+.inp {
+  min-width: 0;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.inp:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.inp[aria-invalid='true'] { outline: 2px solid #ff5a5a; outline-offset: 1px; }
+.inp:disabled { opacity: 0.55; }
+.inp::placeholder { color: rgba(184, 178, 167, 0.7); }
+.inp.num { width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+
+.field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+.field .inp { width: 100%; }
+
+.chip {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.chip.temp { color: #9fb4ff; border-color: rgba(159, 180, 255, 0.4); }
+.empty { margin: 0; font-size: 13px; color: var(--muted); }
+
+.quick-hp { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 10px; }
+.quick-hp .hpbar { grid-column: 1 / -1; }
+.hp-read { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stepper { display: inline-flex; align-items: center; gap: 4px; }
+.icon-btn.step { width: 28px; height: 28px; font-size: 16px; line-height: 1; }
+.icon-btn.step:disabled { opacity: 0.45; cursor: default; }
+
+.counter-row { display: grid; grid-template-columns: 1fr auto auto auto auto; align-items: center; gap: 4px; font-size: 13px; }
+.counter-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counter-row .inp.num { width: 52px; padding: 4px 6px; }
+.counter-max { min-width: 2ch; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.btn.small { padding: 4px 9px; font-size: 12px; }
+.btn.link { padding: 0; color: var(--text); text-decoration: underline; background: none; }
+.btn.danger { color: #ff8a8a; }
+/* both words share one cell: the button keeps its width when it asks again, so the second press lands where the first did */
+.two-step { display: inline-grid; justify-items: center; }
+.two-step > span, .two-step[data-armed] > span { grid-area: 1 / 1; display: inline; }
+.two-step:not([data-armed]) .ts-confirm, .two-step[data-armed] .ts-label { visibility: hidden; }
+.two-step[data-armed] { color: #fff; background: rgba(255, 90, 90, 0.2); }
+.plus {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* ── party: the mockup's #party. A column of round portraits with a hit point line in the
+   shell's left region, 40 % at rest and full under hover or keyboard focus (shell.css), still there during a fight.
+   party.ts places the region between the top-left block and the bottom panel (--party-y, --party-max); until it has
+   measured, the shell's centre rule stands. ── */
+/* 10 + the row's 2 px of padding (room for the focus ring) = the mockup's 12 to the portraits */
+.hud > .sh-party { left: 10px; }
+.hud > .sh-party.party-placed { top: var(--party-y); max-height: var(--party-max); transform: none; display: flex; flex-direction: column; }
+.sh-party > .party { display: flex; flex-direction: column; min-height: 0; }
+.party-row { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 2px; overflow-y: auto; scrollbar-width: none; }
+.party-row::-webkit-scrollbar { display: none; }
+.party-row.dim { opacity: 0.6; }
+.hud > .sh-party:not(.party-placed) .party-row { max-height: calc(100vh - 160px); }
+.party-m { display: flex; align-items: center; gap: 8px; flex: none; padding: 0; color: inherit; font: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.party-m:disabled { cursor: default; }
+.party-m:focus-visible { outline: none; }
+.party-m:focus-visible .avatar { box-shadow: 0 0 0 2px var(--acc); }
+.party-face { position: relative; display: block; flex: none; }
+.party-face .avatar { box-sizing: border-box; width: 40px; height: 40px; border: 2px solid rgba(0, 0, 0, .5); font: 600 13px / 1 system-ui, 'Segoe UI', sans-serif; }
+.party-face .avatar > b { font-size: inherit; }
+.party-face .hpbar { width: 40px; height: 4px; margin-top: 3px; border-radius: 3px; background: rgba(0, 0, 0, .6); }
+.party-face .hpbar .hp-high { background: var(--ok); }
+.party-face .hpbar .hp-mid { background: var(--warn); }
+.party-face .hpbar .hp-low { background: var(--acc); }
+.party-face .plus { right: -2px; bottom: 4px; }
+.party-m.selected .avatar { border-color: var(--acc); }
+.party-m.away .avatar { opacity: 0.55; }
+.party-nm { display: none; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.sh-party:hover .party-nm, .sh-party:has(:focus-visible) .party-nm { display: block; }
+/* Too many members for the free height: portraits and lines of 32 px, then the column scrolls (party.ts) */
+.party-small .party-face .avatar, .party-small .party-face .hpbar { width: 32px; }
+.party-small .party-face .avatar { height: 32px; font-size: 12px; }
+/* ── end of party ── */
+
+/* ── on a phone, the pill of the character played ── */
+.pill { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 999px; }
+.pill-avatar { position: relative; padding: 0; color: inherit; background: none; border: none; border-radius: 50%; cursor: pointer; }
+.pill.away .pill-avatar .avatar { opacity: 0.55; }
+
+/* ── ability cells: the mockup's #hot. «Размер ячеек» scales them: they are measured in em of
+   the bottom panel's font (shell.css), 12.5 px at «Обычные», so a cell is 38.75 px there and the gap 4.4 px ── */
+.hotbar-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+.hotbar { display: flex; align-items: center; gap: 4px; }
+.hotbar .muted { padding: 0 6px; font-size: 13px; color: var(--muted); }
+
+.hot { display: grid; grid-template-columns: repeat(var(--cols, 6), 3.1em); grid-auto-rows: 3.1em; gap: .35em; pointer-events: auto; }
+.sl {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sl:hover { border-color: var(--acc); }
+.sl:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.sl b { font-size: 1.25em; line-height: 1; }
+.sl b.t { font-size: .8em; }
+.sl small { position: absolute; right: 3px; bottom: 1px; font-size: .7em; line-height: 1.2; color: var(--mut); font-variant-numeric: tabular-nums; }
+.sl.e { border-style: dashed; color: var(--mut); cursor: default; }
+button.sl.e { cursor: pointer; }
+.sl.e .sl-plus { opacity: .4; }
+.sl:disabled, .sl[aria-disabled="true"] { cursor: default; opacity: .5; }
+.sl:disabled:hover, .sl[aria-disabled="true"]:hover { border-color: var(--line); }
+.sl.aimed { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc); }
+.sl.busy { opacity: .6; cursor: progress; }
+.sl.missing { color: var(--mut); }
+.sl.more b { font-size: .95em; font-weight: 600; }
+/* A drag of a cell onto another (the mockup's .sl.over): the cell under the pointer is outlined, the dragged one dims */
+.hot { user-select: none; touch-action: none; }
+.sl.over { outline: 2px solid var(--warn); }
+.sl.dragging { opacity: .5; }
+/* the GM's mark of an ability not approved: a dot in the top right corner, its word in the title */
+/* An ability's icon (ui/ability-icon.ts): the drawn picture, or its glyph on its colour */
+.ab-icon { display: inline-block; flex: none; vertical-align: middle; }
+.ab-icon-glyph { display: inline-grid; place-items: center; line-height: 1; color: #fff; border-radius: 6px; background: color-mix(in srgb, var(--slot, var(--acc)) 35%, #111); }
+.sl .sl-icon { width: 100%; height: 100%; }
+.sl-icon ~ .sl-key { color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.detail-name .ab-icon, .aim-strip .ab-icon { margin-right: 2px; vertical-align: -6px; }
+.sl-dot { position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+
+/* The detail card (#detail) and the list of «+N», in the shell's popover */
+.detail { display: flex; flex-direction: column; gap: 6px; padding: 6px; white-space: normal; }
+.detail-head { display: flex; align-items: center; gap: 8px; }
+.detail-name { flex: 1; min-width: 0; font: 600 17px / 1.25 Georgia, 'Times New Roman', serif; }
+.detail-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.detail-mark { color: var(--warn); border-color: var(--warn); }
+.detail-desc { margin: 0 0 4px; line-height: 1.4; white-space: pre-line; }
+.detail-actions { display: flex; gap: 6px; }
+.more-list { display: flex; flex-direction: column; }
+.more-glyph { width: 34px; flex: none; text-align: center; }
+.more-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-cost { color: var(--mut); font-size: 12px; white-space: nowrap; }
+/* The picker behind «+» (#picker): 250 px wide, 360 px at most with the popover's 6 px padding and 1 px border (border-box) */
+.picker { max-height: 346px; overflow: auto; }
+.pick-glyph { width: 34px; flex: none; text-align: center; }
+.pick-glyph.t { font-size: .8em; }
+.pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── the sheet: the dock tab «Лист»; the dock places, sizes and scrolls it ── */
+.sheet {
+  display: block;
+  min-height: 100%;
+  /* opaque: the scene must not read through the sheet's own text */
+  background: rgb(14, 16, 17);
+}
+.sheet-inner { display: flex; flex-direction: column; }
+/* The head (the mockup's .sticky): it stays at the top of the tab's scroll box */
+.sheet-head { position: sticky; top: 0; z-index: 2; padding: 10px 12px; background: rgba(17, 19, 24, .97); border-bottom: 1px solid var(--line); }
+.sheet-row1 { display: flex; gap: 10px; align-items: center; }
+.sheet-title { flex: 1; min-width: 0; }
+.sheet-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 17px / 1.4 Georgia, 'Times New Roman', serif; }
+.sheet-sub { display: flex; gap: 8px; min-width: 0; font-size: 12px; color: var(--mut); }
+.sheet-line1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-state { flex: none; font-size: 11.5px; }
+.sheet-row2 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.sheet-tabs button[aria-selected="true"] { background: var(--bg3); color: var(--tx); }
+.sheet-mode button:disabled { opacity: .45; cursor: default; }
+/* the mockup's .mini: 104 × 20, the fill under «hp / max» */
+.sheet-mini { position: relative; display: inline-flex; align-items: center; width: 104px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: rgba(255, 255, 255, .1); color: inherit; font: inherit; overflow: hidden; vertical-align: middle; }
+button.sheet-mini { cursor: pointer; }
+.sheet-mini > i { position: absolute; inset: 0 auto 0 0; background: var(--ok); opacity: .7; pointer-events: none; }
+.sheet-mini > span { position: relative; flex: 1; text-align: center; font-size: 12px; font-weight: 600; }
+/* the counter chips flow on the line of «Защита» (basis 0 until the head sets it to what fits: they never push themselves
+   onto a line of their own, and the box never grows into the line's free room, so a condition follows it 6 px on); each
+   shrinks to «…» down to its least width, and those that do not fit stand out of the flow, invisible, behind «ещё N»
+   (sheet.ts fitHead) */
+.sheet-ces { position: relative; display: flex; flex: 0 1 0; gap: 6px; min-width: 0; }
+.sheet-ces > .sheet-out, .sheet-conds > .sheet-out, .sheet-death > .sheet-out { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
+/* a box of counters with nothing shown takes back the row's gap after it (sheet.ts headLineFit counts no gap for it) */
+.sheet-ces-empty { margin-inline-end: -6px; }
+.sheet-ce { flex: 0 1 auto; min-width: 4.5em; max-width: 14em; overflow: hidden; border-color: var(--ce); }
+.sheet-more { flex: none; color: var(--mut); }
+/* a long name ends in «…»; the number is never cut (the whole reading is in the title) */
+.sheet-ce-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-ce-v { flex: none; }
+.sheet-limits { margin-top: 8px; font-size: 12px; color: var(--mut); }
+/* the conditions of the head (conditions.ts): the death saves at 0 hit points and below, a chip per condition, «+ состояние» */
+.sheet-conds { display: contents; }
+.sheet-cond { border-color: var(--warn); }
+.sheet-cond-add { color: var(--mut); }
+/* the forms the head takes when the line is short (sheet.ts headLineFit): «+» for «+ состояние», one chip for all conditions */
+.sheet-cond-mini { color: var(--mut); padding: 1px 7px; }
+.sheet-cond-fold { border-color: var(--warn); }
+.sheet-cond-row { border-color: var(--warn); }
+.sheet-death { position: relative; align-self: stretch; gap: 4px; border-color: var(--acc); }
+.death-marks { display: inline-flex; gap: 2px; }
+.death-mark { display: inline-block; width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1px solid var(--mut); background: none; cursor: pointer; }
+i.death-mark { cursor: default; }
+.death-mark.ok[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); }
+.death-mark.fail[aria-pressed="true"] { background: var(--acc); border-color: var(--acc); }
+.death-end { font-weight: 600; }
+.cond-pop, .rest-pop { display: flex; flex-direction: column; gap: 6px; padding: 4px; }
+.cond-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.cond-own, .cond-row, .rest-btns { display: flex; align-items: center; gap: 6px; }
+.cond-own .cond-name { flex: 1; min-width: 0; }
+.cond-rounds { width: 64px; }
+.cond-n { min-width: 1.5em; text-align: center; }
+.rest-line { display: flex; gap: 6px; }
+.rest-btns { justify-content: flex-end; margin-top: 4px; }
+.rest-buttons { display: inline-flex; gap: 6px; }
+.rest-btn { font: 400 12px system-ui, 'Segoe UI', sans-serif; white-space: nowrap; }
+.rest-pop .sp, .cond-pop .sp, .sheet-body h4 .sp { flex: 1; }
+.rest-pop .mut { color: var(--mut); }
+.rest-pop .sm { font-size: 12px; }
+.portrait {
+  position: relative;
+  display: block;
+  width: 88px;
+  height: 88px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+.portrait[for] { cursor: pointer; }
+.portrait .avatar { border-radius: 12px; }
+.portrait > img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.portrait.busy > img { opacity: 0.6; }
+.portrait-wait { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px; font-size: 11px; text-align: center; background: rgba(0, 0, 0, 0.6); }
+.portrait-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.portrait-actions .btn { border: 1px solid var(--line); }
+.sheet .hint, .lobby .hint { margin: 0; font-size: 11.5px; color: var(--muted); }
+.sheet-line { margin: 8px 12px 0; padding: 7px 10px; font-size: 12.5px; color: #ffd9a8; background: rgba(255, 209, 102, 0.08); border-radius: 8px; }
+.sheet-body { padding: 0 12px 16px; }
+.sheet-body section[hidden] { display: none; }
+.sheet-body h4 { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; font: 600 15px Georgia, 'Times New Roman', serif; color: var(--tx); }
+.sheet-names { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+/* «Правка»: what may change is outlined with the dashed accent line */
+.sheet-inner.editing .sheet-body .inp:not(:focus) { outline: 1px dashed rgba(224, 101, 79, .5); outline-offset: 1px; }
+.field.speed { grid-column: span 2; flex-direction: row; align-items: flex-end; gap: 8px; }
+.field.speed .field { flex: none; width: calc(50% - 4px); }
+.field.speed .hint { padding-bottom: 8px; }
+.counter-add { display: flex; gap: 6px; margin-top: 8px; }
+.counter-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.counter-add-row .inp { flex: 1 1 140px; min-width: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 30px; height: 30px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--swatch); cursor: pointer; }
+.swatch[aria-checked='true'] { border-color: #fff; box-shadow: 0 0 0 2px var(--swatch); }
+.swatch:disabled { cursor: default; opacity: 0.6; }
+.swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ability-id { font: 11.5px ui-monospace, Consolas, monospace; color: var(--muted); }
+.sheet-body .empty { margin: 0; color: var(--mut); }
+
+.look-host { margin-top: 14px; }
+.look-host:empty { display: none; }
+.notes { width: 100%; min-height: 220px; margin-top: 12px; line-height: 1.45; resize: vertical; }
+.conflict { margin-top: 12px; padding: 10px; font-size: 13px; background: rgba(255, 209, 102, 0.08); border: 1px solid rgba(255, 209, 102, 0.45); border-radius: 8px; }
+.conflict p { margin: 0 0 6px; }
+.theirs { max-height: 140px; margin: 0 0 8px; padding: 8px; overflow: auto; font: inherit; white-space: pre-wrap; background: rgba(0, 0, 0, 0.3); border-radius: 6px; }
+.conflict-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.conflict-actions .btn { border: 1px solid var(--line); }
+.sheet-gone, .sheet-none { margin: auto; padding: 24px; color: var(--muted); text-align: center; }
+.sheet-none > p { margin: 0 0 10px; }
+.sheet-error, .lobby-error { margin: 2px 0 0; font-size: 12.5px; color: #ff8a8a; }
+
+/* ── lobby ── */
+.lobby {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 12, 13, 0.55);
+}
+.panel.lobby-card {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 22px;
+  overflow-y: auto;
+  background: var(--card);
+  outline: none;
+}
+.lobby-card h2 { margin: 0; padding-right: 28px; font: 600 20px / 1.25 Georgia, 'Times New Roman', serif; }
+.lobby-card h3 { margin: 0; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+/* the campaign's name over «Кем вы играете?» */
+.lobby-campaign { margin: 0 0 -6px; font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
+.lobby-lead { margin: 0; font-size: 14px; color: #ddd6ca; }
+.lobby-note { margin: 0; padding: 7px 10px; font-size: 13px; color: #ffd9a8; background: rgba(255, 209, 102, 0.08); border-radius: 8px; }
+.lobby-sec { display: flex; flex-direction: column; gap: 6px; }
+.lobby-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: rgba(255, 255, 255, 0.04); border-radius: 8px; }
+.lobby-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lobby-who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-who .muted { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-row .btn, .lobby-create .btn, .lobby-actions .btn { margin-top: 0; border: 1px solid var(--line); }
+.lobby-create { display: flex; gap: 6px; }
+.lobby-create .inp { flex: 1; }
+.lobby-card > .inp { width: 100%; }
+.lobby-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.lobby-foot { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+.lobby-close { position: absolute; top: 10px; right: 10px; }
+
+/* ── reload layer ── */
+.stale {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 12, 13, 0.72);
+}
+.stale-card { width: min(380px, 100%); padding: 20px; text-align: center; background: var(--panel-strong); }
+.stale-card p { margin: 0 0 6px; font-size: 15px; line-height: 1.45; }
+
+
+@media (pointer: coarse) {
+  .icon-btn.step, .sheet .icon-btn.small, .lobby .icon-btn.small { width: 40px; height: 40px; }
+  .stepper .inp.num, .counter-row .inp.num { min-height: 40px; }
+  .swatch { width: 40px; height: 40px; }
+  /* a key named in a menu is no use to a finger */
+  .sh-row kbd { display: none; }
+}
+
+/* ── phone: the scene, the pill of the character played, the sheet over the whole screen ── */
+@media (max-width: 760px) {
+  .sh-party > .party, .sh-slots > .hotbar-wrap, .sh-cells-menu { display: none; }
+  .sheet { inset: 0; width: auto; border: none; border-radius: 0; }
+  .sheet-inner { overflow-x: hidden; overflow-y: auto; }
+  .sheet-body { flex: none; overflow: visible; }
+  .lobby { padding: 0; }
+  .panel.lobby-card { width: 100%; height: 100%; border: none; border-radius: 0; }
+  /* no ability cells here (above), so nothing to put on them */
+  .sheet-body .to-panel { display: none; }
+}
+/* a finger on the sheet: what is pressed is at least 40 high, the lines stay as close as they can */
+@media (max-width: 760px) and (pointer: coarse) {
+  .sheet-mode button, .sheet-tabs button { min-height: 40px; }
+  .sheet-row2 { gap: 8px; }
+  .sheet-row2 .sheet-mini { height: 40px; }
+  .sheet-row2 button.sh-chip { min-height: 40px; min-width: 40px; justify-content: center; }
+  .sheet-body .sk { min-height: 40px; }
+  .sheet-body button.sh-chip { min-height: 36px; }
+}
+/* «О себе»: the notes moved to «Записи» → «Страницы» → «Заметки» (ruling M8) */
+.sheet-notes-moved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--mut); }
+.sheet-old-notes { margin-top: 10px; }
+.sheet-old-notes .btn { border: 1px solid var(--line); }
+
+/* ── The sections of the sheet, the approved mockup's #p-sheet ── */
+/* the heading folds its section; the title is a button that looks like the mockup's h4 text */
+.sheet-body h4 { flex-wrap: wrap; }
+.sheet-body h4 .sh-btn, .sheet-body h4 .sh-chip { font: 400 12px system-ui, 'Segoe UI', sans-serif; white-space: nowrap; }
+.sheet-fold { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sheet-fold:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.sheet-fold-mark { display: inline-block; width: 1em; color: var(--mut); }
+.sheet-only[aria-pressed="true"] { background: var(--bg3); border-color: var(--acc); }
+/* a number set by hand */
+.sheet-pin { margin-left: 3px; font-size: .75em; font-weight: 400; color: var(--warn); }
+.sheet-body button.card { font: inherit; color: inherit; cursor: pointer; }
+.sheet-body button.card:hover, .sheet-body button.card:focus-visible { background: var(--bg3); outline: none; }
+.sheet-body .sheet-tile .inp.num { width: 64px; margin-top: 2px; padding: 2px 4px; }
+/* «Правка» in the cards: the value, the proficiency mark, the own skills, the number fields */
+.sheet-body .ab .inp.v { width: 46px; padding: 1px 4px; font-size: 16px; font-weight: 600; }
+.sheet-body .sk { display: flex; align-items: center; gap: 8px; padding: 2px 6px; }
+.sheet-body .sk > :last-child:not(.qp) { margin-left: auto; }
+.sheet-body .sk > .qp:last-child { margin-left: 0; }
+.sheet-body .sk.rr > span { margin-left: auto; }
+.sheet-prof { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1px solid var(--mut); background: none; cursor: pointer; flex: none; }
+.sheet-prof.p1 { background: var(--tx); border-color: var(--tx); }
+.sheet-prof.p2 { background: var(--tx); border-color: var(--tx); box-shadow: 0 0 0 2px var(--acc); }
+.sheet-body .sk .sheet-own-name { flex: 1; min-width: 0; padding: 1px 4px; font-size: 13px; }
+.sheet-body .fld.sheet-ov { border: 0; color: inherit; font: inherit; margin-left: auto; }
+.sheet-body .sheet-add { margin-top: 4px; }
+.sheet-body .sheet-add:disabled { opacity: .45; cursor: default; }
+.ed-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+/* the tables: attacks, resources */
+.sheet-body table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sheet-body table td, .sheet-body table th { padding: 5px 6px; text-align: left; font-weight: 400; }
+.sheet-body table tr + tr td { border-top: 1px solid var(--line); }
+.sheet-body table th { color: var(--mut); font-size: 11px; }
+.sheet-body table .inp { width: 100%; min-width: 0; padding: 3px 5px; font-size: 13px; }
+.sheet-body table .inp.num { width: 56px; }
+.sheet-inner.editing .sheet-body .card, .sheet-inner.editing .sheet-body td, .sheet-inner.editing .sheet-body .item { outline: 1px dashed rgba(224, 101, 79, .5); }
+/* the mini bar of a counter: 104 × 20, «−», the fill, the value, «+» */
+.sheet-body .mini { position: relative; display: inline-flex; align-items: center; width: 104px; height: 20px; border-radius: 5px; background: rgba(255, 255, 255, .1); overflow: hidden; vertical-align: middle; }
+.sheet-body .mini > i { position: absolute; inset: 0 auto 0 0; background: var(--ce); opacity: .7; pointer-events: none; }
+.sheet-body .mini > .counter-val { position: relative; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: center; font: 600 12px system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sheet-body .mini > button.counter-val { cursor: pointer; }
+.sheet-body .mini > .counter-step { position: relative; width: 18px; height: 100%; padding: 0; border: 0; background: rgba(0, 0, 0, .4); color: inherit; font: inherit; cursor: pointer; }
+.sheet-body .mini > .counter-step:hover { background: rgba(0, 0, 0, .6); }
+.sheet-res .counter-name { display: inline-block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.sheet-pin-toggle[aria-pressed="true"] { color: var(--ok); }
+/* `.item` rows */
+.sheet-body .item { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2); margin-bottom: 6px; }
+.sheet-body .item .t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sheet-body .item .t b { flex: 1; }
+.sheet-body .item.x > .t { cursor: pointer; }
+.sheet-body .item .more { margin-top: 8px; font-size: 13px; }
+.sheet-body .ln { display: flex; gap: 8px; align-items: center; padding: 3px 0; flex-wrap: wrap; }
+.sheet-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet-draft { color: #ffd9a8; }
+.sheet-feat-edit { display: flex; flex-direction: column; gap: 6px; }
+.sheet-feat-edit .ln .field { flex: 1 1 120px; }
+.sheet-bonus .inp { width: auto; min-width: 0; flex: 1 1 90px; padding: 3px 5px; font-size: 12.5px; }
+.sheet-bonus .inp.num { flex: 0 0 52px; }
+.sheet-atk-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; }
+.ovpop .npop-row { display: flex; gap: 6px; margin-top: 8px; }
+.sheet-sec-edit .sheet-sec-title { flex: 1; font: 600 15px Georgia, 'Times New Roman', serif; }
+.sheet-row-edit .inp { flex: 1 1 100px; min-width: 0; width: auto; padding: 3px 5px; font-size: 13px; }
+.sheet-row-edit .sheet-row-label { flex: 0 1 110px; }
+.sheet-own .item { margin-top: 0; }
+.sheet-actions { display: flex; gap: 6px; margin-top: 14px; align-items: center; }
+.sheet-actions .sp { flex: 1; }
+/* «О себе»: input.f / textarea.f, the visibility chips */
+.sheet-bio-text { display: inline-block; vertical-align: baseline; width: 100%; min-height: 64px; box-sizing: border-box; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; resize: vertical; line-height: 1.4; }
+/* «Правка»: the title field asks for a readable width (the mockup shows the whole title) and fills its line; the switch
+   and «Убрать» go together after it, wrapping under it when the line is short, right-aligned */
+.sheet-bio-title { flex: 1 1 12em; min-width: 0; font: 600 15px Georgia, 'Times New Roman', serif; }
+.sheet-bio-edit { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-inline-start: auto; }
+.sheet-body .sheet-vis-party { color: var(--ok); }
+.sheet-body .sheet-vis-gm { color: var(--warn); }
+.sheet-body .sheet-vis-me { color: var(--mut); }
+.sheet-bio-vis button { padding: 2px 8px; font-size: 12px; }
+.sheet-bio-vis button[aria-pressed="true"] { background: var(--bg3); color: var(--tx); }
+.sheet-vis-pop { display: flex; flex-direction: column; gap: 8px; padding: 4px; white-space: normal; }
+.sheet-bio-hint { margin-top: 8px; }
+/* «Вид»: the round swatches .sw, the material */
+.sheet-sws { display: inline-flex; gap: 6px; }
+.sheet-body .sw { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); cursor: pointer; }
+.sheet-body .sw[aria-checked="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--acc); }
+.sheet-body .sw:disabled { cursor: default; }
+.sheet-dice-mat button[aria-pressed="true"] { background: var(--bg3); color: var(--tx); }
+/* «Правка»: the handle that reorders a row (reorder.ts), dragged with a mouse or a finger, ↑/↓ from the keyboard */
+.sheet-drag { flex: none; padding: 0 3px; border: 0; background: none; color: var(--mut); font: 12px / 1 system-ui, 'Segoe UI', sans-serif; letter-spacing: -2px; cursor: grab; touch-action: none; }
+.sheet-drag:hover { color: var(--tx); }
+.sheet-drag:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.sheet-body .drop-over { outline: 2px solid var(--acc) !important; outline-offset: 1px; }
+.sheet-atk-name { display: flex; align-items: center; gap: 2px; }

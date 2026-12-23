@@ -1,0 +1,77 @@
+/* The round bar of the fight (the approved mockup's #turn) in the top region of the shell (.sh-strip), which placeTurn
+   puts right of the top-left block or under it (layout.ts): the round, and on the GM page «‹» and «Следующий раунд».
+   Then the chips of lasting effects under the figurines (lasting-chips.ts). */
+
+/* the host is a direct child of the region and takes clicks (shell.css); with nothing in it, nothing is drawn */
+.turn-bar-host:empty { display: none; }
+.turn-bar { pointer-events: auto; }
+
+.turn-bar { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 10px; white-space: nowrap; width: max-content; font-size: 14px; line-height: 1.4; }
+.turn-bar.dim { opacity: 0.6; }
+.turn-bar .sh-chip { font-size: 12px; }
+.turn-bar .sh-btn { font: inherit; font-size: 13px; padding: 3px 10px; }
+
+/* ── the chips of lasting effects ── */
+.lc-layer { position: absolute; inset: 0; pointer-events: none; }
+.lc-row { position: absolute; left: 0; top: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 240px; }
+.lc-row[hidden] { display: none; }
+.lc-wrap { position: relative; display: inline-flex; }
+.lc-chip {
+  pointer-events: auto;
+  padding: 1px 6px;
+  font: 500 11px / 1.35 system-ui, 'Segoe UI', sans-serif;
+  color: #fff;
+  white-space: nowrap;
+  background: rgba(16, 18, 19, 0.78);
+  border: 1px solid var(--lc, rgba(255, 255, 255, 0.45));
+  border-radius: 999px;
+  cursor: pointer;
+}
+.lc-chip b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.lc-chip[data-kind='condition'] { border-style: dashed; }
+.lc-chip:hover, .lc-chip[aria-expanded='true'] { background: rgba(40, 44, 48, 0.92); }
+.lc-tool .lc-chip, .lc-tool .lc-pop { pointer-events: none; }
+.lc-pop {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 170px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.lc-pop.lc-up { top: auto; bottom: calc(100% + 4px); }
+.lc-line:first-child { font-weight: 600; }
+.lc-drop { align-self: flex-start; margin-top: 4px; font: inherit; font-size: 12px; }
+
+/* Numbers of hit points over a figurine: rise and fade (hp-floats.ts) */
+.hp-float {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.6);
+  animation: hp-float var(--hp-life, 1600ms) ease-out forwards;
+}
+.hp-float.hp-damage { color: #ff6b5a; }
+.hp-float.hp-heal { color: #7ee08a; }
+.hp-float.hp-temp { color: #8ec9ff; font-size: 17px; }
+@keyframes hp-float {
+  0% { opacity: 0; margin-top: 6px; }
+  12% { opacity: 1; margin-top: 0; }
+  70% { opacity: 1; }
+  100% { opacity: 0; margin-top: -34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes hp-float { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+}

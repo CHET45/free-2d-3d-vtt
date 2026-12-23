@@ -1,0 +1,58 @@
+{
+  "v": 1,
+  "id": "barricade",
+  "group": "Стены",
+  "name": "Баррикада",
+  "note": "Наспех сваленные доски, ящики и мешки.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [2.2, 0.9, 0.1],
+          "at": [0, 0, 0],
+          "ry": 0.08,
+          "color": "#7a5a3a"
+        },
+        {
+          "kind": "box",
+          "size": [2, 0.12, 0.12],
+          "at": [0, 0.25, -0.15],
+          "ry": -0.1,
+          "color": "#5c4228"
+        },
+        {
+          "kind": "box",
+          "size": [0.6, 0.6, 0.6],
+          "at": [-0.7, 0, -0.45],
+          "ry": 0.3,
+          "color": "#a07a4a"
+        },
+        {
+          "kind": "box",
+          "size": [0.5, 0.5, 0.5],
+          "at": [0.6, 0, -0.4],
+          "ry": -0.2,
+          "color": "#8a6438"
+        },
+        {
+          "kind": "box",
+          "size": [0.7, 0.3, 0.4],
+          "at": [0.1, 0.9, -0.05],
+          "ry": 0.15,
+          "color": "#7d7a6a"
+        }
+      ]
+    }
+  },
+  "hp": 25,
+  "tough": 2,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

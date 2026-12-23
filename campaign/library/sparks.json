@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "sparks",
+  "group": "Эффекты",
+  "name": "Искры",
+  "note": "Воздух трещит, по нему бегут голубые искры.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 2
+    },
+    "h": 2,
+    "look": {
+      "body": "haze",
+      "pattern": "grid",
+      "fill": 0.3,
+      "edge": 0.9,
+      "motion": "pulse"
+    },
+    "color": "#7fd4ff"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

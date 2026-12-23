@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "id": "shard-rain",
+  "name": "Град осколков",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "✦", "color": "#ff8a3c" },
+  "description": "Осколки осыпают круг радиусом 15 футов, а затем взрываются все разом.",
+  "source": "стартовый набор: залп по случайным точкам области, повтор и общий момент после последнего попадания",
+  "gmNotes": "",
+  "cost": "1-й круг, действие",
+  "range": 60,
+  "target": { "kind": "point", "area": { "shape": "circle", "radius": 15 } },
+  "fx": {
+    "palette": { "steel": "#d9d9e0" },
+    "blocks": [
+      { "type": "area", "dur": 2.6, "pattern": "grid", "fill": 0.12 },
+      { "type": "projectile", "id": "shard", "at": 0.2, "to": "area.feet", "dur": 0.3, "shape": "shard", "size": 0.8, "arc": 4, "trail": 10, "style": "solid", "color": "$steel", "repeat": 8, "every": 0.1, "sfx": "whoosh" },
+      { "type": "burst", "at": "shard.hit", "on": "area.feet", "dur": 0.3, "shape": "star", "radius": 2, "sparks": 8, "color": "$steel", "repeat": 8, "every": 0.1, "sfx": "pop" },
+      { "type": "beat", "id": "second", "at": "shard.end+0.4", "note": "все осколки на месте: взрываются разом" },
+      { "type": "burst", "at": "second.start", "on": "area.feet", "radius": 4, "style": "cursed", "repeat": 8, "every": 0 },
+      { "type": "sound", "at": "second.start" },
+      { "type": "react", "at": "second.start", "shake": 0.3, "stagger": 0 },
+      { "type": "shake", "at": "second.start", "power": 0.5 }
+    ]
+  }
+}

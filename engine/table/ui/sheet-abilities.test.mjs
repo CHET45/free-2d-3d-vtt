@@ -1,0 +1,127 @@
+// «Техники» of the sheet (the approved mockup's #techs): the assigned abilities as `.item.x`
+// rows in the order of the panel — glyph and name, the cost as chips; a click opens the description, the range and «на
+// панель» (F1's slot); the GM's block of assigning under them in «Правка» (`sheetExtra('main', …)`).
+
+import { dom, byText, click, text } from './fake-html.mjs';
+import { card, gm, sheet, snapshot, tableBench } from './bench.mjs';
+import { html } from 'lit-html';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+beforeEach(() => dom.reset());
+
+const drawer = (b) => b.hud.querySelector('.sheet');
+const tabs = (b) => drawer(b).querySelectorAll('.sheet-tabs button');
+const section = (b) => drawer(b).querySelector('.sheet-body [data-tab="main"] .sheet-techs');
+const main = (b) => drawer(b).querySelector('.sheet-body [data-tab="main"]');
+const rows = (b) => section(b).querySelectorAll('.item');
+
+const ability = (id, name, extra = {}) => ({
+  view: 'public', rev: 1, id, name, icon: { glyph: '◎', color: '#3a86c8' }, description: '', cost: '',
+  range: null, target: { kind: 'self' }, ...extra,
+});
+const BLUE = ability('blue', 'Синий', { cost: '2 ПЭ, действие', range: 60, target: { kind: 'point' }, description: 'Тянет всё к точке.' });
+const FIST = ability('fist', 'Расходящийся кулак', { icon: { glyph: '✊', color: '#e04040' } });
+const asGm = (a, effective) => ({ ...a, view: 'gm', source: null, gmNotes: '', fx: { blocks: [] }, status: 'draft', remarks: [], effective });
+
+function owner(abilities = ['fist', 'blue'], views = [BLUE, FIST]) {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = tableBench();
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий', { abilities }), card('mirra', 'Мирра')], abilities: views }));
+  return b;
+}
+
+test('the old tab id «abilities» opens «Персонаж», where the techniques stand under their heading', () => {
+  const b = owner();
+  b.table.openSheet({ char: 'yuli', token: null }, { tab: 'abilities' });
+  dom.flush();
+  assert.deepEqual(tabs(b).map(text), ['Персонаж', 'О себе']);
+  assert.equal(main(b).hidden, false);
+  assert.ok(main(b).querySelectorAll('h4').some((h) => text(h) === 'Техники'));
+  click(byText(drawer(b), '.sheet-tabs button', 'О себе'));
+  dom.flush();
+  assert.equal(main(b).hidden, true);
+});
+
+test('the rows follow the order of the panel: glyph and name, the cost as chips; a click opens the description and the range', () => {
+  const b = owner();
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  assert.equal(rows(b).length, 2);
+  assert.deepEqual(rows(b).map((r) => text(r.querySelector('.t b'))), ['✊ Расходящийся кулак', '◎ Синий']);
+  assert.deepEqual(rows(b)[1].querySelectorAll('.t .sh-chip').map(text), ['2 ПЭ', 'действие']);
+  assert.equal(rows(b)[1].querySelector('.more'), null, 'closed until clicked');
+  click(rows(b)[1].querySelector('.t'));
+  dom.flush();
+  const open = rows(b)[1];
+  assert.ok(open.classList.contains('open'));
+  assert.equal(text(open.querySelector('.more .sheet-text')), 'Тянет всё к точке.');
+  assert.equal(text(open.querySelector('.more .ln .sh-chip')), 'дальность: 18,3 м (60 фт)');
+  assert.ok(byText(open, 'button', 'на панель'), 'the owner may put it on the panel');
+  assert.equal(section(b).querySelectorAll('input, textarea').length, 0);
+  assert.equal(text(section(b).querySelector('.hint')), 'Техники назначает ведущий.');
+  click(open.querySelector('.t'));
+  dom.flush();
+  assert.equal(rows(b)[1].querySelector('.more'), null);
+});
+
+test('«на панель» of a technique goes through F1 table.bar; a viewer who may not change the panel gets none', () => {
+  const b = owner();
+  const put = [];
+  b.table.bar.add = (char, cell) => put.push([char, cell]);
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  click(rows(b)[0].querySelector('.t'));
+  dom.flush();
+  click(byText(rows(b)[0], 'button', 'на панель'));
+  assert.deepEqual(put, [['yuli', { kind: 'technique', id: 'fist' }]]);
+  b.table.bar.canEdit = () => false;
+  b.table.refresh();
+  dom.flush();
+  assert.equal(byText(rows(b)[0], 'button', 'на панель'), null);
+});
+
+test('no techniques: «Пока ни одной.»; an id the server did not send is not shown to a player', () => {
+  const b = owner([], []);
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  assert.equal(text(section(b).querySelector('.empty')), 'Пока ни одной.');
+
+  dom.reset();
+  const c = owner(['secret', 'blue'], [BLUE]);
+  c.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  assert.deepEqual(rows(c).map((el) => text(el.querySelector('.t b'))), ['◎ Синий']);
+});
+
+test('the GM sees the marks, a missing ability by its id, and in «Правка» the block of the slot under the techniques', () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect(snapshot({
+    you: { role: 'gm', name: '' },
+    chars: [gm('goblin', 'Гоблин', { abilities: ['blue', 'gone', 'fist'] })],
+    abilities: [asGm(BLUE, 'draft'), asGm(FIST, 'changed')],
+  }));
+  b.table.slots.sheetExtra = (which) => html`<div class="gm-extra">${which}</div>`;
+  b.table.openSheet({ char: 'goblin', token: null });
+  dom.flush();
+  assert.equal(section(b).querySelector('.gm-extra'), null, 'assigning is «Правка»');
+  click(byText(drawer(b), '.sheet-mode button', 'Правка'));
+  dom.flush();
+  const [blue, gone, fist] = rows(b);
+  assert.equal(text(blue.querySelector('.sheet-draft')), 'черновик');
+  assert.match(text(gone.querySelector('.t b')), /Способность не найдена/);
+  assert.equal(text(gone.querySelector('.ability-id')), 'gone');
+  assert.equal(text(fist.querySelector('.sheet-draft')), 'изменено после проверки');
+  assert.equal(section(b).querySelector('.hint'), null, 'the GM is the one who assigns');
+  assert.equal(text(section(b).querySelector('.gm-extra')), 'main');
+});
+
+test('a technique with a drawn emblem shows its picture before the name', () => {
+  const drawn = ability('blue', 'Синий', { icon: { glyph: '◎', color: '#3a86c8', frame: 'technique', svg: "<circle cx='32' cy='32' r='9'/>" } });
+  const b = owner(['fist', 'blue'], [drawn, FIST]);
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  const blue = rows(b).find((r) => text(r.querySelector('.t b')).includes('Синий'));
+  assert.ok(blue.querySelector('.t b img.ab-icon'));
+  assert.equal(blue.querySelector('.ability-glyph-t'), null);
+});

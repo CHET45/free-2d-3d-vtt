@@ -1,0 +1,27 @@
+/* «Сцены»: the list, the form of a new scene, and the settings of a 2D map (engine2d/gm/map-editor.ts) */
+.gm-scenes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gm-scenes-list li { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+.gm-place { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; }
+.gm-place b { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-place .gm-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-scenes-list b { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.gm-scenes-list .btn, .gm-scenes-list .btn.primary { padding: 7px 12px; min-height: 36px; font-size: 13px; }
+/* An earlier arrangement: the moment over what stood there, the button beside */
+.gm-layout { flex: 1 1 140px; min-width: 0; display: grid; }
+/* The full list: what can be done with a scene stands in a row of its own under the name */
+.gm-scenes-all li { row-gap: 3px; padding-top: 8px; border-top: 1px solid var(--line); }
+.gm-scenes-all b { flex-basis: calc(100% - 90px); }
+.gm-scenes-all li::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
+.gm-scenes-all .btn { order: 2; }
+.gm-scenes .btn, .gm-map .btn, .gm-scenes .btn.primary, .gm-map .btn.primary { margin: 0; border: 1px solid var(--line); }
+.gm-welcome ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.45; }
+.gm-welcome .btn { display: block; margin: 6px 0 0; border: 1px solid var(--line); }
+.gm-welcome { margin-bottom: 10px; }
+.gm-scenes-line { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.gm-scenes-line > .gm-field { flex: 1; min-width: 96px; }
+.hud.gm-mapping > .sh-party.sh-party { display: none; }
+.gm-map { display: flex; flex-direction: column; gap: 8px; }
+.gm-map textarea.inp { min-height: 48px; resize: vertical; line-height: 1.4; }
+.gm-map .btn[aria-pressed='true'] { background: var(--accent-soft); color: #fff; }
+.gm-map-foot { position: sticky; bottom: -12px; margin: 0 -2px -12px; padding: 10px 2px 14px; background: #121417; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.gm-map-warn { margin: 0; font-size: 12px; line-height: 1.4; color: var(--warn, #e6b45a); }

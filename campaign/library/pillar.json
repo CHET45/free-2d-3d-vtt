@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "id": "pillar",
+  "group": "Подземелье",
+  "name": "Колонна",
+  "note": "Каменная колонна на квадратном основании.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.8, 0.2, 0.8],
+          "at": [0, 0, 0],
+          "color": "#8c877d"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.3,
+          "h": 3.2,
+          "at": [0, 0.2, 0],
+          "color": "#a39e93"
+        },
+        {
+          "kind": "box",
+          "size": [0.8, 0.2, 0.8],
+          "at": [0, 3.4, 0],
+          "color": "#8c877d"
+        }
+      ]
+    }
+  },
+  "hp": 60,
+  "tough": 10,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

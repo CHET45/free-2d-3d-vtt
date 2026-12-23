@@ -1,0 +1,133 @@
+// What the round bar and the chips of lasting effects show, computed from the store. Pure: no DOM, no three.js.
+// The fight is by rounds and every lasting thing near a figurine reads the same:
+// «Название 2/3» (the round of its duration it is in, of how many) or «Название ∞», with its details on a press and
+// «Снять» for whoever may take it off.
+
+import { conditionName } from '../../../shared/conditions.ts';
+import { roundsLabel, roundsLeft, startRound } from '../../../shared/lasting.ts';
+import type { Rounds } from '../../../shared/lasting.ts';
+import type { Condition, Id } from '../../../shared/model.ts';
+import type { CharView, TokenView } from '../../../shared/view.ts';
+import { isMine } from './can.ts';
+import type { Me } from './mirror.ts';
+
+/** «Раунд 3», «Р3» on a phone. */
+export function roundLabel(round: number, short = false): string {
+  return short ? `Р${round}` : `Раунд ${round}`;
+}
+
+/** One lasting thing on a figurine as its chip shows it. */
+export interface LastingChip {
+  /** 'e:<effect id>', 'c:<condition id>', 's:<state id>': unique on one figurine. */
+  key: string;
+  kind: 'effect' | 'condition' | 'state';
+  /** The effect's, condition's or state's id. */
+  id: string;
+  name: string;
+  /** What the chip shows before its span: the name, or «Молитва:» of an effect that counts its rounds. */
+  short: string;
+  /** «Название 2/3», «Название ∞», «Молитва: 3-й раунд». */
+  label: string;
+  /** «2/3», «∞», «3-й раунд». */
+  span: string;
+  /** The round of activity of an effect that counts them (1 in the round it began, never above the round now); else null. */
+  active: number | null;
+  /** What a counting effect reached so far, one line per stage (line N from its N-th round on); empty for any other. */
+  stages: string[];
+  rounds: Rounds;
+  /** '#rrggbb' of its ability, or null for the chip's own colour. */
+  color: string | null;
+  /** Whom it came from, as this screen names it; null when it does not know. */
+  from: string | null;
+  /** The round of the table it began in; null when nobody knows (a state set by hand, an endless condition). */
+  since: number | null;
+  /** «ещё 2 р.», «последний раунд», «пока не снимут». */
+  left: string;
+  /** This screen may take it off: the GM; a player who owns the bearer's character, or the caster's for an effect. */
+  canDrop: boolean;
+  /** GM only: players do not see it. */
+  hidden: boolean;
+}
+
+/** What the chips read of the store: kept narrow so a test needs no store. */
+export interface ChipSource {
+  me(): Me;
+  token(id: Id): TokenView | undefined;
+  charOf(tokenId: Id): CharView | undefined;
+  turn(): { round: number } | null;
+}
+
+const UNNAMED = 'Эффект';
+/** The source of an effect left by a cast this viewer never got (under the fog drawn by hand): the server sends `by` empty. */
+export const UNKNOWN_SOURCE = 'неизвестный источник';
+
+function tokenName(s: ChipSource, id: Id): string | null {
+  const t = s.token(id);
+  if (!t) return null;
+  return t.label ?? s.charOf(id)?.name ?? null;
+}
+
+/** The conditions this screen holds of the figurine: a template's own on the token, a unique character's on its sheet. */
+function conditionsOf(t: TokenView, c: CharView | undefined): Condition[] {
+  if (t.vitals !== null) return t.conditions ?? [];
+  if (c && (c.view === 'sheet' || c.view === 'gm')) return c.conditions ?? [];
+  return [];
+}
+
+/** The chips of one figurine, in a fixed order: lasting effects, the states a cast set, then conditions. */
+export function lastingChips(s: ChipSource, tokenId: Id): LastingChip[] {
+  const t = s.token(tokenId);
+  if (!t) return [];
+  const me = s.me();
+  const gm = me.role === 'gm';
+  const c = s.charOf(tokenId);
+  const mine = c !== undefined && isMine(me, c);
+  const round = s.turn()?.round ?? 1;
+  const out: LastingChip[] = [];
+  for (const e of t.effects ?? []) {
+    const rounds: Rounds = e.ends === null ? null : { left: e.ends.left, of: e.ends.of };
+    const name = e.name ?? UNNAMED;
+    const caster = s.charOf(e.by);
+    const since = e.round ?? startRound(round, rounds);
+    const counts = e.count !== undefined && e.name !== null;
+    const active = counts ? Math.max(1, round - (since ?? round) + 1) : null;
+    const short = counts ? `${e.count}:` : name;
+    const span = active !== null ? `${active}-й раунд` : roundsLabel(rounds);
+    out.push({
+      key: `e:${e.id}`, kind: 'effect', id: e.id, name, short, label: `${short} ${span}`, span, rounds, active,
+      stages: active !== null ? (e.stages ?? []).slice(0, active) : [],
+      color: e.color, from: e.by === '' ? UNKNOWN_SOURCE : tokenName(s, e.by), since, left: roundsLeft(rounds),
+      canDrop: gm || mine || (caster !== undefined && isMine(me, caster)), hidden: e.hidden === true,
+    });
+  }
+  for (const st of t.states ?? []) {
+    if (st.name === undefined) continue;
+    out.push({
+      key: `s:${st.id}`, kind: 'state', id: st.id, name: st.name, short: st.name, label: `${st.name} ∞`, span: '∞', rounds: null, active: null, stages: [],
+      color: null, from: tokenName(s, tokenId), since: st.round ?? null, left: roundsLeft(null), canDrop: gm, hidden: false,
+    });
+  }
+  for (const cond of conditionsOf(t, c)) {
+    const name = cond.n === null ? conditionName(cond.id) : `${conditionName(cond.id)} ${cond.n}`;
+    out.push({
+      key: `c:${cond.id}`, kind: 'condition', id: cond.id, name, short: name, label: `${name} ${roundsLabel(cond.rounds)}`, span: roundsLabel(cond.rounds), active: null, stages: [],
+      rounds: cond.rounds, color: null, from: null, since: startRound(round, cond.rounds), left: roundsLeft(cond.rounds),
+      canDrop: gm || mine, hidden: false,
+    });
+  }
+  return out;
+}
+
+/** The lines of a chip's details: what, from whom, since which round, what is left. */
+export function chipDetails(chip: LastingChip): string[] {
+  const kind = chip.kind === 'condition' ? 'Состояние' : 'Эффект';
+  const lines = [`${kind}: ${chip.name}`];
+  if (chip.from !== null) lines.push(`От: ${chip.from}`);
+  if (chip.since !== null) lines.push(`С раунда ${chip.since}`);
+  if (chip.active !== null) {
+    lines.push(`Активна: ${chip.span} · пока не прекратят`);
+    chip.stages.forEach((text, i) => lines.push(`${i + 1}. ${text}`));
+  } else lines.push(chip.rounds === null ? 'Длится: пока не снимут' : `Идёт раунд ${chip.span} · ${chip.left}`);
+  if (chip.hidden) lines.push('Игроки не видят');
+  return lines;
+}

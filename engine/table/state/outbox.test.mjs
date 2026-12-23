@@ -1,0 +1,372 @@
+// The outbox runs here on a clock and a sender the test owns: time moves only with `advance`,
+// and a sent patch waits until the test answers it.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { FLUSH_MS, createOutbox } from './outbox.ts';
+
+const OK = { ok: true };
+const refused = (code) => ({ ok: false, code });
+/** Lets the answer of a send reach the outbox. */
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+/** Patches are lists of marks here, and a merge appends: the order of a merge can be read off the result. */
+function bench({ online = true } = {}) {
+  const state = { online, now: 0 };
+  const timers = [];
+  const sent = [];
+  const rejected = [];
+  const changed = [];
+  const box = createOutbox({
+    send: (entity, lane, patch, rid) => new Promise((resolve) => sent.push({ entity, lane, patch, rid, answer: resolve })),
+    online: () => state.online,
+    later: (fn, ms) => {
+      const timer = { at: state.now + ms, fn, live: true };
+      timers.push(timer);
+      return () => { timer.live = false; };
+    },
+    merge: (a, b) => [...a, ...b],
+    onReject: (entity, lane, patch, res) => rejected.push({ entity, lane, patch, res }),
+    onChange: (entity) => changed.push(entity),
+  });
+  /** Moves the clock, running the timers that come due in order. */
+  const advance = (ms) => {
+    const end = state.now + ms;
+    for (;;) {
+      const due = timers.filter((t) => t.live && t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      state.now = due.at;
+      due.live = false;
+      due.fn();
+    }
+    state.now = end;
+  };
+  const wire = () => sent.map((s) => `${s.entity} ${s.lane} ${s.patch.join('+')}`);
+  return { box, state, sent, rejected, changed, advance, wire };
+}
+
+test('edits within FLUSH_MS merge into one send per lane', () => {
+  const { box, advance, wire } = bench();
+  box.push('c:yuli', 'play', ['hp1']);
+  advance(FLUSH_MS / 2);
+  box.push('c:yuli', 'play', ['hp2']);
+  advance(FLUSH_MS / 2 - 1);
+  assert.deepEqual(wire(), [], 'nothing goes out before the wait is over');
+  advance(1);
+  assert.deepEqual(wire(), ['c:yuli play hp1+hp2']);
+});
+
+test('one patch in flight per entity and lane: the next waits for the answer', async () => {
+  const { box, sent, advance, wire } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'play', ['b']);
+  box.push('c:yuli', 'play', ['c']);
+  advance(FLUSH_MS * 5);
+  assert.deepEqual(wire(), ['c:yuli play a']);
+  sent[0].answer(OK);
+  await settled();
+  assert.deepEqual(wire(), ['c:yuli play a', 'c:yuli play b+c'], 'its own wait was over long ago, so it goes at once');
+});
+
+test('a draft pushed just before the answer still waits FLUSH_MS of its own', async () => {
+  const { box, sent, advance, wire } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'play', ['b']);
+  sent[0].answer(OK);
+  await settled();
+  assert.deepEqual(wire(), ['c:yuli play a']);
+  advance(FLUSH_MS - 1);
+  assert.deepEqual(wire(), ['c:yuli play a']);
+  advance(1);
+  assert.deepEqual(wire(), ['c:yuli play a', 'c:yuli play b']);
+});
+
+test('lanes of one entity, and entities, fly side by side', () => {
+  const { box, advance, wire } = bench();
+  box.push('c:yuli', 'play', ['hp']);
+  box.push('c:yuli', 'sheet', ['name']);
+  box.push('c:yuli', 'notes', ['text']);
+  box.push('t:tok1', 'play', ['hp']);
+  advance(FLUSH_MS);
+  assert.deepEqual(wire().sort(), ['c:yuli notes text', 'c:yuli play hp', 'c:yuli sheet name', 't:tok1 play hp']);
+});
+
+test('ok empties the lane', async () => {
+  const { box, sent, advance } = bench();
+  box.push('c:yuli', 'play', ['hp']);
+  assert.equal(box.pending('c:yuli'), true);
+  assert.deepEqual(box.overlay('c:yuli'), ['hp']);
+  advance(FLUSH_MS);
+  assert.equal(box.pending('c:yuli'), true, 'in flight is still pending');
+  assert.deepEqual(box.overlay('c:yuli'), ['hp']);
+  sent[0].answer(OK);
+  await settled();
+  assert.equal(box.pending('c:yuli'), false);
+  assert.equal(box.pending(), false);
+  assert.equal(box.overlay('c:yuli'), null);
+  assert.equal(box.peek('c:yuli', 'play'), null);
+});
+
+test('a refusal drops the patch of that lane only, reports once and still sends newer drafts', async () => {
+  const { box, sent, rejected, advance, wire } = bench();
+  box.push('c:yuli', 'sheet', ['name']);
+  box.push('c:yuli', 'play', ['hp']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'sheet', ['subtitle']);
+  advance(FLUSH_MS);
+  const [sheet, play] = sent;
+  sheet.answer(refused('locked'));
+  await settled();
+  assert.deepEqual(rejected, [{ entity: 'c:yuli', lane: 'sheet', patch: ['name'], res: refused('locked') }]);
+  assert.deepEqual(box.peek('c:yuli', 'play'), ['hp'], 'the other lane is untouched');
+  assert.deepEqual(wire(), ['c:yuli sheet name', 'c:yuli play hp', 'c:yuli sheet subtitle'], 'the newer draft is sent next');
+  assert.deepEqual(box.overlay('c:yuli'), ['subtitle', 'hp']);
+  play.answer(OK);
+  sent[2].answer(OK);
+  await settled();
+  assert.equal(rejected.length, 1);
+  assert.equal(box.pending(), false);
+});
+
+test('timeout and offline send the same patch again under its request id, before newer drafts, and report nothing', async () => {
+  for (const code of ['timeout', 'offline']) {
+    const { box, sent, rejected, advance, wire } = bench();
+    box.push('c:yuli', 'play', ['old']);
+    advance(FLUSH_MS);
+    box.push('c:yuli', 'play', ['new']);
+    advance(FLUSH_MS);
+    sent[0].answer(refused(code));
+    await settled();
+    assert.deepEqual(rejected, [], code);
+    assert.deepEqual(box.peek('c:yuli', 'play'), ['old', 'new'], `${code}: the page still shows both`);
+    assert.deepEqual(box.overlay('c:yuli'), ['old', 'new'], code);
+    assert.equal(box.pending('c:yuli'), true, code);
+    advance(FLUSH_MS);
+    assert.deepEqual(wire(), ['c:yuli play old', 'c:yuli play old'], `${code}: the same patch, not merged with the newer draft`);
+    assert.equal(sent[1].rid, sent[0].rid, `${code}: under the same request id, which the server answers once`);
+    sent[1].answer(OK);
+    await settled();
+    assert.deepEqual(wire(), ['c:yuli play old', 'c:yuli play old', 'c:yuli play new'], `${code}: the newer draft follows`);
+    assert.notEqual(sent[2].rid, sent[0].rid, `${code}: under a request id of its own`);
+    sent[2].answer(OK);
+    await settled();
+    assert.equal(box.pending(), false, code);
+  }
+});
+
+test('every new patch carries a request id of its own', async () => {
+  const { box, sent, advance } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  box.push('t:tok1', 'play', ['a']);
+  advance(FLUSH_MS);
+  sent[0].answer(OK);
+  await settled();
+  box.push('c:yuli', 'play', ['b']);
+  advance(FLUSH_MS);
+  const rids = sent.map((s) => s.rid);
+  assert.equal(rids.length, 3);
+  assert.ok(rids.every((r) => typeof r === 'string' && r.length > 0 && r.length <= 64));
+  assert.equal(new Set(rids).size, 3);
+});
+
+test('offline() takes patches in flight back, and resync() sends each once, unchanged and under its request id', async () => {
+  const { box, state, sent, rejected, advance, wire } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'play', ['b']);
+  state.online = false;
+  box.offline();
+  assert.deepEqual(box.peek('c:yuli', 'play'), ['a', 'b']);
+  advance(FLUSH_MS * 10);
+  assert.deepEqual(wire(), ['c:yuli play a'], 'nothing is sent while the link is down');
+
+  sent[0].answer(refused('timeout'));
+  await settled();
+  assert.deepEqual(box.peek('c:yuli', 'play'), ['a', 'b'], 'the answer of a recalled patch counts for nothing');
+
+  state.online = true;
+  assert.equal(box.resync(() => true), 1);
+  assert.deepEqual(wire(), ['c:yuli play a', 'c:yuli play a'], 'the recalled patch goes first, alone');
+  assert.equal(sent[1].rid, sent[0].rid);
+  advance(FLUSH_MS * 10);
+  assert.equal(sent.length, 2, 'the newer draft waits for its answer');
+  sent[1].answer(OK);
+  await settled();
+  assert.deepEqual(wire(), ['c:yuli play a', 'c:yuli play a', 'c:yuli play b']);
+  assert.notEqual(sent[2].rid, sent[0].rid);
+  sent[2].answer(OK);
+  await settled();
+  assert.equal(box.pending(), false);
+  assert.deepEqual(rejected, []);
+});
+
+test('a patch sent again and refused is reported once, and the newer draft still goes', async () => {
+  const { box, sent, rejected, advance, wire } = bench();
+  box.push('c:yuli', 'notes', ['a']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'notes', ['b']);
+  sent[0].answer(refused('timeout'));
+  await settled();
+  advance(FLUSH_MS);
+  sent[1].answer(refused('locked'));
+  await settled();
+  assert.deepEqual(rejected.map((r) => [r.patch, r.res.code]), [[['a'], 'locked']]);
+  assert.deepEqual(wire(), ['c:yuli notes a', 'c:yuli notes a', 'c:yuli notes b']);
+});
+
+test('a late ok for a recalled patch does not empty the lane', async () => {
+  const { box, state, sent, advance } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  advance(FLUSH_MS);
+  state.online = false;
+  box.offline();
+  sent[0].answer(OK);
+  await settled();
+  assert.equal(box.pending('c:yuli'), true);
+  assert.deepEqual(box.overlay('c:yuli'), ['a']);
+});
+
+test('drafts made while the link is down wait for resync', () => {
+  const { box, state, advance, wire } = bench({ online: false });
+  box.push('c:yuli', 'play', ['hp']);
+  box.push('c:yuli', 'sheet', ['name']);
+  advance(FLUSH_MS * 10);
+  assert.deepEqual(wire(), []);
+  assert.equal(box.pending('c:yuli'), true);
+  assert.equal(box.resync(() => true), 0, 'still down: nothing can go');
+  state.online = true;
+  assert.equal(box.resync(() => true), 1, 'one entity, whatever the number of lanes');
+  assert.deepEqual(wire().sort(), ['c:yuli play hp', 'c:yuli sheet name']);
+});
+
+test('resync drops entries of missing entities and counts the rest', () => {
+  const { box, state, changed, wire } = bench({ online: false });
+  box.push('c:yuli', 'play', ['hp']);
+  box.push('c:gone', 'play', ['hp']);
+  box.push('c:gone', 'notes', ['text']);
+  box.push('t:tok1', 'sheet', ['label']);
+  state.online = true;
+  changed.length = 0;
+  assert.equal(box.resync((entity) => entity !== 'c:gone'), 2);
+  assert.deepEqual(wire().sort(), ['c:yuli play hp', 't:tok1 sheet label']);
+  assert.equal(box.pending('c:gone'), false);
+  assert.equal(box.overlay('c:gone'), null);
+  assert.deepEqual(changed, ['c:gone'], 'the view of a dropped entity changed');
+});
+
+test('resync leaves a patch that is in flight alone', async () => {
+  const { box, sent, advance, wire } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  advance(FLUSH_MS);
+  assert.equal(box.resync(() => true), 0);
+  assert.deepEqual(wire(), ['c:yuli play a']);
+  sent[0].answer(OK);
+  await settled();
+  assert.equal(box.pending(), false);
+});
+
+test('overlay merges the lanes in the order sheet, play, notes, gmNotes, flying before unsent', () => {
+  const { box, advance } = bench();
+  box.push('c:yuli', 'gmNotes', ['g1']);
+  box.push('c:yuli', 'notes', ['n1']);
+  box.push('c:yuli', 'play', ['p1']);
+  box.push('c:yuli', 'sheet', ['s1']);
+  assert.deepEqual(box.overlay('c:yuli'), ['s1', 'p1', 'n1', 'g1']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'play', ['p2']);
+  box.push('c:yuli', 'sheet', ['s2']);
+  assert.deepEqual(box.overlay('c:yuli'), ['s1', 's2', 'p1', 'p2', 'n1', 'g1']);
+  assert.deepEqual(box.peek('c:yuli', 'play'), ['p1', 'p2']);
+  assert.deepEqual(box.peek('c:yuli', 'notes'), ['n1']);
+  assert.equal(box.overlay('c:mirra'), null);
+  assert.equal(box.peek('c:mirra', 'play'), null);
+});
+
+test('pending answers for one entity or for all', () => {
+  const { box } = bench();
+  assert.equal(box.pending(), false);
+  box.push('t:tok1', 'play', ['hp']);
+  assert.equal(box.pending(), true);
+  assert.equal(box.pending('t:tok1'), true);
+  assert.equal(box.pending('c:yuli'), false);
+});
+
+test('every change of the overlay or of the pending state is announced', async () => {
+  const { box, sent, changed, advance } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  assert.deepEqual(changed, ['c:yuli']);
+  advance(FLUSH_MS);
+  assert.deepEqual(changed, ['c:yuli'], 'sending changes neither');
+  sent[0].answer(OK);
+  await settled();
+  assert.deepEqual(changed, ['c:yuli', 'c:yuli']);
+  box.push('c:yuli', 'play', ['b']);
+  advance(FLUSH_MS);
+  sent[1].answer(refused('forbidden'));
+  await settled();
+  assert.deepEqual(changed, ['c:yuli', 'c:yuli', 'c:yuli', 'c:yuli']);
+});
+
+test('drop forgets one lane: its draft never goes out and a late answer changes nothing', async () => {
+  const { box, sent, rejected, changed, advance, wire } = bench();
+  box.push('c:yuli', 'notes', ['a']);
+  box.push('c:yuli', 'play', ['hp']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'notes', ['b']);
+  changed.length = 0;
+  box.drop('c:yuli', 'notes');
+  assert.deepEqual(changed, ['c:yuli'], 'the view of the entity changed');
+  assert.equal(box.peek('c:yuli', 'notes'), null);
+  assert.deepEqual(box.overlay('c:yuli'), ['hp'], 'the other lanes stay');
+  sent[0].answer(refused('conflict'));
+  await settled();
+  advance(FLUSH_MS * 10);
+  assert.deepEqual(rejected, []);
+  assert.deepEqual(wire(), ['c:yuli notes a', 'c:yuli play hp']);
+  box.drop('c:mirra', 'notes');
+  box.drop('c:yuli', 'gmNotes');
+  assert.deepEqual(changed, ['c:yuli'], 'dropping an empty lane changes nothing');
+});
+
+test('drop from inside onReject leaves nothing of the lane behind', async () => {
+  let box;
+  const sent = [];
+  const timers = [];
+  box = createOutbox({
+    send: (entity, lane, patch) => new Promise((resolve) => sent.push({ patch, answer: resolve })),
+    online: () => true,
+    later: (fn) => {
+      timers.push(fn);
+      return () => {};
+    },
+    merge: (a, b) => [...a, ...b],
+    onReject: (entity, lane) => box.drop(entity, lane),
+    onChange: () => {},
+  });
+  box.push('c:yuli', 'notes', ['a']);
+  timers.shift()();
+  box.push('c:yuli', 'notes', ['b']);
+  timers.shift()();
+  sent[0].answer(refused('conflict'));
+  await settled();
+  assert.equal(sent.length, 1, 'the waiting draft went with the lane');
+  assert.equal(box.pending(), false);
+});
+
+test('clear forgets everything, and a late answer changes nothing', async () => {
+  const { box, sent, rejected, advance, wire } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'play', ['b']);
+  box.push('t:tok1', 'sheet', ['label']);
+  box.clear();
+  assert.equal(box.pending(), false);
+  assert.equal(box.overlay('c:yuli'), null);
+  sent[0].answer(refused('forbidden'));
+  await settled();
+  advance(FLUSH_MS * 10);
+  assert.deepEqual(rejected, []);
+  assert.deepEqual(wire(), ['c:yuli play a']);
+});

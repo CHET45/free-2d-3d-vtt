@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "title": "Пробная кампания",
+  "statLabels": ["СИЛ", "ЛОВ", "ТЕЛ", "ИНТ", "МДР", "ХАР"],
+  "policy": {
+    "claims": true,
+    "playerCreate": true,
+    "playerUploads": true,
+    "playerModels": false,
+    "playerDraw": true,
+    "maxOwned": 4
+  }
+}

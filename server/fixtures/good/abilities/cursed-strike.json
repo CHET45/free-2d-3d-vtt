@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "cursed-strike",
+  "name": "Усиленный удар",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "拳", "color": "#4aa3ff" },
+  "description": "Удар рукой, напитанной проклятой энергией. Одна цель в рукопашной.",
+  "source": "стартовый набор: самый короткий полезный пример, рукопашный удар",
+  "gmNotes": "",
+  "cost": "действие",
+  "range": 5,
+  "target": { "kind": "token" },
+  "fx": {
+    "blocks": [
+      { "type": "aura", "dur": 0.7, "motes": 6 },
+      { "type": "strike", "id": "punch", "at": 0.25, "sfx": "thud" },
+      { "type": "burst", "at": "punch.hit", "dur": 0.35, "shape": "star", "radius": 3 },
+      { "type": "react", "at": "punch.hit" },
+      { "type": "shake", "at": "punch.hit", "dur": 0.25, "power": 0.3 }
+    ]
+  }
+}

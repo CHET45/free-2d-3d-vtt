@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "id": "barrier",
+  "group": "Эффекты",
+  "name": "Барьер",
+  "note": "Мерцающая стена из светящихся шестиугольников.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "rect",
+      "len": 0.3,
+      "w": 4
+    },
+    "h": 3,
+    "look": {
+      "body": "wall",
+      "pattern": "hex",
+      "fill": 0.35,
+      "edge": 0.9,
+      "motion": "pulse"
+    },
+    "color": "#5ab4ff"
+  },
+  "hp": 20,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

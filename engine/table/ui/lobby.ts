@@ -1,0 +1,387 @@
+// The lobby of the players' page: which character this screen plays. It opens by itself only when there is a choice
+// to make, evaluated whenever the page becomes ready, and from the status button. At a table that admits players by
+// their personal links it only lists the player's own characters: no name to type, nothing to create or claim.
+
+import { html, nothing } from 'lit-html';
+import { ref } from 'lit-html/directives/ref.js';
+import { repeat } from 'lit-html/directives/repeat.js';
+import { colorHexForName, defaultLook } from '../../../shared/figure.ts';
+import { nameKey } from '../../../shared/ids.ts';
+import { LIMITS } from '../../../shared/limits.ts';
+import { defaultSettings } from '../../../shared/model.ts';
+import type { Id } from '../../../shared/model.ts';
+import type { CharView } from '../../../shared/view.ts';
+import { byLink } from '../state/can.ts';
+import { charsNamed } from '../state/identity.ts';
+import { parseText } from '../state/parse.ts';
+import type { Table } from '../table.ts';
+import { ACT, errorText } from './errors.ts';
+import { avatar, enterBlock } from './parts.ts';
+import { mountView, type Tpl } from './view.ts';
+
+const UNNAMED = defaultSettings().title;
+
+export interface Lobby {
+  /** Opened by hand (the status button): Escape and the close button may close it. */
+  open(): void;
+  close(): void;
+  refresh(): void;
+}
+
+/** «не больше 4 персонажей», but «не больше 1 персонажа» and «21 персонажа». */
+const characters = (n: number): string => (n % 10 === 1 && n % 100 !== 11 ? 'персонажа' : 'персонажей');
+/** Error texts start in lower case for toasts; on their own line they start a sentence. */
+const sentence = (text: string): string => text.charAt(0).toLocaleUpperCase('ru') + text.slice(1);
+
+const clearInvalid = (e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid');
+
+/** A `.lobby[data-modal]` layer on document.body; while it is there the arbiter leaves the keyboard to it. */
+export function mountLobby(table: Table): Lobby {
+  const { store } = table;
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+
+  let isOpen = false;
+  let byHand = false;
+  let step: 'main' | 'rename' = 'main';
+  /** The first snapshot has arrived. */
+  let seen = store.phase() === 'ready';
+  /** Actions whose server answer is awaited: 'create', 'rename', 'claim:<id>'. */
+  const busy = new Set<string>();
+  let claimNote: string | null = null;
+  let createNote: string | null = null;
+  let renameNote: string | null = null;
+  let mainNote: string | null = null;
+  let nameInput: HTMLInputElement | null = null;
+  let renameInput: HTMLInputElement | null = null;
+
+  // Ref callbacks keep one identity: lit calls a new callback on every render
+  const takeName = (el?: Element) => (nameInput = el instanceof HTMLInputElement ? el : null);
+  const takeRename = (el?: Element) => {
+    renameInput = el instanceof HTMLInputElement ? el : null;
+    const input = renameInput;
+    if (input) queueMicrotask(() => {
+      input.focus();
+      input.select();
+    });
+  };
+  const takeCard = (el?: Element) => {
+    if (el instanceof HTMLElement) queueMicrotask(() => {
+      if (!el.contains(document.activeElement)) el.focus();
+    });
+  };
+
+  function show(manual: boolean): void {
+    if (!isOpen) {
+      isOpen = true;
+      byHand = manual;
+      step = 'main';
+      claimNote = createNote = renameNote = mainNote = null;
+    } else if (manual) {
+      byHand = true;
+    }
+    view.refresh();
+  }
+
+  function close(): void {
+    if (!isOpen) return;
+    // a field that still holds an edit commits on blur, before it leaves the page
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && host.contains(active)) active.blur();
+    isOpen = false;
+    byHand = false;
+    view.refresh();
+  }
+
+  /** No lobby when the choice is made already or one character makes it. */
+  function decide(): void {
+    if (store.mainChar() !== null || store.watching()) {
+      if (!byHand) close();
+      return;
+    }
+    if (store.me().role === 'player') {
+      const mine = store.myChars();
+      if (mine.length === 1) {
+        store.setMainChar(mine[0].id);
+        table.toast(`Вы играете за персонажа «${mine[0].name}»`);
+        if (!byHand) close();
+        return;
+      }
+    }
+    show(false);
+  }
+
+  /** Puts the character played on the scene when it may be; says why when acting is what stops it. */
+  function enterIfAllowed(id: Id): Promise<unknown> | undefined {
+    if (store.canEnter(id)) return table.enterScene(id);
+    // a figurine already on the scene is no reason to speak
+    if (store.tokensOf(id).length === 0 && enterBlock(table, id) === ACT) table.toast(ACT);
+    return undefined;
+  }
+
+  async function play(id: Id): Promise<void> {
+    store.setWatching(false);
+    store.setMainChar(id);
+    close();
+    await enterIfAllowed(id);
+  }
+
+  async function claim(id: Id): Promise<void> {
+    const key = `claim:${id}`;
+    busy.add(key);
+    claimNote = null;
+    view.refresh();
+    const res = await store.claimChar(id);
+    busy.delete(key);
+    if (!res.ok) {
+      claimNote = sentence(errorText(res));
+      view.refresh();
+      return;
+    }
+    await play(id);
+  }
+
+  async function create(): Promise<void> {
+    const input = nameInput;
+    if (!input || busy.has('create')) return;
+    const name = parseText(input.value, { max: LIMITS.charName, required: true });
+    if (name === undefined) {
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      return;
+    }
+    busy.add('create');
+    createNote = null;
+    view.refresh();
+    // a standee in the player's own colour: a figurine is its picture, the portrait once uploaded
+    const look = defaultLook(undefined, undefined, colorHexForName(store.me().name));
+    const res = await store.createChar({ kind: 'pc', name, init: { look } });
+    busy.delete('create');
+    if (!res.ok) {
+      createNote = sentence(errorText(res));
+      view.refresh();
+      return;
+    }
+    input.value = '';
+    store.setWatching(false);
+    store.setMainChar(res.id);
+    close();
+    void enterIfAllowed(res.id);
+    table.openSheet({ char: res.id, token: null }, { fresh: true });
+  }
+
+  /**
+   * «Это я» on a character whose name the player typed for his own: the page takes its owner's name (nothing is carried,
+   * the typed name holds nothing) and plays that character.
+   */
+  async function identify(c: CharView): Promise<void> {
+    const owner = c.owner;
+    if (owner === null || busy.has('rename')) return;
+    busy.add('rename');
+    mainNote = null;
+    view.refresh();
+    const res = await store.rename(owner, false);
+    busy.delete('rename');
+    if (!res.ok) {
+      mainNote = sentence(errorText(res));
+      view.refresh();
+      return;
+    }
+    table.toast(`Вы вошли как «${res.name}»`);
+    if (store.myChars().some((x) => x.id === c.id)) await play(c.id);
+    else view.refresh();
+  }
+
+  function watch(): void {
+    store.setWatching(true);
+    store.setMainChar(null);
+    close();
+  }
+
+  function toRename(): void {
+    step = 'rename';
+    renameNote = null;
+    view.refresh();
+  }
+
+  function back(): void {
+    step = 'main';
+    view.refresh();
+  }
+
+  async function rename(): Promise<void> {
+    const input = renameInput;
+    if (!input || busy.has('rename')) return;
+    const to = parseText(input.value, { max: LIMITS.playerName, required: true });
+    if (to === undefined) {
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      return;
+    }
+    const hadCharacters = store.myChars().length > 0;
+    const fromKey = nameKey(store.me().name);
+    busy.add('rename');
+    renameNote = null;
+    view.refresh();
+    // the choice to leave the characters behind is on the follow-up list: a rename always asks to carry them
+    const res = await store.rename(to, true);
+    busy.delete('rename');
+    if (!res.ok) {
+      renameNote = sentence(errorText(res));
+      view.refresh();
+      return;
+    }
+    table.toast(`Теперь вы «${res.name}». Перенесено персонажей: ${res.carried}`);
+    // a new spelling of the same name keeps its characters: the server carries nothing because nothing has to move
+    const leftBehind = res.carried === 0 && hadCharacters && nameKey(res.name) !== fromKey;
+    mainNote = leftBehind ? `Имя «${res.name}» уже занято: персонажи остались за прежним именем.` : null;
+    step = 'main';
+    view.refresh();
+  }
+
+  // On the document, not on the lobby: after a click on the backdrop the focus is on the body. An Escape the lobby
+  // does not use goes on.
+  const onKey = (e: KeyboardEvent) => {
+    if (!isOpen || e.key !== 'Escape') return;
+    if (step === 'rename') back();
+    else if (byHand) close();
+    else return;
+    e.stopPropagation();
+  };
+  document.addEventListener('keydown', onKey);
+
+  const row = (c: CharView, action: Tpl): Tpl => html`<div class="lobby-row">
+    ${avatar(c, 40, table.assetUrl)}
+    <div class="lobby-who"><b>${c.name}</b>${c.subtitle ? html`<span class="muted">${c.subtitle}</span>` : nothing}</div>
+    ${action}
+  </div>`;
+
+  /** The campaign's name over the question, once the GM gave it one. */
+  function heading(): Tpl {
+    const { title } = store.campaign();
+    return html`${title === UNNAMED ? nothing : html`<p class="lobby-campaign">${title}</p>`}<h2 id="lobby-title">Кем вы играете?</h2>`;
+  }
+
+  function guestStep(offline: boolean): Tpl {
+    return html`${heading()}
+      <p class="lobby-lead">Вы зашли как гость: имя пустое или служебное. Смените имя, чтобы играть.</p>
+      <div class="lobby-actions"><button class="btn primary" type="button" ?disabled=${offline} @click=${toRename}>Сменить имя</button></div>`;
+  }
+
+  /** A table of personal links: the characters the GM gave this player, or word that none is given yet. */
+  function keyedStep(offline: boolean): Tpl {
+    const me = store.me();
+    const mine = store.myChars();
+    return html`${heading()}
+      <p class="lobby-lead">${mine.length ? `${me.name}, выберите персонажа — его увидят остальные за столом.` : `${me.name}, добро пожаловать за стол.`}</p>
+      ${offline ? html`<p class="lobby-note">Нет связи с сервером — список появится, как только она вернётся.</p>` : nothing}
+      ${mine.length
+        ? html`<section class="lobby-sec"><h3>Ваши персонажи</h3>
+            ${repeat(mine, (c) => c.id, (c) => row(c, html`<button class="btn primary" type="button" ?disabled=${offline} @click=${() => void play(c.id)}>Играть</button>`))}
+          </section>`
+        : html`<p class="empty lobby-none">Ведущий ещё не выдал вам персонажа. Он появится здесь сам, как только ведущий его назначит.</p>`}
+      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>Смотреть без персонажа</button></div>`;
+  }
+
+  function mainStep(): Tpl {
+    const me = store.me();
+    if (!seen) return html`${heading()}<p class="lobby-lead muted">Загружаю персонажей…</p>`;
+    const offline = store.phase() !== 'ready';
+    if (byLink(me)) return keyedStep(offline);
+    if (me.role === 'spectator') return guestStep(offline);
+    const mine = store.myChars();
+    const policy = store.campaign().policy;
+    const free = policy.claims ? store.freeChars() : [];
+    const full = mine.filter((c) => c.kind === 'pc').length >= policy.maxOwned;
+    const creating = busy.has('create');
+    // a character's name typed for the player's own: its owner's characters, offered before anything else
+    const named = mine.length ? [] : charsNamed(me.name, store.chars());
+    const canCreate = store.canCreate();
+    return html`${heading()}
+      <p class="lobby-lead">${mine.length || free.length || named.length || canCreate ? `${me.name}, выберите персонажа — его увидят остальные за столом.` : `${me.name}, добро пожаловать за стол.`}</p>
+      ${offline ? html`<p class="lobby-note">Нет связи с сервером — список появится, как только она вернётся.</p>` : nothing}
+      ${mainNote ? html`<p class="lobby-note" role="status">${mainNote}</p>` : nothing}
+      ${named.length
+        ? html`<section class="lobby-sec lobby-named"><h3>Это ваш персонаж?</h3>
+            <p class="hint">«${me.name}» — имя персонажа, а стол узнаёт игроков по нику. Нажмите «Это я», и вы войдёте под ником его игрока.</p>
+            ${repeat(named, (c) => c.id, (c) => html`<div class="lobby-row">
+              ${avatar(c, 40, table.assetUrl)}
+              <div class="lobby-who"><b>${c.name}</b><span class="muted">игрок: ${c.owner}</span></div>
+              <button class="btn primary" type="button" ?disabled=${offline || busy.has('rename')} @click=${() => void identify(c)}>Это я</button>
+            </div>`)}
+          </section>`
+        : nothing}
+      ${mine.length
+        ? html`<section class="lobby-sec"><h3>Ваши персонажи</h3>
+            ${repeat(mine, (c) => c.id, (c) => row(c, html`<button class="btn primary" type="button" ?disabled=${offline} @click=${() => void play(c.id)}>Играть</button>`))}
+          </section>`
+        : nothing}
+      ${free.length || claimNote
+        ? html`<section class="lobby-sec"><h3>Свободные персонажи</h3>
+            <p class="hint">Их подготовил ведущий. Заберите своего — он закрепится за именем «${me.name}».</p>
+            ${repeat(free, (c) => c.id, (c) => row(c, html`<button class="btn" type="button"
+              ?disabled=${offline || busy.has(`claim:${c.id}`) || !store.canClaim(c.id)} @click=${() => void claim(c.id)}>Забрать</button>`))}
+            ${claimNote ? html`<p class="lobby-error" role="alert">${claimNote}</p>` : nothing}
+          </section>`
+        : nothing}
+      ${!mine.length && !free.length && !named.length
+        ? html`<p class="empty">${canCreate
+          ? 'За вашим именем пока нет персонажей. Создайте нового или попросите ведущего выдать готового.'
+          : `За ником «${me.name}» пока нет персонажей. Попросите ведущего выдать вам персонажа — он появится здесь сам. Если ошиблись в нике, смените его ниже.`}</p>`
+        : nothing}
+      ${full ? html`<p class="hint">За одним именем не больше ${policy.maxOwned} ${characters(policy.maxOwned)}.</p>` : nothing}
+      ${canCreate || creating
+        ? html`<section class="lobby-sec"><h3>Новый персонаж</h3>
+            <div class="lobby-create">
+              <input class="inp" placeholder="Имя персонажа" aria-label="Имя персонажа" maxlength=${LIMITS.charName} ?disabled=${creating}
+                ${ref(takeName)} @input=${clearInvalid} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && void create()}>
+              <button class="btn primary" type="button" ?disabled=${offline || creating} @click=${() => void create()}>${creating ? 'Создаю…' : 'Создать'}</button>
+            </div>
+            ${createNote ? html`<p class="lobby-error" role="alert">${createNote}</p>` : nothing}
+          </section>`
+        : nothing}
+      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>Смотреть без персонажа</button></div>
+      <p class="lobby-foot">Вы вошли как «${me.name}». <button class="btn link" type="button" ?disabled=${offline} @click=${toRename}>Сменить имя</button></p>`;
+  }
+
+  function renameStep(): Tpl {
+    const me = store.me();
+    const offline = store.phase() !== 'ready';
+    return html`<h2 id="lobby-title">Новое имя</h2>
+      ${store.myChars().length ? html`<p class="hint">Персонажи привязаны к имени. Их можно перенести на новое, если оно свободно.</p>` : nothing}
+      <input class="inp" aria-label="Новое имя" maxlength=${LIMITS.playerName} .value=${me.role === 'player' ? me.name : ''}
+        ${ref(takeRename)} @input=${clearInvalid} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && void rename()}>
+      ${renameNote ? html`<p class="lobby-error" role="alert">${renameNote}</p>` : nothing}
+      <div class="lobby-actions">
+        <button class="btn" type="button" @click=${back}>Отмена</button>
+        <button class="btn primary" type="button" ?disabled=${offline || busy.has('rename')} @click=${() => void rename()}>Сменить</button>
+      </div>`;
+  }
+
+  const view = mountView(host, store, ['phase', 'chars', 'campaign', 'settings', 'selection'], () => {
+    if (!isOpen) return nothing;
+    return html`<div class="lobby" data-modal role="dialog" aria-modal="true" aria-labelledby="lobby-title">
+      <div class="panel lobby-card" tabindex="-1" ${ref(takeCard)}>
+        ${byHand ? html`<button class="icon-btn small lobby-close" type="button" aria-label="Закрыть" @click=${close}>×</button>` : nothing}
+        ${step === 'rename' && !byLink(store.me()) ? renameStep() : mainStep()}
+      </div>
+    </div>`;
+  });
+
+  // a character the GM gives while the lobby waits on its own is played at once, as one owned at the start would be
+  store.on('chars', () => {
+    if (isOpen && !byHand && step === 'main' && seen && !busy.has('rename') && store.phase() === 'ready') decide();
+  });
+
+  let phase = store.phase();
+  store.on('phase', () => {
+    const before = phase;
+    phase = store.phase();
+    if (phase !== 'ready' || before === 'ready') return;
+    seen = true;
+    decide();
+  });
+  if (seen) decide();
+
+  return { open: () => show(true), close, refresh: () => view.refresh() };
+}

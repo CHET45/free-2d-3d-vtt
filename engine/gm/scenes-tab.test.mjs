@@ -1,0 +1,204 @@
+// «Сцены»: a new scene out of a picture, its refusals, and the settings of the 2D scene on the table.
+import { click, dom, FakeEvent, text, type } from '../table/ui/fake-html.mjs';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, test } from 'node:test';
+
+const { isFreshScene, mountScenesTab } = await import('./scenes-tab.ts');
+const realFetch = globalThis.fetch;
+const tick = async () => {
+  for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+};
+
+function page({ canSwitch = true, scenes, removed = [], upload, answers = {}, editor, greet, shown = [] } = {}) {
+  const posts = [];
+  const list = scenes ?? [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }, { id: 'hall', title: 'Зал', shown: true, kind: '3d' }];
+  globalThis.fetch = async (url, init) => {
+    if (init?.method !== 'POST') return { ok: true, json: async () => ({ current: 'yard', canSwitch, scenes: list, removed }) };
+    const at = String(url).split('/').at(-1);
+    posts.push({ at, body: JSON.parse(init.body) });
+    const [status, body] = answers[at] ?? [200, { ok: true, id: 'taverna' }];
+    return { ok: status < 400, status, json: async () => body };
+  };
+  const body = dom.document.createElement('div');
+  dom.document.body.appendChild(body);
+  const uploads = [];
+  const table = { slots: {}, upload: async (file, kind, side) => (uploads.push({ file, kind, side }), upload ?? { ok: true, id: 'a'.repeat(64) + '.webp' }) };
+  const tab = mountScenesTab({ addTab: () => ({ body, onShow() {} }), show: (id) => shown.push(id) }, table, { editor, greet });
+  const pick = (name = 'map.png') => {
+    const input = body.querySelector('input[type="file"]');
+    input.files = [typeof name === 'string' ? { name } : name];
+    input.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  };
+  return { body, posts, uploads, tab, pick, button: (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t) };
+}
+
+beforeEach(() => {
+  dom.reset();
+  globalThis.localStorage?.clear?.();
+  globalThis.sessionStorage?.clear?.();
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+test('a fresh copy greets its GM with the first steps until «Понятно» or a scene of its own', async () => {
+  let greeted = 0;
+  const shown = [];
+  const kit = [{ id: 'example', title: 'Таверна', shown: true, kind: '3d', kit: true }, { id: 'yard', title: 'Двор', shown: true, kind: '2d', kit: true }];
+  const own = page({ scenes: [...kit, { id: 'inn', title: 'Моя', shown: true, kind: '2d' }], greet: () => greeted++ });
+  await tick();
+  assert.equal(greeted, 0);
+  assert.doesNotMatch(text(own.body), /С чего начать/);
+  const p = page({ scenes: kit, greet: () => greeted++, shown });
+  await tick();
+  assert.equal(greeted, 1);
+  assert.match(text(p.body), /С чего начать/);
+  click(p.button('Открыть «Игроки»'));
+  assert.deepEqual(shown, ['players']);
+  click(p.button('Понятно'));
+  assert.doesNotMatch(text(p.body), /С чего начать/);
+});
+
+test('a new scene asks for a name and a picture, then uploads, creates and moves the table there', async () => {
+  const p = page();
+  await tick();
+  click(p.button('Новая сцена из картинки'));
+  click(p.button('Создать и перейти'));
+  assert.equal(text(p.body.querySelector('[role="alert"]')), 'Дайте сцене название.');
+  type(p.body.querySelector('input[type="text"]'), '  Таверна у моста ');
+  click(p.button('Создать и перейти'));
+  assert.equal(text(p.body.querySelector('[role="alert"]')), 'Выберите картинку карты.');
+  p.pick();
+  assert.match(text(p.body), /map\.png/);
+  click(p.button('Создать и перейти'));
+  await tick();
+  assert.equal(p.uploads.length, 1);
+  assert.deepEqual(p.posts, [
+    { at: 'new', body: { title: 'Таверна у моста', asset: 'a'.repeat(64) + '.webp' } },
+    { at: 'switch', body: { to: 'taverna' } },
+  ]);
+});
+
+test('a map file gives the new scene its name, picture, size and walls; one without a picture says so', async () => {
+  const sample = JSON.parse(readFileSync(new URL('../../fixtures/vtt/sample.dd2vtt', import.meta.url), 'utf8'));
+  const p = page();
+  click(p.button('Новая сцена из картинки'));
+  p.pick(new File([JSON.stringify(sample)], 'Склеп.dd2vtt'));
+  await tick();
+  assert.match(text(p.body.querySelector('[role="alert"]')), /В файле нет картинки/);
+  p.pick(new File([JSON.stringify({ ...sample, image: 'iVBORw0KGgo=' })], 'Склеп.dd2vtt'));
+  await tick();
+  assert.match(text(p.body), /Из файла: 10 × 10 клеток, \d+ стен, 1 дверь/);
+  click(p.button('Создать'));
+  await tick();
+  assert.equal(p.uploads[0].file.type, 'image/png');
+  const { title, map } = p.posts[0].body;
+  assert.equal(title, 'Склеп');
+  assert.equal(map.width, 15);
+  assert.equal(map.walls.filter((w) => w.door).length, 1);
+});
+
+test('a refusal stays on the form, and a second try does not send the picture again', async () => {
+  const answers = { new: [409, { error: 'Сцен уже 200.' }] };
+  const p = page({ answers });
+  await tick();
+  click(p.button('Новая сцена из картинки'));
+  type(p.body.querySelector('input[type="text"]'), 'Лес');
+  p.pick();
+  click(p.button('Создать'));
+  await tick();
+  assert.equal(text(p.body.querySelector('[role="alert"]')), 'Сцен уже 200.');
+  delete answers.new;
+  click(p.button('Создать'));
+  await tick();
+  assert.equal(p.uploads.length, 1);
+  assert.match(text(p.body), /Сцена «Лес» создана\./);
+  assert.deepEqual(p.posts.map((x) => x.at), ['new', 'new'], 'the table stays where it is');
+});
+
+test('a picture the server refuses says why', async () => {
+  const p = page({ upload: { ok: false, error: 'Это не картинка.' } });
+  await tick();
+  click(p.button('Новая сцена из картинки'));
+  type(p.body.querySelector('input[type="text"]'), 'Лес');
+  p.pick('notes.txt');
+  click(p.button('Создать'));
+  await tick();
+  assert.equal(text(p.body.querySelector('[role="alert"]')), 'Это не картинка.');
+  assert.deepEqual(p.posts, []);
+});
+
+test('without the restarting launcher a scene is made but not moved to', async () => {
+  const p = page({ canSwitch: false });
+  await tick();
+  click(p.button('Новая сцена из картинки'));
+  assert.equal(p.button('Создать и перейти') ?? null, null);
+  assert.ok(p.button('Создать'));
+});
+
+test('«Настроить карту» is there for the 2D scene on the table only, and the list comes back when it closes', async () => {
+  let closed;
+  const p = page({ editor: { open: (host, close) => { host.textContent = 'настройка'; closed = close; } } });
+  await tick();
+  click(p.button('Настроить карту'));
+  assert.equal(p.body.children[0].hidden, true);
+  assert.equal(text(p.body.children[1]), 'настройка');
+  closed();
+  assert.equal(p.body.children[0].hidden, false);
+  const other = page();
+  await tick();
+  assert.equal(other.button('Настроить карту') ?? null, null, 'a 3D page has no editor');
+});
+
+test('a scene is copied with what stands on it, removed and brought back from the full list', async () => {
+  const p = page({ removed: [{ id: 'les', title: 'Лес' }], scenes: [
+    { id: 'yard', title: 'Двор', shown: true, kind: '2d' }, { id: 'pier', title: 'Причал', shown: true, kind: '2d' },
+    { id: 'hall', title: 'Зал', shown: true, kind: '3d' }, { id: 'example-2d', title: 'Пример', shown: true, kind: '2d', kit: true }] });
+  await tick();
+  assert.equal(p.button('Копия'), undefined);
+  const all = p.body.querySelector('input[type="checkbox"]');
+  all.checked = true;
+  all.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  const rows = [...p.body.querySelectorAll('li')].map((li) => [text(li.querySelector('b')), ...[...li.querySelectorAll('button')].map(text)]);
+  assert.deepEqual(rows.map((r) => [r[0], r.includes('Копия'), r.includes('Удалить')]),
+    [['Двор', true, false], ['Причал', true, true], ['Зал', false, false], ['Пример', true, false], ['Лес', false, false]]);
+  click(p.button('Копия'));
+  assert.equal(p.body.querySelector('input[type="text"]').value, 'Двор — копия');
+  click(p.button('Скопировать'));
+  await tick();
+  const remove = p.button('Удалить');
+  click(remove);
+  click(remove);
+  await tick();
+  assert.match(text(p.body.querySelector('[role="status"]')), /«Причал» удалена/);
+  click(p.button('Вернуть'));
+  await tick();
+  assert.deepEqual(p.posts, [
+    { at: 'copy', body: { id: 'yard', title: 'Двор — копия', table: true } }, { at: 'remove', body: { id: 'pier' } }, { at: 'restore', body: { id: 'les' } },
+  ]);
+});
+
+test('the map of the scene that comes with the table is set up on a copy, and the table goes there', async () => {
+  let opened = 0;
+  const p = page({ editor: { open: () => opened++ }, scenes: [{ id: 'yard', title: 'Двор', shown: true, kind: '2d', kit: true }] });
+  await tick();
+  click(p.button('Настроить карту'));
+  assert.equal(opened, 0);
+  click(p.button('Скопировать и настроить'));
+  await tick();
+  assert.deepEqual(p.posts, [{ at: 'copy', body: { id: 'yard', title: 'Двор — копия', table: true } }, { at: 'switch', body: { to: 'taverna' } }]);
+});
+
+test('the first page of a scene just made is told so once', () => {
+  globalThis.sessionStorage.setItem('dnd3d-scene-fresh', 'taverna');
+  assert.equal(isFreshScene('taverna'), true);
+  assert.equal(isFreshScene('taverna'), false);
+});
+
+test('a copy gets a name the list does not have yet', async () => {
+  const { copyTitle } = await import('./scenes-tab.ts');
+  assert.equal(copyTitle('Двор', []), 'Двор — копия');
+  assert.equal(copyTitle('Двор', ['Двор — копия']), 'Двор — копия 2');
+  assert.equal(copyTitle('Двор — копия', ['Двор — копия', 'Двор — копия 2']), 'Двор — копия 3');
+});

@@ -1,0 +1,30 @@
+/* The chips of zones (zone-chips.ts), on both clients. A zone chip places and colours itself inline, because it moves every drawn
+   frame and its colour is the zone's; this sheet adds only the states inline styles cannot express. */
+.obj-chip { transition: filter 0.12s ease-out; }
+.obj-chip:hover { filter: brightness(1.18); }
+.obj-chip[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .obj-chip { transition: none; }
+}
+
+/* a lasting zone's chip opens its details with «Снять» (zone-chips.ts) */
+.obj-chip-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 170px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  transform: translateX(-50%);
+}
+.obj-chip-up .obj-chip-pop { top: auto; bottom: calc(100% + 4px); }
+.obj-chip-pop > div:first-child { font-weight: 600; }
+.obj-chip-buttons { display: flex; gap: 6px; margin-top: 4px; }
+.obj-chip-buttons .sh-chip { font: inherit; font-size: 12px; }

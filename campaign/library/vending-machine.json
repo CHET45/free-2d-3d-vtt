@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "id": "vending-machine",
+  "group": "Школа",
+  "name": "Торговый автомат",
+  "note": "Гудит и светится. Внутри банки и батончики.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.95, 1.85, 0.8],
+          "at": [0, 0.05, 0],
+          "color": "#b3262d",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.6, 1, 0.04],
+          "at": [-0.12, 0.7, 0.4],
+          "color": "#9fd3e6",
+          "mat": "glass"
+        },
+        {
+          "kind": "box",
+          "size": [0.2, 0.9, 0.03],
+          "at": [0.33, 0.75, 0.4],
+          "color": "#2b2b2f"
+        },
+        {
+          "kind": "box",
+          "size": [0.6, 0.18, 0.05],
+          "at": [-0.12, 0.3, 0.4],
+          "color": "#1b1b1d"
+        },
+        {
+          "kind": "box",
+          "size": [0.99, 0.05, 0.84],
+          "at": [0, 0, 0],
+          "color": "#1b1b1d"
+        }
+      ]
+    }
+  },
+  "hp": 30,
+  "tough": 5,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "veil",
+  "group": "Эффекты",
+  "name": "Завеса",
+  "note": "Полупрозрачный купол накрывает место, сквозь него всё видно смутно.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 6
+    },
+    "h": 6,
+    "look": {
+      "body": "dome",
+      "pattern": "veil",
+      "fill": 0.3,
+      "edge": 0.7,
+      "motion": "still"
+    },
+    "color": "#6a5acd"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

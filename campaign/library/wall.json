@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "wall",
+  "group": "Стены",
+  "name": "Стена",
+  "note": "Ровная оштукатуренная стена.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "prism",
+      "axis": "z",
+      "outline": [[-1.5,0],[1.5,0],[1.5,2.5],[-1.5,2.5]],
+      "h": 0.2,
+      "color": "#b8b0a0"
+    }
+  },
+  "hp": 50,
+  "tough": 10,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

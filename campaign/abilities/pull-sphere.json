@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": "pull-sphere",
+  "name": "Сфера притяжения",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "蒼", "color": "#2a6bff", "frame": "technique", "svg": "<g transform='rotate(0 32 32)'><path d='M52 32Q51 19 38 19' stroke='#a9c8ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M42 15l-4 4 5 3' stroke='#a9c8ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g><g transform='rotate(90 32 32)'><path d='M52 32Q51 19 38 19' stroke='#a9c8ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M42 15l-4 4 5 3' stroke='#a9c8ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g><g transform='rotate(180 32 32)'><path d='M52 32Q51 19 38 19' stroke='#a9c8ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M42 15l-4 4 5 3' stroke='#a9c8ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g><g transform='rotate(270 32 32)'><path d='M52 32Q51 19 38 19' stroke='#a9c8ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M42 15l-4 4 5 3' stroke='#a9c8ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g><circle cx='32' cy='32' r='10' fill='currentColor' stroke='#ffffff' stroke-width='1.5'/><circle cx='29' cy='29' r='3' fill='#ffffff' fill-opacity='.8'/>" },
+  "description": "В точке возникает сфера притяжения: всё в радиусе 15 футов тянет к ней.",
+  "source": "стартовый набор: висящая фигура, стягивание частиц и фигурок, схлопывание",
+  "gmNotes": "",
+  "cost": "2-й круг, действие",
+  "range": 60,
+  "target": { "kind": "point", "area": { "shape": "circle", "radius": 15 } },
+  "fx": {
+    "palette": { "core": "#bfe0ff" },
+    "blocks": [
+      { "type": "sound", "name": "hum", "pitch": -7, "dur": 2.2 },
+      { "type": "shape", "id": "orb", "on": "point.top", "dur": 2.4, "size": 3, "spin": 1, "in": 0.5, "out": 0.3, "vanish": "shrink", "color2": "$core" },
+      { "type": "particles", "at": 0.2, "on": "point.top", "dur": 2, "mode": "gather", "count": 160, "radius": "area", "life": 0.7, "stretch": 0.7, "sprite": "spark" },
+      { "type": "area", "dur": 2.4, "pattern": "ripples", "fill": 0.2, "spin": -0.5 },
+      { "type": "react", "at": 0.6, "from": "point", "dur": 1.6, "flash": 0, "shake": 0.1, "push": -4, "stagger": 0 },
+      { "type": "light", "on": "point.top", "dur": 2.4, "in": 0.5, "out": 0.4 },
+      { "type": "burst", "at": "orb.end-0.3", "on": "point.top", "dur": 0.4, "radius": 8, "implode": true, "sfx": "pop" }
+    ]
+  }
+}

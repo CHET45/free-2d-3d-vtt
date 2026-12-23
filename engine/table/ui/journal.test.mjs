@@ -1,0 +1,411 @@
+// The journal tab of the right dock (master plan D3; the approved mockup's #p-chat): the lines
+// of this viewer's journal as a chat, the message line with «Всем / Ведущему», the GM's switch of service lines, the
+// key L and the button «Журнал».
+
+import { FakeEvent, byText, click, dom, press, text, type } from './fake-html.mjs';
+import { card, gm, settle, sheet, snapshot, tableBench, token } from './bench.mjs';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { readFileSync } from 'node:fs';
+
+beforeEach(() => dom.reset());
+
+const page = (b) => b.hud.querySelector('.sh-page[data-tab="journal"]');
+const lines = (b) => page(b).querySelectorAll('.msg');
+const input = (b) => page(b).querySelector('.say input');
+const seg = (b) => page(b).querySelectorAll('.say .sh-seg button');
+
+function rollEv(over = {}) {
+  return {
+    id: 'r1', t0: Date.now(), until: Date.now() + 4000, by: 'Аня', role: 'player', formula: '1d20+5', label: 'Восприятие', vis: 'all', from: null, char: null,
+    parts: [{ kind: 'dice', sign: 1, sides: 20, faces: [13], kept: [true], keep: null, value: 13 }, { kind: 'const', sign: 1, value: 5 }], total: 18, ...over,
+  };
+}
+const say = (id, by, text, over = {}) => ({ id, at: Date.now(), kind: 'say', by, role: by ? 'player' : 'gm', to: 'all', text, ...over });
+
+/** A player Аня with her character Илья and Боря's Акира on the table; the journal tab open. */
+function playing(journal = []) {
+  localStorage.setItem('dnd3d-char:аня', 'ilya');
+  const b = tableBench();
+  const snap = snapshot({
+    chars: [sheet('ilya', 'Илья Дружинин', { look: { ...sheet('x', 'x').look, color: '#9fd0c0' } }), card('akira', 'Акира', { look: { ...card('x', 'x').look, color: '#9db7f0' } })],
+    tokens: [token('t1', 'ilya'), token('t2', 'akira')],
+  });
+  b.connect({ ...snap, journal });
+  b.app.ctx.ui.shell.dock.show('journal');
+  dom.flush();
+  return b;
+}
+
+function gmPage(journal = []) {
+  const b = tableBench({ role: 'gm', name: '' });
+  const snap = snapshot({
+    you: { role: 'gm', name: '' },
+    chars: [gm('ilya', 'Илья Дружинин', { kind: 'pc', owner: 'Аня', look: { ...gm('x', 'x').look, color: '#9fd0c0' } }), gm('akira', 'Акира', { kind: 'pc', owner: 'Боря', look: { ...gm('x', 'x').look, color: '#9db7f0' } })],
+    tokens: [token('t1', 'ilya'), token('t2', 'akira')],
+  });
+  b.connect({ ...snap, journal });
+  b.app.ctx.ui.shell.dock.show('journal');
+  dom.flush();
+  return b;
+}
+
+test('the tab «Журнал» stands third in the dock, its button with the key L between «Лист» and the console', () => {
+  const b = tableBench();
+  b.connect(snapshot({}));
+  const tabs = b.hud.querySelectorAll('.sh-tab').map((t) => text(t));
+  assert.deepEqual(tabs, ['Лист', 'Записи', 'Журнал']);
+  const btn = b.hud.querySelectorAll('button').find((x) => x.getAttribute('aria-label') === 'Журнал (L)');
+  assert.ok(btn, 'the panel button');
+  assert.equal(b.app.ctx.ui.shell.dock.visible('journal'), false);
+  assert.equal(b.app.key('KeyL'), true);
+  dom.flush();
+  assert.equal(b.app.ctx.ui.shell.dock.visible('journal'), true, 'L opens it');
+  b.app.key('KeyL');
+  assert.equal(b.app.ctx.ui.shell.dock.visible('journal'), false, 'and closes it');
+});
+
+test('a player: own lines on the right without the name, others on the left with the name and the author\'s colour', () => {
+  const b = playing([say('j-1', 'Боря', 'Иду к колодцу'), say('j-2', 'Аня', 'Я за тобой')]);
+  const [theirs, mine] = lines(b);
+  assert.equal(theirs.className.split(' ').includes('me'), false);
+  assert.equal(text(theirs.querySelector('.who')), 'Акира');
+  assert.match(theirs.getAttribute('style'), /--c:#9db7f0/);
+  assert.equal(mine.className.split(' ').includes('me'), true);
+  assert.equal(text(mine.querySelector('.who')), 'Илья Дружинин', 'the name stays in the markup; the stylesheet hides it on own lines');
+  assert.equal(text(mine.querySelector('.txt')), 'Я за тобой');
+  assert.equal(page(b).querySelector('.jr').dataset.role, 'player');
+});
+
+test('a roll line: the total large, the label and the breakdown with the visibility mark', () => {
+  const b = playing();
+  b.socket.fire('roll', rollEv({ vis: 'gm' }));
+  dom.flush();
+  const line = lines(b)[0];
+  assert.equal(text(line.querySelector('.rl .tot')), '18');
+  assert.equal(text(line.querySelector('.rl b')), 'Восприятие');
+  assert.equal(text(line.querySelector('.rl small')), 'd20 13 + 5 · только ведущему');
+  assert.equal(line.className.split(' ').includes('me'), true);
+});
+
+test('a critical attack stays highlighted in the journal after its impact banner has gone', () => {
+  const b = playing();
+  b.socket.fire('roll', rollEv({ from: { kind: 'attack', ref: 'claw' }, total: 25, label: 'Когти',
+    parts: [{ kind: 'dice', sign: 1, sides: 20, faces: [20], kept: [true], keep: null, value: 20 }] }));
+  dom.flush();
+  const line = lines(b)[0];
+  assert.equal(text(line.querySelector('.rl-critical .tot')), '25');
+  assert.match(text(line.querySelector('.jr-critical')), /Критическое попадание/);
+});
+
+test('a roll for a character carries its name and colour; a GM roll for an NPC the player may not know reads «Ведущий»', () => {
+  const b = playing();
+  b.socket.fire('roll', rollEv({ id: 'r2', by: 'Боря', char: { id: 'akira', name: 'Акира' } }));
+  b.socket.fire('roll', rollEv({ id: 'r3', by: '', role: 'gm', char: { id: 'kasl', name: 'Карл' } }));
+  b.socket.fire('roll', rollEv({ id: 'r4', by: '', role: 'gm', char: null }));
+  dom.flush();
+  const [akira, kasl, hidden] = lines(b);
+  assert.equal(text(akira.querySelector('.who')), 'Акира');
+  assert.match(akira.getAttribute('style'), /#9db7f0/);
+  assert.equal(text(kasl.querySelector('.who')), 'Карл');
+  assert.equal(text(hidden.querySelector('.who')), 'Ведущий');
+});
+
+test('a round is a centred service line; a cast names the caster, the ability and the targets', () => {
+  const b = playing([
+    { id: 'j-r', at: 1, kind: 'round', phase: 'round', round: 1 },
+    { id: 'c-1', at: 2, kind: 'cast', cast: { id: 'c1', by: 'Боря', ability: 'Рывок с ударом', icon: { glyph: '拳', color: '#e04040' }, caster: { token: 't2', name: 'Акира' }, targets: [{ token: 't3', name: 'Мирра Тест' }] } },
+  ]);
+  const [round, cast] = lines(b);
+  assert.equal(round.className, 'msg sys');
+  assert.equal(text(round), 'Раунд 1');
+  assert.equal(text(cast.querySelector('.who')), 'Акира');
+  assert.equal(text(cast.querySelector('.txt')), '拳 Рывок с ударом → Мирра Тест');
+});
+
+test('Enter sends the message to everyone; «Ведущему» sends it to the GM; the line clears when the server takes it', async () => {
+  const b = playing();
+  b.socket.answer('say', (req) => {
+    b.socket.fire('journal', say(`j-${req.text}`, 'Аня', req.text, { to: req.to }));
+    return { ok: true, id: `j-${req.text}` };
+  });
+  type(input(b), '  привет  ');
+  press(input(b), 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('say'), [{ text: 'привет', to: 'all' }]);
+  assert.equal(input(b).value, '');
+  assert.equal(text(lines(b)[0].querySelector('.txt')), 'привет');
+
+  assert.deepEqual(seg(b).map((x) => text(x)), ['Всем', 'Ведущему']);
+  click(seg(b)[1]);
+  dom.flush();
+  assert.equal(seg(b)[1].getAttribute('aria-pressed'), 'true');
+  type(input(b), 'тайна');
+  press(input(b), 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('say')[1], { text: 'тайна', to: 'gm' });
+  assert.equal(text(lines(b)[1].querySelector('small')), 'только ведущему');
+  // an empty line sends nothing
+  press(input(b), 'Enter');
+  await settle();
+  assert.equal(b.socket.requests('say').length, 2);
+});
+
+test('a refused message keeps its text and says why', async () => {
+  const b = playing();
+  b.socket.answer('say', () => ({ ok: false, code: 'rate' }));
+  type(input(b), 'раз');
+  press(input(b), 'Enter');
+  await settle();
+  assert.equal(input(b).value, 'раз');
+  assert.deepEqual(b.toasts, ['Не отправлено: слишком часто — попробуйте через секунду']);
+});
+
+test('lines that came before stay the same nodes when a new line comes: a selection in them survives', () => {
+  const b = playing([say('j-1', 'Боря', 'первая'), say('j-2', 'Боря', 'вторая')]);
+  const before = lines(b);
+  const textNode = before[0].querySelector('.txt').firstChild;
+  b.socket.fire('journal', say('j-3', 'Боря', 'третья'));
+  b.socket.fire('roll', rollEv({ id: 'r2' }));
+  b.delta({ chars: [] });
+  dom.flush();
+  const after = lines(b);
+  assert.equal(after.length, 4);
+  assert.equal(after[0], before[0]);
+  assert.equal(after[1], before[1]);
+  assert.equal(after[0].querySelector('.txt').firstChild, textNode, 'not even the text node is replaced');
+});
+
+/** The reader scrolls the list: the place and the event, as a browser gives them. */
+function scrollTo(box, top) {
+  box.scrollTop = top;
+  box.dispatchEvent(new FakeEvent('scroll'));
+}
+
+test('the list follows the newest line while it is read at the bottom, and stays put while the reader scrolled up', () => {
+  const b = playing([say('j-1', 'Боря', 'а')]);
+  const box = page(b).querySelector('.msgs');
+  Object.assign(box, { scrollHeight: 1000, clientHeight: 300 });
+  scrollTo(box, 700);
+  b.socket.fire('journal', say('j-2', 'Боря', 'б'));
+  box.scrollHeight = 1100;
+  dom.flush();
+  assert.equal(box.scrollTop, 1100, 'at the bottom: follows');
+  scrollTo(box, 200);
+  b.socket.fire('journal', say('j-3', 'Боря', 'в'));
+  box.scrollHeight = 1200;
+  dom.flush();
+  assert.equal(box.scrollTop, 200, 'scrolled up: stays');
+});
+
+test('shown again, the tab keeps where it was read; read at the bottom, it shows what came while it was hidden', () => {
+  const b = playing([say('j-1', 'Боря', 'а')]);
+  const dock = b.app.ctx.ui.shell.dock;
+  const box = page(b).querySelector('.msgs');
+  Object.assign(box, { scrollHeight: 1000, clientHeight: 300 });
+  scrollTo(box, 250);
+  dock.show('sheet');
+  dom.flush();
+  // hidden, the browser reports nothing about the list
+  Object.assign(box, { scrollTop: 0, scrollHeight: 0, clientHeight: 0 });
+  dock.show('journal');
+  Object.assign(box, { scrollHeight: 1000, clientHeight: 300 });
+  dom.flush();
+  assert.equal(box.scrollTop, 250, 'the place it was read at');
+
+  scrollTo(box, 700);
+  dock.show('sheet');
+  dom.flush();
+  b.socket.fire('journal', say('j-2', 'Боря', 'б'));
+  dom.flush();
+  Object.assign(box, { scrollTop: 0, scrollHeight: 0, clientHeight: 0 });
+  dock.show('journal');
+  Object.assign(box, { scrollHeight: 1100, clientHeight: 300 });
+  dom.flush();
+  assert.equal(box.scrollTop, 1100, 'the new line is in view');
+});
+
+test('a plain move, or a change of a figurine that names nobody new, draws nothing; a renamed character redraws its lines', () => {
+  const b = playing([say('j-1', 'Боря', 'а')]);
+  let paints = 0;
+  const entries = b.table.journal.entries;
+  b.table.journal.entries = () => {
+    paints++;
+    return entries();
+  };
+  b.socket.fire('token:move', { id: 't2', p: [3, 0, 3], ry: 1 });
+  b.store.moveToken('t1', [1, 0, 1], 0);
+  b.delta({ tokens: [token('t2', 'akira', { rev: 2, p: [3, 0, 3], ry: 1, label: 'Ловкач' })] });
+  dom.flush();
+  assert.equal(paints, 0);
+  b.delta({ chars: [card('akira', 'Акира Сильный', { rev: 2, look: { ...card('x', 'x').look, color: '#9db7f0' } })] });
+  dom.flush();
+  assert.equal(paints, 1);
+  assert.equal(text(lines(b)[0].querySelector('.who')), 'Акира Сильный');
+});
+
+test('Escape in the message field leaves it with the draft kept; the next Escape closes the tab', () => {
+  const b = playing();
+  type(input(b), 'черновик');
+  const field = input(b);
+  const esc = new FakeEvent('keydown', { bubbles: true, key: 'Escape', code: 'Escape' });
+  field.dispatchEvent(esc);
+  assert.equal(esc.stopped, true, 'the tool mode and the dock do not see this Escape');
+  assert.notEqual(document.activeElement, field);
+  assert.equal(field.value, 'черновик');
+  assert.equal(b.app.key('Escape'), true);
+  assert.equal(b.app.ctx.ui.shell.dock.visible('journal'), false);
+});
+
+test('a draft survives new lines and every redraw', () => {
+  const b = playing();
+  type(input(b), 'пишу…');
+  b.socket.fire('journal', say('j-1', 'Боря', 'а'));
+  b.socket.fire('roll', rollEv({ id: 'r9', by: 'Боря' }));
+  dom.flush();
+  click(seg(b)[1]);
+  dom.flush();
+  assert.equal(input(b).value, 'пишу…');
+});
+
+test('a second Enter while the message is on its way sends nothing; a draft typed meanwhile stays', async () => {
+  const b = playing();
+  type(input(b), 'раз');
+  press(input(b), 'Enter');
+  press(input(b), 'Enter');
+  await settle();
+  assert.equal(b.socket.requests('say').length, 1);
+  const out = b.socket.waiting.find((w) => w.event === 'say');
+  type(input(b), 'два');
+  out.done(null, { ok: true, id: 'j-1' });
+  await settle();
+  assert.equal(input(b).value, 'два');
+});
+
+test('a message the server did not answer may still have arrived: the toast says so and the text stays', async () => {
+  const b = playing();
+  b.socket.answer('say', () => ({ ok: false, code: 'timeout' }));
+  type(input(b), 'раз');
+  press(input(b), 'Enter');
+  await settle();
+  assert.equal(input(b).value, 'раз');
+  assert.deepEqual(b.toasts, ['Сервер не ответил: сообщение могло дойти — проверьте журнал, прежде чем отправить снова']);
+});
+
+test('the tab draws every line the server sent this page, whatever it is: the page filters nothing', () => {
+  const b = playing([
+    say('j-1', 'Боря', 'только мастеру', { to: 'gm' }),
+    { id: 'r-x', at: 2, kind: 'roll', roll: rollEv({ id: 'x', by: '', role: 'gm', vis: 'gm', label: 'Тайный' }) },
+    { id: 'j-s', at: 3, kind: 'service', what: 'move', text: 'служебная' },
+  ]);
+  assert.equal(lines(b).length, 3);
+  assert.equal(text(lines(b)[1].querySelector('.rl b')), 'Тайный');
+});
+
+test('the message line names its choice for a screen reader; the chip of the GM says its state in its words alone', () => {
+  const b = playing();
+  const group = page(b).querySelector('.say .sh-seg');
+  assert.equal(group.getAttribute('role'), 'group');
+  assert.equal(group.getAttribute('aria-label'), 'Кому');
+  const g = gmPage();
+  assert.equal(byText(page(g), 'button', 'служебное').getAttribute('aria-pressed'), null);
+});
+
+test('the GM: his own lines on the right, every author tinted with his colour; no «Ведущему» in his line', async () => {
+  const b = gmPage([say('j-1', 'Боря', 'Иду'), say('j-2', '', 'Мирра отлетает к колодцу.')]);
+  assert.equal(page(b).querySelector('.jr').dataset.role, 'gm');
+  const [theirs, mine] = lines(b);
+  assert.equal(text(theirs.querySelector('.who')), 'Акира');
+  assert.match(theirs.getAttribute('style'), /--c:#9db7f0/);
+  assert.equal(mine.className.split(' ').includes('gmm'), true);
+  assert.match(mine.getAttribute('style'), /--c:#e0654f/);
+  assert.deepEqual(seg(b).map((x) => text(x)), ['Всем']);
+});
+
+test('the GM sees which NPC rolled: his own roll for a character keeps its name; his free rolls and messages do not', () => {
+  const b = gmPage([say('j-1', '', 'Тишина.')]);
+  b.socket.fire('roll', rollEv({ id: 'r5', by: '', role: 'gm', char: { id: 'kasl', name: 'Карл' } }));
+  b.socket.fire('roll', rollEv({ id: 'r6', by: '', role: 'gm', char: null }));
+  dom.flush();
+  const [message, npc, free] = lines(b);
+  const cls = (el) => el.className.split(' ');
+  assert.equal(cls(npc).includes('gmm'), true, 'still his own line, on the right');
+  assert.equal(cls(npc).includes('named'), true);
+  assert.equal(text(npc.querySelector('.who')), 'Карл');
+  assert.equal(cls(free).includes('named'), false);
+  assert.equal(cls(message).includes('named'), false);
+  // the stylesheet shows the name on such a line, and keeps hiding it on his other own lines
+  const css = readFileSync(new URL('./journal.css', import.meta.url), 'utf8');
+  assert.match(css, /\.jr\[data-role=gm\] \.msg\.gmm\.named \.who\s*\{[^}]*display:\s*block/);
+  assert.match(css, /\.jr\[data-role=gm\] \.msg\.gmm \.who\s*\{[^}]*display:\s*none/);
+});
+
+test('the GM\'s button shows the service lines through the server and hides them again', async () => {
+  const b = gmPage();
+  b.socket.answer('journal:service', (req) => {
+    b.socket.fire('journal:history', req.on ? [{ id: 'j-s', at: 1, kind: 'service', what: 'move', text: 'Акира переместился' }] : []);
+    return { ok: true };
+  });
+  const btn = () => byText(page(b), 'button', 'служебное');
+  assert.equal(text(btn()), 'показать служебное: метки, линейки, перемещения, хиты');
+  click(btn());
+  await settle();
+  assert.deepEqual(b.socket.requests('journal:service'), [{ on: true }]);
+  assert.equal(lines(b)[0].className, 'msg svc');
+  assert.equal(text(lines(b)[0]), 'Акира переместился');
+  assert.equal(text(btn()), 'скрыть служебное');
+  click(btn());
+  await settle();
+  assert.deepEqual(b.socket.requests('journal:service')[1], { on: false });
+  assert.equal(page(b).querySelectorAll('.msg.svc').length, 0);
+});
+
+test('a player has no service button; a watcher reads the journal without a message line', () => {
+  const b = playing();
+  assert.equal(byText(page(b), 'button', 'служебное'), null);
+  const w = tableBench({ role: 'player', name: '' });
+  w.connect({ ...snapshot({ you: { role: 'spectator', name: '' } }), journal: [say('j-1', 'Боря', 'привет')] });
+  w.app.ctx.ui.shell.dock.show('journal');
+  dom.flush();
+  assert.equal(text(page(w).querySelector('.msg .who')), 'Боря');
+  assert.equal(text(page(w).querySelector('.msg .txt')), 'привет');
+  assert.equal(page(w).querySelector('.say'), null);
+});
+
+test('an empty journal says what will come there', () => {
+  const b = playing();
+  assert.equal(text(page(b).querySelector('.msgs')), 'Здесь появятся броски, приёмы и сообщения');
+});
+
+test('a player who renames, with no figurine to flip, sees his old lines as someone else\'s', async () => {
+  const b = tableBench();
+  const old = say('j-1', 'Аня', 'старое');
+  b.connect({ ...snapshot({}), journal: [old] });
+  b.app.ctx.ui.shell.dock.show('journal');
+  dom.flush();
+  assert.equal(lines(b)[0].className, 'msg me');
+  b.socket.answer('rename', () => {
+    b.socket.fire('journal:history', [old]);
+    return { ok: true, name: 'Боря', carried: 0 };
+  });
+  await b.store.rename('Боря', false);
+  await settle();
+  assert.equal(lines(b)[0].className, 'msg');
+  assert.equal(text(lines(b)[0].querySelector('.who')), 'Аня');
+});
+
+test('a watcher who becomes a player by his name sees the lines of that name as his own, and gets the message line', async () => {
+  const b = tableBench({ role: 'player', name: '' });
+  const old = say('j-1', 'Вика', 'было');
+  b.connect({ ...snapshot({ you: { role: 'spectator', name: '' } }), journal: [old] });
+  b.app.ctx.ui.shell.dock.show('journal');
+  dom.flush();
+  assert.equal(lines(b)[0].className, 'msg');
+  assert.equal(page(b).querySelector('.say'), null);
+  b.socket.answer('rename', () => ({ ok: true, name: 'Вика', carried: 0 }));
+  await b.store.rename('Вика', false);
+  b.socket.fire('journal:history', [old]);
+  await settle();
+  assert.equal(lines(b)[0].className, 'msg me');
+  assert.ok(page(b).querySelector('.say'));
+});

@@ -1,0 +1,5 @@
+/* The strip of the GM's tool «Туман» over the panel (2D). */
+.fog2d-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fog2d-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; max-width: 640px; white-space: normal; }
+.fog2d-yes { border-color: #b0623f; }
+.fog2d-problem { color: #ffb84d; }

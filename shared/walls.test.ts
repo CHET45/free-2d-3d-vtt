@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { playersMap, readMap2d } from './map2d.ts';
+import type { MapWall } from './map2d.ts';
+import type { Vec2 } from './model.ts';
+import { beside, bitOf, blocking, clearWay, freeStep, holding, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesBody, uncovered } from './walls.ts';
+
+/** A map of 20 × 10 m cut in two at x = 10, with a door from z = 4 to 6. */
+const HALVES: MapWall[] = [{ a: [10, 0], b: [10, 4] }, { a: [10, 4], b: [10, 6], door: 'mid' }, { a: [10, 6], b: [10, 10] }];
+const SHUT = blocking(HALVES, new Set());
+const OPEN = blocking(HALVES, new Set(['mid']));
+
+const size = (area: readonly Vec2[]): number => Math.abs(area.reduce((n, [x, z], i) => {
+  const [x2, z2] = area[(i + 1) % area.length];
+  return n + (x * z2 - x2 * z) / 2;
+}, 0));
+
+test('a closed door stops sight, an open one does not, and a wall is no window', () => {
+  assert.equal(SHUT.length, 3);
+  assert.equal(OPEN.length, 2);
+  assert.equal(clearWay(SHUT, 5, 5, 15, 5), false);
+  assert.equal(clearWay(OPEN, 5, 5, 15, 5), true);
+  assert.equal(clearWay(OPEN, 5, 5, 15, 1), false);
+  assert.equal(clearWay(SHUT, 5, 5, 9, 1), true);
+  // no way slips between two walls that meet
+  assert.equal(clearWay(SHUT, 5, 4, 15, 4), false);
+});
+
+test('the seen area is the room, and through the open door a wedge of the next one', () => {
+  const room = seenArea(SHUT, [5, 5], 20, 10);
+  assert.ok(Math.abs(size(room) - 100) < 0.05, `${size(room)}`);
+  assert.ok(room.every(([x]) => x <= 10.001));
+  const wedge = seenArea(OPEN, [5, 5], 20, 10);
+  // from 2 m wide at the door to 6 m at the far edge
+  assert.ok(Math.abs(size(wedge) - 140) < 0.1, `${size(wedge)}`);
+  assert.ok(Math.abs(size(seenArea([], [5, 5], 20, 10)) - 200) < 0.01);
+  assert.equal(seenArea([], [5, 5], 20, 10).length, 4, 'nothing but the corners');
+});
+
+test('a figurine is seen by its side too, but not by a side the wall itself cuts off', () => {
+  const corner = blocking([{ a: [5, 5], b: [5, 0] }], new Set());
+  // its middle is behind the end of the wall, its lower side is not
+  assert.equal(clearWay(corner, 0, 5.05, 8, 4.9), false);
+  assert.equal(seesBody(corner, [0, 5.05], 8, 4.9), true);
+  // it stands right behind a thin wall: the spot of its body on this side of the wall does not count
+  assert.equal(seesBody(SHUT, [5, 5], 10.2, 5), false);
+  // an eye on a wall looks to both sides
+  assert.equal(seesBody(SHUT, [10, 5], 15, 5) && seesBody(SHUT, [10, 5], 5, 5), true);
+});
+
+test('what was seen is kept by cells, and goes with the picture or keeps its metres', () => {
+  const g = seenGrid(20, 10);
+  assert.deepEqual(g, { cols: 80, rows: 40 });
+  assert.deepEqual(seenGrid(400, 100), { cols: 256, rows: 64 });
+  const bits = new Uint8Array(seenBytes(g));
+  assert.equal(markSeen(bits, g, 20, 10, [[0, 0], [10, 0], [10, 10], [0, 10]]), true);
+  assert.equal(markSeen(bits, g, 20, 10, [[1, 1], [5, 1], [5, 5], [1, 5]]), false, 'nothing new');
+  const at = (b: Uint8Array, gg: typeof g, x: number, z: number): boolean => bitOf(b, z * gg.cols + x);
+  assert.equal(at(bits, g, 39, 20), true);
+  assert.equal(at(bits, g, 40, 20), false);
+  // twice as large: with the picture the left half stays the left half, by metres it is the left quarter
+  const big = seenGrid(40, 20);
+  const withPicture = refitSeen(bits, g, big, 1, 1);
+  assert.equal(at(withPicture, big, 79, 40), true);
+  assert.equal(at(withPicture, big, 80, 40), false);
+  const byMetres = refitSeen(bits, g, big, 2, 2);
+  assert.equal(at(byMetres, big, 39, 20), true);
+  assert.equal(at(byMetres, big, 41, 20), false);
+  assert.equal(at(byMetres, big, 10, 50), false);
+});
+
+test('a door asked of itself is looked past, and the walls beside a body are those that may part it', () => {
+  assert.equal(clearWay(SHUT, 5, 5, 15, 5, 'mid'), true);
+  assert.equal(clearWay(SHUT, 5, 5, 15, 1, 'mid'), false);
+  assert.deepEqual([beside(SHUT, 9.8, 2).length, beside(SHUT, 5, 5).length], [1, 0]);
+});
+
+test('a figurine goes straight where no wall stands, never onto one, and off one it was put on', () => {
+  const bars = holding([...HALVES, { a: [0, 8], b: [10, 8], low: true }], new Set());
+  assert.equal(freeStep(bars, [5, 5], [9, 5]), true);
+  assert.equal(freeStep(bars, [5, 5], [5, 9]), false);
+  assert.equal(freeStep(bars, [5, 5], [5, 8]), false);
+  assert.equal(freeStep(bars, [5, 8], [5, 9]), true);
+  assert.equal(freeStep(bars, [5, 5], [15, 5]), false);
+  assert.equal(freeStep(holding(HALVES, new Set(['mid'])), [5, 5], [15, 5]), true);
+  assert.deepEqual(blocking([{ a: [0, 8], b: [10, 8], low: true }], new Set()), []);
+});
+
+test('walls glued along one line leave no gap: a wall a little to the side stays whole', () => {
+  const old: MapWall[] = [{ a: [0, 5], b: [10, 5] }];
+  assert.deepEqual(uncovered(old, [5, 5], [15, 5]), [{ a: [10, 5], b: [15, 5] }]);
+  assert.deepEqual(uncovered(old, [5, 5.015], [15, 5.015]), [{ a: [5, 5.015], b: [15, 5.015] }]);
+  // asked to look farther aside, as for a door: it begins at the very end of the other
+  assert.deepEqual(uncovered(old, [5, 5.015], [15, 5.015], 0.02), [{ a: [10, 5], b: [15, 5.015] }]);
+  for (const near of [undefined, 0.02]) {
+    const segs = blocking([...old, ...uncovered(old, [5, 5.015], [15, 5.015], near)], new Set());
+    assert.equal(freeStep(segs, [10.6, 4.95], [9.4, 5.07]), false);
+  }
+});
+
+test('six hundred walls are looked past in good time', () => {
+  const many: MapWall[] = [];
+  for (let i = 0; i < 600; i++) many.push({ a: [(i % 30) * 3 + 1, Math.floor(i / 30) * 4 + 1], b: [(i % 30) * 3 + 2.5, Math.floor(i / 30) * 4 + 2] });
+  const segs = blocking(many, new Set());
+  const t0 = performance.now();
+  const area = seenArea(segs, [45, 40], 90, 80);
+  assert.ok(area.length > 100);
+  assert.ok(performance.now() - t0 < 400, 'one look');
+});
+
+test('map.json reads its walls, says what is wrong with one, and gives players none', () => {
+  const raw = { v: 1, image: 'a.webp', width: 20, places: [] };
+  const plain = readMap2d(raw);
+  assert.ok(plain.ok && !('walls' in plain.value), 'a map without walls is as it was');
+  const read = readMap2d({ ...raw, walls: [...HALVES, { a: [0, 0], b: [1, 0], gm: true }] });
+  assert.ok(read.ok);
+  assert.deepEqual(read.value.walls, [...HALVES, { a: [0, 0], b: [1, 0] }], 'only a door is the GM\'s to open');
+  const more = readMap2d({ ...raw, walls: [{ a: [0, 0], b: [1, 0], low: true }], pass: true, entry: [3, 4] });
+  assert.ok(more.ok);
+  assert.deepEqual([more.value.walls, more.value.pass, more.value.entry], [[{ a: [0, 0], b: [1, 0], low: true }], true, [3, 4]]);
+  for (const m of [read.value, more.value]) assert.deepEqual(playersMap(m), plain.ok && plain.value);
+  for (const [bad, path] of [[{ entry: [1] }, '/entry'], [{ entry: [-1, 2] }, '/entry'], [{ pass: 1 }, '/pass']] as const) {
+    const r = readMap2d({ ...raw, ...bad });
+    assert.equal(r.ok ? null : r.issues[0].path, path);
+  }
+  for (const [walls, at] of [
+    ['x', '/walls'], [[{ a: [0, 0] }], '/walls/0'], [[{ a: [0, 0], b: [0, 0.01] }], '/walls/0'], [[{ a: [0, 0], b: [0, -1] }], '/walls/0'],
+    [[{ a: [0, 0], b: [0, 1], door: 'A b' }], '/walls/0/door'], [[HALVES[1], HALVES[1]], '/walls/1/door'], [[{ ...HALVES[1], low: true }], '/walls/0/low'],
+  ] as const) {
+    const r = readMap2d({ ...raw, walls });
+    assert.equal(r.ok ? null : r.issues[0].path, at);
+  }
+});

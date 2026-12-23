@@ -1,0 +1,194 @@
+// The entry point of the objects of the scene on a page: the object layer, the zones, the wrecks, the card and the
+// blocking, wired to the table.
+
+import './objects.css';
+import * as THREE from 'three';
+import { LIMITS } from '../../../shared/limits.ts';
+import type { ObjectInit } from '../../../shared/protocol.ts';
+import type { AppContext } from '../../app.ts';
+import type { Table3D as Table } from '../stage3d.ts';
+import { tokenLayer } from '../tokens/attach.ts';
+import { createBlocking } from './blocking.ts';
+import { mountObjectCard } from './card.ts';
+import { setHandPicker } from './hand.ts';
+import { playerTraitCards } from './traits/index.ts';
+import { attachPackObjects, handPicked } from './traits/jjk/index.ts';
+import { createObjectLayer, extraOf } from './layer.ts';
+import type { ObjectLayerCore } from './layer.ts';
+import type { ObjectsLayer, ObjectsOptions } from './types.ts';
+import { createWreckLayer } from './wreck.ts';
+import { createZoneLayer } from './zones.ts';
+
+/** Under the figurines (100), over the places (0). */
+const INPUT_ORDER = 90;
+/** After closing the sheet (20), before dropping the figurine selection (10). */
+const ESCAPE_ORDER = 15;
+/** Spacing of the boxes `stress` places, metres. */
+const STRESS_STEP = 0.8;
+
+const layers = new WeakMap<AppContext, ObjectsLayer>();
+
+/** The layer of this app, or null before attachObjects. */
+export function objectsLayer(ctx: AppContext): ObjectsLayer | null {
+  return layers.get(ctx) ?? null;
+}
+
+interface ObjectsDebug {
+  layer: ObjectsLayer;
+  /** The table of this page: its store sends object operations and figurine moves as the page's own controls do. */
+  table: Table;
+  /** The JJK pack's members (traits/jjk/index.ts `debug`), spread in. */
+  [pack: string]: unknown;
+  /** Where the token layer draws a figurine's feet now; null when it draws none. */
+  feet(id: string): [number, number, number] | null;
+  stress(n: number): Promise<number>;
+  stats(): ReturnType<ObjectLayerCore['stats']>;
+}
+
+/** `window.__objects` with `?debug`: `stress` places boxes through the store (the game master's page only). */
+function installDebug(table: Table, core: ObjectLayerCore, pack: Record<string, unknown>): () => void {
+  const w = window as unknown as { __objects?: ObjectsDebug };
+  const debug: ObjectsDebug = {
+    layer: core,
+    table,
+    ...pack,
+    feet(id) {
+      const h = tokenLayer(table.ctx)?.manager.handle(id);
+      if (!h) return null;
+      const f = h.feet(new THREE.Vector3(), false);
+      return [f.x, f.y, f.z];
+    },
+    async stress(n) {
+      if (table.role !== 'gm') return 0;
+      const at = table.ctx.spawnPoint();
+      const side = Math.max(1, Math.ceil(Math.sqrt(n)));
+      const items: ObjectInit[] = Array.from({ length: Math.max(0, Math.floor(n)) }, (_, i) => ({
+        body: { kind: 'shape', shape: { kind: 'parts', parts: [{ kind: 'box', size: [0.5, 0.5, 0.5], at: [0, 0, 0], color: '#8a6d4b' }] } },
+        name: `box ${i + 1}`,
+        p: [at.x + ((i % side) - side / 2) * STRESS_STEP, at.y, at.z + (Math.floor(i / side) - side / 2) * STRESS_STEP],
+      }));
+      let placed = 0;
+      for (let i = 0; i < items.length; i += LIMITS.objectsPerAdd) {
+        const res = await table.store.objectSet({ kind: 'add', items: items.slice(i, i + LIMITS.objectsPerAdd) });
+        if (!res.ok) break;
+        placed += res.ids.length;
+      }
+      return placed;
+    },
+    stats: () => core.stats(),
+  };
+  w.__objects = debug;
+  return () => {
+    if (w.__objects === debug) delete w.__objects;
+  };
+}
+
+/** Called once per page inside AppOptions.extend, after attachTokens and, when the page has abilities, after attachAbilities and attachTurns. */
+export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLayer {
+  const { ctx, store } = table;
+  if (layers.has(ctx)) throw new Error('The object layer of this page is attached already');
+  const core = createObjectLayer(table, o);
+  const zones = createZoneLayer(table, { ...(o.pattern ? { pattern: o.pattern } : {}), select: (id) => core.select(id), pose: (id) => core.poseOf(id) });
+  const wreck = createWreckLayer(table, o);
+  core.parts.wreck = wreck;
+  const pack = attachPackObjects(table, core);
+  const card = mountObjectCard(table, core, playerTraitCards(pack.cards), {
+    extra: () => extraOf(core),
+    piece: (id) => {
+      const def = ctx.pieces.get(id)?.def;
+      return def ? { name: def.name, note: def.note } : undefined;
+    },
+  });
+  core.parts.card = card;
+  const blocking = createBlocking(table, core);
+  let live = true;
+
+  const syncAll = () => {
+    core.sync();
+    zones.sync();
+    wreck.sync();
+  };
+
+  /** Whether the last tick moved an object or a wreck (a shadow caster), as against only a zone. */
+  let casters = false;
+  const offs: Array<() => void> = [
+    // A shared prop in a figure's hand must be clickable before that figure's larger selection volume (100).
+    ctx.input.layer({
+      click(p) {
+        const hit = core.pick(p.x, p.y);
+        const v = hit === null ? undefined : store.object(hit.id);
+        if (hit === null || v === undefined || v.view === 'absent' || !handPicked(v)) return false;
+        core.select(hit.id);
+        return true;
+      },
+      hover(p) {
+        const hit = core.pick(p.x, p.y);
+        const v = hit === null ? undefined : store.object(hit.id);
+        return v !== undefined && v.view !== 'absent' && handPicked(v) ? core.input.hover?.(p) ?? null : null;
+      },
+    }, 110),
+    ctx.input.layer(core.input, INPUT_ORDER),
+    ctx.input.bindKey('Escape', () => core.escape(), ESCAPE_ORDER),
+    ctx.addFrame({
+      tick(dt, time) {
+        const a = core.tick(dt);
+        const b = zones.tick(dt, time);
+        const c = wreck.tick(dt, time);
+        casters = a || c;
+        return a || b || c;
+      },
+      place: (w, h) => zones.place(w, h),
+      // zones cast nothing: a spinning or drifting zone draws over the cached shadow map; objects and wrecks move casters
+      shadows: () => casters,
+    }),
+    store.on(['objects', 'env'], syncAll),
+    store.on('selection', () => core.tokenSelected()),
+    // what a figurine carries follows it as it is drawn: a drag, a glide, a move from elsewhere
+    store.on(['moves', 'tokens'], (c) => core.tokensMoved(c.ids)),
+  ];
+
+  // the app keeps its switch listeners for its whole life
+  ctx.onToggle((id) => {
+    if (!live) return;
+    if (id.startsWith('level:')) core.refreshVisibility();
+    else if (id === 'quality') core.refreshQuality();
+  });
+
+  const dispose = core.dispose;
+  core.dispose = () => {
+    if (!live) return;
+    live = false;
+    for (const off of offs.splice(0).reverse()) off();
+    layers.delete(ctx);
+    blocking.dispose();
+    card.dispose();
+    pack.dispose();
+    wreck.dispose();
+    zones.dispose();
+    dispose();
+  };
+  layers.set(ctx, core);
+  // a rig's act that aims at an object aims at the middle of it as drawn now
+  const tokens = tokenLayer(ctx);
+  tokens?.setObjectPoint?.((id) => {
+    const box = core.boxOf(id);
+    if (!box || box.isEmpty()) return null;
+    const c = box.getCenter(new THREE.Vector3());
+    return [c.x, c.y, c.z];
+  });
+  offs.push(() => tokens?.setObjectPoint?.(null));
+  // the player's hand (hand.ts): a figurine under the point, else the floor, put down by the scene's landing rule
+  setHandPicker(table, {
+    token: (x, y) => tokenLayer(ctx)?.manager.pick(x, y) ?? null,
+    ground: (x, y) => {
+      const g = ctx.pickGround(x, y);
+      return g ? [g.x, g.y, g.z] : null;
+    },
+    landing: (id, raw) => ctx.def?.objectLanding?.(id, raw) ?? raw,
+  });
+  offs.push(() => setHandPicker(table, null));
+
+  if (new URLSearchParams(location.search).has('debug')) offs.push(installDebug(table, core, pack.debug));
+  syncAll();
+  return core;
+}

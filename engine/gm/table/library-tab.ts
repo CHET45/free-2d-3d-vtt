@@ -1,0 +1,220 @@
+// «Поставить из персонажей», the lower part of the GM's section «Фигурки» (it was the section «Персонажи»): every
+// character of the campaign, with create, sheet, place, give to a player and delete.
+
+import { html, nothing } from 'lit-html';
+import { repeat } from 'lit-html/directives/repeat.js';
+import { sameName } from '../../../shared/ids.ts';
+import { LIMITS } from '../../../shared/limits.ts';
+import type { Id } from '../../../shared/model.ts';
+import type { RosterEntry } from '../../../shared/protocol.ts';
+import type { CharView } from '../../../shared/view.ts';
+import { parseText } from '../../table/state/parse.ts';
+import type { Table } from '../../table/table.ts';
+import { errorText } from '../../table/ui/errors.ts';
+import { avatar, twoStep } from '../../table/ui/parts.ts';
+import { mountView } from '../../table/ui/view.ts';
+import type { Tpl, View } from '../../table/ui/view.ts';
+import type { GmTab } from '../console.ts';
+import { groupTitle, placeHidden, placeTokens } from './place.ts';
+import type { PlaceRequest } from './place.ts';
+
+const TEMPLATE_MAX = 12;
+const collator = new Intl.Collator('ru');
+
+/** A template gives each of its figurines their own hit points. */
+const isTemplate = (c: CharView): boolean => c.view !== 'card' && !c.unique;
+
+/** What a row says of a character besides its name: who holds it, whether it is a template, how many figurines stand. */
+export function charChips(c: CharView, onScene: number): string[] {
+  const chips = [c.owner ? `игрок: ${c.owner}` : c.kind === 'pc' ? 'свободен' : 'у ведущего'];
+  if (isTemplate(c)) chips.push('шаблон');
+  if (onScene > 0) chips.push(`на сцене: ${onScene}`);
+  return chips;
+}
+
+/**
+ * Whom a character can be given to: the names at the table now, then the owners the campaign already knows,
+ * each name once however it is spelled.
+ */
+export function ownerChoices(roster: readonly RosterEntry[], chars: readonly CharView[]): { here: string[]; known: string[] } {
+  const here: string[] = [];
+  for (const r of roster) if (!here.some((n) => sameName(n, r.name))) here.push(r.name);
+  const known: string[] = [];
+  for (const { owner } of chars) {
+    if (owner && !here.some((n) => sameName(n, owner)) && !known.some((n) => sameName(n, owner))) known.push(owner);
+  }
+  known.sort(collator.compare);
+  return { here, known };
+}
+
+export function deleteConfirm(name: string, onScene: number): string {
+  return onScene > 0 ? `Удалить «${name}»? Его фигурки на сцене (${onScene}) тоже исчезнут` : `Удалить «${name}»?`;
+}
+
+/** «+ Персонаж» and «+ Шаблон»: the server makes it, its sheet opens with the name ready to be typed over. */
+export async function createNew(table: Pick<Table, 'store' | 'toast' | 'openSheet'>, kind: 'pc' | 'npc'): Promise<void> {
+  const res = await table.store.createChar({ kind, name: kind === 'pc' ? 'Новый персонаж' : 'Новый шаблон' });
+  if (!res.ok) {
+    table.toast(`Не получилось: ${errorText(res)}`);
+    return;
+  }
+  table.openSheet({ char: res.id, token: null }, { fresh: true });
+}
+
+/** What the place mode gets for «Поставить»: the character's own look, the remembered «Скрытно». */
+export function placeRequest(table: Pick<Table, 'store' | 'toast'>, c: CharView, count: number): PlaceRequest {
+  return {
+    title: groupTitle(c.name, count),
+    color: c.look.color,
+    look: c.look,
+    count,
+    async commit(points) {
+      const res = await table.store.addTokens({ char: c.id, at: points, hidden: placeHidden() });
+      if (!res.ok) table.toast(`Не получилось: ${errorText(res)}`);
+    },
+  };
+}
+
+/**
+ * «Назначить игроку…»: the names at the table, the owners known already, «Никому» and a typed name. `done` closes it.
+ * `off`: the choices are disabled.
+ */
+export function assignList(table: Table, char: CharView, done: () => void, off: boolean): Tpl {
+  const { store } = table;
+  const { here, known } = ownerChoices(store.roster(), store.chars());
+  const give = (owner: string | null): void => {
+    store.patchChar(char.id, { owner });
+    done();
+  };
+  const choice = (name: string): Tpl => html`<button class="gm-pick" type="button" aria-pressed=${sameName(char.owner, name) ? 'true' : 'false'}
+    ?disabled=${off} @click=${() => give(name)}>${name}</button>`;
+  const typed = (e: KeyboardEvent): void => {
+    const input = e.target as HTMLInputElement;
+    if (e.key === 'Escape') {
+      // the open list is closed, not the sheet or the selection behind it
+      e.stopPropagation();
+      done();
+      return;
+    }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const name = parseText(input.value, { max: LIMITS.playerName, required: true });
+    if (name === undefined) input.setAttribute('aria-invalid', 'true');
+    else give(name);
+  };
+  return html`<div class="gm-assign">
+    <div class="gm-assign-title">Кому отдать персонажа?</div>
+    ${here.length ? html`<div class="gm-assign-sub">Сейчас за столом</div><div class="gm-picks">${here.map(choice)}</div>` : nothing}
+    ${known.length ? html`<div class="gm-picks">${known.map(choice)}</div>` : nothing}
+    <div class="gm-picks"><button class="gm-pick" type="button" aria-pressed=${char.owner === null ? 'true' : 'false'} ?disabled=${off}
+      @click=${() => give(null)}>Никому</button></div>
+    <label class="gm-field"><span>Другое имя</span>
+      <input class="inp" type="text" autocomplete="off" maxlength=${LIMITS.playerName} ?disabled=${off} @keydown=${typed}></label>
+    <button class="btn" type="button" @click=${done}>Отмена</button>
+  </div>`;
+}
+
+export function mountLibraryTab(tab: GmTab, table: Table): View {
+  const { store, ctx } = table;
+  let visible = false;
+  /** The row whose «⋯» is open, and what it shows. */
+  let menu: { id: Id; view: 'menu' | 'assign' } | null = null;
+  /** How many figurines of a template «Поставить» places. */
+  const counts = new Map<Id, number>();
+
+  const closeMenu = (): boolean => {
+    if (!menu) return false;
+    menu = null;
+    view.refresh();
+    return true;
+  };
+
+  const place = (c: CharView): void => {
+    placeTokens(table, placeRequest(table, c, isTemplate(c) ? counts.get(c.id) ?? 1 : 1));
+  };
+
+  const step = (id: Id, by: number): void => {
+    counts.set(id, Math.min(TEMPLATE_MAX, Math.max(1, (counts.get(id) ?? 1) + by)));
+    view.refresh();
+  };
+
+  const remove = (c: CharView): void => {
+    menu = null;
+    view.refresh();
+    void store.deleteChar(c.id).then((res) => {
+      if (!res.ok) table.toast(`Не получилось: ${errorText(res)}`);
+    });
+  };
+
+  const row = (c: CharView, off: boolean): Tpl => {
+    const onScene = store.tokensOf(c.id).length;
+    const open = menu?.id === c.id ? menu.view : null;
+    const count = counts.get(c.id) ?? 1;
+    return html`<li class="gm-lrow">
+      <div class="gm-lrow-main">
+        ${avatar(c, 32, table.assetUrl)}
+        <div class="gm-lrow-text">
+          <div class="gm-lrow-name">${c.name}</div>
+          ${c.subtitle ? html`<div class="gm-lrow-sub">${c.subtitle}</div>` : nothing}
+          <div class="gm-lchips">${charChips(c, onScene).map((text) => html`<span class="gm-lchip">${text}</span>`)}</div>
+        </div>
+      </div>
+      <div class="gm-lrow-actions">
+        ${isTemplate(c) ? html`<span class="stepper gm-count">
+          <button type="button" class="icon-btn small" aria-label="Убавить" ?disabled=${off || count <= 1} @click=${() => step(c.id, -1)}>−</button>
+          <span class="gm-count-n" title="Сколько фигурок">${count}</span>
+          <button type="button" class="icon-btn small" aria-label="Прибавить" ?disabled=${off || count >= TEMPLATE_MAX} @click=${() => step(c.id, 1)}>+</button>
+        </span>` : nothing}
+        <button class="btn" type="button" ?disabled=${off} @click=${() => place(c)}>Поставить</button>
+        <button class="btn" type="button" @click=${() => table.openSheet({ char: c.id, token: null })}>Лист</button>
+        <button class="icon-btn small gm-more" type="button" aria-label="Ещё" aria-expanded=${open ? 'true' : 'false'} @click=${() => {
+          menu = open ? null : { id: c.id, view: 'menu' };
+          view.refresh();
+        }}>⋯</button>
+      </div>
+      ${open === 'menu' ? html`<div class="gm-menu">
+        <button class="btn" type="button" ?disabled=${off} @click=${() => {
+          menu = { id: c.id, view: 'assign' };
+          view.refresh();
+        }}>Назначить игроку…</button>
+        ${twoStep('Удалить', deleteConfirm(c.name, onScene), () => remove(c), { cls: 'gm-danger', disabled: off })}
+      </div>` : nothing}
+      ${open === 'assign' ? assignList(table, c, closeMenu, off) : nothing}
+    </li>`;
+  };
+
+  const template = (): Tpl => {
+    const off = store.phase() !== 'ready';
+    const chars = store.chars();
+    if (menu && !store.char(menu.id)) menu = null;
+    return html`<h3 class="gm-group-title gm-lib-title">Поставить из персонажей</h3>
+      <div class="gm-lib-head">
+        <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'pc')}>+ Персонаж</button>
+        <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'npc')}>+ Шаблон</button>
+      </div>
+      ${chars.length === 0
+        ? html`<p class="gm-empty">Персонажей пока нет. «+ Персонаж» — для игрока, «+ Шаблон» — для NPC, которых ставят много раз.</p>`
+        : html`<ul class="gm-llist">${repeat(chars, (c) => c.id, (c) => row(c, off))}</ul>`}`;
+  };
+
+  const view = mountView(tab.body, store, ['chars', 'tokens', 'roster', 'phase'], template, () => visible);
+  // Above the drag (30), the sheet (20) and the selection (10): one Escape closes the open «⋯» first
+  const offKey = ctx.input.bindKey('Escape', () => visible && closeMenu(), 40);
+  tab.onShow(() => {
+    visible = true;
+    view.refresh();
+  });
+  tab.onHide(() => {
+    visible = false;
+    menu = null;
+  });
+
+  return {
+    host: tab.body,
+    refresh: view.refresh,
+    dispose() {
+      offKey();
+      view.dispose();
+    },
+  };
+}

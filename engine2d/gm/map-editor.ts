@@ -1,0 +1,481 @@
+// «Настроить карту»: the settings of the 2D scene on the table in the console's section «Сцены» (engine/gm/scenes-tab.ts):
+// the name, the picture, the size, the grid, the places and the walls (map-walls.ts). The draft (map-draft.ts) is drawn over the map as the GM
+// changes it, on this page alone; «Сохранить» writes it to the scene's files, and every page starts anew on the new map
+// (engine/net/scene-follow.ts). The map itself keeps its old size under the draft, so the draft is drawn scaled to it.
+
+import { html, nothing, render } from 'lit-html';
+import { repeat } from 'lit-html/directives/repeat.js';
+import type { Gesture, InputMode, Pointer } from '../../engine/input-core.ts';
+import { pictureButtons, uploadPicture, type PictureSource } from '../../engine/gm/picture-file.ts';
+import { holdScene } from '../../engine/net/scene-follow.ts';
+import { postScenes, type SceneEditor } from '../../engine/gm/scenes-tab.ts';
+import type { Table } from '../../engine/table/table.ts';
+import { field } from '../../engine/table/ui/field.ts';
+import type { Tpl } from '../../engine/table/ui/view.ts';
+import { LIMITS } from '../../shared/limits.ts';
+import type { MapPlace, MapVersion, ScenePage } from '../../shared/map2d.ts';
+import { metresToFeet } from '../../shared/units.ts';
+import type { App2d } from '../app.ts';
+import { drawGrid } from '../grid.ts';
+import {
+  addPlace, cellsAcross, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture,
+  otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setOffset, setPicture, setStep, setVersion, setWidth, type MapDraft,
+} from './map-draft.ts';
+import { createWallEditor, type WallTool } from './map-walls.ts';
+
+/** Over the figurines and the things: a place's mark under the pointer is what the GM means while the settings are open. */
+const INPUT_ORDER = 200;
+/** How close to a place's mark a press takes it, CSS pixels. */
+const GRAB_PX = 14;
+const COLOR = '#ffd166';
+/** A place of the GM's own, as its label on the map has it. */
+const GM_COLOR = '#e0486c';
+
+type Tool = 'cell' | 'grid' | 'place' | WallTool;
+const isWallTool = (t: Tool | null): t is WallTool => t === 'wall' || t === 'room' || t === 'door' || t === 'entry';
+const HINT: Record<Tool, string> = {
+  cell: 'Щёлкните по двум противоположным углам квадрата на картинке. Esc — отмена',
+  grid: 'Тяните сетку по карте. Esc — готово',
+  place: 'Щёлкните по карте, где это место. Esc — отмена',
+  wall: 'Стены: щёлкайте по углам, щелчок по последней точке или Esc — закончить линию, Backspace или Z — убрать отрезок, Alt — не по сетке',
+  room: 'Комната: щёлкните по двум противоположным углам. Z — отменить, Alt — не по сетке, Esc — готово',
+  entry: 'Щёлкните, где появляются новые фигурки игроков. Esc — отмена',
+  door: 'Дверь: щёлкните по двум краям проёма на стене. Esc — готово',
+};
+
+const when = (ms: number): string => new Date(ms).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const number = (n: number): string => String(Math.round(n * 100) / 100).replace('.', ',');
+const parse = (text: string): number | undefined => {
+  const n = Number(text.trim().replace(/\s/g, '').replace(',', '.'));
+  return text.trim() !== '' && Number.isFinite(n) ? n : undefined;
+};
+const positive = (text: string): number | undefined => {
+  const n = parse(text);
+  return n !== undefined && n > 0 ? n : undefined;
+};
+
+export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogged(): boolean; reload(): void }): SceneEditor {
+  const { ctx, store } = table;
+
+  function open(host: HTMLElement, close: () => void): void {
+    const saved = draftOf(scene);
+    let draft = draftOf(scene);
+    let tool: Tool | null = null;
+    /** Cells along the side of the square drawn for «Клетка по картинке», its first corner and the pointer, metres of the page. */
+    let side = 1;
+    let corner: [number, number] | null = null;
+    let pointer: [number, number] | null = null;
+    /** The place whose mark is shown brighter: chosen in the list or in the hand. */
+    let chosen: string | null = null;
+    let uploading = false;
+    let saving = false;
+    let asking = false;
+    /** What stands on the map goes along when the picture moves under it. */
+    let carry = true;
+    /** The map the draft is saved over, and a later one somebody else has saved since. */
+    let base = scene.rev;
+    let newer: string | null = null;
+    let error = '';
+    let note = '';
+    /** Another picture over the old one until it is saved. */
+    let picture: HTMLImageElement | null = null;
+    /** «Прежние версии»: null until asked for. */
+    let versions: MapVersion[] | 'loading' | null = null;
+    const offs: Array<() => void> = [];
+    // the party's faces lie over the edge of the map, where walls begin
+    const hud = document.querySelector('.hud');
+    hud?.classList.add('gm-mapping');
+    offs.push(() => hud?.classList.remove('gm-mapping'));
+
+    /** Metres of the page to metres of the draft: the map keeps its width on the screen whatever the draft makes of it. */
+    const k = (): number => draft.width / ctx.size.w;
+    const toDraft = (px: number, py: number): [number, number] => {
+      const [x, z] = ctx.toMap(px, py);
+      return [x * k(), z * k()];
+    };
+
+    function set(next: MapDraft): void {
+      draft = next;
+      error = '';
+      asking = false;
+      ctx.markDirty('tools');
+      paint();
+    }
+
+    const wallEditor = createWallEditor({
+      ctx, set, paint, leave: () => { if (tool) ctx.input.leave(modeId(tool)); }, busy: () => saving, saved: saved.walls.length > 0,
+      draft: () => draft, tool: () => (isWallTool(tool) ? tool : null), button: (t, label) => toolButton(t, label),
+      forget() {
+        void store.wire.request('walls:forget', {}).then((r) => ctx.ui.flashHint(r.ok ? 'Игроки видят только то, что видно сейчас' : 'Не получилось, попробуйте ещё раз'));
+      },
+    });
+
+    // ── What the draft looks like on the map ──
+    offs.push(ctx.addDraw('tools', (g, f) => {
+      const s = 1 / k();
+      const w = ctx.size.w;
+      const h = draftHeight(draft) * s;
+      if (picture) {
+        const [x, y] = f.toScreen(0, 0);
+        g.drawImage(picture, x, y, w * f.view.scale, h * f.view.scale);
+      }
+      const { grid } = draft;
+      if (grid.show || tool === 'grid' || tool === 'cell') drawGrid(g, f, { step: grid.step * s, offset: [grid.offset[0] * s, grid.offset[1] * s] }, { w, h }, 'rgba(255,209,102,0.75)');
+      g.save();
+      wallEditor.draw(g, f);
+      g.restore();
+      if (corner && pointer) {
+        const [x0, y0] = f.toScreen(corner[0], corner[1]);
+        const [x1, y1] = f.toScreen(pointer[0], pointer[1]);
+        g.strokeStyle = COLOR;
+        g.lineWidth = 2;
+        g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      g.font = '600 12.5px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'bottom';
+      for (const p of draft.places) {
+        const [x, y] = f.toScreen(p.at[0] * s, p.at[1] * s);
+        const on = p.id === chosen;
+        g.beginPath();
+        g.arc(x, y, on ? 9 : 7, 0, Math.PI * 2);
+        const color = p.gm ? GM_COLOR : COLOR;
+        g.fillStyle = on ? color : 'rgba(20,24,26,0.9)';
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = color;
+        g.stroke();
+        const label = p.name.trim() || 'Без названия';
+        g.lineWidth = 4;
+        g.strokeStyle = 'rgba(0,0,0,0.8)';
+        g.strokeText(label, x, y - 12);
+        g.fillStyle = '#fff';
+        g.fillText(label, x, y - 12);
+      }
+    }, 60));
+    ctx.setEditing(true);
+    offs.push(() => ctx.setEditing(false));
+
+    // ── The hand on the map: a place's mark is dragged, the rest moves the map as always ──
+    const markAt = (px: number, py: number): MapPlace | null => {
+      const s = 1 / k();
+      for (let i = draft.places.length - 1; i >= 0; i--) {
+        const p = draft.places[i];
+        const [x, y] = ctx.toScreen(p.at[0] * s, p.at[1] * s);
+        if (Math.hypot(x - px, y - py) <= GRAB_PX) return p;
+      }
+      return null;
+    };
+    const dragMark = (p: Pointer): Gesture | null => {
+      const hit = markAt(p.x, p.y);
+      if (!hit) return null;
+      const from = hit.at;
+      const go = (q: Pointer): void => {
+        const [x, z] = toDraft(q.x, q.y);
+        set(movePlace(draft, hit.id, x, z));
+      };
+      return {
+        move: go,
+        end(q, how) {
+          if (how === 'cancel') set(movePlace(draft, hit.id, from[0], from[1]));
+          else if (how === 'drop') go(q);
+          else choose(hit.id, true);
+        },
+      };
+    };
+    offs.push(ctx.input.layer({
+      down: dragMark,
+      hover: (p) => (markAt(p.x, p.y) ? { tip: 'Потяните, чтобы передвинуть место', cursor: 'grab' } : null),
+    }, INPUT_ORDER));
+    offs.push(ctx.input.layer(wallEditor.idle, INPUT_ORDER - 1));
+
+    function choose(id: string, focus: boolean): void {
+      chosen = id;
+      ctx.markDirty('tools');
+      paint();
+      if (focus) host.querySelector<HTMLInputElement>(`[data-place="${id}"] input`)?.focus();
+    }
+
+    // ── The tools: two corners of a cell, the grid in the hand, a new place ──
+    const modeId = (t: Tool): string => `map-${t}`;
+    function use(next: Tool): void {
+      if (tool === next) return ctx.input.leave(modeId(next));
+      corner = null;
+      pointer = null;
+      const mode: InputMode = {
+        id: modeId(next),
+        cursor: next === 'grid' ? 'move' : 'crosshair',
+        key: (key) => isWallTool(next) && wallEditor.mode(next).key(key),
+        hover(p) {
+          if (isWallTool(next)) return wallEditor.mode(next).hover(p);
+          pointer = ctx.toMap(p.x, p.y);
+          if (corner) ctx.markDirty('tools');
+          return { cursor: next === 'grid' ? 'move' : 'crosshair' };
+        },
+        down(p) {
+          if (next !== 'grid') return null;
+          const from = toDraft(p.x, p.y);
+          const at = draft.grid.offset;
+          return {
+            cursor: 'move',
+            move(q) {
+              const [x, z] = toDraft(q.x, q.y);
+              set(setOffset(draft, at[0] + x - from[0], at[1] + z - from[1]));
+            },
+            end(_, how) {
+              if (how === 'cancel') set(setOffset(draft, at[0], at[1]));
+            },
+          };
+        },
+        click(p) {
+          if (isWallTool(next)) return wallEditor.mode(next).click(p);
+          const [x, z] = toDraft(p.x, p.y);
+          if (next === 'place') {
+            const added = addPlace(draft, x, z);
+            if (added === draft) error = 'Мест на карте уже 200, больше нельзя.';
+            else {
+              set(added);
+              choose(added.places[added.places.length - 1].id, true);
+            }
+            ctx.input.leave(mode.id);
+          } else if (next === 'cell') {
+            if (!corner) {
+              corner = ctx.toMap(p.x, p.y);
+              pointer = corner;
+              return true;
+            }
+            const fitted = fitCells(draft, [corner[0] * k(), corner[1] * k()], [x, z], side);
+            if (!fitted) ctx.ui.flashHint('Точки слишком близко: щёлкните по углам одного квадрата');
+            else {
+              ctx.input.leave(mode.id);
+              set(fitted);
+            }
+            corner = null;
+          }
+          ctx.markDirty('tools');
+          return true;
+        },
+        exit() {
+          if (tool === next) tool = null;
+          corner = null;
+          wallEditor.stop();
+          // the chip would go on asking for a click that nothing hears any more
+          const chip = ctx.ui.hud.querySelector('.hint-chip');
+          if (chip && chip.textContent === HINT[next]) chip.classList.remove('show');
+          ctx.markDirty('tools');
+          paint();
+        },
+      };
+      // entering ends the tool before, whose exit clears `tool`
+      ctx.input.enter(mode);
+      tool = next;
+      ctx.ui.flashHint(HINT[next]);
+      ctx.markDirty('tools');
+      paint();
+    }
+
+    async function replacePicture(file: PictureSource): Promise<void> {
+      uploading = true;
+      error = '';
+      paint();
+      const up = await uploadPicture(table, file);
+      if (over) return;
+      uploading = false;
+      if (up.ok) {
+        const { id, w, h, img } = up.picture;
+        note = otherShape({ w, h }, saved.picture) ? 'У новой картинки другие пропорции: высота карты изменится.' : '';
+        picture = img;
+        return set(setPicture(draft, id, { w, h }));
+      }
+      error = up.error;
+      paint();
+    }
+
+    async function showVersions(): Promise<void> {
+      versions = 'loading';
+      paint();
+      try {
+        const res = await fetch('/gm/api/scenes/versions', { cache: 'no-store' });
+        if (!res.ok) throw new Error(String(res.status));
+        versions = ((await res.json()) as { versions: MapVersion[] }).versions;
+      } catch {
+        versions = null;
+        error = 'Не удалось получить прежние версии.';
+      }
+      if (!over) paint();
+    }
+    async function takeVersion(v: MapVersion): Promise<void> {
+      const next = setVersion(draft, v, scene.map.image);
+      let img: HTMLImageElement | null = null;
+      if (next.image !== null) {
+        img = new Image();
+        img.src = `/gm/api/scene/picture/${encodeURIComponent(next.image)}`;
+        await img.decode().catch(() => {});
+        if (over) return;
+        if (img.naturalWidth === 0) {
+          error = 'Картинка этой версии не открылась.';
+          return paint();
+        }
+      }
+      picture = img;
+      note = '';
+      set(next);
+    }
+
+    let over = false;
+    function finish(): void {
+      over = true;
+      if (tool) ctx.input.leave(modeId(tool));
+      for (const off of offs) off();
+      holdScene(null);
+      ctx.markDirty();
+      close();
+    }
+    function cancel(): void {
+      if (sameDraft(draft, saved)) return finish();
+      asking = true;
+      paint();
+    }
+    // a reload would take the draft away: the GM is told instead
+    holdScene(({ rev }) => {
+      if (saving || rev === undefined || rev === base || rev === newer) return;
+      if (sameDraft(draft, saved)) return o.reload();
+      newer = rev;
+      paint();
+    });
+    function saveOver(): void {
+      base = newer ?? base;
+      newer = null;
+      void save();
+    }
+    async function save(): Promise<void> {
+      if (saving || uploading) return;
+      error = draftProblem(draft) ?? '';
+      if (error) return paint();
+      if (sameDraft(draft, saved)) return finish();
+      saving = true;
+      paint();
+      const res = await postScenes('map', { id: scene.id, base, carry, ...draftBody(draft) });
+      if (res.ok) return o.reload();
+      saving = false;
+      // half a save (the map without its name) goes on from there; a map of another tab is the GM's choice
+      if (res.rev !== undefined && res.status === 409) newer = res.rev;
+      else {
+        base = res.rev ?? base;
+        error = res.error;
+      }
+      paint();
+    }
+
+    const numberField = (label: string, value: number, commit: (n: number) => void, read = positive): Tpl => html`<label class="gm-field"><span>${label}</span>
+      <input class="inp num" type="text" inputmode="decimal" ?disabled=${saving} ${field<number>({ value, format: number, parse: read, commit, debounce: 300 })}></label>`;
+    const toolButton = (t: Tool, label: string): Tpl =>
+      html`<button class="btn" type="button" aria-pressed=${String(tool === t)} ?disabled=${saving} @click=${() => use(t)}>${label}</button>`;
+
+    // one place at a time is open: a map has a dozen, and the walls stand below
+    const placeRow = (p: MapPlace): Tpl => p.id !== chosen ? html`<div data-place=${p.id}>
+      <button class="btn gm-place" type="button" title="Название, текст и положение" @click=${() => choose(p.id, false)}><b>${p.name || 'Без названия'}</b>
+        <span class="gm-note">${p.gm ? 'только для меня' : p.note}</span></button></div>` : html`<div class="gm-item" data-place=${p.id}>
+      <label class="gm-field"><span>Название</span><input class="inp" type="text" maxlength=${PLACE_NAME} .value=${p.name} ?disabled=${saving}
+        @focus=${() => { chosen = p.id; ctx.markDirty('tools'); }}
+        @input=${(e: Event) => set(editPlace(draft, p.id, { name: (e.currentTarget as HTMLInputElement).value }))}></label>
+      <label class="gm-field"><span>${p.gm ? 'Заметка для себя' : 'Что видят игроки'}</span><textarea class="inp" maxlength=${PLACE_NOTE} rows="2" .value=${p.note} ?disabled=${saving}
+        @input=${(e: Event) => set(editPlace(draft, p.id, { note: (e.currentTarget as HTMLTextAreaElement).value }))}></textarea></label>
+      <label class="gm-check"><input type="checkbox" .checked=${p.gm === true} ?disabled=${saving}
+        @change=${(e: Event) => set(editPlace(draft, p.id, { gm: (e.target as HTMLInputElement).checked ? true : undefined }))}>Только для меня</label>
+      <div class="gm-scenes-line">
+        <button class="btn" type="button" @click=${() => {
+          choose(p.id, false);
+          ctx.lookAt(p.at[0] / k(), p.at[1] / k());
+        }}>Показать</button>
+        <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => set(dropPlace(draft, p.id))}>Убрать</button>
+      </div>
+    </div>`;
+
+    function paint(): void {
+      if (over) return;
+      const [ox, oz] = firstLine(draft);
+      const changed = !sameDraft(draft, saved);
+      const standing = store.tokens().length + store.objects().length > 0 || o.fogged();
+      const feet = Math.round(metresToFeet(draft.grid.step));
+      const grid = (set_: Partial<MapDraft['grid']>): void => set({ ...draft, grid: { ...draft.grid, ...set_ } });
+      render(html`<section class="gm-map" aria-label="Настройка карты" @keydown=${(e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        if (asking) {
+          asking = false;
+          paint();
+        } else cancel();
+      }}>
+        <div class="gm-item">
+          <label class="gm-field"><span>Название</span><input class="inp" type="text" maxlength=${LIMITS.title} .value=${draft.title} ?disabled=${saving}
+            @input=${(e: Event) => set({ ...draft, title: (e.currentTarget as HTMLInputElement).value })}></label>
+          <label class="gm-field"><span>Подпись под названием</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder="Необязательно" .value=${draft.subtitle} ?disabled=${saving}
+            @input=${(e: Event) => set({ ...draft, subtitle: (e.currentTarget as HTMLInputElement).value })}></label>
+          <div class="gm-scenes-line">${pictureButtons(table, uploading ? 'Загружаю…' : 'Заменить картинку…', uploading || saving, (file) => void replacePicture(file), true)}
+            <span class="gm-note">${draft.picture.w} × ${draft.picture.h} точек</span></div>
+          ${note ? html`<p class="gm-note">${note}</p>` : nothing}
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">Размер</h3>
+          <div class="gm-scenes-line">
+            ${numberField(`Клетка, м (${number(feet)} фт)`, draft.grid.step, (n) => set(setStep(draft, n)))}
+            ${numberField('Клеток по ширине', cellsAcross(draft), (n) => set(setCells(draft, n)))}
+            ${numberField('Ширина карты, м', draft.width, (n) => set(setWidth(draft, n)))}
+          </div>
+          <p class="gm-note">Карта ${number(draft.width)} × ${number(draftHeight(draft))} м.</p>
+          <div class="gm-scenes-line">${toolButton('cell', 'Клетка по картинке')}
+            ${numberField('Клеток в стороне квадрата', side, (n) => { side = Math.max(1, Math.round(n)); paint(); })}</div>
+          <p class="gm-note">Если клетки нарисованы на самой картинке: обведите двумя щелчками одну клетку или квадрат из нескольких. По большому квадрату выйдет точнее.</p>
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">Сетка</h3>
+          <label class="gm-check"><input type="checkbox" .checked=${draft.grid.show} ?disabled=${saving} @change=${(e: Event) => grid({ show: (e.target as HTMLInputElement).checked })}>Показывать сетку</label>
+          <label class="gm-check"><input type="checkbox" .checked=${draft.grid.snap} ?disabled=${saving} @change=${(e: Event) => grid({ snap: (e.target as HTMLInputElement).checked })}>Ставить фигурки по клеткам</label>
+          <div class="gm-scenes-line">
+            ${numberField('Сдвиг вправо, м', ox, (n) => set(setOffset(draft, n, oz)), parse)}
+            ${numberField('Сдвиг вниз, м', oz, (n) => set(setOffset(draft, ox, n)), parse)}
+            ${toolButton('grid', 'Подвинуть сетку')}
+          </div>
+        </div>
+        ${wallEditor.panel()}
+        <div class="gm-item">
+          <h3 class="gm-block-title">Места</h3>
+          <p class="gm-note">Подписи на карте и список под названием сцены. Их видят игроки, кроме мест «Только для меня».</p>
+          ${repeat(draft.places, (p) => p.id, placeRow)}
+          <div>${toolButton('place', 'Добавить место')}</div>
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">Прежние версии</h3>
+          ${versions === null ? html`<div><button class="btn" type="button" ?disabled=${saving} @click=${() => void showVersions()}>Показать прежние версии</button></div>`
+            : versions === 'loading' ? html`<p class="gm-note" role="status">Загружаю…</p>`
+              : versions.length === 0 ? html`<p class="gm-note">Прежних версий пока нет. Они появятся, когда вы сохраните изменённую карту.</p>`
+                : html`<p class="gm-note">Какой карта была до сохранения. Версия встанет на карту, но для всех вернётся только после «Сохранить».</p>
+                  <ul class="gm-scenes-list">${versions.map((v) => html`<li><b>${when(v.at)}</b>
+                    <span class="gm-note">${v.map.width === draft.width ? '' : `ширина ${number(v.map.width)} м, `}мест: ${v.map.places.length}${v.map.walls ? `, стен: ${v.map.walls.length}` : ''}</span>
+                    <button class="btn" type="button" ?disabled=${saving} @click=${() => void takeVersion(v)}>Посмотреть</button></li>`)}</ul>`}
+        </div>
+        <div class="gm-map-foot">
+          ${standing && movesPicture(draft, saved) ? html`<label class="gm-check"><input type="checkbox" .checked=${carry} ?disabled=${saving}
+              @change=${(e: Event) => { carry = (e.target as HTMLInputElement).checked; paint(); }}>Перенести фигурки, вещи и туман вместе с картинкой</label>
+            ${carry ? nothing : html`<p class="gm-map-warn">Всё останется на прежних метрах и сдвинется относительно картинки.</p>`}` : nothing}
+          ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
+          ${newer !== null ? html`<div class="gm-item" role="alert"><b>Карту изменили в другой вкладке</b>
+              <p class="gm-note">Ваши изменения ещё здесь. Если сохранить их, те изменения пропадут.</p>
+              <div class="gm-scenes-line"><button class="btn" type="button" ?disabled=${saving} @click=${saveOver}>Сохранить мои</button>
+              <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => o.reload()}>Открыть новую карту</button></div></div>` : nothing}
+          ${asking ? html`<div class="gm-scenes-line" role="alert"><b>Не сохранять изменения?</b>
+              <button class="btn gm-danger" type="button" @click=${finish}>Не сохранять</button>
+              <button class="btn" type="button" @click=${() => { asking = false; paint(); }}>Вернуться</button></div>`
+            : html`<div class="gm-scenes-line">
+              <button class="btn primary" type="button" ?disabled=${saving || uploading} @click=${() => void save()}>${saving ? 'Сохраняю…' : 'Сохранить'}</button>
+              <button class="btn" type="button" ?disabled=${saving} @click=${cancel}>Отмена</button>
+              ${changed && !saving ? html`<span class="gm-note">Есть несохранённые изменения. Игроки их пока не видят.</span>` : nothing}</div>`}
+        </div>
+      </section>`, host);
+    }
+    paint();
+  }
+
+  return { open };
+}

@@ -1,0 +1,129 @@
+// The 2D camera, pure: which point of the map (metres) is in the middle of the screen and how many pixels a metre takes.
+// Pan, zoom at a point, the whole map (Home), and the limits that keep the map on the screen.
+
+export interface View {
+  /** The map point at the middle of the screen, metres. */
+  x: number;
+  z: number;
+  /** CSS pixels per metre. */
+  scale: number;
+}
+
+export interface Size {
+  w: number;
+  h: number;
+}
+
+/** Pixels of the screen panels cover at each side, which «Вся карта» leaves free. */
+export interface Inset {
+  left?: number;
+  right?: number;
+  top?: number;
+  bottom?: number;
+}
+
+/** Room left around the whole map by «Вся карта», CSS pixels. */
+export const FIT_PAD = 24;
+/** The closest look: pixels per metre (a 1.5 m cell is 600 px). */
+export const MAX_SCALE = 400;
+/** How far out from the whole map one may zoom. */
+export const MIN_OF_FIT = 0.5;
+/** At least this much of the map stays on the screen while panning, CSS pixels. */
+export const KEEP_PX = 80;
+
+export function toScreen(v: View, s: Size, x: number, z: number): [number, number] {
+  return [(x - v.x) * v.scale + s.w / 2, (z - v.z) * v.scale + s.h / 2];
+}
+
+export function toMap(v: View, s: Size, px: number, py: number): [number, number] {
+  return [(px - s.w / 2) / v.scale + v.x, (py - s.h / 2) / v.scale + v.z];
+}
+
+/** The scale that shows the whole map with FIT_PAD around it, in the part of the screen the panels leave free. */
+export function fitScale(map: Size, s: Size, inset: Inset = {}): number {
+  const { left = 0, right = 0, top = 0, bottom = 0 } = inset;
+  const w = Math.max(1, s.w - left - right - 2 * FIT_PAD);
+  const h = Math.max(1, s.h - top - bottom - 2 * FIT_PAD);
+  return Math.min(w / map.w, h / map.h);
+}
+
+/** The whole map in the middle of the part of the screen the panels leave free. */
+export function fitView(map: Size, s: Size, inset: Inset = {}): View {
+  const { left = 0, right = 0, top = 0, bottom = 0 } = inset;
+  const scale = fitScale(map, s, inset);
+  return { x: map.w / 2 - (left - right) / 2 / scale, z: map.h / 2 - (top - bottom) / 2 / scale, scale };
+}
+
+/**
+ * The view kept inside its limits: the scale between half the whole map and MAX_SCALE, the map not panned away. Beside
+ * wide panels (the GM's console) the whole map may be smaller than that half, and is still allowed.
+ */
+export function clampView(v: View, s: Size, map: Size, inset: Inset = {}): View {
+  const min = Math.min(fitScale(map, s) * MIN_OF_FIT, fitScale(map, s, inset), MAX_SCALE);
+  const scale = Math.min(MAX_SCALE, Math.max(min, v.scale));
+  const rx = Math.max(0, s.w / 2 - KEEP_PX) / scale;
+  const rz = Math.max(0, s.h / 2 - KEEP_PX) / scale;
+  return {
+    x: Math.min(map.w + rx, Math.max(-rx, v.x)),
+    z: Math.min(map.h + rz, Math.max(-rz, v.z)),
+    scale,
+  };
+}
+
+/**
+ * The view after the screen or its panels changed (a resize, a turned phone, the GM's console opened): fitted again
+ * while it is still «the whole map» — nothing moved it since the last fit — and no glide runs, else the same view held
+ * within the limits. A view a hand, a look at a place or the GM's «Смотрите сюда» set is no longer whole.
+ */
+export function viewOnScreenChange(v: View, whole: boolean, gliding: boolean, map: Size, s: Size, inset: Inset = {}): View {
+  return whole && !gliding ? fitView(map, s, inset) : clampView(v, s, map, inset);
+}
+
+/** Moved by a drag of (dx, dy) screen pixels: the map follows the pointer. */
+export function panBy(v: View, dx: number, dy: number): View {
+  return { x: v.x - dx / v.scale, z: v.z - dy / v.scale, scale: v.scale };
+}
+
+/** Zoomed by `factor` keeping the map point under (px, py) where it is; limits applied. */
+export function zoomAt(v: View, s: Size, map: Size, px: number, py: number, factor: number, inset: Inset = {}): View {
+  const [mx, mz] = toMap(v, s, px, py);
+  const want = clampView({ ...v, scale: v.scale * factor }, s, map, inset).scale;
+  const next = { scale: want, x: mx - (px - s.w / 2) / want, z: mz - (py - s.h / 2) / want };
+  return clampView(next, s, map, inset);
+}
+
+/** A view on a point at a given scale (a place, a figurine), limits applied. */
+export function lookAt(s: Size, map: Size, x: number, z: number, scale: number): View {
+  return clampView({ x, z, scale }, s, map);
+}
+
+/** Between two views, `t` from 0 to 1: the scale on a log curve, so a zoom feels even. */
+export function blend(a: View, b: View, t: number): View {
+  const k = Math.min(1, Math.max(0, t));
+  const scale = Math.exp(Math.log(a.scale) + (Math.log(b.scale) - Math.log(a.scale)) * k);
+  return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, scale };
+}
+
+/** The wheel: one notch of a mouse (deltaY 100) zooms by about 1.2; a touchpad's small deltas zoom smoothly. */
+export function wheelFactor(deltaY: number, deltaMode = 0): number {
+  const px = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 400 : deltaY;
+  return Math.exp(-Math.max(-300, Math.min(300, px)) * 0.0018);
+}
+
+/**
+ * The GM's «Смотрите сюда» of a 2D map as the table's camera message (`look`): a camera straight over the view's
+ * middle, as high over the map as the screen shows metres from top to bottom. A player's page of another size shows
+ * the same height of the map round the same point.
+ */
+export function viewToLook(v: View, s: Size): { position: [number, number, number]; target: [number, number, number] } {
+  const height = s.h / v.scale;
+  return { position: [v.x, height, v.z], target: [v.x, 0, v.z] };
+}
+
+/** The view of a camera message on this screen: its target in the middle, its height (or distance) top to bottom. */
+export function lookToView(look: { position: readonly number[]; target: readonly number[] }, s: Size): View {
+  const [px, py, pz] = look.position;
+  const [tx, ty, tz] = look.target;
+  const metres = Math.max(1, Math.hypot(px - tx, py - ty, pz - tz));
+  return { x: tx, z: tz, scale: s.h / metres };
+}

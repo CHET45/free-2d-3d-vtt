@@ -1,0 +1,23 @@
+/* engine/dice/dice.css: the strip where the roller's dice are thrown, over the lower part of the scene, above the
+   bottom panel and under the toasts. It takes no input. The clean scene (H) hides the HUD but never the dice.
+   Each throw sets its left and width inline (layer.ts stripBox: inside the free stage, left of an open dock); the
+   numbers here (1000 px at most, 16 px from the edges) are the place before the first throw. */
+.dice-tray {
+  position: absolute; left: var(--sh-hx, 50%); bottom: calc(var(--sh-hh, 80px) + 18px); transform: translateX(-50%);
+  width: min(1000px, calc(100% - 32px)); height: clamp(180px, 36vh, 360px);
+  pointer-events: none; z-index: 8; transition: opacity .45s ease;
+}
+.dice-tray[hidden] { display: none; }
+.dice-tray.dice-fade { opacity: 0; }
+/* doubled class: stronger than the shell's .hud.sh-clean > :not(.sh-unclean) whatever order the sheets load in */
+.hud.sh-clean > .dice-tray.dice-tray { visibility: visible; }
+.dice-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* one chip per throw that came to rest, the newest at the bottom */
+.dice-readouts { position: absolute; right: 12px; bottom: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.dice-readout {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 4px 12px; border-radius: 10px; background: var(--bg, rgba(17,19,24,.9)); border: 1px solid var(--line, rgba(255,255,255,.13));
+  color: var(--tx, #ece9e2); font-size: 13px; box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+}
+.dice-label { color: var(--mut, #a5a29a); }
+.dice-total { font-size: 22px; font-variant-numeric: tabular-nums; }

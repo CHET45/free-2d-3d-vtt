@@ -1,0 +1,75 @@
+{
+  "v": 1,
+  "id": "car",
+  "group": "Улица",
+  "name": "Автомобиль",
+  "note": "Легковой автомобиль синего цвета.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [1.8, 0.6, 4.2],
+          "at": [0, 0.3, 0],
+          "color": "#3b5b8c",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [1.6, 0.55, 2.2],
+          "at": [0, 0.9, -0.2],
+          "color": "#3b5b8c",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [1.64, 0.38, 2.24],
+          "at": [0, 0.97, -0.2],
+          "color": "#9fc3d6",
+          "mat": "glass"
+        },
+        {
+          "kind": "box",
+          "size": [0.24, 0.6, 0.6],
+          "at": [-0.82, 0, -1.35],
+          "color": "#1b1b1d"
+        },
+        {
+          "kind": "box",
+          "size": [0.24, 0.6, 0.6],
+          "at": [0.82, 0, -1.35],
+          "color": "#1b1b1d"
+        },
+        {
+          "kind": "box",
+          "size": [0.24, 0.6, 0.6],
+          "at": [-0.82, 0, 1.35],
+          "color": "#1b1b1d"
+        },
+        {
+          "kind": "box",
+          "size": [0.24, 0.6, 0.6],
+          "at": [0.82, 0, 1.35],
+          "color": "#1b1b1d"
+        },
+        {
+          "kind": "box",
+          "size": [1.4, 0.1, 0.02],
+          "at": [0, 0.65, 2.1],
+          "color": "#fff2c0",
+          "mat": "glow"
+        }
+      ]
+    }
+  },
+  "hp": 40,
+  "tough": 5,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

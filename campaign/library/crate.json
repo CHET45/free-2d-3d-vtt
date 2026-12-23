@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "id": "crate",
+  "group": "Улица",
+  "name": "Ящик",
+  "note": "Деревянный ящик из грубых досок.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.8, 0.8, 0.8],
+          "at": [0, 0, 0],
+          "color": "#a07a4a"
+        },
+        {
+          "kind": "box",
+          "size": [0.82, 0.08, 0.82],
+          "at": [0, 0.04, 0],
+          "color": "#8a6438"
+        },
+        {
+          "kind": "box",
+          "size": [0.82, 0.08, 0.82],
+          "at": [0, 0.36, 0],
+          "color": "#8a6438"
+        },
+        {
+          "kind": "box",
+          "size": [0.82, 0.08, 0.82],
+          "at": [0, 0.68, 0],
+          "color": "#8a6438"
+        }
+      ]
+    }
+  },
+  "hp": 8,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

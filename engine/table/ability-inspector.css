@@ -1,0 +1,30 @@
+/* ── Palette and inspector ── */
+.ab-palette { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ab-palette-title { font-size: 11.5px; color: var(--muted); }
+.ab-swatch { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 2px; font-size: 11.5px; border: 1px solid var(--line); border-radius: 999px; }
+.ab-swatch.pending { border-color: var(--accent); }
+.ab-swatch input[type='color'], .ab-picker { width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: none; cursor: pointer; }
+.ab-reset { padding: 0 2px; font: inherit; color: var(--muted); background: none; border: none; cursor: pointer; }
+.ab-inspector { display: flex; flex-direction: column; gap: 6px; }
+.ab-insp-head { font: 600 13px/1.3 Georgia, 'Times New Roman', serif; }
+.ab-group { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 7px; }
+.ab-group legend { padding: 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ab-row { display: flex; flex-direction: column; gap: 3px; padding: 2px 0 2px 6px; border-left: 2px solid transparent; }
+.ab-row.pending { border-left-color: var(--accent); }
+.ab-row.bad { border-left-color: #ff5a5a; }
+.ab-row.bad .inp { border-color: #ff5a5a; }
+.ab-row-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.ab-row-label { color: var(--text); }
+.ab-default { padding: 0 4px; font: inherit; font-size: 11px; color: var(--muted); background: none; border: none; text-decoration: underline; cursor: pointer; }
+.ab-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ab-ctl select.inp { width: auto; max-width: 100%; }
+.ab-slider { flex: 1 1 120px; min-width: 90px; margin: 0; accent-color: var(--accent); }
+.gm-page .ab-num, .wk-editor .ab-num { width: 70px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.ab-unit { font-size: 11.5px; color: var(--muted); }
+.ab-count { font-size: 11px; color: var(--muted); }
+.ab-ref { font: 11.5px ui-monospace, Consolas, monospace; }
+.ab-swatches { display: inline-flex; gap: 4px; }
+.ab-chip-color { width: 18px; height: 18px; padding: 0; border: 2px solid transparent; border-radius: 50%; cursor: pointer; }
+.ab-chip-color[aria-pressed='true'] { border-color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.ab-row-err { font-size: 11.5px; color: #ff9a9a; overflow-wrap: anywhere; }
+

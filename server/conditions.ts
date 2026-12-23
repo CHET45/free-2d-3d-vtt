@@ -1,0 +1,63 @@
+// The conditions' rounds follow the round of the table as the zones' counters do (server/object-ops.ts tickZones): a hook
+// of the round tick in server/ops.ts. Each condition with a duration loses one round per «Следующий раунд» and comes back
+// by «Назад» past the round it ran out in.
+
+import { reviveConditions, tickConditions } from '../shared/conditions.ts';
+import type { Condition, Token, TurnState } from '../shared/model.ts';
+import { roundsPassed } from '../shared/turn.ts';
+import type { OpEnv, Touched } from './ops.ts';
+import type { World } from './world.ts';
+
+function untouched(): Touched {
+  return { chars: new Set(), tokens: new Set(), abilities: new Set(), access: false, campaign: false, settings: false };
+}
+
+/**
+ * The conditions that ran out, by holder (`c:<char>`, `t:<token>`), with what is left of them (0 or less): «Назад» past
+ * the round they ran out in brings them back. Memory only; a restart of the server forgets them.
+ */
+const lapsed = new WeakMap<World, Map<string, Condition[]>>();
+
+/** A new session or a checkpoint restore discards the previous world's round-undo history. */
+export function clearConditionHistory(w:World):void { lapsed.delete(w); }
+
+/** `before` and `after` are the table around a change of its round; a condition whose rounds run out is taken off, a character's or a template figurine's. */
+export function tickCharConditions(w: World, before: TurnState | null, after: TurnState | null, _env: OpEnv): Touched {
+  const touched = untouched();
+  const n = roundsPassed(before, after);
+  if (n === 0) return touched;
+  const passed = () => n;
+  let memory = lapsed.get(w);
+  if (!memory) lapsed.set(w, (memory = new Map()));
+  const mem = memory;
+  /** The holder's list after the tick, or null when it stays as it is. */
+  const step = (key: string, list: Condition[]): Condition[] | null => {
+    const was = mem.get(key) ?? [];
+    if (was.length === 0 && list.every((c) => c.rounds === null)) return null;
+    const ticked = tickConditions(list, passed);
+    // the ones gone before: this tick's rounds apply to them alone; the ones gone now have had theirs
+    const revived = reviveConditions(ticked.list, was, passed);
+    const gone = [...revived.gone, ...ticked.gone];
+    if (gone.length > 0) mem.set(key, gone);
+    else mem.delete(key);
+    return revived.list === list ? null : revived.list;
+  };
+  for (const c of [...w.chars()]) {
+    const list = step(`c:${c.id}`, c.conditions);
+    if (list === null) continue;
+    w.putChar({ ...c, conditions: list });
+    touched.chars.add(c.id);
+  }
+  // a template's figurines keep their own
+  for (const t of [...w.tokens()]) {
+    if (t.vitals === null) continue;
+    const list = step(`t:${t.id}`, t.conditions ?? []);
+    if (list === null) continue;
+    const next: Token = { ...t, conditions: list };
+    if (list.length === 0) delete next.conditions;
+    w.putToken(next);
+    touched.tokens.add(t.id);
+    touched.chars.add(t.char);
+  }
+  return touched;
+}

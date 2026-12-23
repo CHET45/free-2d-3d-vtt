@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "id": "flash-step",
+  "name": "Шаг-вспышка",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "瞬", "color": "#9fe8ff" },
+  "description": "Мгновенный рывок в точку в пределах 30 футов. За спиной остаются послеобразы.",
+  "source": "стартовый набор: перемещение заклинателя, исчезновение и появление",
+  "gmNotes": "",
+  "cost": "бонусное действие",
+  "range": 30,
+  "target": { "kind": "point", "relocate": "caster" },
+  "fx": {
+    "blocks": [
+      { "type": "aura", "dur": 0.25, "shell": false, "motes": 0, "in": 0.05, "out": 0.15, "style": "lightning" },
+      { "type": "dash", "id": "step", "at": 0.15, "dur": 0.12, "mode": "blink", "ghosts": 5, "sfx": "whoosh" },
+      { "type": "burst", "at": "step.hit", "on": "caster.feet", "dur": 0.35, "shape": "ring", "radius": 4, "sparks": 0 }
+    ]
+  }
+}

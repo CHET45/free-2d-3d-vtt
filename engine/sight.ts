@@ -1,0 +1,187 @@
+// The sight geometry of a built scene: the world triangles of everything that blocks sight (kit parts added with
+// `Kit.sight` on, meshes under `b.sight`), made into closed solids, with the frames of the scene's things, as the bytes
+// the server keeps. The GM page runs it right after the build, before the table lifts or hides any piece; so does
+// `node tools/sight.mjs` in Node. The same scene code gives the same bytes and the same hash, whatever build id the
+// caller stamps on them (the GM page its own, the tool the id of the sources). The map parts are the world boxes of the
+// scene's `part-<id>` groups (userData `{ part, level }`, as a large scene merges its static per zone), one per id.
+
+import * as THREE from 'three';
+import { LIMITS } from '../shared/limits.ts';
+import type { Vec3 } from '../shared/model.ts';
+import { encodeSight, sightHash } from '../shared/sight/file.ts';
+import type { SightFrame, SightGeometry } from '../shared/sight/file.ts';
+import { buildSolids } from '../shared/sight/solids.ts';
+import type { SolidsReport } from '../shared/sight/solids.ts';
+import { batchParts, partOrder, type BatchPart } from './core/kit.ts';
+import { mapParts } from './parts.ts';
+import { SIGHT, type BuiltScene } from './scene.ts';
+import { CELLS_KEY } from './scenery-cells.ts';
+import type { ScenePieces } from './scene-pieces.ts';
+
+export interface SceneSight {
+  geometry: SightGeometry;
+  bytes: Uint8Array;
+  hash: string;
+  report: SolidsReport;
+  /** Things with states or `sight: true` that got no frame (`unframedThings`): the GM is warned. */
+  unframed: string[];
+}
+
+/** The triangles of one part that blocks sight, world metres, nine numbers each; `tag` of its kit call, or null. */
+export interface SightPart { tag: string | null; tris: Float64Array }
+
+const v = new THREE.Vector3();
+
+/** Nine numbers per triangle: vertices first..first + count of a non-indexed position attribute, or an indexed one's, in world metres. */
+function worldTriangles(g: THREE.BufferGeometry, m: THREE.Matrix4, first = 0, count?: number): Float64Array {
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const index = g.index;
+  const n = count ?? (index ? index.count : pos.count);
+  const out = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const at = index ? index.getX(first + i) : first + i;
+    v.fromBufferAttribute(pos, at).applyMatrix4(m);
+    out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z;
+  }
+  return out;
+}
+
+/**
+ * The parts of the meshes under the scenery's cells (engine/scenery-cells.ts), in the order the one merged batch would
+ * have had them: by material in the order each was first used, then in call order. So a page that draws the scenery in
+ * cells and a tool that keeps it whole give the same sight bytes.
+ */
+function cellParts(group: THREE.Object3D): Array<{ mesh: THREE.Mesh; part: BatchPart }> {
+  const out: Array<{ mesh: THREE.Mesh; part: BatchPart }> = [];
+  group.traverse((o) => {
+    const parts = batchParts(o);
+    if (parts) for (const part of parts) out.push({ mesh: o as THREE.Mesh, part });
+  });
+  const first = new Map<THREE.Material, number>();
+  for (const { mesh, part } of out) {
+    const m = mesh.material as THREE.Material;
+    first.set(m, Math.min(first.get(m) ?? Infinity, partOrder(part)));
+  }
+  const rank = (e: { mesh: THREE.Mesh }) => first.get(e.mesh.material as THREE.Material) ?? 0;
+  return out.sort((a, b) => rank(a) - rank(b) || partOrder(a.part) - partOrder(b.part));
+}
+
+/**
+ * The triangles of every part that blocks sight, one array per part, in the order of the scene graph (the scenery's
+ * cells in the order of their one batch, `cellParts`). The parts of `b.object` things never count (their states are the
+ * dynamic occluders); neither do the picking proxies.
+ */
+export function sightParts(root: THREE.Object3D, built: BuiltScene): SightPart[] {
+  root.updateMatrixWorld(true);
+  // a stand-in build without the registry (a test's page) has no things
+  const things = new Set([...(built.pieces ?? [])].filter(([, e]) => e.kind === 'thing').map(([k]) => k));
+  const out: SightPart[] = [];
+  const m = new THREE.Matrix4();
+  const visit = (o: THREE.Object3D, whole: boolean): void => {
+    if (o === built.picking) return;
+    const all = whole || o.userData[SIGHT] === true;
+    if (o.userData[CELLS_KEY] === true) {
+      for (const { mesh, part: p } of cellParts(o)) {
+        if (!(all || p.sight) || (p.tag !== null && things.has(p.tag))) continue;
+        out.push({ tag: p.tag, tris: worldTriangles(mesh.geometry, mesh.matrixWorld, p.faceStart * 3, p.faceCount * 3) });
+      }
+      return;
+    }
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.geometry?.attributes.position) {
+      const parts = batchParts(mesh);
+      if (parts) {
+        for (const p of parts) {
+          if (!(all || p.sight) || (p.tag !== null && things.has(p.tag))) continue;
+          out.push({ tag: p.tag, tris: worldTriangles(mesh.geometry, mesh.matrixWorld, p.faceStart * 3, p.faceCount * 3) });
+        }
+      } else if (all) {
+        const inst = o as THREE.InstancedMesh;
+        if (inst.isInstancedMesh) {
+          const im = new THREE.Matrix4();
+          for (let i = 0; i < inst.count; i++) {
+            inst.getMatrixAt(i, im);
+            out.push({ tag: null, tris: worldTriangles(mesh.geometry, m.multiplyMatrices(mesh.matrixWorld, im)) });
+          }
+        } else {
+          out.push({ tag: null, tris: worldTriangles(mesh.geometry, mesh.matrixWorld) });
+        }
+      }
+    }
+    for (const c of o.children) visit(c, all);
+  };
+  visit(root, false);
+  return out;
+}
+
+const mm = (n: number) => Math.round(n * 1000) / 1000 + 0;
+
+/** The frames of the things of the scene file: pivot and own-frame box as built (millimetres), their states and their `sight` mark. */
+export function sightFrames(pieces: ScenePieces, built: BuiltScene): SightFrame[] {
+  const out: SightFrame[] = [];
+  for (const p of pieces?.list() ?? []) {
+    if (p.kind !== 'thing' || p.box.isEmpty()) continue;
+    const o = p.pivot;
+    const f: SightFrame = {
+      key: p.key,
+      origin: [mm(o.x), mm(o.y), mm(o.z)],
+      min: [mm(p.box.min.x - o.x), mm(p.box.min.y - o.y), mm(p.box.min.z - o.z)],
+      max: [mm(p.box.max.x - o.x), mm(p.box.max.y - o.y), mm(p.box.max.z - o.z)],
+    };
+    if (p.def?.mech !== undefined) f.mech = p.def.mech;
+    if (p.def?.support !== undefined) f.support = { min: [...p.def.support.min], max: [...p.def.support.max] };
+    if (built.pieces?.get(p.key)?.def?.sight === true) f.prop = true;
+    out.push(f);
+  }
+  return out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/**
+ * The frames of the things alone as SGT2 bytes with an empty mesh (server/sight.ts `putFrames`): carrying and the
+ * mechanisms work from them when the sight geometry is over the limits or not made.
+ */
+export function framesBytes(built: BuiltScene, pieces: ScenePieces, build = ''): Uint8Array {
+  const origin: Vec3 = built.origin ? [mm(built.origin.x), mm(built.origin.y), mm(built.origin.z)] : [0, 0, 0];
+  const mesh = { vertices: new Float32Array(0), indices: new Uint32Array(0), solids: Uint32Array.of(0) };
+  return encodeSight({ mesh, origin, frames: sightFrames(pieces, built), parts: [], build });
+}
+
+/**
+ * The things that declare states (`door:`, `lever:`, `states:`) or `sight: true` but have an empty box as built (made
+ * of plain meshes, not kit calls): they get no frame, so the fog never hides behind them. Sorted keys.
+ */
+export function unframedThings(pieces: ScenePieces, built: BuiltScene): string[] {
+  const out: string[] = [];
+  for (const p of pieces?.list() ?? []) {
+    if (p.kind !== 'thing' || !p.box.isEmpty()) continue;
+    if (p.def?.mech !== undefined || built.pieces?.get(p.key)?.def?.sight === true) out.push(p.key);
+  }
+  return out.sort();
+}
+
+/**
+ * Everything the server needs of the sight of this build: the geometry, its bytes and their hash; and what to warn
+ * of. `build`: the id stamped on the bytes (sixteen hex digits, or empty); the hash does not depend on it.
+ */
+export function sceneSight(root: THREE.Object3D, built: BuiltScene, pieces: ScenePieces, build = ''): SceneSight {
+  const { mesh, report } = buildSolids(sightParts(root, built).map((p) => p.tris));
+  const origin: Vec3 = built.origin ? [mm(built.origin.x), mm(built.origin.y), mm(built.origin.z)] : [0, 0, 0];
+  const geometry: SightGeometry = { mesh, origin, frames: sightFrames(pieces, built), parts: mapParts(root), build };
+  const bytes = encodeSight(geometry);
+  return { geometry, bytes, hash: sightHash(bytes), report, unframed: unframedThings(pieces, built) };
+}
+
+/** Why a build's geometry cannot serve the fog (the page and the tool then make the server hold none); null when it can. */
+export function sightProblem(s: SceneSight): { why: 'empty' | 'over'; text: string } | null {
+  const L = LIMITS.sight;
+  const m = s.geometry.mesh;
+  const tris = m.indices.length / 3;
+  if (tris === 0) {
+    return { why: 'empty', text: 'В сцене ничего не закрывает обзор (все наборы помечены sighted(…, false))' };
+  }
+  if (s.bytes.length > L.bytes || tris > L.tris || m.vertices.length / 3 > L.vertices || m.solids.length - 1 > L.solids
+    || s.geometry.frames.length > L.frames || (s.geometry.parts?.length ?? 0) > L.parts) {
+    return { why: 'over', text: `Геометрия обзора больше предела (${tris} треугольников, ${s.bytes.length} байт)` };
+  }
+  return null;
+}

@@ -1,0 +1,61 @@
+{
+  "v": 1,
+  "id": "barrel",
+  "group": "Улица",
+  "name": "Бочка",
+  "note": "Дубовая бочка, стянутая железными обручами.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "cyl",
+          "r": 0.3,
+          "h": 0.9,
+          "at": [0, 0, 0],
+          "color": "#7a4e2d"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.31,
+          "h": 0.04,
+          "at": [0, 0.12, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.31,
+          "h": 0.04,
+          "at": [0, 0.43, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.31,
+          "h": 0.04,
+          "at": [0, 0.74, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.28,
+          "h": 0.01,
+          "at": [0, 0.9, 0],
+          "color": "#6a4327"
+        }
+      ]
+    }
+  },
+  "hp": 10,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

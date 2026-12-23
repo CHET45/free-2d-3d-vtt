@@ -1,0 +1,52 @@
+@import '../../engine/table/ability-inspector.css';
+.wk-toolbar:empty { display: none; }
+.wk-toolbar, .wk-start { border: 1px solid #625b68; color: #eee9ed; background: #222126f5; box-shadow: 0 8px 26px #12101755; border-radius: 12px; }
+.wk-toolbar { width: min(302px, calc(100vw - 24px)); padding: 11px 13px; font: 13px/1.35 system-ui, sans-serif; max-height: 55dvh; overflow: auto; }
+.wk-file { display: grid; grid-template-columns: 1fr; gap: 1px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.wk-file strong { font: 600 18px/1.3 Georgia, serif; }
+.wk-file small, .wk-start small { color: #bfbac6; }
+.wk-toolbar nav, .wk-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wk-toolbar nav { padding: 7px 0; border-top: 1px solid #524d57; }
+.wk-toolbar button, .wk-start button, .wk-editor button { color: #f0ebee; background: #37353d; border: 1px solid #59545e; border-radius: 6px; padding: 5px 8px; font: inherit; cursor: pointer; }
+.wk-toolbar button:hover, .wk-editor button:hover, .wk-start button:hover { border-color: #dac2b2; }
+.workshop-page .wk-primary { color: #211b21; background: #e6b79c; border-color: #e6b79c; font-weight: 650; }
+.workshop-page button:disabled { opacity: .52; cursor: default; }
+/* the players' guide with pictures, guide.html beside the page on the site */
+.wk-toolbar a.wk-link { color: #f0ebee; background: #37353d; border: 1px solid #59545e; border-radius: 6px; padding: 5px 8px; text-decoration: none; }
+.wk-toolbar a.wk-link:hover { border-color: #dac2b2; }
+.wk-start .wk-guide-link { margin: 14px 0 6px; }
+.wk-start .wk-guide-link a { color: #e6b79c; }
+.wk-welcome { position: fixed; inset: 0; z-index: 120; background: #17171b85; display: grid; place-items: center; padding: 15px; }
+.wk-welcome[hidden] { display: none; }
+.wk-start { width: min(420px, 100%); box-sizing: border-box; padding: clamp(20px, 5vw, 36px); font: 15px/1.5 system-ui, sans-serif; }
+.wk-start h1 { margin: 0; font: 500 34px/1.12 Georgia, serif; }
+.wk-start p { margin: 14px 0 20px; }
+.wk-start .wk-actions { gap: 8px; }
+.wk-start button { padding: 8px 12px; }
+.wk-error, .wk-warning, .wk-editor [role="alert"] { color: #ffcdad; white-space: pre-line; overflow-wrap: anywhere; }
+.wk-error p, .wk-warning { margin: 7px 0 0; }
+.wk-editor { display: grid; align-content: start; gap: 8px; color: var(--text); padding: 10px 12px; font: 13px/1.4 system-ui, sans-serif; }
+.wk-editor h2 { margin: 0; font: 600 23px/1.3 Georgia, serif; }
+.wk-editor fieldset { display: grid; gap: 7px; min-width: 0; border: 1px solid var(--line); border-radius: 7px; padding: 8px; margin: 0; }
+.wk-editor legend { font-weight: 650; padding: 0 4px; }
+.wk-editor label { display: grid; gap: 2px; min-width: 0; }
+.wk-editor .wk-check { display: flex; align-items: center; gap: 6px; }
+.wk-editor :is(input,textarea,select):not([type=color],[type=range],[type=checkbox]) { min-width: 0; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 5px; background: #29282e; color: #f7f3f5; font: inherit; padding: 5px; }
+.wk-editor input[type=color] { max-width: 100%; }
+.wk-editor textarea { min-height: 55px; resize: vertical; }
+.wk-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.wk-abilities { display: grid; gap: 3px; }
+.wk-abilities > div { display: flex; gap: 4px; }
+.wk-choice { flex: 1; text-align: left; }
+.wk-editor [aria-pressed=true] { border-color: #dda87d; }
+.wk-editor pre { white-space: pre-wrap; font: inherit; }
+@media (max-width: 650px) {
+  .workshop-page .sh-top { flex-direction: column; }
+  .wk-toolbar { max-width: 255px; max-height: 34dvh; }
+  .wk-toolbar nav { padding: 3px 0; }
+  .wk-file { margin-bottom: 3px; }
+}
+/* the «i» marks (engine/table/ui/info-tip.ts): the round look of the table, not the workshop's buttons */
+.workshop-page .info-tip { width: 15px; height: 15px; padding: 0; margin-left: 5px; border-radius: 50%; background: transparent; color: #bfbac6; border: 1px solid #625b68; vertical-align: 1px; }
+.workshop-page .info-tip:hover, .workshop-page .info-tip[aria-expanded='true'] { color: #f0ebee; border-color: #dac2b2; }
+.wk-editor label > span { display: flex; align-items: center; }

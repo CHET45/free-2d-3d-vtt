@@ -1,0 +1,65 @@
+/* The card of the selected object, in the shell's region over the bottom panel (.sh-above). */
+
+/* an empty host would still take the region's gap */
+.obj-card-host:empty { display: none; }
+.obj-card-host { width: 360px; max-width: 100%; }
+
+.obj-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh;
+  padding: 10px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  pointer-events: auto;
+  /* it may lie over the note of a place: its text must not show through */
+  background: var(--panel-strong);
+}
+.obj-card-head { display: flex; align-items: center; gap: 8px; }
+.obj-card-name { flex: 1; min-width: 0; font: 600 15px / 1.25 Georgia, 'Times New Roman', serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.obj-card-close { flex: none; margin: -4px -6px -4px 0; }
+.obj-card-wide { flex: none; margin: -4px 0; }
+.obj-card-close:focus-visible, .obj-card-wide:focus-visible, .obj-card-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.obj-card-kind { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.obj-card-line { margin: 0; font-size: 12.5px; color: var(--muted); }
+.obj-card-state { color: inherit; }
+.obj-card-note { display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+/* «Картинка» of the thing */
+.obj-card-pic { display: block; width: 100%; max-height: min(220px, 30vh); object-fit: contain; border-radius: 6px; background: rgba(0, 0, 0, 0.25); }
+.obj-wide-host .obj-card-pic { max-height: 420px; }
+/* «Тайник» once the GM shows it */
+.obj-card-inside { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.obj-card-inside-head { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+/* the sections of a text (note-view.ts): the GM's hints use them too */
+.note-head { margin: 4px 0 0; font-size: 0.8em; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.note-head:first-child { margin-top: 0; }
+.note-para { margin: 0; white-space: pre-line; }
+.note-list { margin: 0; padding-left: 1.2em; }
+.obj-card-more { align-self: flex-start; padding: 4px 10px; font-size: 12.5px; }
+.obj-card-extra { display: flex; flex-direction: column; gap: 6px; }
+.obj-card-extra:empty { display: none; }
+
+/* the figurine card is folded to one row here already, so the object card is kept lower too */
+@media (min-width: 761px) and (max-width: 1099px) {
+  .obj-card { max-height: 45vh; }
+}
+
+@media (max-width: 760px) {
+  .obj-card { max-height: 40vh; }
+  .obj-card-clip {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
+  }
+}
+
+/* the wide card in the dock's tab «Объект» */
+.obj-wide-host { display: flex; flex-direction: column; padding: 4px 2px; }
+.obj-wide { display: flex; flex-direction: column; gap: 8px; }
+.obj-wide .obj-card-name { white-space: normal; font-size: 17px; }
+.obj-wide-pin { flex: none; padding: 3px 9px; font-size: 12px; border: 1px solid var(--line); }
+.obj-wide-pin.on { color: #fff; background: var(--accent-soft); border-color: var(--accent); }
+.obj-wide-empty { margin: 8px 0; color: var(--muted); font-size: 13px; }

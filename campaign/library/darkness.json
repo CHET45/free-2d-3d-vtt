@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "darkness",
+  "group": "Эффекты",
+  "name": "Тьма",
+  "note": "Непроглядная чернота, свет в ней тонет.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 3
+    },
+    "h": 3,
+    "look": {
+      "body": "haze",
+      "pattern": "plain",
+      "fill": 0.85,
+      "edge": 0.1,
+      "motion": "still"
+    },
+    "color": "#0b0b12"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

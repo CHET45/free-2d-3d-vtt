@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "id": "fx-number",
+  "name": "Число вместо анимации",
+  "status": "draft",
+  "remarks": [],
+  "icon": {
+    "glyph": "拳",
+    "color": "#4aa3ff"
+  },
+  "description": "Анимация записана числом.",
+  "source": null,
+  "gmNotes": "",
+  "cost": "действие",
+  "range": 5,
+  "target": {
+    "kind": "token"
+  },
+  "fx": 5
+}

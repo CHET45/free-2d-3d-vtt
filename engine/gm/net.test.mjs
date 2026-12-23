@@ -1,0 +1,476 @@
+// The GM's page wired on stand-ins: the GM shell, the GM table, the figurine layer and the socket library are stubs
+// that record what the page asks of them; the table, the store, the clock, the mark tool and the network block are
+// the real ones, on the HUD tests' stand-in document.
+
+import { dom, click, text } from '../table/ui/fake-html.mjs';
+import { fakeApp, settle, snapshot } from '../table/ui/bench.mjs';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { afterEach, beforeEach, test } from 'node:test';
+import * as THREE from 'three';
+import { PROTOCOL } from '../../shared/protocol.ts';
+import { createInputCore } from '../input-core.ts';
+
+const stub = (source) => `data:text/javascript,${encodeURIComponent(source)}`;
+/** By the file the page imports, however the import is spelled. */
+const PAGE_STUBS = {
+  '/engine/gm/gm.ts': stub(
+    'export function startGm(scene, gmModule, hooks) { globalThis.__gmPage.starts.push({ scene, gmModule, hooks }); }',
+  ),
+  '/engine/gm/table/gm-table.ts': stub('export function attachGmTable(table, shell, o) { return globalThis.__gmPage.attachGmTable(table, shell, o); }'),
+  '/engine/gm/table/place-mode.ts': stub('export function startPlacing(table, req) { globalThis.__gmPage.placed.push({ table, req }); }'),
+  '/engine/table/tokens/attach.ts': stub('export function attachTokens(table) { return globalThis.__gmPage.attachTokens(table); }'),
+  '/engine/table/objects/attach.ts': stub('export function attachObjects() { return { setExtra() {}, dispose() {} }; }\nexport function objectsLayer() { return null; }'),
+  '/engine/gm/objects/tab.ts': stub('export function mountObjectsTab() { return { showLibrary() {}, dispose() {} }; } export function ensure() { return Promise.resolve(null); }'),
+  '/engine/table/abilities.ts': stub('export function attachAbilities(table) { return globalThis.__gmPage.attachAbilities(table); }'),
+  '/engine/gm/table/abilities/tab.ts': stub(
+    'export function mountAbilitiesTab(shell, table, layer) { return globalThis.__gmPage.mountAbilitiesTab(shell, table, layer); }',
+  ),
+  '/engine/gm/table/turn-tab.ts': stub(
+    'export function turnActions(table) { return globalThis.__gmPage.turnActions(table); }',
+  ),
+  '/engine/table/turns.ts': stub('export function attachTurns(table, options) { return globalThis.__gmPage.attachTurns(table, options); }'),
+};
+const IO_STUB = stub('export function io(o) { return globalThis.__gmPage.io(o); }');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const parent = context.parentURL ?? '';
+    if (specifier === 'socket.io-client' && parent.endsWith('/engine/net/protocol.ts')) {
+      return { url: IO_STUB, format: 'module', shortCircuit: true };
+    }
+    if (parent.endsWith('/engine/gm/net.ts') && /^\.\.?\//.test(specifier)) {
+      const target = new URL(/\.[a-z]+$/.test(specifier) ? specifier : `${specifier}.ts`, parent).href;
+      const hit = Object.keys(PAGE_STUBS).find((tail) => target.endsWith(tail));
+      if (hit) return { url: PAGE_STUBS[hit], format: 'module', shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+globalThis.__SCENE_ID__ = 'test';
+
+// the stand-in document has no replaceChildren and a read-only input type; these are what a browser's do
+const elementProto = Object.getPrototypeOf(document.createElement('div'));
+if (!elementProto.replaceChildren) {
+  elementProto.replaceChildren = function replaceChildren(...nodes) {
+    this.textContent = '';
+    this.append(...nodes);
+  };
+}
+const inputProto = Object.getPrototypeOf(document.createElement('input'));
+const inputType = Object.getOwnPropertyDescriptor(inputProto, 'type');
+if (inputType && !inputType.set) {
+  Object.defineProperty(inputProto, 'type', {
+    configurable: true,
+    get: inputType.get,
+    set(value) {
+      this.setAttribute('type', value);
+    },
+  });
+}
+
+/** The clock's pings are answered with this machine's clock moved by `skew` ms; other requests stay unanswered. */
+function fakeSocket() {
+  const handlers = new Map();
+  const s = {
+    connected: false,
+    pings: 0,
+    skew: 0,
+    sent: [],
+    on(event, fn) {
+      if (!handlers.has(event)) handlers.set(event, []);
+      handlers.get(event).push(fn);
+    },
+    fire(event, ...args) {
+      for (const fn of handlers.get(event) ?? []) fn(...args);
+    },
+    emit(event, ...args) {
+      s.sent.push({ event, args });
+    },
+    timeout() {
+      return {
+        emit(event, req) {
+          s.sent.push({ event, args: [req] });
+        },
+        emitWithAck(event) {
+          if (event !== 'time') return new Promise(() => {});
+          s.pings++;
+          return Promise.resolve(Date.now() + s.skew);
+        },
+      };
+    },
+    volatile: { emit: (event, req) => s.sent.push({ event, args: [req], volatile: true }) },
+    up() {
+      s.connected = true;
+      s.fire('connect');
+    },
+    down() {
+      s.connected = false;
+      s.fire('disconnect');
+    },
+    sentOf: (event) => s.sent.filter((m) => m.event === event).map((m) => m.args),
+  };
+  return s;
+}
+
+const page = (globalThis.__gmPage = {});
+let socket;
+
+afterEach(() => page.table?.clock.dispose());
+
+beforeEach(() => {
+  dom.reset();
+  socket = fakeSocket();
+  Object.assign(page, {
+    starts: [],
+    order: [],
+    placed: [],
+    turnExtra: () => null,
+    turns: null,
+    table: null,
+    io(o) {
+      page.order.push('socket');
+      page.ioOptions = o;
+      return socket;
+    },
+    attachTokens(table) {
+      page.order.push('tokens');
+      page.table = table;
+      return { manager: null, env: null, dispose() {} };
+    },
+    attachGmTable(table, shell, options) {
+      page.order.push('gm-table');
+      page.gmTable = { table, shell, options };
+      // the hosts the real one puts into «Игроки» and «Настройки»
+      page.hosts = { players: document.createElement('div'), settings: document.createElement('div') };
+      return page.hosts;
+    },
+    attachAbilities(table) {
+      page.order.push('abilities');
+      page.layer = { table, dispose() {} };
+      return page.layer;
+    },
+    mountAbilitiesTab(shell, table, layer) {
+      page.order.push('abilities-tab');
+      page.tab = { shell, table, layer };
+      return { dispose() {} };
+    },
+    turnActions(table) {
+      page.turnActionsOf = table;
+      return page.turnExtra;
+    },
+    attachTurns(table, options) {
+      page.turns = { table, options };
+      return { refresh() {}, dispose() {} };
+    },
+  });
+});
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const escape = { code: 'Escape', key: 'Escape', shift: false, repeat: false };
+
+const reveal = { id: 'stash', tag: '1', title: 'Тайник за камнем', level: 'ground', group: new THREE.Group(), view: { place: 'bar' } };
+const gmData = () => ({ cards: {}, reveals: [reveal], props: [], markers: [], places: [], rules: [], tracker: null, legend: [] });
+
+/** The page started as `pages/gm/main.ts` starts it, with the GM layer's `extend` run on stand-ins. */
+async function openPage() {
+  const { startGmSession } = await import('./net.ts');
+  /** The page's scene has a wall that blocks sight: a scene without one makes the GM page say the fog hides everything. */
+  const walledScene = () => {
+    const s = new THREE.Scene();
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 0.25), new THREE.MeshBasicMaterial());
+    wall.userData.sight = true;
+    s.add(wall);
+    return s;
+  };
+  const scene = { title: 'Проверка' };
+  const gmModule = { run() {} };
+  startGmSession(scene, gmModule);
+  await wait(60);
+  assert.equal(page.starts.length, 1, 'the GM layer starts once');
+  assert.equal(page.starts[0].scene, scene);
+  assert.equal(page.starts[0].gmModule, gmModule);
+  const app = fakeApp();
+  app.actions = [];
+  Object.assign(app.ctx, {
+    input: createInputCore({ bodyClass: (name, on) => document.body.classList.toggle(name, on) }),
+    scene: walledScene(),
+    built: { levels: [], actions: [] },
+    pickPoint: () => new THREE.Vector3(1, 0, 2),
+    playAction: (id) => app.actions.push(id),
+  });
+  // a section added later (scenes-tab.ts «Сцены») gets a body of its own, as the console gives it
+  const shell = { panel: document.createElement('section'), addTab: () => ({ body: document.createElement('div'), onShow() {} }), show() {}, current: () => 'scene', setWidth() {} };
+  const sceneTab = document.createElement('div');
+  app.ctx.ui.hud.append(shell.panel);
+  shell.panel.append(sceneTab);
+  page.starts[0].hooks.extend(app.ctx, gmData(), sceneTab, shell);
+  shell.panel.append(page.hosts.players, page.hosts.settings);
+  return { app, shell, sceneTab, players: page.hosts.players, settings: page.hosts.settings };
+}
+
+const button = (root, label) => root.querySelectorAll('button').find((b) => text(b).includes(label));
+
+test('the GM page connects at once, builds the table, the figurine layer, the abilities, the GM table, then its tab', async () => {
+  const { shell } = await openPage();
+  assert.deepEqual(page.order, ['socket', 'tokens', 'abilities', 'gm-table', 'abilities-tab']);
+  assert.equal(page.layer.table, page.table);
+  assert.deepEqual(page.tab, { shell, table: page.table, layer: page.layer });
+  const [sound] = page.starts[0].hooks.toggles;
+  assert.deepEqual({ id: sound.id, label: sound.label, on: sound.on }, { id: 'sound', label: 'Звук', on: true });
+  assert.notEqual(page.ioOptions.autoConnect, false);
+  assert.deepEqual(page.ioOptions.auth, { role: 'gm', name: '', protocol: PROTOCOL });
+  assert.equal(page.table.role, 'gm');
+  assert.equal(page.gmTable.table, page.table);
+  assert.equal(page.gmTable.shell, shell);
+  assert.equal(page.turnActionsOf, page.table);
+  assert.equal(page.turns.table, page.table);
+  assert.equal(page.turns.options.extra, page.turnExtra, '«‹» and «Следующий раунд» reach the round bar');
+  assert.equal(page.turns.options.idle, undefined, 'no «Начать бой»: the fight is by rounds');
+});
+
+test('the 3D page gives the table its seams: the placing of figurines, the block «Туман войны»', async () => {
+  await openPage();
+  const { placeTokens } = await import('./table/place.ts');
+  const req = { title: 'Акира', color: '#c03030', count: 1, commit() {} };
+  placeTokens(page.table, req);
+  assert.deepEqual(page.placed.map((p) => p.req), [req], '«Поставить фигурку» reaches the 3D placing, not the toast');
+  assert.equal(page.placed[0].table, page.table);
+  assert.equal(typeof page.gmTable.options?.fog, 'function', 'the fog of war by sight goes into «Настройки»');
+});
+
+test('the connection line stands in «Настройки», who is online and the players\' link in «Игроки», the rest in «Сцена»', async () => {
+  const { shell, sceneTab, players, settings } = await openPage();
+  const line = settings.querySelector('.gm-net-head');
+  assert.ok(line);
+  assert.equal(shell.panel.querySelectorAll('.gm-net-head').length, 1);
+  assert.equal(line.dataset.state, 'connecting');
+  assert.equal(text(line), 'Подключение к серверу…');
+  assert.match(text(settings), /Сеть/);
+  assert.ok(players.querySelector('.gm-link'), 'the players\' link');
+  assert.ok(button(players, 'Копировать'), 'with its copy button');
+  assert.equal(text(players.querySelector('.gm-online')), 'Подключение к серверу…');
+  const block = sceneTab.querySelector('.gm-net');
+  assert.ok(block);
+  assert.equal(block.querySelector('.gm-link'), null, 'no link in «Сцена»');
+  assert.equal(sceneTab.querySelector('.gm-net-head'), null);
+  for (const words of ['Кому раскрывать', 'Показать игрокам', 'Камеры и метки', 'Скрыть всё у игроков']) {
+    assert.match(text(block), new RegExp(words));
+  }
+  assert.doesNotMatch(text(block), /Игра по сети|Куклы/);
+});
+
+test('the players\' link shows in «Игроки» once the server has one', async () => {
+  const { players } = await openPage();
+  socket.up();
+  socket.fire('snapshot', { ...snapshot({ you: { role: 'gm', name: '' } }), link: { url: 'https://a-b.trycloudflare.com', reach: 'web' } });
+  const row = players.querySelector('.gm-link');
+  assert.equal(row.hidden, false);
+  assert.equal(row.querySelector('input').value, 'https://a-b.trycloudflare.com');
+  socket.fire('link', { url: null, reach: 'offline' });
+  assert.equal(row.hidden, true);
+});
+
+test('the bare link of the players hides while the table admits by personal links only, and comes back without a roster', async () => {
+  const { players } = await openPage();
+  socket.up();
+  socket.fire('snapshot', { ...snapshot({ you: { role: 'gm', name: '', keyed: true } }), link: { url: 'https://a-b.trycloudflare.com', reach: 'web' }, players: [{ name: 'Мио', key: 'AAAAAAAAAAAAAAAAAAAAAA' }] });
+  const row = players.querySelector('.gm-link');
+  assert.equal(row.hidden, true);
+  socket.fire('players', []);
+  assert.equal(row.hidden, false);
+  socket.fire('players', [{ name: 'Мио', key: 'AAAAAAAAAAAAAAAAAAAAAA' }]);
+  assert.equal(row.hidden, true);
+});
+
+test('every connect measures the clock; «Игроки» counts the players and their screens, both lines say when the link is lost', async () => {
+  const { sceneTab, players, settings } = await openPage();
+  const line = settings.querySelector('.gm-net-head');
+  const online = players.querySelector('.gm-online');
+  socket.up();
+  await settle();
+  assert.equal(socket.pings, 5);
+  assert.equal(page.table.clock.synced, true);
+  assert.equal(line.dataset.state, 'online');
+  assert.equal(text(line), 'На связи с сервером');
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  socket.fire('roster', [{ name: 'Аня', screens: 2 }, { name: 'Боря', screens: 1 }]);
+  assert.equal(text(online), 'На связи: 2 из 2 · экранов: 3');
+  socket.fire('roster', [{ name: 'Аня', screens: 1 }, { name: 'Боря', screens: 1 }]);
+  assert.equal(text(online), 'На связи: 2 из 2');
+  assert.equal(button(sceneTab, 'Смотрите сюда').disabled, false);
+
+  socket.down();
+  assert.equal(line.dataset.state, 'offline');
+  assert.equal(text(line), 'Нет связи с сервером');
+  assert.equal(text(online), 'Нет связи с сервером');
+  assert.equal(button(sceneTab, 'Смотрите сюда').disabled, true);
+  socket.up();
+  await settle();
+  assert.equal(socket.pings, 10);
+});
+
+test('every snapshot sends the places of the scene, the GM places with them, for the chronicle', async () => {
+  const { app } = await openPage();
+  app.ctx.built.places = [
+    { name: 'Двор', target: new THREE.Vector3(1, 0, 2), gm: false },
+    { name: 'Тайник', target: new THREE.Vector3(5, 1, 0), gm: true },
+  ];
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  const sent = socket.sentOf('chronicle:places');
+  assert.equal(sent.length, 2, 'once per connect');
+  assert.deepEqual(sent[0][0], { places: [{ name: 'Двор', p: [1, 0, 2] }, { name: 'Тайник', p: [5, 1, 0] }] });
+  assert.equal(typeof sent[0][1], 'function', 'a request with its acknowledgement');
+});
+
+test('a first connect that fails shows the link as lost', async () => {
+  const { settings } = await openPage();
+  const line = settings.querySelector('.gm-net-head');
+  socket.fire('connect_error', new Error('websocket error'));
+  assert.equal(line.dataset.state, 'offline');
+  assert.equal(text(line), 'Нет связи с сервером');
+  socket.up();
+  await settle();
+  assert.equal(line.dataset.state, 'online');
+});
+
+test('reveals go out from «Сцена» and their buttons say what players see', async () => {
+  const { sceneTab } = await openPage();
+  socket.up();
+  socket.fire('snapshot', { ...snapshot({ you: { role: 'gm', name: '' } }), reveals: [{ ...reveal, object: {}, to: null }] });
+  assert.ok(button(sceneTab, 'Тайник за камнем').classList.contains('on'));
+  click(button(sceneTab, 'Тайник за камнем'));
+  assert.deepEqual(socket.sentOf('hide'), [['stash']]);
+  socket.fire('hide', 'stash');
+  assert.ok(!button(sceneTab, 'Тайник за камнем').classList.contains('on'));
+  click(button(sceneTab, 'Тайник за камнем'));
+  const [sent] = socket.sentOf('reveal');
+  assert.equal(sent[0].id, 'stash');
+  assert.equal(sent[0].title, 'Тайник за камнем');
+  assert.equal(sent[2], null, 'to everyone');
+});
+
+test('the mark is a tool of the bottom panel: its row shows the armed tool, M arms it, Escape drops it', async () => {
+  const { app, sceneTab } = await openPage();
+  socket.up();
+  await settle();
+  assert.equal(button(sceneTab, 'Метка'), undefined, 'no button of its own in «Сцена»');
+  const tools = app.ctx.ui.hud.querySelector('.sh-buttons button[aria-label="Инструменты"]');
+  click(tools);
+  const row = () => app.ctx.ui.hud.querySelectorAll('.sh-pop [role="menuitemcheckbox"]').find((b) => text(b).includes('Метка'));
+  click(row());
+  assert.equal(app.ctx.input.mode(), 'mark');
+  assert.equal(row(), undefined, 'a tool in hand closes the menu');
+  click(tools);
+  assert.equal(row().getAttribute('aria-checked'), 'true');
+  // the GM's rows stand after the ruler and the mark (mockup #tools)
+  assert.deepEqual(app.ctx.ui.hud.querySelectorAll('.sh-pop [role="menuitemcheckbox"]').map((b) => text(b).replace(/[RM]$/, '')),
+    ['Линейка', 'Метка', 'Поставить фигурку', 'На стену', 'Объект или зона']);
+  assert.ok(app.ctx.ui.hud.querySelectorAll('.sh-pop button.sh-row').some((b) => text(b) === 'Раскрыть место'));
+  // «КТО ВИДИТ» at the foot: one choice for the page, with the GM's choices
+  assert.equal(text(app.ctx.ui.hud.querySelector('.sh-pop .sh-who h6')), 'КТО ВИДИТ');
+  assert.deepEqual(app.ctx.ui.hud.querySelectorAll('.sh-pop .sh-who button').map((b) => text(b)), ['Все', 'Игроки', 'Только я']);
+  assert.equal(app.ctx.input.key(escape), true);
+  dom.flush();
+  assert.equal(row().getAttribute('aria-checked'), 'false');
+  assert.equal(app.ctx.input.key({ ...escape, code: 'KeyM', key: 'm' }), true);
+  assert.equal(app.ctx.input.mode(), 'mark');
+});
+
+test('«Камеры и метки» has no switch «метки игроков»: players mark always, and nothing sends the switch', async () => {
+  const { sceneTab } = await openPage();
+  socket.up();
+  await settle();
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  const labels = sceneTab.querySelectorAll('label').map((l) => text(l));
+  assert.equal(labels.some((l) => l.includes('Игроки тоже могут ставить метки')), false);
+  assert.ok(labels.some((l) => l.includes('Метка наводит камеры игроков')), "the GM's own mark switch stays");
+  for (const box of sceneTab.querySelectorAll('input[type="checkbox"]')) {
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event('change'));
+  }
+  assert.equal(socket.sentOf('settings').some(([patch]) => 'marks' in patch), false);
+});
+
+test('an animation for everyone starts on the server clock, wherever this device\'s clock stands', async () => {
+  const { app } = await openPage();
+  // 5 s behind: a page on its own clock would skip the moment as long gone
+  socket.skew = -5000;
+  socket.up();
+  await settle();
+  socket.fire('anim', { name: 'hatch', at: page.table.now() - 10 });
+  await wait(20);
+  assert.deepEqual(app.actions, ['hatch']);
+
+  // 5 s ahead: a page on its own clock would wait those 5 s
+  socket.skew = 5000;
+  socket.down();
+  socket.up();
+  await settle();
+  socket.fire('anim', { name: 'door', at: page.table.now() - 10 });
+  await wait(20);
+  assert.deepEqual(app.actions, ['hatch', 'door']);
+});
+
+test('the toasts stand over the bottom panel; a lost link and its return are told even with the console closed', async () => {
+  const { app } = await openPage();
+  const box = app.ctx.ui.hud.querySelector('.net-toasts');
+  assert.equal(box.parentNode, app.ctx.ui.shell.hud.above);
+  const told = () => box.querySelectorAll('.net-toast').map(text);
+  socket.up();
+  await settle();
+  assert.deepEqual(told(), [], 'the first connect is no news');
+  socket.down();
+  assert.deepEqual(told(), ['Нет связи с сервером…']);
+  socket.fire('connect_error', new Error('websocket error'));
+  assert.equal(told().length, 1, 'the attempts after it say nothing more');
+  socket.up();
+  await settle();
+  assert.deepEqual(told(), ['Нет связи с сервером…', 'Связь восстановлена']);
+});
+
+test('a first connect that fails is told once, and the link made after it too', async () => {
+  const { app } = await openPage();
+  const told = () => app.ctx.ui.hud.querySelectorAll('.net-toast').map(text);
+  socket.fire('connect_error', new Error('websocket error'));
+  socket.fire('connect_error', new Error('websocket error'));
+  assert.deepEqual(told(), ['Нет связи с сервером…']);
+  socket.up();
+  await settle();
+  assert.deepEqual(told(), ['Нет связи с сервером…', 'Связь восстановлена']);
+});
+
+test('a handshake refused for another protocol says the page is stale, and no loss of the link is told', async () => {
+  const { app, settings } = await openPage();
+  const line = settings.querySelector('.gm-net-head');
+  const told = () => app.ctx.ui.hud.querySelectorAll('.net-toast').map(text);
+  socket.fire('connect_error', new Error('protocol'));
+  assert.equal(line.dataset.state, 'offline');
+  assert.equal(text(line), 'Страница устарела — обновите её (Ctrl+F5)');
+  assert.deepEqual(told(), []);
+});
+
+test('«На связи: N из M» counts the names online out of the players the table knows', async () => {
+  const { onlineText } = await import('./link.ts');
+  assert.equal(onlineText([], 0), 'На связи: никого');
+  assert.equal(onlineText([], 3), 'На связи: 0 из 3');
+  assert.equal(onlineText([{ name: 'Аня', screens: 1 }, { name: 'Боря', screens: 1 }], 6), 'На связи: 2 из 6');
+  assert.equal(onlineText([{ name: 'Аня', screens: 2 }], 1), 'На связи: 1 из 1 · экранов: 2');
+  // a name on the line the table does not know yet still counts among the known
+  assert.equal(onlineText([{ name: 'Аня', screens: 1 }, { name: 'Вика', screens: 1 }], 1), 'На связи: 2 из 2');
+});
+
+test('«из N» counts the players the table knows; a change of the switches adds nobody', async () => {
+  const { players } = await openPage();
+  const online = players.querySelector('.gm-online');
+  socket.up();
+  await settle();
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  socket.fire('roster', [{ name: 'Аня', screens: 1 }]);
+  assert.equal(text(online), 'На связи: 1 из 1');
+  socket.fire('settings', { camLock: false, lockSheets: true });
+  assert.equal(text(online), 'На связи: 1 из 1');
+});

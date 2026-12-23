@@ -1,0 +1,270 @@
+:root {
+  --panel: rgba(18, 21, 22, 0.78);
+  --panel-strong: rgba(14, 16, 17, 0.92);
+  /* a dialog to read: nothing shows through */
+  --card: #131617;
+  --line: rgba(255, 255, 255, 0.1);
+  --text: #f2eee6;
+  --muted: #b8b2a7;
+  --accent: #c8644a;
+  --accent-soft: rgba(200, 100, 74, 0.22);
+  --radius: 10px;
+  --gutter: 16px;
+  /* Room a hotbar takes at the bottom, which moves its neighbours; zero while it has none.
+     The zero carries a unit: inside calc() a bare number cannot be added to a length. */
+  --hot-h: 0px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  color: var(--text);
+  /* the browser's own parts (scrollbars, selects, date fields) in the dark of the panels */
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1d2224;
+  overscroll-behavior: none;
+}
+
+#app { position: fixed; inset: 0; }
+
+#app canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+/* The loading screen is engine/loading/ (its styles come with the page's HTML) */
+
+.hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+/* What everything over the scene inherits: the approved mockup's text (--tx is in shell.css) */
+.hud { font-size: 14px; line-height: 1.4; color: var(--tx, var(--text)); }
+.hud > * { pointer-events: auto; }
+.hud > .labels, .hud > .tooltip { pointer-events: none; }
+
+/* Bottom edge of everything that stands at the bottom of the screen. */
+.hud { --dock-b: calc(var(--gutter) + 8px + env(safe-area-inset-bottom)); }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+button { font: inherit; color: inherit; }
+
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  cursor: pointer;
+  font-size: 17px;
+}
+.icon-btn.small { width: 28px; height: 28px; font-size: 16px; background: transparent; border: none; }
+.icon-btn:hover { background: var(--panel-strong); }
+
+/* Places, in the scene menu */
+.places-list { overflow-y: auto; padding: 0 6px 8px; }
+.group-label { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 8px 8px 4px; }
+.place {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.place:hover { background: rgba(255, 255, 255, 0.07); }
+.place.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+
+/* Caption */
+.caption {
+  position: absolute;
+  /* beside the open dock and over the bottom panel (engine/shell publishes both) */
+  right: calc(var(--gutter) + env(safe-area-inset-right) + var(--sh-dock, 0px));
+  bottom: calc(var(--sh-hh, 80px) + 22px);
+  width: min(340px, calc(100% - 2 * var(--gutter)));
+  padding: 12px 40px 12px 14px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+}
+.caption.open { opacity: 1; transform: none; pointer-events: auto; }
+.caption h3 { margin: 0 0 4px; font: 600 16px/1.25 Georgia, serif; color: #fff; }
+.caption h3::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 2px; }
+.caption p { margin: 0; font-size: 13.5px; line-height: 1.45; color: #ddd6ca; }
+.caption .icon-btn { position: absolute; top: 6px; right: 6px; }
+
+/* Button groups */
+.seg { display: flex; gap: 2px; flex: none; }
+.seg + .seg, .seg + .btn, .btn + .seg { border-left: 1px solid var(--line); padding-left: 10px; }
+.btn {
+  border: none;
+  background: transparent;
+  padding: 8px 11px;
+  border-radius: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  color: #e7e1d6;
+}
+.btn:hover { background: rgba(255, 255, 255, 0.08); }
+.btn.active { background: var(--accent-soft); color: #fff; box-shadow: inset 0 -2px 0 var(--accent); }
+.btn.toggle::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: 1px;
+  border: 1px solid var(--muted);
+}
+.btn.toggle[aria-pressed='true']::before { background: var(--accent); border-color: var(--accent); }
+/* a switch whose state the page holds otherwise for now (the governor stopped decor): the choice, marked */
+.btn.toggle.noted[aria-pressed='true']::before { background: transparent; }
+.btn.accent { flex: none; color: #fff; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.primary { background: var(--accent); color: #fff; padding: 9px 18px; margin-top: 6px; }
+.btn.primary:hover { background: #d5735a; }
+.btn:focus-visible, .place:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Labels over the scene */
+.labels { position: absolute; inset: 0; overflow: hidden; }
+.label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(16, 18, 19, 0.66);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.2s;
+  will-change: transform;
+}
+.label.active { background: rgba(200, 100, 74, 0.85); border-color: transparent; }
+.label.hidden { opacity: 0; pointer-events: none; }
+
+.tooltip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--panel-strong);
+  font-size: 12.5px;
+  opacity: 0;
+  transition: opacity 0.12s;
+  /* a name stays on one line; a GM's hint under it wraps */
+  white-space: pre-line;
+  max-width: 24rem;
+  width: max-content;
+}
+.tooltip.show { opacity: 1; }
+
+/* Help */
+.help-overlay, .fatal {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-items: center;
+  padding: var(--gutter);
+  background: rgba(10, 12, 13, 0.45);
+  z-index: 20;
+}
+.help-overlay.open, .fatal { display: grid; }
+/* the first visit asks who plays before it explains the view: the card waits for the dialogs over it to close */
+body:has([data-modal]) .help-overlay { display: none; }
+/* nothing else on the page works after a fatal error: its card stays over the lobby and every panel */
+.fatal { z-index: 100; }
+.help-card { max-width: 420px; padding: 18px 20px 20px; background: var(--card); }
+.help-card h2 { margin: 0 0 10px; font: 600 19px/1.3 Georgia, serif; }
+.help-card ul { margin: 0 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+.help-card b { font-weight: 600; }
+.help-card .muted, .help-card p { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 8px; }
+
+@media (max-width: 760px) {
+  :root { --gutter: 12px; }
+  .caption { top: calc(80px + env(safe-area-inset-top)); bottom: auto; right: var(--gutter); }
+  .btn { padding: 8px 9px; font-size: 12.5px; }
+  /* the dock covers the scene: nothing is left beside it to stand in */
+  .hud > .hint-chip { left: 50%; max-width: calc(100% - 2 * var(--gutter)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+
+/* Distance read-out */
+.ruler-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(200, 100, 74, 0.9);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+}
+.ruler-label div + div { font-size: 11.5px; font-weight: 500; opacity: 0.92; }
+.ruler-label.hidden { display: none; }
+
+/* Path ruler read-out */
+.ruler-label.path { background: rgba(255, 209, 102, 0.95); color: #1d2224; }
+
+/* Device hint at the bottom */
+.hint-chip {
+  position: absolute;
+  /* over the bottom panel and in the middle of what the open dock leaves of the scene (engine/shell publishes both) */
+  left: calc((100% - var(--sh-dock, 0px)) / 2);
+  bottom: calc(max(var(--dock-b) + 8px + var(--hot-h), var(--sh-hh, 0px) + 20px) + var(--sh-oh, 0px));
+  width: max-content;
+  max-width: calc(100% - 2 * var(--gutter) - var(--sh-dock, 0px));
+  box-sizing: border-box;
+  padding: 7px 13px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel-strong);
+  border-left: 3px solid var(--accent);
+  transform: translate(-50%, 6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.hint-chip.show { opacity: 1; transform: translate(-50%, 0); }
+.hud > .hint-chip { pointer-events: none; }
+
+/* Scroll device choice in the help card */
+.help-card { max-height: calc(100% - 2 * var(--gutter)); overflow-y: auto; }
+.wheel-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; font-size: 14px; }
+.wheel-seg { background: rgba(255, 255, 255, 0.05); border-radius: 8px; padding: 2px; }
+.wheel-seg .btn { padding: 5px 10px; }
+.wheel-row .muted { margin: 0; font-size: 12.5px; }
+
+body.measuring #app canvas { cursor: crosshair !important; }
+/* While a tool is on, place labels must not catch the clicks meant for it */
+body.tool-on .label { pointer-events: none; }

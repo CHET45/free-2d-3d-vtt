@@ -1,0 +1,97 @@
+// Explicit GM control of a play session. Opening or cancelling a confirmation never changes the world.
+import './play-session.css';
+import { html, nothing, render } from 'lit-html';
+import { ref } from 'lit-html/directives/ref.js';
+import type { PlaySessionStatus, Snapshot } from '../../shared/protocol.ts';
+import type { Table } from '../table/table.ts';
+import { errorText } from '../table/ui/errors.ts';
+import type { View } from '../table/ui/view.ts';
+
+type Action = 'start' | 'stop' | 'reset';
+const LABEL: Record<Action, string> = { start: 'Начать сессию', stop: 'Остановить сессию', reset: 'Вернуть к началу' };
+const STALE = 'Состояние сессии изменилось. Проверьте его и подтвердите действие заново.';
+
+export function mountPlaySession(host: HTMLElement, table: Table, o: { open(): void }): View {
+  const { ctx, store } = table;
+  const shortcut = document.createElement('div');
+  shortcut.className = 'gm-play-shortcut';
+  ctx.ui.shell.top.appendChild(shortcut);
+  const modal = document.createElement('div');
+  modal.className = 'gm-play-modal';
+  // On the body: the bottom panel has a transform, which would make the fixed backdrop a box of the panel.
+  document.body.appendChild(modal);
+  let status: PlaySessionStatus | null = null;
+  let asking: { action: Action; rev: number; fresh: boolean } | null = null;
+  let pending = false;
+  let error = '';
+  let dead = false;
+
+  const ready = () => store.phase() === 'ready' && status !== null;
+  const allowed = (action: Action): boolean => ready() && !pending && status !== null
+    && (action === 'start' ? !status.active : action === 'stop' ? status.active : status.hasStart);
+  const stateText = () => !ready() ? 'Нет связи с сервером' : status?.active ? 'Запись идёт' : status?.hasStart ? 'Запись остановлена' : 'Сессия не начата';
+  const time = (at: number | null) => at === null ? nothing : html`<time datetime=${new Date(at).toISOString()}>${new Date(at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Riga' })}</time>`;
+
+  function cancel(): void { asking = null; paint(); }
+  function ask(action: Action): void {
+    if (!allowed(action) || status === null) return;
+    error = '';
+    asking = { action, rev: status.rev, fresh: true };
+    paint();
+  }
+  async function confirm(): Promise<void> {
+    if (asking === null || pending) return;
+    const request = asking;
+    asking = null;
+    if (!allowed(request.action) || status?.rev !== request.rev) { error = STALE; paint(); return; }
+    pending = true;
+    error = '';
+    paint();
+    const res = await store.wire.request<{ status: PlaySessionStatus }>('session:control', { action: request.action, rev: request.rev });
+    if (dead) return;
+    pending = false;
+    if (res.ok) receive(res.status);
+    else error = res.code === 'timeout' || res.code === 'offline'
+      ? 'Ответ не получен. Проверьте состояние сессии перед повторным действием.'
+      : res.msg ?? `Не получилось: ${errorText(res)}`;
+    paint();
+  }
+
+  function receive(next: PlaySessionStatus | undefined): void {
+    if (dead || next === undefined || (status !== null && next.rev < status.rev)) return;
+    if (asking !== null && asking.rev !== next.rev) { asking = null; error = STALE; }
+    status = next;
+    paint();
+  }
+  function explanation(action: Action): string {
+    if (action === 'start') return `Начать сессию? Текущее состояние мира станет точкой начала для возврата.${status?.hasStart ? ' Новая точка начала заменит предыдущую.' : ''}`;
+    if (action === 'stop') return 'Остановить сессию? Ход игры будет сохранён, запись событий сессии остановится.';
+    return `${status?.active ? 'Запись будет остановлена. ' : ''}Вернуть позиции, объекты, хиты, счётчики и эффекты к началу сессии? Инвентарь и записи сохранятся.`;
+  }
+  function paint(): void {
+    if (dead) return;
+    render(html`<section class="gm-play-session gm-item" aria-label="Игровая сессия">
+      <div class="gm-play-heading"><b>Игровая сессия</b><span class=${status?.active && ready() ? 'gm-play-state active' : 'gm-play-state'} role="status">${stateText()}</span></div>
+      ${status?.startedAt != null ? html`<div class="gm-play-meta">Начало: ${time(status.startedAt)}</div>` : nothing}
+      ${status?.stoppedAt != null ? html`<div class="gm-play-meta">Остановлена: ${time(status.stoppedAt)}</div>` : nothing}
+      <div class="gm-play-actions">${(['start', 'stop', 'reset'] as const).map((action) => html`<button class="btn" type="button" ?disabled=${!allowed(action)} @click=${() => ask(action)}>${LABEL[action]}</button>`)}</div>
+      <p class="gm-note">Возврат восстанавливает мир из точки начала. Инвентарь и записи сохраняются.</p>
+      ${pending ? html`<p class="gm-note" role="status">Выполняется…</p>` : nothing}
+      ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
+    </section>`, host);
+    render(html`<button class=${status?.active && ready() ? 'sh-chip gm-play-top active' : 'sh-chip gm-play-top'} type="button" title="Управление игровой сессией" @click=${o.open}>Сессия: ${!ready() ? 'нет связи' : status?.active ? 'идёт' : 'пауза'}</button>`, shortcut);
+    render(asking === null ? nothing : html`<div class="gm-play-dialog-backdrop"><section class="panel gm-play-dialog" role="dialog" aria-modal="true" data-modal aria-label=${LABEL[asking.action]} @keydown=${(e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cancel(); }
+    }}>
+      <b>${LABEL[asking.action]}</b><p>${explanation(asking.action)}</p>
+      <div class="gm-play-dialog-actions"><button class="btn" type="button" @click=${cancel} ${ref((el) => {
+        if (el && asking?.fresh) { asking.fresh = false; queueMicrotask(() => (el as HTMLElement).focus()); }
+      })}>Отмена</button><button class="btn primary" type="button" data-play-confirm ?disabled=${pending || !ready()} @click=${() => void confirm()}>${LABEL[asking.action]}</button></div>
+    </section></div>`, modal);
+  }
+  store.wire.on('snapshot', (s: Snapshot) => receive(s.playSession));
+  store.wire.on('session:state', receive);
+  const off = store.on('phase', () => { if (!ready()) asking = null; paint(); });
+  paint();
+  return { host, refresh: paint, dispose() { dead = true; asking = null; off(); render(nothing, host); render(nothing, modal); shortcut.remove(); modal.remove(); } };
+}

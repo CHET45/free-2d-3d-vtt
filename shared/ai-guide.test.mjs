@@ -1,0 +1,64 @@
+// The guide for the players' AI: it names the file's parts and limits, lists every block of the catalogue with its
+// parameters, and carries no phrase of the GM panels.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { GM_WORDS } from '../tools/build.mjs';
+import { readFileSync } from 'node:fs';
+import { AI_GUIDE_NAME, WORKSHOP_URL, aiGuide } from './ai-guide.ts';
+import { BLOCKS } from './fx/catalog.ts';
+import { CODE_FX } from './fx/code-catalog.ts';
+import { KINDS } from './objects/traits/jjk/construct.ts';
+import { THINGS_MAX } from './portable-things.ts';
+import { PORTABLE_LIMITS, sizeText } from './portable-assets.ts';
+
+const text = aiGuide();
+
+test('the guide has a file name and starts with its title', () => {
+  assert.equal(AI_GUIDE_NAME, 'ИНСТРУКЦИЯ-ДЛЯ-ИИ.md');
+  assert.match(text, /^# Инструкция для ИИ/);
+});
+
+test('it names the parts of the archive, the members of character.json and the limits', () => {
+  for (const s of ['character.json', 'media/', '.jjk.zip', '"format": "jjk-character"', '"version": 2', '"character"', '"abilities"',
+    '"media"', '"things"', '"statLabels"', '96 МиБ', '64 МиБ', '8 МиБ', '"at": "shot.hit"']) {
+    assert.ok(text.includes(s), `no «${s}»`);
+  }
+  assert.ok(!text.includes('base64'), 'the archive carries no base64');
+});
+
+test('the cap of a model it names is the one the check holds, to the byte', () => {
+  assert.ok(text.includes(`одна модель GLB до ${sizeText(PORTABLE_LIMITS.model)}`));
+  assert.ok(text.includes(String(PORTABLE_LIMITS.model).replace(/\B(?=(\d{3})+$)/g, '\u00a0') + ' байт'), 'the exact count of bytes');
+  assert.ok(!text.includes('32 МиБ'), 'no cap the check does not hold');
+});
+
+test('things are GLB models with a measured collision box; no figure of parts', () => {
+  for (const s of ['`collide`', 'Вещей из простых фигур']) assert.ok(text.includes(s), `no «${s}»`);
+  assert.ok(!text.includes('"kind": "parts"'), 'the old figure form');
+});
+
+test('it explains the things of «Созидание»: every kind, the tiers, the fields of the GM', () => {
+  for (const kind of KINDS) assert.ok(text.includes(kind), `kind ${kind} missing`);
+  for (const s of ['"tier"', '"model"', '"height"', '"yaw"', '"hp"', '"tough"', 'I Простое', 'V Военное', `не больше ${THINGS_MAX}`, '`dc`', '`defects`']) {
+    assert.ok(text.includes(s), `no «${s}»`);
+  }
+});
+
+test('every block of the catalogue and every code effect is in the reference, with its parameters', () => {
+  for (const [type, desc] of Object.entries(BLOCKS)) {
+    assert.ok(text.includes(`\`${type}\``), `block ${type} missing`);
+    for (const key of Object.keys(desc.params)) assert.ok(text.includes(`\`${key}\``), `${type}.${key} missing`);
+  }
+  for (const id of Object.keys(CODE_FX)) assert.ok(text.includes(`\`${id}\``), `code effect ${id} missing`);
+});
+
+test('no phrase of the GM panels', () => {
+  for (const w of GM_WORDS) assert.ok(!text.includes(w), `«${w}» in the guide`);
+});
+
+test('the guide sends to the address of the workshop, and names none when it is published nowhere', () => {
+  if (!WORKSHOP_URL) return assert.ok(text.includes('в мастерской: она примет'));
+  assert.match(WORKSHOP_URL, /^https:\/\/\S+\/$/);
+  assert.ok(text.includes(`(${WORKSHOP_URL})`));
+});

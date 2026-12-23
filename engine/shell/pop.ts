@@ -1,0 +1,156 @@
+// engine/shell/pop.ts
+// One popover at a time over the whole HUD: a glass dialog placed by its anchor as the approved mockup places its
+// popovers (`place()`). A press outside closes it; Escape closes it before anything else that
+// Escape does, a tool mode included (app.ts binds `escape()` through ctx.input at POP_ESCAPE_ORDER; a field inside
+// answers its own).
+
+import { nothing, render, type TemplateResult } from 'lit-html';
+import { OVER_MODE } from '../input-core.ts';
+
+/** The order of the popover's Escape binding (app.ts): asked before the tool mode and every other binding. */
+export const POP_ESCAPE_ORDER = OVER_MODE;
+
+export interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface PopOptions {
+  /** The dialog's accessible name. */
+  label?: string;
+  /** Width of the box in CSS px; without it the box takes its content's width (at least 210 px). */
+  width?: number;
+  /** Padding of the box in CSS px; without it the shell's 6 px. */
+  padding?: number;
+}
+
+export interface Pop {
+  /** Opens the popover at `anchor`; one that is open, at any anchor, closes first. */
+  open(anchor: Element, render: () => TemplateResult, o?: PopOptions): void;
+  close(): void;
+  /** Whether a popover is open; with `anchor`, whether it is open at that anchor (an opener toggles with it). */
+  isOpen(anchor?: Element): boolean;
+  /** Renders again and places again; closes when the anchor has left the page. */
+  refresh(): void;
+  /** Places again where the anchor now is, without drawing again (what was typed in a field stays); closes when the
+   *  anchor has left the page. The shell calls it on every relayout. */
+  place(): void;
+  /** Escape: closes an open popover and reports true, false when none is open. */
+  escape(): boolean;
+}
+
+/** Room kept between the box and the edges of the stage, and between the box and its anchor. */
+const EDGE = 8;
+const ABOVE_GAP = 10;
+const BELOW_GAP = 8;
+
+/**
+ * Where the box stands inside the stage, in px from the stage's left edge and from its top or bottom edge: centred on
+ * the anchor and kept 8 px inside the stage; above the anchor when the anchor is in the lower half, under it otherwise.
+ * `maxHeight` is the room on that side, so a tall box scrolls instead of running past the stage's far edge.
+ */
+export function placePop(anchor: Rect, pop: Size, stage: Rect): { left: number; top?: number; bottom?: number; maxHeight: number } {
+  const left = Math.max(EDGE, Math.min(stage.width - pop.width - EDGE, anchor.left - stage.left + anchor.width / 2 - pop.width / 2));
+  if (anchor.top - stage.top > stage.height / 2) {
+    return { left, bottom: stage.top + stage.height - anchor.top + ABOVE_GAP, maxHeight: Math.max(0, anchor.top - stage.top - ABOVE_GAP - EDGE) };
+  }
+  const top = anchor.top + anchor.height - stage.top + BELOW_GAP;
+  return { left, top, maxHeight: Math.max(0, stage.height - top - EDGE) };
+}
+
+export function createPop(host: HTMLElement): Pop {
+  const layer = document.createElement('div');
+  layer.className = 'sh-pops';
+  const box = document.createElement('div');
+  box.className = 'sh-glass sh-pop';
+  box.setAttribute('role', 'dialog');
+  box.hidden = true;
+  layer.appendChild(box);
+  host.appendChild(layer);
+
+  let anchor: Element | null = null;
+  let draw: (() => TemplateResult) | null = null;
+
+  function place(): void {
+    if (!anchor) return;
+    if (!anchor.isConnected) {
+      close();
+      return;
+    }
+    // Measured at the corner: a box left near the right edge would shrink to the room it has there
+    box.style.left = '0px';
+    box.style.top = '0px';
+    box.style.bottom = 'auto';
+    const at = placePop(anchor.getBoundingClientRect(), { width: box.offsetWidth, height: box.offsetHeight }, host.getBoundingClientRect());
+    box.style.left = `${Math.round(at.left)}px`;
+    box.style.top = at.top === undefined ? 'auto' : `${Math.round(at.top)}px`;
+    box.style.bottom = at.bottom === undefined ? 'auto' : `${Math.round(at.bottom)}px`;
+    box.style.maxHeight = `${Math.floor(at.maxHeight)}px`;
+  }
+
+  function close(): void {
+    if (!anchor) return;
+    anchor.setAttribute('aria-expanded', 'false');
+    anchor = null;
+    draw = null;
+    render(nothing, box);
+    box.hidden = true;
+  }
+
+  function refresh(): void {
+    if (!anchor || !draw) return;
+    if (!anchor.isConnected) {
+      close();
+      return;
+    }
+    render(draw(), box);
+    place();
+  }
+
+  // Capture phase: a tool that takes the press on the canvas (the ruler, a figurine drag) stops it there. A press on
+  // the anchor is left to the anchor's own click, which toggles with isOpen(anchor).
+  document.addEventListener('pointerdown', (e) => {
+    if (!anchor || !(e.target instanceof Node)) return;
+    if (box.contains(e.target) || anchor.contains(e.target)) return;
+    close();
+  }, { capture: true });
+  // The input arbiter skips keys typed in a field: a field inside the popover answers its own Escape
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !anchor) return;
+    e.stopPropagation();
+    const back = anchor;
+    close();
+    if (back instanceof HTMLElement) back.focus();
+  });
+
+  return {
+    open(at, fn, o = {}) {
+      close();
+      anchor = at;
+      draw = fn;
+      if (o.label) box.setAttribute('aria-label', o.label);
+      else box.removeAttribute('aria-label');
+      box.style.width = o.width === undefined ? '' : `${o.width}px`;
+      box.style.padding = o.padding === undefined ? '' : `${o.padding}px`;
+      box.hidden = false;
+      at.setAttribute('aria-expanded', 'true');
+      refresh();
+    },
+    close,
+    isOpen: (at) => anchor !== null && (at === undefined || anchor === at),
+    refresh,
+    place,
+    escape() {
+      if (!anchor) return false;
+      close();
+      return true;
+    },
+  };
+}

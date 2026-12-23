@@ -1,0 +1,92 @@
+/* The GM page's network parts: reveals, camera and traps in «Сцена» (.gm-net), the players' link in «Игроки»,
+   the connection line in «Настройки» */
+.gm-net { display: flex; flex-direction: column; gap: 7px; border-top: 1px solid var(--line); padding-top: 9px; }
+/* «Сцена» needs no line of its own above the block when nothing stands before it */
+.gm-page > .gm-net:first-child { border-top: none; padding-top: 0; }
+.gm-online-item .btn { border: 1px solid var(--line); }
+.gm-net-head { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+.gm-net .btn { border: 1px solid var(--line); width: 100%; }
+.gm-net .btn.accent { background: var(--accent); }
+.gm-link { display: flex; gap: 4px; }
+.gm-link[hidden] { display: none; }
+.gm-link input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 7px;
+  font: 12px ui-monospace, Consolas, monospace;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.gm-link .btn { width: auto; padding: 5px 8px; }
+.gm-fly { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.gm-fly input { accent-color: var(--accent); margin: 0; }
+.gm-reveals summary { cursor: pointer; color: var(--text); }
+.gm-reveal-list { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+.gm-reveal {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 5px 7px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.gm-reveal:hover { background: rgba(255, 255, 255, 0.06); }
+.gm-reveal b { color: var(--text); font-weight: 600; min-width: 12px; }
+.gm-reveal.on { color: #fff; background: rgba(61, 220, 132, 0.14); border-color: rgba(61, 220, 132, 0.45); }
+.gm-reveal.on::after { content: attr(data-who); margin-left: auto; padding-left: 6px; font-size: 10.5px; color: #3ddc84; text-align: right; }
+.gm-net button:disabled { opacity: 0.45; cursor: default; }
+
+/* Sections, chips and rows */
+.gm-sub { font-size: 11.5px; color: var(--muted); }
+.gm-sec { border-top: 1px solid var(--line); padding-top: 7px; }
+.gm-sec > summary { cursor: pointer; color: var(--text); }
+.gm-sec-body { display: flex; flex-direction: column; gap: 6px; margin-top: 7px; }
+.gm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.gm-chip {
+  padding: 4px 9px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.gm-chip:hover { color: var(--text); }
+.gm-chip.on { color: #fff; background: var(--accent-soft); border-color: var(--accent); }
+.gm-chip.away { opacity: 0.55; font-style: italic; }
+.gm-reveal-row { display: flex; align-items: stretch; gap: 3px; }
+.gm-reveal-row .gm-reveal { flex: 1; min-width: 0; }
+.gm-widen {
+  padding: 0 7px;
+  font: inherit;
+  font-size: 11px;
+  color: #3ddc84;
+  background: transparent;
+  border: 1px solid rgba(61, 220, 132, 0.45);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.gm-row { display: flex; gap: 4px; }
+.gm-net .gm-row .btn { width: auto; flex: 1; padding: 6px 4px; }
+.gm-hint { margin: 0; font-size: 11px; color: var(--muted); }
+.gm-trap { display: flex; flex-direction: column; gap: 4px; }
+.gm-trap-name { font-size: 12px; color: var(--text); }
+.gm-select {
+  flex: none;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.gm-net .btn[aria-pressed='true'] { background: var(--accent); color: #fff; }

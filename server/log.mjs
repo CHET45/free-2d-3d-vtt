@@ -1,0 +1,25 @@
+// What the server writes in its window, kept for the GM's page too («Настройки» → «Журнал сервера»): the GM plays in
+// the browser and rarely has the window in sight. In memory only, the last lines, never sent to a player.
+
+/** Lines kept, and characters of one: a stack is cut. */
+export const LOG_LINES = 50;
+const LINE_CHARS = 600;
+
+export function openLog({ print = console.log, now = Date.now } = {}) {
+  const lines = [];
+  return {
+    /** To the window, two spaces in, and to the page. */
+    write(line) {
+      print(`  ${line}`);
+      this.keep(line);
+    },
+    /** To the page alone: a line the window gets in another form. */
+    keep(line) {
+      const text = String(line).trim();
+      lines.push({ at: now(), text: text.length > LINE_CHARS ? `${text.slice(0, LINE_CHARS)}…` : text });
+      if (lines.length > LOG_LINES) lines.shift();
+    },
+    /** Oldest first. */
+    lines: () => [...lines],
+  };
+}

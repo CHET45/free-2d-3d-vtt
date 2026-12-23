@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "shadow-beast",
+  "name": "Зверь из тени",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "影", "color": "#3b2a66" },
+  "description": "Тень на земле расходится лужей, и из неё поднимается зверь.",
+  "source": "стартовый набор: точка без области, фигура, поднимающаяся из земли, текст над точкой",
+  "gmNotes": "",
+  "cost": "2-й круг, бонусное действие",
+  "range": 30,
+  "target": { "kind": "point" },
+  "fx": {
+    "palette": { "eye": "#b9a6ff" },
+    "blocks": [
+      { "type": "area", "shape": "circle", "dur": 3, "pattern": "pool", "fill": 0.9, "in": 0.5, "style": "ink", "sfx": "hum" },
+      { "type": "particles", "at": 0.4, "on": "point", "dur": 2, "mode": "rise", "count": 50, "speed": 5, "life": 0.9, "sprite": "smoke" },
+      { "type": "shape", "id": "beast", "at": 0.7, "dur": 2, "form": "spike", "size": 3, "height": 6, "tilt": 8, "in": 0.5, "appear": "rise", "vanish": "sink", "style": "ink", "sfx": "thud" },
+      { "type": "light", "at": "beast.hit", "on": "point.head", "dur": 1.2, "color": "$eye", "power": 2, "radius": 15 },
+      { "type": "burst", "at": "beast.hit", "on": "point.feet", "dur": 0.5, "shape": "ring", "radius": 7, "sparks": 0, "style": "ink" },
+      { "type": "text", "at": "beast.hit", "on": "point.top", "look": "stamp", "color": "$eye" }
+    ]
+  }
+}

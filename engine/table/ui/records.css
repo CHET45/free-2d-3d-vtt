@@ -1,0 +1,58 @@
+/* The dock tab «Записи» (the approved mockup's #p-rec and its classes) and the quick note
+   line (#quick). Classes carry the prefix rec- where the mockup's name is shared (.item, .sub, .ln, input.f). */
+.records { display: block; min-height: 100%; background: rgb(14, 16, 17); }
+/* .pane: 12 px all round, text selectable */
+.rec { padding: 12px; user-select: text; font: 14px / 1.4 system-ui, 'Segoe UI', sans-serif; color: var(--tx); }
+.rec .mut { color: var(--mut); }
+.rec .sm { font-size: 12px; }
+.rec .sp { flex: 1; }
+.rec-none { margin: 24px 0; text-align: center; }
+/* input.f, textarea.f */
+.rec-f { box-sizing: border-box; width: 100%; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; color: inherit; font: inherit; }
+textarea.rec-f { display: block; resize: vertical; min-height: 64px; }
+textarea.rec-f.rec-page { min-height: 220px; }
+.rec-f:disabled { opacity: .7; }
+/* .sub: the section buttons, 10 px under the quick note field */
+.rec-sub { display: flex; gap: 4px; margin: 10px 0; flex-wrap: wrap; }
+.rec-sub .sh-btn[aria-pressed="true"] { background: var(--bg3); border-color: var(--acc); }
+.rec-section[hidden] { display: none; }
+.rec-hint { margin-bottom: 8px; }
+/* .item */
+.rec-item { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2); margin-bottom: 6px; }
+.rec-t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rec-t .rec-n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rec-item.x > .rec-t { cursor: pointer; }
+.rec-t .avatar { width: 30px; height: 30px; font: 600 13px / 1 system-ui, 'Segoe UI', sans-serif; }
+.rec-t .avatar > b { flex: none; font-size: inherit; }
+.rec-line, .rec-body, .rec-preview { font-size: 13px; margin-top: 4px; }
+.rec-text { white-space: pre-line; overflow-wrap: anywhere; }
+.rec-preview { white-space: pre-line; overflow-wrap: anywhere; }
+.rec-more { margin-top: 8px; font-size: 13px; }
+.rec-more > .rec-f { margin: 3px 0; }
+/* .ln */
+.rec-ln { display: flex; gap: 8px; align-items: center; padding: 3px 0; flex-wrap: wrap; }
+.rec-pair > .rec-f { flex: 1 1 160px; width: auto; }
+.rec-num, .rec-date { display: inline-flex; align-items: center; gap: 6px; }
+.rec-num .rec-f { width: 70px; }
+.rec-date .rec-f { width: 120px; }
+.rec-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; font-size: 12px; }
+.rec-who .sh-seg button { padding: 2px 8px; }
+.rec .sh-seg button:disabled { opacity: .45; cursor: default; }
+.rec-vis-me { color: var(--mut); }
+.rec-vis-gm { color: var(--warn); }
+.rec-vis-party, .rec-on { color: var(--ok); }
+.rec-add { margin-top: 2px; }
+.rec-add:disabled { opacity: .45; cursor: default; }
+.rec-at { padding: 0; border: 0; background: none; color: var(--ce); font: inherit; cursor: pointer; }
+.rec-at:hover { text-decoration: underline; }
+.rec-invline { margin-bottom: 6px; }
+.rec .two-step.small { padding: 1px 8px; font-size: 12px; }
+
+/* #quick: over the bottom panel, centred on it, 460 px */
+.hud > .rec-quick { position: absolute; left: var(--sh-hx); bottom: calc(var(--sh-hh) + 22px); transform: translateX(-50%); box-sizing: border-box; width: min(460px, calc(100vw - 32px)); padding: 8px; z-index: 35; font: 14px / 1.4 system-ui, 'Segoe UI', sans-serif; color: var(--tx); }
+.hud > .rec-quick[hidden] { display: none; }
+.hud > .rec-quick:not([hidden]) { display: flex; gap: 6px; align-items: center; }
+.rec-quick > .rec-f { flex: 1; min-width: 0; }
+.rec-quick .sh-seg button { padding: 3px 7px; font-size: 12px; white-space: nowrap; }
+/* the point a figurine's menu stands by */
+.hud > .rec-anchor { position: absolute; width: 1px; height: 1px; pointer-events: none; }

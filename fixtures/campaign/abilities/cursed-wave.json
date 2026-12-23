@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "cursed-wave",
+  "name": "Тёмная волна",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "波", "color": "#7a4dff" },
+  "description": "Конус 30 футов: волна тьмы сбивает всех перед заклинателем.",
+  "source": "стартовый набор: конус, поток частиц по области",
+  "gmNotes": "",
+  "cost": "1-й круг, действие",
+  "range": null,
+  "target": { "kind": "direction", "area": { "shape": "cone", "length": 30, "angle": 53 } },
+  "fx": {
+    "blocks": [
+      { "type": "area", "dur": 1.2, "pattern": "flames", "in": 0.25, "appear": "draw", "style": "cursed" },
+      { "type": "particles", "at": 0.2, "to": "point", "dur": 0.9, "mode": "stream", "count": 200, "inArea": true, "speed": 60, "life": 0.5, "stretch": 0.6, "sprite": "smoke", "sfx": "whoosh" },
+      { "type": "burst", "at": 0.2, "on": "caster", "dur": 0.3, "shape": "shock", "radius": 4, "sparks": 0 },
+      { "type": "react", "at": 0.45, "push": 2, "stagger": 0.05 },
+      { "type": "shake", "at": 0.2, "dur": 0.5, "power": 0.3 }
+    ]
+  }
+}

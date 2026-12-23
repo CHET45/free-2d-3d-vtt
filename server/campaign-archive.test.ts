@@ -1,0 +1,32 @@
+// «Скачать кампанию»: what goes into the archive and what stays behind.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { readZip } from '../shared/zip.ts';
+import { archiveBytes, archiveList } from './campaign-archive.ts';
+import { removeScratch, scratch } from './testkit.ts';
+
+after(removeScratch);
+
+test('the archive holds the campaign and the flat scenes, never the keys of the players', async () => {
+  const root = scratch('campaign-archive');
+  const put = (file: string, text = file) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  };
+  const goes = ['campaign/settings.json', 'campaign/characters/rin.json', 'campaign/assets/a.png', 'campaign/chronicle/1.jsonl', 'scenes/inn/map.json', 'scenes/inn/tokens/a.webp', 'server/state/inn.json'];
+  const stays = ['campaign/players.json', 'campaign/backups/players/players/1.json', 'campaign/.runtime/lock', 'campaign/tables/inn.json.tmp', 'scenes/cave/scene.ts', 'server/state/.gm-key', 'server/state/deep/x.json'];
+  for (const f of [...goes, ...stays]) put(f, `secret of ${f}`);
+  const files = await archiveList({ campaignDir: path.join(root, 'campaign'), scenesDir: path.join(root, 'scenes'), stateDir: path.join(root, 'server', 'state'), scenes: ['inn'] });
+  // one goes while the archive is on its way
+  fs.rmSync(path.join(root, 'campaign/chronicle/1.jsonl'));
+  const parts: Uint8Array[] = [];
+  for await (const p of archiveBytes(files)) parts.push(p);
+  const zip = await readZip(Buffer.concat(parts), { entries: 100, bytes: 1e6 });
+  assert.ok(zip.ok, zip.ok ? '' : JSON.stringify(zip.issues));
+  assert.deepEqual([...zip.value.keys()].sort(), ['ПРОЧТИ.txt', ...goes.filter((f) => !f.includes('chronicle'))].sort());
+  assert.equal(Buffer.from(zip.value.get('scenes/inn/map.json')!).toString(), 'secret of scenes/inn/map.json');
+  assert.match(Buffer.from(zip.value.get('ПРОЧТИ.txt')!).toString(), /Распакуйте/);
+});

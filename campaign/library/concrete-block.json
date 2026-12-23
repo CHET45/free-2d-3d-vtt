@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "id": "concrete-block",
+  "group": "Улица",
+  "name": "Бетонный блок",
+  "note": "Тяжёлый бетонный блок дорожного ограждения.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [2, 0.3, 0.6],
+          "at": [0, 0, 0],
+          "color": "#a3a39c"
+        },
+        {
+          "kind": "box",
+          "size": [2, 0.45, 0.3],
+          "at": [0, 0.3, 0],
+          "color": "#a3a39c"
+        },
+        {
+          "kind": "box",
+          "size": [2, 0.05, 0.32],
+          "at": [0, 0.75, 0],
+          "color": "#93938c"
+        }
+      ]
+    }
+  },
+  "hp": 40,
+  "tough": 8,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

@@ -1,0 +1,213 @@
+// Campaign files the table cannot use as they are: the list in the console section «Настройки», with what the table
+// serves meanwhile and the two repairs the server offers, and their count as the badge of that section's rail row.
+// Never over the scene. Also the server's notices about files, as toasts.
+
+import { html, nothing } from 'lit-html';
+import { repeat } from 'lit-html/directives/repeat.js';
+import type { Issue } from '../../../shared/issue.ts';
+import type { FileProblem, Notice } from '../../../shared/protocol.ts';
+import type { Table } from '../../table/table.ts';
+import { errorText } from '../../table/ui/errors.ts';
+import { twoStep } from '../../table/ui/parts.ts';
+import { mountView } from '../../table/ui/view.ts';
+import type { Tpl, View } from '../../table/ui/view.ts';
+import type { GmTab } from '../console.ts';
+
+export interface ProblemRow {
+  /** «ошибка» or «предупреждение». */
+  level: string;
+  /** The first issue as the row shows it; null when the problem has none. */
+  first: string | null;
+  /** The first issue is English text of the abilities' own checks: shown behind «Для разработчика:». */
+  dev: boolean;
+  /** «и ещё 2» for the issues after the first; null when there are none. */
+  more: string | null;
+  /** What the table uses while the file is in this state, and whether edits wait in memory. */
+  serving: string;
+}
+
+const ACTIONS: Record<'overwrite' | 'restore', string> = {
+  overwrite: 'Записать рабочую версию в файл',
+  restore: 'Вернуть из резервной копии',
+};
+const COPIED_MS = 1_600;
+
+const under = (path: string, root: string): boolean => path === root || path.startsWith(root + '/');
+
+/**
+ * The hooks that check `target` and `fx` write English and only under those two keys; nothing marks the language
+ * of an issue, so its place has to tell.
+ */
+export function isDevIssue(file: string, issue: Issue): boolean {
+  return file.startsWith('abilities/') && (under(issue.path, '/target') || under(issue.path, '/fx'));
+}
+
+/** A syntax issue's message names line and column itself. */
+const lineOf = (i: Issue): string => (i.line !== undefined && i.code !== 'syntax' ? ` (строка ${i.line})` : '');
+
+export function problemRow(p: FileProblem): ProblemRow {
+  const first = p.issues[0];
+  const dev = first !== undefined && isDevIssue(p.file, first);
+  let text: string | null = null;
+  if (first) text = dev ? `${first.path} [${first.code}] ${first.msg}${lineOf(first)}` : `${first.path ? `${first.path}: ` : ''}${first.msg}${lineOf(first)}`;
+  const rest = p.issues.length - 1;
+  // a file with warnings only was read and is in use; "the last working version" would say the edit did not land
+  const serving = p.level === 'warn' && p.kind === 'schema' ? 'Сейчас за столом: этот файл, в нём только предупреждения'
+    : p.serving === 'last-good' ? 'Сейчас за столом: последняя рабочая версия' : 'Сейчас за столом этого нет';
+  return {
+    level: p.level === 'error' ? 'ошибка' : 'предупреждение',
+    first: text,
+    dev,
+    more: rest > 0 ? `и ещё ${rest}` : null,
+    serving: p.pending ? `${serving} · правки пока только в памяти` : serving,
+  };
+}
+
+/** One issue as `node tools/campaign.mjs check` prints it from the repository root; a hint goes on a second, indented line. */
+export function checkLine(file: string, i: Issue): string {
+  const at = i.line !== undefined ? `:${i.line}:${i.col ?? 1}` : '';
+  const head = `campaign/${file}${at}${i.path ? ` ${i.path}` : ''} [${i.code}] ${i.msg}`;
+  return i.hint ? `${head}\n  ${i.hint}` : head;
+}
+
+/** What «Скопировать для разработчика» puts on the clipboard: the file and all its issues. */
+export function copyText(p: FileProblem): string {
+  return p.issues.length ? p.issues.map((i) => checkLine(p.file, i)).join('\n') : `campaign/${p.file}`;
+}
+
+/** The badge of «Настройки»: how many files have a problem; '' draws none. */
+export function problemsBadge(list: readonly FileProblem[]): string {
+  return list.length ? String(list.length) : '';
+}
+
+/** Russian plural: 1 ошибка, 2 ошибки, 5 ошибок. */
+function plural(n: number, one: string, few: string, many: string): string {
+  const d = n % 10;
+  const dd = n % 100;
+  if (d === 1 && dd !== 11) return one;
+  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
+  return many;
+}
+
+/** The heading of the list, as the mockup words it: «Файлы: 1 предупреждение», «Файлы: 2 ошибки, 1 предупреждение». */
+export function problemsTitle(list: readonly FileProblem[]): string {
+  const errors = list.filter((p) => p.level === 'error').length;
+  const warns = list.length - errors;
+  const parts: string[] = [];
+  if (errors) parts.push(`${errors} ${plural(errors, 'ошибка', 'ошибки', 'ошибок')}`);
+  if (warns) parts.push(`${warns} ${plural(warns, 'предупреждение', 'предупреждения', 'предупреждений')}`);
+  return `Файлы: ${parts.join(', ')}`;
+}
+
+/** A server notice as a toast; level error gets the error edge. */
+export function showNotice(table: Table, n: Notice): void {
+  table.toast(n.text);
+  if (n.level !== 'error') return;
+  // The page's toasts take plain text, so the edge goes onto the toast that has just appeared
+  const shown = table.ctx.root.querySelectorAll('.net-toast');
+  const last = shown[shown.length - 1];
+  if (last && last.textContent === n.text) last.classList.add('gm-toast-error');
+}
+
+/** The clipboard API exists only on secure pages; the GM may open the table over the LAN by plain http. */
+async function toClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // fall back to a selection the browser copies itself
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.readOnly = true;
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  let done = false;
+  try {
+    done = document.execCommand('copy');
+  } catch {
+    done = false;
+  }
+  area.remove();
+  return done;
+}
+
+/**
+ * The list of files with a problem in `host`, inside the section `tab` («Настройки»), and their count as its badge.
+ * A line says so while every file is fine.
+ */
+export function mountProblems(tab: GmTab, host: HTMLElement, table: Table): View {
+  const { store } = table;
+  /** The file whose issues were just copied, for the button's answer. */
+  let copied: string | null = null;
+  let copiedTimer = 0;
+  let dead = false;
+
+  // The wire offers no way to stop listening, so a disposed list ignores what still comes
+  store.wire.on('notice', (n: Notice) => {
+    if (!dead) showNotice(table, n);
+  });
+
+  const resolve = (p: FileProblem, action: 'overwrite' | 'restore'): void => {
+    void store.resolveFile(p.file, action).then((res) => {
+      if (!res.ok) table.toast(`Не получилось: ${errorText(res)}`);
+    });
+  };
+
+  const copy = (p: FileProblem): void => {
+    void toClipboard(copyText(p)).then((done) => {
+      if (dead) return;
+      if (!done) {
+        table.toast('Не удалось скопировать: браузер не дал доступа к буферу обмена');
+        return;
+      }
+      copied = p.file;
+      window.clearTimeout(copiedTimer);
+      copiedTimer = window.setTimeout(() => {
+        copied = null;
+        view.refresh();
+      }, COPIED_MS);
+      view.refresh();
+    });
+  };
+
+  const row = (p: FileProblem, off: boolean): Tpl => {
+    const r = problemRow(p);
+    return html`<li class="gm-item gm-problem" data-level=${p.level}>
+      <div class="gm-problem-head"><span class="gm-problem-file">${p.file}</span><span class="gm-problem-level">${r.level}</span></div>
+      ${r.first === null ? nothing : html`<div class="gm-problem-issue">${r.dev ? html`<b class="gm-dev">Для разработчика:</b> <code>${r.first}</code>` : r.first}${r.more ? html` <span class="gm-problem-more">${r.more}</span>` : nothing}</div>`}
+      <div class="gm-problem-serving">${r.serving}</div>
+      <div class="gm-problem-actions">
+        ${p.actions.map((a) => twoStep(ACTIONS[a], 'Точно?', () => resolve(p, a), { cls: 'gm-problem-act', disabled: off }))}
+        <button class="btn gm-problem-act" type="button" @click=${() => copy(p)}>${copied === p.file ? 'Скопировано' : 'Скопировать для разработчика'}</button>
+      </div>
+    </li>`;
+  };
+
+  const template = (): Tpl => {
+    const list = store.problems();
+    if (list.length === 0) return html`<p class="gm-hint gm-problems-none">Файлы кампании в порядке.</p>`;
+    const off = store.phase() !== 'ready';
+    return html`<b class="gm-problems-title">${problemsTitle(list)}</b>
+      <ul class="gm-problem-list">${repeat(list, (p) => p.file, (p) => row(p, off))}</ul>`;
+  };
+
+  const view = mountView(host, store, ['problems', 'phase'], template);
+  // the badge follows the list while the section is closed too: it is how the GM learns of a broken file
+  const badge = (): void => tab.setBadge(problemsBadge(store.problems()), 'warn');
+  const offBadge = store.on('problems', badge);
+  badge();
+  return {
+    host,
+    refresh: view.refresh,
+    dispose() {
+      dead = true;
+      window.clearTimeout(copiedTimer);
+      offBadge();
+      tab.setBadge('');
+      view.dispose();
+    },
+  };
+}

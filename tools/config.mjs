@@ -1,0 +1,143 @@
+// Shared paths and the Vite setup used by both the build and the dev server.
+
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT, SCENES } from './paths.mjs';
+import { bootLoaderPlugin } from './boot-loader.mjs';
+import { sceneKindOf } from './zones.mjs';
+
+export { ROOT, SCENES };
+export const TEMPLATE = '_template';
+
+export const slash = (p) => p.replace(/\\/g, '/');
+
+/**
+ * The kind of a scene folder: '3d' when it holds a scene.ts (code that builds the geometry), '2d' when it holds a
+ * map.json (a picture with its width and grid, played by the 2D client: plan v2 of the 2D engine), else null. The rule
+ * is tools/zones.mjs `sceneKindOf`, which the border of the zones asks too.
+ */
+export function sceneKind(name, scenes = SCENES) {
+  return sceneKindOf(join(scenes, name));
+}
+
+/** Scene folders that hold a scene.ts or a map.json; folders starting with "_" are templates. */
+export function listScenes(scenes = SCENES) {
+  return readdirSync(scenes)
+    .filter((name) => !name.startsWith('_') && sceneKind(name, scenes) !== null)
+    .sort();
+}
+
+/** The folder of a page's sources for a scene: `pages/player` and `pages/gm`, or `pages/player2d` and `pages/gm2d`. */
+export function pageDir(name, page, scenes = SCENES) {
+  return sceneKind(name, scenes) === '2d' ? `${page}2d` : page;
+}
+
+/**
+ * The folder of a built page. A 3D scene is code and has a build of its own; every 2D scene is played by one build,
+ * its map comes from the server as data (server/scene-data.ts).
+ */
+export function distDir(kind, name, page, dist = join(ROOT, 'dist')) {
+  return join(dist, kind === '2d' ? '_2d' : name, page);
+}
+
+export function sceneDir(name) {
+  const dir = join(SCENES, name);
+  if (sceneKind(name) === null) {
+    const known = listScenes();
+    throw new Error(`Нет сцены «${name}». Есть: ${known.join(', ') || '(пусто)'}`);
+  }
+  return dir;
+}
+
+/** Files of the GM layer of a scene: gm.ts and anything in a gm/ folder. */
+export function gmPaths(name) {
+  const dir = sceneDir(name);
+  return [join(dir, 'gm.ts'), join(dir, 'gm')].filter(existsSync);
+}
+
+export function walk(dir) {
+  if (!existsSync(dir)) return [];
+  if (!statSync(dir).isDirectory()) return [dir];
+  return readdirSync(dir).flatMap((n) => walk(join(dir, n)));
+}
+
+/**
+ * `@scene/...` points into the scene's folder; a scene without gm.ts gets an empty GM layer, a scene without
+ * rig/index.ts no rigs.
+ */
+function scenePlugin(name) {
+  const dir = slash(sceneDir(name));
+  const EMPTY = '\0empty-gm';
+  const NO_RIGS = '\0no-rigs';
+  return {
+    name: 'scene-alias',
+    enforce: 'pre',
+    async resolveId(id, importer) {
+      if (!id.startsWith('@scene/')) return null;
+      const rest = id.slice('@scene/'.length);
+      if (rest === 'gm' && !existsSync(join(dir, 'gm.ts')) && !existsSync(join(dir, 'gm', 'index.ts'))) return EMPTY;
+      if (/^rig(\/index(\.ts)?)?$/.test(rest) && !existsSync(join(dir, 'rig', 'index.ts'))) return NO_RIGS;
+      return this.resolve(`${dir}/${rest}`, importer, { skipSelf: true });
+    },
+    load(id) {
+      if (id === NO_RIGS) return 'export const rigs = {};';
+      return id === EMPTY ? 'export default undefined;' : null;
+    },
+  };
+}
+
+/**
+ * The scenes whose rigs (`rig/index.ts`) the workshop's arena offers: those with a `rig/workshop.json`, whose `also`
+ * names the other files of the scene the rigs import, relative to the scene. The example comes first, a later id wins.
+ * Without any, the arena has no rigs and the workshop still builds.
+ */
+export const WORKSHOP_RIGS = readdirSync(SCENES)
+  .filter((scene) => existsSync(join(SCENES, scene, 'rig', 'workshop.json')))
+  .sort((a, b) => Number(b === 'example') - Number(a === 'example') || (a < b ? -1 : 1))
+  .map((scene) => ({ scene, ...JSON.parse(readFileSync(join(SCENES, scene, 'rig', 'workshop.json'), 'utf8')) }));
+
+/** The entries of WORKSHOP_RIGS whose scene has a rig/index.ts here. */
+export const workshopRigs = (list = WORKSHOP_RIGS) => list.filter((r) => existsSync(join(SCENES, r.scene, 'rig', 'index.ts')));
+
+/** `@workshop/rigs` of the workshop's page: `rigs`, those of workshopRigs() merged, `{}` when there are none. */
+export function workshopRigsPlugin(list = WORKSHOP_RIGS) {
+  const ID = '\0workshop-rigs';
+  return {
+    name: 'workshop-rigs',
+    enforce: 'pre',
+    resolveId: (id) => (id === '@workshop/rigs' ? ID : null),
+    load(id) {
+      if (id !== ID) return null;
+      const found = workshopRigs(list);
+      const imports = found.map((r, i) => `import { rigs as r${i} } from ${JSON.stringify(slash(join(SCENES, r.scene, 'rig', 'index.ts')))};\n`);
+      return `${imports.join('')}export const rigs = { ${found.map((_, i) => `...r${i}`).join(', ')} };\n`;
+    },
+  };
+}
+
+export function viteConfig(name, { page, dev = false, plugins = [] } = {}) {
+  const kind = sceneKind(name);
+  return {
+    configFile: false,
+    root: dev ? ROOT : join(ROOT, 'pages', pageDir(name, page)),
+    base: dev ? '/' : './',
+    logLevel: dev ? 'info' : 'warn',
+    clearScreen: false,
+    // a 2D page learns its scene from the server
+    ...(kind === '2d' ? {} : { define: { __SCENE_ID__: JSON.stringify(name) } }),
+    plugins: [...(kind === '2d' ? [] : [scenePlugin(name)]), bootLoaderPlugin(), ...plugins],
+    // Campaign data and the relay state are written while the game runs; they are not sources
+    server: { fs: { allow: [ROOT] }, watch: { ignored: ['**/campaign/**', '**/server/state/**'] } },
+    // Pre-bundled at start: found on first use, lit-html would make the dev server reload the page
+    optimizeDeps: {
+      // the dev server serves these two pages; the workshop's virtual @workshop/rigs would fail the scan and skip it all
+      ...(dev ? { entries: [`pages/${pageDir(name, 'player')}/index.html`, `pages/${pageDir(name, 'gm')}/index.html`] } : {}),
+      include: ['lit-html', 'lit-html/directive.js', 'lit-html/directives/repeat.js', 'lit-html/directives/class-map.js', 'lit-html/directives/ref.js'],
+    },
+    build: {
+      outDir: distDir(kind, name, page ?? 'player'),
+      emptyOutDir: true,
+      chunkSizeWarningLimit: 1500,
+    },
+  };
+}

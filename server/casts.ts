@@ -1,0 +1,64 @@
+// Casts that are still playing, so that a screen that joins in the middle of one starts it part-way.
+
+import type { Id } from '../shared/model.ts';
+import type { CastEvent } from '../shared/protocol.ts';
+import type { Actor } from '../shared/view.ts';
+
+/**
+ * `players`: the copy without the GM part for every player and watcher; null when no such copy goes (R4: only GM sockets
+ * were told, or the cast touches the GM's fog drawn by hand). `own`: a cast that touches that fog (its caster, a target,
+ * its aimed point or where it moves the caster closed) goes whole, without the GM part, to the owners of the figurines it
+ * involves alone, each his own copy by his name key (what that player sees of its figurines). `until`: server clock, ms.
+ */
+export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; until: number }
+
+/**
+ * The version of a cast this actor gets, or null: the GM the whole, a player the players' copy or his own. One rule for
+ * the live cast, cast:stop, a late joiner's list and the journal's line of it.
+ */
+export function castFor<T>(c: { gm: T; players: T | null; own?: Record<string, T> }, a: Actor): T | null {
+  if (a.role === 'gm') return c.gm;
+  if (c.own !== undefined) return a.role === 'player' && Object.hasOwn(c.own, a.key) ? c.own[a.key] : null;
+  return c.players;
+}
+
+export interface LiveCasts {
+  /** The caller checks `running` first: a cast beyond LIMITS.liveCasts is refused, never made room for. */
+  add(c: LiveCast): void;
+  /** How many are still playing at `now`. */
+  running(now: number): number;
+  /** Still running at `now`, in the version this actor may see. */
+  list(a: Actor, now: number): CastEvent[];
+  /** Forget one or all; returns what was removed. */
+  stop(id: Id | null): LiveCast[];
+}
+
+export function createLiveCasts(): LiveCasts {
+  let casts: LiveCast[] = [];
+  const prune = (now: number) => {
+    casts = casts.filter((c) => c.until > now);
+  };
+  return {
+    add(c) {
+      casts.push(c);
+    },
+    running(now) {
+      prune(now);
+      return casts.length;
+    },
+    list(a, now) {
+      prune(now);
+      const out: CastEvent[] = [];
+      for (const c of casts) {
+        const ev = castFor(c, a);
+        if (ev) out.push(ev);
+      }
+      return out;
+    },
+    stop(id) {
+      const gone = id === null ? casts : casts.filter((c) => c.gm.id === id);
+      casts = id === null ? [] : casts.filter((c) => c.gm.id !== id);
+      return gone;
+    },
+  };
+}

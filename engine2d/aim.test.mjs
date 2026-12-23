@@ -1,0 +1,149 @@
+// The 2D aim against stand-ins of the map and the figurines: the hint, the read-out, the targets ringed, the cast's
+// aim, the amber past the range, Escape and a caster gone.
+import { dom } from '../engine/table/ui/fake-html.mjs';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const { createAiming2d, AIM_MODE } = await import('./aim.ts');
+
+function page(o = {}) {
+  const figures = { me: [5, 5], foe: [9, 5], far: [25, 5], near: [6, 7] };
+  let mode = null;
+  const marks = new Map();
+  const drawn = [];
+  const views = [];
+  const hints = [];
+  const labelLayer = dom.document.createElement('div');
+  const ctx = {
+    size: { w: 30, h: 30 },
+    map: { grid: { step: 1.5 } },
+    state: { grid: true },
+    onView: (fn) => (views.push(fn), () => {}),
+    ui: { labelLayer, flashHint: (t) => hints.push(t) },
+    // a screen pixel is a map decimetre
+    toMap: (x, y) => [x / 10, y / 10],
+    addDraw: () => () => {},
+    addFrame: () => () => {},
+    markDirty() {},
+    input: {
+      enter(m) {
+        mode?.exit?.('replaced');
+        mode = m;
+      },
+      leave(id) {
+        if (mode?.id !== id) return;
+        const m = mode;
+        mode = null;
+        m.exit?.('leave');
+      },
+      mode: () => mode?.id ?? null,
+    },
+  };
+  const tokens = {
+    at: (id) => figures[id] ?? null,
+    radius: () => 0.5,
+    facing: () => 0,
+    ids: () => Object.keys(figures),
+    pick(px, py) {
+      const [x, z] = [px / 10, py / 10];
+      for (const [id, [fx, fz]] of Object.entries(figures)) if (Math.hypot(x - fx, z - fz) < 0.5) return id;
+      return null;
+    },
+    mark: (by, ids, color) => marks.set(by, { ids: [...ids], color }),
+    onDraw: (fn) => (drawn.push(fn), () => {}),
+  };
+  const aiming = createAiming2d({ ctx }, tokens, o);
+  const ptr = (id) => ({ x: figures[id][0] * 10, y: figures[id][1] * 10, mouse: true, alt: false, shift: false });
+  return { aiming, ctx, figures, marks, hints, labelLayer, mode: () => mode, ptr, drawn, views };
+}
+
+const card = (target, range = 30) => ({ id: 'zap', name: 'Удар', icon: { glyph: '✦', color: '#c8644a' }, range, target });
+
+test('a figurine picked within the range casts at it, with the distance at the aimed point', () => {
+  const p = page();
+  let result;
+  p.aiming.begin(card({ kind: 'token' }), 'me', (r) => (result = r));
+  assert.equal(p.mode()?.id, AIM_MODE);
+  assert.equal(p.aiming.active()?.hint, 'Выберите фигурку');
+  p.mode().hover(p.ptr('foe'));
+  assert.equal(p.aiming.active()?.ready, true);
+  assert.deepEqual(p.marks.get('aim').ids, ['foe']);
+  assert.match(p.labelLayer.textContent, /4,0 м \(13,1 фт\) · 3 кл\./);
+  p.ctx.state.grid = false;
+  p.mode().hover(p.ptr('foe'));
+  assert.doesNotMatch(p.labelLayer.textContent, /кл\./, 'no cells without the grid');
+  p.mode().click(p.ptr('foe'));
+  assert.equal(result.aim.token, 'foe');
+  assert.equal(p.mode(), null, 'the aim mode ends');
+  assert.deepEqual(p.marks.get('aim').ids, [], 'the rings go');
+  assert.equal(p.aiming.active(), null);
+});
+
+test('past the range the aim turns amber and waits for the caster to come closer', () => {
+  const p = page();
+  let result = 'none';
+  p.aiming.begin(card({ kind: 'token' }, 30), 'me', (r) => (result = r));
+  p.mode().click(p.ptr('far'));
+  assert.equal(result, 'none', 'no cast');
+  assert.equal(p.aiming.active()?.hint, 'Вне дальности — подойдите ближе');
+  assert.equal(p.marks.get('aim').color, '#ffb84d');
+  assert.match(p.labelLayer.textContent, /вне дальности на/);
+  assert.deepEqual(p.hints, ['Вне дальности — подойдите ближе']);
+});
+
+test('an area on a point reaches the figurines inside it, the caster aside', () => {
+  const p = page();
+  let result;
+  p.aiming.begin(card({ kind: 'point', area: { shape: 'circle', radius: 10 } }), 'me', (r) => (result = r));
+  p.mode().hover({ x: 60, y: 60, mouse: true });
+  p.aiming.confirm();
+  assert.deepEqual(result.aim.targets.sort(), ['foe', 'near'], 'the caster is not among them');
+  assert.deepEqual(result.aim.point, [6, 0, 6]);
+});
+
+test('Escape, a new aim and a caster gone each end the aim with nothing', () => {
+  const p = page();
+  const results = [];
+  p.aiming.begin(card({ kind: 'token' }), 'me', (r) => results.push(r));
+  p.ctx.input.leave(AIM_MODE);
+  assert.deepEqual(results, [null]);
+  p.aiming.begin(card({ kind: 'token' }), 'me', (r) => results.push(r));
+  p.aiming.begin(card({ kind: 'token' }), 'me', (r) => results.push(r));
+  assert.deepEqual(results, [null, null]);
+  delete p.figures.me;
+  for (const fn of p.drawn) fn({});
+  assert.deepEqual(results, [null, null, null]);
+});
+
+test('an ability on oneself without an area casts at once', () => {
+  const p = page();
+  let result;
+  p.aiming.begin(card({ kind: 'self' }, null), 'me', (r) => (result = r));
+  assert.ok(result);
+  assert.equal(p.mode(), null);
+});
+
+test('an ability that may aim at a thing takes the charged one under the pointer, named as the object and no figurine', () => {
+  const p = page({ pickThing: (px, py) => (Math.hypot(px / 10 - 7, py / 10 - 5) < 0.6 ? { id: 'vase', p: [7, 0, 5], r: 0.4, cursed: true } : null) });
+  let result;
+  p.aiming.begin(card({ kind: 'token', objects: 'cursed' }), 'me', (r) => (result = r));
+  assert.equal(p.aiming.active()?.hint, 'Выберите фигурку или заряженный предмет');
+  p.mode().hover({ x: 70, y: 50, mouse: true, alt: false, shift: false });
+  assert.equal(p.aiming.active()?.ready, true);
+  assert.deepEqual(p.marks.get('aim').ids, [], 'no figurine ringed');
+  p.mode().click({ x: 70, y: 50, mouse: true, alt: false, shift: false });
+  assert.equal(result.aim.object, 'vase');
+  assert.equal(result.aim.token, null);
+});
+
+test('the view moving under a still pointer aims anew at what is under it now', () => {
+  const p = page();
+  p.aiming.begin(card({ kind: 'point', area: { shape: 'circle', radius: 5 } }), 'me', () => {});
+  p.mode().hover({ x: 60, y: 60, mouse: true });
+  const before = p.marks.get('aim').ids.slice();
+  // the map shifted: the same pixel is now over the foe
+  p.ctx.toMap = (x, y) => [x / 10 + 3, y / 10 - 1];
+  for (const fn of p.views) fn();
+  assert.notDeepEqual(p.marks.get('aim').ids, before);
+  assert.ok(p.marks.get('aim').ids.includes('foe'));
+});

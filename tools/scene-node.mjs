@@ -1,0 +1,116 @@
+// Builds a scene's static layout in Node, without a browser: what `node tools/sight.mjs` and the tests of the sight
+// geometry run. The scene code is the same the pages run; two things a page has are stood in for:
+//   - module resolution: the engine's older extensionless imports and the `@scene/` alias (tools/config.mjs);
+//   - the DOM a scene touches while it builds: canvases for its textures (drawing does nothing), `window`, `location`.
+// Nothing is drawn, so the geometry is exactly what the pages build; materials and textures are blank.
+
+import { registerHooks } from 'node:module';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { sceneDir, sceneKind } from './config.mjs';
+import { ROOT } from './paths.mjs';
+
+let hooked = null;
+
+/** Resolution of `@scene/...` into the scene's folder and of `./x` to `./x.ts` or `./x/index.ts`. Once per process. */
+function installHooks(scene) {
+  if (hooked !== null) {
+    if (hooked !== scene) throw new Error(`scene-node: this process already builds «${hooked}»`);
+    return;
+  }
+  const dir = sceneDir(scene);
+  if (sceneKind(scene) === '2d') throw new Error(`scene-node: «${scene}» is a 2D scene (map.json), there is no scene.ts to build`);
+  hooked = scene;
+  registerHooks({
+    resolve(specifier, context, next) {
+      let spec = specifier;
+      if (spec.startsWith('@scene/')) {
+        const rest = spec.slice('@scene/'.length);
+        const file = [join(dir, `${rest}.ts`), join(dir, rest, 'index.ts'), join(dir, rest)].find((f) => existsSync(f));
+        if (!file) throw new Error(`scene-node: no ${spec} in ${dir}`);
+        spec = pathToFileURL(file).href;
+      }
+      try {
+        return next(spec, context);
+      } catch (e) {
+        if (!(spec.startsWith('.') || spec.startsWith('file:')) || /\.[cm]?[jt]s$/.test(spec)) throw e;
+        for (const ext of ['.ts', '/index.ts']) {
+          try {
+            return next(spec + ext, context);
+          } catch {
+            // the next form
+          }
+        }
+        throw e;
+      }
+    },
+  });
+}
+
+/** A 2D context that draws nothing and answers what textures ask of it. */
+function blankContext() {
+  const image = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4)) });
+  const gradient = { addColorStop() {} };
+  return new Proxy({}, {
+    get(_t, k) {
+      if (k === 'measureText') return (s) => ({ width: String(s).length * 8, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 });
+      if (k === 'createImageData' || k === 'getImageData') return (a, b, c, d) => image(typeof a === 'object' ? a.width : c ?? a, typeof a === 'object' ? a.height : d ?? b);
+      if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createConicGradient') return () => gradient;
+      if (k === 'createPattern') return () => ({});
+      if (k === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+      if (k === 'getLineDash') return () => [];
+      return () => {};
+    },
+    set: () => true,
+  });
+}
+
+function canvas() {
+  const ctx = blankContext();
+  return { width: 300, height: 150, style: {}, getContext: () => ctx, toDataURL: () => 'data:,', addEventListener() {}, removeEventListener() {} };
+}
+
+/** Stands in for the DOM a scene touches while it builds, where Node has none. */
+function installDom(scene) {
+  const g = globalThis;
+  if (g.document === undefined) {
+    g.document = {
+      createElement: (tag) => (tag === 'canvas' ? canvas() : { style: {}, appendChild() {}, setAttribute() {}, addEventListener() {} }),
+      createElementNS: (_ns, tag) => (tag === 'canvas' ? canvas() : { style: {} }),
+      body: { appendChild() {}, dataset: {} },
+    };
+  }
+  if (g.window === undefined) g.window = g;
+  if (g.location === undefined) g.location = { search: '', href: 'http://localhost/', hostname: 'localhost' };
+  if (g.__SCENE_ID__ === undefined) g.__SCENE_ID__ = scene;
+}
+
+const url = (rel) => pathToFileURL(join(ROOT, rel)).href;
+
+/** The scene built as a page builds it: `{ THREE, def, scene, built, pieces }`. */
+export async function buildScene(scene) {
+  installHooks(scene);
+  installDom(scene);
+  const THREE = await import('three');
+  const { createBuilder } = await import(url('engine/scene.ts'));
+  const { createMaterials } = await import(url('engine/core/materials.ts'));
+  const { createScenePieces } = await import(url('engine/scene-pieces.ts'));
+  const def = (await import('@scene/scene')).default;
+  const root = new THREE.Scene();
+  const { builder, finish } = createBuilder(def, root, createMaterials());
+  def.build(builder);
+  const built = finish();
+  return { THREE, def, scene: root, built, pieces: createScenePieces(built) };
+}
+
+/**
+ * The sight geometry of the scene, as the GM page computes it: `{ geometry, bytes, hash, report }`, and the build;
+ * `build`, the id stamped on the bytes (tools/build-id.mjs `sceneBuildId`; empty by default).
+ */
+export async function sceneSightInNode(scene, build = '') {
+  const b = await buildScene(scene);
+  const { sceneSight, sightParts } = await import(url('engine/sight.ts'));
+  // the parts through this module's own instance of the engine: a test's import of engine/sight.ts may be another one
+  return { ...sceneSight(b.scene, b.built, b.pieces, build), parts: sightParts(b.scene, b.built), built: b.built, root: b.scene, pieces: b.pieces };
+}

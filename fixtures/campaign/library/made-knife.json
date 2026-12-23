@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "id": "made-knife",
+  "group": "Созидание · Оружие",
+  "name": "Нож",
+  "note": "Короткий клинок с простой рукоятью.",
+  "cost": 1,
+  "defects": "Холодное и мускульное оружие",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "model",
+      "asset": "278cf36c4b1d4c191edd.glb",
+      "yaw": 0,
+      "height": 0.05,
+      "color": "#3a2a20",
+      "collide": [
+        {
+          "kind": "box",
+          "size": [0.18, 0.01, 0.03],
+          "at": [0.07, 0, 0],
+          "color": "#c9ced4",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.012, 0.03, 0.07],
+          "at": [-0.02, 0, 0],
+          "color": "#2b2d31"
+        },
+        {
+          "kind": "box",
+          "size": [0.11, 0.022, 0.028],
+          "at": [-0.08, 0, 0],
+          "color": "#3a2a20"
+        }
+      ]
+    }
+  },
+  "hp": 2,
+  "tough": 3,
+  "solid": false,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

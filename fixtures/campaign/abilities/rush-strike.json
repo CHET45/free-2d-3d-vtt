@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "id": "rush-strike",
+  "name": "Рывок с ударом",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "突", "color": "#ffe08a" },
+  "description": "Срывается с места к цели в пределах 30 футов и рубит её на ходу. Остаётся рядом с целью.",
+  "source": "стартовый набор: перемещение к фигурке и удар после прибытия",
+  "gmNotes": "",
+  "cost": "действие",
+  "range": 30,
+  "target": { "kind": "token", "relocate": "caster" },
+  "fx": {
+    "blocks": [
+      { "type": "dash", "id": "rush", "dur": 0.2, "ghosts": 4, "ease": "in", "sfx": "whoosh" },
+      { "type": "strike", "id": "cut", "at": "rush.hit", "windup": 0.04, "lunge": 0.08, "reach": 3, "knock": 2, "sfx": "slash" },
+      { "type": "slash", "at": "cut.hit", "length": 9, "angle": -25 },
+      { "type": "burst", "at": "cut.hit", "dur": 0.4, "shape": "star", "radius": 3, "color": "#ffffff" },
+      { "type": "react", "at": "cut.hit" },
+      { "type": "shake", "at": "cut.hit", "dur": 0.3, "power": 0.45 }
+    ]
+  }
+}

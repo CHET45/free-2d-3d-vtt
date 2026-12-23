@@ -1,0 +1,41 @@
+/* The aim of either client: the row over the bottom panel (hotbar.ts), the read-out at the aimed point and the cover
+   over a target (engine/table/aiming.ts, engine2d/aim.ts). */
+/* The aim row: in the shell's region over the bottom panel (.sh-above), like a toast, so the panel keeps its size
+   while an ability is aimed. Its host passes presses through (sh-pass); the row takes them (table.css). */
+.aim-host { order: 1; display: flex; justify-content: center; }
+.aim-host:empty { display: none; }
+.aim-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(488px, calc(100vw - 32px));
+  min-height: 32px;
+  padding: 3px 4px 3px 6px;
+  font-size: 13px;
+  border-radius: 99px;
+}
+.aim-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
+  line-height: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--slot, var(--acc)) 30%, transparent);
+}
+.aim-name { flex: none; font-weight: 600; white-space: nowrap; }
+.aim-hint { flex: 1; min-width: 0; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aim-strip .sh-btn { flex: none; border-radius: 99px; }
+@media (pointer: coarse) {
+  .aim-strip .sh-btn { min-height: 40px; }
+}
+
+/* Aiming: the distance read-out at the aimed point; amber when the point lies beyond the range. */
+.ruler-label.aim-readout { pointer-events: none; }
+.ruler-label.aim-readout.far { background: rgba(255, 184, 77, 0.95); color: #1d2224; }
+
+/* The cover of a target while aiming: a hint over its head, never a refusal */
+.ruler-label.aim-cover { pointer-events: none; background: rgba(28, 40, 52, 0.9); color: #e8eef4; font-size: 12px; font-weight: 600; padding: 3px 8px; }
+.ruler-label.aim-cover.full { background: rgba(120, 128, 138, 0.92); color: #fff; }

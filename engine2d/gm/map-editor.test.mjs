@@ -1,0 +1,286 @@
+// «Настроить карту»: the draft over the map, the hand on it, saving and leaving.
+import { byText, click, dom, FakeEvent, text, type } from '../../engine/table/ui/fake-html.mjs';
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+
+const { createMapEditor } = await import('./map-editor.ts');
+const realFetch = globalThis.fetch;
+const tick = async () => {
+  for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+};
+
+const SCENE = {
+  id: 'yard', rev: 'r1', picture: { w: 1000, h: 500 }, size: { w: 30, h: 15 }, image: '/scene/picture/map.webp', meta: { title: 'Двор' },
+  map: { v: 1, image: 'map.webp', width: 30, grid: { step: 1.5, offset: [0, 0], show: true, snap: true }, places: [{ id: 'well', name: 'Колодец', note: '', at: [10, 5] }] },
+};
+
+function page({ versions = [], tokens = [], fogged = false, answer = [200, { ok: true, rev: 'r2' }] } = {}) {
+  const posts = [];
+  globalThis.fetch = async (url, init) => {
+    if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => ({ versions }) };
+    posts.push(JSON.parse(init.body));
+    return { ok: answer[0] < 400, status: answer[0], json: async () => answer[1] };
+  };
+  let mode = null;
+  const layers = [];
+  let editing = false;
+  const ctx = {
+    size: SCENE.size,
+    ui: { hud: dom.document.createElement('div'), flashHint() {} },
+    // a metre of the page is ten pixels
+    toMap: (x, y) => [x / 10, y / 10], toScreen: (x, z) => [x * 10, z * 10], view: () => ({ x: 0, z: 0, scale: 10 }),
+    addDraw: () => () => {}, markDirty() {}, setEditing: (on) => (editing = on), lookAt() {},
+    input: {
+      layer: (h) => (layers.push(h), () => layers.splice(layers.indexOf(h), 1)),
+      enter: (m) => (mode = m),
+      leave(id) {
+        if (mode?.id !== id) return;
+        const m = mode;
+        mode = null;
+        m.exit?.('leave');
+      },
+    },
+  };
+  let reloads = 0;
+  let closed = 0;
+  const host = dom.document.createElement('div');
+  dom.document.body.appendChild(host);
+  const table = { ctx, slots: {}, store: { tokens: () => tokens, objects: () => [] }, upload: async () => ({ ok: false, error: 'нет' }) };
+  createMapEditor(table, SCENE, { fogged: () => fogged, reload: () => reloads++ }).open(host, () => closed++);
+  const field = (label) => [...host.querySelectorAll('label')].find((l) => text(l).startsWith(label)).querySelector('input');
+  return {
+    host, posts, field, button: (t) => byText(host, 'button', t), mode: () => mode, layers, layer: () => layers.find((l) => l.down) ?? null, editing: () => editing,
+    reloads: () => reloads, closed: () => closed, ptr: (x, y) => ({ id: 1, x, y }),
+  };
+}
+
+beforeEach(() => dom.reset());
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+test('nothing changed: «Отмена» and «Сохранить» only close, and the page draws its own grid again', async () => {
+  for (const name of ['Отмена', 'Сохранить']) {
+    const p = page();
+    assert.equal(p.editing(), true);
+    click(p.button(name));
+    await tick();
+    assert.equal(p.closed(), 1);
+    assert.equal(p.editing(), false);
+    assert.deepEqual(p.layers, []);
+    assert.deepEqual(p.posts, []);
+  }
+});
+
+test('a cell drawn on the picture sets the size; saving names the version it was made from and starts the page anew', async () => {
+  const p = page();
+  click(p.button('Клетка по картинке'));
+  p.mode().click(p.ptr(30, 30));
+  p.mode().click(p.ptr(60, 60));
+  assert.equal(p.mode(), null, 'the second corner ends the tool');
+  assert.equal(p.field('Клеток по ширине').value, '10');
+  assert.equal(p.field('Ширина карты').value, '15');
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal(p.reloads(), 1);
+  const [body] = p.posts;
+  assert.equal(body.id, 'yard');
+  assert.equal(body.base, 'r1');
+  assert.equal(body.width, 15);
+  assert.deepEqual(body.places[0].at, [5, 2.5], 'the place keeps its spot on the picture');
+});
+
+test('a mark is dragged with the hand; the map under empty ground stays the page\'s own', () => {
+  const p = page();
+  assert.equal(p.layer().down(p.ptr(200, 100)), null);
+  const g = p.layer().down(p.ptr(102, 52));
+  g.move(p.ptr(150, 80));
+  g.end(p.ptr(150, 80), 'drop');
+  click(p.button('Сохранить'));
+  assert.deepEqual(p.posts[0].places[0].at, [15, 8]);
+});
+
+test('walls are drawn as a line of clicks, a door is cut into one, a click on one chooses it', () => {
+  const p = page();
+  click(p.button('Рисовать стены'));
+  for (const [x, y] of [[30, 30], [120, 30], [120, 90]]) p.mode().click(p.ptr(x, y));
+  assert.equal(p.mode().key({ code: 'Escape' }), true, 'the line ends, the tool stays');
+  assert.equal(p.mode().key({ code: 'Escape' }), false);
+  click(p.button('Поставить дверь'));
+  p.mode().click(p.ptr(60, 31));
+  p.mode().click(p.ptr(75, 29));
+  click(p.button('Поставить дверь'));
+  assert.equal(p.mode(), null);
+  const idle = p.layers.find((l) => l !== p.layer());
+  assert.equal(idle.click(p.ptr(120, 60)), true);
+  click(byText(p.host.querySelector('[aria-label="Выбранная стена"]'), 'button', 'Убрать'));
+  click(p.button('Сохранить'));
+  const [{ walls }] = p.posts;
+  assert.deepEqual(walls.map((w) => [w.a, w.b, w.door !== undefined]), [[[3, 3], [6, 3], false], [[7.5, 3], [12, 3], false], [[6, 3], [7.5, 3], true]]);
+});
+
+test('a room by two corners, taken back and drawn again; a low wall, the entry and walls that let through are saved', () => {
+  const p = page();
+  click(p.button('Комната'));
+  const room = () => [[30, 30], [120, 90]].forEach(([x, y]) => p.mode().click(p.ptr(x, y)));
+  room();
+  click(p.button('Отменить'));
+  assert.equal(p.button('Отменить'), null);
+  room();
+  assert.equal(p.mode().key({ code: 'KeyZ' }), true);
+  room();
+  click(p.button('Комната'));
+  const idle = p.layers.find((l) => l !== p.layer());
+  assert.equal(idle.click(p.ptr(120, 60)), true);
+  const check = (label) => [...p.host.querySelectorAll('.gm-check')].find((l) => text(l).startsWith(label)).querySelector('input');
+  const turn = (label, on) => {
+    const box = check(label);
+    box.checked = on;
+    box.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  };
+  turn('Низкая', true);
+  turn('Стены не пускают', false);
+  click(p.button('Точка входа'));
+  p.mode().click(p.ptr(62, 47));
+  assert.equal(p.mode(), null, 'one click is all of it');
+  click(p.button('Сохранить'));
+  const [body] = p.posts;
+  assert.deepEqual(body.walls.map((w) => w.low ?? false), [false, true, false, false]);
+  assert.equal(body.pass, true);
+  assert.deepEqual(body.entry, [6.75, 5.25]);
+});
+
+test('walls out of a map file take the place of the old ones and can be taken back; a file of another shape is refused', async () => {
+  const p = page();
+  const load = async (over) => {
+    const input = [...p.host.querySelectorAll('label')].find((l) => /^Загрузить стены/.test(text(l))).querySelector('input');
+    const cell = (x, y) => ({ x, y });
+    input.files = [new File([JSON.stringify({ resolution: { map_size: cell(20, 10), map_origin: cell(0, 0) }, line_of_sight: [[cell(2, 2), cell(6, 2), cell(6, 5)]], ...over })], 'a.dd2vtt')];
+    input.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+    await tick();
+  };
+  await load({ resolution: { map_size: { x: 10, y: 10 } } });
+  assert.match(text(p.host), /другие пропорции/);
+  await load({});
+  assert.match(text(p.host), /Из файла: 20 × 10 клеток, 2 стены/);
+  await load({ line_of_sight: [[{ x: 1, y: 1 }, { x: 1, y: 9 }]] });
+  assert.match(text(p.host), /На карте 1 стена/);
+  // the map made twice as wide since: the walls taken back stand where they were on the picture
+  const width = p.field('Ширина карты');
+  type(width, '60');
+  width.blur();
+  click(p.button('Отменить'));
+  click(p.button('Сохранить'));
+  await tick();
+  assert.deepEqual(p.posts[0].walls, [{ a: [6, 6], b: [18, 6] }, { a: [18, 6], b: [18, 15] }]);
+});
+
+test('a refusal of the server is shown and nothing is lost', async () => {
+  const p = page({ answer: [409, { error: 'Карту уже изменили в другом окне.' }] });
+  type(p.field('Название'), 'Новый двор');
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal(p.reloads(), 0);
+  assert.equal(text(p.host.querySelector('[role="alert"]')), 'Карту уже изменили в другом окне.');
+  assert.equal(p.field('Название').value, 'Новый двор');
+});
+
+test('a map saved in another tab is told of; the draft stays and is saved over it only when the GM says so', async () => {
+  const answer = [409, { error: 'Карту уже изменили в другой вкладке.', rev: 'r5' }];
+  const p = page({ answer });
+  type(p.field('Название'), 'Новый двор');
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal(p.reloads(), 0);
+  assert.match(text(p.host.querySelector('[role="alert"]')), /^Карту изменили в другой вкладке/);
+  answer.splice(0, 2, 200, { ok: true, rev: 'r6' });
+  click(p.button('Сохранить мои'));
+  await tick();
+  assert.deepEqual(p.posts.map((b) => [b.base, b.title]), [['r1', 'Новый двор'], ['r5', 'Новый двор']]);
+  assert.equal(p.reloads(), 1);
+});
+
+test('after half a save the next one goes on from what the server has', async () => {
+  const answer = [500, { error: 'Карта сохранилась, а название и подпись нет.', rev: 'r2' }];
+  const p = page({ answer });
+  type(p.field('Название'), 'Новый двор');
+  click(p.button('Сохранить'));
+  await tick();
+  assert.match(text(p.host.querySelector('[role="alert"]')), /^Карта сохранилась/);
+  answer.splice(0, 2, 200, { ok: true, rev: 'r3' });
+  click(p.button('Сохранить'));
+  await tick();
+  assert.deepEqual(p.posts.map((b) => b.base), ['r1', 'r2']);
+});
+
+test('«Отмена» with changes asks first', () => {
+  const p = page();
+  type(p.field('Название'), 'Новый двор');
+  click(p.button('Отмена'));
+  assert.equal(p.closed(), 0);
+  click(p.button('Вернуться'));
+  assert.ok(p.button('Сохранить'));
+  click(p.button('Отмена'));
+  click(p.button('Не сохранять'));
+  assert.equal(p.closed(), 1);
+  assert.deepEqual(p.posts, []);
+});
+
+test('what stands on the map goes along with the picture unless the GM says no; asked only when the picture moves', async () => {
+  const resize = (p) => {
+    click(p.button('Клетка по картинке'));
+    p.mode().click(p.ptr(30, 30));
+    p.mode().click(p.ptr(60, 60));
+  };
+  const asked = (p) => [...p.host.querySelectorAll('label')].find((l) => /^Перенести фигурки/.test(text(l)))?.querySelector('input');
+  const p = page({ tokens: [{ id: 't' }] });
+  assert.equal(asked(p), undefined);
+  resize(p);
+  assert.equal(asked(p).checked, true);
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal(p.posts[0].carry, true);
+  const stays = page({ fogged: true });
+  resize(stays);
+  asked(stays).checked = false;
+  asked(stays).dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  assert.match(text(stays.host.querySelector('.gm-map-warn')), /на прежних метрах/);
+  click(stays.button('Сохранить'));
+  await tick();
+  assert.equal(stays.posts[0].carry, false);
+  const empty = page();
+  resize(empty);
+  assert.equal(asked(empty), undefined);
+});
+
+test('an earlier version is put over the map to look at, and goes to the table only with «Сохранить»', async () => {
+  const p = page({ versions: [{ at: 1_700_000_000_000, picture: { w: 1000, h: 500 }, map: { ...SCENE.map, width: 45, places: [] } }] });
+  click(p.button('Показать прежние версии'));
+  await tick();
+  click(p.button('Посмотреть'));
+  await tick();
+  assert.equal(p.host.querySelector('[data-place]'), null);
+  assert.deepEqual(p.posts, []);
+  click(p.button('Сохранить'));
+  await tick();
+  assert.deepEqual([p.posts[0].width, p.posts[0].places, p.posts[0].title, 'image' in p.posts[0]], [45, [], 'Двор', false]);
+});
+
+test('a place is kept for the GM alone with one switch, and given back with it', async () => {
+  const p = page();
+  assert.equal(p.host.querySelector('[data-place] input'), null, 'the places are folded');
+  click(p.host.querySelector('[data-place] button'));
+  const own = () => [...p.host.querySelectorAll('[data-place] label')].find((l) => text(l) === 'Только для меня').querySelector('input');
+  const turn = (on) => {
+    own().checked = on;
+    own().dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  };
+  turn(true);
+  assert.match(text(p.host.querySelector('[data-place]')), /Заметка для себя/);
+  turn(false);
+  assert.match(text(p.host.querySelector('[data-place]')), /Что видят игроки/);
+  turn(true);
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal(p.posts[0].places[0].gm, true);
+});

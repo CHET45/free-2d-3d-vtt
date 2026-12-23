@@ -1,0 +1,104 @@
+import type { Settings } from '../../shared/model.ts';
+import { el } from '../ui.ts';
+
+export { el };
+
+/** Short announcement that fades on its own; the pages put it over the bottom panel. */
+export function createToasts(hud: Element): (text: string) => void {
+  // only tells: a press on a toast reaches the scene (sh-pass, shell.css)
+  const box = el('div', 'net-toasts sh-pass');
+  box.setAttribute('aria-live', 'polite');
+  hud.appendChild(box);
+  return (text) => {
+    const t = el('div', 'panel net-toast', text);
+    box.appendChild(t);
+    t.addEventListener('animationend', () => t.remove());
+    while (box.children.length > 3) box.children[0].remove();
+  };
+}
+
+export interface Notices {
+  /**
+   * Shows a chip for each switch that limits this player; the body carries `has-notice` while any is shown. The old
+   * «Стоп» limits nobody any more (players act freely); `name` stays for the callers.
+   */
+  show(s: Pick<Settings, 'camLock'>, name: string): void;
+}
+
+/** Table switches that change what a player may do, as chips under the status button. */
+export function createNotices(hud: Element): Notices {
+  // only tells: a press on a notice reaches the scene (sh-pass, shell.css)
+  const row = el('div', 'net-notices sh-pass');
+  row.setAttribute('aria-live', 'polite');
+  const lock = el('div', 'panel net-chip', 'Камера закреплена — смотрим вместе');
+  row.append(lock);
+  row.hidden = true;
+  hud.appendChild(row);
+  return {
+    show(s, _name) {
+      lock.hidden = !s.camLock;
+      const any = !lock.hidden;
+      row.hidden = !any;
+      document.body.classList.toggle('has-notice', any);
+    },
+  };
+}
+
+/** What a player is told when the GM flips a switch; the camera lock shows for itself. */
+export function switchToasts(before: Settings, after: Settings, _name: string): string[] {
+  const out: string[] = [];
+  if (after.lockSheets !== before.lockSheets) out.push(after.lockSheets ? 'Ведущий закрыл листы от правки' : 'Листы снова можно править');
+  return out;
+}
+
+/**
+ * The table admits players by their personal links and this page has no key it knows (none, an old one, a mistyped
+ * one): a card that says so, over the scene, until the page reloads. Shown once however often it is asked for.
+ */
+export function showKeyNeeded(): void {
+  if (document.querySelector('.net-key[data-modal]')) return;
+  const back = el('div', 'net-join net-key');
+  back.setAttribute('data-modal', '');
+  back.setAttribute('role', 'alertdialog');
+  const card = el('div', 'panel net-join-card');
+  card.append(
+    el('h2', '', 'Нужна личная ссылка от ведущего'),
+    el('p', 'muted', 'За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.'),
+  );
+  back.appendChild(card);
+  document.body.appendChild(back);
+}
+
+/** Dialog asking for the player's name; resolves with the trimmed name. */
+export function askName(prefill = ''): Promise<string> {
+  return new Promise((resolve) => {
+    const back = el('div', 'net-join');
+    // the scene's keys stay off while the name is typed
+    back.setAttribute('data-modal', '');
+    const form = el('form', 'panel net-join-card');
+    const input = el('input');
+    input.maxLength = 24;
+    input.setAttribute('autocomplete', 'nickname');
+    input.placeholder = 'Ваш ник игрока';
+    input.value = prefill;
+    input.required = true;
+    const go = el('button', 'btn primary', 'Войти');
+    go.type = 'submit';
+    form.append(
+      el('h2', '', 'Ваш ник игрока'),
+      el('p', 'muted', 'По нику стол узнаёт вас и ваших персонажей. Пишите его одинаково на всех устройствах. Это ваш ник, а не имя персонажа.'),
+      input,
+      go,
+    );
+    back.appendChild(form);
+    document.body.appendChild(back);
+    window.setTimeout(() => input.focus(), 50);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) return;
+      back.remove();
+      resolve(name);
+    });
+  });
+}

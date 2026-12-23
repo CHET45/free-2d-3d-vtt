@@ -1,0 +1,490 @@
+// The map of a 2D scene as data, and the scenes the GM makes and sets up from the console, in a folder of the test's own.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, describe, test } from 'node:test';
+import type { ScenePage } from '../shared/map2d.ts';
+import { readSceneMap } from './map2d.ts';
+import { openSceneData } from './scene-data.ts';
+import { openScenes, printMap, sceneIdFor, SCENES_MAX } from './scenes.ts';
+import type { SceneKind, ScenesOptions } from './scenes.ts';
+import { openBackups } from './store/backups.ts';
+import { removeScratch, scratch } from './testkit.ts';
+
+after(removeScratch);
+
+/** The first bytes of a PNG: enough for its size. */
+const png = (w: number, h: number, more = ''): Buffer => {
+  const b = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b);
+  b.writeUInt32BE(13, 8);
+  b.write('IHDR', 12, 'latin1');
+  b.writeUInt32BE(w, 16);
+  b.writeUInt32BE(h, 20);
+  return Buffer.concat([b, Buffer.from(more)]);
+};
+const ASSET = `${'a1'.repeat(10)}.png`;
+const WIDE = `${'b2'.repeat(10)}.png`;
+
+const MAP = { v: 1, image: 'map.png', width: 20, grid: { step: 2, offset: [0, 0], show: true, snap: true }, places: [{ id: 'hall', name: 'Зал', note: '', at: [5, 5] }] };
+
+function room(name: string, o: Partial<ScenesOptions> = {}) {
+  const root = scratch(name);
+  const scenesDir = path.join(root, 'scenes');
+  const campaignDir = path.join(root, 'campaign');
+  const inn = path.join(scenesDir, 'inn');
+  fs.mkdirSync(inn, { recursive: true });
+  fs.mkdirSync(path.join(campaignDir, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(campaignDir, 'assets', ASSET), png(200, 100));
+  fs.writeFileSync(path.join(campaignDir, 'assets', WIDE), png(400, 100));
+  fs.writeFileSync(path.join(inn, 'map.png'), png(200, 100));
+  fs.writeFileSync(path.join(inn, 'map.json'), JSON.stringify(MAP));
+  fs.writeFileSync(path.join(inn, 'meta.json'), '{ "title": "Двор", "music": "rain" }');
+  fs.writeFileSync(path.join(inn, 'tokens.json'), '{ "characters": [] }');
+  fs.mkdirSync(path.join(scenesDir, 'cave'));
+  fs.writeFileSync(path.join(scenesDir, 'cave', 'scene.ts'), '');
+  const log: string[] = [];
+  const left: string[] = [];
+  const kind = (id: string): SceneKind | null => (fs.existsSync(path.join(scenesDir, id, 'scene.ts')) ? '3d' : fs.existsSync(path.join(scenesDir, id, 'map.json')) ? '2d' : null);
+  const data = openSceneData({ dir: inn, id: 'inn', log: (l) => log.push(l) });
+  const api = openScenes({
+    scenesDir, campaignDir, tmpDir: path.join(root, 'tmp'), backups: openBackups(path.join(campaignDir, 'backups'), () => 1_700_000_000_000),
+    current: 'inn', data, list: () => fs.readdirSync(scenesDir).filter((n) => !n.startsWith('_') && kind(n) !== null).sort(), kind,
+    settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: (to) => left.push(to), log: (l) => log.push(l), ...o,
+  });
+  const post = async (at: string, body: unknown) => {
+    const a = await api.handle('POST', `/gm/api/scenes/${at}`, body);
+    assert.ok(a);
+    return a;
+  };
+  return { root, scenesDir, campaignDir, inn, log, left, data, api, post };
+}
+
+describe('the map of the scene on the table as data', () => {
+  test('its rev follows map.json, meta.json and the picture, and nothing else of the folder', async () => {
+    const r = room('scene-data');
+    const first = await r.data.read() as ScenePage;
+    assert.deepEqual(first.size, { w: 20, h: 10 });
+    assert.deepEqual(first.picture, { w: 200, h: 100 });
+    assert.deepEqual(first.meta, { title: 'Двор' });
+    assert.match(first.image, /^\/scene\/picture\/map\.png\?v=[0-9a-f]{12}$/);
+    fs.writeFileSync(path.join(r.inn, 'tokens.json'), '{ "characters": [1] }');
+    assert.equal((await r.data.read())?.rev, first.rev);
+    const revs = new Set([first.rev]);
+    const edits: Array<() => void> = [
+      () => fs.writeFileSync(path.join(r.inn, 'map.json'), JSON.stringify({ ...MAP, width: 24 })),
+      () => fs.writeFileSync(path.join(r.inn, 'meta.json'), '{ "title": "Постоялый двор" }'),
+      () => fs.writeFileSync(path.join(r.inn, 'map.png'), png(200, 120, 'more')),
+    ];
+    for (const edit of edits) {
+      edit();
+      revs.add((await r.data.read())?.rev ?? '');
+    }
+    assert.equal(revs.size, 4);
+    assert.deepEqual((await r.data.read())?.size, { w: 24, h: 14.4 });
+  });
+
+  test('a broken map leaves the last valid one on the table and is told to the GM until it is whole again', async () => {
+    const r = room('scene-data-broken');
+    const good = await r.data.read();
+    fs.writeFileSync(path.join(r.inn, 'map.json'), '{ "v": 1, ');
+    assert.deepEqual(await r.data.read(), good);
+    await r.data.read();
+    assert.equal(r.log.length, 1, r.log.join('\n'));
+    const [problem] = r.data.problems();
+    assert.equal(problem.file, 'scenes/inn/map.json');
+    assert.equal(problem.serving, 'last-good');
+    fs.writeFileSync(path.join(r.inn, 'map.json'), JSON.stringify({ ...MAP, width: 30 }));
+    assert.equal((await r.data.read())?.size.w, 30);
+    assert.deepEqual(r.data.problems(), []);
+  });
+
+  test('a file replaced while the map is read is seen at the next ask', async () => {
+    const r = room('scene-data-race');
+    await r.data.read();
+    fs.writeFileSync(path.join(r.inn, 'meta.json'), '{ "title": "Постоялый двор" }');
+    // this reading began because of the title; the map is replaced in the middle of it
+    const reading = r.data.read();
+    const write = (): void => fs.writeFileSync(path.join(r.inn, 'map.json'), JSON.stringify({ ...MAP, width: 48 }));
+    await new Promise((go) => setImmediate(go));
+    write();
+    await reading;
+    assert.equal((await r.data.read())?.size.w, 48);
+  });
+
+  test('a scene that never had a valid map has none', async () => {
+    const r = room('scene-data-none');
+    fs.rmSync(path.join(r.inn, 'map.png'));
+    assert.equal(await r.data.read(), null);
+    assert.equal(r.data.problems()[0].serving, 'nothing');
+  });
+
+  test('a place the GM keeps to himself is not in what players get, nor does its edit change their rev', async () => {
+    const r = room('scene-data-gm');
+    const trap = { id: 'trap', name: 'Засада', note: 'Трое в кустах', at: [2, 2], gm: true };
+    const open = await r.data.forPlayers() as ScenePage;
+    assert.equal(open.rev, (await r.data.read())?.rev);
+    fs.writeFileSync(path.join(r.inn, 'map.json'), JSON.stringify({ ...MAP, places: [...MAP.places, trap] }));
+    const full = await r.data.read() as ScenePage;
+    assert.deepEqual(full.map.places.map((p) => [p.id, p.gm]), [['hall', undefined], ['trap', true]]);
+    assert.notEqual(full.rev, open.rev);
+    const now = await r.data.forPlayers() as ScenePage;
+    assert.deepEqual(now, open);
+    assert.doesNotMatch(JSON.stringify(now), /trap|Засада|кустах/);
+    fs.writeFileSync(path.join(r.inn, 'map.json'), JSON.stringify({ ...MAP, places: [...MAP.places, { ...trap, gm: false }] }));
+    assert.notEqual((await r.data.forPlayers())?.rev, open.rev);
+  });
+
+  test('of the files beside the map only the named picture is given', async () => {
+    const r = room('scene-data-files');
+    assert.equal(r.data.picture('map.png'), null, 'not before the map is read');
+    await r.data.read();
+    assert.equal(r.data.picture('map.png'), path.join(r.inn, 'map.png'));
+    for (const name of ['tokens.json', 'map.json', '', '../inn/map.png', 'MAP.PNG', './map.png', 'x/../map.png']) assert.equal(r.data.picture(name), null, name);
+  });
+});
+
+describe('the scenes of the console', () => {
+  test('the list tells the kind of each scene and which one is on the table', async () => {
+    const r = room('scenes-list');
+    const a = await r.api.handle('GET', '/gm/api/scenes', null);
+    assert.deepEqual(a?.body, {
+      current: 'inn', canSwitch: true,
+      scenes: [{ id: 'cave', title: 'cave', shown: false, kind: '3d', kit: false }, { id: 'inn', title: 'Двор', shown: true, kind: '2d', kit: false }],
+      removed: [],
+    });
+    assert.equal(await r.api.handle('GET', '/gm/api/scenes/other', null), null);
+    assert.equal(await r.api.handle('POST', '/gm/api/scenes/other', {}), null);
+  });
+
+  test('the folder of a new scene comes out of its title', () => {
+    const none = () => false;
+    assert.equal(sceneIdFor('Таверна у моста', none), 'taverna-u-mosta');
+    assert.equal(sceneIdFor('../../etc/passwd', none), 'etc-passwd');
+    assert.equal(sceneIdFor('_new. ', none), 'new');
+    assert.equal(sceneIdFor('地図', none), 'scene');
+    assert.equal(sceneIdFor('CON', none), 'scene');
+    assert.equal(sceneIdFor('Я'.repeat(80), none).length, 32);
+    assert.equal(sceneIdFor('Двор', (id) => ['dvor', 'dvor-2'].includes(id)), 'dvor-3');
+  });
+
+  test('a new scene is a whole folder the server can play, listed at once, also when the GM keeps a choice of his own', async () => {
+    const r = room('scenes-new');
+    await r.post('shown', { id: 'cave', shown: true });
+    const a = await r.post('new', { title: '  Таверна   у моста ', asset: ASSET });
+    assert.deepEqual(a.body, { ok: true, id: 'taverna-u-mosta', title: 'Таверна у моста' });
+    const read = await readSceneMap(path.join(r.scenesDir, 'taverna-u-mosta'));
+    assert.ok(read.ok);
+    assert.equal(read.value.map.width, 30);
+    assert.equal(read.value.height, 15);
+    assert.deepEqual(read.value.map.places, []);
+    const again = await r.post('new', { title: 'Таверна у моста', asset: ASSET });
+    assert.equal(again.body.id, 'taverna-u-mosta-2');
+    const list = (await r.api.handle('GET', '/gm/api/scenes', null))?.body.scenes as Array<{ id: string; shown: boolean }>;
+    assert.deepEqual(list.filter((s) => s.shown).map((s) => s.id), ['cave', 'inn', 'taverna-u-mosta', 'taverna-u-mosta-2']);
+    assert.deepEqual(fs.readdirSync(r.scenesDir).filter((n) => n.startsWith('_')), [], 'nothing left aside');
+  });
+
+  test('a new scene out of a map file has its size and its walls at once; broken ones leave nothing behind', async () => {
+    const r = room('scenes-new-walls');
+    const walls = [{ a: [1.5, 1.5], b: [6, 1.5] }, { a: [6, 1.5], b: [7.5, 1.5], door: 'door-a1' }];
+    const a = await r.post('new', { title: 'Склеп', asset: ASSET, map: { width: 15, walls } });
+    assert.equal(a.code, 200, JSON.stringify(a.body));
+    const read = await readSceneMap(path.join(r.scenesDir, 'sklep'));
+    assert.ok(read.ok);
+    assert.equal(read.value.map.width, 15);
+    assert.deepEqual(read.value.map.walls, walls);
+    const before = fs.readdirSync(r.scenesDir);
+    for (const map of [{ width: -1 }, { width: 15, walls: [{ a: [1, 1] }] }, { width: 15, walls: 'x' }]) assert.equal((await r.post('new', { title: 'Склеп', asset: ASSET, map })).code, 400);
+    assert.deepEqual(fs.readdirSync(r.scenesDir), before);
+  });
+
+  test('a scene without a title or a picture, or past the cap, is refused and leaves nothing behind', async () => {
+    const r = room('scenes-new-bad');
+    const before = fs.readdirSync(r.scenesDir);
+    for (const [body, said] of [
+      [{ title: ' ', asset: ASSET }, /Дайте сцене название/], [{ title: 5, asset: ASSET }, /Дайте сцене название/],
+      [{ title: 'Лес' }, /Картинка не найдена/], [{ title: 'Лес', asset: '../../server/.gm-key' }, /Картинка не найдена/],
+      [{ title: 'Лес', asset: `${'c3'.repeat(10)}.png` }, /Картинка не найдена/], [{ title: 'Лес', asset: `${'c3'.repeat(10)}.glb` }, /Картинка не найдена/],
+      [null, /Дайте сцене название/],
+    ] as Array<[unknown, RegExp]>) {
+      const a = await r.post('new', body);
+      assert.equal(a.code, 400);
+      assert.match(String(a.body.error), said);
+    }
+    assert.deepEqual(fs.readdirSync(r.scenesDir), before);
+    const full = room('scenes-new-full', { list: () => Array.from({ length: SCENES_MAX }, (_, i) => `s${i}`) });
+    assert.equal((await full.post('new', { title: 'Лес', asset: ASSET })).code, 409);
+  });
+
+  const DRAFT = { id: 'inn', title: 'Двор', width: 40, grid: { step: 1.5, offset: [0.5, 0], show: false, snap: true }, places: [{ id: 'place-1', name: 'Колодец', note: 'Вода', at: [3, 4] }] };
+
+  test('the map saved from the console is what the server reads next; the file before goes to backups, other keys of meta.json stay', async () => {
+    const r = room('scenes-map');
+    const base = (await r.data.read())?.rev;
+    const a = await r.post('map', { ...DRAFT, base, title: 'Постоялый двор', subtitle: 'Вечер' });
+    assert.equal(a.code, 200, JSON.stringify(a.body));
+    const now = await r.data.read() as ScenePage;
+    assert.equal(a.body.rev, now.rev);
+    assert.notEqual(now.rev, base);
+    assert.deepEqual(now.size, { w: 40, h: 20 });
+    assert.deepEqual(now.map, { v: 1, image: 'map.png', width: 40, grid: DRAFT.grid, places: DRAFT.places });
+    assert.deepEqual(now.meta, { title: 'Постоялый двор', subtitle: 'Вечер' });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(r.inn, 'meta.json'), 'utf8')).music, 'rain');
+    const kept = path.join(r.campaignDir, 'backups', 'scenes', 'inn');
+    const old = fs.readdirSync(kept).map((n) => fs.readFileSync(path.join(kept, n), 'utf8'));
+    assert.ok(old.includes(JSON.stringify(MAP)), 'the map before');
+    // the same map again writes nothing and keeps its rev
+    const same = await r.post('map', { ...DRAFT, base: now.rev, title: 'Постоялый двор', subtitle: 'Вечер' });
+    assert.equal(same.body.rev, now.rev);
+    assert.equal(fs.readdirSync(kept).length, old.length);
+    // the subtitle taken away
+    await r.post('map', { ...DRAFT, base: now.rev, title: 'Постоялый двор', subtitle: '' });
+    assert.deepEqual((await r.data.read())?.meta, { title: 'Постоялый двор' });
+  });
+
+  test('another picture comes beside the old one, and the height follows it', async () => {
+    const r = room('scenes-map-picture');
+    const base = (await r.data.read())?.rev;
+    const a = await r.post('map', { ...DRAFT, base, asset: WIDE });
+    assert.equal(a.code, 200, JSON.stringify(a.body));
+    const now = await r.data.read() as ScenePage;
+    assert.equal(now.map.image, 'map-b2b2b2b2.png');
+    assert.deepEqual(now.size, { w: 40, h: 10 });
+    assert.ok(fs.existsSync(path.join(r.inn, 'map.png')));
+  });
+
+  test('a save is refused after another tab saved, for another scene, and with a map that would not open', async () => {
+    const r = room('scenes-map-bad');
+    const base = (await r.data.read())?.rev;
+    const before = fs.readFileSync(path.join(r.inn, 'map.json'), 'utf8');
+    for (const [change, code, said] of [
+      [{ base: 'old' }, 409, /в другой вкладке/], [{ id: 'cave' }, 400, /сейчас на столе/], [{ title: '' }, 400, /название/],
+      [{ width: 0 }, 400, /^Ширина карты/], [{ width: '40' }, 400, /^Ширина карты/], [{ grid: { step: 0 } }, 400, /^Шаг сетки/],
+      [{ places: [{ id: 'a', name: 'Мост', note: '', at: [39, 30] }] }, 400, /«Мост» за краем карты/],
+      [{ places: [{ id: 'a', name: '', note: '', at: [1, 1] }] }, 400, /название места/], [{ asset: 'x' }, 400, /Картинка не найдена/],
+      [{ places: Array.from({ length: 200 }, (_, i) => ({ id: `p${i}`, name: 'Место', note: 'Ж'.repeat(600), at: [1, 1] })) }, 400, /слишком длинные/],
+    ] as Array<[object, number, RegExp]>) {
+      const a = await r.post('map', { ...DRAFT, base, ...change });
+      assert.equal(a.code, code, JSON.stringify(change).slice(0, 200));
+      assert.match(String(a.body.error), said);
+    }
+    assert.equal(fs.readFileSync(path.join(r.inn, 'map.json'), 'utf8'), before);
+    const flat = room('scenes-map-3d', { data: null });
+    assert.equal((await flat.post('map', { ...DRAFT, base })).code, 400);
+  });
+
+  test('what stands on the map goes along with a new size only when asked, and only once the map is written', async () => {
+    const fits: number[][] = [];
+    const r = room('scenes-map-fit', { fit: (kx, kz) => void fits.push([kx, kz]) });
+    const rev = async () => (await r.data.read())?.rev;
+    await r.post('map', { ...DRAFT, base: await rev(), width: 30 });
+    assert.deepEqual(fits, []);
+    await r.post('map', { ...DRAFT, base: 'old', width: 60, carry: true });
+    assert.deepEqual(fits, []);
+    await r.post('map', { ...DRAFT, base: await rev(), width: 60, carry: true });
+    assert.deepEqual(fits, [[2, 2]]);
+    await r.post('map', { ...DRAFT, base: await rev(), width: 60, carry: true, asset: WIDE });
+    assert.deepEqual(fits[1], [1, 0.5]);
+    // the table holds still from before the map is written until it is read again
+    const order: string[] = [];
+    const width = () => JSON.parse(fs.readFileSync(path.join(r.inn, 'map.json'), 'utf8')).width as number;
+    const s = room('scenes-map-still', { fit: () => void order.push('fit'), resizing: async (run) => {
+      order.push('hold');
+      const done = await run();
+      order.push(`free ${(await s.data.read())?.map.width}`);
+      return done;
+    } });
+    await s.post('map', { ...DRAFT, base: (await s.data.read())?.rev, width: 90, carry: true });
+    assert.deepEqual(order, ['hold', 'fit', 'free 90']);
+    assert.equal(width(), 60);
+  });
+
+  test('a scene that is there is told so, even when the chosen list cannot be written: no second try makes a double', async () => {
+    const r = room('scenes-list-busy');
+    await r.post('shown', { id: 'cave', shown: true });
+    // the list exists and cannot be replaced: its temporary file has nowhere to go
+    fs.rmSync(path.join(r.root, 'tmp'), { recursive: true });
+    fs.writeFileSync(path.join(r.root, 'tmp'), '');
+    const made = await r.post('new', { title: 'Таверна', asset: ASSET });
+    assert.equal(made.code, 200);
+    assert.match(String(made.body.note), /Показать/);
+    const copy = await r.post('copy', { id: 'inn', title: 'Двор ночью' });
+    assert.equal(copy.code, 200);
+    assert.match(String(copy.body.note), /Показать/);
+    assert.equal((await r.post('remove', { id: 'taverna' })).code, 200);
+    const back = await r.post('restore', { id: 'taverna' });
+    assert.equal(back.code, 200);
+    assert.match(String(back.body.note), /Показать/);
+    assert.deepEqual(fs.readdirSync(r.scenesDir).sort(), ['cave', 'dvor-nochyu', 'inn', 'taverna']);
+  });
+
+  test('a scene is not removed over an earlier one of the same folder, and the refusal says why', async () => {
+    const r = room('scenes-remove-taken');
+    await r.post('new', { title: 'Таверна', asset: ASSET });
+    fs.mkdirSync(path.join(r.campaignDir, 'backups', 'scenes-removed', 'taverna'), { recursive: true });
+    const a = await r.post('remove', { id: 'taverna' });
+    assert.equal(a.code, 409);
+    assert.match(String(a.body.error), /уже есть папка taverna/);
+  });
+
+  test('a map that cannot be written changes nothing: neither the name nor the rev', async () => {
+    const r = room('scenes-map-busy');
+    fs.writeFileSync(path.join(r.root, 'x'), '');
+    const base = (await r.data.read())?.rev;
+    const busy = openScenes({
+      scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'x', 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => 1_700_000_000_000),
+      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
+    });
+    const a = await busy.handle('POST', '/gm/api/scenes/map', { ...DRAFT, base, title: 'Постоялый двор' });
+    assert.equal(a?.code, 500);
+    assert.match(String(a?.body.error), /^Карта не сохранилась/);
+    assert.equal((await r.data.read())?.rev, base);
+    const shown = await busy.handle('POST', '/gm/api/scenes/shown', { id: 'inn', shown: false });
+    assert.equal(shown?.code, 500);
+    assert.match(String(shown?.body.error), /^Список не сохранился/);
+    assert.equal(fs.existsSync(path.join(r.campaignDir, 'scenes.json')), false);
+  });
+
+  test('the copies of the map and of its name are told apart by their files', async () => {
+    const r = room('scenes-map-copies');
+    await r.post('map', { ...DRAFT, base: (await r.data.read())?.rev, title: 'Постоялый двор' });
+    const names = fs.readdirSync(path.join(r.campaignDir, 'backups', 'scenes', 'inn'));
+    assert.deepEqual(names.map((n) => n.split('.')[1]).sort(), ['map', 'meta']);
+  });
+
+  test('the table leaves only when a save under way is done, and nothing is written after that', async () => {
+    const r = room('scenes-map-leave');
+    await r.post('new', { title: 'Лес', asset: ASSET });
+    const base = (await r.data.read())?.rev;
+    const saved = r.post('map', { ...DRAFT, base });
+    const left = r.post('switch', { to: 'les' });
+    const late = r.post('map', { ...DRAFT, base, width: 50 });
+    const order: string[] = [];
+    await Promise.all([saved.then(() => order.push('saved')), left.then(() => order.push('left'))]);
+    assert.deepEqual(order, ['saved', 'left']);
+    assert.equal((await saved).code, 200);
+    assert.equal((await late).code, 409);
+    assert.equal((await r.post('new', { title: 'Луг', asset: ASSET })).code, 409);
+  });
+
+  test('a new scene left half made by a killed server is removed at the start, one being made is not', () => {
+    const r = room('scenes-aside');
+    for (const n of ['_new-old', '_new-now']) fs.mkdirSync(path.join(r.scenesDir, n));
+    const past = Date.now() / 1000 - 7200;
+    fs.utimesSync(path.join(r.scenesDir, '_new-old'), past, past);
+    openScenes({
+      scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => 0),
+      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
+    });
+    assert.deepEqual(fs.readdirSync(r.scenesDir).filter((n) => n.startsWith('_')), ['_new-now']);
+  });
+
+  test('a copy has its own folder and name, and the figurines only when asked', async () => {
+    let settled = 0;
+    const r = room('scenes-copy', { settle: () => settled++ });
+    fs.mkdirSync(path.join(r.campaignDir, 'tables'));
+    fs.writeFileSync(path.join(r.campaignDir, 'tables', 'inn.json'), '{ "v": 1, "scene": "inn", "tokens": [1] }');
+    for (const kind of ['walls', 'sketches']) {
+      fs.mkdirSync(path.join(r.campaignDir, kind));
+      fs.writeFileSync(path.join(r.campaignDir, kind, 'inn.json'), '{ "v": 1, "scene": "inn" }');
+    }
+    const bare = await r.post('copy', { id: 'inn', title: 'Двор ночью' });
+    assert.equal(bare.code, 200, JSON.stringify(bare.body));
+    assert.equal(bare.body.id, 'dvor-nochyu');
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.scenesDir, 'dvor-nochyu', 'meta.json'), 'utf8')), { title: 'Двор ночью', music: 'rain' });
+    assert.ok((await readSceneMap(path.join(r.scenesDir, 'dvor-nochyu'))).ok);
+    assert.equal(fs.existsSync(path.join(r.campaignDir, 'tables', 'dvor-nochyu.json')), false);
+    assert.equal(settled, 0);
+    const full = await r.post('copy', { id: 'inn', title: 'Двор ночью', table: true });
+    assert.equal(full.body.id, 'dvor-nochyu-2');
+    assert.equal(settled, 1);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.campaignDir, 'tables', 'dvor-nochyu-2.json'), 'utf8')), { v: 1, scene: 'dvor-nochyu-2', tokens: [1] });
+    assert.equal(fs.existsSync(path.join(r.campaignDir, 'sketches', 'dvor-nochyu-2.json')), true);
+    assert.equal(fs.existsSync(path.join(r.campaignDir, 'walls', 'dvor-nochyu-2.json')), false, 'the copy starts unexplored');
+    for (const [body, said] of [[{ id: 'cave', title: 'Пещера' }, /из кода/], [{ id: 'nowhere', title: 'x' }, /Нет такой/], [{ id: 'inn', title: ' ' }, /название/]] as Array<[object, RegExp]>) {
+      const a = await r.post('copy', body);
+      assert.equal(a.code, 400);
+      assert.match(String(a.body.error), said);
+    }
+    assert.deepEqual(fs.readdirSync(r.scenesDir).filter((n) => n.startsWith('_')), []);
+  });
+
+  test('a removed scene waits in the backups with its figurines and comes back whole; its name is not taken meanwhile', async () => {
+    const r = room('scenes-remove');
+    await r.post('new', { title: 'Лес', asset: ASSET });
+    fs.mkdirSync(path.join(r.campaignDir, 'tables'));
+    fs.writeFileSync(path.join(r.campaignDir, 'tables', 'les.json'), '{ "v": 1, "scene": "les", "tokens": [] }');
+    assert.equal((await r.post('remove', { id: 'inn' })).code, 409);
+    assert.equal((await r.post('remove', { id: 'cave' })).code, 400);
+    assert.equal((await r.post('remove', { id: 'les' })).code, 200);
+    const list = async () => (await r.api.handle('GET', '/gm/api/scenes', null))?.body as { scenes: Array<{ id: string }>; removed: unknown };
+    assert.deepEqual((await list()).scenes.map((s) => s.id), ['cave', 'inn']);
+    assert.deepEqual((await list()).removed, [{ id: 'les', title: 'Лес' }]);
+    assert.equal((await r.post('new', { title: 'Лес', asset: ASSET })).body.id, 'les-2');
+    assert.equal((await r.post('restore', { id: 'les' })).code, 200);
+    assert.deepEqual((await list()).removed, []);
+    assert.ok((await readSceneMap(path.join(r.scenesDir, 'les'))).ok);
+    assert.equal((await r.post('restore', { id: 'les' })).code, 400);
+    assert.equal((await r.post('restore', { id: '../../x' })).code, 400);
+    // figurines of a folder somebody deleted by hand do not land on a new map
+    fs.rmSync(path.join(r.scenesDir, 'les'), { recursive: true });
+    assert.equal((await r.post('new', { title: 'Лес', asset: ASSET })).body.id, 'les-3');
+  });
+
+  test('an earlier map is listed once with its picture, and saved again brings both back', async () => {
+    let now = 1_700_000_000_000;
+    const r = room('scenes-versions');
+    const api = openScenes({
+      scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => (now += 60_000)),
+      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
+    });
+    const rev = async () => (await r.data.read())?.rev;
+    const save = async (more: object) => api.handle('POST', '/gm/api/scenes/map', { ...DRAFT, base: await rev(), ...more });
+    const versions = async () => (await api.handle('GET', '/gm/api/scenes/versions', null))?.body.versions as Array<{ at: number; map: typeof MAP; picture: object }>;
+    assert.deepEqual(await versions(), []);
+    assert.equal((await save({ asset: WIDE }))?.code, 200);
+    assert.equal((await save({ width: 60 }))?.code, 200);
+    const list = await versions();
+    assert.deepEqual(list.map((v) => [v.map.image, v.map.width, v.picture]), [['map-b2b2b2b2.png', 40, { w: 400, h: 100 }], ['map.png', 20, { w: 200, h: 100 }]]);
+    assert.ok(list[0].at > list[1].at);
+    const { width, grid, places, image } = list[1].map;
+    assert.equal((await save({ width, grid, places, image }))?.code, 200);
+    assert.deepEqual((await r.data.read())?.map, MAP);
+    assert.ok(!(await versions()).some((v) => v.map.width === 20), 'the one on the table is no earlier version');
+    for (const bad of ['gone.png', '../map.png', 'tokens.json']) assert.equal((await save({ image: bad }))?.code, 400, bad);
+  });
+
+  test('two saves from the same state: the first is kept, the second is refused', async () => {
+    const r = room('scenes-map-race');
+    const base = (await r.data.read())?.rev;
+    const [a, b] = await Promise.all([r.post('map', { ...DRAFT, base }), r.post('map', { ...DRAFT, base, width: 50 })]);
+    assert.deepEqual([a.code, b.code], [200, 409]);
+    assert.equal((await r.data.read())?.size.w, 40);
+  });
+
+  test('a 2D scene whose map does not open is refused before the table leaves this one', async () => {
+    const r = room('scenes-switch');
+    await r.post('new', { title: 'Лес', asset: ASSET });
+    const ok = await r.post('switch', { to: 'les' });
+    assert.equal(ok.code, 200);
+    assert.deepEqual(r.left, [], 'not before the answer is sent');
+    ok.after?.();
+    assert.deepEqual(r.left, ['les']);
+    const other = room('scenes-switch-bad');
+    await other.post('new', { title: 'Лес', asset: ASSET });
+    fs.writeFileSync(path.join(other.scenesDir, 'les', 'map.json'), '{}');
+    const a = await other.post('switch', { to: 'les' });
+    assert.equal(a.code, 409);
+    assert.match(String(a.body.error), /«Лес» не собирается, стол остался здесь/);
+    assert.equal((await other.post('switch', { to: 'nowhere' })).code, 400);
+  });
+
+  test('the printed map reads back the same', () => {
+    const m = { ...MAP, v: 1 as const, grid: { ...MAP.grid, offset: [0, 0] as [number, number] }, places: [{ id: 'a', name: 'А "б"', note: 'x\ny', at: [1, 2] as [number, number] }],
+      walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], low: true as const }], pass: true as const, entry: [1, 2] as [number, number] };
+    assert.deepEqual(JSON.parse(printMap(m).toString('utf8')), m);
+    assert.deepEqual(JSON.parse(printMap({ ...m, places: [] }).toString('utf8')).places, []);
+  });
+});

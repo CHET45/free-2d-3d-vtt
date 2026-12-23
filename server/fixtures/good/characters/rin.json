@@ -1,0 +1,147 @@
+{
+  "v": 2,
+  "id": "rin",
+  "kind": "pc",
+  "unique": true,
+  "owner": "Мио",
+  "name": "Рин",
+  "subtitle": "1 ур., джаггернаут",
+  "portrait": null,
+  "look": {
+    "kind": "standee",
+    "color": "#4aa3ff",
+    "scale": 1,
+    "figure": null,
+    "image": null,
+    "model": null,
+    "standee": null,
+    "modelYaw": 0
+  },
+  "stats": [16, 14, 15, 10, 12, 8],
+  "defense": 15,
+  "speed": 30,
+  "vitals": {
+    "hp": 12,
+    "hpMax": 12,
+    "hpTemp": 0,
+    "counters": [
+      {
+        "id": "c8d1e2f3a4b5",
+        "name": "Проклятая энергия",
+        "cur": 4,
+        "max": 4,
+        "reset": "none",
+        "pinned": true
+      }
+    ]
+  },
+  "notes": "",
+  "gmNotes": "",
+  "abilities": ["cursed-strike", "counter-strike"],
+  "level": 1,
+  "class": "",
+  "origin": "",
+  "profession": "",
+  "ceAbility": null,
+  "saves": [0, 0, 0, 0, 0, 0],
+  "skills": {},
+  "customSkills": [],
+  "overrides": {
+    "defense": 15
+  },
+  "conditions": [],
+  "deathSaves": {
+    "ok": 0,
+    "fail": 0
+  },
+  "attacks": [],
+  "features": [],
+  "sections": [],
+  "wealth": null,
+  "bio": [
+    {
+      "id": "backstory",
+      "title": "Предыстория",
+      "text": "",
+      "vis": "me",
+      "by": "мио"
+    },
+    {
+      "id": "character",
+      "title": "Характер",
+      "text": "",
+      "vis": "me",
+      "by": "мио"
+    },
+    {
+      "id": "ideals",
+      "title": "Ценности и идеалы",
+      "text": "",
+      "vis": "me",
+      "by": "мио"
+    },
+    {
+      "id": "morals",
+      "title": "Моральные устои",
+      "text": "",
+      "vis": "me",
+      "by": "мио"
+    },
+    {
+      "id": "bonds",
+      "title": "Привязанности и слабости",
+      "text": "",
+      "vis": "me",
+      "by": "мио"
+    },
+    {
+      "id": "goals",
+      "title": "Цели",
+      "text": "",
+      "vis": "me",
+      "by": "мио"
+    },
+    {
+      "id": "appearance",
+      "title": "Внешность и языки",
+      "text": "",
+      "vis": "me",
+      "by": "мио"
+    },
+    {
+      "id": "undisclosed",
+      "title": "Секрет",
+      "text": "",
+      "vis": "me",
+      "by": "мио"
+    }
+  ],
+  "dice": {
+    "body": "#2b2b33",
+    "digits": "#ffffff",
+    "material": "plastic"
+  },
+  "bar": {
+    "rows": 1,
+    "cols": 6,
+    "cells": [
+      {
+        "kind": "technique",
+        "id": "cursed-strike"
+      },
+      {
+        "kind": "technique",
+        "id": "counter-strike"
+      }
+    ]
+  },
+  "records": {
+    "people": [],
+    "diary": [],
+    "inventory": {
+      "vis": {},
+      "items": []
+    },
+    "pages": []
+  }
+}

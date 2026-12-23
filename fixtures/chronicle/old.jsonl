@@ -1,0 +1,15 @@
+{"n":1,"at":100000,"t":"21:00:00","who":"server","kind":"session","session":"2026-11-20-1","scene":"harbour","title":"Завод","part":1,"started":"2026-11-20T19:00:00.000Z"}
+{"n":2,"at":101000,"t":"21:00:01","who":"player","player":"Мио","kind":"connect","role":"player"}
+{"n":3,"at":110000,"t":"21:00:10","who":"player","player":"Мио","kind":"token:move","token":"t-rin","name":"Рин","from":[0,0,0],"to":[3,0,4],"since":105000,"steps":3}
+{"n":4,"at":111000,"t":"21:00:11","who":"player","player":"Мио","kind":"cast","id":"c1","ability":"cursed-strike","title":"Удар","caster":{"token":"t-rin","name":"Рин","p":[3,0,4]},"targets":[{"token":"t-curse","name":"Проклятье"}],"unseen":[],"point":[5,0,4],"audience":"all","dry":false,"over":null}
+{"n":5,"at":111500,"t":"21:00:11","who":"gm","kind":"vitals","char":"curse","token":"t-curse","name":"Проклятье","changes":[{"field":"hp","from":20,"to":13}]}
+{"n":6,"at":200000,"t":"21:01:40","who":"gm","kind":"turn:round","round":2}
+{"n":7,"at":201000,"t":"21:01:41","who":"gm","kind":"token:hide","token":"t-shade","name":"Тень","hidden":false}
+{"n":8,"at":202000,"t":"21:01:42","who":"gm","kind":"token:move","token":"t-shade","name":"Тень","from":[9,0,9],"to":[8,0,8]}
+{"n":9,"at":203000,"t":"21:01:43","who":"player","player":"Мио","kind":"vitals","char":"rin","name":"Рин","changes":[{"field":"hp","from":12,"to":9}]}
+{"n":10,"at":204000,"t":"21:01:44","who":"gm","kind":"roll","id":"r1","formula":"1d20","label":"Скрытность","vis":"gm","from":null,"char":null,"parts":[],"total":17}
+{"n":11,"at":205000,"t":"21:01:45","who":"gm","kind":"token:add","token":"t-new","char":"curse","name":"Проклятье","p":[1,0,1],"hidden":true}
+{"n":12,"at":206000,"t":"21:01:46","who":"gm","kind":"token:remove","token":"t-curse","char":"curse","name":"Проклятье","p":[5,0,4]}
+{"n":13,"at":207000,"t":"21:01:47","who":"gm","kind":"cast","id":"c2","ability":"cursed-strike","title":"Удар","caster":{"token":"t-shade","name":"Тень","p":[8,0,8]},"targets":[],"unseen":[],"point":[8,0,8],"audience":"gm","dry":false,"over":null}
+{"n":14,"at":208000,"t":"21:01:48","who":"gm","kind":"cast","id":"c3","ability":"cursed-strike","title":"Удар","caster":{"token":"t-shade","name":"Тень","p":[8,0,8]},"targets":[],"unseen":[],"point":[8,0,8],"audience":"all","dry":true,"over":null}
+{"n":15,"at":209000,"t":"21:01:49","who":"server","kind":"end","session":"2026-11-20-1"}

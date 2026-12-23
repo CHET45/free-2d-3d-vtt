@@ -1,0 +1,362 @@
+// Who gets a pointer or a key on the canvas: one exclusive tool mode, else the layers in their order.
+// Pure: no DOM, no three.js. The DOM binding feeds it; so does a test.
+
+export const TAP_PX = 6;
+export const TAP_MS = 450;
+/**
+ * A key binding at this order or above is asked before the current tool mode: it belongs to what stands over
+ * everything on the screen (the popover), which Escape closes first. Every other binding is asked after the mode.
+ */
+export const OVER_MODE = 50;
+
+/** One pointer event, reduced to what arbitration needs. */
+export interface Pointer {
+  /** PointerEvent.pointerId. */
+  id: number;
+  /** Client coordinates. */
+  x: number;
+  y: number;
+  /** PointerEvent.button (meaningful on down and up). */
+  button: number;
+  /** PointerEvent.buttons. */
+  buttons: number;
+  mouse: boolean;
+  alt: boolean;
+  shift: boolean;
+  ctrl: boolean;
+  /** Milliseconds on a monotonic clock. */
+  t: number;
+}
+
+/** What to show for the pointer position. */
+export interface Hover { tip?: string; cursor?: string }
+
+export type DragEnd = 'drop' | 'tap' | 'cancel';
+
+/** A drag taken over at pointerdown: the camera does not move and no click follows. */
+export interface Gesture {
+  /** Cursor while the drag lasts. Default 'grabbing'. */
+  cursor?: string;
+  /** At most once per frame, and only after the pointer left the tap radius. */
+  move(p: Pointer): void;
+  /**
+   * 'drop': moved and released. 'tap': released inside the tap radius, however long it took.
+   * 'cancel': pointercancel, window blur, or a tool mode started. `p` is the last known pointer.
+   */
+  end(p: Pointer, how: DragEnd): void;
+}
+
+export interface InputHandler {
+  /** Primary pointerdown on the canvas. Return a gesture to take the drag. */
+  down?(p: Pointer): Gesture | null;
+  /** A plain click or tap. Return true when used. */
+  click?(p: Pointer): boolean;
+  /** Mouse hover, at most once per frame. Null lets the next handler answer. */
+  hover?(p: Pointer): Hover | null;
+}
+
+export interface KeyPress {
+  code: string;
+  key: string;
+  shift: boolean;
+  repeat: boolean;
+  /** A control of the page already used this press (it called preventDefault: the turn bar's Home on a portrait). */
+  handled?: boolean;
+}
+
+/** 'leave': its owner ended it. 'cancel': an unused Escape. 'replaced': another mode started. */
+export type ExitReason = 'leave' | 'cancel' | 'replaced';
+
+/** An exclusive tool: while it is on, layers get no downs, clicks or hovers. */
+export interface InputMode extends InputHandler {
+  readonly id: string;
+  /** Extra class on <body> while the mode is on (cursor rules live in CSS). */
+  readonly bodyClass?: string;
+  /** Cursor over the canvas when `hover` gives none. Default 'crosshair'. */
+  readonly cursor?: string;
+  /** A key pressed outside form fields. Return true when used. An unused Escape ends the mode. */
+  key?(k: KeyPress): boolean;
+  /** The mode is no longer current. It must leave nothing behind: previews, labels, state. */
+  exit?(why: ExitReason): void;
+}
+
+export interface Input {
+  /** Start a tool mode. The current one, if any, exits with 'replaced'; a drag in progress ends as 'cancel'. */
+  enter(mode: InputMode): void;
+  /** End the mode with this id if it is the current one. */
+  leave(id: string): void;
+  /** Id of the current mode, null when idle. */
+  mode(): string | null;
+  onMode(fn: (id: string | null) => void): () => void;
+  /** Idle handler, asked in descending `order` while no mode is on. */
+  layer(handler: InputHandler, order: number): () => void;
+  /** Asked before the mode and the layers for every click: modifier shortcuts such as Alt+click. */
+  shortcut(fn: (p: Pointer) => boolean): () => void;
+  /**
+   * A key by KeyboardEvent.code, asked in descending `order` (default 0) until one returns true: after the mode, unless
+   * `order` is OVER_MODE or more, which is asked before it. A key pressed with Alt arrives as `Alt+<code>`
+   * (`Alt+Digit1`): only a binding that names it so gets it, and a mode never takes it for the plain key.
+   */
+  bindKey(code: string, fn: (k: KeyPress) => boolean | void, order?: number): () => void;
+}
+
+export interface FrameResult {
+  /** A drag move was delivered: draw this frame. */
+  moved: boolean;
+  /** Set when the mouse moved since the last frame: show or hide the tooltip. */
+  hover: { x: number; y: number; hover: Hover | null } | null;
+  /** Cursor for the canvas right now. */
+  cursor: string;
+}
+
+/** Driver side: fed by the DOM binding, or by a test. */
+export interface InputCore extends Input {
+  /** 'take': a handler took the drag (stop the event, capture the pointer). 'block': stop the event. 'pass': let it through. */
+  down(p: Pointer): 'take' | 'block' | 'pass';
+  move(p: Pointer): void;
+  up(p: Pointer): void;
+  cancel(pointerId: number): void;
+  /** Window blur: end a gesture as 'cancel', forget presses. */
+  reset(): void;
+  /** Returns true when something used the key. */
+  key(k: KeyPress): boolean;
+  /** Once per frame: deliver the pending drag move, resolve the pending hover. */
+  frame(): FrameResult;
+}
+
+/** Handlers from the highest order down; those of one order in the order they came. */
+interface Chain<T> {
+  add(value: T, order: number): () => void;
+  /** Asks from the top until one gives a truthy answer; only handlers with `min <= order < below`. */
+  ask<R>(question: (value: T) => R | null | undefined | false, min?: number, below?: number): R | null;
+}
+
+function createChain<T>(): Chain<T> {
+  let slots: Array<{ value: T; order: number; live: boolean }> = [];
+  return {
+    add(value, order) {
+      const slot = { value, order, live: true };
+      const at = slots.findIndex((s) => s.order < order);
+      // A new array on every change: a chain that is being asked keeps walking the one it started with
+      slots = at < 0 ? [...slots, slot] : [...slots.slice(0, at), slot, ...slots.slice(at)];
+      return () => {
+        slot.live = false;
+        slots = slots.filter((s) => s !== slot);
+      };
+    },
+    ask(question, min = -Infinity, below = Infinity) {
+      for (const slot of slots) {
+        // Taken back by a handler asked earlier in this very walk: its owner may be gone already
+        if (!slot.live || slot.order < min || slot.order >= below) continue;
+        const answer = question(slot.value);
+        if (answer) return answer;
+      }
+      return null;
+    },
+  };
+}
+
+/** A pointer that went down and that nobody took: a click, if it comes up soon and close by. */
+interface Press { id: number; x: number; y: number; t: number; click: boolean }
+
+/** A pointer whose drag a handler took, with where it started. */
+interface Drag { id: number; gesture: Gesture; x: number; y: number; moved: boolean; last: Pointer; pending: Pointer | null }
+
+export function createInputCore(o: { bodyClass?(name: string, on: boolean): void } = {}): InputCore {
+  const layers = createChain<InputHandler>();
+  const shortcuts = createChain<(p: Pointer) => boolean>();
+  const bindings = new Map<string, Chain<(k: KeyPress) => boolean | void>>();
+  const listeners = createChain<(id: string | null) => void>();
+
+  let mode: InputMode | null = null;
+  /** The mode the body classes and the listeners were last told about. */
+  let announced: InputMode | null = null;
+  /** Id of the mode whose `exit` is running. */
+  let closing: string | null = null;
+  let drag: Drag | null = null;
+  let press: Press | null = null;
+  /** Pointers resting on the canvas, the dragging one aside. */
+  const held = new Set<number>();
+  let hoverAt: Pointer | null = null;
+  /** The answer to the last hover: the cursor keeps it until the mouse moves again. */
+  let hover: Hover | null = null;
+
+  const endDrag = (how: DragEnd, at?: Pointer): void => {
+    const d = drag;
+    if (!d) return;
+    // Forgotten before its owner hears of it: an `end` that changes the mode must not get a second `end`
+    drag = null;
+    d.gesture.end(at ?? d.last, how);
+  };
+
+  const flush = (): boolean => {
+    const p = drag?.pending;
+    if (!drag || !p) return false;
+    drag.pending = null;
+    drag.gesture.move(p);
+    return true;
+  };
+
+  const announce = (): void => {
+    if (announced === mode) return;
+    const before = announced?.bodyClass;
+    const after = mode?.bodyClass;
+    if (before !== after) {
+      if (before) o.bodyClass?.(before, false);
+      if (after) o.bodyClass?.(after, true);
+    }
+    if (!announced !== !mode) o.bodyClass?.('tool-on', mode !== null);
+    announced = mode;
+    // It answered for whoever owned the pointer before
+    hover = null;
+    const told = mode;
+    listeners.ask((fn) => {
+      fn(told?.id ?? null);
+      // a listener that changed the mode had everyone told of the new one: the rest of this walk would be stale
+      return announced !== told;
+    });
+  };
+
+  const close = (m: InputMode, why: ExitReason): void => {
+    const outer = closing;
+    closing = m.id;
+    try {
+      m.exit?.(why);
+    } finally {
+      closing = outer;
+    }
+  };
+
+  const change = (next: InputMode | null, why: ExitReason): void => {
+    const prev = mode;
+    // Current before anyone hears of it: an `exit` that calls `leave` must find its mode already gone
+    mode = next;
+    try {
+      if (prev) close(prev, why);
+      if (drag) {
+        // The drag is over, but its pointer still rests on the canvas
+        held.add(drag.id);
+        endDrag('cancel');
+      }
+    } finally {
+      // Whatever a handler threw, the body classes follow the mode: a stuck `tool-on` would keep the place labels dead
+      announce();
+    }
+  };
+
+  const click = (p: Pointer): void => {
+    if (shortcuts.ask((fn) => fn(p))) return;
+    if (mode) mode.click?.(p);
+    else layers.ask((h) => h.click?.(p));
+  };
+
+  return {
+    enter(next) {
+      // Already on: a second `exit` would have it clean up while it stays current
+      if (next !== mode) change(next, 'replaced');
+    },
+    leave(id) {
+      // Called from the `exit` of a mode that a namesake replaced, it means the old one, which is gone already
+      if (mode && mode.id === id && closing !== id) change(null, 'leave');
+    },
+    mode: () => mode?.id ?? null,
+    onMode: (fn) => listeners.add(fn, 0),
+    layer: (handler, order) => layers.add(handler, order),
+    shortcut: (fn) => shortcuts.add(fn, 0),
+    bindKey(code, fn, order = 0) {
+      let chain = bindings.get(code);
+      if (!chain) bindings.set(code, (chain = createChain()));
+      return chain.add(fn, order);
+    },
+
+    down(p) {
+      if (drag) {
+        if (p.id !== drag.id) held.add(p.id);
+        return 'block';
+      }
+      // A pointer that is down cannot go down again: its release never arrived (it happened off the canvas)
+      if (press?.id === p.id) press = null;
+      held.delete(p.id);
+      const alone = held.size === 0;
+      held.add(p.id);
+      // The tooltip hides on a press; a hover resolved after it would bring it back
+      hoverAt = null;
+      if (!alone && press) press.click = false;
+      if (!alone || p.button !== 0) return 'pass';
+      const gesture = (mode ? mode.down?.(p) : layers.ask((h) => h.down?.(p))) ?? null;
+      if (!gesture) {
+        press = { id: p.id, x: p.x, y: p.y, t: p.t, click: true };
+        return 'pass';
+      }
+      held.delete(p.id);
+      // No other pointer is down, so a press still on record is one whose release never arrived
+      press = null;
+      drag = { id: p.id, gesture, x: p.x, y: p.y, moved: false, last: p, pending: null };
+      return 'take';
+    },
+    move(p) {
+      if (drag && p.id === drag.id) {
+        drag.last = p;
+        if (!drag.moved && Math.hypot(p.x - drag.x, p.y - drag.y) < TAP_PX) return;
+        drag.moved = true;
+        drag.pending = p;
+      } else if (p.buttons === 0) {
+        // Moving with nothing pressed, it is not down: its release was never reported (it happened off the window)
+        held.delete(p.id);
+        if (p.mouse) hoverAt = p;
+      }
+    },
+    up(p) {
+      const d = drag;
+      if (d && p.id === d.id) {
+        flush();
+        // The move just delivered may have ended the drag itself, by starting a mode
+        if (drag === d) endDrag(d.moved ? 'drop' : 'tap', p);
+        // A drag ended that way left its pointer on record as resting on the canvas, and here it lifts
+        held.delete(p.id);
+        return;
+      }
+      held.delete(p.id);
+      const was = press;
+      if (!was || was.id !== p.id) return;
+      press = null;
+      const travel = Math.hypot(p.x - was.x, p.y - was.y);
+      if (was.click && p.button === 0 && travel <= TAP_PX && p.t - was.t < TAP_MS) click(p);
+    },
+    cancel(pointerId) {
+      held.delete(pointerId);
+      if (press?.id === pointerId) press = null;
+      if (drag?.id === pointerId) endDrag('cancel');
+    },
+    reset() {
+      held.clear();
+      press = null;
+      endDrag('cancel');
+    },
+    key(k) {
+      const used = (fn: (k: KeyPress) => boolean | void): boolean => fn(k) === true;
+      if (bindings.get(k.code)?.ask(used, OVER_MODE)) return true;
+      const m = mode;
+      if (m) {
+        if (m.key?.(k)) return true;
+        if (k.code === 'Escape' && mode === m) {
+          change(null, 'cancel');
+          return true;
+        }
+      }
+      return bindings.get(k.code)?.ask(used, -Infinity, OVER_MODE) ?? false;
+    },
+    frame() {
+      const moved = flush();
+      let seen: FrameResult['hover'] = null;
+      const at = hoverAt;
+      if (at) {
+        hoverAt = null;
+        hover = (mode ? mode.hover?.(at) : layers.ask((h) => h.hover?.(at))) ?? null;
+        seen = { x: at.x, y: at.y, hover };
+      }
+      const cursor = drag ? drag.gesture.cursor ?? 'grabbing' : hover?.cursor ?? (mode ? mode.cursor ?? 'crosshair' : 'grab');
+      return { moved, hover: seen, cursor };
+    },
+  };
+}

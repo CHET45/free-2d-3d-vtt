@@ -1,0 +1,156 @@
+// The fight by rounds over real sockets: one round counter for the table, «Следующий раунд» and
+// «Назад» of the GM reach every screen, a table file of the old fight by turns reads as its round, players act freely.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, describe, test } from 'node:test';
+import { PROTOCOL } from '../shared/protocol.ts';
+import type { Delta, Requests } from '../shared/protocol.ts';
+import { printTable } from '../shared/stable-json.ts';
+import type { Character, Token } from '../shared/model.ts';
+import type { TurnView } from '../shared/view.ts';
+import {
+  connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign,
+} from './testkit.ts';
+import type { ClientAuth, FakeClock, TestClient, TestTable } from './testkit.ts';
+
+after(removeScratch);
+
+function chars(): Character[] {
+  return [
+    makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин' }),
+    makeChar('aoi', { kind: 'pc', unique: true, owner: 'Катя', name: 'Ада' }),
+  ];
+}
+
+function tokens(): Token[] {
+  return [makeToken('t-rin', 'rin', { p: [0, 0, 0] }), makeToken('t-aoi', 'aoi', { p: [0, 0, 4] })];
+}
+
+interface Room {
+  t: TestTable;
+  root: string;
+  clock: FakeClock;
+  gm(): Promise<TestClient>;
+  player(name: string): Promise<TestClient>;
+  done(): Promise<void>;
+}
+
+/** `turn`: what the table file holds as `turn` before the server starts; `state`: the relay's state file. */
+async function room(o: { dir?: string; turn?: unknown; state?: unknown } = {}): Promise<Room> {
+  const root = o.dir ?? scratch('turn-session');
+  const campaignDir = path.join(root, 'campaign');
+  if (o.dir === undefined) {
+    const table = JSON.parse(printTable({ scene: 'example', tokens: tokens() })) as Record<string, unknown>;
+    if (o.turn !== undefined) table.turn = o.turn;
+    writeCampaign(campaignDir, { chars: chars(), files: { 'tables/example.json': JSON.stringify(table) } });
+  }
+  if (o.state !== undefined) {
+    fs.mkdirSync(path.join(root, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'state', 'example.json'), JSON.stringify(o.state));
+  }
+  const clock = fakeClock();
+  const t = await startTable({ campaignDir, stateDir: path.join(root, 'state'), clock: clock.now });
+  const clients: TestClient[] = [];
+  const join = async (auth: ClientAuth, opts?: { cookie?: string }) => {
+    const c = await connectClient(t.url, auth, opts);
+    clients.push(c);
+    return c;
+  };
+  return {
+    t, root, clock,
+    gm: () => join({ role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE }),
+    player: (name) => join({ role: 'player', name, protocol: PROTOCOL }),
+    async done() {
+      for (const c of clients) c.close();
+      await t.close();
+    },
+  };
+}
+
+async function send<E extends keyof Requests>(r: Room, c: TestClient, event: E | string, req: unknown): Promise<string> {
+  r.clock.advance(2_000);
+  const ack = await c.request(event as E, req);
+  return ack.ok ? 'ok' : ack.code;
+}
+
+const deltas = (c: TestClient): Delta[] => c.events.filter((e) => e.event === 'delta').map((e) => e.args[0] as Delta);
+
+/** The round as the socket holds it: the snapshot, then every delta that carried it. */
+function held(c: TestClient): TurnView | null {
+  let view: TurnView | null = c.snapshot.table.turn ?? null;
+  for (const d of deltas(c)) if (d.turn !== undefined) view = d.turn;
+  return view;
+}
+
+describe('the fight by rounds over real sockets', () => {
+  test('every snapshot holds round 1; «Следующий раунд» and «Назад» reach everybody and the table file', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      for (const c of [gm, mio]) assert.deepEqual(c.snapshot.table.turn, { round: 1 });
+      assert.equal(await send(r, gm, 'turn:set', { op: { kind: 'next' } }), 'ok');
+      assert.equal(await send(r, gm, 'turn:set', { op: { kind: 'next' } }), 'ok');
+      await gm.sync();
+      await mio.sync();
+      for (const c of [gm, mio]) assert.deepEqual(held(c), { round: 3 });
+      assert.equal(await send(r, gm, 'turn:set', { op: { kind: 'back' } }), 'ok');
+      await mio.sync();
+      assert.deepEqual(held(mio), { round: 2 });
+      const file = JSON.parse(fs.readFileSync(path.join(r.root, 'campaign', 'tables', 'example.json'), 'utf8')) as { turn?: unknown };
+      assert.deepEqual(file.turn, { round: 2 });
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a player moves the counter never; the requests of the old fight by turns are gone', async () => {
+    const r = await room();
+    try {
+      const mio = await r.player('Мио');
+      assert.equal(await send(r, mio, 'turn:set', { op: { kind: 'next' } }), 'forbidden');
+      assert.notEqual(await send(r, mio, 'turn:next', { seq: 0 }), 'ok');
+      assert.notEqual(await send(r, mio, 'turn:init', { entry: 'e1', value: 10 }), 'ok');
+      const gm = await r.gm();
+      assert.notEqual(await send(r, gm, 'turn:set', { op: { kind: 'start', entries: [['t-rin']] } }), 'ok');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a table file of the old fight by turns, with a state file under «Стоп», reads as its round and players act freely', async () => {
+    const old = {
+      round: 4, seq: 9, active: 'e-aoi', undo: [],
+      order: [{ id: 'e-rin', tokens: ['t-rin'], env: null, init: 12 }, { id: 'e-aoi', tokens: ['t-aoi'], env: null, init: 3 }],
+    };
+    const r = await room({ turn: old, state: { v: 2, reveals: [], settings: { camLock: false, marks: true, lockSheets: false, freeze: false, players: 'stop' } } });
+    try {
+      const mio = await r.player('Мио');
+      assert.deepEqual(mio.snapshot.table.turn, { round: 4 });
+      // out of the old turn and under the old «Стоп»: players act freely now
+      assert.equal(await send(r, mio, 'token:move', { id: 't-rin', p: [1, 0, 0], final: true }), 'ok');
+      assert.equal(await send(r, mio, 'token:move', { id: 't-aoi', p: [1, 0, 0], final: true }), 'forbidden');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a restart on the same folders keeps the round', async () => {
+    const first = await room();
+    try {
+      const gm = await first.gm();
+      assert.equal(await send(first, gm, 'turn:set', { op: { kind: 'next' } }), 'ok');
+      await gm.sync();
+    } finally {
+      await first.done();
+    }
+    const second = await room({ dir: first.root });
+    try {
+      assert.deepEqual((await second.gm()).snapshot.table.turn, { round: 2 });
+    } finally {
+      await second.done();
+    }
+  });
+});

@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "barrier",
+  "name": "Барьер",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "盾", "color": "#5ad1ff", "frame": "reaction", "svg": "<circle cx='32' cy='29' r='15' fill='currentColor' fill-opacity='.28' stroke='currentColor' stroke-width='3.5'/><path d='M23 25a10 10 0 0 1 8-7' stroke='#ffffff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M47 13l4-4M50 19l5-1M42 10l1-4' stroke='#ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/><circle cx='32' cy='31' r='3.5' fill='#ffffff' fill-opacity='.85'/><path d='M27 41q5-6 10 0' fill='#ffffff' fill-opacity='.85'/>" },
+  "description": "Окружает себя прозрачной сферой, которая принимает удары на себя.",
+  "source": "стартовый набор: эффект на себя без цели, сфера вокруг фигурки, долгий звук",
+  "gmNotes": "",
+  "cost": "реакция",
+  "range": null,
+  "target": { "kind": "self" },
+  "fx": {
+    "blocks": [
+      { "type": "dome", "id": "bubble", "on": "caster.center", "radius": 4, "full": true, "in": 0.4, "pattern": "hex", "opacity": 0.25, "closed": false, "dim": 0, "style": "light", "sfx": "charge" },
+      { "type": "area", "shape": "ring", "on": "caster", "dur": 4, "radius": 4, "width": 0.3, "pulse": 1 },
+      { "type": "light", "on": "caster", "dur": 4, "power": 2, "radius": 15, "in": 0.3, "out": 0.8 },
+      { "type": "text", "at": 0.3, "on": "caster" },
+      { "type": "sound", "at": "bubble.start+0.4", "name": "hum", "gain": 0.25, "dur": 3.2 }
+    ]
+  }
+}

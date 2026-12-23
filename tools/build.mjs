@@ -1,0 +1,289 @@
+// Builds a scene's players' page and GM page into dist/<scene>/, then makes sure the players'
+// bundle carries nothing from the GM layer. The 2D scenes share one build, dist/_2d/: their maps are data.
+//
+//   node tools/build.mjs <scene>              build both pages
+//   node tools/build.mjs <scene> --if-needed  skip when dist/ is newer than every source file
+
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { buildMetaPlugin, sceneBuildId } from './build-id.mjs';
+import { isMain } from './main.mjs';
+import { distDir, gmPaths, sceneDir, sceneKind, slash, viteConfig, walk } from './config.mjs';
+import { zonesGuard } from './zones.mjs';
+import { CAMPAIGN_FORBIDDEN, ROOT } from './paths.mjs';
+import { readSceneMap } from '../server/map2d.ts';
+import { TRAITS } from '../shared/objects/traits/index.ts';
+
+// These phrases identify GM-only code and data in the players' bundle. A phrase must not be part of a public word: the
+// skill «Скрытность» and a counter «Прочность бронежилета» are public, so the checkbox «Скрытно» is caught as it ends its
+// label and the object card's field by its full name (tools/build.test.mjs).
+export const GM_WORDS = [
+  'Версия ведущего', 'Убрать ненужные картинки', 'Архивы мастерской', 'Прежняя расстановка', 'Скачать кампанию', 'Из загруженных…', 'Картинки кампании', 'Общие правила', 'gm-marker', 'reveal-', 'trap-',
+  'Быстрый NPC', 'Только для ведущего', 'Назначить игроку',
+  // Keep these in sync with GM_OBJECT_PHRASES in engine/gm/objects/tab.ts.
+  'Заметки ведущего', 'Прочность объекта', 'Ломается на нуле хитов', 'Нечего отменять', 'Вернуть сцену как в файле',
+  'Последние приёмы', 'Оставить зону', 'Убрано со сцены', 'Нет в файле сцены', 'Скрытно</label>', 'стоит на скрытом объекте',
+  'прошла сквозь', 'Быстрый объект', 'В библиотеку',
+  // «Тайник» and «Ловушка» on the card and the trap's notice
+  'Показать игрокам', 'Разрядить', 'Убрать тайник', 'Убрать ловушку', 'наступила на ловушку',
+  // the fight by rounds: the GM's note of «Партия» and the title of «‹» (turn-tab.ts)
+  'Игроки действуют свободно: бой идёт по раундам', 'Назад на раунд: счётчик', 'Игроков пока нет: они появятся',
+  // «Сцены»: a new scene and the settings of a 2D map (scenes-tab.ts, engine2d/gm/map-editor.ts)
+  'Чьими глазами', 'Новая сцена из картинки', 'Для своей игры нужны три вещи', 'Настроить карту', 'Скопировать и настроить', 'Клетка по картинке', 'Рисовать стены', 'Загрузить стены из файла', 'Показывать крупно в карточке вещи',
+  // the roster of personal links in «Игроки» (players-list.ts)
+  'Личные ссылки игроков', 'Старая ссылка перестанет работать',
+  // «Новая способность» (table/abilities/gallery.ts)
+  'Пустая: свечение вокруг себя', 'Вернуть убранный',
+  // «Настройки» (table/server-log.ts, table/campaign-rules.ts)
+  'Что сервер писал в своё окно', 'Персонажей у одного игрока',
+];
+
+function upToDate(name) {
+  const kind = sceneKind(name);
+  const out = ['player', 'gm'].map((p) => join(distDir(kind, name, p), 'index.html'));
+  if (!out.every(existsSync)) return false;
+  const built = Math.min(...out.map((f) => statSync(f).mtimeMs));
+  const sources = [
+    join(ROOT, 'engine'), join(ROOT, 'engine2d'), join(ROOT, 'pages'), join(ROOT, 'shared'), join(ROOT, 'tools'), CAMPAIGN_FORBIDDEN,
+    // the folder of a 2D scene is data: a map edited or a scene added builds nothing
+    ...(kind === '2d' ? [] : [sceneDir(name)]),
+  ].flatMap(walk);
+  return Math.max(...sources.map((f) => statSync(f).mtimeMs)) < built;
+}
+
+/**
+ * A module the players' bundle must not hold, by its id without a `?query` (`?raw`, `?url`): a GM file or folder of
+ * `banned`, or the GM's layout of a 2D scene — `tokens.json` (`tokens-<anything>.json` too), `gm.json`, the pictures of
+ * `tokens/` (a hidden figurine's picture is a secret until shown; players get figurines' pictures as campaign assets).
+ */
+export function gmModule(id, banned, sceneDirPath) {
+  const file = slash(id).replace(/^\0/, '').replace(/\?.*$/, '').toLowerCase();
+  if (banned.some((b) => file === b || file.startsWith(b + '/') || file.startsWith(b + '.'))) return true;
+  const dir = slash(sceneDirPath).toLowerCase();
+  if (!file.startsWith(dir + '/')) return false;
+  const rest = file.slice(dir.length + 1);
+  return /^tokens(-[\w-]+)?\.json$/.test(rest) || rest === 'gm.json' || rest.startsWith('tokens/');
+}
+
+/** Fails the players' build if any module of the GM layer ended up in it. */
+function gmGuard(name) {
+  const banned = [...gmPaths(name), join(ROOT, 'engine', 'gm'), join(ROOT, 'pages', 'gm'), join(ROOT, 'pages', 'gm2d'), join(ROOT, 'engine2d', 'gm')].map((p) => slash(p).toLowerCase());
+  // nothing of any scene's folder belongs in the pages every 2D scene shares
+  if (sceneKind(name) === '2d') banned.push(slash(join(ROOT, 'scenes')).toLowerCase());
+  const dir = sceneDir(name);
+  return {
+    name: 'gm-guard',
+    generateBundle(_, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        for (const id of chunk.moduleIds) {
+          if (gmModule(id, banned, dir)) {
+            this.error(`Файл ведущего попал в сборку игроков: ${relative(ROOT, id.replace(/^\0/, ''))}. Не импортируйте gm-файлы и раскладку фишек на страницу игроков.`);
+          }
+        }
+      }
+    },
+  };
+}
+
+/** Phrases that must never reach players before a reveal: reveal and trap titles, plus the scene's and the campaign's forbidden.txt. */
+function forbiddenPhrases(name) {
+  const words = [...GM_WORDS];
+  for (const file of gmPaths(name).flatMap(walk).filter((f) => f.endsWith('.ts'))) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/\btitle:\s*(['"`])((?:(?!\1).){4,200})\1/g)) words.push(m[2]);
+  }
+  for (const list of [join(sceneDir(name), 'forbidden.txt'), CAMPAIGN_FORBIDDEN]) {
+    if (!existsSync(list)) continue;
+    // Notepad saves with a byte order mark, which would glue itself to the first phrase
+    const lines = readFileSync(list, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+    words.push(...lines.map((s) => s.trim()).filter((s) => s && !s.startsWith('#')));
+  }
+  return [...new Set(words)];
+}
+
+/** The behaviours a GM keeps to himself (`TraitDef.secret`): a stash, a trap. */
+const SECRET_TRAITS = [...TRAITS.values()].filter((t) => t.secret === true).map((t) => t.id);
+
+/** The text of the object literal that opens at `from` (a `{`), braces in strings and comments skipped; to the end if open. */
+function braced(src, from) {
+  let depth = 0;
+  for (let i = from; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === '`') {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === '\\') i++;
+    } else if (c === '/' && src[i + 1] === '/') {
+      while (i < src.length && src[i] !== '\n') i++;
+    } else if (c === '/' && src[i + 1] === '*') {
+      i = src.indexOf('*/', i + 2);
+      if (i < 0) break;
+      i++;
+    } else if (c === '{') {
+      depth++;
+    } else if (c === '}' && --depth === 0) {
+      return src.slice(from, i + 1);
+    }
+  }
+  return src.slice(from);
+}
+
+/**
+ * The behaviours of the GM's own a source of a scene declares in a `traits: { … }` of its own: what a public file must
+ * never hold, since it reaches the players' bundle (b.object refuses them too, but only once the scene runs).
+ */
+export function secretTraitsIn(src) {
+  const found = new Set();
+  for (const m of src.matchAll(/\btraits\s*:\s*\{/g)) {
+    const body = braced(src, m.index + m[0].length - 1);
+    for (const id of SECRET_TRAITS) {
+      if (new RegExp(`[{,\\s](['"]?)${id}\\1\\s*:`).test(body)) found.add(id);
+    }
+  }
+  return [...found];
+}
+
+/** Refuses a scene whose public files (all but gm.ts and gm/) declare a behaviour of the GM's own. */
+function checkSceneTraits(name) {
+  const gm = gmPaths(name).map((p) => slash(p).toLowerCase());
+  const own = (f) => gm.some((g) => slash(f).toLowerCase() === g || slash(f).toLowerCase().startsWith(g + '/'));
+  let bad = 0;
+  for (const file of walk(sceneDir(name)).filter((f) => /\.[cm]?[jt]s$/.test(f) && !/\.test\./.test(f) && !own(f))) {
+    for (const id of secretTraitsIn(readFileSync(file, 'utf8'))) {
+      console.error(`✗ ${relative(ROOT, file)}: поведение ведущего «${id}» в файле, который попадает в сборку игроков`);
+      bad++;
+    }
+  }
+  if (bad) throw new Error('Тайник и ловушку объявляют в gm.ts: g.sheet(id, { traits }), не в scene.ts.');
+}
+
+export async function buildScene(name, { ifNeeded = false } = {}) {
+  const dir = sceneDir(name);
+  checkSceneTraits(name);
+  if (sceneKind(name) === '2d') {
+    const read = await readSceneMap(dir);
+    if (!read.ok) throw new Error(`Сцена «${name}»: ${read.issues[0]?.msg ?? 'карта не читается'}`);
+  }
+  if (ifNeeded && upToDate(name)) {
+    console.log(`Сборка «${name}» актуальна.`);
+  } else {
+    const { build } = await import(pathToFileURL(join(ROOT, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
+    // the GM page carries the id of its sources: the server takes the sight geometry only from this build
+    const id = await sceneBuildId(name);
+    for (const page of ['player', 'gm']) {
+      console.log(`Собираю «${name}»: ${page === 'gm' ? 'страница ведущего' : 'страница игроков'}…`);
+      // the border of the client zones (tools/zones.mjs): no three.js in a 2D page but the dice, no 2D file in a 3D one
+      const zones = zonesGuard(sceneKind(name));
+      await build(viteConfig(name, { page, plugins: page === 'player' ? [gmGuard(name), zones] : [buildMetaPlugin(id), zones] }));
+    }
+  }
+  // Scanned on every start, also when the build was skipped: a bundle that failed this scan
+  // stays in dist/ and would otherwise look up to date on the next start.
+  scanPlayerBundle(name);
+}
+
+/**
+ * A 2D scene's folder holds the GM's layout (tokens.json: what the lots really are, the guests' budgets): the players'
+ * page must carry only the map picture, never that file nor a line of its notes (REVIEW-layout.md of the 2D engine).
+ */
+/**
+ * The GM's notes of a 2D scene's layout (tokens.json, `gmNotes` of its characters), as phrases the players' bundle must
+ * not hold: each line of a note, its first 60 letters, when it has at least 12.
+ */
+export function layoutNotePhrases(dir) {
+  const file = join(dir, 'tokens.json');
+  if (!existsSync(file)) return [];
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return [];
+  }
+  const out = new Set();
+  for (const c of Array.isArray(raw?.characters) ? raw.characters : []) {
+    if (typeof c?.gmNotes !== 'string') continue;
+    // a quote, a backslash or a tab is written escaped in a bundle: the phrases are the pieces between them
+    for (const line of c.gmNotes.split(/\r?\n|["\\\t]/)) {
+      const t = line.trim().slice(0, 60);
+      if (t.length >= 12) out.add(t);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * The pictures of a 2D scene's figurines (scenes/<scene>/tokens/): a file of the players' build named after one,
+ * `<name>.<ext>` or Vite's `<name>-<hash>.<ext>`, is that picture however it came in (a `new URL(…)` is no module the
+ * GM guard sees). Returns a test of a file's path.
+ */
+export function layoutPictureTest(dir) {
+  const folder = join(dir, 'tokens');
+  if (!existsSync(folder)) return () => false;
+  const stem = (n) => n.replace(/\.[^.]+$/, '').toLowerCase();
+  const names = new Set(readdirSync(folder).filter((n) => PICTURE.test(n)).map(stem));
+  return (file) => {
+    const n = basename(file);
+    if (!PICTURE.test(n)) return false;
+    // Vite's hash: a dash and eight letters of base64url after the name
+    return names.has(stem(n)) || names.has(stem(n).replace(/-[\w-]{8}$/, ''));
+  };
+}
+
+const PICTURE = /\.(webp|png|jpe?g|gif|avif)$/i;
+
+/** A 2D scene: no tokens.json, none of its GM's notes and none of its figurines' pictures in the players' build. */
+function scanLayoutLeak(name) {
+  if (sceneKind(name) !== '2d') return 0;
+  const notes = layoutNotePhrases(sceneDir(name)).map((n) => n.toLowerCase());
+  const isPicture = layoutPictureTest(sceneDir(name));
+  let leaks = 0;
+  for (const file of walk(distDir(sceneKind(name), name, 'player'))) {
+    if (isPicture(file)) {
+      console.error(`✗ Картинка фишки из tokens/ в сборке игроков: ${relative(ROOT, file)}`);
+      leaks++;
+      continue;
+    }
+    if (/(^|[\\/])tokens(-[\w-]+)?\.json$/.test(file)) {
+      console.error(`✗ Раскладка мастера в сборке игроков: ${relative(ROOT, file)}`);
+      leaks++;
+      continue;
+    }
+    if (!/\.(html|js|css|json)$/.test(file)) continue;
+    const text = readFileSync(file, 'utf8').toLowerCase();
+    const found = notes.find((n) => text.includes(n));
+    if (found) {
+      console.error(`✗ Заметка мастера из tokens.json в сборке игроков («${found.slice(0, 30)}…»): ${relative(ROOT, file)}`);
+      leaks++;
+    }
+  }
+  return leaks;
+}
+
+function scanPlayerBundle(name) {
+  const words = forbiddenPhrases(name);
+  let leaks = scanLayoutLeak(name);
+  for (const file of walk(distDir(sceneKind(name), name, 'player'))) {
+    if (!/.(html|js|css)$/.test(file)) continue;
+    const text = readFileSync(file, 'utf8').toLowerCase();
+    for (const word of words) {
+      if (text.includes(word.toLowerCase())) {
+        console.error(`✗ «${word}» в сборке игроков: ${relative(ROOT, file)}`);
+        leaks++;
+      }
+    }
+  }
+  if (leaks) throw new Error('Сборка игроков содержит данные ведущего — не запускайте игру, пока это не исправлено.');
+  console.log(`Готово. Проверено ${words.length} запретных фраз: в сборке игроков чисто.`);
+}
+
+if (isMain(import.meta.url)) {
+  const name = process.argv.slice(2).find((a) => !a.startsWith('--'));
+  if (!name) {
+    console.error('Укажите сцену: node tools/build.mjs <scene>');
+    process.exit(1);
+  }
+  buildScene(name, { ifNeeded: process.argv.includes('--if-needed') }).catch((err) => {
+    console.error(String(err?.message ?? err).split('\n').filter((l) => !/^\s+at /.test(l)).join('\n'));
+    process.exit(1);
+  });
+}

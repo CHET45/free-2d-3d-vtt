@@ -1,0 +1,16 @@
+.gm-play-session { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.gm-play-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.gm-play-state { color: var(--muted); font-size: 12px; }
+.gm-play-state.active, .gm-play-top.active { color: #a6efba; }
+.gm-play-meta { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.gm-play-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.gm-play-actions .btn { border: 1px solid var(--line); }
+.gm-play-session button:disabled { opacity: 0.4; cursor: default; }
+.gm-play-error { color: #ffb7a9; font-size: 12px; margin: 0; }
+.gm-play-shortcut { pointer-events: auto; }
+.gm-play-top { white-space: nowrap; }
+.gm-play-modal:empty { display: none; }
+.gm-play-dialog-backdrop { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: rgba(0,0,0,0.52); pointer-events: auto; padding: 24px; }
+.gm-play-dialog { width: min(460px,100%); padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; }
+.gm-play-dialog p { margin: 0; line-height: 1.5; }
+.gm-play-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }

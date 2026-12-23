@@ -1,0 +1,152 @@
+// The ruler of a 2D map: a path of clicked points, the read-out of its length (metres, feet and cells, the cells by
+// 5e's rule: a diagonal step counts as one). A point lands on the middle of a cell while the map snaps (Alt: where the
+// pointer is). A click on the last point (or a double click) ends the path; Backspace drops the last point; Escape
+// clears it, and a second Escape ends the tool. The path is pure (`RulerPath`); `mountRuler2d` draws it on the map.
+
+import { formatDistance } from '../shared/units.ts';
+import type { MapGrid } from '../shared/map2d.ts';
+import type { DrawFrame } from './app.ts';
+import { snapPoint } from './tokens/geom.ts';
+
+export type Point = [number, number];
+
+/** A click this close to the last point on screen ends the path, CSS pixels. */
+export const CLOSE_PX = 12;
+
+/** Cells of a path: each leg by its longer side, in whole cells. */
+export function pathCells(points: readonly Point[], step: number): number {
+  let cells = 0;
+  for (let i = 1; i < points.length; i++) {
+    const dx = Math.abs(points[i][0] - points[i - 1][0]);
+    const dz = Math.abs(points[i][1] - points[i - 1][1]);
+    cells += Math.max(Math.round(dx / step), Math.round(dz / step));
+  }
+  return cells;
+}
+
+export function pathLength(points: readonly Point[]): number {
+  let m = 0;
+  for (let i = 1; i < points.length; i++) m += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  return m;
+}
+
+/** The lines of the read-out: «Путь: 9 м (29,5 фт) · 6 кл.», then the last leg when there are several. */
+export function rulerLines(points: readonly Point[], done: boolean, step: number): string[] {
+  if (points.length < 2) return [];
+  const total = `${formatDistance(pathLength(points))} · ${pathCells(points, step)} кл.`;
+  const lines = [done ? `Путь: ${total}` : total];
+  const legs = points.length - 1;
+  if (legs > 1) lines.push(`последний отрезок ${formatDistance(pathLength(points.slice(legs - 1)))}`);
+  return lines;
+}
+
+/** Where a click or the pointer puts a point: a cell's middle on a snapping map, the point itself with Alt. */
+export function rulerPoint(x: number, z: number, grid: MapGrid, w: number, h: number, free: boolean): Point {
+  if (free || !grid.snap) return [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, z))];
+  return snapPoint(x, z, grid, 1, w, h);
+}
+
+export interface RulerPath {
+  points(): readonly Point[];
+  /** Where the pointer is while a path is open, or null. */
+  cursor(): Point | null;
+  done(): boolean;
+  /** A click at a map point, `nearLast`: on the last point on screen. */
+  click(p: Point, nearLast: boolean): void;
+  hover(p: Point | null): void;
+  /** Backspace: drops the last point; false with none. */
+  back(): boolean;
+  /** Escape: clears; false when there was nothing. */
+  clear(): boolean;
+  hint(): string;
+}
+
+export function createRulerPath(): RulerPath {
+  const pts: Point[] = [];
+  let cursor: Point | null = null;
+  let done = false;
+  return {
+    points: () => pts,
+    cursor: () => (!done && pts.length > 0 ? cursor : null),
+    done: () => done,
+    click(p, nearLast) {
+      if (done) {
+        // a finished path stays on the map until the next click starts a new one
+        pts.length = 0;
+        done = false;
+      }
+      if (pts.length > 0 && nearLast) {
+        if (pts.length > 1) done = true;
+        else pts.length = 0;
+        return;
+      }
+      pts.push(p);
+      cursor = p;
+    },
+    hover(p) {
+      cursor = p;
+    },
+    back() {
+      if (!pts.length) return false;
+      pts.pop();
+      done = false;
+      return true;
+    },
+    clear() {
+      if (!pts.length) return false;
+      pts.length = 0;
+      done = false;
+      return true;
+    },
+    hint() {
+      if (!pts.length || done) return 'Линейка: щёлкните, откуда идёт персонаж';
+      if (pts.length === 1) return 'Щёлкните следующую точку пути';
+      return 'Следующая точка; двойной щелчок — конец пути';
+    },
+  };
+}
+
+const COLOR = '#ffd166';
+
+/** The path on the map's top layer; the read-out is the label at its end (`.ruler-label.path`). */
+export function drawRuler(g: CanvasRenderingContext2D, f: DrawFrame, path: RulerPath): Point | null {
+  const pts = path.points();
+  if (!pts.length) return null;
+  const s = pts.map(([x, z]) => f.toScreen(x, z));
+  g.strokeStyle = COLOR;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  if (s.length > 1) {
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.moveTo(s[0][0], s[0][1]);
+    for (const [x, y] of s.slice(1)) g.lineTo(x, y);
+    g.stroke();
+  }
+  const c = path.cursor();
+  let end = s[s.length - 1];
+  if (c) {
+    const [cx, cy] = f.toScreen(c[0], c[1]);
+    g.lineWidth = 2.5;
+    g.globalAlpha = 0.85;
+    g.setLineDash([8, 6]);
+    g.beginPath();
+    g.moveTo(end[0], end[1]);
+    g.lineTo(cx, cy);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+    end = [cx, cy];
+  }
+  for (const [x, y] of s) {
+    g.fillStyle = '#1d2224';
+    g.beginPath();
+    g.arc(x, y, 6.5, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(x, y, 4.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  return end;
+}

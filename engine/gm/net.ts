@@ -1,0 +1,407 @@
+import * as THREE from 'three';
+import type { AppContext } from '../app.ts';
+import type { SceneDef } from '../scene.ts';
+import { createServerClock } from '../net/clock.ts';
+import { createMarks, markOnClick } from '../net/marks.ts';
+import { createPropAnimator } from '../net/props.ts';
+import {
+  connect, runAt, type Keys, type PropPayload, type RevealPayload, type Settings,
+} from '../net/protocol.ts';
+import { createToasts, el } from '../net/ui.ts';
+import '../net/session.css';
+import { attachDice } from '../dice/attach.ts';
+import { attachAbilities } from '../table/abilities.ts';
+import { attachObjects } from '../table/objects/attach.ts';
+import { stage3d } from '../table/stage3d.ts';
+import { createTable } from '../table/table.ts';
+import { attachTokens } from '../table/tokens/attach.ts';
+import { attachTurns } from '../table/turns.ts';
+import { chroniclePlaces } from './chronicle-places.ts';
+import { CONSOLE_BUTTON, CONSOLE_ID } from './console.ts';
+import type { GmData, GmModule, Reveal, TrapProp } from './define.ts';
+import { startGm, type GmShell } from './gm.ts';
+import { attachSight } from './sight.ts';
+import { ensure, mountObjectsTab } from './objects/tab.ts';
+import { installGmFxDebug } from './table/abilities/debug-gm.ts';
+import { mountAbilitiesTab } from './table/abilities/tab.ts';
+import { attachGmTable } from './table/gm-table.ts';
+import { mountGmLink } from './link.ts';
+import { mountEffectTools } from './table/effect-tools.ts';
+import { mountChargeTools } from './objects/traits/jjk/charge-tools.ts';
+import { mountRigTools } from './table/rig-tools.ts';
+import { mountGmTools } from './table/tools.ts';
+import { setPlacer } from './table/place.ts';
+import { startPlacing } from './table/place-mode.ts';
+import { PLACE_SURFACE_MODE, startSurfacePlacing } from './table/surface-mode.ts';
+import { mountFog } from './fog.ts';
+import { turnActions } from './table/turn-tab.ts';
+import { mountPlaySession } from './play-session.ts';
+import { mountScenesTab } from './scenes-tab.ts';
+import { mountReplayEntry } from './replay/entry.ts';
+import { attachReplay, replaySession } from './replay/page.ts';
+import './net.css';
+
+declare const __SCENE_ID__: string;
+const FLY_KEY = 'dnd3d-gm-fly';
+/** attachAbilities writes the state of the switch «Звук» here; the page only reads where it starts. */
+const SOUND_KEY = 'dnd3d-sound';
+const riseKey = (id: string) => `dnd3d:${__SCENE_ID__}:rise-${id}`;
+/** Room for the message to reach every screen before a prop starts moving. */
+const LEAD = 400;
+
+function loadPref(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function savePref(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode: default next time */
+  }
+}
+
+/** Copy of a group as plain JSON; geometries are baked so any loader can rebuild them. */
+function packObject(group: THREE.Object3D): unknown {
+  const copy = group.clone(true);
+  copy.visible = true;
+  copy.position.set(0, 0, 0);
+  copy.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) m.geometry = new THREE.BufferGeometry().copy(m.geometry);
+  });
+  return copy.toJSON();
+}
+
+function pack(r: Reveal): RevealPayload {
+  const view = 'place' in r.view
+    ? { place: r.view.place }
+    : { target: r.view.target.toArray(), offset: r.view.offset.toArray() };
+  return { id: r.id, title: r.title, level: r.level, object: packObject(r.group), view };
+}
+
+function packProp(p: TrapProp, keys: Keys): PropPayload {
+  return { id: p.id, title: p.title, level: p.level, height: p.height, object: packObject(p.group), keys };
+}
+
+function checkbox(label: string, title = ''): [HTMLLabelElement, HTMLInputElement] {
+  const lab = el('label', 'gm-fly');
+  const box = el('input');
+  box.type = 'checkbox';
+  lab.append(box, document.createTextNode(label));
+  if (title) lab.title = title;
+  return [lab, box];
+}
+
+function section(title: string, open = true): [HTMLDetailsElement, HTMLElement, HTMLElement] {
+  const d = el('details', 'gm-sec');
+  d.open = open;
+  const sum = el('summary', '', title);
+  const body = el('div', 'gm-sec-body');
+  d.append(sum, body);
+  return [d, sum, body];
+}
+
+function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: GmShell): void {
+  const toast = createToasts(ctx.ui.shell.hud.above);
+  const box = el('div', 'gm-net');
+  const socket = connect('gm');
+  // the sight geometry is read off the build now, before the table lifts or hides any piece of it
+  attachSight(ctx, socket, toast);
+  const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
+  const table = createTable(ctx, socket, { role: 'gm', toast, clock, stage: stage3d(ctx) });
+  setPlacer(table, (req) => startPlacing(table, req));
+  const playHost = el('div', 'gm-play-host');
+  sceneTab.appendChild(playHost);
+  mountPlaySession(playHost, table, { open() {
+    shell.show('scene');
+    ctx.ui.shell.dock.show(CONSOLE_ID);
+  } });
+  mountScenesTab(shell, table, {
+    greet: () => {
+      if (new URLSearchParams(location.search).has('debug')) return;
+      shell.show('scenes');
+      ctx.ui.shell.dock.show(CONSOLE_ID);
+    },
+  });
+  mountReplayEntry(playHost);
+  // the console (buildPanel) is a dock tab before the table exists; its button and key G need the table's buttons
+  table.hudButtons.addDockButton(CONSOLE_BUTTON);
+  const tokens = attachTokens(table);
+  const layer = attachAbilities(table);
+  const hosts = attachGmTable(table, shell, { fog: mountFog });
+  mountAbilitiesTab(shell, table, layer, (entries) => installGmFxDebug(layer, entries));
+  // the fight is by rounds: the round bar with «‹» and «Следующий раунд»
+  attachTurns(table, { extra: turnActions(table) });
+  attachDice(table);
+  const objects = attachObjects(table, {
+    pattern: (name) => layer.fx.prims.pattern(name),
+    sound: (name) => layer.fx.audio.play(name),
+  });
+  const objectsTab = mountObjectsTab(shell, table, objects, secrets.sheets);
+  // the scene's own GM tools (g.table), on the mounted table
+  for (const fn of secrets.tables ?? []) {
+    try {
+      fn({ table, objects, ensure: (id) => ensure(table, secrets.sheets, id) });
+    } catch (e) {
+      console.error('scene GM tools', e);
+    }
+  }
+  socket.on('connect', () => void clock.measure());
+  const serverNow = () => clock.now();
+
+  // the connection line in «Настройки», who is online and the players' link in «Игроки», the toasts of a lost link
+  const link = mountGmLink(table, socket, hosts, toast);
+
+  // ── Players and who gets the next reveal ─────────────────────────────────
+  /** Names the next reveal goes to; empty means everyone. */
+  const audience = new Set<string>();
+  const chips = el('div', 'gm-chips');
+  const renderChips = () => {
+    chips.replaceChildren();
+    const all = el('button', 'gm-chip', 'Всем');
+    all.classList.toggle('on', audience.size === 0);
+    all.addEventListener('click', () => {
+      audience.clear();
+      renderChips();
+    });
+    chips.appendChild(all);
+    const roster = link.roster();
+    const names = new Set([...roster.map((r) => r.name), ...audience]);
+    for (const name of names) {
+      const entry = roster.find((r) => r.name === name);
+      const c = el('button', 'gm-chip', entry && entry.screens > 1 ? `${name} ×${entry.screens}` : name);
+      c.classList.toggle('on', audience.has(name));
+      c.classList.toggle('away', !entry);
+      c.title = entry ? 'Раскрывать только этому игроку (можно выбрать нескольких)' : 'Сейчас не на связи';
+      c.addEventListener('click', () => {
+        if (audience.has(name)) audience.delete(name);
+        else audience.add(name);
+        renderChips();
+      });
+      chips.appendChild(c);
+    }
+  };
+  renderChips();
+
+  // ── Reveals ───────────────────────────────────────────────────────────────
+  const [flyLabel, fly] = checkbox('Наводить камеры игроков');
+  fly.checked = loadPref(FLY_KEY) !== '0';
+  fly.addEventListener('change', () => savePref(FLY_KEY, fly.checked ? '1' : '0'));
+
+  const [revSec, revSum, revBody] = section('Показать игрокам');
+  const shown = new Map<string, string[] | null>();
+  const rows = new Map<string, { main: HTMLButtonElement; widen: HTMLButtonElement }>();
+  for (const r of secrets.reveals) {
+    const row = el('div', 'gm-reveal-row');
+    const main = el('button', 'gm-reveal');
+    if (r.tag) main.appendChild(el('b', '', r.tag));
+    main.appendChild(document.createTextNode(r.title));
+    main.title = 'Показать выбранным игрокам / скрыть';
+    main.addEventListener('click', () => {
+      if (shown.has(r.id)) socket.emit('hide', r.id);
+      else socket.emit('reveal', pack(r), fly.checked, audience.size ? [...audience] : null);
+    });
+    const widen = el('button', 'gm-widen', 'всем');
+    widen.title = 'Игрок рассказал остальным: показать всем';
+    widen.addEventListener('click', () => socket.emit('reveal', pack(r), false, null));
+    row.append(main, widen);
+    rows.set(r.id, { main, widen });
+    revBody.appendChild(row);
+  }
+  if (!secrets.reveals.length) revBody.appendChild(el('p', 'gm-hint', 'В этой сцене нет скрытого. Добавьте его в gm.ts через g.reveal(...).'));
+  const hideAll = el('button', 'btn', 'Скрыть всё у игроков');
+  hideAll.title = 'Убрать всё раскрытое и опустить ловушки — для нового захода';
+  revBody.appendChild(hideAll);
+
+  const syncReveals = () => {
+    rows.forEach(({ main, widen }, id) => {
+      const to = shown.get(id);
+      main.classList.toggle('on', shown.has(id));
+      main.dataset.who = to === undefined ? '' : to ? `видит: ${to.join(', ')}` : 'видят';
+      widen.hidden = !to;
+    });
+    revSum.textContent = `Показать игрокам · ${shown.size} / ${secrets.reveals.length}`;
+  };
+
+  // ── Camera and marks ──────────────────────────────────────────────────────
+  const [camSec, , camBody] = section('Камеры и метки');
+  const lookBtn = el('button', 'btn accent', 'Смотрите сюда');
+  lookBtn.title = 'Перевести камеры всех игроков на то, что сейчас видите вы';
+  lookBtn.addEventListener('click', () => {
+    socket.emit('look', { position: ctx.rig.camera.position.toArray(), target: ctx.rig.controls.target.toArray() });
+    toast('Камеры игроков летят к вашему виду');
+  });
+  const [lockLabel, lockBox] = checkbox('Запретить игрокам крутить камеру', 'Пока включено, камеры игроков двигаете только вы');
+  lockBox.addEventListener('change', () => socket.emit('settings', { camLock: lockBox.checked }));
+  const [markLookLabel, markLook] = checkbox('Метка наводит камеры игроков');
+  // players mark always: the GM's switch «метки игроков» is gone (spec «Инструменты»)
+  camBody.append(lookBtn, lockLabel, markLookLabel);
+
+  const marks = createMarks(ctx);
+  const marker = markOnClick(ctx, (p) => socket.emit('mark', { p: p.toArray(), look: markLook.checked }), () => link.live());
+  // The tool lives in «Инструменты» of the bottom panel; Escape and another tool end it too, without a click on its row
+  marker.onChange(() => table.hudButtons.refresh());
+  const toggleMarking = (): void => marker.setArmed(!marker.isArmed());
+  table.hudButtons.addTool({ id: 'mark', label: 'Метка', key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
+  // the GM's rows after the ruler and the mark: a figurine, on a wall, an object or a zone, a reveal (mockup #tools)
+  mountGmTools(table, { shell, showLibrary: () => objectsTab.showLibrary(), surface: { mode: PLACE_SURFACE_MODE, start: startSurfacePlacing } });
+  // the acts and states of the selected rig figurine, the scene's buttons
+  // the GM's buttons and names of the scene's rigs come from gm.ts (`g.rigs`), the public rig file only as a fallback
+  const rigControls = (rig: string) => secrets.rigs?.[rig] ?? ctx.def.rigs?.controls?.[rig] ?? null;
+  mountRigTools(table, { controls: rigControls });
+  // the lasting effects on the selected figurine, each with «Снять»
+  mountEffectTools(table);
+  // whether the selected thing holds cursed energy, which an ability that swaps places looks for
+  mountChargeTools(table, (id) => ensure(table, secrets.sheets, id));
+  tokens.setRigNames?.((rig) => rigControls(rig)?.label ?? null);
+  ctx.input.bindKey('KeyM', () => {
+    toggleMarking();
+    table.hudButtons.refresh();
+    return true;
+  });
+
+  const applySettings = (s: Settings) => {
+    lockBox.checked = s.camLock;
+  };
+
+  // ── Traps that rise out of the floor ─────────────────────────────────────
+  const anim = createPropAnimator(ctx, serverNow);
+  const onServer = new Set<string>();
+  for (const p of secrets.props) anim.add(p.id, p.group, p.height, [[0, 0]]);
+  const [trapSec, , trapBody] = section('Ловушки и анимации у всех');
+  const trapButtons: HTMLButtonElement[] = [];
+  const sendKeys = (p: TrapProp, keys: Keys) => {
+    if (onServer.has(p.id)) socket.emit('propKeys', p.id, keys);
+    else socket.emit('prop', packProp(p, keys));
+  };
+  /** From wherever it is now to `to`, at its own speed. */
+  const move = (p: TrapProp, to: number, secs: number) => {
+    const t0 = serverNow() + LEAD;
+    const from = anim.value(p.id);
+    sendKeys(p, [[t0, from], [t0 + Math.max(0.05, secs * Math.abs(to - from)) * 1000, to]]);
+  };
+  for (const p of secrets.props) {
+    const row = el('div', 'gm-trap');
+    row.appendChild(el('div', 'gm-trap-name', p.tag ? `${p.tag} · ${p.name}` : p.name));
+    const btns = el('div', 'gm-row');
+    if (p.hold > 0) {
+      const fire = el('button', 'btn accent', 'Сработать');
+      fire.title = 'Выскочить, постоять и уйти обратно';
+      fire.addEventListener('click', () => {
+        const t0 = serverNow() + LEAD;
+        const up = t0 + p.rise * 1000;
+        const down = up + p.hold * 1000;
+        sendKeys(p, [[t0, anim.value(p.id)], [up, 1], [down, 1], [down + p.sink * 1000, 0]]);
+      });
+      btns.appendChild(fire);
+      trapButtons.push(fire);
+    }
+    let choice: HTMLSelectElement | null = null;
+    if (p.riseChoices?.length) {
+      const select = el('select', 'gm-select');
+      for (const v of p.riseChoices) {
+        const o = el('option', '', v > 0 ? `за ${v} с` : 'сразу');
+        o.value = String(v);
+        select.appendChild(o);
+      }
+      const saved = loadPref(riseKey(p.id));
+      select.value = saved !== null && p.riseChoices.includes(Number(saved)) ? saved : String(p.riseChoices[0]);
+      select.addEventListener('change', () => savePref(riseKey(p.id), select.value));
+      choice = select;
+    }
+    const raise = el('button', 'btn', 'Поднять');
+    raise.addEventListener('click', () => move(p, 1, choice ? Number(choice.value) : p.rise));
+    const lower = el('button', 'btn', 'Опустить');
+    lower.addEventListener('click', () => move(p, 0, p.sink));
+    btns.append(raise, lower);
+    trapButtons.push(raise, lower);
+    if (choice) btns.appendChild(choice);
+    row.appendChild(btns);
+    trapBody.appendChild(row);
+  }
+  for (const a of ctx.built.actions) {
+    const b = el('button', 'btn accent', `${a.label} — всем`);
+    b.title = 'Запустить анимацию одновременно на всех экранах';
+    b.addEventListener('click', () => socket.emit('anim', a.id));
+    trapBody.appendChild(b);
+    trapButtons.push(b);
+  }
+  trapSec.hidden = secrets.props.length === 0 && ctx.built.actions.length === 0;
+
+  // «Сцена» keeps what plays on the scene: reveals and their audience, the camera and marks switches, traps
+  box.append(
+    el('div', 'gm-sub', 'Кому раскрывать'), chips, flyLabel,
+    revSec, camSec, trapSec,
+  );
+  sceneTab.appendChild(box);
+  syncReveals();
+
+  // ── Socket ────────────────────────────────────────────────────────────────
+  const setHead = () => {
+    const live = link.live();
+    const controls = [hideAll, lookBtn, ...trapButtons, ...[...rows.values()].flatMap((r) => [r.main, r.widen])];
+    for (const b of controls) b.disabled = !live;
+    for (const c of [lockBox, markLook]) c.disabled = !live;
+    if (live) hideAll.disabled = shown.size === 0 && onServer.size === 0;
+  };
+  const trackProp = (id: string, keys: Keys) => {
+    onServer.add(id);
+    anim.setKeys(id, keys);
+    setHead();
+  };
+
+  socket.on('snapshot', (s) => {
+    // every connect: the server's chronicle names the nearest place of each event, and forgets the places with a restart
+    socket.emit('chronicle:places', { places: chroniclePlaces(ctx.built.places, secrets.areas) }, () => {});
+    shown.clear();
+    for (const r of s.reveals) shown.set(r.id, r.to ?? null);
+    onServer.clear();
+    for (const p of secrets.props) anim.setKeys(p.id, [[0, 0]]);
+    for (const p of s.props) trackProp(p.id, p.keys);
+    renderChips();
+    applySettings(s.settings);
+    syncReveals();
+    setHead();
+  });
+  socket.on('roster', () => renderChips());
+  socket.on('reveal', (r) => {
+    const was = shown.get(r.id);
+    shown.set(r.id, r.to ?? null);
+    syncReveals();
+    setHead();
+    const who = r.to ? r.to.join(', ') : 'все игроки';
+    if (was === undefined || (was && !r.to)) toast(`${r.to ? 'Видит' : 'Видят'} ${who}: ${r.title}`);
+  });
+  socket.on('hide', (id) => {
+    shown.delete(id);
+    syncReveals();
+    setHead();
+  });
+  // the server's moment on this page's clock, for the code that still counts in Date.now()
+  socket.on('anim', (a) => runAt(a.at, clock.now() - Date.now(), () => ctx.playAction(a.name)));
+  socket.on('prop', (p) => trackProp(p.id, p.keys));
+  socket.on('propKeys', trackProp);
+  socket.on('propGone', (id) => {
+    onServer.delete(id);
+    anim.setKeys(id, [[0, 0]]);
+    setHead();
+  });
+  socket.on('settings', applySettings);
+  socket.on('mark', (m) => marks.show(m));
+
+  hideAll.addEventListener('click', () => socket.emit('hideAll'));
+  link.onChange(setHead);
+  setHead();
+}
+
+/** The GM's page: the scene, the GM layer, the table and the link to the game-night server. */
+export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined): void {
+  const toggles = [{ id: 'sound', label: 'Звук', tip: 'Звуки приёмов на этом устройстве', on: loadPref(SOUND_KEY) !== '0' }];
+  // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
+  const replay = replaySession();
+  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : attach, toggles }), 40);
+}

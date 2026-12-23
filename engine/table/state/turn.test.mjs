@@ -1,0 +1,116 @@
+// The round of the table on a page and the chips of lasting effects: every lasting thing near a
+// figurine reads «Название 2/3» or «Название ∞», with its details and «Снять» for whoever may take it off. Pure: a stand-in
+// of the store.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { chipDetails, lastingChips, roundLabel } from './turn.ts';
+
+const LOOK = { kind: 'standee', color: '#c8644a', scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 };
+const sheet = (id, name, owner, over = {}) => ({ view: 'sheet', rev: 1, id, kind: 'pc', unique: true, owner, name, look: LOOK, conditions: [], ...over });
+const card = (id, name, owner) => ({ view: 'card', rev: 1, id, kind: 'pc', owner, name, look: LOOK });
+const token = (id, char, over = {}) => ({ rev: 1, id, char, p: [0, 0, 0], ry: 0, label: null, hidden: false, vitals: null, ...over });
+const effect = (id, over = {}) => ({
+  id, block: { type: 'code', effect: 'dance' }, color: '#d9a441', t0: 0, seed: 1, name: 'Молитвенная песнь', by: 't-ars', ends: { left: 2, of: 2 }, round: 3, ...over,
+});
+
+/** Аня plays Аристарх; Боря plays Ильи; the curse is the GM's. */
+function source({ me = { role: 'player', name: 'Аня' }, tokens, chars, round = 3 }) {
+  return {
+    me: () => me,
+    token: (id) => tokens.find((t) => t.id === id),
+    charOf: (id) => {
+      const t = tokens.find((x) => x.id === id);
+      return t ? chars.find((c) => c.id === t.char) : undefined;
+    },
+    turn: () => ({ round }),
+  };
+}
+
+test('roundLabel: «Раунд 3», «Р3» on a phone', () => {
+  assert.equal(roundLabel(3), 'Раунд 3');
+  assert.equal(roundLabel(3, true), 'Р3');
+});
+
+test('the dance reads 1/2, then 2/2; details name what, from whom, since which round, what is left; its owner may take it off', () => {
+  const chars = [sheet('ars', 'Аристарх', 'Аня'), card('ilya', 'Илья', 'Боря')];
+  const at = (ends, me, list = chars) => lastingChips(source({ me, chars: list, tokens: [token('t-ars', 'ars', { effects: [effect('e1', { ends })] })] }), 't-ars');
+  const [first] = at({ left: 2, of: 2 });
+  assert.equal(first.label, 'Молитвенная песнь 1/2');
+  assert.equal(first.canDrop, true);
+  assert.deepEqual(chipDetails(first), ['Эффект: Молитвенная песнь', 'От: Аристарх', 'С раунда 3', 'Идёт раунд 1/2 · ещё 2 р.']);
+  const [second] = at({ left: 1, of: 2 });
+  assert.equal(second.label, 'Молитвенная песнь 2/2');
+  assert.equal(chipDetails(second).at(-1), 'Идёт раунд 2/2 · последний раунд');
+  const [other] = at({ left: 1, of: 2 }, { role: 'player', name: 'Боря' }, [card('ars', 'Аристарх', 'Аня')]);
+  assert.equal(other.canDrop, false, 'another player sees it and may not take it off');
+  const [gm] = at({ left: 1, of: 2 }, { role: 'gm' });
+  assert.equal(gm.canDrop, true);
+});
+
+test('the endless dance counts its rounds of activity, «Молитва: 3-й раунд», and lists the stages reached; past the last it stays at the last', () => {
+  const chars = [sheet('ars', 'Аристарх', 'Аня')];
+  const stages = ['Защита +2', 'Защита врагов −2', 'ПЭ к урону'];
+  const at = (round, over = {}) => lastingChips(source({
+    round, chars, tokens: [token('t-ars', 'ars', { effects: [effect('e1', { ends: null, round: 3, count: 'Молитва', stages, ...over })] })],
+  }), 't-ars')[0];
+  const first = at(3);
+  assert.equal(first.label, 'Молитва: 1-й раунд');
+  assert.deepEqual(first.stages, ['Защита +2']);
+  assert.deepEqual(chipDetails(first), ['Эффект: Молитвенная песнь', 'От: Аристарх', 'С раунда 3', 'Активна: 1-й раунд · пока не прекратят', '1. Защита +2']);
+  assert.equal(at(5).label, 'Молитва: 3-й раунд');
+  assert.deepEqual(at(5).stages, stages);
+  const late = at(9);
+  assert.equal(late.label, 'Молитва: 7-й раунд', 'no maximum');
+  assert.deepEqual(chipDetails(late).slice(-3), ['1. Защита +2', '2. Защита врагов −2', '3. ПЭ к урону']);
+  assert.equal(at(2).label, 'Молитва: 1-й раунд', 'back before its start it still reads its first round');
+  assert.equal(at(5, { name: null }).label, 'Эффект ∞', 'one the viewer may not name counts nothing');
+});
+
+test('an effect without an end reads ∞; one the viewer may not name reads «Эффект»; the caster\'s owner may take it off another\'s figurine', () => {
+  const chars = [sheet('ars', 'Аристарх', 'Аня'), card('ilya', 'Илья', 'Боря')];
+  const tokens = [token('t-ars', 'ars'), token('t-ilya', 'ilya', { effects: [effect('w', { name: null, ends: null })] })];
+  const [chip] = lastingChips(source({ chars, tokens }), 't-ilya');
+  assert.equal(chip.label, 'Эффект ∞');
+  assert.equal(chip.canDrop, true, 'Аристарх cast it');
+  assert.equal(chipDetails(chip).includes('Длится: пока не снимут'), true);
+});
+
+test('a state a cast set is a chip «Рвётся к вратам ∞» the GM alone takes off; a state set by hand is no chip', () => {
+  const chars = [{ view: 'gm', rev: 1, id: 'curse', kind: 'npc', unique: true, owner: null, name: 'Проклятье', look: LOOK, conditions: [] }];
+  const tokens = [token('t-curse', 'curse', { states: [{ id: 'smash', n: 2, name: 'Рвётся к вратам', round: 4 }, { id: 'carry', n: 1 }] })];
+  const [gm] = lastingChips(source({ me: { role: 'gm' }, chars, tokens }), 't-curse');
+  assert.equal(gm.label, 'Рвётся к вратам ∞');
+  assert.equal(gm.kind, 'state');
+  assert.equal(gm.canDrop, true);
+  assert.equal(gm.since, 4);
+  assert.equal(lastingChips(source({ me: { role: 'gm' }, chars, tokens }), 't-curse').length, 1);
+  const [player] = lastingChips(source({ chars: [card('curse', 'Проклятье', null)], tokens }), 't-curse');
+  assert.equal(player.canDrop, false);
+});
+
+test('conditions: on the sheet of a unique character for whoever reads it, on a template figurine itself; none on a card', () => {
+  const chars = [sheet('ars', 'Аристарх', 'Аня', { conditions: [{ id: 'stunned', n: null, rounds: { left: 1, of: 2 } }, { id: 'prone', n: null, rounds: null }] })];
+  const chips = lastingChips(source({ chars, tokens: [token('t-ars', 'ars')], round: 5 }), 't-ars');
+  assert.deepEqual(chips.map((c) => c.label), ['Ошеломлён 2/2', 'Сбит с ног ∞']);
+  assert.equal(chips[0].since, 4);
+  assert.equal(chips[0].canDrop, true);
+  const seen = lastingChips(source({ me: { role: 'player', name: 'Боря' }, chars: [card('ars', 'Аристарх', 'Аня')], tokens: [token('t-ars', 'ars')] }), 't-ars');
+  assert.deepEqual(seen, [], 'a card carries no conditions');
+  const template = { view: 'gm', rev: 1, id: 'goblin', kind: 'npc', unique: false, owner: null, name: 'Гоблин', look: LOOK, conditions: [] };
+  const vitals = { hp: 7, hpMax: 7, hpTemp: 0, counters: [] };
+  const [own] = lastingChips(source({ me: { role: 'gm' }, chars: [template], tokens: [token('g1', 'goblin', { vitals, conditions: [{ id: 'exhaustion', n: 2, rounds: null }] })] }), 'g1');
+  assert.equal(own.label, 'Истощение 2 ∞');
+});
+
+test('an effect of a cast this viewer never got (name null, by empty) reads «Эффект» from «неизвестный источник»; one by a figurine not on this page names nobody', () => {
+  const chars = [card('ilya', 'Илья', 'Боря')];
+  const tokens = [token('t-ilya', 'ilya', { effects: [effect('u', { name: null, by: '' }), effect('v', { name: null, by: 't-gone' })] })];
+  const [unknown, gone] = lastingChips(source({ chars, tokens }), 't-ilya');
+  assert.equal(unknown.name, 'Эффект');
+  assert.equal(unknown.from, 'неизвестный источник');
+  assert.ok(chipDetails(unknown).includes('От: неизвестный источник'));
+  assert.equal(unknown.canDrop, false);
+  assert.equal(gone.from, null);
+  assert.ok(!chipDetails(gone).some((l) => l.startsWith('От:')));
+});

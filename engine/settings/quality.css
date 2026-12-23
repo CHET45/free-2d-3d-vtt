@@ -1,0 +1,21 @@
+/* engine/settings/quality.css — the panel «Настройки» of the graphics (panel.ts), inside the shell's popover */
+.sh-q { display: flex; flex-direction: column; gap: 2px; }
+.sh-q .seg { flex-wrap: wrap; padding: 0 4px; }
+.sh-q .seg .btn { padding: 6px 9px; }
+.sh-q-presets .btn { flex: 1; }
+.sh-q-row .group-label { padding-top: 6px; }
+.sh-q-toggles { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 4px 0; }
+.sh-q-note { margin: 4px 8px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+/* what the frame-time governor lowered now (governor.ts): readable, not alarming */
+.sh-q-gov { color: var(--text); border-left: 2px solid var(--warn); padding-left: 6px; }
+/* the card «Браузер рисует без видеокарты» (notice.ts): at the top of the screen, never over the whole of it */
+.sh-nogpu { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 35; width: min(440px, calc(100vw - 24px));
+  padding: 12px 14px 10px; font-size: 13px; line-height: 1.45; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); border-left: 3px solid var(--warn); }
+.sh-nogpu-title { font-weight: 600; padding-right: 24px; }
+.sh-nogpu-text { margin: 4px 0 0; }
+.sh-nogpu-list { margin: 4px 0 0; padding-left: 18px; }
+.sh-nogpu-list li { margin: 2px 0; }
+.sh-nogpu-x { position: absolute; right: 6px; top: 6px; padding: 2px 8px; font-size: 16px; line-height: 1; }
+.sh-nogpu-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.sh-nogpu-ok { padding: 5px 12px; }
+.sh-nogpu-note .sh-nogpu-list { color: var(--muted); }

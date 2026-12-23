@@ -1,0 +1,66 @@
+// The hit point popover (the approved mockup's #hpop): a number, then damage, healing or new
+// temporary hit points. Each button sends one edit and closes the popover; the table never changes a number by itself.
+// The panel's hit point bar opens it, and so will the sheet's head.
+
+import { html } from 'lit-html';
+import { ref } from 'lit-html/directives/ref.js';
+import { LIMITS } from '../../../shared/limits.ts';
+import { setHp, setHpBoth, setHpTemp } from '../state/edits.ts';
+import { applyDamage, applyHeal, applyTemp } from '../state/panel.ts';
+import type { Target } from '../state/store.ts';
+import type { Table } from '../table.ts';
+
+/** The popover's width, px (the mockup). */
+export const HP_POP_WIDTH = 330;
+
+/** A whole number of 0 and up as typed; undefined for anything else. */
+export function readAmount(text: string): number | undefined {
+  const m = /^\s*(\d+)\s*$/.exec(text);
+  return m ? Math.min(Number(m[1]), LIMITS.hp[1]) : undefined;
+}
+
+type Act = 'dmg' | 'heal' | 'tmp';
+
+export function openHpPop(table: Pick<Table, 'ctx' | 'store'>, anchor: Element, t: Target): void {
+  const { store } = table;
+  const pop = table.ctx.ui.shell.pop;
+  let input: HTMLInputElement | null = null;
+  const run = (act: Act): void => {
+    if (!input) return;
+    const n = readAmount(input.value);
+    if (n === undefined) {
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      return;
+    }
+    // the values of this moment, not of the opening
+    const now = store.hpOf(t);
+    if (now) {
+      if (act === 'dmg') {
+        const next = applyDamage(now, n);
+        if (next.hp !== now.hp || next.hpTemp !== now.hpTemp) store.patchVitals(t, setHpBoth(next.hp, next.hpTemp));
+      } else if (act === 'heal') {
+        const next = applyHeal(now, n);
+        if (next.hp !== now.hp) store.patchVitals(t, setHp(next.hp));
+      } else {
+        const next = applyTemp(n);
+        if (next.hpTemp !== now.hpTemp) store.patchVitals(t, setHpTemp(next.hpTemp));
+      }
+    }
+    pop.close();
+  };
+  const bind = (el: Element | undefined): void => {
+    if (el instanceof HTMLInputElement) input = el;
+  };
+  pop.open(anchor, () => html`<div class="hpop">
+    <div class="hpop-row">
+      <input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label="Сколько хитов" ${ref(bind)}
+        @input=${(e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid')}>
+      <button class="sh-btn" type="button" @click=${() => run('dmg')}>Нанести урон</button>
+      <button class="sh-btn" type="button" @click=${() => run('heal')}>Вылечить</button>
+    </div>
+    <div class="hpop-row"><button class="sh-btn hpop-wide" type="button" @click=${() => run('tmp')}>Дать временные хиты (заменяют прежние)</button></div>
+    <div class="hpop-note">Урон сначала снимает временные хиты. Число вводишь ты, стол сам ничего не снимает.</div>
+  </div>`, { label: 'Урон, лечение, временные хиты', width: HP_POP_WIDTH });
+  (input as HTMLInputElement | null)?.focus();
+}

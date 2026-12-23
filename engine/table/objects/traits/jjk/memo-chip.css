@@ -1,0 +1,11 @@
+/* the line of a remembering thing (the Core): holder, marks, past holders (memo-chip.ts) */
+.memo-chip {
+  align-self: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(40, 10, 30, 0.82);
+  color: #ffd9e4;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
+}

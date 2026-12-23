@@ -1,0 +1,6 @@
+/* The recent casts of the tab «Объекты». */
+
+.objcast { display: flex; flex-direction: column; gap: 5px; padding-top: 8px; }
+.objcast-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.objcast-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.objcast-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
