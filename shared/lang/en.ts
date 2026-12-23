@@ -136,7 +136,6 @@ export const EN: Readonly<Record<string, string>> = {
   'Этой двери больше нет.': 'This door no longer exists.',
   'Эту дверь открывает ведущий.': 'Only the GM opens this door.',
   'Подойдите к двери ближе.': 'Come closer to the door.',
-  'Рисовать можно только на плоской карте.': 'You can draw only on a flat map.',
   'Ведущий не разрешил игрокам рисовать на карте.': 'The GM does not allow players to draw on the map.',
 
   // ── the table (engine/table/table.ts, parts.ts) ──

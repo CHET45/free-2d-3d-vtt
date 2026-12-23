@@ -8,6 +8,7 @@ import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
 import { attachDaylight } from '../table/daylight.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
+import { attachSketch3d } from '../table/sketch3d.ts';
 import { attachTurns } from '../table/turns.ts';
 import { createServerClock } from './clock.ts';
 import { createMarks, lookAtPoint, markOnClick } from './marks.ts';
@@ -80,7 +81,7 @@ function frame(ctx: AppContext, r: RevealPayload): void {
 }
 
 export interface PlayerPage {
-  /** What a page adds to the table once its layers are there (engine/map3d); `resync` asks the server for a new snapshot. */
+  /** What the page of a flat map raised adds to the table once its layers are there (engine/map3d); `resync` asks the server for a new snapshot. */
   extend?(table: Table3D, resync: () => void): void;
 }
 
@@ -103,7 +104,8 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
     pattern: (name) => abilities.fx.prims.pattern(name),
     sound: (name) => abilities.fx.audio.play(name),
   });
-  o.extend?.(table, () => void socket.disconnect().connect());
+  if (o.extend) o.extend(table, () => void socket.disconnect().connect());
+  else attachSketch3d(table, null);
   socket.on('connect', () => void clock.measure());
   const { store } = table;
 

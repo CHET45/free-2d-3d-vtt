@@ -12,7 +12,7 @@ import type {
   Section, Settings, TokenPath, TokenState, Traits, Vec3, Vis,
 } from './model.ts';
 import type { MaskChange, MaskOp, MaskState } from './mask.ts';
-import type { SketchChange, SketchView } from './sketch.ts';
+import type { SketchChange, SketchPoint, SketchView } from './sketch.ts';
 import type { RestKind } from './rest.ts';
 import type { CatalogItem } from './objects/traits/jjk/construct.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from './view.ts';
@@ -816,11 +816,11 @@ export interface Requests {
    */
   'walls:parts':    { req: {};                                                       res: KnownWalls };
   /**
-   * The pencil on a 2D map (shared/sketch.ts): one line more, a colour of INKS and its points in metres. A player while
+   * The pencil (shared/sketch.ts): one line more, a colour of INKS and its points in metres, on a 3D scene with their heights. A player while
    * the GM lets the players draw (`Policy.playerDraw`). Refused 'limit' past SKETCH. Every screen, this one too, gets the
    * event `sketch` first.
    */
-  'sketch:draw':    { req: { color: number; points: Array<[number, number]> };                             res: { id: Id } };
+  'sketch:draw':    { req: { color: number; points: SketchPoint[] };                                       res: { id: Id } };
   /** Takes lines off: the GM any, a player his own; the others of `ids` stay. */
   'sketch:erase':   { req: { ids: Id[] };                                               res: { erased: number } };
   /** The GM: the whole drawing; a player: everything he drew. */

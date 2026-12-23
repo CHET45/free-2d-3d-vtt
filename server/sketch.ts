@@ -1,15 +1,15 @@
-// The drawing by hand on a 2D map: the lines of the scene, whose they are, and what of them each viewer gets. A line
+// The drawing by hand: the lines of the scene, whose they are, and what of them each viewer gets. A line
 // lies on the map like a name of a place: a player sees the part of it on the map he knows, whether or not his
 // characters look there now. Kept in campaign/sketches/<scene>.json.
 
 import path from 'node:path';
 import { newId } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
-import type { Id, Vec2 } from '../shared/model.ts';
+import type { Id } from '../shared/model.ts';
 import type { FileProblem, Notice } from '../shared/protocol.ts';
 import { shownParts, sketchIssue } from '../shared/sketch.ts';
 import { bitOf } from '../shared/walls.ts';
-import type { SketchChange, SketchFile, SketchLine, SketchView } from '../shared/sketch.ts';
+import type { SketchChange, SketchFile, SketchLine, SketchPoint, SketchView } from '../shared/sketch.ts';
 import { parseSketchFile } from '../shared/validate/sketch.ts';
 import type { Actor } from '../shared/view.ts';
 import type { StoreEnv } from './store/collection.ts';
@@ -17,7 +17,7 @@ import { openOwned } from './store/owned.ts';
 import type { KnownMap } from './walls.ts';
 
 export interface Sketch {
-  add(a: Actor, line: { color: number; points: Vec2[] }): { ok: true; id: Id } | { ok: false; msg: string };
+  add(a: Actor, line: { color: number; points: SketchPoint[] }): { ok: true; id: Id } | { ok: false; msg: string };
   /** Of these lines, those the GM or their author takes off; how many went. */
   erase(a: Actor, ids: readonly Id[]): number;
   /** The GM's: every line; a player's: his own. */
@@ -104,7 +104,7 @@ export async function openSketch(o: {
   /** By viewer: each line as he gets it, null when he sees nothing of it, and what it was cut by. */
   const viewers = new Map<string, { rev: number; known: KnownMap | null; views: Map<Id, SketchView | null> }>();
   /** What the fog drawn by hand leaves of a line. */
-  const outside = new WeakMap<SketchLine, { rev: number; parts: Vec2[][] }>();
+  const outside = new WeakMap<SketchLine, { rev: number; parts: SketchPoint[][] }>();
   /** What each socket holds: the very views it was sent. */
   const told = new WeakMap<object, Map<Id, SketchView>>();
 
@@ -112,7 +112,7 @@ export async function openSketch(o: {
   const put = (next: SketchLine[]): void => void file.set({ scene: o.scene, lines: next });
   const mine = (a: Actor, l: SketchLine): boolean => (a.role === 'gm' ? l.by === undefined : a.role === 'player' && a.key !== '' && l.by === a.key);
 
-  function outOfFog(l: SketchLine, rev: number): Vec2[][] {
+  function outOfFog(l: SketchLine, rev: number): SketchPoint[][] {
     let cut = outside.get(l);
     if (cut?.rev !== rev) outside.set(l, (cut = { rev, parts: shownParts(l.points, o.fog.closed) }));
     return cut.parts;
@@ -197,7 +197,7 @@ export async function openSketch(o: {
       if (lines().length === 0) return;
       const round = (n: number): number => Math.round(n * 100) / 100;
       viewers.clear();
-      put(lines().map((l) => ({ ...l, points: l.points.map(([x, z]): Vec2 => [round(x * kx), round(z * kz)]) })));
+      put(lines().map((l) => ({ ...l, points: l.points.map(([x, z]): SketchPoint => [round(x * kx), round(z * kz)]) })));
     },
     problems: () => file.problems(),
     onProblems: (fn) => file.onProblems(fn),

@@ -20,9 +20,9 @@ One build (`dist/_2d`) plays every 2D scene. The page asks the server for the sc
 
 - `map-walls.ts`, `walls-draft.ts` (pure) — «Стены и двери» of the form (`wallEnd`: the grid is a gentle magnet, each axis by itself, and an end comes straight with the line in hand and level with other ends): a room by two corners (`addRoom`, sharing its sides with the rooms beside it), a wall as a line of clicks, a door cut into one, the chosen one's settings, «Отменить» over the last changes, the point where players' figurines come in
 
-## Several figurines at once, `engine2d/gm/group.ts`
+## Several figurines at once, `engine/gm/table/figure-group.ts`
 
-The group is the GM's page's own; `store.selection()` stays one figurine. The layer of figurines knows nothing of it and gives neutral entries: `mark` draws the rings, `setPoses` (channel `group`) shows the others beside the hand, `onDrop` tells where the one in hand landed and from where, `land` puts another down the same way. Only the figurine in hand is streamed. The server is asked per figurine, as always; `GROUP_MAX` keeps a group within `removeIds` and within the bucket `any` of `server/session.ts`.
+Which figurines are in the group and the menu for them all are common; each view picks and carries them its own way: `engine2d/gm/group.ts` here, `engine/gm/group3d.ts` on the 3D pages, where a frame takes only those that are seen and each lands on the floor under it. The group is the GM's page's own; `store.selection()` stays one figurine. The layer of figurines knows nothing of it and gives neutral entries: `mark` draws the rings, `setPoses` (channel `group`) shows the others beside the hand, `onDrop` tells where the one in hand landed and from where, `land` puts another down the same way. Only the figurine in hand is streamed. The server is asked per figurine, as always; `GROUP_MAX` keeps a group within `removeIds` and within the bucket `any` of `server/session.ts`.
 
 ## Previews of abilities, `engine2d/gm/lab.ts`
 
@@ -53,7 +53,7 @@ What walls do is on the page `visibility.md`. On a player's page `engine/fog/vie
 - `walls.ts`, `boxes.ts` — the walls as boxes 1.2 m high (a low one 0.5 m), the doors as leaves. A corner of a box carries the points of the floor beside it, and the material reads the fog there: the far side of a wall is as dark as the room behind it
 - The request `walls:parts` gives the pieces of the walls a viewer knows (`KnownWalls`): the GM all of them, a player those beside which his characters saw the floor. Walls along one line come as one, so a closed secret door shows neither by a seam nor by a gap. The page asks again after `walls`, `mask` and a snapshot, at most every 300 ms
 - A figurine lands in the middle of its cells (`shared/map-cells.ts`, `TableSlots.snapSpot`), Alt lets it stand anywhere
-- Only on the flat view: the map editor, the drawing of the fog and «Глазами игрока», the pencil and its lines, several figurines at once
+- Only on the flat view: the map editor, the drawing of the fog and «Глазами игрока»
 
 ## Speed
 
@@ -63,6 +63,6 @@ Forty figurines on a weak device set the measure. What a frame may not do and wh
 - Fine smoothing of a moving picture: `DrawFrame.moving` is true while the view moves and `REST_MS` after; the map is drawn with cheap smoothing and the discs are stretched until then, and one still frame draws both well.
 - Points of a pencil line turned into screen points: a line keeps its `Path2D` in metres, the view moves the canvas.
 
-## The drawing by hand, `sketch.ts`
+## The drawing by hand, `engine/table/sketch.ts`
 
-«Карандаш» (P) on both pages: lines of the colours of `INKS` (`shared/sketch.ts`) on the layer `under`, below the figurines and the fog. A stroke is thinned like a brush of the fog (`fog/draft.ts`) and sent as `sketch:draw`; a line in hand, one on its way and one under the eraser are shown at once, the rest is what the server sent. `server/sketch.ts` keeps the lines in `campaign/sketches/<scene>.json`, knows whose each is, and cuts them for a viewer where the fog drawn by hand or a part of the map he never saw begins; `Snapshot.sketch` is the whole of it, the event `sketch` what changed for this viewer. When a viewer learns more of the map only the lines that cross the new cells are cut again. The file has timed copies in the backups, and one (`….cleared.json`) before «Стереть всё».
+«Карандаш» (P) is one tool on every page; the view gives it a `Paper` (the spot under the pointer, the size of a pixel there) and draws the lines: `engine2d/sketch.ts` here, `engine/table/sketch3d.ts` as ribbons on the floors of a 3D page. On a scene of code a point is `[x, z, y]`, with the height of its floor; on a flat map, raised or not, `[x, z]`. Here the lines of the colours of `INKS` (`shared/sketch.ts`) are on the layer `under`, below the figurines and the fog. A stroke is thinned like a brush of the fog (`shared/stroke.ts`) and sent as `sketch:draw`; a line in hand, one on its way and one under the eraser are shown at once, the rest is what the server sent. `server/sketch.ts` keeps the lines in `campaign/sketches/<scene>.json`, knows whose each is, and cuts them for a viewer where the fog drawn by hand or a part of the map he never saw begins; `Snapshot.sketch` is the whole of it, the event `sketch` what changed for this viewer. When a viewer learns more of the map only the lines that cross the new cells are cut again. The file has timed copies in the backups, and one (`….cleared.json`) before «Стереть всё».

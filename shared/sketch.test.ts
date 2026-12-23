@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Vec2 } from './model.ts';
 import { INKS, shownParts, SKETCH, sketchIssue, touchesLine } from './sketch.ts';
-import type { SketchLine } from './sketch.ts';
+import type { SketchLine, SketchPoint } from './sketch.ts';
 
 const line = (points: Vec2[], by?: string): SketchLine => ({ id: `l${Math.random()}`, color: 0, points, ...(by ? { by } : {}) });
 
@@ -42,6 +42,14 @@ test('a player draws so many metres in all, and so does the whole scene', () => 
   assert.equal(sketchIssue(his, long('x', 'b')), null);
   const all = Array.from({ length: SKETCH.wholeLength / SKETCH.length }, (_, i) => long(`g${i}`));
   assert.match(sketchIssue(all, long('x')) ?? '', /слишком большой/);
+});
+
+test('heights go along when a line is cut, and the eraser leaves the line of another floor alone', () => {
+  assert.deepEqual(shownParts([[0, 0, 0], [10, 0, 5]], (x) => x > 4), [[[0, 0, 0], [4, 0, 2]]]);
+  const stairs: SketchPoint[][] = [[[0, 0, 0], [10, 0, 5]]];
+  assert.equal(touchesLine(stairs, 5, 0, 0.4, 2.5), true);
+  assert.equal(touchesLine(stairs, 5, 0, 0.4, 0), false);
+  assert.equal(touchesLine(stairs, 5, 0, 0.4), true);
 });
 
 test('the eraser finds a line and a dot by a spot beside them', () => {

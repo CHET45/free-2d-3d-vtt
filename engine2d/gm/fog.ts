@@ -20,7 +20,8 @@ import type { Fail } from '../../engine/table/state/outbox.ts';
 import type { Table } from '../../engine/table/table.ts';
 import { errorText } from '../../engine/table/ui/errors.ts';
 import type { App2d } from '../app.ts';
-import { BRUSH_MAX, BRUSH_MIN, brushStep, CLOSE_PX, polygonClick, strokeStep, thinStroke } from '../fog/draft.ts';
+import { BRUSH_MAX, BRUSH_MIN, brushStep, CLOSE_PX, polygonClick } from '../fog/draft.ts';
+import { strokeStep, thinStroke } from '../../shared/stroke.ts';
 import type { Fog2d } from '../fog/layer.ts';
 import { decimal, heard, locale, t } from '../../shared/i18n.ts';
 

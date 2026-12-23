@@ -17,6 +17,7 @@ import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
 import { attachDaylight } from '../table/daylight.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
+import { attachSketch3d } from '../table/sketch3d.ts';
 import { attachTurns } from '../table/turns.ts';
 import { chroniclePlaces } from './chronicle-places.ts';
 import { CONSOLE_BUTTON, CONSOLE_ID } from './console.ts';
@@ -158,7 +159,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     sound: (name) => layer.fx.audio.play(name),
   });
   const objectsTab = mountObjectsTab(shell, table, objects, secrets.sheets);
-  raised?.extend(table, () => void socket.disconnect().connect());
+  if (raised) raised.extend(table, () => void socket.disconnect().connect());
+  else attachSketch3d(table, null);
   mountGroup3d(table, tokens, raised?.size ?? null);
   // the scene's own GM tools (g.table), on the mounted table
   for (const fn of secrets.tables ?? []) {

@@ -1,4 +1,4 @@
-// A flat map raised, on the table of a 3D page: the picture on the floor, the grid, the fog, the walls and the doors.
+// A flat map raised, on the table of a 3D page: the picture on the floor, the grid, the pencil's lines, the fog, the walls and the doors.
 // The figurines, the things, the effects and the panels are the 3D page's own; the server is the same for both views.
 
 import { cellsOf, snapPoint } from '../../shared/map-cells.ts';
@@ -7,6 +7,7 @@ import { mountAbsent } from '../fog/absent.ts';
 import { createMapSight } from '../fog/view.ts';
 import { lookAtOwn } from '../net/own-figurine.ts';
 import { mountViewSwitch } from '../net/view-switch.ts';
+import { attachSketch3d } from '../table/sketch3d.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { layPicture, makeGrid } from './floor.ts';
 import { attachRaisedFog } from './fog.ts';
@@ -29,6 +30,7 @@ export function raiseMap(table: Table3D, page: ScenePage, o: { resync(): void; s
   const sight = createMapSight(table, w, h);
   const fog = attachRaisedFog(table, sight, page.size, o.resync);
   attachRaisedWalls(table, sight, fog, page.size, o.secretTip);
+  attachSketch3d(table, page.size);
 
   // a place's label over solid fog would tell what lies under it
   if (!gm) {

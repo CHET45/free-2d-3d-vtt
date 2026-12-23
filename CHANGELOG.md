@@ -20,6 +20,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   behaviour” → “Light”). It is a look only: on a dark flat map nobody sees farther by it yet.
 - Several figures at once in 3D as well: `Shift` and a click or a frame, drag one and the others go along, each onto the
   floor under it; the right click hides, hurts, heals or takes off them all.
+- **The pencil in 3D** (`P`): lines lie on the floor, go up the stairs and hide with a hidden level. On a flat map they are
+  the same lines from above and in 3D. Players may draw in 3D scenes as well; “Players” → “What players may do” forbids it.
 - Figures in 3D stand in a soft shadow on any graphics setting; before, on “Medium” and below they seemed to hang.
 - **Fog of war in 3D scenes** (“Settings” → “Fog of war”) now works for the players: a figure or a thing behind a wall is not
   sent to a player until one of their characters sees it. The scene itself is drawn whole as before. If the switch was on

@@ -591,7 +591,7 @@ export const EN_GM: Readonly<Record<string, string>> = {
   'Загружать модели': 'Upload models',
   'Файлы .glb для фигурок. Тяжёлая модель замедлит стол у всех': '.glb files for figures. A heavy model slows the table down for everyone',
   'Рисовать на карте': 'Draw on the map',
-  '«Карандаш» в «Инструментах», только на плоской карте. Стереть игрок может лишь своё': 'The “Pencil” in “Tools”, on a flat map only. A player can erase only what they drew',
+  '«Карандаш» в «Инструментах». Стереть игрок может лишь своё': 'The “Pencil” in “Tools”. A player can erase only what they drew',
   'Пускать под именем с любого устройства': 'Let a name in from any device',
   'Для домашней сети: без этой галочки новый браузер под именем с персонажами ждёт вашего ответа. При личных ссылках ничего не меняет': 'For a home network: without this tick a new browser under a name that has characters waits for your answer. With personal links it changes nothing',
   'Что можно игрокам': 'What the players may do',

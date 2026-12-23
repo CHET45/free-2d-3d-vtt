@@ -17,6 +17,7 @@ const stub = (source) => `data:text/javascript,${encodeURIComponent(source)}`;
 const PAGE_STUBS = {
   '/engine/app.ts': stub('export function startApp(def, opts) { globalThis.__page.apps.push({ def, opts }); }'),
   '/engine/table/tokens/attach.ts': stub('export function attachTokens(table) { return globalThis.__page.attachTokens(table); }'),
+  '/engine/table/sketch3d.ts': stub('export function attachSketch3d() { return () => {}; }'),
   '/engine/table/objects/attach.ts': stub('export function attachObjects() { return { setExtra() {}, dispose() {} }; }\nexport function objectsLayer() { return null; }'),
   '/engine/table/abilities.ts': stub('export function attachAbilities(table) { return globalThis.__page.attachAbilities(table); }'),
 };

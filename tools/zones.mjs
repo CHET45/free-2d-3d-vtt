@@ -37,6 +37,8 @@ export const COMMON = [
   'engine/table/round.ts',
   'engine/table/lasting-rows.ts',
   'engine/table/hp-pops.ts',
+  'engine/table/sketch.ts',
+  'engine/table/sketch.css',
   'engine/table/zone-chips.ts',
   'engine/table/zone-chips.css',
   // the object card, the player's hands and buttons, «Созидание» and the stash: each page gives its selection and picker

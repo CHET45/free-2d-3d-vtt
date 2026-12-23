@@ -1,4 +1,4 @@
-// The drawing by hand on a 2D map over the wire: who draws and erases what, and that a player gets only what lies on
+// The drawing by hand over the wire: who draws and erases what, and that a player gets only what lies on
 // the map he knows.
 
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { after, describe, test } from 'node:test';
 import type { Vec2 } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import { SKETCH } from '../shared/sketch.ts';
-import type { SketchChange, SketchView } from '../shared/sketch.ts';
+import type { SketchChange, SketchPoint, SketchView } from '../shared/sketch.ts';
 import { printTable } from '../shared/stable-json.ts';
 import { connectClient, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestTable } from './testkit.ts';
@@ -43,7 +43,7 @@ const holds = (c: Client): SketchView[] => {
   }
   return [...m.values()];
 };
-const draw = async (c: Client, points: Vec2[], color = 0): Promise<string> => {
+const draw = async (c: Client, points: SketchPoint[], color = 0): Promise<string> => {
   const r = await c.request('sketch:draw', { color, points });
   assert.equal(r.ok, true, JSON.stringify(r));
   return (r as unknown as { id: string }).id;
@@ -166,13 +166,28 @@ describe('the pencil on the table', () => {
     }
   });
 
-  test('there is no drawing on a 3D scene, and no file until there is a line', async () => {
+  test('on a 3D scene a line keeps the heights of its floors, for everybody; there is no file until there is a line', async () => {
     const { t, dir } = await open('sketch-3d', undefined);
     const gm = await joinGm(t);
-    const r = await gm.request('sketch:draw', { color: 0, points: ACROSS });
-    assert.equal(!r.ok && r.code, 'forbidden');
+    const mio = await join(t, 'Мио');
+    assert.equal(fs.existsSync(path.join(dir, 'sketches')), false);
+    const up: SketchPoint[] = [[-5, 5, 0], [-2.5, 5, 1.25], [0, 5, 3]];
+    await draw(gm, up);
+    await mio.request('sketch:erase', { ids: ['none-such'] });
+    assert.deepEqual(holds(mio).map((l) => l.parts), [[up]]);
+    gm.close();
+    mio.close();
+    await t.close();
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'sketches', 'example.json'), 'utf8')).lines[0].points, up);
+  });
+
+  test('a flat map has one floor: heights sent to it are left out', async () => {
+    const { t } = await open('sketch-flat', OPEN);
+    const gm = await joinGm(t);
+    await draw(gm, [[1, 1, 2], [3, 1, 2]]);
+    await gm.request('sketch:erase', { ids: ['none-such'] });
+    assert.deepEqual(holds(gm)[0].parts, [[[1, 1], [3, 1]]]);
     gm.close();
     await t.close();
-    assert.equal(fs.existsSync(path.join(dir, 'sketches')), false);
   });
 });

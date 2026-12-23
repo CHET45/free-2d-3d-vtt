@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from '../../shared/limits.ts';
 import type { Vec2 } from '../../shared/model.ts';
-import { BRUSH_MAX, BRUSH_MIN, brushStep, polygonClick, strokeStep, THIN_MAX, thinStroke } from './draft.ts';
+import { BRUSH_MAX, BRUSH_MIN, brushStep, polygonClick } from './draft.ts';
+import { strokeStep, THIN_MAX, thinStroke } from '../../shared/stroke.ts';
 
 const nearTo = (q: Vec2) => (a: Vec2) => Math.hypot(a[0] - q[0], a[1] - q[1]) < 0.1;
 

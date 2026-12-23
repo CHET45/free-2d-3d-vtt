@@ -24,6 +24,7 @@ const STUBS = {
   '/engine/net/player.ts': {
     '/engine/app.ts': stub('export function startApp(def, o) { globalThis.__page.extend = o.extend; }'),
     '/engine/table/tokens/attach.ts': stub('export function attachTokens(table) { globalThis.__page.table = table; return { manager: null, env: null, dispose() {} }; }'),
+    '/engine/table/sketch3d.ts': stub('export function attachSketch3d() { return () => {}; }'),
     '/engine/table/objects/attach.ts': stub('export function attachObjects() { return { setExtra() {}, dispose() {} }; }\nexport function objectsLayer() { return null; }'),
     '/engine/table/abilities.ts': nothing('attachAbilities'),
   },

@@ -12,7 +12,7 @@ and around the corner. `Q` and `E` turn it. If the map is dark, your figure is n
 
 **Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the
 right one moves, the wheel zooms. The key `Home` shows everything again. A flat map can be seen in 3D as well: the menu “⋯” →
-“3D view”, and “Flat view” there brings you back. Everybody chooses for themselves. Pencil lines show on the flat view only.
+“3D view”, and “Flat view” there brings you back. Everybody chooses for themselves.
 
 **The sheet** opens with `C` or the button at the bottom. Press a row to roll it. With `Shift` the roll has advantage, with
 `Ctrl` disadvantage. On a phone choose that first in the strip at the bottom of the sheet. Hit points: press the bar and type
@@ -44,7 +44,7 @@ stays: a `trycloudflare.com` link is new every time.
 | `L`, `J` | the log, your notes |
 | `R` | ruler |
 | `M` | mark: everyone sees where you point |
-| `P` | pencil, on a flat map |
+| `P` | pencil |
 | `H` | hide the interface and bring it back |
 | `1` to `9`, `0` | the first ten slots |
 | `Esc` | put a tool away, cancel, close |

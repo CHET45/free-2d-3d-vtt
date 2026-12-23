@@ -1441,9 +1441,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     },
     'sketch:draw': async (s, req) => {
       const a = s.data.actor;
-      if (o.map === undefined) return { ok: false, code: 'forbidden', msg: 'Рисовать можно только на плоской карте.' };
       if (a.role !== 'gm' && !w.campaign.policy.playerDraw) return { ok: false, code: 'forbidden', msg: 'Ведущий не разрешил игрокам рисовать на карте.' };
-      const r = sketch.add(a, req);
+      // a flat map has one floor
+      const r = sketch.add(a, o.map === undefined ? req : { color: req.color, points: req.points.map(([x, z]) => [x, z]) });
       if (!r.ok) return { ok: false, code: 'limit', msg: r.msg };
       tellSketch();
       return { ok: true, id: r.id };
