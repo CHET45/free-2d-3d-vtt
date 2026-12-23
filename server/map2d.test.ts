@@ -45,6 +45,17 @@ test('the check of a scene map: none without map.json, places past the edge warn
     write({ width: 30, places: [{ id: 'in', name: 'Внутри', at: [10, 10] }, { id: 'out', name: 'Снаружи', at: [10, 70] }] });
     const outside = await checkSceneMap(dir);
     assert.deepEqual(outside?.issues.map((i) => [i.path, i.level]), [['/places/1/at', 'warn']]);
+    // the size stands in the header of a PNG
+    const png = fs.readFileSync(path.join(dir, image));
+    const big = Buffer.from(png);
+    big.writeUInt32BE(8000, 16);
+    big.writeUInt32BE(8000, 20);
+    fs.writeFileSync(path.join(dir, image), big);
+    write({ width: 30 });
+    const heavy = await checkSceneMap(dir);
+    assert.deepEqual(heavy?.issues.map((i) => [i.path, i.level]), [['/image', 'warn']]);
+    assert.match(heavy?.issues[0].msg ?? '', /256 МБ/);
+    fs.writeFileSync(path.join(dir, image), png);
     write({ width: 1500 });
     const tall = await checkSceneMap(dir);
     assert.equal(tall?.issues[0]?.level, 'error');

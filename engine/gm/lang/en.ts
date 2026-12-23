@@ -3,5 +3,5 @@
 
 export const EN_GM: Readonly<Record<string, string>> = {
   'Язык стола для новых игроков': 'Table language for new players',
-  'На этом языке игрок увидит вход и кнопки, пока сам не выберет другой в меню «⋯». По-английски пока вход, подсказки и меню, остальное по-русски.': 'A player sees the entry and the buttons in this language until they choose another in the menu “⋯”. So far the entry, the hints and the menu are in English, the rest is in Russian.',
+  'На этом языке игрок увидит стол, пока сам не выберет другой в меню «⋯». Ваши панели остаются на русском.': 'New players see the table in this language until they choose another in the menu «⋯». Your own panels stay in Russian.',
 };

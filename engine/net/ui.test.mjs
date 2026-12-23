@@ -5,7 +5,7 @@ import { dom, text } from '../table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { DEFAULT_SWITCHES } from '../../shared/model.ts';
-import { askName, createNotices, createToasts, switchToasts } from './ui.ts';
+import { askName, createNotices, createToasts, showKeyNeeded, switchToasts } from './ui.ts';
 
 beforeEach(() => dom.reset());
 
@@ -85,4 +85,25 @@ test('the name dialog is modal, says what the name is for, and resolves with the
   assert.equal(submit.defaultPrevented, true);
   assert.equal(await answer, 'Аня 2');
   assert.equal(document.querySelector('.net-join'), null);
+});
+
+test('the card «Нужна личная ссылка» takes a pasted link: an app on the home screen has no address bar', () => {
+  const opened = [];
+  showKeyNeeded((key) => opened.push(key));
+  showKeyNeeded();
+  assert.equal(document.querySelectorAll('.net-key').length, 1);
+  const form = document.querySelector('.net-key form');
+  const [input, wrong] = [form.querySelector('input'), form.querySelector('.net-wrong')];
+  const send = (value) => {
+    input.value = value;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+  };
+  assert.equal(wrong.hidden, true);
+  send('https://table.test/');
+  assert.equal(wrong.hidden, false);
+  assert.match(text(wrong), /нет личного ключа/);
+  assert.deepEqual(opened, []);
+  send(`https://table.test/#key=${'k'.repeat(22)}`);
+  assert.deepEqual(opened, ['k'.repeat(22)]);
+  assert.equal(wrong.hidden, true);
 });

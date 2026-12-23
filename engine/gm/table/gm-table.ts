@@ -14,6 +14,7 @@ import { mountPartyTab } from './party-tab.ts';
 import { mountPlayersList } from './players-list.ts';
 import { mountProblems } from './problems.ts';
 import { defectsTab } from './defects-tab.ts';
+import { mountNewVersion } from './new-version.ts';
 import { mountServerLog } from './server-log.ts';
 import { mountPictures, pictureChoice } from './pictures.ts';
 import { mountShowPicture } from './show-picture.ts';
@@ -83,7 +84,9 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   const pictures = div('gm-part');
   const storage = div('gm-part');
   const log = div('gm-part');
-  settings.body.append(session, title, stats, wealth, energy, tableLang, problems, fog, settingsNet, pictures, storage, log, div('gm-version', versionLine()));
+  const [newVersion, foot] = [div('gm-part'), div('gm-version')];
+  settings.body.append(newVersion, session, title, stats, wealth, energy, tableLang, problems, fog, settingsNet, pictures, storage, log, foot);
+  mountNewVersion(newVersion, foot, versionLine());
   mountCampaignSession(session, table);
   mountCampaignTitle(title, table);
   mountStatLabels(stats, table);

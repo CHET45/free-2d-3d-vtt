@@ -27,7 +27,7 @@ export const SCENES_BODY_BYTES = 256_000;
 const ASIDE = '_new-';
 const ASIDE_MS = 3_600_000;
 /** The scenes that come with the table: an update of the project replaces them, so the GM works on copies. */
-export const KIT: ReadonlySet<string> = new Set(['example', 'example-2d']);
+export const KIT: ReadonlySet<string> = new Set(['example', 'example-2d', 'example-crypt']);
 /** What a scene keeps in the campaign beside its folder: figurines, things, the fog drawn by hand, the open doors and what the characters saw, the drawing. */
 const OF_SCENE = ['tables', 'objects', 'masks', 'walls', 'sketches'];
 /** What a new scene starts with: 20 cells of 5 feet across. */

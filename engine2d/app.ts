@@ -96,6 +96,8 @@ export interface App2d extends TableHost {
   focusPlace(p: MapPlace | null): void;
   /** Labels of the places this says hide (the fog over them, on a player's screen); null shows them all. */
   veilPlaces(fn: ((at: readonly [number, number]) => boolean) | null): void;
+  /** The discs of the figurines, metres: a place's label steps aside for one that stands on it, or it would take its clicks. */
+  coverPlaces(discs: ReadonlyArray<{ x: number; z: number; r: number }>): void;
   loading: { waitForPlayer(on: boolean): void };
   device: { coarse: boolean; reducedMotion: boolean };
   /** World-anchored text below fog; presentation above fog. The shell is outside both. */
@@ -464,13 +466,26 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     ui.setPlace(p ? uiPlace(p) : null);
     if (p && move && !locked) look(p.at[0], p.at[1]);
   }
+  /** Half the width and the height of a place's label, CSS pixels: its text and its font never change. */
+  const labelHalf = new Map<string, number>();
+  const LABEL_HALF_H = 11;
+  let discs: ReadonlyArray<{ x: number; z: number; r: number }> = [];
+  const covered = (id: string, l: HTMLElement, x: number, y: number): boolean => {
+    if (discs.length === 0) return false;
+    let half = labelHalf.get(id) ?? 0;
+    if (half === 0) labelHalf.set(id, half = l.offsetWidth / 2);
+    return discs.some((d) => {
+      const [dx, dy] = toScreen(view, screen, d.x, d.z);
+      return Math.hypot(Math.max(0, Math.abs(dx - x) - half), Math.max(0, Math.abs(dy - y) - LABEL_HALF_H)) < d.r * view.scale;
+    });
+  };
   function placeLabels(): void {
     for (const p of map.places) {
       const l = ui.labels.get(p.id);
       if (!l) continue;
       const [x, y] = toScreen(view, screen, p.at[0], p.at[1]);
       const off = x < -40 || y < -20 || x > screen.w + 40 || y > screen.h + 40;
-      l.classList.toggle('hidden', !state.labels || editing || off || placeVeiled?.(p.at) === true);
+      l.classList.toggle('hidden', !state.labels || editing || off || placeVeiled?.(p.at) === true || covered(p.id, l, x, y));
       if (!off) l.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
@@ -691,6 +706,11 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       placeVeiled = fn;
       placeLabels();
       ui.hidePlaces(fn === null ? null : (id) => fn(placesById.get(id)?.at ?? [0, 0]));
+    },
+    coverPlaces(list) {
+      if (map.places.length === 0 || (discs.length === 0 && list.length === 0)) return;
+      discs = list;
+      placeLabels();
     },
     loading: { waitForPlayer: (on) => loading.pause(on) },
     device: { coarse, reducedMotion },

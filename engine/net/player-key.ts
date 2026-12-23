@@ -43,6 +43,18 @@ export function takeKey(href: string, store: KeyStore): { key: string | null; ad
   return { key: given, address };
 }
 
+/** The key in what a player pasted: the whole link, or the key alone; null when there is none. */
+export function keyInText(text: string): string | null {
+  const found = /[#?&]key=([^&#\s]+)/.exec(text)?.[1] ?? text.trim();
+  return isPlayerKey(found) ? found : null;
+}
+
+/** The page starts anew with this key, as if its link had been opened. */
+export function useKey(key: string): void {
+  location.hash = `key=${key}`;
+  location.reload();
+}
+
 /** The personal key of this page: the link's, taken off the address bar and kept, else one kept from an earlier link. */
 export function pageKey(): string | null {
   if (held !== undefined) return held;

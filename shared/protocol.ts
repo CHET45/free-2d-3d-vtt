@@ -929,6 +929,8 @@ export interface DoorView {
   open: boolean;
   /** The GM alone opens it. */
   gm?: true;
+  /** No player is told of it while it is closed. For the GM alone. */
+  secret?: true;
 }
 
 /**

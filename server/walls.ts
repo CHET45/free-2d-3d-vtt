@@ -363,8 +363,8 @@ export async function openWalls(o: {
       }
       const doors: DoorView[] = [];
       for (const d of walls) {
-        if (d.door === undefined || (a.role !== 'gm' && (underFog(d) || !v.eyes.some((e) => seesDoor(e, d))))) continue;
-        doors.push({ id: d.door, a: d.a, b: d.b, open: open.has(d.door), ...(d.gm ? { gm: true } : {}) });
+        if (d.door === undefined || (a.role !== 'gm' && ((d.secret && !open.has(d.door)) || underFog(d) || !v.eyes.some((e) => seesDoor(e, d))))) continue;
+        doors.push({ id: d.door, a: d.a, b: d.b, open: open.has(d.door), ...(d.gm ? { gm: true } : {}), ...(d.secret && a.role === 'gm' ? { secret: true } : {}) });
       }
       v.bits = bits;
       v.view = { areas: v.eyes.map((e) => e.area), seen: { ...grid, bits: encode(bits) }, doors, ...(a.role === 'player' && v.eyes.length === 0 && rules.entry ? { enter: true as const } : {}) };

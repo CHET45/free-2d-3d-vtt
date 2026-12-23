@@ -402,6 +402,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   const placePlates = (f: DrawFrame): void => {
     const sel = store.selection();
     const items = [];
+    const discs = [];
     for (const e of entries.values()) {
       const pose = poses.get(e.d.id);
       // a plate goes with the disc in hand, not over the place it left
@@ -416,9 +417,11 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       // plate wider than its disc would cover the neighbours
       const mode = table.role === 'gm' && !(distance === 30 && !e.d.pc) ? 'all' : 'auto';
       const level = plateLevel({ shown: true, active, pc: e.d.pc, own: e.d.own, distance, mode, labels: ctx.state.labels !== false });
+      if (!hide) discs.push({ x: ex, z: ez, r: e.r });
       items.push({ id: e.d.id, x: sx, y: sy - rp - 4, distance: (f.screen.h - sy) / 40, level: hide ? 'off' as const : level });
     }
     plates.placeScreen(items, f.screen.w, f.screen.h);
+    ctx.coverPlaces(discs);
   };
 
   const offDraw = ctx.addDraw('tokens', (g, f) => {

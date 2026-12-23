@@ -102,6 +102,16 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-swatch[aria-checked='true'] { border-color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
 .gm-swatch:disabled { opacity: 0.45; cursor: default; }
 
+/* «Готовые противники» */
+.gm-kit { display: flex; flex-direction: column; gap: 6px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
+.gm-kit-open { align-self: flex-start; font-weight: 600; }
+.gm-kit .gm-quick-row { align-items: center; justify-content: space-between; }
+.gm-kit .gm-count b { min-width: 22px; text-align: center; }
+.gm-kit-row { display: flex; align-items: center; gap: 8px; padding: 2px 4px; }
+.gm-kit-row img { flex: none; border-radius: 50%; }
+.gm-kit-name { flex: 1; min-width: 0; font-size: 12.5px; }
+.gm-kit-name small { display: block; font-size: 11px; color: var(--muted); }
+
 /* ── «Фигурки»: the list ── */
 .gm-group { display: flex; flex-direction: column; gap: 3px; }
 .gm-group-title { margin: 4px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }

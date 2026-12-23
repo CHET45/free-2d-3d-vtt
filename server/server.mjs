@@ -419,10 +419,18 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { PORTABLE_LIMITS } = await import(pathToFileURL(join(ROOT, 'shared', 'portable-assets.ts')).href);
   const { openPictures } = await import(pathToFileURL(join(HERE, 'pictures.ts')).href);
   const { openStorage } = await import(pathToFileURL(join(HERE, 'storage.ts')).href);
+  const { iconFile, manifest, MANIFEST_PATH } = await import(pathToFileURL(join(HERE, 'home-screen.ts')).href);
+  const { openNewVersion } = await import(pathToFileURL(join(HERE, 'new-version.ts')).href);
+  const { SOURCE_URL } = await import(pathToFileURL(join(ROOT, 'shared', 'source.ts')).href);
   const { UPLOAD_CAPS } = await import(pathToFileURL(join(HERE, 'assets.ts')).href);
   const { distDir, findScene, listScenes, pageDir, sceneClash, sceneKind } = await import(pathToFileURL(join(ROOT, 'tools', 'config.mjs')).href);
   const { sceneBuildId, servedBuild, withBuildMeta } = await import(pathToFileURL(join(ROOT, 'tools', 'build-id.mjs')).href);
 
+  const newVersion = openNewVersion({
+    current: JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version ?? '',
+    source: SOURCE_URL,
+    how: existsSync('/.dockerenv') ? 'docker' : existsSync(join(ROOT, '.git')) ? 'git' : 'zip',
+  });
   const log = openLog();
   if (notice) log.keep(notice);
   // the GM's scenes, and behind them the project's when his lie apart (`--data`)
@@ -707,6 +715,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if (req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
       return sendJson(res, 200, { lines: log.lines() });
     }
+    // «Вышла новая версия» of «Настройки»
+    if (path === '/gm/api/version') {
+      if (req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+      return void newVersion().then((v) => sendJson(res, 200, v));
+    }
     // the recorded sessions, read only, for the GM's replay page
     if (path === '/gm/api/chronicle' || path.startsWith('/gm/api/chronicle/')) {
       if (req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
@@ -719,6 +732,12 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     }
     if (table?.http(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);
+    if (path === MANIFEST_PATH) {
+      res.writeHead(200, { 'Content-Type': TYPES['.webmanifest'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      return void res.end(manifest(table?.lang() ?? 'ru'));
+    }
+    const icon = iconFile(ROOT, path);
+    if (icon) return void sendPicture(res, icon, 'public, max-age=86400');
 
     if (path === '/gm' || path.startsWith('/gm/')) {
       // The key in the link becomes a cookie, then the address bar is cleaned

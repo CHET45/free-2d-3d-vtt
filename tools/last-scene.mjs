@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 const FIRST = 'example-2d';
 
 /** The scenes that come with the table. */
-const KIT = ['example', 'example-2d'];
+const KIT = ['example', 'example-2d', 'example-crypt'];
 
 /** The scene a fresh copy starts with, unasked: nothing was played yet and there are only the examples; else null. */
 export function fresh(file, scenes) {

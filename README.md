@@ -47,7 +47,7 @@ master's buttons are still in Russian; the page says what each means, and there 
 - **A character workshop.** A page without a server where a player prepares a sheet and tries abilities on.
 - **A replay** of a recorded evening, seen through the eyes of any player.
 
-![A flat map as a player sees it: a part of the hall through the open door](docs/images/scene-2d.jpg)
+![A flat map as a player sees it: the crypt opens room by room, and behind a secret door lies the hoard](docs/images/crypt-walk.webp)
 
 ## What to know before you start
 

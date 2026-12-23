@@ -81,10 +81,12 @@ body.marking #app canvas { cursor: crosshair !important; }
 }
 .net-join-card h2 { margin: 0; font-size: 18px; }
 .net-join-card p { margin: 0; font-size: 13px; color: var(--muted); }
+.panel.net-join-card .net-wrong { color: var(--danger, #ff9b8a); }
 .net-join-card input {
   padding: 9px 11px;
   font: inherit;
-  font-size: 15px;
+  /* an iPhone zooms the page to a field with smaller letters */
+  font-size: 16px;
   color: var(--text);
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid var(--line);

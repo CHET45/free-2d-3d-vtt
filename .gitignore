@@ -32,3 +32,4 @@ scenes/*/
 !scenes/_template/
 !scenes/example/
 !scenes/example-2d/
+!scenes/example-crypt/

@@ -150,6 +150,26 @@ test('a room by two corners, taken back and drawn again; a low wall, the entry a
   assert.deepEqual(body.entry, [6.75, 5.25]);
 });
 
+test('a door made secret is the GM\'s own', () => {
+  const p = page();
+  click(p.button('Комната'));
+  [[30, 30], [120, 90]].forEach(([x, y]) => p.mode().click(p.ptr(x, y)));
+  click(p.button('Комната'));
+  assert.equal(p.layers.find((l) => l !== p.layer()).click(p.ptr(120, 60)), true);
+  click(p.button('Сделать дверью'));
+  const box = (label) => [...p.host.querySelectorAll('.gm-check')].find((l) => text(l).startsWith(label)).querySelector('input');
+  const turn = (label, on) => {
+    const b = box(label);
+    b.checked = on;
+    b.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  };
+  const door = () => p.posts.at(-1).walls.find((w) => w.door);
+  turn('Потайная', true);
+  assert.equal(box('Открывает только').checked, true);
+  click(p.button('Сохранить'));
+  assert.deepEqual([door().gm, door().secret], [true, true]);
+});
+
 test('walls out of a map file take the place of the old ones and can be taken back; a file of another shape is refused', async () => {
   const p = page();
   const load = async (over) => {

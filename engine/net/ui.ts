@@ -1,6 +1,7 @@
 import type { Settings } from '../../shared/model.ts';
 import { el } from '../ui.ts';
 import { t } from '../../shared/i18n.ts';
+import { keyInText, useKey } from './player-key.ts';
 
 export { el };
 
@@ -54,18 +55,38 @@ export function switchToasts(before: Settings, after: Settings, _name: string): 
 
 /**
  * The table admits players by their personal links and this page has no key it knows (none, an old one, a mistyped
- * one): a card that says so, over the scene, until the page reloads. Shown once however often it is asked for.
+ * one): a card that says so, over the scene, until the page reloads. Shown once however often it is asked for. The link
+ * can be pasted into it: a table opened from the home screen of a phone has no address bar, and on an iPhone it does not
+ * see what the browser remembers.
  */
-export function showKeyNeeded(): void {
+export function showKeyNeeded(open: (key: string) => void = useKey): void {
   if (document.querySelector('.net-key[data-modal]')) return;
   const back = el('div', 'net-join net-key');
   back.setAttribute('data-modal', '');
   back.setAttribute('role', 'alertdialog');
-  const card = el('div', 'panel net-join-card');
+  const card = el('form', 'panel net-join-card');
+  const input = el('input');
+  input.placeholder = t('Вставьте свою ссылку');
+  input.setAttribute('aria-label', t('Ваша личная ссылка'));
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('autocapitalize', 'off');
+  const wrong = el('p', 'net-wrong', '');
+  wrong.setAttribute('role', 'alert');
+  wrong.hidden = true;
+  const go = el('button', 'btn primary', t('Войти'));
+  go.type = 'submit';
   card.append(
     el('h2', '', t('Нужна личная ссылка от ведущего')),
     el('p', 'muted', t('За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.')),
+    input, wrong, go,
   );
+  card.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const key = keyInText(input.value);
+    wrong.textContent = key === null ? t('В этом тексте нет личного ключа. Скопируйте ссылку целиком, вместе с тем, что стоит после «#».') : '';
+    wrong.hidden = key !== null;
+    if (key !== null) open(key);
+  });
   back.appendChild(card);
   document.body.appendChild(back);
 }

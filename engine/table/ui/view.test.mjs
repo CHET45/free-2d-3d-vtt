@@ -4,7 +4,7 @@ import { dom, text } from './fake-html.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { html } from 'lit-html';
-import { mountView } from './view.ts';
+import { mountView, touchesChar } from './view.ts';
 
 test('a panel whose text was taken out of it is drawn anew and goes on following the table', (t) => {
   dom.reset();
@@ -33,4 +33,27 @@ test('a panel whose text was taken out of it is drawn anew and goes on following
   assert.equal(said.mock.callCount(), 1);
   view.dispose();
   assert.equal(text(host), '');
+});
+
+test('a panel of one character is not drawn for an edit of another, and is for what came whole or is gone', () => {
+  dom.reset();
+  let drawn = 0;
+  globalThis.requestAnimationFrame = (fn) => fn();
+  let changed = () => {};
+  const tokens = { 't-rin': { char: 'rin' }, 't-wolf': { char: 'wolf' } };
+  const store = { token: (id) => tokens[id], on: (_topics, fn) => { changed = fn; return () => {}; } };
+  const view = mountView(document.createElement('div'), store, ['chars', 'tokens', 'turn'], () => (drawn++, html`<p></p>`), undefined, touchesChar(store, (id) => id === 'rin'));
+  const draws = (change) => {
+    const was = drawn;
+    changed(change);
+    return drawn > was;
+  };
+  assert.equal(draws({ topic: 'chars', ids: ['wolf'] }), false);
+  assert.equal(draws({ topic: 'tokens', ids: ['t-wolf'] }), false);
+  assert.equal(draws({ topic: 'chars', ids: ['wolf', 'rin'] }), true);
+  assert.equal(draws({ topic: 'tokens', ids: ['t-rin'] }), true);
+  assert.equal(draws({ topic: 'tokens', ids: ['t-gone'] }), true);
+  assert.equal(draws({ topic: 'chars' }), true);
+  assert.equal(draws({ topic: 'turn' }), true);
+  view.dispose();
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAP_WALLS } from '../../shared/map2d.ts';
 import type { MapWall } from '../../shared/map2d.ts';
-import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
+import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, secretDoor, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
 
 const grid = { step: 1.5, offset: [0, 0] as [number, number], show: true, snap: true };
 const at = (walls: MapWall[], x: number, z: number, free = false) => wallEnd(walls, [], [x, z], { grid, w: 30, h: 15, reach: 0.4, free });
@@ -49,6 +49,10 @@ test('a wall made a door and back, a door kept by the GM, one taken off', () => 
   assert.deepEqual(keptDoor(door, 0, true)[0], { ...door[0], gm: true });
   assert.deepEqual(keptDoor(keptDoor(door, 0, true), 0, false), door);
   assert.deepEqual(asDoor(keptDoor(door, 0, true), 0, false), LONG);
+  const secret = secretDoor(door, 0, true);
+  assert.deepEqual(secret[0], { ...door[0], gm: true, secret: true }, 'only the GM opens a secret one');
+  assert.deepEqual(secretDoor(secret, 0, false), keptDoor(door, 0, true));
+  assert.deepEqual(keptDoor(secret, 0, false), door, 'a door everybody opens is no secret');
   assert.deepEqual(dropWall(LONG, 0), []);
 });
 

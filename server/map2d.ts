@@ -15,6 +15,9 @@ export const MAP_BYTES = 128_000;
 const MAP_PICTURE_BYTES = 64_000_000;
 const MAP_SIDE = 65_535;
 
+/** A map of more points than this is heavy for a phone: the page unpacks the picture whole, 4 bytes a point. */
+const HEAVY_POINTS = 4096 * 4096;
+
 export const MAP_FILE = 'map.json';
 
 export interface SceneMap {
@@ -57,11 +60,15 @@ export async function readSceneMap(sceneDir: string): Promise<SceneMapRead> {
 
 /**
  * The check of `campaign.mjs check` for the map of a 2D scene: map.json and its picture as the server reads them, and
- * the places past the edge of the map. Null for a folder without map.json.
+ * the places past the edge of the map and a picture too large for a phone. Null for a folder without map.json.
  */
 export async function checkSceneMap(sceneDir: string): Promise<{ file: string; issues: Issue[] } | null> {
   const file = path.join(sceneDir, MAP_FILE);
   const r = await readSceneMap(sceneDir);
   if (!r.ok) return r.missing ? null : { file, issues: r.issues };
-  return { file, issues: placesOutside(r.value.map, r.value.height) };
+  const { map, height, picture: { w, h } } = r.value;
+  const heavy: Issue[] = w * h > HEAVY_POINTS
+    ? [{ path: '/image', code: 'size', level: 'warn', msg: `картинка карты ${w} × ${h} займёт в браузере около ${Math.round((w * h * 4) / 1e6)} МБ, на телефоне вкладка может закрыться; уменьшите её до 4096 точек по большей стороне` }]
+    : [];
+  return { file, issues: [...heavy, ...placesOutside(map, height)] };
 }

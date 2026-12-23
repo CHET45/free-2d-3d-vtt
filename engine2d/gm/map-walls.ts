@@ -9,7 +9,7 @@ import { openVtt, VTT_FILES, vttSummary } from '../../engine/gm/uvtt.ts';
 import { MAP_WALLS, type MapWall } from '../../shared/map2d.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { draftHeight, otherShape, setOffset, setWalls, setWidth, type MapDraft } from './map-draft.ts';
-import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, ontoWall, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
+import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, ontoWall, secretDoor, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
 
 export type WallTool = 'wall' | 'room' | 'door' | 'entry';
 
@@ -328,7 +328,9 @@ export function createWallEditor(o: {
         ${w === null || chosen === null ? nothing : html`<div class="gm-item" role="group" aria-label=${w.door ? 'Выбранная дверь' : 'Выбранная стена'}>
           <b>${w.door ? 'Дверь' : 'Стена'}, ${String(Math.round(Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) * 10) / 10).replace('.', ',')} м</b>
           ${w.door ? html`<label class="gm-check"><input type="checkbox" .checked=${w.gm === true} ?disabled=${o.busy()}
-            @change=${(e: Event) => put(keptDoor(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>Открывает только ведущий</label>` : nothing}
+            @change=${(e: Event) => put(keptDoor(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>Открывает только ведущий</label>
+          <label class="gm-check"><input type="checkbox" .checked=${w.secret === true} ?disabled=${o.busy()}
+            @change=${(e: Event) => put(secretDoor(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>Потайная: пока закрыта, игроки видят стену</label>` : nothing}
           ${w.door ? nothing : html`<label class="gm-check"><input type="checkbox" .checked=${w.low === true} ?disabled=${o.busy()}
             @change=${(e: Event) => put(asLow(list, chosen!, (e.target as HTMLInputElement).checked), chosen)}>Низкая: не пускает, но не закрывает вид</label>`}
           <div class="gm-scenes-line">

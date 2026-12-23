@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { KEY_STORE, takeKey } from './player-key.ts';
+import { keyInText, KEY_STORE, takeKey } from './player-key.ts';
 
 const KEY = 'AAAAAAAAAAAAAAAAAAAAAA';
 const OTHER = 'b_b-bbbbbbbbbbbbbbbbbb';
@@ -42,4 +42,11 @@ test('a malformed key is taken off the address and never kept; storage that refu
   const refusing = { get() { throw new Error('denied'); }, set() { throw new Error('denied'); } };
   assert.deepEqual(takeKey(`https://x/?key=${KEY}`, refusing), { key: KEY, address: '/' });
   assert.deepEqual(takeKey('https://x/', refusing), { key: null, address: null });
+});
+
+test('a pasted link gives its key, old and new form, with words around it; anything else gives none', () => {
+  for (const text of [KEY, ` ${KEY}\n`, `https://table.test/#key=${KEY}`, `https://table.test/?key=${KEY}&debug`, `Твоя ссылка: http://192.168.1.5:3000/#key=${KEY} не потеряй`]) {
+    assert.equal(keyInText(text), KEY, text);
+  }
+  for (const text of ['', 'https://table.test/', `${KEY}x`, 'https://table.test/#key=short', 'Аня']) assert.equal(keyInText(text), null, text);
 });

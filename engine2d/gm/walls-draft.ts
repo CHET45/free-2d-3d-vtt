@@ -144,8 +144,12 @@ export function cutDoor(walls: readonly MapWall[], index: number, from: Spot, to
 export function asDoor(walls: readonly MapWall[], index: number, door: boolean): MapWall[] {
   return walls.map((w, i) => (i !== index ? w : door ? { a: w.a, b: w.b, door: w.door ?? newDoor(walls) } : { a: w.a, b: w.b }));
 }
+/** The door at `index` as one the GM alone opens, or everybody's again: then it is no secret either. */
 export const keptDoor = (walls: readonly MapWall[], index: number, gm: boolean): MapWall[] =>
-  walls.map(({ gm: _, ...w }, i) => (i !== index ? walls[i] : { ...w, ...(gm ? { gm: true as const } : {}) }));
+  walls.map(({ gm: _, secret: _s, ...w }, i) => (i !== index ? walls[i] : { ...w, ...(gm ? { gm: true as const } : {}) }));
+/** The door at `index` as a secret one, which only the GM opens, or as a door of his in plain sight. */
+export const secretDoor = (walls: readonly MapWall[], index: number, secret: boolean): MapWall[] =>
+  walls.map(({ secret: _, ...w }, i) => (i !== index ? walls[i] : { ...w, ...(secret ? { gm: true as const, secret: true as const } : {}) }));
 /** The wall at `index` as a low one, or as high as the others again. */
 export const asLow = (walls: readonly MapWall[], index: number, low: boolean): MapWall[] =>
   walls.map(({ low: _, ...w }, i) => (i !== index ? walls[i] : { ...w, ...(low ? { low: true as const } : {}) }));

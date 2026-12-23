@@ -36,6 +36,8 @@ export interface MapWall {
   door?: string;
   /** A door the GM alone opens and closes. */
   gm?: true;
+  /** A secret door, always the GM's: while it is closed no player is told of it, there is a wall (server/walls.ts). */
+  secret?: true;
   /** A low wall, a fence or a counter: it stops a figurine, not the sight. Never a door. */
   low?: true;
 }
@@ -164,9 +166,10 @@ export function readMap2d(raw: unknown): MapRead {
     ws.forEach((it, i) => {
       const at = `/walls/${i}`;
       if (!isObj(it) || !end(it.a) || !end(it.b)) return bad(at, `стена — объект: a и b — [x, z] в метрах от левого верхнего угла, каждое от 0 до ${LIMITS.world}`);
-      const { a, b, door, gm, low } = it;
+      const { a, b, door, gm, secret, low } = it;
       if (Math.hypot(a[0] - b[0], a[1] - b[1]) < WALL_MIN) return bad(at, `стена не короче ${WALL_MIN} м`);
       if (gm !== undefined && typeof gm !== 'boolean') return bad(`${at}/gm`, 'gm — true или false: дверь открывает только ведущий');
+      if (secret !== undefined && typeof secret !== 'boolean') return bad(`${at}/secret`, 'secret — true или false: пока дверь закрыта, игроки видят стену');
       if (low !== undefined && typeof low !== 'boolean') return bad(`${at}/low`, 'low — true или false: низкая стена, поверх неё видно');
       if (low === true && door !== undefined) return bad(`${at}/low`, 'дверь низкой не бывает');
       if (door !== undefined) {
@@ -174,7 +177,7 @@ export function readMap2d(raw: unknown): MapRead {
         if (doors.has(door)) return bad(`${at}/door`, `дверь ${door} уже есть`);
         doors.add(door);
       }
-      walls.push({ a: [a[0], a[1]], b: [b[0], b[1]], ...(door !== undefined ? { door } : {}), ...(door !== undefined && gm === true ? { gm: true } : {}), ...(low === true ? { low: true } : {}) });
+      walls.push({ a: [a[0], a[1]], b: [b[0], b[1]], ...(door !== undefined ? { door } : {}), ...(door !== undefined && (gm === true || secret === true) ? { gm: true } : {}), ...(door !== undefined && secret === true ? { secret: true } : {}), ...(low === true ? { low: true } : {}) });
     });
   }
   const { pass, entry } = raw;

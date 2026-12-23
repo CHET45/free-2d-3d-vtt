@@ -69,6 +69,33 @@ describe('walls on the table', () => {
     assert.equal(fs.existsSync(path.join(dir, 'walls')), false);
   });
 
+  test('a secret door is a wall for the players until the GM opens it', async () => {
+    const { t } = await open('walls-secret', { ...MAP, walls: WALLS.map((w) => (w.door === 'mid' ? { ...w, gm: true, secret: true } : w)) });
+    try {
+      const gm = await joinGm(t);
+      const mio = await join(t, 'Мио');
+      assert.deepEqual(gm.snapshot.walls?.doors.map((d) => [d.id, d.secret ?? false]), [['mid', true], ['cell', false]]);
+      assert.deepEqual(mio.snapshot.walls!.doors.map((d) => d.id), ['cell']);
+      assert.equal(JSON.stringify(mio.snapshot.walls).includes('secret'), false);
+      const ask = { id: 'mid', open: true };
+      const [secret, none] = [await mio.request('door:set', ask), await mio.request('door:set', { ...ask, id: 'nowhere' })];
+      assert.deepEqual(secret, none, 'the answer does not tell it from a door that is not there');
+
+      const seen = mio.next('walls');
+      await gm.request('door:set', ask);
+      const after = (await seen)[0] as WallsView;
+      assert.deepEqual(after.doors.find((d) => d.id === 'mid'), { id: 'mid', a: [10, 4], b: [10, 6], open: true, gm: true });
+      assert.ok(saw(after, 16, 5));
+      const shut = mio.next('walls');
+      await gm.request('door:set', { ...ask, open: false });
+      assert.deepEqual(((await shut)[0] as WallsView).doors.map((d) => d.id), ['cell'], 'closed again, it is a wall again');
+      mio.close();
+      gm.close();
+    } finally {
+      await t.close();
+    }
+  });
+
   test('each player gets the side of his character; an opened door shows the other one, a closed one hides it again', async () => {
     const { t, dir } = await open('walls-door', MAP);
     try {

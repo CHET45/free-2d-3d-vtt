@@ -1,6 +1,7 @@
 import { nothing, render, type TemplateResult } from 'lit-html';
-import type { Topic } from '../state/mirror.ts';
+import type { Change, Topic } from '../state/mirror.ts';
 import type { TableStore } from '../state/store.ts';
+import type { Id } from '../../../shared/model.ts';
 
 export type Tpl = TemplateResult | typeof nothing;
 export interface View { readonly host: HTMLElement; refresh(): void; dispose(): void }
@@ -21,11 +22,21 @@ function draw(tpl: Tpl, host: HTMLElement): void {
   }
 }
 
+/** A change of characters or figurines that touches a character `is` says; whatever is gone or came whole does. */
+export const touchesChar = (store: TableStore, is: (id: Id) => boolean) => (c: Change): boolean => {
+  if (c.ids === undefined || (c.topic !== 'chars' && c.topic !== 'tokens')) return true;
+  return c.ids.some((id) => {
+    const char = c.topic === 'chars' ? id : store.token(id)?.char;
+    return char === undefined || is(char);
+  });
+};
+
 /**
  * Renders `template()` into `host` now, then at most once per animation frame after one of `topics` changed
  * or `refresh()` was called. While `when()` is false nothing is rendered (a hidden GM tab); call `refresh()` when it turns true.
+ * `touches(change)`: whether a change of a topic says anything to this panel; an edit of somebody else's character does not.
  */
-export function mountView(host: HTMLElement, store: TableStore, topics: Topic[], template: () => Tpl, when: () => boolean = () => true): View {
+export function mountView(host: HTMLElement, store: TableStore, topics: Topic[], template: () => Tpl, when: () => boolean = () => true, touches: (c: Change) => boolean = () => true): View {
   let queued = false;
   let dead = false;
   const paint = () => {
@@ -37,7 +48,9 @@ export function mountView(host: HTMLElement, store: TableStore, topics: Topic[],
     queued = true;
     requestAnimationFrame(paint);
   };
-  const off = store.on(topics, refresh);
+  const off = store.on(topics, (c) => {
+    if (touches(c)) refresh();
+  });
   paint();
   return { host, refresh, dispose: () => { dead = true; off(); render(nothing, host); } };
 }

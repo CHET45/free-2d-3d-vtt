@@ -1,4 +1,5 @@
-// The GM's «Фигурки» section: a quick NPC on top (name, HP, colour, count, then one click on the scene), every
+// The GM's «Фигурки» section: a quick NPC on top (name, HP, colour, count, then one click on the scene), the ready
+// opponents under it (kit.ts), every
 // figurine of the scene below, grouped, with HP, visibility, the camera, the sheet and removal at hand, and under them
 // «Поставить из персонажей», the characters' list that was the section «Персонажи» (library-tab.ts).
 
@@ -20,6 +21,7 @@ import { avatar } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
+import { kitBlock } from './kit.ts';
 import { mountLibraryTab } from './library-tab.ts';
 import { groupTitle, placeHidden, setPlaceHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
@@ -330,14 +332,15 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
     const g = tokenGroups(store);
     const selected = store.selection();
     const empty = g.players.length + g.others.length === 0;
-    return html`${quick(off)}
+    return html`${quick(off)}${kit(off)}
       ${empty
-        ? html`<p class="gm-empty">На сцене пока нет фигурок. Создайте быстрого NPC, поставьте кого-то из персонажей ниже или подождите игроков.</p>`
+        ? html`<p class="gm-empty">На сцене пока нет фигурок. Создайте быстрого NPC, возьмите готового противника, поставьте кого-то из персонажей ниже или подождите игроков.</p>`
         : html`${group(`Игроки · ${g.players.length}`, g.players, off, selected)}
           ${group(`Остальные · ${g.others.length}`, g.others, off, selected)}
           ${g.hidden ? html`<button class="btn gm-show-all" type="button" ?disabled=${off} @click=${showAll}>Показать всех скрытых</button>` : nothing}`}`;
   };
 
+  const kit = kitBlock(table, () => hidden, () => view.refresh());
   const view = mountView(tab.body, store, ['tokens', 'chars', 'settings', 'selection', 'phase'], template, () => visible);
 
   const badge = (): void => {

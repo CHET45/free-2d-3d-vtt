@@ -23,6 +23,7 @@ what their labels mean, by where they stand.
 | «Партия» | Party: hit points and Defense of everyone |
 | «Фигурки» | Figures on the scene |
 | «Быстрый NPC» | Quick NPC: name, hit points, how many |
+| «Готовые противники» | Ready opponents: a bandit, a wolf, a skeleton and more, with a sheet and attacks |
 | «Скрытно» | Hidden from players |
 | «Поставить» | Place |
 | «Поставить из персонажей» | Place from the characters of the campaign |
@@ -64,6 +65,7 @@ what their labels mean, by where they stand.
 | «Рисовать стены» | Draw walls |
 | «Поставить дверь» | Put a door |
 | «Открывает только ведущий» | Only the game master opens it |
+| «Потайная: пока закрыта, игроки видят стену» | Secret: while it is closed, the players see a wall |
 | «Низкая» | Low: seen over, not walked through |
 | «Загрузить стены из файла…» | Load walls from a file |
 | «Точка входа» | Entry point: where players' figures appear |
@@ -101,3 +103,4 @@ what their labels mean, by where they stand.
 | «Скачать кампанию» | Download the campaign |
 | «Место на диске» | Disk space |
 | «Журнал сервера» | Server log |
+| «Сообщать о новых версиях» | Tell of new versions: the server asks GitHub for the latest number, nothing of your table is sent |

@@ -27,6 +27,16 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   table's own.
 - A clock set back no longer stops the backups from rotating, a slow change of scene no longer cuts the recording of a
   session, and the list of recordings no longer holds the table while it is read.
+- Ready opponents in «Фигурки»: a bandit, an archer, a guard, a cultist, a wolf, a giant rat, a giant spider, a skeleton, a
+  ghoul and an ogre, each with a portrait, hit points, Defense and attacks.
+- A second flat scene, «Склеп у старой дороги» (`example-crypt`): walls, doors, pillars and a hidden room. In a campaign
+  that keeps its own list of scenes it waits in «Сцены» → «Настроить список».
+- Secret doors on a flat map: while one is closed, the players' pages are not told of it and show a wall. A wide door opens
+  with two leaves.
+- The label of a place steps aside for a figurine that stands on it and no longer takes its clicks.
+- A line on top of «Настройки» when a newer version is out. The server asks GitHub for its number every few hours and
+  sends nothing of the table; the switch «Сообщать о новых версиях» at the foot of the section turns it off.
+- `campaign.mjs check` warns of a map too large for a phone.
 - Without a terminal the start asks no question and takes the scene played last.
 
 ## 0.1.0
@@ -44,6 +54,7 @@ The first public version.
   master says so.
 - A phone: the camera finds the own figurine, the screen stays lit, a held finger opens a figurine's menu, the next d20
   can be thrown with advantage or disadvantage.
+- The table on a phone's home screen, without the address bar; a player without the link in the browser can paste it.
 - Pages in English for a game master's first steps ([docs/en/](docs/en/quick-start.md)).
 - The players' screen in English, all of it: the entry, the sheet, notes, the log, tools, settings and refusals (`?lang=en`,
   or the menu «⋯»); the game master chooses the language new players meet. The game master's own panels are Russian still.

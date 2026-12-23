@@ -1388,7 +1388,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     'door:set': async (s, req) => {
       const a = s.data.actor;
       const d = walls.door(req.id);
-      // a door behind a wall or in another room does not exist for a player
+      // a door behind a wall, in another room or a secret one does not exist for a player
       if (d === null || (a.role !== 'gm' && walls.view(a)?.doors.some((x) => x.id === req.id) !== true)) return { ok: false, code: 'not-found', msg: 'Этой двери больше нет.' };
       if (a.role !== 'gm' && d.gm) return { ok: false, code: 'forbidden', msg: 'Эту дверь открывает ведущий.' };
       if (a.role !== 'gm' && !walls.byDoor(a, req.id)) return { ok: false, code: 'range', msg: 'Подойдите к двери ближе.' };

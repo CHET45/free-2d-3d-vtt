@@ -8,7 +8,8 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import { partyList, type PartyEntry } from '../state/select.ts';
 import type { Table } from '../table.ts';
 import { avatar, enterBlock, hpBar } from './parts.ts';
-import { mountView, type Tpl, type View } from './view.ts';
+import type { Id } from '../../../shared/model.ts';
+import { mountView, touchesChar, type Tpl, type View } from './view.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** Clearance between the column and the top-left block above it, the bottom panel below it. */
@@ -49,6 +50,8 @@ export function mountParty(host: HTMLElement, table: Table): View {
   /** The column appears with the first snapshot and afterwards keeps its last state while the server is away. */
   let seen = false;
   let count = 0;
+  /** Who stands in the row now. */
+  let shown = new Set<Id>();
   host.setAttribute('role', 'group');
   host.setAttribute('aria-label', t('Отряд'));
 
@@ -106,7 +109,9 @@ export function mountParty(host: HTMLElement, table: Table): View {
       // measured after the render, not inside it
       queueMicrotask(fit);
     }
+    shown = new Set(list.map((e) => e.char));
     if (!list.length) return nothing;
     return html`<div class=${classMap({ 'party-row': true, dim: !ready })}>${repeat(list, (e) => e.char, member)}</div>`;
-  });
+    // an NPC never stands in the party; one that is gone, or changed its kind, is looked at
+  }, undefined, touchesChar(store, (id) => shown.has(id) || (store.char(id)?.kind ?? 'pc') === 'pc'));
 }

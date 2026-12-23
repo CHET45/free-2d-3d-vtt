@@ -106,5 +106,5 @@ export function mountTableLang(host: HTMLElement, table: Table): View {
   return mountView(host, store, ['campaign', 'phase'], () => html`<div class="gm-item"><label class="gm-field"><span>${t('Язык стола для новых игроков')}</span>
     <select class="inp" name="table-lang" ?disabled=${store.phase() !== 'ready'} @change=${(e: Event) => void patch(table, { lang: (e.target as HTMLSelectElement).value as Lang })}>
       ${LANGS.map(([id, name]) => html`<option value=${id} ?selected=${id === (store.campaign().lang ?? 'ru')}>${name}</option>`)}</select></label>
-    <p class="gm-note">${t('На этом языке игрок увидит вход и кнопки, пока сам не выберет другой в меню «⋯». По-английски пока вход, подсказки и меню, остальное по-русски.')}</p></div>`);
+    <p class="gm-note">${t('На этом языке игрок увидит стол, пока сам не выберет другой в меню «⋯». Ваши панели остаются на русском.')}</p></div>`);
 }

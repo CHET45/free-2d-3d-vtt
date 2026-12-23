@@ -61,7 +61,7 @@ test('«Настройки» holds the file problems, the network part and the v
   const settings = page('settings');
   assert.ok(settings.querySelector('.gm-problems'));
   assert.ok(settings.contains(hosts.settings));
-  assert.equal(text(settings.querySelector('.gm-version')), `Версия ведущего · протокол ${PROTOCOL}`);
+  assert.equal(text(settings.querySelector('.gm-version span')), `Версия ведущего · протокол ${PROTOCOL}`);
   assert.equal(row('Настройки').querySelector('.gm-badge').hidden, true);
 });
 
@@ -140,7 +140,8 @@ test('«Журнал сервера» asks for the lines when it is opened, the 
   const real = globalThis.fetch;
   const asked = [];
   let answer = { ok: true, json: async () => ({ lines: [{ at: 0, text: 'Папка занята' }, { at: 1000, text: 'Копия не сделана' }] }) };
-  globalThis.fetch = async (url) => (asked.push(url), answer);
+  // the number of the newest version is asked for on its own
+  globalThis.fetch = async (url) => (url === '/gm/api/version' ? { ok: false } : (asked.push(url), answer));
   try {
     const block = open().page('settings').querySelector('.gm-log-block');
     assert.deepEqual(asked, []);

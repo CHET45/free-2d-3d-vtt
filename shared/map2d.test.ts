@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { heightRefusal, mapHeight, placesOutside, readMap2d } from './map2d.ts';
+import { heightRefusal, mapHeight, placesOutside, playersMap, readMap2d } from './map2d.ts';
 import { LIMITS } from './limits.ts';
 
 test('a map with the grid and places left out gets the defaults', () => {
@@ -30,6 +30,18 @@ test('the height comes from the picture and places past the edge are warned', ()
   const r = readMap2d({ v: 1, image: 'm.webp', width: 30, places: [{ id: 'in', name: 'В', at: [15, 40] }, { id: 'out', name: 'З', at: [15, 50] }] });
   assert.ok(r.ok);
   assert.deepEqual(placesOutside(r.value, 45).map((i) => i.path), ['/places/1/at']);
+});
+
+test('the crypt of the repository reads: its secret door is the GM\'s and no player gets the hoard', () => {
+  const r = readMap2d(JSON.parse(readFileSync(new URL('../scenes/example-crypt/map.json', import.meta.url), 'utf8')));
+  assert.ok(r.ok, JSON.stringify(!r.ok && r.issues));
+  assert.deepEqual(placesOutside(r.value, mapHeight(24, 1536, 1152)), []);
+  assert.deepEqual(r.value.walls?.filter((w) => w.secret).map((w) => [w.door, w.gm]), [['door-secret', true]]);
+  assert.equal(playersMap(r.value).places.some((p) => p.id === 'hoard'), false);
+  // a secret door is the GM's whether the file says so or not, a wall is never one
+  const walls = [{ a: [0, 0], b: [1, 0], door: 'd', secret: true }, { a: [0, 0], b: [0, 1], secret: true }];
+  const odd = readMap2d({ v: 1, image: 'm.webp', width: 30, walls });
+  assert.deepEqual(odd.ok && odd.value.walls, [{ a: [0, 0], b: [1, 0], door: 'd', gm: true, secret: true }, { a: [0, 0], b: [0, 1] }]);
 });
 
 test('the example map of the repository reads', () => {

@@ -19,9 +19,16 @@ const WOOD = '#d79a4e';
 /** A door the GM alone opens. */
 const KEPT = '#b07ad0';
 
-/** The bar of an open door: from its first post, turned a quarter aside. */
-export function openLeaf(d: Pick<DoorView, 'a' | 'b'>): { a: [number, number]; b: [number, number] } {
-  return { a: d.a, b: [d.a[0] - (d.b[1] - d.a[1]), d.a[1] + (d.b[0] - d.a[0])] };
+type Bar = Pick<DoorView, 'a' | 'b'>;
+/** A doorway wider than this has two leaves, metres: more than a cell. */
+const TWO_LEAVES = 2.2;
+
+/** The bars of an open door: from its first post, turned a quarter aside; of a wide one a half from each post. */
+export function openLeaves({ a, b }: Bar): Bar[] {
+  const two = Math.hypot(b[0] - a[0], b[1] - a[1]) > TWO_LEAVES;
+  const k = two ? 0.5 : 1;
+  const aside = [-(b[1] - a[1]) * k, (b[0] - a[0]) * k];
+  return (two ? [a, b] : [a]).map((post) => ({ a: post, b: [post[0] + aside[0], post[1] + aside[1]] }));
 }
 
 /** @param covered whether the fog drawn by hand lies over a point of the map */
@@ -36,8 +43,7 @@ export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: 
     let best: DoorView | null = null;
     let gap = slack;
     for (const d of sight.doors()) {
-      const leaf = d.open ? openLeaf(d) : d;
-      const near = Math.min(...[d, leaf].map(({ a, b }) => gapTo({ ax: a[0], az: a[1], bx: b[0], bz: b[1] }, x, z)));
+      const near = Math.min(...[d, ...(d.open ? openLeaves(d) : [])].map(({ a, b }) => gapTo({ ax: a[0], az: a[1], bx: b[0], bz: b[1] }, x, z)));
       if (near > gap || (!gm && covered((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2))) continue;
       best = d;
       gap = near;
@@ -69,10 +75,14 @@ export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: 
           line(d.a, d.b, 2, 'rgba(255,255,255,0.55)');
           g.setLineDash([]);
         }
-        const bar = d.open ? openLeaf(d) : d;
         g.globalAlpha = d.open ? 0.75 : 1;
-        line(bar.a, bar.b, wide + 3, 'rgba(16,14,11,0.9)');
-        line(bar.a, bar.b, wide, color);
+        for (const bar of d.open ? openLeaves(d) : [d]) {
+          line(bar.a, bar.b, wide + 3, 'rgba(16,14,11,0.9)');
+          // a broken bar: the players see a wall here
+          if (d.secret && !d.open) g.setLineDash([wide, wide * 1.8]);
+          line(bar.a, bar.b, wide, color);
+          g.setLineDash([]);
+        }
         g.globalAlpha = 1;
       }
     }, 2),
@@ -81,7 +91,7 @@ export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: 
         const d = at(p.x, p.y);
         if (!d) return null;
         if (d.gm && !gm) return { tip: t('Дверь: открывает ведущий') };
-        return { tip: d.open ? t('Закрыть дверь') : t('Открыть дверь'), cursor: 'pointer' };
+        return { tip: d.secret && !d.open ? t('Открыть потайную дверь: пока она закрыта, игроки видят стену') : d.open ? t('Закрыть дверь') : t('Открыть дверь'), cursor: 'pointer' };
       },
       click(p) {
         const d = at(p.x, p.y);

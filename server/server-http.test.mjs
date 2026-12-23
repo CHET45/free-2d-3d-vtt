@@ -188,3 +188,22 @@ test('the page of a player comes in the language the GM set, the GM\'s own as it
   assert.match(await get('/', { 'accept-encoding': 'gzip' }), /^<!doctype html><html lang="en"><title>player/, 'never the squeezed copy, which is Russian');
   assert.equal(withLang('<html lang="ru"><body lang="ru">', 'en'), '<html lang="en"><body lang="ru">');
 });
+
+test('a phone gets the manifest in the language of the table and the icons it names, and nothing else of the folder', async () => {
+  const at = (path) => fetch(`http://127.0.0.1:${port}${path}`);
+  const res = await at('/app.webmanifest');
+  assert.equal(res.headers.get('content-type'), 'application/manifest+json');
+  const app = await res.json();
+  assert.equal(app.name, 'Game table');
+  assert.equal(app.start_url, '/');
+  for (const src of [...app.icons.map((i) => i.src), '/app/icon-180.png']) {
+    const icon = await at(src);
+    assert.equal(icon.status, 200, src);
+    assert.equal(icon.headers.get('content-type'), 'image/png');
+    // width of a PNG: what the manifest says of it
+    const width = Buffer.from(await icon.arrayBuffer()).readUInt32BE(16);
+    assert.ok(src.includes(String(width)), `${src}: ${width}`);
+  }
+  assert.equal((await at('/app/main.ts')).status, 404);
+  assert.equal((await at('/app/..%2Fplayer%2Findex.html')).status, 404);
+});

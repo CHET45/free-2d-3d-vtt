@@ -65,7 +65,7 @@ Stop the table you played on, make a folder `my-table` and put into it:
 | The game master's key | `server/.gm-key` | `gm-key` |
 | What is revealed on the scenes | `server/state/` | `state/` |
 
-Leave `example`, `example-2d` and your 3D scenes in the project. A flat scene that lies in both folders does not open. Do not
+Leave `example`, `example-2d`, `example-crypt` and your 3D scenes in the project. A flat scene that lies in both folders does not open. Do not
 rename a scene's folder: its figurines are tied to the name.
 
 Then start the new table once and run:

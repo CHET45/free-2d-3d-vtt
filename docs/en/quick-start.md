@@ -25,7 +25,7 @@ builds the pages and opens the example, an inn on a flat map. The window then sh
 
 Keep the window open: closing it, or Ctrl+C, stops the table. Everything is saved.
 
-`start.cmd example` opens the 3D example. Another port: `start.cmd example-2d --port 3001`.
+`start.cmd example` opens the 3D example, `start.cmd example-crypt` a crypt with walls, doors and a secret room. Another port: `start.cmd example-2d --port 3001`.
 
 ## 2. Look around as the game master
 
@@ -52,6 +52,9 @@ grid, walls and doors with it.
 5. «Сохранить» (save). Every page updates at once.
 
 To come back later: «Сцены» → «Настроить карту» (set the map up).
+
+For somebody to fight, open «Фигурки» → «Готовые противники» (ready opponents), press «Поставить» (place) beside one and
+click the map. Its sheet has hit points, Defense and attacks already.
 
 ## 4. Give the players someone to play
 
@@ -85,5 +88,7 @@ Everything you make lies in two folders: `campaign/` (characters, abilities, set
 To keep them out of the project altogether, start with `start.cmd --data D:\my-table` (`./start.sh --data ~/my-table`): the
 campaign, your scenes and your key then lie in that folder, and an update is a new copy of the project. On a server:
 [the table in Docker](docker.md).
+
+When a newer version is out, a line on top of «Настройки» (settings) says so and how to get it.
 
 The full guide is in Russian: [docs/README.md](../README.md).

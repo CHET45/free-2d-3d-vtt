@@ -30,6 +30,11 @@ music follows the buttons of the phone; in the menu only “Mute” works.
 **Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
 plays the animation for everybody but does not count damage; you and the game master do.
 
+**An icon on the phone.** The table opens from the home screen without the address bar. Android: the menu of Chrome → “Add to
+Home screen”. iPhone: “Share” in Safari → “Add to Home Screen”; opened from there it asks once for your name or your personal
+link, paste the link into the field. The icon leads to the address it was made from, so it is of use at a table whose address
+stays: a `trycloudflare.com` link is new every time.
+
 **On a phone** a held finger works as the right mouse button, and ⌖ brings the camera to your figure.
 
 | Key | What it does |

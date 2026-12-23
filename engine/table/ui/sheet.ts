@@ -31,7 +31,7 @@ import { avatar } from './parts.ts';
 import { bioTab } from './sheet-bio.ts';
 import { mainTab, type CounterAdder, type MainHooks } from './sheet-main.ts';
 import { ofLimit, type Access, type SectionCtx, type SheetUi } from './sheet-sections.ts';
-import { mountView, type Tpl } from './view.ts';
+import { mountView, touchesChar, type Tpl } from './view.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export interface Sheet {
@@ -752,7 +752,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
       else if (listOpen) shell.pop.refresh();
     });
     return out;
-  });
+  }, undefined, touchesChar(store, (id) => id === target?.char));
 
   shell.onChange(fitHead);
   table.rolls.onChange(view.refresh);

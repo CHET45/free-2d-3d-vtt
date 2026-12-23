@@ -42,7 +42,7 @@ The fog drawn by hand on a 2D map: `mirror.ts` (pure: `snapshot.mask`, then each
 
 ## Walls and doors
 
-What walls do is on the page `visibility.md`. On a player's page `fog/sight.ts` holds the server's `walls` view and `fog/layer.ts` paints it under the fog drawn by hand: solid where nobody looked, dim where they were, clear where they look now. `doors.ts` draws the doors and takes their clicks on both pages. The GM's page has no `areas`: he sees the whole map, until he takes the tool «Глазами игрока» (`gm/eyes.ts`): all players together, or one of them by `walls:as`. `fog/absent.ts` tells a player whose figurine is not on a map with walls why it is dark, with «Выйти на карту» where the map has an entry.
+What walls do is on the page `visibility.md`. On a player's page `fog/sight.ts` holds the server's `walls` view and `fog/layer.ts` paints it under the fog drawn by hand: solid where nobody looked, dim where they were, clear where they look now. `doors.ts` draws the doors and takes their clicks on both pages. The label of a place hides while a figurine stands on it (`coverPlaces` of `app.ts`): a label is a button and would take the figurine's clicks. The GM's page has no `areas`: he sees the whole map, until he takes the tool «Глазами игрока» (`gm/eyes.ts`): all players together, or one of them by `walls:as`. `fog/absent.ts` tells a player whose figurine is not on a map with walls why it is dark, with «Выйти на карту» where the map has an entry.
 
 ## Speed
 
