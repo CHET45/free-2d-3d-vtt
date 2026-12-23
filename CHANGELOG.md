@@ -6,7 +6,7 @@ The version stands in the menu «⋯» of the table, in the line “Source code�
 While the version begins with 0, the files of a campaign may change their form between versions. The server says which
 files it could not read, and `node tools/campaign.mjs migrate` rewrites the old ones, with a copy beside.
 
-## Next
+## 0.2.0
 
 - The game master's console speaks English, all of it: every section, the map editor, the editor of abilities, the replay
   and the service lines of the journal. So do the starter abilities, the library of things and the three example scenes.
