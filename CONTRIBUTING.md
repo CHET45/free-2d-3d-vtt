@@ -29,7 +29,11 @@ node --test            # the tests alone
 ```
 
 A pull request runs the same checks on Linux and Windows, on the oldest Node.js the table supports and on a current one. A fix comes with a test that fails without it.
-What the people at the table will notice gets a line in [CHANGELOG.md](CHANGELOG.md).
+What the people at the table will notice gets a line in [CHANGELOG.md](CHANGELOG.md), under `## Next`.
+
+A new version is one commit and a tag: the number in `package.json` grows, `## Next` takes that number, and the tag is `v` and
+the number. The tables of others compare their number with the one on `main` and say that a newer version is out, so the
+number never grows before the rest is there.
 
 ## Abilities, objects and scenes
 
