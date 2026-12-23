@@ -3,6 +3,7 @@
 
 import { dom, click, FakeEvent } from './fake-html.mjs';
 import { snapshot, tableBench } from './bench.mjs';
+import { SOURCE_URL } from '../../../shared/source.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { html } from 'lit-html';
@@ -289,7 +290,7 @@ test('the menu «⋯»: heading, sizes, hint, reset, camera follow, clean scene,
   assert.deepEqual(sizes.map((x) => x.getAttribute('aria-pressed')), ['false', 'true', 'false']);
   assert.match(pop(b).textContent, /Ширина и высота панели: тяни за её правый, левый или верхний край\./);
   const rows = pop(b).querySelectorAll('.sh-row').map((x) => x.textContent.replace(/\s+/g, ' ').trim());
-  assert.deepEqual(rows, ['Вернуть панель как была', 'Камера следует за ходом', 'Чистая сценаH', 'Управление', 'Настройки', 'Диагностика']);
+  assert.deepEqual(rows, ['Вернуть панель как была', 'Камера следует за ходом', 'Чистая сценаH', 'Управление', 'Настройки', 'Диагностика', 'Исходный код']);
 });
 
 test('«Вернуть панель как была» brings back one row of six cells at «Обычные»', () => {
@@ -329,9 +330,21 @@ test('other parts add rows to the menu «⋯» in their order: the table «На�
   dom.flush();
   click(byLabel(buttons(b), 'Меню'));
   const rows = pop(b).querySelectorAll('.sh-row').map((x) => x.textContent.replace(/\s+/g, ' ').trim());
-  assert.deepEqual(rows.slice(3), ['Раньше', 'Управление', 'Настройки', 'Диагностика', 'Позже']);
+  assert.deepEqual(rows.slice(3), ['Раньше', 'Управление', 'Настройки', 'Диагностика', 'Позже', 'Исходный код']);
   click(rowOf(b, 'Позже'));
   assert.equal(runs, 1);
+});
+
+test('«Исходный код» opens the project in a tab of its own that cannot reach the table', (t) => {
+  const b = tableBench();
+  b.connect(snapshot({}));
+  const before = window.open;
+  t.after(() => { window.open = before; });
+  const opened = [];
+  window.open = (...a) => { opened.push(a); return null; };
+  click(byLabel(buttons(b), 'Меню'));
+  click(rowOf(b, 'Исходный код'));
+  assert.deepEqual(opened, [[SOURCE_URL, '_blank', 'noopener']]);
 });
 
 test('the buttons stand in as many rows as the cells: rows = 2 writes two rows on the panel', () => {

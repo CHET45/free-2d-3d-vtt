@@ -7,6 +7,7 @@ import './ui/aim.css';
 import './zone-chips.css';
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { assetUrl } from '../../shared/ids.ts';
+import { SOURCE_URL } from '../../shared/source.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { AssetId, Id, Look, Vec3 } from '../../shared/model.ts';
 import type { AimData, CampaignPicture } from '../../shared/protocol.ts';
@@ -389,6 +390,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   const { settings, diagnose } = o.stage;
   if (settings) buttons.addMenuItem({ id: 'quality', label: 'Настройки', order: 20, run: settings });
   if (diagnose) buttons.addMenuItem({ id: 'diag', label: 'Диагностика', order: 25, run: diagnose });
+  buttons.addMenuItem({ id: 'source', label: 'Исходный код', order: 90, run: () => void window.open(SOURCE_URL, '_blank', 'noopener') });
   buttons.addDockButton({ tab: 'sheet', label: 'Лист', key: 'C', icon: 'sheet', order: 10 });
   buttons.addDockButton({ tab: JOURNAL_TAB, label: JOURNAL_LABEL, key: 'L', icon: 'chat', order: 30 });
   // «Кубики» stands first; the label of a landed roll over the bottom panel

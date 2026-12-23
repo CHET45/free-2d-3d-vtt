@@ -15,6 +15,8 @@ It runs on your computer; nobody signs up anywhere.
 You need [Node.js](https://nodejs.org) 22.18 or newer.
 
 ```sh
+git clone https://github.com/CHET45/free-2d-3d-vtt.git
+cd free-2d-3d-vtt
 npm install
 npm run dev -- example       # the 3D scene
 npm run dev -- example-2d    # the same table over a flat map
@@ -64,7 +66,7 @@ This is an early version, 0.x. It grew at one table and shows it:
 Copyright © 2026 the authors of free-2d-3d-vtt.
 
 The [GNU AGPL](LICENSE), version 3 or, at your option, any later one: use it, change it, share it; if you run a changed version for others,
-give them its source.
+give them its source. The address of the source in the menu of the table stands in `shared/source.ts`.
 
 Built on [three.js](https://threejs.org), [Socket.IO](https://socket.io), [lit-html](https://lit.dev) and
 [Vite](https://vite.dev). The skills and conditions of the sheet come from the SRD 5.1, CC-BY-4.0

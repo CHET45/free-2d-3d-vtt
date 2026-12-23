@@ -5,6 +5,8 @@
   "type": "module",
   "description": "A shared table for D&D nights in the browser, in 3D and 2D: a local server, a page for the players, a page for the game master.",
   "license": "AGPL-3.0-or-later",
+  "homepage": "https://github.com/CHET45/free-2d-3d-vtt",
+  "repository": { "type": "git", "url": "git+https://github.com/CHET45/free-2d-3d-vtt.git" },
   "scripts": {
     "start": "node tools/run.mjs --tunnel",
     "dev": "node tools/run.mjs --dev",

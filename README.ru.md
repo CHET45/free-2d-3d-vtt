@@ -15,6 +15,8 @@
 Нужен [Node.js](https://nodejs.org) 22.18 или новее.
 
 ```sh
+git clone https://github.com/CHET45/free-2d-3d-vtt.git
+cd free-2d-3d-vtt
 npm install
 npm run dev -- example       # сцена в 3D
 npm run dev -- example-2d    # тот же стол над плоской картой
@@ -65,7 +67,7 @@ npm run dev -- example-2d    # тот же стол над плоской кар
 © 2026, авторы free-2d-3d-vtt.
 
 [GNU AGPL](LICENSE) версии 3 или, по вашему выбору, любой более новой: пользуйтесь, меняйте, делитесь. Если запускаете изменённую версию для
-других, дайте им её исходный код.
+других, дайте им её исходный код. Адрес, который открывает «Исходный код» в меню стола, записан в `shared/source.ts`.
 
 Стол собран на [three.js](https://threejs.org), [Socket.IO](https://socket.io), [lit-html](https://lit.dev) и
 [Vite](https://vite.dev). Навыки и состояния в листе взяты из SRD 5.1 (CC-BY-4.0,
