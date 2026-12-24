@@ -15,8 +15,10 @@ import { createSight } from '../shared/sight/sight.ts';
 import type { Actor } from '../shared/view.ts';
 import { bitCount, hasBit } from './fog-cells.ts';
 import { twoRooms } from './fog-testkit.ts';
+import { sceneKit } from '../shared/sight/testkit.ts';
 import { decodeFog, encodeFog } from './fog-store.ts';
-import { cellsIdOf, keepsSight, openFog, sweep, sweepTrail, TRAIL_EYES, viewerChars } from './fog.ts';
+import { cellsIdOf, keepsSight, openFog, viewerChars } from './fog.ts';
+import { sweep, sweepTrail, TRAIL_EYES, walked } from './fog-walk.ts';
 import { openCells } from './fog-worker.ts';
 import type { CellLink } from './fog-worker.ts';
 import type { FromCells, ToCells } from './fog-cells.ts';
@@ -143,6 +145,60 @@ describe('the fog of war on the server: sight per character', () => {
     assert.ok(over.length > 0 && over.every((e) => e[0] < 5), JSON.stringify(over));
     const long = Array.from({ length: 48 }, (_, i): Vec3 => [1 + (i % 2) * 2, 0, 1]);
     assert.equal(sweepTrail(sightOf, [1, 0, 1], long, [1, 0, 1]).length, TRAIL_EYES);
+  });
+
+  test('a way the hand led is walked straight, along its spots or by a short way round; through a wall it is not', () => {
+    const shut = createSight(twoRooms(true));
+    assert.equal(walked(sightOf, [1, 0, 1], [], [4, 0, 4]), true);
+    assert.equal(walked(sightOf, [1, 0, 1], [], [9, 0, 1]), true, 'the doorway is a step aside');
+    assert.equal(walked(shut, [1, 0, 1], [], [9, 0, 1]), false);
+    assert.equal(walked(shut, [1, 0, 1], [[3, 0, 1], [6, 0, 1]], [9, 0, 1]), false);
+    assert.equal(walked(shut, [1, 0, 1], [[3, 0, 1], [6, 0, 1]], [4, 0, 1]), true, 'the hand came back');
+    // a long wall between: the way round is too long unless the hand went it
+    const k = sceneKit();
+    k.box([-10, -0.2, -10], [10, 0, 10], 1);
+    k.box([-0.1, 0, -10], [0.1, 3, 7]);
+    k.box([4, 0, 0], [5, 3, 1]);
+    const yard = createSight(k.triangles());
+    assert.equal(walked(yard, [-2, 0, -5], [], [2, 0, -5]), false);
+    assert.equal(walked(yard, [-2, 0, -5], [[-2, 0, 2], [-2, 0, 8], [2, 0, 8], [2, 0, 1]], [2, 0, -5]), true);
+    assert.equal(walked(yard, [3, 0, 0.5], [], [6, 0, 0.5]), true, 'round a pillar');
+    assert.equal(walked(yard, [3, 0, 0.5], [], [4.5, 0, 0.5]), false, 'into a pillar');
+    assert.equal(walked(yard, [4.5, 0, 0.5], [], [6, 0, 0.5]), true, 'out of one nothing can be told');
+  });
+
+  test('a memory kept and brought back forgets what was learned since, through a new table of cells too', async () => {
+    for (const thread of [false, true]) {
+      const r = rig({ door: 'closed', thread });
+      await r.fog.settled();
+      const before: number[] = [...idsIn(r.fog.cells(MIO)!.explored)];
+      const kept = r.fog.keep('ilya')!;
+      moveTo(r, 't-ilya', [9, 0, 1]);
+      assert.equal(r.fog.verdict(MIO, 't:t-shade'), 'live');
+      await r.fog.settled();
+      assert.ok(seenIn(r.fog.cells(MIO)!.explored, cellAt([9, 0, 0.5])));
+      // the geometry goes and comes: the cells are built anew, and the kept ones with them
+      r.sight.setGeometry(false);
+      r.sight.setGeometry(true);
+      await r.fog.settled();
+      moveTo(r, 't-ilya', [1, 0, 1]);
+      assert.equal(r.fog.verdict(MIO, 't:t-shade'), 'ghost');
+      assert.equal(r.fog.back(kept), true);
+      assert.equal(r.fog.verdict(MIO, 't:t-shade'), 'none');
+      assert.equal(r.fog.met(MIO, 't-shade'), false);
+      assert.equal(r.fog.met(MIO, 't-ilya'), true);
+      await r.fog.settled();
+      assert.deepEqual(idsIn(r.fog.cells(MIO)!.explored), before);
+      // and the cells' own memory went back, not the mirror alone
+      moveTo(r, 't-ilya', [1, 0, 1.01]);
+      await r.fog.flush();
+      assert.equal(decodeFog(fs.readFileSync(r.file)).chars.find((c) => c.id === 'ilya')!.explored.length < before.length * 1.2, true);
+      assert.equal(r.fog.back(kept), false, 'once');
+      const again = r.fog.keep('ilya')!;
+      r.fog.reset('ilya');
+      assert.equal(r.fog.back(again), false, 'a reset leaves nothing to go back to');
+      await r.fog.close();
+    }
   });
 
   test('a scripted walk: verdicts, met figurines, ghosts, explored cells', async () => {

@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { defaultSettings } from '../shared/model.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { Delta, FogGhost, FogGrid, FogSeen, FogStatus, TokenMove } from '../shared/protocol.ts';
+import type { Delta, FogCrossing, FogGhost, FogGrid, FogSeen, FogStatus, TokenMove } from '../shared/protocol.ts';
 import { applyDiff, decodeIds } from '../shared/sight/codec.ts';
 import { encodeSight } from '../shared/sight/file.ts';
 import { buildSolids } from '../shared/sight/solids.ts';
@@ -22,7 +22,7 @@ const WEST: Vec3 = [1, 0, 1];
 const DOORWAY: Vec3 = [5, 0, 2.5];
 const EAST: Vec3 = [6, 0, 4.5];
 
-async function table(o: { fog?: boolean; sight?: boolean; sceneKind?: '2d' | '3d' } = {}) {
+async function table(o: { walled?: boolean; fog?: boolean; sight?: boolean; sceneKind?: '2d' | '3d' } = {}) {
   const campaignDir = path.join(scratch('fog-players'), 'campaign');
   writeCampaign(campaignDir, {
     settings: { ...defaultSettings(), ...(o.fog === false ? {} : { fog: true }) },
@@ -34,7 +34,7 @@ async function table(o: { fog?: boolean; sight?: boolean; sceneKind?: '2d' | '3d
     table: { scene: 'example', tokens: [
       makeToken('t-ilya', 'ilya', { p: WEST }), makeToken('t-rin', 'rin', { p: [9, 0, 1] }), makeToken('t-shade', 'shade', { p: EAST }),
     ] },
-    files: o.sight === false ? {} : { 'sight/example.bin': encodeSight({ mesh: buildSolids([twoRooms()]).mesh, origin: [0, 0, 0], frames: [] }) },
+    files: o.sight === false ? {} : { 'sight/example.bin': encodeSight({ mesh: buildSolids([twoRooms(o.walled)]).mesh, origin: [0, 0, 0], frames: [] }) },
   });
   const t = await startTable({ campaignDir, sceneKind: o.sceneKind });
   const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
@@ -373,6 +373,74 @@ test('a drag shows what it was led past, not only what is seen from its end', as
     await go(mio, 't-ilya', WEST);
     const s = await shaded(mio, (x) => past(x.explored) > 100);
     assert.ok(past(s.visible) < past(s.explored) / 2, 'he is back in his corner');
+  } finally {
+    await close();
+  }
+});
+
+const asked = (c: TestClient) => (c.all('fog:crossed') as Array<[FogCrossing[]]>).map(([l]) => l);
+
+test('a player leads his figurine through a wall: the GM is asked, and «Вернуть» puts it back with what it knew', async () => {
+  const { gm, mio, close } = await table({ walled: true });
+  try {
+    const start = await shaded(mio, (s) => s.visible.length > 0);
+    assert.equal(past(start.explored), 0);
+    // about the room, and a move of the GM through the wall: nobody is asked
+    await go(mio, 't-ilya', [3, 0, 3]);
+    await go(gm, 't-shade', [6, 0, 1]);
+    for (const p of [[4, 0, 3], [6, 0, 3], [7, 0, 3]] as Vec3[]) await go(mio, 't-ilya', p, { final: false });
+    await settled(gm, mio);
+    assert.deepEqual(asked(gm), [[]], 'nor while the hand holds it');
+    assert.equal((await go(mio, 't-ilya', [8, 0, 3])).ok, true);
+    await settled(gm, mio);
+    assert.deepEqual(asked(gm).at(-1), [{ token: 't-ilya', name: 'Илья', by: 'Мио' }]);
+    assert.deepEqual(mio.all('fog:crossed'), []);
+    await shaded(mio, (s) => past(s.explored) > 100);
+    assert.ok(held(mio).tokens.includes('t-shade'));
+    // a GM page that comes later is asked too
+    assert.equal((await mio.request('fog:crossed', { token: 't-ilya', back: true })).ok, false);
+
+    const n = moves(mio, 't-ilya').length;
+    assert.deepEqual(await gm.request('fog:crossed', { token: 't-ilya', back: true }), { ok: true, forgot: true });
+    await settled(gm, mio);
+    assert.deepEqual(asked(gm).at(-1), []);
+    assert.deepEqual(moves(mio, 't-ilya').at(-1)!.p, [3, 0, 3]);
+    assert.ok(moves(mio, 't-ilya').length > n);
+    assert.equal(held(mio).tokens.includes('t-shade'), false);
+    const s = await shaded(mio, (x) => past(x.explored) === 0);
+    assert.ok(s.explored.length > 0 && s.ghosts.length === 0, JSON.stringify(s.ghosts));
+    assert.equal((await gm.request('fog:crossed', { token: 't-ilya', back: true })).ok, false, 'answered already');
+  } finally {
+    await close();
+  }
+});
+
+test('«Оставить» leaves the figurine and what it learned; a reset or a removed figurine ends the question', async () => {
+  const { t, gm, mio, close } = await table({ walled: true });
+  try {
+    await shaded(mio, (s) => s.visible.length > 0);
+    await go(mio, 't-ilya', [8, 0, 1]);
+    assert.deepEqual(await gm.request('fog:crossed', { token: 't-ilya', back: false }), { ok: true, forgot: false });
+    await go(mio, 't-ilya', [7, 0, 2]);
+    await settled(gm, mio);
+    assert.deepEqual(asked(gm).at(-1), []);
+    await shaded(mio, (s) => past(s.explored) > 100);
+    await go(mio, 't-ilya', [2, 0, 2]);
+    await settled(gm);
+    assert.equal(asked(gm).at(-1)!.length, 1);
+    const late = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    await settled(late);
+    assert.equal(asked(late).at(-1)!.length, 1);
+    late.close();
+    await gm.request('fog:reset', { char: 'ilya' });
+    await settled(gm);
+    assert.deepEqual(asked(gm).at(-1), []);
+    await go(mio, 't-ilya', [8, 0, 1]);
+    await settled(gm);
+    assert.equal(asked(gm).at(-1)!.length, 1);
+    await gm.request('token:remove', { ids: ['t-ilya'] });
+    await settled(gm);
+    assert.deepEqual(asked(gm).at(-1), []);
   } finally {
     await close();
   }

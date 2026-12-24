@@ -796,6 +796,12 @@ export interface Requests {
   /** GM only: «Сбросить туман» — forgets what the character explored, met and saw last (null: every character). */
   'fog:reset':      { req: { char: Id | null };                                      res: {} };
   /**
+   * GM only: the answer to a move through a wall (`fog:crossed`). `back`: the figurine goes back to where it was and its
+   * character forgets what it learned since; otherwise it stays. `forgot` false after `back`: the server holds that
+   * memory no more, and only the figurine went back.
+   */
+  'fog:crossed':    { req: { token: Id; back: boolean };                             res: { forgot: boolean } };
+  /**
    * GM only: the scene's fog drawn by hand (shared/mask.ts) — one action more, the newest one taken back, or the whole
    * scene closed or opened. Every screen gets the change as the event `mask`, this one included; `changed` false: nothing
    * to do (an undo of an empty list), no event. `actions` and `points`: how much the mask holds now, of LIMITS.maskActions
@@ -1098,6 +1104,8 @@ export interface ServerEvents {
   propGone(id: string): void;
   /** GM only: the state of the fog, on connect and on every change. */
   'fog:status'(s: FogStatus): void;
+  /** GM only: figurines their players led through a wall under the fog of war, till he answers; the whole list. */
+  'fog:crossed'(list: FogCrossing[]): void;
   /** GM only, to a socket that asked `fog:eyes`: what that character sees now. */
   'fog:eyes'(e: FogEyes): void;
   /**
@@ -1139,6 +1147,15 @@ export interface FogStatus {
   chars: Array<{ id: Id; name: string }>;
   /** Figurines that stand inside a wall or a floor and see nothing. */
   blind: Array<{ token: Id; name: string }>;
+}
+
+/** A player's figurine led through a wall of a 3D scene under the fog of war. */
+export interface FogCrossing {
+  token: Id;
+  /** What the table calls the figurine. */
+  name: string;
+  /** The player who led it. */
+  by: string;
 }
 
 /** Which sides of which voxels of the scene have a surface (shared/sight/grid.ts). */

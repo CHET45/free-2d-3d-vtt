@@ -37,6 +37,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   a pale trace stands where an enemy went out of sight. The game master looks through the eyes of any character and sees
   the same picture. If the switch was on already, look at the table through a player's page before the game. A scene with too many small parts for the fog
   loses the smallest of them from its reckoning; before, the fog hid everybody there.
+- A player who leads a figure through a wall of a 3D scene under the fog of war is no longer unnoticed: the game master gets a
+  line with “Restore” (the figure goes back, and the character forgets what the move showed) and “Let it stay”.
 - A phone in 3D: the panel fits the screen; before, its last buttons, the menu among them, stood outside it.
 
 ## 0.2.0

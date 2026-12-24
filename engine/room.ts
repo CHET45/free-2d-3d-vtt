@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Kit, StaticBatch } from './core/kit.ts';
 import { builderPieces, type SceneBuilder } from './scene.ts';
 import type { RoomFloor, RoomSide } from './scene-pieces.ts';
+import { t } from '../shared/i18n.ts';
 
 export interface Opening {
   /** Index of the wall: the side from outline[i] to outline[i + 1]. */
@@ -87,7 +88,7 @@ export interface Room {
 export function room(b: SceneBuilder, r: RoomDef): Room {
   const level = b.levels.find((l) => l.id === r.level) ?? b.levels[0];
   const y0 = r.y ?? level.y;
-  const t = r.thickness ?? 0.25;
+  const thick = r.thickness ?? 0.25;
   const cut = Math.min(r.cut ?? 1.2, r.height);
   const inner = r.inner ?? r.outer;
   const trim = r.trim ?? r.outer;
@@ -120,7 +121,7 @@ export function room(b: SceneBuilder, r: RoomDef): Room {
     low.add(g, r.floor, 0, y0, 0);
     g.dispose();
     floor = {
-      key: floorKey, name: 'Пол', level: level.id, y: b.toWorld(0, y0, 0).y,
+      key: floorKey, name: t('Пол'), level: level.id, y: b.toWorld(0, y0, 0).y,
       outline: pts.map(([x, z]) => [x, z]), depth: FLOOR_DEPTH, material: r.floor,
     };
   }
@@ -161,36 +162,36 @@ export function room(b: SceneBuilder, r: RoomDef): Room {
     // Lower band: always shown, it is the cut line of the diorama
     const lowCuts = holes.filter((h) => h.sill < cut).map((h) => [h.s0, h.s1] as [number, number]);
     for (const [s0, s1] of solidSpans(len, lowCuts)) {
-      low.span(s0, 0, -t, s1, cut, 0, r.outer);
+      low.span(s0, 0, -thick, s1, cut, 0, r.outer);
       low.span(s0, 0, 0, s1, cut, 0.02, inner);
       low.span(s0, 0, 0, s1, 0.1, 0.04, trim);
-      low.span(s0 - 0.01, cut - 0.02, -t - 0.02, s1 + 0.01, cut + 0.04, 0.05, trim);
+      low.span(s0 - 0.01, cut - 0.02, -thick - 0.02, s1 + 0.01, cut + 0.04, 0.05, trim);
     }
     for (const h of holes) {
-      if (h.sill > 0 && h.sill <= cut) low.span(h.s0, 0, -t, h.s1, h.sill, 0.02, r.outer);
-      if (h.sill > cut) low.span(h.s0, 0, -t, h.s1, cut, 0.02, r.outer);
+      if (h.sill > 0 && h.sill <= cut) low.span(h.s0, 0, -thick, h.s1, h.sill, 0.02, r.outer);
+      if (h.sill > cut) low.span(h.s0, 0, -thick, h.s1, cut, 0.02, r.outer);
     }
     // Upper band: hides when the camera is outside this wall
     const upCuts = holes.filter((h) => h.top > cut).map((h) => [h.s0, h.s1] as [number, number]);
     for (const [s0, s1] of solidSpans(len, upCuts)) {
-      up.span(s0, cut + 0.04, -t, s1, r.height, 0, r.outer);
+      up.span(s0, cut + 0.04, -thick, s1, r.height, 0, r.outer);
       up.span(s0, cut + 0.04, 0, s1, r.height, 0.02, inner);
     }
     holes.forEach((h, n) => {
       if (h.top < r.height) {
-        up.span(h.s0, Math.max(h.top, cut + 0.04), -t, h.s1, r.height, 0, r.outer);
+        up.span(h.s0, Math.max(h.top, cut + 0.04), -thick, h.s1, r.height, 0, r.outer);
         up.span(h.s0, Math.max(h.top, cut + 0.04), 0, h.s1, r.height, 0.02, inner);
       }
-      if (h.sill > cut + 0.04) up.span(h.s0, cut + 0.04, -t, h.s1, h.sill, 0.02, r.outer);
+      if (h.sill > cut + 0.04) up.span(h.s0, cut + 0.04, -thick, h.s1, h.sill, 0.02, r.outer);
       // Frame: under a tag of its own, so that it can be hidden alone
       low.tag = up.tag = `${key}#f${n}`;
       const k = h.top > cut ? up : low;
-      k.span(h.s0 - 0.1, h.top, -t - 0.04, h.s1 + 0.1, h.top + 0.12, 0.06, trim);
+      k.span(h.s0 - 0.1, h.top, -thick - 0.04, h.s1 + 0.1, h.top + 0.12, 0.06, trim);
       for (const [x0, x1] of [[h.s0 - 0.1, h.s0], [h.s1, h.s1 + 0.1]]) {
-        if (h.sill < cut) low.span(x0, h.sill, -t - 0.04, x1, Math.min(cut, h.top), 0.06, trim);
-        if (h.top > cut) up.span(x0, Math.max(cut, h.sill), -t - 0.04, x1, h.top, 0.06, trim);
+        if (h.sill < cut) low.span(x0, h.sill, -thick - 0.04, x1, Math.min(cut, h.top), 0.06, trim);
+        if (h.top > cut) up.span(x0, Math.max(cut, h.sill), -thick - 0.04, x1, h.top, 0.06, trim);
       }
-      if (h.sill > 0) k.span(h.s0 - 0.06, h.sill - 0.06, -t - 0.08, h.s1 + 0.06, h.sill, 0.06, trim);
+      if (h.sill > 0) k.span(h.s0 - 0.06, h.sill - 0.06, -thick - 0.08, h.s1 + 0.06, h.sill, 0.06, trim);
       low.tag = up.tag = key;
     });
     up.span(0, r.height - 0.12, 0, len, r.height, 0.08, trim);
@@ -204,9 +205,9 @@ export function room(b: SceneBuilder, r: RoomDef): Room {
     const inward = new THREE.Vector3(-dz / len, 0, dx / len);
     b.wall({ upper, point: [ax, y0, az], outward: [-inward.x, 0, -inward.z] });
     sides.push({
-      key, name: r.name ?? 'Стена', level: level.id,
+      key, name: r.name ?? t('Стена'), level: level.id,
       frame: [round(ax, 2), round(az, 2), round(ry, 3)],
-      origin: b.toWorld(ax, y0, az), ry, len, height: r.height, cut, t,
+      origin: b.toWorld(ax, y0, az), ry, len, height: r.height, cut, t: thick,
       openings: holes.map((h) => ({ ...h })),
       outer: r.outer, inner, trim, upper,
     });

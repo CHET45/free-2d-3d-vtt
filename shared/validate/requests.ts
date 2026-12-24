@@ -227,6 +227,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'fog:eyes': request<Req<'fog:eyes'>>({ char: { read: nullable(entityId) } }),
     'fog:dir': request<Req<'fog:dir'>>({}),
     'fog:reset': request<Req<'fog:reset'>>({ char: { read: nullable(entityId) } }),
+    'fog:crossed': request<Req<'fog:crossed'>>({ token: { read: entityId }, back: { read: flag } }),
     'mask:set': request<Req<'mask:set'>>({ op: { read: maskOp }, opId: { read: text(LIMITS.maskOpId, { min: 1 }), optional: true } }),
     'door:set': request<Req<'door:set'>>({ id: { read: entityId }, open: { read: flag } }),
     'walls:forget': request<Req<'walls:forget'>>({}),

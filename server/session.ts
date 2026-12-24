@@ -46,6 +46,7 @@ import { createFanout, moveFor } from './fanout.ts';
 import { openFog } from './fog.ts';
 import type { Fog, FogTouched } from './fog.ts';
 import { createFogTell } from './fog-tell.ts';
+import { createCrossings } from './fog-crossed.ts';
 import type { Fanout } from './fanout.ts';
 import { createJournal, pictureFor } from './journal.ts';
 import { openLayouts } from './layouts.ts';
@@ -242,6 +243,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'fog:eyes': { roles: GM, rate: 'edit', durable: false },
   'fog:dir': { roles: GM, rate: 'edit', durable: false },
   'fog:reset': { roles: GM, rate: 'edit', durable: false },
+  'fog:crossed': { roles: GM, rate: 'edit', durable: false },
   'mask:set': { roles: GM, rate: 'edit', durable: true },
   'door:set': { roles: TABLE, rate: 'edit', durable: false },
   'walls:forget': { roles: GM, rate: 'edit', durable: false },
@@ -263,7 +265,7 @@ const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'say', 'journal:service', 'picture:show', 'picture:hide',
   'sound:play', 'sound:set', 'sound:stop',
-  'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset',
+  'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset', 'fog:crossed',
   // the fog drawn by hand writes its own line, the op as the screens got it
   'mask:set',
   'door:set', 'walls:forget', 'walls:as', 'floor:show', 'stairs:go', 'walls:parts', 'sketch:draw', 'sketch:erase', 'sketch:clear',
@@ -703,9 +705,12 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       return looks === undefined ? null : { viewer: s.data.actor, char: looks.char };
     },
   });
+  /** Figurines led through a wall, till the GM answers. */
+  const crossings = createCrossings({ fog, world: w, name: (id) => figureName(id), tell: (list) => io.to('gm').emit('fog:crossed', list) });
   /** Whether the fog was on and had its geometry: with either everybody may see otherwise. */
   let fogWas = '';
   fog.onStatus((st) => {
+    if (!st.on) crossings.clear(null);
     io.to('gm').emit('fog:status', st);
     fogTell.tell();
     const is = `${st.on}|${st.geometry}`;
@@ -748,6 +753,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   opened.onOutside((t, n) => {
     // the occluders and the fog follow the change before it is sent
     if (t.objects !== undefined || t.env === true) sight.refresh();
+    crossings.settle();
     const judged = fog.update(t, clock());
     fan.sync(t);
     followFog(judged);
@@ -1063,6 +1069,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     // a door that closed, a state that hides: the occluders follow every change of the objects, and the fog follows
     // them and the change before anything is sent
     if (t.objects !== undefined || t.env === true) sight.refresh();
+    crossings.settle();
     const judged = fog.update(t, clock());
     fan.sync(t);
     followFog(judged);
@@ -1083,6 +1090,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     const stopped = casts.stop(null);
     fan.castStop(stopped, true);
     dragFrom.clear();
+    crossings.clear(null);
     for (const timer of flights.values()) flightTimers.clear(timer);
     flights.clear();
   };
@@ -1248,6 +1256,10 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         const c = t ? w.char(t.char) : undefined;
         if (t && c && !tokenHidden(w, s.data.actor, t)) s.emit('token:move', moveFor(w, s.data.actor, t, true, clock()));
         return refusal(r);
+      }
+      if (from && fogHides() && s.data.actor.role === 'player' && (req.final || req.path)) {
+        const way = req.path ? req.path.segs.flatMap((x) => x.points) : dragFrom.get(req.id)?.trail ?? [];
+        crossings.note(r.data.token, from, way, s.data.actor.name);
       }
       // the fog first: a final move (or a path) moves the figurine's eyes, a drag frame only the figurine
       const judged = fog.move(req.id, req.final || req.path !== undefined, clock(), req.path ? [] : dragFrom.get(req.id)?.trail);
@@ -1442,9 +1454,23 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     'fog:reset': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
       if (req.char !== null && w.char(req.char) === undefined) return { ok: false, code: 'not-found' };
+      crossings.clear(req.char);
       fog.reset(req.char);
       pushEyes();
       return { ok: true };
+    },
+    'fog:crossed': async (s, req) => {
+      if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+      const r = crossings.answer(req.token, req.back, (t, to) => {
+        const was = point(t.p);
+        dragFrom.delete(t.id);
+        putBack(t, to);
+        const now = w.token(t.id);
+        if (now && far(was, point(now.p))) safely(() => record(moveLine(now, was, point(now.p)), s.data.actor), undefined);
+      });
+      if (r === null) return { ok: false, code: 'not-found' };
+      pushEyes();
+      return { ok: true, ...r };
     },
     'mask:set': async (s, req, after) => {
       const r = maskSet(w, s.data.actor, req.op, req.opId);
@@ -1719,7 +1745,10 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     if (!socket.data.outdated) evictScreens(socket);
     socket.emit('snapshot', snapshotFor(socket));
     fogTell.begin(socket);
-    if (a.role === 'gm') socket.emit('fog:status', fog.status());
+    if (a.role === 'gm') {
+      socket.emit('fog:status', fog.status());
+      socket.emit('fog:crossed', crossings.list());
+    }
     announceRoster();
     door.settle();
   });

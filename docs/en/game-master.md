@@ -106,8 +106,17 @@ characters:
 - a figure led by the mouse opens everything on its way.
 
 In the same block you can choose a character and see the scene as they do. You can also make a character forget what they
-explored. That helps when a player dragged a figure through a wall: a 3D scene does not forbid it, since characters jump
-and climb. Put the figure back and reset their fog.
+explored.
+
+**A player led a figure through a wall.** While the fog of war is on, a line above the bottom panel says who led which figure.
+Click its name to look at it.
+
+- **Restore** puts it back where it was taken from, and the character forgets everything seen since that move, rooms and
+  enemies alike.
+- **Let it stay** takes the line away and changes nothing: the answer when the character did climb, jump or teleport.
+
+The game goes on until you answer. When there is a short way round, an open door two steps away for example, the table does
+not ask. With “Obstacles” switched on in “Objects” the walls of rooms stop the figure earlier, under the player's hand.
 
 The darkness is a picture and not a lock. The scene is a part of the page, and somebody who opens the developer tools can look
 at its walls. Keep secrets in figures and things: those are not sent until they are seen. Flat maps have a sight of their

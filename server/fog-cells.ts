@@ -37,6 +37,11 @@ export type ToCells =
   | { t: 'see'; char: string; seq: number; eyes: Vec3[]; passed: Vec3[] }
   /** Forgets the explored space of these characters; null: of everyone. */
   | { t: 'reset'; chars: string[] | null }
+  /**
+   * The explored space of one name as it is now, under another (server/fog.ts `keep` and `back`): it goes on through
+   * new tables as every other does. `tell`: answered with the copy.
+   */
+  | { t: 'copy'; from: string; as: string; tell: boolean }
   /** The geometry is gone: no cells are seen until the next build, which remaps from the table held now. */
   | { t: 'drop' }
   /** Every character's explored keys, packed for the memory file (server/fog-keys.ts), so the main thread only writes. */
@@ -58,6 +63,7 @@ export type FromCells =
     ms: number;
   }
   | { t: 'seen'; char: string; seq: number; cellsId: string; visible: Uint32Array; added: Uint32Array; ms: number }
+  | { t: 'copied'; as: string; cellsId: string; bits: Uint8Array }
   /**
    * The keys of every character's explored cells in the table `cellsId`, packed (varints of the gaps); the worker's
    * side deflates `bytes` before it posts (server/fog-worker.ts), so the main thread gets them ready for the file.
@@ -244,6 +250,11 @@ export function createCellEngine(clock: () => number = () => performance.now()):
             if (m.chars === null) explored.clear();
             else for (const c of m.chars) explored.delete(c);
             return [];
+          case 'copy': {
+            const bits = exploredOf(m.from).slice();
+            explored.set(m.as, bits);
+            return m.tell ? [{ t: 'copied', as: m.as, cellsId, bits: bits.slice() }] : [];
+          }
           case 'drop':
             active = false;
             return [];

@@ -59,6 +59,7 @@ import { openFogStore } from './fog-store.ts';
 import type { FogFile, FogOut, FogStore, GhostCard, PackedKeys, StoredGhost } from './fog-store.ts';
 import { openCells } from './fog-worker.ts';
 import type { CellLink } from './fog-worker.ts';
+import { sweepTrail, walked } from './fog-walk.ts';
 import type { Touched } from './ops.ts';
 import type { SightStore } from './sight.ts';
 import type { World } from './world.ts';
@@ -89,6 +90,14 @@ interface Seen {
    * the fog drawn by hand covered at that moment: the player never got it.
    */
   card?: GhostCard;
+}
+
+/** What a character knew at a moment (`Fog.keep`). The explored cells lie with the cells themselves under `as`. */
+export interface FogKept {
+  readonly char: Id; readonly as: string;
+  readonly live: ReadonlySet<string>; readonly lastSeen: ReadonlyMap<string, Seen>; readonly ghosts: ReadonlyMap<string, Seen>; readonly met: ReadonlySet<Id>;
+  /** Eyes whose cells had not been asked for yet. */
+  readonly passed: readonly Vec3[];
 }
 
 /** The interface for the views and the GM's tools. */
@@ -132,6 +141,21 @@ export interface Fog {
   onStatus(fn: (s: FogStatus) => void): () => void;
   /** «Сбросить туман»: forgets what the characters explored, met and last saw (null: every character). */
   reset(char: Id | null): void;
+  /**
+   * Whether the character can have come from one place to the other the way the hand led it, or by a short way round
+   * (fog-walk.ts `walked`); true while there is nothing to tell by.
+   */
+  walked(from: Vec3, trail: readonly Vec3[], to: Vec3, up?: Vec3): boolean;
+  /** The memory of a character as it is now, kept to be brought back by `back`; null while the fog keeps none of it. */
+  keep(char: Id): FogKept | null;
+  /**
+   * The memory brought back to what `keep` took: what the character explored, met and saw since is forgotten, and it is
+   * judged again from where its figurines stand. false: the kept memory is gone (a reset, a new worker of the cells),
+   * and the memory stays as it is.
+   */
+  back(kept: FogKept): boolean;
+  /** The kept memory is not needed any more. */
+  drop(kept: FogKept): void;
   /** «глазами»: keeps the character's sight while watched, even an NPC the fog does not keep otherwise. */
   watch(char: Id, on: boolean): void;
   /** What one character sees, for «глазами»; null when the fog keeps nothing of it. */
@@ -186,59 +210,6 @@ const WORKER_TRIES = 4;
 const PASSED_MAX = 64;
 /** More passed eyes than this wait for a request of their own: what is seen from where the figurine stands comes first. */
 const PASSED_FIRST = 4;
-
-/** Metres between two samples of a swept move, and the most samples of one move. */
-export const SWEEP = { step: 1, max: 16 } as const;
-/** The most eyes of one drag: each is weighed against every figurine and thing on this thread. */
-export const TRAIL_EYES = 24;
-
-/**
- * Owner question 2, default: a figurine moved from A to B in one move sees what it would see along the way, but not
- * through walls: the samples every metre from A to B, ends excluded, at most 16 of them; if the line from eye to eye
- * is blocked anywhere on the way (the drag crossed a wall), or an eye on the way is inside a solid, only B counts.
- * A closed door the player never saw closed is not decided here.
- */
-export function sweep(core: Pick<SightCore, 'stand' | 'clear'>, from: Vec3, to: Vec3, up?: Vec3): Vec3[] {
-  return leg(core, from, to, up) ?? [];
-}
-
-/** `sweep`, with null for a way the character cannot have walked: past a wall, or from or through a solid. */
-function leg(core: Pick<SightCore, 'stand' | 'clear'>, from: Vec3, to: Vec3, up?: Vec3): Vec3[] | null {
-  const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-  const n = Math.min(SWEEP.max + 1, Math.ceil(d / SWEEP.step));
-  const eyes: Vec3[] = [];
-  let prev = core.stand(from, { up }).eye;
-  if (prev === null) return null;
-  for (let i = 1; i <= n; i++) {
-    const k = i / n;
-    const feet: Vec3 = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k];
-    const eye = core.stand(feet, { up }).eye;
-    if (eye === null || !core.clear(prev, eye)) return null;
-    if (i < n) eyes.push(eye);
-    prev = eye;
-  }
-  return eyes;
-}
-
-/**
- * The same for a figurine a hand led along `trail`, round the corners a straight line would cross. A spot the
- * character could not have walked to from the last one it stood at is left out (the hand passed over a room it did not
- * enter), and the way goes on from there. At most TRAIL_EYES of the eyes, evenly.
- */
-export function sweepTrail(core: Pick<SightCore, 'stand' | 'clear'>, from: Vec3, trail: readonly Vec3[], to: Vec3, up?: Vec3): Vec3[] {
-  const eyes: Vec3[] = [];
-  let at = from;
-  for (const [i, p] of [...trail, to].entries()) {
-    const way = leg(core, at, p, up);
-    if (way === null) continue;
-    eyes.push(...way);
-    const eye = i < trail.length ? core.stand(p, { up }).eye : null;
-    if (eye !== null) eyes.push(eye);
-    at = p;
-  }
-  if (eyes.length <= TRAIL_EYES) return eyes;
-  return Array.from({ length: TRAIL_EYES }, (_, i) => eyes[Math.floor(((i + 0.5) * eyes.length) / TRAIL_EYES)]);
-}
 
 // ── State ────────────────────────────────────────────────────────────────────
 
@@ -492,6 +463,15 @@ export function openFog(o: {
   }
   /** Something was removed: every character forgets what is gone (`forget`). */
   let goneSoon = false;
+  /** Memories taken by `keep`, by the name their cells lie under. */
+  const kepts = new Map<string, FogKept>();
+  let keptSeq = 0;
+  /** The names of the memories kept of these characters (null: of everyone), which are dropped. */
+  function dropKept(of: readonly Id[] | null): string[] {
+    const out = [...kepts.values()].filter((k) => of === null || of.includes(k.char)).map((k) => k.as);
+    for (const as of out) kepts.delete(as);
+    return out;
+  }
   function forgetGone(): void {
     for (const c of chars.values()) {
       for (const key of [...c.lastSeen.keys()]) if (!exists(key)) forget(c, key);
@@ -541,7 +521,7 @@ export function openFog(o: {
     for (const id of [...chars.keys()]) {
       if (alive.has(id)) continue;
       chars.delete(id);
-      link?.post({ t: 'reset', chars: [id] });
+      link?.post({ t: 'reset', chars: [id, ...dropKept([id])] });
       changed.add(id);
     }
     if (changed.size > 0) statusChanged = true;
@@ -738,6 +718,16 @@ export function openFog(o: {
     }
     if (m.t === 'packed') {
       packs.get(m.seq)?.done(m);
+      return;
+    }
+    if (m.t === 'copied') {
+      const c = chars.get(m.as);
+      if (c === undefined || m.cellsId !== cellsId) return;
+      c.explored = m.bits;
+      c.rev++;
+      c.ver++;
+      saveSoon();
+      for (const fn of cellsListeners) fn([c.id]);
       return;
     }
     if (m.t === 'ready') {
@@ -1139,6 +1129,7 @@ export function openFog(o: {
       // the keys are labelled with the table they come from before that name is cleared
       file = memoryFileSync();
       link = null;
+      dropKept(null);
       sentHash = null;
       cellsId = '';
       count = 0;
@@ -1229,6 +1220,7 @@ export function openFog(o: {
     sentHash = null;
     count = 0;
     chars = new Map();
+    dropKept(null);
     blindTold.clear();
     file = null;
     statusChanged = true;
@@ -1369,6 +1361,29 @@ export function openFog(o: {
     const c = t ? w.char(t.char) : undefined;
     return c !== undefined && owns(viewer, c);
   };
+
+  /** Everything these characters know is told as changed, whatever it is after a memory was forgotten or brought back. */
+  function knownBy(list: readonly CharFog[], into: Set<string>): void {
+    for (const c of list) {
+      for (const k of c.live) into.add(k);
+      for (const k of c.ghosts.keys()) into.add(k);
+    }
+  }
+  function tellKnown(known: ReadonlySet<string>, out: FogTouched): void {
+    for (const k of known) {
+      const id = k.slice(2);
+      if (k.startsWith('t:')) {
+        out.tokens.add(id);
+        const ch = w.token(id)?.char;
+        if (ch !== undefined) out.chars.add(ch);
+      } else {
+        out.objects.add(id);
+      }
+    }
+    dirty = false;
+    saveSoon();
+    emitChange(out);
+  }
 
   // ── Start ──────────────────────────────────────────────────────────────────
 
@@ -1529,9 +1544,8 @@ export function openFog(o: {
       const list = char === null ? [...chars.values()] : [chars.get(char)].filter((c): c is CharFog => c !== undefined);
       // what each knew: told as changed, whatever it is after the reset
       const knew = new Set<string>();
+      knownBy(list, knew);
       for (const c of list) {
-        for (const k of c.live) knew.add(k);
-        for (const k of c.ghosts.keys()) knew.add(k);
         c.explored = count > 0 ? bitsFor(count) : null;
         c.fileKeys = null;
         c.visible = new Uint32Array(0);
@@ -1545,22 +1559,51 @@ export function openFog(o: {
         c.rev++;
         c.ver++;
       }
-      link?.post({ t: 'reset', chars: char === null ? null : [char] });
+      const kept = dropKept(char === null ? null : [char]);
+      link?.post({ t: 'reset', chars: char === null ? null : [char, ...kept] });
       // judged again at once: what it sees now is live (and met) again before anything else happens
       const out = refresh(o.clock(), new Set(), new Set(), undefined, new Set(list.map((c) => c.id)));
-      for (const k of knew) {
-        const id = k.slice(2);
-        if (k.startsWith('t:')) {
-          out.tokens.add(id);
-          const ch = w.token(id)?.char;
-          if (ch !== undefined) out.chars.add(ch);
-        } else {
-          out.objects.add(id);
-        }
-      }
-      dirty = false;
-      saveSoon();
-      emitChange(out);
+      tellKnown(knew, out);
+    },
+    walked: (from, trail, to, up) => (!enabled || core === null ? true : walked(core, from, trail, to, up)),
+    keep(char) {
+      const c = chars.get(char);
+      if (!enabled || loading !== null || core === null || link === null || c === undefined || !c.keep) return null;
+      const kept: FogKept = {
+        char, as: `kept:${++keptSeq}`, live: new Set(c.live), lastSeen: new Map(c.lastSeen), ghosts: new Map(c.ghosts), met: new Set(c.met),
+        passed: [...(c.pending?.passed ?? []), ...(c.pending?.eyes ?? [])],
+      };
+      kepts.set(kept.as, kept);
+      // after every request asked so far: what those find is known by right
+      link.post({ t: 'copy', from: char, as: kept.as, tell: false });
+      return kept;
+    },
+    back(kept) {
+      const c = chars.get(kept.char);
+      if (!enabled || link === null || c === undefined || !kepts.has(kept.as)) return false;
+      const knew = new Set<string>();
+      knownBy([c], knew);
+      c.live = new Set(kept.live);
+      c.lastSeen = new Map(kept.lastSeen);
+      c.ghosts = new Map(kept.ghosts);
+      c.met = new Set(kept.met);
+      knownBy([c], knew);
+      c.visible = new Uint32Array(0);
+      c.resetSeq = c.seq;
+      c.pending = null;
+      c.ver++;
+      // the mirror follows with the answer, before the first cells of the eyes asked below
+      link.post({ t: 'copy', from: kept.as, as: kept.char, tell: true });
+      this.drop(kept);
+      if (kept.passed.length > 0) askCells(c, [...kept.passed]);
+      // things that went meanwhile
+      goneSoon = true;
+      const out = refresh(o.clock(), new Set(), new Set(), undefined, new Set([c.id]));
+      tellKnown(knew, out);
+      return true;
+    },
+    drop(kept) {
+      if (kepts.delete(kept.as)) link?.post({ t: 'reset', chars: [kept.as] });
     },
     watch(char, on) {
       const was = chars.get(char)?.keep === true;

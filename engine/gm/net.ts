@@ -37,6 +37,7 @@ import { setPlacer } from './table/place.ts';
 import { startPlacing } from './table/place-mode.ts';
 import { PLACE_SURFACE_MODE, startSurfacePlacing } from './table/surface-mode.ts';
 import { mountFog } from './fog.ts';
+import { mountCrossed } from './crossed.ts';
 import { mountGroup3d, type Group3d } from './group3d.ts';
 import { turnActions } from './table/turn-tab.ts';
 import { mountPlaySession } from './play-session.ts';
@@ -157,6 +158,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   attachDaylight(table);
   const layer = attachAbilities(table);
   const hosts = attachGmTable(table, shell, raised ? {} : { fog: mountFog });
+  if (!raised) mountCrossed(table);
   mountAbilitiesTab(shell, table, layer, (entries) => installGmFxDebug(layer, entries));
   // the fight is by rounds: the round bar with «‹» and «Следующий раунд»
   attachTurns(table, { extra: turnActions(table) });

@@ -802,6 +802,7 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'fog:eyes': { char: 'ilya' },
   'fog:dir': {},
   'fog:reset': { char: null },
+  'fog:crossed': { token: 't-ilya', back: true },
   'mask:set': { op: { kind: 'add', action: { kind: 'stroke', mode: 'close', r: 1, points: [[0, 0], [2, 1]] } } },
   'door:set': { id: 'door-a1', open: true },
   'walls:forget': {},

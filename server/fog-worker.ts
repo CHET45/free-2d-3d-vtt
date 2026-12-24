@@ -27,6 +27,8 @@ function moved(m: FromCells): ArrayBuffer[] {
   } else if (m.t === 'seen') {
     add(m.visible);
     add(m.added);
+  } else if (m.t === 'copied') {
+    add(m.bits);
   } else if (m.t === 'packed') {
     for (const c of m.chars) add(c.bytes);
   }
