@@ -33,8 +33,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the same lines from above and in 3D. Players may draw in 3D scenes as well; “Players” → “What players may do” forbids it.
 - Figures in 3D stand in a soft shadow on any graphics setting; before, on “Medium” and below they seemed to hang.
 - **Fog of war in 3D scenes** (“Settings” → “Fog of war”) now works for the players: a figure or a thing behind a wall is not
-  sent to a player until one of their characters sees it. The scene itself is drawn whole as before. If the switch was on
-  already, look at the table through a player's page before the game. A scene with too many small parts for the fog
+  sent to a player until one of their characters sees it. Rooms nobody has been to are dark, what was seen before is dim, and
+  a pale trace stands where an enemy went out of sight. The game master looks through the eyes of any character and sees
+  the same picture. If the switch was on already, look at the table through a player's page before the game. A scene with too many small parts for the fog
   loses the smallest of them from its reckoning; before, the fog hid everybody there.
 - A phone in 3D: the panel fits the screen; before, its last buttons, the menu among them, stood outside it.
 

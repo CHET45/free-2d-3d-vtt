@@ -1,0 +1,2 @@
+.trace-name { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 999px; font-size: 12px; white-space: nowrap; pointer-events: none; opacity: 0.85; }
+.trace-name[hidden] { display: none; }

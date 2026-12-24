@@ -7,7 +7,9 @@
 // A part grows from a seed, the sample nearest the mean of the samples still unassigned; it takes every sample
 // whose segment from the seed is clear. The seed is the cell's centre, always a point on a real surface, and every
 // sample of the cell has a clear segment to it. Samples buried inside a solid (floor under a wall, a wall face
-// inside a slab, a face lying on another solid) are left out; a voxel with only buried samples has no cell.
+// inside a slab, a face lying on another solid) are left out, and so are samples with another surface closer than COVER
+// before them (ground under a path laid on it, a wall behind a board): nobody ever sees them, and a cell of theirs would
+// keep dark the strip of the wall beside the board. A voxel with only such samples has no cell.
 //
 // Every cell also keeps up to two more test points (`extra`): the samples of its part farthest from the centre and
 // from each other. A cell counts as seen when its centre and at least one of them are (a cell with none is judged by
@@ -33,7 +35,11 @@ export const MAX_PARTS = 16;
 /** More test points per cell, at most (`CellTable.extra`). */
 export const MAX_EXTRA = 2;
 /** Offset of the grid, in voxels. */
-const GRID_SHIFT = 0.25;
+export const GRID_SHIFT = 0.25;
+/** Metres: nobody looks into a gap narrower than this. */
+const COVER = 0.15;
+/** Goes up with every change of what cells the same geometry gives: explored space is then carried over by keys. */
+export const CELL_RULES = 2;
 /** Metres off the surface where the buried test starts: inside whatever solid the face lies on. */
 const BURY_EPS = 1e-3;
 
@@ -182,6 +188,7 @@ export function buildCells(index: TriangleIndex, opts: CellOptions = {}): CellTa
     if (firstHitFacing(index, qx, qy, qz, qx + nx * reach, qy + ny * reach, qz + nz * reach) === -1) return true;
     // Straight up too: a wall face inside a floor slab looks sideways along the slab but leaves it upwards
     if (ny < 0.99 && ny > -0.99 && firstHitFacing(index, qx, qy, qz, qx, qy + reach, qz) === -1) return true;
+    if (firstHitT(index, qx, qy, qz, x + nx * COVER, y + ny * COVER, z + nz * COVER) >= 0) return true;
     if (splitters && splitters.count > 0) {
       const tx = x + nx * nudge, ty = y + ny * nudge, tz = z + nz * nudge;
       if (boxBlocker(splitters, tx, ty, tz, tx, ty, tz) >= 0) return true;

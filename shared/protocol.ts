@@ -12,6 +12,7 @@ import type {
   Section, Settings, TokenPath, TokenState, Traits, Vec3, Vis,
 } from './model.ts';
 import type { MaskChange, MaskOp, MaskState } from './mask.ts';
+import type { SightGrid } from './sight/grid.ts';
 import type { FloorsView } from './map2d.ts';
 import type { SketchChange, SketchPoint, SketchView } from './sketch.ts';
 import type { RestKind } from './rest.ts';
@@ -1100,6 +1101,14 @@ export interface ServerEvents {
   /** GM only, to a socket that asked `fog:eyes`: what that character sees now. */
   'fog:eyes'(e: FogEyes): void;
   /**
+   * The shape of a 3D scene under the fog of war, after the snapshot and whenever its cells were counted anew: to a
+   * player's and a watcher's page, and to the GM's while it looks through a character. null: nothing to shade by (the
+   * fog is off, or the server has no geometry), the scene is drawn whole.
+   */
+  'fog:grid'(g: FogGrid | null): void;
+  /** What the viewer's characters explored and see, over the last `fog:grid`. */
+  'fog:seen'(s: FogSeen): void;
+  /**
    * Every screen that got a snapshot: a change of the scene's fog drawn by hand, to apply over the mask of the snapshot
    * (`rev` is one more than the revision held; the events come in order). A change with `rev` at or below the snapshot's
    * `mask.rev` is already in it and is ignored: a snapshot sent again (a scene switch, a reconnect) may overtake one.
@@ -1128,6 +1137,38 @@ export interface FogStatus {
   chars: Array<{ id: Id; name: string }>;
   /** Figurines that stand inside a wall or a floor and see nothing. */
   blind: Array<{ token: Id; name: string }>;
+}
+
+/** Which sides of which voxels of the scene have a surface (shared/sight/grid.ts). */
+export interface FogGrid {
+  /** Names the table of cells: a `fog:seen` of another one is let go by. */
+  cellsId: string;
+  grid: SightGrid;
+  /** The sides that have a cell, in the codec of shared/sight/codec.ts, as every set of sides below. */
+  cells: ArrayBuffer | Uint8Array;
+}
+
+export interface FogSeen {
+  cellsId: string;
+  /** `whole`: in place of what the page holds; otherwise added to it. */
+  explored: { whole: boolean; ids: ArrayBuffer | Uint8Array };
+  /** All of what is seen now, every time. */
+  visible: ArrayBuffer | Uint8Array;
+  /** The parts of the map (`b.part`) to draw: with something explored, or with nothing that could be. */
+  parts: string[];
+  /** The traces, the whole list; absent: those the page holds stay. */
+  ghosts?: FogGhost[];
+}
+
+/** What a character saw and sees no more, where and as it was at the last moment he saw it. */
+export interface FogGhost {
+  /** 't:<id>' | 'o:<id>'. */
+  key: string;
+  p: Vec3; ry: number; up?: Vec3;
+  /** A figurine: the name and the look it had then. */
+  figure?: { name: string; look: Look; portrait: AssetId | null };
+  /** An object: its shape and its scale. */
+  thing?: { body: Extract<ObjectBody, { kind: 'shape' }>; s: number };
 }
 
 /** What one character sees, for «глазами». Cell sets in the codec of shared/sight/codec.ts, explored as a bitset. */

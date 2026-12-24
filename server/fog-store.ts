@@ -13,14 +13,19 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Id, Vec3 } from '../shared/model.ts';
+import type { AssetId, Id, Look, Vec3 } from '../shared/model.ts';
 import { packKeys, unpackKeys } from './fog-keys.ts';
 import { DELAYS_MS, readCapped, replaceGuarded, replaceGuardedSync, sha256 } from './store/atomic.ts';
 
 export { packKeys, unpackKeys };
 
 /** A thing as a character last saw it: its public view at that moment, and where to look to see the place empty. */
-export interface StoredGhost { key: string; at: number; view: unknown; points: Vec3[] }
+export interface StoredGhost {
+  key: string; at: number; view: unknown; points: Vec3[];
+  /** How it looked (server/fog.ts `Seen.card`); absent in a file older than the traces. */
+  card?: GhostCard;
+}
+export type GhostCard = { name: string; look: Look; portrait: AssetId | null } | 'thing';
 
 export interface FogFile {
   /** The cell table the keys were taken from (server/fog.ts `cellsIdOf`). */
@@ -69,6 +74,13 @@ export function encodeFog(f: FogOut): Uint8Array {
 
 const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
 
+const isCard = (v: unknown): v is GhostCard => {
+  if (v === 'thing') return true;
+  const c = v as Partial<Exclude<GhostCard, 'thing'>> | null | undefined;
+  return typeof c === 'object' && c !== null && typeof c.name === 'string' && typeof c.look === 'object' && c.look !== null
+    && (c.portrait === null || typeof c.portrait === 'string');
+};
+
 /** Throws on bytes that are not a memory file of this version. */
 export function decodeFog(bytes: Uint8Array): FogFile {
   if (bytes.length < 8 || MAGIC.some((b, i) => bytes[i] !== b)) throw new RangeError('not a fog memory file (FOG1)');
@@ -91,7 +103,7 @@ export function decodeFog(bytes: Uint8Array): FogFile {
       const x = g as Partial<StoredGhost>;
       if (typeof x.key !== 'string' || typeof x.at !== 'number' || typeof x.view !== 'object' || x.view === null
         || !Array.isArray(x.points) || !x.points.every(isVec3)) throw new RangeError('bad ghost');
-      ghosts.push({ key: x.key, at: x.at, view: x.view, points: x.points });
+      ghosts.push({ key: x.key, at: x.at, view: x.view, points: x.points, ...(isCard(x.card) ? { card: x.card } : {}) });
     }
     let inflated: Uint8Array;
     try {

@@ -402,6 +402,8 @@ export interface BuiltScene {
   batches: Array<{ level: string | null; parts: BatchPart[] }>;
   /** The group of the scenery's cells (engine/scenery-cells.ts) when the page built them, else null. */
   sceneryCells: THREE.Group | null;
+  /** What the scene's own code put straight into the scene (`b.scene.add`). */
+  own: THREE.Object3D[];
 }
 
 /** Identity helper that gives scene files type checking and completion. */
@@ -515,6 +517,7 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
     rooms: [],
     batches: [],
     sceneryCells: null,
+    own: [],
   };
   const kits = new Map<string, Kit>();
   const ceilings: Array<{ level: string; group: THREE.Group; batch: StaticBatch }> = [];
@@ -672,6 +675,8 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
       sceneryGroup.add(sceneryBatch.build('scenery-static'));
       built.batches.push({ level: null, parts: sceneryBatch.parts });
     }
+    const ours = new Set<THREE.Object3D>([...levels.map((l) => l.group), roofGroup, sceneryGroup, picking]);
+    built.own = scene.children.filter((c) => !ours.has(c));
     return built;
   };
 

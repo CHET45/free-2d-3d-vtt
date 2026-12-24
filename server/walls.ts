@@ -629,7 +629,7 @@ export async function openWalls(o: {
       if (a.role !== 'gm') {
         if (s.gm || !viewerOf(a).knows.has(on) || (on.id === null && o.fog.closed(...s.at))) return 'none';
         const feet: Vec2 = [from[0], from[2]];
-        if (at(from[1]) !== on || Math.hypot(feet[0] - s.at[0], feet[1] - s.at[1]) > STAIRS_REACH || !freeStep(on.bars, feet, s.at)) return 'far';
+        if (at(from[1]) !== on || Math.hypot(feet[0] - s.at[0], feet[1] - s.at[1]) > STAIRS_REACH || !freeStep(on.bars, feet, s.at) || !freeStep(on.segs, feet, s.at)) return 'far';
       }
       const step = rules.step ?? 1.5;
       const there = taken.filter((x) => at(x.p[1]) === to);

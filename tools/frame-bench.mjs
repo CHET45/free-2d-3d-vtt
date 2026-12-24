@@ -6,6 +6,7 @@
 //
 //   node tools/frame-bench.mjs [scene …]        default: example example-crypt
 //   node tools/frame-bench.mjs example --presets medium,low --size 1280x720 --frames 120
+//   node tools/frame-bench.mjs example --fog    under the fog of war, through the eyes of one character
 //
 // CHROME names the browser when it is not in one of the usual places. The numbers are of this computer alone: compare them
 // with those of the same computer before a change, not with another's.
@@ -46,11 +47,15 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** What the command line asks for; throws in words on what it cannot be. */
 export function wanted(argv) {
-  const o = { scenes: [], presets: PRESETS, width: 1600, height: 900, frames: 240 };
+  const o = { scenes: [], presets: PRESETS, width: 1600, height: 900, frames: 240, fog: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) {
       o.scenes.push(a);
+      continue;
+    }
+    if (a === '--fog') {
+      o.fog = true;
       continue;
     }
     const v = argv[++i] ?? '';
@@ -67,7 +72,10 @@ export function wanted(argv) {
       if (!Number.isInteger(o.frames) || o.frames < 10 || o.frames > 5000) throw new Error('--frames: 10 to 5000');
     } else throw new Error(`${a}: no such setting`);
   }
-  if (o.scenes.length === 0) o.scenes = ['example', 'example-crypt'];
+  // the fog of war is of the scenes of code: a flat map has a sight of its own
+  if (o.scenes.length === 0) o.scenes = o.fog ? ['example'] : ['example', 'example-crypt'];
+  const flat = o.fog ? o.scenes.find((s) => sceneKind(s) === '2d') : undefined;
+  if (flat !== undefined) throw new Error(`--fog: ${flat} is a flat map, its sight goes by its walls`);
   return o;
 }
 
@@ -154,7 +162,7 @@ async function pageOf(folder) {
 }
 
 /** What a table in the middle of a game has: figures in the middle of the scene, and things that burn. */
-async function furnish(port, key, [x, y, z]) {
+async function furnish(port, key, [x, y, z], fog) {
   const { connectClient } = await import('../server/testkit.ts');
   const { PROTOCOL } = await import('../shared/protocol.ts');
   const { itemObject, parseLibraryFile } = await import('../shared/objects/library.ts');
@@ -171,8 +179,36 @@ async function furnish(port, key, [x, y, z]) {
       ...itemObject(parseLibraryFile(JSON.parse(readFileSync(join(ROOT, 'campaign/library', `${name}.json`), 'utf8')), name).value), p: [x + dx, y, z + dz],
     }));
     await ask('object:set', { op: { kind: 'add', items } });
+    if (!fog) return null;
+    const hero = (await ask('char:create', { kind: 'pc', name: 'Scout' })).id;
+    await ask('token:add', { char: hero, at: [[x, y, z + 2]] });
+    await ask('campaign:patch', { fog: true });
+    return hero;
   } finally {
     gm.close();
+  }
+}
+
+/** The GM's page under the darkness of one character, as his player's page paints it. */
+async function lookThrough(page, hero) {
+  const chosen = `(() => {
+    const s = document.querySelector('.gm-fog select');
+    if (!s || ![...s.options].some((o) => o.value === ${JSON.stringify(hero)})) return false;
+    s.value = ${JSON.stringify(hero)};
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`;
+  const painted = `(() => {
+    let is = false;
+    __scene.scene.traverse((o) => { is ||= [o.material].flat().some((m) => m?.customProgramCacheKey?.().endsWith('|fog')); });
+    return is;
+  })()`;
+  // the cells of a scene never opened before are built first
+  for (const ready of [chosen, painted]) {
+    for (let i = 0; !await page.run(ready); i++) {
+      if (i > 240) throw new Error('the fog of war did not come');
+      await wait(250);
+    }
   }
 }
 
@@ -199,7 +235,8 @@ async function measure(scene, o, chrome) {
       if (i > 240) throw new Error(`${scene}: the page did not open`);
       await wait(250);
     }
-    await furnish(port, key, await page.run('__scene.ctx.spawnPoint().toArray()'));
+    const hero = await furnish(port, key, await page.run('__scene.ctx.spawnPoint().toArray()'), o.fog);
+    if (hero !== null) await lookThrough(page, hero);
     // the first textures and the figures
     await wait(3000);
     await page.run(WAIT_FOR_THE_CARD);

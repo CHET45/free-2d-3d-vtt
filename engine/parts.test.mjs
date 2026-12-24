@@ -281,6 +281,21 @@ test('onChange hears each change of the shown parts once', () => {
   assert.ok(heard[0].includes('east') && !heard[0].includes('west'));
 });
 
+test('under the fog of war only the known parts are drawn, whatever the view', () => {
+  const t = map();
+  const parts = createParts(t.scene, [t.level], {});
+  const cam = camera([0, 60, 40], [0, 0, 0]);
+  parts.update(cam, 900);
+  const all = parts.shownIds();
+  parts.setKnown(new Set(['east']));
+  assert.equal(parts.update(cam, 900), true, 'the same view is decided again');
+  assert.deepEqual(parts.shownIds(), ['east']);
+  assert.equal(parts.update(cam, 900), false);
+  parts.setKnown(null);
+  parts.update(cam, 900);
+  assert.deepEqual(parts.shownIds(), all);
+});
+
 test('a scene without parts hides nothing', () => {
   const scene = new THREE.Scene();
   const level = new THREE.Group();

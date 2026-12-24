@@ -1,0 +1,129 @@
+// What a page is told to shade the scene by the fog of war: the shape of the scene once per table of cells, then what
+// the viewer's characters explored (only what was added, when it only grew) and see now. A player's page gets its own
+// characters', a watcher's nothing explored and nothing seen, a GM's page only while it looks through a character
+// («глазами»). With it go the traces: what those characters saw and see no more, frozen as it looked then. Of what
+// anybody does now nothing is in it.
+
+import type { Id } from '../shared/model.ts';
+import type { FogGrid, FogSeen } from '../shared/protocol.ts';
+import { diffIds, encodeIds } from '../shared/sight/codec.ts';
+import type { Actor } from '../shared/view.ts';
+import type { Fog } from './fog.ts';
+
+/** Milliseconds between two tellings of one page, at least; the last one is never lost. */
+export const TELL_MS = 250;
+
+interface Page { emit(event: 'fog:grid', g: FogGrid | null): unknown; emit(event: 'fog:seen', s: FogSeen): unknown }
+
+interface Told {
+  /** The table of the shape the page holds; '' for none. */
+  cellsId: string;
+  /** What `sidesVer` was at the last telling. */
+  ver: string;
+  explored: Uint32Array;
+  /** `visible` and the parts of the last telling. */
+  text: string;
+  /** The traces of the last telling. */
+  traces: string;
+  at: number;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+export interface FogTell<S> {
+  /** After a snapshot: the page starts anew. */
+  begin(s: S): void;
+  /** Whatever changed since the last telling, now or when its turn comes. */
+  tell(): void;
+  forget(s: S): void;
+}
+
+export function createFogTell<S extends Page>(o: {
+  sockets(): Iterable<S>;
+  fog: Pick<Fog, 'shape' | 'sides' | 'sidesVer' | 'traces'>;
+  /** The fog is on and this is a 3D scene. */
+  hides(): boolean;
+  /** Through whose eyes the page looks: a player's own characters, one character for a GM's page; null for nobody's. */
+  eyes(s: S): { viewer: Actor; char?: Id } | null;
+}): FogTell<S> {
+  const told = new Map<S, Told>();
+
+  function off(s: S, t: Told): void {
+    if (t.cellsId === '') return;
+    t.cellsId = '';
+    t.ver = '';
+    t.explored = new Uint32Array(0);
+    t.text = t.traces = '';
+    s.emit('fog:grid', null);
+  }
+
+  function send(s: S, t: Told): void {
+    const eyes = o.eyes(s);
+    const shape = o.hides() && eyes !== null ? o.fog.shape() : null;
+    if (shape === 'wait') return;
+    if (shape === null || eyes === null) return off(s, t);
+    const ver = o.fog.sidesVer(eyes.viewer, eyes.char);
+    if (ver === t.ver) return;
+    const sides = o.fog.sides(eyes.viewer, eyes.char);
+    // an answer of the cells is on its way: it tells again
+    if (sides === null) return;
+    t.ver = ver;
+    let whole = false;
+    if (t.cellsId !== shape.cellsId) {
+      t.cellsId = shape.cellsId;
+      t.explored = new Uint32Array(0);
+      t.text = t.traces = '';
+      whole = true;
+      s.emit('fog:grid', { cellsId: shape.cellsId, grid: shape.grid, cells: shape.cells });
+    }
+    const { added, removed } = diffIds(t.explored, sides.explored);
+    whole ||= removed.length > 0;
+    const visible = encodeIds(sides.visible);
+    const text = JSON.stringify([Buffer.from(visible).toString('base64'), sides.parts]);
+    const list = o.fog.traces(eyes.viewer, eyes.char);
+    const traces = JSON.stringify(list);
+    if (!whole && added.length === 0 && text === t.text && traces === t.traces) return;
+    t.text = text;
+    t.explored = sides.explored;
+    t.at = Date.now();
+    s.emit('fog:seen', {
+      cellsId: shape.cellsId, explored: { whole, ids: encodeIds(whole ? sides.explored : added) }, visible, parts: sides.parts,
+      ...(traces === t.traces ? {} : { ghosts: list }),
+    });
+    t.traces = traces;
+  }
+
+  function turn(s: S, t: Told): void {
+    if (t.timer !== null) return;
+    const wait = t.at + TELL_MS - Date.now();
+    if (wait <= 0) return send(s, t);
+    t.timer = setTimeout(() => {
+      t.timer = null;
+      if (told.get(s) === t) send(s, t);
+    }, wait);
+    t.timer.unref?.();
+  }
+
+  const forget = (s: S): void => {
+    const t = told.get(s);
+    if (t !== undefined && t.timer !== null) clearTimeout(t.timer);
+    told.delete(s);
+  };
+  return {
+    begin(s) {
+      const held = told.get(s)?.cellsId ?? '';
+      forget(s);
+      const t: Told = { cellsId: '', ver: '', explored: new Uint32Array(0), text: '', traces: '', at: 0, timer: null };
+      told.set(s, t);
+      send(s, t);
+      // it held a shape, and nothing took its place
+      if (held !== '' && t.cellsId === '' && o.fog.shape() !== 'wait') s.emit('fog:grid', null);
+    },
+    tell() {
+      for (const s of o.sockets()) {
+        const t = told.get(s);
+        if (t !== undefined) turn(s, t);
+      }
+    },
+    forget,
+  };
+}

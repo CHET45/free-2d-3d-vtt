@@ -7,7 +7,9 @@ test('the command line: both example scenes at every preset unless it says other
   assert.deepEqual(usual.scenes, ['example', 'example-crypt']);
   assert.deepEqual(usual.presets, ['high', 'medium', 'low', 'minimal']);
   const own = wanted(['example', '--presets', 'low,medium', '--size', '1280x720', '--frames', '60']);
-  assert.deepEqual(own, { scenes: ['example'], presets: ['low', 'medium'], width: 1280, height: 720, frames: 60 });
+  assert.deepEqual(own, { scenes: ['example'], presets: ['low', 'medium'], width: 1280, height: 720, frames: 60, fog: false });
+  assert.deepEqual([wanted(['--fog']).fog, wanted(['--fog']).scenes], [true, ['example']]);
+  assert.throws(() => wanted(['example-crypt', '--fog']), /flat map/);
   assert.throws(() => wanted(['--presets', 'best']), /high, medium, low, minimal/);
   assert.throws(() => wanted(['--size', 'big']), /1280x720/);
   assert.throws(() => wanted(['--frames', '1']), /10 to 5000/);

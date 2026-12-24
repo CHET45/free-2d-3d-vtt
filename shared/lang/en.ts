@@ -1081,6 +1081,8 @@ export const EN: Readonly<Record<string, string>> = {
   'Здесь темно: вашей фигурки нет на карте.': 'It is dark here: your figure is not on the map.',
   'Выйти на карту': 'Enter the map',
   'Здесь темно: ведущий ещё не поставил вашу фигурку.': 'It is dark here: the GM has not placed your figure yet.',
+  '{0}: видели здесь': '{0}: last seen here',
+  'Видели здесь': 'Last seen here',
   'для показа нужна фигурка-цель рядом с заклинателем': 'to show it, a target figure must stand near the caster',
   'нет события «{0}»; есть: {1}': 'no event “{0}”; there are: {1}',
   'никаких': 'none',

@@ -11,7 +11,7 @@
 // the camera's target (which a grab moves). A part hides from the camera alone: its objects leave layer 0 for
 // PART_HIDDEN_LAYER, which the camera does not draw and rays for the ground and the camera's floor still ask (a figurine
 // standing there keeps standing), and the part's members get the mark PART_HIDDEN. `visible` stays another layer's
-// to write. GM and players alike; the fog of war decides what a player may see.
+// to write. GM and players alike; under the fog of war a part with nothing explored in it is not drawn at all (`setKnown`).
 //
 // A decorative loop can name its part and a point: it runs near the camera, steps slowly past its distance, and stands
 // in its rest pose beyond twice that; only a loop that names its part rests while that part is hidden (`decorMode`).
@@ -125,6 +125,8 @@ export interface Parts {
    * nothing and cost a comparison.
    */
   update(camera: THREE.Camera, heightPx: number): boolean;
+  /** Only these parts may be drawn, whatever the view (the fog of war); null: any. Takes effect with the next `update`. */
+  setKnown(ids: ReadonlySet<string> | null): void;
   /** Called with the shown ids after each change. Returns the remover. */
   onChange(fn: (shown: string[]) => void): () => void;
 }
@@ -191,6 +193,7 @@ export function createParts(root: THREE.Object3D, levels: readonly THREE.Object3
   const lastView = new THREE.Matrix4();
   const lastProj = new THREE.Matrix4();
   let lastHeight = NaN;
+  let known: ReadonlySet<string> | null = null;
   const camPos = new THREE.Vector3();
   const listeners = new Set<(shown: string[]) => void>();
 
@@ -254,7 +257,7 @@ export function createParts(root: THREE.Object3D, levels: readonly THREE.Object3
       const fogFar = o.fogFar ?? Infinity;
       let changed = false;
       for (const e of entries) {
-        let shown = frustum.intersectsBox(e.box);
+        let shown = (known === null || known.has(e.id)) && frustum.intersectsBox(e.box);
         if (shown) {
           // the nearest the part can be; the radius it covers on screen at that distance, at the most
           const d = e.box.distanceToPoint(camPos);
@@ -271,6 +274,11 @@ export function createParts(root: THREE.Object3D, levels: readonly THREE.Object3
         for (const fn of [...listeners]) fn(ids);
       }
       return changed;
+    },
+    setKnown(ids) {
+      known = ids;
+      // the same view is decided again
+      lastHeight = NaN;
     },
     onChange(fn) {
       listeners.add(fn);

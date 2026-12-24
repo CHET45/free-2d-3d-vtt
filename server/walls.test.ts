@@ -653,6 +653,11 @@ describe('walls on the table', () => {
       const far = await gm.request('stairs:go', { place: 'behind', token: 't-kei' });
       assert.ok(far.ok && far.p[1] === 3 && far.p[0] > 13);
 
+      // walls that let figurines through still hide the stairs behind them
+      t.table.mapRead({ ...MAP, pass: true, step: 1, stairs, floors: [{ id: 'up', y: 3, walls: [], view }] });
+      await gm.request('token:move', { id: 't-rin', p: [9, 0, 5], ry: 0, final: true });
+      assert.equal(code(await go('behind')), 'range');
+
       // what a floor holds is told anew when the map is read with another place on it
       const again = mio.next('floors');
       t.table.mapRead({ ...MAP, step: 1, stairs, floors: [{ id: 'up', y: 3, walls: [], view: { ...view, places: [...places, { id: 'chest', name: 'Сундук', note: '', at: [1, 1] }] } }] });

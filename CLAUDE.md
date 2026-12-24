@@ -11,6 +11,7 @@ How each part works is in `docs/architecture/`; start with `overview.md` and rea
 | `engine/` | the 3D client: scene API, frame loop, shell of the screen, loading | `client.md` |
 | `engine/settings/`, `engine/world/`, `engine/perf/` | graphics settings, light, measurements | `graphics.md` |
 | `engine/table/`, `engine/net/` | the table on a page: state, panels, figurines, the link | `table.md` |
+| `engine/scene-fog/` | the fog of war painted over a 3D scene | `visibility.md` |
 | `engine/fx/` | effects of abilities | `effects.md` |
 | `engine/gm/` | the GM's layer, never in the players' bundle | `gm.md` |
 | `engine2d/` | the 2D client | `client-2d.md` |

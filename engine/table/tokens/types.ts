@@ -207,8 +207,11 @@ export interface TokenManager extends TokenActors {
   measureNote(text: string | null, warn?: boolean): void;
   handle(id: Id): TokenHandle | null;
   handles(): TokenHandle[];
-  /** A translucent figurine on a translucent base for the place mode. The caller adds, moves and disposes it. */
-  ghost(look: Look, info?: VisualInfo): { object: THREE.Object3D; dispose(): void };
+  /**
+   * A translucent figurine on a translucent base: for the place mode, and (`pale`: mixed with a grey) for one a player
+   * remembers under the fog of war. The caller adds, moves and disposes it.
+   */
+  ghost(look: Look, info?: VisualInfo, pale?: { color: number; amount: number; opacity: number }): { object: THREE.Object3D; dispose(): void };
   setPlateMode(mode: PlateMode): void;
   /** Hides every token and plate and stops picking. */
   setEnabled(on: boolean): void;

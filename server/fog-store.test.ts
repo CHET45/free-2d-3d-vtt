@@ -13,7 +13,7 @@ const sample = (): FogFile => ({
   chars: [
     {
       id: 'ilya', explored: Float64Array.from([16, 32, 48, 2 ** 40 + 5, 2 ** 52 - 1]), met: ['t1', 't2'],
-      ghosts: [{ key: 't:t9', at: 1234, view: { id: 't9', p: [1, 0, 2] }, points: [[1, 0.2, 2], [1, 1.2, 2]] }],
+      ghosts: [{ key: 't:t9', at: 1234, view: { id: 't9', p: [1, 0, 2] }, points: [[1, 0.2, 2], [1, 1.2, 2]] }, { key: 't:t10', at: 1300, view: { id: 't10', p: [3, 0, 2] }, points: [], card: { name: 'Тень', look: { kind: 'standee', color: '#000000', scale: 1 } as never, portrait: null } }],
     },
     { id: 'akira', explored: new Float64Array(0), met: [], ghosts: [] },
   ],

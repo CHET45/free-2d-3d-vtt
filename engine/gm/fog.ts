@@ -1,12 +1,14 @@
 // The GM's block «Туман войны» in the console section «Настройки»: the campaign switch `fog` with its state
-// (no geometry, cells building, figurines that see nothing), «Глазами» — the cells a character sees now (yellow) and
-// has explored (grey) drawn over the scene, display only — and «Сбросить туман» for that character or for everyone.
-// A player gets the figurines and the things his characters see; the scene itself is drawn whole for everyone.
+// (no geometry, cells building, figurines that see nothing), «Глазами» — the scene in the darkness of one character, as
+// his player's page paints it (engine/scene-fog), with a mark where he looks from and, for whoever checks the sight of
+// a scene, its cells as points — and «Сбросить туман» for that character or for everyone. The figurines and the things
+// stay on the GM's screen whoever sees them.
 
 import { html, nothing } from 'lit-html';
 import * as THREE from 'three';
 import type { Id } from '../../shared/model.ts';
 import type { FogEyes, FogStatus } from '../../shared/protocol.ts';
+import { attachSceneFog } from '../scene-fog/attach.ts';
 import type { Table3D as Table } from '../table/stage3d.ts';
 import { mountView } from '../table/ui/view.ts';
 import type { View } from '../table/ui/view.ts';
@@ -21,6 +23,9 @@ export function mountFog(host: HTMLElement, table: Table): View {
   let dir: { cellsId: string; count: number; centres: Int32Array } = { cellsId: '', count: 0, centres: new Int32Array(0) };
   let asking: Promise<void> | null = null;
   let last: FogEyes | null = null;
+  /** The cells as points: yellow seen now, grey explored. */
+  let dots = false;
+  attachSceneFog(table);
 
   const overlay = new THREE.Group();
   overlay.name = 'fog-eyes';
@@ -46,16 +51,18 @@ export function mountFog(host: HTMLElement, table: Table): View {
       ctx.redraw();
       return;
     }
-    const p = eyesPoints(last, dir);
-    points(p.explored, layers.explored);
-    points(p.visible, layers.visible);
+    if (dots) {
+      const p = eyesPoints(last, dir);
+      points(p.explored, layers.explored);
+      points(p.visible, layers.visible);
+    }
     points(Float32Array.from(last.eyes.flatMap((e) => e.eye ?? [])), layers.eyes);
     if (overlay.parent === null) ctx.scene.add(overlay);
     ctx.redraw();
   };
   /** The server's cell directory for the table of `cellsId`, asked once per table. */
   const ensureDir = (cellsId: string): void => {
-    if (cellsId === '' || cellsId === dir.cellsId || asking !== null) return;
+    if (!dots || cellsId === '' || cellsId === dir.cellsId || asking !== null) return;
     let got = false;
     asking = wire.request<{ cellsId: string; count: number; centres: ArrayBuffer | Uint8Array }>('fog:dir', {}, 30_000).then((r) => {
       if (r.ok) {
@@ -93,7 +100,8 @@ export function mountFog(host: HTMLElement, table: Table): View {
           ${chars.map((c) => html`<option value=${c.id} ?selected=${watching === c.id}>${c.name}</option>`)}
           ${watching !== null && !chars.some((c) => c.id === watching) ? html`<option value=${watching} selected>${store.char(watching)?.name ?? watching}</option>` : nothing}
         </select></label>
-      ${watching !== null && known ? html`<div class="gm-fog-legend">${t`Жёлтое — видит сейчас, серое — разведано; видит фигурок и вещей: ${last!.live.length}, призраков: ${last!.ghosts.length}`}</div>` : nothing}
+      ${watching !== null && known ? html`<div class="gm-fog-legend">${t`Сцена как у игрока: тёмное не разведано, тусклое он видел раньше. Видит фигурок и вещей: ${last!.live.length}, следов: ${last!.ghosts.length}`}</div>
+        <label class="gm-fog-eyes"><input type="checkbox" .checked=${dots} @change=${(e: Event) => showDots((e.target as HTMLInputElement).checked)}>${t('Клетки обзора точками')}</label>` : nothing}
       <div class="gm-fog-reset">
         <button class="sh-chip" type="button" ?disabled=${!ready || watching === null} @click=${() => void reset(watching)}>${t('Сбросить туман персонажа')}</button>
         <button class="sh-chip" type="button" ?disabled=${!ready} @click=${() => {
@@ -103,6 +111,11 @@ export function mountFog(host: HTMLElement, table: Table): View {
     </div>`;
   });
 
+  function showDots(on: boolean): void {
+    dots = on;
+    if (last !== null) ensureDir(last.cellsId);
+    draw();
+  }
   async function look(char: Id | null): Promise<void> {
     watching = char;
     last = null;

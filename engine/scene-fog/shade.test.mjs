@@ -1,0 +1,72 @@
+// The fog of war in the materials: every kind of material three.js has here takes the lines, over the hook it had.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { createField } from './field.ts';
+import { createSceneShade, patchText } from './shade.ts';
+
+const compile = (m, id) => {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib[id];
+  const shader = { vertexShader, fragmentShader, uniforms: {} };
+  m.onBeforeCompile(shader, null);
+  return shader;
+};
+
+test('every material of the scene takes the fog once, and its own hook goes on', () => {
+  const group = new THREE.Group();
+  const hooked = new THREE.MeshStandardMaterial();
+  hooked.onBeforeCompile = (s) => void (s.fragmentShader += '\n// own');
+  const kinds = [
+    ['physical', hooked], ['physical', new THREE.MeshPhysicalMaterial()], ['lambert', new THREE.MeshLambertMaterial()], ['basic', new THREE.MeshBasicMaterial()],
+  ];
+  for (const [, m] of kinds) group.add(new THREE.Mesh(new THREE.BoxGeometry(), m));
+  const dust = new THREE.PointsMaterial(), glow = new THREE.SpriteMaterial();
+  group.add(new THREE.Points(new THREE.BufferGeometry(), dust), new THREE.Sprite(glow));
+  const water = new THREE.ShaderMaterial();
+  group.add(new THREE.Mesh(new THREE.BoxGeometry(), water));
+  const keys = kinds.map(([, m]) => m.customProgramCacheKey());
+  const waterKey = water.customProgramCacheKey();
+
+  const shade = createSceneShade();
+  shade.take([group]);
+  shade.take([group]);
+  kinds.forEach(([id, m], i) => {
+    assert.equal(m.customProgramCacheKey(), `${keys[i]}|fog`);
+    const s = compile(m, id);
+    assert.equal(s.fragmentShader.split('int sightIs').length, 2, 'once');
+    assert.ok(s.fragmentShader.indexOf('int sightIs') < s.fragmentShader.indexOf('#include <opaque_fragment>'));
+    assert.match(s.vertexShader, /#include <project_vertex>\nvSightView = mvPosition\.xyz;/);
+    assert.ok(s.uniforms.sightFog && s.uniforms.sightGrid);
+  });
+  assert.match(compile(hooked, 'physical').fragmentShader, /\/\/ own$/);
+  assert.match(compile(dust, 'points').fragmentShader, /sightState\( sightP, -1 \)/);
+  assert.match(compile(glow, 'sprite').vertexShader, /gl_Position = projectionMatrix \* mvPosition;\nvSightView/);
+  assert.equal(water.customProgramCacheKey(), waterKey, 'a program of the scene\'s own is left alone');
+});
+
+test('the materials share one texture; without a field it is one empty texel', () => {
+  const m = new THREE.MeshBasicMaterial();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), m);
+  const shade = createSceneShade();
+  shade.take([mesh]);
+  const u = compile(m, 'basic').uniforms;
+  assert.deepEqual([...u.sightFog.value.image.data], [0, 0]);
+  const field = createField({ size: 0.5, shift: 0.25, min: [-3, 0, 4], dims: [4, 5, 6] }, Uint32Array.from([0]), { texels: 1e6, side: 256 });
+  shade.show(field);
+  const texture = u.sightFog.value;
+  assert.equal(texture.image.data, field.data);
+  assert.deepEqual([texture.image.width, texture.image.height, texture.image.depth], [6, 18, 8]);
+  assert.deepEqual(u.sightGrid.value.toArray(), [-4, -1, 3, 0.25]);
+  const v = texture.version;
+  shade.changed();
+  assert.equal(texture.version, v + 1);
+  shade.show(null);
+  assert.deepEqual([...u.sightFog.value.image.data], [0, 0]);
+});
+
+test('a shader without a place for the lines is refused', () => {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
+  assert.throws(() => patchText({ vertexShader, fragmentShader: fragmentShader.replace('#include <opaque_fragment>', '') }, false), /no place/);
+  assert.throws(() => patchText({ vertexShader: 'void main() {}', fragmentShader }, false), /no place/);
+});

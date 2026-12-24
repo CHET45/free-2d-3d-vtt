@@ -6,6 +6,8 @@ export { boxBlocker, boxEntry, buildOccluders, insideBoxes } from './boxes.ts';
 export type { OccluderSet, SightBox } from './boxes.ts';
 export { buildCells, cellAt, cellKey, cellsAt, CELL_NUDGE, CELL_SIZE, faceOf, findKey, MAX_EXTRA, MAX_PARTS, unpackKey, voxelOf } from './cells.ts';
 export type { CellOptions, CellTable } from './cells.ts';
+export { cellIds, gridId, gridOf, onceEach } from './grid.ts';
+export type { SightGrid } from './grid.ts';
 export { applyDiff, decodeIds, diffIds, encodeIds, unionIds } from './codec.ts';
 export type { IdDiff } from './codec.ts';
 // a character's eye and sample points come from `Sight.stand` only (it checks the stance against the geometry)

@@ -16,7 +16,7 @@ import type { Actor } from '../shared/view.ts';
 import { bitCount, hasBit } from './fog-cells.ts';
 import { twoRooms } from './fog-testkit.ts';
 import { decodeFog, encodeFog } from './fog-store.ts';
-import { cellsIdOf, keepsSight, openFog, sweep, viewerChars } from './fog.ts';
+import { cellsIdOf, keepsSight, openFog, sweep, sweepTrail, TRAIL_EYES, viewerChars } from './fog.ts';
 import { openCells } from './fog-worker.ts';
 import type { CellLink } from './fog-worker.ts';
 import type { FromCells, ToCells } from './fog-cells.ts';
@@ -135,6 +135,14 @@ describe('the fog of war on the server: sight per character', () => {
     assert.deepEqual(sweep(sightOf, [1, 0, 1], [9, 0, 1]), []);
     assert.equal(sweep(sightOf, [1, 0, 2.5], [9, 0, 2.5]).length, 7);
     assert.equal(sweep(sightOf, [0.5, 0, 2.5], [9.5, 0, 2.5]).length, 8);
+    // led by hand from one room to the other through the doorway, where the straight line crosses the wall
+    const led = sweepTrail(sightOf, [1, 0, 1], [[2, 0, 2.5], [4, 0, 2.5], [6, 0, 2.5], [8, 0, 1.5]], [9, 0, 1]);
+    assert.ok(led.some((e) => e[0] > 7) && led.length > 6, JSON.stringify(led));
+    // the hand passes over the wall and comes back: the other room was not walked
+    const over = sweepTrail(sightOf, [1, 0, 1], [[3, 0, 1], [6, 0, 1], [8, 0, 1], [4, 0, 1]], [3, 0, 0.8]);
+    assert.ok(over.length > 0 && over.every((e) => e[0] < 5), JSON.stringify(over));
+    const long = Array.from({ length: 48 }, (_, i): Vec3 => [1 + (i % 2) * 2, 0, 1]);
+    assert.equal(sweepTrail(sightOf, [1, 0, 1], long, [1, 0, 1]).length, TRAIL_EYES);
   });
 
   test('a scripted walk: verdicts, met figurines, ghosts, explored cells', async () => {

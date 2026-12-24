@@ -19,6 +19,7 @@ const PAGE_STUBS = {
   '/engine/table/tokens/attach.ts': stub('export function attachTokens(table) { return globalThis.__page.attachTokens(table); }'),
   '/engine/table/sketch3d.ts': stub('export function attachSketch3d() { return () => {}; }'),
   '/engine/table/objects/attach.ts': stub('export function attachObjects() { return { setExtra() {}, dispose() {} }; }\nexport function objectsLayer() { return null; }'),
+  '/engine/scene-fog/attach.ts': stub('export function attachSceneFog() { return { on: () => false, unexplored: () => false, onChange: () => () => {}, dispose() {} }; }'),
   '/engine/table/abilities.ts': stub('export function attachAbilities(table) { return globalThis.__page.attachAbilities(table); }'),
 };
 const IO_STUB = stub('export function io(o) { return globalThis.__page.io(o); }');

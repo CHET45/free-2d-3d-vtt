@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { startApp, type AppContext } from '../app.ts';
 import type { SceneDef } from '../scene.ts';
 import { attachDice } from '../dice/attach.ts';
+import { mountAbsent } from '../fog/absent.ts';
+import { attachSceneFog } from '../scene-fog/attach.ts';
 import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
 import { stage3d, type Table3D } from '../table/stage3d.ts';
@@ -80,6 +82,14 @@ function frame(ctx: AppContext, r: RevealPayload): void {
   ctx.ui.setView(null);
 }
 
+/** The fog of war of a scene of code: the darkness, no labels in it, and a word to a player whose figurine is not there. */
+function shadeUnseen(table: Table3D): void {
+  const fog = attachSceneFog(table);
+  fog.onChange(() => table.ctx.veilPlaces(fog.on() ? (p) => fog.unexplored(p.target) : null));
+  const { store } = table;
+  mountAbsent(table, { walled: fog.on, enter: () => store.myChars().slice(0, 1).some((c) => store.canEnter(c.id)), onChange: fog.onChange });
+}
+
 export interface PlayerPage {
   /** What the page of a flat map raised adds to the table once its layers are there (engine/map3d); `resync` asks the server for a new snapshot. */
   extend?(table: Table3D, resync: () => void): void;
@@ -96,6 +106,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   // the status line first in the top row after the scene button, before what the layers put there
   const link = mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.rig.setLocked(s.camLock) });
   attachTokens(table);
+  if (!o.extend) shadeUnseen(table);
   attachDaylight(table);
   const abilities = attachAbilities(table);
   attachTurns(table, { sound: () => abilities.fx.audio.play('chime') });

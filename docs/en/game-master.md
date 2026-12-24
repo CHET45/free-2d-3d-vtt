@@ -93,6 +93,26 @@ working) and **What the players may do**: create characters, draw on the map, up
 **Download the campaign** and **Server log**, the place to look when something did not work. **Tell me about new versions**
 asks GitHub for the latest number and sends nothing of your table.
 
+## Fog of war in a 3D scene
+
+“Settings” → “Fog of war” turns it on for the scenes made as code. A player then sees the scene through the eyes of their
+characters:
+
+- where they have never been it is dark; what they saw before and do not see now is dim;
+- a figure or a thing is on the screen only while one of them sees it, and nowhere else either: not in the order of turns,
+  not in the lists;
+- where an enemy or a thing went out of sight, a pale trace stands: last seen here. Point at it for the name. It cannot be aimed at, and it goes
+  once the place is seen again;
+- a figure led by the mouse opens everything on its way.
+
+In the same block you can choose a character and see the scene as they do. You can also make a character forget what they
+explored. That helps when a player dragged a figure through a wall: a 3D scene does not forbid it, since characters jump
+and climb. Put the figure back and reset their fog.
+
+The darkness is a picture and not a lock. The scene is a part of the page, and somebody who opens the developer tools can look
+at its walls. Keep secrets in figures and things: those are not sent until they are seen. Flat maps have a sight of their
+own, by their walls, and this switch does nothing there.
+
 ## The 3D view
 
 A torch, a lantern and a campfire in the library of things light the 3D scene around them; one given into a

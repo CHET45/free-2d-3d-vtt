@@ -24,6 +24,7 @@ Map parts: `mapParts(root)` is the one list `[{ id, min, max }]` of part boxes (
 - In the view only past its own `far` or the fog's far end from the camera, or under `PART_MIN_PX` on screen
 - A level's loose things inside a part's box join it, and the build moves the level kits' static inside a part into a batch of that part.
 - `decorMode` runs, slows or rests a `b.animate` loop by its `at`, `part` and `far` (only a named `part` rests it with its zone).
+- `setKnown(ids)` leaves out the parts the viewer's characters never explored (the fog of war, `engine/scene-fog/`); null draws them all.
 - `?debug&parts=off` builds and draws without parts, for comparison.
 
 ## `engine/loading/`

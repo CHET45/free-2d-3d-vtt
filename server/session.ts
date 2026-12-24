@@ -45,6 +45,7 @@ import { captureWorld, castLine, changeLines, maskLines, snapshotLine, thingsLin
 import { createFanout, moveFor } from './fanout.ts';
 import { openFog } from './fog.ts';
 import type { Fog, FogTouched } from './fog.ts';
+import { createFogTell } from './fog-tell.ts';
 import type { Fanout } from './fanout.ts';
 import { createJournal, pictureFor } from './journal.ts';
 import { openLayouts } from './layouts.ts';
@@ -301,6 +302,8 @@ const ANSWERS_KEPT = 512;
 const CLOSE_MS = 3_000;
 /** Spots kept of a drag round the walls: the eye looks from each when it ends. */
 const TRAIL = 10;
+/** The same under the fog of war of a 3D scene, where the way shows what the character passed. */
+const FOG_TRAIL = 48;
 
 const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -524,7 +527,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   const placeOf = (p: Vec3) => play?.place(p);
   /**
    * Where a figurine stood when its drag began, and the screen that drags it: a drag sends many moves and only the final
-   * one is written. `trail`: where a player's figurine has been on the way round the walls, a spot each metre or more.
+   * one is written. `trail`: where the figurine has been on the way round the walls or under the fog of war, a spot each
+   * metre or more.
    */
   const dragFrom = new Map<Id, { from: Vec3; by: TableSocket; trail: Vec3[] }>();
   /** The ways of the drags that have ended, till the eyes have followed them. */
@@ -546,11 +550,11 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   /** A figurine back where it was before the hand took it, on every screen. */
   let putBack = (_t: Token, _to: Vec3): void => {};
   /** One more spot of a drag round the walls; a long way keeps every other one. */
-  const goOn = (trail: Vec3[], p: Vec3): void => {
+  const goOn = (trail: Vec3[], p: Vec3, max = TRAIL): void => {
     const last = trail[trail.length - 1];
     if (last !== undefined && Math.hypot(last[0] - p[0], last[2] - p[2]) < 1) return;
     trail.push(point(p));
-    if (trail.length > TRAIL) trail.splice(0, trail.length, ...trail.filter((_, i) => i % 2 === 1));
+    if (trail.length > max) trail.splice(0, trail.length, ...trail.filter((_, i) => i % 2 === 1));
   };
   /**
    * A drag that ends without its final move (a dropped page, a refused final move) ends where the figurine stands now:
@@ -688,11 +692,22 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       const view = fog.eyes(e.char);
       if (view !== null) s.emit('fog:eyes', view);
     }
+    fogTell.tell();
   };
+  /** What the pages shade a 3D scene by. */
+  const fogTell = createFogTell<TableSocket>({
+    sockets, fog, hides: fogHides,
+    eyes(s) {
+      if (s.data.actor.role !== 'gm') return { viewer: s.data.actor };
+      const looks = eyesOf.get(s);
+      return looks === undefined ? null : { viewer: s.data.actor, char: looks.char };
+    },
+  });
   /** Whether the fog was on and had its geometry: with either everybody may see otherwise. */
   let fogWas = '';
   fog.onStatus((st) => {
     io.to('gm').emit('fog:status', st);
+    fogTell.tell();
     const is = `${st.on}|${st.geometry}`;
     if (is === fogWas) return;
     fogWas = is;
@@ -807,6 +822,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       if (name !== null) record({ kind: 'rename', from: was.role === 'player' ? was.name : '', to: name, carried: 0 }, was);
       evictScreens(s);
       s.emit('snapshot', snapshotFor(s));
+      fogTell.begin(s);
       followWalls();
       announceRoster();
     },
@@ -1074,7 +1090,10 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     sight.refresh();
     fog.update({ ...emptyTouched(), chars: new Set([...w.chars()].map(c=>c.id)), tokens: new Set([...w.tokens()].map(t=>t.id)), objects: new Set([...w.objects()].map(x=>x.id)), settings:true,turn:true,env:true }, clock());
     walls.follow(new Set());
-    for (const socket of sockets()) socket.emit('snapshot', snapshotFor(socket));
+    for (const socket of sockets()) {
+      socket.emit('snapshot', snapshotFor(socket));
+      fogTell.begin(socket);
+    }
     pushEyes();
     door.settle();
   };
@@ -1231,7 +1250,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         return refusal(r);
       }
       // the fog first: a final move (or a path) moves the figurine's eyes, a drag frame only the figurine
-      const judged = fog.move(req.id, req.final || req.path !== undefined, clock());
+      const judged = fog.move(req.id, req.final || req.path !== undefined, clock(), req.path ? [] : dragFrom.get(req.id)?.trail);
       // a path starts at the server's moment, which the mover learns as everyone does: its own screen plays it too
       fan.moved(r.data.token, req.final, req.path ? null : s);
       followFog(judged);
@@ -1239,6 +1258,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         let drag = dragFrom.get(req.id);
         if (drag === undefined) dragFrom.set(req.id, (drag = { from, by: s, trail: [] }));
         if (walls.holds(s.data.actor)) goOn(drag.trail, r.data.token.p);
+        else if (fogHides()) goOn(drag.trail, r.data.token.p, FOG_TRAIL);
       } else if (from) {
         const trail = dragFrom.get(req.id)?.trail ?? [];
         if (!straight && trail.length > 0) went.set(req.id, trail);
@@ -1406,6 +1426,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       const was = eyesOf.get(s);
       if (was !== undefined) fog.watch(was.char, false);
       eyesOf.delete(s);
+      fogTell.tell();
       if (req.char === null) return { ok: true };
       if (w.char(req.char) === undefined) return { ok: false, code: 'not-found' };
       fog.watch(req.char, true);
@@ -1686,6 +1707,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       for (const id of [...dragFrom.keys()]) endDrag(id, socket);
       followWalls();
       record({ kind: 'disconnect', role: socket.data.actor.role }, socket.data.actor);
+      fogTell.forget(socket);
       fan.detach(socket);
       clearTimeout(socket.data.holding);
       const gone = socket.data.actor;
@@ -1696,6 +1718,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     // an outdated page from a cache pushes out no live screen
     if (!socket.data.outdated) evictScreens(socket);
     socket.emit('snapshot', snapshotFor(socket));
+    fogTell.begin(socket);
     if (a.role === 'gm') socket.emit('fog:status', fog.status());
     announceRoster();
     door.settle();

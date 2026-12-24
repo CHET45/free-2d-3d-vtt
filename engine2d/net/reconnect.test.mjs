@@ -27,6 +27,7 @@ const STUBS = {
     '/engine/table/sketch3d.ts': stub('export function attachSketch3d() { return () => {}; }'),
     '/engine/table/objects/attach.ts': stub('export function attachObjects() { return { setExtra() {}, dispose() {} }; }\nexport function objectsLayer() { return null; }'),
     '/engine/table/abilities.ts': nothing('attachAbilities'),
+    '/engine/scene-fog/attach.ts': stub('export function attachSceneFog() { return { on: () => false, unexplored: () => false, onChange: () => () => {}, dispose() {} }; }'),
   },
   '/engine2d/net/player.ts': {
     '/engine2d/app.ts': stub('export function startApp2d(scene, o) { globalThis.__page.extend = o.extend; }\nexport const stage2d = (ctx) => globalThis.__page.stage(ctx);'),

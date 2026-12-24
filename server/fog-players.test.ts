@@ -8,7 +8,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { defaultSettings } from '../shared/model.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { Delta, FogStatus, TokenMove } from '../shared/protocol.ts';
+import type { Delta, FogGhost, FogGrid, FogSeen, FogStatus, TokenMove } from '../shared/protocol.ts';
+import { applyDiff, decodeIds } from '../shared/sight/codec.ts';
 import { encodeSight } from '../shared/sight/file.ts';
 import { buildSolids } from '../shared/sight/solids.ts';
 import { twoRooms } from './fog-testkit.ts';
@@ -181,6 +182,153 @@ test('a flat scene has its own sight: the fog of war hides nothing there', async
   const { mio, close } = await table({ sceneKind: '2d' });
   try {
     assert.equal(held(mio).tokens.length, 3);
+  } finally {
+    await close();
+  }
+});
+
+// ── What the page shades the scene by ────────────────────────────────────────
+
+/** The shape and the sides a page holds, played from its events; how many of each kind it got. */
+function shade(c: TestClient) {
+  const grids = (c.all('fog:grid') as Array<[FogGrid | null]>).map(([g]) => g);
+  const seens = (c.all('fog:seen') as Array<[FogSeen]>).map(([s]) => s);
+  const grid = grids.at(-1) ?? null;
+  const ids = (b: ArrayBuffer | Uint8Array) => decodeIds(new Uint8Array(b as ArrayBuffer));
+  const none = new Uint32Array(0);
+  let ghosts: FogGhost[] = [];
+  let explored: Uint32Array = none, visible: Uint32Array = none;
+  for (const s of seens) {
+    if (s.cellsId !== grid?.cellsId) continue;
+    explored = s.explored.whole ? ids(s.explored.ids) : applyDiff(explored, { added: ids(s.explored.ids), removed: none });
+    visible = ids(s.visible);
+    ghosts = s.ghosts ?? ghosts;
+  }
+  /** The metres along x where the voxels of these sides begin. */
+  const xs = (set: Uint32Array) => (grid === null ? [] : [...set].map((id) => ((id % grid.grid.dims[0]) + grid.grid.min[0] - grid.grid.shift) * grid.grid.size));
+  return { grids, seens, grid, explored: xs(explored), visible: xs(visible), last: seens.at(-1), ghosts };
+}
+const shaded = async (c: TestClient, ok: (s: ReturnType<typeof shade>) => boolean) => {
+  for (let n = 0; n < 500; n++) {
+    const s = shade(c);
+    if (ok(s)) return s;
+    await wait(10);
+  }
+  assert.fail(`the page is not told what was wanted: ${JSON.stringify({ ...shade(c), grids: 0, grid: 0, seens: 0 }).slice(0, 400)}`);
+};
+/** The wall between the rooms stands at 4.9 to 5.1; a voxel is half a metre. */
+const past = (xs: number[]) => xs.filter((x) => x >= 5.6).length;
+
+test('a page is told what its own characters explored and see, and no more', async () => {
+  const { t, gm, mio, close } = await table();
+  const wall = await connectClient(t.url, { protocol: PROTOCOL });
+  const katya = await connectClient(t.url, { name: 'Катя', protocol: PROTOCOL });
+  try {
+    const first = await shaded(mio, (s) => s.visible.length > 0);
+    assert.equal(first.grids.length, 1);
+    assert.equal(first.seens[0].explored.whole, true);
+    // from the corner the doorway shows a strip of the floor beyond it, not the walls and corners there
+    const strip = past(first.visible);
+    assert.ok(strip < first.visible.length / 4, `${strip} of ${first.visible.length}`);
+    assert.equal(first.explored.length, first.visible.length);
+    const other = await shaded(katya, (s) => s.visible.length > 0);
+    assert.ok(past(other.visible) > other.visible.length / 2, 'the other player has the other room');
+
+    const watcher = await shaded(wall, (s) => s.last !== undefined);
+    assert.notEqual(watcher.grid, null);
+    assert.deepEqual([watcher.explored, watcher.visible], [[], []], 'a screen without a character explored nothing');
+    assert.deepEqual(shade(gm).grids, [], 'the GM sees everything');
+
+    await go(mio, 't-ilya', DOORWAY);
+    const there = await shaded(mio, (s) => past(s.visible) > strip * 2);
+    assert.equal(there.last!.explored.whole, false, 'only what was added');
+    await go(mio, 't-ilya', WEST);
+    const back = await shaded(mio, (s) => past(s.visible) === strip);
+    assert.ok(past(back.explored) >= past(there.explored), 'the memory stays');
+    assert.equal(back.grids.length, 1);
+
+    await gm.request('fog:reset', { char: 'ilya' });
+    const anew = await shaded(mio, (s) => s.last!.explored.whole && s.seens.length > back.seens.length && s.explored.length > 0);
+    assert.equal(past(anew.explored), strip);
+
+    // the character goes to another player: his memory goes with him
+    assert.equal((await gm.request('char:patch', { id: 'ilya', set: { owner: 'Катя' } })).ok, true);
+    await shaded(mio, (s) => s.last!.explored.whole && s.explored.length === 0 && s.visible.length === 0);
+    await shaded(katya, (s) => s.explored.length > other.explored.length && s.explored.length - past(s.explored) > past(other.explored) / 2);
+  } finally {
+    await close(wall, katya);
+  }
+});
+
+test('the fog switched off, a flat scene, a scene without geometry: nothing to shade by', async () => {
+  const on = await table();
+  try {
+    await shaded(on.mio, (s) => s.visible.length > 0);
+    await on.gm.request('campaign:patch', { fog: false });
+    await shaded(on.mio, (s) => s.grids.length === 2 && s.grid === null);
+  } finally {
+    await on.close();
+  }
+  for (const o of [{ fog: false }, { sceneKind: '2d' as const }, { sight: false }]) {
+    const { mio, close } = await table(o);
+    try {
+      await settled(mio);
+      await wait(300);
+      const s = shade(mio);
+      assert.deepEqual([s.grids, s.seens], [[], []], JSON.stringify(o));
+    } finally {
+      await close();
+    }
+  }
+});
+
+test('what went out of sight leaves a trace: where and as it was seen, till its place is seen empty', async () => {
+  const { gm, mio, close, t } = await table();
+  const katya = await connectClient(t.url, { name: 'Катя', protocol: PROTOCOL });
+  const crate = { body: { kind: 'shape', shape: { kind: 'parts', parts: [{ kind: 'box', size: [0.5, 0.5, 0.5], at: [0, 0, 0], color: '#808080' }] } }, name: 'Ящик', p: [8, 0, 2.5], solid: false };
+  const keys = (c: TestClient) => shade(c).ghosts.map((g) => g.key);
+  try {
+    const made = await gm.request('object:set', { op: { kind: 'add', items: [crate as never] } });
+    assert.ok(made.ok);
+    const box = `o:${made.ids[0]}`;
+    await shaded(mio, (s) => s.visible.length > 0);
+    assert.deepEqual(keys(mio), []);
+    await go(mio, 't-ilya', DOORWAY);
+    await shaded(mio, (s) => past(s.visible) > 50);
+    assert.deepEqual(keys(mio), [], 'in sight: no trace');
+    await go(mio, 't-ilya', WEST);
+    const gone = await shaded(mio, (s) => s.ghosts.some((g) => g.key === 't:t-shade'));
+    const shade1 = gone.ghosts.find((g) => g.key === 't:t-shade')!;
+    assert.deepEqual([shade1.p, shade1.figure!.name], [EAST, 'Тень']);
+    assert.ok(gone.ghosts.some((g) => g.key === box && g.thing!.body.kind === 'shape'));
+    assert.equal(gone.ghosts.some((g) => g.key === 't:t-ilya'), false, 'none of his own figurine');
+    assert.equal(JSON.stringify(shade(katya).ghosts).includes('shade'), false, 'the other player has not lost him');
+
+    // renamed and led away behind his back: the trace knows nothing of it
+    await gm.request('char:patch', { id: 'shade', set: { name: 'Король' } });
+    await go(gm, 't-shade', [7, 0, 0.6]);
+    await settled(gm, mio);
+    await wait(300);
+    assert.deepEqual(shade(mio).ghosts.find((g) => g.key === 't:t-shade'), shade1);
+    assert.equal(JSON.stringify(mio.all('fog:seen')).includes('Король'), false);
+
+    // he looks again: the figurine is seen where it is now, and no trace of it is left
+    await go(mio, 't-ilya', [6, 0, 2.5]);
+    await shaded(mio, (s) => !s.ghosts.some((g) => g.key === 't:t-shade'));
+    assert.ok(held(mio).tokens.includes('t-shade'));
+  } finally {
+    await close(katya);
+  }
+});
+
+test('a drag shows what it was led past, not only what is seen from its end', async () => {
+  const { mio, close } = await table();
+  try {
+    await shaded(mio, (s) => s.visible.length > 0);
+    for (const p of [[2, 0, 2.5], [4, 0, 2.5], [6, 0, 2.5], [7, 0, 2.5], [6, 0, 2.5], [4, 0, 2.5]] as Vec3[]) assert.equal((await go(mio, 't-ilya', p, { final: false })).ok, true);
+    await go(mio, 't-ilya', WEST);
+    const s = await shaded(mio, (x) => past(x.explored) > 100);
+    assert.ok(past(s.visible) < past(s.explored) / 2, 'he is back in his corner');
   } finally {
     await close();
   }

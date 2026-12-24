@@ -1,12 +1,12 @@
-// A player whose figurine is not on a map with walls sees nothing but darkness: this says why, and lets him put the
-// figurine down where the map has a point for it (`WallsView.enter`).
+// A player whose figurine is not on a map with walls, or on a 3D scene under the fog of war, sees nothing but darkness:
+// this says why, and lets him put the figurine down where the map has a point for it (`WallsView.enter`).
 
 import { html, nothing, render } from 'lit-html';
 import type { Table } from '../table/table.ts';
 import type { MapSight } from './view.ts';
 import { t } from '../../shared/i18n.ts';
 
-export function mountAbsent(table: Table, sight: MapSight): () => void {
+export function mountAbsent(table: Table, sight: Pick<MapSight, 'walled' | 'enter' | 'onChange'>): () => void {
   const { store } = table;
   const host = document.createElement('div');
   host.className = 'sh-glass map-absent';

@@ -23,13 +23,14 @@
 // (server/fog-store.ts), debounced, and survive a restart and a new cell table.
 //
 // On a 3D scene a player is sent the figurines and the things that are live to him, and no other (`createSession` of
-// server/session.ts gives it to the world as `unseen`); ghosts, met figurines and cells reach no player yet. The owner's
-// rulings have their place each: `viewerChars` (a watcher without a character), `sweep` (a figurine
-// moved from A to B in one move).
+// server/session.ts gives it to the world as `unseen`), the sides of the surfaces his characters see and have explored
+// (`shape`, `sides`) and what they saw and see no more (`traces`): server/fog-tell.ts sends those. Met figurines reach no
+// player yet. The owner's rulings have their place each: `viewerChars` (a watcher without a character), `sweep` and
+// `sweepTrail` (a figurine moved from A to B in one move, or led round corners).
 
 import { createHash } from 'node:crypto';
 import type { Character, Id, SceneObject, Token, Vec3 } from '../shared/model.ts';
-import type { FogEyes, FogStatus, Notice } from '../shared/protocol.ts';
+import type { FogEyes, FogGhost, FogStatus, Notice } from '../shared/protocol.ts';
 import { basesOf, objectPoseAt, readerOf, tokenFeet } from '../shared/objects/carry.ts';
 import type { CarryRead } from '../shared/objects/carry.ts';
 import { freshState, mechOf, orientedBox, withState } from '../shared/objects/mech.ts';
@@ -40,8 +41,10 @@ import { motionRuns } from '../shared/objects/motion.ts';
 import { areaOutline } from '../shared/objects/zones.ts';
 import { pathRuns } from '../shared/path.ts';
 import type { SightBox } from '../shared/sight/boxes.ts';
-import { CELL_SIZE } from '../shared/sight/cells.ts';
+import { CELL_RULES, CELL_SIZE } from '../shared/sight/cells.ts';
 import { encodeIds } from '../shared/sight/codec.ts';
+import { cellIds, gridOf, onceEach } from '../shared/sight/grid.ts';
+import type { SightGrid } from '../shared/sight/grid.ts';
 import { frameOf, occludersOf } from '../shared/sight/occluders.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import { boxPoints } from '../shared/sight/points.ts';
@@ -53,7 +56,7 @@ import type { Actor, ObjectAbsent, ObjectPublic, TokenView } from '../shared/vie
 import { bitsFor, idsOf, setBit } from './fog-cells.ts';
 import type { FromCells, ToCells } from './fog-cells.ts';
 import { openFogStore } from './fog-store.ts';
-import type { FogFile, FogOut, FogStore, PackedKeys, StoredGhost } from './fog-store.ts';
+import type { FogFile, FogOut, FogStore, GhostCard, PackedKeys, StoredGhost } from './fog-store.ts';
 import { openCells } from './fog-worker.ts';
 import type { CellLink } from './fog-worker.ts';
 import type { Touched } from './ops.ts';
@@ -70,7 +73,23 @@ export interface FogCells {
   /** Map parts (the sight file's `parts`) with a cell explored, with a cell seen now. */
   parts: { explored: string[]; visible: string[] };
 }
-interface Seen { at: number; view: PublicView; points: Vec3[] }
+/** The shape of the scene in voxels, and the sides that have a cell (shared/sight/grid.ts), encoded for the wire. */
+export interface FogShape { cellsId: string; grid: SightGrid; cells: Uint8Array }
+/** What a viewer's characters explored and see, as sides of the shape. Sorted, each once. */
+export interface FogSides {
+  cellsId: string; explored: Uint32Array; visible: Uint32Array;
+  /** The map parts to draw: with something explored, or with no cell at all to explore. */
+  parts: string[];
+}
+interface Seen {
+  at: number; view: PublicView; points: Vec3[];
+  /**
+   * How it looked then, for the trace it leaves on a player's page (`traces`): a figurine's name and look (a player holds
+   * no card of a character he does not see, and a name given since is news to him), 'thing' for an object. Absent for one
+   * the fog drawn by hand covered at that moment: the player never got it.
+   */
+  card?: GhostCard;
+}
 
 /** The interface for the views and the GM's tools. */
 export interface Fog {
@@ -78,18 +97,33 @@ export interface Fog {
   on(): boolean;
   /** After every change of the world, before it is sent: the verdicts follow it. */
   update(t: Touched, now: number): FogTouched;
-  /** A figurine's own move: `final` moves its eyes (swept along the way); a drag frame changes it as a target only. */
-  move(id: Id, final: boolean, now: number): FogTouched;
+  /**
+   * A figurine's own move: `final` moves its eyes (swept along the way, or along `trail`, where the hand led it); a drag
+   * frame changes it as a target only.
+   */
+  move(id: Id, final: boolean, now: number, trail?: readonly Vec3[]): FogTouched;
   /** GM and the owner of a figurine: live. Off: live (today's table). On without geometry: none (fail closed). */
   verdict(viewer: Actor, key: string): FogVerdict;
   /** Whether the viewer sees, from where his eyes are now, the place a figurine or a thing on its way goes to; true for one at rest. */
   seesEnd(viewer: Actor, key: string): boolean;
   ghost(viewer: Actor, key: string): { at: number; view: PublicView } | null;
+  /** Every thing the viewer's characters (or this one) saw and see no more, as each looked at that moment. */
+  traces(viewer: Actor, char?: Id): FogGhost[];
   met(viewer: Actor, token: Id): boolean;
   /** Whether any eye of the viewer's characters has a clear line to `p` (casts, drag frames, props, ruler ends). */
   seesPoint(viewer: Actor, p: Vec3): boolean;
   /** The viewer's cells: the union of its characters'. null for the GM (everything) and while the fog is off. */
   cells(viewer: Actor): FogCells | null;
+  /** The shape of the scene for a page to shade: null when there is none to shade by, 'wait' while the cells are built. */
+  shape(): FogShape | 'wait' | null;
+  /**
+   * The sides the viewer's characters (or this one character) explored and see. A side whose parts lie on both sides of
+   * a thin wall counts as soon as one of them does: the other way a dark strip would run along the wall of every room.
+   * null while an answer about one of them is on its way.
+   */
+  sides(viewer: Actor, char?: Id): FogSides | null;
+  /** Changes whenever `sides` for the same arguments may. */
+  sidesVer(viewer: Actor, char?: Id): string;
   /** Worker results arrived for these characters. Returns the removal. */
   onCells(fn: (chars: Id[]) => void): () => void;
   /** Verdicts changed outside `update`/`move`: the ticker, a new geometry, the fog switched. Returns the removal. */
@@ -110,6 +144,8 @@ export interface Fog {
   stats(): {
     ticks: number; tickMs: number; tickMaxMs: number; cellsMs: number; cellsMaxMs: number; buildMs: number; fileBytes: number; saveMs: number;
     occluderRuns: number;
+    /** `sides`: the last and the longest, and the bytes of the shape. */
+    sidesMs: number; sidesMaxMs: number; shapeBytes: number;
     /** Entries of every character's memory of things: last seen views, ghosts, met figurines. */
     remembered: number;
   };
@@ -148,9 +184,13 @@ const WORKER_TRIES = 4;
 
 /** The most passed eyes one request to the worker carries: four swept moves' worth. */
 const PASSED_MAX = 64;
+/** More passed eyes than this wait for a request of their own: what is seen from where the figurine stands comes first. */
+const PASSED_FIRST = 4;
 
 /** Metres between two samples of a swept move, and the most samples of one move. */
 export const SWEEP = { step: 1, max: 16 } as const;
+/** The most eyes of one drag: each is weighed against every figurine and thing on this thread. */
+export const TRAIL_EYES = 24;
 
 /**
  * Owner question 2, default: a figurine moved from A to B in one move sees what it would see along the way, but not
@@ -159,21 +199,45 @@ export const SWEEP = { step: 1, max: 16 } as const;
  * A closed door the player never saw closed is not decided here.
  */
 export function sweep(core: Pick<SightCore, 'stand' | 'clear'>, from: Vec3, to: Vec3, up?: Vec3): Vec3[] {
+  return leg(core, from, to, up) ?? [];
+}
+
+/** `sweep`, with null for a way the character cannot have walked: past a wall, or from or through a solid. */
+function leg(core: Pick<SightCore, 'stand' | 'clear'>, from: Vec3, to: Vec3, up?: Vec3): Vec3[] | null {
   const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
   const n = Math.min(SWEEP.max + 1, Math.ceil(d / SWEEP.step));
-  if (n < 2) return [];
   const eyes: Vec3[] = [];
   let prev = core.stand(from, { up }).eye;
-  if (prev === null) return [];
+  if (prev === null) return null;
   for (let i = 1; i <= n; i++) {
     const k = i / n;
     const feet: Vec3 = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k];
     const eye = core.stand(feet, { up }).eye;
-    if (eye === null || !core.clear(prev, eye)) return [];
+    if (eye === null || !core.clear(prev, eye)) return null;
     if (i < n) eyes.push(eye);
     prev = eye;
   }
   return eyes;
+}
+
+/**
+ * The same for a figurine a hand led along `trail`, round the corners a straight line would cross. A spot the
+ * character could not have walked to from the last one it stood at is left out (the hand passed over a room it did not
+ * enter), and the way goes on from there. At most TRAIL_EYES of the eyes, evenly.
+ */
+export function sweepTrail(core: Pick<SightCore, 'stand' | 'clear'>, from: Vec3, trail: readonly Vec3[], to: Vec3, up?: Vec3): Vec3[] {
+  const eyes: Vec3[] = [];
+  let at = from;
+  for (const [i, p] of [...trail, to].entries()) {
+    const way = leg(core, at, p, up);
+    if (way === null) continue;
+    eyes.push(...way);
+    const eye = i < trail.length ? core.stand(p, { up }).eye : null;
+    if (eye !== null) eyes.push(eye);
+    at = p;
+  }
+  if (eyes.length <= TRAIL_EYES) return eyes;
+  return Array.from({ length: TRAIL_EYES }, (_, i) => eyes[Math.floor(((i + 0.5) * eyes.length) / TRAIL_EYES)]);
 }
 
 // ── State ────────────────────────────────────────────────────────────────────
@@ -195,6 +259,8 @@ interface CharFog {
   /** Explored keys from the file, until the worker gave the bits. */
   fileKeys: Float64Array | null;
   rev: number;
+  /** The table its cells were last answered for. */
+  answered: string;
   /** Counts every change of what `eyes` gives for it (verdicts, ghosts, met, cells, eyes). */
   ver: number;
   seq: number;
@@ -222,7 +288,7 @@ const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Names a cell table: the geometry, the splitters it was cut by and the cell size. */
 export function cellsIdOf(hash: string, splitters: readonly SightBox[]): string {
-  return createHash('sha1').update(`${hash}|${CELL_SIZE}|${JSON.stringify(splitters)}`).digest('hex').slice(0, 16);
+  return createHash('sha1').update(`${hash}|${CELL_SIZE}|${CELL_RULES}|${JSON.stringify(splitters)}`).digest('hex').slice(0, 16);
 }
 
 export function openFog(o: {
@@ -280,6 +346,11 @@ export function openFog(o: {
   let cellPart: Uint16Array = new Uint16Array(0);
   let keys: Float64Array = new Float64Array(0);
   let centres: Int32Array = new Int32Array(0);
+  /** Per cell, the side it lies on; and the shape sent to the pages. null for a scene too large to number. */
+  let sideOf: Uint32Array = new Uint32Array(0);
+  let shape: FogShape | null = null;
+  /** Map parts (from 1, as in `cellPart`) without a cell: nothing in them can be explored, so they are never held back. */
+  let bareParts: number[] = [];
   /** Splitters of the table built, and the boxes that changed since (their voxels count as unseen until the next table). */
   let builtSplitters: SightBox[] = [];
   let staleBoxes: SightBox[] = [];
@@ -289,7 +360,7 @@ export function openFog(o: {
   const blindTold = new Set<Id>();
   let ticker: ReturnType<typeof setInterval> | null = null;
   let waits: Array<() => void> = [];
-  const st = { ticks: 0, tickMs: 0, tickMaxMs: 0, cellsMs: 0, cellsMaxMs: 0, buildMs: 0, occluderRuns: 0 };
+  const st = { ticks: 0, tickMs: 0, tickMaxMs: 0, cellsMs: 0, cellsMaxMs: 0, buildMs: 0, occluderRuns: 0, sidesMs: 0, sidesMaxMs: 0, shapeBytes: 0 };
 
   // ── Reading the world ──────────────────────────────────────────────────────
 
@@ -375,6 +446,19 @@ export function openFog(o: {
     return viewObject(still, 0, 'public', false) as ObjectPublic | ObjectAbsent;
   }
 
+  /** What a character sees of a thing at this moment, to keep. */
+  function seenNow(key: string, view: PublicView, points: Vec3[], now: number): Seen {
+    const seen: Seen = { at: now, view, points };
+    if (!('p' in view) || w.masked(view.p)) return seen;
+    if (key.startsWith('t:')) {
+      const c = w.char((view as TokenView).char);
+      if (c !== undefined) seen.card = { name: (view as TokenView).label ?? c.name, look: structuredClone(c.look), portrait: c.portrait };
+    } else {
+      seen.card = 'thing';
+    }
+    return seen;
+  }
+
   const allKeys = (): string[] => [...[...w.tokens()].map((t) => `t:${t.id}`), ...[...objMap().keys()].map((id) => `o:${id}`)];
 
   /** Keys of everything carried, through any chain, by a thing among `keys`. */
@@ -427,7 +511,7 @@ export function openFog(o: {
     if (!c) {
       c = {
         id, keep: false, eyes: new Map(), feet: new Map(), live: new Set(), lastSeen: new Map(), ghosts: new Map(), met: new Set(),
-        visible: new Uint32Array(0), explored: null, fileKeys: null, rev: 0, ver: 0, seq: 0, inFlight: false, pending: null, resetSeq: 0,
+        visible: new Uint32Array(0), explored: null, fileKeys: null, rev: 0, answered: '', ver: 0, seq: 0, inFlight: false, pending: null, resetSeq: 0,
       };
       chars.set(id, c);
     }
@@ -548,7 +632,7 @@ export function openFog(o: {
         const view = viewNow(r, key, now);
         const t = tgt(key);
         const points = t.holder !== undefined ? tgt(t.holder).points : t.points;
-        if (view !== null) c.lastSeen.set(key, { at: now, view, points });
+        if (view !== null) c.lastSeen.set(key, seenNow(key, view, points, now));
         if (!c.live.has(key) || c.ghosts.has(key)) touch(key);
         c.live.add(key);
         if (c.ghosts.delete(key)) dirty = true;
@@ -589,7 +673,7 @@ export function openFog(o: {
       if (!t) tcache.set(key, (t = target(r, key, now)));
       if (!t.there || t.holder !== undefined || t.points.length === 0 || !core.sees(eye, t.points, t.ignore)) continue;
       const view = viewNow(r, key, now);
-      if (view !== null) c.lastSeen.set(key, { at: now, view, points: t.points });
+      if (view !== null) c.lastSeen.set(key, seenNow(key, view, t.points, now));
       into.add(key);
       if (key.startsWith('t:') && !c.met.has(key.slice(2))) {
         c.met.add(key.slice(2));
@@ -603,9 +687,9 @@ export function openFog(o: {
 
   /**
    * Asks the worker for the character's cells; one request in flight, the latest wins, and the eyes of the requests it
-   * replaced add up as passed eyes (at most PASSED_MAX, the newest).
+   * replaced add up as passed eyes (at most PASSED_MAX, the newest). `whole`: the passed eyes go with this one, however many.
    */
-  function askCells(c: CharFog, passed: Vec3[] = []): void {
+  function askCells(c: CharFog, passed: Vec3[] = [], whole = false): void {
     if (link === null || !c.keep) return;
     const eyes = eyesOf(c);
     if (c.inFlight) {
@@ -614,10 +698,11 @@ export function openFog(o: {
       c.pending = { eyes, passed: more };
       return;
     }
+    const later = !whole && passed.length > PASSED_FIRST;
     c.inFlight = true;
-    c.pending = null;
+    c.pending = later ? { eyes: [], passed } : null;
     c.seq++;
-    link.post({ t: 'see', char: c.id, seq: c.seq, eyes, passed });
+    link.post({ t: 'see', char: c.id, seq: c.seq, eyes, passed: later ? [] : passed });
     guard();
   }
 
@@ -662,6 +747,15 @@ export function openFog(o: {
       cellPart = m.cellPart;
       keys = m.keys;
       centres = m.centres;
+      const grid = gridOf(keys);
+      sideOf = grid === null ? new Uint32Array(0) : cellIds(grid, keys);
+      shape = grid === null ? null : { cellsId, grid, cells: encodeIds(onceEach(sideOf)) };
+      const withCells = new Set(cellPart);
+      bareParts = partIds.flatMap((_, i) => (withCells.has(i + 1) ? [] : [i + 1]));
+      st.shapeBytes = shape?.cells.length ?? 0;
+      if (grid === null && count > 0) {
+        o.notice({ level: 'warn', code: 'fog', text: 'Туман войны: сцена слишком велика, чтобы затемнять неразведанное; фигурки и вещи скрываются как обычно' });
+      }
       st.buildMs = m.ms;
       staleBoxes = [];
       // the file's keys are in a table now; later tables remap from the one before
@@ -698,6 +792,7 @@ export function openFog(o: {
     st.cellsMs = m.ms;
     st.cellsMaxMs = Math.max(st.cellsMaxMs, m.ms);
     if (c !== undefined && m.cellsId === cellsId && m.cellsId !== '') {
+      c.answered = cellsId;
       c.visible = withoutStale(m.visible);
       if (c.explored === null) c.explored = bitsFor(count);
       // asked before a reset: the worker forgot what it added then, and so does this mirror
@@ -717,7 +812,7 @@ export function openFog(o: {
     if (c.pending !== null) {
       const p = c.pending;
       c.pending = null;
-      askCells(c, p.passed);
+      askCells(c, p.passed, true);
     }
     for (const fn of cellsListeners) fn([c.id]);
   }
@@ -1092,7 +1187,7 @@ export function openFog(o: {
           const cf = charFog(c.id);
           cf.fileKeys = c.explored;
           for (const m of c.met) cf.met.add(m);
-          for (const g of c.ghosts) cf.ghosts.set(g.key, { at: g.at, view: g.view as PublicView, points: g.points });
+          for (const g of c.ghosts) cf.ghosts.set(g.key, { at: g.at, view: g.view as PublicView, points: g.points, ...(g.card === undefined ? {} : { card: g.card }) });
         }
         // figurines removed while the fog was off
         goneSoon = true;
@@ -1154,7 +1249,7 @@ export function openFog(o: {
   /** Met figurines and ghosts of every character with memory, as the file keeps them; explored keys left to the caller. */
   function memoryHeads(): Array<{ id: Id; met: Id[]; ghosts: StoredGhost[]; c: CharFog }> {
     return [...chars.values()].map((c) => ({
-      id: c.id, met: [...c.met].sort(), ghosts: [...c.ghosts].map(([key, g]) => ({ key, at: g.at, view: g.view, points: g.points })), c,
+      id: c.id, met: [...c.met].sort(), ghosts: [...c.ghosts].map(([key, g]) => ({ key, at: g.at, view: g.view, points: g.points, ...(g.card === undefined ? {} : { card: g.card }) })), c,
     }));
   }
 
@@ -1266,6 +1361,8 @@ export function openFog(o: {
     if (ids === undefined) charsOf.set(key, (ids = viewerChars(viewer, w.chars())));
     return ids.flatMap((id) => chars.get(id) ?? []);
   };
+  /** The viewer's characters, or the one named. */
+  const of = (viewer: Actor, char: Id | undefined): CharFog[] => (char === undefined ? viewerFogs(viewer) : [chars.get(char)].flatMap((c) => c ?? []));
   const ownsKey = (viewer: Actor, key: string): boolean => {
     if (!key.startsWith('t:')) return false;
     const t = w.token(key.slice(2));
@@ -1301,7 +1398,7 @@ export function openFog(o: {
       // a figurine added, patched, set down or carried off by the server: its eyes go where it stands
       return refresh(now, keysOf(t), new Set([...t.tokens, ...(t.moved ?? [])]));
     },
-    move(id, final, now) {
+    move(id, final, now, trail = []) {
       if (!enabled || loading !== null || core === null) return emptyTouched();
       const t = w.token(id);
       const set = new Set([`t:${id}`]);
@@ -1311,7 +1408,7 @@ export function openFog(o: {
       if (c === undefined || !c.keep) return refresh(now, set, new Set([id]));
       const from = c.feet.get(id);
       const runs = t.path !== undefined && pathRuns(t.path, now);
-      const passed = from !== undefined && !runs && t.carrier === undefined ? sweep(core, from.p, t.p, t.up ?? from.up) : [];
+      const passed = from !== undefined && !runs && t.carrier === undefined ? sweepTrail(core, from.p, trail, t.p, t.up ?? from.up) : [];
       return refresh(now, set, new Set([id]), passed.length > 0 ? { char: t.char, eyes: passed } : undefined);
     },
     verdict(viewer, key) {
@@ -1342,6 +1439,25 @@ export function openFog(o: {
       }
       return best === null ? null : { at: best.at, view: best.view };
     },
+    traces(viewer, char) {
+      if (!enabled || core === null) return [];
+      const list = of(viewer, char);
+      const last = new Map<string, Seen>();
+      for (const c of list) {
+        for (const [key, g] of c.ghosts) {
+          if (g.card === undefined || list.some((x) => x.live.has(key)) || ownsKey(viewer, key)) continue;
+          if (g.at > (last.get(key)?.at ?? -Infinity)) last.set(key, g);
+        }
+      }
+      return [...last].sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([key, { view, card }]): FogGhost[] => {
+        if (!('p' in view)) return [];
+        const at = { key, p: view.p, ry: view.ry };
+        if (card !== 'thing') return [{ ...at, ...((view as TokenView).up === undefined ? {} : { up: (view as TokenView).up }), figure: card! }];
+        const { body, s } = view as ObjectPublic;
+        // an effect on the ground leaves nothing to remember it by, and the scene draws its own pieces
+        return body.kind === 'shape' ? [{ ...at, thing: { body, s } }] : [];
+      });
+    },
     met(viewer, token) {
       if (!enabled || viewer.role === 'gm' || ownsKey(viewer, `t:${token}`)) return true;
       return viewerFogs(viewer).some((c) => c.met.has(token));
@@ -1368,6 +1484,32 @@ export function openFog(o: {
         return [...set].sort((a, b) => a - b).map((k) => partIds[k - 1]).filter((x) => x !== undefined);
       };
       return { cellsId, rev, visible, explored, parts: { explored: partsOf(idsOf(explored)), visible: partsOf(visible) } };
+    },
+    shape: () => (!enabled || core === null ? null : cellsId === '' ? 'wait' : shape),
+    sidesVer(viewer, char) {
+      if (!enabled) return '';
+      return [cellsId, ...of(viewer, char).map((c) => `${c.id}:${c.ver}:${c.rev}:${c.answered}`)].join('|');
+    },
+    sides(viewer, char) {
+      if (!enabled || core === null || cellsId === '' || shape === null) return null;
+      const list = of(viewer, char).filter((c) => c.keep);
+      if (list.some((c) => c.answered !== cellsId)) return null;
+      const start = performance.now();
+      const seen = bitsFor(count), known = bitsFor(count);
+      for (const c of list) {
+        for (const i of c.visible) setBit(seen, i);
+        if (c.explored !== null && c.explored.length === known.length) for (let i = 0; i < known.length; i++) known[i] |= c.explored[i];
+      }
+      const cellsKnown = idsOf(known);
+      const partsKnown = new Set<number>(bareParts);
+      for (const i of cellsKnown) if (cellPart[i] > 0) partsKnown.add(cellPart[i]);
+      const out: FogSides = {
+        cellsId, explored: onceEach(cellsKnown.map((i) => sideOf[i])), visible: onceEach(idsOf(seen).map((i) => sideOf[i])),
+        parts: [...partsKnown].sort((a, b) => a - b).flatMap((k) => partIds[k - 1] ?? []),
+      };
+      st.sidesMs = performance.now() - start;
+      st.sidesMaxMs = Math.max(st.sidesMaxMs, st.sidesMs);
+      return out;
     },
     onCells(fn) {
       cellsListeners.add(fn);

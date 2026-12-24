@@ -760,7 +760,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       dirty = true;
     },
 
-    ghost(look, info) {
+    ghost(look, info, pale) {
       const object = new THREE.Group();
       object.name = 'token-ghost';
       const base = createBase();
@@ -770,7 +770,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       object.add(base.mesh, turn);
       turn.add(lean);
       const slot = createVisualSlot(look, info ?? { name: '', portrait: null }, env);
-      const skin: Skin = { opacity: GHOST_OPACITY, tint: new THREE.Color(1, 1, 1), tintAmount: 0 };
+      const skin: Skin = { opacity: pale?.opacity ?? GHOST_OPACITY, tint: new THREE.Color(pale?.color ?? 0xffffff), tintAmount: pale?.amount ?? 0 };
       slot.setSkin(skin);
       slot.setQuality(false);
       lean.add(slot.object);
