@@ -120,6 +120,8 @@ function setup({ role = 'player', layer = true, sound = true, abilities = {} } =
     wire,
     blocked: new Set(),
     canAct: (id) => !store.blocked.has(id),
+    paused: false,
+    settings: () => ({ paused: store.paused }),
     phase: () => phase,
     ability: (id) => abilities[id],
     tokens: () => tokens,
@@ -214,6 +216,10 @@ test('start refuses a caster that may not act now: the reason as a toast, no aim
   s.table.store.blocked.add('me');
   s.slots.aim.start('me', 'zap');
   assert.deepEqual(s.toasts, ['Сейчас ваш персонаж не может действовать']);
+  // on the pause of the table the toast says that
+  s.table.store.paused = true;
+  s.slots.aim.start('me', 'zap');
+  assert.equal(s.toasts.at(-1), 'Стол на паузе: ходить, применять способности и открывать двери пока нельзя');
   assert.equal(s.log.some((e) => e[0] === 'begin'), false);
 });
 

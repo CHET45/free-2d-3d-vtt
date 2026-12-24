@@ -12,7 +12,7 @@ import { legacyOf } from './v1-kit.ts';
 
 // Library files are checked where they lie, through the parser and the printer the server uses: the copies kept with
 // the tests always, and the campaign's own starter set when this tree has one. Nothing here writes to a folder.
-const DIRS = [new URL('../../fixtures/campaign/library/', import.meta.url), new URL('../../campaign/library/', import.meta.url)]
+const DIRS = ['fixtures/campaign/library/', 'campaign/library/', 'starter/library/'].map((d) => new URL(`../../${d}`, import.meta.url))
   .filter((dir) => existsSync(dir));
 const UTF8 = new TextEncoder();
 

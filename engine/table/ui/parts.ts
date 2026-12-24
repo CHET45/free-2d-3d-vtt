@@ -13,7 +13,7 @@ import { parseNumber } from '../state/parse.ts';
 import { hpPercent } from '../state/read.ts';
 import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
-import { ACT } from './errors.ts';
+import { whyNot } from './errors.ts';
 import { field } from './field.ts';
 import type { Tpl } from './view.ts';
 
@@ -30,7 +30,7 @@ export function enterBlock(table: Table, charId: Id): string | null {
   const { store } = table;
   if (store.phase() !== 'ready') return t('Нет связи с сервером');
   const c = store.char(charId);
-  return c !== undefined && !canAct(store.me(), c) ? ACT : null;
+  return c !== undefined && !canAct(store.me(), c, store.settings()) ? whyNot(store.settings()) : null;
 }
 
 const clamp = (v: number, [min, max]: readonly [number, number]): number => Math.min(max, Math.max(min, v));

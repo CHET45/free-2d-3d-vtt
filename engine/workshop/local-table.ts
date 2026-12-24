@@ -55,6 +55,8 @@ export interface LocalTableOptions {
 }
 
 export const NOT_HERE = 'Недоступно в мастерской';
+/** What the wire sends beside a request (server/requests.ts). */
+const ENVELOPE: readonly string[] = ['worldEpoch', 'rid', 'step'];
 
 type Reply = Fail | ({ ok: true } & Record<string, unknown>);
 
@@ -224,8 +226,8 @@ export function createLocalTable(o: LocalTableOptions) {
   async function request(event: string, raw: unknown, as?: Actor): Promise<Reply> {
     const handler = Object.hasOwn(handlers, event) ? handlers[event as keyof Requests] : undefined;
     if (!handler) return { ok: false, code: 'forbidden', msg: NOT_HERE } as unknown as Fail;
-    const payload = raw !== null && typeof raw === 'object' && !Array.isArray(raw) && (Object.hasOwn(raw, 'worldEpoch') || Object.hasOwn(raw, 'rid'))
-      ? Object.fromEntries(Object.entries(raw).filter(([k]) => k !== 'worldEpoch' && k !== 'rid')) : raw;
+    const payload = raw !== null && typeof raw === 'object' && !Array.isArray(raw) && ENVELOPE.some((k) => Object.hasOwn(raw, k))
+      ? Object.fromEntries(Object.entries(raw).filter(([k]) => !ENVELOPE.includes(k))) : raw;
     const read = (readers as unknown as Record<string, (v: unknown) => { ok: true; value: unknown } | { ok: false; issues: Issue[] }>)[event](payload);
     if (!read.ok) return { ok: false, code: 'bad-input', issues: read.issues } as unknown as Fail;
     acting = as ?? null;

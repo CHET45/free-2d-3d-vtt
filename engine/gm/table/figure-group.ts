@@ -63,9 +63,39 @@ export interface FigureGroup {
   dispose(): void;
 }
 
+/** The figurines in the GM's hand as the sections of the console see them: the group, or the one selected. */
+export interface Chosen {
+  ids(): Id[];
+  /** The group became another one; the selection has its own topic of the store. */
+  onChange(fn: () => void): void;
+  /** «Сохранить как заготовку…» of the group's menu, given by encounters.ts; without it the menu has no such row. */
+  keep?: () => void;
+}
+interface Hand extends Chosen { group: () => Id[]; changed: Array<() => void> }
+const hands = new WeakMap<object, Hand>();
+
+function handOf(table: Table<TableHost>): Hand {
+  let hand = hands.get(table);
+  if (!hand) {
+    const made: Hand = {
+      group: () => [], changed: [],
+      ids() {
+        const [list, sel] = [made.group(), table.store.selection()];
+        return list.length > 0 ? list : sel === null ? [] : [sel];
+      },
+      onChange: (fn) => void made.changed.push(fn),
+    };
+    hands.set(table, hand = made);
+  }
+  return hand;
+}
+/** The same for every caller, whether the view has made its group already or not. */
+export const chosenOf = (table: Table<TableHost>): Chosen => handOf(table);
+
 /** `paint`: draw the rings of the group, an empty list for none. */
 export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) => void): FigureGroup {
   const { store } = table;
+  const hand = handOf(table);
   let group = new Set<Id>();
   /** The menu whose «Убрать всех» was pressed once; another menu asks anew. */
   let asked: object | null = null;
@@ -75,7 +105,9 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
     if (ids.length > GROUP_MAX) table.toast(t`Больше ${GROUP_MAX} фигурок сразу не взять`);
     group = new Set(ids.slice(0, GROUP_MAX));
     paint(group.size > 1 ? [...group] : []);
+    for (const fn of hand.changed) fn();
   }
+  hand.group = () => [...group];
   /** The group as Shift goes on with it: the figurine selected alone is its first. */
   const begun = (): Id[] => {
     const sel = store.selection();
@@ -132,15 +164,17 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
       conditions: () => each[0]?.conditions().filter((c) => each.every((h) => has(h, c.id))) ?? [],
       setCondition(id, set) {
         let full = 0;
-        for (const h of each) {
-          if (set === null) {
-            if (has(h, id)) h.setCondition(id, null);
-          } else if (has(h, id)) {
-            // it keeps its level; a new duration starts for it as for the others
-            if (set.rounds !== undefined) h.setCondition(id, { rounds: set.rounds });
-          } else if (h.conditions().length >= LIMITS.conditions) full++;
-          else h.setCondition(id, set);
-        }
+        store.asStep(() => {
+          for (const h of each) {
+            if (set === null) {
+              if (has(h, id)) h.setCondition(id, null);
+            } else if (has(h, id)) {
+              // it keeps its level; a new duration starts for it as for the others
+              if (set.rounds !== undefined) h.setCondition(id, { rounds: set.rounds });
+            } else if (h.conditions().length >= LIMITS.conditions) full++;
+            else h.setCondition(id, set);
+          }
+        });
         if (full > 0) table.toast(t`Состояний уже ${LIMITS.conditions}, больше не взять. Таких фигурок: ${full}`);
       },
     };
@@ -165,21 +199,27 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
         input.focus();
         return;
       }
-      vitals(n, act);
+      store.asStep(() => vitals(n, act));
       menu.close();
     };
     const hide = (hidden: boolean, label: string): Tpl => (list.some((t) => t.hidden !== hidden)
       ? html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} @click=${() => {
-        for (const t of list) if (t.hidden !== hidden) store.patchToken(t.id, { hidden });
+        store.asStep(() => {
+          for (const t of list) if (t.hidden !== hidden) store.patchToken(t.id, { hidden });
+        });
         menu.close();
       }}>${icon('eye')}${label}</button>` : nothing);
     return html`<h6>${t`Выбрано фигурок: ${list.length}`.toLocaleUpperCase('ru')}</h6>
       ${hide(true, t('Скрыть всех'))}${hide(false, t('Показать всех'))}
-      <div class="hpop-row gm-group-hp"><input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label=${t('Сколько хитов каждому')} placeholder=${t('Хиты')}
+      <div class="hpop-row gm-group-hp"><input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label=${t('Сколько хитов каждому')} placeholder=${t('Число')}
           @input=${(e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid')}>
         <button class="sh-btn" type="button" ?disabled=${off} title=${t('Число снимается с каждого, сначала временные хиты')} @click=${hurt('dmg')}>${t('Урон всем')}</button>
         <button class="sh-btn" type="button" ?disabled=${off} @click=${hurt('heal')}>${t('Вылечить всех')}</button></div>
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} @click=${() => conditions(menu.at)}>${icon('figure')}${t('Состояние всем…')}</button>
+      ${hand.keep ? html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Поставить их потом одним щелчком, здесь или на другой сцене')} @click=${() => {
+        menu.close();
+        hand.keep?.();
+      }}>${icon('party')}${t('Сохранить как заготовку…')}</button>` : nothing}
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Листы персонажей остаются')} @click=${() => {
         if (asked !== menu) {
           asked = menu;
@@ -224,6 +264,7 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
     dispose() {
       for (const off of offs.splice(0).reverse()) off();
       if (single) table.slots.figurineRows = single;
+      hand.group = () => [];
       paint([]);
     },
   };

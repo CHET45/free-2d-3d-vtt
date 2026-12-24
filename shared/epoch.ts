@@ -5,7 +5,7 @@
 import type { CharSet, Requests, SheetOp } from './protocol.ts';
 
 const ALWAYS: ReadonlySet<string> = new Set([
-  'token:add', 'token:move', 'token:patch', 'token:remove', 'cast', 'cast:stop', 'construct', 'stash:take', 'make', 'object:set', 'turn:set', 'roll', 'roll:landed',
+  'token:add', 'encounter:place', 'token:move', 'token:patch', 'token:remove', 'cast', 'cast:stop', 'construct', 'stash:take', 'make', 'object:set', 'turn:set', 'roll', 'roll:landed', 'undo:step',
 ]);
 
 const playOp = (x: SheetOp): boolean =>

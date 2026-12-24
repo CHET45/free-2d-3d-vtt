@@ -54,6 +54,9 @@ export const EN: Readonly<Record<string, string>> = {
   'Громкость только на этом устройстве: у остальных ничего не изменится.': 'This device only: nothing changes for the others.',
   'Камера закреплена — смотрим вместе': 'The camera is locked: everyone looks together',
   'Ведущий закрыл листы от правки': 'The GM has locked the sheets',
+  'Стол на паузе — ждём ведущего': 'The table is on a break: waiting for the GM',
+  'Ведущий поставил стол на паузу': 'The GM has called a break',
+  'Пауза кончилась, играем дальше': 'The break is over, the game goes on',
   'Листы снова можно править': 'The sheets can be edited again',
   'За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.': 'This table admits players only by their own links. Open the link the GM sent you; if it no longer works, ask for a new one.',
   'Ваш ник игрока': 'Your player name',
@@ -107,6 +110,8 @@ export const EN: Readonly<Record<string, string>> = {
 
   // ── refusals (engine/table/ui/errors.ts) and the server's own sentences ──
   'Сейчас ваш персонаж не может действовать': 'Your character cannot act right now',
+  'Стол на паузе: ходить, применять способности и открывать двери пока нельзя': 'The table is on a break: no moves, abilities or doors for now',
+  'стол на паузе, подождите ведущего': 'the table is on a break, wait for the GM',
   'сервер не принял значение': 'the server did not accept the value',
   'этого уже нет — возможно, ведущий удалил или скрыл': 'it is gone; the GM may have removed or hidden it',
   'это может делать только владелец персонажа или ведущий': 'only the character’s player or the GM can do this',

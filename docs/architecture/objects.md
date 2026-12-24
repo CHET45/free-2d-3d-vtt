@@ -19,8 +19,18 @@ Is the registry of an object's behaviours (`SceneObject.traits`: `control` «У�
 - There is one way to bring a thing out — an ability's `does` `make` (`from: { list } | { stash: true }`, `pay`, `check`, `owner`; `makeOf` in `shared/objects/traits/jjk/construct.ts` also reads `take` and «Созидание» without `does`) is the request `make`, `server/object-ops.ts` `makeThing` (`construct` and `stash:take` are wrappers over it)
 - A list is the library items whose `lists` name it (`listItems`; an item without `lists` is in «construct» by its `cost`)
 - The page's picker is `engine/table/objects/traits/jjk/made.ts`.
-- `ObjectsFile.handsOff` is the GM's switch «Игроки не трогают объекты»; a player's journal steps carry his name and join within ten seconds.
+- `ObjectsFile.handsOff` is the GM's switch «Игроки не трогают объекты»; a player's journal steps carry his name and join within ten seconds. The GM's Ctrl+Z goes by the order of `server/undo.ts`, which takes a step of this journal in its turn.
 - The GM's row is `engine/gm/objects/control-gm.ts`.
+
+## The object layer of a 3D page, `engine/table/objects/`
+
+`attach.ts` joins the layer, the zones, the wrecks, the card and the blocking to the table. `layer.ts` puts the layer together (`sync` takes what the store holds, `tick` runs a frame) and answers `ObjectsLayer`; each module beside it keeps its own state:
+
+- `bodies.ts` — things with a shape of their own: in a batch while they stand still, a group apart while they move, wear a model or a picture, or grow; glides, boxes, flames. `models.ts` loads the model files within the page's budget, `pictures.ts` the pictures, `vanish.ts` the glow of a thing that comes and its last moment
+- `props.ts` — the things and walls of the scene file, lifted out of the merged meshes or hidden as the record says; `wreck-marks.ts` — the marks of what broke without debris
+- `moves.ts` — what runs on the server clock (mechanisms, timed moves, a carried thing, growth) and which of them still run; `riders.ts` — the figurines on a moving thing; `carrying.ts` — the carrying of the page
+- `picker.ts` over `pick.ts`, `selection.ts`, `static-near.ts` (the triangles for the physics of a break), `ghost.ts` (the copy for placing)
+- `groups.ts` (where drawings hang by level), `pose.ts`, `ground.ts`, `restyle.ts` — poses and matrices, flat outlines, the worn and hidden looks
 
 ## The JJK parts of objects
 

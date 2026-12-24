@@ -18,6 +18,13 @@ import type { World } from './world.ts';
 import { maskLines, snapshotLine } from './chronicle-diff.ts';
 import { clearConditionHistory } from './conditions.ts';
 import { clearEffectHistory } from './effects.ts';
+import type { Settings } from '../shared/model.ts';
+
+/** The switches of the start, with the pause as it is now: it is about the people at the table, not about the world. */
+function withPause(kept:Settings,now:Settings):Settings {
+  const {paused:_was,...rest}=kept;
+  return now.paused===undefined?rest:{...rest,paused:now.paused};
+}
 
 export interface PlaySessions {
   status(): PlaySessionStatus;
@@ -221,7 +228,7 @@ export function openPlaySessions(o:{
           tag=atomic(file,{v:1,scene:o.scene,status:stopped,baseline},tag);
           chronicle?.close();chronicle=null;state=stopped;clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime();
           for(const c of fresh.chars) o.world.putChar(c);
-          putLayout(o.world,fresh);o.world.setSettings(fresh.settings);o.relay.restore(fresh.relay);
+          putLayout(o.world,fresh);o.world.setSettings(withPause(fresh.settings,o.world.settings));o.relay.restore(fresh.relay);
           if(checked.walls) o.walls?.()?.restore(checked.walls);
           await o.world.durable();o.resync();
         }

@@ -99,9 +99,9 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     res.code === 'limit' ? t`Туман не сохранён: ${res.msg ? heard(res.msg) : t('достигнут предел')}. ${LIMIT_HELP}` : t`Туман: ${errorText(res)}`;
 
   const nextId = (): string => `f${Date.now().toString(36)}-${++seq}`;
-  async function send(op: MaskOp, draft: MaskAction | null, opId = nextId()): Promise<boolean> {
+  async function send(op: MaskOp, draft: MaskAction | null, opId = nextId(), step?: string): Promise<boolean> {
     if (draft) fog.setDraft(opId, draft);
-    const res = await store.wire.request<{ changed: boolean; actions: number; points: number }>('mask:set', { op, opId });
+    const res = await store.wire.request<{ changed: boolean; actions: number; points: number }>('mask:set', { op, opId, ...(step === undefined ? {} : { step }) });
     // the change that carries the id took the draft off already; a refusal or a lost answer takes it here
     fog.setDraft(opId, null);
     if (!res.ok) {
@@ -114,7 +114,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     return true;
   }
 
-  /** Actions in a row (a long stroke goes in parts): each shows as a draft at once, each goes once the last one did. */
+  /** Actions in a row (a long stroke goes in parts, one step of Ctrl+Z): each shows as a draft at once, each goes once the last one did. */
   function add(...list: MaskAction[]): void {
     const c = counts();
     const over = overLimit(c.actions, c.points, list.reduce((n, a) => n + a.points.length, 0), list.length);
@@ -129,7 +129,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     });
     void (async () => {
       for (let i = 0; i < list.length; i++) {
-        if (await send({ kind: 'add', action: list[i] }, list[i], ids[i])) continue;
+        if (await send({ kind: 'add', action: list[i] }, list[i], ids[i], ids[0])) continue;
         for (const id of ids.slice(i + 1)) fog.setDraft(id, null);
         return;
       }

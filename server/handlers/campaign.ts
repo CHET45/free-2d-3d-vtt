@@ -16,7 +16,7 @@ export function metaOf(m: AssetMeta): AssetMeta {
   return out;
 }
 
-export function campaignHandlers({ w, opened, keys, assets, finish }: TableDeps): Family<CampaignRequests> {
+export function campaignHandlers({ w, opened, keys, encounters, assets, finish }: TableDeps): Family<CampaignRequests> {
   const switches = (): Switches => ({ settings: w.settings, policy: w.campaign.policy });
 
   return {
@@ -25,7 +25,7 @@ export function campaignHandlers({ w, opened, keys, assets, finish }: TableDeps)
     'campaign:patch': (s, req, after) => finish(campaignPatch(w, s.data.actor, req), after),
     'file:resolve': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
-      const v = req.file === PLAYERS_FILE ? await keys.resolve(req.action) : await opened.resolve(req.file, req.action);
+      const v = req.file === PLAYERS_FILE ? await keys.resolve(req.action) : await encounters.resolve(req.file, req.action) ?? await opened.resolve(req.file, req.action);
       return v.ok ? { ok: true } : { ok: false, code: v.code };
     },
   };

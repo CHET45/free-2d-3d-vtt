@@ -262,8 +262,8 @@ test('a piece, a tube\'s points, an outline, the colours and a frame are each on
 
 test('no order of today has the inline rule', () => {
   for (const [name, order] of Object.entries(ORDER)) {
-    // the fog drawn by hand writes one action per line, as the objects write their long lists
-    if (name === 'objects' || name === 'library' || name === 'masks') continue;
+    // the fog drawn by hand writes one action per line and an encounter one figurine, as the objects write their long lists
+    if (name === 'objects' || name === 'library' || name === 'masks' || name === 'encounters') continue;
     assert.ok(!JSON.stringify(order).includes('inline'), name);
   }
 });

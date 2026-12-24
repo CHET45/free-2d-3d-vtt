@@ -17,4 +17,6 @@ campaign/*
 !campaign/forbidden.txt
 server/.gm-key
 server/state
+server/starter.json
+before-restore-*
 server/bin

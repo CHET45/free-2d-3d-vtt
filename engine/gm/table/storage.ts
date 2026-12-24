@@ -4,7 +4,7 @@
 
 import { html, nothing, render } from 'lit-html';
 import { plural } from '../../../shared/objects/rules.ts';
-import type { ArchiveCheck, StorageAmount, StorageLook } from '../../../shared/protocol.ts';
+import type { ArchiveCheck, CampaignPlace, StorageAmount, StorageLook } from '../../../shared/protocol.ts';
 import { twoStep } from '../../table/ui/parts.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { locale, t } from '../../../shared/i18n.ts';
@@ -44,6 +44,19 @@ export function mountStorage(host: HTMLElement): void {
     }
     busy = false;
     paint();
+  }
+
+  let place: CampaignPlace | null = null;
+  /** Said unasked: whoever updates or changes the computer looks for it here. */
+  async function where(): Promise<void> {
+    try {
+      const res = await fetch('/gm/api/campaign?where', { cache: 'no-store' });
+      if (!res.ok) return;
+      place = (await res.json()) as CampaignPlace;
+      paint();
+    } catch {
+      // the block says the rest without it
+    }
   }
 
   let archive = '';
@@ -95,6 +108,9 @@ export function mountStorage(host: HTMLElement): void {
   function paint(): void {
     render(html`<div class="gm-item"><b>${t('Копия кампании')}</b>
       <p class="gm-note">${t('Персонажи, способности, картинки, ваши 2D-сцены с расстановкой и записи сессий одним архивом. Внутри лежит памятка, как открыть его на другом компьютере. Личных ссылок игроков в архиве нет.')}</p>
+      ${place ? html`<p class="gm-note">${t('Папка кампании на компьютере стола:')} <span class="gm-path">${place.folder}</span></p>
+      <p class="gm-note">${place.apart ? t('Она отдельно от программы: при обновлении папку программы можно заменить целиком.')
+        : t('Она внутри папки программы: не удаляйте ту при обновлении.')}</p>` : nothing}
       <div><button class="btn" type="button" ?disabled=${checking} @click=${() => void download()}>${t('Скачать кампанию')}</button></div>
       ${archive ? html`<p class="gm-note" role="status">${archive}</p>` : nothing}
       ${archiveError ? html`<p class="gm-play-error" role="alert">${archiveError}</p>` : nothing}</div>
@@ -108,4 +124,5 @@ export function mountStorage(host: HTMLElement): void {
     </details>`, host);
   }
   paint();
+  void where();
 }

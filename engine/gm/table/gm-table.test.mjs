@@ -56,6 +56,17 @@ test('closed sheets say so and offer to open them', () => {
   assert.match(text(sheets), /Листы закрыты для правки открыть/);
 });
 
+test('while the table is on pause a button over the scene goes on with the game', () => {
+  const { b } = open({ paused: true });
+  const button = b.app.ctx.ui.shell.notices.querySelector('.gm-pause');
+  assert.equal(text(button), 'Стол на паузе · продолжить');
+  click(button);
+  assert.deepEqual(b.socket.requests('settings').at(-1), { paused: false });
+  b.socket.fire('settings', { camLock: false, lockSheets: false, grid: true, paused: false });
+  dom.flush();
+  assert.equal(b.app.ctx.ui.shell.notices.querySelector('.gm-pause'), null);
+});
+
 test('«Настройки» holds the file problems, the network part and the version line, and no badge while files are fine', () => {
   const { hosts, page, row } = open();
   const settings = page('settings');
@@ -140,8 +151,8 @@ test('«Журнал сервера» asks for the lines when it is opened, the 
   const real = globalThis.fetch;
   const asked = [];
   let answer = { ok: true, json: async () => ({ lines: [{ at: 0, text: 'Папка занята' }, { at: 1000, text: 'Копия не сделана' }] }) };
-  // the number of the newest version is asked for on its own
-  globalThis.fetch = async (url) => (url === '/gm/api/version' ? { ok: false } : (asked.push(url), answer));
+  // the number of the newest version and the folder of the campaign are asked for on their own
+  globalThis.fetch = async (url) => (['/gm/api/version', '/gm/api/campaign?where'].includes(url) ? { ok: false } : (asked.push(url), answer));
   try {
     const block = open().page('settings').querySelector('.gm-log-block');
     assert.deepEqual(asked, []);

@@ -128,6 +128,13 @@ export interface TableStore {
   patchToken(id: Id, edit: TokenEdit): void;
   /** Routes to the token when it has its own vitals, to the character otherwise. */
   patchVitals(t: Target, edit: VitalsEdit): void;
+  /**
+   * Every edit, drop and removal `fn` makes is one step of the GM's Ctrl+Z (server/undo.ts): a press that sends a request
+   * for each figurine of a group. A call inside another is a part of it.
+   */
+  asStep<T>(fn: () => T): T;
+  /** Edits of this page that the server has not answered yet, of any entity: a step not yet taken down there. */
+  unsent(): boolean;
   /** 'mine': send my text again on top of theirs. 'theirs': drop mine. */
   resolveConflict(charId: Id, field: 'notes' | 'gmNotes', keep: 'mine' | 'theirs'): void;
 
@@ -267,6 +274,9 @@ export function createStore(deps: StoreDeps): TableStore {
   const pendingDrops = new Map<Id, { place: Place; rid?: string }>();
   const ridBase = Math.random().toString(36).slice(2, 10);
   let rids = 0;
+  /** The press whose edits are being made (`asStep`). */
+  let step: string | undefined;
+  const stepped = <T extends object>(req: T, mark: string | undefined): T => (mark === undefined ? req : { ...req, step: mark });
   /** The final move whose answer still counts, per figurine; an older one's answer is ignored. */
   const dropFlights = new Map<Id, Flight>();
 
@@ -307,7 +317,7 @@ export function createStore(deps: StoreDeps): TableStore {
   }
 
   const charBox = createOutbox<CharSet>({
-    send: (entity, _lane, patch, rid) => ask('char:patch', { id: idOf(entity), set: patch, rid }),
+    send: (entity, _lane, patch, rid, mark) => ask('char:patch', stepped({ id: idOf(entity), set: patch, rid }, mark)),
     online: live,
     later: deps.later,
     merge: mergeCharPatch,
@@ -315,7 +325,7 @@ export function createStore(deps: StoreDeps): TableStore {
     onChange: (entity) => emit([{ topic: 'pending', ids: [idOf(entity)] }, { topic: 'chars', ids: [idOf(entity)] }]),
   });
   const tokenBox = createOutbox<TokenEdit>({
-    send: (entity, _lane, patch, rid) => ask('token:patch', { id: idOf(entity), ...patch, rid }),
+    send: (entity, _lane, patch, rid, mark) => ask('token:patch', stepped({ id: idOf(entity), ...patch, rid }, mark)),
     online: live,
     later: deps.later,
     merge: mergeTokenPatch,
@@ -365,7 +375,7 @@ export function createStore(deps: StoreDeps): TableStore {
 
   function canActToken(tokenId: Id): boolean {
     const t = mirror.tokens.get(tokenId);
-    return t !== undefined && can.canAct(mirror.me, charView(t.char));
+    return t !== undefined && can.canAct(mirror.me, charView(t.char), mirror.settings);
   }
 
   /**
@@ -616,7 +626,7 @@ export function createStore(deps: StoreDeps): TableStore {
   function sendFinal(id: Id, place: Place, rid = `${ridBase}-m${++rids}`): void {
     const flight: Flight = { keep: true };
     dropFlights.set(id, flight);
-    void ask('token:move', { ...moveReq(id, place, true), rid }).then((res) => {
+    void ask('token:move', stepped({ ...moveReq(id, place, true), rid }, step)).then((res) => {
       if (dropFlights.get(id) !== flight) return;
       dropFlights.delete(id);
       if (res.ok) return;
@@ -665,7 +675,17 @@ export function createStore(deps: StoreDeps): TableStore {
     return ask('token:patch', req).then((r) => (r.ok ? { ok: true } : r));
   }
 
+  function release(tokenId: Id): void {
+    const back = missed.get(tokenId);
+    endHold(tokenId);
+    if (!mirror.tokens.has(tokenId)) return;
+    if (back) writePlace(tokenId, back);
+    emit([{ topic: 'moves', ids: [tokenId] }]);
+  }
+
   function drop(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void {
+    // the pause took it out of the hand: the server has put it back by itself, and would only refuse this
+    if (mirror.settings.paused === true && !canActToken(tokenId)) return release(tokenId);
     endHold(tokenId);
     if (!mirror.tokens.has(tokenId)) return;
     newerPlace(tokenId);
@@ -742,7 +762,7 @@ export function createStore(deps: StoreDeps): TableStore {
   // ── edits ─────────────────────────────────────────────────────────────────
 
   function pushChar(id: Id, patch: CharSet): void {
-    for (const [lane, part] of Object.entries(splitCharPatch(patch)) as Array<[Lane, CharSet]>) charBox.push(charKey(id), lane, part);
+    for (const [lane, part] of Object.entries(splitCharPatch(patch)) as Array<[Lane, CharSet]>) charBox.push(charKey(id), lane, part, step);
   }
 
   function patchChar(id: Id, edit: CharEdit, bases?: Partial<Record<TextField, string>>): void {
@@ -770,7 +790,7 @@ export function createStore(deps: StoreDeps): TableStore {
 
   function patchToken(id: Id, edit: TokenEdit): void {
     if (!mirror.tokens.has(id)) return;
-    for (const [lane, part] of Object.entries(splitTokenPatch(edit)) as Array<[Lane, TokenEdit]>) tokenBox.push(tokenKey(id), lane, part);
+    for (const [lane, part] of Object.entries(splitTokenPatch(edit)) as Array<[Lane, TokenEdit]>) tokenBox.push(tokenKey(id), lane, part, step);
   }
 
   function charRefused(id: Id, lane: Lane, patch: CharSet, res: Fail): void {
@@ -866,7 +886,7 @@ export function createStore(deps: StoreDeps): TableStore {
     canCast: canCastWith,
     canEnter(charId) {
       const c = charView(charId);
-      return c !== undefined && can.canEnter(mirror.me, c, tokensOfChar(charId).filter((t) => !t.hidden).length);
+      return c !== undefined && can.canEnter(mirror.me, c, tokensOfChar(charId).filter((t) => !t.hidden).length, mirror.settings);
     },
     canClaim(charId) {
       const c = charView(charId);
@@ -912,6 +932,16 @@ export function createStore(deps: StoreDeps): TableStore {
       if (ownVitals(t) && t.token !== null) patchToken(t.token, edit);
       else patchChar(t.char, edit);
     },
+    asStep(fn) {
+      if (step !== undefined) return fn();
+      step = newId();
+      try {
+        return fn();
+      } finally {
+        step = undefined;
+      }
+    },
+    unsent: () => charBox.pending() || tokenBox.pending() || dropFlights.size > 0,
     resolveConflict(charId, field, keep) {
       const k = conflictKey(charId, field);
       const c = conflicts.get(k);
@@ -934,20 +964,14 @@ export function createStore(deps: StoreDeps): TableStore {
     drop,
     movePath,
     rigToken,
-    release(tokenId) {
-      const back = missed.get(tokenId);
-      endHold(tokenId);
-      if (!mirror.tokens.has(tokenId)) return;
-      if (back) writePlace(tokenId, back);
-      emit([{ topic: 'moves', ids: [tokenId] }]);
-    },
+    release,
 
     createChar: (req) => ask<{ id: Id }>('char:create', req),
     claimChar: (id) => ask('char:claim', { id }),
     releaseChar: (id) => ask('char:release', { id }),
     deleteChar: (id) => ask('char:delete', { id }),
     addTokens: (req) => ask<{ ids: Id[] }>('token:add', req),
-    removeTokens: (ids) => ask('token:remove', { ids }),
+    removeTokens: (ids) => ask('token:remove', stepped({ ids }, step)),
     addCounter(t, name) {
       const add: CounterOp = { op: 'add', name, cur: 0, max: null };
       if (ownVitals(t) && t.token !== null) return ask('token:patch', { id: t.token, counters: [add] });

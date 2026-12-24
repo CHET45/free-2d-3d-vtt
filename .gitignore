@@ -26,7 +26,14 @@ campaign/sound.json
 campaign/masks/
 campaign/walls/
 campaign/sketches/
+# what `tools/campaign.mjs restore` keeps of the campaign before, and what a campaign here was given
+/before-restore-*/
+/.restoring/
+server/starter.json
+campaign/encounters/
 
+# the campaign of a table that keeps it here
+campaign/
 # your own scenes; the ones that come with the table are updated with it
 scenes/*/
 !scenes/_template/

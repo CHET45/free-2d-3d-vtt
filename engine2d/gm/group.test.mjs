@@ -159,6 +159,8 @@ test('the menu of one of them hides, hurts and takes off them all, asked once', 
   t.mock.timers.tick(200);
   await settle();
   assert.deepEqual(b.socket.requests('token:patch').map((r) => [r.id, r.hidden]), [['a', true], ['c', true], ['d', true]]);
+  const marks = new Set(b.socket.requests('token:patch').map((r) => r.step));
+  assert.ok(marks.size === 1 && !marks.has(undefined), 'one press is one step for Ctrl+Z');
   menu('b');
   const input = b.hud.querySelector('.sh-pop input');
   click(row('Урон всем'));

@@ -14,6 +14,11 @@ export interface PlaceRequest {
   /** For the ghost preview, when the client has one. */
   look?: Look;
   count: number;
+  /**
+   * Figurines that keep their places among themselves (a prepared encounter) in place of `count` alike: `at` from the spot
+   * under the pointer, metres.
+   */
+  figures?: ReadonlyArray<{ look?: Look; at: Vec3 }>;
   /** One feet position per figurine; called once per click. */
   commit(points: Vec3[]): void | Promise<void>;
 }

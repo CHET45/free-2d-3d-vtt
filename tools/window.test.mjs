@@ -13,7 +13,7 @@ import { ROOT } from './paths.mjs';
 afterEach(() => speak('ru'));
 
 /** Tools of their own that share the server's folder: the command line of the campaign writes for one who works on files. */
-const APART = /^server\/(check|seed|place|migrate-.*|portable-import|session-checkpoint|chronicle-diff|store\/restore)\.ts$/;
+const APART = /^server\/(check|seed|place|migrate-.*|portable-import|session-checkpoint|campaign-restore|chronicle-diff|store\/restore)\.ts$/;
 const walk = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 const FILES = [
   ...walk('server').filter((f) => /\.(ts|mjs)$/.test(f) && !/\.test\.|testkit|\/lang\//.test(f) && !APART.test(f)),

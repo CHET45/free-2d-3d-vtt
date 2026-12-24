@@ -13,7 +13,7 @@ export type { Collection } from './model.ts';
  * The version the code writes. `state` is 2: the first one also held the players' dolls. `characters` is 2: the sheet of
  * interface v2. `objects` is 2: the behaviours of a record live under `traits` (shared/objects/to-v2.ts).
  */
-export const SCHEMA: Record<Collection, number> = { characters: 2, abilities: 1, settings: 1, tables: 1, assets: 1, state: 2, objects: 2, players: 1, masks: 1, walls: 1, sketches: 1 };
+export const SCHEMA: Record<Collection, number> = { characters: 2, abilities: 1, settings: 1, tables: 1, assets: 1, state: 2, objects: 2, players: 1, masks: 1, walls: 1, sketches: 1, encounters: 1 };
 
 /**
  * The relay state before the table kept what is shown as a map by id, next to the dolls and the raised props.
@@ -115,6 +115,7 @@ export const MIGRATIONS: Record<Collection, ReadonlyArray<(raw: Record<string, u
   masks: [],
   walls: [],
   sketches: [],
+  encounters: [],
 };
 
 function refused(msg: string, hint: string): { ok: false; issue: Issue } {

@@ -8,7 +8,7 @@ const COLLECTIONS: Collection[] = ['characters', 'abilities', 'settings', 'table
 test('every collection is at version 1, the relay state, the characters and the objects at 2, and each older version has its step', () => {
   // characters went to 2 with the sheet of interface v2 (shared/migrate-character.test.ts), objects with their behaviours
   // under traits (shared/objects/migrate-objects.test.ts)
-  assert.deepEqual(SCHEMA, { characters: 2, abilities: 1, settings: 1, tables: 1, assets: 1, state: 2, objects: 2, players: 1, masks: 1, walls: 1, sketches: 1 });
+  assert.deepEqual(SCHEMA, { characters: 2, abilities: 1, settings: 1, tables: 1, assets: 1, state: 2, objects: 2, players: 1, masks: 1, walls: 1, sketches: 1, encounters: 1 });
   for (const c of COLLECTIONS) assert.equal(MIGRATIONS[c].length, SCHEMA[c] - 1, c);
 });
 

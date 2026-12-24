@@ -7,7 +7,7 @@ import { assetKind, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { AssetId, Id } from '../model.ts';
-import type { AskWhat, CharPatch, CharSet, PlayersOp, Requests, RollFrom } from '../protocol.ts';
+import type { AskWhat, CharPatch, CharSet, EncounterSpot, PlayersOp, Requests, RollFrom } from '../protocol.ts';
 import {
   angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
@@ -43,6 +43,8 @@ const bytes = (max: number): Read<Uint8Array> => (v, path, out) => {
 const BUILD_RE = /^(?:[0-9a-f]{16})?$/;
 const buildId: Read<string> = (v, path, out) =>
   typeof v === 'string' && BUILD_RE.test(v) ? v : refuse(out, path, 'format', 'сборка: 16 знаков из 0-9 и a-f или пусто');
+
+const ENCOUNTER_SPOT: Shape<EncounterSpot> = { char: { read: entityId }, p: { read: vec3 }, ry: { read: angle }, label: { read: nullable(LABEL) } };
 
 /** One reader per request; the mapped type makes a missing reader a compile error. */
 export type Readers = { [E in keyof Requests]: (raw: unknown) => Result<Requests[E]['req']> };
@@ -138,6 +140,15 @@ export function createReaders(hooks: SchemaHooks): Readers {
       dropEffect: { read: entityId, optional: true },
     }),
     'token:remove': request<Req<'token:remove'>>({ ids: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds, unique: true }) } }),
+    'encounter:save': request<Req<'encounter:save'>>({
+      id: { read: entityId, optional: true }, name: { read: text(LIMITS.title, { min: 1 }), optional: true },
+      tokens: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds, unique: true }) },
+    }),
+    'encounter:set': request<Req<'encounter:set'>>({ id: { read: entityId }, name: { read: text(LIMITS.title, { min: 1 }), optional: true }, gone: { read: flag, optional: true } }),
+    'encounter:place': request<Req<'encounter:place'>>({
+      id: { read: entityId },
+      figures: { read: listOf((v, path, out) => readObject(v, path, out, ENCOUNTER_SPOT, 'request'), { min: 1, max: LIMITS.removeIds }) },
+    }),
     'party:land': request<Req<'party:land'>>({
       to: { read: listOf((v, path, out) => readObject(v, path, out, { char: { read: entityId }, p: { read: vec3 } }, 'request'), { max: LIMITS.tokens }) },
     }),
@@ -262,6 +273,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'sketch:draw': request<Req<'sketch:draw'>>(SKETCH_LINE),
     'sketch:erase': request<Req<'sketch:erase'>>({ ids: { read: listOf(entityId, { min: 1, max: SKETCH.lines }) } }),
     'sketch:clear': request<Req<'sketch:clear'>>({}),
+    'undo:step': request<Req<'undo:step'>>({ n: { read: text(40, { min: 1 }) }, again: { read: flag, optional: true } }),
   };
 }
 

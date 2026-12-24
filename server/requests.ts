@@ -16,12 +16,20 @@ import { captureWorld, changeLines } from './chronicle-diff.ts';
 import { moveFor } from './fanout.ts';
 import type { After, Handlers } from './handlers/context.ts';
 import type { Recorder } from './recorder.ts';
-import { REQUEST_SPEC, UNCOMPARED } from './request-spec.ts';
+import { HELD_BY_PAUSE, REQUEST_SPEC, UNCOMPARED } from './request-spec.ts';
 import { settled } from './settle.ts';
 import type { TableOptions, TableSocket } from './table-types.ts';
+import type { Undo } from './undo.ts';
 import type { World } from './world.ts';
 
+/** What a page sends beside a request: the world it was meant for, its id for a repeat, the press it was a part of. */
+const ENVELOPE: readonly string[] = ['worldEpoch', 'rid', 'step'];
+const shortId = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : null);
+
 const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The page says the same words by itself where it knows of the pause (engine/table/ui/errors.ts). */
+const PAUSED = 'Стол на паузе: ходить, применять способности и открывать двери пока нельзя';
 
 function badInput(issues: Issue[]): Ack<never> {
   const list = issues.slice(0, LIMITS.issuesPerFile);
@@ -44,6 +52,8 @@ export interface TableRequests {
 export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder & {
   world: World;
   handlers: Handlers;
+  /** Writes down what the GM's requests did, for his Ctrl+Z. */
+  undo: Pick<Undo, 'watch' | 'tell'>;
   readers: Readers;
   /** The lane of the table: one change after another. */
   queued(fn: () => unknown | Promise<unknown>): Promise<unknown>;
@@ -56,9 +66,15 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
   /** The table is closing: a request is neither run nor answered (the page sends it to the next one). */
   closing(): boolean;
 }): TableRequests {
-  const { world: w, handlers, readers, queued, clock, notice, settle, record, safely, placeOf } = o;
+  const { world: w, handlers, undo, readers, queued, clock, notice, settle, record, safely, placeOf } = o;
   const answered = createAnswers();
   const replying = new Set<Promise<void>>();
+
+  /** Where the figurine of a move stands now, to the page that asked for the move alone. */
+  function sendPlace(socket: TableSocket, raw: unknown): void {
+    const t = isPlainObject(raw) && typeof raw.id === 'string' ? w.token(raw.id) : undefined;
+    if (t && w.char(t.char) && !tokenHidden(w, socket.data.actor, t)) socket.emit('token:move', moveFor(w, socket.data.actor, t, true, clock()));
+  }
 
   async function handle(socket: TableSocket, event: keyof Requests, raw: unknown, ackRaw: unknown): Promise<Handled | void> {
     const ack = typeof ackRaw === 'function' ? (ackRaw as (r: unknown) => void) : null;
@@ -74,10 +90,15 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
     try {
       o.probe?.op?.(event);
       const receivedEpoch=isPlainObject(raw)?raw.worldEpoch:undefined;
-      const payload = isPlainObject(raw) && (Object.hasOwn(raw, 'worldEpoch') || Object.hasOwn(raw, 'rid'))
-        ? Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'worldEpoch' && key !== 'rid')) : raw;
+      const payload = isPlainObject(raw) && ENVELOPE.some((key) => Object.hasOwn(raw, key))
+        ? Object.fromEntries(Object.entries(raw).filter(([key]) => !ENVELOPE.includes(key))) : raw;
       const read = readers[event](payload);
       if (!read.ok) return reply(badInput(read.issues));
+      if (w.settings.paused === true && socket.data.actor.role === 'player' && HELD_BY_PAUSE.has(event)) {
+        // a figurine put down as the pause came: the page that did it shows again where it really is
+        if (event === 'token:move' && ack) sendPlace(socket, raw);
+        return reply({ ok: false, code: 'paused', msg: PAUSED });
+      }
       const asked = settled(event, read.value, (p, token) => settle(socket.data.actor, p, token === undefined ? undefined : w.token(token)?.p));
       // Evaluated inside the mutation lane, after any earlier start/reset finished and advanced the boundary.
       if(runtimeWrite(event,read.value)&&receivedEpoch!==o.worldEpoch()) return reply({ok:false,code:'stale',msg:'Состояние мира уже изменилось. Игровое действие из прежней сессии отменено.'});
@@ -86,12 +107,19 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
       // every compared handler changes the world before its first await: the lines are read off before another request runs
       const before = UNCOMPARED.has(event) ? null : safely(() => captureWorld(w), null);
       const actor = socket.data.actor;
+      const step = safely(() => undo.watch(socket, event, asked, isPlainObject(raw) ? shortId(raw.step) : null), null);
       const pending = handler(socket, asked, after);
       if (before) {
-        const op = event === 'object:set' ? (read.value as Requests['object:set']['req']).op.kind : undefined;
+        const op = event === 'object:set' ? (read.value as Requests['object:set']['req']).op.kind
+          : event === 'undo:step' ? ((read.value as Requests['undo:step']['req']).again ? 'redo' : 'undo') : undefined;
         for (const line of safely(() => changeLines(before, w, { place: placeOf, op }), [])) record(line, actor);
       }
-      return { reply, result: await pending, wait: after.wait };
+      const result = await pending;
+      safely(() => {
+        step?.(result);
+        undo.tell();
+      }, undefined);
+      return { reply, result, wait: after.wait };
     } catch (e) {
       o.log(`Сбой при обработке «${event}»: ${e instanceof Error && e.stack ? e.stack : textOf(e)}`);
       reply({ ok: false, code: 'internal' });
@@ -106,7 +134,7 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
         // a closing table writes what it took and answers it; one taken now would be written with its answer lost
         if (o.closing()) return;
         let ack = rawAck;
-        const rid = isPlainObject(raw) && typeof raw.rid === 'string' && raw.rid.length > 0 && raw.rid.length <= 64 ? raw.rid : null;
+        const rid = isPlainObject(raw) ? shortId(raw.rid) : null;
         if (rid !== null && typeof rawAck === 'function') {
           const a = socket.data.actor;
           const sender = a.role === 'player' ? `p:${a.key}` : a.role;
@@ -120,8 +148,7 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
                 // the sender's acknowledgement cannot fail the server
               }
               // the page put the figurine where its move meant it: it may have been moved on since
-              const t = event === 'token:move' && isPlainObject(raw) && typeof raw.id === 'string' ? w.token(raw.id) : undefined;
-              if (t && w.char(t.char) && !tokenHidden(w, socket.data.actor, t)) socket.emit('token:move', moveFor(w, socket.data.actor, t, true, clock()));
+              if (event === 'token:move') sendPlace(socket, raw);
             });
             return;
           }

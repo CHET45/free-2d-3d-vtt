@@ -156,7 +156,7 @@ function storeTurn(w: World, next: TurnState | null, touched: Touched): void {
 const UNSTAMPED: OpEnv = { now: () => 0, newId, random: () => 0, hooks: PERMISSIVE_HOOKS };
 
 /** The known members only: a template's figurine starts from its sheet, without what the sheet file adds. */
-function copyVitals(v: Vitals): Vitals {
+export function copyVitals(v: Vitals): Vitals {
   return { hp: v.hp, hpMax: v.hpMax, hpTemp: v.hpTemp, counters: v.counters.map((c) => ({ id: c.id, name: c.name, cur: c.cur, max: c.max, reset: c.reset, pinned: c.pinned, ...(c.resource === undefined ? {} : { resource: c.resource }) })) };
 }
 
@@ -439,7 +439,7 @@ export function renameOwner(w: World, fromKey: string, to: string): OpResult<{ c
 // ── Figurines ────────────────────────────────────────────────────────────────
 
 /** A label that keeps its number when the name is too long for it. */
-function numbered(name: string, n: number): string {
+export function numbered(name: string, n: number): string {
   const tail = ` ${n}`;
   let head = name;
   if (head.length + tail.length > LIMITS.label) {

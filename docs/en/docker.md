@@ -46,6 +46,15 @@ container sees as `/data`. A rebuild or a restart leaves it alone. Only `docker 
 - A copy on the disk: `docker compose cp table:/data ./table-backup`. Or «Настройки» → «Скачать кампанию» (download the
   campaign) in the game master's console.
 - A check of the files: `docker compose exec table node tools/campaign.mjs check`.
+- Back from an archive of «Скачать кампанию»: put it beside `compose.yaml` as `campaign.zip`, then
+
+```sh
+docker compose stop
+docker compose run --rm --no-deps -v ./campaign.zip:/from.zip:ro table node tools/campaign.mjs restore /from.zip
+docker compose up -d
+```
+
+  It replaces the campaign; the one before stays in the volume, in a folder `/data/before-restore-…`.
 
 Run one container on a volume: two servers would write over each other's files. So stop the table before
 `node tools/campaign.mjs migrate`: `docker compose stop`, then
@@ -76,7 +85,8 @@ docker compose run --rm --no-deps -u root -v ./my-table:/from table sh -c "cp -r
 docker compose up -d
 ```
 
-The same folder serves a table without Docker: `start.cmd --data D:\my-table` or `./start.sh --data ~/my-table`.
+The same folder serves a table without Docker: `start.cmd --data D:\my-table` or `./start.sh --data ~/my-table`. If your
+table keeps its campaign apart from the program already (its window names the folder), that folder is `my-table`: copy it whole.
 
 ## Update
 

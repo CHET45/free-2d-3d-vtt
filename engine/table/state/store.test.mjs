@@ -1241,6 +1241,32 @@ test('what this viewer may do follows the views, the switches and the policy', (
   assert.equal(full.store.canCreate(), false);
 });
 
+test('on pause a player\'s figurine leaves his hand, goes back and sends nothing; the GM plays on', () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  const from = b.store.token('t-yuli').p;
+  b.store.hold('t-yuli');
+  b.store.moveToken('t-yuli', [9, 0, 9], 1);
+  const changed = [];
+  b.store.on('tokens', (c) => changed.push(...(c.ids ?? [])));
+  b.server.send('settings', { ...SWITCHES, paused: true });
+  assert.deepEqual(changed, ['t-yuli'], 'the layer of figurines hears whose hand is empty');
+  assert.equal(b.store.canAct('t-yuli'), false);
+  assert.equal(b.store.canCast('t-yuli'), true, 'its cells stay on the panel');
+  // what the layer does with a drag it has to end
+  b.store.drop('t-yuli', [9, 0, 9], 1);
+  assert.deepEqual(b.store.token('t-yuli').p, from);
+  assert.equal(b.requests('token:move').length, 0);
+  b.server.send('delta', { gone: { tokens: ['t-yuli'] } });
+  assert.equal(b.store.canEnter('yuli'), false);
+  b.server.send('settings', { ...SWITCHES, paused: false });
+  assert.equal(b.store.canEnter('yuli'), true);
+
+  const gm = bench();
+  gm.join(gmSnapshot({ settings: { ...SWITCHES, paused: true } }));
+  assert.equal(gm.store.canAct('t-yuli'), true);
+});
+
 // ── requests ────────────────────────────────────────────────────────────────
 
 test('requests go out as one object each and resolve with the ack', async () => {
@@ -1304,4 +1330,27 @@ test('a listener hears the topics it asked for until it unsubscribes', () => {
   b.store.select(null);
   b.server.disconnect();
   assert.deepEqual(heard, ['selection']);
+});
+
+// ── one press of the GM ─────────────────────────────────────────────────────
+
+test('edits of one press go under one mark, a later press under another; an ordinary edit has none', () => {
+  const b = bench();
+  b.join(gmSnapshot());
+  assert.equal(b.store.unsent(), false);
+  b.store.asStep(() => {
+    b.store.patchToken('t-gob1', { hidden: true });
+    b.store.asStep(() => b.store.patchChar('yuli', { name: 'Игнатий' }));
+  });
+  assert.equal(b.store.unsent(), true);
+  b.store.patchToken('t-mirra', { hidden: true });
+  b.advance(FLUSH_MS);
+  b.store.asStep(() => b.store.patchToken('t-gob2', { hidden: false }));
+  b.advance(FLUSH_MS);
+  const marks = b.requests().map((c) => c.req.step);
+  assert.equal(marks.length, 4);
+  const [one, two] = [...new Set(marks.filter((m) => m !== undefined))];
+  assert.equal(marks.filter((m) => m === one).length, 2);
+  assert.equal(marks.filter((m) => m === two).length, 1);
+  assert.equal(marks.filter((m) => m === undefined).length, 1);
 });

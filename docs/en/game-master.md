@@ -20,6 +20,33 @@ Several figures at once, on a flat map and in 3D: `Shift` and a click adds one o
 takes everyone inside it. Drag one and the others go along, in the same order. A right click on any of them hides, hurts,
 heals, puts a condition on or takes off them all; a click aside or `Esc` lets them go.
 
+**Prepared encounters** at the top of “Figures” keep such a group for later:
+
+- Choose the figures, right click → **Save as an encounter…**, give a name.
+- **Place**, then a click in the scene, puts all of them down in the same order, in this scene or in another one, up to 50. They
+  are hidden from the players. On a flat map a figure with a red dashed rim would stand behind a wall from the others; by the
+  edge of the map the whole group moves in. In 3D each stands on the floor under it.
+- Places, facing and your own labels are kept. Hit points are those of the sheet, conditions are not kept. A character that is
+  one person comes only when it is not in the scene yet; players’ characters are never part of an encounter.
+- **Show** reveals its figures together, **Remove** takes them off.
+- “⋯” renames it, replaces it with the figures chosen now, or deletes it. A deleted one waits under “Deleted” for 30 days.
+
+## Taking back the last step
+
+Ctrl+Z, or “↶” at the top beside the name of the scene, takes back the last thing the game master did, whatever it was: hit
+points, conditions, figures put, moved, hidden or removed, objects and zones, a round, the end of a fight, a door of a flat
+map, a stroke of the fog, a line of the pencil. One press is one step: damage to a whole group goes back at once. Ctrl+Shift+Z,
+Ctrl+Y or “↷” does it again. The hint of the button names the step, and a line at the bottom tells what was taken back.
+
+- A removed figure returns to its place with its hit points, its conditions and its turn.
+- What a player changed after you stays. You took 10 hit points, the player healed 3: your 10 come back and the 3 remain,
+  never over the maximum. What cannot be told apart is left as it is, and the line at the bottom names it.
+- Two pages of the game master share one order of steps.
+- The table remembers the last 60 steps, until another scene opens or the server restarts; steps of the objects outlast a restart.
+- Not taken back: abilities used (only the zones they left), closing or opening the whole map with the fog, the eraser of the
+  pencil, texts of the sheets, a deleted character or scene.
+- In a text field and under an open window Ctrl+Z is the browser's own. While the map is being set up, `Z` undoes its last wall.
+
 ## Asking for a roll
 
 **Ask for a roll** under the table of “Party”: pick players or leave **Everyone online**, choose a skill, a save, a check or a
@@ -42,9 +69,19 @@ The player whose turn it is has the button **End my turn**, which passes it on a
 them reads “You are next”. If you both press at once, the turn passes once. While a hidden figure goes, the mark stays on the
 one before it, and a player who has just ended a turn may guess why: leave an ambush out of the list until it shows itself.
 
+**Damage the targets** stands under an ability in your log. It opens a small window with the targets of that ability and the
+damage rolled after it, if there was a roll; type another number if you need to. For each target choose the whole, a half (rounded
+down) or nothing, then **Deal damage** or **Heal**. The table works out no resistances and saves: that is up to you. Somebody the
+ability did not name can be added in the same window. Players have no such button.
+
+**Break for the players**, a switch in the tools of the bottom panel, holds their game: no moves, abilities, doors or things, and
+no end of a turn, until you go on. Dice, sheets, the log and looking around stay free, and a figure in somebody's hand goes
+back to where it was taken. You do everything as ever; the sign under the name of the scene ends the break. It lasts over a
+restart of the server, ends when you take the table to another scene, and does not stop the recording of the session.
+
 **End the fight** on the round bar asks first, then brings the counter back to the first round and clears the order of turns.
 It names what still lasts with a term, conditions with effects and zones; tick what should go, the rest stays as it is. “‹”
-does not bring a finished fight back. It works the same when you only count rounds.
+does not bring a finished fight back, Ctrl+Z does. It works the same when you only count rounds.
 
 `T` is **Next turn** and `Shift + T` is **Next round**, on any keyboard layout. They rest while you type, while a small window is
 open and while the interface is hidden. Pressed by mistake? “‹” on the round bar takes it back; after a round

@@ -4,10 +4,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { textsOf, wordsProblems } from './lang.mjs';
-import { ROOT } from './paths.mjs';
+import { KIT_DIR, ROOT } from './paths.mjs';
 import { STARTER_EN } from '../shared/lang/starter-en.ts';
 import { STARTER_GM_EN } from '../engine/gm/lang/starter-en.ts';
 
@@ -17,9 +17,10 @@ const read = (f) => readFileSync(join(ROOT, f), 'utf8');
 function starterFiles() {
   // where the starter abilities lie: beside the campaign of a table that has its own, else in the campaign itself
   const abilities = readdirSync(join(ROOT, 'fixtures/campaign/abilities')).length > 5 ? 'fixtures/campaign/abilities' : 'campaign/abilities';
+  const library = join(relative(ROOT, KIT_DIR), 'library').replaceAll('\\', '/');
   let list;
   try {
-    list = execFileSync('git', ['ls-files', '-co', '--exclude-standard', abilities, 'campaign/library', 'scenes/example-2d', 'scenes/example-crypt', 'scenes/example/meta.json'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
+    list = execFileSync('git', ['ls-files', '-co', '--exclude-standard', abilities, library, 'scenes/example-2d', 'scenes/example-crypt', 'scenes/example/meta.json'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
   } catch {
     return null;
   }

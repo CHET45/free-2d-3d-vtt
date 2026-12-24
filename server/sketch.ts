@@ -22,6 +22,7 @@ export interface Sketch {
   erase(a: Actor, ids: readonly Id[]): number;
   /** The GM's: every line; a player's: his own. */
   clear(a: Actor): number;
+  has(id: Id): boolean;
   /** Everything a viewer gets, for a snapshot. What `changes` tells him next counts from here. */
   view(a: Actor, holder: object): SketchView[];
   /** What changed for a viewer since `holder` was told last; null: nothing, or no snapshot went to it yet. */
@@ -178,6 +179,7 @@ export async function openSketch(o: {
       put([...lines(), { id, ...line }]);
       return { ok: true, id };
     },
+    has: (id) => lines().some((l) => l.id === id),
     erase(a, ids) {
       const off = new Set(ids);
       const left = lines().filter((l) => !off.has(l.id) || !(a.role === 'gm' || mine(a, l)));

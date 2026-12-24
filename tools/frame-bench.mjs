@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { devtoolsOf, end, findChrome, startChrome } from './chrome.mjs';
 import { sceneKind } from './config.mjs';
 import { isMain } from './main.mjs';
-import { ROOT } from './paths.mjs';
+import { KIT_DIR, ROOT } from './paths.mjs';
 
 const PRESETS = ['high', 'medium', 'low', 'minimal'];
 /**
@@ -157,7 +157,7 @@ async function furnish(port, key, [x, y, z], fog) {
     const { id } = await ask('char:create', { kind: 'npc', name: 'Goblin' });
     await ask('token:add', { char: id, at: Array.from({ length: 12 }, (_, i) => [x - 2.25 + (i % 4) * 1.5, y, z - 1.5 + Math.floor(i / 4) * 1.5]) });
     const items = [['torch', -3, -2], ['torch', 3, -2], ['campfire', 0, 3]].map(([name, dx, dz]) => ({
-      ...itemObject(parseLibraryFile(JSON.parse(readFileSync(join(ROOT, 'campaign/library', `${name}.json`), 'utf8')), name).value), p: [x + dx, y, z + dz],
+      ...itemObject(parseLibraryFile(JSON.parse(readFileSync(join(KIT_DIR, 'library', `${name}.json`), 'utf8')), name).value), p: [x + dx, y, z + dz],
     }));
     await ask('object:set', { op: { kind: 'add', items } });
     if (!fog) return null;
@@ -173,8 +173,9 @@ async function furnish(port, key, [x, y, z], fog) {
 /** The GM's page under the darkness of one character, as his player's page paints it. */
 async function lookThrough(page, hero) {
   const chosen = `(() => {
-    const s = document.querySelector('.gm-fog select');
-    if (!s || ![...s.options].some((o) => o.value === ${JSON.stringify(hero)})) return false;
+    // the list with the character: the one of the darkness stands before it
+    const s = [...document.querySelectorAll('.gm-fog select')].find((x) => [...x.options].some((o) => o.value === ${JSON.stringify(hero)}));
+    if (!s) return false;
     s.value = ${JSON.stringify(hero)};
     s.dispatchEvent(new Event('change', { bubbles: true }));
     return true;

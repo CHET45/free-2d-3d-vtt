@@ -6,7 +6,7 @@ import { formatFeet } from '../../shared/units.ts';
 import type { ServerClock } from '../net/clock.ts';
 import type { Fail } from './state/outbox.ts';
 import type { Wire } from './state/store.ts';
-import { ACT } from './ui/errors.ts';
+import { ACT, PAUSED } from './ui/errors.ts';
 import { t } from '../../shared/i18n.ts';
 
 /** What plays the casts of a page: the 3D fx runtime (`engine/fx/index.ts`) or the 2D one. */
@@ -47,6 +47,7 @@ const REFUSED: Readonly<Record<string, string>> = {
   rate: t('Слишком часто'),
   limit: t('Сейчас идёт слишком много эффектов'),
   act: ACT,
+  paused: PAUSED,
   range: t('Цель вне дальности'),
   timeout: t('Сервер не ответил'),
   offline: t('Нет связи с сервером'),

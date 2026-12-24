@@ -58,10 +58,12 @@ const BELOW_GAP = 8;
  */
 export function placePop(anchor: Rect, pop: Size, stage: Rect): { left: number; top?: number; bottom?: number; maxHeight: number } {
   const left = Math.max(EDGE, Math.min(stage.width - pop.width - EDGE, anchor.left - stage.left + anchor.width / 2 - pop.width / 2));
+  // an anchor in a list (a line of the journal) may be scrolled past the stage's edge: the box stays inside
   if (anchor.top - stage.top > stage.height / 2) {
-    return { left, bottom: stage.top + stage.height - anchor.top + ABOVE_GAP, maxHeight: Math.max(0, anchor.top - stage.top - ABOVE_GAP - EDGE) };
+    const bottom = Math.max(EDGE, stage.top + stage.height - anchor.top + ABOVE_GAP);
+    return { left, bottom, maxHeight: Math.max(0, stage.height - bottom - EDGE) };
   }
-  const top = anchor.top + anchor.height - stage.top + BELOW_GAP;
+  const top = Math.max(EDGE, anchor.top + anchor.height - stage.top + BELOW_GAP);
   return { left, top, maxHeight: Math.max(0, stage.height - top - EDGE) };
 }
 

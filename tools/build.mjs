@@ -14,7 +14,7 @@ import { distDir, gmPaths, pagesOf, sceneDir, sceneKind, slash, viteConfig, walk
 import { squeeze } from './squeeze.mjs';
 import { tableLanguage } from './first-language.mjs';
 import { zonesGuard } from './zones.mjs';
-import { CAMPAIGN_FORBIDDEN, places, ROOT } from './paths.mjs';
+import { CAMPAIGN_FORBIDDEN, places, ROOT, settleData } from './paths.mjs';
 import { readSceneMap } from '../server/map2d.ts';
 import { complain, say, speak, words } from '../server/window.mjs';
 import { TRAITS } from '../shared/objects/traits/index.ts';
@@ -35,6 +35,12 @@ export const GM_WORDS = [
   'Игроки действуют свободно: бой идёт по раундам', 'Назад на раунд: счётчик', 'Назад на ход: с первого', 'Закончить бой', 'Снять состояния и эффекты со сроком', 'Бросить за остальных', 'Игроков пока нет: они появятся',
   // the quick actions of a fight: a condition for a group, hit points in «Партия», the keys (figure-group.ts, party-tab.ts, keys.ts)
   'Состояние всем', 'Снять у всех', 'Урон или лечение числом', 'Клавиши ведущего', 'Порядок ходов выключен',
+  // the damage of a cast by its line of the journal, the pause (cast-damage.ts, switches.ts)
+  'Урон целям', 'уже не на сцене', 'Пауза стола',
+  // a group kept for later (encounters.ts)
+  'Заготовки встреч', 'Сохранить как заготовку', 'Удалить заготовку',
+  // the GM's Ctrl+Z (engine/gm/undo.ts)
+  'возвращена только разница', 'Отменить уже нельзя', 'Возвращать нечего',
   // «Попросить бросок» of «Партия» (table/roll-asks.ts)
   'Попросить бросок', 'Всех на связи',
   // the floors of a 2D map (engine/gm/floors.ts)
@@ -340,6 +346,8 @@ function scanPlayerBundle(name) {
 }
 
 if (isMain(import.meta.url)) {
+  // the phrases of this copy's campaign, wherever it lies
+  settleData();
   await speak(tableLanguage(places().campaignDir));
   const name = process.argv.slice(2).find((a) => !a.startsWith('--'));
   if (!name) {

@@ -42,6 +42,7 @@ import { attachParty } from './party.ts';
 import { mountGroup3d, type Group3d } from './group3d.ts';
 import { turnActions } from './table/turn-tab.ts';
 import { mountPlaySession } from './play-session.ts';
+import { mountUndo } from './undo.ts';
 import { mountScenesTab, type SceneEditor } from './scenes-tab.ts';
 import { mountReplayEntry } from './replay/entry.ts';
 import { attachReplay, replaySession } from './replay/page.ts';
@@ -144,6 +145,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     shell.show('scene');
     ctx.ui.shell.dock.show(CONSOLE_ID);
   } });
+  // before the tabs: the head of «Объекты» shows the same steps
+  mountUndo(table);
   mountScenesTab(shell, table, {
     ...(raised ? { editor: raised.editor } : {}),
     greet: () => {

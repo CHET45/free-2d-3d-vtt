@@ -8,6 +8,7 @@ import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
 import { TAP_PX } from '../input-core.ts';
 import type { Gesture, InputMode, Pointer } from '../input-core.ts';
+import { newId } from '../../shared/ids.ts';
 import { INKS, SKETCH, touchesLine } from '../../shared/sketch.ts';
 import type { SketchChange, SketchPoint, SketchView } from '../../shared/sketch.ts';
 import { strokeStep, thinStroke } from '../../shared/stroke.ts';
@@ -92,11 +93,11 @@ export function attachSketch<C extends TableHost>(table: Table<C>, paper: Paper)
 
   const mine = (): SketchView[] => [...lines.values()].filter((l) => gm || l.mine);
 
-  async function send(points: SketchPoint[], ink: number): Promise<void> {
+  async function send(points: SketchPoint[], ink: number, step: string): Promise<void> {
     const key = ++seq;
     drafts.set(key, { color: ink, parts: [points] });
     paper.changed('drafts');
-    const r = await store.wire.request('sketch:draw', { color: ink, points });
+    const r = await store.wire.request('sketch:draw', { color: ink, points, step });
     // the line itself came before the answer
     drafts.delete(key);
     paper.changed('drafts');
@@ -169,7 +170,9 @@ export function attachSketch<C extends TableHost>(table: Table<C>, paper: Paper)
         if (how === 'drop') go(q);
         // one spot between two gaps is a crumb; a line of one spot alone is a dot
         const whole = parts.length === 1 ? parts : parts.filter((part) => part.length > 1);
-        for (const part of whole) for (const piece of thinStroke(part, brush, SKETCH.linePoints)) void send(piece, ink);
+        // the pieces of one line are one step of the GM's Ctrl+Z
+        const step = newId();
+        for (const part of whole) for (const piece of thinStroke(part, brush, SKETCH.linePoints)) void send(piece, ink, step);
       },
     };
   }

@@ -737,6 +737,7 @@ const TAG = textTag('старый текст');
 
 /** One valid request per event: the base of the fuzz below. */
 const VALID: { [E in Event]: Requests[E]['req'] } = {
+  'undo:step': { n: 'p1', again: true },
   'session:control': { action: 'start', rev: 1 },
   'rename': { to: 'Катя', carry: true },
   'players:set': { op: { kind: 'add', name: 'Катя' } },
@@ -810,6 +811,9 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'door:set': { id: 'door-a1', open: true },
   'walls:forget': {},
   'walls:as': { name: 'Илья' },
+  'encounter:save': { id: 'ambush', name: 'Засада у моста', tokens: ['t1', 't2'] },
+  'encounter:set': { id: 'ambush', name: 'Засада', gone: true },
+  'encounter:place': { id: 'ambush', figures: [{ char: 'rin', p: [1, 0, 2], ry: 0.5, label: null }] },
   'party:land': { to: [{ char: 'rin', p: [1, 0, 2] }] },
   'stairs:go': { place: 'stairs-1', token: 'tok-1' },
   'floor:show': { id: 'up', on: true },

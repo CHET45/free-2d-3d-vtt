@@ -8,7 +8,9 @@
 //   node tools/campaign.mjs fmt [path…] [--check] [--dir campaign]
 //   node tools/campaign.mjs migrate [--dry] [--dir campaign]     characters and scene objects to the current file version
 //   node tools/campaign.mjs restore <tables|objects>/<scene> [copy|newest] [--dir campaign]
+//   node tools/campaign.mjs restore <archive.zip>                the whole campaign out of an archive of «Скачать кампанию»
 //
+// The campaign is the one of this copy of the table, wherever that lies (tools/paths.mjs `usualData`).
 // `--data <folder>` instead of `--dir` and `--scenes`: the campaign and the scenes of a data folder (tools/paths.mjs), as
 // the environment variable VTT_DATA says too.
 //
@@ -18,7 +20,8 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findScene, sceneClash } from './config.mjs';
-import { campaignDir, DATA_ENV, ROOT, sceneFolders, SCENES } from './paths.mjs';
+import { dataFolder } from './data-folder.mjs';
+import { campaignDir, dataDir, DATA_ENV, holdsFiles, places, ROOT, sceneFolders, SCENES, settleData } from './paths.mjs';
 
 const USAGE = [
   'Как запускать:',
@@ -45,7 +48,10 @@ const USAGE = [
   '  node tools/campaign.mjs restore <tables|objects>/<сцена> [копия|newest] [--dir campaign]',
   '                                                                     копии стола или объектов сцены; с именем копии — вернуть её',
   '                                                                     (только при остановленном сервере; заменённый файл в backups)',
+  '  node tools/campaign.mjs restore <архив.zip>                          вся кампания из архива «Скачать кампанию» (только при',
+  '                                                                     остановленном сервере; прежняя остаётся в before-restore-…)',
   '',
+  'Без ключей это кампания вашего стола, где бы она ни лежала: её папку называет окно сервера и раздел «Настройки».',
   'С ключом --data <папка> любая команда работает с кампанией и сценами в папке данных.',
 ].join('\n');
 
@@ -84,11 +90,24 @@ for (let i = 0; i < rest.length; i++) {
   }
 }
 
+/** `restore` of a whole campaign: what is named is no file of a table or of its objects. */
+const fromArchive = command === 'restore' && positional.length === 1 && !/^(tables|objects)\/[A-Za-z0-9_-]{1,64}$/.test(positional[0]);
+if (fromArchive && opts.dir !== undefined) wrong('Архив возвращает и сцены, и раскрытое: вместо --dir назовите папку данных ключом --data.');
 if (opts.dir !== undefined && opts.campaign !== undefined) wrong('Папка кампании указывается один раз: --dir или --campaign');
 if (opts.data !== undefined) {
   if ((opts.dir ?? opts.campaign ?? opts.scenes) !== undefined) wrong('--data уже называет папку кампании и сцен: без --dir, --campaign и --scenes');
-  if (!existsSync(join(opts.data, 'campaign'))) wrong(`Нет папки кампании ${join(opts.data, 'campaign')}`);
-  process.env[DATA_ENV] = opts.data;
+  if (!fromArchive && !existsSync(join(opts.data, 'campaign'))) wrong(`Нет папки кампании ${join(opts.data, 'campaign')}`);
+  try {
+    process.env[DATA_ENV] = dataFolder(opts.data);
+  } catch (e) {
+    wrong(e.message);
+  }
+} else if ((opts.dir ?? opts.campaign) === undefined) {
+  const data = settleData();
+  if (data !== null && positional.length === 0 && !existsSync(places(data).campaignDir)) {
+    console.error(`Кампании ещё нет: она появится в папке ${data}, когда вы первый раз запустите стол.`);
+    process.exit(2);
+  }
 }
 const dir = campaignDir(opts.dir ?? opts.campaign);
 const load = (rel) => import(pathToFileURL(join(ROOT, rel)).href);
@@ -198,9 +217,34 @@ if (command === 'fmt') {
   process.exit(failed.length > 0 || (opts.check && rewritten.length > 0) ? 1 : 0);
 }
 
+if (fromArchive) {
+  const { restoreCampaign } = await load('server/campaign-restore.ts');
+  const { KIT } = await load('server/scenes.ts');
+  const { campaignDir: at, scenesDir, stateDir, keyFile } = places();
+  const apart = dataDir();
+  const roster = existsSync(join(at, 'players.json'));
+  try {
+    const r = await restoreCampaign(resolve(positional[0]), {
+      base: apart ?? ROOT, campaignDir: at, scenesDir, stateDir,
+      // a scene in both folders does not open, and the examples and the scenes of code are the program's
+      taken: (id) => KIT.has(id) || existsSync(apart === null ? join(SCENES, id, 'scene.ts') : join(SCENES, id)),
+    }, holdsFiles(at));
+    console.log(`Кампания восстановлена: ${at}\nФайлов: ${r.files}, ${(r.bytes / 1e6).toFixed(1)} МБ. Сцены: ${r.scenes.join(', ') || 'своих нет'}.`);
+    if (r.kept) console.log(`Что было раньше, лежит в папке ${r.kept}`);
+    if (r.scenesLeft.length > 0) console.log(`Не заменены сцены, которые уже есть в папке программы: ${r.scenesLeft.join(', ')}.`);
+    if (r.left.length > 0) console.log(`Не взяты файлы, которых в кампании не бывает, и ключи (${r.left.length}): ${r.left.slice(0, 10).join(', ')}${r.left.length > 10 ? '…' : ''}`);
+    if (roster) console.log('Личных ссылок игроков в архиве нет, прежние больше не действуют: до новых за стол входят по имени. Выдайте новые в разделе «Игроки».');
+    console.log(existsSync(keyFile) ? 'Ссылка ведущего прежняя. Запустите стол.' : 'Запустите стол: окно покажет ссылку ведущего.');
+    process.exit(0);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  }
+}
+
 if (command === 'restore') {
   const m = positional.length >= 1 && positional.length <= 2 ? /^(tables|objects)\/([A-Za-z0-9_-]{1,64})$/.exec(positional[0]) : null;
-  if (!m) wrong('Укажите файл как tables/<сцена> или objects/<сцена> и, если нужно, имя копии.');
+  if (!m) wrong('Укажите файл как tables/<сцена> или objects/<сцена> и, если нужно, имя копии. Или архив кампании: restore <архив.zip>.');
   const [, collection, scene] = m;
   const { listCopies, restoreCopy } = await load('server/store/restore.ts');
   if (positional.length === 1) {

@@ -13,7 +13,7 @@ export type Id = string;
 /** `^[0-9a-f]{20}\.(png|jpg|webp|glb|mp3|ogg|m4a)$`; served at /media/<id>. */
 export type AssetId = string;
 export type Vec3 = [number, number, number];
-export type Collection = 'characters' | 'abilities' | 'settings' | 'tables' | 'assets' | 'state' | 'objects' | 'players' | 'masks' | 'walls' | 'sketches';
+export type Collection = 'characters' | 'abilities' | 'settings' | 'tables' | 'assets' | 'state' | 'objects' | 'players' | 'masks' | 'walls' | 'sketches' | 'encounters';
 
 /**
  * One player of the campaign's roster (campaign/players.json, the GM's alone): the name the table knows them by, which
@@ -295,6 +295,8 @@ export interface Token {
    * Set by the server alone; public. Pages draw it manifesting from `since` and, when it leaves, flowing into `by`.
    */
   summon?: TokenSummon;
+  /** The prepared encounter it came from or was kept in (shared/encounter.ts): the GM takes them off together. The GM's alone. */
+  encounter?: Id;
 }
 
 /**
@@ -511,6 +513,12 @@ export interface Settings {
    * default; a 3D scene has no grid and ignores it.
    */
   grid: boolean;
+  /**
+   * «Пауза стола»: no player moves a figurine, casts or handles a thing till it ends (`HELD_BY_PAUSE` of the server);
+   * rolls, sheets, the journal and the view stay free, and the GM does everything. Absent: the game goes on. The
+   * recording of a session is another matter (`PlaySessionStatus`).
+   */
+  paused?: boolean;
   /** The time of day in 3D, for everyone; absent or `scene`: the scene's own. A flat map drawn flat ignores it. */
   light?: SceneTime;
   /** The weather in 3D, for everyone; absent: clear. A flat map drawn flat ignores it. */

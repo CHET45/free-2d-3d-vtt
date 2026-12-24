@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { createInputCore } from '../../input-core.ts';
-import { PLACE_TOKEN_MODE, groupTitle, placeHidden, pointsAround, setPlaceHidden, startPlacing } from './place-mode.ts';
+import { PLACE_TOKEN_MODE, arrangedOnFloor, groupTitle, placeHidden, pointsAround, setPlaceHidden, startPlacing } from './place-mode.ts';
 
 const ptr = (x, y, over = {}) => ({ id: 1, x, y, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0, ...over });
 const escape = { code: 'Escape', key: 'Escape', shift: false, repeat: false };
@@ -97,6 +97,52 @@ test('points are plain arrays a request can carry', () => {
   const [p] = pointsAround(new THREE.Vector3(1, 2, 3), 1, (q) => q.clone());
   assert.ok(Array.isArray(p));
   assert.equal(JSON.stringify(p), '[1,2,3]');
+});
+
+// ── figurines that keep their places (a prepared encounter) ───────────────────
+
+/** Steps of half a metre at x = 10, a cliff at x = 20 with a cellar 5 m below, nothing past x = 30. */
+const hill = (p) => {
+  const y = p.x < 10 ? 0 : p.x < 20 ? 0.5 : p.x < 30 ? -5 : null;
+  return y === null || y > p.y + 1.2 ? null : new THREE.Vector3(p.x, y, p.z);
+};
+
+test('an arrangement keeps the places of all, each on the floor under it', () => {
+  const points = arrangedOnFloor(new THREE.Vector3(9, 0, 0), [[0, 0, 0], [2, 0, 1], [-3, 0, 0], [2, 0.5, -1]], hill);
+  assert.deepEqual(points, [[9, 0, 0], [11, 0.5, 1], [6, 0, 0], [11, 0.5, -1]]);
+});
+
+test('past a ledge and past the edge they come nearer to the others, no two onto one spot', () => {
+  const points = arrangedOnFloor(new THREE.Vector3(18, 0.5, 0), [[0, 0, 0], [3, 0, 0], [3, 0, 3], [14, 0, 0]], hill);
+  for (const [x, y] of points) assert.ok(x < 20 && y === 0.5, `${x}, ${y}`);
+  for (let i = 0; i < 4; i++) for (let k = i + 1; k < 4; k++) assert.ok(Math.hypot(points[i][0] - points[k][0], points[i][2] - points[k][2]) > 0.5);
+});
+
+test('one kept on the floor above goes down with the others where there is no such floor', () => {
+  assert.deepEqual(arrangedOnFloor(new THREE.Vector3(5, 0, 0), [[0, 0, 0], [1.5, 3, 0]], hill)[1], [6.5, 0, 0]);
+});
+
+test('cells of another size do not bring two onto one', () => {
+  const cell = (_, x, z) => [Math.floor(x / 2) * 2 + 1, Math.floor(z / 2) * 2 + 1];
+  const points = arrangedOnFloor(new THREE.Vector3(5, 0, 5), [[0, 0, 0], [0.9, 0, 0], [-0.9, 0, 0]], hill, cell);
+  assert.equal(new Set(points.map(String)).size, 3);
+});
+
+test('a prepared encounter: a ghost for each, as many as it has, and one commit with a place for each', async () => {
+  const s = stage({ ghosts: true });
+  const figures = Array.from({ length: 30 }, (_, i) => ({ look: { ...LOOK, scale: 1 + (i % 2) }, at: [i, 0, 0] }));
+  const { req, calls } = request({ title: 'Стая', count: 30, figures });
+  startPlacing(s.table, req);
+  assert.equal(s.app.ghosts.length, 30);
+  assert.equal(s.app.ghosts[1].look.scale, 2);
+  s.hover(5, 5);
+  s.tick();
+  assert.equal(s.app.ghosts[4].object.position.x, 9);
+  s.click(5, 5);
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].map((p) => p[0]), figures.map((_, i) => 5 + i));
+  assert.equal(s.input.mode(), null);
 });
 
 // ── the mode ──────────────────────────────────────────────────────────────────

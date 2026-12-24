@@ -18,7 +18,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { campaignDir, ROOT } from './paths.mjs';
+import { campaignDir, ROOT, settleData } from './paths.mjs';
 import { HOOKS } from '../shared/schema.ts';
 import { AI_GUIDE_NAME, aiGuide } from '../shared/ai-guide.ts';
 import { openBackups } from '../server/store/backups.ts';
@@ -33,6 +33,7 @@ if (campaignAt >= 0 && (campaignGiven === undefined || campaignGiven.startsWith(
   console.error('После --campaign укажите папку кампании.');
   process.exit(1);
 }
+if (campaignGiven === undefined) settleData();
 const CAMPAIGN = campaignDir(campaignGiven);
 const fail = (text) => { console.error(text); process.exit(1); };
 const desk = openDesk({ campaignDir: CAMPAIGN, hooks: HOOKS, backups: openBackups(join(CAMPAIGN, 'backups'), Date.now) });

@@ -31,7 +31,15 @@ VTT_PUBLIC_URL=https://table.example.org
 
 - Копия на диск: `docker compose cp table:/data ./table-backup`. Или «Настройки» → «Скачать кампанию».
 - Проверить файлы: `docker compose exec table node tools/campaign.mjs check`.
-- Перенести свою игру в новый стол: соберите папку данных, как написано в [«Как обновиться»](updating.md), запустите стол один раз и выполните
+- Вернуть кампанию из архива «Скачать кампанию»: положите его рядом с `compose.yaml` под именем `campaign.zip` и выполните команды ниже. Архив заменит кампанию, прежняя останется в томе, в папке `/data/before-restore-…`.
+
+```sh
+docker compose stop
+docker compose run --rm --no-deps -v ./campaign.zip:/from.zip:ro table node tools/campaign.mjs restore /from.zip
+docker compose up -d
+```
+
+- Перенести свою игру в новый стол: возьмите папку кампании, если она лежит отдельно от программы (её называет окно стола), иначе соберите её, как написано в [«Как обновиться»](updating.md). Назовите её копию `my-table`, запустите стол один раз и выполните
 
 ```sh
 docker compose stop

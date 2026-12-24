@@ -1,5 +1,5 @@
-// The whole verification chain in one command: client types, server types, the border of the client zones, tests, the campaign's ability files (the
-// tests read copies of a few), then the build with its leak guards. Stops at the first step that fails.
+// The whole verification chain in one command: client types, server types, the border of the client zones, tests, the
+// ability files that come with the table (the tests read copies of a few), then the build with its leak guards. Stops at the first step that fails.
 //
 //   node tools/check.mjs [scene] [--smoke]     the scene to build; default: example
 //
@@ -18,7 +18,7 @@ const steps = [
   ['Граница 2D и 3D', [join(ROOT, 'tools', 'zones.mjs')]],
   ['Переводы', [join(ROOT, 'tools', 'lang.mjs'), '--check']],
   ['Тесты', ['--test']],
-  ['Способности', [join(ROOT, 'tools', 'abilities.mjs'), 'check']],
+  ['Способности', [join(ROOT, 'tools', 'abilities.mjs'), 'check', '--starter']],
   [`Сборка «${scene}»`, [join(ROOT, 'tools', 'build.mjs'), scene]],
   ...(args.includes('--smoke') ? [['Игра в браузере', [join(ROOT, 'tools', 'smoke.mjs')]]] : []),
 ];

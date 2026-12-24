@@ -123,7 +123,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
         ? html`<strong class="jr-critical">${t('Критическое попадание · d20: 20')}</strong>` : nothing}<b>${b.label}</b><small>${b.how}</small></div></div>`;
     }
     if (b.type === 'cast') {
-      return html`<span class="txt"><span class="glyph" style=${`color:${b.glyphColor}`}>${b.glyph}</span> ${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}`;
+      return html`<span class="txt"><span class="glyph" style=${`color:${b.glyphColor}`}>${b.glyph}</span> ${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}${table.slots.castLine?.(l.id) ?? nothing}`;
     }
     if (b.type === 'picture') {
       return html`<button type="button" class="jr-pic" title=${t('Открыть картинку')} @click=${() => table.picture.open(b)}><img src=${(table.assetUrl ?? assetUrl)(b.asset)} alt=${b.title || t('Картинка')} loading="lazy" decoding="async"></button>

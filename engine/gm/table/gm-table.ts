@@ -7,6 +7,7 @@ import './gm-table.css';
 import { PROTOCOL } from '../../../shared/protocol.ts';
 import type { Table } from '../../table/table.ts';
 import type { GmShell } from '../console.ts';
+import { mountCastDamage } from './cast-damage.ts';
 import { gmFigurineRows, gmVitalsChip } from './card-gm.ts';
 import { mountKeySheet } from './keys.ts';
 import { mountCampaignTitle, mountEnergySwitch, mountPlayerRights, mountStatLabels, mountTableLang, mountWealthTexts } from './campaign-rules.ts';
@@ -23,7 +24,8 @@ import { mountSoundTab } from './sound-tab.ts';
 import { mountStorage } from './storage.ts';
 import { mountWorkshopDesk } from './workshop-desk.ts';
 import { gmSheetExtra } from './sheet-gm.ts';
-import { mountSwitches } from './switches.ts';
+import { mountPause, mountSwitches } from './switches.ts';
+import { mountEncounters } from './encounters.ts';
 import { mountFigurines } from './tokens-tab.ts';
 import { mountTurnQueue } from './turn-queue.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -60,6 +62,9 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   const archives = div('gm-part');
   figurines.body.insertBefore(archives, figurines.body.lastElementChild);
   mountWorkshopDesk(archives, table, figurines);
+  const encounters = div('gm-part');
+  figurines.body.insertBefore(encounters, figurines.body.firstChild);
+  mountEncounters(encounters, table, shell);
 
   const players = shell.addTab({ id: 'players', label: t('Игроки') });
   const playersNet = div('gm-part gm-players-net');
@@ -69,6 +74,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   players.body.append(playersNet, list, sheets, rights);
   mountPlayersList(list, table, (text) => players.setBadge(text, 'warn'));
   mountSwitches(sheets, table);
+  mountPause(table);
   mountPlayerRights(rights, table);
 
   mountSoundTab(shell.addTab({ id: 'sound', label: t('Музыка'), title: t('Музыка и фон для всех') }), table);
@@ -103,6 +109,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
 
   table.slots.choosePicture = pictureChoice(table);
   mountShowPicture(table);
+  mountCastDamage(table);
   mountTurnQueue(table);
   mountKeySheet(table);
   table.slots.vitalsChip = gmVitalsChip(table);

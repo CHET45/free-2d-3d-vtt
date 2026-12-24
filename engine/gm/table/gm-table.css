@@ -7,6 +7,15 @@ body.placing #app canvas { cursor: crosshair !important; }
 
 /* ── «Игроки»: the sheets switch (switches.ts) ── */
 .gm-sheets-flip:disabled { opacity: 0.45; cursor: default; }
+/* «Пауза стола» while it is on: a press goes on with the game */
+.gm-pause { display: flex; align-items: center; gap: 8px; font-family: inherit; cursor: pointer; }
+.gm-pause:hover { color: var(--text); }
+.gm-pause:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  /* the notices stand in the top line there (shell.css), with room for the sign alone */
+  .gm-pause { padding: 10px; }
+  .gm-pause-text { display: none; }
+}
 
 /* ── «Настройки»: the campaign session ── */
 .gm-console .gm-session-number { width: 6em; flex: 0 0 6em; }
@@ -111,6 +120,11 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-kit-row img { flex: none; border-radius: 50%; }
 .gm-kit-name { flex: 1; min-width: 0; font-size: 12.5px; }
 .gm-kit-name small { display: block; font-size: 11px; color: var(--muted); }
+
+/* «Заготовки встреч» */
+.gm-encounters form { display: flex; align-items: flex-end; gap: 6px; }
+.gm-encounters .gm-llist > li:last-child { border-bottom: 0; }
+.gm-enc-gone { color: var(--warn, #e6b45a); }
 
 /* ── «Фигурки»: the list ── */
 .gm-group { display: flex; flex-direction: column; gap: 3px; }

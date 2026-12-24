@@ -20,7 +20,7 @@ export const LIMITS = {
   fileBytes: {
     characters: 1_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 8_000_000, state: 64_000_000,
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
-    binds: 1_000_000,
+    binds: 1_000_000, encounters: 64_000,
     sound: 10_000,
   },
   // Bytes of one frame. `open`: what the transport reads of any socket that is not an authenticated GM (one not yet
@@ -98,6 +98,8 @@ export const LIMITS = {
   chroniclePlaces: 500, chroniclePlaceName: 80,
   /** Files in campaign/library/. */
   library: 400,
+  /** Prepared encounters in use, each of at most `removeIds` figurines. */
+  encounters: 200,
   // a roll: the text of a formula and of its label, the dice of one throw (all of them stay on the scene), the terms of
   // a formula, the largest constant, the length of the reference to where it was rolled from
   rollFormula: 80, rollLabel: 80, rollDice: 30, rollTerms: 12, rollConst: 999, rollRef: 64,

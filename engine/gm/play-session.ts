@@ -83,7 +83,7 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: { open(): v
       ${pending ? html`<p class="gm-note" role="status">${t('Выполняется…')}</p>` : nothing}
       ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
     </section>`, host);
-    render(html`<button class=${status?.active && !status.trouble && ready() ? 'sh-chip gm-play-top active' : 'sh-chip gm-play-top'} type="button" title=${t('Управление игровой сессией')} @click=${o.open}>${t`Сессия: ${!ready() ? t('нет связи') : status?.active ? status.trouble ? t('не записывается') : t('идёт') : t('пауза')}`}</button>`, shortcut);
+    render(html`<button class=${status?.active && !status.trouble && ready() ? 'sh-chip gm-play-top active' : 'sh-chip gm-play-top'} type="button" title=${t('Управление игровой сессией')} @click=${o.open}>${t`Сессия: ${!ready() ? t('нет связи') : status?.active ? status.trouble ? t('не записывается') : t('идёт') : status?.hasStart ? t('остановлена') : t('не начата')}`}</button>`, shortcut);
     render(asking === null ? nothing : html`<div class="gm-play-dialog-backdrop"><section class="panel gm-play-dialog" role="dialog" aria-modal="true" data-modal aria-label=${LABEL[asking.action]} @keydown=${(e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cancel(); }
     }}>

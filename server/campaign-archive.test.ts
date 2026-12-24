@@ -28,5 +28,5 @@ test('the archive holds the campaign and the flat scenes, never the keys of the 
   assert.ok(zip.ok, zip.ok ? '' : JSON.stringify(zip.issues));
   assert.deepEqual([...zip.value.keys()].sort(), ['ПРОЧТИ.txt', ...goes.filter((f) => !f.includes('chronicle'))].sort());
   assert.equal(Buffer.from(zip.value.get('scenes/inn/map.json')!).toString(), 'secret of scenes/inn/map.json');
-  assert.match(Buffer.from(zip.value.get('ПРОЧТИ.txt')!).toString(), /Распакуйте/);
+  assert.match(Buffer.from(zip.value.get('ПРОЧТИ.txt')!).toString(), /campaign\.mjs restore/);
 });

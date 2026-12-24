@@ -1,5 +1,6 @@
 // The whole table as one viewer gets it on connect, and what changes in it after.
 
+import type { Encounter } from '../encounter.ts';
 import type { CampaignSettings, Id, PlayerKey, Settings } from '../model.ts';
 import type { MaskState } from '../mask.ts';
 import type { FloorsView } from '../map2d.ts';
@@ -51,6 +52,8 @@ export interface Snapshot {
   casts: CastEvent[];
   /** GM only: figurines that came with the table from the scene before and wait for a spot of this one (`party:land`). */
   party?: Traveller[];
+  /** GM only: the prepared encounters, the deleted ones that can be brought back among them; absent: none. */
+  encounters?: Encounter[];
   /** What plays at the table; absent: from a server or a replay that has none. */
   sound?: TableSound;
   /** The rolls the GM asks of this player that wait for an answer; absent: none. */

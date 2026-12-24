@@ -13,6 +13,7 @@ import type { VisualEnv } from '../figure/types.ts';
 import { mountLookEditor } from '../look-editor.ts';
 import type { LookEditorOptions } from '../table.ts';
 import type { Table3D as Table } from '../stage3d.ts';
+import { PAUSED } from '../ui/errors.ts';
 import { installTokenDebug } from './debug.ts';
 import { toDisplay } from './display.ts';
 import { createTokenManager } from './manager.ts';
@@ -114,8 +115,11 @@ export function attachTokens(table: Table): TokenLayer {
     if (!final) return store.moveToken(id, p, ry, up);
     const was = from ?? p;
     from = null;
-    store.drop(id, p, ry, up);
-    for (const fn of [...drops]) fn(id, p, was);
+    // the group that goes along is one step of the GM's Ctrl+Z with it
+    store.asStep(() => {
+      store.drop(id, p, ry, up);
+      for (const fn of [...drops]) fn(id, p, was);
+    });
   };
 
   const host = tokenHostFromApp(ctx, (id) => files.get(id) ?? (table.assetUrl ?? assetUrl)(id));
@@ -178,7 +182,7 @@ export function attachTokens(table: Table): TokenLayer {
       hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
       mine,
       canMove,
-      blocked: mine && !canMove ? NOT_NOW : null,
+      blocked: mine && !canMove ? (store.settings().paused === true ? PAUSED : NOT_NOW) : null,
     });
   };
 

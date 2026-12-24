@@ -233,6 +233,7 @@ function fakeStore({ gm = false } = {}) {
     },
     hold: (id) => s.calls.push(`hold ${id}`),
     moveToken: (id) => s.calls.push(`moveToken ${id}`),
+    asStep: (fn) => fn(),
     drop(id, p, ry) {
       s.calls.push(`drop ${id} ${p.map((v) => Math.round(v * 100) / 100).join(',')} ${Math.round(ry * 1000) / 1000}`);
       Object.assign(s.tokenMap.get(id), { p, ry });

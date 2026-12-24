@@ -13,7 +13,7 @@ import { ROOT } from './paths.mjs';
 
 /** What the English page of a player shows whole: a Russian text added here without a translation fails the check. «!»: not this one. */
 export const READY = [
-  'engine/app.ts', 'engine/ui.ts', 'engine/room.ts', 'engine/scene.ts', 'engine/scene-error.ts', 'engine/scene-pieces.ts', 'engine/sight.ts',
+  'engine/app.ts', 'engine/app/', 'engine/ui.ts', 'engine/room.ts', 'engine/scene.ts', 'engine/scene-error.ts', 'engine/scene-pieces.ts', 'engine/sight.ts',
   'engine/floors/', 'engine/fog/', 'engine/map3d/', 'engine/loading/', '!engine/loading/markup.ts', 'engine/net/', 'engine/settings/', 'engine/shell/', 'engine/world/',
   // the inspector stands in the workshop and at the GM's, the meter behind ?debug
   'engine/table/', '!engine/table/ability-inspector.ts', '!engine/table/tokens/debug.ts',

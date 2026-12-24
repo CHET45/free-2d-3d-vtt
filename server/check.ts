@@ -6,6 +6,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { effectiveStatus } from '../shared/approval.ts';
 import { isPlainObject } from '../shared/checkers.ts';
+import type { Encounter } from '../shared/encounter.ts';
 import type { SchemaHooks } from '../shared/hooks.ts';
 import { ASSET_RE, assetKind, isId, nameKey } from '../shared/ids.ts';
 import type { Issue, Result } from '../shared/issue.ts';
@@ -14,9 +15,9 @@ import { LIMITS } from '../shared/limits.ts';
 import { SCHEMA } from '../shared/migrate.ts';
 import type { Ability, AssetId, Character, Collection, LibraryItem } from '../shared/model.ts';
 import { printLibraryItem } from '../shared/objects/library.ts';
-import { ORDER, printAbility, printCharacter, printJson, printPlayers, printSettings, printTable } from '../shared/stable-json.ts';
+import { ORDER, printAbility, printCharacter, printEncounter, printJson, printPlayers, printSettings, printTable } from '../shared/stable-json.ts';
 import {
-  decodeJsonText, parseAbilityFile, parseAssetIndex, parseCharacterFile, parseObjectsFile, parsePlayersFile, parseSettingsFile, parseTableFile,
+  decodeJsonText, parseAbilityFile, parseAssetIndex, parseCharacterFile, parseEncounterFile, parseObjectsFile, parsePlayersFile, parseSettingsFile, parseTableFile,
 } from '../shared/validate.ts';
 import type { RefCtx } from '../shared/validate.ts';
 import { parseLibraryBytes } from './library.ts';
@@ -26,12 +27,12 @@ import { parseStored } from './store/collection.ts';
 export interface CheckFile { file: string; issues: Issue[] }
 export interface CheckReport { files: CheckFile[]; checked: number; errors: number; warnings: number }
 
-type Kind = 'settings' | 'players' | 'characters' | 'abilities' | 'tables' | 'objects' | 'library' | 'assetIndex';
+type Kind = 'settings' | 'players' | 'characters' | 'abilities' | 'tables' | 'objects' | 'library' | 'encounters' | 'assetIndex';
 
 interface Target { file: string; kind: Kind; id: string }
 
 /** The folders of the campaign that hold one file per id or per scene, in the order the check reads them. */
-const FOLDERS = ['characters', 'abilities', 'tables', 'objects', 'library'] as const;
+const FOLDERS = ['characters', 'abilities', 'tables', 'objects', 'library', 'encounters'] as const;
 
 const CAP: Record<Kind, number> = {
   settings: LIMITS.fileBytes.settings,
@@ -41,11 +42,12 @@ const CAP: Record<Kind, number> = {
   tables: LIMITS.fileBytes.table,
   objects: LIMITS.fileBytes.objects,
   library: LIMITS.fileBytes.library,
+  encounters: LIMITS.fileBytes.encounters,
   assetIndex: LIMITS.fileBytes.assetIndex,
 };
 // the library is no collection: it has its own version and its own reader
 const COLLECTION: Record<Exclude<Kind, 'library'>, Collection> = {
-  settings: 'settings', players: 'players', characters: 'characters', abilities: 'abilities', tables: 'tables', objects: 'objects', assetIndex: 'assets',
+  settings: 'settings', players: 'players', characters: 'characters', abilities: 'abilities', tables: 'tables', objects: 'objects', encounters: 'encounters', assetIndex: 'assets',
 };
 
 const error = (path: string, code: Issue['code'], msg: string): Issue => ({ path, code, msg, level: 'error' });
@@ -120,7 +122,7 @@ type Parsed = { ok: true; value: unknown; text: string; bytes: Buffer; issues: I
 
 /** One file as the server reads it, with the warnings only the check adds. */
 async function read(t: Target, hooks: SchemaHooks, ctx: Context): Promise<Parsed> {
-  if ((t.kind === 'characters' || t.kind === 'abilities' || t.kind === 'library') && !isId(t.id)) return { ok: false, issues: [error('', 'name', NAME_RULE)] };
+  if ((t.kind === 'characters' || t.kind === 'abilities' || t.kind === 'library' || t.kind === 'encounters') && !isId(t.id)) return { ok: false, issues: [error('', 'name', NAME_RULE)] };
   const r = await readCapped(t.file, CAP[t.kind]);
   if (r.state === 'missing') return { ok: false, issues: [error('', 'missing', 'файла нет')] };
   if (r.state === 'busy') return { ok: false, issues: [error('', 'missing', `файл не прочитать: ${r.error}`)] };
@@ -133,6 +135,7 @@ async function read(t: Target, hooks: SchemaHooks, ctx: Context): Promise<Parsed
       case 'abilities': return parseAbilityFile(raw, t.id, hooks, ctx.refs);
       case 'tables': return parseTableFile(raw, t.id, ctx.refs);
       case 'objects': return parseObjectsFile(raw, t.id, ctx.refs);
+      case 'encounters': return parseEncounterFile(raw, t.id, ctx.refs);
       default: return parseAssetIndex(raw);
     }
   };
@@ -168,9 +171,10 @@ function targetsOf(dir: string, paths: string[]): Array<Target | CheckFile> {
   return paths.map((p) => {
     // from the current folder first; a relative path that does not land in the campaign is tried from the campaign
     const fromHere = path.resolve(p);
-    const fromCampaign = path.isAbsolute(p) ? null : path.resolve(dir, p);
+    // the guides say campaign/abilities/x.json wherever the campaign lies
+    const fromCampaign = path.isAbsolute(p) ? null : path.resolve(dir, p.replace(/^campaign[\\/]/, ''));
     const file = classify(dir, fromHere) || fromCampaign === null || !classify(dir, fromCampaign) ? fromHere : fromCampaign;
-    return classify(dir, file) ?? { file, issues: [error('', 'name', 'этот файл не из папки кампании: settings.json, players.json, characters/, abilities/, tables/, objects/, library/ или assets/index.json')] };
+    return classify(dir, file) ?? { file, issues: [error('', 'name', 'этот файл не из папки кампании: settings.json, players.json, characters/, abilities/, tables/, objects/, library/, encounters/ или assets/index.json')] };
   });
 }
 
@@ -215,6 +219,7 @@ function canonical(kind: Kind, value: unknown, hooks: SchemaHooks): string {
     case 'characters': return printCharacter(value as Character);
     case 'abilities': return printAbility(value as Ability, hooks);
     case 'tables': return printTable(value as Parameters<typeof printTable>[0]);
+    case 'encounters': return printEncounter(value as Encounter);
     case 'library': return printLibraryItem(value as LibraryItem);
     default: return printJson({ v: SCHEMA.assets, ...(isPlainObject(value) ? value : {}) }, ORDER.assetIndex);
   }

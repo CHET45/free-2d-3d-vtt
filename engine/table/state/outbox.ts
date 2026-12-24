@@ -19,8 +19,9 @@ export interface OutboxDeps<P> {
   /**
    * Send one patch; resolves with the server's ack, or { ok: false, code: 'timeout' | 'offline' }. `rid` is the
    * request id: a patch whose outcome is unknown goes again unchanged under the same one, and the server answers it once.
+   * `step`: the press the draft began with, when it was one of many (TableStore.asStep).
    */
-  send(entity: EntityKey, lane: Lane, patch: P, rid: string): Promise<{ ok: true } | Fail>;
+  send(entity: EntityKey, lane: Lane, patch: P, rid: string, step?: string): Promise<{ ok: true } | Fail>;
   online(): boolean;
   /** Timer; returns a cancel function. */
   later(fn: () => void, ms: number): () => void;
@@ -33,7 +34,7 @@ export interface OutboxDeps<P> {
 
 export interface Outbox<P> {
   /** Merge an edit into the unsent draft of a lane and schedule a flush. */
-  push(entity: EntityKey, lane: Lane, patch: P): void;
+  push(entity: EntityKey, lane: Lane, patch: P, step?: string): void;
   /** In-flight and unsent edits of every lane of an entity merged into one patch, or null. */
   overlay(entity: EntityKey): P | null;
   /** The unsent or in-flight patch of one lane, or null. */
@@ -64,6 +65,9 @@ const LANES: readonly Lane[] = ['sheet', 'play', 'notes', 'gmNotes'];
 interface Slot<P> {
   /** The unsent draft. */
   dirty: P | null;
+  /** The press `dirty` began with, and that of `flying` or `again`. */
+  step?: string;
+  sentStep?: string;
   /** Sent; the answer has not come. */
   flying: P | null;
   /** The request id of `flying`, or of `again`. */
@@ -131,10 +135,11 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
     else {
       slot.dirty = null;
       slot.rid = `${ridBase}-${++rids}`;
+      slot.sentStep = slot.step;
     }
     slot.flying = patch;
     const flight = (slot.flight = ++flights);
-    void deps.send(entity, lane, patch, slot.rid).then((res) => {
+    void deps.send(entity, lane, patch, slot.rid, slot.sentStep).then((res) => {
       if (slot.flight === flight) settle(entity, lane, slot, patch, res);
     });
     return true;
@@ -159,8 +164,9 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
   }
 
   return {
-    push(entity, lane, patch) {
+    push(entity, lane, patch, step) {
       const slot = slotOf(entity, lane);
+      if (slot.dirty === null) slot.step = step;
       slot.dirty = slot.dirty === null ? patch : deps.merge(slot.dirty, patch);
       schedule(entity, lane, slot);
       deps.onChange(entity);

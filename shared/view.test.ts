@@ -182,7 +182,8 @@ test('the levels of the field tables are the views: a card holds the card fields
   // and the numbers of the sheet, which no file holds
   assert.deepEqual(keys(viewChar(pc, 1, 'sheet')), [...fields(['card', 'sheet']), 'calc'].sort());
   assert.deepEqual(keys(viewChar(pc, 1, 'gm')), [...fields(['card', 'sheet', 'gm']), 'calc'].sort());
-  const t = token('t1', 'rin', { vitals: pc.vitals, hidden: true, label: 'Метка', conditions: [{ id: 'prone', n: null, rounds: null }], deathSaves: { ok: 1, fail: 0 }, summon: { by: 't0', since: 5 } });
+  const t = token('t1', 'rin', { vitals: pc.vitals, hidden: true, label: 'Метка', conditions: [{ id: 'prone', n: null, rounds: null }], deathSaves: { ok: 1, fail: 0 }, summon: { by: 't0', since: 5 }, encounter: 'wolves' });
+  for (const level of ['public', 'owner'] as const) assert.ok(!('encounter' in viewToken(t, 1, level)), 'only the GM knows of prepared encounters');
   assert.deepEqual(Object.keys(viewToken(t, 1, 'gm')).filter((k) => k !== 'rev').sort(), Object.keys(TOKEN_FIELDS).sort());
   // the optional public members of a card, each present, so that every public field shows
   const a = { ...ability('punch', 'approved'), roll: { damage: '1d4' }, choice: { kind: 'energy' as const, counter: 'ce', min: 1, max: 3 }, does: { kind: 'swap' as const }, castBy: 'gm' as const };

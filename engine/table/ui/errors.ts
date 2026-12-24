@@ -2,9 +2,15 @@
 // «Не получилось: » in a toast.
 
 import { heard, t } from '../../../shared/i18n.ts';
+import type { Settings } from '../../../shared/model.ts';
 
 /** The refusal of an act, as a whole sentence for hints and toasts. */
 export const ACT = t('Сейчас ваш персонаж не может действовать');
+
+/** The same while the GM holds the table on pause; the server says it in the same words (server/requests.ts). */
+export const PAUSED = t('Стол на паузе: ходить, применять способности и открывать двери пока нельзя');
+/** Why one's own character may not act now. */
+export const whyNot = (s: Pick<Settings, 'paused'>): string => (s.paused === true ? PAUSED : ACT);
 
 const REQUEST: Record<string, string> = {
   'bad-input': t('сервер не принял значение'),
@@ -22,6 +28,7 @@ const REQUEST: Record<string, string> = {
   range: t('цель вне дальности'),
   wall: t('на пути стена, ведите фигурку в обход'),
   entry: t('фигурку на эту карту ставит ведущий'),
+  paused: t('стол на паузе, подождите ведущего'),
   waiting: t('под этим именем играют с другого устройства — ведущий видит вашу просьбу'),
   offline: t('нет связи с сервером'),
   timeout: t('сервер не ответил — попробуйте ещё раз'),

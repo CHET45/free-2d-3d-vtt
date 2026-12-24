@@ -24,7 +24,7 @@ export interface Notices {
    * Shows a chip for each switch that limits this player; the body carries `has-notice` while any is shown. The old
    * «Стоп» limits nobody any more (players act freely); `name` stays for the callers.
    */
-  show(s: Pick<Settings, 'camLock'>, name: string): void;
+  show(s: Pick<Settings, 'camLock' | 'paused'>, name: string): void;
 }
 
 /** Table switches that change what a player may do, as chips under the status button. */
@@ -33,13 +33,15 @@ export function createNotices(hud: Element): Notices {
   const row = el('div', 'net-notices sh-pass');
   row.setAttribute('aria-live', 'polite');
   const lock = el('div', 'panel net-chip', t('Камера закреплена — смотрим вместе'));
-  row.append(lock);
+  const pause = el('div', 'panel net-chip net-pause', t('Стол на паузе — ждём ведущего'));
+  row.append(pause, lock);
   row.hidden = true;
   hud.appendChild(row);
   return {
     show(s, _name) {
       lock.hidden = !s.camLock;
-      const any = !lock.hidden;
+      pause.hidden = s.paused !== true;
+      const any = !lock.hidden || !pause.hidden;
       row.hidden = !any;
       document.body.classList.toggle('has-notice', any);
     },
@@ -50,6 +52,7 @@ export function createNotices(hud: Element): Notices {
 export function switchToasts(before: Settings, after: Settings, _name: string): string[] {
   const out: string[] = [];
   if (after.lockSheets !== before.lockSheets) out.push(after.lockSheets ? t('Ведущий закрыл листы от правки') : t('Листы снова можно править'));
+  if ((after.paused === true) !== (before.paused === true)) out.push(after.paused ? t('Ведущий поставил стол на паузу') : t('Пауза кончилась, играем дальше'));
   return out;
 }
 

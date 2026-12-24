@@ -10,6 +10,7 @@ export {
   zoneLook, zoneArea, aura, objectBody, piece, mech, stops, memo, wreckInit, restInit, objectInit, objectPatch, libraryItem,
   libraryItemFile, parseObjectsFile,
 } from './validate/objects.ts';
+export { parseEncounterFile } from './validate/encounters.ts';
 export { parseTableFile } from './validate/table.ts';
 export { parseAbilityFile, abilityChoice, abilityDoes, abilityRoll, zoneLeave } from './validate/ability.ts';
 export { parseSettingsFile, parseAssetIndex } from './validate/settings.ts';

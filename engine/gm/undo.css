@@ -1,0 +1,12 @@
+/* Two marks of one width: the bar of rounds takes its place from this row (undo.ts) */
+.gm-undo { display: flex; gap: 6px; }
+.gm-undo .sh-chip { justify-content: center; min-width: 30px; font-size: 14px; line-height: 17px; background: rgba(17, 19, 24, 0.82); }
+.gm-undo .sh-chip:enabled:hover { background: rgb(44, 48, 58); }
+.gm-undo .sh-chip:disabled { opacity: 0.45; cursor: default; }
+@media (pointer: coarse) { .gm-undo .sh-chip { min-height: 40px; min-width: 44px; font-size: 18px; } }
+/* a phone: under what follows the scene's button, which keeps its room */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .sh-top-row:has(> .gm-undo) { display: grid; grid-template-columns: auto auto; justify-items: start; }
+  .sh-top-row:has(> .gm-undo) > :first-child { grid-row: 1 / 3; }
+  .sh-top-row > .gm-undo { grid-area: 2 / 2; }
+}

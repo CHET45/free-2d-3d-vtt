@@ -113,6 +113,8 @@ export const COMMON = [
   'engine/gm/scenes-tab.css',
   'engine/gm/play-session.ts',
   'engine/gm/play-session.css',
+  'engine/gm/undo.ts',
+  'engine/gm/undo.css',
   'engine/gm/table/**',
   '!engine/gm/table/place-mode.ts',
   '!engine/gm/table/surface-mode.ts',

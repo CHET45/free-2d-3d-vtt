@@ -17,6 +17,8 @@ The graphics settings of one browser: `quality.ts` (pure: presets «Минима
 - The old switches `quality` (the choice) and `motion` (in force; the menu shows the choice, marked while the governor holds decor off) follow the settings (`pageSwitches`).
 - A scene's `b.animate` loops are decorative; `b.extraLight` lights follow «Дополнительный свет».
 
+How a 3D page puts them in force: `engine/app/graphics.ts` (the settings into the renderer and the scene, on a change of them or of the browser's zoom), `engine/app/view.ts` (map parts, the cells of the scenery, the modes of the decorative loops), `engine/app/air.ts` (haze, sky, weather, what falls, the time of day), `engine/app/pace.ts` (the start probe and the governor).
+
 ## `engine/world/time.ts`, `lights.ts`, `sky.ts`
 
 The time of day: the scene's `lighting` until the GM chooses another («Время суток», `Settings.light`, `engine/table/daylight.ts` → `ctx.setTime`)

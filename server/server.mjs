@@ -17,7 +17,7 @@ import http from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { launcher, places, ROOT, sceneFolders } from '../tools/paths.mjs';
+import { dataDir, launcher, places, ROOT, sceneFolders } from '../tools/paths.mjs';
 import { SQUEEZED } from '../tools/squeeze.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
 import { ENTER_HEADERS, enterPage, GM_ENTER, gmLink } from './gm-enter.mjs';
@@ -628,6 +628,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     });
     await pipeline(Readable.from(archiveBytes(files)), res);
   }
+  /** The folder to copy, and to look for the campaign in: the whole data folder, or the campaign inside the project. */
+  function campaignPlace() {
+    const data = campaignDir === places().campaignDir ? dataDir() : null;
+    return { folder: data ?? campaignDir, apart: data !== null };
+  }
   /** «Прежняя расстановка» of the scene on the table. */
   async function layoutsApi(req, res, path) {
     if (path === '/gm/api/layouts' && req.method === 'GET') return sendJson(res, 200, { versions: await table.layouts.list() });
@@ -771,6 +776,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if (picture) return void sendPicture(res, picture, 'no-store');
       if (/^\/gm\/api\/(scenes|storage|pictures)/.test(path)) return void scenesApi(req, res, path);
       const job = path.startsWith('/gm/api/layouts') ? layoutsApi(req, res, path)
+        : req.method === 'GET' && path === '/gm/api/campaign' && url.searchParams.has('where') ? sendJson(res, 200, campaignPlace())
         : req.method === 'GET' && path === '/gm/api/campaign' ? campaignArchive(res, url.searchParams.has('check')) : notFound(res);
       return void Promise.resolve(job).catch((e) => {
         log.write(`${path}: ${e?.message ?? e}`);

@@ -210,6 +210,8 @@ test('an earlier arrangement and the archive of the campaign are for the GM alon
   const body = JSON.stringify({ at: 1 });
   assert.equal((await fetch(at)).status, 404);
   assert.equal((await fetch(`${base}/gm/api/campaign`)).status, 404);
+  assert.equal((await fetch(`${base}/gm/api/campaign?where`)).status, 404);
+  assert.deepEqual(await (await fetch(`${base}/gm/api/campaign?where`, { headers: { cookie: gm } })).json(), { folder: join(work, 'campaign'), apart: false });
   assert.equal((await fetch(`${at}/restore`, { method: 'POST', headers: { cookie: gm, origin: 'https://evil.example' }, body })).status, 404);
   assert.ok(Array.isArray((await (await fetch(at, { headers: { cookie: gm } })).json()).versions));
   const none = await fetch(`${at}/restore`, { method: 'POST', headers: { cookie: gm, origin: base }, body });

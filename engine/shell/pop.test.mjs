@@ -63,6 +63,12 @@ function bench() {
 
 const down = (el) => el.dispatchEvent(new FakeEvent('pointerdown', { bubbles: true }));
 
+test('an anchor scrolled past the edge of the stage keeps the box inside', () => {
+  const stage = { left: 0, top: 0, width: 1300, height: 800 };
+  assert.equal(placePop({ left: 900, top: -300, width: 40, height: 20 }, { width: 300, height: 200 }, stage).top, 8);
+  assert.equal(placePop({ left: 900, top: 1200, width: 40, height: 20 }, { width: 300, height: 200 }, stage).bottom, 8);
+});
+
 test('the popover is one glass dialog with the given label, in a host of its own', () => {
   const t = bench();
   assert.equal(t.hud.querySelectorAll('.sh-pops').length, 1);

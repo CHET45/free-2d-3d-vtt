@@ -84,6 +84,8 @@ body.gm-mode .caption {
 /* «Журнал сервера» (table/server-log.ts) */
 .gm-log-block > :not(summary), .gm-storage-block > :not(summary), .gm-desk > :not(summary), .gm-wealth > :not(summary) { margin-top: 8px; }
 .gm-log-block summary, .gm-storage-block summary, .gm-desk summary, .gm-wealth summary { cursor: pointer; }
+/* a long path breaks anywhere and is taken with one click */
+.gm-path { overflow-wrap: anywhere; user-select: all; color: var(--text); }
 .gm-storage { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
 .gm-storage li { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; gap: 12px; }
 .gm-storage li > :not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
@@ -116,6 +118,17 @@ body.gm-mode .caption {
 
 /* the hit points of several figurines at once, in their menu (table/figure-group.ts) */
 .gm-group-hp .hpop-in { width: 92px; }
+/* «Урон целям» at a cast's line of the journal (table/cast-damage.ts) */
+.gm-hits { display: flex; flex-direction: column; gap: 4px; }
+.gm-hits .hpop-row > .sh-btn:disabled { opacity: 0.45; cursor: default; }
+.gm-hit-list { display: flex; flex-direction: column; gap: 4px; }
+.gm-hit { display: flex; align-items: center; gap: 8px; padding: 0 6px; }
+.gm-hit-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-hit-hp { flex: none; color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; }
+.gm-hit.gone { color: var(--mut); }
+.gm-hit .sh-seg { flex: none; }
+.gm-hit .sh-seg button { padding: 4px 7px; font: inherit; font-size: 12px; }
+.gm-hits > .gm-hit-add { margin: 4px 6px; color-scheme: dark; }
 /* the frame that takes several figurines at once on a 3D page (group3d.ts) */
 .gm-frame { position: absolute; box-sizing: border-box; border: 1.5px solid #ffd36b; background: rgb(255 211 107 / 0.12); pointer-events: none; }
 .gm-frame[hidden] { display: none; }

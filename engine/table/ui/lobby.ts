@@ -17,7 +17,7 @@ import { byLink } from '../state/can.ts';
 import { charsNamed } from '../state/identity.ts';
 import { parseText } from '../state/parse.ts';
 import type { Table } from '../table.ts';
-import { ACT, errorText } from './errors.ts';
+import { errorText } from './errors.ts';
 import { avatar, enterBlock } from './parts.ts';
 import { mountView, type Tpl } from './view.ts';
 
@@ -117,7 +117,8 @@ export function mountLobby(table: Table): Lobby {
   function enterIfAllowed(id: Id): Promise<unknown> | undefined {
     if (store.canEnter(id)) return table.enterScene(id);
     // a figurine already on the scene is no reason to speak
-    if (store.tokensOf(id).length === 0 && enterBlock(table, id) === ACT) table.toast(ACT);
+    const why = store.phase() === 'ready' && store.tokensOf(id).length === 0 ? enterBlock(table, id) : null;
+    if (why !== null) table.toast(why);
     return undefined;
   }
 

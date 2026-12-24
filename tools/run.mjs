@@ -6,7 +6,9 @@
 // `--host`: the address to listen on (by default every address, in dev mode this computer only). `--public-url`: the
 // site of the GM's own domain in front of the server (docs/reverse-proxy.md); it becomes the players' link and no tunnel
 // starts. `--data`: one folder outside the project with the campaign, the GM's scenes and key (tools/data-folder.mjs);
-// the environment variable VTT_DATA says the same. `--no-open`: the GM's page does not open by itself (tools/open-page.mjs).
+// the environment variable VTT_DATA says the same. Without either a copy that has a campaign inside keeps to it, and any
+// other takes the usual place of the system (tools/paths.mjs `usualData`). `--no-open`: the GM's page does not open by
+// itself (tools/open-page.mjs).
 //
 // Without `--port` the table takes 3000, or the next free port when another program has it (tools/port.mjs); a port given by
 // hand and taken is an error, since the players' links hold it. A table that runs already is not started a second time.
@@ -22,12 +24,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { dataFolder, played, prepareData } from './data-folder.mjs';
+import { dataFolder, played, prepareData, refreshInside } from './data-folder.mjs';
 import { firstLanguage, languageOf, tableLanguage } from './first-language.mjs';
 import { chosen, fresh, keepLast, titleOf, usual } from './last-scene.mjs';
 import { isMain } from './main.mjs';
 import { openPage, opensPage } from './open-page.mjs';
-import { DATA_ENV, launcher, places } from './paths.mjs';
+import { DATA_ENV, launcher, places, ROOT, usualData } from './paths.mjs';
 import { nodeVersionProblem } from './node-version.mjs';
 import { FELL, notBuilt, notStarted } from '../server/came-back.mjs';
 import { openLogFile } from '../server/log-file.mjs';
@@ -56,7 +58,7 @@ const VALUED = ['--port', '--host', '--public-url', '--data'];
 /**
  * The command line. `scene`: null when none is named (the parent asks). `host`, `publicUrl`: null by default, which
  * keeps the server as it was before these options; `publicUrl` is the site's origin. `portGiven`: the port was named, not
- * the usual 3000. `open`: the GM's page may open by itself. `data`: the data folder, null for the project's own places.
+ * the usual 3000. `open`: the GM's page may open by itself. `data`: the data folder named, null when none is.
  * Throws on a value that is missing or not a site, on a data folder inside the project, and on dev mode asked to serve
  * the network (devAddressProblem of server/server.mjs).
  */
@@ -90,8 +92,15 @@ export function parseArgs(argv, env = process.env) {
 }
 
 let opts;
+/** The campaign lies apart though nobody named a folder: the window tells where. */
+let settled = false;
 try {
   opts = parseArgs(process.argv.slice(2));
+  if (MAIN && opts.data === null) {
+    const usual = usualData();
+    settled = usual !== null;
+    opts.data = settled ? dataFolder(usual) : null;
+  }
 } catch (err) {
   opts = null;
   // reported where the program starts (below); a test that imports this module has other arguments
@@ -154,6 +163,11 @@ const takenText = () => words(`Порт ${port} занят другой прог
 
 const fail = (err) => {
   complain(`\n${err?.code === 'EADDRINUSE' ? takenText() : plain(err)}`);
+  // the pages are built into the program's own folder, and Program Files takes nothing; a campaign inside could be what
+  // did not open, and nobody is told to move that one
+  if (opts?.data && /EPERM|EACCES|EROFS/.test(err?.code) && String(err.path).startsWith(ROOT)) {
+    complain(`Не получается записать в папку программы: ${ROOT}\nЕсли она лежит там, где писать нельзя (Program Files), перенесите её, например, в «Документы». Кампания лежит отдельно и останется на месте.`);
+  }
   process.exit(1);
 };
 
@@ -256,18 +270,26 @@ async function choosePort() {
 
 /** The parent: keeps the tunnel and restarts the server on the scene the GM chose. */
 async function parent() {
-  let began = false;
+  let kit = null;
   if (opts.data) {
-    const { made, added, updated } = prepareData(opts.data);
-    began = await firstLanguage(places().campaignDir);
-    await speak(tableLanguage(places().campaignDir));
+    try {
+      kit = prepareData(opts.data);
+    } catch (err) {
+      await speak(languageOf());
+      if (settled) throw new Error(`${err.message}\nНазовите для кампании другую папку: ${launcher('start')} --data ${process.platform === 'win32' ? 'D:\\my-table' : '~/my-table'}`);
+      throw err;
+    }
+  } else kit = refreshInside();
+  const began = await firstLanguage(places().campaignDir);
+  await speak(tableLanguage(places().campaignDir));
+  if (settled) {
+    say(`\n  ▶ Ваша кампания лежит в папке: ${opts.data}`);
+    say('  Она отдельно от программы: обновляя стол, папку программы можно заменить целиком.\n');
+  } else if (opts.data) {
     say(`Папка данных: ${opts.data}`);
-    if (made && played()) say('Она новая. Прежняя кампания осталась в папке проекта; как перенести её сюда — docs/guide/updating.md');
-    if (added + updated > 0) say(`Способности и предметы из комплекта: новых ${added}, обновлено ${updated}`);
-  } else {
-    began = await firstLanguage(places().campaignDir);
-    await speak(tableLanguage(places().campaignDir));
+    if (kit.made && played()) say('Она новая. Прежняя кампания осталась в папке проекта; как перенести её сюда — docs/guide/updating.md');
   }
+  if (kit && kit.added + kit.updated > 0) say(`Способности и предметы из комплекта: новых ${kit.added}, обновлено ${kit.updated}`);
   // the data folder is there now
   record(openLogFile(places().logFile));
   if (began) say('Стол начинается на английском: такой язык у компьютера. Другой выбирают в «Настройках».');

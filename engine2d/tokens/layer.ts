@@ -10,6 +10,7 @@ import { glideFactor, plateLevel, rightClick, wrapAngle } from '../../engine/tab
 import { createPlates, type PlateData } from '../../engine/table/tokens/plates.ts';
 import type { TokenDisplay } from '../../engine/table/tokens/types.ts';
 import type { Table } from '../../engine/table/table.ts';
+import { PAUSED } from '../../engine/table/ui/errors.ts';
 import { assetUrl } from '../../shared/ids.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import { pathRuns, placeOnPath } from '../../shared/path.ts';
@@ -104,6 +105,8 @@ interface Drag {
   moved: boolean;
   /** A finger covers what lies under it: the read-out stands over it. */
   touch: boolean;
+  /** Taken out of the hand by the pause of the table; the finger may still be down. */
+  over?: true;
 }
 
 const samePlate = (a: PlateData | null, b: PlateData): boolean =>
@@ -203,7 +206,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
       mine,
       canMove,
-      blocked: mine && !canMove ? NOT_NOW : null,
+      blocked: mine && !canMove ? (store.settings().paused === true ? PAUSED : NOT_NOW) : null,
     });
   };
 
@@ -491,8 +494,25 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     const from: [number, number] = [e.x, e.z];
     Object.assign(e, { x, z, ry });
     const p: Vec3 = [x, ctx.floors.now().y, z];
-    store.drop(id, p, ry);
-    for (const fn of [...drops]) fn(id, p, from);
+    // the group that goes along is one step of the GM's Ctrl+Z with it
+    store.asStep(() => {
+      store.drop(id, p, ry);
+      for (const fn of [...drops]) fn(id, p, from);
+    });
+  };
+
+  /** The table went on pause with a figurine in this hand: it glides back, and the rest of the gesture means nothing. */
+  const letGo = (): void => {
+    if (drag === null || store.canAct(drag.id)) return;
+    const { id, to, ry } = drag;
+    drag.over = true;
+    drag = null;
+    const e = entries.get(id);
+    if (e) Object.assign(e, { x: to[0], z: to[1], ry });
+    store.release(id);
+    ctx.markDirty('tokens');
+    ctx.markDirty('tools');
+    wake();
   };
 
   const setHovered = (id: Id | null): void => {
@@ -522,7 +542,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       return {
         cursor: 'grabbing',
         move(q) {
-          if (!entries.has(id)) return;
+          if (!entries.has(id) || d.over) return;
           if (!d.moved) {
             d.moved = true;
             drag = d;
@@ -536,6 +556,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
           ctx.markDirty('tools');
         },
         end(_q, how) {
+          if (d.over) return;
           if (drag === d) drag = null;
           if (!entries.has(id)) {
             store.release(id);
@@ -629,7 +650,10 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       if (!c.ids) return syncAll();
       for (const charId of c.ids) for (const t of store.tokensOf(charId)) refresh(t.id);
     }),
-    store.on('settings', () => syncAll()),
+    store.on('settings', () => {
+      letGo();
+      syncAll();
+    }),
     store.on('turn', () => syncAll()),
     store.on('phase', () => syncAll()),
     store.on('moves', (c) => {

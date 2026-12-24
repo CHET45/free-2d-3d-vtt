@@ -7,6 +7,7 @@ import type { Ack, Requests } from '../../shared/protocol.ts';
 import type { Assets } from '../assets.ts';
 import type { LiveCasts } from '../casts.ts';
 import type { Drags } from '../drags.ts';
+import type { Encounters } from '../encounters.ts';
 import type { Fanout } from '../fanout.ts';
 import type { Crossings } from '../fog-crossed.ts';
 import type { Fog } from '../fog.ts';
@@ -25,6 +26,7 @@ import type { SightStore } from '../sight.ts';
 import type { Sketch } from '../sketch.ts';
 import type { Sound } from '../sound.ts';
 import type { TableIo, TableSocket } from '../table-types.ts';
+import type { Undo } from '../undo.ts';
 import type { Walls } from '../walls.ts';
 import type { OpenWorld, World } from '../world.ts';
 
@@ -55,6 +57,7 @@ export interface TableDeps extends Recorder, Drags,
   play: PlaySessions;
   journal: Journal;
   sound: Sound;
+  encounters: Encounters;
   casts: LiveCasts;
   rolls: Rolls;
   rollAsks: RollAsks;
@@ -66,6 +69,8 @@ export interface TableDeps extends Recorder, Drags,
   crossings: Crossings;
   walls: Walls;
   sketch: Sketch;
+  /** The GM's steps, for his Ctrl+Z. */
+  undo: Undo;
   /** The table was opened on a 2D map. */
   mapped: boolean;
   /** Where figurines enter the 3D scene, as the GM's page has it from the scene's code; null before the first one came. */

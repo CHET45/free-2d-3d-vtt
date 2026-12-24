@@ -44,6 +44,9 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'token:move': { roles: TABLE, rate: 'move', durable: false },
   'token:patch': { roles: TABLE, rate: 'edit', durable: true },
   'token:remove': { roles: TABLE, rate: 'edit', durable: true },
+  'encounter:save': { roles: GM, rate: 'edit', durable: true },
+  'encounter:set': { roles: GM, rate: 'edit', durable: true },
+  'encounter:place': { roles: GM, rate: 'edit', durable: true },
   'party:land': { roles: GM, rate: 'edit', durable: true },
   'ability:new': { roles: GM, rate: 'edit', durable: true },
   'ability:save': { roles: GM, rate: 'edit', durable: true },
@@ -97,6 +100,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'sketch:draw': { roles: TABLE, rate: 'edit', durable: false },
   'sketch:erase': { roles: TABLE, rate: 'edit', durable: false },
   'sketch:clear': { roles: TABLE, rate: 'edit', durable: false },
+  'undo:step': { roles: GM, rate: 'edit', durable: true },
 };
 
 /**
@@ -111,7 +115,17 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset', 'fog:crossed',
   // the fog drawn by hand writes its own line, the op as the screens got it
   'mask:set',
+  // only a mark of the GM's on the figurines; one put down writes its lines as `token:add` does
+  'encounter:save', 'encounter:set',
   'door:set', 'walls:forget', 'walls:as', 'floor:show', 'stairs:go', 'walls:parts', 'sketch:draw', 'sketch:erase', 'sketch:clear',
+]);
+
+/**
+ * What a player may not ask while the GM holds the table on pause (`Settings.paused`): figurines, casts, doors, stairs,
+ * things, the end of a turn. Taking a figurine off is in it, or off and on again would be a move.
+ */
+export const HELD_BY_PAUSE: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
+  'token:add', 'token:move', 'token:remove', 'stairs:go', 'cast', 'construct', 'make', 'stash:take', 'object:set', 'door:set', 'turn:set',
 ]);
 
 /** The scene relay's events: `mark` keeps its own interval, the GM's events count against the 'any' bucket only. */

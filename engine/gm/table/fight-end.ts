@@ -1,6 +1,6 @@
 // «Закончить бой» of the round bar: the counter back to the first round and the order of turns cleared, with an order or
-// without one. Nothing takes that back, so the button asks first, and names what still lasts with a term: conditions and
-// effects, zones. They go only where the GM ticks them; a zone comes back by the undo of the objects.
+// without one. «‹» does not take that back, only the GM's Ctrl+Z does (../undo.ts), so the button asks first, and names
+// what still lasts with a term: conditions and effects, zones. They go only where the GM ticks them.
 
 import { html, nothing } from 'lit-html';
 import { conditionName } from '../../../shared/conditions.ts';
@@ -56,8 +56,8 @@ export function endButton(table: Table): () => Tpl {
     const left = lastingWithTerm(table);
     const open = begun();
     const hint = !open ? (left.conditions.length + left.zones.length > 0 ? t('Бой уже окончен, но кое-что ещё длится.') : t('Со сроком ничего не осталось.'))
-      : store.turn()?.queue ? t('Счётчик вернётся к первому раунду, порядок ходов сотрётся. «‹» этого не вернёт.')
-        : t('Счётчик вернётся к первому раунду. «‹» этого не вернёт.');
+      : store.turn()?.queue ? t('Счётчик вернётся к первому раунду, порядок ходов сотрётся. Вернуть можно кнопкой «↶» или Ctrl+Z.')
+        : t('Счётчик вернётся к первому раунду. Вернуть можно кнопкой «↶» или Ctrl+Z.');
     return html`<div class="gm-end"><h6>${t('ЗАКОНЧИТЬ БОЙ')}</h6>
       <p class="sh-pop-hint">${hint}</p>
       ${tick(left.conditions, t`Снять состояния и эффекты со сроком (${left.conditions.length})`, conditions, (v) => (conditions = v))}

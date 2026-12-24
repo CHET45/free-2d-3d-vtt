@@ -204,7 +204,9 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
   };
 
   const showAll = (): void => {
-    for (const t of store.tokens()) if (t.hidden) store.patchToken(t.id, { hidden: false });
+    store.asStep(() => {
+      for (const t of store.tokens()) if (t.hidden) store.patchToken(t.id, { hidden: false });
+    });
   };
 
   /**

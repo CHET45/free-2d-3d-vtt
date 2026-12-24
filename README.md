@@ -89,8 +89,8 @@ This is an early version, 0.x. It grew at one table and shows it:
 - **The server fell.** It starts again by itself, up to three times in ten minutes, and the pages come back. Look whether the last
   actions at the table are in place.
 - **Something else.** The server's window and the section “Settings” of the console name the reason. What the window
-  said stays in `server/server.log` (in the data folder with `--data`), without the keys. Write to
-  [the issues](https://github.com/CHET45/free-2d-3d-vtt/issues) with the version from the menu “⋯”.
+  said stays in `server.log` of the campaign's folder (`server/server.log` when the campaign lies inside the program),
+  without the keys. Write to [the issues](https://github.com/CHET45/free-2d-3d-vtt/issues) with the version from the menu “⋯”.
 
 ## Documentation
 

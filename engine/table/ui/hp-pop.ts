@@ -22,6 +22,22 @@ export function readAmount(text: string): number | undefined {
 
 type Act = 'dmg' | 'heal' | 'tmp';
 
+/** One edit of the target's hit points, reckoned from what they are now; none when nothing would change. */
+export function changeHp(store: Pick<Table['store'], 'hpOf' | 'patchVitals'>, target: Target, act: Act, n: number): void {
+  const now = store.hpOf(target);
+  if (!now) return;
+  if (act === 'dmg') {
+    const next = applyDamage(now, n);
+    if (next.hp !== now.hp || next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpBoth(next.hp, next.hpTemp));
+  } else if (act === 'heal') {
+    const next = applyHeal(now, n);
+    if (next.hp !== now.hp) store.patchVitals(target, setHp(next.hp));
+  } else {
+    const next = applyTemp(n);
+    if (next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpTemp(next.hpTemp));
+  }
+}
+
 export function openHpPop(table: Pick<Table, 'ctx' | 'store'>, anchor: Element, target: Target): void {
   const { store } = table;
   const pop = table.ctx.ui.shell.pop;
@@ -34,20 +50,7 @@ export function openHpPop(table: Pick<Table, 'ctx' | 'store'>, anchor: Element, 
       input.focus();
       return;
     }
-    // the values of this moment, not of the opening
-    const now = store.hpOf(target);
-    if (now) {
-      if (act === 'dmg') {
-        const next = applyDamage(now, n);
-        if (next.hp !== now.hp || next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpBoth(next.hp, next.hpTemp));
-      } else if (act === 'heal') {
-        const next = applyHeal(now, n);
-        if (next.hp !== now.hp) store.patchVitals(target, setHp(next.hp));
-      } else {
-        const next = applyTemp(n);
-        if (next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpTemp(next.hpTemp));
-      }
-    }
+    changeHp(store, target, act, n);
     pop.close();
   };
   const bind = (el: Element | undefined): void => {

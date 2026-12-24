@@ -8,8 +8,17 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **Damage from the log.** Under an ability in the game master's log stands “Damage the targets”: its targets and the damage rolled
+  after it are filled in already, each target takes the whole, a half or nothing, and one press deals it or heals.
+- **A break for the players.** One switch in the game master's tools holds every figure, ability and door of the players until it is
+  over; dice, sheets, the log and the view stay theirs. A figure in somebody's hand goes back to where it was taken.
+- **One Ctrl+Z for the game master**, and “↶” at the top for a tablet: it takes back the last step of any kind, whole. Hit points of
+  a group, conditions, a removed figure with its place and its turn, a round, a door. What a player changed since stays.
 - **The game master asks for a roll**: “Party” → “Ask for a roll” picks players and a skill, a save, a check or a formula. Each gets
   a button that rolls with their own numbers, and the answers gather in one list. A hidden request stays unknown to the others.
+- **Prepared encounters.** Choose several figures in the scene, right click → “Save as an encounter…”, and later “Figures” →
+  “Prepared encounters” → “Place” puts them all down with one click, in this scene or another: in the same order, hidden from
+  the players, with the hit points of their sheets. “Show” reveals them together, “Remove” takes them off.
 - **Private messages.** In the log the game master chooses one player or several and writes to them alone; the message comes up
   over the bottom panel, and the log's button wears the number of messages not read yet, on a phone too. “Reply” answers in private.
 - **From scene to scene in one piece.** While the game master opens another scene, every page shows a calm curtain instead of a
@@ -28,6 +37,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **An easier first start.** Download the archive, unpack it, double-click `start.cmd`, or the new `start.command` on macOS: the
   game master's page opens in the browser by itself (`--no-open` turns that off). A busy port 3000, a table that runs already, an
   old Node.js, packages that did not install and a missing link through the internet are each explained in the window.
+- **An update cannot lose the campaign.** A new copy of the table keeps it in a folder of its own outside the program; the window
+  and “Settings” name it. A campaign that lies inside the program already stays there and plays on. An archive of “Download
+  the campaign” comes back with `node tools/campaign.mjs restore <archive>`; what was there is kept beside it.
 - A server that falls in the middle of a game starts again on the same scene and tells the game master. What its window said
   stays in `server/server.log`, without the keys.
 - A flat map in 3D: “3D view” in the menu “⋯” lays the map on a floor and raises its walls and doors. The fog, the figures
@@ -107,6 +119,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - 3D: a lamp of a room out of view goes on lighting the room beside it, and marks put while the tab was hidden do not flare up all at once.
 - For those who change the code: `node tools/smoke.mjs` plays a short game on the example scenes in a real browser and fails on any
   error of a page. The check on GitHub runs it too, and the other checks on macOS as well.
+- For those who change the code: the 3D page (`engine/app.ts`) and the layer of things (`engine/table/objects/layer.ts`) are taken
+  apart into small modules, listed in `docs/architecture/`. Nothing on the screen changes.
 
 ## 0.2.0
 

@@ -17,7 +17,7 @@ import type { TableHost } from './host.ts';
 import type { AimSession } from './state/aim.ts';
 import { castRolls } from './state/rolls.ts';
 import type { AimController, Table } from './table.ts';
-import { ACT } from './ui/errors.ts';
+import { whyNot } from './ui/errors.ts';
 import { t } from '../../shared/i18n.ts';
 
 /** Where the pages read the start state of the switch «Звук». */
@@ -135,7 +135,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
       }
       // the hotbar asks first; a caller that did not is told the same thing the server would answer
       if (!table.store.canAct(tokenId)) {
-        table.toast(ACT);
+        table.toast(whyNot(table.store.settings()));
         return;
       }
       aiming.cancel();

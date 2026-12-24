@@ -10,6 +10,8 @@ export type ErrCode =
   /** A wall of the 2D map stops the figurine: it is back where it was. / The map has no spot for a player's new figurine. */
   | 'wall' | 'entry'
   /** The name is taken by another browser and does not know this one: the GM is asked (`Waiting`). */
-  | 'waiting';
+  | 'waiting'
+  /** The GM paused the table (`Settings.paused`): a player's figurines, casts and things wait. */
+  | 'paused';
 export type Ack<T = {}> = ({ ok: true } & T) | { ok: false; code: ErrCode; msg?: string; issues?: Issue[]; current?: string };
 export type AckFn<T = {}> = (r: Ack<T>) => void;

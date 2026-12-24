@@ -65,3 +65,5 @@ export interface PicturesLook { items: CampaignPicture[]; bin: RemovedPicture[];
 
 /** «Скачать кампанию» asked beforehand (`GET /gm/api/campaign?check`). */
 export type ArchiveCheck = StorageAmount;
+/** Where the campaign lies on the computer of the table (`GET /gm/api/campaign?where`). `apart`: outside the program's folder. */
+export interface CampaignPlace { folder: string; apart: boolean }

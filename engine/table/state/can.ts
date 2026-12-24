@@ -20,11 +20,11 @@ export function access(me: Me, c: CharView, s: Settings): 'full' | 'vitals' | 'n
 
 /**
  * May act now (spec «Разрешения»): move, turn, put down, remove, cast. The server's rule, `mayAct` of shared/permissions.ts:
- * the GM, and the owner at any moment (the fight is by rounds and players act freely).
+ * the GM, and the owner at any moment (the fight is by rounds and players act freely) but while the table is on pause.
  */
-export function canAct(me: Me, c: CharView | undefined): boolean {
+export function canAct(me: Me, c: CharView | undefined, s?: Pick<Settings, 'paused'>): boolean {
   if (me.role === 'gm') return true;
-  return c !== undefined && isMine(me, c) && mayAct(me, c.owner);
+  return s?.paused !== true && c !== undefined && isMine(me, c) && mayAct(me, c.owner);
 }
 
 /** The figurine is one the hotbar acts for: the GM, or its owner. Whether it may act now is `canAct`. */
@@ -34,8 +34,8 @@ export function canCast(me: Me, c: CharView | undefined): boolean {
 }
 
 /** `visibleTokens`: figurines of this character the viewer sees on the scene. Putting one's figurine down is acting. */
-export function canEnter(me: Me, c: CharView, visibleTokens: number): boolean {
-  return me.role === 'player' && c.view === 'sheet' && c.unique && visibleTokens === 0 && mayAct(me, c.owner);
+export function canEnter(me: Me, c: CharView, visibleTokens: number, s?: Pick<Settings, 'paused'>): boolean {
+  return s?.paused !== true && me.role === 'player' && c.view === 'sheet' && c.unique && visibleTokens === 0 && mayAct(me, c.owner);
 }
 
 /** `owned`: player characters this viewer holds already. */

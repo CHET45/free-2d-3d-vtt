@@ -2,10 +2,13 @@
 // browser, write the fx reference, list the GM's open remarks. Works while the server runs; it writes nothing but
 // docs/fx-reference.md. Files are formatted by `node tools/campaign.mjs fmt`.
 //
-//   node tools/abilities.mjs check [id…] [--json] [--dir campaign]
+//   node tools/abilities.mjs check [id…] [--json] [--dir campaign | --starter]
 //   node tools/abilities.mjs timeline <id> [--targets n] [--dir campaign]
 //   node tools/abilities.mjs docs [--check]
 //   node tools/abilities.mjs remarks [id…] [--dir campaign]
+//
+// Without `--dir` it is the campaign of this copy of the table, wherever that lies, or the starter abilities while there is
+// none yet. `--starter`: those in any case.
 //
 // Exit codes: 0 fine, 1 errors were found (check, timeline) or the reference is stale (docs --check), 2 the
 // arguments are wrong.
@@ -13,7 +16,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { campaignDir, ROOT } from './paths.mjs';
+import { campaignDir, KIT_DIR, ROOT, settleData } from './paths.mjs';
 
 // Before the first .ts import: without type stripping that import throws and this message would never show.
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -37,14 +40,15 @@ const { renderReference } = await load('shared/fx/reference.ts');
 
 const USAGE = [
   'Как запускать:',
-  '  node tools/abilities.mjs check [id…] [--json] [--dir campaign]        проверить способности (без id: все, и правила репозитория)',
+  '  node tools/abilities.mjs check [id…] [--json] [--dir campaign]        проверить способности (без id: все, и правила репозитория;',
+  '                                                                        --starter: те, что идут со столом)',
   '  node tools/abilities.mjs timeline <id> [--targets n] [--dir campaign] тайминг анимации без браузера',
   '  node tools/abilities.mjs docs [--check]                               записать docs/fx-reference.md (--check: только сравнить)',
   '  node tools/abilities.mjs remarks [id…] [--dir campaign]               открытые замечания ведущего',
   'Переписать файл в каноническом виде: node tools/campaign.mjs fmt campaign/abilities/<id>.json',
 ].join('\n');
 
-const FLAGS = { check: ['json', 'dir'], timeline: ['targets', 'dir'], docs: ['check'], remarks: ['dir'] };
+const FLAGS = { check: ['json', 'dir', 'starter'], timeline: ['targets', 'dir'], docs: ['check'], remarks: ['dir'] };
 const WITH_VALUE = new Set(['dir', 'targets']);
 
 /** Width of the text chart of `timeline`, in characters for the whole length of the animation. */
@@ -307,7 +311,9 @@ function parseArgs(argv) {
 async function main(argv) {
   const { command, opts, positional } = parseArgs(argv);
   if (opts.dir !== undefined && !existsSync(resolve(opts.dir))) throw new Wrong(`Нет папки кампании ${opts.dir}`);
-  const dir = campaignDir(opts.dir);
+  if (opts.dir === undefined && !opts.starter) settleData();
+  const own = campaignDir(opts.dir);
+  const dir = opts.starter || (opts.dir === undefined && !existsSync(own)) ? KIT_DIR : own;
 
   if (command === 'check') {
     const report = await checkAbilities(dir, positional, { defaultDir: opts.dir === undefined });

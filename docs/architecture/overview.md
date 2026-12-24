@@ -44,7 +44,8 @@ What to keep in mind while reading:
 | [workshop.md](workshop.md) | the character workshop |
 
 The two entry points are long functions: `startApp` in `engine/app.ts` and `openTable` in `server/session.ts`. Read them
-from the top as a list of what gets joined to what; each part they join lives in a module of its own.
+from the top as a list of what gets joined to what; each part they join lives in a module of its own (those of the 3D page
+in `engine/app/`, [client.md](client.md#engineapp)).
 
 A request a page sends belongs to a family (characters, tokens, rolls, journal and so on), and a family has one name on
 both sides: `shared/protocol/<family>.ts` says what travels, `server/handlers/<family>.ts` what the server does. How to add

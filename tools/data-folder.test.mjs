@@ -1,16 +1,17 @@
-// The data folder (`--data`, VTT_DATA): where things lie with it and without it, and a real server that writes nothing
-// of the GM's into the project.
+// The data folder (`--data`, VTT_DATA, the system's usual place): which copy of the program has one, where things lie with
+// it and without it, and a real server that writes nothing of the GM's into the project. The usual place is handed in
+// everywhere: no test looks into the real home folder.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { findScene, listScenes, sceneClash, sceneDir, sceneKind } from './config.mjs';
-import { dataFolder, played, prepareData } from './data-folder.mjs';
-import { campaignDir, dataDir, places, ROOT, sceneFolders, SCENES } from './paths.mjs';
+import { dataFolder, played, prepareData, refreshInside } from './data-folder.mjs';
+import { campaignDir, dataDir, holdsFiles, ownFolder, places, ROOT, sceneFolders, SCENES, usualData } from './paths.mjs';
 import { parseArgs } from './run.mjs';
 
 const work = mkdtempSync(join(realpathSync.native(tmpdir()), 'vtt data & more-'));
@@ -47,6 +48,77 @@ test('with one, all of it lies there, and the scenes of the project come second'
   } finally {
     delete process.env.VTT_DATA;
   }
+});
+
+/** A made-up copy of the program: its folder with these files, and the module of the paths as that copy runs it. */
+async function program(name, files = {}) {
+  const root = join(work, 'programs', name);
+  cpSync(join(ROOT, 'tools', 'paths.mjs'), join(root, 'tools', 'paths.mjs'));
+  for (const [f, text] of Object.entries(files)) put(join(root, f), text);
+  return { root, at: await import(pathToFileURL(join(root, 'tools', 'paths.mjs')).href) };
+}
+
+test('a copy with a campaign inside stays with it, whatever is of it and whatever lies in the usual place', async () => {
+  const usual = join(work, 'usual');
+  put(join(usual, 'campaign', 'characters', 'other.json'), '{}');
+  const signs = ['settings.json', 'characters/sam.json', 'tables/inn.json', 'assets/a.png', 'abilities/bolt.json', '.runtime/server.lock', 'backups/tables/inn/1.json', 'anything'];
+  for (const [i, sign] of signs.entries()) {
+    const { root, at } = await program(`old ${i} & Игра`, { [`campaign/${sign}`]: 'mine', 'starter/abilities/bolt.json': '{}' });
+    const o = { env: {}, own: () => usual };
+    assert.equal(at.usualData(o), null, sign);
+    assert.equal(at.places(at.usualData(o)).campaignDir, join(root, 'campaign'));
+    assert.equal(at.places(null).keyFile, join(root, 'server', '.gm-key'));
+    assert.equal(readFileSync(join(root, 'campaign', sign), 'utf8'), 'mine');
+  }
+  // a campaign that cannot be read is no reason to begin another
+  if (process.platform !== 'win32') {
+    const { root, at } = await program('link');
+    symlinkSync(join(work, 'nowhere'), join(root, 'campaign'));
+    assert.equal(at.usualData({ env: {}, own: () => usual }), null);
+  }
+});
+
+test('a copy without one takes the usual place; `--data` and VTT_DATA win over both', async () => {
+  const usual = join(work, 'usual & new');
+  const { root, at } = await program('new', { 'starter/abilities/bolt.json': '{}', 'server/.gm-key': 'x' });
+  assert.equal(at.usualData({ env: {}, own: () => usual }), usual);
+  assert.equal(at.KIT_DIR, join(root, 'starter'));
+  // what is left of folders is no campaign: Git leaves none, a file manager its own marks
+  mkdirSync(join(root, 'campaign', 'abilities'), { recursive: true });
+  put(join(root, 'campaign', '.DS_Store'));
+  assert.equal(at.usualData({ env: {}, own: () => usual }), usual);
+  assert.equal(at.usualData({ env: { VTT_DATA: work }, own: () => usual }), work);
+  put(join(root, 'campaign', 'settings.json'));
+  assert.equal(at.usualData({ env: { VTT_DATA: work }, own: () => usual }), work);
+  assert.ok(!existsSync(usual), 'only asked, nothing is made');
+  // this project itself, whose campaign lies in it
+  if (holdsFiles(join(ROOT, 'campaign'))) assert.equal(usualData({ env: {}, own: () => usual }), null);
+});
+
+test('the usual place of each system, and what stands in for a variable that is not set', () => {
+  const win = (env) => ownFolder({ platform: 'win32', env, home: 'C:\\Users\\you & co' });
+  assert.equal(win({ LOCALAPPDATA: 'E:\\Local' }), 'E:\\Local\\free-2d-3d-vtt-data');
+  assert.equal(win({}), 'C:\\Users\\you & co\\AppData\\Local\\free-2d-3d-vtt-data');
+  const [home, linux] = ['/home/you', (env) => ownFolder({ platform: 'linux', env, home: '/home/you' })];
+  assert.equal(ownFolder({ platform: 'darwin', env: { XDG_DATA_HOME: '/x' }, home }), '/home/you/Library/Application Support/free-2d-3d-vtt-data');
+  assert.equal(linux({}), '/home/you/.local/share/free-2d-3d-vtt-data');
+  assert.equal(linux({ XDG_DATA_HOME: '/data' }), '/data/free-2d-3d-vtt-data');
+  assert.equal(linux({ XDG_DATA_HOME: 'not/whole' }), '/home/you/.local/share/free-2d-3d-vtt-data');
+});
+
+test('a campaign in the project gets back the starter abilities Git took out of it, and keeps its own', () => {
+  const [root, from] = [join(work, 'pulled'), join(work, 'pulled', 'starter')];
+  const o = { campaign: join(root, 'campaign'), from, file: join(root, 'server', 'starter.json') };
+  mkdirSync(join(root, 'server'), { recursive: true });
+  for (const name of ['bolt', 'wave']) put(join(from, 'abilities', `${name}.json`), 'kit');
+  put(join(o.campaign, 'abilities', 'wave.json'), 'of the GM');
+  put(join(o.campaign, 'settings.json'), 'mine');
+  assert.deepEqual(refreshInside(o), { added: 1, updated: 0 });
+  assert.deepEqual(['bolt', 'wave'].map((n) => readFileSync(join(o.campaign, 'abilities', `${n}.json`), 'utf8')), ['kit', 'of the GM']);
+  rmSync(join(o.campaign, 'abilities', 'bolt.json'));
+  assert.deepEqual(refreshInside(o), { added: 0, updated: 0 }, 'what the GM removed since stays removed');
+  assert.equal(refreshInside({ ...o, from: o.campaign }), null, 'a copy whose starter set is the campaign itself');
+  assert.equal(refreshInside({ ...o, file: join(root, 'none', 'starter.json'), campaign: join(root, 'other') }), null, 'a disk that refuses stops nothing');
 });
 
 test('a data folder inside the project is refused: an update would take it away', () => {

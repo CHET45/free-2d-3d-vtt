@@ -72,10 +72,12 @@ test('a stroke goes thinned and inside the map, in the colour chosen; a tap is a
   t.drag([50, 50], [100, 50], [150, 50], [200, 50], [-40, 50]);
   t.drag([250, 250]);
   await tick();
+  const steps = t.sent.map(([, { step }]) => step);
   assert.deepEqual(t.sent, [
-    ['sketch:draw', { color: 2, points: [[1, 1], [4, 1], [0, 1]] }],
-    ['sketch:draw', { color: 2, points: [[5, 5]] }],
+    ['sketch:draw', { color: 2, points: [[1, 1], [4, 1], [0, 1]], step: steps[0] }],
+    ['sketch:draw', { color: 2, points: [[5, 5]], step: steps[1] }],
   ]);
+  assert.notEqual(steps[0], steps[1], 'each line is a step of its own');
   assert.equal(t.mode().down({ x: 1, y: 1, button: 2 }), null);
   assert.equal(t.mode().down({ x: 1001, y: 1, button: 0 }), null, 'a line begins on the map');
 });

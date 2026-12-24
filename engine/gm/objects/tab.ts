@@ -27,6 +27,7 @@ import { mountRecentCasts } from './casts.ts';
 import { mountLibrarySection } from './library.ts';
 import { startMoving } from './move.ts';
 import { placeObject } from './place.ts';
+import { bindUndoKeys, stepBackOf, stepName } from '../undo.ts';
 import { itemCards } from './traits/index.ts';
 import { startNotices } from './notices.ts';
 import { mountSceneSection, sceneRows } from './rows.ts';
@@ -42,9 +43,6 @@ export const GM_OBJECT_PHRASES = [
 ] as const;
 
 const SECTION_KEY = 'dnd3d:gm-objects-section';
-const FIELDS = 'input, textarea, select, [contenteditable]';
-/** What counts as an open dialog for the undo chords: this tab's reset dialog and any modal of the page. */
-const DIALOGS = '[data-modal], dialog[open], [aria-modal="true"]';
 /** Under the figurine's Q and E (0): a selected figurine answers first. */
 const TURN_ORDER = -1;
 /** Above the drag (30), the sheet (20) and the selections, as «⋯» of the library tab. */
@@ -170,8 +168,6 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
   let section = loadSection();
   let headMenu: { fresh: boolean } | null = null;
   let dialog: { scope: 'scene' | 'all'; fresh: boolean } | null = null;
-  /** Number fields of the tab and the card holding typed text that was not sent yet. */
-  const typed = new WeakSet<EventTarget>();
   const asked = new Set<string>();
   /** When a charged piece was last adopted from here (adoptCharged). */
   const charged = new Map<Id, number>();
@@ -198,14 +194,18 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
   tab.body.append(headHost, segHost, sceneWrap, libraryHost);
 
   // ── requests of the head row ────────────────────────────────────────────────
-  const undo = (): Promise<void> => ctx.run(async () => {
+  /** The page's Ctrl+Z, for steps of every kind; undefined in the workshop, where the objects' journal is all there is. */
+  const steps = stepBackOf(table);
+  const undo = (): Promise<void> => (steps ? steps.press(false) : undoObjects());
+  const redo = (): Promise<void> => (steps ? steps.press(true) : redoObjects());
+  const undoObjects = (): Promise<void> => ctx.run(async () => {
     const step = store.env().undo;
     if (!step) return;
     const res = await store.objectSet({ kind: 'undo', seq: step.seq });
     if (!res.ok) table.toast(refusalText(table, res));
     else table.toast(t`Отменено: ${heard(step.label)}`);
   });
-  const redo = (): Promise<void> => ctx.run(async () => {
+  const redoObjects = (): Promise<void> => ctx.run(async () => {
     const step = store.env().redo;
     if (!step) return;
     const res = await store.objectSet({ kind: 'redo', seq: step.seq });
@@ -282,11 +282,12 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
   const headTemplate = (): Tpl => {
     const env = store.env();
     const off = store.phase() !== 'ready';
+    const { back, again } = steps?.head() ?? { back: env.undo, again: env.redo };
     return html`<div class="og-headrow">
-        <button class="btn og-undo" type="button" title=${t('Отменить последнее изменение сцены (Ctrl+Z)')} ?disabled=${off || !env.undo}
-          @click=${() => void undo()}>${env.undo ? `↶ ${heard(env.undo.label)}` : t('↶ Нечего отменять')}</button>
-        <button class="btn og-redo" type="button" aria-label=${t('Вернуть отменённое')} title=${env.redo ? t`Вернуть отменённое: ${heard(env.redo.label)} (Ctrl+Shift+Z)` : nothing}
-          ?disabled=${off || !env.redo} @click=${() => void redo()}>↷</button>
+        <button class="btn og-undo" type="button" title=${steps ? t('Отменить последнее действие (Ctrl+Z)') : t('Отменить последнее изменение сцены (Ctrl+Z)')} ?disabled=${off || !back}
+          @click=${() => void undo()}>${back ? `↶ ${stepName(back.label)}` : t('↶ Нечего отменять')}</button>
+        <button class="btn og-redo" type="button" aria-label=${t('Вернуть отменённое')} title=${again ? t`Вернуть отменённое: ${stepName(again.label)} (Ctrl+Shift+Z)` : nothing}
+          ?disabled=${off || !again} @click=${() => void redo()}>↷</button>
         <button class="gm-flag og-block-chip" type="button" aria-pressed=${env.block ? 'true' : 'false'}
           title=${t('Объекты и стены останавливают фигурки игроков. Вас они не останавливают')} ?disabled=${off}
           @click=${() => void toggleBlock()}>${t('Преграды')}</button>
@@ -355,33 +356,9 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
   const notices = startNotices(table, layer);
 
   // ── the undo chords ─────────────────────────────────────────────────────────
-  const onChord = (e: KeyboardEvent): void => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    // the physical key: on a Russian layout `key` is «я»
-    const back = e.code === 'KeyZ' && !e.shiftKey;
-    const again = (e.code === 'KeyZ' && e.shiftKey) || e.code === 'KeyY';
-    if (!back && !again) return;
-    if (document.querySelector(DIALOGS)) return;
-    const target = e.target as Element | null;
-    const inField = target?.closest?.(FIELDS) ?? null;
-    if (inField && (!inField.matches('[data-scene-undo]') || typed.has(inField))) return;
-    e.preventDefault();
-    void (back ? undo() : redo());
-  };
-  const markTyped = (e: Event): void => {
-    const t = e.target as Element | null;
-    if (t?.matches?.('[data-scene-undo]')) typed.add(t);
-  };
-  const markSentByKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Enter' && e.target) typed.delete(e.target);
-  };
-  const markSentByBlur = (e: Event): void => {
-    if (e.target) typed.delete(e.target);
-  };
-  window.addEventListener('keydown', onChord, true);
-  document.addEventListener('input', markTyped, true);
-  document.addEventListener('keydown', markSentByKey, true);
-  document.addEventListener('focusout', markSentByBlur, true);
+  // the page's own order of steps binds them itself (../undo.ts); where there is no server the journal alone is undone
+  const offChords = steps ? () => {} : bindUndoKeys((again) => void (again ? redo() : undo()));
+  const offSteps = steps?.onHead(() => head.refresh());
 
   // ── keys of the selected object ─────────────────────────────────────────────
   const selected = (): Id | null => layer.selected();
@@ -517,10 +494,8 @@ export function mountObjectsTab(shell: GmShell, table: Table, layer: ObjectsLaye
     dispose() {
       for (const off of offs) off();
       for (const off of bindings) off();
-      window.removeEventListener('keydown', onChord, true);
-      document.removeEventListener('input', markTyped, true);
-      document.removeEventListener('keydown', markSentByKey, true);
-      document.removeEventListener('focusout', markSentByBlur, true);
+      offChords();
+      offSteps?.();
       layer.setExtra(null);
       layer.setTipExtra(null);
       moving.dispose();

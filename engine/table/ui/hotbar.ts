@@ -21,7 +21,7 @@ import type { RollMods } from '../state/rolls.ts';
 import { hotbarState, type HotbarState } from '../state/select.ts';
 import type { AimController, Table } from '../table.ts';
 import { drawnIcon } from './ability-icon.ts';
-import { ACT } from './errors.ts';
+import { whyNot } from './errors.ts';
 import { longPress } from './long-press.ts';
 import { safeColor } from './parts.ts';
 import { mountView, type Tpl, type View } from './view.ts';
@@ -132,7 +132,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       return true;
     }
     if (!store.canAct(token)) {
-      ctx.ui.flashHint(ACT);
+      ctx.ui.flashHint(whyNot(store.settings()));
       return true;
     }
     controller.start(token, id);
@@ -160,7 +160,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
   function castOff(token: Id): string | null {
     if (store.phase() !== 'ready') return t('Нет связи с сервером');
     if (!aim) return t('Прицеливание ещё загружается');
-    return store.canAct(token) ? null : ACT;
+    return store.canAct(token) ? null : whyNot(store.settings());
   }
   function offOf(token: Id, info: CellInfo): string | null {
     if (info.missing) return info.missing;
@@ -463,7 +463,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
 
   function enterLane(state: Extract<HotbarState, { kind: 'enter' }>): Tpl {
     if (table.role !== 'player') return nothing;
-    if (state.why === 'act') return html`<div class="hotbar enter"><span class="muted">${ACT}</span></div>`;
+    if (state.why === 'act') return html`<div class="hotbar enter"><span class="muted">${whyNot(store.settings())}</span></div>`;
     const offline = state.why === 'offline';
     const name = store.char(state.char)?.name ?? '';
     return html`<div class="hotbar enter">

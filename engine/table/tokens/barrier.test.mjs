@@ -226,6 +226,7 @@ function fakeStore({ gm, objects, block }) {
       s.emit({ topic: 'moves', ids: [id] });
       return p;
     },
+    asStep: (fn) => fn(),
     drop(id, p, ry) {
       s.calls.push(`drop ${id}`);
       Object.assign(s.tokenMap.get(id), { p, ry });

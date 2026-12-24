@@ -2,6 +2,7 @@
 // the lines whose values changed: line feeds, two spaces per level, one final newline, letters of every
 // alphabet as they are.
 
+import type { Encounter } from './encounter.ts';
 import type { SchemaHooks } from './hooks.ts';
 import type { MaskFile } from './mask.ts';
 import { SCHEMA } from './migrate.ts';
@@ -77,7 +78,7 @@ const UNDO_STEP: OrderSpec = {
  */
 export const ORDER: {
   character: OrderSpec; ability: OrderSpec; settings: OrderSpec; table: OrderSpec; assetIndex: OrderSpec; state: OrderSpec;
-  objects: OrderSpec; library: OrderSpec; players: OrderSpec; masks: OrderSpec;
+  objects: OrderSpec; library: OrderSpec; players: OrderSpec; masks: OrderSpec; encounters: OrderSpec;
 } = {
   character: {
     keys: [
@@ -104,6 +105,8 @@ export const ORDER: {
   },
   // one action per line: a stroke of many points stays one line of the file
   masks: { keys: ['v', 'scene', 'base', 'actions'], children: { actions: { keys: [], each: { keys: ['kind', 'mode', 'r', 'points'], inline: true } } } },
+  // one figurine per line
+  encounters: { keys: ['v', 'id', 'name', 'gone', 'figures'], children: { figures: { keys: [], each: { keys: ['char', 'label', 'at', 'ry'], inline: true } } } },
   players: { keys: ['v', 'players'], children: { players: { keys: [], each: { keys: ['name', 'key'] } } } },
   settings: {
     keys: ['v', 'title', 'statLabels', 'wealth', 'policy', 'fog', 'dark', 'energy', 'lang', 'session'],
@@ -113,7 +116,7 @@ export const ORDER: {
     keys: ['v', 'scene', 'tokens', 'turn'],
     children: {
       tokens: { keys: [], each: {
-        keys: ['id', 'char', 'p', 'ry', 'up', 'hidden', 'label', 'vitals', 'carrier', 'conditions', 'deathSaves', 'states', 'act', 'effects', 'summon'],
+        keys: ['id', 'char', 'p', 'ry', 'up', 'hidden', 'label', 'vitals', 'carrier', 'conditions', 'deathSaves', 'states', 'act', 'effects', 'summon', 'encounter'],
         children: {
           summon: { keys: ['by', 'since'] },
           vitals: VITALS, carrier: { keys: CARRIER.keys }, states: { keys: [], each: { keys: ['id', 'n'] } },
@@ -135,7 +138,7 @@ export const ORDER: {
     keys: ['v', 'reveals', 'settings', 'world'],
     children: {
       reveals: { keys: [], each: { keys: ['id', 'title', 'level', 'object', 'view', 'to'] } },
-      settings: { keys: ['camLock', 'lockSheets', 'grid', 'light', 'weather'] },
+      settings: { keys: ['camLock', 'lockSheets', 'grid', 'paused', 'light', 'weather'] },
     },
   },
   objects: {
@@ -250,6 +253,10 @@ export function printPlayers(r: PlayerRoster): string {
 
 export function printMask(m: MaskFile): string {
   return printJson({ v: SCHEMA.masks, ...m }, ORDER.masks);
+}
+
+export function printEncounter(e: Encounter): string {
+  return printJson({ v: SCHEMA.encounters, ...e }, ORDER.encounters);
 }
 
 export function printTable(t: TableFile): string {

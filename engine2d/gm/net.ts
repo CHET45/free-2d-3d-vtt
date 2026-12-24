@@ -10,6 +10,7 @@ import { mountStairs } from '../../engine/floors/stairs.ts';
 import { CONSOLE_BUTTON, CONSOLE_ID, createConsole } from '../../engine/gm/console.ts';
 import { mountGmLink } from '../../engine/gm/link.ts';
 import { mountPlaySession } from '../../engine/gm/play-session.ts';
+import { mountUndo } from '../../engine/gm/undo.ts';
 import { isFreshScene, mountScenesTab } from '../../engine/gm/scenes-tab.ts';
 import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
 import { attachGmTable } from '../../engine/gm/table/gm-table.ts';
@@ -65,6 +66,8 @@ function attach(ctx: App2d, scene: ScenePage): void {
       ctx.ui.shell.dock.show(CONSOLE_ID);
     },
   });
+  // before the tabs: the head of «Объекты» shows the same steps
+  mountUndo(table);
   // the console's button and key G need the table's buttons
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
   setPlacer(table, (req) => startPlacing2d(table, req));

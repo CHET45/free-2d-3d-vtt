@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { LIMITS } from './limits.ts';
 import { roundsLabel, roundsLeft, roundsSpan, startRound } from './lasting.ts';
 import type { TurnState } from './model.ts';
-import { backRound, endFight, FIRST_ROUND, joinQueue, leaveQueue, nextRound, passTurn, queueOn, readRound, roundOf, roundsPassed, setInitiative, turnAt } from './turn.ts';
+import { backRound, endFight, FIRST_ROUND, joinQueue, leaveQueue, nextRound, passTurn, queueOn, readRound, rejoinQueue, roundOf, roundsPassed, setInitiative, turnAt } from './turn.ts';
 
 test('a table without a counter is in the first round; next moves it on, back takes it back, never below the first', () => {
   assert.equal(roundOf(null), FIRST_ROUND);
@@ -96,6 +96,18 @@ test('one who leaves gives the turn to the next, the last one back to the last l
   assert.equal(turnAt({ round: 1, queue: { at: 'a', list } }, 'b')?.queue?.at, 'b');
   const t = { round: 1 };
   for (const same of [leaveQueue(t, 'a'), joinQueue(t, ['a']), setInitiative(t, 'a', 1), turnAt(t, 'a')]) assert.equal(same, t);
+});
+
+test('one taken back into the order stands after the one it followed, wherever the others have gone', () => {
+  const list = ['a', 'b', 'c', 'd'].map((token) => ({ token, init: null }));
+  const was = { at: 'a', list };
+  const order = (left: string[], back: string) => rejoinQueue({ round: 2, queue: { at: left[0], list: list.filter((s) => left.includes(s.token)) } }, was, back)?.queue?.list.map((s) => s.token);
+  assert.deepEqual(order(['a', 'b', 'd'], 'c'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(order(['a', 'd'], 'c'), ['a', 'c', 'd']);
+  assert.deepEqual(order(['c', 'd'], 'b'), ['b', 'c', 'd']);
+  const t: TurnState = { round: 2, queue: was };
+  assert.equal(rejoinQueue(t, was, 'a'), t, 'there already');
+  assert.equal(rejoinQueue(t, was, 'x'), t, 'was not in it');
 });
 
 test('a stored order reads in its order; what does not read in it is left out', () => {

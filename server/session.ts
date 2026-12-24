@@ -18,6 +18,7 @@ import { openAssets } from './assets.ts';
 import { createLiveCasts } from './casts.ts';
 import { maskLines, snapshotLine, thingsLines, tokenName } from './chronicle-diff.ts';
 import { createDrags } from './drags.ts';
+import { openEncounters } from './encounters.ts';
 import { createFanout } from './fanout.ts';
 import type { Fanout } from './fanout.ts';
 import { createFlights } from './flights.ts';
@@ -56,6 +57,7 @@ import { openBackups } from './store/backups.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { takeLock } from './store/lock.ts';
 import type { TableIo, TableOptions, TableServer } from './table-types.ts';
+import { createUndo } from './undo.ts';
 import { openWalls } from './walls.ts';
 import { openWorld } from './world.ts';
 import type { World } from './world.ts';
@@ -144,8 +146,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   let worldProblems: () => FileProblem[] = () => [];
   const assetProblems = new Map<string, FileProblem>();
   let relayProblems: () => FileProblem[] = () => [];
+  let encounterProblems: () => FileProblem[] = () => [];
   let mapProblems: () => FileProblem[] = () => [];
-  const problems = () => [...worldProblems(), ...mapProblems(), ...relayProblems(), ...keys.problems(), ...assetProblems.values(), ...(o.sceneProblems?.() ?? [])].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  const problems = () => [...worldProblems(), ...mapProblems(), ...relayProblems(), ...keys.problems(), ...encounterProblems(), ...assetProblems.values(), ...(o.sceneProblems?.() ?? [])].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
   const emitProblems = () => {
     io.to('gm').emit('problems', problems());
   };
@@ -166,6 +169,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     onProblem: fileProblem,
   });
   const sound = await openSound(env, (s) => io.emit('sound', s), notice);
+  const encounters = await openEncounters(env, (e) => void io.to('gm').emit('encounter', e), notice);
+  encounterProblems = () => encounters.problems();
+  encounters.onProblems(emitProblems);
   let play: PlaySessions | null = null;
   const journal = createJournal({ clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id) });
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
@@ -181,7 +187,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     io,
     getSettings: () => world!.settings,
     applySettings: (patch) => {
+      const pausing = patch.paused === true && world!.settings.paused !== true;
       world!.setSettings({ ...world!.settings, ...patch });
+      if (pausing) letGo();
       const t = { ...emptyTouched(), settings: true };
       // the night may be dark (`CampaignSettings.dark`)
       const judged = fog.update(t, clock());
@@ -263,6 +271,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   // carrying composes with the frames of the scene's pieces: the sight geometry's, else the frames-only file (server/sight.ts)
   const frames = () => sight.frames();
   const opEnv: OpEnv = { now: clock, newId, random: Math.random, hooks: o.hooks, frames };
+  const undo = createUndo({
+    world: w, opEnv, drawn: (id) => sketch.has(id), door: (id) => walls.view({ role: 'gm' })?.doors.find((d) => d.id === id)?.open ?? null,
+    tell: (h) => void io.to('gm').emit('undo', h),
+  });
   let link: PlayersLink = { url: null, reach: 'here' };
 
   opened.onOutside((t, n) => {
@@ -339,6 +351,16 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     if (r.touched.objects !== undefined || r.touched.tokens.size > 0) deliver(r.touched);
   };
 
+  /** The table goes on pause: what the players hold in their hands goes back where it was taken, unseen by the eyes. */
+  const letGo = (): void => {
+    for (const [id, drag] of [...dragFrom]) {
+      if (drag.by.data.actor.role !== 'player') continue;
+      dragFrom.delete(id);
+      const t = w.token(id);
+      if (t) putBack(t, drag.from);
+    }
+  };
+
   /** Before the table is replaced whole: casts, flights and drags of the old one end. */
   const clearRuntime = () => {
     worldEpoch = newId();
@@ -348,6 +370,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     dragFrom.clear();
     crossings.clear(null);
     flights.clear();
+    undo.clear();
   };
   const resync = () => {
     sight.refresh();
@@ -358,6 +381,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
       socket.emit('snapshot', snapshotFor(socket));
       fogTell.begin(socket);
     }
+    undo.tell();
     pushEyes();
     door.settle();
   };
@@ -390,7 +414,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
 
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
-    io, clock, w, opened, opEnv, keys, assets, library, play, journal, sound, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch,
+    io, clock, w, opened, opEnv, keys, assets, library, play, journal, sound, encounters, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, players, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
@@ -400,13 +424,13 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   /** Set once `close` begins: from then on a request is neither run nor answered (the page sends it to the next one). */
   let closing: Promise<void> | null = null;
   const requests = createRequests({
-    world: w, handlers: createHandlers(deps), readers: createReaders(o.hooks), queued, clock, log: o.log, probe: o.probe, notice,
+    world: w, handlers: createHandlers(deps), undo, readers: createReaders(o.hooks), queued, clock, log: o.log, probe: o.probe, notice,
     record, safely, placeOf, settle, worldEpoch: () => worldEpoch, closing: () => closing !== null,
   });
 
   const snapshotFor = createSnapshots({
     scene: o.scene, hooks: o.hooks, world: w, clock, play: () => play!, worldEpoch: () => worldEpoch, link: () => link, problems,
-    keys, door, roster, relay, fan, casts, journal, rollAsks, sound, sketch, party, wallsFirst: follow.wallsFirst,
+    keys, door, roster, relay, fan, casts, journal, rollAsks, sound, sketch, party, encounters, wallsFirst: follow.wallsFirst,
   });
 
   // before anybody comes, and before a recording that goes on notes who stands where
@@ -459,6 +483,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     if (a.role === 'gm') {
       socket.emit('fog:status', fog.status());
       socket.emit('fog:crossed', crossings.list());
+      socket.emit('undo', undo.greet());
       if (partyNews !== null && clock() < partyUntil) socket.emit('notice', partyNews);
     }
     announceRoster();
@@ -491,6 +516,11 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     },
     sceneSaved: () => void io.emit('scene'),
     leaving(title) {
+      // the switches are kept by the scene, the pause is of this evening: the table would find it here next month
+      if (w.settings.paused === true) {
+        w.setSettings({ ...w.settings, paused: false });
+        relay.saveSettings();
+      }
       // the new scene may still fail to start, and its name may be a secret of the GM
       io.to('gm').emit('scene:leave', title);
       io.except('gm').emit('scene:leave');
@@ -510,7 +540,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
         // the sockets close once the requests already taken are answered (their writes are flushed below)
         const stopped = Promise.race([Promise.all([...requests.replying]), deadline]).then(() => io.close()).catch(() => {});
         const flushed = (async () => {
-          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.flush(), assets.flush(), o.probe?.closing?.()]);
+          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.flush(), encounters.close(), assets.flush(), o.probe?.closing?.()]);
           play?.close();
           assets.close();
           // after close the poller makes no pass of its own; this one waits for a pass and a file still being taken in
@@ -543,7 +573,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     async fitMap(kx, kz, floors = null) {
       if (kx === 1 && kz === 1 && floors === null) return;
       const lift = floors?.lift;
+      // where the figurines stood before is a spot of the old map
+      undo.clear();
       fitWorld(w, kx, kz, lift);
+      undo.tell();
       for (const id of floors?.gone ?? []) walls.forgetFloor(id);
       if (kx !== 1 || kz !== 1) walls.fitting();
       sketch.fit(kx, kz, lift);
@@ -562,6 +595,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
       keys.flushSync();
       binds.flushSync();
       sound.flushSync();
+      encounters.flushSync();
       relay.flushSync();
       walls.flushSync();
       sketch.flushSync();
@@ -576,6 +610,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
       keys.flushSync();
       binds.flushSync();
       sound.flushSync();
+      encounters.flushSync();
       relay.flushSync();
       play?.close();
       assets.close();

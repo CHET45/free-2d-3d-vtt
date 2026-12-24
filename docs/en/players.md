@@ -48,6 +48,9 @@ music follows the buttons of the phone; in the menu only “Mute” works.
 **Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
 plays the animation for everybody but does not count damage; you and the game master do.
 
+**A break.** “The table is on a break: waiting for the GM” at the top means that figures, abilities and doors rest for now. Roll dice,
+read your sheet, write in the log and look around as you like.
+
 **An icon on the phone.** The table opens from the home screen without the address bar. Android: the menu of Chrome → “Add to
 Home screen”. iPhone: “Share” in Safari → “Add to Home Screen”; opened from there it asks once for your name or your personal
 link, paste the link into the field. The icon leads to the address it was made from, so it is of use at a table whose address

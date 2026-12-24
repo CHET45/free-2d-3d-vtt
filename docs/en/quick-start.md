@@ -77,12 +77,40 @@ Before the evening, walk through [the check with your phone](first-game.md). For
 
 ## Where your things are
 
-Everything you make lies in two folders: `campaign/` (characters, abilities, settings, backups) and `scenes/` (maps).
-**Settings** → **Download the campaign** packs both into one archive. `git pull` leaves them alone.
+Everything you make (characters, pictures, maps, your key) lies in one folder apart from the program. The window names it when
+the table starts, and so does **Settings**, under “Copy of the campaign”:
 
-To keep them out of the project altogether, start with `start.cmd --data D:\my-table` (`./start.sh --data ~/my-table`): the
-campaign, your scenes and your key then lie in that folder, and an update is a new copy of the project. On a server:
-[the table in Docker](docker.md).
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\free-2d-3d-vtt-data` |
+| macOS | `~/Library/Application Support/free-2d-3d-vtt-data` |
+| Linux | `~/.local/share/free-2d-3d-vtt-data` (or in `$XDG_DATA_HOME`) |
+
+So an update is simple: stop the table, replace the program's folder with the new one or run `git pull` in it, and start again.
+
+If you played version 0.2.0 or older, your campaign may lie inside the program, in `campaign/`. It stays there and the table
+plays on with it: `git pull` leaves your files alone, but do not delete that folder. To move it out, stop the table and cut
+`campaign/`, your own folders of `scenes/`, `server/.gm-key` (name it `gm-key`) and `server/state/` (name it `state/`) into the
+folder of the list above. The first `git pull` after 0.2.0 takes the abilities that came with the table out of `campaign/`, and
+the next start brings them back. If you had changed one, Git refuses once: put your file aside, run `git checkout -- campaign`
+and `git pull`, and put it back.
+
+To choose the folder yourself, or to have a second campaign, start with `start.cmd --data D:\my-table`
+(`./start.sh --data ~/my-table`) or set the variable `VTT_DATA`. On a server: [the table in Docker](docker.md).
+
+## A copy, and back from it
+
+**Settings** → **Download the campaign** packs everything into one archive. To open it on another computer, or to go back to it
+on this one, stop the table, open a command window in the program's folder and run
+
+```
+node tools/campaign.mjs restore "D:\Downloads\campaign-2026-12-24.zip"
+```
+
+Do not unpack the archive, and keep the quotes. With a `--data` of your own add it here too. The archive replaces the whole
+campaign; what was there goes into a folder `before-restore-…` with the date beside it, and the command says where. It refuses
+while the table runs, and an archive that is damaged or not a campaign changes nothing. The players' personal links are not
+in the archive: until you give new ones, players enter by name alone.
 
 When a newer version is out, a line on top of **Settings** says so and how to get it.
 

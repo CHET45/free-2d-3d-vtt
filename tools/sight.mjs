@@ -27,7 +27,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sceneBuildId } from './build-id.mjs';
 import { sceneDir, sceneKind } from './config.mjs';
-import { places, ROOT } from './paths.mjs';
+import { places, ROOT, settleData } from './paths.mjs';
 import { sceneSightInNode } from './scene-node.mjs';
 
 const { SIGHT_BUDGET: BUDGET } = await import(pathToFileURL(join(ROOT, 'shared', 'sight', 'fit.ts')).href);
@@ -54,6 +54,7 @@ if (!scene) {
   console.error('Использование: node tools/sight.mjs <сцена> [--out <файл>] [--check [--tris <n>] [--bytes <n>]]');
   process.exit(2);
 }
+settleData();
 try {
   sceneDir(scene);
 } catch (e) {

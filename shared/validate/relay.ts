@@ -73,7 +73,7 @@ const PROP: Shape<Omit<PropPayload, 'to'>> = {
 const MARK: Shape<{ p: Vec3 }> = { p: { read: relayVec(LIMITS.world) } };
 const LOOK: Shape<CameraLook> = { position: { read: relayVec(RELAY.camera) }, target: { read: relayVec(LIMITS.world) } };
 /** The GM's switch «метки игроков» is gone (spec «Инструменты»): a player marks always; a stale `marks` is ignored. */
-const SWITCHES: ReadonlyArray<'camLock' | 'lockSheets' | 'grid'> = ['camLock', 'lockSheets', 'grid'];
+const SWITCHES: ReadonlyArray<'camLock' | 'lockSheets' | 'grid' | 'paused'> = ['camLock', 'lockSheets', 'grid', 'paused'];
 
 /** Readers for the scene relay, with the limits the relay always had. */
 export const READ_LEGACY: {

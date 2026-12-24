@@ -118,6 +118,17 @@ export function setInitiative(t: TurnState | null, token: Id, init: number | nul
   return relist(t, (list) => (list.some((s) => s.token === token && s.init !== n) ? list.map((s) => (s.token === token ? { token, init: n } : s)) : list));
 }
 
+/** A figurine back in the order at the place it had in `was`: after the one it followed there, by its initiative. */
+export function rejoinQueue(t: TurnState | null, was: TurnQueue, token: Id): TurnState | null {
+  return relist(t, (list) => {
+    const i = was.list.findIndex((s) => s.token === token);
+    if (i < 0 || list.some((s) => s.token === token)) return list;
+    const before = was.list.slice(0, i).reverse().find((s) => list.some((x) => x.token === s.token));
+    const at = before === undefined ? 0 : list.findIndex((s) => s.token === before.token) + 1;
+    return [...list.slice(0, at), was.list[i], ...list.slice(at)];
+  });
+}
+
 /** The figurine leaves the order; its turn goes to the one after it, or stays with the last when it was the last. */
 export function leaveQueue(t: TurnState | null, token: Id): TurnState | null {
   const q = t?.queue;

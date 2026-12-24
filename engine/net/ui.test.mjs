@@ -47,6 +47,9 @@ test('the notices row is absent until a switch is on: the camera lock, and «В�
   assert.deepEqual(chips(), ['Камера закреплена — смотрим вместе']);
   assert.equal(document.body.classList.contains('has-notice'), true);
 
+  notices.show(switches({ camLock: true, paused: true }), 'Аня');
+  assert.deepEqual(chips(), ['Стол на паузе — ждём ведущего', 'Камера закреплена — смотрим вместе']);
+
   notices.show(switches({ lockSheets: true, marks: true }), 'Аня');
   assert.equal(row.hidden, true);
   assert.equal(document.body.classList.contains('has-notice'), false);
@@ -57,6 +60,9 @@ test('a switch the GM flips is told once per change; the camera lock and the mar
   assert.deepEqual(switchToasts(switches(), switches({ lockSheets: true }), 'Аня'), ['Ведущий закрыл листы от правки']);
   assert.deepEqual(switchToasts(switches({ lockSheets: true }), switches(), 'Аня'), ['Листы снова можно править']);
   assert.deepEqual(switchToasts(switches(), switches({ camLock: true, marks: true }), 'Аня'), []);
+  assert.deepEqual(switchToasts(switches(), switches({ paused: true }), 'Аня'), ['Ведущий поставил стол на паузу']);
+  assert.deepEqual(switchToasts(switches({ paused: true }), switches({ paused: false }), 'Аня'), ['Пауза кончилась, играем дальше']);
+  assert.deepEqual(switchToasts(switches(), switches({ paused: false }), 'Аня'), [], 'a switch never touched is off');
 });
 
 test('the name dialog is modal, says what the name is for, and resolves with the trimmed name', async (t) => {

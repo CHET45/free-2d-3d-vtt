@@ -62,7 +62,7 @@ const ANIM_LEAD_MS = 600;
  * A file of an older build may still hold `marks` (the GM's switch «метки игроков»), `freeze`, `players` and `permit`
  * (the switch «Игроки» and its permission out of turn): all gone, none is read.
  */
-const BOOLEANS = ['camLock', 'lockSheets', 'grid'] as const;
+const BOOLEANS = ['camLock', 'lockSheets', 'grid', 'paused'] as const;
 
 /**
  * The state file after migration. What cannot be read is dropped with a warning, a missing switch keeps its

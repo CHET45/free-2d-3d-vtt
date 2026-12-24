@@ -11,6 +11,20 @@ const LOOK = {
   unused: { files: 3, bytes: 2_400_000 }, removed: [{ id: 'yard', title: 'Двор', bytes: 5000 }], old: { files: 0, bytes: 0 }, days: 30,
 };
 
+const WHERE = '/gm/api/campaign?where';
+
+test('the folder of the campaign is named without asking, with what an update may do to it', async () => {
+  for (const [apart, says] of [[true, /отдельно от программы/], [false, /внутри папки программы/]]) {
+    dom.reset();
+    const host = document.createElement('div');
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ folder: 'D:\\my & table', apart }) });
+    mountStorage(host);
+    await flush();
+    assert.match(text(host), /Папка кампании на компьютере стола:\s*D:\\my & table/);
+    assert.match(text(host), says);
+  }
+});
+
 test('a size is said in the unit a person would', () => {
   assert.deepEqual([900, 34_000, 2_400_000, 34_400_000, 1_250_000_000].map(sizeText), ['1 КБ', '34 КБ', '2,4 МБ', '34 МБ', '1,3 ГБ']);
 });
@@ -21,6 +35,7 @@ test('the block says what is not needed and removes it on the second click', asy
   document.body.append(host);
   const asked = [];
   globalThis.fetch = async (url, o) => {
+    if (url === WHERE) return { ok: false, status: 404 };
     asked.push(`${o?.method ?? 'GET'} ${url}`);
     const body = o?.method === 'POST' ? { files: 3, look: { ...LOOK, unused: { files: 0, bytes: 0 } } } : LOOK;
     return { ok: true, status: 200, json: async () => body };
@@ -49,6 +64,7 @@ test('a campaign that cannot be archived says so instead of a broken download', 
   const host = document.createElement('div');
   document.body.append(host);
   globalThis.fetch = async (url) => {
+    if (url === WHERE) return { ok: false, status: 404 };
     assert.equal(url, '/gm/api/campaign?check');
     return { ok: false, status: 413, json: async () => ({ error: 'Кампания больше 4 ГБ.' }) };
   };

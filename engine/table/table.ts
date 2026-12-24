@@ -20,7 +20,7 @@ import { freeSpot } from './state/geometry.ts';
 import type { Fail } from './state/outbox.ts';
 import { createStore } from './state/store.ts';
 import type { StoreDeps, TableStore, Target, Wire } from './state/store.ts';
-import { errorText, uploadErrorText } from './ui/errors.ts';
+import { errorText, PAUSED, uploadErrorText } from './ui/errors.ts';
 import { mountHotbar } from './ui/hotbar.ts';
 import { mountHudButtons, type HudButtons } from './ui/hud-buttons.ts';
 import { prepareImage } from './ui/image.ts';
@@ -114,6 +114,8 @@ export interface TableSlots {
   vitalsChip?: (t: Target, char: CharView) => TemplateResult | typeof nothing;
   /** GM layer: more rows of a figurine's menu (right click on it), after «Открыть лист»; drawn anew with every `redraw`; `at`: where the menu stands, for a popover a row opens in its place. */
   figurineRows?: (tokenId: Id, menu: { at: Element; close(): void; redraw(): void }) => TemplateResult;
+  /** GM layer: what stands under a cast's line of the journal; `id`: the line (`JournalEntry.id`). */
+  castLine?: (id: string) => TemplateResult;
   /** GM layer: a block of a sheet tab in «Правка»: «Персонаж» under «Техники», «О себе» at its end. */
   sheetExtra?: (tab: SheetTab, t: Target, char: CharView) => TemplateResult | typeof nothing;
   /** GM layer: the choice among the uploaded pictures in a popover at `at`; `maps`: the maps of the scenes too. Absent: no server to ask. */
@@ -234,7 +236,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     now: () => o.clock.now(),
     prefs: storage(() => localStorage),
     tab: storage(() => sessionStorage),
-    onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? t('На пути стена. Ведите фигурку в обход, через дверь') : t`Не сохранено: ${errorText(res)}`),
+    onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? t('На пути стена. Ведите фигурку в обход, через дверь') : res.code === 'paused' ? PAUSED : t`Не сохранено: ${errorText(res)}`),
     onResent: () => o.toast(t('Связь вернулась, изменения отправлены')),
     onBegun: () => o.toast(t('Ведущий начал стол заново: последние ходы и хиты с этого экрана отброшены')),
     // a notice reaches the screen one way only: the GM layer listens to the wire for it

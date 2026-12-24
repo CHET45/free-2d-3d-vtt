@@ -142,6 +142,7 @@ const TOKEN_FILE: Shape<Omit<Token, 'path'>> = {
   act: { read: (v, path, out) => spared((x, p, o) => readObject(x, p, o, ACT_STORED, 'relay'), 'действие убрано')(v, path, out) ?? null, optional: true },
   effects: { read: (v, path, out) => spared(tokenEffects, 'эффекты убраны')(v, path, out) ?? null, optional: true },
   summon: { read: (v, path, out) => spared(tokenSummon, 'отметка призыва убрана')(v, path, out) ?? null, optional: true },
+  encounter: { read: (v, path, out) => spared(entityId, 'отметка заготовки убрана')(v, path, out) ?? null, optional: true },
 };
 /** A token as the file holds it; an up of +Y is a floor, which a token keeps as no up at all and never writes back. */
 const tokenFile: Read<Token> = (v, path, out) => {
@@ -156,6 +157,7 @@ const tokenFile: Read<Token> = (v, path, out) => {
   if (t && (t as { act?: TokenAct | null }).act === null) delete t.act;
   if (t && ((t as { effects?: TokenEffect[] | null }).effects === null || t.effects?.length === 0)) delete t.effects;
   if (t && (t as { summon?: TokenSummon | null }).summon === null) delete t.summon;
+  if (t && (t as { encounter?: string | null }).encounter === null) delete t.encounter;
   return t;
 };
 

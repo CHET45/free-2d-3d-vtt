@@ -35,6 +35,9 @@
   white-space: nowrap;
 }
 
+/* the pause is the one a player looks for: why nothing moves (the GM's own, switches.ts, goes on with the game) */
+.net-pause { padding: 8px 14px; font-size: 14px; }
+
 /* Farthest from the bottom panel, above the feed and the menus; the newest on top. Clicks pass through (sh-pass). */
 .net-toasts {
   order: -1;

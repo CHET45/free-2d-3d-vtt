@@ -5,12 +5,32 @@
 Client code.
 
 - `scene.ts` defines the scene API (`defineScene`, `SceneBuilder`)
-- `app.ts` runs it (`AppContext`, frame hooks)
+- `app.ts` runs it: `startApp` puts the parts of `engine/app/` together in the order they start (below)
 - `room.ts` builds walls with cutaway
 - `ceiling.ts` shows a ceiling of `b.ceiling(level)` only from below (it fades in to fully opaque while the camera under it looks up steeper than 10°; no shadow, no floor)
 - `input-core.ts` (pure) and `input.ts` (DOM binding) decide who gets pointer and key input: idle layers, one tool mode at a time, key bindings. A tap may travel `tapPx`: 6 px for a mouse, 12 for a finger; a gesture that draws a line asks for less by its `slack`. A finger resting for `HOLD_MS` is asked of the layers as `hold` (the menu of a figurine): no click and no drag follow it. A second finger that comes down before the first one moved past the tap radius makes a pinch: the drag ends as `cancel`, and the camera hears both presses (`pinch`); a drag on its way goes on. On HTML buttons the same is `table/ui/long-press.ts`: a held finger sends `contextmenu`, which iPhones never do. Never compare with `TAP_PX` where a finger may come
 
 - `context-loss.ts`: the browser took the WebGL context away. The page loads again when it is back, and a mark in localStorage makes that load start on «Низкое» with a line that says so, without the start probe and without smoothing. The kept choice stays; the mark goes after a minute without a loss, so the load after that is an ordinary one
+
+## `engine/app/`
+
+The parts of the running 3D page. Each holds one thing with its own state and is given what it needs as an argument; they know each other only through what they return. `app.ts` is the list of what is joined to what, `context.ts` the types of what the rest of the client gets (`AppContext`, `AppOptions`, `Storeys`; import them from `app.ts`).
+
+| File | What |
+|---|---|
+| `page.ts` | the device and what the address asks for (`?debug`, `parts`, `cells`, `aa`, `diag`) |
+| `loading.ts`, `notes.ts` | the loading screen of the page; the lines that wait until the scene can be seen, `ctx.broke` |
+| `renderer.ts` | the renderer, the size of the canvas, a lost context |
+| `camera.ts`, `wheel.ts` | the camera and its boxes; mouse or touchpad |
+| `view.ts`, `air.ts`, `graphics.ts`, `pace.ts` | what is drawn and how ([graphics.md](graphics.md)) |
+| `switches.ts` | the switches of the scene menu, `ctx.state`, `ctx.setToggle`, `ctx.onToggle` |
+| `levels.ts`, `cutaway.ts`, `storeys.ts` | which levels are shown; the roof and the walls towards the camera; the floors of a raised map as levels |
+| `places.ts`, `looks.ts`, `actions.ts` | the places with their labels and the fog over them; the flights to a view, a place, an action, a detail; the scene's actions |
+| `picking.ts`, `clicks.ts`, `ruler.ts` | the rays over the scene and the entrance; a click and a double click on the empty scene; the ruler |
+| `frames.ts` | the animation frames: the loop, the governor, three errors of the engine in a row |
+| `debug.ts` | what `?debug` puts on `window` |
+
+The order in `app.ts` counts: frame hooks and input layers of one order run as they were added, and the first picture needs the settings, the levels and the cutaway applied before the camera looks for its floor.
 
 ## `engine/shell/`
 
@@ -61,7 +81,7 @@ Render on demand, the decision of a frame (pure): draw only on camera movement, 
 - A loop's call that returns false changed nothing and asks for no frame
 - With every loop at rest nothing is drawn for them
 - A change of the shown map parts (`view`) is a scene change.
-- An error in a call of the frame never stops the picture. An ambient loop or a scene action (`app.ts`) is over at its first error, a rig too (`table/tokens/manager.ts`), a frame hook after `STRIKES` errors in a row, its `tick` and `place` apart; the input is only told of. What is over stays so until the page loads again: `ctx.broke` puts one neutral line on the page and the error in the console (`__scene.broken` under `?debug`). An error of the engine itself (camera, walls, the render) costs its frame; after three in a row the page asks to be loaded again
+- An error in a call of the frame never stops the picture. An ambient loop or a scene action (`app/actions.ts`) is over at its first error, a rig too (`table/tokens/manager.ts`), a frame hook after `STRIKES` errors in a row, its `tick` and `place` apart; the input is only told of. What is over stays so until the page loads again: `ctx.broke` puts one neutral line on the page and the error in the console (`__scene.broken` under `?debug`). An error of the engine itself (camera, walls, the render) costs its frame; after three in a row the page asks to be loaded again
 
 ## `engine/home-key.ts`
 

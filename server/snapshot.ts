@@ -5,6 +5,7 @@ import type { Id } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { FileProblem, PlayersLink, RosterEntry, Snapshot } from '../shared/protocol.ts';
 import type { LiveCasts } from './casts.ts';
+import type { Encounters } from './encounters.ts';
 import type { Fanout } from './fanout.ts';
 import type { Follow } from './follow.ts';
 import type { Journal } from './journal.ts';
@@ -40,6 +41,7 @@ export function createSnapshots(o: {
   sound: Sound;
   sketch: Sketch;
   party: Party;
+  encounters: Encounters;
   wallsFirst: Follow['wallsFirst'];
 }): (socket: TableSocket) => Snapshot {
   const { world: w, clock, keys, door, relay, fan, casts, journal, sound, sketch, party } = o;
@@ -64,6 +66,7 @@ export function createSnapshots(o: {
       link: gm ? o.link() : null,
       ...(gm ? { players: keys.list(), ...(door.list().length > 0 ? { knocks: door.list() } : {}) } : {}),
       ...(gm && party.waiting().length > 0 ? { party: party.waiting() } : {}),
+      ...(gm && o.encounters.list().length > 0 ? { encounters: o.encounters.list() } : {}),
       ...(door.waiting(socket) !== null ? { waiting: door.waiting(socket)! } : {}),
       table: fan.attach(socket, a),
       casts: casts.list(a, clock()),

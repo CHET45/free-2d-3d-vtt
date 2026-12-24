@@ -166,7 +166,7 @@ export function viteConfig(name, { page, dev = false, build = '', plugins = [] }
     build: {
       outDir: distDir(kind, name, page ?? 'player'),
       emptyOutDir: true,
-      chunkSizeWarningLimit: 1500,
+      chunkSizeWarningLimit: 2500,
     },
   };
 }
