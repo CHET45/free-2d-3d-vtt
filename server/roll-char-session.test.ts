@@ -38,6 +38,8 @@ async function room() {
   ]);
   const [gm, p1, p2] = await join();
   const opened: TestClient[] = [gm, p1, p2];
+  // what follows a snapshot (the fog of the scene) arrives before anything is counted
+  for (const c of opened) await c.sync();
   return {
     t, timers, gm, p1, p2,
     /** Three more screens of the same people, connected now: their snapshots carry the history. */

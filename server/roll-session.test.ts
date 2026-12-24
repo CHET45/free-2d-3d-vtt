@@ -36,6 +36,8 @@ async function room(): Promise<Room> {
   const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
   const p1 = await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
   const p2 = await connectClient(t.url, { role: 'player', name: 'Катя', protocol: PROTOCOL });
+  // what follows a snapshot (the fog of the scene) arrives before anything is counted
+  for (const c of [gm, p1, p2]) await c.sync();
   return {
     t, clock, timers, gm, p1, p2,
     async done() {
