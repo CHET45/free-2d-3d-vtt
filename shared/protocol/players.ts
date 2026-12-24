@@ -1,0 +1,62 @@
+// Who joins and under which name: the link, the handshake, the roster of personal keys, those who wait at the door.
+
+import type { Id, PlayerKey } from '../model.ts';
+
+/**
+ * The link the GM gives the players and whom it works for. `web`: anybody; `home`: the home network; `soon`: the home
+ * network until the tunnel is up; `here`: this computer alone, by the way the server was started; `offline`: this
+ * computer is on no network. `url` is null in the last two.
+ */
+export interface PlayersLink {
+  url: string | null;
+  reach: 'web' | 'home' | 'soon' | 'here' | 'offline';
+  /** This computer's other addresses in the home network: the first one may belong to a VPN. */
+  others?: string[];
+}
+
+/** `key`: the personal key of a player's link (campaign/players.json); while the table has a roster it alone admits a player. */
+export interface HandshakeAuth {
+  role: 'player' | 'gm';
+  name?: string;
+  key?: string;
+  /** A secret of this browser (engine/net/device.ts), by which a name knows it. */
+  device?: string;
+  protocol?: number;
+}
+/** The page waits for the GM under a name another browser took. `away`: no GM is on the line; `refused`: he said no. */
+export interface Waiting { name: string; state: 'asked' | 'away' | 'refused' }
+/** A browser never seen under a name another one took, for the GM. `since`: server clock, ms. */
+export interface Knock { id: Id; name: string; since: number }
+
+/** The GM's roster: a new player with a new key, a new key for one (his open pages are cut off), one taken off. By name. */
+export type PlayersOp =
+  | { kind: 'add'; name: string }
+  | { kind: 'rekey'; name: string }
+  | { kind: 'remove'; name: string };
+export interface RosterEntry { name: string; screens: number }
+
+export interface PlayerRequests {
+  /** Refused while the table admits players by their personal links: the name is the roster's. */
+  'rename':         { req: { to: string; carry: boolean };                          res: { name: string; carried: number } };
+  /** GM only: the roster of players and their keys; the list comes back as the event `players`. */
+  'players:set':    { req: { op: PlayersOp };                                        res: {} };
+  /** GM only: the answer to a browser that waits (`Knock`). */
+  'player:admit':   { req: { id: Id; ok: boolean };                                  res: {} };
+}
+
+export interface PlayerEvents {
+  /**
+   * Sent right before the server drops this screen, so the page does not come back by itself and push out another.
+   * 'screens': the name is open on too many screens; 'watchers': too many screens without a name; 'key': the page's
+   * personal key is no longer the roster's (a new key, the player taken off, or the table now admits by links only).
+   */
+  bye(reason: 'screens' | 'watchers' | 'key'): void;
+  roster(list: RosterEntry[]): void;
+  /** GM only: the roster of players with their keys, the whole list on every change. */
+  players(list: PlayerKey[]): void;
+  /** GM only: the browsers that wait for him, the whole list on every change. */
+  knocks(list: Knock[]): void;
+  /** This page waits for the GM under a name, or (null) no longer does. Let in, it gets a snapshot under the name. */
+  waiting(w: Waiting | null): void;
+  link(l: PlayersLink): void;
+}

@@ -5,9 +5,6 @@
 /* The regions take no clicks (shell.css); what the table puts into them and a player presses takes them again. */
 .party-m, .hotbar, .aim-strip { pointer-events: auto; }
 
-/* The hint chip stands over the bottom panel's slots */
-body.has-hotbar { --hot-h: 64px; }
-
 /* ── bottom panel ── */
 /* what stands in the left part (the bars, or the phone's pill) has no frame of its own: the panel is the frame */
 .sh-vitals .vitals-host > * { display: flex; align-items: center; gap: .6em; background: none; border: 0; padding: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -474,7 +471,6 @@ i.death-mark { cursor: default; }
 
 /* ── phone: the scene, the pill of the character played, the sheet over the whole screen ── */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
-  body.has-hotbar { --hot-h: 0px; }
   .sh-party > .party, .sh-slots > .hotbar-wrap, .sh-cells-menu { display: none; }
   .sh-vitals .vitals-host > .pill { flex-wrap: wrap; justify-content: center; gap: 4px; }
   .sheet { inset: 0; width: auto; border: none; border-radius: 0; }

@@ -12,7 +12,7 @@ import path from 'node:path';
 import type { Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { freeSpot } from '../shared/map-cells.ts';
-import { FLOOR_GAP, FLOOR_SLACK, floorAt, playersPlaces, STAIRS_REACH } from '../shared/map2d.ts';
+import { FLOOR_GAP, FLOOR_SLACK, floorAt, playersPlaces, smallOf, STAIRS_REACH } from '../shared/map2d.ts';
 import type { FloorsView, FloorView, MapWall, StairEnd } from '../shared/map2d.ts';
 import { nameKey } from '../shared/ids.ts';
 import type { Character, Id, Token, Vec2, Vec3 } from '../shared/model.ts';
@@ -655,7 +655,9 @@ export async function openWalls(o: {
       const gm = a.role === 'gm';
       const floors = storeys.flatMap((s): FloorView[] => {
         const v = s.id === null || !knows.has(s) ? undefined : views.get(s.id);
-        return s.id === null || v === undefined ? [] : [{ ...v, id: s.id, y: s.y, places: gm ? v.places : playersPlaces(v.places, s.y, storeys) }];
+        if (s.id === null || v === undefined) return [];
+        const { small: _, ...open } = v;
+        return [{ ...(gm ? v : { ...open, image: smallOf(v), places: playersPlaces(v.places, s.y, storeys) }), id: s.id, y: s.y }];
       });
       if (floors.length === 0) return null;
       return { ...(rules.ground ? { ground: rules.ground } : {}), floors, ...(gm ? { shown: [...shown].filter((id) => views.has(id)) } : {}) };

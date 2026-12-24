@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         # the oldest Node the table runs on, and the current one
         node: ['22.18', '24']
     runs-on: ${{ matrix.os }}
@@ -25,6 +25,9 @@ jobs:
       - run: node tools/check.mjs example
       # the tests ran once above; a build checks the pages for leaks by itself
       - run: node tools/build.mjs example-2d
+      # a short game on both scenes in the Chrome of the runner, with the pages built above
+      - if: runner.os == 'Linux'
+        run: node tools/smoke.mjs
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -16,7 +16,7 @@ Client code.
 
 The regions of the screen (scene button, party, turn bar, bottom panel, right dock), the dock with its tabs and floating windows, the layout rule (`layout.ts`, pure) and the layout remembered in the browser (`prefs.ts`); public code.
 
-- `engine/ui.ts` builds it.
+- `engine/ui.ts` builds it, and the help card; `addHelp(title, lines)` puts a folded list into the card (the GM's keys).
 - `phone.ts` says what a phone is: a window up to 760 px wide, or one held sideways (a finger, up to 500 px high and 1000 wide, so that a tablet with its keyboard open stays a tablet). Code asks `isPhone()` and follows a turn of the page with `onPhone()`; a style sheet repeats the text of `PHONE` or `PHONE_SIDEWAYS`, and `phone.test.ts` holds every sheet outside `engine/gm/` to it. The GM's `gm.css` keeps a width of its own.
 - A phone on its side is about 360 px high: the dock takes the whole screen there, over the bottom panel, and the scene does not move.
 

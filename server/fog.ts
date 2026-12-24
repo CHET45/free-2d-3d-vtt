@@ -25,8 +25,8 @@
 // eyes are, so it goes through no wall and stays, as the eyes do, while a drag lasts. Explored space, ghosts and met figurines are kept in campaign/fog/<scene>.bin
 // (server/fog-store.ts), debounced, and survive a restart and a new cell table.
 //
-// On a 3D scene a player is sent the figurines and the things that are live to him, and no other (`createSession` of
-// server/session.ts gives it to the world as `unseen`), the sides of the surfaces his characters see and have explored
+// On a 3D scene a player is sent the figurines and the things that are live to him, and no other (`createFollow` of
+// server/follow.ts gives it to the world as `unseen`), the sides of the surfaces his characters see and have explored
 // (`shape`, `sides`) and what they saw and see no more (`traces`): server/fog-tell.ts sends those. A met figurine out of
 // sight stands in his order of turns as it looked then (`known`). The owner's rulings have their place each: `viewerChars` (a watcher without a character), `sweep` and
 // `sweepTrail` (a figurine moved from A to B in one move, or led round corners).

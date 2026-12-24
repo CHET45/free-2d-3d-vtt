@@ -264,7 +264,7 @@ export function mountLobby(table: Table): Lobby {
     return html`${title === UNNAMED ? nothing : html`<p class="lobby-campaign">${title}</p>`}<h2 id="lobby-title">${t('Кем вы играете?')}</h2>`;
   }
 
-  /** The name typed owns characters and does not know this browser: the GM lets it in. */
+  /** The name typed is taken and does not know this browser: the GM lets it in. */
   function waitStep({ name, state }: Waiting, offline: boolean): Tpl {
     return html`<h2 id="lobby-title">${state === 'refused' ? t('Ведущий не пустил это устройство') : t('Ждём ведущего')}</h2>
       <p class="lobby-lead" role="status">${state === 'refused'

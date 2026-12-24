@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { checkSceneMap, readSceneMap } from './map2d.ts';
+import { checkSceneMap, copyName, readSceneMap } from './map2d.ts';
+import { sha256 } from './store/atomic.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -55,6 +56,14 @@ test('the check of a scene map: none without map.json, places past the edge warn
     const heavy = await checkSceneMap(dir);
     assert.deepEqual(heavy?.issues.map((i) => [i.path, i.level]), [['/image', 'warn']]);
     assert.match(heavy?.issues[0].msg ?? '', /256 МБ/);
+    // with a smaller copy no phone has to unpack it; a copy of another picture is none
+    const copy = path.join(dir, copyName(sha256(big), 'png'));
+    big.writeUInt32BE(4096, 16);
+    for (const [h, warned] of [[4096, 0], [3000, 1]]) {
+      big.writeUInt32BE(h, 20);
+      fs.writeFileSync(copy, big);
+      assert.equal((await checkSceneMap(dir))?.issues.length, warned);
+    }
     fs.writeFileSync(path.join(dir, image), png);
     write({ width: 1500 });
     const tall = await checkSceneMap(dir);

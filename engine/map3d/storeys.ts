@@ -4,8 +4,9 @@
 // has not heard of leaves no trace in the scene. The floor looked at hides those over it.
 
 import * as THREE from 'three';
-import { FLOOR_SLACK, WALL_HIGH, type FloorsView, type ScenePage } from '../../shared/map2d.ts';
+import { FLOOR_SLACK, smallOf, WALL_HIGH, type FloorsView, type ScenePage } from '../../shared/map2d.ts';
 import { createFloors, type Floor, type Floors } from '../floors/core.ts';
+import { createLeft } from '../floors/left.ts';
 import { mountFloorSwitcher, type FloorSwitcher } from '../floors/switcher.ts';
 import type { MapSight } from '../fog/view.ts';
 import { makePlace, type Place } from '../scene.ts';
@@ -82,7 +83,7 @@ export function raiseFloors(table: Table3D, page: ScenePage, sight: MapSight, fo
     group.name = `level-${levelId(floor.id)}`;
     group.position.y = floor.y;
     let s: Storey | null = null;
-    const slab = makeSlab(ctx, group, size, floor.image, () => {
+    const slab = makeSlab(ctx, group, size, smallOf(floor), () => {
       if (s === null) return;
       drop(s);
       s.grid = layGrid(s);
@@ -144,11 +145,15 @@ export function raiseFloors(table: Table3D, page: ScenePage, sight: MapSight, fo
     });
   }
 
+  // those over the floor looked at are hidden: a while after it was left the picture of such a one is let go
+  const left = createLeft<Storey>((s) => s.slab.free());
+
   /** The height the camera is over: the same look goes with it to another floor. */
   let lift = 0;
   function look(): void {
     const at = floors.at();
     for (const s of storeys.slice(0, at)) s.slab.load();
+    left(storeys, (s) => storeys.indexOf(s) < at);
     cover();
     ctx.storeys.show(at);
     const { y } = floors.now();

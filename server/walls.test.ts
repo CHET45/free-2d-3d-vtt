@@ -727,7 +727,7 @@ describe('walls on the table', () => {
   });
 
   test('floors without a wall: what stands above shows once the floor is known; a line lies on the floor it was drawn on', async () => {
-    const { t } = await open('walls-floors-open', { walls: [], w: 20, h: 10, entry: [1, 1], floors: [{ id: 'up', y: 3, walls: [], view: { name: 'Чердак', image: 'x', picture: { w: 2, h: 1 }, places: [] } }] });
+    const { t } = await open('walls-floors-open', { walls: [], w: 20, h: 10, entry: [1, 1], floors: [{ id: 'up', y: 3, walls: [], view: { name: 'Чердак', image: 'whole', small: 'less', picture: { w: 2, h: 1 }, places: [] } }] });
     try {
       const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
       assert.equal('walls' in mio.snapshot, false);
@@ -739,7 +739,13 @@ describe('walls on the table', () => {
       const parts = async () => (await join(t, 'Мио')).snapshot.sketch?.map((l) => l.parts[0][0]);
       assert.deepEqual(await parts(), [[1, 1]]);
       const back = mio.next('delta');
+      const told = mio.next('floors');
+      assert.doesNotMatch(JSON.stringify(mio.snapshot), /whole|less/);
       await gm.request('floor:show', { id: 'up', on: true });
+      // the player hears of the smaller copy alone, and no sooner than of the floor
+      const pictures = (f: FloorsView | undefined) => f?.floors.map(({ image, small }) => [image, small]);
+      assert.deepEqual(pictures((await told)[0] as FloorsView), [['less', undefined]]);
+      assert.deepEqual(pictures((await joinGm(t)).snapshot.floors), [['whole', 'less']]);
       assert.match(JSON.stringify((await back)[0]), /t-shade/);
       assert.deepEqual(await parts(), [[1, 1, 3], [1, 1]]);
       // a player who puts his figurine down does so by the entry, on the lowest floor

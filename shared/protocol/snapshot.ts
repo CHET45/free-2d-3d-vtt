@@ -1,0 +1,93 @@
+// The whole table as one viewer gets it on connect, and what changes in it after.
+
+import type { CampaignSettings, Id, PlayerKey, Settings } from '../model.ts';
+import type { MaskState } from '../mask.ts';
+import type { FloorsView } from '../map2d.ts';
+import type { SketchView } from '../sketch.ts';
+import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from '../view.ts';
+import type { FileProblem } from './campaign.ts';
+import type { CastEvent } from './casts.ts';
+import type { JournalEntry } from './journal.ts';
+import type { Knock, PlayersLink, RosterEntry, Waiting } from './players.ts';
+import type { PlaySessionStatus } from './record.ts';
+import type { PropPayload, RevealPayload } from './relay.ts';
+import type { TableSound } from './sound.ts';
+import type { WallsView } from './walls.ts';
+
+export interface Snapshot {
+  /** Opaque runtime boundary, always supplied by the server; absent only in older in-memory fixtures. */
+  worldEpoch?: string;
+  /**
+   * The mark of the world on this scene, kept over a restart of the server: another one means that the GM began the world
+   * anew (a session started, a return to its start, an earlier arrangement), and what a page kept for the world before
+   * (moves, hit points, conditions) is not for it. '' or absent: never begun anew.
+   */
+  world?: string;
+  /** Recording controls, GM only. Gameplay state continues to persist while recording is stopped. */
+  playSession?: PlaySessionStatus;
+  protocol: number;
+  /** Server clock at send time. */
+  now: number;
+  scene: string;
+  /** `keyed`: the table admits players by their personal links only; nobody types a name, creates or claims a character. */
+  you: { role: 'gm' | 'player' | 'spectator'; name: string; keyed?: true };
+  reveals: RevealPayload[];
+  props: PropPayload[];
+  settings: Settings;
+  /** GM only, else []. */
+  roster: RosterEntry[];
+  /** GM only, else null. */
+  link: PlayersLink | null;
+  /** GM only, else absent: the roster of players with their keys (campaign/players.json). */
+  players?: PlayerKey[];
+  /** GM only: the browsers that wait for him; absent: none. */
+  knocks?: Knock[];
+  /** This page waits for the GM under a name; absent: it does not. */
+  waiting?: Waiting;
+  table: TableView;
+  /** Still running, in this viewer's version. */
+  casts: CastEvent[];
+  /** What plays at the table; absent: from a server or a replay that has none. */
+  sound?: TableSound;
+  /** GM only, else []. */
+  problems: FileProblem[];
+  /** Version of the block catalogue the server validates with; 0 before abilities can be cast. */
+  fxCatalog: number;
+  /** The newest lines of this viewer's journal, oldest first: of each kept kind at most LIMITS.journalHistory. */
+  journal: JournalEntry[];
+  /**
+   * The scene's fog drawn by hand (shared/mask.ts), the same for every viewer; an open base without actions is a scene
+   * without it. Absent: from a server or a replay that has none, the same as open.
+   */
+  mask?: MaskState;
+  /** What this viewer sees past the walls of the 2D map (`WallsView`); absent on a map without walls. */
+  walls?: WallsView;
+  /** The floors above the 2D map this viewer knows of; absent when there are none. */
+  floors?: FloorsView;
+  /** The drawing by hand on the 2D map, as this viewer gets it; absent when there is nothing. */
+  sketch?: SketchView[];
+}
+
+/**
+ * A change of what this socket may know. Apply: abilities, chars, tokens, objects, then gone tokens, chars, abilities,
+ * objects, then env, then turn.
+ */
+export interface Delta {
+  abilities?: AbilityView[];
+  chars?: CharView[];
+  tokens?: TokenView[];
+  objects?: ObjectView[];
+  gone?: { tokens?: Id[]; chars?: Id[]; abilities?: Id[]; objects?: Id[] };
+  campaign?: CampaignSettings;
+  /** The switch and, for the GM, the newest labels of the journal and of the redo list. Absent: unchanged. */
+  env?: EnvHead;
+  /** The fight as this socket may know it now; null: it ended. Absent: unchanged. */
+  turn?: TurnView | null;
+}
+
+export interface SnapshotEvents {
+  snapshot(s: Snapshot): void;
+  delta(d: Delta): void;
+  /** The map of the 2D scene on the table was saved: a page asks now which map is served, not at its next check. */
+  scene(): void;
+}

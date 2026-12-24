@@ -43,6 +43,7 @@ if (tooOld) {
 // what loads TypeScript comes only after the word about the version
 const { buildScene } = await import('./build.mjs');
 const { findScene, listScenes } = await import('./config.mjs');
+const { gmLink } = await import('../server/gm-enter.mjs');
 const { SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, startServer, startTunnel } = await import('../server/server.mjs');
 const { portTaken, settlePort } = await import('./port.mjs');
 
@@ -237,9 +238,8 @@ async function choosePort() {
   if ('taken' in found) throw new Error(takenText());
   if ('running' in found) {
     const { port: its, host } = found.running;
-    const gmLink = `${localSite(its, host)}/gm/?key=${readFileSync(places().keyFile, 'utf8').trim()}`;
     complain('\n  ▶ Этот стол уже запущен в другом окне, второй раз запускать не нужно.');
-    complain(`  Ведущий, никому не давать: ${gmLink}`);
+    complain(`  Ведущий, никому не давать: ${gmLink(localSite(its, host), readFileSync(places().keyFile, 'utf8').trim())}`);
     complain('  Чтобы запустить его заново, остановите стол в том окне: Ctrl+C\n');
     process.exitCode = 1;
     return false;

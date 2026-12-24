@@ -308,7 +308,7 @@ describe('tickets', () => {
     const image = b.assets.ticket(GM, 'image', 1000, SWITCHES);
     assert.ok(image.ok);
     assert.match(image.ticket, /^[A-Za-z0-9_-]{43}$/);
-    assert.equal(image.max, 12_000_000);
+    assert.equal(image.max, 40_000_000);
     const model = b.assets.ticket(GM, 'model', 1000, SWITCHES);
     assert.ok(model.ok);
     assert.equal(model.max, 24_000_000);
@@ -337,8 +337,8 @@ describe('tickets', () => {
     assert.equal(over(ANYA, 'image', 4_000_000, SWITCHES), 'ok');
     assert.equal(over(KATYA, 'image', 4_000_001, SWITCHES), 'limit');
     assert.equal(over(KATYA, 'model', 8_000_001, MODELS_ON), 'limit');
-    assert.equal(over(GM, 'image', 12_000_000, SWITCHES), 'ok');
-    assert.equal(over(GM, 'image', 12_000_001, SWITCHES), 'limit');
+    assert.equal(over(GM, 'image', 40_000_000, SWITCHES), 'ok');
+    assert.equal(over(GM, 'image', 40_000_001, SWITCHES), 'limit');
     assert.equal(over(GM, 'model', 24_000_001, SWITCHES), 'limit');
   });
 
@@ -498,7 +498,7 @@ describe('POST /upload', () => {
     accepted(await upload(b, png(2048, 10), { actor: ANYA }));
     refusedWith(await upload(b, png(2049, 10), { actor: ANYA }), 422, 'dims');
     accepted(await upload(b, png(10, 4096)));
-    refusedWith(await upload(b, png(4097, 10)), 422, 'dims');
+    refusedWith(await upload(b, png(16_001, 10)), 422, 'dims');
     refusedWith(await upload(b, JPEG_WITHOUT_SIZE), 422, 'dims');
     assert.equal(assetFiles(b).length, 2);
   });
@@ -1302,7 +1302,7 @@ describe('ingest', () => {
 
   test('UPLOAD_CAPS follow LIMITS for every kind of uploader', () => {
     assert.deepEqual(UPLOAD_CAPS.player, { image: 4_000_000, model: 8_000_000, sound: 0, side: 2_048, tris: 60_000, draws: 24, strict: true });
-    assert.deepEqual(UPLOAD_CAPS.gm, { image: 12_000_000, model: 24_000_000, sound: 60_000_000, side: 4_096, tris: 300_000, draws: 64 });
+    assert.deepEqual(UPLOAD_CAPS.gm, { image: 40_000_000, model: 24_000_000, sound: 60_000_000, side: 16_000, tris: 300_000, draws: 64 });
     assert.deepEqual(UPLOAD_CAPS.inbox, { image: 24_000_000, model: 32_000_000, sound: 60_000_000, side: 4_096, tris: 300_000, draws: 64 });
   });
 });

@@ -45,3 +45,7 @@ What to keep in mind while reading:
 
 The two entry points are long functions: `startApp` in `engine/app.ts` and `openTable` in `server/session.ts`. Read them
 from the top as a list of what gets joined to what; each part they join lives in a module of its own.
+
+A request a page sends belongs to a family (characters, tokens, rolls, journal and so on), and a family has one name on
+both sides: `shared/protocol/<family>.ts` says what travels, `server/handlers/<family>.ts` what the server does. How to add
+one: [server.md](server.md#a-request).

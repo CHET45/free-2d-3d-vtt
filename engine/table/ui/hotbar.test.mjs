@@ -9,7 +9,7 @@ import { beforeEach, test } from 'node:test';
 beforeEach(() => dom.reset());
 
 const lane = (b) => b.hud.querySelector('.hotbar-wrap');
-const hasHotbar = () => document.body.classList.contains('has-hotbar');
+const hasHotbar = () => document.body.querySelector('.hotbar') !== null;
 
 function playing(extra = {}) {
   localStorage.setItem('dnd3d-char:аня', 'yuli');

@@ -1,5 +1,5 @@
 // The console's section «Партия» (the approved mockup's #g-party; spec «Экран ведущего»): the table
-// of the party — character and player, hit points with «−» and «+», Защита, passive Perception, cursed energy — a row per
+// of the party — character and player, hit points with «−» and «+» and a number typed after a press on them, Защита, passive Perception, cursed energy — a row per
 // player character, then a row per player with no character (a name on the line). The numbers are the server's (`calc`
 // of the GM's view, shared/sheet-calc.ts); the page computes none. Players act freely: no column of
 // who may act, no permission out of turn.
@@ -14,6 +14,7 @@ import { energyOn } from '../../table/state/magic.ts';
 import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../../table/state/read.ts';
 import type { TableStore } from '../../table/state/store.ts';
 import type { Table } from '../../table/table.ts';
+import { openHpPop } from '../../table/ui/hp-pop.ts';
 import { hpStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
@@ -110,12 +111,21 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
     return l.char === null ? t`персонажа нет · ${where}` : `${l.owner} · ${where}`;
   };
 
+  /** A press on the numbers: the same window as on the bottom panel, a number and then damage, healing or temporary points. */
+  const typeHp = (who: { char: Id; token: null }) => (e: Event): void => {
+    const at = e.currentTarget as Element;
+    const { pop } = table.ctx.ui.shell;
+    if (pop.isOpen(at)) pop.close();
+    else openHpPop(table, at, who);
+  };
+
   /** The mockup's .mini with its buttons: «−», the bar under «hp / max», «+». */
   const mini = (l: PartyLine, hp: Hp, off: boolean) => {
     const one = { char: l.char as Id, token: null };
     return html`<span class="pt-mini">
       <button type="button" aria-label=${t`Убавить хиты: ${l.name}`} title=${t('−1, с Shift −5')} ?disabled=${off} @click=${(e: MouseEvent) => hpStep(table, one, -step(e))}>−</button>
-      <i style=${`width:${percent(hpPercent(hp))}`}></i><span>${hp.hp} / ${hp.hpMax}</span>
+      <i style=${`width:${percent(hpPercent(hp))}`}></i><button type="button" class="pt-hp" aria-haspopup="dialog" aria-label=${t`Урон или лечение числом: ${l.name}`}
+        title=${hp.hpTemp > 0 ? t`Урон или лечение числом. Временных хитов: ${hp.hpTemp}` : t('Урон или лечение числом')} ?disabled=${off} @click=${typeHp(one)}><span>${hp.hp} / ${hp.hpMax}</span></button>
       <button type="button" aria-label=${t`Прибавить хиты: ${l.name}`} title=${t('+1, с Shift +5')} ?disabled=${off} @click=${(e: MouseEvent) => hpStep(table, one, step(e))}>+</button>
     </span>`;
   };

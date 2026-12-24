@@ -19,9 +19,10 @@ import { POP_ESCAPE_ORDER } from '../engine/shell/pop.ts';
 import type { KeyValue } from '../engine/shell/prefs.ts';
 import type { TableHost, TableStage } from '../engine/table/host.ts';
 import { setupUI, showFatal, type ButtonDef, type UI, type UiPlace } from '../engine/ui.ts';
-import type { Map2d, MapPlace, ScenePage } from '../shared/map2d.ts';
+import { smallOf, type Map2d, type MapPlace, type ScenePage } from '../shared/map2d.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { drawGrid } from './grid.ts';
+import { createPictures, drawPicture } from './pictures.ts';
 import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerPoint } from './ruler.ts';
 import { blend, clampView, createFitRoom, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
@@ -206,34 +207,18 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   stack.append(fxLabels, fxScreen);
   top.tabIndex = -1;
 
-  const floors = createFloors({ places: map.places, image: scene.image }, map.ground);
+  const floors = createFloors({ places: map.places, image: scene.image, small: scene.small }, map.ground);
+  /** The GM's page has the picture as it was made and its smaller copy: a phone or a tablet takes the copy, like the players'. */
+  const srcNow = (): string => (coarse ? smallOf(floors.now()) : floors.now().image);
   const image = new Image();
   image.decoding = 'async';
-  image.src = scene.image;
-  /** The pictures of the floors, each from the moment it is looked at; the map itself at once. */
-  const pictures = new Map([[scene.image, image]]);
-  const pictureNow = (): HTMLImageElement => {
-    const { image: src } = floors.now();
-    let img = pictures.get(src);
-    if (img === undefined) {
-      img = new Image();
-      img.decoding = 'async';
-      img.addEventListener('load', () => markDirty(), { once: true });
-      img.addEventListener('error', () => {
-        // asked for again the next time the floor is looked at
-        pictures.delete(src);
-        ui.flashHint(t('Картинка этажа не загрузилась'));
-      }, { once: true });
-      img.src = src;
-      pictures.set(src, img);
-    }
-    return img;
-  };
+  image.src = srcNow();
+  const pictures = createPictures(srcNow, image, { loaded: () => markDirty(), failed: () => ui.flashHint(t('Картинка этажа не загрузилась')) });
   const pictureIn = (): void => markDirty('map');
   void trackLoad(image.decode().then(pictureIn, () => new Promise<void>((done) => {
     // a decode a browser refuses (a background tab, an old engine) may still end in a loaded picture
     const failed = (): void => {
-      console.warn('map picture did not load', scene.image);
+      console.warn('map picture did not load', image.src);
       ui.flashHint(t('Картинка карты не загрузилась — обновите страницу'));
       done();
     };
@@ -421,16 +406,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   addDraw('map', (g, f) => {
     g.fillStyle = '#15191a';
     g.fillRect(0, 0, f.screen.w, f.screen.h);
-    const [x0, y0] = f.toScreen(0, 0);
-    const picture = pictureNow();
-    if (!picture.complete || picture.naturalWidth === 0) {
-      g.fillStyle = '#23292b';
-      g.fillRect(x0, y0, size.w * f.view.scale, size.h * f.view.scale);
-      return;
-    }
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = f.moving ? 'low' : 'high';
-    g.drawImage(picture, x0, y0, size.w * f.view.scale, size.h * f.view.scale);
+    drawPicture(g, f, pictures.now());
   });
   addDraw('grid', (g, f) => {
     if (state.grid && !editing) drawGrid(g, f, map.grid, size);
@@ -567,6 +543,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   };
   let known = floors.list();
   floors.onChange(() => {
+    pictures.looked();
     if (focused) focusPlace(null);
     if (known !== floors.list()) {
       known = floors.list();
@@ -712,7 +689,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     map,
     size,
     get image() {
-      return pictureNow();
+      return pictures.now();
     },
     floors,
     floorButtons,

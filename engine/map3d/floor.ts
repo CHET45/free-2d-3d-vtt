@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import { trackLoad } from '../loading/track.ts';
-import type { ScenePage } from '../../shared/map2d.ts';
+import { smallOf, type ScenePage } from '../../shared/map2d.ts';
 import { overFloor, type Drawn } from './outline.ts';
 import { FLOOR } from './scene.ts';
 import { t } from '../../shared/i18n.ts';
@@ -19,7 +19,7 @@ export async function layPicture(ctx: AppContext, page: ScenePage): Promise<void
   const material = (floor?.material as THREE.MeshStandardMaterial[] | undefined)?.[2];
   if (!material) return;
   try {
-    const map = await trackLoad(new THREE.TextureLoader().loadAsync(page.image));
+    const map = await trackLoad(new THREE.TextureLoader().loadAsync(smallOf(page)));
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
     material.map = map;

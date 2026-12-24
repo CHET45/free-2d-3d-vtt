@@ -514,7 +514,6 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     followPops();
     const st = aim?.state() ?? null;
     render(state.kind === 'slots' && aim && st && !noCasts() ? aimStrip(aim, st) : nothing, aimHost);
-    document.body.classList.toggle('has-hotbar', out !== nothing);
     return out;
   }
   const view = mountView(host, store, ['chars', 'abilities', 'selection', 'tokens', 'settings', 'turn', 'phase', 'campaign'], draw);
@@ -587,7 +586,6 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       view.dispose();
       render(nothing, aimHost);
       aimHost.remove();
-      document.body.classList.remove('has-hotbar');
       dead = true;
     },
   };

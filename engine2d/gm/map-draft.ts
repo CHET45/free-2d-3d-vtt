@@ -23,6 +23,8 @@ export interface DraftFloor {
   picture: { w: number; h: number };
   /** Another picture, uploaded and not saved yet. */
   asset: AssetId | null;
+  /** The smaller copy of `asset` for the players, when it is a large one. */
+  small?: AssetId | null;
   /** A picture out of the scene's folder by its file's name: of a floor its own, of the map itself one it had before. */
   image: string | null;
 }
@@ -81,8 +83,8 @@ export function setVersion(d: MapDraft, v: MapVersion, current: string): MapDraf
   return { title: d.title, subtitle: d.subtitle, ...mapOf(v.map, v.picture, v.map.image === current ? null : v.map.image, v.floors ?? []) };
 }
 
-const inHand = ({ floor, floorName, y, places, walls, entry, picture, asset, image }: MapDraft): DraftFloor =>
-  ({ floor, floorName, y, places, walls, entry, picture, asset, image });
+const inHand = ({ floor, floorName, y, places, walls, entry, picture, asset, small, image }: MapDraft): DraftFloor =>
+  ({ floor, floorName, y, places, walls, entry, picture, asset, small, image });
 /** Every floor as it is now, from the map itself up. */
 export const floorsOf = (d: MapDraft): DraftFloor[] => d.floors.map((f) => (f.floor === d.floor ? inHand(d) : f));
 /** Another floor in the hand; the draft unchanged when it has none of that id. */
@@ -152,9 +154,9 @@ export function setOffset(d: MapDraft, x: number, z: number): MapDraft {
 }
 
 /** Another picture of the same width for the floor in hand: a place and a wall keep their share of the way down it. */
-export function setPicture(d: MapDraft, asset: AssetId, picture: { w: number; h: number }): MapDraft {
+export function setPicture(d: MapDraft, asset: AssetId, picture: { w: number; h: number }, small: AssetId | null = null): MapDraft {
   const was = draftHeight(d);
-  const next = { ...d, asset, image: null, picture };
+  const next = { ...d, asset, small, image: null, picture };
   return carried(next, d, 1, draftHeight(next) / was);
 }
 
@@ -170,12 +172,12 @@ const random = (of: string, taken: (id: string) => boolean): string => {
 };
 
 /** A new floor over the last one, in the hand; the draft unchanged when there is no room for it. */
-export function addFloor(d: MapDraft, asset: AssetId, picture: Size): MapDraft {
+export function addFloor(d: MapDraft, asset: AssetId, picture: Size, small: AssetId | null = null): MapDraft {
   const floors = floorsOf(d);
   const y = round(Math.min(FLOOR_TOP, floors[floors.length - 1].y + STOREY));
   if (floors.length > MAP_FLOORS || y < floors[floors.length - 1].y + FLOOR_GAP) return d;
   const id = random('floor', (x) => floors.some((f) => f.floor === x));
-  const next: DraftFloor = { floor: id, floorName: t`Этаж ${floors.length + 1}`, y, places: [], walls: [], entry: null, picture, asset, image: null };
+  const next: DraftFloor = { floor: id, floorName: t`Этаж ${floors.length + 1}`, y, places: [], walls: [], entry: null, picture, asset, small, image: null };
   return toFloor({ ...d, floors: [...floors, next] }, id);
 }
 /** The floor in hand is taken away, the one under it comes into the hand. */
@@ -290,7 +292,7 @@ export function draftProblem(d: MapDraft): string | null {
 export function draftBody(d: MapDraft): Record<string, unknown> {
   const own = (f: DraftFloor): Record<string, unknown> => ({
     places: f.places.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim() })),
-    ...(f.walls.length > 0 ? { walls: f.walls } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.asset ? { asset: f.asset } : f.image ? { image: f.image } : {}),
+    ...(f.walls.length > 0 ? { walls: f.walls } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.asset ? { asset: f.asset, ...(f.small ? { small: f.small } : {}) } : f.image ? { image: f.image } : {}),
   });
   const [lowest, ...over] = floorsOf(d);
   return {

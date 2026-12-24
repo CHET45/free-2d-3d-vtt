@@ -3,7 +3,8 @@
 // below, a chip per condition (a press opens it: count, rounds, «Снять»), then «+ состояние» (the catalog of
 // shared/conditions.ts and a name of one's own). Every press sends one change through the store; the server ticks the
 // rounds. A unique character keeps them on its sheet; a template's figurine keeps its own: the
-// sheet of that figurine shows and changes the figurine's.
+// sheet of that figurine shows and changes the figurine's. The GM's menus of a figurine and of a group open the same
+// picker (openFigureConditions, openConditionPicker).
 
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { ref } from 'lit-html/directives/ref.js';
@@ -27,15 +28,22 @@ const MARKS = 3;
 
 const NO_MARKS: DeathSaves = { ok: 0, fail: 0 };
 
+/** Whose conditions the picker shows and changes: one figurine or character, or a group the GM holds. */
+export interface ConditionHolder {
+  conditions(): Condition[];
+  setCondition(id: string, set: ConditionSet | null): void;
+}
+
+/** The durations of the picker's buttons, rounds: ten are a minute. */
+const QUICK_ROUNDS = [1, 2, 3, 10] as const;
+
 /**
  * Whose conditions and death saves a sheet shows: a template's figurine its own, a unique character its sheet's; null for
  * a template's own sheet (the defaults of new figurines), which has none. `send` changes them through the store.
  */
-interface Holder {
-  conditions(): Condition[];
+interface Holder extends ConditionHolder {
   deathSaves(): DeathSaves;
   hp(): number;
-  setCondition(id: string, set: ConditionSet | null): void;
   setDeathSaves(d: DeathSaves): void;
 }
 
@@ -69,6 +77,12 @@ function holderOf(table: Table, t: Target, char: CharSheet | CharGm): Holder | n
   };
 }
 
+/** The conditions of a figurine or a character as this page holds it; null for one whose sheet it does not have. */
+export function conditionHolder(table: Table, target: Target): ConditionHolder | null {
+  const char = table.store.char(target.char);
+  return char && char.view !== 'card' ? holderOf(table, target, char) : null;
+}
+
 /** A whole number of rounds as typed, within the limits; null for an empty field, undefined for anything else. */
 export function readRounds(text: string): number | null | undefined {
   const t = text.trim();
@@ -88,12 +102,30 @@ function toggle(pop: Pop, at: Element, open: () => void): void {
   else open();
 }
 
-/** «+ состояние»: the catalog without what is on, then a name of one's own with an optional number of rounds. */
-function openPicker(table: Table, at: Element, h: Holder): void {
+/**
+ * «+ состояние»: how many rounds, then the catalog without what is on and a name of one's own; the rounds count for both.
+ * `head`: what the opener shows over them.
+ */
+export function openConditionPicker(table: Table, at: Element, h: ConditionHolder, head?: () => Tpl): void {
   const pop = table.ctx.ui.shell.pop;
   let name: HTMLInputElement | null = null;
   let rounds: HTMLInputElement | null = null;
-  const put = (id: string, r: number | null): void => {
+  /** The rounds as the field has them: the buttons show which of them it is. */
+  let typed = '';
+  /** The rounds asked for; undefined when the field holds no such number, and it says so. */
+  const term = (): number | null | undefined => {
+    const r = rounds ? readRounds(rounds.value) : null;
+    if (r === undefined) rounds?.setAttribute('aria-invalid', 'true');
+    return r;
+  };
+  const setTerm = (text: string): void => {
+    typed = text;
+    if (rounds && rounds.value !== text) rounds.value = text;
+    rounds?.removeAttribute('aria-invalid');
+    pop.refresh();
+  };
+  const put = (id: string, r: number | null | undefined): void => {
+    if (r === undefined) return;
     const set: ConditionSet = r === null ? {} : { rounds: r };
     // a condition with degrees goes on at the first (exhaustion 1)
     if (conditionKind(id)?.counted) set.n = LIMITS.conditionN[0];
@@ -102,26 +134,29 @@ function openPicker(table: Table, at: Element, h: Holder): void {
   };
   const own = (): void => {
     const id = name ? conditionId(name.value) : null;
-    const r = rounds ? readRounds(rounds.value) : null;
+    const r = term();
     if (id === null) name?.setAttribute('aria-invalid', 'true');
-    if (r === undefined) rounds?.setAttribute('aria-invalid', 'true');
-    if (id === null || r === undefined) return;
-    put(id, r);
+    else put(id, r);
   };
   const clear = (e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid');
   pop.open(at, () => {
     const on = new Set(h.conditions().map((x) => x.id));
     const full = on.size >= LIMITS.conditions;
     return html`<div class="cond-pop">
+      ${head?.() ?? nothing}
+      <div class="cond-row"><span class="sp">${t('Срок')}</span>
+        <span class="sh-seg" role="group" aria-label=${t('Срок в раундах')}>${QUICK_ROUNDS.map((n) => html`<button type="button" class="cond-term" title=${t`Раундов: ${n}`}
+          aria-label=${t`Раундов: ${n}`} aria-pressed=${String(typed.trim() === String(n))} @click=${() => setTerm(typed.trim() === String(n) ? '' : String(n))}>${n}</button>`)}</span>
+        <input class="inp num cond-rounds" aria-label=${t('Раундов')} placeholder=${t('раундов')} inputmode="numeric"
+          @input=${(e: Event) => setTerm((e.currentTarget as HTMLInputElement).value)}
+          @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && name?.value.trim() && own()} ${refTo((el) => (rounds = el))}></div>
       ${full ? html`<p class="sh-pop-hint">${t`Не больше ${LIMITS.conditions} состояний.`}</p>` : nothing}
       <div class="cond-list">${CONDITIONS.filter((k) => !on.has(k.id)).map((k) => html`<button class="sh-chip cond-pick" type="button" ?disabled=${full}
-        @click=${() => put(k.id, null)}>${k.name}</button>`)}</div>
+        @click=${() => put(k.id, term())}>${k.name}</button>`)}</div>
       <div class="cond-own">
         <input class="inp cond-name" aria-label=${t('Своё состояние')} placeholder=${t('Своё: например, «Горит»')} maxlength=${LIMITS.label}
           @input=${clear} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && own()}
           ${refTo((el) => (name = el))}>
-        <input class="inp num cond-rounds" aria-label=${t('Раундов')} placeholder=${t('раундов')} inputmode="numeric" @input=${clear}
-          @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && own()} ${refTo((el) => (rounds = el))}>
         <button class="sh-btn" type="button" ?disabled=${full} @click=${own}>${t('Добавить')}</button>
       </div>
       <p class="sh-pop-hint">${t('Раунды снимаются с каждым ходом в бою; без числа состояние держится, пока его не снимут.')}</p>
@@ -129,8 +164,16 @@ function openPicker(table: Table, at: Element, h: Holder): void {
   }, { label: t('Добавить состояние'), width: COND_POP_WIDTH });
 }
 
+/** The picker for one figurine, away from its sheet: what is on it stands over the catalog, a press opens that condition. */
+export function openFigureConditions(table: Table, at: Element, h: ConditionHolder): void {
+  openConditionPicker(table, at, h, () => {
+    const list = h.conditions();
+    return list.length === 0 ? nothing : html`<div class="cond-list">${list.map((c) => conditionRow(table, at, h, c))}</div>`;
+  });
+}
+
 /** A condition's popover: its count (for exhaustion, or one that has a count), its rounds, «Снять». */
-function openCondition(table: Table, at: Element, h: Holder, id: string): void {
+function openCondition(table: Table, at: Element, h: ConditionHolder, id: string): void {
   const pop = table.ctx.ui.shell.pop;
   let rounds: HTMLInputElement | null = null;
   const send = (set: ConditionSet | null, close: boolean): void => {
@@ -211,13 +254,16 @@ export interface CondFit {
   add?: boolean;
 }
 
+/** A condition in a popover of several: a press opens it in the same place. */
+const conditionRow = (table: Table, at: Element, h: ConditionHolder, c: Condition): TemplateResult => html`<button class="sh-chip sheet-cond-row" type="button"
+  title=${t`${conditionLabel(c)}: изменить или снять`} @click=${() => openCondition(table, at, h, c.id)}>${conditionLabel(c)}</button>`;
+
 /** «состояния: N»: every condition as a row that opens it, and «+ состояние». */
 function openFolded(table: Table, at: Element, h: Holder): void {
   const pop = table.ctx.ui.shell.pop;
   pop.open(at, () => html`<div class="cond-pop">
-    <div class="cond-list cond-folded">${repeat(h.conditions(), (c) => c.id, (c) => html`<button class="sh-chip sheet-cond-row" type="button"
-      title=${t`${conditionLabel(c)}: изменить или снять`} @click=${() => openCondition(table, at, h, c.id)}>${conditionLabel(c)}</button>`)}</div>
-    <div class="cond-row"><span class="sp"></span><button class="sh-btn" type="button" @click=${() => openPicker(table, at, h)}>${t('+ состояние')}</button></div>
+    <div class="cond-list cond-folded">${repeat(h.conditions(), (c) => c.id, (c) => conditionRow(table, at, h, c))}</div>
+    <div class="cond-row"><span class="sp"></span><button class="sh-btn" type="button" @click=${() => openConditionPicker(table, at, h)}>${t('+ состояние')}</button></div>
   </div>`, { label: t('Состояния'), width: COND_POP_WIDTH });
 }
 
@@ -239,7 +285,7 @@ export function conditionChips(table: Table, target: Target, char: CharSheet | C
   const hidden = (hide: boolean) => (hide ? 'true' : nothing);
   const add = (e: Event) => {
     const at = e.currentTarget as Element;
-    toggle(pop, at, () => openPicker(table, at, h));
+    toggle(pop, at, () => openConditionPicker(table, at, h));
   };
   return html`<span class="sheet-conds">
     ${dying ? deathSaves(h, h.deathSaves(), live, fit.bare === true) : nothing}

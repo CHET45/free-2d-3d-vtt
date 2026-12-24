@@ -258,6 +258,14 @@ test('help opens from ui.openHelp, and the page has no «?» button of its own',
   assert.equal(root.querySelector('.help-overlay').classList.contains('open'), true);
 });
 
+test('a layer adds a folded list of its own to the help card', () => {
+  const { root, ui } = stage();
+  ui.addHelp('Ещё клавиши', [['T', 'следующий ход']]);
+  const more = root.querySelector('.help-card details');
+  assert.equal(more.querySelector('summary').textContent, 'Ещё клавиши');
+  assert.equal(more.querySelector('li').textContent, 'T — следующий ход');
+});
+
 test('the help card points to the scene menu, the tools and «⋯», not to the old panels', () => {
   const { root } = stage();
   const text = root.querySelector('.help-card').textContent;

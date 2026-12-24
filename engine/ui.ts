@@ -72,6 +72,8 @@ export interface UI {
   flashHint(text: string, ms?: number): void;
   /** The card of the controls; the bottom panel's menu opens it. */
   openHelp(): void;
+  /** A folded list more in that card, by its title: [key or place, what it does]. The GM's keys come through here. */
+  addHelp(title: string, lines: ReadonlyArray<readonly [string, string]>): void;
   ready(): void;
 }
 
@@ -167,12 +169,16 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   help.setAttribute('aria-label', helpTitle);
   const card = el('div', 'panel help-card');
   card.append(el('h2', '', helpTitle));
-  const list = el('ul');
-  for (const [k, v] of [...(cfg.baseHelp ?? (cfg.coarse ? TOUCH_HELP : BASE_HELP)), ...cfg.help]) {
-    const li = el('li');
-    li.append(el('b', '', k), document.createTextNode(' — ' + v));
-    list.appendChild(li);
-  }
+  const helpList = (lines: ReadonlyArray<readonly [string, string]>): HTMLUListElement => {
+    const ul = el('ul');
+    for (const [k, v] of lines) {
+      const li = el('li');
+      li.append(el('b', '', k), document.createTextNode(' — ' + v));
+      ul.appendChild(li);
+    }
+    return ul;
+  };
+  const list = helpList([...(cfg.baseHelp ?? (cfg.coarse ? TOUCH_HELP : BASE_HELP)), ...cfg.help]);
   // Scroll gestures: detected automatically, with a manual choice when the guess is wrong
   const wheelRow = el('div', 'wheel-row');
   const wheelSeg = el('div', 'seg wheel-seg');
@@ -298,9 +304,9 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   // Tooltip, hint and labels
   const tip = el('div', 'tooltip');
   hud.appendChild(tip);
-  const hint = el('div', 'panel hint-chip');
+  const hint = el('div', 'panel hint-chip sh-pass');
   hint.setAttribute('aria-live', 'polite');
-  hud.appendChild(hint);
+  shell.hud.above.appendChild(hint);
   let hintTimer = 0;
   const labelLayer = el('div', 'labels');
   hud.prepend(labelLayer);
@@ -387,6 +393,11 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
       hintTimer = window.setTimeout(() => hint.classList.remove('show'), ms);
     },
     openHelp,
+    addHelp(title, lines) {
+      const more = el('details', 'help-more');
+      more.append(el('summary', '', title), helpList(lines));
+      card.insertBefore(more, list.nextSibling);
+    },
     ready() {
       document.body.classList.add('ready');
       if (!readFlag(HELP_KEY)) openHelp();

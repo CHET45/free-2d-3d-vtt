@@ -1,9 +1,10 @@
 // The GM's chip beside the name in the bottom panel, through the panel's slot: «скрыт» or «виден», a button that hides
-// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, take off the scene (asked
-// once more). «На стену» is in «Инструменты»; more figurines of a template are placed from «Персонажи».
+// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, a condition, take off the scene
+// (asked once more). «На стену» is in «Инструменты»; more figurines of a template are placed from «Персонажи».
 
 import { html, nothing } from 'lit-html';
 import { icon } from '../../shell/icons.ts';
+import { conditionHolder, openFigureConditions } from '../../table/ui/conditions.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import type { TokenView } from '../../../shared/view.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
@@ -40,10 +41,13 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
     if (!tok) return html``;
     const off = store.phase() !== 'ready';
     const sure = asked?.id === id && asked.menu === menu;
+    const held = conditionHolder(table, { char: tok.char, token: id });
     return html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} @click=${() => {
         store.patchToken(id, { hidden: !tok.hidden });
         menu.close();
       }}>${icon('eye')}${tok.hidden ? t('Показать игрокам') : t('Скрыть от игроков')}</button>
+      ${held === null ? nothing : html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off}
+        @click=${() => openFigureConditions(table, menu.at, held)}>${icon('figure')}${t('Состояние…')}</button>`}
       ${queueRow(table, id, () => menu.close())}
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Лист персонажа остаётся')} @click=${() => {
         if (!sure) {

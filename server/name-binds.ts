@@ -1,6 +1,7 @@
-// While players join by a typed name, a name that owns characters belongs to the browsers that played under it. A page
-// sends a secret of its own (engine/net/device.ts); of it only the digest is kept, in campaign/name-binds.json. The first
-// browser under a name is taken at its word; every other one waits until the GM lets it in (server/session.ts).
+// While players join by a typed name, the name belongs to the browsers that played under it. A page sends a secret of its
+// own (engine/net/device.ts); of it only the digest is kept: in campaign/name-binds.json when the name owns characters or
+// the GM let the browser in, else in memory, since all there is to guard then, private rolls and messages to the GM, lives
+// as long as the server. The first browser under a name is taken at its word; every other one waits until the GM lets it in (server/session.ts).
 
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -39,10 +40,17 @@ export function parseBinds(raw: unknown): Result<BindsFile> {
 const printed = (f: BindsFile): string => `${JSON.stringify({ v: 1, names: f.names }, null, 2)}\n`;
 
 export interface NameBinds {
-  /** This browser may join under the name at once: it played under it before, or nobody did. */
+  /** This browser may join under a name at once: it played under it before, or nobody did. */
   knows(name: string, print: Print): boolean;
-  /** From now on the name knows this browser. The oldest browser makes room, and so does the oldest name. */
+  /**
+   * From now on the name knows this browser. The oldest browser makes room, and so does the oldest name. A name that had
+   * none in the file takes with it all that held it.
+   */
   remember(name: string, print: Print): void;
+  /** The same as `knows` for a name without characters: nobody took it since the server started, or this browser is known. */
+  holds(name: string, print: Print): boolean;
+  /** Such a name is this browser's too. Over the limit of names a new one stays free: a crowd of names frees nobody's. */
+  hold(name: string, print: Print): void;
   flush(): Promise<void>;
   flushSync(): void;
 }
@@ -56,19 +64,34 @@ export async function openNameBinds(env: StoreEnv, onNotice: (n: Notice) => void
     const key = nameKey(name);
     return file.get().names.find((b) => nameKey(b.name) === key);
   };
-  return {
+  const held = new Map<string, Print[]>();
+  const binds: NameBinds = {
+    holds(name, p) {
+      const prints = held.get(nameKey(name));
+      // the second device of a player the GM let in, after a change of scene
+      return prints === undefined || prints.includes(p) || of(name)?.prints.includes(p) === true;
+    },
+    hold(name, p) {
+      const key = nameKey(name);
+      const prints = held.get(key) ?? [];
+      if (prints.includes(p) || (prints.length === 0 && held.size >= LIMITS.boundNames)) return;
+      held.set(key, [...prints, p].slice(-LIMITS.devicesPerName));
+    },
     knows(name, p) {
       const b = of(name);
       return b === undefined || b.prints.length === 0 || b.prints.includes(p);
     },
     remember(name, p) {
+      binds.hold(name, p);
       const b = of(name);
       if (b?.prints.includes(p)) return;
       const rest = file.get().names.filter((x) => x !== b);
-      const prints = [...(b?.prints ?? []), p].slice(-LIMITS.devicesPerName);
+      const before = b?.prints ?? (held.get(nameKey(name)) ?? []).filter((x) => x !== p);
+      const prints = [...before, p].slice(-LIMITS.devicesPerName);
       void file.set({ names: [...rest, { name, prints }].slice(-LIMITS.boundNames) }, { soon: true });
     },
     flush: () => file.flush(),
     flushSync: () => file.flushSync(),
   };
+  return binds;
 }

@@ -12,8 +12,9 @@ export interface Floor {
   /** Metres. */
   y: number;
   places: readonly MapPlace[];
-  /** The address of its picture. */
+  /** The address of its picture; `small`: of the smaller copy of a large one, where the page has the two. */
   image: string;
+  small?: string;
 }
 
 export interface Floors {
@@ -36,7 +37,7 @@ export interface Floors {
 }
 
 /** `ground`: the map itself; its name is the server's to tell once there are floors over it. */
-export function createFloors(ground: Pick<Floor, 'places' | 'image'>, name = ''): Floors {
+export function createFloors(ground: Pick<Floor, 'places' | 'image' | 'small'>, name = ''): Floors {
   const self: Floor = { id: null, name, y: 0, ...ground };
   let list: readonly Floor[] = [self];
   let at = 0;
@@ -63,7 +64,7 @@ export function createFloors(ground: Pick<Floor, 'places' | 'image'>, name = '')
       if (next === held) return;
       held = next;
       const { id } = list[at];
-      list = [{ ...self, name: v?.ground ?? name }, ...(v?.floors ?? []).map((f): Floor => ({ id: f.id, name: f.name, y: f.y, places: f.places, image: f.image }))];
+      list = [{ ...self, name: v?.ground ?? name }, ...(v?.floors ?? []).map((f): Floor => ({ id: f.id, name: f.name, y: f.y, places: f.places, image: f.image, ...(f.small === undefined ? {} : { small: f.small }) }))];
       open = new Set(v?.shown ?? []);
       at = Math.max(0, list.findIndex((f) => f.id === id));
       emit();

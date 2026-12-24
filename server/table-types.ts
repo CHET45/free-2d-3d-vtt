@@ -1,0 +1,160 @@
+// The shapes the parts of the table share: what a socket carries, what `createTableServer` (session.ts) takes and gives.
+
+import type http from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Server, Socket } from 'socket.io';
+import type { SchemaHooks } from '../shared/hooks.ts';
+import type { Lang } from '../shared/i18n.ts';
+import type { ClientEvents, FileProblem, PlayersLink, Requests, ServerEvents } from '../shared/protocol.ts';
+import type { Actor } from '../shared/view.ts';
+import type { Assets } from './assets.ts';
+import type { ChronicleCarry } from './chronicle.ts';
+import type { Fog } from './fog.ts';
+import type { Layouts } from './layouts.ts';
+import type { FloorShift } from './map-fit.ts';
+import type { Print } from './name-binds.ts';
+import type { Want } from './name-door.ts';
+import type { PlaySessions } from './play-session.ts';
+import type { Pass } from './player-keys.ts';
+import type { RateClass } from './request-spec.ts';
+import type { RollListener, Timers } from './rolls.ts';
+import type { SightStore } from './sight.ts';
+import type { WallMap } from './walls.ts';
+
+export interface SocketData {
+  actor: Actor;
+  /** The digest of the personal key this page joined with (server/player-keys.ts); never the key itself. */
+  pass?: Pass;
+  /** The digest of the browser's secret, by which a typed name knows it (server/name-binds.ts). */
+  print?: Print;
+  /** The key of the name whose binds hold this browser already. */
+  bound?: string;
+  /** The name this page waits for the GM under (server/name-door.ts). */
+  want?: Want;
+  /** A page older than PROTOCOL_REFUSAL: it gets its snapshot, which turns it stale, and every packet it sends is refused. */
+  outdated?: boolean;
+  since: number;
+  /** Server clock when the last packet of any kind (a pong included) came in. */
+  heard: number;
+  buckets: Record<RateClass | 'any', { tokens: number; at: number }>;
+  /** Times of dropped packets within the last 10 s. */
+  drops: number[];
+  /** Ends of drags over the bucket, oldest first, one per figurine: let through one by one. */
+  held?: Map<string, { go(): void; ack: ((r: unknown) => void) | null }>;
+  holding?: ReturnType<typeof setTimeout>;
+  lastMark: number;
+  /** 'c:<id>' | 't:<id>' | 'a:<id>' | 'o:<id>' → '<level>:<rev>'. */
+  seen: Map<string, string>;
+}
+
+export type TableIo = Server<ClientEvents, ServerEvents, Record<string, never>, SocketData>;
+export type TableSocket = Socket<ClientEvents, ServerEvents, Record<string, never>, SocketData>;
+
+export interface TableServer {
+  /** The authenticated GM control API, also used by command-line hosts. */
+  readonly playSession: PlaySessions;
+  readonly io: TableIo;
+  http(req: IncomingMessage, res: ServerResponse, path: string): boolean;
+  setLink(link: PlayersLink): void;
+  /** The language the GM set for the pages of new players. */
+  lang(): Lang;
+  /** Whether a player's key or its digest (`passHex`) admits to the table; anybody while no personal links are given. */
+  admits(by: { key?: unknown; passHex?: unknown }): boolean;
+  /** The pictures and models of the campaign, and their removal (server/storage.ts). */
+  readonly assets: Pick<Assets, 'list' | 'drop' | 'ingest'>;
+  /** Earlier arrangements of the scene on the table. */
+  readonly layouts: Layouts;
+  /** The 2D map on the table was read anew: its walls and its size, for what the players see. */
+  mapRead(m: WallMap): void;
+  /** The 2D map on the table was saved: every page asks for it at once. */
+  sceneSaved(): void;
+  /** `sceneProblems` answers something else now: the GM's pages get the list anew. */
+  problemsChanged(): void;
+  /** Russian lines for the console: counts, each problem with file and first issue, reveals still shown. */
+  report(): string[];
+  /** Stops accepting and writes everything, in at most about 3 s. */
+  close(): Promise<void>;
+  /** The 2D map is `kx` times wider and `kz` times higher now: what stands on it keeps its spot of the picture. */
+  fitMap(kx: number, kz: number, floors?: FloorShift | null): Promise<void>;
+  /** Whether a figurine or a thing stands on a floor over the 2D map. */
+  floorTaken(id: string): boolean;
+  /** Runs the change of the map's size: until it is over nobody looks round on a map half changed. */
+  resizing<T>(run: () => Promise<T>): Promise<T>;
+  /** Writes what is waiting, synchronously, and keeps serving: after an error nobody caught. */
+  flushSync(): void;
+  /** Writes what is waiting, synchronously, for a process that is exiting. */
+  closeSync(): void;
+  /** Every roll the moment the server draws it, with its visibility (for the chronicle). Returns the removal. */
+  onRoll(fn: RollListener): () => void;
+  /** Every roll the moment it is shown to its audience. Returns the removal. */
+  onRollShown(fn: RollListener): () => void;
+  /** The sight geometry of the scene and the occluders of the objects' states; no geometry until a file or a GM page brings one. */
+  readonly sight: SightStore;
+  /** Every character's sight while the campaign setting `fog` is on (server/fog.ts). */
+  readonly fog: Fog;
+}
+
+/** Tests only. */
+export interface TableServerProbe {
+  /** Called before a request is read; what it throws is taken as a failure of the handler. */
+  op?(event: keyof Requests): void;
+  /** Called whenever the chronicle reads lines off a request; what it throws is taken as a failure of the chronicle. */
+  chronicle?(): void;
+  /** Awaited before a durable request waits for its files: a slow disk. */
+  disk?(): Promise<void>;
+  /** Awaited among the files' last writes of `close`: a slow disk at the end. */
+  closing?(): Promise<void>;
+  /** How long `close` waits for the last writes; CLOSE_MS when absent. */
+  closeMs?: number;
+}
+
+export interface TableOptions {
+  server: http.Server;
+  scene: string;
+  campaignDir: string;
+  stateDir: string;
+  hooks: SchemaHooks;
+  isGmCookie(cookieHeader: string | undefined): boolean;
+  /** The table stands behind the Cloudflare tunnel it opened: CF-Connecting-IP names the visitor (rate.ts). */
+  cloudflare?: boolean;
+  clock?(): number;
+  pollMs?: number;
+  log(line: string): void;
+  probe?: TableServerProbe;
+  /** The deadline of a roll; tests fire it by hand. */
+  timers?: Timers;
+  /** The chronicle in campaign/chronicle/; false: none. Sizes for the tests of rotation. */
+  chronicle?: false | { maxFileBytes?: number; maxFiles?: number };
+  /**
+   * The build id of the GM page served now (tools/build-id.mjs): only a page of this build may change the sight
+   * geometry. Left out (tests), every GM page may.
+   */
+  sightBuild?: () => Promise<string | null>;
+  /** Milliseconds between two looks at the served build besides the GM page's requests (production: a rebuild while running). */
+  sightBuildEvery?: number;
+  /** Tests only: stands in for the start-up check of the per-connection frame caps (server/frames.ts). */
+  frameCheck?: () => Promise<string | null>;
+  /** Tests only: the fog's cells on this thread (false) instead of a worker; its ticker's and its file's pauses. */
+  fogThread?: boolean;
+  fogTickMs?: number;
+  fogSaveMs?: number;
+  /** The scene's name (scenes/<id>/meta.json) for the session line of the chronicle. */
+  sceneTitle?: string;
+  /**
+   * What pages draw the scene (server.mjs: '2d' with a map.json, else '3d'). The 3D pages draw no fog drawn by hand, so on
+   * a '3d' scene one that closes something is a warning among the GM's file problems. Absent: unknown, no warning.
+   */
+  sceneKind?: '2d' | '3d';
+  /** The walls and the size of the 2D map on the table; `mapRead` tells of every later one. */
+  map?: WallMap;
+  /** The scene's own files the server holds outside the table (server/scene-data.ts), among the GM's file problems. */
+  sceneProblems?: () => FileProblem[];
+  /** The session the scene before was recording when the GM switched to this one: recording goes on at once. */
+  carry?: ChronicleCarry;
+  /** The port it will listen on, for the lock of the campaign folder (store/lock.ts). */
+  port?: number;
+  /** And the address, when it listens on one alone. */
+  host?: string;
+  /** The origin of the public site in front of the server (server.mjs publicOrigin): GM pages from it are this server's. */
+  publicOrigin?: string;
+}

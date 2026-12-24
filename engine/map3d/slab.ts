@@ -10,6 +10,8 @@ import { t } from '../../shared/i18n.ts';
 export const SLAB = 0.16;
 /** The picture is looked at in cells of this many a side at most. */
 const CELLS = 1024;
+/** The floor while its picture is not there. */
+const BARE = 0x2b3135;
 const EDGE = 0x4a443b;
 const UNDER = 0x4d4a45;
 
@@ -17,8 +19,10 @@ export interface Slab {
   drawn(): Drawn;
   /** The picture itself once it is there: its alpha is where the floor is. */
   readonly picture: { value: THREE.Texture | null };
-  /** Loads the picture, once. */
+  /** Loads the picture, unless it is there or on its way. */
   load(): void;
+  /** Lets the picture go; what is drawn of the floor stays known. */
+  free(): void;
   dispose(): void;
 }
 
@@ -27,10 +31,12 @@ export function makeSlab(ctx: AppContext, parent: THREE.Object3D, size: { w: num
   const { w, h } = size;
   let drawn = wholeOf(w, h);
   let live = true;
-  let asked = false;
+  /** The one asked for last: an answer to an earlier one comes too late. */
+  let asked: object | null = null;
+  let looked = false;
   const picture: Slab['picture'] = { value: null };
   const cut = { alphaTest: SOLID / 255, roughness: 1 } as const;
-  const top = new THREE.MeshStandardMaterial({ color: 0x2b3135, ...cut });
+  const top = new THREE.MeshStandardMaterial({ color: BARE, ...cut });
   const under = new THREE.MeshStandardMaterial({ color: UNDER, ...cut });
   const side = new THREE.MeshStandardMaterial({ color: EDGE, roughness: 1 });
   const lid = new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2);
@@ -74,20 +80,31 @@ export function makeSlab(ctx: AppContext, parent: THREE.Object3D, size: { w: num
     picture,
     load() {
       if (asked) return;
-      asked = true;
+      const own = asked = {};
       new THREE.TextureLoader().loadAsync(image).then((map) => {
-        if (!live) return map.dispose();
+        if (!live || asked !== own) return map.dispose();
         map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
         picture.value = map;
         top.map = under.map = map;
         top.color.set(0xffffff);
         top.needsUpdate = under.needsUpdate = true;
+        if (looked) return ctx.markDirty();
+        looked = true;
         shape(lookAt(map.image as HTMLImageElement, w, h));
       }).catch((e: unknown) => {
         console.error('floor picture', e);
-        if (live) ctx.ui.flashHint(t('Картинка этажа не загрузилась. Обновите страницу.'));
+        if (live && asked === own) ctx.ui.flashHint(t('Картинка этажа не загрузилась. Обновите страницу.'));
       });
+    },
+    free() {
+      asked = null;
+      if (picture.value === null) return;
+      picture.value.dispose();
+      picture.value = null;
+      top.map = under.map = null;
+      top.color.set(BARE);
+      top.needsUpdate = under.needsUpdate = true;
     },
     dispose() {
       live = false;

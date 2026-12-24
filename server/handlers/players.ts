@@ -1,0 +1,66 @@
+// Players: a name of one's own, the roster of personal links, the GM's word at the door.
+
+import { nameKey } from '../../shared/ids.ts';
+import { LIMITS } from '../../shared/limits.ts';
+import type { PlayerRequests } from '../../shared/protocol.ts';
+import { NO_PRINT } from '../name-binds.ts';
+import { emptyTouched, renameOwner } from '../ops.ts';
+import { ROSTER_UNSETTLED } from '../player-keys.ts';
+import type { Family, TableDeps } from './context.ts';
+
+export const playerHandlers = ({
+  w, keys, journal, fan, deliver, durableNow, record, door, players, announceRoster, enforceKeys, announceKeys, lockedOut,
+  forgetViewer, evictScreens, tellWalls,
+}: TableDeps): Family<PlayerRequests> => ({
+  'rename': async (s, req, after) => {
+    const locked = lockedOut(s);
+    if (locked) return locked;
+    const a = s.data.actor;
+    const fromKey = a.role === 'player' ? a.key : '';
+    const toKey = nameKey(req.to);
+    if (door.shut(req.to, s.data.print ?? NO_PRINT)) {
+      door.ask(s, req.to);
+      door.settle();
+      return { ok: false, code: 'waiting' };
+    }
+    // a watcher who takes a name takes a player's place
+    if (a.role !== 'player' && players().filter((x) => x.data.actor.role === 'player').length >= LIMITS.sockets) return { ok: false, code: 'limit', msg: 'за столом больше нет места' };
+    delete s.data.want;
+    let carried = 0;
+    let touched = emptyTouched();
+    const othersUse = players().some((x) => x !== s && x.data.actor.role === 'player' && x.data.actor.key === toKey);
+    if (req.carry && fromKey !== '' && fromKey !== toKey && !othersUse) {
+      const r = renameOwner(w, fromKey, req.to);
+      if (r.ok) {
+        carried = r.data.carried;
+        touched = r.touched;
+      }
+    }
+    record({ kind: 'rename', from: a.role === 'player' ? a.name : '', to: req.to, carried }, a);
+    s.data.actor = { role: 'player', name: req.to, key: toKey };
+    forgetViewer(a, s);
+    evictScreens(s);
+    // a permission that moved with the name is saved and told as a change of the settings is
+    deliver(touched);
+    tellWalls();
+    fan.resync(s, s.data.actor);
+    // another name may know other lines: its own hidden rolls and messages
+    journal.sendHistory(s);
+    announceRoster();
+    door.settle();
+    after.wait = durableNow();
+    return { ok: true, name: req.to, carried };
+  },
+  // the write is waited for here, not in `after`: a hand edit that won the race turns the answer into a refusal
+  'players:set': async (s, req) => {
+    if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+    const r = keys.apply(req.op);
+    if (!r.ok) return r;
+    enforceKeys();
+    announceKeys();
+    // a hand edit landed between the check and the write: the file keeps it and the GM is told, never a silent loss
+    if ((await r.wait) === 'parked') return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
+    return { ok: true };
+  },
+  'player:admit': async (_s, req) => (door.answer(req.id, req.ok) ? { ok: true } : { ok: false, code: 'not-found' }),
+});

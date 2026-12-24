@@ -196,6 +196,19 @@ test('a picture is scaled down before a ticket is asked for, and the stored id c
   assert.equal(canvases[1].width, 1024);
 });
 
+test('the picture of a map goes as it is: nothing is drawn anew', async (t) => {
+  const canvases = fakeImages(t);
+  const posts = fakeUpload(t);
+  const b = tableBench({ role: 'gm' });
+  b.connect(snapshot({ chars: [own()] }));
+  b.socket.answer('asset:ticket', () => ({ ok: true, ticket: 'T', max: 40_000_000 }));
+  const file = photo(8000, 5000);
+  assert.equal((await b.table.upload(file, 'image', Infinity)).ok, true);
+  assert.equal(canvases.length, 0);
+  assert.equal(posts[0].init.body, file);
+  assert.equal(decodeURIComponent(posts[0].init.headers['X-Asset-Name']), 'фото.jpg');
+});
+
 test('uploads refused before anything is sent: the rules, a picture that cannot be read, a file too large', async (t) => {
   const b = tableBench();
   b.connect(snapshot({ chars: [own()], campaign: campaign({ playerUploads: false }) }));

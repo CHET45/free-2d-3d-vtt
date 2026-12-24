@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
+import { smallOf } from '../shared/map2d.ts';
 import type { MapVersion, ScenePage } from '../shared/map2d.ts';
 import { readSceneMap } from './map2d.ts';
-import { openSceneData } from './scene-data.ts';
+import { openSceneData, wallsOf } from './scene-data.ts';
 import { openScenes, printMap, sceneIdFor, SCENES_MAX } from './scenes.ts';
 import type { SceneKind, ScenesOptions } from './scenes.ts';
 import { openBackups } from './store/backups.ts';
@@ -145,6 +146,131 @@ describe('the map of the scene on the table as data', () => {
     await r.data.read();
     assert.equal(r.data.picture('map.png', null), path.join(r.inn, 'map.png'));
     for (const name of ['tokens.json', 'map.json', '', '../inn/map.png', 'MAP.PNG', './map.png', 'x/../map.png']) assert.equal(r.data.picture(name, null), null, name);
+  });
+});
+
+describe('the smaller copy of a large picture', () => {
+  const BIG = `${'c3'.repeat(10)}.png`;
+  const LESS = `${'d4'.repeat(10)}.webp`;
+  const big = png(8000, 5000, 'the yard');
+  /** The start of a WebP without loss: enough for its size. */
+  const webp = (w: number, h: number, more = ''): Buffer => {
+    const b = Buffer.alloc(25);
+    b.write('RIFF', 0, 'latin1');
+    b.write('WEBPVP8L', 8, 'latin1');
+    b[20] = 0x2f;
+    b.writeUInt32LE(((w - 1) | ((h - 1) << 14)) >>> 0, 21);
+    return Buffer.concat([b, Buffer.from(more)]);
+  };
+  const less = webp(4096, 2560);
+  const large = (name: string, o: Partial<ScenesOptions> = {}) => {
+    const r = room(name, o);
+    fs.writeFileSync(path.join(r.campaignDir, 'assets', BIG), big);
+    fs.writeFileSync(path.join(r.campaignDir, 'assets', LESS), less);
+    const save = async (more: object) => r.post('map', { ...DRAFT, base: (await r.data.read())?.rev, ...more });
+    return { ...r, save };
+  };
+  const nameOf = (address: string): string => new URL(address, 'http://x').pathname.split('/').at(-1)!;
+  const v = (address: string): string => new URL(address, 'http://x').searchParams.get('v')!;
+  const at = (r: ReturnType<typeof room>, address: string): Buffer | null => {
+    const file = r.data.picture(nameOf(address), v(address));
+    return file ? fs.readFileSync(file) : null;
+  };
+
+  test('the players get the copy, the GM both, and nothing of the map but the picture is another', async () => {
+    const r = large('copy-save');
+    const walls = [{ a: [0, 0], b: [12.3, 7] }, { a: [3, 1], b: [3, 2.5], door: 'd1' }];
+    assert.equal((await r.save({ asset: BIG, walls })).code, 200);
+    const alone = [await r.data.read(), await r.data.forPlayers()] as ScenePage[];
+    assert.equal(alone[0].small, undefined);
+    assert.equal(alone[1].image, alone[0].image, 'without a copy the players get the picture itself');
+    assert.equal((await r.save({ asset: BIG, small: LESS, walls })).code, 200);
+    const [gm, players] = [await r.data.read(), await r.data.forPlayers()] as ScenePage[];
+    assert.deepEqual(at(r, gm.image), big);
+    assert.deepEqual(at(r, gm.small!), less);
+    assert.equal(players.image, gm.small);
+    assert.equal('small' in players, false);
+    // the size in metres, the grid, the places, the walls and the doors are to a digit what they were
+    const bare = ({ rev: _, image: _i, small: _s, ...page }: ScenePage) => page;
+    assert.deepEqual(bare(gm), bare(alone[0]));
+    assert.deepEqual(bare(players), bare(alone[1]));
+    assert.deepEqual([gm.size, gm.picture], [{ w: 40, h: 25 }, { w: 8000, h: 5000 }]);
+    // the pages begin anew: the players' too
+    assert.notEqual(players.rev, alone[1].rev);
+    assert.equal(r.data.picture(nameOf(gm.small!), null), null, 'by its whole address alone');
+  });
+
+  test('the copy follows the picture: a new one, one laid by hand over it, an earlier version, a copy of the scene, its removal', async () => {
+    const r = large('copy-follows');
+    await r.save({ asset: BIG, small: LESS });
+    const { map, small } = await r.data.read() as ScenePage;
+    // another picture has no copy, the earlier one back has its own
+    await r.save({ asset: WIDE });
+    assert.equal((await r.data.read())?.small, undefined);
+    await r.save({ image: map.image });
+    assert.equal(nameOf((await r.data.read())!.small!), nameOf(small!));
+    // the scene copied and removed takes it along
+    assert.equal((await r.post('copy', { id: 'inn', title: 'Ночь' })).body.id, 'noch');
+    const night = path.join(r.scenesDir, 'noch');
+    const copies = async (dir: string) => { const m = await readSceneMap(dir); return m.ok ? m.value.copies : null; };
+    assert.deepEqual(await copies(night), [nameOf(small!)]);
+    await r.post('remove', { id: 'noch' });
+    assert.equal(fs.existsSync(night), false);
+    await r.post('restore', { id: 'noch' });
+    assert.deepEqual(await copies(night), [nameOf(small!)]);
+    // other bytes under the same name: the old copy would show the players the old map
+    fs.writeFileSync(path.join(r.inn, map.image), png(8000, 5000, 'another yard'));
+    const now = await r.data.read() as ScenePage;
+    assert.equal(now.small, undefined);
+    assert.equal((await r.data.forPlayers())?.image, now.image);
+  });
+
+  test('a copy that is gone, broken or of another picture is no copy: the picture itself is shown', async () => {
+    const r = large('copy-broken');
+    const other = `${'e5'.repeat(10)}.webp`;
+    fs.writeFileSync(path.join(r.campaignDir, 'assets', other), webp(4096, 4096));
+    assert.equal((await r.save({ asset: BIG, small: other })).code, 200);
+    assert.equal((await r.data.read())?.small, undefined);
+    assert.match(r.log.join('\n'), /копия карты не подошла/);
+    await r.save({ asset: BIG, small: LESS, title: 'Двор' });
+    const { small, image } = await r.data.read() as ScenePage;
+    const file = path.join(r.inn, nameOf(small!));
+    for (const bytes of [Buffer.from('not a picture'), webp(100, 80), null]) {
+      if (bytes) fs.writeFileSync(file, bytes);
+      else fs.rmSync(file);
+      const page = await r.data.forPlayers() as ScenePage;
+      assert.equal(page.image, image);
+    }
+  });
+
+  test('the copy of a floor is as secret as its picture, and nothing of either is told with the map', async () => {
+    const r = large('copy-floor');
+    const floor = { id: 'up', name: 'Чердак', y: 3, places: [] };
+    assert.equal((await r.save({ asset: BIG, ground: 'Зал', floors: [{ ...floor, asset: BIG, small: LESS }] })).code, 200);
+    const up = `${'f6'.repeat(10)}.png`;
+    fs.writeFileSync(path.join(r.campaignDir, 'assets', up), png(8000, 5000, 'the attic'));
+    assert.equal((await r.save({ asset: BIG, ground: 'Зал', floors: [{ ...floor, asset: up, small: LESS }] })).code, 200);
+    const page = await r.data.read() as ScenePage;
+    const { image, small } = page.floors![0];
+    assert.deepEqual(at(r, small!), less);
+    const open = JSON.stringify(await r.data.forPlayers());
+    for (const word of [nameOf(image), nameOf(small!), v(small!), 'Чердак', '"floors"', '"small"']) assert.ok(!open.includes(word), word);
+    const wrong = v(small!) === v(image) ? [] : [v(image)];
+    for (const mark of [null, '', 'x', ...wrong]) assert.equal(r.data.picture(nameOf(small!), mark), null);
+    // what the mark is made of is not enough for the address: another server's differs
+    const other = openSceneData({ dir: r.inn, id: 'inn', secret: 'another', log() {} });
+    assert.notEqual(v((await other.read())!.floors![0].small!), v(small!));
+    const walls = wallsOf(page);
+    assert.deepEqual(walls.floors?.[0].view && smallOf(walls.floors[0].view), small);
+  });
+
+  test('a new scene of a large picture has its copy from the start', async () => {
+    const r = large('copy-new');
+    assert.equal((await r.post('new', { title: 'Лес', asset: BIG, small: LESS })).code, 200);
+    const read = await readSceneMap(path.join(r.scenesDir, 'les'));
+    assert.ok(read.ok);
+    assert.match(read.value.copies[0] ?? '', /^small-[0-9a-f]{8}\.webp$/);
+    assert.deepEqual(read.value.picture, { w: 8000, h: 5000 });
   });
 });
 

@@ -4,6 +4,7 @@ import { PROTOCOL } from '../shared/protocol.ts';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -117,6 +118,73 @@ test('the pass of a page opened by itself lets the GM in once and holds no key',
   assert.ok(!link.includes(cookie.slice('gmkey='.length)));
   assert.equal((await get('/gm/api/log', { headers: { cookie } })).status, 200);
   assert.equal((await get(path)).status, 404);
+});
+
+test('the GM\'s link holds the key after #; its page takes it off the address and sends it in a body of its own origin', async () => {
+  const key = readFileSync(join(ROOT, 'server', '.gm-key'), 'utf8').trim();
+  const at = `http://127.0.0.1:${port}`;
+  const link = /Game master[^\n]*?(http\S+)/.exec(out)?.[1] ?? /Ведущий[^\n]*?(http\S+)/.exec(out)[1];
+  assert.equal(new URL(link).pathname + new URL(link).search, '/gm/enter');
+  assert.ok(new URL(link).hash === `#key=${encodeURIComponent(key)}`, 'the key, after #');
+
+  const page = await fetch(`${at}/gm/enter`);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /<html lang="en">/, 'in the language of the table');
+  assert.ok(!html.includes(key));
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  // the policy lets the page's own script and style run, and nothing from elsewhere is asked for
+  const csp = page.headers.get('content-security-policy');
+  assert.match(csp, /default-src 'none'/);
+  for (const tag of ['script', 'style']) {
+    const text = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(html)[1];
+    assert.ok(csp.includes(createHash('sha256').update(text).digest('base64')), tag);
+  }
+  assert.doesNotMatch(html, /(?:src|href)="(?!data:)/);
+
+  /** The page's own script on a stand-in browser that asks this server. */
+  const visit = async (hash) => {
+    const seen = { address: `/gm/enter${hash}`, went: null, asked: [] };
+    const said = { textContent: '', dataset: Object.fromEntries([...html.matchAll(/data-(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]])) };
+    const location = { hash, pathname: '/gm/enter', replace: (to) => { seen.went = to; } };
+    const history = { replaceState: (_s, _t, to) => { seen.address = to; location.hash = ''; } };
+    const ask = async (to, o) => {
+      seen.asked.push({ to, address: seen.address });
+      return (seen.answer = await fetch(at + to, { ...o, headers: { ...o.headers, origin: at } }));
+    };
+    new Function('document', 'location', 'history', 'fetch', 'addEventListener', /<script>([\s\S]*?)<\/script>/.exec(html)[1])({ getElementById: () => said }, location, history, ask, () => {});
+    for (let i = 0; i < 100 && seen.went === null && /^$|Checking/.test(said.textContent); i++) await new Promise((r) => setTimeout(r, 10));
+    return { ...seen, said: said.textContent };
+  };
+  const good = await visit(new URL(link).hash);
+  assert.deepEqual([good.went, good.asked], ['/gm/', [{ to: '/gm/enter', address: '/gm/enter' }]], 'the key is off the address before anything is asked');
+  const cookie = good.answer.headers.get('set-cookie');
+  assert.match(cookie, /^gmkey=.*HttpOnly; SameSite=Strict/);
+  assert.equal((await fetch(`${at}/gm/api/log`, { headers: { cookie: cookie.split(';')[0] } })).status, 200);
+  const wrong = await visit('#key=wrong');
+  assert.deepEqual([wrong.went, wrong.answer.headers.get('set-cookie')], [null, null]);
+  assert.match(wrong.said, /does not fit/);
+  const none = await visit('');
+  assert.deepEqual([none.went, none.asked], [null, []]);
+  assert.match(none.said, /no key in the address/);
+
+  // a page of another site, or a program that names none, is not answered; nor is a key in the address of the page
+  const post = (headers, body = JSON.stringify({ key })) => fetch(`${at}/gm/enter`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+  for (const headers of [{}, { origin: 'https://elsewhere.example' }, { origin: 'null' }]) {
+    const r = await post(headers);
+    assert.deepEqual([r.status, r.headers.get('set-cookie')], [404, null]);
+  }
+  for (const body of ['', 'null', '[]', '{"key":7}', `{"key":"${'x'.repeat(5000)}"}`]) assert.equal((await post({ origin: at }, body)).status, 403, body.slice(0, 20));
+  assert.equal((await fetch(`${at}/gm/enter?key=${encodeURIComponent(key)}`)).headers.get('set-cookie'), null);
+  assert.equal(crashed(), false, out);
+});
+
+test('the GM\'s link of an older table, with the key in the address, still opens his page', async () => {
+  const key = readFileSync(join(ROOT, 'server', '.gm-key'), 'utf8').trim();
+  const r = await fetch(`http://127.0.0.1:${port}/gm/?key=${encodeURIComponent(key)}`, { redirect: 'manual' });
+  assert.deepEqual([r.status, r.headers.get('location')], [302, '/gm/']);
+  assert.match(r.headers.get('set-cookie'), /^gmkey=/);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/gm/?key=wrong`, { redirect: 'manual' })).status, 404);
 });
 
 test('a malformed address is answered with an error status and is not a crash', async () => {

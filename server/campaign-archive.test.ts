@@ -16,7 +16,7 @@ test('the archive holds the campaign and the flat scenes, never the keys of the 
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), text);
   };
-  const goes = ['campaign/settings.json', 'campaign/characters/rin.json', 'campaign/assets/a.png', 'campaign/chronicle/1.jsonl', 'scenes/inn/map.json', 'scenes/inn/tokens/a.webp', 'server/state/inn.json'];
+  const goes = ['campaign/settings.json', 'campaign/characters/rin.json', 'campaign/assets/a.png', 'campaign/chronicle/1.jsonl', 'scenes/inn/map.json', 'scenes/inn/map-a1b2c3d4.png', 'scenes/inn/small-a1b2c3d4.webp', 'scenes/inn/tokens/a.webp', 'server/state/inn.json'];
   const stays = ['campaign/players.json', 'campaign/backups/players/players/1.json', 'campaign/.runtime/lock', 'campaign/tables/inn.json.tmp', 'scenes/cave/scene.ts', 'server/state/.gm-key', 'server/state/deep/x.json'];
   for (const f of [...goes, ...stays]) put(f, `secret of ${f}`);
   const files = await archiveList({ campaignDir: path.join(root, 'campaign'), stateDir: path.join(root, 'server', 'state'), scenes: [{ id: 'inn', dir: path.join(root, 'scenes', 'inn') }] });

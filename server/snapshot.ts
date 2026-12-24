@@ -1,0 +1,75 @@
+// The whole table as one viewer gets it: on connect, under another name, and when the world is put back whole.
+
+import type { SchemaHooks } from '../shared/hooks.ts';
+import type { Id } from '../shared/model.ts';
+import { PROTOCOL } from '../shared/protocol.ts';
+import type { FileProblem, PlayersLink, RosterEntry, Snapshot } from '../shared/protocol.ts';
+import type { LiveCasts } from './casts.ts';
+import type { Fanout } from './fanout.ts';
+import type { Follow } from './follow.ts';
+import type { Journal } from './journal.ts';
+import type { NameDoor } from './name-door.ts';
+import type { PlaySessions } from './play-session.ts';
+import type { PlayerKeys } from './player-keys.ts';
+import type { Relay } from './relay.ts';
+import type { Sketch } from './sketch.ts';
+import type { Sound } from './sound.ts';
+import type { TableSocket } from './table-types.ts';
+import type { World } from './world.ts';
+
+/** What belongs to the GM alone is put in for a GM's socket only; the rest is each part's own view for the viewer. */
+export function createSnapshots(o: {
+  scene: string;
+  hooks: SchemaHooks;
+  world: World;
+  clock(): number;
+  play(): PlaySessions;
+  worldEpoch(): Id;
+  link(): PlayersLink;
+  problems(): FileProblem[];
+  keys: PlayerKeys;
+  door: NameDoor;
+  roster(): RosterEntry[];
+  relay: Relay;
+  fan: Fanout;
+  casts: LiveCasts;
+  journal: Journal;
+  sound: Sound;
+  sketch: Sketch;
+  wallsFirst: Follow['wallsFirst'];
+}): (socket: TableSocket) => Snapshot {
+  const { world: w, clock, keys, door, relay, fan, casts, journal, sound, sketch } = o;
+  return function snapshotFor(socket) {
+    const a = socket.data.actor;
+    const gm = a.role === 'gm';
+    const shown = relay.snapshot(a);
+    const { walls: past, floors } = o.wallsFirst(socket);
+    const drawn = sketch.view(a, socket);
+    return {
+      ...(gm ? { playSession: o.play().status() } : {}),
+      worldEpoch: o.worldEpoch(),
+      world: relay.world(),
+      protocol: PROTOCOL,
+      now: clock(),
+      scene: o.scene,
+      you: { role: a.role, name: a.role === 'player' ? a.name : '', ...(keys.keyed() ? { keyed: true as const } : {}) },
+      reveals: shown.reveals,
+      props: shown.props,
+      settings: { ...w.settings },
+      roster: gm ? o.roster() : [],
+      link: gm ? o.link() : null,
+      ...(gm ? { players: keys.list(), ...(door.list().length > 0 ? { knocks: door.list() } : {}) } : {}),
+      ...(door.waiting(socket) !== null ? { waiting: door.waiting(socket)! } : {}),
+      table: fan.attach(socket, a),
+      casts: casts.list(a, clock()),
+      problems: gm ? o.problems() : [],
+      fxCatalog: o.hooks.fxCatalog,
+      journal: journal.history(socket),
+      mask: { rev: w.maskRev, base: w.mask().base, actions: w.mask().actions },
+      ...(past !== null ? { walls: past } : {}),
+      ...(floors !== null ? { floors } : {}),
+      ...(drawn.length ? { sketch: drawn } : {}),
+      sound: sound.now(),
+    };
+  };
+}

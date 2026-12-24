@@ -7,7 +7,7 @@
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import type { Gesture, InputMode, Pointer } from '../../engine/input-core.ts';
-import { pictureButtons, uploadPicture, type PictureSource } from '../../engine/gm/picture-file.ts';
+import { openMap, pictureButtons, type PictureSource } from '../../engine/gm/picture-file.ts';
 import { holdScene, sceneLeaving } from '../../engine/net/scene-follow.ts';
 import { postScenes, type SceneEditor } from '../../engine/gm/scenes-tab.ts';
 import type { Table } from '../../engine/table/table.ts';
@@ -352,16 +352,16 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       uploading = true;
       error = '';
       paint();
-      const up = await uploadPicture(table, file);
+      const up = await openMap(table, file);
       if (over) return;
       uploading = false;
       if (up.ok) {
-        const { id, w, h, img } = up.picture;
+        const { id, small, w, h, img } = up.picture;
         const others = draft.floors.length > 1;
         if (others && !fits({ w, h })) return;
-        note = !others && otherShape({ w, h }, basePicture(saved)) ? t('У новой картинки другие пропорции: высота карты изменится.') : '';
+        note = [up.picture.note, !others && otherShape({ w, h }, basePicture(saved)) ? t('У новой картинки другие пропорции: высота карты изменится.') : ''].filter(Boolean).join(' ');
         pictures.set(draft.floor, img);
-        return set(setPicture(draft, id, { w, h }));
+        return set(setPicture(draft, id, { w, h }, small));
       }
       error = up.error;
       paint();
@@ -378,17 +378,18 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       uploading = true;
       error = '';
       paint();
-      const up = await uploadPicture(table, file);
+      const up = await openMap(table, file);
       if (over) return;
       uploading = false;
       if (up.ok) {
-        const { id, w, h, img } = up.picture;
+        const { id, small, w, h, img } = up.picture;
         if (!fits({ w, h })) return;
-        const next = addFloor(draft, id, { w, h });
+        const next = addFloor(draft, id, { w, h }, small);
         if (next === draft) error = t('Выше этажей уже не поставить.');
         else {
           if (tool) ctx.input.leave(modeId(tool));
           pictures.set(next.floor, img);
+          note = up.picture.note;
           wallEditor.other();
           chosen = null;
           return set(next.floors[0].floorName ? next : { ...next, floors: next.floors.map((f, i) => (i === 0 ? { ...f, floorName: t`Этаж ${1}` } : f)) });
@@ -427,7 +428,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         const now = f.image === null || scene.map.floors?.some((x) => x.id === f.floor && x.image === f.image);
         if (f.asset === null && now) continue;
         const img = new Image();
-        img.src = f.asset !== null ? assetUrl(f.asset) : `/gm/api/scene/picture/${encodeURIComponent(f.image!)}`;
+        img.src = f.asset !== null ? assetUrl(f.small ?? f.asset) : `/gm/api/scene/picture/${encodeURIComponent(f.image!)}`;
         await img.decode().catch(() => {});
         if (img.naturalWidth === 0) whole = false;
         else found.set(f.floor, img);

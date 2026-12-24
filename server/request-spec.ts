@@ -1,0 +1,125 @@
+// What a page may ask and how often: the roles, the rate and the file of every request, and the scene relay's events.
+// The gate (gate.ts) reads it before every packet.
+
+import type { Requests } from '../shared/protocol.ts';
+import type { Actor } from '../shared/view.ts';
+
+export type RateClass = 'move' | 'drop' | 'path' | 'edit' | 'cast' | 'list' | 'rename' | 'ticket' | 'time' | 'roll' | 'say';
+
+export const RATES: Record<RateClass | 'any', { perSec: number; burst: number }> = {
+  any: { perSec: 60, burst: 120 },
+  move: { perSec: 25, burst: 25 },
+  /** Ends of drags: each may move the eyes of a player on a map with walls. One over the bucket waits (`hold`). */
+  drop: { perSec: 5, burst: 10 },
+  /** A move along a path: one reliable message of up to LIMITS.pathPoints points to every screen that holds the figurine. */
+  path: { perSec: 2, burst: 4 },
+  edit: { perSec: 15, burst: 30 },
+  cast: { perSec: 2, burst: 4 },
+  /** A list of the library, each read of which costs the whole folder: as often as casts, beside them. */
+  list: { perSec: 2, burst: 4 },
+  /** Another name is another viewer, with lines of the pencil of his own. */
+  rename: { perSec: 0.5, burst: 20 },
+  ticket: { perSec: 1, burst: 5 },
+  time: { perSec: 5, burst: 10 },
+  roll: { perSec: 3, burst: 6 },
+  say: { perSec: 1, burst: 5 },
+};
+
+export type Role = Actor['role'];
+const GM: readonly Role[] = ['gm'];
+const TABLE: readonly Role[] = ['gm', 'player'];
+
+/** Complete by type: a request without a line fails tsc. */
+export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>; rate: RateClass; durable: boolean } } = {
+  'session:control': { roles: GM, rate: 'edit', durable: true },
+  'rename': { roles: ['player', 'spectator'], rate: 'rename', durable: true },
+  'players:set': { roles: GM, rate: 'edit', durable: true },
+  'player:admit': { roles: GM, rate: 'edit', durable: false },
+  'char:create': { roles: TABLE, rate: 'edit', durable: true },
+  'char:patch': { roles: TABLE, rate: 'edit', durable: true },
+  'char:claim': { roles: TABLE, rate: 'edit', durable: true },
+  'char:release': { roles: TABLE, rate: 'edit', durable: true },
+  'char:delete': { roles: GM, rate: 'edit', durable: true },
+  'token:add': { roles: TABLE, rate: 'edit', durable: true },
+  'token:move': { roles: TABLE, rate: 'move', durable: false },
+  'token:patch': { roles: TABLE, rate: 'edit', durable: true },
+  'token:remove': { roles: TABLE, rate: 'edit', durable: true },
+  'ability:new': { roles: GM, rate: 'edit', durable: true },
+  'ability:save': { roles: GM, rate: 'edit', durable: true },
+  'ability:block': { roles: GM, rate: 'edit', durable: true },
+  'ability:delete': { roles: GM, rate: 'edit', durable: true },
+  'ability:status': { roles: GM, rate: 'edit', durable: true },
+  'ability:remark': { roles: GM, rate: 'edit', durable: true },
+  'asset:ticket': { roles: TABLE, rate: 'ticket', durable: false },
+  'asset:list': { roles: GM, rate: 'edit', durable: false },
+  'cast': { roles: TABLE, rate: 'cast', durable: false },
+  'cast:stop': { roles: GM, rate: 'edit', durable: false },
+  'campaign:patch': { roles: GM, rate: 'edit', durable: true },
+  'file:resolve': { roles: GM, rate: 'edit', durable: true },
+  'turn:set': { roles: GM, rate: 'edit', durable: true },
+  // a player handles the things «Созидание» made for his characters (server/object-ops.ts `playerRefusal`)
+  'object:set': { roles: TABLE, rate: 'edit', durable: true },
+  'object:lib': { roles: GM, rate: 'edit', durable: false },
+  'construct': { roles: TABLE, rate: 'cast', durable: true },
+  'construct:list': { roles: TABLE, rate: 'list', durable: false },
+  'stash:take': { roles: TABLE, rate: 'cast', durable: true },
+  'make': { roles: TABLE, rate: 'cast', durable: true },
+  'roll': { roles: TABLE, rate: 'roll', durable: false },
+  'roll:landed': { roles: TABLE, rate: 'edit', durable: false },
+  'chronicle:places': { roles: GM, rate: 'edit', durable: false },
+  'say': { roles: TABLE, rate: 'say', durable: false },
+  'journal:service': { roles: GM, rate: 'edit', durable: false },
+  'picture:show': { roles: GM, rate: 'edit', durable: false },
+  'picture:hide': { roles: GM, rate: 'edit', durable: false },
+  'sound:play': { roles: GM, rate: 'edit', durable: false },
+  'sound:set': { roles: GM, rate: 'edit', durable: false },
+  'sound:stop': { roles: GM, rate: 'edit', durable: false },
+  'sight:check': { roles: GM, rate: 'edit', durable: false },
+  'sight:put': { roles: GM, rate: 'edit', durable: false },
+  'sight:get': { roles: GM, rate: 'edit', durable: false },
+  'sight:drop': { roles: GM, rate: 'edit', durable: false },
+  'sight:frames': { roles: GM, rate: 'edit', durable: false },
+  'fog:eyes': { roles: GM, rate: 'edit', durable: false },
+  'fog:dir': { roles: GM, rate: 'edit', durable: false },
+  'fog:reset': { roles: GM, rate: 'edit', durable: false },
+  'fog:crossed': { roles: GM, rate: 'edit', durable: false },
+  'mask:set': { roles: GM, rate: 'edit', durable: true },
+  'door:set': { roles: TABLE, rate: 'edit', durable: false },
+  'walls:forget': { roles: GM, rate: 'edit', durable: false },
+  'walls:as': { roles: GM, rate: 'edit', durable: false },
+  'stairs:go': { roles: TABLE, rate: 'edit', durable: false },
+  'floor:show': { roles: GM, rate: 'edit', durable: false },
+  'walls:parts': { roles: TABLE, rate: 'edit', durable: false },
+  'sketch:draw': { roles: TABLE, rate: 'edit', durable: false },
+  'sketch:erase': { roles: TABLE, rate: 'edit', durable: false },
+  'sketch:clear': { roles: TABLE, rate: 'edit', durable: false },
+};
+
+/**
+ * Requests whose changes the chronicle does not read off the world before and after. A move writes its own line when the
+ * drag ends; the rest change nothing of the table, or change it from disk.
+ */
+export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
+  'session:control', 'players:set', 'player:admit',
+  // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
+  'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'say', 'journal:service', 'picture:show', 'picture:hide',
+  'sound:play', 'sound:set', 'sound:stop',
+  'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset', 'fog:crossed',
+  // the fog drawn by hand writes its own line, the op as the screens got it
+  'mask:set',
+  'door:set', 'walls:forget', 'walls:as', 'floor:show', 'stairs:go', 'walls:parts', 'sketch:draw', 'sketch:erase', 'sketch:clear',
+]);
+
+/** The scene relay's events: `mark` keeps its own interval, the GM's events count against the 'any' bucket only. */
+export const LEGACY: Record<string, { roles: ReadonlyArray<Role>; rate: RateClass | null }> = {
+  time: { roles: ['gm', 'player', 'spectator'], rate: 'time' },
+  mark: { roles: TABLE, rate: null },
+  reveal: { roles: GM, rate: null },
+  hide: { roles: GM, rate: null },
+  hideAll: { roles: GM, rate: null },
+  anim: { roles: GM, rate: null },
+  look: { roles: GM, rate: null },
+  settings: { roles: GM, rate: null },
+  prop: { roles: GM, rate: null },
+  propKeys: { roles: GM, rate: null },
+};

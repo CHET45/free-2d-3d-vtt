@@ -76,7 +76,7 @@ export function checkedCheckpoint(raw: unknown, scene: string, hooks: SchemaHook
     const checked=parseCharacterFile({...defaultCharacter(c.id,'pc','Снимок',null,normalizeLook({})),...c},c.id,hooks);
     if(!checked.ok||checked.warnings.length) throw new CheckpointError('повреждённые показатели персонажа в снимке');
   }
-  for(const p of s.relay.props) if(!READ_LEGACY.prop(p).ok) throw new CheckpointError('повреждённая ловушка в снимке');
+  for(const p of s.relay.props) if(!READ_LEGACY.prop(p,p?.to).ok) throw new CheckpointError('повреждённая ловушка в снимке');
   return structuredClone({...s,tokens:table.value.tokens,turn:table.value.turn??null,objects:objects.value,settings:relay.value.settings,relay:{...relay.value,props:s.relay.props}});
 }
 

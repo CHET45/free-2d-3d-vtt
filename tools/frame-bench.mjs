@@ -12,23 +12,16 @@
 // with those of the same computer before a change, not with another's.
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { devtoolsOf, end, findChrome, startChrome } from './chrome.mjs';
 import { sceneKind } from './config.mjs';
 import { isMain } from './main.mjs';
 import { ROOT } from './paths.mjs';
 
 const PRESETS = ['high', 'medium', 'low', 'minimal'];
-const PLACES = [
-  process.env.CHROME,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-];
 /**
  * A browser with no window hands the card frame after frame and waits for none. One pixel read back after every picture
  * makes the page wait until the card has drawn it.
@@ -117,21 +110,9 @@ async function answers(url, seconds) {
   throw new Error(`${url} does not answer`);
 }
 
-/** Ends a program this one started and waits until it is gone: its folder is taken away next. */
-const end = (child) => new Promise((done) => {
-  if (child.exitCode !== null || child.signalCode !== null) return done();
-  child.once('exit', () => done());
-  // the table keeps its server, and Chrome its pages, in processes of their own: on Windows they would outlive it
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' });
-  else child.kill();
-  setTimeout(done, 5000);
-});
-
 /** One page of Chrome over its own protocol: `run` evaluates in it and gives back the value. */
 async function pageOf(folder) {
-  const file = join(folder, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !existsSync(file); i++) await wait(100);
-  const port = readFileSync(file, 'utf8').split('\n')[0];
+  const { port } = await devtoolsOf(folder);
   const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const socket = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
   await new Promise((done, fail) => {
@@ -223,10 +204,7 @@ async function measure(scene, o, chrome) {
     await answers(`http://127.0.0.1:${port}/`, 120);
     const key = readFileSync(join(folder, 'data', 'gm-key'), 'utf8').trim();
     const profile = join(folder, 'chrome');
-    browser = spawn(chrome, [
-      '--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--mute-audio',
-      `--window-size=${o.width},${o.height}`, '--force-device-scale-factor=1', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--ignore-gpu-blocklist', 'about:blank',
-    ], { stdio: 'ignore' });
+    browser = startChrome(chrome, profile, [`--window-size=${o.width},${o.height}`, '--disable-gpu-vsync', '--disable-frame-rate-limit', '--ignore-gpu-blocklist']);
     const page = await pageOf(profile);
     await page.cookie(`http://127.0.0.1:${port}`, 'gmkey', key);
     await page.go(`${site}?debug`);
@@ -265,7 +243,7 @@ async function measure(scene, o, chrome) {
 if (isMain(import.meta.url)) {
   try {
     const o = wanted(process.argv.slice(2));
-    const chrome = PLACES.find((p) => p && existsSync(p));
+    const chrome = findChrome();
     if (!chrome) throw new Error('No Chrome found: name it in CHROME');
     const rows = [];
     let meta = null;

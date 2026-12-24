@@ -56,6 +56,36 @@ test('no other GM button is left in the panel: «Убрать» and «Ещё о�
   assert.equal(labels.some((l) => /Убрать|Ещё одна|Скрыть|Показать/.test(l)), false);
 });
 
+test('«Состояние…» of the menu: a condition with its rounds in three presses; one that is on opens there', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = tableBench({ role: 'gm', name: '' });
+  const vitals = { hp: 7, hpMax: 7, hpTemp: 0, counters: [] };
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false })], tokens: [token('g1', 'goblin', { label: 'Гоблин 1', vitals, conditions: [] })] }));
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  const pop = () => b.hud.querySelector('.sh-pop');
+  const press = (label) => {
+    click([...pop().querySelectorAll('button')].find((x) => text(x).trim() === label));
+    dom.flush();
+  };
+  const menu = () => {
+    b.table.records.figurineMenu('g1', 300, 200);
+    dom.flush();
+  };
+  menu();
+  press('Состояние…');
+  press('2');
+  press('Ошеломлён');
+  assert.equal(pop().hidden, true);
+  t.mock.timers.tick(150);
+  await settle();
+  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', conditions: [{ id: 'stunned', set: { rounds: 2 } }] }]);
+  menu();
+  press('Состояние…');
+  press('Ошеломлён · 1/2');
+  press('Снять');
+  assert.deepEqual(b.store.token('g1').conditions, []);
+});
+
 test('the menu of a figurine opens its sheet, hides it, and takes it off the scene when asked twice', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = gmBench(false);

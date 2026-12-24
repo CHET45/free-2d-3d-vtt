@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, SCENES } from './config.mjs';
-import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest } from './build.mjs';
+import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest, titlesIn } from './build.mjs';
 import { SKILLS } from '../shared/sheet.ts';
 import { HIDDEN_FEATURE, HIDDEN_ITEM, STAT_NAMES } from '../shared/sheet-calc.ts';
 
@@ -59,8 +59,9 @@ test('a skipped build of a clean bundle goes through', async () => {
   }
 });
 
-async function scan(name, playerJs) {
-  const cleanup = stageScene(name, { playerJs });
+async function scan(name, playerJs, { gmTs, files = {} } = {}) {
+  const cleanup = stageScene(name, { playerJs, gmTs });
+  for (const [file, body] of Object.entries(files)) writeFileSync(join(ROOT, 'dist', name, 'player', file), body);
   const log = console.log;
   const err = console.error;
   console.log = () => {};
@@ -199,4 +200,26 @@ test('the players\' guard knows a 2D scene\'s layout by its module id, a ?query 
   for (const id of [`${dir}/map.webp?url`, `${dir}/map.json`, 'C:/p/scenes/other/tokens.json', 'C:/p/engine/gmx.ts', 'C:/p/shared/validate/tokens.ts']) {
     assert.equal(gmModule(id, banned, dir), false, id);
   }
+});
+
+test('the scan reads every text file of the players\' build, whatever its name, and through escapes', async () => {
+  const pid = process.pid;
+  const clean = 'let a;';
+  for (const [i, [file, body]] of [
+    ['map.json', '{"name":"Истинное имя"}'], ['escaped.json', '{"name":"\\u0418\\u0441\\u0442\\u0438\\u043d\\u043d\\u043e\\u0435 \\u0438\\u043c\\u044f"}'],
+    ['plan.svg', '<svg><title>истинное имя</title></svg>'], ['notes.txt', 'Истинное имя'], ['LICENSE', 'Истинное имя'], ['app.webmanifest', '{"name":"Истинное имя"}'], ['app.js.map', 'Истинное имя'],
+  ].entries()) {
+    assert.equal(await scan(`zz-build-txt${i}-${pid}`, clean, { files: { [file]: body } }), 'leak', file);
+  }
+  assert.equal(await scan(`zz-build-txtc-${pid}`, clean, { files: { 'map.json': '{"name":"Имя"}', 'face.webp': Buffer.from([82, 73, 0, 1, 255]) } }), 'clean');
+  assert.equal(await scan(`zz-build-tpl-${pid}`, 'const s="Решётка у стола номер "+n;', { gmTs: 'g.trap({ title: `Решётка у стола ${n}` });' }), 'leak');
+});
+
+test('the titles of a GM source: any quotes, t(), a template by its parts, escapes; none too short to look for', () => {
+  assert.deepEqual(titlesIn("a({ title: 'Плита' }); b({ title: t('Тайник за камнем') }); c({ title: \"Яма\" });"), ['Плита', 'Тайник за камнем']);
+  assert.deepEqual(titlesIn("a({ title: 'Дверь \\'к чёрту\\'' }); b({ title: '\\u042f\\u043c\\u0430 с кольями' });"), ["Дверь 'к чёрту'", 'Яма с кольями']);
+  assert.deepEqual(titlesIn('a({ title: `Решётка ${n} у стола` }); b({ title: t`Пластины из щелей ${a} и ${b}` }); c({ title: `Рот на стене` });'), ['Пластины из щелей', 'Рот на стене']);
+  assert.deepEqual(titlesIn("subtitle: 'Не то', title: name, title: 'вторая строка'"), ['вторая строка']);
+  const long = `Длинное ${'о'.repeat(300)}`;
+  assert.deepEqual(titlesIn(`x({ title: '${long}' })`), [long]);
 });

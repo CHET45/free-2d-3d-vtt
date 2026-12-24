@@ -1,9 +1,11 @@
 // The map of a 2D scene read off its folder: map.json through shared/map2d.ts and the size of its picture, for the
 // layout tool (server/place.ts), the checks and the server.
 
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Issue } from '../shared/issue.ts';
-import { heightRefusal, mapHeight, placesOutside, readMap2d, sameShape } from '../shared/map2d.ts';
+import { LIMITS } from '../shared/limits.ts';
+import { heightRefusal, mapHeight, placesOutside, readMap2d, sameShape, wholeCopy } from '../shared/map2d.ts';
 import type { Map2d } from '../shared/map2d.ts';
 import { sniffImage } from '../shared/sniff.ts';
 import { decodeJsonText } from '../shared/validate.ts';
@@ -16,7 +18,14 @@ const MAP_PICTURE_BYTES = 64_000_000;
 const MAP_SIDE = 65_535;
 
 /** A map of more points than this is heavy for a phone: the page unpacks the picture whole, 4 bytes a point. */
-const HEAVY_POINTS = 4096 * 4096;
+const HEAVY_POINTS = LIMITS.imageSide.gm ** 2;
+
+const COPY_RE = /^small-[0-9a-f]{8}\.(?:webp|png)$/;
+/**
+ * The file of the smaller copy of a large picture, beside it in the folder of the scene; `hash`: the sha256 of the picture. By this
+ * name it goes with what the picture holds: another picture under the old name does not take it, an earlier one that comes back does.
+ */
+export const copyName = (hash: string, ext: string): string => `small-${hash.slice(0, 8)}.${ext}`;
 
 export const MAP_FILE = 'map.json';
 
@@ -27,18 +36,34 @@ export interface SceneMap {
   picture: { w: number; h: number };
   /** The pictures of the floors above, as `map.floors` has them. */
   floors: Array<{ w: number; h: number }>;
+  /** The files of the smaller copies the players get in their place, the map's own first, then the floors'; null: there is none. */
+  copies: Array<string | null>;
 }
 
 export type SceneMapRead = { ok: true; value: SceneMap } | { ok: false; missing?: true; issues: Issue[] };
 
 const fail = (msg: string, p = ''): SceneMapRead => ({ ok: false, issues: [{ path: p, code: 'invariant', msg, level: 'error' }] });
 
-/** The size of a picture of the scene's folder, or why it cannot be a map. */
-export async function mapPicture(sceneDir: string, image: string): Promise<{ ok: true; w: number; h: number } | { ok: false; msg: string }> {
+type PictureRead = { ok: true; w: number; h: number; copy: string | null } | { ok: false; msg: string };
+
+/** The size of a picture of the scene's folder and its copy among `copies`, or why it cannot be a map. */
+export async function mapPicture(sceneDir: string, image: string, copies: readonly string[] = []): Promise<PictureRead> {
   const pic = await readCapped(path.join(sceneDir, image), MAP_PICTURE_BYTES);
   if (pic.state !== 'ok') return { ok: false, msg: `картинка карты ${image} не прочитана${pic.state === 'busy' ? `: ${pic.error}` : ''}` };
   const info = sniffImage(pic.bytes, MAP_SIDE);
-  return info.ok ? { ok: true, w: info.value.w, h: info.value.h } : { ok: false, msg: `картинка карты ${image}: ${info.issues[0]?.msg ?? 'не читается'}` };
+  if (info.ok) {
+    const { w, h } = info.value;
+    const copy = copies.find((name) => name.startsWith(copyName(pic.tag, '')));
+    return { ok: true, w, h, copy: copy !== undefined && await copyFits(path.join(sceneDir, copy), { w, h }) ? copy : null };
+  }
+  return { ok: false, msg: `картинка карты ${image}: ${info.issues[0]?.msg ?? 'не читается'}` };
+}
+
+/** A copy that does not open, is no smaller or is of another picture is left alone: the picture itself is shown then. */
+async function copyFits(file: string, of: { w: number; h: number }): Promise<boolean> {
+  const read = await readCapped(file, MAP_PICTURE_BYTES);
+  const info = read.state === 'ok' ? sniffImage(read.bytes, LIMITS.imageSide.gm) : null;
+  return info?.ok === true && wholeCopy(of, info.value);
 }
 
 /** map.json of a scene folder and its picture; `missing`: the folder has no map.json (not a 2D scene). */
@@ -51,20 +76,23 @@ export async function readSceneMap(sceneDir: string): Promise<SceneMapRead> {
   const read = readMap2d(decoded.value);
   if (!read.ok) return { ok: false, issues: read.issues.map((i) => ({ ...i, msg: `map.json: ${i.msg}` })) };
   const { image, width } = read.value;
-  const pic = await mapPicture(sceneDir, image);
+  const copies = (await readdir(sceneDir).catch(() => [])).filter((name) => COPY_RE.test(name));
+  const pic = await mapPicture(sceneDir, image, copies);
   if (!pic.ok) return fail(pic.msg, '/image');
   const { w, h } = pic;
   const height = mapHeight(width, w, h);
   const tall = heightRefusal(width, height);
   if (tall) return fail(`map.json: ${tall}`, '/width');
   const floors: SceneMap['floors'] = [];
+  const taken: SceneMap['copies'] = [pic.copy];
   for (const [i, f] of (read.value.floors ?? []).entries()) {
-    const own = await mapPicture(sceneDir, f.image);
+    const own = await mapPicture(sceneDir, f.image, copies);
     if (!own.ok) return fail(`этаж «${f.name}»: ${own.msg}`, `/floors/${i}/image`);
     if (!sameShape(pic, own)) return fail(shapeRefusal(f.name), `/floors/${i}/image`);
     floors.push({ w: own.w, h: own.h });
+    taken.push(own.copy);
   }
-  return { ok: true, value: { map: read.value, height, picture: { w, h }, floors } };
+  return { ok: true, value: { map: read.value, height, picture: { w, h }, floors, copies: taken } };
 }
 
 /** Why the picture of a floor is not laid over the map. */
@@ -72,15 +100,15 @@ export const shapeRefusal = (name: string): string => `картинка этаж
 
 /**
  * The check of `campaign.mjs check` for the map of a 2D scene: map.json and its picture as the server reads them, and
- * the places past the edge of the map and a picture too large for a phone. Null for a folder without map.json.
+ * the places past the edge of the map and a picture too large for a phone without a smaller copy. Null for a folder without map.json.
  */
 export async function checkSceneMap(sceneDir: string): Promise<{ file: string; issues: Issue[] } | null> {
   const file = path.join(sceneDir, MAP_FILE);
   const r = await readSceneMap(sceneDir);
   if (!r.ok) return r.missing ? null : { file, issues: r.issues };
-  const { map, height, picture, floors } = r.value;
-  const heavy = [picture, ...floors].flatMap(({ w, h }, i): Issue[] => (w * h > HEAVY_POINTS
-    ? [{ path: i === 0 ? '/image' : `/floors/${i - 1}/image`, code: 'size', level: 'warn', msg: `картинка карты ${w} × ${h} займёт в браузере около ${Math.round((w * h * 4) / 1e6)} МБ, на телефоне вкладка может закрыться; уменьшите её до 4096 точек по большей стороне` }]
+  const { map, height, picture, floors, copies } = r.value;
+  const heavy = [picture, ...floors].flatMap(({ w, h }, i): Issue[] => (w * h > HEAVY_POINTS && copies[i] === null
+    ? [{ path: i === 0 ? '/image' : `/floors/${i - 1}/image`, code: 'size', level: 'warn', msg: `картинка карты ${w} × ${h} займёт в браузере около ${Math.round((w * h * 4) / 1e6)} МБ, на телефоне вкладка может закрыться; замените её той же картинкой в «Настроить карту»: игроки получат уменьшенную копию` }]
     : []));
   return { file, issues: [...heavy, ...placesOutside(map, height)] };
 }

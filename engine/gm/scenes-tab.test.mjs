@@ -27,7 +27,7 @@ function page({ canSwitch = true, scenes, removed = [], upload, answers = {}, ed
   const tab = mountScenesTab({ addTab: () => ({ body, onShow() {} }), show: (id) => shown.push(id) }, table, { editor, greet });
   const pick = (name = 'map.png') => {
     const input = body.querySelector('input[type="file"]');
-    input.files = [typeof name === 'string' ? { name } : name];
+    input.files = [typeof name === 'string' ? new File(['x'], name) : name];
     input.dispatchEvent(new FakeEvent('change', { bubbles: true }));
   };
   return { body, posts, uploads, tab, pick, button: (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t) };

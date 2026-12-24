@@ -75,11 +75,11 @@ const touchedOf = <T>(r: OpResult<T>) => {
 };
 
 describe('char:create', () => {
-  test('the GM makes an NPC with a readable id, the defaults and the default look', () => {
+  test('the GM makes an NPC with an id that does not hold its name, the defaults and the default look', () => {
     const w = table();
     const r = charCreate(w, GM, { kind: 'npc', name: 'Болотник 2 яруса' }, opEnv());
     const { id } = ok(r);
-    assert.equal(id, 'bolotnik-2-yarusa');
+    assert.equal(id, 'gen000000001');
     const c = w.char(id)!;
     assert.equal(c.kind, 'npc');
     assert.equal(c.unique, false);
@@ -92,7 +92,9 @@ describe('char:create', () => {
 
   test('a taken id and an id held by a broken file are skipped', () => {
     const w = table({ reserved: ['rin-2'] });
-    assert.equal(ok(charCreate(w, GM, { kind: 'npc', name: 'Rin' }, opEnv())).id, 'rin-3');
+    assert.equal(ok(charCreate(w, GM, { kind: 'pc', name: 'Rin' }, opEnv())).id, 'rin-3');
+    const held = table({ reserved: ['gen000000001'] });
+    assert.equal(ok(charCreate(held, GM, { kind: 'npc', name: 'Rin' }, opEnv())).id, 'gen000000002');
   });
 
   test('a new player character gets an id that does not tell whether another character holds that name', () => {
@@ -104,7 +106,7 @@ describe('char:create', () => {
 
   test('a name without letters gets a random id', () => {
     const w = table();
-    assert.equal(ok(charCreate(w, GM, { kind: 'npc', name: '!!!' }, opEnv())).id, 'gen000000001');
+    assert.equal(ok(charCreate(w, GM, { kind: 'pc', name: '!!!' }, opEnv())).id, 'gen000000001');
   });
 
   test('a player makes their own PC, with the look from init', () => {

@@ -41,7 +41,7 @@ function capsOf(role: 'player' | 'gm' | 'inbox'): Readonly<UploadCaps> {
     image: LIMITS.upload[role].image,
     model: LIMITS.upload[role].model,
     sound: LIMITS.upload[role].sound,
-    side: LIMITS.imageSide[role],
+    side: role === 'gm' ? LIMITS.mapSide : LIMITS.imageSide[role],
     tris: LIMITS.glbTris[role],
     draws: LIMITS.glbDraws[role],
     ...(role === 'player' ? { strict: true } : {}),

@@ -115,8 +115,8 @@ export interface FloorsView {
   shown?: string[];
 }
 
-/** The picture of a floor above the map: its address and its size in pixels. */
-export interface FloorPicture { image: string; picture: { w: number; h: number } }
+/** The picture of a floor above the map: its address and its size in pixels; `small`: as in `ScenePage`. */
+export interface FloorPicture { image: string; picture: { w: number; h: number }; small?: string }
 
 /** What `GET /scene/map.json` answers: the map of the 2D scene on the table, all a page needs to draw it. */
 export interface ScenePage {
@@ -128,8 +128,10 @@ export interface ScenePage {
   size: { w: number; h: number };
   /** The picture's size, pixels. */
   picture: { w: number; h: number };
-  /** The picture's address. */
+  /** The picture's address: on a player's page that of the smaller copy, when the picture has one. */
   image: string;
+  /** The address of the smaller copy of a large picture, for the 3D view; the GM's page alone has both. */
+  small?: string;
   /** Those of `map.floors`, one for one; the GM's page alone has them. */
   floors?: FloorPicture[];
   /** meta.json: the title (the folder's name without one) and the line under it. */
@@ -153,6 +155,9 @@ export function playersPlaces(places: readonly MapPlace[], y: number, floors: Re
 /** Which way stairs from the height `y` lead. `floors`: those above the map itself. */
 export const stairsWay = (to: StairEnd, y: number, floors: ReadonlyArray<{ id: string | null; y: number }>): Stairs =>
   ((to.floor === null ? 0 : floors.find((f) => f.id === to.floor)?.y ?? 0) > y ? 'up' : 'down');
+
+/** What a page shows where the picture as it was made is too much: its smaller copy, or itself without one. */
+export const smallOf = (p: Pick<FloorPicture, 'image' | 'small'>): string => p.small ?? p.image;
 
 export type MapRead = { ok: true; value: Map2d } | { ok: false; issues: Issue[] };
 
@@ -341,6 +346,15 @@ export function floorAt(floors: ReadonlyArray<Pick<MapFloor, 'y'>> | undefined, 
 /** Whether the picture of a floor has the proportions of the map's own: it is laid over the same metres. */
 export const sameShape = (map: { w: number; h: number }, floor: { w: number; h: number }): boolean =>
   Math.abs((floor.h / floor.w) / (map.h / map.w) - 1) <= FLOOR_SHAPE;
+
+/**
+ * Whether a smaller picture is the whole of a larger one, to the rounding of a pixel: it is laid over the same metres, so
+ * the grid, the walls and the places stay on what they were set on.
+ */
+export const wholeCopy = (of: { w: number; h: number }, small: { w: number; h: number }): boolean => {
+  const k = Math.max(small.w, small.h) / Math.max(of.w, of.h);
+  return k < 1 && Math.abs(of.w * k - small.w) <= 1 && Math.abs(of.h * k - small.h) <= 1;
+};
 
 /** The height of the map on the floor, metres: the width times the picture's proportions, to a millimetre. */
 export function mapHeight(width: number, pictureW: number, pictureH: number): number {

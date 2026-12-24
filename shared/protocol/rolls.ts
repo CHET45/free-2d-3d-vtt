@@ -1,0 +1,62 @@
+// Rolls: the server draws the faces, the total follows from them.
+
+import type { RollPart } from '../dice.ts';
+import type { Id } from '../model.ts';
+
+/**
+ * Who sees a roll besides the roller. 'all': everyone, watchers too. 'gm': the roller and the GM's screens (for the GM
+ * that is «никто из игроков»). 'me': only the roller: a player's every screen of that name, the GM's every GM screen (a
+ * socket is no identity: a page that reconnects is a new one).
+ */
+export type RollVis = 'all' | 'gm' | 'me';
+/** Where a roll was made: a row of the sheet or the tray ('free'). `ref` names the row (a skill, a save, an attack); '' for none. */
+export interface RollFrom { kind: 'skill' | 'save' | 'ability' | 'attack' | 'damage' | 'init' | 'free'; ref: string }
+export interface RollRequest {
+  /** A dice formula (shared/dice.ts), at most LIMITS.rollFormula characters. */
+  formula: string;
+  /** What is rolled, as the journal shows it; '' for none. */
+  label: string;
+  vis: RollVis;
+  from?: RollFrom;
+  /** The character the roll is for (a sheet's row or cell): a player's own, any for the GM. Left out for a free roll. */
+  char?: Id;
+}
+
+/** A roll as the server made it: the faces are drawn on the server, the total follows from them. */
+export interface RollEvent {
+  id: Id;
+  /** Server clock, ms, when the server drew the faces. */
+  t0: number;
+  /** t0 + LIMITS.rollMaxMs: the others get the roll at this moment at the latest. */
+  until: number;
+  /** The player's name; '' when the GM rolled. */
+  by: string;
+  role: 'gm' | 'player';
+  /** The canonical text of the formula. */
+  formula: string;
+  label: string;
+  vis: RollVis;
+  from: RollFrom | null;
+  /** The character the roll is for, with its name at the time of the roll; null for a free roll. */
+  char: { id: Id; name: string } | null;
+  /** Term by term, with every face in the order the dice were thrown. */
+  parts: RollPart[];
+  total: number;
+}
+
+export interface RollRequests {
+  /** The roller's socket gets `roll:throw` at once; everyone `vis` allows gets `roll` at landing or at `until`. */
+  'roll':           { req: RollRequest;                                              res: { id: Id; t0: number; until: number } };
+  /** The roller's page: the dice of this roll have stopped. A roll that is no longer open answers ok and changes nothing. */
+  'roll:landed':    { req: { id: Id };                                               res: {} };
+}
+
+export interface RollEvents {
+  /**
+   * The rolling socket only, right after its request: the faces to stop the 3D dice on. The total is in it, but the page
+   * keeps it hidden until the dice land or `roll` with this id arrives.
+   */
+  'roll:throw'(r: RollEvent): void;
+  /** A roll shown: to every socket `vis` allows, the roller's included, when the roller's dice landed or at `until`. */
+  roll(r: RollEvent): void;
+}

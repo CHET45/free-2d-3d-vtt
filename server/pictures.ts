@@ -12,6 +12,7 @@ import type { Result } from '../shared/issue.ts';
 import { IMAGE_RE } from '../shared/map2d.ts';
 import type { AssetId, AssetMeta } from '../shared/model.ts';
 import type { CampaignPicture, PictureUse, PicturesLook, RemovedPicture } from '../shared/protocol.ts';
+import { copyName } from './map2d.ts';
 import { openNames } from './names.ts';
 import { WHY } from './scenes.ts';
 import type { SceneAnswer, ScenesApi } from './scenes.ts';
@@ -24,6 +25,8 @@ export const REMOVED_DAYS = 30;
 const BYTES_RE = /\.(png|jpe?g|webp|gif|glb|gltf|bin|zip|mp3|ogg|wav|woff2?)$/i;
 /** A picture the console put beside map.json (scenes.ts). */
 const MAP_PICTURE_RE = /^map-[0-9a-f]{8}\.(?:png|jpg|webp)$/;
+/** The smaller copy it may have (map2d.ts `copyName`; both names are the hash of the picture): it is not listed, it goes where the picture goes. */
+const copiesOf = (id: string): string[] => ['webp', 'png'].map((ext) => copyName(id.slice(4, 12), ext));
 const API = '/gm/api/pictures';
 
 export interface PicturesOptions {
@@ -195,6 +198,15 @@ export function openPictures(o: PicturesOptions): PicturesApi {
 
   // ── The bin ────────────────────────────────────────────────────────────────
 
+  /** After the picture of a map its copy; without one the picture itself is shown, so a copy left behind is no loss. */
+  async function moveCopies(id: string, from: string, to: string): Promise<void> {
+    for (const name of copiesOf(id)) {
+      await rename(path.join(from, name), path.join(to, name)).catch((e: unknown) => {
+        if (!absent(e)) o.log(`Уменьшенная копия карты ${name} не перенесена: ${e instanceof Error ? e.message : String(e)}`);
+      });
+    }
+  }
+
   const placeInBin = (p: { id: string; scene: string | null }) => path.join(binDir, ...(p.scene === null ? [] : [p.scene]), p.id);
 
   /** Each file of the bin has a note beside it: the name it came with and who sent it. Its time is that of its removal. */
@@ -219,8 +231,10 @@ export function openPictures(o: PicturesOptions): PicturesApi {
       try {
         await mkdir(path.dirname(to), { recursive: true });
         await writeFile(`${to}.json`, JSON.stringify({ name: p.name, by: by.get(p.id) ?? 'gm' }));
-        if (p.scene !== null) await rename(p.file, to);
-        else if ((await o.drop([p.id as AssetId], binDir)).length === 0) continue;
+        if (p.scene !== null) {
+          await rename(p.file, to);
+          await moveCopies(p.id, path.dirname(p.file), path.dirname(to));
+        } else if ((await o.drop([p.id as AssetId], binDir)).length === 0) continue;
         await utimes(to, new Date(o.clock()), new Date(o.clock()));
         gone++;
       } catch (e) {
@@ -257,6 +271,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
       if (!o.scenes().includes(p.scene)) return refuse(409, 'Сцены этой картинки сейчас нет. Верните сначала сцену.');
       await utimes(p.file, new Date(o.clock()), new Date(o.clock()));
       await rename(p.file, path.join(dir, p.id));
+      await moveCopies(p.id, path.dirname(p.file), dir);
     }
     await rm(`${p.file}.json`, { force: true });
     return { code: 200, body: { ...await look() } };
@@ -264,7 +279,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
 
   async function purge(): Promise<SceneAnswer> {
     const old = (await removed()).filter((p) => p.at < o.clock() - REMOVED_DAYS * 86_400_000);
-    for (const p of old) await Promise.all([rm(p.file, { force: true }), rm(`${p.file}.json`, { force: true })]);
+    for (const p of old) await Promise.all([p.file, `${p.file}.json`, ...(p.scene === null ? [] : copiesOf(p.id).map((name) => path.join(path.dirname(p.file), name)))].map((f) => rm(f, { force: true })));
     if (old.length) o.log(`Корзина картинок: убрано насовсем ${old.length}`);
     return { code: 200, body: { ...await look() } };
   }

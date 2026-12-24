@@ -1,13 +1,16 @@
 // The whole verification chain in one command: client types, server types, the border of the client zones, tests, the campaign's ability files (the
 // tests read copies of a few), then the build with its leak guards. Stops at the first step that fails.
 //
-//   node tools/check.mjs [scene]     the scene to build; default: example
+//   node tools/check.mjs [scene] [--smoke]     the scene to build; default: example
+//
+// `--smoke`: then a short game on the example scenes in a real browser as well (tools/smoke.mjs).
 
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { ROOT } from './paths.mjs';
 
-const scene = process.argv[2] ?? 'example';
+const args = process.argv.slice(2);
+const scene = args.find((a) => !a.startsWith('--')) ?? 'example';
 const tsc = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 const steps = [
   ['Типы страниц', [tsc, '--noEmit', '-p', '.']],
@@ -17,12 +20,13 @@ const steps = [
   ['Тесты', ['--test']],
   ['Способности', [join(ROOT, 'tools', 'abilities.mjs'), 'check']],
   [`Сборка «${scene}»`, [join(ROOT, 'tools', 'build.mjs'), scene]],
+  ...(args.includes('--smoke') ? [['Игра в браузере', [join(ROOT, 'tools', 'smoke.mjs')]]] : []),
 ];
 
-for (const [title, args] of steps) {
+for (const [title, command] of steps) {
   console.log(`\n▸ ${title}`);
   // No shell: the project path contains "&"
-  const { status, error } = spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });
+  const { status, error } = spawnSync(process.execPath, command, { cwd: ROOT, stdio: 'inherit' });
   if (error) throw error;
   if (status !== 0) {
     console.error(`\n✗ ${title}: не прошло, дальше не проверяю.`);

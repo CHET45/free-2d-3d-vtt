@@ -8,6 +8,13 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **Large map pictures** open on phones: for one over 4096 pixels on its long side the game master's browser makes a smaller copy,
+  which the players' pages and the 3D view show; the picture itself is kept as it was made (up to 40 MB), where before it was
+  scaled down. The picture of a floor is let go of a little after the character has left it.
+- **Secrets, a second row.** A trap or an animation of a scene can go to chosen players, as a reveal does; the others get neither
+  its shape nor its name. A name typed at the door belongs to the browser that took it, with characters or without: another
+  device waits for the game master's “Let in”. New characters of the game master no longer carry their first name in their id.
+- The game master's link holds the key after `#`, so it stays in no log of a tunnel or a proxy. The old link works too.
 - Fog of war in 3D: after a new version of the table a player who came before the game master saw the whole scene without
   the fog. It stays dark now, with a line that says why, until the game master's page opens.
 - **An easier first start.** Download the archive, unpack it, double-click `start.cmd`, or the new `start.command` on macOS: the
@@ -63,6 +70,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - 3D: a figure led by hand stays on the floor: it does not hop onto the cut edge of a wall, a lintel, a railing or a table,
   and does not slip away behind a high wall. To put one on a table, tick “Can be walked on” in the table's card, or use
   “On a wall” in the tools. The ruler, the marks and several figures at once find the same floor.
+- **A fight in fewer clicks** for the game master: `T` is the next turn and `Shift + T` the next round, “Condition…” in the
+  menu of a figure or of several puts a condition on for as many rounds as you press, and a press on the hit points in
+  “Party” takes 17 of damage as one number. All the keys are in “⋯” → “Controls” → “The game master’s keys”.
+- The sheet's “+ condition” asks for the rounds beside the list, for the known conditions too.
 - A flat map stays where it is when the sheet or the console opens; before, it moved aside and shrank. “Whole map” or `Home`
   fits it beside the open panel. It no longer blinks while the window is being resized.
 - A pinch that begins on a figure zooms the view and leaves the figure where it stands, on a flat map and in 3D.
@@ -77,6 +88,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - 3D: an error in the code of a scene, an action or a rig stops that one animation, with a line that says so, and no longer the
   whole picture. When the browser drops the graphics, the page comes back on “Low” by itself instead of failing again.
 - 3D: a lamp of a room out of view goes on lighting the room beside it, and marks put while the tab was hidden do not flare up all at once.
+- For those who change the code: `node tools/smoke.mjs` plays a short game on the example scenes in a real browser and fails on any
+  error of a page. The check on GitHub runs it too, and the other checks on macOS as well.
 
 ## 0.2.0
 

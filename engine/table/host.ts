@@ -18,6 +18,8 @@ export interface TableHost {
     flashHint(text: string): void;
     /** «Управление»: the help card of this page. */
     openHelp(): void;
+    /** A folded list more in that card, by its title: [key or place, what it does]. The GM's keys come through here. */
+    addHelp(title: string, lines: ReadonlyArray<readonly [string, string]>): void;
   };
   /** Who gets pointer and key input. */
   input: Input;

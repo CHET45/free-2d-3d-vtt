@@ -10,12 +10,12 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assetKind, isAssetId, isId, slugify } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
-import { heightRefusal, IMAGE_RE, mapHeight, MAP_FLOORS, placesOutside, readMap2d, sameShape } from '../shared/map2d.ts';
+import { heightRefusal, IMAGE_RE, mapHeight, MAP_FLOORS, placesOutside, readMap2d, sameShape, wholeCopy } from '../shared/map2d.ts';
 import type { Map2d, MapVersion } from '../shared/map2d.ts';
 import { sniffImage } from '../shared/sniff.ts';
 import { floorShift } from './map-fit.ts';
 import type { FloorShift } from './map-fit.ts';
-import { MAP_BYTES, MAP_FILE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
+import { copyName, MAP_BYTES, MAP_FILE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
 import { META_FILE } from './scene-data.ts';
 import type { SceneData } from './scene-data.ts';
 import { replaceGuarded, sha256 } from './store/atomic.ts';
@@ -182,16 +182,28 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (w.state !== 'written') throw new Error(`campaign/scenes.json: ${w.state === 'busy' ? w.error : 'файл изменился в эту же минуту'}`);
   }
 
-  /** A picture the GM has uploaded: its bytes read from campaign/assets/ and the name it takes beside map.json. */
-  async function pictureOf(asset: unknown): Promise<{ from: string; name: string; w: number; h: number } | null> {
-    if (!isAssetId(asset) || assetKind(asset) !== 'image') return null;
-    const from = path.join(o.campaignDir, 'assets', asset);
-    try {
-      const info = sniffImage(await readFile(from), LIMITS.imageSide.gm);
-      return info.ok ? { from, name: `map-${asset.slice(0, 8)}.${info.value.ext}`, w: info.value.w, h: info.value.h } : null;
-    } catch {
-      return null;
-    }
+  interface Uploaded { from: string; name: string; w: number; h: number; copy: { from: string; name: string } | null }
+  /**
+   * A picture the GM has uploaded: its bytes read from campaign/assets/ and the name it takes beside map.json. `small`: its
+   * smaller copy for the players, made by his page; one that is not of this picture is left out, and the picture itself is shown.
+   */
+  async function pictureOf(asset: unknown, small?: unknown): Promise<Uploaded | null> {
+    const look = async (id: unknown, side: number) => {
+      if (!isAssetId(id) || assetKind(id) !== 'image') return null;
+      const from = path.join(o.campaignDir, 'assets', id);
+      const bytes = await readFile(from).catch(() => null);
+      const info = bytes && sniffImage(bytes, side);
+      return bytes && info?.ok ? { id, from, bytes, ...info.value } : null;
+    };
+    const pic = await look(asset, LIMITS.mapSide);
+    if (!pic) return null;
+    const less = small === undefined ? null : await look(small, LIMITS.imageSide.gm);
+    const fits = less !== null && wholeCopy(pic, less);
+    if (small !== undefined && !fits) o.log(`Уменьшенная копия карты не подошла к картинке ${pic.id}: игроки получат картинку целиком`);
+    return {
+      from: pic.from, name: `map-${pic.id.slice(0, 8)}.${pic.ext}`, w: pic.w, h: pic.h,
+      copy: fits ? { from: less.from, name: copyName(sha256(pic.bytes), less.ext) } : null,
+    };
   }
   const NO_PICTURE = 'Картинка не найдена. Загрузите её ещё раз.';
 
@@ -328,7 +340,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const name = words(body.title, LIMITS.title);
     if (!name) return refuse(400, 'Дайте сцене название.');
     if (o.list().length >= SCENES_MAX) return refuse(409, `Сцен уже слишком много (${SCENES_MAX}).`);
-    const pic = await pictureOf(body.asset);
+    const pic = await pictureOf(body.asset, body.small);
     if (!pic) return refuse(400, NO_PICTURE);
     // the size and the walls out of a map file, checked like any other map
     const given: Obj = typeof body.map === 'object' && body.map !== null ? body.map as Obj : {};
@@ -339,7 +351,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const aside = path.join(o.scenesDir, `${ASIDE}${randomBytes(6).toString('hex')}`);
     try {
       await mkdir(aside, { recursive: true });
-      await copyFile(pic.from, path.join(aside, pic.name));
+      for (const p of [pic, ...(pic.copy ? [pic.copy] : [])]) await copyFile(p.from, path.join(aside, p.name));
       await writeFile(path.join(aside, META_FILE), pretty({ title: name }));
       await writeFile(path.join(aside, MAP_FILE), printMap(read.value));
       const made = await readSceneMap(aside);
@@ -380,8 +392,8 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (!name) return refuse(400, 'Дайте сцене название.');
     const under = words(body.subtitle, LIMITS.title);
     /** The picture asked for: a new one, or one of the scene's folder, where those the map had before lie still. */
-    const picture = async (from: Obj, held: string | null): Promise<{ from?: string; name: string; w: number; h: number } | string> => {
-      if (from.asset !== undefined) return await pictureOf(from.asset) ?? NO_PICTURE;
+    const picture = async (from: Obj, held: string | null): Promise<Partial<Uploaded> & Pick<Uploaded, 'name' | 'w' | 'h'> | string> => {
+      if (from.asset !== undefined) return await pictureOf(from.asset, from.small) ?? NO_PICTURE;
       const image = typeof from.image === 'string' ? from.image : held;
       if (image === now.map.image) return { name: image, ...now.picture };
       const was = image !== null && IMAGE_RE.test(image) ? await mapPicture(path.join(o.scenesDir, id), image) : null;
@@ -390,7 +402,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const pic = await picture(body, now.map.image);
     if (typeof pic === 'string') return refuse(400, pic);
     const { w, h } = pic;
-    const pictures = [pic];
+    const pictures: Array<Partial<Uploaded> & Pick<Uploaded, 'name' | 'w' | 'h'>> = [pic];
     const floors: Obj[] = [];
     // a longer list is refused as the map is read, before any of its pictures
     for (const f of Array.isArray(body.floors) ? body.floors.slice(0, MAP_FLOORS + 1).map(objOf) : []) {
@@ -423,7 +435,8 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const { subtitle: _, ...kept } = metaOf(id);
     const meta = { ...kept, title: name, ...(under ? { subtitle: under } : {}) };
     const write = async (): Promise<string | null> => {
-      for (const p of pictures) {
+      // the copy is there before the map that is shown by it
+      for (const p of pictures.flatMap((x) => [...(x.copy ? [x.copy] : []), x])) {
         const problem = p.from === undefined ? null : await replace(id, p.name, await readFile(p.from));
         if (problem !== null) return problem;
       }

@@ -1,4 +1,4 @@
-// A typed name that owns characters knows the browsers that played under it; any other one waits for the GM.
+// A typed name knows the browsers that played under it; any other one waits for the GM.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -117,7 +117,7 @@ describe('the door of a name', () => {
       await r.join('Мио', HOME);
       const gm = await r.gm();
       const thief = await r.join('Гость', STRANGER);
-      assert.equal(thief.snapshot.you.role, 'player', 'a name without characters is free');
+      assert.equal(thief.snapshot.you.role, 'player', 'a name nobody took is free');
       const knocks = gm.next('knocks');
       assert.deepEqual(await thief.request('rename', { to: 'Мио', carry: false }), { ok: false, code: 'waiting' });
       const [{ id }] = (await knocks)[0] as Knock[];
@@ -142,15 +142,93 @@ describe('the door of a name', () => {
       const gm = await r.gm();
       const katya = await r.join('Катя', HOME);
       const second = await r.join('Катя', PHONE);
-      assert.equal(second.snapshot.you.role, 'player');
+      assert.equal(second.snapshot.you.role, 'spectator', 'taken already, characters or not');
+      await gm.sync();
+      const [{ id }] = lastOf<Knock[]>(gm, 'knocks');
+      const letIn = second.next('snapshot');
+      assert.deepEqual(await gm.request('player:admit', { id, ok: true }), { ok: true });
+      assert.equal(((await letIn)[0] as TestClient['snapshot']).you.role, 'player');
       assert.deepEqual(await katya.request('char:claim', { id: 'ada' }), { ok: true });
       await second.sync();
-      assert.equal(second.all('waiting').length, 0, 'both pages were there before the character');
+      assert.equal(lastOf<Waiting | null>(second, 'waiting'), null, 'both pages were there before the character');
       const late = await r.join('Катя', STRANGER);
       assert.equal(late.snapshot.you.role, 'spectator');
       const seated = late.next('snapshot');
       assert.ok((await gm.request('campaign:patch', { policy: { anyDevice: true } })).ok);
       assert.deepEqual(((await seated)[0] as TestClient['snapshot']).you, { role: 'player', name: 'Катя' });
+    } finally {
+      await r.done();
+    }
+  });
+});
+
+describe('a name without characters', () => {
+  test('is its first browser\'s: its private rolls and messages to the GM go to no other that takes the name', async () => {
+    const r = await room();
+    try {
+      const anya = await r.join('Аня', HOME);
+      assert.ok((await anya.request('roll', { formula: '1d20', label: 'тайный бросок', vis: 'me' })).ok);
+      assert.ok((await anya.request('say', { text: 'только ведущему', to: 'gm' })).ok);
+      const secrets = (c: TestClient) => ['roll', 'journal', 'snapshot', 'journal:history'].flatMap((e) => c.all(e)).concat([[c.snapshot]]).some((x) => /тайный бросок|только ведущему/.test(JSON.stringify(x)));
+      assert.ok(secrets(anya));
+
+      // by the name typed at the door, and by a change of the name
+      const typed = await r.join('аня', STRANGER);
+      assert.deepEqual([typed.snapshot.you.role, typed.snapshot.waiting?.name], ['spectator', 'аня']);
+      const renamed = await r.join('Вася', STRANGER);
+      assert.equal(renamed.snapshot.you.role, 'player');
+      assert.deepEqual(await renamed.request('rename', { to: 'Аня', carry: false }), { ok: false, code: 'waiting' });
+      assert.ok((await anya.request('roll', { formula: '1d20', label: 'тайный бросок 2', vis: 'me' })).ok);
+      await typed.sync();
+      await renamed.sync();
+      assert.deepEqual([secrets(typed), secrets(renamed)], [false, false]);
+      // the name left behind is still that browser's
+      assert.equal((await r.join('Вася', HOME)).snapshot.you.role, 'spectator');
+      assert.equal((await r.join('Вася', STRANGER)).snapshot.you.role, 'player');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('the same browser comes back, and so do two players of one browser; a restart frees the name, but keeps the device the GM let in', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const first = await r.join('Аня', HOME);
+      assert.equal((await r.join('Боря', HOME)).snapshot.you.role, 'player', 'two at one computer');
+      first.close();
+      assert.equal((await r.join('Аня', HOME)).snapshot.you.role, 'player');
+      const phone = await r.join('Аня', PHONE);
+      assert.equal(phone.snapshot.you.role, 'spectator');
+      await gm.sync();
+      assert.deepEqual(await gm.request('player:admit', { id: lastOf<Knock[]>(gm, 'knocks')[0].id, ok: true }), { ok: true });
+      await r.join('Вера', STRANGER);
+    } finally {
+      await r.done();
+    }
+    const text = fs.readFileSync(path.join(r.dir, 'name-binds.json'), 'utf8');
+    assert.deepEqual((JSON.parse(text) as { names: Array<{ name: string; prints: string[] }> }).names.map((n) => [n.name, n.prints.length]), [['Аня', 2]], 'the file has the names of the GM\'s answers alone, with all their devices');
+    const again = await room(r.dir);
+    try {
+      assert.equal((await again.join('Вера', PHONE)).snapshot.you.role, 'player', 'nobody took it since the start');
+      assert.equal((await again.join('Аня', HOME)).snapshot.you.role, 'player');
+      assert.equal((await again.join('Аня', PHONE)).snapshot.you.role, 'player', 'not asked about a second time');
+      assert.equal((await again.join('Аня', STRANGER)).snapshot.you.role, 'spectator');
+    } finally {
+      await again.done();
+    }
+  });
+
+  test('the switch for a home network lets every browser in, as with characters', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      await r.join('Аня', HOME);
+      const phone = await r.join('Аня', PHONE);
+      const seated = phone.next('snapshot');
+      assert.ok((await gm.request('campaign:patch', { policy: { anyDevice: true } })).ok);
+      assert.equal(((await seated)[0] as TestClient['snapshot']).you.role, 'player');
+      assert.equal((await r.join('Аня', STRANGER)).snapshot.you.role, 'player');
     } finally {
       await r.done();
     }

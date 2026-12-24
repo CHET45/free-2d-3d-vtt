@@ -111,8 +111,8 @@ export interface TableSlots {
   castPrelude?: CastPrelude;
   /** GM layer: the chip beside the name in the bottom panel (for the GM: «скрыт» / «виден», which hides or shows the figurine). */
   vitalsChip?: (t: Target, char: CharView) => TemplateResult | typeof nothing;
-  /** GM layer: more rows of a figurine's menu (right click on it), after «Открыть лист»; drawn anew with every `redraw`. */
-  figurineRows?: (tokenId: Id, menu: { close(): void; redraw(): void }) => TemplateResult;
+  /** GM layer: more rows of a figurine's menu (right click on it), after «Открыть лист»; drawn anew with every `redraw`; `at`: where the menu stands, for a popover a row opens in its place. */
+  figurineRows?: (tokenId: Id, menu: { at: Element; close(): void; redraw(): void }) => TemplateResult;
   /** GM layer: a block of a sheet tab in «Правка»: «Персонаж» under «Техники», «О себе» at its end. */
   sheetExtra?: (tab: SheetTab, t: Target, char: CharView) => TemplateResult | typeof nothing;
   /** GM layer: the choice among the uploaded pictures in a popover at `at`; `maps`: the maps of the scenes too. Absent: no server to ask. */
@@ -155,7 +155,7 @@ export interface Table<C extends TableHost = TableHost> {
   openLobby(): void;
   /** Put a character on the scene at the entry point, clear of other figurines; selects it. A refusal is shown as a toast. */
   enterScene(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail>;
-  /** Pre-check, scale a picture down to `maxSide` (default 1024), get a ticket, POST /upload. */
+  /** Pre-check, scale a picture down to `maxSide` (default 1024; Infinity: its bytes as they are), get a ticket, POST /upload. */
   upload(file: Blob, kind: AssetKind, maxSide?: number): Promise<UploadResult>;
   /** This viewer's journal as the server sends it: rolls, casts, rounds, messages; for the GM also the service lines he asks for. */
   readonly journal: JournalFeed;
@@ -340,7 +340,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     if (!store.canUpload(kind)) return fail('policy');
     let data = file;
     let name = file instanceof File ? file.name : '';
-    if (kind === 'image') {
+    if (kind === 'image' && maxSide !== Infinity) {
       try {
         const ready = await prepareImage(file, maxSide);
         data = ready.blob;

@@ -78,6 +78,30 @@ test('a name typed by hand with rounds goes on as typed; a catalog name typed go
   assert.deepEqual(ops, [{ op: 'condition', id: 'Горит', set: { rounds: 2 } }, { op: 'condition', id: 'blinded', set: {} }]);
 });
 
+test('the rounds stand over the catalog: a button and a condition put it on for that long; a wrong number puts nothing on', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = opened();
+  const rounds = () => popBox(b).querySelector('input[aria-label="Раундов"]');
+  const quick = (n) => popBox(b).querySelectorAll('.cond-term').find((x) => text(x) === n);
+  click(byText(conds(b), 'button', '+ состояние'));
+  dom.flush();
+  click(quick('2'));
+  assert.equal(rounds().value, '2');
+  assert.equal(quick('2').getAttribute('aria-pressed'), 'true');
+  click(quick('2'));
+  assert.equal(rounds().value, '', 'a second press takes the duration away');
+  type(rounds(), 'два');
+  click(byText(popBox(b), 'button', 'Ошеломлён'));
+  assert.equal(rounds().getAttribute('aria-invalid'), 'true');
+  assert.equal(popBox(b).hidden, false);
+  click(quick('3'));
+  assert.equal(rounds().getAttribute('aria-invalid'), null);
+  click(byText(popBox(b), 'button', 'Ошеломлён'));
+  dom.flush();
+  assert.equal(popBox(b).hidden, true);
+  assert.deepEqual(await sent(b, t), [{ ops: [{ op: 'condition', id: 'stunned', set: { rounds: 3 } }] }]);
+});
+
 test('a chip opens its condition: the count, the rounds and «Снять»; each sends one op', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = opened({ conditions: [{ id: 'exhaustion', n: 2, rounds: null }] });

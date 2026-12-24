@@ -7,6 +7,7 @@ import * as THREE from 'three';
 
 const { raiseFloors } = await import('./storeys.ts');
 const { createSurfaces } = await import('../surfaces.ts');
+const { LEFT_MS } = await import('../floors/left.ts');
 THREE.TextureLoader.prototype.loadAsync = () => new Promise(() => {});
 
 const MAP = { v: 1, image: 'a.webp', width: 12, grid: { step: 1.5, offset: [0, 0], show: true, snap: true }, places: [], wallHeight: 4 };
@@ -87,6 +88,47 @@ test('the walls do not go through the floor above, and reach it while it is look
   high.tell([floor('mid', 2)]);
   await new Promise((done) => setTimeout(done));
   assert.ok(wallTop(high.ctx.scene) < 2 - 0.16);
+});
+
+test('the picture of a floor is let go a while after it was left, and loaded anew when it is looked at again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { loadAsync } = THREE.TextureLoader.prototype;
+  const { createElement } = document;
+  t.after(() => {
+    THREE.TextureLoader.prototype.loadAsync = loadAsync;
+    document.createElement = createElement;
+  });
+  document.createElement = (tag) => Object.assign(createElement.call(document, tag), tag === 'canvas' ? { getContext: () => null } : {});
+  const asked = [];
+  let gone = 0;
+  THREE.TextureLoader.prototype.loadAsync = async (url) => {
+    asked.push(url);
+    const map = new THREE.Texture({ naturalWidth: 8, naturalHeight: 8 });
+    map.addEventListener('dispose', () => gone++);
+    return map;
+  };
+  const settled = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+  const b = setup();
+  b.tell([{ ...floor('mid', 3), small: '/mid-less' }, floor('top', 6)]);
+  const over = (i) => b.levels()[i].group.getObjectByName('map-floor-over').material;
+  b.raised.floors.show(2);
+  await settled();
+  assert.deepEqual(asked, ['/mid-less', '/top'], 'the smaller copy where there is one');
+  b.raised.floors.show(1);
+  t.mock.timers.tick(LEFT_MS - 1);
+  b.raised.floors.show(2);
+  t.mock.timers.tick(LEFT_MS);
+  await settled();
+  assert.deepEqual([asked.length, gone], [2, 0], 'a glance down and back loads nothing');
+  b.raised.floors.show(0);
+  t.mock.timers.tick(LEFT_MS);
+  assert.equal(gone, 2);
+  assert.deepEqual([over(0).map, over(1).map], [null, null]);
+  b.raised.floors.show(1);
+  await settled();
+  assert.deepEqual(asked.slice(2), ['/mid-less']);
+  assert.ok(over(0).map);
+  assert.equal(over(1).map, null);
 });
 
 test('the look goes to another floor as it is; a drag and a locked camera keep the floor', () => {

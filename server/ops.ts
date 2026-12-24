@@ -328,8 +328,9 @@ export function charCreate(w: World, a: Actor, req: CharCreateReq, env: OpEnv): 
     return id;
   };
   // A player's id must not depend on what else exists: a "-2" would tell that a hidden character or a broken
-  // file holds that name. The GM keeps the readable slugs.
-  const id = a.role === 'player' ? playerId(slugify(req.name), taken, env) : freeId(slugify(req.name), taken, fresh);
+  // file holds that name. An NPC's goes to every page that sees its figurine, and the name it was made under may be a
+  // secret («The traitor innkeeper», shown as «Innkeeper»): a random one. The GM's player characters keep the readable slugs.
+  const id = a.role === 'player' ? playerId(slugify(req.name), taken, env) : req.kind === 'npc' ? fresh() : freeId(slugify(req.name), taken, fresh);
   let base: Character;
   if (req.from !== undefined) {
     const from = w.char(req.from);

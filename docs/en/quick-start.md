@@ -69,7 +69,7 @@ A character without an owner can be taken by any player at the entry.
 Copy the players' link from **Players** with **Copy** and send it. A player types a name and is at the table; the name is how
 the table knows them on any device.
 
-When a name that already owns characters comes from a new device, you are asked first: press **Let in**. Or give everyone a
+When a name already in use comes from a new device, you are asked first: press **Let in**. Or give everyone a
 link of their own: **Players** → **Add a player**. From the first such link on, the table admits only people with a link.
 
 Before the evening, walk through [the check with your phone](first-game.md). For the players there is

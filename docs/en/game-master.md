@@ -5,8 +5,8 @@ stand on the screen. A right click on a figure or a thing opens its menu: the sh
 
 ## Party and Figures
 
-**Party** lists everyone with hit points and Defense; − and + change the hit points, with Shift by five. A click on a name
-opens the sheet.
+**Party** lists everyone with hit points and Defense; − and + change the hit points, with Shift by five. Press the
+number between them to type one: 17, then **Deal damage** or **Heal**. A click on a name opens the sheet.
 
 **Figures** is who stands on the scene and who may join it:
 
@@ -18,7 +18,7 @@ opens the sheet.
 
 Several figures at once, on a flat map and in 3D: `Shift` and a click adds one or takes it out, a frame drawn with `Shift`
 takes everyone inside it. Drag one and the others go along, in the same order. A right click on any of them hides, hurts,
-heals or takes off them all; a click aside or `Esc` lets them go.
+heals, puts a condition on or takes off them all; a click aside or `Esc` lets them go.
 
 ## A fight
 
@@ -26,6 +26,14 @@ There is no start of a fight to press: **Next round** counts the rounds, and eve
 Players act freely. For an order by initiative switch the order of turns on in the tools of the bottom panel: **Roll
 initiative** for everyone or **Roll for the others**, then **Next turn**. It shows whose turn it is and stops nobody. An enemy the players have met and lost from sight stays there
 in grey, with the name and portrait they last saw. One they have never seen, or one you have hidden, is not there for them.
+
+`T` is **Next turn** and `Shift + T` is **Next round**, on any keyboard layout. They rest while you type, while a small window is
+open and while the interface is hidden. Pressed by mistake? “‹” on the round bar takes it back. All your keys are in the menu
+“⋯” → **Controls** → **The game master’s keys**.
+
+**Condition…** in the menu of a figure puts one on for some rounds: press the number, then the condition. Without a number it
+stays until somebody removes it. What the figure has already stands on top; press it to change or remove it. **Condition for
+all…** does the same for several chosen figures, and **Take off all** there removes one from everybody.
 
 **Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back.
 When the disk does not take the recording, the button on top says “Session: not recorded” and the section says why.
@@ -42,6 +50,8 @@ When the disk does not take the recording, the button on top says “Session: no
 - **It is dark here** limits how far a character sees, with walls or without. One distance for everybody: no torches and no
   darkvision of a single character yet.
 - **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
+- A picture over 4096 pixels on its long side is kept as it is, up to 40 MB, and your browser puts a smaller copy beside it. The
+  players and the 3D view get the copy, since a phone could not open the picture itself.
 - **Add a floor…** lays another picture of the same proportions over the map, see [Floors](#floors).
 - **Undo** takes back a step, **Earlier versions** a whole save.
 - If the page was reloaded before **Save**, open the settings again: **Restore the changes** brings back what you had not saved,

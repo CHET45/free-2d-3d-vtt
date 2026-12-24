@@ -179,3 +179,45 @@ test('the menu of one of them hides, hurts and takes off them all, asked once', 
   await settle();
   assert.deepEqual(b.socket.requests('token:remove').map((r) => [...r.ids].sort()), [['a', 'b', 'c', 'd']]);
 });
+
+/** What a sheet's change needs to show at once on the page. */
+const SHEET = { deathSaves: { ok: 0, fail: 0 }, records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages: [] } };
+
+test('«Состояние всем…» puts it on each once and takes it off all; one who has it keeps its level and starts the rounds anew', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const own = (conditions) => ({ hidden: false, vitals: { hp: 5, hpMax: 10, hpTemp: 0, counters: [] }, conditions });
+  const b = setup([token('a', 'gob', { p: [0.75, 0, 0.75], ...own([]) }), token('b', 'gob', { p: [2.25, 0, 0.75], ...own([{ id: 'exhaustion', n: 3, rounds: null }]) }),
+    token('c', 'boss', { p: [3.75, 0, 0.75], hidden: false }), token('d', 'boss', { p: [5.25, 0, 0.75], hidden: false })],
+  [gmChar('gob', 'Гоблин'), gmChar('boss', 'Вождь', { ...SHEET, conditions: [] })]);
+  const pop = () => b.hud.querySelector('.sh-pop');
+  const press = (label) => {
+    click([...pop().querySelectorAll('button')].find((x) => text(x).trim() === label));
+    dom.flush();
+  };
+  const open = () => {
+    b.table.records.figurineMenu('a', 10, 10);
+    dom.flush();
+    press('Состояние всем…');
+  };
+  const sent = async () => {
+    t.mock.timers.tick(200);
+    await settle();
+    return [b.socket.requests('token:patch').map((r) => [r.id, r.conditions]), b.socket.requests('char:patch').map((r) => [r.id, r.set.ops])];
+  };
+  b.drag([0, 0], [20, 5], SHIFT);
+  open();
+  press('2');
+  click([...pop().querySelectorAll('.cond-pick')].find((x) => text(x) === 'Истощение'));
+  assert.equal(pop().hidden, true);
+  const [figures, sheets] = await sent();
+  assert.deepEqual(figures, [['a', [{ id: 'exhaustion', set: { rounds: 2, n: 1 } }]], ['b', [{ id: 'exhaustion', set: { rounds: 2 } }]]]);
+  assert.deepEqual(sheets, [['boss', [{ op: 'condition', id: 'exhaustion', set: { rounds: 2, n: 1 } }]]], 'the two figurines of one sheet share it');
+  assert.equal(b.table.store.token('b').conditions[0].n, 3);
+  open();
+  assert.equal([...pop().querySelectorAll('.cond-pick')].some((x) => text(x) === 'Истощение'), false, 'all have it');
+  press('Истощение');
+  assert.equal(pop().hidden, false, 'another may be taken off or put on');
+  await sent();
+  assert.deepEqual(['a', 'b'].map((id) => b.table.store.token(id).conditions), [[], []]);
+  assert.deepEqual(b.table.store.char('boss').conditions, []);
+});

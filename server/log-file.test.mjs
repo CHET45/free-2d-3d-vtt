@@ -16,6 +16,7 @@ const read = (file) => readFileSync(file, 'utf8').split('\n').filter(Boolean);
 
 test('no key gets into the file: of the link, of a player, or the bare key of the table', () => {
   assert.equal(hideKeys('  Ведущий, никому не давать: http://localhost:3000/gm/?key=aB-c_1234567'), '  Ведущий, никому не давать: http://localhost:3000/gm/?key=***');
+  assert.equal(hideKeys('  Ведущий, никому не давать: http://localhost:3000/gm/enter#key=aB-c_1234567'), '  Ведущий, никому не давать: http://localhost:3000/gm/enter#key=***');
   assert.equal(hideKeys('http://localhost:3000/gm/?once=aB-c_12 — страница'), 'http://localhost:3000/gm/?once=*** — страница');
   assert.equal(hideKeys('https://a.example/#key=abc'), 'https://a.example/#key=***');
   assert.equal(hideKeys('bad JSON: {"name":"Mio","key":"abc"}'), 'bad JSON: {"name":"Mio","key":"***"}');

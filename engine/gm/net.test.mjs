@@ -176,7 +176,7 @@ const reveal = { id: 'stash', tag: '1', title: 'Тайник за камнем',
 const gmData = () => ({ cards: {}, reveals: [reveal], props: [], markers: [], places: [], rules: [], tracker: null, legend: [] });
 
 /** The page started as `pages/gm/main.ts` starts it, with the GM layer's `extend` run on stand-ins. */
-async function openPage() {
+async function openPage(o = {}) {
   const { startGmSession } = await import('./net.ts');
   /** The page's scene has a wall that blocks sight: a scene without one makes the GM page say the fog hides everything. */
   const walledScene = () => {
@@ -198,7 +198,7 @@ async function openPage() {
   Object.assign(app.ctx, {
     input: createInputCore({ bodyClass: (name, on) => document.body.classList.toggle(name, on) }),
     scene: walledScene(),
-    built: { levels: [], actions: [] },
+    built: { levels: [], actions: o.actions ?? [] },
     pickSpot: () => new THREE.Vector3(1, 0, 2),
     playAction: (id) => app.actions.push(id),
   });
@@ -207,7 +207,7 @@ async function openPage() {
   const sceneTab = document.createElement('div');
   app.ctx.ui.hud.append(shell.panel);
   shell.panel.append(sceneTab);
-  page.starts[0].hooks.extend(app.ctx, gmData(), sceneTab, shell);
+  page.starts[0].hooks.extend(app.ctx, { ...gmData(), ...o.data }, sceneTab, shell);
   shell.panel.append(page.hosts.players, page.hosts.settings);
   return { app, shell, sceneTab, players: page.hosts.players, settings: page.hosts.settings };
 }
@@ -452,6 +452,51 @@ test('an animation for everyone starts on the server clock, wherever this device
   socket.fire('anim', { name: 'door', at: page.table.now() - 10 });
   await wait(20);
   assert.deepEqual(app.actions, ['hatch', 'door']);
+});
+
+test('traps and scene actions go to the players chosen for reveals; a trap is lowered for those who see it', async () => {
+  const grate = { id: 'grate', tag: '', name: 'Решётка', title: 'Решётка поднимается', level: 'ground', height: 2, rise: 1, sink: 1, hold: 0, group: new THREE.Group() };
+  const { sceneTab } = await openPage({ data: { props: [grate] }, actions: [{ id: 'bell', label: 'Колокол' }] });
+  socket.up();
+  await settle();
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  socket.fire('roster', [{ name: 'Аня', screens: 1 }, { name: 'Боря', screens: 1 }]);
+  const chip = (name) => sceneTab.querySelectorAll('.gm-chip').find((c) => text(c) === name);
+  const who = () => text(sceneTab.querySelector('.gm-trap-who'));
+  const widen = sceneTab.querySelector('.gm-trap .gm-widen');
+  const press = (label) => button(sceneTab, label).click();
+  /** What the server sends back to the GM's page. */
+  const answer = () => {
+    const [p, to] = socket.sentOf('prop').at(-1);
+    socket.fire('prop', { ...p, to });
+  };
+
+  press('Опустить');
+  assert.deepEqual([socket.sentOf('prop'), socket.sentOf('propKeys')], [[], []], 'nobody was shown it: nothing to lower, nothing to send');
+  chip('Аня').click();
+  press('Колокол');
+  assert.deepEqual(socket.sentOf('anim'), [['bell', ['Аня']]]);
+  press('Поднять');
+  assert.deepEqual(socket.sentOf('prop').map(([p, to]) => [p.id, to]), [['grate', ['Аня']]]);
+  answer();
+  assert.equal(who(), 'видит: Аня');
+  assert.equal(widen.hidden, false);
+
+  chip('Всем').click();
+  press('Опустить');
+  assert.equal(socket.sentOf('prop').length, 1, 'the choice is wider now, yet only she sees it go down');
+  assert.equal(socket.sentOf('propKeys').length, 1);
+  widen.click();
+  assert.equal(socket.sentOf('prop').at(-1)[1], null);
+  answer();
+  assert.deepEqual([who(), widen.hidden], ['видят', true]);
+  press('Поднять');
+  assert.equal(socket.sentOf('propKeys').length, 2, 'the same audience: only the movement goes');
+  chip('Боря').click();
+  press('Поднять');
+  assert.deepEqual(socket.sentOf('prop').at(-1)[1], ['Боря']);
+  socket.fire('propGone', 'grate');
+  assert.deepEqual([who(), widen.hidden], ['', true]);
 });
 
 test('the toasts stand over the bottom panel; a lost link and its return are told even with the console closed', async () => {

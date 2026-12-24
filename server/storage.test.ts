@@ -149,6 +149,26 @@ test('what was cleaned away lies in the bin under its name and comes back; after
   assert.equal((await t.shown()).bin.length, 0);
 });
 
+test('the smaller copy of a map goes to the bin, back and for good with its picture, and is never listed', async () => {
+  const t = table('pictures-copy');
+  t.put('scenes/inn/map-aaaaaaaa.png', 'map');
+  t.put('scenes/inn/small-aaaaaaaa.webp', 'map less');
+  t.put('scenes/inn/map-bbbbbbbb.png', 'was');
+  t.put('scenes/inn/small-bbbbbbbb.webp', 'was less');
+  const here = () => fs.readdirSync(t.at('scenes/inn')).sort();
+  const all = here();
+  assert.deepEqual((await t.shown()).items.map((p) => p.id).sort(), ['map-aaaaaaaa.png', 'map-bbbbbbbb.png']);
+  assert.equal((await t.clean()).files, 1);
+  assert.deepEqual(here(), ['map-aaaaaaaa.png', 'map.json', 'small-aaaaaaaa.webp']);
+  assert.deepEqual((await t.shown()).bin.map((p) => p.id), ['map-bbbbbbbb.png']);
+  assert.equal((await t.act('restore', { id: 'map-bbbbbbbb.png', scene: 'inn' }))?.code, 200);
+  assert.deepEqual(here(), all);
+  assert.equal((await t.act('remove', { id: 'map-bbbbbbbb.png', scene: 'inn' }))?.code, 200);
+  t.later(REMOVED_DAYS + 1);
+  assert.equal((await t.act('purge'))?.code, 200);
+  assert.deepEqual(fs.readdirSync(t.at('campaign/backups/assets-removed/inn')), []);
+});
+
 test('the list says who uses a picture, and one in use cannot be removed', async () => {
   const t = table('pictures-uses');
   for (const c of ['1', '2', '3']) t.put(`campaign/assets/${id(c)}`, 'x');

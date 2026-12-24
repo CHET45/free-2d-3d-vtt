@@ -1,5 +1,6 @@
-// The door of a name that owns characters, while players join by a typed name: a browser that never played under it waits
-// as a watcher until the GM lets it in. Names without characters are free. What is known of the browsers: name-binds.ts.
+// The door of a name, while players join by a typed one: a browser that never played under it waits as a watcher until the
+// GM lets it in. A name nobody took yet is free: with characters, nobody ever; without, nobody since the server started.
+// What is known of the browsers: name-binds.ts.
 
 import { nameKey, newId } from '../shared/ids.ts';
 import type { Id } from '../shared/model.ts';
@@ -47,7 +48,7 @@ export function createNameDoor(o: {
   const spot = (s: TableSocket, name: string): string => `${nameKey(name)}|${printIn(s)}`;
   const isRefused = (s: TableSocket, name: string): boolean => (refused.get(spot(s, name)) ?? 0) > o.clock();
   const shutFor = (owners: ReadonlySet<string>, name: string, print: Print): boolean =>
-    !o.open() && owners.has(nameKey(name)) && !o.binds.knows(name, print);
+    !o.open() && !(owners.has(nameKey(name)) ? o.binds.knows(name, print) : o.binds.holds(name, print));
   const gmHere = (): boolean => [...o.sockets()].some((s) => s.data.actor.role === 'gm');
   const told = new WeakMap<TableSocket, string>();
   let toldGm = '[]';
@@ -100,15 +101,17 @@ export function createNameDoor(o: {
         // judged before any of them is remembered: two pages of a name that has just got its first character both stay
         const seated = loose.flatMap((s) => {
           const a = s.data.actor;
-          return a.role === 'player' && owners.has(a.key) ? [{ s, a, out: shutFor(owners, a.name, printIn(s)) }] : [];
+          return a.role === 'player' ? [{ s, a, out: shutFor(owners, a.name, printIn(s)) }] : [];
         });
         for (const { s, a, out } of seated) {
           if (out) {
             ask(s, a.name);
             o.become(s, null);
-          } else {
+          } else if (owners.has(a.key)) {
             o.binds.remember(a.name, printIn(s));
             s.data.bound = a.key;
+          } else {
+            o.binds.hold(a.name, printIn(s));
           }
         }
       }

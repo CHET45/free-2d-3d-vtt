@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { ScenePage } from '../../shared/map2d.ts';
 import {
   addFloor, addPlace, cellsAcross, dropFloor, setFloorY, toFloor, wallsBelow, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture, sameDraft, setCells,
-  setOffset, setPicture, setStep, setVersion, setWallHeight, setWidth, setStairs, stairsEnd, floorsOf,
+  setOffset, setPicture, setStep, setVersion, setWallHeight, setWidth, setStairs, stairsEnd, floorsOf, type MapDraft,
 } from './map-draft.ts';
 
 const scene: ScenePage = {
@@ -92,6 +92,15 @@ test('another picture of other proportions moves the places down with it', () =>
   assert.equal(movesPicture(d, start()), true);
   assert.equal(movesPicture(setPicture(start(), `${'a'.repeat(20)}.webp`, { w: 1000, h: 501 }), start()), false);
   assert.equal(draftBody(d).asset, `${'a'.repeat(20)}.webp`);
+  assert.equal('small' in draftBody(d), false);
+});
+
+test('the smaller copy of a large picture goes with it to its floor, and with nothing else', () => {
+  const [big, less] = [`${'a'.repeat(20)}.png`, `${'b'.repeat(20)}.webp`];
+  const d = addFloor(setPicture(start(), big, { w: 8000, h: 4000 }, less), big, { w: 8000, h: 4000 }, less);
+  const sent = (x: MapDraft) => { const { asset, small, floors } = draftBody(x) as { asset?: string; small?: string; floors: Array<{ asset?: string; small?: string }> }; return [asset, small, floors[0].asset, floors[0].small]; };
+  assert.deepEqual(sent(d), [big, less, big, less]);
+  assert.deepEqual(sent(setPicture(d, big, { w: 400, h: 200 })), [big, less, big, undefined], 'the floor in hand has another picture, without a copy');
 });
 
 test('what cannot be saved is said in words, and an unchanged draft is known', () => {

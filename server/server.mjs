@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launcher, places, ROOT, sceneFolders } from '../tools/paths.mjs';
 import { SQUEEZED } from '../tools/squeeze.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
+import { ENTER_HEADERS, enterPage, GM_ENTER, gmLink } from './gm-enter.mjs';
 import { conceal } from './log-file.mjs';
 import { openLog } from './log.mjs';
 import { nodeVersionProblem } from '../tools/node-version.mjs';
@@ -645,7 +646,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     shelf: scenes,
     assets: () => table.assets.list(),
     drop: (ids, to) => table.assets.drop(ids, to),
-    take: (file, { name, by }) => table.assets.ingest(file, { name, by, caps: UPLOAD_CAPS.inbox, move: true }),
+    take: (file, { name, by }) => table.assets.ingest(file, { name, by, caps: { ...UPLOAD_CAPS.inbox, image: UPLOAD_CAPS.gm.image, side: UPLOAD_CAPS.gm.side }, move: true }),
     settle: () => table.flushSync(),
     clock: Date.now,
     log: (line) => log.write(line),
@@ -690,6 +691,20 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (!answer) return notFound(res);
     sendJson(res, answer.code, answer.body);
     answer.after?.();
+  }
+
+  /** The page of the GM's link and the key it sends (server/gm-enter.mjs). */
+  async function gmEnter(req, res) {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      res.writeHead(200, ENTER_HEADERS);
+      return res.end(req.method === 'HEAD' ? undefined : enterPage(table?.lang() ?? 'ru'));
+    }
+    const { origin, host: at } = req.headers;
+    if (req.method !== 'POST' || typeof origin !== 'string' || !gmOriginOk(origin, at, site ?? undefined)) return notFound(res);
+    const body = await readJson(req, 1000);
+    if (!keyMatches(body?.key)) return sendJson(res, 403, { error: 'key' });
+    res.setHeader('Set-Cookie', gmCookie(KEY, overHttps(req)));
+    return sendJson(res, 200, { ok: true });
   }
 
   const server = http.createServer((req, res) => {
@@ -777,6 +792,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
         sendJson(res, 500, { error: `Не получилось. ${WHY}` });
       });
     }
+    if (path === GM_ENTER) return void gmEnter(req, res).catch(() => res.destroy());
     if (table?.http(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);
     if (path === MANIFEST_PATH) {
@@ -787,7 +803,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (icon) return void sendPicture(res, icon, 'public, max-age=86400');
 
     if (path === '/gm' || path.startsWith('/gm/')) {
-      // The key in the link becomes a cookie, then the address bar is cleaned
+      // The key in a link of an older table (now it is `gmLink`) becomes a cookie, then the address bar is cleaned
       const fromQuery = url.searchParams.get('key');
       if (keyMatches(fromQuery) || (req.method === 'GET' && passTaken(url.searchParams.get('once')))) {
         res.writeHead(302, {
@@ -935,8 +951,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
 
   say(dev ? `\nСцена «${scene}» запущена в режиме разработки: страницы обновляются при сохранении файлов.` : `\nСцена «${scene}» запущена.`);
   const local = localSite(port, host);
-  const gmLink = `${site ?? local}/gm/?key=${KEY}`;
-  say(`  Ведущий, никому не давать: ${gmLink}`);
+  say(`  Ведущий, никому не давать: ${gmLink(site ?? local, KEY)}`);
   if (site) say(`  Игроки: ${site}`);
   else say(`  Игроки на этом компьютере: ${local}`);
   if (dev) {

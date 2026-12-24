@@ -112,8 +112,6 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
   options.className = 'sh-glass sh-options';
   options.hidden = true;
   shell.hud.above.appendChild(options);
-  /** The hint of a tool stands over the strip (style.css `.hint-chip`). */
-  const measure = (): void => host.closest<HTMLElement>('.hud')?.style.setProperty('--sh-oh', options.hidden ? '0px' : `${options.offsetHeight + 6}px`);
 
   const ours = (): boolean => openAt !== null && pop.isOpen(openAt);
 
@@ -206,7 +204,6 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
     options.hidden = chosen.length === 0;
     if (ours()) pop.refresh();
     shell.relayout();
-    measure();
   }
 
   const refresh = () => {
@@ -226,7 +223,6 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
   // A tab also opens and closes by its own ×, Escape, a call of its owner or its floating window: the buttons follow.
   // Only a real difference repaints: paint() itself lays the shell out again, which calls this.
   shell.onChange(() => {
-    measure();
     if (dockState() !== painted) refresh();
   });
 

@@ -3,7 +3,7 @@
 // the players with no character; the names fly to the figurine and open the sheet. Players act freely (owner, 18
 // November): no column of who may act, no permission out of turn.
 
-import { dom, click, text } from '../../table/ui/fake-html.mjs';
+import { dom, click, text, type } from '../../table/ui/fake-html.mjs';
 import { gm, settle, snapshot, tableBench, token } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
@@ -104,6 +104,30 @@ test('«−» and «+» change the hit points by one, by five with Shift, within
   t.mock.timers.tick(150);
   await settle();
   assert.deepEqual(b.socket.requests('char:patch').at(-1), { id: 'yuna', set: { vitals: { hp: 9 } } });
+});
+
+test('a press on the numbers opens the window of the bottom panel: 17 of damage in one go, temporary points first', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const list = chars();
+  list[2] = gm('yuna', 'Юна', { kind: 'pc', owner: 'l1nden', vitals: { ...vit(20, 30), hpTemp: 5 }, calc: calc(11, 10), ...v2 });
+  const b = bench({}, { chars: list });
+  const hp = () => rowOf(b, 'yuna').querySelector('.pt-hp');
+  assert.match(hp().getAttribute('title'), /Временных хитов: 5/);
+  click(hp());
+  dom.flush();
+  const pop = b.hud.querySelector('.sh-pop');
+  type(pop.querySelector('.hpop-in'), '17');
+  click(pop.querySelectorAll('button').find((x) => text(x) === 'Нанести урон'));
+  dom.flush();
+  assert.equal(pop.hidden, true);
+  assert.equal(text(hp()), '8 / 30');
+  t.mock.timers.tick(150);
+  await settle();
+  assert.deepEqual(b.socket.requests('char:patch').at(-1), { id: 'yuna', set: { vitals: { hp: 8, hpTemp: 0 } } });
+  click(hp());
+  assert.equal(pop.hidden, false);
+  click(hp());
+  assert.equal(pop.hidden, true, 'a second press closes it');
 });
 
 test('one row per player for those without a character: names on the line, one row per name key', () => {

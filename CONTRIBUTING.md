@@ -27,9 +27,12 @@
 ```sh
 npm run check          # types, tests, abilities, a build of the example with its leak checks
 node --test            # the tests alone
+node tools/smoke.mjs   # a short game on the example scenes in a Chrome with no window, half a minute
 ```
 
-A pull request runs the same checks on Linux and Windows, on the oldest Node.js the table supports and on a current one. A fix comes with a test that fails without it.
+A pull request runs the same checks on Linux, Windows and macOS, on the oldest Node.js the table supports and on a current one,
+and the game in the browser on Linux. Run it yourself after a change of what the pages do (`node tools/check.mjs --smoke` ends with
+it): any error in the console of a page fails it. A fix comes with a test that fails without it.
 What the people at the table will notice gets a line in [CHANGELOG.md](CHANGELOG.md), under `## Next`.
 
 A new version is one commit and a tag: the number in `package.json` grows, `## Next` takes that number, and the tag is `v` and

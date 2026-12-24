@@ -28,6 +28,7 @@ export interface RelayState {
   /** The mark of the world the GM began last on this scene (`Snapshot.world`); absent: none was begun anew yet. */
   world?: string;
 }
+/** `to` of a trap is absent in a snapshot taken before traps had an audience: everyone. */
 export interface RelayCheckpoint extends RelayState { props: PropPayload[] }
 
 export interface Relay {
@@ -37,7 +38,7 @@ export interface Relay {
   checkpoint(): RelayCheckpoint;
   /** The caller has validated this private checkpoint and sends one complete snapshot after restoring it. */
   restore(state: RelayCheckpoint): void;
-  /** Reveals this actor may see, without the audience for a player, and the raised props. */
+  /** Reveals and raised traps this actor may see, without the audience for a player. */
   snapshot(a: Actor): { reveals: RevealPayload[]; props: PropPayload[] };
   /** Registers time, mark, reveal, hide, hideAll, anim, prop, propKeys, look and settings on a socket. */
   attach(socket: TableSocket): void;
@@ -100,11 +101,12 @@ export function parseRelayState(raw: unknown): Result<RelayState> {
   return { ok: true, value: { reveals, settings, ...world }, warnings };
 }
 
-const canSee = (a: Actor, r: { to: string[] | null }) => r.to === null || (a.role === 'player' && r.to.some((n) => nameKey(n) === a.key));
+/** `to`: null, or absent in an old snapshot, is everyone. */
+const canSee = (a: Actor, r: { to?: string[] | null }) => r.to == null || (a.role === 'player' && r.to.some((n) => nameKey(n) === a.key));
 
 /** What a player receives: no audience list, so nobody learns who else was shown it. */
-function forPlayer(r: RevealPayload): RevealPayload {
-  const out: RevealPayload = { ...r };
+function forPlayer<T extends { to?: string[] | null }>(r: T): T {
+  const out = { ...r };
   delete out.to;
   return out;
 }
@@ -149,6 +151,11 @@ export async function openRelay(o: {
   };
   const players = () => [...o.io.of('/').sockets.values()].filter((s) => s.data.actor.role !== 'gm');
 
+  /** The GM's pages and the players this is for. */
+  function shownTo(r: { to?: string[] | null }, tell: (s: TableSocket) => void): void {
+    for (const s of o.io.of('/').sockets.values()) if (s.data.actor.role === 'gm' || canSee(s.data.actor, r)) tell(s);
+  }
+
   function hideOne(id: string): void {
     const r = reveals.get(id);
     if (!r) return;
@@ -171,7 +178,7 @@ export async function openRelay(o: {
       const all = [...reveals.values()];
       return {
         reveals: a.role === 'gm' ? all : all.filter((r) => canSee(a, r)).map(forPlayer),
-        props: [...props.values()],
+        props: a.role === 'gm' ? [...props.values()] : [...props.values()].filter((p) => canSee(a, p)).map(forPlayer),
       };
     },
 
@@ -239,24 +246,30 @@ export async function openRelay(o: {
       listen('hideAll', () => {
         chronicle?.append({ kind: 'hide:all', ids: [...reveals.keys()], traps: [...props.keys()] }, socket.data.actor);
         for (const id of [...reveals.keys()]) hideOne(id);
-        for (const id of props.keys()) o.io.emit('propGone', id);
+        for (const p of props.values()) shownTo(p, (s) => s.emit('propGone', p.id));
         props.clear();
         save();
       });
 
-      listen('anim', (name: unknown) => {
-        const read = READ_LEGACY.id(name);
+      listen('anim', (name: unknown, to: unknown) => {
+        const read = READ_LEGACY.anim(name, to);
         if (!read.ok) return;
         const at = clock() + ANIM_LEAD_MS;
-        o.io.emit('anim', { name: read.value, at });
-        chronicle?.append({ kind: 'anim', name: read.value, starts: at }, socket.data.actor);
+        shownTo(read.value, (s) => s.emit('anim', { name: read.value.name, at }));
+        chronicle?.append({ kind: 'anim', name: read.value.name, starts: at }, socket.data.actor);
       });
 
-      listen('prop', (p: unknown) => {
-        const read = READ_LEGACY.prop(p);
+      listen('prop', (p: unknown, to: unknown) => {
+        const read = READ_LEGACY.prop(p, to);
         if (!read.ok) return;
-        props.set(read.value.id, read.value);
-        o.io.emit('prop', read.value);
+        const next = read.value;
+        const prev = props.get(next.id);
+        props.set(next.id, next);
+        for (const s of players()) {
+          if (canSee(s.data.actor, next)) s.emit('prop', forPlayer(next));
+          else if (prev !== undefined && canSee(s.data.actor, prev)) s.emit('propGone', next.id);
+        }
+        o.io.to('gm').emit('prop', next);
         chronicle?.append({ kind: 'trap', id: read.value.id, title: read.value.title, keys: read.value.keys }, socket.data.actor);
       });
 
@@ -266,7 +279,7 @@ export async function openRelay(o: {
         const p = props.get(read.value.id);
         if (!p) return;
         props.set(p.id, { ...p, keys: read.value.keys });
-        o.io.emit('propKeys', p.id, read.value.keys);
+        shownTo(p, (s) => s.emit('propKeys', p.id, read.value.keys));
         chronicle?.append({ kind: 'trap', id: p.id, title: p.title, keys: read.value.keys }, socket.data.actor);
       });
 

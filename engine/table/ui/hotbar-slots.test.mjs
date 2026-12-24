@@ -21,7 +21,6 @@ const more = (b) => grid(b).querySelector('.more');
 const strip = (b) => b.hud.querySelector('.aim-strip');
 const popBox = (b) => b.hud.querySelector('.sh-pop');
 const card = (b) => (popBox(b).hidden ? null : popBox(b).querySelector('.detail'));
-const hasHotbar = () => document.body.classList.contains('has-hotbar');
 /** A greyed cell: aria-disabled with the class `off`, never the attribute `disabled`, so its card still opens. */
 const greyed = (el) => {
   const on = el.getAttribute('aria-disabled') === 'true';
@@ -102,7 +101,6 @@ test('the cells are a grid of six: one per ability in the order of the sheet, th
   assert.equal(slots(b).length, 2);
   assert.equal(empties(b).length, 4);
   assert.ok(cellsOf(b).every((c) => c.classList.contains('sl')));
-  assert.equal(hasHotbar(), true);
 });
 
 test('a cell shows the glyph and its digit as its last child, in the corner', () => {

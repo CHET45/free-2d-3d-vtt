@@ -186,12 +186,16 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   // the connection line in «Настройки», who is online and the players' link in «Игроки», the toasts of a lost link
   const link = mountGmLink(table, socket, hosts, toast);
 
-  // ── Players and who gets the next reveal ─────────────────────────────────
-  /** Names the next reveal goes to; empty means everyone. */
+  // ── Players and who gets the next reveal, trap or scene action ───────────
+  /** Names the next one goes to; empty means everyone. */
   const audience = new Set<string>();
+  const chosen = (): string[] | null => (audience.size ? [...audience] : null);
+  /** «Ловушки и анимации» says it too: the chips stand far above. */
+  const trapFor = el('p', 'gm-hint');
   const chips = el('div', 'gm-chips');
   const renderChips = () => {
     chips.replaceChildren();
+    trapFor.textContent = audience.size ? t`Увидят только: ${[...audience].join(', ')}` : t('Увидят все. Выбрать игроков — «Кому раскрывать» выше');
     const all = el('button', 'gm-chip', t('Всем'));
     all.classList.toggle('on', audience.size === 0);
     all.addEventListener('click', () => {
@@ -206,7 +210,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
       const c = el('button', 'gm-chip', entry && entry.screens > 1 ? `${name} ×${entry.screens}` : name);
       c.classList.toggle('on', audience.has(name));
       c.classList.toggle('away', !entry);
-      c.title = entry ? t('Раскрывать только этому игроку (можно выбрать нескольких)') : t('Сейчас не на связи');
+      c.title = entry ? t('Раскрывать только этому игроку: скрытое, ловушки, анимации (можно выбрать нескольких)') : t('Сейчас не на связи');
       c.addEventListener('click', () => {
         if (audience.has(name)) audience.delete(name);
         else audience.add(name);
@@ -233,7 +237,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     main.title = t('Показать выбранным игрокам / скрыть');
     main.addEventListener('click', () => {
       if (shown.has(r.id)) socket.emit('hide', r.id);
-      else socket.emit('reveal', pack(r), fly.checked, audience.size ? [...audience] : null);
+      else socket.emit('reveal', pack(r), fly.checked, chosen());
     });
     const widen = el('button', 'gm-widen', t('всем'));
     widen.title = t('Игрок рассказал остальным: показать всем');
@@ -332,23 +336,44 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
 
   // ── Traps that rise out of the floor ─────────────────────────────────────
   const anim = createPropAnimator(ctx, serverNow);
-  const onServer = new Set<string>();
+  /** The traps the players' pages hold: who they are for (null: everyone) and how they move. */
+  const onServer = new Map<string, { to: string[] | null; keys: Keys }>();
   for (const p of secrets.props) anim.add(p.id, p.group, p.height, [[0, 0]]);
-  const [trapSec, , trapBody] = section(t('Ловушки и анимации у всех'));
+  const [trapSec, , trapBody] = section(t('Ловушки и анимации'));
+  trapBody.appendChild(trapFor);
   const trapButtons: HTMLButtonElement[] = [];
+  const trapWho = new Map<string, { who: HTMLElement; widen: HTMLButtonElement }>();
+  /** Going up, a trap is for the players chosen now; going down, for those who see it. */
   const sendKeys = (p: TrapProp, keys: Keys) => {
-    if (onServer.has(p.id)) socket.emit('propKeys', p.id, keys);
-    else socket.emit('prop', packProp(p, keys));
+    const at = onServer.get(p.id);
+    const to = chosen();
+    const same = at !== undefined && (at.to === null ? to === null : to !== null && at.to.length === to.length && at.to.every((n) => to.includes(n)));
+    if (same) socket.emit('propKeys', p.id, keys);
+    else socket.emit('prop', packProp(p, keys), to);
   };
   /** From wherever it is now to `to`, at its own speed. */
   const move = (p: TrapProp, to: number, secs: number) => {
     const t0 = serverNow() + LEAD;
     const from = anim.value(p.id);
-    sendKeys(p, [[t0, from], [t0 + Math.max(0.05, secs * Math.abs(to - from)) * 1000, to]]);
+    const keys: Keys = [[t0, from], [t0 + Math.max(0.05, secs * Math.abs(to - from)) * 1000, to]];
+    if (to > 0) sendKeys(p, keys);
+    // one nobody was shown has nothing to lower, and its name and shape stay here
+    else if (onServer.has(p.id)) socket.emit('propKeys', p.id, keys);
   };
   for (const p of secrets.props) {
     const row = el('div', 'gm-trap');
-    row.appendChild(el('div', 'gm-trap-name', p.tag ? `${p.tag} · ${p.name}` : p.name));
+    const head = el('div', 'gm-trap-name', p.tag ? `${p.tag} · ${p.name}` : p.name);
+    const who = el('span', 'gm-trap-who');
+    const widen = el('button', 'gm-widen', t('всем'));
+    widen.title = t('Игрок рассказал остальным: показать всем');
+    widen.addEventListener('click', () => {
+      const at = onServer.get(p.id);
+      if (at) socket.emit('prop', packProp(p, at.keys), null);
+    });
+    head.append(who, widen);
+    trapWho.set(p.id, { who, widen });
+    trapButtons.push(widen);
+    row.appendChild(head);
     const btns = el('div', 'gm-row');
     if (p.hold > 0) {
       const fire = el('button', 'btn accent', t('Сработать'));
@@ -386,9 +411,9 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     trapBody.appendChild(row);
   }
   for (const a of ctx.built.actions) {
-    const b = el('button', 'btn accent', t`${a.label} — всем`);
-    b.title = t('Запустить анимацию одновременно на всех экранах');
-    b.addEventListener('click', () => socket.emit('anim', a.id));
+    const b = el('button', 'btn accent', a.label);
+    b.title = t('Запустить анимацию одновременно у всех, кому она видна');
+    b.addEventListener('click', () => socket.emit('anim', a.id, chosen()));
     trapBody.appendChild(b);
     trapButtons.push(b);
   }
@@ -409,9 +434,18 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     for (const c of [lockBox, markLook]) c.disabled = !live;
     if (live) hideAll.disabled = shown.size === 0 && onServer.size === 0;
   };
-  const trackProp = (id: string, keys: Keys) => {
-    onServer.add(id);
+  const syncTraps = () => {
+    trapWho.forEach(({ who, widen }, id) => {
+      const at = onServer.get(id);
+      const up = at !== undefined && at.keys[at.keys.length - 1][1] > 0;
+      who.textContent = !up ? '' : at.to ? t`видит: ${at.to.join(', ')}` : t('видят');
+      widen.hidden = !up || at.to === null;
+    });
+  };
+  const trackProp = (id: string, keys: Keys, to: string[] | null) => {
+    onServer.set(id, { to, keys });
     anim.setKeys(id, keys);
+    syncTraps();
     setHead();
   };
 
@@ -422,7 +456,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     for (const r of s.reveals) shown.set(r.id, r.to ?? null);
     onServer.clear();
     for (const p of secrets.props) anim.setKeys(p.id, [[0, 0]]);
-    for (const p of s.props) trackProp(p.id, p.keys);
+    for (const p of s.props) trackProp(p.id, p.keys, p.to ?? null);
+    syncTraps();
     renderChips();
     applySettings(s.settings);
     syncReveals();
@@ -444,11 +479,12 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   });
   // the server's moment on this page's clock, for the code that still counts in Date.now()
   socket.on('anim', (a) => runAt(a.at, clock.now() - Date.now(), () => ctx.playAction(a.name)));
-  socket.on('prop', (p) => trackProp(p.id, p.keys));
-  socket.on('propKeys', trackProp);
+  socket.on('prop', (p) => trackProp(p.id, p.keys, p.to ?? null));
+  socket.on('propKeys', (id, keys) => trackProp(id, keys, onServer.get(id)?.to ?? null));
   socket.on('propGone', (id) => {
     onServer.delete(id);
     anim.setKeys(id, [[0, 0]]);
+    syncTraps();
     setHead();
   });
   socket.on('settings', applySettings);

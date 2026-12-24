@@ -8,11 +8,10 @@ import { html, nothing, render } from 'lit-html';
 import { ref } from 'lit-html/directives/ref.js';
 import { LIMITS } from '../../shared/limits.ts';
 import type { MapWall } from '../../shared/map2d.ts';
-import type { AssetId } from '../../shared/model.ts';
 import type { Table } from '../table/table.ts';
 import type { Tpl } from '../table/ui/view.ts';
 import type { GmShell } from './console.ts';
-import { assetOf, pictureButtons, type PictureSource } from './picture-file.ts';
+import { pictureButtons, uploadMap, type MapUpload, type PictureSource } from './picture-file.ts';
 import { isVtt, openVtt, VTT_FILES, vttPicture, vttSummary } from './uvtt.ts';
 import { heard, t } from '../../shared/i18n.ts';
 import { starter } from '../../shared/starter.ts';
@@ -127,9 +126,9 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   /** A scene is being removed or brought back: a second click would be about one already gone. */
   let changing = false;
   let copying: { from: SceneEntry; title: string; table: boolean; setUp: boolean; sending: boolean; error: string } | null = null;
-  /** The form of a new scene; null while it is closed. `asset`: the picture once the server has it. */
+  /** The form of a new scene; null while it is closed. `sent`: the picture once the server has it. */
   const layouts = layoutsBlock(() => paint());
-  let form: { title: string; file: PictureSource | null; /** The size and the walls out of a map file, and what to say of it. */ map: { width: number; walls: MapWall[]; said: string } | null; asset: AssetId | null; sending: 'make' | 'go' | null; error: string; focus: boolean } | null = null;
+  let form: { title: string; file: PictureSource | null; /** The size and the walls out of a map file, and what to say of it. */ map: { width: number; walls: MapWall[]; said: string } | null; sent: MapUpload | null; sending: 'make' | 'go' | null; error: string; focus: boolean } | null = null;
 
   async function load(): Promise<void> {
     try {
@@ -232,16 +231,17 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       f.error = why;
       paint();
     };
-    if (f.asset === null) {
-      const up = await assetOf(table, f.file);
+    if (f.sent === null) {
+      const up = await uploadMap(table, f.file);
       if (!up.ok) return refuse(up.error);
-      f.asset = up.id;
+      f.sent = up.map;
     }
-    const res = await postScenes('new', { title, asset: f.asset, ...(f.map ? { map: { width: f.map.width, walls: f.map.walls } } : {}) });
+    const { id: asset, small, note } = f.sent;
+    const res = await postScenes('new', { title, asset, ...(small ? { small } : {}), ...(f.map ? { map: { width: f.map.width, walls: f.map.walls } } : {}) });
     if (!res.ok) return refuse(res.error);
     const id = String(res.data.id);
     form = null;
-    done = made(title, res.data);
+    done = `${made(title, res.data)}${note ? ` ${note}` : ''}`;
     await load();
     if (then === 'make') return;
     session.put(FRESH_KEY, id);
@@ -262,7 +262,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
 
   /** A picture, or a map file with its picture, size, walls and doors (uvtt.ts). */
   async function take(f: NonNullable<typeof form>, file: PictureSource): Promise<void> {
-    Object.assign(f, { file: null, map: null, asset: null, error: '' });
+    Object.assign(f, { file: null, map: null, sent: null, error: '' });
     if ('url' in file || !isVtt(file.name)) f.file = file;
     else {
       const name = file.name.replace(/\.\w+$/, '');
@@ -300,7 +300,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       <div class="gm-field"><span>${t('Картинка карты')}</span>
         <div class="gm-scenes-line">${pictureButtons(table, t('Выбрать файл…'), off, (file) => void take(f, file), true, VTT_FILES)}<span>${f.file ? f.file.name : t('png, jpg, webp или карта Dungeondraft (.dd2vtt)')}</span></div></div>
       ${f.map ? html`<p class="gm-note" role="status">${f.map.said}</p>` : nothing}
-      <p class="gm-note">${t`Большую картинку уменьшу до ${LIMITS.imageSide.gm} точек по длинной стороне. Размер клетки и сетку настроите на самой карте.`}</p>
+      <p class="gm-note">${t`Для картинки больше ${LIMITS.imageSide.gm} точек по длинной стороне сделаю уменьшенную копию: её получат игроки, исходная останется у вас. Размер клетки и сетку настроите на самой карте.`}</p>
       ${f.error ? html`<p class="gm-play-error" role="alert">${f.error}</p>` : nothing}
       <div class="gm-scenes-line">
         ${state?.canSwitch ? html`<button class="btn primary" type="button" ?disabled=${off} @click=${() => void make('go')}>${f.sending === 'go' ? t('Загружаю…') : t('Создать и перейти')}</button>` : nothing}
@@ -360,7 +360,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     render(html`${welcome ? welcomeBlock() : nothing}<section class="gm-item gm-scenes" aria-label=${t('Сцены')}>
       ${form ? formBlock(form) : html`<div><button class="btn" type="button" @click=${() => {
         copying = null;
-        form = { title: '', file: null, map: null, asset: null, sending: null, error: '', focus: true };
+        form = { title: '', file: null, map: null, sent: null, sending: null, error: '', focus: true };
         done = '';
         paint();
       }}>${t('Новая сцена из картинки')}</button></div>`}

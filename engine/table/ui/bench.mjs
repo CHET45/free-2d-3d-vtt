@@ -123,7 +123,7 @@ export function fakeApp() {
   const hud = document.createElement('div');
   hud.className = 'hud';
   document.body.appendChild(hud);
-  const app = { keys: [], flights: [], times: [], weathers: [], refloors: [], levels: [], hints: [], toggles: [], helps: 0, spawn: [1, 0, 2], ground: 0.25, locked: false, probe: { holds: 0, released: 0 } };
+  const app = { keys: [], flights: [], times: [], weathers: [], refloors: [], levels: [], hints: [], toggles: [], helps: 0, helpLists: [], spawn: [1, 0, 2], ground: 0.25, locked: false, probe: { holds: 0, released: 0 } };
   const toggleListeners = [];
   app.ctx = {
     root: document.body,
@@ -132,6 +132,7 @@ export function fakeApp() {
       labelLayer: hud,
       flashHint: (t) => app.hints.push(t),
       openHelp: () => app.helps++,
+      addHelp: (title, lines) => app.helpLists.push({ title, lines }),
       setView() {},
       shell: createShell(hud, {
         prefs: { get: (k) => localStorage.getItem(k), set: (k, v) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)) },

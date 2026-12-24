@@ -32,7 +32,8 @@ export const LIMITS = {
   frameBytes: { player: 64_000, open: 256_000, whole: 8_000_000, gm: 16_000_000 },
   upload: {
     player: { image: 4_000_000, model: 8_000_000, sound: 0 },
-    gm: { image: 12_000_000, model: 24_000_000, sound: 60_000_000 },
+    // the picture of a map goes as it is, whatever its maker made of it
+    gm: { image: 40_000_000, model: 24_000_000, sound: 60_000_000 },
     inbox: { image: 24_000_000, model: 32_000_000, sound: 60_000_000 },
   },
   /** Bytes per player name per server run. */
@@ -47,6 +48,8 @@ export const LIMITS = {
   /** The end of the folder is the GM's: players' uploads stop this far before `assetsDirBytes`. */
   assetsDirGm: 500_000_000,
   imageSide: { player: 2_048, gm: 4_096, inbox: 4_096 },
+  /** The picture of a map the GM sends as it is; past `imageSide.gm` it has a smaller copy for the players. A WebP ends at 16383. */
+  mapSide: 16_000,
   glbTris: { player: 60_000, gm: 300_000, inbox: 300_000 },
   glbDraws: { player: 24, gm: 64, inbox: 64 },
   glbJsonBytes: 4_000_000,

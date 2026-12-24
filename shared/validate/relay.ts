@@ -49,6 +49,8 @@ const relayKey: Read<[number, number]> = (v, path, out) => {
 };
 const KEYS = listOf(relayKey, { min: 1, max: RELAY.keys });
 const AUDIENCE = nullable(listOf(text(LIMITS.playerName), { min: 1, max: RELAY.audience }));
+/** Absent: everyone. One that does not read is refused, never taken for everyone. */
+const audienceOf = (to: unknown, out: Issue[]) => (to === undefined ? null : AUDIENCE(to, '/to', out, {}));
 const RELAY_TITLE = text(RELAY.title);
 
 const REVEAL: Shape<Omit<RevealPayload, 'to'>> = {
@@ -59,7 +61,7 @@ const REVEAL: Shape<Omit<RevealPayload, 'to'>> = {
   view: { read: packed },
 };
 
-const PROP: Shape<PropPayload> = {
+const PROP: Shape<Omit<PropPayload, 'to'>> = {
   id: { read: relayId },
   title: { read: RELAY_TITLE },
   level: { read: relayId },
@@ -76,7 +78,9 @@ const SWITCHES: ReadonlyArray<'camLock' | 'lockSheets' | 'grid'> = ['camLock', '
 /** Readers for the scene relay, with the limits the relay always had. */
 export const READ_LEGACY: {
   reveal(r: unknown, fly: unknown, to: unknown): Result<{ r: RevealPayload; fly: boolean; to: string[] | null }>;
-  prop(p: unknown): Result<PropPayload>;
+  /** `to`: names, or null or absent for everyone. */
+  prop(p: unknown, to?: unknown): Result<PropPayload>;
+  anim(name: unknown, to?: unknown): Result<{ name: string; to: string[] | null }>;
   propKeys(id: unknown, keys: unknown): Result<{ id: string; keys: Keys }>;
   mark(m: unknown): Result<{ p: Vec3; look: boolean }>;
   look(v: unknown): Result<CameraLook>;
@@ -87,12 +91,20 @@ export const READ_LEGACY: {
   reveal(r, fly, to) {
     const out: Issue[] = [];
     const reveal = readObject(r, '', out, REVEAL, 'relay');
-    const audience = to === undefined ? null : AUDIENCE(to, '/to', out, {});
+    const audience = audienceOf(to, out);
     return finish(reveal && audience !== undefined ? { r: reveal as RevealPayload, fly: fly === true, to: audience } : undefined, out);
   },
-  prop(p) {
+  prop(p, to) {
     const out: Issue[] = [];
-    return finish(readObject(p, '', out, PROP, 'relay'), out);
+    const prop = readObject(p, '', out, PROP, 'relay');
+    const audience = audienceOf(to, out);
+    return finish(prop && audience !== undefined ? { ...prop, ...(to === undefined ? {} : { to: audience }) } : undefined, out);
+  },
+  anim(name, to) {
+    const out: Issue[] = [];
+    const id = relayId(name, '/name', out, {});
+    const audience = audienceOf(to, out);
+    return finish(id !== undefined && audience !== undefined ? { name: id, to: audience } : undefined, out);
   },
   propKeys(id, keys) {
     const out: Issue[] = [];

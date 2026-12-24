@@ -1,5 +1,5 @@
 // Several figurines in the GM's hand at once, what is the same on the flat view and in 3D: which ones they are and the
-// right click's menu that hides, shows, hurts, heals or takes off them all. The choice is this page's own: the table's
+// right click's menu that hides, shows, hurts, heals, puts a condition on or takes off them all. The choice is this page's own: the table's
 // selection stays one figurine (the panels), and the server hears the requests it always had, one per figurine. How they
 // are picked and carried along is the view's (engine2d/gm/group.ts, engine/gm/group3d.ts).
 
@@ -10,9 +10,11 @@ import { setHp, setHpBoth } from '../../table/state/edits.ts';
 import { applyDamage, applyHeal } from '../../table/state/panel.ts';
 import type { TableHost } from '../../table/host.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
+import { conditionHolder, openConditionPicker, type ConditionHolder } from '../../table/ui/conditions.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { readAmount } from '../../table/ui/hp-pop.ts';
 import type { Tpl } from '../../table/ui/view.ts';
+import { conditionName } from '../../../shared/conditions.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import { clamp } from '../../../shared/map-cells.ts';
 import type { Id } from '../../../shared/model.ts';
@@ -112,7 +114,47 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
     }
   }
 
-  function rows(menu: { close(): void; redraw(): void }): TemplateResult {
+  /** «Состояние всем…»: the picker for the whole group, over it what is on any of them, taken off all by a press. */
+  function conditions(at: Element): void {
+    const seen = new Set<string>();
+    const each = [...group].flatMap((id): ConditionHolder[] => {
+      const t = store.token(id);
+      if (!t) return [];
+      // as the hit points: figurines that share their character's sheet are one
+      const key = t.vitals ? id : `char ${t.char}`;
+      const h = seen.has(key) ? null : conditionHolder(table, { char: t.char, token: id });
+      seen.add(key);
+      return h === null ? [] : [h];
+    });
+    const has = (h: ConditionHolder, id: string): boolean => h.conditions().some((c) => c.id === id);
+    const all: ConditionHolder = {
+      // what everyone has: the rest is offered
+      conditions: () => each[0]?.conditions().filter((c) => each.every((h) => has(h, c.id))) ?? [],
+      setCondition(id, set) {
+        let full = 0;
+        for (const h of each) {
+          if (set === null) {
+            if (has(h, id)) h.setCondition(id, null);
+          } else if (has(h, id)) {
+            // it keeps its level; a new duration starts for it as for the others
+            if (set.rounds !== undefined) h.setCondition(id, { rounds: set.rounds });
+          } else if (h.conditions().length >= LIMITS.conditions) full++;
+          else h.setCondition(id, set);
+        }
+        if (full > 0) table.toast(t`Состояний уже ${LIMITS.conditions}, больше не взять. Таких фигурок: ${full}`);
+      },
+    };
+    openConditionPicker(table, at, all, () => {
+      const on = [...new Set(each.flatMap((h) => h.conditions().map((c) => c.id)))];
+      return on.length === 0 ? nothing : html`<div class="cond-list"><span class="sh-pop-hint">${t('Снять у всех')}</span>${on.map((id) => html`<button class="sh-chip sheet-cond-row" type="button"
+        title=${t`Снять у всех: ${conditionName(id)}`} @click=${() => {
+          all.setCondition(id, null);
+          table.ctx.ui.shell.pop.refresh();
+        }}>${conditionName(id)}${icon('x')}</button>`)}</div>`;
+    });
+  }
+
+  function rows(menu: { at: Element; close(): void; redraw(): void }): TemplateResult {
     const off = store.phase() !== 'ready';
     const list = [...group].flatMap((id) => store.token(id) ?? []);
     const hurt = (act: 'dmg' | 'heal') => (e: Event): void => {
@@ -137,6 +179,7 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
           @input=${(e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid')}>
         <button class="sh-btn" type="button" ?disabled=${off} title=${t('Число снимается с каждого, сначала временные хиты')} @click=${hurt('dmg')}>${t('Урон всем')}</button>
         <button class="sh-btn" type="button" ?disabled=${off} @click=${hurt('heal')}>${t('Вылечить всех')}</button></div>
+      <button type="button" class="sh-row" role="menuitem" ?disabled=${off} @click=${() => conditions(menu.at)}>${icon('figure')}${t('Состояние всем…')}</button>
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Листы персонажей остаются')} @click=${() => {
         if (asked !== menu) {
           asked = menu;

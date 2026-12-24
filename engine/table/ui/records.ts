@@ -224,7 +224,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const box = ctx.ui.hud.getBoundingClientRect();
     anchor.style.left = `${x - box.left}px`;
     anchor.style.top = `${y - box.top}px`;
-    const menu = { close: () => shell.pop.close(), redraw: () => shell.pop.refresh() };
+    const menu = { at: anchor, close: () => shell.pop.close(), redraw: () => shell.pop.refresh() };
     const charId = store.token(tokenId)!.char;
     const reads = gm || store.myChars().some((c) => c.id === charId);
     shell.pop.open(anchor, () => html`<h6>${store.nameOf(tokenId).toLocaleUpperCase('ru')}</h6>

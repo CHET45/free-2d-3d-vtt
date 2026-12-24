@@ -310,6 +310,12 @@ export const EN: Readonly<Record<string, string>> = {
   'Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Alt — не по клеткам, Esc — стереть': 'Ruler: click the points of a path, double click to end, Alt to ignore the grid, Esc to clear',
   'Вся карта на экране (клавиша Home)': 'The whole map on the screen (Home key)',
   'Как смотреть карту': 'How to look at the map',
+  // the same map raised (engine/map3d)
+  'Общий план': 'Overview',
+  'Сверху': 'Top',
+  'Прямо сверху, как на плоской карте': 'Straight from above, like the flat map',
+  'Картинка карты не загрузилась. Обновите страницу.': 'The map picture did not load. Reload the page.',
+  'Картинка этажа не загрузилась. Обновите страницу.': 'The picture of this floor did not load. Reload the page.',
   // ── the order of turns (engine/table/ui/turn-strip.ts, engine/table/round.ts) ──
   'Порядок ходов': 'Turn order',
   '{0}: сейчас ходит': '{0}: taking a turn now',
@@ -762,6 +768,9 @@ export const EN: Readonly<Record<string, string>> = {
   'Своё состояние': 'Your own condition',
   'Своё: например, «Горит»': 'Your own, for example “Burning”',
   'Раундов': 'Rounds',
+  'Срок': 'Lasts',
+  'Срок в раундах': 'How many rounds it lasts',
+  'Раундов: {0}': 'Rounds: {0}',
   'раундов': 'rounds',
   'Добавить': 'Add',
   'Раунды снимаются с каждым ходом в бою; без числа состояние держится, пока его не снимут.': 'Rounds go down with every round of a fight; without a number the condition stays until somebody removes it.',

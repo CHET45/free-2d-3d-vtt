@@ -1,0 +1,462 @@
+// A short game in a real browser with no window: on a 3D scene and on a flat map the game master's page and a player's page
+// side by side. The player types a name, enters the scene, moves the figure, rolls a die and casts an ability; the game master's
+// page must show each of it, and both pages must come back to the same table after a reload. An exception nobody
+// caught or an error in the console of either page fails the run, whatever else went right.
+//
+//   node tools/smoke.mjs [scene …]        default: example example-2d
+//   node tools/smoke.mjs --software       without the video card, as on a server that has none
+//   node tools/smoke.mjs --shots <folder> a picture of both pages when a scene fails
+//
+// The table is one of its own: a fresh data folder in the temporary files, 127.0.0.1, the first free port of PORTS; it, the
+// browser and the folder are taken away at the end. CHROME names the browser when it is not in one of the usual places. Without a
+// browser the run is left out with a line that says so; in CI, where it must be there, that is an error.
+//
+// Nothing here waits for a time: every step waits until the pages show what it is after (`until`), and the limits only
+// say when to give up.
+
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { devtoolsOf, end, findChrome, startChrome } from './chrome.mjs';
+import { sceneKind } from './config.mjs';
+import { isMain } from './main.mjs';
+import { ROOT } from './paths.mjs';
+import { portTaken } from './port.mjs';
+
+const PORTS = [3170, 3179];
+const SCREEN = { width: 1280, height: 800 };
+/** Seconds until a step is given up. A computer without a video card draws a 3D scene slowly; a build comes before the first page. */
+const LIMIT = { build: 180, page: 90, step: 45 };
+const PLAYER = 'Smoke';
+const HERO = 'Scout';
+/** In the starter kit of every copy: aimed round the caster with one press, with a blow, sparks, sound and a shaken screen. */
+const ABILITY = 'ground-slam';
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** Errors of the console that say nothing about the table, each with the reason. A new one needs a reason too. */
+export const HARMLESS = [];
+
+/** What the command line asks for; throws in words on what it cannot be. */
+export function wanted(argv) {
+  const o = { scenes: [], software: false, shots: null };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--software') o.software = true;
+    else if (argv[i] === '--shots') {
+      if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw new Error('--shots: the folder for the pictures');
+      o.shots = resolve(argv[++i]);
+    } else if (argv[i].startsWith('--')) throw new Error(`${argv[i]}: no such setting`);
+    else o.scenes.push(argv[i]);
+  }
+  if (o.scenes.length === 0) o.scenes = ['example', 'example-2d'];
+  return o;
+}
+
+/** What to do without a browser: null when there is one. */
+export const withoutChrome = (chrome, env = process.env) => (chrome ? null
+  : env.CI ? { code: 1, line: '✗ No Chrome here: the check in a browser cannot run. Name it in CHROME.' }
+    : { code: 0, line: '– The check in a browser is left out: no Chrome found. Name it in CHROME to run it.' });
+
+/** The error an event of Chrome tells of, as one text; null for anything else and for the harmless ones. */
+export function problemOf(method, p, harmless = HARMLESS) {
+  let text = null;
+  if (method === 'Runtime.exceptionThrown') {
+    const d = p.exceptionDetails;
+    text = `uncaught: ${d.exception?.description ?? d.exception?.value ?? d.text}`;
+  } else if (method === 'Runtime.consoleAPICalled' && (p.type === 'error' || p.type === 'assert')) {
+    text = `console: ${p.args.map((a) => a.description ?? (a.value === undefined ? a.type : String(a.value))).join(' ')}`;
+  } else if (method === 'Log.entryAdded' && p.entry.level === 'error') {
+    text = `browser: ${p.entry.text}${p.entry.url ? ` (${p.entry.url})` : ''}`;
+  } else if (method === 'Inspector.targetCrashed') text = 'the page crashed';
+  return text === null || harmless.some((h) => h.text.test(text)) ? null : text;
+}
+
+/** The browser over its own protocol, every page in one connection; each page has cookies and a memory of its own. */
+async function connectBrowser(address) {
+  const socket = new WebSocket(address);
+  await new Promise((done, fail) => {
+    socket.onopen = done;
+    socket.onerror = () => fail(new Error('Chrome did not let the check in'));
+  });
+  let last = 0;
+  const waiting = new Map();
+  const pages = new Map();
+  /** Nobody will answer any more: Chrome, or the one page of `sessionId`. */
+  const lost = (why, sessionId) => {
+    for (const w of [...waiting.values()]) if (sessionId === undefined || w.sessionId === sessionId) w.answer({ error: { message: why } });
+  };
+  socket.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id !== undefined) return waiting.get(m.id)?.answer(m);
+    pages.get(m.sessionId)?.(m.method, m.params);
+    if (m.method === 'Inspector.targetCrashed') lost('the page crashed', m.sessionId);
+  };
+  socket.onclose = () => lost('Chrome is gone');
+  const send = (method, params = {}, sessionId = undefined) => new Promise((done, fail) => {
+    if (socket.readyState !== WebSocket.OPEN) return fail(new Error('Chrome is gone'));
+    const id = ++last;
+    // a page that hangs answers nothing at all
+    const late = setTimeout(() => waiting.get(id).answer({ error: { message: `no answer to ${method} within ${LIMIT.page} s` } }), LIMIT.page * 1000);
+    waiting.set(id, {
+      sessionId,
+      answer({ error, result }) {
+        clearTimeout(late);
+        waiting.delete(id);
+        if (error) fail(new Error(error.message));
+        else done(result);
+      },
+    });
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+  });
+  return {
+    async page(name) {
+      const { browserContextId } = await send('Target.createBrowserContext');
+      const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, ...SCREEN });
+      const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+      const problems = [];
+      pages.set(sessionId, (method, p) => {
+        const text = problemOf(method, p);
+        if (text !== null) problems.push(text);
+      });
+      const ask = (method, params) => send(method, params, sessionId);
+      for (const part of ['Page', 'Runtime', 'Log', 'Inspector']) await ask(`${part}.enable`);
+      // each page thinks it is the one in front, or its frames would stand still
+      await ask('Emulation.setFocusEmulationEnabled', { enabled: true });
+      // the same pages on a computer whose owner asked his system for less motion
+      await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+      return pageOf(name, ask, problems, () => socket.readyState === WebSocket.OPEN);
+    },
+    close: () => socket.close(),
+  };
+}
+
+/** One page: `run` evaluates in it, `until` waits for a state of it, the rest are the hands of a person. */
+function pageOf(name, ask, problems, alive) {
+  async function run(expression) {
+    const { result, exceptionDetails: e } = await ask('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (e) throw new Error(e.exception?.description ?? e.text);
+    return result.value;
+  }
+  const sound = () => {
+    if (problems.length > 0) throw new Error(`${name}: ${problems.join('\n  ')}`);
+    if (!alive()) throw new Error('Chrome is gone');
+  };
+  /** Waits until `expression` is something other than null, undefined and false, and gives it back. An error of the page ends the wait. */
+  async function until(what, expression, seconds = LIMIT.step) {
+    let said = '';
+    for (const late = Date.now() + seconds * 1000; ; await wait(50)) {
+      sound();
+      try {
+        const value = await run(expression);
+        if (value !== null && value !== undefined && value !== false) return value;
+        said = '';
+      } catch (err) {
+        // the page is loading: what is asked for is not there yet
+        said = ` (${err.message.split('\n')[0]})`;
+      }
+      if (Date.now() > late) throw new Error(`${name}: ${what}: not within ${seconds} s${said}`);
+    }
+  }
+  const mouse = (type, [x, y], buttons) => ask('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+  async function press(at) {
+    await mouse('mouseMoved', at, 0);
+    await mouse('mousePressed', at, 1);
+    await mouse('mouseReleased', at, 0);
+  }
+  return {
+    name, problems, run, until, sound, press,
+    cookie: (url, key, value) => ask('Network.setCookie', { url, name: key, value }),
+    go: (url) => ask('Page.navigate', { url }),
+    /** Loads the page anew; what `until` finds after it is of the new page. */
+    async reload() {
+      await run('window.__before = true');
+      await ask('Page.reload');
+      await until('the page loads anew', 'window.__before !== true && document.readyState === "complete"', LIMIT.page);
+    },
+    /** Presses the control `find` (an expression) gives, once it can be reached there; again when it moved away under the hand. */
+    async click(what, find) {
+      do {
+        await press(await until(what, `(() => {
+          const el = ${find};
+          if (!el || el.disabled) return null;
+          const r = el.getBoundingClientRect();
+          const at = [r.left + r.width / 2, r.top + r.height / 2];
+          if (!el.contains(document.elementFromPoint(...at))) return null;
+          window.__hit = false;
+          el.addEventListener('click', () => { window.__hit = true; }, { capture: true, once: true });
+          return at;
+        })()`));
+      } while (!await run('window.__hit'));
+    },
+    async drag(from, to) {
+      await mouse('mouseMoved', from, 0);
+      await mouse('mousePressed', from, 1);
+      for (const k of [0.25, 0.5, 0.75, 1]) await mouse('mouseMoved', [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k], 1);
+      await mouse('mouseReleased', to, 0);
+    },
+    type: (text) => ask('Input.insertText', { text }),
+    /** A key by its code, `key` is the letter it types. */
+    async key(code, key) {
+      const k = { code, key: key ?? code, windowsVirtualKeyCode: key ? key.toUpperCase().charCodeAt(0) : 0 };
+      await ask('Input.dispatchKeyEvent', { type: 'keyDown', ...(key ? { text: key } : {}), ...k });
+      await ask('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
+    },
+    async shot(file) {
+      writeFileSync(file, Buffer.from((await ask('Page.captureScreenshot')).data, 'base64'));
+    },
+  };
+}
+
+/**
+ * How each client is asked for the hero, as expressions for a page opened with `?debug`. `place`: where the figure is drawn,
+ * metres, null while there is none. `grip`: where a hand takes it; `aside`: where the hand lets it go, a step to the left of it.
+ * `casting`: an effect plays. `broken`: what an error stopped.
+ */
+function eyesOf(kind, token, radius) {
+  const id = JSON.stringify(token);
+  if (kind === '3d') {
+    const seen = (up, left) => `(() => {
+      const w = __tokens.where(${id});
+      const v = __scene.ctx.spawnPoint().clone().set(w.feet[0] - ${left}, w.feet[1] + ${up}, w.feet[2]).project(__scene.ctx.rig.camera);
+      const r = __scene.renderer.domElement.getBoundingClientRect();
+      const at = [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+      return document.elementFromPoint(...at) === __scene.renderer.domElement ? at : null;
+    })()`;
+    return {
+      place: `(() => { const w = __tokens.where(${id}); return w && [w.feet[0], w.feet[2]]; })()`,
+      grip: seen(0.9, 0), aside: seen(0.9, 1.5),
+      casting: '__fx.stats().effects > 0',
+      broken: '__scene.broken',
+    };
+  }
+  // the plate over the disc is the only thing of a figure outside the canvas: it stands 4 px over the rim (tokens/layer.ts)
+  const place = `(() => {
+    const plate = [...document.querySelectorAll('.tk-plate')].find((p) => p.dataset.level !== 'off' && p.querySelector('.tk-name').textContent === ${JSON.stringify(HERO)});
+    const [, x, y] = /translate\\(([-\\d.]+)px, ([-\\d.]+)px\\)/.exec(plate?.style.transform ?? '') ?? [];
+    if (x === undefined) return null;
+    const [mx, mz] = __map2d.ctx.toMap(Number(x), Number(y) + 4);
+    return [mx, mz + ${radius}];
+  })()`;
+  const seen = (left) => `(() => {
+    const place = ${place};
+    const at = __map2d.ctx.toScreen(place[0] - ${left}, place[1]);
+    return document.elementFromPoint(...at)?.matches('canvas.map2d-tools') ? at : null;
+  })()`;
+  return { place, grip: seen(0), aside: seen(3), casting: '__fx2d.live() > 0', broken: '[]' };
+}
+
+/** What a page shows of the table, for the comparison over a reload. */
+const LINES = `(() => {
+  const lines = [...document.querySelectorAll('.jr .msg')].map((l) => l.textContent.replace(/\\s+/g, ' ').trim());
+  return lines.length > 0 && lines;
+})()`;
+const CELLS = "[...document.querySelectorAll('.hot .sl[data-i]:not(.e)')].map((c) => c.getAttribute('aria-label'))";
+
+/** Asks the server as the game master does, over a socket of its own that is closed again. */
+async function asGm(site, key, what) {
+  const { connectClient } = await import('../server/testkit.ts');
+  const { PROTOCOL } = await import('../shared/protocol.ts');
+  const gm = await connectClient(site, { role: 'gm', protocol: PROTOCOL }, { cookie: `gmkey=${key}` });
+  try {
+    return await what(gm);
+  } finally {
+    gm.close();
+  }
+}
+
+/** Two places on the map, metres apart. */
+const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** A place read off a plate is true to a pixel or two. */
+const SAME = 0.15;
+
+/** One scene, from the first page to the reload. `say`: a step went through. */
+async function play({ kind, site, key, browser, pages, say }) {
+  const char = await asGm(site, key, async (gm) => {
+    const r = await gm.request('char:create', { kind: 'pc', name: HERO, init: { owner: PLAYER, abilities: [ABILITY] } });
+    if (!r.ok) throw new Error(`char:create: ${r.code} ${r.msg ?? ''}`);
+    return r.id;
+  });
+  for (const name of ["the game master's page", "the player's page"]) pages.push(await browser.page(name));
+  const [gm, player] = pages;
+  const both = (each) => Promise.all(pages.map(each));
+
+  await gm.cookie(site, 'gmkey', key);
+  await gm.go(`${site}/gm/?debug`);
+  await player.go(`${site}/?debug`);
+  await player.until('the name is asked for', 'document.activeElement?.matches(".net-join input")', LIMIT.page);
+  await player.type(PLAYER);
+  await player.until('the name typed', `document.querySelector(".net-join input").value === ${JSON.stringify(PLAYER)}`);
+  await player.click('the button under the name', 'document.querySelector(".net-join .btn")');
+  await gm.until('the link to the server', 'document.querySelector(".gm-net-head")?.dataset.state === "online"', LIMIT.page);
+  await player.until('the link to the server', 'document.querySelector(".net-status")?.dataset.state === "online"', LIMIT.page);
+  await both(async (p) => {
+    await p.until('the card of the first visit', 'document.querySelector(".help-overlay.open") !== null', LIMIT.page);
+    await p.key('Escape');
+    // on a computer without a video card another one says that the game will be slow
+    if (await p.run('document.querySelector(".sh-nogpu-ok") !== null')) await p.click('the card about the video card', 'document.querySelector(".sh-nogpu-ok")');
+  });
+  // the settings for a weak computer stop what the scene moves by itself, and an error in it would go unseen
+  if (kind === '3d') await both((p) => p.until('the scene in motion', '(__quality.set({ decor: true }), __quality.get().decor === true)'));
+  const slow = kind === '3d' && await player.run('__scene.ctx.device.software');
+  say(`both pages are on the line${slow ? ', drawn without a video card' : ''}`);
+
+  await player.click('the button «Enter the scene»', 'document.querySelector(".hotbar.enter button")');
+  await player.until('the panel of the hero', 'document.querySelector(".hot .sl[data-i]:not(.e)") !== null');
+  const token = await asGm(site, key, (c) => c.snapshot.table.tokens.find((t) => t.char === char)?.id);
+  if (!token) throw new Error('the server knows no figure of the hero');
+  const { discRadius } = await import('../engine2d/tokens/geom.ts');
+  const radius = kind === '2d' ? discRadius(1, await player.run('__map2d.ctx.map.grid.step')) : 0;
+  const eyes = eyesOf(kind, token, radius);
+  /** Where a page draws the figure once it stands still there. */
+  const rest = async (page, what, ok = () => true) => {
+    let was = null;
+    for (const late = Date.now() + LIMIT.step * 1000; Date.now() < late; await wait(100)) {
+      const at = await page.until(what, eyes.place);
+      if (was !== null && apart(at, was) < 0.01 && ok(at)) return at;
+      was = at;
+    }
+    throw new Error(`${page.name}: ${what}: the figure stands at ${was?.map((v) => v.toFixed(2)).join(', ')}`);
+  };
+  const from = await rest(player, 'the figure on the scene');
+  await rest(gm, 'the figure of the player', (at) => apart(at, from) < SAME);
+  say('the player entered the scene, the game master sees the figure');
+
+  await player.drag(await player.until('a figure to take', eyes.grip), await player.until('a place to put it', eyes.aside));
+  const to = await rest(player, 'the figure moved', (at) => apart(at, from) > 0.5);
+  await rest(gm, 'the figure moved by the player', (at) => apart(at, to) < SAME);
+  say(`the player moved the figure ${apart(from, to).toFixed(1)} m, the game master sees it there`);
+
+  await both((p) => p.key('KeyL', 'l'));
+  await player.click('the button of the dice', '[...document.querySelectorAll(".sh-btn")].find((b) => /^(Кубики|Dice)$/.test(b.getAttribute("aria-label")))');
+  await player.click('the d20', '[...document.querySelectorAll(".dice-tray-dice button")].find((b) => b.textContent === "d20")');
+  const [seen, thrown] = await both((p) => p.until('the roll in the journal', 'document.querySelector(".jr .msg .tot")?.textContent'));
+  if (seen !== thrown) throw new Error(`the player rolled ${thrown}, the game master sees ${seen}`);
+  say(`the player rolled ${thrown}, both see it`);
+
+  await player.key('Digit1', '1');
+  await player.until('the aim', 'document.querySelector(".aim-strip") !== null');
+  const lines = (await player.run(LINES)).length;
+  await player.press(await player.until('a place to aim at', eyes.grip));
+  await both((p) => p.until('the effect of the ability', eyes.casting));
+  await both((p) => p.until('the ability in the journal', `${LINES}.length > ${lines}`));
+  await both((p) => p.until('the end of the effect', `!(${eyes.casting})`));
+  say('the player cast an ability, it played on both pages');
+
+  const show = async (p) => ({ lines: await p.until('the journal', LINES), cells: await p.run(CELLS) });
+  const before = await both(show);
+  await both((p) => p.reload());
+  await both(async (p, i) => {
+    await rest(p, 'the figure after a reload', (at) => apart(at, to) < SAME);
+    if (await p.run('document.querySelector(".jr") === null')) await p.key('KeyL', 'l');
+    await p.until('the same journal and cells after a reload', `JSON.stringify({ lines: ${LINES}, cells: ${CELLS} }) === ${JSON.stringify(JSON.stringify(before[i]))}`);
+  });
+  if (kind === '3d') await both((p) => p.until('the scene in motion after a reload', '__quality.get().decor === true'));
+  say('a reload brings both pages back to the same table');
+
+  await both(async (p) => {
+    const broken = await p.run(eyes.broken);
+    if (broken.length > 0) throw new Error(`${p.name}: stopped by an error: ${broken.join('; ')}`);
+    p.sound();
+  });
+}
+
+/** The programs of the run, for an interrupted one: they end, the step in hand fails for it, and the way out is the usual one. */
+const started = new Set();
+let interrupted = false;
+const killTree = (pid) => {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore' });
+  else process.kill(pid, 'SIGTERM');
+};
+const own = (child) => {
+  started.add(child);
+  child.once('exit', () => started.delete(child));
+  // a program that does not start says so here, and the wait for it gives up
+  child.once('error', () => started.delete(child));
+  return child;
+};
+
+async function freePort() {
+  for (let port = PORTS[0]; port <= PORTS[1]; port++) if (!await portTaken(port, '127.0.0.1')) return port;
+  throw new Error(`no free port from ${PORTS[0]} to ${PORTS[1]}`);
+}
+
+/** The scene on a table of its own; throws with everything that went wrong. */
+async function check(scene, o, chrome) {
+  const folder = mkdtempSync(join(tmpdir(), 'smoke-'));
+  const data = join(folder, 'data');
+  const pages = [];
+  let table = null;
+  let window = null;
+  let browser = null;
+  try {
+    const port = await freePort();
+    const site = `http://127.0.0.1:${port}`;
+    table = own(spawn(process.execPath, [join(ROOT, 'tools/run.mjs'), scene, '--port', String(port), '--host', '127.0.0.1', '--data', data, '--no-open'], { cwd: ROOT, stdio: 'ignore' }));
+    for (const late = Date.now() + LIMIT.build * 1000; !await fetch(site).then((r) => r.ok, () => false); await wait(100)) {
+      if (!started.has(table)) throw new Error('the table did not start');
+      if (Date.now() > late) throw new Error(`the table did not start within ${LIMIT.build} s`);
+    }
+    if (interrupted) throw new Error('interrupted');
+    const profile = join(folder, 'chrome');
+    window = own(startChrome(chrome, profile, [
+      `--window-size=${SCREEN.width},${SCREEN.height}`,
+      // two pages at once: the one behind draws as the one in front
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+      // where there is no video card Chrome draws 3D by the processor only when it is told that it may
+      '--enable-unsafe-swiftshader', ...(o.software ? ['--use-angle=swiftshader', '--disable-gpu-compositing'] : []),
+    ]));
+    browser = await connectBrowser((await devtoolsOf(profile)).browser);
+    const began = Date.now();
+    await play({
+      kind: sceneKind(scene), site, key: readFileSync(join(data, 'gm-key'), 'utf8').trim(), browser, pages,
+      say: (step) => console.log(`  ✓ ${step} (${((Date.now() - began) / 1000).toFixed(1)} s)`),
+    });
+    if (existsSync(join(data, 'crash.log'))) throw new Error(`the server: ${readFileSync(join(data, 'crash.log'), 'utf8')}`);
+  } catch (err) {
+    // what a page says of itself comes first: a step that did not come is often its doing
+    const said = pages.flatMap((p) => p.problems.map((text) => `${p.name}: ${text}`));
+    if (o.shots) {
+      mkdirSync(o.shots, { recursive: true });
+      for (const [i, p] of pages.entries()) await p.shot(join(o.shots, `${scene}-${i === 0 ? 'gm' : 'player'}.png`)).catch(() => {});
+    }
+    const log = existsSync(join(data, 'server.log')) ? readFileSync(join(data, 'server.log'), 'utf8').trim().split('\n').slice(-15) : [];
+    throw new Error([...new Set([...said, err.message])].join('\n') + (log.length ? `\n  the window of the server:\n${log.map((l) => `    ${l}`).join('\n')}` : ''));
+  } finally {
+    browser?.close();
+    if (window) await end(window);
+    if (table) await end(table);
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  }
+}
+
+if (isMain(import.meta.url)) {
+  process.on('exit', () => {
+    for (const child of started) killTree(child.pid);
+  });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => {
+      // asked twice: at once
+      if (interrupted) process.exit(1);
+      interrupted = true;
+      for (const child of started) void end(child);
+    });
+  }
+  try {
+    const o = wanted(process.argv.slice(2));
+    const chrome = findChrome();
+    const none = withoutChrome(chrome);
+    if (none) {
+      console.log(none.line);
+      process.exitCode = none.code;
+    } else {
+      for (const scene of o.scenes) {
+        console.log(`▸ ${scene}`);
+        await check(scene, o, chrome);
+      }
+      console.log('✓ The table works in the browser.');
+    }
+  } catch (err) {
+    console.error(`✗ ${err.message}`);
+    process.exitCode = 1;
+  }
+}

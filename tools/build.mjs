@@ -33,12 +33,17 @@ export const GM_WORDS = [
   'Показать игрокам', 'Разрядить', 'Убрать тайник', 'Убрать ловушку', 'наступила на ловушку',
   // the fight by rounds: the GM's note of «Партия» and the title of «‹» (turn-tab.ts)
   'Игроки действуют свободно: бой идёт по раундам', 'Назад на раунд: счётчик', 'Назад на ход: с первого', 'Бросить за остальных', 'Игроков пока нет: они появятся',
+  // the quick actions of a fight: a condition for a group, hit points in «Партия», the keys (figure-group.ts, party-tab.ts, keys.ts)
+  'Состояние всем', 'Снять у всех', 'Урон или лечение числом', 'Клавиши ведущего', 'Порядок ходов выключен',
   // the floors of a 2D map (engine/gm/floors.ts)
   'всем игрокам', 'На этаж «', 'Взять стены этажа ниже',
   // the draft of a 2D map kept over a reload (engine2d/gm/map-editor.ts)
   'Остались несохранённые изменения карты', 'Вернуть изменения',
   // «Сцены»: a new scene and the settings of a 2D map (scenes-tab.ts, engine2d/gm/map-editor.ts)
+  'Игроки и объёмный вид получат', 'сделаю уменьшенную копию',
   'Открыть потайную дверь', 'Готовые противники', 'Сообщать о новых версиях', 'Чьими глазами', 'Выбрано фигурок', 'Картинка для игроков', 'Новая сцена из картинки', 'Для своей игры нужны три вещи', 'Настроить карту', 'Скопировать и настроить', 'Клетка по картинке', 'Рисовать стены', 'Загрузить стены из файла', 'Показывать крупно в карточке вещи',
+  // who sees a trap and an action of the scene (engine/gm/net.ts)
+  'Увидят только: ', 'Выбрать игроков — «Кому',
   // the roster of personal links in «Игроки» (players-list.ts)
   'Личные ссылки игроков', 'входит с нового устройства', 'Раздать личные ссылки', 'Старая ссылка перестанет работать',
   // «Новая способность» (table/abilities/gallery.ts)
@@ -100,12 +105,47 @@ function gmGuard(name) {
   };
 }
 
+/** What the escapes of a source or of JSON stand for: `\u0422`, `\x41`, `\'`. */
+const unescaped = (text) => text
+  .replace(/\\(?:u\{([0-9a-f]{1,6})\}|u([0-9a-f]{4})|x([0-9a-f]{2}))/gi, (m, a, b, c) => {
+    const code = parseInt(a ?? b ?? c, 16);
+    return code > 0x10ffff ? m : String.fromCodePoint(code);
+  })
+  .replace(/\\(['"`\\])/g, '$1');
+
+/**
+ * The titles of reveals and traps a GM's source names, `title: '…'`, `t('…')` or a template: of one with values in it the
+ * parts between them. A title of three letters is part of too many words to be looked for.
+ */
+export function titlesIn(src) {
+  const out = [];
+  for (const [, quote, body] of src.matchAll(/\btitle:\s*(?:t\s*\(?\s*)?(['"`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g)) {
+    const parts = quote === '`' ? body.split(/\$\{[^}]*\}/) : [body];
+    for (const part of parts) {
+      const text = unescaped(part).trim();
+      if (text.length >= (parts.length > 1 ? 8 : 4)) out.push(text);
+    }
+  }
+  return out;
+}
+
+/**
+ * What a built file says, in lower case and without its escapes; null when it is no text: it holds a zero byte, as
+ * pictures, models and fonts do. The squeezed copies are made of files that were read (tools/squeeze.mjs).
+ */
+export function textOf(file) {
+  if (/\.(br|gz)$/i.test(file)) return null;
+  const bytes = readFileSync(file);
+  if (bytes.includes(0)) return null;
+  return unescaped(bytes.toString('utf8')).toLowerCase();
+}
+
 /** Phrases that must never reach players before a reveal: reveal and trap titles, plus the scene's and the campaign's forbidden.txt. */
 function forbiddenPhrases(name) {
   const words = [...GM_WORDS];
   for (const file of gmPaths(name).flatMap(walk).filter((f) => f.endsWith('.ts'))) {
     const src = readFileSync(file, 'utf8');
-    for (const m of src.matchAll(/\btitle:\s*(?:t\()?(['"`])((?:(?!\1).){4,200})\1/g)) words.push(m[2]);
+    words.push(...titlesIn(src));
   }
   for (const list of [join(sceneDir(name), 'forbidden.txt'), ...forbiddenLists()]) {
     if (!existsSync(list)) continue;
@@ -268,9 +308,8 @@ function scanLayoutLeak(name) {
       leaks++;
       continue;
     }
-    if (!/\.(html|js|css|json)$/.test(file)) continue;
-    const text = readFileSync(file, 'utf8').toLowerCase();
-    const found = notes.find((n) => text.includes(n));
+    const text = notes.length > 0 ? textOf(file) : null;
+    const found = text === null ? undefined : notes.find((n) => text.includes(n));
     if (found) {
       complain(`✗ Заметка мастера из tokens.json в сборке игроков («${found.slice(0, 30)}…»): ${relative(ROOT, file)}`);
       leaks++;
@@ -283,8 +322,8 @@ function scanPlayerBundle(name) {
   const words = forbiddenPhrases(name);
   let leaks = scanLayoutLeak(name);
   for (const file of playerFiles(name)) {
-    if (!/.(html|js|css)$/.test(file)) continue;
-    const text = readFileSync(file, 'utf8').toLowerCase();
+    const text = textOf(file);
+    if (text === null) continue;
     for (const word of words) {
       if (text.includes(word.toLowerCase())) {
         complain(`✗ «${word}» в сборке игроков: ${relative(ROOT, file)}`);
