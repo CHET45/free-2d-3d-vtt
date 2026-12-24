@@ -401,7 +401,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       <ul class=${showAll ? 'gm-scenes-list gm-scenes-all' : 'gm-scenes-list'}>
         ${shown.map((s) => {
           const on = s.id === state?.current;
-          return html`<li>
+          return html`<li data-scene=${s.id}>
             <b>${s.title}</b>
             ${on ? html`<span class="sh-chip" role="status">${t('На столе')}</span>` : nothing}
             ${on && o.editor && s.kind === '2d' ? html`<button class="btn" type="button" ?disabled=${busy !== null} @click=${() => (s.kit ? startCopy(s, true) : edit())}>${t('Настроить карту')}</button>` : nothing}

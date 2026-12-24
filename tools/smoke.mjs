@@ -376,13 +376,15 @@ async function play({ kind, site, key, browser, pages, say }) {
 async function change({ kind, site, key, pages, say }) {
   const [gm, player] = pages;
   const [to, next] = kind === '3d' ? ['example-2d', '2d'] : ['example', '3d'];
-  const title = await gm.run(`fetch('/gm/api/scenes').then((r) => r.json()).then((s) => s.scenes.find((x) => x.id === '${to}').title)`);
-  const button = `[...document.querySelectorAll('.gm-scenes-list li')].find((l) => l.querySelector('b').textContent === ${JSON.stringify(title)})?.querySelector('.btn.primary')`;
+  // by its id: the title is in the language of the table
+  const row = `document.querySelector('.gm-scenes-list [data-scene="${to}"]')`;
+  const button = `${row}?.querySelector('.btn.primary')`;
   if (!await gm.run(`${button}?.checkVisibility() === true`)) {
     const tab = `[...document.querySelectorAll('button')].find((b) => /^(Сцены|Scenes)$/.test(b.textContent.trim()) && b.checkVisibility())`;
     if (!await gm.run(`!!(${tab})`)) await gm.key('KeyG', 'g');
     await gm.click('the section of the scenes', tab);
   }
+  const title = await gm.until('the other scene in the list', `${row}?.querySelector('b').textContent`);
   await Promise.all(pages.map((p) => p.run(`(() => {
     window.__before = true;
     sessionStorage.removeItem('smoke-curtain');

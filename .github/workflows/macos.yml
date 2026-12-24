@@ -1,0 +1,24 @@
+name: macOS
+# Apart from Check: GitHub is often short of these machines and calls such a job off after a quarter of an hour, which says
+# nothing about the code. A failure here is as real as one there.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # the oldest Node the table runs on: it found what the current one did not
+          node-version: '22.18'
+          cache: npm
+      - run: npm ci
+      - run: node tools/check.mjs example
+      - run: node tools/build.mjs example-2d
