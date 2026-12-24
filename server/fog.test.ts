@@ -451,6 +451,15 @@ describe('the fog of war on the server: fix round 1', () => {
     r.fog.reset('ilya');
     await r.fog.settled();
     assert.deepEqual(idsIn(r.fog.cells(MIO)!.explored), [...sightOf.visibleCells(sightOf.stand([1, 0, 1]).eye!)]);
+    // the eyes of a long way wait for a request of their own: a reset before it goes out forgets them
+    moveTo(r, 't-ilya', [9, 0, 2.5]);
+    await r.fog.settled();
+    r.fog.reset('ilya');
+    await r.fog.settled();
+    moveTo(r, 't-ilya', [1, 0, 1]);
+    r.fog.reset('ilya');
+    await r.fog.settled();
+    assert.deepEqual(idsIn(r.fog.cells(MIO)!.explored), [...sightOf.visibleCells(sightOf.stand([1, 0, 1]).eye!)]);
     await r.fog.close();
   });
 

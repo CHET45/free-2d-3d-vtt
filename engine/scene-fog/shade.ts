@@ -30,8 +30,10 @@ uniform highp sampler3D sightFog;
 uniform vec4 sightGrid;
 uniform vec2 sightStep;
 uniform vec3 sightDark;
+uniform bool sightNone;
 varying vec3 vSightView;
 int sightState( const in vec3 p, const in int face ) {
+	if ( sightNone ) return 1;
 	ivec3 q = ivec3( floor( ( floor( p * sightStep.x + sightGrid.w ) - sightGrid.xyz ) / sightStep.y ) );
 	if ( any( lessThan( q, ivec3( 0 ) ) ) || any( greaterThanEqual( q, textureSize( sightFog, 0 ) ) ) ) return 0;
 	ivec2 t = ivec2( texelFetch( sightFog, q, 0 ).rg * 255.0 + 0.5 );
@@ -69,8 +71,8 @@ export function patchText(shader: Pick<Shader, 'vertexShader' | 'fragmentShader'
 export interface SceneShade {
   /** Teaches every material under these to read the fog; called again it takes the new ones alone. */
   take(roots: Iterable<THREE.Object3D>): void;
-  /** The field to shade by; null: everything as it is drawn. */
-  show(field: FogField | null): void;
+  /** The field to shade by; 'dark': nothing is explored anywhere; null: everything as it is drawn. */
+  show(field: FogField | 'dark' | null): void;
   /** The bytes of the field changed. */
   changed(): void;
 }
@@ -92,6 +94,8 @@ export function createSceneShade(): SceneShade {
     /** Voxels to a metre, voxels to a texel. */
     sightStep: { value: new THREE.Vector2(1, 1) },
     sightDark: { value: new THREE.Color(FOG_COLOR) },
+    /** Everything is dark: the shape of the scene is still to come. */
+    sightNone: { value: false },
   };
   const taken = new WeakSet<THREE.Material>();
 
@@ -134,7 +138,8 @@ export function createSceneShade(): SceneShade {
     },
     show(field) {
       const was = uniforms.sightFog.value;
-      if (field === null) {
+      uniforms.sightNone.value = field === 'dark';
+      if (field === null || field === 'dark') {
         uniforms.sightFog.value = empty;
       } else {
         uniforms.sightFog.value = volume(field.data, ...(field.dims as [number, number, number]));

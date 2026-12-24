@@ -16,11 +16,13 @@ import { createTraces } from './traces.ts';
 /** Texels of the volume, two bytes each: on a weak device a quarter. */
 const TEXELS = 4_000_000;
 const TEXELS_WEAK = 1_000_000;
+/** Milliseconds the scene stays covered without a shape from the server; then it is drawn whole. */
+const WAIT_MS = 20_000;
 /** How far under a place's point its floor is looked for, metres. */
 const PLACE_DROP = 4;
 
 export interface SceneFog {
-  /** Whether the scene is under the fog now. */
+  /** Whether the scene is under the fog now, covered until its shape comes included. */
   on(): boolean;
   /** Whether a point of the scene is in what was never explored; false where the server knows no surface. */
   unexplored(p: { x: number; y: number; z: number }): boolean;
@@ -41,10 +43,12 @@ export function attachSceneFog(table: Table3D): SceneFog {
   let held: { cellsId: string; field: FogField } | null = null;
   let explored: Uint32Array = NOTHING;
   let live = true;
+  /** Set while the scene is covered whole. */
+  let covered: ReturnType<typeof setTimeout> | null = null;
   const traces = createTraces(table);
   const listeners = new Set<() => void>();
 
-  function paint(field: FogField | null): void {
+  function paint(field: FogField | 'dark' | null): void {
     if (plain || (field === null && shade === null)) return;
     try {
       shade ??= createSceneShade();
@@ -60,14 +64,32 @@ export function attachSceneFog(table: Table3D): SceneFog {
     for (const fn of [...listeners]) fn();
   }
 
-  wire.on('fog:grid', (g: FogGrid | null) => {
+  function uncover(): void {
+    if (covered !== null) clearTimeout(covered);
+    covered = null;
+  }
+  function open(): void {
+    held = null;
+    ctx.parts.setKnown(null);
+    paint(null);
+    changed();
+  }
+
+  wire.on('fog:grid', (g: FogGrid | 'wait' | null) => {
     if (!live) return;
+    uncover();
     explored = NOTHING;
     traces.show([]);
-    if (g === null) {
+    if (g === null) return open();
+    if (g === 'wait') {
       held = null;
-      ctx.parts.setKnown(null);
-      paint(null);
+      covered = setTimeout(() => {
+        covered = null;
+        console.warn('The fog of war did not come from the server: the scene is drawn whole');
+        open();
+      }, WAIT_MS);
+      ctx.parts.setKnown(new Set());
+      paint('dark');
       return changed();
     }
     const gl = ctx.renderer.getContext() as WebGL2RenderingContext;
@@ -81,17 +103,16 @@ export function attachSceneFog(table: Table3D): SceneFog {
     if (!live || held === null || s.cellsId !== held.cellsId) return;
     const ids = decodeIds(bytes(s.explored.ids));
     explored = s.explored.whole ? ids : unionIds(explored, ids);
-    held.field.set(explored, decodeIds(bytes(s.visible)));
-    if (!plain) shade?.changed();
+    if (held.field.set(explored, decodeIds(bytes(s.visible))) && !plain) shade?.changed();
     ctx.parts.setKnown(new Set(s.parts));
     if (s.ghosts !== undefined) traces.show(s.ghosts);
     changed();
   });
 
   return {
-    on: () => held !== null,
+    on: () => held !== null || covered !== null,
     unexplored(p) {
-      if (held === null) return false;
+      if (held === null) return covered !== null;
       const { field } = held;
       for (let y = p.y; y > p.y - PLACE_DROP; y -= field.size) {
         const is = field.at(p.x, y, p.z);
@@ -105,6 +126,7 @@ export function attachSceneFog(table: Table3D): SceneFog {
     },
     dispose() {
       live = false;
+      uncover();
       traces.dispose();
       listeners.clear();
       ctx.parts.setKnown(null);

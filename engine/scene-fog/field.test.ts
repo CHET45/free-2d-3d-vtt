@@ -57,6 +57,30 @@ test('a side the sight missed among those it touched is one of them', () => {
   assert.equal(state(f, 5, 0, 5), SEEN);
 });
 
+test('a state counted over the one before is the one counted at once', () => {
+  let seed = 11;
+  const rnd = (n: number) => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n);
+  const cells = Uint32Array.from(new Set(Array.from({ length: 900 }, () => side(rnd(20), rnd(10), rnd(20), rnd(6))))).sort();
+  const some = (from: number, n: number) => cells.filter((id) => id % 7 < n && id % 20 >= from);
+  for (const o of [BIG, { texels: 2000, side: 2048 }]) {
+    const f = createField(grid, cells, o);
+    for (const [explored, visible] of [[some(0, 3), some(10, 1)], [some(0, 4), some(15, 2)], [some(18, 4), some(19, 1)], [cells, ids()], [ids(), ids(cells[5])]]) {
+      assert.equal(f.set(explored, visible), true);
+      const whole = createField(grid, cells, o);
+      whole.set(explored, visible);
+      assert.deepEqual(f.data, whole.data);
+      assert.equal(f.set(explored, visible), false, 'nothing new');
+    }
+    // one cell alone: far layers are not touched, near ones are
+    const one = createField(grid, cells, o);
+    one.set(ids(), ids());
+    one.set(ids(cells[40]), ids());
+    const once = createField(grid, cells, o);
+    once.set(ids(cells[40]), ids());
+    assert.deepEqual(one.data, once.data);
+  }
+});
+
 test('a scene past the budget has several voxels to a texel, and the best of them counts', () => {
   const f = createField(grid, ids(side(0, 0, 0), side(1, 0, 0), side(18, 0, 18)), { texels: 2000, side: 2048 });
   assert.equal(f.coarse, 2);

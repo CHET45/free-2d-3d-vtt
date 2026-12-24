@@ -191,9 +191,11 @@ test('a flat scene has its own sight: the fog of war hides nothing there', async
 
 /** The shape and the sides a page holds, played from its events; how many of each kind it got. */
 function shade(c: TestClient) {
-  const grids = (c.all('fog:grid') as Array<[FogGrid | null]>).map(([g]) => g);
+  const words = (c.all('fog:grid') as Array<[FogGrid | 'wait' | null]>).map(([g]) => g);
+  const grids = words.filter((g) => g !== null && g !== 'wait');
   const seens = (c.all('fog:seen') as Array<[FogSeen]>).map(([s]) => s);
-  const grid = grids.at(-1) ?? null;
+  const held = words.at(-1);
+  const grid = held === undefined || held === 'wait' ? null : held;
   const ids = (b: ArrayBuffer | Uint8Array) => decodeIds(new Uint8Array(b as ArrayBuffer));
   const none = new Uint32Array(0);
   let ghosts: FogGhost[] = [];
@@ -206,7 +208,7 @@ function shade(c: TestClient) {
   }
   /** The metres along x where the voxels of these sides begin. */
   const xs = (set: Uint32Array) => (grid === null ? [] : [...set].map((id) => ((id % grid.grid.dims[0]) + grid.grid.min[0] - grid.grid.shift) * grid.grid.size));
-  return { grids, seens, grid, explored: xs(explored), visible: xs(visible), last: seens.at(-1), ghosts };
+  return { words, grids, seens, grid, explored: xs(explored), visible: xs(visible), last: seens.at(-1), ghosts };
 }
 const shaded = async (c: TestClient, ok: (s: ReturnType<typeof shade>) => boolean) => {
   for (let n = 0; n < 500; n++) {
@@ -237,7 +239,7 @@ test('a page is told what its own characters explored and see, and no more', asy
     const watcher = await shaded(wall, (s) => s.last !== undefined);
     assert.notEqual(watcher.grid, null);
     assert.deepEqual([watcher.explored, watcher.visible], [[], []], 'a screen without a character explored nothing');
-    assert.deepEqual(shade(gm).grids, [], 'the GM sees everything');
+    assert.deepEqual(shade(gm).words, [null], 'the GM sees everything');
 
     await go(mio, 't-ilya', DOORWAY);
     const there = await shaded(mio, (s) => past(s.visible) > strip * 2);
@@ -265,7 +267,15 @@ test('the fog switched off, a flat scene, a scene without geometry: nothing to s
   try {
     await shaded(on.mio, (s) => s.visible.length > 0);
     await on.gm.request('campaign:patch', { fog: false });
-    await shaded(on.mio, (s) => s.grids.length === 2 && s.grid === null);
+    await shaded(on.mio, (s) => s.grids.length === 1 && s.words.at(-1) === null);
+    // the link of a page under the fog breaks, and the fog is off when it comes back: it is told so
+    await on.gm.request('campaign:patch', { fog: true });
+    await shaded(on.mio, (s) => s.grid !== null && s.visible.length > 0);
+    on.mio.close();
+    await on.gm.request('campaign:patch', { fog: false });
+    const back = await connectClient(on.t.url, { name: 'Мио', protocol: PROTOCOL });
+    await shaded(back, (s) => s.words.length === 1 && s.words[0] === null);
+    back.close();
   } finally {
     await on.close();
   }
@@ -275,10 +285,44 @@ test('the fog switched off, a flat scene, a scene without geometry: nothing to s
       await settled(mio);
       await wait(300);
       const s = shade(mio);
-      assert.deepEqual([s.grids, s.seens], [[], []], JSON.stringify(o));
+      assert.deepEqual([s.words, s.seens], [[null], []], JSON.stringify(o));
     } finally {
       await close();
     }
+  }
+});
+
+test('a page that comes while the cells are counted is told to keep the scene covered, then gets its shape', async () => {
+  const { gm, mio, close, t } = await table();
+  try {
+    await shaded(mio, (s) => s.visible.length > 0);
+    await gm.request('campaign:patch', { fog: false });
+    await gm.request('campaign:patch', { fog: true });
+    const late = await connectClient(t.url, { name: 'Мио', protocol: PROTOCOL });
+    const s = await shaded(late, (x) => x.visible.length > 0);
+    assert.ok(!s.words.includes(null), 'the scene is whole at no moment');
+    assert.ok(s.words.filter((x) => x === 'wait').length <= 1);
+    late.close();
+  } finally {
+    await close();
+  }
+});
+
+test('«Глазами»: the GM’s page gets the shape and the sides of the one character, anew for another, and none for nobody', async () => {
+  const { gm, mio, close } = await table();
+  try {
+    const ilya = await shaded(mio, (s) => s.visible.length > 0);
+    await gm.request('fog:eyes', { char: 'ilya' });
+    const his = await shaded(gm, (s) => s.visible.length > 0);
+    assert.deepEqual([his.visible, his.explored], [ilya.visible, ilya.explored], 'as on his player’s page');
+    await gm.request('fog:eyes', { char: 'rin' });
+    const hers = await shaded(gm, (s) => s.grid !== null && past(s.visible) > s.visible.length / 2);
+    assert.equal(past(hers.explored) > hers.explored.length / 2, true, 'nothing of the other is left');
+    await gm.request('fog:eyes', { char: null });
+    await shaded(gm, (s) => s.words.at(-1) === null);
+    assert.ok(!shade(gm).words.includes('wait'), 'the GM’s scene is never covered');
+  } finally {
+    await close();
   }
 });
 

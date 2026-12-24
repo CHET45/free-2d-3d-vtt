@@ -1883,7 +1883,7 @@ export const EN_GM: Readonly<Record<string, string>> = {
   'Файл {0} не принят: {1}': 'The file {0} is not taken: {1}',
   'Туман войны: фигурка «{0}» стоит внутри стены или пола и ничего не видит': 'Fog of war: the figure “{0}” stands inside a wall or a floor and sees nothing',
   'Туман войны включён, но геометрии обзора нет: всё, что туман может скрыть, скрыто, пока страница ведущего её не пришлёт': 'The fog of war is on, but there is no sight geometry: everything the fog can hide is hidden until a GM page sends it',
-  'Туман войны: клетки обзора построены заново, {0} разведанных клеток не перенесены (новая геометрия или двери)': 'Fog of war: the sight cells were built anew, {0} explored cells were not carried over (new geometry or doors)',
+  'Туман войны: клетки обзора построены заново, {0} разведанных клеток не перенесены (новая геометрия, двери или обновление стола)': 'Fog of war: the sight cells were built anew, {0} explored cells were not carried over (new geometry, doors or an update of the table)',
   'Зона от «{0}» не оставлена: {1}': 'The zone of “{0}” was not left: {1}',
   'Сбой на сервере: {0}. Сервер продолжает работу': 'The server hit an error: {0}. It goes on working',
   'Сбой на сервере при обработке «{0}»: {1}': 'The server hit an error while handling “{0}”: {1}',

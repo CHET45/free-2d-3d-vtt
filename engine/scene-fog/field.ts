@@ -9,6 +9,9 @@
 //
 // A line of sight along a floor touches one cell and misses the next, so a side with HOLE of its four neighbours along
 // the surface in a better state is taken for one of them: without it a path seen from a door is a chessboard.
+//
+// A step of a figurine changes a room or two of a large scene, so everything is kept in the order of z and only the
+// layers near a change are counted anew: a side depends on cells at most REACH layers away.
 
 import type { SightGrid } from '../../shared/sight/grid.ts';
 
@@ -18,6 +21,8 @@ export const NONE = 0, UNEXPLORED = 1, EXPLORED = 2, SEEN = 3;
 const ALONG = 2;
 const AROUND = 2;
 const HOLE = 3;
+/** Layers a cell reaches: a hole closed beside it, then along the surface, then through the air. */
+const REACH = 1 + ALONG + AROUND;
 /** How high over a surface the air still takes its state, metres. */
 const RISE = 6;
 
@@ -31,8 +36,11 @@ export interface FogField {
   readonly shift: number;
   /** Two bytes to a texel, x fastest, then y, then z, as a volume texture is laid out. */
   readonly data: Uint8Array;
-  /** Every side anew: `explored` and `visible` are numbers of sides (shared/sight/grid.ts). */
-  set(explored: Uint32Array, visible: Uint32Array): void;
+  /**
+   * What is explored and seen now, whole: numbers of sides (shared/sight/grid.ts), ascending. False when nothing of it
+   * is new and `data` stayed as it was.
+   */
+  set(explored: Uint32Array, visible: Uint32Array): boolean;
   /** The best state of the voxel's sides at a world point; NONE outside. */
   at(x: number, y: number, z: number): number;
 }
@@ -50,6 +58,22 @@ function greater(): Uint8Array {
     }
   }
   return lanes;
+}
+
+/** A list of groups of `stride` numbers in the order of their z, and where each z begins, in groups. */
+interface Layers { readonly list: Uint32Array; readonly start: Uint32Array }
+function layered(list: ArrayLike<number>, stride: number, depth: number, zOf: (first: number) => number): Layers {
+  const n = list.length / stride;
+  const start = new Uint32Array(depth + 1);
+  for (let i = 0; i < n; i++) start[zOf(list[i * stride]) + 1]++;
+  for (let z = 0; z < depth; z++) start[z + 1] += start[z];
+  const next = start.slice();
+  const out = new Uint32Array(list.length);
+  for (let i = 0; i < n; i++) {
+    const to = next[zOf(list[i * stride])]++ * stride;
+    for (let k = 0; k < stride; k++) out[to + k] = list[i * stride + k];
+  }
+  return { list: out, start };
 }
 
 /** @param o.texels at most so many, and at most `o.side` along one axis: a larger scene has several voxels to a texel. */
@@ -81,26 +105,30 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
     const at = Math.floor(ix / coarse) + 1 + w * (Math.floor(iy / coarse) + 1 + h * (Math.floor(iz / coarse) + 1));
     return at * 6 + face;
   };
-  const get = (s: number): number => {
+  const read = (from: Uint8Array, s: number): number => {
     const face = s % 6;
-    return (data[((s - face) / 6) * 2 + (face >> 2)] >> ((face & 3) * 2)) & 3;
+    return (from[((s - face) / 6) * 2 + (face >> 2)] >> ((face & 3) * 2)) & 3;
   };
-  const raise = (s: number, v: number): void => {
+  const lift = (to: Uint8Array, s: number, v: number): void => {
     const face = s % 6;
     const i = ((s - face) / 6) * 2 + (face >> 2), sh = (face & 3) * 2;
-    if (((data[i] >> sh) & 3) < v) data[i] = (data[i] & ~(3 << sh)) | (v << sh);
+    if (((to[i] >> sh) & 3) < v) to[i] = (to[i] & ~(3 << sh)) | (v << sh);
   };
+  const get = (s: number): number => read(data, s);
+  const raise = (s: number, v: number): void => lift(data, s, v);
   for (let i = 0; i < cells.length; i++) raise((slot[i] = slotOf(cells[i])), UNEXPLORED);
 
   // ── Who takes whose state, in the order it is done ────────────────────────
+  const zOf = (at: number): number => Math.floor(at / (w * h));
+  const zOfSide = (s: number): number => zOf(Math.floor(s / 6));
   const inside = (at: number, axis: number, by: number): boolean => {
     const c = axis === 0 ? at % w : axis === 1 ? Math.floor(at / w) % h : Math.floor(at / (w * h));
     return c + by >= 0 && c + by < dims[axis];
   };
   /** Pairs of sides: into, from. */
-  const along: Uint32Array[] = [];
-  const sides = Uint32Array.from(new Set(slot));
-  let edge: number[] = [...sides];
+  const along: Layers[] = [];
+  const sides = layered(Uint32Array.from(new Set(slot)), 1, d, zOfSide);
+  let edge: number[] = [...sides.list];
   for (let n = 0; n < ALONG; n++) {
     const pairs: number[] = [];
     const next = new Set<number>();
@@ -118,13 +146,13 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
       }
     }
     for (const s of next) raise(s, UNEXPLORED);
-    along.push(Uint32Array.from(pairs));
+    along.push(layered(pairs, 2, d, zOfSide));
     edge = [...next];
   }
   /** The texels with a side known, whose other sides take the best of them. */
   const round: number[] = [];
   for (let at = 0; at < texels; at++) if (data[at * 2] !== 0 || data[at * 2 + 1] !== 0) round.push(at);
-  const mixed = Uint32Array.from(round);
+  const mixed = layered(round, 1, d, zOf);
   /** Every face a value: 01 four times in the first byte, twice in the second. */
   const fill = (at: number, v: number): void => {
     const i = at * 2;
@@ -135,9 +163,9 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
     const a = data[at * 2], b = data[at * 2 + 1];
     return Math.max(a & 3, (a >> 2) & 3, (a >> 4) & 3, a >> 6, b & 3, (b >> 2) & 3);
   };
-  for (const at of mixed) fill(at, best(at));
+  for (const at of mixed.list) fill(at, best(at));
   /** Pairs of texels: into, from. */
-  const around: Uint32Array[] = [];
+  const around: Layers[] = [];
   let shell: number[] = round;
   for (let n = 0; n < AROUND; n++) {
     const pairs: number[] = [];
@@ -154,7 +182,7 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
       }
     }
     for (const at of next) fill(at, UNEXPLORED);
-    around.push(Uint32Array.from(pairs));
+    around.push(layered(pairs, 2, d, zOf));
     shell = [...next];
   }
 
@@ -173,45 +201,72 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
       }
     }
   }
-  const air = Uint32Array.from(over);
+  const air = layered(over, 1, d, zOf);
 
-  /** Raises the sides below `v` that sides of at least `v` stand around. The margin keeps every neighbour in the box. */
-  function close(v: number): void {
-    const holes: number[] = [];
-    for (const s of sides) {
-      if (get(s) >= v) continue;
-      const across = (s % 6) >> 1;
-      let n = 0;
-      for (let axis = 0; axis < 3; axis++) {
-        if (axis === across) continue;
-        if (get(s + step[axis] * 6) >= v) n++;
-        if (get(s - step[axis] * 6) >= v) n++;
-      }
-      if (n >= HOLE) holes.push(s);
+  // ── A new state ───────────────────────────────────────────────────────────
+  /** The state of every cell, and of every side that has cells before any other takes it. */
+  let state = new Uint8Array(cells.length);
+  let fresh = new Uint8Array(cells.length);
+  const raw = new Uint8Array(texels * 2);
+  /** The cells in the order of z. */
+  const inLayers = layered(Uint32Array.from(cells, (_, i) => i), 1, d, (i) => zOfSide(slot[i]));
+
+  /** The state of a side with cells: its own, or that of HOLE of the four around it. */
+  function closed(s: number): number {
+    const own = read(raw, s);
+    if (own === SEEN) return own;
+    const across = (s % 6) >> 1;
+    let explored = 0, seen = 0;
+    // the margin keeps every neighbour in the box
+    for (let axis = 0; axis < 3; axis++) {
+      if (axis === across) continue;
+      const by = step[axis] * 6;
+      const a = read(raw, s + by), b = read(raw, s - by);
+      if (a >= EXPLORED) explored++;
+      if (b >= EXPLORED) explored++;
+      if (a === SEEN) seen++;
+      if (b === SEEN) seen++;
     }
-    for (const s of holes) raise(s, v);
+    return seen >= HOLE ? SEEN : explored >= HOLE ? EXPLORED : own;
   }
 
-  function set(explored: Uint32Array, visible: Uint32Array): void {
-    data.fill(0);
-    for (const s of sides) raise(s, UNEXPLORED);
-    for (const id of explored) raise(slotOf(id), EXPLORED);
-    for (const id of visible) raise(slotOf(id), SEEN);
-    close(EXPLORED);
-    close(SEEN);
-    for (const pairs of along) for (let i = 0; i < pairs.length; i += 2) raise(pairs[i], get(pairs[i + 1]));
-    for (const at of mixed) fill(at, best(at));
-    for (const pairs of around) {
-      for (let i = 0; i < pairs.length; i += 2) {
-        const into = pairs[i] * 2, from = pairs[i + 1] * 2;
-        data[into] = max[(data[into] << 8) | data[from]];
-        data[into + 1] = max[(data[into + 1] << 8) | data[from + 1]];
+  function set(explored: Uint32Array, visible: Uint32Array): boolean {
+    let e = 0, v = 0, from = d, to = -1;
+    for (let i = 0; i < cells.length; i++) {
+      const id = cells[i];
+      while (e < explored.length && explored[e] < id) e++;
+      while (v < visible.length && visible[v] < id) v++;
+      const is = v < visible.length && visible[v] === id ? SEEN : e < explored.length && explored[e] === id ? EXPLORED : UNEXPLORED;
+      fresh[i] = is;
+      if (is === state[i]) continue;
+      const z = zOfSide(slot[i]);
+      if (z < from) from = z;
+      if (z > to) to = z;
+    }
+    if (to < 0) return false;
+    [state, fresh] = [fresh, state];
+    const layerBytes = w * h * 2;
+    raw.fill(0, from * layerBytes, (to + 1) * layerBytes);
+    for (let i = inLayers.start[from]; i < inLayers.start[to + 1]; i++) lift(raw, slot[inLayers.list[i]], state[inLayers.list[i]]);
+
+    const a = Math.max(0, from - REACH), b = Math.min(d, to + 1 + REACH);
+    data.fill(0, a * layerBytes, b * layerBytes);
+    for (let i = sides.start[a]; i < sides.start[b]; i++) raise(sides.list[i], closed(sides.list[i]));
+    for (const { list, start } of along) for (let i = start[a]; i < start[b]; i++) raise(list[i * 2], get(list[i * 2 + 1]));
+    for (let i = mixed.start[a]; i < mixed.start[b]; i++) fill(mixed.list[i], best(mixed.list[i]));
+    for (const { list, start } of around) {
+      for (let i = start[a]; i < start[b]; i++) {
+        const into = list[i * 2] * 2, other = list[i * 2 + 1] * 2;
+        data[into] = max[(data[into] << 8) | data[other]];
+        data[into + 1] = max[(data[into + 1] << 8) | data[other + 1]];
       }
     }
-    for (const at of air) {
+    for (let i = air.start[a]; i < air.start[b]; i++) {
+      const at = air.list[i];
       data[at * 2] = data[(at - w) * 2];
       data[at * 2 + 1] = data[(at - w) * 2 + 1];
     }
+    return true;
   }
 
   const texel = (v: number, axis: number): number => Math.floor((Math.floor(v / g.size + g.shift) - g.min[axis]) / coarse) + 1;

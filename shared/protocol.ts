@@ -1103,9 +1103,11 @@ export interface ServerEvents {
   /**
    * The shape of a 3D scene under the fog of war, after the snapshot and whenever its cells were counted anew: to a
    * player's and a watcher's page, and to the GM's while it looks through a character. null: nothing to shade by (the
-   * fog is off, or the server has no geometry), the scene is drawn whole.
+   * fog is off, or the server has no geometry), the scene is drawn whole; every snapshot is followed by one of the
+   * three, so a page that comes back never keeps the darkness of before. 'wait': the cells are being counted, and the
+   * scene stays covered until the shape or null comes.
    */
-  'fog:grid'(g: FogGrid | null): void;
+  'fog:grid'(g: FogGrid | 'wait' | null): void;
   /** What the viewer's characters explored and see, over the last `fog:grid`. */
   'fog:seen'(s: FogSeen): void;
   /**

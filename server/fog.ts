@@ -773,7 +773,7 @@ export function openFog(o: {
         c.visible = new Uint32Array(0);
       }
       if (m.dropped > 0) {
-        const text = `Туман войны: клетки обзора построены заново, ${m.dropped} разведанных клеток не перенесены (новая геометрия или двери)`;
+        const text = `Туман войны: клетки обзора построены заново, ${m.dropped} разведанных клеток не перенесены (новая геометрия, двери или обновление стола)`;
         o.log(text);
         o.notice({ level: 'warn', code: 'fog', text });
       }

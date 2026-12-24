@@ -13,11 +13,13 @@ import type { Fog } from './fog.ts';
 /** Milliseconds between two tellings of one page, at least; the last one is never lost. */
 export const TELL_MS = 250;
 
-interface Page { emit(event: 'fog:grid', g: FogGrid | null): unknown; emit(event: 'fog:seen', s: FogSeen): unknown }
+interface Page { emit(event: 'fog:grid', g: FogGrid | 'wait' | null): unknown; emit(event: 'fog:seen', s: FogSeen): unknown }
 
 interface Told {
   /** The table of the shape the page holds; '' for none. */
   cellsId: string;
+  /** The page keeps the scene covered: the shape is still to come. */
+  waits: boolean;
   /** What `sidesVer` was at the last telling. */
   ver: string;
   explored: Uint32Array;
@@ -48,28 +50,37 @@ export function createFogTell<S extends Page>(o: {
   const told = new Map<S, Told>();
 
   function off(s: S, t: Told): void {
-    if (t.cellsId === '') return;
+    if (t.cellsId === '' && !t.waits) return;
     t.cellsId = '';
+    t.waits = false;
     t.ver = '';
     t.explored = new Uint32Array(0);
     t.text = t.traces = '';
     s.emit('fog:grid', null);
   }
 
+  /** A player's page with no shape yet covers the scene; the GM may see it whole for that moment. */
+  function hold(s: S, t: Told, char: Id | undefined): void {
+    if (t.cellsId !== '' || t.waits || char !== undefined) return;
+    t.waits = true;
+    s.emit('fog:grid', 'wait');
+  }
+
   function send(s: S, t: Told): void {
     const eyes = o.eyes(s);
     const shape = o.hides() && eyes !== null ? o.fog.shape() : null;
-    if (shape === 'wait') return;
     if (shape === null || eyes === null) return off(s, t);
+    if (shape === 'wait') return hold(s, t, eyes.char);
     const ver = o.fog.sidesVer(eyes.viewer, eyes.char);
     if (ver === t.ver) return;
     const sides = o.fog.sides(eyes.viewer, eyes.char);
     // an answer of the cells is on its way: it tells again
-    if (sides === null) return;
+    if (sides === null) return hold(s, t, eyes.char);
     t.ver = ver;
     let whole = false;
     if (t.cellsId !== shape.cellsId) {
       t.cellsId = shape.cellsId;
+      t.waits = false;
       t.explored = new Uint32Array(0);
       t.text = t.traces = '';
       whole = true;
@@ -110,13 +121,12 @@ export function createFogTell<S extends Page>(o: {
   };
   return {
     begin(s) {
-      const held = told.get(s)?.cellsId ?? '';
       forget(s);
-      const t: Told = { cellsId: '', ver: '', explored: new Uint32Array(0), text: '', traces: '', at: 0, timer: null };
+      const t: Told = { cellsId: '', waits: false, ver: '', explored: new Uint32Array(0), text: '', traces: '', at: 0, timer: null };
       told.set(s, t);
       send(s, t);
-      // it held a shape, and nothing took its place
-      if (held !== '' && t.cellsId === '' && o.fog.shape() !== 'wait') s.emit('fog:grid', null);
+      // the page may hold a shape from before the link broke
+      if (t.cellsId === '' && !t.waits) s.emit('fog:grid', null);
     },
     tell() {
       for (const s of o.sockets()) {

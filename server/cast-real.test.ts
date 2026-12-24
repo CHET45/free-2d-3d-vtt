@@ -264,7 +264,7 @@ describe('who sees a cast, and what a cast may change', () => {
       await mio.sync();
       await katya.sync();
       assert.equal(casts(gm).length, 1);
-      for (const c of [mio, katya]) assert.deepEqual(c.events.filter((e) => e.event !== 'settings').map((e) => e.event), ['snapshot']);
+      for (const c of [mio, katya]) assert.deepEqual(c.events.filter((e) => e.event !== 'settings' && e.event !== 'fog:grid').map((e) => e.event), ['snapshot']);
       const lateGm = await r.gm();
       const lateMio = await r.player('Мио');
       assert.deepEqual(lateGm.snapshot.casts.map((e) => e.id), [fromShade.id]);
