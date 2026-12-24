@@ -5,14 +5,14 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import type { Issue } from '../../../shared/issue.ts';
-import type { FileProblem, Notice } from '../../../shared/protocol.ts';
+import type { FileAction, FileProblem, Notice } from '../../../shared/protocol.ts';
 import type { Table } from '../../table/table.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { twoStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
-import { heard, t } from '../../../shared/i18n.ts';
+import { heard, locale, t } from '../../../shared/i18n.ts';
 
 export interface ProblemRow {
   /** «ошибка» or «предупреждение». */
@@ -25,9 +25,13 @@ export interface ProblemRow {
   more: string | null;
   /** What the table uses while the file is in this state, and whether edits wait in memory. */
   serving: string;
+  /** The edits the server could not write when it last stopped; null when there are none. */
+  unsaved: string | null;
 }
 
-const ACTIONS: Record<'overwrite' | 'restore', string> = {
+const ACTIONS: Record<FileAction, string> = {
+  'take-unsaved': t('Взять несохранённые правки'),
+  'drop-unsaved': t('Оставить файл как есть'),
   overwrite: t('Записать рабочую версию в файл'),
   restore: t('Вернуть из резервной копии'),
 };
@@ -53,7 +57,8 @@ export function problemRow(p: FileProblem): ProblemRow {
   if (first) text = dev ? `${first.path} [${first.code}] ${heard(first.msg)}${lineOf(first)}` : `${first.path ? `${first.path}: ` : ''}${heard(first.msg)}${lineOf(first)}`;
   const rest = p.issues.length - 1;
   // a file with warnings only was read and is in use; "the last working version" would say the edit did not land
-  const serving = p.level === 'warn' && p.kind === 'schema' ? t('Сейчас за столом: этот файл, в нём только предупреждения')
+  const serving = p.unsaved && !first && p.serving === 'last-good' ? t('Сейчас за столом: то, что в файле, без этих правок')
+    : p.level === 'warn' && p.kind === 'schema' ? t('Сейчас за столом: этот файл, в нём только предупреждения')
     : p.serving === 'last-good' ? t('Сейчас за столом: последняя рабочая версия') : t('Сейчас за столом этого нет');
   return {
     level: p.level === 'error' ? t('ошибка') : t('предупреждение'),
@@ -61,6 +66,9 @@ export function problemRow(p: FileProblem): ProblemRow {
     dev,
     more: rest > 0 ? t`и ещё ${rest}` : null,
     serving: p.pending ? t`${serving} · правки пока только в памяти` : serving,
+    unsaved: p.unsaved
+      ? t`Остались несохранённые правки от ${new Date(p.unsaved.at).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })}: сервер не смог записать файл, когда остановился. Если их взять, они заменят файл целиком, а нынешний файл останется копией в backups.`
+      : null,
   };
 }
 
@@ -152,7 +160,7 @@ export function mountProblems(tab: GmTab, host: HTMLElement, table: Table): View
     if (!dead) showNotice(table, n);
   });
 
-  const resolve = (p: FileProblem, action: 'overwrite' | 'restore'): void => {
+  const resolve = (p: FileProblem, action: FileAction): void => {
     void store.resolveFile(p.file, action).then((res) => {
       if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
     });
@@ -180,9 +188,10 @@ export function mountProblems(tab: GmTab, host: HTMLElement, table: Table): View
     return html`<li class="gm-item gm-problem" data-level=${p.level}>
       <div class="gm-problem-head"><span class="gm-problem-file">${p.file}</span><span class="gm-problem-level">${r.level}</span></div>
       ${r.first === null ? nothing : html`<div class="gm-problem-issue">${r.dev ? html`<b class="gm-dev">${t('Для разработчика:')}</b> <code>${r.first}</code>` : r.first}${r.more ? html` <span class="gm-problem-more">${r.more}</span>` : nothing}</div>`}
+      ${r.unsaved === null ? nothing : html`<div class="gm-problem-issue gm-problem-unsaved">${r.unsaved}</div>`}
       <div class="gm-problem-serving">${r.serving}</div>
       <div class="gm-problem-actions">
-        ${p.actions.map((a) => twoStep(ACTIONS[a], t('Точно?'), () => resolve(p, a), { cls: 'gm-problem-act', disabled: off }))}
+        ${repeat(p.actions, (a) => a, (a) => twoStep(ACTIONS[a], t('Точно?'), () => resolve(p, a), { cls: 'gm-problem-act', disabled: off }))}
         <button class="btn gm-problem-act" type="button" @click=${() => copy(p)}>${copied === p.file ? t('Скопировано') : t('Скопировать для разработчика')}</button>
       </div>
     </li>`;

@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import type { Vec2 } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import { SKETCH } from '../shared/sketch.ts';
 import type { SketchChange, SketchPoint, SketchView } from '../shared/sketch.ts';
 import { printTable } from '../shared/stable-json.ts';
-import { connectClient, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+import { connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestTable } from './testkit.ts';
 import type { WallMap } from './walls.ts';
 
@@ -21,14 +22,14 @@ const OPEN: WallMap = { walls: [], w: 20, h: 10 };
 const HALVES: WallMap = { walls: [{ a: [10, 0], b: [10, 4] }, { a: [10, 4], b: [10, 6], door: 'mid' }, { a: [10, 6], b: [10, 10] }], w: 20, h: 10 };
 const ACROSS: Vec2[] = [[5, 5], [15, 5]];
 
-async function open(name: string, map: WallMap | undefined): Promise<{ t: TestTable; dir: string; again(): Promise<TestTable> }> {
+async function open(name: string, map: WallMap | undefined, clock?: () => number): Promise<{ t: TestTable; dir: string; again(): Promise<TestTable> }> {
   const root = scratch(name);
   const dir = path.join(root, 'campaign');
   writeCampaign(dir, {
     chars: [makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин' }), makeChar('kei', { kind: 'pc', unique: true, owner: 'Катя', name: 'Кэй' })],
     files: { 'tables/example.json': printTable({ scene: 'example', tokens: [makeToken('t-rin', 'rin', { p: [5, 0, 5] }), makeToken('t-kei', 'kei', { p: [15, 0, 2] })] }) },
   });
-  const again = () => startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), chronicle: false, map });
+  const again = () => startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), chronicle: false, map, clock });
   return { dir, t: await again(), again };
 }
 const join = (t: TestTable, name: string) => connectClient(t.url, { role: 'player', name, protocol: PROTOCOL });
@@ -77,6 +78,7 @@ describe('the pencil on the table', () => {
       const mio2 = await join(t2, 'Мио');
       assert.deepEqual(mio2.snapshot.sketch?.map((l) => l.mine ?? false), [false, true]);
       assert.deepEqual(await gm2.request('sketch:clear', {}), { ok: true, erased: 2 });
+      for (let n = 0; n < 200 && copies().length === 0; n++) await wait(10);
       assert.equal(copies().length, 1, 'the drawing waits in the backups');
       assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'backups', 'sketches', 'example', copies()[0]), 'utf8')).lines.length, 2);
       await mio2.request('sketch:erase', { ids: ['none-such'] });
@@ -86,6 +88,26 @@ describe('the pencil on the table', () => {
     } finally {
       await t2.close();
     }
+  });
+
+  test('what the players wipe off is copied once a minute, what the GM wipes off always; the last copy is there at the end', async () => {
+    const clock = fakeClock();
+    const { t, dir } = await open('sketch-copies', OPEN, clock.now);
+    const copies = () => fs.readdirSync(path.join(dir, 'backups', 'sketches', 'example')).filter((n) => n.includes('.cleared')).length;
+    const [gm, mio, katya] = [await joinGm(t), await join(t, 'Мио'), await join(t, 'Катя')];
+    const wipe = async (c: Client) => {
+      await draw(c, ACROSS);
+      clock.advance(1_000);
+      assert.deepEqual(await c.request('sketch:clear', {}), { ok: true, erased: 1 });
+    };
+    for (const c of [mio, mio, katya]) await wipe(c);
+    clock.advance(60_000);
+    await wipe(katya);
+    await wipe(gm);
+    await wipe(gm);
+    for (const c of [gm, mio, katya]) c.close();
+    await t.close();
+    assert.equal(copies(), 4);
   });
 
   test('a player draws while the GM lets the players, within the limits, and a watcher never', async () => {

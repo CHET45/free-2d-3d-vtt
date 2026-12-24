@@ -7,15 +7,16 @@ import { setMaxAnisotropy } from './core/textures';
 import { watchDpr } from './dpr.ts';
 import { bindHome } from './home-key.ts';
 import { levelAt, levelFrom } from './levels.ts';
-import { watchContextLoss } from './context-loss.ts';
+import { lostBefore, watchContextLoss } from './context-loss.ts';
 import { createInput, type Input, type InputMode } from './input.ts';
 import { createLoop, type FrameHooks } from './loop.ts';
-import { createParts, decorMode, decorPlace, PART_HIDDEN, PART_HIDDEN_LAYER, type DecorPlace, type Parts } from './parts.ts';
+import { createParts, decorMode, decorPlace, type DecorPlace, type Parts } from './parts.ts';
 import { installPerf } from './perf/install.ts';
 import { openDiag } from './perf/diag.ts';
 import { createBuilder, type ActionDef, type BuiltScene, type LevelDef, type Place, type SceneBuilder, type SceneDef, type Vec3, type ViewDef } from './scene';
 import { sceneErrorText } from './scene-error.ts';
-import { createScenePieces, faceOf, type ScenePieces } from './scene-pieces.ts';
+import { createScenePieces, type ScenePieces } from './scene-pieces.ts';
+import { createSurfaces, type GroundAsk } from './surfaces.ts';
 import { setupUI, showFatal, type ButtonDef, type UI } from './ui';
 import { installShellDebug } from './shell/debug.ts';
 import { POP_ESCAPE_ORDER } from './shell/pop.ts';
@@ -107,6 +108,14 @@ export interface AppContext {
   playAction(id: string): void;
   /** World point on the nearest visible surface under a screen position (walls count). */
   pickPoint(clientX: number, clientY: number): THREE.Vector3 | null;
+  /** The place a mark or the ruler means: like pickPoint, but on the edge of a cut wall or on a rail it is the floor a figurine would be put on. */
+  pickSpot(clientX: number, clientY: number): THREE.Vector3 | null;
+  /** Metres from the camera to the first surface drawn and not looked through (glass, water) under a screen position: the scene, its roof, what `addScreens` gives. Infinity: none. */
+  depthAt(clientX: number, clientY: number): number;
+  /** Objects outside the scene's levels that hide what is behind them, asked at every `depthAt`; returns the removal. */
+  addScreens(list: () => readonly THREE.Object3D[]): () => void;
+  /** Whether the table lets one stand on a thing of the scene file; null from it: as the scene says (`walk`). */
+  setWalk(fn: ((key: string) => boolean | null) | null): void;
   /** Called after any switch of the scene menu changes, including programmatic ones. */
   /** Returns the removal. */
   onToggle(fn: (id: string, value: boolean) => void): () => void;
@@ -115,10 +124,13 @@ export interface AppContext {
   input: Input;
   /** Per-frame hooks; returns a function that removes them. Hooks run in registration order. */
   addFrame(hooks: FrameHooks): () => void;
-  /** Like pickPoint, but only upward-facing faces (world normal.y > 0.55): where a figurine can stand. */
-  pickGround(clientX: number, clientY: number): THREE.Vector3 | null;
+  /**
+   * Like pickPoint, but only upward-facing faces (world normal.y > 0.55): what lies on the scene lies on one.
+   * `feet`: where a figurine may be put (engine/surfaces.ts).
+   */
+  pickGround(clientX: number, clientY: number, ask?: GroundAsk): THREE.Vector3 | null;
   /** Standable surface straight below a world point, looked for from `reach` metres above it (default 1.2). */
-  groundBelow(p: THREE.Vector3, reach?: number): THREE.Vector3 | null;
+  groundBelow(p: THREE.Vector3, reach?: number, ask?: GroundAsk): THREE.Vector3 | null;
   /** Where figurines enter the scene: `b.spawn(...)` dropped onto the floor, else the first view's target. A fresh vector. */
   spawnPoint(): THREE.Vector3;
   /** Make every level up to height `y` visible. */
@@ -157,6 +169,11 @@ export interface AppContext {
   readonly parts: Parts;
   /** Like pickPoint, with the world normal of the face, the mesh that was hit and the index of the face in it. */
   pickFace(clientX: number, clientY: number): { point: THREE.Vector3; normal: THREE.Vector3; object: THREE.Object3D; faceIndex: number } | null;
+  /**
+   * A call made on every frame threw and is stopped until the page loads again: one neutral line on the page, once, and
+   * the error in the console. For what keeps many such calls behind one frame hook (the rigs of the figurines).
+   */
+  broke(what: string, err: unknown): void;
   /** Opens «Диагностика графики» (engine/perf/diag.ts): a measurement the player runs and sends back as text. */
   diagnose(): void;
 }
@@ -200,6 +217,11 @@ const WHEEL_HINTS = {
   mouse: t('Мышь: колесо — приближение, левая кнопка — поворот, правая — сдвиг'),
 };
 
+/** The lines about a stopped animation and lowered graphics stay on the screen this long, ms. */
+const NOTE_MS = 12_000;
+/** Frames in a row that ended in an error of the engine itself: the picture stands, and the page says so. */
+const LOST_FRAMES = 3;
+
 /** The flight to a detail hears a click after the figurines (100) and before the objects (90) and the places (0). */
 const DETAIL_ORDER = 98;
 
@@ -220,7 +242,10 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     showFatal(root, t('Не удалось запустить 3D'), t('Браузер или видеокарта не поддерживают WebGL. Попробуйте свежую версию Chrome, Firefox, Edge или Safari и включите аппаратное ускорение.'));
     return;
   }
-  if (!def.views.length) throw new Error('Scene needs at least one view');
+  if (!def.views?.length) {
+    showFatal(root, t('Ошибка в коде сцены'), t('В сцене нет ни одного вида камеры: добавьте хотя бы один в список views.'));
+    return;
+  }
 
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -247,7 +272,9 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
       }
     },
   };
-  const quality = createQualityControl(kv, { weak: weakDevice, reducedMotion, software: softwareDevice });
+  // the page before this one lost its graphics (context-loss.ts): this one starts with less, and says so
+  const afterLoss = lostBefore(kv);
+  const quality = createQualityControl(kv, { weak: weakDevice, reducedMotion, software: softwareDevice, afterLoss });
   const debug = new URLSearchParams(location.search).has('debug');
   // `?debug&parts=off`: no map parts at all, as without them (the level static whole, nothing hidden, every loop runs)
   const partsOn = !(debug && new URLSearchParams(location.search).get('parts') === 'off');
@@ -268,10 +295,30 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   const stopListening = listenLoads((p) => void loading.track(p));
   let loaded = false;
   let uiUp: UI | null = null;
+  /** Lines for the user that wait until the scene can be seen. */
+  const notes: string[] = [];
+  const showNotes = (): void => {
+    if (!loaded || uiUp === null || notes.length === 0) return;
+    uiUp.flashHint(notes.splice(0).join(' '), NOTE_MS);
+  };
+  const note = (text: string): void => {
+    notes.push(text);
+    showNotes();
+  };
+  /** What an error stopped on this page, for `?debug`. */
+  const broken: string[] = [];
+  const broke = (what: string, err: unknown): void => {
+    broken.push(`${what}: ${sceneErrorText(err)}`);
+    console.error(`${what}: stopped until the page loads again`, err);
+    const said = broken.length === 1 ? t('Часть анимации сцены остановлена из-за ошибки.') : '';
+    if (said || debug) note(debug ? `${said} ${broken[broken.length - 1]}`.trim() : said);
+  };
+  if (quality.info().transient) note(t('Браузер сбросил графику, поэтому сейчас стоит «Низкое» качество. Поменять его можно в меню «⋯» → «Настройки».'));
   const loadingScreen = mountLoadingScreen(loading, () => {
     stopListening();
     loaded = true;
     uiUp?.ready();
+    showNotes();
     // once the scene is up: the card that says the browser draws without the video card, and what helps
     if (softwareDevice) showSoftwareNotice(kv);
   });
@@ -280,7 +327,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   try {
     // `?debug&aa=on|off`: smoothing forced either way, for measurements
     const aa = debug ? new URLSearchParams(location.search).get('aa') : null;
-    renderer = new THREE.WebGLRenderer({ antialias: aa === 'on' || (aa !== 'off' && !weakDevice), powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ antialias: aa === 'on' || (aa !== 'off' && !weakDevice && !afterLoss), powerPreference: 'high-performance' });
   } catch {
     showFatal(root, t('Не удалось запустить 3D'), t('Браузер не смог создать WebGL-контекст. Закройте другие тяжёлые вкладки или включите аппаратное ускорение и обновите страницу.'));
     return;
@@ -463,6 +510,18 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   // a flight the hand broke off may have left the camera inside: the walls it was to close behind itself stay open
   rig.controls.addEventListener('start', () => window.clearTimeout(closeTimer));
   const actionBusy = new Set<ActionDef>();
+  /** The actions an error stopped: they start no more. */
+  const actionsOver = new Set<ActionDef>();
+  /** One call of an action; an error in it ends the action for good. */
+  const guarded = (a: ActionDef, call: () => boolean): boolean => {
+    try {
+      return call();
+    } catch (err) {
+      actionsOver.add(a);
+      broke(`action "${a.id}"`, err);
+      return false;
+    }
+  };
 
   // ── Render on demand (loop.ts); the parts run only from the first frame on, when everything below exists ──
   const loop = createLoop({
@@ -471,7 +530,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
       const playing = actionBusy.size > 0;
       // a Set may lose the entry being visited: no copy per frame
       for (const a of actionBusy) {
-        if (a.update(dt)) continue;
+        if (guarded(a, () => a.update(dt))) continue;
         actionBusy.delete(a);
         ui.setActionBusy(a.id, false);
       }
@@ -500,6 +559,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
       // textures made after the last settings change (figurines, dice, pattern copies) take the current detail
       checkTextures();
     },
+    failed: (what, err, stopped) => (stopped ? broke(what, err) : console.error(what, err)),
   });
   const checkTextures = watchTextures(() => renderer.info.memory.textures, () => applyTextureDetail(scene, detail));
   const markDirty = loop.markDirty;
@@ -670,7 +730,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
       rig.flyTo({ position: new THREE.Vector3(...f.position), target: new THREE.Vector3(...f.target) }, reducedMotion);
       ui.setView(null);
     }
-    a.start();
+    if (actionsOver.has(a) || !guarded(a, () => (a.start(), true))) return;
     actionBusy.add(a);
     ui.setActionBusy(a.id, true);
     markDirty();
@@ -757,94 +817,20 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   applyCutaway();
 
   // ── Picking: places, surfaces, standable ground ───────────────────────────
-  const raycaster = new THREE.Raycaster();
-  // A sprite or a fat line under a ray cannot be hit-tested without it, and a ray that starts at a world point never sets it
-  raycaster.camera = rig.camera;
-  const ndc = new THREE.Vector2();
-  const normal = new THREE.Vector3();
-  const above = new THREE.Vector3();
-  const straightDown = new THREE.Vector3(0, -1, 0);
-  const shown = (obj: THREE.Object3D) => {
-    for (let p: THREE.Object3D | null = obj; p; p = p.parent) if (!p.visible || p.userData[PART_HIDDEN] === true) return false;
-    return true;
-  };
-  /** Like shown, but a part the view hides is still there: the camera keeps riding over its floor. */
-  const standing = (obj: THREE.Object3D) => {
-    for (let p: THREE.Object3D | null = obj; p; p = p.parent) if (!p.visible) return false;
-    return true;
-  };
-  /** Rays meet what is on layer 0 and what a hidden part moved off it; a ceiling only when `ceilings` and one shows (a hidden one is never hit anyway). */
-  const rayLayers = (ceilings = false) => {
-    raycaster.layers.set(0);
-    raycaster.layers.enable(PART_HIDDEN_LAYER);
-    if (ceilings && built.ceilings.some((c) => c.group.visible)) raycaster.layers.enable(CEILING_LAYER);
-  };
-  const aim = (clientX: number, clientY: number, ceilings = false) => {
-    rayLayers(ceilings);
-    const rect = renderer.domElement.getBoundingClientRect();
-    ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    raycaster.setFromCamera(ndc, rig.camera);
-  };
-  /** A mesh that is drawn and not looked through. With several materials the one on the face that was hit decides. */
-  const solid = (hit: THREE.Intersection): boolean => {
-    if (!(hit.object instanceof THREE.Mesh) || built.skip.includes(hit.object)) return false;
-    const mat: THREE.Material | THREE.Material[] | undefined = hit.object.material;
-    return (Array.isArray(mat) ? mat[hit.face?.materialIndex ?? 0] : mat)?.visible !== false;
-  };
-  const facesUp = (hit: THREE.Intersection): boolean => {
-    if (!hit.face) return false;
-    normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
-    return normal.y > 0.55;
-  };
-  // a shown ceiling is a surface to point at and to hang a figurine on («На стену»); never ground
-  const pickPoint = (clientX: number, clientY: number): THREE.Vector3 | null => {
-    aim(clientX, clientY, true);
-    const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && shown(h.object));
-    return hit ? hit.point.clone() : null;
-  };
-  const pickFace = (clientX: number, clientY: number) => {
-    aim(clientX, clientY, true);
-    const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && shown(h.object));
-    return hit ? faceOf(hit) : null;
-  };
-  const pickGround = (clientX: number, clientY: number): THREE.Vector3 | null => {
-    aim(clientX, clientY);
-    const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && facesUp(h) && shown(h.object));
-    return hit ? hit.point.clone() : null;
-  };
-  // A hidden level counts: what stands on it keeps standing there. A ceiling is no floor: its layer is not asked
-  const groundBelow = (p: THREE.Vector3, reach = 1.2): THREE.Vector3 | null => {
-    rayLayers();
-    raycaster.set(above.set(p.x, p.y + reach, p.z), straightDown);
-    const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && facesUp(h));
-    return hit ? hit.point.clone() : null;
-  };
-  const footing = (p: THREE.Vector3): boolean => {
-    rayLayers();
-    raycaster.set(above.set(p.x, p.y + 0.3, p.z), straightDown);
-    const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && facesUp(h) && standing(h.object));
-    return hit !== undefined && Math.abs(hit.point.y - p.y) < 0.3;
-  };
-  // The floor the camera rides above: a hidden level does not count, the camera passes where nothing is drawn, and
-  // through a ceiling, which shows only from below
-  const floorUnder = (x: number, z: number, fromY: number): number | null => {
-    rayLayers();
-    raycaster.set(above.set(x, fromY, z), straightDown);
-    const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && facesUp(h) && standing(h.object));
-    return hit ? hit.point.y : null;
-  };
+  const surfaces = createSurfaces({ camera: rig.camera, canvas: renderer.domElement, standOn, built, pieces });
+  const { floorUnder, pickSpot } = surfaces;
   rig.setFloor(floorUnder, standableTop(standOn));
   // What the camera turns about, holds in a pan, zooms and flies to: the first drawn surface under the pointer, as a
   // click on the scene finds it, a shown ceiling included (it may be turned about; it is still no floor). One look
   // per gesture start or wheel burst (camera.ts), never per frame
-  rig.setPick(surfacePick(raycaster, standOn, () => rayLayers(true), (h) => solid(h) && shown(h.object)));
+  rig.setPick(surfacePick(surfaces.raycaster, standOn, () => surfaces.rayLayers(true), surfaces.accept));
   const pick = (clientX: number, clientY: number): Place | null => {
-    aim(clientX, clientY);
+    const ray = surfaces.aim(clientX, clientY);
     const candidates = built.picking.children.filter((c) => {
       const p = placesById.get(c.userData.place);
       return p && placeShown(p);
     });
-    const hit = raycaster.intersectObjects(candidates, false)[0];
+    const hit = ray.intersectObjects(candidates, false)[0];
     return hit ? placesById.get(hit.object.userData.place) ?? null : null;
   };
 
@@ -959,7 +945,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     canvas: renderer.domElement,
     rig,
     labelLayer: ui.labelLayer,
-    pick: pickPoint,
+    pick: pickSpot,
   });
   scene.add(ruler.group);
   const rulerMode: InputMode = {
@@ -998,8 +984,13 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   // the loop stops at once; when the browser gives the context back the page loads again (the table is on the server)
   watchContextLoss(renderer.domElement, {
     stop: () => renderer.setAnimationLoop(null),
-    lost: () => showFatal(root, t('Графика остановлена'), t('Браузер сбросил 3D-контекст (обычно из-за нехватки видеопамяти). Страница обновится сама, когда браузер вернёт графику, или обновите её вручную; при повторении выберите «Низкое» в настройках графики (меню «⋯»).')),
+    lost: () => showFatal(root, t('Графика остановлена'), t('Браузер сбросил 3D-контекст (обычно из-за нехватки видеопамяти). Страница обновится сама, когда браузер вернёт графику, или обновите её вручную. Она начнёт с «Низкого» качества.')),
     reload: () => location.reload(),
+    kv,
+    after: (fn, ms) => {
+      const timer = window.setTimeout(fn, ms);
+      return () => window.clearTimeout(timer);
+    },
   });
 
   // ── Loop ─────────────────────────────────────────────────────────────────
@@ -1054,7 +1045,8 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   let started = false;
   const probeGate = createProbeGate(() => {
     started = true;
-    if (!debug) probe.start(PROBE_DELAY_MS);
+    // after a loss the page stays on «Низкое»: the probe would climb back to what the card could not hold
+    if (!debug && !afterLoss) probe.start(PROBE_DELAY_MS);
   });
 
   // The frame-time governor (settings/governor.ts): told of every animation frame and whether it was drawn, it lowers
@@ -1063,6 +1055,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   let governing = !debug;
   const governor = governQuality(quality, { started: () => started, probing: () => probe.running(), allowed: () => governing });
 
+  let lostFrames = 0;
   renderer.setAnimationLoop((time) => {
     timer.update(time);
     // behind the loading screen every frame is drawn: textures go up and shaders compile before the player looks
@@ -1070,7 +1063,15 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
       loading.frame(time);
       loop.redraw();
     }
-    governor.frame(time, loop.frame(Math.min(timer.getDelta(), 0.1), time));
+    // the calls of the scene and the table are guarded in the loop; an error that comes this far is the engine's own
+    try {
+      governor.frame(time, loop.frame(Math.min(timer.getDelta(), 0.1), time));
+      lostFrames = 0;
+    } catch (err) {
+      lostFrames++;
+      if (lostFrames <= LOST_FRAMES) console.error('frame', err);
+      if (lostFrames === LOST_FRAMES) note(t('Картинка остановилась из-за ошибки. Обновите страницу.'));
+    }
   });
 
   const ctx: AppContext = {
@@ -1102,9 +1103,13 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     covered: (p) => lead?.covered(p) === true,
     floorEnd: (p, dx, dz, far) => lead?.floorEnd(p, dx, dz, far) ?? Infinity,
     storeys,
-    footing,
+    footing: surfaces.footing,
     playAction,
-    pickPoint,
+    pickPoint: surfaces.pickPoint,
+    pickSpot,
+    depthAt: surfaces.depthAt,
+    addScreens: surfaces.addScreens,
+    setWalk: surfaces.setWalk,
     onToggle: (fn) => {
       toggleListeners.push(fn);
       return () => {
@@ -1114,8 +1119,8 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     },
     input,
     addFrame,
-    pickGround,
-    groundBelow,
+    pickGround: surfaces.pickGround,
+    groundBelow: surfaces.groundBelow,
     spawnPoint: () => spawn.clone(),
     showLevelAt,
     device: { coarse, reducedMotion, weak: weakDevice, software: softwareDevice, renderer: gl.renderer },
@@ -1142,8 +1147,9 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     },
     pieces,
     parts,
-    pickFace,
+    pickFace: surfaces.pickFace,
     loading: { waitForPlayer: (on) => loading.pause(on) },
+    broke,
     diagnose: () => openDiag(ctx),
   };
   // `?diag` in the address opens the measurement at once, on any page
@@ -1166,7 +1172,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
 
   if (debug) {
     Object.assign(window, {
-      __scene: { renderer, scene, rig, built, ctx, shadows: sunShadows },
+      __scene: { renderer, scene, rig, built, ctx, shadows: sunShadows, broken },
       __quality: {
         get: () => quality.get(),
         chosen: () => quality.chosen(),
@@ -1215,6 +1221,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   // First frame is up: the build's gate opens. A debug page keeps its quick start for measurements and screenshots
   uiUp = ui;
   if (loaded) ui.ready();
+  showNotes();
   setTimeout(debug ? loadingScreen.close : releaseBuild, 60);
   probeGate.ready();
 }

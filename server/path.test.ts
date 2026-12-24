@@ -149,6 +149,19 @@ describe('who may send which path', () => {
     assert.equal(token.path?.segs.length, 5);
   });
 
+  test('a player’s path begins where the figurine stands, or where it is on the way it still goes; the GM’s anywhere', () => {
+    const w = table();
+    const from = (x: number): PathSeg[] => [{ kind: 'run', points: [[x, 0, 0], [x, 0, 3]], up: FLOOR }];
+    const move = (segs: PathSeg[], now = NOW, a: Actor = MIO) => code(tokenMove(w, a, { id: 't-rin', p: [0, 0, 0], final: true, path: { segs } }, opEnv(now)));
+    assert.equal(move(from(5)), 'stale');
+    assert.deepEqual(w.token('t-rin')!.p, [0, 0, 0]);
+    assert.equal(move([{ kind: 'run', points: [[0.8, 0, 0], [10, 0, 0]], up: FLOOR }]), 'ok');
+    const half = w.token('t-rin')!.path!.dur / 2;
+    assert.equal(move(from(1), NOW + half), 'stale', 'it has gone on from there');
+    assert.equal(move(from(5.4), NOW + half), 'ok', 'turned off half way');
+    assert.equal(move(from(50), NOW + 60_000, GM), 'ok');
+  });
+
   test('a ceiling or a swing on the way, or an end off a floor, stays the GM’s', () => {
     const w = table();
     const swing: PathSeg = { kind: 'swing', points: [[4, 0, 0], [5, 1, 0], [6, 0, 0]], up: FLOOR, holds: [[5, 3, 0]] };

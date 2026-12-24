@@ -8,6 +8,7 @@ import { classMap } from 'lit-html/directives/class-map.js';
 import { assetUrl } from '../../../shared/ids.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { DockTab } from '../../shell/dock.ts';
+import { isPhone, onPhone } from '../../shell/phone.ts';
 import { cardOf } from '../state/objects.ts';
 import type { TableHost } from '../host.ts';
 import type { Table } from '../table.ts';
@@ -17,12 +18,9 @@ import { playerTraitCards, traitBlocks } from './traits/index.ts';
 import type { TraitCard } from './traits/index.ts';
 import { t } from '../../../shared/i18n.ts';
 
-const PHONE = '(max-width: 760px)';
 /** The dock's tab of the wide card: after «Лист» (0), before «Записи» (10). */
 export const OBJECT_TAB = 'object';
 const OBJECT_TAB_ORDER = 5;
-
-const query = (q: string): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(q) : null);
 
 /** The selection of objects on a page, as the card reads it (the 3D object layer, the 2D things). */
 export interface CardSelection {
@@ -43,7 +41,6 @@ export function mountObjectCard<C extends TableHost>(
   table: Table<C>, layer: CardSelection, cards: readonly TraitCard[] = playerTraitCards({}), o: CardOptions = {},
 ): { refresh(): void; dispose(): void } {
   const { store, ctx } = table;
-  const phone = query(PHONE);
   const host = document.createElement('div');
   host.className = 'obj-card-host';
   ctx.ui.shell.hud.above.appendChild(host);
@@ -129,7 +126,7 @@ export function mountObjectCard<C extends TableHost>(
       long = false;
     }
     const kind = kindOf(s);
-    const clip = phone?.matches === true && !unfolded;
+    const clip = isPhone() && !unfolded;
     return html`<section class="panel obj-card" aria-label=${`${kind}: ${s.card.title}`}>
       <div class="obj-card-head">
         <b class="obj-card-name">${s.card.title}</b>
@@ -179,7 +176,7 @@ export function mountObjectCard<C extends TableHost>(
     render(template(), host);
     if (tabHost !== null) render(wideOpen() ? wideTemplate() : nothing, tabHost);
     watch();
-    if (shown === null || unfolded || phone?.matches !== true) return;
+    if (shown === null || unfolded || !isPhone()) return;
     const over = overflows();
     if (over === long) return;
     long = over;
@@ -196,7 +193,7 @@ export function mountObjectCard<C extends TableHost>(
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null;
   // a player's buttons follow his rights: the GM's switch (env), a figurine of his own shown (tokens), his characters (roster)
   const offs = [layer.onSelect(refresh), store.on(['objects', 'selection', 'phase', 'env', 'tokens', 'roster'], refresh)];
-  phone?.addEventListener('change', refresh);
+  const offPhone = onPhone(refresh);
   paint();
 
   return {
@@ -205,7 +202,7 @@ export function mountObjectCard<C extends TableHost>(
       if (dead) return;
       dead = true;
       for (const off of offs) off();
-      phone?.removeEventListener('change', refresh);
+      offPhone();
       observer?.disconnect();
       render(nothing, host);
       host.remove();

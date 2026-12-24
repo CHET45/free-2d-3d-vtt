@@ -1,5 +1,6 @@
 // «Свет»: a thing that lights the scene around it in 3D — a torch, a lamp, a campfire (engine/table/objects/lamps.ts).
-// Public: who sees the thing sees its light. It is a look and no rule: what a character sees in the dark is decided elsewhere.
+// Public: who sees the thing sees its light. In a 3D scene made dark by the GM the characters see what it lights
+// (server/fog.ts, shared/dark.ts); a flat map does not ask it yet.
 
 import { LIMITS } from '../../limits.ts';
 import type { ObjectLight } from '../../model.ts';

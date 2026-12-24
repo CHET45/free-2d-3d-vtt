@@ -30,7 +30,7 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: { open(): v
   const ready = () => store.phase() === 'ready' && status !== null;
   const allowed = (action: Action): boolean => ready() && !pending && status !== null
     && (action === 'start' ? !status.active : action === 'stop' ? status.active : status.hasStart);
-  const stateText = () => !ready() ? t('Нет связи с сервером') : status?.active ? t('Запись идёт') : status?.hasStart ? t('Запись остановлена') : t('Сессия не начата');
+  const stateText = () => !ready() ? t('Нет связи с сервером') : status?.active && status.trouble ? t('Запись не идёт') : status?.active ? t('Запись идёт') : status?.hasStart ? t('Запись остановлена') : t('Сессия не начата');
   const time = (at: number | null) => at === null ? nothing : html`<time datetime=${new Date(at).toISOString()}>${new Date(at).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })}</time>`;
 
   function cancel(): void { asking = null; paint(); }
@@ -72,15 +72,18 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: { open(): v
   function paint(): void {
     if (dead) return;
     render(html`<section class="gm-play-session gm-item" aria-label=${t('Игровая сессия')}>
-      <div class="gm-play-heading"><b>${t('Игровая сессия')}</b><span class=${status?.active && ready() ? 'gm-play-state active' : 'gm-play-state'} role="status">${stateText()}</span></div>
+      <div class="gm-play-heading"><b>${t('Игровая сессия')}</b><span class=${status?.active && !status.trouble && ready() ? 'gm-play-state active' : 'gm-play-state'} role="status">${stateText()}</span></div>
       ${status?.startedAt != null ? html`<div class="gm-play-meta">${t('Начало:')} ${time(status.startedAt)}</div>` : nothing}
       ${status?.stoppedAt != null ? html`<div class="gm-play-meta">${t('Остановлена:')} ${time(status.stoppedAt)}</div>` : nothing}
+      ${status?.active && status.trouble ? html`<p class="gm-play-error" role="alert">${status.trouble.stopped
+        ? t`Запись остановилась: ${heard(status.trouble.why)}. Чтобы записывать дальше, остановите сессию и начните новую.`
+        : t`События не записываются: ${heard(status.trouble.why)}. Сервер пробует снова с каждым новым событием.`}</p>` : nothing}
       <div class="gm-play-actions">${(['start', 'stop', 'reset'] as const).map((action) => html`<button class="btn" type="button" ?disabled=${!allowed(action)} @click=${() => ask(action)}>${LABEL[action]}</button>`)}</div>
       <p class="gm-note">${t('Возврат восстанавливает мир из точки начала. Инвентарь и записи сохраняются.')}</p>
       ${pending ? html`<p class="gm-note" role="status">${t('Выполняется…')}</p>` : nothing}
       ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
     </section>`, host);
-    render(html`<button class=${status?.active && ready() ? 'sh-chip gm-play-top active' : 'sh-chip gm-play-top'} type="button" title=${t('Управление игровой сессией')} @click=${o.open}>${t`Сессия: ${!ready() ? t('нет связи') : status?.active ? t('идёт') : t('пауза')}`}</button>`, shortcut);
+    render(html`<button class=${status?.active && !status.trouble && ready() ? 'sh-chip gm-play-top active' : 'sh-chip gm-play-top'} type="button" title=${t('Управление игровой сессией')} @click=${o.open}>${t`Сессия: ${!ready() ? t('нет связи') : status?.active ? status.trouble ? t('не записывается') : t('идёт') : t('пауза')}`}</button>`, shortcut);
     render(asking === null ? nothing : html`<div class="gm-play-dialog-backdrop"><section class="panel gm-play-dialog" role="dialog" aria-modal="true" data-modal aria-label=${LABEL[asking.action]} @keydown=${(e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cancel(); }
     }}>

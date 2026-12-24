@@ -41,11 +41,11 @@
 .obj-card-extra:empty { display: none; }
 
 /* the figurine card is folded to one row here already, so the object card is kept lower too */
-@media (min-width: 761px) and (max-width: 1099px) {
+@media (max-width: 1099px) {
   .obj-card { max-height: 45vh; }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
   .obj-card { max-height: 40vh; }
   .obj-card-clip {
     display: -webkit-box;

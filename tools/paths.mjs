@@ -28,13 +28,19 @@ export function dataDir(env = process.env) {
   return given ? resolve(given) : null;
 }
 
-/** Where the GM's files are: `keyFile` holds the key of the GM's link, `crashLog` the errors nobody caught. */
+/**
+ * Where the GM's files are: `keyFile` holds the key of the GM's link, `crashLog` the errors nobody caught, `logFile` the
+ * lines of the server's window.
+ */
 export function places(data = dataDir()) {
   if (data === null) {
-    return { campaignDir: CAMPAIGN, scenesDir: SCENES, stateDir: RELAY_STATE, keyFile: join(ROOT, 'server', '.gm-key'), crashLog: join(ROOT, 'server', 'crash.log') };
+    return { campaignDir: CAMPAIGN, scenesDir: SCENES, stateDir: RELAY_STATE, keyFile: join(ROOT, 'server', '.gm-key'), crashLog: join(ROOT, 'server', 'crash.log'), logFile: join(ROOT, 'server', 'server.log') };
   }
-  return { campaignDir: join(data, 'campaign'), scenesDir: join(data, 'scenes'), stateDir: join(data, 'state'), keyFile: join(data, 'gm-key'), crashLog: join(data, 'crash.log') };
+  return { campaignDir: join(data, 'campaign'), scenesDir: join(data, 'scenes'), stateDir: join(data, 'state'), keyFile: join(data, 'gm-key'), crashLog: join(data, 'crash.log'), logFile: join(data, 'server.log') };
 }
+
+/** A script of the project's folder as it is started on this computer: `start.cmd`, `./start.sh`. */
+export const launcher = (name, platform = process.platform) => (platform === 'win32' ? `${name}.cmd` : `./${name}.sh`);
 
 /** The folders scenes are looked for in. New ones are made in the first; with a data folder the project's come second. */
 export const sceneFolders = (data = dataDir()) => (data === null ? [SCENES] : [places(data).scenesDir, SCENES]);

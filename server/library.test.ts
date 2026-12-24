@@ -235,6 +235,24 @@ describe('object:lib save and remove', () => {
     assert.ok(fs.existsSync(path.join(dir, 'barrier.json')));
   });
 
+  test('what the players take their lists from is read once, and again when a file of the folder changed', async () => {
+    const { dir, root } = scratchLibrary('crate', 'barrier');
+    let now = 0;
+    const lib = openLibrary({ dir, tmpDir: path.join(root, 'tmp'), backups: openBackups(path.join(root, 'backups'), Date.now), log: () => {}, clock: () => now });
+    const first = await lib.items();
+    assert.deepEqual(first.map((i) => i.id).sort(), ['barrier', 'crate']);
+    for (const same of await Promise.all(Array.from({ length: 100 }, () => lib.items()))) assert.equal(same, first);
+    now += 5_000;
+    assert.equal(await lib.items(), first, 'nothing changed');
+    // a file changed by hand, one gone, and a save of the GM, which counts at once
+    fs.writeFileSync(path.join(dir, 'crate.json'), printLibraryItem({ ...fixtureItem('crate'), name: 'Сундук' }));
+    fs.rmSync(path.join(dir, 'barrier.json'));
+    now += 5_000;
+    assert.deepEqual((await lib.items()).map((i) => i.name), ['Сундук']);
+    assert.ok((await lib.run(GM, { kind: 'save', item: { ...fixtureItem('crate'), name: 'Короб' } })).ok);
+    assert.deepEqual((await lib.items()).map((i) => i.name), ['Короб']);
+  });
+
   test('a player or a spectator is refused before the folder is touched', async () => {
     const { dir, lib } = scratchLibrary();
     for (const actor of [PLAYER, SPECTATOR]) {

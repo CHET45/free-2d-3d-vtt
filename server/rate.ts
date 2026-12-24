@@ -64,17 +64,20 @@ export function createConnectRate(clock: () => number, rates = CONNECTS): Connec
   };
 }
 
-/** This computer, or a network of its own (a container's bridge, the house): where a proxy or the tunnel connects from. */
+/** This computer: the tunnel, or a proxy beside the table. */
+const HERE = /^(?:::1$|(?:::ffff:)?127\.)/i;
+/** This computer, or a network of its own (a container's bridge, the house): where a proxy in front of the table connects from. */
 const NEAR = /^(?:::1|(?:::ffff:)?(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)|f[cd][0-9a-f]{2}:)/i;
 
 /**
  * Whose connection it is: behind the tunnel or a proxy everybody comes from one address, and the header tells them
- * apart. A header is believed from nearby only; the last address of X-Forwarded-For is the one the proxy itself saw.
- * `cloudflare`: the table opened its tunnel, whose edge writes CF-Connecting-IP; any other proxy hands on what a visitor
- * wrote there himself.
+ * apart. A header is believed from this computer only, and from a network of its own when the table was told of a proxy
+ * (`proxied`, --public-url): a visitor of the same network would name himself anew with every connection. The last
+ * address of X-Forwarded-For is the one the proxy itself saw. `cloudflare`: the table opened its tunnel, whose edge writes
+ * CF-Connecting-IP; any other proxy hands on what a visitor wrote there himself.
  */
-export function addressOf(remote: string, headers: IncomingHttpHeaders, cloudflare: boolean): string {
-  if (!NEAR.test(remote)) return remote;
+export function addressOf(remote: string, headers: IncomingHttpHeaders, { cloudflare, proxied }: { cloudflare: boolean; proxied: boolean }): string {
+  if (!(proxied ? NEAR : HERE).test(remote)) return remote;
   const cf = headers['cf-connecting-ip'];
   if (cloudflare && typeof cf === 'string' && cf !== '') return cf.slice(0, 64);
   const forwarded = headers['x-forwarded-for'];

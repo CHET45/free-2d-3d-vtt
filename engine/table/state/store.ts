@@ -10,7 +10,7 @@ import { PROTOCOL } from '../../../shared/protocol.ts';
 import { authoredPart } from '../../../shared/epoch.ts';
 import type {
   Waiting as AtDoor,
-  ActReq, StateReq, CastEvent, CharCreateReq, CharPatch, CharSet, CounterOp, Delta, FileProblem, LibOp, Notice, ObjectOp, RosterEntry, SheetOp,
+  ActReq, StateReq, CastEvent, CharCreateReq, CharPatch, CharSet, CounterOp, Delta, FileAction, FileProblem, LibOp, Notice, ObjectOp, RosterEntry, SheetOp,
   Snapshot, TextEdit, TokenAddReq, TokenMove, TokenPatchReq, TurnOp,
 } from '../../../shared/protocol.ts';
 import type { AbilityView, CharView, EnvHead, Hp, ObjectView, TokenView, TurnView } from '../../../shared/view.ts';
@@ -171,7 +171,7 @@ export interface TableStore {
   /** GM. Not optimistic: the server broadcasts `settings` to the sender too. */
   setSettings(patch: Partial<Settings>): void;
   /** GM. */
-  resolveFile(file: string, action: 'overwrite' | 'restore'): Promise<{ ok: true } | Fail>;
+  resolveFile(file: string, action: FileAction): Promise<{ ok: true } | Fail>;
 
   // ── the round of the table (the fight is by rounds); nothing is optimistic, every change arrives with a delta ──
   /** The round counter as the server sent it; null before the first snapshot. */

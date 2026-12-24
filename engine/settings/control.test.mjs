@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createQualityControl } from './control.ts';
+import { atMostLow, createQualityControl } from './control.ts';
 import { GOVERNOR_KEY, PRESETS, STORAGE_KEY } from './quality.ts';
 
 function memory(init = {}) {
@@ -305,4 +305,24 @@ test('the governor\'s switch: on by default, off is kept in the browser, drops t
   assert.equal(b.governor(), true);
   b.setGovernor(false);
   assert.equal(b.governor(), false);
+});
+
+test('after a loss of the graphics the page starts on «Низкое», and the kept choice stays kept', () => {
+  const kv = memory();
+  createQualityControl(kv, device).choose('high');
+  const q = createQualityControl(kv, { ...device, afterLoss: true });
+  assert.deepEqual(q.get(), PRESETS.low);
+  assert.deepEqual(q.info(), { mode: 'manual', preset: 'low', transient: true });
+  assert.deepEqual(stored(kv).settings, PRESETS.high);
+  assert.deepEqual(createQualityControl(kv, device).get(), PRESETS.high, 'the load after that');
+  q.choose('medium');
+  assert.deepEqual(q.get(), PRESETS.medium, 'the player may choose at once');
+  assert.deepEqual(createQualityControl(memory(), { ...device, afterLoss: true }).get(), PRESETS.low, 'the automatic choice too');
+});
+
+test('after a loss nothing goes up: «Минимальное» stays, own settings lose only what is above «Низкое»', () => {
+  const q = createQualityControl(memory(), { weak: true, software: true, reducedMotion: false, afterLoss: true });
+  assert.deepEqual(q.get(), PRESETS.minimal);
+  assert.equal(q.info().transient, false);
+  assert.deepEqual(atMostLow({ ...PRESETS.high, scale: 0.5, particles: 0.25 }), { ...PRESETS.low, scale: 0.5, particles: 0.25 });
 });

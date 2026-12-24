@@ -91,7 +91,7 @@ export function attachSight(
         if (!r.ok && r.code === 'stale') stale();
         return r.ok || r.code === 'stale';
       }
-      const check = await socket.timeout(10_000).emitWithAck('sight:check', { hash: sight.hash, build });
+      const check = await socket.timeout(10_000).emitWithAck('sight:check', { hash: sight.hash, build, entry: ctx.spawnPoint().toArray() });
       if (!check.ok) return false;
       if (check.stale) {
         stale();

@@ -27,7 +27,7 @@ function page(build) {
   const { builder: b, finish } = createBuilder(def, scene, materials());
   build(b);
   const built = finish();
-  return { scene, built, pieces: createScenePieces(built), markDirty() {} };
+  return { scene, built, pieces: createScenePieces(built), markDirty() {}, spawnPoint: () => new THREE.Vector3(1, 0, 2) };
 }
 
 /**
@@ -79,6 +79,7 @@ test('a page of the served build sends its bytes with its build; a refused uploa
   attachSight(ctx, s, (t) => toasts.push(t));
   await s.snapshot();
   assert.deepEqual(s.sent.map(([ev, req]) => [ev, req.build]), [['sight:check', BUILD], ['sight:put', BUILD]]);
+  assert.deepEqual(s.sent[0][1].entry, [1, 0, 2], 'where figurines enter the scene goes with it');
   assert.ok(s.sent[1][1].data instanceof Uint8Array);
   assert.deepEqual(toasts, ['Геометрия обзора передана серверу: 12 треугольников']);
   refuse = true;

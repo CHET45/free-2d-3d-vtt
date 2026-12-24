@@ -197,7 +197,7 @@ function rigStage(o = {}) {
   const clock = { t: o.t ?? 1_000_000 };
   const w = stage(o.over ?? {}, [], {
     now: () => clock.t,
-    rig: (id) => (id === 'puppet' ? () => fakeRig(frames, o.casts === true) : null),
+    rig: (id) => (id === 'puppet' ? () => fakeRig(frames, o.casts === true) : o.rigs?.[id] ?? null),
     objectPoint: (id) => (id === 'crate' ? [9, 0.5, 9] : null),
   });
   w.flags.decor = o.decor ?? false;
@@ -255,6 +255,29 @@ test('with decorative animation off a standing rig ticks for its settle window a
   assert.deepEqual(w.frames.at(-1).states, { held: 1 });
   rest(w);
   assert.equal(w.tickMs(), false);
+});
+
+test('a rig that throws is given no more frames and told of once; its token and the other rigs go on', () => {
+  const heard = [];
+  let calls = 0;
+  const bad = () => ({
+    ...fakeRig([]),
+    update() {
+      calls++;
+      throw new Error('boom');
+    },
+  });
+  const w = rigStage({ decor: true, rigs: { bad } });
+  w.host.broke = (what, err) => heard.push([what, err.message]);
+  w.manager.upsert(rigDisplay('b', 1, 0, { look: { ...RIG, rig: 'bad' } }));
+  w.manager.upsert(rigDisplay('r', 0, 0));
+  for (let i = 0; i < 5; i++) assert.equal(w.tickMs(), true);
+  assert.equal(calls, 1);
+  assert.equal(w.frames.length, 5);
+  assert.deepEqual(heard, [['rig of the figurine b', 'boom']]);
+  w.manager.move('b', [3, 0, 0], 0, { snap: true });
+  w.tickMs();
+  assert.equal(w.manager.handle('b').anchor('feet', new THREE.Vector3(), false).x, 3);
 });
 
 test('with decorative animation on a standing rig animates its idle every frame, only while it is on screen', () => {

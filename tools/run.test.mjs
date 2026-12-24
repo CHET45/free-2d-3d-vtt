@@ -52,11 +52,30 @@ test('a new scene that ends before it is ready, on a refusal of its start, gives
     { start: 'tavern', previous: null, failed: true });
   // nothing to go back to: the first scene of the evening, or the one gone back to failing as well
   assert.deepEqual(afterChild({ code: 1, ready: false, asked: null, stopping: false, scene: 'tavern', previous: null }), { exit: 1 });
-  // a scene that ran and then ended, a stop by the console, a clean exit: the process ends with the child
-  assert.deepEqual(afterChild({ code: 1, ready: true, asked: null, stopping: false, scene: 'cave', previous: 'tavern' }), { exit: 1 });
+  // a stop by the console, a clean exit: the process ends with the child
   assert.deepEqual(afterChild({ code: 1, ready: false, asked: null, stopping: true, scene: 'cave', previous: 'tavern' }), { exit: 1 });
   assert.deepEqual(afterChild({ code: 0, ready: false, asked: null, stopping: false, scene: 'cave', previous: 'tavern' }), { exit: 0 });
   assert.deepEqual(afterChild({ code: SWITCH_EXIT, ready: true, asked: 'cave', stopping: true, scene: 'tavern', previous: null }), { exit: SWITCH_EXIT });
+});
+
+test('a server that fell while the table was running starts again on the same scene, three times in ten minutes at most', async () => {
+  const { afterChild } = await import('./run.mjs');
+  const minute = 60_000;
+  const fall = (over) => afterChild({ code: 134, ready: true, asked: null, stopping: false, scene: 'cave', previous: 'tavern', now: 20 * minute, ...over });
+  assert.deepEqual(fall(), { start: 'cave', previous: null, failed: false, crashes: [20 * minute] });
+  // killed: Linux and macOS name a signal and no code
+  assert.deepEqual(fall({ code: null }).crashes, [20 * minute]);
+  assert.deepEqual(fall({ crashes: [12 * minute, 15 * minute] }).crashes, [12 * minute, 15 * minute, 20 * minute]);
+  assert.deepEqual(fall({ crashes: [12 * minute, 15 * minute, 18 * minute] }), { exit: 134, gaveUp: true });
+  // the first of the three is long ago
+  assert.deepEqual(fall({ crashes: [9 * minute, 15 * minute, 18 * minute] }).crashes, [15 * minute, 18 * minute, 20 * minute]);
+  // one that falls again on its way up is a fall too; a first start that failed is not
+  assert.deepEqual(fall({ ready: false, previous: null, crashes: [19 * minute] }).crashes, [19 * minute, 20 * minute]);
+  assert.deepEqual(fall({ ready: false, previous: null }), { exit: 134 });
+  // stopped on purpose, or in dev mode, where tools stop the server by its process
+  assert.deepEqual(fall({ code: 0 }), { exit: 0 });
+  assert.deepEqual(fall({ stopping: true }), { exit: 134 });
+  assert.deepEqual(fall({ dev: true }), { exit: 134 });
 });
 
 test('Ctrl+C that only this process got asks the server child to save and exit too', async () => {
@@ -77,13 +96,15 @@ test('Ctrl+C that only this process got asks the server child to save and exit t
 test('the command line: a scene, the switches, the port, and the address to listen on and the public site', async () => {
   const { parseArgs } = await import('./run.mjs');
   // today's defaults stay: every address (dev mode this computer), port 3000 or PORT, no public site
-  assert.deepEqual(parseArgs([], {}), { scene: null, dev: false, tunnel: false, port: 3000, host: null, publicUrl: null, data: null });
-  assert.equal(parseArgs([], { PORT: '3005' }).port, 3005);
+  const usual = { scene: null, dev: false, tunnel: false, port: 3000, portGiven: false, open: true, host: null, publicUrl: null, data: null };
+  assert.deepEqual(parseArgs([], {}), usual);
+  assert.deepEqual(parseArgs([], { PORT: '3005' }), { ...usual, port: 3005, portGiven: true });
+  assert.deepEqual(parseArgs(['--no-open', 'cave'], {}), { ...usual, open: false, scene: 'cave' });
   assert.deepEqual(parseArgs(['--tunnel', 'cave', '--port', '3001'], {}),
-    { scene: 'cave', dev: false, tunnel: true, port: 3001, host: null, publicUrl: null, data: null });
+    { ...usual, scene: 'cave', tunnel: true, port: 3001, portGiven: true });
   // the value of an option is never taken for the scene
   assert.deepEqual(parseArgs(['--host', '127.0.0.1', '--public-url', 'https://Table.Example.org/', 'cave', '--tunnel'], {}),
-    { scene: 'cave', dev: false, tunnel: true, port: 3000, host: '127.0.0.1', publicUrl: 'https://table.example.org', data: null });
+    { ...usual, scene: 'cave', tunnel: true, host: '127.0.0.1', publicUrl: 'https://table.example.org' });
   assert.equal(parseArgs(['--public-url', 'http://10.0.0.5:8080'], {}).publicUrl, 'http://10.0.0.5:8080');
   // a site with a path, another scheme, nothing after the option: refused with a word why
   assert.throws(() => parseArgs(['--public-url', 'https://example.org/game'], {}), /--public-url/);

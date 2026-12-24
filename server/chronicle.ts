@@ -11,6 +11,7 @@ import type { Vec3 } from '../shared/model.ts';
 import type { ChroniclePlace } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import type { ChronicleBody, ChronicleLine } from '../shared/chronicle.ts';
+import { reason } from './store/atomic.ts';
 
 export type {
   ChronicleBody, ChronicleFigure, ChronicleKind, ChronicleLine, ChronicleObject, ChronicleWho, Joined, ObjectChange, VitalsChange,
@@ -95,6 +96,8 @@ export interface ChronicleOptions {
   maxFiles?: number;
   /** A longer line is replaced by an `oversize` line. Default 64 KiB. */
   maxLineBytes?: number;
+  /** `trouble` became another, after the first file was opened. */
+  onTrouble?(t: ChronicleTrouble | null): void;
   /** How bursts are joined into one line (`HOLD` by default); false: every line is written as it comes. */
   hold?: false | Partial<ChronicleHold>;
 }
@@ -116,11 +119,16 @@ export const HOLD: ChronicleHold = { vitalsMs: 5000, moveMs: 10_000, awayMs: 60_
 /** Where a session stood when its server closed for another scene: enough for the next server to go on with it. */
 export interface ChronicleCarry { session: string; file: string; part: number; n: number; scene: string }
 
+/** Lines do not reach the disk, `why` in Russian. `stopped`: none is written any more; else each next line is tried. */
+export interface ChronicleTrouble { stopped: boolean; why: string }
+
 export interface Chronicle {
   /** The name of the first file of the session without its extension: «2026-11-17-1». '' when the folder could not be used. */
   readonly session: string;
   /** The file being written, or null once closed, full or broken. */
   file(): string | null;
+  /** null: every line so far is in the file, or the lines are written again. */
+  trouble(): ChronicleTrouble | null;
   /** Writes one line; never throws. `by`: the actor of the request; absent or null: the server. */
   append(body: ChronicleBody, by?: Actor | null): void;
   /** The places of the scene, from the GM page; they fill `place` of the lines written after. */
@@ -154,7 +162,11 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
   let carried: string | null = o.carry?.file ?? null;
   /** Closed in order, or given up: nothing more is written. */
   let stopped = false;
-  let failing = false;
+  let trouble: ChronicleTrouble | null = null;
+  /** The first file is not open yet: `file()` tells whoever opens it, not `onTrouble`. */
+  let opening = true;
+  /** A write that failed left the beginning of a line in the file. */
+  let torn = false;
 
   const say = (line: string) => {
     try {
@@ -164,10 +176,33 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
     }
   };
 
-  function writeAll(buf: Buffer): void {
+  function writeAll(line: Buffer): void {
+    // what a failed write left is closed as a line of its own, which the reader passes over
+    const buf = torn ? Buffer.concat([Buffer.from('\n'), line]) : line;
     let off = 0;
-    while (off < buf.length) off += fs.writeSync(fd!, buf, off, buf.length - off);
-    bytes += buf.length;
+    try {
+      while (off < buf.length) off += fs.writeSync(fd!, buf, off, buf.length - off);
+      torn = false;
+    } finally {
+      if (off > 0 && off < buf.length) torn = true;
+      bytes += off;
+    }
+  }
+
+  function setTrouble(next: ChronicleTrouble | null): void {
+    if (trouble === next || (trouble && next && trouble.stopped === next.stopped)) return;
+    trouble = next;
+    if (opening) return;
+    try {
+      o.onTrouble?.(trouble);
+    } catch (e) {
+      say(`Летопись: сообщение о сбое не отправлено: ${textOf(e)}`);
+    }
+  }
+  /** A full disk, a folder gone: the line is lost, the table plays on; told once until a write succeeds again. */
+  function lost(e: unknown): void {
+    if (trouble === null) say(`Летопись: строка не записана: ${textOf(e)}`);
+    setTrouble({ stopped: false, why: reason(e, 'записи') });
   }
 
   function closeFile(): void {
@@ -207,6 +242,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
     if (part >= maxFiles) {
       say(`Летопись: сессия ${session} заполнила ${maxFiles} файлов, дальше она не пишется.`);
       stopped = true;
+      setTrouble({ stopped: true, why: `запись заняла все ${maxFiles} отведённых ей файлов` });
       return false;
     }
     try {
@@ -228,6 +264,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
       }
       part++;
       bytes = 0;
+      torn = false;
       const base = path.basename(file, '.jsonl');
       if (part === 1) session = base;
       const header: ChronicleBody = { kind: 'session', session, scene: o.scene, title: o.title || o.scene, part, started: new Date(at).toISOString() };
@@ -236,13 +273,14 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
       if (o.carry && part === o.carry.part + 1) header.from = o.carry.scene;
       writeAll(encode(header, null, at, n + 1));
       n++;
-      failing = false;
+      setTrouble(null);
       return true;
     } catch (e) {
       closeFile();
       file = null;
       say(`Летопись не открылась в ${o.dir}: ${textOf(e)}`);
       stopped = true;
+      setTrouble({ stopped: true, why: reason(e, 'записи') });
       return false;
     }
   }
@@ -258,7 +296,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
     }
     writeAll(buf);
     n++;
-    failing = false;
+    setTrouble(null);
   }
 
   // ── Bursts ──
@@ -360,8 +398,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
       try {
         expire(o.clock());
       } catch (e) {
-        if (!failing) say(`Летопись: строка не записана: ${textOf(e)}`);
-        failing = true;
+        lost(e);
       }
       schedule();
     }, Math.max(20, due - o.clock() + 1));
@@ -397,21 +434,21 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
   }
 
   openNext();
+  opening = false;
 
   const chronicle: Chronicle = {
     get session() {
       return session;
     },
     file: () => file,
+    trouble: () => trouble,
     append(body, by) {
       if (stopped || fd === null) return;
       try {
         take(body, by);
         schedule();
       } catch (e) {
-        // a full disk: the line is lost, the table plays on; told once until a write succeeds again
-        if (!failing) say(`Летопись: строка не записана: ${textOf(e)}`);
-        failing = true;
+        lost(e);
       }
     },
     setPlaces(list) {
@@ -423,8 +460,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
       try {
         releaseAll();
       } catch (e) {
-        if (!failing) say(`Летопись: строка не записана: ${textOf(e)}`);
-        failing = true;
+        lost(e);
       }
       schedule();
     },
@@ -440,8 +476,9 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
       if (fd !== null) {
         try {
           releaseAll();
-        } catch {
+        } catch (e) {
           // the file keeps what it has
+          lost(e);
         }
         try {
           put({ kind: 'end', session }, null);

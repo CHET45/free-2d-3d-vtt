@@ -1,7 +1,8 @@
 // engine/settings/control.ts
 // The graphics settings of one page. Three layers, the top one wins:
 //   - a temporary layer, set only by scripts (the perf harness): a previewed preset, or the old switches «Качество»
-//     and «Анимация» flipped through ctx.setToggle; never written, dropped by any choice of the player;
+//     and «Анимация» flipped through ctx.setToggle; never written, dropped by any choice of the player. A page loaded
+//     after the browser took the graphics away (engine/context-loss.ts) starts with one of its own, «Низкое» at most;
 //   - the player's manual choice, kept in localStorage, never overridden by the probe;
 //   - in automatic mode, the preset the probe picked (its result is kept as the next load's first guess).
 // Under them, the frame-time governor (governor.ts) may lower the settings in force for this page: never above the
@@ -59,7 +60,16 @@ export interface QualityControl {
   onAuto(fn: () => void): () => void;
 }
 
-export function createQualityControl(kv: KeyValue, device: { weak: boolean; reducedMotion: boolean; software?: boolean }): QualityControl {
+/** The settings `s` with nothing above «Низкое»: what a page starts with after it lost its graphics. */
+export function atMostLow(s: QualitySettings): QualitySettings {
+  return { ...lowerWithin(s, PRESETS.low), fx: PRESETS.low.fx, lights: PRESETS.low.lights };
+}
+
+/** `afterLoss`: the page before this one lost its WebGL context; it starts on «Низкое» at most, and the kept choice stays kept. */
+export function createQualityControl(
+  kv: KeyValue,
+  device: { weak: boolean; reducedMotion: boolean; software?: boolean; afterLoss?: boolean },
+): QualityControl {
   const read = (): StoredQuality | null => {
     try {
       return parseStored(kv.get(STORAGE_KEY));
@@ -87,6 +97,10 @@ export function createQualityControl(kv: KeyValue, device: { weak: boolean; redu
   let mode: QualityMode = start.mode;
   let base: QualitySettings = start.settings;
   let transient: QualitySettings | null = null;
+  if (device.afterLoss) {
+    const low = atMostLow(base);
+    if (!sameSettings(low, base)) transient = low;
+  }
   /**
    * In automatic mode, the preset the settings come from. Kept, not derived: under reduced motion a preset's settings
    * have decor off and match no preset, which would read as 'custom' and stop the probe.

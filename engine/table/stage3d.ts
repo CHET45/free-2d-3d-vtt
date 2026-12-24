@@ -20,7 +20,7 @@ export function stage3d(ctx: AppContext): TableStage {
       return [home.x, home.y, home.z];
     },
     ground(p) {
-      const g = ctx.groundBelow(new THREE.Vector3(p[0], p[1], p[2]));
+      const g = ctx.groundBelow(new THREE.Vector3(p[0], p[1], p[2]), undefined, { feet: true });
       return g ? ([g.x, g.y, g.z] as Vec3) : null;
     },
     settings: () => openQualitySettings(ctx),

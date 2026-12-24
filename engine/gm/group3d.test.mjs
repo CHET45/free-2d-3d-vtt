@@ -36,6 +36,7 @@ function setup(tokens, { size = null, snap = null, wall = null } = {}) {
   };
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let mode = null;
+  const asks = (b.asks = []);
   Object.assign(ctx, {
     scene: new THREE.Scene(), rig: { camera, controls: { target: new THREE.Vector3() } },
     renderer: { domElement: canvas, capabilities: { getMaxAnisotropy: () => 1 }, compileAsync: async (o) => o },
@@ -46,8 +47,9 @@ function setup(tokens, { size = null, snap = null, wall = null } = {}) {
       const y0 = p && floorOf(p.x);
       return p && y0 !== null ? p.setY(y0) : null;
     },
-    pickPoint: (x, y) => (wall ? hit(x, y, wall) : hit(x, y, ground)),
-    groundBelow(p, reach = 1.2) {
+    depthAt: (x, y) => hit(x, y, wall ?? ground)?.distanceTo(camera.position) ?? Infinity,
+    groundBelow(p, reach = 1.2, ask = {}) {
+      asks.push(ask);
       const y = floorOf(p.x);
       return y === null || y > p.y + reach ? null : new THREE.Vector3(p.x, y, p.z);
     },
@@ -159,6 +161,7 @@ test('one dragged takes the others along on this screen, and each lands on the f
   b.layer.manager.handle('g2').feet(feet);
   assert.ok(Math.abs(feet.y - 0.5) < 1e-6 && Math.abs(feet.x - 12) < 0.05, 'it stands there at once');
   assert.equal(b.group.ids().length, 3, 'the group stays');
+  assert.ok(b.asks.length > 0 && b.asks.every((a) => a.feet && a.shown), 'the same floor as the hand finds, and one that is drawn');
 });
 
 test('carried by two clicks, the group goes too; one that would have no floor stays and the GM is told', async () => {

@@ -173,3 +173,25 @@ test('the map parts are the world boxes of the scene\'s `part-<id>` groups, one 
   const plain = bare.finish();
   assert.deepEqual(sceneSight(bare.scene, plain, createScenePieces(plain)).geometry.parts, []);
 });
+
+test('b.lamp says where the scene burns: in world metres, with the piece it is built in; a night scene says so too', () => {
+  const { b, finish, scene } = builder({ origin: [-5, 0, 1], lighting: 'night' });
+  b.kit().box(4, 1, 4, b.m.stone, 0, 0.5, 0);
+  b.lamp(1, 0.7, 2, 8);
+  b.object({ id: 'table', name: 'Стол' }, (k) => {
+    k.box(1, 1, 1, b.m.lightWood, 3, 0.5, 3);
+    b.lamp(3, 1.1, 3, 2.5);
+  });
+  b.lamp(0, 1, 0, 1);
+  assert.throws(() => b.lamp(0, 1, 0, 0), /distance above 0/);
+  const built = finish();
+  const { geometry, bytes } = sceneSight(scene, built, createScenePieces(built));
+  assert.deepEqual(geometry.lamps, [{ at: [-4, 0.7, 3], r: 8 }, { at: [-2, 1.1, 4], r: 2.5, key: 'table' }, { at: [-5, 1, 1], r: 1 }]);
+  assert.equal(geometry.night, true);
+  assert.deepEqual(decodeSight(bytes).lamps, geometry.lamps);
+  const day = builder({ lighting: 'day' });
+  day.b.kit().box(4, 1, 4, day.b.m.stone, 0, 0.5, 0);
+  const plain = day.finish();
+  const none = sceneSight(day.scene, plain, createScenePieces(plain)).geometry;
+  assert.equal('lamps' in none || 'night' in none, false);
+});

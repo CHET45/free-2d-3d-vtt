@@ -200,6 +200,12 @@ export interface SceneBuilder {
   part(id: string, objects: THREE.Object3D | readonly THREE.Object3D[], o?: { far?: number }): void;
   /** Lights that are extra: shown only while the graphics setting «Дополнительный свет» is on. The main light stays. */
   extraLight(...lights: THREE.Light[]): void;
+  /**
+   * A flame or a lamp of the scene, local coordinates, and how far it lights, metres: under the fog of war, where the GM
+   * makes the scene dark, characters see what it lights. It draws nothing: the light and the glow are the scene's own.
+   * Called inside `b.object`, it belongs to the piece: it moves with it, and a piece hidden, taken off or broken gives no light.
+   */
+  lamp(x: number, y: number, z: number, r: number): void;
   action(def: ActionDef): void;
   /** Where figurines enter the scene, local coordinates; dropped onto the surface below. */
   spawn(x: number, y: number, z: number): void;
@@ -392,6 +398,10 @@ export interface BuiltScene {
   partFar: Map<string, number>;
   /** Lights of `extraLight`: hidden while «Дополнительный свет» is off. */
   extraLights: THREE.Light[];
+  /** `lamp`: world metres; `key`: the thing it belongs to. */
+  lamps: Array<{ at: THREE.Vector3; r: number; key: string | null }>;
+  /** The scene is a night one by its own `lighting`. */
+  night: boolean;
   home: THREE.Vector3 | null;
   skip: THREE.Object3D[];
   origin: THREE.Vector3;
@@ -510,6 +520,8 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
     loops: [],
     partFar: new Map(),
     extraLights: [],
+    lamps: [],
+    night: def.lighting === 'night',
     home: null,
     skip: [],
     origin,
@@ -521,7 +533,7 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
   };
   const kits = new Map<string, Kit>();
   const ceilings: Array<{ level: string; group: THREE.Group; batch: StaticBatch }> = [];
-  let inObject = false;
+  let inObject: string | null = null;
   const roomIds: Array<string | undefined> = [];
   const pieces: BuilderPieces = {
     built,
@@ -611,6 +623,10 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
     extraLight(...lights) {
       built.extraLights.push(...lights);
     },
+    lamp(x, y, z, r) {
+      if (![x, y, z, r].every(Number.isFinite) || r <= 0) throw new Error(`Lamp at ${x}, ${y}, ${z}: give a place and a distance above 0 (${r})`);
+      built.lamps.push({ at: new THREE.Vector3(x, y, z).add(origin), r, key: inObject });
+    },
     action(a) {
       built.actions.push(a);
     },
@@ -627,7 +643,7 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
       for (const o of objects) o.userData[SIGHT] = true;
     },
     object(d, build) {
-      if (inObject) throw new Error(`Object "${d.id}" is built inside another object`);
+      if (inObject !== null) throw new Error(`Object "${d.id}" is built inside another object`);
       checkMech(d);
       checkStops(d);
       let def = d;
@@ -641,12 +657,12 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
       const k = builder.kit(level);
       const before = k.tag;
       k.tag = d.id;
-      inObject = true;
+      inObject = d.id;
       try {
         build(k);
       } finally {
         k.tag = before;
-        inObject = false;
+        inObject = null;
       }
     },
   };

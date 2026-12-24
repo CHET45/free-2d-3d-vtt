@@ -11,6 +11,7 @@ import type { Counter, Id } from '../../shared/model.ts';
 import type { AimData, Snapshot } from '../../shared/protocol.ts';
 import type { AbilityView } from '../../shared/view.ts';
 import { onPageVolume, volumeNow } from '../settings/volume.ts';
+import { isPhone, onPhone } from '../shell/phone.ts';
 import type { Casting } from './casts.ts';
 import type { TableHost } from './host.ts';
 import type { AimSession } from './state/aim.ts';
@@ -23,6 +24,7 @@ import { t } from '../../shared/i18n.ts';
 const SOUND_KEY = 'dnd3d-sound';
 const NO_ABILITY = t('Способность недоступна');
 const NEW_CATALOG = t('Вышла новая версия эффектов — обновите страницу');
+const NO_PHONE = t('Способности применяют с компьютера или планшета');
 const SENDING = t('Применяется…');
 /** The longest wait between the hit and the damage of a cast, ms. */
 const ROLL_GAP_MAX = 3000;
@@ -45,6 +47,9 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
   const { aiming, casting, audio } = deps;
   let disposed = false;
   let epoch = 0;
+
+  /** No casting from a phone: the page's own rule, whatever asks for the aim; the server takes a cast from any page. */
+  const barred = (): boolean => table.phoneCasts !== true && isPhone();
 
   const listeners = new Set<() => void>();
   const emit = (): void => {
@@ -124,6 +129,10 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
   const controller: AimController = {
     start(tokenId, abilityId) {
       const at = epoch;
+      if (barred()) {
+        table.toast(NO_PHONE);
+        return;
+      }
       // the hotbar asks first; a caller that did not is told the same thing the server would answer
       if (!table.store.canAct(tokenId)) {
         table.toast(ACT);
@@ -145,7 +154,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
       }
       // the ability asks first (the catalog of «Созидание»); its step runs with the aim, and the cast follows it
       void prelude.then((step) => {
-        if (step === null || disposed || at !== epoch) return;
+        if (step === null || disposed || at !== epoch || barred()) return;
         aiming.begin(card, tokenId, (r) => {
           if (!r || disposed || at !== epoch) return;
           void step(r.aim).then((go) => {
@@ -219,6 +228,10 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     }
   });
 
+  // a window made narrow, or a phone that was not one a moment ago: nothing is left aimed
+  const offPhone = onPhone(() => {
+    if (barred()) controller.cancel();
+  });
   const offPhase = table.store.on('phase', () => {
     if (table.store.phase() !== 'ready') aiming.cancel();
   });
@@ -231,6 +244,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
       offVolume();
       offSound();
       offPhase();
+      offPhone();
       offAimChange();
       listeners.clear();
       if (table.slots.aim === controller) delete table.slots.aim;

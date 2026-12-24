@@ -1,6 +1,6 @@
 // The order of turns under the round bar, on both pages, while the GM keeps one (shared/turn.ts `queue`): the portraits of
 // the figurines this viewer gets, the highest initiative first, the one whose turn it is marked. A click shows its
-// figurine. A player whose figurine has no number yet has «Бросить инициативу» beside them. It stops nobody: whose turn it
+// figurine. One the player met and sees no more stands there grey, as he saw it last; nothing says where it is. A player whose figurine has no number yet has «Бросить инициативу» beside them. It stops nobody: whose turn it
 // is changes nothing a page lets one do.
 
 import { html, nothing } from 'lit-html';
@@ -8,6 +8,7 @@ import { classMap } from 'lit-html/directives/class-map.js';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { t } from '../../../shared/i18n.ts';
 import type { Id } from '../../../shared/model.ts';
+import type { KnownFigure } from '../../../shared/view.ts';
 import { isMine } from '../state/can.ts';
 import { magicWords } from '../state/magic.ts';
 import { sheetRoll } from '../state/rolls.ts';
@@ -31,6 +32,13 @@ function rollInitiative(table: Table, char: Id): void {
   if (spec !== null) void table.rolls.roll(spec);
 }
 
+/** One out of sight: a click says so, for a finger that cannot hover. */
+function outOfSight(table: Table, f: KnownFigure, now: boolean): Tpl {
+  const said = now ? t`${f.name}: сейчас ходит, вне поля зрения` : t`${f.name}: вне поля зрения`;
+  return html`<button type="button" class=${classMap({ 'turn-p': true, at: now, lost: true })} aria-current=${now ? 'step' : nothing}
+    title=${said} aria-label=${said} @click=${() => table.toast(said)}>${avatar(f, 34, table.assetUrl)}</button>`;
+}
+
 /** The strip; nothing without an order of turns, or when nobody in it is known to this viewer. */
 export function turnStrip(table: Table): Tpl {
   const { store } = table;
@@ -40,6 +48,7 @@ export function turnStrip(table: Table): Tpl {
   const roller = awaited(table);
   return html`<div class="sh-glass turn-strip" role="group" aria-label=${t('Порядок ходов')}>
     <div class="turn-list">${repeat(queue.list, (s) => s.token, (s) => {
+      if (s.known) return outOfSight(table, s.known, s.token === queue.at);
       const c = store.charOf(s.token);
       if (!c) return nothing;
       const name = store.nameOf(s.token);

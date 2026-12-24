@@ -104,7 +104,7 @@ export function mountWorkshop(ctx: AppContext) {
 
   function alertUser(text: string) { failure=text; paint(); ctx.ui.flashHint(text.split('\n')[0]); }
   const clock={now:Date.now,synced:true,whenSynced:async()=>{},measure:async()=>{},dispose(){}};
-  const table=createTable(ctx,session.wire,{role:view,clock,lobby:false,stage:stage3d(ctx),
+  const table=createTable(ctx,session.wire,{role:view,clock,lobby:false,phoneCasts:true,stage:stage3d(ctx),
     assetUrl:id=>urls.get(id) ?? 'data:,',upload,toast:text=>{ ctx.ui.flashHint(text); if(text.startsWith('Не сохранено')) { refusedEdits++; alertUser(text); } }});
   const tokens=attachTokens(table);
   const layer=attachAbilities(table);

@@ -92,10 +92,10 @@ const stack = new Int32Array(256);
 
 /**
  * The index of a box the segment a→b passes through, or -1. `ignore` names a box that never blocks (the target's
- * own box when looking at an object).
+ * own box when looking at an object), `also` another (the lamp's that lights it).
  */
 export function boxBlocker(
-  set: OccluderSet, ax: number, ay: number, az: number, bx: number, by: number, bz: number, ignore?: string,
+  set: OccluderSet, ax: number, ay: number, az: number, bx: number, by: number, bz: number, ignore?: string, also?: string,
 ): number {
   if (set.count === 0) return -1;
   const { box, first, count } = set.bvh;
@@ -122,6 +122,7 @@ export function boxBlocker(
       for (let k = first[node]; k < first[node] + n; k++) {
         const i = set.bvh.order[k];
         if (ignore !== undefined && set.ids[i] === ignore) continue;
+        if (also !== undefined && set.ids[i] === also) continue;
         if (entry(set.data, i, ax, ay, az, bx, by, bz) >= 0) return i;
       }
     } else {

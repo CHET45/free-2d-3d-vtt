@@ -894,6 +894,10 @@ test('sight: a hash of sixteen hex digits; a build id of sixteen or none; bytes 
   assert.equal(readOk('fog:reset', { char: null }).char, null);
   assert.equal(readOk('campaign:patch', { fog: true }).fog, true);
   readBad('campaign:patch', { fog: 'yes' }, '/fog', 'type');
+  assert.deepEqual(readOk('campaign:patch', { dark: { when: 'night', range: 9.144 } }).dark, { when: 'night', range: 9.144 });
+  readBad('campaign:patch', { dark: { when: 'dusk', range: 9 } }, '/dark/when', 'format');
+  readBad('campaign:patch', { dark: { when: 'night', range: 1 } }, '/dark/range', 'range');
+  readBad('campaign:patch', { dark: { when: 'night' } }, '/dark/range', 'missing');
 });
 
 test('chronicle places: names and world points, within the caps', () => {

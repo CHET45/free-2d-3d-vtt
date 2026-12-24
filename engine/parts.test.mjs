@@ -176,6 +176,32 @@ test('a child added under a hidden part hides with it; a mask set while hidden i
   assert.equal(after.layers.isEnabled(PART_HIDDEN_LAYER), false);
 });
 
+test('the lamps of a hidden part go on burning: the room in view keeps their light, and their number never changes', () => {
+  const t = map();
+  const lamp = new THREE.PointLight(0xffffff, 3, 12);
+  const bulb = box(0, 0, 0.1, 0.1, 0.1);
+  lamp.add(bulb);
+  t.east.add(lamp);
+  const eye = camera([-20, 8, 9], [-20, 0, 0]);
+  /** The lights three.js would light with: `WebGLRenderer` asks each for the camera's layers. */
+  const lit = () => {
+    let n = 0;
+    t.scene.traverseVisible((o) => (n += o.isLight && o.layers.test(eye.layers) ? 1 : 0));
+    return n;
+  };
+  const parts = createParts(t.scene, [t.level], {});
+  assert.equal(lit(), 1);
+  parts.update(eye, 900);
+  assert.equal(parts.shown('east'), false);
+  assert.equal(lit(), 1);
+  assert.equal(drawn(bulb), false, 'its bulb is hidden with the room');
+  t.east.add(new THREE.SpotLight());
+  assert.equal(lit(), 2, 'one added meanwhile burns too');
+  parts.update(camera([0, 60, 40], [0, 0, 0]), 900);
+  assert.equal(lit(), 2);
+  assert.ok(drawn(bulb));
+});
+
 test('a part out of the view hides whatever its shadow: its casters stay on the scene\'s shadow layer', () => {
   const t = map();
   // a tall tower in the west zone whose shadow a low sun would throw over the mid zone

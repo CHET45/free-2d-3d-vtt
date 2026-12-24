@@ -5,7 +5,7 @@
 // anybody does now nothing is in it.
 
 import type { Id } from '../shared/model.ts';
-import type { FogGrid, FogSeen } from '../shared/protocol.ts';
+import type { FogCover, FogGrid, FogSeen } from '../shared/protocol.ts';
 import { diffIds, encodeIds } from '../shared/sight/codec.ts';
 import type { Actor } from '../shared/view.ts';
 import type { Fog } from './fog.ts';
@@ -13,13 +13,13 @@ import type { Fog } from './fog.ts';
 /** Milliseconds between two tellings of one page, at least; the last one is never lost. */
 export const TELL_MS = 250;
 
-interface Page { emit(event: 'fog:grid', g: FogGrid | 'wait' | null): unknown; emit(event: 'fog:seen', s: FogSeen): unknown }
+interface Page { emit(event: 'fog:grid', g: FogGrid | FogCover | null): unknown; emit(event: 'fog:seen', s: FogSeen): unknown }
 
 interface Told {
   /** The table of the shape the page holds; '' for none. */
   cellsId: string;
-  /** The page keeps the scene covered: the shape is still to come. */
-  waits: boolean;
+  /** The page keeps the scene covered: the shape is still to come, or there is nothing to make it of; '' when it does not. */
+  waits: FogCover | '';
   /** What `sidesVer` was at the last telling. */
   ver: string;
   explored: Uint32Array;
@@ -49,27 +49,44 @@ export function createFogTell<S extends Page>(o: {
 }): FogTell<S> {
   const told = new Map<S, Told>();
 
-  function off(s: S, t: Told): void {
-    if (t.cellsId === '' && !t.waits) return;
+  function forgetShape(t: Told): void {
     t.cellsId = '';
-    t.waits = false;
+    t.waits = '';
     t.ver = '';
     t.explored = new Uint32Array(0);
     t.text = t.traces = '';
+  }
+
+  function off(s: S, t: Told): void {
+    if (t.cellsId === '' && t.waits === '') return;
+    forgetShape(t);
     s.emit('fog:grid', null);
   }
 
   /** A player's page with no shape yet covers the scene; the GM may see it whole for that moment. */
   function hold(s: S, t: Told, char: Id | undefined): void {
-    if (t.cellsId !== '' || t.waits || char !== undefined) return;
-    t.waits = true;
+    if (t.cellsId !== '' || t.waits === 'wait' || char !== undefined) return;
+    t.waits = 'wait';
     s.emit('fog:grid', 'wait');
+  }
+
+  /**
+   * The fog is on and the server has no geometry of the scene to see by: figurines and things reach no player, and the
+   * scene stays covered with them till a page of the GM brings it. Drawn whole it would show every room to whoever
+   * came before the GM.
+   */
+  function blind(s: S, t: Told): void {
+    if (t.waits === 'blind') return;
+    forgetShape(t);
+    t.waits = 'blind';
+    s.emit('fog:grid', 'blind');
   }
 
   function send(s: S, t: Told): void {
     const eyes = o.eyes(s);
-    const shape = o.hides() && eyes !== null ? o.fog.shape() : null;
-    if (shape === null || eyes === null) return off(s, t);
+    if (eyes === null || !o.hides()) return off(s, t);
+    const shape = o.fog.shape();
+    if (shape === null) return eyes.char === undefined ? blind(s, t) : off(s, t);
     if (shape === 'wait') return hold(s, t, eyes.char);
     const ver = o.fog.sidesVer(eyes.viewer, eyes.char);
     if (ver === t.ver) return;
@@ -80,7 +97,7 @@ export function createFogTell<S extends Page>(o: {
     let whole = false;
     if (t.cellsId !== shape.cellsId) {
       t.cellsId = shape.cellsId;
-      t.waits = false;
+      t.waits = '';
       t.explored = new Uint32Array(0);
       t.text = t.traces = '';
       whole = true;
@@ -122,11 +139,11 @@ export function createFogTell<S extends Page>(o: {
   return {
     begin(s) {
       forget(s);
-      const t: Told = { cellsId: '', waits: false, ver: '', explored: new Uint32Array(0), text: '', traces: '', at: 0, timer: null };
+      const t: Told = { cellsId: '', waits: '', ver: '', explored: new Uint32Array(0), text: '', traces: '', at: 0, timer: null };
       told.set(s, t);
       send(s, t);
       // the page may hold a shape from before the link broke
-      if (t.cellsId === '' && !t.waits) s.emit('fog:grid', null);
+      if (t.cellsId === '' && t.waits === '') s.emit('fog:grid', null);
     },
     tell() {
       for (const s of o.sockets()) {

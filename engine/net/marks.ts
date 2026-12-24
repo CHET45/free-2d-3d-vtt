@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app';
 import { markHue, markSwitch, type MarkSwitch } from './mark-switch.ts';
+import type { ServerClock } from './clock.ts';
 import type { Mark } from './protocol';
 
 export type { MarkSwitch } from './mark-switch.ts';
@@ -49,9 +50,14 @@ export interface Marks {
   show(m: Mark): void;
 }
 
-/** Pulsing "here" markers that fade on their own. */
-export function createMarks(ctx: AppContext): Marks {
-  const live: Array<{ group: THREE.Group; rings: THREE.Mesh[]; beam: THREE.Mesh; gem: THREE.Mesh; t: number }> = [];
+/**
+ * Pulsing "here" markers that fade on their own. A mark lives LIFE seconds from the moment it was put on the server's
+ * clock, not LIFE seconds of frames: a hidden page draws none, and what was put meanwhile must not flare up on the way
+ * back. `local`: the page's own steady clock, ms, which a new measurement of the server's never moves.
+ */
+export function createMarks(ctx: AppContext, clock: Pick<ServerClock, 'now' | 'synced'>, local: () => number = () => performance.now()): Marks {
+  /** `born`: ms on `local`. */
+  const live: Array<{ group: THREE.Group; rings: THREE.Mesh[]; beam: THREE.Mesh; gem: THREE.Mesh; born: number }> = [];
   const ringGeo = new THREE.RingGeometry(0.42, 0.5, 48).rotateX(-Math.PI / 2);
   const beamGeo = new THREE.CylinderGeometry(0.025, 0.025, 2.4, 8, 1, true).translate(0, 1.2, 0);
   const gemGeo = new THREE.OctahedronGeometry(0.14);
@@ -59,32 +65,37 @@ export function createMarks(ctx: AppContext): Marks {
   let stop: (() => void) | null = null;
 
   const fade = (o: THREE.Mesh | THREE.Sprite, a: number) => ((o.material as THREE.Material).opacity = a);
-  const tick = (dt: number): boolean => {
+  /** Takes away the marks past their time. */
+  const sweep = (now: number): void => {
     for (let i = live.length - 1; i >= 0; i--) {
-      const m = live[i];
-      m.t += dt;
-      if (m.t > LIFE) {
-        m.group.removeFromParent();
-        m.group.traverse((o) => {
-          const mat = (o as THREE.Mesh).material as THREE.Material & { map?: THREE.Texture };
-          mat?.map?.dispose();
-          mat?.dispose();
-        });
-        live.splice(i, 1);
-        continue;
-      }
+      if (now - live[i].born <= LIFE * 1000) continue;
+      const { group } = live[i];
+      group.removeFromParent();
+      group.traverse((o) => {
+        const mat = (o as THREE.Mesh).material as THREE.Material & { map?: THREE.Texture };
+        mat?.map?.dispose();
+        mat?.dispose();
+      });
+      live.splice(i, 1);
+    }
+  };
+  const tick = (): boolean => {
+    const now = local();
+    sweep(now);
+    for (const m of live) {
+      const t = (now - m.born) / 1000;
       // Stay readable from afar
       const k = Math.max(1, ctx.rig.camera.position.distanceTo(m.group.position) / 16);
-      const out = Math.min(1, (LIFE - m.t) / 1.2);
+      const out = Math.min(1, (LIFE - t) / 1.2);
       m.rings.forEach((r, j) => {
-        const p = (m.t * 0.9 + j / m.rings.length) % 1;
+        const p = (t * 0.9 + j / m.rings.length) % 1;
         r.scale.setScalar((0.4 + p * 2.2) * k);
         fade(r, (1 - p) * 0.95 * out);
       });
       m.beam.scale.set(k, 1, k);
       fade(m.beam, 0.55 * out);
-      m.gem.position.y = 2.55 + Math.sin(m.t * 4) * 0.12;
-      m.gem.rotation.y = m.t * 2.4;
+      m.gem.position.y = 2.55 + Math.sin(t * 4) * 0.12;
+      m.gem.rotation.y = t * 2.4;
       m.gem.scale.setScalar(k);
       fade(m.gem, out);
       m.group.children.forEach((o) => o instanceof THREE.Sprite && fade(o, out));
@@ -98,6 +109,12 @@ export function createMarks(ctx: AppContext): Marks {
 
   return {
     show(mark) {
+      const now = local();
+      // before the first measurement the two clocks may be minutes apart: the mark counts from its arrival
+      const born = now - (clock.synced ? Math.max(0, clock.now() - mark.at) : 0);
+      // a hidden page never ticks: what it was sent goes here
+      sweep(now);
+      if (now - born > LIFE * 1000) return;
       const color = colorFor(mark);
       const mat = () => new THREE.MeshBasicMaterial({
         color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
@@ -122,9 +139,9 @@ export function createMarks(ctx: AppContext): Marks {
       }
       ctx.scene.add(group);
       // A new mark from the same person replaces their previous one
-      for (const m of live) if (m.group.userData.who === (mark.gm ? '#gm' : mark.name)) m.t = Math.max(m.t, LIFE - 0.4);
+      for (const m of live) if (m.group.userData.who === (mark.gm ? '#gm' : mark.name)) m.born = Math.min(m.born, now - (LIFE - 0.4) * 1000);
       group.userData.who = mark.gm ? '#gm' : mark.name;
-      live.push({ group, rings, beam, gem, t: 0 });
+      live.push({ group, rings, beam, gem, born });
       // a mark casts nothing
       stop ??= ctx.addFrame({ tick, shadows: false });
     },
@@ -152,7 +169,7 @@ export function lookAtPoint(ctx: AppContext, p: THREE.Vector3, force = true): vo
  */
 export function markOnClick(ctx: AppContext, send: (p: THREE.Vector3) => void, allowed: () => boolean = () => true): MarkSwitch {
   return markSwitch(ctx.input, (x, y) => {
-    const p = ctx.pickPoint(x, y);
+    const p = ctx.pickSpot(x, y);
     return p ? [p.x, p.y, p.z] : null;
   }, (p) => send(new THREE.Vector3(...p)), allowed);
 }

@@ -11,7 +11,7 @@ const { mountVitals } = await import('./vitals.ts');
 
 beforeEach(() => dom.reset());
 
-const PHONE = '(max-width: 760px)';
+const { PHONE } = await import('../../shell/phone.ts');
 const vitOf = (root) => root.querySelector('.sh-vitals .vit') ?? root.querySelector('.vit');
 const popOf = (b) => {
   const box = b.hud.querySelector('.sh-pop');
@@ -439,4 +439,67 @@ test('«ещё» brings the list back while the number popover of a row stands a
   assert.equal(popOf(b).querySelectorAll('.vit-lrow').length, 24);
   click(more);
   assert.equal(popOf(b), null);
+});
+
+/** The phone's pill of Илья on the scene with Мирра. */
+function phonePill(vitals = {}, extra = {}) {
+  dom.setMedia(PHONE, true);
+  const b = player(vitals, { tokens: [token('t1', 'ilya'), token('m1', 'mirra')], ...extra });
+  return { b, pill: () => b.hud.querySelector('.sh-vitals .pill') };
+}
+
+test('on a phone the number opens the damage and healing: 17 of damage is typed once', async () => {
+  const { b, pill } = phonePill({ hpTemp: 5 });
+  const hp = pill().querySelector('.pill-hp');
+  assert.equal(text(hp), '23 / 31+5');
+  click(hp);
+  const input = popOf(b).querySelector('.hpop-in');
+  assert.equal(input.getAttribute('inputmode'), 'numeric');
+  // a change of the table meanwhile does not take the popover away
+  b.store.select('m1');
+  dom.flush();
+  await settle();
+  assert.ok(popOf(b));
+  input.value = '17';
+  click(buttonsOf(popOf(b)).find((el) => text(el) === 'Нанести урон'));
+  assert.deepEqual([b.store.hpOf({ char: 'ilya', token: 't1' }).hp, b.store.hpOf({ char: 'ilya', token: 't1' }).hpTemp], [11, 0]);
+  assert.equal(popOf(b), null);
+});
+
+test('on a phone the button of the pill lists the party: names, hit points, the camera to a figurine', async () => {
+  const { b, pill } = phonePill();
+  click(byLabel(pill(), 'Отряд'));
+  const rows = () => [...popOf(b).querySelectorAll('.party-li')];
+  assert.deepEqual(rows().map((r) => [text(r.querySelector('.party-li-name')), text(r.querySelector('.party-li-hp'))]),
+    [['Илья Дружинин', '23 / 31'], ['Мирра', '23 / 31']]);
+  // the list follows the table while it is open
+  click(byLabel(pill(), 'Убавить'));
+  dom.flush();
+  await settle();
+  assert.equal(text(rows()[0].querySelector('.party-li-hp')), '22 / 31');
+  click(buttonsOf(rows()[1]).find((el) => text(el) === 'К фигурке'));
+  assert.equal(b.store.selection(), 'm1');
+  assert.equal(b.app.flights.length, 1);
+  assert.equal(popOf(b), null);
+});
+
+test('the party of a phone: a member without known hit points is a name, the own character off the scene has the entrance', () => {
+  dom.setMedia(PHONE, true);
+  localStorage.setItem('dnd3d-char:аня', 'ilya');
+  const b = tableBench();
+  b.connect(snapshot({ chars: [sheet('ilya', 'Илья'), card('mirra', 'Мирра', { hp: null })], tokens: [token('m1', 'mirra')] }));
+  click(byLabel(b.hud.querySelector('.pill.away'), 'Отряд'));
+  const [own, other] = popOf(b).querySelectorAll('.party-li');
+  assert.equal(other.querySelector('.party-li-hp'), null);
+  click(buttonsOf(own).find((el) => text(el) === 'Выйти на сцену'));
+  assert.equal(b.socket.requests('token:add').length, 1);
+});
+
+test('the GM on a phone keeps the selected figurine in the panel', () => {
+  dom.setMedia(PHONE, true);
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин')], tokens: [token('g1', 'goblin')] }));
+  b.store.select('g1');
+  dom.flush();
+  assert.match(text(vitOf(b.hud).querySelector('.vit-name')), /Гоблин/);
 });

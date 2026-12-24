@@ -1,19 +1,24 @@
 // One entry point for start.cmd and dev.cmd: picks the scene, builds it when needed and starts the server.
 //
 //   node tools/run.mjs [scene] [--dev] [--tunnel] [--port 3000] [--host 127.0.0.1] [--public-url https://игра.example.org]
-//                      [--data D:\my-table]
+//                      [--data D:\my-table] [--no-open]
 //
 // `--host`: the address to listen on (by default every address, in dev mode this computer only). `--public-url`: the
 // site of the GM's own domain in front of the server (docs/reverse-proxy.md); it becomes the players' link and no tunnel
 // starts. `--data`: one folder outside the project with the campaign, the GM's scenes and key (tools/data-folder.mjs);
-// the environment variable VTT_DATA says the same.
+// the environment variable VTT_DATA says the same. `--no-open`: the GM's page does not open by itself (tools/open-page.mjs).
+//
+// Without `--port` the table takes 3000, or the next free port when another program has it (tools/port.mjs); a port given by
+// hand and taken is an error, since the players' links hold it. A table that runs already is not started a second time.
 //
 // The server runs in a child process: when the GM moves the table to another scene (console section «Сцены») the
 // child first has this process build and check the other scene while it still serves; a scene that fails is refused
 // and the table stays. Otherwise the child saves and exits with SWITCH_EXIT, and this process starts the other scene
-// on the same port. The Cloudflare tunnel belongs to this process, so the players' link survives a change of scene.
+// on the same port. The Cloudflare tunnel belongs to this process, so the players' link survives a change of scene and
+// a server that fell: this process starts it again (`afterChild`).
 
 import { fork } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -21,9 +26,12 @@ import { dataFolder, played, prepareData } from './data-folder.mjs';
 import { firstLanguage, languageOf, tableLanguage } from './first-language.mjs';
 import { chosen, fresh, keepLast, titleOf, usual } from './last-scene.mjs';
 import { isMain } from './main.mjs';
-import { DATA_ENV, places } from './paths.mjs';
+import { openPage, opensPage } from './open-page.mjs';
+import { DATA_ENV, launcher, places } from './paths.mjs';
 import { nodeVersionProblem } from './node-version.mjs';
-import { complain, say, speak, words } from '../server/window.mjs';
+import { FELL, notBuilt, notStarted } from '../server/came-back.mjs';
+import { openLogFile } from '../server/log-file.mjs';
+import { complain, record, say, speak, words } from '../server/window.mjs';
 
 /** Started as a program (start.cmd, dev.cmd, the fork below), not imported. */
 const MAIN = isMain(import.meta.url);
@@ -35,7 +43,8 @@ if (tooOld) {
 // what loads TypeScript comes only after the word about the version
 const { buildScene } = await import('./build.mjs');
 const { findScene, listScenes } = await import('./config.mjs');
-const { SWITCH_EXIT, devAddressProblem, publicOrigin, startServer, startTunnel } = await import('../server/server.mjs');
+const { SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, startServer, startTunnel } = await import('../server/server.mjs');
+const { portTaken, settlePort } = await import('./port.mjs');
 
 /** The scene played last: the answer Enter gives next time. */
 const lastScene = () => join(places().stateDir, 'last.txt');
@@ -45,8 +54,10 @@ const VALUED = ['--port', '--host', '--public-url', '--data'];
 
 /**
  * The command line. `scene`: null when none is named (the parent asks). `host`, `publicUrl`: null by default, which
- * keeps the server as it was before these options; `publicUrl` is the site's origin. `data`: the data folder, null for
- * the project's own places. Throws on a value that is missing or not a site, on a data folder inside the project, and on dev mode asked to serve the network (devAddressProblem of server/server.mjs).
+ * keeps the server as it was before these options; `publicUrl` is the site's origin. `portGiven`: the port was named, not
+ * the usual 3000. `open`: the GM's page may open by itself. `data`: the data folder, null for the project's own places.
+ * Throws on a value that is missing or not a site, on a data folder inside the project, and on dev mode asked to serve
+ * the network (devAddressProblem of server/server.mjs).
  */
 export function parseArgs(argv, env = process.env) {
   const valueOf = (f) => {
@@ -57,6 +68,7 @@ export function parseArgs(argv, env = process.env) {
     return v;
   };
   const portAt = argv.indexOf('--port');
+  const given = (portAt >= 0 && Number(argv[portAt + 1])) || Number(env.PORT) || null;
   const host = valueOf('--host') ?? null;
   const url = valueOf('--public-url');
   const data = valueOf('--data') ?? (env[DATA_ENV]?.trim() || null);
@@ -64,7 +76,9 @@ export function parseArgs(argv, env = process.env) {
     scene: argv.find((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1])) ?? null,
     dev: argv.includes('--dev'),
     tunnel: argv.includes('--tunnel'),
-    port: (portAt >= 0 && Number(argv[portAt + 1])) || Number(env.PORT) || 3000,
+    port: given ?? 3000,
+    portGiven: given !== null,
+    open: !argv.includes('--no-open'),
     host,
     publicUrl: url === undefined ? null : publicOrigin(url),
     data: data === null ? null : dataFolder(data),
@@ -88,11 +102,16 @@ try {
 }
 // from here on every module and the server child ask tools/paths.mjs, which reads this
 if (opts?.data && MAIN) process.env[DATA_ENV] = opts.data;
-const port = opts?.port ?? 3000;
+let port = opts?.port ?? 3000;
 const dev = opts?.dev ?? false;
 const CHILD = process.env.DND3D_SERVER_CHILD === '1';
 /** How long the server child gets to save and exit when asked; it closes within about 3 s. */
 const STOP_GRACE_MS = 8_000;
+/** A server that falls is started again this many times within CRASHES_MS; then something is wrong with the table itself. */
+const CRASHES = 3;
+const CRASHES_MS = 10 * 60_000;
+/** The breath before a fallen server is started again. */
+const CRASH_WAIT_MS = 1_000;
 /** Parent: the players' tunnel (null without one), its link and the server running now. */
 let tunnel = null;
 let link = null;
@@ -103,7 +122,7 @@ let building = Promise.resolve(null);
 async function pickScene() {
   if (opts.scene) return opts.scene;
   const scenes = listScenes();
-  if (!scenes.length) throw new Error('В папке scenes нет ни одной сцены. Создайте: new-scene.cmd');
+  if (!scenes.length) throw new Error(`В папке scenes нет ни одной сцены. Создайте: ${launcher('new-scene')}`);
   if (scenes.length === 1) return scenes[0];
   const first = fresh(lastScene(), scenes);
   if (first) return first;
@@ -130,8 +149,10 @@ const short = (text) => {
   return line.length > 300 ? `${line.slice(0, 300)}…` : line;
 };
 
+const takenText = () => words(`Порт ${port} занят другой программой или другим столом. Освободите его или запустите стол на другом: --port ${port + 1}`);
+
 const fail = (err) => {
-  complain(`\n${err?.code === 'EADDRINUSE' ? `Порт ${port} занят: сервер уже запущен в другом окне? Или укажите другой: --port 3001` : plain(err)}`);
+  complain(`\n${err?.code === 'EADDRINUSE' ? takenText() : plain(err)}`);
   process.exit(1);
 };
 
@@ -139,6 +160,7 @@ const fail = (err) => {
 async function child() {
   const { scene, host, publicUrl } = opts;
   await speak(tableLanguage(places().campaignDir));
+  record(openLogFile(places().logFile));
   // the session the scene before was recording, handed down by the parent: recording goes on here
   let carry;
   try {
@@ -146,8 +168,9 @@ async function child() {
   } catch {
     carry = undefined;
   }
-  await startServer({ scene, port, dev, host, publicUrl, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', carry, notice: process.env.DND3D_NOTICE || undefined });
-  process.send?.({ ready: true });
+  const server = await startServer({ scene, port, dev, host, publicUrl, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', carry, notice: process.env.DND3D_NOTICE || undefined });
+  // the pass of the GM's page goes to the parent alone, and only when it is going to open the page
+  process.send?.({ ready: true, once: process.env.DND3D_OPEN === '1' ? server.once() : undefined });
 }
 
 /**
@@ -173,15 +196,22 @@ export function stopChild(kid, graceMs = STOP_GRACE_MS) {
 /**
  * What the parent does when the server child exits: start the scene the GM moved the table to; go back to the scene
  * before when the new one ended before it was ready (the campaign held by another server or written by a newer engine,
- * server/store/owned.ts and lock.ts, or any other failed start); else end with the child's code.
- * @param {{ code: number | null, ready: boolean, asked: string | null, stopping: boolean, scene: string, previous: string | null }} o
- * @returns {{ start: string, previous: string | null, failed: boolean } | { exit: number }}
+ * server/store/owned.ts and lock.ts, or any other failed start); start the same scene again when the server fell while the
+ * table was running, CRASHES times within CRASHES_MS at most; else end with the child's code. A server in dev mode that
+ * falls ends the program: its author is there, and the tools stop it by its process.
+ * @param {{ code: number | null, ready: boolean, asked: string | null, stopping: boolean, scene: string, previous: string | null, dev?: boolean, crashes?: number[], now?: number }} o
+ *   `crashes`: when the server fell before, as the last answer gave them
+ * @returns {{ start: string, previous: string | null, failed: boolean, crashes?: number[] } | { exit: number, gaveUp?: true }}
  */
-export function afterChild({ code, ready, asked, stopping, scene, previous }) {
+export function afterChild({ code, ready, asked, stopping, scene, previous, dev: inDev = false, crashes = [], now = Date.now() }) {
   if (stopping) return { exit: code ?? 0 };
   if (code === SWITCH_EXIT && asked) return { start: asked, previous: scene, failed: false };
   if (!ready && code !== 0 && previous) return { start: previous, previous: null, failed: true };
-  return { exit: code ?? 0 };
+  const lately = crashes.filter((at) => now - at < CRASHES_MS);
+  // one that falls again before it is ready has not come back yet
+  if (inDev || code === 0 || !(ready || lately.length)) return { exit: code ?? 1 };
+  if (lately.length >= CRASHES) return { exit: code ?? 1, gaveUp: true };
+  return { start: scene, previous: null, failed: false, crashes: [...lately, now] };
 }
 
 /**
@@ -193,6 +223,32 @@ export function afterChild({ code, ready, asked, stopping, scene, previous }) {
 export function onStopSignal(kid, exit = () => process.exit(0)) {
   if (!kid) return exit();
   void stopChild(kid);
+}
+
+/** The parent: settles the port of the table. False when there is nothing to start: the table runs already. */
+async function choosePort() {
+  const { heldBy } = await import('../server/store/lock.ts');
+  const at = opts.host || (dev ? '127.0.0.1' : '0.0.0.0');
+  const found = await settlePort({
+    // a proxy leads to the port of a table behind a site
+    port, fixed: opts.portGiven || opts.publicUrl !== null,
+    held: () => heldBy(places().campaignDir), taken: (p) => portTaken(p, at),
+  });
+  if ('taken' in found) throw new Error(takenText());
+  if ('running' in found) {
+    const { port: its, host } = found.running;
+    const gmLink = `${localSite(its, host)}/gm/?key=${readFileSync(places().keyFile, 'utf8').trim()}`;
+    complain('\n  ▶ Этот стол уже запущен в другом окне, второй раз запускать не нужно.');
+    complain(`  Ведущий, никому не давать: ${gmLink}`);
+    complain('  Чтобы запустить его заново, остановите стол в том окне: Ctrl+C\n');
+    process.exitCode = 1;
+    return false;
+  }
+  if (found.port !== port) {
+    say(`\n  ▶ Порт ${port} занят другой программой. Стол открывается на порту ${found.port}: ${localSite(found.port, opts.host)}\n`);
+    port = found.port;
+  }
+  return true;
 }
 
 /** The parent: keeps the tunnel and restarts the server on the scene the GM chose. */
@@ -209,8 +265,18 @@ async function parent() {
     began = await firstLanguage(places().campaignDir);
     await speak(tableLanguage(places().campaignDir));
   }
+  // the data folder is there now
+  record(openLogFile(places().logFile));
   if (began) say('Стол начинается на английском: такой язык у компьютера. Другой выбирают в «Настройках».');
+  if (!await choosePort()) return;
   let scene = await pickScene();
+  // behind the GM's own domain its site is the players' link (server/server.mjs), no tunnel
+  if (opts.tunnel && !dev && !opts.publicUrl) {
+    tunnel = startTunnel(port, (url) => {
+      link = url;
+      if (current?.connected) current.send({ link: url });
+    }, everywhere(opts.host) ? {} : { home: null });
+  }
   const childArgs = [
     ...(dev ? ['--dev'] : []), '--port', String(port),
     ...(opts.host ? ['--host', opts.host] : []), ...(opts.publicUrl ? ['--public-url', opts.publicUrl] : []),
@@ -232,6 +298,10 @@ async function parent() {
   let previous = null;
   /** Why the table went back to the scene it left: the child started again tells the GM (DND3D_NOTICE). */
   let notice = '';
+  /** When the server fell (`afterChild`). */
+  let crashes = [];
+  /** Only the first start opens the GM's page: after a change of scene or a fall it is open already. */
+  let opening = opensPage(opts);
   for (;;) {
     if (!dev) {
       try {
@@ -239,7 +309,7 @@ async function parent() {
       } catch (err) {
         if (!previous) throw err;
         complain(`\nСцена «${scene}» не собралась: ${plain(err)}\nВозвращаю «${previous}».`);
-        notice = `Сцена «${scene}» не собралась, стол вернулся на «${previous}»: ${short(plain(err))}`;
+        notice = notBuilt(scene, previous, short(plain(err)));
         scene = previous;
         previous = null;
         continue;
@@ -251,7 +321,7 @@ async function parent() {
       let ready = false;
       const kid = fork(fileURLToPath(import.meta.url), [scene, ...childArgs], {
         // DND3D_PREPARE: this process builds a scene the child asks for before it closes (`prepare` below)
-        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_NOTICE: notice, DND3D_TUNNEL: tunnel ? '1' : '' },
+        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_NOTICE: notice, DND3D_TUNNEL: tunnel ? '1' : '', DND3D_OPEN: opening ? '1' : '' },
         stdio: 'inherit',
       });
       current = kid;
@@ -266,6 +336,11 @@ async function parent() {
           ready = true;
           keepLast(lastScene(), scene);
           if (link && kid.connected) kid.send({ link });
+          if (opening && typeof m.once === 'string') {
+            say('  Открываю страницу ведущего в браузере. Чтобы она не открывалась сама, запускайте с ключом --no-open\n');
+            openPage(m.once, () => say('  Браузер не открылся сам: откройте ссылку ведущего из этого окна.\n'));
+          }
+          opening = false;
         }
         // the GM chose another scene: it is built and checked while the child still serves this one, and the child
         // switches only when that went through (server/server.mjs buildBeforeSwitch)
@@ -278,15 +353,22 @@ async function parent() {
           });
         }
       });
-      kid.on('exit', (code) => {
+      kid.on('exit', (code, signal) => {
         current = null;
-        resolve(afterChild({ code, ready, asked, stopping, scene, previous }));
+        const then = afterChild({ code, ready, asked, stopping, scene, previous, dev, crashes });
+        if (then.crashes) complain(`\nСервер упал (код ${code ?? signal}). Запускаю сцену «${scene}» снова: раз ${then.crashes.length} из ${CRASHES} за ${CRASHES_MS / 60_000} минут.`);
+        if (then.gaveUp) complain(`\nСервер упал (код ${code ?? signal}) и за ${CRASHES_MS / 60_000} минут поднимался ${CRASHES} раза, больше не запускаю.\nЧто было перед этим, записано в ${places().logFile}, ошибки — в ${places().crashLog}`);
+        resolve(then);
       });
     });
     if ('exit' in next) process.exit(next.exit);
-    if (next.failed) {
+    crashes = next.crashes ?? crashes;
+    if (next.crashes) {
+      notice = FELL;
+      await new Promise((done) => setTimeout(done, CRASH_WAIT_MS));
+    } else if (next.failed) {
       complain(`\nСцена «${scene}» не запустилась. Возвращаю «${next.start}».`);
-      notice = `Сцена «${scene}» не запустилась, стол вернулся на «${next.start}». Причина — в окне сервера.`;
+      notice = notStarted(scene, next.start);
       // the recording the scene before handed over goes on there
       carry = handed;
     } else {
@@ -302,12 +384,5 @@ if (!MAIN) {
 } else if (CHILD) {
   child().catch(fail);
 } else {
-  // behind the GM's own domain its site is the players' link (server/server.mjs), no tunnel
-  if (opts.tunnel && !dev && !opts.publicUrl) {
-    tunnel = startTunnel(port, (url) => {
-      link = url;
-      if (current?.connected) current.send({ link: url });
-    });
-  }
   parent().catch(fail);
 }

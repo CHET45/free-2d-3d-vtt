@@ -12,19 +12,24 @@ It runs on your computer; nobody signs up anywhere.
 
 ## Try it
 
-You need [Node.js](https://nodejs.org) 22.18 or newer.
+1. Install [Node.js](https://nodejs.org), version 22.18 or newer.
+2. Download the table: [the latest release](https://github.com/CHET45/free-2d-3d-vtt/releases/latest) → “Source code (zip)”.
+   Unpack the archive into a folder of its own.
+3. Double-click `start.cmd` on Windows, `start.command` on macOS; on Linux run `./start.sh`.
+
+The first start downloads what the table needs and builds the pages; it takes a few minutes. Then your page, the game
+master's, opens in the browser, and the window shows the links for the players: at home and through the internet.
+If the computer does not let a downloaded file run, [see below](#if-something-goes-wrong).
+
+With git and a command line it is the same table:
 
 ```sh
 git clone https://github.com/CHET45/free-2d-3d-vtt.git
 cd free-2d-3d-vtt
 npm install
-npm run dev -- example       # the 3D scene
+npm run dev -- example       # the 3D scene, for this computer only; the page follows every change of its files
 npm run dev -- example-2d    # the same table over a flat map
 ```
-
-The window prints the game master's link. Open it, then open the players' link in another browser.
-For a game night there is `start.cmd` on Windows, by a double click, and `./start.sh` elsewhere: they also give the players a
-link through the internet.
 
 **[Quick start](docs/en/quick-start.md)** leads from here to your own map with a player on it in ten minutes, and
 [the game master's console](docs/en/game-master.md) says what each section is for. The table speaks English and Russian.
@@ -67,14 +72,25 @@ This is an early version, 0.x. It grew at one table and shows it:
 ## If something goes wrong
 
 - **“Node.js 22.18 or newer is needed”.** Install the current version from [nodejs.org](https://nodejs.org) and start again.
-- **“Port 3000 is taken”.** The table already runs in another window, or another program has the port: add `--port 3001`.
+- **Windows or macOS does not open the downloaded file.** Windows: “More info” → “Run anyway”. macOS: System Settings →
+  Privacy & Security → “Open Anyway”; or in the Terminal `sh start.sh` from the folder of the table.
+- **“The packages were not installed”.** The first start needs the internet. The lines above that one say what went wrong.
+- **“This table already runs in another window”.** Use the link shown there, or stop the table in that window with Ctrl+C.
+- **“Port 3000 is taken”.** The table took the next free port by itself; its links are in the window. A port you named with
+  `--port` stays the one you named: free it or name another.
+- **The page of the game master did not open by itself.** Open the link “Game master” from the window. If you do not want it
+  to open, start with `--no-open`.
 - **Another device at home cannot open the link.** The firewall holds Node.js back. On Windows allow it for private
   networks: Windows Security → Firewall → Allow an app.
-- **There is no link through the internet.** It needs `cloudflared`; the window says how to install it. A provider that blocks
-  Cloudflare's tunnels leaves [a domain of your own](docs/reverse-proxy.md) (in Russian) or [Docker](docs/en/docker.md).
+- **There is no link through the internet.** It needs `cloudflared`; the window says how to install it. When Cloudflare gives no
+  address, the window says so after half a minute and the table keeps trying: check the internet and any VPN. A provider that
+  blocks Cloudflare's tunnels leaves [a domain of your own](docs/reverse-proxy.md) (in Russian) or [Docker](docs/en/docker.md).
 - **The link opens nothing at first.** The address may take a minute to become known; reload the page.
 - **The picture is slow.** The browser may draw without the graphics card: turn hardware acceleration on in its settings.
-- **Something else.** The server's window and the section “Settings” of the console name the reason. Write to
+- **The server fell.** It starts again by itself, up to three times in ten minutes, and the pages come back. Look whether the last
+  actions at the table are in place.
+- **Something else.** The server's window and the section “Settings” of the console name the reason. What the window
+  said stays in `server/server.log` (in the data folder with `--data`), without the keys. Write to
   [the issues](https://github.com/CHET45/free-2d-3d-vtt/issues) with the version from the menu “⋯”.
 
 ## Documentation

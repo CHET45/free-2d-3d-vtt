@@ -106,8 +106,8 @@ export const ORDER: {
   masks: { keys: ['v', 'scene', 'base', 'actions'], children: { actions: { keys: [], each: { keys: ['kind', 'mode', 'r', 'points'], inline: true } } } },
   players: { keys: ['v', 'players'], children: { players: { keys: [], each: { keys: ['name', 'key'] } } } },
   settings: {
-    keys: ['v', 'title', 'statLabels', 'wealth', 'policy', 'fog', 'energy', 'lang', 'session'],
-    children: { policy: { keys: ['claims', 'playerCreate', 'playerUploads', 'playerModels', 'playerDraw', 'anyDevice', 'maxOwned'] } },
+    keys: ['v', 'title', 'statLabels', 'wealth', 'policy', 'fog', 'dark', 'energy', 'lang', 'session'],
+    children: { dark: { keys: ['when', 'range'] }, policy: { keys: ['claims', 'playerCreate', 'playerUploads', 'playerModels', 'playerDraw', 'anyDevice', 'maxOwned'] } },
   },
   table: {
     keys: ['v', 'scene', 'tokens', 'turn'],

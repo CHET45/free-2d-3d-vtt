@@ -46,9 +46,15 @@ export function mountGroup3d(table: Table3D, tokens: TokenLayer, size: { w: numb
   box.hidden = true;
   ctx.ui.labelLayer.append(box);
 
-  /** The floor at (x, z) near the height `y`, else near the height the figurine stands at now; null: none. */
-  const floorAt = (x: number, y: number, z: number, own: number): number | null =>
-    (ctx.groundBelow(at.set(x, y, z), STEP_UP) ?? (Math.abs(y - own) < 0.01 ? null : ctx.groundBelow(at.set(x, own, z), STEP_UP)))?.y ?? null;
+  /**
+   * The floor at (x, z) near the height `y`, else near the height the figurine stands at now; null: none. It is the same
+   * as the hand finds (`pickGround`), and a hidden floor counts only for one who stands on a hidden floor already.
+   */
+  const floorAt = (x: number, y: number, z: number, own: number): number | null => {
+    const ask = { feet: true, shown: ctx.shownAt(own) };
+    const below = (from: number): number | null => ctx.groundBelow(at.set(x, from, z), STEP_UP, ask)?.y ?? null;
+    return below(y) ?? (Math.abs(y - own) < 0.01 ? null : below(own));
+  };
 
   /** Where the others go while `lead` is taken from `from` to `to`. `exact`: every floor is looked for now. */
   function followers(lead: Id, from: Readonly<Vec3>, to: Readonly<Vec3>, exact: boolean): Map<Id, Vec3> {
@@ -110,8 +116,7 @@ export function mountGroup3d(table: Table3D, tokens: TokenLayer, size: { w: numb
   };
   const covered = (p: THREE.Vector3): boolean => {
     const s = onScreen(p);
-    const hit = s && ctx.pickPoint(s[0], s[1]);
-    return !!hit && hit.distanceTo(camera.position) < p.distanceTo(camera.position) - COVER;
+    return s !== null && ctx.depthAt(s[0], s[1]) < p.distanceTo(camera.position) - COVER;
   };
   function seenIn(a: [number, number], b: [number, number]): Id[] {
     const points = new Map<Id, { middle: THREE.Vector3; top: THREE.Vector3 }>();

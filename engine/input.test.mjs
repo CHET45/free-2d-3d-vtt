@@ -114,10 +114,38 @@ test('a press a handler takes is stopped, default-prevented and captured', () =>
   assert.equal(camera, 0, 'the camera controls never hear of it');
 });
 
-test('a second pointer during a drag is stopped and not captured', () => {
+test('a second finger before the first one moved: the camera hears both presses, the first one where that finger is now', () => {
+  const { canvas, win, input } = stage();
+  const { log, gesture } = recorder();
+  input.layer({ down: () => gesture }, 0);
+  const camera = [];
+  canvas.addEventListener('pointerdown', (e) => camera.push([e.pointerId, e.pointerType, e.clientX, e.button, e.buttons]));
+  globalThis.PointerEvent = class {
+    constructor(type, init) {
+      Object.assign(this, pointer(init), { type });
+    }
+  };
+  canvas.dispatchEvent = (e) => canvas.fire(e.type, e);
+
+  canvas.fire('pointerdown', pointer({ pointerId: 1, pointerType: 'touch', clientX: 10 }));
+  assert.deepEqual(camera, []);
+  canvas.fire('pointermove', pointer({ pointerId: 1, pointerType: 'touch', clientX: 14 }));
+  const e = canvas.fire('pointerdown', pointer({ pointerId: 2, pointerType: 'touch', clientX: 90 }));
+  assert.equal(e.stopped, false);
+  assert.deepEqual(camera, [[1, 'touch', 14, 0, 1], [2, 'touch', 90, 0, 1]]);
+  assert.deepEqual(log, ['cancel 14,0']);
+
+  // the capture that goes with the first finger is nobody's drag any more
+  win.fire('pointerup', pointer({ pointerId: 1, pointerType: 'touch', buttons: 0 }));
+  canvas.fire('lostpointercapture', pointer({ pointerId: 1, pointerType: 'touch' }));
+  assert.deepEqual(log, ['cancel 14,0']);
+});
+
+test('a second pointer during a drag on its way is stopped and not captured', () => {
   const { canvas, input } = stage();
   input.layer({ down: () => recorder().gesture }, 0);
   canvas.fire('pointerdown', pointer({ pointerId: 1, pointerType: 'touch' }));
+  canvas.fire('pointermove', pointer({ pointerId: 1, pointerType: 'touch', clientX: 30 }));
 
   const e = canvas.fire('pointerdown', pointer({ pointerId: 2, pointerType: 'touch' }));
   assert.equal(e.stopped, true);

@@ -15,7 +15,7 @@ function stage(allowed) {
   const input = createInputCore({ bodyClass: (name, on) => (on ? body.add(name) : body.delete(name)) });
   const scene = { sky: false, placeClicks: 0 };
   input.layer({ click: () => (scene.placeClicks++, true) }, 0);
-  const ctx = { input, pickPoint: (x, y) => (scene.sky ? null : new THREE.Vector3(x, 0, y)) };
+  const ctx = { input, pickSpot: (x, y) => (scene.sky ? null : new THREE.Vector3(x, 0, y)) };
   const sent = [];
   const marker = markOnClick(ctx, (p) => sent.push(p.toArray()), allowed);
   const click = (x, y, over = {}) => {
@@ -56,23 +56,71 @@ test('Alt+click marks while another tool is on, and leaves that tool on', () => 
   assert.equal(input.mode(), 'ruler');
 });
 
-test('a shown mark asks for its frames over the cached shadows, and for none once it is gone', () => {
+/** A scene for the marks with a server clock `skew` ms ahead of the page's. */
+function markStage({ skew = 0, synced = true } = {}) {
   const frames = [];
+  const time = { t: 1000 };
   const ctx = {
     scene: new THREE.Scene(), rig: { camera: new THREE.PerspectiveCamera() },
     addFrame: (h) => (frames.push(h), () => frames.splice(frames.indexOf(h), 1)),
     markDirty: () => assert.fail('a mark casts nothing: no shadow map is drawn anew for it'),
   };
-  const marks = createMarks(ctx);
+  const clock = { now: () => time.t + skew, synced };
+  const marks = createMarks(ctx, clock, () => time.t);
+  /** A mark of the game master put `ago` ms before now. */
+  const put = (x, ago = 0) => marks.show({ p: [x, 0, 2], gm: true, name: '', look: false, at: clock.now() - ago });
+  const tick = (ms) => {
+    time.t += ms;
+    return frames[0].tick(0.1, 0);
+  };
+  return { ctx, frames, time, marks, put, tick };
+}
+
+test('a shown mark asks for its frames over the cached shadows, and for none once it is gone', () => {
+  const { ctx, frames, put, tick } = markStage();
   assert.equal(frames.length, 0);
-  marks.show({ p: [1, 0, 2], gm: true, name: '' });
-  marks.show({ p: [2, 0, 2], gm: true, name: '' });
+  put(1);
+  put(2);
   assert.equal(frames.length, 1, 'one hook for all of them');
   assert.equal(frames[0].shadows, false);
   assert.equal(ctx.scene.children.length, 2);
-  for (let s = 0; s < 7 && frames.length > 0; s += 0.1) assert.equal(frames[0].tick(0.1, 0), true);
+  for (let s = 0; s < 7 && frames.length > 0; s += 0.1) assert.equal(tick(100), true);
   assert.equal(ctx.scene.children.length, 0);
   assert.equal(frames.length, 0);
+});
+
+test('a mark past its time when it comes is not made; one a little late lives the rest of its time', () => {
+  const { ctx, frames, put, tick } = markStage({ skew: 500_000 });
+  put(1, 6500);
+  assert.equal(ctx.scene.children.length, 0);
+  assert.equal(frames.length, 0);
+  put(1, 4000);
+  assert.equal(ctx.scene.children.length, 1);
+  tick(1900);
+  assert.equal(ctx.scene.children.length, 1);
+  tick(200);
+  assert.equal(ctx.scene.children.length, 0);
+});
+
+test('a hidden page draws no frame: the marks put meanwhile neither pile up nor flare up on the way back', () => {
+  const { ctx, time, put, tick } = markStage();
+  for (let i = 0; i < 5; i++) {
+    put(i);
+    time.t += 10_000;
+  }
+  assert.equal(ctx.scene.children.length, 1, 'each took the one before it away');
+  tick(0);
+  assert.equal(ctx.scene.children.length, 0, 'gone on the first frame drawn');
+});
+
+test('before the server\'s clock is measured a mark counts from its arrival', () => {
+  const { ctx, marks, tick } = markStage({ synced: false });
+  marks.show({ p: [1, 0, 2], gm: true, name: '', look: false, at: -500_000 });
+  assert.equal(ctx.scene.children.length, 1);
+  tick(5900);
+  assert.equal(ctx.scene.children.length, 1);
+  tick(200);
+  assert.equal(ctx.scene.children.length, 0);
 });
 
 // ── Armed ─────────────────────────────────────────────────────────────────────

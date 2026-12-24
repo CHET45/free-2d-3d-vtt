@@ -5,34 +5,33 @@ screen.
 
 ## 1. Start the table
 
-You need [Node.js](https://nodejs.org) 22.18 or newer and git.
+1. Install [Node.js](https://nodejs.org), version 22.18 or newer.
+2. Download [the latest release](https://github.com/CHET45/free-2d-3d-vtt/releases/latest), “Source code (zip)”, and unpack it
+   into a folder of its own. With git: `git clone https://github.com/CHET45/free-2d-3d-vtt.git`.
+3. Double-click `start.cmd` on Windows, `start.command` on macOS. On Linux run `./start.sh`.
 
-```sh
-git clone https://github.com/CHET45/free-2d-3d-vtt.git
-cd free-2d-3d-vtt
-```
-
-On Windows double-click `start.cmd`. On macOS and Linux run `./start.sh`. The first start installs what the table needs,
-builds the pages and opens the example, an inn on a flat map. The window then shows:
+The first start downloads what the table needs, builds the pages and opens the example, an inn on a flat map. It takes a few
+minutes. Then the game master's page opens in your browser (`--no-open` keeps it from that), and the window shows:
 
 - **Game master**: your link, with a key in it. Keep it to yourself.
 - **Players on this computer** and **in your home network**: addresses without a key. On the first start Windows asks about
   the firewall; allow Node.js on private networks.
 - **Players' link** through the internet, `https://….trycloudflare.com`, 15 to 20 seconds later. It needs `cloudflared`
   (Windows: `winget install --id Cloudflare.cloudflared`, macOS: `brew install cloudflared`, Linux: the package from
-  Cloudflare's site) and changes with every start.
+  Cloudflare's site) and changes with every start. After half a minute without an address the window says so.
 
-Keep the window open: closing it, or Ctrl+C, stops the table. Everything is saved.
+Keep the window open: closing it, or Ctrl+C, stops the table. Everything is saved. Should the server fall, it
+starts again by itself. If a step did not work: [If something goes wrong](../../README.md#if-something-goes-wrong).
 
-`start.cmd example` opens the 3D example, `start.cmd example-crypt` a crypt with walls, doors and a secret room. Another port:
-`start.cmd example-2d --port 3001`.
+`start.cmd example` opens the 3D example, `start.cmd example-crypt` a crypt with walls, doors and a secret room. The table takes
+port 3000, or the next free one when another program has it. A port of your choice: `start.cmd example-2d --port 3001`.
 
 The table speaks English and Russian. A new one takes the language of your computer; **Settings** → **Table language for new
 players** changes it for everybody, the menu **⋯** at the bottom right for one browser.
 
 ## 2. Look around as the game master
 
-Open your link. In a fresh copy the console is open on the right with a card of first steps; later the key `G` opens and
+Your page is open; the link in the window leads there too. In a fresh copy the console is open on the right with a card of first steps; later the key `G` opens and
 closes it. Its sections, top to bottom: **Party**, **Figures**, **Scene**, **Scenes**, **Objects**, **Abilities**,
 **Players**, **Settings**. [What each is for](game-master.md) is a page to keep beside you.
 

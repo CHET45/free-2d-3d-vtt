@@ -48,7 +48,8 @@ export interface Gesture {
   move(p: Pointer): void;
   /**
    * 'drop': moved and released. 'tap': released inside the tap radius, however long it took.
-   * 'cancel': pointercancel, window blur, or a tool mode started. `p` is the last known pointer.
+   * 'cancel': pointercancel, window blur, a tool mode started, or a second finger came down before the first one moved
+   * (a pinch). `p` is the last known pointer.
    */
   end(p: Pointer, how: DragEnd): void;
 }
@@ -125,8 +126,12 @@ export interface FrameResult {
 
 /** Driver side: fed by the DOM binding, or by a test. */
 export interface InputCore extends Input {
-  /** 'take': a handler took the drag (stop the event, capture the pointer). 'block': stop the event. 'pass': let it through. */
-  down(p: Pointer): 'take' | 'block' | 'pass';
+  /**
+   * 'take': a handler took the drag (stop the event, capture the pointer). 'block': stop the event. 'pass': let it
+   * through. 'pinch': the second finger over a drag that has not moved, which is cancelled: the camera gets both, the
+   * press it never heard of first.
+   */
+  down(p: Pointer): 'take' | 'block' | 'pass' | 'pinch';
   move(p: Pointer): void;
   up(p: Pointer): void;
   cancel(pointerId: number): void;
@@ -288,8 +293,14 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
 
     down(p) {
       if (drag) {
-        if (p.id !== drag.id) held.add(p.id);
-        return 'block';
+        if (p.id === drag.id) return 'block';
+        held.add(p.id);
+        // Two fingers put down on a figurine mean the view; a drag on its way is not broken off by one
+        if (drag.moved || drag.last.mouse || p.mouse) return 'block';
+        held.add(drag.id);
+        hoverAt = null;
+        endDrag('cancel');
+        return 'pinch';
       }
       // A pointer that is down cannot go down again: its release never arrived (it happened off the canvas)
       if (press?.id === p.id) press = null;

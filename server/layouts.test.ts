@@ -1,13 +1,15 @@
 // «Прежняя расстановка»: the figurines and things of a copy go back on the table of a running server, for every page.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, utimesSync } from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Snapshot } from '../shared/protocol.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
+import { printTable } from '../shared/stable-json.ts';
 import { crate } from './objects-testkit.ts';
+import { openBackups } from './store/backups.ts';
 import { connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 
 after(removeScratch);
@@ -189,6 +191,33 @@ test('after the map got another size, only what stood on it since is offered, an
     const reset = await gm.request('session:control', { action: 'reset', rev: t.table.playSession.status().rev });
     assert.ok(reset.ok, JSON.stringify(reset));
     assert.equal(await x(), 2, 'the start of the session, on the new map');
+  } finally {
+    gm.close();
+    await t.close();
+  }
+});
+
+test('a last state the server could not write when it stopped is among the versions, by its moment', async () => {
+  const root = scratch('layouts-unsaved');
+  const dir = path.join(root, 'campaign');
+  const clock = fakeClock();
+  const rin = makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио' });
+  const placed = (x: number) => ({ scene: 'example', tokens: [makeToken('t-rin', 'rin', { p: [x, 0, 0] })] });
+  const at = Math.floor((clock.now() - 20 * MIN) / 1000) * 1000;
+  openBackups(path.join(dir, 'backups'), () => at).keepSync('tables', 'example', Buffer.from(printTable(placed(5))), 'pending');
+  writeCampaign(dir, { chars: [rin], table: placed(1) });
+  const old = new Date(at - MIN);
+  utimesSync(path.join(dir, 'tables', 'example.json'), old, old);
+  const t = await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), clock: clock.now });
+  const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  try {
+    const p = gm.snapshot.problems.find((x) => x.file === 'tables/example.json');
+    assert.match(p?.issues[0].msg ?? '', /несохранённые правки/);
+    assert.ok((await t.table.layouts.list()).some((v) => v.at === at));
+    assert.equal(await t.table.layouts.restore(at), true);
+    await gm.sync();
+    const now = gm.all('snapshot').at(-1)![0] as Snapshot;
+    assert.equal(now.table.tokens.find((k) => k.id === 't-rin')?.p[0], 5);
   } finally {
     gm.close();
     await t.close();

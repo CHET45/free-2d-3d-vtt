@@ -506,3 +506,28 @@ test('players act freely: in any round the cells stay on and a digit aims', () =
   assert.equal(b.app.key('Digit1'), true);
   assert.equal(aim.calls.length, 1);
 });
+
+test('on a phone the aim has no row and no «Применить», and turning the page back brings the row', async () => {
+  const { PHONE } = await import('../../shell/phone.ts');
+  dom.setMedia(COARSE, true);
+  dom.setMedia(PHONE, true);
+  const { b, aim } = playing();
+  aim.set({ token: 't1', ability: 'blue', ready: true, hint: 'Коснитесь точки', busy: false, touch: true });
+  assert.equal(strip(b), null);
+  dom.setMedia(PHONE, false);
+  dom.flush();
+  assert.ok(byText(strip(b), 'button', 'Применить'));
+  dom.setMedia(PHONE, true);
+  dom.flush();
+  assert.equal(strip(b), null);
+});
+
+test('the card of a cell closes when the page becomes a phone: its cell and «Применить» are gone', async () => {
+  const { PHONE } = await import('../../shell/phone.ts');
+  const { b } = playing();
+  rightClick(slots(b)[0]);
+  assert.ok(card(b));
+  dom.setMedia(PHONE, true);
+  dom.flush();
+  assert.equal(card(b), null);
+});

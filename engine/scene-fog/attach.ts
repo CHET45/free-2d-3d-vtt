@@ -4,7 +4,7 @@
 // with nothing explored in it, and stands what the characters saw and see no more where they saw it (traces.ts). A picture for the game, not a lock: the geometry of the scene is in the page's bundle.
 // What is hidden for real, the figurines and the things, the server never sends.
 
-import type { FogGrid, FogSeen } from '../../shared/protocol.ts';
+import type { FogCover, FogGrid, FogSeen } from '../../shared/protocol.ts';
 import { decodeIds, unionIds } from '../../shared/sight/codec.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { createField, NONE, UNEXPLORED } from './field.ts';
@@ -24,6 +24,8 @@ const PLACE_DROP = 4;
 export interface SceneFog {
   /** Whether the scene is under the fog now, covered until its shape comes included. */
   on(): boolean;
+  /** The scene is covered till a page of the GM opens: the server has no geometry to see by. */
+  blind(): boolean;
   /** Whether a point of the scene is in what was never explored; false where the server knows no surface. */
   unexplored(p: { x: number; y: number; z: number }): boolean;
   onChange(fn: () => void): () => void;
@@ -44,7 +46,8 @@ export function attachSceneFog(table: Table3D): SceneFog {
   let explored: Uint32Array = NOTHING;
   let live = true;
   /** Set while the scene is covered whole. */
-  let covered: ReturnType<typeof setTimeout> | null = null;
+  let covered: FogCover | null = null;
+  let giveUp: ReturnType<typeof setTimeout> | undefined;
   const traces = createTraces(table);
   const listeners = new Set<() => void>();
 
@@ -65,7 +68,7 @@ export function attachSceneFog(table: Table3D): SceneFog {
   }
 
   function uncover(): void {
-    if (covered !== null) clearTimeout(covered);
+    clearTimeout(giveUp);
     covered = null;
   }
   function open(): void {
@@ -75,15 +78,17 @@ export function attachSceneFog(table: Table3D): SceneFog {
     changed();
   }
 
-  wire.on('fog:grid', (g: FogGrid | 'wait' | null) => {
+  wire.on('fog:grid', (g: FogGrid | FogCover | null) => {
     if (!live) return;
     uncover();
     explored = NOTHING;
     traces.show([]);
     if (g === null) return open();
-    if (g === 'wait') {
+    if (g === 'wait' || g === 'blind') {
       held = null;
-      covered = setTimeout(() => {
+      covered = g;
+      // the count ends in seconds, or something broke; without geometry there is nobody to hurry
+      if (g === 'wait') giveUp = setTimeout(() => {
         covered = null;
         console.warn('The fog of war did not come from the server: the scene is drawn whole');
         open();
@@ -111,6 +116,7 @@ export function attachSceneFog(table: Table3D): SceneFog {
 
   return {
     on: () => held !== null || covered !== null,
+    blind: () => covered === 'blind',
     unexplored(p) {
       if (held === null) return covered !== null;
       const { field } = held;

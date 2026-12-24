@@ -81,6 +81,21 @@ test('the link broke under the fog and the fog is off when it is back: the scene
   assert.deepEqual([p.fog.on(), p.fog.unexplored(THERE), p.known.at(-1), traces.shown.length, told], [false, false, null, 0, 2]);
 });
 
+test('without geometry the scene stays covered as long as it takes, and the page can say why', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const p = page();
+    p.send('fog:grid', 'wait');
+    p.send('fog:grid', 'blind');
+    mock.timers.tick(60_000);
+    assert.deepEqual([p.fog.on(), p.fog.blind(), p.dark(), p.known.at(-1)], [true, true, true, []]);
+    p.send('fog:grid', shape());
+    assert.deepEqual([p.fog.blind(), p.dark()], [false, false]);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('a server that never sends the shape does not keep the scene covered for good', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   const warn = mock.method(console, 'warn', () => {});

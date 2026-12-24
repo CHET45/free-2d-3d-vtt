@@ -225,13 +225,14 @@ test('a drag that moved ends as a drop, after the move still waiting for its fra
   assert.deepEqual(log, ['move 50,0', 'drop 50,0']);
 });
 
-test('a second pointer during a gesture is blocked', () => {
+test('a second finger while a drag is on its way is blocked, and the drag goes on', () => {
   const core = createInputCore();
   const { log, gesture } = recorder();
   let downs = 0;
   core.layer({ down: () => (downs++, gesture) }, 0);
 
   assert.equal(core.down(finger(1, 0, 0)), 'take');
+  core.move(finger(1, 20, 0));
   assert.equal(core.down(finger(2, 100, 100)), 'block');
   assert.equal(downs, 1, 'nobody is asked about the second finger');
 
@@ -275,6 +276,44 @@ test('a pinch produces no click', () => {
   core.up(finger(2, 100, 100, { t: 60, buttons: 0 }));
   core.up(finger(1, 0, 0, { t: 80, buttons: 0 }));
   assert.equal(clicks, 0);
+});
+
+test('a second finger before the first one moved makes a pinch of the drag: it is cancelled and both go to the camera', () => {
+  const core = createInputCore();
+  const { log, gesture } = recorder();
+  let clicks = 0;
+  core.layer({ down: () => gesture, click: () => (clicks++, true), hold: () => true }, 0);
+
+  assert.equal(core.down(finger(1, 10, 10)), 'take');
+  core.move(finger(1, 10 + TAP_TOUCH_PX - 1, 10));
+  assert.equal(core.down(finger(2, 90, 10)), 'pinch');
+  assert.deepEqual(log, [`cancel ${10 + TAP_TOUCH_PX - 1},10`], 'no move was ever told');
+  assert.equal(core.dragging(), false);
+
+  // the fingers spread: nothing of it is a drag, a click or a held finger, and a third finger takes nothing either
+  core.move(finger(1, 0, 10));
+  core.move(finger(2, 200, 10));
+  assert.equal(core.frame().moved, false);
+  assert.equal(core.hold(1), false);
+  assert.equal(core.down(finger(3, 10, 10)), 'pass');
+  for (const id of [1, 2, 3]) core.up(finger(id, 10, 10, { buttons: 0, t: 50 }));
+  assert.equal(log.length, 1);
+  assert.equal(clicks, 0);
+  assert.equal(core.down(finger(4, 10, 10)), 'take', 'with every finger up a figurine is taken as before');
+});
+
+test('a tool gives its stroke back to a pinch too, and stays on; a mouse and a finger make none', () => {
+  const core = createInputCore();
+  const { log, gesture } = recorder();
+  core.enter({ id: 'pencil', down: () => gesture });
+  core.down(finger(1, 10, 10));
+  assert.equal(core.down(finger(2, 90, 10)), 'pinch');
+  assert.deepEqual(log, ['cancel 10,10']);
+  assert.equal(core.mode(), 'pencil');
+  core.reset();
+
+  core.down(ptr(10, 10));
+  assert.equal(core.down(finger(2, 90, 10)), 'block');
 });
 
 // ── Who is asked ──────────────────────────────────────────────────────────────

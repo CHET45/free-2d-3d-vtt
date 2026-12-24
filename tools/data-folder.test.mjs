@@ -26,7 +26,7 @@ test('without a data folder everything lies where it always did', () => {
   assert.equal(dataDir({ VTT_DATA: '  ' }), null);
   assert.deepEqual(places(null), {
     campaignDir: join(ROOT, 'campaign'), scenesDir: join(ROOT, 'scenes'), stateDir: join(ROOT, 'server', 'state'),
-    keyFile: join(ROOT, 'server', '.gm-key'), crashLog: join(ROOT, 'server', 'crash.log'),
+    keyFile: join(ROOT, 'server', '.gm-key'), crashLog: join(ROOT, 'server', 'crash.log'), logFile: join(ROOT, 'server', 'server.log'),
   });
   assert.deepEqual(sceneFolders(null), [SCENES]);
   assert.equal(parseArgs(['inn'], {}).data, null);

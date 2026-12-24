@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { encodeIds } from '../../shared/sight/codec.ts';
-import { blindLine, eyesPoints, fogLine, mainLine } from './fog-view.ts';
+import { blindLine, darkLine, eyesPoints, fogLine, mainLine } from './fog-view.ts';
 
 const status = (over = {}) => ({ on: true, geometry: true, cells: 'ready', cellsOnMain: false, count: 1200, chars: [{ id: 'ilya', name: 'Илья' }], blind: [], ...over });
 
@@ -32,4 +32,12 @@ test('«глазами» draws the cells seen now apart from the cells explored 
   assert.equal(p.explored[0], 3);
   // a directory of another table draws nothing
   assert.equal(eyesPoints({ ...eyes, cellsId: 'y' }, dir).visible.length, 0);
+});
+
+test('the line of the darkness says whether it is dark now', () => {
+  assert.match(darkLine(undefined, status()), /одинаково/);
+  assert.match(darkLine({ when: 'never', range: 9 }, status()), /одинаково/);
+  assert.match(darkLine({ when: 'night', range: 9 }, status()), /Сейчас светло/);
+  assert.match(darkLine({ when: 'night', range: 9 }, status({ dark: true })), /Сейчас темно/);
+  assert.match(darkLine({ when: 'always', range: 9 }, null), /Сейчас темно/);
 });

@@ -40,6 +40,9 @@ export interface Sketch {
 const print = (f: SketchFile): string =>
   `{\n  "v": 1,\n  "scene": ${JSON.stringify(f.scene)},\n  "lines": [${f.lines.length ? `\n${f.lines.map((l) => `    ${JSON.stringify(l)}`).join(',\n')}\n  ` : ''}]\n}\n`;
 
+/** Between two copies of the drawing kept when players wipe their lines off. */
+const COPY_EVERY_MS = 60_000;
+
 /** A rectangle of the map, metres. */
 interface Box { x0: number; z0: number; x1: number; z1: number }
 const EVERYWHERE: Box = { x0: -Infinity, z0: -Infinity, x1: Infinity, z1: Infinity };
@@ -107,6 +110,16 @@ export async function openSketch(o: {
   const viewers = new Map<string, { rev: number; known: Map<number, KnownMap | null>; views: Map<Id, SketchView | null> }>();
   /** What the fog drawn by hand leaves of a line. */
   const outside = new WeakMap<SketchLine, { rev: number; parts: SketchPoint[][] }>();
+  /** The copy of the drawing being written before it is wiped off, and when a player's wiping last had one. */
+  let copying: Promise<unknown> = Promise.resolve();
+  let copied = -Infinity;
+  /** The drawing as it stands to the backups; the table does not wait for the disk. */
+  function keepCopy(): void {
+    const bytes = Buffer.from(print(file.get()));
+    copying = copying.then(() => o.env.backups.keep('sketches', o.scene, bytes, 'cleared')).catch((e: unknown) => {
+      o.env.log(`Копия рисунка перед стиранием не сохранена: ${e instanceof Error ? e.message : String(e)}`);
+    });
+  }
   /** What each socket holds: the very views it was sent. */
   const told = new WeakMap<object, Map<Id, SketchView>>();
 
@@ -176,10 +189,11 @@ export async function openSketch(o: {
       const left = a.role === 'gm' ? [] : lines().filter((l) => !mine(a, l));
       const gone = lines().length - left.length;
       if (gone === 0) return 0;
-      try {
-        o.env.backups.keepSync('sketches', o.scene, Buffer.from(print(file.get())), 'cleared');
-      } catch (e) {
-        o.env.log(`Копия рисунка перед стиранием не сохранена: ${e instanceof Error ? e.message : String(e)}`);
+      // the players together get a copy a minute: a few copies are kept, and those of the GM must not go for theirs
+      const now = o.env.clock();
+      if (a.role === 'gm' || now < copied || now - copied >= COPY_EVERY_MS) {
+        keepCopy();
+        if (a.role !== 'gm') copied = now;
       }
       put(left);
       return gone;
@@ -208,7 +222,7 @@ export async function openSketch(o: {
     },
     problems: () => file.problems(),
     onProblems: (fn) => file.onProblems(fn),
-    flush: () => file.flush(),
+    flush: async () => void (await Promise.all([file.flush(), copying])),
     flushSync: () => file.flushSync(),
   };
 }

@@ -13,7 +13,7 @@ import './words-en.ts';
  * Fog of war: everything built with a kit blocks sight (the walls, the gallery deck, the stairs, the crates, the
  * fireplace, the roof, the ceiling, the ground, the trees); the railing, the bottle shelves, the bar stools and the fence let the view
  * through with `kit.sighted(() => …, false)`. The objects (bar, tables, chest, well) hide by their states, not by their
- * triangles.
+ * triangles. Where the GM makes it dark, the fireplace and the candles light what is round them (`b.lamp`).
  */
 
 export const W = 14;
@@ -142,6 +142,8 @@ function furniture(b: SceneBuilder) {
       set.cyl(0.6, 0.6, 0.06, m.lightWood, x, 0.74, z, 20);
       set.cyl(0.07, 0.1, 0.74, m.darkWood, x, 0, z, 8);
       set.cyl(0.04, 0.04, 0.12, m.candle, x, 0.8, z, 8);
+      // in a dark tavern one sees round the candle, wherever the GM moves its table
+      b.lamp(x, 1, z, 3);
       for (let i = 0; i < 4; i++) {
         const ang = i * (Math.PI / 2) + 0.4;
         const sx = x + Math.cos(ang) * 0.95;
@@ -173,6 +175,8 @@ function fireplace(b: SceneBuilder) {
   light.position.set(x, 0.7, 1.2);
   b.level().add(light);
   b.extraLight(light);
+  // and for the darkness of the fog of war, whatever the settings of a page
+  b.lamp(x, 0.7, 1.2, 8);
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 10), m.flame);
   flame.position.set(x, 0.42, 0.52);
   b.level().add(flame);

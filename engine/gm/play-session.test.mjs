@@ -154,3 +154,19 @@ test('the confirmation lives on the page body, never inside the bottom panel, wh
   assert.equal(back?.parentElement, document.body);
   assert.equal(b.hud.querySelector('.gm-play-dialog'), null);
 });
+
+test('a recording that does not reach the disk is said in the section and on the chip, until it goes on', () => {
+  const b = setup({ ...active, trouble: { stopped: false, why: 'нет места на диске' } });
+  assert.match(text(b.host), /Запись не идёт/);
+  assert.match(text(b.host), /События не записываются: нет места на диске/);
+  assert.match(text(document.body), /Сессия: не записывается/);
+  assert.equal(b.button('Остановить сессию').disabled, false);
+  b.socket.fire('session:state', active);
+  dom.flush();
+  assert.match(text(b.host), /Запись идёт/);
+  assert.ok(!text(b.host).includes('не записываются'));
+  b.socket.fire('session:state', { ...active, trouble: { stopped: true, why: 'нет места на диске' } });
+  dom.flush();
+  assert.match(text(b.host), /остановите сессию и начните новую/);
+  b.view.dispose();
+});

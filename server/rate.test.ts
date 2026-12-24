@@ -40,10 +40,14 @@ test('past a thousand addresses the made-up ones share a little of their own, an
 });
 
 test('behind the tunnel or a proxy the header names the visitor; from afar no header is believed', () => {
-  assert.equal(addressOf('127.0.0.1', { 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '1.2.3.4' }, true), '203.0.113.7');
-  assert.equal(addressOf('127.0.0.1', { 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '1.2.3.4' }, false), '1.2.3.4', 'a visitor of another proxy wrote it himself');
-  assert.equal(addressOf('::ffff:172.17.0.1', { 'x-forwarded-for': '6.6.6.6, 203.0.113.8' }, false), '203.0.113.8', 'the first one is what the visitor claims');
-  assert.equal(addressOf('::1', {}, true), '::1');
-  assert.equal(addressOf('192.168.1.20', {}, false), '192.168.1.20');
-  assert.equal(addressOf('203.0.113.9', { 'cf-connecting-ip': '1.1.1.1', 'x-forwarded-for': '2.2.2.2' }, true), '203.0.113.9');
+  const [bare, tunnel, proxy] = [{ cloudflare: false, proxied: false }, { cloudflare: true, proxied: false }, { cloudflare: false, proxied: true }];
+  const both = { 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '1.2.3.4' };
+  assert.equal(addressOf('127.0.0.1', both, tunnel), '203.0.113.7');
+  assert.equal(addressOf('::ffff:127.0.0.1', both, bare), '1.2.3.4', 'a visitor of another proxy wrote it himself');
+  assert.equal(addressOf('::ffff:172.17.0.1', { 'x-forwarded-for': '6.6.6.6, 203.0.113.8' }, proxy), '203.0.113.8', 'the first one is what the visitor claims');
+  assert.equal(addressOf('::1', {}, tunnel), '::1');
+  assert.equal(addressOf('203.0.113.9', { 'cf-connecting-ip': '1.1.1.1', 'x-forwarded-for': '2.2.2.2' }, proxy), '203.0.113.9');
+  // a player of the same house has no proxy to speak for him
+  for (const o of [bare, tunnel]) assert.equal(addressOf('192.168.1.20', both, o), '192.168.1.20');
+  assert.equal(addressOf('::10', both, bare), '::10');
 });

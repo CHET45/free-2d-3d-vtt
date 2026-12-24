@@ -26,12 +26,13 @@ import { NO_PRINT, openNameBinds, printOf } from './name-binds.ts';
 import type { Print } from './name-binds.ts';
 import { addressOf, createBucket, createConnectRate, MAKES } from './rate.ts';
 import { openSound } from './sound.ts';
+import { createAnswers } from './answers.ts';
 import { createNameDoor } from './name-door.ts';
 import type { Want } from './name-door.ts';
 import { maskPoints } from '../shared/mask.ts';
 import { cellsOf } from '../shared/map-cells.ts';
 import { mayMoveToken } from '../shared/permissions.ts';
-import { knowsChar, tokenHidden } from '../shared/view.ts';
+import { knowsChar, owns, tokenHidden } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import { openAssets } from './assets.ts';
 import type { Assets } from './assets.ts';
@@ -54,7 +55,7 @@ import type { Layouts } from './layouts.ts';
 import { openLibrary } from './library.ts';
 import { constructThing, dropPendingZones, makeThing, objectSet, takeFromStash } from './object-ops.ts';
 import type { ConstructCheck } from './object-ops.ts';
-import { catalogOf, CONSTRUCT_ABILITY, d20Face } from '../shared/objects/traits/jjk/construct.ts';
+import { catalogOf, CONSTRUCT_ABILITY, CONSTRUCT_LIST, d20Face, makeOf } from '../shared/objects/traits/jjk/construct.ts';
 import { modifier } from '../shared/sheet-calc.ts';
 import {
   abilityRemark, abilityBlock, abilityDelete, abilityNew, abilitySave, abilityStatus, campaignPatch, castResolve, charClaim, charCreate, charDelete, charPatch, charRelease,
@@ -82,7 +83,7 @@ import type { StoreEnv } from './store/collection.ts';
 import { openWorld } from './world.ts';
 import type { World } from './world.ts';
 
-export type RateClass = 'move' | 'drop' | 'path' | 'edit' | 'cast' | 'ticket' | 'time' | 'roll' | 'say';
+export type RateClass = 'move' | 'drop' | 'path' | 'edit' | 'cast' | 'list' | 'rename' | 'ticket' | 'time' | 'roll' | 'say';
 
 export interface SocketData {
   actor: Actor;
@@ -180,6 +181,10 @@ export const RATES: Record<RateClass | 'any', { perSec: number; burst: number }>
   path: { perSec: 2, burst: 4 },
   edit: { perSec: 15, burst: 30 },
   cast: { perSec: 2, burst: 4 },
+  /** A list of the library, each read of which costs the whole folder: as often as casts, beside them. */
+  list: { perSec: 2, burst: 4 },
+  /** Another name is another viewer, with lines of the pencil of his own. */
+  rename: { perSec: 0.5, burst: 20 },
   ticket: { perSec: 1, burst: 5 },
   time: { perSec: 5, burst: 10 },
   roll: { perSec: 3, burst: 6 },
@@ -193,7 +198,7 @@ const TABLE: readonly Role[] = ['gm', 'player'];
 /** Complete by type: a request without a line fails tsc. */
 export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>; rate: RateClass; durable: boolean } } = {
   'session:control': { roles: GM, rate: 'edit', durable: true },
-  'rename': { roles: ['player', 'spectator'], rate: 'edit', durable: true },
+  'rename': { roles: ['player', 'spectator'], rate: 'rename', durable: true },
   'players:set': { roles: GM, rate: 'edit', durable: true },
   'player:admit': { roles: GM, rate: 'edit', durable: false },
   'char:create': { roles: TABLE, rate: 'edit', durable: true },
@@ -222,7 +227,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'object:set': { roles: TABLE, rate: 'edit', durable: true },
   'object:lib': { roles: GM, rate: 'edit', durable: false },
   'construct': { roles: TABLE, rate: 'cast', durable: true },
-  'construct:list': { roles: TABLE, rate: 'edit', durable: false },
+  'construct:list': { roles: TABLE, rate: 'list', durable: false },
   'stash:take': { roles: TABLE, rate: 'cast', durable: true },
   'make': { roles: TABLE, rate: 'cast', durable: true },
   'roll': { roles: TABLE, rate: 'roll', durable: false },
@@ -299,8 +304,6 @@ const DROP_GAP_MS = 200;
 const HELD_MOST = 32;
 /** The first protocol whose pages read the handshake's refusal 'protocol' and turn stale on it. */
 const PROTOCOL_REFUSAL = 8;
-/** How many answers of requests with an id the table keeps for repeats (N6). */
-const ANSWERS_KEPT = 512;
 const CLOSE_MS = 3_000;
 /** Spots kept of a drag round the walls: the eye looks from each when it ends. */
 const TRAIL = 10;
@@ -486,6 +489,11 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     io.to('gm').emit('problems', problems());
   };
 
+  const fileProblem = (file: string, p: FileProblem | null) => {
+    if (p) assetProblems.set(file, p);
+    else assetProblems.delete(file);
+    emitProblems();
+  };
   const assets = await openAssets({
     campaignDir: o.campaignDir,
     hooks: o.hooks,
@@ -494,11 +502,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       io.to('gm').emit('asset:added', metaOf(m));
     },
     onNotice: notice,
-    onProblem: (file, p) => {
-      if (p) assetProblems.set(file, p);
-      else assetProblems.delete(file);
-      emitProblems();
-    },
+    onProblem: fileProblem,
   });
   const sound = await openSound(env, (s) => io.emit('sound', s), notice);
   let play: PlaySessions | null = null;
@@ -570,6 +574,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     const actor = by.data.actor;
     if (drag.trail.length > 0) went.set(id, drag.trail);
     const t = world?.token(id);
+    // the hand let go behind a wall: the eyes follow with the next change of the figurine
+    if (t && actor.role === 'player' && fogHides()) crossings.note(t, drag.from, drag.trail, actor);
     if (t && far(drag.from, point(t.p))) safely(() => record(moveLine(t, drag.from, point(t.p)), actor), undefined);
   };
   const library = openLibrary({ dir: path.join(o.campaignDir, 'library'), tmpDir: env.tmpDir, backups: env.backups, log: o.log });
@@ -579,7 +585,12 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     getSettings: () => world!.settings,
     applySettings: (patch) => {
       world!.setSettings({ ...world!.settings, ...patch });
-      fanout!.sync({ ...emptyTouched(), settings: true });
+      const t = { ...emptyTouched(), settings: true };
+      // the night may be dark (`CampaignSettings.dark`)
+      const judged = fog.update(t, clock());
+      fanout!.sync(t);
+      followFog(judged);
+      pushEyes();
     },
     env,
     knows: (a, p) => knowsFloor(a, p[1]),
@@ -622,6 +633,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   knowsFloor = (a, y) => walls.knows(a, y);
   if (o.map !== undefined) settle = (a, p, from) => walls.settle(a, p, from);
   walls.follow(new Set());
+  walls.meet();
   /** The view past the walls each socket holds, as its text; absent before its snapshot. */
   const sentWalls = new WeakMap<TableSocket, string>();
   /** GM pages looking with the characters of one player («Глазами игрока»): his `nameKey`. */
@@ -662,13 +674,15 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   const followWalls = (now = false) => {
     const moved = walls.follow(new Set(dragFrom.keys()), went);
     went.clear();
-    if (!moved && !now) return;
-    tellWalls();
-    fan.sync(everything());
+    if (moved || now) {
+      tellWalls();
+      fan.sync(everything());
+    }
+    walls.meet();
   };
   const fog = openFog({
     world: w, sight, file: path.join(o.campaignDir, 'fog', `${o.scene}.bin`), tmpDir: env.tmpDir, log: o.log, notice, clock,
-    thread: o.fogThread, tickMs: o.fogTickMs, saveMs: o.fogSaveMs,
+    thread: o.fogThread, tickMs: o.fogTickMs, saveMs: o.fogSaveMs, onProblem: (p) => fileProblem(`fog/${o.scene}.bin`, p),
   });
   // a flat map has its own sight, by its walls: the fog of war is a 3D scene's
   const fogHides = () => o.sceneKind !== '2d' && fog.on();
@@ -679,6 +693,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     active: () => walls.active() || fogHides(),
     unseen: (a, p, key) => walls.unseen(a, p)
       || (a.role !== 'gm' && fogHides() && (key === undefined ? !spotSeen(a, p) : fog.verdict(a, key) !== 'live' || !fog.seesEnd(a, key))),
+    known: (a, id) => walls.lastSeen(a, id) ?? (fogHides() ? fog.known(a, id) : null),
   });
   /** After the fog judged anew: who sees a figurine or a thing now gets it, who lost it from sight loses it. */
   const followFog = (t: FogTouched) => {
@@ -705,6 +720,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       return looks === undefined ? null : { viewer: s.data.actor, char: looks.char };
     },
   });
+  /** Where figurines enter the 3D scene, as the GM's page has it from the scene's code; null before the first one came. */
+  let entry: Vec3 | null = null;
   /** Figurines led through a wall, till the GM answers. */
   const crossings = createCrossings({ fog, world: w, name: (id) => figureName(id), tell: (list) => io.to('gm').emit('fog:crossed', list) });
   /** Whether the fog was on and had its geometry: with either everybody may see otherwise. */
@@ -825,6 +842,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       const was = s.data.actor;
       s.data.actor = name === null ? { role: 'spectator' } : { role: 'player', name, key: nameKey(name) };
       delete s.data.bound;
+      forgetViewer(was, s);
       if (name !== null) record({ kind: 'rename', from: was.role === 'player' ? was.name : '', to: name, carried: 0 }, was);
       evictScreens(s);
       s.emit('snapshot', snapshotFor(s));
@@ -846,6 +864,12 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       o.log(`Страница с чужого адреса ${origin.slice(0, 200)} не пущена за стол. Если это ваш адрес, запустите сервер с --public-url`);
     }
     return false;
+  }
+
+  /** A screen left or took another name: what was worked out for the old one goes with it, unless another screen has it. */
+  function forgetViewer(was: Actor, s: TableSocket): void {
+    const same = (a: Actor): boolean => a.role === was.role && (a.role !== 'player' || (was.role === 'player' && a.key === was.key));
+    if (![...sockets()].some((x) => (x !== s || x.connected) && same(x.data.actor))) sketch.leave(was);
   }
 
   /**
@@ -887,7 +911,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   io.use((socket, next) => {
     const auth = readHandshake(socket.handshake.auth);
     // the GM is never held back; a player's page that is comes again by itself
-    if (!(auth.role === 'gm' && o.isGmCookie(socket.handshake.headers.cookie)) && !connects.admit(addressOf(socket.handshake.address, socket.handshake.headers, o.cloudflare === true))) {
+    if (!(auth.role === 'gm' && o.isGmCookie(socket.handshake.headers.cookie)) && !connects.admit(addressOf(socket.handshake.address, socket.handshake.headers, { cloudflare: o.cloudflare === true, proxied: o.publicOrigin !== undefined }))) {
       return next(new Error('busy'));
     }
     // a page of another version (an old one from the cache) would send requests of a form this server no longer reads.
@@ -929,7 +953,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       since: now,
       heard: now,
       buckets: {
-        any: bucket('any'), move: bucket('move'), drop: bucket('drop'), path: bucket('path'), edit: bucket('edit'), cast: bucket('cast'), ticket: bucket('ticket'),
+        any: bucket('any'), move: bucket('move'), drop: bucket('drop'), path: bucket('path'), edit: bucket('edit'), cast: bucket('cast'), list: bucket('list'), rename: bucket('rename'), ticket: bucket('ticket'),
         time: bucket('time'), roll: bucket('roll'), say: bucket('say'),
       },
       drops: [],
@@ -1070,6 +1094,12 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     // them and the change before anything is sent
     if (t.objects !== undefined || t.env === true) sight.refresh();
     crossings.settle();
+    // a figurine changed while a hand holds it: its eyes go where the hand has it
+    for (const id of fogHides() ? [...t.tokens, ...(t.moved ?? [])] : []) {
+      const drag = dragFrom.get(id), tok = w.token(id);
+      const by = drag?.by.data.actor;
+      if (drag && tok && by?.role === 'player') crossings.note(tok, drag.from, drag.trail, by);
+    }
     const judged = fog.update(t, clock());
     fan.sync(t);
     followFog(judged);
@@ -1098,6 +1128,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     sight.refresh();
     fog.update({ ...emptyTouched(), chars: new Set([...w.chars()].map(c=>c.id)), tokens: new Set([...w.tokens()].map(t=>t.id)), objects: new Set([...w.objects()].map(x=>x.id)), settings:true,turn:true,env:true }, clock());
     walls.follow(new Set());
+    walls.meet();
     for (const socket of sockets()) {
       socket.emit('snapshot', snapshotFor(socket));
       fogTell.begin(socket);
@@ -1107,7 +1138,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   };
   play = openPlaySessions({
     dir: o.campaignDir, scene: o.scene, title: o.sceneTitle, world: w, hooks: o.hooks, clock, log: o.log, frames, relay,
-    chronicle: o.chronicle,
+    chronicle: o.chronicle, notice, changed: () => void io.to('gm').emit('session:state', play!.status()),
     clearRuntime() {
       clearRuntime();
       rolls.close(); journal.clear();
@@ -1172,6 +1203,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         door.settle();
         return { ok: false, code: 'waiting' };
       }
+      // a watcher who takes a name takes a player's place
+      if (a.role !== 'player' && players().filter((x) => x.data.actor.role === 'player').length >= LIMITS.sockets) return { ok: false, code: 'limit', msg: 'за столом больше нет места' };
       delete s.data.want;
       let carried = 0;
       let touched = emptyTouched();
@@ -1185,6 +1218,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       }
       record({ kind: 'rename', from: a.role === 'player' ? a.name : '', to: req.to, carried }, a);
       s.data.actor = { role: 'player', name: req.to, key: toKey };
+      forgetViewer(a, s);
       evictScreens(s);
       // a permission that moved with the name is saved and told as a change of the settings is
       deliver(touched);
@@ -1225,9 +1259,21 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     'token:add': async (s, req, after) => {
       const a = s.data.actor;
       if (a.role === 'gm') return finish(tokenAdd(w, a, req, opEnv), after);
+      // whoever stands there counts though the player does not see him yet: he will, once he stands beside him, and the
+      // party comes in one after another
       const at = walls.entrance(a, [...w.tokens()].filter((t) => !t.hidden).map((t) => t.p));
       const spot = (p: Vec3): Vec3 => (at !== 'any' && at !== null ? [...at] : p);
+      const held = new Set([...w.tokens()].map((t) => t.id));
       const r = tokenAdd(w, a, { ...req, at: req.at.map(spot) }, opEnv, at !== null);
+      if (r.ok && a.role === 'player' && fogHides()) {
+        const now = [...w.tokens()];
+        const mine = (t: Token): boolean => {
+          const c = w.char(t.char);
+          return c !== undefined && owns(a, c) && !tokenHidden(w, a, t);
+        };
+        const near = now.filter((t) => held.has(t.id) && mine(t)).map((t) => ({ id: t.id, p: dragFrom.get(t.id)?.from ?? point(t.p) }));
+        for (const t of now) if (!held.has(t.id)) crossings.put(t, near, entry, a);
+      }
       return finish(r, after);
     },
     'token:move': async (s, req) => {
@@ -1259,7 +1305,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       }
       if (from && fogHides() && s.data.actor.role === 'player' && (req.final || req.path)) {
         const way = req.path ? req.path.segs.flatMap((x) => x.points) : dragFrom.get(req.id)?.trail ?? [];
-        crossings.note(r.data.token, from, way, s.data.actor.name);
+        crossings.note(r.data.token, from, way, s.data.actor);
       }
       // the fog first: a final move (or a path) moves the figurine's eyes, a drag frame only the figurine
       const judged = fog.move(req.id, req.final || req.path !== undefined, clock(), req.path ? [] : dragFrom.get(req.id)?.trail);
@@ -1282,11 +1328,18 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       if (r.touched.objects !== undefined || r.touched.tokens.size > 0) deliver(r.touched);
       else if (r.touched.turn) fan.sync(r.touched);
       if (req.final || req.path) followWalls();
+      else walls.meet(req.id);
       pushEyes();
       return { ok: true };
     },
     'token:patch': (s, req, after) => finish(tokenPatch(w, s.data.actor, req, opEnv), after),
-    'token:remove': (s, req, after) => finish(tokenRemove(w, s.data.actor, req.ids, opEnv), after),
+    'token:remove': (s, req, after) => {
+      const off = s.data.actor.role === 'player' && fogHides() ? req.ids.flatMap((id) => w.token(id) ?? []) : [];
+      const r = tokenRemove(w, s.data.actor, req.ids, opEnv);
+      // from the hand it goes back to where it was taken: the way of the hand is nobody's word
+      for (const t of off) if (w.token(t.id) === undefined) crossings.left(t, dragFrom.get(t.id)?.from ?? point(t.p));
+      return finish(r, after);
+    },
     'ability:new': (s, req, after) => finish(abilityNew(w, s.data.actor, req, opEnv), after),
     'ability:save': (s, req, after) => finish(abilitySave(w, s.data.actor, req, opEnv), after),
     'ability:block': (s, req, after) => finish(abilityBlock(w, s.data.actor, req, opEnv), after),
@@ -1346,7 +1399,18 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       if (r.ok && before) for (const line of safely(() => changeLines(before, w, { place: placeOf, op: 'add' }), [])) record(line, s.data.actor);
       return finish(r, after);
     },
-    'construct:list': async (_s, req) => ({ ok: true, items: catalogOf(await library.items(), req.list) }),
+    'construct:list': async (s, req) => {
+      const a = s.data.actor;
+      const list = req.list ?? CONSTRUCT_LIST;
+      const makes = (id: Id): boolean => {
+        const ab = w.ability(id);
+        const from = ab === undefined || ab.castBy === 'gm' ? undefined : makeOf(ab)?.from;
+        return from !== undefined && 'list' in from && from.list === list;
+      };
+      // what the library holds is the GM's to tell: a player reads the lists his characters make things of
+      if (a.role !== 'gm' && ![...w.chars()].some((c) => owns(a, c) && c.abilities.some(makes))) return { ok: false, code: 'forbidden' };
+      return { ok: true, items: catalogOf(await library.items(), list) };
+    },
     'make': async (s, req, after) => {
       const items = await library.items();
       const before = safely(() => captureWorld(w), null);
@@ -1412,7 +1476,9 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     },
     'sight:check': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
-      return { ok: true, ...(await sight.check(req.hash, req.build)) };
+      const r = await sight.check(req.hash, req.build);
+      if (!r.stale && req.entry !== undefined) entry = req.entry;
+      return { ok: true, ...r };
     },
     'sight:put': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
@@ -1461,12 +1527,21 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
     },
     'fog:crossed': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
-      const r = crossings.answer(req.token, req.back, (t, to) => {
-        const was = point(t.p);
-        dragFrom.delete(t.id);
-        putBack(t, to);
-        const now = w.token(t.id);
-        if (now && far(was, point(now.p))) safely(() => record(moveLine(now, was, point(now.p)), s.data.actor), undefined);
+      const r = crossings.answer(req.token, req.back, {
+        move(t, to) {
+          const was = point(t.p);
+          dragFrom.delete(t.id);
+          putBack(t, to);
+          const now = w.token(t.id);
+          if (now && far(was, point(now.p))) safely(() => record(moveLine(now, was, point(now.p)), s.data.actor), undefined);
+        },
+        off(t) {
+          const before = safely(() => captureWorld(w), null);
+          const gone = tokenRemove(w, s.data.actor, [t.id], opEnv);
+          if (!gone.ok) return;
+          if (before) for (const line of safely(() => changeLines(before, w, { place: placeOf }), [])) record(line, s.data.actor);
+          deliver(gone.touched);
+        },
       });
       if (r === null) return { ok: false, code: 'not-found' };
       pushEyes();
@@ -1483,6 +1558,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         tellWalls();
         safely(() => record({ kind: 'mask', op: change.op }, s.data.actor), undefined);
         fan.sync(r.touched);
+        walls.meet();
         after.wait = durableNow();
       }
       return { ok: true, rev: w.maskRev, changed: change !== null, actions, points };
@@ -1516,6 +1592,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       if (!t || !c || tokenHidden(w, a, t)) return { ok: false, code: 'not-found' };
       const may = mayMoveToken(a, t, c);
       if (!may.ok) return { ok: false, code: may.code };
+      // as at the entry: nobody sees who stands on the other floor, and nobody comes out on top of him
       const cells = (x: Token): number => cellsOf(w.char(x.char)?.look.scale);
       const from = point(t.p);
       const to = walls.climb(a, req.place, from, cells(t), [...w.tokens()].filter((x) => x.id !== t.id && !x.hidden).map((x) => ({ p: x.p, cells: cells(x) })));
@@ -1569,12 +1646,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
   /** The lane's part of a request; the answer it gives back is sent once `wait` (the files) is over, outside the lane. */
   interface Handled { reply(r: unknown): void; result: unknown; wait: Promise<void> | null }
 
-  /**
-   * The answers of the newest requests that came with a request id (`rid`), by sender, event and id: a page that lost
-   * an answer to a timeout sends the same request again under the same id and gets the first answer, never a second
-   * quick line, item or spent resource.
-   */
-  const answered = new Map<string, Promise<unknown>>();
+  const answered = createAnswers();
   /**
    * The answers on their way (a request applied and waiting for its write). `close` sends them before the sockets go:
    * `answered` lives in this process only, and a page that got no answer sends the request again to the next one.
@@ -1684,8 +1756,8 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
         const rid = isPlainObject(raw) && typeof raw.rid === 'string' && raw.rid.length > 0 && raw.rid.length <= 64 ? raw.rid : null;
         if (rid !== null && typeof rawAck === 'function') {
           const a = socket.data.actor;
-          const key = `${a.role === 'player' ? `p:${a.key}` : a.role}|${event}|${rid}`;
-          const known = answered.get(key);
+          const sender = a.role === 'player' ? `p:${a.key}` : a.role;
+          const known = answered.get(sender, `${event}|${rid}`);
           if (known) {
             // a repeat after a timeout: the answer of the first copy, never a second run
             void known.then((r) => {
@@ -1700,9 +1772,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
             });
             return;
           }
-          let settle: (r: unknown) => void = () => {};
-          answered.set(key, new Promise((done) => (settle = done)));
-          if (answered.size > ANSWERS_KEPT) answered.delete(answered.keys().next().value as string);
+          const settle = answered.open(sender, `${event}|${rid}`);
           ack = (r: unknown) => {
             settle(r);
             (rawAck as (r: unknown) => void)(r);
@@ -1736,8 +1806,7 @@ async function openTable(o: Parameters<typeof createTableServer>[0], unlock: () 
       fogTell.forget(socket);
       fan.detach(socket);
       clearTimeout(socket.data.holding);
-      const gone = socket.data.actor;
-      if (![...sockets()].some((s) => s !== socket && s.data.actor.role === gone.role && (gone.role !== 'player' || (s.data.actor.role === 'player' && s.data.actor.key === gone.key)))) sketch.leave(gone);
+      forgetViewer(socket.data.actor, socket);
       announceRoster();
       door.settle();
     });

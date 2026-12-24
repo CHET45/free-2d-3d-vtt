@@ -27,7 +27,7 @@ import type {
   SaveOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
 } from '../shared/protocol.ts';
 import { backRound, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, turnAt } from '../shared/turn.ts';
-import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns } from '../shared/path.ts';
+import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns, placeOnPath } from '../shared/path.ts';
 import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
 import { dropPrivate, fitAuthors, rekeyAuthors } from '../shared/sheet.ts';
 import { withCondition } from '../shared/conditions.ts';
@@ -526,6 +526,16 @@ export function tokenAdd(w: World, a: Actor, req: TokenAddReq, env: OpEnv, open 
   return done({ ids }, touching({ tokens: ids, chars: [c.id] }));
 }
 
+/** How far from its figurine a player's path may begin, metres: the page and the server may differ by a step. */
+const PATH_START = 1;
+
+/** Whether a path begins where the figurine stands, or where it is now on the way it still goes. */
+function startsHere(t: Token, path: PathReq, now: number): boolean {
+  const from = path.segs[0].points[0];
+  const near = (p: Vec3) => Math.hypot(p[0] - from[0], p[1] - from[1], p[2] - from[2]) <= PATH_START;
+  return near(t.p) || (t.path !== undefined && pathRuns(t.path, now) && near(placeOnPath(t.path, now).p));
+}
+
 /**
  * A move. With a path the figurine goes along it from the server moment `env.now()`: the token takes the end (feet,
  * normal, the facing along the end unless the request turns it) and keeps the path for the pages that play it.
@@ -539,6 +549,8 @@ export function tokenMove(w: World, a: Actor, req: TokenMoveReq, env: OpEnv = UN
   const v = mayMoveToken(a, found.t, found.c);
   if (!v.ok) return fail(v.code);
   if (surfaceRefused(a, req.up, req.path)) return fail('forbidden');
+  // a path from elsewhere would take the figurine there unseen; the page is told where it stands
+  if (a.role !== 'gm' && req.path !== undefined && !startsHere(found.t, req.path, env.now())) return fail('stale');
   const was = pathless(found.t);
   if (req.path !== undefined) {
     const segs = copySegs(req.path.segs);
@@ -873,6 +885,7 @@ export function campaignPatch(w: World, a: Actor, patch: Requests['campaign:patc
   // off is no member at all: the settings file of a table that never had the fog stays byte for byte
   if (patch.fog === true) next.fog = true;
   else if (patch.fog === false) delete next.fog;
+  if (patch.dark !== undefined) next.dark = { when: patch.dark.when, range: patch.dark.range };
   if (patch.energy !== undefined) next.energy = patch.energy;
   // Russian is no member at all, like the fog
   if (patch.lang === 'ru') delete next.lang;

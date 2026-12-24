@@ -14,6 +14,7 @@ const sample = (): FogFile => ({
     {
       id: 'ilya', explored: Float64Array.from([16, 32, 48, 2 ** 40 + 5, 2 ** 52 - 1]), met: ['t1', 't2'],
       ghosts: [{ key: 't:t9', at: 1234, view: { id: 't9', p: [1, 0, 2] }, points: [[1, 0.2, 2], [1, 1.2, 2]] }, { key: 't:t10', at: 1300, view: { id: 't10', p: [3, 0, 2] }, points: [], card: { name: 'Тень', look: { kind: 'standee', color: '#000000', scale: 1 } as never, portrait: null } }],
+      known: [{ key: 't:t2', at: 1400, view: { id: 't2', p: [4, 0, 2] }, points: [], card: { name: 'Страж', look: { kind: 'standee', color: '#000000', scale: 1 } as never, portrait: null } }],
     },
     { id: 'akira', explored: new Float64Array(0), met: [], ghosts: [] },
   ],
@@ -214,5 +215,150 @@ describe('the fog memory file at start: busy or broken is never written over wit
     await store.flush();
     assert.equal(s.copies().length, 1);
     assert.equal(decodeFog(new Uint8Array(fs.readFileSync(s.file))).cellsId, 'fresh');
+  });
+});
+
+describe('the fog memory file when a write fails', () => {
+  const setup = (name: string, retryMs = 20) => {
+    const dir = scratch(name);
+    const file = path.join(dir, 'fog', 'scene.bin');
+    const tmpDir = path.join(dir, '.runtime', 'tmp');
+    const backupDir = path.join(dir, 'backups', 'fog', 'scene');
+    const s = { file, tmpDir, held: false, now: 0, log: [] as string[], problems: [] as unknown[], copies: () => (fs.existsSync(backupDir) ? fs.readdirSync(backupDir) : []) };
+    const open = () => openFogStore({
+      file, tmpDir, log: (l) => s.log.push(l), delayMs: 5, clock: () => s.now, onProblem: (p) => s.problems.push(p),
+      probe: { delaysMs: [], retryMs, writeFault: () => { if (s.held) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); } },
+    });
+    return Object.assign(s, { open, onDisk: () => (fs.existsSync(file) ? decodeFog(new Uint8Array(fs.readFileSync(file))).cellsId : null) });
+  };
+  const as = (cellsId: string) => () => ({ ...sample(), cellsId });
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(ok(), 'in time');
+  };
+  /** No temporary file can be made: the synchronous write fails as well. */
+  const lock = (tmpDir: string) => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(tmpDir), { recursive: true });
+    fs.writeFileSync(tmpDir, '');
+  };
+
+  test('it is written once the file is let go, without another change, and with the memory of that moment', async () => {
+    const s = setup('fog-retry');
+    const store = s.open();
+    await store.load();
+    s.held = true;
+    let now = 'first';
+    store.schedule(() => as(now)());
+    await store.flush();
+    assert.equal(s.onDisk(), null);
+    assert.equal(store.unsaved(), true);
+    assert.deepEqual(s.problems, [], 'a moment is no problem of the GM');
+    s.now = 10_000;
+    await until(() => s.problems.length === 1);
+    const p = s.problems[0] as { file: string; kind: string; pending: boolean; issues: Array<{ msg: string }> };
+    assert.deepEqual([p.file, p.kind, p.pending], ['fog/scene.bin', 'busy', true]);
+    assert.match(p.issues[0].msg, /занят/);
+    now = 'second';
+    s.held = false;
+    await until(() => s.onDisk() === 'second');
+    await until(() => s.problems.length === 2);
+    assert.equal(s.problems[1], null);
+    assert.equal(store.unsaved(), false);
+    assert.equal(s.log.filter((l) => /не записана/.test(l)).length, 1, 'one line, however many tries');
+  });
+
+  test('a try that failed never comes back over what was scheduled after it', async () => {
+    const s = setup('fog-retry-order');
+    const store = s.open();
+    await store.load();
+    s.held = true;
+    store.schedule(as('old'));
+    const first = store.flush();
+    store.schedule(as('new'));
+    const second = store.flush();
+    await first;
+    await second;
+    s.held = false;
+    await until(() => !store.unsaved());
+    assert.equal(s.onDisk(), 'new');
+  });
+
+  test('flushSync writes what a failed write left, and what is still on its way', async () => {
+    const s = setup('fog-retry-exit', 10_000);
+    const store = s.open();
+    await store.load();
+    s.held = true;
+    store.schedule(as('left'));
+    await store.flush();
+    store.flushSync(as('left'));
+    assert.equal(s.onDisk(), 'left');
+    s.held = false;
+    store.schedule(as('older'));
+    const writing = store.flush();
+    store.flushSync(as('newest'));
+    assert.equal(s.onDisk(), 'newest');
+    await writing;
+    assert.equal(s.onDisk(), 'newest', 'the write on its way does not land over it');
+  });
+
+  test('a memory the last moment could not write goes to backups, and the next start reads it', async () => {
+    const s = setup('fog-aside', 10_000);
+    const store = s.open();
+    await store.load();
+    store.schedule(as('good'));
+    await store.flush();
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(s.file, old, old);
+    lock(s.tmpDir);
+    store.schedule(as('last'));
+    store.flushSync(as('last'));
+    store.flushSync(as('last'));
+    assert.equal(s.onDisk(), 'good');
+    assert.equal(s.copies().length, 1, 'one copy, however often the exit asks');
+    fs.rmSync(s.tmpDir);
+
+    const next = s.open();
+    assert.equal((await next.load())?.cellsId, 'last');
+    next.schedule(as('played on'));
+    await next.flush();
+    assert.equal(s.onDisk(), 'played on');
+    assert.match(s.copies()[0], /\.decided\.bin$/, 'kept, and read no more');
+    assert.equal((await s.open().load())?.cellsId, 'played on');
+  });
+
+  test('close tries for a while, then puts the memory into backups and tries no more', async () => {
+    const s = setup('fog-close');
+    const store = s.open();
+    await store.load();
+    s.held = true;
+    store.schedule(as('late'));
+    setTimeout(() => (s.held = false), 100);
+    await store.close();
+    assert.equal(s.onDisk(), 'late');
+
+    const other = s.open();
+    await other.load();
+    s.held = true;
+    other.schedule(as('never'));
+    await other.close();
+    assert.equal(other.unsaved(), false);
+    assert.equal(s.copies().length, 1);
+    s.held = false;
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(s.onDisk(), 'late', 'nothing is written after the close');
+    assert.equal((await s.open().load())?.cellsId, 'never');
+  });
+
+  test('a memory not on disk yet is what the next load gives', async () => {
+    const s = setup('fog-load-unsaved', 10_000);
+    const store = s.open();
+    store.schedule(as('good'));
+    await store.flush();
+    s.held = true;
+    store.schedule(as('newer'));
+    await store.flush();
+    assert.equal((await store.load())?.cellsId, 'newer');
+    assert.equal(s.onDisk(), 'good');
   });
 });

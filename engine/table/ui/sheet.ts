@@ -16,6 +16,7 @@ import type { Counter, Id } from '../../../shared/model.ts';
 import { plural } from '../../../shared/objects/rules.ts';
 import type { DockTab } from '../../shell/dock.ts';
 import { FIT } from '../../shell/layout.ts';
+import { isPhone } from '../../shell/phone.ts';
 import type { CharGm, CharSheet, CharView, Hp } from '../../../shared/view.ts';
 import { parseText } from '../state/parse.ts';
 import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../state/read.ts';
@@ -46,7 +47,6 @@ export interface Sheet {
 export type SheetMode = 'play' | 'edit';
 
 const GONE_MS = 2000;
-const PHONE = '(max-width: 760px)';
 /** The head's portrait, px (the mockup's .sticky .pt). */
 const HEAD_PORTRAIT = 46;
 /** Counter chips in the head before «ещё N», at most. */
@@ -223,7 +223,6 @@ const counterValue = (c: Counter): string => (c.max === null ? String(c.cur) : `
 export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): Sheet {
   const { store, ctx } = table;
   const shell = ctx.ui.shell;
-  const phone = typeof matchMedia === 'function' ? matchMedia(PHONE) : null;
 
   let target: Target | null = null;
   /** The character shown last, kept after the tab closes: the GM with nothing selected sees it again. */
@@ -677,7 +676,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
 
   /** A phone keyboard covers the lower half of the screen: the field typed into is brought into view. */
   const reveal = (e: Event) => {
-    if (phone?.matches && e.target instanceof HTMLElement) e.target.scrollIntoView({ block: 'center' });
+    if (isPhone() && e.target instanceof HTMLElement) e.target.scrollIntoView({ block: 'center' });
   };
 
   function subject(target: Target, char: CharView): Tpl {

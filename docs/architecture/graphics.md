@@ -6,7 +6,7 @@ The graphics settings of one browser: `quality.ts` (pure: presets «Минима
 
 - `software.ts` — whether the browser draws without the video card — the renderer's name of a throwaway context (SwiftShader, llvmpipe, Basic Render, WARP) or a context refused for `failIfMajorPerformanceCaveat` — read before the renderer is made: `ctx.device.software`, a weak device, no smoothing, «Минимальное» first whatever the last probe kept; `?debug&software=on|off`
 - `notice.ts` — the card «Браузер рисует без видеокарты» with what helps, once the page has loaded, until closed — kept in localStorage — and the same line in the panel
-- `control.ts` — `ctx.quality`: manual choice kept in localStorage, automatic choice, a script's temporary layer; `get()` is in force, `chosen()` the choice, the governor's lowering under it and its kept switch
+- `control.ts` — `ctx.quality`: manual choice kept in localStorage, automatic choice, a script's temporary layer (also «Низкое» of a page loaded after it lost its graphics, `atMostLow`); `get()` is in force, `chosen()` the choice, the governor's lowering under it and its kept switch
 - `probe.ts` — the start preset from a short frame-time probe in the visible tab, after the table's first snapshot: `ctx.holdProbe`; `ctx.pauseProbe` stops it for a measurement of its own
 - `apply.ts` — shadow casters, extra lights, texture detail
 - `textures.ts` — anisotropy per preset and half-size textures on «Низкое», from `detailOf`, which also gives the distance scale of the map parts and loops

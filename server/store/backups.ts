@@ -11,8 +11,8 @@ import path from 'node:path';
 import type { Result } from '../../shared/issue.ts';
 import type { Collection, Id } from '../../shared/model.ts';
 
-/** 'pending': edits the server held in memory and could not write when it stopped. 'lenient': a file read with something left out. 'fit': the table right after its map got another size. */
-export type BackupReason = 'overridden' | 'outside' | 'deleted' | 'broken' | 'corrupt' | 'pending' | 'lenient' | 'start' | 'replaced' | 'map' | 'meta' | 'fit' | 'cleared' | `v${number}`;
+/** 'pending': edits the server held in memory and could not write when it stopped; 'decided': such a copy once they are in the file after all, or the GM took them or turned them down. 'lenient': a file read with something left out. 'fit': the table right after its map got another size. */
+export type BackupReason = 'overridden' | 'outside' | 'deleted' | 'broken' | 'corrupt' | 'pending' | 'decided' | 'lenient' | 'start' | 'replaced' | 'map' | 'meta' | 'fit' | 'cleared' | `v${number}`;
 
 /** A collection of the table, or a folder of the campaign the server or a tool writes outside them. */
 export type BackupFolder = Collection | 'library' | 'library-drafts' | 'scenes';
@@ -29,7 +29,21 @@ export interface Backups {
   copies(collection: BackupFolder, id: Id, reason: BackupReason | ((reason: string | null) => boolean)): Promise<Array<{ at: number; reason: string | null; bytes: Buffer }>>;
   /** The newest copy that `parse` accepts among those a file may fall back to (`fallsBack`). */
   newestValid<T>(collection: Collection, id: Id, parse: (bytes: Uint8Array) => Result<T>): Promise<{ value: T; bytes: Buffer } | null>;
+  /** The ids that have a .pending copy. */
+  withPending(collection: Collection): Promise<Id[]>;
+  /**
+   * The newest .pending copy that `parse` accepts: its file name and moment (ms, whole seconds). null: none, or the entity
+   * was removed since (a .deleted copy after it).
+   */
+  newestPending<T>(collection: Collection, id: Id, parse: (bytes: Uint8Array) => Result<T>): Promise<Pending<T> | null>;
+  /**
+   * The .pending copy `name` is offered no more, with `older` neither are the ones made before it: renamed to .decided,
+   * their bytes stay as they are. Throws what the disk throws.
+   */
+  decided(collection: Collection, id: Id, name: string, older: boolean): void;
 }
+
+export interface Pending<T> { name: string; at: number; value: T }
 
 const TIMED_EVERY_MS = 600_000;
 const KEEP_TIMED = 12;
@@ -43,7 +57,7 @@ const KEEP_OF: Record<string, number> = { daily: KEEP_DAILY, map: 20 };
  * Reasons of a state somebody set aside: the file a restore replaced, an edit made outside that the server wrote over,
  * the broken bytes, edits never written. Such a copy goes back only by its name, never as «the newest».
  */
-const SET_ASIDE = new Set(['cleared', 'replaced', 'outside', 'corrupt', 'pending']);
+const SET_ASIDE = new Set(['cleared', 'replaced', 'outside', 'corrupt', 'pending', 'decided']);
 
 /** Whether a copy of this reason (null: timed) may stand in as the newest copy: timed, daily, start, lenient, vN. */
 export const fallsBack = (reason: string | null): boolean => reason === null || !SET_ASIDE.has(reason);
@@ -256,6 +270,44 @@ export function openBackups(dir: string, clock: () => number): Backups {
         }
       }
       return null;
+    },
+
+    async withPending(collection) {
+      const ids = await readdir(path.join(dir, collection)).catch((e: unknown) => {
+        if (codeOf(e) === 'ENOENT') return [];
+        throw e;
+      });
+      const out: Id[] = [];
+      for (const id of ids) {
+        // a stray file among the folders holds no copies
+        const copies = await copiesIn(path.join(dir, collection, id)).catch(() => []);
+        if (copies.some((c) => c.reason === 'pending')) out.push(id);
+      }
+      return out;
+    },
+
+    async newestPending(collection, id, parse) {
+      const folder = folderOf(collection, id);
+      const copies = asMade(await copiesIn(folder), clock());
+      for (let i = copies.length - 1; i >= 0 && copies[i].reason !== 'deleted'; i--) {
+        if (copies[i].reason !== 'pending') continue;
+        const bytes = await readFile(path.join(folder, copies[i].name)).catch(() => null);
+        const parsed = bytes && parse(bytes);
+        if (parsed?.ok) return { name: copies[i].name, at: timeOf(copies[i].stamp), value: parsed.value };
+      }
+      return null;
+    },
+
+    decided(collection, id, name, older) {
+      const folder = folderOf(collection, id);
+      const copies = asMade(copiesInSync(folder), clock());
+      const last = copies.findIndex((c) => c.name === name);
+      for (const copy of copies.slice(older ? 0 : Math.max(0, last), last + 1)) {
+        if (copy.reason !== 'pending') continue;
+        const to = path.join(folder, copy.name.replace(/\.pending\.json$/, '.decided.json'));
+        // the numbers of a second are shared by all reasons, so the name is free; a rename must never land on a copy
+        if (!fs.existsSync(to)) fs.renameSync(path.join(folder, copy.name), to);
+      }
     },
   };
 }

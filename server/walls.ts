@@ -2,7 +2,8 @@
 // in the open is an eye; a player sees what the eyes of his characters see, and his page is sent that area alone, never
 // the walls. An eye goes with its figurine once the move is over: a figurine dragged about in the hand shows nothing
 // new on its way. What a character saw is remembered by the character, and with the open doors of the scene it lives in
-// campaign/walls/<scene>.json: no edit of the map goes there, and none of it goes into map.json.
+// campaign/walls/<scene>.json: no edit of the map goes there, and none of it goes into map.json. The figurines it met are
+// remembered there too, each as it looked when it was last seen.
 //
 // A map may have floors above it (shared/map2d.ts), each with walls of its own; what stands on which its height says. An
 // eye sees its own floor alone, and a player hears of a floor once a character of his has been there or the GM showed it.
@@ -13,10 +14,11 @@ import { LIMITS } from '../shared/limits.ts';
 import { freeSpot } from '../shared/map-cells.ts';
 import { FLOOR_GAP, FLOOR_SLACK, floorAt, playersPlaces, STAIRS_REACH } from '../shared/map2d.ts';
 import type { FloorsView, FloorView, MapWall, StairEnd } from '../shared/map2d.ts';
+import { nameKey } from '../shared/ids.ts';
 import type { Character, Id, Token, Vec2, Vec3 } from '../shared/model.ts';
 import type { DoorView, FileProblem, KnownWalls, Notice, WallsView } from '../shared/protocol.ts';
-import { owns } from '../shared/view.ts';
-import type { Actor } from '../shared/view.ts';
+import { owns, tokenHidden } from '../shared/view.ts';
+import type { Actor, KnownFigure, TokenWorld } from '../shared/view.ts';
 import { beside, bitOf, blocking, clearWay, facing, freeStep, gapTo, holding, joined, knownPieces, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesPast } from '../shared/walls.ts';
 import type { Piece, SeenGrid, Seg } from '../shared/walls.ts';
 import type { StoreEnv } from './store/collection.ts';
@@ -94,6 +96,8 @@ interface WallsFile {
   floors?: Record<string, Record<Id, string>>;
   /** The floors the GM showed to everybody. */
   shown?: string[];
+  /** The figurines each character met, by its id and theirs, and when it last saw them, ms. */
+  met?: Record<Id, Record<Id, KnownFigure & { at: number }>>;
 }
 
 /** What of a floor of the map a viewer ever saw: a bit for each cell of the grid. Another array whenever it may be otherwise. */
@@ -128,6 +132,13 @@ export interface Walls {
    * dark everything is seen but what stands on a floor the viewer has not heard of.
    */
   unseen(a: Actor, p: Vec3): boolean;
+  /**
+   * After every change was sent: each character remembers how the figurines it sees look now, and forgets those off the
+   * table. `only`: one figurine moved in a hand.
+   */
+  meet(only?: Id): void;
+  /** How the viewer's characters last saw a figurine; null for one they never saw, and on a map open to the sight. */
+  lastSeen(a: Actor, token: Id): KnownFigure | null;
   /** `as`: the GM looks with the characters of one player, by his `nameKey`; the doors stay the GM's. */
   view(a: Actor, as?: string): WallsView | null;
   /** The part of a floor the viewer knows, now and before; null: all of it. `floor`: its place, 0 the map itself. */
@@ -165,9 +176,9 @@ export interface Walls {
   climb(a: Actor, id: string, from: Vec3, cells: number, taken: ReadonlyArray<{ p: Vec3; cells: number }>): Vec3 | 'none' | 'far';
   /** False when it stood so already. */
   setDoor(id: string, open: boolean): boolean;
-  /** What the characters saw before is forgotten. */
+  /** What the characters saw before is forgotten, and whom they met. */
   forget(): void;
-  /** The open doors and what each character saw, for the start of a session. */
+  /** The open doors, what each character saw and whom it met, for the start of a session. */
   keep(): WallsKept;
   /** Puts them back; on a map of another size nothing seen is left. */
   restore(k: WallsKept): void;
@@ -178,7 +189,7 @@ export interface Walls {
 }
 
 /** `on`: the floor it stands on; `front`: the walls it has before it. */
-interface Eye { char: Id; owner: string; on: Storey; at: Vec2; ver: number; area: Vec2[]; front: Seg[] }
+interface Eye { char: Id; owner: string; on: Storey; at: Vec2; ver: number; area: Vec2[]; front: Seg[]; asked: Map<string, boolean> }
 
 /** A floor with its walls as they stand now. */
 interface Storey {
@@ -199,16 +210,25 @@ const storeyOf = (id: string | null, y: number, walls: readonly MapWall[]): Stor
 const GROUND = '';
 
 /** `fog`: the fog drawn by hand the view was made under; `bits`: by the floor's place. */
-interface Viewer { eyes: Eye[]; view: WallsView | null; fog: number; bits: Uint8Array[]; asked: Map<string, boolean>; knows: Set<Storey> }
+interface Viewer { eyes: Eye[]; view: WallsView | null; fog: number; bits: Uint8Array[]; knows: Set<Storey> }
 
 /** Of a floor the viewer has not heard of. */
 const NOTHING: KnownMap = { grid: { cols: 1, rows: 1 }, w: 1, h: 1, bits: new Uint8Array(1) };
+
+/** `text`: the name, the look and the portrait, as JSON: compared at every change, read when it is told. */
+interface Met { at: number; text: string }
+
+const isFigure = (v: unknown): v is KnownFigure & { at: number } => {
+  const f = v as Partial<KnownFigure & { at: number }> | null;
+  return typeof f === 'object' && f !== null && typeof f.at === 'number' && typeof f.name === 'string' && typeof f.look === 'object' && f.look !== null
+    && (f.portrait === null || typeof f.portrait === 'string');
+};
 
 const encode = (bits: Uint8Array): string => Buffer.from(bits.buffer, bits.byteOffset, bits.byteLength).toString('base64');
 
 export function readWalls(raw: Record<string, unknown>, scene: string): Result<WallsFile> {
   const bad = (at: string, msg: string): Result<WallsFile> => ({ ok: false, issues: [{ path: at, code: 'type', msg, level: 'error' }] });
-  const { w, h, cols, rows, open, seen, floors, shown } = raw;
+  const { w, h, cols, rows, open, seen, floors, shown, met } = raw;
   const texts = (v: unknown): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string');
   const size = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= LIMITS.world;
   if (!size(w) || !size(h) || !size(cols) || !size(rows) || cols * rows > 100_000) return bad('', 'ожидались размеры карты w, h, cols и rows');
@@ -216,15 +236,18 @@ export function readWalls(raw: Record<string, unknown>, scene: string): Result<W
   if (!texts(seen)) return bad('/seen', 'seen — что видел каждый персонаж');
   if (floors !== undefined && (typeof floors !== 'object' || floors === null || Array.isArray(floors) || !Object.values(floors).every(texts))) return bad('/floors', 'floors — что видел каждый персонаж на каждом этаже');
   if (shown !== undefined && (!Array.isArray(shown) || shown.some((x) => typeof x !== 'string'))) return bad('/shown', 'shown — этажи, показанные всем');
+  const whole = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (met !== undefined && (!whole(met) || !Object.values(met).every((m) => whole(m) && Object.values(m).every(isFigure)))) return bad('/met', 'met — кого встречал каждый персонаж');
   return { ok: true, value: {
     scene, w, h, cols, rows, open: open as string[], seen, ...(floors ? { floors: floors as Record<string, Record<Id, string>> } : {}), ...(shown ? { shown: shown as string[] } : {}),
+    ...(met ? { met: met as WallsFile['met'] } : {}),
   }, warnings: [] };
 }
 
 export async function openWalls(o: {
   scene: string;
   env: StoreEnv;
-  world: { tokens(): Iterable<Token>; char(id: Id): Character | undefined };
+  world: TokenWorld & { tokens(): Iterable<Token>; char(id: Id): Character | undefined };
   /** The fog drawn by hand: a door under it is no door for a player. `rev`: another number when it changed. */
   fog: { rev(): number; closed(x: number, z: number): boolean };
   onNotice(n: Notice): void;
@@ -256,6 +279,14 @@ export async function openWalls(o: {
     }
   };
   remember(kept);
+  /** By the character, then by the figurine. */
+  const met = new Map<Id, Map<Id, Met>>();
+  const recall = (k: Pick<WallsFile, 'met'>): void => {
+    for (const [id, list] of Object.entries(k.met ?? {})) {
+      met.set(id, new Map(Object.entries(list).map(([token, { at: when, name, look: looks, portrait }]) => [token, { at: when, text: JSON.stringify({ name, look: looks, portrait }) }])));
+    }
+  };
+  recall(kept);
 
   /** The map itself, and the floors above it. */
   let storeys: Storey[] = [storeyOf(null, 0, [])];
@@ -284,6 +315,8 @@ export async function openWalls(o: {
     seen: printed(GROUND),
     ...([...seen].some(([floor, on]) => floor !== GROUND && on.size > 0) ? { floors: Object.fromEntries([...seen].filter(([floor, on]) => floor !== GROUND && on.size > 0).sort(byName).map(([floor]) => [floor, printed(floor)])) } : {}),
     ...(shown.size > 0 ? { shown: [...shown].sort() } : {}),
+    ...([...met.values()].some((list) => list.size > 0) ? { met: Object.fromEntries([...met].filter(([, list]) => list.size > 0).sort(byName).map(([id, list]) =>
+      [id, Object.fromEntries([...list].sort(byName).map(([token, m]) => [token, { at: m.at, ...JSON.parse(m.text) as KnownFigure }]))])) } : {}),
   });
   const byName = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]): number => (a < b ? -1 : 1);
   const printed = (floor: string): Record<Id, string> => Object.fromEntries([...seen.get(floor) ?? []].sort(byName).map(([id, bits]) => [id, encode(bits)]));
@@ -335,7 +368,7 @@ export async function openWalls(o: {
         // the GM looks with every player at once
         return c !== undefined && (a.role === 'gm' || owns(a, c));
       });
-      viewers.set(key, (v = { eyes: mine, view: null, fog: 0, bits: [], asked: new Map(), knows: new Set(storeys.filter((s) => beenOn(a, s))) }));
+      viewers.set(key, (v = { eyes: mine, view: null, fog: 0, bits: [], knows: new Set(storeys.filter((s) => beenOn(a, s))) }));
     }
     return v;
   };
@@ -365,6 +398,20 @@ export async function openWalls(o: {
       on.near.set(key, (list = beside(on.segs, x, z)));
     }
     return list;
+  };
+
+  /** Whether an eye sees a figurine or a thing at `p` of the floor. */
+  const sees = (e: Eye, on: Storey, p: Vec3): boolean => {
+    if (e.on !== on) return false;
+    const key = `${p[0]},${p[2]}`;
+    let seen = e.asked.get(key);
+    if (seen === undefined) {
+      // a drag asks of every frame's point
+      if (e.asked.size >= 2_000) e.asked.clear();
+      seen = seesPast(e.front, near(on, key, p[0], p[2]), e.at, p[0], p[2], range());
+      e.asked.set(key, seen);
+    }
+    return seen;
   };
 
   /** What the viewer ever saw, as of now. */
@@ -489,7 +536,7 @@ export async function openWalls(o: {
         }
         const area = areaOf(on, spot);
         if (mark(t.char, on, area)) news = true;
-        eyes.set(t.id, { char: t.char, owner: c.owner, on, at: spot, ver, area, front: sighted ? facing(on.segs, spot[0], spot[1]) : [] });
+        eyes.set(t.id, { char: t.char, owner: c.owner, on, at: spot, ver, area, front: sighted ? facing(on.segs, spot[0], spot[1]) : [], asked: new Map() });
       }
       for (const id of gone) {
         eyes.delete(id);
@@ -508,16 +555,49 @@ export async function openWalls(o: {
       const on = at(p[1]);
       if (!v.knows.has(on)) return true;
       if (!sighted) return false;
-      const key = `${on.id ?? ''} ${p[0]},${p[2]}`;
-      let hidden = v.asked.get(key);
-      if (hidden === undefined) {
-        // a drag asks of every frame's point
-        if (v.asked.size >= 2_000) v.asked.clear();
-        const body = near(on, key, p[0], p[2]);
-        hidden = !v.eyes.some((e) => e.on === on && seesPast(e.front, body, e.at, p[0], p[2], range()));
-        v.asked.set(key, hidden);
+      return !v.eyes.some((e) => sees(e, on, p));
+    },
+    meet(only) {
+      if (!(sighted || tall()) || held !== null) return;
+      const now = o.env.clock();
+      let news = false;
+      for (const t of o.world.tokens()) {
+        if (t.hidden || (only !== undefined && t.id !== only)) continue;
+        const c = o.world.char(t.char);
+        if (c === undefined) continue;
+        const on = at(t.p[1]);
+        let text = '';
+        for (const e of eyes.values()) {
+          // where nothing stops the sight a floor is seen whole by whoever knows it
+          if (e.char === t.char || (sighted && !sees(e, on, t.p))) continue;
+          const owner = o.world.char(e.char)?.owner;
+          if (!owner) continue;
+          const player: Actor = { role: 'player', name: owner, key: nameKey(owner) };
+          // the fog drawn by hand, the carrier of the figurine: what its player's page gets decides
+          if (api.unseen(player, t.p) || tokenHidden(o.world, player, t)) continue;
+          text ||= JSON.stringify({ name: t.label ?? c.name, look: c.look, portrait: c.portrait } satisfies KnownFigure);
+          let list = met.get(e.char);
+          if (list === undefined) met.set(e.char, (list = new Map()));
+          if (list.get(t.id)?.text !== text) news = true;
+          list.set(t.id, { at: now, text });
+        }
       }
-      return hidden;
+      if (only === undefined) {
+        for (const [id, list] of met) {
+          if (o.world.char(id) === undefined) news = met.delete(id) || news;
+          else for (const token of [...list.keys()]) if (o.world.token(token) === undefined) news = list.delete(token) || news;
+        }
+      }
+      if (news) save();
+    },
+    lastSeen(a, token) {
+      if (a.role !== 'player' || !(sighted || tall())) return null;
+      let best: Met | undefined;
+      for (const [id, list] of met) {
+        const m = list.get(token);
+        if (m !== undefined && remembers(a, id) && (best === undefined || m.at > best.at)) best = m;
+      }
+      return best === undefined ? null : JSON.parse(best.text) as KnownFigure;
     },
     view(a, as) {
       if (!sighted) return null;
@@ -649,6 +729,7 @@ export async function openWalls(o: {
     },
     forget() {
       seen.clear();
+      met.clear();
       for (const e of eyes.values()) mark(e.char, e.on, e.area);
       viewers.clear();
       save();
@@ -661,6 +742,8 @@ export async function openWalls(o: {
       for (const id of k.shown ?? []) shown.add(id);
       seen.clear();
       if (k.w === size.w && k.h === size.h && k.cols === grid.cols && k.rows === grid.rows) remember(k);
+      met.clear();
+      recall(k);
       eyes.clear();
       viewers.clear();
       look();

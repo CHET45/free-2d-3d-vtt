@@ -301,7 +301,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   // players mark always: the GM's switch «метки игроков» is gone (spec «Инструменты»)
   camBody.append(lookBtn, lockLabel, markLookLabel);
 
-  const marks = createMarks(ctx);
+  const marks = createMarks(ctx, clock);
   const marker = markOnClick(ctx, (p) => socket.emit('mark', { p: p.toArray(), look: markLook.checked }), () => link.live());
   // The tool lives in «Инструменты» of the bottom panel; Escape and another tool end it too, without a click on its row
   marker.onChange(() => table.hudButtons.refresh());

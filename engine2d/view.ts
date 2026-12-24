@@ -39,6 +39,44 @@ export function toMap(v: View, s: Size, px: number, py: number): [number, number
   return [(px - s.w / 2) / v.scale + v.x, (py - s.h / 2) / v.scale + v.z];
 }
 
+/** With less room than this beside the docked panel (a phone, where the sheet takes the screen) «Вся карта» goes under it, CSS pixels. */
+export const MIN_BESIDE = 240;
+
+/** What «Вся карта» leaves free of the screen now. */
+export interface FitRoom {
+  /** The free part the whole map was last fitted to. */
+  fit(): Inset;
+  /** What the limits of the zoom go by: beside a panel that is open one may zoom out until the whole map stands beside it. */
+  limits(): Inset;
+  /** «Вся карта» is pressed: from here on the map keeps clear of the panel as it is now. */
+  ask(): void;
+  /** The screen changed its size: a panel that has closed or narrowed since is no longer kept clear of. */
+  resized(): void;
+}
+
+/**
+ * The docked panel (the sheet, the GM's console) lies over the map: it opens, widens and closes, and the map neither moves
+ * nor changes its size. Only a press of «Вся карта» takes the panel into account. `width`: the screen's.
+ */
+export function createFitRoom(o: { top: number; bottom: number; dock(): number; width(): number }): FitRoom {
+  const { top, bottom } = o;
+  let aside = 0;
+  const beside = (): number => {
+    const px = o.dock();
+    return o.width() - px >= MIN_BESIDE ? px : 0;
+  };
+  return {
+    fit: () => ({ top, bottom, right: aside }),
+    limits: () => ({ top, bottom, right: Math.max(aside, beside()) }),
+    ask() {
+      aside = beside();
+    },
+    resized() {
+      aside = Math.min(aside, beside());
+    },
+  };
+}
+
 /** The scale that shows the whole map with FIT_PAD around it, in the part of the screen the panels leave free. */
 export function fitScale(map: Size, s: Size, inset: Inset = {}): number {
   const { left = 0, right = 0, top = 0, bottom = 0 } = inset;
@@ -71,7 +109,7 @@ export function clampView(v: View, s: Size, map: Size, inset: Inset = {}): View 
 }
 
 /**
- * The view after the screen or its panels changed (a resize, a turned phone, the GM's console opened): fitted again
+ * The view after the screen changed its size (a resize, a turned phone; a panel over the map is no such change): fitted again
  * while it is still «the whole map» — nothing moved it since the last fit — and no glide runs, else the same view held
  * within the limits. A view a hand, a look at a place or the GM's «Смотрите сюда» set is no longer whole.
  */

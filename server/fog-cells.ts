@@ -5,6 +5,10 @@
 // (explored space carried over exactly, by the cells' centres in the old table), explored space read back by keys after
 // a restart. Pure apart from the time it takes: no Node, no files.
 //
+// In the dark (shared/dark.ts) an eye brings its range, and the cells the lamps light are seen from any distance. What
+// each lamp lights is counted once, as an eye at its flame would see it, and kept until the lamp moves, or a box moves
+// within its reach, or a new table comes.
+//
 // Remap rules:
 // - a table built while an old one is held: every explored id → its centre and normal in the old table → `cellOf` in
 //   the new one; exact. A centre no cell of the new table holds (now inside a door's box) is dropped.
@@ -12,6 +16,8 @@
 //   a key whose voxel and facing has exactly one cell in the new table takes that cell, and keys whose voxel and facing
 //   has several cells (or none) are dropped.
 
+import { within } from '../shared/dark.ts';
+import type { Lamp } from '../shared/dark.ts';
 import type { Vec3 } from '../shared/model.ts';
 import type { SightBox } from '../shared/sight/boxes.ts';
 import { cellsAt, findKey } from '../shared/sight/cells.ts';
@@ -21,6 +27,9 @@ import type { Sight } from '../shared/sight/sight.ts';
 import { packKeys } from './fog-keys.ts';
 
 export interface PartBox { min: readonly number[]; max: readonly number[] }
+
+/** Where a character looks from; the fourth number: how far it sees in the dark, metres. Without one it is not dark. */
+export type Gaze = [x: number, y: number, z: number, range?: number];
 
 export type ToCells =
   /**
@@ -33,8 +42,10 @@ export type ToCells =
   }
   /** The occluders now (doors closed, props where they stand): the table stays. */
   | { t: 'occluders'; boxes: SightBox[] }
+  /** The lamps that burn now, for the eyes with a range. */
+  | { t: 'lamps'; list: Array<Lamp<Vec3>> }
   /** The cells `eyes` see now; `passed`: eyes on the way here, which add to explored space only. */
-  | { t: 'see'; char: string; seq: number; eyes: Vec3[]; passed: Vec3[] }
+  | { t: 'see'; char: string; seq: number; eyes: Gaze[]; passed: Gaze[] }
   /** Forgets the explored space of these characters; null: of everyone. */
   | { t: 'reset'; chars: string[] | null }
   /**
@@ -175,6 +186,38 @@ export function createCellEngine(clock: () => number = () => performance.now()):
   /** false after a drop: the table stays for the remap of the next build, but nothing is seen. */
   let active = false;
   const explored = new Map<string, Uint8Array>();
+  let boxes: SightBox[] = [];
+  let lamps: Array<Lamp<Vec3>> = [];
+  /** The cells each lamp lights, by the lamp as it burns. */
+  let reached = new Map<string, { lamp: Lamp<Vec3>; ids: Uint32Array }>();
+  /** All of them together, a byte a cell; null: to be put together again. */
+  let lit: Uint8Array | null = null;
+
+  /** The marks of the cells the lamps light now. */
+  function litCells(s: Sight): Uint8Array {
+    if (lit !== null) return lit;
+    const kept = new Map<string, { lamp: Lamp<Vec3>; ids: Uint32Array }>();
+    lit = new Uint8Array(s.cells.count);
+    for (const lamp of lamps) {
+      const key = JSON.stringify([lamp.at, lamp.r, lamp.of]);
+      const known = kept.get(key) ?? reached.get(key) ?? { lamp, ids: s.visibleCells(lamp.at, { range: lamp.r, ignore: lamp.of }) };
+      kept.set(key, known);
+      for (const i of known.ids) lit[i] = 1;
+    }
+    reached = kept;
+    return lit;
+  }
+  /** The lamps a changed box may shade, or shade no more, are counted anew. */
+  function setOccluders(next: SightBox[]): void {
+    const was = new Set(boxes.map((b) => JSON.stringify(b))), is = new Set(next.map((b) => JSON.stringify(b)));
+    const changed = [...boxes.filter((b) => !is.has(JSON.stringify(b))), ...next.filter((b) => !was.has(JSON.stringify(b)))];
+    boxes = next;
+    for (const [key, { lamp }] of reached) {
+      if (changed.some((b) => within(b.center, lamp.at, lamp.r + Math.hypot(...b.half)))) reached.delete(key);
+    }
+    if (changed.length > 0) lit = null;
+    sight?.setOccluders(next);
+  }
 
   const exploredOf = (char: string): Uint8Array => {
     let bits = explored.get(char);
@@ -206,6 +249,9 @@ export function createCellEngine(clock: () => number = () => performance.now()):
       dropped += r.dropped;
     }
     sight = next;
+    boxes = m.occluders;
+    reached = new Map();
+    lit = null;
     cellsId = m.cellsId;
     active = true;
     const { count, surface } = next.cells;
@@ -229,10 +275,12 @@ export function createCellEngine(clock: () => number = () => performance.now()):
         added.push(i);
       }
     };
+    const s = sight;
+    const from = ([x, y, z, range]: Gaze) => s.visibleCells([x, y, z], range === undefined ? undefined : { range, lit: litCells(s) });
     let visible: Uint32Array = new Uint32Array(0);
-    for (const eye of m.eyes) visible = union(visible, sight.visibleCells(eye));
+    for (const eye of m.eyes) visible = union(visible, from(eye));
     mark(visible);
-    for (const eye of m.passed) mark(sight.visibleCells(eye));
+    for (const eye of m.passed) mark(from(eye));
     added.sort((a, b) => a - b);
     return { t: 'seen', char: m.char, seq: m.seq, cellsId, visible, added: Uint32Array.from(added), ms: clock() - start };
   }
@@ -244,7 +292,11 @@ export function createCellEngine(clock: () => number = () => performance.now()):
           case 'build': return [build(m)];
           case 'see': return [see(m)];
           case 'occluders':
-            sight?.setOccluders(m.boxes);
+            setOccluders(m.boxes);
+            return [];
+          case 'lamps':
+            lamps = m.list;
+            lit = null;
             return [];
           case 'reset':
             if (m.chars === null) explored.clear();

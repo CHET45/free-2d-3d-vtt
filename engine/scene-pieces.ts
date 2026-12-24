@@ -73,6 +73,8 @@ export interface ScenePieces {
   surfaceAt(point: THREE.Vector3): string | null;
   /** The key of the piece of kind 'thing' that owns this face of a static mesh; null for anything else. A search over the parts of that mesh by vertex range. */
   pieceAt(mesh: THREE.Object3D, faceIndex: number): string | null;
+  /** The key and kind of the piece a face belongs to, merged (a frame counts as its side) or lifted out; null for unnamed geometry. */
+  ownerAt(mesh: THREE.Object3D, faceIndex: number): { key: string; kind: ScenePiece['kind'] } | null;
   /** Whether a record with this body belongs to the piece the key names in this build: true for a body without `frame`, else the frames agree within 5 cm and 0.01 rad. false for an unknown key. */
   fits(key: string, body: ObjectBody): boolean;
   /** The piece on its own, as built; the same groups on every call until settle(). A side comes as two groups, the second inside its `upper` (4.2). */
@@ -516,7 +518,8 @@ export function createScenePieces(built: BuiltScene, opts: ScenePiecesOptions = 
     }
   };
 
-  const pieceAt = (mesh: THREE.Object3D, faceIndex: number): string | null => {
+  /** The tag of the kit call a face of a merged mesh came from. */
+  const tagAt = (mesh: THREE.Object3D, faceIndex: number): string | null => {
     const list = byMesh.get(mesh);
     if (!list) return null;
     let lo = 0;
@@ -526,11 +529,24 @@ export function createScenePieces(built: BuiltScene, opts: ScenePiecesOptions = 
       const p = list[mid];
       if (faceIndex < p.faceStart) hi = mid - 1;
       else if (faceIndex >= p.faceStart + p.faceCount) lo = mid + 1;
-      else {
-        return p.tag !== null && entries.get(p.tag)?.piece.kind === 'thing' ? p.tag : null;
-      }
+      else return p.tag;
     }
     return null;
+  };
+  const pieceAt = (mesh: THREE.Object3D, faceIndex: number): string | null => {
+    const tag = tagAt(mesh, faceIndex);
+    return tag !== null && entries.get(tag)?.piece.kind === 'thing' ? tag : null;
+  };
+  const ownerAt = (mesh: THREE.Object3D, faceIndex: number): { key: string; kind: ScenePiece['kind'] } | null => {
+    let key = byMesh.has(mesh) ? tagAt(mesh, faceIndex) : null;
+    if (key === null && !byMesh.has(mesh)) {
+      for (let o: THREE.Object3D | null = mesh; o && key === null; o = o.parent) {
+        const named = /^(?:piece|surface)-(.+)$/.exec(o.name)?.[1] ?? null;
+        key = named === null || entries.has(named) ? named : named.replace(/-upper$/, '');
+      }
+    }
+    const e = key === null ? undefined : entries.get(key) ?? entries.get(key.replace(/#f\d+$/, ''));
+    return e ? { key: e.piece.key, kind: e.piece.kind } : null;
   };
 
   return {
@@ -539,6 +555,7 @@ export function createScenePieces(built: BuiltScene, opts: ScenePiecesOptions = 
     rooms: () => built.rooms,
     surfaceAt,
     pieceAt,
+    ownerAt,
     fits(key, body) {
       const e = find(key);
       if (!e) return false;

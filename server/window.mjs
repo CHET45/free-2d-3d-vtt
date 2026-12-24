@@ -3,6 +3,7 @@
 // сервера» of the GM's page shows the same lines (server/log.mjs).
 
 let hear = null;
+let keep = null;
 
 /**
  * The language of everything written from here on. The dictionary is TypeScript: ask for English only once the version of
@@ -26,5 +27,18 @@ export function words(text) {
   }).join('\n');
 }
 
-export const say = (text) => console.log(words(text));
-export const complain = (text) => console.error(words(text));
+/** Where every line goes besides the window (server/log-file.mjs): nowhere until tools/run.mjs says so. */
+export const record = (to) => void (keep = to);
+/** A line that is in its language already, for the record alone. */
+export const note = (text) => keep?.(text);
+
+export const say = (text) => {
+  const line = words(text);
+  note(line);
+  console.log(line);
+};
+export const complain = (text) => {
+  const line = words(text);
+  note(line);
+  console.error(line);
+};

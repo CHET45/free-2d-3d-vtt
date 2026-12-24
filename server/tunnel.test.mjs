@@ -1,6 +1,6 @@
 // The Node version is checked before anything is built, and a Cloudflare tunnel that falls is started again.
 
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { nodeVersionProblem } from '../tools/node-version.mjs';
@@ -55,6 +55,52 @@ test('a tunnel that falls is started again and its new link handed on', async ()
     tunnel.stop();
   }
   assert.equal(cf.kids[1].killed, true, 'stop ends the running cloudflared');
+});
+
+test('a tunnel with no address for half a minute is told once, with the link of the home network', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => mock.timers.reset());
+  const cf = fakeCloudflared();
+  const lines = [];
+  const late = () => lines.filter((l) => /Ссылки через интернет нет/.test(l)).length;
+  const tunnel = startTunnel(3000, () => {}, {
+    exe: 'cloudflared', run: cf.run, dnsReady: async () => true, log: (l) => lines.push(l), home: 'http://192.168.1.5:3000',
+  });
+  t.after(() => tunnel.stop());
+  mock.timers.tick(20_000);
+  // cloudflared that falls and starts again does not begin the half minute anew
+  cf.kids[0].emit('close', 1);
+  mock.timers.tick(5_000);
+  assert.equal(cf.kids.length, 2);
+  assert.equal(late(), 0);
+  mock.timers.tick(5_000);
+  assert.equal(late(), 1);
+  assert.match(lines.join('\n'), /за 30 с.*\n.*http:\/\/192\.168\.1\.5:3000\n.*README/);
+  mock.timers.tick(120_000);
+  assert.equal(late(), 1, 'once');
+
+  // a link came and was lost: the wait begins anew
+  cf.kids.at(-1).stderr.emit('data', 'https://first-link.trycloudflare.com');
+  await new Promise((r) => setImmediate(r));
+  cf.kids.at(-1).emit('close', 1);
+  mock.timers.tick(5_000);
+  mock.timers.tick(30_000);
+  assert.equal(late(), 2);
+});
+
+test('a link that came in time, or waits for the DNS, says nothing of the kind', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => mock.timers.reset());
+  for (const dnsReady of [async () => true, () => new Promise(() => {})]) {
+    const cf = fakeCloudflared();
+    const lines = [];
+    const tunnel = startTunnel(3000, () => {}, { exe: 'cloudflared', run: cf.run, dnsReady, log: (l) => lines.push(l), home: null });
+    cf.kids[0].stderr.emit('data', 'https://first-link.trycloudflare.com');
+    await new Promise((r) => setImmediate(r));
+    mock.timers.tick(60_000);
+    assert.doesNotMatch(lines.join('\n'), /Ссылки через интернет нет/);
+    tunnel.stop();
+  }
 });
 
 test('a tunnel stopped on purpose is not started again', async () => {

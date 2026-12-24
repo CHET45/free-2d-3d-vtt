@@ -21,6 +21,9 @@
 .turn-p .avatar > b { font-size: inherit; }
 .turn-p.mine .avatar { border-color: var(--ce); }
 .turn-p.unseen .avatar { opacity: 0.5; }
+/* met and out of sight: the face in grey, the ring in its colours, so that whose turn it is still shows */
+.turn-p.lost .avatar { border-style: dashed; border-color: rgba(255, 255, 255, 0.35); }
+.turn-p.lost .avatar > :is(img, b) { filter: grayscale(1) brightness(0.9); opacity: 0.75; }
 .turn-p.at { opacity: 1; }
 .turn-p.at .avatar { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc); }
 .turn-p:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }

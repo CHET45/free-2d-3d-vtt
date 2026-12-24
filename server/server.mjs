@@ -17,9 +17,10 @@ import http from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { places, ROOT, sceneFolders } from '../tools/paths.mjs';
+import { launcher, places, ROOT, sceneFolders } from '../tools/paths.mjs';
 import { SQUEEZED } from '../tools/squeeze.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
+import { conceal } from './log-file.mjs';
 import { openLog } from './log.mjs';
 import { nodeVersionProblem } from '../tools/node-version.mjs';
 import { complain, say } from './window.mjs';
@@ -32,6 +33,8 @@ export const SWITCH_EXIT = 75;
 const NOTICE_MS = 120_000;
 /** How long a switch waits for tools/run.mjs to build the other scene before it is refused. */
 const PREPARE_MS = 5 * 60_000;
+/** How long the pass of a GM page opened by itself is good for: a browser that has to start first takes a while. */
+const PASS_MS = 3 * 60_000;
 /** How long after tools/run.mjs asked for a stop the console's own Ctrl+C may still reach this process. */
 const SAME_STOP_MS = 5_000;
 
@@ -106,7 +109,13 @@ export function publicOrigin(raw) {
 }
 
 /** This computer only: 127.0.0.0/8, ::1 or localhost. */
-const loopback = (host) => /^(?:localhost|::1|\[::1\]|127(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})$/i.test(host);
+export const loopback = (host) => /^(?:localhost|::1|\[::1\]|127(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})$/i.test(host);
+
+/** A server told no address of its own listens on every one of this computer. */
+export const everywhere = (host) => !host || host === '0.0.0.0' || host === '::';
+
+/** The address of the table on this computer: `localhost`, unless it listens on one address of the network alone. */
+export const localSite = (port, host = null) => (everywhere(host) || ['127.0.0.1', 'localhost', '::1'].includes(host) ? `http://localhost:${port}` : `http://${host.includes(':') ? `[${host}]` : host}:${port}`);
 
 /** Adapters of virtual machines, containers and VPNs: an address nobody else in the house reaches. */
 const VIRTUAL = /vethernet|wsl|docker|virtualbox|vmware|hyper-v|^(veth|br-|virbr|vmnet|utun|tun|tap|wg\d)|tailscale|zerotier|radmin|hamachi|wireguard|openvpn|nordlynx|proton/i;
@@ -131,7 +140,7 @@ export function lanSites(port, adapters = networkInterfaces()) {
 export function devAddressProblem({ dev, host = null, publicUrl = null }) {
   if (!dev) return null;
   const why = 'Режим разработки открыт только на этом компьютере: в нём сервер отдаёт исходники, а в них секреты сцены и слой ведущего.';
-  const instead = 'Для игры по сети или за прокси запускайте без --dev (start.cmd или node tools/run.mjs сцена --host … --public-url …).';
+  const instead = `Для игры по сети или за прокси запускайте без --dev (${launcher('start')} или node tools/run.mjs сцена --host … --public-url …).`;
   if (publicUrl) return `${why} --public-url с --dev не работает. ${instead}`;
   if (host && !loopback(host)) return `${why} --host может быть только 127.0.0.1, ::1 или localhost (получено: ${host}). ${instead}`;
   return null;
@@ -307,6 +316,8 @@ async function waitForDns(host, timeoutMs = 60000) {
 
 /** The wait before a fallen tunnel starts again, and the longest: it doubles on every fall, a link that came up resets it. */
 const TUNNEL_RETRY_MS = [5_000, 60_000];
+/** How long the game master waits for a link through the internet before the window says that there is none. */
+const TUNNEL_LATE_MS = 30_000;
 /** How to get cloudflared, per platform, as README says. */
 const CLOUDFLARED_HOW = {
   win32: 'winget install --id Cloudflare.cloudflared',
@@ -317,10 +328,11 @@ const CLOUDFLARED_HOW = {
 /**
  * Runs a Cloudflare quick tunnel to the port and hands every link it shows to `onLink` (null while there is none). When
  * cloudflared falls it is started again, with a new link: a quick tunnel never gets its old address back.
- * The options are for tests: the program, how it is started, the DNS wait, the log and the waits before a restart.
+ * With no address after TUNNEL_LATE_MS the window says so once and names `home`, the link of the home network.
+ * The other options are for tests: the program, how it is started, the DNS wait, the log and the waits.
  * @returns {{ stop(): void } | null} null without cloudflared
  */
-export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = say, retryMs = TUNNEL_RETRY_MS, platform = process.platform } = {}) {
+export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = say, retryMs = TUNNEL_RETRY_MS, lateMs = TUNNEL_LATE_MS, home = lanSites(port)[0] ?? null, platform = process.platform } = {}) {
   if (!exe) {
     log(`  Через интернет: cloudflared не найден, установите: ${CLOUDFLARED_HOW[platform] ?? CLOUDFLARED_HOW.linux}`);
     return null;
@@ -332,7 +344,20 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
   let pending = null;
   let stopped = false;
   let timer = null;
+  /** Runs from the first try of a tunnel without a link until a link comes, however often cloudflared falls meanwhile. */
+  let late = null;
+  const tellLate = () => {
+    // an address that waits for the DNS is shown in a minute at the latest
+    if (pending) {
+      late = null;
+      return;
+    }
+    log(`\n  Ссылки через интернет нет: за ${Math.round(lateMs / 1000)} с Cloudflare не дал адреса. Стол пробует дальше.`);
+    if (home) log(`  Дома игроки заходят по ссылке ${home}`);
+    log('  Что можно сделать: README.ru.md, раздел «Если что-то не так»\n');
+  };
   const up = () => {
+    late ??= setTimeout(tellLate, lateMs);
     log('  Через интернет: поднимаю туннель Cloudflare…');
     const kid = run(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true });
     child = kid;
@@ -345,6 +370,8 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
         if (stopped || child !== kid || pending !== m[0]) return;
         current = pending;
         wait = firstWait;
+        clearTimeout(late);
+        late = null;
         log(`\n  ▶ Ссылка для игроков: ${current}\n`);
         if (!ok) log('  (DNS ещё не подтвердил адрес — если ссылка не открывается, подождите минуту и обновите страницу)\n');
         onLink(current);
@@ -371,6 +398,7 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
   const stop = () => {
     stopped = true;
     clearTimeout(timer);
+    clearTimeout(late);
     child?.kill();
     process.off('exit', stop);
   };
@@ -389,7 +417,8 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
  *   `carry`: the session the scene before was recording (server/chronicle.ts ChronicleCarry): recording goes on here.
  *   `notice`: why tools/run.mjs brought the table back to this scene; every GM page that connects in the first
  *   NOTICE_MS is told.
- * @returns {Promise<{ port: number, close(): Promise<void> }>}
+ * @returns {Promise<{ port: number, once(): string, close(): Promise<void> }>} `once`: an address that opens the GM's page a
+ *   single time, within PASS_MS, for a browser started by a command line (tools/open-page.mjs): it holds no key
  */
 export async function startServer({ scene, port = 3000, host = null, publicUrl = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, notice }) {
   // dev mode serves the GM layer's sources: never to the network (devAddressProblem)
@@ -435,6 +464,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { kind = null, folder = ownScenes } = findScene(scene, folders) ?? {};
   // a 2D scene is data for its pages: read when they ask, so it needs no build of its own
   const KEY = loadKey(keyFile);
+  conceal(KEY);
   let sceneChanged = () => {};
   let mapRead = () => {};
   const map2d = kind === '2d'
@@ -470,6 +500,14 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (typeof value !== 'string') return false;
     const b = Buffer.from(value);
     return b.length === keyBuf.length && timingSafeEqual(b, keyBuf);
+  };
+
+  /** The passes given by `once`, each with the end of its time; one that was used is gone. */
+  const passes = new Map();
+  const passTaken = (value) => {
+    const until = passes.get(value);
+    passes.delete(value);
+    return until !== undefined && Date.now() < until;
   };
 
   // ── HTTP ──────────────────────────────────────────────────────────────────
@@ -751,7 +789,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (path === '/gm' || path.startsWith('/gm/')) {
       // The key in the link becomes a cookie, then the address bar is cleaned
       const fromQuery = url.searchParams.get('key');
-      if (keyMatches(fromQuery)) {
+      if (keyMatches(fromQuery) || (req.method === 'GET' && passTaken(url.searchParams.get('once')))) {
         res.writeHead(302, {
           'Set-Cookie': gmCookie(KEY, overHttps(req)),
           Location: '/gm/',
@@ -860,7 +898,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   });
   // behind the GM's own domain the players' link is that site; a tunnel's link is not wanted then
   // a named address other than this computer's or every one: the pages are reached there, not on localhost
-  const everyAddress = !host || host === '0.0.0.0' || host === '::';
+  const everyAddress = everywhere(host);
   const lan = !dev && !site && everyAddress ? lanSites(port) : [];
   // without a tunnel (yet) the players' link is the one of the home network
   const [nearby = null, ...others] = lan;
@@ -896,15 +934,16 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   process.on('exit', () => table.closeSync());
 
   say(dev ? `\nСцена «${scene}» запущена в режиме разработки: страницы обновляются при сохранении файлов.` : `\nСцена «${scene}» запущена.`);
-  const local = everyAddress || ['127.0.0.1', 'localhost', '::1'].includes(host) ? `http://localhost:${port}` : `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
+  const local = localSite(port, host);
   const gmLink = `${site ?? local}/gm/?key=${KEY}`;
   say(`  Ведущий, никому не давать: ${gmLink}`);
   if (site) say(`  Игроки: ${site}`);
   else say(`  Игроки на этом компьютере: ${local}`);
   if (dev) {
-    say('  Для игры по сети запускайте start.cmd: в режиме разработки сцена открыта только на этом компьютере.');
+    say(`  Для игры по сети запускайте ${launcher('start')}: в режиме разработки сцена открыта только на этом компьютере.`);
   }
   for (const u of lan) say(`  Игроки в домашней сети: ${u}`);
+  if (lan.length) say('  Дома ссылка не открывается? Разрешите Node.js в брандмауэре этого компьютера для частных сетей.');
   for (const line of table.report()) say(`  ${line}`);
   say('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
   if (tunnel && !dev && !site) tunnelled = startTunnel(port, showLink) !== null;
@@ -931,6 +970,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
 
   return {
     port: server.address().port,
+    once() {
+      const pass = randomBytes(24).toString('base64url');
+      passes.set(pass, Date.now() + PASS_MS);
+      return `${local}/gm/?once=${pass}`;
+    },
     async close() {
       await table.close();
       await vite?.close();

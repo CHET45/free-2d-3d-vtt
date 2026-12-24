@@ -6,6 +6,7 @@
 import { html, nothing, render } from 'lit-html';
 import { classMap } from 'lit-html/directives/class-map.js';
 import type { TurnOut } from '../../shell/layout.ts';
+import { isPhone, onPhone } from '../../shell/phone.ts';
 import type { TurnSource } from '../../shell/shell.ts';
 import { roundLabel } from '../state/turn.ts';
 import type { Table } from '../table.ts';
@@ -23,15 +24,11 @@ export interface TurnBarOptions {
 }
 export interface TurnBarView extends View, TurnSource {}
 
-const PHONE = '(max-width: 760px)';
 /** A width that shrinks by less than this is reported as before: rounding between forms cannot flip the form every frame. */
 const HYSTERESIS = 2;
 
-const query = (q: string): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(q) : null);
-
 export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions = {}): TurnBarView {
   const { store } = table;
-  const phone = query(PHONE);
   const widthOf = o.width ?? ((el: Element) => el.getBoundingClientRect().width);
   let reported: { full: number; short: number; min: number } | null = null;
   /** The bar is drawn once the first snapshot came, and stays: a lost link greys it instead of hiding it. */
@@ -45,7 +42,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
       return nothing;
     }
     const round = store.turn()?.round ?? 1;
-    const label = roundLabel(round, phone?.matches === true);
+    const label = roundLabel(round, isPhone());
     const extra = o.extra?.() ?? nothing;
     return html`<div class=${classMap({ 'sh-glass': true, 'turn-bar': true, dim: !ready })} role="group" aria-label=${t('Раунд')}>
       <span class="sh-chip turn-round" title=${t('Раунд стола: длительные эффекты считаются по раундам')}>${label}</span>${extra}
@@ -81,7 +78,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     requestAnimationFrame(paint);
   }
   const off = store.on(['turn', 'phase', 'tokens', 'chars'], refresh);
-  phone?.addEventListener('change', refresh);
+  const offPhone = onPhone(refresh);
   paint();
 
   return {
@@ -98,7 +95,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     dispose() {
       dead = true;
       off();
-      phone?.removeEventListener('change', refresh);
+      offPhone();
       render(nothing, host);
     },
   };

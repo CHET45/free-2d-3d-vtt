@@ -8,10 +8,20 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+node tools/node-version.mjs
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
 node tools/deps.mjs
 if errorlevel 1 (
   echo Installing dependencies...
   call npm install --no-audit --no-fund
+  if errorlevel 1 (
+    node tools/deps.mjs --failed
+    pause
+    exit /b 1
+  )
 )
 node tools/run.mjs --dev %*
 pause

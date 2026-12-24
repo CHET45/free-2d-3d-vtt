@@ -619,6 +619,39 @@ describe('the fog of war on the server: fix round 1', () => {
     assert.ok(onDisk.chars.find((c) => c.id === 'ilya')!.explored.length >= explored.length);
   });
 
+  test('switched off while its file takes no writes, the memory waits: a fog switched on again has it, and the exit writes it', async () => {
+    const r = rig();
+    await r.fog.settled();
+    moveTo(r, 't-ilya', [5, 0, 2.5]);
+    await r.fog.settled();
+    await r.fog.flush();
+    const before = decodeFog(new Uint8Array(fs.readFileSync(r.file))).chars.find((c) => c.id === 'ilya')!.explored.length;
+    moveTo(r, 't-ilya', [9, 0, 4]);
+    await r.fog.settled();
+    const explored = idsIn(r.fog.cells(MIO)!.explored);
+    assert.ok(explored.length > before);
+    // no temporary file can be made: every write fails
+    const tmp = path.join(r.dir, 'tmp');
+    fs.rmSync(tmp, { recursive: true });
+    fs.writeFileSync(tmp, '');
+    const turn = (fog: boolean) => {
+      r.w.setCampaign({ ...r.w.campaign, fog });
+      r.fog.update({ ...emptyTouched(), campaign: true }, r.clock.now());
+    };
+    turn(false);
+    await r.fog.flush();
+    turn(true);
+    await r.fog.settled();
+    assert.deepEqual(idsIn(r.fog.cells(MIO)!.explored), explored, 'not the older file');
+    turn(false);
+    await r.fog.flush();
+    fs.rmSync(tmp);
+    r.fog.flushSync();
+    assert.equal(decodeFog(new Uint8Array(fs.readFileSync(r.file))).chars.find((c) => c.id === 'ilya')!.explored.length, explored.length, 'written with the fog off');
+    await r.fog.close();
+    assert.equal(decodeFog(new Uint8Array(fs.readFileSync(r.file))).chars.find((c) => c.id === 'ilya')!.explored.length, explored.length);
+  });
+
   test('a thing thrown into a hand is judged by its flight until it lands; a last-seen view carries no act', async () => {
     const r = rig();
     await r.fog.settled();

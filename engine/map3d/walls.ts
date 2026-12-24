@@ -11,6 +11,7 @@ import { WALL_HIGH } from '../../shared/map2d.ts';
 import type { DoorView, KnownWalls } from '../../shared/protocol.ts';
 import type { MapSight } from '../fog/view.ts';
 import type { Table3D } from '../table/stage3d.ts';
+import { WALL_FOOT } from '../surfaces.ts';
 import { refusalText } from '../table/ui/errors.ts';
 import { addBox, barsOf, noBoxes, type BoxArrays, type BoxStyle } from './boxes.ts';
 import { inTheWay, pieces, screenOf, type Look, type P3, type Screen } from './cutaway.ts';
@@ -155,6 +156,8 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
     m.position.y = -SUNK;
     m.frustumCulled = false;
     m.visible = false;
+    // nobody is put on top of it (surfaces.ts)
+    m.userData[WALL_FOOT] = on.y;
     on.parent.add(m);
     return m;
   };
@@ -335,6 +338,8 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
       ctx.markDirty();
     }
   }
+  // the walls of a floor above are in the group of its level, which the page looks through already
+  if (on.id === null) offs.push(ctx.addScreens(() => [walls, ...leaves.values()]));
   offs.push(sight.onChange(showDoors), fog.onChange(showDoors));
   showDoors();
 

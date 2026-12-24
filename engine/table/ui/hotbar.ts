@@ -14,6 +14,7 @@ import type { BarCell, Id } from '../../../shared/model.ts';
 import { formatFeet } from '../../../shared/units.ts';
 import type { AbilityView, CharGm, CharSheet } from '../../../shared/view.ts';
 import { icon } from '../../shell/icons.ts';
+import { isPhone, onPhone } from '../../shell/phone.ts';
 import { cellInfo, pickerGroups, type CellInfo } from '../state/cells.ts';
 import { cells, type Cell } from '../state/panel.ts';
 import type { RollMods } from '../state/rolls.ts';
@@ -79,6 +80,8 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
   const shell = ctx.ui.shell;
   const pop = shell.pop;
   const bar = table.bar;
+  /** A phone casts nothing (ability-control.ts), so it shows no aim; its cells are hidden by table.css. */
+  const noCasts = (): boolean => table.phoneCasts !== true && isPhone();
   const coarse = typeof matchMedia === 'function' ? matchMedia(COARSE) : null;
   // The aim row stands in the region over the panel, like a toast, so the panel keeps its size while aiming; the
   // host passes presses through and the row takes its own (table.css)
@@ -496,6 +499,11 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       picker = null;
       pop.close();
     }
+    // on a phone the cell a popover stands over is gone
+    if ((card || list || picker) && isPhone()) {
+      card = list = picker = null;
+      pop.close();
+    }
     if (card || list || picker) queueMicrotask(() => pop.refresh());
   }
 
@@ -505,7 +513,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const out = lane(state);
     followPops();
     const st = aim?.state() ?? null;
-    render(state.kind === 'slots' && aim && st ? aimStrip(aim, st) : nothing, aimHost);
+    render(state.kind === 'slots' && aim && st && !noCasts() ? aimStrip(aim, st) : nothing, aimHost);
     document.body.classList.toggle('has-hotbar', out !== nothing);
     return out;
   }
@@ -558,6 +566,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     if (store.phase() !== 'ready' || !store.token(st.token) || !store.canAct(st.token)) controller.cancel();
   });
   const offMode = ctx.input.onMode(() => view.refresh());
+  const offPhone = onPhone(() => view.refresh());
   // the rows of «+N» stand in the popover, off the panel
   const offHold = longPress(document.body, (t) => cellAt(t) ?? ((t as Element | null)?.closest?.('.more-row') ?? null));
 
@@ -568,6 +577,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       for (const off of offKeys) off();
       offWatch();
       offMode();
+      offPhone();
       offHold();
       offAim?.();
       offAim = null;

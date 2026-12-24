@@ -113,10 +113,10 @@ function fileId(file: string): string | null {
 }
 
 /** The living server that holds the campaign folder now, or null. */
-export async function heldBy(campaignDir: string, probe: LockProbe = {}): Promise<{ pid: number; port?: number; scene: string } | null> {
+export async function heldBy(campaignDir: string, probe: LockProbe = {}): Promise<{ pid: number; port?: number; host?: string; scene: string } | null> {
   const held = readHeld(path.join(campaignDir, '.runtime', 'server.lock'));
   if (!held || held.pid === (probe.pid ?? process.pid) || !(await stillHeld(held, probe))) return null;
-  return held.port !== undefined ? { pid: held.pid, port: held.port, scene: held.scene } : { pid: held.pid, scene: held.scene };
+  return { pid: held.pid, scene: held.scene, ...(held.port !== undefined ? { port: held.port } : {}), ...(typeof held.host === 'string' ? { host: held.host } : {}) };
 }
 
 /**

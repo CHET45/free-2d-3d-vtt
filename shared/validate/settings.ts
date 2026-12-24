@@ -5,9 +5,9 @@ import { LANG_IDS } from '../i18n.ts';
 import { assetKind, isAssetId } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
-import { defaultSettings } from '../model.ts';
-import type { AssetId, AssetMeta, CampaignSettings, Policy } from '../model.ts';
-import { at, FILE_KEYS, finish, flag, int, listOf, oneOf, positive, readObject, refuse, revision, sameAs, text } from './common.ts';
+import { DARK_WHEN, defaultSettings } from '../model.ts';
+import type { AssetId, AssetMeta, CampaignSettings, Darkness, Policy } from '../model.ts';
+import { at, decimal, FILE_KEYS, finish, flag, int, listOf, oneOf, positive, readObject, refuse, revision, sameAs, text } from './common.ts';
 import type { Read, Shape } from './common.ts';
 
 const DEFAULTS = defaultSettings();
@@ -24,6 +24,9 @@ const POLICY_FILE: Shape<Policy> = {
 export const STAT_LABELS = listOf(text(LIMITS.statLabel, { min: 1 }), { exact: DEFAULTS.statLabels.length });
 export const WEALTH_TEXTS = listOf(text(LIMITS.wealthText), { max: LIMITS.wealth[1] + 1 });
 
+const DARK: Shape<Darkness> = { when: { read: oneOf(...DARK_WHEN) }, range: { read: decimal(LIMITS.darkRange, 4) } };
+export const darkness = (mode: 'file' | 'request'): Read<Darkness> => (v, path, out) => readObject(v, path, out, DARK, mode);
+
 const SETTINGS_FILE: Shape<CampaignSettings> = {
   title: { read: text(LIMITS.title, { min: 1 }), fallback: () => DEFAULTS.title },
   session: { read: int(LIMITS.session), optional: true },
@@ -31,6 +34,7 @@ const SETTINGS_FILE: Shape<CampaignSettings> = {
   wealth: { read: WEALTH_TEXTS, optional: true },
   policy: { read: (v, path, out) => readObject(v, path, out, POLICY_FILE, 'file'), fallback: () => ({ ...DEFAULTS.policy }) },
   fog: { read: flag, optional: true },
+  dark: { read: darkness('file'), optional: true },
   energy: { read: flag, optional: true },
   lang: { read: oneOf(...LANG_IDS), optional: true },
 };

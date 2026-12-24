@@ -297,3 +297,54 @@ test('the second line of a recording is a snapshot of the table: figurines, thei
   // the next scene's part starts with its own snapshot too
   assert.equal(snap.n,2);
 });
+
+test('a start that cannot write its state keeps the starting point and the file', async (t) => {
+  const s=setup();
+  await s.act('start');await s.act('stop');
+  const at=path.join(s.root,'.runtime','play-sessions','example.json');
+  const before=fs.readFileSync(at,'utf8');
+  const log:string[]=[];
+  const held=t.mock.method(fs,'renameSync',()=>{throw Object.assign(new Error('busy'),{code:'EBUSY'});});
+  const again=openPlaySessions({...s.options,log:(l:string)=>log.push(l)});
+  held.mock.restore();
+  assert.equal(again.status().hasStart,true);
+  assert.equal(fs.readFileSync(at,'utf8'),before);
+  assert.ok(log.some(l=>/точка начала на месте/.test(l)));
+  const r=await again.control({role:'gm'},{action:'reset',rev:again.status().rev});
+  assert.equal(r.ok,true);
+});
+
+test('a state file somebody holds for a moment at the start is waited for', async (t) => {
+  const s=setup();
+  await s.act('start');await s.act('stop');
+  const real=fs.readFileSync;
+  let held=2;
+  const m=t.mock.method(fs,'readFileSync',((...a:Parameters<typeof fs.readFileSync>)=>{
+    if(String(a[0]).endsWith('example.json')&&held-->0) throw Object.assign(new Error('busy'),{code:'EBUSY'});
+    return real(...a);
+  }) as typeof fs.readFileSync);
+  const again=openPlaySessions(s.options);
+  m.mock.restore();
+  assert.equal(again.status().hasStart,true);
+});
+
+test('a recording the disk does not take is told to the GM and stands in the status until lines are written again', async (t) => {
+  const s=setup();
+  const notices:string[]=[];
+  let changed=0;
+  const play=openPlaySessions({...s.options,notice:n=>notices.push(n.text),changed:()=>changed++});
+  await play.control({role:'gm'},{action:'start',rev:play.status().rev});
+  assert.equal(play.status().trouble,undefined);
+  const full=t.mock.method(fs,'writeSync',()=>{throw Object.assign(new Error('full'),{code:'ENOSPC'});});
+  play.append({kind:'connect',role:'gm'},{role:'gm'});
+  play.append({kind:'mark',p:[0,0,0],look:false},{role:'gm'});
+  full.mock.restore();
+  assert.deepEqual(play.status().trouble,{stopped:false,why:'нет места на диске'});
+  assert.equal(play.status().active,true);
+  assert.equal(notices.length,1);
+  assert.match(notices[0],/не записываются: нет места на диске/);
+  play.append({kind:'mark',p:[1,0,0],look:false},{role:'gm'});
+  assert.equal(play.status().trouble,undefined);
+  assert.equal(changed,2);
+  play.close();
+});

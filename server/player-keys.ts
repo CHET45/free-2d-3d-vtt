@@ -9,7 +9,7 @@ import { LIMITS } from '../shared/limits.ts';
 import { MERGE } from '../shared/merge.ts';
 import type { PlayerKey, PlayerRoster } from '../shared/model.ts';
 import type { Verdict } from '../shared/permissions.ts';
-import type { ErrCode, FileProblem, Notice, PlayersOp } from '../shared/protocol.ts';
+import type { ErrCode, FileAction, FileProblem, Notice, PlayersOp } from '../shared/protocol.ts';
 import { printPlayers } from '../shared/stable-json.ts';
 import { newPlayerKey, parsePlayersFile } from '../shared/validate.ts';
 import { openCollection } from './store/collection.ts';
@@ -49,7 +49,7 @@ export interface PlayerKeys {
   onChange(fn: (n: Notice | null) => void): void;
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
-  resolve(action: 'overwrite' | 'restore'): Promise<Verdict>;
+  resolve(action: FileAction): Promise<Verdict>;
   flush(): Promise<void>;
   flushSync(): void;
   close(): Promise<void>;

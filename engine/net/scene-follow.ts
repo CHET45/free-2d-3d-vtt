@@ -52,6 +52,10 @@ export function holdScene(fn: typeof holder): void {
   holder = fn;
 }
 
+/** The page loads anew by itself: whoever asks before it is left keeps silent, or it would stay on a scene that is gone. */
+let leaving = false;
+export const sceneLeaving = (): boolean => leaving;
+
 /** How often a page asks, ms: with the table's socket up and without it. */
 export const POLL_MS = { linked: 30_000, alone: 2000 };
 
@@ -103,7 +107,10 @@ export function followScene(scene: SceneTag, at = '/scene.json'): void {
       holder?.(tag);
       return holder !== null;
     },
-    reload: () => location.reload(),
+    reload() {
+      leaving = true;
+      location.reload();
+    },
     timeoutMs: 4000,
   });
   ask = () => void check();

@@ -38,6 +38,7 @@ before(async () => {
   const boot = `
     import { startServer } from ${JSON.stringify(pathToFileURL(join(ROOT, 'server', 'server.mjs')).href)};
     const s = await startServer({ scene: ${JSON.stringify(scene)}, port: 0, campaignDir: ${JSON.stringify(join(work, 'campaign'))}, stateDir: ${JSON.stringify(join(work, 'state'))} });
+    console.log('ONCE=' + s.once());
     console.log('PORT=' + s.port);
     process.on('message', async () => { await s.close(); process.exit(0); });
   `;
@@ -100,6 +101,22 @@ test('the recorded sessions are read through /gm/api/chronicle with the GM key o
   assert.equal(one.lines[0].kind, 'session');
   assert.equal((await get('/gm/api/chronicle/2026-11-21-1', gm)).status, 404);
   assert.equal((await get('/gm/api/chronicle/..%2F..%2Fsettings', gm)).status, 404);
+});
+
+test('the pass of a page opened by itself lets the GM in once and holds no key', async () => {
+  const link = /ONCE=(\S+)/.exec(out)[1];
+  const path = link.slice(link.indexOf('/gm/'));
+  const get = (p, o) => fetch(`http://127.0.0.1:${port}${p}`, { redirect: 'manual', ...o });
+  assert.equal((await get('/gm/?once=wrong')).status, 404);
+  // a program that only looks at the address does not use it up
+  assert.equal((await get(path, { method: 'HEAD' })).status, 404);
+  const first = await get(path);
+  assert.equal(first.status, 302);
+  assert.equal(first.headers.get('location'), '/gm/');
+  const cookie = first.headers.get('set-cookie').split(';')[0];
+  assert.ok(!link.includes(cookie.slice('gmkey='.length)));
+  assert.equal((await get('/gm/api/log', { headers: { cookie } })).status, 200);
+  assert.equal((await get(path)).status, 404);
 });
 
 test('a malformed address is answered with an error status and is not a crash', async () => {

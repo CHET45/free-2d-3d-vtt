@@ -20,6 +20,49 @@ function open(dir: string, o: { maxFileBytes?: number; maxFiles?: number; maxLin
   return { c, clock, log };
 }
 
+const noSpace = () => Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+
+describe('a chronicle the disk does not take', () => {
+  test('the first lost line is told once with the reason, and the first written one ends it; the lines after a torn one read', (t) => {
+    const dir = path.join(scratch('chron-full'), 'chronicle');
+    const told: unknown[] = [];
+    const clock = fakeClock();
+    const c = openChronicle({ dir, scene: 'example', clock: clock.now, log: () => {}, hold: false, onTrouble: (x) => told.push(x) });
+    const mark = (x: number) => c.append({ kind: 'mark', p: [x, 0, 0], look: false }, MIO);
+    mark(1);
+    assert.equal(c.trouble(), null);
+    const real = fs.writeSync;
+    let torn = false;
+    const broken = t.mock.method(fs, 'writeSync', ((fd: number, buf: Buffer) => {
+      if (torn) throw noSpace();
+      torn = true;
+      return real(fd, buf, 0, 5);
+    }) as typeof fs.writeSync);
+    mark(2);
+    mark(3);
+    assert.deepEqual(told, [{ stopped: false, why: 'нет места на диске' }]);
+    assert.deepEqual(c.trouble(), told[0]);
+    broken.mock.restore();
+    mark(4);
+    assert.equal(c.trouble(), null);
+    assert.equal(told.length, 2);
+    const file = c.file()!;
+    c.close();
+    const marks = readChronicleFile(file).lines.flatMap((l) => (l.kind === 'mark' ? [l.p[0]] : []));
+    assert.deepEqual(marks, [1, 4]);
+  });
+
+  test('a session that filled its files says that it has stopped', () => {
+    const told: Array<{ stopped: boolean; why: string } | null> = [];
+    const c = openChronicle({ dir: path.join(scratch('chron-cap'), 'chronicle'), scene: 'example', clock: fakeClock().now, log: () => {}, hold: false, maxFileBytes: 300, maxFiles: 1, onTrouble: (x) => told.push(x) });
+    for (let i = 0; i < 9; i++) c.append({ kind: 'mark', p: [i, 0, 0], look: false }, MIO);
+    assert.equal(told.length, 1);
+    assert.equal(told[0]?.stopped, true);
+    assert.match(told[0]!.why, /1 отведённых/);
+    c.close();
+  });
+});
+
 describe('places', () => {
   test('metres have one decimal and a comma', () => {
     assert.equal(metres(3.14), '3,1');

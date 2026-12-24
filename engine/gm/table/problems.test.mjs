@@ -255,3 +255,20 @@ test('a repair asks once more before it goes to the server', () => {
   assert.ok(act().hasAttribute('data-armed'));
   assert.equal(b.socket.sent.length, sent, 'nothing sent on the first press');
 });
+
+test('unsaved edits: the row says from when they are and what taking them does; each way asks once more', () => {
+  const at = Date.UTC(2026, 11, 24, 18, 0);
+  const { b, host } = settingsBench();
+  const p = problem({ level: 'warn', kind: 'schema', issues: [], actions: ['take-unsaved', 'drop-unsaved'], unsaved: { at } });
+  assert.equal(problemRow(p).first, null);
+  assert.equal(problemRow(p).serving, 'Сейчас за столом: то, что в файле, без этих правок');
+  assert.equal(problemRow(problem()).unsaved, null);
+  b.connect({ ...snapshot({ you: { role: 'gm', name: '' } }), problems: [p] });
+  assert.match(text(host), /несохранённые правки от 2\d\.12\.2026, \d\d:00.*останется копией в backups/);
+  const act = (label) => host.querySelectorAll('button').find((x) => text(x).includes(label));
+  assert.ok(act('Оставить файл как есть'));
+  click(act('Взять несохранённые правки'));
+  assert.deepEqual(b.socket.requests('file:resolve'), []);
+  click(host.querySelectorAll('button').find((x) => x.hasAttribute('data-armed')));
+  assert.deepEqual(b.socket.requests('file:resolve'), [{ file: p.file, action: 'take-unsaved' }]);
+});

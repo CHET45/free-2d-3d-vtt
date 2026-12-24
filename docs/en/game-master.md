@@ -24,9 +24,11 @@ heals or takes off them all; a click aside or `Esc` lets them go.
 
 There is no start of a fight to press: **Next round** counts the rounds, and everything that lasts counts down with them.
 Players act freely. For an order by initiative switch the order of turns on in the tools of the bottom panel: **Roll
-initiative** for everyone or **Roll for the others**, then **Next turn**. It shows whose turn it is and stops nobody.
+initiative** for everyone or **Roll for the others**, then **Next turn**. It shows whose turn it is and stops nobody. An enemy the players have met and lost from sight stays there
+in grey, with the name and portrait they last saw. One they have never seen, or one you have hidden, is not there for them.
 
 **Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back.
+When the disk does not take the recording, the button on top says “Session: not recorded” and the section says why.
 
 ## Scenes and the map
 
@@ -42,6 +44,10 @@ initiative** for everyone or **Roll for the others**, then **Next turn**. It sho
 - **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
 - **Add a floor…** lays another picture of the same proportions over the map, see [Floors](#floors).
 - **Undo** takes back a step, **Earlier versions** a whole save.
+- If the page was reloaded before **Save**, open the settings again: **Restore the changes** brings back what you had not saved,
+  as long as the tab was not closed.
+
+The console lies over the map and does not move it. The key `Home` fits the map into the space beside it.
 
 **Time of day** in the section **Scene** turns the light of a 3D scene, and of a flat map in the 3D view, to day, dusk or
 night for everyone. **As in the scene** brings its own light back.
@@ -93,14 +99,18 @@ working) and **What the players may do**: create characters, draw on the map, up
 **Download the campaign** and **Server log**, the place to look when something did not work. **Tell me about new versions**
 asks GitHub for the latest number and sends nothing of your table.
 
+On top of it stand the files of the campaign that have something wrong. When the server could not write a file before it
+stopped, the last edits wait there: **Take the unsaved edits** puts them in place of the file and keeps a copy of it,
+**Leave the file as it is** takes the line away. Nothing changes until you choose.
+
 ## Fog of war in a 3D scene
 
 “Settings” → “Fog of war” turns it on for the scenes made as code. A player then sees the scene through the eyes of their
 characters:
 
 - where they have never been it is dark; what they saw before and do not see now is dim;
-- a figure or a thing is on the screen only while one of them sees it, and nowhere else either: not in the order of turns,
-  not in the lists;
+- a figure or a thing is on the screen and in the lists only while one of them sees it. In the order of turns a figure they
+  have met stays, in grey and without a word of where it is;
 - where an enemy or a thing went out of sight, a pale trace stands: last seen here. Point at it for the name. It cannot be aimed at, and it goes
   once the place is seen again;
 - a figure led by the mouse opens everything on its way.
@@ -108,12 +118,36 @@ characters:
 In the same block you can choose a character and see the scene as they do. You can also make a character forget what they
 explored.
 
+### Darkness
+
+In the same block **It is dark here** says when a 3D scene is dark: never, at night or always. At night means that you set the
+time of day to **Night**, or that the scene is a night one by itself; at dusk one still sees. Always is for a dungeon or a
+cellar. The choice is one for the whole campaign, so change it back when the party comes out into the light.
+
+In the dark a character sees as far as the field below says, in feet, and beyond that only what is lit. An enemy by a campfire
+is seen across the yard, and so is one with a torch; one who stands in the dark between them is not.
+
+- Burning things with the behaviour **Light** give light, as far as their settings say. A torch put out leaves the dark. One in
+  a hand goes with the figure, and its bearer sees as far as it lights. While a figure is led by the mouse its light stays, and
+  moves once the figure is let go.
+- The lamps of the scene itself give light too when its author told where they are: in the tavern the fireplace and the
+  candles on the tables. A table taken away takes its candle along. The fireplace cannot be put out.
+- Light passes through neither walls nor closed doors.
+- What a character saw before is not forgotten in the dark and stays dim.
+- The distance is one for everybody. The sheet has no darkvision yet: agree on it at the table, or set a longer distance.
+
+### A move through a wall
+
 **A player led a figure through a wall.** While the fog of war is on, a line above the bottom panel says who led which figure.
 Click its name to look at it.
 
 - **Restore** puts it back where it was taken from, and the character forgets everything seen since that move, rooms and
   enemies alike.
 - **Let it stay** takes the line away and changes nothing: the answer when the character did climb, jump or teleport.
+
+The table also asks when a player took a figure off and put it behind a wall, where nobody could walk from the entry or from
+its last place. There **Restore** takes the figure off the scene. If the player was behind a wall and then took the figure off,
+the line stays: **Restore** wipes what the character saw there.
 
 The game goes on until you answer. When there is a short way round, an open door two steps away for example, the table does
 not ask. With “Obstacles” switched on in “Objects” the walls of rooms stop the figure earlier, under the player's hand.
@@ -125,8 +159,8 @@ own, by their walls, and this switch does nothing there.
 ## The 3D view
 
 A torch, a lantern and a campfire in the library of things light the 3D scene around them; one given into a
-figure’s hand goes with it. The card of the thing has **Put out** and **Light it**. The light is a look only: on a dark flat
-map nobody sees farther by it.
+figure’s hand goes with it. The card of the thing has **Put out** and **Light it**. In a dark 3D scene characters see
+what it lights, see [Darkness](#darkness). On a flat map the light is a look only: nobody sees farther by it there.
 
 The menu “⋯” → “3D view” lays a flat map on a floor and raises its walls and doors. You can play on either view, and
 everybody at the table chooses their own. The map, its walls and its fog are drawn on the flat view: “Set up the map” takes you

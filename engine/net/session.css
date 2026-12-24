@@ -97,7 +97,7 @@ body.marking #app canvas { cursor: crosshair !important; }
 button.net-status { font: inherit; font-size: 12.5px; cursor: pointer; }
 button.net-status:hover { color: var(--text); }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
   /* the status is a dot beside the scene button (shell.css); the notices span the screen under the top line */
   .net-status { padding: 6px 10px; }
   .net-status .net-text { display: none; }

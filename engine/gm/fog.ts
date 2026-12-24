@@ -1,19 +1,28 @@
 // The GM's block «Туман войны» in the console section «Настройки»: the campaign switch `fog` with its state
-// (no geometry, cells building, figurines that see nothing), «Глазами» — the scene in the darkness of one character, as
+// (no geometry, cells building, figurines that see nothing), «Здесь темно» — when it is dark and how far a character sees
+// then (shared/dark.ts), «Глазами» — the scene in the darkness of one character, as
 // his player's page paints it (engine/scene-fog), with a mark where he looks from and, for whoever checks the sight of
 // a scene, its cells as points — and «Сбросить туман» for that character or for everyone. The figurines and the things
 // stay on the GM's screen whoever sees them.
 
 import { html, nothing } from 'lit-html';
 import * as THREE from 'three';
-import type { Id } from '../../shared/model.ts';
+import { DARK_FEET } from '../../shared/dark.ts';
+import { LIMITS } from '../../shared/limits.ts';
+import type { Darkness, Id } from '../../shared/model.ts';
 import type { FogEyes, FogStatus } from '../../shared/protocol.ts';
 import { attachSceneFog } from '../scene-fog/attach.ts';
 import type { Table3D as Table } from '../table/stage3d.ts';
 import { mountView } from '../table/ui/view.ts';
 import type { View } from '../table/ui/view.ts';
-import { blindLine, eyesPoints, fogLine, mainLine } from './fog-view.ts';
-import { t } from '../../shared/i18n.ts';
+import { metres as between, numberField } from './objects/card-gm.ts';
+import { blindLine, darkLine, eyesPoints, fogLine, mainLine } from './fog-view.ts';
+import { feetToMetres, metresToFeet } from '../../shared/units.ts';
+import { decimal, t } from '../../shared/i18n.ts';
+
+const DARK: ReadonlyArray<readonly [Darkness['when'], string]> = [['never', t('никогда')], ['night', t('ночью')], ['always', t('всегда')]];
+/** Whole feet within LIMITS.darkRange. */
+const feet = between(Math.ceil(metresToFeet(LIMITS.darkRange[0])), Math.floor(metresToFeet(LIMITS.darkRange[1])));
 
 export function mountFog(host: HTMLElement, table: Table): View {
   const { store, ctx } = table;
@@ -79,13 +88,16 @@ export function mountFog(host: HTMLElement, table: Table): View {
     });
   };
 
-  const view = mountView(host, store, ['phase'], () => {
+  const view = mountView(host, store, ['phase', 'campaign'], () => {
     const on = status?.on ?? store.campaign().fog === true;
     const ready = store.phase() === 'ready';
     const chars = status?.chars ?? [];
     const blind = blindLine(status);
     const main = mainLine(status);
     const known = last !== null && last.char === watching;
+    const dark = store.campaign().dark;
+    const range = dark?.range ?? feetToMetres(DARK_FEET);
+    const darken = (d: Partial<Darkness>) => void wire.request('campaign:patch', { dark: { when: dark?.when ?? 'never', range, ...d } });
     return html`<div class="gm-item gm-fog"><div class="gm-item-t"><b>${t('Туман войны')}</b>
       <span class="sh-chip gm-fog-state">${on ? t('включён') : t('выключен')}</span>
       <button class="sh-chip gm-fog-flip" type="button" ?disabled=${!ready}
@@ -94,7 +106,14 @@ export function mountFog(host: HTMLElement, table: Table): View {
       <div class="gm-fog-line">${fogLine(status)}</div>
       ${main ? html`<div class="gm-fog-blind gm-fog-main">${main}</div>` : nothing}
       ${blind ? html`<div class="gm-fog-blind">${blind}</div>` : nothing}
-      ${on ? html`<label class="gm-fog-eyes">${t('Глазами')}
+      ${on ? html`<label class="gm-fog-eyes">${t('Здесь темно')}
+        <select class="gm-select" data-field="dark" ?disabled=${!ready} @change=${(e: Event) => darken({ when: (e.target as HTMLSelectElement).value as Darkness['when'] })}>
+          ${DARK.map(([when, label]) => html`<option value=${when} ?selected=${when === (dark?.when ?? 'never')}>${label}</option>`)}
+        </select></label>
+      ${dark === undefined || dark.when === 'never' ? nothing
+        : numberField(t`Видно на, фт (${decimal(Math.round(range * 10) / 10)} м)`, metresToFeet(range), feet, (n) => darken({ range: feetToMetres(n) }), { off: !ready, name: 'dark-range' })}
+      <div class="gm-fog-line">${darkLine(dark, status)}</div>
+      <label class="gm-fog-eyes">${t('Глазами')}
         <select class="gm-select" ?disabled=${!ready} @change=${(e: Event) => void look(((e.target as HTMLSelectElement).value || null) as Id | null)}>
           <option value="" ?selected=${watching === null}>—</option>
           ${chars.map((c) => html`<option value=${c.id} ?selected=${watching === c.id}>${c.name}</option>`)}

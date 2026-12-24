@@ -209,7 +209,7 @@ body:has([data-modal]) .help-overlay { display: none; }
 .help-card b { font-weight: 600; }
 .help-card .muted, .help-card p { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 8px; }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
   :root { --gutter: 12px; }
   .caption { top: calc(80px + env(safe-area-inset-top)); bottom: auto; right: var(--gutter); }
   .btn { padding: 8px 9px; font-size: 12.5px; }

@@ -4,10 +4,10 @@ import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import type { SchemaHooks } from '../shared/hooks.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
-import type { Ack, ChroniclePlace, PlaySessionStatus, Requests } from '../shared/protocol.ts';
+import type { Ack, ChroniclePlace, Notice, PlaySessionStatus, Requests } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import { openChronicle, placeText } from './chronicle.ts';
-import type { Chronicle, ChronicleBody, ChronicleCarry } from './chronicle.ts';
+import type { Chronicle, ChronicleBody, ChronicleCarry, ChronicleTrouble } from './chronicle.ts';
 import type { RelayCheckpoint } from './relay.ts';
 import { CheckpointError, captureCheckpoint, checkedCheckpoint, prepareRestore, putLayout } from './session-checkpoint.ts';
 import type { SessionCheckpoint } from './session-checkpoint.ts';
@@ -49,14 +49,15 @@ const bytes=(file:string):Buffer|null=>{
 };
 
 const BUSY=new Set(['EBUSY','EPERM','EACCES']);
-/** An antivirus or a cloud folder holds a file for a moment: the change of its name waits a little, as atomic.ts does. */
-function renamePatiently(from:string,to:string):void {
+/** An antivirus or a cloud folder holds a file for a moment: reading it or changing its name waits a little, as atomic.ts does. */
+function patiently<T>(run:()=>T):T {
   for(const ms of [20,60,150,300,0]) {
-    try {return fs.renameSync(from,to);} catch(e) {
+    try {return run();} catch(e) {
       if(ms===0||!BUSY.has((e as NodeJS.ErrnoException).code??'')) throw e;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
     }
   }
+  throw new Error('unreachable');
 }
 
 function atomic(file:string,value:unknown,expect?:string|null):string {
@@ -71,7 +72,7 @@ function atomic(file:string,value:unknown,expect?:string|null):string {
     fd=fs.openSync(tmp,'wx'); fs.writeFileSync(fd,raw); fs.fsyncSync(fd); fs.closeSync(fd);fd=null;
     const current=bytes(file);
     if(expect!==undefined&&(current===null?null:hash(current))!==expect) throw new Error('файл снимка изменён вне стола');
-    renamePatiently(tmp,file);
+    patiently(()=>fs.renameSync(tmp,file));
   } finally {if(fd!==null) fs.closeSync(fd);if(fs.existsSync(tmp)) fs.unlinkSync(tmp);}
   return hash(raw);
 }
@@ -121,6 +122,10 @@ export function openPlaySessions(o:{
   walls?():Pick<Walls,'keep'|'restore'>|null;
   clearRuntime():void;resync():void;
   chronicle?:false|{maxFileBytes?:number;maxFiles?:number};
+  /** The record of the session stopped reaching the disk: told to the GM once, while `status().trouble` says so all along. */
+  notice?(n:Notice):void;
+  /** `status()` became another without a request of the GM. */
+  changed?():void;
 }):PlaySessions {
   const file=path.join(o.dir,'.runtime','play-sessions',`${o.scene}.json`);
   let state:PlaySessionStatus={rev:Math.max(1,o.clock()),active:false,id:null,startedAt:null,stoppedAt:null,hasStart:false};
@@ -128,21 +133,25 @@ export function openPlaySessions(o:{
   let tag:string|null=null;
   let chronicle:Chronicle|null=null;
   let places:ChroniclePlace[]=[];
-  const status=()=>({...state,hasStart:baseline!==null});
+  const status=():PlaySessionStatus=>{
+    const trouble=state.active?chronicle?.trouble():null;
+    return {...state,hasStart:baseline!==null,...(trouble?{trouble}:{})};
+  };
   const capture=():SessionCheckpoint=>{
     const kept=o.walls?.()?.keep();
     return {...captureCheckpoint(o.world,o.relay.checkpoint(),o.clock(),o.frames()),...(kept?{walls:kept}:{})};
   };
   const persist=()=>{tag=atomic(file,{v:1,scene:o.scene,status:state,baseline},tag);};
   try {
-    const raw=bytes(file);
+    const raw=patiently(()=>bytes(file));
     if(raw) {
       tag=hash(raw);
       const stored=JSON.parse(raw.toString('utf8'));
       if(stored.v!==1||stored.scene!==o.scene||!stored.status||!Number.isSafeInteger(stored.status.rev)) throw new Error('неверное состояние сессии');
       baseline=stored.baseline===null?null:checkedCheckpoint(stored.baseline,o.scene,o.hooks);
       state={...state,...stored.status,rev:Math.max(state.rev,stored.status.rev+1),active:false,stoppedAt:stored.status.active?o.clock():stored.status.stoppedAt,hasStart:baseline!==null};
-      persist();
+      // the snapshot is good whether or not this write gets through: the file keeps the one it has
+      try {persist();} catch(e) {o.log(`Сессия: состояние при запуске не записано, точка начала на месте: ${e instanceof Error?e.message:String(e)}`);}
     }
   } catch(e) {baseline=null;o.log(`Сессия: сохранённый снимок недоступен: ${e instanceof Error?e.message:String(e)}`);}
   pruneResetCopies(path.dirname(file),o.scene,o.log);
@@ -153,7 +162,13 @@ export function openPlaySessions(o:{
     chronicle?.close();chronicle=null;
     state={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
   }
-  const openRecord=(carry?:ChronicleCarry)=>openChronicle({dir:path.join(o.dir,'chronicle'),scene:o.scene,title:o.title,campaign:o.world.campaign.session,carry,clock:o.clock,log:o.log,...(o.chronicle??{})});
+  const onTrouble=(t:ChronicleTrouble|null)=>{
+    if(t) o.notice?.({level:'error',code:'internal',text:t.stopped
+      ?`Запись сессии остановилась: ${t.why}. Дальше события не записываются`
+      :`События сессии не записываются: ${t.why}. Сервер пробует снова с каждым новым событием`});
+    o.changed?.();
+  };
+  const openRecord=(carry?:ChronicleCarry)=>openChronicle({onTrouble,dir:path.join(o.dir,'chronicle'),scene:o.scene,title:o.title,campaign:o.world.campaign.session,carry,clock:o.clock,log:o.log,...(o.chronicle??{})});
   let carrying:ChronicleCarry|undefined;
   let leaving=false;
   let carriedOut:ChronicleCarry|null=null;

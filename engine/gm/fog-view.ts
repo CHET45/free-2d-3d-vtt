@@ -1,6 +1,7 @@
 // What the GM's block «Туман войны» shows, as pure functions: the state line and the points of «глазами» (the cells a
 // character sees now and has explored, from the server's cell directory). No three, no DOM.
 
+import type { Darkness } from '../../shared/model.ts';
 import type { FogEyes, FogStatus } from '../../shared/protocol.ts';
 import { decodeIds } from '../../shared/sight/codec.ts';
 import { t } from '../../shared/i18n.ts';
@@ -17,6 +18,13 @@ export function fogLine(s: FogStatus | null): string {
 /** The warning that the cells run on the server's main thread, or ''. */
 export function mainLine(s: FogStatus | null): string {
   return s !== null && s.on && s.cellsOnMain ? t('Поток клеток обзора не держится: они считаются в основном потоке сервера, стол может подтормаживать') : '';
+}
+
+/** The line under «Здесь темно»: whether it is dark now, and what the characters see then. */
+export function darkLine(d: Darkness | undefined, s: FogStatus | null): string {
+  if (d === undefined || d.when === 'never') return t('Персонаж видит одинаково далеко днём и ночью.');
+  if (d.when === 'night' && s?.dark !== true) return t('Сейчас светло. Стемнеет, когда вы поставите время суток «Ночь».');
+  return t('Сейчас темно: персонаж видит на это расстояние вокруг себя, а дальше только то, что освещают факелы и лампы.');
 }
 
 /** «Ничего не видит: …», or '' when every figurine sees. */

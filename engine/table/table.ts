@@ -125,6 +125,8 @@ export interface TableOptions {
   assetUrl?: (id: AssetId) => string;
   upload?: Table['upload'];
   lobby?: boolean;
+  /** Abilities are cast from a phone too: the workshop, where an author tries them and nobody plays. */
+  phoneCasts?: boolean;
   role: 'player' | 'gm';
   toast(text: string): void;
   /** The page's clock. */
@@ -140,6 +142,8 @@ export interface Table<C extends TableHost = TableHost> {
   readonly stage: TableStage;
   readonly store: TableStore;
   readonly role: 'player' | 'gm';
+  /** The owner's rule: no casting from a phone. True on the page that is out of it (TableOptions). */
+  readonly phoneCasts?: boolean;
   readonly clock: ServerClock;
   /** clock.now(). */
   now(): number;
@@ -356,6 +360,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     stage: o.stage,
     store,
     role: o.role,
+    phoneCasts: o.phoneCasts === true,
     clock: o.clock,
     now: () => o.clock.now(),
     toast: (text) => o.toast(text),

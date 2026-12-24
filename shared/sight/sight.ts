@@ -1,5 +1,5 @@
 // The sight of one scene: static triangles in a BVH, the dynamic occluder boxes on top, and the surface cells.
-// A character's sight is all-round with no range limit: a target is seen when any of its sample points has a clear
+// A character's sight is all-round, with no range limit unless the caller gives one (the dark, shared/dark.ts): a target is seen when any of its sample points has a clear
 // segment from the eye; a cell is seen when the eye is on the cell's front side and its test point and at least one
 // of its extra samples (cells.ts) have a clear segment from the eye (a cell without extras: its test point alone).
 // Pure: the server runs it per character; a camera never enters it.
@@ -59,8 +59,8 @@ export interface SightCore {
   readonly occluders: OccluderSet;
   /** Replaces the dynamic occluders (doors closed, cages down); the static index stays. */
   setOccluders(boxes: readonly SightBox[]): void;
-  /** Is the segment a→b clear of static triangles and occluder boxes (except the box `ignore`)? */
-  clear(a: Vec3, b: Vec3, ignore?: string): boolean;
+  /** Is the segment a→b clear of static triangles and occluder boxes (except the boxes `ignore` and `also`)? */
+  clear(a: Vec3, b: Vec3, ignore?: string, also?: string): boolean;
   /** Is any of the points seen from `eye`? */
   sees(eye: Vec3, points: readonly Vec3[], ignore?: string): boolean;
   /** Ids of the targets seen from `eye`, in the given order. */
@@ -79,7 +79,15 @@ export interface Sight extends SightCore {
   /** The cell of a surface point with normal `n` (see `cellAt`), or -1. */
   cellOf(p: Vec3, n: Vec3): number;
   /** Ids of the cells seen from `eye`, sorted. */
-  visibleCells(eye: Vec3): Uint32Array;
+  visibleCells(eye: Vec3, dark?: CellsInDark): Uint32Array;
+}
+
+/** What of the cells may be seen at all: those within `range` metres of the eye and those with a mark in `lit`, one byte each. */
+export interface CellsInDark {
+  range: number;
+  lit?: Uint8Array | null;
+  /** An occluder box that does not block (a lamp's own, when the eye is its flame). */
+  ignore?: string;
 }
 
 /** Heights above the feet tried as the base of a stance, when the feet themselves sit on or in a surface. */
@@ -97,13 +105,13 @@ export function createSightCore(index: TriangleIndex, boxes: readonly SightBox[]
   // The last blocking triangle: the next segment usually hits it too
   let hint = -1;
 
-  const clear = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, ignore?: string): boolean => {
+  const clear = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, ignore?: string, also?: string): boolean => {
     const hit = segmentBlocker(index, ax, ay, az, bx, by, bz, hint);
     if (hit >= 0) {
       hint = hit;
       return false;
     }
-    return boxBlocker(occluders, ax, ay, az, bx, by, bz, ignore) < 0;
+    return boxBlocker(occluders, ax, ay, az, bx, by, bz, ignore, also) < 0;
   };
 
   const sees = (eye: Vec3, points: readonly Vec3[], ignore?: string): boolean => {
@@ -119,7 +127,7 @@ export function createSightCore(index: TriangleIndex, boxes: readonly SightBox[]
     setOccluders(list) {
       occluders = buildOccluders(list);
     },
-    clear: (a, b, ignore) => clear(a[0], a[1], a[2], b[0], b[1], b[2], ignore),
+    clear: (a, b, ignore, also) => clear(a[0], a[1], a[2], b[0], b[1], b[2], ignore, also),
     sees,
     visibleTargets(eye, targets) {
       return targets.filter((t) => sees(eye, t.points, t.ignore)).map((t) => t.id);
@@ -176,13 +184,16 @@ export function createSight(triangles: Float32Array | Float64Array, opts: SightO
       return core.occluders;
     },
     setOccluders: (boxes) => core.setOccluders(boxes),
-    clear: (a, b, ignore) => core.clear(a, b, ignore),
+    clear: (a, b, ignore, also) => core.clear(a, b, ignore, also),
     sees: (eye, points, ignore) => core.sees(eye, points, ignore),
     visibleTargets: (eye, targets) => core.visibleTargets(eye, targets),
     stand: (feet, o) => core.stand(feet, o),
     cellOf: (p, n) => cellAt(cells, index, p, n, splitters),
-    visibleCells(eye) {
+    visibleCells(eye, dark) {
       const [ex, ey, ez] = eye;
+      const reach = dark === undefined ? Infinity : dark.range * dark.range;
+      const lit = dark?.lit ?? null;
+      const own = dark?.ignore;
       const { count, surface, point, normal, extra, extraCount } = cells;
       const occluders = core.occluders;
       const out = new Uint32Array(count);
@@ -198,6 +209,8 @@ export function createSight(triangles: Float32Array | Float64Array, opts: SightO
         const px = point[o], py = point[o + 1], pz = point[o + 2];
         // The bin of the direction: cube face by the major axis, then the two minor ones
         const dx = px - ex, dy = py - ey, dz = pz - ez;
+        // out of the eye's own range, and no lamp lights it
+        if (dx * dx + dy * dy + dz * dz > reach && (lit === null || lit[i] === 0)) continue;
         const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
         let face: number, u: number, v: number, m: number;
         if (ax >= ay && ax >= az) { face = dx > 0 ? 0 : 1; u = dy; v = dz; m = ax; }
@@ -239,7 +252,7 @@ export function createSight(triangles: Float32Array | Float64Array, opts: SightO
             blocked = true;
           }
         }
-        if (blocked || boxBlocker(occluders, ex, ey, ez, px, py, pz) >= 0) continue;
+        if (blocked || boxBlocker(occluders, ex, ey, ez, px, py, pz, own) >= 0) continue;
         // The centre is seen; so must be one more sample, when the cell has any
         const more = extraCount[i];
         let seen = more === 0;
@@ -253,7 +266,7 @@ export function createSight(triangles: Float32Array | Float64Array, opts: SightO
             hint = t;
             continue;
           }
-          seen = boxBlocker(occluders, ex, ey, ez, qx, qy, qz) < 0;
+          seen = boxBlocker(occluders, ex, ey, ez, qx, qy, qz, own) < 0;
         }
         if (seen) out[n++] = i;
       }

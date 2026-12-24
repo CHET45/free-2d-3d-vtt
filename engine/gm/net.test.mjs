@@ -199,7 +199,7 @@ async function openPage() {
     input: createInputCore({ bodyClass: (name, on) => document.body.classList.toggle(name, on) }),
     scene: walledScene(),
     built: { levels: [], actions: [] },
-    pickPoint: () => new THREE.Vector3(1, 0, 2),
+    pickSpot: () => new THREE.Vector3(1, 0, 2),
     playAction: (id) => app.actions.push(id),
   });
   // a section added later (scenes-tab.ts «Сцены») gets a body of its own, as the console gives it

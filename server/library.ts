@@ -1,7 +1,8 @@
-// The library folder, campaign/library/: what a new object starts from, one item per file. Read on request, never cached.
+// The library folder, campaign/library/: what a new object starts from, one item per file. The GM's
+// list is read from the disk each time; what the players' requests take from it is kept and read again when a file changed.
 
 import type { Dirent } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { freeId, isId, newId, slugify } from '../shared/ids.ts';
 import type { Issue, Result } from '../shared/issue.ts';
@@ -18,7 +19,10 @@ import type { Backups } from './store/backups.ts';
 
 export interface Library {
   run(a: Actor, op: LibOp): Promise<Ack<{ items: LibraryItem[]; issues: Issue[] }>>;
-  /** Every item that reads, for anybody: «Созидание» takes its catalog from them (shared/objects/traits/jjk/construct.ts). */
+  /**
+   * Every item that reads, for anybody: «Созидание» takes its catalog from them (shared/objects/traits/jjk/construct.ts).
+   * Shared between the callers: not to be changed. A file changed by hand counts within LOOK_MS.
+   */
   items(): Promise<LibraryItem[]>;
 }
 
@@ -26,6 +30,9 @@ type Listing = { items: LibraryItem[]; issues: Issue[] };
 
 /** The library as the game master's list orders it: groups, then names within a group, as a Russian reader sorts them. */
 const COLLATOR = new Intl.Collator('ru');
+
+/** How often `items` looks whether a file of the folder changed. */
+const LOOK_MS = 1_000;
 
 /** Library files are small; a file this long is still read whole to have the hash that guards its replacement. */
 const WHOLE_FILE = 64_000_000;
@@ -92,9 +99,32 @@ async function jsonNames(dir: string): Promise<string[]> {
  * `dir` is campaign/library. The file a save replaces is kept in backups/library/<id>/ as the collections keep theirs
  * (a timed copy, at most one in ten minutes), the file a remove deletes always.
  */
-export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Backups, 'keep'>; log(line: string): void }): Library {
+export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Backups, 'keep'>; log(line: string): void; clock?(): number }): Library {
   const { dir } = o;
   const fileOf = (id: Id) => path.join(dir, `${id}.json`);
+
+  /** The last listing read, the names, sizes and times of the files it was read from, and when they were looked at. */
+  let kept: { items: LibraryItem[]; print: string; at: number } | null = null;
+  const clock = o.clock ?? (() => performance.now());
+
+  /** What tells one state of the folder from another without reading its files. */
+  async function printOf(): Promise<string> {
+    const names = await jsonNames(dir);
+    return JSON.stringify(await Promise.all(names.map(async (name) => {
+      const s = await stat(path.join(dir, name)).catch(() => null);
+      return s === null ? [name] : [name, s.size, s.mtimeMs];
+    })));
+  }
+
+  async function keptItems(): Promise<LibraryItem[]> {
+    const now = clock();
+    if (kept !== null && now >= kept.at && now - kept.at < LOOK_MS) return kept.items;
+    // before the files: one written meanwhile looks changed the next time
+    const print = await printOf();
+    if (kept?.print === print) kept.at = now;
+    else kept = { items: (await list()).items, print, at: now };
+    return kept.items;
+  }
 
   async function list(): Promise<Listing> {
     const items: LibraryItem[] = [];
@@ -180,6 +210,7 @@ export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Back
   }
 
   async function perform(op: LibOp): Promise<Ack<Listing>> {
+    if (op.kind !== 'list') kept = null;
     try {
       const done = op.kind === 'save' ? await save(op.item) : op.kind === 'remove' ? await remove(op.id) : ({ ok: true } as const);
       if (!done.ok) return done;
@@ -203,7 +234,7 @@ export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Back
       return next;
     },
     items() {
-      const next = tail.then(() => list().then((l) => l.items, () => []));
+      const next = tail.then(() => keptItems().catch(() => []));
       tail = next;
       return next;
     },

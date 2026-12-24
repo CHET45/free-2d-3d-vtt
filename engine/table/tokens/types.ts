@@ -61,7 +61,9 @@ export interface TokenHost {
   anisotropy: number;
   assetUrl(id: AssetId): string;
   warm?(object: THREE.Object3D): Promise<unknown>;
-  /** Upward-facing visible surface under a screen point. */
+  /** How far from the camera the first surface drawn and not looked through is under a screen point, metres; absent: nothing covers a figurine. */
+  depthAt?(clientX: number, clientY: number): number;
+  /** The floor a figurine can be put on under a screen point. */
   pickGround(clientX: number, clientY: number): THREE.Vector3 | null;
   /** Standable surface straight below a world point, looked for from `reach` metres above it: where a drop line ends. */
   groundBelow?(p: THREE.Vector3, reach: number): THREE.Vector3 | null;
@@ -84,6 +86,8 @@ export interface TokenHost {
   now?(): number;
   /** The rig the scene offers under this id; absent: the scene offers none. */
   rig?(id: string): RigFactory | null;
+  /** A rig threw on its frame and is given no more of them on this page. */
+  broke?(what: string, err: unknown): void;
   /** Where an object an act aims at is this frame, world metres; absent or null: this page does not know it. */
   objectPoint?(id: Id): Vec3 | null;
 }

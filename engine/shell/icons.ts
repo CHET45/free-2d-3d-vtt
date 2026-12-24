@@ -23,6 +23,7 @@ const SYMBOLS = {
   gm: '<path d="M4 18l2-10 4 5 2-8 2 8 4-5 2 10z"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   figure: '<circle cx="12" cy="6" r="3"/><path d="M7 17v-2a5 5 0 0 1 10 0v2"/><ellipse cx="12" cy="20" rx="7" ry="2"/>',
+  party: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.2A6 6 0 0 1 21 18.5V20"/>',
   grid: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>',
   wall: '<path d="M19 3v18M19 7l2-2M19 12l2-2M19 17l2-2M3 12h11M10 8l4 4-4 4"/>',
   pencil: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',

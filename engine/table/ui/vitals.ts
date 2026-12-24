@@ -1,11 +1,14 @@
 // The left part of the bottom panel (the approved mockup's .vit): the avatar, the name
 // over a grid of bars — hit points first, then the pinned counters, column after column — and the chips «Защита» and
-// speed. Its width follows the number of columns only. On a phone it is a pill of the character played.
+// speed. Its width follows the number of columns only. On a phone it is a pill of the character played: its number
+// opens the same popover of damage and healing, and a button the list of the party (party-list.ts).
 
 import { html, nothing, type TemplateResult } from 'lit-html';
 import type { Counter } from '../../../shared/model.ts';
 import { formatFeetChip } from '../../../shared/units.ts';
 import type { CharGm, CharSheet, CharView, Hp } from '../../../shared/view.ts';
+import { icon } from '../../shell/icons.ts';
+import { isPhone, onPhone } from '../../shell/phone.ts';
 import { barsPerColumn, counterGrid, VIT, type GridCell } from '../state/panel.ts';
 import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../state/read.ts';
 import { cardSubject, shownToken } from '../state/select.ts';
@@ -15,12 +18,14 @@ import { COUNTER_LIST_POP, counterBar, counterList } from './counter-list.ts';
 import { openDefensePop } from './def-pop.ts';
 import { openHpPop } from './hp-pop.ts';
 import { avatar, enterBlock, hpStep } from './parts.ts';
+import { PARTY_LIST_POP, partyPop } from './party-list.ts';
 import { mountView, type Tpl, type View } from './view.ts';
 import { t } from '../../../shared/i18n.ts';
 
-const PHONE = '(max-width: 760px)';
 /** The width one more column of bars adds, in em of the panel's font: a bar and the gap before it. */
 const COLUMN_EM = VIT.bar + VIT.colGap;
+
+type PopKind = 'hp' | 'number' | 'list' | 'def' | 'party';
 
 /** How tall the panel is and how many columns of bars it may give the left part. */
 export interface PanelForm {
@@ -36,7 +41,6 @@ export function shellForm(table: Pick<Table, 'ctx'>): PanelForm {
   return { rows: () => shell.grid.rows(), maxColumns: () => shell.form().columns };
 }
 
-const query = (q: string): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(q) : null);
 const by = (e: MouseEvent): number => (e.shiftKey ? 5 : 1);
 const percent = (share: number): string => `${(Math.min(1, Math.max(0, share)) * 100).toFixed(1)}%`;
 /** The hit point button's title: what it opens, and the whole reading, which a narrow bar may cut at the temporary points. */
@@ -55,7 +59,6 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
   const report = (want: number, shown: number): void => {
     bars = { want, shown };
   };
-  const phone = query(PHONE);
   /** Nothing is shown before the first snapshot; afterwards the part keeps its last state while the server is away. */
   let seen = false;
   let dead = false;
@@ -67,12 +70,12 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
    * any of them closes when the subject changes, so that a number never lands on another character.
    */
   let popAt: Element | null = null;
-  let popKind: 'hp' | 'number' | 'list' | 'def' = 'hp';
+  let popKind: PopKind = 'hp';
   let popFor = '';
   /** The subject of the last paint, as a key; '' for none. */
   let subject = '';
   const keyOf = (t: Target): string => `${t.char}|${t.token ?? ''}`;
-  const opened = (at: Element, kind: 'hp' | 'number' | 'list' | 'def', t: Target): void => {
+  const opened = (at: Element, kind: PopKind, t: Target): void => {
     popAt = at;
     popKind = kind;
     popFor = keyOf(t);
@@ -85,18 +88,20 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     else open();
   }
 
+  /** A press on the hit points: a number, then damage, healing or temporary points. */
+  const openHp = (target: Target) => (e: Event): void => {
+    const at = e.currentTarget as Element;
+    toggle(at, () => {
+      openHpPop(table, at, target);
+      opened(at, 'hp', target);
+    });
+  };
+
   function hpBar(target: Target, v: Hp): Tpl {
-    const openHp = (e: Event) => {
-      const at = e.currentTarget as Element;
-      toggle(at, () => {
-        openHpPop(table, at, target);
-        opened(at, 'hp', target);
-      });
-    };
     return html`<div class="bar hp">
       <i style=${`width:${percent(hpPercent(v))}`}></i>
       <button class="pm" type="button" aria-label=${t('Убавить хиты')} @click=${(e: MouseEvent) => hpStep(table, target, -by(e))}>−</button>
-      <button class="mid" type="button" title=${hpTitle(v)} @click=${openHp}><span class="bv">${v.hp} / ${v.hpMax}</span>${v.hpTemp > 0
+      <button class="mid" type="button" title=${hpTitle(v)} @click=${openHp(target)}><span class="bv">${v.hp} / ${v.hpMax}</span>${v.hpTemp > 0
         ? html`<span class="tm">${t`+${v.hpTemp} врем.`}</span>`
         : nothing}</button>
       <button class="pm" type="button" aria-label=${t('Прибавить хиты')} @click=${(e: MouseEvent) => hpStep(table, target, by(e))}>+</button>
@@ -195,24 +200,40 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     if (main === null || !char) return nothing;
     const token = shownToken(store, main);
     const target: Target = { char: main, token };
+    // the popovers of the pill close with a change of whose it is
+    subject = keyOf(target);
     const hp = store.hpOf(target);
-    const read = hp ? html`<span class="hp-read">${hp.hp} / ${hp.hpMax}</span>` : nothing;
+    const mayHp = hp !== null && store.access(main) !== 'none';
+    const read = !hp ? nothing : !mayHp ? html`<span class="hp-read">${hp.hp} / ${hp.hpMax}</span>`
+      : html`<button class="sh-btn hp-read pill-hp" type="button" aria-haspopup="dialog" title=${hpTitle(hp)} @click=${openHp(target)}>${hp.hp} / ${hp.hpMax}${hp.hpTemp > 0
+        ? html`<span class="tm">+${hp.hpTemp}</span>`
+        : nothing}</button>`;
+    const openParty = (e: Event): void => {
+      const at = e.currentTarget as Element;
+      toggle(at, () => {
+        shell.pop.open(at, () => partyPop(table), PARTY_LIST_POP);
+        opened(at, 'party', target);
+      });
+    };
+    const party = html`<button class="icon-btn step pill-party" type="button" aria-haspopup="dialog" aria-label=${t('Отряд')} title=${t('Отряд')} @click=${openParty}>${icon('party')}</button>`;
     if (token === null) {
       const why = enterBlock(table, main);
       return html`<div class="panel pill away">
         <button class="pill-avatar" type="button" aria-label=${why ?? t`${char.name} — не на сцене. Щёлкните, чтобы выйти`}
           ?disabled=${why !== null || !store.canEnter(main)} @click=${() => void table.enterScene(main)}>${avatar(char, 36, table.assetUrl)}<span class="plus" aria-hidden="true">+</span></button>
         ${read}
+        ${party}
       </div>`;
     }
     return html`<div class="panel pill">
       <button class="pill-avatar" type="button" aria-label=${t('Открыть лист персонажа')} @click=${() => table.openSheet(target)}>${avatar(char, 36, table.assetUrl)}</button>
       <button class="icon-btn step" type="button" aria-label=${t('К фигурке')} title=${t('К фигурке')} @click=${() => { store.select(token); table.focusToken(token); }}>⌖</button>
       ${read}
-      ${hp && store.access(main) !== 'none'
+      ${mayHp
         ? html`<button class="icon-btn step" type="button" aria-label=${t('Убавить')} @click=${(e: MouseEvent) => hpStep(table, target, -by(e))}>−</button><button
             class="icon-btn step" type="button" aria-label=${t('Прибавить')} @click=${(e: MouseEvent) => hpStep(table, target, by(e))}>+</button>`
         : nothing}
+      ${party}
     </div>`;
   }
 
@@ -223,7 +244,8 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     // no grid of bars until one is drawn below
     report(0, 0);
     if (!seen) return nothing;
-    if (phone?.matches) return pill();
+    // the GM plays no character: the selected figurine stays his subject on a phone too
+    if (isPhone() && table.role === 'player') return pill();
     const t = cardSubject(store);
     const char = t ? store.char(t.char) : undefined;
     if (!t || !char) return nothing;
@@ -239,14 +261,14 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     if (popAt) queueMicrotask(() => {
       if (!popAt || !shell.pop.isOpen(popAt)) popAt = null;
       else if (popFor !== subject) shell.pop.close();
-      // the list and «Защита» show the values just painted
-      else if (popKind === 'list' || popKind === 'def') shell.pop.refresh();
+      // the lists and «Защита» show the values just painted
+      else if (popKind === 'list' || popKind === 'def' || popKind === 'party') shell.pop.refresh();
     });
     return out;
   });
 
   const redraw = () => view.refresh();
-  phone?.addEventListener('change', redraw);
+  const offPhone = onPhone(redraw);
   // the stage or the cell size changed: the grid may take more or fewer columns now
   shell.onChange(() => {
     if (!dead && formKey() !== laidFor) view.refresh();
@@ -258,7 +280,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     dispose() {
       dead = true;
       view.dispose();
-      phone?.removeEventListener('change', redraw);
+      offPhone();
     },
   };
 }

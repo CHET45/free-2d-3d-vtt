@@ -49,6 +49,30 @@ test('without an order there is the round alone; with it a player sees who goes,
   assert.equal(b.table.store.selection(), 'm1');
 });
 
+test('one met and out of sight stands there grey under the name the player knows; its turn neither calls him nor leads his camera', () => {
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий')], tokens: [token('t1', 'yuli')] }));
+  const known = { name: 'Страж', look: { kind: 'chip', color: '#884422', scale: 1 }, portrait: null };
+  const queue = (at) => ({ round: 1, queue: { at, list: [{ token: 'g1', known }, { token: 't1', init: 3 }] } });
+  const before = b.table.store.selection();
+  b.socket.fire('delta', { turn: queue('t1') });
+  dom.flush();
+  const face = () => faces(b)[0];
+  assert.deepEqual(names(b), ['Страж: вне поля зрения', 'Юлий']);
+  assert.ok(face().classList.contains('lost') && !face().classList.contains('at'));
+  assert.equal(face().querySelector('.turn-n'), null);
+  const toasts = b.toasts.length;
+  b.socket.fire('delta', { turn: queue('g1') });
+  dom.flush();
+  assert.equal(b.toasts.length, toasts, 'not his turn');
+  assert.ok(face().classList.contains('at'));
+  assert.equal(face().getAttribute('aria-label'), 'Страж: сейчас ходит, вне поля зрения');
+  click(face());
+  assert.equal(b.toasts.at(-1), 'Страж: сейчас ходит, вне поля зрения');
+  assert.equal(b.table.store.selection(), before, 'there is nothing to select');
+});
+
 test('the GM switches it on in «Инструменты», passes turns, writes initiative in «Список»', async () => {
   const b = tableBench({ role: 'gm', name: '' });
   attachRound(b.table, { extra: turnActions(b.table) });

@@ -68,8 +68,8 @@ export interface UI {
   hideTooltip(): void;
   /** Shows which device the scroll gestures come from, in the help card. */
   setWheel(mode: WheelMode, device: WheelDevice): void;
-  /** Short hint at the bottom of the screen that fades on its own. */
-  flashHint(text: string): void;
+  /** Short hint at the bottom of the screen that fades on its own, after `ms` (default 6000). */
+  flashHint(text: string, ms?: number): void;
   /** The card of the controls; the bottom panel's menu opens it. */
   openHelp(): void;
   ready(): void;
@@ -380,11 +380,11 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
       wheelButtons.forEach((b, k) => b.classList.toggle('active', k === mode));
       wheelNow.textContent = mode === 'auto' ? t`сейчас: ${device === 'touchpad' ? t('тачпад') : t('мышь')}` : '';
     },
-    flashHint(text) {
+    flashHint(text, ms = 6000) {
       hint.textContent = text;
       hint.classList.add('show');
       window.clearTimeout(hintTimer);
-      hintTimer = window.setTimeout(() => hint.classList.remove('show'), 6000);
+      hintTimer = window.setTimeout(() => hint.classList.remove('show'), ms);
     },
     openHelp,
     ready() {

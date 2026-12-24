@@ -49,7 +49,8 @@ export function openLayouts(o: {
   restored(now: SessionCheckpoint, was: ObjectsFile): void;
 }): Layouts {
   const { world: w, scene } = o;
-  const kept = (reason: string | null) => fallsBack(reason) || reason === 'replaced';
+  // .pending: the last state of an evening the server could not write into the files when it stopped
+  const kept = (reason: string | null) => fallsBack(reason) || reason === 'replaced' || reason === 'pending';
 
   async function copies<T>(folder: 'tables' | 'objects', max: number, parse: (raw: Record<string, unknown>) => Result<T>): Promise<Array<Copy<T>>> {
     const out: Array<Copy<T>> = [];

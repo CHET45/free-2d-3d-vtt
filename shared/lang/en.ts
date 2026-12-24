@@ -137,6 +137,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Эту дверь открывает ведущий.': 'Only the GM opens this door.',
   'Подойдите к двери ближе.': 'Come closer to the door.',
   'Этой лестницы больше нет.': 'These stairs no longer exist.',
+  'за столом больше нет места': 'the table is full',
   'Подойдите к лестнице ближе.': 'Come closer to the stairs.',
   'Подняться': 'Go up',
   'Спуститься': 'Go down',
@@ -265,6 +266,9 @@ export const EN: Readonly<Record<string, string>> = {
   'Похоже, установлена другая версия three.js. Запустите npm ci в папке стола и соберите его заново.': 'Another version of three.js seems to be installed. Run npm ci in the table’s folder and build it anew.',
   'Ошибка в коде сцены': 'An error in the scene’s code',
   '{0}. Подробности — в консоли браузера (F12).': '{0}. The details are in the browser’s console (F12).',
+  'В сцене нет ни одного вида камеры: добавьте хотя бы один в список views.': 'The scene has no camera view: add at least one to its list “views”.',
+  'Часть анимации сцены остановлена из-за ошибки.': 'A part of the scene’s animation was stopped by an error.',
+  'Картинка остановилась из-за ошибки. Обновите страницу.': 'The picture was stopped by an error. Reload the page.',
   'Срез': 'Cutaway',
   'Скрывать крышу и стены, обращённые к камере': 'Hide the roof and the walls that face the camera',
   'Показать или скрыть: {0} и всё выше': 'Show or hide: {0} and everything above',
@@ -278,7 +282,8 @@ export const EN: Readonly<Record<string, string>> = {
   'сейчас остановлена: кадры шли медленно': 'stopped for now: frames were slow',
   'Назад к общему плану — клавиша Home или «Общий план» в меню сцены': 'Back to the overview: the Home key or “Overview” in the scene menu',
   'Графика остановлена': 'Graphics stopped',
-  'Браузер сбросил 3D-контекст (обычно из-за нехватки видеопамяти). Страница обновится сама, когда браузер вернёт графику, или обновите её вручную; при повторении выберите «Низкое» в настройках графики (меню «⋯»).': 'The browser dropped the 3D context, usually for lack of video memory. The page will reload once graphics are back, or reload it yourself; if it happens again, choose the lowest quality in the graphics settings (menu “⋯”).',
+  'Браузер сбросил 3D-контекст (обычно из-за нехватки видеопамяти). Страница обновится сама, когда браузер вернёт графику, или обновите её вручную. Она начнёт с «Низкого» качества.': 'The browser dropped the 3D context, usually for lack of video memory. The page will reload once graphics are back, or reload it yourself. It will start on the “Low” quality.',
+  'Браузер сбросил графику, поэтому сейчас стоит «Низкое» качество. Поменять его можно в меню «⋯» → «Настройки».': 'The browser dropped the graphics, so the quality is “Low” for now. You can change it in the menu “⋯” → “Settings”.',
 
   // ── the 2D map (engine2d) ──
   'Карта не загрузилась': 'The map did not load',
@@ -308,6 +313,8 @@ export const EN: Readonly<Record<string, string>> = {
   // ── the order of turns (engine/table/ui/turn-strip.ts, engine/table/round.ts) ──
   'Порядок ходов': 'Turn order',
   '{0}: сейчас ходит': '{0}: taking a turn now',
+  '{0}: вне поля зрения': '{0}: out of sight',
+  '{0}: сейчас ходит, вне поля зрения': '{0}: taking a turn now, out of sight',
   'Бросить инициативу': 'Roll initiative',
   'Ваш ход: {0}': 'Your turn: {0}',
 
@@ -798,6 +805,7 @@ export const EN: Readonly<Record<string, string>> = {
   'дальность: {0}': 'range: {0}',
   '{0}: применено. Счётчик меняешь сам': '{0}: used. Change the counter yourself',
   'Прицеливание ещё загружается': 'Aiming is still loading',
+  'Способности применяют с компьютера или планшета': 'Abilities are cast from a computer or a tablet',
   'Применить': 'Use',
   'Убрать с панели': 'Take off the panel',
   '{0} · правый клик: подробно': '{0} · right click: details',
@@ -1080,6 +1088,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Открыть дверь': 'Open the door',
   'Здесь темно: вашей фигурки нет на карте.': 'It is dark here: your figure is not on the map.',
   'Выйти на карту': 'Enter the map',
+  'Пока темно: сцена откроется, когда ведущий откроет свою страницу.': 'Dark for now: the scene opens once the game master opens their page.',
   'Здесь темно: ведущий ещё не поставил вашу фигурку.': 'It is dark here: the GM has not placed your figure yet.',
   '{0}: видели здесь': '{0}: last seen here',
   'Видели здесь': 'Last seen here',

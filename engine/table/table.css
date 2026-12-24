@@ -6,13 +6,11 @@
 .party-m, .hotbar, .aim-strip { pointer-events: auto; }
 
 /* The hint chip stands over the bottom panel's slots */
-@media (min-width: 761px) {
-  body.has-hotbar { --hot-h: 64px; }
-}
+body.has-hotbar { --hot-h: 64px; }
 
 /* ── bottom panel ── */
 /* what stands in the left part (the bars, or the phone's pill) has no frame of its own: the panel is the frame */
-.sh-vitals .vitals-host > * { display: flex; align-items: center; gap: .6em; background: none; border: 0; padding: 0; box-shadow: none; }
+.sh-vitals .vitals-host > * { display: flex; align-items: center; gap: .6em; background: none; border: 0; padding: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .sh-slots .hotbar-wrap { position: static; }
 
 /* The left part of the bottom panel (vitals.ts): the approved mockup's .vit, .bar and .vch. Its width is a function of the grid only — avatar + columns × (11.5em + .6em) + the chips column, all in
@@ -212,6 +210,18 @@
 .pill { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 999px; }
 .pill-avatar { position: relative; padding: 0; color: inherit; background: none; border: none; border-radius: 50%; cursor: pointer; }
 .pill.away .pill-avatar .avatar { opacity: 0.55; }
+.pill .icon-btn { display: inline-grid; place-items: center; flex: none; padding: 0; }
+/* the number opens the damage and healing (hp-pop.ts) */
+.pill-hp { min-height: 40px; padding: 0 6px; }
+.pill-hp .tm { color: #bcd3ff; }
+/* the party behind its button on the pill (party-list.ts) */
+.party-list { display: flex; flex-direction: column; }
+.party-li { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 2px 8px; }
+.party-li-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.party-li-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-li-hp { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mut); }
+.party-li-hp .hpbar { flex: 1; min-width: 0; height: 4px; }
+.party-li .sh-btn { flex: none; min-height: 44px; font-size: 12.5px; }
 
 /* ── ability cells: the mockup's #hot. «Размер ячеек» scales them: they are measured in em of
    the bottom panel's font (shell.css), 12.5 px at «Обычные», so a cell is 38.75 px there and the gap 4.4 px ── */
@@ -456,22 +466,31 @@ i.death-mark { cursor: default; }
 @media (pointer: coarse) {
   .icon-btn.step, .sheet .icon-btn.small, .lobby .icon-btn.small { width: 40px; height: 40px; }
   .stepper .inp.num, .counter-row .inp.num { min-height: 40px; }
+  .hpop .inp, .hpop .sh-btn { min-height: 44px; }
   .swatch { width: 40px; height: 40px; }
   /* a key named in a menu is no use to a finger */
   .sh-row kbd { display: none; }
 }
 
 /* ── phone: the scene, the pill of the character played, the sheet over the whole screen ── */
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  body.has-hotbar { --hot-h: 0px; }
   .sh-party > .party, .sh-slots > .hotbar-wrap, .sh-cells-menu { display: none; }
+  .sh-vitals .vitals-host > .pill { flex-wrap: wrap; justify-content: center; gap: 4px; }
   .sheet { inset: 0; width: auto; border: none; border-radius: 0; }
   /* clip, not hidden: a scroll box here would hold the strip «Следующий d20» at the end of the sheet, off the screen */
   .sheet-inner { overflow-x: clip; }
   .sheet-body { flex: none; overflow: visible; }
-  .lobby { padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+  .lobby { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
   .panel.lobby-card { width: 100%; height: 100%; border: none; border-radius: 0; }
   /* no ability cells here (above), so nothing to put on them */
   .sheet-body .to-panel { display: none; }
+}
+/* on its side: the head of the sheet goes with the page, it would take half of the height */
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .sheet-head { position: static; }
+  /* the keyboard takes most of the height: the number is typed at the top of the screen */
+  .sh-pop:has(> .hpop) { top: 8px !important; bottom: auto !important; max-height: calc(100% - 16px) !important; }
 }
 /* a finger on the sheet: what is pressed is at least 40 high, the lines stay as close as they can */
 @media (pointer: coarse) {

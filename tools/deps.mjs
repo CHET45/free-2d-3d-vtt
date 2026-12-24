@@ -2,6 +2,7 @@
 // missing, or when an installed one is not of the version package-lock.json names (the project was updated); else 0.
 //
 //   node tools/deps.mjs
+//   node tools/deps.mjs --failed    the word of a launcher whose `npm install` failed
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,7 +36,10 @@ export function stale(root) {
   return { missing, old };
 }
 
-if (isMain(import.meta.url)) {
+if (isMain(import.meta.url) && process.argv.includes('--failed')) {
+  console.error('\nПакеты не установились, стол не запущен. Проверьте интернет и запустите снова; причина написана выше.');
+  console.error('The packages were not installed, the table is not started. Check the internet and start again; the reason is above.\n');
+} else if (isMain(import.meta.url)) {
   const { missing, old } = stale(ROOT);
   const line = (what, names) => console.log(`${what}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` + ${names.length - 5}` : ''}`);
   if (missing.length) line('Не установлены пакеты · Packages to install', missing);

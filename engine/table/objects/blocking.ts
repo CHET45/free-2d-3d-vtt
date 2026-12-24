@@ -182,7 +182,7 @@ export function createBlocking(table: Table, _layer: ObjectsLayer): Blocking {
     say(leg.hit);
     // the way was judged at the height of `from`, so the spot is dropped from that level and never from the level of `to`
     const spot = to.clone().set(leg.p[0], start[1], leg.p[2]);
-    return ctx.groundBelow(spot) ?? spot;
+    return ctx.groundBelow(spot, undefined, { feet: true }) ?? spot;
   };
 
   const apply = (): void => {

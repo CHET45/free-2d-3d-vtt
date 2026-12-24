@@ -7,25 +7,38 @@ Client code.
 - `scene.ts` defines the scene API (`defineScene`, `SceneBuilder`)
 - `app.ts` runs it (`AppContext`, frame hooks)
 - `room.ts` builds walls with cutaway
-- `ceiling.ts` shows a ceiling of `b.ceiling(level)` only from below (fade to 35 % while the camera under it looks up steeper than 10°; no shadow, no floor)
-- `input-core.ts` (pure) and `input.ts` (DOM binding) decide who gets pointer and key input: idle layers, one tool mode at a time, key bindings. A tap may travel `tapPx`: 6 px for a mouse, 12 for a finger; a gesture that draws a line asks for less by its `slack`. A finger resting for `HOLD_MS` is asked of the layers as `hold` (the menu of a figurine): no click and no drag follow it. On HTML buttons the same is `table/ui/long-press.ts`: a held finger sends `contextmenu`, which iPhones never do. Never compare with `TAP_PX` where a finger may come
+- `ceiling.ts` shows a ceiling of `b.ceiling(level)` only from below (it fades in to fully opaque while the camera under it looks up steeper than 10°; no shadow, no floor)
+- `input-core.ts` (pure) and `input.ts` (DOM binding) decide who gets pointer and key input: idle layers, one tool mode at a time, key bindings. A tap may travel `tapPx`: 6 px for a mouse, 12 for a finger; a gesture that draws a line asks for less by its `slack`. A finger resting for `HOLD_MS` is asked of the layers as `hold` (the menu of a figurine): no click and no drag follow it. A second finger that comes down before the first one moved past the tap radius makes a pinch: the drag ends as `cancel`, and the camera hears both presses (`pinch`); a drag on its way goes on. On HTML buttons the same is `table/ui/long-press.ts`: a held finger sends `contextmenu`, which iPhones never do. Never compare with `TAP_PX` where a finger may come
+
+- `context-loss.ts`: the browser took the WebGL context away. The page loads again when it is back, and a mark in localStorage makes that load start on «Низкое» with a line that says so, without the start probe and without smoothing. The kept choice stays; the mark goes after a minute without a loss, so the load after that is an ordinary one
 
 ## `engine/shell/`
 
 The regions of the screen (scene button, party, turn bar, bottom panel, right dock), the dock with its tabs and floating windows, the layout rule (`layout.ts`, pure) and the layout remembered in the browser (`prefs.ts`); public code.
 
 - `engine/ui.ts` builds it.
+- `phone.ts` says what a phone is: a window up to 760 px wide, or one held sideways (a finger, up to 500 px high and 1000 wide, so that a tablet with its keyboard open stays a tablet). Code asks `isPhone()` and follows a turn of the page with `onPhone()`; a style sheet repeats the text of `PHONE` or `PHONE_SIDEWAYS`, and `phone.test.ts` holds every sheet outside `engine/gm/` to it. The GM's `gm.css` keeps a width of its own.
+- A phone on its side is about 360 px high: the dock takes the whole screen there, over the bottom panel, and the scene does not move.
 
 ## `engine/parts.ts`
 
 Map parts: `mapParts(root)` is the one list `[{ id, min, max }]` of part boxes (objects tagged `userData.part`, by the scene or `b.part`) for the page and the sight file
 
-- `createParts` (`ctx.parts`, `window.__parts` under `?debug`) hides a part whole from the camera (its objects leave layer 0 for `PART_HIDDEN_LAYER`, which rays for the ground and the camera's floor still ask, and its members get the mark `PART_HIDDEN`; `visible` stays another layer's; its sun shadow stays, the scene's shadow map holds every part) while its box is out of the view
+- `createParts` (`ctx.parts`, `window.__parts` under `?debug`) hides a part whole from the camera (its objects leave layer 0 for `PART_HIDDEN_LAYER`, which rays for the ground and the camera's floor still ask, and its members get the mark `PART_HIDDEN`; `visible` stays another layer's; its sun shadow stays, the scene's shadow map holds every part; its lights stay on too, for they reach into the room in view, and their number, which every lit material is compiled for, never changes with the view) while its box is out of the view
 - In the view only past its own `far` or the fog's far end from the camera, or under `PART_MIN_PX` on screen
 - A level's loose things inside a part's box join it, and the build moves the level kits' static inside a part into a batch of that part.
 - `decorMode` runs, slows or rests a `b.animate` loop by its `at`, `part` and `far` (only a named `part` rests it with its zone).
 - `setKnown(ids)` leaves out the parts the viewer's characters never explored (the fog of war, `engine/scene-fog/`); null draws them all.
 - `?debug&parts=off` builds and draws without parts, for comparison.
+
+## `engine/surfaces.ts`
+
+What a ray through the scene meets, one raycaster for the page. `pickPoint` and `pickFace` give the first drawn surface, `depthAt` how far the first one is that is not looked through (a transparent material, an `alphaMap`; the roof and `ctx.addScreens` count too).
+
+- `pickGround` and `groundBelow` give a face that looks up: a thing may lie on any. With `{ feet: true }` they give the floor for a figurine, and everything that puts one down asks so: a drag, a carry, «Поставить фигурку», a group (`gm/group3d.ts`), the barrier, a player's own arrival. `{ shown: true }` of `groundBelow` leaves out hidden levels; under the pointer they never count
+- No floor for a figurine: the sides of a `room()` with their frames and lintels, what hangs on the `upper` of a `b.wall`, a wall of a raised map (`WALL_FOOT`), a thing of `b.object` without `walk` (the table's record goes over it, `ctx.setWalk`), and a rail, a fence or a low wall of loose geometry: a part narrower than 0.5 m with the floor 0.4 to 1.9 m lower beside it. A beam over a deeper pit is a bridge. The ray goes on to the floor behind
+- Null, and the hand waits at the last spot: behind a wall that hides the figurine's head, on a storey below the wall the ray went through, under a drawn roof. A thing nobody walks on is stood on when there is nothing else
+- `pickSpot`, for the ruler and the marks: like `pickPoint`, but over the edge of a wall and a rail it is the floor of `pickGround`, and the walls of a raised map are looked past
 
 ## `engine/loading/`
 
@@ -47,6 +60,7 @@ Render on demand, the decision of a frame (pure): draw only on camera movement, 
 - A loop's call that returns false changed nothing and asks for no frame
 - With every loop at rest nothing is drawn for them
 - A change of the shown map parts (`view`) is a scene change.
+- An error in a call of the frame never stops the picture. An ambient loop or a scene action (`app.ts`) is over at its first error, a rig too (`table/tokens/manager.ts`), a frame hook after `STRIKES` errors in a row, its `tick` and `place` apart; the input is only told of. What is over stays so until the page loads again: `ctx.broke` puts one neutral line on the page and the error in the console (`__scene.broken` under `?debug`). An error of the engine itself (camera, walls, the render) costs its frame; after three in a row the page asks to be loaded again
 
 ## `engine/home-key.ts`
 

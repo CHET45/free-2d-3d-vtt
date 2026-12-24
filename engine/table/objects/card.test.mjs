@@ -38,7 +38,7 @@ const { attachObjects } = await import('./attach.ts');
 
 beforeEach(() => dom.reset());
 
-const PHONE = '(max-width: 760px)';
+const { PHONE } = await import('../../shell/phone.ts');
 const W = 800;
 const H = 600;
 const CRATE = { kind: 'parts', parts: [{ kind: 'box', size: [1, 1, 1], at: [0, 0, 0], color: '#808080' }] };

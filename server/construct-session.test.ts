@@ -43,6 +43,11 @@ test('a quick making rolls the check as the maker\'s roll and tells only the GM 
     assert.deepEqual(pistol && [pistol.cost, pistol.dc], [3, 14]);
     assert.equal(JSON.stringify(list.items).includes('Огнестрел'), false, 'the defect table is the GM\'s');
 
+    // a list nobody of his makes things of, and a player without such an ability; the GM reads any
+    assert.deepEqual(await me.request('construct:list', { list: 'gear' }), { ok: false, code: 'forbidden' });
+    assert.deepEqual(await kei.request('construct:list', {}), { ok: false, code: 'forbidden' });
+    assert.ok((await gm.request('construct:list', { list: 'gear' })).ok);
+
     const notice = gm.next('notice', 3_000);
     const r = await me.request('construct', { caster: 't-ilya', item: 'made-pistol', at: [1, 0, 1], vis: 'all' });
     assert.ok(r.ok, JSON.stringify(r));

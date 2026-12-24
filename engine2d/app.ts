@@ -23,7 +23,7 @@ import type { Map2d, MapPlace, ScenePage } from '../shared/map2d.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { drawGrid } from './grid.ts';
 import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerPoint } from './ruler.ts';
-import { blend, clampView, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
+import { blend, clampView, createFitRoom, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
 import { t } from '../shared/i18n.ts';
 
@@ -71,7 +71,7 @@ export interface App2d extends TableHost {
   view(): View;
   /** A new view, limits applied; `glide`: over a short time. */
   setView(v: View, glide?: boolean): void;
-  /** The whole map (Home, «Вся карта»). */
+  /** The whole map (Home, «Вся карта»), beside the docked panel when one is open. */
   fit(glide?: boolean): void;
   /** The view to a map point, keeping the scale unless it is far out. */
   lookAt(x: number, z: number, glide?: boolean): void;
@@ -253,11 +253,11 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   // ── The view ──────────────────────────────────────────────────────────────
   let screen: Size = { w: Math.max(1, root.clientWidth), h: Math.max(1, root.clientHeight) };
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
-  /** What covers the map's edges now: the top row, the bottom panel, the docked panel on the right (the GM's console). */
-  const inset = () => ({ top: TOP_ROW_PX, bottom: BOTTOM_PANEL_PX, right: dockWidth() });
+  /** Of the docked panel on the right: the sheet, the GM's console. */
   let dockWidth = (): number => 0;
-  let view: View = fitView(size, screen, inset());
-  /** The view is the whole map, until a hand moves it: a resize, a turned phone or an opened panel fits it again. */
+  const fitRoom = createFitRoom({ top: TOP_ROW_PX, bottom: BOTTOM_PANEL_PX, dock: () => dockWidth(), width: () => screen.w });
+  let view: View = fitView(size, screen, fitRoom.fit());
+  /** The view is the whole map, until a hand moves it: a resize or a turned phone fits it again, a panel over the map never does. */
   let whole = true;
   let glide: { from: View; to: View; t0: number } | null = null;
   let locked = false;
@@ -267,17 +267,25 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
 
   const rect = (): DOMRect => root.getBoundingClientRect();
   const resize = (): void => {
-    screen = { w: Math.max(1, root.clientWidth), h: Math.max(1, root.clientHeight) };
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const now = { w: Math.max(1, root.clientWidth), h: Math.max(1, root.clientHeight) };
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const [w, h] = [Math.round(now.w * ratio), Math.round(now.h * ratio)];
+    // a size set anew wipes a canvas, even when it is the same one
+    if (now.w === screen.w && now.h === screen.h && ratio === dpr && top.width === w && top.height === h) return;
+    screen = now;
+    dpr = ratio;
     for (const { canvas } of layers.values()) {
-      canvas.width = Math.round(screen.w * dpr);
-      canvas.height = Math.round(screen.h * dpr);
+      canvas.width = w;
+      canvas.height = h;
     }
-    view = viewOnScreenChange(view, whole, glide !== null, size, screen, inset());
+    fitRoom.resized();
+    view = viewOnScreenChange(view, whole, glide !== null, size, screen, whole ? fitRoom.fit() : fitRoom.limits());
     // a glide on its way to the whole map ends at the whole map of the new size
-    if (glide && whole) glide.to = clampView(fitView(size, screen, inset()), screen, size, inset());
+    if (glide && whole) glide.to = clampView(fitView(size, screen, fitRoom.fit()), screen, size, fitRoom.limits());
     markDirty();
     for (const fn of viewListeners) fn();
+    // in this very frame: until the next one the wiped canvases would show as a flash of nothing
+    drawDirty();
   };
 
   /** The view moved a moment ago: the map and the discs are drawn the cheap way until it rests. */
@@ -294,7 +302,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   };
 
   const setView = (v: View, smooth = false): void => {
-    const next = clampView(v, screen, size, inset());
+    const next = clampView(v, screen, size, fitRoom.limits());
     if (smooth && !reducedMotion) {
       glide = { from: view, to: next, t0: performance.now() };
       request();
@@ -307,11 +315,12 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     for (const fn of viewListeners) fn();
   };
   const fit = (smooth = false): void => {
-    setView(fitView(size, screen, inset()), smooth);
+    fitRoom.ask();
+    setView(fitView(size, screen, fitRoom.fit()), smooth);
     whole = true;
   };
   const look = (x: number, z: number, smooth = true): void => {
-    const near = Math.max(view.scale, fitView(size, screen, inset()).scale * LOOK_SCALE);
+    const near = Math.max(view.scale, fitView(size, screen, fitRoom.fit()).scale * LOOK_SCALE);
     setView(lookAt(screen, size, x, z, near), smooth);
     whole = false;
   };
@@ -333,6 +342,30 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     request();
   }
   const drawFrame = (): DrawFrame => ({ view, screen, dpr, moving, map: size, toScreen: (x, z) => toScreen(view, screen, x, z) });
+  /** Draws the layers marked; true when a drawing marked one more. */
+  function drawDirty(): boolean {
+    if (dirty.size === 0) return false;
+    const f = drawFrame();
+    // a drawing may mark a layer for the next frame (the speed ring follows the figurines): taken apart first
+    const due = LAYERS.filter((l) => dirty.has(l));
+    dirty.clear();
+    for (const name of due) {
+      const { canvas, g, draws } = layers.get(name)!;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      for (const d of draws) {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.save();
+        try {
+          d.draw(g, f);
+        } catch (e) {
+          console.error('draw', name, e);
+        }
+        g.restore();
+      }
+    }
+    return dirty.size > 0;
+  }
   function frame(time: number): void {
     raf = 0;
     const dt = last ? Math.min(0.1, (time - last) / 1000) : 0;
@@ -351,28 +384,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     }
     for (const t of [...ticks]) if (t(dt, time)) again = true;
     input.frame();
-    if (dirty.size) {
-      const f = drawFrame();
-      // a drawing may mark a layer for the next frame (the speed ring follows the figurines): taken apart first
-      const due = LAYERS.filter((l) => dirty.has(l));
-      dirty.clear();
-      for (const name of due) {
-        const { canvas, g, draws } = layers.get(name)!;
-        g.setTransform(1, 0, 0, 1, 0, 0);
-        g.clearRect(0, 0, canvas.width, canvas.height);
-        for (const d of draws) {
-          g.setTransform(dpr, 0, 0, dpr, 0, 0);
-          g.save();
-          try {
-            d.draw(g, f);
-          } catch (e) {
-            console.error('draw', name, e);
-          }
-          g.restore();
-        }
-      }
-      if (dirty.size) again = true;
-    }
+    if (drawDirty()) again = true;
     // behind the loading screen frames go on: the screen measures their calm before it goes
     if (!loadingScreen.closed()) {
       loading.frame(time);
@@ -656,7 +668,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     } else if (pointers.size === 2 && pinch) {
       const next = pinchOf();
       const panned = panBy(view, next.cx - pinch.cx, next.cy - pinch.cy);
-      moveBy(zoomAt(panned, screen, size, next.cx - rect().left, next.cy - rect().top, pinch.d > 0 ? next.d / pinch.d : 1, inset()));
+      moveBy(zoomAt(panned, screen, size, next.cx - rect().left, next.cy - rect().top, pinch.d > 0 ? next.d / pinch.d : 1, fitRoom.limits()));
       pinch = next;
     }
   });
@@ -675,21 +687,13 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     glide = null;
     // a touchpad's pinch comes as the wheel with Ctrl: its small steps zoom more each
     const factor = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : wheelFactor(e.deltaY, e.deltaMode);
-    moveBy(zoomAt(view, screen, size, e.clientX - rect().left, e.clientY - rect().top, factor, inset()));
+    moveBy(zoomAt(view, screen, size, e.clientX - rect().left, e.clientY - rect().top, factor, fitRoom.limits()));
   }, { passive: false });
 
+  dockWidth = () => ui.shell.dock.width();
   new ResizeObserver(resize).observe(root);
   resize();
   watchDpr(resize);
-  // the GM's console opens on the right: a view of the whole map makes room for it
-  dockWidth = () => ui.shell.dock.width();
-  ui.shell.onChange(() => {
-    if (!whole) return;
-    // two changes in a row (the console opens, then its section widens it): the second one turns the glide of the first
-    const to = clampView(fitView(size, screen, inset()), screen, size, inset());
-    const now = glide?.to ?? view;
-    if (now.scale !== to.scale || now.x !== to.x || now.z !== to.z) fit(true);
-  });
 
   const ctx: App2d = {
     root,
@@ -722,8 +726,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     lookAt: look,
     screen: () => screen,
     room() {
-      const { top, bottom, right } = inset();
-      return { x: 0, y: top, w: Math.max(1, screen.w - right), h: Math.max(1, screen.h - top - bottom) };
+      return { x: 0, y: TOP_ROW_PX, w: Math.max(1, screen.w - dockWidth()), h: Math.max(1, screen.h - TOP_ROW_PX - BOTTOM_PANEL_PX) };
     },
     toScreen: (x, z) => toScreen(view, screen, x, z),
     toMap: (px, py) => toMap(view, screen, px, py),

@@ -80,6 +80,8 @@ export const LIMITS = {
   shapeParts: 24, tubePoints: 64, outlinePoints: 64, shapeBytes: 12_000, shapeSize: 40,
   /** How far the light of a thing reaches, metres. */
   lightRadius: [1, 30],
+  /** How far a character may see in the dark of a 3D scene, metres: nearer than ten feet his eyes would not reach the floor round him. */
+  darkRange: [3, 100],
   // zones, metres: a radius, length or width of an area, and every point of a polygon area, within zoneSize; the casts
   // stop short of the scene's cap, so that the game master's own zones always have room
   zoneSize: [0.1, 60], zones: 60, zonesCast: 30, zonesPerCaster: 6, zoneRounds: [1, 999], zoneHeight: [0, 20],
@@ -133,7 +135,7 @@ export const LIMITS = {
    * the budget is refused for its triangles or vertices, never for its size alone; a GM frame holds it
    * (`frameBytes.gm`). The scenes' own budget is far lower: `node tools/sight.mjs <scene> --check`.
    */
-  sight: { bytes: 12_500_000, vertices: 400_000, tris: 500_000, solids: 300_000, frames: 2_000, parts: 1_000, metaBytes: 400_000 },
+  sight: { bytes: 12_500_000, vertices: 400_000, tris: 500_000, solids: 300_000, frames: 2_000, parts: 1_000, lamps: 500, metaBytes: 400_000 },
   // a move with a path: segments, and points of all of them together (grips included); the pace along it, metres per
   // second, which the server keeps within these bounds, and the longest it lasts, ms: a longer way goes faster
   pathSegments: 64, pathPoints: 512, pathSpeed: [0.5, 30], pathMs: 20_000,

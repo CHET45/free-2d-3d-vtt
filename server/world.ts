@@ -15,7 +15,7 @@ import type {
   Ability, AssetId, AssetMeta, CampaignSettings, Character, Id, ObjectsFile, Settings, TableFile,
 } from '../shared/model.ts';
 import type { Verdict } from '../shared/permissions.ts';
-import type { FileProblem, Notice } from '../shared/protocol.ts';
+import type { FileAction, FileProblem, Notice } from '../shared/protocol.ts';
 import { printAbility, printCharacter, printMask, printSettings, printTable } from '../shared/stable-json.ts';
 import { parseAbilityFile, parseCharacterFile, parseMaskFile, parseObjectsFile, parseSettingsFile, parseTableFile } from '../shared/validate.ts';
 import { emptyMask, maskActive } from '../shared/mask.ts';
@@ -52,7 +52,7 @@ export interface OpenWorld {
   onOutside(fn: (t: Touched, n: Notice | null) => void): void;
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
-  resolve(file: string, action: 'overwrite' | 'restore'): Promise<Verdict>;
+  resolve(file: string, action: FileAction): Promise<Verdict>;
   /** Russian lines for the console. */
   report(): string[];
   close(): Promise<void>;

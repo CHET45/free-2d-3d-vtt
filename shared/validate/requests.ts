@@ -17,7 +17,7 @@ import { charPatchShape, COUNTER_OPS_LIST, SHEET_OPS_LIST, SHEET_REQUEST, TOKEN_
 import { libOp, objectOp } from './objects.ts';
 import { actReq, LABEL, pathReq, stateReq, tokenStates, turnOp } from './table.ts';
 import { blockOp, CHOICE_POINTS, remarkOp, saveOp } from './ability.ts';
-import { POLICY_PATCH, STAT_LABELS, WEALTH_TEXTS } from './settings.ts';
+import { darkness, POLICY_PATCH, STAT_LABELS, WEALTH_TEXTS } from './settings.ts';
 import { isPlayerKey } from './players.ts';
 import { maskOp } from './mask.ts';
 import { SKETCH } from '../sketch.ts';
@@ -159,10 +159,11 @@ export function createReaders(hooks: SchemaHooks): Readers {
       wealth: { read: WEALTH_TEXTS, optional: true },
       policy: { read: (v, path, out) => readObject(v, path, out, POLICY_PATCH, 'request'), optional: true },
       fog: { read: flag, optional: true },
+      dark: { read: darkness('request'), optional: true },
       energy: { read: flag, optional: true },
       lang: { read: oneOf(...LANG_IDS), optional: true },
     }),
-    'file:resolve': request<Req<'file:resolve'>>({ file: { read: campaignFile }, action: { read: oneOf('overwrite', 'restore') } }),
+    'file:resolve': request<Req<'file:resolve'>>({ file: { read: campaignFile }, action: { read: oneOf('overwrite', 'restore', 'take-unsaved', 'drop-unsaved') } }),
     'turn:set': request<Req<'turn:set'>>({ op: { read: turnOp } }),
     'object:set': request<Req<'object:set'>>({ op: { read: objectOp } }),
     'object:lib': request<Req<'object:lib'>>({ op: { read: libOp } }),
@@ -219,7 +220,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'sound:set': request<Req<'sound:set'>>({ channel: { read: soundChannel }, loop: { read: flag, optional: true }, volume: { read: decimal([0, 1], 2), optional: true } }),
     'sound:stop': request<Req<'sound:stop'>>({ channel: { read: soundChannel } }),
     'journal:service': request<Req<'journal:service'>>({ on: { read: flag } }),
-    'sight:check': request<Req<'sight:check'>>({ hash: { read: tag('хэш геометрии обзора') }, build: { read: buildId } }),
+    'sight:check': request<Req<'sight:check'>>({ hash: { read: tag('хэш геометрии обзора') }, build: { read: buildId }, entry: { read: vec3, optional: true } }),
     'sight:put': request<Req<'sight:put'>>({ data: { read: bytes(LIMITS.sight.bytes) }, build: { read: buildId } }),
     'sight:drop': request<Req<'sight:drop'>>({ build: { read: buildId }, why: { read: oneOf('failed', 'over', 'empty') } }),
     'sight:frames': request<Req<'sight:frames'>>({ data: { read: bytes(LIMITS.sight.bytes) }, build: { read: buildId } }),

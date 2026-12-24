@@ -44,6 +44,8 @@ function planeOf(texture: THREE.Texture, w: number, h: number, opacity: number, 
   plane.name = 'map-fog';
   plane.position.set(w / 2, FOG_Y, h / 2);
   plane.renderOrder = ORDER;
+  // darkness is no floor: a figurine dropped through it stands on the slab, not a centimetre over it
+  plane.raycast = () => {};
   parent.add(plane);
   return plane;
 }

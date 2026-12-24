@@ -26,6 +26,7 @@ import { tokenLayer } from '../tokens/attach.ts';
 import { createBatches, createObjectMaterials, GHOST_OPACITY, WEAR_DARK } from './batch.ts';
 import { carriedBy, pageCarry } from './carrying.ts';
 import type { BatchKind } from './batch.ts';
+import { WALKED } from '../../surfaces.ts';
 import { modelsWithin } from './budget.ts';
 import { footprintOf } from './footprints.ts';
 import { hoverTip, pickAt } from './pick.ts';
@@ -288,6 +289,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     if (!g) {
       g = new THREE.Group();
       g.name = walk ? 'objects-walk' : `objects-${level}`;
+      g.userData[WALKED] = walk;
       if (!walk) {
         g.visible = shownLevel(level);
         root.add(g);
@@ -1101,6 +1103,18 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     },
   };
 
+  // ── what a figurine stands behind and on ──
+  // a thing one walks on is in the group of its level, which the page looks through already
+  const unscreen = ctx.addScreens?.(() => [
+    ...batches.meshes().filter((m) => m.userData.walk !== true),
+    // what a figurine holds does not cover it
+    ...[...drawn.values()].flatMap((d) => (d.alone && !d.walk && d.view.carrier === undefined ? [d.alone] : [])),
+  ]);
+  ctx.setWalk?.((key) => {
+    const v = store.object(key);
+    return v && isSeen(v) && v.body.kind === 'piece' && ctx.pieces.fits(key, v.body) ? v.walk : null;
+  });
+
   // ── the physics, the ghost ────────────────────────────────
   const staticNear = (box: THREE.Box3, q: { hidden: boolean; without?: readonly Id[] }): Float32Array => {
     const without = new Set(q.without ?? []);
@@ -1257,6 +1271,8 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     dispose() {
       if (!live) return;
       live = false;
+      unscreen?.();
+      ctx.setWalk?.(null);
       for (const id of [...drawn.keys()]) forget(id);
       for (const v of vanishing.splice(0)) dropVanishing(v);
       for (const key of [...pieceStates.keys()]) forgetPiece(key);

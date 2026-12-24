@@ -3,13 +3,14 @@
 // the server keeps. The GM page runs it right after the build, before the table lifts or hides any piece; so does
 // `node tools/sight.mjs` in Node. The same scene code gives the same bytes and the same hash, whatever build id the
 // caller stamps on them (the GM page its own, the tool the id of the sources). The map parts are the world boxes of the
-// scene's `part-<id>` groups (userData `{ part, level }`, as a large scene merges its static per zone), one per id.
+// scene's `part-<id>` groups (userData `{ part, level }`, as a large scene merges its static per zone), one per id. The
+// lamps are what the scene declares (`b.lamp`).
 
 import * as THREE from 'three';
 import { LIMITS } from '../shared/limits.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { encodeSight, sightHash } from '../shared/sight/file.ts';
-import type { SightFrame, SightGeometry } from '../shared/sight/file.ts';
+import type { SightFrame, SightGeometry, SightLamp } from '../shared/sight/file.ts';
 import { buildSolids } from '../shared/sight/solids.ts';
 import type { SolidsReport } from '../shared/sight/solids.ts';
 import { fitSolids } from '../shared/sight/fit.ts';
@@ -173,6 +174,10 @@ export function sceneSight(root: THREE.Object3D, built: BuiltScene, pieces: Scen
   const { mesh, fit } = fitSolids(all.mesh, all.sizes);
   const origin: Vec3 = built.origin ? [mm(built.origin.x), mm(built.origin.y), mm(built.origin.z)] : [0, 0, 0];
   const geometry: SightGeometry = { mesh, origin, frames: sightFrames(pieces, built), parts: mapParts(root), build };
+  // a stand-in build of a test's page may lack both
+  const lamps = (built.lamps ?? []).map(({ at, r, key }): SightLamp => ({ at: [mm(at.x), mm(at.y), mm(at.z)], r: mm(r), ...(key === null ? {} : { key }) }));
+  if (lamps.length > 0) geometry.lamps = lamps;
+  if (built.night === true) geometry.night = true;
   const bytes = encodeSight(geometry);
   return { geometry, bytes, hash: sightHash(bytes), report: all.report, fit, unframed: unframedThings(pieces, built) };
 }
@@ -186,7 +191,7 @@ export function sightProblem(s: SceneSight): { why: 'empty' | 'over'; text: stri
     return { why: 'empty', text: t('В сцене ничего не закрывает обзор (все наборы помечены sighted(…, false))') };
   }
   if (s.bytes.length > L.bytes || tris > L.tris || m.vertices.length / 3 > L.vertices || m.solids.length - 1 > L.solids
-    || s.geometry.frames.length > L.frames || (s.geometry.parts?.length ?? 0) > L.parts) {
+    || s.geometry.frames.length > L.frames || (s.geometry.parts?.length ?? 0) > L.parts || (s.geometry.lamps?.length ?? 0) > L.lamps) {
     return { why: 'over', text: t`Геометрия обзора больше предела (${tris} треугольников, ${s.bytes.length} байт)` };
   }
   return null;

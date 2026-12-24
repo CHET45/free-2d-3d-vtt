@@ -34,6 +34,10 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
   const core = createInputCore({ bodyClass: (name, on) => document.body.classList.toggle(name, on) });
   /** The pointer the canvas captured for a taken drag. */
   let captured: number | null = null;
+  /** The last event of that pointer: where the camera takes it over when a second finger makes a pinch of it. */
+  let taken: PointerEvent | null = null;
+  /** That press is being told to the camera, not to the core. */
+  let telling = false;
   /** Whether the mouse is over the canvas. */
   let over = false;
   let cursor = '';
@@ -42,6 +46,7 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
 
   // Capture phase: on the canvas it runs before the listener of the camera controls, so a stopped press never orbits
   canvas.addEventListener('pointerdown', (e) => {
+    if (telling) return;
     // A taken drag is default-prevented, which would leave the focus in a field that saves on blur
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && focused.matches(FIELDS)) focused.blur();
@@ -49,11 +54,23 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
     const verdict = core.down(sample(e));
     clearTimeout(holding);
     if (e.pointerType !== 'mouse') holding = setTimeout(() => core.hold(e.pointerId), HOLD_MS);
+    if (verdict === 'pinch' && taken !== null) {
+      const { pointerId, pointerType, isPrimary, clientX, clientY, screenX, screenY } = taken;
+      captured = taken = null;
+      telling = true;
+      try {
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, isPrimary, clientX, clientY, screenX, screenY, button: 0, buttons: 1, cancelable: true }));
+      } finally {
+        telling = false;
+      }
+      return;
+    }
     if (verdict === 'pass') return;
     e.stopImmediatePropagation();
     e.preventDefault();
     if (verdict !== 'take') return;
     captured = e.pointerId;
+    taken = e;
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch {
@@ -63,6 +80,7 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
 
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') over = true;
+    if (e.pointerId === captured) taken = e;
     core.move(sample(e));
   });
   canvas.addEventListener('pointerleave', () => {

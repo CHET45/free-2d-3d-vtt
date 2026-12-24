@@ -132,7 +132,7 @@ const shownChain = (o) => {
   return true;
 };
 
-function setup({ role = 'player', device = {}, state = {}, chars = [], tokens = [], debug = false, o = {} } = {}) {
+function setup({ role = 'player', device = {}, state = {}, chars = [], tokens = [], debug = false, o = {}, page = {} } = {}) {
   const b = tableBench({ role, name: role === 'gm' ? 'Ведущий' : 'Аня' });
   const ctx = b.app.ctx;
   const s = buildScene();
@@ -157,6 +157,7 @@ function setup({ role = 'player', device = {}, state = {}, chars = [], tokens = 
     const hit = hits.find((h) => h.object.isMesh && !s.built.skip.includes(h.object) && shownChain(h.object));
     return hit ? faceOf(hit) : null;
   };
+  Object.assign(ctx, page);
   b.inputs = [];
   ctx.input.layer = (handler, order) => {
     const e = { handler, order };
@@ -1166,4 +1167,19 @@ test('a piece hidden, removed, destroyed or orphaned mid-move, or a door mid-swi
       assert.equal(g.frame(), false, `${what}, then gone on the game master's page: no more frames`);
     });
   }
+});
+
+test('the layer tells the page what stands before a figurine and what one stands on', () => {
+  const c = setup({ page: { addScreens(list) { this.list = list; return () => (this.list = null); }, setWalk(fn) { this.walk = fn; } } });
+  const { ctx } = c.app;
+  c.show([shape('crate'), shape('deck', { walk: true, p: [4, 0, 8] }), piece('bar', { walk: true })]);
+  ctx.scene.updateMatrixWorld(true);
+  const boxes = ctx.list().map((o) => new THREE.Box3().setFromObject(o));
+  assert.equal(boxes.length, 1, 'a deck is in the group of its level already');
+  assert.ok(boxes[0].containsPoint(new THREE.Vector3(8, 0.5, 8)));
+  assert.equal(ctx.walk('bar'), true, 'the game master lets one stand on it');
+  assert.equal(ctx.walk('room-wall-1'), null, 'as the scene says');
+  c.layer.dispose();
+  assert.equal(ctx.list, null);
+  assert.equal(ctx.walk, null);
 });

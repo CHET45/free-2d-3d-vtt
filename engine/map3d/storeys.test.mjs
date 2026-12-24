@@ -6,6 +6,7 @@ import { beforeEach, test } from 'node:test';
 import * as THREE from 'three';
 
 const { raiseFloors } = await import('./storeys.ts');
+const { createSurfaces } = await import('../surfaces.ts');
 THREE.TextureLoader.prototype.loadAsync = () => new Promise(() => {});
 
 const MAP = { v: 1, image: 'a.webp', width: 12, grid: { step: 1.5, offset: [0, 0], show: true, snap: true }, places: [], wallHeight: 4 };
@@ -15,7 +16,7 @@ function setup(role = 'gm', map = {}) {
   const listeners = new Map();
   const hear = (event, fn) => void listeners.set(event, [...(listeners.get(event) ?? []), fn]);
   const requests = [];
-  const calls = { set: [], shown: [], flights: [] };
+  const calls = { set: [], shown: [], flights: [], screens: [] };
   let lead = null;
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(6, 10, 12);
@@ -25,7 +26,7 @@ function setup(role = 'gm', map = {}) {
     rig: { camera, controls: { target: new THREE.Vector3(6, 0, 4) }, isLocked: () => ctx.locked === true, flyTo: (v) => void calls.flights.push(v) },
     device: { weak: true, reducedMotion: true }, renderer: { capabilities: { getMaxAnisotropy: () => 1 } },
     built: { places: [], picking: new THREE.Group(), origin: new THREE.Vector3() },
-    addFrame: () => () => {}, markDirty() {}, redraw() {},
+    addScreens: (list) => (calls.screens.push(list), () => {}), addFrame: () => () => {}, markDirty() {}, redraw() {},
     storeys: { set: (...a) => calls.set.push(a), show: (i) => calls.shown.push(i), lead: (by) => void (lead = by) },
   };
   const table = {
@@ -113,4 +114,75 @@ test('what stands under the floor looked at is covered, on it and over it not', 
   assert.equal(b.lead().covered({ x: 50, y: 0, z: 5 }), false, 'past the edge of the floor');
   assert.equal(b.lead().floorEnd([5, 0, 5], 1, 0, 100), Infinity);
   assert.ok(Math.abs(b.lead().floorEnd([5, 3, 5], 1, 0, 100) - 7) < 0.11);
+});
+
+/** Real rays over the raised floors, from above and before them. */
+function rays(b) {
+  const RECT = { left: 0, top: 0, width: 1600, height: 900 };
+  const camera = new THREE.PerspectiveCamera(40, RECT.width / RECT.height, 0.1, 500);
+  camera.position.set(5, 14, 14);
+  camera.lookAt(5, 2, 3);
+  camera.updateMatrixWorld();
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(12, 0.3, 8), new THREE.MeshStandardMaterial());
+  ground.position.set(6, -0.15, 4);
+  b.ctx.scene.add(ground, ...b.levels().map((l) => l.group));
+  b.ctx.scene.updateMatrixWorld(true);
+  const s = createSurfaces({
+    camera, canvas: { getBoundingClientRect: () => RECT }, standOn: [ground, ...b.levels().map((l) => l.group)],
+    built: { roof: new THREE.Group(), ceilings: [], walls: [], skip: [] }, pieces: { get: () => undefined, ownerAt: () => null, rooms: () => [] },
+  });
+  for (const list of b.calls.screens) s.addScreens(list);
+  const at = (x, y, z) => {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    return [(v.x * 0.5 + 0.5) * RECT.width, (-v.y * 0.5 + 0.5) * RECT.height];
+  };
+  return { s, at, camera };
+}
+
+test('a figurine is put on the floor behind a low wall, never on the wall, upstairs as well as below', async () => {
+  const b = setup('gm', { wallHeight: 1.2 });
+  b.tell([floor('mid', 3)]);
+  await new Promise((done) => setTimeout(done));
+  const { s, at, camera } = rays(b);
+  const y = (p) => Math.round(p.y * 1000) / 1000;
+  const top = at(5, 4.196, 2);
+  assert.equal(y(s.pickGround(...top)), 4.196, 'the wall is there');
+  assert.equal(y(s.pickGround(...top, { feet: true })), 3);
+  assert.equal(y(s.groundBelow(new THREE.Vector3(5, 3, 2), 1.3, { feet: true })), 3);
+  assert.equal(y(s.pickSpot(...top)), 3, 'the ruler and a mark agree');
+  // the wall is a cover, the floor too
+  const depth = (x, h, z) => camera.position.distanceTo(new THREE.Vector3(x, h, z));
+  assert.ok(Math.abs(s.depthAt(...top) - depth(5, 4.196, 2)) < 0.01);
+  assert.ok(s.depthAt(...at(5, 1, 3)) < depth(5, 1, 3) - 1);
+  // the lower floor, the upper one hidden
+  b.levels()[0].group.visible = false;
+  const low = at(5, 1.196, 2);
+  assert.ok(Math.abs(s.depthAt(...low) - depth(5, 1.196, 2)) < 0.01);
+  assert.equal(y(s.pickGround(...low, { feet: true })), 0);
+  assert.equal(y(s.pickSpot(...low)), 0);
+  assert.ok(Math.abs(s.pickGround(...at(5, 0, 5), { feet: true }).z - 5) < 0.01);
+});
+
+test('behind a high wall that stands nobody is put, upstairs as well as below', async () => {
+  const b = setup('gm', { wallHeight: 2.6 });
+  b.tell([floor('mid', 3)]);
+  await new Promise((done) => setTimeout(done));
+  const { s, at } = rays(b);
+  // the stand-in has no frames, so the walls stay as built
+  assert.equal(s.pickGround(...at(5, 3.5, 2.12), { feet: true }), null);
+  b.levels()[0].group.visible = false;
+  assert.equal(s.pickGround(...at(5, 0.5, 2.12), { feet: true }), null);
+  assert.ok(s.pickGround(...at(5, 0, 4), { feet: true }));
+});
+
+test('the darkness over an upper floor is no floor', async (t) => {
+  const { createElement } = document;
+  t.after(() => (document.createElement = createElement));
+  document.createElement = (tag) => Object.assign(createElement.call(document, tag), tag === 'canvas' ? { getContext: () => null } : {});
+  const b = setup('player');
+  b.tell([floor('mid', 3)]);
+  await new Promise((done) => setTimeout(done));
+  assert.ok(b.levels()[0].group.getObjectByName('map-fog'));
+  const { s, at } = rays(b);
+  assert.ok(Math.abs(s.pickGround(...at(5, 3, 5)).y - 3) < 1e-6);
 });

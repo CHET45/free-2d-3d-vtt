@@ -57,7 +57,8 @@ function codeOf(e: unknown): string {
   return typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : '';
 }
 
-function reason(e: unknown, doing: 'чтения' | 'записи'): string {
+/** Why the disk refused, Russian, ready to show. */
+export function reason(e: unknown, doing: 'чтения' | 'записи'): string {
   const code = codeOf(e);
   if (code === 'ENOSPC') return 'нет места на диске';
   if (IN_USE.has(code)) return 'файл занят другой программой';

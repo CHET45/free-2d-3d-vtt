@@ -158,3 +158,53 @@ describe('the cell engine of the fog', () => {
     assert.equal(out[0].t, 'error');
   });
 });
+
+describe('the cells in the dark', () => {
+  const RANGE = 3;
+  const start = (occluders: SightBox[] = []) => {
+    const engine = createCellEngine();
+    run(engine, { t: 'build', cellsId: 'a', hash: 'h', triangles: twoRooms(), occluders, splitters: [], parts: [] });
+    let seq = 0;
+    const see = (x: number, z: number, range?: number) => {
+      const r = run(engine, { t: 'see', char: 'c', seq: ++seq, eyes: [range === undefined ? eye(x, z) : [x, 1.6, z, range]], passed: [] });
+      return r.t === 'seen' ? new Set(r.visible) : assert.fail();
+    };
+    return { engine, see };
+  };
+  const ref = createSight(twoRooms());
+  const floor = (x: number, z: number) => ref.cellOf([x, 0, z], [0, 1, 0]);
+  const lamp = { id: 'l', at: [8, 1, 2.5] as Vec3, r: 2 };
+
+  test('an eye with a range sees that far, and past it what a lamp lights; an eye without one sees all', () => {
+    const { engine, see } = start();
+    const all = see(1, 2.5);
+    const near = see(1, 2.5, RANGE);
+    assert.ok(near.size > 0 && near.size < all.size);
+    for (const i of near) assert.ok(all.has(i) && Math.hypot(ref.cells.point[i * 3] - 1, ref.cells.point[i * 3 + 1] - 1.6, ref.cells.point[i * 3 + 2] - 2.5) <= RANGE);
+    assert.ok(all.has(floor(8, 2.5)) && !near.has(floor(8, 2.5)));
+    assert.deepEqual(engine.handle({ t: 'lamps', list: [lamp] }), []);
+    const lit = see(1, 2.5, RANGE);
+    assert.ok(lit.has(floor(8, 2.5)));
+    assert.ok(!lit.has(floor(4.4, 2.5)), 'neither near nor lit');
+    for (const i of near) assert.ok(lit.has(i));
+    for (const i of lit) assert.ok(all.has(i), 'a lamp shows nothing past a wall');
+    assert.equal(see(1, 2.5).size, all.size, 'by day the lamps are not asked');
+    engine.handle({ t: 'lamps', list: [] });
+    assert.deepEqual(see(1, 2.5, RANGE), near);
+  });
+
+  test('a box that comes before a lamp or goes counts its light anew, the lamp’s own box does not shade it', () => {
+    const { engine, see } = start();
+    const wall: SightBox = { id: 'wall', center: [7.4, 1.5, 2.5], half: [0.05, 1.5, 2.5] };
+    engine.handle({ t: 'lamps', list: [lamp] });
+    assert.ok(see(6, 2.5, 0.5).has(floor(6.6, 2.5)));
+    engine.handle({ t: 'occluders', boxes: [wall] });
+    assert.ok(!see(6, 2.5, 0.5).has(floor(6.6, 2.5)));
+    engine.handle({ t: 'occluders', boxes: [] });
+    assert.ok(see(6, 2.5, 0.5).has(floor(6.6, 2.5)));
+    engine.handle({ t: 'occluders', boxes: [{ id: 'lantern', center: [8, 1, 2.5], half: [0.2, 0.2, 0.2] }] });
+    assert.ok(!see(6, 2.5, 0.5).has(floor(6.6, 2.5)));
+    engine.handle({ t: 'lamps', list: [{ ...lamp, of: 'lantern' }] });
+    assert.ok(see(6, 2.5, 0.5).has(floor(6.6, 2.5)));
+  });
+});

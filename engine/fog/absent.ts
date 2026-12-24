@@ -6,7 +6,10 @@ import type { Table } from '../table/table.ts';
 import type { MapSight } from './view.ts';
 import { t } from '../../shared/i18n.ts';
 
-export function mountAbsent(table: Table, sight: Pick<MapSight, 'walled' | 'enter' | 'onChange'>): () => void {
+export function mountAbsent(table: Table, sight: Pick<MapSight, 'walled' | 'enter' | 'onChange'> & {
+  /** Nothing shows till a page of the GM opens: said to whoever looks, a figurine of his or none. */
+  blind?(): boolean;
+}): () => void {
   const { store } = table;
   const host = document.createElement('div');
   host.className = 'sh-glass map-absent';
@@ -15,11 +18,13 @@ export function mountAbsent(table: Table, sight: Pick<MapSight, 'walled' | 'ente
   table.ctx.ui.shell.hud.above.appendChild(host);
 
   function paint(): void {
+    const ready = store.phase() === 'ready';
+    const blind = ready && sight.blind?.() === true;
     const mine = store.myChars();
-    const out = store.phase() === 'ready' && sight.walled() && mine.length > 0 && !mine.some((c) => store.tokensOf(c.id).length > 0);
-    host.hidden = !out;
+    const out = ready && sight.walled() && mine.length > 0 && !mine.some((c) => store.tokensOf(c.id).length > 0);
+    host.hidden = !out && !blind;
     const first = mine[0];
-    render(!out ? nothing : sight.enter() && first ? html`<span>${t('Здесь темно: вашей фигурки нет на карте.')}</span>
+    render(blind ? html`<span>${t('Пока темно: сцена откроется, когда ведущий откроет свою страницу.')}</span>` : !out ? nothing : sight.enter() && first ? html`<span>${t('Здесь темно: вашей фигурки нет на карте.')}</span>
       <button type="button" class="sh-btn pri" @click=${() => void table.enterScene(first.id)}>${t('Выйти на карту')}</button>`
       : html`<span>${t('Здесь темно: ведущий ещё не поставил вашу фигурку.')}</span>`, host);
   }

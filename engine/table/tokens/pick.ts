@@ -1,6 +1,8 @@
 // Which figurine is under a screen point. A figurine is the line from its feet to its top as the screen
-// shows it, as thick as its footprint, plus the rectangle of its plate. No ray is cast: walls do not
-// block a pick, which matches what is drawn, because plates and rings show through walls.
+// shows it, as thick as its footprint, plus the rectangle of its plate. A body is picked where it is seen: `depthAt`
+// says how far the first surface drawn under a point is, and a floor or a wall before the figurine takes it out of
+// reach there. A plate is drawn over everything, so a click on it picks whatever stands before its figurine.
+// `depthAt` costs a ray through the scene: it is asked only of a figurine the pointer is at, once or twice.
 // Pure: three.js only as a type.
 
 import type * as THREE from 'three';
@@ -30,11 +32,29 @@ const THINNEST_PX = 14;
 const BODY_WIDER = 1.15;
 /** A figurine of the viewer is preferred as if it stood this much nearer to the camera, metres. */
 const OWN_NEARER = 0.5;
+/** What stands this much farther before the camera than the skin of a body does not cover it, metres: the floor at its feet, a kerb. */
+const SKIN = 0.05;
+/** A body is looked at between these shares of its height: at the very feet a rug or a kerb would do for a cover. */
+const LOW = 0.15;
+const HIGH = 0.95;
 /** The selected figurine wins while it is at most this much farther from the pointer than the best one. */
 const TIE_PX = 6;
 
 /** A point as the canvas shows it: pixels from the canvas corner, and metres in front of the camera. */
 interface Spot { x: number; y: number; depth: number; w: number }
+
+/** A figurine within reach of the pointer. */
+interface Candidate {
+  item: PickItem;
+  /** The pointer is on the body or inside the plate; else it is a near miss. */
+  on: boolean;
+  inPlate: boolean;
+  distance: number;
+  depth: number;
+  rank: number;
+  /** Where its body is nearest to the pointer, a share of its height. */
+  share: number;
+}
 
 const feetSpot: Spot = { x: 0, y: 0, depth: 0, w: 0 };
 const topSpot: Spot = { x: 0, y: 0, depth: 0, w: 0 };
@@ -55,12 +75,24 @@ function project(camera: THREE.Camera, x: number, y: number, z: number, width: n
   return true;
 }
 
+/** How far along the line `a`–`b` of the screen its point nearest to (x, y) is, 0..1. */
+function shareAlong(x: number, y: number, a: Spot, b: Spot): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const len = dx * dx + dy * dy;
+  return len < 1e-9 ? 0 : Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / len));
+}
+
+const bodySpot: Spot = { x: 0, y: 0, depth: 0, w: 0 };
+
 /**
  * The figurine a press or a click at this point means, or null. `rect` is the canvas rectangle; `slack` is how far
- * a near miss may be: 8 px for a mouse, 18 px for a finger.
+ * a near miss may be: 8 px for a mouse, 18 px for a finger. `depthAt`: how far from the camera the first surface that
+ * is drawn and not looked through lies under a point of the screen, client coordinates, metres; Infinity: none. Without
+ * it nothing covers a figurine.
  *
- * A pointer on a body or inside a plate picks the figurine nearest to the camera; when it is on none, the
- * nearest miss within the slack. The camera's matrices must be current.
+ * A pointer on a body or inside a plate picks the figurine nearest to the camera of those seen there; then the one whose
+ * plate it is, though all of it be covered; when it is on none, the nearest miss within the slack. The camera's matrices
+ * must be current.
  */
 export function pickToken(
   items: readonly PickItem[],
@@ -69,20 +101,12 @@ export function pickToken(
   clientX: number,
   clientY: number,
   slack: number,
+  depthAt?: (clientX: number, clientY: number) => number,
 ): PickHit | null {
   const px = clientX - rect.left;
   const py = clientY - rect.top;
   const across = Math.abs(camera.projectionMatrix.elements[0]) * rect.width / 2;
-
-  let best: PickItem | null = null;
-  let bestOn = false;
-  let bestDistance = 0;
-  let bestDepth = 0;
-  let bestRank = 0;
-  let chosen: PickItem | null = null;
-  let chosenOn = false;
-  let chosenDistance = 0;
-  let chosenDepth = 0;
+  const near: Candidate[] = [];
 
   for (const item of items) {
     const { feet } = item;
@@ -100,27 +124,49 @@ export function pickToken(
     const distance = inPlate ? 0 : segmentDistance(px, py, feetSpot.x, feetSpot.y, top.x, top.y);
     const on = inPlate || distance <= reach;
     if (!on && distance > reach + slack) continue;
-
     const depth = feetSpot.depth;
-    if (item.selected) {
-      chosen = item;
-      chosenOn = on;
-      chosenDistance = distance;
-      chosenDepth = depth;
-    }
-    // on a body the camera decides, beside it the pointer does
-    const rank = on ? depth - (item.own ? OWN_NEARER : 0) : distance;
-    if (best !== null && (bestOn && !on || bestOn === on && bestRank <= rank)) continue;
-    best = item;
-    bestOn = on;
-    bestDistance = distance;
-    bestDepth = depth;
-    bestRank = rank;
+    near.push({
+      item, on, inPlate, distance, depth,
+      // on a body the camera decides, beside it the pointer does
+      rank: on ? depth - (item.own ? OWN_NEARER : 0) : distance,
+      share: shareAlong(px, py, feetSpot, top),
+    });
   }
+  if (near.length === 0) return null;
+  near.sort((a, b) => Number(b.on) - Number(a.on) || a.rank - b.rank);
 
-  if (best === null) return null;
-  if (chosen !== null && chosen !== best && chosenOn === bestOn && chosenDistance <= bestDistance + TIE_PX) {
-    return { id: chosen.id, distancePx: chosenDistance, depth: chosenDepth };
+  let under: number | null = null;
+  /** Whether the figurine is seen where the pointer is at it: under the pointer itself, or on its body beside it. */
+  const seen = ({ item, share }: Candidate): boolean => {
+    if (!depthAt) return true;
+    const k = Math.min(HIGH, Math.max(LOW, share)) * item.height;
+    const x = item.feet.x + (item.up?.x ?? 0) * k;
+    const y = item.feet.y + (item.up?.y ?? 1) * k;
+    const z = item.feet.z + (item.up?.z ?? 0) * k;
+    const eye = camera.matrixWorld.elements;
+    const skin = Math.hypot(x - eye[12], y - eye[13], z - eye[14]) - item.radius - SKIN;
+    under ??= depthAt(clientX, clientY);
+    if (under >= skin) return true;
+    return project(camera, x, y, z, rect.width, rect.height, bodySpot)
+      && depthAt(rect.left + bodySpot.x, rect.top + bodySpot.y) >= skin;
+  };
+
+  let best: Candidate | null = null;
+  /** The first whose plate the pointer is in though its body is covered. */
+  let plated: Candidate | null = null;
+  for (const c of near) {
+    if (!c.on && plated !== null) break;
+    if (seen(c)) {
+      best = c;
+      break;
+    }
+    if (c.inPlate) plated ??= c;
   }
-  return { id: best.id, distancePx: bestDistance, depth: bestDepth };
+  const covered = best === null;
+  best ??= plated;
+  if (best === null) return null;
+  const { on, distance } = best;
+  const chosen = near.find((c) => c.item.selected);
+  if (chosen && chosen !== best && chosen.on === on && chosen.distance <= distance + TIE_PX && (covered ? chosen.inPlate : seen(chosen))) best = chosen;
+  return { id: best.item.id, distancePx: best.distance, depth: best.depth };
 }

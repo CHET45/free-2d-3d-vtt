@@ -7,7 +7,8 @@
 //
 // The JSON holds the scene's origin; the frames of the things of the scene file (b.object): their pivot and their box
 // as built around it, which the server needs for the dynamic occluders of their states; and the map parts (the world
-// boxes of the scene's `part-<id>` groups), which name the part of every cell. The hash names the
+// boxes of the scene's `part-<id>` groups), which name the part of every cell; and, for the darkness of the fog of war,
+// the lamps the scene declares and whether it is night there by itself (both left out where there is none). The hash names the
 // geometry: it covers every byte except the build id, so the same geometry from a new build keeps its hash (and with
 // it its cells and the explored memory); the server only restamps the build (`stampBuild`). The build sits in the
 // header, a fixed slot, so a restamp is a copy with sixteen bytes changed and the hash skips a fixed range.
@@ -33,6 +34,12 @@ export interface SightFrame { key: string; origin: Vec3; min: Vec3; max: Vec3; m
 /** A map part: its id (the scene's `part-<id>` group) and its world box, metres. */
 export interface SightMapPart { id: string; min: Vec3; max: Vec3 }
 
+/**
+ * A lamp the scene declares (`b.lamp`): its flame as built, world metres, and how far it lights. `key`: the thing it
+ * burns on, with which it moves, hides and breaks.
+ */
+export interface SightLamp { at: Vec3; r: number; key?: string }
+
 export interface SightGeometry {
   mesh: SightMesh;
   /** The scene's origin: where level-local metres sit in the world. */
@@ -43,6 +50,10 @@ export interface SightGeometry {
    * empty when the scene declares none. Decoded bytes always carry the list.
    */
   parts?: SightMapPart[];
+  /** The scene's own lamps, for the darkness of the fog of war; absent when it declares none. */
+  lamps?: SightLamp[];
+  /** It is night in the scene by itself (`lighting: 'night'`), until the GM chooses a time of day. */
+  night?: true;
   /** The id of the build that made the bytes: sixteen hex digits, or empty when unknown. Not covered by the hash. */
   build?: string;
 }
@@ -95,7 +106,7 @@ export function stampBuild(data: SightData, build: string): Uint8Array {
 }
 
 export function encodeSight(g: SightGeometry): Uint8Array {
-  const json = new TextEncoder().encode(JSON.stringify({ origin: g.origin, frames: g.frames, parts: g.parts ?? [] }));
+  const json = new TextEncoder().encode(JSON.stringify({ origin: g.origin, frames: g.frames, parts: g.parts ?? [], ...(g.lamps?.length ? { lamps: g.lamps } : {}), ...(g.night ? { night: true } : {}) }));
   const { vertices, indices, solids } = g.mesh;
   const v = vertices.length / 3, t = indices.length / 3, s = solids.length - 1;
   const size = HEAD + vertices.length * 4 + indices.length * 4 + solids.length * 4 + json.length;
@@ -151,7 +162,7 @@ export function decodeSight(data: SightData): SightGeometry {
   } catch {
     throw new RangeError('the frames are not JSON');
   }
-  const m = meta as { origin?: unknown; frames?: unknown; parts?: unknown } | null;
+  const m = meta as { origin?: unknown; frames?: unknown; parts?: unknown; lamps?: unknown; night?: unknown } | null;
   if (typeof m !== 'object' || m === null || !vec3(m.origin, LIMITS.world) || !Array.isArray(m.frames) || m.frames.length > L.frames) {
     throw new RangeError('the frames are not a list with an origin');
   }
@@ -186,7 +197,18 @@ export function decodeSight(data: SightData): SightGeometry {
     if (!ok) throw new RangeError(`map part ${i} is not an id with a box`);
     return { id: x.id!, min: [...x.min!] as Vec3, max: [...x.max!] as Vec3 };
   });
-  return { mesh: { vertices, indices, solids }, origin: [...m.origin] as Vec3, frames, parts, build };
+  const rawLamps = m.lamps ?? [];
+  if (!Array.isArray(rawLamps) || rawLamps.length > L.lamps) throw new RangeError(`the lamps are not a list of at most ${L.lamps}`);
+  const lamps: SightLamp[] = rawLamps.map((l: unknown, i: number) => {
+    const x = l as Partial<SightLamp> | null;
+    const ok = typeof x === 'object' && x !== null && vec3(x.at, LIMITS.world) && finiteIn(x.r, LIMITS.world) && x.r > 0 && (x.key === undefined || isId(x.key));
+    if (!ok) throw new RangeError(`lamp ${i} is not a point with a distance`);
+    return { at: [...x.at!] as Vec3, r: x.r!, ...(x.key === undefined ? {} : { key: x.key }) };
+  });
+  return {
+    mesh: { vertices, indices, solids }, origin: [...m.origin] as Vec3, frames, parts, build,
+    ...(lamps.length > 0 ? { lamps } : {}), ...(m.night === true ? { night: true as const } : {}),
+  };
 }
 
 /**

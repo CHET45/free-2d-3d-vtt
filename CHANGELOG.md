@@ -8,6 +8,13 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- Fog of war in 3D: after a new version of the table a player who came before the game master saw the whole scene without
+  the fog. It stays dark now, with a line that says why, until the game master's page opens.
+- **An easier first start.** Download the archive, unpack it, double-click `start.cmd`, or the new `start.command` on macOS: the
+  game master's page opens in the browser by itself (`--no-open` turns that off). A busy port 3000, a table that runs already, an
+  old Node.js, packages that did not install and a missing link through the internet are each explained in the window.
+- A server that falls in the middle of a game starts again on the same scene and tells the game master. What its window said
+  stays in `server/server.log`, without the keys.
 - A flat map in 3D: “3D view” in the menu “⋯” lays the map on a floor and raises its walls and doors. The fog, the figures
   and the rules are the same, so at one table some may look from above and others in 3D.
 - **Several floors on one flat map**: “Set up the map” → “Add a floor…” lays another picture over the first, with walls, doors
@@ -26,7 +33,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   game master puts such things on the map from the 3D page as well (“Objects” → “Picture”).
 - **Torches, lanterns and campfires** in the library of things light the 3D scene around them; one in a figure's hand goes
   with it. The card of the thing puts it out and lights it again, and any thing or zone can be given a light (“⋯” → “Add a
-  behaviour” → “Light”). It is a look only: on a dark flat map nobody sees farther by it yet.
+  behaviour” → “Light”). In a dark 3D scene characters see by it (below); on a flat map it is a look only.
 - Several figures at once in 3D as well: `Shift` and a click or a frame, drag one and the others go along, each onto the
   floor under it; the right click hides, hurts, heals or takes off them all.
 - **The pencil in 3D** (`P`): lines lie on the floor, go up the stairs and hide with a hidden level. On a flat map they are
@@ -37,9 +44,39 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   a pale trace stands where an enemy went out of sight. The game master looks through the eyes of any character and sees
   the same picture. If the switch was on already, look at the table through a player's page before the game. A scene with too many small parts for the fog
   loses the smallest of them from its reckoning; before, the fog hid everybody there.
+- **Darkness in 3D scenes** under the fog of war (“Settings” → “Fog of war” → “It is dark here”: never, at night, always; never
+  by default). In the dark a character sees as far as you set, and beyond that only what is lit: by a torch, a lantern or a
+  campfire, also in somebody's hand, or by the lamps of the scene itself. An enemy with a torch is seen from afar, one in the
+  dark is not. Light passes through neither walls nor closed doors.
+- For the authors of 3D scenes: `b.lamp(x, y, z, r)` says where the scene burns, for that darkness; the tavern of the examples
+  has its fireplace and candles. The sight geometry of such a scene is sent anew once, and what was explored is carried over.
 - A player who leads a figure through a wall of a 3D scene under the fog of war is no longer unnoticed: the game master gets a
-  line with “Restore” (the figure goes back, and the character forgets what the move showed) and “Let it stay”.
+  line with “Restore” (the figure goes back, and the character forgets what the move showed) and “Let it stay”. The same
+  line comes for a figure taken off and put behind the wall, and it stays if the player takes the figure off afterwards.
+- One player's page can no longer slow the table down by changing its name or asking for the lists of things over and over;
+  a player gets only the lists their characters make things from.
+- The order of turns keeps an enemy the players have met and lost from sight, in grey, as they last saw it: behind a wall,
+  in the dark of a flat map, in the fog of war of a 3D scene. Before, it vanished from the strip. One they have never seen, or one the game
+  master has hidden, is still not told of.
+- 3D: a click no longer reaches a figure through a floor, a wall that stands or a roof: it is taken by any part of it that is
+  seen, or by its name. Behind a wall lowered for the view it is taken as before.
+- 3D: a figure led by hand stays on the floor: it does not hop onto the cut edge of a wall, a lintel, a railing or a table,
+  and does not slip away behind a high wall. To put one on a table, tick “Can be walked on” in the table's card, or use
+  “On a wall” in the tools. The ruler, the marks and several figures at once find the same floor.
+- A flat map stays where it is when the sheet or the console opens; before, it moved aside and shrank. “Whole map” or `Home`
+  fits it beside the open panel. It no longer blinks while the window is being resized.
+- A pinch that begins on a figure zooms the view and leaves the figure where it stands, on a flat map and in 3D.
+- “Set up the map” offers back the changes you had not saved when the page was reloaded, and the browser asks before you leave them.
+- When the server could not write a file before it stopped, “Settings” now says so at the next start, with “Take the unsaved
+  edits” and “Leave the file as it is”; before, the edits lay in the backups and nobody was told.
+- A recording of a session that has stopped reaching the disk is said to the game master at once, with the reason. The fog's
+  memory is tried again until it is written, and a busy disk at the start no longer loses “Return to the start”.
 - A phone in 3D: the panel fits the screen; before, its last buttons, the menu among them, stood outside it.
+- A phone: press the hit points at the bottom and type the damage or the healing as one number; the button with two heads lists the
+  party with its hit points. Held sideways it is a phone too: no slots for abilities, and the sheet takes the whole screen.
+- 3D: an error in the code of a scene, an action or a rig stops that one animation, with a line that says so, and no longer the
+  whole picture. When the browser drops the graphics, the page comes back on “Low” by itself instead of failing again.
+- 3D: a lamp of a room out of view goes on lighting the room beside it, and marks put while the tab was hidden do not flare up all at once.
 
 ## 0.2.0
 

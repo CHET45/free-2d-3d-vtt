@@ -41,6 +41,21 @@ export function batchParts(mesh: THREE.Object3D): readonly BatchPart[] | undefin
   return meshParts.get(mesh);
 }
 
+/** The part a face of a merged mesh (a ray's `faceIndex`) belongs to; undefined for any other mesh. */
+export function partOfFace(mesh: THREE.Object3D, face: number): BatchPart | undefined {
+  const parts = meshParts.get(mesh);
+  let lo = 0;
+  let hi = (parts?.length ?? 0) - 1;
+  while (parts && lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const p = parts[mid];
+    if (face < p.faceStart) hi = mid - 1;
+    else if (face >= p.faceStart + p.faceCount) lo = mid + 1;
+    else return p;
+  }
+  return undefined;
+}
+
 /** The vertex of each corner of the part's triangles, in order: its index range, or its vertex range when unindexed. */
 export function cornersOf(part: BatchPart): ArrayLike<number> {
   const index = part.mesh.geometry.index;

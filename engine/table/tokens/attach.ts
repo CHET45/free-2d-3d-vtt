@@ -72,7 +72,9 @@ export function tokenHostFromApp(ctx: AppContext, url: (id: AssetId) => string):
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
     assetUrl: url,
     warm: (object) => renderer.compileAsync(object, rig.camera, ctx.scene),
-    pickGround: (x, y) => ctx.pickGround(x, y),
+    // a test's stand-in draws nothing over its figurines
+    ...(ctx.depthAt ? { depthAt: (x: number, y: number) => ctx.depthAt(x, y) } : {}),
+    pickGround: (x, y) => ctx.pickGround(x, y, { feet: true }),
     groundBelow: (p, reach) => ctx.groundBelow(p, reach),
     shownAt: (y) => ctx.shownAt(y),
     // a test's stand-in has no floors
@@ -123,6 +125,7 @@ export function attachTokens(table: Table): TokenLayer {
   const rigs = ctx.def.rigs?.rigs;
   host.rig = (id) => (rigs !== undefined && Object.hasOwn(rigs, id) ? rigs[id] : null);
   host.objectPoint = (id) => objectPoint?.(id) ?? null;
+  host.broke = (what, err) => ctx.broke(what, err);
   const pickGround = host.pickGround;
   // the pointer takes every spot of a figurine in hand from here, drag and carry alike, so the floor it sees ends at a barrier
   host.pickGround = (x, y) => {

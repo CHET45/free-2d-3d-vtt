@@ -7,12 +7,12 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { defaultSettings } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { Delta, FogEyes, FogStatus } from '../shared/protocol.ts';
+import type { Delta, FileProblem, FogEyes, FogStatus } from '../shared/protocol.ts';
 import { encodeSight } from '../shared/sight/file.ts';
 import { buildSolids } from '../shared/sight/solids.ts';
 import { decodeFog } from './fog-store.ts';
 import { twoRooms } from './fog-testkit.ts';
-import { connectClient, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+import { connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient } from './testkit.ts';
 
 after(removeScratch);
@@ -124,6 +124,36 @@ describe('the fog over the sockets', () => {
       gm2.close();
     } finally {
       await t2.close();
+    }
+  });
+
+  test('a memory that cannot be written stands among the files of the GM until it is written', async () => {
+    const clock = fakeClock();
+    const c = campaign();
+    const t = await startTable({ ...c, clock: clock.now });
+    const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    try {
+      assert.ok((await gm.request('campaign:patch', { fog: true })).ok);
+      await t.table.fog.settled();
+      await t.table.fog.flush();
+      // a folder in the place of the file takes no writes
+      const at = path.join(c.campaignDir, 'fog', 'example.bin');
+      fs.rmSync(at);
+      fs.mkdirSync(at);
+      const failing = () => (gm.all('problems').at(-1)?.[0] as FileProblem[] | undefined)?.find((p) => p.file === 'fog/example.bin');
+      t.table.fog.flushSync();
+      clock.advance(11_000);
+      await t.table.fog.flush();
+      await gm.sync();
+      assert.equal(failing()?.pending, true);
+      fs.rmdirSync(at);
+      await t.table.fog.flush();
+      await gm.sync();
+      assert.equal(failing(), undefined);
+      assert.ok(fs.statSync(at).isFile());
+    } finally {
+      gm.close();
+      await t.close();
     }
   });
 });

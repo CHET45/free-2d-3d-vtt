@@ -7,7 +7,7 @@ import type { ConditionSet } from './conditions.ts';
 import type { Lang } from './i18n.ts';
 import type { Issue } from './issue.ts';
 import type {
-  ActTarget, AssetId, AssetKind, AssetMeta, Attack, Bar, BarCell, BioBlock, CampaignSettings, Carrier, Collection, Condition, CounterReset, CustomSkill, DeathSaves, DiaryEntry, DiceLook,
+  ActTarget, AssetId, AssetKind, AssetMeta, Attack, Bar, BarCell, BioBlock, CampaignSettings, Carrier, Collection, Condition, CounterReset, CustomSkill, Darkness, DeathSaves, DiaryEntry, DiceLook,
   Feature, Id, Item, LibraryItem, Look, MotionCurve, ObjectBody, Page, PathSeg, Person, Piece, PlayerKey, Policy, Pose, Prof,
   Section, Settings, TokenPath, TokenState, Traits, Vec3, Vis,
 } from './model.ts';
@@ -118,6 +118,8 @@ export interface PlaySessionStatus {
   startedAt: number | null;
   stoppedAt: number | null;
   hasStart: boolean;
+  /** While recording: lines do not reach the disk, `why` in Russian. `stopped`: no more is written until the session is started anew. */
+  trouble?: { stopped: boolean; why: string };
 }
 
 export type ErrCode =
@@ -722,8 +724,8 @@ export interface Requests {
   'asset:list':     { req: {};                                                       res: { items: AssetMeta[] } };
   'cast':           { req: CastRequest;                                              res: { id: Id; at: number; audience: 'all' | 'gm' } };
   'cast:stop':      { req: { id: Id | null };                                        res: {} };
-  'campaign:patch': { req: { title?: string; session?: number | 'next'; statLabels?: string[]; wealth?: string[]; policy?: Partial<Policy>; fog?: boolean; energy?: boolean; lang?: Lang }; res: {} };
-  'file:resolve':   { req: { file: string; action: 'overwrite' | 'restore' };        res: {} };
+  'campaign:patch': { req: { title?: string; session?: number | 'next'; statLabels?: string[]; wealth?: string[]; policy?: Partial<Policy>; fog?: boolean; dark?: Darkness; energy?: boolean; lang?: Lang }; res: {} };
+  'file:resolve':   { req: { file: string; action: FileAction };                     res: {} };
   'turn:set':       { req: { op: TurnOp };                                           res: {} };
   'object:set':     { req: { op: ObjectOp };                                         res: { ids: Id[] } };
   'object:lib':     { req: { op: LibOp };                                            res: { items: LibraryItem[]; issues: Issue[] } };
@@ -763,9 +765,9 @@ export interface Requests {
    * The GM page, on every connect: the hash of the sight geometry its build makes (shared/sight/file.ts) and the id of
    * that build (`build`: the `scene-build` meta of its HTML, tools/build-id.mjs; empty when it has none). `need`: the
    * server holds another geometry or none, and wants the bytes (`sight:put`). `stale`: the page is not of the build
-   * the server serves now; it must not send or drop anything.
+   * the server serves now; it must not send or drop anything. `entry`: where figurines enter the scene (`b.spawn`).
    */
-  'sight:check':    { req: { hash: string; build: string };                          res: { need: boolean; stale: boolean } };
+  'sight:check':    { req: { hash: string; build: string; entry?: Vec3 };             res: { need: boolean; stale: boolean } };
   /**
    * The GM page: the sight geometry of its build, as bytes; the server checks, keeps and writes it. Refused `stale` from
    * a page of another build (nothing changes); any other refusal drops the geometry the server held.
@@ -1024,8 +1026,13 @@ export interface FileProblem {
   /** Changes made in the app are held in memory only. */
   pending: boolean;
   /** What file:resolve can do. */
-  actions: Array<'overwrite' | 'restore'>;
+  actions: FileAction[];
+  /** Edits of this moment (server clock, ms) the server could not write when it stopped: they wait in backups. */
+  unsaved?: { at: number };
 }
+
+/** 'take-unsaved', 'drop-unsaved': the edits of `FileProblem.unsaved` go into the file, or are offered no more. */
+export type FileAction = 'overwrite' | 'restore' | 'take-unsaved' | 'drop-unsaved';
 
 export interface Notice {
   level: 'info' | 'warn' | 'error';
@@ -1110,12 +1117,11 @@ export interface ServerEvents {
   'fog:eyes'(e: FogEyes): void;
   /**
    * The shape of a 3D scene under the fog of war, after the snapshot and whenever its cells were counted anew: to a
-   * player's and a watcher's page, and to the GM's while it looks through a character. null: nothing to shade by (the
-   * fog is off, or the server has no geometry), the scene is drawn whole; every snapshot is followed by one of the
-   * three, so a page that comes back never keeps the darkness of before. 'wait': the cells are being counted, and the
-   * scene stays covered until the shape or null comes.
+   * player's and a watcher's page, and to the GM's while it looks through a character. null: nothing to shade (the
+   * fog is off), the scene is drawn whole; every snapshot is followed by one of these, so a page that comes back never
+   * keeps the darkness of before. A word instead of the shape: the scene stays covered until the next one comes.
    */
-  'fog:grid'(g: FogGrid | 'wait' | null): void;
+  'fog:grid'(g: FogGrid | FogCover | null): void;
   /** What the viewer's characters explored and see, over the last `fog:grid`. */
   'fog:seen'(s: FogSeen): void;
   /**
@@ -1145,6 +1151,8 @@ export interface FogStatus {
   count: number;
   /** The characters whose sight the fog keeps. */
   chars: Array<{ id: Id; name: string }>;
+  /** It is dark now (`CampaignSettings.dark` and the time of day): the characters see within their range and what is lit. */
+  dark?: boolean;
   /** Figurines that stand inside a wall or a floor and see nothing. */
   blind: Array<{ token: Id; name: string }>;
 }
@@ -1156,7 +1164,17 @@ export interface FogCrossing {
   name: string;
   /** The player who led it. */
   by: string;
+  /** It was not led there but put on the scene behind the wall: «Вернуть» takes it off. */
+  put?: true;
+  /** Its player took it off since: nothing but the memory is left to bring back. */
+  gone?: true;
 }
+
+/**
+ * Why the scene stands covered with no shape: `wait`, the cells are being counted, a matter of seconds; `blind`, the
+ * server has no geometry of the scene till a page of the GM brings it.
+ */
+export type FogCover = 'wait' | 'blind';
 
 /** Which sides of which voxels of the scene have a surface (shared/sight/grid.ts). */
 export interface FogGrid {

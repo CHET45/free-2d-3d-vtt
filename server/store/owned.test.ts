@@ -650,3 +650,24 @@ test('a table the exit cannot write (the file changed outside that moment) keeps
   file.flushSync();
   assert.equal(r.copies().filter((name) => name.endsWith('.pending.json')).length, 1);
 });
+
+test('a last state the exit could not write is a warning of the next start until the file is written again', async () => {
+  const r = room({ minGapMs: 0 });
+  r.clock.now = Date.now();
+  const { file } = await r.open();
+  await file.set(table(1));
+  const old = new Date(Date.now() - 60_000);
+  void file.set(table(2));
+  fs.writeFileSync(r.file, printTable(table(5)));
+  fs.utimesSync(r.file, old, old);
+  file.flushSync();
+  const next = await r.open();
+  const [p] = next.file.problems();
+  assert.deepEqual([p.file, p.level, p.serving, p.actions], ['tables/example.json', 'warn', 'last-good', []]);
+  assert.match(p.issues[0].msg, /несохранённые правки.*Прежняя расстановка/);
+  assert.deepEqual(next.file.get(), table(5), 'the file stays the truth');
+  await next.file.set(table(6));
+  const at = new Date(Date.now() + 60_000);
+  fs.utimesSync(r.file, at, at);
+  assert.deepEqual((await r.open()).file.problems(), []);
+});

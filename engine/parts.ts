@@ -11,7 +11,8 @@
 // the camera's target (which a grab moves). A part hides from the camera alone: its objects leave layer 0 for
 // PART_HIDDEN_LAYER, which the camera does not draw and rays for the ground and the camera's floor still ask (a figurine
 // standing there keeps standing), and the part's members get the mark PART_HIDDEN. `visible` stays another layer's
-// to write. GM and players alike; under the fog of war a part with nothing explored in it is not drawn at all (`setKnown`).
+// to write. The lights of a hidden part stay on: they reach past its box, onto the floor of the room in view, and a light
+// more or less changes the program of every lit material of the scene. GM and players alike; under the fog of war a part with nothing explored in it is not drawn at all (`setKnown`).
 //
 // A decorative loop can name its part and a point: it runs near the camera, steps slowly past its distance, and stands
 // in its rest pose beyond twice that; only a loop that names its part rests while that part is hidden (`decorMode`).
@@ -165,7 +166,7 @@ export function createParts(root: THREE.Object3D, levels: readonly THREE.Object3
     top.traverse((obj) => {
       obj.addEventListener('childadded', e.onAdd);
       e.watched.push(obj);
-      if (!obj.layers.isEnabled(0)) return;
+      if (!obj.layers.isEnabled(0) || (obj as THREE.Light).isLight) return;
       obj.layers.disable(0);
       obj.layers.enable(PART_HIDDEN_LAYER);
       e.moved.push(obj);

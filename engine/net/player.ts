@@ -87,7 +87,7 @@ function shadeUnseen(table: Table3D): void {
   const fog = attachSceneFog(table);
   fog.onChange(() => table.ctx.veilPlaces(fog.on() ? (p) => fog.unexplored(p.target) : null));
   const { store } = table;
-  mountAbsent(table, { walled: fog.on, enter: () => store.myChars().slice(0, 1).some((c) => store.canEnter(c.id)), onChange: fog.onChange });
+  mountAbsent(table, { walled: fog.on, blind: fog.blind, enter: () => store.myChars().slice(0, 1).some((c) => store.canEnter(c.id)), onChange: fog.onChange });
 }
 
 export interface PlayerPage {
@@ -121,7 +121,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   const { store } = table;
 
   // ── Marks and the table switches ──────────────────────────────────────────
-  const marks = createMarks(ctx);
+  const marks = createMarks(ctx, clock);
   // A mark is not sent to chosen viewers yet: one not shown to everybody stays on this page
   const sendMark = (p: THREE.Vector3): void => {
     if (table.whoSees.get('mark') === 'all') socket.emit('mark', { p: p.toArray() });

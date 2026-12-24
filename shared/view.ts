@@ -166,14 +166,19 @@ export interface TurnView {
   queue?: TurnQueueView;
 }
 /**
- * The figurines of the order the viewer gets, no others, and no word that others are there. `at`: the one whose turn it is;
- * while one goes that he does not get, the last before it whom he does, null when there is none.
+ * The figurines of the order the viewer gets and those he met before, no others, and no word that others are there. `at`: the one whose turn it is;
+ * while one goes that is not in his list, the last before it who is, null when there is none.
  */
 export interface TurnQueueView {
   at: Id | null;
-  /** `init`: for the GM and the owner of the figurine, once there is one. */
-  list: Array<{ token: Id; init?: number }>;
+  /**
+   * `init`: for the GM and the owner of the figurine, once there is one. `known`: the viewer does not see the figurine
+   * now, but has: it is in none of his `tokens`, and this is all he is told of it.
+   */
+  list: Array<{ token: Id; init?: number; known?: KnownFigure }>;
 }
+/** A figurine as a character last saw it: its name and look of that moment, whatever became of it since. */
+export interface KnownFigure { name: string; look: Look; portrait: AssetId | null }
 
 /** A wreck without the hit points it remembers. */
 export interface WreckView { at: number; colors: string[]; pieces: Piece[] }
@@ -281,6 +286,11 @@ export interface WorldRead {
    * its whole body. Absent: nothing parts them.
    */
   unseen?(a: Actor, p: Vec3, key?: string): boolean;
+  /**
+   * How this viewer last saw a figurine that `unseen` keeps from him now; null for one he never saw. Absent: nobody
+   * remembers anybody.
+   */
+  known?(a: Actor, token: Id): KnownFigure | null;
   /** Whether the map has walls or the fog of war is on, so that what a viewer gets follows the eyes of his figurines. */
   walled?(): boolean;
 }
@@ -405,7 +415,7 @@ const REMARK_COPY: Copy<Remark> = { at: scalar, text: scalar, done: scalar, t: s
 const POLICY_COPY: Copy<Policy> = {
   claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, anyDevice: scalar, maxOwned: scalar,
 };
-const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, energy: scalar, lang: scalar };
+const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, dark: (d) => (d === undefined ? d : { when: d.when, range: d.range }), energy: scalar, lang: scalar };
 
 // The sheet of version 2: every object rebuilt from its named members, as everything else.
 const BONUS_COPY: Copy<Bonus> = { to: scalar, ref: scalar, n: scalar, stat: scalar };
@@ -539,10 +549,10 @@ const ABILITY_ORDER: readonly AbilityLevel[] = ['public', 'gm'];
 
 /**
  * The campaign settings as a viewer gets them, in the snapshot and in a delta. `gm`: the GM's, with the fog switch while
- * it is on; nobody else ever gets it.
+ * it is on and the darkness; nobody else ever gets either.
  */
 export function viewCampaign(s: CampaignSettings, gm = false): CampaignSettings {
-  const out = rebuilt(s, CAMPAIGN_COPY, (key) => key !== 'fog');
+  const out = rebuilt(s, CAMPAIGN_COPY, (key) => key !== 'fog' && (gm || key !== 'dark'));
   if (gm && s.fog === true) out.fog = true;
   return out;
 }
@@ -856,7 +866,10 @@ export function viewAbility(ab: Ability, rev: number, level: AbilityLevel): Abil
 }
 
 const vec3Of = (p: Vec3): Vec3 => [p[0], p[1], p[2]];
-/** The round counter, and the order of turns without the figurines the viewer does not get. */
+/**
+ * The round counter, and the order of turns without the figurines the viewer does not get. One he met and sees no more
+ * stands there as he remembers it; one the GM hid is not told of, met or not.
+ */
 export function viewTurn(w: WorldRead, a: Actor): TurnView {
   const view: TurnView = { round: roundOf(w.turn) };
   const queue = w.turn?.queue;
@@ -869,6 +882,12 @@ export function viewTurn(w: WorldRead, a: Actor): TurnView {
     if (level !== null) {
       out.list.push({ token: s.token, ...(level !== 'public' && s.init !== null ? { init: s.init } : {}) });
       if (!reached) out.at = s.token;
+    } else if (t !== undefined && !tokenFlagged(w, a, t)) {
+      const known = w.known?.(a, s.token) ?? null;
+      if (known !== null) {
+        out.list.push({ token: s.token, known });
+        if (!reached) out.at = s.token;
+      }
     }
     if (s.token === queue.at) reached = true;
   }

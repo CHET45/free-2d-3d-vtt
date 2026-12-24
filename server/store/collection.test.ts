@@ -967,6 +967,9 @@ function holdNext(r: Room, method: 'keep' | 'newestValid'): Hold {
       await wait('newestValid');
       return real.newestValid(collection, id, parse);
     },
+    withPending: (collection) => real.withPending(collection),
+    newestPending: (collection, id, parse) => real.newestPending(collection, id, parse),
+    decided: (collection, id, name, older) => real.decided(collection, id, name, older),
   };
   return { reached, release };
 }
@@ -1266,4 +1269,164 @@ test('a fresh edit that the exit cannot write (the file changed outside that mom
   assert.equal(r.text('rin.json'), printSheet(sheet({ hp: 2 })));
   store.close();
   await put;
+});
+
+// ── edits an earlier run could not write ────────────────────────────────────
+
+/** An evening whose edit (7 hit points) went to backups as .pending: the file was broken by hand and stayed so. */
+async function evening(r: Room): Promise<void> {
+  r.write('rin.json', printSheet(sheet()));
+  const { store } = await open(r);
+  r.write('rin.json', BROKEN);
+  await settle(store);
+  await store.put('rin', sheet({ hp: 7 }));
+  store.flushSync();
+  store.close();
+  r.changes.length = 0;
+  r.clock.now += 3_600_000;
+}
+
+test('unsaved edits: offered at the next start even when the file was put right by hand since; taken, they are the file and the table', async () => {
+  const r = room();
+  await evening(r);
+  const at = r.clock.now - 3_600_000;
+  const byHand = printSheet(sheet({ notes: 'исправлено' }));
+  r.write('rin.json', byHand);
+  const { store, report } = await open(r);
+  assert.equal(store.get('rin')?.hp, 12, 'nothing is taken without the GM');
+  const [p] = report.problems;
+  assert.deepEqual([p.file, p.level, p.serving, p.actions, p.unsaved], ['characters/rin.json', 'warn', 'last-good', ['take-unsaved', 'drop-unsaved'], { at }]);
+  assert.ok(r.log.some((line) => /несохранённые правки/.test(line)));
+
+  assert.deepEqual(await store.resolve('rin', 'take-unsaved'), { ok: true });
+  assert.deepEqual(store.get('rin'), sheet({ hp: 7 }));
+  assert.equal(r.text('rin.json'), printSheet(sheet({ hp: 7 })));
+  assert.deepEqual(store.problems(), []);
+  assert.deepEqual(kinds(r), ['rin:outside'], 'the pages are told');
+  const kept = withSuffix(r.copies('rin'), '.replaced.json');
+  assert.equal(r.copyText('rin', kept[0]), byHand, 'the file they replaced is kept');
+  assert.deepEqual(await store.resolve('rin', 'take-unsaved'), { ok: false, code: 'not-found' });
+
+  // played on from there: the same edits are not offered a second time
+  await store.put('rin', sheet({ hp: 3 }));
+  store.close();
+  const again = await open(r);
+  assert.deepEqual(again.report.problems, []);
+  assert.equal(again.store.get('rin')?.hp, 3);
+  assert.equal(withSuffix(r.copies('rin'), '.decided.json').length, 1, 'the copy itself is still there');
+  again.store.close();
+});
+
+test('unsaved edits of a file that is still broken: they stand beside the older copy, and taking them brings the entity back', async () => {
+  const r = room();
+  await evening(r);
+  await r.backups.keep('abilities', 'rin', Buffer.from(printSheet(sheet({ hp: 1 }))));
+  const { store, report } = await open(r);
+  const [p] = report.problems;
+  assert.deepEqual([p.kind, p.serving, p.actions], ['syntax', 'nothing', ['take-unsaved', 'drop-unsaved', 'restore']]);
+  assert.deepEqual(await store.resolve('rin', 'take-unsaved'), { ok: true });
+  assert.equal(store.get('rin')?.hp, 7);
+  assert.deepEqual(kinds(r), ['rin:added']);
+  assert.ok(withSuffix(r.copies('rin'), '.broken.json').some((name) => r.copyText('rin', name) === BROKEN));
+  assert.deepEqual(store.problems(), []);
+  store.close();
+});
+
+test('unsaved edits turned down: the file and the copy stay as they are, and nothing is offered again', async () => {
+  const r = room();
+  await evening(r);
+  r.write('rin.json', printSheet(sheet({ hp: 9 })));
+  const first = await open(r);
+  assert.deepEqual(await first.store.resolve('rin', 'drop-unsaved'), { ok: true });
+  assert.deepEqual(first.store.problems(), []);
+  first.store.close();
+  assert.equal(r.text('rin.json'), printSheet(sheet({ hp: 9 })));
+  const kept = withSuffix(r.copies('rin'), '.decided.json');
+  assert.equal(r.copyText('rin', kept[0]), printSheet(sheet({ hp: 7 })));
+  const again = await open(r);
+  assert.deepEqual(again.report.problems, []);
+  again.store.close();
+});
+
+test('unsaved edits left undecided are offered at every start, whatever the table wrote meanwhile', async () => {
+  const r = room();
+  await evening(r);
+  r.write('rin.json', printSheet(sheet()));
+  const first = await open(r);
+  await first.store.put('rin', sheet({ hp: 4 }));
+  first.store.close();
+  const again = await open(r);
+  assert.ok(again.report.problems[0]?.unsaved);
+  again.store.close();
+});
+
+test('unsaved edits are not offered for an entity deleted since, for a file that has them, or into a file of a newer version', async () => {
+  const gone = room();
+  await evening(gone);
+  gone.write('rin.json', printSheet(sheet()));
+  const a = await open(gone);
+  assert.equal(await a.store.remove('rin'), 'saved');
+  a.store.close();
+  assert.deepEqual((await open(gone)).report.problems, []);
+
+  const same = room();
+  await evening(same);
+  same.write('rin.json', printSheet(sheet({ hp: 7 })));
+  assert.deepEqual((await open(same)).report.problems, []);
+
+  const newer = room();
+  await evening(newer);
+  newer.write('rin.json', printAs(99)(sheet()));
+  const c = await open(newer);
+  assert.deepEqual(c.report.problems[0].actions, []);
+  assert.deepEqual(await c.store.resolve('rin', 'take-unsaved'), { ok: false, code: 'not-found' });
+  assert.equal(newer.text('rin.json'), printAs(99)(sheet()));
+});
+
+test('unsaved edits never go over a file edited since the GM was shown it', async () => {
+  const r = room();
+  await evening(r);
+  r.write('rin.json', printSheet(sheet()));
+  const { store } = await open(r);
+  const byHand = printSheet(sheet({ notes: 'только что' }));
+  r.write('rin.json', byHand);
+  assert.deepEqual(await store.resolve('rin', 'take-unsaved'), { ok: false, code: 'stale' });
+  assert.equal(r.text('rin.json'), byHand);
+  await settle(store);
+  assert.equal(store.get('rin')?.notes, 'только что');
+  assert.deepEqual(await store.resolve('rin', 'take-unsaved'), { ok: true });
+  store.close();
+});
+
+test('unsaved edits: an entity that never reached the disk is offered too', async () => {
+  const r = room();
+  const fault = () => {
+    throw fsError('ENOSPC');
+  };
+  const { store } = await open(r, { probe: { fault, delaysMs: [], retryMs: 0 } });
+  assert.equal(await store.put('rin', sheet({ hp: 7 })), 'parked');
+  store.close();
+  const again = await open(r);
+  assert.deepEqual([again.report.problems[0].serving, again.report.problems[0].entity?.id], ['nothing', 'rin']);
+  assert.deepEqual(await again.store.resolve('rin', 'take-unsaved'), { ok: true });
+  assert.equal(again.store.get('rin')?.hp, 7);
+  again.store.close();
+});
+
+test('unsaved edits kept while the server goes on, and written after all, are not offered later', async () => {
+  const r = room();
+  r.write('rin.json', printSheet(sheet()));
+  const { store } = await open(r);
+  r.write('rin.json', BROKEN);
+  await settle(store);
+  await store.put('rin', sheet({ hp: 7 }));
+  store.flushSync();
+  assert.equal(withSuffix(r.copies('rin'), '.pending.json').length, 1);
+  assert.deepEqual(await store.resolve('rin', 'overwrite'), { ok: true });
+  assert.equal(withSuffix(r.copies('rin'), '.pending.json').length, 0);
+  await store.put('rin', sheet({ hp: 2 }));
+  store.close();
+  const again = await open(r);
+  assert.deepEqual(again.report.problems, []);
+  again.store.close();
 });

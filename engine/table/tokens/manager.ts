@@ -20,7 +20,7 @@ import { createPlates } from './plates.ts';
 import type { PlateData, PlateItem } from './plates.ts';
 import { createPointer } from './pointer.ts';
 import type { MeasureRequest, PointerToken } from './pointer.ts';
-import type { RigFrame } from '../figure/rig-contract.ts';
+import type { Rig, RigFrame } from '../figure/rig-contract.ts';
 import { RIG_SETTLE_MS, cameraView, castsShadow, inView, rigFrame, rigWants } from './rig-tick.ts';
 import type { PlateMode, TokenActor, TokenDisplay, TokenHost, TokenManager, TokenManagerOptions } from './types.ts';
 import { createTokenView } from './view.ts';
@@ -412,6 +412,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
 
   // ── Picking and the pointer ────────────────────────────────────────────────
 
+  const depthAt = host.depthAt?.bind(host);
   const pickPool: PickItem[] = [];
   const pickItems: PickItem[] = [];
 
@@ -435,7 +436,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       pickItems.push(item);
     }
     if (pickItems.length === 0) return null;
-    return pickToken(pickItems, host.camera, host.canvas.getBoundingClientRect(), x, y, slack)?.id ?? null;
+    return pickToken(pickItems, host.camera, host.canvas.getBoundingClientRect(), x, y, slack, depthAt)?.id ?? null;
   };
 
   const showMeasure = (m: MeasureRequest): void => {
@@ -623,6 +624,9 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
 
   // ── Rigs ───────────────────────────────────────────────────────────────────
 
+  /** The rigs an error stopped: each stands as it was, its token still moves, the other figurines are not touched. */
+  const stopped = new WeakSet<Rig>();
+
   /** The world point of an act's target this frame: a point as it is, a figurine at its chest, an object by the host. */
   const aim = (target: ActTarget): Vec3 | null => {
     if ('p' in target) return [target.p[0], target.p[1], target.p[2]];
@@ -644,7 +648,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     const decor = host.flags().decor !== false;
     for (const e of entries.values()) {
       const rig = e.view.slot?.rig;
-      if (!rig || !e.view.shown) continue;
+      if (!rig || !e.view.shown || stopped.has(rig)) continue;
       view ??= cameraView(host.camera);
       const height = e.view.handle.height;
       const onScreen = inView(view, e.view.stand, e.view.up, height);
@@ -672,7 +676,12 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
         act: d.act,
         aim,
       });
-      rig.update(frame);
+      try {
+        rig.update(frame);
+      } catch (err) {
+        stopped.add(rig);
+        host.broke?.(`rig of the figurine ${e.id}`, err);
+      }
       e.rigLast = frame;
       e.rigRy = e.view.handle.facing();
       e.rigFrames++;

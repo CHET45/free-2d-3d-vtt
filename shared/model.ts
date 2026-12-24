@@ -481,6 +481,8 @@ export interface CampaignSettings {
    * it existed. On: the server keeps every character's sight (server/fog.ts); without sight geometry it then fails closed.
    */
   fog?: boolean;
+  /** Darkness under the fog of war of a 3D scene: GM only, never sent to a player. Absent: never dark. */
+  dark?: Darkness;
   /**
    * The addition «Проклятая энергия»: its words on the sheets and its tools at the GM. Absent: on when a sheet carries
    * its counter (engine/table/state/magic.ts), so campaigns from before the switch keep theirs. No number depends on it.
@@ -489,6 +491,13 @@ export interface CampaignSettings {
   /** The language of the pages for a browser that chose none (shared/i18n.ts); the server writes it into them. Absent: Russian. */
   lang?: Lang;
 }
+
+/**
+ * When a 3D scene is dark under the fog of war, and how far a character sees there by himself, metres (LIMITS.darkRange).
+ * `never` keeps the distance for the next time. The rule is shared/dark.ts.
+ */
+export interface Darkness { when: 'never' | 'night' | 'always'; range: number }
+export const DARK_WHEN: readonly Darkness['when'][] = ['never', 'night', 'always'];
 
 /** Live switches of the running scene, on the `settings` event; kept in the scene's relay state. */
 export interface Settings {

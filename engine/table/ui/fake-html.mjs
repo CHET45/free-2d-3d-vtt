@@ -749,6 +749,8 @@ Object.assign(globalThis, {
     removeEventListener: (_type, fn) => mediaListeners.delete(fn),
   }),
 });
+// what a page asks of its window (it is being left, it is hidden): heard by nobody, the tests leave no page
+if (!('addEventListener' in globalThis)) Object.assign(globalThis, { addEventListener: () => {}, removeEventListener: () => {} });
 if (!('location' in globalThis)) globalThis.location = { search: '', reloads: 0, reload() { this.reloads++; } };
 
 export const dom = {

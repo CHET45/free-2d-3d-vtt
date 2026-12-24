@@ -157,3 +157,16 @@ test('the byte limit is never the first one hit, and a GM frame holds the larges
   // Socket.IO sends the bytes as one binary attachment next to a small JSON envelope
   assert.ok(LIMITS.frameBytes.gm >= L.bytes + 1_000_000);
 });
+
+test('SGT2 carries the lamps of the scene and its own night, and leaves both out where there is none', () => {
+  const lamps: NonNullable<SightGeometry['lamps']> = [{ at: [1, 0.7, 2], r: 8 }, { at: [4, 1, 2], r: 3, key: 'table-1' }];
+  const back = decodeSight(encodeSight({ ...sample(), lamps, night: true }));
+  assert.deepEqual(back.lamps, lamps);
+  assert.equal(back.night, true);
+  const bare = decodeSight(encodeSight(sample()));
+  assert.equal('lamps' in bare || 'night' in bare, false);
+  assert.deepEqual([...encodeSight({ ...sample(), lamps: [] })], [...encodeSight(sample())], 'a scene without lamps keeps its bytes and its hash');
+  for (const bad of [{ at: [1, 2], r: 3 }, { at: [1, 2, 3], r: 0 }, { at: [1, 2, 3], r: 3, key: 'Стол' }]) {
+    assert.throws(() => decodeSight(encodeSight({ ...sample(), lamps: [bad] as never })), /lamp 0/);
+  }
+});

@@ -13,7 +13,7 @@ import { emptyMask, maskActive, maskTester } from '../shared/mask.ts';
 import { leaveQueue } from '../shared/turn.ts';
 import type { SceneMask } from '../shared/mask.ts';
 import { viewAbility, viewChar, viewToken } from '../shared/view.ts';
-import type { AbilityLevel, Actor, CharLevel, ObjectLevel, TokenLevel, WorldRead } from '../shared/view.ts';
+import type { AbilityLevel, Actor, CharLevel, KnownFigure, ObjectLevel, TokenLevel, WorldRead } from '../shared/view.ts';
 import { emptyObjects, objectsState, objectsText } from './objects.ts';
 import type { ObjectsState } from './objects.ts';
 
@@ -53,9 +53,10 @@ export interface World extends WorldRead {
   /** The same for one of very many points asked of once: the answer is not kept. */
   maskedOnce(x: number, z: number): boolean;
   unseen(a: Actor, p: Vec3, key?: string): boolean;
+  known(a: Actor, token: Id): KnownFigure | null;
   walled(): boolean;
   /** What the walls of the 2D map hide (server/walls.ts), asked from now on; none before. */
-  setWalls(s: { active(): boolean; unseen(a: Actor, p: Vec3, key?: string): boolean; floorOf?(y: number): number }): void;
+  setWalls(s: { active(): boolean; unseen(a: Actor, p: Vec3, key?: string): boolean; floorOf?(y: number): number; known?(a: Actor, token: Id): KnownFigure | null }): void;
   /** The changes of the fog drawn by hand in this run: 0 at the start, one more for each `setMask`. */
   readonly maskRev: number;
   /** Replaces it and schedules its file soon. */
@@ -272,6 +273,7 @@ export function makeWorld(core: Core): World {
     },
     maskedOnce: (x, z) => maskActive(mask) && tester(x, z),
     unseen: (a, p, key) => walls !== null && walls.unseen(a, p, key),
+    known: (a, token) => walls?.known?.(a, token) ?? null,
     walled: () => walls !== null && walls.active(),
     setWalls(s) {
       walls = s;

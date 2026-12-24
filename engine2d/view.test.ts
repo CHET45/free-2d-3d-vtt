@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blend, clampView, FIT_PAD, fitView, lookToView, MAX_SCALE, panBy, toMap, toScreen, viewOnScreenChange, viewToLook, wheelFactor, zoomAt } from './view.ts';
+import { blend, clampView, createFitRoom, FIT_PAD, fitView, lookToView, MAX_SCALE, panBy, toMap, toScreen, viewOnScreenChange, viewToLook, wheelFactor, zoomAt } from './view.ts';
 
 const map = { w: 30, h: 45 };
 const screen = { w: 1600, h: 900 };
@@ -94,4 +94,42 @@ test('beside a wide panel the whole map fits even below the usual limit of zoomi
   assert.ok(clampView(fitted, s, map).scale > fitted.scale, 'without the panel the limit holds');
   // the next turn of the wheel does not throw the view back to that limit
   assert.ok(zoomAt(fitted, s, map, 200, 300, 1.1, inset).scale <= fitted.scale * 1.1 + 1e-9);
+});
+
+test('a panel over the map moves nothing; «Вся карта» pressed beside it keeps clear of it, and a resize gives back what it left', () => {
+  const wide = { w: 1600, h: 900 };
+  let dock = 0;
+  let w = wide.w;
+  const room = createFitRoom({ top: 56, bottom: 92, dock: () => dock, width: () => w });
+  const free = { top: 56, bottom: 92, right: 0 };
+  assert.deepEqual(room.fit(), free);
+
+  // the console opens: even a resize fits the map to the whole screen, as it stood
+  dock = 610;
+  assert.deepEqual(room.fit(), free);
+  room.resized();
+  assert.deepEqual(room.fit(), free);
+  // but the wheel may take the whole map out as far as the free part needs
+  assert.equal(room.limits().right, 610);
+
+  room.ask();
+  const beside = fitView(map, wide, room.fit());
+  const [, , x1] = [...toScreen(beside, wide, 0, 0), ...toScreen(beside, wide, 30, 45)];
+  assert.ok(x1 <= 1600 - 610, 'the whole map stands beside the console');
+
+  // it closes: the map stays where it is, and the next turn of the wheel does not throw it either
+  dock = 0;
+  assert.deepEqual(fitView(map, wide, room.fit()), beside);
+  assert.equal(room.limits().right, 610);
+  // the window is another now: the panel is gone, the whole map takes the whole screen
+  w = 1500;
+  room.resized();
+  assert.deepEqual(room.fit(), free);
+});
+
+test('on a phone the sheet takes the screen, and «Вся карта» does not squeeze the map into the strip beside it', () => {
+  const room = createFitRoom({ top: 56, bottom: 92, dock: () => 374, width: () => 390 });
+  room.ask();
+  assert.equal(room.fit().right, 0);
+  assert.equal(room.limits().right, 0);
 });

@@ -2,16 +2,18 @@
 // Memory is the truth and the file follows, at most once per gap. Nothing is merged: positions in memory are
 // always fresher than a hand edit. Bytes that somebody else put in place are kept before they are written over.
 
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Issue, Result } from '../../shared/issue.ts';
 import { LIMITS } from '../../shared/limits.ts';
+import { deepEqual } from '../../shared/merge.ts';
 import { SCHEMA } from '../../shared/migrate.ts';
 import type { Collection, Id } from '../../shared/model.ts';
 import type { FileProblem, Notice } from '../../shared/protocol.ts';
 import { DELAYS_MS, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './atomic.ts';
 import type { Flight } from './atomic.ts';
-import { COPY_MAX_BYTES, parseStored } from './collection.ts';
+import { COPY_MAX_BYTES, localMoment, parseStored } from './collection.ts';
 import type { StoreEnv, StoreProbe } from './collection.ts';
 
 export interface OwnedSpec<T> {
@@ -212,7 +214,38 @@ export async function openOwned<T>(
     };
   }
 
+  /**
+   * The state an earlier run could not write when it stopped, while the file has not been written since: the GM is told
+   * where it lies. The file stays the truth: a scene is put back whole, by the GM's word.
+   */
+  async function unsaved(served: T): Promise<Issue | null> {
+    if (!spec.backups) return null;
+    try {
+      const found = await env.backups.newestPending(spec.collection, spec.id, parseBytes);
+      if (!found) return null;
+      const written = await stat(spec.file).then((st) => st.mtimeMs, () => -Infinity);
+      // the stamp of a copy is in whole seconds
+      if (written >= found.at + 1000) return null;
+      if (deepEqual(found.value, served)) {
+        env.backups.decided(spec.collection, spec.id, found.name, true);
+        return null;
+      }
+      const at = localMoment(found.at);
+      const copy = `backups/${spec.collection}/${spec.id}/${found.name}`;
+      const msg = spec.collection === 'tables' || spec.collection === 'objects'
+        ? `остались несохранённые правки от ${at}: сервер не смог записать файл, когда остановился. Их вернёт «Прежняя расстановка» в «Сценах»: выберите это время`
+        : `остались несохранённые правки от ${at}: сервер не смог записать файл, когда остановился. Они лежат в ${copy}`;
+      env.log(`Остались несохранённые правки ${rel} от ${at}: они лежат в ${copy}`);
+      return { path: '', code: 'invariant', level: 'warn', msg };
+    } catch (e) {
+      env.log(`Несохранённые правки ${rel} не проверены: ${textOf(e)}`);
+      return null;
+    }
+  }
+
   const loaded = await load();
+  const left = await unsaved(loaded.value);
+  if (left) loaded.problem = loaded.problem ? { ...loaded.problem, issues: [...loaded.problem.issues, left].slice(0, LIMITS.issuesPerFile) } : problemOf('schema', 'warn', [left]);
   let value = loaded.value;
   let diskTag = loaded.diskTag;
   let oldVersion = loaded.oldVersion;
@@ -261,6 +294,8 @@ export async function openOwned<T>(
   let waiters: Array<() => void> = [];
   /** The value flushSync last kept as .pending, so that a second exit path does not copy it again. */
   let pendingKept: T | null = null;
+  /** The file name of that copy, until a state as new is in the file. */
+  let pendingCopy: string | null = null;
 
   function release(): void {
     const list = waiters;
@@ -320,6 +355,14 @@ export async function openOwned<T>(
     if (busyProblem) {
       busyProblem = null;
       problemsChanged();
+    }
+    if (pendingCopy !== null) {
+      try {
+        env.backups.decided(spec.collection, spec.id, pendingCopy, false);
+      } catch (e) {
+        env.log(`Копия несохранённых правок ${rel} не отмечена: ${textOf(e)}`);
+      }
+      pendingCopy = null;
     }
     diskTag = tag;
     oldVersion = null;
@@ -478,6 +521,7 @@ export async function openOwned<T>(
           if (pendingKept === value) return;
           const copy = env.backups.keepSync(spec.collection, spec.id, bytes, 'pending');
           pendingKept = value;
+          pendingCopy = path.basename(copy);
           env.log(`Файл ${rel} не записан при выходе (${why}); последнее состояние сохранено в ${relOf(env.campaignDir, copy)}`);
           return;
         }

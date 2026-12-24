@@ -351,6 +351,44 @@ test('a finger held on a figurine opens its menu; on the empty floor nothing use
   assert.equal(table.menus[0][0], 't1');
 });
 
+test('behind a surface drawn before it a figurine is out of reach for a mouse and a finger, and nothing is asked away from it', () => {
+  for (const mouse of [true, false]) {
+    const { app, store, table } = stage();
+    let depth = Infinity;
+    let asked = 0;
+    const floors = [];
+    app.ctx.depthAt = () => (asked++, depth);
+    const { pickGround } = app.ctx;
+    app.ctx.pickGround = (x, y, ask) => (floors.push(ask), pickGround(x, y));
+    const layer = attachTokens(table);
+    store.charMap.set('rin', char('rin', { view: 'sheet' }));
+    store.tokenMap.set('t1', token('t1', 'rin', 0, 0));
+    store.emit({ topic: 'tokens' });
+    app.settle();
+    const { handler } = app.layers[0];
+    const body = at(app.screen(0, 0.9, 0), { mouse });
+    handler.hover(at([5, 5]));
+    assert.equal(asked, 0);
+    // an upper floor five metres before the camera
+    depth = 5;
+    assert.equal(handler.down(body), null, 'no drag begins');
+    assert.equal(handler.click(body), false);
+    assert.equal(handler.hover(body), null);
+    assert.equal(layer.manager.pick(body.x, body.y), null);
+    depth = Infinity;
+    const g = handler.down(body);
+    assert.ok(g);
+    // in the hand it goes where a figurine can be put, whatever covers it
+    depth = 5;
+    const [x, y] = app.screen(2, 0.9, 0);
+    g.move(at([x, y], { mouse }));
+    g.end(at([x, y], { mouse }), 'drop');
+    assert.deepEqual(floors.at(-1), { feet: true });
+    assert.match(store.take().join(), /drop t1 2\S*,0,0 /);
+    layer.dispose();
+  }
+});
+
 test('a right click on a figurine opens its menu on release, on every system; a right drag pans; nothing with a tool on', () => {
   const { app, store, table } = stage();
   attachTokens(table);

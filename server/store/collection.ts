@@ -14,11 +14,11 @@ import type { MergeSpec } from '../../shared/merge.ts';
 import { migrate, SCHEMA } from '../../shared/migrate.ts';
 import type { Collection, Id } from '../../shared/model.ts';
 import type { Verdict } from '../../shared/permissions.ts';
-import type { FileProblem, Notice } from '../../shared/protocol.ts';
+import type { FileAction, FileProblem, Notice } from '../../shared/protocol.ts';
 import { decodeJsonText } from '../../shared/validate.ts';
 import { readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
 import type { ReplaceOptions } from './atomic.ts';
-import type { BackupReason, Backups } from './backups.ts';
+import type { BackupReason, Backups, Pending } from './backups.ts';
 import { pollDir } from './poll.ts';
 import type { DirPoller, FileStat } from './poll.ts';
 
@@ -68,7 +68,7 @@ export interface FileCollection<T extends object> {
   remove(id: Id): Promise<'saved' | 'parked'>;
   problems(): FileProblem[];
   /** 'not-found': the file has no such way out now. 'stale': the file changed again. 'internal': it could not be written. */
-  resolve(id: Id, action: 'overwrite' | 'restore'): Promise<Verdict>;
+  resolve(id: Id, action: FileAction): Promise<Verdict>;
   /** Changes that came from disk. `fields`: changed pointers. */
   on(fn: (id: Id, kind: ChangeKind, fields: string[], notice: Notice | null) => void): void;
   onProblems(fn: () => void): void;
@@ -109,6 +109,8 @@ export type Stored<T> =
   | { ok: false; issues: Issue[] };
 
 const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** A moment for a line of the server, by its clock on the wall: «24.12.2026, 21:40». */
+export const localMoment = (ms: number): string => new Date(ms).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
 /** Errors before warnings, and no more than a problem can carry: each kept issue costs a scan of the text. */
 const firstIssues = (issues: Issue[]) =>
   [...issues.filter((i) => i.level === 'error'), ...issues.filter((i) => i.level !== 'error')].slice(0, LIMITS.issuesPerFile);
@@ -170,6 +172,8 @@ interface Entry<T> {
   oldVersion: number | null;
   /** The value last kept in backups as .pending, so that the same edits are copied once. */
   pendingKept?: T;
+  /** The file name of that copy, until the edits are in the file after all. */
+  pendingCopy?: string;
 }
 
 interface Slot<T> {
@@ -183,6 +187,8 @@ interface Slot<T> {
   problem: FileProblem | null;
   /** Warnings of the last parse of the file; gone once the server writes the file itself. */
   notes: FileProblem | null;
+  /** Edits an earlier run could not write, offered to the GM until he takes them or turns them down. `seen`: since when. */
+  offer: (Pending<T> & { seen: number }) | null;
   /** Hash of the bytes `problem` was found in; null when they were not read. */
   brokenTag: string | null;
   /** A write found bytes it did not expect: the poller owes a reconcile, and nothing is written before it. */
@@ -265,7 +271,7 @@ export async function openCollection<T extends object>(
       const name = `${id}.json`;
       const file = path.join(spec.dir, name);
       slot = {
-        id, name, file, rel: relOf(file), entry: null, problem: null, notes: null, brokenTag: null,
+        id, name, file, rel: relOf(file), entry: null, problem: null, notes: null, offer: null, brokenTag: null,
         outsidePending: false, busySince: null, retry: null, queued: null, writing: null, removing: 0, chain: Promise.resolve(),
       };
       slots.set(id, slot);
@@ -331,6 +337,59 @@ export async function openCollection<T extends object>(
   function notesOf(slot: Slot<T>, warnings: Issue[]): FileProblem | null {
     if (warnings.length === 0) return null;
     return problemOf(slot, 'schema', warnings, { level: 'warn', serving: 'last-good', pending: false, actions: [] });
+  }
+
+  /** What the GM is told of the file: its problem or its warnings, and the edits an earlier run left in backups. */
+  function shownOf(slot: Slot<T>): FileProblem | null {
+    const p = slot.problem ?? slot.notes;
+    if (!slot.offer) return p;
+    const base = p ?? { ...problemOf(slot, 'schema', [], { level: 'warn', serving: slot.entry ? 'last-good' : 'nothing', pending: false, actions: [] }), at: slot.offer.seen };
+    // a file that cannot be read now, or one of a newer version, takes nothing
+    const ways: FileAction[] = base.kind === 'version' || base.kind === 'busy' ? [] : ['take-unsaved', 'drop-unsaved'];
+    return { ...base, actions: [...ways, ...base.actions], unsaved: { at: slot.offer.at } };
+  }
+
+  /** The .pending copy is offered no more; a failure means at most that the next start offers it again. */
+  function decide(slot: Slot<T>, name: string, older: boolean): boolean {
+    try {
+      env.backups.decided(spec.name, slot.id, name, older);
+      return true;
+    } catch (e) {
+      env.log(`Копия несохранённых правок ${slot.rel} не отмечена: ${textOf(e)}`);
+      return false;
+    }
+  }
+
+  /** After the file or the value changed: edits kept as .pending that are in the file by now are not offered again. */
+  function landed(slot: Slot<T>): void {
+    const entry = slot.entry;
+    if (entry && !entry.dirty && entry.pendingCopy !== undefined) {
+      decide(slot, entry.pendingCopy, false);
+      delete entry.pendingCopy;
+      delete entry.pendingKept;
+    }
+    if (entry && slot.offer && deepEqual(entry.value, slot.offer.value)) {
+      decide(slot, slot.offer.name, true);
+      slot.offer = null;
+      problemsChanged();
+    }
+  }
+
+  /** Edits an earlier run could not write are told of at the start: neither the file nor the copy is changed by it. */
+  async function findUnsaved(): Promise<void> {
+    try {
+      for (const id of await env.backups.withPending(spec.name)) {
+        if (!isId(id) || (spec.single !== null && spec.single !== `${id}.json`)) continue;
+        const found = await env.backups.newestPending(spec.name, id, (bytes) => parseFile(bytes, id));
+        if (!found) continue;
+        const slot = slotOf(id);
+        slot.offer = { ...found, value: deepFreeze(found.value), seen: env.clock() };
+        landed(slot);
+        if (slot.offer) env.log(`Остались несохранённые правки ${slot.rel} от ${localMoment(found.at)}: взять их или оставить файл как есть можно в «Настройках» на странице ведущего`);
+      }
+    } catch (e) {
+      env.log(`Несохранённые правки в backups/${spec.name} не проверены: ${textOf(e)}`);
+    }
   }
 
   function busyProblem(slot: Slot<T>, error: string): FileProblem {
@@ -488,6 +547,7 @@ export async function openCollection<T extends object>(
     entry.parked = null;
     entry.dirty = entry.value !== written;
     slot.busySince = null;
+    landed(slot);
     // the warnings belong to the bytes now on disk: a replaced portrait no longer points nowhere
     const check = parseFile(bytes, slot.id);
     if (!check.ok) env.log(`Файл ${slot.rel} записан, но не читается обратно: ${check.issues[0].msg}`);
@@ -658,11 +718,54 @@ export async function openCollection<T extends object>(
       if (entry.dirty) void enqueueWrite(slot);
     }
     if (listChanged) problemsChanged();
+    landed(slot);
     if (lost) await keepCopy(slot, Buffer.from(spec.print(lost.value), 'utf8'), lost.reason);
   }
 
-  async function resolveNow(slot: Slot<T>, action: 'overwrite' | 'restore'): Promise<Verdict> {
-    if (!slot.problem?.actions.includes(action)) return { ok: false, code: 'not-found' };
+  /**
+   * The edits of an earlier run put into the file, which is then taken in as any edit made outside is. What the file held
+   * is kept first; without that copy nothing is written.
+   */
+  async function takeUnsaved(slot: Slot<T>, offer: Pending<T>): Promise<Verdict> {
+    const r = await read(slot, COPY_MAX_BYTES);
+    if (r.state === 'busy' || r.state === 'too-big') {
+      env.log(`Файл ${slot.rel} не заменён: ${r.state === 'busy' ? r.error : 'он слишком большой, чтобы сохранить его копию'}`);
+      return { ok: false, code: 'internal' };
+    }
+    if (slot.removing > 0) return { ok: false, code: 'not-found' };
+    const tag = r.state === 'ok' ? r.tag : null;
+    if (tag !== (slot.brokenTag ?? slot.entry?.diskTag ?? null) && !(slot.problem && slot.brokenTag === null)) {
+      // the file changed since the GM was shown it: the poller brings the new state first
+      poller.kick(slot.name);
+      return { ok: false, code: 'stale' };
+    }
+    if (r.state === 'ok' && !(await keepCopy(slot, r.bytes, slot.problem ? 'broken' : 'replaced'))) return { ok: false, code: 'internal' };
+    const w = await replaceGuarded(slot.file, Buffer.from(spec.print(offer.value), 'utf8'), tag, { tmpDir: env.tmpDir, delaysMs: probe.delaysMs, fault: probe.fault });
+    if (w.state === 'changed') {
+      poller.kick(slot.name);
+      return { ok: false, code: 'stale' };
+    }
+    if (w.state === 'busy') {
+      env.log(`Файл ${slot.rel} не заменён: ${w.error}`);
+      return { ok: false, code: 'internal' };
+    }
+    poller.wrote(slot.name, w);
+    decide(slot, offer.name, true);
+    slot.offer = null;
+    problemsChanged();
+    await reconcile(slot);
+    return { ok: true };
+  }
+
+  async function resolveNow(slot: Slot<T>, action: FileAction): Promise<Verdict> {
+    if (!shownOf(slot)?.actions.includes(action)) return { ok: false, code: 'not-found' };
+    if (action === 'take-unsaved') return takeUnsaved(slot, slot.offer!);
+    if (action === 'drop-unsaved') {
+      if (!decide(slot, slot.offer!.name, true)) return { ok: false, code: 'internal' };
+      slot.offer = null;
+      problemsChanged();
+      return { ok: true };
+    }
     let restored: T | null = null;
     if (action === 'restore') {
       const found = await env.backups.newestValid(spec.name, slot.id, (bytes) => parseFile(bytes, slot.id));
@@ -721,6 +824,7 @@ export async function openCollection<T extends object>(
       entry.oldVersion = null;
       entry.parked = null;
       entry.dirty = entry.value !== value;
+      landed(slot);
       if (entry.dirty) void enqueueWrite(slot);
     } else {
       slot.outsidePending = false;
@@ -790,6 +894,7 @@ export async function openCollection<T extends object>(
     const id = idOf(name);
     if (id !== null) await slots.get(id)?.chain;
   }
+  await findUnsaved();
 
   const store: FileCollection<T> = {
     get: (id) => slots.get(id)?.entry?.value,
@@ -837,11 +942,12 @@ export async function openCollection<T extends object>(
       slot.queued = null;
       slot.removing++;
       clearRetry(slot);
-      if (slot.problem || slot.notes) {
-        slot.problem = null;
-        slot.notes = null;
-        problemsChanged();
-      }
+      const told = shownOf(slot) !== null;
+      if (slot.offer) decide(slot, slot.offer.name, true);
+      slot.offer = null;
+      slot.problem = null;
+      slot.notes = null;
+      if (told) problemsChanged();
       const job = () =>
         removeFile(slot).finally(() => {
           slot.removing--;
@@ -852,7 +958,7 @@ export async function openCollection<T extends object>(
     problems() {
       const list: FileProblem[] = [...strays.values()];
       for (const slot of slots.values()) {
-        const p = slot.problem ?? slot.notes;
+        const p = shownOf(slot);
         if (p) list.push(p);
       }
       if (crowd) list.push(crowd);
@@ -908,6 +1014,7 @@ export async function openCollection<T extends object>(
       try {
         const copy = env.backups.keepSync(spec.name, slot.id, Buffer.from(spec.print(entry.value), 'utf8'), 'pending');
         entry.pendingKept = entry.value;
+        entry.pendingCopy = path.basename(copy);
         const why = entry.parked === 'busy' ? 'он занят' : entry.parked === 'broken' ? 'он сломан' : 'он изменён снаружи';
         env.log(`Правки ${slot.rel} не записаны в файл (${why}); они сохранены в ${path.relative(env.campaignDir, copy).split(path.sep).join('/')}`);
       } catch (e) {
@@ -945,6 +1052,7 @@ export async function openCollection<T extends object>(
         entry.dirty = false;
         entry.parked = null;
         clearRetry(slot);
+        landed(slot);
       } catch (e) {
         env.log(`Сбой хранилища (${slot.rel}): ${textOf(e)}`);
       }

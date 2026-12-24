@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SLOW_HZ, createLoop } from './loop.ts';
+import { SLOW_HZ, STRIKES, createLoop } from './loop.ts';
 
 function bench({ decor = false, tickers = 2, tickerShadows = false } = {}) {
   const calls = [];
@@ -537,4 +537,86 @@ test(`lazy loops step together: fifteen of them alone still draw ${SLOW_HZ} fram
   b.s.modes[3] = 'lazy';
   const drawn = b.run(120);
   assert.ok(drawn <= 2 * SLOW_HZ + 1, `two seconds: ${drawn} frames`);
+});
+
+// ── A call that throws ────────────────────────────────────────────────────────
+
+/** Loops given as functions; `heard`: what the loop told of its errors. */
+function faulty(tickers, over = {}) {
+  const s = { decor: true, draws: 0, heard: [], modes: tickers.map(() => 'run') };
+  const loop = createLoop({
+    camera: () => false,
+    actions: () => false,
+    input: () => false,
+    tickers,
+    tickerMode: (i) => s.modes[i],
+    decor: () => s.decor,
+    prepare: () => ({ width: 800, height: 600 }),
+    render: () => s.draws++,
+    failed: (what, err, stopped) => s.heard.push([what, err.message, stopped]),
+    ...over,
+  });
+  const run = (n) => {
+    const before = s.draws;
+    for (let i = 0; i < n; i++) loop.frame(1 / 60, i * 16.7);
+    return s.draws - before;
+  };
+  return { loop, s, run };
+}
+const boom = () => {
+  throw new Error('boom');
+};
+
+test('a loop that throws is stopped at once and told of once; the frame is drawn and its neighbours run on', () => {
+  let bad = 0;
+  let good = 0;
+  const b = faulty([() => (bad++, boom()), () => void good++]);
+  assert.equal(b.run(10), 10);
+  assert.deepEqual([bad, good], [1, 10]);
+  assert.deepEqual(b.s.heard, [['ambient loop 1', 'boom', true]]);
+  b.s.decor = false;
+  b.run(1);
+  assert.equal(bad, 1, 'not even for its rest pose');
+  assert.equal(b.run(10), 0, 'and it asks for no frame');
+});
+
+test('a loop alone that throws, in any mode, leaves an idle page, not a standing one', () => {
+  for (const mode of ['run', 'slow', 'lazy', 'rest']) {
+    let calls = 0;
+    const b = faulty([() => (calls++, boom())]);
+    b.s.modes = [mode];
+    b.run(60);
+    assert.equal(calls, 1, mode);
+    assert.equal(b.run(60), 0, mode);
+    b.loop.redraw();
+    assert.equal(b.run(5), 1, mode);
+  }
+});
+
+test(`a frame hook is stopped after ${STRIKES} errors in a row, its tick and its place apart; the other hooks run on`, () => {
+  const b = faulty([]);
+  const n = { tick: 0, place: 0, good: 0, placed: 0 };
+  b.loop.addFrame({ tick: () => (n.tick++, boom()), place: () => n.placed++ });
+  b.loop.addFrame({ tick: () => (n.good++, true), place: () => (n.place++, boom()) });
+  assert.equal(b.run(10), 10);
+  assert.deepEqual(n, { tick: STRIKES, place: STRIKES, good: 10, placed: 10 });
+  assert.deepEqual(b.s.heard.map(([what, , stopped]) => [what, stopped]).filter(([, stopped]) => stopped), [['frame hook (tick)', true], ['frame hook (place)', true]]);
+  assert.equal(b.s.heard.length, 2 * STRIKES);
+});
+
+test('one bad frame of a hook costs nothing: it is called again and its errors are counted anew', () => {
+  const b = faulty([]);
+  let calls = 0;
+  b.loop.addFrame({ tick: () => (++calls % 3 === 0 ? boom() : true) });
+  assert.equal(b.run(30), 30);
+  assert.equal(calls, 30);
+  assert.ok(b.s.heard.every(([, , stopped]) => !stopped));
+});
+
+test('an error in the input is told of and never stops it', () => {
+  let calls = 0;
+  const b = faulty([], { input: () => (++calls <= 20 ? boom() : true) });
+  b.run(20);
+  assert.equal(b.run(5), 5, 'a drag moves the page again');
+  assert.deepEqual(b.s.heard[0], ['input', 'boom', false]);
 });

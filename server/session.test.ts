@@ -460,6 +460,34 @@ describe('screens and names', () => {
     }
   });
 
+  test('a page cannot take name after name, nor a watcher a place at a full table', async () => {
+    const clock = fakeClock();
+    const r = await room({ clock });
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      for (let i = 0; i < 20; i++) await ask(mio, 'rename', { to: `Имя ${i}`, carry: false });
+      const code = async (to: string) => {
+        const a = await mio.request('rename', { to, carry: false });
+        return a.ok ? 'ok' : a.code;
+      };
+      assert.equal(await code('Имя 20'), 'rate');
+      clock.advance(2_000);
+      assert.deepEqual([await code('Имя 21'), await code('Имя 22')], ['ok', 'rate']);
+      await gm.sync();
+      assert.deepEqual(gm.all('roster').at(-1), [[{ name: 'Имя 21', screens: 1 }]]);
+
+      const watcher = await r.player('');
+      await Promise.all(Array.from({ length: LIMITS.sockets - 1 }, (_, i) => r.player(`Игрок ${i}`)));
+      const full = await watcher.request('rename', { to: 'Ира', carry: false });
+      assert.equal(!full.ok && full.code, 'limit');
+      clock.advance(2_000);
+      assert.equal(await code('Мио'), 'ok', 'who sits already changes his name');
+    } finally {
+      await r.done();
+    }
+  });
+
   test('F8: a refused move is answered with the stored place; a reconnect brings a fresh snapshot', async () => {
     const r = await room();
     try {
@@ -554,7 +582,7 @@ describe('moves with a path: their own bucket', () => {
     const r = await room({ clock });
     try {
       const mio = await r.player('Мио');
-      const walk = (i: number) => ({ id: 't-rin', p: [0, 0, 0], final: true, path: { segs: [{ kind: 'run', points: [[1, 0, i], [2, 0, i]], up: [0, 1, 0] }] } });
+      const walk = (i: number) => ({ id: 't-rin', p: [0, 0, 0], final: true, path: { segs: [{ kind: 'run', points: [[1, 0, i % 2 + 1], [1, 0, 2 - i % 2]], up: [0, 1, 0] }] } });
       const answers: string[] = [];
       for (let i = 0; i < RATES.path.burst + 1; i++) {
         const a = await mio.request('token:move', walk(i));
