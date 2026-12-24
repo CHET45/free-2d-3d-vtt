@@ -489,6 +489,7 @@ describe('the scenes of the console', () => {
       [{ base: 'old' }, 409, /в другой вкладке/], [{ id: 'cave' }, 400, /сейчас на столе/], [{ title: '' }, 400, /название/],
       [{ width: 0 }, 400, /^Ширина карты/], [{ width: '40' }, 400, /^Ширина карты/], [{ grid: { step: 0 } }, 400, /^Шаг сетки/],
       [{ places: [{ id: 'a', name: 'Мост', note: '', at: [39, 30] }] }, 400, /«Мост» за краем карты/],
+      [{ lamps: [{ at: [39, 30], r: 6 }] }, 400, /^Лампа за краем карты/],
       [{ places: [{ id: 'a', name: '', note: '', at: [1, 1] }] }, 400, /название места/], [{ asset: 'x' }, 400, /Картинка не найдена/],
     ] as Array<[object, number, RegExp]>) {
       const a = await r.post('map', { ...DRAFT, base, ...change });
@@ -728,8 +729,8 @@ describe('the scenes of the console', () => {
 
   test('the printed map reads back the same', () => {
     const m = { ...MAP, v: 1 as const, grid: { ...MAP.grid, offset: [0, 0] as [number, number] }, places: [{ id: 'a', name: 'А "б"', note: 'x\ny', at: [1, 2] as [number, number] }],
-      walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], low: true as const }], pass: true as const, entry: [1, 2] as [number, number], sight: 9, wallHeight: 2.7, ground: 'Зал',
-      floors: [{ id: 'up', name: 'Чердак', y: 3, image: 'up.png', places: [], walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], door: 'd' }], entry: [1, 1] as [number, number] }, { id: 'top', name: 'Крыша', y: 6, image: 'top.png', places: [] }] };
+      walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], low: true as const }], pass: true as const, entry: [1, 2] as [number, number], sight: 9, dark: 'night' as const, lamps: [{ at: [3, 4] as [number, number], r: 6 }], wallHeight: 2.7, ground: 'Зал',
+      floors: [{ id: 'up', name: 'Чердак', y: 3, image: 'up.png', places: [], walls: [{ a: [0, 0] as [number, number], b: [1, 0] as [number, number], door: 'd' }], lamps: [{ at: [2, 2] as [number, number], r: 3 }], entry: [1, 1] as [number, number] }, { id: 'top', name: 'Крыша', y: 6, image: 'top.png', places: [] }] };
     assert.deepEqual(JSON.parse(printMap(m).toString('utf8')), m);
     assert.deepEqual(JSON.parse(printMap({ ...m, places: [] }).toString('utf8')).places, []);
   });

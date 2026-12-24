@@ -9,6 +9,8 @@ export interface SayRequest {
   /** One line, 1..LIMITS.sayText characters after cleaning. */
   text: string;
   to: SayTo;
+  /** GM only, with `to: 'gm'`: a private line to these players, who read it besides the GM's screens. */
+  names?: string[];
 }
 
 /** A picture the GM shows. `title`: his words under it, which the players read; '' for none. */
@@ -52,8 +54,11 @@ export type JournalEntry =
   | { id: string; at: number; kind: 'cast'; cast: JournalCast }
   /** The round of the table changed ('round'; 'start' and 'stop' only in lines of the old fight by turns). */
   | { id: string; at: number; kind: 'round'; phase: 'start' | 'round' | 'stop'; round: number }
-  /** A message. `by`: the player's name; '' for the GM. */
-  | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string }
+  /**
+   * A message. `by`: the player's name; '' for the GM. `names`: only in a private line of the GM; his screens get the names
+   * of all he wrote to, a player his own name alone.
+   */
+  | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string; names?: string[] }
   /** A picture the GM showed, for those he showed it to. `to`, GM sockets only: their names, null for everyone. */
   | { id: string; at: number; kind: 'picture'; asset: AssetId; title: string; to?: string[] | null }
   /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on. */

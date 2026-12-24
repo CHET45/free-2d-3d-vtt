@@ -1,5 +1,5 @@
 /* The column of floors, under the row of the scene button and over the party */
-.floors { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 4px; max-height: 38%; overflow-y: auto; scrollbar-width: thin; }
+.floors { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: max(64px + env(safe-area-inset-top, 0px), var(--sh-tb, 0px) + 8px); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 4px; max-height: 38%; overflow-y: auto; scrollbar-width: thin; }
 .floors[hidden] { display: none; }
 .floors-row { display: flex; gap: 2px; }
 .floors button { border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }

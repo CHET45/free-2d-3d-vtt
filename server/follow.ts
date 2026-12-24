@@ -106,7 +106,7 @@ export function createFollow(o: {
   w.setWalls({
     floorOf: (y) => walls.floorOf(y),
     active: () => walls.active() || fogHides(),
-    unseen: (a, p, key) => walls.unseen(a, p)
+    unseen: (a, p, key) => walls.unseen(a, p, key)
       || (a.role !== 'gm' && fogHides() && (key === undefined ? !spotSeen(a, p) : fog.verdict(a, key) !== 'live' || !fog.seesEnd(a, key))),
     known: (a, id) => walls.lastSeen(a, id) ?? (fogHides() ? fog.known(a, id) : null),
   });

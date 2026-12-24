@@ -35,14 +35,14 @@ function bench(turn) {
 test('Shift + T is the next round, with an order of turns and without; T is the next turn of the order', async () => {
   const b = bench({ round: 2 });
   assert.equal(await b.press({ shift: true }), true);
-  assert.deepEqual(b.ops(), [{ kind: 'next' }]);
+  assert.deepEqual(b.ops(), [{ kind: 'next', round: 2 }]);
   await b.press();
   assert.equal(b.ops().length, 1, 'no order of turns: T changes nothing');
   assert.match(b.app.hints.at(-1), /Порядок ходов выключен. Следующий раунд — Shift \+ T/);
   b.socket.fire('delta', { turn: { round: 2, queue: LIST } });
   await b.press({ key: 'е' });
   await b.press({ shift: true });
-  assert.deepEqual(b.ops().slice(1), [{ kind: 'pass' }, { kind: 'next' }]);
+  assert.deepEqual(b.ops().slice(1), [{ kind: 'pass', round: 2, at: 'g1' }, { kind: 'next', round: 2 }]);
   b.socket.fire('delta', { turn: { round: 2, queue: { at: null, list: [] } } });
   await b.press();
   assert.equal(b.ops().length, 3, 'nobody in the list');
@@ -74,7 +74,7 @@ test('two quick presses are one while the server has not answered, as on the but
   b.app.key('KeyT', { shift: true });
   b.app.key('KeyT', { shift: true });
   await settle();
-  assert.deepEqual(b.ops(), [{ kind: 'next' }]);
+  assert.deepEqual(b.ops(), [{ kind: 'next', round: 2 }]);
 });
 
 test('the sheet of keys goes into the help card and names every key the pages bind', () => {

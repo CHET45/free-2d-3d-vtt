@@ -162,14 +162,17 @@ async function child() {
   const { scene, host, publicUrl } = opts;
   await speak(tableLanguage(places().campaignDir));
   record(openLogFile(places().logFile));
-  // the session the scene before was recording, handed down by the parent: recording goes on here
-  let carry;
-  try {
-    carry = process.env.DND3D_CARRY ? JSON.parse(process.env.DND3D_CARRY) : undefined;
-  } catch {
-    carry = undefined;
-  }
-  const server = await startServer({ scene, port, dev, host, publicUrl, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', carry, notice: process.env.DND3D_NOTICE || undefined });
+  // the session the scene before was recording, handed down by the parent: recording goes on here;
+  // and the players' figurines that come along (server/party.ts)
+  const handed = (name) => {
+    try {
+      return process.env[name] ? JSON.parse(process.env[name]) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const carry = handed('DND3D_CARRY');
+  const server = await startServer({ scene, port, dev, host, publicUrl, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', carry, party: handed('DND3D_PARTY'), notice: process.env.DND3D_NOTICE || undefined });
   // the pass of the GM's page goes to the parent alone, and only when it is going to open the page
   process.send?.({ ready: true, once: process.env.DND3D_OPEN === '1' ? server.once() : undefined });
 }
@@ -294,6 +297,8 @@ async function parent() {
   process.on('exit', () => current?.kill());
   /** The recording the last scene handed over when the GM switched; only the next start takes it. */
   let carry = null;
+  /** The players' figurines that go to the next scene; one that does not start gives them back by the old one's own file. */
+  let party = [];
   /** The scene that ran before a switch: the table goes back to it when the chosen one fails to build or start after all. */
   let previous = null;
   /** Why the table went back to the scene it left: the child started again tells the GM (DND3D_NOTICE). */
@@ -312,6 +317,7 @@ async function parent() {
         notice = notBuilt(scene, previous, short(plain(err)));
         scene = previous;
         previous = null;
+        party = [];
         continue;
       }
     }
@@ -321,16 +327,18 @@ async function parent() {
       let ready = false;
       const kid = fork(fileURLToPath(import.meta.url), [scene, ...childArgs], {
         // DND3D_PREPARE: this process builds a scene the child asks for before it closes (`prepare` below)
-        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_NOTICE: notice, DND3D_TUNNEL: tunnel ? '1' : '', DND3D_OPEN: opening ? '1' : '' },
+        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_PARTY: party.length ? JSON.stringify(party) : '', DND3D_NOTICE: notice, DND3D_TUNNEL: tunnel ? '1' : '', DND3D_OPEN: opening ? '1' : '' },
         stdio: 'inherit',
       });
       current = kid;
       carry = null;
+      party = [];
       notice = '';
       kid.on('message', (m) => {
         if (m && typeof m === 'object' && typeof m.switchTo === 'string') {
           asked = m.switchTo;
           carry = m.carry && typeof m.carry === 'object' ? m.carry : null;
+          party = Array.isArray(m.party) ? m.party : [];
         }
         if (m && typeof m === 'object' && m.ready) {
           ready = true;

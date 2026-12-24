@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ScenePage } from '../../shared/map2d.ts';
 import {
-  addFloor, addPlace, cellsAcross, dropFloor, setFloorY, toFloor, wallsBelow, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture, sameDraft, setCells,
+  addFloor, addLamp, addPlace, darkWhen, dropLamp, setDark, setLamp, cellsAcross, dropFloor, setFloorY, toFloor, wallsBelow, draftBody, draftHeight, draftOf, draftProblem, dropPlace, editPlace, firstLine, fitCells, movePlace, movesPicture, sameDraft, setCells,
   setOffset, setPicture, setStep, setVersion, setWallHeight, setWidth, setStairs, stairsEnd, floorsOf, type MapDraft,
 } from './map-draft.ts';
 
@@ -151,6 +151,36 @@ test('a floor is added over the last, moved between its neighbours and taken awa
   assert.deepEqual([fewer.floor, fewer.floors.length], ['up', 2]);
   assert.ok(sameDraft(fewer, draftOf(tower)));
   assert.equal(dropFloor(toFloor(d, null)).floors.length, 3, 'the lowest is not taken away');
+});
+
+test('the darkness: never, at night or always; the distance stays when only the time changes, and a lit place sends none', () => {
+  const d = start();
+  assert.deepEqual([darkWhen(d), 'sight' in draftBody(d), 'dark' in draftBody(d)], ['never', false, false]);
+  const night = setDark(d, 'night', 9);
+  assert.deepEqual([darkWhen(night), draftBody(night).sight, draftBody(night).dark], ['night', 9, 'night']);
+  const always = setDark({ ...night, sight: 4 }, 'always', 9);
+  assert.deepEqual([darkWhen(always), draftBody(always).sight, 'dark' in draftBody(always)], ['always', 4, false]);
+  assert.ok(sameDraft(setDark(always, 'never', 9), d));
+  const read = draftOf({ ...scene, map: { ...scene.map, sight: 6, dark: 'night' } });
+  assert.deepEqual([darkWhen(read), read.sight], ['night', 6]);
+});
+
+test('lamps: put inside the map, moved, lit farther, taken away; each floor has its own, and another width carries them', () => {
+  const d = addLamp(addLamp(start(), 3, 4, 9), 99, -5, 200);
+  assert.deepEqual(d.lamps, [{ at: [3, 4], r: 9 }, { at: [30, 0], r: 30 }]);
+  assert.deepEqual(setLamp(d, 0, { r: 0 }).lamps![0], { at: [3, 4], r: 1 });
+  assert.deepEqual(setLamp(d, 0, { at: [5, 5] }).lamps![0], { at: [5, 5], r: 9 });
+  assert.deepEqual(draftBody(dropLamp(d, 1)).lamps, [{ at: [3, 4], r: 9 }]);
+  assert.equal('lamps' in draftBody(dropLamp(dropLamp(d, 1), 0)), false);
+  assert.deepEqual(setWidth(d, 60).lamps![0], { at: [6, 8], r: 9 }, 'the spot of the picture; the light keeps its metres');
+  const up = addLamp(addFloor(d, 'pic.webp' as Parameters<typeof addFloor>[1], { w: 2000, h: 1000 }), 1, 1, 6);
+  assert.deepEqual([up.lamps, toFloor(up, null).lamps], [[{ at: [1, 1], r: 6 }], d.lamps]);
+  assert.deepEqual((draftBody(up).floors as Array<{ lamps: unknown }>)[0].lamps, [{ at: [1, 1], r: 6 }]);
+  let full = start();
+  for (let i = 0; i < 50; i++) full = addLamp(full, 1, 1, 6);
+  assert.equal(full.lamps!.length, 40);
+  // a draft kept by an older table has none
+  assert.equal(addLamp({ ...start(), lamps: undefined }, 1, 1, 6).lamps!.length, 1);
 });
 
 test('the walls of the floor below: whole, without doors', () => {

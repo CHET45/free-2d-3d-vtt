@@ -8,6 +8,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { PROTOCOL } from '../shared/protocol.ts';
+import { connectClient } from './testkit.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const scene = `zz-switch-${process.pid}`;
@@ -23,6 +25,7 @@ let buildAnswer = null;
 let silent = false;
 const asked = [];
 const switched = [];
+const parties = [];
 
 before(async () => {
   work = mkdtempSync(join(tmpdir(), 'dnd3d-switch-'));
@@ -46,7 +49,10 @@ before(async () => {
       asked.push(m.prepare);
       if (!silent) child.send({ prepared: m.prepare, id: m.id, error: buildAnswer });
     }
-    if (m && typeof m.switchTo === 'string') switched.push(m.switchTo);
+    if (m && typeof m.switchTo === 'string') {
+      switched.push(m.switchTo);
+      parties.push(m.party);
+    }
   });
   for (let i = 0; i < 200 && !/PORT=\d+/.test(out); i++) await new Promise((r) => setTimeout(r, 50));
   const m = /PORT=(\d+)/.exec(out);
@@ -66,9 +72,9 @@ after(async () => {
   rmSync(work, { recursive: true, force: true });
 });
 
-const switchTo = async (to) => {
+const switchTo = async (to, more = {}) => {
   const res = await fetch(`http://127.0.0.1:${port}/gm/api/scenes/switch`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}`, Cookie: `gmkey=${encodeURIComponent(key)}` }, body: JSON.stringify({ to }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}`, Cookie: `gmkey=${encodeURIComponent(key)}` }, body: JSON.stringify({ to, ...more }),
   });
   return { status: res.status, body: await res.json() };
 };
@@ -98,12 +104,35 @@ test('a build that is never answered is refused after its wait, and the next swi
   asked.length = 1;
 });
 
-test('once the scene builds, the same request moves the table', async () => {
+test('once the scene builds, the pages hear of the move before their links are cut, and the party is handed on', async () => {
   buildAnswer = null;
+  const site = `http://127.0.0.1:${port}`;
+  const gm = await connectClient(site, { role: 'gm', protocol: PROTOCOL }, { cookie: `gmkey=${key}` });
+  const player = await connectClient(site, { role: 'player', name: 'Anna', protocol: PROTOCOL });
+  const heard = { gm: [], player: [] };
+  for (const [who, c] of Object.entries({ gm, player })) {
+    c.socket.on('scene:leave', (...args) => heard[who].push(['leave', ...args]));
+    c.socket.on('disconnect', () => heard[who].push(['cut']));
+  }
+  const hero = await gm.request('char:create', { kind: 'pc', name: 'Hero', init: { owner: 'Anna' } });
+  assert.equal(hero.ok, true);
+  assert.equal((await gm.request('token:add', { char: hero.id, at: [[1, 0, 1]], hidden: true })).ok, true);
+  // the flat page of the GM asks here which scene is served: on a scene of code too, or it would stay on the map that left
+  const tag = await fetch(`${site}/gm/api/scene.json`, { headers: { Cookie: `gmkey=${encodeURIComponent(key)}` } });
+  assert.deepEqual([tag.status, await tag.json()], [200, { id: scene }]);
+  assert.equal((await fetch(`${site}/gm/api/scene.json`)).status, 404);
+  assert.deepEqual(heard, { gm: [], player: [] }, 'a switch that was refused tells nobody');
+
   const exited = new Promise((r) => child.once('exit', r));
-  const { status } = await switchTo('example');
+  const { status } = await switchTo('example', { party: true });
   assert.equal(status, 200);
   assert.equal(await exited, 75);
   assert.deepEqual(switched, ['example']);
+  assert.deepEqual(parties, [[{ char: hero.id, hidden: true }]]);
   assert.deepEqual(asked, ['example', 'example']);
+  assert.equal(heard.gm[0][0], 'leave');
+  assert.equal(heard.gm[0].length, 2, 'the GM hears the name');
+  assert.deepEqual(heard.player[0], ['leave'], 'a player does not');
+  gm.close();
+  player.close();
 });

@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DARK_FEET, isDark, litBy, seesPoint, within } from './dark.ts';
+import { DARK_FEET, isDark, litBy, ownRange, seesPoint, within } from './dark.ts';
 import type { Lamp } from './dark.ts';
 import { LIMITS } from './limits.ts';
 import { feetToMetres } from './units.ts';
@@ -43,6 +43,13 @@ test('a lamp lights what is within its reach and in a clear line from it; points
   assert.deepEqual(asked, ['a', 'b'], 'the line is asked for lamps near enough alone');
   assert.equal(within([0, 0, 0], [0, 3, 4], 5), true);
   assert.equal(within([0, 0, 0], [0, 3, 4], 4.9), false);
+});
+
+test('one sees by himself as far as the place lets everybody, his night sight or the lamp in his hand reach, whichever is the farthest', () => {
+  assert.equal(ownRange(9, undefined), 9);
+  assert.equal(ownRange(9, {}, 6), 9);
+  assert.equal(ownRange(9, { nightSight: 60 }), feetToMetres(60));
+  assert.equal(ownRange(9, { nightSight: 5 }, 12), 12);
 });
 
 test('the range offered first is one the settings take', () => {

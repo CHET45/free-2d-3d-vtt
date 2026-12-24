@@ -215,6 +215,31 @@ describe('the order of turns over real sockets', () => {
     }
   });
 
+  test('a player passes his own turn to the next; the end of the fight reaches every screen and the journal', async () => {
+    const r = await fight();
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      await op(r, gm, { kind: 'queue', on: true });
+      await op(r, gm, { kind: 'pass', round: 1, at: null });
+      assert.equal(await op(r, mio, { kind: 'done', round: 1, at: 't-aoi' }), 'forbidden');
+      assert.equal(await op(r, mio, { kind: 'done', round: 1, at: 't-rin' }), 'ok');
+      assert.equal(await op(r, mio, { kind: 'done', round: 1, at: 't-rin' }), 'ok');
+      await gm.sync();
+      assert.equal(held(gm)?.queue?.at, 't-aoi', 'one turn for two presses');
+      assert.equal(await op(r, gm, { kind: 'next' }), 'ok');
+      await gm.sync();
+      assert.equal(held(gm)?.round, 2);
+      assert.equal(await op(r, mio, { kind: 'end' }), 'forbidden');
+      assert.equal(await op(r, gm, { kind: 'end', conditions: true, zones: true }), 'ok');
+      await mio.sync();
+      assert.deepEqual(held(mio), { round: 1, over: true });
+      assert.match(JSON.stringify(mio.events), /"kind":"round","phase":"stop","round":2/);
+    } finally {
+      await r.done();
+    }
+  });
+
   test('initiative rolled from the sheet comes into the order when the dice are shown; the GM rolls for the rest', async () => {
     const r = await fight();
     try {

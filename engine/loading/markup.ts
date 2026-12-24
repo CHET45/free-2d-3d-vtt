@@ -44,6 +44,7 @@ background:radial-gradient(ellipse at 50% 42%,#2a2140 0%,#18151f 55%,#100f14 100
 font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;overflow:hidden;user-select:none;
 transition:opacity .7s ease}
 #${BOOT_ID}.bl-out{opacity:0;pointer-events:none}
+#${BOOT_ID}.bl-veil{z-index:2100;animation:bl-veil .35s ease-out}
 .bl-glow{position:absolute;left:50%;top:42%;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;
 background:radial-gradient(circle,rgba(124,92,255,.32) 0%,rgba(124,92,255,.08) 45%,transparent 70%);
 animation:bl-breathe 3.6s ease-in-out infinite;will-change:transform,opacity}
@@ -71,7 +72,7 @@ filter:drop-shadow(0 0 10px rgba(140,110,255,.75))}
 .bl-num{fill:#fff;font:700 21px Georgia,'Times New Roman',serif;text-anchor:middle}
 .bl-die.bl-crit .bl-num{fill:#ffd36a}
 .bl-die.bl-fail .bl-num{fill:#ff7a7a}
-.bl-title{font:600 22px/1.2 Georgia,'Times New Roman',serif;letter-spacing:.02em;color:#f4efff}
+.bl-title{max-width:calc(100vw - 32px);text-align:center;text-wrap:balance;font:600 22px/1.2 Georgia,'Times New Roman',serif;letter-spacing:.02em;color:#f4efff}
 .bl-bar{position:relative;width:min(360px,76vw);height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;
 box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .bl-bar i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0.02);border-radius:5px;
@@ -85,6 +86,7 @@ background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);
 .bl-roll{min-height:1.4em;font-size:12.5px;color:#9d93b3}
 .bl-roll.bl-hot{color:#ffd36a}
 .bl-roll.bl-cold{color:#ff9a9a}
+@keyframes bl-veil{from{opacity:0}}
 @keyframes bl-turn{to{transform:rotate(360deg)}}
 @keyframes bl-float{0%,100%{transform:translateY(-6px)}50%{transform:translateY(6px)}}
 @keyframes bl-sway{0%,100%{transform:rotate(-10deg) scale(1)}50%{transform:rotate(10deg) scale(1.04)}}

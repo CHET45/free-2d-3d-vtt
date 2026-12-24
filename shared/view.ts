@@ -36,7 +36,7 @@ export type Actor =
 export type CharLevel = 'card' | 'sheet' | 'gm';
 export const CHAR_FIELDS: Record<keyof Character, CharLevel> = {
   id: 'card', kind: 'card', owner: 'card', name: 'card', subtitle: 'card', portrait: 'card', look: 'card',
-  unique: 'sheet', stats: 'sheet', defense: 'sheet', speed: 'sheet', vitals: 'sheet', notes: 'sheet', abilities: 'sheet',
+  unique: 'sheet', stats: 'sheet', defense: 'sheet', speed: 'sheet', nightSight: 'sheet', vitals: 'sheet', notes: 'sheet', abilities: 'sheet',
   level: 'sheet', class: 'sheet', origin: 'sheet', profession: 'sheet', ceAbility: 'sheet', saves: 'sheet', skills: 'sheet',
   customSkills: 'sheet', overrides: 'sheet', conditions: 'sheet', deathSaves: 'sheet', attacks: 'sheet', features: 'sheet',
   sections: 'sheet', wealth: 'sheet', dice: 'sheet', bar: 'sheet',
@@ -93,7 +93,7 @@ export interface CharSheet {
   view: 'sheet'; rev: number;
   id: Id; kind: 'pc' | 'npc'; unique: boolean; owner: string | null;
   name: string; subtitle: string; portrait: AssetId | null; look: Look;
-  stats: number[]; defense: number; speed: number; vitals: Vitals; notes: string;
+  stats: number[]; defense: number; speed: number; nightSight?: number; vitals: Vitals; notes: string;
   /** Every assigned id in hotbar order. A slot exists for each id that has an AbilityPublic. */
   abilities: Id[];
   level: number; class: string; origin: string; profession: string; ceAbility: number | null;
@@ -164,6 +164,8 @@ export type AbilityView = AbilityPublic | AbilityGm;
 export interface TurnView {
   round: number;
   queue?: TurnQueueView;
+  /** The fight has ended and no other has begun (`TurnState.over`). */
+  over?: true;
 }
 /**
  * The figurines of the order the viewer gets and those he met before, no others, and no word that others are there. `at`: the one whose turn it is;
@@ -499,7 +501,7 @@ export function partyText(c: Pick<Character, 'owner' | 'bio' | 'records'>): numb
 // In the order of the field tables, which is the order of a view's members.
 const CHAR_COPY: Copy<Character> = {
   id: scalar, kind: scalar, owner: scalar, name: scalar, subtitle: scalar, portrait: scalar, look: copied,
-  unique: scalar, stats: listed, defense: scalar, speed: scalar, vitals: vitalsOf, notes: scalar, abilities: listed,
+  unique: scalar, stats: listed, defense: scalar, speed: scalar, nightSight: scalar, vitals: vitalsOf, notes: scalar, abilities: listed,
   level: scalar, class: scalar, origin: scalar, profession: scalar, ceAbility: scalar, saves: listed, skills: map,
   customSkills: (list) => list.map((x) => rebuilt(x, CUSTOM_SKILL_COPY)), overrides: map, conditions: (list) => list.map((x) => rebuilt(x, CONDITION_COPY)),
   deathSaves: (d) => rebuilt(d, DEATH_COPY), attacks: (list) => list.map((x) => rebuilt(x, ATTACK_COPY)),
@@ -873,6 +875,7 @@ const vec3Of = (p: Vec3): Vec3 => [p[0], p[1], p[2]];
 export function viewTurn(w: WorldRead, a: Actor): TurnView {
   const view: TurnView = { round: roundOf(w.turn) };
   const queue = w.turn?.queue;
+  if (w.turn?.over) view.over = true;
   if (queue === undefined) return view;
   const out: TurnQueueView = { at: null, list: [] };
   let reached = queue.at === null;

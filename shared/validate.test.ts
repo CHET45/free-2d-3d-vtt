@@ -319,6 +319,7 @@ test('sheet numbers are whole and within their ranges; nothing is coerced', () =
     [(r) => { r.stats = '16 14 15 10 12 8'; }, '/stats', 'type'],
     [(r) => { r.defense = -1; }, '/defense', 'range'],
     [(r) => { r.speed = '30'; }, '/speed', 'type'],
+    [(r) => { r.nightSight = -5; }, '/nightSight', 'range'],
     [(r) => { r.vitals.hp = 1.5; }, '/vitals/hp', 'type'],
     [(r) => { r.vitals.hpTemp = -1; }, '/vitals/hpTemp', 'range'],
     [(r) => { r.vitals.hpMax = 100_000; }, '/vitals/hpMax', 'range'],
@@ -789,6 +790,8 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'stash:take': { caster: 't1', ability: 'esoteric-take', item: 'camera' },
   'roll': { formula: '2d20kh1+5', label: 'Атлетика', vis: 'gm', from: { kind: 'skill', ref: 'athletics' } },
   'roll:landed': { id: 'k3v9q0x7m2ab' },
+  'roll:ask': { to: ['Катя'], what: { kind: 'row', row: 'skill.perception' }, note: 'что-то шуршит', vis: 'gm' },
+  'roll:unask': { id: 'k3v9q0x7m2ab' },
   'chronicle:places': { places: [{ name: 'Колодец', p: [1, 0, -2.5] }, { name: 'Двор', p: [0, 0, 0] }] },
   'say': { text: 'Я открываю дверь', to: 'gm' },
   'picture:show': { asset: `${'a1'.repeat(10)}.webp` as AssetId, title: 'Письмо', to: ['Катя'] },
@@ -807,6 +810,7 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'door:set': { id: 'door-a1', open: true },
   'walls:forget': {},
   'walls:as': { name: 'Илья' },
+  'party:land': { to: [{ char: 'rin', p: [1, 0, 2] }] },
   'stairs:go': { place: 'stairs-1', token: 'tok-1' },
   'floor:show': { id: 'up', on: true },
   'walls:parts': {},
@@ -863,6 +867,17 @@ test('roll: a formula the dice module reads, a label, one of three visibilities,
   readBad('roll:landed', { id: 'Not An Id' }, '/id', 'format');
 });
 
+test('roll:ask: a row every sheet has or a formula, names of players, words of one line', () => {
+  const base = VALID['roll:ask'];
+  for (const row of ['stat.0', 'save.5', 'skill.stealth', 'init']) assert.deepEqual(readOk('roll:ask', { ...base, what: { kind: 'row', row } }).what, { kind: 'row', row });
+  for (const row of ['ce', 'custom.c1', 'stat.6', 'skill.luck', '']) readBad('roll:ask', { ...base, what: { kind: 'row', row } }, '/what/row', 'format');
+  assert.deepEqual(readOk('roll:ask', { ...base, what: { kind: 'formula', formula: '2d6+3' } }).what, { kind: 'formula', formula: '2d6+3' });
+  readBad('roll:ask', { ...base, what: { kind: 'formula', formula: '1d7' } }, '/what/formula', 'format');
+  readBad('roll:ask', { ...base, to: [] }, '/to', 'count');
+  readBad('roll:ask', { ...base, note: 'я'.repeat(LIMITS.rollAskNote + 1) }, '/note', 'length');
+  readBad('roll:ask', { ...base, vis: 'me' }, '/vis', 'format');
+});
+
 test('say: one cleaned line of 1..LIMITS.sayText characters, to all or to the GM', () => {
   assert.deepEqual(readOk('say', { text: '  Привет,\n  всем  ', to: 'all' }), { text: 'Привет, всем', to: 'all' });
   assert.equal(readOk('say', { text: 'я'.repeat(LIMITS.sayText), to: 'gm' }).text.length, LIMITS.sayText);
@@ -870,6 +885,9 @@ test('say: one cleaned line of 1..LIMITS.sayText characters, to all or to the GM
   readBad('say', { text: '   ', to: 'all' }, '/text', 'length');
   readBad('say', { text: 'x', to: 'Катя' }, '/to', 'format');
   readBad('say', { text: 'x' }, '/to', 'missing');
+  assert.deepEqual(readOk('say', { text: 'x', to: 'gm', names: ['Катя'] }), { text: 'x', to: 'gm', names: ['Катя'] });
+  readBad('say', { text: 'x', to: 'all', names: ['Катя'] }, '/names', 'invariant');
+  readBad('say', { text: 'x', to: 'gm', names: [] }, '/names', 'count');
   readBad('journal:service', { on: 'yes' }, '/on', 'type');
   readBad('picture:show', { ...VALID['picture:show'], asset: `${'a1'.repeat(10)}.glb` }, '/asset', 'format');
   readBad('picture:show', { ...VALID['picture:show'], asset: '../players.json' }, '/asset', 'format');

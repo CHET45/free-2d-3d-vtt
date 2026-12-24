@@ -116,8 +116,8 @@ export type ChronicleBody =
   | { kind: 'roll'; id: Id; formula: string; label: string; vis: RollVis; from: RollFrom | null; char: { id: Id; name: string } | null; parts: RollPart[]; total: number }
   /** A state of a scene object: the state left and the state taken. */
   | { kind: 'object:state'; id: Id; name: string; from: string | null; to: string }
-  /** A message of the journal (a later task wires it). */
-  | { kind: 'message'; to: 'all' | 'gm'; text: string }
+  /** A message of the journal; `names`: the players a private line of the GM went to. */
+  | { kind: 'message'; to: 'all' | 'gm'; text: string; names?: string[] }
   /** A picture the GM showed; `to`: the names, null for everyone. */
   | { kind: 'picture'; asset: AssetId; title: string; to: string[] | null }
   /**

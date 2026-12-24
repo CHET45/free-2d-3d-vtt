@@ -19,9 +19,9 @@ export interface OrderSpec { keys: readonly string[]; children?: Record<string, 
 const COUNTER: OrderSpec = { keys: ['id', 'name', 'cur', 'max', 'reset', 'pinned', 'resource'] };
 const VITALS: OrderSpec = { keys: ['hp', 'hpMax', 'hpTemp', 'counters'], children: { counters: { keys: [], each: COUNTER } } };
 const TURN: OrderSpec = {
-  keys: ['round', 'queue', 'seq', 'active', 'order', 'undo'],
+  keys: ['round', 'queue', 'over', 'seq', 'active', 'order', 'undo'],
   children: {
-    queue: { keys: ['at', 'list'], children: { list: { keys: [], each: { keys: ['token', 'init'] } } } },
+    queue: { keys: ['at', 'list', 'cuts'], children: { list: { keys: [], each: { keys: ['token', 'init'] } }, cuts: { keys: [], each: { keys: ['round', 'at'] } } } },
     order: {
       keys: [],
       each: { keys: ['id', 'tokens', 'env', 'init', 'ready', 'went', 'shown'], children: { env: { keys: ['name', 'hidden', 'ref'], children: { ref: { keys: ['kind', 'id'] } } } } },
@@ -81,7 +81,7 @@ export const ORDER: {
 } = {
   character: {
     keys: [
-      'v', 'id', 'kind', 'unique', 'owner', 'name', 'subtitle', 'portrait', 'look', 'stats', 'defense', 'speed', 'vitals',
+      'v', 'id', 'kind', 'unique', 'owner', 'name', 'subtitle', 'portrait', 'look', 'stats', 'defense', 'speed', 'nightSight', 'vitals',
       'notes', 'gmNotes', 'abilities',
       // version 2, after every member of version 1, which keep their places
       'privateRolls', 'level', 'class', 'origin', 'profession', 'ceAbility', 'saves', 'skills', 'customSkills', 'overrides', 'conditions', 'deathSaves',

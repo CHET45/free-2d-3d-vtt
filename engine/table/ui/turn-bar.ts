@@ -10,7 +10,7 @@ import { isPhone, onPhone } from '../../shell/phone.ts';
 import type { TurnSource } from '../../shell/shell.ts';
 import { roundLabel } from '../state/turn.ts';
 import type { Table } from '../table.ts';
-import { turnStrip } from './turn-strip.ts';
+import { createTurnWord, turnStrip } from './turn-strip.ts';
 import type { Tpl, View } from './view.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -34,6 +34,8 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
   /** The bar is drawn once the first snapshot came, and stays: a lost link greys it instead of hiding it. */
   let seen = false;
 
+  const word = createTurnWord(table, () => refresh());
+
   function template(): Tpl {
     const ready = store.phase() === 'ready';
     seen ||= ready;
@@ -46,7 +48,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     const extra = o.extra?.() ?? nothing;
     return html`<div class=${classMap({ 'sh-glass': true, 'turn-bar': true, dim: !ready })} role="group" aria-label=${t('Раунд')}>
       <span class="sh-chip turn-round" title=${t('Раунд стола: длительные эффекты считаются по раундам')}>${label}</span>${extra}
-    </div>${turnStrip(table)}`;
+    </div>${turnStrip(table, word)}`;
   }
 
   const steady = (last: number | undefined, now: number): number =>
@@ -77,7 +79,8 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     queued = true;
     requestAnimationFrame(paint);
   }
-  const off = store.on(['turn', 'phase', 'tokens', 'chars'], refresh);
+  // the GM's «Закончить бой» also stands there for a zone that still lasts
+  const off = store.on(['turn', 'phase', 'tokens', 'chars', ...(o.extra ? ['objects' as const] : [])], refresh);
   const offPhone = onPhone(refresh);
   paint();
 

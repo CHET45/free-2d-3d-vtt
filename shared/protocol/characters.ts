@@ -29,6 +29,8 @@ export interface CharPatch {
   stats?: number[];
   defense?: number;
   speed?: number;
+  /** 0: none. */
+  nightSight?: number;
   vitals?: VitalsSet;
   counters?: CounterOp[];
   notes?: TextEdit;

@@ -3,6 +3,7 @@
 
 import type { PlayersLink, RosterEntry } from '../../shared/protocol.ts';
 import type { SessionSocket } from '../net/protocol.ts';
+import { curtain, onCurtain } from '../net/scene-curtain.ts';
 import { el } from '../net/ui.ts';
 import './net.css';
 import type { Table } from '../table/table.ts';
@@ -116,10 +117,14 @@ export function mountGmLink(table: Table, socket: SessionSocket, hosts: GmTableH
   // «Настройки» and «Игроки» say it too, but the console is often closed: the loss and the return are toasts
   let toldLost = false;
   const tellLost = (): void => {
-    if (toldLost) return;
+    // a table on its way to another scene is not lost
+    if (toldLost || curtain.up()) return;
     toldLost = true;
     toast(t('Нет связи с сервером…'));
   };
+  onCurtain((up) => {
+    if (!up && !online) tellLost();
+  });
   socket.on('connect', () => {
     online = true;
     tried = true;

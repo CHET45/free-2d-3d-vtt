@@ -72,6 +72,29 @@ test('the height of the walls in the 3D view is read within its bounds, and the 
   }
 });
 
+test('the dark of a map and its lamps, of every floor; a player is told of neither', () => {
+  const r = readMap2d({ v: 1, image: 'm.webp', width: 30, sight: 9, dark: 'night', lamps: [{ at: [3, 4], r: 6 }], floors: [{ ...upstairs, lamps: [{ at: [1, 1], r: 2 }] }] });
+  assert.ok(r.ok);
+  assert.deepEqual([r.value.sight, r.value.dark, r.value.lamps, r.value.floors![0].lamps], [9, 'night', [{ at: [3, 4], r: 6 }], [{ at: [1, 1], r: 2 }]]);
+  assert.doesNotMatch(JSON.stringify(playersMap(r.value)), /dark|lamps|sight/);
+  const of = (over: object) => readMap2d({ v: 1, image: 'm.webp', width: 30, ...over });
+  const old = of({ sight: 9 });
+  assert.ok(old.ok && !('dark' in old.value) && !('lamps' in old.value));
+  const lit = of({ dark: 'night', lamps: [] });
+  assert.ok(lit.ok && !('dark' in lit.value) && !('lamps' in lit.value), 'without a distance it is not dark');
+  for (const [over, path] of [
+    [{ sight: 9, dark: 'always' }, '/dark'], [{ lamps: {} }, '/lamps'], [{ lamps: [{ at: [1], r: 2 }] }, '/lamps/0'], [{ lamps: [{ at: [1, 1], r: 0 }] }, '/lamps/0/r'],
+    [{ lamps: Array.from({ length: 41 }, () => ({ at: [1, 1], r: 2 })) }, '/lamps'], [{ floors: [{ ...upstairs, lamps: [{ at: [1, 1] }] }] }, '/floors/0/lamps/0/r'],
+  ] as const) {
+    const bad = of(over);
+    assert.ok(!bad.ok, JSON.stringify(over));
+    assert.equal(bad.issues[0].path, path);
+  }
+  const out = of({ lamps: [{ at: [29, 25], r: 2 }] });
+  assert.ok(out.ok);
+  assert.equal(placesOutside(out.value, 20)[0].path, '/lamps/0/at');
+});
+
 const upstairs = { id: 'up', name: ' Второй ', y: 3, image: 'up.webp', places: [{ id: 'bed', name: 'Спальня', at: [3, 4] }], walls: [{ a: [0, 0], b: [5, 0], door: 'd2' }], entry: [2, 2] };
 
 test('the floors above the map: their own pictures, places and walls, one set of ids for the scene', () => {

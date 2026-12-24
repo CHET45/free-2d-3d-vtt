@@ -409,19 +409,20 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
 }
 
 /**
- * @param {{ scene: string, port?: number, host?: string | null, publicUrl?: string | null, tunnel?: boolean, dev?: boolean, campaignDir?: string, scenesDir?: string, distRoot?: string, stateDir?: string, keyFile?: string, carry?: object, notice?: string }} opts
+ * @param {{ scene: string, port?: number, host?: string | null, publicUrl?: string | null, tunnel?: boolean, dev?: boolean, campaignDir?: string, scenesDir?: string, distRoot?: string, stateDir?: string, keyFile?: string, carry?: object, party?: object[], notice?: string }} opts
  *   `host`: the address to listen on; by default every address, in dev mode this computer only.
  *   `publicUrl`: the site of the GM's own domain in front of this server (docs/reverse-proxy.md): it is the players'
  *   link, a GM page from it may open the GM's socket whatever Host the proxy passes, and an https site makes the GM's
  *   cookie Secure.
  *   `scenesDir`: the one folder scenes are looked for in; by default those of tools/paths.mjs `sceneFolders`.
  *   `carry`: the session the scene before was recording (server/chronicle.ts ChronicleCarry): recording goes on here.
+ *   `party`: the players' figurines that come along from it (server/party.ts).
  *   `notice`: why tools/run.mjs brought the table back to this scene; every GM page that connects in the first
  *   NOTICE_MS is told.
  * @returns {Promise<{ port: number, once(): string, close(): Promise<void> }>} `once`: an address that opens the GM's page a
  *   single time, within PASS_MS, for a browser started by a command line (tools/open-page.mjs): it holds no key
  */
-export async function startServer({ scene, port = 3000, host = null, publicUrl = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, notice }) {
+export async function startServer({ scene, port = 3000, host = null, publicUrl = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice }) {
   // dev mode serves the GM layer's sources: never to the network (devAddressProblem)
   const devProblem = devAddressProblem({ dev, host, publicUrl });
   if (devProblem) throw new Error(devProblem);
@@ -589,8 +590,10 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     saved: () => table.sceneSaved(),
     canSwitch,
     prepare: buildBeforeSwitch,
-    leave(to, title) {
+    leave(to, title, party) {
       say(`\nПереход на сцену «${to}»: сохраняю «${scene}»…`);
+      // the pages draw a curtain in place of the line about a lost link (engine/net/scene-curtain.ts)
+      table.leaving(title);
       setTimeout(() => {
         // a session being recorded goes on in the next scene: its last line here says where the GM went
         let recorded = false;
@@ -603,7 +606,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
           // taken after close: the pages that drop on the way out still write into this scene's file
           const carry = table.playSession.carried();
           if (recorded && !carry) log.write(`Запись сессии на сцене «${to}» сама не продолжится: начните её снова.`);
-          process.send({ switchTo: to, carry }, () => process.exit(SWITCH_EXIT));
+          process.send({ switchTo: to, carry, party: party ? table.party() : [] }, () => process.exit(SWITCH_EXIT));
         });
       }, 100);
     },
@@ -744,7 +747,9 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     }
     // the same two for the GM's page of a 2D scene, with the places he keeps to himself
     if (path === '/gm/api/scene.json' || path === '/gm/api/scene/map.json') {
-      if (!map2d || req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+      if (req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
+      // a page of a flat map asks it of the scene of code the table went to: another id takes it there
+      if (!map2d) return path === '/gm/api/scene.json' ? sendJson(res, 200, { id: scene }) : notFound(res);
       return void map2d.read().then((page) => {
         if (path === '/gm/api/scene.json') return sendJson(res, 200, { id: scene, rev: page?.rev });
         return page ? sendJson(res, 200, page) : notFound(res);
@@ -853,6 +858,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     sceneProblems: map2d ? map2d.problems : undefined,
     map: page2d ? wallsOf(page2d) : undefined,
     carry: carry ?? undefined,
+    party,
     port,
     host: host || undefined,
     publicOrigin: site ?? undefined,

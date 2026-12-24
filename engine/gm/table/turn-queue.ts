@@ -59,7 +59,7 @@ function queueBox(table: Table): Tpl {
       ${queue.list.some((s) => s.init === undefined) ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${t('1к20 и инициатива из листа — каждому, у кого ещё нет числа')} @click=${send({ kind: 'roll' })}>${t('Бросить за остальных')}</button>` : nothing}
       ${selected !== null && !inList(selected) ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: [selected] })}>${t`Добавить: ${store.nameOf(selected)}`}</button>` : nothing}
       ${shown.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: shown })}>${t`Добавить всех видимых (${shown.length})`}</button>` : nothing}
-      <button type="button" class="sh-btn" ?disabled=${off} title=${t('Не дожидаясь конца списка')} @click=${send({ kind: 'next' })}>${t('Следующий раунд')}</button>
+      <button type="button" class="sh-btn" ?disabled=${off} title=${t('Не дожидаясь конца списка')} @click=${send({ kind: 'next', round: store.turn()?.round ?? 1 })}>${t('Следующий раунд')}</button>
     </div></div>`;
 }
 

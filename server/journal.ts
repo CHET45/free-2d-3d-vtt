@@ -45,7 +45,7 @@ export type JournalRecord =
   | { kind: 'picture'; n: number; entry: Line<'picture'> & { to: string[] | null } }
   | { kind: 'service'; n: number; entry: Line<'service'> };
 
-/** Whether a picture shown to these names (null: everyone) is for this actor. The GM has his own line. */
+/** Whether what the GM showed or wrote to these names (null: everyone) is for this actor. The GM has his own line. */
 export const pictureFor = (a: Actor, to: string[] | null): boolean =>
   to === null || (a.role === 'player' && to.some((name) => nameKey(name) === a.key));
 
@@ -58,7 +58,8 @@ export const pictureFor = (a: Actor, to: string[] | null): boolean =>
  * - A cast: the version that viewer's socket was sent (`castFor`); a cast whose caster players do not see has no players'
  *   version, one that touches the GM's fog drawn by hand goes to the owners of its figurines alone (`own`).
  * - A round: everyone.
- * - A message: to all, everyone; to the GM, the GM's screens and the sender's own.
+ * - A message: to all, everyone; to the GM, the GM's screens and the sender's own; a private one of the GM also those he
+ *   wrote to, each with his own name alone: none learns who else has it.
  * - A picture: the GM, and those he showed it to, without the names of the others.
  * - A service line: a GM screen that shows them.
  * A watcher is a player without a name and without characters. Fog adds its reasons here and nowhere else: a cast
@@ -85,6 +86,7 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
     case 'say': {
       if (r.entry.to === 'all' || a.role === 'gm') return r.entry;
       const s = r.sender;
+      if (r.entry.names && a.role === 'player' && pictureFor(a, r.entry.names)) return { ...r.entry, names: [a.name] };
       return s.role === 'player' && a.role === 'player' && a.key === s.key ? r.entry : null;
     }
     case 'picture': {
@@ -206,6 +208,8 @@ export interface Journal {
   cast(c: LiveCast, name: (token: Id) => string): void;
   /** A message from `s`; returns the id of its line. */
   say(s: TableSocket, req: SayRequest): string;
+  /** A player took another name and his things with him: the private lines to him and from him follow, and the GM's screens hear of it. */
+  rename(fromKey: string, to: string): void;
   /** A picture the GM showed: to these names, or to everyone. */
   picture(p: Pick<ShownPicture, 'asset' | 'title'>, to: string[] | null): void;
   /** A line of the chronicle: a fight's start, round or end, or a service line. Every other kind is passed over. */
@@ -230,13 +234,20 @@ export function createJournal(o: {
 }): Journal {
   const cap = o.cap ?? LIMITS.journalHistory;
   /**
-   * Three rings: rolls, casts and rounds; messages and pictures; the GM's service lines. Neither a flood of moves nor a talkative
-   * player can push a roll out of the history.
+   * Four rings: rolls, casts and rounds; messages and pictures for everyone; private ones; the GM's service lines. Neither
+   * a flood of moves nor a talkative player can push a roll out of the history, and a history of messages cut short by
+   * private lines would tell the others that there were some.
    */
   const main: JournalRecord[] = [];
   const messages: JournalRecord[] = [];
+  const direct: JournalRecord[] = [];
   const service: JournalRecord[] = [];
-  const ringOf = (r: JournalRecord) => (r.kind === 'service' ? service : r.kind === 'say' || r.kind === 'picture' ? messages : main);
+  const ringOf = (r: JournalRecord) => {
+    if (r.kind === 'service') return service;
+    if (r.kind === 'say') return r.entry.to === 'all' ? messages : direct;
+    if (r.kind === 'picture') return r.entry.to === null ? messages : direct;
+    return main;
+  };
   const serviceOn = new WeakSet<TableSocket>();
   let n = 0;
   let sendFailed = false;
@@ -283,7 +294,7 @@ export function createJournal(o: {
 
   function history(s: TableSocket): JournalEntry[] {
     const v = viewer(s);
-    const kept = [...main, ...messages, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
+    const kept = [...main, ...messages, ...direct, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
     const out: JournalEntry[] = [];
     for (const r of kept) {
       const line = journalView(r, v);
@@ -293,7 +304,7 @@ export function createJournal(o: {
   }
 
   return {
-    clear() { main.length=0; messages.length=0; service.length=0; },
+    clear() { main.length=0; messages.length=0; direct.length=0; service.length=0; },
     roll(e, origin) {
       guard(() => add(rollRecord(e, origin, o.clock(), next())));
     },
@@ -317,10 +328,28 @@ export function createJournal(o: {
       add({
         kind: 'say',
         n: next(),
-        entry: { ...h, kind: 'say', by: a.role === 'player' ? a.name : '', role: a.role === 'gm' ? 'gm' : 'player', to: req.to, text: req.text },
+        entry: { ...h, kind: 'say', by: a.role === 'player' ? a.name : '', role: a.role === 'gm' ? 'gm' : 'player', to: req.to, text: req.text,
+          ...(req.names ? { names: [...new Map(req.names.map((name) => [nameKey(name), name])).values()] } : {}) },
         sender: { ...a },
       });
       return h.id;
+    },
+
+    rename(fromKey, to) {
+      const toKey = nameKey(to);
+      const swap = (names: string[]) => [...new Map(names.map((name) => (nameKey(name) === fromKey ? to : name)).map((name) => [nameKey(name), name])).values()];
+      let moved = false;
+      for (const [i, r] of direct.entries()) {
+        if (r.kind === 'say' && r.sender.role === 'player' && r.sender.key === fromKey) {
+          direct[i] = { ...r, entry: { ...r.entry, by: to }, sender: { role: 'player', name: to, key: toKey } };
+        } else if (r.kind === 'say' && r.entry.names?.some((name) => nameKey(name) === fromKey)) {
+          direct[i] = { ...r, entry: { ...r.entry, names: swap(r.entry.names) } };
+        } else if (r.kind === 'picture' && r.entry.to?.some((name) => nameKey(name) === fromKey)) {
+          direct[i] = { ...r, entry: { ...r.entry, to: swap(r.entry.to) } };
+        } else continue;
+        moved = true;
+      }
+      if (moved) for (const s of o.sockets()) if (s.data.actor.role === 'gm') send(() => s.emit('journal:history', history(s)));
     },
 
     picture(p, to) {

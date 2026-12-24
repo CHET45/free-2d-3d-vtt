@@ -164,6 +164,8 @@ describe('the fog drawn by hand', () => {
     assert.equal(viewOf(s, null).tokens.size, 3, 'the GM');
     const move = line(5, { kind: 'token:move', token: 't-shade', name: 'Тень', from: IN_FOG, to: [21, 0, 21] });
     assert.equal(shownTo({ i: 0, rt: 0, line: move }, s, mio), false);
+    const secret = { i: 0, rt: 0, line: line(5, { kind: 'message', to: 'gm', text: 'тихо', names: ['мио'] }) };
+    assert.deepEqual([shownTo(secret, s, mio), shownTo(secret, s, { ...mio, name: 'Катя' })], [true, false], 'a private line of the GM');
     applyLine(s, line(6, { kind: 'mask', op: { kind: 'fill', base: 'open' } }));
     assert.equal(viewOf(s, mio).tokens.size, 3);
   });

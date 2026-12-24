@@ -40,8 +40,10 @@ export async function readSceneMeta(dir: string): Promise<SceneMeta> {
 export function wallsOf({ map: m, size, floors = [] }: ScenePage): WallMap {
   const stairs = [{ id: null, places: m.places }, ...(m.floors ?? [])]
     .flatMap((f) => f.places.flatMap((p) => (p.to ? [{ id: p.id, floor: f.id, at: p.at, to: p.to, ...(p.gm ? { gm: true as const } : {}) }] : [])));
+  const lamps = [{ id: null, lamps: m.lamps }, ...(m.floors ?? [])].flatMap((f) => (f.lamps ?? []).map((l) => ({ floor: f.id, at: l.at, r: l.r })));
   return {
-    walls: m.walls ?? [], w: size.w, h: size.h, step: m.grid.step, offset: m.grid.offset, ...(stairs.length > 0 ? { stairs } : {}), ...(m.pass ? { pass: true } : {}), ...(m.entry ? { entry: m.entry } : {}), ...(m.sight === undefined ? {} : { sight: m.sight }),
+    walls: m.walls ?? [], w: size.w, h: size.h, step: m.grid.step, offset: m.grid.offset, ...(stairs.length > 0 ? { stairs } : {}), ...(m.pass ? { pass: true } : {}), ...(m.entry ? { entry: m.entry } : {}), ...(m.sight === undefined ? {} : { sight: m.sight, ...(m.dark ? { dark: m.dark } : {}) }),
+    ...(lamps.length > 0 ? { lamps } : {}),
     ...(m.ground ? { ground: m.ground } : {}),
     ...(m.floors ? { floors: m.floors.map((f, i) => ({ id: f.id, y: f.y, walls: f.walls ?? [], view: { name: f.name, places: f.places, ...floors[i] } })) } : {}),
   };

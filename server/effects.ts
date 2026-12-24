@@ -10,7 +10,7 @@ import type { EffectBlock, Id, Token, TokenEffect, TurnState } from '../shared/m
 import type { CastEvent } from '../shared/protocol.ts';
 import { createUnbegun } from '../shared/lasting.ts';
 import type { Unbegun } from '../shared/lasting.ts';
-import { roundOf, roundsPassed } from '../shared/turn.ts';
+import { FIRST_ROUND, roundOf, roundsPassed } from '../shared/turn.ts';
 import type { OpEnv, Touched } from './ops.ts';
 import type { World } from './world.ts';
 
@@ -127,6 +127,28 @@ const unbegun = new WeakMap<World, Unbegun>();
 
 /** A new session or a checkpoint restore discards effects from the previous round-undo history. */
 export function clearEffectHistory(w:World):void { lapsed.delete(w); unbegun.delete(w); }
+
+/**
+ * «Закончить бой»: the counter starts over, so what stays on the figurines began in its first round, or an effect that counts
+ * its rounds would stand still until the next fight came that far. `drop`: the effects with a term go.
+ */
+export function endEffects(w: World, drop: boolean): Touched {
+  const touched = untouched();
+  for (const t of [...w.tokens()]) {
+    const effects = (t.effects ?? []).filter((e) => !drop || e.ends === null);
+    const late = (x: { round?: number }): boolean => x.round !== undefined && x.round > FIRST_ROUND;
+    const gone = effects.length !== (t.effects ?? []).length;
+    if (!gone && !effects.some(late) && !(t.states ?? []).some(late)) continue;
+    const next: Token = { ...t };
+    if (t.effects !== undefined) next.effects = effects.map((e) => (late(e) ? { ...e, round: FIRST_ROUND } : e));
+    if (t.states !== undefined) next.states = t.states.map((s) => (late(s) ? { ...s, round: FIRST_ROUND } : s));
+    if (effects.length === 0) delete next.effects;
+    w.putToken(next);
+    touched.tokens.add(t.id);
+    touched.chars.add(t.char);
+  }
+  return touched;
+}
 
 /**
  * The hook of the round tick: an effect with rounds loses one each «Следующий раунд» and goes at 0; one the table goes back

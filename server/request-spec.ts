@@ -44,6 +44,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'token:move': { roles: TABLE, rate: 'move', durable: false },
   'token:patch': { roles: TABLE, rate: 'edit', durable: true },
   'token:remove': { roles: TABLE, rate: 'edit', durable: true },
+  'party:land': { roles: GM, rate: 'edit', durable: true },
   'ability:new': { roles: GM, rate: 'edit', durable: true },
   'ability:save': { roles: GM, rate: 'edit', durable: true },
   'ability:block': { roles: GM, rate: 'edit', durable: true },
@@ -56,7 +57,8 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'cast:stop': { roles: GM, rate: 'edit', durable: false },
   'campaign:patch': { roles: GM, rate: 'edit', durable: true },
   'file:resolve': { roles: GM, rate: 'edit', durable: true },
-  'turn:set': { roles: GM, rate: 'edit', durable: true },
+  // a player passes the turn of his own figurine and nothing else (server/ops.ts turnSet)
+  'turn:set': { roles: TABLE, rate: 'edit', durable: true },
   // a player handles the things «Созидание» made for his characters (server/object-ops.ts `playerRefusal`)
   'object:set': { roles: TABLE, rate: 'edit', durable: true },
   'object:lib': { roles: GM, rate: 'edit', durable: false },
@@ -66,6 +68,8 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'make': { roles: TABLE, rate: 'cast', durable: true },
   'roll': { roles: TABLE, rate: 'roll', durable: false },
   'roll:landed': { roles: TABLE, rate: 'edit', durable: false },
+  'roll:ask': { roles: GM, rate: 'edit', durable: false },
+  'roll:unask': { roles: GM, rate: 'edit', durable: false },
   'chronicle:places': { roles: GM, rate: 'edit', durable: false },
   'say': { roles: TABLE, rate: 'say', durable: false },
   'journal:service': { roles: GM, rate: 'edit', durable: false },
@@ -102,7 +106,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
 export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'session:control', 'players:set', 'player:admit',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
-  'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'say', 'journal:service', 'picture:show', 'picture:hide',
+  'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide',
   'sound:play', 'sound:set', 'sound:stop',
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset', 'fog:crossed',
   // the fog drawn by hand writes its own line, the op as the screens got it

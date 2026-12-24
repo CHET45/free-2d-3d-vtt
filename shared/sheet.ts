@@ -74,6 +74,9 @@ export function isRollRef(ref: string): boolean {
   return ref.startsWith('custom.') && isId(ref.slice(7));
 }
 
+/** A roll the GM may ask of several players at once: one every sheet has, so no own skill and no spell attack. */
+export const isAskRow = (ref: string): boolean => isRollRef(ref) && ref !== 'ce' && !ref.startsWith('custom.');
+
 /** The level of a character a viewer has (shared/view.ts): 'card' everybody else, 'sheet' its owner, 'gm' the game master. */
 export type SheetReader = 'card' | 'sheet' | 'gm';
 

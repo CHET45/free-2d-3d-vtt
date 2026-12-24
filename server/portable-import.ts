@@ -222,7 +222,7 @@ function over(base: LibraryItem, t: PortableThing): LibraryItem {
 
 /** The members of the sheet as its own headings call them. */
 const LABELS: { [K in keyof Character]?: string } = {
-  name: 'Имя', subtitle: 'Подпись', portrait: 'Портрет', look: 'Внешность фигурки', stats: 'Характеристики', defense: 'Защита', speed: 'Скорость',
+  name: 'Имя', subtitle: 'Подпись', portrait: 'Портрет', look: 'Внешность фигурки', stats: 'Характеристики', defense: 'Защита', speed: 'Скорость', nightSight: 'Ночное зрение',
   vitals: 'Хиты и счётчики', notes: 'Заметки', abilities: 'Способности', level: 'Уровень', class: 'Класс', origin: 'Происхождение', profession: 'Профессия',
   ceAbility: 'Характеристика проклятой энергии', saves: 'Спасброски', skills: 'Навыки', customSkills: 'Свои навыки', overrides: 'Числа, вписанные вручную',
   conditions: 'Состояния', deathSaves: 'Спасброски от смерти', attacks: 'Атаки', features: 'Особенности', sections: 'Свои разделы', wealth: 'Достаток',

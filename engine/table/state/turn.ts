@@ -7,7 +7,7 @@ import { conditionName } from '../../../shared/conditions.ts';
 import { roundsLabel, roundsLeft, startRound } from '../../../shared/lasting.ts';
 import type { Rounds } from '../../../shared/lasting.ts';
 import type { Condition, Id } from '../../../shared/model.ts';
-import type { CharView, TokenView } from '../../../shared/view.ts';
+import type { CharView, TokenView, TurnQueueView } from '../../../shared/view.ts';
 import { isMine } from './can.ts';
 import type { Me } from './mirror.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -15,6 +15,21 @@ import { t } from '../../../shared/i18n.ts';
 /** «Раунд 3», «Р3» on a phone. */
 export function roundLabel(round: number, short = false): string {
   return short ? t`Р${round}` : t`Раунд ${round}`;
+}
+
+/** What the order of turns says to this player: the turn is his figurine's, or the next one in the strip he sees will be. */
+export interface TurnCall { now: Id | null; next: Id | null }
+
+/**
+ * Read from what this viewer was sent and nothing else, so it cannot tell of a figurine he does not see: one between him and
+ * the figurine that goes leaves the words as they are. After the last of the list comes its first, in the next round.
+ */
+export function turnCall(queue: TurnQueueView | undefined, mine: (id: Id) => boolean): TurnCall {
+  const i = queue?.at == null ? -1 : queue.list.findIndex((s) => s.token === queue.at);
+  if (!queue || i < 0) return { now: null, next: null };
+  if (mine(queue.list[i].token)) return { now: queue.list[i].token, next: null };
+  const next = queue.list[(i + 1) % queue.list.length].token;
+  return { now: null, next: mine(next) ? next : null };
 }
 
 /** One lasting thing on a figurine as its chip shows it. */

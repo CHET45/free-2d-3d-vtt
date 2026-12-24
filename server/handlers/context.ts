@@ -15,9 +15,11 @@ import type { Identity } from '../identity.ts';
 import type { Journal } from '../journal.ts';
 import type { Library } from '../library.ts';
 import type { OpEnv, OpResult, Touched } from '../ops.ts';
+import type { Party } from '../party.ts';
 import type { PlaySessions } from '../play-session.ts';
 import type { PlayerKeys } from '../player-keys.ts';
 import type { Recorder } from '../recorder.ts';
+import type { RollAsks } from '../roll-asks.ts';
 import type { Rolls } from '../rolls.ts';
 import type { SightStore } from '../sight.ts';
 import type { Sketch } from '../sketch.ts';
@@ -55,6 +57,7 @@ export interface TableDeps extends Recorder, Drags,
   sound: Sound;
   casts: LiveCasts;
   rolls: Rolls;
+  rollAsks: RollAsks;
   fan: Fanout;
   sight: SightStore;
   fog: Fog;
@@ -67,6 +70,8 @@ export interface TableDeps extends Recorder, Drags,
   mapped: boolean;
   /** Where figurines enter the 3D scene, as the GM's page has it from the scene's code; null before the first one came. */
   entry: { at: Vec3 | null };
+  /** Who came from the scene before. */
+  party: Party;
   /** What the table calls a figurine, for the journal: its label, else its character's name. */
   figureName(id: Id): string;
   /** A figurine back where it was before the hand took it, on every screen. */

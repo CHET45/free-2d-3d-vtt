@@ -302,6 +302,8 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     const out = taken === 0 || shaped.beside ? push({ stage, hud: hudW, dock: dockW }) : { hudX: push({ stage, hud: hudW, dock: 0 }).hudX, lift: true };
     hud.style.setProperty('--sh-hx', `${out.hudX}px`);
     placeBar(stage, dockW);
+    // what stands under the top-left block (the switch of the floors) goes down while a notice shows in it
+    hud.style.setProperty('--sh-tb', `${blockBottom()}px`);
     hud.style.setProperty('--sh-hh', `${root.offsetHeight || 0}px`);
     dock.root.classList.toggle('sh-lift', out.lift);
     // what stands at the right edge (the place card) keeps clear of the dock

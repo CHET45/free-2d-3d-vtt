@@ -14,13 +14,15 @@ import { t } from '../../shared/i18n.ts';
 export type RollAck = ({ ok: true; id: Id; t0: number; until: number }) | Fail;
 
 export interface TableRolls {
-  /** Rolls `spec` with the keys held (none when left out) over the tray's visibility. A refusal is told as a toast. */
-  roll(spec: RollSpec, mods?: RollMods | null): Promise<RollAck>;
+  /** Rolls `spec` with the keys held (none when left out) over the tray's visibility. A refusal is told as a toast. `ask`: the GM's request it answers. */
+  roll(spec: RollSpec, mods?: RollMods | null, ask?: Id): Promise<RollAck>;
   /**
    * A roll of the tray: the formula as typed, for the viewer's character (a player's selected own one, else his first);
    * the GM's are free.
    */
   free(formula: string, label: string): Promise<RollAck>;
+  /** The player's character of a roll no sheet was pressed for: the selected figurine's when it is his, else his first; null for the GM. */
+  mine(): Id | null;
   /** «Кто видит бросок», as the tray shows it. */
   vis(): RollVis;
   setVis(v: RollVis): void;
@@ -61,34 +63,37 @@ export function createRolls(o: {
     return c && c.view !== 'card' && 'calc' in c && c.calc ? (c as RollChar) : null;
   }
 
-  /** The player's character for a roll of the tray: the selected figurine's when it is his, else his first. */
-  function trayChar(): Id | null {
+  function mine(): Id | null {
     if (o.role === 'gm') return null;
-    const mine = o.store.myChars();
+    const own = o.store.myChars();
     const sel = o.store.selection();
     const picked = sel ? o.store.charOf(sel) : undefined;
-    const c = picked && mine.some((m) => m.id === picked.id) ? picked : mine[0];
+    const c = picked && own.some((m) => m.id === picked.id) ? picked : own[0];
     return c ? c.id : null;
   }
 
-  async function roll(spec: RollSpec, mods: RollMods | null = null): Promise<RollAck> {
+  async function roll(spec: RollSpec, mods: RollMods | null = null, ask?: Id): Promise<RollAck> {
     const adv = spec.kind === 'd20' ? next : null;
     // the keys in the hand say more than the switch
     const held = adv === null || mods?.shift || mods?.ctrl ? mods : { alt: false, ...mods, shift: adv === 'adv', ctrl: adv === 'dis' };
     if (adv !== null) setNext(null);
-    const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', requestOf(spec, held, vis));
+    const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', { ...requestOf(spec, held, vis), ...(ask === undefined ? {} : { ask }) });
     if (!res.ok && adv !== null) setNext(adv);
-    if (!res.ok) o.toast(t`Бросок не удался: ${errorText(res)}`);
+    if (!res.ok) {
+      o.toast(ask !== undefined && res.code === 'not-found' ? t('Этой просьбы о броске уже нет: ведущий закрыл её или вы ответили с другого экрана')
+        : t`Бросок не удался: ${errorText(res)}`);
+    }
     return res;
   }
 
   return {
     roll,
     free(formula, label) {
-      const about = { label, from: { kind: 'free', ref: '' }, char: trayChar() } as const;
+      const about = { label, from: { kind: 'free', ref: '' }, char: mine() } as const;
       // the bare d20 of the tray takes the switch of the next d20 as a row of the sheet does
       return roll(formula === '1d20' ? { kind: 'd20', mod: 0, ...about } : { kind: 'formula', formula, ...about });
     },
+    mine,
     vis: () => vis,
     setVis(v) {
       if (v === vis) return;

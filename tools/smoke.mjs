@@ -1,6 +1,7 @@
 // A short game in a real browser with no window: on a 3D scene and on a flat map the game master's page and a player's page
 // side by side. The player types a name, enters the scene, moves the figure, rolls a die and casts an ability; the game master's
-// page must show each of it, and both pages must come back to the same table after a reload. An exception nobody
+// page must show each of it, and both pages must come back to the same table after a reload. Then the game master moves the
+// table to a scene of the other kind: the pages go there by themselves, and the figure stands at its entrance. An exception nobody
 // caught or an error in the console of either page fails the run, whatever else went right.
 //
 //   node tools/smoke.mjs [scene …]        default: example example-2d
@@ -36,6 +37,11 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Errors of the console that say nothing about the table, each with the reason. A new one needs a reason too. */
 export const HARMLESS = [];
+
+/** What the browser says of a server that is gone; expected only while the table goes from scene to scene. */
+export const GONE = [
+  { text: /ERR_CONNECTION_(REFUSED|RESET|CLOSED|ABORTED)|ERR_EMPTY_RESPONSE|WebSocket connection to .* failed/, why: 'the pages ask till the next server answers' },
+];
 
 /** What the command line asks for; throws in words on what it cannot be. */
 export function wanted(argv) {
@@ -114,8 +120,9 @@ async function connectBrowser(address) {
       const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, ...SCREEN });
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
       const problems = [];
+      const state = { away: false };
       pages.set(sessionId, (method, p) => {
-        const text = problemOf(method, p);
+        const text = problemOf(method, p, state.away ? [...HARMLESS, ...GONE] : HARMLESS);
         if (text !== null) problems.push(text);
       });
       const ask = (method, params) => send(method, params, sessionId);
@@ -124,14 +131,14 @@ async function connectBrowser(address) {
       await ask('Emulation.setFocusEmulationEnabled', { enabled: true });
       // the same pages on a computer whose owner asked his system for less motion
       await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-      return pageOf(name, ask, problems, () => socket.readyState === WebSocket.OPEN);
+      return pageOf(name, ask, problems, state, () => socket.readyState === WebSocket.OPEN);
     },
     close: () => socket.close(),
   };
 }
 
 /** One page: `run` evaluates in it, `until` waits for a state of it, the rest are the hands of a person. */
-function pageOf(name, ask, problems, alive) {
+function pageOf(name, ask, problems, state, alive) {
   async function run(expression) {
     const { result, exceptionDetails: e } = await ask('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (e) throw new Error(e.exception?.description ?? e.text);
@@ -165,6 +172,8 @@ function pageOf(name, ask, problems, alive) {
   }
   return {
     name, problems, run, until, sound, press,
+    /** The server is about to go away for a moment (`GONE`), or is back. */
+    away(on) { state.away = on; },
     cookie: (url, key, value) => ask('Network.setCookie', { url, name: key, value }),
     go: (url) => ask('Page.navigate', { url }),
     /** Loads the page anew; what `until` finds after it is of the new page. */
@@ -360,6 +369,57 @@ async function play({ kind, site, key, browser, pages, say }) {
   });
 }
 
+/**
+ * The game master moves the table to a scene of the other kind with «Перейти». Neither page is touched: each shows the curtain
+ * and never a lost link, loads the new scene, and the hero stands at its entrance.
+ */
+async function change({ kind, site, key, pages, say }) {
+  const [gm, player] = pages;
+  const [to, next] = kind === '3d' ? ['example-2d', '2d'] : ['example', '3d'];
+  const title = await gm.run(`fetch('/gm/api/scenes').then((r) => r.json()).then((s) => s.scenes.find((x) => x.id === '${to}').title)`);
+  const button = `[...document.querySelectorAll('.gm-scenes-list li')].find((l) => l.querySelector('b').textContent === ${JSON.stringify(title)})?.querySelector('.btn.primary')`;
+  if (!await gm.run(`${button}?.checkVisibility() === true`)) {
+    const tab = `[...document.querySelectorAll('button')].find((b) => /^(Сцены|Scenes)$/.test(b.textContent.trim()) && b.checkVisibility())`;
+    if (!await gm.run(`!!(${tab})`)) await gm.key('KeyG', 'g');
+    await gm.click('the section of the scenes', tab);
+  }
+  await Promise.all(pages.map((p) => p.run(`(() => {
+    window.__before = true;
+    sessionStorage.removeItem('smoke-curtain');
+    sessionStorage.removeItem('smoke-bare');
+    setInterval(() => {
+      if (document.querySelector('.bl-veil')) sessionStorage.setItem('smoke-curtain', document.querySelector('.bl-title').textContent);
+      else if (document.querySelector('.net-status, .gm-net-head').dataset.state === 'offline') sessionStorage.setItem('smoke-bare', '1');
+    }, 10);
+  })()`)));
+  for (const p of pages) p.away(true);
+  await gm.run(`${button}.scrollIntoView({ block: 'center' })`);
+  await gm.click('the button «Open» of the other scene', button);
+  for (const p of pages) await p.until('the new scene', 'window.__before !== true && document.readyState === "complete"', LIMIT.build);
+  await gm.until('the link to the server', 'document.querySelector(".gm-net-head")?.dataset.state === "online"', LIMIT.page);
+  await player.until('the link to the server', 'document.querySelector(".net-status")?.dataset.state === "online"', LIMIT.page);
+  for (const p of pages) p.away(false);
+  const [told, heard] = await Promise.all(pages.map((p) => p.run("sessionStorage.getItem('smoke-curtain')")));
+  if (!told?.includes(title)) throw new Error(`the game master's curtain says ${told}`);
+  if (heard === null || heard.includes(title)) throw new Error(`the player's curtain says ${heard}`);
+  for (const p of pages) if (await p.run("sessionStorage.getItem('smoke-bare')") !== null) throw new Error(`${p.name}: a lost link was shown beside the curtain`);
+  let token;
+  for (const late = Date.now() + LIMIT.page * 1000; token === undefined; await wait(200)) {
+    token = (await asGm(site, key, (c) => c.snapshot.table.tokens.map((t) => t.id)))[0];
+    if (Date.now() > late) throw new Error('nobody put the figure at the entrance');
+  }
+  const { discRadius } = await import('../engine2d/tokens/geom.ts');
+  const eyes = eyesOf(next, token, next === '2d' ? discRadius(1, await player.run('__map2d.ctx.map.grid.step')) : 0);
+  const entrance = await gm.run(next === '3d' ? '(() => { const p = __scene.ctx.spawnPoint(); return [p.x, p.z]; })()' : '__map2d.ctx.map.entry');
+  for (const p of pages) {
+    const at = await p.until('the figure on the new scene', eyes.place, LIMIT.page);
+    if (apart(at, entrance) > 1.6) throw new Error(`${p.name}: the figure stands at ${at.join(', ')}, the entrance is at ${entrance.join(', ')}`);
+  }
+  await player.until('the panel of the hero', 'document.querySelector(".hot .sl[data-i]:not(.e)") !== null');
+  for (const p of pages) p.sound();
+  say(`the table went to ${to}: a curtain, no word of a lost link, the figure at the entrance`);
+}
+
 /** The programs of the run, for an interrupted one: they end, the step in hand fails for it, and the way out is the usual one. */
 const started = new Set();
 let interrupted = false;
@@ -407,10 +467,12 @@ async function check(scene, o, chrome) {
     ]));
     browser = await connectBrowser((await devtoolsOf(profile)).browser);
     const began = Date.now();
-    await play({
+    const game = {
       kind: sceneKind(scene), site, key: readFileSync(join(data, 'gm-key'), 'utf8').trim(), browser, pages,
       say: (step) => console.log(`  ✓ ${step} (${((Date.now() - began) / 1000).toFixed(1)} s)`),
-    });
+    };
+    await play(game);
+    await change(game);
     if (existsSync(join(data, 'crash.log'))) throw new Error(`the server: ${readFileSync(join(data, 'crash.log'), 'utf8')}`);
   } catch (err) {
     // what a page says of itself comes first: a step that did not come is often its doing

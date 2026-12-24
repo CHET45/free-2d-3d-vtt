@@ -234,6 +234,15 @@ describe('char:patch', () => {
     assert.equal(code(charPatch(w, GM, { id: 'rin', set: { name: 'Другая' } }, opEnv())), 'ok');
   });
 
+  test('night sight is the owner’s to write; 0 takes it off the sheet', () => {
+    const w = table();
+    ok(charPatch(w, MIO, { id: 'rin', set: { nightSight: 60 } }, opEnv()));
+    assert.equal(w.char('rin')!.nightSight, 60);
+    ok(charPatch(w, MIO, { id: 'rin', set: { nightSight: 0 } }, opEnv()));
+    assert.equal('nightSight' in w.char('rin')!, false);
+    assert.equal(code(charPatch(table({ settings: { lockSheets: true } }), MIO, { id: 'rin', set: { nightSight: 60 } }, opEnv())), 'locked');
+  });
+
   test('another player: a PC is forbidden, an NPC does not exist for them', () => {
     const w = table();
     assert.equal(code(charPatch(w, KATYA, { id: 'rin', set: { vitals: { hp: 1 } } }, opEnv())), 'forbidden');

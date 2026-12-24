@@ -32,7 +32,7 @@
 // `sweepTrail` (a figurine moved from A to B in one move, or led round corners).
 
 import { createHash } from 'node:crypto';
-import { isDark, litBy, seesPoint } from '../shared/dark.ts';
+import { isDark, litBy, ownRange, seesPoint } from '../shared/dark.ts';
 import type { Lamp } from '../shared/dark.ts';
 import type { Character, Id, SceneObject, Token, Vec3 } from '../shared/model.ts';
 import type { FileProblem, FogEyes, FogGhost, FogStatus, Notice } from '../shared/protocol.ts';
@@ -500,7 +500,7 @@ export function openFog(o: {
     if (is !== (dark !== null)) statusChanged = true;
     dark = is ? { range: d!.range } : null;
     ({ lamps, bearers } = is ? gatherLamps(r, now, moved) : { lamps: [], bearers: new Map() });
-    const key = is ? JSON.stringify([dark!.range, lamps]) : '';
+    const key = is ? JSON.stringify([dark!.range, lamps, [...w.chars()].flatMap((c) => (c.nightSight ? [c.id, c.nightSight] : []))]) : '';
     if (sentLamps !== key && link !== null) {
       sentLamps = key;
       link.post({ t: 'lamps', list: lamps });
@@ -511,7 +511,7 @@ export function openFog(o: {
   }
 
   /** How far a figurine sees by itself now; undefined: as far as the walls let it. A torch in its hand is at its eyes. */
-  const rangeOf = (token: Id): number | undefined => (dark === null ? undefined : Math.max(dark.range, bearers.get(token)?.r ?? 0));
+  const rangeOf = (token: Id): number | undefined => (dark === null ? undefined : ownRange(dark.range, w.char(w.token(token)?.char ?? ''), bearers.get(token)?.r));
   const gaze = (eye: Vec3, range: number | undefined): Gaze => (range === undefined ? [eye[0], eye[1], eye[2]] : [eye[0], eye[1], eye[2], range]);
   const eyeOf = (g: Gaze): Vec3 => [g[0], g[1], g[2]];
 

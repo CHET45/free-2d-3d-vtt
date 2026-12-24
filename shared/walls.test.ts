@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { playersMap, readMap2d } from './map2d.ts';
 import type { MapWall } from './map2d.ts';
 import type { Vec2 } from './model.ts';
-import { beside, bitOf, blocking, clearWay, freeStep, holding, joined, knownPieces, markSeen, openLeaves, refitSeen, seenArea, seenBytes, seenGrid, seesBody, seesPast, uncovered } from './walls.ts';
+import { insidePolygon } from './mask.ts';
+import { beside, bitOf, blocking, clearWay, common, freeStep, holding, joined, knownPieces, litArea, markSeen, openLeaves, refitSeen, seenArea, seenBytes, seenGrid, seesBody, seesPast, softRuns, uncovered } from './walls.ts';
+import type { Area } from './walls.ts';
 
 /** A map of 20 × 10 m cut in two at x = 10, with a door from z = 4 to 6. */
 const HALVES: MapWall[] = [{ a: [10, 0], b: [10, 4] }, { a: [10, 4], b: [10, 6], door: 'mid' }, { a: [10, 6], b: [10, 10] }];
@@ -111,6 +113,75 @@ test('in the dark an eye sees a ring round itself, less what the walls take from
   assert.equal(seesPast([], [], [10, 10], 13.2, 10, 3), true, 'a side of the body is near enough');
   assert.equal(seesPast([], [], [10, 10], 13.5, 10, 3), false);
   assert.equal(seesPast([], [], [10, 10], 19, 10), true, 'by daylight any far');
+});
+
+/** Positive for an area that turns as the page expects: painted together, two of them never cancel out. */
+const turn = ({ pts }: Area): number => pts.reduce((n, [x, z], i) => {
+  const [x2, z2] = pts[(i + 1) % pts.length];
+  return n + (x * z2 - x2 * z) / 2;
+}, 0);
+/** A repeatable random number, 0..1. */
+const random = (from: number) => (): number => ((from = (Math.imul(from, 1664525) + 1013904223) >>> 0) / 4294967296);
+/** How far a point lies from the nearest edge of the areas. */
+const edgeGap = (areas: readonly Area[], x: number, z: number): number => Math.min(Infinity, ...areas.flatMap(({ pts }) => pts.map(([ax, az], i) => {
+  const [bx, bz] = pts[(i + 1) % pts.length];
+  const [dx, dz] = [bx - ax, bz - az];
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x - ax - t * dx, z - az - t * dz);
+})));
+
+test('what a lamp lights ends soft where its light ends, and hard at a wall', () => {
+  const free = litArea([], [10, 5], 20, 10, 3);
+  assert.ok(free.soft.every(Boolean));
+  assert.deepEqual(softRuns(free.soft), [0, free.pts.length]);
+  assert.deepEqual(seenArea(SHUT, [5, 5], 20, 10), litArea(SHUT, [5, 5], 20, 10).pts);
+  const cut = litArea(SHUT, [8, 5], 20, 10, 4);
+  cut.pts.forEach(([x, z], i) => {
+    const [x2, z2] = cut.pts[(i + 1) % cut.pts.length];
+    // along the wall, and nowhere else
+    assert.equal(cut.soft[i], !(x > 9.99 && x2 > 9.99), `${x} ${z} to ${x2} ${z2}`);
+  });
+  assert.deepEqual(softRuns([false, true, true, false, true]), [1, 2, 4, 1]);
+  assert.deepEqual(softRuns([true, false, true]), [2, 2], 'a run goes on over the end of the list');
+  assert.deepEqual(softRuns([false, false]), []);
+});
+
+test('of what a lamp lights an eye sees what lies in both areas', () => {
+  // the lamp is in the other room and shines out through the open door
+  const lamp = litArea(OPEN, [13, 5], 20, 10, 5);
+  const seen = common(litArea(OPEN, [5, 5], 20, 10), lamp);
+  assert.ok(seen.length > 0 && seen.every((a) => turn(a) > 0));
+  assert.ok(seen.some((a) => insidePolygon(a.pts, 13, 5)), 'the lamp itself');
+  assert.ok(seen.some((a) => insidePolygon(a.pts, 9, 5)), 'and the light on this side of the door');
+  assert.ok(!seen.some((a) => insidePolygon(a.pts, 13, 9)), 'but not the corner the wall hides');
+  assert.deepEqual(common(litArea(SHUT, [5, 5], 20, 10), litArea(SHUT, [13, 5], 20, 10, 5)), [], 'a closed door lets nothing out');
+  // an eye beside the lamp in an empty place sees all of its light
+  const whole = litArea([], [10, 5], 20, 10, 3);
+  const all = common(litArea([], [4, 5], 20, 10), whole);
+  assert.equal(all.length, 1);
+  assert.ok(Math.abs(turn(all[0]) - turn(whole)) < 0.02);
+  assert.ok(all[0].soft.filter(Boolean).length >= whole.pts.length - 2);
+});
+
+test('the common part of two areas is right wherever the walls, the eye and the lamp stand', () => {
+  const rnd = random(11);
+  for (let round = 0; round < 60; round++) {
+    // walls along a grid, so that many lie on one line and on the edges of both areas, and a few aslant
+    const walls: MapWall[] = Array.from({ length: 24 }, (_, i) => {
+      const [x, z] = [Math.floor(rnd() * 19) + 0.5, Math.floor(rnd() * 14) + 0.5];
+      return { a: [x, z], b: i % 6 === 0 ? [x + rnd() * 3 + 0.1, z + rnd() * 3 + 0.1] : i % 2 ? [x + 2, z] : [x, z + 2] };
+    });
+    const segs = blocking(walls, new Set());
+    const a = litArea(segs, [rnd() * 20, rnd() * 15], 20, 15);
+    const b = litArea(segs, [rnd() * 20, rnd() * 15], 20, 15, 3 + rnd() * 6);
+    const both = common(a, b);
+    for (const piece of both) assert.ok(turn(piece) > 0);
+    for (let i = 0; i < 300; i++) {
+      const [x, z] = [rnd() * 20, rnd() * 15];
+      if (edgeGap([a, b, ...both], x, z) < 0.01) continue;
+      assert.equal(both.some((p) => insidePolygon(p.pts, x, z)), insidePolygon(a.pts, x, z) && insidePolygon(b.pts, x, z), `round ${round}: ${x}, ${z}`);
+    }
+  }
 });
 
 test('six hundred walls are looked past in good time', () => {

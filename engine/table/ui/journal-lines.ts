@@ -57,9 +57,10 @@ export type LineView =
   | { id: string; kind: 'svc'; text: string }
   /**
    * A message, a roll or a cast: on the right when it is the viewer's own, else on the left with the name. `named`: a roll
-   * for a character, whose name stays on the GM's own line too (he has to see which NPC rolled).
+   * for a character, whose name stays on the GM's own line too (he has to see which NPC rolled). `reply`: a private line
+   * of somebody else, and who gets the answer: a player's name, '' for the GM.
    */
-  | { id: string; kind: 'msg'; mine: boolean; who: string; color: string; body: LineBody; named?: true };
+  | { id: string; kind: 'msg'; mine: boolean; who: string; color: string; body: LineBody; named?: true; reply?: string };
 
 const MINUS = '−';
 const hex = (c: string | null | undefined): string | null => (c && isHexColor(c) ? c : null);
@@ -139,6 +140,13 @@ function castLine(id: string, cast: JournalCast, c: LineCtx): LineView {
   };
 }
 
+/** For whom a message is, when not for everyone. */
+function sayNote(e: Extract<JournalEntry, { kind: 'say' }>, c: LineCtx): string | null {
+  if (e.to === 'all') return null;
+  if (e.names === undefined) return t('только ведущему');
+  return c.role === 'gm' ? t`лично: ${e.names.join(', ')}` : t('лично вам');
+}
+
 /** What the tab shows of one line of this viewer's journal. */
 export function lineView(e: JournalEntry, c: LineCtx): LineView {
   switch (e.kind) {
@@ -148,14 +156,17 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
       return { id: e.id, kind: 'svc', text: serviceText(e.text) };
     case 'cast':
       return castLine(e.id, e.cast, c);
-    case 'say':
+    case 'say': {
+      const mine = own(c, e.by, e.role);
       return {
         id: e.id,
         kind: 'msg',
-        mine: own(c, e.by, e.role),
+        mine,
         ...author(c, e.by, e.role),
-        body: { type: 'text', text: e.text, note: e.to === 'gm' ? t('только ведущему') : null },
+        body: { type: 'text', text: e.text, note: sayNote(e, c) },
+        ...(e.to === 'gm' && !mine && c.role !== 'spectator' ? { reply: e.by } : {}),
       };
+    }
     case 'picture':
       return {
         id: e.id,

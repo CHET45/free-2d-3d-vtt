@@ -248,6 +248,20 @@ body.placing #app canvas { cursor: crosshair !important; }
 .pt-act.pt-yes { color: var(--ok); }
 .pt-note { margin-top: 8px; font-size: 12px; color: var(--mut); }
 
+/* «Попросить бросок»: the form and a list per request (roll-asks.ts) */
+.pt-asks { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: 13px; }
+.pt-asks .mut { color: var(--mut); }
+.pt-ask-form { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.pt-ask-form .sh-seg { flex-wrap: wrap; }
+.pt-ask-off { opacity: .55; }
+.pt-ask-foot { align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.pt-ask { align-self: stretch; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
+.pt-ask-head { display: flex; align-items: center; gap: 8px; }
+.pt-ask-head > .sh-chip { margin-left: auto; }
+.pt-ask-row { display: flex; align-items: baseline; gap: 8px; margin-top: 3px; }
+.pt-ask-row > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pt-ask-row > b { min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+
 /* «ФИГУРКА» in «Инструменты»: the acts and states of the selected rig figurine (rig-tools.ts) */
 .gm-rig-acts, .gm-rig-states { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .gm-rig-line { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
@@ -278,6 +292,11 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-players-mode { margin: 0; }
 /* «Показать картинку»: the strip over the panel */
 .gm-show { display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 60px)); }
+.gm-end { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px; }
+.gm-end > h6, .gm-end > .sh-pop-hint { margin: 0; padding-inline: 0; max-width: none; }
+.gm-end .gm-check { align-items: flex-start; font-size: 13px; color: inherit; }
+.gm-end .gm-check small { display: block; color: var(--muted); }
+.gm-end .sh-btn { align-self: flex-end; }
 .gm-queue-list { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px; max-height: 46vh; overflow-y: auto; }
 .gm-queue-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
 .gm-queue-row.at { background: var(--bg3); }

@@ -24,6 +24,27 @@ const unbegun = new WeakMap<World, Unbegun>();
 /** A new session or a checkpoint restore discards the previous world's round-undo history. */
 export function clearConditionHistory(w:World):void { lapsed.delete(w); unbegun.delete(w); }
 
+/** «Закончить бой» with its box ticked: every condition with a term goes, off the sheets and off the template figurines, and is not remembered. */
+export function dropTermConditions(w: World): Touched {
+  const touched = untouched();
+  for (const c of [...w.chars()]) {
+    const list = c.conditions.filter((x) => x.rounds === null);
+    if (list.length === c.conditions.length) continue;
+    w.putChar({ ...c, conditions: list });
+    touched.chars.add(c.id);
+  }
+  for (const t of [...w.tokens()]) {
+    const list = (t.conditions ?? []).filter((x) => x.rounds === null);
+    if (list.length === (t.conditions ?? []).length) continue;
+    const next: Token = { ...t, conditions: list };
+    if (list.length === 0) delete next.conditions;
+    w.putToken(next);
+    touched.tokens.add(t.id);
+    touched.chars.add(t.char);
+  }
+  return touched;
+}
+
 /** `before` and `after` are the table around a change of its round; a condition whose rounds run out is taken off, a character's or a template figurine's. */
 export function tickCharConditions(w: World, before: TurnState | null, after: TurnState | null, _env: OpEnv): Touched {
   const touched = untouched();

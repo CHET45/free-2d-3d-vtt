@@ -285,6 +285,45 @@ describe('the journal per viewer over real sockets', () => {
     assert.equal(message.player, 'Мио');
   });
 
+  test('a line to one player goes to no other and does not come back to them after a reconnect', async () => {
+    const r = await room();
+    const gm = await join(r, 'gm');
+    const p1 = await join(r, 'Мио');
+    const p2 = await join(r, 'Катя');
+    const watcher = await join(r, 'watcher');
+    await ok(r, gm, 'say', { text: 'Темнеет', to: 'all' });
+    await ok(r, gm, 'say', { text: 'Письмо подделано', to: 'gm', names: ['Мио'] });
+    await ok(r, p1, 'say', { text: 'Молчу', to: 'gm' });
+    await Promise.all([gm.sync(), p1.sync(), p2.sync(), watcher.sync()]);
+    const mine = ['say all ГМ: Темнеет', 'say gm ГМ: Письмо подделано', 'say gm Мио: Молчу'];
+    assert.deepEqual([live(gm), live(p1), live(p2), live(watcher)], [mine, mine, [mine[0]], [mine[0]]]);
+
+    // only the GM names the readers, and a line for everyone has none
+    const refused = await p2.request('say', { text: 'x', to: 'gm', names: ['Мио'] });
+    assert.equal(refused.ok === false && refused.code, 'forbidden');
+    const odd = await gm.request('say', { text: 'x', to: 'all', names: ['Мио'] });
+    assert.equal(odd.ok === false && odd.code, 'bad-input');
+
+    for (const c of [p1, p2, watcher]) c.close();
+    const [p1b, p2b, watcherB, gm2] = [await join(r, 'Мио'), await join(r, 'Катя'), await join(r, 'watcher'), await join(r, 'gm')];
+    assert.deepEqual([p1b, p2b, watcherB, gm2].map((c) => history(c.snapshot.journal)), [mine, [mine[0]], [mine[0]], mine]);
+    // not in the journal, nor anywhere else of what they were ever sent
+    for (const c of [p2, watcher, p2b, watcherB]) assert.ok(!/Письмо|Молчу/.test(JSON.stringify([c.events, c.snapshot])));
+
+    // another name with one's things: the line comes along; the old name, taken by another, finds nothing
+    await ok(r, p1b, 'rename', { to: 'Мая', carry: true });
+    await Promise.all([p1b.sync(), gm.sync()]);
+    assert.deepEqual(history(lastHistory(p1b)), [mine[0], mine[1], 'say gm Мая: Молчу']);
+    assert.deepEqual(history(lastHistory(gm)), [mine[0], mine[1], 'say gm Мая: Молчу']);
+    await ok(r, gm, 'say', { text: 'Кате одной', to: 'gm', names: ['Катя'] });
+
+    for (const c of r.clients) c.close();
+    await r.t.close();
+    const dir = path.join(r.dir, 'chronicle');
+    const said = fs.readdirSync(dir).flatMap((f) => readChronicleFile(path.join(dir, f)).lines).filter((l) => l.kind === 'message');
+    assert.deepEqual(said.map((l) => l.kind === 'message' && l.names), [undefined, ['Мио'], undefined, ['Катя']]);
+  });
+
   test('without a chronicle the journal still gets its rounds; a fault reading the event is told as the journal\'s', async () => {
     const root = scratch('journal-nochronicle');
     const dir = path.join(root, 'campaign');

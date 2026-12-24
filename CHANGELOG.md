@@ -8,6 +8,14 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **The game master asks for a roll**: “Party” → “Ask for a roll” picks players and a skill, a save, a check or a formula. Each gets
+  a button that rolls with their own numbers, and the answers gather in one list. A hidden request stays unknown to the others.
+- **Private messages.** In the log the game master chooses one player or several and writes to them alone; the message comes up
+  over the bottom panel, and the log's button wears the number of messages not read yet, on a phone too. “Reply” answers in private.
+- **From scene to scene in one piece.** While the game master opens another scene, every page shows a calm curtain instead of a
+  lost connection and goes there by itself; if the new scene does not start, the curtain goes and everybody is where they were.
+  With “With the party” ticked, the players' figures come out at the entrance of the new scene without a press. A game master
+  on a flat map no longer stays behind when the table goes to a 3D scene.
 - **Large map pictures** open on phones: for one over 4096 pixels on its long side the game master's browser makes a smaller copy,
   which the players' pages and the 3D view show; the picture itself is kept as it was made (up to 40 MB), where before it was
   scaled down. The picture of a floor is let go of a little after the character has left it.
@@ -40,7 +48,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   game master puts such things on the map from the 3D page as well (“Objects” → “Picture”).
 - **Torches, lanterns and campfires** in the library of things light the 3D scene around them; one in a figure's hand goes
   with it. The card of the thing puts it out and lights it again, and any thing or zone can be given a light (“⋯” → “Add a
-  behaviour” → “Light”). In a dark 3D scene characters see by it (below); on a flat map it is a look only.
+  behaviour” → “Light”). In the dark characters see by it, in a 3D scene and on a flat map (below).
 - Several figures at once in 3D as well: `Shift` and a click or a frame, drag one and the others go along, each onto the
   floor under it; the right click hides, hurts, heals or takes off them all.
 - **The pencil in 3D** (`P`): lines lie on the floor, go up the stairs and hide with a hidden level. On a flat map they are
@@ -55,6 +63,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   by default). In the dark a character sees as far as you set, and beyond that only what is lit: by a torch, a lantern or a
   campfire, also in somebody's hand, or by the lamps of the scene itself. An enemy with a torch is seen from afar, one in the
   dark is not. Light passes through neither walls nor closed doors.
+- **Light on dark flat maps.** The same rule holds there: beyond their own distance characters see what a torch, a lantern or a
+  campfire lights, also in somebody's hand and in the 3D view of the map, and the light ends soft. “Set up the map” →
+  “Darkness” now asks never, at night or always, and puts lamps and hearths drawn in the picture on the map. A character
+  with darkvision written on the sheet sees that far, on flat maps and in 3D scenes. Dark maps
+  you have stay as they were, but for what burns on them.
 - For the authors of 3D scenes: `b.lamp(x, y, z, r)` says where the scene burns, for that darkness; the tavern of the examples
   has its fireplace and candles. The sight geometry of such a scene is sent anew once, and what was explored is carried over.
 - A player who leads a figure through a wall of a 3D scene under the fog of war is no longer unnoticed: the game master gets a
@@ -73,6 +86,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A fight in fewer clicks** for the game master: `T` is the next turn and `Shift + T` the next round, “Condition…” in the
   menu of a figure or of several puts a condition on for as many rounds as you press, and a press on the hit points in
   “Party” takes 17 of damage as one number. All the keys are in “⋯” → “Controls” → “The game master’s keys”.
+- **The end of a fight.** “End the fight” brings the round counter back to the first and clears the order of turns; it asks
+  first and offers to take off the conditions, effects and zones that still have a term. In an order of turns a player reads
+  “You are next” and passes their own turn with “End my turn”; two presses at once pass it once. “‹” after a round begun in the
+  middle of the order returns to the one whose turn it was, where before it went to the last in the list.
 - The sheet's “+ condition” asks for the rounds beside the list, for the known conditions too.
 - A flat map stays where it is when the sheet or the console opens; before, it moved aside and shrank. “Whole map” or `Home`
   fits it beside the open panel. It no longer blinks while the window is being resized.

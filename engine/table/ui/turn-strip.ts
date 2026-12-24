@@ -1,6 +1,7 @@
 // The order of turns under the round bar, on both pages, while the GM keeps one (shared/turn.ts `queue`): the portraits of
 // the figurines this viewer gets, the highest initiative first, the one whose turn it is marked. A click shows its
-// figurine. One the player met and sees no more stands there grey, as he saw it last; nothing says where it is. A player whose figurine has no number yet has «Бросить инициативу» beside them. It stops nobody: whose turn it
+// figurine. One the player met and sees no more stands there grey, as he saw it last; nothing says where it is. A player whose figurine has no number yet has «Бросить инициативу» beside them; the one whose turn it is, «Закончил ход», and the one
+// after him reads that he is next. It stops nobody: whose turn it
 // is changes nothing a page lets one do.
 
 import { html, nothing } from 'lit-html';
@@ -12,7 +13,9 @@ import type { KnownFigure } from '../../../shared/view.ts';
 import { isMine } from '../state/can.ts';
 import { magicWords } from '../state/magic.ts';
 import { sheetRoll } from '../state/rolls.ts';
+import { turnCall } from '../state/turn.ts';
 import type { Table } from '../table.ts';
+import { errorText } from './errors.ts';
 import { avatar } from './parts.ts';
 import type { Tpl } from './view.ts';
 
@@ -39,8 +42,44 @@ function outOfSight(table: Table, f: KnownFigure, now: boolean): Tpl {
     title=${said} aria-label=${said} @click=${() => table.toast(said)}>${avatar(f, 34, table.assetUrl)}</button>`;
 }
 
+/** This player's word in the order: «Ваш ход» with the button that passes it on, or «Вы следующий». */
+export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
+  const { store } = table;
+  /**
+   * The turn he has ended, by its round and figurine. Its button goes at the press and stays gone while his page shows that
+   * turn: one he does not see may go after him, and a button that came back would say so.
+   */
+  let ended: string | null = null;
+  const done = (round: number, at: Id): void => {
+    const key = `${round}/${at}`;
+    if (ended === key) return;
+    ended = key;
+    refresh();
+    void store.turnSet({ kind: 'done', round, at }).then((r) => {
+      if (r.ok) return;
+      if (ended === key) ended = null;
+      table.toast(t`Не получилось: ${errorText(r)}`);
+      refresh();
+    });
+  };
+  return () => {
+    const turn = store.turn();
+    const call = turnCall(turn?.queue, (id) => {
+      const c = store.charOf(id);
+      return c !== undefined && isMine(store.me(), c);
+    });
+    const { now, next } = call;
+    if (!turn || ended !== `${turn.round}/${now}`) ended = null;
+    if (turn && now !== null && ended === null) {
+      return html`<div class="turn-word now" title=${t`Ваш ход: ${store.nameOf(now)}`}><b>${t('Ваш ход')}</b>
+        <button type="button" class="sh-btn pri turn-done" title=${t('Передать ход следующему')} ?disabled=${store.phase() !== 'ready'} @click=${() => done(turn.round, now)}>${t('Закончил ход')}</button></div>`;
+    }
+    return next === null ? nothing : html`<div class="turn-word" title=${store.nameOf(next)}>${t('Вы следующий')}</div>`;
+  };
+}
+
 /** The strip; nothing without an order of turns, or when nobody in it is known to this viewer. */
-export function turnStrip(table: Table): Tpl {
+export function turnStrip(table: Table, word: () => Tpl): Tpl {
   const { store } = table;
   const queue = store.turn()?.queue;
   if (!queue || queue.list.length === 0) return nothing;
@@ -60,5 +99,6 @@ export function turnStrip(table: Table): Tpl {
         }}>${avatar(c, 34, table.assetUrl)}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;
     })}</div>
     ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller)}>${t('Бросить инициативу')}</button>`}
+    ${word()}
   </div>`;
 }

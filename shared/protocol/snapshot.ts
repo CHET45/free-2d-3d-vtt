@@ -11,7 +11,9 @@ import type { JournalEntry } from './journal.ts';
 import type { Knock, PlayersLink, RosterEntry, Waiting } from './players.ts';
 import type { PlaySessionStatus } from './record.ts';
 import type { PropPayload, RevealPayload } from './relay.ts';
+import type { AskedRoll, RollAsk } from './rolls.ts';
 import type { TableSound } from './sound.ts';
+import type { Traveller } from './tokens.ts';
 import type { WallsView } from './walls.ts';
 
 export interface Snapshot {
@@ -47,8 +49,14 @@ export interface Snapshot {
   table: TableView;
   /** Still running, in this viewer's version. */
   casts: CastEvent[];
+  /** GM only: figurines that came with the table from the scene before and wait for a spot of this one (`party:land`). */
+  party?: Traveller[];
   /** What plays at the table; absent: from a server or a replay that has none. */
   sound?: TableSound;
+  /** The rolls the GM asks of this player that wait for an answer; absent: none. */
+  asked?: AskedRoll[];
+  /** GM only: his open requests for a roll with their answers; absent: none. */
+  asks?: RollAsk[];
   /** GM only, else []. */
   problems: FileProblem[];
   /** Version of the block catalogue the server validates with; 0 before abilities can be cast. */
@@ -90,4 +98,9 @@ export interface SnapshotEvents {
   delta(d: Delta): void;
   /** The map of the 2D scene on the table was saved: a page asks now which map is served, not at its next check. */
   scene(): void;
+  /**
+   * The table goes to another scene: this server closes now, and the next one answers at the same address. The new scene
+   * may still fail to start, and then the old one comes back. `title`: its name, for the GM's pages alone.
+   */
+  'scene:leave'(title?: string): void;
 }

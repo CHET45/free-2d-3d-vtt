@@ -39,6 +39,7 @@ import { attachTokens2d } from '../tokens/layer.ts';
 import { attachThings2d } from '../things.ts';
 import { attachZones2d } from '../zones.ts';
 import { mountGmCamera2d } from './camera.ts';
+import { mountDaytime2d } from './daytime.ts';
 import { mountFogTool2d } from './fog.ts';
 import { mountGroup2d } from './group.ts';
 import { createMapEditor } from './map-editor.ts';
@@ -83,6 +84,8 @@ function attach(ctx: App2d, scene: ScenePage): void {
   const abilities = attachAbilities2d(table, tokens, things);
   mountAbilitiesTab(shell, table, { lab: createLab2d(table, abilities.fx, tokens), aiming: abilities.aiming, casting: abilities.casting });
   const link = mountGmLink(table, socket, hosts, toast);
+  // «Время суток», of a map that is dark at night
+  if (scene.map.dark === 'night') mountDaytime2d(table, sceneTab);
   // «Камеры и метки» in «Сцена» and the tool «Метка», right after the ruler (mockup #tools)
   mountGmCamera2d(table, socket, link, sceneTab);
   // «Объекты»: the library and its quick forms, placed on the map from above

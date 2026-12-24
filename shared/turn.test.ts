@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { LIMITS } from './limits.ts';
 import { roundsLabel, roundsLeft, roundsSpan, startRound } from './lasting.ts';
 import type { TurnState } from './model.ts';
-import { backRound, FIRST_ROUND, joinQueue, leaveQueue, nextRound, passTurn, queueOn, readRound, roundOf, roundsPassed, setInitiative, turnAt } from './turn.ts';
+import { backRound, endFight, FIRST_ROUND, joinQueue, leaveQueue, nextRound, passTurn, queueOn, readRound, roundOf, roundsPassed, setInitiative, turnAt } from './turn.ts';
 
 test('a table without a counter is in the first round; next moves it on, back takes it back, never below the first', () => {
   assert.equal(roundOf(null), FIRST_ROUND);
@@ -104,4 +104,35 @@ test('a stored order reads in its order; what does not read in it is left out', 
     round: 2, queue: { at: null, list: [{ token: 'mira', init: LIMITS.initiative[1] }, { token: 'goblin1', init: 4 }, { token: 'goblin2', init: null }] },
   });
   assert.deepEqual(readRound({ round: 2, queue: 5 }), { round: 2 });
+});
+
+test('«Назад» after a round cut short returns to the turn it was cut at, round by round, over a restart too', () => {
+  const list = ['a', 'b', 'c'].map((token) => ({ token, init: null }));
+  const at = (t: TurnState | null) => `${t?.round}${t?.queue?.at}`;
+  let t: TurnState | null = nextRound({ round: 1, queue: { at: 'b', list } });
+  assert.equal(at(t), '2a');
+  assert.equal(at(backRound(t)), '1b', 'not the last of the list');
+  assert.equal(backRound(t)?.queue?.cuts, undefined, 'and no trace of the cut is left');
+  t = nextRound(t); // cut at the very first turn
+  assert.equal(at(t), '3a');
+  t = readRound(JSON.parse(JSON.stringify(t)));
+  const back: string[] = [];
+  for (let s = backRound(t); s !== null && s.queue?.at !== null; s = backRound(s)) back.push(at(s));
+  assert.deepEqual(back, ['2a', '1b', '1a']);
+  // a round that ran to its end is not cut; one whose figurine left goes back to the last
+  assert.equal(passTurn({ round: 1, queue: { at: 'c', list } }).queue?.cuts, undefined);
+  assert.equal(at(backRound(leaveQueue(nextRound({ round: 1, queue: { at: 'b', list } }), 'b'))), '1c');
+});
+
+test('the end of a fight: round 1, no order; «Назад» finds nothing; the next round begins anew', () => {
+  const over = endFight({ round: 14, queue: { at: 'a', list: [{ token: 'a', init: 3 }] } });
+  assert.deepEqual(over, { round: 1, over: true });
+  assert.deepEqual(endFight({ round: 3 }), { round: 1, over: true }, 'the counter alone');
+  assert.deepEqual(endFight({ round: 1, queue: { at: null, list: [] } }), { round: 1, over: true });
+  assert.equal(endFight(over), over);
+  assert.equal(endFight(null), null);
+  assert.equal(backRound(over), null);
+  assert.deepEqual(nextRound(over), { round: 2 });
+  assert.deepEqual(queueOn(over, true, []), { round: 1, queue: { at: null, list: [] } });
+  assert.deepEqual(readRound(over), over);
 });

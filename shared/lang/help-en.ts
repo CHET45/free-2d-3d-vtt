@@ -32,6 +32,12 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
     affects: 'Shows how far the figure can move in a turn.',
     change: 'Type a number of feet. 30 feet is about 9 metres.',
   },
+  'sheet.nightSight': {
+    title: 'Darkvision',
+    what: 'How many feet the character sees in the dark by themselves. 0: as far as everybody.',
+    affects: 'On a dark map and in a dark scene the character sees farther than the others.',
+    change: 'Type a number of feet. Elves and dwarves usually have 60.',
+  },
   'sheet.hp': {
     title: 'Hit points',
     what: 'How much damage the character can still take. “Maximum” is the total at full health, “Temporary” hit points are extra ones, spent first.',

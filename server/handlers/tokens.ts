@@ -15,7 +15,7 @@ import type { Family, TableDeps } from './context.ts';
 
 export function tokenHandlers({
   clock, w, opEnv, fan, fog, fogHides, crossings, walls, entry, putBack, deliver, finish, record, safely, dragFrom,
-  went, endDrag, moveLine, followWalls, followFog, pushEyes,
+  went, endDrag, moveLine, followWalls, followFog, pushEyes, party,
 }: TableDeps): Family<TokenRequests> {
   /** Whether a wall of the map stops the actor's figurine on a way. */
   const stopped = (a: Actor, ...way: Vec3[]): boolean => walls.holds(a) && walls.stops(way);
@@ -105,6 +105,7 @@ export function tokenHandlers({
       for (const t of off) if (w.token(t.id) === undefined) crossings.left(t, dragFrom.get(t.id)?.from ?? point(t.p));
       return finish(r, after);
     },
+    'party:land': (_s, req, after) => finish(party.land(req.to), after),
     'stairs:go': async (s, req) => {
       const a = s.data.actor;
       const t = w.token(req.token);

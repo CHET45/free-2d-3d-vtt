@@ -409,3 +409,119 @@ test('a watcher who becomes a player by his name sees the lines of that name as 
   assert.equal(lines(b)[0].className, 'msg me');
   assert.ok(page(b).querySelector('.say'));
 });
+
+// ── private messages and the mark ──
+
+const pops = (b) => b.hud.querySelectorAll('.say-pop');
+const button = (b) => b.hud.querySelectorAll('.sh-buttons button').find((x) => x.getAttribute('aria-label').startsWith('Журнал (L)'));
+const mark = (b) => text(button(b).querySelector('.sh-badge') ?? document.createElement('i'));
+const tabMark = (b) => b.hud.querySelectorAll('.sh-tab').find((x) => text(x).startsWith('Журнал')).querySelector('.sh-badge');
+const secret = (id, words, over = {}) => say(id, '', words, { to: 'gm', names: ['Аня'], ...over });
+
+test('unread clears on opening and survives a reload', () => {
+  const first = tableBench();
+  first.connect({ ...snapshot({}), journal: [] });
+  const line = secret('j-1', 'Письмо подделано');
+  first.socket.fire('journal', line);
+  first.socket.fire('journal', say('j-2', 'Аня', 'моё'));
+  dom.flush();
+  assert.equal(mark(first), '1', 'one\'s own line counts nothing');
+  assert.equal(button(first).getAttribute('aria-label'), 'Журнал (L), новых сообщений: 1');
+  assert.equal(text(tabMark(first)), '1');
+
+  const reload = () => {
+    first.hud.remove();
+    const b = tableBench();
+    b.connect({ ...snapshot({}), journal: [line] });
+    dom.flush();
+    return b;
+  };
+  const again = reload();
+  assert.equal(mark(again), '1', 'still there after a reload');
+  assert.equal(pops(again).length, 0, 'a line of the history pops up nowhere');
+  again.app.key('KeyL');
+  dom.flush();
+  assert.equal(mark(again), '');
+  assert.equal(tabMark(again).hidden, true);
+  assert.equal(mark(reload()), '', 'read stays read');
+});
+
+test('a private line pops up as plain text over the panel; a press opens the journal; a line for all only counts', () => {
+  const b = tableBench();
+  b.connect({ ...snapshot({}), journal: [] });
+  b.socket.fire('journal', say('j-1', 'Боря', 'всем'));
+  dom.flush();
+  assert.equal(pops(b).length, 0);
+  assert.equal(mark(b), '1');
+  b.socket.fire('journal', secret('j-2', '<img src=x onerror=alert(1)>'));
+  dom.flush();
+  const [pop] = pops(b);
+  assert.equal(pop.querySelector('img'), null);
+  assert.ok(text(pop).includes('<img src=x onerror=alert(1)>'));
+  assert.ok(text(pop).includes('Ведущий') && text(pop).includes('лично вам'));
+  assert.ok(b.app.ctx.ui.shell.hud.above.contains(pop), 'in the region over the panel, not on it');
+  for (const n of [3, 4, 5]) b.socket.fire('journal', secret(`j-${n}`, `ещё ${n}`));
+  assert.equal(pops(b).length, 2, 'no pile of them');
+  assert.deepEqual(b.app.flights, [], 'the camera stays');
+  click(pops(b)[0]);
+  dom.flush();
+  assert.equal(b.app.ctx.ui.shell.dock.visible('journal'), true);
+  assert.equal(pops(b).length, 0);
+  assert.equal(mark(b), '');
+  b.socket.fire('journal', secret('j-6', 'при открытом'));
+  dom.flush();
+  assert.equal(pops(b).length, 0);
+  assert.equal(mark(b), '');
+});
+
+test('open but scrolled up, the journal still tells of a private line, till the reader comes down to it', () => {
+  const b = playing([say('j-1', 'Боря', 'а')]);
+  const box = page(b).querySelector('.msgs');
+  Object.assign(box, { scrollHeight: 1000, clientHeight: 300 });
+  scrollTo(box, 100);
+  b.socket.fire('journal', secret('j-2', 'тихо'));
+  dom.flush();
+  assert.equal(pops(b).length, 1);
+  assert.equal(mark(b), '1');
+  scrollTo(box, 700);
+  dom.flush();
+  assert.equal(mark(b), '');
+});
+
+test('the GM writes to chosen players; the field says to whom; one who is away is told of', async () => {
+  const b = gmPage();
+  b.socket.fire('roster', [{ name: 'Аня', screens: 1 }, { name: 'Боря', screens: 1 }]);
+  dom.flush();
+  assert.deepEqual(seg(b).map((x) => text(x)), ['Всем', 'Аня', 'Боря']);
+  click(seg(b)[1]);
+  dom.flush();
+  assert.equal(input(b).getAttribute('placeholder'), 'Лично: Аня. Enter — отправить');
+  b.socket.answer('say', () => ({ ok: true, id: 'j-1' }));
+  type(input(b), 'тихо');
+  press(input(b), 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('say'), [{ text: 'тихо', to: 'gm', names: ['Аня'] }]);
+  assert.deepEqual(b.toasts, []);
+  b.socket.fire('roster', [{ name: 'Боря', screens: 1 }]);
+  type(input(b), 'ау');
+  press(input(b), 'Enter');
+  await settle();
+  assert.deepEqual(b.toasts, ['Сейчас не на связи: Аня. Сообщение ждёт в журнале']);
+  click(seg(b)[0]);
+  dom.flush();
+  type(input(b), 'всем');
+  press(input(b), 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('say').at(-1), { text: 'всем', to: 'all' });
+});
+
+test('«Ответить» turns the message line to the one who wrote: a player to the GM, the GM to the player', () => {
+  const b = playing([secret('j-1', 'тихо')]);
+  click(byText(page(b), 'button', 'Ответить'));
+  dom.flush();
+  assert.equal(seg(b)[1].getAttribute('aria-pressed'), 'true');
+  const g = gmPage([say('j-1', 'Боря', 'можно?', { to: 'gm' })]);
+  click(byText(page(g), 'button', 'Ответить'));
+  dom.flush();
+  assert.deepEqual(seg(g).filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => text(x)), ['Боря']);
+});

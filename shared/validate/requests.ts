@@ -7,9 +7,9 @@ import { assetKind, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { AssetId, Id } from '../model.ts';
-import type { CharPatch, CharSet, PlayersOp, Requests, RollFrom } from '../protocol.ts';
+import type { AskWhat, CharPatch, CharSet, PlayersOp, Requests, RollFrom } from '../protocol.ts';
 import {
-  angle, decimal, entityId, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
+  angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
 } from './common.ts';
 import type { Read, Shape } from './common.ts';
@@ -20,6 +20,7 @@ import { blockOp, CHOICE_POINTS, remarkOp, saveOp } from './ability.ts';
 import { darkness, POLICY_PATCH, STAT_LABELS, WEALTH_TEXTS } from './settings.ts';
 import { isPlayerKey } from './players.ts';
 import { maskOp } from './mask.ts';
+import { isAskRow } from '../sheet.ts';
 import { SKETCH } from '../sketch.ts';
 import { SKETCH_LINE } from './sketch.ts';
 
@@ -65,6 +66,14 @@ const ROLL_FROM: Shape<RollFrom> = {
   ref: { read: text(LIMITS.rollRef) },
 };
 
+const askWhat = tagged<AskWhat>('kind', {
+  row: {
+    kind: { read: exactly('row') },
+    row: { read: ((v, path, out) => (typeof v === 'string' && isAskRow(v) ? v : refuse(out, path, 'format', 'бросок листа: stat.N, save.N, skill.<навык> или init'))) as Read<string> },
+  },
+  formula: { kind: { read: exactly('formula') }, formula: { read: rollFormula } },
+});
+
 const soundChannel = oneOf('music', 'ambient');
 const soundAsset: Read<AssetId> = (v, path, out) => (isAssetId(v) && assetKind(v) === 'sound' ? v : refuse(out, path, 'format', 'ожидался звук кампании'));
 
@@ -74,6 +83,8 @@ function request<T>(shape: Shape<T>): (raw: unknown) => Result<T> {
     return finish(readObject(raw, '', out, shape, 'request'), out);
   };
 }
+
+const SAY_NAMES = listOf(playerName, { min: 1, max: LIMITS.sockets });
 
 export function createReaders(hooks: SchemaHooks): Readers {
   const patch = charPatchShape(hooks);
@@ -127,6 +138,9 @@ export function createReaders(hooks: SchemaHooks): Readers {
       dropEffect: { read: entityId, optional: true },
     }),
     'token:remove': request<Req<'token:remove'>>({ ids: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds, unique: true }) } }),
+    'party:land': request<Req<'party:land'>>({
+      to: { read: listOf((v, path, out) => readObject(v, path, out, { char: { read: entityId }, p: { read: vec3 } }, 'request'), { max: LIMITS.tokens }) },
+    }),
     'ability:new': request<Req<'ability:new'>>({ name: { read: text(LIMITS.abilityName, { min: 1 }) }, from: { read: nullable(entityId) } }),
     'ability:save': request<Req<'ability:save'>>({
       id: { read: entityId },
@@ -194,8 +208,16 @@ export function createReaders(hooks: SchemaHooks): Readers {
       vis: { read: oneOf('all', 'gm', 'me') },
       from: { read: (v, path, out) => readObject(v, path, out, ROLL_FROM, 'request'), optional: true },
       char: { read: entityId, optional: true },
+      ask: { read: entityId, optional: true },
     }),
     'roll:landed': request(ID_ONLY),
+    'roll:ask': request<Req<'roll:ask'>>({
+      to: { read: listOf(playerName, { min: 1, max: LIMITS.sockets }) },
+      what: { read: askWhat },
+      note: { read: text(LIMITS.rollAskNote) },
+      vis: { read: oneOf('all', 'gm') },
+    }),
+    'roll:unask': request(ID_ONLY),
     'chronicle:places': request<Req<'chronicle:places'>>({
       places: {
         read: listOf(
@@ -209,7 +231,8 @@ export function createReaders(hooks: SchemaHooks): Readers {
       },
     }),
     // one line: spaces and line breaks fold into single spaces
-    'say': request<Req<'say'>>({ text: { read: text(LIMITS.sayText, { min: 1 }) }, to: { read: oneOf('all', 'gm') } }),
+    'say': request<Req<'say'>>({ text: { read: text(LIMITS.sayText, { min: 1 }) }, to: { read: oneOf('all', 'gm') },
+      names: { read: (v, path, out, got) => (got.to === 'all' ? refuse(out, path, 'invariant', 'личное сообщение идёт с to: gm') : SAY_NAMES(v, path, out, got)), optional: true } }),
     'picture:show': request<Req<'picture:show'>>({
       asset: { read: (v, path, out) => (isAssetId(v) && assetKind(v) === 'image' ? v : refuse(out, path, 'format', 'ожидалась картинка кампании')) },
       title: { read: text(LIMITS.pictureTitle) },

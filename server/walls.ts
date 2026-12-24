@@ -7,20 +7,27 @@
 //
 // A map may have floors above it (shared/map2d.ts), each with walls of its own; what stands on which its height says. An
 // eye sees its own floor alone, and a player hears of a floor once a character of his has been there or the GM showed it.
+//
+// In the dark (`Map2d.sight`, at night alone when `dark` says so) an eye has a range, its own by the sheet when that is
+// farther, and past it sees what is lit: the rule of shared/dark.ts, as in the 3D scenes (server/fog.ts). `placeLamps`
+// gathers what burns before anybody looks: the lamps of the map and the things with the behaviour «Свет»; one in a hand
+// burns where its bearer's eye is, so it stays with the eye while a hand drags the figurine.
 
 import path from 'node:path';
 import type { Result } from '../shared/issue.ts';
+import { isDark, ownRange, within } from '../shared/dark.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { freeSpot } from '../shared/map-cells.ts';
 import { FLOOR_GAP, FLOOR_SLACK, floorAt, playersPlaces, smallOf, STAIRS_REACH } from '../shared/map2d.ts';
-import type { FloorsView, FloorView, MapWall, StairEnd } from '../shared/map2d.ts';
+import type { FloorsView, FloorView, MapLamp, MapWall, StairEnd } from '../shared/map2d.ts';
 import { nameKey } from '../shared/ids.ts';
-import type { Character, Id, Token, Vec2, Vec3 } from '../shared/model.ts';
+import type { Character, Id, SceneObject, SceneTime, Token, Vec2, Vec3 } from '../shared/model.ts';
+import { basesOf, objectPoseAt, readerOf } from '../shared/objects/carry.ts';
 import type { DoorView, FileProblem, KnownWalls, Notice, WallsView } from '../shared/protocol.ts';
 import { owns, tokenHidden } from '../shared/view.ts';
 import type { Actor, KnownFigure, TokenWorld } from '../shared/view.ts';
-import { beside, bitOf, blocking, clearWay, facing, freeStep, gapTo, holding, joined, knownPieces, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesPast } from '../shared/walls.ts';
-import type { Piece, SeenGrid, Seg } from '../shared/walls.ts';
+import { beside, bitOf, blocking, clearWay, common, facing, freeStep, gapTo, holding, joined, knownPieces, litArea, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesPast, softRuns } from '../shared/walls.ts';
+import type { Area, Piece, SeenGrid, Seg } from '../shared/walls.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
@@ -31,6 +38,9 @@ const LOOKS = 10;
 
 /** On a dark map, where a look shows little, a long move has more of them. */
 const DARK_LOOKS = 40;
+
+/** A flat map has no pieces a scene built. */
+const NO_BASES = basesOf({ origin: [0, 0, 0], frames: new Map() });
 
 /** How far off a wall a figurine comes out by the stairs, in cells. */
 const WALL_ROOM = 0.25;
@@ -66,8 +76,12 @@ export interface WallMap {
   /** As in map.json: the walls let the players' figurines through; where the players' new figurines come onto the map. */
   pass?: boolean;
   entry?: Vec2;
-  /** How far an eye sees, metres; absent: any far. */
+  /** How far an eye sees by itself where it is dark, metres; absent: any far. */
   sight?: number;
+  /** Dark at night alone; absent: with `sight` always. */
+  dark?: 'night';
+  /** What burns on the map for good, of every floor. */
+  lamps?: ReadonlyArray<MapLamp & { floor: string | null }>;
   /** The side of a cell, metres: how far apart figurines that come together stand. */
   step?: number;
   /** Where the cells start, metres. */
@@ -116,6 +130,8 @@ export interface Walls {
   fitting(): void;
   /** Whether something may be out of sight: behind walls, in the dark, on another floor. */
   active(): boolean;
+  /** Whether there is a memory of the map to keep: also by day on a map that is dark at night. */
+  keeps(): boolean;
   /** Whether a player's figurine is stopped on its way through these points; it goes to no other floor by itself. */
   stops(way: readonly Vec3[]): boolean;
   /** Whether there is anything that holds the actor's figurines. */
@@ -125,13 +141,19 @@ export interface Walls {
    * 'any': wherever the page asks; null: nowhere, the GM puts it. `taken`: where figurines stand.
    */
   entrance(a: Actor, taken: readonly Vec3[]): Vec3 | 'any' | null;
+  /**
+   * Where a figurine of the player `a` that covers `cells` cells a side stands when the GM brings the party: as `entrance`
+   * has it, on a free cell of the same room; the middle of a map without walls and entry. null: nowhere.
+   */
+  arrival(a: Actor, cells: number, taken: ReadonlyArray<{ p: Vec3; cells: number }>): Vec3 | null;
   /** Every eye where its figurine stands now, but those of the figurines in a hand; true when somebody sees otherwise. */
   follow(inHand: ReadonlySet<Id>, went?: ReadonlyMap<Id, readonly Vec3[]>): boolean;
   /**
    * Whether no eye of the viewer sees a figurine or a thing at `p`; false for the GM. On a map with neither walls nor
-   * dark everything is seen but what stands on a floor the viewer has not heard of.
+   * dark everything is seen but what stands on a floor the viewer has not heard of. `key`: who or what stands there
+   * (`t:<id>`, `o:<id>`); one that burns, or holds what burns, is lit wherever it is.
    */
-  unseen(a: Actor, p: Vec3): boolean;
+  unseen(a: Actor, p: Vec3, key?: string): boolean;
   /**
    * After every change was sent: each character remembers how the figurines it sees look now, and forgets those off the
    * table. `only`: one figurine moved in a hand.
@@ -188,8 +210,25 @@ export interface Walls {
   flushSync(): void;
 }
 
-/** `on`: the floor it stands on; `front`: the walls it has before it. */
-interface Eye { char: Id; owner: string; on: Storey; at: Vec2; ver: number; area: Vec2[]; front: Seg[]; asked: Map<string, boolean> }
+/** Something that burns, on its floor. */
+interface Burning {
+  on: Storey;
+  at: Vec2;
+  r: number;
+  /** The walls before it. */
+  front: Seg[];
+  /** What it lights. */
+  area: Area;
+}
+
+/**
+ * `on`: the floor it stands on; `front`: the walls it has before it; `range`: how far it sees by itself, metres. In the
+ * dark: `far`, all that no wall hides from it, once a lamp asks; `lit`, what it sees of the light of each lamp.
+ */
+interface Eye {
+  char: Id; owner: string; on: Storey; at: Vec2; ver: number; area: Area; front: Seg[]; asked: Map<string, boolean>;
+  range: number; far: Area | null; lit: Map<Burning, Area[]>;
+}
 
 /** A floor with its walls as they stand now. */
 interface Storey {
@@ -202,10 +241,14 @@ interface Storey {
   bars: Seg[];
   /** The walls beside the points asked of, till the walls or the doors change. */
   near: Map<string, Seg[]>;
+  /** Whether a lamp lights a spot asked of, till a lamp, a wall or a door changes. */
+  lit: Map<string, boolean>;
+  /** The cells some lamp lights; null till somebody asks, 'none' without a lamp. */
+  glow: Uint8Array | 'none' | null;
   /** The walls and the ways through them, those along one line joined; null till somebody asks. */
   whole: { high: Piece[]; low: Piece[]; doors: Piece[] } | null;
 }
-const storeyOf = (id: string | null, y: number, walls: readonly MapWall[]): Storey => ({ id, y, walls, segs: [], bars: [], near: new Map(), whole: null });
+const storeyOf = (id: string | null, y: number, walls: readonly MapWall[]): Storey => ({ id, y, walls, segs: [], bars: [], near: new Map(), lit: new Map(), glow: null, whole: null });
 /** The floor of the map itself among those a character saw. */
 const GROUND = '';
 
@@ -247,7 +290,9 @@ export function readWalls(raw: Record<string, unknown>, scene: string): Result<W
 export async function openWalls(o: {
   scene: string;
   env: StoreEnv;
-  world: TokenWorld & { tokens(): Iterable<Token>; char(id: Id): Character | undefined };
+  world: TokenWorld & { tokens(): Iterable<Token>; char(id: Id): Character | undefined; objects(): Iterable<SceneObject>; object(id: Id): SceneObject | undefined };
+  /** The time of day the GM chose. */
+  light(): SceneTime | undefined;
   /** The fog drawn by hand: a door under it is no door for a player. `rev`: another number when it changed. */
   fog: { rev(): number; closed(x: number, z: number): boolean };
   onNotice(n: Notice): void;
@@ -297,8 +342,18 @@ export async function openWalls(o: {
   const at = (y: number): Storey => storeys[floorAt(storeys.slice(1), y)];
   /** What the pages get of each floor above. */
   let views = new Map<string, NonNullable<WallFloor['view']>>();
-  /** How far an eye sees, metres. */
-  const range = (): number => rules.sight ?? Infinity;
+  /** How far one sees now in the dark, metres; null while it is not dark. */
+  let dark: number | null = null;
+  /** A flat map is no night by itself: it is dark at night once the GM sets the night. */
+  const darkNow = (): number | null =>
+    (rules.sight !== undefined && isDark({ when: rules.dark ?? 'always', range: rules.sight }, o.light(), undefined) ? rules.sight : null);
+  /** What burns now, and what names it all. */
+  let lamps: Burning[] = [];
+  let lampsKey = '';
+  /** The figurines with a burning thing in the hand: how far it lights, and where. */
+  let bearers = new Map<Id, { r: number; on: Storey; at: Vec2 }>();
+  /** The things that burn. */
+  let burns = new Set<Id>();
   /** Another one whenever the walls or the doors changed: every eye looks again. */
   let ver = 0;
   let fitted = false;
@@ -328,6 +383,7 @@ export async function openWalls(o: {
       s.near.clear();
       s.whole = null;
     }
+    lampsKey = '';
     ver++;
   };
   /** An empty area says only that the character has been on the floor. */
@@ -338,17 +394,135 @@ export async function openWalls(o: {
     if (bits === undefined) saw.set(char, (bits = new Uint8Array(seenBytes(grid))));
     return (area.length > 0 && markSeen(bits, grid, size.w, size.h, area)) || first;
   };
-  /** What an eye there sees; nothing to work out on a map open to the sight. */
-  const areaOf = (on: Storey, p: Vec2): Vec2[] => (sighted ? seenArea(on.segs, p, size.w, size.h, range()) : []);
+  /** What an eye there sees by itself; nothing to work out on a map open to the sight. */
+  const areaOf = (on: Storey, p: Vec2, range: number): Area => (sighted ? litArea(on.segs, p, size.w, size.h, range) : { pts: [], soft: [] });
+  /** The cells of the floor some lamp lights. */
+  const glowOf = (on: Storey): Uint8Array | null => {
+    if (on.glow === null) {
+      const here = lamps.filter((l) => l.on === on);
+      const bits = new Uint8Array(seenBytes(grid));
+      for (const l of here) markSeen(bits, grid, size.w, size.h, l.area.pts);
+      on.glow = here.length > 0 ? bits : 'none';
+    }
+    return on.glow === 'none' ? null : on.glow;
+  };
+  /** The character saw what an eye there sees: what is near, and what is lit. True when something was new. */
+  const lookFrom = (char: Id, on: Storey, p: Vec2, range: number, area = areaOf(on, p, range).pts, far?: Vec2[]): boolean => {
+    let news = mark(char, on, area);
+    const glow = dark === null ? null : glowOf(on);
+    if (glow !== null) news = markSeen(seenOn(on.id ?? GROUND).get(char)!, grid, size.w, size.h, far ?? seenArea(on.segs, p, size.w, size.h), glow) || news;
+    return news;
+  };
+  /** What an eye sees of the light of each lamp; that of a lamp that burns as before is not worked out again. */
+  const relight = (e: Eye): void => {
+    const was = e.lit;
+    e.lit = new Map();
+    if (e.range === Infinity) return;
+    for (const l of lamps) {
+      const gap = Math.hypot(l.at[0] - e.at[0], l.at[1] - e.at[1]);
+      // what lies within the range is seen as it is
+      if (l.on !== e.on || gap + l.r <= e.range) continue;
+      e.lit.set(l, was.get(l) ?? common((e.far ??= litArea(e.on.segs, e.at, size.w, size.h)), l.area));
+    }
+  };
+  const lookAgain = (e: Eye): boolean => lookFrom(e.char, e.on, e.at, e.range, e.area.pts, e.far?.pts);
+
+  /** Whether some lamp of the floor lights a spot: near enough, with a clear line from it. */
+  const litAt = (on: Storey) => (x: number, z: number): boolean => {
+    const key = `${x},${z}`;
+    let is = on.lit.get(key);
+    if (is === undefined) {
+      if (on.lit.size >= 5_000) on.lit.clear();
+      on.lit.set(key, (is = lamps.some((l) => l.on === on && within(l.at, [x, z], l.r) && clearWay(l.front, l.at[0], l.at[1], x, z))));
+    }
+    return is;
+  };
+
+  /**
+   * The dark and what burns in it as they are now; true when anything of it changed. What a player is not shown (hidden,
+   * or in the hand of a hidden figurine) lights nothing. A lamp in the hand of a figurine that is dragged stays where
+   * its eye does: else a hand could light a room, look into it and draw back.
+   */
+  function placeLamps(inHand: ReadonlySet<Id>): boolean {
+    const now = darkNow();
+    const turned = now !== dark;
+    if (turned) {
+      const open = !sighted;
+      dark = now;
+      sighted = dark !== null || storeys.some((s) => s.walls.some((w) => !w.low));
+      // nobody kept what was seen of a map open to the sight: by day it was all of it
+      if (open && sighted) for (const t of o.world.tokens()) if (o.world.char(t.char)?.owner && !t.hidden) mark(t.char, at(t.p[1]), [[0, 0], [size.w, 0], [size.w, size.h], [0, size.h]]);
+      if (!sighted && !tall()) eyes.clear();
+      viewers.clear();
+      look();
+    }
+    const burning: Array<{ on: Storey; at: Vec2; r: number }> = [];
+    const hands: typeof bearers = new Map();
+    burns = new Set();
+    if (dark !== null) {
+      for (const l of rules.lamps ?? []) {
+        const on = storeys.find((s) => s.id === l.floor);
+        if (on !== undefined) burning.push({ on, at: l.at, r: l.r });
+      }
+      const alight = [...o.world.objects()].filter((x) => x.traits.light?.on === true && !x.hidden && !x.gone && x.wreck === null);
+      const read = alight.some((x) => x.carrier?.kind === 'object') ? readerOf({ objects: [...o.world.objects()] }, o.world.tokens(), NO_BASES) : null;
+      for (const x of alight) {
+        const by = holder(x);
+        if (by === 'hidden') continue;
+        burns.add(x.id);
+        const { r } = x.traits.light!;
+        if (by === null) {
+          const p = (x.carrier === undefined || read === null ? null : objectPoseAt(read, x, Infinity)?.p) ?? x.p;
+          burning.push({ on: at(p[1]), at: [p[0], p[2]], r });
+          continue;
+        }
+        const held = inHand.has(by.id) ? bearers.get(by.id) ?? eyes.get(by.id) : undefined;
+        const spot = held ?? { on: at(by.p[1]), at: [by.p[0], by.p[2]] as Vec2 };
+        hands.set(by.id, { on: spot.on, at: spot.at, r: Math.max(r, hands.get(by.id)?.r ?? 0) });
+      }
+    }
+    bearers = hands;
+    burning.push(...hands.values());
+    const key = JSON.stringify([dark, burning.map((l) => [l.on.id, l.at, l.r])]);
+    if (key === lampsKey) return turned;
+    // after a wall or a door changed the key is empty: every area is of the old walls
+    const known = new Map(lampsKey === '' ? [] : lamps.map((l) => [`${l.on.id}|${l.at}|${l.r}`, l]));
+    const was = lamps;
+    lampsKey = key;
+    lamps = burning.map(({ on, at: spot, r }) => known.get(`${on.id}|${spot}|${r}`)
+      ?? { on, at: spot, r, front: facing(on.segs, spot[0], spot[1]), area: litArea(on.segs, spot, size.w, size.h, r) });
+    for (const s of storeys) {
+      s.lit.clear();
+      s.glow = null;
+    }
+    for (const e of eyes.values()) e.asked.clear();
+    return turned || was.length + lamps.length > 0;
+  }
+  /** The figurine that holds a carried thing, itself or on what it carries; null: nobody. 'hidden': it is out of sight. */
+  function holder(x: SceneObject): Token | 'hidden' | null {
+    let by = x.carrier;
+    for (let n = 0; by !== undefined && n < 8; n++) {
+      if (by.kind === 'token') {
+        const t = o.world.token(by.id);
+        return t === undefined || t.hidden ? 'hidden' : t;
+      }
+      const y = o.world.object(by.id);
+      if (y === undefined || y.hidden || y.gone) return 'hidden';
+      by = y.carrier;
+    }
+    return null;
+  }
+  /** How far a figurine sees by itself now, metres. */
+  const rangeOf = (t: Token, c: Character): number => (dark === null ? Infinity : ownRange(dark, c, bearers.get(t.id)?.r));
 
   /** Where the figurine was on its way from one spot of a floor to another: the points of its path, or of the straight line. */
-  function way(t: Token, { segs }: Storey, from: Vec2, to: Vec2): Vec2[] {
+  function way(t: Token, { segs }: Storey, from: Vec2, to: Vec2, range: number): Vec2[] {
     const points = t.path ? t.path.segs.flatMap((s) => s.points.map((p): Vec2 => [p[0], p[2]])) : [from, to];
     // a figurine put through a wall by hand saw nothing between
     if (!t.path && !clearWay(facing(segs, from[0], from[1]), from[0], from[1], to[0], to[1])) return [];
     const legs = points.slice(1).map((p, i) => ({ a: points[i], b: p, len: Math.hypot(p[0] - points[i][0], p[1] - points[i][1]) }));
     const whole = legs.reduce((n, l) => n + l.len, 0);
-    const enough = Math.max(LOOKS, Math.min(DARK_LOOKS, Math.ceil((whole * 2) / range())));
+    const enough = Math.max(LOOKS, Math.min(DARK_LOOKS, Math.ceil((whole * 2) / range)));
     const looks = Math.min(enough, Math.ceil(whole) - 1);
     const out: Vec2[] = [];
     for (let i = 1; i <= looks; i++) {
@@ -387,7 +561,17 @@ export async function openWalls(o: {
     return null;
   };
   /** Whether an eye sees the door itself, whichever way it stands: its middle, past every other wall. */
-  const seesDoor = (e: Eye, on: Storey, d: MapWall): boolean => e.on === on && gapTo({ ax: d.a[0], az: d.a[1], bx: d.b[0], bz: d.b[1] }, e.at[0], e.at[1]) <= range() && clearWay(e.front, e.at[0], e.at[1], (d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, d.door);
+  const seesDoor = (e: Eye, on: Storey, d: MapWall): boolean => {
+    if (e.on !== on) return false;
+    const mid: Vec2 = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+    const side = (p: Vec2): boolean => (d.b[0] - d.a[0]) * (p[1] - d.a[1]) > (d.b[1] - d.a[1]) * (p[0] - d.a[0]);
+    // what burns behind a shut door lights its other face
+    const shows = (l: Burning): boolean => l.on === on && within(l.at, mid, l.r) && (open.has(d.door!) || side(l.at) === side(e.at))
+      && clearWay(l.front, l.at[0], l.at[1], mid[0], mid[1], d.door);
+    return (gapTo({ ax: d.a[0], az: d.a[1], bx: d.b[0], bz: d.b[1] }, e.at[0], e.at[1]) <= e.range
+      || lamps.some(shows))
+      && clearWay(e.front, e.at[0], e.at[1], mid[0], mid[1], d.door);
+  };
   const owned = (): string => [...new Set([...seen.values()].flatMap((on) => [...on.keys()]))].map((id) => `${id}:${o.world.char(id)?.owner ?? ''}`).join('|');
   /** The fog drawn by hand lies on the map itself alone. */
   const underFog = (on: Storey, d: MapWall): boolean => on.id === null && o.fog.closed((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2);
@@ -400,15 +584,18 @@ export async function openWalls(o: {
     return list;
   };
 
-  /** Whether an eye sees a figurine or a thing at `p` of the floor. */
-  const sees = (e: Eye, on: Storey, p: Vec3): boolean => {
+  /** A figurine or a thing (`t:<id>`, `o:<id>`) that burns itself, or holds what burns. */
+  const alight = (key: string | undefined): boolean => key !== undefined && (key.startsWith('t:') ? bearers.has(key.slice(2)) : burns.has(key.slice(2)));
+  /** Whether an eye sees a figurine or a thing at `p` of the floor; `burning`: it is lit wherever it is. */
+  const sees = (e: Eye, on: Storey, p: Vec3, burning: boolean): boolean => {
     if (e.on !== on) return false;
-    const key = `${p[0]},${p[2]}`;
+    const spot = `${p[0]},${p[2]}`;
+    const key = burning ? `!${spot}` : spot;
     let seen = e.asked.get(key);
     if (seen === undefined) {
       // a drag asks of every frame's point
       if (e.asked.size >= 2_000) e.asked.clear();
-      seen = seesPast(e.front, near(on, key, p[0], p[2]), e.at, p[0], p[2], range());
+      seen = seesPast(e.front, near(on, spot, p[0], p[2]), e.at, p[0], p[2], burning ? Infinity : e.range, e.range === Infinity ? undefined : litAt(on));
       e.asked.set(key, seen);
     }
     return seen;
@@ -420,6 +607,17 @@ export async function openWalls(o: {
     return viewerOf(a);
   };
 
+  /** The free cell nearest to a spot of a floor, with nothing of `past` between them; the spot itself when there is none. */
+  function cellBy(on: Storey, from: Vec2, cells: number, taken: ReadonlyArray<{ p: Vec3; cells: number }>, past: readonly Seg[]): Vec3 {
+    const step = rules.step ?? 1.5;
+    const there = taken.filter((x) => at(x.p[1]) === on);
+    // stairs and an entry are by a wall as a rule: a cell the wall runs through is not the one to come out on
+    const [x, z] = freeSpot(...from, { step, offset: rules.offset ?? [0, 0] }, cells, rules.w, rules.h, (px, pz) =>
+      freeStep(past, from, [px, pz]) && on.walls.every((k) => gapTo({ ax: k.a[0], az: k.a[1], bx: k.b[0], bz: k.b[1] }, px, pz) >= step * WALL_ROOM)
+      && there.every((x) => Math.max(Math.abs(x.p[0] - px), Math.abs(x.p[2] - pz)) > ((x.cells + cells) / 2) * step - 0.01));
+    return [x, on.y, z];
+  }
+
   const api: Walls = {
     setMap(m) {
       if (held !== null) {
@@ -430,13 +628,15 @@ export async function openWalls(o: {
       const was = plan(storeys);
       const next = [storeyOf(null, 0, m?.walls ?? []), ...(m?.floors ?? []).map((f) => storeyOf(f.id, f.y, f.walls))];
       const { walls: _, floors: _f, ...rest } = m ?? { walls: [], w: 0, h: 0 };
-      const { entry, sight } = rules;
+      const { entry, sight, dark: when } = rules;
+      const relit = JSON.stringify(rest.lamps) !== JSON.stringify(rules.lamps);
       const told = views;
       views = new Map((m?.floors ?? []).flatMap((f) => (f.view ? [[f.id, f.view] as const] : [])));
       const retold = JSON.stringify([...views]) !== JSON.stringify([...told]);
       rules = rest;
-      const looks = next.some((s) => s.walls.some((w) => !w.low)) || rest.sight !== undefined;
-      const resized = m !== null && (looks || next.length > 1) && (m.w !== size.w || m.h !== size.h);
+      dark = darkNow();
+      const looks = next.some((s) => s.walls.some((w) => !w.low)) || dark !== null;
+      const resized = m !== null && (looks || next.length > 1 || rest.sight !== undefined) && (m.w !== size.w || m.h !== size.h);
       if (m !== null && resized) {
         const now = seenGrid(m.w, m.h);
         // moved with the picture, a spot keeps its share of the map; otherwise it keeps its metres
@@ -446,10 +646,10 @@ export async function openWalls(o: {
         grid = now;
       }
       fitted = false;
-      if (!resized && rest.sight === sight && plan(next) === was) {
+      if (!resized && rest.sight === sight && rest.dark === when && plan(next) === was) {
         look();
         // a player without a figurine is told whether there is a way in, and all of what the floors they know hold
-        if (!retold && JSON.stringify(rest.entry) === JSON.stringify(entry)) return false;
+        if (!retold && !relit && JSON.stringify(rest.entry) === JSON.stringify(entry)) return false;
         viewers.clear();
         return true;
       }
@@ -465,6 +665,8 @@ export async function openWalls(o: {
         if (on === undefined) eyes.delete(id);
         else e.on = on;
       }
+      lamps = [];
+      bearers.clear();
       viewers.clear();
       look();
       if (resized) save();
@@ -484,6 +686,7 @@ export async function openWalls(o: {
       fitted = true;
     },
     active: () => sighted || tall(),
+    keeps: () => sighted || tall() || rules.sight !== undefined,
     holds: (a) => a.role !== 'gm' && (tall() || storeys[0].bars.length > 0),
     stops: (way) => way.some((p, i) => {
       if (i === 0) return false;
@@ -491,7 +694,7 @@ export async function openWalls(o: {
       return at(p[1]) !== on || !freeStep(on.bars, [way[i - 1][0], way[i - 1][2]], [p[0], p[2]]);
     }),
     entrance(a, figures) {
-      const free = storeys.every((s) => s.bars.length === 0) && rules.sight === undefined;
+      const free = storeys.every((s) => s.bars.length === 0) && dark === null;
       const eye = viewerOf(a).eyes[0];
       if (rules.entry === undefined && (free || !sighted)) return 'any';
       const from = rules.entry ?? eye?.at;
@@ -508,9 +711,20 @@ export async function openWalls(o: {
       const [x, z] = spot ?? from;
       return [x, on.y, z];
     },
+    arrival(a, cells, taken) {
+      const eye = viewerOf(a).eyes[0];
+      const open = !sighted && storeys.every((s) => s.bars.length === 0);
+      const from = rules.entry ?? (open ? [rules.w / 2, rules.h / 2] as Vec2 : eye?.at);
+      if (from === undefined) return null;
+      const on = rules.entry || open ? storeys[0] : eye.on;
+      // walls that let the figurines through are walls of another room all the same
+      return cellBy(on, from, cells, taken, [...on.segs, ...on.bars]);
+    },
     follow(inHand, went) {
-      if (!(sighted || tall()) || held !== null) return false;
-      let changed = owned() !== owners;
+      if (held !== null) return false;
+      const lit = placeLamps(inHand);
+      if (!(sighted || tall())) return lit;
+      let changed = owned() !== owners || lit;
       let news = false;
       const gone = new Set(eyes.keys());
       for (const t of o.world.tokens()) {
@@ -521,22 +735,31 @@ export async function openWalls(o: {
         const stays = was !== undefined && inHand.has(t.id);
         const spot: Vec2 = stays ? was.at : [t.p[0], t.p[2]];
         const on = stays ? was.on : at(t.p[1]);
-        const same = was !== undefined && was.char === t.char && was.on === on && was.at[0] === spot[0] && was.at[1] === spot[1] && was.ver === ver;
-        if (same && was.owner === c.owner) continue;
-        changed = true;
+        const range = rangeOf(t, c);
+        const same = was !== undefined && was.char === t.char && was.on === on && was.at[0] === spot[0] && was.at[1] === spot[1] && was.ver === ver && was.range === range;
         if (same) {
+          if (was.owner !== c.owner) changed = true;
           was.owner = c.owner;
+          if (lit) {
+            relight(was);
+            if (lookAgain(was)) news = true;
+          }
           continue;
         }
+        changed = true;
         if (was !== undefined && was.char === t.char && was.ver === ver) {
           const on0 = was.on;
           // up or down the stairs there is nothing between
-          const looks = went?.get(t.id)?.map((p) => ({ on: at(p[1]), p: [p[0], p[2]] as Vec2 })) ?? (on0 === on && sighted ? way(t, on, was.at, spot).map((p) => ({ on, p })) : []);
-          for (const l of looks) if (mark(t.char, l.on, areaOf(l.on, l.p))) news = true;
+          const looks = went?.get(t.id)?.map((p) => ({ on: at(p[1]), p: [p[0], p[2]] as Vec2 })) ?? (on0 === on && sighted ? way(t, on, was.at, spot, range).map((p) => ({ on, p })) : []);
+          for (const l of looks) if (lookFrom(t.char, l.on, l.p, range)) news = true;
         }
-        const area = areaOf(on, spot);
-        if (mark(t.char, on, area)) news = true;
-        eyes.set(t.id, { char: t.char, owner: c.owner, on, at: spot, ver, area, front: sighted ? facing(on.segs, spot[0], spot[1]) : [], asked: new Map() });
+        const eye: Eye = {
+          char: t.char, owner: c.owner, on, at: spot, ver, range, area: areaOf(on, spot, range), front: sighted ? facing(on.segs, spot[0], spot[1]) : [], asked: new Map(),
+          far: null, lit: new Map(),
+        };
+        relight(eye);
+        if (lookAgain(eye)) news = true;
+        eyes.set(t.id, eye);
       }
       for (const id of gone) {
         eyes.delete(id);
@@ -549,13 +772,13 @@ export async function openWalls(o: {
       if (news) save();
       return changed;
     },
-    unseen(a, p) {
+    unseen(a, p, key) {
       if (a.role === 'gm' || !(sighted || tall())) return false;
       const v = viewerOf(a);
       const on = at(p[1]);
       if (!v.knows.has(on)) return true;
       if (!sighted) return false;
-      return !v.eyes.some((e) => sees(e, on, p));
+      return !v.eyes.some((e) => sees(e, on, p, alight(key)));
     },
     meet(only) {
       if (!(sighted || tall()) || held !== null) return;
@@ -566,15 +789,16 @@ export async function openWalls(o: {
         const c = o.world.char(t.char);
         if (c === undefined) continue;
         const on = at(t.p[1]);
+        const key = `t:${t.id}`;
         let text = '';
         for (const e of eyes.values()) {
           // where nothing stops the sight a floor is seen whole by whoever knows it
-          if (e.char === t.char || (sighted && !sees(e, on, t.p))) continue;
+          if (e.char === t.char || (sighted && !sees(e, on, t.p, alight(key)))) continue;
           const owner = o.world.char(e.char)?.owner;
           if (!owner) continue;
           const player: Actor = { role: 'player', name: owner, key: nameKey(owner) };
           // the fog drawn by hand, the carrier of the figurine: what its player's page gets decides
-          if (api.unseen(player, t.p) || tokenHidden(o.world, player, t)) continue;
+          if (api.unseen(player, t.p, key) || tokenHidden(o.world, player, t)) continue;
           text ||= JSON.stringify({ name: t.label ?? c.name, look: c.look, portrait: c.portrait } satisfies KnownFigure);
           let list = met.get(e.char);
           if (list === undefined) met.set(e.char, (list = new Map()));
@@ -602,8 +826,8 @@ export async function openWalls(o: {
     view(a, as) {
       if (!sighted) return null;
       if (a.role === 'gm' && as !== undefined) {
-        const { areas, seen: saw, floors } = api.view({ role: 'player', name: as, key: as })!;
-        return { areas, seen: saw, doors: api.view(a)!.doors, ...(floors ? { floors } : {}) };
+        const { areas, fade, seen: saw, floors } = api.view({ role: 'player', name: as, key: as })!;
+        return { areas, ...(fade ? { fade } : {}), seen: saw, doors: api.view(a)!.doors, ...(floors ? { floors } : {}) };
       }
       const v = viewerOf(a);
       const fog = a.role === 'gm' ? 0 : o.fog.rev();
@@ -622,7 +846,10 @@ export async function openWalls(o: {
           doors.push({ id: d.door, a: d.a, b: d.b, open: open.has(d.door), ...(d.gm ? { gm: true } : {}), ...(d.secret && a.role === 'gm' ? { secret: true } : {}), ...(on.id !== null ? { floor: on.id } : {}) });
         }
       }
-      const of = (s: Storey, i: number): Pick<WallsView, 'areas' | 'seen'> => ({ areas: v.eyes.filter((e) => e.on === s).map((e) => e.area), seen: { ...grid, bits: encode(v.bits[i]) } });
+      const of = (s: Storey, i: number): Pick<WallsView, 'areas' | 'fade' | 'seen'> => {
+        const areas = v.eyes.filter((e) => e.on === s).flatMap((e) => [e.area, ...[...e.lit.values()].flat()]);
+        return { areas: areas.map((x) => x.pts), ...(dark === null ? {} : { fade: areas.map((x) => softRuns(x.soft)) }), seen: { ...grid, bits: encode(v.bits[i]) } };
+      };
       const above = storeys.flatMap((s, i) => (s.id !== null && v.knows.has(s) ? [{ id: s.id, ...of(s, i) }] : []));
       v.view = { ...of(storeys[0], 0), doors, ...(above.length > 0 ? { floors: above } : {}), ...(a.role === 'player' && v.eyes.length === 0 && rules.entry ? { enter: true as const } : {}) };
       return v.view;
@@ -713,12 +940,7 @@ export async function openWalls(o: {
         const feet: Vec2 = [from[0], from[2]];
         if (at(from[1]) !== on || Math.hypot(feet[0] - s.at[0], feet[1] - s.at[1]) > STAIRS_REACH || !freeStep(on.bars, feet, s.at) || !freeStep(on.segs, feet, s.at)) return 'far';
       }
-      const step = rules.step ?? 1.5;
-      const there = taken.filter((x) => at(x.p[1]) === to);
-      // stairs stand by a wall as a rule: a cell the wall runs through is not the one to come out on
-      const [x, z] = freeSpot(...s.to.at, { step, offset: rules.offset ?? [0, 0] }, cells, rules.w, rules.h, (px, pz) =>
-        freeStep(to.bars, s.to.at, [px, pz]) && to.walls.every((k) => gapTo({ ax: k.a[0], az: k.a[1], bx: k.b[0], bz: k.b[1] }, px, pz) >= step * WALL_ROOM) && there.every((x) => Math.max(Math.abs(x.p[0] - px), Math.abs(x.p[2] - pz)) > ((x.cells + cells) / 2) * step - 0.01));
-      return [x, to.y, z];
+      return cellBy(to, s.to.at, cells, taken, to.bars);
     },
     setDoor(id, on) {
       if (open.has(id) === on) return false;
@@ -732,7 +954,7 @@ export async function openWalls(o: {
     forget() {
       seen.clear();
       met.clear();
-      for (const e of eyes.values()) mark(e.char, e.on, e.area);
+      for (const e of eyes.values()) lookAgain(e);
       viewers.clear();
       save();
     },

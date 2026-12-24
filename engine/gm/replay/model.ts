@@ -364,7 +364,7 @@ export function shownTo(e: ReplayEvent, before: ReplayState, v: Viewer | null): 
     case 'roll':
       return l.vis === 'all' || mine;
     case 'message':
-      return l.to === 'all' || mine;
+      return l.to === 'all' || mine || (l.names?.some((n) => sameName(n, v.name)) ?? false);
     case 'picture':
       return l.to === null || l.to.some((n) => sameName(n, v.name));
     case 'vitals':

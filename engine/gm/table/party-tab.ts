@@ -2,7 +2,7 @@
 // of the party — character and player, hit points with «−» and «+» and a number typed after a press on them, Защита, passive Perception, cursed energy — a row per
 // player character, then a row per player with no character (a name on the line). The numbers are the server's (`calc`
 // of the GM's view, shared/sheet-calc.ts); the page computes none. Players act freely: no column of
-// who may act, no permission out of turn.
+// who may act, no permission out of turn. Under the table stands «Попросить бросок» (roll-asks.ts).
 
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
@@ -18,6 +18,7 @@ import { openHpPop } from '../../table/ui/hp-pop.ts';
 import { hpStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
+import { createRollAsks } from './roll-asks.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export interface PartyRow {
@@ -130,6 +131,8 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
     </span>`;
   };
 
+  const asks = createRollAsks(table, () => partyRows(store), () => view.refresh());
+
   const view = mountView(tab.body, store, ['roster', 'chars', 'tokens', 'settings', 'campaign', 'phase', 'turn'], () => {
     const off = store.phase() !== 'ready';
     const lines = partyLines(store);
@@ -149,6 +152,7 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
         ${energy ? html`<td>${l.ce ?? dash}</td>` : nothing}
       </tr>`)}
     </table>
+    ${asks.block()}
     <div class="mut sm pt-note">${NOTE}</div>`;
   }, () => visible);
 

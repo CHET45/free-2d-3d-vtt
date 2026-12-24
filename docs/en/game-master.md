@@ -20,6 +20,17 @@ Several figures at once, on a flat map and in 3D: `Shift` and a click adds one o
 takes everyone inside it. Drag one and the others go along, in the same order. A right click on any of them hides, hurts,
 heals, puts a condition on or takes off them all; a click aside or `Esc` lets them go.
 
+## Asking for a roll
+
+**Ask for a roll** under the table of “Party”: pick players or leave **Everyone online**, choose a skill, a save, a check or a
+formula, add a few words if you like, and press **Ask**. Each of them gets a button that rolls with their own numbers. The answers
+gather in one list: who rolled what, who has not yet, who is offline. A player answers once; one who reloads or comes later
+sees the request until it is answered or you press **Close**.
+
+With **Seen by all** the answers are rolls like any other. With **Hidden from others** only you and the one who rolled see the
+result, and the other players do not hear of the request at all. Moving to another scene, a restart of the table, **Start the
+session** and **Return to the start** drop the requests: ask again.
+
 ## A fight
 
 There is no start of a fight to press: **Next round** counts the rounds, and everything that lasts counts down with them.
@@ -27,8 +38,17 @@ Players act freely. For an order by initiative switch the order of turns on in t
 initiative** for everyone or **Roll for the others**, then **Next turn**. It shows whose turn it is and stops nobody. An enemy the players have met and lost from sight stays there
 in grey, with the name and portrait they last saw. One they have never seen, or one you have hidden, is not there for them.
 
+The player whose turn it is has the button **End my turn**, which passes it on as your **Next turn** does; the one after
+them reads “You are next”. If you both press at once, the turn passes once. While a hidden figure goes, the mark stays on the
+one before it, and a player who has just ended a turn may guess why: leave an ambush out of the list until it shows itself.
+
+**End the fight** on the round bar asks first, then brings the counter back to the first round and clears the order of turns.
+It names what still lasts with a term, conditions with effects and zones; tick what should go, the rest stays as it is. “‹”
+does not bring a finished fight back. It works the same when you only count rounds.
+
 `T` is **Next turn** and `Shift + T` is **Next round**, on any keyboard layout. They rest while you type, while a small window is
-open and while the interface is hidden. Pressed by mistake? “‹” on the round bar takes it back. All your keys are in the menu
+open and while the interface is hidden. Pressed by mistake? “‹” on the round bar takes it back; after a round
+begun in the middle of the order it returns to the one whose turn it was. All your keys are in the menu
 “⋯” → **Controls** → **The game master’s keys**.
 
 **Condition…** in the menu of a figure puts one on for some rounds: press the number, then the condition. Without a number it
@@ -41,14 +61,18 @@ When the disk does not take the recording, the button on top says “Session: no
 ## Scenes and the map
 
 **Scenes** holds every map. **Open** moves the whole table there; figures and things of each scene stay where they were.
+For a few seconds a curtain covers every page, and then the new scene loads by itself. Only you read its name on the curtain.
+With the box “With the party” ticked, the figures of the players’ characters come out at the entrance of the new scene, side
+by side; hidden ones stay hidden, and whoever stands there already is not moved. On a flat map with walls mark the entrance
+in “Set up the map” first, or there is no place for them to come out.
 **Set up the map** opens its settings:
 
 - **Cells across** or **Cell by the picture** fit the grid, **Snap figures to cells** makes figures stand in the squares.
 - **Add a place** names a spot. With **For me only** the players never get it.
 - **Draw walls**, **Room**, **Put a door**; **Load walls from a file…** reads a Dungeondraft map. A door may be locked,
   **Only the GM opens it**, or secret: the players see a wall until you open it.
-- **It is dark here** limits how far a character sees, with walls or without. One distance for everybody: no torches and no
-  darkvision of a single character yet.
+- **It is dark here**: never, at night or always. In the dark a character sees so many feet around, with walls or without, and
+  beyond that only what is lit, see [Darkness on a flat map](#darkness-on-a-flat-map).
 - **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
 - A picture over 4096 pixels on its long side is kept as it is, up to 40 MB, and your browser puts a smaller copy beside it. The
   players and the 3D view get the copy, since a phone could not open the picture itself.
@@ -68,9 +92,25 @@ and the grey sky are left. No rule looks at the weather.
 
 **Through a player's eyes** in the bottom panel shows you the map as one of them sees it.
 
+## Darkness on a flat map
+
+**Set up the map** → “Darkness” says when it is dark on this map: never, at night or always. Always is for a dungeon. At night
+is for a yard or a street: once the map is saved the section “Scene” has “Time of day”, and **Night** there makes it dark.
+
+- One field says how far a character sees without a light, in feet; a dashed ring round the players' figures shows it. A
+  character with more darkvision on the sheet sees that far.
+- A burning torch, lantern or campfire from the library lights what is round it. An enemy with a torch is seen from afar, one
+  in the dark is not. A torch in a hand goes with the figure, and its bearer sees as far as it lights. While a figure is led
+  by the mouse its light stays.
+- **Put a lamp** is for a fire the picture has already: a lamp, a hearth, a campfire. Click it, then set how far it lights in
+  the list, or drag it on the map. It always burns and draws nothing by itself. The players are not told where it stands,
+  they only see what it lights. Each floor has its own lamps.
+- Light passes through neither walls nor closed doors. Open a door, and it falls into the next room.
+- Where the characters have been the map stays dimmed, as by day.
+
 ## Floors
 
-The example “The Inn by the Crossing” has two, with stairs between them. Each floor has its own walls, places and entry
+The example “The Inn by the Crossing” has two, with stairs between them. Each floor has its own walls, places, lamps and entry
 point; the size, the grid and the darkness are common. The column of buttons under the name of the scene, or `PageUp` and
 `PageDown`, chooses the floor you look at. In the 3D view the floors stand one over another.
 
@@ -99,6 +139,13 @@ Each is a card with an animation. **▶ For me** plays it on your screen only. G
 
 The tools of the bottom panel have **Show a picture**: it opens on the players' screens with a caption, for everyone or for a
 few. **Music** plays one track and **Ambience** another over it, rain or a tavern; each player has a volume of their own.
+
+## Private messages
+
+Open the log (`L`) and press the name of one player or several over the message line, then write. The line says for whom it is
+until you press **Everyone** again. The message comes up over that player's bottom panel and waits in the log, with a number on
+its button. Nobody else hears of it, and of several chosen none sees who the others are. Someone who is away reads it on
+coming back, unless the server was restarted. **Reply** under a player's message chooses that player.
 
 ## Players and Settings
 
@@ -130,7 +177,7 @@ explored.
 
 ### Darkness
 
-In the same block **It is dark here** says when a 3D scene is dark: never, at night or always. At night means that you set the
+This choice is for 3D scenes; a flat map has its own. In the same block **It is dark here** says when a 3D scene is dark: never, at night or always. At night means that you set the
 time of day to **Night**, or that the scene is a night one by itself; at dusk one still sees. Always is for a dungeon or a
 cellar. The choice is one for the whole campaign, so change it back when the party comes out into the light.
 
@@ -144,7 +191,7 @@ is seen across the yard, and so is one with a torch; one who stands in the dark 
   candles on the tables. A table taken away takes its candle along. The fireplace cannot be put out.
 - Light passes through neither walls nor closed doors.
 - What a character saw before is not forgotten in the dark and stays dim.
-- The distance is one for everybody. The sheet has no darkvision yet: agree on it at the table, or set a longer distance.
+- The distance is one for everybody but those with darkvision written on the sheet: they see that far when it is more.
 
 ### A move through a wall
 
@@ -169,8 +216,8 @@ own, by their walls, and this switch does nothing there.
 ## The 3D view
 
 A torch, a lantern and a campfire in the library of things light the 3D scene around them; one given into a
-figure’s hand goes with it. The card of the thing has **Put out** and **Light it**. In a dark 3D scene characters see
-what it lights, see [Darkness](#darkness). On a flat map the light is a look only: nobody sees farther by it there.
+figure’s hand goes with it. The card of the thing has **Put out** and **Light it**. In the dark characters see
+what it lights, in a 3D scene ([Darkness](#darkness)) and on a flat map ([Darkness on a flat map](#darkness-on-a-flat-map)).
 
 The menu “⋯” → “3D view” lays a flat map on a floor and raises its walls and doors. You can play on either view, and
 everybody at the table chooses their own. The map, its walls and its fog are drawn on the flat view: “Set up the map” takes you

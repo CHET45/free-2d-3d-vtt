@@ -38,6 +38,7 @@ import { fitWorld } from './map-fit.ts';
 import { openNameBinds } from './name-binds.ts';
 import { emptyTouched, initiativeRolled, tokenMove } from './ops.ts';
 import type { OpEnv, Touched } from './ops.ts';
+import { openParty, partyOf, readParty } from './party.ts';
 import { openPlaySessions } from './play-session.ts';
 import type { PlaySessions } from './play-session.ts';
 import { openPlayerKeys, passOf } from './player-keys.ts';
@@ -45,6 +46,7 @@ import { createRecorder } from './recorder.ts';
 import { openRelay } from './relay.ts';
 import { reportLines } from './report.ts';
 import { createRequests } from './requests.ts';
+import { createRollAsks } from './roll-asks.ts';
 import { createRolls, REAL_TIMERS } from './rolls.ts';
 import { openSight } from './sight.ts';
 import { openSketch } from './sketch.ts';
@@ -66,6 +68,8 @@ export type { SocketData, TableIo, TableOptions, TableServer, TableServerProbe, 
 /** A message to a page shorter than this goes as it is. */
 const SQUEEZE_BYTES = 2048;
 const CLOSE_MS = 3_000;
+/** So long every GM's page that connects is told what became of the party; the pages of the old scene come and reload first. */
+const PARTY_NEWS_MS = 60_000;
 const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function sizeOf(data: unknown): number {
@@ -169,6 +173,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   let knowsFloor = (_a: Actor, _y: number): boolean => true;
   /** A spot a player asks for on a 2D map, at a height he may know of (server/walls.ts `settle`). */
   let settle = (_a: Actor, p: Vec3, _from?: Vec3): Vec3 => p;
+  /** The time of day changed: a flat map may be dark at night. */
+  let wallsMoved = (): void => {};
   const library = openLibrary({ dir: path.join(o.campaignDir, 'library'), tmpDir: env.tmpDir, backups: env.backups, log: o.log });
   const { relay, settings } = await openRelay({
     stateFile: path.join(o.stateDir, `${o.scene}.json`),
@@ -181,6 +187,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
       const judged = fog.update(t, clock());
       fanout!.sync(t);
       followFog(judged);
+      // before the walls are read the table has no page yet
+      wallsMoved();
       pushEyes();
     },
     env,
@@ -205,7 +213,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   const fan = createFanout(w, sockets);
   fanout = fan;
   const drawnFog = { rev: () => w.maskRev, closed: (x: number, z: number) => w.maskedOnce(x, z) };
-  const walls = await openWalls({ scene: o.scene, env, world: w, fog: drawnFog, onNotice: notice });
+  const walls = await openWalls({ scene: o.scene, env, world: w, light: () => w.settings.light, fog: drawnFog, onNotice: notice });
   const sketch = await openSketch({
     scene: o.scene, env, onNotice: notice,
     fog: drawnFog,
@@ -230,12 +238,15 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   const { dragFrom, went, endDrag, moveLine } = createDrags({ world: w, crossings, fogHides, record, safely, placeOf });
   const follow = createFollow({ io, sockets, world: w, fan, fog, fogHides, walls, sketch, crossings, dragFrom, went, flat: o.sceneKind === '2d' });
   const { tellSketch, tellWalls, followWalls, followFog, pushEyes, fogTell, eyesOf, wallsAs } = follow;
+  wallsMoved = followWalls;
   const casts = createLiveCasts();
   const rolls = createRolls({ clock, sockets, timers: o.timers, log: o.log, char: (id) => w.char(id), knows: (a, id) => knowsChar(w, a, id) });
   rolls.onRoll((e) => record(
     { kind: 'roll', id: e.id, formula: e.formula, label: e.label, vis: e.vis, from: e.from, char: e.char, parts: e.parts, total: e.total },
     e.role === 'gm' ? { role: 'gm' } : { role: 'player', name: e.by, key: nameKey(e.by) },
   ));
+  const rollAsks = createRollAsks({ sockets });
+  rolls.onShown((e) => rollAsks.shown(e));
   // the journal line of a roll appears when the roll is shown, to the same audience
   rolls.onShown((e, origin) => {
     journal.roll(e, origin);
@@ -355,9 +366,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     chronicle: o.chronicle, notice, changed: () => void io.to('gm').emit('session:state', play!.status()),
     clearRuntime() {
       clearRuntime();
-      rolls.close(); journal.clear();
+      rolls.close(); rollAsks.clear(); journal.clear();
     },
-    walls: () => (walls.active() ? walls : null), resync,
+    walls: () => (walls.keeps() ? walls : null), resync,
   });
   const layouts = openLayouts({
     scene: o.scene, world: w, hooks: o.hooks, backups: env.backups, clock, frames, relay: relay.checkpoint, clearRuntime, resync,
@@ -375,10 +386,12 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     return disk ? disk().then(() => files) : files;
   };
 
+  const party = openParty({ came: readParty(o.party), world: w, walls, opEnv });
+
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
-    io, clock, w, opened, opEnv, keys, assets, library, play, journal, sound, casts, rolls, fan, sight, fog, fogHides, crossings, walls, sketch,
-    mapped: o.map !== undefined, entry: { at: null }, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
+    io, clock, w, opened, opEnv, keys, assets, library, play, journal, sound, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch,
+    mapped: o.map !== undefined, entry: { at: null }, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, players, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
     tellSketch, tellWalls, followWalls, followFog, pushEyes, fogTell, eyesOf, wallsAs,
@@ -393,8 +406,17 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
 
   const snapshotFor = createSnapshots({
     scene: o.scene, hooks: o.hooks, world: w, clock, play: () => play!, worldEpoch: () => worldEpoch, link: () => link, problems,
-    keys, door, roster, relay, fan, casts, journal, sound, sketch, wallsFirst: follow.wallsFirst,
+    keys, door, roster, relay, fan, casts, journal, rollAsks, sound, sketch, party, wallsFirst: follow.wallsFirst,
   });
+
+  // before anybody comes, and before a recording that goes on notes who stands where
+  let partyNews: Notice | null = null;
+  const partyUntil = clock() + PARTY_NEWS_MS;
+  if (o.map !== undefined && party.waiting().length > 0) {
+    const { touched, problem } = party.enter();
+    deliver(touched);
+    if (problem !== null) partyNews = { level: 'warn', code: 'internal', text: problem };
+  }
 
   io.on('connection', (socket) => {
     const a = socket.data.actor;
@@ -437,6 +459,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     if (a.role === 'gm') {
       socket.emit('fog:status', fog.status());
       socket.emit('fog:crossed', crossings.list());
+      if (partyNews !== null && clock() < partyUntil) socket.emit('notice', partyNews);
     }
     announceRoster();
     door.settle();
@@ -467,6 +490,12 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
       if (walls.setMap(m)) followWalls(true);
     },
     sceneSaved: () => void io.emit('scene'),
+    leaving(title) {
+      // the new scene may still fail to start, and its name may be a secret of the GM
+      io.to('gm').emit('scene:leave', title);
+      io.except('gm').emit('scene:leave');
+    },
+    party: () => partyOf(w),
     problemsChanged: emitProblems,
     report: () => reportLines({
       scene: o.scene, sceneKind: o.sceneKind, campaignDir: o.campaignDir, world: w, opened, assetProblems: assetProblems.values(), sight, fog, keys, relay, play,

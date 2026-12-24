@@ -9,10 +9,15 @@ abilities stay as the people at the table wrote them.
 
 **Your figure.** Drag it to move it; a line shows how far you have gone. A figure does not pass walls: lead it through the door
 and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press “Enter the map”, or ask the game master to place it.
+When the game master opens another scene, a curtain covers the screen for a few seconds and the page goes there by itself. If the
+game master takes the party along, your figure already stands at the entrance.
 
 **Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the
 right one moves, the wheel zooms. The key `Home` shows everything again. A flat map can be seen in 3D as well: the menu “⋯” →
 “3D view”, and “Flat view” there brings you back. Everybody chooses for themselves.
+
+**A fight.** Act whenever the table agrees. When the game master keeps an order of turns, the portraits stand under the round:
+“You are next” comes one turn before yours, and in your turn **End my turn** passes it on.
 
 **Stairs.** A map may have several floors. Bring your figure to the stairs, and the button **Go up** or **Go down** appears over
 the bottom panel. The floors you have been to are listed under the name of the scene.
@@ -23,6 +28,15 @@ the bottom panel. The floors you have been to are listed under the name of the s
 
 **Dice.** The die button opens a tray: d4 to d100, or a formula such as `2d6+3`. Below it you choose who sees the roll:
 everyone, the game master, or only you.
+
+**The game master asks for a roll.** A line over the bottom panel says what to roll; its button already counts your numbers. With
+several characters choose who rolls. “–” folds the line until later. “GM only” means that you and the game master alone will
+see the result.
+
+**Messages.** The log (`L`) is a chat too: type a message, press Enter, and choose beside it who reads it, everyone or the game
+master. A private message from the game master comes up for a moment over the bottom panel; press it to open the log. The
+other players do not see it. **Reply** under it answers the game master alone. The number on the button of the log says how
+many messages of others you have not opened yet.
 
 **A picture from the game master** opens over the table. Click it to see it in full size, press “Close” or `Esc` to put it
 away. It stays in the log, so you can open it again.

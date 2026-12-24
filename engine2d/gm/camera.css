@@ -1,3 +1,5 @@
 /* The GM's block «Камеры и метки» of «Сцена» (2D): its buttons framed as in the 3D page's (engine/gm/net.css). */
 .cam2d .btn { width: 100%; border: 1px solid var(--line); }
 .cam2d .btn.accent { background: var(--accent); }
+/* «Время суток» (daytime.ts), as wide as its buttons */
+.gm-times { align-self: flex-start; flex-wrap: wrap; }

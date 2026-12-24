@@ -39,6 +39,8 @@ export interface DockButtonDef {
   label: string;
   key: string;
   icon: IconId;
+  /** The number of what is new in the tab, '' for none; `refresh` after a change. */
+  badge?(): string;
   /**
    * Place among the buttons, whatever registers first: the mockup's order is «Инструменты» 0, «Лист» 10, «Записи» 20,
    * «Журнал» 30, the GM's console 40. Default 50.
@@ -181,11 +183,13 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
       >${icon('tools')}<span class="sh-lbl">${t('Инструменты')}</span>${icon('down')}</button>` };
     const dockButtons = docks.map((d): Slot => {
       const on = shell.dock.visible(d.tab);
+      const fresh = d.badge?.() ?? '';
+      const label = fresh ? t`${`${d.label} (${d.key})`}, новых сообщений: ${fresh}` : `${d.label} (${d.key})`;
       return { key: `dock:${d.tab}`, order: d.order ?? DOCK_ORDER, tpl: html`<button type="button" class=${`sh-btn${on ? ' active' : ''}`} aria-pressed=${String(on)}
-        aria-label=${`${d.label} (${d.key})`} title=${`${d.label} (${d.key})`} @click=${() => {
+        aria-label=${label} title=${label} @click=${() => {
           shell.dock.toggle(d.tab);
           paint();
-        }}>${icon(d.icon)}<span class="sh-lbl">${d.label}</span><kbd>${d.key}</kbd></button>` };
+        }}>${icon(d.icon)}<span class="sh-lbl">${d.label}</span><kbd>${d.key}</kbd>${fresh ? html`<span class="sh-badge" aria-hidden="true">${fresh}</span>` : nothing}</button>` };
     });
     const popButtons = pops.map((d): Slot => ({ key: `pop:${d.id}`, order: d.order, tpl: html`<button type="button" class="sh-btn"
       aria-label=${d.label} aria-expanded="false" title=${d.label} @click=${(e: Event) => flip(e.currentTarget as Element, () => d.menu(), d.label)}

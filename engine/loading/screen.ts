@@ -44,7 +44,8 @@ function element(): HTMLElement {
   return made;
 }
 
-export function mountLoadingScreen(core: LoadingCore, onDone: () => void): LoadingScreen {
+/** `veil`: over a page that waits for the next one (engine/net/scene-curtain.ts): its own two lines, and no share of the way. */
+export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () => void, veil?: { title: string; status: string }): LoadingScreen {
   const root = element();
   const q = <T extends Element>(sel: string) => root.querySelector<T>(sel);
   const bar = q<HTMLElement>('.bl-bar i');
@@ -61,6 +62,16 @@ export function mountLoadingScreen(core: LoadingCore, onDone: () => void): Loadi
     const title = q<HTMLElement>('.bl-title');
     if (title) title.textContent = t('Мир загружается');
     if (rollLine) rollLine.textContent = t('Нажмите на кубик — бросок на удачу');
+  }
+
+  if (veil) {
+    root.classList.add('bl-veil');
+    // the keys of the scene are off under it, as under any dialog
+    root.setAttribute('data-modal', '');
+    const title = q<HTMLElement>('.bl-title');
+    if (title) title.textContent = veil.title;
+    if (status) status.textContent = veil.status;
+    if (pct) pct.textContent = '';
   }
 
   // the jokes in a shuffled order, none twice in a row
@@ -120,15 +131,18 @@ export function mountLoadingScreen(core: LoadingCore, onDone: () => void): Loadi
     done = true;
     window.clearInterval(poll);
     window.clearInterval(funTimer);
-    if (bar) bar.style.transform = 'scaleX(1)';
-    if (pct) pct.textContent = '100 %';
-    if (status) status.textContent = STAGE.done;
+    if (!veil) {
+      if (bar) bar.style.transform = 'scaleX(1)';
+      if (pct) pct.textContent = '100 %';
+      if (status) status.textContent = STAGE.done;
+    }
     root.classList.add('bl-out');
     window.setTimeout(() => root.remove(), FADE_MS);
     onDone();
   };
 
   const paint = () => {
+    if (veil) return;
     const s = core.state();
     if (bar) bar.style.transform = `scaleX(${Math.max(0.02, s.progress).toFixed(3)})`;
     if (pct) pct.textContent = `${Math.round(s.progress * 100)} %`;
@@ -138,7 +152,7 @@ export function mountLoadingScreen(core: LoadingCore, onDone: () => void): Loadi
     }
     if (s.done) close();
   };
-  poll = window.setInterval(paint, POLL_MS);
+  if (!veil) poll = window.setInterval(paint, POLL_MS);
   funTimer = window.setInterval(nextFun, FUN_MS);
   paint();
 

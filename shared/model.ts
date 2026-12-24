@@ -199,6 +199,8 @@ export interface Character {
   defense: number;
   /** Feet. */
   speed: number;
+  /** How far the character sees in the dark by itself, feet; the distance of the place counts when it is longer. Absent: no more than others. */
+  nightSight?: number;
   /** For a template: the starting vitals of a new token. */
   vitals: Vitals;
   /** Version 1's notes; a version 1 file moves its text to the page «Заметки» of `records`. */
@@ -481,7 +483,7 @@ export interface CampaignSettings {
    * it existed. On: the server keeps every character's sight (server/fog.ts); without sight geometry it then fails closed.
    */
   fog?: boolean;
-  /** Darkness under the fog of war of a 3D scene: GM only, never sent to a player. Absent: never dark. */
+  /** Darkness under the fog of war of a 3D scene: GM only, never sent to a player. Absent: never dark. A flat map has its own (shared/map2d.ts). */
   dark?: Darkness;
   /**
    * The addition «Проклятая энергия»: its words on the sheets and its tools at the GM. Absent: on when a sheet carries
@@ -533,6 +535,8 @@ export interface TurnState {
   round: number;
   /** The order of turns, absent while the GM has not switched it on: the table then keeps rounds alone. */
   queue?: TurnQueue;
+  /** «Закончить бой» was the last thing done here: round 1, no order of turns. Gone with the next change of the round. */
+  over?: true;
 }
 
 /** Who goes after whom, by initiative. It shows whose turn it is and stops nobody. */
@@ -541,7 +545,10 @@ export interface TurnQueue {
   at: Id | null;
   /** The highest initiative first, those without a number last. */
   list: TurnSlot[];
+  /** The rounds «Следующий раунд» cut short, and whose turn it was then: «Назад» returns to that turn, not to the last one. */
+  cuts?: TurnCut[];
 }
+export interface TurnCut { round: number; at: Id }
 /** `init`: one of LIMITS.initiative, null until it is rolled or written. */
 export interface TurnSlot { token: Id; init: number | null }
 

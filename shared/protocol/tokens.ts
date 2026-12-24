@@ -63,6 +63,8 @@ export interface TokenPatchReq {
   /** GM only («снять»): takes this lasting effect off the figurine on every screen; one already gone changes nothing. */
   dropEffect?: Id;
 }
+/** A figurine that comes along when the table goes to another scene; its character has a player. `label`: the GM's word for it. */
+export interface Traveller { char: Id; hidden?: true; label?: string }
 /** One lasting state set, renumbered or taken away. */
 export interface StateReq { id: string; n?: number | null }
 /** An act as the GM asks for it; the server stamps its start. */
@@ -87,6 +89,11 @@ export interface TokenRequests {
    * at their other end: the GM's any, a player's own when it stands by them. `p`: where it stands now.
    */
   'stairs:go':      { req: { place: string; token: Id };                                res: { p: Vec3 } };
+  /**
+   * GM only: where the figurines of `Snapshot.party` stand on a scene of code, whose floor only a page knows. The first
+   * answer counts; a character that is on the scene by now is left alone. `placed`: how many were put.
+   */
+  'party:land':     { req: { to: Array<{ char: Id; p: Vec3 }> };                         res: { placed: number } };
 }
 
 export interface TokenEvents {

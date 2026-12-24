@@ -171,6 +171,17 @@ test('in the dark a character sees within his range: figurines, surfaces and spo
   await r.fog.close();
 });
 
+test('night sight of the sheet: that character sees farther than the place lets the others', async () => {
+  const r = await dark();
+  r.w.putChar({ ...r.w.char('ilya')!, nightSight: 80 });
+  r.fog.update({ ...emptyTouched(), chars: new Set(['ilya']) }, r.clock.now());
+  await r.fog.settled();
+  assert.equal(r.fog.verdict(MIO, 't:t-shade'), 'live');
+  assert.ok(seesFloor(r, 23, 3) && !seesFloor(r, 28, 3));
+  assert.ok(!seesFloor(r, 23, 3, KATYA), 'it is his alone');
+  await r.fog.close();
+});
+
 test('a lamp shows from afar what stands in its light, and put out it shows nothing', async () => {
   const r = await dark({ objects: [torch('lamp', { p: [23, 0, 3] })] });
   assert.equal(r.fog.verdict(MIO, 't:t-shade'), 'live', 'he stands by the lamp');

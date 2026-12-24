@@ -84,7 +84,7 @@ export const COMMON = [
   'engine/net/mark-switch.ts',
   'engine/net/ui.ts',
   'engine/net/session.css',
-  'engine/net/scene-follow.ts',
+  'engine/net/scene-follow.ts', 'engine/net/scene-curtain.ts',
   'engine/net/scene-data.ts',
   'engine/net/view-switch.ts',
   'engine/net/own-figurine.ts',

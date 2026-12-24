@@ -21,12 +21,12 @@ import {
   mayAddToken, mayCast, mayClaim, mayCreateChar, mayDeleteChar, mayDropEffect, mayEditTurn, mayMoveToken, mayPatchChar, mayPatchToken,
   mayRelease, mayRemoveToken,
 } from '../shared/permissions.ts';
-import type { Switches } from '../shared/permissions.ts';
+import type { Switches, Verdict } from '../shared/permissions.ts';
 import type {
   AbilitySaveReq, CastEvent, CastRequest, CharCreateReq, CharPatchReq, CharSet, CounterOp, ErrCode, Notice, PathReq, RemarkOp, Requests,
   SaveOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
 } from '../shared/protocol.ts';
-import { backRound, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, turnAt } from '../shared/turn.ts';
+import { backRound, endFight, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, turnAt } from '../shared/turn.ts';
 import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns, placeOnPath } from '../shared/path.ts';
 import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
 import { dropPrivate, fitAuthors, rekeyAuthors } from '../shared/sheet.ts';
@@ -44,9 +44,9 @@ import { ANY_PLAYER, charLevel, charSeen, objectFogged, owns, partyText, tokenFl
 import type { Actor, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import type { LiveCast } from './casts.ts';
-import { tickCharConditions } from './conditions.ts';
-import { leaveEffects, tickEffects, withoutEffect } from './effects.ts';
-import { leaveZone, settleCarried, tickZones } from './object-ops.ts';
+import { clearConditionHistory, dropTermConditions, tickCharConditions } from './conditions.ts';
+import { clearEffectHistory, endEffects, leaveEffects, tickEffects, withoutEffect } from './effects.ts';
+import { dropTermZones, forgetZoneRounds, leaveZone, settleCarried, tickZones } from './object-ops.ts';
 import { castThing } from './object-ops.ts';
 import { applyDoes, planSpend } from './does.ts';
 import { applyBlockOp } from '../shared/fx/blocks.ts';
@@ -276,6 +276,8 @@ function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string
   // the number typed into Защита of the version 1 sheet is a manual replacement (as the migration made the old one)
   if (p.defense !== undefined) next.overrides = { ...next.overrides, defense: p.defense };
   if (p.speed !== undefined) next.speed = p.speed;
+  if (p.nightSight === 0) delete next.nightSight;
+  else if (p.nightSight !== undefined) next.nightSight = p.nightSight;
   if (p.notes !== undefined) next.notes = p.notes.text;
   if (p.gmNotes !== undefined) next.gmNotes = p.gmNotes.text;
   if (p.abilities !== undefined) {
@@ -1062,7 +1064,7 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
 }
 
 /** Adds what `more` touched to `into`; the optional members appear only when `more` has them. */
-function mergeTouched(into: Touched, more: Touched): void {
+export function mergeTouched(into: Touched, more: Touched): void {
   for (const id of more.chars) into.chars.add(id);
   for (const id of more.tokens) into.tokens.add(id);
   for (const id of more.abilities) into.abilities.add(id);
@@ -1091,12 +1093,14 @@ function tickTurn(w: World, before: TurnState | null, after: TurnState | null, e
 }
 
 /** The order of turns as the GM's request leaves it: the round, or who goes when. */
-function turnAfter(w: World, op: TurnOp, env: OpEnv): TurnState | null {
+function turnAfter(w: World, op: Exclude<TurnOp, { kind: 'end' }>, env: OpEnv): TurnState | null {
   const t = w.turn;
   switch (op.kind) {
-    case 'next': return nextRound(t);
+    case 'next': return op.round !== undefined && op.round !== roundOf(t) ? t : nextRound(t);
     case 'back': return backRound(t) ?? t;
-    case 'pass': return passTurn(t);
+    // pressed for another turn: somebody was faster, and the table is where the press wanted it
+    case 'pass': return (op.round ?? roundOf(t)) !== roundOf(t) || (op.at !== undefined && op.at !== (t?.queue?.at ?? null)) ? t : passTurn(t);
+    case 'done': return op.round !== roundOf(t) || op.at !== (t?.queue?.at ?? null) ? t : passTurn(t);
     case 'queue': return queueOn(t, op.on, [...w.tokens()].filter((x) => !x.hidden && w.char(x.char)?.kind === 'pc').map((x) => x.id));
     case 'at': return turnAt(t, op.token);
     case 'join': return joinQueue(t, op.tokens.filter((id) => w.token(id) !== undefined));
@@ -1113,13 +1117,40 @@ function turnAfter(w: World, op: TurnOp, env: OpEnv): TurnState | null {
   }
 }
 
+/** «Закончил ход»: the figurine is his and on the table for him; whose turn it is he learns from no refusal. */
+function mayPassOwn(w: World, a: Actor, token: Id): Verdict {
+  const f = findToken(w, a, token);
+  return f === null ? { ok: false, code: 'not-found' } : mayMoveToken(a, f.t, f.c);
+}
+
 /**
- * What the GM does to the rounds and the order of turns. A change of the round counts every lasting thing with it,
+ * «Закончить бой». The counter falls back to the first round and nothing counts that as time going back: what lasts keeps
+ * what is left of it, and what ran out in the fight stays gone for «Назад» of the next one.
+ */
+function fightEnd(w: World, op: Extract<TurnOp, { kind: 'end' }>, env: OpEnv): Touched {
+  const touched = emptyTouched();
+  const next = endFight(w.turn);
+  const ended = next !== w.turn;
+  storeTurn(w, next, touched);
+  if (op.zones) mergeTouched(touched, dropTermZones(w, env));
+  if (op.conditions) mergeTouched(touched, dropTermConditions(w));
+  if (ended || op.conditions) mergeTouched(touched, endEffects(w, op.conditions === true));
+  if (ended) {
+    clearConditionHistory(w);
+    clearEffectHistory(w);
+    forgetZoneRounds(w);
+  }
+  return touched;
+}
+
+/**
+ * What the GM does to the rounds and the order of turns, and the turn a player passes on. A change of the round counts every lasting thing with it,
  * whichever button made it. «Назад» in the first round, or «Следующий» at the top of LIMITS.rounds, finds nothing to do.
  */
 export function turnSet(w: World, a: Actor, op: TurnOp, env: OpEnv): OpResult<{}> {
-  const v = mayEditTurn(a);
+  const v = op.kind === 'done' ? mayPassOwn(w, a, op.at) : mayEditTurn(a);
   if (!v.ok) return fail(v.code);
+  if (op.kind === 'end') return done({}, fightEnd(w, op, env));
   const before = w.turn;
   const next = turnAfter(w, op, env);
   const touched = touching({});

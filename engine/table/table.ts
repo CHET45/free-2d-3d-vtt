@@ -40,6 +40,7 @@ import type { JournalFeed } from './state/journal.ts';
 import { createRolls, type TableRolls } from './rolls.ts';
 import { createBar, type TableBar } from './bar.ts';
 import { mountDiceTray } from './ui/dice-tray.ts';
+import { mountRollAsk } from './ui/roll-ask.ts';
 import { mountRollToasts } from './ui/roll-toast.ts';
 import { mountSound, type SoundPlayer } from './sound.ts';
 import { openVolumes } from '../settings/volume-view.ts';
@@ -414,10 +415,12 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   if (diagnose) buttons.addMenuItem({ id: 'diag', label: t('Диагностика'), order: 25, run: diagnose });
   buttons.addMenuItem({ id: 'source', label: VERSION ? t`Исходный код · ${VERSION}` : t('Исходный код'), order: 90, run: () => void window.open(SOURCE_URL, '_blank', 'noopener') });
   buttons.addDockButton({ tab: 'sheet', label: t('Лист'), key: 'C', icon: 'sheet', order: 10 });
-  buttons.addDockButton({ tab: JOURNAL_TAB, label: JOURNAL_LABEL, key: 'L', icon: 'chat', order: 30 });
+  let news = '';
+  buttons.addDockButton({ tab: JOURNAL_TAB, label: JOURNAL_LABEL, key: 'L', icon: 'chat', order: 30, badge: () => news });
   // «Кубики» stands first; the label of a landed roll over the bottom panel
   mountDiceTray(table);
   mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true));
+  if (o.role === 'player') mountRollAsk(table);
   buttons.addDockButton({ tab: RECORDS_TAB, label: t('Записи'), key: 'J', icon: 'book', order: 20 });
   // the grips of the bottom panel: its rows and cells in a row
   mountPanelResize(shell.hud.root, shell.grid);
@@ -438,7 +441,15 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   views.push(mountParty(partyHost, table));
   views.push(mountVitals(vitalsHost, table));
   views.push(mountHotbar(hotbarHost, table));
-  views.push(mountJournal(journalTab.body, table, journalTab));
+  // a replay and the workshop (no lobby) have nobody who writes: a replayed evening is no news, nor the reading of it
+  views.push(mountJournal(journalTab.body, table, journalTab, o.lobby === false ? undefined : {
+    above: shell.hud.above,
+    prefs: storage(() => localStorage),
+    badge(text) {
+      news = text;
+      buttons.refresh();
+    },
+  }));
   sheet = mountSheet(sheetHost, table, sheetTab);
   records = mountRecords(recordsHost, table, recordsTab);
   mountQuickNote(table, records);

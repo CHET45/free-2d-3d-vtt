@@ -28,6 +28,26 @@
 .jr .say { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); align-items: center; }
 .jr input.f { width: 100%; min-width: 0; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; color: inherit; }
 .jr .say .sh-seg { flex: none; }
+/* the GM's choice of players: a row of its own over the field, as many lines as the names take */
+.jr .say:has(> .jr-to) { flex-wrap: wrap; }
+.jr .say .jr-to { order: -1; flex: 1 0 100%; flex-wrap: wrap; box-sizing: border-box; }
+.jr .say .jr-to button { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* what is typed now goes to a few, not to everyone */
+.jr input.jr-private { border-color: var(--warn); }
+.jr .jr-reply { display: block; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--mut); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.jr .jr-reply:hover { color: var(--tx); }
+@media (pointer: coarse) {
+  .jr .jr-reply { min-height: 40px; padding-right: 16px; }
+  .jr .say .sh-seg button { min-height: 40px; }
+}
+/* the label of a private message that came (say-pops.ts), in the region over the bottom panel; seen in the clean scene too,
+   as the labels of rolls are */
+.say-pops { display: flex; flex-direction: column; gap: 6px; align-items: center; order: -1; max-width: 100%; }
+.hud.sh-clean .sh-above > .say-pops { visibility: visible; }
+.say-pop { pointer-events: auto; box-sizing: border-box; max-width: min(420px, 100%); padding: 6px 14px; border-radius: 12px; background: rgba(10, 11, 14, .94); border: 1px solid var(--warn); color: var(--tx); font: inherit; font-size: 13px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.say-pop-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.say-pop b { color: var(--c); margin-right: 6px; }
+.say-pop small { color: var(--mut); margin-right: 6px; }
 .jr .say .sh-seg button { font: inherit; }
 /* a picture the GM showed: a press opens it again */
 .jr .jr-pic { display: block; margin: 3px 0; padding: 0; border: 0; border-radius: 7px; background: none; cursor: zoom-in; }

@@ -54,6 +54,14 @@ export interface MapWall {
   low?: true;
 }
 
+/** What burns on the map for good: a lamp, a hearth. In the dark the characters see what it lights; the picture shows it, nothing else does. */
+export interface MapLamp {
+  /** Metres from the top-left corner. */
+  at: [number, number];
+  /** How far it lights, metres. */
+  r: number;
+}
+
 /**
  * A floor above the map itself, which is the lowest one: another picture of the same width laid at the height `y`. A
  * figurine, a thing or a line of the pencil is on a floor by its own height alone (`floorAt`).
@@ -66,6 +74,7 @@ export interface MapFloor {
   image: string;
   places: MapPlace[];
   walls?: MapWall[];
+  lamps?: MapLamp[];
   /** Where the figurines the GM or the stairs bring up come onto it, metres. */
   entry?: [number, number];
 }
@@ -84,8 +93,12 @@ export interface Map2d {
   pass?: true;
   /** Where the figurines the players put down themselves come onto the map, metres. */
   entry?: [number, number];
-  /** A dark place: how far from himself a character sees, metres. Absent: as far as the walls let him. */
+  /** A dark place: how far from himself a character sees, metres; farther he sees what is lit. Absent: as far as the walls let him. */
   sight?: number;
+  /** It is dark at night alone (`Settings.light`). Absent: a map with `sight` is always dark. */
+  dark?: 'night';
+  /** Of the map itself; those of a floor above are its own. */
+  lamps?: MapLamp[];
   /** How high the walls stand in the 3D view, metres. Absent: `WALL_HIGH`. */
   wallHeight?: number;
   /** The lowest floor's name; told only on a map with more of them. */
@@ -143,7 +156,7 @@ export interface ScenePage {
  * show the plan of every room (the server sends what their characters see and stops their figurines: server/walls.ts).
  * Nor a word of the other floors: a player is told of each when he comes to know it.
  */
-export function playersMap({ walls: _, pass: _p, entry: _e, sight: _s, ground: _g, floors, ...m }: Map2d): Map2d {
+export function playersMap({ walls: _, pass: _p, entry: _e, sight: _s, dark: _d, lamps: _l, ground: _g, floors, ...m }: Map2d): Map2d {
   return { ...m, places: playersPlaces(m.places, 0, floors ?? []) };
 }
 
@@ -168,6 +181,8 @@ export const IMAGE_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\.(webp|png|jpe?g)$/i;
 export const MAP_PLACES = 200;
 /** Walls and doors on one map: what is seen is counted against each of them. */
 export const MAP_WALLS = 600;
+/** Lamps on one floor of a map. */
+export const MAP_LAMPS = 40;
 /** How far one may see in a dark place, metres. */
 export const SIGHT: readonly [number, number] = [0.5, LIMITS.world];
 /** The height of the walls in the 3D view, metres: of a map that names none, low enough to look over; and what a map may name. */
@@ -254,6 +269,22 @@ function readWalls(raw: unknown, root: string, bad: Bad, doors: Set<string>): Ma
   return walls;
 }
 
+function readLamps(raw: unknown, root: string, bad: Bad): MapLamp[] {
+  const lamps: MapLamp[] = [];
+  const list = raw ?? [];
+  const [lo, hi] = LIMITS.lightRadius;
+  if (!Array.isArray(list)) bad(root, 'lamps — список ламп');
+  else if (list.length > MAP_LAMPS) bad(root, `ламп не больше ${MAP_LAMPS}`, 'size');
+  else {
+    list.forEach((it, i) => {
+      if (!isObj(it) || !spot(it.at)) return bad(`${root}/${i}`, `лампа — объект: at — [x, z] в метрах от левого верхнего угла, каждое от 0 до ${LIMITS.world}, r — дальность света`);
+      if (!finite(it.r) || it.r < lo || it.r > hi) return bad(`${root}/${i}/r`, `r — как далеко светит лампа, метры, от ${lo} до ${hi}`);
+      lamps.push({ at: [it.at[0], it.at[1]], r: it.r });
+    });
+  }
+  return lamps;
+}
+
 /** Reads a parsed map.json; every problem is an error with its JSON pointer. */
 export function readMap2d(raw: unknown): MapRead {
   const issues: Issue[] = [];
@@ -293,11 +324,13 @@ export function readMap2d(raw: unknown): MapRead {
   const stairs: StairsRead[] = [];
   const places = readPlaces(raw.places, '/places', bad, null, placeIds, stairs);
   const walls = readWalls(raw.walls, '/walls', bad, doorIds);
-  const { pass, entry, sight, wallHeight } = raw;
+  const lamps = readLamps(raw.lamps, '/lamps', bad);
+  const { pass, entry, sight, dark, wallHeight } = raw;
   if (pass !== undefined && typeof pass !== 'boolean') bad('/pass', 'pass — true или false: стены пропускают фигурки игроков');
   if (entry !== undefined && !spot(entry)) bad('/entry', ENTRY_WORDS);
   const far = (v: unknown): v is number => finite(v) && v >= SIGHT[0] && v <= SIGHT[1];
   if (sight !== undefined && !far(sight)) bad('/sight', `sight — как далеко видит персонаж в темноте, метры, от 0,5 до ${SIGHT[1]}`);
+  if (dark !== undefined && dark !== 'night') bad('/dark', 'dark — "night": темно только ночью; без него карта с sight тёмная всегда');
   const tall = (v: unknown): v is number => finite(v) && v >= WALL_HEIGHTS[0] && v <= WALL_HEIGHTS[1];
   if (wallHeight !== undefined && !tall(wallHeight)) bad('/wallHeight', 'wallHeight — высота стен в объёмном виде, метры, от 0,3 до 4');
   const { ground } = raw;
@@ -321,7 +354,8 @@ export function readMap2d(raw: unknown): MapRead {
       if (typeof it.image !== 'string' || !IMAGE_RE.test(it.image)) return bad(`${at}/image`, 'image — имя картинки этажа рядом с map.json (webp, png или jpg)');
       if (it.entry !== undefined && !spot(it.entry)) return bad(`${at}/entry`, ENTRY_WORDS);
       const own = readWalls(it.walls, `${at}/walls`, bad, doorIds);
-      floors.push({ id, name: name.trim(), y, image: it.image, places: readPlaces(it.places, `${at}/places`, bad, id, placeIds, stairs), ...(own.length > 0 ? { walls: own } : {}), ...(spot(it.entry) ? { entry: [it.entry[0], it.entry[1]] } : {}) });
+      const burn = readLamps(it.lamps, `${at}/lamps`, bad);
+      floors.push({ id, name: name.trim(), y, image: it.image, places: readPlaces(it.places, `${at}/places`, bad, id, placeIds, stairs), ...(own.length > 0 ? { walls: own } : {}), ...(burn.length > 0 ? { lamps: burn } : {}), ...(spot(it.entry) ? { entry: [it.entry[0], it.entry[1]] } : {}) });
     });
   }
   for (const s of stairs) {
@@ -331,7 +365,7 @@ export function readMap2d(raw: unknown): MapRead {
   if (issues.length) return { ok: false, issues };
   return { ok: true, value: {
     v: 1, image: image as string, width: width as number, grid, places, ...(walls.length > 0 ? { walls } : {}),
-    ...(pass === true ? { pass: true } : {}), ...(spot(entry) ? { entry: [entry[0], entry[1]] } : {}), ...(far(sight) ? { sight } : {}), ...(tall(wallHeight) ? { wallHeight } : {}),
+    ...(pass === true ? { pass: true } : {}), ...(spot(entry) ? { entry: [entry[0], entry[1]] } : {}), ...(far(sight) ? { sight, ...(dark === 'night' ? { dark } : {}) } : {}), ...(lamps.length > 0 ? { lamps } : {}), ...(tall(wallHeight) ? { wallHeight } : {}),
     ...(floors.length > 0 ? { ...(named(ground) ? { ground: ground.trim() } : {}), floors } : {}),
   } };
 }
@@ -372,10 +406,13 @@ export function heightRefusal(width: number, height: number): string | null {
 export function placesOutside(map: Map2d, height: number): Issue[] {
   const out: Issue[] = [];
   const over = ([x, z]: readonly [number, number]): boolean => x > map.width || z > height;
-  const look = ({ places, entry }: Pick<Map2d, 'places' | 'entry'>, root: string): void => {
+  const look = ({ places, entry, lamps }: Pick<Map2d, 'places' | 'entry' | 'lamps'>, root: string): void => {
     places.forEach((p, i) => {
       if (over(p.at)) out.push({ path: `${root}/places/${i}/at`, code: 'range', msg: `за краем карты ${map.width} × ${height} м`, level: 'warn' });
       if (p.to && over(p.to.at)) out.push({ path: `${root}/places/${i}/to/at`, code: 'range', msg: `выход лестницы за краем карты ${map.width} × ${height} м`, level: 'warn' });
+    });
+    lamps?.forEach((l, i) => {
+      if (over(l.at)) out.push({ path: `${root}/lamps/${i}/at`, code: 'range', msg: `лампа за краем карты ${map.width} × ${height} м`, level: 'warn' });
     });
     if (entry && over(entry)) out.push({ path: `${root}/entry`, code: 'range', msg: `точка входа за краем карты ${map.width} × ${height} м`, level: 'warn' });
   };

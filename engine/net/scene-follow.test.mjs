@@ -6,7 +6,7 @@ import { mock, test } from 'node:test';
 import { createSceneCheck, createScenePoll } from './scene-follow.ts';
 
 function setup(answer, scene = { id: 'example' }, held = undefined) {
-  const s = { hidden: false, asks: 0, reloads: 0, signals: [] };
+  const s = { hidden: false, asks: 0, reloads: 0, signals: [], stays: [] };
   const check = createSceneCheck({
     scene,
     ask: (signal) => {
@@ -17,6 +17,7 @@ function setup(answer, scene = { id: 'example' }, held = undefined) {
     hidden: () => s.hidden,
     held,
     reload: () => s.reloads++,
+    stay: (served) => s.stays.push(served),
     timeoutMs: 20,
   });
   return { s, check };
@@ -65,9 +66,36 @@ test('one request at a time, and a hung one is given up so the checks go on', as
   assert.equal(s.asks, 1, 'the second check waits for the first');
   await first;
   assert.equal(s.signals[0].aborted, true);
+  assert.equal(s.asks, 2, 'the one asked for meanwhile follows by itself');
   const second = check();
-  assert.equal(s.asks, 2, 'asked again after the time-out');
+  assert.equal(s.asks, 3, 'asked again after the time-out');
   await second;
+});
+
+test('a check asked for while a request to the server that left hangs finds the new scene at once', async () => {
+  let asks = 0;
+  const { s, check } = setup((signal) => (++asks > 1 ? Promise.resolve({ id: 'harbour' })
+    : new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))));
+  const first = check();
+  await check();
+  await first;
+  assert.equal(s.reloads, 1);
+});
+
+test('a page that stays hears whether the server answered with its scene; one that reloads hears nothing', async () => {
+  let answer = async () => ({ id: 'example' });
+  const { s, check } = setup(() => answer());
+  await check();
+  answer = async () => { throw new Error('no server'); };
+  await check();
+  answer = async () => undefined;
+  await check();
+  s.hidden = true;
+  await check();
+  s.hidden = false;
+  answer = async () => ({ id: 'harbour' });
+  await check();
+  assert.deepEqual([s.stays, s.reloads], [[true, false, false], 1]);
 });
 
 test('a page with a map not saved yet is told of an edited one and stays; it still follows the table to another scene', async () => {

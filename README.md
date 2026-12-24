@@ -66,7 +66,6 @@ This is an early version, 0.x. It grew at one table and shows it:
   A new table takes the one of your computer, and everybody may choose another in the menu “⋯”;
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;
-- the darkness of a 2D map is one distance for all characters: no torches, no darkvision of one of them;
 - the layout of the folders will change when rules and content become separate packs.
 
 ## If something goes wrong

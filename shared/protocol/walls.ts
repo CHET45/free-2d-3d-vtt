@@ -21,8 +21,13 @@ export interface DoorView {
  * see, the GM what all the characters of the players see together. The walls themselves are never sent to a player.
  */
 export interface WallsView {
-  /** The areas seen now, one round each figurine's eye: polygons in metres of the map. */
+  /** The areas seen now, one round each figurine's eye, and in the dark the pieces of what is lit too: polygons in metres of the map. */
   areas: Array<Array<[number, number]>>;
+  /**
+   * In the dark, for each of `areas` the edges where the light ends and not a wall: runs of them, the point a run begins
+   * at and how many edges it has. The page draws those soft.
+   */
+  fade?: number[][];
   /** What was seen up to now, the present included: a bit per cell of the map, row by row, the lowest bit first, in base64. */
   seen: { cols: number; rows: number; bits: string };
   /** Those the characters see now; the GM gets every door. */
@@ -30,7 +35,7 @@ export interface WallsView {
   /** A player without a figurine on the map may put his own down: the map has a point where they come in. */
   enter?: true;
   /** The same of the floors above the viewer knows of, the lowest first. */
-  floors?: Array<Pick<WallsView, 'areas' | 'seen'> & { id: string }>;
+  floors?: Array<Pick<WallsView, 'areas' | 'fade' | 'seen'> & { id: string }>;
 }
 
 /** The walls a viewer knows, metres: four numbers a piece, `x, z` of one end and of the other. */

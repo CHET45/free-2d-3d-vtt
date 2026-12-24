@@ -74,7 +74,7 @@ export interface ScenesOptions {
   /** Makes the other scene ready while this one still runs: why it cannot be played, or null. */
   prepare(to: string): Promise<string | null>;
   /** Saves this scene and moves the table. */
-  leave(to: string, title: string): void;
+  leave(to: string, title: string, party: boolean): void;
   log(line: string): void;
 }
 
@@ -112,12 +112,13 @@ export function printMap(m: Map2d): Buffer {
     `{\n${fields.filter(([, v]) => v !== undefined).map(([k, v]) => `${pad}  "${k}": ${v}`).join(',\n')}\n${pad}}`;
   const floors = m.floors?.map((f) => `    ${object([
     ['id', line(f.id)], ['name', line(f.name)], ['y', line(f.y)], ['image', line(f.image)], ['places', list(f.places, '      ')],
-    ['walls', f.walls && list(f.walls, '      ')], ['entry', f.entry && line(f.entry)],
+    ['walls', f.walls && list(f.walls, '      ')], ['lamps', f.lamps && list(f.lamps, '      ')], ['entry', f.entry && line(f.entry)],
   ], '    ')}`);
   return Buffer.from(`${object([
     ['v', '1'], ['image', line(m.image)], ['width', line(m.width)], ['grid', line(m.grid)], ['places', list(m.places, '  ')],
     ['walls', m.walls && list(m.walls, '  ')], ['pass', m.pass && 'true'], ['entry', m.entry && line(m.entry)],
-    ['sight', m.sight === undefined ? undefined : line(m.sight)], ['wallHeight', m.wallHeight === undefined ? undefined : line(m.wallHeight)],
+    ['sight', m.sight === undefined ? undefined : line(m.sight)], ['dark', m.dark && line(m.dark)], ['lamps', m.lamps && list(m.lamps, '  ')],
+    ['wallHeight', m.wallHeight === undefined ? undefined : line(m.wallHeight)],
     ['ground', m.ground && line(m.ground)], ['floors', floors && `[\n${floors.join(',\n')}\n  ]`],
   ], '')}\n`, 'utf8');
 }
@@ -410,9 +411,9 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       if (typeof own === 'string') return refuse(400, own);
       if (!sameShape(pic, own)) return refuse(400, sentence(shapeRefusal(words(f.name, LIMITS.title))));
       pictures.push(own);
-      floors.push({ id: f.id, name: f.name, y: f.y, image: own.name, places: f.places, walls: f.walls, entry: f.entry });
+      floors.push({ id: f.id, name: f.name, y: f.y, image: own.name, places: f.places, walls: f.walls, lamps: f.lamps, entry: f.entry });
     }
-    const read = readMap2d({ v: 1, image: pic.name, width: body.width, grid: body.grid, places: body.places, walls: body.walls, pass: body.pass, entry: body.entry, sight: body.sight, wallHeight: body.wallHeight, ground: body.ground, floors });
+    const read = readMap2d({ v: 1, image: pic.name, width: body.width, grid: body.grid, places: body.places, walls: body.walls, pass: body.pass, entry: body.entry, sight: body.sight, dark: body.dark, lamps: body.lamps, wallHeight: body.wallHeight, ground: body.ground, floors });
     if (!read.ok) return refuse(400, sentence(read.issues[0]?.msg ?? 'карта не читается'));
     const height = mapHeight(read.value.width, w, h);
     const tall = heightRefusal(read.value.width, height);
@@ -423,6 +424,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       const on = parts[0] === 'floors' ? read.value.floors?.[Number(parts[1])] : undefined;
       const [kind, at] = on ? parts.slice(2) : parts;
       if (kind === 'entry') return refuse(400, on ? `Точка входа этажа «${on.name}» за краем карты.` : 'Точка входа за краем карты.');
+      if (kind === 'lamps') return refuse(400, on ? `Лампа этажа «${on.name}» за краем карты.` : 'Лампа за краем карты.');
       const place = (on ?? read.value).places[Number(at)]?.name;
       if (outside.path.endsWith('/to/at')) return refuse(400, `Выход лестницы «${place}» за краем карты.`);
       return refuse(400, on ? `Место «${place}» этажа «${on.name}» за краем карты.` : `Место «${place}» за краем карты.`);
@@ -492,7 +494,8 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     return { code: 200, body: { versions: list } };
   }
 
-  async function move(to: unknown): Promise<SceneAnswer> {
+  /** `party`: the players' figurines go along. */
+  async function move(to: unknown, party: boolean): Promise<SceneAnswer> {
     if (!o.canSwitch) return refuse(409, 'Сервер запущен без переключения сцен');
     if (typeof to !== 'string' || !o.list().includes(to)) return refuse(400, 'Нет такой сцены');
     if (to === o.current) return { code: 200, body: { ok: true } };
@@ -521,7 +524,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       const short = problem.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').replace(/\s+/g, ' ').trim();
       return refuse(409, `Сцена «${title(to)}» не собирается, стол остался здесь: ${short.length > 400 ? `${short.slice(0, 400)}…` : short}`);
     }
-    return { code: 200, body: { ok: true }, after: () => o.leave(to, title(to)) };
+    return { code: 200, body: { ok: true }, after: () => o.leave(to, title(to), party) };
   }
 
   return {
@@ -557,7 +560,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
           }
           return { code: 200, body: { ok: true } };
         });
-        case '/gm/api/scenes/switch': return move(b.to);
+        case '/gm/api/scenes/switch': return move(b.to, b.party === true);
         case '/gm/api/scenes/new': return inTurn(() => create(b));
         case '/gm/api/scenes/copy': return inTurn(() => copy(b));
         case '/gm/api/scenes/remove': return inTurn(() => remove(b.id));

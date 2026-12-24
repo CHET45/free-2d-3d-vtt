@@ -14,8 +14,10 @@ export interface JournalFeed {
   entries(): readonly JournalEntry[];
   /** Called after every change of the lines. Returns the removal. */
   onChange(fn: () => void): () => void;
-  /** A message to everyone or to the GM; `id` is its line. */
-  say(text: string, to: SayTo): Promise<({ ok: true; id: string }) | Fail>;
+  /** Called with every line that comes live, after it is held; not for the lines of a history. */
+  onLine(fn: (e: JournalEntry) => void): () => void;
+  /** A message to everyone or to the GM; `names`: the GM's private line to these players. `id` is its line. */
+  say(text: string, to: SayTo, names?: readonly string[]): Promise<({ ok: true; id: string }) | Fail>;
   /** GM: whether this screen shows the service lines. */
   service(): boolean;
   /**
@@ -26,13 +28,14 @@ export interface JournalFeed {
 }
 
 export function createJournalFeed(wire: Wire, o: { gm: boolean; cap?: number }): JournalFeed {
-  // the server keeps three kinds of lines (rolls, casts and rounds; messages; service lines), each up to its cap
-  const cap = o.cap ?? LIMITS.journalHistory * 3;
+  // the server keeps four kinds of lines (rolls, casts and rounds; messages; private ones; service lines), each up to its cap
+  const cap = o.cap ?? LIMITS.journalHistory * 4;
   let list: JournalEntry[] = [];
   /** Ids already held: a line that comes twice (a history and a live line crossing) is kept once. */
   let ids = new Set<string>();
   let serviceOn = false;
   const fns = new Set<() => void>();
+  const lineFns = new Set<(e: JournalEntry) => void>();
 
   const told = () => {
     for (const fn of fns) fn();
@@ -54,6 +57,7 @@ export function createJournalFeed(wire: Wire, o: { gm: boolean; cap?: number }):
       list = list.slice(out);
     }
     told();
+    for (const fn of lineFns) fn(e);
   }
 
   wire.on('snapshot', (s: Pick<Snapshot, 'journal'>) => {
@@ -73,7 +77,13 @@ export function createJournalFeed(wire: Wire, o: { gm: boolean; cap?: number }):
         fns.delete(fn);
       };
     },
-    say: (text, to) => wire.request<{ id: string }>('say', { text, to }),
+    onLine(fn) {
+      lineFns.add(fn);
+      return () => {
+        lineFns.delete(fn);
+      };
+    },
+    say: (text, to, names) => wire.request<{ id: string }>('say', names?.length ? { text, to: 'gm', names: [...names] } : { text, to }),
     service: () => serviceOn,
     async setService(on) {
       if (!o.gm) return { ok: false, code: 'forbidden' };

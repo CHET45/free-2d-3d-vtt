@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Server, Socket } from 'socket.io';
 import type { SchemaHooks } from '../shared/hooks.ts';
 import type { Lang } from '../shared/i18n.ts';
-import type { ClientEvents, FileProblem, PlayersLink, Requests, ServerEvents } from '../shared/protocol.ts';
+import type { ClientEvents, FileProblem, PlayersLink, Requests, ServerEvents, Traveller } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import type { Assets } from './assets.ts';
 import type { ChronicleCarry } from './chronicle.ts';
@@ -68,6 +68,10 @@ export interface TableServer {
   mapRead(m: WallMap): void;
   /** The 2D map on the table was saved: every page asks for it at once. */
   sceneSaved(): void;
+  /** The table goes to another scene: every page is told before the links are cut. `title`: for the GM's pages alone. */
+  leaving(title: string): void;
+  /** Who goes along to another scene, for the `party` of its server. */
+  party(): Traveller[];
   /** `sceneProblems` answers something else now: the GM's pages get the list anew. */
   problemsChanged(): void;
   /** Russian lines for the console: counts, each problem with file and first issue, reveals still shown. */
@@ -151,6 +155,8 @@ export interface TableOptions {
   sceneProblems?: () => FileProblem[];
   /** The session the scene before was recording when the GM switched to this one: recording goes on at once. */
   carry?: ChronicleCarry;
+  /** The players' figurines that come along from the scene before (server/party.ts). */
+  party?: Traveller[];
   /** The port it will listen on, for the lock of the campaign folder (store/lock.ts). */
   port?: number;
   /** And the address, when it listens on one alone. */

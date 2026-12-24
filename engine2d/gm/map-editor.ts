@@ -13,17 +13,18 @@ import { postScenes, type SceneEditor } from '../../engine/gm/scenes-tab.ts';
 import type { Table } from '../../engine/table/table.ts';
 import { field } from '../../engine/table/ui/field.ts';
 import type { Tpl } from '../../engine/table/ui/view.ts';
-import { DARK_FEET } from '../../shared/dark.ts';
+import { DARK_FEET, ownRange } from '../../shared/dark.ts';
 import { assetUrl } from '../../shared/ids.ts';
 import { LIMITS } from '../../shared/limits.ts';
-import { MAP_FLOORS, sameShape, type MapPlace, type MapVersion, type ScenePage } from '../../shared/map2d.ts';
+import type { Darkness } from '../../shared/model.ts';
+import { MAP_FLOORS, MAP_LAMPS, sameShape, type MapPlace, type MapVersion, type ScenePage } from '../../shared/map2d.ts';
 import { feetToMetres, metresToFeet } from '../../shared/units.ts';
 import type { App2d } from '../app.ts';
 import { drawGrid } from '../grid.ts';
 import { createDraftKeep, type KeptDraft } from './draft-keep.ts';
 import {
-  addFloor, addPlace, basePicture, cellsAcross, draftBody, draftHeight, draftOf, draftProblem, dropFloor, dropPlace, editPlace, firstLine, fitCells,
-  floorsOf, movePlace, movesPicture, otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setFloorY, setOffset, setPicture, setSight, setStairs, setWallHeight, setStep, setVersion, setWidth, stairsEnd, toFloor, type MapDraft,
+  addFloor, addLamp, addPlace, basePicture, cellsAcross, darkWhen, draftBody, draftHeight, draftOf, draftProblem, dropFloor, dropLamp, dropPlace, editPlace, firstLine, fitCells,
+  floorsOf, movePlace, movesPicture, otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setDark, setFloorY, setLamp, setOffset, setPicture, setSight, setStairs, setWallHeight, setStep, setVersion, setWidth, stairsEnd, toFloor, type MapDraft,
 } from './map-draft.ts';
 import { createWallEditor, type WallTool } from './map-walls.ts';
 import { decimal, locale, t } from '../../shared/i18n.ts';
@@ -36,12 +37,19 @@ const COLOR = '#ffd166';
 /** A place of the GM's own, as its label on the map has it. */
 const GM_COLOR = '#e0486c';
 
-type Tool = 'cell' | 'grid' | 'place' | WallTool;
+/** The light of a lamp on the map. */
+const LAMP_COLOR = '#ff9d4a';
+/** How far a new lamp lights, feet: a torch. */
+const LAMP_FEET = 30;
+const DARK: ReadonlyArray<readonly [Darkness['when'], string]> = [['never', t('никогда')], ['night', t('ночью')], ['always', t('всегда')]];
+
+type Tool = 'cell' | 'grid' | 'place' | 'lamp' | WallTool;
 const isWallTool = (t: Tool | null): t is WallTool => t === 'wall' || t === 'room' || t === 'door' || t === 'entry';
 const HINT: Record<Tool, string> = {
   cell: t('Щёлкните по двум противоположным углам квадрата на картинке. Esc — отмена'),
   grid: t('Тяните сетку по карте. Esc — готово'),
   place: t('Щёлкните по карте, где это место. Esc — отмена'),
+  lamp: t('Щёлкайте там, где на картинке лампа, очаг или костёр. Esc — готово'),
   wall: t('Стены: щёлкайте по углам, щелчок по последней точке или Esc — закончить линию, Backspace или Z — убрать отрезок, Alt — не по сетке'),
   room: t('Комната: щёлкните по двум противоположным углам. Z — отменить, Alt — не по сетке, Esc — готово'),
   entry: t('Щёлкните, где появляются новые фигурки игроков. Esc — отмена'),
@@ -98,6 +106,8 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
     let pointer: [number, number] | null = null;
     /** The place whose mark is shown brighter: chosen in the list or in the hand. */
     let chosen: string | null = null;
+    /** The lamp last put, moved or set, by its place in the list of the floor. */
+    let lamp: number | null = null;
     let uploading = false;
     let saving = false;
     let asking = false;
@@ -141,6 +151,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         if (tool) ctx.input.leave(modeId(tool));
         wallEditor.other();
         chosen = null;
+        lamp = null;
         set(next);
       }
       ctx.floors.show(ctx.floors.list().findIndex((f) => f.id === id));
@@ -186,13 +197,35 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         g.lineWidth = 2;
         g.strokeStyle = COLOR;
         for (const token of store.tokens()) {
-          if (token.hidden || !ctx.floors.here(token.p[1]) || !store.char(token.char)?.owner) continue;
+          const char = store.char(token.char);
+          if (token.hidden || !ctx.floors.here(token.p[1]) || !char?.owner) continue;
           const [x, y] = f.toScreen(token.p[0], token.p[2]);
           g.beginPath();
-          g.arc(x, y, draft.sight * s * f.view.scale, 0, Math.PI * 2);
+          g.arc(x, y, ownRange(draft.sight, 'nightSight' in char ? char : undefined) * s * f.view.scale, 0, Math.PI * 2);
           g.stroke();
         }
         g.restore();
+        draft.lamps?.forEach((l, i) => {
+          const [x, y] = f.toScreen(l.at[0] * s, l.at[1] * s);
+          const r = l.r * s * f.view.scale;
+          const glow = g.createRadialGradient(x, y, 0, x, y, r);
+          glow.addColorStop(0, 'rgba(255,157,74,0.4)');
+          glow.addColorStop(1, 'rgba(255,157,74,0.05)');
+          g.beginPath();
+          g.arc(x, y, r, 0, Math.PI * 2);
+          g.fillStyle = glow;
+          g.fill();
+          g.lineWidth = i === lamp ? 2.5 : 1;
+          g.strokeStyle = LAMP_COLOR;
+          g.stroke();
+          g.beginPath();
+          g.arc(x, y, i === lamp ? 9 : 7, 0, Math.PI * 2);
+          g.fillStyle = LAMP_COLOR;
+          g.fill();
+          g.lineWidth = 2;
+          g.strokeStyle = '#fff';
+          g.stroke();
+        });
       }
       if (corner && pointer) {
         const [x0, y0] = f.toScreen(corner[0], corner[1]);
@@ -236,9 +269,35 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       }
       return null;
     };
+    const lampAt = (px: number, py: number): number => (draft.sight === null ? -1 : (draft.lamps ?? []).findIndex((l) => {
+      const [x, y] = ctx.toScreen(l.at[0] / k(), l.at[1] / k());
+      return Math.hypot(x - px, y - py) <= GRAB_PX;
+    }));
+    const dragLamp = (index: number): Gesture => {
+      const { at } = draft.lamps![index];
+      let went = false;
+      const go = (q: Pointer): void => {
+        went = true;
+        lamp = index;
+        set(setLamp(draft, index, { at: toDraft(q.x, q.y) }));
+      };
+      return {
+        move: go,
+        end(q, how) {
+          if (how === 'cancel') {
+            if (went) set(setLamp(draft, index, { at }));
+          }
+          else if (how === 'drop') go(q);
+          else chooseLamp(index, true);
+        },
+      };
+    };
     const dragMark = (p: Pointer): Gesture | null => {
       const hit = markAt(p.x, p.y);
-      if (!hit) return null;
+      if (!hit) {
+        const at = lampAt(p.x, p.y);
+        return at < 0 ? null : dragLamp(at);
+      }
       const from = hit.at;
       let went = false;
       const go = (q: Pointer): void => {
@@ -259,7 +318,8 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
     };
     offs.push(ctx.input.layer({
       down: dragMark,
-      hover: (p) => (markAt(p.x, p.y) ? { tip: t('Потяните, чтобы передвинуть место'), cursor: 'grab' } : null),
+      hover: (p) => (markAt(p.x, p.y) ? { tip: t('Потяните, чтобы передвинуть место'), cursor: 'grab' }
+        : lampAt(p.x, p.y) >= 0 ? { tip: t('Потяните, чтобы передвинуть лампу'), cursor: 'grab' } : null),
     }, INPUT_ORDER));
     offs.push(ctx.input.layer(wallEditor.idle, INPUT_ORDER - 1));
 
@@ -268,6 +328,12 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       ctx.markDirty('tools');
       paint();
       if (focus) host.querySelector<HTMLInputElement>(`[data-place="${id}"] input`)?.focus();
+    }
+    function chooseLamp(index: number, focus: boolean): void {
+      lamp = index;
+      ctx.markDirty('tools');
+      paint();
+      if (focus) host.querySelector<HTMLInputElement>(`[data-lamp="${index}"] input`)?.focus();
     }
 
     // ── The tools: two corners of a cell, the grid in the hand, a new place ──
@@ -312,6 +378,19 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
               choose(added.places[added.places.length - 1].id, true);
             }
             ctx.input.leave(mode.id);
+          } else if (next === 'lamp') {
+            const there = lampAt(p.x, p.y);
+            if (there >= 0) {
+              chooseLamp(there, false);
+              return true;
+            }
+            const added = addLamp(draft, x, z, (lamp === null ? undefined : draft.lamps?.[lamp]?.r) ?? feetToMetres(LAMP_FEET));
+            if (added === draft) error = t`Ламп на этаже уже ${MAP_LAMPS}, больше нельзя.`;
+            else {
+              lamp = added.lamps!.length - 1;
+              set(added);
+            }
+            paint();
           } else if (next === 'cell') {
             if (!corner) {
               corner = ctx.toMap(p.x, p.y);
@@ -392,6 +471,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           note = up.picture.note;
           wallEditor.other();
           chosen = null;
+          lamp = null;
           return set(next.floors[0].floorName ? next : { ...next, floors: next.floors.map((f, i) => (i === 0 ? { ...f, floorName: t`Этаж ${1}` } : f)) });
         }
       } else error = up.error;
@@ -403,6 +483,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       pictures.delete(gone);
       wallEditor.other();
       chosen = null;
+      lamp = null;
       set(next);
       ctx.floors.show(ctx.floors.list().findIndex((f) => f.id === next.floor));
     }
@@ -448,6 +529,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       if (tool) ctx.input.leave(modeId(tool));
       wallEditor.other();
       chosen = null;
+      lamp = null;
       const { floor } = draft;
       set(toFloor(next, floor));
       if (draft.floor !== floor) ctx.floors.show(0);
@@ -558,6 +640,34 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       </div>
     </div>`;
 
+    const lampRow = (l: { at: [number, number]; r: number }, i: number): Tpl => html`<div class="gm-scenes-line" data-lamp=${i} role="group" aria-label=${t`Лампа ${i + 1}`}
+        @focusin=${() => { if (lamp !== i) chooseLamp(i, false); }}>
+      ${numberField(t`Лампа ${i + 1}: светит на, фт (${number(Math.round(l.r * 10) / 10)} м)`, metresToFeet(l.r), (n) => set(setLamp(draft, i, { r: feetToMetres(n) })))}
+      <button class="btn" type="button" @click=${() => { chooseLamp(i, false); ctx.lookAt(l.at[0] / k(), l.at[1] / k()); }}>${t('Показать')}</button>
+      <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => { lamp = null; set(dropLamp(draft, i)); }}>${t('Убрать')}</button>
+    </div>`;
+    /** When it is dark here, how far one sees then and what burns on the map. */
+    const darkPanel = (): Tpl => {
+      const now = darkWhen(draft);
+      return html`<div class="gm-item">
+          <h3 class="gm-block-title">${t('Темнота')}</h3>
+          <div class="gm-scenes-line"><label class="gm-field"><span>${t('Здесь темно')}</span><select class="inp" ?disabled=${saving}
+            @change=${(e: Event) => {
+              const when = (e.target as HTMLSelectElement).value as Darkness['when'];
+              if (when === 'never' && tool === 'lamp') ctx.input.leave(modeId(tool));
+              set(setDark(draft, when, feetToMetres(DARK_FEET)));
+            }}>
+            ${DARK.map(([value, label]) => html`<option value=${value} .selected=${value === now}>${label}</option>`)}</select></label>
+          ${draft.sight === null ? nothing : numberField(t`Видно на, фт (${number(Math.round(draft.sight * 10) / 10)} м)`, metresToFeet(draft.sight), (n) => set(setSight(draft, feetToMetres(n))))}</div>
+          ${now === 'never' ? html`<p class="gm-note">${t('Ночь, подземелье, густой туман: персонаж видит на заданное расстояние вокруг себя, а дальше только то, что освещено.')}</p>` : html`
+          <p class="gm-note">${now === 'night' ? t('Стемнеет, когда вы поставите время суток «Ночь» во вкладке «Сцена». Пока светло, карта видна как обычно.') : nothing}
+            ${t('Персонаж видит на это расстояние или на своё ночное зрение из листа, а дальше только то, что освещают факелы и лампы. Где он уже был, карта остаётся притушенной.')}</p>
+          <div class="gm-scenes-line">${toolButton('lamp', t('Поставить лампу'))}</div>
+          <p class="gm-note">${t('Лампа, очаг или костёр, которые нарисованы на картинке: они горят всегда. Факел, который берут в руки и гасят, — это вещь с поведением «Свет». Сквозь стены и закрытые двери свет не проходит.')}</p>
+          ${draft.lamps?.map(lampRow)}`}
+        </div>`;
+    };
+
     const pictureLine = (): Tpl => html`<div class="gm-scenes-line">${pictureButtons(table, uploading ? t('Загружаю…') : t('Заменить картинку…'), uploading || saving, (file) => void replacePicture(file), true)}
             <span class="gm-note">${t`${draft.picture.w} × ${draft.picture.h} точек`}</span></div>
           ${note ? html`<p class="gm-note">${note}</p>` : nothing}`;
@@ -579,7 +689,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           ${at > 0 ? html`<div class="gm-scenes-line">${numberField(t`Высота над нижним этажом, м (${number(Math.round(metresToFeet(draft.y)))} фт)`, draft.y, (n) => set(setFloorY(draft, n)))}
             <button class="btn gm-danger" type="button" ?disabled=${saving || uploading} @click=${takeFloor}>${t('Убрать этаж')}</button></div>` : nothing}
           ${pictureLine()}
-          <p class="gm-note">${t('Стены, места и точка входа ниже относятся к этому этажу. Размер, сетка и темнота у всех этажей общие. Игрок узнаёт об этаже, когда там оказался его персонаж.')}</p>
+          <p class="gm-note">${t('Стены, места, лампы и точка входа ниже относятся к этому этажу. Размер, сетка и темнота у всех этажей общие. Игрок узнаёт об этаже, когда там оказался его персонаж.')}</p>
           ${all.length > MAP_FLOORS ? nothing : addLine()}
         </div>`;
     };
@@ -636,15 +746,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
             ${numberField(t`Высота стен, м (${number(Math.round(metresToFeet(draft.wallHeight)))} фт)`, draft.wallHeight, (n) => set(setWallHeight(draft, n)))}</div>
           <p class="gm-note">${t('До 1,2 м стены низкие, и поверх них всё видно. Высокая стена, которая закрывает вид, опускается сама.')}</p>
         </div>`}
-        <div class="gm-item">
-          <h3 class="gm-block-title">${t('Темнота')}</h3>
-          <label class="gm-check"><input type="checkbox" .checked=${draft.sight !== null} ?disabled=${saving}
-            @change=${(e: Event) => set(setSight(draft, (e.target as HTMLInputElement).checked ? feetToMetres(DARK_FEET) : null))}>${t('Здесь темно')}</label>
-          ${draft.sight === null ? nothing : html`<div class="gm-scenes-line">
-            ${numberField(t`Видно на, фт (${number(Math.round(draft.sight * 10) / 10)} м)`, metresToFeet(draft.sight), (n) => set(setSight(draft, feetToMetres(n))))}</div>`}
-          <p class="gm-note">${draft.sight === null ? t('Ночь, подземелье, густой туман: персонаж видит только на заданное расстояние вокруг себя.')
-            : t('Каждый игрок видит карту и фигурки не дальше этого от своих персонажей. Где они уже были, карта остаётся притушенной.')}</p>
-        </div>
+        ${darkPanel()}
         <div class="gm-item">
           <h3 class="gm-block-title">${t('Места')}${draft.floors.length > 1 ? ` · ${draft.floorName}` : nothing}</h3>
           <p class="gm-note">${t('Подписи на карте и список под названием сцены. Их видят игроки, кроме мест «Только для меня».')}</p>

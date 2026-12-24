@@ -7,7 +7,7 @@ import { parseFormula } from '../../../shared/dice.ts';
 import { t } from '../../../shared/i18n.ts';
 import { isSkill, SKILLS } from '../../../shared/sheet.ts';
 import type { AbilityRoll, Attack, BarCell, CustomSkill, Id, Item } from '../../../shared/model.ts';
-import type { RollEvent, RollFrom, RollRequest, RollVis } from '../../../shared/protocol.ts';
+import type { AskWhat, RollEvent, RollFrom, RollRequest, RollVis } from '../../../shared/protocol.ts';
 import { hitParts, type SheetCalc } from '../../../shared/sheet-calc.ts';
 import type { MagicWords } from './magic.ts';
 
@@ -67,25 +67,33 @@ export function modsRule(m: RollMods): { adv: Adv; vis: RollVis | null } {
 
 const d20Spec = (c: RollChar, mod: number, label: string, from: RollFrom): RollSpec => ({ kind: 'd20', mod, label, from, char: c.id });
 
+/** What a row of the sheet that needs no character is called: `stat.N`, `save.N`, `skill.<id>`, `init`; '' for another one. */
+export function rowLabel(ref: string): string {
+  if (ref === 'init') return t('Инициатива');
+  const stat = /^(stat|save)\.([0-5])$/.exec(ref);
+  if (stat) return stat[1] === 'stat' ? t`Проверка ${STAT_OF[Number(stat[2])]}` : t`Спасбросок ${STAT_OF[Number(stat[2])]}`;
+  return ref.startsWith('skill.') ? SKILLS.find((s) => s.id === ref.slice(6))?.label ?? '' : '';
+}
+
 /** A row of the sheet by its roll ref (`stat.N`, `save.N`, `skill.<id>`, `custom.<id>`, `init`, `ce`); null for none. */
 export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec | null {
   const k = c.calc;
-  if (ref === 'init') return d20Spec(c, k.initiative.value, t('Инициатива'), { kind: 'init', ref: '' });
+  if (ref === 'init') return d20Spec(c, k.initiative.value, rowLabel(ref), { kind: 'init', ref: '' });
   if (ref === 'ce') return d20Spec(c, k.ceAttack.value, magic.attack, { kind: 'attack', ref: 'ce' });
   const stat = /^(stat|save)\.([0-5])$/.exec(ref);
   if (stat) {
     const i = Number(stat[2]);
     if (stat[1] === 'stat') {
       const mod = k.mods[i];
-      return mod === undefined ? null : d20Spec(c, mod, t`Проверка ${STAT_OF[i]}`, { kind: 'ability', ref: String(i) });
+      return mod === undefined ? null : d20Spec(c, mod, rowLabel(ref), { kind: 'ability', ref: String(i) });
     }
     const save = k.saves[i];
-    return save ? d20Spec(c, save.value, t`Спасбросок ${STAT_OF[i]}`, { kind: 'save', ref: String(i) }) : null;
+    return save ? d20Spec(c, save.value, rowLabel(ref), { kind: 'save', ref: String(i) }) : null;
   }
   if (ref.startsWith('skill.')) {
     const id = ref.slice(6);
     const num = isSkill(id) ? k.skills[id] : undefined;
-    const label = SKILLS.find((s) => s.id === id)?.label;
+    const label = rowLabel(ref);
     return num && label ? d20Spec(c, num.value, label, { kind: 'skill', ref: id }) : null;
   }
   if (ref.startsWith('custom.')) {
@@ -95,6 +103,16 @@ export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec
     return num && skill ? d20Spec(c, num.value, skill.name, { kind: 'skill', ref }) : null;
   }
   return null;
+}
+
+/** What a request of the GM asks for, as the card of the player and the list of the GM name it. */
+export const askLabel = (what: AskWhat): string => (what.kind === 'row' ? rowLabel(what.row) : what.formula);
+
+/** The answer to a request of the GM: by the character's own row; without a character a bare d20, or the formula. */
+export function askRoll(c: RollChar | null, what: AskWhat, magic: MagicWords): RollSpec {
+  const label = askLabel(what);
+  if (what.kind === 'formula') return { kind: 'formula', formula: what.formula, label, from: { kind: 'free', ref: '' }, char: c?.id ?? null };
+  return (c ? sheetRoll(c, what.row, magic) : null) ?? { kind: 'd20', mod: 0, label, from: { kind: 'free', ref: '' }, char: c?.id ?? null };
 }
 
 /** An attack of the table: its hit (a d20) or its damage (its formula), two separate rolls; null for none. */

@@ -217,10 +217,12 @@ export function parseTableFile(raw: unknown, scene: string, ctx: RefCtx = {}): R
 }
 
 const TURN_OPS: { [K in TurnOp['kind']]: Shape<Extract<TurnOp, { kind: K }>> } = {
-  next: { kind: { read: exactly('next') } },
+  next: { kind: { read: exactly('next') }, round: { read: int(LIMITS.rounds), optional: true } },
   back: { kind: { read: exactly('back') } },
   queue: { kind: { read: exactly('queue') }, on: { read: flag } },
-  pass: { kind: { read: exactly('pass') } },
+  pass: { kind: { read: exactly('pass') }, round: { read: int(LIMITS.rounds), optional: true }, at: { read: nullable(entityId), optional: true } },
+  done: { kind: { read: exactly('done') }, round: { read: int(LIMITS.rounds) }, at: { read: entityId } },
+  end: { kind: { read: exactly('end') }, conditions: { read: flag, optional: true }, zones: { read: flag, optional: true } },
   at: { kind: { read: exactly('at') }, token: { read: entityId } },
   join: { kind: { read: exactly('join') }, tokens: { read: listOf(entityId, { min: 1, max: LIMITS.tokens }) } },
   leave: { kind: { read: exactly('leave') }, token: { read: entityId } },

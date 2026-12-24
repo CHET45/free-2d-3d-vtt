@@ -47,6 +47,7 @@ The loading screen of every page (player, GM, workshop): `markup.ts` (its markup
 - `core.ts` — pure: when it may go — the gates `build` (first frame) and `table` (first snapshot, through `ctx.holdProbe`), the loads `trackLoad` of `track.ts` counts (models, pictures, the fx warm-up), one `renderer.compileAsync` of the whole scene, then a second of frames without a spike while the graphics probe is not running; ceilings: a gate 20 s, the settling 15 s, all 45 s; `ctx.loading.waitForPlayer` pauses them while a page waits for the player: the nick dialog, the workshop's start card
 - `screen.ts` — the bar, the stage, the jokes, a d20 to roll; polls on a timer, draws every frame behind it so textures and shaders go up there
 - A `?debug` page drops it after the first frame, as before.
+- The curtain between two scenes (`engine/net/scene-curtain.ts`) is the same screen with two lines of its own (`veil` of `mountLoadingScreen`), so the reload into the new scene goes on from the same picture. It falls on the server's `scene:leave` and goes with the reload, when another server answers with the scene of this page (the new one did not start), or past `CURTAIN_MS`, after one more check: a page that slept asks first. The checks are those of `engine/net/scene-follow.ts`
 
 ## `engine/loop.ts`
 

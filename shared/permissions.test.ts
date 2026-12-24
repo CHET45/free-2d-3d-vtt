@@ -178,7 +178,7 @@ test('the permission matrix: every question gets its answer', () => {
 
 test('every field of a character patch has a rule, and the GM-only fields are the ones the model keeps from players', () => {
   const fields: Array<keyof CharPatch> = [
-    'name', 'subtitle', 'portrait', 'look', 'stats', 'defense', 'speed', 'vitals', 'counters', 'notes', 'abilities', 'gmNotes', 'owner', 'kind', 'unique',
+    'name', 'subtitle', 'portrait', 'look', 'stats', 'defense', 'speed', 'nightSight', 'vitals', 'counters', 'notes', 'abilities', 'gmNotes', 'owner', 'kind', 'unique',
   ];
   assert.deepEqual(Object.keys(CHAR_PATCH_RULES).sort(), [...fields].sort());
   assert.deepEqual(Object.keys(CHAR_PATCH_RULES).filter((k) => CHAR_PATCH_RULES[k as keyof CharPatch] === 'gm').sort(), ['gmNotes', 'kind', 'owner', 'unique']);

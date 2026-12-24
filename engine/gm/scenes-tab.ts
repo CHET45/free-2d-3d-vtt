@@ -16,6 +16,7 @@ import { isVtt, openVtt, VTT_FILES, vttPicture, vttSummary } from './uvtt.ts';
 import { heard, t } from '../../shared/i18n.ts';
 import { starter } from '../../shared/starter.ts';
 import { said } from './said.ts';
+import { onCurtain } from '../net/scene-curtain.ts';
 
 /** `kit`: comes with the table and is replaced with it, so the GM works on a copy. */
 interface SceneEntry { id: string; title: string; shown: boolean; kind: '2d' | '3d' | null; kit?: boolean }
@@ -36,6 +37,8 @@ export interface ScenesTab {
 const CELL = 1.5;
 /** A page still here this long after a switch was accepted is on a table that went back: the list is asked again. */
 const BACK_AFTER_MS = 20_000;
+/** «С отрядом» as this browser left it: '0' when it is off. */
+const PARTY_KEY = 'dnd3d-switch-party';
 /** The scene just made, whose map its page offers to set up at once: the id, for this tab of the browser. */
 const FRESH_KEY = 'dnd3d-scene-fresh';
 
@@ -55,6 +58,23 @@ const welcomed = {
       localStorage.setItem(WELCOME_KEY, '1');
     } catch {
       // shown again next time
+    }
+  },
+};
+
+const withParty = {
+  get(): boolean {
+    try {
+      return localStorage.getItem(PARTY_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  },
+  set(on: boolean): void {
+    try {
+      localStorage.setItem(PARTY_KEY, on ? '1' : '0');
+    } catch {
+      // this page keeps it
     }
   },
 };
@@ -125,6 +145,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   let editing = false;
   /** A scene is being removed or brought back: a second click would be about one already gone. */
   let changing = false;
+  let party = withParty.get();
   let copying: { from: SceneEntry; title: string; table: boolean; setUp: boolean; sending: boolean; error: string } | null = null;
   /** The form of a new scene; null while it is closed. `sent`: the picture once the server has it. */
   const layouts = layoutsBlock(() => paint());
@@ -152,7 +173,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     error = '';
     paint();
     // the page reloads itself once the server serves the other scene (scene-follow)
-    const res = await postScenes('switch', { to: id });
+    const res = await postScenes('switch', { to: id, party });
     if (!res.ok) {
       error = res.error;
       busy = null;
@@ -160,12 +181,18 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       return false;
     }
     // a scene that fails to start gives the table back to this one (tools/run.mjs, with a notice): no reload comes
-    setTimeout(() => {
-      busy = null;
-      void load();
-    }, BACK_AFTER_MS);
+    setTimeout(back, BACK_AFTER_MS);
     return true;
   }
+
+  function back(): void {
+    if (busy === null) return;
+    busy = null;
+    void load();
+  }
+  onCurtain((up) => {
+    if (!up) back();
+  });
 
   /** «Сделать копию»: of the kit's scene on the table it is the way to set its map up, so its page opens the settings. */
   async function duplicate(): Promise<void> {
@@ -367,6 +394,10 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       ${done ? html`<p class="gm-note" role="status">${done}</p>` : nothing}
       ${state && !state.canSwitch ? html`<p class="gm-play-error" role="alert">${t('Сервер запущен без переключения сцен. Запускайте его через start.cmd или tools/run.mjs.')}</p>` : nothing}
       ${copying ? copyBlock(copying) : nothing}
+      ${state?.canSwitch ? html`<label class="gm-check" title=${t('Фигурки персонажей игроков, которые стоят на этой сцене, встанут у входа новой. Кто там уже стоит, останется на месте.')}><input type="checkbox" .checked=${party} ?disabled=${busy !== null} @change=${(e: Event) => {
+        party = (e.target as HTMLInputElement).checked;
+        withParty.set(party);
+      }}>${t('С отрядом')}</label>` : nothing}
       <ul class=${showAll ? 'gm-scenes-list gm-scenes-all' : 'gm-scenes-list'}>
         ${shown.map((s) => {
           const on = s.id === state?.current;

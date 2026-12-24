@@ -151,17 +151,21 @@ test('a room by two corners, taken back and drawn again; a low wall, the entry a
   assert.deepEqual(body.entry, [6.75, 5.25]);
 });
 
-test('a dark place: the switch gives a torch and a little more, the number is in feet and saved in metres', () => {
+test('a dark place: the choice gives a torch and a little more, the number is in feet and saved in metres; a lamp by one click', () => {
   const p = page();
-  const dark = [...p.host.querySelectorAll('.gm-check')].find((l) => text(l).startsWith('Здесь темно')).querySelector('input');
-  dark.checked = true;
+  const dark = [...p.host.querySelectorAll('label')].find((l) => text(l).startsWith('Здесь темно')).querySelector('select');
+  assert.equal(p.button('Поставить лампу'), null, 'no lamps where it is never dark');
+  dark.value = 'night';
   dark.dispatchEvent(new FakeEvent('change', { bubbles: true }));
   const far = p.field('Видно на');
   assert.equal(far.value, '30');
   type(far, '60');
   far.blur();
+  click(p.button('Поставить лампу'));
+  p.mode().click(p.ptr(50, 40));
   click(p.button('Сохранить'));
-  assert.equal(p.posts[0].sight, 18.288);
+  const [body] = p.posts;
+  assert.deepEqual([body.sight, body.dark, body.lamps.map((l) => l.at)], [18.288, 'night', [[5, 4]]]);
 });
 
 test('the height of the walls in the 3D view: asked for once there are walls, held within what a map takes', () => {

@@ -152,8 +152,9 @@ function tokenLines(before: Token | undefined, after: Token | undefined, name: (
 
 // ── The fight ────────────────────────────────────────────────────────────────
 
-/** The round of the table moved on or back: one line with the round now (the old fight by turns wrote more kinds). */
+/** The end of a fight, or the round of the table moved on or back: one line with the round now (the old fight by turns wrote more kinds). */
 function turnLines(a: TurnState | null, b: TurnState | null): ChronicleBody[] {
+  if (b?.over && !a?.over) return [{ kind: 'turn:stop', round: roundOf(a) }];
   if (a === b || roundOf(a) === roundOf(b)) return [];
   return [{ kind: 'turn:round', round: roundOf(b) }];
 }

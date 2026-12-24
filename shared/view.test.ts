@@ -175,7 +175,7 @@ test('a card says who and how hurt; a sheet everything but the GM notes; the GM 
 });
 
 test('the levels of the field tables are the views: a card holds the card fields, a sheet adds the sheet fields', () => {
-  const pc = { ...character('rin', 'pc', 'Катя'), privateRolls: true };
+  const pc = { ...character('rin', 'pc', 'Катя'), nightSight: 60, privateRolls: true };
   const fields = (level: CharLevel[]) => Object.keys(CHAR_FIELDS).filter((k) => level.includes(CHAR_FIELDS[k as keyof Character]));
   const keys = (v: object) => Object.keys(v).filter((k) => k !== 'view' && k !== 'rev').sort();
   assert.deepEqual(keys(viewChar(pc, 1, 'card')), [...fields(['card']), 'hp'].sort());

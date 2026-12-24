@@ -99,8 +99,14 @@ test('the GM: his own lines are on the right, the players\' lines carry their na
   const mine = lineView({ id: 'j-1', at: 1, kind: 'say', by: '', role: 'gm', to: 'all', text: 'Мирра отлетает.' }, gmCtx());
   assert.deepEqual(mine, { id: 'j-1', kind: 'msg', mine: true, who: 'Ведущий', color: GM_COLOR, body: { type: 'text', text: 'Мирра отлетает.', note: null } });
   const theirs = lineView({ id: 'j-2', at: 2, kind: 'say', by: 'Боря', role: 'player', to: 'gm', text: 'Я прячусь' }, gmCtx());
-  assert.deepEqual(theirs, { id: 'j-2', kind: 'msg', mine: false, who: 'Акира', color: '#9db7f0', body: { type: 'text', text: 'Я прячусь', note: 'только ведущему' } });
+  assert.deepEqual(theirs, { id: 'j-2', kind: 'msg', mine: false, who: 'Акира', color: '#9db7f0', body: { type: 'text', text: 'Я прячусь', note: 'только ведущему' }, reply: 'Боря' });
   // a player sees the GM's message on the left, named «Ведущий»
+  assert.equal(theirs.kind === 'msg' && theirs.reply, 'Боря', 'the GM can answer the player');
+  const secret = { id: 'j-9', at: 9, kind: 'say', by: '', role: 'gm', to: 'gm', text: 'Тихо' } as const;
+  const sent = lineView({ ...secret, names: ['Аня', 'Боря'] }, gmCtx());
+  assert.ok(sent.kind === 'msg' && sent.mine && sent.reply === undefined && sent.body.type === 'text' && sent.body.note === 'лично: Аня, Боря');
+  const got = lineView({ ...secret, names: ['Аня'] }, player());
+  assert.ok(got.kind === 'msg' && !got.mine && got.reply === '' && got.body.type === 'text' && got.body.note === 'лично вам');
   const gmToPlayer = lineView({ id: 'j-1', at: 1, kind: 'say', by: '', role: 'gm', to: 'all', text: 'x' }, player());
   assert.equal(gmToPlayer.kind === 'msg' && gmToPlayer.mine, false);
   assert.equal(gmToPlayer.kind === 'msg' && gmToPlayer.who, 'Ведущий');

@@ -9,9 +9,11 @@ import type { Fanout } from './fanout.ts';
 import type { Follow } from './follow.ts';
 import type { Journal } from './journal.ts';
 import type { NameDoor } from './name-door.ts';
+import type { Party } from './party.ts';
 import type { PlaySessions } from './play-session.ts';
 import type { PlayerKeys } from './player-keys.ts';
 import type { Relay } from './relay.ts';
+import type { RollAsks } from './roll-asks.ts';
 import type { Sketch } from './sketch.ts';
 import type { Sound } from './sound.ts';
 import type { TableSocket } from './table-types.ts';
@@ -34,11 +36,13 @@ export function createSnapshots(o: {
   fan: Fanout;
   casts: LiveCasts;
   journal: Journal;
+  rollAsks: RollAsks;
   sound: Sound;
   sketch: Sketch;
+  party: Party;
   wallsFirst: Follow['wallsFirst'];
 }): (socket: TableSocket) => Snapshot {
-  const { world: w, clock, keys, door, relay, fan, casts, journal, sound, sketch } = o;
+  const { world: w, clock, keys, door, relay, fan, casts, journal, sound, sketch, party } = o;
   return function snapshotFor(socket) {
     const a = socket.data.actor;
     const gm = a.role === 'gm';
@@ -59,6 +63,7 @@ export function createSnapshots(o: {
       roster: gm ? o.roster() : [],
       link: gm ? o.link() : null,
       ...(gm ? { players: keys.list(), ...(door.list().length > 0 ? { knocks: door.list() } : {}) } : {}),
+      ...(gm && party.waiting().length > 0 ? { party: party.waiting() } : {}),
       ...(door.waiting(socket) !== null ? { waiting: door.waiting(socket)! } : {}),
       table: fan.attach(socket, a),
       casts: casts.list(a, clock()),
@@ -70,6 +75,7 @@ export function createSnapshots(o: {
       ...(floors !== null ? { floors } : {}),
       ...(drawn.length ? { sketch: drawn } : {}),
       sound: sound.now(),
+      ...o.rollAsks.first(a),
     };
   };
 }

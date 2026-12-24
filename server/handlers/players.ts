@@ -10,7 +10,7 @@ import type { Family, TableDeps } from './context.ts';
 
 export const playerHandlers = ({
   w, keys, journal, fan, deliver, durableNow, record, door, players, announceRoster, enforceKeys, announceKeys, lockedOut,
-  forgetViewer, evictScreens, tellWalls,
+  forgetViewer, evictScreens, tellWalls, rollAsks,
 }: TableDeps): Family<PlayerRequests> => ({
   'rename': async (s, req, after) => {
     const locked = lockedOut(s);
@@ -30,6 +30,8 @@ export const playerHandlers = ({
     let touched = emptyTouched();
     const othersUse = players().some((x) => x !== s && x.data.actor.role === 'player' && x.data.actor.key === toKey);
     if (req.carry && fromKey !== '' && fromKey !== toKey && !othersUse) {
+      // the name of somebody else's characters is somebody else's: he would read the private lines on his return
+      if (![...w.chars()].some((c) => c.owner !== null && nameKey(c.owner) === toKey)) journal.rename(fromKey, req.to);
       const r = renameOwner(w, fromKey, req.to);
       if (r.ok) {
         carried = r.data.carried;
@@ -46,6 +48,7 @@ export const playerHandlers = ({
     fan.resync(s, s.data.actor);
     // another name may know other lines: its own hidden rolls and messages
     journal.sendHistory(s);
+    rollAsks.renamed(s, a, !players().some((x) => x.data.actor.role === 'player' && x.data.actor.key === fromKey));
     announceRoster();
     door.settle();
     after.wait = durableNow();

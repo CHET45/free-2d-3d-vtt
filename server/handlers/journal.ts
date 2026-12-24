@@ -7,8 +7,9 @@ import type { Family, TableDeps } from './context.ts';
 
 export const journalHandlers = ({ assets, journal, record, players }: TableDeps): Family<JournalRequests> => ({
   'say': async (s, req) => {
+    if (req.names !== undefined && s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
     const id = journal.say(s, req);
-    record({ kind: 'message', to: req.to, text: req.text }, s.data.actor);
+    record({ kind: 'message', to: req.to, text: req.text, ...(req.names ? { names: req.names } : {}) }, s.data.actor);
     return { ok: true, id };
   },
   'picture:show': async (s, req) => {

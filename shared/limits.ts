@@ -11,7 +11,7 @@ export const LIMITS = {
   // a few characters it made and let go, so creating and releasing in a loop cannot fill the folder
   playerCharacters: 400, playerTokens: 160, releasedPerName: 3,
   // ranges, inclusive
-  stat: [0, 99], defense: [0, 99], speed: [0, 2_000], hp: [-9_999, 99_999], hpMax: [0, 99_999], hpTemp: [0, 99_999],
+  stat: [0, 99], defense: [0, 99], speed: [0, 2_000], nightSight: [0, 1_000], hp: [-9_999, 99_999], hpMax: [0, 99_999], hpTemp: [0, 99_999],
   counter: [-99_999, 999_999], range: [0, 10_000], scale: [0.2, 6], scalePlayer: [0.5, 1.5], maxOwned: [1, 12],
   /** Every world coordinate, metres. */
   world: 2_000,
@@ -103,6 +103,8 @@ export const LIMITS = {
   rollFormula: 80, rollLabel: 80, rollDice: 30, rollTerms: 12, rollConst: 999, rollRef: 64,
   /** The longest a throw holds its result back: the others get it at t0 + rollMaxMs at the latest, on the server's clock. */
   rollMaxMs: 4_000,
+  /** Requests of the GM for a roll open at once, and his words beside one. */
+  rollAsks: 10, rollAskNote: 120,
   // the sheet of version 2 (spec «Пределы»)
   features: 40, attacks: 40, items: 200, sections: 16, customSkills: 30, people: 100, pages: 200, diary: 200,
   bioBlocks: 16, sectionRows: 30, bonuses: 8, conditions: 16,
@@ -127,8 +129,9 @@ export const LIMITS = {
   /** The words under a picture the GM shows. */
   pictureTitle: 200,
   /**
-   * Lines of the journal the server keeps of each kind: rolls, casts and rounds; messages; the GM's service lines. A page
-   * gets on connect those of them it may see: a player at most twice this, a GM showing service lines three times.
+   * Lines of the journal the server keeps of each kind: rolls, casts and rounds; messages to everyone; private ones; the
+   * GM's service lines. A page gets on connect those of them it may see: a player at most three times this, a GM showing
+   * service lines four times.
    */
   journalHistory: 200,
   /**

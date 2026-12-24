@@ -926,6 +926,19 @@ export function tickZones(w: World, before: TurnState | null, after: TurnState |
   return store(w, tickRounds(record(f, label, first.out, env.now()), passed).file);
 }
 
+/** The rounds of the fight that ended are over: a zone the table had gone back past the beginning of counts from now. */
+export function forgetZoneRounds(w: World): void { unbegun.delete(w); }
+
+/** «Закончить бой» with its box ticked: every zone with a term goes, as one step of the journal. */
+export function dropTermZones(w: World, env: OpEnv): Touched {
+  const f = w.env;
+  const there = f.objects.filter((o) => o.body.kind === 'zone' && o.traits.lasting !== undefined);
+  if (there.length === 0) return blank();
+  const ids = there.map((o) => o.id);
+  const label = ids.length === 1 ? `конец зоны ${named(there[0])}` : `конец ${ids.length} ${plural(ids.length, ZONES)}`;
+  return store(w, removeObjects(record(f, label, ids, env.now()), ids));
+}
+
 /** Zones of stopped casts that have not appeared yet are taken back (10.4). */
 export function dropPendingZones(w: World, casts: readonly Id[], env: OpEnv): Touched {
   return store(w, dropPending(w.env, casts, env.now()).file);

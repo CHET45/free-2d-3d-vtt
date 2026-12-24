@@ -5,6 +5,8 @@
 // back. Only while the tab is shown (a tab coming back asks at once), one request at a time, each given up after a few
 // seconds.
 
+import { curtain } from './scene-curtain.ts';
+
 /** `/scene.json`: the scene served and, for a 2D scene, which state of its map. */
 export interface SceneTag { id?: string; rev?: string }
 
@@ -16,21 +18,31 @@ export interface FollowEnv {
   /** The map of the same scene is another now; true: the page keeps what it shows for a while. */
   held?(tag: SceneTag): boolean;
   reload(): void;
+  /** A check ended and the page stays; `served`: the server answered with the scene of this page. */
+  stay?(served: boolean): void;
   /** How long one request may take before it is given up. */
   timeoutMs: number;
 }
 
-/** One check: skipped while the tab is hidden, a request is out or the page is already reloading. */
+/** One check: skipped while the tab is hidden or the page is already reloading; asked for while a request is out, it follows. */
 export function createSceneCheck(env: FollowEnv): () => Promise<void> {
   let reloading = false;
   let asking = false;
-  return async () => {
-    if (reloading || asking || env.hidden()) return;
+  /** Asked for meanwhile: the request that is out may have gone to the server that left. */
+  let again = false;
+  return async function check(): Promise<void> {
+    if (reloading || env.hidden()) return;
+    if (asking) {
+      again = true;
+      return;
+    }
     asking = true;
+    let served = false;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), env.timeoutMs);
     try {
       const { id, rev } = await env.ask(abort.signal) ?? {};
+      served = id === env.scene.id;
       const other = typeof id === 'string' && id !== env.scene.id;
       const edited = typeof rev === 'string' && env.scene.rev !== undefined && rev !== env.scene.rev;
       if (other || (edited && !env.held?.({ id, rev }))) {
@@ -43,6 +55,12 @@ export function createSceneCheck(env: FollowEnv): () => Promise<void> {
       clearTimeout(timer);
       asking = false;
     }
+    if (reloading) return;
+    if (again) {
+      again = false;
+      return check();
+    }
+    env.stay?.(served);
   };
 }
 
@@ -87,6 +105,7 @@ let link = false;
 let told = (_up: boolean): void => {};
 export function sceneLink(up: boolean): void {
   link = up;
+  curtain.linked(up);
   told(up);
 }
 
@@ -111,6 +130,7 @@ export function followScene(scene: SceneTag, at = '/scene.json'): void {
       leaving = true;
       location.reload();
     },
+    stay: curtain.stayed,
     timeoutMs: 4000,
   });
   ask = () => void check();

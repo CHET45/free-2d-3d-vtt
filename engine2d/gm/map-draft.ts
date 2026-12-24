@@ -4,8 +4,9 @@
 // own fields, whatever works on them; the rest wait in `floors` (`toFloor` changes hands).
 
 import type { AssetId } from '../../shared/model.ts';
-import { FLOOR_GAP, FLOOR_TOP, heightRefusal, MAP_FLOORS, MAP_PLACES, mapHeight, SIGHT, WALL_HEIGHTS, WALL_HIGH, type Map2d, type MapGrid, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
+import { FLOOR_GAP, FLOOR_TOP, heightRefusal, MAP_FLOORS, MAP_LAMPS, MAP_PLACES, mapHeight, SIGHT, WALL_HEIGHTS, WALL_HIGH, type Map2d, type MapGrid, type MapLamp, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
 import { LIMITS } from '../../shared/limits.ts';
+import type { Darkness } from '../../shared/model.ts';
 import { t } from '../../shared/i18n.ts';
 
 /** A floor of the draft: all it has of its own. */
@@ -17,6 +18,8 @@ export interface DraftFloor {
   y: number;
   places: MapPlace[];
   walls: readonly MapWall[];
+  /** What burns there for good; absent from a draft kept by an older table. */
+  lamps?: readonly MapLamp[];
   /** Where the players' new figurines come onto the map; on a floor over it, where those sent to it stand. */
   entry: [number, number] | null;
   /** The picture's size, pixels. */
@@ -40,6 +43,8 @@ export interface MapDraft extends DraftFloor {
   pass: boolean;
   /** How far a character sees in the dark, metres; null: the place is lit. */
   sight: number | null;
+  /** It is dark at night alone. */
+  night?: boolean;
   /** The walls in the 3D view, metres. */
   wallHeight: number;
   /** Every floor from the map itself up. The row of the one in hand is out of date: read them with `floorsOf`. */
@@ -62,13 +67,13 @@ type Size = { w: number; h: number };
 
 /** What of the draft is out of map.json; the map itself is in the hand. */
 function mapOf(map: Map2d, picture: Size, image: string | null, pictures: readonly Size[]): Omit<MapDraft, 'title' | 'subtitle'> {
-  const own = (f: Pick<Map2d, 'places' | 'walls' | 'entry'>): Pick<DraftFloor, 'places' | 'walls' | 'entry'> =>
-    ({ places: f.places.map((p) => ({ ...p, at: [...p.at], ...(p.to ? { to: { ...p.to, at: [...p.to.at] } } : {}) })), walls: f.walls ?? [], entry: f.entry ? [...f.entry] : null });
+  const own = (f: Pick<Map2d, 'places' | 'walls' | 'lamps' | 'entry'>): Pick<DraftFloor, 'places' | 'walls' | 'lamps' | 'entry'> =>
+    ({ places: f.places.map((p) => ({ ...p, at: [...p.at], ...(p.to ? { to: { ...p.to, at: [...p.to.at] } } : {}) })), walls: f.walls ?? [], lamps: f.lamps ?? [], entry: f.entry ? [...f.entry] : null });
   const lowest: DraftFloor = { floor: null, floorName: map.ground ?? '', y: 0, ...own(map), picture: { ...picture }, asset: null, image };
   const over = (map.floors ?? []).map((f, i): DraftFloor =>
     ({ floor: f.id, floorName: f.name, y: f.y, ...own(f), picture: { ...(pictures[i] ?? picture) }, asset: null, image: f.image }));
   return {
-    ...lowest, width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] }, pass: map.pass === true, sight: map.sight ?? null,
+    ...lowest, width: map.width, grid: { ...map.grid, offset: [...map.grid.offset] }, pass: map.pass === true, sight: map.sight ?? null, night: map.dark === 'night',
     wallHeight: map.wallHeight ?? WALL_HIGH, floors: [lowest, ...over],
   };
 }
@@ -83,8 +88,8 @@ export function setVersion(d: MapDraft, v: MapVersion, current: string): MapDraf
   return { title: d.title, subtitle: d.subtitle, ...mapOf(v.map, v.picture, v.map.image === current ? null : v.map.image, v.floors ?? []) };
 }
 
-const inHand = ({ floor, floorName, y, places, walls, entry, picture, asset, small, image }: MapDraft): DraftFloor =>
-  ({ floor, floorName, y, places, walls, entry, picture, asset, small, image });
+const inHand = ({ floor, floorName, y, places, walls, lamps, entry, picture, asset, small, image }: MapDraft): DraftFloor =>
+  ({ floor, floorName, y, places, walls, lamps, entry, picture, asset, small, image });
 /** Every floor as it is now, from the map itself up. */
 export const floorsOf = (d: MapDraft): DraftFloor[] => d.floors.map((f) => (f.floor === d.floor ? inHand(d) : f));
 /** Another floor in the hand; the draft unchanged when it has none of that id. */
@@ -116,7 +121,7 @@ function sized(d: MapDraft, width: number, step = d.grid.step): MapDraft {
 function carried(next: MapDraft, d: MapDraft, kx: number, kz: number): MapDraft {
   const at = (p: readonly [number, number]): [number, number] => within(next, p[0] * kx, p[1] * kz);
   const own = <T extends DraftFloor>(to: T, f: DraftFloor): T =>
-    ({ ...to, places: f.places.map((p) => ({ ...p, at: at(p.at), ...(p.to ? { to: { ...p.to, at: at(p.to.at) } } : {}) })), walls: f.walls.map((w) => ({ ...w, a: at(w.a), b: at(w.b) })), entry: f.entry && at(f.entry) });
+    ({ ...to, places: f.places.map((p) => ({ ...p, at: at(p.at), ...(p.to ? { to: { ...p.to, at: at(p.to.at) } } : {}) })), walls: f.walls.map((w) => ({ ...w, a: at(w.a), b: at(w.b) })), lamps: f.lamps?.map((l) => ({ ...l, at: at(l.at) })), entry: f.entry && at(f.entry) });
   return { ...own(next, d), floors: d.floors.map((f) => own(f, f)) };
 }
 
@@ -177,7 +182,7 @@ export function addFloor(d: MapDraft, asset: AssetId, picture: Size, small: Asse
   const y = round(Math.min(FLOOR_TOP, floors[floors.length - 1].y + STOREY));
   if (floors.length > MAP_FLOORS || y < floors[floors.length - 1].y + FLOOR_GAP) return d;
   const id = random('floor', (x) => floors.some((f) => f.floor === x));
-  const next: DraftFloor = { floor: id, floorName: t`Этаж ${floors.length + 1}`, y, places: [], walls: [], entry: null, picture, asset, small, image: null };
+  const next: DraftFloor = { floor: id, floorName: t`Этаж ${floors.length + 1}`, y, places: [], walls: [], lamps: [], entry: null, picture, asset, small, image: null };
   return toFloor({ ...d, floors: [...floors, next] }, id);
 }
 /** The floor in hand is taken away, the one under it comes into the hand. */
@@ -266,6 +271,23 @@ export function dropPlace(d: MapDraft, id: string): MapDraft {
 export const setSight = (d: MapDraft, metres: number | null): MapDraft =>
   ({ ...d, sight: metres === null ? null : Math.min(SIGHT[1], Math.max(SIGHT[0], round(metres))) });
 
+/** When it is dark here. A place made dark takes `metres` as how far one sees; the lamps stay for the next time it is. */
+export const setDark = (d: MapDraft, when: Darkness['when'], metres: number): MapDraft =>
+  ({ ...setSight(d, when === 'never' ? null : d.sight ?? metres), night: when === 'night' });
+export const darkWhen = (d: MapDraft): Darkness['when'] => (d.sight === null ? 'never' : d.night ? 'night' : 'always');
+
+/** A lamp at a spot of the floor in hand, lighting `r` metres; the draft unchanged at the cap. */
+export function addLamp(d: MapDraft, x: number, z: number, r: number): MapDraft {
+  const lamps = d.lamps ?? [];
+  return lamps.length >= MAP_LAMPS ? d : setLamp({ ...d, lamps: [...lamps, { at: [0, 0], r }] }, lamps.length, { at: [x, z], r });
+}
+/** The lamp at `index` moved or lighting another distance: brought into what a map takes. */
+export function setLamp(d: MapDraft, index: number, { at, r }: Partial<MapLamp>): MapDraft {
+  const [lo, hi] = LIMITS.lightRadius;
+  return { ...d, lamps: d.lamps?.map((l, i) => (i !== index ? l : { at: at ? within(d, at[0], at[1]) : l.at, r: r === undefined ? l.r : Math.min(hi, Math.max(lo, round(r))) })) };
+}
+export const dropLamp = (d: MapDraft, index: number): MapDraft => ({ ...d, lamps: d.lamps?.filter((_, i) => i !== index) });
+
 /** The height of the walls in the 3D view, metres: brought into what a map takes. */
 export const setWallHeight = (d: MapDraft, metres: number): MapDraft =>
   ({ ...d, wallHeight: Math.min(WALL_HEIGHTS[1], Math.max(WALL_HEIGHTS[0], round(metres))) });
@@ -292,12 +314,12 @@ export function draftProblem(d: MapDraft): string | null {
 export function draftBody(d: MapDraft): Record<string, unknown> {
   const own = (f: DraftFloor): Record<string, unknown> => ({
     places: f.places.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim() })),
-    ...(f.walls.length > 0 ? { walls: f.walls } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.asset ? { asset: f.asset, ...(f.small ? { small: f.small } : {}) } : f.image ? { image: f.image } : {}),
+    ...(f.walls.length > 0 ? { walls: f.walls } : {}), ...(f.lamps?.length ? { lamps: f.lamps } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.asset ? { asset: f.asset, ...(f.small ? { small: f.small } : {}) } : f.image ? { image: f.image } : {}),
   });
   const [lowest, ...over] = floorsOf(d);
   return {
     title: d.title.trim(), subtitle: d.subtitle.trim(), width: d.width, grid: { ...d.grid, offset: firstLine(d) },
-    ...own(lowest), ...(d.pass ? { pass: true } : {}), ...(d.sight === null ? {} : { sight: d.sight }), ...(d.wallHeight === WALL_HIGH ? {} : { wallHeight: d.wallHeight }),
+    ...own(lowest), ...(d.pass ? { pass: true } : {}), ...(d.sight === null ? {} : { sight: d.sight, ...(d.night ? { dark: 'night' } : {}) }), ...(d.wallHeight === WALL_HIGH ? {} : { wallHeight: d.wallHeight }),
     ...(over.length > 0 ? { ground: lowest.floorName.trim(), floors: over.map((f) => ({ id: f.floor, name: f.floorName.trim(), y: f.y, ...own(f) })) } : {}),
   };
 }

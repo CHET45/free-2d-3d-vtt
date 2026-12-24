@@ -216,6 +216,45 @@ describe('the journal: rounds and messages', () => {
   }
 });
 
+describe('the journal: a private line of the GM', () => {
+  const text = (e: JournalEntry) => (e.kind === 'say' ? e.text : e.kind);
+
+  test('goes to the chosen players on all their screens and to the GM; each player reads his own name alone', () => {
+    const r = room();
+    r.journal.say(r.gm.socket, { text: 'Дверь лжёт', to: 'gm', names: ['МИО', 'мио'] });
+    assert.deepEqual(receivers(r), ['gm', 'gm2', 'p1', 'p1b']);
+    clear(r);
+    r.journal.say(r.gm.socket, { text: 'Вас двое', to: 'gm', names: ['Мио', 'Катя'] });
+    assert.deepEqual(receivers(r), ['gm', 'gm2', 'p1', 'p1b', 'p2']);
+    const names = (p: Probe) => lines(p).map((e) => (e.kind === 'say' ? e.names : null));
+    assert.deepEqual([names(r.gm), names(r.p1), names(r.p2)], [[['Мио', 'Катя']], [['Мио']], [['Катя']]]);
+    assert.ok(!JSON.stringify([r.p2.got, r.journal.history(r.p2.socket)]).includes('Мио'));
+    assert.deepEqual(r.journal.history(r.p2.socket).map(text), ['Вас двое']);
+    assert.deepEqual(r.journal.history(r.watcher.socket), []);
+  });
+
+  test('private lines push no message for everyone out of the history: a short one would tell of them', () => {
+    const r = room(3);
+    for (let i = 0; i < 3; i++) r.journal.say(r.p1.socket, { text: `all-${i}`, to: 'all' });
+    for (let i = 0; i < 9; i++) r.journal.say(r.gm.socket, { text: `secret-${i}`, to: 'gm', names: ['Мио'] });
+    assert.deepEqual(r.journal.history(r.p2.socket).map(text), ['all-0', 'all-1', 'all-2']);
+    assert.deepEqual(r.journal.history(r.p1.socket).map(text), ['all-0', 'all-1', 'all-2', 'secret-6', 'secret-7', 'secret-8']);
+  });
+
+  test('a player who takes another name with his things keeps his private lines, and the old name reads them no more', () => {
+    const r = room();
+    r.journal.say(r.gm.socket, { text: 'тебе', to: 'gm', names: ['Мио', 'Катя'] });
+    r.journal.say(r.p1.socket, { text: 'понял', to: 'gm' });
+    r.journal.rename('мио', 'Мая');
+    const maya = probe('maya', player('Мая'));
+    assert.deepEqual(r.journal.history(maya.socket).map((e) => (e.kind === 'say' ? [e.by, e.text] : e.kind)), [['', 'тебе'], ['Мая', 'понял']]);
+    assert.deepEqual(r.journal.history(r.p1.socket), []);
+    const told = r.gm.got.filter((e) => e.event === 'journal:history').at(-1)!.args[0] as JournalEntry[];
+    assert.deepEqual(told.map((e) => (e.kind === 'say' ? e.names ?? e.by : e.kind)), [['Мая', 'Катя'], 'Мая']);
+    assert.equal(r.p2.got.filter((e) => e.event === 'journal:history').length, 0);
+  });
+});
+
 // ── Service lines ────────────────────────────────────────────────────────────
 
 const SERVICE: ChronicleBody[] = [
@@ -296,12 +335,12 @@ describe('the journal: history', () => {
     r.journal.line({ kind: 'turn:round', round: 2 }, { role: 'gm' });
     r.journal.line({ kind: 'mark', p: [0, 0, 0], look: false }, { role: 'gm' });
     const text = (e: JournalEntry) => (e.kind === 'say' ? e.text : e.kind === 'round' ? `round ${e.round}` : e.kind);
-    // messages keep gm-2..gm-4, rounds keep both
-    assert.deepEqual(r.journal.history(r.p2.socket).map(text), ['round 1', 'gm-3', 'round 2']);
-    assert.deepEqual(r.journal.history(r.gm.socket).map(text), ['round 1', 'gm-2', 'gm-3', 'gm-4', 'round 2']);
+    // messages to all keep the last three of theirs, those to the GM the last three of theirs, rounds keep both
+    assert.deepEqual(r.journal.history(r.p2.socket).map(text), ['a', 'round 1', 'gm-1', 'gm-3', 'round 2']);
+    assert.deepEqual(r.journal.history(r.gm.socket).map(text), ['a', 'round 1', 'gm-0', 'gm-1', 'gm-2', 'gm-3', 'gm-4', 'round 2']);
     // a GM showing service lines keeps every other line and gets the service lines on top, in order
     r.journal.setService(r.gm.socket, true);
-    assert.deepEqual(r.journal.history(r.gm.socket).map(text), ['round 1', 'service', 'gm-2', 'gm-3', 'gm-4', 'round 2', 'service']);
+    assert.deepEqual(r.journal.history(r.gm.socket).map(text), ['a', 'round 1', 'service', 'gm-0', 'gm-1', 'gm-2', 'gm-3', 'gm-4', 'round 2', 'service']);
   });
 
   test('a talkative player pushes no roll, cast or round out of the history', () => {

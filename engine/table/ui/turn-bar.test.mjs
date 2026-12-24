@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 const { attachRound } = await import('../round.ts');
+const { turnCall } = await import('../state/turn.ts');
 const { turnActions } = await import('../../gm/table/turn-tab.ts');
 const { mountTurnQueue } = await import('../../gm/table/turn-queue.ts');
 const { settle } = await import('./bench.mjs');
@@ -62,10 +63,10 @@ test('one met and out of sight stands there grey under the name the player knows
   assert.deepEqual(names(b), ['Страж: вне поля зрения', 'Юлий']);
   assert.ok(face().classList.contains('lost') && !face().classList.contains('at'));
   assert.equal(face().querySelector('.turn-n'), null);
-  const toasts = b.toasts.length;
+  const toasts = b.toasts.filter((x) => /Ваш ход/.test(x)).length;
   b.socket.fire('delta', { turn: queue('g1') });
   dom.flush();
-  assert.equal(b.toasts.length, toasts, 'not his turn');
+  assert.equal(b.toasts.filter((x) => /Ваш ход/.test(x)).length, toasts, 'not his turn');
   assert.ok(face().classList.contains('at'));
   assert.equal(face().getAttribute('aria-label'), 'Страж: сейчас ходит, вне поля зрения');
   click(face());
@@ -94,7 +95,7 @@ test('the GM switches it on in «Инструменты», passes turns, writes 
   assert.equal(b.hud.querySelector('.turn-next-round'), null);
   click(b.hud.querySelector('.turn-pass'));
   await settle();
-  assert.deepEqual(ops().at(-1), { kind: 'pass' });
+  assert.deepEqual(ops().at(-1), { kind: 'pass', round: 1, at: null });
 
   click(b.hud.querySelector('.turn-edit'));
   dom.flush();
@@ -111,4 +112,101 @@ test('the GM switches it on in «Инструменты», passes turns, writes 
   click(byText(box(), 'button', 'Добавить всех видимых (1)'));
   await settle();
   assert.deepEqual(ops().at(-1), { kind: 'join', tokens: ['x1'] });
+});
+
+test('a player hears that he is next, then passes his own turn by one press; the button does not come back while nothing else goes', async () => {
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [card('mirra', 'Мирра'), sheet('yuli', 'Юлий'), card('mahito', 'Махито', { kind: 'npc', hp: null })], tokens }));
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  const turn = async (at, round = 1) => {
+    b.socket.fire('delta', { turn: { round, queue: { at, list: [{ token: 'x1' }, { token: 't1', init: 3 }, { token: 'm1' }] } } });
+    await settle();
+    dom.flush();
+  };
+  const word = () => b.hud.querySelector('.turn-word');
+  const done = () => b.hud.querySelector('.turn-done');
+  await turn(null);
+  assert.equal(word(), null);
+  await turn('m1');
+  assert.equal(word(), null, 'two before him');
+  await turn('x1');
+  assert.equal(text(word()), 'Вы следующий');
+  assert.equal(b.toasts.at(-1), 'Вы следующий: Юлий');
+  assert.equal(done(), null);
+  await turn('t1');
+  assert.match(text(word()), /Ваш ход\s*Закончил ход/);
+  const press = done();
+  click(press);
+  click(press);
+  await settle();
+  dom.flush();
+  assert.deepEqual(b.socket.requests('turn:set').map((q) => q.op), [{ kind: 'done', round: 1, at: 't1' }]);
+  assert.equal(done(), null, 'gone, though his page still shows his turn: one he does not see may be going');
+  assert.ok(!b.toasts.some((x) => /скры|не видите/.test(x)));
+  await turn('m1');
+  await turn('t1');
+  assert.ok(done(), 'the game master gave it back');
+  await turn('t1', 2);
+  assert.ok(done());
+  // a refusal brings the button back, with its reason
+  b.socket.answer('turn:set', () => ({ ok: false, code: 'rate' }));
+  click(done());
+  await settle();
+  dom.flush();
+  assert.ok(done());
+  assert.match(b.toasts.at(-1), /Не получилось/);
+  b.socket.fire('delta', { turn: { round: 1, over: true } });
+  dom.flush();
+  assert.equal(b.toasts.at(-1), 'Бой окончен');
+  assert.equal(b.hud.querySelector('.turn-strip'), null);
+});
+
+test('the last of the list is followed by the first; without a figurine of his nobody hears anything', () => {
+  const list = ['a', 'b', 'c'].map((id) => ({ token: id }));
+  const call = (at, ...mine) => turnCall({ at, list }, (id) => mine.includes(id));
+  assert.deepEqual(call('c', 'a'), { now: null, next: 'a' });
+  assert.deepEqual(call('a', 'a', 'b'), { now: 'a', next: null });
+  assert.deepEqual(call('a'), { now: null, next: null });
+  assert.deepEqual(turnCall(undefined, () => true), { now: null, next: null });
+});
+
+test('«Закончить бой» asks first, by rounds alone too, and takes off only what is ticked', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  const poisoned = { id: 'poisoned', n: null, rounds: { left: 2, of: 3 } };
+  const chars = [gm('mirra', 'Мирра', { conditions: [poisoned, { id: 'prone', n: null, rounds: null }] }), gm('yuli', 'Юлий'), gm('mahito', 'Махито', { kind: 'npc' })];
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: chars.slice(1), tokens }));
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  dom.flush();
+  const button = () => b.hud.querySelector('.turn-end');
+  assert.equal(button(), null, 'nothing to end');
+  b.socket.fire('delta', { turn: { round: 3 }, chars });
+  dom.flush();
+  click(button());
+  dom.flush();
+  const box = () => document.querySelector('.gm-end');
+  assert.match(text(box()), /Снять состояния и эффекты со сроком \(1\)\s*Отравлен: Мирра/);
+  assert.doesNotMatch(text(box()), /порядок ходов|зоны/);
+  assert.deepEqual(b.socket.requests('turn:set'), [], 'asked, not done');
+  click(box().querySelector('.gm-end-do'));
+  await settle();
+  const ops = () => b.socket.requests('turn:set').map((q) => q.op);
+  assert.deepEqual(ops(), [{ kind: 'end' }]);
+  // the fight is over, the poison is not: the button waits for it
+  b.socket.fire('delta', { turn: { round: 1, over: true } });
+  dom.flush();
+  click(button());
+  dom.flush();
+  assert.equal(box().querySelector('.gm-end-do').disabled, true);
+  const check = box().querySelector('input');
+  check.checked = true;
+  check.dispatchEvent(new Event('change', { bubbles: true }));
+  dom.flush();
+  click(box().querySelector('.gm-end-do'));
+  await settle();
+  assert.deepEqual(ops().at(-1), { kind: 'end', conditions: true });
+  b.socket.fire('delta', { chars: [gm('mirra', 'Мирра', { rev: 9 })] });
+  dom.flush();
+  assert.equal(button(), null);
 });

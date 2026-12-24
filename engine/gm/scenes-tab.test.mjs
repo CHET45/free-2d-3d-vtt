@@ -76,7 +76,7 @@ test('a new scene asks for a name and a picture, then uploads, creates and moves
   assert.equal(p.uploads.length, 1);
   assert.deepEqual(p.posts, [
     { at: 'new', body: { title: 'Таверна у моста', asset: 'a'.repeat(64) + '.webp' } },
-    { at: 'switch', body: { to: 'taverna' } },
+    { at: 'switch', body: { to: 'taverna', party: true } },
   ]);
 });
 
@@ -157,7 +157,7 @@ test('a scene is copied with what stands on it, removed and brought back from th
     { id: 'hall', title: 'Зал', shown: true, kind: '3d' }, { id: 'example-2d', title: 'Пример', shown: true, kind: '2d', kit: true }] });
   await tick();
   assert.equal(p.button('Копия'), undefined);
-  const all = p.body.querySelector('input[type="checkbox"]');
+  const all = [...p.body.querySelectorAll('input[type="checkbox"]')].at(-1);
   all.checked = true;
   all.dispatchEvent(new FakeEvent('change', { bubbles: true }));
   const rows = [...p.body.querySelectorAll('li')].map((li) => [text(li.querySelector('b')), ...[...li.querySelectorAll('button')].map(text)]);
@@ -187,7 +187,7 @@ test('the map of the scene that comes with the table is set up on a copy, and th
   assert.equal(opened, 0);
   click(p.button('Скопировать и настроить'));
   await tick();
-  assert.deepEqual(p.posts, [{ at: 'copy', body: { id: 'yard', title: 'Двор — копия', table: true } }, { at: 'switch', body: { to: 'taverna' } }]);
+  assert.deepEqual(p.posts, [{ at: 'copy', body: { id: 'yard', title: 'Двор — копия', table: true } }, { at: 'switch', body: { to: 'taverna', party: true } }]);
 });
 
 test('the first page of a scene just made is told so once', () => {
@@ -201,4 +201,22 @@ test('a copy gets a name the list does not have yet', async () => {
   assert.equal(copyTitle('Двор', []), 'Двор — копия');
   assert.equal(copyTitle('Двор', ['Двор — копия']), 'Двор — копия 2');
   assert.equal(copyTitle('Двор — копия', ['Двор — копия', 'Двор — копия 2']), 'Двор — копия 3');
+});
+
+test('«С отрядом» is on until the GM turns it off in this browser', async () => {
+  const party = (p) => [...p.body.querySelectorAll('label')].find((l) => text(l) === 'С отрядом')?.querySelector('input');
+  const p = page();
+  await tick();
+  assert.equal(party(p).checked, true);
+  party(p).checked = false;
+  party(p).dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  const again = page();
+  await tick();
+  assert.equal(party(again).checked, false);
+  click(again.button('Перейти'));
+  await tick();
+  assert.deepEqual(again.posts, [{ at: 'switch', body: { to: 'hall', party: false } }]);
+  const alone = page({ canSwitch: false });
+  await tick();
+  assert.equal(party(alone), undefined);
 });

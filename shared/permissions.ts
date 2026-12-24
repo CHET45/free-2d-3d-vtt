@@ -18,7 +18,7 @@ export interface Switches { settings: Settings; policy: Policy }
 export type PatchRule = 'gm' | 'owner' | 'owner-unlocked' | 'owner-reorder' | 'owner-mixed';
 export const CHAR_PATCH_RULES: Record<keyof CharPatch, PatchRule> = {
   name: 'owner-unlocked', subtitle: 'owner-unlocked', portrait: 'owner-unlocked', look: 'owner-unlocked',
-  stats: 'owner-unlocked', defense: 'owner-unlocked', speed: 'owner-unlocked',
+  stats: 'owner-unlocked', defense: 'owner-unlocked', speed: 'owner-unlocked', nightSight: 'owner-unlocked',
   /** hp, hpTemp: owner; hpMax: owner-unlocked. */
   vitals: 'owner-mixed',
   /** `{ op: 'set' }` with only `cur`: owner; everything else: owner-unlocked. */
@@ -184,7 +184,7 @@ export function mayRemoveToken(a: Actor, t: Token, c: Character): Verdict {
   return mayAct(a, c.owner) ? OK : no('act');
 }
 
-/** «Следующий раунд» and «Назад»: the GM alone. */
+/** The rounds and the order of turns: the GM alone, but for «Закончил ход» (server/ops.ts turnSet). */
 export function mayEditTurn(a: Actor): Verdict {
   return a.role === 'gm' ? OK : no('forbidden');
 }

@@ -1,12 +1,14 @@
 // What a player sees past the walls of the map, as the server counts it (server/walls.ts) and sends it whole: the page's
 // copy of it, the questions asked of it and its darkness painted. The flat page and the raised one (engine/map3d) show the
-// same: the areas seen now stay clear, what was seen before is dimmed, the rest is dark. The walls never come with it.
+// same: the areas seen now stay clear, what was seen before is dimmed, the rest is dark; on a dark map an area ends soft
+// where its light ends (soft.ts). The walls never come with it, nor where a lamp stands.
 
 import { insidePolygon } from '../../shared/mask.ts';
 import type { DoorView, WallsView } from '../../shared/protocol.ts';
 import { bitOf } from '../../shared/walls.ts';
 import type { Table } from '../table/table.ts';
 import { FOG_COLOR } from './color.ts';
+import { hardEdges, roundSeen, softness } from './soft.ts';
 
 /** How much of the darkness stays over what was seen before. */
 const DIM = 0.55;
@@ -53,12 +55,15 @@ export interface MapSight {
   dispose(): void;
 }
 
+/** How clear the areas of a dark map stand, `px` pixels to a metre, and their edges that end at a wall. */
+interface Soft { of: HTMLCanvasElement; px: number; hard: Array<Array<[number, number]>> }
+
 /** Once per page. `w`, `h`: the map, metres. */
 export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number): MapSight {
   const { wire } = table.store;
   let view: WallsView | null = null;
   /** What is known of each floor; one missing here is dark all over. */
-  let asked = new Map<string | null, ReturnType<typeof sightOf> & Pick<WallsView, 'areas'> & { saw: HTMLCanvasElement | null }>();
+  let asked = new Map<string | null, ReturnType<typeof sightOf> & Pick<WallsView, 'areas'> & { saw: HTMLCanvasElement | null; soft: Soft | null }>();
   let live = true;
   const listeners = new Set<() => void>();
 
@@ -70,9 +75,24 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
     const g = seen.getContext('2d');
     if (!g) return null;
     const img = g.createImageData(v.seen.cols, v.seen.rows);
-    for (let i = 0; i < v.seen.cols * v.seen.rows; i++) if (bitOf(bits, i)) img.data[i * 4 + 3] = 255;
+    roundSeen((i) => bitOf(bits, i), v.seen.cols, v.seen.rows).forEach((a, i) => { img.data[i * 4 + 3] = a; });
     g.putImageData(img, 0, 0);
     return seen;
+  }
+
+  /** Null where it is not dark. */
+  function paintSoft({ areas, fade }: Pick<WallsView, 'areas' | 'fade'>): Soft | null {
+    if (!fade || areas.length === 0) return null;
+    const { cols, rows, px, clear } = softness(areas, fade, w, h);
+    const of = document.createElement('canvas');
+    of.width = cols;
+    of.height = rows;
+    const g = of.getContext('2d');
+    if (!g) return null;
+    const img = g.createImageData(cols, rows);
+    for (let i = 0; i < clear.length; i++) img.data[i * 4 + 3] = clear[i];
+    g.putImageData(img, 0, 0);
+    return { of, px, hard: areas.flatMap((a, i) => hardEdges(a, fade[i] ?? [])) };
   }
 
   function take(next: WallsView | null | undefined): void {
@@ -81,7 +101,7 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
     view = next ?? null;
     asked = new Map((view === null ? [] : [{ ...view, id: null }, ...view.floors ?? []]).map((f) => {
       const on = sightOf(f, w, h);
-      return [f.id, { ...on, areas: f.areas, saw: paintSeen(f, on.bits) }];
+      return [f.id, { ...on, areas: f.areas, saw: paintSeen(f, on.bits), soft: paintSoft(f) }];
     }));
     for (const fn of [...listeners]) fn();
   }
@@ -120,12 +140,35 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
       g.scale(k, k);
       g.lineWidth = RIM * 2;
       g.lineJoin = 'round';
-      for (const area of on?.areas ?? []) {
-        g.beginPath();
+      const outline = (area: WallsView['areas'][number]): void => {
         area.forEach(([x, z], i) => (i === 0 ? g.moveTo(x, z) : g.lineTo(x, z)));
         g.closePath();
+      };
+      const soft = on?.soft ? g.createPattern(on.soft.of, 'no-repeat') : null;
+      if (on?.soft && soft) {
+        // one path: what two areas share is not cleared twice
+        soft.setTransform(new DOMMatrix().scale(1 / on.soft.px));
+        g.fillStyle = soft;
+        g.strokeStyle = soft;
+        g.imageSmoothingEnabled = true;
+        g.beginPath();
+        on.areas.forEach(outline);
         g.fill();
+        // past the walls alone: where the light ends there is nothing to reach over
+        g.beginPath();
+        for (const run of on.soft.hard) {
+          run.forEach(([x, z], i) => (i === 0 ? g.moveTo(x, z) : g.lineTo(x, z)));
+          // walls all round: joined where the run began, or that corner has a nick
+          if (run[0] === run[run.length - 1]) g.closePath();
+        }
         g.stroke();
+      } else {
+        for (const area of on?.areas ?? []) {
+          g.beginPath();
+          outline(area);
+          g.fill();
+          g.stroke();
+        }
       }
       g.restore();
     },

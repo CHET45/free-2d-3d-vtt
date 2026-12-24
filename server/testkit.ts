@@ -19,7 +19,7 @@ import { LIMITS } from '../shared/limits.ts';
 import { SCHEMA } from '../shared/migrate.ts';
 import { defaultCharacter, defaultSettings } from '../shared/model.ts';
 import type { Ability, CampaignSettings, Character, Id, Token, Vec3 } from '../shared/model.ts';
-import type { Ack, CastEvent, CastFigure, Requests, Snapshot } from '../shared/protocol.ts';
+import type { Ack, CastEvent, CastFigure, Requests, Snapshot, Traveller } from '../shared/protocol.ts';
 import { ORDER, printCharacter, printJson, printSettings, printTable } from '../shared/stable-json.ts';
 import { createTableServer } from './session.ts';
 import type { Timers } from './rolls.ts';
@@ -291,6 +291,7 @@ export async function startTable(o: {
   /** The walls and the size of a 2D map. */
   map?: WallMap;
   sceneKind?: '2d' | '3d';
+  party?: Traveller[];
   /** The port of a table that was closed, to come back at its address. */
   port?: number;
 }): Promise<TestTable> {
@@ -326,6 +327,7 @@ export async function startTable(o: {
     publicOrigin: o.publicOrigin,
     map: o.map,
     sceneKind: o.sceneKind,
+    party: o.party,
   });
   if (o.recording) {
     const started = await table.playSession.control({ role: 'gm' }, { action: 'start', rev: table.playSession.status().rev });

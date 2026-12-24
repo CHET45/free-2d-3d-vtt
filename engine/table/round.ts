@@ -1,6 +1,6 @@
 // The round bar of a page, the same on the 3D and the 2D client: «Раунд N» in the top region of the shell (the shell
 // places it beside the top-left block, layout.ts placeTurn) with the GM's buttons, and a short toast when the round
-// changes. While the GM keeps an order of turns, the same place shows it, a player hears of his own turn, and the camera
+// changes. While the GM keeps an order of turns, the same place shows it, a player hears that he is next and of his own turn, and the camera
 // goes to whose turn it is where the viewer lets it (menu «⋯»). The 3D page adds the chips, the speed ring and the hit point numbers over it (turns.ts).
 
 import './turns.css';
@@ -8,7 +8,7 @@ import { t } from '../../shared/i18n.ts';
 import type { Id } from '../../shared/model.ts';
 import type { Delta } from '../../shared/protocol.ts';
 import { isMine } from './state/can.ts';
-import { roundLabel } from './state/turn.ts';
+import { roundLabel, turnCall } from './state/turn.ts';
 import type { Table } from './table.ts';
 import { mountTurnBar } from './ui/turn-bar.ts';
 import type { Tpl } from './ui/view.ts';
@@ -46,17 +46,29 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
     if (at === turnOf) return;
     turnOf = at;
     if (!byDelta || at === null) return;
-    const c = store.charOf(at);
-    if (c && isMine(store.me(), c)) {
-      table.toast(t`Ваш ход: ${store.nameOf(at)}`);
+    const { now, next } = turnCall(store.turn()?.queue, (id) => {
+      const c = store.charOf(id);
+      return c !== undefined && isMine(store.me(), c);
+    });
+    if (now !== null) {
+      table.toast(t`Ваш ход: ${store.nameOf(now)}`);
       o.sound?.();
-    }
+    } else if (next !== null) table.toast(t`Вы следующий: ${store.nameOf(next)}`);
     if (shell.following(table.role)) table.focusToken(at);
   };
+  /** The page last showed that the fight had ended. */
+  let over = false;
   const cue = (byDelta: boolean): void => {
-    const round = store.turn()?.round ?? 1;
+    const turn = store.turn();
+    const round = turn?.round ?? 1;
     const before = shown;
     shown = round;
+    const ended = turn?.over === true && !over;
+    over = turn?.over === true;
+    if (byDelta && ended) {
+      table.toast(t('Бой окончен'));
+      return;
+    }
     // a snapshot is a page load or a reconnect: no toast for the round it finds
     if (!byDelta || before === null || before === round) return;
     table.toast(round > before ? `${roundLabel(round)}` : t`Назад: ${roundLabel(round).toLowerCase()}`);

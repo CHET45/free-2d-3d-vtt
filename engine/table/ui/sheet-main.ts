@@ -104,6 +104,10 @@ function basics(ctx: SectionCtx, hooks: MainHooks): Tpl {
         ${number(t('Скорость, фт'), c.speed, LIMITS.speed, (speed) => store.patchChar(id, { speed }), infoTip('sheet.speed'))}
         <span class="hint">${formatFeet(c.speed)}</span>
       </div>
+      <div class="field speed">
+        ${number(t('Ночное зрение, фт'), c.nightSight ?? 0, LIMITS.nightSight, (nightSight) => store.patchChar(id, { nightSight }), infoTip('sheet.nightSight'))}
+        <span class="hint">${c.nightSight ? formatFeet(c.nightSight) : t('как все')}</span>
+      </div>
       <label class="field"><span>${t('Хиты')}${infoTip('sheet.hp')}</span><input class="inp num" inputmode="numeric" aria-label=${t('Хиты')} title=${t('Введите число, −7 или +5 и нажмите Enter')}
         ${field<number>({ value: hp.hp, parse: (text, current) => readVital(text, current, LIMITS.hp, store.hpOf(whom)?.hpMax ?? hp.hpMax), commit: (v) => store.patchVitals(whom, setHp(v)) })}></label>
       ${number(t('Максимум'), hp.hpMax, LIMITS.hpMax, (v) => store.patchVitals(whom, setHpMax(v)))}
