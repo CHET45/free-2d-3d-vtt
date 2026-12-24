@@ -104,7 +104,8 @@ if (opts.data !== undefined) {
   }
 } else if ((opts.dir ?? opts.campaign) === undefined) {
   const data = settleData();
-  if (data !== null && positional.length === 0 && !existsSync(places(data).campaignDir)) {
+  // the others say themselves what name they miss
+  if (data !== null && positional.length === 0 && ['check', 'fmt', 'migrate'].includes(command) && !existsSync(places(data).campaignDir)) {
     console.error(`Кампании ещё нет: она появится в папке ${data}, когда вы первый раз запустите стол.`);
     process.exit(2);
   }

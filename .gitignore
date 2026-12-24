@@ -32,8 +32,8 @@ campaign/sketches/
 server/starter.json
 campaign/encounters/
 
-# the campaign of a table that keeps it here
-campaign/
+# the campaign of a table that keeps it here; fixtures/campaign is no campaign
+/campaign/
 # your own scenes; the ones that come with the table are updated with it
 scenes/*/
 !scenes/_template/

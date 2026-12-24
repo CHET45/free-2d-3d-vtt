@@ -18,7 +18,10 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(ROOT, 'tools', 'campaign.mjs');
 
 function run(...args: string[]): { code: number; out: string; err: string } {
-  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8' });
+  return runWith({}, ...args);
+}
+function runWith(env: Record<string, string>, ...args: string[]): { code: number; out: string; err: string } {
+  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } });
   return { code: r.status ?? -1, out: r.stdout, err: r.stderr };
 }
 
@@ -155,6 +158,16 @@ describe('check', () => {
       const r = run(...args);
       assert.equal(r.code, 2, args.join(' '));
       assert.match(r.err, /Как запускать:/);
+    }
+  });
+
+  test('where nobody has played yet a check says so, and a command without its name still tells how to run it', () => {
+    const none = { VTT_DATA: path.join(scratch('no-campaign'), 'data') };
+    for (const command of ['check', 'fmt', 'migrate']) assert.match(runWith(none, command).err, /^Кампании ещё нет: /, command);
+    for (const command of ['seed', 'place', 'restore']) {
+      const r = runWith(none, command);
+      assert.equal(r.code, 2, command);
+      assert.match(r.err, /Как запускать:/, command);
     }
   });
 });
