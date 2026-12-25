@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { aimPoint, resolveArea, type ResolvedArea } from '../../shared/fx/geometry.ts';
 import { prepareCast } from '../../shared/fx/cast.ts';
 import type { CastToken } from '../../shared/hooks.ts';
+import { heard, t } from '../../shared/i18n.ts';
 import type { Issue } from '../../shared/issue.ts';
 import type { Ability, Id, Vec3 } from '../../shared/model.ts';
 import type { AimData } from '../../shared/protocol.ts';
@@ -55,7 +56,7 @@ const DEFAULT_DISTANCE_FT = 15;
 const SPACING = 1.2;
 /** Elevation of the three-quarter view. */
 const SIDE_PITCH = (35 * Math.PI) / 180;
-const CASTER_NAME = 'Персонаж';
+const CASTER_NAME = t('Персонаж');
 const DEFAULT_SEED = 1;
 
 const COLOR = { caster: '#e3e6ea', target: '#9aa1ab', base: '#3a3f47' } as const;
@@ -279,7 +280,7 @@ export function createLab(host: FxHost, fx: FxRuntime, o: LabOptions = {}): FxLa
 
   function updateCaption(): void {
     if (!caption) return;
-    const text = current ? `${currentId} · ${current.time().toFixed(2)} / ${current.timeline.duration.toFixed(2)} с` : currentId;
+    const text = current ? `${currentId} · ${current.time().toFixed(2)} / ${current.timeline.duration.toFixed(2)} ${t('с')}` : currentId;
     if (text === captionText) return;
     captionText = text;
     caption.textContent = text;
@@ -388,7 +389,7 @@ export function createLab(host: FxHost, fx: FxRuntime, o: LabOptions = {}): FxLa
   /** The aim a caster would have confirmed on this stage. */
   function stageAim(a: LabAbility, set: TokenActors, casterId: Id, st: Stage | null): AimData {
     const me = set.handle(casterId);
-    if (!me) throw new Error(`Нет фигурки «${casterId}» для показа`);
+    if (!me) throw new Error(t`Нет фигурки «${casterId}» для показа`);
     const fig = (h: TokenActor): AimFigure => ({ id: h.id, p: vec(h.feet(tmp, false)), r: h.radius });
     const caster = { ...fig(me), ry: me.facing() };
     const kind = a.target.kind;
@@ -396,7 +397,7 @@ export function createLab(host: FxHost, fx: FxRuntime, o: LabOptions = {}): FxLa
     let picked: AimFigure | null = null;
     let ground: Vec3 | null = null;
     if (kind === 'token') {
-      if (listed.length === 0) throw new Error('Для показа нужна фигурка-цель');
+      if (listed.length === 0) throw new Error(t('Для показа нужна фигурка-цель'));
       picked = fig(listed[0]);
     } else if (kind === 'point' || kind === 'direction') {
       if (st?.aimed) ground = st.aimed;
@@ -452,7 +453,7 @@ export function createLab(host: FxHost, fx: FxRuntime, o: LabOptions = {}): FxLa
         id: `lab-${++plays}`,
         seed: po.seed ?? DEFAULT_SEED,
       }, '/aim', issues);
-      if (plan === null) throw new Error(issues.map((i) => i.msg).join('; ') || 'Не удалось собрать показ');
+      if (plan === null) throw new Error(issues.map((i) => heard(i.msg)).join('; ') || t('показ не собрался'));
       stopCurrent();
       const handle = fx.play(plan.event, {
         clock: 'manual',

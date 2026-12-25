@@ -3,9 +3,10 @@
 // view: so no rig to pick, only the one the GM already gave, shown as chosen.
 
 import type { Look } from '../../shared/figure.ts';
+import { t } from '../../shared/i18n.ts';
 
-/** The Russian names of the rigs the arena borrows (tools/config.mjs WORKSHOP_RIGS). */
-const RIG_LABELS: Readonly<Record<string, string>> = { puppet: 'Манекен', curse: 'Проклятие' };
+/** The names of the rigs the arena borrows (tools/config.mjs WORKSHOP_RIGS). */
+const RIG_LABELS: Readonly<Record<string, string>> = { puppet: t('Манекен'), curse: t('Проклятие') };
 
 export function ownRigs(look: Look, sceneRigs: Readonly<Record<string, unknown>>): { id: string; label: string }[] {
   if (look.kind !== 'rig' || look.rig === undefined || !Object.hasOwn(sceneRigs, look.rig)) return [];

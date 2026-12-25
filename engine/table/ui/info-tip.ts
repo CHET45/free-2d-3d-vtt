@@ -72,8 +72,10 @@ function listen(): void {
 }
 
 let english: Partial<Record<HelpKey, Help>> = {};
+/** The English of the marks another page has beside these: the workshop's (engine/workshop/lang/help-en.ts). */
+export const moreHelp = (more: Partial<Record<HelpKey, Help>>): void => void (english = { ...english, ...more });
 // its own piece of the bundle, for an English page alone; a mark drawn before it came takes its words with the next paint
-if (lang() === 'en') void import('../../../shared/lang/help-en.ts').then((m) => { english = m.HELP_EN; }, () => {});
+if (lang() === 'en') void import('../../../shared/lang/help-en.ts').then((m) => { moreHelp(m.HELP_EN); }, () => {});
 const helpOf = (key: HelpKey): Help => english[key] ?? HELP[key];
 
 const line = (label: string, s: string | undefined): Tpl | typeof nothing =>

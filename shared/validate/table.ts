@@ -5,7 +5,7 @@ import { copyJson, isPlainObject } from '../checkers.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type {
-  ActTarget, Carrier, EffectBlock, Id, PathSeg, TableFile, Token, TokenAct, TokenEffect, TokenState, TokenSummon, TurnState, Vec3,
+  ActTarget, Carrier, EffectBlock, Id, PathSeg, TableFile, Token, TokenAct, TokenAura, TokenEffect, TokenState, TokenSummon, TurnState, Vec3,
 } from '../model.ts';
 import { PATH, PATH_KINDS } from '../path.ts';
 import { leaveQueue, readRound } from '../turn.ts';
@@ -125,6 +125,9 @@ const tokenEffects: Read<TokenEffect[]> = (v, path, out) => {
 const TOKEN_SUMMON: Shape<TokenSummon> = { by: { read: entityId }, since: { read: int([0, Number.MAX_SAFE_INTEGER]) } };
 const tokenSummon: Read<TokenSummon> = (v, path, out) => readObject(v, path, out, TOKEN_SUMMON, 'file');
 
+const TOKEN_AURA: Shape<TokenAura> = { r: { read: decimal(LIMITS.auraFeet, 1) }, color: { read: color }, gm: { read: exactly(true), optional: true } };
+export const tokenAura = (mode: Mode): Read<TokenAura> => (v, path, out) => readObject(v, path, out, TOKEN_AURA, mode);
+
 /** The way of a last move is the server's memory, never the file's: a `path` in a file is left out without a word. */
 const TOKEN_FILE: Shape<Omit<Token, 'path'>> = {
   id: { read: entityId },
@@ -143,6 +146,7 @@ const TOKEN_FILE: Shape<Omit<Token, 'path'>> = {
   effects: { read: (v, path, out) => spared(tokenEffects, 'эффекты убраны')(v, path, out) ?? null, optional: true },
   summon: { read: (v, path, out) => spared(tokenSummon, 'отметка призыва убрана')(v, path, out) ?? null, optional: true },
   encounter: { read: (v, path, out) => spared(entityId, 'отметка заготовки убрана')(v, path, out) ?? null, optional: true },
+  aura: { read: (v, path, out) => spared(tokenAura('file'), 'аура убрана')(v, path, out) ?? null, optional: true },
 };
 /** A token as the file holds it; an up of +Y is a floor, which a token keeps as no up at all and never writes back. */
 const tokenFile: Read<Token> = (v, path, out) => {
@@ -158,6 +162,7 @@ const tokenFile: Read<Token> = (v, path, out) => {
   if (t && ((t as { effects?: TokenEffect[] | null }).effects === null || t.effects?.length === 0)) delete t.effects;
   if (t && (t as { summon?: TokenSummon | null }).summon === null) delete t.summon;
   if (t && (t as { encounter?: string | null }).encounter === null) delete t.encounter;
+  if (t && (t as { aura?: TokenAura | null }).aura === null) delete t.aura;
   return t;
 };
 

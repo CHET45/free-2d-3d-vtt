@@ -53,6 +53,8 @@ test('the addends of a number, which the server names in Russian, are in English
 test('a refusal of the server with numbers in it and a length are in English', async () => {
   const { formatFeet, formatFeetChip } = await import('../../../shared/units.ts');
   assert.equal(errorText({ code: 'bad-input', msg: 'можно потратить от 1 до 5' }), `${errorText({ code: 'bad-input' })}: you can spend from 1 to 5`);
+  // what a check of files says of a field has its English on the GM's page alone: a player reads the refusal without it
+  assert.equal(errorText({ code: 'bad-input', msg: 'ровно 3 элемента, а здесь 4' }), errorText({ code: 'bad-input' }));
   assert.equal(formatFeet(30), '30 ft (9.1 m)');
   assert.equal(formatFeetChip(7.5), '7.5 ft · 2.3 m');
 });

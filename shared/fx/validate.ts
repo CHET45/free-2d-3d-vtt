@@ -467,7 +467,7 @@ function checkLasts(r: Report, v: unknown, path: string, effect: string, cd: Cod
     else number(r, v.defense, at(path, 'defense'), -LASTS_DEFENSE, LASTS_DEFENSE, { int: true });
   }
   if (Object.hasOwn(v, 'count') && !(typeof v.count === 'string' && v.count.trim() !== '' && v.count.length <= LASTS_COUNT_CHARS)) {
-    r.error(at(path, 'count'), 'type', `count ${q(v.count)}: the short name its chip counts the rounds under`, `a text of 1..${LASTS_COUNT_CHARS} characters, e.g. "Молитва"`);
+    r.error(at(path, 'count'), 'type', `count ${q(v.count)}: the short name its chip counts the rounds under`, `a text of 1..${LASTS_COUNT_CHARS} characters, e.g. "Молитва"`); // lang: as is, a sample of a text
   }
   if (Object.hasOwn(v, 'stages')) {
     const ok = Array.isArray(v.stages) && v.stages.length >= 1 && v.stages.length <= LASTS_STAGES

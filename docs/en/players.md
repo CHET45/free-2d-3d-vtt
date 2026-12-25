@@ -7,7 +7,7 @@ it. On a new device the game master may have to let you in first; the page opens
 press “⋯” at the bottom right and choose “English”. Names, notes and the descriptions of
 abilities stay as the people at the table wrote them.
 
-**Your figure.** Drag it to move it; a line shows how far you have gone. A figure does not pass walls: lead it through the door
+**Your figure.** Drag it to move it; a line shows how far you have gone, and on a flat map a ring shows the cell it would stand on. A figure does not pass walls: lead it through the door
 and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press “Enter the map”, or ask the game master to place it.
 When the game master opens another scene, a curtain covers the screen for a few seconds and the page goes there by itself. If the
 game master takes the party along, your figure already stands at the entrance.
@@ -42,7 +42,7 @@ many messages of others you have not opened yet.
 away. It stays in the log, so you can open it again.
 
 **Music and ambience** are started by the game master and heard by everyone. Set your own volume in “⋯” → “Volume”: one for
-abilities, one for the music. After a reload the browser stays silent until your first tap or click. On an iPhone the
+abilities, one for the music, which also sets the quiet sounds of the scene itself, such as a fire. After a reload the browser stays silent until your first tap or click. On an iPhone the
 music follows the buttons of the phone; in the menu only “Mute” works.
 
 **Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table

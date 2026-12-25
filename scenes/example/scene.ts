@@ -14,6 +14,7 @@ import './words-en.ts';
  * fireplace, the roof, the ceiling, the ground, the trees); the railing, the bottle shelves, the bar stools and the fence let the view
  * through with `kit.sighted(() => …, false)`. The objects (bar, tables, chest, well) hide by their states, not by their
  * triangles. Where the GM makes it dark, the fireplace and the candles light what is round them (`b.lamp`).
+ * The fireplace and the pond are heard near them (`b.sound`).
  */
 
 export const W = 14;
@@ -142,8 +143,9 @@ function furniture(b: SceneBuilder) {
       set.cyl(0.6, 0.6, 0.06, m.lightWood, x, 0.74, z, 20);
       set.cyl(0.07, 0.1, 0.74, m.darkWood, x, 0, z, 8);
       set.cyl(0.04, 0.04, 0.12, m.candle, x, 0.8, z, 8);
-      // in a dark tavern one sees round the candle, wherever the GM moves its table
-      b.lamp(x, 1, z, 3);
+      set.cyl(0.002, 0.013, 0.055, m.flame, x, 0.925, z, 6);
+      // it shines and flickers by itself, wherever the GM moves its table; in a dark tavern one sees round it
+      b.lamp(x, 0.98, z, 3, { color: 0xffc070, power: 0.3, flicker: 0.4 });
       for (let i = 0; i < 4; i++) {
         const ang = i * (Math.PI / 2) + 0.4;
         const sx = x + Math.cos(ang) * 0.95;
@@ -170,20 +172,16 @@ function fireplace(b: SceneBuilder) {
   k.span(x - 0.6, 2.0, 0, x + 0.6, H, 0.55, m.stone);
   for (const dz of [-0.12, 0.12]) k.rod(new THREE.Vector3(x - 0.45, 0.12, 0.52 + dz), new THREE.Vector3(x + 0.45, 0.16, 0.5 - dz), 0.07, m.darkWood, 7);
 
-  // Fire light flickers in the ambient loop (decorative); the light itself is extra: off with «Дополнительный свет»
-  const light = new THREE.PointLight(0xff8a3c, 6, 9, 1.6);
-  light.position.set(x, 0.7, 1.2);
-  b.level().add(light);
-  b.extraLight(light);
-  // and for the darkness of the fog of war, whatever the settings of a page
-  b.lamp(x, 0.7, 1.2, 8);
+  // Fire light: brighter by night, flickering, and what one sees by when the GM makes the tavern dark
+  b.lamp(x, 0.62, 0.86, 8, { color: 0xff8a3c, power: 0.5, flicker: 1 });
+  // its crackle, heard nearer and fainter, once the page was touched
+  b.sound(x, 0.4, 0.5, 'fire', { r: 9, volume: 0.45 });
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 10), m.flame);
   flame.position.set(x, 0.42, 0.52);
   b.level().add(flame);
   // placed at the flame: past 30 m from the camera it flickers 8 times a second, past 60 m it rests (engine/parts.ts)
   b.animate((t) => {
     const f = 0.8 + Math.sin(t * 9.1) * 0.08 + Math.sin(t * 23.7) * 0.06 + Math.sin(t * 3.3) * 0.06;
-    light.intensity = 6 * f;
     flame.scale.set(1, f * 1.1, 1);
     m.embers.emissiveIntensity = 0.9 + (f - 0.8) * 2;
   }, { at: flame });
@@ -259,6 +257,7 @@ function yard(b: SceneBuilder) {
   b.level().add(pond);
   b.passThrough(pond);
   b.ripple(pond);
+  b.sound(1.5, 0, D + 4.6, 'drip', { r: 8, volume: 0.25 });
   const stones = mulberry32(11);
   k.sighted(() => {
     for (let i = 0; i < 22; i++) {

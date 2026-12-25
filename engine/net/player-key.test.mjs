@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyInText, KEY_STORE, takeKey } from './player-key.ts';
+import { keyInText, KEY_STORE, takeKey, TV_KEY_STORE } from './player-key.ts';
 
 const KEY = 'AAAAAAAAAAAAAAAAAAAAAA';
 const OTHER = 'b_b-bbbbbbbbbbbbbbbbbb';
@@ -49,4 +49,14 @@ test('a pasted link gives its key, old and new form, with words around it; anyth
     assert.equal(keyInText(text), KEY, text);
   }
   for (const text of ['', 'https://table.test/', `${KEY}x`, 'https://table.test/#key=short', 'Аня']) assert.equal(keyInText(text), null, text);
+});
+
+test('the link of a television keeps its key apart from a player’s, and its word stays in the address', () => {
+  const store = memory({ [KEY_STORE]: KEY });
+  assert.deepEqual(takeKey(`https://x/?tv#key=${OTHER}`, store), { key: OTHER, address: '/?tv' });
+  assert.deepEqual([store.m.get(KEY_STORE), store.m.get(TV_KEY_STORE)], [KEY, OTHER]);
+  assert.deepEqual(takeKey('https://x/?tv', store), { key: OTHER, address: null });
+  assert.deepEqual(takeKey('https://x/', store), { key: KEY, address: null });
+  // a player's key opens no television, nor the other way round
+  assert.deepEqual(takeKey('https://x/?tv', memory({ [KEY_STORE]: KEY })), { key: null, address: null });
 });

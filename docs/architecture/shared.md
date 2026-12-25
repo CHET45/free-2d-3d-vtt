@@ -17,6 +17,7 @@ What client and server both run: the model, the protocol (`protocol.ts` gathers 
 - A step may name the round and the turn it was pressed in (`next`, `pass`, always `done`); one that came late does nothing, so two pages never skip a turn. `done` is «Закончил ход» of the owner of the figurine: its answer is the same whether the turn passed or not, since a hidden figurine may be the one that goes.
 - `queue` of it is the order of turns, absent until the GM switches it on: figurines by initiative and whose turn it is. `passTurn` at its end is `nextRound`, so durations have one clock. `cuts` keeps whose turn it was when «Следующий раунд» cut a round short, for «Назад». Nothing asks whose turn it is. `viewTurn` gives a viewer only the figurines he gets and his own numbers; while a figurine he does not get goes, `at` stays on the last before it. A figurine off the scene leaves it (`world-core.ts` `dropToken`); a roll of initiative enters it once shown (`server/ops.ts` `initiativeRolled`)
 - A relay state file that still holds the old switch «Игроки» (`players`, `permit`, `freeze`) reads without it.
+- `shared/diagonal.ts` — how a diagonal step of the cells counts (`diagonal` of `campaign/settings.json`, absent: the straight line). A way is kept as its line, its longer and its shorter side, so the count goes on over the legs of a path and the moves of a round. `engine/settings/measure.ts` holds the rule for the page, set only on a flat map with cells (drawn flat or raised); the rulers, the read-outs of a drag and the ring of speed read it. The server limits no move by its length, and the range of an ability is a straight line on both sides
 - `shared/lasting.ts` reads a duration the same everywhere: `roundsLabel` «2/3»/«∞», `roundsLeft`, `startRound`.
 - `shared/fx/` is the ability side: the block registry (`catalog.ts`, `code-catalog.ts`, `rules.ts`, `limits.ts`), validation, the timeline compiler, aim geometry, cast planning (`cast.ts`), the file writer and the reference; `shared/schema.ts` plugs these into the server's hooks.
 - Lasting effects: `Token.effects` (≤ LIMITS.tokenEffects), written by the server alone from a committed cast (`server/effects.ts` `leaveEffects`: one per fx block with `lasts`, on the figurine its `on` names), lasting `lasts.turns` rounds of the table (`ends: { left, of }`, its start `round`), ticked by `tickEffects`, a hook of the round tick beside the conditions («Назад» revives), taken off early with token:patch `dropEffect` by the GM or the owner of the bearer or of the caster (`mayDropEffect`; the chips, and the GM's block «ЭФФЕКТЫ» in «Инструменты», `engine/gm/table/effect-tools.ts`)
@@ -29,7 +30,7 @@ What client and server both run: the model, the protocol (`protocol.ts` gathers 
 ## The words of the interface: `shared/i18n.ts`
 
 The Russian text in the code is the key: `t('Войти')`, and a phrase with values is t`Хиты ${hp} из ${max}` with the key
-«Хиты {0} из {1}». A text nobody has translated stays Russian, so files move to English one by one.
+«Хиты {0} из {1}». A text nobody has translated stays Russian.
 
 - The language is known when `i18n.ts` is first read, before any text is made: `?lang=en` in the address (remembered), what
   this browser chose in the menu «⋯», the `lang` of the page's `<html>`, Russian. A change loads the page anew. The server
@@ -40,17 +41,29 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
   first import of a GM page, adds it, and the players' build refuses any file of `engine/gm/`. The words of the effect blocks
   (`shared/fx/`) are there too: only the GM's editor and the workshop show them. `shared/lang/help-en.ts` has the
   texts of the sheet's «i» marks, loaded on an English page alone.
+- A part that few open brings its own words: `engine/workshop/lang/` (`use.ts` is the first import of `pages/workshop/main.ts`
+  and adds the GM's words too, for the tools of the arena; `help-en.ts` holds the workshop's «i» marks, loaded on an English
+  page, `moreHelp` of `info-tip.ts`), `engine/perf/lang/en.ts` (it comes with `diag.ts`, which a page loads when somebody opens
+  the diagnostics).
 - The server and Node speak Russian. A sentence the server sends (`msg`) is translated where the page shows it: `errorText`
   and `refusalText` of `engine/table/ui/errors.ts` ask `heard`, which knows a sentence by its text or by the phrase it was
   made from («больше {0} кубиков за один бросок»); a value inside is looked up the same way. `lang.mjs` takes the phrases
   from the strings and templates of `server/` and `shared/`. What comes over HTTP to the GM's page goes through `said`
   (`engine/gm/said.ts`), a service line of the journal through `serviceText`.
+- The checks of files (`shared/validate/`, `shared/objects/`, `shared/portable*.ts`, `server/check.ts`) make Russian messages;
+  the codes and the places in the file are never translated. Their English is `shared/lang/checks-en.ts`, which only the GM's
+  pages, the workshop, the window and the command line read. A player's page does without: where its dictionary lacks the
+  reason of a refusal, `errorText` says the refusal alone. A message is one template, `ровно ${n}, а здесь ${m}`, not a
+  sum of pieces: `heard` cuts off the place («/things/0: …», «a.json:3:4 /turn [ref] …») and looks for the phrase of the rest.
   The labels of rolls stay as the roller's page wrote them: everyone at the table gets the same line.
 - The server's window is written in Russian in the code and shown in the language of the table: `server/window.mjs`
   (`speak`, `say`, `complain`, `words` for a text of an error) with `server/lang/window-en.ts`. A new line goes through them
-  or the server's `log`, as one template; `tools/window.test.mjs` names a line without its English.
-- A module of `shared/` that a page reads makes its texts through `t()` too; under Node it stays Russian. What only the
-  author of a file or the GM reads (`shared/validate/`) is not translated yet.
+  or the server's `log`, as one template; `tools/window.test.mjs` names a line without its English. The dictionaries of the
+  pages come to the window from `tools/tool-words.mjs` (`speakHere`): the server imports nothing of `engine/`.
+- The command line (`tools/campaign.mjs`, `abilities.mjs`, `portable.mjs`, `new-scene.mjs`) begins with `speakFor(argv)`: the
+  language of the campaign it works on, or `VTT_LANG` and the computer's while the campaign names none. Its words are
+  `tools/lang/en.ts`, its help `tools/lang/usage.mjs`. `--json` is for programs and does not change.
+- A module of `shared/` that a page reads makes its texts through `t()` too; under Node it stays Russian.
 - Never through `t()`: names, notes, abilities, anything people wrote. The content that comes with the table (the starter
   abilities, the library, the flat example scenes) is the exception, and not through `t()` either: its files are Russian,
   and `shared/starter.ts` puts the English of `shared/lang/starter-en.ts` in where a message or a file enters an English
@@ -59,5 +72,8 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
   both whole.
 - Dates and numbers: `locale()` and `decimal()`.
 - `node tools/lang.mjs` counts what is left by folder, with a path it lists the texts; `--check` (a step of `tools/check.mjs`)
-  holds the files of its list `READY` to be whole and names a translation whose Russian text is gone, one with a lost value
-  and a GM's word in the common dictionary.
+  holds every folder that shows text to a person: in `READY` (`engine/`, `engine2d/`, `pages/`) a Russian text goes through
+  `t()` and has its English, in `SPEAKS` (`shared/`, `server/`, `tools/`) it may stand without `t()` when a dictionary has its phrase.
+  What nobody at a table reads is left out there by name (`!`), one line by the comment `lang: as is`, a file by `lang: the
+  whole file as is`. It names as well a translation whose Russian text is gone, one with a lost value and a GM's word in the
+  common dictionary.

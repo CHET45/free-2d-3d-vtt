@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRulerPath, pathCells, rulerLines, rulerPoint } from './ruler.ts';
+import { createRulerPath, rulerLines, rulerPoint } from './ruler.ts';
 
 const grid = { step: 1.5, offset: [0, 0] as [number, number], show: true, snap: true };
 
-test('a path counts its cells leg by leg, a diagonal step as one', () => {
-  assert.equal(pathCells([[0.75, 0.75], [5.25, 0.75]], 1.5), 3);
-  assert.equal(pathCells([[0.75, 0.75], [3.75, 3.75], [3.75, 6.75]], 1.5), 4);
+test('a path is read in metres, feet and cells by one rule of diagonals', () => {
   assert.deepEqual(rulerLines([[0, 0]], false, 1.5), []);
   const lines = rulerLines([[0.75, 0.75], [3.75, 0.75], [3.75, 3.75]], true, 1.5);
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^Путь: 6,0 м \(19,7 фт\) · 4 кл\.$/);
   assert.match(lines[1], /^последний отрезок 3,0 м/);
+  const six = [[0.75, 0.75], [9.75, 9.75]] as Array<[number, number]>;
+  assert.deepEqual((['straight', 'one', 'alternate'] as const).map((rule) => rulerLines(six, false, 1.5, rule)[0]),
+    ['12,7 м (41,8 фт) · 8,5 кл.', '9,0 м (29,5 фт) · 6 кл.', '13,5 м (44,3 фт) · 9 кл.']);
 });
 
 test('a point lands on a cell middle unless Alt; a click on the last point ends the path', () => {

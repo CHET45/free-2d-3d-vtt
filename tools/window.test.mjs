@@ -25,6 +25,7 @@ const WRITES = /(^|\.)(log|say|complain|words)(\?\.)?$|^log\.(write|keep)$|^line
 const THROWS = /^(tools\/.*|server\/(server\.mjs|store\/(lock|owned)\.ts))$/;
 /** Said to the window in other ways than a call named above. */
 const ELSEWHERE = [
+  '--public-url: нужен адрес сайта вида https://игра.example.org, без пути (получено: {0})',
   'процесс {0}', 'процесс {0}, порт {1}', 'карта не читается', 'Кампания: {0}, {1}, {2} на сцене; файлов с ошибками: {3}',
   'Режим разработки открыт только на этом компьютере: в нём сервер отдаёт исходники, а в них секреты сцены и слой ведущего.',
   'Для игры по сети или за прокси запускайте без --dev ({0} или node tools/run.mjs сцена --host … --public-url …).',

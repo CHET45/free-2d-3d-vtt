@@ -1,7 +1,7 @@
 // Figurines: putting them on the scene, moving them, what each carries over its character.
 
 import type { ConditionSet } from '../conditions.ts';
-import type { ActTarget, DeathSaves, Id, PathSeg, TokenPath, TokenState, Vec3 } from '../model.ts';
+import type { ActTarget, DeathSaves, Id, PathSeg, TokenAura, TokenPath, TokenState, Vec3 } from '../model.ts';
 import type { CounterOp, VitalsSet } from './characters.ts';
 
 export interface TokenAddReq {
@@ -62,6 +62,8 @@ export interface TokenPatchReq {
   state?: StateReq;
   /** GM only («снять»): takes this lasting effect off the figurine on every screen; one already gone changes nothing. */
   dropEffect?: Id;
+  /** GM only: the circle that goes with it; null takes it off. */
+  aura?: TokenAura | null;
 }
 /** A figurine that comes along when the table goes to another scene; its character has a player. `label`: the GM's word for it. */
 export interface Traveller { char: Id; hidden?: true; label?: string }

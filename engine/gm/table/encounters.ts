@@ -10,7 +10,7 @@ import { KEPT_DAYS } from '../../../shared/encounter.ts';
 import type { Encounter, EncounterFigure } from '../../../shared/encounter.ts';
 import { sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
-import type { Id } from '../../../shared/model.ts';
+import type { Id, TokenAura } from '../../../shared/model.ts';
 import { plural } from '../../../shared/objects/rules.ts';
 import type { EncounterRequests, Snapshot } from '../../../shared/protocol.ts';
 import type { TokenView } from '../../../shared/view.ts';
@@ -23,6 +23,7 @@ import { mountView, type Tpl, type View } from '../../table/ui/view.ts';
 import { CONSOLE_ID, type GmShell } from '../console.ts';
 import { chosenOf } from './figure-group.ts';
 import { placeTokens, type PlaceRequest } from './place.ts';
+import { touchPage } from '../touch-page.ts';
 import { heard, t } from '../../../shared/i18n.ts';
 
 type Sender = Pick<Table, 'store' | 'toast'>;
@@ -34,7 +35,7 @@ const collator = new Intl.Collator('ru', { numeric: true });
 
 /** The server's own sentence when it sent one: which file is broken, how many places are free. */
 const refused = (r: { code: string; msg?: string }): string => (r.msg ? heard(r.msg) : t`Не получилось: ${errorText(r)}`);
-const figures = (n: number): string => plural(n, [t`${n} фигурка`, t`${n} фигурки`, t`${n} фигурок`]);
+export const figures = (n: number): string => plural(n, [t`${n} фигурка`, t`${n} фигурки`, t`${n} фигурок`]);
 
 /** Whether a figurine of a prepared encounter can stand now; if not, why. */
 export function standing(store: Pick<TableStore, 'char' | 'tokens'>, char: Id): 'ok' | 'gone' | 'player' | 'there' {
@@ -67,8 +68,18 @@ export function whoIsIn(store: Pick<TableStore, 'char'>, list: readonly Encounte
   }).join(', ');
 }
 
+/** Figurines to put down as they stood: an encounter, or copies of some (copy.ts) without an `id`. */
+export interface ToPlace {
+  id?: Id;
+  name: string;
+  /** `hidden`: absent, it comes hidden. */
+  figures: ReadonlyArray<EncounterFigure & { hidden?: boolean; aura?: TokenAura }>;
+  /** What is said when `n` figurines stand. */
+  told(n: number): string;
+}
+
 /** What the place mode gets: whoever can stand now, each with its place among the others. null: nobody can. */
-export function encounterRequest(table: Sender, e: Encounter): PlaceRequest | null {
+export function placeRequest(table: Sender, e: ToPlace): PlaceRequest | null {
   const { store } = table;
   const now = e.figures.filter((f) => standing(store, f.char) === 'ok');
   if (now.length === 0) return null;
@@ -78,8 +89,8 @@ export function encounterRequest(table: Sender, e: Encounter): PlaceRequest | nu
     count: now.length,
     figures: now.map((f) => ({ look: store.char(f.char)?.look, at: f.at })),
     async commit(points) {
-      const spots = now.map(({ char, ry, label }, i) => ({ char, ry, label, p: points[i] }));
-      const r = await store.wire.request<Res<'encounter:place'>>('encounter:place', { id: e.id, figures: spots });
+      const spots = now.map(({ at: _, ...f }, i) => ({ ...f, p: points[i] }));
+      const r = await store.wire.request<Res<'encounter:place'>>('encounter:place', { ...(e.id === undefined ? {} : { id: e.id }), figures: spots });
       if (!r.ok) {
         table.toast(refused(r));
         return;
@@ -87,10 +98,14 @@ export function encounterRequest(table: Sender, e: Encounter): PlaceRequest | nu
       // those the page had left out itself are told too
       const out = [...e.figures.filter((f) => !now.includes(f)).map((f) => f.char), ...r.left];
       const why = leftOut(store, out);
-      table.toast(`${t`«${e.name}»: на сцене ${figures(r.ids.length)}, игрокам не видно.`}${why && ` ${why}`}`);
+      table.toast(`${e.told(r.ids.length)}${why && ` ${why}`}`);
     },
   };
 }
+
+export const encounterRequest = (table: Sender, e: Encounter): PlaceRequest | null => placeRequest(table, {
+  ...e, told: (n) => t`«${e.name}»: на сцене ${figures(n)}, игрокам не видно.`,
+});
 
 export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmShell, 'show'>): View {
   const { store } = table;
@@ -249,7 +264,7 @@ export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmS
           }}></label>
         <button class="btn" type="submit" ?disabled=${off || n === 0}>${t`Сохранить выбранные (${n})`}</button></form>
       <p class="gm-note">${n === 0
-        ? t('Выберите фигурки на сцене: Shift и щелчок по каждой или рамка с Shift. Персонажи игроков в заготовку не входят.')
+        ? touchPage() ? t('Выберите фигурки на сцене: «Инструменты» → «Несколько фигурок». Персонажи игроков в заготовку не входят.') : t('Выберите фигурки на сцене: Shift и щелчок по каждой или рамка с Shift. Персонажи игроков в заготовку не входят.')
         : t('Запомнятся места, поворот и подписи. Хиты каждый раз берутся из листа, состояния не сохраняются.')}</p>
       ${use.length > SEARCH_FROM ? html`<input class="inp" type="search" placeholder=${t('Найти заготовку')} aria-label=${t('Найти заготовку')} .value=${find}
         @input=${(e: Event) => { find = (e.currentTarget as HTMLInputElement).value; view.refresh(); }}>` : nothing}

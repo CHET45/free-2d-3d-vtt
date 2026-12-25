@@ -17,6 +17,7 @@ import type { Table3D as Table } from '../../table/stage3d.ts';
 import { tokenLayer } from '../../table/tokens/attach.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { landingOf } from './landing.ts';
+import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export type HandHow = 'give' | 'place' | 'throw';
@@ -61,11 +62,15 @@ export function startHand(table: Table, id: Id, how: HandHow): void {
     const v = store.object(id);
     return v !== undefined && v.view === 'gm' ? v.name : t('предмет');
   })();
-  const instruction = {
+  const instruction = (touchPage() ? {
+    give: t`Коснитесь фигурки, которой отдать «${name}»`,
+    place: t`Коснитесь пола, куда положить «${name}»`,
+    throw: t`Коснитесь фигурки или пола, куда бросить «${name}»`,
+  } : {
     give: t`Щёлкните по фигурке, которой отдать «${name}». Esc — отмена`,
     place: t`Щёлкните по полу, куда положить «${name}». Esc — отмена`,
     throw: t`Щёлкните по фигурке или по полу, куда бросить «${name}». Esc — отмена`,
-  }[how];
+  })[how];
 
   const ringGeometry = new THREE.RingGeometry(0.18, 0.26, 32).rotateX(-Math.PI / 2);
   const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });

@@ -1,4 +1,5 @@
-// The roster of players and their personal keys, campaign/players.json: the GM's alone, never sent to a player.
+// The roster of players and their personal keys, campaign/players.json: the GM's alone, never sent to a player. Beside
+// them, in the same file, the key of the screen for a television (`tv`), once the GM makes that link.
 // With at least one player in it the table admits players only by their links; without it the table is as before,
 // a typed name. Written through the store's guarded writes and read back when the file is edited by hand, as the
 // campaign's settings are. A key is never written to a log, a line of the chronicle or a message.
@@ -7,9 +8,9 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { nameKey } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { MERGE } from '../shared/merge.ts';
-import type { PlayerKey, PlayerRoster } from '../shared/model.ts';
+import type { PlayerKey, PlayerRoster, TvKey } from '../shared/model.ts';
 import type { Verdict } from '../shared/permissions.ts';
-import type { ErrCode, FileAction, FileProblem, Notice, PlayersOp } from '../shared/protocol.ts';
+import type { ErrCode, FileAction, FileProblem, Notice, PlayersOp, TvOp } from '../shared/protocol.ts';
 import { printPlayers } from '../shared/stable-json.ts';
 import { newPlayerKey, parsePlayersFile } from '../shared/validate.ts';
 import { openCollection } from './store/collection.ts';
@@ -39,6 +40,12 @@ export interface PlayerKeys {
   nameOf(pass: Pass): string | null;
   /** The key a socket came with is still the roster's key of that name. */
   holds(pass: Pass, name: string): boolean;
+  /** The link of the screen for a television; null: the GM made none, or switched it off. Do not mutate. */
+  tv(): TvKey | null;
+  /** The key a page came with is still that link's. */
+  holdsTv(pass: Pass): boolean;
+  /** The GM's change of it, with the answers of `apply`; 'not-found' for the sound of a link that is not there. */
+  applyTv(op: TvOp): { ok: true; wait: Promise<'saved' | 'parked'> } | { ok: false; code: ErrCode; msg?: string };
   /**
    * The GM's change; `wait` is the write, 'parked' when the file changed meanwhile and the change did not reach it.
    * Refused ('conflict') while the file has an edit from outside not taken in, is broken or has a problem for the GM:
@@ -68,6 +75,8 @@ export async function openPlayerKeys(env: StoreEnv): Promise<PlayerKeys> {
     if (digests?.of !== now) digests = { of: now, passes: now.map((p) => ({ name: p.name, pass: passOf(p.key) })) };
     return digests.passes;
   };
+  const tv = (): TvKey | null => store.get(ID)?.tv ?? null;
+  let tvPass: { of: TvKey; pass: Pass } | null = null;
   const put = (players: PlayerKey[]) => store.put(ID, { ...(store.get(ID) ?? {}), players });
   const find = (name: string) => list().findIndex((p) => nameKey(p.name) === nameKey(name));
 
@@ -83,6 +92,22 @@ export async function openPlayerKeys(env: StoreEnv): Promise<PlayerKeys> {
     holds(pass, name) {
       const p = passes().find((x) => nameKey(x.name) === nameKey(name));
       return p !== undefined && timingSafeEqual(p.pass, pass);
+    },
+    tv,
+    holdsTv(pass) {
+      const now = tv();
+      if (now === null) return false;
+      if (tvPass?.of !== now) tvPass = { of: now, pass: passOf(now.key) };
+      return timingSafeEqual(tvPass.pass, pass);
+    },
+    applyTv(op) {
+      if (!store.settled(ID)) return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
+      const { tv: was, ...rest } = store.get(ID) ?? { players: [] };
+      if (op.kind === 'off') return { ok: true, wait: was === undefined ? Promise.resolve('saved') : store.put(ID, rest) };
+      if (op.kind === 'sound' && was === undefined) return { ok: false, code: 'not-found' };
+      const { sound: heard, ...held } = was ?? { key: '' };
+      const sound = op.kind === 'sound' ? op.on : heard === true;
+      return { ok: true, wait: store.put(ID, { ...rest, tv: { ...held, ...(op.kind === 'new' ? { key: newPlayerKey() } : {}), ...(sound ? { sound: true as const } : {}) } }) };
     },
     apply(op) {
       if (!store.settled(ID)) return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };

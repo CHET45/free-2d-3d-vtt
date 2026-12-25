@@ -119,7 +119,8 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   });
   let sentAway: 'screens' | 'watchers' | 'key' | null = null;
   socket.on('bye', (reason) => {
-    sentAway = reason;
+    // a television has a link of its own (engine/net/tv/link.ts)
+    if (reason !== 'tv') sentAway = reason;
   });
   socket.on('disconnect', (reason) => {
     if (reason !== 'io server disconnect') return;

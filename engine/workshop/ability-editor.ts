@@ -8,6 +8,7 @@ import { CODE_FX, CODE_IDS, type CodeFxId } from '../../shared/fx/code-catalog.t
 import { aimedAs, AREA_NAMES, AREAS, hasRange, needsArea, shapesFor, sizesOf, TARGET_KINDS } from '../../shared/fx/target.ts';
 import { compileFx, describeBlock } from '../../shared/fx/compile.ts';
 import { applyOps } from '../../shared/fx/ops.ts';
+import { heard, t } from '../../shared/i18n.ts';
 import type { Issue } from '../../shared/issue.ts';
 import type { Ability } from '../../shared/model.ts';
 import { HOOKS } from '../../shared/schema.ts';
@@ -46,7 +47,7 @@ export function mountAbilityEditor(host: HTMLElement, session: WorkshopSession, 
       const result = parseAbilityFile(draft, draft.id, HOOKS);
       issues = result.ok ? result.warnings : result.issues;
       if (result.ok) session.update(saveAbility(document(), result.value));
-    } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    } catch (e) { error = heard(e instanceof Error ? e.message : String(e)); }
     paint();
   }
   function add(id?: string) {
@@ -55,36 +56,36 @@ export function mountAbilityEditor(host: HTMLElement, session: WorkshopSession, 
     change(() => {});
   }
   function remove(id: string) {
-    if (!window.confirm('Удалить способность из листа и с панели?')) return;
+    if (!window.confirm(t('Удалить способность из листа и с панели?'))) return;
     session.update(removeAbility(document(), id));
     select(document().abilities[0]?.id);
   }
 
   function card(a: Ability) {
-    const t = a.target;
-    const area = t.area;
+    const aim = a.target;
+    const area = aim.area;
     const field = (label: string, val: string, set: (a: Ability, v: string) => void, type = 'text', tip: Tpl | typeof nothing = nothing) => html`<label><span>${label}${tip}</span><input type=${type} .value=${val} @input=${(e: Event) => change(d => set(d, value(e)))}></label>`;
-    return html`<fieldset><legend>Карточка способности${infoTip('wk.card')}</legend>
-      ${field('Название способности', a.name, (d,v) => { d.name=v; })}
-      <label>Описание<textarea .value=${a.description} @input=${(e: Event) => change(d => { d.description=value(e); })}></textarea></label>
-      <div class="wk-grid">${field('Значок', a.icon.glyph, (d,v) => { d.icon.glyph=v; })}
-      ${field('Цвет значка', a.icon.color, (d,v) => { d.icon.color=v; }, 'color')}</div>
-      <div class="wk-grid"><label><span>Рамка значка${infoTip('wk.icon')}</span><select @change=${(e: Event) => change(d => { d.icon.frame=value(e) as IconFrame; })}>
-        ${ICON_FRAMES.map((f) => html`<option value=${f} ?selected=${(a.icon.frame ?? 'technique') === f}>${FRAME_LABELS[f]}</option>`)}</select></label>
+    return html`<fieldset><legend>${t('Карточка способности')}${infoTip('wk.card')}</legend>
+      ${field(t('Название способности'), a.name, (d,v) => { d.name=v; })}
+      <label>${t('Описание')}<textarea .value=${a.description} @input=${(e: Event) => change(d => { d.description=value(e); })}></textarea></label>
+      <div class="wk-grid">${field(t('Значок'), a.icon.glyph, (d,v) => { d.icon.glyph=v; })}
+      ${field(t('Цвет значка'), a.icon.color, (d,v) => { d.icon.color=v; }, 'color')}</div>
+      <div class="wk-grid"><label><span>${t('Рамка значка')}${infoTip('wk.icon')}</span><select @change=${(e: Event) => change(d => { d.icon.frame=value(e) as IconFrame; })}>
+        ${ICON_FRAMES.map((f) => html`<option value=${f} ?selected=${(a.icon.frame ?? 'technique') === f}>${heard(FRAME_LABELS[f])}</option>`)}</select></label>
       <span class="wk-icon-preview">${abilityIcon(a.icon, 48)}</span></div>
-      <label><span>Рисунок значка (SVG 64×64)</span><textarea class="wk-icon-svg" .value=${a.icon.svg ?? ''} @input=${(e: Event) => change(d => {
+      <label><span>${t('Рисунок значка (SVG 64×64)')}</span><textarea class="wk-icon-svg" .value=${a.icon.svg ?? ''} @input=${(e: Event) => change(d => {
         const v=value(e).trim(); if (v) d.icon.svg=v; else delete d.icon.svg; })}></textarea></label>
-      ${field('Стоимость', a.cost, (d,v) => { d.cost=v; }, 'text', infoTip('wk.cost'))}
-      <div class="wk-grid">${field('Дальность, фт', a.range?.toString() ?? '', (d,v) => { d.range=v === '' ? null : Number(v); }, 'number', infoTip('wk.range'))}
-      <label><span>Цель${infoTip('wk.target')}</span><select .value=${t.kind} @change=${(e: Event) => change(d => { d.target=aimedAs(d.target, value(e) as TargetSpec['kind']);
+      ${field(t('Стоимость'), a.cost, (d,v) => { d.cost=v; }, 'text', infoTip('wk.cost'))}
+      <div class="wk-grid">${field(t('Дальность, фт'), a.range?.toString() ?? '', (d,v) => { d.range=v === '' ? null : Number(v); }, 'number', infoTip('wk.range'))}
+      <label><span>${t('Цель')}${infoTip('wk.target')}</span><select .value=${aim.kind} @change=${(e: Event) => change(d => { d.target=aimedAs(d.target, value(e) as TargetSpec['kind']);
         if (!hasRange(d.target.kind)) d.range=null; })}>
-        ${Object.entries(TARGET_KINDS).map(([k, v]) => html`<option value=${k} ?selected=${t.kind === k}>${v}</option>`)}</select></label></div>
-      <label><span>Область${infoTip('wk.area')}</span><select @change=${(e: Event) => change(d => { const k=value(e) as keyof typeof AREAS; d.target.area=k ? { ...AREAS[k] } : null; })}>
-        ${needsArea(t.kind) ? nothing : html`<option value="" ?selected=${!area}>Без области</option>`}${shapesFor(t.kind).map(k => html`<option value=${k} ?selected=${area?.shape === k}>${AREA_NAMES[k]}</option>`)}</select></label>
+        ${Object.entries(TARGET_KINDS).map(([k, v]) => html`<option value=${k} ?selected=${aim.kind === k}>${v}</option>`)}</select></label></div>
+      <label><span>${t('Область')}${infoTip('wk.area')}</span><select @change=${(e: Event) => change(d => { const k=value(e) as keyof typeof AREAS; d.target.area=k ? { ...AREAS[k] } : null; })}>
+        ${needsArea(aim.kind) ? nothing : html`<option value="" ?selected=${!area}>${t('Без области')}</option>`}${shapesFor(aim.kind).map(k => html`<option value=${k} ?selected=${area?.shape === k}>${AREA_NAMES[k]}</option>`)}</select></label>
       ${area ? html`<div class="wk-grid">${sizesOf(area).map(({ key: k, label, value: size }) =>
         field(label, String(size), (d,val) => { Reflect.set(d.target.area!,k,Number(val)); }, 'number'))}</div>` : nothing}
-      ${t.kind === 'point' || t.kind === 'token' ? html`<label class="wk-check"><input type="checkbox" .checked=${t.relocate === 'caster'}
-        @change=${(e: Event) => change(d => { d.target.relocate=(e.target as HTMLInputElement).checked ? 'caster' : 'none'; })}>Переместить фигурку к цели${infoTip('wk.relocate')}</label>` : nothing}
+      ${aim.kind === 'point' || aim.kind === 'token' ? html`<label class="wk-check"><input type="checkbox" .checked=${aim.relocate === 'caster'}
+        @change=${(e: Event) => change(d => { d.target.relocate=(e.target as HTMLInputElement).checked ? 'caster' : 'none'; })}>${t('Переместить фигурку к цели')}${infoTip('wk.relocate')}</label>` : nothing}
       ${cardRules(a, document().character, change)}
     </fieldset>`;
   }
@@ -98,29 +99,29 @@ export function mountAbilityEditor(host: HTMLElement, session: WorkshopSession, 
       readOnly:false, hideNotes:true, startOf:i => timeline?.blocks[i]?.start ?? null,
       edit:op => change(d => { const problems=applyOps({fx:d.fx},[op]); if (problems.length) throw new Error(issuesText(problems)); }) };
     function blockOp(op: BlockOp, then: number) {
-      change(d => { const problem=applyBlockOp(d, op); if (problem) throw new Error(problem); index=then; });
+      change(d => { const problem=applyBlockOp(d, op); if (problem) throw new Error(heard(problem)); index=then; });
     }
-    return html`<fieldset><legend>Анимация${infoTip('wk.animation')}</legend>
+    return html`<fieldset><legend>${t('Анимация')}${infoTip('wk.animation')}</legend>
       ${paletteStrip(deps)}
-      <details><summary>Добавить цвет палитры${infoTip('wk.palette')}</summary><label>Имя цвета<input placeholder="accent" .value=${paletteName} @input=${(e:Event) => { paletteName=value(e); }}></label>
+      <details><summary>${t('Добавить цвет палитры')}${infoTip('wk.palette')}</summary><label>${t('Имя цвета')}<input placeholder="accent" .value=${paletteName} @input=${(e:Event) => { paletteName=value(e); }}></label>
       <button @click=${() => change(d => { const key=paletteName.trim();
-        if (!/^[a-z][a-z0-9]{0,11}$/.test(key) || key === 'constructor' || Object.hasOwn(d.fx.palette ?? {},key)) throw new Error('Введите новое имя цвета латиницей, до 12 знаков');
-        d.fx.palette={...d.fx.palette,[key]:d.icon.color}; paletteName=''; })}>Добавить цвет</button></details>
-      <label><span>Блок анимации${infoTip('wk.block')}</span><select @change=${(e:Event) => { index=Number(value(e)); paint(); }}>${blocks.map((b,i) => {
+        if (!/^[a-z][a-z0-9]{0,11}$/.test(key) || key === 'constructor' || Object.hasOwn(d.fx.palette ?? {},key)) throw new Error(t('Введите новое имя цвета латиницей, до 12 знаков'));
+        d.fx.palette={...d.fx.palette,[key]:d.icon.color}; paletteName=''; })}>${t('Добавить цвет')}</button></details>
+      <label><span>${t('Блок анимации')}${infoTip('wk.block')}</span><select @change=${(e:Event) => { index=Number(value(e)); paint(); }}>${blocks.map((b,i) => {
         const d=describeBlock(b);
-        return html`<option value=${i} ?selected=${i===index}>${i+1}. ${d?.code?.desc.label ?? d?.desc.label ?? b.type} · ${b.id ?? 'без имени'}</option>`; })}</select></label>
-      <div class="wk-actions"><button ?disabled=${index<=0} @click=${() => blockOp({ kind:'move', at:index, to:index-1 }, index-1)}>Выше</button><button ?disabled=${index>=blocks.length-1} @click=${() => blockOp({ kind:'move', at:index, to:index+1 }, index+1)}>Ниже</button>
-      <button ?disabled=${!blocks.length} @click=${() => blockOp({ kind:'remove', at:index }, Math.max(0,index-1))}>Удалить блок</button></div>
-      <label><span>Добавляемый блок${infoTip('wk.addBlock')}</span><select @change=${(e:Event) => { blockType=value(e); }}>${Object.entries(BLOCKS).filter(([id]) => id !== 'code').map(([id,b]) =>
+        return html`<option value=${i} ?selected=${i===index}>${i+1}. ${d?.code?.desc.label ?? d?.desc.label ?? b.type} · ${b.id ?? t('без имени')}</option>`; })}</select></label>
+      <div class="wk-actions"><button ?disabled=${index<=0} @click=${() => blockOp({ kind:'move', at:index, to:index-1 }, index-1)}>${t('Выше')}</button><button ?disabled=${index>=blocks.length-1} @click=${() => blockOp({ kind:'move', at:index, to:index+1 }, index+1)}>${t('Ниже')}</button>
+      <button ?disabled=${!blocks.length} @click=${() => blockOp({ kind:'remove', at:index }, Math.max(0,index-1))}>${t('Удалить блок')}</button></div>
+      <label><span>${t('Добавляемый блок')}${infoTip('wk.addBlock')}</span><select @change=${(e:Event) => { blockType=value(e); }}>${Object.entries(BLOCKS).filter(([id]) => id !== 'code').map(([id,b]) =>
         html`<option value=${id} ?selected=${id===blockType}>${b.label}</option>`)}
         ${CODE_IDS.map(id=>html`<option value=${'code/'+id} ?selected=${blockType==='code/'+id}>${CODE_FX[id].label}</option>`)}</select></label>
       <button @click=${() => { const [type, effect]=blockType.split('/');
-        blockOp({ kind:'add', block:{ ...newBlock(a,type as BlockType,effect as CodeFxId) } }, blocks.length); }}>Добавить блок</button>
-      ${blocks[index] ? html`<label><span>Имя блока для ссылок${infoTip('wk.blockId')}</span><input .value=${blocks[index].id ?? ''} @change=${(e:Event) => change(d => {
+        blockOp({ kind:'add', block:{ ...newBlock(a,type as BlockType,effect as CodeFxId) } }, blocks.length); }}>${t('Добавить блок')}</button>
+      ${blocks[index] ? html`<label><span>${t('Имя блока для ссылок')}${infoTip('wk.blockId')}</span><input .value=${blocks[index].id ?? ''} @change=${(e:Event) => change(d => {
         const id=value(e).trim(); if (id) d.fx.blocks[index].id=id; else delete d.fx.blocks[index].id; })}></label>`:nothing}
-      ${blocks[index] ? html`<label><span>Событие начала блока${infoTip('wk.blockAt')}</span><select aria-label="Событие начала блока"
+      ${blocks[index] ? html`<label><span>${t('Событие начала блока')}${infoTip('wk.blockAt')}</span><select aria-label=${t('Событие начала блока')}
         @change=${(e:Event) => change(d => { d.fx.blocks[index].at=value(e) || 0; })}>
-        <option value="" ?selected=${start.ref===null}>От начала способности</option>
+        <option value="" ?selected=${start.ref===null}>${t('От начала способности')}</option>
         ${events.map(ref => html`<option value=${ref} ?selected=${ref===start.ref}>${ref}</option>`)}
         </select></label>` : nothing}
       ${inspectorPanel(deps)}</fieldset>`;
@@ -128,16 +129,16 @@ export function mountAbilityEditor(host: HTMLElement, session: WorkshopSession, 
   function paint() {
     const doc=session.document();
     if (!doc) { render(nothing,host);return; }
-    render(html`<div class="wk-editor"><h2>Способности${infoTip('wk.abilities')}</h2>
+    render(html`<div class="wk-editor"><h2>${t('Способности')}${infoTip('wk.abilities')}</h2>
       <div class="wk-abilities">${doc.character.abilities.map(id => {
         const a=doc.abilities.find(a=>a.id===id);
         return html`<div><button class="wk-choice" aria-pressed=${draft?.id===id} ?disabled=${refused() && draft?.id!==id}
-          @click=${() => a ? select(id) : add(id)}>${a ? a.icon.glyph+' '+a.name : 'Восстановить '+id}</button>
-          <button aria-label=${'Удалить '+(a?.name ?? id)} @click=${() => remove(id)}>×</button></div>`; })}</div>
-      <button ?disabled=${refused()} @click=${() => add()}>Добавить способность</button>
-      ${draft ? keyed(draft.id, html`<button class="wk-primary" ?disabled=${refused()} @click=${() => play(draft!.id)}>Испытать на полигоне</button>
-        ${refused() ? html`<section role="alert">Исправьте поля. Изменения ещё не сохранены.<pre>${error || issuesText(issues)}</pre>
-          <button @click=${() => select(draft!.id)}>Отменить несохранённые правки</button></section>`:nothing}
+          @click=${() => a ? select(id) : add(id)}>${a ? a.icon.glyph+' '+a.name : t`Восстановить ${id}`}</button>
+          <button aria-label=${t`Удалить ${a?.name ?? id}`} @click=${() => remove(id)}>×</button></div>`; })}</div>
+      <button ?disabled=${refused()} @click=${() => add()}>${t('Добавить способность')}</button>
+      ${draft ? keyed(draft.id, html`<button class="wk-primary" ?disabled=${refused()} @click=${() => play(draft!.id)}>${t('Испытать на полигоне')}</button>
+        ${refused() ? html`<section role="alert">${t('Исправьте поля. Изменения ещё не сохранены.')}<pre>${error || issuesText(issues)}</pre>
+          <button @click=${() => select(draft!.id)}>${t('Отменить несохранённые правки')}</button></section>`:nothing}
         ${card(draft)}${animation(draft)}`):nothing}
       </div>`,host);
   }

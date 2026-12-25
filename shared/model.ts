@@ -2,6 +2,7 @@
 
 import type { FxSpec, TargetSpec } from './foreign.ts';
 import type { Look, ModelYaw } from './figure.ts';
+import type { Diagonal } from './diagonal.ts';
 import type { Lang } from './i18n.ts';
 import type { AbilityIcon } from './icon.ts';
 import { nameKey } from './ids.ts';
@@ -20,8 +21,13 @@ export type Collection = 'characters' | 'abilities' | 'settings' | 'tables' | 'a
  * owns characters as any name does, and the personal key of their link, 22 characters of base64url (128 random bits).
  */
 export interface PlayerKey { name: string; key: string }
-/** The roster: with at least one player the table admits players only by their personal links. */
-export interface PlayerRoster { players: PlayerKey[] }
+/**
+ * The link of the screen of the table for a television: its key, of the same form as a player's, and whether that screen
+ * may sound (absent: silent).
+ */
+export interface TvKey { key: string; sound?: true }
+/** The roster: with at least one player the table admits players only by their personal links. `tv` absent: no such screen. */
+export interface PlayerRoster { players: PlayerKey[]; tv?: TvKey }
 
 /** When a counter comes back to its maximum: never by itself, after a short rest, after a long rest. */
 export type CounterReset = 'none' | 'short' | 'long';
@@ -239,6 +245,9 @@ export interface Character {
   records: Records;
 }
 
+/** A circle on the floor round a figurine: a light, a blessing, a reach. `r`: feet from its middle; `gm`: only the GM sees it. */
+export interface TokenAura { r: number; color: string; gm?: true }
+
 export interface Token {
   id: Id;
   char: Id;
@@ -297,6 +306,8 @@ export interface Token {
   summon?: TokenSummon;
   /** The prepared encounter it came from or was kept in (shared/encounter.ts): the GM takes them off together. The GM's alone. */
   encounter?: Id;
+  /** The circle that goes with it. Absent: none. Only the GM sets it. */
+  aura?: TokenAura;
 }
 
 /**
@@ -492,6 +503,8 @@ export interface CampaignSettings {
    * its counter (engine/table/state/magic.ts), so campaigns from before the switch keep theirs. No number depends on it.
    */
   energy?: boolean;
+  /** How a diagonal step of the cells counts on a flat map (shared/diagonal.ts). Absent: 'straight'. */
+  diagonal?: Diagonal;
   /** The language of the pages for a browser that chose none (shared/i18n.ts); the server writes it into them. Absent: Russian. */
   lang?: Lang;
 }
@@ -1140,7 +1153,7 @@ export function defaultSheetV2(owner: string | null = null): Pick<
 
 export function defaultSettings(): CampaignSettings {
   return {
-    title: 'Кампания',
+    title: 'Кампания', // lang: as is
     session: 1,
     statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
     // players get their characters from the GM; a campaign may open creating in its settings.json

@@ -32,7 +32,10 @@ export function createProps(ctx: AppContext, moves: Moves, marks: Pick<Marks, 's
     }
     return st;
   };
+  /** A lifted piece casts into the moving map: gone or changed, that map alone is drawn anew. The merged meshes tell of themselves (scene-pieces.ts). */
+  const liftedChanged = () => ctx.markShadows();
   const settlePiece = (st: PieceState) => {
+    if (st.lifted) liftedChanged();
     unstyle(st);
     if (ctx.pieces.state(st.key) !== 'merged') ctx.pieces.settle(st.key);
     st.lifted = null;
@@ -41,6 +44,7 @@ export function createProps(ctx: AppContext, moves: Moves, marks: Pick<Marks, 's
     st.ghost = false;
   };
   const hidePiece = (st: PieceState) => {
+    if (st.lifted) liftedChanged();
     unstyle(st);
     if (ctx.pieces.state(st.key) !== 'hidden') ctx.pieces.hide(st.key);
     st.lifted = null;
@@ -48,6 +52,7 @@ export function createProps(ctx: AppContext, moves: Moves, marks: Pick<Marks, 's
     st.look = '';
     st.ghost = false;
   };
+  const at = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3() };
   const liftPiece = (st: PieceState, ghost: boolean, wear: 0 | 1 | 2, pose: Pose | null, mech: MechOffset | null = null) => {
     const noShadow = ctx.device.weak && !ctx.state.quality;
     const look = `${ghost}|${wear}|${noShadow}`;
@@ -68,9 +73,17 @@ export function createProps(ctx: AppContext, moves: Moves, marks: Pick<Marks, 's
       new THREE.Vector3().setScalar(pose?.s ?? 1),
     );
     if (mech) m.multiply(mechMatrix(mech));
-    m.decompose(lifted.group.position, lifted.group.quaternion, lifted.group.scale);
+    const { position, quaternion, scale } = lifted.group;
+    m.decompose(at.position, at.quaternion, at.scale);
+    if (fresh || !position.equals(at.position) || !quaternion.equals(at.quaternion) || !scale.equals(at.scale)) {
+      position.copy(at.position);
+      quaternion.copy(at.quaternion);
+      scale.copy(at.scale);
+      liftedChanged();
+    }
     if (!fresh && st.look === look) return;
     st.look = look;
+    liftedChanged();
     restyle(st, [lifted.group, lifted.upper], ghost, wear, noShadow);
   };
   const forgetPiece = (key: Id) => {
@@ -119,6 +132,8 @@ export function createProps(ctx: AppContext, moves: Moves, marks: Pick<Marks, 's
       if (ghost || v.wear > 0 || moved || away) liftPiece(st, ghost, v.wear, moved ? at : null, away ? off : null);
       else settlePiece(st);
     },
+    /** Its record is gone: the piece is again as the scene built it. */
+    forget: forgetPiece,
     /** Only these have a record: every other piece is again as the scene built it. */
     keep(ids: ReadonlySet<Id>): void {
       for (const id of [...pieceStates.keys()]) if (!ids.has(id)) forgetPiece(id);

@@ -27,7 +27,9 @@ export { thingItem, THINGS_MAX } from './portable-things.ts';
 export type { PortableThing } from './portable-things.ts';
 
 /** The file name of the guide for a player's AI, in the archive and next to exports. */
-export const AI_GUIDE_NAME = 'ИНСТРУКЦИЯ-ДЛЯ-ИИ.md';
+export const AI_GUIDE_NAME = 'ИНСТРУКЦИЯ-ДЛЯ-ИИ.md'; // lang: as is
+/** The same of the guide in English; an archive may hold either. */
+export const AI_GUIDE_NAME_EN = 'GUIDE-FOR-AI.md';
 /** The character's file inside the archive. */
 export const ARCHIVE_JSON = 'character.json';
 
@@ -169,7 +171,7 @@ function readFile<T>(
   if (legacy && id === undefined && typeof source.name === 'string') {
     const suggested = slugify(source.name);
     id = isId(suggested) ? suggested : 'character';
-    out.push({ path: path + '/id', code: 'missing', msg: 'в старом листе нет id, выбран ' + id, level: 'warn' });
+    out.push({ path: path + '/id', code: 'missing', msg: `в старом листе нет id, выбран ${id}`, level: 'warn' });
   }
   if (!isId(id)) {
     fail(out, path + '/id', 'format', 'недопустимый id');
@@ -183,7 +185,7 @@ function readFile<T>(
     return null;
   }
   if (size > LIMITS.fileBytes[kind]) {
-    fail(out, path, 'size', 'определение больше ' + LIMITS.fileBytes[kind] + ' байт');
+    fail(out, path, 'size', `определение больше ${LIMITS.fileBytes[kind]} байт`);
     return null;
   }
   const migrated = migrate(kind, source);
@@ -201,14 +203,14 @@ function checkRefs<T extends { id: Id }>(
   const wanted = new Set(refs.map(({ id }) => id));
   for (const ref of refs) {
     if (given.has(ref.id)) continue;
-    const msg = 'отсутствует ' + noun + ' ' + ref.id;
+    const msg = `отсутствует ${noun} ${ref.id}`;
     out.push({
       path: ref.path, code: 'ref', level: legacy ? 'warn' : 'error',
-      msg: legacy ? msg + ' — нужен новый экспорт из игрового стола' : msg,
+      msg: legacy ? `${msg} — нужен новый экспорт из игрового стола` : msg,
     });
   }
   definitions.forEach(({ id }, i) => {
-    if (!wanted.has(id)) fail(out, path + '/' + i + '/id', 'ref', 'на этот ресурс нет ссылки: ' + id);
+    if (!wanted.has(id)) fail(out, path + '/' + i + '/id', 'ref', `на этот ресурс нет ссылки: ${id}`);
   });
 }
 
@@ -290,8 +292,11 @@ function contents(files: Map<string, Uint8Array>): string {
     shown.set(key, (shown.get(key) ?? 0) + 1);
   }
   if (shown.size === 0) return 'архив пустой';
-  const list = [...shown].map(([key, n]) => (key.endsWith('/') ? 'папка ' + key + ' (файлов: ' + n + ')' : key));
-  return 'в архиве лежат: ' + list.slice(0, 10).join(', ') + (list.length > 10 ? ' и ещё ' + (list.length - 10) : '');
+  const list = [...shown].map(([key, n]) => (key.endsWith('/') ? `папка ${key} (файлов: ${n})` : key));
+  // several stand each on a line of its own, where a page in another language finds them (shared/i18n.ts `heard`)
+  if (list.length > 10) list.splice(10, list.length, `и ещё ${list.length - 10}`);
+  const names = list.length > 1 ? `\n${list.join('\n')}` : list[0];
+  return `в архиве лежат: ${names}`;
 }
 
 type Home = { files: Map<string, Uint8Array> } | { old: Uint8Array } | { inner: Uint8Array } | { error: string };
@@ -312,7 +317,7 @@ function findHome(files: Map<string, Uint8Array>): Home {
   }
   const current = found.filter((f) => f.version === VERSION);
   if (current.length > 1) {
-    return { error: 'в архиве несколько персонажей: ' + current.map((f) => f.name).join(', ') + '. Оставьте в архиве одного' };
+    return { error: `в архиве несколько персонажей: ${current.map((f) => f.name).join(', ')}. Оставьте в архиве одного` };
   }
   if (current.length === 1) {
     const home = current[0].name;
@@ -327,7 +332,7 @@ function findHome(files: Map<string, Uint8Array>): Home {
   if (found.length === 1) return { old: files.get(found[0].name)! };
   const zips = [...files.keys()].filter((name) => !macJunk(name) && name.toLowerCase().endsWith('.zip'));
   if (zips.length === 1) return { inner: files.get(zips[0])! };
-  return { error: 'в архиве нет персонажа (файла ' + ARCHIVE_JSON + '); ' + contents(files) };
+  return { error: `в архиве нет персонажа (файла ${ARCHIVE_JSON}); ${contents(files)}` };
 }
 
 /** The archive <id>.jjk.zip. */
@@ -355,7 +360,7 @@ export async function unpackPortable(bytes: Uint8Array, depth = 0): Promise<Resu
   const assets = readMediaFiles(raw.media, files, out, SHEET_ASSETS_MAX + THINGS_MAX);
   const listed = new Set(Array.isArray(raw.media) ? raw.media.map((m: unknown) => (isPlainObject(m) ? 'media/' + String(m.id) : '')) : []);
   for (const name of files.keys()) {
-    if (name === ARCHIVE_JSON || name === AI_GUIDE_NAME || listed.has(name)) continue;
+    if (name === ARCHIVE_JSON || name === AI_GUIDE_NAME || name === AI_GUIDE_NAME_EN || listed.has(name)) continue;
     if (macJunk(name)) continue;
     if (name.startsWith('media/')) fail(out, '/' + name, 'ref', 'этого файла нет в списке media');
     else out.push({ path: '/' + name, code: 'unknown-key', level: 'warn', msg: 'файл в архиве пропущен' });

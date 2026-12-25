@@ -532,20 +532,20 @@ export function shatterCells(i: ShatterInput): Cell[] {
 /** What is known of a thing: its name and line, the share of its parts by material, its colours. */
 export interface StyleHint { name?: string; note?: string; mats?: Array<{ mat: PartMat; w: number }>; colors?: string[] }
 
-/** Word stems at the start of a word, in the order they are tried. */
+/** Word stems at the start of a word, in the order they are tried: names of things are looked at, none of this is shown. */
 const WORDS: Array<[BreakStyle, string[]]> = [
-  ['glass', ['стекл', 'стёкл', 'окн', 'окош', 'витрин', 'зеркал', 'аквариум', 'glass', 'window', 'mirror']],
-  ['card', ['картон', 'коробк', 'коробоч', 'бумаг', 'бумаж', 'carton', 'cardboard', 'paper']],
-  ['metal', ['стал', 'желез', 'металл', 'жест', 'чугун', 'клетк', 'клеть', 'решёт', 'решет', 'сетк', 'сетч', 'стеллаж', 'шкаф', 'сейф', 'бак',
-    'контейнер', 'автомат', 'фонар', 'бочк', 'бочон', 'машин', 'автомоб', 'люльк', 'рельс', 'труб', 'steel', 'iron', 'metal', 'cage', 'rack',
+  ['glass', ['стекл', 'стёкл', 'окн', 'окош', 'витрин', 'зеркал', 'аквариум', 'glass', 'window', 'mirror']], // lang: as is
+  ['card', ['картон', 'коробк', 'коробоч', 'бумаг', 'бумаж', 'carton', 'cardboard', 'paper']], // lang: as is
+  ['metal', ['стал', 'желез', 'металл', 'жест', 'чугун', 'клетк', 'клеть', 'решёт', 'решет', 'сетк', 'сетч', 'стеллаж', 'шкаф', 'сейф', 'бак', // lang: as is
+    'контейнер', 'автомат', 'фонар', 'бочк', 'бочон', 'машин', 'автомоб', 'люльк', 'рельс', 'труб', 'steel', 'iron', 'metal', 'cage', 'rack', // lang: as is
     'locker', 'barrel', 'dumpster', 'lamp', 'vending']],
-  ['wood', ['дерев', 'доск', 'дощат', 'ящик', 'поддон', 'паллет', 'скамь', 'скамей', 'лавк', 'парт', 'стол', 'стул', 'табурет', 'бревн', 'фанер',
+  ['wood', ['дерев', 'доск', 'дощат', 'ящик', 'поддон', 'паллет', 'скамь', 'скамей', 'лавк', 'парт', 'стол', 'стул', 'табурет', 'бревн', 'фанер', // lang: as is
     'wood', 'crate', 'pallet', 'plank', 'bench', 'desk', 'chair', 'table']],
-  ['stone', ['бетон', 'камен', 'камн', 'кирпич', 'плит', 'колонн', 'стату', 'алтар', 'штукатур', 'блок', 'гипс', 'мрамор', 'гранит', 'груз',
+  ['stone', ['бетон', 'камен', 'камн', 'кирпич', 'плит', 'колонн', 'стату', 'алтар', 'штукатур', 'блок', 'гипс', 'мрамор', 'гранит', 'груз', // lang: as is
     'concrete', 'stone', 'brick', 'pillar', 'statue', 'slab', 'marble', 'plaster']],
 ];
 /** Stems that would read as another word: «столб» is no table. */
-const NOT: Record<string, RegExp> = { стол: /^столб/, парт: /^парти/, плит: /^плита газ/ };
+const NOT: Record<string, RegExp> = { стол: /^столб/, парт: /^парти/, плит: /^плита газ/ }; // lang: as is
 
 function byWords(text: string): BreakStyle | null {
   const words = text.toLowerCase().split(/[^a-zа-яё0-9-]+/).filter((w) => w.length > 0);

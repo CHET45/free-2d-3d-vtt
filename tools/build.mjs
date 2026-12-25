@@ -16,7 +16,8 @@ import { tableLanguage } from './first-language.mjs';
 import { zonesGuard } from './zones.mjs';
 import { CAMPAIGN_FORBIDDEN, places, ROOT, settleData } from './paths.mjs';
 import { readSceneMap } from '../server/map2d.ts';
-import { complain, say, speak, words } from '../server/window.mjs';
+import { complain, say, words } from '../server/window.mjs';
+import { speakHere } from './tool-words.mjs';
 import { TRAITS } from '../shared/objects/traits/index.ts';
 
 // These phrases identify GM-only code and data in the players' bundle. A phrase must not be part of a public word: the
@@ -31,14 +32,22 @@ export const GM_WORDS = [
   'прошла сквозь', 'Быстрый объект', 'В библиотеку', 'Свет меняется у всех', 'Погода меняется у всех', 'исчезнут с его экрана', 'Свет погашен', 'Сейчас темно: персонаж видит', 'Стемнеет, когда вы поставите',
   // «Тайник» and «Ловушка» on the card and the trap's notice
   'Показать игрокам', 'Разрядить', 'Убрать тайник', 'Убрать ловушку', 'наступила на ловушку',
+  // a part of the scene an error stopped, by its name (scene-fault.ts)
+  'Остановлено из-за ошибки', 'по порядку в файле сцены',
   // the fight by rounds: the GM's note of «Партия» and the title of «‹» (turn-tab.ts)
   'Игроки действуют свободно: бой идёт по раундам', 'Назад на раунд: счётчик', 'Назад на ход: с первого', 'Закончить бой', 'Снять состояния и эффекты со сроком', 'Бросить за остальных', 'Игроков пока нет: они появятся',
   // the quick actions of a fight: a condition for a group, hit points in «Партия», the keys (figure-group.ts, party-tab.ts, keys.ts)
   'Состояние всем', 'Снять у всех', 'Урон или лечение числом', 'Клавиши ведущего', 'Порядок ходов выключен',
+  // the GM's tablet (engine/gm/touch.ts, table/keys.ts)
+  'Касания ведущего', 'Несколько фигурок', 'Мимо клеток',
   // the damage of a cast by its line of the journal, the pause (cast-damage.ts, switches.ts)
   'Урон целям', 'уже не на сцене', 'Пауза стола',
   // a group kept for later (encounters.ts)
-  'Заготовки встреч', 'Сохранить как заготовку', 'Удалить заготовку',
+  'Заготовки встреч', 'Сохранить как заготовку', 'Удалить заготовку', 'Копировать некого', 'Вставить копию',
+  // the circle that goes with a figurine (aura.ts)
+  'Убрать ауру', 'Аура всем',
+  // the rule of a diagonal in «Настройки» (campaign-rules.ts)
+  'Диагональ по клеткам',
   // the GM's Ctrl+Z (engine/gm/undo.ts)
   'возвращена только разница', 'Отменить уже нельзя', 'Возвращать нечего',
   // «Попросить бросок» of «Партия» (table/roll-asks.ts)
@@ -55,7 +64,7 @@ export const GM_WORDS = [
   // who sees a trap and an action of the scene (engine/gm/net.ts)
   'Увидят только: ', 'Выбрать игроков — «Кому',
   // the roster of personal links in «Игроки» (players-list.ts)
-  'Личные ссылки игроков', 'входит с нового устройства', 'Раздать личные ссылки', 'Старая ссылка перестанет работать',
+  'Личные ссылки игроков', 'входит с нового устройства', 'Раздать личные ссылки', 'Старая ссылка перестанет работать', 'Экран для телевизора', 'Звук на телевизоре',
   // «Новая способность» (table/abilities/gallery.ts)
   'Пустая: свечение вокруг себя', 'Вернуть убранный',
   // a figurine led through a wall (engine/gm/crossed.ts)
@@ -348,7 +357,7 @@ function scanPlayerBundle(name) {
 if (isMain(import.meta.url)) {
   // the phrases of this copy's campaign, wherever it lies
   settleData();
-  await speak(tableLanguage(places().campaignDir));
+  await speakHere(tableLanguage(places().campaignDir));
   const name = process.argv.slice(2).find((a) => !a.startsWith('--'));
   if (!name) {
     complain('Укажите сцену: node tools/build.mjs <scene>');

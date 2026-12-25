@@ -6,7 +6,9 @@
 import type { nothing, TemplateResult } from 'lit-html';
 import * as THREE from 'three';
 import type { Id, Vec3 } from '../../../shared/model.ts';
-import type { InputHandler } from '../../input-core.ts';
+import { chainOf } from '../../../shared/objects/carry.ts';
+import type { ObjectView } from '../../../shared/view.ts';
+import type { InputHandler, Pointer } from '../../input-core.ts';
 import { lookAtPoint } from '../../net/marks.ts';
 import { REFLOOR_NEAR } from '../../world/camera-limits.ts';
 import type { Table3D as Table } from '../stage3d.ts';
@@ -25,7 +27,7 @@ import { createProps } from './props.ts';
 import { createRiders } from './riders.ts';
 import { createSelection } from './selection.ts';
 import { staticNear } from './static-near.ts';
-import type { ObjectsLayer, ObjectsOptions } from './types.ts';
+import type { ObjectHit, ObjectsLayer, ObjectsOptions } from './types.ts';
 import { createMarks } from './wreck-marks.ts';
 import type { WreckLayer } from './wreck.ts';
 
@@ -40,11 +42,16 @@ export interface LayerParts {
 
 /** The layer and what the entry point drives it with. */
 export interface ObjectLayerCore extends ObjectsLayer {
-  /** Applies what the store holds now. */
-  sync(): void;
+  /**
+   * Applies what the store holds now; with `ids`, of these things alone and of what rides on them. What it draws anew asks
+   * for the frame itself, and for the shadows of the table only when it casts one: a new name draws nothing.
+   */
+  sync(ids?: readonly Id[]): void;
   /** Glides and the batches that changed; true while anything of the layer moved or was rebuilt. */
   tick(dt: number): boolean;
   readonly input: InputHandler;
+  /** `pick` for one event of the pointer: every handler of the page that asks of the same event gets the one answer. */
+  pickOf(p: Pointer): ObjectHit | null;
   /** Escape: drops the selected object; true when there was one. */
   escape(): boolean;
   /** After a level switch. */
@@ -116,35 +123,61 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
   const selection = createSelection(table, { can: selectable, boxOf });
 
   // ── syncing the store ─────────────────────────────────────────────────────
-  const sync = () => {
+  const syncOne = (v: ObjectView) => {
+    if (v.body.kind === 'shape') {
+      if (isSeen(v)) {
+        bodies.sync(v, v.body.shape);
+        marks.sync(v.id, v, v.wreck !== null && v.wreck.pieces.length === 0);
+      }
+    } else if (v.body.kind === 'piece') {
+      bodies.forget(v.id);
+      props.sync(v);
+    } else {
+      bodies.forget(v.id);
+      marks.drop(v.id);
+    }
+  };
+  /** These things, and whatever has one of them among its carriers: it stands where they do. */
+  const withRiders = (ids: readonly Id[]): Set<Id> => {
+    const all = new Set(ids);
+    for (const v of store.objects()) {
+      if (v.view === 'absent' || v.carrier === undefined || all.has(v.id)) continue;
+      if (chainOf(moves.carry.read, v.carrier).some((c) => c.kind === 'object' && ids.includes(c.id))) all.add(v.id);
+    }
+    return all;
+  };
+  const sync = (ids?: readonly Id[]) => {
     if (!live) return;
     riders.refresh();
-    const seen = new Set<Id>();
-    for (const v of store.objects()) {
-      seen.add(v.id);
-      if (v.body.kind === 'shape') {
-        if (isSeen(v)) {
-          bodies.sync(v, v.body.shape);
-          marks.sync(v.id, v, v.wreck !== null && v.wreck.pieces.length === 0);
+    if (ids === undefined) {
+      const seen = new Set<Id>();
+      for (const v of store.objects()) {
+        seen.add(v.id);
+        syncOne(v);
+      }
+      bodies.dismissOthers(seen);
+      props.keep(seen);
+      marks.keep(seen);
+    } else {
+      for (const id of withRiders(ids)) {
+        const v = store.object(id);
+        if (v !== undefined) syncOne(v);
+        else {
+          bodies.dismiss(id);
+          props.forget(id);
+          marks.drop(id);
         }
-      } else if (v.body.kind === 'piece') {
-        bodies.forget(v.id);
-        props.sync(v);
-      } else {
-        bodies.forget(v.id);
-        marks.drop(v.id);
       }
     }
-    bodies.dismissOthers(seen);
-    props.keep(seen);
-    marks.keep(seen);
     bodies.settle();
     const chosen = selection.now();
-    if (chosen !== null && !selectable(chosen)) selection.leave();
-    selection.outline();
+    if (chosen !== null) {
+      if (!selectable(chosen)) selection.leave();
+      selection.outline();
+      ctx.redraw();
+    }
     // objects that can be stood on are floor for the camera too
     ctx.rig.refloor(REFLOOR_NEAR);
-    ctx.markDirty();
   };
 
   // ── picking ───────────────────────────────────────────────────────────────
@@ -161,9 +194,14 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       model: bodies.trouble(id),
     });
   };
+  let asked: { p: Pointer; hit: ObjectHit | null } | null = null;
+  const pickOf = (p: Pointer): ObjectHit | null => {
+    if (asked?.p !== p) asked = { p, hit: pick(p.x, p.y) };
+    return asked.hit;
+  };
   const input: InputHandler = {
     click(p) {
-      const hit = pick(p.x, p.y);
+      const hit = pickOf(p);
       if (hit) {
         selection.set(hit.id);
         return true;
@@ -172,7 +210,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       return false;
     },
     hover(p) {
-      const hit = pick(p.x, p.y);
+      const hit = pickOf(p);
       if (!hit) return null;
       const own = tipOf(hit.id);
       const more = tipExtra?.(hit.id) ?? '';
@@ -195,6 +233,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
     select: selection.set,
     onSelect: selection.onChange,
     pick,
+    pickOf,
     boxOf,
     footprint: (id) => footprintOf(id, store.object(id), ctx.pieces),
     ghost: (body) => ghostOf(body, ctx.device.weak),

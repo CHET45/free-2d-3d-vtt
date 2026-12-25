@@ -1,5 +1,6 @@
 // What a phone asks for to put the table on its home screen: the manifest of the players' page and its icons (pages/app/,
 // drawn by publish/draw-app-icon.py). From there the page opens without the address bar.
+// Both languages stand below (lang: the whole file as is).
 
 import { join } from 'node:path';
 

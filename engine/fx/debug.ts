@@ -6,6 +6,7 @@ import type { FxSpec } from '../../shared/fx/types.ts';
 import { validateFx, validateTarget } from '../../shared/fx/validate.ts';
 import type { Issue } from '../../shared/issue.ts';
 import type { Ability } from '../../shared/model.ts';
+import { t } from '../../shared/i18n.ts';
 import type { FxHandle, FxRuntime, FxStats } from './index.ts';
 import type { FxLab, LabAbility, StageOptions } from './lab.ts';
 
@@ -62,7 +63,7 @@ export interface DebugDeps {
 type PlayOptions = NonNullable<Parameters<FxDebug['play']>[1]>;
 
 /** What a pasted fx without an ability is aimed as: one figurine, so every anchor has something to stand on. */
-const PASTED: Omit<LabAbility, 'fx'> = { id: 'pasted', name: 'Эффект', icon: { glyph: '✦', color: '#c8644a' }, range: null, target: { kind: 'token' } };
+const PASTED: Omit<LabAbility, 'fx'> = { id: 'pasted', name: t('Эффект'), icon: { glyph: '✦', color: '#c8644a' }, range: null, target: { kind: 'token' } };
 const CHANGED_MS = 30_000;
 /** How long the ?fx= form waits for the GM page to receive the ability. */
 const FORM_WAIT_MS = 15_000;

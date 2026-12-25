@@ -915,3 +915,24 @@ test('«Убрать поведение» of the hit points takes them off; of a
     { kind: 'patch', id: 'crate', set: { traits: { hp: null } } },
   ]);
 });
+
+test('on a tablet the card turns, scales and lifts by buttons, as Q, E, the brackets, PageUp and PageDown do', async () => {
+  const before = globalThis.matchMedia;
+  try {
+    const plain = bench({ objects: [crate()] });
+    assert.equal(mount(plain, 'crate').host.querySelector('.og-nudge'), null, 'a page with a mouse has the keys');
+    globalThis.matchMedia = (q) => ({ matches: q === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} });
+    const b = bench({ objects: [crate()] });
+    const m = mount(b, 'crate');
+    for (const label of ['Повернуть влево', 'Больше', 'Выше']) {
+      click([...m.host.querySelectorAll('.og-nudge button')].find((x) => x.getAttribute('aria-label') === label));
+      await settle();
+    }
+    const [turn, scale, lift] = ops(b).map((op) => op.set);
+    assert.ok(turn.ry > 0, JSON.stringify(turn));
+    assert.ok(scale.s > 1, JSON.stringify(scale));
+    assert.ok(lift.p[1] > 0, JSON.stringify(lift));
+  } finally {
+    globalThis.matchMedia = before;
+  }
+});

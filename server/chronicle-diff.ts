@@ -201,7 +201,7 @@ function changeText(c: ObjectChange): string {
     case 'hidden': return yesNo(c.to) ? 'скрыт' : 'показан';
     case 'gone': return yesNo(c.to) ? 'убран со сцены' : 'возвращён на сцену';
     case 'broken': return yesNo(c.to) ? 'разрушен' : 'починен';
-    case 'carrier': return c.to === null ? `отпущен (${String(c.from)})` : `у: ${String(c.to)}`;
+    case 'carrier': return c.to === null ? `отпущен (${String(c.from)})` : `несёт: ${String(c.to)}`;
     case 'marks': return `меток ${String(c.from)}→${String(c.to)}`;
     case 'p': return 'сдвинут';
     default: return c.field;

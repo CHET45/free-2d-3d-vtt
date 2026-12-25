@@ -5,6 +5,7 @@
 import { abilityTag, effectiveStatus } from '../shared/approval.ts';
 import { syncAssigned } from '../shared/bar.ts';
 import { isPlainObject } from '../shared/checkers.ts';
+import { numbered } from '../shared/encounter.ts';
 import { baseRadius, lookHeight, normalizeLook } from '../shared/figure.ts';
 import { PERMISSIVE_HOOKS } from '../shared/hooks.ts';
 import type { CastToken, SchemaHooks } from '../shared/hooks.ts';
@@ -16,7 +17,7 @@ import { blankAbility, defaultCharacter } from '../shared/model.ts';
 import type {
   Ability, AssetId, CampaignSettings, Character, Counter, Id, Look, Remark, Token, TokenAct, TokenState, TurnState, Vec3, Vitals,
 } from '../shared/model.ts';
-import { copyStates, copyTarget } from '../shared/rig.ts';
+import { copyAura, copyStates, copyTarget } from '../shared/rig.ts';
 import {
   mayAddToken, mayCast, mayClaim, mayCreateChar, mayDeleteChar, mayDropEffect, mayEditTurn, mayMoveToken, mayPatchChar, mayPatchToken,
   mayRelease, mayRemoveToken,
@@ -40,7 +41,7 @@ import { printCharacter } from '../shared/stable-json.ts';
 import { maskActive } from '../shared/mask.ts';
 import { createReaders, parseAbilityFile } from '../shared/validate.ts';
 import type { Readers } from '../shared/validate.ts';
-import { ANY_PLAYER, charLevel, charSeen, objectFogged, owns, partyText, tokenFlagged, tokenHidden } from '../shared/view.ts';
+import { ANY_PLAYER, TV, charLevel, charSeen, objectFogged, owns, partyText, tokenFlagged, tokenHidden } from '../shared/view.ts';
 import type { Actor, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import type { LiveCast } from './casts.ts';
@@ -438,19 +439,6 @@ export function renameOwner(w: World, fromKey: string, to: string): OpResult<{ c
 
 // ── Figurines ────────────────────────────────────────────────────────────────
 
-/** A label that keeps its number when the name is too long for it. */
-export function numbered(name: string, n: number): string {
-  const tail = ` ${n}`;
-  let head = name;
-  if (head.length + tail.length > LIMITS.label) {
-    head = head.slice(0, LIMITS.label - tail.length);
-    const last = head.charCodeAt(head.length - 1);
-    // the cut went through a pair: half of it is a character nobody can draw
-    if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1);
-  }
-  return head.trimEnd() + tail;
-}
-
 /** A template's figurines are numbered after the highest number among its labels in the scene. */
 function labelsFor(w: World, c: Character, count: number, label: string | null | undefined): Array<string | null> {
   if (label !== undefined) return Array.from({ length: count }, () => label);
@@ -608,6 +596,8 @@ export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): 
   const next: Token = ended ? pathless(t) : { ...t };
   if (req.hidden !== undefined) next.hidden = req.hidden;
   if (req.label !== undefined) next.label = req.label;
+  if (req.aura === null) delete next.aura;
+  else if (req.aura !== undefined) next.aura = copyAura(req.aura);
   if (req.states !== undefined) {
     if (req.states.length > 0) next.states = copyStates(req.states);
     else delete next.states;
@@ -890,6 +880,8 @@ export function campaignPatch(w: World, a: Actor, patch: Requests['campaign:patc
   else if (patch.fog === false) delete next.fog;
   if (patch.dark !== undefined) next.dark = { when: patch.dark.when, range: patch.dark.range };
   if (patch.energy !== undefined) next.energy = patch.energy;
+  if (patch.diagonal === 'straight') delete next.diagonal;
+  else if (patch.diagonal !== undefined) next.diagonal = patch.diagonal;
   // Russian is no member at all, like the fog
   if (patch.lang === 'ru') delete next.lang;
   else if (patch.lang !== undefined) next.lang = patch.lang;
@@ -1028,10 +1020,11 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
     delete out.gm;
     return out;
   };
-  const own = audience === 'all' ? fogVersions(w, event, caster, (viewer) => {
+  const version = (viewer: Actor): CastEvent | null => {
     const theirs = callHook(() => env.hooks.cast({ ...input, token: tokenFor(viewer) }, '/aim', []), '/aim', []);
     return theirs === null ? null : playersOf(theirs.event);
-  }) : null;
+  };
+  const own = audience === 'all' ? fogVersions(w, event, caster, version) : null;
   const players = playersOf(event);
   const length = Math.min(Math.max(Number.isFinite(event.dur) ? event.dur : 0, 0), LIMITS.castMaxMs / 1000);
   const leftCarrier = moved !== null && caster.carrier !== undefined && moved.carrier === undefined;
@@ -1039,7 +1032,12 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   const touched = touching(leftCarrier ? { tokens: [caster.id] } : {});
   if (moved) mergeTouched(touched, settleCarried(w, env));
   const cast: LiveCast = { gm: event, players: audience === 'all' && own === null ? players : null, until: event.at + length * 1000 + 1000 };
-  if (own !== null) cast.own = own;
+  if (own !== null) {
+    cast.own = own;
+    // what one of the players sees of it the screen for a television shows, with the figurines it has
+    const tv = Object.keys(own).length > 0 && !tokenHidden(w, TV, caster) ? version(TV) : null;
+    if (tv !== null) cast.tv = tv;
+  }
   // the stored ability decides what is left, whatever fx the GM sent; a dry preview leaves nothing
   if (req.dry !== true && ab.leaves) {
     // a choice grows the zone with the area it grew, and its height by the points spent

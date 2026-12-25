@@ -57,6 +57,8 @@ export const LIMITS = {
   glbImages: 16, glbPixels: 52_000_000,
   // spectators (screens without a name) have a cap of their own, so they can never lock named players out
   sockets: 64, screensPerName: 6, spectators: 8,
+  // televisions open by the GM's link (server/player-keys.ts), apart from both
+  tvs: 4,
   // screens that wait for the GM to let them in under a name (server/name-door.ts), apart from the spectators
   knocks: 8,
   // the players of the roster (campaign/players.json)
@@ -152,4 +154,6 @@ export const LIMITS = {
   // the lasting effects a figurine carries at once: a new one past it takes the place of the oldest; the bytes of one
   // effect's block as it is kept and sent
   tokenEffects: 4, effectBlockBytes: 2_048,
+  // the circle that goes with a figurine, feet
+  auraFeet: [1, 500],
 } as const;

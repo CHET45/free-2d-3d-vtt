@@ -23,6 +23,9 @@
 .wk-start p { margin: 14px 0 20px; }
 .wk-start .wk-actions { gap: 8px; }
 .wk-start button { padding: 8px 12px; }
+.wk-start .wk-lang { display: flex; gap: 4px; margin: 0 0 8px; }
+.wk-start .wk-lang button { padding: 4px 10px; font-size: 13px; }
+.wk-start .wk-lang [aria-pressed=true] { border-color: #e6b79c; }
 .wk-error, .wk-warning, .wk-editor [role="alert"] { color: #ffcdad; white-space: pre-line; overflow-wrap: anywhere; }
 .wk-error p, .wk-warning { margin: 7px 0 0; }
 .wk-editor { display: grid; align-content: start; gap: 8px; color: var(--text); padding: 10px 12px; font: 13px/1.4 system-ui, sans-serif; }

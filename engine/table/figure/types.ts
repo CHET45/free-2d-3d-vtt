@@ -10,9 +10,9 @@ export type VisualKind = 'figure' | 'standee' | 'model' | 'pawn' | 'rig';
 /** Where and how a visual is drawn; the table has one, the preview has its own. */
 export interface VisualEnv {
   assetUrl(id: AssetId): string;
-  /** Outlines, body shadows, 512 px standees, 1024 px model textures. */
+  /** Outlines, body shadows, standees up to 2048 px instead of 1024, 1024 px model textures. */
   quality: boolean;
-  /** A weak device: 256 px standees, 512 px model textures, half the texture budget. */
+  /** A weak device: 512 px standees, 512 px model textures, half the texture budget. */
   weak: boolean;
   lighting: 'day' | 'dusk' | 'night';
   anisotropy: number;

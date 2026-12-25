@@ -143,7 +143,7 @@ export function readPortableAssets(raw: unknown, out: Issue[]): PortableAsset[] 
       continue;
     }
     if (data.length > 4 * Math.ceil(cap / 3)) {
-      fail('/data', 'size', 'ресурс больше ' + sizeText(cap));
+      fail('/data', 'size', `ресурс больше ${sizeText(cap)}`);
       continue;
     }
     const size = base64Length(data);
@@ -152,12 +152,12 @@ export function readPortableAssets(raw: unknown, out: Issue[]): PortableAsset[] 
       continue;
     }
     if (size > cap) {
-      fail('/data', 'size', 'ресурс больше ' + sizeText(cap));
+      fail('/data', 'size', `ресурс больше ${sizeText(cap)}`);
       continue;
     }
     total += size;
     if (total > PORTABLE_LIMITS.assets) {
-      fail('/data', 'size', 'общий размер ресурсов больше ' + sizeText(PORTABLE_LIMITS.assets));
+      fail('/data', 'size', `общий размер ресурсов больше ${sizeText(PORTABLE_LIMITS.assets)}`);
       break;
     }
     const asset = { id, name, mime, data };
@@ -174,7 +174,7 @@ export function readMediaFiles(raw: unknown, files: ReadonlyMap<string, Uint8Arr
     return assets;
   }
   if (raw.length > max) {
-    out.push({ path: '/media', code: 'count', level: 'error', msg: 'слишком много файлов в media: не больше ' + max });
+    out.push({ path: '/media', code: 'count', level: 'error', msg: `слишком много файлов в media: не больше ${max}` });
     return assets;
   }
   const seen = new Set<AssetId>();
@@ -202,18 +202,18 @@ export function readMediaFiles(raw: unknown, files: ReadonlyMap<string, Uint8Arr
     if (name === null) continue;
     const bytes = files.get('media/' + id);
     if (bytes === undefined) {
-      fail('', 'missing', 'нет файла media/' + id + ' в архиве');
+      fail('', 'missing', `нет файла media/${id} в архиве`);
       continue;
     }
     const ext = extOf(id);
     const cap = capOf(ext);
     if (bytes.length > cap) {
-      fail('', 'size', 'файл больше ' + sizeText(cap));
+      fail('', 'size', `файл больше ${sizeText(cap)}`);
       continue;
     }
     total += bytes.length;
     if (total > PORTABLE_LIMITS.assets) {
-      fail('', 'size', 'общий размер картинок и моделей больше ' + sizeText(PORTABLE_LIMITS.assets));
+      fail('', 'size', `общий размер картинок и моделей больше ${sizeText(PORTABLE_LIMITS.assets)}`);
       break;
     }
     if (checkMediaBytes(ext, bytes, (code, msg) => fail('', code, msg))) {

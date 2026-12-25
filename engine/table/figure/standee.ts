@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { HUMAN_HEIGHT } from '../../../shared/figure.ts';
 import type { Look, StandeeSpec } from '../../../shared/figure.ts';
-import { probeAlpha } from './images.ts';
-import type { AlphaInfo } from './images.ts';
+import type { AssetId } from '../../../shared/model.ts';
+import { loadBitmap, probeAlpha } from './images.ts';
+import type { AlphaInfo, LoadError } from './images.ts';
 import { mixed, type TimeMix } from '../../world/time.ts';
 import { applySkin, patchSkin } from './material.ts';
 import type { FigurineVisual, VisualEnv, VisualInfo } from './types.ts';
@@ -30,7 +31,6 @@ const CUTOUT_MIN_WIDTH = 0.2;
 const CUTOUT_MAX_RATIO = 1.6;
 /** Width to height of a card that has no picture to take its shape from. */
 const MONOGRAM_RATIO = 0.7;
-const MONOGRAM_SIDE = 512;
 const BORDER = 0.03;
 const CORNER = 0.05;
 const PAPER = '#efe6d0';
@@ -64,7 +64,7 @@ function textureSize(world: readonly [number, number], side: number, cropH = Inf
   return ratio <= 1 ? [Math.max(1, Math.round(side * ratio)), side] : [side, Math.max(1, Math.round(side / ratio))];
 }
 
-/** Pure. `texHeight`: 2048; 1024 with quality off; 512 on weak devices. Never more than the crop's own height. */
+/** Pure. `texHeight`: a step of SIDES. Never more than the crop's own height. */
 export function standeeLayout(imageW: number, imageH: number, alpha: AlphaInfo, spec: StandeeSpec | null, texHeight: number): StandeeLayout {
   const wanted = spec?.frame ?? 'auto';
   // a picture without one opaque pixel would be an invisible cut-out: as a card it at least shows its frame
@@ -105,19 +105,26 @@ export function monogramOf(name: string): string {
 }
 
 /**
- * A standee stands 1.7 m tall and the camera comes close enough for it to fill the screen: at 512 its picture was
- * blurred up close even on «Высокое».
+ * The sizes a picture is baked at. It starts at the first, which covers a figurine seen across a room, and goes up when
+ * one that wears it is drawn taller than that: up close it fills the screen, and at 512 it was blurred there.
  */
+const SIDES = [512, 1024, 2048] as const;
+/** Asked for this much before the picture runs out of pixels: until then both sizes look the same on the screen. */
+const AHEAD = 1.15;
+/** After a sharper picture did not come for want of a connection, milliseconds. */
+const ASK_AGAIN_MS = 10_000;
+
+/** The biggest size of the page. */
 function textureHeight(env: Pick<VisualEnv, 'quality' | 'weak'>): number {
-  return env.weak ? 512 : env.quality ? 2048 : 1024;
+  return env.weak ? SIDES[0] : env.quality ? SIDES[2] : SIDES[1];
 }
 
 /**
- * The longest side a standee picture is decoded at. A card or a cut-out may show only a part of its picture,
- * and that part still has to fill the texture: hence twice the height of the texture.
+ * The longest side a picture is decoded at for a texture `side` high, the first size unless told. A card or a cut-out may
+ * show only a part of its picture, and that part still has to fill the texture: hence twice the height of the texture.
  */
-export function standeeBitmapSide(env: Pick<VisualEnv, 'quality' | 'weak'>): number {
-  return textureHeight(env) * 2;
+export function standeeBitmapSide(side: number = SIDES[0]): number {
+  return side * 2;
 }
 
 /** `k` below zero mixes the colour towards black, above zero towards white. */
@@ -206,37 +213,98 @@ function paintCutout(g: CanvasRenderingContext2D, w: number, h: number, bitmap: 
 }
 
 interface Baked {
+  /** One for as long as the entry lives: a sharper picture goes into it. */
   texture: THREE.CanvasTexture;
+  /** The quad and the share of the picture on it stay those of the first bake, so that a sharper one lies where it lay. */
   layout: StandeeLayout;
+  /** The size of SIDES it was baked at or is being baked at. */
+  side: number;
+  /** Drawn higher than this, pixels, it asks for a sharper picture; Infinity when there is none. */
+  enough: number;
+  sharpen: ((side: number) => void) | null;
   users: number;
   /** Runs while nobody uses the texture. */
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-/** By picture or monogram, framing, colour and size: every token of a template draws from one texture. */
+/** By picture or monogram, framing, colour and biggest size: every token of a template draws from one texture. */
 const baked = new Map<string, Baked>();
 
-function bake(look: Look, text: string, bitmap: ImageBitmap | null, env: VisualEnv): Baked {
-  const side = textureHeight(env);
-  // two letters on a plain card stay sharp at 512: the bigger sizes are for pictures
-  const mono = Math.min(side, MONOGRAM_SIDE);
-  const layout: StandeeLayout = bitmap === null
-    ? { frame: 'card', crop: [0, 0, 0, 0], texture: [Math.round(mono * MONOGRAM_RATIO), mono], world: [HUMAN_HEIGHT * MONOGRAM_RATIO, HUMAN_HEIGHT] }
-    : standeeLayout(bitmap.width, bitmap.height, probeAlpha(bitmap), look.standee, side);
+function paint(color: string, text: string, bitmap: ImageBitmap | null, layout: StandeeLayout): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   const [w, h] = layout.texture;
   canvas.width = w;
   canvas.height = h;
   const g = canvas.getContext('2d');
   if (g !== null) {
-    if (bitmap === null) paintMonogram(g, w, h, look.color, text);
-    else if (layout.frame === 'card') paintCard(g, w, h, look.color, bitmap, layout.crop);
+    if (bitmap === null) paintMonogram(g, w, h, color, text);
+    else if (layout.frame === 'card') paintCard(g, w, h, color, bitmap, layout.crop);
     else paintCutout(g, w, h, bitmap, layout);
   }
-  const texture = new THREE.CanvasTexture(canvas);
+  return canvas;
+}
+
+/** `source`: where `bitmap` came from, to come again sharper; null for one that has no more to give. */
+function bake(look: Look, text: string, bitmap: ImageBitmap | null, source: AssetId | null, env: VisualEnv): Baked {
+  // two letters on a plain card stay sharp at the first size: the bigger ones are for pictures
+  const layout: StandeeLayout = bitmap === null
+    ? { frame: 'card', crop: [0, 0, 0, 0], texture: [Math.round(SIDES[0] * MONOGRAM_RATIO), SIDES[0]], world: [HUMAN_HEIGHT * MONOGRAM_RATIO, HUMAN_HEIGHT] }
+    : standeeLayout(bitmap.width, bitmap.height, probeAlpha(bitmap), look.standee, SIDES[0]);
+  const texture = new THREE.CanvasTexture(paint(look.color, text, bitmap, layout));
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = env.anisotropy;
-  return { texture, layout, users: 0, timer: null };
+  const entry: Baked = { texture, layout, side: SIDES[0], enough: Infinity, sharpen: null, users: 0, timer: null };
+  if (bitmap === null || source === null) return entry;
+
+  const most = textureHeight(env);
+  const settle = (b: ImageBitmap): void => {
+    const longer = Math.max(...entry.layout.texture);
+    // the page shows nothing sharper, or every pixel the file has is on the texture
+    const last = entry.side >= most || (longer < entry.side && Math.max(b.width, b.height) < standeeBitmapSide(entry.side));
+    entry.enough = last ? Infinity : longer / AHEAD;
+  };
+  settle(bitmap);
+  const { width, height } = bitmap;
+  const share = layout.crop.map((v, i) => v / (i % 2 === 0 ? width : height)) as StandeeLayout['crop'];
+  const { color } = look;
+  entry.sharpen = (side) => {
+    entry.side = side;
+    // nobody asks again before this one has come
+    entry.enough = Infinity;
+    loadBitmap(source, standeeBitmapSide(side), env).then(
+      (b) => {
+        if (entry.sharpen === null) return;
+        const crop = share.map((v, i) => v * (i % 2 === 0 ? b.width : b.height)) as StandeeLayout['crop'];
+        entry.layout = { ...layout, crop, texture: textureSize(layout.world, side, crop[3]) };
+        // the card holds a texture of one size: the next frame sends it anew
+        texture.dispose();
+        texture.image = paint(color, text, b, entry.layout);
+        texture.needsUpdate = true;
+        settle(b);
+        env.invalidate();
+      },
+      (err: LoadError) => {
+        // the picture there is stays; it is asked for again only when the connection was to blame
+        if (err.retry) setTimeout(() => { entry.enough = Math.max(...entry.layout.texture) / AHEAD; }, ASK_AGAIN_MS);
+      },
+    );
+  };
+  return entry;
+}
+
+const centre = new THREE.Vector3();
+const screen = new THREE.Vector4();
+
+/** How high a card is drawn, pixels of the target: its longer side, as if it faced the camera. */
+function drawnHeight(card: THREE.Object3D, camera: THREE.Camera, renderer: THREE.WebGLRenderer): number {
+  const m = card.matrixWorld.elements;
+  const p = camera.projectionMatrix.elements;
+  const width = Math.hypot(m[0], m[1], m[2]);
+  const height = Math.hypot(m[4], m[5], m[6]);
+  const z = centre.set(0, 0.5, 0).applyMatrix4(card.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
+  const w = p[11] * z + p[15];
+  if (w <= 0) return 0;
+  return ((Math.max(width, height) * p[5]) / w) * (renderer.getCurrentViewport(screen).w / 2);
 }
 
 function pictureKey(look: Look, info: VisualInfo, env: VisualEnv): string | null {
@@ -270,7 +338,7 @@ function standeeOf(key: string | null, entry: Baked, env: VisualEnv): FigurineVi
     entry.timer = null;
   }
   const [w, h] = entry.layout.world;
-  const [tw, th] = entry.layout.texture;
+  const most = textureHeight(env);
   const material = patchSkin(new THREE.MeshBasicMaterial({
     map: entry.texture,
     side: THREE.DoubleSide,
@@ -285,7 +353,18 @@ function standeeOf(key: string | null, entry: Baked, env: VisualEnv): FigurineVi
   const mesh = new THREE.Mesh(takeQuad(), material);
   mesh.name = 'standee';
   mesh.scale.set(w, h, 1);
+  mesh.onBeforeRender = (renderer, _scene, camera) => {
+    if (entry.enough === Infinity || entry.sharpen === null) return;
+    const height = drawnHeight(mesh, camera, renderer);
+    if (height <= entry.enough) return;
+    // over the size it has: a wide picture may fall short of it however many pixels it was decoded at
+    entry.sharpen(SIDES.find((s) => s > entry.side && s >= Math.min(height * AHEAD, most)) ?? most);
+  };
 
+  const letGo = (): void => {
+    entry.sharpen = null;
+    entry.texture.dispose();
+  };
   let disposed = false;
   return {
     kind: 'standee',
@@ -293,10 +372,13 @@ function standeeOf(key: string | null, entry: Baked, env: VisualEnv): FigurineVi
     metrics: { height: h, chest: 0.62 * h, head: 0.88 * h, hand: [-0.3 * w, 0.55 * h, 0.05], radius: clamp(w / 2, 0.3, 0.9) },
     billboard: true,
     setSkin: (skin) => applySkin(material, skin),
-    // a card has neither outline nor shadow, and its texture keeps the size it was baked at
+    // a card has neither outline nor shadow, and its texture is only ever baked anew bigger
     setQuality: () => {},
     // a third on top of the pixels for the mip-maps
-    stats: () => ({ triangles: 2, drawCalls: 1, textureBytes: Math.round((tw * th * 4 * 4) / 3) }),
+    stats: () => {
+      const [tw, th] = entry.layout.texture;
+      return { triangles: 2, drawCalls: 1, textureBytes: Math.round((tw * th * 4 * 4) / 3) };
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -306,13 +388,13 @@ function standeeOf(key: string | null, entry: Baked, env: VisualEnv): FigurineVi
       entry.users--;
       if (entry.users > 0) return;
       if (key === null) {
-        entry.texture.dispose();
+        letGo();
         return;
       }
       // a look that is being edited, or a token that is put back, would otherwise bake the same picture again
       entry.timer = setTimeout(() => {
         baked.delete(key);
-        entry.texture.dispose();
+        letGo();
       }, KEEP_MS);
     },
   };
@@ -327,7 +409,7 @@ export function createStandee(look: Look, info: VisualInfo, bitmap: ImageBitmap 
   const key = bitmap === null ? `monogram|${text}|${look.color}|${textureHeight(env)}` : pictureKey(look, info, env);
   let entry = key === null ? undefined : baked.get(key);
   if (!entry) {
-    entry = bake(look, text, bitmap, env);
+    entry = bake(look, text, bitmap, look.image ?? info.portrait, env);
     if (key !== null) baked.set(key, entry);
   }
   return standeeOf(key, entry, env);

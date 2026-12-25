@@ -46,7 +46,7 @@ function stage(o = {}) {
     input,
     scene: new THREE.Scene(),
     ui: { hud: labels, labelLayer: labels, flashHint() {} },
-    markDirty() {},
+    markDirty() {}, markShadows() {}, redraw() {},
     pickGround: (x, y) => new THREE.Vector3(x, 0, y),
   };
   const store = {

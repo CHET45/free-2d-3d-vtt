@@ -12,6 +12,7 @@ import { castLineId, rollLineId } from '../shared/journal.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
 import type { CastEvent, JournalCast, JournalEntry, JournalFigure, JournalServiceWhat, RollEvent, SayRequest, ShownPicture } from '../shared/protocol.ts';
+import { isTv } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import { castFor } from './casts.ts';
 import type { LiveCast } from './casts.ts';
@@ -136,7 +137,7 @@ export function roundOf(body: ChronicleBody): { phase: 'start' | 'round' | 'stop
 
 const num = (n: number) => n.toFixed(1).replace('.', ',');
 const where = (p: Vec3, place: string | undefined) => place ?? p.map(num).join('; ');
-const who = (by: Actor | null) => (by === null || by.role === 'spectator' ? '' : by.role === 'gm' ? 'Ведущий: ' : `${by.name}: `);
+const who = (by: Actor | null) => (by === null || by.role === 'spectator' ? '' : by.role === 'gm' ? 'Ведущий: ' : `${by.name}: `); // lang: as is, the page knows it (serviceText)
 const counterMax = (max: number | null) => (max === null ? '' : `/${max}`);
 
 function vitalsText(c: VitalsChange): string {
@@ -284,6 +285,8 @@ export function createJournal(o: {
     // a roll's live line is the event `roll` itself, which server/rolls.ts sends by journalView at the same moment
     if (r.kind === 'roll') return;
     for (const s of o.sockets()) {
+      // a television shows no journal, and what is not shown is not sent
+      if (isTv(s.data.actor)) continue;
       const line = journalView(r, viewer(s));
       if (line) send(() => s.emit('journal', line));
     }
@@ -293,6 +296,7 @@ export function createJournal(o: {
   const head = () => ({ id: `j-${newId()}`, at: o.clock() });
 
   function history(s: TableSocket): JournalEntry[] {
+    if (isTv(s.data.actor)) return [];
     const v = viewer(s);
     const kept = [...main, ...messages, ...direct, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
     const out: JournalEntry[] = [];

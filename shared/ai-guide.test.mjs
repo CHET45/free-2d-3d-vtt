@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GM_WORDS } from '../tools/build.mjs';
 import { readFileSync } from 'node:fs';
-import { AI_GUIDE_NAME, WORKSHOP_URL, aiGuide } from './ai-guide.ts';
+import { AI_GUIDE_NAME, WORKSHOP_URL, aiGuide, guideFile } from './ai-guide.ts';
 import { BLOCKS } from './fx/catalog.ts';
 import { CODE_FX } from './fx/code-catalog.ts';
 import { KINDS } from './objects/traits/jjk/construct.ts';
@@ -61,4 +61,17 @@ test('the guide sends to the address of the workshop, and names none when it is 
   if (!WORKSHOP_URL) return assert.ok(text.includes('в мастерской: она примет'));
   assert.match(WORKSHOP_URL, /^https:\/\/\S+\/$/);
   assert.ok(text.includes(`(${WORKSHOP_URL})`));
+});
+
+test('the English guide names the same members, limits, kinds, blocks and effects, and has no Russian of its own', () => {
+  const { name, text: en } = guideFile('en');
+  assert.match(name, /^[A-Z-]+\.md$/);
+  for (const s of ['character.json', 'media/', '.jjk.zip', '"format": "jjk-character"', '"version": 2', '"statLabels"', '"at": "shot.hit"', '"tier"', '`dc`', '`defects`', '`collide`']) assert.ok(en.includes(s), `no “${s}”`);
+  for (const mib of ['96 MiB', '64 MiB', '8 MiB']) assert.ok(en.includes(mib), mib);
+  for (const kind of KINDS) assert.ok(en.includes(kind), kind);
+  for (const [type, desc] of Object.entries(BLOCKS)) for (const s of [type, ...Object.keys(desc.params)]) assert.ok(en.includes(`\`${s}\``), s);
+  for (const id of Object.keys(CODE_FX)) assert.ok(en.includes(`\`${id}\``), id);
+  // the kinds of a thing are words of the file, written as they are
+  const own = KINDS.reduce((s, kind) => s.replaceAll(kind, ''), en);
+  assert.deepEqual(own.split('\n').filter((l) => /[А-Яа-яЁё]/.test(l)), []);
 });

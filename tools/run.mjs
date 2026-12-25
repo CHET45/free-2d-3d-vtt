@@ -33,7 +33,8 @@ import { DATA_ENV, launcher, places, ROOT, usualData } from './paths.mjs';
 import { nodeVersionProblem } from './node-version.mjs';
 import { FELL, notBuilt, notStarted } from '../server/came-back.mjs';
 import { openLogFile } from '../server/log-file.mjs';
-import { complain, record, say, speak, words } from '../server/window.mjs';
+import { complain, record, say, words } from '../server/window.mjs';
+import { speakHere } from './tool-words.mjs';
 
 /** Started as a program (start.cmd, dev.cmd, the fork below), not imported. */
 const MAIN = isMain(import.meta.url);
@@ -105,7 +106,7 @@ try {
   opts = null;
   // reported where the program starts (below); a test that imports this module has other arguments
   if (MAIN) {
-    await speak(languageOf());
+    await speakHere(languageOf());
     complain(`\n${err.message}`);
     process.exit(1);
   }
@@ -174,7 +175,7 @@ const fail = (err) => {
 /** The child: one scene's server, as before. */
 async function child() {
   const { scene, host, publicUrl } = opts;
-  await speak(tableLanguage(places().campaignDir));
+  await speakHere(tableLanguage(places().campaignDir));
   record(openLogFile(places().logFile));
   // the session the scene before was recording, handed down by the parent: recording goes on here;
   // and the players' figurines that come along (server/party.ts)
@@ -275,13 +276,13 @@ async function parent() {
     try {
       kit = prepareData(opts.data);
     } catch (err) {
-      await speak(languageOf());
+      await speakHere(languageOf());
       if (settled) throw new Error(`${err.message}\nНазовите для кампании другую папку: ${launcher('start')} --data ${process.platform === 'win32' ? 'D:\\my-table' : '~/my-table'}`);
       throw err;
     }
   } else kit = refreshInside();
   const began = await firstLanguage(places().campaignDir);
-  await speak(tableLanguage(places().campaignDir));
+  await speakHere(tableLanguage(places().campaignDir));
   if (settled) {
     say(`\n  ▶ Ваша кампания лежит в папке: ${opts.data}`);
     say('  Она отдельно от программы: обновляя стол, папку программы можно заменить целиком.\n');

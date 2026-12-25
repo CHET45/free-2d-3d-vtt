@@ -9,6 +9,8 @@ import { errorText } from '../../table/ui/errors.ts';
 import type { TokenView } from '../../../shared/view.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
+import { auraRow } from './aura.ts';
+import { chosenOf } from './figure-group.ts';
 import { queueRow } from './turn-queue.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -49,6 +51,8 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
       ${held === null ? nothing : html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off}
         @click=${() => openFigureConditions(table, menu.at, held)}>${icon('figure')}${t('Состояние…')}</button>`}
       ${queueRow(table, id, () => menu.close())}
+      ${auraRow(table, [id], menu)}
+      ${chosenOf(table).copyRows?.([id], menu) ?? nothing}
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Лист персонажа остаётся')} @click=${() => {
         if (!sure) {
           asked = { id, menu };

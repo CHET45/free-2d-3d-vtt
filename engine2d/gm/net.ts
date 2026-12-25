@@ -14,9 +14,10 @@ import { mountUndo } from '../../engine/gm/undo.ts';
 import { isFreshScene, mountScenesTab } from '../../engine/gm/scenes-tab.ts';
 import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
 import { attachGmTable } from '../../engine/gm/table/gm-table.ts';
-import { setPlacer } from '../../engine/gm/table/place.ts';
+import { PLACE_TOKEN_MODE, setPlacer } from '../../engine/gm/table/place.ts';
 import { mountEffectTools } from '../../engine/gm/table/effect-tools.ts';
 import { mountGmTools } from '../../engine/gm/table/tools.ts';
+import { mountTouch } from '../../engine/gm/touch.ts';
 import { turnActions } from '../../engine/gm/table/turn-tab.ts';
 import { createServerClock } from '../../engine/net/clock.ts';
 import { connect } from '../../engine/net/protocol.ts';
@@ -45,8 +46,11 @@ import { mountFogTool2d } from './fog.ts';
 import { mountGroup2d } from './group.ts';
 import { createMapEditor } from './map-editor.ts';
 import { gmObjectBlock, mountObjects2d } from './objects.ts';
-import { startPlacing2d } from './place.ts';
+import { mountCopies2d, startPlacing2d } from './place.ts';
 import { t } from '../../shared/i18n.ts';
+
+/** Where Alt means «not on the cells» (touch.ts). */
+const CELL_MODES = [PLACE_TOKEN_MODE, 'ruler', 'map-wall', 'map-room', 'map-door', 'map-entry'];
 
 function attach(ctx: App2d, scene: ScenePage): void {
   document.body.classList.add('gm-mode');
@@ -75,6 +79,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   attachFloors2d(table);
   const tokens = attachTokens2d(table);
   attachTokenHud2d(table, tokens);
+  mountCopies2d(table, tokens);
   // Shift: several figurines at once
   const group = mountGroup2d(table, tokens);
   // the figurine's menu sends it, or the group, to another floor
@@ -95,6 +100,8 @@ function attach(ctx: App2d, scene: ScenePage): void {
   const objects = mountObjects2d(table, shell);
   // «Поставить фигурку» and «Объект или зона»
   mountGmTools(table, { shell, showLibrary: objects.showLibrary });
+  // a tablet: what Shift, Alt and Escape do, on buttons
+  mountTouch(table, { cells: ctx.map.grid.snap ? CELL_MODES : null });
   // the lasting effects on the selected figurine, each with «Снять»
   mountEffectTools(table);
   // «Сетка»: the GM's switch of the grid, for every screen of the table

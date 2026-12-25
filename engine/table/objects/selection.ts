@@ -54,7 +54,7 @@ export function createSelection({ ctx, store, role }: Table, { can, boxOf }: { c
       if (id === selected) return;
       selected = id;
       outline();
-      ctx.markDirty();
+      ctx.redraw();
       emit();
     },
     leave() {

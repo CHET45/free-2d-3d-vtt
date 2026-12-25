@@ -1,6 +1,6 @@
 import { build } from 'vite';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { WORKSHOP_RIGS, slash, walk, workshopRigs, workshopRigsPlugin } from './config.mjs';
 import { CAMPAIGN_FORBIDDEN, ROOT, SCENES } from './paths.mjs';
 import { BROWSER_SERVER } from './workshop-boundary.mjs';
@@ -36,17 +36,22 @@ const words = [];
 for (const list of [CAMPAIGN_FORBIDDEN,...WORKSHOP_RIGS.map((r)=>join(SCENES,r.scene,'forbidden.txt'))]) {
   if (existsSync(list)) words.push(...readFileSync(list,'utf8').split(/\r?\n/).map(s=>s.trim()).filter(s=>s && !s.startsWith('#')));
 }
+// the pictures of the ready-made opponents (engine/gm/table/kit.ts), which the GM's tools of the sandbox offer
+const kit = readdirSync(join(ROOT, 'engine', 'gm', 'table', 'kit')).filter((n) => n.endsWith('.webp')).map((n) => n.slice(0, -'.webp'.length));
+const ofKit = (path) => path.endsWith('.webp') && kit.some((n) => basename(path).startsWith(`${n}-`));
 for (const path of walk(outDir)) {
+  if (ofKit(path)) continue;
   if (!/\.(js|wasm|html|css)$/.test(path)) throw Error('Неожиданный файл в сборке: ' + path);
   if (!/\.(js|html|css)$/.test(path)) continue;
   const source = readFileSync(path, 'utf8').toLowerCase();
   if (words.some(w=>source.includes(w.toLowerCase()))) throw Error('В сборке обнаружен закрытый текст: '+path);
 }
 // the guide for the players' AI, beside the page (the workshop's button gives the same text)
-const { AI_GUIDE_NAME, aiGuide } = await import('../shared/ai-guide.ts');
-const guide = aiGuide();
-if (words.some(w=>guide.toLowerCase().includes(w.toLowerCase()))) throw Error('В инструкции для ИИ обнаружен закрытый текст');
-writeFileSync(join(outDir, AI_GUIDE_NAME), guide);
+const { guideFile } = await import('../shared/ai-guide.ts');
+for (const guide of [guideFile('ru'), guideFile('en')]) {
+  if (words.some(w=>guide.text.toLowerCase().includes(w.toLowerCase()))) throw Error('В инструкции для ИИ обнаружен закрытый текст');
+  writeFileSync(join(outDir, guide.name), guide.text);
+}
 const html = readFileSync(join(outDir, 'index.html'), 'utf8');
 for (const [,url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
   if (url.startsWith('data:')) continue;

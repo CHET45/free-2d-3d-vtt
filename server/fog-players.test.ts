@@ -365,8 +365,10 @@ test('what went out of sight leaves a trace: where and as it was seen, till its 
     const made = await gm.request('object:set', { op: { kind: 'add', items: [crate as never] } });
     assert.ok(made.ok);
     const box = `o:${made.ids[0]}`;
+    assert.ok((await gm.request('token:patch', { id: 't-shade', aura: { r: 10, color: '#ff8800' } })).ok);
     await shaded(mio, (s) => s.visible.length > 0);
     assert.deepEqual(keys(mio), []);
+    assert.equal(JSON.stringify(mio.events).includes('#ff8800'), false, 'the aura of a figurine unseen is not told of');
     await go(mio, 't-ilya', DOORWAY);
     await shaded(mio, (s) => past(s.visible) > 50);
     assert.deepEqual(keys(mio), [], 'in sight: no trace');
@@ -374,6 +376,7 @@ test('what went out of sight leaves a trace: where and as it was seen, till its 
     const gone = await shaded(mio, (s) => s.ghosts.some((g) => g.key === 't:t-shade'));
     const shade1 = gone.ghosts.find((g) => g.key === 't:t-shade')!;
     assert.deepEqual([shade1.p, shade1.figure!.name], [EAST, 'Тень']);
+    assert.equal(JSON.stringify(gone.ghosts).includes('#ff8800'), false, 'its aura is not seen in the fog');
     assert.ok(gone.ghosts.some((g) => g.key === box && g.thing!.body.kind === 'shape'));
     assert.equal(gone.ghosts.some((g) => g.key === 't:t-ilya'), false, 'none of his own figurine');
     assert.equal(JSON.stringify(shade(katya).ghosts).includes('shade'), false, 'the other player has not lost him');

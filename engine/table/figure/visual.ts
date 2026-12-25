@@ -224,7 +224,7 @@ export function createVisualSlot(look: Look | null, info: VisualInfo, env: Visua
     if (next.source !== null) {
       const baked = reuseStandee(next.look, next.info, env);
       if (baked) return baked;
-      const bitmap = cachedBitmap(next.source, standeeBitmapSide(env));
+      const bitmap = cachedBitmap(next.source, standeeBitmapSide());
       if (bitmap) return createStandee(next.look, next.info, bitmap, env);
       standIn = true;
     }
@@ -303,7 +303,7 @@ export function createVisualSlot(look: Look | null, info: VisualInfo, env: Visua
     const { look: wanted, info: who, source } = drawn;
     const mine = ++picture.run;
     picture.loading = true;
-    loadBitmap(source, standeeBitmapSide(env), env).then(
+    loadBitmap(source, standeeBitmapSide(), env).then(
       (bitmap) => {
         if (mine !== picture.run) return;
         picture.loading = false;

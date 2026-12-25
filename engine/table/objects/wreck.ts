@@ -12,7 +12,8 @@ import type { Table3D as Table } from '../stage3d.ts';
 import type { ObjectsOptions } from './types.ts';
 
 export interface WreckLayer {
-  sync(): void;
+  /** What the store holds now; with `ids`, of these things alone. */
+  sync(ids?: readonly Id[]): void;
   tick(dt: number, time: number): boolean;
   /** A level was shown or hidden: the pieces lying on it go with it. */
   refreshVisibility(): void;
@@ -149,28 +150,34 @@ export function createWreckLayer(table: Table, o: ObjectsOptions): WreckLayer {
     return { id, sig: '', at: w.at, end, hidden, group, meshes, sound: w.at >= now() - SOUND_LATE_MS, rested: false };
   };
 
-  const sync = () => {
-    const seen = new Set<string>();
-    for (const v of store.objects()) {
-      if (v.view === 'absent') continue;
-      const hidden = v.view === 'gm' && v.hidden;
-      const w: WreckView | Wreck | null = v.wreck;
-      if (w === null || w.pieces.length === 0) continue;
-      const key = v.id;
-      const look = lookOf(v);
-      const sig = JSON.stringify([w.at, w.colors, w.pieces, hidden, look]);
-      seen.add(key);
-      if (drawn.get(key)?.sig === sig) continue;
-      // the new one first: the shapes it shares with the old one keep their geometry
-      const d = build(v.id, w, hidden, look);
-      drop(key);
-      d.sig = sig;
-      drawn.set(key, d);
-      place(d, now());
-      d.rested = now() > d.end;
+  /** The pieces of one thing as the store holds it; true when they are drawn anew or gone. */
+  const syncOne = (id: Id, v: ObjectView | undefined): boolean => {
+    const w: WreckView | Wreck | null = v === undefined || v.view === 'absent' ? null : v.wreck;
+    if (v === undefined || v.view === 'absent' || w === null || w.pieces.length === 0) {
+      const was = drawn.has(id);
+      drop(id);
+      return was;
     }
-    for (const key of [...drawn.keys()]) if (!seen.has(key)) drop(key);
-    ctx.markDirty();
+    const hidden = v.view === 'gm' && v.hidden;
+    const look = lookOf(v);
+    const sig = JSON.stringify([w.at, w.colors, w.pieces, hidden, look]);
+    if (drawn.get(id)?.sig === sig) return false;
+    // the new one first: the shapes it shares with the old one keep their geometry
+    const d = build(id, w, hidden, look);
+    drop(id);
+    d.sig = sig;
+    drawn.set(id, d);
+    place(d, now());
+    d.rested = now() > d.end;
+    return true;
+  };
+
+  const sync = (ids?: readonly Id[]) => {
+    let changed = false;
+    for (const id of ids ?? new Set([...drawn.keys(), ...store.objects().map((v) => v.id)])) {
+      if (syncOne(id, store.object(id))) changed = true;
+    }
+    if (changed) ctx.markShadows();
   };
 
   const raycaster = new THREE.Raycaster();

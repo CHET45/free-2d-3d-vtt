@@ -7,6 +7,9 @@
 //   node tools/frame-bench.mjs [scene …]        default: example example-crypt
 //   node tools/frame-bench.mjs example --presets medium,low --size 1280x720 --frames 120
 //   node tools/frame-bench.mjs example --fog    under the fog of war, through the eyes of one character
+//   node tools/frame-bench.mjs example --lamps  what the scene's own lamps (`b.lamp`) cost, by night on «Среднее»: without them,
+//                                               with their glows and pools, with their real lights; in turns, the middle one of the turns
+//   node tools/frame-bench.mjs example --busy   a table where something goes on (bench-busy.mjs); with --fog: ten figures walk
 //
 // CHROME names the browser when it is not in one of the usual places. The numbers are of this computer alone: compare them
 // with those of the same computer before a change, not with another's.
@@ -16,6 +19,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { busyRows, fogRows, LISTEN } from './bench-busy.mjs';
 import { devtoolsOf, end, findChrome, startChrome } from './chrome.mjs';
 import { sceneKind } from './config.mjs';
 import { isMain } from './main.mjs';
@@ -40,15 +44,19 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** What the command line asks for; throws in words on what it cannot be. */
 export function wanted(argv) {
-  const o = { scenes: [], presets: PRESETS, width: 1600, height: 900, frames: 240, fog: false };
+  const o = { scenes: [], presets: PRESETS, width: 1600, height: 900, frames: 240, fog: false, lamps: false, busy: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) {
       o.scenes.push(a);
       continue;
     }
-    if (a === '--fog') {
-      o.fog = true;
+    if (a === '--fog' || a === '--lamps') {
+      o[a.slice(2)] = true;
+      continue;
+    }
+    if (a === '--busy') {
+      o.busy = true;
       continue;
     }
     const v = argv[++i] ?? '';
@@ -66,7 +74,8 @@ export function wanted(argv) {
     } else throw new Error(`${a}: no such setting`);
   }
   // the fog of war is of the scenes of code: a flat map has a sight of its own
-  if (o.scenes.length === 0) o.scenes = o.fog ? ['example'] : ['example', 'example-crypt'];
+  if (o.lamps && (o.fog || o.busy)) throw new Error('--lamps is a measurement of its own: one at a time');
+  if (o.scenes.length === 0) o.scenes = o.fog || o.lamps || o.busy ? ['example'] : ['example', 'example-crypt'];
   const flat = o.fog ? o.scenes.find((s) => sceneKind(s) === '2d') : undefined;
   if (flat !== undefined) throw new Error(`--fog: ${flat} is a flat map, its sight goes by its walls`);
   return o;
@@ -84,6 +93,23 @@ export function scriptOf({ presets, frames }) {
   ]);
 }
 
+/** The ways of `--lamps`: what of the scene's lamps is drawn. */
+export const LAMP_WAYS = [
+  { name: 'no lamps', drawn: false, lights: false },
+  { name: 'glows and pools', drawn: true, lights: false },
+  { name: 'real lights', drawn: true, lights: true },
+];
+const TURNS = 7;
+
+/** Rows of several turns as one: the middle of the times, which another program's work in one turn does not move, and the most of the counts. */
+export function middleOf(turns) {
+  return turns[0].map((row, i) => {
+    const all = turns.map((t) => t[i].step);
+    const middle = (k) => all.map((s) => s[k]).sort((a, b) => a - b)[all.length >> 1];
+    return { ...row, step: { ...row.step, mean: middle('mean'), p95: middle('p95'), calls: Math.max(...all.map((s) => s.calls)), triangles: Math.max(...all.map((s) => s.triangles)) } };
+  });
+}
+
 /** The results as a table of Markdown: a row a step, without the warm-up. */
 export function tableOf(rows) {
   const out = ['| Scene | Step | Mean, ms | 95 of 100 under, ms | Draw calls | Triangles |', '|---|---|---:|---:|---:|---:|'];
@@ -94,7 +120,7 @@ export function tableOf(rows) {
   return out.join('\n');
 }
 
-const freePort = () => new Promise((done, fail) => {
+export const freePort = () => new Promise((done, fail) => {
   const s = createServer();
   s.on('error', fail);
   s.listen(0, '127.0.0.1', () => {
@@ -103,7 +129,7 @@ const freePort = () => new Promise((done, fail) => {
   });
 });
 
-async function answers(url, seconds) {
+export async function answers(url, seconds) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(300)) {
     if (await fetch(url).then((r) => r.ok, () => false)) return;
   }
@@ -111,7 +137,7 @@ async function answers(url, seconds) {
 }
 
 /** One page of Chrome over its own protocol: `run` evaluates in it and gives back the value. */
-async function pageOf(folder) {
+export async function pageOf(folder, heard = () => {}) {
   const { port } = await devtoolsOf(folder);
   const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const socket = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
@@ -123,6 +149,7 @@ async function pageOf(folder) {
   const waiting = new Map();
   socket.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.method) heard(m);
     waiting.get(m.id)?.(m);
     waiting.delete(m.id);
   };
@@ -131,8 +158,11 @@ async function pageOf(folder) {
     socket.send(JSON.stringify({ id: last, method, params }));
   });
   return {
+    send,
     cookie: (url, name, value) => send('Network.setCookie', { url, name, value }),
     go: (url) => send('Page.navigate', { url }),
+    /** Run in every page before its own code. */
+    before: (source) => send('Page.enable').then(() => send('Page.addScriptToEvaluateOnNewDocument', { source })),
     async run(expression) {
       const { result, error } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
       if (error || result.exceptionDetails) throw new Error(error?.message ?? result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
@@ -143,7 +173,7 @@ async function pageOf(folder) {
 }
 
 /** What a table in the middle of a game has: figures in the middle of the scene, and things that burn. */
-async function furnish(port, key, [x, y, z], fog) {
+async function furnish(port, key, [x, y, z], fog, burning = true) {
   const { connectClient } = await import('../server/testkit.ts');
   const { PROTOCOL } = await import('../shared/protocol.ts');
   const { itemObject, parseLibraryFile } = await import('../shared/objects/library.ts');
@@ -155,16 +185,16 @@ async function furnish(port, key, [x, y, z], fog) {
   };
   try {
     const { id } = await ask('char:create', { kind: 'npc', name: 'Goblin' });
-    await ask('token:add', { char: id, at: Array.from({ length: 12 }, (_, i) => [x - 2.25 + (i % 4) * 1.5, y, z - 1.5 + Math.floor(i / 4) * 1.5]) });
+    const { ids: tokens } = await ask('token:add', { char: id, at: Array.from({ length: 12 }, (_, i) => [x - 2.25 + (i % 4) * 1.5, y, z - 1.5 + Math.floor(i / 4) * 1.5]) });
     const items = [['torch', -3, -2], ['torch', 3, -2], ['campfire', 0, 3]].map(([name, dx, dz]) => ({
       ...itemObject(parseLibraryFile(JSON.parse(readFileSync(join(KIT_DIR, 'library', `${name}.json`), 'utf8')), name).value), p: [x + dx, y, z + dz],
     }));
-    await ask('object:set', { op: { kind: 'add', items } });
-    if (!fog) return null;
+    if (burning) await ask('object:set', { op: { kind: 'add', items } });
+    if (!fog) return { hero: null, tokens };
     const hero = (await ask('char:create', { kind: 'pc', name: 'Scout' })).id;
-    await ask('token:add', { char: hero, at: [[x, y, z + 2]] });
+    const { ids } = await ask('token:add', { char: hero, at: [[x, y, z + 2]] });
     await ask('campaign:patch', { fog: true });
-    return hero;
+    return { hero, scout: ids[0], tokens };
   } finally {
     gm.close();
   }
@@ -194,7 +224,19 @@ async function lookThrough(page, hero) {
   }
 }
 
-async function measure(scene, o, chrome) {
+async function walkInFog(port, key, page, play, o, who) {
+  const { connectClient } = await import('../server/testkit.ts');
+  const { PROTOCOL } = await import('../shared/protocol.ts');
+  const gms = await Promise.all(Array.from({ length: 4 }, () => connectClient(`http://127.0.0.1:${port}`, { role: 'gm', protocol: PROTOCOL }, { cookie: `gmkey=${key}` })));
+  try {
+    return await fogRows(page, play, o, { gms, ...who });
+  } finally {
+    for (const gm of gms) gm.close();
+  }
+}
+
+/** A furnished table of its own with the game master's page open in a Chrome of its own, as long as `use` runs. */
+export async function withTable(scene, o, chrome, use) {
   const folder = mkdtempSync(join(tmpdir(), 'frame-bench-'));
   const port = await freePort();
   const table = spawn(process.execPath, [join(ROOT, 'tools/run.mjs'), scene, '--port', String(port), '--host', '127.0.0.1', '--data', join(folder, 'data')], { cwd: ROOT, stdio: 'ignore' });
@@ -207,6 +249,7 @@ async function measure(scene, o, chrome) {
     const profile = join(folder, 'chrome');
     browser = startChrome(chrome, profile, [`--window-size=${o.width},${o.height}`, '--disable-gpu-vsync', '--disable-frame-rate-limit', '--ignore-gpu-blocklist']);
     const page = await pageOf(profile);
+    await page.before(LISTEN);
     await page.cookie(`http://127.0.0.1:${port}`, 'gmkey', key);
     await page.go(`${site}?debug`);
     for (let i = 0; ; i++) {
@@ -214,7 +257,8 @@ async function measure(scene, o, chrome) {
       if (i > 240) throw new Error(`${scene}: the page did not open`);
       await wait(250);
     }
-    const hero = await furnish(port, key, await page.run('__scene.ctx.spawnPoint().toArray()'), o.fog);
+    const at = await page.run('__scene.ctx.spawnPoint().toArray()');
+    const { hero, scout, tokens } = await furnish(port, key, at, o.fog, !o.lamps);
     if (hero !== null) await lookThrough(page, hero);
     // the first textures and the figures
     await wait(3000);
@@ -224,16 +268,9 @@ async function measure(scene, o, chrome) {
       if (!r.ok) throw new Error(`${scene}: ${r.error}`);
       return r;
     };
-    const dry = await play(scriptOf(o));
-    const rows = dry.steps.map((step) => ({ scene, step }));
-    // the rain falls on the presets with animation alone; at night the torches light the scene
-    await page.run('__scene.ctx.setWeather("rain", false); __scene.ctx.setTime("night", false)');
-    for (const id of o.presets.filter((p) => p === 'high' || p === 'medium')) {
-      const wet = await play([{ do: 'preset', id }, { do: 'overview', frames: 30, name: 'warm-up', idle: 0 }, { do: 'overview', frames: o.frames, name: `${id} · a night with rain`, idle: 0 }]);
-      rows.push(...wet.steps.map((step) => ({ scene, step })));
-    }
+    const result = await use({ page, play, port, key, at, scout, tokens });
     page.close();
-    return { rows, meta: dry.meta };
+    return result;
   } finally {
     if (browser) await end(browser);
     await end(table);
@@ -241,20 +278,71 @@ async function measure(scene, o, chrome) {
   }
 }
 
+/** What the scene's own lamps cost: every way in turns, the middle one of the turns. */
+async function lampRows(scene, page, play, o) {
+  const turns = [];
+  let meta = null;
+  await page.run('__scene.ctx.setTime("night", false)');
+  // the first turn compiles and uploads
+  for (let n = 0; n <= TURNS; n++) {
+    const rows = [];
+    // there and back: a card that warms up slows every way alike
+    for (const way of n % 2 ? LAMP_WAYS : LAMP_WAYS.toReversed()) {
+      const there = await page.run(`(() => {
+        const lamps = __scene.scene.getObjectByName('lamps');
+        if (!lamps) return false;
+        __quality.choose('medium');
+        __quality.set({ lights: ${way.lights} });
+        lamps.visible = ${way.drawn};
+        return true;
+      })()`);
+      if (!there) throw new Error(`${scene}: no lamps of its own (b.lamp with a look)`);
+      const r = await play([
+        { do: 'overview', frames: 30, name: 'warm-up', idle: 0 },
+        ...['overview', 'orbit', 'walk'].map((what) => ({ do: what, frames: o.frames, name: `${what} · ${way.name}`, idle: 0 })),
+      ]);
+      meta = r.meta;
+      rows.push(...r.steps.filter((s) => s.name !== 'warm-up').map((step) => ({ scene, step })));
+    }
+    if (n > 0) turns.push(rows.sort((a, b) => (a.step.name < b.step.name ? -1 : 1)));
+  }
+  return { rows: middleOf(turns), notes: [], meta };
+}
+
+const measure = (scene, o, chrome) => withTable(scene, o, chrome, async ({ page, play, port, key, at, scout, tokens }) => {
+  if (o.lamps) return lampRows(scene, page, play, o);
+  if (o.busy) {
+    const { meta } = await play([{ do: 'hold', frames: 10, idle: 0 }]);
+    const { rows, notes } = o.fog ? { rows: await walkInFog(port, key, page, play, o, { hero: scout, tokens, at }), notes: [] } : await busyRows(page, play, o);
+    return { rows: rows.map((step) => ({ scene, step })), notes, meta };
+  }
+  const dry = await play(scriptOf(o));
+  const rows = dry.steps.map((step) => ({ scene, step }));
+  // the rain falls on the presets with animation alone; at night the torches light the scene
+  await page.run('__scene.ctx.setWeather("rain", false); __scene.ctx.setTime("night", false)');
+  for (const id of o.presets.filter((p) => p === 'high' || p === 'medium')) {
+    const wet = await play([{ do: 'preset', id }, { do: 'overview', frames: 30, name: 'warm-up', idle: 0 }, { do: 'overview', frames: o.frames, name: `${id} · a night with rain`, idle: 0 }]);
+    rows.push(...wet.steps.map((step) => ({ scene, step })));
+  }
+  return { rows, notes: [], meta: dry.meta };
+});
+
 if (isMain(import.meta.url)) {
   try {
     const o = wanted(process.argv.slice(2));
     const chrome = findChrome();
     if (!chrome) throw new Error('No Chrome found: name it in CHROME');
     const rows = [];
+    const notes = [];
     let meta = null;
     for (const scene of o.scenes) {
       console.error(`${scene} …`);
       const r = await measure(scene, o, chrome);
       rows.push(...r.rows);
+      notes.push(...r.notes);
       meta = r.meta;
     }
-    console.log(`${meta.width} × ${meta.height}, ${meta.gpu}\n\n${tableOf(rows)}`);
+    console.log(`${meta.width} × ${meta.height}, ${meta.gpu}\n\n${tableOf(rows)}${notes.map((n) => `\n- ${n}`).join('')}`);
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;

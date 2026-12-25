@@ -26,6 +26,9 @@ const REACH = 1 + ALONG + AROUND;
 /** How high over a surface the air still takes its state, metres. */
 const RISE = 6;
 
+/** Layers along z, from the first up to the second. */
+export type LayerSpan = readonly [from: number, to: number];
+
 export interface FogField {
   /** The size of the texture, texels along x, y, z. */
   readonly dims: readonly [number, number, number];
@@ -37,10 +40,10 @@ export interface FogField {
   /** Two bytes to a texel, x fastest, then y, then z, as a volume texture is laid out. */
   readonly data: Uint8Array;
   /**
-   * What is explored and seen now, whole: numbers of sides (shared/sight/grid.ts), ascending. False when nothing of it
-   * is new and `data` stayed as it was.
+   * What is explored and seen now, whole: numbers of sides (shared/sight/grid.ts), ascending. Gives the layers of the
+   * texture written anew, the last not included; null when nothing of it is new and `data` stayed as it was.
    */
-  set(explored: Uint32Array, visible: Uint32Array): boolean;
+  set(explored: Uint32Array, visible: Uint32Array): LayerSpan | null;
   /** The best state of the voxel's sides at a world point; NONE outside. */
   at(x: number, y: number, z: number): number;
 }
@@ -230,7 +233,7 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
     return seen >= HOLE ? SEEN : explored >= HOLE ? EXPLORED : own;
   }
 
-  function set(explored: Uint32Array, visible: Uint32Array): boolean {
+  function set(explored: Uint32Array, visible: Uint32Array): LayerSpan | null {
     let e = 0, v = 0, from = d, to = -1;
     for (let i = 0; i < cells.length; i++) {
       const id = cells[i];
@@ -243,7 +246,7 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
       if (z < from) from = z;
       if (z > to) to = z;
     }
-    if (to < 0) return false;
+    if (to < 0) return null;
     [state, fresh] = [fresh, state];
     const layerBytes = w * h * 2;
     raw.fill(0, from * layerBytes, (to + 1) * layerBytes);
@@ -266,7 +269,7 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
       data[at * 2] = data[(at - w) * 2];
       data[at * 2 + 1] = data[(at - w) * 2 + 1];
     }
-    return true;
+    return [a, b];
   }
 
   const texel = (v: number, axis: number): number => Math.floor((Math.floor(v / g.size + g.shift) - g.min[axis]) / coarse) + 1;

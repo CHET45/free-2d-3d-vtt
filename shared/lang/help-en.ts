@@ -1,5 +1,5 @@
 // The texts of the sheet's «i» marks (shared/help.ts) in English, loaded on an English page alone. The workshop's
-// marks (`wk.*`) stay Russian with the workshop. A label in quotes is
+// marks (`wk.*`) are in engine/workshop/lang/help-en.ts. A label in quotes is
 // written as shared/lang/en.ts has it on the screen. i18n.test.ts checks that no mark of the sheet is missing.
 
 import type { Help, HelpKey } from '../help.ts';

@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { AI_GUIDE_NAME, aiGuide } from '../shared/ai-guide.ts';
+import { guideFile } from '../shared/ai-guide.ts';
 import { withCursedEnergy } from '../shared/cursed-energy.ts';
 import type { SchemaHooks } from '../shared/hooks.ts';
 import { isId } from '../shared/ids.ts';
@@ -144,8 +144,9 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
       }))).flat();
       const own = new Set(portableAbilityIds(char));
       const bundle = makePortable(char, every.filter((a) => own.has(a.id)), assets, labels?.ok ? labels.value.statLabels : undefined, things);
-      // the guide for the player's AI goes inside every archive
-      const bytes = packPortable(bundle, [{ name: AI_GUIDE_NAME, bytes: new TextEncoder().encode(aiGuide()) }]);
+      // the guide for the player's AI goes inside every archive, in the language of the table
+      const guide = guideFile((labels?.ok && labels.value.lang) || 'ru');
+      const bytes = packPortable(bundle, [{ name: guide.name, bytes: new TextEncoder().encode(guide.text) }]);
       const check = await unpackPortable(bytes);
       if (!check.ok) return fail(`${id}: архив не читается обратно\n${list(check.issues)}`);
       return { name: `${id}.jjk.zip`, bytes, char, abilities: check.value.abilities.length, assets: assets.length, things: things.length };

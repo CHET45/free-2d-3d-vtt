@@ -6,7 +6,7 @@
 import type { LoadingCore, LoadingStage } from './core.ts';
 import { FUN } from './jokes.ts';
 import { BOOT_CSS, BOOT_HTML, BOOT_ID } from './markup.ts';
-import { lang, t } from '../../shared/i18n.ts';
+import { t } from '../../shared/i18n.ts';
 
 export interface LoadingScreen {
   /** Takes the screen away now (a debug page, a fatal error); `onDone` runs once either way. */
@@ -56,13 +56,7 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
   const die = q<HTMLButtonElement>('.bl-die');
   const num = q<SVGTextElement>('.bl-num');
 
-  // the HTML was written in Russian: its fixed lines in the page's language
-  if (lang() !== 'ru') {
-    die?.setAttribute('title', t('Бросить кубик'));
-    const title = q<HTMLElement>('.bl-title');
-    if (title) title.textContent = t('Мир загружается');
-    if (rollLine) rollLine.textContent = t('Нажмите на кубик — бросок на удачу');
-  }
+  die?.setAttribute('title', t('Бросить кубик'));
 
   if (veil) {
     root.classList.add('bl-veil');

@@ -3,6 +3,7 @@ import type { Place, SceneDef } from '../scene';
 import { el } from '../ui';
 import { createConsole } from './console.ts';
 import { runGm, type GmData, type GmModule } from './define';
+import { sceneFault } from './scene-fault.ts';
 import './gm.css';
 
 declare const __SCENE_ID__: string;
@@ -168,6 +169,7 @@ export function startGm(scene: SceneDef, gmModule: GmModule | undefined, hooks: 
       data = runGm(gmModule, b);
     },
     describe: (place) => cardFor(place),
+    tellBroken: sceneFault,
     extend(c) {
       ctx = c;
       if (!data) return;

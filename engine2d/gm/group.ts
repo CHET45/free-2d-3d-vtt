@@ -1,5 +1,5 @@
 // Several figurines of a 2D map in the GM's hand at once: Shift+click adds one or takes it out, a frame drawn with Shift
-// takes all inside it. Dragging one of them takes the others along. Which ones they are and their menu are common with
+// takes all inside it (on a tablet «Несколько фигурок» holds the Shift, engine/gm/touch.ts). Dragging one of them takes the others along. Which ones they are and their menu are common with
 // 3D (engine/gm/table/figure-group.ts). While the hand moves only the figurine in it is streamed; the others follow on
 // this screen and are sent where they land.
 
@@ -69,9 +69,9 @@ export function mountGroup2d(table: Table<App2d>, tokens: TokenLayer2d): Group2d
   const offs: Array<() => void> = [
     ctx.input.layer({
       down(p) {
-        if (!p.shift || !p.mouse || p.button !== 0) return null;
+        if (!p.shift || p.button !== 0) return null;
         const a = ctx.toMap(p.x, p.y);
-        const id = tokens.pick(p.x, p.y);
+        const id = tokens.pick(p.x, p.y, !p.mouse);
         return {
           cursor: 'crosshair',
           move(q) {
@@ -95,7 +95,7 @@ export function mountGroup2d(table: Table<App2d>, tokens: TokenLayer2d): Group2d
       },
       // a click past the figurines lets the group go; one on a figurine is the layer below's
       click(p) {
-        if (!p.shift && tokens.pick(p.x, p.y) === null) group.clear();
+        if (!p.shift && tokens.pick(p.x, p.y, !p.mouse) === null) group.clear();
         return false;
       },
     }, GROUP_ORDER),
@@ -113,11 +113,13 @@ export function mountGroup2d(table: Table<App2d>, tokens: TokenLayer2d): Group2d
     tokens.onDrop((lead, p, from) => {
       if (landing || !group.many() || !group.has(lead)) return;
       landing = true;
+      // each glides to its cell from where it is drawn beside the hand
+      const shown = new Map(group.ids().map((id) => [id, tokens.visual(id)]));
       tokens.setPoses(new Map(), 'group');
       try {
         for (const [id, [x, z]] of followers(lead, from, [p[0], p[2]])) {
           const t = store.token(id);
-          if (t) tokens.land(id, x, z, facingOf(x - t.p[0], z - t.p[2], t.ry));
+          if (t) tokens.land(id, x, z, facingOf(x - t.p[0], z - t.p[2], t.ry), shown.get(id) ?? undefined);
         }
       } finally {
         landing = false;

@@ -179,7 +179,7 @@ test('the command: an archive goes into the data folder named, the folders are s
   const to = table('restore-command', OLD);
   const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`campaign/characters/c${i}.json`, '{}']));
   const archive = zip({ ...many, 'campaign/settings.json': 'new', 'scenes/example-2d/map.json': '1', 'campaign/x.exe': 'x' });
-  const run = (...args: string[]) => spawnSync(process.execPath, [TOOL, 'restore', ...args], { encoding: 'utf8' });
+  const run = (...args: string[]) => spawnSync(process.execPath, [TOOL, 'restore', ...args], { encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } });
   const r = run(archive, '--data', to.root);
   assert.deepEqual([r.status, r.stderr], [0, '']);
   assert.ok(r.stdout.includes(`Кампания восстановлена: ${to.at.campaignDir}`), r.stdout);

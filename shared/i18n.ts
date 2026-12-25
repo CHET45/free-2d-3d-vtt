@@ -99,7 +99,9 @@ function valuesIn(key: string, text: string): string[] | null {
  */
 export function createHeard(words: () => Readonly<Record<string, string>> | null, named: (text: string) => string | undefined = () => undefined) {
   // a phrase with little text of its own («{0}: {1}») would take any sentence for itself; a word at the start holds it better
-  const own = (key: string) => key.replace(/\{\d+\}/g, '').replace(/[^А-Яа-яЁё]/g, '').length;
+  const own = (key: string) => key.replace(/\{\d+\}/g, '').replace(/[^А-Яа-яЁёA-Za-z«»]/g, '').replace(/[«»]/g, '__').length;
+  // «{0} байт»: a number with its unit, and nothing but a number may stand there
+  const unit = (key: string) => /^\{0\} [А-Яа-яЁё]+$/.test(key);
   let from: unknown = null;
   let phrases: string[] = [];
   const hear = (text: string): string => {
@@ -110,13 +112,24 @@ export function createHeard(words: () => Readonly<Record<string, string>> | null
     if (name !== undefined) return name;
     if (from !== dict) {
       from = dict;
-      phrases = Object.keys(dict).filter((k) => /\{\d+\}/.test(k) && own(k) >= (/^[{ ]/.test(k) ? 6 : 2)).sort((a, b) => own(b) - own(a));
+      phrases = Object.keys(dict).filter((k) => /\{\d+\}/.test(k) && own(k) >= (unit(k) ? 1 : /^[{ ]/.test(k) ? 5 : 2)).sort((a, b) => own(b) - own(a) || b.length - a.length);
     }
+    // «/things/0: …», «character.json: …», «tables/a.json:3:4 /turn [ref] …»: a place in a file is no part of the sentence after
+    // it, or «{0}, а здесь {1}» would take the place and half of the sentence for its first value
+    const place = /^(\s*(?:[\w#-]*[./][\w./#-]*: |[^[\]]* \[[a-z-]+\] ))(.+)$/s.exec(text);
+    if (place) {
+      const rest = hear(place[2]);
+      if (rest !== place[2]) return place[1] + rest;
+    }
+    // «spark: …»: an id before a sentence, which a longer phrase may know as its first value
+    const word = /^(\s*[\w#-]+: )(.+)$/s.exec(text);
+    if (word && Object.hasOwn(dict, word[2])) return word[1] + dict[word[2]];
     for (const key of phrases) {
       const values = valuesIn(key, text);
+      if (values && unit(key) && own(key) < 6 && !/^[\d\s.,]+$/.test(values[0])) continue;
       if (values) return fill(dict[key], values.map((v) => v.split('\n').map(hear).join('\n')));
     }
-    return text;
+    return word ? word[1] + hear(word[2]) : text;
   };
   return hear;
 }

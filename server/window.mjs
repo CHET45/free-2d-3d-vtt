@@ -7,15 +7,17 @@ let keep = null;
 
 /**
  * The language of everything written from here on. The dictionary is TypeScript: ask for English only once the version of
- * Node is known to read it (tools/run.mjs).
+ * Node is known to read it (tools/run.mjs). `more`: the words of the pages and of the program that writes; the programs
+ * give them (tools/tool-words.mjs), the server itself reads nothing of the client.
  */
-export async function speak(lang) {
+export async function speak(lang, more = {}) {
   if (lang !== 'en') {
     hear = null;
     return;
   }
   const [{ createHeard }, { WINDOW_EN }] = await Promise.all([import('../shared/i18n.ts'), import('./lang/window-en.ts')]);
-  hear = createHeard(() => WINDOW_EN);
+  const all = { ...more, ...WINDOW_EN };
+  hear = createHeard(() => all);
 }
 
 /** A text for the window in its language; the spaces and marks at the edges of a line stay. */

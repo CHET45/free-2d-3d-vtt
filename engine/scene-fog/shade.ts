@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { FOG_COLOR } from '../fog/color.ts';
 import { simpleKey } from '../world/simple-shading.ts';
-import type { FogField } from './field.ts';
+import type { FogField, LayerSpan } from './field.ts';
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
 
@@ -43,7 +43,7 @@ int sightState( const in vec3 p, const in int face ) {
 `;
 
 /** World point of the pixel, the side it faces, its state; a point or a line has no side and takes the best of its voxel. */
-const body = (loose: boolean): string => `
+const body = (loose: boolean, dark: string): string => `
 {
 	vec3 sightP = cameraPosition + ( vec4( vSightView, 0.0 ) * viewMatrix ).xyz;
 	${loose ? 'int sightIs = sightState( sightP, -1 );' : `vec3 sightN = normalize( cross( dFdx( sightP ), dFdy( sightP ) ) );
@@ -52,20 +52,20 @@ const body = (loose: boolean): string => `
 		: sightA.x >= sightA.z ? ( sightN.x >= 0.0 ? 0 : 1 ) : ( sightN.z >= 0.0 ? 4 : 5 );
 	int sightIs = sightState( sightP - sightN * ${OFF.toFixed(3)}, sightFace );
 	if ( sightIs == 0 ) sightIs = sightState( sightP + sightN * ${OFF.toFixed(3)}, sightFace );`}
-	if ( sightIs == 1 ) outgoingLight = sightDark;
+	if ( sightIs == 1 ) outgoingLight = ${dark};
 	else if ( sightIs == 2 ) outgoingLight = mix( vec3( dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) ) ), outgoingLight, ${KEEP_COLOR} ) * ${KEEP_LIGHT};
 }
 `;
 
-/** The shader with the lines of the fog; one without a place for them throws. */
-export function patchText(shader: Pick<Shader, 'vertexShader' | 'fragmentShader'>, loose: boolean): void {
+/** The shader with the lines of the fog; one without a place for them throws. `added`: what it draws is added to the picture, so in the dark it is nothing. */
+export function patchText(shader: Pick<Shader, 'vertexShader' | 'fragmentShader'>, loose: boolean, added = false): void {
   const { vertexShader: vertex, fragmentShader: fragment } = shader;
   const placed = vertex.includes(VERTEX_AT) ? VERTEX_AT : SPRITE_AT.exec(vertex)?.[0];
   if (placed === undefined || !VERTEX_HEAD.test(vertex) || !VERTEX_HEAD.test(fragment) || !fragment.includes(FRAGMENT_AT)) {
     throw new Error('scene-fog: the shader of a scene material has no place for the fog of war; update patchText');
   }
   shader.vertexShader = vertex.replace(VERTEX_HEAD, 'varying vec3 vSightView;\n$&').replace(placed, `${placed}\nvSightView = mvPosition.xyz;`);
-  shader.fragmentShader = fragment.replace(VERTEX_HEAD, `${PARS}$&`).replace(FRAGMENT_AT, `${body(loose)}${FRAGMENT_AT}`);
+  shader.fragmentShader = fragment.replace(VERTEX_HEAD, `${PARS}$&`).replace(FRAGMENT_AT, `${body(loose, added ? 'vec3( 0.0 )' : 'sightDark')}${FRAGMENT_AT}`);
 }
 
 export interface SceneShade {
@@ -73,8 +73,8 @@ export interface SceneShade {
   take(roots: Iterable<THREE.Object3D>): void;
   /** The field to shade by; 'dark': nothing is explored anywhere; null: everything as it is drawn. */
   show(field: FogField | 'dark' | null): void;
-  /** The bytes of the field changed. */
-  changed(): void;
+  /** The bytes of these layers of the field changed: they alone go to the video card. */
+  changed(layers: LayerSpan, renderer: Pick<THREE.WebGLRenderer, 'copyTextureToTexture'>): void;
 }
 
 /** three's own shader of each kind of material the fog reaches; any other (a scene's own program) is left as it is. */
@@ -87,6 +87,7 @@ const loose = (m: THREE.Material): boolean => (m as THREE.PointsMaterial).isPoin
 
 export function createSceneShade(): SceneShade {
   const empty = volume(new Uint8Array(2), 1, 1, 1);
+  empty.needsUpdate = true;
   const uniforms = {
     sightFog: { value: empty },
     /** The corner of the texture in voxels, and the shift of the grid. */
@@ -97,15 +98,19 @@ export function createSceneShade(): SceneShade {
     /** Everything is dark: the shape of the scene is still to come. */
     sightNone: { value: false },
   };
+  /** The bytes of the field again, as a texture that never goes to the card itself: its layers are copied from it. */
+  let source = empty;
+  const span = new THREE.Box3();
   const taken = new WeakSet<THREE.Material>();
 
   function teach(material: THREE.Material): void {
     const shaderId = SHADERS[material.type];
     if (taken.has(material) || shaderId === undefined) return;
     const free = loose(material);
+    const added = material.blending === THREE.AdditiveBlending || material.blending === THREE.CustomBlending;
     // asked of three's own text first: past this point an error would stop the drawing
     const { vertexShader, fragmentShader } = THREE.ShaderLib[shaderId];
-    patchText({ vertexShader, fragmentShader }, free);
+    patchText({ vertexShader, fragmentShader }, free, added);
     taken.add(material);
     const hook = material.onBeforeCompile;
     const key = material.customProgramCacheKey;
@@ -115,14 +120,14 @@ export function createSceneShade(): SceneShade {
     material.onBeforeCompile = (shader, renderer) => {
       hook.call(material, shader, renderer);
       try {
-        patchText(shader, free);
+        patchText(shader, free, added);
       } catch (e) {
         console.warn(e, material.name);
         return;
       }
       Object.assign(shader.uniforms, uniforms);
     };
-    material.customProgramCacheKey = () => `${olderKey()}|fog`;
+    material.customProgramCacheKey = () => `${olderKey()}${added ? '|added' : ''}|fog`;
     material.needsUpdate = true;
   }
 
@@ -140,16 +145,24 @@ export function createSceneShade(): SceneShade {
       const was = uniforms.sightFog.value;
       uniforms.sightNone.value = field === 'dark';
       if (field === null || field === 'dark') {
-        uniforms.sightFog.value = empty;
+        uniforms.sightFog.value = source = empty;
       } else {
-        uniforms.sightFog.value = volume(field.data, ...(field.dims as [number, number, number]));
+        const dims = field.dims as [number, number, number];
+        uniforms.sightFog.value = volume(field.data, ...dims);
+        uniforms.sightFog.value.needsUpdate = true;
+        source = volume(field.data, ...dims);
         uniforms.sightGrid.value.set(field.min[0], field.min[1], field.min[2], field.shift);
         uniforms.sightStep.value.set(1 / field.size, field.coarse);
       }
       if (was !== empty) was.dispose();
     },
-    changed() {
-      if (uniforms.sightFog.value !== empty) uniforms.sightFog.value.needsUpdate = true;
+    changed([from, to], renderer) {
+      if (source === empty) return;
+      const { width, height } = source.image;
+      span.min.set(0, 0, from);
+      span.max.set(width, height, to);
+      // a texture not on the card yet goes there whole first, with these layers in it
+      renderer.copyTextureToTexture(source, uniforms.sightFog.value, span, span.min);
     },
   };
 }
@@ -162,6 +175,5 @@ function volume(data: Uint8Array, w: number, h: number, d: number): THREE.Data3D
   // two bytes to a texel: rows of any width
   t.unpackAlignment = 1;
   t.generateMipmaps = false;
-  t.needsUpdate = true;
   return t;
 }

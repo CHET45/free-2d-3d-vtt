@@ -150,7 +150,7 @@ export function attachZones2d(table: Table<App2d>, o: { select?(id: Id): void } 
     for (const { spec: s, mid } of shapes) {
       if (!s.zone) continue;
       const [x, y] = f.toScreen(mid[0], mid[1]);
-      const on = now >= s.since && s.end === null && x > -40 && y > -40 && x < f.screen.w + 40 && y < f.screen.h + 40;
+      const on = now >= s.since && s.end === null && x > -40 - f.pad && y > -40 - f.pad && x < f.screen.w + 40 + f.pad && y < f.screen.h + 40 + f.pad;
       chips.place(s.key, x, y, on);
     }
   }, 10);

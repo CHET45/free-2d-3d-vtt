@@ -5,8 +5,9 @@ import type { IncomingMessage } from 'node:http';
 import { nameKey } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { Ack, Notice, RosterEntry } from '../shared/protocol.ts';
+import type { Ack, Notice, RosterEntry, TvLink } from '../shared/protocol.ts';
 import { readHandshake } from '../shared/validate.ts';
+import { isTv, TV, viewerKey } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import type { ChronicleBody } from './chronicle.ts';
 import { printOf } from './name-binds.ts';
@@ -58,9 +59,12 @@ export interface Identity {
   players(): TableSocket[];
   /** Names on the line, with how many screens each has open. */
   roster(): RosterEntry[];
+  /** Tells the GM's pages who is on the line, the televisions among them. */
   announceRoster(): void;
   enforceKeys(): void;
   announceKeys(): void;
+  /** The link of the screen for a television and how many are open; null without a link. */
+  tv(): TvLink | null;
   /** The refusal of a name of one's own; null: names are free. */
   lockedOut(s: TableSocket): Promise<Ack<never>> | null;
   forgetViewer(was: Actor, s: TableSocket): void;
@@ -103,18 +107,44 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     }
     return [...byKey.values()];
   }
+  const tvs = () => players().filter((s) => isTv(s.data.actor));
+  function tv(): TvLink | null {
+    const link = keys.tv();
+    return link === null ? null : { key: link.key, ...(link.sound === true ? { sound: true as const } : {}), screens: tvs().length };
+  }
+  /** What the GM's pages and the televisions were told last. */
+  let toldTv = JSON.stringify(tv());
+  let sounding = keys.tv()?.sound === true;
+  function announceTv(): void {
+    const now = tv();
+    if (JSON.stringify(now) !== toldTv) {
+      toldTv = JSON.stringify(now);
+      io.to('gm').emit('tv', now);
+    }
+    if ((now?.sound === true) === sounding) return;
+    sounding = !sounding;
+    for (const s of tvs()) s.emit('tv:sound', sounding);
+  }
   const announceRoster = () => {
     io.to('gm').emit('roster', roster());
+    announceTv();
   };
 
   /**
    * After every change of the roster: a page that joined by a key the roster no longer holds for its name, and, while the
    * table admits by links only, every page that joined without one, is told why and cut off. It comes back by its link.
+   * A television goes with its own link alone.
    */
   function enforceKeys(): void {
     const keyed = keys.keyed();
     for (const s of players()) {
       const { actor, pass } = s.data;
+      if (isTv(actor)) {
+        if (pass !== undefined && keys.holdsTv(pass)) continue;
+        s.emit('bye', 'tv');
+        s.disconnect(true);
+        continue;
+      }
       const fine = pass !== undefined ? actor.role === 'player' && keys.holds(pass, actor.name) : !keyed;
       if (fine) continue;
       s.emit('bye', 'key');
@@ -123,6 +153,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
   }
   const announceKeys = () => {
     io.to('gm').emit('players', keys.list());
+    announceTv();
   };
   keys.onChange((n) => {
     enforceKeys();
@@ -172,8 +203,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
 
   /** A screen left or took another name: what was worked out for the old one goes with it, unless another screen has it. */
   function forgetViewer(was: Actor, s: TableSocket): void {
-    const same = (a: Actor): boolean => a.role === was.role && (a.role !== 'player' || (was.role === 'player' && a.key === was.key));
-    if (![...sockets()].some((x) => (x !== s || x.connected) && same(x.data.actor))) o.gone(was);
+    if (![...sockets()].some((x) => (x !== s || x.connected) && viewerKey(x.data.actor) === viewerKey(was))) o.gone(was);
   }
 
   /**
@@ -183,12 +213,21 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
    */
   function evictScreens(socket: TableSocket): void {
     const a = socket.data.actor;
+    if (isTv(a)) {
+      const others = tvs().filter((s) => s !== socket).sort((x, y) => x.data.heard - y.data.heard || x.data.since - y.data.since);
+      while (others.length >= LIMITS.tvs) {
+        const out = others.shift()!;
+        out.emit('bye', 'screens');
+        out.disconnect(true);
+      }
+      return;
+    }
     if (a.role === 'spectator') {
       // nameless screens push out the oldest nameless one instead of filling the players' places; those who wait for
       // the GM's word are counted apart, so that no crowd of watchers pushes a player out of the door
       const waits = (s: TableSocket): boolean => s.data.want !== undefined;
       const watchers = players()
-        .filter((s) => s !== socket && s.data.actor.role === 'spectator' && waits(s) === waits(socket))
+        .filter((s) => s !== socket && s.data.actor.role === 'spectator' && !isTv(s.data.actor) && waits(s) === waits(socket))
         .sort((x, y) => Number(door.refused(y)) - Number(door.refused(x)) || x.data.since - y.data.since);
       while (watchers.length >= (waits(socket) ? LIMITS.knocks : LIMITS.spectators)) {
         const out = watchers.shift()!;
@@ -233,6 +272,11 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
       if (!o.isGmCookie(headers.cookie)) return next(new Error('forbidden'));
       if (typeof headers.origin === 'string' && !gmOriginOk(headers.origin, headers.host, o.publicOrigin)) return next(new Error('forbidden'));
       actor = { role: 'gm' };
+    } else if (auth.tv === true) {
+      // its link alone opens it, whether the table admits by names or by links: no key, or an old one, is no watcher either
+      pass = auth.key === null ? undefined : passOf(auth.key);
+      if (pass === undefined || !keys.holdsTv(pass)) return next(new Error('key'));
+      actor = { ...TV };
     } else if (keys.keyed()) {
       // the roster names the player; a typed name means nothing, and nobody watches without a link
       pass = auth.key === null ? undefined : passOf(auth.key);
@@ -266,5 +310,5 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     next();
   }
 
-  return { door, players, roster, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens, admit };
+  return { door, players, roster, tv, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens, admit };
 }

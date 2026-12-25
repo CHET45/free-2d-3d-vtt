@@ -6,6 +6,11 @@ import { afterEach, beforeEach, test } from 'node:test';
 const { createFloors } = await import('../../engine/floors/core.ts');
 const { createMapEditor } = await import('./map-editor.ts');
 const realFetch = globalThis.fetch;
+// a draft waits a moment before it is written: what a test left waiting is written at its end, not in the middle of the next
+const leaving = [];
+globalThis.addEventListener = (kind, fn) => {
+  if (kind === 'pagehide') leaving.push(fn);
+};
 const tick = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
 };
@@ -57,6 +62,7 @@ function page({ scene = SCENE, versions = [], tokens = [], fogged = false, answe
 
 beforeEach(() => dom.reset());
 afterEach(() => {
+  for (const write of leaving.splice(0)) write();
   globalThis.fetch = realFetch;
 });
 

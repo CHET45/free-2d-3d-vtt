@@ -10,13 +10,18 @@
 // Without `--dir` it is the campaign of this copy of the table, wherever that lies, or the starter abilities while there is
 // none yet. `--starter`: those in any case.
 //
+// It speaks the language of the campaign; `--json` stays as the server writes it.
+//
 // Exit codes: 0 fine, 1 errors were found (check, timeline) or the reference is stale (docs --check), 2 the
 // arguments are wrong.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { complain, say, words } from '../server/window.mjs';
+import { ABILITIES_USAGE } from './lang/usage.mjs';
 import { campaignDir, KIT_DIR, ROOT, settleData } from './paths.mjs';
+import { speakFor } from './tool-words.mjs';
 
 // Before the first .ts import: without type stripping that import throws and this message would never show.
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -37,16 +42,6 @@ const { compileFx, maxTargets, minTargets } = await load('shared/fx/compile.ts')
 const { describeTarget, keyMoments } = await load('shared/fx/describe.ts');
 const { FX_LIMITS } = await load('shared/fx/limits.ts');
 const { renderReference } = await load('shared/fx/reference.ts');
-
-const USAGE = [
-  'Как запускать:',
-  '  node tools/abilities.mjs check [id…] [--json] [--dir campaign]        проверить способности (без id: все, и правила репозитория;',
-  '                                                                        --starter: те, что идут со столом)',
-  '  node tools/abilities.mjs timeline <id> [--targets n] [--dir campaign] тайминг анимации без браузера',
-  '  node tools/abilities.mjs docs [--check]                               записать docs/fx-reference.md (--check: только сравнить)',
-  '  node tools/abilities.mjs remarks [id…] [--dir campaign]               открытые замечания ведущего',
-  'Переписать файл в каноническом виде: node tools/campaign.mjs fmt campaign/abilities/<id>.json',
-].join('\n');
 
 const FLAGS = { check: ['json', 'dir', 'starter'], timeline: ['targets', 'dir'], docs: ['check'], remarks: ['dir'] };
 const WITH_VALUE = new Set(['dir', 'targets']);
@@ -201,8 +196,8 @@ export function timelineText(a, targets) {
   const idWidth = Math.max(8, ...t.blocks.map((b) => (b.id ?? '-').length));
   const row = (cells) => `${cells[0].padStart(4)}  ${cells[1].padEnd(10)} ${cells[2].padEnd(idWidth)} ${cells[3].padStart(4)} ${cells[4].padStart(7)} ${cells[5].padStart(6)} ${cells[6].padStart(6)}`;
 
-  const out = [`${a.id}  ${describeTarget(a.target, a.range)} · целей: ${n} · ${sec(t.duration)} с`];
-  out.push(row(['#', 'блок', 'id', 'экз', 'start', 'hit', 'end']));
+  const out = [words(`${a.id}  ${describeTarget(a.target, a.range)} · целей: ${n} · ${sec(t.duration)} с`)];
+  out.push(row(['#', words('блок'), 'id', words('экз'), 'start', 'hit', 'end']));
   for (const b of t.blocks) {
     const at = a.fx.blocks[b.index]?.at;
     const notes = [typeof at === 'string' ? `at ${at}` : '', b.off ? 'off' : ''].filter((s) => s !== '');
@@ -210,12 +205,8 @@ export function timelineText(a, targets) {
     out.push(`${row(cells)}${notes.length > 0 ? `   ${notes.join('  ')}` : ''}`);
   }
   const p = worst.peak;
-  out.push(
-    `  пик в худшем случае: отрисовок ${p.draws} из ${FX_LIMITS.peakDraws}, частиц ${p.particles} из ${FX_LIMITS.peakParticles}, ` +
-      `светильников ${p.lights} из ${FX_LIMITS.peakLights}, звуков ${p.voices} из ${FX_LIMITS.peakVoices}, ` +
-      `экземпляров ${worst.instances.length} из ${FX_LIMITS.instances}`,
-  );
-  out.push(`  кадры: ${keyMoments(t, 6).map(sec).join(' ')}`);
+  out.push(words(`  пик в худшем случае: отрисовок ${p.draws} из ${FX_LIMITS.peakDraws}, частиц ${p.particles} из ${FX_LIMITS.peakParticles}, светильников ${p.lights} из ${FX_LIMITS.peakLights}, звуков ${p.voices} из ${FX_LIMITS.peakVoices}, экземпляров ${worst.instances.length} из ${FX_LIMITS.instances}`));
+  out.push(words(`  кадры: ${keyMoments(t, 6).map(sec).join(' ')}`));
   if (t.duration > 0) for (const b of t.blocks) out.push(`${String(b.index).padStart(4)} ${bar(b, t.duration)}`);
   return `${out.join('\n')}\n`;
 }
@@ -269,14 +260,14 @@ export function remarksText(dir, args) {
     total += open.length;
     out.push(`${basename(file)}: ${open.length}`);
     for (const r of open) {
-      const moment = typeof r.t === 'number' ? ` · ${sec(r.t)} с` : '';
-      const block = typeof r.block === 'string' || typeof r.block === 'number' ? ` · блок ${r.block}` : '';
+      const moment = typeof r.t === 'number' ? ` · ${sec(r.t)} ${words('с')}` : '';
+      const block = typeof r.block === 'string' || typeof r.block === 'number' ? ` · ${words('блок')} ${r.block}` : '';
       out.push(`  at ${r.at}${moment}${block}`);
       out.push(`    ${typeof r.text === 'string' ? r.text.replace(/\s*\n\s*/g, ' ') : ''}`);
     }
   }
   const lost = unreadable.length > 0 ? ` Не прочитано файлов: ${unreadable.length} (${unreadable.join(', ')}).` : '';
-  out.push(total === 0 ? `Открытых замечаний нет.${lost}` : `Открытых замечаний: ${total}. Файлов с замечаниями: ${withRemarks}.${lost}`);
+  out.push(words(total === 0 ? `Открытых замечаний нет.${lost}` : `Открытых замечаний: ${total}. Файлов с замечаниями: ${withRemarks}.${lost}`));
   return `${out.join('\n')}\n`;
 }
 
@@ -318,7 +309,7 @@ async function main(argv) {
   if (command === 'check') {
     const report = await checkAbilities(dir, positional, { defaultDir: opts.dir === undefined });
     if (opts.json) console.log(JSON.stringify({ ...report, files: report.files.map((f) => ({ ...f, file: shown(f.file) })) }, null, 2));
-    else console.log(formatReport(report, process.cwd()));
+    else say(formatReport(report, process.cwd()));
     return report.errors > 0 ? 1 : 0;
   }
 
@@ -333,7 +324,7 @@ async function main(argv) {
     const r = readAbility(file);
     if (!r.ok) {
       const errors = r.issues.filter((i) => i.level === 'error').length;
-      console.log(formatReport({ files: [{ file, issues: r.issues }], checked: 1, errors, warnings: r.issues.length - errors }, process.cwd()));
+      say(formatReport({ files: [{ file, issues: r.issues }], checked: 1, errors, warnings: r.issues.length - errors }, process.cwd()));
       return 1;
     }
     process.stdout.write(timelineText(r.value, targets));
@@ -345,16 +336,16 @@ async function main(argv) {
     const state = referenceState(ROOT);
     const name = shown(state.file);
     if (opts.check) {
-      console.log(state.stale ? `${name} устарел: запустите node tools/abilities.mjs docs` : `${name} совпадает с реестром.`);
+      say(state.stale ? `${name} устарел: запустите node tools/abilities.mjs docs` : `${name} совпадает с реестром.`);
       return state.stale ? 1 : 0;
     }
     if (!state.stale) {
-      console.log(`${name} уже совпадает с реестром.`);
+      say(`${name} уже совпадает с реестром.`);
       return 0;
     }
     mkdirSync(join(ROOT, 'docs'), { recursive: true });
     writeFileSync(state.file, state.text);
-    console.log(`Записан ${name}.`);
+    say(`Записан ${name}.`);
     return 0;
   }
 
@@ -364,11 +355,12 @@ async function main(argv) {
 
 const entry = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : '';
 if (entry === import.meta.url) {
+  const lang = await speakFor(process.argv.slice(2));
   try {
     process.exitCode = await main(process.argv.slice(2));
   } catch (e) {
     if (!(e instanceof Wrong)) throw e;
-    console.error(`${e.message}\n\n${USAGE}`);
+    complain(`${words(e.message)}\n\n${ABILITIES_USAGE[lang]}`);
     process.exitCode = 2;
   }
 }

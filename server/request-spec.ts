@@ -34,6 +34,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'session:control': { roles: GM, rate: 'edit', durable: true },
   'rename': { roles: ['player', 'spectator'], rate: 'rename', durable: true },
   'players:set': { roles: GM, rate: 'edit', durable: true },
+  'tv:set': { roles: GM, rate: 'edit', durable: true },
   'player:admit': { roles: GM, rate: 'edit', durable: false },
   'char:create': { roles: TABLE, rate: 'edit', durable: true },
   'char:patch': { roles: TABLE, rate: 'edit', durable: true },
@@ -108,7 +109,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
  * drag ends; the rest change nothing of the table, or change it from disk.
  */
 export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
-  'session:control', 'players:set', 'player:admit',
+  'session:control', 'players:set', 'tv:set', 'player:admit',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide',
   'sound:play', 'sound:set', 'sound:stop',

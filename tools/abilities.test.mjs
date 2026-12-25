@@ -14,7 +14,7 @@ const STARTER = join(FIXTURES, 'abilities');
 
 /** Runs the tool as the developer does, from the repository root. */
 function run(...args) {
-  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 

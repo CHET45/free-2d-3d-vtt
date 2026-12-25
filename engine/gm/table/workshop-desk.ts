@@ -87,7 +87,13 @@ export function mountWorkshopDesk(host: HTMLElement, table: Table, tab: Pick<GmT
     done = at === 'thing' ? t`Вещь «${one.name}» теперь в каталоге Созидания.` : t`Вещь «${one.name}» отклонена, файл остался в резервных копиях.`;
   });
 
-  const lines = (title: string, items: string[]): Tpl | typeof nothing => (items.length ? html`<div><b>${title}</b><ul class="gm-desk-list">${items.map((l) => html`<li>${heard(l)}</li>`)}</ul></div>` : nothing);
+  /** «Хиты и счётчики: изменено»: the member of the sheet, then what became of it. */
+  const change = (l: string): string => {
+    const at = l.indexOf(': ');
+    const whole = heard(l);
+    return whole !== l || at < 0 ? whole : `${heard(l.slice(0, at))}: ${heard(l.slice(at + 2))}`;
+  };
+  const lines = (title: string, items: string[]): Tpl | typeof nothing => (items.length ? html`<div><b>${title}</b><ul class="gm-desk-list">${items.map((l) => html`<li>${change(l)}</li>`)}</ul></div>` : nothing);
 
   function lookCard(l: WorkshopLook): Tpl {
     return html`<div class="gm-item" role="group" aria-label=${t('Что поменяет архив')}>
@@ -112,7 +118,7 @@ export function mountWorkshopDesk(host: HTMLElement, table: Table, tab: Pick<GmT
   function thingCard(one: ThingDraft): Tpl {
     return html`<li class="gm-item">
       <div class="gm-item-t"><b>${one.name}</b><span>${one.from ? t`прислал: ${one.from}` : ''}</span></div>
-      <p class="gm-note">${one.facts}${one.replaces ? t`. Заменит в каталоге «${one.replaces}»` : ''}</p>
+      <p class="gm-note">${one.facts.split('\n').map(heard).join(', ')}${one.replaces ? t`. Заменит в каталоге «${one.replaces}»` : ''}</p>
       ${one.note ? html`<p class="gm-note">${one.note}</p>` : nothing}
       <div class="gm-scenes-line">
         <label class="gm-field"><span>${t('Сл быстрого создания')}</span><input class="inp" type="number" min="1" max="40" .value=${one.dc === null ? '' : String(one.dc)} ?disabled=${busy !== ''}

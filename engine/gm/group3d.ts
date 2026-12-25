@@ -1,5 +1,5 @@
 // Several figurines of a 3D page in the GM's hand at once, the same way as on the flat view: Shift+click adds one or takes
-// it out, a frame drawn with Shift takes all that are seen inside it. Dragging one of them, or carrying it by two clicks,
+// it out, a frame drawn with Shift takes all that are seen inside it (on a tablet «Несколько фигурок» holds the Shift, touch.ts). Dragging one of them, or carrying it by two clicks,
 // takes the others along by the same way, each onto the floor under it. While the hand moves only the figurine in it is
 // streamed; the others follow on this screen and are sent where they land.
 
@@ -150,7 +150,7 @@ export function mountGroup3d(table: Table3D, tokens: TokenLayer, size: { w: numb
   const offs: Array<() => void> = [
     ctx.input.layer({
       down(p) {
-        if (!p.shift || p.alt || !p.mouse || p.button !== 0) return null;
+        if (!p.shift || (p.alt && !p.kept) || p.button !== 0) return null;
         const a: [number, number] = [p.x, p.y];
         const id = visible(p.x, p.y);
         return {

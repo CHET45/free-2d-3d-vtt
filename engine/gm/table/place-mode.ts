@@ -9,6 +9,7 @@ import type { InputMode } from '../../input-core.ts';
 import { clusterOffsets } from '../../table/state/geometry.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
 import { PLACE_TOKEN_MODE, type PlaceRequest } from './place.ts';
+import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 // the client-neutral part moved to place.ts; these stay importable from here for the 3D layers and the tests
@@ -123,7 +124,7 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
   const { ctx } = table;
   const { figures } = req;
   const count = figures?.length ?? Math.min(LIMITS.tokensPerAdd, Math.max(1, Math.round(req.count) || 1));
-  const instruction = t`Щёлкните по сцене, куда поставить: ${req.title}. Shift — поставить ещё. Esc — отмена`;
+  const instruction = touchPage() ? t`Коснитесь места, куда поставить: ${req.title}` : t`Щёлкните по сцене, куда поставить: ${req.title}. Shift — поставить ещё. Esc — отмена`;
   const { markers, dispose } = makeMarkers(table, req, count);
   const group = new THREE.Group();
   group.name = 'place-preview';

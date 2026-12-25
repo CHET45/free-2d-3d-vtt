@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { TEMPLATE } from './config.mjs';
 import { SCENES } from './paths.mjs';
 import { isMain } from './main.mjs';
+import { complain, say, words } from '../server/window.mjs';
+import { speakFor } from './tool-words.mjs';
 
 /**
  * Copies the template into `<into>/<name>` with the title in its scene.ts; returns the new folder.
@@ -25,7 +27,7 @@ export function createScene(name, title, { into = SCENES } = {}) {
   if (title) {
     const file = join(dir, 'scene.ts');
     // a function replacement: a `$` in the title is text, not a pattern of String.replace
-    writeFileSync(file, readFileSync(file, 'utf8').replace("title: 'Новая сцена'", () => `title: ${singleQuoted(title)}`));
+    writeFileSync(file, readFileSync(file, 'utf8').replace("title: 'Новая сцена'", () => `title: ${singleQuoted(title)}`)); // lang: as is, a line of the template
   }
   // the GM's console section «Сцены» lists the scenes with a meta.json until the GM picks them himself (server/server.mjs)
   writeFileSync(join(dir, 'meta.json'), JSON.stringify({ title: title || name }, null, 2) + '\n');
@@ -40,22 +42,23 @@ function singleQuoted(text) {
 
 if (isMain(import.meta.url)) {
   let [name, title] = process.argv.slice(2);
+  await speakFor([]);
   if (!name) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    name = (await rl.question('Имя папки новой сцены (латиница, цифры, дефис), например goblin-cave: ')).trim();
-    title = (await rl.question('Заголовок для игроков, например «Пещера гоблинов»: ')).trim();
+    name = (await rl.question(words('Имя папки новой сцены (латиница, цифры, дефис), например goblin-cave: '))).trim();
+    title = (await rl.question(words('Заголовок для игроков, например «Пещера гоблинов»: '))).trim();
     rl.close();
   }
   try {
     createScene(name, title);
   } catch (err) {
-    console.error(err.message);
+    complain(err.message);
     process.exit(1);
   }
-  console.log(`Готово: scenes/${name}`);
-  console.log(`  Наполнять: scenes/${name}/scene.ts (что видят все) и scenes/${name}/gm.ts (секреты ведущего).`);
+  say(`Готово: scenes/${name}`);
+  say(`  Наполнять: scenes/${name}/scene.ts (что видят все) и scenes/${name}/gm.ts (секреты ведущего).`);
   // the launchers beside this folder: .cmd on Windows, .sh on macOS and Linux
   const run = (what) => (process.platform === 'win32' ? `${what}.cmd` : `./${what}.sh`);
-  console.log(`  Смотреть, пока строите: ${run('dev')} ${name}`);
-  console.log(`  Играть: ${run('start')} ${name}`);
+  say(`  Смотреть, пока строите: ${run('dev')} ${name}`);
+  say(`  Играть: ${run('start')} ${name}`);
 }

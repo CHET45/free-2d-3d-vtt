@@ -21,8 +21,8 @@ function fakeTable(objects, t) {
   const sounds = [];
   const clock = { now: () => t.now };
   const table = {
-    ctx: { scene, built: { origin: new THREE.Vector3(0, 0, 0) }, shownAt: () => true, markDirty() {} },
-    store: { objects: () => objects },
+    ctx: { scene, built: { origin: new THREE.Vector3(0, 0, 0) }, shownAt: () => true, markShadows() {} },
+    store: { objects: () => objects, object: (id) => objects.find((v) => v.id === id) },
     clock,
   };
   return { table, scene, sounds };

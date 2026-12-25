@@ -2,9 +2,11 @@
 // a dot where it is now, and the distance in a label. Shown only on the screen that moves the figurine.
 
 import * as THREE from 'three';
+import { wayMetres, wayOf } from '../../../shared/diagonal.ts';
 import type { Vec3 } from '../../../shared/model.ts';
 import { onFloor } from '../../../shared/surface.ts';
 import { formatDistance } from '../../../shared/units.ts';
+import { measureNow } from '../../settings/measure.ts';
 import { layOn } from './math.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -117,7 +119,7 @@ export function createMoveMeasure(labelLayer: HTMLElement): MoveMeasure {
         const luminance = 0.2126 * linear.r + 0.7152 * linear.g + 0.0722 * linear.b;
         label.style.setProperty('--tk-ink', luminance > LIGHT ? DARK_INK : '#fff');
       }
-      lines = [formatDistance(flat)];
+      lines = [formatDistance(wayMetres(wayOf(b.x - a.x, b.z - a.z), measureNow()))];
       if (Math.abs(rise) >= RISE_SHOWN) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} на ${formatDistance(Math.abs(rise))}`);
       render();
     },

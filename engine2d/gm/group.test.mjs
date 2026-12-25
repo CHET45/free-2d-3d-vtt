@@ -49,6 +49,9 @@ function setup(tokens, chars = [gmChar('gob', 'Гоблин')]) {
   ctx.input.bindKey = (code, fn, order = 0) => (keys.push({ code, fn, order }), () => {});
   b.table.slots.figurineRows = gmFigurineRows(b.table);
   b.layer = attachTokens2d(b.table);
+  const onDraws = [];
+  const { onDraw } = b.layer;
+  b.layer.onDraw = (fn) => (onDraws.push(fn), onDraw(fn));
   b.group = mountGroup2d(b.table, b.layer);
   b.connect(snapshot({ you: { role: 'gm', name: 'Ведущий' }, chars, tokens }));
   const ptr = (x, z, o = {}) => ({ id: 1, x: x * 10, y: z * 10, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0, ...o });
@@ -60,6 +63,12 @@ function setup(tokens, chars = [gmChar('gob', 'Гоблин')]) {
     g.end(ptr(...to, o), how);
     return true;
   };
+  /** The hand on a figurine: moved and let go by the test. */
+  b.grip = (from, o = {}) => {
+    const g = order().map((h) => h.down?.(ptr(...from, o))).find(Boolean);
+    return { move: (to) => g.move(ptr(...to, o)), end: (to, how) => g.end(ptr(...to, o), how) };
+  };
+  b.drawn = () => onDraws;
   b.tap = (at, o) => b.drag(at, at, o, 'tap') || order().some((h) => h.click?.(ptr(...at, o)));
   b.key = (code) => [...keys].sort((p, q) => q.order - p.order).find((k) => k.code === code && k.fn({ code, repeat: false, shift: false }));
   b.finals = () => b.socket.requests('token:move').filter((r) => r.final);
@@ -137,6 +146,41 @@ test('a drag given up leaves the others where they were', async () => {
   await settle();
   assert.deepEqual(b.finals().map((r) => r.id), ['g0'], 'only the one in hand goes back');
   assert.deepEqual(b.group.ids().sort(), ['g0', 'g1', 'g2']);
+});
+
+test('the disc goes with the hand and the others beside it; what would land and what is told goes from cell to cell', () => {
+  const b = setup(goblins(2));
+  b.drag([0, 0], [4, 2], SHIFT);
+  const near = (at, x, z) => assert.ok(Math.hypot(at[0] - x, at[1] - z) < 1e-9, `${at} is not ${x}, ${z}`);
+  let told = 0;
+  const { moveToken } = b.table.store;
+  b.table.store.moveToken = (...a) => (told++, moveToken(...a));
+  const g = b.grip([0.75, 0.75]);
+  g.move([3.1, 0.9]);
+  near(b.layer.at('g0'), 3.1, 0.9);
+  near(b.layer.landing('g0'), 3.75, 0.75);
+  // the light of a player's own figurine and the fog ask this one: it stays where the figurine was taken
+  near(b.layer.rest('g0'), 0.75, 0.75);
+  for (const fn of b.drawn()) fn();
+  near([b.layer.visual('g1').x, b.layer.visual('g1').z], 4.6, 0.9);
+  g.move([3.3, 0.8]);
+  g.move([4.2, 0.7]);
+  near(b.layer.at('g0'), 4.2, 0.7);
+  assert.equal(told, 1, 'within a cell nothing is told');
+  g.end([4.2, 0.7], 'drop');
+  // it stands on its cell at once, and its disc glides there from the hand
+  near(b.layer.rest('g0'), 3.75, 0.75);
+  near(b.layer.at('g0'), 4.2, 0.7);
+  assert.deepEqual(b.finals().map((r) => r.p[0]), [3.75, 5.25]);
+});
+
+test('a drag given up under the fog: the figurine stands where it was taken at once, only its disc glides back', () => {
+  const b = setup(goblins(1));
+  const g = b.grip([0.75, 0.75]);
+  g.move([20, 20]);
+  g.end([20, 20], 'cancel');
+  assert.deepEqual(b.layer.rest('g0'), [0.75, 0.75]);
+  assert.deepEqual(b.layer.at('g0').map((v) => Math.round(v)), [20, 20]);
 });
 
 test('the menu of one of them hides, hurts and takes off them all, asked once', async (t) => {
@@ -222,4 +266,15 @@ test('«Состояние всем…» puts it on each once and takes it off a
   await sent();
   assert.deepEqual(['a', 'b'].map((id) => b.table.store.token(id).conditions), [[], []]);
   assert.deepEqual(b.table.store.char('boss').conditions, []);
+});
+
+test('a finger chooses too, while «Несколько фигурок» holds the Shift: a touch, a frame, and an Alt that is only kept', () => {
+  const b = setup(goblins(4));
+  const at = (i) => [0.75 + 1.5 * i, 0.75];
+  const KEPT = { mouse: false, shift: true, kept: true };
+  b.tap(at(0), KEPT);
+  b.tap(at(1), KEPT);
+  assert.deepEqual(b.group.ids(), ['g0', 'g1']);
+  b.drag([0, 3], [6, 0], { ...KEPT, alt: true });
+  assert.equal(b.group.ids().length, 4);
 });

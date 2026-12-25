@@ -17,17 +17,17 @@ import path from 'node:path';
 import type { Result } from '../shared/issue.ts';
 import { isDark, ownRange, within } from '../shared/dark.ts';
 import { LIMITS } from '../shared/limits.ts';
-import { freeSpot } from '../shared/map-cells.ts';
+import { cellsOf, freeSpot } from '../shared/map-cells.ts';
 import { FLOOR_GAP, FLOOR_SLACK, floorAt, playersPlaces, smallOf, STAIRS_REACH } from '../shared/map2d.ts';
 import type { FloorsView, FloorView, MapLamp, MapWall, StairEnd } from '../shared/map2d.ts';
 import { nameKey } from '../shared/ids.ts';
 import type { Character, Id, SceneObject, SceneTime, Token, Vec2, Vec3 } from '../shared/model.ts';
 import { basesOf, objectPoseAt, readerOf } from '../shared/objects/carry.ts';
 import type { DoorView, FileProblem, KnownWalls, Notice, WallsView } from '../shared/protocol.ts';
-import { owns, tokenHidden } from '../shared/view.ts';
+import { looksThrough, tokenHidden, viewerKey } from '../shared/view.ts';
 import type { Actor, KnownFigure, TokenWorld } from '../shared/view.ts';
-import { beside, bitOf, blocking, clearWay, common, facing, freeStep, gapTo, holding, joined, knownPieces, litArea, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesPast, softRuns } from '../shared/walls.ts';
-import type { Area, Piece, SeenGrid, Seg } from '../shared/walls.ts';
+import { beside, bitOf, blocking, bodyOf, clearWay, common, facing, freeStep, gapTo, holding, joined, knownPieces, litArea, mapEdge, markSeen, refitSeen, seenArea, seenBytes, seenGrid, seesPast, softRuns } from '../shared/walls.ts';
+import type { Area, Body, Piece, SeenGrid, Seg } from '../shared/walls.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
@@ -534,22 +534,22 @@ export async function openWalls(o: {
   }
 
   const viewerOf = (a: Actor): Viewer => {
-    const key = a.role === 'player' ? `p:${a.key}` : a.role;
+    const key = viewerKey(a);
     let v = viewers.get(key);
     if (v === undefined) {
       const mine = [...eyes.values()].filter((e) => {
         const c = o.world.char(e.char);
         // the GM looks with every player at once
-        return c !== undefined && (a.role === 'gm' || owns(a, c));
+        return c !== undefined && (a.role === 'gm' || looksThrough(a, c));
       });
       viewers.set(key, (v = { eyes: mine, view: null, fog: 0, bits: [], knows: new Set(storeys.filter((s) => beenOn(a, s))) }));
     }
     return v;
   };
-  /** Whose memory a viewer has: a player that of his characters, the GM that of all the players'. */
+  /** Whose memory a viewer has: a player that of his characters, the GM and the screen for a television that of all the players'. */
   const remembers = (a: Actor, id: Id): boolean => {
     const c = o.world.char(id);
-    return c !== undefined && (a.role === 'gm' ? c.owner !== null && c.owner !== '' : owns(a, c));
+    return c !== undefined && (a.role === 'gm' ? c.owner !== null && c.owner !== '' : looksThrough(a, c));
   };
   const beenOn = (a: Actor, s: Storey): boolean =>
     s.id === null || a.role === 'gm' || shown.has(s.id) || [...seen.get(s.id)?.keys() ?? []].some((id) => remembers(a, id));
@@ -575,27 +575,38 @@ export async function openWalls(o: {
   const owned = (): string => [...new Set([...seen.values()].flatMap((on) => [...on.keys()]))].map((id) => `${id}:${o.world.char(id)?.owner ?? ''}`).join('|');
   /** The fog drawn by hand lies on the map itself alone. */
   const underFog = (on: Storey, d: MapWall): boolean => on.id === null && o.fog.closed((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2);
-  const near = (on: Storey, key: string, x: number, z: number): Seg[] => {
+  /** By the cells a side covers, on the grid of this map. */
+  const bodies = new Map<number, Body>();
+  /** The body of who or what stands there (`t:<id>`, `o:<id>`): a figurine as large as it lies on the grid, a thing small. */
+  const bodyAt = (key: string | undefined): Body => {
+    const char = key?.startsWith('t:') ? o.world.token(key.slice(2))?.char : undefined;
+    const cells = cellsOf(char === undefined ? 1 : o.world.char(char)?.look.scale);
+    let body = bodies.get(cells);
+    if (body === undefined) bodies.set(cells, (body = bodyOf(cells, rules.step ?? 1.5)));
+    return body;
+  };
+  const near = (on: Storey, key: string, x: number, z: number, r: number): Seg[] => {
     let list = on.near.get(key);
     if (list === undefined) {
       if (on.near.size >= 2_000) on.near.clear();
-      on.near.set(key, (list = beside(on.segs, x, z)));
+      on.near.set(key, (list = beside([...on.segs, ...mapEdge(size.w, size.h)], x, z, r)));
     }
     return list;
   };
 
   /** A figurine or a thing (`t:<id>`, `o:<id>`) that burns itself, or holds what burns. */
   const alight = (key: string | undefined): boolean => key !== undefined && (key.startsWith('t:') ? bearers.has(key.slice(2)) : burns.has(key.slice(2)));
-  /** Whether an eye sees a figurine or a thing at `p` of the floor; `burning`: it is lit wherever it is. */
-  const sees = (e: Eye, on: Storey, p: Vec3, burning: boolean): boolean => {
+  /** Whether an eye sees who or what stands at `p` of the floor, `key` as in `unseen`. */
+  const sees = (e: Eye, on: Storey, p: Vec3, who: string | undefined): boolean => {
     if (e.on !== on) return false;
-    const spot = `${p[0]},${p[2]}`;
+    const [burning, body] = [alight(who), bodyAt(who)];
+    const spot = `${p[0]},${p[2]},${body.r}`;
     const key = burning ? `!${spot}` : spot;
     let seen = e.asked.get(key);
     if (seen === undefined) {
       // a drag asks of every frame's point
       if (e.asked.size >= 2_000) e.asked.clear();
-      seen = seesPast(e.front, near(on, spot, p[0], p[2]), e.at, p[0], p[2], burning ? Infinity : e.range, e.range === Infinity ? undefined : litAt(on));
+      seen = seesPast(e.front, near(on, spot, p[0], p[2], body.r), e.at, p[0], p[2], burning ? Infinity : e.range, e.range === Infinity ? undefined : litAt(on), body);
       e.asked.set(key, seen);
     }
     return seen;
@@ -634,6 +645,7 @@ export async function openWalls(o: {
       views = new Map((m?.floors ?? []).flatMap((f) => (f.view ? [[f.id, f.view] as const] : [])));
       const retold = JSON.stringify([...views]) !== JSON.stringify([...told]);
       rules = rest;
+      bodies.clear();
       dark = darkNow();
       const looks = next.some((s) => s.walls.some((w) => !w.low)) || dark !== null;
       const resized = m !== null && (looks || next.length > 1 || rest.sight !== undefined) && (m.w !== size.w || m.h !== size.h);
@@ -778,7 +790,7 @@ export async function openWalls(o: {
       const on = at(p[1]);
       if (!v.knows.has(on)) return true;
       if (!sighted) return false;
-      return !v.eyes.some((e) => sees(e, on, p, alight(key)));
+      return !v.eyes.some((e) => sees(e, on, p, key));
     },
     meet(only) {
       if (!(sighted || tall()) || held !== null) return;
@@ -793,7 +805,7 @@ export async function openWalls(o: {
         let text = '';
         for (const e of eyes.values()) {
           // where nothing stops the sight a floor is seen whole by whoever knows it
-          if (e.char === t.char || (sighted && !sees(e, on, t.p, alight(key)))) continue;
+          if (e.char === t.char || (sighted && !sees(e, on, t.p, key))) continue;
           const owner = o.world.char(e.char)?.owner;
           if (!owner) continue;
           const player: Actor = { role: 'player', name: owner, key: nameKey(owner) };
@@ -815,7 +827,7 @@ export async function openWalls(o: {
       if (news) save();
     },
     lastSeen(a, token) {
-      if (a.role !== 'player' || !(sighted || tall())) return null;
+      if (a.role === 'gm' || !(sighted || tall())) return null;
       let best: Met | undefined;
       for (const [id, list] of met) {
         const m = list.get(token);

@@ -18,7 +18,7 @@ export interface Discs {
 }
 
 /** The disc with its shadow fits into this many radii from the middle. */
-export const DISC_BOX = 1.16;
+export const DISC_BOX = 1.3;
 /** All the discs together, pixels of four bytes: 48 MB. */
 const MAX_PIXELS = 12_000_000;
 /** A disc wider than this is painted straight on the layer: few of them fit on a screen. */

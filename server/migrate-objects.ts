@@ -143,28 +143,28 @@ export async function migrateObjects(dir: string, o: { dry?: boolean; clock?: ()
 
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
-/** The report in Markdown: one row per scene whose file moved, then the files left alone. */
-export function objectsReportText(r: ObjectsResult): string {
+/** The report in Markdown: one row per scene whose file moved, then the files left alone. `say`: a phrase in the language of the reader. */
+export function objectsReportText(r: ObjectsResult, say: (text: string) => string = (s) => s): string {
   const done = r.rows.filter((x) => x.from < SCHEMA.objects);
   const lines = [
-    `# Перенос объектов сцен в версию ${SCHEMA.objects}`,
+    say(`# Перенос объектов сцен в версию ${SCHEMA.objects}`),
     '',
-    'Поведения объектов (хиты, двери, рычаги, маршруты, раунды, происхождение, аура, метки JJK) теперь лежат в `traits`.',
+    say('Поведения объектов (хиты, двери, рычаги, маршруты, раунды, происхождение, аура, метки JJK) теперь лежат в `traits`.'),
     '',
-    '| Сцена | Объектов | Шагов журнала | Поведения | Игроки видят то же | Переписан |',
+    say('| Сцена | Объектов | Шагов журнала | Поведения | Игроки видят то же | Переписан |'),
     '|---|---|---|---|---|---|',
     ...done.map((x) => {
       const traits = Object.entries(x.traits).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, n]) => `${id} ${n}`).join(', ') || '—';
-      return `| ${cell(x.scene)} | ${x.objects} | ${x.steps} | ${cell(traits)} | ${x.differ.length === 0 ? 'да' : `**нет**: ${cell(x.differ.join(', '))}`} | ${x.written ? 'да' : 'нет'} |`;
+      return `| ${cell(x.scene)} | ${x.objects} | ${x.steps} | ${cell(traits)} | ${say(x.differ.length === 0 ? 'да' : `**нет**: ${cell(x.differ.join(', '))}`)} | ${say(x.written ? 'да' : 'нет')} |`;
     }),
   ];
-  if (done.length === 0) lines.push('', 'Нет файлов старой версии.');
+  if (done.length === 0) lines.push('', say('Нет файлов старой версии.'));
   const already = r.rows.filter((x) => x.from >= SCHEMA.objects);
-  if (already.length > 0) lines.push('', `Уже версии ${SCHEMA.objects}: ${already.map((x) => x.scene).join(', ')}.`);
+  if (already.length > 0) lines.push('', say(`Уже версии ${SCHEMA.objects}: ${already.map((x) => x.scene).join(', ')}.`));
   if (r.failed.length > 0) {
-    lines.push('', '## Не перенесены', '');
-    for (const f of r.failed) lines.push(`- ${path.basename(f.file)}: ${f.issues.map((i) => `${i.path} ${i.msg}`.trim()).join('; ')}`);
+    lines.push('', say('## Не перенесены'), '');
+    for (const f of r.failed) lines.push(`- ${path.basename(f.file)}: ${f.issues.map((i) => `${i.path} ${say(i.msg)}`.trim()).join('; ')}`);
   }
-  lines.push('', `Переписано файлов: ${done.filter((x) => x.written).length}.`);
+  lines.push('', say(`Переписано файлов: ${done.filter((x) => x.written).length}.`));
   return lines.join('\n') + '\n';
 }

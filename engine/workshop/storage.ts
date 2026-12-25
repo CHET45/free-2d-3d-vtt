@@ -1,3 +1,4 @@
+import { t } from '../../shared/i18n.ts';
 import type { PortableCharacter } from '../../shared/portable.ts';
 import { SANDBOX_VERSION, type SandboxState } from './sandbox-world.ts';
 
@@ -14,7 +15,7 @@ function openDatabase(): Promise<IDBDatabase> {
       for (const name of ['drafts', 'sandbox']) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
     };
     request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('Закройте другую вкладку мастерской'));
+    request.onblocked = () => reject(new Error(t('Закройте другую вкладку мастерской')));
     request.onsuccess = () => resolve(request.result);
   });
 }
@@ -34,7 +35,7 @@ function access<T>(store: 'drafts' | 'sandbox', mode: IDBTransactionMode, run: (
     const tx = handle.transaction(store, mode);
     const req = run(tx.objectStore(store));
     tx.oncomplete = () => resolve(mode === 'readonly' && req ? req.result as T | undefined : undefined);
-    tx.onabort = tx.onerror = () => reject(tx.error ?? new Error('Не удалось сохранить в браузере'));
+    tx.onabort = tx.onerror = () => reject(tx.error ?? new Error(t('Не удалось сохранить в браузере')));
   }));
 }
 

@@ -1,6 +1,7 @@
 // The page the GM's link opens, `/gm/enter#key=<key>`. What stands after `#` is sent to no server, so the key is in no log
 // of a tunnel or a proxy on the way: the page takes it off the address bar and sends it in the body of a request of its own
 // origin, which answers with the cookie (server/server.mjs). The older link `/gm/?key=` works as before.
+// Both languages stand below (lang: the whole file as is).
 
 import { createHash } from 'node:crypto';
 

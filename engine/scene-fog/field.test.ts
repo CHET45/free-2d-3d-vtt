@@ -65,11 +65,14 @@ test('a state counted over the one before is the one counted at once', () => {
   for (const o of [BIG, { texels: 2000, side: 2048 }]) {
     const f = createField(grid, cells, o);
     for (const [explored, visible] of [[some(0, 3), some(10, 1)], [some(0, 4), some(15, 2)], [some(18, 4), some(19, 1)], [cells, ids()], [ids(), ids(cells[5])]]) {
-      assert.equal(f.set(explored, visible), true);
+      const before = f.data.slice();
+      const [from, to] = f.set(explored, visible)!;
+      const layer = f.dims[0] * f.dims[1] * 2;
+      assert.deepEqual([f.data.slice(0, from * layer), f.data.slice(to * layer)], [before.slice(0, from * layer), before.slice(to * layer)], 'the other layers stay');
       const whole = createField(grid, cells, o);
       whole.set(explored, visible);
       assert.deepEqual(f.data, whole.data);
-      assert.equal(f.set(explored, visible), false, 'nothing new');
+      assert.equal(f.set(explored, visible), null, 'nothing new');
     }
     // one cell alone: far layers are not touched, near ones are
     const one = createField(grid, cells, o);

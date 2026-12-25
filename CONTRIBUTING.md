@@ -12,6 +12,8 @@
   (`shared/view.ts`). Public code never imports `engine/gm/`, `pages/gm/` or a scene's `gm.ts`.
 - Code and comments are in English. The texts of the interface are Russian in the code and go through `t()` of
   `shared/i18n.ts`; add the English to `shared/lang/en.ts`, or to `engine/gm/lang/en.ts` when only the game master sees it.
+  A message of a check of files or of a command stays a plain Russian template; its English is `shared/lang/checks-en.ts` or
+  `tools/lang/en.ts`.
   `node tools/lang.mjs <file>` lists what a file lacks. A new ability, thing or example scene that comes with the table gets
   its English in `shared/lang/starter-en.ts`.
 - The pages of `docs/en/` are short on purpose and are not a translation of the Russian guide. A change of the start, the

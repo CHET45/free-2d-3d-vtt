@@ -20,6 +20,17 @@ Several figures at once, on a flat map and in 3D: `Shift` and a click adds one o
 takes everyone inside it. Drag one and the others go along, in the same order. A right click on any of them hides, hurts,
 heals, puts a condition on or takes off them all; a click aside or `Esc` lets them go.
 
+Ctrl+C copies the chosen figures and Ctrl+V puts a copy under the mouse; the same is in the menu of the right click, **Copy** and
+**Paste a copy…**, where a click shows the place. A group keeps its order, and where somebody stands already the copies step
+aside. A copy has the hit points of the sheet and a number of its own, and that of a hidden figure is hidden. Players’
+characters, summoned figures and a character that is one person and stands in the scene are not copied. One Ctrl+Z takes
+off all that was pasted.
+
+**Aura…** in the menu of a figure draws a circle that goes with it, on a flat map and in 3D: its radius in feet from the middle of
+the figure, its colour, and who sees it, **All** or **Only me**. With several figures chosen **Aura for all…** gives each the same
+one. A dashed rim marks the circles that no player sees: your own ones and those of hidden figures. A player who does not see
+a figure, in the fog or behind a wall, does not see its aura. **Take the aura off** is in the same window.
+
 **Prepared encounters** at the top of “Figures” keep such a group for later:
 
 - Choose the figures, right click → **Save as an encounter…**, give a name.
@@ -30,6 +41,25 @@ heals, puts a condition on or takes off them all; a click aside or `Esc` lets th
   one person comes only when it is not in the scene yet; players’ characters are never part of an encounter.
 - **Show** reveals its figures together, **Remove** takes them off.
 - “⋯” renames it, replaces it with the figures chosen now, or deletes it. A deleted one waits under “Deleted” for 30 days.
+
+## On a tablet, without a keyboard or a mouse
+
+The game master’s page on a tablet shows buttons in place of the keys. There is one rule: a finger held on a figure is the
+right mouse button, and what a computer has on a held key is switched on and off here.
+
+- The menu of a figure: hold a finger on it. It has two more rows there, “Turn” and **Choose more…**.
+- **Several figures** in **Tools** (or **Choose more…** in the menu of the first one): touch the figures or draw a frame round
+  them; two fingers move the scene meanwhile. The strip over the bottom panel counts them, and its **Actions** has damage, healing
+  and a condition for all, and **Save as an encounter…**. After **Done** they stay chosen: drag one and all go. Touch an empty spot
+  to let them go.
+- Placing a figure, an encounter or a thing: the console steps aside and comes back when you have finished. One touch places
+  once; switch on **Place more** to go on. **Off the grid** lets figures of a flat map stand between the cells; it is in **Tools** too.
+- The ruler and the walls of a map: a button of the strip takes the last point or wall back, **Done** puts the tool away.
+- The fog: “−” and “+” change the size of the brush; a polygon has **Remove the point** and **Close the shape**.
+- Things: in 3D the card has “↺ ↻”, “− +” and “↓ ↑” to turn, scale and lift. On a flat map a thing is only turned.
+- The list of all this is in “⋯” → **Controls** → **The game master’s touches**.
+
+A phone has none of these buttons: the game master’s page is good there for a look and for hit points.
 
 ## Taking back the last step
 
@@ -142,6 +172,7 @@ is for a yard or a street: once the map is saved the section “Scene” has “
 - **Put a lamp** is for a fire the picture has already: a lamp, a hearth, a campfire. Click it, then set how far it lights in
   the list, or drag it on the map. It always burns and draws nothing by itself. The players are not told where it stands,
   they only see what it lights. Each floor has its own lamps.
+- A creature of several cells is seen from round a corner as soon as a part of it shows, and that part alone.
 - Light passes through neither walls nor closed doors. Open a door, and it falls into the next room.
 - Where the characters have been the map stays dimmed, as by day.
 
@@ -189,9 +220,27 @@ coming back, unless the server was restarted. **Reply** under a player's message
 **Players** has the link for the players, personal links (**Give a personal link**, **New key** makes the old one stop
 working) and **What the players may do**: create characters, draw on the map, upload pictures.
 
+“Screen for a television” in the same section is for a big screen in the room. Press **Make a link** and open the link in
+the television's browser. The whole screen is then the scene as all the players' characters see it together: fog, walls and
+darkness count, and what you keep hidden stays hidden. In large letters it shows the round and whose turn it is, open
+rolls, the pictures you show to everybody and the pause.
+
+- There is nothing to press on it. The view keeps the characters in the picture, and after a lost connection, a restart
+  or a change of scene the screen comes back by itself.
+- **Look here** turns it as it turns the players' views. While the players' views are locked, it stays where you turned it.
+- It looks through the characters that have a player, so give the characters out first.
+- OK on the remote takes the browser's own frame away. For music tick “Sound on the television”; the browser may want
+  one press of OK for it.
+- **New link** and **Switch off** cut the open screens off at once.
+- A flat map can stand there in 3D: write `3d/` before `?tv` in the address.
+
 **Settings** holds the name of the campaign, the language of the table, the names of the six abilities, **Disk space**,
 **Download the campaign** and **Server log**, the place to look when something did not work. **Tell me about new versions**
 asks GitHub for the latest number and sends nothing of your table.
+
+“Diagonal over the cells” there is one rule for the ruler, the label of a move and the circle of speed on a flat map: a
+straight line, one cell each, or 5, 10, 5 feet in turn. Six cells of 5 feet along a diagonal are 42, 30 or 45 feet. The ranges
+and the areas of abilities are always measured straight.
 
 On top of it stand the files of the campaign that have something wrong. When the server could not write a file before it
 stopped, the last edits wait there: **Take the unsaved edits** puts them in place of the file and keeps a copy of it,

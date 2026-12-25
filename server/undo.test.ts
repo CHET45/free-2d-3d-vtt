@@ -224,6 +224,26 @@ describe('a step of the GM taken back', () => {
     await close();
   });
 
+  test('an aura is a step: put on, changed and taken off, there and back', async () => {
+    const { t, gm, close } = await room('undo-aura');
+    const aura = async () => (await look(t)).tokens.get('t-a')?.aura;
+    const [small, large] = [{ r: 5, color: '#ff8800' }, { r: 30, color: '#3366ff', gm: true as const }];
+    for (const id of ['t-a', 't-b']) await ok(gm, 'token:patch', { id, aura: small }, 's1');
+    assert.equal((await head(gm)).back?.label, 'аура\nфигурок: 2');
+    await ok(gm, 'token:patch', { id: 't-a', aura: large }, 's2');
+    await ok(gm, 'token:patch', { id: 't-a', aura: null }, 's3');
+    assert.equal(await aura(), undefined);
+    await press(gm);
+    assert.deepEqual(await aura(), large);
+    await press(gm);
+    assert.deepEqual(await aura(), small);
+    await press(gm);
+    assert.equal(await aura(), undefined);
+    await press(gm, true);
+    assert.deepEqual(await aura(), small);
+    await close();
+  });
+
   test('a prepared encounter put down goes whole by one press and comes again by another', async () => {
     const { t, gm, close } = await room('encounter');
     const pack = await ok(gm, 'encounter:save', { name: 'Стража', tokens: ['t-a', 't-b'] });

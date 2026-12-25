@@ -1,10 +1,10 @@
 // Prepared encounters (shared/encounter.ts), the GM's alone: no player is told that there are any.
 
 import type { Encounter } from '../encounter.ts';
-import type { Id, Vec3 } from '../model.ts';
+import type { Id, TokenAura, Vec3 } from '../model.ts';
 
-/** One figurine to put down: the page chose the spot, for only it knows the floor of a scene of code. */
-export interface EncounterSpot { char: Id; p: Vec3; ry: number; label: string | null }
+/** One figurine to put down: the page chose the spot, for only it knows the floor of a scene of code. `hidden`: absent, it comes hidden; `aura`: of a copy. */
+export interface EncounterSpot { char: Id; p: Vec3; ry: number; label: string | null; hidden?: boolean; aura?: TokenAura }
 
 export interface EncounterRequests {
   /**
@@ -18,8 +18,9 @@ export interface EncounterRequests {
   /**
    * GM only: puts its figurines down, all hidden, with the hit points of their sheets. `left`: those whose character is
    * deleted, has a player by now, or is unique and stands on the scene already. Too many for the scene: none is put.
+   * Without `id` they are copies of figurines (engine/gm/table/copy.ts), of no encounter.
    */
-  'encounter:place': { req: { id: Id; figures: EncounterSpot[] };            res: { ids: Id[]; left: Id[] } };
+  'encounter:place': { req: { id?: Id; figures: EncounterSpot[] };            res: { ids: Id[]; left: Id[] } };
 }
 
 export interface EncounterEvents {

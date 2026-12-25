@@ -147,6 +147,8 @@ export interface AppOptions {
   prepare?(b: SceneBuilder): void;
   /** Custom caption body for a focused place; return null to show its note. */
   describe?(place: Place): Node | null;
+  /** The game master's page: the part of the scene an error stopped, and the line about it instead of the players' one. */
+  tellBroken?(what: string, err: unknown, built: BuiltScene): { part: string; line: string };
   /** Called once everything is running. */
   extend?(ctx: AppContext): void;
   /** Extra switches of the scene menu, placed after the built-in ones. `on` is the start state (default true). */

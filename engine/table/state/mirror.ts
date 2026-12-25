@@ -20,7 +20,7 @@ export interface Change {
 }
 
 /** `keyed`: the table admits players by their personal links; the name is the roster's, nobody creates or claims. */
-export interface Me { role: 'gm' | 'player' | 'spectator'; name: string; keyed?: true }
+export interface Me { role: 'gm' | 'player' | 'spectator'; name: string; keyed?: true; /** The screen for a television. */ tv?: true }
 
 export interface Mirror {
   me: Me;
@@ -140,7 +140,7 @@ function collector() {
 
 function applySnapshot(m: Mirror, s: Snapshot, held: ReadonlySet<Id> | undefined): Change[] {
   const tokens = s.table.tokens.map((t) => arriving(t, m.tokens.get(t.id), held));
-  m.me = { role: s.you.role, name: s.you.name, ...(s.you.keyed === true ? { keyed: true as const } : {}) };
+  m.me = { role: s.you.role, name: s.you.name, ...(s.you.keyed === true ? { keyed: true as const } : {}), ...(s.you.tv ? { tv: true as const } : {}) };
   m.campaign = s.table.campaign;
   m.settings = { ...s.settings };
   m.chars.clear();

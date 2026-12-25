@@ -23,7 +23,7 @@ export function characterForPortable(character: Character): Character {
   for (const author of ['constructor', 'prototype', '__proto__']) {
     if (Object.hasOwn(stored, author) && stored[author] !== 'me'
       && (owner === author || inventory.items.some((item) => item.by === author))) {
-      throw new Error('В переносимом файле нельзя сохранить видимость инвентаря автора «' + author + '»');
+      throw new Error(`В переносимом файле нельзя сохранить видимость инвентаря автора «${author}»`);
     }
     delete inventory.vis[author];
   }

@@ -151,7 +151,7 @@ describe('an ability written by hand, from the file to every screen', () => {
       // asynchronously, so the in-process server keeps polling and the two seconds are its own
       const report = await new Promise<string>((resolve, reject) => {
         const args = [path.join(ROOT, 'tools', 'abilities.mjs'), 'check', 'hop', '--dir', r.campaignDir];
-        execFile(process.execPath, args, { encoding: 'utf8' }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+        execFile(process.execPath, args, { encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
       });
       assert.match(report, /Ошибок: 0\. Предупреждений: 0\./);
       const [notice] = (await added) as [Notice];

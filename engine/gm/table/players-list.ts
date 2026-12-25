@@ -3,14 +3,15 @@
 // hold, «×» to take one back and «+ персонаж» to give one. Giving and taking set the character's owner (char:patch),
 // which the server sends to the player's page at once. A player of the roster has his personal link with «Копировать»,
 // «Новый ключ» (the old link stops working and his open pages are cut off) and «Удалить»; «Добавить игрока» puts a name
-// on the roster, and the first one closes the table to typed names (campaign/players.json, requests `players:set`).
+// on the roster, and the first one closes the table to typed names (campaign/players.json, requests `players:set`). Under
+// them the link of the screen for a television (`tv:set`): it shows what the players' characters see, and takes no presses.
 
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Id, PlayerKey } from '../../../shared/model.ts';
-import type { Knock, PlayersLink, PlayersOp, RosterEntry, Snapshot } from '../../../shared/protocol.ts';
+import type { Knock, PlayersLink, PlayersOp, RosterEntry, Snapshot, TvLink, TvOp } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
 import { parseText } from '../../table/state/parse.ts';
 import type { Table } from '../../table/table.ts';
@@ -65,6 +66,11 @@ export function personalLink(site: string, key: string): string {
   return `${site.replace(/\/+$/, '')}/#key=${key}`;
 }
 
+/** `<site>/?tv#key=<key>`: the page knows by the word that it is a television's, and keeps its key apart from a player's. */
+export function tvLink(site: string, key: string): string {
+  return `${site.replace(/\/+$/, '')}/?tv#key=${key}`;
+}
+
 const pageOrigin = (): string => {
   try {
     return typeof location.origin === 'string' ? location.origin : '';
@@ -75,12 +81,16 @@ const pageOrigin = (): string => {
 
 /** Those who wait at the door shown by name under the scene button; the rest are counted. */
 const AT_DOOR = 3;
+/** Which link was copied, when it is the television's: no name a player can have. */
+const TV_ROW = '\0tv';
 
 export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: string) => void = () => {}): View {
   const { store } = table;
   const wire = store.wire;
   /** The roster with the keys: GM sockets only (snapshot `players`, event `players`). */
   let keys: PlayerKey[] = [];
+  /** The link of the screen for a television; null: the GM made none. */
+  let tv: TvLink | null = null;
   /** The site players open (tunnel or public address); null without one. */
   let site: string | null = null;
   /** The link works for anybody on the internet. */
@@ -108,6 +118,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
 
   wire.on('snapshot', (s: Snapshot) => {
     keys = s.players ?? [];
+    tv = s.tv ?? null;
     site = s.link?.url ?? null;
     web = s.link?.reach === 'web';
     hear(s.knocks ?? []);
@@ -123,6 +134,10 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       open = added;
       added = null;
     }
+    view.refresh();
+  });
+  wire.on('tv', (link: TvLink | null) => {
+    tv = link;
     view.refresh();
   });
   wire.on('link', (link: PlayersLink) => {
@@ -148,6 +163,14 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     }
     table.toast(done);
     return true;
+  };
+
+  const sendTv = async (op: TvOp, done: string): Promise<void> => {
+    note = null;
+    const r = await wire.request('tv:set', { op });
+    if (r.ok) table.toast(done);
+    else note = t`Не получилось: ${r.code === 'conflict' && r.msg ? heard(r.msg) : errorText(r)}`;
+    view.refresh();
   };
 
   const addName = (e: KeyboardEvent): void => {
@@ -241,10 +264,43 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       <button class="btn gm-player-copy" type="button"
         @click=${(e: Event) => void copy(l.name, link, (e.currentTarget as HTMLElement).previousElementSibling as HTMLInputElement | null)}
         >${copied === l.name ? t('Скопировано') : t('Копировать')}</button>
-      ${twoStep(t('Новый ключ'), t('Точно? Старая ссылка перестанет работать'), () => void send({ kind: 'rekey', name: l.name }, t`У игрока ${l.name} новая ссылка`),
+      <span class="gm-link-acts">${twoStep(t('Новый ключ'), t('Точно? Старая ссылка перестанет работать'), () => void send({ kind: 'rekey', name: l.name }, t`У игрока ${l.name} новая ссылка`),
         { cls: 'gm-player-rekey', title: t('Новая ссылка вместо старой: открытые по старой страницы отключатся'), disabled: off })}
       ${twoStep(t('Удалить'), t('Точно удалить из списка?'), () => void send({ kind: 'remove', name: l.name }, t`Игрок ${l.name} убран из списка`),
-        { cls: 'danger gm-player-remove', title: t('Убрать игрока из списка: его ссылка перестанет работать, персонажи останутся за его именем'), disabled: off })}
+        { cls: 'danger gm-player-remove', title: t('Убрать игрока из списка: его ссылка перестанет работать, персонажи останутся за его именем'), disabled: off })}</span>
+    </div>`;
+  };
+
+  /** The screen for a television: off until the GM makes its link. */
+  const tvBlock = (off: boolean): Tpl => {
+    const title = html`<b class="gm-player-name">${t('Экран для телевизора')}</b>`;
+    if (tv === null) {
+      return html`<div class="gm-item gm-tv"><div class="gm-item-t">${title}</div>
+        <p class="gm-hint">${t('Отдельная ссылка для большого экрана в комнате: сцена на весь экран, как её видят все персонажи игроков вместе. Управлять столом с него нельзя.')}</p>
+        <button class="btn gm-tv-new" type="button" ?disabled=${off} @click=${() => void sendTv({ kind: 'new' }, t('Ссылка для телевизора готова'))}>${t('Сделать ссылку')}</button></div>`;
+    }
+    const link = tvLink(site ?? pageOrigin(), tv.key);
+    const sound = tv.sound === true;
+    // nobody to look through: under the fog and past walls the screen stays dark
+    const blind = !store.tokens().some((x) => (store.charOf(x.id)?.owner ?? '') !== '');
+    return html`<div class="gm-item gm-tv" data-state=${tv.screens > 0 ? 'online' : 'offline'}>
+      <div class="gm-item-t"><span class="net-dot"></span>${title}
+        <span class="gm-player-state">${tv.screens > 1 ? t`включён · экранов: ${tv.screens}` : tv.screens === 1 ? t('включён') : t('никто не открыл')}</span></div>
+      <div class="gm-player-link">
+        <input class="inp" readonly aria-label=${t('Ссылка для телевизора')} .value=${link}>
+        <button class="btn gm-tv-copy" type="button"
+          @click=${(e: Event) => void copy(TV_ROW, link, (e.currentTarget as HTMLElement).previousElementSibling as HTMLInputElement | null)}
+          >${copied === TV_ROW ? t('Скопировано') : t('Копировать')}</button>
+        <span class="gm-link-acts">${twoStep(t('Новая ссылка'), t('Точно? Старая ссылка перестанет работать'), () => void sendTv({ kind: 'new' }, t('У телевизора новая ссылка: откройте её на нём')),
+          { cls: 'gm-tv-new', title: t('Новая ссылка вместо старой: открытые по старой экраны отключатся'), disabled: off })}
+        ${twoStep(t('Выключить'), t('Точно? Экран сразу отключится'), () => void sendTv({ kind: 'off' }, t('Экран для телевизора выключен')),
+          { cls: 'danger gm-tv-off', title: t('Ссылка перестанет работать, открытые по ней экраны отключатся'), disabled: off })}</span>
+      </div>
+      <label class="gm-check"><input type="checkbox" class="gm-tv-sound" .checked=${sound} ?disabled=${off}
+        @change=${() => void sendTv({ kind: 'sound', on: !sound }, sound ? t('Телевизор без звука') : t('На телевизоре есть звук'))}> ${t('Звук на телевизоре')}</label>
+      <p class="gm-hint">${blind
+        ? t('Телевизор смотрит глазами персонажей, у которых есть игрок. Сейчас на сцене таких нет: в тумане и за стенами он ничего не покажет. Раздайте персонажей выше.')
+        : t('Камера сама держит в кадре всех персонажей игроков. «Смотрите сюда» наводит и её; пока игрокам запрещено двигать камеру, она остаётся там, куда вы её навели.')}</p>
     </div>`;
   };
 
@@ -271,7 +327,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     </div>`;
   };
 
-  const view = mountView(host, store, ['chars', 'settings', 'phase', 'roster'], () => {
+  const view = mountView(host, store, ['chars', 'tokens', 'settings', 'phase', 'roster'], () => {
     const off = store.phase() !== 'ready';
     const lines = playerLines(store.roster(), store.chars(), keys);
     const keyed = keys.length > 0;
@@ -292,6 +348,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       <label class="gm-field"><span>${t('Добавить игрока')}</span>
         <input class="inp gm-player-add" type="text" autocomplete="off" maxlength=${LIMITS.playerName} placeholder=${t('Имя и Enter')}
           ?disabled=${off} @keydown=${addName}></label>
+      ${tvBlock(off)}
     </div>`;
   });
   return view;

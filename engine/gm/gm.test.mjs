@@ -175,7 +175,7 @@ function boot(hooks = {}, gmModule = undefined) {
     ui: { hud, shell: { dock }, setPlace() {} },
     rig: { controls: { target: { clone: () => ({}) } }, camera: { position: { clone: () => ({ sub: () => ({}) }) } } },
     refreshCaption() {},
-    markDirty() {},
+    markDirty() {}, markShadows() {}, redraw() {},
     focusPlace() {},
     place: () => undefined,
   };

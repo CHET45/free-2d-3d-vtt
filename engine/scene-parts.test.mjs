@@ -57,14 +57,16 @@ test('b.animate keeps a loop\'s place: its part, its point, its distance and its
   b.animate(fn);
   b.animate(fn, { part: 'hall', at: lamp, far: 12, lite, shadows: true });
   b.animate(fn, { at: [1, 2, 3] });
+  b.animate(fn, { at: b.toWorld(1, 2, 3) });
   assert.throws(() => b.animate(fn, { far: -1 }), /far/);
   assert.throws(() => b.animate(fn, { part: 'Зал' }), /part id/);
   const built = finish();
-  assert.equal(built.tickers.length, 3, 'the loops as before');
-  assert.equal(built.loops.length, 3);
+  assert.equal(built.tickers.length, 4, 'the loops as before');
+  assert.equal(built.loops.length, 4);
   assert.deepEqual(built.loops[0], { run: fn, lite: undefined, shadows: false, part: null, at: null, far: null });
   assert.deepEqual(built.loops[1], { run: fn, lite, shadows: true, part: 'hall', at: lamp, far: 12 });
   assert.deepEqual(built.loops[2].at, [1, 2, 3]);
+  assert.deepEqual(built.loops[3].at, b.toWorld(1, 2, 3).toArray());
 });
 
 test('the build moves the level kit\'s geometry inside a part into a batch of that part; a piece moves whole or not at all', () => {

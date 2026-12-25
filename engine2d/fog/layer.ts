@@ -10,6 +10,7 @@
 import { maskActive } from '../../shared/mask.ts';
 import type { MaskAction } from '../../shared/mask.ts';
 import type { Id } from '../../shared/model.ts';
+import { looksThrough } from '../../engine/table/state/can.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import type { TokenLayer2d } from '../tokens/layer.ts';
@@ -88,9 +89,10 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   const covers = (): boolean => ctx.floors.at() === 0;
   const closed = (x: number, z: number): boolean => covers() && masked(x, z);
 
-  // The GM's half-seen fog is composed at full strength on a screen-sized canvas first (a draft over the mask must not
+  // The GM's half-seen fog is composed at full strength on a canvas of its own first (a draft over the mask must not
   // double its darkness) and laid on the layer at GM_OPACITY. Not by the layer's CSS opacity: a browser drawing without
-  // the video card was seen to drop such a canvas whole.
+  // the video card was seen to drop such a canvas whole. The players' fog too, where there is something on the layer
+  // already: what an opening stroke or the light wipes out of the fog must not wipe out what the walls hide.
   const scratch = document.createElement('canvas');
   const sg = scratch.getContext('2d');
   const opacity = (): number => (gm && (!eyes || ctx.editing()) && sg ? GM_OPACITY : 1);
@@ -120,7 +122,7 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   };
 
   /** The player's own figurines the light shows (where they stood when the fog was last drawn: `lit`). */
-  const own = (): Light2d[] => (gm ? [] : ownLights(tokens, (id) => store.charOf(id)?.view === 'sheet'));
+  const own = (): Light2d[] => (gm ? [] : ownLights(tokens, (id) => looksThrough(store.me(), store.charOf(id))));
   let lit = '';
   const litKey = (list: ReturnType<typeof own>): string => list.map((t) => `${t.id}:${t.x.toFixed(2)},${t.z.toFixed(2)}`).join(' ');
 
@@ -148,14 +150,14 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
     if (!covers() || (!maskActive(m) && drafts.size === 0)) return;
     const alpha = opacity();
     let g = layer;
-    if (alpha < 1 && sg) {
+    if ((alpha < 1 || o.sight.walled()) && sg) {
       if (scratch.width !== layer.canvas.width || scratch.height !== layer.canvas.height) {
         scratch.width = layer.canvas.width;
         scratch.height = layer.canvas.height;
       }
       sg.setTransform(1, 0, 0, 1, 0, 0);
       sg.clearRect(0, 0, scratch.width, scratch.height);
-      sg.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
+      sg.setTransform(f.dpr, 0, 0, f.dpr, f.edge, f.edge);
       g = sg;
     }
     const [x0, y0] = f.toScreen(0, 0);
@@ -195,10 +197,12 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
     if (lights.length) drawLights(g, f, lights);
     if (g !== layer) {
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalCompositeOperation = 'source-atop';
-      g.fillStyle = GM_TINT;
-      g.fillRect(0, 0, scratch.width, scratch.height);
-      g.globalCompositeOperation = 'source-over';
+      if (alpha < 1) {
+        g.globalCompositeOperation = 'source-atop';
+        g.fillStyle = GM_TINT;
+        g.fillRect(0, 0, scratch.width, scratch.height);
+        g.globalCompositeOperation = 'source-over';
+      }
       layer.setTransform(1, 0, 0, 1, 0, 0);
       layer.globalAlpha = alpha;
       layer.drawImage(scratch, 0, 0);

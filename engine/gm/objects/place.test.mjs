@@ -28,7 +28,7 @@ function stage(o = {}) {
     input,
     scene: new THREE.Scene(),
     ui: { hud, labelLayer: hud, flashHint: (t) => app.hints.push(t) },
-    markDirty() {},
+    markDirty() {}, markShadows() {}, redraw() {},
     pickGround: (x, y) => (x < 100 ? new THREE.Vector3(x, 0, y) : null),
     addFrame(hooks) {
       app.frames.push(hooks);

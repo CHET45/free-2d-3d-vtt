@@ -123,6 +123,26 @@ test('players’ characters, summoned figurines and a second one of a unique cha
   await t.close();
 });
 
+test('copies of figurines go down without an encounter: a number of their own, hidden or shown as was asked', async () => {
+  const t = await startTable({ campaignDir: campaign() });
+  const gm = await gmOf(t);
+  const anna = await annaOf(t);
+  const figures: EncounterSpot[] = [
+    { char: 'wolf', p: [20, 0, 20], ry: 1, label: null, hidden: false }, { char: 'wolf', p: [22, 0, 20], ry: 0, label: null }, { char: 'chief', p: [24, 0, 20], ry: 0, label: null },
+  ];
+  const r = await gm.request('encounter:place', { figures });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual([r.ids.length, r.left], [2, ['chief']], 'the chief is one of a kind and stands there');
+  const now = (await tableOf(t)).filter((x) => r.ids.includes(x.id));
+  assert.deepEqual(now.map((x) => [x.label, x.hidden, x.vitals?.hp, x.encounter]), [['Волк 11', false, 11, undefined], ['Волк 12', true, 11, undefined]]);
+  await anna.sync();
+  assert.equal(JSON.stringify(anna.all('delta')).includes('Волк 12'), false);
+  assert.equal(((await anna.request('encounter:place', { figures } as never)) as { code?: string }).code, 'forbidden');
+  anna.close();
+  gm.close();
+  await t.close();
+});
+
 test('another name, the present group in its place, deleted and back; after thirty days it is gone for good', async () => {
   const dir = campaign();
   const file = path.join(dir, 'encounters', 'zasada.json');

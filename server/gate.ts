@@ -3,6 +3,7 @@
 
 import { isPlainObject } from '../shared/checkers.ts';
 import type { Requests } from '../shared/protocol.ts';
+import { isTv } from '../shared/view.ts';
 import { LEGACY, RATES, REQUEST_SPEC } from './request-spec.ts';
 import type { RateClass } from './request-spec.ts';
 import type { TableSocket } from './table-types.ts';
@@ -91,7 +92,8 @@ export function createGate(clock: () => number): Gate {
     }
     const a = socket.data.actor;
     const spec = Object.hasOwn(REQUEST_SPEC, event) ? REQUEST_SPEC[event as keyof Requests] : Object.hasOwn(LEGACY, event) ? LEGACY[event] : null;
-    if (!spec || !spec.roles.includes(a.role)) return drop(socket, ack, 'forbidden');
+    // a television asks for the clock and for nothing else
+    if (!spec || !spec.roles.includes(a.role) || (isTv(a) && event !== 'time')) return drop(socket, ack, 'forbidden');
     if (!take(socket, 'any')) return drop(socket, ack, 'rate');
     if (a.role === 'gm' || spec.rate === null) return next();
     const raw = packet[1];

@@ -16,8 +16,28 @@ const PAST = 1e-5;
 const ASIDE = 1e-3;
 /** Points of a seen area closer to a straight line than this are left out, metres. */
 const FLAT = 0.004;
-/** A figurine is seen when its middle or a spot this far from it is, metres. */
+/** A figurine of one cell and a thing are seen when their middle or a spot this far from it is, metres. */
 const BODY = 0.35;
+/** The share of its cells the spots of a larger one reach to: a little inside its disc (`DISC_FILL` of engine2d/tokens/geom.ts). */
+const LARGE = 0.82;
+
+/** Where a body is looked at besides its middle: spots off it, `r` the farthest of them, metres. */
+export interface Body { r: number; spots: ReadonlyArray<Vec2> }
+const SMALL: Body = { r: BODY, spots: [[BODY, 0], [-BODY, 0], [0, BODY], [0, -BODY]] };
+
+/**
+ * The body of a figurine that covers `cells` cells of `step` metres a side: one of several cells has spots round its rim
+ * and half way to it, some half a cell apart, so that a part of it that shows from round a corner is seen.
+ */
+export function bodyOf(cells: number, step: number): Body {
+  if (cells <= 1) return SMALL;
+  const r = (cells * step * LARGE) / 2;
+  const round = (n: number, far: number): Vec2[] => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return [Math.cos(a) * far, Math.sin(a) * far];
+  });
+  return { r, spots: [...round(cells * 6, r), ...round(cells * 3, r / 2)] };
+}
 
 /** What stops sight now: every wall that is not low, and the doors that are not open. */
 export const blocking = (walls: readonly MapWall[], open: ReadonlySet<string>): Seg[] => holding(walls.filter((w) => !w.low), open);
@@ -122,20 +142,26 @@ function along(s: Seg, x: number, z: number, rx: number, rz: number): number | n
 }
 
 /** The walls that may part the middle of a figurine or a thing at a point from its side. */
-export const beside = (segs: readonly Seg[], x: number, z: number): Seg[] => segs.filter((s) => {
+export const beside = (segs: readonly Seg[], x: number, z: number, r = BODY): Seg[] => segs.filter((s) => {
   const gap = gapTo(s, x, z);
-  return gap > TOUCH && gap <= BODY;
+  return gap > TOUCH && gap <= r;
 });
+
+/** The edge of a map: a side of a body that lies past it is not seen round the end of a wall there. */
+export const mapEdge = (w: number, h: number): Seg[] => [
+  { ax: 0, az: 0, bx: w, bz: 0 }, { ax: w, az: 0, bx: w, bz: h }, { ax: w, az: h, bx: 0, bz: h }, { ax: 0, az: h, bx: 0, bz: 0 },
+];
 
 /**
  * Whether an eye sees a figurine or a thing standing at a point: its middle, or a spot of its body no wall parts from
  * it. `front`: the walls the eye has before it (`facing`), `near`: those `beside` the body, `range`: how far it sees by
- * itself, metres; `lit`: whether a lamp lights a spot, asked past the range alone (the rule is `seesPoint` of dark.ts).
+ * itself, metres; `lit`: whether a lamp lights a spot, asked past the range alone (the rule is `seesPoint` of dark.ts);
+ * `body`: its size (`bodyOf`), `near` found by its `r`.
  */
-export function seesPast(front: readonly Seg[], near: readonly Seg[], eye: Vec2, x: number, z: number, range = Infinity, lit?: (x: number, z: number) => boolean): boolean {
+export function seesPast(front: readonly Seg[], near: readonly Seg[], eye: Vec2, x: number, z: number, range = Infinity, lit?: (x: number, z: number) => boolean, body = SMALL): boolean {
   const far = (px: number, pz: number): boolean => Math.hypot(px - eye[0], pz - eye[1]) > range && lit?.(px, pz) !== true;
   if (!far(x, z) && clearWay(front, eye[0], eye[1], x, z)) return true;
-  for (const [dx, dz] of [[BODY, 0], [-BODY, 0], [0, BODY], [0, -BODY]] as const) {
+  for (const [dx, dz] of body.spots) {
     if (!far(x + dx, z + dz) && clearWay(near, x, z, x + dx, z + dz) && clearWay(front, eye[0], eye[1], x + dx, z + dz)) return true;
   }
   return false;

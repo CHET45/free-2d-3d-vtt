@@ -27,6 +27,7 @@ import {
   floorsOf, movePlace, movesPicture, otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setDark, setFloorY, setLamp, setOffset, setPicture, setSight, setStairs, setWallHeight, setStep, setVersion, setWidth, stairsEnd, toFloor, type MapDraft,
 } from './map-draft.ts';
 import { createWallEditor, type WallTool } from './map-walls.ts';
+import { touchPage } from '../../engine/gm/touch-page.ts';
 import { decimal, locale, t } from '../../shared/i18n.ts';
 
 /** Over the figurines and the things: a place's mark under the pointer is what the GM means while the settings are open. */
@@ -54,6 +55,16 @@ const HINT: Record<Tool, string> = {
   room: t('Комната: щёлкните по двум противоположным углам. Z — отменить, Alt — не по сетке, Esc — готово'),
   entry: t('Щёлкните, где появляются новые фигурки игроков. Esc — отмена'),
   door: t('Дверь: щёлкните по двум краям проёма на стене. Esc — готово'),
+};
+const HINT_TOUCH: Record<Tool, string> = {
+  cell: t('Коснитесь двух противоположных углов квадрата на картинке'),
+  grid: t('Тяните сетку по карте'),
+  place: t('Коснитесь карты там, где это место'),
+  lamp: t('Касайтесь мест, где на картинке лампа, очаг или костёр'),
+  wall: t('Стены: касайтесь углов. Касание последней точки заканчивает линию'),
+  room: t('Комната: коснитесь двух противоположных углов'),
+  entry: t('Коснитесь места, где появляются новые фигурки игроков'),
+  door: t('Дверь: коснитесь двух краёв проёма на стене'),
 };
 
 const when = (ms: number): string => new Date(ms).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -342,6 +353,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       if (tool === next) return ctx.input.leave(modeId(next));
       corner = null;
       pointer = null;
+      const hint = (touchPage() ? HINT_TOUCH : HINT)[next];
       const mode: InputMode = {
         id: modeId(next),
         cursor: next === 'grid' ? 'move' : 'crosshair',
@@ -414,7 +426,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           wallEditor.stop();
           // the chip would go on asking for a click that nothing hears any more
           const chip = ctx.ui.hud.querySelector('.hint-chip');
-          if (chip && chip.textContent === HINT[next]) chip.classList.remove('show');
+          if (chip && chip.textContent === hint) chip.classList.remove('show');
           ctx.markDirty('tools');
           paint();
         },
@@ -422,7 +434,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       // entering ends the tool before, whose exit clears `tool`
       ctx.input.enter(mode);
       tool = next;
-      ctx.ui.flashHint(HINT[next]);
+      ctx.ui.flashHint(hint);
       ctx.markDirty('tools');
       paint();
     }

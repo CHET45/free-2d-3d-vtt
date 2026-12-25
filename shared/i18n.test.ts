@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HELP } from './help.ts';
+import { EN_GM } from '../engine/gm/lang/en.ts';
 import { chooseLang, createHeard, createT, lang, t } from './i18n.ts';
+import { EN_CHECKS } from './lang/checks-en.ts';
 import { EN } from './lang/en.ts';
 import { HELP_EN } from './lang/help-en.ts';
 
@@ -48,6 +50,32 @@ test('a phrase with little text of its own takes no sentence for itself, the lon
   assert.equal(en('стол: закрыт'), 'стол: закрыт');
   assert.equal(en('у героя нет счётчика Удача'), 'the hero has no counter Удача');
   assert.equal(en('хиты (2 из 5) [a]'), 'хиты (2 из 5) [a]');
+});
+
+test('the place of a fault in a file stays as it is, the sentence after it is known whole', () => {
+  const en = createHeard(() => ({ '{0}, а здесь {1}': '{0}, here {1}', 'число от {0} до {1}, а здесь {2}': 'a number from {0} to {1}, here {2}', 'файл с ошибками': 'a file with errors' }));
+  for (const place of ['/things/0/hp: ', 'character.json: ', 'campaign/tables/yard.json:3:4 /turn [range] ', '  characters/a.json [range] ']) {
+    assert.equal(en(`${place}число от 1 до 9, а здесь 12`), `${place}a number from 1 to 9, here 12`);
+  }
+  assert.equal(en('basin: файл с ошибками'), 'basin: a file with errors');
+  assert.equal(en('character.json: чаша [a]'), 'character.json: чаша [a]');
+});
+
+test('a number with its unit is known; a word before that unit is no number', () => {
+  const en = createHeard(() => ({ '{0} кг': '{0} kg', '{0} байт': '{0} bytes' }));
+  assert.equal(en('1,5 кг'), '1,5 kg');
+  assert.equal(en('300 байт'), '300 bytes');
+  assert.equal(en('ровно кг'), 'ровно кг');
+});
+
+test('every phrase of the checks of files, filled in, is found again as its own translation', () => {
+  const dict = { ...EN, ...EN_GM, ...EN_CHECKS };
+  const en = createHeard(() => dict);
+  const filled = (s: string) => createT(() => null)(s).replace(/\{(\d+)(\|[^}]*)?\}/g, (_, n, forms) => (forms ? '' : `${Number(n) + 5}`));
+  for (const [key, text] of Object.entries(EN_CHECKS)) {
+    if (/\{\d+\|/.test(text)) continue;
+    assert.equal(en(filled(key)), filled(text), key);
+  }
 });
 
 test('a label in the English «i» marks is a word of the English screen', () => {

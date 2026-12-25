@@ -4,6 +4,7 @@
 import './objects.css';
 import * as THREE from 'three';
 import { LIMITS } from '../../../shared/limits.ts';
+import type { Id } from '../../../shared/model.ts';
 import type { ObjectInit } from '../../../shared/protocol.ts';
 import type { AppContext } from '../../app.ts';
 import type { Table3D as Table } from '../stage3d.ts';
@@ -108,10 +109,10 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
   const blocking = createBlocking(table, core);
   let live = true;
 
-  const syncAll = () => {
-    core.sync();
+  const sync = (ids?: readonly Id[]) => {
+    core.sync(ids);
     zones.sync();
-    wreck.sync();
+    wreck.sync(ids);
   };
 
   /** Whether the last tick moved an object or a wreck (a shadow caster), as against only a zone. */
@@ -120,14 +121,14 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
     // A shared prop in a figure's hand must be clickable before that figure's larger selection volume (100).
     ctx.input.layer({
       click(p) {
-        const hit = core.pick(p.x, p.y);
+        const hit = core.pickOf(p);
         const v = hit === null ? undefined : store.object(hit.id);
         if (hit === null || v === undefined || v.view === 'absent' || !handPicked(v)) return false;
         core.select(hit.id);
         return true;
       },
       hover(p) {
-        const hit = core.pick(p.x, p.y);
+        const hit = core.pickOf(p);
         const v = hit === null ? undefined : store.object(hit.id);
         return v !== undefined && v.view !== 'absent' && handPicked(v) ? core.input.hover?.(p) ?? null : null;
       },
@@ -148,7 +149,8 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
       shadows: () => casters,
     }),
     store.on(['objects', 'env', 'moves', 'tokens'], () => lamps.stale()),
-    store.on(['objects', 'env'], syncAll),
+    // none of the three reads the head of the scene (`env`), which comes along with most changes of a thing
+    store.on('objects', (c) => sync(c.ids)),
     store.on('selection', () => core.tokenSelected()),
     // what a figurine carries follows it as it is drawn: a drag, a glide, a move from elsewhere
     store.on(['moves', 'tokens'], (c) => core.tokensMoved(c.ids)),
@@ -200,6 +202,6 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
   offs.push(() => setHandPicker(table, null));
 
   if (new URLSearchParams(location.search).has('debug')) offs.push(installDebug(table, core, pack.debug, lamps));
-  syncAll();
+  sync();
   return core;
 }

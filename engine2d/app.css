@@ -1,7 +1,12 @@
 /* The canvas layers of the 2D map, one over the other under the HUD; only the top one takes the pointer. */
 .map2d { position: absolute; inset: 0; overflow: hidden; isolation: isolate; background: #15191a; }
 .map2d-fx-labels, .map2d-fx-screen { position: absolute; inset: 0; pointer-events: none; }
-#app .map2d canvas { position: absolute; inset: 0; pointer-events: none; }
+/* wider than the screen (app.ts): a moved view shifts them */
+#app .map2d canvas { position: absolute; pointer-events: none; }
+/* the labels are shifted with the map; those past the edge come in with it */
+.hud > .labels { overflow: visible; }
+/* a layer of its own while the view is moved at one scale (app.ts): in a zoom it would only cost */
+.hud > .labels.shifted { will-change: transform; }
 #app .map2d canvas.map2d-tools { pointer-events: auto; cursor: grab; }
 #app .map2d canvas.map2d-tools.panning { cursor: grabbing; }
 

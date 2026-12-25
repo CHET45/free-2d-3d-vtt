@@ -3,6 +3,7 @@
 // last corner back, Esc drops it), «Кисть» (drawn with the button held, its size by the wheel, the stroke goes on
 // release, thinned, a long one as several actions in a row), «Закрыть / Открыть», «Отменить», «Закрыть всё» and «Открыть всё»
 // (asked once more: they cannot be undone), and what is left of the limits when it is little. No grid snapping.
+// On a tablet the strip has more: «−» and «+» for the wheel, «Убрать точку» and «Замкнуть» for Backspace and the double click.
 // Off the lowest floor the tool only says where it works. The mask is the server's (shared/mask.ts, request `mask:set`); the page shows each stroke as a draft over the fog
 // until the change that carries its `opId` comes back (../fog/layer.ts).
 
@@ -16,6 +17,7 @@ import type { MaskAction, MaskBase, MaskMode, MaskOp } from '../../shared/mask.t
 import type { Vec2 } from '../../shared/model.ts';
 import { TAP_PX } from '../../engine/input-core.ts';
 import type { Gesture, InputMode, Pointer } from '../../engine/input-core.ts';
+import { touchPage } from '../../engine/gm/touch-page.ts';
 import type { Fail } from '../../engine/table/state/outbox.ts';
 import type { Table } from '../../engine/table/table.ts';
 import { errorText } from '../../engine/table/ui/errors.ts';
@@ -34,6 +36,10 @@ const WHEEL_MS = 70;
 
 type Shape = 'poly' | 'brush';
 
+const HINT_TOUCH: Record<Shape, string> = {
+  poly: t('Туман: касайтесь углов фигуры, потом «Замкнуть»'),
+  brush: t('Кисть тумана: ведите пальцем. Двумя пальцами карта сдвигается и приближается'),
+};
 const HINT: Record<Shape, string> = {
   poly: t('Туман: щёлкайте по углам, двойной щелчок замыкает. Backspace — убрать точку, Esc — выйти'),
   brush: t('Кисть тумана: ведите с зажатой кнопкой, колесо меняет размер. Масштаб карты — Ctrl и колесо, Esc — выйти'),
@@ -143,6 +149,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     ctx.markDirty('tools');
   };
   const dropPoly = (): void => {
+    if (corners.length > 0) refresh();
     corners = [];
     fog.setDraft(LIVE, null);
     ctx.markDirty('tools');
@@ -174,6 +181,9 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
       },
       end(q, how) {
         fog.setDraft(LIVE, null);
+        // a finger that left the map leaves no circle behind
+        if (!q.mouse) pointer = null;
+        ctx.markDirty('tools');
         if (how === 'cancel') return;
         strokeStep(pts, mapOf(q), r);
         add(...thinStroke(pts, r).map(stroke));
@@ -191,7 +201,13 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     if (shape !== next) dropPoly();
     shape = next;
     if (!on()) ctx.input.enter(fogMode);
-    ctx.ui.flashHint(HINT[shape]);
+    ctx.ui.flashHint((touchPage() ? HINT_TOUCH : HINT)[shape]);
+    ctx.markDirty('tools');
+    refresh();
+  }
+  function setSize(up: boolean): void {
+    r = brushStep(r, up);
+    ctx.ui.flashHint(t`Кисть: ${metres(r)} м`);
     ctx.markDirty('tools');
     refresh();
   }
@@ -213,6 +229,8 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
       corners = next.points;
       if (next.done) closePoly();
       else livePoly();
+      // «Убрать точку» and «Замкнуть»
+      if (touchPage()) refresh();
       return true;
     },
     hover(p) {
@@ -234,6 +252,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
           if (!corners.length) return false;
           corners = corners.slice(0, -1);
           livePoly();
+          refresh();
           return true;
         case 'Enter':
         case 'NumpadEnter':
@@ -311,10 +330,7 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     const now = performance.now();
     if (now - wheelAt < WHEEL_MS || e.deltaY === 0) return;
     wheelAt = now;
-    r = brushStep(r, e.deltaY < 0);
-    ctx.ui.flashHint(t`Кисть: ${metres(r)} м`);
-    ctx.markDirty('tools');
-    refresh();
+    setSize(e.deltaY < 0);
   };
   top?.addEventListener('wheel', onWheel, { capture: true, passive: false });
 
@@ -333,6 +349,12 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     void send({ kind: 'fill', base }, null);
   };
 
+  const size = (): TemplateResult => (touchPage()
+    ? html`<span class="sh-seg fog2d-size" role="group" aria-label=${t('Размер кисти')}>
+        <button type="button" aria-label=${t('Кисть меньше')} ?disabled=${r <= BRUSH_MIN} @click=${() => setSize(false)}>−</button>
+        <span>${t`${metres(r)} м`}</span>
+        <button type="button" aria-label=${t('Кисть больше')} ?disabled=${r >= BRUSH_MAX} @click=${() => setSize(true)}>+</button></span>`
+    : html`<span class="mut sm" title=${t('Колесо мыши над картой меняет размер')}>${t`${metres(r)} м`}</span>`);
   const options = (): TemplateResult => {
     if (asking && askEl && !askEl.isConnected) asking = askEl = null;
     const c = counts();
@@ -344,7 +366,9 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     return html`<span class="sh-seg" role="group" aria-label=${t('Чем рисовать')}>
         <button type="button" aria-pressed=${String(shape === 'poly')} @click=${() => setShape('poly')}>${t('Многоугольник')}</button>
         <button type="button" aria-pressed=${String(shape === 'brush')} @click=${() => setShape('brush')}>${t('Кисть')}</button>
-      </span>${shape === 'brush' ? html`<span class="mut sm" title=${t('Колесо мыши над картой меняет размер')}>${t`${metres(r)} м`}</span>` : nothing}
+      </span>${shape === 'brush' ? size() : touchPage() && corners.length > 0 ? html`<span class="fog2d-row">
+        <button type="button" class="sh-btn" @click=${() => ctx.input.press('Backspace')}>${t('Убрать точку')}</button>
+        <button type="button" class="sh-btn" ?disabled=${corners.length < 3} @click=${closePoly}>${t('Замкнуть')}</button></span>` : nothing}
       <span class="sh-seg" role="group" aria-label=${t('Закрыть или открыть')}>
         <button type="button" aria-pressed=${String(mode === 'close')} title=${t('Фигура или кисть закрывает карту туманом (X)')} @click=${() => setMode('close')}>${t('Закрыть')}</button>
         <button type="button" aria-pressed=${String(mode === 'open')} title=${t('Фигура или кисть стирает туман (X)')} @click=${() => setMode('open')}>${t('Открыть')}</button>

@@ -25,6 +25,7 @@ import { kitBlock } from './kit.ts';
 import { mountLibraryTab } from './library-tab.ts';
 import { groupTitle, placeHidden, setPlaceHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
+import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** Base colours a quick NPC can take, lower case as the server stores them. */
@@ -285,7 +286,7 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
         }}> ${t('Скрытно')}</label>
       <button class="btn primary gm-quick-go" type="submit" ?disabled=${off}>${t('Поставить')}</button>
     </div>
-    <p class="gm-note">${t('Enter — и щёлкните по сцене, куда ставить.')}</p>
+    <p class="gm-note">${touchPage() ? t('«Поставить», а потом коснитесь места на сцене.') : t('Enter — и щёлкните по сцене, куда ставить.')}</p>
   </form>`;
 
   /** HP of the figurine, or of its character when they share one sheet. Tab goes on to the next row's field. */

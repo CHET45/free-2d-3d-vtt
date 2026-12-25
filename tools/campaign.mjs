@@ -14,6 +14,8 @@
 // `--data <folder>` instead of `--dir` and `--scenes`: the campaign and the scenes of a data folder (tools/paths.mjs), as
 // the environment variable VTT_DATA says too.
 //
+// It speaks the language of the campaign; `--json` stays as the server writes it.
+//
 // Exit codes: 0 fine, 1 errors were found (warnings do not count), 2 the arguments are wrong.
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -21,42 +23,13 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findScene, sceneClash } from './config.mjs';
 import { dataFolder } from './data-folder.mjs';
+import { CAMPAIGN_USAGE } from './lang/usage.mjs';
 import { campaignDir, dataDir, DATA_ENV, holdsFiles, places, ROOT, sceneFolders, SCENES, settleData } from './paths.mjs';
-
-const USAGE = [
-  'Как запускать:',
-  '  node tools/campaign.mjs check [файл…] [--json] [--dir campaign] [--scenes scenes]',
-  '                                                                     проверить файлы кампании и раскладки scenes/*/tokens.json',
-  '                                                                     (с --dir раскладки — только с --scenes)',
-  '  node tools/campaign.mjs place <сцена> [--dry] [--reset|--replace] [--campaign <папка>] [--scenes scenes]',
-  '                                                                     фишки по scenes/<сцена>/tokens.json на стол сцены: недостающие',
-  '                                                                     персонажи, картинки в assets, фигурки в tables/<сцена>.json',
-  '                                                                     (только при остановленном сервере). Фишку на столе узнаёт по',
-  '                                                                     персонажу и подписи: такую не трогает, ничего не убирает; но',
-  '                                                                     переименованная мастером подпись даст вторую фишку, а убранная',
-  '                                                                     вернётся. --reset ставит фишки раскладки с нуля: теряются',
-  '                                                                     эффекты, состояния, поворот, хиты шаблона и скрытие мастера',
-  '                                                                     (берётся hidden раскладки); копия стола в backups.',
-  '                                                                     --replace — то же, и убирает со стола фишки, которых в раскладке',
-  '                                                                     нет (фишки персонажей игроков остаются, листы не удаляются)',
-  '  node tools/campaign.mjs seed <папка> [--kind pc|npc] [--owner <имя>] [--dry] [--dir campaign]',
-  '                                                                     персонажи из папок с картинками',
-  '  node tools/campaign.mjs fmt [файл…] [--check] [--dir campaign]       переписать файлы в каноническом виде',
-  '  node tools/campaign.mjs migrate [--dry] [--dir campaign]             перенести персонажей и объекты сцен в новую версию',
-  '                                                                     (старые файлы в backups, отчёт с числами до и после;',
-  '                                                                     объекты — при остановленном сервере)',
-  '  node tools/campaign.mjs restore <tables|objects>/<сцена> [копия|newest] [--dir campaign]',
-  '                                                                     копии стола или объектов сцены; с именем копии — вернуть её',
-  '                                                                     (только при остановленном сервере; заменённый файл в backups)',
-  '  node tools/campaign.mjs restore <архив.zip>                          вся кампания из архива «Скачать кампанию» (только при',
-  '                                                                     остановленном сервере; прежняя остаётся в before-restore-…)',
-  '',
-  'Без ключей это кампания вашего стола, где бы она ни лежала: её папку называет окно сервера и раздел «Настройки».',
-  'С ключом --data <папка> любая команда работает с кампанией и сценами в папке данных.',
-].join('\n');
+import { speakFor } from './tool-words.mjs';
+import { complain, say, words } from '../server/window.mjs';
 
 function wrong(msg) {
-  console.error(`${msg}\n\n${USAGE}`);
+  complain(`${words(msg)}\n\n${CAMPAIGN_USAGE[lang]}`);
   process.exit(2);
 }
 
@@ -66,6 +39,7 @@ if (major < 22 || (major === 22 && minor < 18)) {
   process.exit(2);
 }
 
+const lang = await speakFor(process.argv.slice(2));
 const [command, ...rest] = process.argv.slice(2);
 const FLAGS = { check: ['json', 'dir', 'scenes'], place: ['dry', 'reset', 'replace', 'dir', 'campaign', 'scenes'], seed: ['kind', 'owner', 'dry', 'dir'], fmt: ['check', 'dir'], migrate: ['dry', 'dir'], restore: ['dir'] };
 const WITH_VALUE = new Set(['dir', 'campaign', 'kind', 'owner', 'scenes', 'data']);
@@ -106,7 +80,7 @@ if (opts.data !== undefined) {
   const data = settleData();
   // the others say themselves what name they miss
   if (data !== null && positional.length === 0 && ['check', 'fmt', 'migrate'].includes(command) && !existsSync(places(data).campaignDir)) {
-    console.error(`Кампании ещё нет: она появится в папке ${data}, когда вы первый раз запустите стол.`);
+    complain(`Кампании ещё нет: она появится в папке ${data}, когда вы первый раз запустите стол.`);
     process.exit(2);
   }
 }
@@ -159,7 +133,7 @@ if (command === 'check') {
     }
   }
   if (opts.json) console.log(JSON.stringify({ ...report, files: report.files.map((f) => ({ ...f, file: shown(f.file) })) }, null, 2));
-  else console.log(formatReport(report, cwd));
+  else say(formatReport(report, cwd));
   process.exit(report.errors > 0 ? 1 : 0);
 }
 
@@ -174,13 +148,16 @@ if (command === 'place') {
     wrong(`Нет файла раскладки ${shown(join(scenesDir, positional[0], LAYOUT_FILE))}`);
   }
   const r = await placeLayout({
-    scene: positional[0], scenesDir, dir, hooks: HOOKS, dry: opts.dry === true, reset: opts.reset === true, replace: opts.replace === true, log: (line) => console.log(line),
+    scene: positional[0], scenesDir, dir, hooks: HOOKS, dry: opts.dry === true, reset: opts.reset === true, replace: opts.replace === true, log: say,
   });
-  const kept = opts.reset || opts.replace ? `, поставлено заново ${r.reset}${opts.replace ? `, убрано ${r.removed}` : ''}` : `, не тронуто ${r.stayed}`;
   const failed = r.failed.length > 0 ? ` Персонажей с ошибкой: ${r.failed.length}.` : '';
-  console.log(`${opts.dry ? 'Будет' : 'Итого'}: персонажей создано ${r.created.length}, уже были ${r.existing.length}; фишек поставлено ${r.added}${kept}.${failed}`);
-  if (r.backup) console.log(`Прежний стол сохранён: ${shown(r.backup)} (вернуть: node tools/campaign.mjs restore tables/${positional[0]} <копия>)`);
-  if (opts.dry) console.log('Пробный запуск: ничего не записано.');
+  const head = opts.dry ? 'Будет' : 'Итого';
+  const [made, known] = [r.created.length, r.existing.length];
+  say(opts.replace ? `${head}: персонажей создано ${made}, уже были ${known}; фишек поставлено ${r.added}, поставлено заново ${r.reset}, убрано ${r.removed}.${failed}`
+    : opts.reset ? `${head}: персонажей создано ${made}, уже были ${known}; фишек поставлено ${r.added}, поставлено заново ${r.reset}.${failed}`
+      : `${head}: персонажей создано ${made}, уже были ${known}; фишек поставлено ${r.added}, не тронуто ${r.stayed}.${failed}`);
+  if (r.backup) say(`Прежний стол сохранён: ${shown(r.backup)} (вернуть: node tools/campaign.mjs restore tables/${positional[0]} <копия>)`);
+  if (opts.dry) say('Пробный запуск: ничего не записано.');
   process.exit(r.ok ? 0 : 1);
 }
 
@@ -197,9 +174,9 @@ if (command === 'seed') {
   }
   const { seedCharacters } = await load('server/seed.ts');
   const result = await seedCharacters({
-    from, dir, kind: opts.kind ?? 'pc', owner, dry: opts.dry === true, hooks: HOOKS, log: (line) => console.log(line),
+    from, dir, kind: opts.kind ?? 'pc', owner, dry: opts.dry === true, hooks: HOOKS, log: say,
   });
-  console.log(`${opts.dry ? 'Будет создано' : 'Создано'}: ${result.created.length}. Пропущено: ${result.skipped.length}. Ошибок: ${result.failed.length}.`);
+  say(`${opts.dry ? 'Будет создано' : 'Создано'}: ${result.created.length}. Пропущено: ${result.skipped.length}. Ошибок: ${result.failed.length}.`);
   process.exit(result.failed.length > 0 ? 1 : 0);
 }
 
@@ -207,14 +184,14 @@ if (command === 'fmt') {
   const { formatFiles, formatReport } = await load('server/check.ts');
   const older = [];
   const { rewritten, failed } = await formatFiles(dir, HOOKS, positional, { check: opts.check === true, older });
-  for (const file of rewritten) console.log(`${opts.check ? 'не в каноническом виде' : 'переписан'}: ${shown(file)}`);
-  for (const file of older) console.log(`старая версия файла, не переписан (перенос: node tools/campaign.mjs migrate): ${shown(file)}`);
+  for (const file of rewritten) say(opts.check ? `не в каноническом виде: ${shown(file)}` : `переписан: ${shown(file)}`);
+  for (const file of older) say(`старая версия файла, не переписан (перенос: node tools/campaign.mjs migrate): ${shown(file)}`);
   if (failed.length > 0) {
     const errors = failed.reduce((n, f) => n + f.issues.length, 0);
-    console.log(formatReport({ files: failed, checked: failed.length, errors, warnings: 0 }, cwd).split('\n').slice(0, -1).join('\n'));
-    console.log(`Не переписано файлов с ошибками: ${failed.length}.`);
+    say(formatReport({ files: failed, checked: failed.length, errors, warnings: 0 }, cwd).split('\n').slice(0, -1).join('\n'));
+    say(`Не переписано файлов с ошибками: ${failed.length}.`);
   }
-  if (rewritten.length === 0 && failed.length === 0 && older.length === 0) console.log('Все файлы уже в каноническом виде.');
+  if (rewritten.length === 0 && failed.length === 0 && older.length === 0) say('Все файлы уже в каноническом виде.');
   process.exit(failed.length > 0 || (opts.check && rewritten.length > 0) ? 1 : 0);
 }
 
@@ -230,15 +207,15 @@ if (fromArchive) {
       // a scene in both folders does not open, and the examples and the scenes of code are the program's
       taken: (id) => KIT.has(id) || existsSync(apart === null ? join(SCENES, id, 'scene.ts') : join(SCENES, id)),
     }, holdsFiles(at));
-    console.log(`Кампания восстановлена: ${at}\nФайлов: ${r.files}, ${(r.bytes / 1e6).toFixed(1)} МБ. Сцены: ${r.scenes.join(', ') || 'своих нет'}.`);
-    if (r.kept) console.log(`Что было раньше, лежит в папке ${r.kept}`);
-    if (r.scenesLeft.length > 0) console.log(`Не заменены сцены, которые уже есть в папке программы: ${r.scenesLeft.join(', ')}.`);
-    if (r.left.length > 0) console.log(`Не взяты файлы, которых в кампании не бывает, и ключи (${r.left.length}): ${r.left.slice(0, 10).join(', ')}${r.left.length > 10 ? '…' : ''}`);
-    if (roster) console.log('Личных ссылок игроков в архиве нет, прежние больше не действуют: до новых за стол входят по имени. Выдайте новые в разделе «Игроки».');
-    console.log(existsSync(keyFile) ? 'Ссылка ведущего прежняя. Запустите стол.' : 'Запустите стол: окно покажет ссылку ведущего.');
+    say(`Кампания восстановлена: ${at}\nФайлов: ${r.files}, ${(r.bytes / 1e6).toFixed(1)} МБ. Сцены: ${r.scenes.join(', ') || 'своих нет'}.`);
+    if (r.kept) say(`Что было раньше, лежит в папке ${r.kept}`);
+    if (r.scenesLeft.length > 0) say(`Не заменены сцены, которые уже есть в папке программы: ${r.scenesLeft.join(', ')}.`);
+    if (r.left.length > 0) say(`Не взяты файлы, которых в кампании не бывает, и ключи (${r.left.length}): ${r.left.slice(0, 10).join(', ')}${r.left.length > 10 ? '…' : ''}`);
+    if (roster) say('Личных ссылок игроков в архиве нет, прежние больше не действуют: до новых за стол входят по имени. Выдайте новые в разделе «Игроки».');
+    say(existsSync(keyFile) ? 'Ссылка ведущего прежняя. Запустите стол.' : 'Запустите стол: окно покажет ссылку ведущего.');
     process.exit(0);
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    complain(e instanceof Error ? e.message : String(e));
     process.exit(1);
   }
 }
@@ -251,20 +228,20 @@ if (command === 'restore') {
   if (positional.length === 1) {
     const list = await listCopies(dir, collection, scene);
     if (list.length === 0) {
-      console.log(`Копий ${collection}/${scene}.json нет.`);
+      say(`Копий ${collection}/${scene}.json нет.`);
       process.exit(1);
     }
-    console.log(`Копии ${collection}/${scene}.json (время UTC), от старых к новым:`);
-    for (const c of list) console.log(`  ${c.name}  ${c.at}  ${c.reason ?? 'по времени'}${c.valid ? '' : '  (не читается)'}`);
-    console.log(`Вернуть: node tools/campaign.mjs restore ${collection}/${scene} <копия>   или   … newest`);
+    say(`Копии ${collection}/${scene}.json (время UTC), от старых к новым:`);
+    for (const c of list) say(`  ${c.name}  ${c.at}  ${c.reason ?? words('по времени')}${c.valid ? '' : `  ${words('(не читается)')}`}`);
+    say(`Вернуть: node tools/campaign.mjs restore ${collection}/${scene} <копия>   или   … newest`);
     process.exit(0);
   }
   try {
     const done = await restoreCopy(dir, collection, scene, positional[1] === 'newest' ? undefined : positional[1]);
-    console.log(`${collection}/${scene}.json восстановлен из копии ${done.from}.${done.kept ? ` Прежний файл сохранён: ${shown(done.kept)}` : ''}`);
+    say(done.kept ? `${collection}/${scene}.json восстановлен из копии ${done.from}. Прежний файл сохранён: ${shown(done.kept)}` : `${collection}/${scene}.json восстановлен из копии ${done.from}.`);
     process.exit(0);
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    complain(e instanceof Error ? e.message : String(e));
     process.exit(1);
   }
 }
@@ -284,15 +261,15 @@ if (command === 'migrate') {
   const result = await migrateCampaign(dir, HOOKS, { dry: opts.dry === true, labels });
   const { migrateObjects, objectsReportText } = await load('server/migrate-objects.ts');
   const objects = await migrateObjects(dir, { dry: opts.dry === true });
-  const text = [reportText(result), objectsReportText(objects)].join('\n');
-  console.log(text);
+  const text = [reportText(result, words), objectsReportText(objects, words)].join('\n');
+  say(text);
   if (!opts.dry && (result.rows.some((r) => r.written) || objects.rows.some((r) => r.written))) {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
     mkdirSync(join(dir, 'backups'), { recursive: true });
     const file = join(dir, 'backups', `migrate-${stamp}.md`);
     writeFileSync(file, text);
-    console.log(`Отчёт сохранён: ${shown(file)}`);
+    say(`Отчёт сохранён: ${shown(file)}`);
   }
-  if (opts.dry) console.log('Пробный запуск: ничего не записано.');
+  if (opts.dry) say('Пробный запуск: ничего не записано.');
   process.exit(result.failed.length > 0 || objects.failed.length > 0 ? 1 : 0);
 }

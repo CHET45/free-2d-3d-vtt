@@ -145,6 +145,27 @@ test('wear darkens the colours of the batch and weighs the cracks', () => {
   assert.ok(base.wear === 0 && worn.wear > 0 && bad.wear > worn.wear);
 });
 
+test('a batch built from the one before is the same, number by number, as one built anew', () => {
+  const turned = (x) => new THREE.Matrix4().makeRotationY(x).setPosition(x, 0, 1);
+  const last = [entry('b', { matrix: at(4) }), entry('c', { meshes: lamp, matrix: turned(2) }), entry('d', { wear: 1, matrix: turned(3) })];
+  const kept = bench().batches;
+  kept.set(entry('a'));
+  kept.set(entry('b', { matrix: at(2) }));
+  kept.set(last[1]);
+  kept.flush();
+  kept.remove('a');
+  kept.set(last[0]);
+  kept.set(last[2]);
+  kept.flush();
+  const fresh = bench().batches;
+  for (const e of last) fresh.set(e);
+  fresh.flush();
+  const numbers = (batches) => batches.meshes().map((m) => [m.userData.kind, ...['position', 'normal', 'color', 'wear'].map((k) => [...m.geometry.getAttribute(k).array])])
+    .sort((x, y) => (x[0] < y[0] ? -1 : 1));
+  assert.deepEqual(numbers(kept), numbers(fresh));
+  assert.equal(kept.ownerAt(kept.meshes().find((m) => m.userData.kind === 'metal'), 0), 'c');
+});
+
 test('the owner of a face comes from the sorted ranges', () => {
   const { batches } = bench();
   for (let i = 0; i < 10; i++) batches.set(entry(`c${i}`, { matrix: at(i * 2) }));

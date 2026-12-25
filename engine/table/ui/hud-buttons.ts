@@ -23,6 +23,10 @@ export interface ToolDef {
   setting?: true;
   /** What the tool lets one choose while it is active: a strip over the bottom panel, so that the menu can close. */
   options?(): TemplateResult;
+  /** `false`: no row in the menu, a strip alone; it shows while no other tool in the hand has a strip of its own. */
+  row?: false;
+  /** What the button that ends the tool says; «Готово» without it. */
+  done?(): string;
 }
 
 export interface MenuItemDef {
@@ -118,7 +122,7 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
   const ours = (): boolean => openAt !== null && pop.isOpen(openAt);
 
   function toolsMenu() {
-    return html`${tools.map((tool) => html`<button type="button" role="menuitemcheckbox" aria-checked=${String(tool.active())} class="sh-row"
+    return html`${tools.filter((tool) => tool.row !== false).map((tool) => html`<button type="button" role="menuitemcheckbox" aria-checked=${String(tool.active())} class="sh-row"
         @click=${() => {
           tool.toggle();
           // the tool is in the hand: the menu would lie over the scene it works on
@@ -177,7 +181,7 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
     queued = false;
     painted = dockState();
     const inHand = tools.filter((tool) => !tool.setting && tool.active());
-    const anyTool = inHand.length > 0;
+    const anyTool = inHand.some((tool) => tool.row !== false);
     const toolsButton: Slot = { key: 'tools', order: TOOLS_ORDER, tpl: html`<button type="button" class=${`sh-btn sh-tools${anyTool ? ' active' : ''}`}
       aria-label=${t('Инструменты')} aria-expanded="false" title=${t('Инструменты')} @click=${(e: Event) => flip(e.currentTarget as Element, toolsMenu, t('Инструменты'))}
       >${icon('tools')}<span class="sh-lbl">${t('Инструменты')}</span>${icon('down')}</button>` };
@@ -199,12 +203,13 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
         @click=${(e: Event) => flip(e.currentTarget as Element, mainMenu, t('Меню панели'))}>${icon('menu')}</button>`,
     }];
     render(html`${repeat(slots, (b) => b.key, (b) => b.tpl)}`, host);
-    const chosen = inHand.filter((tool) => tool.options);
+    const own = inHand.filter((tool) => tool.options && tool.row !== false);
+    const chosen = own.length > 0 ? own : inHand.filter((tool) => tool.options);
     render(html`${repeat(chosen, (tool) => tool.id, (tool) => html`<div class="sh-opt" role="group" aria-label=${tool.label}>${tool.options!()}
       <button type="button" class="sh-btn" title=${t('Убрать инструмент (Esc)')} @click=${() => {
         tool.toggle();
         paint();
-      }}>${t('Готово')}</button></div>`)}`, options);
+      }}>${tool.done?.() ?? t('Готово')}</button></div>`)}`, options);
     options.hidden = chosen.length === 0;
     if (ours()) pop.refresh();
     shell.relayout();

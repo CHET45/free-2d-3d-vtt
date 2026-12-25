@@ -34,6 +34,7 @@ const player = (name: string): Actor => ({ role: 'player', name, key: nameKey(na
 const MIO = player('Мио');
 const KATYA = player('Катя');
 const SPECTATOR: Actor = { role: 'spectator' };
+const TV: Actor = { role: 'spectator', tv: true };
 
 // ── Sockets that record what they are sent ───────────────────────────────────
 
@@ -147,7 +148,7 @@ function opEnv(): OpEnv {
 // ── Equivalence ──────────────────────────────────────────────────────────────
 
 describe('equivalence: a replica built from the snapshot and the deltas equals viewOf', () => {
-  test('500 seeded random op sequences, for the GM, an owner, another player and a spectator', () => {
+  test('500 seeded random op sequences, for the GM, an owner, another player, a spectator and a television', () => {
     for (let seed = 1; seed <= 500; seed++) runSequence(seed, 20);
   });
 });
@@ -164,7 +165,7 @@ function runSequence(seed: number, steps: number): void {
   const gm = screen(fan, GM);
   const mio = screen(fan, MIO);
   const katya = screen(fan, KATYA);
-  screens.push(gm, mio, katya, screen(fan, SPECTATOR));
+  screens.push(gm, mio, katya, screen(fan, SPECTATOR), screen(fan, TV));
   const sync = (r: OpResult<unknown>) => {
     if (r.ok) fan.sync(r.touched);
   };
@@ -280,7 +281,7 @@ function runSequence(seed: number, steps: number): void {
       fan.resync(katya.probe.socket, katya.probe.socket.data.actor);
     },
     () => {
-      if (screens.length < 7) screens.push(screen(fan, pick([SPECTATOR, player('Юки'), MIO])));
+      if (screens.length < 8) screens.push(screen(fan, pick([SPECTATOR, player('Юки'), MIO])));
     },
     () => {
       const t: Touched = { ...emptyTouched(), settings: true };
@@ -734,7 +735,9 @@ describe('canary: nothing only the GM may know reaches a player or a spectator',
       const mio = await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
       const katya = await connectClient(t.url, { role: 'player', name: 'Катя', protocol: PROTOCOL });
       let watcher = await connectClient(t.url, { role: 'player', name: '', protocol: PROTOCOL });
-      clients.push(gm, mio, katya, watcher);
+      assert.equal((await gm.request('tv:set', { op: { kind: 'new' } })).ok, true);
+      const tv = await connectClient(t.url, { tv: true, key: (gm.all('tv').at(-1) as [{ key: string }])[0].key, protocol: PROTOCOL });
+      clients.push(gm, mio, katya, watcher, tv);
       const acks: unknown[] = [];
       const refused: string[] = [];
       const ask = async (c: TestClient, event: Parameters<TestClient['request']>[0], req: unknown) => {

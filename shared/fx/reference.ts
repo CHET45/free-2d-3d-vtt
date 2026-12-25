@@ -1,4 +1,5 @@
 // The text of docs/fx-reference.md, written from the registry so that the reference cannot drift from the checker.
+import type { Lang } from '../i18n.ts';
 import { LIMITS } from '../limits.ts';
 import { BLOCKS, CATALOG_VERSION } from './catalog.ts';
 import type { BlockType } from './catalog.ts';
@@ -66,7 +67,12 @@ function rangeOf(d: ParamDesc): string {
   }
 }
 
-function table(params: Record<string, ParamDesc>): string[] {
+/** The texts of a sample cast, for a reader of the English reference. */
+const SAMPLE: Readonly<Record<string, string>> = { 'Купол закрыт': 'The dome is closed', 'в цель': 'a hit' }; // lang: as is
+const example = (json: string, lang: Lang): string => (lang === 'ru' ? json : Object.entries(SAMPLE).reduce((s, [ru, en]) => s.replaceAll(ru, en), json));
+
+/** The names of the Russian screen stand beside the keys in the Russian reference alone. */
+function table(params: Record<string, ParamDesc>, lang: Lang): string[] {
   const keys = Object.keys(params);
   if (keys.length === 0) return ['No parameters.'];
   return [
@@ -74,16 +80,16 @@ function table(params: Record<string, ParamDesc>): string[] {
     '|---|---|---|---|---|',
     ...keys.map((k) => {
       const d = params[k];
-      return `| \`${k}\` (${esc(d.label)}) | ${typeOf(d)} | ${esc(rangeOf(d))} | ${esc(fmt(d.def))} | ${esc(d.doc)} |`;
+      return `| \`${k}\`${lang === 'ru' ? ` (${esc(d.label)})` : ''} | ${typeOf(d)} | ${esc(rangeOf(d))} | ${esc(fmt(d.def))} | ${esc(d.doc)} |`;
     }),
   ];
 }
 
-function blockSection(type: BlockType, b: BlockDesc): string[] {
+function blockSection(type: BlockType, b: BlockDesc, lang: Lang): string[] {
   const events = b.hit ? `start, hit, end; hit = start + ${HIT[type] ?? 'its hit offset'}` : 'start, end';
   const common = ['id', 'at', 'off', 'note', ...(b.multi ? ['repeat', 'every', 'stagger'] : []), ...(b.sfxAt !== 'none' ? ['sfx'] : [])];
   return [
-    `### \`${type}\` — ${b.label}`,
+    `### \`${type}\`${lang === 'ru' ? ` — ${b.label}` : ''}`,
     '',
     esc(b.doc),
     '',
@@ -94,21 +100,24 @@ function blockSection(type: BlockType, b: BlockDesc): string[] {
     `- Life of one instance: ${LIFE[type]}.`,
     `- Cost of one instance: ${COST[type]}.`,
     '',
-    ...table(b.params),
+    ...table(b.params, lang),
     '',
     'Example:',
     '',
     '```json',
-    b.example,
+    example(b.example, lang),
     '```',
     '',
   ];
 }
 
-function codeSection(id: string, c: CodeDesc): string[] {
+function codeSection(id: string, c: CodeDesc, lang: Lang): string[] {
+  const said = lang === 'ru'
+    ? { next: '«Следующий раунд»', defense: 'Защита', count: '«Молитва: 3-й раунд»' } // lang: as is, the words of the Russian screen
+    : { next: '“Next round”', defense: 'Defense', count: '“Prayer: round 3”' };
   const cost = `${c.cost.draws} draws, ${c.cost.particles} particles, ${c.cost.lights} lights, ${c.cost.voices} voices`;
   return [
-    `### \`${id}\` — ${c.label}`,
+    `### \`${id}\`${lang === 'ru' ? ` — ${c.label}` : ''}`,
     '',
     esc(c.doc),
     '',
@@ -116,22 +125,22 @@ function codeSection(id: string, c: CodeDesc): string[] {
     `- Cost: ${cost}.`,
     ...(c.lasting
       ? [
-        '- `lasts` (optional): after a real cast (not a preview) the effect stays on the figurine `on` names, past `dur`, and every screen, a late one too, plays its loop. `{ "until": "turn" }` (the default) keeps it for `"turns"` rounds of the table (1..10, default 1), the round of the cast counted, and «Следующий раунд» of the GM counts them; `"until": "gm"` keeps it until it is taken off. `"turns": 2` lasts the round of the cast and the next (an ability with `does` `extend` can renew it). The GM, and the owner of the bearer or of the caster, can take it off early. `"defense"`: what Защита shows added while it lasts, a whole number -10..10 or `"ce"` (the modifier of the stat of cursed energy of its bearer); the sheet itself never changes. `"count"`: a short name (up to 24 characters) for an effect that counts its rounds of activity instead of an end, its chip reading «Молитва: 3-й раунд» (usually with `"until": "gm"`); `"stages"`: up to 8 lines of what it has reached, line N shown in its details from its N-th round on, the last one staying. The effect of a hidden figurine, and one of a cast only the GM saw, never reach players.',
+        `- \`lasts\` (optional): after a real cast (not a preview) the effect stays on the figurine \`on\` names, past \`dur\`, and every screen, a late one too, plays its loop. \`{ "until": "turn" }\` (the default) keeps it for \`"turns"\` rounds of the table (1..10, default 1), the round of the cast counted, and ${said.next} of the GM counts them; \`"until": "gm"\` keeps it until it is taken off. \`"turns": 2\` lasts the round of the cast and the next (an ability with \`does\` \`extend\` can renew it). The GM, and the owner of the bearer or of the caster, can take it off early. \`"defense"\`: what ${said.defense} shows added while it lasts, a whole number -10..10 or \`"ce"\` (the modifier of the stat of cursed energy of its bearer); the sheet itself never changes. \`"count"\`: a short name (up to 24 characters) for an effect that counts its rounds of activity instead of an end, its chip reading ${said.count} (usually with \`"until": "gm"\`); \`"stages"\`: up to 8 lines of what it has reached, line N shown in its details from its N-th round on, the last one staying. The effect of a hidden figurine, and one of a cast only the GM saw, never reach players.`,
       ]
       : []),
     '',
-    ...table(c.params),
+    ...table(c.params, lang),
     '',
     'Example:',
     '',
     '```json',
-    c.example,
+    example(c.example, lang),
     '```',
     '',
   ];
 }
 
-export function renderReference(): string {
+export function renderReference(lang: Lang = 'ru'): string {
   const blocks = BLOCKS as Record<BlockType, BlockDesc>;
   const effects = CODE_FX as Record<string, CodeDesc>;
   const out = [
@@ -164,7 +173,7 @@ export function renderReference(): string {
     '',
     '## Blocks',
     '',
-    ...(Object.keys(blocks) as BlockType[]).flatMap((type) => blockSection(type, blocks[type])),
+    ...(Object.keys(blocks) as BlockType[]).flatMap((type) => blockSection(type, blocks[type], lang)),
     '## Sounds',
     '',
     '| sound | length |',
@@ -175,7 +184,7 @@ export function renderReference(): string {
     '',
     '## Code effects',
     '',
-    ...Object.keys(effects).flatMap((id) => codeSection(id, effects[id])),
+    ...Object.keys(effects).flatMap((id) => codeSection(id, effects[id], lang)),
   ];
   return `${out.join('\n').trimEnd()}\n`;
 }

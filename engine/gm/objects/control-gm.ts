@@ -11,7 +11,7 @@ import type { Table } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { patchObject } from './card-gm.ts';
 import type { ObjectsCtx, Subject } from './card-gm.ts';
-import { t } from '../../../shared/i18n.ts';
+import { heard, t } from '../../../shared/i18n.ts';
 
 /** The behaviours of the GM's record of `id`; undefined for an untouched piece or a record without any. */
 export function traitsOf(table: Table, id: Id): Traits | undefined {
@@ -87,7 +87,7 @@ export function controlRow(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
     </div>
     <div class="og-control-may" role="group" aria-label=${t('Что можно')}>
       ${shown.map((r) => html`<label class="gm-check"><input type="checkbox" data-right=${r} .checked=${c.may.includes(r)} ?disabled=${off}
-        @change=${() => toggleRight(r)}> ${RIGHT_LABELS[r]}</label>`)}
+        @change=${() => toggleRight(r)}> ${heard(RIGHT_LABELS[r])}</label>`)}
     </div>
     <button class="btn small og-control-off" type="button" ?disabled=${off} @click=${() => send(null)}>${t('Забрать')}</button>
   </div>`;

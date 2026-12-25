@@ -58,10 +58,17 @@ test('the materials share one texture; without a field it is one empty texel', (
   assert.equal(texture.image.data, field.data);
   assert.deepEqual([texture.image.width, texture.image.height, texture.image.depth], [6, 18, 8]);
   assert.deepEqual(u.sightGrid.value.toArray(), [-4, -1, 3, 0.25]);
+  const sent = [];
+  const renderer = { copyTextureToTexture: (from, to, box, at) => sent.push({ from, to, box: [...box.min.toArray(), ...box.max.toArray()], at: at.toArray() }) };
   const v = texture.version;
-  shade.changed();
-  assert.equal(texture.version, v + 1);
+  shade.changed([2, 5], renderer);
+  assert.equal(texture.version, v, 'the whole of it stays on the card');
+  assert.deepEqual([sent[0].box, sent[0].at], [[0, 0, 2, 6, 18, 5], [0, 0, 2]], 'only the layers that changed go there');
+  assert.ok(sent[0].to === texture && sent[0].from !== texture && sent[0].from.image.data === field.data);
+  assert.equal(sent[0].from.version, 0, 'the copy it is taken from is never sent itself');
   shade.show(null);
+  shade.changed([0, 1], renderer);
+  assert.equal(sent.length, 1, 'no field, nothing to send');
   assert.deepEqual([...u.sightFog.value.image.data], [0, 0]);
 });
 

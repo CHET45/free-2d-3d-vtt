@@ -7,7 +7,8 @@ One build (`dist/_2d`) plays every 2D scene. The page asks the server for the sc
 - `app.ts` — the canvas layers, the camera, the shell's regions; `setEditing(on)` steps the map's own grid and labels aside for the GM's draft
 - `pictures.ts` — the pictures of the floors: each loaded when its floor is first looked at and let go 20 s after it was left (`engine/floors/left.ts`, the slabs of the raised map too: `Slab.free`); `drawPicture` lays one over the metres of the map whatever its pixels are
 - `view.ts` — pure: the camera. The dock and the console lie over the map: opening, widening or closing them neither moves nor resizes it. Only a press of «Вся карта» (Home) fits the map beside the open panel (`createFitRoom`); a resize of the window fits it again while it is still the whole map. `room()` of `app.ts` is the free part of the screen, for the stand-ins of the ability previews
-- `grid.ts` — the lines of a grid, for the map and for the draft
+- `shift.ts` — pure: the view moved without drawing the map anew («The view moved», below)
+- `grid.ts` — the lines of a grid, for the map and for the draft: whole pixels of the device at every scale of the screen
 - `things.ts`, `zones.ts`, `area.ts` — things, zones and the aim's shapes from above; a thing with a `picture` trait draws its picture in place of its colours
 
 ## The map editor, `engine2d/gm/`
@@ -43,12 +44,12 @@ What both views of the map share is in `engine/fog/`: `mirror.ts`, `mask.ts` (th
 - `paint.ts` — pure: the base, then the actions in order — close paints, open wipes with `destination-out`; `repaintPlan`: added strokes are painted over the cached picture, an undo or a fill paints it anew
 - `draft.ts` — pure: the polygon's clicks, a stroke thinned within a quarter of its radius, a longer one sent as several actions in a row, the brush's wheel steps
 - `layer.ts` — the layer `fog` on both pages: one picture of the mask in map metres, shapes when zoomed in past it; players opaque with a soft light round their own figurines at their spot by the table (`tokens.rest`, never the hand of a drag) and the labels of places under the fog hidden (`ctx.veilPlaces`), the GM at 60 % in a cold tint — composed on a canvas of its own, never by CSS opacity — or opaque with «Глазами игрока»; drafts by key until the change with their `opId` comes back
-- The GM's tool «Туман» (key F, input mode `fog`): «Многоугольник», «Кисть» (wheel: size, Ctrl+wheel: zoom), «Закрыть / Открыть» (X), «Отменить» (Z), «Закрыть всё» / «Открыть всё» asked once more, what is left of the limits, the refusal `limit` in words.
+- The GM's tool «Туман» (key F, input mode `fog`): «Многоугольник», «Кисть» (wheel: size, Ctrl+wheel: zoom), «Закрыть / Открыть» (X), «Отменить» (Z), «Закрыть всё» / «Открыть всё» asked once more, what is left of the limits, the refusal `limit` in words. On a tablet (`touchPage()`) the strip has «−» and «+» for the brush, «Убрать точку» and «Замкнуть» for the polygon
 - In 2D Alt+click is a mark only while no tool is on (`markSwitch` `toolsFirst`).
 
 ## Walls and doors
 
-What walls do is on the page `visibility.md`. On a player's page `engine/fog/view.ts` holds the server's `walls` view and `fog/layer.ts` paints it under the fog drawn by hand: solid where nobody looked, dim where they were, clear where they look now. On a dark map the view says which edges are the end of the light (`fade`), and `engine/fog/soft.ts`, pure, makes a small picture of how clear each spot is, once per view and not per frame. `doors.ts` draws the doors and takes their clicks on both pages. The label of a place hides while a figurine stands on it (`coverPlaces` of `app.ts`): a label is a button and would take the figurine's clicks. The GM's page has no `areas`: he sees the whole map, until he takes the tool «Глазами игрока» (`gm/eyes.ts`): all players together, or one of them by `walls:as`. `fog/absent.ts` tells a player whose figurine is not on a map with walls why it is dark, with «Выйти на карту» where the map has an entry.
+What walls do is on the page `visibility.md`. On a player's page `engine/fog/view.ts` holds the server's `walls` view and `fog/layer.ts` paints it under the fog drawn by hand: solid where nobody looked, dim where they were, clear where they look now. On a dark map the view says which edges are the end of the light (`fade`), and `engine/fog/soft.ts`, pure, makes a small picture of how clear each spot is, once per view and not per frame. The flat page shows the darkness from one picture (`flat`: at most 2048 pixels long, 32 to a metre), put together when a view is first painted. In it the edges of what is seen are soft: what is out of sight is blurred, doubled and added to the darkness within the areas, so the softness only ever darkens and no spot is clearer than in the sharp picture. The raised map takes the sharp one (`paint`): its walls read the darkness on that very edge. The layer `fog` has both kinds on it, the walls' first; the fog drawn by hand is put together on a canvas of its own whenever walls hide something, for what it wipes out (an opening stroke, the light of a figurine) would wipe out their darkness too. `doors.ts` draws the doors and takes their clicks on both pages. The label of a place hides while a figurine stands on it (`coverPlaces` of `app.ts`): a label is a button and would take the figurine's clicks. The GM's page has no `areas`: he sees the whole map, until he takes the tool «Глазами игрока» (`gm/eyes.ts`): all players together, or one of them by `walls:as`. `fog/absent.ts` tells a player whose figurine is not on a map with walls why it is dark, with «Выйти на карту» where the map has an entry.
 
 ## Floors, `engine/floors/`, `engine2d/floors.ts`
 
@@ -87,8 +88,40 @@ Floors stand one over the other (`storeys.ts`). Each one the viewer knows of is 
 Forty figurines on a weak device set the measure. What a frame may not do and what stands instead:
 
 - A clip and a scaled portrait for every figurine: `tokens/discs.ts` paints a disc once, at its size on the screen, and the frames copy it. Its key names all it looks like (picture, colour, hidden, size of the figurine); what is added to a disc and is not in the key (the selection, a target's ring, the notch) is drawn by `tokens/layer.ts` over the copy. All discs together hold at most 48 MB.
-- Fine smoothing of a moving picture: `DrawFrame.moving` is true while the view moves and `REST_MS` after; the map is drawn with cheap smoothing and the discs are stretched until then, and one still frame draws both well.
+- Fine smoothing of a moving picture: `DrawFrame.moving` is true while the view moves and `REST_MS` after; the map is drawn with cheap smoothing and the discs are stretched until then, and still frames draw all well, a group of layers each.
+- An empty canvas: one nothing was drawn on (`Layer.inked`) is neither wiped nor laid over the others.
 - Points of a pencil line turned into screen points: a line keeps its `Path2D` in metres, the view moves the canvas.
+
+### The view moved
+
+The canvases are wider than the screen by a border (`borderOf`, 64 to 96 pixels). While the view goes at one scale the canvases are shifted by CSS and nothing is drawn, until the border runs out. The layers stand in three groups, each drawn for a view of its own: the map with its grid, the fog, all that goes with the figurines; the labels over the map (`ui.labelLayer`) go with the last. `planShift` draws at most one group a frame ahead of its end, so the work never comes all at once. A zoom, and a hand too fast for the border, draw everything within the screen, as every frame did before.
+
+The box of the labels has a layer of its own (`will-change`) while it is shifted and none in a zoom, where every plate in it would be painted anew; the canvases have one without asking.
+
+- The view is drawn with the corner of the map on a whole pixel of the device (`snapView`), so a shifted picture stays sharp and the groups never part by half a pixel. `ctx.view()` gives the view as it was asked for; `toScreen` and `toMap` go by the one drawn
+- What a drawing leaves out as off the screen must be off `DrawFrame.pad` too. A drawing that sets a transform of its own adds `DrawFrame.edge`
+- A mark on a layer of the figurines while they are shifted draws their whole group, for the labels of all four stand in one box. Something that marks a layer after every drawn frame would do so forever: it compares where the figurines stand first (`hud.ts`, `things.ts`)
+- `onView` is asked when the figurines are drawn for another view, not at every step of a shift
+
+`node tools/pan-bench.mjs` measures it: a dark house of 600 walls on a picture of 4096 × 2731, 40 figurines, in a Chrome with no window. It counts how long the browser's two threads were busy for a picture, the page's and the graphics', and the script within the first. The change from a page that drew every layer anew at every step, ms (the middle of four runs of the tool on one computer, before and after by turns):
+
+| Page | Hand | Thread of the page | Graphics | Script |
+|---|---|---:|---:|---:|
+| the player's, 375 × 812, processor ÷ 4 | pan | 8.3 → 6.1 | 4.3 → 1.2 | 3.5 → 1.6 |
+| | zoom | 7.6 → 7.3 | 3.5 → 1.7 | 4.0 → 2.8 |
+| | drag | 6.2 → 5.3 | 1.8 → 1.4 | 3.0 → 2.6 |
+| the player's, 1280 × 800 | pan | 1.5 → 0.9 | 3.2 → 1.1 | 0.6 → 0.2 |
+| | zoom | 1.3 → 1.2 | 3.5 → 1.7 | 0.6 → 0.4 |
+| | drag | 1.1 → 0.9 | 2.2 → 1.6 | 0.6 → 0.4 |
+| the game master's, 1280 × 800 | pan | 1.7 → 1.1 | 2.4 → 1.2 | 0.6 → 0.2 |
+| | zoom | 1.4 → 1.6 | 1.9 → 2.0 | 0.7 → 0.6 |
+| | drag | 1.5 → 1.1 | 2.4 → 1.8 | 0.8 → 0.5 |
+
+The game master's zoom differs from run to run by more than its two numbers do: played by turns in one go it is 1.53 → 1.56 for the thread of the page.
+
+## A figurine in hand
+
+The disc goes under the hand (`tokens.at`) on the layer `over`, below what it carries: with every move of the hand that layer and `tools` are drawn, the other figurines only when it comes over another cell. Its plate is hidden until it is let go, for a node of the page moved at every picture costs more than the whole drawing. A ring shows the cell it would land on (`tokens.landing`): that alone is told to the server, once for each cell, and what counts the way asks it. `tokens.rest` stays where the figurine was taken: the light of a player's own figurine must not look under the fog. Let go, the figurine stands on its cell at once and only its disc glides there, or back.
 
 ## The drawing by hand, `engine/table/sketch.ts`
 

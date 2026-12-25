@@ -10,16 +10,21 @@ import { freeSpot } from '../../shared/map-cells.ts';
 import type { Vec3 } from '../../shared/model.ts';
 import type { KnownWalls } from '../../shared/protocol.ts';
 import type { InputMode } from '../../engine/input-core.ts';
+import { mountCopies } from '../../engine/gm/table/copy.ts';
 import { PLACE_TOKEN_MODE, type PlaceRequest } from '../../engine/gm/table/place.ts';
+import { touchPage } from '../../engine/gm/touch-page.ts';
 import { clusterOffsets } from '../../engine/table/state/geometry.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d } from '../app.ts';
 import { cellsOf, clamp, discRadius, snapPoint } from '../tokens/geom.ts';
+import type { TokenLayer2d } from '../tokens/layer.ts';
 import { t } from '../../shared/i18n.ts';
 
 /** The hint chip fades after 6 s; shown again sooner, it stays up while the mode lasts. */
 const HINT_EVERY_MS = 4_000;
 const BEHIND = '#ff5a5a';
+/** So many cells off the mouse a free place for copies is looked for. */
+const ASIDE = 6;
 
 /** The spots of a group around a map point: one cell apart, each on its cell unless `free`, inside the map. */
 export function spotsAround(
@@ -75,6 +80,60 @@ export function arrangedSpots(ctx: Pick<App2d, 'map' | 'size'>, x: number, z: nu
   });
 }
 
+/**
+ * The same for copies put down where the mouse is: it is over the figurine they were made of as a rule, so all of them
+ * step aside together to where nobody stands, and one that finds no room so takes the nearest free cell. `there`: who stands.
+ */
+export function copySpots(
+  ctx: Pick<App2d, 'map' | 'size'>, x: number, z: number, list: readonly Arranged[], there: readonly Arranged[],
+): Array<[number, number]> {
+  const { grid } = ctx.map;
+  const { w, h } = ctx.size;
+  const spots = arrangedSpots(ctx, x, z, list, false);
+  const apart = (px: number, pz: number, cells: number, from: readonly Arranged[]): boolean => from.every((q) => {
+    const near = ((q.cells + cells) / 2) * grid.step - 1e-3;
+    return Math.abs(q.x - px) >= near || Math.abs(q.z - pz) >= near;
+  });
+  const inside = (v: number, cells: number, side: number): boolean => v - (cells * grid.step) / 2 > -1e-3 && v + (cells * grid.step) / 2 < side + 1e-3;
+  const free = (dx: number, dz: number): boolean => spots.every(([px, pz], i) => apart(px + dx, pz + dz, list[i].cells, there)
+    && (dx === 0 && dz === 0 || (inside(px + dx, list[i].cells, w) && inside(pz + dz, list[i].cells, h))));
+  const steps: Array<[number, number]> = [];
+  for (let i = -ASIDE; i <= ASIDE; i++) for (let j = -ASIDE; j <= ASIDE; j++) steps.push([i * grid.step, j * grid.step]);
+  // to the right of it first, then below
+  const way = steps.sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || b[0] - a[0] || b[1] - a[1]).find(([dx, dz]) => free(dx, dz));
+  if (way) return spots.map(([px, pz]) => [px + way[0], pz + way[1]]);
+  const taken = [...there];
+  return spots.map(([px, pz], i) => {
+    const { cells } = list[i];
+    const spot = apart(px, pz, cells, taken) ? [px, pz] as [number, number] : freeSpot(px, pz, grid, cells, w, h, (a, b) => apart(a, b, cells, taken));
+    taken.push({ x: spot[0], z: spot[1], cells });
+    return spot;
+  });
+}
+
+/** Ctrl+C and Ctrl+V of the flat map: the copies land where the mouse is. */
+export function mountCopies2d(table: Table<App2d>, tokens: Pick<TokenLayer2d, 'ids' | 'at'>): void {
+  const { ctx, store } = table;
+  /** The mouse over the map, on the screen; null: over a panel or off the window. */
+  let mouse: { x: number; y: number } | null = null;
+  window.addEventListener('pointermove', (e) => {
+    mouse = e.pointerType === 'mouse' && e.target instanceof HTMLCanvasElement ? { x: e.clientX, y: e.clientY } : null;
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { mouse = null; });
+  mountCopies(table, (req) => {
+    if (mouse === null || !req.figures) return false;
+    const list = req.figures.map((f) => ({ x: f.at[0], z: f.at[2], cells: cellsOf(f.look?.scale) }));
+    const there = tokens.ids().flatMap((id) => {
+      const p = store.token(id)?.p;
+      // one on another floor is on no spot of this one
+      return p && tokens.at(id) ? [{ x: p[0], z: p[2], cells: cellsOf(store.charOf(id)?.look.scale) }] : [];
+    });
+    const { y } = ctx.floors.now();
+    void req.commit(copySpots(ctx, ...ctx.toMap(mouse.x, mouse.y), list, there).map(([x, z]): Vec3 => [x, y, z]));
+    return true;
+  });
+}
+
 /** Enters the 'place-token' mode on a 2D map. One click places the whole group; Shift+click keeps the mode. */
 export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
   const { ctx } = table;
@@ -94,8 +153,9 @@ export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
       ctx.markDirty('tools');
     });
   };
-  const instruction = t`Щёлкните по карте, куда поставить: ${req.title}. Alt — не по клеткам. Shift — поставить ещё. Esc — отмена`
-    + (group ? `. ${t('Красный пунктир: фигурка окажется за стеной')}` : '');
+  const finger = touchPage();
+  const instruction = (finger ? t`Коснитесь места, куда поставить: ${req.title}` : t`Щёлкните по карте, куда поставить: ${req.title}. Alt — не по клеткам. Shift — поставить ещё. Esc — отмена`)
+    + (group && !finger ? `. ${t('Красный пунктир: фигурка окажется за стеной')}` : '');
   let pointer: { x: number; y: number; alt: boolean } | null = null;
   let hinted = performance.now();
   // Each click's commit waits for the one before: a second group of a new NPC must find the first one's character

@@ -317,7 +317,7 @@ describe('place: what it never does', () => {
 
 describe('the layout in campaign.mjs', () => {
   const run = (...args: string[]) => {
-    const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } });
     return { code: r.status ?? -1, out: r.stdout, err: r.stderr };
   };
 

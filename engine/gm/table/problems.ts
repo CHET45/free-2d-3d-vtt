@@ -76,7 +76,7 @@ export function problemRow(p: FileProblem): ProblemRow {
 export function checkLine(file: string, i: Issue): string {
   const at = i.line !== undefined ? `:${i.line}:${i.col ?? 1}` : '';
   const head = `campaign/${file}${at}${i.path ? ` ${i.path}` : ''} [${i.code}] ${heard(i.msg)}`;
-  return i.hint ? `${head}\n  ${i.hint}` : head;
+  return i.hint ? `${head}\n  ${heard(i.hint)}` : head;
 }
 
 /** What «Скопировать для разработчика» puts on the clipboard: the file and all its issues. */

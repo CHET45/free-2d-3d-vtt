@@ -1,7 +1,8 @@
 // The texts of the «i» marks beside the fields of the sheet and of the workshop (engine/table/ui/info-tip.ts draws them):
 // what a thing is, what it changes, where to look and how to change it. Plain Russian for players; the players' build
 // carries every line, so nothing here may name what only the GM knows. help.test.mjs checks that every key a page uses
-// has a text and every text is used.
+// has a text and every text is used. The English is by key, in lang/help-en.ts and engine/workshop/lang/help-en.ts, which
+// i18n.test.ts holds whole (lang: the whole file as is).
 
 import { PORTABLE_LIMITS, sizeText } from './portable-assets.ts';
 

@@ -8,6 +8,7 @@ import { UP, onFloor, unitUp } from '../../../shared/surface.ts';
 import type { InputMode } from '../../input-core.ts';
 import { layOn } from '../../table/tokens/math.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
+import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** The input mode of placing on a surface; the tools menu's row «На стену» shows it (tools.ts). */
@@ -34,7 +35,7 @@ export function surfaceSpot(point: readonly number[], normal: readonly number[],
 /** Enters the mode for one figurine of the table; one click puts it, Escape cancels. */
 export function startSurfacePlacing(table: Table, tokenId: Id, title: string, radius: number, color: string): void {
   const { ctx, store } = table;
-  const instruction = t`Щёлкните по стене, потолку или полу, куда поставить: ${title}. Esc — отмена`;
+  const instruction = touchPage() ? t`Коснитесь стены, потолка или пола, куда поставить: ${title}` : t`Щёлкните по стене, потолку или полу, куда поставить: ${title}. Esc — отмена`;
   const geometry = new THREE.RingGeometry(radius * 0.8, radius * 1.1, 40).rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(geometry, material);

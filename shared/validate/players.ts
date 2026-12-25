@@ -5,7 +5,7 @@ import { asString } from '../checkers.ts';
 import { cleanName, nameKey } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
-import type { PlayerKey, PlayerRoster } from '../model.ts';
+import type { PlayerKey, PlayerRoster, TvKey } from '../model.ts';
 import { at, FILE_KEYS, finish, readObject, refuse } from './common.ts';
 import type { Read, Shape } from './common.ts';
 
@@ -67,9 +67,16 @@ const playersList: Read<PlayerKey[]> = (v, path, out) => {
   return failed ? undefined : list;
 };
 
-const PLAYERS_FILE: Shape<PlayerRoster> = { players: { read: playersList, fallback: () => [] } };
+const TV_FILE: Shape<TvKey> = { key: { read: playerKey }, sound: { read: (v, path, out) => (v === true ? true : refuse(out, path, 'type', 'ожидалось true; без звука строки «sound» нет')), optional: true } };
+
+const PLAYERS_FILE: Shape<PlayerRoster> = {
+  players: { read: playersList, fallback: () => [] }, tv: { read: (v, path, out) => readObject(v, path, out, TV_FILE, 'file'), optional: true },
+};
 
 export function parsePlayersFile(raw: unknown): Result<PlayerRoster> {
   const out: Issue[] = [];
-  return finish(readObject(raw, '', out, PLAYERS_FILE, 'file', FILE_KEYS), out);
+  const roster = readObject(raw, '', out, PLAYERS_FILE, 'file', FILE_KEYS);
+  // one key may not open the table both as a player and as the screen of them all
+  if (roster?.tv !== undefined && roster.players.some((p) => p.key === roster.tv?.key)) refuse(out, '/tv/key', 'invariant', 'этот ключ уже есть у игрока');
+  return finish(roster, out);
 }

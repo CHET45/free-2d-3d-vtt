@@ -6,9 +6,12 @@ import { mountStairs } from '../../engine/floors/stairs.ts';
 import '../../engine/net/session.css';
 import { createServerClock } from '../../engine/net/clock.ts';
 import { lookAtOwn } from '../../engine/net/own-figurine.ts';
-import { pageKey } from '../../engine/net/player-key.ts';
+import { onTv, pageKey } from '../../engine/net/player-key.ts';
 import { mountPlayerLink, pageName } from '../../engine/net/player-link.ts';
 import { connect } from '../../engine/net/protocol.ts';
+import { dressTv } from '../../engine/net/tv/card.ts';
+import { mountTv } from '../../engine/net/tv/screen.ts';
+import '../../engine/net/tv/tv.css';
 import { createToasts } from '../../engine/net/ui.ts';
 import { mountViewSwitch } from '../../engine/net/view-switch.ts';
 import { attachRound } from '../../engine/table/round.ts';
@@ -27,16 +30,18 @@ import { attachTokenHud2d } from '../tokens/hud.ts';
 import { lookToView } from '../view.ts';
 import { attachTokens2d } from '../tokens/layer.ts';
 import { attachThings2d } from '../things.ts';
+import { tvCamera2d } from '../tv.ts';
 import { attachZones2d } from '../zones.ts';
 
 /** Everything up to the name runs at once, so that nothing the server sends after the connect can be missed. */
 async function join(ctx: App2d, namePromise: Promise<string>, key: string | null): Promise<void> {
+  const tv = onTv();
   const toast = createToasts(ctx.ui.shell.hud.above);
   const socket = connect('player', '', { autoConnect: false });
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
-  const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage2d(ctx) });
+  const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage2d(ctx), ...(tv ? { lobby: false } : {}) });
   // the status line first in the top row after the scene button, before what the layers put there
-  const link = mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.setLocked(s.camLock) });
+  const link = tv ? null : mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.setLocked(s.camLock) });
   attachRound(table);
   attachFloors2d(table);
   const tokens = attachTokens2d(table);
@@ -48,25 +53,29 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   const sight = attachSight2d(table);
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
   attachDoors2d(table, sight, fog.closed);
-  mountStairs(table, {
+  if (!tv) mountStairs(table, {
     floors: ctx.floors, look: ([x, , z]) => ctx.lookAt(x, z, true),
     hidden: (x, z, floor) => (floor === null && fog.closed(x, z)) || sight.dark(x, z, floor),
   }, [sight.onChange, fog.onChange]);
   attachSketch2d(table);
-  mountViewSwitch(table, false);
-  mountAbsent(table, sight);
+  if (!tv) {
+    mountViewSwitch(table, false);
+    mountAbsent(table, sight);
+  }
   table.store.on('settings', () => ctx.setGrid(table.store.settings().grid !== false));
   socket.on('connect', () => void clock.measure());
   const { store } = table;
-  if (ctx.device.coarse) lookAtOwn(table);
-  followOwn(table, ctx.floors, ([x, , z]) => {
+  // a television goes after the whole party, a player's page after his own figurine
+  const screen = tv ? mountTv(table, socket, key, { camera: tvCamera2d(ctx), dark: sight.walled, onDark: (fn) => void sight.onChange(fn) }) : null;
+  if (ctx.device.coarse && !tv) lookAtOwn(table);
+  if (!tv) followOwn(table, ctx.floors, ([x, , z]) => {
     if (!ctx.locked()) ctx.lookAt(x, z, true);
   });
 
   // ── Marks and the GM's «Смотрите сюда» ─────────────────────────────────────
   const marks = createMarks2d(ctx);
   // A mark is not sent to chosen viewers yet: one not shown to everybody stays on this page
-  mountMarkTool2d(table, (p) => {
+  if (!tv) mountMarkTool2d(table, (p) => {
     if (table.whoSees.get('mark') === 'all') socket.emit('mark', { p });
     else marks.show({ p, name: store.me().name, gm: false, look: false, at: clock.now() });
   }, () => socket.connected || table.whoSees.get('mark') !== 'all');
@@ -84,17 +93,20 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
     ctx.setView(lookToView(v, ctx.screen()), true);
   });
 
+  if (screen) return screen.start();
   // while the player types the nick the table cannot load: the loading screen waits under the dialog
   ctx.loading.waitForPlayer(true);
   const name = await namePromise;
   ctx.loading.waitForPlayer(false);
-  link.start(name);
+  link?.start(name);
 }
 
 /** The players' page of a 2D scene. */
 export function startPlayer2d(scene: ScenePage): void {
   // a page with a personal link is named by the server, never asked
   const key = pageKey();
-  const namePromise = pageName(key);
-  startApp2d(scene, { extend: (ctx) => void join(ctx, namePromise, key) });
+  // a television has no name, and is silent until the GM lets it sound
+  const tv = dressTv();
+  const namePromise = tv ? Promise.resolve('') : pageName(key);
+  startApp2d(scene, { extend: (ctx) => void join(ctx, namePromise, key), ...(tv ? { toggles: [{ id: 'sound', label: '', on: false }] } : {}) });
 }

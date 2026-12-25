@@ -291,7 +291,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   });
   opened.onProblems(emitProblems);
 
-  const { door, players, roster, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens, admit } = createIdentity({
+  const { door, players, roster, tv, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens, admit } = createIdentity({
     isGmCookie: o.isGmCookie, cloudflare: o.cloudflare, publicOrigin: o.publicOrigin, log: o.log,
     io, sockets, clock, keys, binds, world: w, record, notice,
     tunnel: () => link.url,
@@ -430,7 +430,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
 
   const snapshotFor = createSnapshots({
     scene: o.scene, hooks: o.hooks, world: w, clock, play: () => play!, worldEpoch: () => worldEpoch, link: () => link, problems,
-    keys, door, roster, relay, fan, casts, journal, rollAsks, sound, sketch, party, encounters, wallsFirst: follow.wallsFirst,
+    keys, door, roster, tv, relay, fan, casts, journal, rollAsks, sound, sketch, party, encounters, wallsFirst: follow.wallsFirst,
   });
 
   // before anybody comes, and before a recording that goes on notes who stands where
@@ -506,7 +506,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     admits({ key, passHex }) {
       if (!keys.keyed()) return true;
       const pass = typeof key === 'string' ? passOf(key) : typeof passHex === 'string' && /^[0-9a-f]{64}$/.test(passHex) ? Buffer.from(passHex, 'hex') : null;
-      return pass !== null && keys.nameOf(pass) !== null;
+      return pass !== null && (keys.nameOf(pass) !== null || keys.holdsTv(pass));
     },
     assets: { list: assets.list, drop: assets.drop, ingest: assets.ingest },
     // a request that waits for the library, or a move, never lands on the table half returned

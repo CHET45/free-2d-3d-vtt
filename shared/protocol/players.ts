@@ -1,6 +1,6 @@
 // Who joins and under which name: the link, the handshake, the roster of personal keys, those who wait at the door.
 
-import type { Id, PlayerKey } from '../model.ts';
+import type { Id, PlayerKey, TvKey } from '../model.ts';
 
 /**
  * The link the GM gives the players and whom it works for. `web`: anybody; `home`: the home network; `soon`: the home
@@ -14,11 +14,15 @@ export interface PlayersLink {
   others?: string[];
 }
 
-/** `key`: the personal key of a player's link (campaign/players.json); while the table has a roster it alone admits a player. */
+/**
+ * `key`: the personal key of a player's link (campaign/players.json); while the table has a roster it alone admits a player.
+ * `tv`: the page is the screen for a television, and `key` that of its link.
+ */
 export interface HandshakeAuth {
   role: 'player' | 'gm';
   name?: string;
   key?: string;
+  tv?: true;
   /** A secret of this browser (engine/net/device.ts), by which a name knows it. */
   device?: string;
   protocol?: number;
@@ -33,6 +37,10 @@ export type PlayersOp =
   | { kind: 'add'; name: string }
   | { kind: 'rekey'; name: string }
   | { kind: 'remove'; name: string };
+/** The GM's link of the screen for a television: made (or made anew: the old link stops working), switched off, let sound. */
+export type TvOp = { kind: 'new' } | { kind: 'off' } | { kind: 'sound'; on: boolean };
+/** GM only: the link and how many screens are open by it. */
+export interface TvLink extends TvKey { screens: number }
 export interface RosterEntry { name: string; screens: number }
 
 export interface PlayerRequests {
@@ -40,6 +48,8 @@ export interface PlayerRequests {
   'rename':         { req: { to: string; carry: boolean };                          res: { name: string; carried: number } };
   /** GM only: the roster of players and their keys; the list comes back as the event `players`. */
   'players:set':    { req: { op: PlayersOp };                                        res: {} };
+  /** GM only: the link of the screen for a television; it comes back as the event `tv`. */
+  'tv:set':         { req: { op: TvOp };                                             res: {} };
   /** GM only: the answer to a browser that waits (`Knock`). */
   'player:admit':   { req: { id: Id; ok: boolean };                                  res: {} };
 }
@@ -48,9 +58,10 @@ export interface PlayerEvents {
   /**
    * Sent right before the server drops this screen, so the page does not come back by itself and push out another.
    * 'screens': the name is open on too many screens; 'watchers': too many screens without a name; 'key': the page's
-   * personal key is no longer the roster's (a new key, the player taken off, or the table now admits by links only).
+   * personal key is no longer the roster's (a new key, the player taken off, or the table now admits by links only);
+   * 'tv': the link of this screen for a television was switched off or made anew.
    */
-  bye(reason: 'screens' | 'watchers' | 'key'): void;
+  bye(reason: 'screens' | 'watchers' | 'key' | 'tv'): void;
   roster(list: RosterEntry[]): void;
   /** GM only: the roster of players with their keys, the whole list on every change. */
   players(list: PlayerKey[]): void;
@@ -59,4 +70,8 @@ export interface PlayerEvents {
   /** This page waits for the GM under a name, or (null) no longer does. Let in, it gets a snapshot under the name. */
   waiting(w: Waiting | null): void;
   link(l: PlayersLink): void;
+  /** GM only: the link of the screen for a television, null without one. */
+  tv(l: TvLink | null): void;
+  /** To that screen: the GM let it sound, or silenced it. */
+  'tv:sound'(on: boolean): void;
 }

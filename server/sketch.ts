@@ -11,6 +11,7 @@ import { shownParts, sketchIssue } from '../shared/sketch.ts';
 import { bitOf } from '../shared/walls.ts';
 import type { SketchChange, SketchFile, SketchLine, SketchPoint, SketchView } from '../shared/sketch.ts';
 import { parseSketchFile } from '../shared/validate/sketch.ts';
+import { viewerKey } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
@@ -136,8 +137,6 @@ export async function openSketch(o: {
     if (cut?.rev !== rev) outside.set(l, (cut = { rev, parts: shownParts(l.points, o.fog.closed) }));
     return cut.parts;
   }
-
-  const viewerKey = (a: Actor): string => (a.role === 'player' ? `p:${a.key}` : a.role);
 
   function viewsFor(a: Actor): SketchView[] {
     const key = viewerKey(a);

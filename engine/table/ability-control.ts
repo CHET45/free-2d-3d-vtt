@@ -10,6 +10,7 @@ import { choiceCounter, choiceMax } from '../../shared/fx/does.ts';
 import type { Counter, Id } from '../../shared/model.ts';
 import type { AimData, Snapshot } from '../../shared/protocol.ts';
 import type { AbilityView } from '../../shared/view.ts';
+import { onTv } from '../net/player-key.ts';
 import { onPageVolume, volumeNow } from '../settings/volume.ts';
 import { isPhone, onPhone } from '../shell/phone.ts';
 import type { Casting } from './casts.ts';
@@ -221,6 +222,8 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     if (id !== 'sound' || disposed) return;
     soundOn = on;
     audio?.setVolume(on ? volumeNow() : 0);
+    // on a television it is the GM's word, no choice of a player's page in the same browser
+    if (onTv()) return;
     try {
       localStorage.setItem(SOUND_KEY, on ? '1' : '0');
     } catch {

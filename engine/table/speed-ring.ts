@@ -6,12 +6,15 @@
 // Local: nothing is sent; what a figurine spent is what this page saw (state/stride.ts).
 
 import * as THREE from 'three';
+import { NO_WAY, wayOf } from '../../shared/diagonal.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import type { TokenMove } from '../../shared/protocol.ts';
 import { hintsNow, onHints } from '../settings/hints.ts';
+import { measureNow } from '../settings/measure.ts';
 import { sceneWalls } from './scene-sight.ts';
 import { hasSheet } from './state/read.ts';
 import { createStrideLog, reachOutline, speedRing } from './state/stride.ts';
+import type { SpeedRing } from './state/stride.ts';
 import type { Table3D as Table } from './stage3d.ts';
 import { tokenLayer } from './tokens/attach.ts';
 
@@ -121,14 +124,14 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
     return { id, speed: char.speed, held: hand === id };
   };
 
-  const draw = (center: Vec3, radius: number, over: boolean): void => {
+  const draw = (center: Vec3, { reach, over }: SpeedRing): void => {
     const walls = sceneWalls(ctx);
     const [cx, cy, cz] = center;
     // a test's stand-in has no floors
     const ray = (dx: number, dz: number, r: number): number => Math.min(ctx.floorEnd?.(center, dx, dz, r) ?? Infinity, walls
       ? walls.hit([cx, cy + RAY_RISE, cz], [cx + dx * (r + 0.01), cy + RAY_RISE, cz + dz * (r + 0.01)])
       : Infinity);
-    const radii = reachOutline(radius, SIDES, ray);
+    const radii = reachOutline(reach, SIDES, ray);
     const y = cy + LIFT;
     const fp = fillGeo.getAttribute('position') as THREE.BufferAttribute;
     const ep = edgeGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -161,19 +164,21 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
     const now: Vec3 = [feet.x, feet.y, feet.z];
     // in hand the ring stays where the figurine was taken from; otherwise it goes with the figurine (a path, a glide)
     const center = s.held ? log.last(s.id) ?? now : now;
-    const dragged = s.held ? Math.hypot(now[0] - center[0], now[2] - center[2]) : 0;
-    const ring = speedRing(s.speed, log.spent(s.id, round()), dragged);
-    const key = `${s.id}|${center.map((v) => v.toFixed(3)).join(',')}|${ring.radius.toFixed(3)}|${ring.over}`;
+    const dragged = s.held ? wayOf(now[0] - center[0], now[2] - center[2]) : NO_WAY;
+    const measure = measureNow();
+    const spent = log.spent(s.id, round());
+    const ring = speedRing(s.speed, spent, dragged, measure);
+    const key = `${s.id}|${center.map((v) => v.toFixed(3)).join(',')}|${ring.left.toFixed(3)}|${ring.over}|${measure.rule}|${spent.short.toFixed(3)}`;
     let redraw = changed;
     changed = false;
     if (key !== shownKey) {
       shownKey = key;
-      if (ring.radius > 0) draw(center, ring.radius, ring.over);
+      if (ring.left > 0) draw(center, ring);
       else group.visible = false;
       redraw = true;
     }
     // the read-out of the move itself shows only once the figurine left its spot
-    const text = s.held && dragged > 0.05 ? ring.text : '';
+    const text = s.held && dragged.line > 0.05 ? ring.text : '';
     if (text !== note) redraw = true;
     setNote(text, ring.over);
     return redraw;

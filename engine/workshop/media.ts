@@ -1,3 +1,4 @@
+import { heard, t } from '../../shared/i18n.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { PORTABLE_LIMITS, PORTABLE_MIME, portableAssetBytes, type PortableAsset } from '../../shared/portable.ts';
 import { readPortableAssets, sizeText } from '../../shared/portable-assets.ts';
@@ -20,11 +21,11 @@ async function hashId(bytes: Uint8Array<ArrayBuffer>, ext: string) {
 }
 
 export async function uploadMedia(file: Blob, kind: 'model' | 'image', maxSide = 1024): Promise<PortableAsset> {
-  if (kind === 'model' && file.size > PORTABLE_LIMITS.model) throw new Error('Модель больше ' + sizeText(PORTABLE_LIMITS.model));
+  if (kind === 'model' && file.size > PORTABLE_LIMITS.model) throw new Error(t`Модель больше ${heard(sizeText(PORTABLE_LIMITS.model))}`);
   const prepared = kind === 'image' ? (await prepareImage(file, maxSide)).blob : file;
   const bytes = new Uint8Array(await prepared.arrayBuffer());
   const ext = sniffKind(bytes);
-  if (!ext || (ext === 'glb') !== (kind === 'model')) throw new Error('Неподходящий формат файла');
+  if (!ext || (ext === 'glb') !== (kind === 'model')) throw new Error(t('Неподходящий формат файла'));
   const id = await hashId(bytes, ext);
   const name = file instanceof File ? file.name.replace(/\.[^.]*$/, '').slice(0, LIMITS.assetName - 6) : 'media';
   const asset = { id, name: (name || 'media') + '.' + ext, mime: PORTABLE_MIME[ext], data: base64(bytes) };
@@ -38,7 +39,7 @@ export async function uploadMedia(file: Blob, kind: 'model' | 'image', maxSide =
 export async function decodeMedia(asset: PortableAsset, env: VisualEnv) {
   const bytes = portableAssetBytes(asset);
   const ext = asset.id.split('.').at(-1)!;
-  if (await hashId(bytes, ext) !== asset.id) throw new Error('Содержимое не совпадает с идентификатором ресурса ' + asset.id);
+  if (await hashId(bytes, ext) !== asset.id) throw new Error(t`Содержимое не совпадает с идентификатором ресурса ${asset.id}`);
   const blob = new Blob([bytes], { type: asset.mime });
   const url = URL.createObjectURL(blob);
   try {
@@ -52,6 +53,6 @@ export async function decodeMedia(asset: PortableAsset, env: VisualEnv) {
   } catch (e) {
     URL.revokeObjectURL(url);
     const reason = typeof e === 'object' && e && 'message' in e ? String(e.message) : String(e);
-    throw new Error('Не удалось открыть «' + asset.name + '». ' + reason);
+    throw new Error(t`Не удалось открыть «${asset.name}». ${heard(reason)}`);
   }
 }

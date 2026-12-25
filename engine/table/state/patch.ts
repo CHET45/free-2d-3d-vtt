@@ -250,6 +250,8 @@ export function applyCharPatch<T extends CharView>(c: T, p: CharSet): T {
 export function applyTokenPatch(t: TokenView, p: TokenEdit): TokenView {
   const { hidden, label } = p;
   const out: TokenView = { ...t, ...defined({ hidden, label }) };
+  if (p.aura) out.aura = p.aura;
+  else if (p.aura === null) delete out.aura;
   if (t.vitals) out.vitals = applyVitals(t.vitals, p);
   if (t.vitals && p.conditions) {
     let list = t.conditions ?? [];

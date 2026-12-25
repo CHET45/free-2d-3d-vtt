@@ -241,6 +241,15 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
     const c = store.object(v.carrier.id);
     return c !== undefined && c.view !== 'absent' && runs(c, now, depth + 1);
   };
+  /** The figurine a thing goes along with, also on another thing. */
+  const bearerOf = (v: Shown, depth = 0): Id | null => {
+    const c = v.carrier;
+    if (c?.kind !== 'object') return c?.kind === 'token' ? c.id : null;
+    const by = depth <= 8 ? store.object(c.id) : undefined;
+    return by === undefined || by.view === 'absent' ? null : bearerOf(by, depth + 1);
+  };
+  /** Where the bearers stood when the things were last put in their hands. */
+  let rode = '';
   /** The top of a thing as drawn: the highest of its parts. */
   const top = (d: Drawn): number => d.feet.reduce((m, f) => Math.max(m, f.y1), -Infinity);
   /** The height its floor is told by: its own, or that of what carries it (a hand is far over the floor). */
@@ -490,7 +499,10 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
       if (store.selection() !== null && selected !== null) select(null);
     }),
     tokens.onDraw(() => {
-      if (drawn.some((d) => d.v.carrier !== undefined)) sync();
+      const at = drawn.map(({ v }) => bearerOf(v)).filter((id) => id !== null).map((id) => `${tokens.at(id)},${tokens.facing(id)}`).join(' ');
+      if (at === rode) return;
+      rode = at;
+      sync();
     }),
   ];
 

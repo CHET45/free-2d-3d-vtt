@@ -963,3 +963,65 @@ test('no hold for a mouse, a finger that moved, two fingers, a tool, or where no
   idle.up(finger(1, 10, 10, { buttons: 0, t: 100 }));
   assert.equal(clicks, 1, 'a hold nobody used changes nothing');
 });
+
+// ── A hand without a keyboard ─────────────────────────────────────────────────
+
+test('a kept Shift or Alt reaches the layers and the mode as if the key were down, and says that it is kept', () => {
+  const core = createInputCore();
+  const seen = [];
+  const note = (p) => (seen.push([p.shift, p.alt, p.kept === true]), false);
+  core.layer({ click: note, down: (p) => (note(p), null) }, 0);
+  const tap = (over = {}) => {
+    core.down(finger(1, 10, 10, over));
+    core.up(finger(1, 10, 10, { buttons: 0, t: 50, ...over }));
+  };
+  tap();
+  core.keep('shift', true);
+  assert.equal(core.kept('shift'), true);
+  tap();
+  tap({ shift: true });
+  core.keep('shift', false);
+  core.keep('alt', true);
+  core.enter({ id: 'place', click: note });
+  tap();
+  core.keep('alt', false);
+  tap();
+  assert.deepEqual(seen, [
+    [false, false, false], [false, false, false], [true, false, true], [true, false, true], [true, false, false], [true, false, false],
+    [false, true, true], [false, false, false],
+  ]);
+});
+
+test('a drag begun by a finger goes on with the kept key, and a shortcut hears the real keys alone', () => {
+  const core = createInputCore();
+  const heard = [];
+  const moves = [];
+  core.keep('alt', true);
+  core.shortcut((p) => (heard.push(p.alt), false), 0);
+  core.layer({ down: () => ({ move: (p) => moves.push(p.alt), end: (p) => moves.push(p.alt) }) }, 0);
+  core.down(finger(1, 0, 0));
+  core.move(finger(1, 40, 0, { t: 10 }));
+  core.frame();
+  core.up(finger(1, 60, 0, { t: 20, buttons: 0 }));
+  assert.ok(moves.length >= 2 && moves.every((v) => v === true), String(moves));
+  const other = createInputCore();
+  other.keep('alt', true);
+  other.shortcut((p) => (heard.push(p.alt), false), 0);
+  other.down(finger(1, 0, 0));
+  other.up(finger(1, 0, 0, { t: 20, buttons: 0 }));
+  assert.deepEqual(heard, [false], 'Alt+click is a mark: a switch for the cells sets none');
+});
+
+test('a button stands for a key: the mode answers first, Escape leaves it, and an unused one says so', () => {
+  const core = createInputCore();
+  const got = [];
+  core.bindKey('KeyQ', (k) => (got.push([k.code, k.shift]), true));
+  core.keep('shift', true);
+  assert.equal(core.press('KeyQ'), true);
+  assert.deepEqual(got, [['KeyQ', true]]);
+  core.enter({ id: 'ruler', key: (k) => (got.push(k.code), k.code === 'Backspace') });
+  assert.equal(core.press('Backspace'), true);
+  assert.equal(core.press('Escape'), true);
+  assert.equal(core.mode(), null);
+  assert.equal(core.press('Backspace'), false);
+});

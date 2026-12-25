@@ -14,3 +14,7 @@
   .floors-go { padding: 9px 12px; }
   .floors-open { width: 38px; }
 }
+/* a phone: the round bar has the row under the scene's button, the floors come after it */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .hud:has(> .sh-strip.sh-row1 .turn-bar) > .floors { margin-top: 49px; }
+}

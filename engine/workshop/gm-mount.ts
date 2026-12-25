@@ -2,6 +2,7 @@
 // figurines, the objects and their library, the abilities), the round bar with the GM's buttons, the GM's rows of
 // «Инструменты» and the GM's parts of the sheet. Nothing of the network, the fog, the scenes, the chronicle or the players.
 
+import { t } from '../../shared/i18n.ts';
 import type { AppContext } from '../app.ts';
 import { attachDice } from '../dice/attach.ts';
 import { CONSOLE_BUTTON, createConsole } from '../gm/console.ts';
@@ -31,8 +32,8 @@ export function mountSandboxGm(ctx: AppContext, table: Table, layer: AbilitiesLa
   const shell = createConsole(ctx.ui.shell.dock, ctx);
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
   setPlacer(table, (req) => startPlacing(table, req));
-  mountPartyTab(shell.addTab({ id: 'party', label: 'Партия', title: 'Персонажи на полигоне' }), table);
-  mountFigurines(shell.addTab({ id: 'tokens', label: 'Фигурки' }), table);
+  mountPartyTab(shell.addTab({ id: 'party', label: t('Партия'), title: t('Персонажи на полигоне') }), table);
+  mountFigurines(shell.addTab({ id: 'tokens', label: t('Фигурки') }), table);
   table.slots.vitalsChip = gmVitalsChip(table);
   table.slots.figurineRows = gmFigurineRows(table);
   table.slots.sheetExtra = gmSheetExtra(table);

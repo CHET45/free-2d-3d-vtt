@@ -96,6 +96,69 @@ describe('walls on the table', () => {
     assert.ok(fs.existsSync(path.join(dir, 'walls', 'example.json')));
   });
 
+  test('a large figurine is told of when a part of it shows from round a corner, and not a word of one that is all behind it', async () => {
+    const { t } = await open('walls-large', { walls: [{ a: [10, 0], b: [10, 6] }], w: 20, h: 10, step: 1.5 });
+    try {
+      const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
+      assert.deepEqual(ids(mio.snapshot), ['t-rin']);
+      const { look } = gm.snapshot.table.chars.find((c) => c.id === 'shade')!;
+      const told = () => JSON.stringify([...mio.events, mio.snapshot]).includes('shade');
+      const go = async (p: [number, number, number]) => {
+        assert.ok((await gm.request('token:move', { id: 't-shade', p, ry: 0, final: true })).ok);
+        await mio.sync();
+      };
+      assert.ok((await gm.request('char:patch', { id: 'shade', set: { look: { ...look, scale: 3 } } })).ok);
+      await go([12.2, 0, 4]);
+      await go([10.5, 0, 2]);
+      assert.equal(told(), false, 'all of it behind the wall, or its side through the wall');
+      assert.ok((await gm.request('char:patch', { id: 'shade', set: { look: { ...look, scale: 1 } } })).ok);
+      await go([12.2, 0, 5.5]);
+      assert.equal(told(), false, 'one cell there is hidden');
+
+      // it grows where it stands: a side of it shows now
+      const met = mio.next('delta');
+      assert.ok((await gm.request('char:patch', { id: 'shade', set: { look: { ...look, scale: 3 } } })).ok);
+      assert.match(JSON.stringify((await met)[0]), /t-shade/);
+      const late = await join(t, 'Мио');
+      assert.deepEqual(ids(late.snapshot), ['t-rin', 't-shade']);
+      const gone = mio.next('delta');
+      await gm.request('char:patch', { id: 'shade', set: { look: { ...look, scale: 1 } } });
+      assert.deepEqual(((await gone)[0] as Delta).gone?.tokens, ['t-shade'], 'and is gone when it shrinks');
+      for (const c of [gm, mio, late]) c.close();
+    } finally {
+      await t.close();
+    }
+  });
+
+  test('an aura goes with its figurine: none of one behind a wall or hidden, and the GM’s own one to nobody', async () => {
+    const { t } = await open('walls-aura', MAP);
+    try {
+      const [gm, mio, katya] = [await joinGm(t), await join(t, 'Мио'), await join(t, 'Катя')];
+      const put = async (id: string, aura: { r: number; color: string; gm?: true } | null) => assert.ok((await gm.request('token:patch', { id, aura })).ok);
+      const told = (c: typeof mio, color: string) => JSON.stringify(c.events).includes(color);
+      await put('t-shade', { r: 10, color: '#aa1111' });
+      await gm.request('token:patch', { id: 't-kei', hidden: true });
+      await put('t-kei', { r: 10, color: '#bb2222' });
+      await put('t-rin', { r: 10, color: '#cc3333', gm: true });
+      for (const c of [gm, mio, katya]) await c.sync();
+      assert.deepEqual(['#aa1111', '#bb2222', '#cc3333'].map((x) => [told(gm, x), told(mio, x)]), [[true, false], [true, false], [true, false]]);
+      const late = await join(t, 'Мио');
+      assert.equal(/#aa1111|#bb2222|#cc3333|"aura"/.test(JSON.stringify(late.snapshot)), false, 'nor in the table as it is');
+
+      const met = mio.next('delta');
+      await gm.request('door:set', { id: 'mid', open: true });
+      assert.match(JSON.stringify((await met)[0]), /#aa1111/, 'seen with its figurine through the open door');
+      const gone = mio.next('delta');
+      await put('t-shade', null);
+      assert.equal(JSON.stringify((await gone)[0]).includes('"aura"'), false);
+      const r = await katya.request('token:patch', { id: 't-kei', aura: { r: 5, color: '#dd4444' } });
+      assert.equal(r.ok, false, 'a player sets none');
+      for (const c of [gm, mio, katya, late]) c.close();
+    } finally {
+      await t.close();
+    }
+  });
+
   test('on a dark map a stranger does not pick where to stand', async () => {
     const { t } = await open('walls-dark-door', { walls: [], w: 20, h: 10, sight: 4 });
     try {

@@ -34,6 +34,7 @@ export const COMMON = [
   'engine/table/rolls.ts',
   'engine/table/bar.ts',
   'engine/table/table.css',
+  'engine/table/auras.ts',
   'engine/table/round.ts',
   'engine/table/lasting-rows.ts',
   'engine/table/hp-pops.ts',
@@ -81,6 +82,7 @@ export const COMMON = [
   'engine/net/protocol.ts',
   'engine/net/awake.ts', 'engine/net/device.ts', 'engine/net/player-key.ts',
   'engine/net/player-link.ts',
+  'engine/net/tv/follow.ts', 'engine/net/tv/link.ts', 'engine/net/tv/screen.ts', 'engine/net/tv/card.ts', 'engine/net/tv/tv.css',
   'engine/net/mark-switch.ts',
   'engine/net/ui.ts',
   'engine/net/session.css',
@@ -97,6 +99,7 @@ export const COMMON = [
   // window.__fx: a debug api over the effects runtime, which it reads as a type
   'engine/fx/debug.ts',
   'engine/settings/hints.ts',
+  'engine/settings/measure.ts',
   'engine/settings/volume.ts', 'engine/settings/volume-view.ts', 'engine/settings/quality.css',
   // the GM's console and sections; the 3D placing modes are given to them from outside (place.ts, tools.ts)
   'engine/gm/console.ts',
@@ -115,6 +118,9 @@ export const COMMON = [
   'engine/gm/play-session.css',
   'engine/gm/undo.ts',
   'engine/gm/undo.css',
+  'engine/gm/touch.ts',
+  'engine/gm/touch.css',
+  'engine/gm/touch-page.ts',
   'engine/gm/table/**',
   '!engine/gm/table/place-mode.ts',
   '!engine/gm/table/surface-mode.ts',

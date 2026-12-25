@@ -82,6 +82,8 @@ export const WINDOW_EN: Readonly<Record<string, string>> = {
   'Переход на сцену «{0}»: сохраняю «{1}»…': 'Moving to the scene “{0}”: saving “{1}”…',
   'Режим разработки открыт только на этом компьютере: в нём сервер отдаёт исходники, а в них секреты сцены и слой ведущего.': 'Development mode opens on this computer alone: in it the server gives out the sources, with the secrets of the scene and the game master’s layer in them.',
   'Для игры по сети или за прокси запускайте без --dev ({0} или node tools/run.mjs сцена --host … --public-url …).': 'To play over a network or behind a proxy start without --dev ({0} or node tools/run.mjs scene --host … --public-url …).',
+  '--public-url: нужен адрес сайта вида https://игра.example.org, без пути (получено: {0})': '--public-url: the address of a site is needed, as in https://game.example.org, without a path (got: {0})',
+  'ничего': 'nothing',
   '{0} --public-url с --dev не работает. {1}': '{0} --public-url does not work with --dev. {1}',
   '{0} --host может быть только 127.0.0.1, ::1 или localhost (получено: {1}). {2}': '{0} --host may only be 127.0.0.1, ::1 or localhost (it is: {1}). {2}',
   // tools/build.mjs, config.mjs, data-folder.mjs

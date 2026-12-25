@@ -172,7 +172,7 @@ function upsert(w: WorldRead, actor: Actor, delta: Delta, key: string, tag: stri
       if (t) {
         const seen = {
           now: w.now?.(), carrierSeen: carrierShown(w, actor, t.carrier), targetSeen: actTargetShown(w, actor, t.act),
-          pathSeen: pathShown(w, actor, level as TokenLevel, t.path), named: effectNamer(w, actor),
+          pathSeen: pathShown(w, actor, level as TokenLevel, t), named: effectNamer(w, actor),
         };
         (delta.tokens ??= []).push(viewToken(t, rev, level as TokenLevel, seen));
       }
@@ -268,7 +268,7 @@ export function moveOf(t: Token, final: boolean, now?: number, withPath = true):
 /** The move message of a figurine as this viewer gets it: the way left out where the fog drawn by hand closes a point of it. */
 export function moveFor(w: WorldRead, a: Actor, t: Token, final: boolean, now?: number): TokenMove {
   const level = tokenLevelIn(w, a, t);
-  return moveOf(t, final, now, level === null || pathShown(w, a, level, t.path));
+  return moveOf(t, final, now, level === null || pathShown(w, a, level, t));
 }
 
 /** The level part of a tag the socket holds for an entity: what it was last sent at. */
@@ -359,7 +359,7 @@ export function createFanout(w: WorldRead, sockets: () => Iterable<TableSocket>)
       for (const id of t.moved ?? []) {
         const tok = w.token(id);
         const level = heldLevel(seen.get(`t:${id}`));
-        if (tok && level !== null) socket.emit('token:move', moveOf(tok, true, w.now?.(), pathShown(w, a, level, tok.path)));
+        if (tok && level !== null) socket.emit('token:move', moveOf(tok, true, w.now?.(), pathShown(w, a, level, tok)));
       }
       if (t.settings) socket.emit('settings', { ...w.settings });
     }
@@ -403,7 +403,7 @@ export function createFanout(w: WorldRead, sockets: () => Iterable<TableSocket>)
       for (const socket of sockets()) {
         const level = heldLevel(socket.data.seen.get(`t:${t.id}`));
         if (socket === from || level === null) continue;
-        const m = pathShown(w, socket.data.actor, level, t.path) ? full : bare;
+        const m = pathShown(w, socket.data.actor, level, t) ? full : bare;
         if (final) socket.emit('token:move', m);
         else socket.volatile.emit('token:move', m);
       }

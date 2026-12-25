@@ -4,6 +4,7 @@
 
 import { formatFormula, parseFormula, rollFormula } from '../../shared/dice.ts';
 import type { SchemaHooks } from '../../shared/hooks.ts';
+import { t } from '../../shared/i18n.ts';
 import { newId } from '../../shared/ids.ts';
 import type { Issue } from '../../shared/issue.ts';
 import type { AssetMeta, Id, LibraryItem } from '../../shared/model.ts';
@@ -54,7 +55,7 @@ export interface LocalTableOptions {
   ownSheet?(): { char: Id; actor: Actor } | null;
 }
 
-export const NOT_HERE = 'Недоступно в мастерской';
+export const NOT_HERE = t('Недоступно в мастерской');
 /** What the wire sends beside a request (server/requests.ts). */
 const ENVELOPE: readonly string[] = ['worldEpoch', 'rid', 'step'];
 
@@ -150,9 +151,9 @@ export function createLocalTable(o: LocalTableOptions) {
   // the check of a quick making is the caster's roll: 1d20 + Intelligence, no proficiency
   const makeCheck = (ability: Id, vis: RollVis | undefined): ConstructCheck => ({ char, item, dc }) => {
     const mod = modifier(char.stats[3] ?? 10);
-    const name = ability === CONSTRUCT_ABILITY ? 'Созидание' : (w.ability(ability)?.name ?? 'Созидание');
+    const name = ability === CONSTRUCT_ABILITY ? t('Созидание') : (w.ability(ability)?.name ?? t('Созидание'));
     const roll = rollFor({ formula: `1d20${mod > 0 ? `+${mod}` : mod < 0 ? `-${-mod}` : ''}`,
-      label: `${name} «${item.name}»: Интеллект, Сл ${dc}`, vis: vis ?? 'all',
+      label: t`${name} «${item.name}»: Интеллект, Сл ${dc}`, vis: vis ?? 'all',
       from: { kind: 'ability', ref: ability }, char: char.id }, char.id);
     const natural = roll === null ? null : d20Face(roll.parts);
     return roll === null || natural === null ? null : { total: roll.total, natural };
@@ -216,7 +217,7 @@ export function createLocalTable(o: LocalTableOptions) {
       const roll = rollFor(req, req.char ?? null);
       if (!roll) {
         const parsed = parseFormula(req.formula);
-        return { ok: false, code: 'bad-input', msg: parsed.ok ? 'Бросок не удался' : parsed.msg } as unknown as Fail;
+        return { ok: false, code: 'bad-input', msg: parsed.ok ? t('Бросок не удался') : parsed.msg } as unknown as Fail;
       }
       return { ok: true, id: roll.id, t0: roll.t0, until: roll.until };
     },

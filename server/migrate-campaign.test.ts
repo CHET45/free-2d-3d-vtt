@@ -95,7 +95,7 @@ test('the migration report identifies PE long-rest reset and leaves other counte
 
 test('the command migrates the folder it is given and prints the report', () => {
   const dir = campaign({ 'akira.json': AKIRA });
-  const out = spawnSync(process.execPath, [path.join(REPO, 'tools', 'campaign.mjs'), 'migrate', '--dir', dir], { encoding: 'utf8' });
+  const out = spawnSync(process.execPath, [path.join(REPO, 'tools', 'campaign.mjs'), 'migrate', '--dir', dir], { encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } });
   assert.equal(out.status, 0, out.stderr + out.stdout);
   assert.match(out.stdout, /Все числа равны: да/);
   assert.match(out.stdout, /Переписано файлов: 1/);
@@ -107,7 +107,7 @@ test('the command migrates the folder it is given and prints the report', () => 
 test('fmt leaves a character of version 1 alone and points to migrate', () => {
   const dir = campaign({ 'akira.json': AKIRA });
   const before = fs.readFileSync(path.join(dir, 'characters', 'akira.json'));
-  const out = spawnSync(process.execPath, [path.join(REPO, 'tools', 'campaign.mjs'), 'fmt', '--dir', dir], { encoding: 'utf8' });
+  const out = spawnSync(process.execPath, [path.join(REPO, 'tools', 'campaign.mjs'), 'fmt', '--dir', dir], { encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } });
   assert.equal(out.status, 0, out.stderr + out.stdout);
   assert.match(out.stdout, /старая версия файла, не переписан \(перенос: node tools\/campaign\.mjs migrate\)/);
   assert.deepEqual(fs.readFileSync(path.join(dir, 'characters', 'akira.json')), before);

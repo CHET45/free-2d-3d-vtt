@@ -135,27 +135,27 @@ export async function migrateCampaign(
 }
 
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
-const numbersText = (list: MigratedNumber[], side: 'before' | 'after') =>
-  list.map((n) => `${n.what} ${n[side] === null ? '—' : n[side]}`).join(' · ');
+const numbersText = (list: MigratedNumber[], side: 'before' | 'after', say: (text: string) => string) =>
+  list.map((n) => `${say(n.what)} ${n[side] === null ? '—' : n[side]}`).join(' · ');
 
-/** The report in Markdown: one row per character. */
-export function reportText(r: MigrateResult): string {
+/** The report in Markdown: one row per character. `say`: a phrase in the language of the reader (server/window.mjs). */
+export function reportText(r: MigrateResult, say: (text: string) => string = (s) => s): string {
   const done = r.rows.filter((x) => x.from < SCHEMA.characters);
   const lines = [
-    `# Перенос персонажей в версию ${SCHEMA.characters}`,
+    say(`# Перенос персонажей в версию ${SCHEMA.characters}`),
     '',
-    '| Персонаж | Что перенесено | Числа до | Числа после | Равны |',
+    say('| Персонаж | Что перенесено | Числа до | Числа после | Равны |'),
     '|---|---|---|---|---|',
-    ...done.map((x) => `| ${cell(x.name)} (${x.id}) | ${cell(x.moved.join('; '))} | ${cell(numbersText(x.numbers, 'before'))} | ${cell(numbersText(x.numbers, 'after'))} | ${x.equal ? 'да' : '**нет**'} |`),
+    ...done.map((x) => `| ${cell(x.name)} (${x.id}) | ${cell(x.moved.map(say).join('; '))} | ${cell(numbersText(x.numbers, 'before', say))} | ${cell(numbersText(x.numbers, 'after', say))} | ${say(x.equal ? 'да' : '**нет**')} |`),
     '',
-    `Все числа равны: ${done.every((x) => x.equal) ? 'да' : 'нет'}.`,
+    say(`Все числа равны: ${done.every((x) => x.equal) ? 'да' : 'нет'}.`),
   ];
   const already = r.rows.filter((x) => x.from >= SCHEMA.characters);
-  if (already.length > 0) lines.push(`Уже версии ${SCHEMA.characters}: ${already.map((x) => x.id).join(', ')}.`);
+  if (already.length > 0) lines.push(say(`Уже версии ${SCHEMA.characters}: ${already.map((x) => x.id).join(', ')}.`));
   if (r.failed.length > 0) {
-    lines.push('', '## Не перенесены', '');
-    for (const f of r.failed) lines.push(`- ${path.basename(f.file)}: ${f.issues.map((i) => `${i.path} ${i.msg}`.trim()).join('; ')}`);
+    lines.push('', say('## Не перенесены'), '');
+    for (const f of r.failed) lines.push(`- ${path.basename(f.file)}: ${f.issues.map((i) => `${i.path} ${say(i.msg)}`.trim()).join('; ')}`);
   }
-  lines.push('', `Переписано файлов: ${done.filter((x) => x.written).length}.`);
+  lines.push('', say(`Переписано файлов: ${done.filter((x) => x.written).length}.`));
   return lines.join('\n') + '\n';
 }

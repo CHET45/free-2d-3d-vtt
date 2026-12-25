@@ -287,7 +287,7 @@ async function placeHeld(o: PlaceOptions, h: Held): Promise<PlaceResult> {
     const file = path.join(dir, 'characters', `${c.id}.json`);
     const r = await readCapped(file, LIMITS.fileBytes.characters);
     if (r.state === 'busy' || r.state === 'too-big') {
-      say(`ошибка: characters/${c.id}.json не прочитан${r.state === 'busy' ? `: ${r.error}` : ': слишком большой'}; его фишки пропущены`);
+      say(`ошибка: characters/${c.id}.json не прочитан: ${r.state === 'busy' ? r.error : 'слишком большой'}; его фишки пропущены`);
       result.failed.push(c.id);
       continue;
     }
@@ -360,11 +360,11 @@ async function placeHeld(o: PlaceOptions, h: Held): Promise<PlaceResult> {
       next.push(made(id));
       fresh.add(id);
       result.added++;
-      lines.push({ char: c.id, line: `${o.dry ? 'будет поставлена' : 'поставлена'}: ${where}` });
+      lines.push({ char: c.id, line: o.dry ? `будет поставлена: ${where}` : `поставлена: ${where}` });
     } else if (reset) {
       next[at] = made(next[at].id);
       result.reset++;
-      lines.push({ char: c.id, line: `${o.dry ? 'будет поставлена заново' : 'поставлена заново'}: ${where}` });
+      lines.push({ char: c.id, line: o.dry ? `будет поставлена заново: ${where}` : `поставлена заново: ${where}` });
     } else {
       result.stayed++;
     }
@@ -396,7 +396,7 @@ async function placeHeld(o: PlaceOptions, h: Held): Promise<PlaceResult> {
   if (strangers.size > 0 && o.replace === true) {
     next = next.filter((t) => !strangers.has(t.id));
     result.removed = strangers.size;
-    for (const name of strangers.values()) say(`${o.dry ? 'будет убрана со стола' : 'убрана со стола'}: «${name}» — её нет в раскладке`);
+    for (const name of strangers.values()) say(o.dry ? `будет убрана со стола: «${name}» — её нет в раскладке` : `убрана со стола: «${name}» — её нет в раскладке`);
   } else if (strangers.size > 0) {
     say(`предупреждение: на столе есть фишки не из этой раскладки: ${strangers.size}; они остаются (сделать стол как в раскладке: --replace)`);
   }
@@ -440,7 +440,7 @@ async function placeHeld(o: PlaceOptions, h: Held): Promise<PlaceResult> {
       }
     }
     result.created.push(c.id);
-    say(`${o.dry ? 'будет создан' : 'создан'}: ${what}`);
+    say(o.dry ? `будет создан: ${what}` : `создан: ${what}`);
   }
   // a character that could not be written takes the figurines this run would add along
   const written = next.filter((t) => !(fresh.has(t.id) && lost.has(t.char)));

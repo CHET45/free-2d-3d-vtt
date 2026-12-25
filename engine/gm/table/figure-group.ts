@@ -14,6 +14,7 @@ import { conditionHolder, openConditionPicker, type ConditionHolder } from '../.
 import { errorText } from '../../table/ui/errors.ts';
 import { readAmount } from '../../table/ui/hp-pop.ts';
 import type { Tpl } from '../../table/ui/view.ts';
+import { auraRow } from './aura.ts';
 import { conditionName } from '../../../shared/conditions.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import { clamp } from '../../../shared/map-cells.ts';
@@ -70,6 +71,8 @@ export interface Chosen {
   onChange(fn: () => void): void;
   /** «Сохранить как заготовку…» of the group's menu, given by encounters.ts; without it the menu has no such row. */
   keep?: () => void;
+  /** «Копировать» and «Вставить копию…» of the menus of one figurine and of the group, given by copy.ts. */
+  copyRows?: (ids: Id[], menu: { close(): void }) => TemplateResult;
 }
 interface Hand extends Chosen { group: () => Id[]; changed: Array<() => void> }
 const hands = new WeakMap<object, Hand>();
@@ -216,6 +219,8 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
         <button class="sh-btn" type="button" ?disabled=${off} title=${t('Число снимается с каждого, сначала временные хиты')} @click=${hurt('dmg')}>${t('Урон всем')}</button>
         <button class="sh-btn" type="button" ?disabled=${off} @click=${hurt('heal')}>${t('Вылечить всех')}</button></div>
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} @click=${() => conditions(menu.at)}>${icon('figure')}${t('Состояние всем…')}</button>
+      ${auraRow(table, [...group], menu)}
+      ${hand.copyRows?.([...group], menu) ?? nothing}
       ${hand.keep ? html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Поставить их потом одним щелчком, здесь или на другой сцене')} @click=${() => {
         menu.close();
         hand.keep?.();

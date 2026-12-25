@@ -1,7 +1,7 @@
 // A refusal as a sentence of the page's language. The request texts start in lower case: they follow «Не сохранено: » or
 // «Не получилось: » in a toast.
 
-import { heard, t } from '../../../shared/i18n.ts';
+import { heard, lang, t } from '../../../shared/i18n.ts';
 import type { Settings } from '../../../shared/model.ts';
 
 /** The refusal of an act, as a whole sentence for hints and toasts. */
@@ -60,7 +60,10 @@ const lookup = (table: Record<string, string>, code: string): string | undefined
 export function errorText(res: { code: string; msg?: string }): string {
   const text = lookup(REQUEST, res.code) ?? t('сервер отклонил действие');
   const reason = typeof res.msg === 'string' ? res.msg.trim() : '';
-  return WITH_REASON.has(res.code) && reason ? `${text}: ${heard(reason)}` : text;
+  if (!WITH_REASON.has(res.code) || !reason) return text;
+  const why = heard(reason);
+  // the checks of files speak of paths and fields, and only the GM's page and the workshop have their words
+  return lang() !== 'ru' && why === reason && /[А-Яа-яЁё]/.test(why) ? text : `${text}: ${why}`;
 }
 
 /** What to tell of a refused act: the server's own sentence when it sent one, else the words for its code. */

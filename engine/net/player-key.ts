@@ -2,10 +2,24 @@
 // the address bar so that a screenshot or a shared tab does not carry it. What follows `#` never leaves the browser, so
 // the key stands in no log of a tunnel or a proxy; links given before that carried it as `?key=`, and still work.
 // `takeKey` is pure: the page hands in the address and the storage.
+// The screen for a television has an address of its own, `<site>/?tv#key=<key>`: the word stays in the address, so that a
+// page loaded anew knows itself again, and its key is kept apart, so that a player's page in the same browser stays his.
 
 import { isPlayerKey } from '../../shared/validate/players.ts';
 
 export const KEY_STORE = 'dnd3d-player-key';
+export const TV_KEY_STORE = 'dnd3d-tv-key';
+
+/** Whether an address is of the screen for a television. */
+export const tvAddress = (search: string): boolean => new URLSearchParams(search).has('tv');
+/** Whether this page is one: it only shows the scene, and nobody holds a mouse there. */
+export function onTv(): boolean {
+  try {
+    return tvAddress(String(globalThis.location?.search ?? ''));
+  } catch {
+    return false;
+  }
+}
 
 export interface KeyStore {
   get(name: string): string | null;
@@ -19,16 +33,18 @@ export interface KeyStore {
  */
 export function takeKey(href: string, store: KeyStore): { key: string | null; address: string | null } {
   const url = new URL(href);
+  const place = tvAddress(url.search) ? TV_KEY_STORE : KEY_STORE;
   const hash = new URLSearchParams(url.hash.slice(1));
   const given = hash.get('key') ?? url.searchParams.get('key');
   let kept: string | null = null;
   try {
-    kept = store.get(KEY_STORE);
+    kept = store.get(place);
   } catch {
     // storage refused (private mode): only the link's key, for this page
   }
   if (given === null) return { key: isPlayerKey(kept) ? kept : null, address: null };
-  url.searchParams.delete('key');
+  // written anew only when it had the key: `?tv` would become `?tv=`
+  if (url.searchParams.has('key')) url.searchParams.delete('key');
   if (hash.has('key')) {
     hash.delete('key');
     url.hash = hash.toString();
@@ -36,7 +52,7 @@ export function takeKey(href: string, store: KeyStore): { key: string | null; ad
   const address = `${url.pathname}${url.search}${url.hash}`;
   if (!isPlayerKey(given)) return { key: isPlayerKey(kept) ? kept : null, address };
   try {
-    store.set(KEY_STORE, given);
+    store.set(place, given);
   } catch {
     // the link's key still works for this page
   }

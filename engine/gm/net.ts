@@ -16,6 +16,7 @@ import { attachObjects } from '../table/objects/attach.ts';
 import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
 import { attachDaylight } from '../table/daylight.ts';
+import { attachPlaceSounds } from '../table/place-sounds.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
 import { attachSketch3d } from '../table/sketch3d.ts';
 import { attachTurns } from '../table/turns.ts';
@@ -33,8 +34,10 @@ import { mountEffectTools } from './table/effect-tools.ts';
 import { mountChargeTools } from './objects/traits/jjk/charge-tools.ts';
 import { mountRigTools } from './table/rig-tools.ts';
 import { mountGmTools } from './table/tools.ts';
-import { setPlacer } from './table/place.ts';
+import { mountTouch } from './touch.ts';
+import { PLACE_TOKEN_MODE, setPlacer } from './table/place.ts';
 import { startPlacing } from './table/place-mode.ts';
+import { mountCopies } from './table/copy.ts';
 import { PLACE_SURFACE_MODE, startSurfacePlacing } from './table/surface-mode.ts';
 import { mountFog } from './fog.ts';
 import { mountCrossed } from './crossed.ts';
@@ -139,6 +142,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
   const table = createTable(ctx, socket, { role: 'gm', toast, clock, stage: stage3d(ctx) });
   setPlacer(table, (req) => startPlacing(table, req));
+  mountCopies(table);
   const playHost = el('div', 'gm-play-host');
   sceneTab.appendChild(playHost);
   mountPlaySession(playHost, table, { open() {
@@ -160,6 +164,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
   const tokens = attachTokens(table);
   attachDaylight(table);
+  attachPlaceSounds(table);
   const layer = attachAbilities(table);
   const hosts = attachGmTable(table, shell, raised ? {} : { fog: mountFog });
   if (!raised) {
@@ -320,6 +325,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   table.hudButtons.addTool({ id: 'mark', label: t('Метка'), key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
   // the GM's rows after the ruler and the mark: a figurine, on a wall, an object or a zone, a reveal (mockup #tools)
   mountGmTools(table, { shell, showLibrary: () => objectsTab.showLibrary(), surface: { mode: PLACE_SURFACE_MODE, start: startSurfacePlacing } });
+  // a tablet: what Shift, Alt and Escape do, on buttons
+  mountTouch(table, { cells: table.slots.snapSpot ? [PLACE_TOKEN_MODE] : null });
   // the acts and states of the selected rig figurine, the scene's buttons
   // the GM's buttons and names of the scene's rigs come from gm.ts (`g.rigs`), the public rig file only as a fallback
   const rigControls = (rig: string) => secrets.rigs?.[rig] ?? ctx.def.rigs?.controls?.[rig] ?? null;

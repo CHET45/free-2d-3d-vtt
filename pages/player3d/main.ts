@@ -1,3 +1,4 @@
+import '../../engine/net/tv/tv.css';
 import { openScene } from '../../engine/net/scene-data.ts';
 
 void openScene(async (scene) => {

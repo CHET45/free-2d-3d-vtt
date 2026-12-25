@@ -48,7 +48,7 @@ function page(objects) {
     set: (_, k, v) => (ops.push([k, v]), true),
   });
   const g_ = {};
-  const frame = { view: { x: 0, z: 0, scale: 10 }, screen: { w: 400, h: 400 }, dpr: 1, toScreen: (x, z) => [x * 10, z * 10] };
+  const frame = { view: { x: 0, z: 0, scale: 10 }, screen: { w: 400, h: 400 }, dpr: 1, pad: 0, edge: 0, toScreen: (x, z) => [x * 10, z * 10] };
   const draw = () => {
     ops.length = 0;
     for (const d of draws) d.fn(g, frame);

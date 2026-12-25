@@ -1,6 +1,7 @@
 // Resting objects as few draw calls: one merged mesh with a colour per vertex per level, material kind and `walk`,
 // a second one of the same kind for heavy shapes, and the ghost kind for what players do not get. A batch is rebuilt
-// by copying the kept geometries of its objects; nothing is built again.
+// by copying the kept geometries of its objects; nothing is built again, and an object that stayed as it was is copied
+// from the batch before, already in its place.
 
 import * as THREE from 'three';
 import type { Id, PartMat } from '../../../shared/model.ts';
@@ -50,7 +51,8 @@ export interface Batches {
   dispose(): void;
 }
 
-interface Range { id: Id; start: number; count: number }
+/** The vertices of one object in a batch, as `e` had it. */
+interface Range { id: Id; start: number; count: number; e: BatchEntry }
 interface Bucket { key: string; level: string; walk: boolean; kind: BatchKind; heavy: boolean; mesh: THREE.Mesh | null; ranges: Range[] }
 interface Held { e: BatchEntry; heavy: boolean; keys: string[] }
 
@@ -86,9 +88,11 @@ export function createBatches(host: BatchHost): Batches {
     rebuilds++;
     const members: Held[] = [];
     for (const h of held.values()) if (h.keys.includes(b.key)) members.push(h);
-    const parts: Array<{ id: Id; m: ShapeMesh; e: BatchEntry }> = [];
-    for (const h of members) for (const m of h.e.meshes) if (b.kind === 'ghost' || m.mat === b.kind) parts.push({ id: h.e.id, m, e: h.e });
-    const total = parts.reduce((s, p) => s + p.m.geometry.getAttribute('position').count, 0);
+    const drawn = (h: Held): readonly ShapeMesh[] => (b.kind === 'ghost' ? h.e.meshes : h.e.meshes.filter((m) => m.mat === b.kind));
+    const vertices = (m: ShapeMesh): number => m.geometry.getAttribute('position').count;
+    const total = members.reduce((s, h) => s + drawn(h).reduce((n, m) => n + vertices(m), 0), 0);
+    const before = new Map(b.ranges.map((r) => [r.id, r]));
+    const old = (['position', 'normal', 'color', 'wear'] as const).map((name) => b.mesh?.geometry.getAttribute(name).array as Float32Array | undefined);
     if (b.mesh) {
       b.mesh.removeFromParent();
       b.mesh.geometry.dispose();
@@ -107,31 +111,42 @@ export function createBatches(host: BatchHost): Batches {
     const v = new THREE.Vector3();
     const normal = new THREE.Matrix3();
     let o = 0;
-    let last: Range | null = null;
-    for (const { id, m, e } of parts) {
-      const p = m.geometry.getAttribute('position');
-      const n = m.geometry.getAttribute('normal');
-      const c = m.geometry.getAttribute('color');
-      normal.getNormalMatrix(e.matrix);
-      const dark = WEAR_DARK[e.wear];
-      const cracks = WEAR_CRACKS[e.wear];
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i).applyMatrix4(e.matrix);
-        pos[(o + i) * 3] = v.x;
-        pos[(o + i) * 3 + 1] = v.y;
-        pos[(o + i) * 3 + 2] = v.z;
-        v.fromBufferAttribute(n, i).applyMatrix3(normal).normalize();
-        nor[(o + i) * 3] = v.x;
-        nor[(o + i) * 3 + 1] = v.y;
-        nor[(o + i) * 3 + 2] = v.z;
-        col[(o + i) * 3] = c.getX(i) * dark;
-        col[(o + i) * 3 + 1] = c.getY(i) * dark;
-        col[(o + i) * 3 + 2] = c.getZ(i) * dark;
-        wear[o + i] = cracks;
+    for (const h of members) {
+      const { e } = h;
+      const start = o;
+      const same = before.get(e.id);
+      if (same !== undefined && same.e === e) {
+        [pos, nor, col, wear].forEach((to, k) => {
+          const size = k === 3 ? 1 : 3;
+          to.set((old[k] as Float32Array).subarray(same.start * size, (same.start + same.count) * size), o * size);
+        });
+        o += same.count;
+      } else {
+        normal.getNormalMatrix(e.matrix);
+        const dark = WEAR_DARK[e.wear];
+        const cracks = WEAR_CRACKS[e.wear];
+        for (const m of drawn(h)) {
+          const p = m.geometry.getAttribute('position');
+          const n = m.geometry.getAttribute('normal');
+          const c = m.geometry.getAttribute('color');
+          for (let i = 0; i < p.count; i++) {
+            v.fromBufferAttribute(p, i).applyMatrix4(e.matrix);
+            pos[(o + i) * 3] = v.x;
+            pos[(o + i) * 3 + 1] = v.y;
+            pos[(o + i) * 3 + 2] = v.z;
+            v.fromBufferAttribute(n, i).applyMatrix3(normal).normalize();
+            nor[(o + i) * 3] = v.x;
+            nor[(o + i) * 3 + 1] = v.y;
+            nor[(o + i) * 3 + 2] = v.z;
+            col[(o + i) * 3] = c.getX(i) * dark;
+            col[(o + i) * 3 + 1] = c.getY(i) * dark;
+            col[(o + i) * 3 + 2] = c.getZ(i) * dark;
+            wear[o + i] = cracks;
+          }
+          o += p.count;
+        }
       }
-      if (last && last.id === id) last.count += p.count;
-      else b.ranges.push((last = { id, start: o, count: p.count }));
-      o += p.count;
+      if (o > start) b.ranges.push({ id: e.id, start, count: o - start, e });
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));

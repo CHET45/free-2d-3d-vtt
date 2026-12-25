@@ -7,7 +7,7 @@ export const CE_RESOURCE = 'cursed-energy';
 
 const namedEnergy = (c: Counter): boolean => {
   const k = nameKey(c.name);
-  return k.includes('проклятая энергия') || k === 'пэ' || k.startsWith('пэ ') || k.includes('cursed energy') || k === 'ce';
+  return k.includes('проклятая энергия') || k === 'пэ' || k.startsWith('пэ ') || k.includes('cursed energy') || k === 'ce'; // lang: as is
 };
 
 /**
@@ -40,7 +40,7 @@ export function ceStat(c: { ceAbility: number | null; stats: readonly number[] }
   return c.ceAbility ?? ((c.stats[4] ?? 10) >= (c.stats[5] ?? 10) ? 4 : 5);
 }
 
-const CLASSES = new Set(['стратег', 'strategist', 'специалист поддержки', 'support specialist', 'разведчик', 'scout', 'воин', 'warrior', 'джаггернаут', 'juggernaut']);
+const CLASSES = new Set(['стратег', 'strategist', 'специалист поддержки', 'support specialist', 'разведчик', 'scout', 'воин', 'warrior', 'джаггернаут', 'juggernaut']); // lang: as is
 
 /** The campaign's CE pool. Strategists get twice their level; support adds proficiency.
  * The campaign keeps level + modifier for its juggernaut, as for scouts and warriors.
@@ -54,8 +54,8 @@ export function withCursedEnergy<T extends Character>(c: T): T {
   // A custom creature or a classless sheet has no class formula: keep the GM's explicit pools.
   if (!CLASSES.has(kind)) return c;
   const level = Math.max(1, c.level);
-  const base = kind === 'стратег' || kind === 'strategist' ? 2 * level : level;
-  const proficiency = kind === 'специалист поддержки' || kind === 'support specialist' ? profBonus(level) : 0;
+  const base = kind === 'стратег' || kind === 'strategist' ? 2 * level : level; // lang: as is
+  const proficiency = kind === 'специалист поддержки' || kind === 'support specialist' ? profBonus(level) : 0; // lang: as is
   const max = Math.max(0, base + modifier(c.stats[ceAbility] ?? 10) + proficiency);
   let changed = ceAbility !== c.ceAbility;
   const counters = c.vitals.counters.map((x) => {

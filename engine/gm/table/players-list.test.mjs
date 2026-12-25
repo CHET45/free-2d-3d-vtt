@@ -6,7 +6,7 @@ import { dom, byText, click, press, text, type } from '../../table/ui/fake-html.
 import { gm, settle, snapshot, tableBench } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { giveChoices, mountPlayersList, personalLink, playerLines } from './players-list.ts';
+import { giveChoices, mountPlayersList, personalLink, playerLines, tvLink } from './players-list.ts';
 
 beforeEach(() => dom.reset());
 
@@ -38,6 +38,7 @@ function bench(o = {}) {
   snap.roster = o.roster ?? [{ name: 'Baz', screens: 1 }, { name: 'ember', screens: 2 }];
   snap.players = o.players ?? [];
   snap.link = o.link ?? null;
+  if (o.tv) snap.tv = o.tv;
   b.connect(snap);
   dom.flush();
   const rows = () => host.querySelectorAll('.gm-player');
@@ -241,4 +242,37 @@ test('while the common link is open to the internet the GM may give a link to ev
   click(b.host.querySelector('.gm-give-links'));
   for (let i = 0; i < 4; i++) await settle();
   assert.deepEqual(b.socket.requests('players:set').map((r) => r.op.name.toLowerCase()), ['baz', 'ember']);
+});
+
+test('the screen for a television: off until the GM makes its link; then the link, the sound and the switch', async () => {
+  const b = bench({ link: { url: 'https://x.trycloudflare.com/', reach: 'web' } });
+  b.socket.answer('tv:set', () => ({ ok: true }));
+  const block = () => b.host.querySelector('.gm-tv');
+  assert.equal(block().querySelector('input'), null);
+  click(byText(block(), 'button', 'Сделать ссылку'));
+  await settle();
+  b.socket.fire('tv', { key: NEW, screens: 0 });
+  dom.flush();
+  assert.equal(block().querySelector('.gm-player-link input').value, `https://x.trycloudflare.com/?tv#key=${NEW}`);
+  assert.match(text(block()), /никто не открыл/);
+  assert.match(text(block()), /Раздайте персонажей выше/, 'nobody of the players stands on the scene');
+  b.socket.fire('tv', { key: NEW, sound: true, screens: 2 });
+  dom.flush();
+  assert.match(text(block()), /включён · экранов: 2/);
+  const sound = block().querySelector('.gm-tv-sound');
+  assert.equal(sound.checked, true);
+  sound.dispatchEvent(new Event('change'));
+  await settle();
+  const off = block().querySelector('.gm-tv-off');
+  click(off);
+  click(off);
+  await settle();
+  assert.deepEqual(b.socket.requests('tv:set'), [{ op: { kind: 'new' } }, { op: { kind: 'sound', on: false } }, { op: { kind: 'off' } }]);
+  b.socket.fire('tv', null);
+  dom.flush();
+  assert.equal(block().querySelector('input'), null);
+});
+
+test('the television’s link has its word before the key', () => {
+  assert.equal(tvLink('https://table.example/', BAZ), `https://table.example/?tv#key=${BAZ}`);
 });

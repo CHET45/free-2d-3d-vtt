@@ -8,6 +8,7 @@ import type { Traits } from '../shared/model.ts';
 import { prepareCeiling, type Ceiling } from './ceiling.ts';
 import { Kit, StaticBatch, type BatchPart } from './core/kit.ts';
 import { rippleLoop } from './core/ripple.ts';
+import { isTone, TONES, type ToneName } from './core/tones.ts';
 import { buildCells } from './scenery-cells.ts';
 import { mapParts, PART_KEY, smallestHolder } from './parts.ts';
 import type { RoomInfo } from './scene-pieces.ts';
@@ -202,10 +203,21 @@ export interface SceneBuilder {
   extraLight(...lights: THREE.Light[]): void;
   /**
    * A flame or a lamp of the scene, local coordinates, and how far it lights, metres: under the fog of war, where the GM
-   * makes the scene dark, characters see what it lights. It draws nothing: the light and the glow are the scene's own.
-   * Called inside `b.object`, it belongs to the piece: it moves with it, and a piece hidden, taken off or broken gives no light.
+   * makes the scene dark, characters see what it lights. With `look` it shines too, by itself: a glow at the flame, a pool
+   * of light on the floor, and with «Дополнительный свет» a real light from the pool the lamps share with the burning things
+   * of the table (engine/table/objects/lamps.ts), brighter by night than by day. Without `look` it draws nothing: the light
+   * is the scene's own. Called inside `b.object`, it belongs to the piece: it moves with it, and a piece hidden, taken off or
+   * broken gives no light.
    */
-  lamp(x: number, y: number, z: number, r: number): void;
+  lamp(x: number, y: number, z: number, r: number, look?: LampLook): void;
+  /**
+   * A quiet sound of a place, local coordinates: `what` is a noise the page makes itself ('fire', 'water', 'wind', 'hum',
+   * 'drip') or the address of a file beside the scene (`new URL('./bell.mp3', import.meta.url).href`). It runs in a circle,
+   * or comes again after `every` seconds; heard by where the page looks, nearer louder, with the volume «Музыка и фон» and
+   * the switch «Звук» (engine/table/place-sounds.ts). Silent before the first touch of the page and in what the fog of war
+   * never lifted. Called inside `b.object`, it goes with the piece and is silent with it.
+   */
+  sound(x: number, y: number, z: number, what: ToneName | (string & {}), o?: PlaceSoundOptions): void;
   action(def: ActionDef): void;
   /** Where figurines enter the scene, local coordinates; dropped onto the surface below. */
   spawn(x: number, y: number, z: number): void;
@@ -226,6 +238,26 @@ export interface SceneBuilder {
   object(def: ObjectDef, build: (k: Kit) => void): void;
 }
 
+/** How a lamp of the scene shines (`b.lamp`). */
+export interface LampLook {
+  /** Its colour as three.js takes it: 0xff9a45, '#ff9a45'. Default: the yellow of a flame. */
+  color?: number | string;
+  /** How much it flickers while decorative animation is on: 0 (default) a steady light, 0.5 a candle, 1 an open fire. */
+  flicker?: number;
+  /** How bright it is within its reach: 1 (default) is a torch, 0.3 a candle. */
+  power?: number;
+}
+
+/** How a sound of a place is heard (`b.sound`). */
+export interface PlaceSoundOptions {
+  /** Metres it is heard at. Default 10. */
+  r?: number;
+  /** How loud it is at its place, 0 to 1. Default 0.5: under the voices of the table. */
+  volume?: number;
+  /** Seconds until it comes again: a number, or the least and the most. Default: without a pause (a drop: 3 to 9). */
+  every?: number | readonly [number, number];
+}
+
 /** Where a decorative loop is and how it thins with distance. */
 export interface AnimateOptions {
   /** It moves or changes something that casts a shadow (see `animate`). */
@@ -239,7 +271,7 @@ export interface AnimateOptions {
    * What it animates (its world position, read on every frame) or a world point (use `b.toWorld` for local
    * coordinates): the distance is measured from here, else from the part's box. Alone, it ties the loop to no part.
    */
-  at?: THREE.Object3D | Vec3;
+  at?: THREE.Object3D | THREE.Vector3 | Vec3;
   /**
    * Metres from the camera within which it runs (default DECOR_FAR_M of engine/parts.ts, both times the detail of the
    * graphics settings); up to twice that it steps 8 times a second (`lite` if given); farther it rests at `t = 0`.
@@ -398,8 +430,10 @@ export interface BuiltScene {
   partFar: Map<string, number>;
   /** Lights of `extraLight`: hidden while «Дополнительный свет» is off. */
   extraLights: THREE.Light[];
-  /** `lamp`: world metres; `key`: the thing it belongs to. */
-  lamps: Array<{ at: THREE.Vector3; r: number; key: string | null }>;
+  /** `lamp`: world metres; `key`: the thing it belongs to; `look`: it shines by itself. */
+  lamps: Array<{ at: THREE.Vector3; r: number; key: string | null; look?: { color: number; flicker: number; power: number } }>;
+  /** `sound`: world metres; `key`: the thing it belongs to; `every`: the least and the most seconds between two, null: a circle. */
+  sounds: Array<{ at: THREE.Vector3; key: string | null; what: string; r: number; volume: number; every: [number, number] | null }>;
   /** The scene is a night one by its own `lighting`. */
   night: boolean;
   home: THREE.Vector3 | null;
@@ -521,6 +555,7 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
     partFar: new Map(),
     extraLights: [],
     lamps: [],
+    sounds: [],
     night: def.lighting === 'night',
     home: null,
     skip: [],
@@ -604,7 +639,7 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
       built.tickers.push(fn);
       // one loop that declares a caster makes them all count as casters, as before; the loop keeps its own flag too
       if (o.shadows === true) built.tickerShadows = true;
-      built.loops.push({ run: fn, lite: o.lite, shadows: o.shadows === true, part: o.part ?? null, at: o.at ?? null, far: o.far ?? null });
+      built.loops.push({ run: fn, lite: o.lite, shadows: o.shadows === true, part: o.part ?? null, at: o.at instanceof THREE.Vector3 ? o.at.toArray() : o.at ?? null, far: o.far ?? null });
     },
     ripple(...surfaces) {
       if (surfaces.length === 0) return;
@@ -623,9 +658,26 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
     extraLight(...lights) {
       built.extraLights.push(...lights);
     },
-    lamp(x, y, z, r) {
+    lamp(x, y, z, r, look) {
       if (![x, y, z, r].every(Number.isFinite) || r <= 0) throw new Error(`Lamp at ${x}, ${y}, ${z}: give a place and a distance above 0 (${r})`);
-      built.lamps.push({ at: new THREE.Vector3(x, y, z).add(origin), r, key: inObject });
+      const lamp: BuiltScene['lamps'][number] = { at: new THREE.Vector3(x, y, z).add(origin), r, key: inObject };
+      if (look !== undefined) {
+        const { flicker = 0, power = 1 } = look;
+        if (!(flicker >= 0 && flicker <= 1)) throw new Error(`Lamp at ${x}, ${y}, ${z}: flicker from 0 to 1 (${flicker})`);
+        if (!(power > 0 && power <= 10)) throw new Error(`Lamp at ${x}, ${y}, ${z}: power above 0, at most 10 (${power})`);
+        lamp.look = { color: new THREE.Color(look.color ?? 0xffb060).getHex(), flicker, power };
+      }
+      built.lamps.push(lamp);
+    },
+    sound(x, y, z, what, o = {}) {
+      const { r = 10, volume = 0.5, every = what === 'drip' ? [3, 9] : null } = o;
+      const wrong = (why: string) => new Error(`Sound "${what.slice(0, 60)}" at ${x}, ${y}, ${z}: ${why}`);
+      if (![x, y, z, r].every(Number.isFinite) || r <= 0) throw wrong(`give a place and a distance above 0 (${r})`);
+      if (!isTone(what) && !/[./:]/.test(what)) throw wrong(`no such noise; there are ${TONES.join(', ')}, or give the address of a file`);
+      if (!(volume > 0 && volume <= 1)) throw wrong(`volume above 0, at most 1 (${volume})`);
+      const pause: [number, number] | null = every === null ? null : typeof every === 'number' ? [every, every] : [every[0], every[1]];
+      if (pause !== null && !(pause[0] > 0 && pause[1] >= pause[0] && Number.isFinite(pause[1]))) throw wrong('every: seconds above 0, the least first');
+      built.sounds.push({ at: new THREE.Vector3(x, y, z).add(origin), key: inObject, what, r, volume, every: pause });
     },
     action(a) {
       built.actions.push(a);

@@ -3,12 +3,13 @@ import { startApp, type AppContext } from '../app.ts';
 import type { SceneDef } from '../scene.ts';
 import { attachDice } from '../dice/attach.ts';
 import { mountAbsent } from '../fog/absent.ts';
-import { attachSceneFog } from '../scene-fog/attach.ts';
+import { attachSceneFog, type SceneFog } from '../scene-fog/attach.ts';
 import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
 import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
 import { attachDaylight } from '../table/daylight.ts';
+import { attachPlaceSounds } from '../table/place-sounds.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
 import { attachSketch3d } from '../table/sketch3d.ts';
 import { attachTurns } from '../table/turns.ts';
@@ -16,10 +17,14 @@ import { createServerClock } from './clock.ts';
 import { createMarks, lookAtPoint, markOnClick } from './marks.ts';
 import { createPropAnimator } from './props.ts';
 import { connect, runAt, type PropPayload, type RevealPayload } from './protocol.ts';
-import { pageKey } from './player-key.ts';
+import { onTv, pageKey } from './player-key.ts';
 import { mountPlayerLink, pageName } from './player-link.ts';
+import { tvCamera3d } from './tv/camera3d.ts';
+import { dressTv } from './tv/card.ts';
+import { mountTv } from './tv/screen.ts';
 import { createToasts } from './ui.ts';
 import './session.css';
+import './tv/tv.css';
 import { t } from '../../shared/i18n.ts';
 
 /** attachAbilities writes the state of the switch «Звук» here; the page only reads where it starts. */
@@ -83,11 +88,12 @@ function frame(ctx: AppContext, r: RevealPayload): void {
 }
 
 /** The fog of war of a scene of code: the darkness, no labels in it, and a word to a player whose figurine is not there. */
-function shadeUnseen(table: Table3D): void {
+function shadeUnseen(table: Table3D): SceneFog {
   const fog = attachSceneFog(table);
   fog.onChange(() => table.ctx.veilPlaces(fog.on() ? (p) => fog.unexplored(p.target) : null));
   const { store } = table;
-  mountAbsent(table, { walled: fog.on, blind: fog.blind, enter: () => store.myChars().slice(0, 1).some((c) => store.canEnter(c.id)), onChange: fog.onChange });
+  if (!onTv()) mountAbsent(table, { walled: fog.on, blind: fog.blind, enter: () => store.myChars().slice(0, 1).some((c) => store.canEnter(c.id)), onChange: fog.onChange });
+  return fog;
 }
 
 export interface PlayerPage {
@@ -97,17 +103,19 @@ export interface PlayerPage {
 
 /** Everything up to the name runs at once, so that nothing the server sends after the connect can be missed. */
 async function join(ctx: AppContext, namePromise: Promise<string>, key: string | null, o: PlayerPage): Promise<void> {
+  const tv = onTv();
   // the toasts over the bottom panel
   const toast = createToasts(ctx.ui.shell.hud.above);
 
   const socket = connect('player', '', { autoConnect: false });
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
-  const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage3d(ctx) });
+  const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage3d(ctx), ...(tv ? { lobby: false } : {}) });
   // the status line first in the top row after the scene button, before what the layers put there
-  const link = mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.rig.setLocked(s.camLock) });
+  const link = tv ? null : mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.rig.setLocked(s.camLock) });
   attachTokens(table);
-  if (!o.extend) shadeUnseen(table);
+  const fog = o.extend ? null : shadeUnseen(table);
   attachDaylight(table);
+  attachPlaceSounds(table);
   const abilities = attachAbilities(table);
   attachTurns(table, { sound: () => abilities.fx.audio.play('chime') });
   attachDice(table);
@@ -120,24 +128,39 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   socket.on('connect', () => void clock.measure());
   const { store } = table;
 
+  // a television goes after the whole party; its map is dark where nobody saw, and it is told so
+  let walled = false;
+  const screen = tv ? mountTv(table, socket, key, {
+    camera: tvCamera3d(ctx, fog === null),
+    dark: fog?.on ?? (() => walled),
+    ...(fog ? { blind: fog.blind } : {}),
+    onDark(fn) {
+      if (fog) return void fog.onChange(fn);
+      socket.on('snapshot', (s) => { walled = s.walls !== undefined; fn(); });
+      socket.on('walls', (v) => { walled = v !== null; fn(); });
+    },
+  }) : null;
+
   // ── Marks and the table switches ──────────────────────────────────────────
   const marks = createMarks(ctx, clock);
-  // A mark is not sent to chosen viewers yet: one not shown to everybody stays on this page
-  const sendMark = (p: THREE.Vector3): void => {
-    if (table.whoSees.get('mark') === 'all') socket.emit('mark', { p: p.toArray() });
-    else marks.show({ p: p.toArray(), name: store.me().name, gm: false, look: false, at: clock.now() });
-  };
-  const marker = markOnClick(ctx, sendMark, () => socket.connected || table.whoSees.get('mark') !== 'all');
-  // Escape and another tool end the mark tool too, without a click on its row
-  marker.onChange(() => table.hudButtons.refresh());
-  const toggleMarking = (): void => marker.setArmed(!marker.isArmed());
-  // A player marks always (spec «Инструменты»: the GM's switch «метки игроков» is gone)
-  table.hudButtons.addTool({ id: 'mark', label: t('Метка'), key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
-  ctx.input.bindKey('KeyM', () => {
-    toggleMarking();
-    table.hudButtons.refresh();
-    return true;
-  });
+  if (!tv) {
+    // A mark is not sent to chosen viewers yet: one not shown to everybody stays on this page
+    const sendMark = (p: THREE.Vector3): void => {
+      if (table.whoSees.get('mark') === 'all') socket.emit('mark', { p: p.toArray() });
+      else marks.show({ p: p.toArray(), name: store.me().name, gm: false, look: false, at: clock.now() });
+    };
+    const marker = markOnClick(ctx, sendMark, () => socket.connected || table.whoSees.get('mark') !== 'all');
+    // Escape and another tool end the mark tool too, without a click on its row
+    marker.onChange(() => table.hudButtons.refresh());
+    const toggleMarking = (): void => marker.setArmed(!marker.isArmed());
+    // A player marks always (spec «Инструменты»: the GM's switch «метки игроков» is gone)
+    table.hudButtons.addTool({ id: 'mark', label: t('Метка'), key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
+    ctx.input.bindKey('KeyM', () => {
+      toggleMarking();
+      table.hudButtons.refresh();
+      return true;
+    });
+  }
 
   // ── Revealed things and moving props ──────────────────────────────────────
   const props = createPropAnimator(ctx, () => clock.now());
@@ -232,19 +255,22 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
     ctx.ui.setView(null);
   });
 
+  if (screen) return screen.start();
   // while the player types the nick the table cannot load: the loading screen waits under the dialog
   ctx.loading?.waitForPlayer(true);
   const name = await namePromise;
   ctx.loading?.waitForPlayer(false);
-  link.start(name);
+  link?.start(name);
 }
 
 /** The players' page: the scene plus the link to the game-night server. */
 export function startPlayer(scene: SceneDef, o: PlayerPage = {}): void {
   // Ask for the name while the scene is still building; a page with a personal link is named by the server, never asked
   const key = pageKey();
-  const namePromise = pageName(key);
+  // a television has no name, and is silent until the GM lets it sound
+  const tv = dressTv();
+  const namePromise = tv ? Promise.resolve('') : pageName(key);
   // Let the loading veil paint before the heavy procedural build starts
-  const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: !soundWasOff() }];
+  const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: !tv && !soundWasOff() }];
   setTimeout(() => startApp(scene, { extend: (ctx) => void join(ctx, namePromise, key, o), toggles }), 40);
 }

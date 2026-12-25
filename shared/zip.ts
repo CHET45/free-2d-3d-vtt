@@ -74,7 +74,7 @@ export function zipWriter(): { add(name: string, bytes: Uint8Array): Uint8Array[
   const tooBig = () => { if (heads.length > 0xfffe || length > 0xfffffffe) throw new Error('Архив слишком большой'); };
   return {
     add(name, bytes) {
-      if (!safeZipName(name)) throw new Error('Недопустимое имя файла в архиве: ' + name);
+      if (!safeZipName(name)) throw new Error(`Недопустимое имя файла в архиве: ${name}`);
       const head = { name: ENC.encode(name), crc: crc32(bytes), size: bytes.length, offset: length };
       heads.push(head);
       length += 30 + head.name.length + bytes.length;
@@ -217,12 +217,12 @@ export async function listZip(source: ZipSource, limits: ZipLimits): Promise<Res
     if (flags & 1) return no('файл в архиве зашифрован', path);
     if (packed === 0xffffffff || size === 0xffffffff || offset === 0xffffffff) return no('архив формата zip64 не поддерживается', path);
     if (name.endsWith('/') && size === 0 && safeZipName(name.slice(0, -1))) continue;
-    if (!safeZipName(name)) return no('недопустимое имя файла в архиве: ' + name, path);
+    if (!safeZipName(name)) return no(`недопустимое имя файла в архиве: ${name}`, path);
     if (items.has(name)) return no('файл встречается в архиве дважды', path);
     if (method !== 0 && method !== 8) return no('неизвестный способ сжатия в архиве', path);
-    if (items.size >= limits.entries) return no('в архиве больше ' + limits.entries + ' файлов');
+    if (items.size >= limits.entries) return no(`в архиве больше ${limits.entries} файлов`);
     total += size;
-    if (total > limits.bytes) return no('архив в распакованном виде больше ' + limits.bytes + ' байт');
+    if (total > limits.bytes) return no(`архив в распакованном виде больше ${limits.bytes} байт`);
     // the upper half is the mode of Unix, where an archiver wrote one: 8 stands for a plain file
     const kind = attributes >>> 28;
     items.set(name, { name, deflated: method === 8, crc, packed, size, offset, special: (kind !== 0 && kind !== 8) || (attributes & REPARSE) !== 0 });

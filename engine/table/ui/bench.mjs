@@ -162,7 +162,7 @@ export function fakeApp() {
       refloor: (within) => app.refloors.push(within),
     },
     focusPlace() {},
-    markDirty() {},
+    markDirty() {}, markShadows() {}, redraw() {},
     lights: { day: { onMix: () => () => {} } },
     setTime: (time, smooth) => app.times.push([time, smooth]),
     setWeather: (weather, smooth) => app.weathers.push([weather, smooth]),

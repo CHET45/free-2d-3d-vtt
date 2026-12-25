@@ -42,6 +42,13 @@ test('two concurrent GM next requests each advance and broadcast the campaign se
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).energy, false);
     // the language of new players: Russian is no member of the file
     const kept = () => JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).lang;
+    // the rule of diagonals reaches the players; the one everybody has without a choice is no member of the file
+    assert.equal((await gm.request('campaign:patch', { diagonal: 'round' as 'one' })).ok, false);
+    assert.equal((await gm.request('campaign:patch', { diagonal: 'alternate' })).ok, true);
+    await player.sync();
+    assert.equal((player.all('delta').at(-1)![0] as Delta).campaign?.diagonal, 'alternate');
+    assert.equal((await gm.request('campaign:patch', { diagonal: 'straight' })).ok, true);
+    assert.equal('diagonal' in JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), false);
     assert.equal((await gm.request('campaign:patch', { lang: 'de' as 'en' })).ok, false);
     assert.equal((await gm.request('campaign:patch', { lang: 'en' })).ok, true);
     assert.equal(kept(), 'en');

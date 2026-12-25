@@ -3,7 +3,7 @@
 // Only the GM's screens hear of any of it, and its figurines come hidden, so no page of a player gets a word.
 
 import path from 'node:path';
-import { arrangement, KEPT_DAYS, KEPT_GONE } from '../shared/encounter.ts';
+import { kept, KEPT_DAYS, KEPT_GONE } from '../shared/encounter.ts';
 import type { Encounter } from '../shared/encounter.ts';
 import { freeId, newId, slugify } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
@@ -12,7 +12,7 @@ import type { Verdict } from '../shared/permissions.ts';
 import type { EncounterSpot, FileAction, FileProblem, Notice } from '../shared/protocol.ts';
 import { printEncounter } from '../shared/stable-json.ts';
 import { parseEncounterFile } from '../shared/validate.ts';
-import { emptyTouched, mergeTouched, numbered, tokenAdd } from './ops.ts';
+import { emptyTouched, mergeTouched, tokenAdd } from './ops.ts';
 import type { OpEnv, OpResult, Touched } from './ops.ts';
 import { openCollection } from './store/collection.ts';
 import type { StoreEnv } from './store/collection.ts';
@@ -120,23 +120,10 @@ export async function openEncounters(
   };
 }
 
-/**
- * The figurines as the figures of an encounter, in the order of their labels, and the tokens they are. A player's character
- * goes with the party and a summoned one with its ability: they are left out, and so is a second figurine of a unique one.
- */
+/** The figurines as the figures of an encounter, and the tokens they are; who is left out: `kept` of shared/encounter.ts. */
 export function gathered(w: World, ids: readonly Id[]): { figures: Encounter['figures']; tokens: Token[] } {
-  const seen = new Set<Id>();
-  const list = ids.flatMap((id) => {
-    const t = w.token(id);
-    const c = t && w.char(t.char);
-    if (!t || !c || c.owner !== null || t.summon !== undefined || (c.unique && seen.has(c.id))) return [];
-    seen.add(c.id);
-    // a number the server gave is given anew each time; a word of the GM's stays
-    const n = c.unique ? null : /\d+$/.exec(t.label ?? '');
-    const label = n && t.label === numbered(c.name, Number(n[0])) ? null : t.label;
-    return [{ t, p: t.p, label, by: t.label ?? c.name }];
-  }).sort((a, b) => collator.compare(a.by, b.by));
-  return { figures: arrangement(list).map(({ t, at, label }) => ({ char: t.char, at, ry: t.ry, label })), tokens: list.map((x) => x.t) };
+  const list = kept(ids.flatMap((id) => w.token(id) ?? []), (id) => w.char(id));
+  return { figures: list.map((x) => x.figure), tokens: list.map((x) => x.from) };
 }
 
 /** The figurines are of this encounter from now on: «Убрать» takes them off with the rest of it. */
@@ -151,8 +138,11 @@ export function mark(w: World, tokens: readonly Token[], id: Id): Touched {
   return touched;
 }
 
-/** Puts the figures down, hidden, each as a fresh figurine of its character; all of them or, when the scene is full, none. */
-export function putDown(w: World, id: Id, spots: readonly EncounterSpot[], env: OpEnv): OpResult<{ ids: Id[]; left: Id[] }> {
+/**
+ * Puts the figures down, each as a fresh figurine of its character; all of them or, when the scene is full, none. Those of
+ * an encounter come hidden. `id` null: copies of figurines, which belong to no encounter.
+ */
+export function putDown(w: World, id: Id | null, spots: readonly EncounterSpot[], env: OpEnv): OpResult<{ ids: Id[]; left: Id[] }> {
   const left: Id[] = [];
   const once = new Set<Id>();
   const go = spots.filter(({ char }) => {
@@ -167,12 +157,13 @@ export function putDown(w: World, id: Id, spots: readonly EncounterSpot[], env: 
   if (go.length > room) return { ok: false, code: 'limit', msg: `На сцене не больше ${LIMITS.tokens} фигурок, свободно мест: ${Math.max(0, room)}.` };
   const ids: Id[] = [];
   const touched = emptyTouched();
-  for (const { char, p, ry, label } of go) {
-    const r = tokenAdd(w, { role: 'gm' }, { char, at: [p], ry, hidden: true, ...(label === null ? {} : { label }) }, env);
+  for (const { char, p, ry, label, hidden, aura } of go) {
+    const r = tokenAdd(w, { role: 'gm' }, { char, at: [p], ry, hidden: hidden ?? true, ...(label === null ? {} : { label }) }, env);
     if (!r.ok) return r;
     ids.push(...r.data.ids);
     mergeTouched(touched, r.touched);
+    if (aura !== undefined) for (const id of r.data.ids) w.putToken({ ...w.token(id)!, aura });
   }
-  mergeTouched(touched, mark(w, ids.map((x) => w.token(x)!), id));
+  if (id !== null) mergeTouched(touched, mark(w, ids.map((x) => w.token(x)!), id));
   return { ok: true, data: { ids, left }, touched };
 }

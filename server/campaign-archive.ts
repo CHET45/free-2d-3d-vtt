@@ -9,6 +9,8 @@ import { BINDS_FILE } from './name-binds.ts';
 import { PLAYERS_FILE } from './player-keys.ts';
 import { filesUnder, sized } from './pictures.ts';
 
+// The note inside the archive has both languages (lang: the whole file as is).
+
 /** Without zip64 an archive ends at 4 GB; the rest is room for names. */
 export const ARCHIVE_MAX = 4_200_000_000;
 /** Not in the archive, nor taken from one. Of the campaign's folder, by the first part of the path. */

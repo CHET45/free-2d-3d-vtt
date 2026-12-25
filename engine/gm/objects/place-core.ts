@@ -9,6 +9,7 @@ import type { ObjectInit } from '../../../shared/protocol.ts';
 import type { Fail } from '../../table/state/outbox.ts';
 import type { TableStore } from '../../table/state/store.ts';
 import { errorText } from '../../table/ui/errors.ts';
+import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 const HIDDEN_KEY = 'dnd3d-gm-object-hidden';
@@ -37,6 +38,7 @@ export function setObjectsHidden(on: boolean): void {
 
 /** The instruction of the mode: a zone that can be sized says how; anything else names itself and the keys. */
 export function placeHint(name: string, sizing: boolean): string {
+  if (touchPage()) return sizing ? t('Коснитесь центра зоны и потяните, чтобы задать размер') : t`Коснитесь места, куда поставить: ${name}`;
   return sizing
     ? t('Щёлкните центр зоны и потяните, чтобы задать размер · Esc — отмена')
     : t`${name}: щёлкните, куда поставить · Q и E — повернуть · Shift — ещё · Esc — отмена`;

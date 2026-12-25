@@ -13,6 +13,7 @@ import type { RigActDef, RigControls, RigStateDef } from '../../table/figure/rig
 import type { Table3D as Table } from '../../table/stage3d.ts';
 import { tokenLayer } from '../../table/tokens/attach.ts';
 import { errorText } from '../../table/ui/errors.ts';
+import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** The input mode of picking what an act aims at. */
@@ -76,7 +77,8 @@ export function mountRigTools(table: Table, deps: RigToolsDeps = {}): () => void
 
   const aimAt = (id: Id, act: RigActDef): void => {
     const aim = act.aim ?? 'none';
-    const instruction = t`${act.label}: ${aim === 'token' ? ONLY_FIGURINE.toLowerCase() : NOT_THERE.toLowerCase()}. Esc — отмена`;
+    const what = (aim === 'token' ? ONLY_FIGURINE : NOT_THERE).toLowerCase();
+    const instruction = touchPage() ? `${act.label}: ${what}` : t`${act.label}: ${what}. Esc — отмена`;
     const mode: InputMode = {
       id: RIG_AIM_MODE,
       bodyClass: 'placing',

@@ -3,6 +3,7 @@
 // from fields and modal windows; here they keep out of the popovers and the windows that are not modal as well.
 
 import type { Table } from '../../table/table.ts';
+import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export const NEXT_TURN_KEYS = 'T';
@@ -47,11 +48,26 @@ export function gmKeys(): Array<[string, string]> {
     ['Home', t('вся сцена на экране')],
     ['Esc', t('убрать инструмент, закрыть окно, отпустить группу, снять выбор')],
     [t('Выбранная вещь на 3D-сцене'), t('Q и E — повернуть, [ и ] — меньше или больше, PageUp и PageDown — выше или ниже, H — скрыть или показать, Delete — убрать')],
+    ['Ctrl + C, Ctrl + V', t('скопировать выбранные фигурки и поставить копию под мышью')],
     ['Ctrl + Z, Ctrl + Y', t('отменить последнее действие или повторить его: хиты, состояния, фигурки, вещи, раунд, туман, карандаш')],
   ];
 }
 
-/** «Клавиши ведущего» in the help card. */
+/** The same for a tablet, which has no keys (../touch.ts). */
+export function gmTouches(): Array<[string, string]> {
+  return [
+    [t('Задержать палец на фигурке'), t('её меню: скрыть, состояние, повернуть, другой этаж, убрать')],
+    [t('«Инструменты» → «Несколько фигурок»'), t('касайтесь фигурок или обведите их пальцем. «Действия» — урон, лечение и состояние всем')],
+    [t('Перетащить одну из выбранных'), t('после «Готово»: остальные идут следом')],
+    [t('Коснуться пустого места'), t('снять выбор')],
+    [t('Полоса над нижней панелью'), t('всё, что умеет инструмент в руке, и выход из него')],
+    [t('Карточка объекта'), t('повернуть, а на объёмной сцене ещё меньше или больше, выше или ниже')],
+    [t('«↶» и «↷» вверху'), t('отменить последнее действие или повторить его')],
+  ];
+}
+
+/** «Клавиши ведущего» in the help card, «Касания ведущего» on a tablet. */
 export function mountKeySheet(table: Table): void {
-  table.ctx.ui.addHelp(t('Клавиши ведущего'), gmKeys());
+  if (touchPage()) table.ctx.ui.addHelp(t('Касания ведущего'), gmTouches());
+  else table.ctx.ui.addHelp(t('Клавиши ведущего'), gmKeys());
 }

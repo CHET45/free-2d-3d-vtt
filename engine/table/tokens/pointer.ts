@@ -279,8 +279,8 @@ export function createPointer(d: PointerDeps): TokenPointer {
   return {
     layer: {
       down(p) {
-        // Alt+click belongs to the marks
-        if (p.alt) return null;
+        // Alt+click belongs to the marks; «Мимо клеток» of a tablet is no key
+        if (p.alt && !p.kept) return null;
         const id = d.pick(p.x, p.y, !p.mouse);
         const t = id === null ? null : d.token(id);
         if (id === null || !t) return null;

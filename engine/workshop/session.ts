@@ -2,6 +2,7 @@
 // table (local-table.ts) as it talks to the game server; what the operations change of the character comes back into
 // the file, the rest of the world is the sandbox the browser keeps (sandbox-world.ts).
 
+import { locale, t } from '../../shared/i18n.ts';
 import { nameKey } from '../../shared/ids.ts';
 import type { AssetId, Id } from '../../shared/model.ts';
 import type { Ack, LibOp } from '../../shared/protocol.ts';
@@ -22,8 +23,8 @@ import {
 export { CASTER };
 export type View = 'gm' | 'player';
 
-const RU = new Intl.Collator('ru');
-const NOT_A_MODEL = 'В мастерской вещь библиотеки — только модель GLB: она становится вещью персонажа.';
+const NAMES = new Intl.Collator(locale());
+const NOT_A_MODEL = t('В мастерской вещь библиотеки — только модель GLB: она становится вещью персонажа.');
 
 export function workshopSession(onChange: (doc: PortableCharacter) => void, o: { view?: View } = {}) {
   let doc: PortableCharacter | null = null;
@@ -53,13 +54,13 @@ export function workshopSession(onChange: (doc: PortableCharacter) => void, o: {
     for (const id of portableAssetIds(next.character, undefined, next.things)) {
       const asset = pool.get(id);
       if (!asset) {
-        if (!was.has(id)) throw new Error('В листе нет ресурса ' + id);
+        if (!was.has(id)) throw new Error(t`В листе нет ресурса ${id}`);
         continue;
       }
       bytes += assetMeta(asset).bytes;
       assets.push(asset);
     }
-    if (bytes > PORTABLE_LIMITS.assets) throw new Error('Общий размер ресурсов больше 64 МиБ');
+    if (bytes > PORTABLE_LIMITS.assets) throw new Error(t('Общий размер ресурсов больше 64 МиБ'));
     return { ...next, assets };
   }
 
@@ -92,8 +93,8 @@ export function workshopSession(onChange: (doc: PortableCharacter) => void, o: {
   }
 
   const library = {
-    // in the order the GM's list shows the library of the server: groups, then names, as a Russian reader sorts them
-    items: () => (doc?.things ?? []).map(thingItem).sort((x, y) => RU.compare(x.group, y.group) || RU.compare(x.name, y.name)),
+    // in the order the GM's list shows the library of the server: groups, then names, as a reader of the page sorts them
+    items: () => (doc?.things ?? []).map(thingItem).sort((x, y) => NAMES.compare(x.group, y.group) || NAMES.compare(x.name, y.name)),
     run(a: Actor, op: LibOp): Ack<{ items: ReturnType<typeof thingItem>[]; issues: [] }> {
       if (!doc) return { ok: false, code: 'not-found' };
       if (op.kind !== 'list' && a.role !== 'gm') return { ok: false, code: 'forbidden' };
@@ -127,23 +128,23 @@ export function workshopSession(onChange: (doc: PortableCharacter) => void, o: {
   /** A change the workshop's own editors made to the file (the ability editor, «Созидание», the look). */
   function update(next: PortableCharacter): void {
     const old = doc;
-    if (!old || !world || old.character.id !== next.character.id) throw new Error('Открыт другой лист');
+    if (!old || !world || old.character.id !== next.character.id) throw new Error(t('Открыт другой лист'));
     next = withMedia(old, next);
     doc = next;
-    const t = emptyTouched();
+    const touched = emptyTouched();
     if (old.character !== next.character) {
       world.putChar(next.character);
-      t.chars.add(next.character.id);
+      touched.chars.add(next.character.id);
     }
     if (old.abilities !== next.abilities) {
       for (const a of next.abilities) {
         if (old.abilities.includes(a)) continue;
         world.putAbility(a);
-        t.abilities.add(a.id);
+        touched.abilities.add(a.id);
       }
-      t.access = true;
+      touched.access = true;
     }
-    local!.touched(t);
+    local!.touched(touched);
     onChange(next);
   }
 
@@ -155,7 +156,7 @@ export function workshopSession(onChange: (doc: PortableCharacter) => void, o: {
       listeners.get(event)!.add(fn);
     },
     async request(event: string, raw: unknown) {
-      if (!local) return { ok: false as const, code: 'bad-input', msg: 'Сначала откройте лист' };
+      if (!local) return { ok: false as const, code: 'bad-input', msg: t('Сначала откройте лист') };
       // the sheet of the open character is the player's own even in the GM's view: its private records stay the player's
       const own = event === 'char:patch' && typeof raw === 'object' && raw !== null && (raw as { id?: unknown }).id === doc?.character.id;
       return (await local.request(event, raw, own ? playerActor() : undefined)) as never;

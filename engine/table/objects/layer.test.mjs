@@ -105,7 +105,7 @@ function materials() {
 }
 
 /** A room with a door and a window, a bar of two parts, a loose crate of the file, scenery, and a second level. */
-function buildScene() {
+function buildScene(more) {
   const scene = new THREE.Scene();
   const def = {
     title: 't', views: [{ id: 'v', label: 'v', position: [0, 5, 5], target: [0, 0, 0] }], build() {}, origin: ORIGIN,
@@ -122,6 +122,7 @@ function buildScene() {
   });
   b.kit().block(0.4, 0.4, 0.4, wood, 5, 0, 3);
   b.scenery.block(2, 0.5, 2, stone, 20, 0, 20);
+  more?.(b);
   const built = finish();
   scene.updateMatrixWorld(true);
   return { scene, built, pieces: createScenePieces(built) };
@@ -132,10 +133,10 @@ const shownChain = (o) => {
   return true;
 };
 
-function setup({ role = 'player', device = {}, state = {}, chars = [], tokens = [], debug = false, o = {}, page = {} } = {}) {
+function setup({ role = 'player', device = {}, state = {}, chars = [], tokens = [], debug = false, o = {}, page = {}, more } = {}) {
   const b = tableBench({ role, name: role === 'gm' ? 'Ведущий' : 'Аня' });
   const ctx = b.app.ctx;
-  const s = buildScene();
+  const s = buildScene(more);
   ctx.scene = s.scene;
   ctx.built = s.built;
   ctx.pieces = s.pieces;
@@ -351,6 +352,8 @@ test('a burning thing lights the floor it stands on, from its flame; put out, hi
   ] };
   const lit = (o, light = {}) => ({ ...shape('t', { shape: TORCH, ...o }), traits: { light: { r: 9, tone: 'fire', on: true, ...light } } });
   const glow = () => b.app.ctx.scene.getObjectByName('lamp-glow');
+  /** It fades for a third of a second. */
+  const fade = () => { for (let i = 0; i < 30; i++) b.frame(); };
   const kinds = () => b.batchMeshes().map((m) => m.userData.kind).sort();
   b.show([shape('t', { shape: TORCH })]);
   b.frame();
@@ -362,7 +365,7 @@ test('a burning thing lights the floor it stands on, from its flame; put out, hi
   assert.ok(near(b.app.ctx.scene.getObjectByName('lamp-pool').position.y, 0, 0.05));
   assert.deepEqual(kinds(), ['glow', 'matte']);
   b.show([lit({ p: [8, 0, 8] }, { on: false })]);
-  b.frame();
+  fade();
   assert.ok(!glow());
   assert.deepEqual(kinds(), ['matte'], 'the flame is gone');
   b.show([lit({ p: [8, 0, 8] }, { on: false, tone: 'lamp' })]);
@@ -373,13 +376,13 @@ test('a burning thing lights the floor it stands on, from its flame; put out, hi
   b.frame();
   assert.ok(glow());
   b.toggle('level:up', false);
-  b.frame();
+  fade();
   assert.ok(!glow());
   b.toggle('level:up', true);
   b.frame();
   assert.ok(glow());
   b.show([]);
-  b.frame();
+  fade();
   assert.ok(!glow());
 });
 
@@ -701,6 +704,47 @@ test('a figurine that carries nothing redraws no shadow map; one with a thing in
   assert.deepEqual([whole, moving], [0, 0]);
   b.layer.tokensMoved(['holder']);
   assert.deepEqual([whole, moving], [0, 1]);
+});
+
+test('a change that draws nothing asks for nothing: a new name, the head of the scene; what moved alone asks for the moving map', () => {
+  const b = setup();
+  b.show([shape('a'), shape('b', { p: [10, 0, 8] })]);
+  const asked = { markDirty: 0, markShadows: 0, redraw: 0 };
+  for (const k of Object.keys(asked)) b.app.ctx[k] = () => (asked[k] += 1);
+  const rebuilds = b.layer.stats().rebuilds;
+  b.delta({ objects: [shape('a', { rev: 2, name: 'Сундук' })] });
+  b.delta({ env: { block: false, undo: null, redo: null } });
+  assert.equal(b.frame(), false);
+  assert.deepEqual([asked, b.layer.stats().rebuilds], [{ markDirty: 0, markShadows: 0, redraw: 0 }, rebuilds]);
+  b.delta({ objects: [shape('a', { rev: 3, p: [8, 0, 9] })] });
+  assert.ok(asked.markShadows > 0, 'it left its batch and is drawn alone');
+  assert.equal(asked.markDirty, 0, 'the shadows of the scene stay as they are');
+});
+
+test('a change of one thing looks at it and at what rides on it, and one that left is taken away', () => {
+  const b = setup();
+  b.show([shape('table'), shape('lid', { carrier: { kind: 'object', id: 'table', offset: [0, 1, 0], ry: 0 } }), shape('far', { p: [20, 0, 8] })]);
+  const looked = [];
+  const read = b.table.store.object;
+  b.table.store.object = (id) => (looked.push(id), read(id));
+  b.delta({ objects: [shape('table', { rev: 2, p: [9, 0, 8] })] });
+  b.table.store.object = read;
+  assert.ok(looked.includes('table') && looked.includes('lid') && !looked.includes('far'), looked.join());
+  for (let i = 0; i < 4; i++) b.frame(GLIDE_S);
+  assert.deepEqual(b.layer.poseOf('table').p, [9, 0, 8]);
+  b.change({ gone: { objects: ['far'] } });
+  assert.equal(b.layer.poseOf('far'), null);
+  assert.ok(b.layer.poseOf('lid'), 'the rest stay');
+});
+
+test('one event of the pointer casts one ray, however many handlers ask of it', () => {
+  const b = setup();
+  b.show([shape('a')]);
+  const p = { ...b.screen(8, 1, 8) };
+  const first = b.layer.pickOf(p);
+  assert.equal(first.id, 'a');
+  assert.equal(b.layer.pickOf(p), first, 'the same answer, not another ray');
+  assert.notEqual(b.layer.pickOf({ ...p }), first, 'the next event asks anew');
 });
 
 test('picking by the ranges of a batch, the props of the scene file, and a click on nothing', () => {
@@ -1182,4 +1226,30 @@ test('the layer tells the page what stands before a figurine and what one stands
   c.layer.dispose();
   assert.equal(ctx.list, null);
   assert.equal(ctx.walk, null);
+});
+
+test('the lamps of the scene shine from the first frame, go with their thing, and stay in their room', () => {
+  const b = setup({ more(s) {
+    s.lamp(1, 1, 1, 5);
+    s.lamp(3, 1, 3, 5, { color: 0xff0000, power: 2 });
+    s.object({ id: 'table', name: 'Стол' }, (k) => {
+      k.block(1, 0.8, 1, wood, 5, 0, 1);
+      s.lamp(5, 1, 1, 3, { flicker: 0.5 });
+    });
+  }, page: { groundBelow: (p) => new THREE.Vector3(p.x, 0, p.z) } });
+  const { scene } = b.app.ctx;
+  const glows = () => scene.getObjectsByProperty('name', 'lamp-glow').map((g) => g.position.toArray().map((v) => Math.round(v * 100) / 100));
+  assert.equal(scene.getObjectsByProperty('name', 'lamp-light').length, 4, 'the lights are there before the first picture');
+  for (let i = 0; i < 40; i++) b.frame();
+  assert.deepEqual(glows(), [[0, 1, 1], [2, 1, -1]], 'the one without a look draws nothing');
+  const [pool] = scene.getObjectsByProperty('name', 'lamp-pool');
+  pool.geometry.computeBoundingBox();
+  const box = pool.geometry.boundingBox.clone().applyMatrix4(pool.matrix.compose(pool.position, pool.quaternion, pool.scale));
+  assert.deepEqual([box.min.x, box.max.x, box.min.z, box.max.z].map(Math.round), [-3, 3, -2, 2], 'its light ends at the walls');
+  b.show([piece('table', { p: [-2, 0, 1] })]);
+  for (let i = 0; i < 40; i++) b.frame();
+  assert.deepEqual(glows()[1], [0, 1, 0], 'it moved with its table');
+  b.show([piece('table', { rev: 2, wreck: { at: Date.now() - 1000, colors: [], pieces: [] } })]);
+  for (let i = 0; i < 40; i++) b.frame();
+  assert.equal(glows().length, 1, 'broken with it');
 });

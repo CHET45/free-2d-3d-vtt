@@ -422,3 +422,28 @@ test('a block of the tools menu («Кто видит») stands after the tool ro
   assert.equal(pop(b).querySelector('.blk-late'), null);
   assert.ok(pop(b).querySelector('.blk-sight'));
 });
+
+test('a tool without a row is a strip alone, gives way to a tool with a strip of its own, and names its way out', () => {
+  const b = tableBench();
+  b.connect(snapshot({}));
+  const on = { mode: true, pen: false };
+  const { hudButtons } = b.table;
+  hudButtons.addTool({ id: 'mode', label: 'Полоса', row: false, active: () => on.mode, toggle: () => (on.mode = false), options: () => html`<i class="own"></i>`, done: () => 'Отмена' });
+  hudButtons.addTool({ id: 'pen', label: 'Перо', active: () => on.pen, toggle: () => (on.pen = !on.pen), options: () => html`<i class="ink"></i>` });
+  dom.flush();
+  const strip = b.hud.querySelector('.sh-options');
+  const tools = byLabel(buttons(b), 'Инструменты');
+  assert.ok(strip.querySelector('.own'));
+  click(tools);
+  assert.doesNotMatch(b.hud.querySelector('.sh-pop').textContent, /Полоса/);
+  click(tools);
+  on.pen = true;
+  hudButtons.refresh();
+  dom.flush();
+  assert.deepEqual([strip.querySelector('.own'), !!strip.querySelector('.ink')], [null, true]);
+  on.pen = false;
+  hudButtons.refresh();
+  dom.flush();
+  click([...strip.querySelectorAll('button')].find((x) => x.textContent === 'Отмена'));
+  assert.deepEqual([on.mode, strip.hidden], [false, true]);
+});

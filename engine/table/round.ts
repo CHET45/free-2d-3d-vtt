@@ -7,6 +7,7 @@ import './turns.css';
 import { t } from '../../shared/i18n.ts';
 import type { Id } from '../../shared/model.ts';
 import type { Delta } from '../../shared/protocol.ts';
+import { onTv } from '../net/player-key.ts';
 import { isMine } from './state/can.ts';
 import { roundLabel, turnCall } from './state/turn.ts';
 import type { Table } from './table.ts';
@@ -54,7 +55,8 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
       table.toast(t`Ваш ход: ${store.nameOf(now)}`);
       o.sound?.();
     } else if (next !== null) table.toast(t`Вы следующий: ${store.nameOf(next)}`);
-    if (shell.following(table.role)) table.focusToken(at);
+    // a television holds the whole party in the picture instead (engine/net/tv/follow.ts)
+    if (shell.following(table.role) && !onTv()) table.focusToken(at);
   };
   /** The page last showed that the fight had ended. */
   let over = false;

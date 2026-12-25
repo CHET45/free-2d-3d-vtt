@@ -1,8 +1,10 @@
-// The ruler of a 2D map: a path of clicked points, the read-out of its length (metres, feet and cells, the cells by
-// 5e's rule: a diagonal step counts as one). A point lands on the middle of a cell while the map snaps (Alt: where the
+// The ruler of a 2D map: a path of clicked points, the read-out of its length (metres, feet and cells, by
+// the campaign's rule of diagonals, shared/diagonal.ts). A point lands on the middle of a cell while the map snaps (Alt: where the
 // pointer is). A click on the last point (or a double click) ends the path; Backspace drops the last point; Escape
 // clears it, and a second Escape ends the tool. The path is pure (`RulerPath`); `mountRuler2d` draws it on the map.
 
+import { measureNow } from '../engine/settings/measure.ts';
+import { cellsText, wayMetres, wayOver } from '../shared/diagonal.ts';
 import { formatDistance } from '../shared/units.ts';
 import type { MapGrid } from '../shared/map2d.ts';
 import type { DrawFrame } from './app.ts';
@@ -14,30 +16,15 @@ export type Point = [number, number];
 /** A click this close to the last point on screen ends the path, CSS pixels. */
 export const CLOSE_PX = 12;
 
-/** Cells of a path: each leg by its longer side, in whole cells. */
-export function pathCells(points: readonly Point[], step: number): number {
-  let cells = 0;
-  for (let i = 1; i < points.length; i++) {
-    const dx = Math.abs(points[i][0] - points[i - 1][0]);
-    const dz = Math.abs(points[i][1] - points[i - 1][1]);
-    cells += Math.max(Math.round(dx / step), Math.round(dz / step));
-  }
-  return cells;
-}
-
-export function pathLength(points: readonly Point[]): number {
-  let m = 0;
-  for (let i = 1; i < points.length; i++) m += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
-  return m;
-}
-
 /** The lines of the read-out: «Путь: 9 м (29,5 фт) · 6 кл.», then the last leg when there are several. */
-export function rulerLines(points: readonly Point[], done: boolean, step: number): string[] {
+export function rulerLines(points: readonly Point[], done: boolean, step: number, rule = measureNow().rule): string[] {
   if (points.length < 2) return [];
-  const total = t`${formatDistance(pathLength(points))} · ${pathCells(points, step)} кл.`;
+  const length = (list: readonly Point[]): number => wayMetres(wayOver(list), { rule, step });
+  const metres = length(points);
+  const total = t`${formatDistance(metres)} · ${cellsText(metres, step)} кл.`;
   const lines = [done ? t`Путь: ${total}` : total];
   const legs = points.length - 1;
-  if (legs > 1) lines.push(t`последний отрезок ${formatDistance(pathLength(points.slice(legs - 1)))}`);
+  if (legs > 1) lines.push(t`последний отрезок ${formatDistance(length(points.slice(legs - 1)))}`);
   return lines;
 }
 

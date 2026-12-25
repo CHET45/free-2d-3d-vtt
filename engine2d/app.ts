@@ -22,6 +22,7 @@ import { setupUI, showFatal, type ButtonDef, type UI, type UiPlace } from '../en
 import { smallOf, type Map2d, type MapPlace, type ScenePage } from '../shared/map2d.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { drawGrid } from './grid.ts';
+import { borderOf, planShift, shiftOf, snapView, type Kept } from './shift.ts';
 import { createPictures, drawPicture } from './pictures.ts';
 import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerPoint } from './ruler.ts';
 import { blend, clampView, createFitRoom, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
@@ -31,6 +32,9 @@ import { t } from '../shared/i18n.ts';
 /** The canvas layers from the bottom up. */
 export const LAYERS = ['map', 'grid', 'under', 'tokens', 'over', 'fog', 'tools'] as const;
 export type LayerName = (typeof LAYERS)[number];
+/** Those drawn for one view and shifted together (shift.ts). The labels over the map go with the figurines. */
+const GROUPS: readonly (readonly LayerName[])[] = [['map', 'grid'], ['fog'], ['under', 'tokens', 'over', 'tools']];
+const FIGURES = 2;
 
 /** What a drawing gets each frame it is asked for. */
 export interface DrawFrame {
@@ -41,6 +45,10 @@ export interface DrawFrame {
   dpr: number;
   /** The view is being moved: what is dear to draw well may be drawn cheaply, a still frame follows. */
   moving: boolean;
+  /** So far past each edge of the screen is drawn too, CSS pixels: what is left out as off the screen is off this. */
+  pad: number;
+  /** From the canvas's corner to the screen's, device pixels: for a drawing that sets a transform of its own. */
+  edge: number;
   /** The map's size, metres. */
   map: Size;
   /** A map point (metres) on the screen (CSS pixels). */
@@ -51,6 +59,10 @@ export type Draw = (g: CanvasRenderingContext2D, f: DrawFrame) => void;
 
 /** A hook asked every frame while it says true: animations, glides. `dt` seconds, `time` ms. */
 export type Tick = (dt: number, time: number) => boolean;
+
+/** What leaves a mark on a canvas. */
+const INKS = ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData'] as const;
+interface Layer { canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; draws: Array<{ draw: Draw; order: number }>; /** Whether anything is on it: an empty one is neither wiped nor shown. */ inked: boolean }
 
 export interface App2dOptions {
   /** Extra switches of the scene menu. */
@@ -86,7 +98,7 @@ export interface App2d extends TableHost {
   /** The layer drawn again on the next frame; no name: every layer. */
   markDirty(layer?: LayerName): void;
   addFrame(tick: Tick): () => void;
-  /** After each change of the view or of the screen. */
+  /** After a change of the view or of the screen, before what goes with the figurines is drawn for it; not while the map with all on it is only shifted. */
   onView(fn: () => void): () => void;
   /** The players' camera held by the GM: no pan or zoom by hand. */
   setLocked(on: boolean): void;
@@ -184,7 +196,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   // Keep the map's internal layer indices below the separate HUD stacking context.
   stack.style.zIndex = '0';
   root.appendChild(stack);
-  const layers = new Map<LayerName, { canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; draws: Array<{ draw: Draw; order: number }> }>();
+  const layers = new Map<LayerName, Layer>();
   for (const name of LAYERS) {
     const canvas = document.createElement('canvas');
     canvas.className = `map2d-${name}`;
@@ -195,7 +207,15 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       return;
     }
     stack.appendChild(canvas);
-    layers.set(name, { canvas, g, draws: [] });
+    const layer: Layer = { canvas, g, draws: [], inked: false };
+    for (const ink of INKS) {
+      const own = g[ink] as (...a: unknown[]) => void;
+      Object.assign(g, { [ink]: (...a: unknown[]) => {
+        layer.inked = true;
+        own.apply(g, a);
+      } });
+    }
+    layers.set(name, layer);
   }
   const top = layers.get('tools')!.canvas;
   const fxLabels = document.createElement('div');
@@ -205,6 +225,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   fxScreen.className = 'map2d-fx-screen';
   fxScreen.style.zIndex = '55';
   stack.append(fxLabels, fxScreen);
+  const shifts = GROUPS.map((): [number, number] => [0, 0]);
+  let jolt: [number, number] = [0, 0];
   top.tabIndex = -1;
 
   const floors = createFloors({ places: map.places, image: scene.image, small: scene.small }, map.ground);
@@ -242,6 +264,13 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   let dockWidth = (): number => 0;
   const fitRoom = createFitRoom({ top: TOP_ROW_PX, bottom: BOTTOM_PANEL_PX, dock: () => dockWidth(), width: () => screen.w });
   let view: View = fitView(size, screen, fitRoom.fit());
+  /** The view as it is drawn: on whole device pixels. */
+  let shown: View = snapView(view, screen, dpr);
+  /** The border of the canvases, CSS pixels, a whole number of device ones. */
+  let border = 0;
+  /** What each group was drawn for, and each layer with how much of the border. */
+  const drawnFor: Array<View | null> = GROUPS.map(() => null);
+  const padOf = new Map<LayerName, number>();
   /** The view is the whole map, until a hand moves it: a resize or a turned phone fits it again, a panel over the map never does. */
   let whole = true;
   let glide: { from: View; to: View; t0: number } | null = null;
@@ -250,39 +279,49 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   const dirty = new Set<LayerName>(LAYERS);
   const ticks: Tick[] = [];
 
-  const rect = (): DOMRect => root.getBoundingClientRect();
   const resize = (): void => {
     const now = { w: Math.max(1, root.clientWidth), h: Math.max(1, root.clientHeight) };
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const [w, h] = [Math.round(now.w * ratio), Math.round(now.h * ratio)];
     // a size set anew wipes a canvas, even when it is the same one
-    if (now.w === screen.w && now.h === screen.h && ratio === dpr && top.width === w && top.height === h) return;
+    const past = Math.round(borderOf(now) * ratio);
+    if (now.w === screen.w && now.h === screen.h && ratio === dpr && top.width === w + 2 * past && top.height === h + 2 * past) return;
     screen = now;
     dpr = ratio;
+    border = past / ratio;
     for (const { canvas } of layers.values()) {
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = w + 2 * past;
+      canvas.height = h + 2 * past;
+      // one pixel of the canvas on one of the screen, or the lines blur
+      Object.assign(canvas.style, { left: `${-border}px`, top: `${-border}px`, width: `${canvas.width / ratio}px`, height: `${canvas.height / ratio}px` });
     }
+    // a size set anew wipes a canvas
+    for (const layer of layers.values()) layer.inked = false;
+    drawnFor.fill(null);
+    settling = GROUPS.map((_, i) => i);
     fitRoom.resized();
     view = viewOnScreenChange(view, whole, glide !== null, size, screen, whole ? fitRoom.fit() : fitRoom.limits());
     // a glide on its way to the whole map ends at the whole map of the new size
     if (glide && whole) glide.to = clampView(fitView(size, screen, fitRoom.fit()), screen, size, fitRoom.limits());
-    markDirty();
-    for (const fn of viewListeners) fn();
+    shown = snapView(view, screen, dpr);
     // in this very frame: until the next one the wiped canvases would show as a flash of nothing
     drawDirty();
+    request();
   };
 
   /** The view moved a moment ago: the map and the discs are drawn the cheap way until it rests. */
   let moving = false;
+  /** Groups to draw once more now that the view rests, one a frame: well, where they stand, with the whole border. */
+  let settling: number[] = [];
   let resting: ReturnType<typeof setTimeout> | undefined;
   const stir = (): void => {
     moving = true;
+    settling = [];
     clearTimeout(resting);
     resting = setTimeout(() => {
       moving = false;
-      markDirty('map');
-      markDirty('tokens');
+      settling = GROUPS.map((_, i) => i);
+      request();
     }, REST_MS);
   };
 
@@ -295,9 +334,9 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     }
     glide = null;
     view = next;
+    shown = snapView(view, screen, dpr);
     stir();
-    markDirty();
-    for (const fn of viewListeners) fn();
+    request();
   };
   const fit = (smooth = false): void => {
     fitRoom.ask();
@@ -326,30 +365,95 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     else for (const l of LAYERS) dirty.add(l);
     request();
   }
-  const drawFrame = (): DrawFrame => ({ view, screen, dpr, moving, map: size, toScreen: (x, z) => toScreen(view, screen, x, z) });
-  /** Draws the layers marked; true when a drawing marked one more. */
-  function drawDirty(): boolean {
-    if (dirty.size === 0) return false;
-    const f = drawFrame();
-    // a drawing may mark a layer for the next frame (the speed ring follows the figurines): taken apart first
-    const due = LAYERS.filter((l) => dirty.has(l));
-    dirty.clear();
-    for (const name of due) {
-      const { canvas, g, draws } = layers.get(name)!;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, canvas.width, canvas.height);
-      for (const d of draws) {
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        g.save();
-        try {
-          d.draw(g, f);
-        } catch (e) {
-          console.error('draw', name, e);
-        }
-        g.restore();
-      }
+  const drawFrame = (pad: number): DrawFrame => {
+    const [v, of] = [shown, screen];
+    return { view: v, screen: of, dpr, moving, pad, edge: border * dpr, map: size, toScreen: (x, z) => toScreen(v, of, x, z) };
+  };
+  function drawLayer(name: LayerName, pad: number): void {
+    const f = drawFrame(pad);
+    const layer = layers.get(name)!;
+    const { canvas, g, draws } = layer;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (layer.inked) g.clearRect(0, 0, canvas.width, canvas.height);
+    layer.inked = false;
+    g.setTransform(dpr, 0, 0, dpr, f.edge, f.edge);
+    g.save();
+    if (pad < border) {
+      g.beginPath();
+      g.rect(-pad, -pad, screen.w + 2 * pad, screen.h + 2 * pad);
+      g.clip();
     }
-    return dirty.size > 0;
+    for (const d of draws) {
+      g.setTransform(dpr, 0, 0, dpr, f.edge, f.edge);
+      g.save();
+      try {
+        d.draw(g, f);
+      } catch (e) {
+        console.error('draw', name, e);
+      }
+      g.restore();
+    }
+    g.restore();
+    // the topmost takes the pointer also with nothing on it
+    const look = layer.inked || canvas === top ? '' : 'hidden';
+    if (canvas.style.visibility !== look) canvas.style.visibility = look;
+    padOf.set(name, pad);
+  }
+  /** Where the canvases and the labels stand: each group by its shift, all but the topmost by the shake of an effect. */
+  function placeLayers(): void {
+    GROUPS.forEach((group, i) => {
+      const [x, y] = shifts[i];
+      for (const name of group) {
+        const { canvas } = layers.get(name)!;
+        const [dx, dy] = canvas === top ? [x, y] : [x + jolt[0], y + jolt[1]];
+        const at = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
+        if (canvas.style.transform !== at) canvas.style.transform = at;
+      }
+    });
+    const [x, y] = shifts[FIGURES];
+    const at = x || y ? `translate(${x}px, ${y}px)` : '';
+    if (uiUp && uiUp.labelLayer.style.transform !== at) uiUp.labelLayer.style.transform = at;
+  }
+  /** The view of the last picture, for how fast it goes. */
+  let before: View = shown;
+  /** Draws the layers marked and those the view left behind, shifts the rest; true when a drawing marked one more. */
+  function drawDirty(): boolean {
+    const by = shiftOf(before, shown, dpr);
+    const step = by ? Math.max(Math.abs(by[0]), Math.abs(by[1])) : 0;
+    before = shown;
+    if (!by || step > 0) uiUp?.labelLayer.classList.toggle('shifted', by !== null);
+    const kept = GROUPS.map((group, i): Kept => ({ view: drawnFor[i], pad: Math.min(...group.map((l) => padOf.get(l) ?? 0)) }));
+    const plan = planShift(kept, shown, step, border, dpr);
+    const settle = step === 0 && !moving ? settling.shift() : undefined;
+    const due = new Map<LayerName, number>();
+    GROUPS.forEach((group, i) => {
+      let pad = i === settle ? border : plan[i];
+      const marked = group.filter((l) => dirty.has(l));
+      const stands = kept[i].view !== null && shiftOf(kept[i].view!, shown, dpr)?.every((d) => d === 0) === true;
+      if (marked.length > 0 && !stands) {
+        // the figurines, when something moves on them, are drawn at every frame: the border would be drawn for nothing
+        pad = i === FIGURES ? 0 : pad ?? border;
+      } else if (marked.length > 0 && pad === null) {
+        for (const l of marked) due.set(l, i === 0 ? border : 0);
+        return;
+      }
+      if (pad === null) return;
+      if (!stands && i === FIGURES) for (const fn of viewListeners) fn();
+      drawnFor[i] = shown;
+      for (const l of group) due.set(l, pad);
+    });
+    // a drawing may mark a layer for the next frame (the speed ring follows the figurines): taken apart first
+    dirty.clear();
+    GROUPS.forEach((_, i) => {
+      const at = drawnFor[i] && shiftOf(drawnFor[i]!, shown, dpr);
+      if (at) shifts[i] = at;
+    });
+    placeLayers();
+    for (const name of LAYERS) {
+      const pad = due.get(name);
+      if (pad !== undefined) drawLayer(name, pad);
+    }
+    return dirty.size > 0 || settling.length > 0;
   }
   function frame(time: number): void {
     raf = 0;
@@ -360,12 +464,10 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       const k = (time - glide.t0) / GLIDE_MS;
       const ease = k >= 1 ? 1 : 1 - (1 - k) ** 3;
       view = blend(glide.from, glide.to, ease);
+      shown = snapView(view, screen, dpr);
       stir();
       if (k >= 1) glide = null;
       else again = true;
-      dirty.clear();
-      for (const l of LAYERS) dirty.add(l);
-      for (const fn of viewListeners) fn();
     }
     for (const t of [...ticks]) if (t(dt, time)) again = true;
     input.frame();
@@ -405,7 +507,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   // ── The map and its grid ──────────────────────────────────────────────────
   addDraw('map', (g, f) => {
     g.fillStyle = '#15191a';
-    g.fillRect(0, 0, f.screen.w, f.screen.h);
+    g.fillRect(-f.pad, -f.pad, f.screen.w + 2 * f.pad, f.screen.h + 2 * f.pad);
     drawPicture(g, f, pictures.now());
   });
   addDraw('grid', (g, f) => {
@@ -491,16 +593,18 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   const labelHalf = new Map<string, number>();
   const LABEL_HALF_H = 11;
   let discs: ReadonlyArray<{ x: number; z: number; r: number }> = [];
-  const covered = (id: string, l: HTMLElement, x: number, y: number): boolean => {
+  const covered = (id: string, l: HTMLElement, x: number, y: number, now: View): boolean => {
     if (discs.length === 0) return false;
     let half = labelHalf.get(id) ?? 0;
     if (half === 0) labelHalf.set(id, half = l.offsetWidth / 2);
     return discs.some((d) => {
-      const [dx, dy] = toScreen(view, screen, d.x, d.z);
-      return Math.hypot(Math.max(0, Math.abs(dx - x) - half), Math.max(0, Math.abs(dy - y) - LABEL_HALF_H)) < d.r * view.scale;
+      const [dx, dy] = toScreen(now, screen, d.x, d.z);
+      return Math.hypot(Math.max(0, Math.abs(dx - x) - half), Math.max(0, Math.abs(dy - y) - LABEL_HALF_H)) < d.r * now.scale;
     });
   };
   function placeLabels(): void {
+    // while the labels are shifted they stand where they were drawn for
+    const now = drawnFor[FIGURES] ?? shown;
     for (const { place: p, floor } of placesById.values()) {
       const l = ui.labels.get(p.id);
       if (!l) continue;
@@ -508,9 +612,9 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
         l.classList.add('hidden');
         continue;
       }
-      const [x, y] = toScreen(view, screen, p.at[0], p.at[1]);
-      const off = x < -40 || y < -20 || x > screen.w + 40 || y > screen.h + 40;
-      l.classList.toggle('hidden', !state.labels || editing || off || placeVeiled?.(p.at, floor.id) === true || covered(p.id, l, x, y));
+      const [x, y] = toScreen(now, screen, p.at[0], p.at[1]);
+      const off = x < -40 - border || y < -20 - border || x > screen.w + 40 + border || y > screen.h + 40 + border;
+      l.classList.toggle('hidden', !state.labels || editing || off || placeVeiled?.(p.at, floor.id) === true || covered(p.id, l, x, y, now));
       if (!off) l.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
@@ -563,7 +667,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   rulerLabel.className = 'ruler-label path hidden';
   ui.labelLayer.appendChild(rulerLabel);
   const rulerAt = (px: number, py: number, alt: boolean) => {
-    const [x, z] = toMap(view, screen, px, py);
+    const [x, z] = toMap(shown, screen, px, py);
     return rulerPoint(x, z, map.grid, size.w, size.h, alt);
   };
   const rulerMode: InputMode = {
@@ -573,7 +677,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       const pts = ruler.points();
       const last = pts[pts.length - 1];
       const near = last !== undefined && (() => {
-        const [lx, ly] = toScreen(view, screen, last[0], last[1]);
+        const [lx, ly] = toScreen(shown, screen, last[0], last[1]);
         return Math.hypot(p.x - lx, p.y - ly) < CLOSE_PX;
       })();
       ruler.click(rulerAt(p.x, p.y, p.alt), near);
@@ -645,7 +749,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     } else if (pointers.size === 2 && pinch) {
       const next = pinchOf();
       const panned = panBy(view, next.cx - pinch.cx, next.cy - pinch.cy);
-      moveBy(zoomAt(panned, screen, size, next.cx - rect().left, next.cy - rect().top, pinch.d > 0 ? next.d / pinch.d : 1, fitRoom.limits()));
+      moveBy(zoomAt(panned, screen, size, next.cx, next.cy, pinch.d > 0 ? next.d / pinch.d : 1, fitRoom.limits()));
       pinch = next;
     }
   });
@@ -664,7 +768,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     glide = null;
     // a touchpad's pinch comes as the wheel with Ctrl: its small steps zoom more each
     const factor = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : wheelFactor(e.deltaY, e.deltaMode);
-    moveBy(zoomAt(view, screen, size, e.clientX - rect().left, e.clientY - rect().top, factor, fitRoom.limits()));
+    moveBy(zoomAt(view, screen, size, e.clientX, e.clientY, factor, fitRoom.limits()));
   }, { passive: false });
 
   dockWidth = () => ui.shell.dock.width();
@@ -705,8 +809,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     room() {
       return { x: 0, y: TOP_ROW_PX, w: Math.max(1, screen.w - dockWidth()), h: Math.max(1, screen.h - TOP_ROW_PX - BOTTOM_PANEL_PX) };
     },
-    toScreen: (x, z) => toScreen(view, screen, x, z),
-    toMap: (px, py) => toMap(view, screen, px, py),
+    toScreen: (x, z) => toScreen(shown, screen, x, z),
+    toMap: (px, py) => toMap(shown, screen, px, py),
     addDraw,
     markDirty,
     addFrame,
@@ -767,7 +871,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
           canvas.style.filter = shade < 1 ? `brightness(${shade})` : '';
         }
         // Move the entire map image, including its fog/FX, so their relative positions stay exact.
-        for (const { canvas } of layers.values()) if (canvas !== top) canvas.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
+        jolt = [dx, dy];
+        placeLayers();
         fxLabels.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
       },
     },

@@ -2,7 +2,8 @@
 // `.jjk.zip` of the workshop: the rules of the file written by hand, then the reference of the animation blocks written
 // from the registry, the same source as docs/fx-reference.md, so that it cannot drift from the checker.
 // tools/build-workshop.mjs writes it next to the workshop, tools/portable.mjs export into and next to the archives, and
-// the workshop's button «Инструкция для ИИ» copies it. Public: the players' AI reads all of it.
+// the workshop's button «Инструкция для ИИ» copies it. Public: the players' AI reads all of it. The rules in English are in
+// ai-guide-en.ts: a change here goes there too (lang: the whole file as is).
 
 import { KINDS } from './objects/traits/jjk/construct.ts';
 import { LIMITS } from './limits.ts';
@@ -11,9 +12,12 @@ import { THING_TIER_NAMES, THINGS_MAX } from './portable-things.ts';
 import { renderReference } from './fx/reference.ts';
 import { SKILLS } from './sheet.ts';
 
+import { rulesEn } from './ai-guide-en.ts';
+import type { Lang } from './i18n.ts';
+import { AI_GUIDE_NAME, AI_GUIDE_NAME_EN } from './portable.ts';
 import { WORKSHOP_URL } from './workshop-url.ts';
 
-export { AI_GUIDE_NAME } from './portable.ts';
+export { AI_GUIDE_NAME };
 export { WORKSHOP_URL };
 
 
@@ -176,7 +180,10 @@ attack, reaction, domain, curse, state или support — и \`svg\` — рис�
 }
 
 /** The whole guide: the rules, then the reference without its «do not edit» line. */
-export function aiGuide(): string {
-  const reference = renderReference().replace(/^<!--[^\n]*-->\n+/, '');
-  return `${rules()}${reference.endsWith('\n') ? reference : `${reference}\n`}`;
+export function aiGuide(lang: Lang = 'ru'): string {
+  const reference = renderReference(lang).replace(/^<!--[^\n]*-->\n+/, '');
+  return `${lang === 'en' ? rulesEn() : rules()}${reference.endsWith('\n') ? reference : `${reference}\n`}`;
 }
+
+/** The guide as a file, in a language of the table or of the page. */
+export const guideFile = (lang: Lang): { name: string; text: string } => ({ name: lang === 'en' ? AI_GUIDE_NAME_EN : AI_GUIDE_NAME, text: aiGuide(lang) });

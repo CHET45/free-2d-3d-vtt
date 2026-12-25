@@ -75,8 +75,7 @@ export async function restoreCopy(
 ): Promise<{ from: string; kept: string | null }> {
   const server = await heldBy(campaignDir, probe);
   if (server) {
-    throw new Error(`Кампанию держит запущенный сервер (процесс ${server.pid}${server.port !== undefined ? `, порт ${server.port}` : ''}, сцена «${server.scene}»): `
-      + 'он перезапишет файл тем, что у него в памяти. Остановите его и повторите');
+    throw new Error(`Кампанию держит запущенный сервер (процесс ${server.pid}${server.port !== undefined ? `, порт ${server.port}` : ''}, сцена «${server.scene}»): он перезапишет файл тем, что у него в памяти. Остановите его и повторите`);
   }
   const copies = await listCopies(campaignDir, collection, scene);
   const chosen = name === undefined ? [...copies].reverse().find((c) => c.valid && fallsBack(c.reason)) : copies.find((c) => c.name === name);

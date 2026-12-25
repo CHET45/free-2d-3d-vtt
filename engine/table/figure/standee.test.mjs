@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import * as THREE from 'three';
-import { fakeBitmap, installCanvas } from './fake-dom.mjs';
+import { fakeBitmap, installCanvas, installNetwork, settle } from './fake-dom.mjs';
 import { measureAlpha } from './images.ts';
 import { createStandee, monogramOf, reuseStandee, standeeBitmapSide, standeeLayout } from './standee.ts';
 
 // a released texture is kept for 30 s: without this the file would wait for those timers before it ends
 mock.timers.enable({ apis: ['setTimeout'] });
 const canvases = installCanvas();
+const net = installNetwork();
 
 const OPAQUE = { clearShare: 0, opaqueBox: [0, 0, 1, 1] };
 const PAPER = '#efe6d0';
@@ -200,10 +201,8 @@ test('monogramOf: the first letters of the first two words, upper case', () => {
 });
 
 test('a picture is decoded at twice the height of its texture', () => {
-  assert.equal(standeeBitmapSide(env()), 4096);
-  assert.equal(standeeBitmapSide(env({ quality: false })), 2048);
-  assert.equal(standeeBitmapSide(env({ weak: true })), 1024);
-  assert.equal(standeeBitmapSide(env({ weak: true, quality: false })), 1024);
+  assert.equal(standeeBitmapSide(), 1024, 'the first size');
+  assert.equal(standeeBitmapSide(2048), 4096);
 });
 
 test('createStandee without a picture: the monogram card', () => {
@@ -266,7 +265,7 @@ test('createStandee: cards of one template share a texture; another colour or ot
 test('createStandee with an opaque picture: a card in the colour of the look', () => {
   const id = freshId();
   const picture = fakeBitmap(600, 800);
-  // a weak device bakes at 512, under the 800 rows of the picture
+  // a picture is baked at 512 first, under the 800 rows it has
   const card = createStandee(look({ image: id }), person('Аня'), picture, env({ weak: true }));
   near(card.object.scale.toArray(), [1.275, 1.7, 1], 'quad');
   near([card.metrics.height, card.metrics.radius], [1.7, 0.6375], 'metrics');
@@ -397,21 +396,93 @@ test('the shared quad is disposed with its last standee and made again for the n
   c.dispose();
 });
 
-test('texture height: 2048, 1024 with quality off, 512 on a weak device, never over the picture; a monogram 512', () => {
-  const height = (over, picture = null) => {
-    const card = createStandee(look({ color: '#445566', image: picture ? freshId() : undefined }), person('Аня'), picture, env(over));
-    const h = sheet(card).height;
+/** Draws the card as the renderer does, `px` pixels high on a screen of 1000, and lets what it asked for come. */
+async function draw(card, px) {
+  const camera = new THREE.PerspectiveCamera(60, 1.5, 0.1, 500);
+  const height = card.object.scale.y;
+  camera.position.set(0, height / 2, (height * camera.projectionMatrix.elements[5] * 1000) / 2 / px);
+  camera.updateMatrixWorld();
+  card.object.updateMatrixWorld(true);
+  card.object.onBeforeRender({ getCurrentViewport: (v) => v.set(0, 0, 1500, 1000) }, null, camera);
+  await settle();
+}
+
+test('a picture is baked at 512 and sharper once it is drawn taller than that: up to 2048, 1024 with quality off, never on a weak device', async () => {
+  const steps = async (over, picture = fakeBitmap(3000, 4000)) => {
+    const id = freshId();
+    net.serve(`/media/${id}`, picture);
+    const longest = Math.max(picture.width, picture.height);
+    const k = Math.min(1, 1024 / longest);
+    const card = createStandee(look({ image: id }), person('Аня'), fakeBitmap(picture.width * k, picture.height * k), env(over));
+    const heights = [sheet(card).height];
+    for (const px of [300, 600, 1500]) {
+      await draw(card, px);
+      heights.push(sheet(card).height);
+    }
     card.dispose();
-    return h;
+    return [...heights, net.count(`/media/${id}`)];
   };
-  const big = () => fakeBitmap(3000, 4000);
-  assert.equal(height({}, big()), 2048);
-  assert.equal(height({ quality: false }, big()), 1024);
-  assert.equal(height({ weak: true }, big()), 512);
-  assert.equal(height({ weak: true, quality: false }, big()), 512);
-  assert.equal(height({}, fakeBitmap(300, 400)), 400);
-  assert.equal(height({}), 512);
-  assert.equal(height({ weak: true }), 512);
+  assert.deepEqual(await steps({}), [512, 512, 1024, 2048, 2]);
+  assert.deepEqual(await steps({ quality: false }), [512, 512, 1024, 1024, 1]);
+  assert.deepEqual(await steps({ weak: true }), [512, 512, 512, 512, 0]);
+  assert.deepEqual(await steps({}, fakeBitmap(300, 400)), [400, 400, 400, 400, 0], 'a small picture has no more to give');
+  assert.deepEqual(await steps({}, fakeBitmap(1500, 2000)), [512, 512, 1024, 2000, 2], 'never more than it has');
+  const letters = createStandee(look(), person('Аня'), null, env());
+  await draw(letters, 1500);
+  assert.equal(sheet(letters).height, 512, 'letters stay as they are');
+  letters.dispose();
+});
+
+test('a sharper picture goes into the same texture, on every card that wears it, and lies where the first one lay', async () => {
+  const id = freshId();
+  const clear = (u, v) => (u > 0.25 && u < 0.75 && v > 0.125 && v < 0.875 ? 255 : 0);
+  net.serve(`/media/${id}`, fakeBitmap(4000, 4000, clear));
+  let frames = 0;
+  const page = env({ invalidate: () => frames++ });
+  const close = createStandee(look({ image: id }), person('Аня'), fakeBitmap(1024, 1024, clear), page);
+  const far = reuseStandee(look({ image: id }), person('Аня'), page);
+  const map = close.object.material.map;
+  let released = 0;
+  map.addEventListener('dispose', () => released++);
+  const quad = close.object.scale.toArray();
+  const before = sheet(close).callsOf('drawImage')[0].slice(1, 5).map((v) => v / 1024);
+  const bytes = far.stats().textureBytes;
+  await draw(close, 900);
+  assert.equal(frames, 1, 'a frame is asked for');
+  assert.equal(released, 1, 'the card lets the smaller one go');
+  assert.ok(close.object.material.map === map && far.object.material.map === map);
+  assert.equal(sheet(far).height, 2048);
+  assert.ok(far.stats().textureBytes > bytes * 10);
+  near(sheet(close).callsOf('drawImage')[0].slice(1, 5).map((v) => v / 4000), before, 'the same part of the picture');
+  near(close.object.scale.toArray(), quad, 'the same quad');
+  close.dispose();
+  far.dispose();
+});
+
+test('a sharper picture that does not come leaves the one there is, and is asked for again when the link was to blame', async () => {
+  const id = freshId();
+  net.serve(`/media/${id}`, 'offline');
+  const card = createStandee(look({ image: id }), person('Аня'), fakeBitmap(768, 1024), env());
+  await draw(card, 900);
+  await draw(card, 900);
+  assert.deepEqual([sheet(card).height, net.count(`/media/${id}`)], [512, 1], 'not with every frame');
+  net.serve(`/media/${id}`, fakeBitmap(3000, 4000));
+  mock.timers.tick(10_000);
+  await draw(card, 900);
+  assert.equal(sheet(card).height, 2048);
+  // one that comes after the last card is gone changes nothing
+  const late = freshId();
+  net.serve(`/media/${late}`, fakeBitmap(3000, 4000));
+  const gone = createStandee(look({ image: late }), person('Аня'), fakeBitmap(768, 1024), env());
+  net.hold();
+  await draw(gone, 900);
+  const map = gone.object.material.map;
+  gone.dispose();
+  mock.timers.tick(30_000);
+  net.release();
+  await settle();
+  assert.equal(map.image.height, 512);
+  card.dispose();
 });
 
 test('a card is dimmed at dusk and at night, because nothing else darkens an unlit picture', () => {

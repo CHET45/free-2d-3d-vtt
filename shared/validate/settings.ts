@@ -1,6 +1,7 @@
 // The campaign's settings file and the index of its uploaded files.
 
 import { isPlainObject } from '../checkers.ts';
+import { DIAGONALS } from '../diagonal.ts';
 import { LANG_IDS } from '../i18n.ts';
 import { assetKind, isAssetId } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
@@ -36,6 +37,7 @@ const SETTINGS_FILE: Shape<CampaignSettings> = {
   fog: { read: flag, optional: true },
   dark: { read: darkness('file'), optional: true },
   energy: { read: flag, optional: true },
+  diagonal: { read: oneOf(...DIAGONALS), optional: true },
   lang: { read: oneOf(...LANG_IDS), optional: true },
 };
 

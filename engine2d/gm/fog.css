@@ -3,3 +3,6 @@
 .fog2d-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; max-width: 640px; white-space: normal; }
 .fog2d-yes { border-color: #b0623f; }
 .fog2d-problem { color: #ffb84d; }
+.fog2d-size { align-items: center; }
+.fog2d-size button { min-width: 44px; font-size: 17px; }
+.fog2d-size span { min-width: 52px; text-align: center; }

@@ -65,5 +65,15 @@ export const playerHandlers = ({
     if ((await r.wait) === 'parked') return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
     return { ok: true };
   },
+  // no answer before the write either, and every page open by the old link is cut off at once
+  'tv:set': async (s, req) => {
+    if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+    const r = keys.applyTv(req.op);
+    if (!r.ok) return r;
+    enforceKeys();
+    announceKeys();
+    if ((await r.wait) === 'parked') return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
+    return { ok: true };
+  },
   'player:admit': async (_s, req) => (door.answer(req.id, req.ok) ? { ok: true } : { ok: false, code: 'not-found' }),
 });

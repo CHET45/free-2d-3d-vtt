@@ -56,7 +56,7 @@ import { boxPoints } from '../shared/sight/points.ts';
 import { createSightCore } from '../shared/sight/sight.ts';
 import type { SightCore, Stance } from '../shared/sight/sight.ts';
 import { indexTriangles } from '../shared/sight/tris.ts';
-import { owns, viewObject, viewToken } from '../shared/view.ts';
+import { looksThrough, viewerKey, viewObject, viewToken } from '../shared/view.ts';
 import type { Actor, KnownFigure, ObjectAbsent, ObjectPublic, TokenView } from '../shared/view.ts';
 import { bitsFor, idsOf, setBit } from './fog-cells.ts';
 import type { FromCells, Gaze, ToCells } from './fog-cells.ts';
@@ -204,12 +204,12 @@ export function keepsSight(c: Character): boolean {
 
 /**
  * Owner question 1, default: a viewer sees through the characters it owns, and a watcher without a character (a screen
- * without a name, a player whose figurine is not placed) through none: it sees nothing.
+ * without a name, a player whose figurine is not placed) through none: it sees nothing. The screen for a television,
+ * which the GM opens by a link of its own, looks through the characters of all the players at once.
  */
 export function viewerChars(viewer: Actor, chars: Iterable<Character>): Id[] {
-  if (viewer.role !== 'player') return [];
   const out: Id[] = [];
-  for (const c of chars) if (owns(viewer, c)) out.push(c.id);
+  if (viewer.role !== 'gm') for (const c of chars) if (looksThrough(viewer, c)) out.push(c.id);
   return out;
 }
 
@@ -538,8 +538,9 @@ export function openFog(o: {
     if (key.startsWith('t:')) {
       const t = w.token(id);
       if (t === undefined) return null;
-      // a frozen view has no way, no carrier and no act (nor its target): what the figurine did is no state of it
-      const { path: _path, carrier: _carrier, up: _up, act: _act, ...rest } = t;
+      // a frozen view has no way, no carrier and no act (nor its target): what the figurine did is no state of it; its aura
+      // goes where it is, and is not seen in the fog
+      const { path: _path, carrier: _carrier, up: _up, act: _act, aura: _aura, ...rest } = t;
       const feet = tokenFeet(r, id, now);
       const at: Token = feet === null ? { ...rest } : { ...rest, p: feet.o, ry: feet.ry };
       if (feet?.up !== undefined) at.up = feet.up;
@@ -1511,10 +1512,10 @@ export function openFog(o: {
 
   // ── Viewers ────────────────────────────────────────────────────────────────
 
-  /** The characters of each player by his name's key, until something changes: every figurine asks for every page. */
+  /** The characters of each viewer, until something changes: every figurine asks for every page. */
   const charsOf = new Map<string, Id[]>();
   const viewerFogs = (viewer: Actor): CharFog[] => {
-    const key = viewer.role === 'player' ? viewer.key : '';
+    const key = viewerKey(viewer);
     let ids = charsOf.get(key);
     if (ids === undefined) charsOf.set(key, (ids = viewerChars(viewer, w.chars())));
     return ids.flatMap((id) => chars.get(id) ?? []);
@@ -1525,7 +1526,7 @@ export function openFog(o: {
     if (!key.startsWith('t:')) return false;
     const t = w.token(key.slice(2));
     const c = t ? w.char(t.char) : undefined;
-    return c !== undefined && owns(viewer, c);
+    return looksThrough(viewer, c);
   };
 
   /** Everything these characters know is told as changed, whatever it is after a memory was forgotten or brought back. */

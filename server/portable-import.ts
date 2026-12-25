@@ -229,6 +229,9 @@ const LABELS: { [K in keyof Character]?: string } = {
   bio: 'О себе', dice: 'Кубики', bar: 'Панель способностей', records: 'Записи и инвентарь',
 };
 
+/** The same words for a program that translates them one by one (tools/portable.mjs). */
+export const SHEET_LABELS: readonly string[] = Object.values(LABELS);
+
 /** A code of the file says nothing to a reader. */
 const CODES = new Set<keyof Character>(['portrait', 'ceAbility', 'saves']);
 

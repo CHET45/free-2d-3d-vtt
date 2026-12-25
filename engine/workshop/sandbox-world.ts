@@ -3,6 +3,7 @@
 // figurines, the things on the arena, the fight).
 
 import { defaultLook } from '../../shared/figure.ts';
+import { t } from '../../shared/i18n.ts';
 import { freeId, newId, slugify } from '../../shared/ids.ts';
 import { defaultCharacter, defaultSettings, DEFAULT_SWITCHES } from '../../shared/model.ts';
 import type {
@@ -22,7 +23,7 @@ import { localOwner } from './document.ts';
 export const CASTER = 'arena-caster';
 export const SANDBOX_VERSION = 1;
 /** The heading a GLB put on the arena gets as a thing of the character, until the player picks another. */
-export const UPLOADED_KIND = 'Быт';
+export const UPLOADED_KIND = 'Быт'; // lang: as is, a value of the file
 
 /** What the browser keeps of a character's sandbox (engine/workshop/storage.ts). */
 export interface SandboxState {
@@ -43,7 +44,7 @@ export function fileAbilityIds(doc: PortableCharacter, c: Character = doc.charac
 
 /** The arena a character opens on without a kept sandbox: its figurine and two targets. */
 export function defaultSandbox(doc: PortableCharacter): SandboxState {
-  const targets = ['Мишень 1', 'Мишень 2'].map((name, i) => defaultCharacter('target-' + (i + 1), 'npc', name, null,
+  const targets = [t('Мишень 1'), t('Мишень 2')].map((name, i) => defaultCharacter('target-' + (i + 1), 'npc', name, null,
     { ...defaultLook('npc'), kind: 'figure', color: i ? '#e5b16b' : '#69b6b0' }));
   const at: Vec3[] = [[1.5, 0, 0], [2.4, 0, -2.4]];
   return {
@@ -82,7 +83,7 @@ export function seedWorld(doc: PortableCharacter, saved: SandboxState | null, as
   const tokens = box.tokens.filter((t) => known.has(t.char));
   if (!tokens.some((t) => t.id === CASTER)) tokens.unshift(casterToken(doc));
   const campaign = defaultSettings();
-  campaign.title = 'Мастерская персонажа';
+  campaign.title = t('Мастерская персонажа');
   campaign.statLabels = [...doc.statLabels];
   campaign.policy = { ...campaign.policy, claims: false, playerModels: true };
   const world = memoryWorld({
@@ -144,7 +145,7 @@ export function thingFromObject(o: SceneObject, things: readonly PortableThing[]
   if (things.some((t) => t.model === shape.asset) || things.length >= THINGS_MAX) return null;
   const taken = new Set(things.map((t) => t.id));
   return {
-    id: freeId(slugify(o.name) || 'thing', (x) => taken.has(x), newId), name: o.name || 'Вещь', kind: UPLOADED_KIND, note: o.note,
+    id: freeId(slugify(o.name) || 'thing', (x) => taken.has(x), newId), name: o.name || t('Вещь'), kind: UPLOADED_KIND, note: o.note,
     model: shape.asset, height: shape.height, yaw: ([0, 90, 180, 270] as const).find((y) => y === shape.yaw) ?? 0,
     ...(shape.collide === undefined ? {} : { collide: structuredClone(shape.collide) }),
     hp: hpOf(o).hpMax, tough: hpOf(o).tough, tier: THING_TIERS[0],

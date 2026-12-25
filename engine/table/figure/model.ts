@@ -10,6 +10,7 @@ import type { GlbFacts } from '../../../shared/glb.ts';
 import type { AssetId } from '../../../shared/model.ts';
 import type { LoadError } from './images.ts';
 import { applySkin } from './material.ts';
+import { layToRest } from './rest.ts';
 import type { FigurineVisual, VisualEnv, VisualMetrics, VisualStats } from './types.ts';
 import { trackLoad } from '../../loading/track.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -387,6 +388,9 @@ async function parse(id: AssetId, env: VisualEnv): Promise<Held> {
     removeLightsAndCameras(scene);
     cleanMaterials(scene);
     const textureBytes = fitTextures(scene, env);
+    preparePose(gltf);
+    scene.updateMatrixWorld(true);
+    if (gltf.animations.length === 0) layToRest(scene);
     let skinned = false;
     scene.traverse((o) => {
       if (!isDrawn(o)) return;
@@ -394,13 +398,10 @@ async function parse(id: AssetId, env: VisualEnv): Promise<Held> {
       o.receiveShadow = false;
       if (o instanceof THREE.SkinnedMesh) {
         skinned = true;
-        // its bounds are those of the bind pose; a posed figure may reach outside them
-        o.frustumCulled = false;
+        // the bounds the camera culls by: of the pose it stands in, not of the one it was bound in; the copies take them over
+        o.computeBoundingSphere();
       }
     });
-    preparePose(gltf);
-
-    scene.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(scene, true);
     const fit = fitTransform(box.min.toArray(), box.max.toArray());
     if (fit === null) throw loadError(EMPTY, false);

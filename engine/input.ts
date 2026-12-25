@@ -3,7 +3,7 @@
 
 import { HOLD_MS, createInputCore, type Input, type KeyPress, type Pointer } from './input-core.ts';
 
-export type { Gesture, Hover, Input, InputHandler, InputMode, KeyPress, Pointer } from './input-core.ts';
+export type { Gesture, Hover, Input, InputHandler, InputMode, KeptKey, KeyPress, Pointer } from './input-core.ts';
 
 export interface InputHost {
   canvas: HTMLCanvasElement;
@@ -133,6 +133,9 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
     layer: core.layer,
     shortcut: core.shortcut,
     bindKey: core.bindKey,
+    keep: core.keep,
+    kept: core.kept,
+    press: core.press,
     frame() {
       const result = core.frame();
       if (result.hover) {

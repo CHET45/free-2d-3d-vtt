@@ -23,8 +23,10 @@ import { t } from '../../shared/i18n.ts';
 export interface TokenLayer2d {
   /** The figurine under a screen point (client pixels), or null. */
   pick(px: number, py: number, touch?: boolean): Id | null;
-  /** Where a figurine is drawn now (the one in hand: where it would land), metres; null when it is not on this page. */
+  /** Where a figurine is drawn now (the one in hand: under the hand), metres; null when it is not on this page. */
   at(id: Id): [number, number] | null;
+  /** The same, but the one in hand: where it would land. What counts its way asks this. */
+  landing(id: Id): [number, number] | null;
   /** Where a figurine stands by the table's state, the one in hand too (not where the hand holds it), metres. */
   rest(id: Id): [number, number] | null;
   /** The disc's radius, metres. */
@@ -42,8 +44,11 @@ export interface TokenLayer2d {
   setPoses(poses: ReadonlyMap<Id, TokenPose2d>, channel?: string): void;
   /** Current displayed body, including all pose channels except an optional producer's own. */
   visual(id: Id, except?: string): { x: number; z: number; radius: number; facing: number; alpha: number } | null;
-  /** Puts a figurine on a spot as the hand does at the end of a drag: at once here, then to the server and `onDrop`. */
-  land(id: Id, x: number, z: number, ry: number): void;
+  /**
+   * Puts a figurine on a spot as the hand does at the end of a drag: at once here, then to the server and `onDrop`.
+   * `shown`: where it is drawn now, its disc glides from there.
+   */
+  land(id: Id, x: number, z: number, ry: number, shown?: { x: number; z: number }): void;
   /** After every final spot this page puts a figurine on, with the one it was taken from; returns the removal. */
   onDrop(fn: (id: Id, p: Vec3, from: [number, number]) => void): () => void;
   /** After each drawn frame of the figurines (positions may have moved). */
@@ -81,9 +86,12 @@ const FINGER_PX = 48;
 
 interface Entry {
   d: TokenDisplay;
-  /** Drawn now, metres. */
+  /** Where it stands now, metres. */
   x: number;
   z: number;
+  /** The disc is drawn so far off it still, on its way out of the hand. */
+  ox: number;
+  oz: number;
   ry: number;
   cells: number;
   r: number;
@@ -101,6 +109,8 @@ interface Drag {
   oz: number;
   /** The spot it would land on now. */
   to: [number, number];
+  /** Where the hand holds it. */
+  hand: [number, number];
   ry: number;
   moved: boolean;
   /** A finger covers what lies under it: the read-out stands over it. */
@@ -119,12 +129,21 @@ const rimOf = (r: number): number => Math.max(2, r * 0.13);
 
 interface DiscFace { img: HTMLImageElement | null; letter: string; color: string; hidden: boolean; turn: number }
 
+/** A soft shadow of a disc of radius `r` round (x, y): dark under the disc, gone at `r * out`. */
+function paintShadow(g: CanvasRenderingContext2D, x: number, y: number, r: number, out: number, dark: number): void {
+  const fall = g.createRadialGradient(x, y, r * 0.8, x, y, r * out);
+  fall.addColorStop(0, `rgba(0,0,0,${dark})`);
+  fall.addColorStop(0.55, `rgba(0,0,0,${dark * 0.4})`);
+  fall.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fall;
+  g.beginPath();
+  g.arc(x, y, r * out, 0, Math.PI * 2);
+  g.fill();
+}
+
 /** The shadow, the portrait (or the letter) and the rim in the figurine's colour, round (0, 0). */
 function paintDisc(g: CanvasRenderingContext2D, r: number, face: DiscFace): void {
-  g.fillStyle = 'rgba(0,0,0,0.38)';
-  g.beginPath();
-  g.arc(0, r * 0.08, r * 1.04, 0, Math.PI * 2);
-  g.fill();
+  paintShadow(g, 0, r * 0.07, r, 1.22, 0.62);
   g.save();
   g.beginPath();
   g.arc(0, 0, r, 0, Math.PI * 2);
@@ -155,7 +174,36 @@ function paintDisc(g: CanvasRenderingContext2D, r: number, face: DiscFace): void
   g.beginPath();
   g.arc(0, 0, r - rim / 2, 0, Math.PI * 2);
   g.stroke();
+  // lit from above: the rim stands out as a ring whatever its colour and the map's
+  const sheen = g.createLinearGradient(0, -r, 0, r);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.34)');
+  sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.3)');
+  g.strokeStyle = sheen;
+  g.stroke();
   g.setLineDash([]);
+  if (r < 9) return;
+  // its edges: dark on both sides, or a rim of the colour of the map or of the portrait melts into it
+  const hair = Math.max(0.75, Math.min(2, r * 0.035));
+  g.lineWidth = hair;
+  g.strokeStyle = 'rgba(8,10,11,0.72)';
+  for (const at of face.hidden ? [r - rim - hair / 2] : [r - rim - hair / 2, r - hair / 4]) {
+    g.beginPath();
+    g.arc(0, 0, at, 0, Math.PI * 2);
+    g.stroke();
+  }
+}
+
+/** A ring round a disc in a colour, on a dark edge of its own: seen on a light map as on a dark one. */
+function paintRing(g: CanvasRenderingContext2D, x: number, y: number, r: number, wide: number, color: string): void {
+  g.beginPath();
+  g.arc(x, y, r, 0, Math.PI * 2);
+  g.lineWidth = wide + 2;
+  g.strokeStyle = 'rgba(8,10,11,0.5)';
+  g.stroke();
+  g.lineWidth = wide;
+  g.strokeStyle = color;
+  g.stroke();
 }
 
 export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
@@ -227,7 +275,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     const pic = d.portrait !== null ? url(d.portrait) : d.look?.image ? url(d.look.image) : null;
     let e = entries.get(d.id);
     if (!e) {
-      e = { d, x: d.p[0], z: d.p[2], ry: d.ry, cells, r: 0, plate: null, picture: pic };
+      e = { d, x: d.p[0], z: d.p[2], ox: 0, oz: 0, ry: d.ry, cells, r: 0, plate: null, picture: pic };
       entries.set(d.id, e);
     }
     e.d = d;
@@ -237,6 +285,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     if (snap) {
       e.x = d.p[0];
       e.z = d.p[2];
+      e.ox = e.oz = 0;
       e.ry = d.ry;
     }
     const plate = plateOf(d);
@@ -246,6 +295,11 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     }
   };
 
+  /** The one in hand, its way and read-out: to be drawn again, or gone. */
+  const markHand = (): void => {
+    ctx.markDirty('over');
+    ctx.markDirty('tools');
+  };
   const refresh = (id: Id, snap = false): void => {
     const d = display(id);
     if (d) upsert(d, snap || !entries.has(id));
@@ -254,7 +308,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       // gone from this page in hand (it went under the fog, the GM took it): the drag ends with nothing to drop
       if (drag?.id === id) {
         drag = null;
-        ctx.markDirty('tools');
+        markHand();
       }
     }
     wake();
@@ -272,7 +326,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       if (seen.has(id)) continue;
       entries.delete(id);
       plates.remove(id);
-      if (drag?.id === id) drag = null;
+      if (drag?.id !== id) continue;
+      drag = null;
+      markHand();
     }
     wake();
   };
@@ -284,6 +340,13 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     const now = table.clock.now();
     for (const e of entries.values()) {
       if (drag?.id === e.d.id) continue;
+      if (e.ox !== 0 || e.oz !== 0) {
+        const k = 1 - glideFactor(dt, GLIDE_RATE);
+        e.ox *= k;
+        e.oz *= k;
+        if (Math.hypot(e.ox, e.oz) < 0.002) e.ox = e.oz = 0;
+        else moving = true;
+      }
       const { path } = e.d;
       if (path && pathRuns(path, now)) {
         const at = placeOnPath(path, now, e.d.ry);
@@ -325,6 +388,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     });
   }
 
+  /** Where a disc is drawn: under the hand, on its way out of it, else where the figurine stands. */
+  const placeOf = (e: Entry): [number, number] => (drag?.id === e.d.id ? [drag.hand[0], drag.hand[1]] : [e.x + e.ox, e.z + e.oz]);
+
   // ── Drawing ───────────────────────────────────────────────────────────────
   const order = (): Entry[] => {
     const list = [...entries.values()];
@@ -340,7 +406,8 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     if (alpha <= 0.01) return;
     // off the screen with its rings and notch
     const far = rp * 1.4 + 8;
-    if (sx < -far || sy < -far || sx > f.screen.w + far || sy > f.screen.h + far) return;
+    const off = far + f.pad;
+    if (sx < -off || sy < -off || sx > f.screen.w + off || sy > f.screen.h + off) return;
     const ry = e.ry + (pose?.turn ?? 0);
     const color = e.d.look?.color ?? BARE_COLOR;
     g.globalAlpha = alpha * (e.d.hidden ? 0.5 : 1);
@@ -381,64 +448,85 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     }
     for (const m of marks.values()) {
       if (!m.ids.has(e.d.id)) continue;
-      g.lineWidth = 3;
-      g.strokeStyle = m.color;
-      g.beginPath();
-      g.arc(sx, sy, rp + rim + 4, 0, Math.PI * 2);
-      g.stroke();
+      paintRing(g, sx, sy, rp + rim + 4, 3, m.color);
     }
-    if (e.d.id === store.selection()) {
-      g.lineWidth = 2;
-      g.strokeStyle = SELECT_COLOR;
-      g.beginPath();
-      g.arc(sx, sy, rp + rim + 2, 0, Math.PI * 2);
-      g.stroke();
-    } else if (e.d.id === hovered) {
-      g.lineWidth = 1.5;
-      g.strokeStyle = 'rgba(255,255,255,0.7)';
-      g.beginPath();
-      g.arc(sx, sy, rp + rim + 1.5, 0, Math.PI * 2);
-      g.stroke();
-    }
+    if (e.d.id === store.selection()) paintRing(g, sx, sy, rp + rim + 2, 2, SELECT_COLOR);
+    else if (e.d.id === hovered) paintRing(g, sx, sy, rp + rim + 1.5, 1.5, 'rgba(255,255,255,0.8)');
     g.globalAlpha = 1;
+  };
+
+  /** The spot the one in hand would stand on, under the figurines. */
+  const drawLanding = (g: CanvasRenderingContext2D, f: DrawFrame, at: readonly [number, number], r: number): void => {
+    const [x, y] = f.toScreen(at[0], at[1]);
+    const rp = Math.max(4, r * f.view.scale);
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    g.beginPath();
+    g.arc(x, y, rp, 0, Math.PI * 2);
+    g.fill();
+    paintRing(g, x, y, rp, 2, 'rgba(255,255,255,0.85)');
+  };
+
+  /** Neither a plate nor a place's label minds it: an effect has it, or the fog. */
+  const bare = (e: Entry): boolean => {
+    const pose = poses.get(e.d.id);
+    return (pose !== undefined && (!pose.chrome || pose.alpha <= 0.01)) || (plateHidden?.(e.d.id, e.x, e.z) ?? false);
   };
 
   const placePlates = (f: DrawFrame): void => {
     const sel = store.selection();
     const items = [];
-    const discs = [];
     for (const e of entries.values()) {
       const pose = poses.get(e.d.id);
-      // a plate goes with the disc in hand, not over the place it left
-      const [ex, ez] = drag?.id === e.d.id ? drag.to : [e.x, e.z];
+      const [ex, ez] = placeOf(e);
       const [sx, sy] = f.toScreen(ex + (pose?.dx ?? 0), ez + (pose?.dz ?? 0));
       const rp = e.r * f.view.scale * (pose?.scale ?? 1);
-      const hide = (pose !== undefined && (!pose.chrome || pose.alpha <= 0.01)) || (plateHidden?.(e.d.id, e.x, e.z) ?? false);
-      const active = e.d.id === sel || e.d.id === hovered || drag?.id === e.d.id;
+      // the one in hand goes without: the hand knows whom it holds, and a node moved at every picture is dear
+      const hide = bare(e) || drag?.id === e.d.id;
+      const active = e.d.id === sel || e.d.id === hovered;
       // the zoom stands in for the 3D camera's distance: a small disc is far (the whole auction map: dots, a hover names)
       const distance = rp >= NEAR_PX ? 10 : rp >= MID_PX ? 30 : 50;
       // the GM sees every name up close and every dot far off; in between only the party's names, the rest dots: a
       // plate wider than its disc would cover the neighbours
       const mode = table.role === 'gm' && !(distance === 30 && !e.d.pc) ? 'all' : 'auto';
       const level = plateLevel({ shown: true, active, pc: e.d.pc, own: e.d.own, distance, mode, labels: ctx.state.labels !== false });
-      if (!hide) discs.push({ x: ex, z: ez, r: e.r });
       items.push({ id: e.d.id, x: sx, y: sy - rp - 4, distance: (f.screen.h - sy) / 40, level: hide ? 'off' as const : level });
     }
-    plates.placeScreen(items, f.screen.w, f.screen.h);
-    ctx.coverPlaces(discs);
+    plates.placeScreen(items, f.screen.w, f.screen.h, f.pad);
   };
 
   const offDraw = ctx.addDraw('tokens', (g, f) => {
-    for (const e of order()) drawDisc(g, f, e, e.x, e.z, drag?.id === e.d.id ? 0.35 : 1, poses.get(e.d.id));
-    if (drag) {
-      const e = entries.get(drag.id);
-      if (e) drawDisc(g, f, e, drag.to[0], drag.to[1], 0.85);
+    const held = drag && entries.get(drag.id);
+    if (drag && held) drawLanding(g, f, drag.to, held.r);
+    for (const e of order()) {
+      if (e === held) drawDisc(g, f, e, e.x, e.z, 0.35, poses.get(e.d.id));
+      else drawDisc(g, f, e, e.x + e.ox, e.z + e.oz, 1, poses.get(e.d.id));
     }
     placePlates(f);
+    ctx.coverPlaces([...entries.values()].filter((e) => !bare(e)).map((e) => {
+      const [x, z] = placeOf(e);
+      return { x, z, r: e.r };
+    }));
     for (const fn of drawn) fn(f);
+    placed = true;
   });
 
-  // the way and the read-out of a drag, over the figurines
+  // the one in hand, over the rest: it alone goes with every move of the hand, they are drawn again only when it comes
+  // over another cell. Below what is carried and the effects of this layer
+  let placed = false;
+  const offHeld = ctx.addDraw('over', (g, f) => {
+    const held = drag && entries.get(drag.id);
+    if (drag && held) {
+      // lifted off the map: its shadow falls farther and softer
+      const [sx, sy] = f.toScreen(drag.hand[0], drag.hand[1]);
+      const r = held.r * f.view.scale;
+      paintShadow(g, sx, sy + r * 0.2, r, 1.5, held.d.hidden ? 0.2 : 0.4);
+      drawDisc(g, f, held, drag.hand[0], drag.hand[1], 0.92);
+      if (!placed) for (const fn of drawn) fn(f);
+    }
+    placed = false;
+  }, -1);
+
+  // its way and read-out
   const offDragLine = ctx.addDraw('tools', (g, f) => {
     if (!drag?.moved) return;
     const [ax, ay] = f.toScreen(drag.from[0], drag.from[1]);
@@ -451,13 +539,14 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     g.lineTo(bx, by);
     g.stroke();
     g.setLineDash([]);
+    const [hx, hy] = f.toScreen(drag.hand[0], drag.hand[1]);
     const text = moveLabel(drag.to[0] - drag.from[0], drag.to[1] - drag.from[1], ctx.map.grid.step);
     g.font = '600 13px system-ui, sans-serif';
     const second = note?.text ?? '';
     const w = Math.max(g.measureText(text).width, second ? g.measureText(second).width : 0) + 14;
     const h = second ? 40 : 22;
-    const tx = drag.touch ? clamp(bx - w / 2, 4, Math.max(4, f.screen.w - w - 4)) : bx + 18;
-    const ty = drag.touch ? Math.max(4, by - FINGER_PX - h) : by - 26;
+    const tx = drag.touch ? clamp(hx - w / 2, 4, Math.max(4, f.screen.w - w - 4)) : hx + 18;
+    const ty = drag.touch ? Math.max(4, hy - FINGER_PX - h) : hy - 26;
     g.fillStyle = 'rgba(14,16,17,0.88)';
     g.beginPath();
     g.roundRect(tx, ty, w, h, 11);
@@ -476,23 +565,27 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   const pickEntry = (px: number, py: number, touch = false): Entry | null => {
     const [x, z] = ctx.toMap(px, py);
     const slack = (touch ? PICK_TOUCH_PX : PICK_SLACK_PX) / ctx.view().scale;
-    const list = order().map((e) => ({ id: e.d.id, x: e.x, z: e.z, r: e.r, e }));
+    const list = order().map((e) => ({ id: e.d.id, x: e.x + e.ox, z: e.z + e.oz, r: e.r, e }));
     return pickAt(list, x, z, slack)?.e ?? null;
   };
 
-  const landing = (e: Entry, p: Pointer, d: Drag): [number, number] => {
+  const handAt = (p: Pointer, d: Drag): [number, number] => {
     const [mx, mz] = ctx.toMap(p.x, p.y);
-    const x = mx + d.ox;
-    const z = mz + d.oz;
-    if (p.alt || !ctx.map.grid.snap) return [clamp(x, 0, ctx.size.w), clamp(z, 0, ctx.size.h)];
-    return snapPoint(x, z, ctx.map.grid, e.cells, ctx.size.w, ctx.size.h);
+    return [clamp(mx + d.ox, 0, ctx.size.w), clamp(mz + d.oz, 0, ctx.size.h)];
+  };
+  const landing = (e: Entry, p: Pointer, [x, z]: [number, number]): [number, number] =>
+    (p.alt || !ctx.map.grid.snap ? [x, z] : snapPoint(x, z, ctx.map.grid, e.cells, ctx.size.w, ctx.size.h));
+
+  /** Where a figurine stands from now on; its disc glides there from where it is shown. */
+  const put = (e: Entry, x: number, z: number, ry: number, shown?: { x: number; z: number }): void => {
+    Object.assign(e, { x, z, ry, ox: shown ? shown.x - x : 0, oz: shown ? shown.z - z : 0 });
   };
 
-  const land = (id: Id, x: number, z: number, ry: number): void => {
+  const land = (id: Id, x: number, z: number, ry: number, shown?: { x: number; z: number }): void => {
     const e = entries.get(id);
     if (!e) return;
     const from: [number, number] = [e.x, e.z];
-    Object.assign(e, { x, z, ry });
+    put(e, x, z, ry, shown);
     const p: Vec3 = [x, ctx.floors.now().y, z];
     // the group that goes along is one step of the GM's Ctrl+Z with it
     store.asStep(() => {
@@ -504,14 +597,14 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   /** The table went on pause with a figurine in this hand: it glides back, and the rest of the gesture means nothing. */
   const letGo = (): void => {
     if (drag === null || store.canAct(drag.id)) return;
-    const { id, to, ry } = drag;
+    const { id, hand } = drag;
     drag.over = true;
     drag = null;
     const e = entries.get(id);
-    if (e) Object.assign(e, { x: to[0], z: to[1], ry });
+    if (e) put(e, e.x, e.z, e.ry, { x: hand[0], z: hand[1] });
     store.release(id);
     ctx.markDirty('tokens');
-    ctx.markDirty('tools');
+    markHand();
     wake();
   };
 
@@ -538,7 +631,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       }
       const [mx, mz] = ctx.toMap(p.x, p.y);
       const id = e.d.id;
-      const d: Drag = { id, from: [e.x, e.z], ry0: e.ry, ox: e.x - mx, oz: e.z - mz, to: [e.x, e.z], ry: e.ry, moved: false, touch: !p.mouse };
+      const d: Drag = { id, from: [e.x, e.z], ry0: e.ry, ox: e.x - mx, oz: e.z - mz, to: [e.x, e.z], hand: [e.x, e.z], ry: e.ry, moved: false, touch: !p.mouse };
       return {
         cursor: 'grabbing',
         move(q) {
@@ -547,35 +640,41 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
             d.moved = true;
             drag = d;
             store.hold(id);
+            ctx.markDirty('tokens');
           }
-          const to = landing(e, q, d);
-          d.to = to;
-          d.ry = facingOf(to[0] - d.from[0], to[1] - d.from[1], d.ry0);
-          store.moveToken(id, [to[0], ctx.floors.now().y, to[1]], d.ry);
-          ctx.markDirty('tokens');
-          ctx.markDirty('tools');
+          d.hand = handAt(q, d);
+          const to = landing(e, q, d.hand);
+          // from cell to cell: within one there is nothing to tell
+          if (to[0] !== d.to[0] || to[1] !== d.to[1]) {
+            d.to = to;
+            d.ry = facingOf(to[0] - d.from[0], to[1] - d.from[1], d.ry0);
+            store.moveToken(id, [to[0], ctx.floors.now().y, to[1]], d.ry);
+            ctx.markDirty('tokens');
+          }
+          markHand();
         },
         end(_q, how) {
           if (d.over) return;
           if (drag === d) drag = null;
           if (!entries.has(id)) {
             store.release(id);
-            ctx.markDirty('tools');
+            markHand();
             return;
           }
           if (how === 'tap') {
             store.select(id);
           } else if (how === 'drop' && d.moved) {
-            land(id, d.to[0], d.to[1], d.ry);
+            land(id, d.to[0], d.to[1], d.ry, { x: d.hand[0], z: d.hand[1] });
             store.select(id);
           } else if (d.moved) {
             // the spots it went through were streamed: it goes back by a move of its own
+            put(e, d.from[0], d.from[1], d.ry0, { x: d.hand[0], z: d.hand[1] });
             store.drop(id, [d.from[0], ctx.floors.now().y, d.from[1]], d.ry0);
           } else {
             store.release(id);
           }
           ctx.markDirty('tokens');
-          ctx.markDirty('tools');
+          markHand();
           wake();
         },
       };
@@ -630,6 +729,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
 
   const offs: Array<() => void> = [
     offDraw,
+    offHeld,
     offDragLine,
     offLayer,
     ctx.input.bindKey('Escape', () => {
@@ -639,7 +739,6 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     }, 10),
     ctx.input.bindKey('KeyQ', turn(TURN_STEP)),
     ctx.input.bindKey('KeyE', turn(-TURN_STEP)),
-    ctx.onView(() => ctx.markDirty('tokens')),
     // at once where they stand: nothing glides from one floor to another
     ctx.floors.onChange(() => syncAll(true)),
     store.on('tokens', (c) => {
@@ -675,9 +774,13 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   return {
     pick: (px, py, touch) => pickEntry(px, py, touch)?.d.id ?? null,
     at(id) {
-      if (drag?.moved && drag.id === id) return [drag.to[0], drag.to[1]];
       const e = entries.get(id);
-      return e ? [e.x, e.z] : null;
+      return e ? placeOf(e) : null;
+    },
+    landing(id) {
+      const e = entries.get(id);
+      if (!e) return null;
+      return drag?.id === id ? [drag.to[0], drag.to[1]] : placeOf(e);
     },
     rest(id) {
       const e = entries.get(id);
@@ -690,7 +793,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       const e = entries.get(id);
       if (!e) return null;
       const pose = (except ? combinePoses2d(poseChannels, except) : poses).get(id);
-      const at = drag?.moved && drag.id === id ? drag.to : [e.x, e.z];
+      const at = placeOf(e);
       return { x: at[0] + (pose?.dx ?? 0), z: at[1] + (pose?.dz ?? 0), radius: e.r * (pose?.scale ?? 1),
         facing: (drag?.moved && drag.id === id ? drag.ry : e.ry) + (pose?.turn ?? 0), alpha: pose?.alpha ?? 1 };
     },

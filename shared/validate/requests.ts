@@ -2,12 +2,13 @@
 
 import { asString, isPlainObject } from '../checkers.ts';
 import type { SchemaHooks } from '../hooks.ts';
+import { DIAGONALS } from '../diagonal.ts';
 import { LANG_IDS } from '../i18n.ts';
 import { assetKind, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { AssetId, Id } from '../model.ts';
-import type { AskWhat, CharPatch, CharSet, EncounterSpot, PlayersOp, Requests, RollFrom } from '../protocol.ts';
+import type { AskWhat, CharPatch, CharSet, EncounterSpot, PlayersOp, Requests, RollFrom, TvOp } from '../protocol.ts';
 import {
   angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
@@ -15,7 +16,7 @@ import {
 import type { Read, Shape } from './common.ts';
 import { charPatchShape, COUNTER_OPS_LIST, SHEET_OPS_LIST, SHEET_REQUEST, TOKEN_CONDITIONS, vitalsSet } from './character.ts';
 import { libOp, objectOp } from './objects.ts';
-import { actReq, LABEL, pathReq, stateReq, tokenStates, turnOp } from './table.ts';
+import { actReq, LABEL, pathReq, stateReq, tokenAura, tokenStates, turnOp } from './table.ts';
 import { blockOp, CHOICE_POINTS, remarkOp, saveOp } from './ability.ts';
 import { darkness, POLICY_PATCH, STAT_LABELS, WEALTH_TEXTS } from './settings.ts';
 import { isPlayerKey } from './players.ts';
@@ -44,7 +45,9 @@ const BUILD_RE = /^(?:[0-9a-f]{16})?$/;
 const buildId: Read<string> = (v, path, out) =>
   typeof v === 'string' && BUILD_RE.test(v) ? v : refuse(out, path, 'format', 'сборка: 16 знаков из 0-9 и a-f или пусто');
 
-const ENCOUNTER_SPOT: Shape<EncounterSpot> = { char: { read: entityId }, p: { read: vec3 }, ry: { read: angle }, label: { read: nullable(LABEL) } };
+const ENCOUNTER_SPOT: Shape<EncounterSpot> = {
+  char: { read: entityId }, p: { read: vec3 }, ry: { read: angle }, label: { read: nullable(LABEL) }, hidden: { read: flag, optional: true }, aura: { read: tokenAura('request'), optional: true },
+};
 
 /** One reader per request; the mapped type makes a missing reader a compile error. */
 export type Readers = { [E in keyof Requests]: (raw: unknown) => Result<Requests[E]['req']> };
@@ -62,6 +65,7 @@ const campaignFile: Read<string> = (v, path, out) => {
 
 const ID_ONLY: Shape<{ id: Id }> = { id: { read: entityId } };
 const BY_NAME: Shape<{ kind: string; name: string }> = { kind: { read: text(8) }, name: { read: playerName } };
+const BARE: Shape<{ kind: string }> = { kind: { read: text(8) } };
 
 const ROLL_FROM: Shape<RollFrom> = {
   kind: { read: oneOf('skill', 'save', 'ability', 'attack', 'damage', 'init', 'free') },
@@ -99,6 +103,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'players:set': request<Req<'players:set'>>({
       op: { read: tagged<PlayersOp>('kind', { add: BY_NAME, rekey: BY_NAME, remove: BY_NAME }) },
     }),
+    'tv:set': request<Req<'tv:set'>>({ op: { read: tagged<TvOp>('kind', { new: BARE, off: BARE, sound: { ...BARE, on: { read: flag } } }) } }),
     'player:admit': request<Req<'player:admit'>>({ id: { read: entityId }, ok: { read: flag } }),
     'char:create': request<Req<'char:create'>>({
       kind: { read: oneOf('pc', 'npc') },
@@ -138,6 +143,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       act: { read: nullable(actReq), optional: true },
       state: { read: stateReq, optional: true },
       dropEffect: { read: entityId, optional: true },
+      aura: { read: nullable(tokenAura('request')), optional: true },
     }),
     'token:remove': request<Req<'token:remove'>>({ ids: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds, unique: true }) } }),
     'encounter:save': request<Req<'encounter:save'>>({
@@ -146,7 +152,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     }),
     'encounter:set': request<Req<'encounter:set'>>({ id: { read: entityId }, name: { read: text(LIMITS.title, { min: 1 }), optional: true }, gone: { read: flag, optional: true } }),
     'encounter:place': request<Req<'encounter:place'>>({
-      id: { read: entityId },
+      id: { read: entityId, optional: true },
       figures: { read: listOf((v, path, out) => readObject(v, path, out, ENCOUNTER_SPOT, 'request'), { min: 1, max: LIMITS.removeIds }) },
     }),
     'party:land': request<Req<'party:land'>>({
@@ -186,6 +192,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       fog: { read: flag, optional: true },
       dark: { read: darkness('request'), optional: true },
       energy: { read: flag, optional: true },
+      diagonal: { read: oneOf(...DIAGONALS), optional: true },
       lang: { read: oneOf(...LANG_IDS), optional: true },
     }),
     'file:resolve': request<Req<'file:resolve'>>({ file: { read: campaignFile }, action: { read: oneOf('overwrite', 'restore', 'take-unsaved', 'drop-unsaved') } }),
@@ -277,13 +284,13 @@ export function createReaders(hooks: SchemaHooks): Readers {
   };
 }
 
-/** `key`: a well-formed personal key, else null (none sent, or one no roster can hold). `device`: the browser's secret, of the same form. */
-export function readHandshake(auth: unknown): { role: 'player' | 'gm'; name: string; key: string | null; device: string | null; protocol: number | null } {
+/** `key`: a well-formed personal key, else null (none sent, or one no roster can hold). `device`: the browser's secret, of the same form. `tv`: the key is that of a screen for a television. */
+export function readHandshake(auth: unknown): { role: 'player' | 'gm'; name: string; key: string | null; tv?: true; device: string | null; protocol: number | null } {
   const a = isPlainObject(auth) ? auth : {};
   const role = a.role === 'gm' ? 'gm' : 'player';
   const p = a.protocol;
   const protocol = typeof p === 'number' && Number.isInteger(p) && p >= 0 ? p : null;
   // the one name that is cut instead of refused: a page with a long name still joins, as it always did
   const secret = (v: unknown): string | null => (role === 'player' && isPlayerKey(v) ? v : null);
-  return { role, name: role === 'gm' ? '' : joinName(a.name), key: secret(a.key), device: secret(a.device), protocol };
+  return { role, name: role === 'gm' ? '' : joinName(a.name), key: secret(a.key), ...(role === 'player' && a.tv === true ? { tv: true as const } : {}), device: secret(a.device), protocol };
 }

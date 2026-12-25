@@ -519,7 +519,10 @@ export function createZoneLayer(table: Table, o: ZoneOptions): ZoneLayer {
     const keep = new Set<string>();
     const mergedNow = merged();
     busy = false;
-    for (const s of wanted()) {
+    const specs = wanted();
+    // a table without zones and auras has nothing to draw anew
+    if (specs.length === 0 && draws.size === 0) return;
+    for (const s of specs) {
       if (s.end !== null && now - s.end >= FADE_MS) continue;
       keep.add(s.key);
       let d = draws.get(s.key);
@@ -550,7 +553,8 @@ export function createZoneLayer(table: Table, o: ZoneOptions): ZoneLayer {
     chips.keep(new Set([...draws.values()].filter((d) => d.zone).map((d) => d.key)));
     if (mergedNow) merge();
     else unmerge();
-    ctx.markDirty();
+    // zones cast nothing
+    ctx.redraw();
   }
 
   function animate(d: Draw, t: number): void {

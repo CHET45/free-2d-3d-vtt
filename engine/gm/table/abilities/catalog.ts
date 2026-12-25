@@ -15,7 +15,7 @@ import { STATUS_LABELS, glyph } from './gallery.ts';
 import { fmtNum } from './inspector.ts';
 import type { AbilityLab, LabHandle } from './lab.ts';
 import { filterEntries, type AbilityEntry } from './store.ts';
-import { t } from '../../../../shared/i18n.ts';
+import { heard, t } from '../../../../shared/i18n.ts';
 
 /** A pause between two abilities of «Подряд», seconds: the stage settles and the eye catches the next card. */
 const GAP_S = 0.8;
@@ -25,7 +25,7 @@ export const CATALOG_FILTERS: readonly CatalogFilter[] = ['all', 'undrawn', 'bro
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const FILTER_NAMES: Readonly<Record<CatalogFilter, string>> = {
   all: t('Все'), undrawn: t('Без рисунка'), broken: t('С ошибкой'),
-  ...(Object.fromEntries(ICON_FRAMES.map((f) => [f, capital(FRAME_LABELS[f])])) as Record<IconFrame, string>),
+  ...(Object.fromEntries(ICON_FRAMES.map((f) => [f, capital(heard(FRAME_LABELS[f]))])) as Record<IconFrame, string>),
 };
 
 /** The page asks for the catalog at once: `/gm/?catalog`. */
@@ -94,7 +94,7 @@ function card(d: CatalogDeps, e: AbilityEntry): Tpl {
       <div class="cat-title">
         <b class="cat-name">${a.name}</b>
         <span class="cat-badges">
-          ${drawn(a) ? html`<span class="ab-badge frame">${FRAME_LABELS[frameOf(a.icon)]}</span>` : html`<span class="ab-badge bad">${t('без рисунка')}</span>`}
+          ${drawn(a) ? html`<span class="ab-badge frame">${heard(FRAME_LABELS[frameOf(a.icon)])}</span>` : html`<span class="ab-badge bad">${t('без рисунка')}</span>`}
           <span class="ab-badge ${a.effective}">${STATUS_LABELS[a.effective]}</span>
           ${e.openRemarks ? html`<span class="ab-badge remarks">${t`замечаний: ${e.openRemarks}`}</span>` : nothing}
           ${e.broken ? html`<span class="ab-badge bad">${t('ошибка в файле')}</span>` : nothing}

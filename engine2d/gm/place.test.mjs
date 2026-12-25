@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createInputCore } from '../../engine/input-core.ts';
 
-const { arrangedSpots, startPlacing2d } = await import('./place.ts');
+const { arrangedSpots, copySpots, startPlacing2d } = await import('./place.ts');
 
 const GRID = { step: 1.5, offset: [0, 0], show: true, snap: true };
 const map = (grid = {}) => ({ map: { grid: { ...GRID, ...grid } }, size: { w: 30, h: 15 } });
@@ -40,6 +40,18 @@ test('a map smaller than the group still holds every one of them', () => {
   const spots = arrangedSpots({ map: { grid: GRID }, size: { w: 6, h: 6 } }, 3, 3, [wolf(-6), wolf(0), wolf(6), wolf(9)], false);
   assert.ok(spots.every(([x, z]) => x >= 0 && x <= 6 && z >= 0 && z <= 6));
   assert.equal(new Set(spots.map(String)).size, 4);
+});
+
+test('copies step aside together from those who stand there, and one by one where all of them find no room', () => {
+  const list = [wolf(0), wolf(1.5)];
+  assert.deepEqual(copySpots(map(), 10, 7, list, []), [[9.75, 6.75], [11.25, 6.75]], 'under the mouse where nobody stands');
+  const there = [{ x: 9.75, z: 6.75, cells: 1 }, { x: 11.25, z: 6.75, cells: 1 }];
+  assert.deepEqual(copySpots(map(), 10, 7, list, there), [[9.75, 8.25], [11.25, 8.25]]);
+  assert.deepEqual(copySpots(map(), 10, 7, [wolf(0)], there), [[9.75, 8.25]]);
+  // an ogre of 2 × 2 beside one
+  assert.deepEqual(copySpots(map(), 9, 6, [{ x: 0, z: 0, cells: 2 }], [{ x: 9, z: 6, cells: 2 }]), [[12, 6]]);
+  const small = { map: { grid: GRID }, size: { w: 3, h: 3 } };
+  assert.deepEqual(copySpots(small, 1, 1, list, [{ x: 0.75, z: 0.75, cells: 1 }, { x: 2.25, z: 2.25, cells: 1 }]).map(String).sort(), ['0.75,2.25', '2.25,0.75']);
 });
 
 test('the mode: a disc for each, dashes for the one behind a wall, one commit on the floor looked at', async () => {

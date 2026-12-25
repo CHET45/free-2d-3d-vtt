@@ -27,7 +27,7 @@ test('a cell, a wall and a place drawn on the picture are at the same spot of th
     const cell = 1.5;
     const map = { w: (of.w / 100) * cell, h: (of.h / 100) * cell };
     for (const view of [{ x: map.w / 2, z: map.h / 2, scale: 20 }, { x: 10.3, z: 7.7, scale: 93.7 }]) {
-      const f = { map, view, screen: SCREEN, moving: false, dpr: 1, toScreen: (x, z) => toScreen(view, SCREEN, x, z) };
+      const f = { map, view, screen: SCREEN, moving: false, dpr: 1, pad: 0, edge: 0, toScreen: (x, z) => toScreen(view, SCREEN, x, z) };
       const spots = [of, less].map((size) => {
         const g = layer();
         const picture = { complete: true, naturalWidth: size.w, naturalHeight: size.h };
@@ -50,6 +50,19 @@ test('a cell, a wall and a place drawn on the picture are at the same spot of th
       const column = Math.ceil(Math.max(0, view.x - SCREEN.w / 2 / view.scale) / cell);
       assert.ok(Math.abs(g.lines[0][0] - spots[1](column * 100, 0)[0]) <= 1, 'a line of the grid is on the line of the drawing');
     }
+  }
+});
+
+test('at every scale of the screen a line of the grid is whole device pixels', () => {
+  const map = { w: 40, h: 30 };
+  for (const dpr of [1, 1.25, 1.5, 1.75, 2]) {
+    const view = { x: 12.34, z: 9.87, scale: 47.3 };
+    const g = layer();
+    drawGrid(g, { map, view, screen: SCREEN, moving: false, dpr, pad: 0, edge: 0, toScreen: (x, z) => toScreen(view, SCREEN, x, z) }, { step: 1.5, offset: [0, 0] }, map);
+    const wide = g.lineWidth * dpr;
+    assert.ok(Math.abs(wide - Math.round(wide)) < 1e-9 && wide >= 1, `${dpr}: ${wide}`);
+    const left = g.lines[0][0] * dpr - wide / 2;
+    assert.ok(Math.abs(left - Math.round(left)) < 1e-6, `${dpr}: a line begins at ${left}`);
   }
 });
 

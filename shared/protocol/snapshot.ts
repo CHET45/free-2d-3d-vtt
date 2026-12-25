@@ -9,7 +9,7 @@ import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, 
 import type { FileProblem } from './campaign.ts';
 import type { CastEvent } from './casts.ts';
 import type { JournalEntry } from './journal.ts';
-import type { Knock, PlayersLink, RosterEntry, Waiting } from './players.ts';
+import type { Knock, PlayersLink, RosterEntry, TvLink, Waiting } from './players.ts';
 import type { PlaySessionStatus } from './record.ts';
 import type { PropPayload, RevealPayload } from './relay.ts';
 import type { AskedRoll, RollAsk } from './rolls.ts';
@@ -32,8 +32,11 @@ export interface Snapshot {
   /** Server clock at send time. */
   now: number;
   scene: string;
-  /** `keyed`: the table admits players by their personal links only; nobody types a name, creates or claims a character. */
-  you: { role: 'gm' | 'player' | 'spectator'; name: string; keyed?: true };
+  /**
+   * `keyed`: the table admits players by their personal links only; nobody types a name, creates or claims a character.
+   * `tv`: this page is the screen for a television.
+   */
+  you: { role: 'gm' | 'player' | 'spectator'; name: string; keyed?: true; tv?: { sound: boolean } };
   reveals: RevealPayload[];
   props: PropPayload[];
   settings: Settings;
@@ -43,6 +46,8 @@ export interface Snapshot {
   link: PlayersLink | null;
   /** GM only, else absent: the roster of players with their keys (campaign/players.json). */
   players?: PlayerKey[];
+  /** GM only: the link of the screen for a television; absent: none was made. */
+  tv?: TvLink;
   /** GM only: the browsers that wait for him; absent: none. */
   knocks?: Knock[];
   /** This page waits for the GM under a name; absent: it does not. */
@@ -64,7 +69,7 @@ export interface Snapshot {
   problems: FileProblem[];
   /** Version of the block catalogue the server validates with; 0 before abilities can be cast. */
   fxCatalog: number;
-  /** The newest lines of this viewer's journal, oldest first: of each kept kind at most LIMITS.journalHistory. */
+  /** The newest lines of this viewer's journal, oldest first: of each kept kind at most LIMITS.journalHistory. None for a television. */
   journal: JournalEntry[];
   /**
    * The scene's fog drawn by hand (shared/mask.ts), the same for every viewer; an open base without actions is a scene

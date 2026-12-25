@@ -10,6 +10,7 @@ import { keepMask, type MapMask } from '../fog/mask.ts';
 import { cacheScale, paintMask } from '../fog/paint.ts';
 import type { MapSight } from '../fog/view.ts';
 import type { Table3D } from '../table/stage3d.ts';
+import { looksThrough } from '../table/state/can.ts';
 
 /** Over the picture and the grid, metres; what stands on the floor is above it. */
 const FOG_Y = 0.012;
@@ -157,7 +158,7 @@ export function attachRaisedFog(table: Table3D, sight: MapSight, size: { w: numb
   planeOf(texture, w, h, opacity, ctx.scene);
 
   /** Where this player's figurines light: by the table's state, not where the hand holds one. */
-  const own = (): Array<[number, number]> => (gm ? [] : store.tokens().filter((x) => store.charOf(x.id)?.view === 'sheet').map((x) => [x.p[0], x.p[2]]));
+  const own = (): Array<[number, number]> => (gm ? [] : store.tokens().filter((x) => looksThrough(store.me(), store.charOf(x.id))).map((x) => [x.p[0], x.p[2]]));
   let lit = '';
   const litKey = (list: ReturnType<typeof own>): string => list.map(([x, z]) => `${x.toFixed(2)},${z.toFixed(2)}`).join(' ');
 

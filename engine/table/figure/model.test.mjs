@@ -497,8 +497,11 @@ test('a clip named like a rest pose poses the model at its first frame; any othe
   walk.release();
 });
 
-/** The triangle bound to one bone; the clip `idle` stretches the bone to twice its height at its first frame. */
-function skinnedFile() {
+/**
+ * The triangle bound to one bone, with something held on it that draws nothing. With the clip `idle` the bone is stretched
+ * to twice its height at its first frame; without one the file leaves it so.
+ */
+function skinnedFile({ clip = true } = {}) {
   const bin = new Uint8Array(112);
   const view = new DataView(bin.buffer);
   TRIANGLE.forEach((v, i) => view.setFloat32(i * 4, v, true));
@@ -509,10 +512,10 @@ function skinnedFile() {
   return glb({
     asset: { version: '2.0' },
     scenes: [{ nodes: [0, 1] }],
-    nodes: [{ mesh: 0, skin: 0 }, { name: 'bone' }],
+    nodes: [{ name: 'body', mesh: 0, skin: 0 }, { name: 'bone', ...(clip ? {} : { scale: [1, 2, 1] }) }],
     skins: [{ joints: [1] }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }] }],
-    animations: [{ name: 'idle', channels: [{ sampler: 0, target: { node: 1, path: 'scale' } }], samplers: [{ input: 3, output: 4 }] }],
+    ...(clip ? { animations: [{ name: 'idle', channels: [{ sampler: 0, target: { node: 1, path: 'scale' } }], samplers: [{ input: 3, output: 4 }] }] } : {}),
     accessors: [
       { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [-0.5, 0, 0], max: [0.5, 1, 0] },
       { bufferView: 1, componentType: 5121, count: 3, type: 'VEC4' },
@@ -531,7 +534,7 @@ function skinnedFile() {
   }, bin);
 }
 
-test('a skinned model: measured in its rest pose, each figure with a skeleton of its own', async () => {
+test('a skinned model with a clip: measured in its rest pose, each figure with a skeleton of its own', async () => {
   const got = await acquireModel(serve(skinnedFile()), env());
   assert.equal(got.template.skinned, true);
   near(got.template.metrics.radius, 0.425, 'the box follows the posed skeleton');
@@ -543,7 +546,8 @@ test('a skinned model: measured in its rest pose, each figure with a skeleton of
   assert.notEqual(ma.skeleton, mb.skeleton);
   assert.ok(all(a.object, (o) => o.isBone).includes(ma.skeleton.bones[0]), 'the bones are the figure\'s own');
   assert.equal(ma.geometry, mb.geometry, 'the geometry is shared');
-  assert.equal(ma.frustumCulled, false);
+  assert.equal(ma.frustumCulled, true, 'the camera culls it');
+  assert.ok(ma.boundingSphere.center.y + ma.boundingSphere.radius >= 2, 'by the bounds of its pose, not of its bind pose');
   // as the renderer does before every frame: a skinned mesh follows its bones only from then on
   a.object.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(a.object, true);
@@ -554,6 +558,26 @@ test('a skinned model: measured in its rest pose, each figure with a skeleton of
   a.dispose();
   a.dispose();
   assert.equal(gone, 1, 'its skeleton is disposed once');
+  b.dispose();
+  got.release();
+});
+
+test('a skinned model without a clip stands as a plain mesh where its bones hold it, without a bone left', async () => {
+  const got = await acquireModel(serve(skinnedFile({ clip: false })), env());
+  assert.equal(got.template.skinned, false);
+  near(got.template.metrics.radius, 0.425, 'measured as the bones hold it');
+  const a = createModelFigure(got.template, 0, env());
+  const b = createModelFigure(got.template, 0, env());
+  assert.deepEqual(all(a.object, (o) => o.isSkinnedMesh || o.isBone || o.name === 'bone'), []);
+  const [ma] = meshesOf(a);
+  assert.equal(ma.name, 'body');
+  assert.equal(ma.geometry, meshesOf(b)[0].geometry, 'the geometry is shared');
+  assert.deepEqual(Object.keys(ma.geometry.attributes), ['position']);
+  assert.deepEqual([ma.castShadow, ma.receiveShadow, ma.frustumCulled], [true, false, true]);
+  const box = new THREE.Box3().setFromObject(a.object, true);
+  near(box.min.y, 0, 'the figure stands on its feet');
+  near(box.max.y, 1.7, 'the figure stands in the pose');
+  a.dispose();
   b.dispose();
   got.release();
 });

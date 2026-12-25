@@ -245,7 +245,7 @@ function textPatch(field: TextField, edit: TextEdit): CharPatch {
   return field === 'notes' ? { notes: edit } : { gmNotes: edit };
 }
 
-const sameViewer = (a: Me, b: Me): boolean => a.role === b.role && nameKey(a.name) === nameKey(b.name);
+const sameViewer = (a: Me, b: Pick<Me, 'role' | 'name'>): boolean => a.role === b.role && nameKey(a.name) === nameKey(b.name);
 
 /**
  * An element to add gets its id on the page when its builder gave none: it shows at once, and a resend of the patch can

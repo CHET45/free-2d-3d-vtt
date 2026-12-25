@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { wayMetres, wayOver } from '../../shared/diagonal.ts';
 import { formatDistance } from '../../shared/units.ts';
+import { measureNow } from '../settings/measure.ts';
 import type { CameraRig } from './camera';
 import { t } from '../../shared/i18n.ts';
 
@@ -103,7 +105,9 @@ export function createRuler(o: Options): Ruler {
     l.geometry = new LineGeometry().setPositions(from.flatMap(lifted));
     if ((l.material as LineMaterial).dashed) l.computeLineDistances();
   };
-  const length = (list: THREE.Vector3[]) => list.reduce((sum, p, i) => (i ? sum + p.distanceTo(list[i - 1]) : 0), 0);
+  // with a rule of the cells the way over them counts, and the rise is told apart
+  const length = (list: THREE.Vector3[]) => (measureNow().rule === 'straight' ? list.reduce((sum, p, i) => (i ? sum + p.distanceTo(list[i - 1]) : 0), 0)
+    : wayMetres(wayOver(list.map((p) => [p.x, p.z])), measureNow()));
 
   const redraw = () => {
     const tail = !done && hasCursor && pts.length ? cursor : null;
@@ -121,7 +125,7 @@ export function createRuler(o: Options): Ruler {
       const total = length(all);
       const lines = [done ? t`Путь: ${formatDistance(total)}` : formatDistance(total)];
       const legs = all.length - 1;
-      if (legs > 1) lines.push(t`последний отрезок ${formatDistance(all[legs].distanceTo(all[legs - 1]))}`);
+      if (legs > 1) lines.push(t`последний отрезок ${formatDistance(length(all.slice(legs - 1)))}`);
       const rise = all[legs].y - all[0].y;
       if (Math.abs(rise) >= 0.3) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} старта на ${formatDistance(Math.abs(rise))}`);
       label.replaceChildren(...lines.map((t) => Object.assign(document.createElement('div'), { textContent: t })));

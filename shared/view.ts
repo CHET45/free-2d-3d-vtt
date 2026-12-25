@@ -15,13 +15,13 @@ import type { CalcInput, SheetCalc } from './sheet-calc.ts';
 import type {
   Ability, AssetId, AssetMeta, Aura, CampaignSettings, Carrier, Character, Counter, DoorTrait, Id, LastingTrait, LeverTrait, Look, MechState, MechStateDef, Motion, ObjectControl, ObjectBody, ObjectMade, ObjectMemo, ObjectLight, ObjectPicture, ObjectStop, RouteTrait, StatesTrait,
   Piece, Policy, Remark,
-  EffectBlock, SceneObject, Settings, ShapePart, ShapeSpec, Token, TokenAct, TokenEffect, TokenPath, TokenState, TokenSummon, Traits, TurnState, Vec2, Vec3, Vitals, Wreck, ZoneArea, ZoneLeave,
+  EffectBlock, SceneObject, Settings, ShapePart, ShapeSpec, Token, TokenAct, TokenAura, TokenEffect, TokenPath, TokenState, TokenSummon, Traits, TurnState, Vec2, Vec3, Vitals, Wreck, ZoneArea, ZoneLeave,
   ZoneLook,
 } from './model.ts';
 import { motionRuns } from './objects/motion.ts';
 import { viewTraits } from './objects/traits/index.ts';
 import { copyPath, pathRuns } from './path.ts';
-import { copyAct, copyStates } from './rig.ts';
+import { copyAct, copyAura, copyStates } from './rig.ts';
 import type { SceneMask } from './mask.ts';
 import { isPristine, wearOf } from './objects/rules.ts';
 import { roundOf } from './turn.ts';
@@ -31,7 +31,8 @@ export type Actor =
   | { role: 'gm' }
   /** `key` is nameKey(name). */
   | { role: 'player'; name: string; key: string }
-  | { role: 'spectator' };
+  /** `tv`: the screen of the table for a television, opened by the GM's link: it sees what the players' characters see together (`looksThrough`), and asks for nothing. */
+  | { role: 'spectator'; tv?: true };
 
 export type CharLevel = 'card' | 'sheet' | 'gm';
 export const CHAR_FIELDS: Record<keyof Character, CharLevel> = {
@@ -54,8 +55,9 @@ export type TokenLevel = 'public' | 'owner' | 'gm';
  * place (the last seen ones, or none), or a last-seen ghost goes on playing what a hidden figurine does now.
  * So are `effects` (lasting effects: public, but never one of a cast only the GM saw, and the source's name only to a
  * viewer who may know the ability): a fog-frozen figurine freezes its effects with its place (the last seen, or none).
+ * And `aura`: public, unless it is the GM's own; a figurine frozen in the fog has none.
  */
-export const TOKEN_FIELDS: Record<Exclude<keyof Token, 'up' | 'path' | 'carrier' | 'states' | 'act' | 'effects'>, TokenLevel> = {
+export const TOKEN_FIELDS: Record<Exclude<keyof Token, 'up' | 'path' | 'carrier' | 'states' | 'act' | 'effects' | 'aura'>, TokenLevel> = {
   id: 'public', char: 'public', p: 'public', ry: 'public', label: 'public', vitals: 'owner', hidden: 'gm',
   conditions: 'owner', deathSaves: 'owner', summon: 'public', encounter: 'gm',
 };
@@ -133,6 +135,8 @@ export interface TokenView {
   summon?: TokenSummon;
   /** The prepared encounter it belongs to, for the GM alone. */
   encounter?: Id;
+  /** The circle that goes with it; absent: none. One of the GM's own never below the GM. */
+  aura?: TokenAura;
 }
 
 /**
@@ -307,6 +311,20 @@ export function owns(a: Actor, c: Character): boolean {
   return a.role === 'player' && a.key !== '' && c.owner !== null && nameKey(c.owner) === a.key;
 }
 
+export const isTv = (a: Actor): boolean => a.role === 'spectator' && a.tv === true;
+
+/**
+ * Whether the viewer sees through the character: a player through his own, the screen for a television through every one
+ * that has a player. It gives sight alone: what a sheet says and what may be done follow `owns`.
+ */
+export function looksThrough(a: Actor, c: Character | undefined): boolean {
+  if (c === undefined) return false;
+  return a.role === 'player' ? owns(a, c) : isTv(a) && c.owner !== null && nameKey(c.owner) !== '';
+}
+
+/** Names the viewer among all who look, for what is counted once for each: a player by his name, the others by their role. */
+export const viewerKey = (a: Actor): string => (a.role === 'player' ? `p:${a.key}` : isTv(a) ? 'tv' : a.role);
+
 /**
  * How much of a thing a viewer gets. 'seen': the figurine or the object with its name and place. 'named' and 'known' were
  * the levels of an entry of the old turn strip; no rule gives them today. 'none': nothing.
@@ -332,7 +350,7 @@ export type Subject =
 const REASONS: ReadonlyArray<(a: Actor, s: Subject) => Seen | null> = [
   (_a, s) => (s.kind === 'token' && s.char === undefined ? 'none' : null),
   (a, s) => (a.role !== 'gm' && s.kind === 'token' && s.token.hidden ? 'none' : null),
-  (a, s) => (a.role !== 'gm' && s.kind === 'token' && s.masked === true && !(s.char !== undefined && owns(a, s.char)) ? 'none' : null),
+  (a, s) => (a.role !== 'gm' && s.kind === 'token' && s.masked === true && !looksThrough(a, s.char) ? 'none' : null),
   (a, s) => (a.role !== 'gm' && s.kind === 'object' && (s.object.hidden || s.object.gone) ? 'none' : null),
 ];
 
@@ -419,7 +437,7 @@ const REMARK_COPY: Copy<Remark> = { at: scalar, text: scalar, done: scalar, t: s
 const POLICY_COPY: Copy<Policy> = {
   claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, anyDevice: scalar, maxOwned: scalar,
 };
-const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, dark: (d) => (d === undefined ? d : { when: d.when, range: d.range }), energy: scalar, lang: scalar };
+const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, dark: (d) => (d === undefined ? d : { when: d.when, range: d.range }), energy: scalar, diagonal: scalar, lang: scalar };
 
 // The sheet of version 2: every object rebuilt from its named members, as everything else.
 const BONUS_COPY: Copy<Bonus> = { to: scalar, ref: scalar, n: scalar, stat: scalar };
@@ -513,7 +531,7 @@ const CHAR_COPY: Copy<Character> = {
   bio: (list) => list, records: (r) => r,
   gmNotes: scalar, privateRolls: scalar,
 };
-const TOKEN_COPY: Copy<Omit<Token, 'up' | 'path' | 'carrier' | 'states' | 'act' | 'effects'>> = {
+const TOKEN_COPY: Copy<Omit<Token, 'up' | 'path' | 'carrier' | 'states' | 'act' | 'effects' | 'aura'>> = {
   id: scalar, char: scalar, p: (p) => [p[0], p[1], p[2]], ry: scalar, label: scalar,
   vitals: (v) => (v === null ? null : vitalsOf(v)), hidden: scalar,
   // absent members never reach a copy (rebuilt skips them)
@@ -602,7 +620,7 @@ export function viewToken(
   t: Token, rev: number, level: TokenLevel,
   o: { now?: number; carrierSeen?: boolean; targetSeen?: boolean; pathSeen?: boolean; named?: (e: TokenEffect) => boolean } = {},
 ): TokenView {
-  const { up, path, carrier, states, act, effects, ...rest } = t;
+  const { up, path, carrier, states, act, effects, aura, ...rest } = t;
   const now = o.now;
   const fields = project(rest, TOKEN_FIELDS, TOKEN_COPY, TOKEN_ORDER, level);
   const view = { rev, ...fields, hidden: level === 'gm' ? t.hidden : false, vitals: fields.vitals ?? null } as TokenView;
@@ -615,6 +633,7 @@ export function viewToken(
   if (act !== undefined) view.act = copyAct(act, level === 'gm' || o.targetSeen !== false);
   const shown = effectsFor(effects, level === 'gm', o.named);
   if (shown.length > 0) view.effects = shown;
+  if (aura !== undefined && (level === 'gm' || aura.gm !== true)) view.aura = copyAura(aura);
   return view;
 }
 
@@ -659,11 +678,12 @@ export function castShown(a: Actor, e: Pick<TokenEffect, 'hidden' | 'to'>): bool
 
 /**
  * Whether a players' version of a cast goes to this viewer: to every player and watcher, or, with `to` (a cast that
- * touches the GM's fog drawn by hand), to the players whose name keys it lists alone.
+ * touches the GM's fog drawn by hand), to the players whose name keys it lists alone, and to the screen for a television
+ * when it reached any of them.
  */
 export function castReaches(a: Actor, to: readonly string[] | undefined): boolean {
   if (a.role === 'gm' || to === undefined) return true;
-  return a.role === 'player' && to.includes(a.key);
+  return a.role === 'player' ? to.includes(a.key) : isTv(a) && to.length > 0;
 }
 
 /**
@@ -721,10 +741,11 @@ export function chainHidden(w: TokenWorld, a: Actor, c: Pick<Carrier, 'kind' | '
     } else {
       const t = w.token(at.id);
       if (t === undefined) return false;
-      const level = tokenLevel(a, t, w.char(t.char), maskedFor(w, a, t));
+      const c = w.char(t.char);
+      const level = tokenLevel(a, t, c, maskedFor(w, a, t));
       if (level === null) return true;
       // the owner's own figurine is never taken from him, nor what it holds, whatever carries it
-      if (level === 'owner') return false;
+      if (looksThrough(a, c)) return false;
       at = t.carrier;
     }
   }
@@ -797,8 +818,9 @@ export function objectLevelIn(w: WorldRead, a: Actor, o: SceneObject): ObjectLev
  * their own, which they move and which is never taken from them.
  */
 export function tokenLevelIn(w: TokenWorld, a: Actor, t: Token): TokenLevel | null {
-  const level = tokenLevel(a, t, w.char(t.char), maskedFor(w, a, t));
-  return level === 'public' && chainHidden(w, a, t.carrier) ? null : level;
+  const c = w.char(t.char);
+  const level = tokenLevel(a, t, c, maskedFor(w, a, t));
+  return level === 'public' && !looksThrough(a, c) && chainHidden(w, a, t.carrier) ? null : level;
 }
 
 /**
@@ -846,13 +868,16 @@ export function tokenFlagged(w: TokenWorld, a: Actor, t: Token): boolean {
  */
 export const ANY_PLAYER: Actor = { role: 'spectator' };
 
+/** The screen of the table for a television. */
+export const TV: Actor = { role: 'spectator', tv: true };
+
 /**
  * Whether a viewer at `level` gets the way a figurine goes: the GM and the owner always; anyone else not while the GM's
  * fog drawn by hand or a wall hides a point of it, so a way out of the dark never shows where it began (the figurine
  * shows up at its end).
  */
-export function pathShown(w: TokenWorld, a: Actor, level: TokenLevel, path: TokenPath | undefined): boolean {
-  if (path === undefined || level !== 'public') return true;
+export function pathShown(w: TokenWorld, a: Actor, level: TokenLevel, { char, path }: Pick<Token, 'char' | 'path'>): boolean {
+  if (path === undefined || level !== 'public' || looksThrough(a, w.char(char))) return true;
   for (const seg of path.segs) for (const p of seg.points) if (covered(w, a, p)) return false;
   return true;
 }
@@ -1091,7 +1116,7 @@ export function viewOf(w: WorldRead, a: Actor): TableView {
   for (const t of w.tokens()) {
     const level = tokenLevelIn(w, a, t);
     if (level !== null) {
-      const seen = { now: w.now?.(), carrierSeen: carrierShown(w, a, t.carrier), targetSeen: actTargetShown(w, a, t.act), pathSeen: pathShown(w, a, level, t.path), named };
+      const seen = { now: w.now?.(), carrierSeen: carrierShown(w, a, t.carrier), targetSeen: actTargetShown(w, a, t.act), pathSeen: pathShown(w, a, level, t), named };
       tokens.push(viewToken(t, w.rev('token', t.id, level), level, seen));
     }
   }

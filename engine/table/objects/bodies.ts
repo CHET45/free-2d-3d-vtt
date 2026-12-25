@@ -86,7 +86,7 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
     loaded(id) {
       if (!live) return;
       for (const d of drawn.values()) if (pictureOf(d.view) === id) place(d);
-      ctx.markDirty();
+      ctx.markShadows();
     },
   });
 
@@ -111,13 +111,17 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
     dropGlow(d.glow);
     d.glow = null;
   };
+  /** What is drawn apart from the batches changed: a frame, with the shadows of the table drawn anew. The batches tell of themselves (`flush`). */
+  const aloneChanged = () => ctx.markShadows();
   const dropAlone = (d: Drawn) => {
     unglow(d);
     if (!d.alone) return;
+    aloneChanged();
     d.alone.removeFromParent();
     d.alone = null;
     d.aloneLook = '';
   };
+  const at = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3() };
   const placeAlone = (d: Drawn) => {
     const slot = models.ready(d);
     const kind: BatchKind | null = d.ghost ? 'ghost' : null;
@@ -152,13 +156,22 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
       groups.of(d.level, d.walk).add(g);
       d.alone = g;
       d.aloneLook = look;
+      aloneChanged();
     }
     const m = poseMatrix(shownPose(d), origin).multiply(mechNow(d));
     // a thing «Созидание» makes grows from the middle of its base, lit by cursed energy that fades
     const t = moves.grows(d.view) ? appearT(d.view.since, moves.now()) : 1;
     if (t < 1) m.multiply(new THREE.Matrix4().makeScale(growth(t), growth(t), growth(t)));
-    m.decompose(d.alone.position, d.alone.quaternion, d.alone.scale);
-    d.alone.visible = aloneSeen(d);
+    m.decompose(at.position, at.quaternion, at.scale);
+    const seen = aloneSeen(d);
+    const { position, quaternion, scale } = d.alone;
+    if (seen !== d.alone.visible || !position.equals(at.position) || !quaternion.equals(at.quaternion) || !scale.equals(at.scale)) {
+      position.copy(at.position);
+      quaternion.copy(at.quaternion);
+      scale.copy(at.scale);
+      d.alone.visible = seen;
+      aloneChanged();
+    }
     const light = t < 1 && !slot ? glowOf(t) : 0;
     if (light > 0) {
       if (!d.glow || d.glow.group.parent !== d.alone) {
@@ -249,7 +262,7 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
     vanishings.add({ group, meshes: d.meshes, glow, slot, portal });
     drawn.delete(id);
     moves.drop(id);
-    ctx.markDirty();
+    ctx.markShadows();
   };
   /** Its move or growth is asked again, and it is drawn where it is now. */
   const follow = (d: Drawn) => {
@@ -261,8 +274,8 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
     has: (id: Id): boolean => drawn.has(id),
     /** A thing as the store holds it now. */
     sync(v: Seen, shape: ShapeSpec): void {
-      const key = JSON.stringify(shape);
       let d = drawn.get(v.id);
+      const key = d?.shape === shape ? d.key : JSON.stringify(shape);
       const pose: Pose = { p: [v.p[0], v.p[1], v.p[2]], ry: v.ry, s: v.s };
       const ghost = v.view === 'gm' && v.hidden;
       const shown = v.wreck === null;
@@ -281,7 +294,7 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
         if (shape.kind === 'model') {
           d.model = models.load(shape, (slot) => live && drawn.get(v.id)?.model === slot, () => {
             placeModels();
-            ctx.markDirty();
+            ctx.markShadows();
           });
         }
       } else {
@@ -300,10 +313,13 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
       }
       follow(d);
     },
-    /** After every `sync` of one snapshot: those not `seen` leave, the pictures and models of the rest are counted anew. */
+    /** It left the table: what «Созидание» made goes in its own way, the rest at once. */
+    dismiss,
+    /** After every `sync` of one snapshot: those not `seen` leave. */
     dismissOthers(seen: ReadonlySet<Id>): void {
       for (const id of [...drawn.keys()]) if (!seen.has(id)) dismiss(id);
     },
+    /** After the changes of one message: the pictures and models of what is there are counted anew. */
     settle(): void {
       pictures.keep(new Set([...drawn.values()].map((d) => pictureOf(d.view)).filter((id) => id !== null)));
       placeModels();

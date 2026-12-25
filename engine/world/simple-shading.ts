@@ -55,6 +55,11 @@ const EQUATION_HEADS = [
 const GEOMETRY_ROUGHNESS = /vec3 dxy = max\( abs\( dFdx\( nonPerturbedNormal \) \), abs\( dFdy\( nonPerturbedNormal \) \) \);\s*\n\s*float geometryRoughness = max\( max\( dxy\.x, dxy\.y \), dxy\.z \);/;
 /** The lookup of the multiple scattering table (lights_fragment_begin), used by the full light alone. */
 const SCATTERING = /#ifdef STANDARD(\s*\n\s*float dotNVms)/;
+/**
+ * A point light that does not reach the pixel (lights_fragment_begin): three asks its whole equation for nothing. Left out,
+ * lamps a few metres wide cost only where they shine.
+ */
+const POINT_LIGHT = /(PointLight pointLight;[\s\S]*?\n\t\t)(RE_Direct\( directLight,[^\n]*)/;
 const PATCHED = 'RE_Direct_Simple';
 
 export interface ShaderText {
@@ -75,6 +80,7 @@ export function patchChunks(c: ShaderText): ShaderText {
   if (!EQUATION_DEFINES.every((d) => pars.split(d).length === 2) || !EQUATION_HEADS.every((h) => pars.split(h).length === 2)) throw changed();
   if (!GEOMETRY_ROUGHNESS.test(c.lights_physical_fragment)) throw changed();
   if ((c.lights_fragment_begin.match(new RegExp(SCATTERING.source, 'g')) ?? []).length !== 1) throw changed();
+  if (!POINT_LIGHT.test(c.lights_fragment_begin)) throw changed();
   if (!c.normal_fragment_maps.includes('USE_BUMPMAP') || !c.normal_fragment_maps.includes('USE_NORMALMAP_TANGENTSPACE')) throw changed();
   return {
     lights_physical_pars_fragment: `${pars}${SIMPLE_EQUATIONS}`,
@@ -83,7 +89,8 @@ float geometryRoughness = 0.0;
 #else
 ${full}
 #endif`),
-    lights_fragment_begin: c.lights_fragment_begin.replace(SCATTERING, '#if defined( STANDARD ) && ! defined( SIMPLE_LIGHT )$1'),
+    lights_fragment_begin: c.lights_fragment_begin.replace(SCATTERING, '#if defined( STANDARD ) && ! defined( SIMPLE_LIGHT )$1')
+      .replace(POINT_LIGHT, '$1if ( directLight.visible ) $2'),
     normal_fragment_maps: `#ifndef SIMPLE_LIGHT\n${c.normal_fragment_maps}\n#endif\n`,
   };
 }

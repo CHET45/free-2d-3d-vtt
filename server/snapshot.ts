@@ -3,7 +3,8 @@
 import type { SchemaHooks } from '../shared/hooks.ts';
 import type { Id } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { FileProblem, PlayersLink, RosterEntry, Snapshot } from '../shared/protocol.ts';
+import type { FileProblem, PlayersLink, RosterEntry, Snapshot, TvLink } from '../shared/protocol.ts';
+import { isTv } from '../shared/view.ts';
 import type { LiveCasts } from './casts.ts';
 import type { Encounters } from './encounters.ts';
 import type { Fanout } from './fanout.ts';
@@ -33,6 +34,7 @@ export function createSnapshots(o: {
   keys: PlayerKeys;
   door: NameDoor;
   roster(): RosterEntry[];
+  tv(): TvLink | null;
   relay: Relay;
   fan: Fanout;
   casts: LiveCasts;
@@ -58,13 +60,14 @@ export function createSnapshots(o: {
       protocol: PROTOCOL,
       now: clock(),
       scene: o.scene,
-      you: { role: a.role, name: a.role === 'player' ? a.name : '', ...(keys.keyed() ? { keyed: true as const } : {}) },
+      you: { role: a.role, name: a.role === 'player' ? a.name : '', ...(keys.keyed() && !isTv(a) ? { keyed: true as const } : {}), ...(isTv(a) ? { tv: { sound: keys.tv()?.sound === true } } : {}) },
       reveals: shown.reveals,
       props: shown.props,
       settings: { ...w.settings },
       roster: gm ? o.roster() : [],
       link: gm ? o.link() : null,
       ...(gm ? { players: keys.list(), ...(door.list().length > 0 ? { knocks: door.list() } : {}) } : {}),
+      ...(gm && o.tv() !== null ? { tv: o.tv()! } : {}),
       ...(gm && party.waiting().length > 0 ? { party: party.waiting() } : {}),
       ...(gm && o.encounters.list().length > 0 ? { encounters: o.encounters.list() } : {}),
       ...(door.waiting(socket) !== null ? { waiting: door.waiting(socket)! } : {}),

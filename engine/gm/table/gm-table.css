@@ -110,6 +110,8 @@ body.placing #app canvas { cursor: crosshair !important; }
 }
 .gm-swatch[aria-checked='true'] { border-color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
 .gm-swatch:disabled { opacity: 0.45; cursor: default; }
+/* «Аура…» of a figurine's menu (aura.ts) */
+.gm-aura-color { width: 28px; height: 24px; padding: 0; background: none; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 
 /* «Готовые противники» */
 .gm-kit { display: flex; flex-direction: column; gap: 6px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
@@ -236,6 +238,10 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-door[hidden] { display: none; }
 .gm-door-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font-size: 13px; }
 .gm-door-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a phone: who waits at the door stands under the scene's button, whole on the screen */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .sh-top:has(> .sh-notices .gm-door-row) { flex-wrap: wrap; max-width: calc(100vw - 24px); }
+}
 
 @media (pointer: coarse) {
   .gm-trow .icon-btn.small, .gm-count .icon-btn.small, .gm-ability-order .icon-btn.small { width: 40px; height: 40px; }
@@ -287,9 +293,9 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-fx[inert] { opacity: .5; }
 /* «Игроки»: a row per player with the characters they hold, «×» to take one back, «+ персонаж» to give one */
 .gm-players-list { display: flex; flex-direction: column; gap: 6px; }
-.gm-player .gm-item-t > b { flex: 1; }
-.gm-player .net-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; flex: none; }
-.gm-player[data-state='online'] .net-dot { background: #3ddc84; }
+:is(.gm-player, .gm-tv) .gm-item-t > b { flex: 1; }
+:is(.gm-player, .gm-tv) .net-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; flex: none; }
+:is(.gm-player, .gm-tv)[data-state='online'] .net-dot { background: #3ddc84; }
 .gm-player-state, .gm-player-none { font-size: 11.5px; color: var(--muted); }
 .gm-player-chars { align-items: center; }
 .gm-player-char { display: inline-flex; align-items: center; gap: 4px; }
@@ -303,6 +309,10 @@ body.placing #app canvas { cursor: crosshair !important; }
   background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 6px;
 }
 .gm-player-link .btn { width: auto; padding: 5px 8px; }
+/* what cuts a link off: two halves of a row of their own, whatever length the question of each is */
+.gm-link-acts { display: flex; flex: 1 0 100%; gap: 4px; }
+.gm-link-acts > .btn { flex: 1 1 0; min-width: 0; align-items: center; }
+.gm-link-acts .ts-confirm { white-space: normal; }
 .gm-players-mode { margin: 0; }
 /* «Показать картинку»: the strip over the panel */
 .gm-show { display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 60px)); }

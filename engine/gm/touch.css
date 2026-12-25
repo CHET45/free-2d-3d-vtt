@@ -1,0 +1,43 @@
+/* The GM's page on a tablet (touch.ts): the switches of a strip, the row that turns a figurine; and what a finger presses in
+   the console is about 40 px high. */
+.sh-options .sh-btn[aria-pressed="true"] { background: var(--bg3); border-color: var(--acc); }
+.gm-turn-row { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
+.gm-turn-row > span { flex: 1; }
+.gm-turn-row > .sh-btn { min-width: 44px; min-height: 44px; font-size: 18px; }
+
+/* a tablet: PHONE of shell/phone.ts has its own rules */
+@media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) {
+  .gm-console .btn, .gm-console .inp, .gm-console .gm-select, .gm-console .gm-flag, .gm-console button.sh-chip, .gm-console .sh-btn, .gm-block .btn, .gm-block .inp { min-height: 40px; }
+  .gm-console .two-step, .gm-block .two-step { align-items: center; }
+  .gm-console .gm-trow-name .btn, .gm-console .gm-kit-open { padding-block: 10px; }
+  .gm-console button.sh-chip, .gm-console .gm-flag { padding-inline: 12px; }
+  body .gm-console .icon-btn.small, body .gm-block .icon-btn.small { width: 40px; height: 40px; }
+  body .gm-console .icon-btn.small.gm-ask { width: auto; }
+  .gm-console summary, .gm-console .og-group-head { padding-block: 11px; }
+  .gm-console .gm-check, .gm-console .gm-fly, .gm-block .gm-check { min-height: 40px; }
+  .gm-console input:is([type="checkbox"], [type="radio"]), .gm-block input[type="checkbox"] { width: 20px; height: 20px; }
+  .gm-console input[type="range"] { height: 40px; }
+  .obj-card .obj-card-head .icon-btn.small { width: 40px; height: 40px; }
+  /* a card lies half over the menus of the panel here: a menu open for a moment goes over it */
+  .hud > .sh-pops { z-index: 41; }
+  .gm-console .gm-scenes-list .btn { min-height: 40px; }
+  .floors .floors-go { min-height: 40px; }
+  .floors .floors-open { width: 40px; }
+  .gm-rail .gm-rail-item { min-height: 44px; }
+  .gm-console .sh-seg button { min-height: 40px; }
+  .gm-console .pt-mini { width: 132px; height: 40px; }
+  .gm-console .pt-mini > button { width: 38px; font-size: 16px; }
+  .gm-play-shortcut .gm-play-top { min-height: 40px; }
+  .sh-strip .turn-back { width: 40px; height: 40px; }
+  .sh-strip .turn-next-round, .sh-strip .turn-pass { min-height: 40px; }
+  .sh-vitals .gm-vchip, .sh-vitals .vch-def { min-height: 26px; }
+  .vit-col > .bar:only-child { height: 2.1em; }
+  .bar .pm { width: 2.2em; }
+  /* the dock covers the end of the top row: «↶ ↷» of undo.ts are wanted there, the session is in the console */
+  .hud:has(> .sh-dock:not([hidden])) .sh-top-row > .gm-play-shortcut { display: none; }
+  .hud:has(> .sh-dock:not([hidden])) .sh-top-row > .sh-scene { max-width: 296px; }
+  .hud:has(> .sh-dock:not([hidden])) .sh-scene-text { min-width: 0; }
+  .hud:has(> .sh-dock:not([hidden])) .sh-scene-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* beside an open console the round bar stands on the second row, where the floors begin */
+  .hud:has(> .sh-strip.sh-row1 .turn-bar) > .floors { margin-top: 58px; }
+}

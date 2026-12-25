@@ -50,8 +50,8 @@ export interface Plates {
   remove(id: Id): void;
   /** Once per drawn frame. Writes what changed; hides the plates behind the camera or off the screen. */
   place(items: Iterable<PlateItem>, camera: THREE.Camera, width: number, height: number): void;
-  /** The same for points already on the screen; a point off the screen (5 % margin) hides its plate. */
-  placeScreen(items: Iterable<ScreenPlateItem>, width: number, height: number): void;
+  /** The same for points already on the screen; a point off the screen (5 % margin, and `pad` pixels) hides its plate. */
+  placeScreen(items: Iterable<ScreenPlateItem>, width: number, height: number, pad?: number): void;
   /** Screen rectangle of a visible plate in client coordinates. The object is reused by the next call for this id. */
   rect(id: Id): { x: number; y: number; w: number; h: number } | null;
   dispose(): void;
@@ -246,10 +246,10 @@ export function createPlates(layer: HTMLElement): Plates {
       }
     },
 
-    placeScreen(items, width, height) {
+    placeScreen(items, width, height, pad = 0) {
       origin = null;
-      const mx = width * 0.05;
-      const my = height * 0.05;
+      const mx = width * 0.05 + pad;
+      const my = height * 0.05 + pad;
       for (const item of items) {
         const plate = plates.get(item.id);
         if (!plate) continue;

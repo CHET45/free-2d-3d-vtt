@@ -168,7 +168,7 @@ export function mayPatchToken(a: Actor, t: Token, c: Character, patch: TokenPatc
   if (!own.ok) return own;
   if (patch.hidden !== undefined || patch.label !== undefined) return no('forbidden');
   // the states and acts of a figurine are the GM's way of telling the world what happens to it
-  if (patch.states !== undefined || patch.act !== undefined || patch.state !== undefined) return no('forbidden');
+  if (patch.aura !== undefined || patch.states !== undefined || patch.act !== undefined || patch.state !== undefined) return no('forbidden');
   // a lasting effect is taken off through mayDropEffect, which the server asks first
   if (patch.dropEffect !== undefined) return no('forbidden');
   if (c.unique && (patch.vitals !== undefined || patch.counters !== undefined || patch.conditions !== undefined || patch.deathSaves !== undefined)) return no('forbidden');

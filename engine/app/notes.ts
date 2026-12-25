@@ -9,7 +9,7 @@ const NOTE_MS = 12_000;
 export interface Notes {
   /** A line for the user. */
   note(text: string): void;
-  /** `AppContext.broke`: a call that threw is stopped; one line on the page, once, the error in the console. */
+  /** `AppContext.broke`: a call that threw is stopped; the page says so, the error is in the console. */
   broke(what: string, err: unknown): void;
   /** What an error stopped on this page, for `?debug`. */
   readonly broken: string[];
@@ -17,8 +17,19 @@ export interface Notes {
   open(say: (text: string, ms: number) => void): void;
 }
 
+/** Who tells of a stopped call instead of the players' one line. */
+export interface Tellers {
+  /** The game master's page: the part that failed and a line that names it. */
+  tell?(what: string, err: unknown): { part: string; line: string };
+  /** Dev mode: the card with the whole error (fault-card.ts). */
+  show?(what: string, err: unknown): void;
+}
+
+/** Lines about stopped calls on the game master's page; the console has them all. */
+const MOST_TOLD = 3;
+
 /** `debug`: every stopped call is told on the page, by its name. */
-export function createNotes(debug: boolean): Notes {
+export function createNotes(debug: boolean, { tell, show: card }: Tellers = {}): Notes {
   let say: ((text: string, ms: number) => void) | null = null;
   /** Lines for the user that wait until the scene can be seen. */
   const notes: string[] = [];
@@ -37,7 +48,17 @@ export function createNotes(debug: boolean): Notes {
     broke(what, err) {
       broken.push(`${what}: ${sceneErrorText(err)}`);
       console.error(`${what}: stopped until the page loads again`, err);
-      const said = broken.length === 1 ? t('Часть анимации сцены остановлена из-за ошибки.') : '';
+      const told = tell?.(what, err);
+      if (card) {
+        card(told?.part ?? what, err);
+        return;
+      }
+      if (told) {
+        if (debug || broken.length <= MOST_TOLD) note(told.line);
+        return;
+      }
+      // a player hears it once, without the text of the error: there is nothing for him to do about it
+      const said = broken.length === 1 ? t('Одна из анимаций сцены остановилась. Играть это не мешает.') : '';
       if (said || debug) note(debug ? `${said} ${broken[broken.length - 1]}`.trim() : said);
     },
     open(fn) {

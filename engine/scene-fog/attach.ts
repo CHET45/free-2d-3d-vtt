@@ -4,6 +4,7 @@
 // with nothing explored in it, and stands what the characters saw and see no more where they saw it (traces.ts). A picture for the game, not a lock: the geometry of the scene is in the page's bundle.
 // What is hidden for real, the figurines and the things, the server never sends.
 
+import type * as THREE from 'three';
 import type { FogCover, FogGrid, FogSeen } from '../../shared/protocol.ts';
 import { decodeIds, unionIds } from '../../shared/sight/codec.ts';
 import type { Table3D } from '../table/stage3d.ts';
@@ -29,11 +30,17 @@ export interface SceneFog {
   /** Whether a point of the scene is in what was never explored; false where the server knows no surface. */
   unexplored(p: { x: number; y: number; z: number }): boolean;
   onChange(fn: () => void): () => void;
+  /** Lights the page adds over the scene (the lamps' glows and pools) go dark with what is under them: told again when more was added. */
+  dims(root: THREE.Object3D): void;
   dispose(): void;
 }
 
 const bytes = (b: ArrayBuffer | Uint8Array): Uint8Array => (b instanceof Uint8Array ? b : new Uint8Array(b));
 const NOTHING = new Uint32Array(0);
+const fogs = new WeakMap<object, SceneFog>();
+
+/** The fog of this page, by its app; undefined before attachSceneFog and on a page without one. */
+export const sceneFogOf = (ctx: object): SceneFog | undefined => fogs.get(ctx);
 
 /** Once per page, before the first snapshot. */
 export function attachSceneFog(table: Table3D): SceneFog {
@@ -50,12 +57,13 @@ export function attachSceneFog(table: Table3D): SceneFog {
   let giveUp: ReturnType<typeof setTimeout> | undefined;
   const traces = createTraces(table);
   const listeners = new Set<() => void>();
+  const added = new Set<THREE.Object3D>();
 
   function paint(field: FogField | 'dark' | null): void {
     if (plain || (field === null && shade === null)) return;
     try {
       shade ??= createSceneShade();
-      if (field !== null) shade.take([...ctx.built.levels.map((l) => l.group), ctx.built.scenery, ctx.built.roof, ...ctx.built.own]);
+      if (field !== null) shade.take([...ctx.built.levels.map((l) => l.group), ctx.built.scenery, ctx.built.roof, ...ctx.built.own, ...added]);
       shade.show(field);
     } catch (e) {
       console.error(e);
@@ -108,13 +116,14 @@ export function attachSceneFog(table: Table3D): SceneFog {
     if (!live || held === null || s.cellsId !== held.cellsId) return;
     const ids = decodeIds(bytes(s.explored.ids));
     explored = s.explored.whole ? ids : unionIds(explored, ids);
-    if (held.field.set(explored, decodeIds(bytes(s.visible))) && !plain) shade?.changed();
+    const layers = held.field.set(explored, decodeIds(bytes(s.visible)));
+    if (layers !== null && !plain) shade?.changed(layers, ctx.renderer);
     ctx.parts.setKnown(new Set(s.parts));
     if (s.ghosts !== undefined) traces.show(s.ghosts);
     changed();
   });
 
-  return {
+  const fog: SceneFog = {
     on: () => held !== null || covered !== null,
     blind: () => covered === 'blind',
     unexplored(p) {
@@ -130,8 +139,13 @@ export function attachSceneFog(table: Table3D): SceneFog {
       listeners.add(fn);
       return () => void listeners.delete(fn);
     },
+    dims(root) {
+      added.add(root);
+      if (shade !== null && !plain) shade.take([root]);
+    },
     dispose() {
       live = false;
+      fogs.delete(ctx);
       uncover();
       traces.dispose();
       listeners.clear();
@@ -139,4 +153,6 @@ export function attachSceneFog(table: Table3D): SceneFog {
       paint(null);
     },
   };
+  fogs.set(ctx, fog);
+  return fog;
 }

@@ -12,6 +12,7 @@ import { createMapSight } from '../fog/view.ts';
 import { lookAtPoint } from '../net/marks.ts';
 import { lookAtOwn } from '../net/own-figurine.ts';
 import { mountViewSwitch } from '../net/view-switch.ts';
+import { followMeasure } from '../settings/measure.ts';
 import { attachSketch3d } from '../table/sketch3d.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { layPicture, makeGrid } from './floor.ts';
@@ -59,10 +60,12 @@ export function raiseMap(table: Table3D, page: ScenePage, o: { resync(): void; s
     });
   }
 
-  // a figurine lands in the middle of its cells; Alt lets it stand anywhere
+  followMeasure(table.store, page.map.grid, () => ctx.redraw());
+
+  // a figurine lands in the middle of its cells; Alt, or the switch of a tablet, lets it stand anywhere
   let free = false;
   const canvas = ctx.renderer.domElement;
-  for (const event of ['pointermove', 'pointerdown', 'pointerup'] as const) canvas.addEventListener(event, (e) => void (free = e.altKey), { capture: true, passive: true });
+  for (const event of ['pointermove', 'pointerdown', 'pointerup'] as const) canvas.addEventListener(event, (e) => void (free = e.altKey || ctx.input.kept('alt')), { capture: true, passive: true });
   if (page.map.grid.snap) {
     table.slots.snapSpot = (look, x, z) => (free ? [x, z] : snapPoint(x, z, page.map.grid, cellsOf(look?.scale), w, h));
   }

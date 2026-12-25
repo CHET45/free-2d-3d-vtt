@@ -69,7 +69,7 @@ test('a figurine picked within the range casts at it, with the distance at the a
   p.mode().hover(p.ptr('foe'));
   assert.equal(p.aiming.active()?.ready, true);
   assert.deepEqual(p.marks.get('aim').ids, ['foe']);
-  assert.match(p.labelLayer.textContent, /4,0 м \(13,1 фт\) · 3 кл\./);
+  assert.match(p.labelLayer.textContent, /4,0 м \(13,1 фт\) · 2,7 кл\./);
   p.ctx.state.grid = false;
   p.mode().hover(p.ptr('foe'));
   assert.doesNotMatch(p.labelLayer.textContent, /кл\./, 'no cells without the grid');

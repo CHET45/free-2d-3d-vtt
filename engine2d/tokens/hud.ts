@@ -1,25 +1,30 @@
 // The fight's marks round the figurines of a 2D map: the chips of lasting effects under a disc and the numbers of hit
-// points over it (the common rows of engine/table/lasting-rows.ts and hp-pops.ts, placed here), and the ring of speed:
+// points over it (the common rows of engine/table/lasting-rows.ts and hp-pops.ts, placed here), their auras (auras.ts), and the ring of speed:
 // round the selected figurine or the one in hand, how far its speed still takes it in this round,
 // with a line «осталось …» in the drag's read-out. Never a limit; shown only on a screen that may move the figurine.
-// What a figurine spent is what this page saw (engine/table/state/stride.ts). A 2D map has no walls yet: the ring is
-// a circle.
+// What a figurine spent is what this page saw (engine/table/state/stride.ts). The ring
+// is a circle, or a square by another rule of diagonals (shared/diagonal.ts); it does not look for walls.
 
+import { NO_WAY, wayOf } from '../../shared/diagonal.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import type { TokenMove } from '../../shared/protocol.ts';
 import { hintsNow, onHints } from '../../engine/settings/hints.ts';
+import { followMeasure, measureNow } from '../../engine/settings/measure.ts';
 import { mountHpPops } from '../../engine/table/hp-pops.ts';
 import { mountLastingRows } from '../../engine/table/lasting-rows.ts';
 import { hasSheet } from '../../engine/table/state/read.ts';
 import { createStrideLog, speedRing } from '../../engine/table/state/stride.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d } from '../app.ts';
+import { attachAuras2d } from './auras.ts';
 import type { TokenLayer2d } from './layer.ts';
 
 /** Pixels under the disc the row of chips starts. */
 const CHIPS_DROP_PX = 6;
 /** Pixels over the disc's top where the numbers rise from: clear of its plate with a bar. */
 const OVER_PLATE_PX = 44;
+/** Directions round a ring that is no circle: its corners lie on them. */
+const RING_SIDES = 360;
 const RING_FILL = 'rgba(159,212,255,0.16)';
 const RING_EDGE = 'rgba(216,239,255,0.8)';
 const RING_OVER = 'rgba(255,184,77,0.9)';
@@ -33,6 +38,7 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
   const { ctx, store } = table;
   const labels = ctx.ui.labelLayer;
   const rows = mountLastingRows(table, labels, () => ctx.markDirty('tokens'));
+  const offAuras = attachAuras2d(table, tokens);
   const pops = mountHpPops(table, labels, (id) => tokens.at(id) !== null);
 
   const onScreen = (x: number, y: number): boolean => {
@@ -66,6 +72,10 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
 
   // ── The ring of speed ─────────────────────────────────────────────────────
   const log = createStrideLog();
+  const offMeasure = followMeasure(store, ctx.map.grid, () => {
+    ctx.markDirty('under');
+    ctx.markDirty('tools');
+  });
   const round = (): number => store.turn()?.round ?? 1;
   let dead = false;
   let on = hintsNow().speed;
@@ -119,19 +129,26 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
       tokens.setNote(null);
       return;
     }
-    const now = tokens.at(s.id);
+    const now = tokens.landing(s.id);
     if (!now) return;
     // in hand the ring stays where the figurine was taken from; otherwise it goes with the figurine (a path, a glide)
     const last = log.last(s.id);
     const from = s.held ? (last ? [last[0], last[2]] : tokens.heldFrom() ?? now) : now;
-    const dragged = s.held ? Math.hypot(now[0] - from[0], now[1] - from[1]) : 0;
-    const ring = speedRing(s.speed, log.spent(s.id, round()), dragged);
-    tokens.setNote(s.held && dragged > 0.05 ? ring.text : null, ring.over);
-    if (ring.radius <= 0) return;
+    const dragged = s.held ? wayOf(now[0] - from[0], now[1] - from[1]) : NO_WAY;
+    const ring = speedRing(s.speed, log.spent(s.id, round()), dragged, measureNow());
+    tokens.setNote(s.held && dragged.line > 0.05 ? ring.text : null, ring.over);
+    if (ring.left <= 0) return;
     const [cx, cy] = f.toScreen(from[0], from[1]);
-    const r = ring.radius * f.view.scale;
     g.beginPath();
-    g.arc(cx, cy, r, 0, Math.PI * 2);
+    if (measureNow().rule === 'straight') g.arc(cx, cy, ring.left * f.view.scale, 0, Math.PI * 2);
+    else {
+      for (let i = 0; i < RING_SIDES; i++) {
+        const a = (i / RING_SIDES) * Math.PI * 2;
+        const r = ring.reach(Math.cos(a), Math.sin(a)) * f.view.scale;
+        g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      g.closePath();
+    }
     g.fillStyle = RING_FILL;
     g.fill();
     g.lineWidth = 1.5;
@@ -139,8 +156,13 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
     g.stroke();
   });
   // the ring follows a figurine on its way and in hand: drawn again whenever the figurines are
+  let ringed = '';
   const offFollow = tokens.onDraw(() => {
-    if (subject()) ctx.markDirty('under');
+    const s = subject();
+    const at = s ? `${s.id} ${tokens.landing(s.id)}` : '';
+    if (at === ringed) return;
+    ringed = at;
+    ctx.markDirty('under');
   });
 
   return {
@@ -150,6 +172,8 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
       dead = true;
       window.clearInterval(popTimer);
       for (const off of [offDraw, offPops, offDrop, offTokens, offTurn, offSel, offHints, offRing, offFollow]) off();
+      offAuras();
+      offMeasure();
       rows.dispose();
       pops.dispose();
       tokens.setNote(null);

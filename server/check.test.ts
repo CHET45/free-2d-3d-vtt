@@ -21,7 +21,7 @@ function run(...args: string[]): { code: number; out: string; err: string } {
   return runWith({}, ...args);
 }
 function runWith(env: Record<string, string>, ...args: string[]): { code: number; out: string; err: string } {
-  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } });
+  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru', ...env } });
   return { code: r.status ?? -1, out: r.stdout, err: r.stderr };
 }
 
@@ -41,6 +41,39 @@ function snapshot(dir: string): Record<string, string> {
   walk(dir);
   return out;
 }
+
+describe('the campaign tool in English', () => {
+  const en = (...args: string[]) => {
+    const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: 'en' } });
+    return { code: r.status ?? -1, out: r.stdout, err: r.stderr };
+  };
+
+  test('check: the places and the codes stay, the words are English', () => {
+    const r = en('check', '--dir', 'server/fixtures/broken');
+    assert.equal(r.code, 1, r.err);
+    assert.match(r.out, /characters\/range\.json:6:21 \/stats\/2 \[range\] a number from 0 to 99, here 400/);
+    assert.match(r.out, /Files checked: 7\. Errors: 7\. Warnings: 0\./);
+    assert.doesNotMatch(r.out, /[А-Яа-яЁё]/);
+  });
+
+  test('--json is for a program and stays as it was', () => {
+    const args = ['check', '--dir', 'server/fixtures/broken', '--json'];
+    assert.equal(en(...args).out, run(...args).out);
+  });
+
+  test('wrong arguments: the reason and the whole help', () => {
+    const r = en('bless');
+    assert.notEqual(r.code, 0);
+    assert.match(r.err + r.out, /node tools\/campaign\.mjs check \[file…\]/);
+    assert.doesNotMatch(r.err + r.out, /[А-Яа-яЁё]/);
+  });
+
+  test('a campaign that has its language decides over the computer', () => {
+    const dir = scratch('lang');
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ v: 1, lang: 'ru' }));
+    assert.match(en('check', '--dir', dir).out, /Проверено файлов/);
+  });
+});
 
 describe('check', () => {
   test('the good fixture campaign passes with nothing to say', () => {

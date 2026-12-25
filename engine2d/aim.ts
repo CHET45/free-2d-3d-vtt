@@ -5,10 +5,12 @@
 // Local: nobody else sees an aim. Things on the map are not aimed at yet, only figurines.
 
 import type { ExitReason, InputMode, KeyPress, Pointer } from '../engine/input-core.ts';
+import { measureNow } from '../engine/settings/measure.ts';
 import type { AimCard, AimFigure, AimInput, AimResult, AimSession, AimSolution, AimThing } from '../engine/table/state/aim.ts';
 import { aimData, solveAim } from '../engine/table/state/aim.ts';
 import { isLong } from '../engine/table/state/rolls.ts';
 import type { Table } from '../engine/table/table.ts';
+import { cellsText } from '../shared/diagonal.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
 import { FT, formatDistance } from '../shared/units.ts';
 import type { App2d, DrawFrame } from './app.ts';
@@ -169,10 +171,11 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     const touched = sol.ready ? (picked && s.thing === null ? [picked.id, ...sol.targets] : sol.targets) : [];
     tokens.mark('aim', touched, far ? AMBER : ACCENT);
     if (sol.ready && (target.kind === 'token' || target.kind === 'point')) {
-      // in cells too while the grid is shown, as the ruler counts them (plan v2, 3: «в футах и клетках»)
+      // in cells too while the grid is shown, as the ruler counts them (plan v2, 3: «в футах и клетках»); a range is always
+      // a straight line, so where the campaign counts diagonals otherwise its cells would be other ones
       const m = sol.distance * FT;
       const step = ctx.map.grid.step;
-      const lines = [ctx.state.grid && step > 0 ? t`${formatDistance(m)} · ${Math.round(m / step)} кл.` : formatDistance(m)];
+      const lines = [ctx.state.grid && step > 0 && measureNow().rule === 'straight' ? t`${formatDistance(m)} · ${cellsText(m, step)} кл.` : formatDistance(m)];
       if (far) lines.push(t`вне дальности на ${formatDistance((sol.over as number) * FT)}`);
       else if (isLong(s.card.roll, sol.distance)) lines.push(t('дальняя дистанция: помеха'));
       labelPast = picked ? picked.r : 0;

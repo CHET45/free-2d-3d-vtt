@@ -8,6 +8,32 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **The game master's page on a tablet** needs no keyboard: “Several figures” in “Tools” chooses a group by touches or a frame, a
+  held finger opens a figure's menu, and the fog, the ruler, things and placing got buttons for what was on keys and the wheel.
+- **Copy and paste of figures** for the game master: Ctrl+C and Ctrl+V put a copy of the chosen ones under the mouse, in the
+  same order and with numbers of their own; also in the menu of the right click. One Ctrl+Z takes the whole paste back.
+- **Auras.** Right click on a figure → “Aura…” draws a circle of so many feet that goes with it, on flat maps and in 3D: for
+  everybody, or for the game master alone. The aura of a hidden or unseen figure stays unknown to the players.
+- **One rule for diagonals** on flat maps: the ruler, the label of a move and the circle of speed now agree, in cells, metres and
+  feet. The game master picks it in “Settings”: a straight line (as the metres and the circle always were; six cells along a diagonal now
+  read 8.5 cells, 42 feet), one cell each, or 5, 10, 5 in turn. Ranges and areas of abilities stay straight.
+- **A large figure round a corner.** On a flat map with walls a creature of several cells is seen as soon as a part of it shows, and
+  that part alone; before it came whole, when its centre did.
+- **Lamps and fires in a 3D scene** take one line of the scene file, `b.lamp(x, y, z, r, { color, flicker, power })`: a glow, light on
+  the floor and, on High, on the walls and figures, flickering as a flame does. There may be any number of them: the four nearest
+  to the middle of the view light for real. In the example the fireplace and the candles do. The fog of war lets no lamp shine through.
+- **Sounds of places**: `b.sound(x, y, z, 'fire')` in a scene file lets a fire crackle, water run or a bell of your own ring softly
+  for whoever looks near it, under the volume “Music and ambience”. In the example the fireplace and the pond are heard.
+- **When a part of a scene breaks during the game**, the game master reads which one it was, by the place or the button it belongs to,
+  and the error; a player reads one calm sentence. With `--dev` a card shows the whole error with the file and the line,
+  and the camera, the floor and the chosen view stay where they were when a saved scene file reloads the page.
+- **The table on a television.** “Players” → “Screen for a television” makes a link for a big screen in the room: the scene over the
+  whole screen as all the players' characters see it together, the round and whose turn it is, open rolls and shown pictures in large
+  letters. The view follows the party by itself, and the screen comes back after a restart or a change of scene. Off until you make the link.
+- **The flat map looks and moves better.** What the characters see ends in a soft edge, figures have a soft shadow and a rim that
+  reads on any map, a dragged figure goes smoothly under the hand while a ring shows its cell, moving the map takes about a third
+  less work of the processor and half that of the graphics, and the grid is sharp at a screen scale of 125 % and 150 %. Zooming
+  into a map with walls no longer uncovers what the walls hide when fog was drawn by hand on it.
 - **Damage from the log.** Under an ability in the game master's log stands “Damage the targets”: its targets and the damage rolled
   after it are filled in already, each target takes the whole, a half or nothing, and one press deals it or heals.
 - **A break for the players.** One switch in the game master's tools holds every figure, ability and door of the players until it is
@@ -40,6 +66,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **An update cannot lose the campaign.** A new copy of the table keeps it in a folder of its own outside the program; the window
   and “Settings” name it. A campaign that lies inside the program already stays there and plays on. An archive of “Download
   the campaign” comes back with `node tools/campaign.mjs restore <archive>`; what was there is kept beside it.
+- **The character workshop in English**, with the language chosen on its first card; the guide for an AI comes in English too. The
+  report on broken files, the diagnostics and the commands (`campaign.mjs`, `abilities.mjs`, `portable.mjs`, `new-scene`) speak
+  the language of the campaign now.
 - A server that falls in the middle of a game starts again on the same scene and tells the game master. What its window said
   stays in `server/server.log`, without the keys.
 - A flat map in 3D: “3D view” in the menu “⋯” lays the map on a floor and raises its walls and doors. The fog, the figures
@@ -66,6 +95,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **The pencil in 3D** (`P`): lines lie on the floor, go up the stairs and hide with a hidden level. On a flat map they are
   the same lines from above and in 3D. Players may draw in 3D scenes as well; “Players” → “What players may do” forbids it.
 - Figures in 3D stand in a soft shadow on any graphics setting; before, on “Medium” and below they seemed to hang.
+- 3D: portraits of the figures come up sooner and take a small part of the video memory they took; they turn sharper as the
+  camera comes near. A thing that moves, or gets a new name, no longer makes the page draw the shadows of the whole scene again.
 - **Fog of war in 3D scenes** (“Settings” → “Fog of war”) now works for the players: a figure or a thing behind a wall is not
   sent to a player until one of their characters sees it. Rooms nobody has been to are dark, what was seen before is dim, and
   a pale trace stands where an enemy went out of sight. The game master looks through the eyes of any character and sees

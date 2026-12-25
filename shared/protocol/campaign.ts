@@ -1,5 +1,6 @@
 // The campaign: its settings, its files and what is wrong with them, its pictures and models, words for the GM.
 
+import type { Diagonal } from '../diagonal.ts';
 import type { Lang } from '../i18n.ts';
 import type { Issue } from '../issue.ts';
 import type { AssetKind, AssetMeta, Collection, Darkness, Id, Policy } from '../model.ts';
@@ -43,7 +44,7 @@ export interface Notice {
 export interface CampaignRequests {
   'asset:ticket':   { req: { kind: AssetKind; bytes: number };                       res: { ticket: string; max: number } };
   'asset:list':     { req: {};                                                       res: { items: AssetMeta[] } };
-  'campaign:patch': { req: { title?: string; session?: number | 'next'; statLabels?: string[]; wealth?: string[]; policy?: Partial<Policy>; fog?: boolean; dark?: Darkness; energy?: boolean; lang?: Lang }; res: {} };
+  'campaign:patch': { req: { title?: string; session?: number | 'next'; statLabels?: string[]; wealth?: string[]; policy?: Partial<Policy>; fog?: boolean; dark?: Darkness; energy?: boolean; diagonal?: Diagonal; lang?: Lang }; res: {} };
   'file:resolve':   { req: { file: string; action: FileAction };                     res: {} };
 }
 

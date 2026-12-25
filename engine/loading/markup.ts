@@ -15,18 +15,28 @@ const DIE = `<svg viewBox="0 0 100 100" aria-hidden="true">
 <text class="bl-num" x="50" y="60">20</text>
 </svg>`;
 
+/**
+ * A fixed line in both languages: it shows before the scripts and the dictionary arrive, so the styles below choose by
+ * the language of the page (`<html lang>`, which the server writes and shared/i18n.ts keeps).
+ */
+const both = (ru: string, en: string): string => `<span class="bl-ru">${ru}</span><span class="bl-en">${en}</span>`;
+const TITLE = both('Мир загружается', 'The world is loading'); // lang: as is
+const FIRST = both('Строим сцену', 'Building the scene'); // lang: as is
+const JOKE = both('Протираем кубики', 'Polishing the dice'); // lang: as is
+const ROLL = both('Нажмите на кубик — бросок на удачу', 'Press the die and roll for luck'); // lang: as is
+
 export const BOOT_HTML = `<div id="${BOOT_ID}" class="bl" role="status" aria-live="polite">
 <div class="bl-glow"></div>
 <div class="bl-sparks">${'<i></i>'.repeat(SPARKS)}</div>
 <div class="bl-stage">
 <div class="bl-ring bl-ring-a"></div><div class="bl-ring bl-ring-b"></div><div class="bl-ring bl-ring-c"></div>
-<button class="bl-die" type="button" title="Бросить кубик"><span class="bl-spin">${DIE}</span></button>
+<button class="bl-die" type="button"><span class="bl-spin">${DIE}</span></button>
 </div>
-<div class="bl-title">Мир загружается</div>
+<div class="bl-title">${TITLE}</div>
 <div class="bl-bar"><i></i></div>
-<div class="bl-line"><span class="bl-status">Строим сцену</span><span class="bl-pct">0 %</span></div>
-<div class="bl-fun">Протираем кубики</div>
-<div class="bl-roll">Нажмите на кубик — бросок на удачу</div>
+<div class="bl-line"><span class="bl-status">${FIRST}</span><span class="bl-pct">0 %</span></div>
+<div class="bl-fun">${JOKE}</div>
+<div class="bl-roll">${ROLL}</div>
 </div>`;
 
 const sparkRules = Array.from({ length: SPARKS }, (_, i) => {
@@ -43,6 +53,7 @@ export const BOOT_CSS = `
 background:radial-gradient(ellipse at 50% 42%,#2a2140 0%,#18151f 55%,#100f14 100%);color:#ece6f6;
 font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;overflow:hidden;user-select:none;
 transition:opacity .7s ease}
+html:lang(en) .bl-ru,html:not(:lang(en)) .bl-en{display:none}
 #${BOOT_ID}.bl-out{opacity:0;pointer-events:none}
 #${BOOT_ID}.bl-veil{z-index:2100;animation:bl-veil .35s ease-out}
 .bl-glow{position:absolute;left:50%;top:42%;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;

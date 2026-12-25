@@ -1,9 +1,11 @@
 // The words of the interface and their translations (shared/i18n.ts).
 //
-//   node tools/lang.mjs            how much of each folder goes through t() and has an English text
+//   node tools/lang.mjs            how much of each folder has an English text
 //   node tools/lang.mjs <path…>    what is left there: texts not in t(), texts without a translation
-//   node tools/lang.mjs --check    the files of READY are whole, and the dictionaries hold nothing odd
+//   node tools/lang.mjs --check    nothing is left, and the dictionaries hold nothing odd
 //
+// A page writes its texts through t(). What the server, the checks of files and the command line say stays Russian in the
+// code and is translated where it is read (`heard`, server/window.mjs): such a text needs its phrase in a dictionary.
 // A line with the comment «lang: as is» keeps its Russian text on purpose, a file with «lang: the whole file as is» all.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -11,19 +13,28 @@ import { join, relative } from 'node:path';
 import { isMain } from './main.mjs';
 import { ROOT } from './paths.mjs';
 
-/** What the English page of a player shows whole: a Russian text added here without a translation fails the check. «!»: not this one. */
+/** Where every text goes through t(). «!»: not this one, for nobody reads it on an English screen. */
 export const READY = [
-  'engine/app.ts', 'engine/app/', 'engine/ui.ts', 'engine/room.ts', 'engine/scene.ts', 'engine/scene-error.ts', 'engine/scene-pieces.ts', 'engine/sight.ts',
-  'engine/floors/', 'engine/fog/', 'engine/map3d/', 'engine/loading/', '!engine/loading/markup.ts', 'engine/net/', 'engine/settings/', 'engine/shell/', 'engine/world/',
-  // the inspector stands in the workshop and at the GM's, the meter behind ?debug
-  'engine/table/', '!engine/table/ability-inspector.ts', '!engine/table/tokens/debug.ts',
-  'engine2d/',
-  // the GM's console; a table of defects is a text of the campaign, not of the interface
-  'engine/gm/', '!engine/gm/table/defects-data.ts',
-  // of shared/ what a player reads; the checks of files (validate/) and the editor of effects speak to the GM
+  'engine/', 'engine2d/', 'pages/',
+  // a table of defects is a text of the campaign, not of the interface
+  '!engine/gm/table/defects-data.ts',
+  // the names of the made-up crowd of ?debug
+  '!engine/table/tokens/debug.ts',
+  // of shared/ what makes the texts of a page
   'shared/i18n.ts', 'shared/checkers.ts', 'shared/conditions.ts', 'shared/dice.ts', 'shared/figure.ts', 'shared/glb.ts', 'shared/lasting.ts',
   'shared/sheet.ts', 'shared/sheet-calc.ts', 'shared/sheet-ops.ts', 'shared/sketch.ts', 'shared/sniff.ts', 'shared/units.ts', 'shared/view.ts',
   'shared/sight/cover.ts', 'shared/fx/describe.ts', 'shared/objects/traits/jjk/construct.ts', 'shared/objects/traits/jjk/ops.ts',
+];
+/** Where a text may also stand without t() when a dictionary has its phrase: it is translated where it is read. */
+export const SPEAKS = [
+  'shared/', 'server/', 'tools/',
+  // the checks and the measurements of those who work on the program itself
+  '!tools/check.mjs', '!tools/lang.mjs', '!tools/zones.mjs', '!tools/jjk-guard.mjs', '!tools/smoke.mjs', '!tools/sight.mjs', '!tools/fog-bench.mjs',
+  '!tools/walls-bench.mjs', '!tools/pan-bench.mjs', '!tools/build-workshop.mjs', '!tools/deps.mjs', '!tools/acceptance-2d/',
+  // before the version of Node is known there is no reading a dictionary
+  '!tools/node-version.mjs',
+  // a list of the GM's words that may not be in the players' build; what it writes tools/window.test.mjs holds whole
+  '!tools/build.mjs',
 ];
 /** Whether a file is under one of the names of a list, and under none of its «!». */
 export const under = (file, list) => {
@@ -31,9 +42,13 @@ export const under = (file, list) => {
   return list.some((r) => !r.startsWith('!') && hit(r)) && !list.some((r) => r.startsWith('!') && hit(r.slice(1)));
 };
 
-const FOLDERS = ['engine', 'engine2d', 'pages', 'shared', 'server'];
+const FOLDERS = ['engine', 'engine2d', 'pages', 'shared', 'server', 'tools'];
+/** What the tools pass on from here is theirs to say, and tools/window.test.mjs holds these files whole. */
+const SAID_FOR_THEM = ['tools/config.mjs', 'tools/data-folder.mjs'];
 /** Code whose texts only the GM's page shows: a word used nowhere else belongs to its own dictionary. */
-const GM = /^(engine|engine2d)\/gm\/|^pages\/gm|^shared\/fx\/(catalog|code-catalog|vocab|desc|target|blocks)\.ts$|^engine\/table\/ability-inspector\.ts$/;
+const GM = /^(engine|engine2d)\/gm\/|^pages\/gm|^engine\/fx\/lab\.ts$|^shared\/fx\/(catalog|code-catalog|vocab|desc|target|blocks)\.ts$|^engine\/table\/ability-inspector\.ts$/;
+/** The workshop's page has the GM's words too, for the tools of its arena. */
+const WORKSHOP = /^(engine|pages)\/workshop\//;
 const RUSSIAN = /[А-Яа-яЁё]/;
 const AS_IS = 'lang: as is';
 const ALL_AS_IS = 'lang: the whole file as is';
@@ -41,11 +56,14 @@ const ALL_AS_IS = 'lang: the whole file as is';
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = join(dir, e.name);
   if (e.isDirectory()) return files(p);
-  return (/\.ts$/.test(e.name) || (/\.mjs$/.test(e.name) && /[\\/]server[\\/]/.test(p))) && !/\.test\.(ts|mjs)$/.test(e.name) && !/[\\/]lang[\\/]/.test(p) ? [p] : [];
+  return (/\.ts$/.test(e.name) || (/\.mjs$/.test(e.name) && /[\\/](server|tools)[\\/]/.test(p))) && !/\.test\.(ts|mjs)$|testkit/.test(e.name) && !/[\\/]lang[\\/]/.test(p) ? [p] : [];
 });
 const slashed = (p) => relative(ROOT, p).replaceAll('\\', '/');
 
-/** The texts of a source: `keys` go through t(), `bare` are Russian and do not. */
+/** A string or a template as a key: `больше ${max} байт` → «больше {0} байт». */
+const phraseOf = (ts, node) => (ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((s, i) => `{${i}}${s.literal.text}`).join('') : node.text);
+
+/** The texts of a source: `keys` go through t(), `bare` are Russian and do not, each with the `phrase` it is a part of. */
 export function textsOf(ts, source, name = 'x.ts') {
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
   const lines = source.split('\n');
@@ -53,9 +71,9 @@ export function textsOf(ts, source, name = 'x.ts') {
   const keys = [];
   const bare = [];
   const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-  const note = (node, text) => {
+  const note = (node, text, phrase) => {
     const line = lineOf(node);
-    if (!whole && RUSSIAN.test(text) && !lines[line - 1].includes(AS_IS)) bare.push({ line, text: text.replace(/\s+/g, ' ').trim() });
+    if (!whole && RUSSIAN.test(text) && !lines[line - 1].includes(AS_IS)) bare.push({ line, text: text.replace(/\s+/g, ' ').trim(), phrase });
   };
   const visit = (node) => {
     if (ts.isCallExpression(node) && node.expression.getText() === 't' && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
@@ -66,15 +84,16 @@ export function textsOf(ts, source, name = 'x.ts') {
       const { template } = node;
       if (ts.isNoSubstitutionTemplateLiteral(template)) keys.push({ line: lineOf(node), key: template.text });
       else {
-        keys.push({ line: lineOf(node), key: template.head.text + template.templateSpans.map((s, i) => `{${i}}${s.literal.text}`).join('') });
+        keys.push({ line: lineOf(node), key: phraseOf(ts, template) });
         template.templateSpans.forEach((s) => visit(s.expression));
       }
       return undefined;
     }
     // what goes to the console of the browser is for the one who reads the code
     if (ts.isCallExpression(node) && /^console\./.test(node.expression.getText())) return undefined;
-    if (ts.isStringLiteralLike(node)) note(node, node.text);
-    else if (ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) note(node, node.text);
+    if (ts.isStringLiteralLike(node)) note(node, node.text, node.text);
+    else if (ts.isTemplateHead(node)) note(node, node.text, phraseOf(ts, node.parent));
+    else if (ts.isTemplateMiddleOrTemplateTail(node)) note(node, node.text, phraseOf(ts, node.parent.parent));
     return ts.forEachChild(node, visit);
   };
   visit(file);
@@ -85,8 +104,7 @@ export function textsOf(ts, source, name = 'x.ts') {
 export function phrasesOf(ts, source) {
   const out = [];
   const visit = (node) => {
-    if (ts.isTemplateExpression(node)) out.push(node.head.text + node.templateSpans.map((s, i) => `{${i}}${s.literal.text}`).join(''));
-    else if (ts.isStringLiteralLike(node)) out.push(node.text);
+    if (ts.isTemplateExpression(node) || ts.isStringLiteralLike(node)) out.push(phraseOf(ts, node));
     ts.forEachChild(node, visit);
   };
   visit(ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true));
@@ -109,21 +127,41 @@ export function wordsProblems(words) {
   return out;
 }
 
+/** A phrase line by line, as the window and the command line translate it: no edges, the values numbered anew on each. */
+export const linesOf = (phrase) => phrase.split('\n').map((l) => l.replace(/^[\s▶✗]+/, '').trimEnd()).filter((l) => RUSSIAN.test(l)).map((l) => {
+  const order = [...new Set([...l.matchAll(/\{(\d+)\}/g)].map((m) => m[1]))];
+  return l.replace(/\{(\d+)\}/g, (_, n) => `{${order.indexOf(n)}}`);
+});
+
+/** Whether a text said without t() has its English: the whole phrase, each line of it, or a word that follows a number. */
+export const translated = (phrase, dictionaries) => {
+  const has = (k) => dictionaries.some((d) => Object.hasOwn(d, k));
+  return has(phrase) || linesOf(phrase).every((l) => has(l) || has(`{0} ${l}`));
+};
+
 /**
  * Everything wrong, as lines to print.
- * @param {Map<string, {keys: {key: string, line: number}[], bare: {text: string, line: number}[]}>} texts by file
+ * @param {Map<string, {keys: {key: string, line: number}[], bare: {text: string, line: number, phrase?: string}[]}>} o.texts by file
+ * @param o.more the dictionaries besides the two: its name, its words, `files` whose t() may use it (none: only said without
+ *   t()), `apart`: not on one screen with the others, so a phrase may stand in both
+ * @param o.speaks files whose texts may stand without t() when a dictionary has them
  */
-export function problems({ texts, common, gm, ready, spoken = new Set() }) {
+export function problems({ texts, common, gm, ready, spoken = new Set(), more = [], speaks = [] }) {
   const out = [];
-  const done = (f) => under(f, ready);
+  const all = [common, gm, ...more.map((m) => m.words)];
   const used = new Map();
   for (const [file, { keys, bare }] of texts) {
     for (const { key } of keys) used.set(key, [...(used.get(key) ?? []), file]);
-    if (!done(file)) continue;
-    for (const b of bare) out.push(`${file}:${b.line}  не в t(): «${b.text}»`);
-    for (const k of keys) if (!Object.hasOwn(common, k.key) && !(GM.test(file) && Object.hasOwn(gm, k.key))) out.push(`${file}:${k.line}  нет перевода: «${k.key}»`);
+    const mine = more.filter((m) => m.files?.test(file));
+    const known = (key) => Object.hasOwn(common, key) || ((GM.test(file) || WORKSHOP.test(file)) && Object.hasOwn(gm, key)) || mine.some((m) => Object.hasOwn(m.words, key));
+    const strict = under(file, ready);
+    const said = under(file, speaks);
+    if (!strict && !said) continue;
+    for (const b of bare) if (strict ? !(said && translated(b.phrase ?? b.text, all)) : !translated(b.phrase ?? b.text, all)) out.push(`${file}:${b.line}  ${strict ? 'не в t()' : 'нет перевода'}: «${b.text}»`);
+    for (const k of keys) if (!known(k.key)) out.push(`${file}:${k.line}  нет перевода: «${k.key}»`);
   }
-  for (const [name, words] of [['shared/lang/en.ts', common], ['engine/gm/lang/en.ts', gm]]) {
+  const named = [{ name: 'shared/lang/en.ts', words: common }, { name: 'engine/gm/lang/en.ts', words: gm }, ...more];
+  for (const { name, words } of named) {
     for (const p of wordsProblems(words)) out.push(`${name}  ${p}`);
     // a word of the server's comes to the page as it is and is translated there
     for (const key of Object.keys(words)) if (!used.has(key) && !spoken.has(key)) out.push(`${name}  такого текста в коде больше нет: «${key}»`);
@@ -132,6 +170,13 @@ export function problems({ texts, common, gm, ready, spoken = new Set() }) {
     if (Object.hasOwn(gm, key)) out.push(`shared/lang/en.ts  есть и в словаре ведущего: «${key}»`);
     if (used.has(key) && used.get(key).every((f) => GM.test(f))) out.push(`shared/lang/en.ts  текст ведущего в общем словаре, его место в engine/gm/lang/en.ts: «${key}»`);
   }
+  for (const m of more.filter((x) => !x.apart)) {
+    for (const other of named) {
+      if (other === m || other.apart) continue;
+      if (named.indexOf(other) > named.indexOf(m)) continue;
+      for (const key of Object.keys(m.words)) if (Object.hasOwn(other.words, key)) out.push(`${m.name}  есть и в ${other.name}: «${key}»`);
+    }
+  }
   return out;
 }
 
@@ -139,46 +184,63 @@ export async function readAll() {
   const { default: ts } = await import('typescript');
   const { EN } = await import('../shared/lang/en.ts');
   const { EN_GM } = await import('../engine/gm/lang/en.ts');
+  const { EN_CHECKS } = await import('../shared/lang/checks-en.ts');
+  const { EN_WORKSHOP } = await import('../engine/workshop/lang/en.ts');
+  const { EN_DIAG } = await import('../engine/perf/lang/en.ts');
+  const { WINDOW_EN } = await import('../server/lang/window-en.ts');
+  const { EN_TOOLS } = await import('./lang/en.ts');
+  const more = [
+    { name: 'shared/lang/checks-en.ts', words: EN_CHECKS, files: new RegExp(`${GM.source}|${WORKSHOP.source}`) },
+    { name: 'engine/workshop/lang/en.ts', words: EN_WORKSHOP, files: WORKSHOP },
+    { name: 'engine/perf/lang/en.ts', words: EN_DIAG, files: /^engine\/perf\// },
+    { name: 'tools/lang/en.ts', words: EN_TOOLS, apart: true },
+    // tools/window.test.mjs holds the window's own words whole
+    { name: 'server/lang/window-en.ts', words: WINDOW_EN, apart: true },
+  ];
   const texts = new Map();
-  const spoken = new Set();
+  const spoken = new Set(Object.keys(WINDOW_EN));
+  for (const f of SAID_FOR_THEM) phrasesOf(ts, readFileSync(join(ROOT, f), 'utf8')).forEach((phrase) => spoken.add(phrase));
   for (const p of FOLDERS.flatMap((d) => files(join(ROOT, d)))) {
     const source = readFileSync(p, 'utf8');
     const name = slashed(p);
-    if (/^(server|shared)\//.test(name)) phrasesOf(ts, source).forEach((p) => spoken.add(p));
-    if (!name.startsWith('server/')) texts.set(name, textsOf(ts, source, name));
+    if (/^(server|shared|tools)\//.test(name)) {
+      for (const phrase of phrasesOf(ts, source)) {
+        spoken.add(phrase);
+        for (const line of linesOf(phrase)) spoken.add(line);
+      }
+    }
+    texts.set(name, textsOf(ts, source, name));
   }
-  return { texts, common: EN, gm: EN_GM, ready: READY, spoken };
+  return { texts, common: EN, gm: EN_GM, ready: READY, speaks: SPEAKS, spoken, more };
 }
 
 async function main(args) {
   const all = await readAll();
+  const found = problems(all);
   if (args.includes('--check')) {
-    const found = problems(all);
     for (const l of found) console.error(l);
-    console.log(found.length ? `✗ Переводы: замечаний ${found.length}` : `Переводы в порядке: ${Object.keys(all.common).length + Object.keys(all.gm).length} текстов.`);
+    const count = [all.common, all.gm, ...all.more.map((m) => m.words)].reduce((n, d) => n + Object.keys(d).length, 0);
+    console.log(found.length ? `✗ Переводы: замечаний ${found.length}` : `Переводы в порядке: ${count} текстов.`);
     process.exitCode = found.length ? 1 : 0;
     return;
   }
-  const known = (key) => Object.hasOwn(all.common, key) || Object.hasOwn(all.gm, key);
+  // what is left out by name counts here all the same
+  const left = problems({ ...all, ready: READY.filter((r) => !r.startsWith('!')) }).filter((l) => /^\S+:\d+ /.test(l));
   if (args.length) {
     const asked = args.map((a) => slashed(join(ROOT, a)) + (statSync(join(ROOT, a)).isDirectory() ? '/' : ''));
-    for (const [file, { keys, bare }] of all.texts) {
-      if (!asked.some((u) => file.startsWith(u))) continue;
-      for (const b of bare) console.log(`${file}:${b.line}  не в t(): «${b.text}»`);
-      for (const k of keys) if (!known(k.key)) console.log(`${file}:${k.line}  нет перевода: «${k.key}»`);
-    }
+    for (const l of left) if (asked.some((u) => l.startsWith(u))) console.log(l);
     return;
   }
+  const folderOf = (file) => file.split('/').slice(0, 2).join('/').replace(/\/[^/]*\.(ts|mjs)$/, '');
   const rows = new Map();
-  for (const [file, { keys, bare }] of all.texts) {
-    const folder = file.split('/').slice(0, 2).join('/').replace(/\/[^/]*\.ts$/, '');
-    const r = rows.get(folder) ?? { bare: 0, keys: 0, done: 0 };
-    r.bare += bare.length;
-    r.keys += keys.length;
-    r.done += keys.filter((k) => known(k.key)).length;
-    rows.set(folder, r);
-  }
-  for (const [folder, r] of [...rows].sort()) if (r.bare + r.keys) console.log(`${folder.padEnd(24)} в t(): ${String(r.keys).padStart(4)}   с переводом: ${String(r.done).padStart(4)}   ещё нет: ${String(r.bare).padStart(4)}`);
+  const row = (file) => {
+    const folder = folderOf(file);
+    if (!rows.has(folder)) rows.set(folder, { texts: 0, left: 0 });
+    return rows.get(folder);
+  };
+  for (const [file, { keys, bare }] of all.texts) row(file).texts += keys.length + bare.length;
+  for (const l of left) row(l.slice(0, l.indexOf(':'))).left++;
+  for (const [folder, r] of [...rows].sort()) if (r.texts) console.log(`${folder.padEnd(24)} текстов: ${String(r.texts).padStart(4)}   без английского: ${String(r.left).padStart(4)}`);
 }
 
 if (isMain(import.meta.url)) await main(process.argv.slice(2));

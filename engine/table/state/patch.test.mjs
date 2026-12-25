@@ -253,6 +253,10 @@ test('a new counter waits for the server', () => {
 test('a token takes the label and the hidden flag', () => {
   assert.deepEqual(applyTokenPatch(token(), { hidden: true, label: 'Проклятие 3' }), token({ hidden: true, label: 'Проклятие 3' }));
   assert.deepEqual(applyTokenPatch(token({ label: 'Проклятие 3' }), { label: null }), token({ label: null }));
+  const aura = { r: 10, color: '#ff8800' };
+  assert.deepEqual(applyTokenPatch(token(), { aura }), token({ aura }));
+  assert.deepEqual(applyTokenPatch(token({ aura }), { hidden: true }), token({ aura, hidden: true }));
+  assert.deepEqual(applyTokenPatch(token({ aura }), { aura: null }), token());
 });
 
 test('a token without vitals of its own ignores vitals and counters', () => {

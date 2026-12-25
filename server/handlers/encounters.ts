@@ -26,8 +26,8 @@ export function encounterHandlers({ w, opEnv, encounters, finish }: TableDeps): 
       also(after, r.wait);
       return { ok: true };
     },
-    'encounter:place': async (_s, req, after) => (encounters.get(req.id)
-      ? finish(putDown(w, req.id, req.figures, opEnv), after)
+    'encounter:place': async (_s, req, after) => (req.id === undefined || encounters.get(req.id)
+      ? finish(putDown(w, req.id ?? null, req.figures, opEnv), after)
       : { ok: false, code: 'not-found', msg: 'Этой заготовки больше нет.' }),
   };
 }

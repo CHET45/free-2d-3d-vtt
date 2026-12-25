@@ -87,7 +87,7 @@ function clean(text: string): string {
 }
 
 /** Keys that mark who did something when it was not a player. */
-const RESERVED = new Set(['gm', 'ведущий', 'inbox', 'tool']);
+const RESERVED = new Set(['gm', 'ведущий', 'inbox', 'tool']); // lang: as is
 
 /**
  * A display name as the table shows it: composed characters, one space between words, nothing invisible,

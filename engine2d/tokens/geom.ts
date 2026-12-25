@@ -1,6 +1,8 @@
 // The geometry of figurines on a 2D map, pure: how many cells a figurine covers, where a dragged one lands on the
 // grid, which one is under the pointer, and the distance read-out of a move.
 
+import { measureNow } from '../../engine/settings/measure.ts';
+import { cellsText, wayMetres, wayOf } from '../../shared/diagonal.ts';
 import { metresToFeet } from '../../shared/units.ts';
 import { locale, t } from '../../shared/i18n.ts';
 
@@ -42,13 +44,12 @@ export function pickAt<T extends Pickable>(list: readonly T[], x: number, z: num
   return near;
 }
 
-/** The read-out of a move: «4,5 м · 15 фт · 3 кл.», the cells by the longer side (diagonals count as one, 5e's rule). */
-export function moveLabel(dx: number, dz: number, step: number): string {
-  const m = Math.hypot(dx, dz);
+/** The read-out of a move: «4,5 м · 15 фт · 3 кл.», all three by the campaign's rule of diagonals. */
+export function moveLabel(dx: number, dz: number, step: number, rule = measureNow().rule): string {
+  const m = wayMetres(wayOf(dx, dz), { rule, step });
   const ft = Math.round(metresToFeet(m));
-  const cells = Math.max(Math.round(Math.abs(dx) / step), Math.round(Math.abs(dz) / step));
   const metres = (Math.round(m * 10) / 10).toLocaleString(locale());
-  return t`${metres} м · ${ft} фт · ${cells} кл.`;
+  return t`${metres} м · ${ft} фт · ${cellsText(m, step)} кл.`;
 }
 
 /** The facing of a figurine on the map: 0 looks down the picture (+z), as on the 3D floor; the angle of (dx, dz). */

@@ -37,6 +37,8 @@ export function createMarks(ctx: AppContext, root: THREE.Group, cracks: THREE.Te
     m.mesh.removeFromParent();
     m.mesh.geometry.dispose();
     marks.delete(id);
+    // flat on the ground: it casts nothing
+    ctx.redraw();
   };
   return {
     drop,
@@ -56,6 +58,7 @@ export function createMarks(ctx: AppContext, root: THREE.Group, cracks: THREE.Te
       mesh.visible = ctx.shownAt(y);
       root.add(mesh);
       marks.set(id, { key, mesh });
+      ctx.redraw();
     },
     keep(ids) {
       for (const id of [...marks.keys()]) if (!ids.has(id)) drop(id);

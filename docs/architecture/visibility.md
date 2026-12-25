@@ -31,7 +31,7 @@ Sight geometry for the fog of war: every kit blocks sight by default (`Kit.sight
 - A player's move through a wall is not refused, for a character may jump or climb: `server/fog-crossed.ts` notes it and the GM answers. `walked` (`server/fog-walk.ts`) says whether the figurine can have come that way: straight from spot to spot of the drag, or round what stands between by a flood over a grid of eye points, at most `DETOUR.slack` metres longer than the straight line; a few milliseconds at worst. Before the eyes follow the move, `Fog.keep` copies what the character knew; the explored cells are copied in the worker under a name of their own, so a new table of cells carries them over too. A path with leaps, climbs, drops or ladders in it, whose kinds the page names, is asked about unless it ends where the player's characters see now or the character has explored, or nothing stands across it from spot to spot (`clearWay`); a player's path begins within a metre of where the figurine stands on the server (`startsHere` of `server/ops.ts`, refused `stale`). A drag that breaks off, or a figurine changed while a hand holds it, is judged by the way of the hand so far, since its eyes will follow.
 - A figurine a player puts on the scene is asked about in the same way (`put`) unless it can have walked there from the entry of the scene, from another figurine of his or from where he took it off (from the hand: from where the hand took it). The entry (`b.spawn`) is known to the server from the GM's page, which sends it with `sight:check`; while neither it nor a figurine is known, nobody is asked. «Вернуть» takes such a figurine off. A player who takes off a figurine that is asked about does not end the question (`gone`): a new figurine of the character answers for it, and without one the answer is about the memory alone.
 - The GMs get the list `fog:crossed`; the answer (the request of the same name) puts the figurine back and calls `Fog.back`, or lets the copy go. A reset, the fog switched off, the figurine taken off by the GM, or a table replaced whole ends the question; a worker of the cells that died loses the copies, and then only the figurine goes back (`forgot` false).
-- `engine/scene-fog/` paints it. `field.ts` (pure) keeps two bits a side in the bytes of a volume texture and says what a surface without cells takes: along the surface, then around, then the air up to 6 m over a surface; what has nothing near (the ground around, the hills) is drawn as it is. `shade.ts` adds a few lines to the shader of every material the scene built, what it put into the scene by itself (`built.own`) too. `ctx.parts.setKnown` leaves out the map parts with nothing explored. `traces.ts` stands the pale figurines and things. `attach.ts` joins them for the player's page (`engine/net/player.ts`) and the GM's (`engine/gm/fog.ts`).
+- `engine/scene-fog/` paints it. `field.ts` (pure) keeps two bits a side in the bytes of a volume texture and says what a surface without cells takes: along the surface, then around, then the air up to 6 m over a surface; `set` counts anew only the layers near a change and names them, and only they go to the video card (`copyTextureToTexture`): a quarter of the texture for a step in a building, nearly all of it for one in an open field; what has nothing near (the ground around, the hills) is drawn as it is. `shade.ts` adds a few lines to the shader of every material the scene built, what it put into the scene by itself (`built.own`) too. `ctx.parts.setKnown` leaves out the map parts with nothing explored. `traces.ts` stands the pale figurines and things. `attach.ts` joins them for the player's page (`engine/net/player.ts`) and the GM's (`engine/gm/fog.ts`).
 - Every snapshot is followed by one `fog:grid`, null too: a page whose link broke under the fog does not stay in the dark when the fog was switched off meanwhile.
 - `field.set` counts anew only the layers of z near a change and says when nothing changed.
 - For the authors of scenes: a material with a program of its own (`ShaderMaterial`) is not darkened, and neither is what a scene adds after it was built. Give such a surface a built-in material, or a map part, which is left out whole while nobody has been there.
@@ -64,6 +64,7 @@ The rule is that of a 3D scene (`shared/dark.ts`), the setting is the map's own:
 
 - `placeLamps` of `server/walls.ts` gathers what burns before anybody looks: `lamps` of the map and of each floor (`{at, r}`, 40 a floor), and the burning things with the behaviour `light`, those riding on other things where these stand. What a player is not shown lights nothing. A lamp in a hand burns where its bearer's eye is, so it stays with the eye while a hand drags the figurine; the bearer is seen wherever he is. A lamp lights its own floor alone
 - An eye sees a ring round itself (`range` of `litArea`: a ring of 48 sides stops the rays as a wall would) and, of the light of each lamp, what no wall hides from it: `common` of two areas, the lamp's within its reach and the eye's without a range. The lamp's area is counted once for all eyes and kept until a lamp, a wall or a door changes; an eye's area without a range is counted only when a lamp asks
+- A figurine of several cells is seen by a part of it: `bodyOf` gives the spots round its rim and half way to it, and one that no wall (nor the edge of the map, `mapEdge`) parts from its middle counts when an eye sees it. `server/walls.ts` takes its size by the key of `unseen` (`t:<id>`, the scale of its look), so a character that grows is judged anew. A figurine of one cell and a thing keep their middle and four spots at 35 cm. The page draws all of it under the fog, so only that part shows. The fog drawn by hand still goes by the centre, and a cast by its point
 - Whether a figurine or a thing is seen (`unseen`) asks the line from the eye (`seesPast`) and the lamps by the spot (`litAt`), not the drawn areas; a door is seen by the light on the side of the eye. The way of a drag marks what it saw by the lamps where they stand and by the torch it carries
 - `WallsView.areas` holds the ring and the lit pieces alike, each ending at its walls, and `fade` says which edges are the end of the light. Nothing more goes to a player: not that it is dark, no lamp, no range
 - On a map open to the sight by day nobody's memory is kept; when night falls all of the floor is marked seen for who stands on it
@@ -86,3 +87,43 @@ The rule is that of a 3D scene (`shared/dark.ts`), the setting is the map's own:
 - Stairs are a place with the other end, `to: {floor, at}`. A player gets `stairs: 'up' | 'down'` instead (`playersPlaces`): the id would name a floor he may not know of. `stairs:go {place, token}` is the one way his figurine goes to another floor: within `STAIRS_REACH` of the stairs, on their floor, no wall between (`walls.climb`); stairs of the GM's own, those of an unknown floor and those under the fog drawn by hand answer as if there were none. It comes out on the nearest free cell off the walls, and the floor is told before the figurine
 - The fog drawn by hand is of the lowest floor (`masked` of `world-core.ts`)
 - An edit that lifts or lowers a floor lifts what stands on it in the same step, the table and the kept layouts (`floorShift`, `map-fit.ts`); a floor something stands on is not taken away (409). What was seen on a floor taken away is forgotten
+
+## The screen for a television
+
+A page the GM opens on a big screen in the room by a link of its own: the scene as the players' characters see it together, without anything to press. Without the link nothing differs: no field in a snapshot, and a viewer without a name sees nothing in the fog, as before (`server/tv-session.test.ts` compares what he is told before and after).
+
+- To the server it is `TV`, `{role: 'spectator', tv: true}` (`shared/view.ts`): whatever asks for a role takes it for a watcher, so all that is a player's or the GM's stays closed to it by default. It gains sight alone, by `looksThrough`: every character that has a player. A character without a player gives none, since the server keeps eyes for owned ones only; with none on the scene the screen is dark under the fog and past walls, and says why. `viewerKey` names it apart from the watchers wherever something is counted once for each viewer
+- The union is not counted as a sight of its own. `Fog.sides`, `verdict`, `met`, `traces` and `openWalls().view` join what is kept for each character, the memory too. A flat map gets the areas of all eyes, floors that any of them has been on, doors any of them knows
+- The key is random, in `campaign/players.json` beside the players' (`tv` of the file, so it goes with no copy of the campaign), and a socket keeps its digest alone. `tv:set` of the GM makes it, makes another one instead, takes it away, allows the sound; the first three send `bye 'tv'` to the open screens and cut them. At most `LIMITS.tvs` screens at once, the newest stay. The key is no name of a player and opens no table of personal links to anybody else; `/scene/map.json` and the pictures are given for it
+- The gate lets one event of it through, `time`. All the rest, every request of `server/handlers/*` and of the relay, is answered `forbidden` before a handler hears of it, a new one as well
+
+What each family of messages gives to it (`shared/protocol/*`):
+
+| family | what a television gets |
+|---|---|
+| `snapshot`, `delta`, `scene`, `scene:leave` | the table as a watcher's view of it: sheets as cards (name and look, hit points as the settings show them to all), no abilities, notes, stashes, hidden figurines or files with errors, no roster, no key of anybody; figurines and things that a character of the players sees. `you.tv` says whether it may sound. The curtain comes without the title of the next scene, which is the GM's |
+| `tokens`: `token:move` | of the figurines it sees; the way of one of theirs whole, of another one only when all of it may be known |
+| `fog`: `fog:grid`, `fog:seen`, `mask` | the union, with the traces; the fog drawn by hand as every page. Not `fog:status`, `fog:eyes`, `fog:crossed` |
+| `walls`, `floors` | the union. No walls and no names of floors where none of them has been |
+| `casts`: `cast`, `cast:stop` | a cast for everybody, and one that any of the players sees, with the figurines the screen has; never the GM's copy, nor one of a hidden or masked caster |
+| `rolls`: `roll:throw`, `roll` | open rolls. Hidden ones, those for one player, `asked` and `asks` never |
+| `journal`: `picture` | a picture shown to everybody; not one shown to some. `journal`, `journal:history`: never, messages neither |
+| the scene relay: `reveal`, `hide`, `anim`, `mark`, `look`, `settings`, `prop`, `propKeys`, `propGone` | what everybody gets, nothing that was shown to chosen players |
+| `sketch` | of every line the part on the map they know, as a player gets it |
+| `turns` (in `snapshot`, `delta`) | the round, and the order with the figurines it knows, as a watcher |
+| `objects`, `abilities`, `characters` | only by the views in `delta` |
+| `sound`: `sound` | what plays for all; the page stays silent until `tv:sound` allows it |
+| `players`: `bye`, `tv:sound` | its own. Not `roster`, `players`, `knocks`, `waiting`, `link`, `tv` |
+| `campaign`, `desk`, `encounters`, `record`, `undo` | nothing |
+
+What it costs with 6 characters of 6 players and 40 figurines (`node tools/walls-bench.mjs 60 --tv`, `node tools/fog-bench.mjs 60 --tv`; median, ms, on the server, for one screen besides the players' pages):
+
+| | one move costs | the television besides | its view |
+|---|---|---|---|
+| flat map, by day | 3.6 | 1.6 | 10 KB, a player's 8 |
+| flat map, dark, 20 lights | 6.3 | 2.6 | 13 KB, a player's 9 |
+| flat map, dark, 20 lights, a torch goes 30 m | 14.5 | 3.5 | 13 KB |
+| 3D, by day: whom it sees and what it darkens | 0.9 | 1.3, a player's page 0.5 | |
+| 3D, dark, 10 lamps, a torch moves | 3.1 | 1.0, a player's page 0.5 | |
+
+The cells of a 3D scene are counted for each character once, whoever looks; the television adds nothing to the worker. The page is in [The table](table.md).

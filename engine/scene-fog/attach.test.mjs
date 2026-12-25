@@ -34,7 +34,7 @@ function page() {
   const ctx = {
     built: { levels: [{ group }], scenery: new THREE.Group(), roof: new THREE.Group(), own: [own] },
     parts: { setKnown: (ids) => known.push(ids === null ? null : [...ids]) },
-    renderer: { getContext: () => ({ getParameter: () => 2048 }) }, device: { weak: false }, redraw() {},
+    renderer: { getContext: () => ({ getParameter: () => 2048 }), copyTextureToTexture() {} }, device: { weak: false }, redraw() {},
   };
   const fog = attachSceneFog({ ctx, store: { wire: { on: (e, fn) => on.set(e, fn) } } });
   /** Whether the shader of a mesh draws all of the scene dark. */
@@ -107,5 +107,24 @@ test('a server that never sends the shape does not keep the scene covered for go
   } finally {
     mock.timers.reset();
     mock.restoreAll();
+  }
+});
+
+test('the light a page adds over the scene goes out in the dark, whether it was there before the fog or came after', () => {
+  const p = page();
+  const pool = () => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending }));
+  const lights = new THREE.Group();
+  const early = pool(), late = pool();
+  lights.add(early);
+  p.fog.dims(lights);
+  assert.equal(p.dark(early), null, 'untouched without a fog');
+  p.send('fog:grid', shape());
+  lights.add(late);
+  p.fog.dims(lights);
+  for (const m of [early.material, late.material]) {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
+    const s = { vertexShader, fragmentShader, uniforms: {} };
+    m.onBeforeCompile(s, null);
+    assert.match(s.fragmentShader, /sightIs == 1 \) outgoingLight = vec3\( 0\.0 \)/);
   }
 });

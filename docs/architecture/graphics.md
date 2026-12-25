@@ -17,6 +17,16 @@ The graphics settings of one browser: `quality.ts` (pure: presets «Минима
 - The old switches `quality` (the choice) and `motion` (in force; the menu shows the choice, marked while the governor holds decor off) follow the settings (`pageSwitches`).
 - A scene's `b.animate` loops are decorative; `b.extraLight` lights follow «Дополнительный свет».
 
+## `engine/table/objects/lamps.ts`
+
+The lamps of the scene (`b.lamp` with a look) and the burning things of the table (the behaviour `light`), in one pool
+
+- three.js compiles every material again when the number of lights changes, so the real lights are made once: `LIGHTS` (4), for a scene with lamps of its own before the first picture (`ready`), else with the first burning thing. They change hands by intensity alone; only the setting «Дополнительный свет» changes their number
+- Which lamps shine for real: the distance from the middle of the view, less half a metre for every metre the lamp lights; one that shines keeps its light until another is a metre nearer. The rest are a glow and a pool of light on the floor, `GLOWS` (24) at most. All of it comes, goes and changes hands over 0.35 s
+- A flicker is told by time alone, 20 steps a second within 30 m of the camera, 8 up to 60 m, none farther, out of the view or without decorative animation; its frames reuse the shadow maps
+- `lamps-attach.ts` gathers them: a lamp within `b.object` goes where the table put its thing (`engine/table/scene-anchor.ts`), the pool of one inside a `room()` is cut by its walls, and a lamp of the scene in what the fog of war never lifted does not burn. `SceneFog.dims` gives the glows and the pools the fog's shader, where darkness adds nothing
+- A point light that does not reach a pixel skips the light equation (`simple-shading.ts` `POINT_LIGHT`, a patch of three's chunk): four lamps cost where they shine
+
 How a 3D page puts them in force: `engine/app/graphics.ts` (the settings into the renderer and the scene, on a change of them or of the browser's zoom), `engine/app/view.ts` (map parts, the cells of the scenery, the modes of the decorative loops), `engine/app/air.ts` (haze, sky, weather, what falls, the time of day), `engine/app/pace.ts` (the start probe and the governor).
 
 ## `engine/world/time.ts`, `lights.ts`, `sky.ts`
@@ -72,4 +82,34 @@ Intel UHD Graphics (the one inside the processor), 1574 × 800, 23 December 2026
 - Two runs differ by up to 3 ms, so a smaller difference says nothing.
 - From above every preset has room to spare. At eye height the walls fill the screen, and every pixel is lit by the sun, the sky and on «Высокое» by up to four torches: there the governor takes the preset down on such a card.
 - Rain costs less than the noise of the measurement.
+- Four lamps of `example` by night on «Среднее» (`--lamps`, which turns the three ways one after the other, the middle of seven turns, 25 December 2026, another program at work beside): from above 7.4 ms without lamps, 6.7 with the glows and the pools, 7.2 with the real lights on; turning round 7.1, 8.2, 7.8; at eye height 21.0, 19.0, 18.4. The two turns nothing disturbed give at eye height 16.5, 16.8 and 17.8: the real lights cost a little over 1 ms there, the glows nothing that shows.
 - The fog of war (`--fog`, `engine/scene-fog/`) adds up to 2.5 ms a frame, measured one after the other on 24 December 2026: `example` at eye height 30.2 → 32.6 on High, 19.4 → 20.2 on Medium, 13.0 → 14.4 on Low, 7.0 → 8.4 on Minimal; from above it is within the noise. So it stays on at every preset. A step of a character counts the darkness anew once, on the page's own thread: 4 ms in a large warehouse, up to 12 ms in the open meadow of `example`, where everything in sight changes; half of that on a weak device, whose voxels are coarser.
+
+### A busy table
+
+`node tools/frame-bench.mjs example --busy` (`tools/bench-busy.mjs`) measures what the usual script cannot see: forty labels, twelve models with bones, ten portraits with the time they take to come, 280 things at rest, renamed, moved and under the pointer; with `--fog`, ten figures and the character whose eyes the page has walk at once.
+
+The page before and after the changes of 25 December 2026 on the same computer, 1584 × 805, both open at once and measured by turns, the median of forty turns of 50 frames each, milliseconds a frame:
+
+| `example` | High, before | High, after | Low, before | Low, after |
+|---|---:|---:|---:|---:|
+| 40 labels, the camera stands | 20.4 | 20.3 | 11.2 | 11.6 |
+| 40 labels, the camera goes round | 23.4 | 23.6 | 12.8 | 13.1 |
+| 12 models with bones | 25.9 | 24.9 | 14.1 | 13.7 |
+| the same, behind the camera | 12.4 | 11.9 | 8.3 | 7.9 |
+| 12 models with bones and a clip | 25.7 | 25.4 | 13.9 | 14.0 |
+| the same, behind the camera | 12.0 | 11.5 | 8.3 | 7.9 |
+| 10 portraits | 25.7 | 23.0 | 16.4 | 15.7 |
+| 280 things at rest | 30.6 | 27.9 | 13.8 | 13.0 |
+| 280 things, one named anew every frame | 32.9 | 29.7 | 12.5 | 12.0 |
+| 280 things, one turned every frame | 35.3 | 32.8 | 17.4 | 14.9 |
+| 280 things, the pointer over them | 30.8 | 30.0 | 14.4 | 14.2 |
+| 10 figures walk in the fog (ten runs one after the other) | 34.2 | 26.6 | 17.5 | 16.0 |
+
+- The code of the labels is the same in both, so their rows show the noise: up to 0.4 ms here, and several in the row of the fog, whose fastest runs are equal.
+- The portraits on Low were measured with a pause between the turns: without one the smaller textures of the new page paid for the big ones the old page had just sent to the video card.
+- Ten portraits of 2048 × 3072 (medians of nine runs): on High 1.1 → 0.9 s to come, the longest frame 177 → 86 ms; on Low 0.9 → 0.1 s and 744 → 81 ms; 142 → 9 MB of video memory at the usual distance.
+- Twelve models behind the camera: 119,550 → 4,350 triangles. A skeleton itself costs little, about 0.3 ms of the page's thread for twelve of 60 bones.
+- A message about one of 280 things: 0.9 → 0.3 ms of the page's thread. A new name draws no shadow map, a moved thing the moving one alone.
+- The darkness goes to the video card in 1.2 ms instead of 2.7 in a building; in the open meadow of `example` a step changes nearly every layer, and there it stays at 3–5 ms.
+- Tried and left out: writing the labels to the page only when they moved saves 0.05 ms a frame for forty, as the browser skips an equal value by itself.

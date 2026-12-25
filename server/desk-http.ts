@@ -28,7 +28,7 @@ function draftOf(item: LibraryItem, replaces: LibraryItem | null, name: (id: str
   const facts = [kindOf(item.group), `ступень ${tierOf(item.cost ?? 0)}`, `хиты ${item.hp}`, `прочность ${item.tough}`, ...(shape?.kind === 'model' ? [`высота ${shape.height} м`] : [])];
   const gm = replaces ?? item;
   return {
-    id: item.id, name: item.name, note: item.note, facts: facts.join(', '), from: name(item.submitter ?? item.by), replaces: replaces?.name ?? null,
+    id: item.id, name: item.name, note: item.note, facts: facts.join('\n'), from: name(item.submitter ?? item.by), replaces: replaces?.name ?? null,
     dc: gm.dc ?? null, defects: gm.defects ?? '', check: (item.cost ?? 0) >= 3,
   };
 }

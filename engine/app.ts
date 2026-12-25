@@ -12,8 +12,10 @@ import { bindClicks } from './app/clicks.ts';
 import type { AppContext, AppOptions } from './app/context.ts';
 import { createCutaway } from './app/cutaway.ts';
 import { installDebug } from './app/debug.ts';
+import { createFaultCard } from './app/fault-card.ts';
 import { runFrames } from './app/frames.ts';
 import { createGraphics } from './app/graphics.ts';
+import { keepView, reloaded } from './app/keep-view.ts';
 import { createLevels } from './app/levels.ts';
 import { startLoading } from './app/loading.ts';
 import { createLooks } from './app/looks.ts';
@@ -33,7 +35,6 @@ import { lostBefore } from './context-loss.ts';
 import { createMaterials } from './core/materials.ts';
 import { createInput } from './input.ts';
 import { createLoop } from './loop.ts';
-import { openDiag } from './perf/diag.ts';
 import { createBuilder, type BuiltScene, type SceneDef } from './scene.ts';
 import { sceneErrorText } from './scene-error.ts';
 import { createScenePieces } from './scene-pieces.ts';
@@ -45,6 +46,7 @@ import { createSunShadows, type SunShadows } from './world/sun-shadows.ts';
 export type { AppContext, AppOptions, Storeys } from './app/context.ts';
 export type { FrameHooks } from './loop.ts';
 
+declare const __SCENE_ID__: string;
 const root = document.getElementById('app') as HTMLElement;
 
 export function startApp(def: SceneDef, opts: AppOptions = {}): void {
@@ -64,8 +66,10 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   const { coarse, reducedMotion } = device;
   // the page before this one lost its graphics (context-loss.ts): this one starts with less, and says so
   const afterLoss = lostBefore(kv);
-  const quality = createQualityControl(kv, { weak: device.weak, reducedMotion, software: device.software, afterLoss });
-  const notes = createNotes(debug);
+  const quality = createQualityControl(kv, { weak: device.weak || page.tv, reducedMotion, software: device.software, afterLoss });
+  // dev mode (`--dev`): an error in the scene's code comes on a card with its file and line; a built page has no card in it
+  const fault = import.meta.env?.DEV ? createFaultCard() : undefined;
+  const notes = createNotes(debug, { tell: opts.tellBroken && ((what, err) => opts.tellBroken!(what, err, built)), show: fault });
   if (quality.info().transient) notes.note(t('Браузер сбросил графику, поэтому сейчас стоит «Низкое» качество. Поменять его можно в меню «⋯» → «Настройки».'));
   const loading = startLoading(page, notes);
 
@@ -94,6 +98,7 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   } catch (err) {
     // a mistake in the scene's own code: say what and where on the page instead of leaving it blank
     console.error(err);
+    fault?.('build()', err);
     giveUp(root, renderer, t('Ошибка в коде сцены'), t`${sceneErrorText(err).replace(/\.$/, '')}. Подробности — в консоли браузера (F12).`);
     return;
   }
@@ -311,9 +316,12 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     pickFace: surfaces.pickFace,
     loading: { waitForPlayer: loading.waitForPlayer },
     broke: notes.broke,
-    diagnose: () => openDiag(ctx),
+    // its own piece of the bundle, words and all: few ever open it
+    diagnose: () => void import('./perf/diag.ts').then((m) => m.openDiag(ctx), () => ui.flashHint(t('Обновите страницу. Если не поможет, проверьте, что сервер запущен.'))),
   };
-  if (page.diag) openDiag(ctx);
+  if (page.diag) ctx.diagnose();
+  // dev mode: the look at the scene stays over the reload a saved file brings
+  if (import.meta.env?.DEV) keepView(ctx, { key: `dnd3d:${__SCENE_ID__}:view:${location.pathname}`, storage: sessionStorage, reloaded: reloaded(), window });
   if (debug) installDebug(ctx, { shadows: sunShadows, broken: notes.broken, loop, view, pace });
 
   opts.extend?.(ctx);

@@ -105,6 +105,18 @@ test('the lines of the page wait for the scene, and only the first stopped call 
   assert.equal(notes.broken.length, 2);
 });
 
+test('a player reads no word of the error; the game master the part that failed, a few of them; dev mode has its card instead', () => {
+  const [player, gm, dev]: string[][] = [[], [], []];
+  const tell = (what: string, err: unknown) => ({ part: what, line: `${what} ${(err as Error).message}` });
+  const pages = [createNotes(false), createNotes(false, { tell }), createNotes(false, { tell, show: (what) => dev.push(what) })];
+  pages.forEach((p, i) => p.open((text) => [player, gm, []][i].push(text)));
+  for (const n of [1, 2, 3, 4]) quiet(() => pages.forEach((p) => p.broke(`loop ${n}`, new Error('hidden thing'))));
+  assert.equal(player.length, 1);
+  assert.doesNotMatch(player[0], /loop|hidden/);
+  assert.deepEqual(gm, ['loop 1 hidden thing', 'loop 2 hidden thing', 'loop 3 hidden thing']);
+  assert.deepEqual(dev, ['loop 1', 'loop 2', 'loop 3', 'loop 4']);
+});
+
 test('where the scenery is drawn to a reach the haze closes before its edge, and never opens the own fog wider', () => {
   const fog = { near: 110, far: 560 };
   assert.deepEqual(hazeWithin(fog, null), fog);

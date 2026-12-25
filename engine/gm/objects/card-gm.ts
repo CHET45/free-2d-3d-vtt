@@ -37,6 +37,7 @@ import { setPortable, traitsOf } from './control-gm.ts';
 import type { HandHow } from './hand.ts';
 import { addable, cardsOf, GM_TRAIT_CARDS, hasPart, removable } from './traits/index.ts';
 import type { GmTraitCard } from './traits/index.ts';
+import { touchPage } from '../touch-page.ts';
 import { decimal, t } from '../../../shared/i18n.ts';
 
 /** Degrees a press of Q or E turns, with Shift. */
@@ -885,6 +886,18 @@ const CARRY_BEFORE = 40;
 /** The behaviours whose rows stand above the buttons: the hit points, read first in a fight. */
 const ABOVE = 20;
 
+/** On a tablet: Q and E, the brackets, PageUp and PageDown of the selected object, on buttons. */
+function nudgeRow(ctx: ObjectsCtx, s: Subject, off: boolean): Tpl {
+  if (!touchPage() || fixed(s) || s.orphan || s.gone) return nothing;
+  const one = (sign: string, label: string, change: Parameters<typeof nudge>[2]): Tpl => html`<button class="btn" type="button" aria-label=${label} title=${label} ?disabled=${off}
+    @click=${() => nudge(ctx, s.id, change)}>${sign}</button>`;
+  return html`<div class="og-nudge">
+    ${one('↺', t('Повернуть влево'), { turn: turnStep(false, 1) })}${one('↻', t('Повернуть вправо'), { turn: turnStep(false, -1) })}
+    ${one('−', t('Меньше'), { scale: -SCALE })}${one('+', t('Больше'), { scale: SCALE })}
+    ${one('↓', t('Ниже'), { lift: -LIFT })}${one('↑', t('Выше'), { lift: LIFT })}
+  </div>`;
+}
+
 /**
  * The game master's block at the end of the object card: only what fits the object stands on it — a row
  * per behaviour it has (traits/), «Разрушить» with hit points, the eye, «Настроить»; the rest of what may be done is
@@ -917,6 +930,7 @@ export function objectBlock(ctx: ObjectsCtx, id: Id): Tpl {
       }}>${t('Настроить')}</button>
       ${moreButton(ctx, id, 'card')}
     </div>
+    ${nudgeRow(ctx, s, off)}
     ${traitRows(ctx, s, off, cards.filter((c) => c.order >= ABOVE && c.order < CARRY_BEFORE))}
     ${carryRow(ctx, s, off)}
     ${traitRows(ctx, s, off, cards.filter((c) => c.order >= CARRY_BEFORE))}

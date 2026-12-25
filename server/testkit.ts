@@ -364,7 +364,7 @@ export interface TestClient {
   close(): void;
 }
 
-export type ClientAuth = { role?: string; name?: unknown; key?: unknown; device?: unknown; protocol?: number };
+export type ClientAuth = { role?: string; name?: unknown; key?: unknown; device?: unknown; tv?: unknown; protocol?: number };
 
 function openSocket(url: string, auth: ClientAuth, o: { cookie?: string; origin?: string }): ClientSocket {
   const extraHeaders: Record<string, string> = {};

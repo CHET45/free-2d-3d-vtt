@@ -21,6 +21,7 @@ test('the patch adds the simple branches to the chunks of this three.js and leav
   assert.match(after.lights_physical_pars_fragment, /#ifdef SIMPLE_LIGHT[\s\S]*#define RE_Direct\s+RE_Direct_Simple[\s\S]*#endif/);
   assert.match(after.lights_physical_fragment, /#ifdef SIMPLE_LIGHT\nfloat geometryRoughness = 0\.0;\n#else\n[\s\S]*dFdx[\s\S]*#endif/);
   assert.match(after.lights_fragment_begin, /#if defined\( STANDARD \) && ! defined\( SIMPLE_LIGHT \)/);
+  assert.equal(after.lights_fragment_begin.split('if ( directLight.visible ) RE_Direct(').length, 2, 'a point light out of reach costs nothing, the sun is as it was');
   assert.match(after.normal_fragment_maps, /^#ifndef SIMPLE_LIGHT\n[\s\S]*USE_BUMPMAP[\s\S]*#endif\n$/);
   // without the define each chunk is three's own text once the preprocessor's lines are gone
   const strip = (s) => s.replace(/#ifdef SIMPLE_LIGHT[\s\S]*?#else\n/g, '').replace(/#ifndef SIMPLE_LIGHT\n/g, '');

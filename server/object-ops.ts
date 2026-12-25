@@ -582,8 +582,8 @@ function planHand(w: World, op: Extract<ObjectOp, { kind: 'give' | 'place' | 'th
       if (Math.abs(first.motion.to.p[1] - first.motion.from.p[1]) > LIMITS.throwRise) {
         return badInput('/op', 'range', `бросок не выше и не ниже ${LIMITS.throwRise} м от места броска`);
       }
-      const whom = op.to === undefined ? '' : ` к ${tokenName(w, op.to)}`;
-      const label = `бросок ${named(o)}${whom}: ${formatDistance(flightMetres(first.motion))}`;
+      const flown = formatDistance(flightMetres(first.motion));
+      const label = op.to === undefined ? `бросок ${named(o)}: ${flown}` : `бросок ${named(o)} к ${tokenName(w, op.to)}: ${flown}`;
       return journaled(label, (file) => {
         const r = throwTo(file, tokens, op.id, target, at, src, spec);
         return r === null || r === 'same' ? r : r.file;

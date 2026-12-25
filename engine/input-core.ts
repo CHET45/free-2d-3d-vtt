@@ -29,6 +29,8 @@ export interface Pointer {
   alt: boolean;
   shift: boolean;
   ctrl: boolean;
+  /** Shift or Alt of this sample is a button's (`Input.keep`), not a key's: an Alt nobody presses is no Alt+click. */
+  kept?: true;
   /** Milliseconds on a monotonic clock. */
   t: number;
 }
@@ -113,7 +115,17 @@ export interface Input {
    * (`Alt+Digit1`): only a binding that names it so gets it, and a mode never takes it for the plain key.
    */
   bindKey(code: string, fn: (k: KeyPress) => boolean | void, order?: number): () => void;
+  /**
+   * Shift or Alt held down by a button of the page, for a hand without a keyboard: every handler hears it with the
+   * pointer as if the key were down. The shortcuts do not: they are of the real key.
+   */
+  keep(key: KeptKey, on: boolean): void;
+  kept(key: KeptKey): boolean;
+  /** A button of the page stands for a key: whoever has the key answers. True when something used it. */
+  press(code: string): boolean;
 }
+
+export type KeptKey = 'shift' | 'alt';
 
 export interface FrameResult {
   /** A drag move was delivered: draw this frame. */
@@ -201,6 +213,9 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
   let hoverAt: Pointer | null = null;
   /** The answer to the last hover: the cursor keeps it until the mouse moves again. */
   let hover: Hover | null = null;
+  const kept: Record<KeptKey, boolean> = { shift: false, alt: false };
+  const dressed = (p: Pointer): Pointer =>
+    ((kept.shift && !p.shift) || (kept.alt && !p.alt) ? { ...p, shift: p.shift || kept.shift, alt: p.alt || kept.alt, kept: true } : p);
 
   const endDrag = (how: DragEnd, at?: Pointer): void => {
     const d = drag;
@@ -267,8 +282,23 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
 
   const click = (p: Pointer): void => {
     if (shortcuts.ask((fn) => fn(p))) return;
-    if (mode) mode.click?.(p);
-    else layers.ask((h) => h.click?.(p));
+    const q = dressed(p);
+    if (mode) mode.click?.(q);
+    else layers.ask((h) => h.click?.(q));
+  };
+
+  const key = (k: KeyPress): boolean => {
+    const used = (fn: (k: KeyPress) => boolean | void): boolean => fn(k) === true;
+    if (bindings.get(k.code)?.ask(used, OVER_MODE)) return true;
+    const m = mode;
+    if (m) {
+      if (m.key?.(k)) return true;
+      if (k.code === 'Escape' && mode === m) {
+        change(null, 'cancel');
+        return true;
+      }
+    }
+    return bindings.get(k.code)?.ask(used, -Infinity, OVER_MODE) ?? false;
   };
 
   return {
@@ -290,6 +320,9 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       if (!chain) bindings.set(code, (chain = createChain()));
       return chain.add(fn, order);
     },
+    keep: (which, on) => void (kept[which] = on),
+    kept: (which) => kept[which],
+    press: (code) => key({ code, key: code, shift: kept.shift, repeat: false }),
 
     down(p) {
       if (drag) {
@@ -311,7 +344,8 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       hoverAt = null;
       if (!alone && press) press.click = false;
       if (!alone || p.button !== 0) return 'pass';
-      const gesture = (mode ? mode.down?.(p) : layers.ask((h) => h.down?.(p))) ?? null;
+      const q = dressed(p);
+      const gesture = (mode ? mode.down?.(q) : layers.ask((h) => h.down?.(q))) ?? null;
       if (!gesture) {
         press = { id: p.id, x: p.x, y: p.y, t: p.t, click: true, last: p };
         return 'pass';
@@ -327,7 +361,7 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
         drag.last = p;
         if (!drag.moved && Math.hypot(p.x - drag.x, p.y - drag.y) < (drag.gesture.slack ?? tapPx(p))) return;
         drag.moved = true;
-        drag.pending = p;
+        drag.pending = dressed(p);
       } else if (press?.id === p.id && p.buttons !== 0) {
         press.last = p;
       } else if (p.buttons === 0) {
@@ -341,7 +375,7 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       if (d && p.id === d.id) {
         flush();
         // The move just delivered may have ended the drag itself, by starting a mode
-        if (drag === d) endDrag(d.moved ? 'drop' : 'tap', p);
+        if (drag === d) endDrag(d.moved ? 'drop' : 'tap', dressed(p));
         // A drag ended that way left its pointer on record as resting on the canvas, and here it lifts
         held.delete(p.id);
         return;
@@ -379,26 +413,14 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       press = null;
       endDrag('cancel');
     },
-    key(k) {
-      const used = (fn: (k: KeyPress) => boolean | void): boolean => fn(k) === true;
-      if (bindings.get(k.code)?.ask(used, OVER_MODE)) return true;
-      const m = mode;
-      if (m) {
-        if (m.key?.(k)) return true;
-        if (k.code === 'Escape' && mode === m) {
-          change(null, 'cancel');
-          return true;
-        }
-      }
-      return bindings.get(k.code)?.ask(used, -Infinity, OVER_MODE) ?? false;
-    },
+    key,
     frame() {
       const moved = flush();
       let seen: FrameResult['hover'] = null;
       const at = hoverAt;
       if (at) {
         hoverAt = null;
-        hover = (mode ? mode.hover?.(at) : layers.ask((h) => h.hover?.(at))) ?? null;
+        hover = (mode ? mode.hover?.(dressed(at)) : layers.ask((h) => h.hover?.(dressed(at)))) ?? null;
         seen = { x: at.x, y: at.y, hover };
       }
       const cursor = drag ? drag.gesture.cursor ?? 'grabbing' : hover?.cursor ?? (mode ? mode.cursor ?? 'crosshair' : 'grab');

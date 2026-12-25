@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrangement } from './encounter.ts';
+import { arrangement, kept } from './encounter.ts';
 import type { Encounter } from './encounter.ts';
 import type { Vec3 } from './model.ts';
 import { printEncounter } from './stable-json.ts';
@@ -15,6 +15,15 @@ test('offsets go from the figurine nearest to the middle, the order is kept', ()
   assert.deepEqual(at([7, 2, 7]), [[0, 0, 0]]);
   assert.deepEqual(at(), []);
   assert.deepEqual(at([0.1, 0, 0], [0.4, 0, 0]), [[0, 0, 0], [0.3, 0, 0]], 'no tails of floating point');
+});
+
+test('who is kept: no player’s character, no summoned one, one of a unique; a number is given anew, a word stays', () => {
+  const chars: Record<string, { name: string; unique: boolean; owner: string | null }> = {
+    wolf: { name: 'Волк', unique: false, owner: null }, chief: { name: 'Вожак 2', unique: true, owner: null }, hero: { name: 'Рин', unique: true, owner: 'Аня' },
+  };
+  const f = (char: string, x: number, label: string | null, more = {}) => ({ char, p: [x, 0, 0] as Vec3, ry: 0, label, ...more });
+  const list = kept([f('wolf', 4, 'Волк 10'), f('wolf', 2, 'Волк 2'), f('hero', 0, null), f('chief', 0, 'Вожак 2'), f('chief', 9, null), f('wolf', 6, 'Одноглазый'), f('wolf', 1, null, { summon: {} }), f('lost', 1, null)], (id) => chars[id]);
+  assert.deepEqual(list.map((x) => [x.figure.char, x.figure.label, x.from.p[0], x.figure.at[0]]), [['chief', 'Вожак 2', 0, -2], ['wolf', null, 2, 0], ['wolf', null, 4, 2], ['wolf', 'Одноглазый', 6, 4]]);
 });
 
 const FILE: Encounter = { id: 'ambush', name: 'Засада у моста', figures: [{ char: 'wolf', at: [0, 0, 0], ry: 0, label: null }, { char: 'chief', at: [1.5, 0, -3], ry: 1.571, label: 'Вожак' }] };

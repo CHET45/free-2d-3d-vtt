@@ -21,6 +21,11 @@
 
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
+import { addWords, t } from '../../shared/i18n.ts';
+import { EN_DIAG } from './lang/en.ts';
+
+// a piece of the bundle of its own, loaded when somebody opens the measurement (engine/app.ts), and its words with it
+addWords(EN_DIAG);
 
 const MANUAL_MS = 12_000;
 const IDLE_MS = 1_200;
@@ -54,7 +59,7 @@ function stats(values: readonly number[]): { n: number; mean: number; med: numbe
 const f1 = (v: number) => v.toFixed(1);
 const row = (label: string, values: readonly number[]): string => {
   const s = stats(values);
-  return s ? `${label}: ср ${f1(s.mean)} мед ${f1(s.med)} p95 ${f1(s.p95)} p99 ${f1(s.p99)} макс ${f1(s.max)}` : `${label}: нет данных`;
+  return s ? t`${label}: ср ${f1(s.mean)} мед ${f1(s.med)} p95 ${f1(s.p95)} p99 ${f1(s.p99)} макс ${f1(s.max)}` : t`${label}: нет данных`;
 };
 
 /** The lines of one phase; `period`: the display's refresh, ms. */
@@ -63,20 +68,20 @@ function phaseLines(p: Phase, period: number): string[] {
   const drawn = all.filter((s) => s.drawn);
   const dts = drawn.map((s) => s.dt);
   const st = stats(dts);
-  const out = [`[${p.name}] кадров ${all.length}, с отрисовкой ${drawn.length}, ${Math.round(p.to - p.from)} мс`];
-  if (p.hidden > 0) out.push(`  ВКЛАДКА БЫЛА СКРЫТА ${Math.round(p.hidden)} мс: замер недействителен`);
-  if (p.gaps.length) out.push(`  КАДРЫ ОСТАНАВЛИВАЛИСЬ: ${p.gaps.length} раз по секунде и дольше, всего ${Math.round(p.gaps.reduce((a, b) => a + b, 0))} мс`);
-  if (!all.length) out.push('  КАДРОВ НЕ БЫЛО: вкладка скрыта или свёрнута, или браузер остановил кадры; замер недействителен');
+  const out = [t`[${p.name}] кадров ${all.length}, с отрисовкой ${drawn.length}, ${Math.round(p.to - p.from)} мс`];
+  if (p.hidden > 0) out.push(t`  ВКЛАДКА БЫЛА СКРЫТА ${Math.round(p.hidden)} мс: замер недействителен`);
+  if (p.gaps.length) out.push(t`  КАДРЫ ОСТАНАВЛИВАЛИСЬ: ${p.gaps.length} раз по секунде и дольше, всего ${Math.round(p.gaps.reduce((a, b) => a + b, 0))} мс`);
+  if (!all.length) out.push(t('  КАДРОВ НЕ БЫЛО: вкладка скрыта или свёрнута, или браузер остановил кадры; замер недействителен'));
   if (!st) return out;
   const late = dts.filter((d) => d > period * 1.5).length;
   const veryLate = dts.filter((d) => d > period * 4).length;
-  out.push(`  ${row('кадр мс', dts)} | ≈${f1(1000 / st.mean)} к/с | дольше 1.5 обновл.: ${Math.round((100 * late) / dts.length)}% | дольше 4: ${veryLate}`);
-  out.push(`  ${row('скрипт мс', drawn.map((s) => s.js))}`);
-  out.push(`  ${row('render() мс', drawn.map((s) => s.render))} | ${row('камера мс', drawn.map((s) => s.cam))}`);
-  out.push(`  ${p.gpu.length ? row('GPU мс', p.gpu) : 'GPU мс: браузер не даёт'}`);
+  out.push(t`  ${row(t('кадр мс'), dts)} | ≈${f1(1000 / st.mean)} к/с | дольше 1.5 обновл.: ${Math.round((100 * late) / dts.length)}% | дольше 4: ${veryLate}`);
+  out.push(`  ${row(t('скрипт мс'), drawn.map((s) => s.js))}`);
+  out.push(`  ${row(t('render() мс'), drawn.map((s) => s.render))} | ${row(t('камера мс'), drawn.map((s) => s.cam))}`);
+  out.push(`  ${p.gpu.length ? row(t('GPU мс'), p.gpu) : t('GPU мс: браузер не даёт')}`);
   const calls = stats(drawn.map((s) => s.calls));
   const tris = stats(drawn.map((s) => s.tris));
-  if (calls && tris) out.push(`  вызовы мед ${calls.med} макс ${calls.max} | треугольники мед ${tris.med} макс ${tris.max}`);
+  if (calls && tris) out.push(t`  вызовы мед ${calls.med} макс ${calls.max} | треугольники мед ${tris.med} макс ${tris.max}`);
   return out;
 }
 
@@ -88,9 +93,9 @@ function deviceLines(ctx: AppContext): string[] {
   const gl = renderer.getContext();
   const out: string[] = [];
   const nav = navigator as Navigator & { deviceMemory?: number };
-  out.push(`время: ${new Date().toISOString()} | адрес: ${location.pathname}`);
-  out.push(`браузер: ${navigator.userAgent}`);
-  out.push(`ядер: ${navigator.hardwareConcurrency ?? '?'} | память: ${nav.deviceMemory ?? '?'} ГБ | экран: ${screen.width}×${screen.height} | окно: ${innerWidth}×${innerHeight} | dpr: ${devicePixelRatio}`);
+  out.push(t`время: ${new Date().toISOString()} | адрес: ${location.pathname}`);
+  out.push(t`браузер: ${navigator.userAgent}`);
+  out.push(t`ядер: ${navigator.hardwareConcurrency ?? '?'} | память: ${nav.deviceMemory ?? '?'} ГБ | экран: ${screen.width}×${screen.height} | окно: ${innerWidth}×${innerHeight} | dpr: ${devicePixelRatio}`);
   let gpu = '?';
   let vendor = '?';
   try {
@@ -100,26 +105,26 @@ function deviceLines(ctx: AppContext): string[] {
   } catch {
     // a browser that hides them
   }
-  out.push(`видеокарта: ${gpu}`);
-  out.push(`поставщик: ${vendor} | ${String(gl.getParameter(gl.VERSION))}`);
+  out.push(t`видеокарта: ${gpu}`);
+  out.push(t`поставщик: ${vendor} | ${String(gl.getParameter(gl.VERSION))}`);
   let caveat = '?';
   try {
     const probe = document.createElement('canvas');
     const got = probe.getContext('webgl2', { failIfMajorPerformanceCaveat: true }) ?? probe.getContext('webgl', { failIfMajorPerformanceCaveat: true });
-    caveat = got ? 'нет' : 'ДА';
+    caveat = got ? t('нет') : t('ДА');
     (got as WebGLRenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext();
   } catch {
     // unknown
   }
-  out.push(`программный рендер по имени: ${SOFTWARE.test(gpu) ? 'ДА' : 'нет'} | браузер предупреждает о медленной графике: ${caveat}`);
+  out.push(t`программный рендер по имени: ${SOFTWARE.test(gpu) ? t('ДА') : t('нет')} | браузер предупреждает о медленной графике: ${caveat}`);
   const attrs = gl.getContextAttributes();
   const canvas = renderer.domElement;
-  out.push(`канвас: ${canvas.width}×${canvas.height} (на экране ${canvas.clientWidth}×${canvas.clientHeight}) | pixelRatio ${renderer.getPixelRatio()} | сглаживание: ${attrs?.antialias ? `да, ${String(gl.getParameter(gl.SAMPLES))} выборок` : 'нет'} | powerPreference: ${attrs?.powerPreference ?? '?'}`);
+  out.push(t`канвас: ${canvas.width}×${canvas.height} (на экране ${canvas.clientWidth}×${canvas.clientHeight}) | pixelRatio ${renderer.getPixelRatio()} | сглаживание: ${attrs?.antialias ? t`да, ${String(gl.getParameter(gl.SAMPLES))} выборок` : t('нет')} | powerPreference: ${attrs?.powerPreference ?? '?'}`);
   const q = ctx.quality;
-  out.push(`настройки: ${JSON.stringify(q.info())} | в силе ${JSON.stringify(q.get())}`);
-  out.push(`выбор: ${JSON.stringify(q.chosen())} | снижено: ${JSON.stringify(q.lowered() ?? null)} | автоснижение: ${q.governor() ? 'вкл' : 'выкл'}`);
-  out.push(`устройство: ${JSON.stringify(ctx.device)} | вкладка: ${document.visibilityState}${document.hasFocus() ? ', в фокусе' : ', не в фокусе'}`);
-  out.push(`без видеокарты (ctx.device.software): ${ctx.device.software ? 'ДА' : 'нет'}`);
+  out.push(t`настройки: ${JSON.stringify(q.info())} | в силе ${JSON.stringify(q.get())}`);
+  out.push(t`выбор: ${JSON.stringify(q.chosen())} | снижено: ${JSON.stringify(q.lowered() ?? null)} | автоснижение: ${q.governor() ? t('вкл') : t('выкл')}`);
+  out.push(t`устройство: ${JSON.stringify(ctx.device)} | вкладка: ${document.visibilityState}${document.hasFocus() ? t(', в фокусе') : t(', не в фокусе')}`);
+  out.push(t`без видеокарты (ctx.device.software): ${ctx.device.software ? t('ДА') : t('нет')}`);
   let meshes = 0;
   let tris = 0;
   const materials = new Set<THREE.Material>();
@@ -133,7 +138,7 @@ function deviceLines(ctx: AppContext): string[] {
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (mat) materials.add(mat);
   });
   const mem = renderer.info.memory;
-  out.push(`сцена: «${ctx.def.title}» | мешей ${meshes} | треугольников ${tris} | материалов ${materials.size} | программ ${renderer.info.programs?.length ?? '?'} | текстур ${mem.textures} | геометрий ${mem.geometries}`);
+  out.push(t`сцена: «${ctx.def.title}» | мешей ${meshes} | треугольников ${tris} | материалов ${materials.size} | программ ${renderer.info.programs?.length ?? '?'} | текстур ${mem.textures} | геометрий ${mem.geometries}`);
   let nodes = 0;
   let glass = 0;
   for (const el of document.querySelectorAll('body *')) {
@@ -142,9 +147,9 @@ function deviceLines(ctx: AppContext): string[] {
     const bf = cs.backdropFilter;
     if (bf && bf !== 'none' && cs.display !== 'none') glass++;
   }
-  out.push(`страница: узлов ${nodes} | с размытием фона ${glass} | канвасов ${document.querySelectorAll('canvas').length}`);
+  out.push(t`страница: узлов ${nodes} | с размытием фона ${glass} | канвасов ${document.querySelectorAll('canvas').length}`);
   const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
-  if (heap) out.push(`куча JS: ${Math.round(heap.usedJSHeapSize / 1048576)} МБ`);
+  if (heap) out.push(t`куча JS: ${Math.round(heap.usedJSHeapSize / 1048576)} МБ`);
   return out;
 }
 
@@ -283,7 +288,7 @@ export function openDiag(ctx: AppContext): void {
       at: e.startTime, ms: e.duration, block: e.blockingDuration ?? 0,
       script: scripts.reduce((a, s) => a + s.duration, 0),
       layout: e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0,
-      top: top ? `${top.invoker ?? '?'} ${top.sourceFunctionName ?? ''} ${(top.sourceURL ?? '').split('/').pop() ?? ''} ${Math.round(top.duration)}мс (принуд. раскладка ${Math.round(top.forcedStyleAndLayoutDuration ?? 0)})` : '-',
+      top: top ? t`${top.invoker ?? '?'} ${top.sourceFunctionName ?? ''} ${(top.sourceURL ?? '').split('/').pop() ?? ''} ${Math.round(top.duration)}мс (принуд. раскладка ${Math.round(top.forcedStyleAndLayoutDuration ?? 0)})` : '-',
     });
   });
   observe('event', { durationThreshold: 32 }, (entry) => {
@@ -294,19 +299,19 @@ export function openDiag(ctx: AppContext): void {
 
   const notes: string[] = [];
   const t00 = now();
-  const offChange = ctx.quality.onChange((s) => notes.push(`+${Math.round(now() - t00)} мс настройки в силе: ${JSON.stringify(s)}`));
+  const offChange = ctx.quality.onChange((s) => notes.push(t`+${Math.round(now() - t00)} мс настройки в силе: ${JSON.stringify(s)}`));
 
   // the tab hidden: the time is charged to the phase it fell in, and noted
   let hiddenAt: number | null = document.visibilityState === 'hidden' ? now() : null;
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') {
       hiddenAt ??= now();
-      notes.push(`+${Math.round(now() - t00)} мс вкладка скрыта`);
+      notes.push(t`+${Math.round(now() - t00)} мс вкладка скрыта`);
       return;
     }
     if (hiddenAt !== null && phase) phase.hidden += now() - Math.max(hiddenAt, phase.from);
     hiddenAt = null;
-    notes.push(`+${Math.round(now() - t00)} мс вкладка снова видна`);
+    notes.push(t`+${Math.round(now() - t00)} мс вкладка снова видна`);
   };
   document.addEventListener('visibilitychange', onVisibility);
 
@@ -315,13 +320,13 @@ export function openDiag(ctx: AppContext): void {
   style.textContent = CSS;
   const panel = document.createElement('div');
   panel.className = 'dg';
-  panel.innerHTML = `<h3>Диагностика графики</h3>
-<p>1. Нажмите «Начать» и 12 секунд делайте то, что тормозит: крутите камеру, двигайте фигурку.<br>
-2. Потом страница сама покрутит камеру около 25 секунд: не трогайте мышь и не уходите с вкладки.<br>
-3. Нажмите «Скопировать» и пришлите текст.</p>
+  panel.innerHTML = `<h3>${t('Диагностика графики')}</h3>
+<p>${t('1. Нажмите «Начать» и 12 секунд делайте то, что тормозит: крутите камеру, двигайте фигурку.')}<br>
+${t('2. Потом страница сама покрутит камеру около 25 секунд: не трогайте мышь и не уходите с вкладки.')}<br>
+${t('3. Нажмите «Скопировать» и пришлите текст.')}</p>
 <div class="dg-status" role="status"></div>
 <textarea readonly hidden></textarea>
-<div class="dg-row"><button type="button" class="dg-go">Начать</button><button type="button" class="dg-copy" hidden>Скопировать</button><button type="button" class="dg-close">Закрыть</button></div>`;
+<div class="dg-row"><button type="button" class="dg-go">${t('Начать')}</button><button type="button" class="dg-copy" hidden>${t('Скопировать')}</button><button type="button" class="dg-close">${t('Закрыть')}</button></div>`;
   document.head.appendChild(style);
   document.body.appendChild(panel);
   const status = panel.querySelector('.dg-status') as HTMLElement;
@@ -360,7 +365,7 @@ export function openDiag(ctx: AppContext): void {
   open = close;
   closeBtn.addEventListener('click', close);
   copy.addEventListener('click', () => {
-    const done = () => (status.textContent = 'Скопировано. Пришлите этот текст.');
+    const done = () => (status.textContent = t('Скопировано. Пришлите этот текст.'));
     const byHand = () => {
       text.select();
       document.execCommand('copy');
@@ -406,20 +411,20 @@ export function openDiag(ctx: AppContext): void {
   };
   const isLight = (o: THREE.Object3D) => (o as THREE.Light).isLight === true;
   const variants: Array<{ name: string; apply(): void }> = [
-    { name: 'как есть', apply() {} },
-    { name: 'без интерфейса', apply: hideInterface },
+    { name: t('как есть'), apply() {} },
+    { name: t('без интерфейса'), apply: hideInterface },
     {
-      name: 'разрешение ÷2',
+      name: t('разрешение ÷2'),
       apply() {
         const pr = renderer.getPixelRatio();
         renderer.setPixelRatio(pr * 0.5);
         undo.push(() => renderer.setPixelRatio(pr));
       },
     },
-    { name: 'без окружения (scenery)', apply: () => hideObjects((o) => o === ctx.built.scenery) },
-    { name: 'без фигурок и предметов', apply: () => hideObjects((o) => o.name === 'tokens' || o.name === 'objects') },
+    { name: t('без окружения (scenery)'), apply: () => hideObjects((o) => o === ctx.built.scenery) },
+    { name: t('без фигурок и предметов'), apply: () => hideObjects((o) => o.name === 'tokens' || o.name === 'objects') },
     {
-      name: 'плоские материалы',
+      name: t('плоские материалы'),
       apply() {
         const flat = new THREE.MeshBasicMaterial({ color: 0x8a8f96 });
         scene.overrideMaterial = flat;
@@ -429,9 +434,9 @@ export function openDiag(ctx: AppContext): void {
         });
       },
     },
-    { name: 'пустая сцена', apply: () => hideObjects((o) => !isLight(o)) },
+    { name: t('пустая сцена'), apply: () => hideObjects((o) => !isLight(o)) },
     {
-      name: 'без 3D-отрисовки',
+      name: t('без 3D-отрисовки'),
       apply() {
         skipRender = true;
         undo.push(() => (skipRender = false));
@@ -449,17 +454,17 @@ export function openDiag(ctx: AppContext): void {
     // the start probe changes no preset under the measurement (it starts again after it, where it was running)
     const probing = ctx.probing();
     const resumeProbe = ctx.pauseProbe();
-    lines.push(`проба качества при старте: ${probing ? 'шла, остановлена на время замера' : 'не шла'}`);
+    lines.push(t`проба качества при старте: ${probing ? t('шла, остановлена на время замера') : t('не шла')}`);
     try {
       // 1: the player's own actions
       const until = now() + MANUAL_MS;
-      const count = window.setInterval(() => (status.textContent = `Запись: делайте то, что тормозит… ${Math.max(0, Math.ceil((until - now()) / 1000))} с`), 250);
-      const manual = await record('вручную', MANUAL_MS);
+      const count = window.setInterval(() => (status.textContent = t`Запись: делайте то, что тормозит… ${Math.max(0, Math.ceil((until - now()) / 1000))} с`), 250);
+      const manual = await record(t('вручную'), MANUAL_MS);
       window.clearInterval(count);
       phases.push(manual);
 
       // 2: the page's own turn of the camera, once per variant
-      status.textContent = 'Теперь страница крутит камеру сама: не трогайте мышь…';
+      status.textContent = t('Теперь страница крутит камеру сама: не трогайте мышь…');
       const governed = ctx.quality.governor();
       if (governed) ctx.quality.setGovernor(false);
       const home = { position: rig.camera.position.clone(), target: rig.controls.target.clone() };
@@ -470,13 +475,13 @@ export function openDiag(ctx: AppContext): void {
         rig.flyTo({ position: target.clone().add(offset), target: target.clone() }, true, true);
         ctx.redraw();
         await sleep(300);
-        auto = `авто-замеры при настройках: ${JSON.stringify(ctx.quality.get())} | pixelRatio ${renderer.getPixelRatio()} | канвас ${canvas.width}×${canvas.height}`;
+        auto = t`авто-замеры при настройках: ${JSON.stringify(ctx.quality.get())} | pixelRatio ${renderer.getPixelRatio()} | канвас ${canvas.width}×${canvas.height}`;
         idle.length = 0;
-        phases.push(await record('покой', IDLE_MS));
+        phases.push(await record(t('покой'), IDLE_MS));
         // the display's refresh where the page draws every frame: animation frames with the 3D drawing held back
         skipRender = true;
         try {
-          refresh = await record('обновление экрана', REFRESH_MS);
+          refresh = await record(t('обновление экрана'), REFRESH_MS);
         } finally {
           skipRender = false;
         }
@@ -489,11 +494,11 @@ export function openDiag(ctx: AppContext): void {
         };
         for (let i = 0; i < variants.length; i++) {
           const v = variants[i];
-          status.textContent = `Замер ${i + 1} из ${variants.length}: ${v.name}…`;
+          status.textContent = t`Замер ${i + 1} из ${variants.length}: ${v.name}…`;
           v.apply();
           ctx.markDirty();
           await sleep(SETTLE_MS);
-          phases.push(await record(`авто: ${v.name}`, VARIANT_MS));
+          phases.push(await record(t`авто: ${v.name}`, VARIANT_MS));
           restore();
           ctx.markDirty();
         }
@@ -505,46 +510,46 @@ export function openDiag(ctx: AppContext): void {
         ctx.markDirty();
       }
     } catch (err) {
-      lines.push(`ОШИБКА: ${err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err)}`);
+      lines.push(t`ОШИБКА: ${err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err)}`);
     } finally {
       resumeProbe();
     }
     const idleStats = idle.length >= MIN_IDLE ? stats(idle) : null;
     const held = refresh && !refresh.hidden ? stats(refresh.samples.slice(SKIP).map((x) => x.dt)) : null;
     const period = idleStats?.med ?? held?.med ?? 1000 / 60;
-    lines.push(`обновление экрана: ${idleStats
-      ? `${f1(period)} мс (≈${Math.round(1000 / period)} Гц), по ${idleStats.n} кадрам без отрисовки`
+    lines.push(t`обновление экрана: ${idleStats
+      ? t`${f1(period)} мс (≈${Math.round(1000 / period)} Гц), по ${idleStats.n} кадрам без отрисовки`
       : held
-        ? `${f1(period)} мс (≈${Math.round(1000 / period)} Гц), по ${held.n} кадрам с остановленной 3D-отрисовкой (страница рисовала каждый кадр)`
-        : 'не измерено, принято 60 Гц'}`);
+        ? t`${f1(period)} мс (≈${Math.round(1000 / period)} Гц), по ${held.n} кадрам с остановленной 3D-отрисовкой (страница рисовала каждый кадр)`
+        : t('не измерено, принято 60 Гц')}`);
     if (auto) lines.push(auto);
     lines.push('');
     for (const p of phases) lines.push(...phaseLines(p, period));
     lines.push('');
     const manual = phases[0];
     const inManual = (at: number) => manual !== undefined && at >= manual.from && at <= manual.to;
-    const when = (at: number) => (manual === undefined || at < manual.from ? 'до записи' : inManual(at) ? 'вручную' : 'авто');
-    lines.push(`долгие кадры (браузер, >50 мс): всего ${loafs.length}, вручную ${loafs.filter((l) => inManual(l.at)).length}`);
+    const when = (at: number) => (manual === undefined || at < manual.from ? t('до записи') : inManual(at) ? t('вручную') : t('авто'));
+    lines.push(t`долгие кадры (браузер, >50 мс): всего ${loafs.length}, вручную ${loafs.filter((l) => inManual(l.at)).length}`);
     for (const l of [...loafs].sort((a, b) => b.ms - a.ms).slice(0, 8)) {
-      lines.push(`  ${when(l.at)} ${Math.round(l.ms)} мс: блок ${Math.round(l.block)}, скрипт ${Math.round(l.script)}, стиль+раскладка ${Math.round(l.layout)} | ${l.top}`);
+      lines.push(t`  ${when(l.at)} ${Math.round(l.ms)} мс: блок ${Math.round(l.block)}, скрипт ${Math.round(l.script)}, стиль+раскладка ${Math.round(l.layout)} | ${l.top}`);
     }
-    lines.push(`медленные события ввода (>32 мс): ${events.length}`);
+    lines.push(t`медленные события ввода (>32 мс): ${events.length}`);
     for (const e of [...events].sort((a, b) => b.ms - a.ms).slice(0, 6)) {
-      lines.push(`  ${when(e.at)} ${e.name} ${Math.round(e.ms)} мс: ожидание ${Math.round(e.delay)}, обработчик ${Math.round(e.work)}`);
+      lines.push(t`  ${when(e.at)} ${e.name} ${Math.round(e.ms)} мс: ожидание ${Math.round(e.delay)}, обработчик ${Math.round(e.work)}`);
     }
-    if (notes.length) lines.push('смены настроек:', ...notes.map((n) => `  ${n}`));
+    if (notes.length) lines.push(t('смены настроек:'), ...notes.map((n) => `  ${n}`));
     const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
-    if (heap) lines.push(`куча JS в конце: ${Math.round(heap.usedJSHeapSize / 1048576)} МБ`);
-    lines.push('=== конец ===');
+    if (heap) lines.push(t`куча JS в конце: ${Math.round(heap.usedJSHeapSize / 1048576)} МБ`);
+    lines.push(t('=== конец ==='));
     const report = lines.join('\n');
     console.log(report);
     text.value = report;
     text.hidden = false;
     copy.hidden = false;
-    go.textContent = 'Ещё раз';
+    go.textContent = t('Ещё раз');
     go.disabled = false;
     closeBtn.disabled = false;
-    status.textContent = 'Готово. Нажмите «Скопировать» и пришлите текст.';
+    status.textContent = t('Готово. Нажмите «Скопировать» и пришлите текст.');
   };
   go.addEventListener('click', () => void run());
 }

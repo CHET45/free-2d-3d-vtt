@@ -1,7 +1,7 @@
 // Rig figurines in the data: the grammar of the ids of rigs, acts and states, and how a token's lasting states and
 // current act are read and compared. Pure: no three, no DOM, no Node.
 
-import type { ActTarget, TokenAct, TokenState } from './model.ts';
+import type { ActTarget, TokenAct, TokenAura, TokenState } from './model.ts';
 
 /** The id of a rig, an act or a state: lower-case Latin letters, digits, '-' and '_', a letter first, at most 32. */
 export const RIG_ID = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -39,6 +39,8 @@ export function copyTarget(t: ActTarget): ActTarget {
   if ('p' in t) return { p: [t.p[0], t.p[1], t.p[2]] };
   return 'token' in t ? { token: t.token } : { object: t.object };
 }
+
+export const copyAura = (a: TokenAura): TokenAura => ({ r: a.r, color: a.color, ...(a.gm ? { gm: true } : {}) });
 
 export const copyStates = (states: readonly TokenState[]): TokenState[] => states.map((s) => {
   const out: TokenState = s.n === undefined ? { id: s.id } : { id: s.id, n: s.n };

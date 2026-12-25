@@ -47,8 +47,7 @@ const PATHS: Record<string, string> = {
 };
 const COLLIDE_PATH = '/body/shape/collide';
 /** The words for an archive of the time when a thing could be a figure of simple parts. */
-export const FIGURE_REFUSED = 'вещь из простых фигур больше не принимается: вещи Созидания теперь только модели GLB. '
-  + 'Возьмите у ведущего свежий файл персонажа';
+export const FIGURE_REFUSED = 'вещь из простых фигур больше не принимается: вещи Созидания теперь только модели GLB. Возьмите у ведущего свежий файл персонажа';
 
 /**
  * The collision box of a model as the table shows it (engine/table/figure/model.ts): the model's box centred on the
@@ -129,7 +128,7 @@ function readThing(raw: unknown, path: string, out: Issue[]): PortableThing | nu
     else if (!KEYS.includes(key)) out.push({ path: path + '/' + key, code: 'unknown-key', msg: 'неизвестное поле пропущено', level: 'warn' });
   }
   if (!isId(raw.id)) fail('/id', 'format', 'недопустимый id: латинские строчные буквы, цифры и дефис');
-  if (typeof raw.kind !== 'string' || !KINDS.includes(raw.kind)) fail('/kind', 'enum', 'вид вещи — одно из: ' + KINDS.join(', '));
+  if (typeof raw.kind !== 'string' || !KINDS.includes(raw.kind)) fail('/kind', 'enum', `вид вещи — одно из: ${KINDS.join(', ')}`);
   const tier = raw.tier;
   if (typeof tier !== 'number' || !Number.isInteger(tier) || tier < THING_TIERS[0] || tier > THING_TIERS[1]) {
     fail('/tier', 'range', 'ступень сложности — целое число от 1 (I) до 5 (V)');
@@ -162,15 +161,14 @@ export function readPortableThings(raw: unknown, out: Issue[]): PortableThing[] 
     return [];
   }
   if (raw.length > THINGS_MAX) {
-    out.push({ path: '/things', code: 'count', level: 'error', msg: 'вещей для Созидания в одном файле не больше ' + THINGS_MAX });
+    out.push({ path: '/things', code: 'count', level: 'error', msg: `вещей для Созидания в одном файле не больше ${THINGS_MAX}` });
     return [];
   }
   // an archive of the time of figures has them by the dozen: one refusal for all of them
   const figures = raw.flatMap((entry, i) => (isPlainObject(entry) && entry.shape !== undefined ? [i] : []));
   if (figures.length > 1) {
     out.push({ path: '/things/' + figures[0] + '/shape', code: 'format', level: 'error',
-      msg: `вещей из простых фигур в файле: ${figures.length}. Такие вещи больше не принимаются: вещи Созидания теперь только модели GLB. `
-        + 'Возьмите у ведущего свежий файл персонажа' });
+      msg: `вещей из простых фигур в файле: ${figures.length}. Такие вещи больше не принимаются: вещи Созидания теперь только модели GLB. Возьмите у ведущего свежий файл персонажа` });
     return [];
   }
   const things: PortableThing[] = [];

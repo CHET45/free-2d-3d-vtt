@@ -5,4 +5,18 @@
   <meta name="theme-color" content="#201e25">
   <link rel="icon" href="data:,">
   <title>Мастерская персонажа</title>
+  <!-- no server says the language here: the choice kept in this browser, else the first of the browser's languages the
+       page speaks (the countries of Russian as in tools/first-language.mjs), before the first paint -->
+  <script>
+    (function () {
+      var had = null;
+      try { had = localStorage.getItem('dnd3d:lang'); } catch (e) { /* private mode */ }
+      var all = [new URLSearchParams(location.search).get('lang'), had].concat(navigator.languages || [navigator.language]);
+      for (var i = 0; i < all.length; i++) {
+        var one = String(all[i] || '').split('-')[0].toLowerCase();
+        if (one === 'en' || /^(ru|be|kk|ky|tg|uk|uz)$/.test(one)) { document.documentElement.lang = one === 'en' ? 'en' : 'ru'; return; }
+      }
+      document.documentElement.lang = 'en';
+    })();
+  </script>
 </head><body class="workshop-page"><div id="app"></div><script type="module" src="./main.ts"></script></body></html>

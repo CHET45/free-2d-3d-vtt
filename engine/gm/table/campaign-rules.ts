@@ -2,6 +2,7 @@
 // would otherwise change by hand in the file. The server broadcasts the result to every screen, this one included.
 
 import { html } from 'lit-html';
+import type { Diagonal } from '../../../shared/diagonal.ts';
 import { keepLang, type Lang, LANGS, t } from '../../../shared/i18n.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Policy } from '../../../shared/model.ts';
@@ -22,7 +23,7 @@ const RIGHTS: ReadonlyArray<[keyof Omit<Policy, 'maxOwned'>, string, string]> = 
 
 const [LO, HI] = LIMITS.maxOwned;
 
-async function patch(table: Table, req: { policy: Partial<Policy> } | { statLabels: string[] } | { wealth: string[] } | { title: string } | { energy: boolean } | { lang: Lang }): Promise<void> {
+async function patch(table: Table, req: { policy: Partial<Policy> } | { statLabels: string[] } | { wealth: string[] } | { title: string } | { energy: boolean } | { diagonal: Diagonal } | { lang: Lang }): Promise<void> {
   const r = await table.store.wire.request('campaign:patch', req);
   if (!r.ok) table.toast(t`Не сохранено: ${errorText(r)}`);
 }
@@ -98,6 +99,20 @@ export function mountEnergySwitch(host: HTMLElement, table: Table): View {
     <input type="checkbox" name="energy" .checked=${energyOn(store)} ?disabled=${store.phase() !== 'ready'}
       @change=${(e: Event) => void patch(table, { energy: (e.target as HTMLInputElement).checked })}>${t('Дополнение «Проклятая энергия»')}</label>
     <p class="gm-note">${t('Правила по «Магической битве»: в листах «Сл техник» и «Атака ПЭ», в «Партии» запас ПЭ, у предметов отметка «Заряжен». Без него в листах «Сл заклинаний» и «Атака заклинанием». Числа одни и те же, данные листов не меняются.')}</p></div>`);
+}
+
+const DIAGONALS: ReadonlyArray<[Diagonal, string]> = [
+  ['straight', t('По прямой')], ['one', t('Как одна клетка')], ['alternate', t('Через раз: 5, 10, 5')],
+];
+
+/** «Диагональ по клеткам» of the section «Настройки»: one rule for the ruler, the read-out of a drag and the ring of speed. */
+export function mountDiagonal(host: HTMLElement, table: Table): View {
+  const { store } = table;
+  return mountView(host, store, ['campaign', 'phase'], () => html`<div class="gm-item"><label class="gm-field"><span>${t('Диагональ по клеткам')}</span>
+    <select class="inp" name="diagonal" ?disabled=${store.phase() !== 'ready'}
+      @change=${(e: Event) => void patch(table, { diagonal: (e.target as HTMLSelectElement).value as Diagonal })}>
+      ${DIAGONALS.map(([id, name]) => html`<option value=${id} ?selected=${id === (store.campaign().diagonal ?? 'straight')}>${name}</option>`)}</select></label>
+    <p class="gm-note">${t('Так на плоской карте считают линейка, подпись хода и круг скорости. Шесть клеток по 5 футов наискось: по прямой 42 фута, как одна клетка — 30, через раз — 45. Дальность способностей и их области всегда меряются по прямой.')}</p></div>`);
 }
 
 /** «Язык стола»: what the page of a player is in until his browser chooses another («⋯» at the bottom panel). */

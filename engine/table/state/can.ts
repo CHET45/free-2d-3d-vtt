@@ -11,6 +11,11 @@ export function isMine(me: Me, c: CharView): boolean {
   return me.role === 'player' && c.view === 'sheet';
 }
 
+/** This screen looks through the character: a player's through his own, a television through those of all the players. */
+export function looksThrough(me: Me, c: CharView | undefined): boolean {
+  return c !== undefined && (c.view === 'sheet' || (me.tv === true && (c.owner ?? '') !== ''));
+}
+
 /** 'vitals': only what a sheet lock leaves open (current HP, temporary HP, counter values, notes). */
 export function access(me: Me, c: CharView, s: Settings): 'full' | 'vitals' | 'none' {
   if (me.role === 'gm') return 'full';
