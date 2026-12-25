@@ -94,7 +94,9 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
         ? Object.fromEntries(Object.entries(raw).filter(([key]) => !ENVELOPE.includes(key))) : raw;
       const read = readers[event](payload);
       if (!read.ok) return reply(badInput(read.issues));
-      if (w.settings.paused === true && socket.data.actor.role === 'player' && HELD_BY_PAUSE.has(event)) {
+      // how high a figurine stands is a part of where it stands: held as a move is
+      const held = HELD_BY_PAUSE.has(event) || (event === 'token:patch' && (read.value as { height?: number }).height !== undefined);
+      if (w.settings.paused === true && socket.data.actor.role === 'player' && held) {
         // a figurine put down as the pause came: the page that did it shows again where it really is
         if (event === 'token:move' && ack) sendPlace(socket, raw);
         return reply({ ok: false, code: 'paused', msg: PAUSED });

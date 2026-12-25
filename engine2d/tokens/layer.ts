@@ -1,7 +1,7 @@
 // The figurines of a 2D map: a disc with the portrait and a rim in the figurine's colour, its plate (name and hit
 // points, the common plates of engine/table/tokens/plates.ts), selection, a drag that lands in the middle of a cell
 // (Alt: anywhere), Q and E to turn, the right click's menu, the glide of a move and the way of a path on the server's
-// clock. The table and its store are the common client's; this file only draws and takes the pointer.
+// clock, the mark «↑30» of one that stands high (Token.height, set by «Высота…» of the menu, ./height.ts). The table and its store are the common client's; this file only draws and takes the pointer.
 
 import '../../engine/table/tokens/tokens.css';
 import type { Gesture, KeyPress, Pointer } from '../../engine/input-core.ts';
@@ -14,6 +14,7 @@ import { PAUSED } from '../../engine/table/ui/errors.ts';
 import { assetUrl } from '../../shared/ids.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import { pathRuns, placeOnPath } from '../../shared/path.ts';
+import { FT } from '../../shared/units.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { createDiscs } from './discs.ts';
 import { cellsOf, clamp, discRadius, facingOf, moveLabel, pickAt, snapPoint } from './geom.ts';
@@ -31,6 +32,8 @@ export interface TokenLayer2d {
   rest(id: Id): [number, number] | null;
   /** The disc's radius, metres. */
   radius(id: Id): number;
+  /** How high it stands over its floor, metres (Token.height); 0 on the floor or not on this page. */
+  lift(id: Id): number;
   /** Where a figurine looks now, radians (0: down the picture). */
   facing(id: Id): number;
   /** Every figurine drawn on this page now. */
@@ -100,6 +103,8 @@ interface Entry {
   r: number;
   plate: PlateData | null;
   picture: string | null;
+  /** Feet over its floor (Token.height); 0: on it. */
+  height: number;
 }
 
 interface Drag {
@@ -209,6 +214,23 @@ function paintRing(g: CanvasRenderingContext2D, x: number, y: number, r: number,
   g.stroke();
 }
 
+/** The mark of a figurine that stands high, «↑30» (feet), a small plate centred on (x, y) at the rim of its disc. */
+function paintHeight(g: CanvasRenderingContext2D, x: number, y: number, text: string, color: string): void {
+  g.font = '700 11px system-ui, sans-serif';
+  const w = g.measureText(text).width + 8;
+  g.fillStyle = 'rgba(14,16,17,0.88)';
+  g.beginPath();
+  g.roundRect(x - w / 2, y - 8, w, 16, 8);
+  g.fill();
+  g.strokeStyle = color;
+  g.lineWidth = 1.5;
+  g.stroke();
+  g.fillStyle = '#f2eee6';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, x, y + 0.5);
+}
+
 export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   const { ctx, store } = table;
   const url = (id: string) => (table.assetUrl ?? assetUrl)(id);
@@ -290,10 +312,14 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     const pic = d.portrait !== null ? url(d.portrait) : d.look?.image ? url(d.look.image) : null;
     let e = entries.get(d.id);
     if (!e) {
-      e = { d, x: d.p[0], z: d.p[2], ox: 0, oz: 0, ry: d.ry, cells, r: 0, plate: null, picture: pic };
+      e = { d, x: d.p[0], z: d.p[2], ox: 0, oz: 0, ry: d.ry, cells, r: 0, plate: null, picture: pic, height: 0 };
       entries.set(d.id, e);
     }
     e.d = d;
+    const height = store.token(d.id)?.height ?? 0;
+    // the ruler's read-out counts it (setFigureAt below)
+    if (height !== e.height) ctx.markDirty('tools');
+    e.height = height;
     e.cells = cells;
     e.r = discRadius(cells, ctx.map.grid.step);
     e.picture = pic;
@@ -461,6 +487,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       g.closePath();
       g.fill();
     }
+    if (e.height > 0 && rp >= 8) paintHeight(g, sx + rp * 0.7, sy + rp * 0.7, `↑${e.height}`, color);
     for (const m of marks.values()) {
       if (!m.ids.has(e.d.id)) continue;
       paintRing(g, sx, sy, rp + rim + 4, 3, m.color);
@@ -753,7 +780,14 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     return true;
   };
 
+  // the ruler ends on a figurine and counts its height
+  ctx.setFigureAt((x, z) => {
+    const on = pickAt(order().map((e) => ({ id: e.d.id, x: e.x, z: e.z, r: e.r, height: e.height })), x, z);
+    return on && { id: on.id, p: [on.x, on.z], lift: on.height * FT };
+  });
+
   const offs: Array<() => void> = [
+    () => ctx.setFigureAt(null),
     offDraw,
     offHeld,
     offDragLine,
@@ -818,6 +852,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       return e ? [e.x, e.z] : null;
     },
     radius: (id) => entries.get(id)?.r ?? discRadius(1, ctx.map.grid.step),
+    lift: (id) => (entries.get(id)?.height ?? 0) * FT,
     facing: (id) => (drag?.moved && drag.id === id ? drag.ry : entries.get(id)?.ry ?? 0),
     ids: () => [...entries.keys()],
     visual(id, except) {

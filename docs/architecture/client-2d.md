@@ -119,6 +119,10 @@ The box of the labels has a layer of its own (`will-change`) while it is shifted
 
 The game master's zoom differs from run to run by more than its two numbers do: played by turns in one go it is 1.53 → 1.56 for the thread of the page.
 
+## The height of a figurine
+
+`Token.height`: whole feet over its floor (`LIMITS.heightFeet`), absent on it; public in the view, set by `token:patch {height}` (0 takes it off) under the rule of a move (`mayPatchToken`), one step of the GM's Ctrl+Z. «Высота…» of the figurine's menu (`tokens/height.ts`, chained into `table.slots.figurineRows` on both pages) asks for it; `tokens/layer.ts` draws «↑30» at the rim of the disc and gives `lift(id)` in metres, which the aim puts into `AimFigure.lift`, and the ruler's ends through `App2d.setFigureAt` (a pointer on a figurine that stands off the cells measures to the figurine, not to the cell beside it). Both count it with `withRise` of `shared/diagonal.ts` (the ruler by the campaign's rule of diagonals, the range straight, as the server's `prepareCast` does with `CastToken.lift`). Areas and walls do not count it; the raised map (`engine/map3d/`) shows the figurine on its floor.
+
 ## A figurine in hand
 
 The disc goes under the hand (`tokens.at`) on the layer `over`, below what it carries: with every move of the hand that layer and `tools` are drawn, the other figurines only when it comes over another cell. Its plate is hidden until it is let go, for a node of the page moved at every picture costs more than the whole drawing. A ring shows the cell it would land on (`tokens.landing`): that alone is told to the server, once for each cell, and what counts the way asks it. `tokens.rest` stays where the figurine was taken: the light of a player's own figurine must not look under the fog. Let go, the figurine stands on its cell at once and only its disc glides there, or back.

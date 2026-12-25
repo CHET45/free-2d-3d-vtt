@@ -40,9 +40,11 @@ function page(o = {}) {
       mode: () => mode?.id ?? null,
     },
   };
+  const lifts = o.lifts ?? {};
   const tokens = {
     at: (id) => figures[id] ?? null,
     radius: () => 0.5,
+    lift: (id) => lifts[id] ?? 0,
     facing: () => 0,
     ids: () => Object.keys(figures),
     pick(px, py) {
@@ -90,6 +92,25 @@ test('past the range the aim turns amber and waits for the caster to come closer
   assert.equal(p.marks.get('aim').color, '#ffb84d');
   assert.match(p.labelLayer.textContent, /вне дальности на/);
   assert.deepEqual(p.hints, ['Вне дальности — подойдите ближе']);
+});
+
+test('a figurine standing high is that much farther: in range on the map, out of it in the air', () => {
+  // the foe is 4 m away on the map; 3 m up it is 5 m away, past a range of 15 feet (4,6 m)
+  const range = 15;
+  const low = page();
+  low.aiming.begin(card({ kind: 'token' }, range), 'me', () => {});
+  low.mode().hover(low.ptr('foe'));
+  assert.equal(low.aiming.active()?.ready, true);
+  const high = page({ lifts: { foe: 3 } });
+  high.aiming.begin(card({ kind: 'token' }, range), 'me', () => {});
+  high.mode().hover(high.ptr('foe'));
+  assert.equal(high.aiming.active()?.ready, false);
+  assert.match(high.labelLayer.textContent, /^5,0 м \(16,4 фт\)/);
+  assert.match(high.labelLayer.textContent, /вне дальности на/);
+  const both = page({ lifts: { foe: 3, me: 3 } });
+  both.aiming.begin(card({ kind: 'token' }, range), 'me', () => {});
+  both.mode().hover(both.ptr('foe'));
+  assert.equal(both.aiming.active()?.ready, true, 'both as high: the map alone');
 });
 
 test('an area on a point reaches the figurines inside it, the caster aside', () => {

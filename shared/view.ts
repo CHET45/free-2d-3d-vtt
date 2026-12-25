@@ -59,7 +59,7 @@ export type TokenLevel = 'public' | 'owner' | 'gm';
  */
 export const TOKEN_FIELDS: Record<Exclude<keyof Token, 'up' | 'path' | 'carrier' | 'states' | 'act' | 'effects' | 'aura'>, TokenLevel> = {
   id: 'public', char: 'public', p: 'public', ry: 'public', label: 'public', vitals: 'owner', hidden: 'gm',
-  conditions: 'owner', deathSaves: 'owner', summon: 'public', encounter: 'gm',
+  conditions: 'owner', deathSaves: 'owner', summon: 'public', encounter: 'gm', height: 'public',
 };
 export type AbilityLevel = 'public' | 'gm';
 export const ABILITY_FIELDS: Record<keyof Ability, AbilityLevel> = {
@@ -135,6 +135,8 @@ export interface TokenView {
   summon?: TokenSummon;
   /** The prepared encounter it belongs to, for the GM alone. */
   encounter?: Id;
+  /** Feet over its floor on a flat map (Token.height); absent: on the floor. Public: whoever sees the figurine sees it. */
+  height?: number;
   /** The circle that goes with it; absent: none. One of the GM's own never below the GM. */
   aura?: TokenAura;
 }
@@ -536,7 +538,7 @@ const TOKEN_COPY: Copy<Omit<Token, 'up' | 'path' | 'carrier' | 'states' | 'act' 
   vitals: (v) => (v === null ? null : vitalsOf(v)), hidden: scalar,
   // absent members never reach a copy (rebuilt skips them)
   conditions: (list) => list?.map((x) => rebuilt(x, CONDITION_COPY)), deathSaves: (d) => (d === undefined ? d : rebuilt(d, DEATH_COPY)),
-  summon: (s) => (s === undefined ? s : { by: s.by, since: s.since }), encounter: scalar,
+  summon: (s) => (s === undefined ? s : { by: s.by, since: s.since }), encounter: scalar, height: scalar,
 };
 const LOOK_COPY: Copy<ZoneLook> = { body: scalar, pattern: scalar, fill: scalar, edge: scalar, motion: scalar };
 const LEAVE_COPY: Copy<ZoneLeave> = {

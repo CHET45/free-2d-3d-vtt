@@ -23,6 +23,8 @@ export interface AimingDeps {
    * is shown. `clear(a, b)`: the segment a→b crosses no wall.
    */
   walls?(): { clear(a: Vec3, b: Vec3): boolean } | null;
+  /** How high a figurine stands over its floor on a flat map, metres (Token.height); the range counts it. Absent: none. */
+  lift?(id: Id): number;
 }
 
 export interface Aiming extends AimSession {
@@ -190,7 +192,11 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     showCovers(out);
   }
 
-  const figure = (a: TokenActor): AimFigure => ({ id: a.id, p: vec(a.feet(tmp, false)), r: a.radius });
+  // one standing high on a flat map (Token.height, its raised view) is that much farther: the server counts it so (reachFt)
+  const figure = (a: TokenActor): AimFigure => {
+    const lift = deps.lift?.(a.id) ?? 0;
+    return { id: a.id, p: vec(a.feet(tmp, false)), r: a.radius, ...(lift > 0 ? { lift } : {}) };
+  };
 
   /** Solves the aim for the current pointer and draws it. False when the caster is gone and the aim has ended. */
   function solve(s: Session): boolean {

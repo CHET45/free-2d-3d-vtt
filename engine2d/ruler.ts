@@ -1,10 +1,11 @@
 // The ruler of a 2D map: a path of clicked points, the read-out of its length (metres, feet and cells, by
-// the campaign's rule of diagonals, shared/diagonal.ts). A point lands on the middle of a cell while the map snaps (Alt: where the
+// the campaign's rule of diagonals, shared/diagonal.ts). A figurine standing high (Token.height) at an end of the path
+// adds the difference of height by the same rule (`withRise`), as the range of an ability does. A point lands on the middle of a cell while the map snaps (Alt: where the
 // pointer is). A click on the last point (or a double click) ends the path; Backspace drops the last point; Escape
 // clears it, and a second Escape ends the tool. The path is pure (`RulerPath`); `mountRuler2d` draws it on the map.
 
 import { measureNow } from '../engine/settings/measure.ts';
-import { cellsText, wayMetres, wayOver } from '../shared/diagonal.ts';
+import { cellsText, wayMetres, wayOver, withRise } from '../shared/diagonal.ts';
 import { formatDistance } from '../shared/units.ts';
 import type { MapGrid } from '../shared/map2d.ts';
 import type { DrawFrame } from './app.ts';
@@ -16,15 +17,24 @@ export type Point = [number, number];
 /** A click this close to the last point on screen ends the path, CSS pixels. */
 export const CLOSE_PX = 12;
 
-/** The lines of the read-out: «Путь: 9 м (29,5 фт) · 6 кл.», then the last leg when there are several. */
-export function rulerLines(points: readonly Point[], done: boolean, step: number, rule = measureNow().rule): string[] {
+/**
+ * The lines of the read-out: «Путь: 9 м (29,5 фт) · 6 кл.», then the last leg when there are several. `lift`: how high
+ * what stands at a point is over its floor, metres (a figurine's height); the difference between the ends of the path,
+ * and of its last leg, counts as one more side of a diagonal and is told on a line of its own.
+ */
+export function rulerLines(points: readonly Point[], done: boolean, step: number, rule = measureNow().rule, lift: (p: Point) => number = () => 0): string[] {
   if (points.length < 2) return [];
-  const length = (list: readonly Point[]): number => wayMetres(wayOver(list), { rule, step });
+  const length = (list: readonly Point[]): number =>
+    withRise(wayMetres(wayOver(list), { rule, step }), lift(list[list.length - 1]) - lift(list[0]), { rule, step });
   const metres = length(points);
   const total = t`${formatDistance(metres)} · ${cellsText(metres, step)} кл.`;
   const lines = [done ? t`Путь: ${total}` : total];
   const legs = points.length - 1;
-  if (legs > 1) lines.push(t`последний отрезок ${formatDistance(length(points.slice(legs - 1)))}`);
+  const [a, b] = points.slice(-2);
+  // the pointer rests on the point it has just put: no leg yet
+  if (legs > 1 && (a[0] !== b[0] || a[1] !== b[1])) lines.push(t`последний отрезок ${formatDistance(length(points.slice(legs - 1)))}`);
+  const rise = Math.abs(lift(points[points.length - 1]) - lift(points[0]));
+  if (rise > 0) lines.push(t`с разницей высот ${formatDistance(rise)}`);
   return lines;
 }
 
@@ -32,6 +42,15 @@ export function rulerLines(points: readonly Point[], done: boolean, step: number
 export function rulerPoint(x: number, z: number, grid: MapGrid, w: number, h: number, free: boolean): Point {
   if (free || !grid.snap) return [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, z))];
   return snapPoint(x, z, grid, 1, w, h);
+}
+
+/** The figurine under a map point: its middle and how high it stands over its floor, metres. */
+export type FigureAt = (x: number, z: number) => { id: string; p: Point; lift: number } | null;
+
+/** One that stands off the cells: a pointer on it whose cell's middle lies beside it measures to the figurine itself. */
+export function rulerOn(x: number, z: number, snapped: Point, figureAt: FigureAt): Point {
+  const f = figureAt(x, z);
+  return f !== null && figureAt(snapped[0], snapped[1])?.id !== f.id ? f.p : snapped;
 }
 
 export interface RulerPath {

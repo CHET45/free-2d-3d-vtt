@@ -160,6 +160,36 @@ describe('walls on the table', () => {
     }
   });
 
+  test('a figurine standing high sees and is seen through the same walls; its height goes to those who see it alone', async () => {
+    const { t } = await open('walls-height', MAP);
+    try {
+      const [gm, mio, katya] = [await joinGm(t), await join(t, 'Мио'), await join(t, 'Катя')];
+      const before = mio.snapshot.walls!;
+      assert.ok((await gm.request('token:patch', { id: 't-shade', height: 1000 })).ok);
+      assert.ok((await mio.request('token:patch', { id: 't-rin', height: 60 })).ok, 'his own, as he moves it');
+      for (const bad of [1001, -5, 2.5]) assert.equal((await mio.request('token:patch', { id: 't-rin', height: bad })).ok, false, `${bad} feet`);
+      assert.equal((await katya.request('token:patch', { id: 't-rin', height: 10 })).ok, false, 'not another player’s');
+      for (const c of [gm, mio, katya]) await c.sync();
+      assert.equal(JSON.stringify(mio.events).includes('t-shade'), false, 'high over the wall it is still behind it');
+      const late = await join(t, 'Мио');
+      assert.deepEqual(ids(late.snapshot), ['t-rin']);
+      assert.equal(late.snapshot.table.tokens[0].height, 60);
+      assert.deepEqual(late.snapshot.walls?.seen, before.seen, 'what he sees is the same from 60 feet up');
+      assert.equal(katya.snapshot.table.tokens.find((x) => x.id === 't-shade')?.height, undefined);
+      assert.ok(katya.all('delta').some((d) => JSON.stringify(d).includes('"height":1000')), 'who sees it sees how high');
+
+      const met = mio.next('delta');
+      await gm.request('door:set', { id: 'mid', open: true });
+      assert.match(JSON.stringify((await met)[0]), /"t-shade".*"height":1000/, 'through the open door, with its height');
+      const down = mio.next('delta');
+      assert.ok((await gm.request('token:patch', { id: 't-shade', height: 0 })).ok);
+      assert.equal(JSON.stringify((await down)[0]).includes('"height"'), false, '0: on the floor, no height at all');
+      for (const c of [gm, mio, katya, late]) c.close();
+    } finally {
+      await t.close();
+    }
+  });
+
   test('on a dark map a stranger does not pick where to stand', async () => {
     const { t } = await open('walls-dark-door', { walls: [], w: 20, h: 10, sight: 4 });
     try {

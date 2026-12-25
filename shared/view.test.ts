@@ -182,7 +182,7 @@ test('the levels of the field tables are the views: a card holds the card fields
   // and the numbers of the sheet, which no file holds
   assert.deepEqual(keys(viewChar(pc, 1, 'sheet')), [...fields(['card', 'sheet']), 'calc'].sort());
   assert.deepEqual(keys(viewChar(pc, 1, 'gm')), [...fields(['card', 'sheet', 'gm']), 'calc'].sort());
-  const t = token('t1', 'rin', { vitals: pc.vitals, hidden: true, label: 'Метка', conditions: [{ id: 'prone', n: null, rounds: null }], deathSaves: { ok: 1, fail: 0 }, summon: { by: 't0', since: 5 }, encounter: 'wolves' });
+  const t = token('t1', 'rin', { vitals: pc.vitals, hidden: true, label: 'Метка', conditions: [{ id: 'prone', n: null, rounds: null }], deathSaves: { ok: 1, fail: 0 }, summon: { by: 't0', since: 5 }, encounter: 'wolves', height: 30 });
   for (const level of ['public', 'owner'] as const) assert.ok(!('encounter' in viewToken(t, 1, level)), 'only the GM knows of prepared encounters');
   assert.deepEqual(Object.keys(viewToken(t, 1, 'gm')).filter((k) => k !== 'rev').sort(), Object.keys(TOKEN_FIELDS).sort());
   // the optional public members of a card, each present, so that every public field shows
@@ -206,6 +206,12 @@ test('a token view: the public sees where it stands, the owner its vitals, the G
   assert.equal(viewToken(down, 6, 'public').deathSaves, undefined);
   assert.deepEqual(viewToken(down, 6, 'owner').conditions, down.conditions);
   assert.deepEqual(viewToken(down, 6, 'gm').deathSaves, { ok: 1, fail: 2 });
+  // how high it stands is public, as where it stands; a figurine nobody but the GM gets tells nothing of it
+  const high = { ...token('t3', 'curse'), height: 30 };
+  for (const level of ['public', 'owner', 'gm'] as const) assert.equal(viewToken(high, 7, level).height, 30);
+  assert.equal('height' in viewToken(token('t4', 'curse'), 7, 'public'), false, 'on the floor: no field');
+  const curse = character('curse', 'npc', null);
+  assert.equal(tokenLevel({ role: 'player', name: 'Катя', key: 'k' }, { ...high, hidden: true }, curse), null);
 });
 
 test('an ability view: the owner gets what the hotbar and aiming need, without the fx; the GM gets it all and its effective status', () => {

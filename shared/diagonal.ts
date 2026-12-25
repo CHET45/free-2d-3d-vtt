@@ -38,6 +38,22 @@ export function wayMetres(w: Way, m: Measure): number {
   }
 }
 
+/**
+ * A way over the map and the difference of height between its ends (a figurine flying, on a balcony), metres, as one
+ * length: the rise is the other side of one more diagonal, counted by the same rule. `straight`: the line through the
+ * air; `one`: the longer of the two; `alternate`: the longer and a cell more for every second step of the shorter. The
+ * ruler and the range of an ability (shared/fx/geometry.ts `reachFt`, always `straight`) both count height by it.
+ */
+export function withRise(flat: number, rise: number, m: Measure): number {
+  const up = Math.abs(rise);
+  if (up === 0) return flat;
+  switch (ruleOf(m)) {
+    case 'one': return Math.max(flat, up);
+    case 'alternate': return Math.max(flat, up) + extra(Math.min(flat, up), m.step);
+    default: return Math.hypot(flat, up);
+  }
+}
+
 /** Metres in cells as they are read: a tenth at most, «8,5». */
 export const cellsText = (metres: number, step: number): string => (Math.round((metres / step) * 10) / 10).toLocaleString(locale());
 

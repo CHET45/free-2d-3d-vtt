@@ -1135,6 +1135,14 @@ export const EN: Readonly<Record<string, string>> = {
   // ── the ruler and the flat map (engine/world/ruler.ts, engine2d) ──
   'Путь: {0}': 'Path: {0}',
   'последний отрезок {0}': 'last part {0}',
+  'с разницей высот {0}': 'with a difference of height {0}',
+  // «Высота…» of a figurine's menu (engine2d/tokens/height.ts)
+  'Высота…': 'Height…',
+  'Высота': 'Height',
+  'Высота, фт': 'Height, ft',
+  'На полу': 'On the floor',
+  '{0} над полом': '{0} above the floor',
+  'Целое число футов от {0} до {1}': 'Whole feet from {0} to {1}',
   '{0} старта на {1}': '{1} {0} than the start',
   'Линейка: щёлкните, откуда идёт персонаж': 'Ruler: click where the character starts from',
   'Щёлкните следующую точку пути': 'Click the next point of the path',

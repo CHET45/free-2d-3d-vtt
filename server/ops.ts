@@ -53,6 +53,7 @@ import { applyDoes, planSpend } from './does.ts';
 import { applyBlockOp } from '../shared/fx/blocks.ts';
 import { checkAim, scaledTarget } from '../shared/fx/cast.ts';
 import type { AimData } from '../shared/protocol.ts';
+import { FT } from '../shared/units.ts';
 import type { World } from './world.ts';
 
 /**
@@ -599,6 +600,8 @@ export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): 
   if (req.label !== undefined) next.label = req.label;
   if (req.aura === null) delete next.aura;
   else if (req.aura !== undefined) next.aura = copyAura(req.aura);
+  if (req.height === 0) delete next.height;
+  else if (req.height !== undefined) next.height = req.height;
   if (req.states !== undefined) {
     if (req.states.length > 0) next.states = copyStates(req.states);
     else delete next.states;
@@ -975,7 +978,10 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
     if (!gm && tokenHidden(w, a, t)) return null;
     const hidden = tokenFlagged(w, ANY_PLAYER, t);
     const fogged = !hidden && tokenHidden(w, viewer, t);
-    return { id: t.id, p: [t.p[0], t.p[1], t.p[2]], ry: t.ry, h: lookHeight(c.look), r: baseRadius(c.look), hidden, ...(fogged ? { fogged } : {}), name: t.label ?? c.name };
+    return {
+      id: t.id, p: [t.p[0], t.p[1], t.p[2]], ry: t.ry, h: lookHeight(c.look), r: baseRadius(c.look), hidden, ...(fogged ? { fogged } : {}), name: t.label ?? c.name,
+      ...(t.height ? { lift: t.height * FT } : {}),
+    };
   };
   const issues: Issue[] = [];
   const input = {

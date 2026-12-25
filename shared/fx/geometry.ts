@@ -1,6 +1,7 @@
 // Aim geometry, pure, so that aiming on a page and the cast on the server find the same figurines.
 // Metres and radians; the ground plane is XZ.
 import type { TargetSpec } from '../ability.ts';
+import { STRAIGHT, withRise } from '../diagonal.ts';
 import type { Vec3 } from '../model.ts';
 import { FT } from '../units.ts';
 
@@ -139,4 +140,17 @@ export function landing(caster: Vec3, casterR: number, point: Vec3, targetR: num
 
 export function distanceFt(a: Vec3, b: Vec3): number {
   return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / FT;
+}
+
+/**
+ * Feet from the caster to the cast's point, what the range is held against: `distanceFt` with each end raised by how
+ * high it stands over its floor on a flat map (`lift`, metres: Token.height). The point of a figurine aimed at has its
+ * height, the caster's own point (self, direction) the caster's, a point of the ground none. Straight, as a range always
+ * is, by the rule of `withRise` the ruler counts height with.
+ */
+export function reachFt(kind: TargetSpec['kind'], caster: { p: Vec3; lift?: number }, point: Vec3, picked: { lift?: number } | null): number {
+  const from = caster.lift ?? 0;
+  const to = kind === 'token' ? picked?.lift ?? 0 : kind === 'self' || kind === 'direction' ? from : 0;
+  const flat = Math.hypot(point[0] - caster.p[0], point[2] - caster.p[2]);
+  return withRise(flat, point[1] + to - (caster.p[1] + from), STRAIGHT) / FT;
 }

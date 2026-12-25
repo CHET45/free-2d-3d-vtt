@@ -8,7 +8,7 @@ import { LIMITS } from '../limits.ts';
 import type { AbilityChoice, Id, Vec3 } from '../model.ts';
 import type { AimData, CastEvent, CastFigure } from '../protocol.ts';
 import { compileFx, isRecord } from './compile.ts';
-import { along, aimPoint, distanceFt, inArea, landing, resolveArea } from './geometry.ts';
+import { along, aimPoint, inArea, landing, reachFt, resolveArea } from './geometry.ts';
 import { castFx } from './ops.ts';
 
 /** Closer than this on the ground, the aim gives the caster no direction to turn to. */
@@ -153,7 +153,7 @@ export function prepareCast(input: CastInput, path: string, out: Issue[]): CastP
   const dur = compileFx(fx, { target, main: ability.icon.color, targets: targets.length, seed: input.seed }).duration;
   let over: number | null = null;
   if (ability.range !== null) {
-    const beyond = distanceFt(caster.p, point) - ability.range;
+    const beyond = reachFt(target.kind, caster, point, picked) - ability.range;
     if (beyond > RANGE_SLACK) over = beyond;
   }
   const committed = !(gm && request.dry === true);

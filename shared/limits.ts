@@ -164,4 +164,6 @@ export const LIMITS = {
   tokenEffects: 4, effectBlockBytes: 2_048,
   // the circle that goes with a figurine, feet
   auraFeet: [1, 500],
+  // how high a figurine of a flat map stands over its floor (flying, on a balcony), whole feet; 0 is the floor itself
+  heightFeet: [0, 1000],
 } as const;

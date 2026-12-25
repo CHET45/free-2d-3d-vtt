@@ -71,7 +71,7 @@ describe('the table on pause', () => {
       for (const [event, req] of [
         ['token:remove', { ids: ['t-rin'] }], ['token:add', { char: 'rin', at: [[1, 0, 1]] }], ['cast', { ability: 'strike', caster: 't-rin', aim }],
         ['door:set', { id: 'd1', open: true }], ['stairs:go', { token: 't-rin', place: 'up' }], ['turn:set', { op: { kind: 'done', round: 1, at: 't-rin' } }],
-        ['object:set', { op: { kind: 'remove', ids: ['x1'] } }],
+        ['object:set', { op: { kind: 'remove', ids: ['x1'] } }], ['token:patch', { id: 't-rin', height: 30 }],
       ] as const) assert.equal(await r.ask(mio, event, req), 'paused', event);
       assert.equal(await r.ask(mio, 'char:patch', { id: 'rin', set: { vitals: { hp: 5 } } }), 'ok');
       assert.equal(await r.ask(mio, 'roll', { formula: 'd20', label: '', vis: 'all' }), 'ok');

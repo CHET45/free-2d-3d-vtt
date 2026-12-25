@@ -14,6 +14,7 @@ import { mountUndo } from '../../engine/gm/undo.ts';
 import { isFreshScene, mountScenesTab } from '../../engine/gm/scenes-tab.ts';
 import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
 import { attachGmTable } from '../../engine/gm/table/gm-table.ts';
+import { mountHeight2d } from '../tokens/height.ts';
 import { PLACE_TOKEN_MODE, setPlacer } from '../../engine/gm/table/place.ts';
 import { mountEffectTools } from '../../engine/gm/table/effect-tools.ts';
 import { mountGmTools } from '../../engine/gm/table/tools.ts';
@@ -79,6 +80,8 @@ function attach(ctx: App2d, scene: ScenePage): void {
   attachFloors2d(table);
   const tokens = attachTokens2d(table);
   attachTokenHud2d(table, tokens);
+  // «Высота…» of the figurine's menu
+  mountHeight2d(table);
   mountCopies2d(table, tokens);
   // Shift: several figurines at once
   const group = mountGroup2d(table, tokens);

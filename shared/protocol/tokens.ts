@@ -64,6 +64,8 @@ export interface TokenPatchReq {
   dropEffect?: Id;
   /** GM only: the circle that goes with it; null takes it off. */
   aura?: TokenAura | null;
+  /** Whoever may move the figurine: how high it stands over its floor, whole feet (LIMITS.heightFeet); 0: on the floor. */
+  height?: number;
 }
 /** A figurine that comes along when the table goes to another scene; its character has a player. `label`: the GM's word for it. */
 export interface Traveller { char: Id; hidden?: true; label?: string }

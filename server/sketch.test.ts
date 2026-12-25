@@ -78,7 +78,9 @@ describe('the pencil on the table', () => {
       const mio2 = await join(t2, 'Мио');
       assert.deepEqual(mio2.snapshot.sketch?.map((l) => l.mine ?? false), [false, true]);
       assert.deepEqual(await gm2.request('sketch:clear', {}), { ok: true, erased: 2 });
-      for (let n = 0; n < 200 && copies().length === 0; n++) await wait(10);
+      // the file is there a moment before its bytes are
+      const whole = () => copies().some((n) => fs.statSync(path.join(dir, 'backups', 'sketches', 'example', n)).size > 0);
+      for (let n = 0; n < 200 && !whole(); n++) await wait(10);
       assert.equal(copies().length, 1, 'the drawing waits in the backups');
       assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'backups', 'sketches', 'example', copies()[0]), 'utf8')).lines.length, 2);
       await mio2.request('sketch:erase', { ids: ['none-such'] });

@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addWay, cellsText, DIAGONALS, NO_WAY, reachAlong, wayMetres, wayOf, wayOver } from './diagonal.ts';
+import { addWay, cellsText, DIAGONALS, NO_WAY, reachAlong, wayMetres, wayOf, wayOver, withRise } from './diagonal.ts';
 import type { Diagonal, Measure } from './diagonal.ts';
 
 const STEP = 1.5;
@@ -21,6 +21,15 @@ test('the count of diagonal steps goes on over the legs of a way', () => {
   assert.equal(cells('alternate', [1, 1], [1, -1]), 3);
   assert.equal(cells('one', [1, 1], [1, -1]), 2);
   assert.deepEqual(wayOver([[0, 0], [3, 3], [6, 3]]), addWay(wayOf(3, 3), wayOf(3, 0)));
+});
+
+test('a difference of height is one more diagonal by the same rule; none changes nothing', () => {
+  const up = (rule: Diagonal, flat: number, rise: number): number => Math.round((withRise(flat * STEP, rise * STEP, by(rule)) / STEP) * 100) / 100;
+  assert.deepEqual(DIAGONALS.map((r) => up(r, 6, 6)), [8.49, 6, 9], 'six cells away and six up count as six along a diagonal');
+  assert.deepEqual(DIAGONALS.map((r) => up(r, 0, 6)), [6, 6, 6], 'straight up');
+  assert.deepEqual(DIAGONALS.map((r) => up(r, 4, -2)), [4.47, 4, 5], 'down as up');
+  assert.deepEqual(DIAGONALS.map((r) => up(r, 5, 0)), [5, 5, 5]);
+  assert.equal(withRise(3, 4, { rule: 'alternate', step: 0 }), 5, 'without cells the line through the air');
 });
 
 test('without cells every rule is the straight line', () => {

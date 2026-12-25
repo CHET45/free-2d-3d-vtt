@@ -148,6 +148,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       state: { read: stateReq, optional: true },
       dropEffect: { read: entityId, optional: true },
       aura: { read: nullable(tokenAura('request')), optional: true },
+      height: { read: int(LIMITS.heightFeet), optional: true },
     }),
     'token:remove': request<Req<'token:remove'>>({ ids: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds, unique: true }) } }),
     'encounter:save': request<Req<'encounter:save'>>({

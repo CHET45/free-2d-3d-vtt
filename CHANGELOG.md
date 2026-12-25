@@ -8,6 +8,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **The height of a figure on a flat map**: “Height…” in its menu, in feet, for one that flies or stands on a balcony. The figure
+  shows “↑30”, and the ruler and the range of abilities count the difference of height; walls and sight stay as they are. The ruler ends
+  on a figure that stands between the squares, not on the square beside it.
 - **Abilities that move a figure** no longer take a player past a wall into a room they have not seen: on a flat map the table
   refuses it, in a 3D scene the game master is asked, as with a move by hand. The table works out the spot itself and does not
   trust the page.

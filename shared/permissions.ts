@@ -173,6 +173,8 @@ export function mayPatchToken(a: Actor, t: Token, c: Character, patch: TokenPatc
   if (patch.aura !== undefined || patch.states !== undefined || patch.act !== undefined || patch.state !== undefined) return no('forbidden');
   // a lasting effect is taken off through mayDropEffect, which the server asks first
   if (patch.dropEffect !== undefined) return no('forbidden');
+  // how high it stands is a part of where it stands: the rule of a move
+  if (patch.height !== undefined && !mayAct(a, c.owner)) return no('act');
   if (c.unique && (patch.vitals !== undefined || patch.counters !== undefined || patch.conditions !== undefined || patch.deathSaves !== undefined)) return no('forbidden');
   if (s.settings.lockSheets && (patch.vitals?.hpMax !== undefined || patch.counters?.some(structural))) return no('locked');
   return OK;

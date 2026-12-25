@@ -116,7 +116,7 @@ export const ORDER: {
     keys: ['v', 'scene', 'tokens', 'turn'],
     children: {
       tokens: { keys: [], each: {
-        keys: ['id', 'char', 'p', 'ry', 'up', 'hidden', 'label', 'vitals', 'carrier', 'conditions', 'deathSaves', 'states', 'act', 'effects', 'summon', 'encounter', 'aura'],
+        keys: ['id', 'char', 'p', 'ry', 'up', 'hidden', 'label', 'vitals', 'carrier', 'conditions', 'deathSaves', 'states', 'act', 'effects', 'summon', 'encounter', 'aura', 'height'],
         children: {
           summon: { keys: ['by', 'since'] }, aura: { keys: ['r', 'color', 'gm'] },
           vitals: VITALS, carrier: { keys: CARRIER.keys }, states: { keys: [], each: { keys: ['id', 'n'] } },

@@ -93,7 +93,10 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
 
   const figure = (id: Id): AimFigure | null => {
     const at = tokens.at(id);
-    return at ? { id, p: [at[0], ctx.floors.now().y, at[1]], r: tokens.radius(id) } : null;
+    if (!at) return null;
+    // one standing high is that much farther from the rest: the range counts it (shared/fx/geometry.ts reachFt)
+    const lift = tokens.lift(id);
+    return { id, p: [at[0], ctx.floors.now().y, at[1]], r: tokens.radius(id), ...(lift > 0 ? { lift } : {}) };
   };
 
   function setLabel(lines: string[] | null, at: [number, number] | null, far: boolean): void {

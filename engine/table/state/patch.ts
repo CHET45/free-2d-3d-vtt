@@ -90,10 +90,11 @@ export function splitCharPatch(p: CharSet): Partial<Record<Lane, CharSet>> {
 const copySheetOp = (op: SheetOp): SheetOp => structuredClone(op);
 
 export function splitTokenPatch(p: TokenEdit): Partial<Record<Lane, TokenEdit>> {
-  const { vitals, counters, conditions, deathSaves, ...rest } = defined(p);
+  const { vitals, counters, conditions, deathSaves, height, ...rest } = defined(p);
   const split = splitVitals({ vitals, counters });
-  // a template figurine's conditions and death saves are «Игра», open while the sheets are locked
+  // a template figurine's conditions and death saves are «Игра», open while the sheets are locked; so is its height
   const play: TokenEdit = { ...split.play };
+  if (height !== undefined) play.height = height;
   if (conditions) play.conditions = structuredClone(conditions);
   if (deathSaves) play.deathSaves = { ...deathSaves };
   return lanes<TokenEdit>({ play, sheet: { ...rest, ...split.sheet }, notes: {}, gmNotes: {} });
@@ -252,6 +253,8 @@ export function applyTokenPatch(t: TokenView, p: TokenEdit): TokenView {
   const out: TokenView = { ...t, ...defined({ hidden, label }) };
   if (p.aura) out.aura = p.aura;
   else if (p.aura === null) delete out.aura;
+  if (p.height === 0) delete out.height;
+  else if (p.height !== undefined) out.height = p.height;
   if (t.vitals) out.vitals = applyVitals(t.vitals, p);
   if (t.vitals && p.conditions) {
     let list = t.conditions ?? [];

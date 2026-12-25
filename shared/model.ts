@@ -308,6 +308,12 @@ export interface Token {
   encounter?: Id;
   /** The circle that goes with it. Absent: none. Only the GM sets it. */
   aura?: TokenAura;
+  /**
+   * How high it stands over its floor on a flat map, whole feet (LIMITS.heightFeet): flying, on a balcony. Absent: on the
+   * floor; 0 is never stored. Public; whoever may move the figurine sets it. Range and the ruler count it
+   * (shared/diagonal.ts `withRise`); walls and sight do not.
+   */
+  height?: number;
 }
 
 /**

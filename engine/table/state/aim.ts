@@ -4,7 +4,7 @@
 // reaches. Moved out of aim-shapes.ts.
 
 import type { TargetSpec } from '../../../shared/ability.ts';
-import { aimPoint, distanceFt, inArea, landing, resolveArea, type ResolvedArea } from '../../../shared/fx/geometry.ts';
+import { aimPoint, inArea, landing, reachFt, resolveArea, type ResolvedArea } from '../../../shared/fx/geometry.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Id, Vec3 } from '../../../shared/model.ts';
 import type { AimData } from '../../../shared/protocol.ts';
@@ -40,7 +40,8 @@ export interface AimSession {
 /** Feet beyond the range that still count as inside it, as prepareCast counts them. */
 const RANGE_SLACK = 0.5;
 
-export interface AimFigure { id: Id; p: Vec3; r: number }
+/** `lift`: metres it stands over its floor on a flat map (Token.height); the range counts it. Absent: none. */
+export interface AimFigure { id: Id; p: Vec3; r: number; lift?: number }
 
 export interface AimInput {
   target: TargetSpec;
@@ -86,7 +87,7 @@ export function solveAim(i: AimInput): AimSolution {
   const moves = (target.relocate ?? 'none') === 'caster';
   const pickedR = target.kind === 'token' && picked !== null ? picked.r : null;
   const dest = moves && ready ? landing(caster.p, caster.r, point, pickedR) : null;
-  const distance = distanceFt(caster.p, point);
+  const distance = reachFt(target.kind, caster, point, picked);
   const beyond = i.range === null ? 0 : distance - i.range;
   return { ready, point, area, targets, dest, distance, over: beyond > RANGE_SLACK ? beyond : null };
 }

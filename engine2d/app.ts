@@ -25,7 +25,8 @@ import type { Vec3 } from '../shared/model.ts';
 import { drawGrid } from './grid.ts';
 import { borderOf, planShift, shakeWithin, shiftOf, snapView, type Kept } from './shift.ts';
 import { createPictures, drawPicture } from './pictures.ts';
-import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerPoint } from './ruler.ts';
+import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerOn, rulerPoint } from './ruler.ts';
+import type { FigureAt } from './ruler.ts';
 import { blend, clampView, createFitRoom, ctrlWheelFactor, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
 import { t } from '../shared/i18n.ts';
@@ -117,6 +118,8 @@ export interface App2d extends TableHost {
   focusPlace(p: MapPlace | null): void;
   /** Labels of the places this says hide (the fog over them, on a player's screen); null shows them all. `floor`: by its id, null the map itself. */
   veilPlaces(fn: ((at: readonly [number, number], floor: string | null) => boolean) | null): void;
+  /** The figurine under a map point: the ruler ends on it and counts its height. Null: none anywhere. */
+  setFigureAt(fn: FigureAt | null): void;
   /** The discs of the figurines, metres: a place's label steps aside for one that stands on it, or it would take its clicks. */
   coverPlaces(discs: ReadonlyArray<{ x: number; z: number; r: number }>): void;
   loading: { waitForPlayer(on: boolean): void };
@@ -667,12 +670,15 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
 
   // ── The ruler: a path of clicked points (ruler.ts) ────────────────────────
   const ruler = createRulerPath();
+  /** The layer of figurines tells it (`setFigureAt`). */
+  let figureAt: FigureAt = () => null;
   const rulerLabel = document.createElement('div');
   rulerLabel.className = 'ruler-label path hidden';
   ui.labelLayer.appendChild(rulerLabel);
   const rulerAt = (px: number, py: number, alt: boolean) => {
     const [x, z] = toMap(shown, screen, px, py);
-    return rulerPoint(x, z, map.grid, size.w, size.h, alt);
+    const p = rulerPoint(x, z, map.grid, size.w, size.h, alt);
+    return alt ? p : rulerOn(x, z, p, figureAt);
   };
   const rulerMode: InputMode = {
     id: 'ruler',
@@ -708,7 +714,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   addDraw('tools', (g, f) => {
     const end = drawRuler(g, f, ruler);
     const all = ruler.cursor() ? [...ruler.points(), ruler.cursor()!] : ruler.points();
-    const lines = rulerLines(all, ruler.done(), map.grid.step);
+    const lines = rulerLines(all, ruler.done(), map.grid.step, undefined, ([x, z]) => figureAt(x, z)?.lift ?? 0);
     if (!end || lines.length === 0) {
       rulerLabel.classList.add('hidden');
       return;
@@ -854,6 +860,10 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       placeVeiled = fn;
       placeLabels();
       hidePlaces();
+    },
+    setFigureAt(fn) {
+      figureAt = fn ?? (() => null);
+      if (ruler.points().length > 0) markDirty('tools');
     },
     coverPlaces(list) {
       if (placesById.size === 0 || (discs.length === 0 && list.length === 0)) return;

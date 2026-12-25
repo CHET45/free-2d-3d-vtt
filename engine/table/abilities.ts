@@ -16,6 +16,7 @@ import type { Table3D as Table } from './stage3d.ts';
 import { tokenLayer } from './tokens/attach.ts';
 import { hintsNow } from '../settings/hints.ts';
 import { sceneWalls } from './scene-sight.ts';
+import { FT } from '../../shared/units.ts';
 import { castMarks } from '../../shared/objects/traits/jjk/read.ts';
 
 export interface AbilitiesLayer {
@@ -66,7 +67,9 @@ export function attachAbilities(table: Table): AbilitiesLayer {
   };
   // the cover of each target while aiming, when this screen keeps the hint on (engine/settings/hints.ts)
   const walls = () => (hintsNow().cover ? sceneWalls(ctx) : null);
-  const aiming = createAiming(host, fx.prims, { pickThing, walls });
+  // a figurine standing high on a flat map (its raised view): the range counts it, as on the server
+  const lift = (id: string): number => (table.store.token(id)?.height ?? 0) * FT;
+  const aiming = createAiming(host, fx.prims, { pickThing, walls, lift });
   const offAim = ctx.addFrame(aiming);
   const casting = attachCasting({ wire: table.store.wire, fx, clock: table.clock, toast: (t) => table.toast(t), gm: table.role === 'gm' });
   const lab = createLab(host, fx, { frame: (position, target) => void ctx.rig.flyTo({ position, target }, true, true) });

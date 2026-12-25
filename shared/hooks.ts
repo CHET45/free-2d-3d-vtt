@@ -23,7 +23,8 @@ export type GlbVerdict = { ok: true; triangles: number; draws: number } | { ok: 
  * leaves is hidden for good. `fogged`: only the GM's fog drawn by hand hides it from the players the cast goes to; it
  * stays out of their copy as a hidden one does, but makes the cast no GM's and leaves nothing hidden.
  */
-export interface CastToken { id: Id; p: Vec3; ry: number; h: number; r: number; hidden: boolean; fogged?: boolean; name: string }
+/** `lift`: metres it stands over its floor on a flat map (Token.height); the range counts it (`reachFt`). Absent: none. */
+export interface CastToken { id: Id; p: Vec3; ry: number; h: number; r: number; hidden: boolean; fogged?: boolean; name: string; lift?: number }
 /** A thing of the scene a cast may aim at (TargetSpec.objects): the middle of its bottom in the world, now. */
 export interface CastThing { id: Id; p: Vec3; hidden: boolean; cursed: boolean; name: string }
 

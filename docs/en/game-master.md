@@ -33,6 +33,12 @@ the figure, its colour, and who sees it, **All** or **Only me**. With several fi
 one. A dashed rim marks the circles that no player sees: your own ones and those of hidden figures. A player who does not see
 a figure, in the fog or behind a wall, does not see its aura. **Take the aura off** is in the same window.
 
+**Height…** in the menu of a figure on a flat map: whole feet from 0 to 1000 over its floor, for one that flies or stands on a
+balcony. The figure shows “↑30”, and the ruler and the range of abilities count the difference of height by the same rule of
+the diagonal as a move. Walls, doors and the fog do not change with it: a figure high up sees and is seen through the same
+walls. A player sets the height of his own figure as he moves it; whoever sees the figure sees its height. In the 3D view of
+the map the figure stands on the floor.
+
 **Prepared encounters** at the top of “Figures” keep such a group for later:
 
 - Choose the figures, right click → **Save as an encounter…**, give a name.
@@ -246,7 +252,7 @@ asks GitHub for the latest number and sends nothing of your table.
 
 “Diagonal over the cells” there is one rule for the ruler, the label of a move and the circle of speed on a flat map: a
 straight line, one cell each, or 5, 10, 5 feet in turn. Six cells of 5 feet along a diagonal are 42, 30 or 45 feet. The ranges
-and the areas of abilities are always measured straight.
+and the areas of abilities are always measured straight; a range counts the height of the figures (**Height…**).
 
 On top of it stand the files of the campaign that have something wrong. When the server could not write a file before it
 stopped, the last edits wait there: **Take the unsaved edits** puts them in place of the file and keeps a copy of it,

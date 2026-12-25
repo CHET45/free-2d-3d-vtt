@@ -244,6 +244,23 @@ describe('a step of the GM taken back', () => {
     await close();
   });
 
+  test('the height of a figurine is a step: raised, changed and put down, there and back', async () => {
+    const { t, gm, close } = await room('undo-height');
+    const height = async () => (await look(t)).tokens.get('t-a')?.height;
+    await ok(gm, 'token:patch', { id: 't-a', height: 30 }, 's1');
+    assert.equal((await head(gm)).back?.label.startsWith('высота'), true);
+    await ok(gm, 'token:patch', { id: 't-a', height: 60 }, 's2');
+    await ok(gm, 'token:patch', { id: 't-a', height: 0 }, 's3');
+    assert.equal(await height(), undefined);
+    await press(gm);
+    assert.equal(await height(), 60);
+    await press(gm);
+    assert.equal(await height(), 30);
+    await press(gm);
+    assert.equal(await height(), undefined);
+    await close();
+  });
+
   test('a prepared encounter put down goes whole by one press and comes again by another', async () => {
     const { t, gm, close } = await room('encounter');
     const pack = await ok(gm, 'encounter:save', { name: 'Стража', tokens: ['t-a', 't-b'] });

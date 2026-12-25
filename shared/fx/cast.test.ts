@@ -229,6 +229,22 @@ describe('prepareCast', () => {
     assert.equal((ability().fx.blocks[0] as { note?: string }).note, 'secret: the GM only', 'the stored fx is untouched');
   });
 
+  test('the range counts how high the caster and the figurine aimed at stand over their floor, a point of the ground none', () => {
+    // 6 m apart on the map, the picked one 8 m up: 10 m through the air
+    const lifted = (lifts: Record<string, number>) => (id: string): CastToken | null => {
+      const t = TOKENS.find((x) => x.id === id);
+      return t === undefined ? null : { ...t, ...(lifts[id] ? { lift: lifts[id] } : {}) };
+    };
+    const range = ability({ range: 8 / FT, target: target('{"kind":"token"}') });
+    assert.equal(plan(input({ aim: { targets: [] } }, { ability: range })).p?.event.gm?.over, null);
+    near(plan(input({ aim: { targets: [] } }, { ability: range, token: lifted({ picked: 8 }) })).p?.event.gm?.over ?? null, 10 / FT - 8 / FT, 1e-6);
+    assert.equal(plan(input({ aim: { targets: [] } }, { ability: range, token: lifted({ picked: 8, caster: 8 }) })).p?.event.gm?.over, null, 'both as high');
+    const ground = ability({ range: 8 / FT, target: target('{"kind":"point"}') });
+    const atPoint = { token: null, point: [0, 0, 6] as Vec3, targets: [] };
+    assert.equal(plan(input({ aim: atPoint }, { ability: ground })).p?.event.gm?.over, null);
+    near(plan(input({ aim: atPoint }, { ability: ground, token: lifted({ caster: 8 }) })).p?.event.gm?.over ?? null, 10 / FT - 8 / FT, 1e-6);
+  });
+
   test('over: feet beyond the range, null within half a foot of it', () => {
     const far = plan(input({ aim: { token: 'far', targets: [] } }, { ability: ability({ range: 20 }) }));
     near(far.p?.event.gm?.over ?? null, Math.hypot(2, 8) / FT - 20, 1e-6);

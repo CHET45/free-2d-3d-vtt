@@ -51,7 +51,8 @@ const sameSpot = (a: TokenPlace, b: TokenPlace): boolean => deepEqual({ ...a, ry
 
 const sameToken = (a: Token, b: Token): boolean =>
   a.hidden === b.hidden && a.label === b.label && samePlace(tokenPlace(a), tokenPlace(b)) && sameSheet(sheetOf(a), sheetOf(b))
-  && deepEqual(a.states ?? [], b.states ?? []) && deepEqual(a.effects ?? [], b.effects ?? []) && deepEqual(a.aura, b.aura);
+  && deepEqual(a.states ?? [], b.states ?? []) && deepEqual(a.effects ?? [], b.effects ?? []) && deepEqual(a.aura, b.aura)
+  && a.height === b.height;
 
 /** The turn and the round, whatever «Закончить бой» noted beside them; a table without a counter is in the first round. */
 export const sameTurn = (a: TurnState | null, b: TurnState | null): boolean => roundOf(a) === roundOf(b) && deepEqual(a?.queue ?? null, b?.queue ?? null);
@@ -251,6 +252,12 @@ export function takeBack(w: World, d: PlayDiff, env: OpEnv): { touched: Touched;
         next = was.aura ? { ...rest, aura: was.aura } : rest;
       } else tell('changed');
     }
+    if (was.height !== now.height && cur.height !== was.height) {
+      if (cur.height === now.height) {
+        const { height: _h, ...rest } = next;
+        next = was.height ? { ...rest, height: was.height } : rest;
+      } else tell('changed');
+    }
     if (!deepEqual(was.effects ?? [], now.effects ?? [])) {
       next = withEffects(next, listBack(was.effects ?? [], now.effects ?? [], cur.effects ?? [], { same: sameEffect, aged: agedEffect(passed), tell, max: LIMITS.tokenEffects }));
     }
@@ -349,7 +356,7 @@ function deeds(d: PlayDiff): Deed[] {
     if (a && b && !sameSheet(a, b)) return sheetDeed(a, b, who);
     if (was.hidden !== now.hidden) return deed(now.hidden ? 'скрыто' : 'показано');
     if (!samePlace(tokenPlace(was), tokenPlace(now))) return deed(sameSpot(tokenPlace(was), tokenPlace(now)) ? 'поворот' : 'перемещение');
-    return deed(was.label !== now.label ? 'подпись' : !deepEqual(was.aura, now.aura) ? 'аура' : 'эффекты');
+    return deed(was.label !== now.label ? 'подпись' : !deepEqual(was.aura, now.aura) ? 'аура' : was.height !== now.height ? 'высота' : 'эффекты');
   });
   return [...d.chars.map((c) => sheetDeed(sheetOf(c.was)!, sheetOf(c.now)!, c.name)), ...tokens];
 }
