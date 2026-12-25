@@ -135,6 +135,7 @@ What `build(b)` offers, in short; every field of a scene and every method with i
 |---|---|
 | `room(b, { outline, height, openings, … })`, `stairs(b, { … })` | Walls along an outline with doors and windows (the top of a wall hides when the camera looks through it), a straight flight of steps |
 | `b.kit(level)` | Geometry that does not move: `block`, `span`, `box`, `cyl`, `rod`, `push/pop`; thousands of parts are merged into a few meshes |
+| `assets: { hall: new URL('./hall.glb', import.meta.url).href }`, `b.kit().model(b.asset('hall', { only, without }), x, y, z, ry, scale)` | A level or a prop made in Blender: one `.glb` file in the folder of the scene. It blocks the view and carries figures like the rest, and a node taken by its name can be a door or a thing of the table. The whole file goes to the players: keep secrets out of it |
 | `b.m` | The library of materials |
 | `b.level(id)`, `b.roof`, `b.ceiling(level)`, `b.scenery` | The group of a level for ordinary three.js objects, the roof (seen from outside), the ceiling (seen from below), the surroundings in world coordinates |
 | `b.place({ id, name, note, at, … })` | A place in the menu of the scene with a caption and a description; `note` holds only what a character sees with their own eyes |

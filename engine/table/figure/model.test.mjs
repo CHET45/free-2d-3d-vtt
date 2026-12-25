@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import * as THREE from 'three';
 import { GLB_RENDER } from '../../../shared/glb.ts';
-import { acquireModel, createModelFigure, fitTransform, planTextures } from './model.ts';
+import { planTextures } from '../../core/glb.ts';
+import { acquireModel, createModelFigure, fitTransform } from './model.ts';
 
 // a released model is kept for 30 s and a download gives up after 20 s: without this the file would wait for them
 mock.timers.enable({ apis: ['setTimeout'] });

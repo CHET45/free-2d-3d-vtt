@@ -36,6 +36,7 @@ import { createMaterials } from './core/materials.ts';
 import { createInput } from './input.ts';
 import { createLoop } from './loop.ts';
 import { createBuilder, type BuiltScene, type SceneDef } from './scene.ts';
+import { loadAssets, type SceneAssets } from './scene-assets.ts';
 import { sceneErrorText } from './scene-error.ts';
 import { createScenePieces } from './scene-pieces.ts';
 import { createQualityControl } from './settings/control.ts';
@@ -60,18 +61,37 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
     return;
   }
 
-  // ── The page: its device, its settings, the loading screen ────────────────
+  const start = startPage(opts);
+  // a scene of code alone is built at once; one with files waits for them
+  if (Object.keys(def.assets ?? {}).length === 0) assemble(def, opts, start);
+  else {
+    start.loading.needs(loadAssets(def.assets!, { weak: start.page.device.weak })).then((assets) => assemble(def, opts, start, assets), (err) => {
+      console.error(err);
+      showFatal(root, t('Сцена не загрузилась'), t`${sceneErrorText(err).replace(/\.$/, '')}. Обновите страницу.`);
+    });
+  }
+}
+
+/** The page before its scene: its device, its settings, the loading screen. */
+function startPage(opts: AppOptions) {
   const page = readPage();
   const { device, debug, kv } = page;
-  const { coarse, reducedMotion } = device;
   // the page before this one lost its graphics (context-loss.ts): this one starts with less, and says so
   const afterLoss = lostBefore(kv);
-  const quality = createQualityControl(kv, { weak: device.weak || page.tv, reducedMotion, software: device.software, afterLoss });
+  const quality = createQualityControl(kv, { weak: device.weak || page.tv, reducedMotion: device.reducedMotion, software: device.software, afterLoss });
   // dev mode (`--dev`): an error in the scene's code comes on a card with its file and line; a built page has no card in it
   const fault = import.meta.env?.DEV ? createFaultCard() : undefined;
-  const notes = createNotes(debug, { tell: opts.tellBroken && ((what, err) => opts.tellBroken!(what, err, built)), show: fault });
+  /** `built`: the scene, once it is; what breaks later is told with it. */
+  const now: { built?: BuiltScene } = {};
+  const notes = createNotes(debug, { tell: opts.tellBroken && ((what, err) => opts.tellBroken!(what, err, now.built!)), show: fault });
   if (quality.info().transient) notes.note(t('Браузер сбросил графику, поэтому сейчас стоит «Низкое» качество. Поменять его можно в меню «⋯» → «Настройки».'));
-  const loading = startLoading(page, notes);
+  return { page, afterLoss, quality, fault, now, notes, loading: startLoading(page, notes) };
+}
+
+/** The scene and everything around it, from the renderer to the first frame. */
+function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, fault, now, notes, loading }: ReturnType<typeof startPage>, assets?: SceneAssets): void {
+  const { device, debug, kv } = page;
+  const { coarse, reducedMotion } = device;
 
   let renderer: THREE.WebGLRenderer;
   try {
@@ -89,12 +109,12 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
   // its colour, and the background's, are the sky's (world/sky.ts), made with the lights below
   if (ownFog !== null) scene.fog = new THREE.Fog(0xffffff, ...ownFog);
   const m = createMaterials();
-  const { builder, finish } = createBuilder(def, scene, m, { parts: page.parts, cells: page.cells });
+  const { builder, finish } = createBuilder(def, scene, m, { parts: page.parts, cells: page.cells, assets });
   let built: BuiltScene;
   try {
     def.build(builder);
     opts.prepare?.(builder);
-    built = finish();
+    now.built = built = finish();
   } catch (err) {
     // a mistake in the scene's own code: say what and where on the page instead of leaving it blank
     console.error(err);

@@ -1,6 +1,8 @@
 @echo off
 rem Creates a new scene folder from the template. Usage: new-scene.cmd [name] ["Title"]
 cd /d "%~dp0"
+rem a ready archive brings a Node of its own (tools/pack.mjs)
+if exist runtime\node.exe set "PATH=%~dp0runtime;%PATH%"
 where node >nul 2>nul
 if errorlevel 1 (
   echo Node.js is not installed. Install version 22.18 or newer from https://nodejs.org and run this again.

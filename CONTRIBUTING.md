@@ -42,6 +42,13 @@ A new version is one commit and a tag: the number in `package.json` grows, `## N
 the number. The tables of others compare their number with the one on `main` and say that a newer version is out, so the
 number never grows before the rest is there.
 
+## Releases
+
+`node tools/pack.mjs` makes the archive that needs nothing installed for the system it runs on, `node tools/pack.mjs --try`
+unpacks it and starts it with no Node in `PATH`. The workflow `release.yml` does both on every system and builds the image. Started
+by hand it only builds and tries. A tag `v` + the version of `package.json` also puts the archives into a draft of a release, which
+a person looks through and publishes, and sends the image to `ghcr.io`.
+
 ## Abilities, objects and scenes
 
 `docs/abilities.md`, `docs/objects.md` and `docs/AUTHORING.md` tell how to write them (in Russian). Describe rules in your own

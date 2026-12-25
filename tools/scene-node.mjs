@@ -1,13 +1,15 @@
 // Builds a scene's static layout in Node, without a browser: what `node tools/sight.mjs` and the tests of the sight
-// geometry run. The scene code is the same the pages run; two things a page has are stood in for:
+// geometry run. The scene code is the same the pages run; three things a page has are stood in for:
 //   - module resolution: the engine's older extensionless imports and the `@scene/` alias (tools/config.mjs);
+//   - the GLB files a scene names in `assets`, read from the disk; their pictures stay blank too;
 //   - the DOM a scene touches while it builds: canvases for its textures (drawing does nothing), `window`, `location`.
 // Nothing is drawn, so the geometry is exactly what the pages build; materials and textures are blank.
 
 import { registerHooks } from 'node:module';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sceneDir, sceneKind } from './config.mjs';
 import { ROOT } from './paths.mjs';
 
@@ -86,6 +88,12 @@ function installDom(scene) {
   if (g.__SCENE_ID__ === undefined) g.__SCENE_ID__ = scene;
 }
 
+/** The bytes of a file of `assets`, by the address the scene's code made for it. */
+async function readAsset(address) {
+  const bytes = await readFile(fileURLToPath(address));
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
 const url = (rel) => pathToFileURL(join(ROOT, rel)).href;
 
 /** The scene built as a page builds it: `{ THREE, def, scene, built, pieces }`. */
@@ -96,9 +104,11 @@ export async function buildScene(scene) {
   const { createBuilder } = await import(url('engine/scene.ts'));
   const { createMaterials } = await import(url('engine/core/materials.ts'));
   const { createScenePieces } = await import(url('engine/scene-pieces.ts'));
+  const { loadAssets } = await import(url('engine/scene-assets.ts'));
   const def = (await import('@scene/scene')).default;
+  const assets = await loadAssets(def.assets ?? {}, { read: readAsset, pictures: false });
   const root = new THREE.Scene();
-  const { builder, finish } = createBuilder(def, root, createMaterials());
+  const { builder, finish } = createBuilder(def, root, createMaterials(), { assets });
   def.build(builder);
   const built = finish();
   return { THREE, def, scene: root, built, pieces: createScenePieces(built) };

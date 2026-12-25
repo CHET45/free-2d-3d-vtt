@@ -150,13 +150,16 @@ export function titlesIn(src) {
 
 /**
  * What a built file says, in lower case and without its escapes; null when it is no text: it holds a zero byte, as
- * pictures, models and fonts do. The squeezed copies are made of files that were read (tools/squeeze.mjs).
+ * pictures and fonts do. Of a GLB model its description, where the names of its nodes and materials are. The squeezed
+ * copies are made of files that were read (tools/squeeze.mjs).
  */
 export function textOf(file) {
   if (/\.(br|gz)$/i.test(file)) return null;
-  const bytes = readFileSync(file);
+  let bytes = readFileSync(file);
+  // the header, then the length of the description and the word JSON, then the description itself
+  if (/\.glb$/i.test(file) && bytes.length > 20) bytes = bytes.subarray(20, 20 + bytes.readUInt32LE(12)).filter((b) => b !== 0);
   if (bytes.includes(0)) return null;
-  return unescaped(bytes.toString('utf8')).toLowerCase();
+  return unescaped(Buffer.from(bytes).toString('utf8')).toLowerCase();
 }
 
 /** Phrases that must never reach players before a reveal: reveal and trap titles, plus the scene's and the campaign's forbidden.txt. */

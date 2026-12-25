@@ -32,6 +32,21 @@ interface Pending {
   seq: number;
 }
 
+/** What a material reads of a mesh besides position, normal and uv, and the numbers per vertex. */
+function extrasOf(material: THREE.Material): Array<[name: 'color' | 'uv1', size: number]> {
+  const out: Array<[name: 'color' | 'uv1', size: number]> = [];
+  if (material.vertexColors) out.push(['color', 4]);
+  if (Object.values(material).some((v) => v instanceof THREE.Texture && v.channel === 1)) out.push(['uv1', 2]);
+  return out;
+}
+
+/** An attribute as plain numbers, `size` per vertex: a file may keep it packed, interleaved or without the last of them, which is then 1. */
+function plainAttribute(from: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined, count: number, size: number): THREE.BufferAttribute {
+  const out = new Float32Array(count * size).fill(size === 4 ? 1 : 0);
+  if (from) for (let i = 0; i < count; i++) for (let k = 0; k < Math.min(size, from.itemSize); k++) out[i * size + k] = from.getComponent(i, k);
+  return new THREE.BufferAttribute(out, size);
+}
+
 let calls = 0;
 const callOrder = new WeakMap<BatchPart, number>();
 const meshParts = new WeakMap<THREE.Object3D, readonly BatchPart[]>();
@@ -96,9 +111,12 @@ export class StaticBatch {
   /** `tag` names the piece this geometry belongs to; `sight`: it blocks sight (see BatchPart.sight). */
   add(geometry: THREE.BufferGeometry, material: THREE.Material, matrix: THREE.Matrix4, tag: string | null = null, sight = true): void {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    const extras = extrasOf(material);
     for (const name of Object.keys(g.attributes)) {
-      if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+      if (name !== 'position' && name !== 'normal' && name !== 'uv' && !extras.some(([e]) => e === name)) g.deleteAttribute(name);
     }
+    // the parts of one material merge only when all of them have the same
+    for (const [name, size] of extras) g.setAttribute(name, plainAttribute(g.attributes[name], g.attributes.position.count, size));
     if (!g.attributes.uv) {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     }
@@ -289,6 +307,47 @@ export class Kit {
 
   add(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0): this {
     this.batch.add(geometry, material, this.top.clone().multiply(localMatrix(x, y, z, ry, rx, rz)), this.tag, this.sight);
+    return this;
+  }
+
+  /**
+   * Every mesh under `object` (a model of `b.asset`, or a group of the scene's own) with its materials, the object's own
+   * zero at (x, y, z), turned by `ry`, `scale` times as big. Only the shapes are taken: no lights, no lines, no animation.
+   */
+  model(object: THREE.Object3D, x = 0, y = 0, z = 0, ry = 0, scale = 1): this {
+    if (!(scale > 0 && Number.isFinite(scale))) throw new Error(`Kit.model: scale above 0 (${scale})`);
+    object.updateWorldMatrix(true, true);
+    const from = new THREE.Matrix4().makeScale(scale, scale, scale);
+    if (object.parent) from.multiply(object.parent.matrixWorld.clone().invert());
+    const base = this.top.clone().multiply(localMatrix(x, y, z, ry));
+    let found = false;
+    object.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.geometry.attributes.position) return;
+      found = true;
+      const whole = from.clone().multiply(o.matrixWorld);
+      if (Math.abs(whole.determinant()) < 1e-12) return;
+      const source = o.geometry as THREE.BufferGeometry;
+      const count = source.attributes.position.count;
+      if (Array.isArray(o.material)) throw new Error(`Kit.model: "${o.name}" has several materials: give each its own mesh`);
+      const material = o.material as THREE.Material;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', plainAttribute(source.attributes.position, count, 3));
+      if (source.attributes.normal) g.setAttribute('normal', plainAttribute(source.attributes.normal, count, 3));
+      if (source.attributes.uv) g.setAttribute('uv', plainAttribute(source.attributes.uv, count, 2));
+      for (const [name] of extrasOf(material)) if (source.attributes[name]) g.setAttribute(name, source.attributes[name]);
+      const corners = source.index ? Array.from(source.index.array) : Array.from({ length: count }, (_, i) => i);
+      // a mirrored node turns its faces inside out: their corners go the other way round
+      if (whole.determinant() < 0) for (let i = 0; i + 2 < corners.length; i += 3) [corners[i + 1], corners[i + 2]] = [corners[i + 2], corners[i + 1]];
+      g.setIndex(corners);
+      // the size and the slant go into the shape, the place and the turn stay a matrix without them, as in every other call
+      const [p, q, s] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+      whole.decompose(p, q, s);
+      const rigid = new THREE.Matrix4().compose(p, q.normalize(), s.set(1, 1, 1));
+      g.applyMatrix4(rigid.clone().invert().multiply(whole));
+      this.batch.add(g, material, base.clone().multiply(rigid), this.tag, this.sight);
+      g.dispose();
+    });
+    if (!found) throw new Error(`Kit.model: no mesh in "${object.name}"`);
     return this;
   }
 

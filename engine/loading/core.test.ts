@@ -176,6 +176,16 @@ test('a pause for the player stops every ceiling', () => {
   assert.equal(p.core.state().done, true);
 });
 
+test('a pause for the files of the scene says so and stops the ceilings too', () => {
+  const p = page();
+  p.core.hold('build');
+  p.core.pause(true, 'assets');
+  p.advance(MAX_MS * 3);
+  assert.deepEqual([p.core.state().stage, p.core.state().done], ['assets', false]);
+  p.core.pause(false);
+  assert.equal(p.core.state().stage, 'build');
+});
+
 test('the bar never goes back and stays short of full until done', async () => {
   const p = page();
   const open = p.core.hold('build');

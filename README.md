@@ -21,6 +21,10 @@ The first start downloads what the table needs and builds the pages; it takes a 
 master's, opens in the browser, and the window shows the links for the players: at home and through the internet.
 If the computer does not let a downloaded file run, [see below](#if-something-goes-wrong).
 
+Some releases also have an archive for each system: `…-windows-x64.zip`, `…-macos-arm64.tar.gz` (`x64` for a Mac with an
+Intel processor), `…-linux-x64.tar.gz`. Everything is inside, Node.js too, so step 1 falls away and the first start neither
+downloads nor builds anything.
+
 With git and a command line it is the same table:
 
 ```sh

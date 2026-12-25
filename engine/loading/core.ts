@@ -40,9 +40,9 @@ export interface LoadingCore {
   finish(): void;
   /**
    * The page waits for the player (the workshop before a character is open): no ceiling counts meanwhile and the
-   * screen stays, a backdrop under the page's own dialog.
+   * screen stays, a backdrop under the page's own dialog. `what`: what it waits for, when it is not the player.
    */
-  pause(on: boolean): void;
+  pause(on: boolean, what?: 'wait' | 'assets'): void;
 }
 
 /**
@@ -65,6 +65,7 @@ export const MAX_MS = 45_000;
 export function createLoadingCore(host: LoadingHost): LoadingCore {
   let pausedFor = 0;
   let pausedAt: number | null = null;
+  let pausedWith: LoadingStage = 'wait';
   /** The time that counts: the page's clock without the pauses. */
   const clock = () => host.now() - pausedFor - (pausedAt === null ? 0 : host.now() - pausedAt);
   const start = clock();
@@ -210,14 +211,15 @@ export function createLoadingCore(host: LoadingHost): LoadingCore {
     },
     state() {
       step();
-      return { progress: progress(), stage: pausedAt !== null && !done ? 'wait' : stage, loaded: finished, total, done };
+      return { progress: progress(), stage: pausedAt !== null && !done ? pausedWith : stage, loaded: finished, total, done };
     },
     finish() {
       done = true;
       stage = 'done';
     },
-    pause(on) {
+    pause(on, what = 'wait') {
       if (on === (pausedAt !== null)) return;
+      pausedWith = what;
       if (on) pausedAt = host.now();
       else {
         pausedFor += host.now() - (pausedAt ?? host.now());

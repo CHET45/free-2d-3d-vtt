@@ -385,6 +385,8 @@ export function createScenePieces(built: BuiltScene, opts: ScenePiecesOptions = 
       const pos = new Float32Array(n * 3);
       const nor = new Float32Array(n * 3);
       const uv = new Float32Array(n * 2);
+      const more = (['color', 'uv1'] as const).filter((name) => list[0].mesh.geometry.attributes[name] !== undefined)
+        .map((name) => ({ name, size: list[0].mesh.geometry.attributes[name].itemSize, out: new Float32Array(n * list[0].mesh.geometry.attributes[name].itemSize) }));
       let o = 0;
       for (const p of list) {
         const src = original(p);
@@ -403,6 +405,7 @@ export function createScenePieces(built: BuiltScene, opts: ScenePiecesOptions = 
           nor[(o + i) * 3 + 2] = normals[v * 3 + 2];
           uv[(o + i) * 2] = uvs[v * 2];
           uv[(o + i) * 2 + 1] = uvs[v * 2 + 1];
+          for (const { name, size, out } of more) for (let k = 0; k < size; k++) out[(o + i) * size + k] = g.attributes[name].array[v * size + k];
         }
         o += corners.length;
       }
@@ -410,6 +413,7 @@ export function createScenePieces(built: BuiltScene, opts: ScenePiecesOptions = 
       geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      for (const { name, size, out } of more) geometry.setAttribute(name, new THREE.BufferAttribute(out, size));
       geometry.computeBoundingSphere();
       const first = list[0];
       const mesh = new THREE.Mesh(geometry, first.mesh.material);

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, SCENES } from './config.mjs';
-import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest, titlesIn } from './build.mjs';
+import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest, textOf, titlesIn } from './build.mjs';
 import { SKILLS } from '../shared/sheet.ts';
 import { HIDDEN_FEATURE, HIDDEN_ITEM, STAT_NAMES } from '../shared/sheet-calc.ts';
 
@@ -222,4 +222,24 @@ test('the titles of a GM source: any quotes, t(), a template by its parts, escap
   assert.deepEqual(titlesIn("subtitle: 'Не то', title: name, title: 'вторая строка'"), ['вторая строка']);
   const long = `Длинное ${'о'.repeat(300)}`;
   assert.deepEqual(titlesIn(`x({ title: '${long}' })`), [long]);
+});
+
+test('the leak check reads the names inside a GLB model, not its numbers', () => {
+  const dir = join(ROOT, 'dist', 'test-glb-text');
+  mkdirSync(dir, { recursive: true });
+  try {
+    const json = Buffer.from('{"asset":{"version":"2.0"},"nodes":[{"name":"Тайный ход"}]} ');
+    const head = Buffer.alloc(20);
+    head.write('glTF', 0, 'latin1');
+    head.writeUInt32LE(2, 4);
+    head.writeUInt32LE(json.length, 12);
+    head.write('JSON', 16, 'latin1');
+    const file = join(dir, 'hall-1a2b3c4d.glb');
+    writeFileSync(file, Buffer.concat([head, json, Buffer.from([0, 0, 1, 2])]));
+    assert.ok(textOf(file).includes('тайный ход'));
+    writeFileSync(join(dir, 'picture.png'), Buffer.from([137, 80, 0, 0]));
+    assert.equal(textOf(join(dir, 'picture.png')), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

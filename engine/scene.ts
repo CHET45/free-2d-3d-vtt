@@ -10,6 +10,7 @@ import { Kit, StaticBatch, type BatchPart } from './core/kit.ts';
 import { rippleLoop } from './core/ripple.ts';
 import { isTone, TONES, type ToneName } from './core/tones.ts';
 import { buildCells } from './scenery-cells.ts';
+import { pickAsset, type AssetPick, type SceneAssets } from './scene-assets.ts';
 import { mapParts, PART_KEY, smallestHolder } from './parts.ts';
 import type { RoomInfo } from './scene-pieces.ts';
 import type { RigModule } from './table/figure/rig-contract.ts';
@@ -125,6 +126,12 @@ export interface SceneDef {
   rigs?: RigModule;
   /** Public authored rule for where a put or thrown prop lands (world metres); leaves ordinary objects unchanged. */
   objectLanding?(id: string, at: Vec3): Vec3;
+  /**
+   * GLB files the scene is built of, by names of its own: `{ hall: new URL('./hall.glb', import.meta.url).href }`. They are
+   * read before `build`, which takes them with `b.asset`. Whole they go to every player: nothing of the game master's may
+   * lie in them, hidden or by its name.
+   */
+  assets?: Readonly<Record<string, string>>;
   build(b: SceneBuilder): void;
 }
 
@@ -152,6 +159,12 @@ export interface SceneBuilder {
   level(id?: string): THREE.Group;
   /** Batched static geometry on a level: thousands of parts, a few draw calls. Merged when the build ends. */
   kit(level?: string): Kit;
+  /**
+   * A model of `assets`, metres, y up, as it stands in its file: `b.kit().model(b.asset('hall'))` makes it a part of the
+   * scene like any kit call (it blocks sight, joins the merged meshes, may be a thing of `b.object`). `only` and
+   * `without` take nodes by their names, so a door of the file can be a door of the table. Each call gives a new copy.
+   */
+  asset(id: string, pick?: AssetPick): THREE.Group;
   /** The roof: shown only with the cutaway off (the view `closed`). Local coordinates. A ceiling seen from below is `ceiling`. */
   readonly roof: Kit;
   readonly roofGroup: THREE.Group;
@@ -509,9 +522,9 @@ export function makePlace(p: PlaceDef, level: string, gm: boolean, picking: THRE
 /** `parts: false` builds the level static whole, as before map parts (the page's `?debug&parts=off`, for measuring). */
 /**
  * `parts`: false builds without map parts (`?debug&parts=off`); `cells`: the scenery's static in cells of the ground
- * (engine/scenery-cells.ts), as a page draws it; the tools in Node leave it whole.
+ * (engine/scenery-cells.ts), as a page draws it; the tools in Node leave it whole; `assets`: the files of `def.assets`, read.
  */
-export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o: { parts?: boolean; cells?: boolean } = {}) {
+export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o: { parts?: boolean; cells?: boolean; assets?: SceneAssets } = {}) {
   const origin = new THREE.Vector3(...(def.origin ?? [0, 0, 0]));
   const levelDefs = def.levels?.length ? [...def.levels].sort((a, b) => a.y - b.y) : [DEFAULT_LEVEL];
   const levels = levelDefs.map((d) => {
@@ -601,6 +614,11 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
       let k = kits.get(l.def.id);
       if (!k) kits.set(l.def.id, (k = new Kit(l.batch)));
       return k;
+    },
+    asset(id, pick) {
+      const root = o.assets?.get(id);
+      if (!root) throw new Error(`No asset "${id}": name its file in "assets" of the scene. There are: ${[...(o.assets?.keys() ?? [])].join(', ') || 'none'}`);
+      return pickAsset(id, root, pick);
     },
     roof: new Kit(roofBatch),
     roofGroup,

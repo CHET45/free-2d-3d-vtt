@@ -16,6 +16,18 @@ master's link. **There is a key in it.** Whoever reads this log can enter as the
 Build the image from a clean copy of the project, as above. An image built in a folder you have played in holds your scenes,
 abilities and things: do not publish it.
 
+### A ready image
+
+A release that has archives for each system has an image as well, for `amd64` and `arm64`. Then there is nothing to build: of
+the project you need `compose.yaml` alone. Take the line `build: .` out of it and change the line under it to
+
+```yaml
+    image: ghcr.io/chet45/free-2d-3d-vtt:latest
+```
+
+`docker compose pull` and `docker compose up -d` bring the next version. A number instead of `latest` keeps you on that one.
+3D scenes of your own need an image you build yourself.
+
 ## The address of the players
 
 There is no tunnel in the image. Name the address the players will open in a file `.env` beside `compose.yaml`:

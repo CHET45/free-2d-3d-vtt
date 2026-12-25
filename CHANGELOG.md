@@ -8,6 +8,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **An archive that needs nothing installed**, for Windows, macOS and Linux: Node.js, the packages and the pages are inside. A
+  release may bring one for each system, and an image for Docker (`ghcr.io/chet45/free-2d-3d-vtt`) with them.
+- **A level made in Blender**: a 3D scene names `.glb` files in `assets`, and `b.asset` with `k.model` puts them in. Their walls
+  hide what lies behind them, and a door of the file can be a door of the table (docs/AUTHORING.md).
 - **A deck and a shelf of pictures.** The game master prepares pictures before the game, many files at once, with captions and in an
   order, and shows the next one with one press. Players find everything they were shown in the log under “Pictures”, earlier
   evenings included.

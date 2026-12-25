@@ -6,6 +6,7 @@ Client code.
 
 - `scene.ts` defines the scene API (`defineScene`, `SceneBuilder`)
 - `app.ts` runs it: `startApp` puts the parts of `engine/app/` together in the order they start (below)
+- `scene-assets.ts` reads the GLB files of `assets` before the build (`b.asset`); `core/glb.ts` is the loader it shares with the figurines
 - `room.ts` builds walls with cutaway
 - `ceiling.ts` shows a ceiling of `b.ceiling(level)` only from below (it fades in to fully opaque while the camera under it looks up steeper than 10°; no shadow, no floor)
 - `input-core.ts` (pure) and `input.ts` (DOM binding) decide who gets pointer and key input: idle layers, one tool mode at a time, key bindings. A tap may travel `tapPx`: 6 px for a mouse, 12 for a finger; a gesture that draws a line asks for less by its `slack`. A finger resting for `HOLD_MS` is asked of the layers as `hold` (the menu of a figurine): no click and no drag follow it. A second finger that comes down before the first one moved past the tap radius makes a pinch: the drag ends as `cancel`, and the camera hears both presses (`pinch`); a drag on its way goes on. On HTML buttons the same is `table/ui/long-press.ts`: a held finger sends `contextmenu`, which iPhones never do. Never compare with `TAP_PX` where a finger may come. `keep('shift' | 'alt')` holds a key for a hand without a keyboard: layers and modes hear it with the pointer (`Pointer.kept`), shortcuts hear the real keys alone, so a kept Alt sets no mark; `press(code)` is a button that stands for a key

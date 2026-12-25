@@ -8,6 +8,7 @@ export type { StairsDef } from './stairs.ts';
 export type { Lifted, RoomFloor, RoomInfo, RoomSide, ScenePiece, ScenePieces } from './scene-pieces';
 export { Kit, StaticBatch, metricBox, metricPlane, mesh } from './core/kit';
 export type { BatchPart } from './core/kit';
+export type { AssetPick } from './scene-assets.ts';
 export type { Materials } from './core/materials';
 export { mulberry32, range, smoothNoise, smoothstep, TileNoise } from './core/random';
 export { cloth, flagstones, noiseSurface, planks, plaque, plaster, tiled } from './core/textures';

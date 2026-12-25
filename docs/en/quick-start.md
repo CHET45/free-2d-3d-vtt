@@ -10,6 +10,10 @@ screen.
    into a folder of its own. With git: `git clone https://github.com/CHET45/free-2d-3d-vtt.git`.
 3. Double-click `start.cmd` on Windows, `start.command` on macOS. On Linux run `./start.sh`.
 
+If the release has an archive named after your system, such as `…-windows-x64.zip`, take that one instead: Node.js and all the
+rest are inside, and step 1 is not needed. Where the guide says `node tools/…`, write `runtime\node tools/…` then
+(`runtime/node tools/…` on macOS and Linux).
+
 The first start downloads what the table needs, builds the pages and opens the example, an inn on a flat map. It takes a few
 minutes. Then the game master's page opens in your browser (`--no-open` keeps it from that), and the window shows:
 

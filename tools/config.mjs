@@ -167,6 +167,8 @@ export function viteConfig(name, { page, dev = false, build = '', plugins = [] }
       outDir: distDir(kind, name, page ?? 'player'),
       emptyOutDir: true,
       chunkSizeWarningLimit: 2500,
+      // a small model written into the code would hide its names from the leak check (tools/build.mjs `textOf`)
+      assetsInlineLimit: (file) => (/\.glb$/i.test(file) ? false : undefined),
     },
   };
 }

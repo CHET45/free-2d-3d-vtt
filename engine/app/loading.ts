@@ -17,6 +17,8 @@ export interface PageLoading {
   holdTable(): () => void;
   /** While the page waits for the player's own step no ceiling of the wait counts. */
   waitForPlayer(on: boolean): void;
+  /** The files the scene is built of: the screen stays until they are here, however slow the network. */
+  needs<T>(files: Promise<T>): Promise<T>;
   /** Every material of the scene compiles while the screen is up, not on the first look at it. */
   warmUp(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void;
   /** First frame is up: the build's gate opens. `busy`: the graphics probe is still at work. */
@@ -54,6 +56,10 @@ export function startLoading(page: PageTraits, notes: Notes): PageLoading {
     },
     holdTable: () => (screen.closed() ? () => {} : core.hold('table')),
     waitForPlayer: (on) => core.pause(on),
+    needs(files) {
+      core.pause(true, 'assets');
+      return core.track(files).finally(() => core.pause(false));
+    },
     warmUp(renderer, scene, camera) {
       core.onLoaded(() => (typeof renderer.compileAsync === 'function' ? renderer.compileAsync(scene, camera) : undefined));
     },
