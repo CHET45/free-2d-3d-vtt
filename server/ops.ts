@@ -41,7 +41,7 @@ import { printCharacter } from '../shared/stable-json.ts';
 import { maskActive } from '../shared/mask.ts';
 import { createReaders, parseAbilityFile } from '../shared/validate.ts';
 import type { Readers } from '../shared/validate.ts';
-import { ANY_PLAYER, TV, charLevel, charSeen, objectFogged, owns, partyText, tokenFlagged, tokenHidden } from '../shared/view.ts';
+import { ANY_PLAYER, TV, charLevel, charSeen, gmOnlyIn, withGmOnly, objectFogged, owns, partyText, tokenFlagged, tokenHidden } from '../shared/view.ts';
 import type { Actor, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import type { LiveCast } from './casts.ts';
@@ -353,6 +353,7 @@ export function charCreate(w: World, a: Actor, req: CharCreateReq, env: OpEnv): 
 export function charPatch(w: World, a: Actor, req: CharPatchReq, env: OpEnv): OpResult<{ rev: number }> {
   const c = w.char(req.id);
   if (!c || !seesChar(w, a, c)) return fail('not-found');
+  if (a.role !== 'gm' && req.set.abilities !== undefined) req = { ...req, set: { ...req.set, abilities: withGmOnly(c.abilities, req.set.abilities, gmOnlyIn(w)) ?? req.set.abilities } };
   const v = mayPatchChar(a, c, req.set, switchesOf(w));
   if (!v.ok) return fail(v.code);
   // mayPatchChar let only the GM and the owner through
@@ -376,7 +377,7 @@ export function charPatch(w: World, a: Actor, req: CharPatchReq, env: OpEnv): Op
     if (r.next.unique !== c.unique) for (const t of fixVitals(w, r.next)) touched.tokens.add(t);
   }
   // an owner given or taken changes who counts as a player in the fight
-  return done({ rev: w.rev('char', c.id, 'gm') }, touched);
+  return done({ rev: w.rev('char', c.id, a.role === 'gm' ? 'gm' : 'sheet') }, touched);
 }
 
 export function charClaim(w: World, a: Actor, id: Id): OpResult<{}> {
@@ -649,7 +650,8 @@ export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): 
   // a template's figurine: death saves exist at its 0 hit points and below (spec «Лист»), and what holds nothing is not kept
   if (next.vitals !== null) settleTokenSheet(next);
   if (!deepEqual(next, t)) w.putToken(next);
-  return done({ rev: w.rev('token', t.id, 'gm') }, touching({ tokens: [t.id], chars: [c.id] }));
+  // a player's own count (revBook): the GM's tells how many changes went past him
+  return done({ rev: w.rev('token', t.id, a.role === 'gm' ? 'gm' : 'owner') }, touching({ tokens: [t.id], chars: [c.id] }));
 }
 
 /** The conditions and death saves a request gives a template's figurine; a condition past the limit refuses it all. */

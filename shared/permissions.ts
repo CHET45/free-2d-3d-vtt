@@ -18,7 +18,9 @@ export interface Switches { settings: Settings; policy: Policy }
 export type PatchRule = 'gm' | 'owner' | 'owner-unlocked' | 'owner-reorder' | 'owner-mixed';
 export const CHAR_PATCH_RULES: Record<keyof CharPatch, PatchRule> = {
   name: 'owner-unlocked', subtitle: 'owner-unlocked', portrait: 'owner-unlocked', look: 'owner-unlocked',
-  stats: 'owner-unlocked', defense: 'owner-unlocked', speed: 'owner-unlocked', nightSight: 'owner-unlocked',
+  stats: 'owner-unlocked', defense: 'owner-unlocked', speed: 'owner-unlocked',
+  /** How far the character sees in the dark is the GM's: a player who could set it would see the whole dark map. */
+  nightSight: 'gm',
   /** hp, hpTemp: owner; hpMax: owner-unlocked. */
   vitals: 'owner-mixed',
   /** `{ op: 'set' }` with only `cur`: owner; everything else: owner-unlocked. */

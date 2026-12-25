@@ -13,6 +13,7 @@ import { applySkin } from './material.ts';
 import { layToRest } from './rest.ts';
 import type { FigurineVisual, VisualEnv, VisualMetrics, VisualStats } from './types.ts';
 import { trackLoad } from '../../loading/track.ts';
+import { download, Missing, queueOf, TooBig } from '../../loading/download.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** A point or a size in metres. */
@@ -35,9 +36,6 @@ const NO_FILE = t('Модель не найдена на сервере');
 const BROKEN = t('Файл модели повреждён');
 const EMPTY = t('В модели нет геометрии');
 
-const TIMEOUT_MS = 20_000;
-/** Answers that say "not now" rather than anything about the file: a busy server, a proxy that ran out of time. */
-const ASK_AGAIN = [408, 429];
 const KEEP_MS = 30_000;
 /** Refusals of files kept at hand; each is a short text, the cap only stops a long session from collecting them. */
 const REFUSALS_KEPT = 64;
@@ -82,25 +80,22 @@ function sizeProblem(bytes: number): string {
   return glbProblem(facts, GLB_RENDER) ?? BROKEN;
 }
 
-async function download(url: string): Promise<ArrayBuffer> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(url, { signal: abort.signal });
-    if (res.status >= 500 || ASK_AGAIN.includes(res.status)) throw loadError(NO_LINK, true);
-    // an id is a hash of the content: an answer about the file itself will not change
-    if (!res.ok) throw loadError(NO_FILE, false);
-    const declared = Number(res.headers.get('content-length'));
-    if (declared > GLB_RENDER.bytes) {
-      abort.abort();
-      throw loadError(sizeProblem(declared), false);
+/** Models downloaded at once: on a slow link a few that finish beat many that share it and all arrive late. */
+const MODELS_AT_ONCE = 2;
+const inTurn = queueOf(MODELS_AT_ONCE);
+
+/** The file, cut off only when nothing arrives for a while (engine/loading/download.ts), in turn with the other models. */
+function fetchModel(url: string): Promise<ArrayBuffer> {
+  return inTurn(async () => {
+    try {
+      return await (await download(url, { maxBytes: GLB_RENDER.bytes })).arrayBuffer();
+    } catch (err) {
+      // an id is a hash of the content: an answer about the file itself will not change
+      if (err instanceof Missing) throw loadError(NO_FILE, false);
+      if (err instanceof TooBig) throw loadError(sizeProblem(err.bytes), false);
+      throw loadError(NO_LINK, true);
     }
-    return await res.arrayBuffer();
-  } catch (err) {
-    throw isLoadError(err) ? err : loadError(NO_LINK, true);
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 }
 
 /**
@@ -148,7 +143,7 @@ interface Held {
 const held = new WeakMap<ModelTemplate, Held>();
 
 async function parse(id: AssetId, env: VisualEnv): Promise<Held> {
-  const buffer = await download(env.assetUrl(id));
+  const buffer = await fetchModel(env.assetUrl(id));
   const facts = describeGlb(new Uint8Array(buffer));
   const problem = glbProblem(facts, GLB_RENDER);
   if (problem !== null) throw loadError(problem, false);

@@ -10,7 +10,7 @@ import type { Ability, CampaignSettings, Character, Id, Token } from './model.ts
 import { parseAbilityFile, parseCharacterFile, parseSettingsFile, parseTableFile } from './validate.ts';
 import {
   ABILITY_FIELDS, CHAR_FIELDS, TOKEN_FIELDS, abilityLevel, charLevel, owns, tokenLevel,
-  calcFor, viewAbility, viewCampaign, viewChar, viewOf, viewToken,
+  calcFor, gmOnlyIn, knowsAbility, viewAbility, viewCampaign, viewChar, viewOf, viewToken, withGmOnly,
 } from './view.ts';
 import type {
   AbilityGm, AbilityLevel, AbilityPublic, Actor, CharGm, CharLevel, CharSheet, TokenLevel, WorldRead,
@@ -415,4 +415,20 @@ test('keys the schema does not know inside vitals, a counter, an icon, a remark 
   );
   assert.deepEqual(mine.tokens.map((t) => [t.id, t.vitals]), [['t-rin', null], ['t-curse', own]]);
   assert.deepEqual(mine.abilities.map((a) => [a.id, a.icon]), [['punch', icon]]);
+});
+
+test('an ability only the GM casts: no sheet below his lists it, its effects go unnamed, a reorder keeps it in place', () => {
+  const kept = [ability('strike', 'approved'), ability('mark', 'draft', { castBy: 'gm' })];
+  const rin = character('rin', 'pc', 'Катя', { abilities: ['strike', 'mark'] });
+  const w = { ability: (id: Id) => kept.find((a) => a.id === id), chars: () => [rin] };
+  const gmOnly = gmOnlyIn(w);
+  assert.deepEqual((viewChar(rin, 1, 'sheet', gmOnly) as CharSheet).abilities, ['strike']);
+  assert.deepEqual((viewChar(rin, 1, 'gm', gmOnly) as CharGm).abilities, ['strike', 'mark']);
+  const knows = knowsAbility(w, KATYA);
+  assert.equal(knows('strike'), true);
+  assert.equal(knows('mark'), false);
+  assert.deepEqual(withGmOnly(['a', 'mark', 'b'], ['b', 'a'], gmOnly), ['b', 'mark', 'a']);
+  assert.equal(withGmOnly(['a', 'mark', 'b'], ['b'], gmOnly), null);
+  assert.equal(withGmOnly(['a', 'mark', 'b'], ['b', 'b'], gmOnly), null);
+  assert.equal(withGmOnly(['a', 'mark', 'b'], ['b', 'mark'], gmOnly), null);
 });

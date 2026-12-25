@@ -218,8 +218,9 @@ describe('char:patch', () => {
     const { rev } = ok(r);
     assert.equal(w.char('rin')!.vitals.hp, 7);
     assert.equal(w.char('rin')!.vitals.hpMax, 12);
-    assert.ok(rev > before);
-    assert.equal(rev, w.rev('char', 'rin', 'gm'));
+    assert.ok(w.rev('char', 'rin', 'gm') > before);
+    // the owner's own count of the changes of the sheet he sees: the GM's would tell how many went past him
+    assert.equal(rev, w.rev('char', 'rin', 'sheet'));
     assert.ok(touchedOf(r).chars.has('rin'));
     assert.equal(touchedOf(r).access, false);
   });
@@ -234,13 +235,15 @@ describe('char:patch', () => {
     assert.equal(code(charPatch(w, GM, { id: 'rin', set: { name: 'Другая' } }, opEnv())), 'ok');
   });
 
-  test('night sight is the owner’s to write; 0 takes it off the sheet', () => {
+  test('night sight is the GM’s to write, never the owner’s; 0 takes it off the sheet', () => {
     const w = table();
-    ok(charPatch(w, MIO, { id: 'rin', set: { nightSight: 60 } }, opEnv()));
-    assert.equal(w.char('rin')!.nightSight, 60);
-    ok(charPatch(w, MIO, { id: 'rin', set: { nightSight: 0 } }, opEnv()));
+    assert.equal(code(charPatch(w, MIO, { id: 'rin', set: { nightSight: 1000 } }, opEnv())), 'forbidden');
     assert.equal('nightSight' in w.char('rin')!, false);
-    assert.equal(code(charPatch(table({ settings: { lockSheets: true } }), MIO, { id: 'rin', set: { nightSight: 60 } }, opEnv())), 'locked');
+    ok(charPatch(w, GM, { id: 'rin', set: { nightSight: 60 } }, opEnv()));
+    assert.equal(w.char('rin')!.nightSight, 60);
+    assert.equal(code(charPatch(w, MIO, { id: 'rin', set: { nightSight: 0 } }, opEnv())), 'forbidden');
+    ok(charPatch(w, GM, { id: 'rin', set: { nightSight: 0 } }, opEnv()));
+    assert.equal('nightSight' in w.char('rin')!, false);
   });
 
   test('another player: a PC is forbidden, an NPC does not exist for them', () => {

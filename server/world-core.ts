@@ -3,7 +3,6 @@
 
 import { withFinalDefense } from '../shared/sheet-calc.ts';
 import { withCursedEnergy, withEnergyResource } from '../shared/cursed-energy.ts';
-import { deepEqual } from '../shared/merge.ts';
 import { defaultSettings, DEFAULT_SWITCHES } from '../shared/model.ts';
 import type {
   Ability, AssetId, AssetMeta, CampaignSettings, Character, Id, ObjectsFile, SceneObject, Settings, Token, TurnState, Vec3,
@@ -68,9 +67,12 @@ export interface World extends WorldRead {
 type Kind = 'char' | 'token' | 'ability';
 const LEVELS: Record<Kind, readonly string[]> = { char: ['card', 'sheet', 'gm'], token: ['public', 'owner', 'gm'], ability: ['public', 'gm'] };
 
-/** What a viewer at `level` sees of an entity, revision aside; for a figurine its place aside too: moves travel apart. */
-function projection(kind: Kind, value: object, level: string): unknown {
-  if (kind === 'char') return viewChar(value as Character, 0, level as CharLevel);
+/**
+ * What a viewer at `level` sees of an entity, revision aside; for a figurine its place aside too: moves travel apart.
+ * `gmOnly`: the abilities a sheet below the GM's leaves out (`gmOnlyIn`).
+ */
+function projection(kind: Kind, value: object, level: string, gmOnly?: (id: Id) => boolean): unknown {
+  if (kind === 'char') return viewChar(value as Character, 0, level as CharLevel, gmOnly);
   if (kind === 'ability') return viewAbility(value as Ability, 0, level as AbilityLevel);
   // the way of a move is a part of the place: it travels with the moves, never as a change of the figurine
   const { path: _path, ...token } = value as Token;
@@ -80,29 +82,64 @@ function projection(kind: Kind, value: object, level: string): unknown {
 
 export interface RevBook {
   rev(kind: Kind, id: Id, level: string): number;
-  /** The entity now holds `value`, changed at `rev`: the GM level takes it, the others when their projection changed. */
+  /**
+   * The entity now holds `value`, changed at `rev`: the GM level takes `rev`, every other level one more of its own count
+   * when its projection changed. A level below the GM's counts only what it sees: its numbers tell nothing of the changes
+   * it never got, and an entity that goes keeps its counts, so one that comes back under the id never repeats a tag.
+   */
   note(kind: Kind, id: Id, value: object, rev: number): void;
+  /** The levels below the GM's of a character again, after an ability's `castBy` changed what they list. */
+  renote(kind: Kind, id: Id): void;
   forget(kind: Kind, id: Id): void;
   last(kind: Kind, id: Id): object | undefined;
 }
 
-export function revBook(): RevBook {
-  const book = new Map<string, { value: object; revs: Record<string, number> }>();
+/** The sheets that list the ability, after a change of it: whether they list it below the GM's may have changed with it. */
+export function renoteHolders(book: RevBook, chars: Iterable<Character>, ability: Id): void {
+  for (const c of chars) if (c.abilities.includes(ability)) book.renote('char', c.id);
+}
+
+/** `gmOnly`: the abilities only the GM casts, which a character's sheet below the GM's leaves out. */
+export function revBook(gmOnly?: (id: Id) => boolean): RevBook {
+  interface Entry { value: object | null; revs: Record<string, number>; seen: Record<string, string> }
+  const book = new Map<string, Entry>();
+  const look = (kind: Kind, value: object, level: string) => JSON.stringify(projection(kind, value, level, gmOnly) ?? null);
+  /** The levels below the GM's: a count of their own, moved on when what they see changed. */
+  const players = (kind: Kind, e: Entry, value: object) => {
+    for (const level of LEVELS[kind]) {
+      if (level === 'gm') continue;
+      const now = look(kind, value, level);
+      if (e.value !== null && e.seen[level] === now) continue;
+      e.seen[level] = now;
+      e.revs[level] = (e.revs[level] ?? 0) + 1;
+    }
+  };
   return {
-    rev: (kind, id, level) => book.get(`${kind}:${id}`)?.revs[level] ?? 0,
+    rev: (kind, id, level) => {
+      const e = book.get(`${kind}:${id}`);
+      return e === undefined || e.value === null ? 0 : (e.revs[level] ?? 0);
+    },
     note(kind, id, value, rev) {
-      const before = book.get(`${kind}:${id}`);
-      const revs: Record<string, number> = {};
-      for (const level of LEVELS[kind]) {
-        const same = before !== undefined && level !== 'gm' && deepEqual(projection(kind, before.value, level), projection(kind, value, level));
-        revs[level] = same ? before.revs[level] : rev;
-      }
-      book.set(`${kind}:${id}`, { value, revs });
+      const key = `${kind}:${id}`;
+      const e = book.get(key) ?? { value: null, revs: {}, seen: {} };
+      players(kind, e, value);
+      e.revs.gm = rev;
+      e.value = value;
+      book.set(key, e);
+    },
+    renote(kind, id) {
+      const e = book.get(`${kind}:${id}`);
+      if (e !== undefined && e.value !== null) players(kind, e, e.value);
     },
     forget(kind, id) {
-      book.delete(`${kind}:${id}`);
+      const e = book.get(`${kind}:${id}`);
+      // the counts stay, so that one coming back under the id never repeats a tag; what was seen goes
+      if (e !== undefined) {
+        e.value = null;
+        e.seen = {};
+      }
     },
-    last: (kind, id) => book.get(`${kind}:${id}`)?.value,
+    last: (kind, id) => book.get(`${kind}:${id}`)?.value ?? undefined,
   };
 }
 
@@ -222,10 +259,12 @@ export function makeWorld(core: Core): World {
     putAbility(a) {
       track(core.abilities.put(a.id, a));
       core.book.note('ability', a.id, a, core.abilities.rev(a.id));
+      renoteHolders(core.book, each(core.chars), a.id);
     },
     dropAbility(id) {
       track(core.abilities.remove(id));
       core.book.forget('ability', id);
+      renoteHolders(core.book, each(core.chars), id);
     },
     setSettings(s) {
       settings = { ...s };
@@ -333,7 +372,7 @@ export function memoryWorld(seed: Partial<{
   const tokens = new Map((seed.tokens ?? []).map((t) => [t.id, t]));
   const assets = new Map((seed.assets ?? []).map((m) => [m.id, m]));
   const reserved = new Set(seed.reserved ?? []);
-  const book = revBook();
+  const book = revBook((id) => abilities.get(id)?.castBy === 'gm');
   for (const c of each(chars)) book.note('char', c.id, c, chars.rev(c.id));
   for (const a of each(abilities)) book.note('ability', a.id, a, abilities.rev(a.id));
   for (const t of tokens.values()) book.note('token', t.id, t, nextRev());

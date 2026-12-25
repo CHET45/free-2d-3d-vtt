@@ -65,6 +65,8 @@ export const LIMITS = {
   players: 32,
   // the browsers known under a typed name (campaign/name-binds.json)
   devicesPerName: 12, boundNames: 200,
+  // a name without characters held in memory (server/name-binds.ts) makes room for another once nobody played under it for so long
+  heldNameMs: 12 * 3600_000,
   /** Characters of a sheet's records and «О себе» the whole party reads: every change of the sheet sends them to every screen. */
   partyText: 200_000,
   castLeadMs: 300, castMaxMs: 60_000,

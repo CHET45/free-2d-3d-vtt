@@ -36,7 +36,7 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
     title: 'Darkvision',
     what: 'How many feet the character sees in the dark by themselves. 0: as far as everybody.',
     affects: 'On a dark map and in a dark scene the character sees farther than the others.',
-    change: 'Type a number of feet. Elves and dwarves usually have 60.',
+    change: 'The GM types the number of feet. Elves and dwarves usually have 60.',
   },
   'sheet.hp': {
     title: 'Hit points',

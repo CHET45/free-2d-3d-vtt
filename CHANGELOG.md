@@ -171,6 +171,15 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   error of a page. The check on GitHub runs it too, and the other checks on macOS as well.
 - For those who change the code: the 3D page (`engine/app.ts`) and the layer of things (`engine/table/objects/layer.ts`) are taken
   apart into small modules, listed in `docs/architecture/`. Nothing on the screen changes.
+- **Fewer small leaks to players.** A player's sheet no longer lists the abilities only the game master casts, and reordering
+  the list keeps them. Darkvision on the sheet is the game master's to set: a player sees it but cannot change it. A thing a
+  player takes out of a technique's store must have a model from a catalog the player can open. The numbers that come with
+  each change no longer let a player count the changes he did not see. A crowd of made-up names no longer frees the name of
+  a newcomer: past the limit a new name waits for the game master, and a name nobody used for 12 hours makes room.
+- **Models and pictures on a slow link.** A figure's model or picture is no longer cut off after 20 seconds: a download stops only
+  when nothing has come for 30 seconds, so a large model over a tunnel or a phone arrives in the end instead of leaving a pawn.
+  Two models download at a time, so the first figures appear sooner; after three failed tries a figure tries again once
+  the connection comes back.
 
 ## 0.2.0
 

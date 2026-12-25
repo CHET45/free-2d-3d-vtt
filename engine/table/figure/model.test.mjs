@@ -5,7 +5,7 @@ import { GLB_RENDER } from '../../../shared/glb.ts';
 import { planTextures } from '../../core/glb.ts';
 import { acquireModel, createModelFigure, fitTransform } from './model.ts';
 
-// a released model is kept for 30 s and a download gives up after 20 s: without this the file would wait for them
+// a released model is kept for 30 s and a download gives up after 30 s of silence: without this the file would wait for them
 mock.timers.enable({ apis: ['setTimeout'] });
 
 const near = (a, b, label = '') => assert.ok(Math.abs(a - b) < 1e-9, `${label}: ${a} is not ${b}`);
@@ -147,7 +147,7 @@ globalThis.fetch = async (url, init) => {
     ok: status >= 200 && status < 300,
     status,
     headers: new Headers({ 'content-length': String(bytes.length) }),
-    arrayBuffer: async () => bytes.slice().buffer,
+    blob: async () => new Blob([bytes.slice()]),
   };
 };
 
@@ -333,26 +333,122 @@ test('a failure of the connection is retried and not remembered', async () => {
   got.release();
 });
 
-test('a download that does not finish in 20 s fails as a failure of the connection', async () => {
-  const id = freshId();
+/** A body that hands `bytes` over in `parts` pieces, one every `everyMs`; it falls silent after `stopAfter` pieces. */
+function slowAnswer(bytes, { parts, everyMs, stopAfter = Infinity }) {
   let signal = null;
-  net.answer.set(url(id), {
-    ok: true, status: 200, headers: new Headers(),
-    arrayBuffer: () => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
-  });
+  const size = Math.ceil(bytes.length / parts);
+  let at = 0;
+  let sent = 0;
+  const answer = {
+    ok: true, status: 200, headers: new Headers({ 'content-length': String(bytes.length) }),
+    body: {
+      getReader: () => ({
+        read: () => new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          if (at >= bytes.length) return resolve({ done: true });
+          if (sent >= stopAfter) return;
+          setTimeout(() => {
+            const value = bytes.slice(at, at + size);
+            at += size;
+            sent++;
+            resolve({ done: false, value });
+          }, everyMs);
+        }),
+      }),
+    },
+  };
+  return { answer, take: (init) => (signal = init.signal) };
+}
+
+/** Runs promise callbacks and moves the clock on by `ms`, a second at a time. */
+async function wait(ms) {
+  for (let t = 0; t < ms; t += 1000) {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    later(1000);
+  }
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
+test('a model whose body keeps coming for 60 s without a pause loads; there is no limit on the whole time', async () => {
+  const id = freshId();
+  const slow = slowAnswer(triangleFile(), { parts: 60, everyMs: 1000 });
+  net.answer.set(url(id), slow.answer);
   const realFetch = globalThis.fetch;
   globalThis.fetch = (u, init) => {
-    signal = init.signal;
+    if (u === url(id)) slow.take(init);
     return realFetch(u, init);
   };
   try {
-    const pending = refusal(acquireModel(id, env()));
-    await Promise.resolve();
-    await Promise.resolve();
-    later(20_000);
-    const err = await pending;
-    assert.equal(err.retry, true);
-    assert.equal(err.message, 'Модель не загрузилась: нет связи');
+    let got = null;
+    acquireModel(id, env()).then((m) => (got = m), (err) => (got = err));
+    await wait(62_000);
+    // reading the finished body and parsing it take turns of the event loop, not of the clock
+    for (let i = 0; i < 200 && got === null; i++) await new Promise((go) => setImmediate(go));
+    assert.ok(got && got.template, `loaded: ${got?.message ?? ''}`);
+    assert.equal(got.template.id, id);
+    got.release();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('a body that falls silent for 30 s is cut off as a failure of the connection, and the next try loads it', async () => {
+  const id = freshId();
+  const bytes = triangleFile();
+  const stuck = slowAnswer(bytes, { parts: 10, everyMs: 1000, stopAfter: 3 });
+  net.answer.set(url(id), stuck.answer);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (u, init) => {
+    if (u === url(id)) stuck.take(init);
+    return realFetch(u, init);
+  };
+  try {
+    let ended = null;
+    acquireModel(id, env()).then(() => (ended = 'loaded'), (err) => (ended = err));
+    await wait(3000 + 28_000);
+    assert.equal(ended, null, 'a silence shorter than 30 s is waited out');
+    await wait(3000);
+    assert.ok(ended instanceof Error);
+    assert.equal(ended.retry, true);
+    assert.equal(ended.message, 'Модель не загрузилась: нет связи');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  net.answer.delete(url(id));
+  net.files.set(url(id), bytes);
+  const again = await acquireModel(id, env());
+  assert.equal(again.template.id, id, 'not remembered: the next try fetches it anew');
+  again.release();
+});
+
+test('at most two models are downloaded at once; the others wait their turn', async () => {
+  const ids = [freshId(), freshId(), freshId(), freshId()];
+  const bytes = triangleFile();
+  const gates = new Map();
+  const realFetch = globalThis.fetch;
+  let open = 0;
+  let most = 0;
+  globalThis.fetch = (u, init) => {
+    if (!ids.map(url).includes(u)) return realFetch(u, init);
+    open++;
+    most = Math.max(most, open);
+    return new Promise((resolve) => gates.set(u, () => {
+      open--;
+      resolve({ ok: true, status: 200, headers: new Headers(), blob: async () => new Blob([bytes.slice()]) });
+    }));
+  };
+  try {
+    const loads = ids.map((id) => acquireModel(id, env()));
+    await wait(0);
+    assert.equal(gates.size, 2, 'two asked, two waiting');
+    for (const id of ids) {
+      for (let i = 0; i < 50 && !gates.has(url(id)); i++) await Promise.resolve();
+      gates.get(url(id))();
+      await wait(0);
+    }
+    const got = await Promise.all(loads);
+    assert.equal(most, 2);
+    for (const g of got) g.release();
   } finally {
     globalThis.fetch = realFetch;
   }

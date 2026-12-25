@@ -283,7 +283,8 @@ is seen across the yard, and so is one with a torch; one who stands in the dark 
   candles on the tables. A table taken away takes its candle along. The fireplace cannot be put out.
 - Light passes through neither walls nor closed doors.
 - What a character saw before is not forgotten in the dark and stays dim.
-- The distance is one for everybody but those with darkvision written on the sheet: they see that far when it is more.
+- The distance is one for everybody but those with darkvision written on the sheet: they see that far when it is more. Only the GM
+  writes darkvision; a player sees it but cannot change it.
 
 ### A move through a wall
 

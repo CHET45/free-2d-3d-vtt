@@ -47,10 +47,17 @@ export interface NameBinds {
    * none in the file takes with it all that held it.
    */
   remember(name: string, print: Print): void;
-  /** The same as `knows` for a name without characters: nobody took it since the server started, or this browser is known. */
-  holds(name: string, print: Print): boolean;
-  /** Such a name is this browser's too. Over the limit of names a new one stays free: a crowd of names frees nobody's. */
-  hold(name: string, print: Print): void;
+  /**
+   * The same as `knows` for a name without characters: nobody took it since the server started, or this browser is known.
+   * While the names held are at their limit, a name none of them is waits for the GM: a crowd of made-up names must not
+   * leave the next newcomer's name free for a second browser. `live`: the keys of the names somebody plays under now.
+   */
+  holds(name: string, print: Print, live: ReadonlySet<string>): boolean;
+  /**
+   * Such a name is this browser's too. At the limit of names a name nobody played under for `LIMITS.heldNameMs` and nobody
+   * plays under now makes room, the longest unused first; while there is none, the new name stays unheld (and `holds` shuts it).
+   */
+  hold(name: string, print: Print, live: ReadonlySet<string>): void;
   flush(): Promise<void>;
   flushSync(): void;
 }
@@ -64,29 +71,43 @@ export async function openNameBinds(env: StoreEnv, onNotice: (n: Notice) => void
     const key = nameKey(name);
     return file.get().names.find((b) => nameKey(b.name) === key);
   };
-  const held = new Map<string, Print[]>();
+  /** The names without characters, in memory: their browsers, and when somebody last played under them. */
+  const held = new Map<string, { prints: Print[]; at: number }>();
+  /** At the limit: the names unused for long and unused now go. Whether there is room afterwards. */
+  const room = (live: ReadonlySet<string>): boolean => {
+    if (held.size < LIMITS.boundNames) return true;
+    const old = env.clock() - LIMITS.heldNameMs;
+    for (const [key, h] of held) if (h.at < old && !live.has(key)) held.delete(key);
+    return held.size < LIMITS.boundNames;
+  };
   const binds: NameBinds = {
-    holds(name, p) {
-      const prints = held.get(nameKey(name));
+    holds(name, p, live) {
       // the second device of a player the GM let in, after a change of scene
-      return prints === undefined || prints.includes(p) || of(name)?.prints.includes(p) === true;
+      if (of(name)?.prints.includes(p) === true) return true;
+      const h = held.get(nameKey(name));
+      return h === undefined ? room(live) : h.prints.includes(p);
     },
-    hold(name, p) {
+    hold(name, p, live) {
       const key = nameKey(name);
-      const prints = held.get(key) ?? [];
-      if (prints.includes(p) || (prints.length === 0 && held.size >= LIMITS.boundNames)) return;
-      held.set(key, [...prints, p].slice(-LIMITS.devicesPerName));
+      const h = held.get(key);
+      if (h === undefined) {
+        if (!room(live)) return;
+        held.set(key, { prints: [p], at: env.clock() });
+        return;
+      }
+      h.at = env.clock();
+      if (!h.prints.includes(p)) h.prints = [...h.prints, p].slice(-LIMITS.devicesPerName);
     },
     knows(name, p) {
       const b = of(name);
       return b === undefined || b.prints.length === 0 || b.prints.includes(p);
     },
     remember(name, p) {
-      binds.hold(name, p);
+      binds.hold(name, p, new Set([nameKey(name)]));
       const b = of(name);
       if (b?.prints.includes(p)) return;
       const rest = file.get().names.filter((x) => x !== b);
-      const before = b?.prints ?? (held.get(nameKey(name)) ?? []).filter((x) => x !== p);
+      const before = b?.prints ?? (held.get(nameKey(name))?.prints ?? []).filter((x) => x !== p);
       const prints = [...before, p].slice(-LIMITS.devicesPerName);
       void file.set({ names: [...rest, { name, prints }].slice(-LIMITS.boundNames) }, { soon: true });
     },

@@ -378,7 +378,8 @@ i.death-mark { cursor: default; }
 .sheet-body h4 { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; font: 600 15px Georgia, 'Times New Roman', serif; color: var(--tx); }
 .sheet-names { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 /* «Правка»: what may change is outlined with the dashed accent line */
-.sheet-inner.editing .sheet-body .inp:not(:focus) { outline: 1px dashed rgba(224, 101, 79, .5); outline-offset: 1px; }
+.sheet-inner.editing .sheet-body .inp:not(:focus):not([readonly]) { outline: 1px dashed rgba(224, 101, 79, .5); outline-offset: 1px; }
+.sheet-inner .sheet-body .inp[readonly] { background: none; opacity: .75; cursor: default; }
 .field.speed { grid-column: span 2; flex-direction: row; align-items: flex-end; gap: 8px; }
 .field.speed .field { flex: none; width: calc(50% - 4px); }
 .field.speed .hint { padding-bottom: 8px; }

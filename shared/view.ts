@@ -595,8 +595,28 @@ export function calcFor(c: Character, level: CharLevel): SheetCalc {
   return sheetCalc(input, (s) => s.kind === 'feature' || readsItem(input.records.inventory, s.item, level, owner));
 }
 
-export function viewChar(c: Character, rev: number, level: CharLevel): CharView {
+/**
+ * A test of ability ids for `viewChar`: the abilities only the GM casts (`castBy: 'gm'`), which are his alone
+ * (`abilityLevel`); a sheet below the GM's lists none of them.
+ */
+export const gmOnlyIn = (w: Pick<WorldRead, 'ability'>) => (id: Id): boolean => w.ability(id)?.castBy === 'gm';
+
+/**
+ * A sheet's list of abilities as somebody who does not see those only the GM casts sent it back (a player's reorder, a
+ * workshop file): each of those at its place among the others again, so that nobody takes off what he never saw. null
+ * when `sent` is no reorder of what he saw.
+ */
+export function withGmOnly(had: readonly Id[], sent: readonly Id[], gmOnly: (id: Id) => boolean): Id[] | null {
+  const shown = had.filter((id) => !gmOnly(id));
+  if (sent.length !== shown.length || new Set(sent).size !== sent.length || !sent.every((id) => shown.includes(id))) return null;
+  let i = 0;
+  return had.map((id) => (gmOnly(id) ? id : sent[i++]));
+}
+
+/** `gmOnly`: the ids a level below the GM's leaves out of `abilities` (`gmOnlyIn`); without it the list goes whole. */
+export function viewChar(c: Character, rev: number, level: CharLevel, gmOnly?: (id: Id) => boolean): CharView {
   const fields = project(c, CHAR_FIELDS, CHAR_COPY, CHAR_ORDER, level);
+  if (level !== 'gm' && gmOnly !== undefined && fields.abilities !== undefined) fields.abilities = fields.abilities.filter((id) => !gmOnly(id));
   // a world written by hand in an old test may lack them; a parsed file never does
   const owner = c.owner === null ? null : nameKey(c.owner);
   fields.bio = bioFor(c.bio ?? [], level, owner);
@@ -690,18 +710,22 @@ export function castReaches(a: Actor, to: readonly string[] | undefined): boolea
  * Whether the viewer reads an effect's source by name: what he already knows of it — the cast reached him by
  * name (`castShown`), or the ability is on a character he owns (`knowsAbility`). Otherwise «скрытая особенность».
  */
-export function effectNamer(w: Pick<WorldRead, 'chars'>, a: Actor): (e: TokenEffect) => boolean {
+export function effectNamer(w: Pick<WorldRead, 'chars'> & Partial<Pick<WorldRead, 'ability'>>, a: Actor): (e: TokenEffect) => boolean {
   const knows = knowsAbility(w, a);
   return (e) => castShown(a, e) || knows(e.ability);
 }
 
-/** What a viewer may know of abilities, as the source of a lasting effect: the GM all, a player those on characters he owns. */
-export function knowsAbility(w: Pick<WorldRead, 'chars'>, a: Actor): (ability: Id) => boolean {
+/**
+ * What a viewer may know of abilities, as the source of a lasting effect: the GM all, a player those on characters he owns
+ * but the ones only the GM casts (`gmOnlyIn`), when the world tells them.
+ */
+export function knowsAbility(w: Pick<WorldRead, 'chars'> & Partial<Pick<WorldRead, 'ability'>>, a: Actor): (ability: Id) => boolean {
   if (a.role === 'gm') return () => true;
   if (a.role !== 'player') return () => false;
   const own = new Set<Id>();
   for (const c of w.chars()) if (owns(a, c)) for (const id of c.abilities) own.add(id);
-  return (id) => own.has(id);
+  const gmOnly = w.ability === undefined ? () => false : gmOnlyIn(w as Pick<WorldRead, 'ability'>);
+  return (id) => own.has(id) && !gmOnly(id);
 }
 
 /** Whether the actor may know what an act aims at: a point always, a figurine they get, an object shown to them. */
@@ -1125,7 +1149,7 @@ export function viewOf(w: WorldRead, a: Actor): TableView {
   for (const c of w.chars()) {
     const level = charLevel(a, c, a.role === 'gm' || charSeen(w, a, c.id));
     if (level === null) continue;
-    chars.push(viewChar(c, w.rev('char', c.id, level), level));
+    chars.push(viewChar(c, w.rev('char', c.id, level), level, gmOnlyIn(w)));
     if (owns(a, c)) for (const id of c.abilities) assigned.add(id);
   }
   const abilities: AbilityView[] = [];

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { describeGlb, glbProblem } from '../shared/glb.ts';
 import { t } from '../shared/i18n.ts';
 import { cleanMaterials, disposeScene, fitTextures, parseGlb, removeLightsAndCameras, takeDraco, takeLoaders } from './core/glb.ts';
+import { Broken, download, insist, Missing } from './loading/download.ts';
 
 /** The models by the names the scene gave them. */
 export type SceneAssets = ReadonlyMap<string, THREE.Object3D>;
@@ -26,58 +27,19 @@ export interface AssetLoading {
   pictures?: boolean;
 }
 
-/** A download that brings nothing for this long has broken off. */
-const STALL_MS = 30_000;
-const TRIES = 3;
-const RETRY_MS = 1500;
 /** The file is the author's own: nothing caps its size, only what the format or the loader cannot do is refused. */
 const NO_CAPS = { bytes: Infinity, triangles: Infinity, draws: Infinity };
 /** The longer side of a texture and the GPU bytes of one file's textures together. */
 const TEXTURES = { side: 2048, budget: 256 * 1024 * 1024 };
 const TEXTURES_WEAK = { side: 1024, budget: 64 * 1024 * 1024 };
 
-/** The connection failed: another try may do. */
-class Broken extends Error {}
-
-async function download(url: string): Promise<ArrayBuffer> {
-  const abort = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const alive = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => abort.abort(), STALL_MS);
-  };
-  alive();
+/** The file over the network, asking again while the connection fails (engine/loading/download.ts). */
+async function fetchFile(url: string): Promise<ArrayBuffer> {
   try {
-    const res = await fetch(url, { signal: abort.signal });
-    if (res.status >= 500) throw new Broken();
-    if (!res.ok || res.body === null) throw new Error(t('файл не найден на сервере'));
-    const pieces: BlobPart[] = [];
-    const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      pieces.push(value as BlobPart);
-      alive();
-    }
-    return await new Blob(pieces).arrayBuffer();
+    return await (await insist(() => download(url))).arrayBuffer();
   } catch (err) {
-    // fetch and the reader throw a TypeError for a lost connection and an AbortError for ours
-    throw err instanceof TypeError || abort.signal.aborted ? new Broken() : err;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** Runs `get`, again after a pause while the connection fails. */
-async function insist<T>(get: () => Promise<T>): Promise<T> {
-  for (let left = TRIES; ; ) {
-    try {
-      return await get();
-    } catch (err) {
-      if (!(err instanceof Broken)) throw err;
-      if (--left === 0) throw new Error(t('нет связи с сервером'));
-      await new Promise((done) => setTimeout(done, RETRY_MS));
-    }
+    if (err instanceof Missing) throw new Error(t('файл не найден на сервере'));
+    throw new Error(t('нет связи с сервером'));
   }
 }
 
@@ -106,14 +68,16 @@ function freeze(mesh: THREE.SkinnedMesh): void {
 }
 
 async function load(url: string, o: AssetLoading): Promise<THREE.Object3D> {
-  const buffer = await (o.read ? o.read(url) : insist(() => download(url)));
+  const buffer = await (o.read ? o.read(url) : fetchFile(url));
   const facts = describeGlb(new Uint8Array(buffer));
   const problem = glbProblem(facts, NO_CAPS);
   if (problem !== null) throw new Error(problem);
   if (facts.needsDraco && typeof Worker === 'undefined') throw new Error('Draco is unpacked only in a browser: save the file without it');
   const [kit, decoder] = await insist(() => Promise.all([takeLoaders(), facts.needsDraco ? takeDraco() : null]).catch(() => {
     throw new Broken();
-  }));
+  })).catch(() => {
+    throw new Error(t('нет связи с сервером'));
+  });
   let scene: THREE.Group;
   try {
     ({ scene } = await parseGlb(buffer, kit, decoder, { pictures: o.pictures }));

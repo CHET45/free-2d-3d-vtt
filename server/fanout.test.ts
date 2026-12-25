@@ -54,6 +54,8 @@ function probe(actor: Actor): Probe {
   return { got, socket: { data, emit: record(false), volatile: { emit: record(true) } } as unknown as TableSocket };
 }
 
+/** The abilities a sheet view lists. */
+const listed = (c: CharView | undefined): unknown => (c as { abilities?: unknown } | undefined)?.abilities;
 const events = (p: Probe, event: string) => p.got.filter((e) => e.event === event).map((e) => e.args);
 
 // ── A screen's copy of the table, built from the snapshot and what follows ──
@@ -248,6 +250,13 @@ function runSequence(seed: number, steps: number): void {
     () => {
       const id = pick(abilityIds());
       if (id) sync(abilityRemark(w, GM, id, { kind: 'add', text: `замечание ${rnd()}` }, env));
+    },
+    () => {
+      // who casts it changed in the file: only the GM, or its owners too
+      const ab = w.ability(pick(abilityIds()) ?? '');
+      if (!ab) return;
+      w.putAbility({ ...ab, castBy: ab.castBy === 'gm' ? null : 'gm' });
+      fan.sync({ ...emptyTouched(), abilities: new Set([ab.id]) });
     },
     () => sync(campaignPatch(w, GM, { title: `Кампания ${Math.floor(rnd() * 10)}` })),
     () => {
@@ -625,6 +634,79 @@ describe('ability access follows assignment, never the status', () => {
     assert.deepEqual((events(gm.probe, 'delta')[0][0] as Delta).gone, { abilities: ['strike'] });
     assert.deepEqual((events(mio.probe, 'delta')[0][0] as Delta).gone, { abilities: ['strike'] });
     assert.deepEqual(w.char('rin')!.abilities, ['strike', 'dash']);
+  });
+
+  test('an ability only the GM casts: its id is in no sheet a player gets, in the snapshot or in a delta', () => {
+    const { w, fan, gm, mio, env, run, clear } = table();
+    w.putAbility(makeAbility('mark', { castBy: 'gm' }));
+    run(charPatch(w, GM, { id: 'rin', set: { abilities: ['strike', 'mark', 'dash'] } }, env));
+    catchUp(mio);
+    assert.deepEqual(listed(mio.replica.chars.get('rin')), ['strike', 'dash']);
+    assert.equal(mio.replica.abilities.has('mark'), false);
+    const fresh = screen(fan, MIO);
+    assert.deepEqual(listed(fresh.replica.chars.get('rin')), ['strike', 'dash']);
+    assert.equal(JSON.stringify(viewOf(w, MIO)).includes('"mark"'), false);
+    catchUp(gm);
+    assert.deepEqual(listed(gm.replica.chars.get('rin')), ['strike', 'mark', 'dash']);
+    // the GM's own edit of it changes nothing a player gets
+    clear();
+    run(abilitySave(w, GM, { id: 'mark', base: w.rev('ability', 'mark', 'gm'), ops: [{ path: '/description', value: 'метка' }] }, env));
+    assert.equal(events(mio.probe, 'delta').length, 0);
+  });
+
+  test('the owner reorders what he sees: the ability only the GM casts stays on the sheet at its place', () => {
+    const { w, mio, env, run } = table();
+    w.putAbility(makeAbility('mark', { castBy: 'gm' }));
+    run(charPatch(w, GM, { id: 'rin', set: { abilities: ['strike', 'mark', 'dash'] } }, env));
+    run(charPatch(w, MIO, { id: 'rin', set: { abilities: ['dash', 'strike'] } }, env));
+    assert.deepEqual(w.char('rin')!.abilities, ['dash', 'mark', 'strike']);
+    catchUp(mio);
+    assert.deepEqual(listed(mio.replica.chars.get('rin')), ['dash', 'strike']);
+    // what is no reorder of what he sees is refused as before
+    const r = charPatch(w, MIO, { id: 'rin', set: { abilities: ['dash'] } }, env);
+    assert.equal(r.ok ? 'ok' : r.code, 'forbidden');
+    assert.deepEqual(w.char('rin')!.abilities, ['dash', 'mark', 'strike']);
+  });
+
+  test("castBy changed by the GM takes the id off the owner's sheet, or puts it back, at once", () => {
+    const { w, fan, mio, env, run, clear } = table();
+    w.putAbility(makeAbility('mark'));
+    run(charPatch(w, GM, { id: 'rin', set: { abilities: ['strike', 'mark', 'dash'] } }, env));
+    catchUp(mio);
+    assert.deepEqual(listed(mio.replica.chars.get('rin')), ['strike', 'mark', 'dash']);
+    clear();
+    // the file edited: castBy is no field of the inspector
+    const flip = (castBy: 'gm' | null) => {
+      w.putAbility({ ...w.ability('mark')!, castBy });
+      fan.sync({ ...emptyTouched(), abilities: new Set(['mark']) });
+    };
+    flip('gm');
+    catchUp(mio);
+    assert.deepEqual(listed(mio.replica.chars.get('rin')), ['strike', 'dash']);
+    assert.equal(mio.replica.abilities.has('mark'), false);
+    flip(null);
+    catchUp(mio);
+    assert.deepEqual(listed(mio.replica.chars.get('rin')), ['strike', 'mark', 'dash']);
+    assert.ok(mio.replica.abilities.has('mark'));
+  });
+
+  test("a player's revisions count only the changes he sees: the GM's notes move none of them", () => {
+    const { w, gm, mio, env, run } = table();
+    const sheet = w.rev('char', 'rin', 'sheet');
+    const card = w.rev('char', 'kei', 'card');
+    for (let i = 0; i < 6; i++) run(charPatch(w, GM, { id: 'rin', set: { gmNotes: { base: textTag(w.char('rin')!.gmNotes), text: `тайна ${i}` } } }, env));
+    for (let i = 0; i < 6; i++) run(charPatch(w, GM, { id: 'guard', set: { gmNotes: { base: textTag(w.char('guard')!.gmNotes), text: `тайна ${i}` } } }, env));
+    assert.equal(w.rev('char', 'rin', 'sheet'), sheet);
+    const r = charPatch(w, MIO, { id: 'rin', set: { vitals: { hp: 3 } } }, env);
+    run(r);
+    // one more than before, whatever the GM did meanwhile; the answer to the owner is his own count too
+    assert.equal(w.rev('char', 'rin', 'sheet'), sheet + 1);
+    assert.equal(r.ok && r.data.rev, sheet + 1);
+    assert.equal(w.rev('char', 'kei', 'card'), card);
+    catchUp(mio);
+    catchUp(gm);
+    assert.equal(mio.replica.chars.get('rin')!.rev, sheet + 1);
+    assert.ok(gm.replica.chars.get('rin')!.rev > sheet + 6);
   });
 
   test('a release takes the abilities away', () => {

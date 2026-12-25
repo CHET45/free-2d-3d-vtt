@@ -10,7 +10,7 @@ import { LIMITS } from '../shared/limits.ts';
 import type {
   Ability, Carrier, Character, HpTrait, Id, Item, LibraryItem, ObjectRight, ObjectsFile, Pose, SceneObject, StepCounter, Token, TokenPlace, TurnState, UndoStep, Vec3,
 } from '../shared/model.ts';
-import { CONSTRUCT_ABILITY, facing, inReach, listItems } from '../shared/objects/make.ts';
+import { CONSTRUCT_ABILITY, CONSTRUCT_LIST, facing, inReach, listItems } from '../shared/objects/make.ts';
 import {
   broughtThing, castMarks, charged, checkLine, checkOutcome, constructStep, handAt, isConstruct, itemPrice, makeLabel, makeOf,
   noCheckLine, noCounter, notInList, payCounter, reactionExtra, remembered, stashOf, TAKE_LEAD_MS, takeOut, takesFromStash, tooLittle,
@@ -741,6 +741,17 @@ export function objectSet(w: World, a: Actor, op: ObjectOp, env: OpEnv): OpResul
  */
 export type ConstructCheck = (o: { char: Character; item: LibraryItem; dc: number }) => { total: number; natural: number } | null;
 
+/** The lists of the library whose items a sheet's owner may name for a stored item: «Созидание», and those its abilities make of. */
+function readableLists(w: World, c: Character): string[] {
+  const lists = new Set([CONSTRUCT_LIST]);
+  for (const id of c.abilities) {
+    const ab = w.ability(id);
+    const from = ab === undefined || ab.castBy === 'gm' ? undefined : makeOf(ab)?.from;
+    if (from !== undefined && 'list' in from) lists.add(from.list);
+  }
+  return [...lists];
+}
+
 /**
  * One way to bring a thing out: the caster casts `req.ability`, whose `does` is `make` (or what
  * `makeOf` reads so), for `req.item` — a library item of its list or an inventory item of the sheet's stash. The thing
@@ -775,6 +786,11 @@ export function makeThing(w: World, a: Actor, req: MakeReq, items: readonly Libr
     const ref = stored.thing;
     const found = ref ? items.find((i) => i.id === ref && i.body.kind === 'shape') : undefined;
     if (found === undefined) return badInput('/item', 'missing', `у предмета «${stored.name}» нет модели для стола`);
+    // the owner names the model himself (an item's `thing` is play): below the GM only one of the lists he may read
+    // (construct:list: «Созидание» and what the sheet's own abilities make things of), never any other piece of the library
+    if (a.role !== 'gm' && !readableLists(w, c).some((list) => listItems(items, list).some((i) => i.id === found.id))) {
+      return badInput('/item', 'ref', `модели предмета «${stored.name}» нет в каталоге: такую вещь на стол ставит ведущий`);
+    }
     model = found;
   }
   const at = req.at;

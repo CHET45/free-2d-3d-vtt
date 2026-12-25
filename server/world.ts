@@ -29,7 +29,7 @@ import { openCollection } from './store/collection.ts';
 import type { ChangeKind, FileCollection, StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
-import { finalOnRead, makeWorld, revBook } from './world-core.ts';
+import { finalOnRead, makeWorld, renoteHolders, revBook } from './world-core.ts';
 import type { World } from './world-core.ts';
 
 export { each, finalOnRead, makeWorld, memoryWorld, revBook } from './world-core.ts';
@@ -144,7 +144,7 @@ export async function openWorld(o: {
   }, env, (n) => emit(emptyTouched(), n));
 
   const DEFAULTS = defaultSettings();
-  const book = revBook();
+  const book = revBook((id) => abilityStore.get(id)?.castBy === 'gm');
   const bags: Record<'characters' | 'abilities', FileCollection<Character> | FileCollection<Ability>> = { characters: charStore, abilities: abilityStore };
   const world = makeWorld({
     scene: o.scene,
@@ -262,6 +262,7 @@ export async function openWorld(o: {
     const a = abilityStore.get(id);
     if (kind === 'removed' || !a) book.forget('ability', id);
     else book.note('ability', id, a, abilityStore.rev(id));
+    renoteHolders(book, charStore.ids().flatMap((c) => charStore.get(c) ?? []), id);
     emit(t, notice);
     if (a && before && effectiveStatus(before) === 'approved' && effectiveStatus(a) === 'changed') {
       emit(emptyTouched(), {

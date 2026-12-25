@@ -182,7 +182,7 @@ test('every field of a character patch has a rule, and the GM-only fields are th
     'name', 'subtitle', 'portrait', 'look', 'stats', 'defense', 'speed', 'nightSight', 'vitals', 'counters', 'notes', 'abilities', 'gmNotes', 'owner', 'kind', 'unique',
   ];
   assert.deepEqual(Object.keys(CHAR_PATCH_RULES).sort(), [...fields].sort());
-  assert.deepEqual(Object.keys(CHAR_PATCH_RULES).filter((k) => CHAR_PATCH_RULES[k as keyof CharPatch] === 'gm').sort(), ['gmNotes', 'kind', 'owner', 'unique']);
+  assert.deepEqual(Object.keys(CHAR_PATCH_RULES).filter((k) => CHAR_PATCH_RULES[k as keyof CharPatch] === 'gm').sort(), ['gmNotes', 'kind', 'nightSight', 'owner', 'unique']);
 });
 
 test('a patch is all or nothing: one field the owner may not change refuses the whole patch', () => {

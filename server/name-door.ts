@@ -47,8 +47,14 @@ export function createNameDoor(o: {
   const refused = new Map<string, number>();
   const spot = (s: TableSocket, name: string): string => `${nameKey(name)}|${printIn(s)}`;
   const isRefused = (s: TableSocket, name: string): boolean => (refused.get(spot(s, name)) ?? 0) > o.clock();
+  /** The keys of the names pages play under now: a crowd of other names never pushes them out of memory (name-binds.ts). */
+  const live = (): Set<string> => {
+    const out = new Set<string>();
+    for (const s of o.sockets()) if (s.data.actor.role === 'player') out.add(s.data.actor.key);
+    return out;
+  };
   const shutFor = (owners: ReadonlySet<string>, name: string, print: Print): boolean =>
-    !o.open() && !(owners.has(nameKey(name)) ? o.binds.knows(name, print) : o.binds.holds(name, print));
+    !o.open() && !(owners.has(nameKey(name)) ? o.binds.knows(name, print) : o.binds.holds(name, print, live()));
   const gmHere = (): boolean => [...o.sockets()].some((s) => s.data.actor.role === 'gm');
   const told = new WeakMap<TableSocket, string>();
   let toldGm = '[]';
@@ -111,7 +117,7 @@ export function createNameDoor(o: {
             o.binds.remember(a.name, printIn(s));
             s.data.bound = a.key;
           } else {
-            o.binds.hold(a.name, printIn(s));
+            o.binds.hold(a.name, printIn(s), live());
           }
         }
       }

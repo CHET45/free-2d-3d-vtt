@@ -3,6 +3,7 @@
 import type { AssetId } from '../../../shared/model.ts';
 import type { VisualEnv } from './types.ts';
 import { trackLoad } from '../../loading/track.ts';
+import { download, Missing, queueOf } from '../../loading/download.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** `retry` is true for failures of the network, false for failures of the file itself. The message is Russian. */
@@ -19,9 +20,6 @@ const NO_LINK = t('Картинка не загрузилась: нет связ
 const NO_FILE = t('Картинка не загрузилась: файла нет на сервере');
 const BROKEN = t('Картинка не загрузилась: файл повреждён');
 
-const TIMEOUT_MS = 20_000;
-/** Answers that say "not now" rather than anything about the file: a busy server, a proxy that ran out of time. */
-const ASK_AGAIN = [408, 429];
 const PROBE_SIDE = 64;
 /** Decoded pictures kept at hand. A baked texture outlives its picture, so this only has to cover re-bakes. */
 const KEPT = 12;
@@ -30,10 +28,6 @@ const DECODES_AT_ONCE = 2;
 
 function loadError(message: string, retry: boolean): LoadError {
   return Object.assign(new Error(message), { retry });
-}
-
-function isLoadError(err: unknown): err is LoadError {
-  return err instanceof Error && typeof (err as Partial<LoadError>).retry === 'boolean';
 }
 
 /** Pure: RGBA pixels of a probe. */
@@ -78,21 +72,7 @@ export function probeAlpha(bitmap: ImageBitmap): AlphaInfo {
   return measureAlpha(probe.getImageData(0, 0, PROBE_SIDE, PROBE_SIDE).data, PROBE_SIDE, PROBE_SIDE);
 }
 
-let decoding = 0;
-const queue: Array<() => void> = [];
-
-async function inTurn<T>(decode: () => Promise<T>): Promise<T> {
-  if (decoding < DECODES_AT_ONCE) decoding++;
-  else await new Promise<void>((go) => queue.push(go));
-  try {
-    return await decode();
-  } finally {
-    // the place goes straight to the next in line, so a newcomer cannot slip in between
-    const next = queue.shift();
-    if (next) next();
-    else decoding--;
-  }
-}
+const inTurn = queueOf(DECODES_AT_ONCE);
 
 async function reduce(full: ImageBitmap, width: number, height: number): Promise<ImageBitmap> {
   const small = await createImageBitmap(full, { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' }).catch(() => null);
@@ -130,20 +110,14 @@ async function decode(blob: Blob, maxSide: number): Promise<ImageBitmap> {
   }
 }
 
-async function download(url: string, maxSide: number): Promise<ImageBitmap> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+async function fetchPicture(url: string, maxSide: number): Promise<ImageBitmap> {
   let blob: Blob;
   try {
-    const res = await fetch(url, { signal: abort.signal });
-    if (res.status >= 500 || ASK_AGAIN.includes(res.status)) throw loadError(NO_LINK, true);
-    // an id is a hash of the content: an answer about the file itself will not change
-    if (!res.ok) throw loadError(NO_FILE, false);
-    blob = await res.blob();
+    // cut off only when nothing arrives for a while (engine/loading/download.ts): a large picture on a slow link is fine
+    blob = await download(url);
   } catch (err) {
-    throw isLoadError(err) ? err : loadError(NO_LINK, true);
-  } finally {
-    clearTimeout(timer);
+    // an id is a hash of the content: an answer about the file itself will not change
+    throw loadError(err instanceof Missing ? NO_FILE : NO_LINK, !(err instanceof Missing));
   }
   return inTurn(() => decode(blob, maxSide));
 }
@@ -179,7 +153,7 @@ export function loadBitmap(id: AssetId, maxSide: number, env: Pick<VisualEnv, 'a
   const key = `${id}|${maxSide}`;
   const known = touch(key);
   if (known) return known.promise;
-  const entry: Kept = { promise: trackLoad(download(env.assetUrl(id), maxSide)), bitmap: null, settled: false };
+  const entry: Kept = { promise: trackLoad(fetchPicture(env.assetUrl(id), maxSide)), bitmap: null, settled: false };
   kept.set(key, entry);
   for (const [oldest, held] of kept) {
     if (kept.size <= KEPT) break;

@@ -153,14 +153,14 @@ test('a server that asks to wait is a connection that failed; any other refusal 
   }
 });
 
-test('no answer within 20 s is a failure of the network', async () => {
+test('no answer for 30 s is a failure of the network', async () => {
   const id = freshId();
   net.serve(url(id), 'hang');
   let ended = null;
   const load = loadBitmap(id, 512, env);
   load.then(() => (ended = 'loaded'), (err) => (ended = err));
   await settle();
-  mock.timers.tick(19_999);
+  mock.timers.tick(29_999);
   await settle();
   assert.equal(ended, null);
   mock.timers.tick(1);

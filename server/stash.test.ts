@@ -12,7 +12,8 @@ import { TAKE_LEAD_MS } from '../shared/objects/traits/jjk/stash.ts';
 import type { Actor } from '../shared/view.ts';
 import { objectSet, takeFromStash } from './object-ops.ts';
 import { emptyObjects } from './objects.ts';
-import { objectEnv, player } from './objects-testkit.ts';
+import { GM, objectEnv, player } from './objects-testkit.ts';
+import { charPatch } from './ops.ts';
 import type { OpResult } from './ops.ts';
 import { fakeClock, makeAbility, makeChar, makeToken } from './testkit.ts';
 import { memoryWorld } from './world.ts';
@@ -26,7 +27,9 @@ const model = (id: string): LibraryItem => ({
   body: { kind: 'shape', shape: { kind: 'parts', parts: [{ kind: 'box', size: [0.3, 0.2, 0.2], at: [0, 0, 0], color: '#888888' }] } },
   hp: 2, tough: 1, solid: false, walk: false, shatter: true, hidden: false, aura: null, rounds: null,
 });
-const LIBRARY = [model('made-laptop'), model('made-rope')];
+// outside the catalog of «Созидание»: no price and no list, a piece only the GM puts on the table
+const { cost: _cost, ...secret } = model('secret-gate');
+const LIBRARY: LibraryItem[] = [model('made-laptop'), model('made-rope'), secret];
 
 const stored = (id: string, name: string, thing?: string, where: Item['where'] = 'stash'): Item => ({
   id, name, qty: 1, where, worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null, by: 'sp4rkw1re',
@@ -86,6 +89,20 @@ describe('stash:take', () => {
     assert.equal(code(take('camera', { a: KATYA })), 'not-found');
     assert.equal(code(take('camera', { a: KATYA, caster: 't-kei' })), 'bad-input', 'Кэй keeps nothing');
     assert.equal(w.env.objects.length, 0);
+  });
+
+  test('a model outside the catalog: her own sheet may name it, but nothing comes out for her; the GM takes it out', () => {
+    const { w, take, clock } = setup();
+    // a player's edit of the item is play, and names any library id
+    const r = charPatch(w, TI, { id: 'ti', set: { ops: [{ op: 'patch', list: 'items', id: 'camera', set: { thing: 'secret-gate' } }] } }, objectEnv(clock));
+    assert.equal(code(r), 'ok');
+    const refused = take('camera');
+    assert.equal(code(refused), 'bad-input');
+    assert.match(!refused.ok ? refused.msg ?? '' : '', /каталог/);
+    assert.equal(w.env.objects.length, 0);
+    const byGm = take('camera', { a: GM });
+    assert.ok(byGm.ok, JSON.stringify(byGm));
+    assert.equal(w.object(byGm.data.id)?.tpl, 'secret-gate');
   });
 
   test('her player puts the thing back: it goes, and nobody else below the GM may', () => {

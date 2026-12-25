@@ -8,7 +8,7 @@ import type { MaskChange } from '../shared/mask.ts';
 import { copyPath, pathRuns } from '../shared/path.ts';
 import type { Delta, TokenMove } from '../shared/protocol.ts';
 import {
-  abilityLevel, actTargetShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, objectLevelIn, objectReached, owns, pathShown, tokenLevelIn, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
+  abilityLevel, actTargetShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, objectLevelIn, objectReached, owns, pathShown, tokenLevelIn, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
   viewTurn,
 } from '../shared/view.ts';
 import type { AbilityLevel, Actor, CharLevel, EnvHead, ObjectLevel, TableView, TokenLevel, WorldRead } from '../shared/view.ts';
@@ -164,7 +164,7 @@ function upsert(w: WorldRead, actor: Actor, delta: Delta, key: string, tag: stri
   switch (key.slice(0, 2)) {
     case 'c:': {
       const c = w.char(id);
-      if (c) (delta.chars ??= []).push(viewChar(c, rev, level as CharLevel));
+      if (c) (delta.chars ??= []).push(viewChar(c, rev, level as CharLevel, gmOnlyIn(w)));
       return;
     }
     case 't:': {
@@ -314,6 +314,12 @@ export function createFanout(w: WorldRead, sockets: () => Iterable<TableSocket>)
       for (const tok of w.tokensOf(id)) keys.add(`t:${tok.id}`);
     }
     for (const id of t.abilities) keys.add(`a:${id}`);
+    // a sheet below the GM's lists an ability or not by its castBy (gmOnlyIn)
+    if (t.abilities.size > 0) {
+      for (const c of w.chars()) if (c.abilities.some((id) => t.abilities.has(id))) keys.add(`c:${c.id}`);
+      // and whether a player reads the name of a lasting effect it left (knowsAbility)
+      for (const tok of w.tokens()) if (tok.effects?.some((e) => t.abilities.has(e.ability))) keys.add(`t:${tok.id}`);
+    }
     if (t.access) for (const ab of w.abilities()) keys.add(`a:${ab.id}`);
     // the names of lasting effects follow what abilities a player may know
     if (t.access) for (const tok of w.tokens()) if (tok.effects !== undefined) keys.add(`t:${tok.id}`);
