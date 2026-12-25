@@ -16,6 +16,9 @@ export interface SayRequest {
 /** A picture the GM shows. `title`: his words under it, which the players read; '' for none. */
 export interface ShownPicture { id: Id; asset: AssetId; title: string }
 
+/** A picture the GM has prepared: his deck, in the order he shows it. */
+export interface DeckPicture { asset: AssetId; title: string }
+
 /** A figurine as a line of the journal names it: its label, else its character's name, as the table shows it. */
 export interface JournalFigure { token: Id; name: string }
 
@@ -59,8 +62,11 @@ export type JournalEntry =
    * of all he wrote to, a player his own name alone.
    */
   | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string; names?: string[] }
-  /** A picture the GM showed, for those he showed it to. `to`, GM sockets only: their names, null for everyone. */
-  | { id: string; at: number; kind: 'picture'; asset: AssetId; title: string; to?: string[] | null }
+  /**
+   * A picture the GM showed, for those he showed it to. `to`, GM sockets only: their names, null for everyone. `shelf`: from
+   * before this run or recording; the pictures alone show it, it is no line of this evening.
+   */
+  | { id: string; at: number; kind: 'picture'; asset: AssetId; title: string; to?: string[] | null; shelf?: true }
   /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on. */
   | { id: string; at: number; kind: 'service'; what: JournalServiceWhat; text: string };
 
@@ -74,6 +80,10 @@ export interface JournalRequests {
   'picture:show':   { req: { asset: AssetId; title: string; to: string[] | null };   res: { screens: number } };
   /** GM only: takes it off every screen; the lines of the journal stay. */
   'picture:hide':   { req: {};                                                       res: {} };
+  /** GM only: a shown picture leaves the journal and the shelf of everyone; `id` is its line. */
+  'picture:forget': { req: { id: string };                                           res: {} };
+  /** GM only: his deck as it is now, the whole of it. His screens get it as the event `deck`. */
+  'picture:deck':   { req: { deck: DeckPicture[] };                                  res: {} };
   /**
    * GM only: this screen's journal shows the service lines (marks, moves, sheets, appearances, states) or not. The
    * server answers with `journal:history` for the new choice before the ack. Every connect starts without them.
@@ -89,8 +99,10 @@ export interface JournalEvents {
   journal(e: JournalEntry): void;
   /** The GM shows this screen a picture; null: he takes it off. */
   picture(p: ShownPicture | null): void;
+  /** GM sockets only: the pictures he has prepared, the whole deck after every change of it. */
+  deck(deck: DeckPicture[]): void;
   /**
-   * The newest lines of this socket's journal, as `Snapshot.journal`, after a rename and after `journal:service`. It
+   * The newest lines of this socket's journal, as `Snapshot.journal`, after a rename, a forgotten picture and `journal:service`. It
    * replaces what the page holds.
    */
   'journal:history'(list: JournalEntry[]): void;

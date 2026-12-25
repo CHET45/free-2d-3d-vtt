@@ -16,6 +16,7 @@ import type { PlaySessions } from './play-session.ts';
 import type { PlayerKeys } from './player-keys.ts';
 import type { Relay } from './relay.ts';
 import type { RollAsks } from './roll-asks.ts';
+import type { Shown } from './shown.ts';
 import type { Sketch } from './sketch.ts';
 import type { Sound } from './sound.ts';
 import type { TableSocket } from './table-types.ts';
@@ -44,6 +45,7 @@ export function createSnapshots(o: {
   sketch: Sketch;
   party: Party;
   encounters: Encounters;
+  shown: Shown;
   wallsFirst: Follow['wallsFirst'];
 }): (socket: TableSocket) => Snapshot {
   const { world: w, clock, keys, door, relay, fan, casts, journal, sound, sketch, party } = o;
@@ -70,6 +72,7 @@ export function createSnapshots(o: {
       ...(gm && o.tv() !== null ? { tv: o.tv()! } : {}),
       ...(gm && party.waiting().length > 0 ? { party: party.waiting() } : {}),
       ...(gm && o.encounters.list().length > 0 ? { encounters: o.encounters.list() } : {}),
+      ...(gm && o.shown.deck().length > 0 ? { deck: o.shown.deck() } : {}),
       ...(door.waiting(socket) !== null ? { waiting: door.waiting(socket)! } : {}),
       table: fan.attach(socket, a),
       casts: casts.list(a, clock()),

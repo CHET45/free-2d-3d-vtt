@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { borderOf, planShift, shiftOf, snapView, type Kept } from './shift.ts';
+import { borderOf, planShift, shakeWithin, shiftOf, snapView, type Kept } from './shift.ts';
 import { toScreen, type View } from './view.ts';
 
 const S = { w: 1280, h: 800 };
@@ -54,4 +54,11 @@ test('a zoom draws every group without the border, and so does a hand too fast f
 
 test('a map at rest draws nothing', () => {
   assert.deepEqual(planShift([{ view: at(10), pad: 0 }, { view: at(10), pad: 160 }], at(10), 0, 160, 1), [null, null]);
+});
+
+test('a shake moves the map no farther than the darkness over it was drawn', () => {
+  assert.deepEqual(shakeWithin([32, -20], [0, 0], 96), [32, -20]);
+  assert.deepEqual(shakeWithin([32, -20], [-80, 0], 96), [16, -20]);
+  assert.deepEqual(shakeWithin([32, -20], [96, -100], 96), [0, 0]);
+  assert.deepEqual(shakeWithin([32, -20], [0, 0], 0), [0, 0]);
 });

@@ -8,7 +8,7 @@ import type { SketchView } from '../sketch.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from '../view.ts';
 import type { FileProblem } from './campaign.ts';
 import type { CastEvent } from './casts.ts';
-import type { JournalEntry } from './journal.ts';
+import type { DeckPicture, JournalEntry } from './journal.ts';
 import type { Knock, PlayersLink, RosterEntry, TvLink, Waiting } from './players.ts';
 import type { PlaySessionStatus } from './record.ts';
 import type { PropPayload, RevealPayload } from './relay.ts';
@@ -59,6 +59,8 @@ export interface Snapshot {
   party?: Traveller[];
   /** GM only: the prepared encounters, the deleted ones that can be brought back among them; absent: none. */
   encounters?: Encounter[];
+  /** GM only: the pictures he has prepared to show; absent: none. */
+  deck?: DeckPicture[];
   /** What plays at the table; absent: from a server or a replay that has none. */
   sound?: TableSound;
   /** The rolls the GM asks of this player that wait for an answer; absent: none. */

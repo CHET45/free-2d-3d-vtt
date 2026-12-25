@@ -22,7 +22,7 @@ import { setupUI, showFatal, type ButtonDef, type UI, type UiPlace } from '../en
 import { smallOf, type Map2d, type MapPlace, type ScenePage } from '../shared/map2d.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { drawGrid } from './grid.ts';
-import { borderOf, planShift, shiftOf, snapView, type Kept } from './shift.ts';
+import { borderOf, planShift, shakeWithin, shiftOf, snapView, type Kept } from './shift.ts';
 import { createPictures, drawPicture } from './pictures.ts';
 import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerPoint } from './ruler.ts';
 import { blend, clampView, createFitRoom, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
@@ -34,6 +34,7 @@ export const LAYERS = ['map', 'grid', 'under', 'tokens', 'over', 'fog', 'tools']
 export type LayerName = (typeof LAYERS)[number];
 /** Those drawn for one view and shifted together (shift.ts). The labels over the map go with the figurines. */
 const GROUPS: readonly (readonly LayerName[])[] = [['map', 'grid'], ['fog'], ['under', 'tokens', 'over', 'tools']];
+const FOG = 1;
 const FIGURES = 2;
 
 /** What a drawing gets each frame it is asked for. */
@@ -401,11 +402,12 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   }
   /** Where the canvases and the labels stand: each group by its shift, all but the topmost by the shake of an effect. */
   function placeLayers(): void {
+    const [jx, jy] = shakeWithin(jolt, shifts[FOG], padOf.get('fog') ?? 0);
     GROUPS.forEach((group, i) => {
       const [x, y] = shifts[i];
       for (const name of group) {
         const { canvas } = layers.get(name)!;
-        const [dx, dy] = canvas === top ? [x, y] : [x + jolt[0], y + jolt[1]];
+        const [dx, dy] = canvas === top ? [x, y] : [x + jx, y + jy];
         const at = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
         if (canvas.style.transform !== at) canvas.style.transform = at;
       }
@@ -434,12 +436,13 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
         // the figurines, when something moves on them, are drawn at every frame: the border would be drawn for nothing
         pad = i === FIGURES ? 0 : pad ?? border;
       } else if (marked.length > 0 && pad === null) {
-        for (const l of marked) due.set(l, i === 0 ? border : 0);
+        // the darkness as wide as the map it lies on: a shake moves them both
+        for (const l of marked) due.set(l, i === FIGURES ? 0 : border);
         return;
       }
       if (pad === null) return;
-      if (!stands && i === FIGURES) for (const fn of viewListeners) fn();
       drawnFor[i] = shown;
+      if (!stands && i === FIGURES) for (const fn of viewListeners) fn();
       for (const l of group) due.set(l, pad);
     });
     // a drawing may mark a layer for the next frame (the speed ring follows the figurines): taken apart first
@@ -448,11 +451,11 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       const at = drawnFor[i] && shiftOf(drawnFor[i]!, shown, dpr);
       if (at) shifts[i] = at;
     });
-    placeLayers();
     for (const name of LAYERS) {
       const pad = due.get(name);
       if (pad !== undefined) drawLayer(name, pad);
     }
+    placeLayers();
     return dirty.size > 0 || settling.length > 0;
   }
   function frame(time: number): void {

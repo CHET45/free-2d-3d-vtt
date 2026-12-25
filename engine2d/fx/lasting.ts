@@ -106,8 +106,8 @@ export function createLasting2d({ ctx, tokens, clock, quality: detail }: Lasting
   let lastPosition = '';
 
   function positionKey(): string {
-    const v = ctx.view(); const s = ctx.screen();
-    return JSON.stringify([v.x, v.z, v.scale, s.w, s.h, [...entries.values()].map(({ e }) => [e.token, tokens.at(e.token), tokens.facing(e.token), tokens.radius(e.token)])]);
+    // not where the view stands: a map drawn along by a hand would wake the effects, and they the figurines, at every frame
+    return JSON.stringify([ctx.view().scale, [...entries.values()].map(({ e }) => [e.token, tokens.at(e.token), tokens.facing(e.token), tokens.radius(e.token), onScreen(e.token)])]);
   }
 
   function timeOf(x: Entry, now: number): number {

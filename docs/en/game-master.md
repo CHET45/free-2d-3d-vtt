@@ -206,7 +206,11 @@ Each is a card with an animation. **▶ For me** plays it on your screen only. G
 ## Pictures and sound
 
 The tools of the bottom panel have **Show a picture**: it opens on the players' screens with a caption, for everyone or for a
-few. **Music** plays one track and **Ambience** another over it, rain or a tavern; each player has a volume of their own.
+few. Prepare them before the game in the deck below: **Several to the deck…** takes many files at once, a press takes one up to write
+its caption, **Show the next one** shows the picture after it. Only you see the deck. What was shown stays in the log under
+**Pictures**, for each player their own ones, on later evenings too; × over a picture takes it away from everyone.
+
+**Music** plays one track and **Ambience** another over it, rain or a tavern; each player has a volume of their own.
 
 ## Private messages
 

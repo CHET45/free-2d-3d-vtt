@@ -18,6 +18,7 @@ import { castFor } from './casts.ts';
 import type { LiveCast } from './casts.ts';
 import type { ChronicleBody, VitalsChange } from './chronicle.ts';
 import type { RollOrigin } from './rolls.ts';
+import type { Shown, ShownLine } from './shown.ts';
 import type { TableSocket } from './session.ts';
 
 /**
@@ -201,7 +202,7 @@ export function serviceOf(body: ChronicleBody, by: Actor | null): { what: Journa
 // ── The journal of a server run ──────────────────────────────────────────────
 
 export interface Journal {
-  /** A new recording or a restored checkpoint starts with an empty live history. */
+  /** A new recording or a restored checkpoint starts with an empty live history; the pictures shown stay on the shelf. */
   clear(): void;
   /** A roll at the moment it is shown, for the history (live, the event `roll` is its line); `origin`: the actor of the rolling screen then. */
   roll(e: RollEvent, origin: RollOrigin): void;
@@ -213,6 +214,8 @@ export interface Journal {
   rename(fromKey: string, to: string): void;
   /** A picture the GM showed: to these names, or to everyone. */
   picture(p: Pick<ShownPicture, 'asset' | 'title'>, to: string[] | null): void;
+  /** A shown picture leaves every journal; false: there is no such line. */
+  forget(id: string): boolean;
   /** A line of the chronicle: a fight's start, round or end, or a service line. Every other kind is passed over. */
   line(body: ChronicleBody, by: Actor | null): void;
   /** The lines `s` may know, oldest first: of each kind kept, at most the cap. */
@@ -232,25 +235,33 @@ export function createJournal(o: {
   cap?: number;
   /** Whether an actor may know a character (shared/view.ts `knowsChar`); without it nobody but the GM does. */
   knows?(a: Actor, char: Id): boolean;
+  /** Where the pictures shown are kept between the runs (shown.ts); without it they last as long as the server. */
+  shown?: Pick<Shown, 'lines' | 'keep'>;
 }): Journal {
   const cap = o.cap ?? LIMITS.journalHistory;
   /**
-   * Four rings: rolls, casts and rounds; messages and pictures for everyone; private ones; the GM's service lines. Neither
-   * a flood of moves nor a talkative player can push a roll out of the history, and a history of messages cut short by
-   * private lines would tell the others that there were some.
+   * Rings: rolls, casts and rounds; messages for everyone; private ones; the GM's service lines; the pictures for everyone
+   * and those for some, which are kept in a file. Neither a flood of moves nor a talkative player can push a roll out of
+   * the history, and a history of messages cut short by private lines would tell the others that there were some.
    */
   const main: JournalRecord[] = [];
   const messages: JournalRecord[] = [];
   const direct: JournalRecord[] = [];
   const service: JournalRecord[] = [];
+  type Picture = Extract<JournalRecord, { kind: 'picture' }>;
+  const pictures: Picture[] = [];
+  const picturesTo: Picture[] = [];
+  const keepPictures = (): void => o.shown?.keep([...pictures, ...picturesTo].sort((x, y) => x.n - y.n)
+    .map(({ entry: { id, at, asset, title, to } }): ShownLine => ({ id, at, asset, title, to })));
   const ringOf = (r: JournalRecord) => {
     if (r.kind === 'service') return service;
     if (r.kind === 'say') return r.entry.to === 'all' ? messages : direct;
-    if (r.kind === 'picture') return r.entry.to === null ? messages : direct;
+    if (r.kind === 'picture') return r.entry.to === null ? pictures : picturesTo;
     return main;
   };
   const serviceOn = new WeakSet<TableSocket>();
   let n = 0;
+  for (const l of o.shown?.lines() ?? []) (l.to === null ? pictures : picturesTo).push({ kind: 'picture', n: ++n, entry: { ...l, kind: 'picture', shelf: true } });
   let sendFailed = false;
   let lineFailed = false;
 
@@ -279,9 +290,11 @@ export function createJournal(o: {
   };
 
   function add(r: JournalRecord): void {
-    const ring = ringOf(r);
+    const ring: JournalRecord[] = ringOf(r);
     ring.push(r);
-    if (ring.length > cap) ring.splice(0, ring.length - cap);
+    const most = r.kind === 'picture' ? LIMITS.pictureShelf : cap;
+    if (ring.length > most) ring.splice(0, ring.length - most);
+    if (r.kind === 'picture') keepPictures();
     // a roll's live line is the event `roll` itself, which server/rolls.ts sends by journalView at the same moment
     if (r.kind === 'roll') return;
     for (const s of o.sockets()) {
@@ -298,7 +311,7 @@ export function createJournal(o: {
   function history(s: TableSocket): JournalEntry[] {
     if (isTv(s.data.actor)) return [];
     const v = viewer(s);
-    const kept = [...main, ...messages, ...direct, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
+    const kept = [...main, ...messages, ...direct, ...pictures, ...picturesTo, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
     const out: JournalEntry[] = [];
     for (const r of kept) {
       const line = journalView(r, v);
@@ -308,7 +321,9 @@ export function createJournal(o: {
   }
 
   return {
-    clear() { main.length=0; messages.length=0; direct.length=0; service.length=0; },
+    clear() { main.length=0; messages.length=0; direct.length=0; service.length=0;
+      for (const p of [...pictures, ...picturesTo]) p.entry = { ...p.entry, shelf: true };
+    },
     roll(e, origin) {
       guard(() => add(rollRecord(e, origin, o.clock(), next())));
     },
@@ -348,16 +363,27 @@ export function createJournal(o: {
           direct[i] = { ...r, entry: { ...r.entry, by: to }, sender: { role: 'player', name: to, key: toKey } };
         } else if (r.kind === 'say' && r.entry.names?.some((name) => nameKey(name) === fromKey)) {
           direct[i] = { ...r, entry: { ...r.entry, names: swap(r.entry.names) } };
-        } else if (r.kind === 'picture' && r.entry.to?.some((name) => nameKey(name) === fromKey)) {
-          direct[i] = { ...r, entry: { ...r.entry, to: swap(r.entry.to) } };
         } else continue;
         moved = true;
       }
+      const his = picturesTo.filter((p) => p.entry.to?.some((name) => nameKey(name) === fromKey));
+      for (const p of his) p.entry = { ...p.entry, to: swap(p.entry.to!) };
+      if (his.length > 0) keepPictures();
+      moved ||= his.length > 0;
       if (moved) for (const s of o.sockets()) if (s.data.actor.role === 'gm') send(() => s.emit('journal:history', history(s)));
     },
 
     picture(p, to) {
       add({ kind: 'picture', n: next(), entry: { ...head(), kind: 'picture', asset: p.asset, title: p.title, to } });
+    },
+
+    forget(id) {
+      const ring = [pictures, picturesTo].find((r) => r.some((p) => p.entry.id === id));
+      if (ring === undefined) return false;
+      const [gone] = ring.splice(ring.findIndex((p) => p.entry.id === id), 1);
+      keepPictures();
+      for (const s of o.sockets()) if (!isTv(s.data.actor) && journalView(gone, viewer(s))) send(() => s.emit('journal:history', history(s)));
+      return true;
     },
 
     line(body, by) {

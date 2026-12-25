@@ -285,7 +285,7 @@ body.placing #app canvas { cursor: crosshair !important; }
 /* «ФИГУРКА» in «Инструменты»: the acts and states of the selected rig figurine (rig-tools.ts) */
 .gm-rig-acts, .gm-rig-states { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .gm-rig-line { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-.gm-rig-state[aria-pressed="true"] { background: var(--bg3); border-color: var(--acc); }
+.gm-rig-state[aria-pressed="true"] { background: var(--bg3); border-color: var(--accent); }
 .gm-rig[inert] { opacity: .5; }
 /* the lasting effects of the selected figurine, each with «Снять» */
 .gm-fx-row { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 4px; }
@@ -328,6 +328,12 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-queue-row .inp { flex: none; width: 4.2em; text-align: center; }
 .gm-queue .sh-pop-hint { max-width: none; }
 .gm-queue-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; }
+.gm-deck { display: flex; gap: 6px; overflow-x: auto; padding: 2px; }
+.gm-deck:empty { display: none; }
+.gm-card { box-sizing: border-box; flex: none; width: 82px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: none; color: inherit; cursor: pointer; }
+.gm-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.gm-card img { display: block; width: 100%; height: 48px; object-fit: cover; border-radius: 4px; }
+.gm-card span { display: block; overflow: hidden; font-size: 11px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .gm-show-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gm-show-row img { width: 72px; height: 54px; object-fit: cover; border-radius: 6px; }
 .gm-show-row .sh-seg { flex: 0 1 auto; flex-wrap: wrap; }

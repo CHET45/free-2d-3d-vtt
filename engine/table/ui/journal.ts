@@ -7,6 +7,9 @@
 // Text selection survives new lines: lines are keyed by their id, so a line already drawn keeps its nodes, and the
 // message field is never bound to a value, so a draft survives every redraw.
 //
+// The row over the list picks one kind of lines (journal-text.ts); the pictures alone stand as a shelf, small and side by
+// side. «Скачать» saves what the list shows now as a text.
+//
 // Work only for what changes: a finished line is kept by its id while the authors stay the same (createLineCache); a
 // move of a figurine draws nothing, and a change of characters or figurines redraws only when it changes who signs a
 // line (the authors key: the viewer, each character's owner, kind, name and colour, each figurine's character).
@@ -23,7 +26,9 @@ import type { StoreDeps } from '../state/store.ts';
 import type { Table } from '../table.ts';
 import { errorText } from './errors.ts';
 import { authorsOf, createLineCache, lineView, type LineCtx, type LineView } from './journal-lines.ts';
+import { journalFile, journalText, lineDay, lineTime, picked, shelfDay, pickLabel, PICKS, type JournalPick } from './journal-text.ts';
 import { mountSayPops } from './say-pops.ts';
+import { download } from './sheet-sections.ts';
 import type { View } from './view.ts';
 import './journal.css';
 
@@ -32,6 +37,8 @@ export const JOURNAL_LABEL = t('Журнал');
 const SERVICE_ON = t('показать служебное: метки, линейки, перемещения, хиты');
 const SERVICE_OFF = t('скрыть служебное');
 const EMPTY = t('Здесь появятся броски, приёмы и сообщения');
+const FORGET = t('Убрать у всех: из журнала и с полки');
+const NONE = t('Такого в журнале пока нет');
 /** A timeout leaves the outcome unknown: the message may have reached the table. */
 const MAYBE_SENT = t('Сервер не ответил: сообщение могло дойти — проверьте журнал, прежде чем отправить снова');
 /** Within this many px of the end, the list counts as read at the bottom and follows new lines. */
@@ -53,6 +60,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   const shell = table.ctx.ui.shell;
   const gm = table.role === 'gm';
   let to: SayTo = 'all';
+  let pick: JournalPick = 'all';
   /** GM: the players his message goes to in private; empty: everyone. */
   let names: string[] = [];
   let sending = false;
@@ -133,10 +141,12 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       : html`<button type="button" class="jr-reply" @click=${() => answer(l.reply!)}>${t('Ответить')}</button>`}`;
   }
 
-  function line(l: LineView) {
-    if (l.kind !== 'msg') return html`<div class=${`msg ${l.kind}`}>${l.text}</div>`;
+  function line(l: LineView, at: number) {
+    const when = `${lineDay(at)}, ${lineTime(at)}`;
+    if (l.kind !== 'msg') return html`<div class=${`msg ${l.kind}`} title=${when}>${l.text}</div>`;
     const side = (l.mine ? (gm ? ' gmm' : ' me') : '') + (l.named ? ' named' : '');
-    return html`<div class=${`msg${side}`} style=${`--c:${l.color}`}><b class="who">${l.who}</b>${bodyOf(l)}</div>`;
+    return html`<div class=${`msg${side}`} style=${`--c:${l.color}`}><span class="jr-head"><b class="who">${l.who}</b><time title=${when}>${pick === 'picture' ? shelfDay(at) : lineTime(at)}</time>${gm && pick === 'picture'
+      ? html`<button type="button" class="jr-forget" title=${FORGET} aria-label=${FORGET} @click=${() => void forget(l.id)}>×</button>` : nothing}</span>${bodyOf(l)}</div>`;
   }
 
   function answer(whom: string): void {
@@ -177,7 +187,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       to = v;
       refresh();
     }}>${label}</button>`;
-    const pick = (name: string) => {
+    const choose = (name: string) => {
       names = names.some((n) => sameName(n, name)) ? names.filter((n) => !sameName(n, name)) : [...names, name];
       refresh();
     };
@@ -205,24 +215,42 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
         }}>
       <span class=${players.length > 0 ? 'sh-seg jr-to' : 'sh-seg'} role="group" aria-label=${t('Кому')}>${gm
         ? html`${everyone}${repeat(players, (n) => n, (n) => html`<button type="button" aria-pressed=${String(names.some((x) => sameName(x, n)))}
-          title=${authorOf?.(n)?.name ?? n} @click=${() => pick(n)}>${n}</button>`)}`
+          title=${authorOf?.(n)?.name ?? n} @click=${() => choose(n)}>${n}</button>`)}`
         : html`${choice('all', t('Всем'))}${choice('gm', t('Ведущему'))}`}</span>
     </div>`;
   };
 
+  /** The lines of the picked kind, each with its time. */
+  const shown = (): Array<{ at: number; view: LineView }> => {
+    const entries = journal.entries();
+    const views = cache.lines(entries, authors, ctx);
+    return entries.flatMap((e, i) => (picked(e, pick) ? [{ at: e.at, view: views[i]! }] : []));
+  };
+  const forget = async (id: string): Promise<void> => {
+    const r = await table.store.wire.request('picture:forget', { id });
+    if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
+  };
+  const save = (): void => {
+    const at = Date.now();
+    if (!download({ name: journalFile(at), text: journalText(document.title, shown()), type: 'text/plain;charset=utf-8' })) table.toast(t('Браузер не дал сохранить файл'));
+  };
+
   const template = () => {
-    const list = cache.lines(journal.entries(), authors, ctx);
+    const list = shown();
     return html`<div class="jr" data-role=${gm ? 'gm' : 'player'}>
-      ${gm ? html`<div class="jr-bar"><button type="button" class="sh-chip" @click=${() => void toggleService()}>${journal.service() ? SERVICE_OFF : SERVICE_ON}</button></div>` : nothing}
-      <div class="msgs" role="log" aria-live="polite" @scroll=${(e: Event) => {
+      <div class="jr-bar"><span class="sh-seg jr-pick" role="group" aria-label=${t('Что показать')}>${PICKS.map((p) => html`<button type="button" aria-pressed=${String(pick === p)}
+        @click=${() => { pick = p; toEnd = true; refresh(); }}>${pickLabel(p)}</button>`)}</span>
+        <button type="button" class="sh-chip jr-save" ?disabled=${list.length === 0} title=${t('Строки, которые сейчас в списке, одним текстовым файлом')} @click=${save}>${t('Скачать')}</button>
+        ${gm ? html`<button type="button" class="sh-chip" @click=${() => void toggleService()}>${journal.service() ? SERVICE_OFF : SERVICE_ON}</button>` : nothing}</div>
+      <div class=${pick === 'picture' ? 'msgs jr-shelf' : 'msgs'} role="log" aria-live="polite" @scroll=${(e: Event) => {
         const box = e.currentTarget as HTMLElement;
         readTop = num(box.scrollTop);
         const was = readEnd;
         readEnd = atBottom(box);
         if (readEnd && !was) look();
       }}>
-        ${list.length === 0 ? html`<div class="msg sys jr-empty">${EMPTY}</div>` : nothing}
-        ${repeat(list, (l) => l.id, line)}
+        ${list.length === 0 ? html`<div class="msg sys jr-empty">${pick === 'all' ? EMPTY : NONE}</div>` : nothing}
+        ${repeat(list, (l) => l.view.id, (l) => line(l.view, l.at))}
       </div>
       ${sayRow()}
     </div>`;

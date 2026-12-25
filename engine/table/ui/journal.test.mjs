@@ -525,3 +525,30 @@ test('«Ответить» turns the message line to the one who wrote: a player
   dom.flush();
   assert.deepEqual(seg(g).filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => text(x)), ['Боря']);
 });
+
+test('one kind of lines at a press; the pictures stand as a shelf with those of earlier evenings, and only the GM takes one away', async () => {
+  const picture = (id, title, over = {}) => ({ id, at: Date.now(), kind: 'picture', asset: `${'a1'.repeat(10)}.webp`, title, ...over });
+  const journal = [picture('p0', 'Старое', { shelf: true }), say('s1', 'Боря', 'Идём'), { id: 'l1', at: Date.now(), kind: 'roll', roll: rollEv() }, picture('p1', 'Письмо')];
+  const b = playing(journal);
+  const pick = (x, name) => { click(byText(page(x).querySelector('.jr-pick'), 'button', name)); dom.flush(); };
+  assert.equal(lines(b).length, 3, 'an old picture is no line of this evening');
+  assert.match(text(lines(b)[0].querySelector('time')), /^\d\d:\d\d$/);
+  pick(b, 'Броски');
+  assert.equal(lines(b).length, 1);
+  pick(b, 'Картинки');
+  assert.ok(page(b).querySelector('.msgs.jr-shelf'));
+  assert.deepEqual(page(b).querySelectorAll('.jr-pic').length, 2);
+  assert.equal(page(b).querySelector('.jr-forget'), null);
+  pick(b, 'Приёмы');
+  assert.match(text(page(b)), /Такого в журнале пока нет/);
+  assert.ok(page(b).querySelector('.jr-save').disabled || page(b).querySelector('.jr-save').hasAttribute('disabled'));
+
+  dom.reset();
+  const g = gmPage(journal);
+  g.socket.answer('picture:forget', () => ({ ok: true }));
+  assert.equal(page(g).querySelector('.jr-forget'), null, 'not beside the lines of the evening');
+  pick(g, 'Картинки');
+  click(page(g).querySelector('.jr-forget'));
+  await settle();
+  assert.deepEqual(g.socket.requests('picture:forget'), [{ id: 'p0' }]);
+});

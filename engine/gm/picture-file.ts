@@ -27,6 +27,16 @@ export const pictureButtons = (table: Pick<Table, 'slots'>, label: string, off: 
     : html`<button class="btn" type="button" aria-haspopup="dialog" ?disabled=${off}
         @click=${(e: Event) => table.slots.choosePicture?.(e.currentTarget as Element, picked, maps)}>${t('Из загруженных…')}</button>`}`;
 
+/** Several files of this computer at once. */
+export const picturesButton = (label: string, off: boolean, picked: (files: File[]) => void): Tpl =>
+  html`<label class="btn gm-file" aria-disabled=${String(off)}>${label}
+    <input type="file" accept=${PICTURES} multiple hidden ?disabled=${off} @change=${(e: Event) => {
+      const input = e.currentTarget as HTMLInputElement;
+      const files = [...input.files ?? []];
+      input.value = '';
+      if (files.length > 0) picked(files);
+    }}></label>`;
+
 export function fileButton(label: string, off: boolean, accept: string, picked: (file: File) => void): Tpl {
   return html`<label class="btn gm-file" aria-disabled=${String(off)}>${label}
     <input type="file" accept=${accept} hidden ?disabled=${off} @change=${(e: Event) => {

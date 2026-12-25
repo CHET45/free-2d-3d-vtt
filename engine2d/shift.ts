@@ -24,6 +24,18 @@ export function shiftOf(was: View, now: View, dpr: number): [number, number] | n
   return [px(was.x - now.x), px(was.z - now.z)];
 }
 
+/**
+ * The shake of an effect, CSS pixels, no farther than the darkness reaches past the screen: it was drawn with `pad` of the
+ * border and is shifted by `shift` already. Beyond that the map would stand bare at the edge.
+ */
+export function shakeWithin(shake: readonly [number, number], shift: readonly [number, number], pad: number): [number, number] {
+  const held = (d: number, by: number): number => {
+    const left = Math.max(0, pad - Math.abs(by));
+    return Math.max(-left, Math.min(left, d)) || 0;
+  };
+  return [held(shake[0], shift[0]), held(shake[1], shift[1])];
+}
+
 /** Pictures ahead a group is drawn before its border ends. */
 const AHEAD = 3;
 

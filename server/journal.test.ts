@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { nameKey } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
+import type { AssetId } from '../shared/model.ts';
 import type { CastEvent, CastFigure, JournalEntry, RollEvent, RollVis } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import type { LiveCast } from './casts.ts';
@@ -9,6 +10,7 @@ import type { ChronicleBody } from './chronicle.ts';
 import { castEntries, createJournal, roundOf, serviceOf } from './journal.ts';
 import { createRolls } from './rolls.ts';
 import type { Journal } from './journal.ts';
+import type { ShownLine } from './shown.ts';
 import type { SocketData, TableSocket } from './session.ts';
 import { fakeClock } from './testkit.ts';
 
@@ -401,4 +403,24 @@ describe('the journal: history', () => {
     assert.equal(lines(r.p1).length, 1);
     assert.equal(log.length, 1);
   });
+});
+
+test('the pictures shown: a flood of talk pushes none out, a new recording keeps them for the shelf, a new name takes them along', () => {
+  const saved: ShownLine[][] = [];
+  const mio = probe('p1', player('Мио'));
+  const katya = probe('p2', player('Катя'));
+  const all = [mio, katya];
+  const journal = createJournal({ clock: fakeClock().now, sockets: () => all.map((p) => p.socket), cap: 2, shown: { lines: () => saved.at(-1) ?? [], keep: (l) => void saved.push(l) } });
+  const asset = `${'a1'.repeat(10)}.png` as AssetId;
+  journal.picture({ asset, title: 'Письмо' }, ['Мио']);
+  journal.picture({ asset, title: 'Вид' }, null);
+  for (let i = 0; i < 5; i++) journal.say(katya.socket, { text: `${i}`, to: 'all' });
+  const titles = (p: Probe) => journal.history(p.socket).flatMap((e) => (e.kind === 'picture' ? [[e.title, e.shelf === true]] : []));
+  assert.deepEqual(titles(mio), [['Письмо', false], ['Вид', false]]);
+  journal.clear();
+  assert.deepEqual(titles(mio), [['Письмо', true], ['Вид', true]]);
+  assert.equal(journal.history(mio.socket).length, 2, 'the talk is gone');
+  journal.rename(nameKey('Мио'), 'Катя');
+  assert.deepEqual(titles(katya), [['Письмо', true], ['Вид', true]]);
+  assert.deepEqual(saved.at(-1)!.map((l) => l.to), [['Катя'], null]);
 });

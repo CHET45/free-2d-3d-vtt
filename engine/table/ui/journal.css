@@ -11,6 +11,17 @@
 .jr .msg .who { font-size: 11px; font-weight: 600; color: var(--c, var(--mut)); display: block; }
 .jr .msg.me { align-self: flex-end; background: rgba(127, 168, 255, .2); }
 .jr .msg.me .who { display: none; }
+.jr .jr-head { display: flex; align-items: baseline; gap: 8px; }
+.jr .jr-head time { margin-left: auto; font-size: 10.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.jr-pick button { font-size: 12px; padding: 3px 8px; }
+.jr .jr-head .jr-forget { min-width: 22px; min-height: 22px; margin: -4px -6px -4px 0; border: 0; background: none; color: var(--mut); font-size: 15px; cursor: pointer; }
+.jr .jr-head .jr-forget:hover { color: var(--tx); }
+/* the pictures alone: a shelf, two or three in a row, whoever showed them and whenever */
+.jr .msgs.jr-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); align-content: start; }
+.jr .msgs.jr-shelf .msg { max-width: none; align-self: stretch; }
+.jr .msgs.jr-shelf .jr-empty { grid-column: 1 / -1; justify-self: center; }
+.jr .msgs.jr-shelf .jr-pic, .jr .msgs.jr-shelf .jr-pic img { width: 100%; max-width: none; }
+.jr .msgs.jr-shelf .jr-pic img { height: 110px; object-fit: cover; }
 .jr[data-role=gm] .msg:not(.sys):not(.svc) { border-left: 3px solid var(--c, #888); background: color-mix(in srgb, var(--c, #888) 13%, transparent); }
 .jr[data-role=gm] .msg.gmm { align-self: flex-end; border-left: 0; background: rgba(224, 101, 79, .22); }
 .jr[data-role=gm] .msg.gmm .who { display: none; }

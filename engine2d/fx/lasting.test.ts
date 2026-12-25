@@ -16,6 +16,7 @@ function page(o: { reducedMotion?: boolean; coarse?: boolean; quality?: () => 'l
   const ticks: Tick[] = [];
   const onDraws: Array<() => void> = [];
   let dirty = 0;
+  const view = { x: 10, z: 7.5, scale: 40 };
   const ctx = {
     floors: createFloors({ places: [], image: '' }),
     device: { coarse: o.coarse ?? false, reducedMotion: o.reducedMotion ?? false },
@@ -33,7 +34,7 @@ function page(o: { reducedMotion?: boolean; coarse?: boolean; quality?: () => 'l
     markDirty() {
       dirty++;
     },
-    view: () => ({ x: 10, z: 7.5, scale: 40 }),
+    view: () => view,
     screen: () => ({ w: 800, h: 600 }),
     toScreen: (x: number, z: number): [number, number] => [x * 40, z * 40],
   } as unknown as App2d;
@@ -58,6 +59,7 @@ function page(o: { reducedMotion?: boolean; coarse?: boolean; quality?: () => 'l
     layer,
     ticks,
     pos: at,
+    view,
     at: () => now,
     dirty: () => dirty,
     advance(ms: number) {
@@ -123,6 +125,21 @@ test('a figurine out of the view draws nothing of its effect; one with no 2D twi
   p.pos.far = [6, 6];
   p.drawn();
   assert.equal(p.layer.active(), 1);
+});
+
+test('the map drawn along under resting effects marks nothing; a figurine that moved does', () => {
+  const p = page({ reducedMotion: true });
+  p.layer.set([effect('e1', 'a', p.at() - 120_000)]);
+  p.drawn();
+  const before = p.dirty();
+  for (let i = 0; i < 5; i++) {
+    p.view.x += 0.1;
+    p.drawn();
+  }
+  assert.equal(p.dirty(), before);
+  p.pos.a = [6, 5];
+  p.drawn();
+  assert.ok(p.dirty() > before);
 });
 
 test(`at rest it moves at ${REST_HZ} a second on a timer; with «reduce motion» it is still`, async () => {

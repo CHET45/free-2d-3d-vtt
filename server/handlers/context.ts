@@ -22,6 +22,7 @@ import type { PlayerKeys } from '../player-keys.ts';
 import type { Recorder } from '../recorder.ts';
 import type { RollAsks } from '../roll-asks.ts';
 import type { Rolls } from '../rolls.ts';
+import type { Shown } from '../shown.ts';
 import type { SightStore } from '../sight.ts';
 import type { Sketch } from '../sketch.ts';
 import type { Sound } from '../sound.ts';
@@ -57,6 +58,8 @@ export interface TableDeps extends Recorder, Drags,
   play: PlaySessions;
   journal: Journal;
   sound: Sound;
+  /** The GM's deck of pictures. */
+  shown: Shown;
   encounters: Encounters;
   casts: LiveCasts;
   rolls: Rolls;

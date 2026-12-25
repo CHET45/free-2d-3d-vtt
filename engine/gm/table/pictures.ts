@@ -31,7 +31,7 @@ async function ask(at = '', body?: object): Promise<Answer> {
 
 const USE: Record<PictureUse['what'], (name: string) => string> = {
   char: (n) => t`персонаж ${n}`, ability: (n) => t`способность «${n}»`, thing: (n) => t`вещь «${n}»`, scene: (n) => t`сцена «${n}»`,
-  other: () => t('настройки стола'), record: () => t('запись сессии'), copy: () => t('резервная копия'),
+  shown: () => t('показ игрокам: полка в журнале или колода'), other: () => t('настройки стола'), record: () => t('запись сессии'), copy: () => t('резервная копия'),
 };
 export const inPlay = (p: CampaignPicture): boolean => p.uses.some((u) => u.what !== 'copy' && u.what !== 'record');
 

@@ -8,7 +8,7 @@ import { assetKind, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { AssetId, Id } from '../model.ts';
-import type { AskWhat, CharPatch, CharSet, EncounterSpot, PlayersOp, Requests, RollFrom, TvOp } from '../protocol.ts';
+import type { AskWhat, CharPatch, CharSet, DeckPicture, EncounterSpot, PlayersOp, Requests, RollFrom, TvOp } from '../protocol.ts';
 import {
   angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
@@ -90,6 +90,10 @@ function request<T>(shape: Shape<T>): (raw: unknown) => Result<T> {
   };
 }
 
+const DECK_PICTURE: Shape<DeckPicture> = {
+  asset: { read: (v, path, out) => (isAssetId(v) && assetKind(v) === 'image' ? v : refuse(out, path, 'format', 'ожидалась картинка кампании')) },
+  title: { read: text(LIMITS.pictureTitle) },
+};
 const SAY_NAMES = listOf(playerName, { min: 1, max: LIMITS.sockets });
 
 export function createReaders(hooks: SchemaHooks): Readers {
@@ -252,11 +256,12 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'say': request<Req<'say'>>({ text: { read: text(LIMITS.sayText, { min: 1 }) }, to: { read: oneOf('all', 'gm') },
       names: { read: (v, path, out, got) => (got.to === 'all' ? refuse(out, path, 'invariant', 'личное сообщение идёт с to: gm') : SAY_NAMES(v, path, out, got)), optional: true } }),
     'picture:show': request<Req<'picture:show'>>({
-      asset: { read: (v, path, out) => (isAssetId(v) && assetKind(v) === 'image' ? v : refuse(out, path, 'format', 'ожидалась картинка кампании')) },
-      title: { read: text(LIMITS.pictureTitle) },
+      ...DECK_PICTURE,
       to: { read: nullable(listOf(playerName, { min: 1, max: LIMITS.sockets })) },
     }),
     'picture:hide': request<Req<'picture:hide'>>({}),
+    'picture:forget': request<Req<'picture:forget'>>({ id: { read: text(64, { min: 1 }) } }),
+    'picture:deck': request<Req<'picture:deck'>>({ deck: { read: listOf((v, path, out) => readObject(v, path, out, DECK_PICTURE, 'request'), { max: LIMITS.pictureDeck }) } }),
     'sound:play': request<Req<'sound:play'>>({ channel: { read: soundChannel }, asset: { read: soundAsset } }),
     'sound:set': request<Req<'sound:set'>>({ channel: { read: soundChannel }, loop: { read: flag, optional: true }, volume: { read: decimal([0, 1], 2), optional: true } }),
     'sound:stop': request<Req<'sound:stop'>>({ channel: { read: soundChannel } }),

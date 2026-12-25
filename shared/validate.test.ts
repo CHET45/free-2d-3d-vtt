@@ -798,6 +798,8 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'say': { text: 'Я открываю дверь', to: 'gm' },
   'picture:show': { asset: `${'a1'.repeat(10)}.webp` as AssetId, title: 'Письмо', to: ['Катя'] },
   'picture:hide': {},
+  'picture:forget': { id: 'j-1' },
+  'picture:deck': { deck: [{ asset: `${'a1'.repeat(10)}.webp` as AssetId, title: '' }] },
   'journal:service': { on: true },
   'sight:check': { hash: '0123456789abcdef', build: 'fedcba9876543210' },
   'sight:put': { data: Uint8Array.from([1, 2, 3]), build: '' },
@@ -897,6 +899,8 @@ test('say: one cleaned line of 1..LIMITS.sayText characters, to all or to the GM
   readBad('picture:show', { ...VALID['picture:show'], asset: `${'a1'.repeat(10)}.glb` }, '/asset', 'format');
   readBad('picture:show', { ...VALID['picture:show'], asset: '../players.json' }, '/asset', 'format');
   readBad('picture:show', { ...VALID['picture:show'], to: [] }, '/to', 'count');
+  readBad('picture:deck', { deck: [{ asset: `${'a1'.repeat(10)}.mp3`, title: '' }] }, '/deck/0/asset', 'format');
+  readBad('picture:deck', { deck: Array(LIMITS.pictureDeck + 1).fill(VALID['picture:deck'].deck[0]) }, '/deck', 'count');
 });
 
 test('sight: a hash of sixteen hex digits; a build id of sixteen or none; bytes as binary, at least one, at most the cap; why a drop', () => {

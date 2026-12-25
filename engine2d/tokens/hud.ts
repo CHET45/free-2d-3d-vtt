@@ -15,7 +15,7 @@ import { mountLastingRows } from '../../engine/table/lasting-rows.ts';
 import { hasSheet } from '../../engine/table/state/read.ts';
 import { createStrideLog, speedRing } from '../../engine/table/state/stride.ts';
 import type { Table } from '../../engine/table/table.ts';
-import type { App2d } from '../app.ts';
+import type { App2d, DrawFrame } from '../app.ts';
 import { attachAuras2d } from './auras.ts';
 import type { TokenLayer2d } from './layer.ts';
 
@@ -41,9 +41,10 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
   const offAuras = attachAuras2d(table, tokens);
   const pops = mountHpPops(table, labels, (id) => tokens.at(id) !== null);
 
-  const onScreen = (x: number, y: number): boolean => {
-    const s = ctx.screen();
-    return x >= -20 && y >= -20 && x <= s.w + 20 && y <= s.h + 20;
+  /** On the screen or in the border the figurines were drawn with: a shift brings that into view. */
+  const near = (f: DrawFrame, x: number, y: number): boolean => {
+    const past = 20 + f.pad;
+    return x >= -past && y >= -past && x <= f.screen.w + past && y <= f.screen.h + past;
   };
   const offDraw = tokens.onDraw((f) => {
     rows.place((id) => {
@@ -51,14 +52,14 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
       if (!at) return null;
       const [x, y] = f.toScreen(at[0], at[1]);
       const yy = y + tokens.radius(id) * f.view.scale + CHIPS_DROP_PX;
-      return onScreen(x, yy) ? [x, yy] : null;
+      return near(f, x, yy) ? [x, yy] : null;
     });
     pops.place((id) => {
       const at = tokens.at(id);
       if (!at) return null;
       const [x, y] = f.toScreen(at[0], at[1]);
       const yy = y - tokens.radius(id) * f.view.scale - OVER_PLATE_PX;
-      return onScreen(x, yy) ? [x, yy] : null;
+      return near(f, x, yy) ? [x, yy] : null;
     });
   });
   // a new number is placed on the next drawn frame; its CSS animation does the rest
@@ -159,7 +160,7 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
   let ringed = '';
   const offFollow = tokens.onDraw(() => {
     const s = subject();
-    const at = s ? `${s.id} ${tokens.landing(s.id)}` : '';
+    const at = s ? `${s.id} ${s.speed} ${s.held} ${tokens.landing(s.id)}` : '';
     if (at === ringed) return;
     ringed = at;
     ctx.markDirty('under');

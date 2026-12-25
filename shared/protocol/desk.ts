@@ -55,7 +55,7 @@ export interface StorageLook {
 }
 
 /** Where a picture of the campaign is met: «copy» and «record» only remember it, everything else is in play. */
-export interface PictureUse { what: 'char' | 'ability' | 'thing' | 'scene' | 'other' | 'record' | 'copy'; name: string }
+export interface PictureUse { what: 'char' | 'ability' | 'thing' | 'scene' | 'shown' | 'other' | 'record' | 'copy'; name: string }
 /** `scene`: null for a picture of campaign/assets/, else the scene whose map it is or was. `sound`: not a picture, a track of the table's sound. */
 export interface CampaignPicture { id: string; scene: string | null; name: string; url: string; bytes: number; at: number; w?: number; h?: number; uses: PictureUse[]; sound?: true }
 /** `at`: when it was removed. */

@@ -23,6 +23,7 @@ campaign/fog/
 campaign/players.json
 campaign/name-binds.json
 campaign/sound.json
+campaign/shown.json
 campaign/masks/
 campaign/walls/
 campaign/sketches/

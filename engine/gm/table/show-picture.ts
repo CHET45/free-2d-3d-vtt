@@ -1,15 +1,19 @@
 // «Показать картинку» of «Инструменты»: a letter, a portrait, a view of a place over the players' screens. The strip over
 // the panel takes a picture (a file or an uploaded one), the words under it, which the players read, and to whom it goes:
 // everyone or some of those on the line. The name of the file stays here: it may tell what the players should not know.
+//
+// Under it the deck: pictures prepared before the game with their words, in the order they will be shown. A press takes one
+// up, «Показать следующую» shows the one after it. The server keeps the deck (server/shown.ts), the same on every GM screen.
 
 import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
 import { assetUrl, sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { AssetId } from '../../../shared/model.ts';
+import type { DeckPicture, Snapshot } from '../../../shared/protocol.ts';
 import type { Table } from '../../table/table.ts';
 import { errorText } from '../../table/ui/errors.ts';
-import { assetOf, pictureButtons } from '../picture-file.ts';
+import { assetOf, pictureButtons, picturesButton } from '../picture-file.ts';
 import type { PictureSource } from '../picture-file.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -23,6 +27,9 @@ export function mountShowPicture(table: Table): () => void {
   let busy = false;
   /** A picture of this page stands on the players' screens, as far as this page knows. */
   let out = false;
+  let deck: DeckPicture[] = [];
+  /** The picture in the strip is this one of the deck; -1: it is none of them. */
+  let card = -1;
   const refresh = (): void => table.hudButtons.refresh();
 
   const toggle = (): void => {
@@ -37,6 +44,7 @@ export function mountShowPicture(table: Table): () => void {
     if (r.ok) {
       picture = r.id;
       title = '';
+      card = -1;
     } else table.toast(r.error);
     refresh();
   }
@@ -44,6 +52,7 @@ export function mountShowPicture(table: Table): () => void {
     if (picture === null || busy) return;
     busy = true;
     refresh();
+    void keepTitle();
     const names = to.length > 0 ? [...to] : null;
     const r = await store.wire.request<{ screens: number }>('picture:show', { asset: picture, title: title.trim(), to: names });
     busy = false;
@@ -54,6 +63,75 @@ export function mountShowPicture(table: Table): () => void {
     }
     refresh();
   }
+  // ── The deck ───────────────────────────────────────────────────────────────
+
+  /** The deck as the server has it now; the picture in the strip stays the one it was, wherever another screen moved it. */
+  function dealt(next: readonly DeckPicture[]): void {
+    deck = [...next];
+    if (card >= 0 && deck[card]?.asset !== picture) card = deck.findIndex((d) => d.asset === picture);
+    if (on) refresh();
+  }
+  async function put(next: DeckPicture[]): Promise<boolean> {
+    const r = await store.wire.request('picture:deck', { deck: next });
+    if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
+    return r.ok;
+  }
+  /** The words written under a picture of the deck stay with it. */
+  function keepTitle(): Promise<boolean> {
+    const words = title.trim();
+    return card < 0 || deck[card].title === words ? Promise.resolve(true) : put(deck.map((d, i) => (i === card ? { ...d, title: words } : d)));
+  }
+  function lift(i: number): void {
+    picture = deck[i].asset;
+    title = deck[i].title;
+    card = i;
+    refresh();
+  }
+  const full = (more: number): boolean => {
+    if (deck.length + more <= LIMITS.pictureDeck) return false;
+    table.toast(t`В колоде уже ${deck.length} картинок, больше не помещается`);
+    return true;
+  };
+  async function add(): Promise<void> {
+    if (picture === null || busy || full(1)) return;
+    const next = [...deck, { asset: picture, title: title.trim() }];
+    if (await put(next)) {
+      card = next.length - 1;
+      refresh();
+    }
+  }
+  async function addFiles(files: File[]): Promise<void> {
+    if (busy || full(files.length)) return;
+    busy = true;
+    refresh();
+    const got: DeckPicture[] = [];
+    for (const f of files) {
+      const r = await assetOf(table, f);
+      if (r.ok) got.push({ asset: r.id, title: '' });
+      else table.toast(r.error);
+    }
+    busy = false;
+    if (got.length > 0) await put([...deck, ...got]);
+    refresh();
+  }
+  /** Out of the deck, or one place earlier or later. The picture stays in the strip. */
+  async function move(by: -1 | 1 | null): Promise<void> {
+    const next = [...deck];
+    const [it] = next.splice(card, 1);
+    if (by !== null) next.splice(card + by, 0, { ...it, title: title.trim() });
+    const now = by === null ? -1 : card + by;
+    if (await put(next)) {
+      card = now;
+      refresh();
+    }
+  }
+  async function showNext(): Promise<void> {
+    if (busy) return;
+    await keepTitle();
+    lift(card + 1);
+    await show();
+  }
+
   async function hide(): Promise<void> {
     const r = await store.wire.request('picture:hide', {});
     if (r.ok) out = false;
@@ -69,16 +147,24 @@ export function mountShowPicture(table: Table): () => void {
     // one who left stays while chosen, so that he can be taken out
     const names = [...store.roster().map((r) => r.name)];
     for (const n of to) if (!names.some((x) => sameName(x, n))) names.push(n);
+    const next = () => (card + 1 < deck.length ? html`<button type="button" class="btn" ?disabled=${busy} @click=${() => void showNext()}>${t('Показать следующую')}</button>` : nothing);
     return html`<div class="gm-show">
       <div class="gm-show-row">${picture === null ? html`<span>${t('Картинка для игроков')}</span>` : html`<img src=${assetUrl(picture)} alt=${t('Выбранная картинка')}>`}
-        ${pictureButtons(table, picture === null ? t('Выбрать файл…') : t('Другой файл…'), busy, (p) => void take(p))}</div>
+        ${pictureButtons(table, picture === null ? t('Выбрать файл…') : t('Другой файл…'), busy, (p) => void take(p))}${picture === null ? next() : nothing}</div>
       ${picture === null ? nothing : html`<input class="inp" type="text" maxlength=${LIMITS.pictureTitle} placeholder=${t('Подпись, её прочтут игроки')} aria-label=${t('Подпись под картинкой')}
-          .value=${title} @input=${(e: Event) => { title = (e.currentTarget as HTMLInputElement).value; }}
+          .value=${title} @input=${(e: Event) => { title = (e.currentTarget as HTMLInputElement).value; }} @change=${() => void keepTitle()}
           @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' && !e.isComposing) void show(); }}>
         <div class="gm-show-row"><span class="sh-seg" role="group" aria-label=${t('Кому показать')}>
           <button type="button" aria-pressed=${String(to.length === 0)} @click=${() => { to = []; refresh(); }}>${t('Всем')}</button>
           ${names.map((n) => html`<button type="button" aria-pressed=${String(to.some((x) => sameName(x, n)))} @click=${() => pick(n)}>${n}</button>`)}</span>
-          <button type="button" class="btn primary" ?disabled=${busy} @click=${() => void show()}>${t('Показать')}</button></div>`}
+          <button type="button" class="btn primary" ?disabled=${busy} @click=${() => void show()}>${t('Показать')}</button>${next()}</div>`}
+      <div class="gm-deck" role="group" aria-label=${t('Колода')}>${deck.map((d, i) => html`<button type="button" class="gm-card" aria-pressed=${String(i === card)}
+          title=${d.title || t`Картинка ${i + 1} из колоды`} aria-label=${d.title || t`Картинка ${i + 1} из колоды`} @click=${() => lift(i)}><img src=${assetUrl(d.asset)} alt="" loading="lazy"><span>${d.title || i + 1}</span></button>`)}</div>
+      <div class="gm-show-row">${card >= 0 ? html`<button type="button" class="btn" ?disabled=${busy || card === 0} @click=${() => void move(-1)}>${t('Раньше')}</button>
+          <button type="button" class="btn" ?disabled=${busy || card === deck.length - 1} @click=${() => void move(1)}>${t('Позже')}</button>
+          <button type="button" class="btn" ?disabled=${busy} @click=${() => void move(null)}>${t('Убрать из колоды')}</button>`
+        : picture === null ? nothing : html`<button type="button" class="btn" ?disabled=${busy} @click=${() => void add()}>${t('В колоду')}</button>`}
+        ${picturesButton(t('Несколько в колоду…'), busy, (files) => void addFiles(files))}</div>
       ${out ? html`<div class="gm-show-row"><button type="button" class="btn" @click=${() => void hide()}>${t('Убрать с экранов игроков')}</button></div>` : nothing}
     </div>`;
   };
@@ -91,6 +177,8 @@ export function mountShowPicture(table: Table): () => void {
       return true;
     }, 14),
   ];
+  store.wire.on('snapshot', (s: Pick<Snapshot, 'deck'>) => dealt(s.deck ?? []));
+  store.wire.on('deck', dealt);
   store.wire.on('roster', () => { if (on) refresh(); });
   return () => {
     for (const off of offs) off();

@@ -16,6 +16,7 @@ import { copyName } from './map2d.ts';
 import { openNames } from './names.ts';
 import { WHY } from './scenes.ts';
 import type { SceneAnswer, ScenesApi } from './scenes.ts';
+import { SHOWN_FILE } from './shown.ts';
 
 /** A picture younger than this may be on its way into a sheet or a map somebody has open: it is not cleaned away. */
 const FRESH_MS = 86_400_000;
@@ -168,6 +169,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
         const v = await jsonOf(file);
         return { what: folder === 'characters' ? 'char' : folder === 'abilities' ? 'ability' : 'thing', name: textOf(v.name) || textOf(v.title) || id };
       }
+      case SHOWN_FILE: return { what: 'shown', name: '' };
       default: return { what: 'other', name: '' };
     }
   }

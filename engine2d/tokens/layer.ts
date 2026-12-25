@@ -507,12 +507,13 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       return { x, z, r: e.r };
     }));
     for (const fn of drawn) fn(f);
-    placed = true;
+    toldOf = drag?.hand ?? null;
   });
 
   // the one in hand, over the rest: it alone goes with every move of the hand, they are drawn again only when it comes
   // over another cell. Below what is carried and the effects of this layer
-  let placed = false;
+  /** Where the hand was when what follows the figurines was last told of them. */
+  let toldOf: Drag['hand'] | null = null;
   const offHeld = ctx.addDraw('over', (g, f) => {
     const held = drag && entries.get(drag.id);
     if (drag && held) {
@@ -521,9 +522,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       const r = held.r * f.view.scale;
       paintShadow(g, sx, sy + r * 0.2, r, 1.5, held.d.hidden ? 0.2 : 0.4);
       drawDisc(g, f, held, drag.hand[0], drag.hand[1], 0.92);
-      if (!placed) for (const fn of drawn) fn(f);
+      if (toldOf !== drag.hand) for (const fn of drawn) fn(f);
+      toldOf = drag.hand;
     }
-    placed = false;
   }, -1);
 
   // its way and read-out

@@ -8,6 +8,12 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **A deck and a shelf of pictures.** The game master prepares pictures before the game, many files at once, with captions and in an
+  order, and shows the next one with one press. Players find everything they were shown in the log under “Pictures”, earlier
+  evenings included.
+- **The log** says when each line came, shows only the rolls, abilities, messages or pictures if you like, and can be saved as text.
+- Flat map: an ability that shakes the screen no longer shows a player a strip of the map that is still dark at the edge. The
+  names of places stay in place on a map without figures, and the circle of speed follows a new speed in the sheet at once.
 - **The game master's page on a tablet** needs no keyboard: “Several figures” in “Tools” chooses a group by touches or a frame, a
   held finger opens a figure's menu, and the fog, the ruler, things and placing got buttons for what was on keys and the wheel.
 - **Copy and paste of figures** for the game master: Ctrl+C and Ctrl+V put a copy of the chosen ones under the mouse, in the

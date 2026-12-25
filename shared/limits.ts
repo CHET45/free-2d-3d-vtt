@@ -21,7 +21,7 @@ export const LIMITS = {
     characters: 1_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 8_000_000, state: 64_000_000,
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
     binds: 1_000_000, encounters: 64_000,
-    sound: 10_000,
+    sound: 10_000, shown: 1_000_000,
   },
   // Bytes of one frame. `open`: what the transport reads of any socket that is not an authenticated GM (one not yet
   // joined, a player, a spectator) before it cuts the link; a player is also cut after decoding past `player`. `whole`:
@@ -132,10 +132,14 @@ export const LIMITS = {
   sayText: 500,
   /** The words under a picture the GM shows. */
   pictureTitle: 200,
+  /** Pictures the GM has prepared to show. */
+  pictureDeck: 100,
+  /** Pictures shown that stay on the players' shelf: so many shown to everyone, and so many shown to some. */
+  pictureShelf: 200,
   /**
    * Lines of the journal the server keeps of each kind: rolls, casts and rounds; messages to everyone; private ones; the
    * GM's service lines. A page gets on connect those of them it may see: a player at most three times this, a GM showing
-   * service lines four times.
+   * service lines four times, and the pictures shown besides (`pictureShelf`).
    */
   journalHistory: 200,
   /**

@@ -190,9 +190,9 @@ export function exportFile(c: SheetChar): { name: string; text: string } {
 }
 
 /** Starts the download of `file` in the browser; nothing where the page cannot make one (a test's DOM). */
-export function download(file: { name: string; text: string }): boolean {
+export function download(file: { name: string; text: string; type?: string }): boolean {
   if (typeof URL.createObjectURL !== 'function' || typeof Blob !== 'function') return false;
-  const url = URL.createObjectURL(new Blob([file.text], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([file.text], { type: file.type ?? 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = file.name;

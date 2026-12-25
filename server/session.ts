@@ -52,6 +52,7 @@ import { createRolls, REAL_TIMERS } from './rolls.ts';
 import { openSight } from './sight.ts';
 import { openSketch } from './sketch.ts';
 import { createSnapshots } from './snapshot.ts';
+import { openShown } from './shown.ts';
 import { openSound } from './sound.ts';
 import { openBackups } from './store/backups.ts';
 import type { StoreEnv } from './store/collection.ts';
@@ -169,11 +170,12 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     onProblem: fileProblem,
   });
   const sound = await openSound(env, (s) => io.emit('sound', s), notice);
+  const shown = await openShown(env, (deck) => void io.to('gm').emit('deck', deck), notice);
   const encounters = await openEncounters(env, (e) => void io.to('gm').emit('encounter', e), notice);
   encounterProblems = () => encounters.problems();
   encounters.onProblems(emitProblems);
   let play: PlaySessions | null = null;
-  const journal = createJournal({ clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id) });
+  const journal = createJournal({ clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), shown });
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
   /** Whether the actor knows of the floor a height is on. */
   let knowsFloor = (_a: Actor, _y: number): boolean => true;
@@ -414,7 +416,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
 
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
-    io, clock, w, opened, opEnv, keys, assets, library, play, journal, sound, encounters, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
+    io, clock, w, opened, opEnv, keys, assets, library, play, journal, sound, shown, encounters, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, players, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
@@ -430,7 +432,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
 
   const snapshotFor = createSnapshots({
     scene: o.scene, hooks: o.hooks, world: w, clock, play: () => play!, worldEpoch: () => worldEpoch, link: () => link, problems,
-    keys, door, roster, tv, relay, fan, casts, journal, rollAsks, sound, sketch, party, encounters, wallsFirst: follow.wallsFirst,
+    keys, door, roster, tv, relay, fan, casts, journal, rollAsks, sound, shown, sketch, party, encounters, wallsFirst: follow.wallsFirst,
   });
 
   // before anybody comes, and before a recording that goes on notes who stands where
@@ -540,7 +542,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
         // the sockets close once the requests already taken are answered (their writes are flushed below)
         const stopped = Promise.race([Promise.all([...requests.replying]), deadline]).then(() => io.close()).catch(() => {});
         const flushed = (async () => {
-          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.flush(), encounters.close(), assets.flush(), o.probe?.closing?.()]);
+          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.flush(), shown.flush(), encounters.close(), assets.flush(), o.probe?.closing?.()]);
           play?.close();
           assets.close();
           // after close the poller makes no pass of its own; this one waits for a pass and a file still being taken in
@@ -595,6 +597,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
       keys.flushSync();
       binds.flushSync();
       sound.flushSync();
+      shown.flushSync();
       encounters.flushSync();
       relay.flushSync();
       walls.flushSync();
@@ -610,6 +613,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
       keys.flushSync();
       binds.flushSync();
       sound.flushSync();
+      shown.flushSync();
       encounters.flushSync();
       relay.flushSync();
       play?.close();
