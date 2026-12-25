@@ -1,6 +1,6 @@
 // The door of a name, while players join by a typed one: a browser that never played under it waits as a watcher until the
 // GM lets it in. A name nobody took yet is free: with characters, nobody ever; without, nobody since the server
-// started, unless the journal keeps private lines of the name from before.
+// started, unless the journal keeps private lines of the name, or a request for a roll waits for it, from before.
 // What is known of the browsers: name-binds.ts.
 
 import { nameKey, newId } from '../shared/ids.ts';
@@ -39,6 +39,8 @@ export function createNameDoor(o: {
   /** Names are the roster's, or every browser is welcome: nobody waits. */
   open(): boolean;
   keyed(): boolean;
+  /** The keys of the names something private is kept for (session.ts). */
+  privateNames(): Iterable<string>;
   clock(): number;
   /** Seats the page anew: under the name, or (null) as a watcher. */
   become(s: TableSocket, name: string | null): void;
@@ -48,9 +50,9 @@ export function createNameDoor(o: {
   const refused = new Map<string, number>();
   const spot = (s: TableSocket, name: string): string => `${nameKey(name)}|${printIn(s)}`;
   const isRefused = (s: TableSocket, name: string): boolean => (refused.get(spot(s, name)) ?? 0) > o.clock();
-  /** The keys of the names pages play under now: a crowd of other names never pushes them out of memory (name-binds.ts). */
+  /** The keys of the names pages play under now or that have something private kept: a crowd of other names never pushes them out of memory (name-binds.ts). */
   const live = (): Set<string> => {
-    const out = new Set<string>();
+    const out = new Set<string>(o.privateNames());
     for (const s of o.sockets()) if (s.data.actor.role === 'player') out.add(s.data.actor.key);
     return out;
   };

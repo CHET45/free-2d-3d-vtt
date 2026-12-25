@@ -248,6 +248,28 @@ describe('a name without characters', () => {
     }
   });
 
+  test('a request for a roll outlasts a restart, and the name it waits for with it: another browser neither gets nor answers it', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const anya = await r.join('Аня', HOME);
+      assert.ok((await gm.request('roll:ask', { to: ['Аня'], what: { kind: 'formula', formula: '1d20' }, note: 'тайная проверка', vis: 'gm' })).ok);
+      await anya.sync();
+    } finally {
+      await r.done();
+    }
+    const again = await room(r.dir);
+    try {
+      const asked = (c: TestClient) => JSON.stringify([c.snapshot, c.all('asked')]).includes('тайная проверка');
+      const thief = await again.join('Аня', STRANGER);
+      assert.deepEqual([thief.snapshot.you.role, asked(thief)], ['spectator', false]);
+      const anya = await again.join('Аня', HOME);
+      assert.deepEqual([anya.snapshot.you.role, asked(anya)], ['player', true]);
+    } finally {
+      await again.done();
+    }
+  });
+
   test('the switch for a home network lets every browser in, as with characters', async () => {
     const r = await room();
     try {

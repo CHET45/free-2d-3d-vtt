@@ -134,6 +134,8 @@ export const LIMITS = {
   sheetOps: 200,
   /** The longest message of the journal, one line. */
   sayText: 500,
+  /** A service line of the journal: an order of a crowd is cut at it. */
+  serviceText: 4_000,
   /** The words under a picture the GM shows. */
   pictureTitle: 200,
   /** Pictures the GM has prepared to show. */

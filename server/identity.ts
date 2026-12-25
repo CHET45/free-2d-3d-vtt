@@ -79,6 +79,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
   clock(): number;
   keys: PlayerKeys;
   binds: NameBinds;
+  privateNames(): Iterable<string>;
   world: Pick<World, 'campaign' | 'chars'>;
   record(body: ChronicleBody, by: Actor | null): void;
   notice(n: Notice): void;
@@ -172,6 +173,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
   const door = createNameDoor({
     binds, sockets, clock,
     keyed: () => keys.keyed(),
+    privateNames: o.privateNames,
     open: () => keys.keyed() || w.campaign.policy.anyDevice,
     owners: () => new Set([...w.chars()].flatMap((c) => (c.owner === null ? [] : [nameKey(c.owner)]))),
     become(s, name) {

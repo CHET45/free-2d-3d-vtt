@@ -64,7 +64,7 @@ export type JournalEntry =
   | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string; names?: string[] }
   /**
    * A picture the GM showed, for those he showed it to. `to`, GM sockets only: their names, null for everyone. `shelf`: from
-   * before this run or recording; the pictures alone show it, it is no line of this evening.
+   * before this evening or recording; the pictures alone show it, it is no line of this evening.
    */
   | { id: string; at: number; kind: 'picture'; asset: AssetId; title: string; to?: string[] | null; shelf?: true }
   /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on. */

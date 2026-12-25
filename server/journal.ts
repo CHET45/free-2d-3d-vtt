@@ -444,7 +444,7 @@ export function createJournal(o: {
         const round = roundOf(body);
         if (round) return add({ kind: 'round', n: next(), entry: { ...head(), kind: 'round', ...round } });
         const sv = serviceOf(body, by);
-        if (sv) add({ kind: 'service', n: next(), entry: { ...head(), kind: 'service', ...sv } });
+        if (sv) add({ kind: 'service', n: next(), entry: { ...head(), kind: 'service', what: sv.what, text: sv.text.slice(0, LIMITS.serviceText) } });
       });
     },
 

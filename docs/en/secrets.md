@@ -54,7 +54,8 @@ browser, each under their own name, play without any questions. To have only you
 | A 3D scene | seen by anybody: it is a part of the page | seen by anybody |
 
 A device is remembered when a player first enters under a name. A name without characters is taken until the table
-restarts (moving to another scene is a restart too), then it is free again; a name with characters, and the devices you
+restarts (moving to another scene is a restart too), then it is free again, unless the journal keeps private messages or
+rolls of that name or a roll you asked it for; a name with characters, and the devices you
 let in, the table remembers further on. It takes the very first device at its word, so once the characters are given out
 let everybody enter while you are there. Another browser, a private window and a browser whose storage was cleared are
 new devices to the table. Before you press **Let in**, ask the player whether it is them. If somebody else took the name

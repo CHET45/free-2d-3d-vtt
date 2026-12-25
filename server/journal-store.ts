@@ -111,7 +111,7 @@ const SERVICE: Shape<Extract<JournalRecord, { kind: 'service' }>> = {
   kind: { read: exactly('service') }, n: { read: place },
   entry: {
     read: (v, p, out) => readObject(v, p, out, {
-      ...head, kind: { read: exactly('service') }, what: { read: oneOf('mark', 'ruler', 'move', 'vitals', 'appear', 'state', 'turn') }, text: { read: said(4_000) },
+      ...head, kind: { read: exactly('service') }, what: { read: oneOf('mark', 'ruler', 'move', 'vitals', 'appear', 'state', 'turn') }, text: { read: said(LIMITS.serviceText) },
     }, 'file'),
   },
 };

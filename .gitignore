@@ -22,9 +22,12 @@ campaign/settings.json
 campaign/fog/
 campaign/players.json
 campaign/name-binds.json
+campaign/name-binds.*.json
 campaign/sound.json
 campaign/shown.json
+campaign/shown.*.json
 campaign/journal.json
+campaign/journal.*.json
 campaign/masks/
 campaign/walls/
 campaign/sketches/

@@ -50,9 +50,9 @@ export interface NameBinds {
    */
   remember(name: string, print: Print): void;
   /**
-   * The same as `knows` for a name without characters: nobody took it since the server started, or this browser is known.
+   * The same as `knows` for a name without characters: nobody holds it (`keepHeld` says which outlast a start), or this browser is known.
    * While the names held are at their limit, a name none of them is waits for the GM: a crowd of made-up names must not
-   * leave the next newcomer's name free for a second browser. `live`: the keys of the names somebody plays under now.
+   * leave the next newcomer's name free for a second browser. `live`: the keys of the names that never make room (name-door.ts).
    */
   holds(name: string, print: Print, live: ReadonlySet<string>): boolean;
   /**

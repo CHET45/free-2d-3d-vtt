@@ -32,6 +32,8 @@ export interface RollAsks {
   renamed(s: TableSocket, was: Actor, left: boolean): void;
   /** What a snapshot for this viewer holds. */
   first(a: Actor): Pick<Snapshot, 'asked' | 'asks'>;
+  /** The keys of the names a request waits for: whoever takes such a name reads it (name-binds.ts guards them). */
+  names(): Set<string>;
   /** Another world begins: nothing is asked any more. The snapshots that follow say so. */
   clear(): void;
 }
@@ -154,6 +156,8 @@ export function createRollAsks(o: {
       const asked = waitingFor(a.key);
       return asked.length > 0 ? { asked } : {};
     },
+
+    names: () => new Set([...open.values()].flatMap((x) => [...unanswered(x)])),
 
     clear() {
       open.clear();

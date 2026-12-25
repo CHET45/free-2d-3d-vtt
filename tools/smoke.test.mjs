@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HARMLESS, problemOf, wanted, withoutChrome } from './smoke.mjs';
+import { HARMLESS, problemOf, takeAway, wanted, withoutChrome } from './smoke.mjs';
 
 test('the command line: both example scenes unless it names others; a slip is told in words', () => {
   assert.deepEqual(wanted([]), { scenes: ['example', 'example-2d'], software: false, shots: null });
@@ -39,4 +39,10 @@ test('a harmless error is passed over by its text, and each has its reason', () 
   assert.equal(problemOf(...event, [{ text: /known one/, why: 'a test' }]), null);
   assert.notEqual(problemOf(...event, [{ text: /another/, why: 'a test' }]), null);
   for (const h of HARMLESS) assert.ok(h.text instanceof RegExp && h.why.length > 10);
+});
+
+test('a folder that does not go is told and never takes the place of what went wrong at the table', () => {
+  const held = Object.assign(new Error('Permission denied'), { code: 'EPERM' });
+  assert.match(takeAway('/tmp/smoke-x', () => { throw held; }), /smoke-x \(EPERM\)/);
+  assert.equal(takeAway('/tmp/smoke-x', () => {}), null);
 });

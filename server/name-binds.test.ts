@@ -8,6 +8,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { LIMITS } from '../shared/limits.ts';
 import { openNameBinds, printOf } from './name-binds.ts';
+import { createNameDoor } from './name-door.ts';
 import { openBackups } from './store/backups.ts';
 import type { StoreEnv } from './store/collection.ts';
 
@@ -63,4 +64,20 @@ test('a player who left keeps his name while it is fresh, the crowd notwithstand
   for (const b of crowd(LIMITS.boundNames + 20)) binds.hold(b.name, b.print, new Set());
   assert.equal(binds.holds('Мио', THIEF, new Set()), false);
   assert.equal(binds.holds('Мио', HOME, new Set()), true);
+});
+
+test('a name with something private kept stays its browser\'s, however long ago it was used and whatever the crowd', async () => {
+  const { clock, binds } = await bench();
+  const door = createNameDoor({
+    binds, sockets: () => [], owners: () => new Set(), open: () => false, keyed: () => false, privateNames: () => ['аня'],
+    clock: () => clock.now, become: () => {}, tellGm: () => {},
+  });
+  binds.hold('Аня', HOME, new Set());
+  binds.hold('Боря', HOME, new Set());
+  for (const b of crowd(LIMITS.boundNames - 2)) binds.hold(b.name, b.print, new Set());
+  clock.now += LIMITS.heldNameMs + 1;
+  assert.equal(door.shut('Новичок', THIEF), false, 'the names unused for long make room');
+  assert.equal(door.shut('Боря', THIEF), false);
+  assert.equal(door.shut('Аня', THIEF), true);
+  assert.equal(door.shut('Аня', HOME), false);
 });

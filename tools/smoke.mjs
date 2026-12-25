@@ -33,6 +33,8 @@ const PLAYER = 'Smoke';
 const HERO = 'Scout';
 /** In the starter kit of every copy: aimed round the caster with one press, with a blow, sparks, sound and a shaken screen. */
 const ABILITY = 'ground-slam';
+/** How long the curtain between two scenes stands (engine/net/scene-curtain.ts); after it a page rightly tells of the lost link. */
+const CURTAIN_MS = 40_000;
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Errors of the console that say nothing about the table, each with the reason. A new one needs a reason too. */
@@ -62,6 +64,16 @@ export function wanted(argv) {
 export const withoutChrome = (chrome, env = process.env) => (chrome ? null
   : env.CI ? { code: 1, line: '✗ No Chrome here: the check in a browser cannot run. Name it in CHROME.' }
     : { code: 0, line: '– The check in a browser is left out: no Chrome found. Name it in CHROME to run it.' });
+
+/** Takes the folder of the run away. One still held (Windows, a busy computer) is told and left: it says nothing of the table and must not hide what does. */
+export function takeAway(folder, remove = rmSync) {
+  try {
+    remove(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    return null;
+  } catch (err) {
+    return `– The folder of the run stayed: ${folder} (${err.code ?? err.message})`;
+  }
+}
 
 /** The error an event of Chrome tells of, as one text; null for anything else and for the harmless ones. */
 export function problemOf(method, p, harmless = HARMLESS) {
@@ -389,8 +401,12 @@ async function change({ kind, site, key, pages, say }) {
     window.__before = true;
     sessionStorage.removeItem('smoke-curtain');
     sessionStorage.removeItem('smoke-bare');
+    let since = null;
     setInterval(() => {
-      if (document.querySelector('.bl-veil')) sessionStorage.setItem('smoke-curtain', document.querySelector('.bl-title').textContent);
+      if (document.querySelector('.bl-veil')) {
+        since ??= performance.now();
+        sessionStorage.setItem('smoke-curtain', document.querySelector('.bl-title').textContent);
+      } else if (since !== null && performance.now() - since > ${CURTAIN_MS} - 1000) return;
       else if (document.querySelector('.net-status, .gm-net-head').dataset.state === 'offline') sessionStorage.setItem('smoke-bare', '1');
     }, 10);
   })()`)));
@@ -489,7 +505,8 @@ async function check(scene, o, chrome) {
     browser?.close();
     if (window) await end(window);
     if (table) await end(table);
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    const left = takeAway(folder);
+    if (left !== null) console.log(left);
   }
 }
 

@@ -184,7 +184,6 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   const journal = createJournal({
     clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), shown, kept: { first: () => kept.journal(), keep: (k) => kept.keepJournal(k) },
   });
-  binds.keepHeld(journal.privateNames());
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
   /** Whether the actor knows of the floor a height is on. */
   let knowsFloor = (_a: Actor, _y: number): boolean => true;
@@ -265,6 +264,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     e.role === 'gm' ? { role: 'gm' } : { role: 'player', name: e.by, key: nameKey(e.by) },
   ));
   const rollAsks = createRollAsks({ sockets, kept: { first: () => kept.asks(), keep: (list) => kept.keepAsks(list) } });
+  /** The names something is kept for that nobody else may read: private lines and requests for a roll. */
+  const privateNames = (): Set<string> => new Set([...journal.privateNames(), ...rollAsks.names()]);
+  binds.keepHeld(privateNames());
   rolls.onShown((e) => rollAsks.shown(e));
   // the journal line of a roll appears when the roll is shown, to the same audience
   rolls.onShown((e, origin) => {
@@ -304,7 +306,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
 
   const { door, players, roster, tv, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens, admit } = createIdentity({
     isGmCookie: o.isGmCookie, cloudflare: o.cloudflare, publicOrigin: o.publicOrigin, log: o.log,
-    io, sockets, clock, keys, binds, world: w, record, notice,
+    io, sockets, clock, keys, binds, privateNames, world: w, record, notice,
     tunnel: () => link.url,
     letGo(s) {
       for (const id of [...dragFrom.keys()]) endDrag(id, s);

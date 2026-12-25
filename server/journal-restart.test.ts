@@ -10,6 +10,8 @@ import { LIMITS } from '../shared/limits.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { AskedRoll, JournalEntry, Requests, RollAsk } from '../shared/protocol.ts';
 import { archiveList } from './campaign-archive.ts';
+import type { ChronicleBody } from './chronicle.ts';
+import { createJournal } from './journal.ts';
 import type { JournalRecord } from './journal.ts';
 import { fitJournalFile, JOURNAL_FILE, openJournalStore, parseJournalFile, printJournalFile } from './journal-store.ts';
 import type { JournalFile } from './journal-store.ts';
@@ -246,6 +248,15 @@ describe('campaign/journal.json', () => {
     assert.ok(read.ok);
     assert.deepEqual(read.value.lines.map((l) => (l.kind === 'say' && l.sender.role === 'player' ? l.sender.key : l.kind)), ['мио']);
     assert.equal(read.warnings.length, 1);
+  });
+
+  test('a service line of a crowd is cut to what the file takes back', () => {
+    const kept: JournalRecord[][] = [];
+    const journal = createJournal({ clock: () => 1, sockets: () => [], kept: { first: () => ({ lines: [], evening: [] }), keep: (k) => void kept.push(k.lines) } });
+    journal.line({ kind: 'turn:order', order: Array.from({ length: 200 }, (_, i) => `${'Очень длинное имя '.repeat(3)}${i}`) } as ChronicleBody, { role: 'gm' });
+    const read = parseJournalFile(JSON.parse(printJournalFile({ lines: kept.at(-1)!, evening: [], asks: [] })));
+    assert.ok(read.ok);
+    assert.deepEqual([read.value.lines.length, read.warnings.length], [1, 0]);
   });
 
   test('the cap holds when it is written: the oldest lines stay out of the file', async () => {
