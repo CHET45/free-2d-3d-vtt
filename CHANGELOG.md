@@ -1,7 +1,7 @@
 # Changes
 
 The version stands in the menu «⋯» of the table, in the line “Source code”. How to update without losing a campaign:
-[docs/guide/updating.md](docs/guide/updating.md) (in Russian).
+[docs/en/updating.md](docs/en/updating.md).
 
 While the version begins with 0, the files of a campaign may change their form between versions. The server says which
 files it could not read, and `node tools/campaign.mjs migrate` rewrites the old ones, with a copy beside.
@@ -11,7 +11,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A deck and a shelf of pictures.** The game master prepares pictures before the game, many files at once, with captions and in an
   order, and shows the next one with one press. Players find everything they were shown in the log under “Pictures”, earlier
   evenings included.
+- On a flat map players hear a new round too, and “⋯” → “Settings” switches the circle of speed and the numbers of hit points off.
 - **The log** says when each line came, shows only the rolls, abilities, messages or pictures if you like, and can be saved as text.
+- **The game master's guide in English**, all of it: updating, a fight, objects, the campaign, secrets, the workshop, scene files, a
+  domain of your own. A new page in both languages, “If something is not right”, says what to press when something fails
+  during a game. The samples for Caddy and nginx let through every file the table takes; they stopped at 32 MB.
 - Flat map: an ability that shakes the screen no longer shows a player a strip of the map that is still dark at the edge. The
   names of places stay in place on a map without figures, and the circle of speed follows a new speed in the sheet at once.
 - **The game master's page on a tablet** needs no keyboard: “Several figures” in “Tools” chooses a group by touches or a frame, a
@@ -24,7 +28,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   feet. The game master picks it in “Settings”: a straight line (as the metres and the circle always were; six cells along a diagonal now
   read 8.5 cells, 42 feet), one cell each, or 5, 10, 5 in turn. Ranges and areas of abilities stay straight.
 - **A large figure round a corner.** On a flat map with walls a creature of several cells is seen as soon as a part of it shows, and
-  that part alone; before it came whole, when its centre did.
+  that part alone; before it came whole, when its centre did. The rest does not shine through where the map was seen before.
 - **Lamps and fires in a 3D scene** take one line of the scene file, `b.lamp(x, y, z, r, { color, flicker, power })`: a glow, light on
   the floor and, on High, on the walls and figures, flickering as a flame does. There may be any number of them: the four nearest
   to the middle of the view light for real. In the example the fireplace and the candles do. The fog of war lets no lamp shine through.

@@ -22,13 +22,15 @@ test('every label the English pages quote is on the screen', async () => {
 });
 
 test('the buttons the English pages write in bold are on the English screen', async () => {
-  const { common, gm } = await readAll();
-  const labels = new Set(['⋯', ...Object.values({ ...common, ...gm })].map((s) => s.replaceAll('’', "'")));
-  for (const file of ['quick-start', 'game-master', 'first-game']) {
+  const { common, gm, more } = await readAll();
+  const workshop = more.find((m) => m.name === 'engine/workshop/lang/en.ts').words;
+  const labels = new Set(['⋯', ...Object.values({ ...common, ...gm }), ...Object.values(workshop)].map((s) => s.replaceAll('’', "'")));
+  // the page for the players sets the subject of each paragraph in bold
+  for (const file of EN.filter((f) => f !== 'docs/en/players.md')) {
     // a bold sentence begins a paragraph and is no button; the window of the server has three lines of its own
     const window = /^(Game master|Players on this computer|in your home network|Players' link)$/;
-    for (const [, bold] of read(`docs/en/${file}.md`).replace(/\s+/g, ' ').matchAll(/\*\*([^*]+)\*\*/g)) {
-      if (!/\.$/.test(bold) && !window.test(bold)) assert.ok(labels.has(bold.replaceAll('’', "'")), `docs/en/${file}.md: “${bold}” is on no button`);
+    for (const [, bold] of read(file).replace(/\s+/g, ' ').matchAll(/\*\*([^*]+)\*\*/g)) {
+      if (!/\.$/.test(bold) && !window.test(bold)) assert.ok(labels.has(bold.replaceAll('’', "'")), `${file}: “${bold}” is on no button`);
     }
   }
 });

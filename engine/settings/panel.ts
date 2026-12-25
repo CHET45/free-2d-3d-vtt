@@ -9,7 +9,7 @@ import type { Pop } from '../shell/pop.ts';
 import type { QualityControl } from './control.ts';
 import { DENSITIES, PRESET_IDS, PRESET_LABELS, SCALES, type QualitySettings, type ShadowLevel, type Shading } from './quality.ts';
 import { softwareNote } from './notice.ts';
-import { HINT_IDS, HINT_LABELS, HINT_TIPS, hintsNow, setHint } from './hints.ts';
+import { hintRows } from './hints-view.ts';
 import { volumeRows } from './volume-view.ts';
 import './quality.css';
 import { t } from '../../shared/i18n.ts';
@@ -91,17 +91,7 @@ export function qualityView(q: QualityControl, redraw: () => void = () => {}, so
     </div>
     <p class="sh-q-note">${t('Эти настройки меняют только картинку на этом экране: что видит персонаж, от них не зависит.')}</p>
     ${volumeRows(redraw)}
-    <div class="group-label">${t('Подсказки в бою')}</div>
-    <div class="sh-q-toggles">
-      ${HINT_IDS.map((id) => {
-        const on = hintsNow()[id];
-        return toggle(HINT_LABELS[id], on, HINT_TIPS[id], () => {
-          setHint(id, !on);
-          redraw();
-        });
-      })}
-    </div>
-    <p class="sh-q-note">${t('Подсказки только показывают: ходить, целиться и применять способности они не мешают.')}</p>
+    ${hintRows(redraw)}
   </div>`;
 }
 

@@ -11,7 +11,7 @@ docker compose logs table
 ```
 
 The first start builds the image and takes a few minutes. The table opens on port 3000. The last command shows the game
-master's link. **There is a key in it**: whoever reads this log can enter as the game master.
+master's link. **There is a key in it.** Whoever reads this log can enter as the game master.
 
 Build the image from a clean copy of the project, as above. An image built in a folder you have played in holds your scenes,
 abilities and things: do not publish it.
@@ -36,7 +36,7 @@ table.example.org {
 ```
 
 Then change the port in `compose.yaml` to `"127.0.0.1:3000:3000"`, so that nobody comes in past the web server. nginx must
-pass web sockets on; [the settings for it](../reverse-proxy.md) are on a page in Russian.
+pass web sockets on: [the settings for it](reverse-proxy.md).
 
 ## Where your game is
 
@@ -70,7 +70,7 @@ Stop the table you played on, make a folder `my-table` and put into it:
 | What | From the project's folder | To |
 |---|---|---|
 | Characters, figurines, pictures, the journal, settings | `campaign/` | `campaign/` |
-| Your own flat scenes: **cut** them, do not copy | their folders in `scenes/` | `scenes/` |
+| Your own flat scenes: cut them, do not copy | their folders in `scenes/` | `scenes/` |
 | The game master's key | `server/.gm-key` | `gm-key` |
 | What is revealed on the scenes | `server/state/` | `state/` |
 

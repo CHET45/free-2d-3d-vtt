@@ -13,7 +13,7 @@ The graphics settings of one browser: `quality.ts` (pure: presets «Минима
 - `refresh.ts` — the display's refresh period, learnt from the frames a page does not draw; the slow and cheap lines of the governor and the probe are relative to it
 - `governor.ts` — the frame-time governor, pure: told each animation frame and whether it was drawn, skipping the first two intervals of a burst and samples older than 25 s, on a slow median of 60 drawn frames it lowers the settings in force one rung — scene resolution, then shadows, particles, decor — under the choice through `ctx.quality.lower`, and gives them back slowly; `governQuality` binds it to the page; off on `?debug` pages, `window.__quality.governor`
 - `panel.ts` — `openQualitySettings`, the panel «Настройки» in the shell's popover, with what the governor lowered and its switch, the row «Освещение», and the line of `notice.ts` without the video card
-- `hints.ts` — the switches «Подсказки в бою» of that panel, one per hint of a fight, on by default, kept in localStorage
+- `hints.ts` — the switches «Подсказки в бою» of that panel (its rows in `hints-view.ts`, which is also «Настройки» of a flat page), one per hint of a fight, on by default, kept in localStorage
 - The old switches `quality` (the choice) and `motion` (in force; the menu shows the choice, marked while the governor holds decor off) follow the settings (`pageSwitches`).
 - A scene's `b.animate` loops are decorative; `b.extraLight` lights follow «Дополнительный свет».
 

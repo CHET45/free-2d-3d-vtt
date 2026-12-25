@@ -98,7 +98,7 @@ export const COMMON = [
   'engine/fx/ease.ts',
   // window.__fx: a debug api over the effects runtime, which it reads as a type
   'engine/fx/debug.ts',
-  'engine/settings/hints.ts',
+  'engine/settings/hints.ts', 'engine/settings/hints-view.ts',
   'engine/settings/measure.ts',
   'engine/settings/volume.ts', 'engine/settings/volume-view.ts', 'engine/settings/quality.css',
   // the GM's console and sections; the 3D placing modes are given to them from outside (place.ts, tools.ts)

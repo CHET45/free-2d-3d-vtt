@@ -31,4 +31,4 @@ Console → **Scene** → **Return to the start**: figures, hit points and doors
 them yourself.
 
 If something broke, write down what you pressed, what you expected and what you saw, and look into the server's window: the
-reason is often there. Then [open an issue](https://github.com/CHET45/free-2d-3d-vtt/issues); English and Russian are both fine.
+reason is often there, and [if something is not right](troubleshooting.md) names the usual ones. Then [open an issue](https://github.com/CHET45/free-2d-3d-vtt/issues); English and Russian are both fine.

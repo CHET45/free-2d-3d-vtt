@@ -1,0 +1,117 @@
+# If something is not right
+
+What goes wrong during a game and what to press. A table that does not start or a link that does not open is [in the
+README](../../README.md#if-something-goes-wrong). Bold words are the buttons as they stand on the screen, “⋯” is the
+menu at the bottom right.
+
+The console names the reason of most troubles itself: **Settings** → **Server log**.
+
+## A player cannot get in
+
+- **“… has already played on another device”.** The name is known, the device is not. A request comes up at the top left
+  of your screen: press **Let in**. To the table a private window or another browser is a new device too.
+- **“Someone plays as … on another device”.** The same name is open somewhere else. Close it there and reload the page
+  in a minute.
+- **The table lets players in by personal links only.** Such a link exists for somebody already, and from then on a name
+  alone is not enough. **Players** → **Add a player** makes a link for each of the others.
+- **A personal link stopped working.** You pressed **New key**, or the campaign came out of an archive: links are not
+  kept in it. Send the new link.
+- **The link of yesterday is dead.** An address at `trycloudflare.com` is new at every start of the table. Copy it again
+  from **Players**, or take [a domain of your own](reverse-proxy.md).
+- **The player has no character.** Give one: **Figures** → “⋯” beside the character → **Give to a player…**
+
+## The map is dark or somebody is not on it
+
+- **The whole map is black to a player.** Their figure is not on it. They press **Enter the map**, or you put the figure
+  from **Figures**. If the figure stands there and it is still dark, look at “Darkness”: on a flat map in **Set up the
+  map**, in a 3D scene in “Settings” → “Fog of war”. “Always” in the second one stays on for every 3D scene until you
+  change it.
+- **A player does not see an enemy.** The enemy is hidden, or a wall or the dark is between them. In a 3D scene choose
+  the character in “Settings” → “Fog of war” and look through their eyes.
+- **A player sees too much.** On a flat map look for a gap in the walls: **Set up the map** and go along them. What was
+  seen once stays on the map, dimmed: **Forget what the players saw** there closes it again, and in a 3D scene **Reset
+  this character’s fog** does.
+- **A 3D scene is dark to everybody although the fog knows no walls yet.** The server takes the walls from the game
+  master's page. Open your link once after the scene changed: [the sight geometry](campaign.md#the-sight-geometry).
+
+## A figure or an ability does not obey
+
+- **Nothing moves for the players.** The table is on a break; the line at the top says so. **Break for the players** in
+  the tools of the bottom panel ends it.
+- **A figure stops at an invisible edge.** While **Obstacles** in **Objects** is on, solid things and walls stop the
+  players' figures. Switch it off, or move the figure yourself: nothing stops you.
+- **The door does not open.** The figure has to come closer, or the door is locked. Click it yourself.
+- **The player cannot take or move a thing.** The thing needs **Players' control**: [objects the players
+  use](objects.md#objects-the-players-use). “Players do not touch objects” in the menu of **Objects** switches it off
+  for all.
+- **There are no slots for abilities.** A phone does not have them, on purpose. On a computer give the ability to the
+  character in **Abilities**.
+- **“Out of range”, “not enough …”.** The ability has a range and a price, and the line over the panel says which one is
+  missing.
+- **“The GM has locked the sheets”.** You locked them. Hit points, counters and notes can be changed even so.
+
+## Something was done by mistake
+
+| What happened | What to press |
+|---|---|
+| The last step was wrong | Ctrl+Z, or “↶” beside the name of the scene. [What it takes back](game-master.md#taking-back-the-last-step) |
+| The whole evening went another way | **Scene** → **Return to the start**: the table goes back to the moment of **Start the session** |
+| The figures of a scene are gone | **Scenes** → **Earlier layouts**: figures and things as they were at an earlier time |
+| A flat map was saved wrongly | **Set up the map** → **Earlier versions** |
+| A scene was deleted | **Scenes** → tick **Edit the list (all scenes)** → “Deleted” |
+| A picture or a sound was removed | It waits 30 days in the bin: **Settings** → “Pictures of the campaign”, sounds in **Music** |
+| A character was deleted | Its file lies in `backups/characters/<id>/` of the campaign's folder, marked `.deleted`. Copy it into `characters/` as `<id>.json` |
+| A player walked through a wall | **Restore** in the line above the bottom panel |
+
+## The picture is slow or stops
+
+- **A 3D scene is slow.** “⋯” → **Settings** → **Graphics quality** → **Minimal**. If it stays slow, the browser may
+  draw without the graphics card: turn hardware acceleration on in its settings and start it again. A remote desktop and
+  a virtual machine have no graphics card at all.
+- **A flat map is slow on a phone.** The picture of the map is too large for it. The table gives players a smaller copy
+  of a large picture; an even smaller one helps an old phone: **Set up the map**, replace the picture.
+- **“Graphics stopped”.** The browser took the graphics away, most often because other tabs use much of it. Close them
+  and reload the page. Nothing is lost: the game lives on the server.
+- **What to send us.** “⋯” → **Diagnostics** in a 3D scene shows what the browser draws with and how fast.
+
+## There is no sound
+
+- The browser is silent until the first click or tap on the page, and again after each reload.
+- Look at “⋯” → **Volume**: abilities and music have one each, and they count for this device only.
+- On an iPhone the music follows the buttons of the phone; in the menu only “Mute” works.
+- The television needs “Sound on the television” in **Players** and one press of OK on the remote.
+
+## The connection breaks
+
+- **“Connection lost, reconnecting…”.** The page comes back by itself. If it does not in a minute, reload it.
+- **It breaks for everybody at once.** Look at the window of the server. If the server fell, it starts again up to three
+  times in ten minutes; look afterwards whether the last actions are in place.
+- **“There is a new version of the effects, reload the page”.** The scene was built anew while the page was open. Reload
+  it.
+
+## A file or a map is not accepted
+
+- **The picture is too large.** A map takes up to 40 MB, a sound up to 60 MB, a model of a figure up to 24 MB; players
+  may upload pictures up to 4 MB. Behind a proxy of your own the limit may be the proxy's: [what the proxy must
+  do](reverse-proxy.md#what-the-proxy-must-do).
+- **“No space left on the disk”.** **Settings** → **Disk space** shows what takes the space and clears what nobody uses.
+- **A map from another program came without walls.** The file holds no lines, only the picture. Export it in the format
+  Universal VTT, or draw the walls in **Set up the map**.
+
+## A file of the campaign is broken
+
+The number of such files stands in yellow at **Settings**, and the table goes on with the last version that worked. The
+section says what is wrong and offers:
+
+- **Write the working version to the file**: the table's version replaces the broken file;
+- **Bring back from a backup**: an earlier copy;
+- **Take the unsaved edits**: when the server stopped before it could write them.
+
+If all is lost, or you change computers, bring the campaign back from its archive: [a copy, and back from
+it](quick-start.md#a-copy-and-back-from-it).
+
+## Still not right
+
+[Open an issue](https://github.com/CHET45/free-2d-3d-vtt/issues), in English or Russian: what you pressed, what you
+expected, what you saw, and the version from “⋯”. The last lines of **Server log** help most. There are no keys in it,
+but there are names: read it before you send it. 

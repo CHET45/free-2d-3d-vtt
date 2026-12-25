@@ -54,6 +54,8 @@ npm run dev -- example-2d    # the same table over a flat map
 - **A character workshop.** A page without a server where a player prepares a sheet and tries abilities on.
 - **A replay** of a recorded evening, seen through the eyes of any player.
 
+![A fireball bursts in the yard; behind the wall of the inn the map is dark to the player](docs/images/ability.webp)
+
 ![A flat map as a player sees it: the crypt opens room by room, and behind a secret door lies the hoard](docs/images/crypt-walk.webp)
 
 ![The same map in “3D view”: the walls stand up, the fog stays](docs/images/crypt-3d.webp)
@@ -62,7 +64,8 @@ npm run dev -- example-2d    # the same table over a flat map
 
 This is an early version, 0.x. It grew at one table and shows it:
 
-- the full guide is in Russian; the pages of the table and the server's window are in both languages.
+- the guide, the pages of the table and the server's window are in both languages; how to write scenes and abilities is told in
+  Russian so far.
   A new table takes the one of your computer, and everybody may choose another in the menu “⋯”;
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;
@@ -83,18 +86,19 @@ This is an early version, 0.x. It grew at one table and shows it:
   networks: Windows Security → Firewall → Allow an app.
 - **There is no link through the internet.** It needs `cloudflared`; the window says how to install it. When Cloudflare gives no
   address, the window says so after half a minute and the table keeps trying: check the internet and any VPN. A provider that
-  blocks Cloudflare's tunnels leaves [a domain of your own](docs/reverse-proxy.md) (in Russian) or [Docker](docs/en/docker.md).
+  blocks Cloudflare's tunnels leaves [a domain of your own](docs/en/reverse-proxy.md) or [Docker](docs/en/docker.md).
 - **The link opens nothing at first.** The address may take a minute to become known; reload the page.
 - **The picture is slow.** The browser may draw without the graphics card: turn hardware acceleration on in its settings.
 - **The server fell.** It starts again by itself, up to three times in ten minutes, and the pages come back. Look whether the last
   actions at the table are in place.
+- **It started, and something is wrong during the game.** [If something is not right](docs/en/troubleshooting.md).
 - **Something else.** The server's window and the section “Settings” of the console name the reason. What the window
   said stays in `server.log` of the campaign's folder (`server/server.log` when the campaign lies inside the program),
   without the keys. Write to [the issues](https://github.com/CHET45/free-2d-3d-vtt/issues) with the version from the menu “⋯”.
 
 ## Documentation
 
-[The index](docs/README.md) has everything; the full guide is in Russian, the first steps are [in English](docs/en/quick-start.md). A developer starts with
+[The index](docs/README.md) has everything; begin with [the quick start](docs/en/quick-start.md). A developer starts with
 [how the code is put together](docs/architecture/overview.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, [SECURITY.md](SECURITY.md) where to write about a hole.
 

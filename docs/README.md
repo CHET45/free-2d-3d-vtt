@@ -1,14 +1,22 @@
 # free-2d-3d-vtt: documentation
 
-## First steps in English
+## For the game master
 
 1. [Quick start](en/quick-start.md)
 2. [Before the first game: a check with your phone](en/first-game.md)
-3. [For players](en/players.md)
-4. [The game master's console](en/game-master.md)
-5. [The table in Docker](en/docker.md)
+3. [The game master's console](en/game-master.md)
+4. [For players](en/players.md)
+5. [A fight by rounds](en/combat.md)
+6. [Objects and zones](en/objects.md)
+7. [The campaign: characters, abilities, files](en/campaign.md)
+8. [The character workshop](en/workshop.md)
+9. [How secrets are kept](en/secrets.md)
+10. [The table behind your own domain](en/reverse-proxy.md)
+11. [The table in Docker](en/docker.md)
+12. [Updating the table](en/updating.md)
+13. [If something is not right](en/troubleshooting.md)
 
-## For the game master (in Russian)
+## Ведущему
 
 1. [Быстрый старт](guide/quick-start.md)
 2. [Перед первой игрой: проверка на своём телефоне](guide/first-game.md)
@@ -22,10 +30,11 @@
 10. [Сервер за своим доменом](reverse-proxy.md)
 11. [Стол в Docker](guide/docker.md)
 12. [Как обновиться](guide/updating.md)
+13. [Если что-то не так](guide/troubleshooting.md)
 
-## For the author of scenes and abilities (in Russian)
+## For the author of scenes and abilities
 
-- [Из чего состоит сцена](guide/scene-files.md), then [the scene API](AUTHORING.md)
+- What a scene is made of, [in English](en/scene-files.md) and [in Russian](guide/scene-files.md), then [the scene API](AUTHORING.md)
 - [Способности: как написать](abilities.md) and [the reference of effect blocks](fx-reference.md) (generated)
 - [Объекты сцены: библиотека и файл сцены](objects.md)
 

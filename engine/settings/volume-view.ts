@@ -1,5 +1,5 @@
 // The rows of the two volumes (volume.ts): in the panel «Настройки» of a 3D page and, on every page, in a popover of
-// their own, «Громкость» of the menu «⋯» — a flat page has no other settings.
+// their own, «Громкость» of the menu «⋯» .
 
 import { html, type TemplateResult } from 'lit-html';
 import { t } from '../../shared/i18n.ts';

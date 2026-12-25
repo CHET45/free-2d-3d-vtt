@@ -26,6 +26,8 @@ the bottom panel. The floors you have been to are listed under the name of the s
 `Ctrl` disadvantage. On a phone choose that first in the strip at the bottom of the sheet. Hit points: press the bar and type
 `-7` or `+5`.
 
+![A sheet beside the map: scores, saves and skills, a press on a row rolls it](../images/sheet.webp)
+
 **Dice.** The die button opens a tray: d4 to d100, or a formula such as `2d6+3`. Below it you choose who sees the roll:
 everyone, the game master, or only you.
 
@@ -51,6 +53,8 @@ music follows the buttons of the phone; in the menu only “Mute” works.
 
 **Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
 plays the animation for everybody but does not count damage; you and the game master do.
+
+![A fireball bursts in the yard; behind the wall of the inn the map is dark to the player](../images/ability.webp)
 
 **A break.** “The table is on a break: waiting for the GM” at the top means that figures, abilities and doors rest for now. Roll dice,
 read your sheet, write in the log and look around as you like.

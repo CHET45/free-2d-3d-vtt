@@ -71,7 +71,7 @@ export const WINDOW_EN: Readonly<Record<string, string>> = {
   'Если она лежит там, где писать нельзя (Program Files), перенесите её, например, в «Документы». Кампания лежит отдельно и останется на месте.': 'If it lies where nothing may be written (Program Files), move it, to “Documents” for example. The campaign lies apart and stays where it is.',
   'Назовите для кампании другую папку: {0} --data {1}': 'Name another folder for the campaign: {0} --data {1}',
   'Папка данных: {0}': 'Data folder: {0}',
-  'Она новая. Прежняя кампания осталась в папке проекта; как перенести её сюда — docs/guide/updating.md': 'It is new. The campaign you had stays in the project; docs/guide/updating.md tells how to move it here (in Russian)',
+  'Она новая. Прежняя кампания осталась в папке проекта; как перенести её сюда — docs/guide/updating.md': 'It is new. The campaign you had stays in the project; docs/en/updating.md tells how to move it here',
   'Способности и предметы из комплекта: новых {0}, обновлено {1}': 'Abilities and things that come with the table: {0} new, {1} updated',
   'Стол начинается на английском: такой язык у компьютера. Другой выбирают в «Настройках».': 'The table begins in English, the language of the computer. “Settings” changes it.',
   'Сцена «{0}» не собралась: {1}': 'The scene “{0}” could not be built: {1}',

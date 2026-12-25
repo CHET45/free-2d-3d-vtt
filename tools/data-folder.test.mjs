@@ -220,9 +220,10 @@ test('a server with a data folder writes the GM\'s files there, and keeps them o
   const data = join(work, 'live');
   prepareData(data);
   // every file of the project, on GitHub with the moment it was written (at home the GM's own table may run beside);
-  // `zz-…`: the scenes other tests make and remove meanwhile
+  // `zz-…`: the scenes other tests make and remove meanwhile; the key of the project is theirs too, the first of them writes
+  // it into a fresh copy (that this server has another one is asked below)
   const project = (dir = ROOT) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    if (['.git', '.claude', 'dist', 'node_modules'].includes(e.name) || e.name.startsWith('zz-') || e.isSymbolicLink()) return [];
+    if (['.git', '.claude', 'dist', 'node_modules'].includes(e.name) || e.name === '.gm-key' || e.name.startsWith('zz-') || e.isSymbolicLink()) return [];
     const at = join(dir, e.name);
     return e.isDirectory() ? project(at) : [process.env.CI ? `${at} ${statSync(at).mtimeMs}` : at];
   }).sort();

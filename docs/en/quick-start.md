@@ -114,4 +114,4 @@ in the archive: until you give new ones, players enter by name alone.
 
 When a newer version is out, a line on top of **Settings** says so and how to get it.
 
-The full guide is in Russian: [docs/README.md](../README.md).
+Something does not work: [if something is not right](troubleshooting.md). All the pages: [the index](../README.md).

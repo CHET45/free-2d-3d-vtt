@@ -19,6 +19,7 @@ import { POP_ESCAPE_ORDER } from '../engine/shell/pop.ts';
 import type { KeyValue } from '../engine/shell/prefs.ts';
 import type { TableHost, TableStage } from '../engine/table/host.ts';
 import { setupUI, showFatal, type ButtonDef, type UI, type UiPlace } from '../engine/ui.ts';
+import { openFlatSettings } from '../engine/settings/hints-view.ts';
 import { smallOf, type Map2d, type MapPlace, type ScenePage } from '../shared/map2d.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { drawGrid } from './grid.ts';
@@ -903,6 +904,7 @@ export function stage2d(ctx: App2d): TableStage {
     },
     spawn: (): Vec3 => [ctx.size.w / 2, ctx.floors.now().y, ctx.size.h / 2],
     ground: (p: Vec3): Vec3 => [Math.min(ctx.size.w, Math.max(0, p[0])), ctx.floors.now().y, Math.min(ctx.size.h, Math.max(0, p[2]))],
+    settings: () => openFlatSettings(ctx.ui.shell.pop),
     richRolls: () => true,
   };
 }

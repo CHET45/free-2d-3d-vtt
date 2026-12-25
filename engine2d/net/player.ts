@@ -42,15 +42,17 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage2d(ctx), ...(tv ? { lobby: false } : {}) });
   // the status line first in the top row after the scene button, before what the layers put there
   const link = tv ? null : mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.setLocked(s.camLock) });
-  attachRound(table);
+  let chime = (): void => {};
+  attachRound(table, { sound: () => chime() });
   attachFloors2d(table);
   const tokens = attachTokens2d(table);
   attachTokenHud2d(table, tokens);
   const things = attachThings2d(table, tokens);
   attachZones2d(table, { select: (id) => things.select(id) });
-  attachAbilities2d(table, tokens, things);
+  const abilities = attachAbilities2d(table, tokens, things);
+  chime = () => void abilities.fx.audio.play('chime');
   // the fog drawn by hand, over all but this player's own figurines; a missed change of it reconnects for a snapshot
-  const sight = attachSight2d(table);
+  const sight = attachSight2d(table, tokens);
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
   attachDoors2d(table, sight, fog.closed);
   if (!tv) mountStairs(table, {

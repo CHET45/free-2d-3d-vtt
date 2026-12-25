@@ -49,3 +49,17 @@ test('a browser that refuses storage still follows the switch for this visit', (
     globalThis.localStorage = saved;
   }
 });
+
+test('«Настройки» of a flat page: the volumes and the hints it has, without the cover', async () => {
+  const { dom, text, click, byText } = await import('../table/ui/fake-html.mjs');
+  const { render } = await import('lit-html');
+  const { openFlatSettings } = await import('./hints-view.ts');
+  dom.reset();
+  let draw = () => null;
+  const host = document.createElement('div');
+  openFlatSettings({ open: (_at, view) => { draw = view; render(draw(), host); }, refresh: () => render(draw(), host) });
+  assert.match(text(host), /Громкость приёмов.*Круг скорости.*Числа хитов/s);
+  assert.doesNotMatch(text(host), /Укрытие/);
+  click(byText(host, 'button', 'Круг скорости'));
+  assert.equal(byText(host, 'button', 'Круг скорости').getAttribute('aria-pressed'), 'false');
+});
