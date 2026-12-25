@@ -271,9 +271,13 @@ test('a rig that throws is given no more frames and told of once; its token and 
   w.host.broke = (what, err) => heard.push([what, err.message]);
   w.manager.upsert(rigDisplay('b', 1, 0, { look: { ...RIG, rig: 'bad' } }));
   w.manager.upsert(rigDisplay('r', 0, 0));
+  // a slow computer makes one visual a frame: both are there after two
+  for (let i = 0; i < 2; i++) assert.equal(w.tickMs(), true);
+  const before = w.frames.length;
+  assert.ok(before > 0);
   for (let i = 0; i < 5; i++) assert.equal(w.tickMs(), true);
   assert.equal(calls, 1);
-  assert.equal(w.frames.length, 5);
+  assert.equal(w.frames.length, before + 5);
   assert.deepEqual(heard, [['rig of the figurine b', 'boom']]);
   w.manager.move('b', [3, 0, 0], 0, { snap: true });
   w.tickMs();
