@@ -69,3 +69,16 @@ test('another name has its own mark; lines read on this page stay read under it'
   assert.equal(b.unread.count(), 1, 'a line of the other name was never read here, however old');
   assert.notEqual(readKey({ role: 'gm', name: '' }), readKey({ role: 'player', name: 'gm' }));
 });
+
+test('a restart of the server brings the same lines back: what was read stays read, on the page and after a reload', () => {
+  const b = bench([line(1, 'Боря'), secret(2)]);
+  b.unread.read();
+  // the server came back with the lines it kept (server/journal-store.ts): the same ids and times, a new one after them
+  b.list = [line(1, 'Боря'), secret(2)];
+  b.unread.update();
+  assert.equal(b.unread.count(), 0);
+  assert.equal(bench(b.list, b.box).unread.count(), 0);
+  b.list = [...b.list, line(9, 'Боря')];
+  b.unread.update();
+  assert.equal(b.unread.count(), 1);
+});

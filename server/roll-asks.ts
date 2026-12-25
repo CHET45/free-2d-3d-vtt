@@ -1,8 +1,9 @@
 // «Попросить бросок»: the GM asks some players for a roll, each answers once with a roll of his own (server/rolls.ts), and
 // the answers gather in one list for the GM. A player learns of a request only when he was asked, and never who else was:
 // `asked` goes to nobody else, not even empty, and an answer to a request that is closed, already answered or never meant
-// for this player is refused with the same word as one that never was. Kept in memory: a restart of the server, which a
-// move to another scene is too, drops the requests.
+// for this player is refused with the same word as one that never was. The open requests are kept in the campaign's
+// journal file (journal-store.ts), so a restart of the server, which a move to another scene is too, keeps them; an
+// answer whose dice were still rolling when the server stopped is open again. A world begun anew drops them.
 
 import { nameKey, newId } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
@@ -12,8 +13,11 @@ import type { Actor } from '../shared/view.ts';
 import type { TableSocket } from './table-types.ts';
 
 /** Whom a request waits for or heard from: `rollId` from the draw on, `shown` once the dice landed. */
-interface Answer { name: string; rollId: Id | null; shown: RollEvent | null }
+export interface Answer { name: string; rollId: Id | null; shown: RollEvent | null }
 interface Ask extends AskedRoll { answers: Map<string, Answer> }
+
+/** A request as it is kept between the runs (journal-store.ts): its answers by name, the key follows from the name. */
+export interface KeptAsk extends AskedRoll { answers: Answer[] }
 
 export interface RollAsks {
   ask(req: Requests['roll:ask']['req']): Ack<{ id: Id }>;
@@ -32,8 +36,20 @@ export interface RollAsks {
   clear(): void;
 }
 
-export function createRollAsks(o: { sockets(): Iterable<TableSocket>; newId?(): Id }): RollAsks {
+export function createRollAsks(o: {
+  sockets(): Iterable<TableSocket>;
+  newId?(): Id;
+  /** Where the requests outlast the server: what the last run left, and every change after. Without it they live in memory. */
+  kept?: { first(): readonly KeptAsk[]; keep(list: KeptAsk[]): void };
+}): RollAsks {
   const open = new Map<Id, Ask>();
+  for (const x of o.kept?.first() ?? []) {
+    const answers = new Map<string, Answer>();
+    // the rolls of the last run are gone with it: an answer still rolling is to be rolled again
+    for (const a of x.answers) answers.set(nameKey(a.name), a.rollId !== null && a.shown === null ? { ...a, rollId: null } : { ...a });
+    if (answers.size > 0 && open.size < LIMITS.rollAsks) open.set(x.id, { id: x.id, what: x.what, note: x.note, vis: x.vis, answers });
+  }
+  const keep = (): void => o.kept?.keep([...open.values()].map(({ answers, ...x }) => ({ ...x, answers: [...answers.values()].map((a) => ({ ...a })) })));
 
   const waitingFor = (key: string): AskedRoll[] => [...open.values()]
     .filter((x) => x.answers.get(key)?.rollId === null)
@@ -67,6 +83,7 @@ export function createRollAsks(o: { sockets(): Iterable<TableSocket>; newId?(): 
       for (const name of req.to) if (!answers.has(nameKey(name))) answers.set(nameKey(name), { name, rollId: null, shown: null });
       const id = (o.newId ?? newId)();
       open.set(id, { id, what: req.what, note: req.note, vis: req.vis, answers });
+      keep();
       tellPlayers(new Set(answers.keys()));
       tellGm();
       return { ok: true, id };
@@ -76,6 +93,7 @@ export function createRollAsks(o: { sockets(): Iterable<TableSocket>; newId?(): 
       const x = open.get(id);
       if (!x) return;
       open.delete(id);
+      keep();
       tellPlayers(unanswered(x));
       tellGm();
     },
@@ -95,6 +113,7 @@ export function createRollAsks(o: { sockets(): Iterable<TableSocket>; newId?(): 
       const answer = a.role === 'player' ? open.get(id)?.answers.get(a.key) : undefined;
       if (!answer || a.role !== 'player') return;
       answer.rollId = roll.id;
+      keep();
       tellPlayers(new Set([a.key]));
       tellGm();
     },
@@ -104,6 +123,7 @@ export function createRollAsks(o: { sockets(): Iterable<TableSocket>; newId?(): 
         for (const answer of x.answers.values()) {
           if (answer.rollId !== roll.id) continue;
           answer.shown = roll;
+          keep();
           tellGm();
           return;
         }
@@ -124,6 +144,7 @@ export function createRollAsks(o: { sockets(): Iterable<TableSocket>; newId?(): 
         moved = true;
       }
       if (before > 0 || waitingFor(a.key).length > 0) s.emit('asked', waitingFor(a.key));
+      if (moved) keep();
       if (moved) tellGm();
     },
 
@@ -134,6 +155,9 @@ export function createRollAsks(o: { sockets(): Iterable<TableSocket>; newId?(): 
       return asked.length > 0 ? { asked } : {};
     },
 
-    clear: () => open.clear(),
+    clear() {
+      open.clear();
+      keep();
+    },
   };
 }

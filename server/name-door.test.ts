@@ -219,6 +219,35 @@ describe('a name without characters', () => {
     }
   });
 
+  test('a restart keeps the private lines of a name, and the name with them: another browser that takes it first gets none', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const anya = await r.join('Аня', HOME);
+      assert.ok((await anya.request('roll', { formula: '1d20', label: 'тайный бросок', vis: 'me' })).ok);
+      assert.ok((await anya.request('say', { text: 'только ведущему', to: 'gm' })).ok);
+      await r.join('Боря', HOME);
+      assert.ok((await gm.request('say', { text: 'Боре на ухо', to: 'gm', names: ['Боря'] })).ok);
+      await r.join('Вера', HOME);
+      await anya.sync();
+    } finally {
+      await r.done();
+    }
+    const again = await room(r.dir);
+    try {
+      const told = (c: TestClient) => /тайный бросок|только ведущему|на ухо/.test(JSON.stringify(c.snapshot));
+      for (const name of ['Аня', 'боря']) {
+        const thief = await again.join(name, STRANGER);
+        assert.deepEqual([thief.snapshot.you.role, thief.snapshot.waiting?.name, told(thief)], ['spectator', name, false]);
+      }
+      assert.equal((await again.join('Вера', STRANGER)).snapshot.you.role, 'player', 'a name with nothing of its own is free again');
+      const anya = await again.join('Аня', HOME);
+      assert.deepEqual([anya.snapshot.you.role, told(anya)], ['player', true]);
+    } finally {
+      await again.done();
+    }
+  });
+
   test('the switch for a home network lets every browser in, as with characters', async () => {
     const r = await room();
     try {

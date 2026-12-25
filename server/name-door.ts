@@ -1,5 +1,6 @@
 // The door of a name, while players join by a typed one: a browser that never played under it waits as a watcher until the
-// GM lets it in. A name nobody took yet is free: with characters, nobody ever; without, nobody since the server started.
+// GM lets it in. A name nobody took yet is free: with characters, nobody ever; without, nobody since the server
+// started, unless the journal keeps private lines of the name from before.
 // What is known of the browsers: name-binds.ts.
 
 import { nameKey, newId } from '../shared/ids.ts';

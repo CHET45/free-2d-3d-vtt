@@ -72,7 +72,7 @@ const ROLL_FROM: Shape<RollFrom> = {
   ref: { read: text(LIMITS.rollRef) },
 };
 
-const askWhat = tagged<AskWhat>('kind', {
+export const askWhat = tagged<AskWhat>('kind', {
   row: {
     kind: { read: exactly('row') },
     row: { read: ((v, path, out) => (typeof v === 'string' && isAskRow(v) ? v : refuse(out, path, 'format', 'бросок листа: stat.N, save.N, skill.<навык> или init'))) as Read<string> },

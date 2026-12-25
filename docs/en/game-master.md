@@ -87,8 +87,8 @@ gather in one list: who rolled what, who has not yet, who is offline. A player a
 sees the request until it is answered or you press **Close**.
 
 With **Seen by all** the answers are rolls like any other. With **Hidden from others** only you and the one who rolled see the
-result, and the other players do not hear of the request at all. Moving to another scene, a restart of the table, **Start the
-session** and **Return to the start** drop the requests: ask again.
+result, and the other players do not hear of the request at all. Requests outlast a restart of the table and a move to another
+scene; **Start the session** and **Return to the start** drop them: ask again.
 
 ## A fight
 
@@ -219,7 +219,7 @@ its caption, **Show the next one** shows the picture after it. Only you see the 
 Open the log (`L`) and press the name of one player or several over the message line, then write. The line says for whom it is
 until you press **Everyone** again. The message comes up over that player's bottom panel and waits in the log, with a number on
 its button. Nobody else hears of it, and of several chosen none sees who the others are. Someone who is away reads it on
-coming back, unless the server was restarted. **Reply** under a player's message chooses that player.
+coming back, also after a restart of the server or a move to another scene. **Reply** under a player's message chooses that player.
 
 ## Players and Settings
 

@@ -18,6 +18,7 @@ campaign/
   backups/               copies: every ten minutes while something is edited, and whenever somebody's edit could have been lost
   sound.json             what plays now and how loud (written by the server)
   shown.json             the game master's deck of pictures and the ones shown to the players (written by the server)
+  journal.json           the last lines of the log and the open requests for a roll (written by the server)
   forbidden.txt          phrases that must not reach the players in any scene (optional)
   sight/<scene>.bin      the sight geometry for the fog of war (written by the server and by node tools/sight.mjs)
   fog/<scene>.bin        the memory of the fog of war: what each character explored, whom they met, what they saw last (written by the server)

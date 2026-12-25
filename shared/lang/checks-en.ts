@@ -60,6 +60,12 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'то же имя у персонажа {0}': 'the character {0} has the same name',
   'фигурка пропущена': 'the figure is left out',
   'фигурка пропущена: id повторяется: {0}': 'the figure is left out, its id repeats: {0}',
+
+  // ── the journal between the runs (server/journal-store.ts) ──
+  'строка журнала': 'a line of the log',
+  'строка журнала пропущена': 'a line of the log is left out',
+  'картинка вечера пропущена': 'a picture of the evening is left out',
+  'просьба о броске пропущена': 'a request for a roll is left out',
   'эффект убран': 'the effect is removed',
   'эффекты убраны': 'the effects are removed',
   'состояния убраны': 'the conditions are removed',

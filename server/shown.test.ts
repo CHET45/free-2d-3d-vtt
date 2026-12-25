@@ -58,7 +58,8 @@ test('the deck is told to the GM alone; what was shown outlives the server, each
   assert.equal('deck' in mio.snapshot, false);
   assert.deepEqual([seen(gm), seen(mio), seen(katya)], [['Письмо Мио', 'Карта'], ['Письмо Мио', 'Карта'], ['Карта']]);
   const his = pictures(mio.snapshot.journal);
-  assert.ok(his.every((e) => e.shelf === true && !('to' in e)), 'of an earlier run, and nobody learns to whom');
+  // lines of this evening still (journal-store.ts), and nobody learns to whom
+  assert.ok(his.every((e) => e.shelf !== true && !('to' in e)));
   // a forgotten one is gone for those who had it, and the others are told nothing
   assert.equal(await ack(mio, 'picture:forget', { id: his[0].id }), 'forbidden');
   assert.equal(await ack(gm, 'picture:forget', { id: his[0].id }), 'ok');

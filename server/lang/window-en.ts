@@ -145,6 +145,7 @@ export const WINDOW_EN: Readonly<Record<string, string>> = {
   '{0}: сбой при чтении события, строки пропущены: {1}': '{0}: a fault while reading an event, its lines are left out: {1}',
   'Журнал: строка не отправлена: {0}': 'Log: a line was not sent: {0}',
   'Журнал: строка пропущена: {0}': 'Log: a line was left out: {0}',
+  'Журнал не помещается в {0}: старые строки в файл не попадут ({1})': 'The log does not fit in {0}: its oldest lines stay out of the file ({1})',
   'Предел кадра по соединениям не работает ({0}): всем соединениям, и ведущему, оставлен предел {1} байт; геометрия обзора больше него не будет принята': 'The limit of a message per connection does not work ({0}): every connection, the game master’s too, keeps the limit of {1} bytes; sight geometry over it will not be taken',
   'Предел кадра для соединения {0} не установлен: такие соединения закрываются, кроме ведущего': 'The limit of a message is not set for the connection {0}: such connections are closed, except the game master’s',
   // the files of the campaign

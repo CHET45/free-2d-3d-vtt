@@ -22,6 +22,8 @@ export const LIMITS = {
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
     binds: 1_000_000, encounters: 64_000,
     sound: 10_000, shown: 1_000_000,
+    /** campaign/journal.json: four rings of `journalHistory` lines with every version of each, and the open requests for a roll. */
+    journal: 4_000_000,
   },
   // Bytes of one frame. `open`: what the transport reads of any socket that is not an authenticated GM (one not yet
   // joined, a player, a spectator) before it cuts the link; a player is also cut after decoding past `player`. `whole`:

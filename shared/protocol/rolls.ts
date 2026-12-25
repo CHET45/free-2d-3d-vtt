@@ -69,7 +69,7 @@ export interface RollRequests {
   'roll':           { req: RollRequest;                                              res: { id: Id; t0: number; until: number } };
   /** The roller's page: the dice of this roll have stopped. A roll that is no longer open answers ok and changes nothing. */
   'roll:landed':    { req: { id: Id };                                               res: {} };
-  /** GM only: asks these players for a roll. They get `asked`; nobody else gets anything. Kept until closed, in memory. */
+  /** GM only: asks these players for a roll. They get `asked`; nobody else gets anything. Kept until closed, over a restart too. */
   'roll:ask':       { req: { to: string[]; what: AskWhat; note: string; vis: 'all' | 'gm' }; res: { id: Id } };
   /** GM only: closes a request, whoever has not answered it. */
   'roll:unask':     { req: { id: Id };                                               res: {} };

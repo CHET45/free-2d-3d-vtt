@@ -13,6 +13,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   trust the page.
 - Flat map: `Ctrl` with the wheel of a mouse zooms as smoothly as without it, `Esc` puts the figure in your hand back, a large
   figure stays on the map at its edge, and a portrait that did not load is asked for again.
+- **The log outlasts a restart.** Its last lines, private messages and the game master's open requests for a roll stay
+  after a restart of the server and a move to another scene (`campaign/journal.json`); everybody gets the same lines as
+  before, and what was read stays read. “Start the session” and “Return to the start” begin it anew as before.
 - **An archive that needs nothing installed**, for Windows, macOS and Linux: Node.js, the packages and the pages are inside. A
   release may bring one for each system, and an image for Docker (`ghcr.io/chet45/free-2d-3d-vtt`) with them.
 - **A level made in Blender**: a 3D scene names `.glb` files in `assets`, and `b.asset` with `k.model` puts them in. Their walls

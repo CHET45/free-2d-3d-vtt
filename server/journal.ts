@@ -1,10 +1,12 @@
-// The journal per viewer. The server keeps the newest lines of the run and sends each socket the lines
+// The journal per viewer. The server keeps the newest lines and sends each socket the lines
 // it may know: rolls as their audience got them, casts in the version that socket was sent, the start, rounds and end
 // of a fight, messages. The service lines (marks, rulers, moves, hit points and counters, appearances, states, the
 // turns of a fight) go to no player ever, and to a GM screen only while it asked for them. One function decides what
 // a viewer gets of a line, `journalView`: the live lines, the event `roll` (server/rolls.ts asks it too) and the
 // history on connect all go through it. A line goes out with an opaque id; the order the server keeps is its own
-// (a number from one counter would tell a player how much happened out of sight). The chronicle is a
+// (a number from one counter would tell a player how much happened out of sight). The lines are kept with every version
+// of them in the campaign's journal file (journal-store.ts), so a restart of the server, and a move to another scene,
+// gives each viewer the same lines as before it: the rule decides again when they are sent. The chronicle is a
 // separate, complete record that nobody is shown.
 
 import { nameKey, newId } from '../shared/ids.ts';
@@ -99,6 +101,17 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
     }
     case 'service':
       return a.role === 'gm' && v.service ? r.entry : null;
+  }
+}
+
+/** The keys of the names a line is private to: whoever takes such a name reads it (name-binds.ts guards them). */
+function privateTo(r: JournalRecord): string[] {
+  switch (r.kind) {
+    case 'roll': return r.entry.roll.vis !== 'all' && r.roller.role === 'player' ? [r.roller.key] : [];
+    case 'cast': return Object.keys(r.own ?? {});
+    case 'say': return r.entry.to === 'all' ? [] : [...(r.sender.role === 'player' ? [r.sender.key] : []), ...(r.entry.names ?? []).map(nameKey)];
+    case 'picture': return (r.entry.to ?? []).map(nameKey);
+    case 'round': case 'service': return [];
   }
 }
 
@@ -201,7 +214,16 @@ export function serviceOf(body: ChronicleBody, by: Actor | null): { what: Journa
 
 // ── The journal of a server run ──────────────────────────────────────────────
 
+/**
+ * What the journal keeps between the runs (journal-store.ts): its lines with every version, oldest first, and the
+ * pictures of the shelf that are lines of this evening, each with its place among them. The pictures themselves are
+ * on the shelf (shown.ts).
+ */
+export interface JournalKept { lines: JournalRecord[]; evening: Array<{ id: string; n: number }> }
+
 export interface Journal {
+  /** The keys of the names that have private lines here. */
+  privateNames(): Set<string>;
   /** A new recording or a restored checkpoint starts with an empty live history; the pictures shown stay on the shelf. */
   clear(): void;
   /** A roll at the moment it is shown, for the history (live, the event `roll` is its line); `origin`: the actor of the rolling screen then. */
@@ -237,6 +259,8 @@ export function createJournal(o: {
   knows?(a: Actor, char: Id): boolean;
   /** Where the pictures shown are kept between the runs (shown.ts); without it they last as long as the server. */
   shown?: Pick<Shown, 'lines' | 'keep'>;
+  /** Where the other lines are kept between the runs (journal-store.ts): what the last run left, and every change after. */
+  kept?: { first(): JournalKept; keep(k: JournalKept): void };
 }): Journal {
   const cap = o.cap ?? LIMITS.journalHistory;
   /**
@@ -261,7 +285,30 @@ export function createJournal(o: {
   };
   const serviceOn = new WeakSet<TableSocket>();
   let n = 0;
-  for (const l of o.shown?.lines() ?? []) (l.to === null ? pictures : picturesTo).push({ kind: 'picture', n: ++n, entry: { ...l, kind: 'picture', shelf: true } });
+  {
+    // the shelf first, as from before any line; the pictures of this evening and the lines then in their own order
+    const first = o.kept?.first() ?? { lines: [], evening: [] };
+    const evening = new Map(first.evening.map((p) => [p.id, p.n]));
+    const shelf: Picture[] = [];
+    const tonight: Array<{ r: JournalRecord; was: number }> = first.lines.map((r) => ({ r, was: r.n }));
+    for (const l of o.shown?.lines() ?? []) {
+      const was = evening.get(l.id);
+      const r: Picture = { kind: 'picture', n: 0, entry: was === undefined ? { ...l, kind: 'picture', shelf: true } : { ...l, kind: 'picture' } };
+      if (was === undefined) shelf.push(r);
+      else tonight.push({ r, was });
+    }
+    tonight.sort((x, y) => x.was - y.was);
+    for (const r of [...shelf, ...tonight.map((x) => x.r)]) {
+      const ring = ringOf(r);
+      ring.push({ ...r, n: ++n } as JournalRecord);
+      if (ring.length > (r.kind === 'picture' ? LIMITS.pictureShelf : cap)) ring.shift();
+    }
+  }
+  /** The lines and this evening's pictures to the file, at its own pace. */
+  const keep = (): void => o.kept?.keep({
+    lines: [...main, ...messages, ...direct, ...service].sort((x, y) => x.n - y.n),
+    evening: [...pictures, ...picturesTo].filter((p) => p.entry.shelf !== true).map((p) => ({ id: p.entry.id, n: p.n })).sort((x, y) => x.n - y.n),
+  });
   let sendFailed = false;
   let lineFailed = false;
 
@@ -295,6 +342,7 @@ export function createJournal(o: {
     const most = r.kind === 'picture' ? LIMITS.pictureShelf : cap;
     if (ring.length > most) ring.splice(0, ring.length - most);
     if (r.kind === 'picture') keepPictures();
+    keep();
     // a roll's live line is the event `roll` itself, which server/rolls.ts sends by journalView at the same moment
     if (r.kind === 'roll') return;
     for (const s of o.sockets()) {
@@ -321,8 +369,10 @@ export function createJournal(o: {
   }
 
   return {
+    privateNames: () => new Set([...main, ...messages, ...direct, ...pictures, ...picturesTo].flatMap(privateTo)),
     clear() { main.length=0; messages.length=0; direct.length=0; service.length=0;
       for (const p of [...pictures, ...picturesTo]) p.entry = { ...p.entry, shelf: true };
+      keep();
     },
     roll(e, origin) {
       // the moment the live line shows (engine/table/state/journal.ts): the same one after a reload
@@ -371,6 +421,7 @@ export function createJournal(o: {
       for (const p of his) p.entry = { ...p.entry, to: swap(p.entry.to!) };
       if (his.length > 0) keepPictures();
       moved ||= his.length > 0;
+      if (moved) keep();
       if (moved) for (const s of o.sockets()) if (s.data.actor.role === 'gm') send(() => s.emit('journal:history', history(s)));
     },
 
@@ -383,6 +434,7 @@ export function createJournal(o: {
       if (ring === undefined) return false;
       const [gone] = ring.splice(ring.findIndex((p) => p.entry.id === id), 1);
       keepPictures();
+      keep();
       for (const s of o.sockets()) if (!isTv(s.data.actor) && journalView(gone, viewer(s))) send(() => s.emit('journal:history', history(s)));
       return true;
     },

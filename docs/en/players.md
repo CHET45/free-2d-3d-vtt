@@ -45,7 +45,8 @@ away. It stays in the log, so you can open it again.
 
 **The log in parts.** The buttons over it leave only the rolls, abilities, messages or pictures. **Pictures** is a shelf: everything
 the game master has shown you, earlier evenings included. **Download** saves the lines now in the list as a text file with their
-times. The table remembers the last lines of the log, not the whole evening, and a restart begins it anew; the pictures stay.
+times. The table remembers the last lines of the log, not the whole evening; a restart of the server or another scene keeps
+them, and so do the pictures.
 
 **Music and ambience** are started by the game master and heard by everyone. Set your own volume in “⋯” → “Volume”: one for
 abilities, one for the music, which also sets the quiet sounds of the scene itself, such as a fire. After a reload the browser stays silent until your first tap or click. On an iPhone the

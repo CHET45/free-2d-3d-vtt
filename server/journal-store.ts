@@ -1,0 +1,201 @@
+// The journal between the runs of the server: campaign/journal.json keeps the lines of the journal with every version of
+// them (journal.ts `JournalRecord`), which pictures of the shelf are lines of this evening, and the GM's open requests for a
+// roll (roll-asks.ts). A restart, and a move to another scene, which is one, starts from it; who gets which line is decided
+// again by `journalView` when it is sent, so a viewer gets after it what he got before. The pictures stay in
+// campaign/shown.json (shown.ts). Written at most once a second, as the other files of the campaign, and at once when the
+// server stops. A file that does not read is set aside beside it and the GM is told, as of any file; the table starts
+// with an empty journal. Never sent to a page, in no export of a character; the GM's archive of the campaign has it.
+
+import path from 'node:path';
+import { isPlainObject } from '../shared/checkers.ts';
+import { nameKey } from '../shared/ids.ts';
+import type { Issue, Result } from '../shared/issue.ts';
+import { LIMITS } from '../shared/limits.ts';
+import type { FileProblem, Notice, RollEvent } from '../shared/protocol.ts';
+import { askWhat } from '../shared/validate/requests.ts';
+import {
+  at, exactly, FILE_KEYS, finish, int, jsonObject, listOf, mapOf, nullable, oneOf, readObject, refuse, sparedList, tagged, text,
+} from '../shared/validate/common.ts';
+import type { Read, Shape } from '../shared/validate/common.ts';
+import type { Actor } from '../shared/view.ts';
+import type { JournalKept, JournalRecord } from './journal.ts';
+import type { Answer, KeptAsk } from './roll-asks.ts';
+import type { StoreEnv } from './store/collection.ts';
+import { openOwned } from './store/owned.ts';
+
+export const JOURNAL_FILE = 'journal.json';
+
+export interface JournalFile { lines: JournalRecord[]; evening: JournalKept['evening']; asks: KeptAsk[] }
+
+const EMPTY = (): JournalFile => ({ lines: [], evening: [], asks: [] });
+
+// ── Reading ──────────────────────────────────────────────────────────────────
+
+const lineId = text(64, { min: 1 });
+const moment = int([0, Number.MAX_SAFE_INTEGER]);
+const place = int([0, Number.MAX_SAFE_INTEGER]);
+const name = text(LIMITS.playerName, { min: 1 });
+/** A text the server wrote: generous, a cut would only lose a line. */
+const said = (max: number): Read<string> => text(max, { multiline: true });
+
+/** Who made a line; a player's key follows from his name. */
+const role = oneOf('gm', 'player', 'spectator');
+const actor: Read<Actor> = (v, p, out, got) => {
+  if (!isPlainObject(v)) return refuse(out, p, 'type', 'ожидался объект { … }');
+  const r = role(v.role, at(p, 'role'), out, got);
+  if (r === undefined) return undefined;
+  if (r !== 'player') return { role: r };
+  const n = name(v.name, at(p, 'name'), out, {});
+  return n === undefined ? undefined : { role: 'player', name: n, key: nameKey(n) };
+};
+
+/**
+ * Checks what the rule of the journal and the page read of a payload the server made, and keeps the rest as it is: a
+ * field a newer server adds is no fault of the file.
+ */
+function payload<T>(cap: number, shape: Partial<Shape<T>>): Read<T> {
+  const whole = jsonObject(cap);
+  return (v, p, out, got) => {
+    const copy = whole(v, p, out, got);
+    if (copy === undefined) return undefined;
+    let failed = false;
+    for (const [key, member] of Object.entries(shape) as Array<[string, { read: Read<unknown>; optional?: boolean }]>) {
+      if (copy[key] === undefined) {
+        if (member.optional) continue;
+        refuse(out, at(p, key), 'missing', 'нет обязательного поля');
+        failed = true;
+      } else if (member.read(copy[key], at(p, key), out, copy) === undefined) failed = true;
+    }
+    return failed ? undefined : (copy as T);
+  };
+}
+
+const rollEvent: Read<RollEvent> = payload<RollEvent>(16_000, {
+  id: { read: lineId }, t0: { read: moment }, by: { read: text(LIMITS.playerName) }, role: { read: oneOf('gm', 'player') },
+  label: { read: said(LIMITS.rollLabel * 4) }, vis: { read: oneOf('all', 'gm', 'me') },
+  char: { read: nullable(payload<{ id: string; name: string }>(1_000, { id: { read: lineId }, name: { read: said(400) } })) },
+  parts: { read: listOf(jsonObject(4_000), { max: LIMITS.rollTerms * 4 }) }, total: { read: int([-1e9, 1e9]) },
+});
+
+const figure = payload<{ token: string; name: string }>(1_000, { token: { read: lineId }, name: { read: said(400) } });
+const castLine = payload<{ id: string; at: number; kind: 'cast'; cast: unknown }>(200_000, {
+  id: { read: lineId }, at: { read: moment }, kind: { read: exactly('cast') },
+  cast: { read: payload(200_000, { id: { read: lineId }, by: { read: text(LIMITS.playerName) }, ability: { read: said(400) }, caster: { read: figure }, targets: { read: listOf(figure, {}) } }) },
+});
+
+const head = { id: { read: lineId }, at: { read: moment } };
+const ROLL: Shape<Extract<JournalRecord, { kind: 'roll' }>> = {
+  kind: { read: exactly('roll') }, n: { read: place }, roller: { read: actor },
+  entry: { read: (v, p, out) => readObject(v, p, out, { ...head, kind: { read: exactly('roll') }, roll: { read: rollEvent } }, 'file') },
+};
+const CAST: Shape<Extract<JournalRecord, { kind: 'cast' }>> = {
+  kind: { read: exactly('cast') }, n: { read: place },
+  gm: { read: castLine }, players: { read: nullable(castLine) },
+  own: { read: mapOf((k) => k.length > 0 && k.length <= 64, castLine, LIMITS.sockets, 'строка журнала'), optional: true },
+} as unknown as Shape<Extract<JournalRecord, { kind: 'cast' }>>;
+const ROUND: Shape<Extract<JournalRecord, { kind: 'round' }>> = {
+  kind: { read: exactly('round') }, n: { read: place },
+  entry: { read: (v, p, out) => readObject(v, p, out, { ...head, kind: { read: exactly('round') }, phase: { read: oneOf('start', 'round', 'stop') }, round: { read: int([0, 1e6]) } }, 'file') },
+};
+const SAY: Shape<Extract<JournalRecord, { kind: 'say' }>> = {
+  kind: { read: exactly('say') }, n: { read: place }, sender: { read: actor },
+  entry: {
+    read: (v, p, out) => readObject(v, p, out, {
+      ...head, kind: { read: exactly('say') }, by: { read: text(LIMITS.playerName) }, role: { read: oneOf('gm', 'player') },
+      to: { read: oneOf('all', 'gm') }, text: { read: said(LIMITS.sayText * 2) },
+      names: { read: listOf(name, { min: 1, max: LIMITS.sockets }), optional: true },
+    }, 'file'),
+  },
+};
+const SERVICE: Shape<Extract<JournalRecord, { kind: 'service' }>> = {
+  kind: { read: exactly('service') }, n: { read: place },
+  entry: {
+    read: (v, p, out) => readObject(v, p, out, {
+      ...head, kind: { read: exactly('service') }, what: { read: oneOf('mark', 'ruler', 'move', 'vitals', 'appear', 'state', 'turn') }, text: { read: said(4_000) },
+    }, 'file'),
+  },
+};
+// the pictures are lines of the shelf (shown.json), never of this file
+const record = tagged<JournalRecord>('kind', { roll: ROLL, cast: CAST, round: ROUND, say: SAY, service: SERVICE }, 'file');
+
+const ANSWER: Shape<Answer> = { name: { read: name }, rollId: { read: nullable(lineId) }, shown: { read: nullable(rollEvent) } };
+const ASK: Shape<KeptAsk> = {
+  id: { read: lineId }, what: { read: askWhat }, note: { read: text(LIMITS.rollAskNote) }, vis: { read: oneOf('all', 'gm') },
+  answers: { read: listOf((v, p, out) => readObject(v, p, out, ANSWER, 'file'), { min: 1, max: LIMITS.sockets }) },
+};
+
+const FILE: Shape<JournalFile> = {
+  lines: { read: sparedList(record, 'строка журнала пропущена'), fallback: () => [] },
+  evening: { read: sparedList((v, p, out) => readObject(v, p, out, { id: { read: lineId }, n: { read: place } }, 'file'), 'картинка вечера пропущена'), fallback: () => [] },
+  asks: { read: sparedList((v, p, out) => readObject(v, p, out, ASK, 'file'), 'просьба о броске пропущена'), fallback: () => [] },
+};
+
+export function parseJournalFile(raw: unknown): Result<JournalFile> {
+  const out: Issue[] = [];
+  return finish(readObject(raw, '', out, FILE, 'file', FILE_KEYS), out);
+}
+
+// ── Writing ──────────────────────────────────────────────────────────────────
+
+const bytesOf = (s: string) => Buffer.byteLength(s, 'utf8');
+
+/** One line of the journal on one line of the file: a long evening stays easy to read and to compare. */
+export function printJournalFile(f: JournalFile): string {
+  const lines = f.lines.map((l) => `\n    ${JSON.stringify(l)}`).join(',');
+  return `{\n  "v": 1,\n  "evening": ${JSON.stringify(f.evening)},\n  "asks": ${JSON.stringify(f.asks)},\n  "lines": [${lines}${f.lines.length > 0 ? '\n  ' : ''}]\n}\n`;
+}
+
+/**
+ * The file as it fits its cap (`LIMITS.fileBytes.journal`): the oldest lines go first. The journal in memory keeps them;
+ * a file over the cap would not be read at the next start. `cut`: how many lines were left out.
+ */
+export function fitJournalFile(f: JournalFile, max: number): { file: JournalFile; cut: number; printed: string } {
+  const whole = printJournalFile(f);
+  let size = bytesOf(whole);
+  if (size <= max) return { file: f, cut: 0, printed: whole };
+  let cut = 0;
+  while (cut < f.lines.length && size > max) size -= bytesOf(`\n    ${JSON.stringify(f.lines[cut++])},`);
+  const rest = { ...f, lines: f.lines.slice(cut) };
+  // the requests and the evening's pictures are bounded far below the cap; a cap set lower still loses them too
+  const file = bytesOf(printJournalFile(rest)) <= max ? rest : { ...rest, evening: [], asks: [] };
+  return { file, cut, printed: printJournalFile(file) };
+}
+
+export interface JournalStore {
+  /** What the last run left. */
+  journal(): JournalKept;
+  asks(): KeptAsk[];
+  keepJournal(k: JournalKept): void;
+  keepAsks(list: KeptAsk[]): void;
+  problems(): FileProblem[];
+  onProblems(fn: () => void): void;
+  flush(): Promise<void>;
+  flushSync(): void;
+}
+
+export async function openJournalStore(env: StoreEnv, onNotice: (n: Notice) => void, max: number = LIMITS.fileBytes.journal): Promise<JournalStore> {
+  let told = false;
+  // fitted as it is written, once a second at most, not with every line of a busy fight
+  const print = (f: JournalFile): string => {
+    const { cut, printed } = fitJournalFile(f, max);
+    if (cut > 0 && !told) env.log(`Журнал не помещается в ${JOURNAL_FILE}: старые строки в файл не попадут (${cut})`);
+    told ||= cut > 0;
+    return printed;
+  };
+  const { file } = await openOwned<JournalFile>({
+    file: path.join(env.campaignDir, JOURNAL_FILE), maxBytes: max, collection: 'settings', id: 'journal', backups: false,
+    parse: parseJournalFile, print, empty: EMPTY, minGapMs: 1_000,
+  }, env, onNotice);
+  const first = file.get();
+  const put = (p: Partial<JournalFile>): void => void file.set({ ...file.get(), ...p });
+  return {
+    journal: () => ({ lines: [...first.lines], evening: [...first.evening] }),
+    asks: () => [...first.asks],
+    keepJournal: (k) => put({ lines: k.lines, evening: k.evening }),
+    keepAsks: (asks) => put({ asks }),
+    problems: () => file.problems(),
+    onProblems: (fn) => file.onProblems(fn),
+    flush: () => file.flush(),
+    flushSync: () => file.flushSync(),
+  };
+}
