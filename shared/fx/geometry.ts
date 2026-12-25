@@ -145,12 +145,13 @@ export function distanceFt(a: Vec3, b: Vec3): number {
 /**
  * Feet from the caster to the cast's point, what the range is held against: `distanceFt` with each end raised by how
  * high it stands over its floor on a flat map (`lift`, metres: Token.height). The point of a figurine aimed at has its
- * height, the caster's own point (self, direction) the caster's, a point of the ground none. Straight, as a range always
+ * height, the caster's own point (self, direction) and the spot he goes to himself (he keeps his height) the caster's, a
+ * point of the ground none. Straight, as a range always
  * is, by the rule of `withRise` the ruler counts height with.
  */
-export function reachFt(kind: TargetSpec['kind'], caster: { p: Vec3; lift?: number }, point: Vec3, picked: { lift?: number } | null): number {
+export function reachFt({ kind, relocate }: Pick<TargetSpec, 'kind' | 'relocate'>, caster: { p: Vec3; lift?: number }, point: Vec3, picked: { lift?: number } | null): number {
   const from = caster.lift ?? 0;
-  const to = kind === 'token' ? picked?.lift ?? 0 : kind === 'self' || kind === 'direction' ? from : 0;
+  const to = kind === 'token' ? picked?.lift ?? 0 : kind === 'self' || kind === 'direction' || relocate === 'caster' ? from : 0;
   const flat = Math.hypot(point[0] - caster.p[0], point[2] - caster.p[2]);
   return withRise(flat, point[1] + to - (caster.p[1] + from), STRAIGHT) / FT;
 }

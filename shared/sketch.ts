@@ -62,8 +62,23 @@ export function sketchIssue(lines: readonly SketchLine[], line: Omit<SketchLine,
 /** How closely a line is asked about the fog, metres. */
 const LOOK = 0.2;
 
-/** The pieces of a line outside what is `hidden`, cut where the fog begins. */
-export function shownParts(points: readonly SketchPoint[], hidden: (x: number, z: number) => boolean): SketchPoint[][] {
+/** The spots a line is asked about, in their order: its own points (`corner`) and those between them. */
+export function eachLook(points: readonly SketchPoint[], look: (p: SketchPoint, corner: boolean) => void): void {
+  points.forEach((p, i) => {
+    if (i > 0) {
+      const a = points[i - 1];
+      const n = Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / LOOK);
+      for (let k = 1; k < n; k++) {
+        const [x, z] = [round(a[0] + ((p[0] - a[0]) * k) / n), round(a[1] + ((p[1] - a[1]) * k) / n)];
+        look(a[2] === undefined || p[2] === undefined ? [x, z] : [x, z, round(a[2] + ((p[2] - a[2]) * k) / n)], false);
+      }
+    }
+    look([...p], true);
+  });
+}
+
+/** The pieces of a line outside what is `hidden`, cut where the fog begins; `n`: which of the spots of `eachLook` it is. */
+export function shownParts(points: readonly SketchPoint[], hidden: (x: number, z: number, n: number) => boolean): SketchPoint[][] {
   const out: SketchPoint[][] = [];
   let part: SketchPoint[] | null = null;
   let last: SketchPoint | null = null;
@@ -73,25 +88,15 @@ export function shownParts(points: readonly SketchPoint[], hidden: (x: number, z
     if (part !== null && (part.length > 1 || points.length === 1)) out.push(part);
     part = null;
   };
-  const step = (p: SketchPoint, corner: boolean): void => {
-    if (hidden(p[0], p[1])) {
+  let n = 0;
+  eachLook(points, (p, corner) => {
+    if (hidden(p[0], p[1], n++)) {
       end();
       return;
     }
     if (part === null) part = [p];
     else if (corner) part.push(p);
     last = p;
-  };
-  points.forEach((p, i) => {
-    if (i > 0) {
-      const a = points[i - 1];
-      const n = Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / LOOK);
-      for (let k = 1; k < n; k++) {
-        const [x, z] = [round(a[0] + ((p[0] - a[0]) * k) / n), round(a[1] + ((p[1] - a[1]) * k) / n)];
-        step(a[2] === undefined || p[2] === undefined ? [x, z] : [x, z, round(a[2] + ((p[2] - a[2]) * k) / n)], false);
-      }
-    }
-    step([...p], true);
   });
   end();
   return out;

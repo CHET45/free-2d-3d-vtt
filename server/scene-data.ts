@@ -81,9 +81,10 @@ const short = (...parts: Array<string | Uint8Array>): string => {
 
 /**
  * @param o.secret what only this server knows, for the addresses of the floors' pictures
- * @param o.changed called when the file breaks or is whole again; `o.fresh` with the map after every reading of a changed one
+ * @param o.changed called when the file breaks or is whole again; `o.fresh` with the map after every reading of a changed one,
+ *   and whether what the players get of it is another now
  */
-export function openSceneData(o: { dir: string; id: string; secret: string; log(line: string): void; changed?(): void; fresh?(page: ScenePage): void }): SceneData {
+export function openSceneData(o: { dir: string; id: string; secret: string; log(line: string): void; changed?(): void; fresh?(page: ScenePage, players: boolean): void }): SceneData {
   let seen = '';
   let good: ScenePage | null = null;
   /** The files of the pictures and of their copies, one for one; the map's own first. */
@@ -139,11 +140,12 @@ export function openSceneData(o: { dir: string; id: string; secret: string; log(
       };
       const open = playersMap(value);
       const { floors: _, small: _s, ...ground } = good;
+      const told = players?.rev;
       players = { ...ground, image: smallOf(good), map: open, rev: revOf(open, [looks[0], small[0]]) };
       files = of;
       issues = [];
       seen = marks.all;
-      o.fresh?.(good);
+      o.fresh?.(good, players.rev !== told);
     } else {
       // read again at the next ask: the file may only have been held for a moment
       seen = '';

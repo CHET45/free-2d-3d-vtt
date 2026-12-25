@@ -1,7 +1,8 @@
 // What the table knows about a figurine, turned into what the scene draws. Pure: no DOM, no three.js.
 
 import { normalizeLook } from '../../../shared/figure.ts';
-import type { AssetId, Id, TokenAct, TokenPath, TokenState, TokenSummon, Vec3 } from '../../../shared/model.ts';
+import type { AssetId, Id, TokenAct, TokenPath, TokenState, Vec3 } from '../../../shared/model.ts';
+import type { SummonView } from '../../../shared/view.ts';
 import { copyPath } from '../../../shared/path.ts';
 import { copyAct, copyStates } from '../../../shared/rig.ts';
 import { storedUp } from '../../../shared/surface.ts';
@@ -10,7 +11,7 @@ import type { TokenDisplay } from './types.ts';
 export interface DisplayInput {
   token: {
     id: Id; char: Id; p: Vec3; ry: number; up?: Vec3; path?: TokenPath; label: string | null; hidden: boolean;
-    states?: TokenState[]; act?: TokenAct; summon?: TokenSummon;
+    states?: TokenState[]; act?: TokenAct; summon?: SummonView;
   };
   /** The character as this viewer knows it; undefined while its card has not arrived. `look` is taken as it comes. */
   card: { kind: 'pc' | 'npc'; name: string; subtitle: string; portrait: AssetId | null; look: unknown } | undefined;

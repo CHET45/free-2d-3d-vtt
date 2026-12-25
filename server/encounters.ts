@@ -157,12 +157,12 @@ export function putDown(w: World, id: Id | null, spots: readonly EncounterSpot[]
   if (go.length > room) return { ok: false, code: 'limit', msg: `На сцене не больше ${LIMITS.tokens} фигурок, свободно мест: ${Math.max(0, room)}.` };
   const ids: Id[] = [];
   const touched = emptyTouched();
-  for (const { char, p, ry, label, hidden, aura } of go) {
+  for (const { char, p, ry, label, hidden, aura, height } of go) {
     const r = tokenAdd(w, { role: 'gm' }, { char, at: [p], ry, hidden: hidden ?? true, ...(label === null ? {} : { label }) }, env);
     if (!r.ok) return r;
     ids.push(...r.data.ids);
     mergeTouched(touched, r.touched);
-    if (aura !== undefined) for (const id of r.data.ids) w.putToken({ ...w.token(id)!, aura });
+    if (aura !== undefined || height) for (const id of r.data.ids) w.putToken({ ...w.token(id)!, ...(aura !== undefined ? { aura } : {}), ...(height ? { height } : {}) });
   }
   if (id !== null) mergeTouched(touched, mark(w, ids.map((x) => w.token(x)!), id));
   return { ok: true, data: { ids, left }, touched };

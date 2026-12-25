@@ -81,9 +81,10 @@ test('the printed file puts traits last, control before portable, each value on 
 
 test('a player sees the known behaviours and nothing of an unknown one; the GM sees all', () => {
   const o = obj('crate', BOX, { traits: { control: { who: ['ilya'], may: ['carry'] }, portable: {}, 'jjk.secret': { what: 'ключ' } } });
-  const pub = viewObject(o, 1, 'public');
+  const pub = viewObject(o, 1, 'public', true, true, true, (id) => id === 'ilya');
   assert.equal(pub.view, 'public');
   assert.deepEqual((pub as { traits?: unknown }).traits, { control: { who: ['ilya'], may: ['carry'] }, portable: {} });
+  assert.deepEqual((viewObject(o, 1, 'public') as { traits?: unknown }).traits, { portable: {} }, 'a grant to somebody else\'s character is not told');
   assert.deepEqual((viewObject(o, 1, 'gm') as SceneObject).traits, o.traits);
   assert.equal('traits' in viewObject(obj('plain', BOX), 1, 'public'), false);
 });

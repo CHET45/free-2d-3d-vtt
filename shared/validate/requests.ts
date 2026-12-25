@@ -46,7 +46,7 @@ const buildId: Read<string> = (v, path, out) =>
   typeof v === 'string' && BUILD_RE.test(v) ? v : refuse(out, path, 'format', 'сборка: 16 знаков из 0-9 и a-f или пусто');
 
 const ENCOUNTER_SPOT: Shape<EncounterSpot> = {
-  char: { read: entityId }, p: { read: vec3 }, ry: { read: angle }, label: { read: nullable(LABEL) }, hidden: { read: flag, optional: true }, aura: { read: tokenAura('request'), optional: true },
+  char: { read: entityId }, p: { read: vec3 }, ry: { read: angle }, label: { read: nullable(LABEL) }, hidden: { read: flag, optional: true }, aura: { read: tokenAura('request'), optional: true }, height: { read: int(LIMITS.heightFeet), optional: true },
 };
 
 /** One reader per request; the mapped type makes a missing reader a compile error. */

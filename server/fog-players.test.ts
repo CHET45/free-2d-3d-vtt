@@ -12,6 +12,7 @@ import type { Delta, FogCrossing, FogGhost, FogCover, FogGrid, FogSeen, FogStatu
 import { applyDiff, decodeIds } from '../shared/sight/codec.ts';
 import { encodeSight } from '../shared/sight/file.ts';
 import { buildSolids } from '../shared/sight/solids.ts';
+import type { SketchChange, SketchPoint } from '../shared/sketch.ts';
 import { twoRooms } from './fog-testkit.ts';
 import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient } from './testkit.ts';
@@ -262,6 +263,74 @@ test('a page is told what its own characters explored and see, and no more', asy
     await shaded(katya, (s) => s.explored.length > other.explored.length && s.explored.length - past(s.explored) > past(other.explored) / 2);
   } finally {
     await close(wall, katya);
+  }
+});
+
+test('the pencil: of a line a page gets what lies where its characters explored, more as they go, less after a reset', async () => {
+  const { t, gm, mio, close } = await table();
+  const pages: TestClient[] = [];
+  const page = async (o: object = {}) => {
+    const c = await connectClient(t.url, { protocol: PROTOCOL, ...o });
+    pages.push(c);
+    return c;
+  };
+  /** The lines a page holds. */
+  const lines = (c: TestClient) => {
+    const m = new Map((c.snapshot.sketch ?? []).map((l) => [l.id, l]));
+    for (const [e] of c.all('sketch') as Array<[SketchChange]>) {
+      for (const id of e.drop ?? []) m.delete(id);
+      for (const l of e.put ?? []) m.set(l.id, l);
+    }
+    return m;
+  };
+  const until = async (what: string, is: () => boolean) => {
+    for (let n = 0; !is(); n++) {
+      assert.ok(n < 300, what);
+      await wait(20);
+    }
+  };
+  const draw = async (c: TestClient, points: SketchPoint[]) => ((await c.request('sketch:draw', { color: 0, points })) as unknown as { id: string }).id;
+  try {
+    const katya = await page({ name: 'Катя' });
+    const watcher = await page();
+    await shaded(mio, (s) => s.visible.length > 0);
+    await shaded(katya, (s) => s.visible.length > 0);
+    // along the wall between the rooms, 20 cm from it on the east side, away from the doorway; and one through the doorway
+    const hidden = await draw(gm, [[5.3, 0.3, 0], [5.3, 1.5, 0]]);
+    const through = await draw(gm, [[1, 2.5, 0], [9, 2.5, 0]]);
+    const own = await draw(katya, [[9, 0.5, 0], [9, 1, 0]]);
+    await settled(mio, katya, watcher, gm);
+    const least = (c: TestClient) => {
+      const parts = lines(c).get(through)?.parts ?? [];
+      return parts.reduce((n, p) => n + p.at(-1)![0] - p[0][0], 0);
+    };
+    assert.deepEqual([...lines(watcher).keys()], [], 'a screen without a character explored nothing');
+    assert.deepEqual([lines(mio).has(hidden), lines(mio).has(own)], [false, false]);
+    assert.ok(lines(mio).has(through) && least(mio) < 7.9, `all of his room and what the doorway shows: ${least(mio)}`);
+    assert.deepEqual([lines(katya).has(hidden), lines(katya).get(own)?.mine], [true, true]);
+    assert.equal(least(gm), 8);
+
+    await go(mio, 't-ilya', [7, 0, 1]);
+    await until('the line shows once its place is explored', () => lines(mio).has(hidden) && lines(mio).has(own));
+    await go(mio, 't-ilya', WEST);
+    await settled(mio);
+    assert.ok(lines(mio).has(hidden), 'the memory stays');
+    const back = await page({ name: 'Мио' });
+    assert.deepEqual(lines(back), lines(mio), 'and a page that comes gets the same');
+
+    await gm.request('fog:reset', { char: 'ilya' });
+    await until('gone after a reset', () => !lines(mio).has(hidden));
+    await gm.request('char:patch', { id: 'rin', set: { owner: 'Мио' } });
+    await until('explored by the character he was given', () => lines(mio).has(hidden));
+    assert.equal(lines(katya).has(hidden), false);
+    assert.ok(lines(katya).has(own));
+
+    await gm.request('campaign:patch', { fog: false });
+    await until('no fog, no secrets of the floor', () => least(watcher) === 8 && lines(watcher).size === 3 && least(katya) === 8);
+    await gm.request('campaign:patch', { fog: true });
+    await until('the fog again', () => lines(watcher).size === 0 && lines(katya).size === 1);
+  } finally {
+    await close(...pages);
   }
 });
 

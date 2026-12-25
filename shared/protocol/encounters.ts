@@ -3,8 +3,8 @@
 import type { Encounter } from '../encounter.ts';
 import type { Id, TokenAura, Vec3 } from '../model.ts';
 
-/** One figurine to put down: the page chose the spot, for only it knows the floor of a scene of code. `hidden`: absent, it comes hidden; `aura`: of a copy. */
-export interface EncounterSpot { char: Id; p: Vec3; ry: number; label: string | null; hidden?: boolean; aura?: TokenAura }
+/** One figurine to put down: the page chose the spot, for only it knows the floor of a scene of code. `hidden`: absent, it comes hidden; `aura`, `height`: of a copy. */
+export interface EncounterSpot { char: Id; p: Vec3; ry: number; label: string | null; hidden?: boolean; aura?: TokenAura; height?: number }
 
 export interface EncounterRequests {
   /**

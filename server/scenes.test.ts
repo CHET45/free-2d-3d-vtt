@@ -6,12 +6,13 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { smallOf } from '../shared/map2d.ts';
 import type { MapVersion, ScenePage } from '../shared/map2d.ts';
+import { PROTOCOL } from '../shared/protocol.ts';
 import { readSceneMap } from './map2d.ts';
 import { openSceneData, wallsOf } from './scene-data.ts';
 import { openScenes, printMap, sceneIdFor, SCENES_MAX } from './scenes.ts';
 import type { SceneKind, ScenesOptions } from './scenes.ts';
 import { openBackups } from './store/backups.ts';
-import { removeScratch, scratch } from './testkit.ts';
+import { connectClient, GM_COOKIE, removeScratch, scratch, startTable } from './testkit.ts';
 
 after(removeScratch);
 
@@ -33,7 +34,7 @@ const MAP = { v: 1, image: 'map.png', width: 20, grid: { step: 2, offset: [0, 0]
 /** What the map settings send. */
 const DRAFT = { id: 'inn', title: 'Двор', width: 40, grid: { step: 1.5, offset: [0.5, 0], show: false, snap: true }, places: [{ id: 'place-1', name: 'Колодец', note: 'Вода', at: [3, 4] }] };
 
-function room(name: string, o: Partial<ScenesOptions> = {}) {
+function room(name: string, o: Partial<ScenesOptions> = {}, fresh?: (page: ScenePage, players: boolean) => void) {
   const root = scratch(name);
   const scenesDir = path.join(root, 'scenes');
   const campaignDir = path.join(root, 'campaign');
@@ -51,7 +52,7 @@ function room(name: string, o: Partial<ScenesOptions> = {}) {
   const log: string[] = [];
   const left: string[] = [];
   const kind = (id: string): SceneKind | null => (fs.existsSync(path.join(scenesDir, id, 'scene.ts')) ? '3d' : fs.existsSync(path.join(scenesDir, id, 'map.json')) ? '2d' : null);
-  const data = openSceneData({ dir: inn, id: 'inn', secret: 'key', log: (l) => log.push(l) });
+  const data = openSceneData({ dir: inn, id: 'inn', secret: 'key', log: (l) => log.push(l), fresh });
   const api = openScenes({
     scenesDir, campaignDir, tmpDir: path.join(root, 'tmp'), backups: openBackups(path.join(campaignDir, 'backups'), () => 1_700_000_000_000),
     current: 'inn', data, list: () => fs.readdirSync(scenesDir).filter((n) => !n.startsWith('_') && kind(n) !== null).sort(), kind,
@@ -138,6 +139,46 @@ describe('the map of the scene on the table as data', () => {
     assert.doesNotMatch(JSON.stringify(now), /trap|Засада|кустах/);
     fs.writeFileSync(path.join(r.inn, 'map.json'), JSON.stringify({ ...MAP, places: [...MAP.places, { ...trap, gm: false }] }));
     assert.notEqual((await r.data.forPlayers())?.rev, open.rev);
+  });
+
+  test('a save of what only the GM sees is told to his pages alone; one the players see is told to every page', async () => {
+    const root = scratch('scene-told');
+    const t = await startTable({ campaignDir: path.join(root, 'campaign'), stateDir: path.join(root, 'state'), chronicle: false });
+    // as server.mjs joins them
+    const r = room('scene-told-files', { saved: () => t.table.sceneSaved(false) }, (page, players) => {
+      t.table.mapRead(wallsOf(page));
+      t.table.sceneSaved(players);
+    });
+    try {
+      const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+      const others = [await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL }), await connectClient(t.url, { role: 'spectator', protocol: PROTOCOL })];
+      let rev = (await r.data.read())?.rev;
+      const told = async (more: object): Promise<number[]> => {
+        const before = [gm, ...others].map((c) => c.all('scene').length);
+        const a = await r.post('map', { ...DRAFT, base: rev, ...more });
+        assert.equal(a.code, 200, JSON.stringify(a.body));
+        rev = a.body.rev as string;
+        for (const c of [gm, ...others]) await c.sync();
+        return [gm, ...others].map((c, i) => Math.min(1, c.all('scene').length - before[i]));
+      };
+      const trap = { id: 'trap', name: 'Засада', note: 'Трое в кустах', at: [2, 2], gm: true };
+      assert.deepEqual(await told({}), [1, 1, 1], 'another width of the map');
+      assert.deepEqual(await told({ places: [...DRAFT.places, trap] }), [1, 0, 0], 'a place of his own');
+      assert.deepEqual(await told({ places: [...DRAFT.places, { ...trap, note: 'Пятеро' }] }), [1, 0, 0], 'his words there');
+      assert.deepEqual(await told({ places: [...DRAFT.places, { ...trap, gm: false }] }), [1, 1, 1], 'the place shown to all');
+      // a map edited by hand is told the same way
+      const file = path.join(r.inn, 'map.json');
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), entry: [3, 3] }));
+      const before = others.map((c) => c.all('scene').length);
+      const heard = gm.next('scene');
+      await r.data.read();
+      await heard;
+      for (const c of others) await c.sync();
+      assert.deepEqual(others.map((c) => c.all('scene').length), before, 'the way in is not on their map');
+      for (const c of [gm, ...others]) c.close();
+    } finally {
+      await t.close();
+    }
   });
 
   test('of the files beside the map only the named picture is given', async () => {

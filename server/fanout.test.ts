@@ -10,7 +10,7 @@ import type { Ability, CampaignSettings, Character, Id, Vec3 } from '../shared/m
 import type { CastEvent, CastRequest, Delta, TokenMove } from '../shared/protocol.ts';
 import { mulberry32 } from '../shared/rng.ts';
 import { viewOf } from '../shared/view.ts';
-import type { AbilityView, Actor, CharView, TableView, TokenView, WorldRead } from '../shared/view.ts';
+import type { AbilityView, Actor, CharSheet, CharView, TableView, TokenView, WorldRead } from '../shared/view.ts';
 import { createLiveCasts } from './casts.ts';
 import { createFanout } from './fanout.ts';
 import type { Fanout } from './fanout.ts';
@@ -662,10 +662,42 @@ describe('ability access follows assignment, never the status', () => {
     assert.deepEqual(w.char('rin')!.abilities, ['dash', 'mark', 'strike']);
     catchUp(mio);
     assert.deepEqual(listed(mio.replica.chars.get('rin')), ['dash', 'strike']);
-    // what is no reorder of what he sees is refused as before
-    const r = charPatch(w, MIO, { id: 'rin', set: { abilities: ['dash'] } }, env);
-    assert.equal(r.ok ? 'ok' : r.code, 'forbidden');
+    // what is no reorder of what he sees is refused as before, and so is a guess at the id of the hidden one
+    for (const abilities of [['dash'], ['dash', 'mark', 'strike'], ['dash', 'guess', 'strike']]) {
+      assert.deepEqual(charPatch(w, MIO, { id: 'rin', set: { abilities } }, env), { ok: false, code: 'forbidden' }, abilities.join());
+    }
     assert.deepEqual(w.char('rin')!.abilities, ['dash', 'mark', 'strike']);
+  });
+
+  test('whoever does not own the sheet is refused alike whatever abilities he names', () => {
+    const { w, env } = table();
+    w.putAbility(makeAbility('mark', { castBy: 'gm' }));
+    w.putChar({ ...w.char('guard')!, abilities: ['mark', 'dash'] });
+    const ask = (id: string, abilities: string[]) => JSON.stringify(charPatch(w, MIO, { id, set: { abilities } }, env));
+    for (const id of ['guard', 'kei']) {
+      const own = [...w.char(id)!.abilities];
+      for (const abilities of [['dash'], [], ['mark', 'dash'], own, [...own].reverse()]) assert.equal(ask(id, abilities), ask(id, ['guess']), `${id}: ${abilities}`);
+    }
+  });
+
+  test("an item's ability only the GM casts is no ability to a player, on his sheet and in the file", () => {
+    const { w, fan, mio, env, run } = table();
+    const item = (id: string, ability: string | null) => ({ id, name: id, qty: 1, where: 'bag' as const, worn: false, note: '', bonuses: [], attack: null, ability, counter: null, by: MIO.role === 'player' ? MIO.key : '' });
+    const rin = w.char('rin')!;
+    w.putAbility(makeAbility('mark', { castBy: 'gm' }));
+    w.putChar({ ...rin, records: { ...rin.records, inventory: { ...rin.records.inventory, items: [item('seal', 'mark'), item('whip', 'strike')] } } });
+    fan.sync({ ...emptyTouched(), chars: new Set(['rin']) });
+    catchUp(mio);
+    const items = () => (mio.replica.chars.get('rin') as CharSheet).records.inventory.items.map((x) => x.ability);
+    assert.deepEqual(items(), [null, 'strike']);
+    // his change of the item keeps it in the file
+    run(charPatch(w, MIO, { id: 'rin', set: { ops: [{ op: 'patch', list: 'items', id: 'seal', set: { qty: 2 } }] } }, env));
+    const stored = w.char('rin')!.records.inventory.items[0];
+    assert.deepEqual([stored.qty, stored.ability], [2, 'mark']);
+    w.putAbility({ ...w.ability('mark')!, castBy: null });
+    fan.sync({ ...emptyTouched(), abilities: new Set(['mark']) });
+    catchUp(mio);
+    assert.deepEqual(items(), ['mark', 'strike']);
   });
 
   test("castBy changed by the GM takes the id off the owner's sheet, or puts it back, at once", () => {
@@ -675,6 +707,7 @@ describe('ability access follows assignment, never the status', () => {
     catchUp(mio);
     assert.deepEqual(listed(mio.replica.chars.get('rin')), ['strike', 'mark', 'dash']);
     clear();
+    assert.ok(w.char('rin')!.bar.cells.some((x) => x?.kind === 'technique' && x.id === 'mark'), 'on the panel as well');
     // the file edited: castBy is no field of the inspector
     const flip = (castBy: 'gm' | null) => {
       w.putAbility({ ...w.ability('mark')!, castBy });
@@ -684,6 +717,7 @@ describe('ability access follows assignment, never the status', () => {
     catchUp(mio);
     assert.deepEqual(listed(mio.replica.chars.get('rin')), ['strike', 'dash']);
     assert.equal(mio.replica.abilities.has('mark'), false);
+    assert.equal(JSON.stringify([viewOf(w, MIO), mio.replica.chars.get('rin')]).includes('"mark"'), false, 'nor in a cell of the panel');
     flip(null);
     catchUp(mio);
     assert.deepEqual(listed(mio.replica.chars.get('rin')), ['strike', 'mark', 'dash']);

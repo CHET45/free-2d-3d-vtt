@@ -118,6 +118,19 @@ describe('a swap changes places', () => {
     assert.ok(Math.abs(w.token('t-rin')!.p[0] + 2) < 1e-3);
   });
 
+  test("a thing in a hidden figurine's hand is no aim of a player: no swap brings him there", () => {
+    const w = world([record('memo', { p: [-2, 0, 0] as Vec3, memo: { marks: 0, past: [] } })]);
+    ok(objectSet(w, GM, { kind: 'give', id: 'memo', to: 't-kei' }, env()));
+    w.putToken({ ...w.token('t-kei')!, hidden: true });
+    const at = (object: Id) => castResolve(w, MIO, { ability: 'swap-clap', caster: 't-rin', aim: aim({ object }) }, env(), 0);
+    const r = at('memo');
+    const none = at('none');
+    assert.ok(!r.ok && !none.ok);
+    assert.deepEqual(JSON.stringify(r).replaceAll('memo', 'none'), JSON.stringify(none));
+    assert.ok(near(w.token('t-rin')!.p, [0, 0, 0]));
+    assert.equal(w.object('memo')?.carrier?.id, 't-kei');
+  });
+
   test('a thing out of range is refused like a figurine', () => {
     const w = world([record('far', { p: [30, 0, 0] as Vec3, cursed: true })]);
     const r = castResolve(w, MIO, { ability: 'swap-clap', caster: 't-rin', aim: aim({ object: 'far' }) }, env(), 0);

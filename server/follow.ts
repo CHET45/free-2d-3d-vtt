@@ -125,6 +125,8 @@ export function createFollow(o: {
       if (view !== null) s.emit('fog:eyes', view);
     }
     fogTell.tell();
+    // more of the scene is explored, or less after a reset, or the character is another player's: so with the drawing
+    if (fogHides()) tellSketch();
   };
   /** What the pages shade a 3D scene by. */
   const fogTell = createFogTell<TableSocket>({
@@ -142,6 +144,7 @@ export function createFollow(o: {
     if (!st.on) crossings.clear(null);
     io.to('gm').emit('fog:status', st);
     fogTell.tell();
+    if (!o.flat) tellSketch();
     const is = `${st.on}|${st.geometry}`;
     if (is === fogWas) return;
     fogWas = is;

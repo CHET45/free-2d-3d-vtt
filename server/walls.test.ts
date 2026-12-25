@@ -749,7 +749,7 @@ describe('walls on the table', () => {
       await gm.request('token:move', { id: 't-rin', p: [5, 0, 4], ry: 0, final: true });
       assert.equal(code(await go('steps')), 'range', 'four metres off');
       await gm.request('token:move', { id: 't-rin', p: [9, 0, 5], ry: 0, final: true });
-      assert.equal(code(await go('behind')), 'range', 'the wall is between');
+      assert.deepEqual(await go('behind'), await go('nowhere'), 'the wall is between: nothing tells of what nobody saw');
       await gm.request('token:move', { id: 't-rin', p: [5, 0, 6], ry: 1, final: true });
       // the GM's own stairs, those of a floor not heard of and none at all answer alike
       assert.deepEqual([await go('hidden'), await go('steps-up')], [await go('nowhere'), await go('nowhere')]);
@@ -777,7 +777,7 @@ describe('walls on the table', () => {
       // walls that let figurines through still hide the stairs behind them
       t.table.mapRead({ ...MAP, pass: true, step: 1, stairs, floors: [{ id: 'up', y: 3, walls: [], view }] });
       await gm.request('token:move', { id: 't-rin', p: [9, 0, 5], ry: 0, final: true });
-      assert.equal(code(await go('behind')), 'range');
+      assert.deepEqual(await go('behind'), await go('nowhere'));
 
       // what a floor holds is told anew when the map is read with another place on it
       const again = mio.next('floors');

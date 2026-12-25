@@ -1444,6 +1444,7 @@ export const EN: Readonly<Record<string, string>> = {
   'вы нарисовали слишком много, сотрите лишнее': 'you have drawn too much, erase what you do not need',
   'рисунок слишком большой': 'the drawing is too big',
   'для всей партии открыто слишком много текста (не больше {0} знаков на лист): сделайте часть записей личными': 'too much text is open to the whole party (no more than {0} characters a sheet): make some of the notes private',
+  'Такой способности на листе нет.': 'There is no such ability on the sheet.',
   'лист не помещается в файл: больше {0} байт': 'the sheet does not fit into its file: over {0} bytes',
   'состояний у фигурки не больше {0}': 'a figure can have no more than {0} conditions',
   'такой фигурки на сцене нет': 'there is no such figure in the scene',

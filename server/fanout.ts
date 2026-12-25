@@ -2,13 +2,13 @@
 // revision it was last sent; a change is sent to a socket exactly when that tag changes for it, as one delta
 // per socket. The snapshot is `viewOf`, so the snapshot and the stream of deltas can never disagree.
 
-import type { Carrier, Id, Token } from '../shared/model.ts';
+import type { Carrier, Id, SceneObject, Token } from '../shared/model.ts';
 import { maskActive } from '../shared/mask.ts';
 import type { MaskChange } from '../shared/mask.ts';
 import { copyPath, pathRuns } from '../shared/path.ts';
 import type { Delta, TokenMove } from '../shared/protocol.ts';
 import {
-  abilityLevel, actTargetShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, objectLevelIn, objectReached, owns, pathShown, tokenLevelIn, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
+  abilityLevel, actTargetShown, callerShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, namesAbility, objectLevelIn, objectReached, ownChars, owns, pathShown, tokenLevelIn, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
   viewTurn,
 } from '../shared/view.ts';
 import type { AbilityLevel, Actor, CharLevel, EnvHead, ObjectLevel, TableView, TokenLevel, WorldRead } from '../shared/view.ts';
@@ -66,6 +66,21 @@ const aimed = (w: WorldRead, a: Actor, t: Token): string => {
   return actTargetShown(w, a, t.act) ? ':a' : ':~';
 };
 
+/** The part of a token's tag that says whether the actor may know who summoned it (`callerShown`); '' for one nobody did. */
+const called = (w: WorldRead, a: Actor, t: Token): string => (t.summon === undefined ? '' : callerShown(w, a, t) ? ':s' : ':!');
+
+/**
+ * The part of an object's tag that says what the actor's own characters may do with it and whether one of them made it: he
+ * reads nothing of others, and no revision tells of these (`viewObject`).
+ */
+const handled = (w: WorldRead, a: Actor, o: SceneObject): string => {
+  const { control, 'jjk.made': made } = o.traits;
+  if (a.role === 'gm' || (control === undefined && made === undefined)) return '';
+  const mine = ownChars(w, a);
+  const own = control === undefined || control.who === 'party' ? [] : control.who.filter(mine);
+  return `${own.length === 0 ? '' : `:h${own.join(',')}/${control!.may.join(',')}`}${made !== undefined && mine(made.char) ? `:m${made.char}` : ''}`;
+};
+
 /**
  * The part of a token's tag that says which of its lasting effects' sources the actor reads by name (`effectNamer`; the
  * view names them or not), so that an ability given to or taken from the actor's character resends the names. '' without
@@ -89,12 +104,12 @@ function tagOf(w: WorldRead, a: Actor, key: string, own: () => Set<Id>): string 
     case 't:': {
       const t = w.token(id);
       const level = t ? tokenLevelIn(w, a, t) : null;
-      return t && level ? `${level}:${w.rev('token', id, level)}${carried(w, a, t.carrier)}${aimed(w, a, t)}${known(w, a, t)}` : null;
+      return t && level ? `${level}:${w.rev('token', id, level)}${carried(w, a, t.carrier)}${aimed(w, a, t)}${called(w, a, t)}${known(w, a, t)}` : null;
     }
     case 'o:': {
       const o = w.object?.(id);
       const level = o ? objectLevelIn(w, a, o) : null;
-      return o && level ? `${level}:${w.objectRev?.(id, level) ?? 0}${carried(w, a, o.carrier)}` : null;
+      return o && level ? `${level}:${w.objectRev?.(id, level) ?? 0}${carried(w, a, o.carrier)}${handled(w, a, o)}` : null;
     }
     default: {
       const ab = w.ability(id);
@@ -124,9 +139,10 @@ function withCarried(w: WorldRead, keys: Set<string>): void {
   for (const x of tokens) if (named(x.carrier)) keys.add(`t:${x.id}`);
 }
 
-/** Adds to `keys` every figurine whose act aims at a record they name: whether the target is shown decides its view. */
+/** Adds to `keys` every figurine whose act aims at a record they name, or that one of them summoned: whether that one is shown decides its view. */
 function withAimed(w: WorldRead, keys: Set<string>): void {
   for (const t of w.tokens()) {
+    if (t.summon !== undefined && keys.has(`t:${t.summon.by}`)) keys.add(`t:${t.id}`);
     const target = t.act?.target;
     if (target === undefined || 'p' in target) continue;
     if (keys.has('token' in target ? `t:${target.token}` : `o:${target.object}`)) keys.add(`t:${t.id}`);
@@ -139,7 +155,7 @@ function allTags(w: WorldRead, a: Actor): Map<string, string> {
   const own = assignedTo(w, a);
   for (const t of w.tokens()) {
     const level = tokenLevelIn(w, a, t);
-    if (level) tags.set(`t:${t.id}`, `${level}:${w.rev('token', t.id, level)}${carried(w, a, t.carrier)}${aimed(w, a, t)}${known(w, a, t)}`);
+    if (level) tags.set(`t:${t.id}`, `${level}:${w.rev('token', t.id, level)}${carried(w, a, t.carrier)}${aimed(w, a, t)}${called(w, a, t)}${known(w, a, t)}`);
   }
   for (const c of w.chars()) {
     const level = charLevel(a, c, hasVisibleToken(w, a, c.id));
@@ -151,7 +167,7 @@ function allTags(w: WorldRead, a: Actor): Map<string, string> {
   }
   for (const o of w.objects?.() ?? []) {
     const level = objectLevelIn(w, a, o);
-    if (level) tags.set(`o:${o.id}`, `${level}:${w.objectRev?.(o.id, level) ?? 0}${carried(w, a, o.carrier)}`);
+    if (level) tags.set(`o:${o.id}`, `${level}:${w.objectRev?.(o.id, level) ?? 0}${carried(w, a, o.carrier)}${handled(w, a, o)}`);
   }
   return tags;
 }
@@ -172,7 +188,7 @@ function upsert(w: WorldRead, actor: Actor, delta: Delta, key: string, tag: stri
       if (t) {
         const seen = {
           now: w.now?.(), carrierSeen: carrierShown(w, actor, t.carrier), targetSeen: actTargetShown(w, actor, t.act),
-          pathSeen: pathShown(w, actor, level as TokenLevel, t), named: effectNamer(w, actor),
+          pathSeen: pathShown(w, actor, level as TokenLevel, t), callerSeen: callerShown(w, actor, t), named: effectNamer(w, actor),
         };
         (delta.tokens ??= []).push(viewToken(t, rev, level as TokenLevel, seen));
       }
@@ -180,7 +196,7 @@ function upsert(w: WorldRead, actor: Actor, delta: Delta, key: string, tag: stri
     }
     case 'o:': {
       const o = w.object?.(id);
-      if (o) (delta.objects ??= []).push(viewObject(o, rev, level as ObjectLevel, carrierShown(w, actor, o.carrier), flightShown(w, actor, o), objectReached(actor, o)));
+      if (o) (delta.objects ??= []).push(viewObject(o, rev, level as ObjectLevel, carrierShown(w, actor, o.carrier), flightShown(w, actor, o), objectReached(actor, o), ownChars(w, actor)));
       return;
     }
     default: {
@@ -314,15 +330,17 @@ export function createFanout(w: WorldRead, sockets: () => Iterable<TableSocket>)
       for (const tok of w.tokensOf(id)) keys.add(`t:${tok.id}`);
     }
     for (const id of t.abilities) keys.add(`a:${id}`);
-    // a sheet below the GM's lists an ability or not by its castBy (gmOnlyIn)
+    // a sheet below the GM's names an ability or not by its castBy (gmOnlyIn)
     if (t.abilities.size > 0) {
-      for (const c of w.chars()) if (c.abilities.some((id) => t.abilities.has(id))) keys.add(`c:${c.id}`);
+      for (const c of w.chars()) if ([...t.abilities].some((id) => namesAbility(c, id))) keys.add(`c:${c.id}`);
       // and whether a player reads the name of a lasting effect it left (knowsAbility)
       for (const tok of w.tokens()) if (tok.effects?.some((e) => t.abilities.has(e.ability))) keys.add(`t:${tok.id}`);
     }
     if (t.access) for (const ab of w.abilities()) keys.add(`a:${ab.id}`);
     // the names of lasting effects follow what abilities a player may know
     if (t.access) for (const tok of w.tokens()) if (tok.effects !== undefined) keys.add(`t:${tok.id}`);
+    // and who of them is named by a thing as its maker or handler
+    if (t.access) for (const o of w.objects?.() ?? []) if (o.traits.control !== undefined || o.traits['jjk.made'] !== undefined) keys.add(`o:${o.id}`);
     for (const id of t.objects ?? []) keys.add(`o:${id}`);
     withCarried(w, keys);
     // whether an NPC's card is visible depends on its visible figurines, and a carried one shows or hides with its

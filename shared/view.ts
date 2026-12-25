@@ -2,6 +2,7 @@
 // the snapshot is `viewOf`, live updates are its per-socket difference.
 
 import { effectiveStatus } from './approval.ts';
+import { fitBar, placeCell, trimCells } from './bar.ts';
 import { copyJson } from './checkers.ts';
 import type { TargetSpec } from './foreign.ts';
 import { nameKey } from './ids.ts';
@@ -9,13 +10,14 @@ import type {
   AbilityChoice, AbilityDoes, AbilityRoll, Attack, Bar, BarCell, BioBlock, Bonus, Condition, CustomSkill, DeathSaves, DiaryEntry, DiceLook, Feature, Item, ItemAttack, Page, Person, QuickLine,
   Records, Section, SectionRow, Vis, Visible,
 } from './model.ts';
+import { deepEqual } from './merge.ts';
 import { invVis, readsItem, readsVis } from './sheet.ts';
 import { sheetCalc } from './sheet-calc.ts';
 import type { CalcInput, SheetCalc } from './sheet-calc.ts';
 import type {
   Ability, AssetId, AssetMeta, Aura, CampaignSettings, Carrier, Character, Counter, DoorTrait, Id, LastingTrait, LeverTrait, Look, MechState, MechStateDef, Motion, ObjectControl, ObjectBody, ObjectMade, ObjectMemo, ObjectLight, ObjectPicture, ObjectStop, RouteTrait, StatesTrait,
   Piece, Policy, Remark,
-  EffectBlock, SceneObject, Settings, ShapePart, ShapeSpec, Token, TokenAct, TokenAura, TokenEffect, TokenPath, TokenState, TokenSummon, Traits, TurnState, Vec2, Vec3, Vitals, Wreck, ZoneArea, ZoneLeave,
+  EffectBlock, SceneObject, Settings, ShapePart, ShapeSpec, Token, TokenAct, TokenAura, TokenEffect, TokenPath, TokenState, Traits, TurnState, Vec2, Vec3, Vitals, Wreck, ZoneArea, ZoneLeave,
   ZoneLook,
 } from './model.ts';
 import { motionRuns } from './objects/motion.ts';
@@ -109,6 +111,9 @@ export interface CharSheet {
 export interface CharGm extends Character { view: 'gm'; rev: number; calc: SheetCalc }
 export type CharView = CharCard | CharSheet | CharGm;
 
+/** `Token.summon` as a viewer gets it. */
+export interface SummonView { by?: Id; since: number }
+
 export interface TokenView {
   rev: number;
   id: Id; char: Id; p: Vec3; ry: number; label: string | null;
@@ -131,8 +136,8 @@ export interface TokenView {
   act?: TokenAct;
   /** Lasting effects; absent: none. Never one of a cast only the GM saw below the GM. */
   effects?: TokenEffectView[];
-  /** A figurine a cast summoned: who called it and the moment it shows from (Token.summon). Public; absent: put by hand. */
-  summon?: TokenSummon;
+  /** A figurine a cast summoned (Token.summon) and the moment it shows from; `by`, who called it, while the viewer gets that figurine. Absent: put by hand. */
+  summon?: SummonView;
   /** The prepared encounter it belongs to, for the GM alone. */
   encounter?: Id;
   /** Feet over its floor on a flat map (Token.height); absent: on the floor. Public: whoever sees the figurine sees it. */
@@ -206,6 +211,7 @@ export interface TraitsPublic {
   lasting?: LastingTrait;
   origin?: { by: string };
   aura?: Aura;
+  /** `who`: 'party', or of the characters named the viewer's own; absent when none is his. */
   control?: ObjectControl;
   portable?: Record<string, never>;
   picture?: ObjectPicture;
@@ -213,7 +219,8 @@ export interface TraitsPublic {
   container?: { inside: string };
   'jjk.cursed'?: Record<string, never>;
   'jjk.memo'?: ObjectMemo;
-  'jjk.made'?: ObjectMade;
+  /** `char`: only a character of the viewer's own. */
+  'jjk.made'?: Omit<ObjectMade, 'char'> & { char?: Id };
 }
 
 export interface ObjectPublic {
@@ -615,14 +622,41 @@ export function withGmOnly(had: readonly Id[], sent: readonly Id[], gmOnly: (id:
   return had.map((id) => (gmOnly(id) ? id : sent[i++]));
 }
 
-/** `gmOnly`: the ids a level below the GM's leaves out of `abilities` (`gmOnlyIn`); without it the list goes whole. */
+/**
+ * The bottom panel as somebody below the GM sees it: a cell of an ability only the GM casts is an empty one, and one at
+ * the end is no cell at all.
+ */
+export const barBelowGm = (bar: Bar, gmOnly: (id: Id) => boolean): Bar =>
+  ({ ...bar, cells: trimCells(bar.cells.map((x) => (x?.kind === 'technique' && gmOnly(x.id) ? null : x))) });
+
+/**
+ * The panel as somebody who saw it by `barBelowGm` changed it, to be stored: the cells he never saw at their places
+ * again, where he left them empty. The very `had` when he changed nothing.
+ */
+export function barWithGmOnly(had: Bar, sent: Bar, gmOnly: (id: Id) => boolean): Bar {
+  if (deepEqual(sent, barBelowGm(had, gmOnly))) return had;
+  let cells = sent.cells;
+  had.cells.forEach((x, at) => {
+    if (x?.kind === 'technique' && gmOnly(x.id) && (cells[at] ?? null) === null) cells = placeCell(cells, x, at);
+  });
+  return cells === sent.cells ? sent : fitBar(cells, sent);
+}
+
+/** Whether a sheet names the ability anywhere `viewChar` leaves one of the GM's out. */
+export const namesAbility = (c: Character, id: Id): boolean => c.abilities.includes(id)
+  || c.bar?.cells.some((x) => x?.kind === 'technique' && x.id === id) === true
+  || c.records?.inventory.items.some((x) => x.ability === id) === true;
+
+/** `gmOnly`: the ids a level below the GM's leaves out of `abilities`, `bar` and the items (`gmOnlyIn`); without it they go whole. */
 export function viewChar(c: Character, rev: number, level: CharLevel, gmOnly?: (id: Id) => boolean): CharView {
   const fields = project(c, CHAR_FIELDS, CHAR_COPY, CHAR_ORDER, level);
   if (level !== 'gm' && gmOnly !== undefined && fields.abilities !== undefined) fields.abilities = fields.abilities.filter((id) => !gmOnly(id));
+  if (level !== 'gm' && gmOnly !== undefined && fields.bar !== undefined) fields.bar = barBelowGm(fields.bar, gmOnly);
   // a world written by hand in an old test may lack them; a parsed file never does
   const owner = c.owner === null ? null : nameKey(c.owner);
   fields.bio = bioFor(c.bio ?? [], level, owner);
   fields.records = recordsFor(c.records ?? { people: [], diary: [], inventory: { vis: {}, items: [] }, pages: [] }, level, owner);
+  if (level !== 'gm' && gmOnly !== undefined) for (const x of fields.records.inventory.items) if (x.ability !== null && gmOnly(x.ability)) x.ability = null;
   if (level === 'card') {
     const hp = c.kind === 'pc' ? { hp: c.vitals.hp, hpMax: c.vitals.hpMax, hpTemp: c.vitals.hpTemp } : null;
     return { view: 'card', rev, ...fields, hp } as CharCard;
@@ -640,7 +674,7 @@ export function viewChar(c: Character, rev: number, level: CharLevel, gmOnly?: (
  */
 export function viewToken(
   t: Token, rev: number, level: TokenLevel,
-  o: { now?: number; carrierSeen?: boolean; targetSeen?: boolean; pathSeen?: boolean; named?: (e: TokenEffect) => boolean } = {},
+  o: { now?: number; carrierSeen?: boolean; targetSeen?: boolean; pathSeen?: boolean; callerSeen?: boolean; named?: (e: TokenEffect) => boolean } = {},
 ): TokenView {
   const { up, path, carrier, states, act, effects, aura, ...rest } = t;
   const now = o.now;
@@ -653,6 +687,7 @@ export function viewToken(
   if (carrier !== undefined && (level === 'gm' || o.carrierSeen !== false)) view.carrier = carrierOf(carrier);
   if (states !== undefined && states.length > 0) view.states = copyStates(states);
   if (act !== undefined) view.act = copyAct(act, level === 'gm' || o.targetSeen !== false);
+  if (t.summon !== undefined && level !== 'gm' && o.callerSeen === false) view.summon = { since: t.summon.since };
   const shown = effectsFor(effects, level === 'gm', o.named);
   if (shown.length > 0) view.effects = shown;
   if (aura !== undefined && (level === 'gm' || aura.gm !== true)) view.aura = copyAura(aura);
@@ -739,9 +774,16 @@ export function actTargetShown(w: WorldRead, a: Actor, act: TokenAct | undefined
     return t !== undefined && tokenLevelIn(w, a, t) !== null;
   }
   const o = w.object?.(target.object);
-  // as objectLevelIn judges it: flagged, under the fog drawn by hand, or held by what is hidden from him (a pristine piece,
-  // which objectLevelIn leaves to the page's own build, is shown)
-  return o !== undefined && objectShown(a, o) && !objectFogged(w, a, o) && !chainHidden(w, a, o.carrier);
+  return o !== undefined && !objectHidden(w, a, o);
+}
+
+/**
+ * Whether a thing is hidden from this viewer, as `tokenHidden` tells of a figurine: the question every request that
+ * names a thing asks first. Flagged hidden or gone, under the GM's fog drawn by hand or out of sight, in the hand of what is hidden
+ * from him, or flying out of it (`objectLevelIn`; a pristine piece, which that leaves to the page's own build, is shown).
+ */
+export function objectHidden(w: WorldRead, a: Actor, o: SceneObject): boolean {
+  return a.role !== 'gm' && (!objectShown(a, o) || objectFogged(w, a, o) || chainHidden(w, a, o.carrier) || heldBack(w, a, o));
 }
 
 const carrierOf = (c: Carrier): Carrier => {
@@ -1076,8 +1118,9 @@ export function objectShown(a: Actor, o: SceneObject): boolean {
 /**
  * Rebuilt from the named members (AM 15); below 'gm' a wreck loses `hpBefore`, and every `at`
  * of a wreck is sent as `max(at, o.since)`, so nothing in the view is older than the moment the object was shown.
+ * `mine`: the viewer's own characters, the only ones named to him as its maker or as those who may handle it.
  */
-export function viewObject(record: SceneObject, rev: number, level: ObjectLevel, carrierSeen = true, flightSeen = true, reached = true): ObjectView {
+export function viewObject(record: SceneObject, rev: number, level: ObjectLevel, carrierSeen = true, flightSeen = true, reached = true, mine: (char: Id) => boolean = NOBODYS): ObjectView {
   if (level === 'absent') return { view: 'absent', rev, id: record.id, body: bodyOf(record.body) };
   const hp = record.traits.hp;
   const wear = hp === undefined ? 0 : wearOf(hp.cur, hp.max);
@@ -1102,7 +1145,41 @@ export function viewObject(record: SceneObject, rev: number, level: ObjectLevel,
     const { origin: _origin, control: _control, ...rest } = traits as TraitsPublic & { origin?: unknown; control?: unknown };
     if (Object.keys(rest).length > 0) out.traits = rest as TraitsPublic;
   } else if (traits !== undefined) out.traits = traits;
+  if (out.traits !== undefined) out.traits = ownHands(out.traits, mine);
   return { ...out, wear };
+}
+
+const NOBODYS = (): boolean => false;
+
+/** The ids of others stay out: one of an NPC nobody has met would tell of it, and a page asks only for its own rights. */
+function ownHands(t: TraitsPublic, mine: (char: Id) => boolean): TraitsPublic | undefined {
+  const { control, 'jjk.made': made, ...rest } = t;
+  const who = control === undefined || control.who === 'party' ? control?.who : control.who.filter(mine);
+  const out: TraitsPublic = {};
+  for (const id of Object.keys(t) as Array<keyof TraitsPublic>) {
+    if (id === 'control') {
+      if (who !== undefined && who.length > 0) out.control = { who, may: control!.may };
+    } else if (id === 'jjk.made') {
+      const { char, ...m } = made!;
+      out['jjk.made'] = char !== undefined && mine(char) ? { char, ...m } : m;
+    } else Object.assign(out, { [id]: rest[id as keyof typeof rest] });
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Which characters are the viewer's own, for `viewObject`. */
+export function ownChars(w: TokenWorld, a: Actor): (char: Id) => boolean {
+  return (id) => {
+    const c = w.char(id);
+    return c !== undefined && owns(a, c);
+  };
+}
+
+/** Whether the viewer may know which figurine called a summoned one: he gets that one too. */
+export function callerShown(w: TokenWorld, a: Actor, t: Pick<Token, 'summon'>): boolean {
+  if (t.summon === undefined || a.role === 'gm') return true;
+  const by = w.token(t.summon.by);
+  return by !== undefined && tokenLevelIn(w, a, by) !== null;
 }
 
 /** The name a player reads of what a cast he did not get left (`viewObject`). */
@@ -1125,7 +1202,7 @@ export function viewEnv(w: WorldRead, a: Actor): EnvView | null {
   }
   // the stored order tells when a thing was made; a player learns only when it appeared to them
   if (!gm) seen.sort((x, y) => x.o.since - y.o.since || byId(x.o.id, y.o.id));
-  const objects = seen.map(({ o, level }) => viewObject(o, w.objectRev?.(o.id, level) ?? 0, level, carrierShown(w, a, o.carrier), flightShown(w, a, o), objectReached(a, o)));
+  const objects = seen.map(({ o, level }) => viewObject(o, w.objectRev?.(o.id, level) ?? 0, level, carrierShown(w, a, o.carrier), flightShown(w, a, o), objectReached(a, o), ownChars(w, a)));
   const head = w.envHead?.();
   const block = head?.block ?? true;
   const undo = gm && head !== undefined && head.undo !== null ? { seq: head.seq, label: head.undo } : null;
@@ -1142,7 +1219,7 @@ export function viewOf(w: WorldRead, a: Actor): TableView {
   for (const t of w.tokens()) {
     const level = tokenLevelIn(w, a, t);
     if (level !== null) {
-      const seen = { now: w.now?.(), carrierSeen: carrierShown(w, a, t.carrier), targetSeen: actTargetShown(w, a, t.act), pathSeen: pathShown(w, a, level, t), named };
+      const seen = { now: w.now?.(), carrierSeen: carrierShown(w, a, t.carrier), targetSeen: actTargetShown(w, a, t.act), pathSeen: pathShown(w, a, level, t), callerSeen: callerShown(w, a, t), named };
       tokens.push(viewToken(t, w.rev('token', t.id, level), level, seen));
     }
   }

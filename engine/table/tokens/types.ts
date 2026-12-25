@@ -4,7 +4,8 @@
 import type * as THREE from 'three';
 import type { InputHandler, InputMode } from '../../input-core.ts';
 import type { Look } from '../../../shared/figure.ts';
-import type { AssetId, Id, TokenAct, TokenPath, TokenState, TokenSummon, Vec3 } from '../../../shared/model.ts';
+import type { AssetId, Id, TokenAct, TokenPath, TokenState, Vec3 } from '../../../shared/model.ts';
+import type { SummonView } from '../../../shared/view.ts';
 import type { RigFactory, RigFrame } from '../figure/rig-contract.ts';
 import type { VisualInfo, VisualKind } from '../figure/types.ts';
 
@@ -34,7 +35,7 @@ export interface TokenDisplay {
   states?: TokenState[];
   act?: TokenAct;
   /** A figurine a cast summoned (Token.summon): it manifests from `since` and, taken off, goes back into `by`. */
-  summon?: TokenSummon;
+  summon?: SummonView;
   /** Only ever true on the GM's screen. */
   hidden: boolean;
   /** The character is a PC: plate rules, and HP when the GM looks at the table as players do. */

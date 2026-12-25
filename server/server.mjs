@@ -470,7 +470,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   let sceneChanged = () => {};
   let mapRead = () => {};
   const map2d = kind === '2d'
-    ? openSceneData({ dir: join(folder, scene), id: scene, secret: KEY, log: (line) => log.write(line), changed: () => sceneChanged(), fresh: (page) => mapRead(page) })
+    ? openSceneData({ dir: join(folder, scene), id: scene, secret: KEY, log: (line) => log.write(line), changed: () => sceneChanged(), fresh: (page, players) => mapRead(page, players) })
     : null;
   if (map2d && await map2d.read() === null) throw new Error(`Сцена «${scene}» не открывается: ${map2d.problems()[0]?.issues[0]?.msg ?? 'карта не читается'}`);
 
@@ -587,7 +587,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     fit: (kx, kz, floors) => table.fitMap(kx, kz, floors),
     floorTaken: (id) => table.floorTaken(id),
     resizing: (run) => table.resizing(run),
-    saved: () => table.sceneSaved(),
+    // the players heard as the saved map was read, if anything of theirs is in it
+    saved: () => table.sceneSaved(false),
     canSwitch,
     prepare: buildBeforeSwitch,
     leave(to, title, party) {
@@ -848,6 +849,14 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       appType: 'custom',
       server: { ...cfg.server, middlewareMode: true, hmr: { server } },
     });
+  } else {
+    // nobody answers a WebSocket of another address, and unlike a request it has no time limit: anyone could leave any
+    // number of them open (in the development mode Vite has one of its own there: session.ts `destroyUpgrade`)
+    server.on('upgrade', (req, socket) => {
+      if (req.url?.startsWith('/socket.io/')) return;
+      socket.on('error', () => {});
+      socket.destroy();
+    });
   }
 
   // ── The table ─────────────────────────────────────────────────────────────
@@ -879,10 +888,10 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   });
 
   sceneChanged = () => table.problemsChanged();
-  mapRead = (page) => {
+  mapRead = (page, players) => {
     table.mapRead(wallsOf(page));
     // a map edited by hand: one page asked and the file was read anew, the others hear of it at once
-    table.sceneSaved();
+    table.sceneSaved(players);
   };
 
   if (notice) {

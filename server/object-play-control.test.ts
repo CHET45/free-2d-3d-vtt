@@ -29,6 +29,26 @@ test('every player with a figurine can take, place and throw a public rememberin
   assert.equal(code(set({ kind: 'throw', id, at: [3, 0, 3] }, player('Мио'))), 'not-found');
 });
 
+test('a thing in the hand of a hidden figurine, or flying out of it, does not exist for a player who knows its id', () => {
+  const clock = fakeClock();
+  const w = objectWorld({ clock: () => clock.now() });
+  const env = objectEnv(clock);
+  const set = (op: ObjectOp, a = GM) => objectSet(w, a, op, env);
+  const id = ok(set({ kind: 'add', items: [crate('Core', { memo: { marks: 2, past: [] }, solid: false })] })).ids[0];
+  ok(set({ kind: 'give', id, to: 't-shade' }));
+  const his = w.object(id);
+  const asks: ObjectOp[] = [
+    { kind: 'place', id, at: [2, 0, 2] }, { kind: 'throw', id, at: [3, 0, 3] }, { kind: 'give', id, to: 't-rin' },
+    { kind: 'move', id, to: { p: [2, 0, 2], ry: 0 } }, { kind: 'remove', ids: [id] },
+  ];
+  for (const op of asks) assert.deepEqual(set(op, player('Мио')), { ok: false, code: 'not-found' }, op.kind);
+  assert.equal(w.object(id), his);
+  ok(set({ kind: 'throw', id, at: [6, 0, 3] }));
+  for (const op of asks) assert.equal(code(set(op, player('Мио'))), 'not-found', `${op.kind} in flight`);
+  clock.advance(10_000);
+  ok(set({ kind: 'give', id, to: 't-rin' }, player('Мио')));
+});
+
 test('recall revives a hidden, gone, held object at the chosen ground point in one undoable step', () => {
   const w = objectWorld();
   const env = objectEnv(fakeClock());

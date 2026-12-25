@@ -4,7 +4,7 @@
 import type { ObjectMade, ObjectMemo } from '../../../model.ts';
 import type { Traited } from '../read.ts';
 
-export const madeOf = (o: Traited): ObjectMade | undefined => o.traits?.['jjk.made'];
+export const madeOf = (o: Traited): Partial<Pick<ObjectMade, 'char'>> & Omit<ObjectMade, 'char'> | undefined => o.traits?.['jjk.made'];
 export const memoOf = (o: Traited): ObjectMemo | undefined => o.traits?.['jjk.memo'];
 export const isCursed = (o: Traited): boolean => o.traits?.['jjk.cursed'] !== undefined;
 

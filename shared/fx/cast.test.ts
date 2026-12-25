@@ -243,6 +243,8 @@ describe('prepareCast', () => {
     const atPoint = { token: null, point: [0, 0, 6] as Vec3, targets: [] };
     assert.equal(plan(input({ aim: atPoint }, { ability: ground })).p?.event.gm?.over, null);
     near(plan(input({ aim: atPoint }, { ability: ground, token: lifted({ caster: 8 }) })).p?.event.gm?.over ?? null, 10 / FT - 8 / FT, 1e-6);
+    // whoever goes there himself keeps his height
+    assert.equal(plan(input({ aim: { ...atPoint, dest: [0, 0, 6] as Vec3 } }, { ability: { ...ground, target: target('{"kind":"point","relocate":"caster"}') }, token: lifted({ caster: 8 }) })).p?.event.gm?.over, null);
   });
 
   test('over: feet beyond the range, null within half a foot of it', () => {

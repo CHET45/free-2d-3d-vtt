@@ -1,20 +1,22 @@
 // The drawing by hand: the lines of the scene, whose they are, and what of them each viewer gets. A line
 // lies on the map like a name of a place: a player sees the part of it on the map he knows, whether or not his
-// characters look there now. Kept in campaign/sketches/<scene>.json.
+// characters look there now; on a 3D scene under the fog of war, the part on what they explored. Kept in campaign/sketches/<scene>.json.
 
 import path from 'node:path';
 import { newId } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Id } from '../shared/model.ts';
 import type { FileProblem, Notice } from '../shared/protocol.ts';
-import { shownParts, sketchIssue } from '../shared/sketch.ts';
-import { bitOf } from '../shared/walls.ts';
+import { eachLook, shownParts, sketchIssue } from '../shared/sketch.ts';
 import type { SketchChange, SketchFile, SketchLine, SketchPoint, SketchView } from '../shared/sketch.ts';
 import { parseSketchFile } from '../shared/validate/sketch.ts';
 import { viewerKey } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
+import { knownSpots, PER_SPOT } from './fog-ground.ts';
+import type { FogKnown } from './fog.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
+import { knows } from './walls.ts';
 import type { KnownMap } from './walls.ts';
 
 export interface Sketch {
@@ -60,14 +62,6 @@ const touches = (l: SketchLine, b: Box): boolean => {
   return x0 <= b.x1 && x1 >= b.x0 && z0 <= b.z1 && z1 >= b.z0;
 };
 
-/** Whether a spot lies in a cell the viewer saw. */
-function knows(k: KnownMap, x: number, z: number): boolean {
-  const { cols, rows } = k.grid;
-  const col = Math.min(cols - 1, Math.max(0, Math.floor((x / k.w) * cols)));
-  const row = Math.min(rows - 1, Math.max(0, Math.floor((z / k.h) * rows)));
-  return bitOf(k.bits, row * cols + col);
-}
-
 /** The rectangle round the cells known otherwise than before; null: none. */
 function learnt(was: KnownMap | null, now: KnownMap | null): Box | null {
   if (was === now || (was !== null && now !== null && was.bits === now.bits)) return null;
@@ -99,6 +93,8 @@ export async function openSketch(o: {
   fog: { rev(): number; closed(x: number, z: number): boolean };
   /** The part of a floor a player knows past the walls; null: all of it. */
   known(a: Actor, floor: number): KnownMap | null;
+  /** What a player explored of a 3D scene under the fog of war; null: all of it. */
+  explored(a: Actor): FogKnown | null;
   /** The place of the floor a height is on, 0 the map itself: the fog drawn by hand lies there alone. */
   floorOf(y: number): number;
   onNotice(n: Notice): void;
@@ -109,7 +105,13 @@ export async function openSketch(o: {
   }, o.env, o.onNotice);
 
   /** By viewer: each line as he gets it, null when he sees nothing of it, and what it was cut by. */
-  const viewers = new Map<string, { rev: number; known: Map<number, KnownMap | null>; views: Map<Id, SketchView | null> }>();
+  const viewers = new Map<string, {
+    rev: number; known: Map<number, KnownMap | null>; views: Map<Id, SketchView | null>;
+    /** `FogKnown.rev`, and by line, which of its spots were explored. */
+    fog: string | null; spots: Map<Id, Uint8Array>;
+  }>();
+  /** The cells of the fog under the spots of a line, the same for every viewer: counted once for a table of cells. */
+  const under = new WeakMap<SketchLine, { ground: string; cells: Int32Array }>();
   /** What the fog drawn by hand leaves of a line. */
   const outside = new WeakMap<SketchLine, { rev: number; parts: SketchPoint[][] }>();
   /** The copy of the drawing being written before it is wiped off, and when a player's wiping last had one. */
@@ -138,6 +140,21 @@ export async function openSketch(o: {
     return cut.parts;
   }
 
+  /** Of the spots of a line (`eachLook`), those the viewer explored. */
+  function exploredOf(l: SketchLine, { ground, explored }: FogKnown): Uint8Array {
+    const bits = explored();
+    if (ground === null || bits === null) return new Uint8Array(0);
+    let at = under.get(l);
+    if (at?.ground !== ground.id) {
+      const spots: SketchPoint[] = [];
+      eachLook(l.points, (p) => void spots.push(p));
+      const cells = new Int32Array(spots.length * PER_SPOT);
+      spots.forEach(([x, z, y = 0], i) => ground.cells([x, y, z], cells, i * PER_SPOT));
+      under.set(l, (at = { ground: ground.id, cells }));
+    }
+    return knownSpots(bits, at.cells);
+  }
+
   function viewsFor(a: Actor): SketchView[] {
     const key = viewerKey(a);
     const known = new Map([...new Set(lines().map(floorOf))].map((n) => [n, a.role === 'gm' ? null : o.known(a, n)]));
@@ -145,9 +162,14 @@ export async function openSketch(o: {
     let v = viewers.get(key);
     /** By the floor, where the viewer knows it otherwise than before; the whole of it when the fog is another. */
     const news = new Map([...known].map(([n, now]) => [n, v === undefined || v.rev !== rev || !v.known.has(n) ? EVERYWHERE : learnt(v.known.get(n)!, now)]));
-    if (v === undefined) viewers.set(key, (v = { rev, known, views: new Map() }));
+    if (v === undefined) viewers.set(key, (v = { rev, known, views: new Map(), fog: null, spots: new Map() }));
     v.rev = rev;
     v.known = known;
+    const fog = a.role === 'gm' ? null : o.explored(a);
+    const fogAsBefore = v.fog === (fog?.rev ?? null);
+    v.fog = fog?.rev ?? null;
+    const spotsWere = v.spots;
+    v.spots = new Map();
     const out: SketchView[] = [];
     const was = v.views;
     v.views = new Map();
@@ -155,8 +177,14 @@ export async function openSketch(o: {
       let view = was.get(l.id);
       const floor = floorOf(l);
       const [knownHere, box] = [known.get(floor)!, news.get(floor)!];
-      if (view === undefined || (box !== null && a.role !== 'gm' && !mine(a, l) && touches(l, box))) {
-        const parts = a.role === 'gm' || mine(a, l) ? [l.points]
+      const whole = a.role === 'gm' || mine(a, l);
+      const had = spotsWere.get(l.id);
+      const spots = whole || fog === null ? undefined : had !== undefined && fogAsBefore ? had : exploredOf(l, fog);
+      if (spots !== undefined) v.spots.set(l.id, spots);
+      const otherSpots = spots !== had && (spots === undefined || had === undefined || Buffer.compare(spots, had) !== 0);
+      if (view === undefined || otherSpots || (box !== null && !whole && touches(l, box))) {
+        const parts = whole ? [l.points]
+          : spots !== undefined ? shownParts(l.points, (x, z, n) => spots[n] !== 1 || (floor === 0 && o.fog.closed(x, z)))
           : knownHere === null ? outOfFog(l, rev) : outOfFog(l, rev).flatMap((p) => shownParts(p, (x, z) => !knows(knownHere, x, z)));
         // the same pieces as before stay the same object: nothing goes to the page
         if (view === undefined || JSON.stringify(view?.parts ?? []) !== JSON.stringify(parts)) {

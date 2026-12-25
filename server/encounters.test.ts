@@ -137,6 +137,9 @@ test('copies of figurines go down without an encounter: a number of their own, h
   assert.deepEqual(now.map((x) => [x.label, x.hidden, x.vitals?.hp, x.encounter]), [['Волк 11', false, 11, undefined], ['Волк 12', true, 11, undefined]]);
   await anna.sync();
   assert.equal(JSON.stringify(anna.all('delta')).includes('Волк 12'), false);
+  const high = await gm.request('encounter:place', { figures: [{ char: 'wolf', p: [26, 0, 20], ry: 0, label: null, height: 30 }] });
+  assert.ok(high.ok);
+  assert.equal((await tableOf(t)).find((x) => x.id === high.ids[0])?.height, 30);
   assert.equal(((await anna.request('encounter:place', { figures } as never)) as { code?: string }).code, 'forbidden');
   anna.close();
   gm.close();

@@ -40,7 +40,7 @@ import { undoStepBytes } from '../shared/stable-json.ts';
 import { createUnbegun } from '../shared/lasting.ts';
 import type { Unbegun } from '../shared/lasting.ts';
 import { roundsPassed } from '../shared/turn.ts';
-import { objectFogged, owns, tokenHidden } from '../shared/view.ts';
+import { objectHidden, owns, tokenHidden } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import { counterNow, setCounter } from './step-counters.ts';
 import { noticeDue, printedBytes } from './objects.ts';
@@ -631,10 +631,10 @@ function playerRefusal(w: World, a: Actor, op: ObjectOp): Fail | null {
     const v = mayControlObject(a, o, right, how);
     return v.ok ? null : fail(v.code);
   };
-  // a thing under the GM's fog drawn by hand does not exist for a player, as a figurine under it does not
+  // a thing he does not get does not exist for him, as such a figurine does not: under the fog, in a hidden hand
   const find = (id: Id): SceneObject | Fail => {
     const o = w.object(id);
-    return o === undefined || objectFogged(w, a, o) ? fail('not-found') : o;
+    return o === undefined || objectHidden(w, a, o) ? fail('not-found') : o;
   };
   const portable = (o: SceneObject) => (isPortable(o) ? null : fail('forbidden'));
   switch (op.kind) {

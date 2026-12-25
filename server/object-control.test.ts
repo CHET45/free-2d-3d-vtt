@@ -7,9 +7,14 @@ import { test } from 'node:test';
 import type { Mech, ObjectControl, ObjectRight, Traits } from '../shared/model.ts';
 import type { ObjectInit, ObjectOp } from '../shared/protocol.ts';
 import { mayControlObject } from '../shared/permissions.ts';
+import type { Delta } from '../shared/protocol.ts';
+import type { Actor, ObjectPublic, SummonView } from '../shared/view.ts';
+import { createFanout } from './fanout.ts';
 import { objectSet } from './object-ops.ts';
+import { charPatch, tokenPatch } from './ops.ts';
+import type { SocketData, TableSocket } from './session.ts';
 import { crate, GM, objectEnv, objectWorld, piece, player, record, SPECTATOR, zone } from './objects-testkit.ts';
-import { fakeClock } from './testkit.ts';
+import { fakeClock, makeToken } from './testkit.ts';
 
 const MIO = player('Мио'); // owns Рин, figurine t-rin
 const KATYA = player('Катя'); // owns Кэй, figurine t-kei
@@ -137,4 +142,86 @@ test('mayControlObject: the same rule for the server and a page', () => {
   const core = record('core', { body: o.body, memo: { marks: 0, past: [] } });
   assert.deepEqual(mayControlObject(KATYA, core, 'carry', world(['kei'], true)), { ok: true });
   assert.deepEqual(mayControlObject(KATYA, core, 'dismiss', world(['kei'], true)), { ok: false, code: 'forbidden' });
+});
+
+test('a thing names to a player only characters of his own, and a summoned figurine a caller he sees; what he may do comes and goes with them', () => {
+  const clock = fakeClock();
+  const w = objectWorld();
+  const env = objectEnv(clock);
+  /** A page: the traits of the thing and the summons it holds, played from its view and its deltas. */
+  const page = (actor: Actor) => {
+    const held = { traits: undefined as ObjectPublic['traits'], summon: undefined as SummonView | undefined, deltas: 0 };
+    const take = (d: Pick<Delta, 'objects' | 'tokens'>) => {
+      for (const o of d.objects ?? []) if (o.view === 'public') held.traits = o.traits;
+      for (const t of d.tokens ?? []) if (t.id === 't-imp') held.summon = t.summon;
+    };
+    const emit = (event: string, d: Delta) => {
+      if (event === 'delta') {
+        held.deltas++;
+        take(d);
+      }
+      return true;
+    };
+    const data: SocketData = { actor, since: 0, heard: 0, buckets: {} as SocketData['buckets'], drops: [], lastMark: 0, seen: new Map() };
+    const socket = { data, emit, volatile: { emit } } as unknown as TableSocket;
+    return { held, socket, attach: () => { const v = fan.attach(socket, actor); take({ tokens: v.tokens, objects: v.env?.objects }); } };
+  };
+  const [mio, katya] = [page(MIO), page(KATYA)];
+  const fan = createFanout(w, () => [mio.socket, katya.socket]);
+  const run = (r: ReturnType<typeof objectSet> | ReturnType<typeof charPatch> | ReturnType<typeof tokenPatch>) => {
+    assert.ok(r.ok, JSON.stringify(r));
+    fan.sync(r.touched);
+  };
+  // the shade is hidden from both; it called the imp, and the thing is Рин's and its
+  w.putToken(makeToken('t-imp', 'kei', { p: [1, 0, 4], summon: { by: 't-shade', since: 5 } }));
+  const made = objectSet(w, GM, { kind: 'add', items: [crate('Ларец', { traits: { ...control(['shade', 'rin'], 'move'), 'jjk.made': { char: 'shade', cost: 1 } } })] }, env);
+  assert.ok(made.ok);
+  const [id] = made.data.ids;
+  mio.attach();
+  katya.attach();
+  assert.deepEqual([mio.held.traits, katya.held.traits], [{ control: { who: ['rin'], may: ['move'] }, 'jjk.made': { cost: 1 } }, { 'jjk.made': { cost: 1 } }]);
+  assert.deepEqual(katya.held.summon, { since: 5 });
+
+  // the grant goes to another hidden character: nothing a player gets has changed
+  run(objectSet(w, GM, { kind: 'patch', id, set: { traits: control(['imp', 'rin'], 'move') } }, env));
+  assert.deepEqual([mio.held.deltas, katya.held.deltas], [0, 0]);
+  // to Катя's as well; Рин becomes Катя's
+  run(objectSet(w, GM, { kind: 'patch', id, set: { traits: control(['shade', 'rin', 'kei'], 'move') } }, env));
+  assert.deepEqual(katya.held.traits?.control, { who: ['kei'], may: ['move'] });
+  run(charPatch(w, GM, { id: 'rin', set: { owner: 'Катя' } }, env));
+  assert.deepEqual([mio.held.traits?.control, katya.held.traits?.control?.who], [undefined, ['rin', 'kei']]);
+  // the caller comes into sight and leaves it
+  run(tokenPatch(w, GM, { id: 't-shade', hidden: false }, env));
+  assert.deepEqual([mio.held.summon, katya.held.summon], [{ by: 't-shade', since: 5 }, { by: 't-shade', since: 5 }]);
+  run(tokenPatch(w, GM, { id: 't-shade', hidden: true }, env));
+  assert.deepEqual(mio.held.summon, { since: 5 });
+  // the file has it all
+  assert.deepEqual([w.object(id)!.traits.control!.who, w.object(id)!.traits['jjk.made']!.char, w.token('t-imp')!.summon!.by], [['shade', 'rin', 'kei'], 'shade', 't-shade']);
+});
+
+test('what the owner may do with a thing reaches his page when the GM changes the rights alone, and nobody else hears', () => {
+  const clock = fakeClock();
+  const w = objectWorld();
+  const env = objectEnv(clock);
+  const page = (actor: Actor) => {
+    const p = { traits: undefined as ObjectPublic['traits'], deltas: 0, socket: undefined as unknown as TableSocket };
+    const emit = (event: string, d: Delta) => {
+      if (event === 'delta') p.deltas++;
+      for (const o of d.objects ?? []) if (o.view === 'public') p.traits = o.traits;
+      return true;
+    };
+    const data: SocketData = { actor, since: 0, heard: 0, buckets: {} as SocketData['buckets'], drops: [], lastMark: 0, seen: new Map() };
+    p.socket = { data, emit, volatile: { emit } } as unknown as TableSocket;
+    return p;
+  };
+  const [mio, katya] = [page(MIO), page(KATYA)];
+  const fan = createFanout(w, () => [mio.socket, katya.socket]);
+  const made = objectSet(w, GM, { kind: 'add', items: [crate('Ларец', { traits: control(['rin'], 'move') })] }, env);
+  assert.ok(made.ok);
+  for (const p of [mio, katya]) fan.attach(p.socket, p.socket.data.actor);
+  const r = objectSet(w, GM, { kind: 'patch', id: made.data.ids[0], set: { traits: control(['rin'], 'move', 'dismiss') } }, env);
+  assert.ok(r.ok, JSON.stringify(r));
+  fan.sync(r.touched);
+  assert.deepEqual([mio.traits, mio.deltas], [{ control: { who: ['rin'], may: ['move', 'dismiss'] } }, 1]);
+  assert.equal(katya.deltas, 0);
 });

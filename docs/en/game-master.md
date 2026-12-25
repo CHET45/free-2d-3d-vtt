@@ -34,8 +34,8 @@ one. A dashed rim marks the circles that no player sees: your own ones and those
 a figure, in the fog or behind a wall, does not see its aura. **Take the aura off** is in the same window.
 
 **Height…** in the menu of a figure on a flat map: whole feet from 0 to 1000 over its floor, for one that flies or stands on a
-balcony. The figure shows “↑30”, and the ruler and the range of abilities count the difference of height by the same rule of
-the diagonal as a move. Walls, doors and the fog do not change with it: a figure high up sees and is seen through the same
+balcony. The figure shows “↑30”, and the difference of height counts for the ruler, by the same rule of the diagonal as a
+move, and for the range of abilities, in a straight line. Walls, doors and the fog do not change with it: a figure high up sees and is seen through the same
 walls. A player sets the height of his own figure as he moves it; whoever sees the figure sees its height. In the 3D view of
 the map the figure stands on the floor.
 

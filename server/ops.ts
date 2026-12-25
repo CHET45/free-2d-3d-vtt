@@ -15,7 +15,7 @@ import { LIMITS } from '../shared/limits.ts';
 import { deepEqual } from '../shared/merge.ts';
 import { blankAbility, defaultCharacter } from '../shared/model.ts';
 import type {
-  Ability, AssetId, CampaignSettings, Character, Counter, Id, Look, Remark, Token, TokenAct, TokenState, TurnState, Vec3, Vitals,
+  Ability, AssetId, Bar, CampaignSettings, Character, Counter, Id, Look, Remark, Token, TokenAct, TokenState, TurnState, Vec3, Vitals,
 } from '../shared/model.ts';
 import { copyAura, copyStates, copyTarget } from '../shared/rig.ts';
 import {
@@ -25,7 +25,7 @@ import {
 import type { Switches, Verdict } from '../shared/permissions.ts';
 import type {
   AbilitySaveReq, CastEvent, CastRequest, CharCreateReq, CharPatchReq, CharSet, CounterOp, ErrCode, Notice, PathReq, RemarkOp, Requests,
-  SaveOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
+  SaveOp, SheetOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
 } from '../shared/protocol.ts';
 import { backRound, endFight, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, turnAt } from '../shared/turn.ts';
 import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns, placeOnPath } from '../shared/path.ts';
@@ -41,7 +41,7 @@ import { printCharacter } from '../shared/stable-json.ts';
 import { maskActive } from '../shared/mask.ts';
 import { createReaders, parseAbilityFile } from '../shared/validate.ts';
 import type { Readers } from '../shared/validate.ts';
-import { ANY_PLAYER, TV, charLevel, charSeen, gmOnlyIn, withGmOnly, objectFogged, owns, partyText, tokenFlagged, tokenHidden } from '../shared/view.ts';
+import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, tokenFlagged, tokenHidden } from '../shared/view.ts';
 import type { Actor, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import type { LiveCast } from './casts.ts';
@@ -236,13 +236,36 @@ function applyCounters(list: Counter[], ops: CounterOp[], env: OpEnv, path: stri
   return { ok: true, list: out };
 }
 
+/**
+ * Whether the sheet would not fit its file. To a player who writes on it the GM's notes count as long as they may ever be,
+ * or the room left would tell him how long they are. Hit points, switches and a text made shorter ask the file alone.
+ */
+function overFile(next: Character, was: Character, who: SheetWho): boolean {
+  const bytes = (c: Character) => UTF8.encode(printCharacter(c)).length;
+  if (bytes(next) > LIMITS.fileBytes.characters) return true;
+  if (who === null) return false;
+  const his = (c: Character): Character => ({ ...c, gmNotes: '' });
+  // a letter takes three bytes at most: the notes are cleaned of lone surrogates and control signs
+  if (bytes(his(next)) + 3 * LIMITS.notes <= LIMITS.fileBytes.characters) return false;
+  const words = (c: Character) => {
+    let n = 0;
+    JSON.stringify(his(c), (_, v: unknown) => {
+      if (typeof v === 'string') n += UTF8.encode(v).length;
+      return v;
+    });
+    return n;
+  };
+  return words(next) > words(was);
+}
+
 const keyOf = (owner: string | null) => (owner === null ? '' : nameKey(owner));
 
 /**
  * The character a patch makes. Text edits are compare-and-set: a base that does not match is a conflict and
- * changes nothing. A reference that the patch changes must name a known file of its kind.
+ * changes nothing. A reference that the patch changes must name a known file of its kind. `stored`: the panel as the file
+ * has it, when `c` has it as a player sees it.
  */
-function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string, who: SheetWho = null): { ok: true; next: Character; access: boolean } | Fail {
+function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string, who: SheetWho = null, stored?: Bar): { ok: true; next: Character; access: boolean } | Fail {
   if (p.notes && p.notes.base !== textTag(c.notes)) return { ok: false, code: 'conflict', current: c.notes };
   if (p.gmNotes && p.gmNotes.base !== textTag(c.gmNotes)) return { ok: false, code: 'conflict', current: c.gmNotes };
   const issues: Issue[] = [];
@@ -300,8 +323,10 @@ function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string
   }
   // death saves exist at 0 hit points and below: a heal clears them (spec «Лист»)
   next = settleDeathSaves(next);
+  // the cells of the panel the sender never saw stay: he worked on the panel without them (charPatch)
+  if (stored !== undefined) next.bar = barWithGmOnly(stored, next.bar, gmOnlyIn(w));
   // a sheet that would not fit its file could never be read back
-  if (UTF8.encode(printCharacter(next)).length > LIMITS.fileBytes.characters) {
+  if (overFile(next, stored === undefined ? c : { ...c, bar: stored }, who)) {
     return { ok: false, code: 'limit', msg: `лист не помещается в файл: больше ${LIMITS.fileBytes.characters} байт` };
   }
   const access = keyOf(c.owner) !== keyOf(next.owner) || !deepEqual(c.abilities, next.abilities) || c.kind !== next.kind;
@@ -351,17 +376,38 @@ export function charCreate(w: World, a: Actor, req: CharCreateReq, env: OpEnv): 
   return done({ id }, touching({ chars: [id], access: true }));
 }
 
+/**
+ * Whether a player's ops put onto the panel an ability that is neither on his sheet nor on the panel as he sees them (one
+ * found there may be moved). One only the GM casts is refused as one that does not exist, or the panel would tell them apart.
+ */
+function strangeCell(w: World, seen: Character, ops: readonly SheetOp[]): boolean {
+  const gmOnly = gmOnlyIn(w);
+  const his = new Set(seen.abilities.filter((id) => !gmOnly(id)));
+  for (const x of seen.bar.cells) if (x?.kind === 'technique') his.add(x.id);
+  const put = ops.flatMap((x) => (x.op === 'cell' ? [x.cell] : x.op === 'set' ? x.set.bar?.cells ?? [] : []));
+  return put.some((x) => x?.kind === 'technique' && !his.has(x.id));
+}
+
 export function charPatch(w: World, a: Actor, req: CharPatchReq, env: OpEnv): OpResult<{ rev: number }> {
   const c = w.char(req.id);
   if (!c || !seesChar(w, a, c)) return fail('not-found');
-  if (a.role !== 'gm' && req.set.abilities !== undefined) req = { ...req, set: { ...req.set, abilities: withGmOnly(c.abilities, req.set.abilities, gmOnlyIn(w)) ?? req.set.abilities } };
+  if (owns(a, c) && req.set.abilities !== undefined) {
+    // no reorder of what he sees: refused here, or a guess at the id of one he does not see would tell him it is right.
+    // Anybody else is refused below whatever he sends: the sheet is not his
+    const abilities = withGmOnly(c.abilities, req.set.abilities, gmOnlyIn(w));
+    if (abilities === null) return fail('forbidden');
+    req = { ...req, set: { ...req.set, abilities } };
+  }
   const v = mayPatchChar(a, c, req.set, switchesOf(w));
   if (!v.ok) return fail(v.code);
   // mayPatchChar let only the GM and the owner through
   const who: SheetWho = a.role === 'player' ? a.key : null;
   const refused = req.set.ops ? sheetOpsRefusal(who, req.set.ops, w.settings.lockSheets) : null;
   if (refused !== null) return fail(refused);
-  const r = applyPatch(w, c, req.set, env, '/set', who);
+  // a player works on the panel he sees
+  const seen = who === null ? c : { ...c, bar: barBelowGm(c.bar, gmOnlyIn(w)) };
+  if (who !== null && strangeCell(w, seen, req.set.ops ?? [])) return { ok: false, code: 'not-found', msg: 'Такой способности на листе нет.' };
+  const r = applyPatch(w, seen, req.set, env, '/set', who, who === null ? undefined : c.bar);
   if (!r.ok) return r;
   // every later change of the sheet sends what the party reads of it to every screen: no more of it past the limit
   if (req.set.ops) {
@@ -987,10 +1033,10 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   const input = {
     ability, request: req, gm, by: a.role === 'player' ? a.name : '', token: tokenFor(ANY_PLAYER), now: env.now(), id: env.newId(),
     seed: Math.floor(env.random() * 0x1_0000_0000) >>> 0,
-    // a thing under the GM's fog drawn by hand does not exist for a player's aim
+    // a thing the player does not get (under the fog, in a hidden hand) does not exist for his aim
     thing: (id: Id) => {
       const o = w.object(id);
-      return !gm && o !== undefined && objectFogged(w, a, o) ? null : castThing(w, id, env);
+      return !gm && o !== undefined && objectHidden(w, a, o) ? null : castThing(w, id, env);
     },
   };
   const plan = callHook(() => env.hooks.cast(input, '/aim', issues), '/aim', issues);

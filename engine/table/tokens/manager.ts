@@ -74,7 +74,7 @@ interface Entry {
 }
 
 /** A summoned figurine taken off the scene, drawn going back into its caller until the return is over (manifest.ts). */
-interface Leaving { readonly e: Entry; readonly t0: number; readonly by: Id }
+interface Leaving { readonly e: Entry; readonly t0: number; readonly by: Id | undefined }
 
 interface Ghost {
   readonly turn: THREE.Group;
@@ -403,7 +403,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
         l.e.view.dispose();
         continue;
       }
-      const caller = entries.get(l.by);
+      const caller = l.by === undefined ? undefined : entries.get(l.by);
       const to = caller !== undefined && caller.view.shown ? caller : null;
       poseSpirit(l.e, returnAt(k, to !== null), to);
     }

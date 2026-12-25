@@ -236,6 +236,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     scene: o.scene, env, onNotice: notice,
     fog: drawnFog,
     known: (a, floor) => walls.known(a, floor), floorOf: (y) => walls.floorOf(y),
+    explored: (a) => (fogHides() ? fog.explored(a) : null),
   });
   mapProblems = () => [...walls.problems(), ...sketch.problems()];
   walls.onProblems(emitProblems);
@@ -527,7 +528,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     mapRead(m) {
       if (walls.setMap(m)) followWalls(true);
     },
-    sceneSaved: () => void io.emit('scene'),
+    sceneSaved: (players) => void (players ? io : io.to('gm')).emit('scene'),
     leaving(title) {
       // the switches are kept by the scene, the pause is of this evening: the table would find it here next month
       if (w.settings.paused === true) {

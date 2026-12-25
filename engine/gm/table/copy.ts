@@ -1,6 +1,6 @@
 // Copies of figurines: Ctrl+C keeps the chosen ones, Ctrl+V puts a copy of them under the mouse; the same in two rows of
 // their menu, where a click tells the spot. A copy is a fresh figurine of its character, with the hit points of its sheet,
-// a number of its own and the aura of the one it was made of. It is put down as a prepared encounter is (encounters.ts), in
+// a number of its own, the aura and the height of the one it was made of. It is put down as a prepared encounter is (encounters.ts), in
 // one request, so one Ctrl+Z takes the whole of it back; it is hidden from the players when the one it was made of was.
 // What is kept is this page's own and goes with it.
 
@@ -42,7 +42,7 @@ export function bindCopyKeys(press: (paste: boolean) => boolean): () => void {
 export function mountCopies(table: Table<TableHost>, under?: (req: PlaceRequest) => boolean): () => void {
   const { store, ctx } = table;
   const chosen = chosenOf(table);
-  let kept: Array<EncounterFigure & { hidden: boolean; aura?: TokenAura }> = [];
+  let kept: Array<EncounterFigure & { hidden: boolean; aura?: TokenAura; height?: number }> = [];
 
   function copy(ids: readonly Id[]): boolean {
     if (ids.length === 0) return false;
@@ -60,7 +60,7 @@ export function mountCopies(table: Table<TableHost>, under?: (req: PlaceRequest)
       table.toast(t`${names}: второй такой фигурки не бывает. Чтобы ставить копии, отметьте в листе «Шаблон»`);
       return true;
     }
-    kept = list.map(({ from, figure }) => ({ ...figure, hidden: from.hidden, ...(from.aura ? { aura: from.aura } : {}) }));
+    kept = list.map(({ from, figure }) => ({ ...figure, hidden: from.hidden, ...(from.aura ? { aura: from.aura } : {}), ...(from.height ? { height: from.height } : {}) }));
     const left = ids.length - kept.length;
     const done = touchPage()
       ? t`Скопировано: ${figures(kept.length)}. Ставит копию строка «Вставить копию…» в меню фигурки`

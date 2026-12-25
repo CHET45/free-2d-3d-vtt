@@ -153,7 +153,7 @@ export function prepareCast(input: CastInput, path: string, out: Issue[]): CastP
   const dur = compileFx(fx, { target, main: ability.icon.color, targets: targets.length, seed: input.seed }).duration;
   let over: number | null = null;
   if (ability.range !== null) {
-    const beyond = reachFt(target.kind, caster, point, picked) - ability.range;
+    const beyond = reachFt(target, caster, point, picked) - ability.range;
     if (beyond > RANGE_SLACK) over = beyond;
   }
   const committed = !(gm && request.dry === true);

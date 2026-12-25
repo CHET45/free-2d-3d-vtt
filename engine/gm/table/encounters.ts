@@ -73,7 +73,7 @@ export interface ToPlace {
   id?: Id;
   name: string;
   /** `hidden`: absent, it comes hidden. */
-  figures: ReadonlyArray<EncounterFigure & { hidden?: boolean; aura?: TokenAura }>;
+  figures: ReadonlyArray<EncounterFigure & { hidden?: boolean; aura?: TokenAura; height?: number }>;
   /** What is said when `n` figurines stand. */
   told(n: number): string;
 }

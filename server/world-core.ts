@@ -11,7 +11,7 @@ import type { Result } from '../shared/issue.ts';
 import { emptyMask, maskActive, maskTester } from '../shared/mask.ts';
 import { leaveQueue } from '../shared/turn.ts';
 import type { SceneMask } from '../shared/mask.ts';
-import { viewAbility, viewChar, viewToken } from '../shared/view.ts';
+import { namesAbility, viewAbility, viewChar, viewToken } from '../shared/view.ts';
 import type { AbilityLevel, Actor, CharLevel, KnownFigure, ObjectLevel, TokenLevel, WorldRead } from '../shared/view.ts';
 import { emptyObjects, objectsState, objectsText } from './objects.ts';
 import type { ObjectsState } from './objects.ts';
@@ -94,9 +94,9 @@ export interface RevBook {
   last(kind: Kind, id: Id): object | undefined;
 }
 
-/** The sheets that list the ability, after a change of it: whether they list it below the GM's may have changed with it. */
+/** The sheets that name the ability, after a change of it: whether they name it below the GM's may have changed with it. */
 export function renoteHolders(book: RevBook, chars: Iterable<Character>, ability: Id): void {
-  for (const c of chars) if (c.abilities.includes(ability)) book.renote('char', c.id);
+  for (const c of chars) if (namesAbility(c, ability)) book.renote('char', c.id);
 }
 
 /** `gmOnly`: the abilities only the GM casts, which a character's sheet below the GM's leaves out. */

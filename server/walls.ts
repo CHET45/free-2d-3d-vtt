@@ -117,6 +117,14 @@ interface WallsFile {
 /** What of a floor of the map a viewer ever saw: a bit for each cell of the grid. Another array whenever it may be otherwise. */
 export interface KnownMap { grid: SeenGrid; w: number; h: number; bits: Uint8Array }
 
+/** Whether a spot lies in a cell the viewer saw. */
+export function knows(k: KnownMap, x: number, z: number): boolean {
+  const { cols, rows } = k.grid;
+  const col = Math.min(cols - 1, Math.max(0, Math.floor((x / k.w) * cols)));
+  const row = Math.min(rows - 1, Math.max(0, Math.floor((z / k.h) * rows)));
+  return bitOf(k.bits, row * cols + col);
+}
+
 export type WallsKept = Omit<WallsFile, 'scene'>;
 
 export interface Walls {
@@ -193,7 +201,8 @@ export interface Walls {
   /**
    * Where a figurine that covers `cells` cells a side and stands at `from` comes out by the stairs of that id, off those
    * that stand there. A player's own feet bring it to them: 'far' when it is not by them on their floor, or a wall is
-   * between; 'none': there are no such stairs, or none he may know of. The GM takes any figurine there.
+   * between; 'none': there are no such stairs, or none he may know of,
+   * those on a part of the map he never saw too. The GM takes any figurine there.
    */
   climb(a: Actor, id: string, from: Vec3, cells: number, taken: ReadonlyArray<{ p: Vec3; cells: number }>): Vec3 | 'none' | 'far';
   /** False when it stood so already. */
@@ -950,7 +959,10 @@ export async function openWalls(o: {
       if (a.role !== 'gm') {
         if (s.gm || !viewerOf(a).knows.has(on) || (on.id === null && o.fog.closed(...s.at))) return 'none';
         const feet: Vec2 = [from[0], from[2]];
-        if (at(from[1]) !== on || Math.hypot(feet[0] - s.at[0], feet[1] - s.at[1]) > STAIRS_REACH || !freeStep(on.bars, feet, s.at) || !freeStep(on.segs, feet, s.at)) return 'far';
+        if (at(from[1]) !== on || Math.hypot(feet[0] - s.at[0], feet[1] - s.at[1]) > STAIRS_REACH || !freeStep(on.bars, feet, s.at) || !freeStep(on.segs, feet, s.at)) {
+          const map = api.known(a, storeys.indexOf(on));
+          return map === null || knows(map, ...s.at) ? 'far' : 'none';
+        }
       }
       return cellBy(to, s.to.at, cells, taken, to.bars);
     },

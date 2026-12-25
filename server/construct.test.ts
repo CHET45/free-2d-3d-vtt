@@ -82,11 +82,11 @@ describe('construct', () => {
     assert.equal(o.gmNotes, '');
     assert.ok(r.ok && r.touched.objects?.has(data.id));
     assert.ok(r.ok && r.touched.chars.has('ilya-druzhinin'));
-    // the other player gets it too, with its maker
+    // the other player gets it too; the id of its maker's character is its owner's alone
     const level = objectLevelIn(w, KATYA, o);
     assert.equal(level, 'public');
     const view = viewObject(o, 1, 'public');
-    assert.equal(view.view === 'public' && view.traits?.['jjk.made']?.char, 'ilya-druzhinin');
+    assert.deepEqual(view.view === 'public' && view.traits?.['jjk.made'], { cost: o.traits['jjk.made']!.cost });
     assert.equal(w.env.undo[w.env.undo.length - 1].label, 'Созидание: «Вещь made-wall»');
   });
 

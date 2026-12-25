@@ -60,6 +60,8 @@ import { looksThrough, viewerKey, viewObject, viewToken } from '../shared/view.t
 import type { Actor, KnownFigure, ObjectAbsent, ObjectPublic, TokenView } from '../shared/view.ts';
 import { bitsFor, idsOf, setBit } from './fog-cells.ts';
 import type { FromCells, Gaze, ToCells } from './fog-cells.ts';
+import { createGround } from './fog-ground.ts';
+import type { Ground } from './fog-ground.ts';
 import { openFogStore } from './fog-store.ts';
 import type { FogFile, FogOut, FogStore, GhostCard, PackedKeys, StoredGhost } from './fog-store.ts';
 import { openCells } from './fog-worker.ts';
@@ -95,6 +97,16 @@ interface Seen {
    * the fog drawn by hand covered at that moment: the player never got it.
    */
   card?: GhostCard;
+}
+
+/** What a viewer's characters explored, to ask about spots of the floors (server/fog-ground.ts). */
+export interface FogKnown {
+  /** Another one when `explored` or the table is. */
+  rev: string;
+  /** null while there is no table to ask, and then nothing is known. */
+  ground: Ground | null;
+  /** By cell; null: nothing at all. Put together at the first call: most who ask see by `rev` that nothing changed. */
+  explored(): Uint8Array | null;
 }
 
 /** What a character knew at a moment (`Fog.keep`). The explored cells lie with the cells themselves under `as`. */
@@ -143,6 +155,8 @@ export interface Fog {
   sides(viewer: Actor, char?: Id): FogSides | null;
   /** Changes whenever `sides` for the same arguments may. */
   sidesVer(viewer: Actor, char?: Id): string;
+  /** What the viewer's characters explored; null for the GM and while the fog is off: everything. */
+  explored(viewer: Actor): FogKnown | null;
   /** Worker results arrived for these characters. Returns the removal. */
   onCells(fn: (chars: Id[]) => void): () => void;
   /** Verdicts changed outside `update`/`move`: the ticker, a new geometry, the fog switched. Returns the removal. */
@@ -344,6 +358,7 @@ export function openFog(o: {
   /** Per cell, the side it lies on; and the shape sent to the pages. null for a scene too large to number. */
   let sideOf: Uint32Array = new Uint32Array(0);
   let shape: FogShape | null = null;
+  let ground: Ground | null = null;
   /** Map parts (from 1, as in `cellPart`) without a cell: nothing in them can be explored, so they are never held back. */
   let bareParts: number[] = [];
   /** Splitters of the table built, and the boxes that changed since (their voxels count as unseen until the next table). */
@@ -881,6 +896,7 @@ export function openFog(o: {
       const grid = gridOf(keys);
       sideOf = grid === null ? new Uint32Array(0) : cellIds(grid, keys);
       shape = grid === null ? null : { cellsId, grid, cells: encodeIds(onceEach(sideOf)) };
+      ground = grid === null ? null : createGround(cellsId, grid, sideOf, centres);
       const withCells = new Set(cellPart);
       bareParts = partIds.flatMap((_, i) => (withCells.has(i + 1) ? [] : [i + 1]));
       st.shapeBytes = shape?.cells.length ?? 0;
@@ -1706,6 +1722,22 @@ export function openFog(o: {
       st.sidesMs = performance.now() - start;
       st.sidesMaxMs = Math.max(st.sidesMaxMs, st.sidesMs);
       return out;
+    },
+    explored(viewer) {
+      if (!enabled || viewer.role === 'gm') return null;
+      if (core === null || cellsId === '' || ground === null) return { rev: '', ground: null, explored: () => null };
+      const list = viewerFogs(viewer).filter((c) => c.explored !== null && c.explored.length === Math.ceil(count / 8));
+      const rev = [cellsId, ...list.map((c) => `${c.id}:${c.rev}`)].join('|');
+      let all: Uint8Array | null | undefined;
+      return {
+        rev, ground,
+        explored() {
+          if (all !== undefined) return all;
+          const sum = bitsFor(count);
+          for (const c of list) for (let i = 0; i < sum.length; i++) sum[i] |= c.explored![i];
+          return (all = sum.some((b) => b !== 0) ? sum : null);
+        },
+      };
     },
     onCells(fn) {
       cellsListeners.add(fn);

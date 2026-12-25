@@ -66,8 +66,11 @@ export interface TableServer {
   readonly layouts: Layouts;
   /** The 2D map on the table was read anew: its walls and its size, for what the players see. */
   mapRead(m: WallMap): void;
-  /** The 2D map on the table was saved: every page asks for it at once. */
-  sceneSaved(): void;
+  /**
+   * The 2D map on the table was saved: the pages ask for it at once. `players`: something they get of it changed, too;
+   * without it only the GM's pages hear, or a player would know that the GM has just written something for himself.
+   */
+  sceneSaved(players: boolean): void;
   /** The table goes to another scene: every page is told before the links are cut. `title`: for the GM's pages alone. */
   leaving(title: string): void;
   /** Who goes along to another scene, for the `party` of its server. */

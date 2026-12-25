@@ -71,6 +71,15 @@ test('Ctrl+C and Ctrl+V: a copy of the group in one request, each hidden as the 
   assert.equal(b.asked().length, 1, 'a key held down is one press');
 });
 
+test('a copy hangs as high as the one it was made of', async () => {
+  const b = open();
+  b.store.patchToken('w1', { height: 30 });
+  b.group.add(['w1', 'w2']);
+  await b.press('KeyC');
+  await b.press('KeyV');
+  assert.deepEqual(b.asked()[0].figures.map((f) => f.height), [30, undefined]);
+});
+
 test('a field, a window over the page and a marked text keep the browser’s copy and paste', async () => {
   const b = open();
   b.table.store.select('w1');

@@ -104,6 +104,17 @@ test('the recorded sessions are read through /gm/api/chronicle with the GM key o
   assert.equal((await get('/gm/api/chronicle/..%2F..%2Fsettings', gm)).status, 404);
 });
 
+test('a WebSocket asked of any other address is cut off: left unanswered it would stay open for good', async () => {
+  const ask = (path) => new Promise((resolve, reject) => {
+    const s = net.connect(port, '127.0.0.1');
+    const timer = setTimeout(() => { s.destroy(); reject(new Error(`${path} is held open`)); }, 5000);
+    s.on('error', () => {});
+    s.on('close', () => { clearTimeout(timer); resolve(); });
+    s.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`);
+  });
+  for (const path of ['/', '/other', '/gm/']) await ask(path);
+});
+
 test('the pass of a page opened by itself lets the GM in once and holds no key', async () => {
   const link = /ONCE=(\S+)/.exec(out)[1];
   const path = link.slice(link.indexOf('/gm/'));

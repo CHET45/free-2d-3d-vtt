@@ -14,6 +14,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **Abilities that move a figure** no longer take a player past a wall into a room they have not seen: on a flat map the table
   refuses it, in a 3D scene the game master is asked, as with a move by hand. The table works out the spot itself and does not
   trust the page.
+- **A player learns less of what is not theirs.** A sheet, a panel, an item and a thing no longer name abilities only the game
+  master casts, nor characters of others; what a changed request may tell or change is checked for every request of the table.
+- The game master's pencil in a 3D scene under the fog of war: players see the part of a line on what they explored. In a scene
+  made of plain hills, without floors the fog knows, they do not see it.
 - Flat map: `Ctrl` with the wheel of a mouse zooms as smoothly as without it, `Esc` puts the figure in your hand back, a large
   figure stays on the map at its edge, and a portrait that did not load is asked for again.
 - **The log outlasts a restart.** Its last lines, private messages and the game master's open requests for a roll stay

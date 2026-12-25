@@ -300,6 +300,42 @@ describe('every new member through char:patch', () => {
     assert.equal(code(patch(w3, MIO, [{ op: 'add', list: 'pages', item: { title: 'ещё', text } }])), 'limit');
   });
 
+  test('how much the owner may write does not tell how long the GM\'s notes on his sheet are, and the file fits with the longest', () => {
+    const text = 'я'.repeat(LIMITS.pageText);
+    // the longest text the last three pages take, over a sheet three pages short of its file
+    const last = ['one', 'two', 'three'];
+    const room = (gmNotes: string): number => {
+      const pages = [...Array.from({ length: 29 }, (_, i) => page(`big${i}`, 'me', text)), ...last.map((id) => page(id, 'me', ''))];
+      const w = table({ rin: { gmNotes, records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages } } });
+      const write = (n: number) => code(patch(w, MIO, last.map((id, i): SheetOp => (
+        { op: 'patch', list: 'pages', id, set: { text: text.slice(0, Math.max(0, n - i * LIMITS.pageText)) } }))));
+      let [fits, over] = [0, last.length * LIMITS.pageText + 1];
+      while (over - fits > 1) {
+        const n = (fits + over) >> 1;
+        if (write(n) === 'ok') fits = n;
+        else over = n;
+        // the next try begins with room again
+        assert.equal(write(0), 'ok');
+      }
+      assert.equal(write(fits), 'ok');
+      assert.ok(Buffer.byteLength(printCharacter(w.char('rin')!)) <= LIMITS.fileBytes.characters);
+      return fits;
+    };
+    const free = room('');
+    assert.ok(free > 0 && free < last.length * LIMITS.pageText, String(free));
+    assert.equal(room('Он предатель.'), free);
+    assert.equal(room('語'.repeat(LIMITS.notes)), free);
+  });
+
+  test('a sheet filled past what a player may write is still played by its owner, and made shorter', () => {
+    const pages = Array.from({ length: 31 }, (_, i) => page(`big${i}`, 'me', 'я'.repeat(i < 30 ? LIMITS.pageText : 5_000)));
+    const w = table({ rin: { vitals: { ...makeChar('rin').vitals, hp: 9, hpMax: 20 }, records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages } } });
+    for (const hp of [10, 9, -1, 0, 12]) assert.equal(code(patch(w, MIO, [], opEnv(), { vitals: { hp } })), 'ok', `${hp}`);
+    assert.equal(w.char('rin')!.vitals.hp, 12);
+    assert.equal(code(patch(w, MIO, [{ op: 'patch', list: 'pages', id: 'big0', set: { title: 'Страница длиннее' } }])), 'limit');
+    assert.equal(code(patch(w, MIO, [{ op: 'patch', list: 'pages', id: 'big0', set: { text: 'короче' } }])), 'ok');
+  });
+
   test('what the whole party reads of one sheet has a limit', () => {
     const text = 'я'.repeat(LIMITS.pageText);
     const open = Math.floor(LIMITS.partyText / LIMITS.pageText);
@@ -387,6 +423,59 @@ describe('a cell of the bottom panel is one change against what the sender saw t
     // a change to another position goes through and keeps it
     ok(patch(w, MIO, [{ op: 'cell', at: 3, cell: { kind: 'roll', roll: 'ce' }, was: null }]));
     assert.deepEqual(w.char('rin')!.bar.cells, [roll, tech('spark'), null, { kind: 'roll', roll: 'ce' }]);
+  });
+
+  test('a cell of an ability the GM took for himself is empty to the owner, and he may use it', () => {
+    const w = table({ rin: { abilities: ['spark'], bar: { rows: 1, cols: 6, cells: [tech('spark')] } }, abilities: [makeAbility('spark', { castBy: 'gm' })] });
+    ok(patch(w, MIO, [{ op: 'cell', at: 0, cell: roll, was: null }]));
+    assert.deepEqual(w.char('rin')!.bar.cells, [roll]);
+  });
+
+  test('the cells of the GM a player never sees stay in the file whatever he does to the panel, and leave no empty ones behind', () => {
+    const gms = [makeAbility('mark', { castBy: 'gm' }), makeAbility('dash')];
+    const start = (cells: Character['bar']['cells']) => table({ rin: { abilities: ['mark', 'dash'], bar: { rows: 1, cols: 6, cells } }, abilities: gms });
+    const cells = (w: World) => w.char('rin')!.bar.cells;
+    const seen = (w: World) => (viewOf(w, MIO).chars.find((c) => c.id === 'rin') as CharSheet).bar;
+    const ce = { kind: 'roll' as const, roll: 'ce' };
+    // another cell, an empty one onto an empty one, one before the end where the GM's stands
+    let w = start([tech('mark'), tech('dash')]);
+    ok(patch(w, MIO, [{ op: 'cell', at: 3, cell: roll, was: null }]));
+    assert.deepEqual(cells(w), [tech('mark'), tech('dash'), null, roll]);
+    const kept = w.char('rin');
+    ok(patch(w, MIO, [{ op: 'cell', at: 4, cell: null, was: null }]));
+    assert.equal(w.char('rin'), kept, 'nothing is written');
+    w = start([tech('dash'), null, tech('mark')]);
+    assert.deepEqual(seen(w).cells, [tech('dash')]);
+    ok(patch(w, MIO, [{ op: 'cell', at: 0, cell: null, was: tech('dash') }]));
+    assert.deepEqual([cells(w), seen(w).cells], [[null, null, tech('mark')], []]);
+    // the whole panel sent back as he sees it, with a change; the order of his abilities; hit points
+    w = start([tech('mark'), tech('dash')]);
+    ok(patch(w, MIO, [{ op: 'set', set: { bar: { ...seen(w), cells: [null, tech('dash'), roll] } } }]));
+    assert.deepEqual(cells(w), [tech('mark'), tech('dash'), roll]);
+    ok(patch(w, MIO, [], opEnv(), { abilities: ['dash'], vitals: { hp: 3 } }));
+    assert.deepEqual([cells(w), w.char('rin')!.abilities], [[tech('mark'), tech('dash'), roll], ['mark', 'dash']]);
+    // onto its place he may put his own
+    ok(patch(w, MIO, [{ op: 'cell', at: 0, cell: ce, was: null }]));
+    assert.deepEqual(cells(w), [ce, tech('dash'), roll]);
+  });
+
+  test('a player puts onto the panel only abilities he sees on the sheet: one the GM alone casts is refused as one that is not there', () => {
+    const w = table({
+      rin: { abilities: ['mark', 'dash'], bar: { rows: 1, cols: 6, cells: [tech('dash'), tech('old')] } },
+      abilities: [makeAbility('mark', { castBy: 'gm' }), makeAbility('other', { castBy: 'gm' }), makeAbility('dash')],
+    });
+    const was = w.char('rin');
+    const guess = (id: string) => [
+      patch(w, MIO, [{ op: 'cell', at: 3, cell: tech(id), was: null }]),
+      patch(w, MIO, [{ op: 'set', set: { bar: { rows: 1, cols: 6, cells: [tech(id)] } } }]),
+      patch(w, MIO, [{ op: 'cell', at: 3, cell: null, was: tech(id) }]),
+    ].map((r) => JSON.stringify(r));
+    assert.deepEqual([guess('mark'), guess('other')], [guess('nothing'), guess('nothing')]);
+    assert.equal(code(patch(w, MIO, [{ op: 'cell', at: 3, cell: tech('mark'), was: null }])), 'not-found');
+    assert.equal(w.char('rin'), was);
+    // his own goes on, and one that is on the panel already, though no longer on the sheet, changes places
+    ok(patch(w, MIO, [{ op: 'cell', at: 0, cell: tech('old'), was: tech('dash') }, { op: 'cell', at: 1, cell: tech('dash'), was: tech('old') }]));
+    assert.deepEqual(w.char('rin')!.bar.cells, [tech('old'), tech('dash')]);
   });
 
   test('a cell op is play: open under the lock; another player may not write it', () => {

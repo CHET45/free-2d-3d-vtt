@@ -87,7 +87,7 @@ export function solveAim(i: AimInput): AimSolution {
   const moves = (target.relocate ?? 'none') === 'caster';
   const pickedR = target.kind === 'token' && picked !== null ? picked.r : null;
   const dest = moves && ready ? landing(caster.p, caster.r, point, pickedR) : null;
-  const distance = reachFt(target.kind, caster, point, picked);
+  const distance = reachFt(target, caster, point, picked);
   const beyond = i.range === null ? 0 : distance - i.range;
   return { ready, point, area, targets, dest, distance, over: beyond > RANGE_SLACK ? beyond : null };
 }
