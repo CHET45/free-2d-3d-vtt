@@ -17,6 +17,8 @@ const HOUR = 3_600_000;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** A beat and a watch short enough for a test. */
 const FAST = { beatMs: 40, watchMs: 200 };
+/** This computer started long ago: a runner of CI was started minutes ago, and an older lock is one of before its start. */
+const LONG_UP = { boot: Date.now() - 7 * 24 * HOUR };
 /** Polls, since a busy machine does everything late. */
 const until = async (yes: () => boolean) => {
   for (let i = 0; i < 200 && !yes(); i++) await pause(50);
@@ -86,8 +88,8 @@ test('a living server that listens on its port keeps its lock, however old; a lo
     fs.mkdirSync(path.dirname(lockFile(dir)), { recursive: true });
     fs.writeFileSync(lockFile(dir), JSON.stringify({ pid: 1111, scene: 'example', port, at: new Date(Date.now() - HOUR).toISOString(), token: 'x' }));
     const alive = (pid: number) => pid === 1111;
-    await assert.rejects(takeLock(dir, { scene: 'other', port: 3101 }, { pid: 2222, alive }), /1111/);
-    assert.deepEqual(await heldBy(dir, { pid: 2222, alive }), { pid: 1111, port, scene: 'example' });
+    await assert.rejects(takeLock(dir, { scene: 'other', port: 3101 }, { ...LONG_UP, pid: 2222, alive }), /1111/);
+    assert.deepEqual(await heldBy(dir, { ...LONG_UP, pid: 2222, alive }), { pid: 1111, port, scene: 'example' });
   } finally {
     await new Promise<void>((done) => live.close(() => done()));
   }
@@ -163,7 +165,7 @@ test('a living server bound to an address other than 127.0.0.1 keeps its lock', 
   try {
     fs.mkdirSync(path.dirname(lockFile(dir)), { recursive: true });
     fs.writeFileSync(lockFile(dir), JSON.stringify({ pid: 1111, scene: 'example', port, host: own, at: new Date(Date.now() - HOUR).toISOString(), token: 'x' }));
-    await assert.rejects(takeLock(dir, { scene: 'other', port: 3101 }, { pid: 2222, alive: (pid) => pid === 1111 }), /1111/);
+    await assert.rejects(takeLock(dir, { scene: 'other', port: 3101 }, { ...LONG_UP, pid: 2222, alive: (pid) => pid === 1111 }), /1111/);
   } finally {
     await new Promise<void>((done) => live.close(() => done()));
   }
