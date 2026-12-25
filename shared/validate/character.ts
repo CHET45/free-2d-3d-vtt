@@ -382,10 +382,20 @@ export function parseCharacterFile(raw: unknown, id: Id, hooks: SchemaHooks, ctx
   return finish(c, out);
 }
 
+const VITALS_WAS: Shape<NonNullable<VitalsSet['was']>> = {
+  hp: { read: int(LIMITS.hp), optional: true },
+  hpTemp: { read: int(LIMITS.hpTemp), optional: true },
+};
+const VITALS_OVER: Shape<NonNullable<VitalsSet['over']>> = {
+  hp: { read: int(LIMITS.over), optional: true },
+  hpTemp: { read: int(LIMITS.over), optional: true },
+};
 const VITALS_SET: Shape<VitalsSet> = {
   hp: { read: int(LIMITS.hp), optional: true },
   hpMax: { read: int(LIMITS.hpMax), optional: true },
   hpTemp: { read: int(LIMITS.hpTemp), optional: true },
+  was: { read: (v, path, out) => readObject(v, path, out, VITALS_WAS, 'request'), optional: true },
+  over: { read: (v, path, out) => readObject(v, path, out, VITALS_OVER, 'request'), optional: true },
 };
 export const vitalsSet: Read<VitalsSet> = (v, path, out) => readObject(v, path, out, VITALS_SET, 'request');
 
@@ -404,6 +414,8 @@ const COUNTER_OPS: { [K in CounterOp['op']]: Shape<Extract<CounterOp, { op: K }>
     op: { read: exactly('set') },
     id: { read: entityId },
     cur: { read: COUNTER_VALUE, optional: true },
+    was: { read: COUNTER_VALUE, optional: true },
+    over: { read: int(LIMITS.over), optional: true },
     max: { read: nullable(COUNTER_VALUE), optional: true },
     name: { read: COUNTER_NAME, optional: true },
   },

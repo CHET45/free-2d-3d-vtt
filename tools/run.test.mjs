@@ -60,6 +60,7 @@ test('a new scene that ends before it is ready, on a refusal of its start, gives
 
 test('a server that fell while the table was running starts again on the same scene, three times in ten minutes at most', async () => {
   const { afterChild } = await import('./run.mjs');
+  const { LOST_EXIT } = await import('../server/server.mjs');
   const minute = 60_000;
   const fall = (over) => afterChild({ code: 134, ready: true, asked: null, stopping: false, scene: 'cave', previous: 'tavern', now: 20 * minute, ...over });
   assert.deepEqual(fall(), { start: 'cave', previous: null, failed: false, crashes: [20 * minute] });
@@ -72,6 +73,11 @@ test('a server that fell while the table was running starts again on the same sc
   // one that falls again on its way up is a fall too; a first start that failed is not
   assert.deepEqual(fall({ ready: false, previous: null, crashes: [19 * minute] }).crashes, [19 * minute, 20 * minute]);
   assert.deepEqual(fall({ ready: false, previous: null }), { exit: 134 });
+  // the campaign is another server's now: a new start would only ask for it again
+  assert.deepEqual(fall({ code: LOST_EXIT }), { exit: LOST_EXIT });
+  assert.deepEqual(fall({ code: LOST_EXIT, ready: false }), { exit: LOST_EXIT });
+  // the clock was set back since: a fall of the future counts for none
+  assert.deepEqual(fall({ crashes: [30 * minute, 40 * minute, 50 * minute] }).crashes, [20 * minute]);
   // stopped on purpose, or in dev mode, where tools stop the server by its process
   assert.deepEqual(fall({ code: 0 }), { exit: 0 });
   assert.deepEqual(fall({ stopping: true }), { exit: 134 });
@@ -96,7 +102,7 @@ test('Ctrl+C that only this process got asks the server child to save and exit t
 test('the command line: a scene, the switches, the port, and the address to listen on and the public site', async () => {
   const { parseArgs } = await import('./run.mjs');
   // today's defaults stay: every address (dev mode this computer), port 3000 or PORT, no public site
-  const usual = { scene: null, dev: false, tunnel: false, port: 3000, portGiven: false, open: true, host: null, publicUrl: null, data: null };
+  const usual = { scene: null, dev: false, tunnel: false, port: 3000, portGiven: false, open: true, host: null, publicUrl: null, proxy: null, data: null };
   assert.deepEqual(parseArgs([], {}), usual);
   assert.deepEqual(parseArgs([], { PORT: '3005' }), { ...usual, port: 3005, portGiven: true });
   assert.deepEqual(parseArgs(['--no-open', 'cave'], {}), { ...usual, open: false, scene: 'cave' });
@@ -111,6 +117,13 @@ test('the command line: a scene, the switches, the port, and the address to list
   assert.throws(() => parseArgs(['--public-url', 'ftp://example.org'], {}), /--public-url/);
   assert.throws(() => parseArgs(['--public-url'], {}), /--public-url/);
   assert.throws(() => parseArgs(['--host', '--dev'], {}), /--host/);
+  // the addresses of a proxy elsewhere: named on the command line or in VTT_PROXY, and checked
+  assert.equal(parseArgs(['--proxy', '172.18.0.1,fd00::/8', 'cave'], {}).proxy, '172.18.0.1,fd00::/8');
+  assert.equal(parseArgs(['cave'], { VTT_PROXY: ' 172.16.0.0/12 ' }).scene, 'cave');
+  assert.equal(parseArgs([], { VTT_PROXY: ' 172.16.0.0/12 ' }).proxy, '172.16.0.0/12');
+  assert.equal(parseArgs([], { VTT_PROXY: ' ' }).proxy, null);
+  assert.throws(() => parseArgs(['--proxy', 'proxy.example.org'], {}), /--proxy/);
+  assert.throws(() => parseArgs(['--proxy', '10.0.0.0/40'], {}), /--proxy/);
 });
 
 test('dev mode stays on this computer: a --host other than loopback or a --public-url is refused before anything starts', async () => {
@@ -122,4 +135,54 @@ test('dev mode stays on this computer: a --host other than loopback or a --publi
   assert.throws(() => parseArgs(['--dev', '--public-url', 'https://table.example.org'], {}), /режим разработки/i);
   // the game server takes both, as before
   assert.equal(parseArgs(['--host', '0.0.0.0', '--public-url', 'https://table.example.org'], {}).host, '0.0.0.0');
+});
+
+test('a server that falls right after every start is started again three times, then the program ends', async () => {
+  const { afterChild } = await import('./run.mjs');
+  const { FALL_EXIT } = await import('../server/server.mjs');
+  let crashes = [];
+  let starts = 0;
+  for (let now = 1_000; ; now += 2_000) {
+    const then = afterChild({ code: FALL_EXIT, ready: true, asked: null, stopping: false, scene: 'cave', previous: null, crashes, now });
+    if ('exit' in then) {
+      assert.deepEqual(then, { exit: FALL_EXIT, gaveUp: true });
+      break;
+    }
+    crashes = then.crashes;
+    assert.ok(++starts <= 3, 'not without end');
+  }
+  assert.equal(starts, 3);
+});
+
+test('a fresh parent that nobody started (a container) counts the falls before it and rests; the count outlives the parent', async () => {
+  const { afterChild, fallRest, openFalls } = await import('./run.mjs');
+  const file = path.join(ROOT, 'campaign', '.runtime', 'falls.json');
+  const minute = 60_000;
+  assert.deepEqual(openFalls(file).read(), { at: [], why: '' });
+  // each parent of the container falls to the end, and the next one starts at once
+  let now = 100 * minute;
+  let starts = 0;
+  const from = now;
+  while (now - from < 60 * minute) {
+    let { at } = openFalls(file).read();
+    now += fallRest(at, now);
+    for (let going = true; going; now += 2_000) {
+      starts++;
+      const then = afterChild({ code: 1, ready: false, asked: null, stopping: false, scene: 'cave', previous: null, crashes: at, now });
+      at = then.crashes ?? [...at, now];
+      openFalls(file).keep(at, 'boom');
+      going = !('exit' in then);
+    }
+  }
+  assert.ok(starts <= 40, `${starts} starts in an hour`);
+  assert.equal(openFalls(file).read().why, 'boom');
+  assert.equal(fallRest([now - 3_000, now - 2_000, now - 1_000], now), 10 * minute - 3_000);
+  assert.equal(fallRest([now - 3_000, now - 2_000], now), 0);
+  // the clock was set back, or the file is broken
+  assert.equal(fallRest([now + minute, now + minute, now + minute], now), 0);
+  fs.writeFileSync(file, '{ half');
+  assert.deepEqual(openFalls(file).read(), { at: [], why: '' });
+  openFalls(file).clear();
+  openFalls(file).clear();
+  assert.equal(fs.existsSync(file), false);
 });

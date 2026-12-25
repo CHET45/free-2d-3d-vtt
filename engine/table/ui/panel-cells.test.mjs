@@ -116,7 +116,7 @@ test('a feature says «применено» and sends nothing (the owner\'s rule
   const { b } = playing();
   click(cellAt(b, 4));
   await settle();
-  assert.deepEqual(b.toasts, ['Созидание: применено. Счётчик меняешь сам']);
+  assert.deepEqual(b.toasts, ['Созидание: применено. Счётчик меняете вы']);
   assert.equal(b.socket.sent.filter((m) => m.event !== 'hello').length, 0);
 });
 

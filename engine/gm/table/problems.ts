@@ -119,6 +119,20 @@ export function showNotice(table: Table, n: Notice): void {
   if (last && last.textContent === text) last.classList.add('gm-toast-error');
 }
 
+/**
+ * The server sent the page here from the older link `/gm/?key=` (`OLD_LINK` of server/server.mjs): that address, key and
+ * all, stays in the browser's history and in the logs on the way. The mark leaves the address bar and the GM is told.
+ */
+export function warnOldLink(table: Table, at: Location | undefined = globalThis.location, history: History | undefined = globalThis.history): boolean {
+  if (!at || !history) return false;
+  const parts = at.search.slice(1).split('&').filter((p) => p !== '');
+  const rest = parts.filter((p) => p.split('=')[0] !== 'oldlink').join('&');
+  if (rest.length === parts.join('&').length) return false;
+  history.replaceState(null, '', at.pathname + (rest ? '?' + rest : '') + at.hash);
+  showNotice(table, { level: 'error', code: 'internal', text: t('Вы вошли по старой ссылке ведущего, где ключ стоит после «?key=»: такой адрес остаётся в истории браузера. Берите ссылку ведущего из окна сервера, она начинается с /gm/enter#key=, а старую удалите из закладок.') });
+  return true;
+}
+
 /** The clipboard API exists only on secure pages; the GM may open the table over the LAN by plain http. */
 async function toClipboard(text: string): Promise<boolean> {
   try {
@@ -159,6 +173,7 @@ export function mountProblems(tab: GmTab, host: HTMLElement, table: Table): View
   store.wire.on('notice', (n: Notice) => {
     if (!dead) showNotice(table, n);
   });
+  warnOldLink(table);
 
   const resolve = (p: FileProblem, action: FileAction): void => {
     void store.resolveFile(p.file, action).then((res) => {

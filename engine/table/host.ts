@@ -45,4 +45,6 @@ export interface TableStage {
   diagnose?(): void;
   /** Whether a landed roll gets its full label over the bottom panel (3D: the graphics preset «Высокое»). */
   richRolls?(): boolean;
+  /** This client throws the 3D dice of its own rolls (engine/dice/attach.ts) and tells the server when they stop. One without dice shows its rolls at once. */
+  throwsDice?: true;
 }

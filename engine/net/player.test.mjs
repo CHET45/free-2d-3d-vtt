@@ -10,6 +10,7 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import * as THREE from 'three';
 import { DEFAULT_SWITCHES } from '../../shared/model.ts';
 import { PROTOCOL } from '../../shared/protocol.ts';
+import { PHONE } from '../shell/phone.ts';
 import { createInputCore } from '../input-core.ts';
 
 const stub = (source) => `data:text/javascript,${encodeURIComponent(source)}`;
@@ -130,10 +131,10 @@ beforeEach(() => {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The page started as `pages/player/main.ts` starts it, with the app's `extend` run on a stand-in context. */
-async function openPage() {
+async function openPage(o) {
   const { startPlayer } = await import('./player.ts');
   const scene = { title: 'Проверка' };
-  startPlayer(scene);
+  startPlayer(scene, o);
   await wait(60);
   assert.equal(page.apps.length, 1, 'the app starts once');
   assert.equal(page.apps[0].def, scene);
@@ -190,6 +191,32 @@ test('everything is wired before the name is known; the socket connects with the
   await settle();
   assert.equal(socket.connects, 1);
   assert.deepEqual(told(socket.auth), { role: 'player', name: 'Аня', protocol: PROTOCOL });
+});
+
+test('the scene and the names of its places stay hidden, with words, until the table says what to darken; a lost link hides nothing again', async () => {
+  returning();
+  await openPage();
+  const hidden = () => [document.body.classList.contains('scene-unknown'), document.querySelectorAll('.scene-wait').length];
+  assert.deepEqual(hidden(), [true, 1], 'before the name');
+  await settle();
+  socket.up();
+  assert.deepEqual(hidden(), [true, 1], 'the link alone says nothing');
+  socket.fire('snapshot', snapshot());
+  assert.deepEqual(hidden(), [true, 1], 'the fog comes after the snapshot');
+  socket.fire('fog:grid', null);
+  assert.deepEqual(hidden(), [false, 0]);
+  socket.down();
+  assert.deepEqual(hidden(), [false, 0]);
+});
+
+test('a flat map raised shows with the snapshot: its walls are in it', async () => {
+  returning();
+  await openPage({ extend() {} });
+  await settle();
+  socket.up();
+  assert.equal(document.body.classList.contains('scene-unknown'), true);
+  socket.fire('snapshot', snapshot());
+  assert.equal(document.body.classList.contains('scene-unknown'), false);
 });
 
 test('a reset snapshot removes old raised props and rebuilds only the props present in the restored world', async () => {
@@ -407,6 +434,25 @@ test('a page the server refuses for another protocol says it is stale and stops 
   } finally {
     mock.timers.reset();
   }
+});
+
+test('on a phone, where the status is a dot, a lost link is told in words among the notices', async () => {
+  returning();
+  await openPage();
+  socket.up();
+  socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')] }));
+  assert.deepEqual(chips(), []);
+  socket.down();
+  assert.deepEqual(chips(), [], 'the status says it itself');
+  dom.setMedia(PHONE, true);
+  assert.deepEqual(chips(), ['Нет связи — переподключаюсь…'], 'a window that became a phone’s');
+  socket.up();
+  socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')] }));
+  assert.deepEqual(chips(), []);
+  socket.down();
+  click(document.querySelector('.net-lost'));
+  dom.flush();
+  assert.ok(document.querySelector('.lobby[data-modal]'), 'as a press on the status');
 });
 
 test('a page the server dropped comes back by itself', async () => {
@@ -668,6 +714,24 @@ test('a page cut off for its old key says so and stays off', async (t) => {
   } finally {
     mock.timers.reset();
   }
+});
+
+test('a personal link given while he plays is kept, the page comes back by it, and the server is told that it has it', async () => {
+  returning();
+  await openPage();
+  await settle();
+  socket.up();
+  socket.fire('snapshot', snapshot());
+  let kept = 0;
+  socket.fire('key', 'BazBazBazBazBazBazBaz0', () => {
+    kept++;
+    assert.equal(localStorage.getItem('dnd3d-player-key'), 'BazBazBazBazBazBazBaz0', 'told once it is kept');
+  });
+  assert.equal(kept, 1);
+  assert.equal(socket.auth.key, 'BazBazBazBazBazBazBaz0');
+  // a server of an earlier version asks for no answer
+  socket.fire('key', 'BazBazBazBazBazBazBaz1');
+  assert.equal(socket.auth.key, 'BazBazBazBazBazBazBaz1');
 });
 
 test('«смотрите сюда» and the GM’s view open the level they lead to', async () => {

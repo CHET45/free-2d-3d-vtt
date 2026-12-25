@@ -342,6 +342,16 @@ i.death-mark { cursor: default; }
 .death-mark.ok[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); }
 .death-mark.fail[aria-pressed="true"] { background: var(--acc); border-color: var(--acc); }
 .death-end { font-weight: 600; }
+/* a finger: the death saves stand apart, under the line of «Защита» (conditions.ts deathSavesRow) */
+.sheet-death-row { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--acc); border-radius: 8px; font-size: 13px; }
+.death-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.death-top small { display: block; font-size: 12px; color: var(--mut); }
+.death-top > .sh-btn { flex: none; min-height: 40px; }
+.death-lines { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 10px; margin-top: 8px; }
+.death-lines > span { display: contents; }
+.sheet-death-row .death-marks { gap: 10px; }
+.sheet-death-row .death-mark { position: relative; width: 24px; height: 24px; }
+.sheet-death-row button.death-mark::after { content: ""; position: absolute; inset: -5px; }
 .cond-pop, .rest-pop { display: flex; flex-direction: column; gap: 6px; padding: 4px; }
 .cond-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .cond-own, .cond-row, .rest-btns { display: flex; align-items: center; gap: 6px; }

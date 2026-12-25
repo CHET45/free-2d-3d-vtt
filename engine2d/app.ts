@@ -6,6 +6,7 @@ import '../engine/style.css';
 import '../engine/shell/shell.css';
 import './app.css';
 import { bindHome } from '../engine/home-key.ts';
+import { bindStageKeys, BOTTOM_PANEL_PX, openStage, TOP_ROW_PX } from '../engine/stage-keys.ts';
 import { watchDpr } from '../engine/dpr.ts';
 import type { InputMode } from '../engine/input-core.ts';
 import { createFloors, type Floor, type Floors } from '../engine/floors/core.ts';
@@ -25,7 +26,7 @@ import type { Vec3 } from '../shared/model.ts';
 import { drawGrid } from './grid.ts';
 import { borderOf, planShift, shakeWithin, shiftOf, snapView, type Kept } from './shift.ts';
 import { createPictures, drawPicture } from './pictures.ts';
-import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerOn, rulerPoint } from './ruler.ts';
+import { CLOSE_PX, CLOSE_TOUCH_PX, createRulerPath, drawRuler, rulerLines, rulerOn, rulerPoint } from './ruler.ts';
 import type { FigureAt } from './ruler.ts';
 import { blend, clampView, createFitRoom, ctrlWheelFactor, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
@@ -120,18 +121,19 @@ export interface App2d extends TableHost {
   veilPlaces(fn: ((at: readonly [number, number], floor: string | null) => boolean) | null): void;
   /** The figurine under a map point: the ruler ends on it and counts its height. Null: none anywhere. */
   setFigureAt(fn: FigureAt | null): void;
-  /** The discs of the figurines, metres: a place's label steps aside for one that stands on it, or it would take its clicks. */
-  coverPlaces(discs: ReadonlyArray<{ x: number; z: number; r: number }>): void;
+  /**
+   * The discs of the figurines, metres: a place's label steps aside for one that stands on it, or it would take its clicks,
+   * and for the plate over the chosen one (CSS pixels).
+   */
+  coverPlaces(discs: ReadonlyArray<Disc>): void;
   loading: { waitForPlayer(on: boolean): void };
   device: { coarse: boolean; reducedMotion: boolean };
   /** World-anchored text below fog; presentation above fog. The shell is outside both. */
   fx: { labels: HTMLElement; screen: HTMLElement; applyView(view: ScreenView2d): void };
 }
 
-/** The top row of the screen (the scene button, the round bar), CSS pixels: «Вся карта» leaves it free. */
-const TOP_ROW_PX = 56;
-/** The bottom panel at its usual height, CSS pixels: «Вся карта» leaves it free. */
-const BOTTOM_PANEL_PX = 92;
+export interface Disc { x: number; z: number; r: number; plate?: { w: number; h: number } | null }
+
 /** The view glides this long to a place or a figurine, ms. */
 /** The view rests this long after its last move: then one frame is drawn well. */
 const REST_MS = 160;
@@ -163,6 +165,7 @@ const BASE_HELP: Array<[string, string]> = [
   [t('Вся карта'), t('клавиша Home или «Вся карта» в меню сцены')],
   [t('Места'), t('кнопка с названием сцены слева вверху: щёлкните по месту — карта покажет его')],
   [t('Линейка'), t('«Инструменты» на нижней панели или клавиша R')],
+  [t('Без мыши'), t('Tab до карты, там Tab выбирает свою фигурку; стрелки ведут её по клеткам, Enter ставит, Esc возвращает. Без выбранной фигурки стрелки двигают карту, + и − приближают')],
 ];
 /** The same for a screen worked with fingers. */
 const TOUCH_HELP: Array<[string, string]> = [
@@ -232,7 +235,9 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   stack.append(fxLabels, fxScreen);
   const shifts = GROUPS.map((): [number, number] => [0, 0]);
   let jolt: [number, number] = [0, 0];
-  top.tabIndex = -1;
+  // Tab reaches the map: there it chooses the viewer's figurines, the arrows lead them or move the map (stage-keys.ts)
+  top.tabIndex = 0;
+  top.setAttribute('aria-label', t('Карта: Tab — своя фигурка, стрелки — ход или сдвиг карты'));
 
   const floors = createFloors({ places: map.places, image: scene.image, small: scene.small }, map.ground);
   /** The GM's page has the picture as it was made and its smaller copy: a phone or a tablet takes the copy, like the players'. */
@@ -599,13 +604,14 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   /** Half the width and the height of a place's label, CSS pixels: its text and its font never change. */
   const labelHalf = new Map<string, number>();
   const LABEL_HALF_H = 11;
-  let discs: ReadonlyArray<{ x: number; z: number; r: number }> = [];
+  let discs: ReadonlyArray<Disc> = [];
   const covered = (id: string, l: HTMLElement, x: number, y: number, now: View): boolean => {
     if (discs.length === 0) return false;
     let half = labelHalf.get(id) ?? 0;
     if (half === 0) labelHalf.set(id, half = l.offsetWidth / 2);
     return discs.some((d) => {
       const [dx, dy] = toScreen(now, screen, d.x, d.z);
+      if (d.plate && Math.abs(dx - x) < half + d.plate.w / 2 && y + LABEL_HALF_H > dy - d.r * now.scale - 4 - d.plate.h && y < dy) return true;
       return Math.hypot(Math.max(0, Math.abs(dx - x) - half), Math.max(0, Math.abs(dy - y) - LABEL_HALF_H)) < d.r * now.scale;
     });
   };
@@ -642,6 +648,20 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     },
   }, 0);
   bindHome(input, { locked: () => locked, show: () => fit(true) });
+  // without a mouse: arrows move the map (a figurine in hand takes them first, tokens/layer.ts), «+» and «−» zoom it
+  // about the middle of what the panels leave open
+  bindStageKeys(input, {
+    pan(dx, dy) {
+      glide = null;
+      moveBy(panBy(view, -dx, -dy));
+    },
+    zoom(k) {
+      glide = null;
+      const r = ctx.room();
+      moveBy(zoomAt(view, screen, size, r.x + r.w / 2, r.y + r.h / 2, k, fitRoom.limits()));
+    },
+    locked: () => locked,
+  });
 
   // ── The floors of the map ─────────────────────────────────────────────────
   const floorButtons = mountFloorSwitcher(ui.hud, floors, input, { held: () => locked || input.dragging() });
@@ -688,7 +708,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       const last = pts[pts.length - 1];
       const near = last !== undefined && (() => {
         const [lx, ly] = toScreen(shown, screen, last[0], last[1]);
-        return Math.hypot(p.x - lx, p.y - ly) < CLOSE_PX;
+        return Math.hypot(p.x - lx, p.y - ly) < (p.mouse ? CLOSE_PX : CLOSE_TOUCH_PX);
       })();
       ruler.click(rulerAt(p.x, p.y, p.alt), near);
       markDirty('tools');
@@ -816,7 +836,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     lookAt: look,
     screen: () => screen,
     room() {
-      return { x: 0, y: TOP_ROW_PX, w: Math.max(1, screen.w - dockWidth()), h: Math.max(1, screen.h - TOP_ROW_PX - BOTTOM_PANEL_PX) };
+      return openStage({ x: 0, y: 0, ...screen }, dockWidth());
     },
     toScreen: (x, z) => toScreen(shown, screen, x, z),
     toMap: (px, py) => toMap(shown, screen, px, py),

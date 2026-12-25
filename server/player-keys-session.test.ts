@@ -2,12 +2,14 @@
 // character. The roster is campaign/players.json; without it the table admits by name as before.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { after, describe, test } from 'node:test';
 import type { PlayerKey } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
+import type { RosterEntry } from '../shared/protocol.ts';
 import { printPlayers } from '../shared/stable-json.ts';
 import { connectClient, GM_COOKIE, makeChar, refusal, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { ClientAuth, TestClient, TestTable } from './testkit.ts';
@@ -22,13 +24,18 @@ const ROSTER: PlayerKey[] = [{ name: 'Мио', key: MIO }, { name: 'Юлий', k
 interface Room {
   t: TestTable;
   campaignDir: string;
-  join(auth: ClientAuth, o?: { cookie?: string }): Promise<TestClient>;
+  join(auth: ClientAuth, o?: { cookie?: string; deaf?: true; from?: string }): Promise<TestClient>;
+  /** A player who typed his name, from a browser of his own (`of`), by default one to a name. */
+  typed(name: string, of?: string, o?: { deaf?: true; from?: string }): Promise<TestClient>;
   gm(): Promise<TestClient>;
   keyed(key: string, name?: string): Promise<TestClient>;
   done(): Promise<void>;
 }
 
-async function room(o: { players?: PlayerKey[] | string; pollMs?: number } = {}): Promise<Room> {
+/** The secret of a browser, in the form a page sends it. */
+const device = (of: string): string => createHash('sha256').update(of).digest('base64url').slice(0, 22);
+
+async function room(o: { players?: PlayerKey[] | string; pollMs?: number; publicOrigin?: string } = {}): Promise<Room> {
   const campaignDir = path.join(scratch('keys'), 'campaign');
   const files: Record<string, string> = {};
   if (typeof o.players === 'string') files['players.json'] = o.players;
@@ -41,10 +48,10 @@ async function room(o: { players?: PlayerKey[] | string; pollMs?: number } = {})
     ],
     files,
   });
-  const t = await startTable({ campaignDir, pollMs: o.pollMs, recording: true });
+  const t = await startTable({ campaignDir, pollMs: o.pollMs, publicOrigin: o.publicOrigin, recording: true });
   const clients: TestClient[] = [];
   let closed = false;
-  const join = async (auth: ClientAuth, opts?: { cookie?: string }) => {
+  const join = async (auth: ClientAuth, opts?: { cookie?: string; deaf?: true; from?: string }) => {
     const c = await connectClient(t.url, auth, opts);
     clients.push(c);
     return c;
@@ -52,6 +59,7 @@ async function room(o: { players?: PlayerKey[] | string; pollMs?: number } = {})
   return {
     t, campaignDir, join,
     gm: () => join({ role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE }),
+    typed: (name, of = name, opts) => join({ role: 'player', name, device: device(of), protocol: PROTOCOL }, opts),
     keyed: (key, name = '') => join({ role: 'player', name, key, protocol: PROTOCOL }),
     async done() {
       if (closed) return;
@@ -183,28 +191,192 @@ describe('with a roster', () => {
     }
   });
 
-  test('the first player the GM adds closes the table to typed names: their pages are cut off, and come back only by link', async () => {
+  test('the first player the GM adds closes the table to typed names: his page gets its key and plays on, the others are cut off', async () => {
     const r = await room();
     try {
       const gm = await r.gm();
-      const typed = await r.join({ role: 'player', name: 'Мио', protocol: PROTOCOL });
+      const typed = await r.typed('мио');
+      const other = await r.join({ role: 'player', name: 'Юлий', protocol: PROTOCOL });
       const guest = await r.join({ role: 'player', name: '', protocol: PROTOCOL });
-      const both = Promise.all([typed.dropped(), guest.dropped()]);
-      assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Мио' } }), { ok: true });
+      const both = Promise.all([other.dropped(), guest.dropped()]);
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Мио', hand: ['Мио'] } }), { ok: true });
       await both;
-      assert.deepEqual(typed.all('bye'), [['key']]);
+      assert.deepEqual(other.all('bye'), [['key']]);
+      assert.deepEqual(other.all('key'), [], 'a key goes to its own player alone');
       assert.equal(await refusal(r.t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL }), 'key');
       const key = rosterFile(r).players[0].key;
+      await typed.sync();
+      assert.equal(typed.socket.connected, true);
+      assert.deepEqual(typed.all('key'), [[key]]);
+      assert.equal((typed.all('snapshot').at(-1)![0] as { you: { keyed?: true } }).you.keyed, true);
+      typed.close();
       const mio = await r.keyed(key);
       assert.deepEqual(mio.snapshot.you, { role: 'player', name: 'Мио', keyed: true });
       // and the last one taken off opens it again
       const gone = mio.dropped();
       assert.deepEqual(await gm.request('players:set', { op: { kind: 'remove', name: 'Мио' } }), { ok: true });
       assert.equal(await gone, 'io server disconnect');
-      const again = await r.join({ role: 'player', name: 'Мио', protocol: PROTOCOL });
+      const again = await r.typed('Мио', 'мио');
       assert.deepEqual(again.snapshot.you, { role: 'player', name: 'Мио' });
     } finally {
       await r.done();
+    }
+  });
+
+  test('links given to several players at once: everybody who plays stays, one already on the roster keeps his key', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const mio = await r.typed('Мио');
+      const yuli = await r.typed('Юлий');
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Мио', also: ['Юлий', 'мио', 'Надя'], hand: ['Мио', 'Юлий'] } }), { ok: true });
+      const list = rosterFile(r).players;
+      assert.deepEqual(list.map((p) => p.name), ['Мио', 'Юлий', 'Надя']);
+      assert.deepEqual([mio.all('key'), yuli.all('key')], [[[list[0].key]], [[list[1].key]]]);
+      assert.deepEqual([mio.socket.connected, yuli.socket.connected], [true, true]);
+      assert.deepEqual([mio.all('bye'), yuli.all('bye')], [[], []]);
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Осип', also: ['Юлий'] } }), { ok: true });
+      assert.deepEqual(rosterFile(r).players.slice(0, 3), list);
+      assert.deepEqual([mio.socket.connected, yuli.all('key').length], [true, 1]);
+    } finally {
+      await r.done();
+    }
+  });
+
+  /** Whose open pages the GM is told would get their link by themselves. */
+  const told = (gm: TestClient): string[] => ((gm.all('roster').at(-1)?.[0] ?? gm.snapshot.roster) as RosterEntry[]).filter((e) => e.hand === true).map((e) => e.name);
+  const setAll = { kind: 'add', name: 'Юлий', also: ['Мио'], hand: ['Юлий', 'Мио'] };
+
+  test('a table open to the internet hands no key to an open page: a stranger may sit there under a name of the campaign', async () => {
+    for (const how of ['web', 'soon', 'was', 'site'] as const) {
+      const r = await room(how === 'site' ? { publicOrigin: 'https://table.example' } : {});
+      try {
+        const gm = await r.gm();
+        if (how === 'web' || how === 'was') r.t.table.setLink({ url: 'https://a.example', reach: 'web' });
+        if (how === 'soon') r.t.table.setLink({ url: 'http://192.168.0.2:3000', reach: 'soon' });
+        const stranger = await r.typed('Мио', 'stranger');
+        // the tunnel has gone, who came by it has not
+        if (how === 'was') r.t.table.setLink({ url: 'http://192.168.0.2:3000', reach: 'home' });
+        assert.equal(stranger.snapshot.you.role, 'player');
+        await gm.sync();
+        assert.deepEqual(told(gm), [], how);
+        const gone = stranger.dropped();
+        assert.deepEqual(await gm.request('players:set', { op: setAll }), { ok: true });
+        await gone;
+        assert.deepEqual([stranger.all('key'), stranger.all('bye')], [[], [['key']]], how);
+        assert.equal(await refusal(r.t.url, { role: 'player', name: 'Мио', device: device('stranger'), protocol: PROTOCOL }), 'key');
+      } finally {
+        await r.done();
+      }
+    }
+  });
+
+  test('a visitor from an address of the internet gets no key by himself, though the table knows of no way in from outside', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const [stranger, mio] = [await r.typed('Мио', 'stranger', { from: '203.0.113.7' }), await r.typed('Юлий', 'yuli', { from: '192.168.0.7', deaf: true })];
+      await gm.sync();
+      assert.deepEqual(told(gm), ['Юлий']);
+      const gone = stranger.dropped();
+      assert.deepEqual(await gm.request('players:set', { op: setAll }), { ok: true });
+      await gone;
+      await mio.sync();
+      assert.deepEqual([stranger.all('key').length, mio.all('key').length], [0, 1]);
+      mio.close();
+      // nor does the browser of the name get it again from there
+      const auth = { role: 'player', name: 'Юлий', device: device('yuli'), protocol: PROTOCOL };
+      assert.equal(await refusal(r.t.url, auth, { from: '203.0.113.7' }), 'key');
+      assert.equal(await refusal(r.t.url, auth, { from: '192.168.0.9' }), 'accepted');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('at home a key goes to the one browser of the name, and the GM is told of it beforehand', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      r.t.table.setLink({ url: 'http://192.168.0.2:3000', reach: 'home' });
+      // two pages of one browser, one page that names no browser, two browsers under one name
+      const mio = [await r.typed('Мио'), await r.typed('Мио')];
+      const bare = await r.join({ role: 'player', name: 'Осип', protocol: PROTOCOL });
+      assert.equal((await gm.request('campaign:patch', { policy: { anyDevice: true } })).ok, true);
+      const twice = [await r.typed('Юлий', 'one')];
+      await gm.sync();
+      assert.deepEqual(told(gm).sort(), ['Мио', 'Юлий']);
+      twice.push(await r.typed('Юлий', 'two'));
+      await gm.sync();
+      assert.deepEqual(told(gm), ['Мио']);
+      const gone = Promise.all([bare, ...twice].map((c) => c.dropped()));
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Юлий', also: ['Мио', 'Осип'], hand: ['Юлий', 'Мио', 'Осип'] } }), { ok: true });
+      await gone;
+      const key = rosterFile(r).players[1].key;
+      assert.deepEqual(mio.map((c) => c.all('key')), [[[key]], [[key]]]);
+      for (const c of [bare, ...twice]) assert.deepEqual([c.all('key'), c.all('bye')], [[], [['key']]]);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('another browser waiting at the door of a name leaves its key to the GM, and so does a name he was not asked about', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const [mio, yuli] = [await r.typed('Мио'), await r.typed('Юлий')];
+      const knock = await r.typed('Мио', 'second');
+      assert.equal(knock.snapshot.you.role, 'spectator');
+      await gm.sync();
+      assert.deepEqual(told(gm), ['Юлий']);
+      const gone = Promise.all([mio, yuli, knock].map((c) => c.dropped()));
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Юлий', also: ['Мио'], hand: ['Мио'] } }), { ok: true });
+      await gone;
+      for (const c of [mio, yuli, knock]) assert.deepEqual(c.all('key'), []);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a key nobody answered for is given again to the same browser when it comes back, and to no other', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const lost = await r.typed('Мио', 'mine', { deaf: true });
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Мио', hand: ['Мио'] } }), { ok: true });
+      await lost.sync();
+      lost.close();
+      const key = rosterFile(r).players[0].key;
+      const none = { role: 'player', name: 'Мио', protocol: PROTOCOL };
+      for (const auth of [none, { ...none, device: device('other') }, { ...none, name: 'Юлий', device: device('mine') }]) assert.equal(await refusal(r.t.url, auth), 'key');
+      assert.equal(r.t.table.admits({}), false, 'the gate of the map takes keys alone: the page asks here first');
+      const back = await r.typed('мио', 'mine');
+      assert.deepEqual(back.snapshot.you, { role: 'player', name: 'Мио', keyed: true });
+      await back.sync();
+      assert.deepEqual(back.all('key'), [[key]]);
+      back.close();
+      // it answered: from now on the key alone opens the table
+      assert.equal(await refusal(r.t.url, { ...none, device: device('mine') }), 'key');
+      assert.equal((await r.keyed(key)).snapshot.you.name, 'Мио');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a key not answered for is not given again once it was changed, the player was taken off, or the table opened to the internet', async () => {
+    for (const how of ['rekey', 'remove', 'web'] as const) {
+      const r = await room();
+      try {
+        const gm = await r.gm();
+        const lost = await r.typed('Мио', 'mine', { deaf: true });
+        assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Мио', also: ['Юлий'], hand: ['Мио'] } }), { ok: true });
+        await lost.sync();
+        lost.close();
+        if (how === 'web') r.t.table.setLink({ url: 'https://a.example', reach: 'web' });
+        else assert.deepEqual(await gm.request('players:set', { op: { kind: how, name: 'Мио' } }), { ok: true });
+        assert.equal(await refusal(r.t.url, { role: 'player', name: 'Мио', device: device('mine'), protocol: PROTOCOL }), 'key', how);
+      } finally {
+        await r.done();
+      }
     }
   });
 

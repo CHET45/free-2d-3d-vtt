@@ -127,6 +127,46 @@ function currentBytesSync(file: string): Buffer | null {
   }
 }
 
+/**
+ * Files only the GM's server may read: the players' personal keys and what is known of their browsers. On a shared
+ * computer other users read nothing of them (POSIX modes; Windows keeps a user's folders to that user already).
+ */
+const PRIVATE = /^(?:players|name-binds)(?:\.[a-z]+)?\.json$/;
+/** The mode a new file at this path is made with. */
+export const modeOf = (file: string): number => (PRIVATE.test(path.basename(file)) ? 0o600 : 0o666);
+/** Those files of a campaign, with every copy of them, as they lie now. Never throws. */
+export function privateFiles(campaignDir: string): string[] {
+  const names = (dir: string, all: boolean): string[] => {
+    try {
+      return fs.readdirSync(dir, { recursive: all, withFileTypes: true }).filter((e) => e.isFile() && (all || PRIVATE.test(e.name))).map((e) => path.join(e.parentPath, e.name));
+    } catch {
+      return [];
+    }
+  };
+  return [...names(campaignDir, false), ...names(path.join(campaignDir, 'backups', 'players'), true)];
+}
+
+/** Takes the rights of others away from a private file a version before this one made. Never throws. */
+export function keepPrivate(file: string): void {
+  try {
+    if ((fs.statSync(file).mode & 0o077) !== 0) fs.chmodSync(file, 0o600);
+  } catch {
+    // absent, or a file system without modes
+  }
+}
+
+/** The folders this server lost to another one (store/lock.ts): nothing is replaced in them any more. */
+const lost = new Set<string>();
+export function giveUp(dir: string, yes: boolean): void {
+  if (yes) lost.add(path.resolve(dir) + path.sep);
+  else lost.delete(path.resolve(dir) + path.sep);
+}
+export const givenUp = (file: string): boolean => lost.size > 0 && [...lost].some((dir) => path.resolve(file).startsWith(dir));
+/** Throws where nothing may be written; the replaces below answer 'busy' then, so what waits for the disk goes to backups. */
+function mayWrite(file: string): void {
+  if (givenUp(file)) throw new Error('папку кампании занял другой сервер');
+}
+
 let tempCount = 0;
 const tempPath = (tmpDir: string, file: string) =>
   path.join(tmpDir, `${path.basename(file)}.${process.pid}.${++tempCount}.${randomBytes(4).toString('hex')}.tmp`);
@@ -136,11 +176,11 @@ async function writeTemp(tmpDir: string, file: string, bytes: Uint8Array): Promi
   const tmp = tempPath(tmpDir, file);
   let handle;
   try {
-    handle = await open(tmp, 'wx');
+    handle = await open(tmp, 'wx', modeOf(file));
   } catch (e) {
     if (codeOf(e) !== 'ENOENT') throw e;
     await mkdir(tmpDir, { recursive: true });
-    handle = await open(tmp, 'wx');
+    handle = await open(tmp, 'wx', modeOf(file));
   }
   try {
     try {
@@ -161,11 +201,11 @@ function writeTempSync(tmpDir: string, file: string, bytes: Uint8Array): string 
   const tmp = tempPath(tmpDir, file);
   let fd;
   try {
-    fd = fs.openSync(tmp, 'wx');
+    fd = fs.openSync(tmp, 'wx', modeOf(file));
   } catch (e) {
     if (codeOf(e) !== 'ENOENT') throw e;
     fs.mkdirSync(tmpDir, { recursive: true });
-    fd = fs.openSync(tmp, 'wx');
+    fd = fs.openSync(tmp, 'wx', modeOf(file));
   }
   try {
     try {
@@ -259,6 +299,7 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
 
   let tmp: string | null = null;
   try {
+    mayWrite(file);
     const old = await patiently(() => currentBytes(file));
     if (tagOrNull(old) !== expect) return { state: 'changed' };
     await o.onBefore?.(old);
@@ -271,6 +312,7 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
       o.fault?.('guard');
       if (tagOrNull(await currentBytes(file)) !== expect || o.flight?.stopped) return false;
       o.fault?.('rename');
+      mayWrite(file);
       if (o.flight) o.flight.moving = temp.tmp;
       try {
         await moveInto(temp.tmp, file);
@@ -326,6 +368,7 @@ export async function removeGuarded(file: string, expect: string, o: RemoveOptio
       if (now === null) return { state: 'removed' };
       if (sha256(now) !== expect) return { state: 'changed' };
       o.fault?.('unlink');
+      mayWrite(file);
       await unlink(file);
       await syncDir(path.dirname(file));
       return { state: 'removed' };
@@ -354,6 +397,7 @@ export function settleFlight(flight: Flight): void {
 export function replaceGuardedSync(file: string, bytes: Buffer, expect: string | null, tmpDir: string): 'written' | 'changed' | 'busy' {
   let tmp: string | null = null;
   try {
+    mayWrite(file);
     if (tagOrNull(currentBytesSync(file)) !== expect) return 'changed';
     let temp = writeTempSync(tmpDir, file, bytes);
     tmp = temp;

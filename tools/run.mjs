@@ -1,11 +1,12 @@
 // One entry point for start.cmd and dev.cmd: picks the scene, builds it when needed and starts the server.
 //
 //   node tools/run.mjs [scene] [--dev] [--tunnel] [--port 3000] [--host 127.0.0.1] [--public-url https://игра.example.org]
-//                      [--data D:\my-table] [--no-open]
+//                      [--proxy 172.18.0.1] [--data D:\my-table] [--no-open]
 //
 // `--host`: the address to listen on (by default every address, in dev mode this computer only). `--public-url`: the
 // site of the GM's own domain in front of the server (docs/reverse-proxy.md); it becomes the players' link and no tunnel
-// starts. `--data`: one folder outside the project with the campaign, the GM's scenes and key (tools/data-folder.mjs);
+// starts. `--proxy` (or VTT_PROXY): the addresses or networks that proxy connects from when it is not on this computer
+// (another container); X-Forwarded-For is believed from them alone (server/rate.ts `addressOf`). `--data`: one folder outside the project with the campaign, the GM's scenes and key (tools/data-folder.mjs);
 // the environment variable VTT_DATA says the same. Without either a copy that has a campaign inside keeps to it, and any
 // other takes the usual place of the system (tools/paths.mjs `usualData`). `--no-open`: the GM's page does not open by
 // itself (tools/open-page.mjs).
@@ -20,8 +21,9 @@
 // a server that fell: this process starts it again (`afterChild`).
 
 import { fork } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { dataFolder, played, prepareData, refreshInside } from './data-folder.mjs';
@@ -31,7 +33,7 @@ import { isMain } from './main.mjs';
 import { openPage, opensPage } from './open-page.mjs';
 import { DATA_ENV, launcher, places, ROOT, usualData } from './paths.mjs';
 import { nodeVersionProblem } from './node-version.mjs';
-import { FELL, notBuilt, notStarted } from '../server/came-back.mjs';
+import { fell, notBuilt, notStarted } from '../server/came-back.mjs';
 import { openLogFile } from '../server/log-file.mjs';
 import { complain, record, say, words } from '../server/window.mjs';
 import { speakHere } from './tool-words.mjs';
@@ -47,14 +49,15 @@ if (tooOld) {
 const { buildScene } = await import('./build.mjs');
 const { findScene, listScenes } = await import('./config.mjs');
 const { gmLink } = await import('../server/gm-enter.mjs');
-const { SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, startServer, startTunnel } = await import('../server/server.mjs');
+const { LOST_EXIT, SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, startServer, startTunnel } = await import('../server/server.mjs');
 const { portTaken, settlePort } = await import('./port.mjs');
+const { proxiesOf } = await import('../server/rate.ts');
 
 /** The scene played last: the answer Enter gives next time. */
 const lastScene = () => join(places().stateDir, 'last.txt');
 
 /** Options that take the next argument as their value. */
-const VALUED = ['--port', '--host', '--public-url', '--data'];
+const VALUED = ['--port', '--host', '--public-url', '--data', '--proxy'];
 
 /**
  * The command line. `scene`: null when none is named (the parent asks). `host`, `publicUrl`: null by default, which
@@ -76,6 +79,7 @@ export function parseArgs(argv, env = process.env) {
   const host = valueOf('--host') ?? null;
   const url = valueOf('--public-url');
   const data = valueOf('--data') ?? (env[DATA_ENV]?.trim() || null);
+  const proxy = valueOf('--proxy') ?? (env.VTT_PROXY?.trim() || null);
   const opts = {
     scene: argv.find((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1])) ?? null,
     dev: argv.includes('--dev'),
@@ -85,6 +89,8 @@ export function parseArgs(argv, env = process.env) {
     open: !argv.includes('--no-open'),
     host,
     publicUrl: url === undefined ? null : publicOrigin(url),
+    // checked here, so a mistyped address stops the start with its own words
+    proxy: proxy !== null && proxiesOf(proxy) ? proxy : null,
     data: data === null ? null : dataFolder(data),
   };
   const devProblem = devAddressProblem(opts);
@@ -174,7 +180,7 @@ const fail = (err) => {
 
 /** The child: one scene's server, as before. */
 async function child() {
-  const { scene, host, publicUrl } = opts;
+  const { scene, host, publicUrl, proxy } = opts;
   await speakHere(tableLanguage(places().campaignDir));
   record(openLogFile(places().logFile));
   // the session the scene before was recording, handed down by the parent: recording goes on here;
@@ -187,7 +193,7 @@ async function child() {
     }
   };
   const carry = handed('DND3D_CARRY');
-  const server = await startServer({ scene, port, dev, host, publicUrl, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', carry, party: handed('DND3D_PARTY'), notice: process.env.DND3D_NOTICE || undefined });
+  const server = await startServer({ scene, port, dev, host, publicUrl, proxy, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', carry, party: handed('DND3D_PARTY'), notice: process.env.DND3D_NOTICE || undefined, run: process.env.DND3D_RUN || undefined });
   // the pass of the GM's page goes to the parent alone, and only when it is going to open the page
   process.send?.({ ready: true, once: process.env.DND3D_OPEN === '1' ? server.once() : undefined });
 }
@@ -212,21 +218,66 @@ export function stopChild(kid, graceMs = STOP_GRACE_MS) {
   });
 }
 
+/** The falls that count still; one from the future was written before the clock was set back. */
+const recent = (falls, now) => falls.filter((at) => now - at >= 0 && now - at < CRASHES_MS);
+
+/**
+ * The falls kept in the campaign's `.runtime`, for a parent started by nobody (a container's restart policy, a service): it
+ * would count from nothing each time and start a broken table without end. What does not read counts for none.
+ */
+export function openFalls(file) {
+  return {
+    /** @returns {{ at: number[], why: string }} */
+    read() {
+      try {
+        const { at, why } = JSON.parse(readFileSync(file, 'utf8'));
+        return { at: at.filter(Number.isFinite), why: typeof why === 'string' ? why : '' };
+      } catch {
+        return { at: [], why: '' };
+      }
+    },
+    keep(at, why) {
+      try {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, JSON.stringify({ at, why }));
+      } catch {
+        // a disk that takes nothing: the count of this parent still holds
+      }
+    },
+    clear() {
+      try {
+        rmSync(file, { force: true });
+      } catch {
+        // the next start waits a while for nothing
+      }
+    },
+  };
+}
+
+/** How long a fresh parent waits before the next start: 0 while the server fell fewer than CRASHES times lately. */
+export function fallRest(falls, now) {
+  const lately = recent(falls, now);
+  return lately.length < CRASHES ? 0 : lately[lately.length - CRASHES] + CRASHES_MS - now;
+}
+
 /**
  * What the parent does when the server child exits: start the scene the GM moved the table to; go back to the scene
  * before when the new one ended before it was ready (the campaign held by another server or written by a newer engine,
  * server/store/owned.ts and lock.ts, or any other failed start); start the same scene again when the server fell while the
  * table was running, CRASHES times within CRASHES_MS at most; else end with the child's code. A server in dev mode that
- * falls ends the program: its author is there, and the tools stop it by its process.
+ * falls ends the program: its author is there, and the tools stop it by its process. A server that lost the campaign folder
+ * to another one (LOST_EXIT) is not started again.
  * @param {{ code: number | null, ready: boolean, asked: string | null, stopping: boolean, scene: string, previous: string | null, dev?: boolean, crashes?: number[], now?: number }} o
  *   `crashes`: when the server fell before, as the last answer gave them
  * @returns {{ start: string, previous: string | null, failed: boolean, crashes?: number[] } | { exit: number, gaveUp?: true }}
  */
 export function afterChild({ code, ready, asked, stopping, scene, previous, dev: inDev = false, crashes = [], now = Date.now() }) {
   if (stopping) return { exit: code ?? 0 };
+  // another server plays this campaign now: a start here would only ask for its folder again
+  if (code === LOST_EXIT) return { exit: code };
   if (code === SWITCH_EXIT && asked) return { start: asked, previous: scene, failed: false };
   if (!ready && code !== 0 && previous) return { start: previous, previous: null, failed: true };
-  const lately = crashes.filter((at) => now - at < CRASHES_MS);
+  const lately = recent(crashes, now);
   // one that falls again before it is ready has not come back yet
   if (inDev || code === 0 || !(ready || lately.length)) return { exit: code ?? 1 };
   if (lately.length >= CRASHES) return { exit: code ?? 1, gaveUp: true };
@@ -306,13 +357,19 @@ async function parent() {
   const childArgs = [
     ...(dev ? ['--dev'] : []), '--port', String(port),
     ...(opts.host ? ['--host', opts.host] : []), ...(opts.publicUrl ? ['--public-url', opts.publicUrl] : []),
+    ...(opts.proxy ? ['--proxy', opts.proxy] : []),
   ];
   let stopping = false;
+  const falls = openFalls(join(places().campaignDir, '.runtime', 'falls.json'));
+  // a person who starts the table again wants it started; in a container nobody does, and what fell before counts on
+  const alone = !dev && !process.stdin.isTTY;
+  if (!alone) falls.clear();
   // Ctrl+C, a closed window or a kill of this process: the child is asked to save and exit, and this process follows it
   // (onStopSignal)
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => {
       stopping = true;
+      falls.clear();
       onStopSignal(current);
     });
   }
@@ -326,16 +383,31 @@ async function parent() {
   let previous = null;
   /** Why the table went back to the scene it left: the child started again tells the GM (DND3D_NOTICE). */
   let notice = '';
-  /** When the server fell (`afterChild`). */
-  let crashes = [];
+  /** When the server fell (`afterChild`), and what it said the last time. */
+  let { at: crashes, why: fellWith } = alone ? falls.read() : { at: [], why: '' };
+  /** A start that failed counts too: a container would try it again without end. */
+  const failedStart = (why) => {
+    if (alone) falls.keep([...recent(crashes, Date.now()), Date.now()], why);
+  };
   /** Only the first start opens the GM's page: after a change of scene or a fall it is open already. */
   let opening = opensPage(opts);
+  /** Every server of this parent carries it: the next one takes the campaign at once from one that was killed (server/store/lock.ts). */
+  const run = randomUUID();
+  if (recent(crashes, Date.now()).length > 0) notice = fell(fellWith);
+  const rest = fallRest(crashes, Date.now());
+  if (rest > 0) {
+    complain(`\nСервер упал ${CRASHES} раза за ${CRASHES_MS / 60_000} минут. Запущу его снова через ${Math.ceil(rest / 60_000)} мин. Чтобы не ждать, остановите стол и запустите заново.\nЧто было перед этим, записано в ${places().logFile}, ошибки — в ${places().crashLog}`);
+    await new Promise((done) => setTimeout(done, rest));
+  }
   for (;;) {
     if (!dev) {
       try {
         await buildScene(scene, { ifNeeded: true });
       } catch (err) {
-        if (!previous) throw err;
+        if (!previous) {
+          failedStart(short(plain(err)));
+          throw err;
+        }
         complain(`\nСцена «${scene}» не собралась: ${plain(err)}\nВозвращаю «${previous}».`);
         notice = notBuilt(scene, previous, short(plain(err)));
         scene = previous;
@@ -348,9 +420,11 @@ async function parent() {
     const next = await new Promise((resolve) => {
       let asked = null;
       let ready = false;
+      /** What the server said as it fell (server/server.mjs `survive`). */
+      let why = '';
       const kid = fork(fileURLToPath(import.meta.url), [scene, ...childArgs], {
         // DND3D_PREPARE: this process builds a scene the child asks for before it closes (`prepare` below)
-        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_PARTY: party.length ? JSON.stringify(party) : '', DND3D_NOTICE: notice, DND3D_TUNNEL: tunnel ? '1' : '', DND3D_OPEN: opening ? '1' : '' },
+        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_RUN: run, DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_PARTY: party.length ? JSON.stringify(party) : '', DND3D_NOTICE: notice, DND3D_TUNNEL: tunnel ? '1' : '', DND3D_OPEN: opening ? '1' : '' },
         stdio: 'inherit',
       });
       current = kid;
@@ -358,6 +432,7 @@ async function parent() {
       party = [];
       notice = '';
       kid.on('message', (m) => {
+        if (m && typeof m === 'object' && typeof m.fell === 'string') why = short(m.fell);
         if (m && typeof m === 'object' && typeof m.switchTo === 'string') {
           asked = m.switchTo;
           carry = m.carry && typeof m.carry === 'object' ? m.carry : null;
@@ -387,15 +462,18 @@ async function parent() {
       kid.on('exit', (code, signal) => {
         current = null;
         const then = afterChild({ code, ready, asked, stopping, scene, previous, dev, crashes });
-        if (then.crashes) complain(`\nСервер упал (код ${code ?? signal}). Запускаю сцену «${scene}» снова: раз ${then.crashes.length} из ${CRASHES} за ${CRASHES_MS / 60_000} минут.`);
-        if (then.gaveUp) complain(`\nСервер упал (код ${code ?? signal}) и за ${CRASHES_MS / 60_000} минут поднимался ${CRASHES} раза, больше не запускаю.\nЧто было перед этим, записано в ${places().logFile}, ошибки — в ${places().crashLog}`);
+        fellWith = why;
+        if (then.crashes || ('exit' in then && then.exit !== 0 && !stopping)) failedStart(why);
+        const what = `${code ?? signal}${why ? `: ${why}` : ''}`;
+        if (then.crashes) complain(`\nСервер упал (код ${what}). Запускаю сцену «${scene}» снова: раз ${then.crashes.length} из ${CRASHES} за ${CRASHES_MS / 60_000} минут.`);
+        if (then.gaveUp) complain(`\nСервер упал (код ${what}) и за ${CRASHES_MS / 60_000} минут поднимался ${CRASHES} раза, больше не запускаю.\nЧто было перед этим, записано в ${places().logFile}, ошибки — в ${places().crashLog}`);
         resolve(then);
       });
     });
     if ('exit' in next) process.exit(next.exit);
     crashes = next.crashes ?? crashes;
     if (next.crashes) {
-      notice = FELL;
+      notice = fell(fellWith);
       await new Promise((done) => setTimeout(done, CRASH_WAIT_MS));
     } else if (next.failed) {
       complain(`\nСцена «${scene}» не запустилась. Возвращаю «${next.start}».`);

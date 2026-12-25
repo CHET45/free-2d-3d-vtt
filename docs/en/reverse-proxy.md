@@ -26,9 +26,11 @@ What `--public-url` changes:
 - The game master's link in the window of the server leads to this address too.
 - Pages opened from this site connect to the table even if the proxy does not pass the header `Host`. Pages of a foreign
   site are still refused.
-- The table believes the header `X-Forwarded-For` of a proxy in your home or Docker network and counts the connections
-  of every visitor apart. Without the option it believes only a proxy on the same computer; everybody who comes through
-  another one has a single address for it.
+- The table believes the header `X-Forwarded-For` of a proxy on the same computer and counts the connections of every
+  visitor apart. A proxy on another computer or in another container is believed when you name its address or network:
+  `--proxy 172.18.0.1` (several apart by commas, a network as `172.16.0.0/12`), or the variable `VTT_PROXY`. Anybody
+  else could write that header himself, so the table does not believe it from the rest of your network; everybody who
+  comes through a proxy it does not know has a single address for it, and the window says once which address to name. In `compose.yaml` it is `VTT_PROXY` in `.env`, empty by default.
 - If the address begins with `https`, the cookie with the game master's key gets the flag `Secure`: the browser will not
   send the key over plain HTTP. So open the game master's page at the https address of the site, or at
   `http://localhost` if you sit at that computer.

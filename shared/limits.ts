@@ -12,7 +12,8 @@ export const LIMITS = {
   playerCharacters: 400, playerTokens: 160, releasedPerName: 3,
   // ranges, inclusive
   stat: [0, 99], defense: [0, 99], speed: [0, 2_000], nightSight: [0, 1_000], hp: [-9_999, 99_999], hpMax: [0, 99_999], hpTemp: [0, 99_999],
-  counter: [-99_999, 999_999], range: [0, 10_000], scale: [0.2, 6], scalePlayer: [0.5, 1.5], maxOwned: [1, 12],
+  /** `over`: what of a step had no room on the sender's number (shared/vitals.ts). */
+  counter: [-99_999, 999_999], over: [-2_000_000, 2_000_000], range: [0, 10_000], scale: [0.2, 6], scalePlayer: [0.5, 1.5], maxOwned: [1, 12],
   /** Every world coordinate, metres. */
   world: 2_000,
   // JSON sizes of hook-owned values
@@ -21,8 +22,8 @@ export const LIMITS = {
     characters: 1_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 8_000_000, state: 64_000_000,
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
     binds: 1_000_000, encounters: 64_000,
-    sound: 10_000, shown: 1_000_000,
-    /** campaign/journal.json: four rings of `journalHistory` lines with every version of each, and the open requests for a roll. */
+    sound: 128_000, shown: 4_000_000,
+    /** campaign/journal.json: five rings of `journalHistory` lines with every version of each, and the open requests for a roll. */
     journal: 4_000_000,
   },
   // Bytes of one frame. `open`: what the transport reads of any socket that is not an authenticated GM (one not yet
@@ -136,10 +137,15 @@ export const LIMITS = {
   sayText: 500,
   /** A service line of the journal: an order of a crowd is cut at it. */
   serviceText: 4_000,
-  /** The words under a picture the GM shows. */
+  /** The words under a picture the GM shows, or the title over his text. */
   pictureTitle: 200,
+  /** A text the GM shows (a letter, a note): a few paragraphs. */
+  handoutText: 2_000,
   /** Pictures the GM has prepared to show. */
   pictureDeck: 100,
+  /** Tracks in the list of the music, and the length of one, ms: up to a day. */
+  soundList: 200,
+  soundMs: [3_000, 86_400_000],
   /** Pictures shown that stay on the players' shelf: so many shown to everyone, and so many shown to some. */
   pictureShelf: 200,
   /**

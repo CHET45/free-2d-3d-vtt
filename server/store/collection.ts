@@ -16,7 +16,7 @@ import type { Collection, Id } from '../../shared/model.ts';
 import type { Verdict } from '../../shared/permissions.ts';
 import type { FileAction, FileProblem, Notice } from '../../shared/protocol.ts';
 import { decodeJsonText } from '../../shared/validate.ts';
-import { readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
+import { givenUp, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
 import type { ReplaceOptions } from './atomic.ts';
 import type { BackupReason, Backups, Pending } from './backups.ts';
 import { pollDir } from './poll.ts';
@@ -1015,7 +1015,7 @@ export async function openCollection<T extends object>(
         const copy = env.backups.keepSync(spec.name, slot.id, Buffer.from(spec.print(entry.value), 'utf8'), 'pending');
         entry.pendingKept = entry.value;
         entry.pendingCopy = path.basename(copy);
-        const why = entry.parked === 'busy' ? 'он занят' : entry.parked === 'broken' ? 'он сломан' : 'он изменён снаружи';
+        const why = givenUp(slot.file) ? 'папку кампании занял другой сервер' : entry.parked === 'busy' ? 'он занят' : entry.parked === 'broken' ? 'он сломан' : 'он изменён снаружи';
         env.log(`Правки ${slot.rel} не записаны в файл (${why}); они сохранены в ${path.relative(env.campaignDir, copy).split(path.sep).join('/')}`);
       } catch (e) {
         env.log(`Правки ${slot.rel} не записаны и не сохранены: ${textOf(e)}`);

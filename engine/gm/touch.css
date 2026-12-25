@@ -38,6 +38,4 @@
   .hud:has(> .sh-dock:not([hidden])) .sh-top-row > .sh-scene { max-width: 296px; }
   .hud:has(> .sh-dock:not([hidden])) .sh-scene-text { min-width: 0; }
   .hud:has(> .sh-dock:not([hidden])) .sh-scene-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* beside an open console the round bar stands on the second row, where the floors begin */
-  .hud:has(> .sh-strip.sh-row1 .turn-bar) > .floors { margin-top: 58px; }
 }

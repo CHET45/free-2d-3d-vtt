@@ -17,7 +17,7 @@ import type { TableStore, Target } from '../../table/state/store.ts';
 import type { Table } from '../../table/table.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { field } from '../../table/ui/field.ts';
-import { avatar } from '../../table/ui/parts.ts';
+import { avatar, typedStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
@@ -295,7 +295,7 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
       value: hp.hp,
       // the maximum of this moment, not of the render: another screen may have changed it since
       parse: (text, current) => readRowHp(text, current, store.hpOf(target)?.hpMax ?? hp.hpMax),
-      commit: (v) => store.patchVitals(target, setHp(v)),
+      commit: (v, _shown, text) => store.patchVitals(target, setHp(v, typedStep(text, hp.hp))),
       reset: true,
     })}><span class="gm-trow-max">/ ${hp.hpMax}</span></span>`;
 

@@ -1,6 +1,8 @@
-// A player's phone at the table: the screen stays lit while the page is open and linked, and a page that comes back to
+// A phone or a tablet at the table, a player's or the GM's: the screen stays lit while the page is open and linked, and a page that comes back to
 // the front asks the server at once whether the link still lives. A phone cuts the socket of a page in the background
 // without telling it, and the page would say «На связи» for up to 45 s more.
+
+import { curtain } from './scene-curtain.ts';
 
 /** What the browser gives for the screen; none in an old browser and over plain http (a phone at `http://192.168…`). */
 export interface ScreenLock { request(type: 'screen'): Promise<{ release(): Promise<void>; addEventListener?(type: 'release', fn: () => void): void }> }
@@ -65,4 +67,42 @@ export async function checkReturn(link: ReturnLink, answered: () => void = () =>
   } catch {
     if (link.connected && link.id === id) link.renew();
   }
+}
+
+/** How long a returning page waits for the server's answer before it makes the link anew, ms. */
+export const RETURN_MS = 3_000;
+
+/** What `keepAwake` needs of a page's link: the socket.io client of engine/net/socket.ts, or a stand-in. */
+export interface AwakeSocket {
+  readonly connected: boolean;
+  readonly id?: string;
+  timeout(ms: number): { emitWithAck(event: 'time'): Promise<unknown> };
+  disconnect(): { connect(): unknown };
+}
+
+/**
+ * The page's screen stays lit while `live()` says the table is linked (call the returned function when that may have
+ * changed), and a page that comes back to the front asks at once whether its link still lives; `answered` hears the
+ * answer (the server clock measures itself again).
+ */
+export function keepAwake(socket: AwakeSocket, live: () => boolean, answered: () => void): () => void {
+  const awake = createAwake({
+    lock: (globalThis.navigator as { wakeLock?: ScreenLock } | undefined)?.wakeLock,
+    visible: () => document.visibilityState !== 'hidden',
+  });
+  const stayLit = (): void => awake.sync(live());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') return;
+    stayLit();
+    // the server is leaving for another scene: a slow answer is no dead link, and a link made anew would lift the curtain early
+    if (curtain.up()) return;
+    void checkReturn({
+      get connected() { return socket.connected; },
+      get id() { return socket.id; },
+      ping: () => socket.timeout(RETURN_MS).emitWithAck('time'),
+      renew: () => void socket.disconnect().connect(),
+    }, answered);
+  });
+  stayLit();
+  return stayLit;
 }

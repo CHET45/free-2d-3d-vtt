@@ -3,8 +3,10 @@
 // hold, «×» to take one back and «+ персонаж» to give one. Giving and taking set the character's owner (char:patch),
 // which the server sends to the player's page at once. A player of the roster has his personal link with «Копировать»,
 // «Новый ключ» (the old link stops working and his open pages are cut off) and «Удалить»; «Добавить игрока» puts a name
-// on the roster, and the first one closes the table to typed names (campaign/players.json, requests `players:set`). Under
-// them the link of the screen for a television (`tv:set`): it shows what the players' characters see, and takes no presses.
+// on the roster, and the first one closes the table to typed names (campaign/players.json, requests `players:set`): the GM
+// is asked first, and gives links at once to everybody who plays. He reads there whose open pages get the link by
+// themselves and play on (`RosterEntry.hand`, server/identity.ts), and whom he sends it to. Under them the link of the
+// screen for a television (`tv:set`): it shows what the players' characters see, and takes no presses.
 
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
@@ -115,6 +117,8 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   /** The row whose link was copied a moment ago. */
   let copied: string | null = null;
   let note: string | null = null;
+  /** The first personal link, not given yet: the GM is told what it does to those who play by a typed name. `at`: where it was asked for, the player's row, the field for a new name, or the button for everybody. */
+  let first: { name: string; at: 'row' | 'field' | 'all' } | null = null;
 
   wire.on('snapshot', (s: Snapshot) => {
     keys = s.players ?? [];
@@ -130,9 +134,11 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   });
   wire.on('players', (list: PlayerKey[]) => {
     keys = list;
+    if (list.length > 0) first = null;
     if (added !== null && list.some((k) => sameName(k.name, added))) {
-      open = added;
+      const name = added;
       added = null;
+      if (!store.chars().some((c) => c.kind === 'pc' && sameName(c.owner, name))) open = name;
     }
     view.refresh();
   });
@@ -183,13 +189,65 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       return;
     }
     input.removeAttribute('aria-invalid');
+    if (keys.length === 0 && store.roster().length > 0) {
+      first = { name, at: 'field' };
+      view.refresh();
+      return;
+    }
     void addPlayer(name).then((ok) => {
       if (ok) input.value = '';
     });
   };
-  const addPlayer = (name: string): Promise<boolean> => {
+  /** Whose open pages the server would give their links to now (`RosterEntry.hand`), of these names. */
+  const byThemselves = (names: string[]): string[] => names.filter((n) => store.roster().some((r) => r.hand === true && sameName(r.name, n)));
+  const addPlayer = async (name: string, also: string[] = []): Promise<boolean> => {
     added = name;
-    return send({ kind: 'add', name }, t`Игрок ${name} добавлен: отправьте ему его личную ссылку`);
+    const all = [name, ...also];
+    const hand = byThemselves(all);
+    const rest = all.filter((n) => !hand.includes(n));
+    const ok = await send({ kind: 'add', name, ...(also.length > 0 ? { also } : {}), ...(hand.length > 0 ? { hand } : {}) },
+      rest.length === 0 ? t('Личные ссылки готовы')
+      : also.length > 0 ? t`Личные ссылки готовы. Отправьте их сами: ${rest.join(', ')}`
+      : t`Игрок ${name} добавлен: отправьте ему его личную ссылку`);
+    if (!ok) added = null;
+    return ok;
+  };
+  /** What the first personal link does, asked before it is given: to `name`, or to everybody of `all`. */
+  const askFirst = (name: string, off: boolean, all?: string[]): Tpl => {
+    const others = (all ?? playerLines(store.roster(), [], keys).filter((l) => l.key === undefined).map((l) => l.name)).filter((n) => !sameName(n, name));
+    const names = [name, ...others];
+    const hand = byThemselves(names);
+    const rest = names.filter((n) => !hand.includes(n));
+    const give = (also: string[]): void => {
+      const typed = first?.at === 'field';
+      void addPlayer(name, also).then((ok) => {
+        const input = host.querySelector<HTMLInputElement>('.gm-player-add');
+        if (ok && typed && input) input.value = '';
+      });
+    };
+    return html`<div class="gm-assign gm-first-link" role="group" aria-label=${t('Первая личная ссылка')}>
+      <div class="gm-assign-title">${t('После этого стол пускает только по личным ссылкам: по одному имени больше не войти.')}</div>
+      ${others.length && all === undefined ? html`<div class="gm-assign-title">${t`Сейчас без ссылки играют: ${others.join(', ')}. Дайте ссылки и им, иначе они выйдут из-за стола.`}</div>` : nothing}
+      ${web ? html`<div class="gm-assign-sub">${t('Стол открыт в интернет: под чужим именем мог сесть посторонний, поэтому открытым страницам ссылки не раздаются.')}</div>` : nothing}
+      ${hand.length ? html`<div class="gm-assign-sub">${t`Получат ссылку сами: ${hand.join(', ')}. Их страницы открыты и играют дальше. Убедитесь, что под этими именами сидят они.`}</div>` : nothing}
+      ${rest.length ? html`<div class="gm-assign-sub">${t`Ссылку отправьте сами: ${rest.join(', ')}. Без неё за стол больше не войти.`}</div>` : nothing}
+      ${all !== undefined
+        ? html`<button class="btn primary gm-first-all" type="button" ?disabled=${off} @click=${() => give(others)}>${t('Дать ссылки всем')}</button>`
+        : others.length
+          ? html`<button class="btn primary gm-first-all" type="button" ?disabled=${off} @click=${() => give(others)}>${t('Дать ссылки всем, кто играет')}</button>
+          <button class="btn gm-first-one" type="button" ?disabled=${off} @click=${() => give([])}>${t`Только игроку ${name}`}</button>`
+          : html`<button class="btn primary gm-first-one" type="button" ?disabled=${off} @click=${() => give([])}>${t('Дать ссылку')}</button>`}
+      <button class="btn" type="button" @click=${() => { first = null; view.refresh(); }}>${t('Отмена')}</button>
+    </div>`;
+  };
+  /** A personal link asked for in the player's row: the first one closes the table to typed names, so the GM is asked. */
+  const invite = (name: string): void => {
+    if (keys.length > 0) {
+      void addPlayer(name);
+      return;
+    }
+    first = { name, at: 'row' };
+    view.refresh();
   };
 
   const answer = async (k: Knock, ok: boolean): Promise<void> => {
@@ -220,12 +278,6 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
         <button class="btn gm-door-no" type="button" ?disabled=${off} @click=${() => void answer(k, false)}>${t('Отказать')}</button></div>`)}
       ${knocks.length > AT_DOOR ? html`<div class="panel gm-door-row">${t`и ещё ${knocks.length - AT_DOOR}: раздел «Игроки»`}</div>` : nothing}`;
   });
-  /** A personal link for every name the table knows; the pages open now join again by them. */
-  const giveLinks = async (names: string[]): Promise<void> => {
-    for (const name of names) if (!(await send({ kind: 'add', name }, t`Игрок ${name}: ссылка готова`))) return;
-    view.refresh();
-  };
-
   const copy = async (name: string, link: string, input: HTMLInputElement | null): Promise<void> => {
     try {
       await navigator.clipboard.writeText(link);
@@ -246,9 +298,9 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     const all = store.chars();
     const { free, taken } = giveChoices(l.name, all);
     const pick = (c: CharView, label: string): Tpl => html`<button class="gm-pick" type="button" data-char=${c.id} ?disabled=${off}
-      title=${c.owner ? t`Забрать у ${c.owner} и отдать ${l.name}` : t`Отдать ${l.name}`} @click=${() => give(c, l.name)}>${label}</button>`;
+      title=${c.owner ? t`Сейчас у игрока ${c.owner}. Отдать игроку ${l.name}` : t`Отдать игроку ${l.name}`} @click=${() => give(c, l.name)}>${label}</button>`;
     return html`<div class="gm-assign gm-player-give-list">
-      <div class="gm-assign-title">${t`Какого персонажа отдать ${l.name}?`}</div>
+      <div class="gm-assign-title">${t`${l.name}: какого персонажа отдать?`}</div>
       ${free.length ? html`<div class="gm-assign-sub">${t('Свободные')}</div><div class="gm-picks">${free.map((c) => pick(c, c.name))}</div>` : nothing}
       ${taken.length ? html`<div class="gm-assign-sub">${t('У других игроков')}</div><div class="gm-picks">${taken.map((c) => pick(c, `${c.name} · ${c.owner}`))}</div>` : nothing}
       ${!free.length && !taken.length ? html`<p class="gm-empty">${t('Нет персонажей игроков. Создайте их в «Фигурках».')}</p>` : nothing}
@@ -260,7 +312,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   const linkRow = (l: PlayerLine & { key: string }, off: boolean): Tpl => {
     const link = personalLink(site ?? pageOrigin(), l.key);
     return html`<div class="gm-player-link">
-      <input class="inp" readonly aria-label=${t`Личная ссылка ${l.name}`} .value=${link}>
+      <input class="inp" readonly aria-label=${t`Личная ссылка игрока ${l.name}`} .value=${link}>
       <button class="btn gm-player-copy" type="button"
         @click=${(e: Event) => void copy(l.name, link, (e.currentTarget as HTMLElement).previousElementSibling as HTMLInputElement | null)}
         >${copied === l.name ? t('Скопировано') : t('Копировать')}</button>
@@ -313,7 +365,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       <div class="gm-picks gm-player-chars">
         ${l.chars.length
           ? repeat(l.chars, (c) => c.id, (c) => html`<span class="sh-chip gm-player-char" data-char=${c.id}>${c.name}
-              <button class="gm-player-take" type="button" aria-label=${t`Забрать «${c.name}» у ${l.name}`} title=${t('Забрать персонажа у игрока')}
+              <button class="gm-player-take" type="button" aria-label=${t`Забрать «${c.name}» у игрока ${l.name}`} title=${t('Забрать персонажа у игрока')}
                 ?disabled=${off} @click=${() => { const ch = chars.find((x) => x.id === c.id); if (ch) give(ch, null); }}>×</button></span>`)
           : html`<span class="gm-player-none">${t('персонажа нет')}</span>`}
         <button class="sh-chip gm-player-give" type="button" aria-expanded=${open !== null && sameName(open, l.name) ? 'true' : 'false'} ?disabled=${off}
@@ -321,8 +373,9 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       </div>
       ${key !== undefined
         ? linkRow({ ...l, key }, off)
+        : first?.at === 'row' && sameName(first.name, l.name) ? askFirst(l.name, off)
         : html`<div class="gm-player-link"><button class="btn gm-player-invite" type="button" ?disabled=${off}
-            title=${t('Добавить в список игроков и дать личную ссылку')} @click=${() => void addPlayer(l.name)}>${t('Дать личную ссылку')}</button></div>`}
+            title=${t('Добавить в список игроков и дать личную ссылку')} @click=${() => invite(l.name)}>${t('Дать личную ссылку')}</button></div>`}
       ${open !== null && sameName(open, l.name) ? choices(l, off) : nothing}
     </div>`;
   };
@@ -334,8 +387,9 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     return html`<div class="gm-players-list">
       ${repeat(knocks, (k) => k.id, (k) => knockRow(k, off))}
       ${web && !keyed ? html`<div class="gm-item gm-open-link"><p class="gm-hint">${t('Стол открыт по общей ссылке: любой, у кого она есть, войдёт под свободным именем. Надёжнее дать каждому свою ссылку.')}</p>
-        ${lines.length ? twoStep(t('Раздать личные ссылки'), t('Точно? Общая ссылка перестанет работать'), () => void giveLinks(lines.map((l) => l.name)),
-          { cls: 'gm-give-links', title: t('Личная ссылка каждому игроку из списка ниже: скопируйте и отправьте их'), disabled: off }) : nothing}</div>` : nothing}
+        ${lines.length === 0 ? nothing : first?.at === 'all' ? askFirst(lines[0].name, off, lines.map((l) => l.name))
+          : html`<button class="btn gm-give-links" type="button" title=${t('Личная ссылка каждому игроку из списка ниже: скопируйте и отправьте их')} ?disabled=${off}
+            @click=${() => { first = { name: lines[0].name, at: 'all' }; view.refresh(); }}>${t('Раздать личные ссылки')}</button>`}</div>` : nothing}
       <div class="gm-block-title">${t('Личные ссылки игроков')}</div>
       <p class="gm-hint gm-players-mode">${keyed
         ? t('Стол пускает игроков только по личным ссылкам: ссылка открывает стол под именем игрока, с его персонажами.')
@@ -348,6 +402,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       <label class="gm-field"><span>${t('Добавить игрока')}</span>
         <input class="inp gm-player-add" type="text" autocomplete="off" maxlength=${LIMITS.playerName} placeholder=${t('Имя и Enter')}
           ?disabled=${off} @keydown=${addName}></label>
+      ${first?.at === 'field' ? askFirst(first.name, off) : nothing}
       ${tvBlock(off)}
     </div>`;
   });

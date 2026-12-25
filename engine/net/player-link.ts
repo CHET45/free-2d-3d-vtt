@@ -3,20 +3,21 @@
 // switches the GM turns and their toasts, the name and the personal key of this page.
 
 import type { Settings } from '../../shared/model.ts';
+import { isPhone, onPhone } from '../shell/phone.ts';
 import type { TableHost } from '../table/host.ts';
 import type { Table } from '../table/table.ts';
 import type { SessionSocket } from './protocol.ts';
-import { checkReturn, createAwake, type ScreenLock } from './awake.ts';
+import { keepAwake } from './awake.ts';
 import { deviceSecret } from './device.ts';
+import { keepKey, PAGE_STORE } from './player-key.ts';
 import { PROTOCOL } from './protocol.ts';
 import { askName, createNotices, el, showKeyNeeded, switchToasts } from './ui.ts';
 import { t } from '../../shared/i18n.ts';
 
 const NAME_KEY = 'dnd3d-player-name';
-/** The server answers a page that came back to the front within this long, or the link is made anew. */
-const RETURN_MS = 3_000;
 
-function loadName(): string {
+/** The name kept on this device; '' without one. */
+export function loadName(): string {
   try {
     return localStorage.getItem(NAME_KEY) ?? '';
   } catch {
@@ -39,7 +40,7 @@ export function pageName(key: string | null): Promise<string> {
 
 export interface PlayerLinkOptions {
   key: string | null;
-  toast(text: string): void;
+  toast(text: string, about?: string): void;
   /** The switches as they are now (each snapshot and change): the 3D page locks its camera by `camLock`. */
   onSettings?(s: Settings): void;
 }
@@ -49,16 +50,20 @@ export interface PlayerLinkOptions {
  * be connected yet (`connect('player', '', { autoConnect: false })`), so nothing the server sends is missed.
  */
 export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: Table, o: PlayerLinkOptions): { start(name: string): void } {
-  const { key, toast } = o;
+  const { toast } = o;
+  let { key } = o;
   const status = el('button', 'panel net-status');
   status.type = 'button';
   const text = el('span', 'net-text');
   status.append(el('span', 'net-dot'), text);
-  status.title = key ? t('Щёлкните, чтобы сменить персонажа') : t('Щёлкните, чтобы сменить персонажа или имя');
+  const showTitle = (): void => {
+    status.title = key ? t('Щёлкните, чтобы сменить персонажа') : t('Щёлкните, чтобы сменить персонажа или имя');
+  };
+  showTitle();
   // in the top-left row after the scene button, the notices on the line under it
   const { top, notices: noticeLine } = host.ui.shell;
   top.appendChild(status);
-  const notices = createNotices(noticeLine);
+  const notices = createNotices(noticeLine, () => press());
   const { store } = table;
 
   /** The store stays connecting until the first connect, so a link that cannot be made would never show as lost. */
@@ -87,7 +92,10 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
       : ['connecting', t('Подключение…')];
     status.dataset.state = state;
     text.textContent = label;
+    // on a phone the status is a dot (session.css): a link that is down is told in words as well
+    notices.link(state === 'offline' && isPhone() ? label : null);
   };
+  onPhone(showStatus);
   // a rename inside the lobby is told as a change of selection
   store.on(['phase', 'selection'], showStatus);
   // Socket.IO gives up after a refusal in the handshake and after the server drops the screen: the page comes back itself
@@ -117,6 +125,15 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     saveName(you.name);
     if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, name: you.name };
   });
+  // the GM gave this player a personal link: the page plays on and comes back by it
+  socket.on('key', (given, kept?: () => void) => {
+    key = given;
+    keepKey(given);
+    if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, key: given };
+    kept?.();
+    showTitle();
+    toast(t('Ведущий дал вам личную ссылку. Этот браузер её запомнил: входите, как раньше'));
+  });
   let sentAway: 'screens' | 'watchers' | 'key' | null = null;
   socket.on('bye', (reason) => {
     // a television has a link of its own (engine/net/tv/link.ts)
@@ -135,23 +152,8 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   });
   showStatus();
   // a phone: the screen stays lit at the table, and a page that comes back asks whether the link still lives
-  const awake = createAwake({
-    lock: (globalThis.navigator as { wakeLock?: ScreenLock } | undefined)?.wakeLock,
-    visible: () => document.visibilityState !== 'hidden',
-  });
-  const stayLit = (): void => awake.sync(store.phase() === 'ready');
-  store.on('phase', stayLit);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') return;
-    stayLit();
-    void checkReturn({
-      get connected() { return socket.connected; },
-      get id() { return socket.id; },
-      ping: () => socket.timeout(RETURN_MS).emitWithAck('time'),
-      renew: () => void socket.disconnect().connect(),
-    }, () => void table.clock.measure());
-  });
-  status.addEventListener('click', () => {
+  store.on('phase', keepAwake(socket, () => store.phase() === 'ready', () => void table.clock.measure()));
+  const press = (): void => {
     if (store.phase() === 'stale') {
       location.reload();
       return;
@@ -165,7 +167,8 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
       return;
     }
     table.openLobby();
-  });
+  };
+  status.addEventListener('click', press);
 
   // ── The table switches ────────────────────────────────────────────────────
   /** The name the switches are read for: during a rename the one asked for, since the permission it moved arrives first. */
@@ -173,6 +176,8 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   const showSwitches = (s: Settings): void => {
     o.onSettings?.(s);
     notices.show(s, viewer());
+    // on a phone the notices take no room by themselves: what stands under them is placed anew
+    host.ui.shell.relayout();
   };
   /** The switches as last told, and the name they were read for; the first snapshot is the state the page starts from, not news. */
   let told: Settings | null = null;
@@ -182,7 +187,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     const s = store.settings();
     const name = viewer();
     showSwitches(s);
-    if (told && name === toldTo) for (const line of switchToasts(told, s, name)) toast(line);
+    if (told && name === toldTo) for (const [line, about] of switchToasts(told, s, name)) toast(line, about);
     told = s;
     toldTo = name;
   });
@@ -190,7 +195,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
 
   return {
     start(name) {
-      const device = deviceSecret({ get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
+      const device = deviceSecret(PAGE_STORE);
       socket.auth = { role: 'player', name, ...(key ? { key } : {}), device, protocol: PROTOCOL };
       socket.connect();
     },

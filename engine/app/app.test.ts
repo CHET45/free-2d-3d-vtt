@@ -8,6 +8,8 @@ import { createActions } from './actions.ts';
 import { hazeWithin } from './air.ts';
 import { createLevels, levelKey } from './levels.ts';
 import { createNotes } from './notes.ts';
+import { createPlaces } from './places.ts';
+import type { PlacesHost } from './places.ts';
 
 const quiet = (fn: () => void): void => {
   const was = console.error;
@@ -123,4 +125,31 @@ test('where the scenery is drawn to a reach the haze closes before its edge, and
   const near = hazeWithin(fog, 65);
   assert.ok(near.far < 65 && near.near < near.far);
   assert.deepEqual(hazeWithin({ near: 10, far: 40 }, 65), { near: 10, far: 40 });
+});
+
+test('a label over a figurine the viewer can take lets the press through, and takes it again when the figurine is gone', () => {
+  const label = () => {
+    const names = new Set<string>();
+    return { names, style: {}, offsetWidth: 60, offsetHeight: 20, classList: { add: (n: string) => names.add(n), remove: (n: string) => names.delete(n), toggle: (n: string, on: boolean) => (on ? names.add(n) : names.delete(n)) } };
+  };
+  const labels = new Map([['stairs', label()], ['bar', label()]]);
+  const place = (id: string, x: number) => ({ id, level: 'ground', target: new THREE.Vector3(x, 0, 0), proxies: [] });
+  const places = createPlaces({
+    built: { places: [place('stairs', 0), place('bar', 4)] }, ui: { labels, hidePlaces() {}, setPlaces() {} }, open: () => true, redraw() {},
+  } as unknown as PlacesHost);
+  const camera = new THREE.PerspectiveCamera(40, 2, 0.1, 100);
+  camera.position.set(0, 5, 12);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const yields = () => [...labels.values()].map((l) => l.names.has('yields'));
+  places.labels(true, camera, 1000, 500);
+  assert.deepEqual(yields(), [false, false]);
+  // the figurine stands at the foot of the stairs, in the middle of the picture
+  let boxes = [{ x0: 485, y0: 200, x1: 515, y1: 270 }];
+  places.yieldTo(() => boxes);
+  places.labels(true, camera, 1000, 500);
+  assert.deepEqual(yields(), [true, false]);
+  boxes = [];
+  places.labels(true, camera, 1000, 500);
+  assert.deepEqual(yields(), [false, false]);
 });

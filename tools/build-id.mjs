@@ -69,16 +69,15 @@ export function buildIdOf(html) {
 
 /**
  * The build a GM page loaded now would run, for the server: in dev mode the id of the sources as they are; otherwise
- * the id the built page carries (`gmDir`/index.html), null when it carries none (built before ids, or unreadable).
+ * the id the built page carries (`gmDir`/index.html), null when it carries none (built before ids). Rejects when the
+ * page cannot be read or is half written (a build is putting it there): that says nothing about the build.
  */
 export function servedBuild(scene, { dev, gmDir }) {
   if (dev) return () => sceneBuildId(scene);
   return async () => {
-    try {
-      return buildIdOf(await readFile(join(gmDir, 'index.html'), 'utf8'));
-    } catch {
-      return null;
-    }
+    const html = await readFile(join(gmDir, 'index.html'), 'utf8');
+    if (!/<\/html>/i.test(html)) throw new Error('index.html is half written');
+    return buildIdOf(html);
   };
 }
 

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { PRESETS, detailOf } from './quality.ts';
-import { applyTextureDetail, watchTextures } from './textures.ts';
+import { applyDetailTo, applyTextureDetail, watchNewTextures } from './textures.ts';
 
 test('detailOf: the detail follows the scene resolution of the settings', () => {
   assert.deepEqual(detailOf(PRESETS.high, 16), { scale: 1, anisotropy: 8, half: false });
@@ -134,20 +134,49 @@ test('a texture that left the scene undisposed still gets its image back, and is
   assert.equal(tex.image, big, 'a later dispose changes nothing');
 });
 
-test('watchTextures re-applies the detail when the page holds more textures than before, and only then', () => {
-  let count = 10;
-  let applied = 0;
-  const check = watchTextures(() => count, () => applied++);
-  check();
-  assert.equal(applied, 0, 'the first count is the start');
-  count = 12;
-  check();
-  assert.equal(applied, 1, 'a new figurine or die brought textures');
-  check();
-  count = 11;
-  check();
-  assert.equal(applied, 1, 'fewer or the same: nothing to do');
-  count = 13;
-  check();
-  assert.equal(applied, 2);
+test('the textures a renderer meets for the first time are handed out once each; a restored context starts over', () => {
+  const make = (records = new WeakMap()) => ({
+    has: (o) => records.has(o),
+    get: (o) => {
+      if (!records.has(o)) records.set(o, {});
+      return records.get(o);
+    },
+  });
+  const renderer = { properties: make() };
+  const take = watchNewTextures(renderer);
+  const a = new THREE.Texture({ fake: true, width: 512, height: 512 });
+  const b = new THREE.Texture();
+  const material = new THREE.MeshBasicMaterial();
+  renderer.properties.get(a);
+  renderer.properties.get(a);
+  renderer.properties.get(material);
+  assert.deepEqual(take(), [a], 'met once, a material is no texture');
+  renderer.properties.get(a);
+  assert.deepEqual(take(), [], 'a texture met before is not new');
+  renderer.properties.get(b);
+  applyDetailTo(take(), { scale: 0.5, anisotropy: 1, half: true }, host);
+  assert.equal(b.anisotropy, 1);
+  renderer.properties = make();
+  assert.equal(take(), null, 'new records: every texture is new');
+  renderer.properties.get(b);
+  assert.deepEqual(take(), [b]);
+});
+
+test('a new texture takes the detail alone: halved, and given back with the rest on the way up', () => {
+  const t = scene();
+  applyTextureDetail(t.s, { scale: 0.5, anisotropy: 1, half: true }, host);
+  const big = { fake: true, width: 512, height: 512 };
+  const live = new THREE.Texture({ fake: true, width: 512, height: 512 });
+  live.userData.live = true;
+  const figure = new THREE.Texture(big);
+  t.s.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: figure })));
+  applyDetailTo([figure, live], { scale: 0.5, anisotropy: 1, half: true }, host);
+  assert.equal(figure.image.width, 256);
+  assert.equal(live.image.width, 512, 'a live picture keeps its size');
+  const bones = new THREE.DataTexture(new Uint8Array(4 * 64 * 64), 64, 64);
+  const v = bones.version;
+  applyDetailTo([bones], { scale: 0.5, anisotropy: 4, half: true }, host);
+  assert.equal(bones.version, v, 'numbers, not a picture: not uploaded again');
+  applyTextureDetail(t.s, { scale: 1, anisotropy: 8, half: false }, host);
+  assert.equal(figure.image, big);
 });

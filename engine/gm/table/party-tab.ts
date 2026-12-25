@@ -8,12 +8,14 @@ import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { energyCounter } from '../../../shared/cursed-energy.ts';
 import { sameName } from '../../../shared/ids.ts';
-import type { Counter, Id } from '../../../shared/model.ts';
+import type { Counter, DeathSaves, Id } from '../../../shared/model.ts';
+import { deathSavesShown } from '../../../shared/rest.ts';
 import type { Hp } from '../../../shared/view.ts';
 import { energyOn } from '../../table/state/magic.ts';
 import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../../table/state/read.ts';
 import type { TableStore } from '../../table/state/store.ts';
 import type { Table } from '../../table/table.ts';
+import { deathEnd } from '../../table/ui/conditions.ts';
 import { openHpPop } from '../../table/ui/hp-pop.ts';
 import { hpStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
@@ -56,6 +58,8 @@ export interface PartyLine {
   online: boolean;
   token: Id | null;
   hp: Hp | null;
+  /** The marks of the death saves at 0 hit points and below; null above. */
+  death: DeathSaves | null;
   defense: number | null;
   passive: number | null;
   /** «cur/max» of the counter of cursed energy, null when the sheet has none. */
@@ -73,9 +77,10 @@ export function partyLines(store: TableStore): PartyLine[] {
     const token = store.tokensOf(c.id)[0]?.id ?? null;
     const sheet = hasSheet(c) ? c : null;
     const ce = sheet ? energyCounter(store.countersOf({ char: c.id, token: null })) : null;
+    const hp = store.hpOf({ char: c.id, token: null });
     lines.push({
-      char: c.id, name: c.name, owner: c.owner, online: online(c.owner), token,
-      hp: store.hpOf({ char: c.id, token: null }),
+      char: c.id, name: c.name, owner: c.owner, online: online(c.owner), token, hp,
+      death: sheet && hp && deathSavesShown(hp.hp) ? sheet.deathSaves ?? { ok: 0, fail: 0 } : null,
       defense: sheet ? defenseOf(sheet, defenseTokens(sheet, store.tokensOf(c.id), token)).value : null,
       passive: sheet?.calc?.passive.value ?? null,
       ce: ce ? counterText(ce) : null,
@@ -84,7 +89,7 @@ export function partyLines(store: TableStore): PartyLine[] {
   lines.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   for (const r of partyRows(store)) {
     if (r.chars.length > 0) continue;
-    lines.push({ char: null, name: r.name, owner: r.name, online: r.online, token: null, hp: null, defense: null, passive: null, ce: null });
+    lines.push({ char: null, name: r.name, owner: r.name, online: r.online, token: null, hp: null, death: null, defense: null, passive: null, ce: null });
   }
   return lines;
 }
@@ -111,6 +116,29 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
     const where = l.online ? t('на связи') : t('не в сети');
     return l.char === null ? t`персонажа нет · ${where}` : `${l.owner} · ${where}`;
   };
+
+  const deathNote = (d: DeathSaves) => {
+    const end = deathEnd(d);
+    return html`<div class=${`pt-death${d.fail > d.ok && end ? ' pt-dead' : ''}`}>${t`Спасброски от смерти: успехи ${d.ok}, провалы ${d.fail}`}${end ? ` · ${end}` : ''}</div>`;
+  };
+  // the third mark of a kind is told to the GM wherever he looks; what it means is his to say
+  const ended = new Map<Id, string>();
+  const watchDeath = (told: boolean): void => {
+    const now = partyLines(store).filter((l) => l.char !== null && l.death !== null);
+    for (const l of now) {
+      const end = deathEnd(l.death as DeathSaves);
+      if (end && told && ended.get(l.char as Id) !== end) table.toast((l.death as DeathSaves).ok >= 3 ? t`${l.name}: третий успех, стабилен` : t`${l.name}: третий провал спасброска от смерти`);
+      ended.set(l.char as Id, end);
+    }
+    for (const id of ended.keys()) if (!now.some((l) => l.char === id)) ended.delete(id);
+  };
+  let known = store.phase() === 'ready';
+  if (known) watchDeath(false);
+  const offDeath = store.on(['chars', 'phase'], () => {
+    const ready = store.phase() === 'ready';
+    if (ready) watchDeath(known);
+    known = ready;
+  });
 
   /** A press on the numbers: the same window as on the bottom panel, a number and then damage, healing or temporary points. */
   const typeHp = (who: { char: Id; token: null }) => (e: Event): void => {
@@ -145,7 +173,7 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
         <td>${l.char === null
           ? html`<b class="pt-name">${l.name}</b>`
           : html`<button class="pt-char" type="button" title=${l.token === null ? t('Открыть лист. Фигурки нет на сцене') : t('Открыть лист и навести камеру')}
-              @click=${() => open(l.char as Id, l.token)}>${l.name}</button>`}<div class="mut pt-who">${who(l)}</div></td>
+              @click=${() => open(l.char as Id, l.token)}>${l.name}</button>`}<div class="mut pt-who">${who(l)}</div>${l.death ? deathNote(l.death) : nothing}</td>
         <td>${l.hp ? mini(l, l.hp, off) : dash}</td>
         <td>${l.defense ?? dash}</td>
         <td>${l.passive ?? dash}</td>
@@ -163,5 +191,10 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
   tab.onHide(() => {
     visible = false;
   });
-  return { dispose: () => view.dispose() };
+  return {
+    dispose() {
+      offDeath();
+      view.dispose();
+    },
+  };
 }

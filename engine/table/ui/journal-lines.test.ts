@@ -136,7 +136,13 @@ test('a cast: the caster\'s name, the glyph, the ability and the targets; the GM
   });
   const gmv = lineView({ id: 'c-c1', at: 5, kind: 'cast', cast: { ...cast, by: '', gm: { audience: 'gm', unseen: [{ token: 't3', name: 'Тень' }], over: 10 } } }, gmCtx());
   assert.equal(gmv.kind === 'msg' && gmv.mine, true, 'the GM\'s own cast');
-  assert.equal(gmv.kind === 'msg' && gmv.body.type === 'cast' && gmv.body.note, 'игроки не видят · ещё цели: Тень · вне дальности на 3,0 м (10 фт)');
+  assert.equal(gmv.kind === 'msg' && gmv.body.type === 'cast' && gmv.body.note, 'игроки не видят · ещё цели, их игроки не видят: Тень · вне дальности на 3,0 м (10 фт)');
+  // the only targets are those the players do not see
+  const only = lineView({ id: 'c-c1', at: 5, kind: 'cast', cast: { ...cast, by: '', targets: [], gm: { audience: 'all', unseen: [{ token: 't3', name: 'Тень' }, { token: 't4', name: 'Волк' }], over: null } } }, gmCtx());
+  assert.deepEqual(only.kind === 'msg' && only.body.type === 'cast' && [only.body.text, only.body.note], ['Рывок с ударом → Тень, Волк', 'игроки этих целей не видят']);
+  // no player got it at all: it is the cast they did not see
+  const missed = lineView({ id: 'c-c1', at: 5, kind: 'cast', cast: { ...cast, by: '', gm: { audience: 'all', unseen: [{ token: 't3', name: 'Тень' }], missed: true, over: null } } }, gmCtx());
+  assert.deepEqual(missed.kind === 'msg' && missed.body.type === 'cast' && [missed.body.text, missed.body.note], ['Рывок с ударом → Мирра Тест, Тень', 'игроки не видят']);
   // a figurine without a known character falls back to the caster's name colour; a bad icon colour never reaches a style
   const odd = lineView({ id: 'c-c2', at: 6, kind: 'cast', cast: { ...cast, caster: { token: 'tx', name: 'Кто-то' }, targets: [], icon: { glyph: '?', color: 'red;x' } } }, player());
   assert.equal(odd.kind === 'msg' && odd.body.type === 'cast' && odd.body.text, 'Рывок с ударом');

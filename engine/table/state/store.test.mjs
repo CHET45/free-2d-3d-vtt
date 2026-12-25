@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { textTag } from '../../../shared/ids.ts';
 import { PROTOCOL } from '../../../shared/protocol.ts';
-import { FLUSH_MS } from './outbox.ts';
+import { FLUSH_MS, RETRY_MS } from './outbox.ts';
 import { MOVE_MS, createStore } from './store.ts';
 
 const TOPICS = ['phase', 'settings', 'campaign', 'chars', 'tokens', 'moves', 'abilities', 'roster', 'selection', 'pending', 'problems'];
@@ -447,6 +447,53 @@ test('the conflict follows the server text, and ends when the two texts meet or 
   assert.equal(again.b.store.conflict('yuli', 'notes'), null, 'a card has no notes to argue about');
 });
 
+/** Every copy of the last patch goes without an answer, to the end of the tries. */
+async function silence(b) {
+  for (let i = 0; i <= RETRY_MS.length; i++) {
+    b.requests('char:patch').at(-1).answer({ ok: false, code: 'timeout' });
+    await settled();
+    if (i < RETRY_MS.length) b.advance(RETRY_MS[i]);
+  }
+}
+
+test('given up without an answer: an edit the server\'s news already hold is not called lost, any other is', async () => {
+  const ops = (add) => ({ ops: [{ op: 'add', list: 'pages', item: { id: 'pg-1', title: 'Лес', text: '' } }, ...add] });
+  const records = { people: [], diary: [], inventory: { items: [] }, pages: [{ id: 'pg-1', title: 'Лес', text: '', vis: 'me' }] };
+  for (const [name, edit, news, told] of [
+    ['a value', { subtitle: 'маг' }, { subtitle: 'маг' }, 0],
+    ['a value that is not there', { subtitle: 'маг' }, {}, 1],
+    ['a step', { vitals: { hp: 20, was: { hp: 31 } } }, { vitals: { ...yuliSheet().vitals, hp: 20 } }, 0],
+    ['a step not seen made', { vitals: { hp: 20, was: { hp: 31 } } }, {}, 1],
+    ['a note', { notes: 'мой текст' }, { notes: 'мой текст' }, 0],
+    ['a page added', ops([]), { records }, 0],
+    ['a line of the quick note, which tells nothing', ops([{ op: 'quick', id: 'd-1', text: 'раз' }]), { records }, 1],
+  ]) {
+    const b = bench();
+    b.join(playerSnapshot());
+    b.store.patchChar('yuli', edit);
+    b.advance(FLUSH_MS);
+    b.server.send('delta', { chars: [yuliSheet({ rev: 2, ...news })] });
+    await silence(b);
+    assert.equal(b.rejected.length, told, name);
+    assert.equal(b.store.conflict('yuli', 'notes'), null, name);
+    assert.equal(b.store.pending('char', 'yuli'), false, name);
+  }
+});
+
+test('a typed text without an answer stays for a choice, with the word that the server was silent', async () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  const theirs = b.store.char('yuli').notes;
+  b.store.patchChar('yuli', { notes: 'мой текст' });
+  b.advance(FLUSH_MS);
+  await silence(b);
+  assert.equal(b.rejected[0].res.code, 'timeout');
+  assert.deepEqual(b.store.conflict('yuli', 'notes'), { mine: 'мой текст', current: theirs, silent: true });
+  b.store.resolveConflict('yuli', 'notes', 'mine');
+  b.advance(FLUSH_MS);
+  assert.deepEqual(b.requests('char:patch').at(-1).req.set, { notes: { base: textTag(theirs), text: 'мой текст' } });
+});
+
 test('a text refusal other than a conflict is reported like any refusal', async () => {
   const b = bench();
   b.join(playerSnapshot());
@@ -514,6 +561,75 @@ test('a patch whose answer timed out goes again alone under its request id; the 
   assert.deepEqual(b.rejected, []);
 });
 
+const minus = (hp) => ({ vitals: { hp: hp - 1, was: { hp } } });
+const at = (hp, over = {}) => ({ chars: [yuliGm({ vitals: { ...VITALS, hp, ...over } })] });
+
+test('a step shows once: its news come before the answer, and another hand on the same number counts too', async () => {
+  const b = bench();
+  b.join(gmSnapshot());
+  const shown = [];
+  b.store.on('chars', () => shown.push(b.store.char('yuli').vitals.hp));
+  b.store.patchVitals({ char: 'yuli', token: null }, minus(31));
+  b.advance(FLUSH_MS);
+  assert.deepEqual(b.requests('char:patch')[0].req, { id: 'yuli', set: minus(31) });
+  b.server.send('delta', at(28));
+  assert.equal(b.store.char('yuli').vitals.hp, 27, 'the GM took three: mine is still on its way');
+  b.server.send('delta', at(27));
+  assert.equal(b.store.char('yuli').vitals.hp, 27);
+  b.store.patchVitals({ char: 'yuli', token: null }, minus(27));
+  assert.equal(b.store.char('yuli').vitals.hp, 26, 'a press after it counts from there');
+  b.requests('char:patch')[0].answer({ ok: true, rev: 3 });
+  await settled();
+  assert.deepEqual(shown, [30, 27, 27, 26, 26]);
+  b.advance(FLUSH_MS);
+  assert.deepEqual(b.requests('char:patch')[1].req, { id: 'yuli', set: minus(27) });
+});
+
+test('presses made without a link go as one step, and come on top of what the others did', async () => {
+  const b = bench();
+  b.join(gmSnapshot());
+  b.server.disconnect();
+  const target = { char: 'yuli', token: null };
+  b.store.patchVitals(target, minus(31));
+  b.store.patchVitals(target, minus(30));
+  b.store.patchVitals(target, { counters: [{ op: 'set', id: 'ce', cur: 5, was: 6 }] });
+  b.store.patchVitals(target, { counters: [{ op: 'set', id: 'ce', cur: 4, was: 5 }] });
+  b.server.connect();
+  b.server.send('snapshot', gmSnapshot({}, { chars: [yuliGm({ vitals: { ...VITALS, hp: 20 } })] }));
+  assert.equal(b.store.char('yuli').vitals.hp, 18);
+  assert.deepEqual(b.requests('char:patch').map((r) => r.req.set), [{ vitals: { hp: 29, was: { hp: 31 } }, counters: [{ op: 'set', id: 'ce', cur: 4, was: 6 }] }]);
+});
+
+for (const [name, made, scene] of [['made before the server fell', 30, 'example'], ['lost with the link', 31, 'example'], ['made, and the table went to another scene', 30, 'other']]) {
+  test(`a step whose answer was lost, and a server started again; ${name}: it goes under its id, which the server knows, and shows once`, async () => {
+    const b = bench();
+    b.join(gmSnapshot({ worldEpoch: 'one' }));
+    b.store.patchVitals({ char: 'yuli', token: null }, { ...minus(31) });
+    b.advance(FLUSH_MS);
+    b.server.disconnect();
+    b.requests('char:patch')[0].answer({ ok: false, code: 'timeout' });
+    await settled();
+    b.server.connect();
+    b.server.send('snapshot', gmSnapshot({ worldEpoch: 'two', scene }, at(made)));
+    const [first, again] = b.requests('char:patch');
+    assert.equal(again.rid, first.rid);
+    assert.equal(b.store.char('yuli').vitals.hp, 30);
+  });
+}
+
+test('the same server: a step whose answer was lost goes again under its id, and shows once', async () => {
+  const b = bench();
+  b.join(gmSnapshot({ worldEpoch: 'one' }));
+  b.store.patchVitals({ char: 'yuli', token: null }, minus(31));
+  b.advance(FLUSH_MS);
+  b.server.disconnect();
+  b.server.connect();
+  b.server.send('snapshot', gmSnapshot({ worldEpoch: 'one' }, at(30)));
+  const [first, again] = b.requests('char:patch');
+  assert.equal(again.rid, first.rid);
+  assert.equal(b.store.char('yuli').vitals.hp, 30);
+});
+
 test('unsent edits go out once after the snapshot; edits of a gone entity are dropped', async () => {
   const b = bench();
   b.join(gmSnapshot());
@@ -578,6 +694,22 @@ test('the same world gets everything done offline, over a restart of the server 
     assert.equal(b.requests('token:move').length, 1, JSON.stringify(world));
     assert.ok(b.requests('char:patch').some((r) => r.req.set.vitals?.hp === 3), JSON.stringify(world));
     assert.deepEqual(b.begun, []);
+  }
+});
+
+test('a snapshot of an earlier moment moves the figurines back: the return to the start, an earlier layout, a link that came back', () => {
+  for (const world of [{ worldEpoch: 'e2', world: 'w2' }, { worldEpoch: 'e2', world: 'w1' }, { worldEpoch: 'e1', world: 'w1' }]) {
+    const b = bench();
+    b.join(playerSnapshot({ worldEpoch: 'e1', world: 'w1' }));
+    b.server.send('token:move', { id: 't-mirra', p: [5, 0, 5], ry: 1, final: true });
+    b.store.hold('t-yuli');
+    b.store.drop('t-yuli', [9, 0, 9], 1);
+    b.requests('token:move')[0].answer({ ok: true });
+    assert.deepEqual(b.store.token('t-mirra').p, [5, 0, 5]);
+    const seen = b.mark();
+    b.server.send('snapshot', playerSnapshot(world));
+    assert.deepEqual([b.store.token('t-yuli').p, b.store.token('t-mirra').p], [[1, 0, 1], [3, 0, 3]], JSON.stringify(world));
+    assert.ok(b.has(seen(), 'tokens'), 'the figurines are told whole');
   }
 });
 

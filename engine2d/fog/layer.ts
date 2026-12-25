@@ -6,6 +6,7 @@
 // sees it half-transparent in a cold tint, or opaque with «Глазами игрока». The GM's drawing in hand and his strokes on their way to
 // the server show over it as drafts until their change comes back. What walls hide (sight.ts) lies under it: the labels of the
 // places and, with «Глазами игрока», the plates of the figurines go with both.
+// Before the table's first snapshot a player's page does not know what is hidden: every floor is solid and no place is named.
 
 import { maskActive } from '../../shared/mask.ts';
 import type { MaskAction } from '../../shared/mask.ts';
@@ -76,6 +77,13 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   const { w, h } = ctx.size;
   let eyes = false;
   let live = true;
+  let known = gm;
+  // before the mask's own listener: what it repaints on the first snapshot is already open
+  store.wire.on('snapshot', () => {
+    if (known) return;
+    known = true;
+    ctx.markDirty('fog');
+  });
 
   const { mirror, closed: masked, dispose: dropMask } = keepMask(table, {
     changed(opId) {
@@ -87,7 +95,7 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
 
   /** The fog is drawn by hand on the map itself, not on the floors over it. */
   const covers = (): boolean => ctx.floors.at() === 0;
-  const closed = (x: number, z: number): boolean => covers() && masked(x, z);
+  const closed = (x: number, z: number): boolean => !known || (covers() && masked(x, z));
 
   // The GM's half-seen fog is composed at full strength on a canvas of its own first (a draft over the mask must not
   // double its darkness) and laid on the layer at GM_OPACITY. Not by the layer's CSS opacity: a browser drawing without
@@ -144,6 +152,12 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   };
 
   const offDraw = ctx.addDraw('fog', (layer, f) => {
+    if (!known) {
+      const [x, y] = f.toScreen(0, 0);
+      layer.fillStyle = FOG_COLOR;
+      layer.fillRect(x - 1, y - 1, w * f.view.scale + 2, h * f.view.scale + 2);
+      return;
+    }
     const m = mirror.mask();
     const lights = own();
     lit = litKey(lights);
@@ -214,8 +228,9 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   const veil = (): void => tokens.hidePlates(gm && eyes ? veiled : null);
   // a place's label over solid fog would tell what lies under it: a player's page (and «Глазами игрока») hides it
   const veilPlace = (at: readonly [number, number], floor: string | null): boolean =>
-    (floor === null && masked(at[0], at[1])) || o.sight.unknown(at[0], at[1], floor);
+    !known || (floor === null && masked(at[0], at[1])) || o.sight.unknown(at[0], at[1], floor);
   const veilPlaces = (): void => ctx.veilPlaces(!gm || eyes ? veilPlace : null);
+  if (!known) veilPlaces();
 
   const changed = (opId?: string): void => {
     ctx.markDirty('fog');

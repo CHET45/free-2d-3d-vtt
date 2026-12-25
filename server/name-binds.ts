@@ -44,6 +44,8 @@ const printed = (f: BindsFile): string => `${JSON.stringify({ v: 1, names: f.nam
 export interface NameBinds {
   /** This browser may join under a name at once: it played under it before, or nobody did. */
   knows(name: string, print: Print): boolean;
+  /** The name is bound to this browser, among others it may be; a page that names no browser is never the one. */
+  bound(name: string, print: Print): boolean;
   /**
    * From now on the name knows this browser. The oldest browser makes room, and so does the oldest name. A name that had
    * none in the file takes with it all that held it.
@@ -68,7 +70,7 @@ export interface NameBinds {
 
 export async function openNameBinds(env: StoreEnv, onNotice: (n: Notice) => void): Promise<NameBinds> {
   const { file } = await openOwned<BindsFile>({
-    file: path.join(env.campaignDir, BINDS_FILE), maxBytes: LIMITS.fileBytes.binds, collection: 'players', id: 'name-binds', backups: false,
+    file: path.join(env.campaignDir, BINDS_FILE), maxBytes: LIMITS.fileBytes.binds, collection: 'players', id: 'name-binds', backups: true,
     parse: parseBinds, print: printed, empty: () => ({ names: [], held: [] }), minGapMs: 200,
   }, env, onNotice);
   const of = (name: string): Bound | undefined => {
@@ -113,6 +115,7 @@ export async function openNameBinds(env: StoreEnv, onNotice: (n: Notice) => void
       for (const key of held.keys()) if (!keys.has(key)) held.delete(key);
       if (held.size !== before) keepList();
     },
+    bound: (name, p) => p !== NO_PRINT && (of(name)?.prints.includes(p) === true || held.get(nameKey(name))?.prints.includes(p) === true),
     knows(name, p) {
       const b = of(name);
       return b === undefined || b.prints.length === 0 || b.prints.includes(p);

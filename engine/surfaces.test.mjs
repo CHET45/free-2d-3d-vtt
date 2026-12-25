@@ -78,6 +78,40 @@ test('a figurine lands on floors, stairs, the gallery and a thing one walks on, 
   }
 });
 
+test('a press on the riser of a step is a press on that step, all the way up the flight and from every row of pixels', () => {
+  const { s, at } = hall();
+  const [run, rise] = [5.5 / 16, UP / 16];
+  for (let i = 0; i < 16; i++) {
+    const p = s.pickGround(...at(13.1, (i + 0.5) * rise, 9 - i * run), FEET);
+    level(p, (i + 1) * rise, `riser ${i + 1}`);
+    assert.ok(p.z < 9 - i * run && p.z > 9 - (i + 1) * run, `on its tread: ${p.z}`);
+  }
+  const [x0, y0] = at(13.1, 0, 9);
+  const [x1, y1] = at(13.1, UP, 3.5);
+  for (let y = 0; y <= 300; y++) {
+    const p = s.pickGround(x0 + (x1 - x0) * y / 300, y0 + (y1 - y0) * y / 300, FEET);
+    const tread = Math.ceil((9 - p.z) / run) * rise;
+    assert.ok(Math.abs(p.y - Math.min(tread, UP)) < 1e-3, `row ${y}: ${p.toArray().map((n) => n.toFixed(2))}`);
+  }
+});
+
+test('the side of a flight and of a crate puts one before it, never inside; under a gallery one stands as before', () => {
+  const { s, at, look } = hall();
+  // from the left the flight shows its side
+  look([2, 9, 7], [13, 0, 6]);
+  const beside = s.pickGround(...at(12.4, 0.9, 5.5), FEET);
+  level(beside, 0, 'the floor before the flight');
+  assert.ok(beside.x < 12.4 && beside.x > 11.8, String(beside.x));
+  level(s.pickGround(...at(12.4, 0.1, 8.9), FEET), UP / 16, 'its first step one steps on from the side too');
+  look([7, 14, 22]);
+  const crate = s.pickGround(...at(3, 0.4, 8.9), FEET);
+  level(crate, 0);
+  assert.ok(crate.z > 8.9, `before the crate: ${crate.z}`);
+  // under the deck, seen from low before the house: the ray passes under its edge or through a post
+  look([5, 2.4, 16], [5, 0.5, 0]);
+  near(s.pickGround(...at(5, 0, 2), FEET), [5, 0, 2]);
+});
+
 test('not on the cut edge of a wall, nor on a lintel or the top of a wall that stands', () => {
   const { s, at, look } = hall();
   const edge = at(7, 1.24, 10.1);

@@ -275,6 +275,18 @@ test('calls that overlap share one download, and a held model is not fetched aga
   for (const got of [a, b, c]) got.release();
 });
 
+test('a template per side of the textures: quality off or a weak device has its own, smaller one', async () => {
+  const id = serve(triangleFile());
+  const sharp = await acquireModel(id, env());
+  const small = await acquireModel(id, env({ quality: false }));
+  const weak = await acquireModel(id, env({ weak: true }));
+  assert.equal(sharp.template.side, 1024);
+  assert.equal(small.template.side, 512);
+  assert.notEqual(small.template, sharp.template);
+  assert.equal(weak.template, small.template, 'one side, one template');
+  for (const got of [sharp, small, weak]) got.release();
+});
+
 test('the template is kept 30 s after the last release, then disposed and fetched anew', async () => {
   const id = serve(triangleFile());
   const a = await acquireModel(id, env());

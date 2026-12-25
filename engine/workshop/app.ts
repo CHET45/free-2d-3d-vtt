@@ -285,8 +285,8 @@ export function mountWorkshop(ctx: AppContext) {
     try {
       const g=await guide();
       await navigator.clipboard.writeText(g.text);
-      state=t('Инструкция скопирована. Вставь её в чат с ИИ вместе с файлом персонажа.');
-    } catch { state=t('Скопировать не вышло. Нажми «Скачать её файлом».'); }
+      state=t('Инструкция скопирована. Вставьте её в чат с ИИ вместе с файлом персонажа.');
+    } catch { state=t('Скопировать не вышло. Нажмите «Скачать её файлом».'); }
     paint();
   }
   async function saveGuide() {

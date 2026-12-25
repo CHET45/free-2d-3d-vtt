@@ -6,10 +6,16 @@ services:
     image: free-2d-3d-vtt
     # the address the players open; name yours in a file .env beside this one:
     #   VTT_PUBLIC_URL=https://table.example.org
-    command: ["node", "tools/run.mjs", "--public-url", "${VTT_PUBLIC_URL:-http://localhost:3000}"]
+    command: ["node", "tools/run.mjs", "--public-url", "${VTT_PUBLIC_URL:-http://localhost:${PORT:-3000}}"]
+    environment:
+      # another port: PORT=3005 in .env
+      PORT: ${PORT:-3000}
+      # where a web server in front of the table connects from: X-Forwarded-For is believed from there alone
+      # (docs/en/reverse-proxy.md); none by default. With a web server in front: VTT_PROXY=172.18.0.1 in .env
+      VTT_PROXY: ${VTT_PROXY:-}
     ports:
       # behind a proxy on this computer: "127.0.0.1:3000:3000"
-      - "3000:3000"
+      - "${PORT:-3000}:${PORT:-3000}"
     volumes:
       - table:/data
     restart: unless-stopped

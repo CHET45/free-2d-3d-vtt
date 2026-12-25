@@ -175,3 +175,14 @@ test('kit geometry blocks unless the scene says otherwise: the crates and the be
   assert.ok(!blocked([2.7, 0.77, 3.9], [2.7, 0.77, 4.5]), 'a stool');
   assert.ok(!blocked([0, 0.5, D + 7], [0, 0.5, D + 9]), 'a fence post');
 });
+
+test('the hole under the trapdoor is drawn only while the lid is off it: from afar it showed through the shut lid', () => {
+  const [hole] = s.built.levels.flatMap((l) => l.group.children).filter((o) => o.material?.color?.getHex() === 0x141414 && o.geometry.type === 'PlaneGeometry');
+  const lid = s.built.actions.find((a) => a.id === 'trapdoor');
+  assert.equal(hole.visible, false);
+  lid.start();
+  const drawn = [];
+  for (let t = 0; t < 70; t++) if (lid.update(0.1)) drawn.push(hole.visible);
+  assert.ok(drawn.length > 50 && drawn.every(Boolean));
+  assert.equal(hole.visible, false);
+});

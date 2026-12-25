@@ -54,6 +54,18 @@ test('no rule but sh-pass makes a direct child of a region pass clicks through',
   assert.deepEqual(bad, []);
 });
 
+test('no class of the GM layer is styled by two of its sheets: one name for two things breaks both', () => {
+  const owners = new Map();
+  for (const { file, rules: list } of sheets) {
+    if (!/^gm[\\/]/.test(file)) continue;
+    for (const [selectors] of list) {
+      for (const sel of selectors) if (/^\.[\w-]+$/.test(sel)) owners.set(sel, (owners.get(sel) ?? new Set()).add(file));
+    }
+  }
+  assert.ok(owners.size > 100);
+  assert.deepEqual([...owners].filter(([, files]) => files.size > 1).map(([sel, files]) => [sel, ...files]), []);
+});
+
 test('the controls that opted in by hand do not any more', () => {
   const body = (css, sel) => rules(css).filter(([s]) => s.includes(sel)).map(([, b]) => b).join('');
   assert.doesNotMatch(body(shell, '.sh-scene'), /pointer-events/);
@@ -101,4 +113,16 @@ test('the dock lies 10 px from the top, the right and the bottom, and its tabs a
   assert.match(body('.sh-tab[aria-selected="true"]'), /background: var\(--bg3\); color: var\(--tx\)/);
   assert.match(body('.sh-rz.sh-rz-fixed'), /cursor: default/);
   assert.match(body('.sh-rz.sh-rz-fixed:hover'), /background: none/);
+});
+
+test('a pinch on a panel zooms no page on a touch screen: the panels pan, the scene takes its own pinch', () => {
+  const style = rules(read(join(engine, 'style.css')));
+  // the windows over everything lie on the body, outside .hud
+  const hud = style.filter(([sel, body]) => sel.some((s) => s === 'body' || /\.hud\b/.test(s)) && /touch-action/.test(body));
+  assert.ok(hud.some(([sel]) => sel.includes('body')), 'the body');
+  assert.ok(hud.length > 1);
+  for (const [, body] of hud) {
+    const value = body.match(/touch-action:\s*([^;]+)/)[1].trim();
+    assert.ok(!/manipulation|auto|pinch-zoom/.test(value), `touch-action: ${value}`);
+  }
 });

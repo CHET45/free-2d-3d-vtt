@@ -5,7 +5,9 @@
 // centimetres wide along a wall, a lamp, a thin rail), and it must not shine in a dark room, so such sides take the
 // state of the nearest that have one: along the surface first, then the other sides of the voxel, then the voxels around,
 // up to a metre away. What hangs higher over a surface (the pipes and beams of a workshop, the crown of a tree) takes the
-// state of what is under it. What has neither (the ground around the houses, the hills) stays as it is drawn.
+// state of what is under it. What has neither (the ground around the houses, the hills) stays as it is drawn. An open
+// floor straight below counts before all of these when it is known better: the end of a bar is in the room of the floor
+// it stands on, not outside with the window sill beside it.
 //
 // A line of sight along a floor touches one cell and misses the next, so a side with HOLE of its four neighbours along
 // the surface in a better state is taken for one of them: without it a path seen from a door is a chessboard.
@@ -25,6 +27,8 @@ const HOLE = 3;
 const REACH = 1 + ALONG + AROUND;
 /** How high over a surface the air still takes its state, metres. */
 const RISE = 6;
+/** A surface so high over an open floor is no table or shelf of its room but the floor of another storey, metres. */
+const STOREY = 2;
 
 /** Layers along z, from the first up to the second. */
 export type LayerSpan = readonly [from: number, to: number];
@@ -154,7 +158,19 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
   }
   /** The texels with a side known, whose other sides take the best of them. */
   const round: number[] = [];
-  for (let at = 0; at < texels; at++) if (data[at * 2] !== 0 || data[at * 2 + 1] !== 0) round.push(at);
+  /** Per texel, a bit for every side known so far. */
+  const own = new Uint8Array(texels);
+  /** By such bits, 01 in the two-bit lane of every other side. */
+  const bare = Uint32Array.from({ length: 64 }, (_, bits) => {
+    let lane = 0;
+    for (let face = 0; face < 6; face++) if ((bits & (1 << face)) === 0) lane |= 1 << (face * 2);
+    return lane;
+  });
+  for (let at = 0; at < texels; at++) {
+    if (data[at * 2] === 0 && data[at * 2 + 1] === 0) continue;
+    round.push(at);
+    for (let face = 0; face < 6; face++) if (get(at * 6 + face) !== NONE) own[at] |= 1 << face;
+  }
   const mixed = layered(round, 1, d, zOf);
   /** Every face a value: 01 four times in the first byte, twice in the second. */
   const fill = (at: number, v: number): void => {
@@ -205,6 +221,31 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
     }
   }
   const air = layered(over, 1, d, zOf);
+
+  /**
+   * What stands over an open floor is in the room of that floor, whatever unexplored thing is nearer (the back of a
+   * post, a window sill): triples of the texel, the texel of the floor under it and the lanes of its sides without a
+   * cell of their own. Done last, so that it goes straight up and never sideways.
+   */
+  const floorUnder: number[] = [];
+  const real = new Set(slot);
+  /** Per texel, a bit for every side with a cell. */
+  const celled = new Uint8Array(texels);
+  for (const s of real) celled[Math.floor(s / 6)] |= 1 << (s % 6);
+  for (const at of [...round, ...around.flatMap(({ list }) => [...new Set(list.filter((_, i) => i % 2 === 0))])]) {
+    let under = at;
+    // on a floor, or beside one, it may be the foot of what stands on a gallery: the storey below says nothing of it then
+    const most = ((own[at] | celled[at]) & 4) !== 0 ? Math.min(rise(coarse), Math.ceil(STOREY / (g.size * coarse)) - 1) : rise(coarse);
+    for (let n = 0; n < most; n++) {
+      if (!inside(under, 1, -1)) break;
+      under -= w;
+      // a wall going on past its cells hides no floor; a floor or a ceiling does, and so does any cell
+      if ((own[under] & 12) === 0 && celled[under] === 0) continue;
+      if ((celled[under] & 4) !== 0 && celled[at] !== 63) floorUnder.push(at, under, bare[celled[at]]);
+      break;
+    }
+  }
+  const stands = layered(floorUnder, 3, d, zOf);
 
   // ── A new state ───────────────────────────────────────────────────────────
   /** The state of every cell, and of every side that has cells before any other takes it. */
@@ -263,6 +304,12 @@ export function createField(g: SightGrid, cells: Uint32Array, o: { texels: numbe
         data[into] = max[(data[into] << 8) | data[other]];
         data[into + 1] = max[(data[into + 1] << 8) | data[other + 1]];
       }
+    }
+    for (let i = stands.start[a]; i < stands.start[b]; i++) {
+      const at = stands.list[i * 3] * 2, lane = stands.list[i * 3 + 2];
+      const v = (data[stands.list[i * 3 + 1] * 2] >> 4) & 3;
+      data[at] = max[(data[at] << 8) | ((lane & 255) * v)];
+      data[at + 1] = max[(data[at + 1] << 8) | ((lane >> 8) * v)];
     }
     for (let i = air.start[a]; i < air.start[b]; i++) {
       const at = air.list[i];

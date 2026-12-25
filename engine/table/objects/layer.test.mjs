@@ -39,6 +39,7 @@ const STUBS = {
     export const cachedBitmap = () => null;`,
   '/engine/table/figure/model.ts': `
     import * as THREE from 'three';
+    export function modelSide() { return 1024; }
     export function acquireModel(id) {
       const spec = globalThis.modelSpecs?.[id];
       if (!spec) return Promise.reject(new Error('no file'));

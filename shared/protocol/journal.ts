@@ -3,18 +3,28 @@
 import type { AssetId, Id } from '../model.ts';
 import type { RollEvent } from './rolls.ts';
 
-/** Who a message of the journal is for: everyone at the table, or the GM (and the sender's own screens). */
-export type SayTo = 'all' | 'gm';
+/**
+ * Who a message of the journal is for: everyone at the table; the GM (and the sender's own screens); or, from a player,
+ * one other player named in `names` (and the sender's screens, and the GM's), while `Policy.playerMessages` is on.
+ */
+export type SayTo = 'all' | 'gm' | 'player';
 export interface SayRequest {
   /** One line, 1..LIMITS.sayText characters after cleaning. */
   text: string;
   to: SayTo;
-  /** GM only, with `to: 'gm'`: a private line to these players, who read it besides the GM's screens. */
+  /**
+   * With `to: 'gm'`, GM only: a private line to these players, who read it besides the GM's screens. With `to: 'player'`,
+   * a player only, while `Policy.playerMessages` is on: the one player it goes to, not himself.
+   */
   names?: string[];
 }
 
-/** A picture the GM shows. `title`: his words under it, which the players read; '' for none. */
-export interface ShownPicture { id: Id; asset: AssetId; title: string }
+/**
+ * What the GM shows: a picture with his words under it, or a text (a letter, a note, an inscription) under a title; one of
+ * `asset` and `text` at least. `title`: what the players read under the picture or over the text; '' for none. `text`:
+ * paragraphs, 1..LIMITS.handoutText characters.
+ */
+export interface ShownPicture { id: Id; asset?: AssetId; title: string; text?: string }
 
 /** A picture the GM has prepared: his deck, in the order he shows it. */
 export interface DeckPicture { asset: AssetId; title: string }
@@ -36,8 +46,12 @@ export interface JournalCast {
   /** GM sockets only. */
   gm?: {
     audience: 'all' | 'gm';
-    /** Area targets players do not see. */
+    /** Targets no player who got the cast sees. */
     unseen: JournalFigure[];
+    /** A cast for everybody that no player got: none of them sees its caster. */
+    missed?: true;
+    /** The ability takes nobody, not even its caster: there is no damage and no healing to give out. */
+    alone?: true;
     /** Feet beyond the range; null within it or without one. */
     over: number | null;
   };
@@ -58,15 +72,15 @@ export type JournalEntry =
   /** The round of the table changed ('round'; 'start' and 'stop' only in lines of the old fight by turns). */
   | { id: string; at: number; kind: 'round'; phase: 'start' | 'round' | 'stop'; round: number }
   /**
-   * A message. `by`: the player's name; '' for the GM. `names`: only in a private line of the GM; his screens get the names
-   * of all he wrote to, a player his own name alone.
+   * A message. `by`: the player's name; '' for the GM. `names`: in a private line of the GM, his screens get the names of
+   * all he wrote to, a player his own name alone; in a line of a player to a player (`to: 'player'`), the one he wrote to.
    */
   | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string; names?: string[] }
   /**
-   * A picture the GM showed, for those he showed it to. `to`, GM sockets only: their names, null for everyone. `shelf`: from
-   * before this evening or recording; the pictures alone show it, it is no line of this evening.
+   * A picture or a text the GM showed (ShownPicture), for those he showed it to. `to`, GM sockets only: their names, null
+   * for everyone. `shelf`: from before this evening or recording; the shelf alone shows it, it is no line of this evening.
    */
-  | { id: string; at: number; kind: 'picture'; asset: AssetId; title: string; to?: string[] | null; shelf?: true }
+  | { id: string; at: number; kind: 'picture'; asset?: AssetId; title: string; text?: string; to?: string[] | null; shelf?: true }
   /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on. */
   | { id: string; at: number; kind: 'service'; what: JournalServiceWhat; text: string };
 
@@ -74,10 +88,11 @@ export interface JournalRequests {
   /** A message of the journal; `id` is its line. */
   'say':            { req: SayRequest;                                               res: { id: string } };
   /**
-   * GM only: a picture of the campaign over the screens of these players (null: of everybody, watchers too), as the event
-   * `picture`, and a line in the journal of each. `screens`: how many screens got it now.
+   * GM only: a picture of the campaign or a text (ShownPicture: one of `asset` and `text` at least) over the screens of
+   * these players (null: of everybody, watchers too), as the event `picture`, and a line in the journal of each.
+   * `screens`: how many screens got it now.
    */
-  'picture:show':   { req: { asset: AssetId; title: string; to: string[] | null };   res: { screens: number } };
+  'picture:show':   { req: { asset?: AssetId; title: string; text?: string; to: string[] | null }; res: { screens: number } };
   /** GM only: takes it off every screen; the lines of the journal stay. */
   'picture:hide':   { req: {};                                                       res: {} };
   /** GM only: a shown picture leaves the journal and the shelf of everyone; `id` is its line. */
@@ -97,7 +112,7 @@ export interface JournalEvents {
    * audience, the same moment; the history carries it as a line of kind 'roll'.
    */
   journal(e: JournalEntry): void;
-  /** The GM shows this screen a picture; null: he takes it off. */
+  /** The GM shows this screen a picture or a text; null: he takes it off. */
   picture(p: ShownPicture | null): void;
   /** GM sockets only: the pictures he has prepared, the whole deck after every change of it. */
   deck(deck: DeckPicture[]): void;

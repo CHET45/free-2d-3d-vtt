@@ -4,7 +4,7 @@ import { parseFormula } from '../../../shared/dice.ts';
 import type { RollEvent } from '../../../shared/protocol.ts';
 import type { CalcNum, SheetCalc } from '../../../shared/sheet-calc.ts';
 import {
-  attackRoll, castRolls, cellRoll, d20, damageFormula, disadvantaged, isLong, modsRule, readVis, requestOf, rollToast, sheetRoll, timesDice, visLabel, VIS_CHOICES,
+  attackRoll, castRolls, cellRoll, d20, damageFormula, disadvantaged, deathSaveRoll, isLong, modsRule, readVis, requestOf, rollName, rollToast, sheetRoll, timesDice, visLabel, VIS_CHOICES,
 } from './rolls.ts';
 import type { RollChar } from './rolls.ts';
 import { ENERGY_WORDS } from './magic.ts';
@@ -31,6 +31,21 @@ const ilya: RollChar = {
     { id: 'a3', name: 'Пустой', damage: 'по ситуации' },
   ],
 };
+
+describe('what a roll is called', () => {
+  const from = (kind: 'free' | 'skill' | 'save' | 'init' | 'attack', ref: string, label: string) => rollName({ label, from: { kind, ref } });
+  test('a row every sheet has is named on the page that reads it, whatever words the roll came with', () => {
+    assert.equal(from('skill', 'stealth', 'Stealth'), 'Скрытность');
+    assert.equal(from('init', '', 'Initiative'), 'Инициатива');
+    const death = deathSaveRoll('ilya');
+    assert.equal(rollName({ label: 'Death save', from: death.from }), 'Спасбросок от смерти');
+  });
+  test('what a person has named keeps its words, and a roll without a name stays without one', () => {
+    assert.equal(from('skill', 'c1', 'Взлом'), 'Взлом');
+    assert.equal(from('attack', 'a1', 'Удар кулаком'), 'Удар кулаком');
+    assert.equal(rollName({ label: '', from: null }), '');
+  });
+});
 
 describe('formulas', () => {
   test('a d20 with a modifier, with advantage and disadvantage; every text parses', () => {
@@ -185,6 +200,7 @@ describe('the dice of a cast', () => {
   test('doubles: each step of the state above the first doubles the damage dice', () => {
     assert.equal(timesDice('1d4+2', 4), '4d4+2');
     assert.equal(timesDice('d6', 2), '2d6');
+    assert.equal(timesDice('1д4', 2), '2д4', 'the letter as typed');
     const at = (level: number | null) => castRolls(null, card({ hit: '1d20+5', damage: '1d4', doubles: 'smash' }), level).at(-1);
     assert.deepEqual([1, 2, 3, 4, null].map((l) => { const x = at(l); return x?.kind === 'formula' ? x.formula : null; }), ['1d4', '2d4', '4d4', '8d4', '1d4']);
     for (const f of ['2d4', '4d4', '8d4']) assert.ok(parseFormula(f).ok);
@@ -209,6 +225,7 @@ describe('the dice of a cast', () => {
     assert.equal(isLong(null, 900), false);
     assert.equal(disadvantaged('1d20+5'), '2d20kl1+5');
     assert.equal(disadvantaged('d20-1'), '2d20kl1-1');
+    assert.equal(disadvantaged('1д20-1'), '2d20kl1-1');
     assert.equal(disadvantaged('2d20kh1+3'), '2d20kh1+3');
     assert.equal(disadvantaged('1d6'), '1d6');
     for (const f of ['2d20kl1+5', '2d20kl1-1']) assert.ok(parseFormula(f).ok);

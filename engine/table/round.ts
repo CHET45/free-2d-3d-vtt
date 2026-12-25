@@ -42,39 +42,34 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
   let shown: number | null = null;
   /** Whose turn the page last showed. */
   let turnOf: Id | null = null;
-  const turnCue = (byDelta: boolean): void => {
+  const turnCue = (byDelta: boolean): string | null => {
     const at = store.turn()?.queue?.at ?? null;
-    if (at === turnOf) return;
+    if (at === turnOf) return null;
     turnOf = at;
-    if (!byDelta || at === null) return;
+    if (!byDelta || at === null) return null;
     const { now, next } = turnCall(store.turn()?.queue, (id) => {
       const c = store.charOf(id);
       return c !== undefined && isMine(store.me(), c);
     });
-    if (now !== null) {
-      table.toast(t`Ваш ход: ${store.nameOf(now)}`);
-      o.sound?.();
-    } else if (next !== null) table.toast(t`Вы следующий: ${store.nameOf(next)}`);
+    if (now !== null) o.sound?.();
     // a television holds the whole party in the picture instead (engine/net/tv/follow.ts)
     if (shell.following(table.role) && !onTv()) table.focusToken(at);
+    return now !== null ? t`Ваш ход: ${store.nameOf(now)}` : next !== null ? t`Вы следующий: ${store.nameOf(next)}` : null;
   };
   /** The page last showed that the fight had ended. */
   let over = false;
-  const cue = (byDelta: boolean): void => {
+  const cue = (byDelta: boolean): string | null => {
     const turn = store.turn();
     const round = turn?.round ?? 1;
     const before = shown;
     shown = round;
     const ended = turn?.over === true && !over;
     over = turn?.over === true;
-    if (byDelta && ended) {
-      table.toast(t('Бой окончен'));
-      return;
-    }
+    if (byDelta && ended) return t('Бой окончен');
     // a snapshot is a page load or a reconnect: no toast for the round it finds
-    if (!byDelta || before === null || before === round) return;
-    table.toast(round > before ? `${roundLabel(round)}` : t`Назад: ${roundLabel(round).toLowerCase()}`);
+    if (!byDelta || before === null || before === round) return null;
     if (round > before) o.sound?.();
+    return round > before ? roundLabel(round) : t`Назад: ${roundLabel(round).toLowerCase()}`;
   };
   store.wire.on('snapshot', () => {
     if (dead) return;
@@ -83,8 +78,10 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
   });
   store.wire.on('delta', (d: Delta) => {
     if (dead || d.turn === undefined) return;
-    cue(true);
-    turnCue(true);
+    // one line for the round and the turn, in the place of the last: what quick presses left behind is no longer so
+    const was = turnOf;
+    const said = [cue(true), turnCue(true)].filter((x) => x !== null).join(' · ');
+    if (said !== '' || turnOf !== was) table.toast(said, 'turn');
   });
 
   return {

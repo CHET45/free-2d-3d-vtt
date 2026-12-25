@@ -45,8 +45,9 @@ export function startLoading(page: PageTraits, notes: Notes): PageLoading {
     stopListening();
     loaded = true;
     show();
-    // once the scene is up: the card that says the browser draws without the video card, and what helps
-    if (page.device.software) showSoftwareNotice(page.kv);
+    // once the scene is up: the card that says the browser draws without the video card, and what helps; over the bottom
+    // panel, where it covers neither the round and the order of turns nor the names at the top
+    if (page.device.software) showSoftwareNotice(page.kv, uiUp?.shell.hud.above);
   });
   return {
     frame(time) {

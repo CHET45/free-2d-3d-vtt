@@ -69,6 +69,11 @@ export function mountRollAsk(table: Table): void {
   rolls.onChange(() => { if (list.length > 0) view.refresh(); });
   store.wire.on('snapshot', (s: Snapshot) => take(s.asked ?? []));
   store.wire.on('asked', take);
+  // the dock that ends over the bottom panel ends over this line too (roll-ask.css), whatever its height is
+  const { root } = table.ctx.ui.shell.dock;
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => root.style.setProperty('--ask-h', host.offsetHeight > 0 ? `${host.offsetHeight + 8}px` : '0px')).observe(host);
+  }
   // it comes without the player having done anything: a screen reader is told
   host.setAttribute('aria-live', 'polite');
 }

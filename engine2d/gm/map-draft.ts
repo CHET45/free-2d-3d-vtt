@@ -8,6 +8,7 @@ import { FLOOR_GAP, FLOOR_TOP, heightRefusal, MAP_FLOORS, MAP_LAMPS, MAP_PLACES,
 import { LIMITS } from '../../shared/limits.ts';
 import type { Darkness } from '../../shared/model.ts';
 import { t } from '../../shared/i18n.ts';
+import { starter } from '../../shared/starter.ts';
 
 /** A floor of the draft: all it has of its own. */
 export interface DraftFloor {
@@ -310,17 +311,20 @@ export function draftProblem(d: MapDraft): string | null {
   return null;
 }
 
-/** What «Сохранить» sends besides the scene's id and the state it began from. */
+/**
+ * What «Сохранить» sends besides the scene's id and the state it began from. The words of an example scene that an English
+ * page shows in English go back as the file has them.
+ */
 export function draftBody(d: MapDraft): Record<string, unknown> {
   const own = (f: DraftFloor): Record<string, unknown> => ({
-    places: f.places.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim() })),
+    places: f.places.map((p) => ({ ...p, name: starter.originalOf(p.id, p.name.trim()), note: starter.originalOf(p.id, p.note.trim()) })),
     ...(f.walls.length > 0 ? { walls: f.walls } : {}), ...(f.lamps?.length ? { lamps: f.lamps } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.asset ? { asset: f.asset, ...(f.small ? { small: f.small } : {}) } : f.image ? { image: f.image } : {}),
   });
   const [lowest, ...over] = floorsOf(d);
   return {
-    title: d.title.trim(), subtitle: d.subtitle.trim(), width: d.width, grid: { ...d.grid, offset: firstLine(d) },
+    title: starter.originalTitle(d.title.trim()), subtitle: d.subtitle.trim(), width: d.width, grid: { ...d.grid, offset: firstLine(d) },
     ...own(lowest), ...(d.pass ? { pass: true } : {}), ...(d.sight === null ? {} : { sight: d.sight, ...(d.night ? { dark: 'night' } : {}) }), ...(d.wallHeight === WALL_HIGH ? {} : { wallHeight: d.wallHeight }),
-    ...(over.length > 0 ? { ground: lowest.floorName.trim(), floors: over.map((f) => ({ id: f.floor, name: f.floorName.trim(), y: f.y, ...own(f) })) } : {}),
+    ...(over.length > 0 ? { ground: starter.originalTitle(lowest.floorName.trim()), floors: over.map((f) => ({ id: f.floor, name: starter.originalOf(f.floor, f.floorName.trim()), y: f.y, ...own(f) })) } : {}),
   };
 }
 

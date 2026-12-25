@@ -8,7 +8,7 @@ import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { newId } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
-import type { BioBlock, Vis } from '../../../shared/model.ts';
+import { BIO_BLOCKS, type BioBlock, type Vis } from '../../../shared/model.ts';
 import { gmVisAllowed } from '../../../shared/sheet.ts';
 import { addElement, patchElement, removeElement } from '../state/edits.ts';
 import { parseText } from '../state/parse.ts';
@@ -22,9 +22,14 @@ import { t } from '../../../shared/i18n.ts';
 export const VIS_WORD: Readonly<Record<Vis, string>> = { me: t('только мне'), gm: t('ведущему'), party: t('партии') };
 const VIS_ALL: readonly Vis[] = ['me', 'gm', 'party'];
 /** The spec's hint: the file lies on the GM's computer. */
-export const BIO_VIS_HINT = t('«Только мне» не видит никто, кроме тебя, даже на экране ведущего. Файл персонажа лежит на компьютере ведущего, и открыть его он технически может.');
+export const BIO_VIS_HINT = t('«Только мне» не видит никто, кроме вас, даже на экране ведущего. Файл персонажа лежит на компьютере ведущего, и открыть его он технически может.');
 const GM_VIS_HINT = t('Видимость выбирает автор: ведущий не открывает шире и не прячет от владельца блок, который писал не он.');
 const TEXT_DEBOUNCE_MS = 600;
+
+/** A block as this page calls it: one every sheet starts with in this page's language, a person's own as typed. */
+export const blockTitle = (b: Pick<BioBlock, 'title'>, word: (text: string) => string = t): string => (BIO_BLOCKS.some((x) => x.title === b.title) ? word(b.title) : b.title);
+/** What a title typed on this page is kept as: the name of a block every sheet starts with stays in the words of the sheet. */
+export const titleKept = (typed: string, word: (text: string) => string = t): string => BIO_BLOCKS.find((x) => word(x.title) === typed)?.title ?? typed;
 
 /** The visibility chip of the mockup: «партии» green, «ведущему» amber, «только мне» muted. */
 const visClass = (v: Vis): string => `sh-chip sheet-vis sheet-vis-${v}`;
@@ -43,7 +48,7 @@ export function bioTab(ctx: SectionCtx, notes: Tpl): Tpl {
   };
   const seg = (b: BioBlock, after?: () => void) => {
     const limited = gm && VIS_ALL.some((v) => !allowed(b, v));
-    return html`<span class="sh-seg sheet-bio-vis" role="group" aria-label=${t`Кто видит: ${t(b.title)}`} title=${limited ? GM_VIS_HINT : BIO_VIS_HINT}>${VIS_ALL.map((v) => html`<button
+    return html`<span class="sh-seg sheet-bio-vis" role="group" aria-label=${t`Кто видит: ${blockTitle(b)}`} title=${limited ? GM_VIS_HINT : BIO_VIS_HINT}>${VIS_ALL.map((v) => html`<button
       type="button" aria-pressed=${String(b.vis === v)} ?disabled=${!allowed(b, v)} @click=${() => { pick(b, v); after?.(); }}>${VIS_WORD[v]}</button>`)}</span>`;
   };
   /** «Игра»: the chip opens the switch in the popover; the GM's own private block reads «только мне» too. */
@@ -54,9 +59,9 @@ export function bioTab(ctx: SectionCtx, notes: Tpl): Tpl {
       ctx.ui.toggle(at, () => table.ctx.ui.shell.pop.open(at, () => {
         const now = store.char(c.id);
         const cur = (now && now.view !== 'card' ? v2(now).bio.find((x) => x.id === b.id) : undefined) ?? b;
-        return html`<div class="sheet-vis-pop"><div class="mut sm">${t`Кто видит «${cur.title}»`}</div>${seg(cur, () => table.ctx.ui.shell.pop.close())}
+        return html`<div class="sheet-vis-pop"><div class="mut sm">${t`Кто видит «${blockTitle(cur)}»`}</div>${seg(cur, () => table.ctx.ui.shell.pop.close())}
           <div class="mut sm">${BIO_VIS_HINT}</div></div>`;
-      }, { label: t`Кто видит: ${t(b.title)}`, width: 280 }));
+      }, { label: t`Кто видит: ${blockTitle(b)}`, width: 280 }));
     };
     return html`<button class=${visClass(b.vis)} type="button" aria-haspopup="dialog" title=${BIO_VIS_HINT} @click=${open}>${VIS_WORD[b.vis]}</button>`;
   };
@@ -64,12 +69,11 @@ export function bioTab(ctx: SectionCtx, notes: Tpl): Tpl {
     <h4>${edit
       // «Правка»: the title field asks for a readable width and fills its line; the switch and «Убрать» stay together after
       // it (under it in the dock's 404 px), right-aligned like the mockup's chip
-      ? html`${listHandle(ctx, 'bio', b.id, b.title)}<input class="inp sheet-bio-title" aria-label=${t`Название блока: ${b.title}`} maxlength=${LIMITS.label}
-          ${field<string>({ value: b.title, parse: (t) => parseText(t, { max: LIMITS.label, required: true }), commit: (title) => store.patchChar(c.id, patchElement('bio', b.id, { title })) })}><span
+      ? html`${listHandle(ctx, 'bio', b.id, blockTitle(b))}<input class="inp sheet-bio-title" aria-label=${t`Название блока: ${blockTitle(b)}`} maxlength=${LIMITS.label}
+          ${field<string>({ value: blockTitle(b), parse: (t) => parseText(t, { max: LIMITS.label, required: true }), commit: (title) => store.patchChar(c.id, patchElement('bio', b.id, { title: titleKept(title) })) })}><span
           class="sheet-bio-edit">${live ? seg(b) : chip(b)}${twoStep(t('Убрать'), t('Убрать блок?'), () => store.patchChar(c.id, removeElement('bio', b.id)), { cls: 'small', title: t('Убрать блок') })}</span>`
-      // the blocks every sheet starts with are named in this page's language, the player's own as typed
-      : html`${t(b.title)}<span class="sp"></span>${chip(b)}`}</h4>
-    <textarea class="f inp sheet-bio-text" rows=${b.id === 'backstory' ? 4 : 2} aria-label=${t(b.title)} maxlength=${LIMITS.bioText} ?readonly=${!live}
+      : html`${blockTitle(b)}<span class="sp"></span>${chip(b)}`}</h4>
+    <textarea class="f inp sheet-bio-text" rows=${b.id === 'backstory' ? 4 : 2} aria-label=${blockTitle(b)} maxlength=${LIMITS.bioText} ?readonly=${!live}
       ${field<string>({
         value: b.text,
         parse: (t) => parseText(t, { max: LIMITS.bioText }),

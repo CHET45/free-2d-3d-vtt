@@ -13,9 +13,27 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   “Kits”. A campaign that is there already changes only when you press the button.
 - **A bestiary**: 39 ready opponents of the SRD 5.1, challenge 1/8 to 5, with portraits, attacks, darkvision and features, found by
   name or by challenge.
+- **Without a mouse.** `Tab` reaches the map or the scene and there chooses your figures one after another; the arrows lead
+  the chosen one a cell at a time (in 3D a step along the floor) with the same line, walls, pause and rights as the mouse,
+  `Enter` puts it down, `Esc` puts it back. With none chosen the arrows move the map or the camera, `+` and `−` zoom.
+- **On a phone** the map slides by itself while a finger carrying a figure stays near the edge of the screen, so a figure
+  crosses a large map in one move. A pinch on a panel no longer zooms the whole page.
+- **The game master's tablet** stays lit at the table and checks its link when it comes back, as the players' phones do.
+- A large picture laid into a scene's folder by hand gets its smaller copy the first time the game master opens the scene:
+  players' phones no longer load the whole picture.
+- **Keyboard in windows.** A popup takes the focus on its first button and gives it back when it closes; the lobby, a shown
+  picture and the help card keep `Tab` inside; records in “Notes” and the enlargement of a shown picture open with `Enter`.
 - **The height of a figure on a flat map**: “Height…” in its menu, in feet, for one that flies or stands on a balcony. The figure
   shows “↑30”, and the ruler and the range of abilities count the difference of height; walls and sight stay as they are. The ruler ends
   on a figure that stands between the squares, not on the square beside it.
+- **A list of music.** The game master puts tracks on a list; they play one after another or shuffled, the same for everyone,
+  and **Next** moves on with one press. A player who comes later hears the same place, and a restart keeps the list and the
+  place in it.
+- **Players write to each other** in the log: besides “Everyone” and “GM” a player picks one other player. The game master
+  always reads such messages and may switch them off in “What the players may do”; other players get nothing of them.
+- **Show a text.** Beside “Show a picture” the game master shows a letter, a note or an inscription: a title and a few
+  paragraphs, to everybody or to chosen players. It opens over their table and stays in the log on the shelf, now called
+  “Shown”, with the pictures.
 - **Abilities that move a figure** no longer take a player past a wall into a room they have not seen: on a flat map the table
   refuses it, in a 3D scene the game master is asked, as with a move by hand. The table works out the spot itself and does not
   trust the page.
@@ -25,6 +43,35 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   made of plain hills, without floors the fog knows, they do not see it.
 - Flat map: `Ctrl` with the wheel of a mouse zooms as smoothly as without it, `Esc` puts the figure in your hand back, a large
   figure stays on the map at its edge, and a portrait that did not load is asked for again.
+- 3D: raising the graphics settings brings the lights of effects and the sharper textures of figure models without a reload,
+  and turning shadows off no longer stalls the page. An edit the server does not answer goes again with longer and longer
+  waits; after about a minute the table shows the saved value again and says the edit may be not saved, and a note you typed
+  stays, to be sent again.
+- 3D: “Return to the start” and an earlier layout put the figures back on every page at once. A figure led onto a stair stands on
+  the step, not under the flight, and a drop beside a solid thing lands before it. A scene whose build cannot be read for a
+  moment no longer goes dark for the players.
+- 3D fog of war: walking through an open door with a doorstep, or up a stair, is no longer taken for a walk through a wall, and
+  what is seen on the way opens; climbing through a window or over a partition higher than the eyes is now asked about. The
+  scene stays dark, and says why, until the table knows what is hidden; when that cannot be worked out, the players and the
+  game master are told. The unexplored is one even dark, without grey shapes of far trees in it, and the ends of a bar or a
+  shelf in a room you see are no longer black.
+- 3D: the name of a place no longer takes the press meant for your own figure, and a figure held still in mid-move stands in the
+  same spot for everybody. The ruler can be used with a finger: a double tap ends the path without wiping it, and buttons
+  over the panel remove a point or put the ruler away; on flat maps too.
+- **Hit points add up.** Two people who change the same figure at once both count, and so does what was dealt without a link or
+  just before a restart: damage and healing are taken from the number the table has now, not from the one the page showed.
+- **Personal links without sending people away.** Before the first one the table asks and says who plays without a link now. In a home
+  network the open pages of the players get theirs by themselves and play on; on a table open to the internet the game master sends every link.
+- **Dice as people write them**: “2к6” and “d20” were understood before, now “2д6”, “д20” and “д%” are too.
+- **Death saves on a phone and a tablet** have a row of their own with “Roll d20”; the game master sees the marks in the party, and the third
+  success or failure is said in words.
+- “Damage the targets” takes the last roll of the dice tray too, for a minute and until the next turn, and is not offered for abilities with nothing to deal.
+- The log says a round and a turn in one line, and the notes about a pause replace each other instead of piling up.
+- **Typed text is kept** when a page is closed, reloaded or put away before the pause that used to save it.
+- Flat map: on a slow link a player's map stays covered until the table says what the characters see, with a line of what the
+  page waits for; before, after twenty seconds the whole map stood open. A roll shows at once, not four seconds later.
+- The game master's own names and notes on an English page stay as they were written, also where a word is the same as one of
+  the example campaign; before, saving the map could put the English word in their place.
 - **The log outlasts a restart.** Its last lines, private messages and the game master's open requests for a roll stay
   after a restart of the server and a move to another scene (`campaign/journal.json`); everybody gets the same lines as
   before, and what was read stays read. “Start the session” and “Return to the start” begin it anew as before.
@@ -195,6 +242,17 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   when nothing has come for 30 seconds, so a large model over a tunnel or a phone arrives in the end instead of leaving a pawn.
   Two models download at a time, so the first figures appear sooner; after three failed tries a figure tries again once
   the connection comes back.
+- **One campaign, one server.** Two computers or containers of the same name no longer take a shared campaign
+  from each other. A server that lost the campaign to another one, a laptop that slept for example, tells the game master and
+  stops instead of writing over the other's game; its unsaved edits stay in the backups. Update both computers before they
+  share a folder: older versions do not see the other server. After a hard stop the next start may
+  check for 15 seconds whether the last server is gone; after a power cut and a move to another scene it does not wait.
+- A table in a container that keeps falling rests between the tries instead of starting without end, and the game master is
+  told what it fell on.
+- Session records removed in “Disk space” go for good after 30 days, as the page says, when you open it. A start of the evening that
+  could not be read leaves the list of files once a new one is kept. Behind a web server the table does not know, its window
+  says once which address to name with `--proxy`. Copies of the players' keys made by older versions are closed to other
+  users of the computer (Linux, macOS), and backups keep the newest after the clock was set back.
 
 ## 0.2.0
 

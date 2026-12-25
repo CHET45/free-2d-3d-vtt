@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Character, Mech, Vec3 } from '../shared/model.ts';
+import type { CastEvent } from '../shared/protocol.ts';
 import type { ChronicleBody } from './chronicle.ts';
 import { captureWorld, castLine, changeLines, vitalsChanges } from './chronicle-diff.ts';
 import { objectSet } from './object-ops.ts';
@@ -254,6 +255,24 @@ describe('a cast', () => {
       targets: [{ token: 't-kei', name: 'Кэй' }], unseen: [{ token: 't-shade', name: 'Тень' }],
       point: [0, 0, 4], audience: 'all', dry: false, over: 5, seed: 1, face: 0,
     });
+  });
+
+  test('of the targets kept from a viewer without a character it says whom some player saw, and whether any player got the cast', () => {
+    const w = objectWorld();
+    const figure = (token: string, p: Vec3) => ({ token, p, ry: 0, h: 1.8, r: 0.3 });
+    const gm: CastEvent = {
+      id: 'c3', at: 0, dur: 1, seed: 1, by: 'Мио', name: 'Искра', icon: { glyph: '*', color: '#fff' }, kind: 'token', area: null,
+      caster: figure('t-rin', [0, 0, 0]), targets: [], picked: false, point: [0, 0, 4], face: 0, move: null, committed: true, fx: { blocks: [] } as never,
+      gm: { ability: 'spark', audience: 'all', over: null, hidden: [figure('t-kei', [0, 0, 4]), figure('t-shade', [4, 0, 0])] },
+    };
+    const { gm: _gm, ...copy } = gm;
+    const line = (own: Record<string, CastEvent>) => castLine(gm, w, { place, dry: false, to: { gm, players: null, own } });
+    const seen = line({ 'мио': { ...copy, targets: [figure('t-kei', [0, 0, 4])] } });
+    assert.ok(seen.kind === 'cast');
+    assert.deepEqual([seen.unseen.map((f) => f.token), seen.seen, seen.missed], [['t-kei', 't-shade'], ['t-kei'], undefined]);
+    const missed = line({});
+    assert.ok(missed.kind === 'cast');
+    assert.deepEqual([missed.seen, missed.missed], [[], true]);
   });
 
   test('a cast that moved its caster says where to, so that a replay plays it the same', () => {

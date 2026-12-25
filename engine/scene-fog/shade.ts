@@ -44,18 +44,23 @@ int sightState( const in vec3 p, const in int face ) {
 
 /** World point of the pixel, the side it faces, its state; a point or a line has no side and takes the best of its voxel. */
 const body = (loose: boolean, dark: string): string => `
+int sightIs;
 {
 	vec3 sightP = cameraPosition + ( vec4( vSightView, 0.0 ) * viewMatrix ).xyz;
-	${loose ? 'int sightIs = sightState( sightP, -1 );' : `vec3 sightN = normalize( cross( dFdx( sightP ), dFdy( sightP ) ) );
+	${loose ? 'sightIs = sightState( sightP, -1 );' : `vec3 sightN = normalize( cross( dFdx( sightP ), dFdy( sightP ) ) );
 	vec3 sightA = abs( sightN );
 	int sightFace = sightA.y >= sightA.x && sightA.y >= sightA.z ? ( sightN.y >= 0.0 ? 2 : 3 )
 		: sightA.x >= sightA.z ? ( sightN.x >= 0.0 ? 0 : 1 ) : ( sightN.z >= 0.0 ? 4 : 5 );
-	int sightIs = sightState( sightP - sightN * ${OFF.toFixed(3)}, sightFace );
+	sightIs = sightState( sightP - sightN * ${OFF.toFixed(3)}, sightFace );
 	if ( sightIs == 0 ) sightIs = sightState( sightP + sightN * ${OFF.toFixed(3)}, sightFace );`}
 	if ( sightIs == 1 ) outgoingLight = ${dark};
 	else if ( sightIs == 2 ) outgoingLight = mix( vec3( dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) ) ), outgoingLight, ${KEEP_COLOR} ) * ${KEEP_LIGHT};
 }
 `;
+
+/** The haze of the distance would draw the dark things as grey shapes, the nearer the blacker: in the dark there is none. */
+const HAZE_AT = '#include <fog_fragment>';
+const HAZE = `if ( sightIs != 1 ) {\n${HAZE_AT}\n}`;
 
 /** The shader with the lines of the fog; one without a place for them throws. `added`: what it draws is added to the picture, so in the dark it is nothing. */
 export function patchText(shader: Pick<Shader, 'vertexShader' | 'fragmentShader'>, loose: boolean, added = false): void {
@@ -65,7 +70,7 @@ export function patchText(shader: Pick<Shader, 'vertexShader' | 'fragmentShader'
     throw new Error('scene-fog: the shader of a scene material has no place for the fog of war; update patchText');
   }
   shader.vertexShader = vertex.replace(VERTEX_HEAD, 'varying vec3 vSightView;\n$&').replace(placed, `${placed}\nvSightView = mvPosition.xyz;`);
-  shader.fragmentShader = fragment.replace(VERTEX_HEAD, `${PARS}$&`).replace(FRAGMENT_AT, `${body(loose, added ? 'vec3( 0.0 )' : 'sightDark')}${FRAGMENT_AT}`);
+  shader.fragmentShader = fragment.replace(VERTEX_HEAD, `${PARS}$&`).replace(FRAGMENT_AT, `${body(loose, added ? 'vec3( 0.0 )' : 'sightDark')}${FRAGMENT_AT}`).replace(HAZE_AT, HAZE);
 }
 
 export interface SceneShade {

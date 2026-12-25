@@ -167,7 +167,9 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
   const blockBottom = (): number => {
     const row = rowBox().bottom;
     if (!Array.from(notices.children).some((c) => !(c as HTMLElement).hidden)) return row;
-    return Math.max(row, notices.getBoundingClientRect().bottom - hud.getBoundingClientRect().top);
+    // on a phone the notices stand out of the flow, and the line they are in has no height of its own (net/session.css)
+    const ends = [notices, ...Array.from(notices.children).filter((c) => !(c as HTMLElement).hidden)].map((c) => c.getBoundingClientRect().bottom);
+    return Math.max(row, Math.max(...ends) - hud.getBoundingClientRect().top);
   };
 
   // Over the dock and the floating windows, under the toasts (z-order in shell.css); built before the dock, whose
@@ -302,8 +304,13 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     const out = taken === 0 || shaped.beside ? push({ stage, hud: hudW, dock: dockW }) : { hudX: push({ stage, hud: hudW, dock: 0 }).hudX, lift: true };
     hud.style.setProperty('--sh-hx', `${out.hudX}px`);
     placeBar(stage, dockW);
-    // what stands under the top-left block (the switch of the floors) goes down while a notice shows in it
-    hud.style.setProperty('--sh-tb', `${blockBottom()}px`);
+    // what stands under the top-left block (the switch of the floors) goes down while a notice shows in it, or while the
+    // turn bar has the row under it
+    const bar = strip.getBoundingClientRect();
+    const barBottom = bar.bottom - hud.getBoundingClientRect().top;
+    hud.style.setProperty('--sh-tb', `${Math.max(blockBottom(), strip.classList.contains('sh-row1') ? barBottom : 0)}px`);
+    // on a phone the notices stand under the round and the order of turns, wherever these were put (net/session.css)
+    hud.style.setProperty('--sh-nt', bar.height > 0 ? `${barBottom + ROW_GAP}px` : '0px');
     hud.style.setProperty('--sh-hh', `${root.offsetHeight || 0}px`);
     dock.root.classList.toggle('sh-lift', out.lift);
     // what stands at the right edge (the place card) keeps clear of the dock

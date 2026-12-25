@@ -10,6 +10,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { defaultCharacter } from '../../../shared/model.ts';
 import { sheetCalc } from '../../../shared/sheet-calc.ts';
 import { nameKey } from '../../../shared/ids.ts';
+import { EN } from '../../../shared/lang/en.ts';
 
 const { bonusText, exportFile } = await import('./sheet-sections.ts');
 const { ENERGY_WORDS } = await import('../state/magic.ts');
@@ -465,6 +466,17 @@ test('«О себе»: the eight blocks with their visibility; a text commits in
   assert.deepEqual(ops[4], { op: 'remove', list: 'bio', id: 'undisclosed' });
 });
 
+test('on an English page the title of a block every sheet has is shown in English and kept as it was', async () => {
+  const { blockTitle, titleKept } = await import('./sheet-bio.ts');
+  const word = (s) => EN[s] ?? s;
+  assert.equal(blockTitle({ title: 'Предыстория' }, word), 'Backstory');
+  assert.equal(titleKept('Backstory', word), 'Предыстория', 'a press on Enter over an unchanged title renames nothing');
+  assert.equal(titleKept('Dreams', word), 'Dreams');
+  // a word of the dictionary that a person has typed for a block of their own is not the table's to translate
+  assert.equal(blockTitle({ title: 'Хиты' }, word), 'Хиты');
+  for (const b of defaultCharacter('x', 'X').bio) assert.notEqual(blockTitle(b, word), b.title, b.title);
+});
+
 test('«Правка» of «О себе»: a block\'s title field takes its line, the visibility switch and «Убрать» go together after it, right-aligned (acc2)', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../table.css', import.meta.url), 'utf8');
@@ -618,7 +630,7 @@ test('«Правка»: a feature, an attack, a section and a block of «О се
     { op: 'order', list: 'sections', ids: ['s2', 's1'] },
     { op: 'order', list: 'bio', ids: ['backstory', 'character', 'ideals', 'morals', 'bonds', 'goals', 'undisclosed', 'appearance'] },
   ]);
-  assert.match(limitsLine(), /добавляй, перетаскивай и удаляй строки и разделы/);
+  assert.match(limitsLine(), /добавляйте, перетаскивайте и удаляйте строки и разделы/);
 });
 
 test('«Правка»: a drag of a handle with a mouse or a finger drops the row where the pointer lets go (found by position), rows of a section too', async (t) => {

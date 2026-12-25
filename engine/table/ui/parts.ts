@@ -5,10 +5,12 @@ import { DEFAULT_COLOR, isHexColor } from '../../../shared/figure.ts';
 import { assetUrl } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import { t } from '../../../shared/i18n.ts';
+import { keepWithin, stepped } from '../../../shared/vitals.ts';
 import type { Counter, Id } from '../../../shared/model.ts';
 import type { CharView, Hp } from '../../../shared/view.ts';
 import { canAct } from '../state/can.ts';
-import { setCounter, setHp } from '../state/edits.ts';
+import { setCounterCur, setHp } from '../state/edits.ts';
+import type { Step } from '../state/edits.ts';
 import { parseNumber } from '../state/parse.ts';
 import { hpPercent } from '../state/read.ts';
 import type { Target } from '../state/store.ts';
@@ -31,18 +33,6 @@ export function enterBlock(table: Table, charId: Id): string | null {
   if (store.phase() !== 'ready') return t('Нет связи с сервером');
   const c = store.char(charId);
   return c !== undefined && !canAct(store.me(), c, store.settings()) ? whyNot(store.settings()) : null;
-}
-
-const clamp = (v: number, [min, max]: readonly [number, number]): number => Math.min(max, Math.max(min, v));
-
-/**
- * A step, or a signed number, moves a value between zero and its maximum and never beyond: healing stops at the
- * maximum, damage at zero. A value already outside stays where it is. A plain number may go anywhere LIMITS allow.
- */
-export function keepWithin(next: number, current: number, max: number): number {
-  if (next > current) return Math.min(next, Math.max(max, current));
-  if (next < current) return Math.max(next, Math.min(0, current));
-  return next;
 }
 
 function firstLetter(name: string): string {
@@ -79,13 +69,19 @@ export function hpBar(v: Hp): Tpl {
 export function hpStep(table: Table, who: Target, by: number): void {
   const now = table.store.hpOf(who);
   if (!now) return;
-  table.store.patchVitals(who, setHp(keepWithin(clamp(now.hp + by, LIMITS.hp), now.hp, now.hpMax)));
+  table.store.patchVitals(who, setHp(stepped(now.hp, by, now.hpMax, LIMITS.hp), { was: now.hp, by }));
 }
 
 /** A typed value of HP or a counter: "23" sets it within `range`, "+5" and "-7" change it within zero and `max`. */
 export function readVital(text: string, current: number, range: readonly [number, number], max: number): number | undefined {
   const value = parseNumber(text, current, { min: range[0], max: range[1], relative: true });
   return value === undefined || !SIGNED.test(text) ? value : keepWithin(value, current, max);
+}
+
+/** The step a typed "+5" or "-7" is; undefined for a plain number, which is set as it is. */
+export function typedStep(text: string, current: number): Step | undefined {
+  const by = SIGNED.test(text) ? parseNumber(text, 0, { min: -LIMITS.counter[1], max: LIMITS.counter[1], relative: true }) : undefined;
+  return by === undefined ? undefined : { was: current, by };
 }
 
 const step = (e: MouseEvent): number => (e.shiftKey ? 5 : 1);
@@ -101,7 +97,7 @@ export function quickHp(table: Table, who: Target, v: Hp, disabled: boolean): Tp
         ${field<number>({
           value: v.hp,
           parse: (text, current) => readVital(text, current, LIMITS.hp, table.store.hpOf(who)?.hpMax ?? v.hpMax),
-          commit: (hp) => table.store.patchVitals(who, setHp(hp)),
+          commit: (hp, _shown, text) => table.store.patchVitals(who, setHp(hp, typedStep(text, v.hp))),
           reset: true,
         })}>
       <button class="icon-btn step" type="button" aria-label=${t('Прибавить')} ?disabled=${disabled} @click=${(e: MouseEvent) => hpStep(table, who, step(e))}>+</button>
@@ -115,8 +111,7 @@ export const latestCounter = (table: Table, who: Target, c: Counter): Counter =>
 /** A counter's value changed by `by`, within zero and its maximum (or the limit when it has none) and never beyond. */
 export function counterStep(table: Table, who: Target, c: Counter, by: number): void {
   const now = latestCounter(table, who, c);
-  const next = keepWithin(clamp(now.cur + by, LIMITS.counter), now.cur, now.max ?? LIMITS.counter[1]);
-  table.store.patchVitals(who, setCounter(c.id, { cur: next }));
+  table.store.patchVitals(who, setCounterCur(c.id, stepped(now.cur, by, now.max ?? LIMITS.counter[1], LIMITS.counter), { was: now.cur, by }));
 }
 
 /** Name, minus, the value (it takes "+1" and "-3"), "/ max", plus. Only the value changes here, which a sheet lock leaves open. */
@@ -131,7 +126,7 @@ export function counterRow(table: Table, who: Target, c: Counter, access: 'full'
       ${field<number>({
         value: c.cur,
         parse: (text, current) => readVital(text, current, LIMITS.counter, latest().max ?? LIMITS.counter[1]),
-        commit: (cur) => table.store.patchVitals(who, setCounter(c.id, { cur })),
+        commit: (cur, _shown, text) => table.store.patchVitals(who, setCounterCur(c.id, cur, typedStep(text, c.cur))),
         reset: true,
       })}>
     <span class="counter-max">${c.max === null ? '' : `/ ${c.max}`}</span>

@@ -72,6 +72,16 @@ test('the materials share one texture; without a field it is one empty texel', (
   assert.deepEqual([...u.sightFog.value.image.data], [0, 0]);
 });
 
+test('the unexplored has no haze of the distance on it', () => {
+  for (const id of ['basic', 'lambert', 'physical', 'points', 'sprite']) {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib[id];
+    const s = { vertexShader, fragmentShader };
+    patchText(s, false);
+    assert.match(s.fragmentShader, /if \( sightIs != 1 \) \{\s*#include <fog_fragment>\s*\}/, id);
+    assert.ok(s.fragmentShader.indexOf('int sightIs;') < s.fragmentShader.indexOf('sightIs != 1'));
+  }
+});
+
 test('a shader without a place for the lines is refused', () => {
   const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
   assert.throws(() => patchText({ vertexShader, fragmentShader: fragmentShader.replace('#include <opaque_fragment>', '') }, false), /no place/);

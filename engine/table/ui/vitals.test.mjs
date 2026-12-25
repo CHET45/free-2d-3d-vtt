@@ -311,7 +311,7 @@ test('the GM edits the figurine of a template from the panel and sees the chip o
   click(byLabel(v, 'Убавить хиты'));
   t.mock.timers.tick(150);
   await settle();
-  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', vitals: { hp: 6 } }]);
+  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', vitals: { hp: 6, was: { hp: 7 } } }]);
 });
 
 test('the GM with nothing selected: the left part is absent', () => {

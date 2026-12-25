@@ -56,7 +56,7 @@ function draw(title?: string): () => void {
   // a page still loading has the screen of its own: it would go, and leave a scene that is gone
   dropLoadingScreen();
   const screen: LoadingScreen = mountLoadingScreen({ state: () => ({ progress: 0, stage: 'build', loaded: 0, total: 0, done: false }) }, () => {}, {
-    title: title ? t`Открывается сцена «${starter.word(title) ?? title}»` : t('Ведущий открывает новую сцену'),
+    title: title ? t`Открывается сцена «${starter.title(title)}»` : t('Ведущий открывает новую сцену'),
     status: t('Страница перейдёт на неё сама'),
   });
   return screen.close;

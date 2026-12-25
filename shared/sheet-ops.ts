@@ -113,7 +113,7 @@ const LIST_MAX: Record<SheetList, number> = {
 };
 const HAS_VIS: ReadonlySet<SheetList> = new Set<SheetList>(['bio', 'people', 'diary', 'pages']);
 
-function listOf(c: SheetData, l: SheetList): AnyElement[] {
+export function listOf(c: SheetData, l: SheetList): AnyElement[] {
   switch (l) {
     case 'people': case 'diary': case 'pages': return c.records[l];
     case 'items': return c.records.inventory.items;

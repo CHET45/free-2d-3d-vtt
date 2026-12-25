@@ -104,7 +104,7 @@ describe('the fog over the sockets', () => {
     const file = path.join(c.campaignDir, 'fog', 'example.bin');
     const memory = decodeFog(new Uint8Array(fs.readFileSync(file)));
     assert.ok(memory.chars.some((x) => x.id === 'ilya' && x.explored.length > 0));
-    assert.ok(t.log.some((l) => /Туман войны: \d+ клеток обзора/.test(l)), t.log.join('\n'));
+    assert.ok(t.log.some((l) => /Туман войны, клеток обзора: \d+/.test(l)), t.log.join('\n'));
 
     // after a restart the fog is still on and Ilya's explored space is back
     const t2 = await startTable({ ...c });

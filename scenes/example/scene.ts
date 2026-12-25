@@ -192,6 +192,8 @@ function trapdoor(b: SceneBuilder) {
   const { x, z, size } = TRAPDOOR;
   const hole = new THREE.Mesh(new THREE.PlaneGeometry(size - 0.08, size - 0.08).rotateX(-Math.PI / 2), m.slot);
   hole.position.set(x, 0.004, z);
+  // Under the shut lid there is nothing to see, and from afar the hole would show through it: they lie 3 cm apart
+  hole.visible = false;
   // The hinge sits on the back edge; the lid lifts towards the bar
   const hinge = new THREE.Group();
   hinge.position.set(x, 0, z - size / 2);
@@ -215,6 +217,7 @@ function trapdoor(b: SceneBuilder) {
     focus: { place: 'trapdoor' },
     start() {
       time = 0;
+      hole.visible = true;
     },
     update(dt) {
       if (time < 0) return false;
@@ -222,6 +225,7 @@ function trapdoor(b: SceneBuilder) {
       const k = time < OPEN ? time / OPEN : time < OPEN + HOLD ? 1 : Math.max(0, 1 - (time - OPEN - HOLD) / OPEN);
       hinge.rotation.x = -1.9 * k * k * (3 - 2 * k);
       if (time > OPEN * 2 + HOLD) time = -1;
+      hole.visible = time >= 0;
       return time >= 0;
     },
   });

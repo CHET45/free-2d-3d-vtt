@@ -28,7 +28,7 @@ The parts of the running 3D page. Each holds one thing with its own state and is
 | `view.ts`, `air.ts`, `graphics.ts`, `pace.ts` | what is drawn and how ([graphics.md](graphics.md)) |
 | `switches.ts` | the switches of the scene menu, `ctx.state`, `ctx.setToggle`, `ctx.onToggle` |
 | `levels.ts`, `cutaway.ts`, `storeys.ts` | which levels are shown; the roof and the walls towards the camera; the floors of a raised map as levels |
-| `places.ts`, `looks.ts`, `actions.ts` | the places with their labels and the fog over them; the flights to a view, a place, an action, a detail; the scene's actions |
+| `places.ts`, `looks.ts`, `actions.ts` | the places with their labels and the fog over them (a label over a figurine the viewer can take lets the press through to it); the flights to a view, a place, an action, a detail; the scene's actions |
 | `picking.ts`, `clicks.ts`, `ruler.ts` | the rays over the scene and the entrance; a click and a double click on the empty scene; the ruler |
 | `frames.ts` | the animation frames: the loop, the governor, three errors of the engine in a row |
 | `debug.ts` | what `?debug` puts on `window` |
@@ -60,6 +60,7 @@ What a ray through the scene meets, one raycaster for the page. `pickPoint` and 
 
 - `pickGround` and `groundBelow` give a face that looks up: a thing may lie on any. With `{ feet: true }` they give the floor for a figurine, and everything that puts one down asks so: a drag, a carry, «Поставить фигурку», a group (`gm/group3d.ts`), the barrier, a player's own arrival. `{ shown: true }` of `groundBelow` leaves out hidden levels; under the pointer they never count
 - No floor for a figurine: the sides of a `room()` with their frames and lintels, what hangs on the `upper` of a `b.wall`, a wall of a raised map (`WALL_FOOT`), a thing of `b.object` without `walk` (the table's record goes over it, `ctx.setWalk`), and a rail, a fence or a low wall of loose geometry: a part narrower than 0.5 m with the floor 0.4 to 1.9 m lower beside it. A beam over a deeper pit is a bridge. The ray goes on to the floor behind
+- The side of a solid: a step at most 0.4 m over the floor before it (a riser of `stairs`, a dais, a kerb) is stood on; when the ray would come out inside the solid, it is the floor right before that side
 - Null, and the hand waits at the last spot: behind a wall that hides the figurine's head, on a storey below the wall the ray went through, under a drawn roof. A thing nobody walks on is stood on when there is nothing else
 - `pickSpot`, for the ruler and the marks: like `pickPoint`, but over the edge of a wall and a rail it is the floor of `pickGround`, and the walls of a raised map are looked past
 
@@ -86,6 +87,14 @@ Render on demand, the decision of a frame (pure): draw only on camera movement, 
 - With every loop at rest nothing is drawn for them
 - A change of the shown map parts (`view`) is a scene change.
 - An error in a call of the frame never stops the picture. An ambient loop or a scene action (`app/actions.ts`) is over at its first error, a rig too (`table/tokens/manager.ts`), a frame hook after `STRIKES` errors in a row, its `tick` and `place` apart; the input is only told of. What is over stays so until the page loads again: `ctx.broke` puts one neutral line on the page and the error in the console (`__scene.broken` under `?debug`). An error of the engine itself (camera, walls, the render) costs its frame; after three in a row the page asks to be loaded again
+
+## `engine/stage-keys.ts`
+
+The keys of the stage without a mouse: arrows pan the view and «+», «−» zoom it (`bindStageKeys`, after every other binding of these keys: a figurine in hand takes them first, `table/tokens/pointer.ts` `step` on a 3D scene as the carry `move-token`, a step of five feet along the grid line nearest the view, the floor found through `pickGround` with the barrier and the cells; `engine2d/tokens/layer.ts` on the flat map). They act only while the focus is not in a window, a popover or the side panel (`onStage`); Enter only while the focus is on nothing it would press (`enterOnStage`). The canvas of both pages is in the order of Tab; there Tab chooses the viewer's figurines (`cycle`). `CameraRig.nudge` and `zoomStep` are the camera's key moves; `edgeShift` keeps a led spot, or a finger carrying a figurine, off the edge.
+
+## `engine/shell/focus.ts`
+
+An opened popover (`shell/pop.ts`) takes the focus on its first control (on a touch screen not a text field: no keyboard rises unasked) and, closed while the focus was inside, gives it back to its anchor; a window over everything (`[aria-modal="true"]`: the lobby, a shown picture, the help card, the reload layer) keeps Tab inside (`keepTabInModals`) and gives the focus back when it closes (`focusReturn`).
 
 ## `engine/home-key.ts`
 

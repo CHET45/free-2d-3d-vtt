@@ -65,12 +65,17 @@ export interface TurnOut {
   room: number;
 }
 
+/** Less room than this beside the dock holds nothing of the bar: a phone, whose dock covers the whole screen. */
+const LEAST_ROOM = 100;
+
 /**
  * The turn bar never enters the top-left block (the mockup's fit() has no left bound) nor the dock:
  * on row 0 it stands right of the block, on row 1 under it. The first of these that fits is taken: row 0 whole, row 0
- * without the text, row 1 whole, row 1 without the text, row 1 as a window of portraits as wide as the free row.
+ * without the text, row 1 whole, row 1 without the text, row 1 as a window of portraits as wide as the free row. On a
+ * phone it waits under the dock where it stands without one.
  */
 export function placeTurn(i: TurnIn): TurnOut {
+  if (i.dock > 0 && i.stage - i.dock - DOCK_MARGIN - 2 * GAP < LEAST_ROOM) return placeTurn({ ...i, dock: 0 });
   const right = i.dock > 0 ? i.stage - i.dock - DOCK_MARGIN - GAP : i.stage - GAP;
   const at = (row: 0 | 1, form: TurnOut['form'], w: number | null): TurnOut | null => {
     const left = row === 0 ? i.topRight + GAP : GAP;

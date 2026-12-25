@@ -132,7 +132,8 @@ export async function openRelay(o: {
     maxBytes: LIMITS.fileBytes.state,
     collection: 'state',
     id: path.basename(o.stateFile, '.json'),
-    backups: false,
+    // what is shown and the switches of a scene: a second broken write must not take the only copy along
+    backups: true,
     parse: parseRelayState,
     print: (s) => printJson({ v: SCHEMA.state, reveals: s.reveals, settings: s.settings, world: s.world }, ORDER.state),
     empty: () => ({ reveals: [], settings: { ...DEFAULT_SWITCHES } }),

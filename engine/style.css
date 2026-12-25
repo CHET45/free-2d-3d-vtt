@@ -37,6 +37,8 @@ html, body {
   touch-action: none;
   outline: none;
 }
+/* reached by Tab: the keys lead figurines or the view from here (engine/stage-keys.ts) */
+#app canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 
 /* The loading screen is engine/loading/ (its styles come with the page's HTML) */
 
@@ -47,10 +49,14 @@ html, body {
 .hud > .labels, .hud > .tooltip { pointer-events: none; }
 
 /* A finger: under 16 px Safari zooms the page into a field that is touched and never back out; a quick double tap on
-   «+» zooms too, and a long press selects the text of a panel. What is read (the sheet, the journal) stays selectable */
+   «+» zooms too, a pinch on a panel zooms the whole page (and only a pinch on a panel brings it back: the scene takes
+   its own), and a long press selects the text of a panel. Panels scroll; what is read (the sheet, the journal) stays
+   selectable */
 @media (pointer: coarse) {
   input, select, textarea { font-size: 16px !important; }
-  .hud, .net-join { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* the windows over everything (a shown picture, the lobby) lie on the body, outside .hud */
+  body { touch-action: pan-x pan-y; }
+  .hud, .net-join { touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .hud .sh-page, .hud :is(input, textarea) { user-select: text; -webkit-user-select: text; }
 }
 
@@ -166,6 +172,8 @@ button { font: inherit; color: inherit; }
 }
 .label.active { background: rgba(200, 100, 74, 0.85); border-color: transparent; }
 .label.hidden { opacity: 0; pointer-events: none; }
+/* over a figurine of the viewer's: the press is for the figurine (app/places.ts) */
+.label.yields { pointer-events: none; }
 
 .tooltip {
   position: absolute;
@@ -279,6 +287,15 @@ body.measuring #app canvas { cursor: crosshair !important; }
 /* While a tool is on, place labels must not catch the clicks meant for it */
 body.tool-on .label { pointer-events: none; }
 
+/* a player's scene before the table said what is hidden in it (net/first-dark.ts) */
+.scene-unknown #app canvas, .scene-unknown .labels { visibility: hidden; }
+.scene-wait {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  max-width: min(320px, 80vw); color: var(--text); font-size: 15px; text-align: center; pointer-events: none;
+}
+
 /* why a player without a figurine sees a dark map (fog/absent.ts) */
 .map-absent { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; font-size: 14px; text-align: center; }
 .map-absent[hidden] { display: none; }
+/* a dock over the whole height down to the bottom panel (a phone, a tablet) is read first: the card waits under it */
+.hud:has(> .sh-dock.sh-lift:not([hidden])) .map-absent { display: none; }

@@ -2,7 +2,7 @@
 // that record what the page asks of them; the table, the store, the clock, the mark tool and the network block are
 // the real ones, on the HUD tests' stand-in document.
 
-import { dom, click, text } from '../table/ui/fake-html.mjs';
+import { dom, click, FakeEvent, text } from '../table/ui/fake-html.mjs';
 import { fakeApp, settle, snapshot } from '../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -311,6 +311,22 @@ test('every connect measures the clock; «Игроки» counts the players and 
   socket.up();
   await settle();
   assert.equal(socket.pings, 10);
+});
+
+test('the tablet of the GM of a 3D scene stays lit once linked and asks after its link when it comes back', async (t) => {
+  const locks = [];
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { wakeLock: { request: async (type) => (locks.push(type), { release: async () => {} }) } } });
+  t.after(() => (nav ? Object.defineProperty(globalThis, 'navigator', nav) : delete globalThis.navigator));
+  await openPage();
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  await settle();
+  assert.deepEqual(locks, ['screen']);
+  const before = socket.pings;
+  document.dispatchEvent(new FakeEvent('visibilitychange'));
+  await settle();
+  assert.ok(socket.pings > before);
 });
 
 test('every snapshot sends the places of the scene, the GM places with them, for the chronicle', async () => {

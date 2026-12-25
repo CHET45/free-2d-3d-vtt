@@ -12,8 +12,8 @@ export interface Ruler {
   group: THREE.Group;
   setActive(on: boolean): void;
   isActive(): boolean;
-  /** Handles a plain click on the scene; returns true when the ruler used it. */
-  click(clientX: number, clientY: number): boolean;
+  /** Handles a plain click on the scene, `finger`: made with one; returns true when the ruler used it. */
+  click(clientX: number, clientY: number, finger?: boolean): boolean;
   /** What a click would do now, for the tooltip. */
   hint(): string;
   /** A key by KeyboardEvent.code: Escape clears the path, Backspace drops its last point. False when there was nothing to do. */
@@ -34,8 +34,11 @@ interface Options {
 
 const COLOR = 0xffd166;
 const LIFT = 0.04;
-/** A click this close to the last point on screen ends the path. */
+/** A click this close to the last point on screen ends the path; a finger covers more. */
 const CLOSE_PX = 12;
+const CLOSE_TOUCH_PX = 24;
+/** A double click on the last point: its first press has ended the path, and the second, this soon, must not wipe it. */
+const DOUBLE_MS = 450;
 
 function dotTexture(): THREE.Texture {
   const c = document.createElement('canvas');
@@ -91,6 +94,8 @@ export function createRuler(o: Options): Ruler {
   const cursor = new THREE.Vector3();
   let hasCursor = false;
   let done = false;
+  /** When the path was ended, performance.now(). */
+  let endedAt = 0;
   let active = false;
   let pendingHover: { x: number; y: number } | null = null;
   let changed = false;
@@ -164,22 +169,27 @@ export function createRuler(o: Options): Ruler {
       clear();
     },
     isActive: () => active,
-    click(clientX, clientY) {
+    click(clientX, clientY, finger = false) {
       if (!active) return false;
+      const nearLast = () => {
+        const [lx, ly] = screenOf(pts[pts.length - 1]);
+        return Math.hypot(clientX - lx, clientY - ly) < (finger ? CLOSE_TOUCH_PX : CLOSE_PX);
+      };
       if (done) {
+        if (performance.now() - endedAt < DOUBLE_MS && nearLast()) return true;
         // A finished path stays on screen until the next click starts a new one
         pts.length = 0;
         done = false;
       }
-      const last = pts[pts.length - 1];
-      if (last) {
-        const [lx, ly] = screenOf(last);
-        if (Math.hypot(clientX - lx, clientY - ly) < CLOSE_PX) {
-          if (pts.length > 1) done = true;
-          else pts.length = 0;
-          redraw();
-          return true;
+      if (pts.length > 0 && nearLast()) {
+        if (pts.length > 1) {
+          done = true;
+          endedAt = performance.now();
+        } else {
+          pts.length = 0;
         }
+        redraw();
+        return true;
       }
       const p = o.pick(clientX, clientY);
       if (p) {

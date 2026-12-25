@@ -90,7 +90,7 @@ describe('the sight geometry of the scene', () => {
     t = await startTable(c);
     try {
       assert.equal(t.table.sight.current()?.hash, hash);
-      assert.ok(t.table.report().some((l) => l.includes('12 треугольников')));
+      assert.ok(t.table.report().some((l) => l.includes('треугольников: 12')));
       const gm = await gmOf(t.url);
       assert.deepEqual(await gm.request('sight:check', { hash, build: '' }), { ok: true, need: false, stale: false });
       gm.close();
@@ -210,7 +210,7 @@ describe('only the build served may change the geometry, and a geometry that can
       assert.deepEqual(new Uint8Array(fs.readFileSync(c.file)), stampBuild(fresh, NEW));
       // a page without the meta (an old build) is stale too
       assert.deepEqual(await gm.request('sight:check', { hash: sightHash(old), build: '' }), { ok: true, need: false, stale: true });
-      // the server cannot read its own build id: no page may change anything, and no geometry serves (K3a, N1)
+      // the page served now carries no build id: no page may change anything, and no geometry serves (K3a, N1)
       served = null;
       assert.deepEqual(await gm.request('sight:check', { hash: sightHash(old), build: NEW }), { ok: true, need: false, stale: true });
       assert.ok(!(await gm.request('sight:put', { data: old, build: NEW })).ok);
@@ -362,7 +362,7 @@ describe('only a geometry stamped with the served build serves (N1), and a dropp
       assert.equal(s.current(), null, 'a rebuild while running: the old build no longer serves');
       served = null;
       await new Promise((r) => setTimeout(r, 30));
-      assert.equal(s.current(), null, 'a server that cannot tell its build serves none');
+      assert.equal(s.current(), null, 'a served page without an id serves none');
       served = NEW;
       await until(true);
       assert.ok(s.current() !== null);
@@ -764,7 +764,42 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
     assert.equal(await frameSelfCheck(), null);
   });
 
-  test('a served build that never answers counts as unknown after a while, and the queue goes on', async () => {
+  test('one failed look at the served build changes nothing; a build that really changed drops the geometry; none was ever named, none serves', async () => {
+    let served: () => Promise<string | null> = () => Promise.reject(new Error('EBUSY'));
+    const root = scratch('sight-busy');
+    const tmpDir = path.join(root, 'tmp');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    const seen: string[] = [];
+    const bytes = encodeSight(geometry());
+    const [OLD, NEW] = ['1111111111111111', '2222222222222222'];
+    fs.writeFileSync(path.join(root, 'example.bin'), stampBuild(bytes, NEW));
+    const s = await openSight({ file: path.join(root, 'example.bin'), tmpDir, log: () => {}, objects: () => [], build: () => served(), buildEvery: 5 });
+    try {
+      s.onChange((what) => seen.push(what));
+      assert.equal(s.current(), null, 'no build was named yet: fail closed');
+      const until = async (want: boolean) => {
+        for (let i = 0; i < 200 && (s.current() !== null) !== want; i++) await new Promise((r) => setTimeout(r, 5));
+      };
+      served = async () => NEW;
+      await until(true);
+      assert.equal(s.current()?.hash, sightHash(bytes));
+      seen.length = 0;
+      served = () => Promise.reject(new Error('EBUSY'));
+      await new Promise((r) => setTimeout(r, 40));
+      assert.equal(s.current()?.hash, sightHash(bytes), 'the build last named stays');
+      assert.deepEqual(await s.check(sightHash(bytes), NEW), { need: false, stale: false });
+      assert.deepEqual(await s.check(sightHash(bytes), OLD), { need: false, stale: true });
+      assert.deepEqual(seen, [], 'nobody hears of it');
+      served = async () => '3333333333333333';
+      await until(false);
+      assert.equal(s.current(), null);
+      assert.deepEqual(seen, ['geometry']);
+    } finally {
+      s.close();
+    }
+  });
+
+  test('a served build that never answers is given up after a while: the one last named stays, and the queue goes on', async () => {
     const root = scratch('sight-hung');
     const tmpDir = path.join(root, 'tmp');
     fs.mkdirSync(tmpDir, { recursive: true });
@@ -778,9 +813,9 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
       assert.equal((await s.put(encodeSight(geometry()), '1111111111111111')).ok, true);
       hang = true;
       const at = Date.now();
-      assert.deepEqual(await s.check('0123456789abcdef', '1111111111111111'), { need: false, stale: true });
+      assert.deepEqual(await s.check('0123456789abcdef', '1111111111111111'), { need: true, stale: false });
       assert.ok(Date.now() - at < 2000);
-      assert.equal(s.current(), null, 'an unknown served build serves nothing');
+      assert.ok(s.current() !== null);
       hang = false;
       assert.deepEqual(await s.check('0123456789abcdef', '1111111111111111'), { need: true, stale: false });
     } finally {

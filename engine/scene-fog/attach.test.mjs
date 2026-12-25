@@ -88,26 +88,45 @@ test('without geometry the scene stays covered as long as it takes, and the page
     p.send('fog:grid', 'wait');
     p.send('fog:grid', 'blind');
     mock.timers.tick(60_000);
-    assert.deepEqual([p.fog.on(), p.fog.blind(), p.dark(), p.known.at(-1)], [true, true, true, []]);
+    assert.deepEqual([p.fog.on(), p.fog.cover(), p.dark(), p.known.at(-1)], [true, 'blind', true, []]);
+    p.send('fog:grid', 'failed');
+    assert.deepEqual([p.fog.on(), p.fog.cover(), p.dark(), p.known.at(-1)], [true, 'failed', true, []]);
     p.send('fog:grid', shape());
-    assert.deepEqual([p.fog.blind(), p.dark()], [false, false]);
+    assert.deepEqual([p.fog.cover(), p.dark()], [null, false]);
   } finally {
     mock.timers.reset();
   }
 });
 
-test('a server that never sends the shape does not keep the scene covered for good', () => {
+test('a long count never uncovers the scene; after a moment the page says what it waits for', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
-  const warn = mock.method(console, 'warn', () => {});
   try {
     const p = page();
+    let told = 0;
+    p.fog.onChange(() => told++);
     p.send('fog:grid', 'wait');
-    mock.timers.tick(20_000);
-    assert.deepEqual([p.fog.on(), p.dark(), p.known.at(-1), warn.mock.callCount()], [false, false, null, 1]);
+    assert.deepEqual([p.fog.cover(), told], [null, 1], 'a short count is not worth a word');
+    mock.timers.tick(2000);
+    assert.deepEqual([p.fog.cover(), told], ['wait', 2]);
+    mock.timers.tick(3_600_000);
+    assert.deepEqual([p.fog.on(), p.fog.cover(), p.dark(), p.known], [true, 'wait', true, [[]]]);
+    p.send('fog:grid', shape());
+    assert.deepEqual([p.fog.cover(), p.dark()], [null, false]);
+    // a short one: nothing was said, and nothing is said later
+    p.send('fog:grid', 'wait');
+    p.send('fog:grid', null);
+    told = 0;
+    mock.timers.tick(5000);
+    assert.deepEqual([p.fog.cover(), told], [null, 0]);
   } finally {
     mock.timers.reset();
-    mock.restoreAll();
   }
+});
+
+test('a word of the server this page does not know covers the scene too', () => {
+  const p = page();
+  p.send('fog:grid', 'something new');
+  assert.deepEqual([p.fog.on(), p.dark(), p.known.at(-1)], [true, true, []]);
 });
 
 test('the light a page adds over the scene goes out in the dark, whether it was there before the fog or came after', () => {

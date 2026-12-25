@@ -89,10 +89,14 @@ test('a card opens on a click on its head: notes, where it is mentioned in the d
   const b = owner();
   openRec(b);
   const meg = items(b)[0];
+  // the head is a button, so Enter and Tab reach it as well as a click
+  assert.equal(meg.querySelector('.rec-t').tagName, 'BUTTON');
+  assert.equal(meg.querySelector('.rec-t').getAttribute('aria-expanded'), 'false');
   click(meg.querySelector('.rec-t'));
   dom.flush();
   const open = items(b)[0];
   assert.ok(open.classList.contains('open'));
+  assert.equal(open.querySelector('.rec-t').getAttribute('aria-expanded'), 'true');
   assert.equal(open.querySelector('textarea[aria-label="Заметки"]').value, 'Дерётся двумя руками.');
   assert.ok(text(open).includes('упоминается: Дневник, сессия 4'));
   click(byText(open, 'button', 'показать на сцене'));
@@ -152,10 +156,10 @@ test('N opens the quick line over the bottom panel from anywhere; Enter writes a
   type(input, 'Под стойкой люк');
   press(input, 'Enter');
   // nothing is claimed before the server answers
-  assert.notEqual(b.toasts.at(-1), 'Записано в дневник сессии 5 — видишь только ты');
+  assert.notEqual(b.toasts.at(-1), 'Записано в дневник сессии 5 — видите только вы');
   await settle();
   assert.equal(quickBox(b).hidden, true);
-  assert.equal(b.toasts.at(-1), 'Записано в дневник сессии 5 — видишь только ты');
+  assert.equal(b.toasts.at(-1), 'Записано в дневник сессии 5 — видите только вы');
   const sent = ops(b);
   assert.equal(sent.length, 2);
   assert.deepEqual(sent[0].op, 'add');
@@ -300,7 +304,7 @@ test('«Записать» on a figurine makes a card with its name, portrait an
   assert.equal(dock(b).current(), 'records', 'the card is shown at once');
   assert.ok(items(b)[0].classList.contains('open'));
   assert.equal(text(items(b)[0].querySelector('.rec-n')), 'Мирра');
-  assert.equal(b.toasts.at(-1), 'Карточка «Мирра» записана — видишь только ты');
+  assert.equal(b.toasts.at(-1), 'Карточка «Мирра» записана — видите только вы');
   t.mock.timers.tick(1000);
   await settle();
   const [add] = ops(b);

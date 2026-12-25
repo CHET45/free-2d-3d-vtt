@@ -110,6 +110,23 @@ section says what is wrong and offers:
 If all is lost, or you change computers, bring the campaign back from its archive: [a copy, and back from
 it](quick-start.md#a-copy-and-back-from-it).
 
+## The server stopped: another server has the campaign
+
+One campaign folder serves one server. When the folder lies on a network share or in OneDrive and is open on two computers, or
+a laptop slept while the campaign was played on another one, the server that lost the folder says so and stops. It writes
+nothing over the other's work; what it had not saved lies in `backups`, marked `.pending`. Play on the other server, or close
+it and start this one again.
+
+- “Checking whether it still runs…” at the start. The server before was ended by force, less than a minute ago or on
+  another computer. The check takes 15 seconds, or half a minute for another computer.
+- OneDrive and the like carry a file over late, so they cannot keep two computers apart in time. Close the table on one, wait
+  until the files are in place, then open it on the other.
+- Update the program on both computers before they share a folder. Version 0.2.0 and older do not see that the campaign is
+  open on the other computer, and a newer one cannot tell whether they still run.
+- “The lock of the campaign does not read”. The table did not start because it cannot tell whether another one has the
+  folder. Check that the disk or the network folder is there and that the user who starts the server may read and change the
+  file named in the message.
+
 ## Still not right
 
 [Open an issue](https://github.com/CHET45/free-2d-3d-vtt/issues), in English or Russian: what you pressed, what you

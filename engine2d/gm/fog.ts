@@ -361,8 +361,8 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
     const left = leftText(c.actions, c.points);
     if (asking) return html`<div class="fog2d-ask" role="alertdialog" ${ref(askSeen)}>
       <span>${t`${asking === 'closed' ? t('Закрыть туманом всю карту?') : t('Открыть всю карту?')} Все действия тумана сотрутся. Отменить это нельзя.`}</span>
-      <button type="button" class="sh-btn fog2d-yes" @click=${() => fill(asking!)}>${asking === 'closed' ? t('Закрыть всё') : t('Открыть всё')}</button>
-      <button type="button" class="sh-btn" @click=${() => { asking = null; refresh(); }}>${t('Не надо')}</button></div>`;
+      <div class="fog2d-row"><button type="button" class="sh-btn fog2d-yes" @click=${() => fill(asking!)}>${asking === 'closed' ? t('Закрыть всё') : t('Открыть всё')}</button>
+      <button type="button" class="sh-btn" @click=${() => { asking = null; refresh(); }}>${t('Не надо')}</button></div></div>`;
     return html`<span class="sh-seg" role="group" aria-label=${t('Чем рисовать')}>
         <button type="button" aria-pressed=${String(shape === 'poly')} @click=${() => setShape('poly')}>${t('Многоугольник')}</button>
         <button type="button" aria-pressed=${String(shape === 'brush')} @click=${() => setShape('brush')}>${t('Кисть')}</button>

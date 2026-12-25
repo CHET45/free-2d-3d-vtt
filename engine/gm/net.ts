@@ -15,6 +15,7 @@ import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
 import { stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
+import { keepAwake } from '../net/awake.ts';
 import { attachDaylight } from '../table/daylight.ts';
 import { attachPlaceSounds } from '../table/place-sounds.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
@@ -193,6 +194,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     }
   }
   socket.on('connect', () => void clock.measure());
+  // the GM's tablet stays lit at the table too, and asks after its link when it comes back to the front
+  table.store.on('phase', keepAwake(socket, () => table.store.phase() === 'ready', () => void clock.measure()));
   const serverNow = () => clock.now();
 
   // the connection line in «Настройки», who is online and the players' link in «Игроки», the toasts of a lost link

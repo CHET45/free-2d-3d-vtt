@@ -5,3 +5,5 @@
 export const notBuilt = (scene, back, why) => `Сцена «${scene}» не собралась, стол вернулся на «${back}»: ${why}`;
 export const notStarted = (scene, back) => `Сцена «${scene}» не запустилась, стол вернулся на «${back}». Причина — в окне сервера.`;
 export const FELL = 'Сервер упал и поднялся снова. Проверьте последние действия за столом. Если шла запись сессии, начните её ещё раз.';
+/** FELL with what the server said as it fell (`survive` of server/server.mjs), when it said anything. */
+export const fell = (why) => (why ? `Сервер упал из-за ошибки «${why}» и поднялся снова. Проверьте последние действия за столом. Если шла запись сессии, начните её ещё раз.` : FELL);

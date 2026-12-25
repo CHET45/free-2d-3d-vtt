@@ -45,6 +45,8 @@ export function createNameDoor(o: {
   /** Seats the page anew: under the name, or (null) as a watcher. */
   become(s: TableSocket, name: string | null): void;
   tellGm(list: Knock[]): void;
+  /** Every change `settle` looks at is judged. */
+  settled?(): void;
 }): NameDoor {
   const printIn = (s: TableSocket): Print => s.data.print ?? NO_PRINT;
   const refused = new Map<string, number>();
@@ -137,6 +139,7 @@ export function createNameDoor(o: {
         told.set(s, line);
         s.emit('waiting', w);
       }
+      o.settled?.();
     },
     list,
     waiting,

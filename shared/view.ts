@@ -444,7 +444,7 @@ const vitalsOf = (v: Vitals): Vitals => rebuilt(v, VITALS_COPY);
 const ICON_COPY: Copy<Ability['icon']> = { glyph: scalar, color: scalar, frame: scalar, svg: scalar };
 const REMARK_COPY: Copy<Remark> = { at: scalar, text: scalar, done: scalar, t: scalar, block: scalar, reply: scalar };
 const POLICY_COPY: Copy<Policy> = {
-  claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, anyDevice: scalar, maxOwned: scalar,
+  claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, anyDevice: scalar, maxOwned: scalar, playerMessages: scalar,
 };
 const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, dark: (d) => (d === undefined ? d : { when: d.when, range: d.range }), energy: scalar, diagonal: scalar, lang: scalar };
 

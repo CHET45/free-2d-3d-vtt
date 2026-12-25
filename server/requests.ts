@@ -12,6 +12,7 @@ import type { Readers } from '../shared/validate.ts';
 import { tokenHidden } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import { createAnswers } from './answers.ts';
+import type { Made } from './answers.ts';
 import { captureWorld, changeLines } from './chronicle-diff.ts';
 import { moveFor } from './fanout.ts';
 import type { After, Handlers } from './handlers/context.ts';
@@ -36,12 +37,19 @@ function badInput(issues: Issue[]): Ack<never> {
   return list.length > 0 ? { ok: false, code: 'bad-input', msg: list[0].msg, issues: list } : { ok: false, code: 'bad-input' };
 }
 
+/** Changes of numbers and lists: done twice they would count twice, so their ids outlive the server. */
+const ONCE: ReadonlySet<keyof Requests> = new Set<keyof Requests>(['char:patch', 'token:patch']);
+
 /** The lane's part of a request; the answer it gives back is sent once `wait` (the files) is over, outside the lane. */
 interface Handled { reply(r: unknown): void; result: unknown; wait: Promise<void> | null }
 
 export interface TableRequests {
-  /** The page may send every request from now on. */
-  attach(socket: TableSocket): void;
+  /**
+   * The page may send every request from now on. `letGo` puts down what the page held (a figurine in the hand, the eyes it
+   * looks through). It runs in the lane after everything the page had asked before it left, which may run later than the
+   * end of its link: whatever such a request made the page hold is put down too.
+   */
+  attach(socket: TableSocket, letGo: () => void): void;
   /**
    * The answers on their way (a request applied and waiting for its write). `close` sends them before the sockets go:
    * `answered` lives in this process only, and a page that got no answer sends the request again to the next one.
@@ -63,11 +71,13 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
   settle(a: Actor, p: Vec3, from?: Vec3): Vec3;
   /** The world on the table now: a request for the one before is refused. */
   worldEpoch(): Id;
+  /** Where the ids of the changes done are kept between the runs (journal-store.ts). */
+  made?: { first(): Made; keep(list: Made): void };
   /** The table is closing: a request is neither run nor answered (the page sends it to the next one). */
   closing(): boolean;
 }): TableRequests {
   const { world: w, handlers, undo, readers, queued, clock, notice, settle, record, safely, placeOf } = o;
-  const answered = createAnswers();
+  const answered = createAnswers(undefined, o.made);
   const replying = new Set<Promise<void>>();
 
   /** Where the figurine of a move stands now, to the page that asked for the move alone. */
@@ -129,50 +139,75 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
     }
   }
 
-  function attach(socket: TableSocket): void {
-    const on = socket as unknown as { on(event: string, fn: (raw: unknown, ack: unknown) => void): void };
-    for (const event of Object.keys(REQUEST_SPEC) as Array<keyof Requests>) {
-      on.on(event, (raw, rawAck) => {
-        // a closing table writes what it took and answers it; one taken now would be written with its answer lost
-        if (o.closing()) return;
-        let ack = rawAck;
-        const rid = isPlainObject(raw) ? shortId(raw.rid) : null;
-        if (rid !== null && typeof rawAck === 'function') {
-          const a = socket.data.actor;
-          const sender = a.role === 'player' ? `p:${a.key}` : a.role;
-          const known = answered.get(sender, `${event}|${rid}`);
-          if (known) {
-            // a repeat after a timeout: the answer of the first copy, never a second run
-            void known.then((r) => {
-              try {
-                (rawAck as (r: unknown) => void)(r);
-              } catch {
-                // the sender's acknowledgement cannot fail the server
-              }
-              // the page put the figurine where its move meant it: it may have been moved on since
-              if (event === 'token:move') sendPlace(socket, raw);
-            });
-            return;
-          }
-          const settle = answered.open(sender, `${event}|${rid}`);
-          ack = (r: unknown) => {
-            settle(r);
-            (rawAck as (r: unknown) => void)(r);
-          };
+  function attach(socket: TableSocket, letGo: () => void): void {
+    const s = socket as unknown as {
+      on(event: string, fn: (...args: unknown[]) => void): void;
+      use(fn: (packet: unknown[], next: () => void) => void): void;
+    };
+    // Socket.IO hands a request over on the next tick, and not at all when the link ended within this one: a page that is
+    // reloaded sends its last words and is gone in the same breath. What has come and was not handed over runs then,
+    // unless it was the server that threw the page out.
+    const come: unknown[][] = [];
+    s.use((packet, next) => {
+      if (Object.hasOwn(REQUEST_SPEC, String(packet[0]))) come.push(packet);
+      next();
+    });
+    s.on('disconnect', (reason) => {
+      if (reason === 'transport close' || reason === 'transport error') for (const [event, raw, ack] of come.splice(0)) take(event as keyof Requests, raw, ack);
+      void queued(() => {
+        if (!o.closing()) safely(letGo, undefined);
+      });
+    });
+    const take = (event: keyof Requests, raw: unknown, rawAck: unknown): void => {
+      // a closing table writes what it took and answers it; one taken now would be written with its answer lost
+      if (o.closing()) return;
+      let ack = rawAck;
+      const rid = isPlainObject(raw) ? shortId(raw.rid) : null;
+      const a = socket.data.actor;
+      const sender = a.role === 'player' ? `p:${a.key}` : a.role;
+      const key = `${event}|${rid}`;
+      if (rid !== null && typeof rawAck === 'function') {
+        const known = answered.get(sender, key);
+        if (known) {
+          // a repeat after a timeout: the answer of the first copy, never a second run
+          void known.then((r) => {
+            try {
+              (rawAck as (r: unknown) => void)(r);
+            } catch {
+              // the sender's acknowledgement cannot fail the server
+            }
+            // the page put the figurine where its move meant it: it may have been moved on since
+            if (event === 'token:move') sendPlace(socket, raw);
+          });
+          return;
         }
-        const ran = queued(() => handle(socket, event, raw, ack)) as Promise<Handled | void>;
-        const answering = ran.then(async (h) => {
-          if (!h) return;
-          try {
-            await h.wait;
-          } catch (e) {
-            o.log(`Сбой при записи после «${event}»: ${textOf(e)}`);
-            return h.reply({ ok: false, code: 'internal' });
-          }
-          h.reply(h.result);
-        }, () => {});
-        replying.add(answering);
-        void answering.finally(() => replying.delete(answering));
+        // done by the server before this one, which had no time to say so: the page has the outcome in its snapshot
+        if (answered.wasDone(sender, key)) return void rawAck({ ok: true });
+        const settle = answered.open(sender, key);
+        ack = (r: unknown) => {
+          settle(r);
+          (rawAck as (r: unknown) => void)(r);
+        };
+      }
+      const ran = queued(() => handle(socket, event, raw, ack)) as Promise<Handled | void>;
+      const answering = ran.then(async (h) => {
+        if (!h) return;
+        if (rid !== null && ONCE.has(event) && isPlainObject(h.result) && h.result.ok === true) answered.done(sender, key);
+        try {
+          await h.wait;
+        } catch (e) {
+          o.log(`Сбой при записи после «${event}»: ${textOf(e)}`);
+          return h.reply({ ok: false, code: 'internal' });
+        }
+        h.reply(h.result);
+      }, () => {});
+      replying.add(answering);
+      void answering.finally(() => replying.delete(answering));
+    };
+    for (const event of Object.keys(REQUEST_SPEC) as Array<keyof Requests>) {
+      s.on(event, (raw, ack) => {
+        come.shift();
+        take(event, raw, ack);
       });
     }
   }

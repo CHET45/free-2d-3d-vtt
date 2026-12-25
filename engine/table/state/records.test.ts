@@ -180,8 +180,8 @@ test('a full entry takes no more lines: the next goes into a new entry of the sa
 });
 
 test('who will read a record, as the toast says it: the player’s and the GM’s words', () => {
-  assert.equal(readersText('me', false, 'Аня'), 'видишь только ты');
-  assert.equal(readersText('gm', false, 'Аня'), 'видят ты и ведущий');
+  assert.equal(readersText('me', false, 'Аня'), 'видите только вы');
+  assert.equal(readersText('gm', false, 'Аня'), 'видите вы и ведущий');
   assert.equal(readersText('party', false, 'Аня'), 'видят все за столом');
   assert.equal(readersText('me', true, 'Аня'), 'видит только ведущий');
   assert.equal(readersText('gm', true, 'Аня'), 'видят ведущий и владелец (Аня)');

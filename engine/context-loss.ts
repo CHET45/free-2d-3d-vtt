@@ -7,6 +7,9 @@
 // and the next load that finds it starts on «Низкое» (settings/control.ts `afterLoss`) and says so. A page that has
 // drawn for CALM_MS without a loss forgets it: the load after that is an ordinary one.
 
+import { t } from '../shared/i18n.ts';
+import { atMostLow, type QualityControl } from './settings/control.ts';
+import { presetOf, sameSettings } from './settings/quality.ts';
 import type { KeyValue } from './shell/prefs.ts';
 
 /** Kept in localStorage from a loss until a page has drawn long enough without one. */
@@ -17,6 +20,24 @@ export const CALM_MS = 60_000;
 /** Whether the page before this one lost its context. */
 export function lostBefore(kv: KeyValue): boolean {
   return kv.get(LOST_KEY) !== null;
+}
+
+/** What the user reads when the graphics are taken: the quality the page comes back with, only when it is another one. */
+export function lostText(quality: Pick<QualityControl, 'chosen'>): string {
+  const now = quality.chosen();
+  const next = atMostLow(now);
+  const what = t('Браузер сбросил 3D-контекст (обычно из-за нехватки видеопамяти). Страница обновится сама, когда браузер вернёт графику, или обновите её вручную.');
+  if (sameSettings(next, now)) return what;
+  return `${what} ${presetOf(next) === 'low' ? t('Она начнёт с «Низкого» качества.') : t('Она начнёт со сниженным качеством.')}`;
+}
+
+/** The line of the page that came back, or null: nothing was lowered. Asked at the start, before anything else changes the quality. */
+export function cameBackText(quality: Pick<QualityControl, 'info'>): string | null {
+  const { transient, preset } = quality.info();
+  if (!transient) return null;
+  return preset === 'low'
+    ? t('Браузер сбросил графику, поэтому сейчас стоит «Низкое» качество. Поменять его можно в меню «⋯» → «Настройки».')
+    : t('Браузер сбросил графику, поэтому качество сейчас снижено. Поменять его можно в меню «⋯» → «Настройки».');
 }
 
 export interface ContextLossHooks {

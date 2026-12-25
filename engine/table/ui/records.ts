@@ -74,9 +74,9 @@ const ATTITUDES: ReadonlyArray<readonly [Attitude, string]> = [['ally', t('со�
 const ATTITUDE_WORD = Object.fromEntries(ATTITUDES) as Record<Attitude, string>;
 const PLACES: ReadonlyArray<readonly [ItemPlace, string]> = [['body', t('на себе')], ['hands', t('в руках')], ['bag', t('в сумке')], ['home', t('дома')], ['own', t('своё')], ['stash', t('в тайнике')]];
 const PLACE_WORD = Object.fromEntries(PLACES) as Record<ItemPlace, string>;
-const VIS_HINT = t('«Только мне» не видит никто, кроме тебя, даже на экране ведущего. Файл персонажа лежит на компьютере ведущего, и открыть его он технически может.');
+const VIS_HINT = t('«Только мне» не видит никто, кроме вас, даже на экране ведущего. Файл персонажа лежит на компьютере ведущего, и открыть его он технически может.');
 const GM_VIS_HINT = t('Видимость выбирает автор: ведущий не открывает шире и не прячет от владельца запись, которую писал не он. «Только мне» ведущего не видит никто, кроме него.');
-const PICK_HINT = t('Кто увидит то, что ты пишешь здесь: быструю запись, «Записать» и новые карточки, записи, страницы');
+const PICK_HINT = t('Кто увидит то, что вы пишете здесь: быструю запись, «Записать» и новые карточки, записи, страницы');
 const PREVIEW = 160;
 
 const visChip = (v: Vis): Tpl => html`<span class=${`sh-chip rec-vis-${v}`}>${VIS_WORD[v]}</span>`;
@@ -313,7 +313,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const patch = (set: Partial<Person>) => send(id, patchElement('people', p.id, set));
     const line = personLine(p);
     return html`<div class=${classMap({ 'rec-item': true, x: true, open })} data-id=${p.id}>
-      <div class="rec-t" @click=${() => toggle(p.id)}>${face(p)}<b class="rec-n">${p.name}</b>${html`<span class="sh-chip">${ATTITUDE_WORD[p.attitude]}</span>`}${visChip(p.vis)}</div>
+      <button type="button" class="rec-t" aria-expanded=${String(open)} @click=${() => toggle(p.id)}>${face(p)}<b class="rec-n">${p.name}</b>${html`<span class="sh-chip">${ATTITUDE_WORD[p.attitude]}</span>`}${visChip(p.vis)}</button>
       ${line ? html`<div class="rec-line">${line}</div>` : nothing}
       ${open
         ? html`<div class="rec-more">
@@ -339,7 +339,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const open = opened.has(e.id);
     const patch = (set: Partial<DiaryEntry>) => send(id, patchElement('diary', e.id, set));
     return html`<div class=${classMap({ 'rec-item': true, x: true, open })} data-id=${e.id}>
-      <div class="rec-t" @click=${() => toggle(e.id)}><b class="rec-n">${entryHead(e)}</b>${visChip(e.vis)}</div>
+      <button type="button" class="rec-t" aria-expanded=${String(open)} @click=${() => toggle(e.id)}><b class="rec-n">${entryHead(e)}</b>${visChip(e.vis)}</button>
       ${e.quick.length || (e.text && !open)
         ? html`<div class="rec-body">${repeat(e.quick, (q, i) => `${q.at}:${i}`, (q) => html`<div class="rec-q"><span class="mut">${clockTime(q.at)}</span> ${withMentions(q.text, rec.people)}</div>`)}
             ${e.text && !open ? html`<div class="rec-text">${withMentions(e.text, rec.people)}</div>` : nothing}</div>`
@@ -399,11 +399,11 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
       : it.where === 'hands' ? html`<span class="sh-chip rec-on">${t('в руках')}</span>`
       : html`<span class="sh-chip mut">${PLACE_WORD[it.where]}</span>`;
     return html`<div class=${classMap({ 'rec-item': true, x: true, open })} data-id=${it.id}>
-      <div class="rec-t" @click=${() => toggle(it.id)}><b class="rec-n">${it.name}</b>${placeChip}
+      <button type="button" class="rec-t" aria-expanded=${String(open)} @click=${() => toggle(it.id)}><b class="rec-n">${it.name}</b>${placeChip}
         ${it.qty !== 1 ? html`<span class="sh-chip">× ${it.qty}</span>` : nothing}
         ${it.attack ? html`<span class="sh-chip">${t('атака')}</span>` : nothing}${it.ability ? html`<span class="sh-chip">${t('способность')}</span>` : nothing}
         ${counter ? html`<span class="sh-chip">${counter.cur}${counter.max === null ? '' : ` / ${counter.max}`}</span>` : nothing}
-        ${it.bonuses.slice(0, 2).map((bn) => html`<span class="sh-chip">${bonusText(bn, labels, magic)}</span>`)}</div>
+        ${it.bonuses.slice(0, 2).map((bn) => html`<span class="sh-chip">${bonusText(bn, labels, magic)}</span>`)}</button>
       ${open
         ? html`<div class="rec-more">
             ${live
@@ -431,7 +431,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const patch = (set: Partial<Page>) => send(id, patchElement('pages', p.id, set));
     const preview = p.text.length > PREVIEW ? `${p.text.slice(0, PREVIEW).trimEnd()}…` : p.text;
     return html`<div class=${classMap({ 'rec-item': true, x: true, open })} data-id=${p.id}>
-      <div class="rec-t" @click=${() => toggle(p.id)}><b class="rec-n">${p.title}</b>${visChip(p.vis)}</div>
+      <button type="button" class="rec-t" aria-expanded=${String(open)} @click=${() => toggle(p.id)}><b class="rec-n">${p.title}</b>${visChip(p.vis)}</button>
       ${!open && preview ? html`<div class="mut rec-preview">${preview}</div>` : nothing}
       ${open
         ? html`<div class="rec-more">

@@ -71,6 +71,19 @@ A personal link is the player's password. Send it to them alone, not into a comm
 leaked, press **New key**, and the old one stops working. Uploaded pictures and models lie at addresses that cannot be
 guessed, but whoever knows such an address opens the picture without a key.
 
+Players who already play by the open link when you give out personal ones get theirs in one of two ways. In a home network
+the table gives the link to the player's open page by itself, and the player plays on. For that one browser alone must sit
+under the name, the one the table remembers for it. Before the links are given the table names these players (“Get the
+link by themselves: …”): make sure that it is really them, since the table took the first browser at its word. The others are
+listed apart, and you send them their links.
+
+While the table is open to the internet, or was since it was last started, it gives no link to anybody by itself: a
+stranger with the open link may have sat down under your player's name, and would get the key. Every page without a link is
+disconnected, and you send the links. If you have opened a port on your router, or keep the table on a rented server, it
+goes by the visitor's address: whoever comes from the internet gets no link by itself. When a proxy or a container in
+front of the table hides the visitors' addresses (Docker Desktop does), the table takes everybody for one of the house, so
+start it with `--public-url`.
+
 Do not pass the game master's link on to anybody: whoever has opened it is the game master. If it did get out, stop the
 server, delete the file `gm-key` in the folder of the campaign (or `server/.gm-key` if the campaign lies inside the
 program) and start again: the old link stops working. Do not edit the file by hand, a short key is easier to guess.

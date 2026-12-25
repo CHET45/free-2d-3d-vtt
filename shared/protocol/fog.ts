@@ -10,8 +10,11 @@ export interface FogStatus {
   on: boolean;
   /** The server holds sight geometry of the build it serves; false while on: everything the fog could hide is hidden. */
   geometry: boolean;
-  /** The cell table: 'off' while the fog is off, then 'none' (no geometry), 'building' or 'ready'. */
-  cells: 'off' | 'none' | 'building' | 'ready';
+  /**
+   * The cell table: 'off' while the fog is off, then 'none' (no geometry), 'building', 'ready', or 'failed' when it could
+   * not be counted: the players' scene is dark until a figurine of a character, a door, a light or the scene changes.
+   */
+  cells: 'off' | 'none' | 'building' | 'ready' | 'failed';
   /** The worker thread of the cells kept dying: they are counted on the server's main thread, which may then stall. */
   cellsOnMain: boolean;
   count: number;
@@ -21,6 +24,8 @@ export interface FogStatus {
   dark?: boolean;
   /** Figurines that stand inside a wall or a floor and see nothing. */
   blind: Array<{ token: Id; name: string }>;
+  /** Characters whose sight could not be counted: their players' scene is dark, or as last counted, until the figurine, a door, a light or the scene changes. */
+  uncounted?: Array<{ id: Id; name: string }>;
 }
 
 /** A player's figurine led through a wall of a 3D scene under the fog of war. */
@@ -37,10 +42,11 @@ export interface FogCrossing {
 }
 
 /**
- * Why the scene stands covered with no shape: `wait`, the cells are being counted, a matter of seconds; `blind`, the
- * server has no geometry of the scene till a page of the GM brings it.
+ * Why the scene stands covered with no shape: `wait`, the cells are being counted, mostly a matter of seconds; `blind`,
+ * the server has no geometry of the scene till a page of the GM brings it; `failed`, the count did not come out. A page
+ * covers the scene for a word it does not know too, and never uncovers it by itself.
  */
-export type FogCover = 'wait' | 'blind';
+export type FogCover = 'wait' | 'blind' | 'failed';
 
 /** Which sides of which voxels of the scene have a surface (shared/sight/grid.ts). */
 export interface FogGrid {

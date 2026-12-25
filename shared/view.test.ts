@@ -335,7 +335,7 @@ test('keys of the settings file that the schema does not know, at the top and in
   const known = {
     title: 'Проклятые',
     statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-    policy: { claims: false, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
+    policy: { claims: false, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4, playerMessages: true },
   };
   for (const actor of ACTORS) {
     const v = viewOf(world([], [], [], file), actor);

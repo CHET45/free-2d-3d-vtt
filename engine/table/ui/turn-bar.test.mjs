@@ -50,6 +50,16 @@ test('without an order there is the round alone; with it a player sees who goes,
   assert.equal(b.table.store.selection(), 'm1');
 });
 
+test('a new round that is his turn too is one line, not two', () => {
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), card('mirra', 'Мирра')], tokens: [token('t1', 'yuli'), token('m1', 'mirra')], turn: { round: 1, queue: { at: 'm1', list: [{ token: 't1' }, { token: 'm1' }] } } }));
+  dom.flush();
+  b.socket.fire('delta', { turn: { round: 2, queue: { at: 't1', list: [{ token: 't1' }, { token: 'm1' }] } } });
+  dom.flush();
+  assert.deepEqual(b.toasts.filter((x) => /Раунд|ход/.test(x)), ['Раунд 2 · Ваш ход: Юлий']);
+});
+
 test('one met and out of sight stands there grey under the name the player knows; its turn neither calls him nor leads his camera', () => {
   const b = tableBench();
   attachRound(b.table);

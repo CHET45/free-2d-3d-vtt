@@ -171,6 +171,23 @@ describe('the journal: casts', () => {
     assert.deepEqual(gm.gm?.unseen, [{ token: 't-ghost', name: 'Призрак' }]);
   });
 
+  test('on a map with walls a target that some player sees in his own copy is a target, not one the players do not see', () => {
+    const c = castOf({ by: 'Мио', audience: 'all', targets: [], hidden: ['t-c1', 't-ghost'] });
+    c.own = { 'мио': { ...c.players!, targets: [fig('t-c1')] }, 'катя': { ...c.players!, targets: [] } };
+    const { gm, own } = castEntries(c, nameOf);
+    assert.deepEqual(gm.targets.map((t) => t.name), ['Проклятие 1']);
+    assert.deepEqual(gm.gm?.unseen.map((t) => t.name), ['Призрак']);
+    assert.deepEqual(own?.['катя'].targets, []);
+    assert.equal(gm.gm?.missed, undefined);
+  });
+
+  test('a cast for everybody that no player got, for none sees the caster, says so', () => {
+    const c = castOf({ by: '', audience: 'all', targets: [], hidden: ['t-rin'] });
+    const { gm } = castEntries({ ...c, players: null, own: {} }, nameOf);
+    assert.equal(gm.gm?.missed, true);
+    assert.equal(castEntries(c, nameOf).gm.gm?.missed, undefined);
+  });
+
   test('the players\' line is read off the players\' copy: what it masks never reaches their line', () => {
     const c = castOf({ by: 'Мио', audience: 'all', targets: ['t-c1', 't-guard'], hidden: [] });
     const copy = c.players!;
@@ -254,6 +271,40 @@ describe('the journal: a private line of the GM', () => {
     const told = r.gm.got.filter((e) => e.event === 'journal:history').at(-1)!.args[0] as JournalEntry[];
     assert.deepEqual(told.map((e) => (e.kind === 'say' ? e.names ?? e.by : e.kind)), [['Мая', 'Катя'], 'Мая']);
     assert.equal(r.p2.got.filter((e) => e.event === 'journal:history').length, 0);
+  });
+});
+
+describe('the journal: a player writes to a player', () => {
+  /** The room and Рин, a third player who must get nothing. */
+  const withRin = () => {
+    const r = room();
+    const rin = probe('p3', player('Рин'));
+    r.all.push(rin);
+    return { r, rin };
+  };
+
+  test('the sender, the one he wrote to and the GM get it; a third player and a watcher get nothing, live or later', () => {
+    const { r, rin } = withRin();
+    const id = r.journal.say(r.p1.socket, { text: 'Встретимся у колодца', to: 'player', names: ['катя'] });
+    assert.deepEqual(receivers(r), ['gm', 'gm2', 'p1', 'p1b', 'p2']);
+    const [line] = lines(r.p2);
+    assert.deepEqual(line, { id, at: line.at, kind: 'say', by: 'Мио', role: 'player', to: 'player', text: 'Встретимся у колодца', names: ['катя'] });
+    assert.deepEqual(lines(r.gm), [line]);
+    for (const p of [rin, r.watcher]) assert.deepEqual(r.journal.history(p.socket), [], p.name);
+    for (const p of [r.gm, r.p1, r.p1b, r.p2]) assert.deepEqual(r.journal.history(p.socket), [line], p.name);
+    assert.ok(!JSON.stringify(rin.got).includes('колодца'));
+  });
+
+  test('the line follows a player who renames; its names are private, and the third player still gets nothing', () => {
+    const { r, rin } = withRin();
+    r.journal.say(r.p2.socket, { text: 'Только тебе', to: 'player', names: ['Мио'] });
+    assert.deepEqual([...r.journal.privateNames()].sort(), [nameKey('Катя'), nameKey('Мио')].sort());
+    r.journal.rename(nameKey('Мио'), 'Мая');
+    assert.deepEqual([...r.journal.privateNames()].sort(), [nameKey('Катя'), nameKey('Мая')].sort());
+    assert.deepEqual(r.journal.history(probe('mio', player('Мио')).socket), [], 'the old name keeps nothing');
+    assert.deepEqual(r.journal.history(rin.socket), []);
+    const maya = probe('maya', player('Мая'));
+    assert.deepEqual(r.journal.history(maya.socket).map((e) => (e.kind === 'say' ? e.names : null)), [['Мая']]);
   });
 });
 
@@ -423,4 +474,12 @@ test('the pictures shown: a flood of talk pushes none out, a new recording keeps
   journal.rename(nameKey('Мио'), 'Катя');
   assert.deepEqual(titles(katya), [['Письмо', true], ['Вид', true]]);
   assert.deepEqual(saved.at(-1)!.map((l) => l.to), [['Катя'], null]);
+});
+
+test('the GM is told when an ability takes nobody; the players are told nothing', () => {
+  const cast = castOf({ by: 'Аня', audience: 'all', targets: [], hidden: [] });
+  assert.equal(castEntries({ ...cast, gm: { ...cast.gm, kind: 'self' } }, nameOf).gm.gm?.alone, undefined, 'it may heal its caster');
+  const own = castEntries({ ...cast, alone: true }, nameOf);
+  assert.equal(own.gm.gm?.alone, true);
+  assert.equal(own.players?.gm, undefined);
 });

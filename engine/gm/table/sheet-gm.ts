@@ -77,12 +77,12 @@ export function gmSheetExtra(table: Table): NonNullable<TableSlots['sheetExtra']
     table.refresh();
   };
 
-  const conflictBar = (id: Id, c: { current: string }): Tpl => html`<div class="gm-conflict" role="alert">
-    <p>${t('Пока вы писали, этот текст изменил кто-то ещё. Ниже — их вариант.')}</p>
+  const conflictBar = (id: Id, c: { current: string; silent?: true }): Tpl => html`<div class="gm-conflict" role="alert">
+    <p>${c.silent ? t('Сервер не ответил, ваш текст мог не сохраниться. Ниже — то, что на сервере.') : t('Пока вы писали, этот текст изменил кто-то ещё. Ниже — их вариант.')}</p>
     <div class="gm-conflict-text">${c.current}</div>
     <div class="gm-conflict-actions">
       <button class="btn" type="button" @click=${() => store.resolveConflict(id, 'gmNotes', 'mine')}>${t('Оставить мой текст')}</button>
-      <button class="btn" type="button" @click=${() => store.resolveConflict(id, 'gmNotes', 'theirs')}>${t('Взять их текст')}</button>
+      <button class="btn" type="button" @click=${() => store.resolveConflict(id, 'gmNotes', 'theirs')}>${c.silent ? t('Взять с сервера') : t('Взять их текст')}</button>
     </div>
   </div>`;
 

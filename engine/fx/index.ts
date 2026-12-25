@@ -114,10 +114,12 @@ export function createFx(host: FxHost): FxRuntime {
   root.name = 'fx-root';
   host.scene.add(root);
   const prims = createPrims(root);
-  // The pool's size is decided once: a light added or removed later would recompile every lit shader. With extra
-  // lights off later the pool stays but hands out nothing.
+  // A light added or removed recompiles every lit shader. So the pool is made when high effect detail and extra lights
+  // are first both on (at the start, or once, when the player raises them), and stays when they are lowered: it then
+  // hands out nothing, and a cheaper setting never costs a compile.
   const extraLights = () => host.extraLights?.() !== false;
-  const pool = createLightPool(host.scene, host.quality() && extraLights() ? LIGHTS : 0);
+  const wanted = () => host.quality() && extraLights();
+  let pool = createLightPool(host.scene, wanted() ? LIGHTS : 0);
   const lights = {
     get size() {
       return pool.size;
@@ -125,7 +127,7 @@ export function createFx(host: FxHost): FxRuntime {
     get used() {
       return pool.used;
     },
-    acquire: () => (extraLights() ? pool.acquire() : null),
+    acquire: () => (wanted() ? pool.acquire() : null),
     release: (light: THREE.PointLight) => pool.release(light),
     dispose: () => pool.dispose(),
   };
@@ -154,6 +156,8 @@ export function createFx(host: FxHost): FxRuntime {
   let posed = 0;
   let posedBefore = 0;
 
+  // a failed warm-up only costs a hitch on the first cast
+  const warm = () => trackLoad(prims.prewarm(host.renderer, host.camera, host.scene)).catch(() => {});
   host.onSwitch(() => {
     const q: FxQuality = host.quality() ? 'high' : 'low';
     if (q !== quality) {
@@ -161,11 +165,16 @@ export function createFx(host: FxHost): FxRuntime {
       prims.setQuality(q);
     }
     prims.setDensity(host.density?.() ?? 1);
+    // an empty pool hands out nothing, so none of its lights is in use
+    if (pool.size === 0 && wanted() && !disposed) {
+      pool.dispose();
+      pool = createLightPool(host.scene, LIGHTS);
+      // more lights are other shaders
+      void warm();
+    }
     host.markDirty();
   });
-  trackLoad(prims.prewarm(host.renderer, host.camera, host.scene)).catch(() => {
-    // a failed warm-up only costs a hitch on the first cast
-  });
+  void warm();
 
   const impl = IMPL as Record<string, BlockImpl<BlockType> | undefined>;
   const deps: EffectDeps = {

@@ -9,7 +9,7 @@ import { ROSTER_UNSETTLED } from '../player-keys.ts';
 import type { Family, TableDeps } from './context.ts';
 
 export const playerHandlers = ({
-  w, keys, journal, fan, deliver, durableNow, record, door, players, announceRoster, enforceKeys, announceKeys, lockedOut,
+  w, keys, journal, fan, deliver, durableNow, record, door, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut,
   forgetViewer, evictScreens, tellWalls, rollAsks,
 }: TableDeps): Family<PlayerRequests> => ({
   'rename': async (s, req, after) => {
@@ -59,8 +59,15 @@ export const playerHandlers = ({
     if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
     const r = keys.apply(req.op);
     if (!r.ok) return r;
-    enforceKeys();
-    announceKeys();
+    // an old link stops at once; the pages that play by a typed name wait for the write, since some of them get a key
+    if (req.op.kind !== 'add') enforceKeys();
+    try {
+      await r.wait;
+    } finally {
+      if (req.op.kind === 'add') handKeys(req.op.hand ?? []);
+      enforceKeys();
+      announceKeys();
+    }
     // a hand edit landed between the check and the write: the file keeps it and the GM is told, never a silent loss
     if ((await r.wait) === 'parked') return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
     return { ok: true };

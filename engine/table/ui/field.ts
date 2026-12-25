@@ -2,7 +2,9 @@
 // the DOM input itself holds the draft, the model value is written into it only when that is safe.
 
 import { noChange } from 'lit-html';
-import { Directive, directive, PartType, type ElementPart, type PartInfo } from 'lit-html/directive.js';
+import { AsyncDirective, directive } from 'lit-html/async-directive.js';
+import { PartType, type ElementPart, type PartInfo } from 'lit-html/directive.js';
+import { holdLate } from './late.ts';
 
 export interface FieldOptions<T> {
   /** Model value: the store view, which already includes unconfirmed edits. */
@@ -10,8 +12,8 @@ export interface FieldOptions<T> {
   format?(v: T): string;
   /** Undefined: not acceptable. `current` is the model value, for relative input ("-7"). */
   parse?(text: string, current: T): T | undefined;
-  /** `shown`: the model value this input last showed, the one the user's edit started from. */
-  commit(v: T, shown: T): void;
+  /** `shown`: the model value this input last showed, the one the user's edit started from. `text`: as typed. */
+  commit(v: T, shown: T, text: string): void;
   /** Also commit while typing, after this many ms of silence (notes only). Such a field is never rewritten while it has focus. */
   debounce?: number;
   /** After Enter keep the focus, show the new value and select it (quick HP). Without it Enter commits and blurs. */
@@ -19,7 +21,7 @@ export interface FieldOptions<T> {
 }
 type El = HTMLInputElement | HTMLTextAreaElement;
 
-class Field extends Directive {
+class Field extends AsyncDirective {
   private el: El | null = null;
   private o!: FieldOptions<unknown>;
   private dirty = false;
@@ -27,6 +29,8 @@ class Field extends Directive {
   private shown: unknown = undefined;
   private reselect = false;
   private timer = 0;
+  /** Takes back the promise to save when the page goes, or null: a text is saved then, a number half typed is not. */
+  private late: (() => void) | null = null;
 
   constructor(info: PartInfo) {
     super(info);
@@ -45,6 +49,14 @@ class Field extends Directive {
     this.reselect = false;
     return noChange;
   }
+  /** The panel around the field is taken away under the hand: some browsers send no `blur` then. */
+  override disconnected(): void {
+    if (this.late) this.commit();
+  }
+  private settled(): void {
+    this.late?.();
+    this.late = null;
+  }
   private text(v: unknown): string {
     return (this.o.format ?? String)(v);
   }
@@ -55,10 +67,12 @@ class Field extends Directive {
     this.shown = this.o.value;
     el.removeAttribute('aria-invalid');
     this.dirty = false;
+    this.settled();
   }
   /** Returns false when the text is not acceptable. */
   private commit(): boolean {
     window.clearTimeout(this.timer);
+    this.settled();
     if (!this.dirty) return true;
     const el = this.el as El;
     const v = this.o.parse ? this.o.parse(el.value, this.o.value) : el.value;
@@ -68,7 +82,7 @@ class Field extends Directive {
     }
     this.dirty = false;
     if (v !== this.o.value) {
-      this.o.commit(v, this.shown);
+      this.o.commit(v, this.shown, el.value);
       // a field that saves while typing goes on from what it sent, not from what it showed first
       this.shown = v;
     }
@@ -78,6 +92,10 @@ class Field extends Directive {
   private listen(el: El): void {
     el.addEventListener('input', () => {
       this.dirty = true;
+      if (this.o.debounce || el instanceof HTMLTextAreaElement) {
+        this.settled();
+        this.late = holdLate(() => void (el.isConnected ? this.commit() : this.settled()));
+      }
       if (!this.o.debounce) return;
       window.clearTimeout(this.timer);
       this.timer = window.setTimeout(() => this.commit(), this.o.debounce);

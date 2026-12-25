@@ -75,6 +75,14 @@ function restore(src: ImageSource, o: Original): void {
 /** What a texture's source is to this module: shared by its copies, with the image as `data`. */
 interface ImageSource { data: unknown; needsUpdate: boolean }
 
+/** A texture whose detail the settings set: not one its owner paints again and again, not a target or a cube. */
+function ours(t: THREE.Texture): boolean {
+  // a picture its owner paints again and again: a halved copy would stay as it was
+  if (t.userData.live === true) return false;
+  const k = t as THREE.Texture & { isRenderTargetTexture?: boolean; isCubeTexture?: boolean; isDepthTexture?: boolean; isVideoTexture?: boolean };
+  return !(k.isRenderTargetTexture || k.isCubeTexture || k.isDepthTexture || k.isVideoTexture);
+}
+
 function texturesOf(root: THREE.Object3D): Set<THREE.Texture> {
   const out = new Set<THREE.Texture>();
   root.traverse((o) => {
@@ -83,60 +91,101 @@ function texturesOf(root: THREE.Object3D): Set<THREE.Texture> {
     for (const m of Array.isArray(mat) ? mat : [mat]) {
       for (const v of Object.values(m)) {
         const t = v as THREE.Texture | null;
-        // a picture its owner paints again and again: a halved copy would stay as it was
-        if (!t || t.isTexture !== true || t.userData.live === true) continue;
-        const k = t as THREE.Texture & { isRenderTargetTexture?: boolean; isCubeTexture?: boolean; isDepthTexture?: boolean; isVideoTexture?: boolean };
-        if (k.isRenderTargetTexture || k.isCubeTexture || k.isDepthTexture || k.isVideoTexture) continue;
-        out.add(t);
+        if (t && t.isTexture === true && ours(t)) out.add(t);
       }
     }
   });
   return out;
 }
 
+/** Sets the detail on one texture; true when its picture was drawn smaller. */
+function detailOne(t: THREE.Texture, d: Detail, host: TextureHost): boolean {
+  let changed = false;
+  let shrunk = false;
+  if (t.anisotropy !== d.anisotropy) {
+    t.anisotropy = d.anisotropy;
+    changed = true;
+  }
+  const src = t.source as unknown as ImageSource;
+  const held = originals.get(src);
+  if (d.half && held) {
+    watch(held, t);
+  } else if (d.half) {
+    const img = t.image as { width?: number; height?: number } | null;
+    if (host.drawable(img) && (img!.width ?? 0) >= HALF_MIN && (img!.height ?? 0) >= HALF_MIN) {
+      const o: Original = { image: img, users: new Set() };
+      originals.set(src, o);
+      watch(o, t);
+      t.image = host.shrink(img);
+      changed = shrunk = true;
+    }
+  } else if (held) {
+    restore(src, held);
+    originals.delete(src);
+    changed = true;
+  }
+  if (changed) t.needsUpdate = true;
+  return shrunk;
+}
+
 /** Sets the detail on every texture of the materials under `root`. */
 export function applyTextureDetail(root: THREE.Object3D, d: Detail, host: TextureHost = domHost): void {
-  for (const t of texturesOf(root)) {
-    let changed = false;
-    if (t.anisotropy !== d.anisotropy) {
-      t.anisotropy = d.anisotropy;
-      changed = true;
-    }
-    const src = t.source as unknown as ImageSource;
-    const held = originals.get(src);
-    if (d.half && held) {
-      watch(held, t);
-    } else if (d.half) {
-      const img = t.image as { width?: number; height?: number } | null;
-      if (host.drawable(img) && (img!.width ?? 0) >= HALF_MIN && (img!.height ?? 0) >= HALF_MIN) {
-        const o: Original = { image: img, users: new Set() };
-        originals.set(src, o);
-        watch(o, t);
-        t.image = host.shrink(img);
-        changed = true;
-      }
-    } else if (held) {
-      restore(src, held);
-      originals.delete(src);
-      changed = true;
-    }
-    if (changed) t.needsUpdate = true;
-  }
+  for (const t of texturesOf(root)) detailOne(t, d, host);
   if (d.half) return;
   // images halved through textures that have left the scene since (a faded mark, a deleted zone)
   for (const [src, o] of originals) restore(src, o);
   originals.clear();
 }
 
+/** Sets the detail on the textures given alone (new ones, `watchNewTextures`), without a walk through the scene. */
+export function applyDetailTo(textures: Iterable<THREE.Texture>, d: Detail, host: TextureHost = domHost): void {
+  for (const t of textures) if (ours(t) && !numbers(t)) detailOne(t, d, host);
+}
+
 /**
- * A check for drawn frames: calls `apply` when the page holds more textures than at the last check (a figurine, a
- * die, a pattern copy made after the settings changed), so they take the current detail. The first call only counts.
+ * A texture of numbers, not a picture: the bones of a skin, the volume of the fog, a gradient. The renderer meets them
+ * outside the materials too, and made anew often; a setting changed walks the ones in materials.
  */
-export function watchTextures(count: () => number, apply: () => void): () => void {
-  let last: number | null = null;
+function numbers(t: THREE.Texture): boolean {
+  const k = t as THREE.Texture & { isDataTexture?: boolean; isData3DTexture?: boolean; isDataArrayTexture?: boolean; isCompressedTexture?: boolean };
+  return !!(k.isDataTexture || k.isData3DTexture || k.isDataArrayTexture || k.isCompressedTexture);
+}
+
+/** What `watchNewTextures` reads of a renderer: three.js keeps its record of a texture there, made on its first use. */
+interface Records {
+  has(o: object): boolean;
+  get(o: object): unknown;
+}
+
+/**
+ * The textures a renderer meets for the first time (a figurine, a die, a pattern copy made after the settings changed),
+ * gathered as it draws, so they take the current detail alone and the scene is not walked for each. The call hands out
+ * those met since the last one; null when the renderer's records were made anew (its context was restored): every
+ * texture is new then.
+ */
+export function watchNewTextures(renderer: { properties: unknown }): () => THREE.Texture[] | null {
+  let fresh: THREE.Texture[] = [];
+  let watched: Records | null = null;
+  const hook = (): void => {
+    const records = renderer.properties as Partial<Records> | undefined;
+    // a renderer without the records of three.js's WebGL one: every check walks the scene
+    if (typeof records?.get !== 'function' || typeof records.has !== 'function') return;
+    const get = records.get.bind(records);
+    records.get = (o) => {
+      if ((o as THREE.Texture).isTexture === true && !records.has!(o)) fresh.push(o as THREE.Texture);
+      return get(o);
+    };
+    watched = records as Records;
+  };
+  hook();
   return () => {
-    const n = count();
-    if (last !== null && n > last) apply();
-    last = n;
+    if (renderer.properties !== watched) {
+      hook();
+      fresh = [];
+      return null;
+    }
+    const out = fresh;
+    fresh = [];
+    return out;
   };
 }

@@ -32,16 +32,22 @@ export interface Waiting { name: string; state: 'asked' | 'away' | 'refused' }
 /** A browser never seen under a name another one took, for the GM. `since`: server clock, ms. */
 export interface Knock { id: Id; name: string; since: number }
 
-/** The GM's roster: a new player with a new key, a new key for one (his open pages are cut off), one taken off. By name. */
+/**
+ * The GM's roster: a new player with a new key, a new key for one (his open pages are cut off), one taken off. By name.
+ * `also`: others who get a key in the same change, for the first one closes the table to typed names; who is on the
+ * roster already is passed over. `hand`: those whose open pages get the link by themselves (`RosterEntry.hand`), as the GM
+ * was told before he agreed; whose browser is in doubt by then gets none, and the link goes by the GM's hand.
+ */
 export type PlayersOp =
-  | { kind: 'add'; name: string }
+  | { kind: 'add'; name: string; also?: string[]; hand?: string[] }
   | { kind: 'rekey'; name: string }
   | { kind: 'remove'; name: string };
 /** The GM's link of the screen for a television: made (or made anew: the old link stops working), switched off, let sound. */
 export type TvOp = { kind: 'new' } | { kind: 'off' } | { kind: 'sound'; on: boolean };
 /** GM only: the link and how many screens are open by it. */
 export interface TvLink extends TvKey { screens: number }
-export interface RosterEntry { name: string; screens: number }
+/** `hand`: a personal link given to this name now could go to its open pages: they are of the one browser the name is bound to. */
+export interface RosterEntry { name: string; screens: number; hand?: true }
 
 export interface PlayerRequests {
   /** Refused while the table admits players by their personal links: the name is the roster's. */
@@ -62,6 +68,11 @@ export interface PlayerEvents {
    * 'tv': the link of this screen for a television was switched off or made anew.
    */
   bye(reason: 'screens' | 'watchers' | 'key' | 'tv'): void;
+  /**
+   * To a page that plays by a typed name when the GM gives its player a personal link: its key. It plays on, and comes
+   * back by it. `kept` answers that the page has it; till then the same browser gets it again when it comes back.
+   */
+  key(key: string, kept?: () => void): void;
   roster(list: RosterEntry[]): void;
   /** GM only: the roster of players with their keys, the whole list on every change. */
   players(list: PlayerKey[]): void;

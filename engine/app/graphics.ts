@@ -6,7 +6,7 @@ import type { BuiltScene } from '../scene.ts';
 import { createQualityApplier } from '../settings/apply.ts';
 import type { QualityControl } from '../settings/control.ts';
 import type { QualitySettings } from '../settings/quality.ts';
-import { applyTextureDetail, watchTextures } from '../settings/textures.ts';
+import { applyDetailTo, applyTextureDetail, watchNewTextures } from '../settings/textures.ts';
 import type { SceneLights } from '../world/lights.ts';
 import type { Air } from './air.ts';
 import type { View } from './view.ts';
@@ -28,13 +28,17 @@ export interface Graphics {
   apply(s: QualitySettings): void;
   /** The browser's zoom or another monitor: another number of pixels to a CSS pixel. */
   followRatio(): void;
-  /** After a drawn frame: textures made after the last settings change (figurines, dice, pattern copies) take the current detail. */
+  /**
+   * After a drawn frame: textures the renderer met for the first time (figurines, dice, pattern copies made after the
+   * last settings change) take the current detail, each alone, without a walk through the scene.
+   */
   checkTextures(): void;
 }
 
 export function createGraphics({ renderer, scene, lights, built, maxAnisotropy, quality, view, air, markDirty }: GraphicsHost): Graphics {
   const applySettings = createQualityApplier({ renderer, lights, scene, extraLights: built.extraLights, dpr: () => window.devicePixelRatio, maxAnisotropy });
   let dprNow = window.devicePixelRatio;
+  const newTextures = watchNewTextures(renderer);
   const apply = (s: QualitySettings): void => {
     dprNow = window.devicePixelRatio;
     // `s` is in force, the governor's lowering included: the canvas resolution, shadows, particles and decor follow it;
@@ -52,6 +56,11 @@ export function createGraphics({ renderer, scene, lights, built, maxAnisotropy, 
     followRatio() {
       if (window.devicePixelRatio !== dprNow) apply(quality.get());
     },
-    checkTextures: watchTextures(() => renderer.info.memory.textures, () => applyTextureDetail(scene, view.detail())),
+    checkTextures() {
+      const fresh = newTextures();
+      // a restored context meets every texture anew: the scene is walked once
+      if (fresh === null) applyTextureDetail(scene, view.detail());
+      else if (fresh.length > 0) applyDetailTo(fresh, view.detail());
+    },
   };
 }

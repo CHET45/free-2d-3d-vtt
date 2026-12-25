@@ -55,7 +55,7 @@ test('campaign settings start with claims and uploads open for players, creating
     title: 'Кампания',
     session: 1,
     statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-    policy: { claims: true, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
+    policy: { claims: true, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4, playerMessages: true },
   });
   s.statLabels[0] = 'STR';
   s.policy.maxOwned = 1;

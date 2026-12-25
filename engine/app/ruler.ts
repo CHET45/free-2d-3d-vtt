@@ -12,6 +12,8 @@ export interface RulerHost {
   canvas: HTMLCanvasElement;
   rig: CameraRig;
   ui: UI;
+  /** Worked with fingers: the words speak of touches. */
+  coarse: boolean;
   scene: THREE.Scene;
   input: Input;
   pick(clientX: number, clientY: number): THREE.Vector3 | null;
@@ -22,13 +24,13 @@ export interface RulerHost {
 }
 
 /** Returns what the switch does to the tool. */
-export function attachRuler({ canvas, rig, ui, scene, input, pick, addFrame, on, set }: RulerHost): (on: boolean) => void {
+export function attachRuler({ canvas, rig, ui, coarse, scene, input, pick, addFrame, on, set }: RulerHost): (on: boolean) => void {
   const ruler = createRuler({ canvas, rig, labelLayer: ui.labelLayer, pick });
   scene.add(ruler.group);
   const mode: InputMode = {
     id: 'ruler',
     bodyClass: 'measuring',
-    click: (p) => ruler.click(p.x, p.y),
+    click: (p) => ruler.click(p.x, p.y, !p.mouse),
     hover: () => ({ tip: ruler.hint(), cursor: 'crosshair' }),
     // Escape with nothing measured comes back unused, and the arbiter ends the mode
     key: (k) => ruler.key(k.code),
@@ -46,7 +48,9 @@ export function attachRuler({ canvas, rig, ui, scene, input, pick, addFrame, on,
     ruler.setActive(active);
     if (active) {
       input.enter(mode);
-      ui.flashHint(t('Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Esc — стереть'));
+      ui.flashHint(coarse
+        ? t('Линейка: касайтесь точек пути; второе касание последней — конец')
+        : t('Линейка: щёлкайте по точкам пути, двойной щелчок — конец, Esc — стереть'));
     } else {
       input.leave('ruler');
     }

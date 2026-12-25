@@ -11,7 +11,7 @@ import { CONSOLE_BUTTON, CONSOLE_ID, createConsole } from '../../engine/gm/conso
 import { mountGmLink } from '../../engine/gm/link.ts';
 import { mountPlaySession } from '../../engine/gm/play-session.ts';
 import { mountUndo } from '../../engine/gm/undo.ts';
-import { isFreshScene, mountScenesTab } from '../../engine/gm/scenes-tab.ts';
+import { isFreshScene, mountScenesTab, postScenes } from '../../engine/gm/scenes-tab.ts';
 import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
 import { attachGmTable } from '../../engine/gm/table/gm-table.ts';
 import { mountHeight2d } from '../tokens/height.ts';
@@ -26,12 +26,15 @@ import { createToasts, el } from '../../engine/net/ui.ts';
 import { mountViewSwitch } from '../../engine/net/view-switch.ts';
 import { attachRound } from '../../engine/table/round.ts';
 import { createTable } from '../../engine/table/table.ts';
+import { keepAwake } from '../../engine/net/awake.ts';
 import { attachAbilities2d } from '../abilities.ts';
 import { attachDoors2d } from '../doors.ts';
 import { attachFloors2d } from '../floors.ts';
 import { attachFog2d } from '../fog/layer.ts';
 import { attachSight2d } from '../fog/sight.ts';
 import { mountEyes2d } from './eyes.ts';
+import { makeCopies } from './small-copy.ts';
+import { prepareImage } from '../../engine/table/ui/image.ts';
 import { attachSketch2d } from '../sketch.ts';
 import { createLab2d } from './lab.ts';
 import type { ScenePage } from '../../shared/map2d.ts';
@@ -63,6 +66,23 @@ function attach(ctx: App2d, scene: ScenePage): void {
   const socket = connect('gm');
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
   const table = createTable(ctx, socket, { role: 'gm', toast, clock, stage: stage2d(ctx) });
+  // the GM's tablet stays lit at the table too, and asks after its link when it comes back to the front
+  table.store.on('phase', keepAwake(socket, () => table.store.phase() === 'ready', () => void clock.measure()));
+  // a large picture laid into the folder by hand: its smaller copy for the players' phones is made here, once linked
+  const offCopies = table.store.on('phase', () => {
+    if (table.store.phase() !== 'ready') return;
+    offCopies();
+    void makeCopies(scene, {
+      load: (url) => fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))),
+      shrink: prepareImage,
+      upload: (file) => table.upload(file, 'image', Infinity),
+      post: (body) => postScenes('small', body).then((r) => ({ ok: r.ok, had: r.ok && r.data.had === true })),
+      tried: {
+        get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+        set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* tried again next time */ } },
+      },
+    }).then((n) => n > 0 && toast(t('Для телефонов игроков сделана уменьшенная копия карты')));
+  });
   const playHost = el('div', 'gm-play-host');
   sceneTab.appendChild(playHost);
   mountPlaySession(playHost, table, {

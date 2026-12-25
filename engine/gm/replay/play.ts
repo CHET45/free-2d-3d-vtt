@@ -112,18 +112,25 @@ export function createPlayer(d: PlayerDeps): Player {
     const time = d.now();
     if (l.kind === 'turn:round') return { id, at: time, kind: 'round', phase: 'round', round: l.round };
     if (l.kind === 'turn:stop') return { id, at: time, kind: 'round', phase: 'stop', round: l.round };
-    if (l.kind === 'message') return { id, at: time, kind: 'say', by: l.who === 'player' ? l.player ?? '' : '', role: l.who === 'player' ? 'player' : 'gm', to: l.to, text: l.text, ...(l.names ? { names: viewer === null ? l.names : [viewer.name] } : {}) };
-    if (l.kind === 'picture') return { id, at: time, kind: 'picture', asset: l.asset, title: l.title, ...(viewer === null ? { to: l.to } : {}) };
+    if (l.kind === 'message') return { id, at: time, kind: 'say', by: l.who === 'player' ? l.player ?? '' : '', role: l.who === 'player' ? 'player' : 'gm', to: l.to, text: l.text, ...(l.names ? { names: viewer === null || l.to === 'player' ? l.names : [viewer.name] } : {}) };
+    if (l.kind === 'picture') {
+      return { id, at: time, kind: 'picture', ...(l.asset !== undefined ? { asset: l.asset } : {}), title: l.title, ...(l.text !== undefined ? { text: l.text } : {}), ...(viewer === null ? { to: l.to } : {}) };
+    }
     if (l.kind === 'cast') {
       const ab = abilities.get(l.ability);
-      const seen = (f: { token: Id }) => viewer === null || !(before.tokens.get(f.token)?.hidden ?? false);
+      const flagged = (f: { token: Id }) => before.tokens.get(f.token)?.hidden ?? false;
+      const seen = (f: { token: Id }) => viewer === null || !flagged(f);
+      // a record of a version before does not say whom the players saw behind the walls: of those kept from a viewer
+      // without a character only the figurines the GM had hidden are surely unseen
+      const known = (f: { token: Id }) => (l.seen !== undefined ? l.seen.includes(f.token) : !flagged(f));
+      const kept = viewer === null ? l.unseen.filter(known) : [];
       return {
         id, at: time, kind: 'cast',
         cast: {
           id: playId(l.id, epoch), by: l.who === 'player' ? l.player ?? '' : '', ability: l.title,
           icon: { glyph: ab?.icon.glyph ?? '✦', color: ab?.icon.color ?? '#9aa4b8' },
-          caster: { token: l.caster.token, name: l.caster.name }, targets: l.targets.filter(seen),
-          ...(viewer === null ? { gm: { audience: l.audience, unseen: l.unseen, over: l.over } } : {}),
+          caster: { token: l.caster.token, name: l.caster.name }, targets: [...l.targets.filter(seen), ...kept],
+          ...(viewer === null ? { gm: { audience: l.audience, unseen: l.unseen.filter((f) => !known(f)), ...(l.missed ? { missed: true as const } : {}), over: l.over } } : {}),
         },
       };
     }

@@ -6,16 +6,19 @@ import './table.css';
 import './ui/aim.css';
 import './zone-chips.css';
 import { html, nothing, type TemplateResult } from 'lit-html';
+import { ref } from 'lit-html/directives/ref.js';
 import { assetUrl } from '../../shared/ids.ts';
 import { SOURCE_URL, VERSION } from '../../shared/source.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { t } from '../../shared/i18n.ts';
 import type { AssetId, AssetKind, Id, Look, Vec3 } from '../../shared/model.ts';
-import type { AimData, CampaignPicture } from '../../shared/protocol.ts';
+import type { AimData, CampaignPicture, RollEvent } from '../../shared/protocol.ts';
 import type { AbilityView, CharView } from '../../shared/view.ts';
 import type { ServerClock } from '../net/clock.ts';
 import type { SessionSocket } from '../net/protocol.ts';
+import { isPhone } from '../shell/phone.ts';
 import type { TableHost, TableStage } from './host.ts';
+import { keepTabInModals } from '../shell/focus.ts';
 import { freeSpot } from './state/geometry.ts';
 import type { Fail } from './state/outbox.ts';
 import { createStore } from './state/store.ts';
@@ -32,6 +35,7 @@ import { mountQuickNote, mountRecords, RECORDS_TAB, type RecordsTab } from './ui
 import { mountSheet } from './ui/sheet.ts';
 import { mountVitals } from './ui/vitals.ts';
 import { mountView, type Tpl, type View } from './ui/view.ts';
+import { sendOnLeaving } from './ui/late.ts';
 import { createWhoSees, type WhoSeesControl } from './ui/who-sees.ts';
 import { uploadAsset } from './upload.ts';
 import { socketWire } from './wire.ts';
@@ -53,6 +57,8 @@ export type SheetTab = 'main' | 'bio' | 'look' | 'gm';
 export type SheetTabId = SheetTab | 'sheet' | 'abilities' | 'notes';
 /** The id of the app's ruler switch (engine/app.ts). */
 const RULER = 'ruler';
+/** Worked with fingers, by the page as it is now: no keys. */
+const FINGER = '(pointer: coarse)';
 /** `error` is a Russian sentence ready to show. */
 export type UploadResult = { ok: true; id: AssetId } | { ok: false; error: string };
 
@@ -131,7 +137,8 @@ export interface TableOptions {
   /** Abilities are cast from a phone too: the workshop, where an author tries them and nobody plays. */
   phoneCasts?: boolean;
   role: 'player' | 'gm';
-  toast(text: string): void;
+  /** `about`: a newer one about the same takes the place of the last (engine/net/ui.ts). */
+  toast(text: string, about?: string): void;
   /** The page's clock. */
   clock: ServerClock;
   /** The scene side: the view to a figurine, where figurines enter, the menu rows of this client. */
@@ -150,7 +157,8 @@ export interface Table<C extends TableHost = TableHost> {
   readonly clock: ServerClock;
   /** clock.now(). */
   now(): number;
-  toast(text: string): void;
+  /** `about`: a newer one about the same takes the place of the last (engine/net/ui.ts). */
+  toast(text: string, about?: string): void;
   /** Camera to a figurine from the side it already looks from, showing its level. */
   focusToken(tokenId: Id): void;
   openSheet(t: Target, o?: { tab?: SheetTabId; fresh?: boolean }): void;
@@ -211,13 +219,18 @@ function sentName(file: Blob, ext: string): string {
   return name ? `${name.replace(/\.[^./\\]*$/, '')}.${ext}` : '';
 }
 
+/** The one button of the reload layer has the keys at once; Tab stays on it (keepTabInModals). */
+const takeFocus = (el?: Element): void => {
+  if (el instanceof HTMLElement) queueMicrotask(() => el.isConnected && el.focus());
+};
+
 /** The reload layer: a page of another protocol (told by the snapshot or by a refused handshake) may not send anything to this server. */
 function staleLayer(store: TableStore): Tpl {
   if (store.phase() !== 'stale') return nothing;
   return html`<div class="stale" data-modal role="alertdialog" aria-modal="true" aria-labelledby="stale-text">
     <div class="panel stale-card">
       <p id="stale-text">${t('Страница устарела: сервер работает на другой версии. Обновите её (Ctrl+F5), чтобы продолжить игру.')}</p>
-      <button class="btn primary" type="button" @click=${() => location.reload()}>${t('Обновить страницу')}</button>
+      <button class="btn primary" type="button" ${ref(takeFocus)} @click=${() => location.reload()}>${t('Обновить страницу')}</button>
     </div>
   </div>`;
 }
@@ -236,12 +249,16 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     now: () => o.clock.now(),
     prefs: storage(() => localStorage),
     tab: storage(() => sessionStorage),
-    onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? t('На пути стена. Ведите фигурку в обход, через дверь') : res.code === 'paused' ? PAUSED : t`Не сохранено: ${errorText(res)}`),
+    onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? t('На пути стена. Ведите фигурку в обход, через дверь') : res.code === 'paused' ? PAUSED
+      // no «попробуйте ещё раз»: what was added may be there
+      : res.code === 'timeout' ? t('Сервер не ответил, правка могла не сохраниться') : t`Не сохранено: ${errorText(res)}`),
     onResent: () => o.toast(t('Связь вернулась, изменения отправлены')),
     onBegun: () => o.toast(t('Ведущий начал стол заново: последние ходы и хиты с этого экрана отброшены')),
     // a notice reaches the screen one way only: the GM layer listens to the wire for it
     onNotice: () => {},
   });
+
+  sendOnLeaving((last) => core.sendNow(last));
 
   // While the viewer's own request about ownership is out, the deltas it causes are no news to them
   let own = 0;
@@ -255,6 +272,8 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     const auth = transport.auth;
     if (typeof auth === 'object' && auth !== null) transport.auth = { ...auth, name };
   };
+  // nothing to wait for without dice: the server would hold the roll back until its deadline
+  if (!o.stage.throwsDice) wire.on('roll:throw', (ev: RollEvent) => void wire.request('roll:landed', { id: ev.id }));
   // The graphics probe measures the scene that is played: it waits for the first snapshot (figurines, objects)
   const releaseProbe = ctx.holdProbe?.();
   if (releaseProbe) {
@@ -366,7 +385,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     phoneCasts: o.phoneCasts === true,
     clock: o.clock,
     now: () => o.clock.now(),
-    toast: (text) => o.toast(text),
+    toast: (text, about) => o.toast(text, about),
     focusToken,
     openSheet: (t, opt) => sheet?.open(t, opt),
     closeSheet: () => sheet?.close(),
@@ -407,7 +426,14 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     rulerOn = on;
     buttons.refresh();
   });
-  buttons.addTool({ id: 'ruler', label: t('Линейка'), key: 'R', icon: 'ruler', active: () => rulerOn, toggle: () => ctx.setToggle(RULER, !rulerOn) });
+  const rulerStrip = (): TemplateResult => html`<button type="button" class="sh-btn" @click=${() => ctx.input.press('Backspace')}>${t('Убрать точку')}</button>`;
+  buttons.addTool({
+    id: 'ruler', label: t('Линейка'), key: 'R', icon: 'ruler', active: () => rulerOn, toggle: () => ctx.setToggle(RULER, !rulerOn),
+    // under a finger there is no Backspace and no Escape: a strip, unless the GM's tablet has its own (gm/touch.ts)
+    get options() {
+      return typeof matchMedia === 'function' && matchMedia(FINGER).matches && (o.role === 'player' || isPhone()) ? rulerStrip : undefined;
+    },
+  });
   // «КТО ВИДИТ» at the foot of the tools menu: one choice for the ruler and the tools that register later (the mark)
   buttons.addToolsBlock({ id: 'who-sees', render: () => whoSees.block() });
   buttons.addMenuItem({ id: 'help', label: t('Управление'), order: 10, run: () => ctx.ui.openHelp() });
@@ -461,6 +487,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
 
   const staleHost = document.createElement('div');
   document.body.appendChild(staleHost);
+  keepTabInModals();
   views.push(mountView(staleHost, store, ['phase'], () => staleLayer(store)));
 
   if (o.role === 'player') watchOwnership(store, o.toast, () => own > 0);

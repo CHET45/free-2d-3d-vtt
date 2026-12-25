@@ -33,6 +33,32 @@ test('the number is the first roll of damage for the caster, till the same hand 
   assert.equal(damageAfter([line], 'gone', 'boss'), null);
 });
 
+test('dice from the tray after the cast are its damage too, a d20 or a d100 never; a roll of damage goes before them', () => {
+  const tray = (id, total, sides, extra = {}) => roll(id, total, { from: { kind: 'free', ref: '' }, char: null, label: '', parts: [{ kind: 'dice', sign: 1, sides, faces: [total], kept: [true] }], ...extra });
+  const line = cast('c1', []);
+  assert.equal(damageAfter([line, rolled(tray('a', 12, 20)), rolled(tray('b', 40, 100)), rolled(tray('c', 28, 6))], 'c1', 'boss').total, 28);
+  assert.equal(damageAfter([line, rolled(tray('c', 28, 6)), rolled(roll('d', 7))], 'c1', 'boss').total, 7);
+  assert.equal(damageAfter([line, rolled(tray('c', 5, 6, { by: 'Аня', role: 'player', char: { id: 'rin', name: 'Рин' } }))], 'c1', 'boss'), null);
+  assert.equal(damageAfter([line, rolled(tray('c', 5, 6, { from: { kind: 'skill', ref: 'custom.x' } }))], 'c1', 'boss'), null);
+});
+
+test('dice from the tray are the damage of a cast for a minute, and while the turn is the same', () => {
+  const tray = (extra = {}) => ({ ...rolled(roll('t', 9, { from: { kind: 'free', ref: '' }, char: null, label: '', parts: [{ kind: 'dice', sign: 1, sides: 6, faces: [9], kept: [true] }] })), ...extra });
+  const line = cast('c1', []);
+  assert.equal(damageAfter([line, tray({ at: 60_001 })], 'c1', 'boss').total, 9);
+  assert.equal(damageAfter([line, tray({ at: 60_002 })], 'c1', 'boss'), null);
+  assert.equal(damageAfter([line, { id: 'r', at: 1, kind: 'round', phase: 'round', round: 2 }, tray()], 'c1', 'boss'), null);
+  assert.equal(damageAfter([line, { id: 's', at: 1, kind: 'service', what: 'turn', text: 'Ход: Волк' }, tray()], 'c1', 'boss'), null);
+  assert.equal(damageAfter([line, { id: 's', at: 1, kind: 'service', what: 'turn', text: 'Аня готов' }, tray()], 'c1', 'boss').total, 9);
+  // a roll of damage names its ability, and is believed at any time
+  assert.equal(damageAfter([line, { id: 'r', at: 1, kind: 'round', phase: 'round', round: 2 }, { ...rolled(roll('d', 7)), at: 200_000 }], 'c1', 'boss').total, 7);
+});
+
+test('an ability that takes nobody offers no damage', async () => {
+  const o = await open({ journal: [cast('c1', [], { gm: { audience: 'all', unseen: [], over: null, alone: true } })] });
+  assert.equal(o.button(), null);
+});
+
 test('a half goes down; the hidden targets are among the figurines, each once', () => {
   assert.deepEqual(['whole', 'half', 'none'].map((s) => shareOf(7, s)), [7, 3, 0]);
   const c = cast('c1', [figure('a'), figure('b')], { gm: { audience: 'all', unseen: [figure('b'), figure('h')], over: null } }).cast;
@@ -74,7 +100,7 @@ test('one press takes the whole, a half and nothing, through the ordinary edits'
   press(o.row('Волк 3'), 2);
   click(o.window().querySelector('[data-act="dmg"]'));
   // the temporary hit points go first
-  assert.deepEqual(await o.sent(), [['w1', { hp: 6, hpTemp: 0 }], ['w2', { hp: 9, hpTemp: 0 }]]);
+  assert.deepEqual(await o.sent(), [['w1', { hp: 6, hpTemp: 0, was: { hp: 10, hpTemp: 3 } }], ['w2', { hp: 9, hpTemp: 0, was: { hp: 12, hpTemp: 0 } }]]);
   const [one, two] = o.steps();
   assert.ok(one !== undefined && one === two, 'one step of Ctrl+Z');
   assert.equal(o.window(), null);
@@ -94,7 +120,7 @@ test('the number of the GM stands over the roll and outlives the window; the sam
   click(o.button());
   assert.equal(o.window().querySelector('input').value, '4');
   click(o.window().querySelector('[data-act="heal"]'));
-  assert.deepEqual(await o.sent(), [['w1', { hp: 14 }]]);
+  assert.deepEqual(await o.sent(), [['w1', { hp: 14, was: { hp: 10 } }]]);
 });
 
 test('a target taken off meanwhile is said and skipped; one sheet with two figurines is hurt once', async () => {
@@ -121,7 +147,7 @@ test('an area that named nobody: the GM adds a figurine', async () => {
   add.value = 'w2';
   add.dispatchEvent(new FakeEvent('change'));
   click(o.window().querySelector('[data-act="dmg"]'));
-  assert.deepEqual(await o.sent(), [['w2', { hp: 7, hpTemp: 0 }]]);
+  assert.deepEqual(await o.sent(), [['w2', { hp: 7, hpTemp: 0, was: { hp: 12, hpTemp: 0 } }]]);
 });
 
 test('a player reads the line as ever', async () => {

@@ -43,8 +43,8 @@ own.
   ability put on it, is shown under it as a chip: “Name 2/3” (the second round of three is going on) or “Name ∞” (until
   it is removed). Point at it for the details, click to open them. **Remove** is there for you, for the owner of the
   figure (a condition or an effect) and for the owner of whoever used the ability (an effect).
-- **Effects that stay.** Some abilities leave an effect on a figure longer than their use takes: “Barrier” keeps a
-  transparent sphere round the body. It holds for as many rounds of the table as the file of the ability says, the round
+- **Effects that stay.** Some abilities leave an effect on a figure longer than their use takes, such as a
+  glow that stays round the body; of the abilities that come with the table none does. It holds for as many rounds of the table as the file of the ability says, the round
   of its use included (one by default: the next **Next round** takes it off), or until it is removed. You can take it
   off earlier with the chip or in **Tools** → the block “EFFECTS · name” → **Remove**; the block also tells how long the
   effect still holds and whether it is hidden from the players. The owner of the figure and the owner of whoever used

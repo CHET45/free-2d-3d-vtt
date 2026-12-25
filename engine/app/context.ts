@@ -51,6 +51,8 @@ export interface AppContext {
   /** Only the view changed (camera, labels, an overlay): redraw over the cached shadow map. */
   redraw(): void;
   place(id: string): Place | undefined;
+  /** Where the figurines the viewer can take hold of stand on the canvas: a label over one lets the press through to it. */
+  labelsYield(fn: (width: number, height: number) => ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number }>): void;
   /** Hides the places the function names, their labels and their rows of the scene menu (the fog of a raised map); null: none. */
   veilPlaces(fn: ((p: Place) => boolean) | null): void;
   focusPlace(place: Place | null, fly?: boolean): void;

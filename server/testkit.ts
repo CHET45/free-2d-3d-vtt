@@ -288,6 +288,7 @@ export async function startTable(o: {
   sightBuildEvery?: number;
   frameCheck?: () => Promise<string | null>;
   publicOrigin?: string;
+  proxies?: import('./table-types.ts').TableOptions['proxies'];
   /** The walls and the size of a 2D map. */
   map?: WallMap;
   sceneKind?: '2d' | '3d';
@@ -325,6 +326,7 @@ export async function startTable(o: {
     sightBuildEvery: o.sightBuildEvery,
     frameCheck: o.frameCheck,
     publicOrigin: o.publicOrigin,
+    proxies: o.proxies,
     map: o.map,
     sceneKind: o.sceneKind,
     party: o.party,
@@ -366,10 +368,11 @@ export interface TestClient {
 
 export type ClientAuth = { role?: string; name?: unknown; key?: unknown; device?: unknown; tv?: unknown; protocol?: number };
 
-function openSocket(url: string, auth: ClientAuth, o: { cookie?: string; origin?: string }): ClientSocket {
+function openSocket(url: string, auth: ClientAuth, o: { cookie?: string; origin?: string; from?: string }): ClientSocket {
   const extraHeaders: Record<string, string> = {};
   if (o.cookie) extraHeaders.cookie = o.cookie;
   if (o.origin) extraHeaders.origin = o.origin;
+  if (o.from) extraHeaders['x-forwarded-for'] = o.from;
   const socket=connectIo(url, { transports: ['websocket'], auth, forceNew: true, reconnection: false, extraHeaders });
   let epoch:string|undefined;
   socket.on('snapshot',(snapshot:Snapshot)=>{epoch=snapshot.worldEpoch;});
@@ -385,14 +388,20 @@ function openSocket(url: string, auth: ClientAuth, o: { cookie?: string; origin?
 /** How long a test waits for what must come. Only a failure takes this long, so a busy computer is given time. */
 export const WAIT_MS = 15_000;
 
-/** Connects and resolves once the snapshot is there; rejects with the server's reason when it refuses. */
-export function connectClient(url: string, auth: ClientAuth, o: { cookie?: string; origin?: string; ms?: number } = {}): Promise<TestClient> {
+/**
+ * Connects and resolves once the snapshot is there; rejects with the server's reason when it refuses. `deaf`: what the
+ * server asks to be answered stays unanswered, as by an old page or a link that is dead already. `from`: the visitor's
+ * address, as a proxy of this computer tells it.
+ */
+export function connectClient(url: string, auth: ClientAuth, o: { cookie?: string; origin?: string; from?: string; ms?: number; deaf?: true } = {}): Promise<TestClient> {
   const socket = openSocket(url, auth, o);
   const events: Array<{ event: string; args: unknown[] }> = [];
   const waiters: Array<{ event: string; resolve(args: unknown[]): void }> = [];
   let reason: string | null = null;
   const reasonWaiters: Array<(r: string) => void> = [];
-  socket.onAny((event: string, ...args: unknown[]) => {
+  socket.onAny((event: string, ...sent: unknown[]) => {
+    const args = sent.filter((x) => typeof x !== 'function');
+    if (o.deaf !== true) for (const answer of sent) if (typeof answer === 'function') answer();
     events.push({ event, args });
     for (let i = 0; i < waiters.length; i++) {
       if (waiters[i].event !== event) continue;
@@ -450,7 +459,7 @@ export function connectClient(url: string, auth: ClientAuth, o: { cookie?: strin
 }
 
 /** The reason the server gives when it refuses a connection. */
-export async function refusal(url: string, auth: ClientAuth, o: { cookie?: string; origin?: string } = {}): Promise<string> {
+export async function refusal(url: string, auth: ClientAuth, o: { cookie?: string; origin?: string; from?: string } = {}): Promise<string> {
   try {
     const client = await connectClient(url, auth, o);
     client.close();

@@ -83,8 +83,11 @@ export type ChronicleBody =
   // abilities
   | {
     kind: 'cast'; id: Id; ability: Id; title: string; caster: ChronicleFigure & { p: Vec3; place?: string }; targets: ChronicleFigure[];
-    /** Area targets that players did not see. */
-    unseen: ChronicleFigure[]; point: Vec3; place?: string; audience: 'all' | 'gm'; dry: boolean; over: number | null;
+    /**
+     * Targets a viewer without a character did not see. `seen`: those of them some player saw, on a map with walls or in the
+     * fog drawn by hand; absent in a record of a version before. `missed`: no player got the cast at all.
+     */
+    unseen: ChronicleFigure[]; seen?: Id[]; missed?: true; point: Vec3; place?: string; audience: 'all' | 'gm'; dry: boolean; over: number | null;
     /** The seed of the animation, the facing the caster took and where it went, so that a replay plays it as it was. */
     seed?: number; face?: number | null; dest?: Vec3;
   }
@@ -116,10 +119,13 @@ export type ChronicleBody =
   | { kind: 'roll'; id: Id; formula: string; label: string; vis: RollVis; from: RollFrom | null; char: { id: Id; name: string } | null; parts: RollPart[]; total: number }
   /** A state of a scene object: the state left and the state taken. */
   | { kind: 'object:state'; id: Id; name: string; from: string | null; to: string }
-  /** A message of the journal; `names`: the players a private line of the GM went to. */
-  | { kind: 'message'; to: 'all' | 'gm'; text: string; names?: string[] }
-  /** A picture the GM showed; `to`: the names, null for everyone. */
-  | { kind: 'picture'; asset: AssetId; title: string; to: string[] | null }
+  /**
+   * A message of the journal; `names`: the players a private line of the GM went to, or the one a player wrote to
+   * (`to: 'player'`).
+   */
+  | { kind: 'message'; to: 'all' | 'gm' | 'player'; text: string; names?: string[] }
+  /** A picture or a text the GM showed; `to`: the names, null for everyone. */
+  | { kind: 'picture'; asset?: AssetId; title: string; text?: string; to: string[] | null }
   /**
    * A change of the GM's fog drawn by hand (shared/mask.ts), as every screen got it. A recording that starts on a scene
    * with fog writes it after the `snapshot` line as a `fill` and an `add` per action.

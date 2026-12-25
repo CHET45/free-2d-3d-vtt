@@ -6,7 +6,8 @@
 .turn-bar-host:empty { display: none; }
 .turn-bar { pointer-events: auto; }
 
-.turn-bar { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 10px; white-space: nowrap; width: max-content; font-size: 14px; line-height: 1.4; }
+/* beside a wide dock on a tablet there may be less room than the buttons take: they go on to another line, never off the screen */
+.turn-bar { position: relative; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 5px 10px; white-space: nowrap; width: max-content; max-width: 100%; font-size: 14px; line-height: 1.4; }
 .turn-bar.dim { opacity: 0.6; }
 .turn-bar .sh-chip { font-size: 12px; }
 .turn-bar .sh-btn { font: inherit; font-size: 13px; padding: 3px 10px; }

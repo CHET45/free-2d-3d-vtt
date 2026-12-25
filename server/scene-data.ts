@@ -130,7 +130,8 @@ export function openSceneData(o: { dir: string; id: string; secret: string; log(
       };
       good = {
         id: o.id,
-        rev: revOf(value, [...looks, ...small]),
+        // without the copies: the GM's page shows the pictures themselves and need not start anew for one it has just made
+        rev: revOf(value, looks),
         map: value,
         size: { w: value.width, h: height },
         picture,
@@ -141,7 +142,7 @@ export function openSceneData(o: { dir: string; id: string; secret: string; log(
       const open = playersMap(value);
       const { floors: _, small: _s, ...ground } = good;
       const told = players?.rev;
-      players = { ...ground, image: smallOf(good), map: open, rev: revOf(open, [looks[0], small[0]]) };
+      players = { ...ground, image: smallOf(good), map: open, rev: revOf(open, [looks[0], ...(of.copies[0] ? [small[0]] : [])]) };
       files = of;
       issues = [];
       seen = marks.all;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import type { AssetMeta } from '../shared/model.ts';
+import type { AssetId, AssetMeta } from '../shared/model.ts';
 import type { PicturesLook, StorageLook } from '../shared/protocol.ts';
 import { openScenes } from './scenes.ts';
 import { openPictures, REMOVED_DAYS } from './pictures.ts';
@@ -47,13 +47,15 @@ function table(name: string) {
     take: async (file) => { fs.renameSync(file, path.join(assetsDir, path.basename(file))); return { ok: true, value: list().find((a) => a.id === path.basename(file))!, warnings: [] }; },
     settle: () => onSettle(), clock: () => now, log: (l) => log.push(l),
   });
-  const api = openStorage({ campaignDir: at('campaign'), pictures, shelf, assets: list, clock: () => now, log: (l) => log.push(l) });
+  let recording: string | null = null;
+  const api = openStorage({ campaignDir: at('campaign'), pictures, shelf, assets: list, recording: () => recording, clock: () => now, log: (l) => log.push(l) });
   put('scenes/inn/map.json', MAP('map-aaaaaaaa.png'));
   return {
     at, put, log, shelf, api, pictures,
     shown: async () => (await pictures.handle('GET', '/gm/api/pictures', null))?.body as unknown as PicturesLook,
     act: async (what: string, body: object = {}) => pictures.handle('POST', `/gm/api/pictures/${what}`, body),
-    later: (days: number) => { now += days * DAY; }, settling: (f: () => void) => { onSettle = f; },
+    later: (days: number) => { now += days * DAY; },
+    record: (file: string | null) => { recording = file; }, settling: (f: () => void) => { onSettle = f; },
     look: async () => (await api.handle('GET', '/gm/api/storage'))?.body as unknown as StorageLook,
     clean: async () => { const a = await api.handle('POST', '/gm/api/storage/pictures'); return { code: a?.code, files: a?.body.files }; },
     left: () => fs.readdirSync(at('campaign/assets')).filter((n) => n !== 'index.json').map((n) => n[0]).sort().join(''),
@@ -216,4 +218,52 @@ test('no address leads out of the folders of the pictures', () => {
   }
   assert.equal(pictures.file('/scene/map.json'), null);
   assert.ok(pictures.file('/gm/api/pictures/map/inn/map.png'));
+});
+
+/** A recorded session of one part as the chronicle writes it: its first line names it. */
+const session = (name: string, day: number) => `{"kind":"session","session":"${name}","part":1,"scene":"inn","title":"Таверна","started":"2026-11-${String(day).padStart(2, '0')}T18:00:00.000Z","at":${day}}\n{"kind":"end","at":${day + 1}}\n`;
+
+test('the records of sessions: the newest ten and the one being recorded stay, and nothing else of the folder is touched', async () => {
+  const t = table('storage-records');
+  for (let d = 1; d <= 13; d++) t.put(`campaign/chronicle/2026-11-${String(d).padStart(2, '0')}-1.jsonl`, session(`2026-11-${String(d).padStart(2, '0')}-1`, d));
+  // a second part of the oldest session, the GM's own notes, a file that only looks like a record
+  t.put('campaign/chronicle/2026-11-01-2.jsonl', '{"kind":"session","session":"2026-11-01-1","part":2,"scene":"inn","title":"Таверна","started":"2026-11-01T18:00:00.000Z","at":5}\n');
+  t.put('campaign/chronicle/notes.txt', 'mine');
+  t.put('campaign/chronicle/2026-11-05-9.jsonl', 'not a record of the table');
+  // the session of the second day is being recorded right now (a table that went on after a restart)
+  t.record(t.at('campaign/chronicle/2026-11-02-1.jsonl'));
+  const look = await t.look();
+  assert.equal(look.records?.sessions, 13);
+  assert.equal(look.keepRecords, 10);
+  assert.deepEqual([look.oldRecords?.sessions, look.oldRecords?.files], [2, 3]);
+  const gone = await t.api.handle('POST', '/gm/api/storage/records');
+  assert.equal(gone?.code, 200);
+  assert.equal(gone?.body.files, 2);
+  const left = fs.readdirSync(t.at('campaign/chronicle')).sort();
+  for (const kept of ['2026-11-02-1.jsonl', '2026-11-04-1.jsonl', '2026-11-13-1.jsonl', 'notes.txt', '2026-11-05-9.jsonl']) assert.ok(left.includes(kept), kept);
+  for (const removed of ['2026-11-01-1.jsonl', '2026-11-01-2.jsonl', '2026-11-03-1.jsonl']) assert.ok(!left.includes(removed), removed);
+  assert.equal((await t.look()).oldRecords?.sessions, 0);
+  // nothing goes for good at once: the records wait in a bin of the backups for the days of every bin
+  const bin = t.at('campaign/backups/chronicle-removed');
+  assert.deepEqual(fs.readdirSync(bin).sort(), ['2026-11-01-1.jsonl', '2026-11-01-2.jsonl', '2026-11-03-1.jsonl']);
+  // a month later they go for good as soon as the GM looks, and the next cleaning bins the next old session
+  t.later(29);
+  await t.look();
+  assert.equal(fs.readdirSync(bin).length, 3);
+  t.later(2);
+  await t.look();
+  assert.deepEqual(fs.readdirSync(bin), []);
+  t.put('campaign/chronicle/2026-11-14-1.jsonl', session('2026-11-14-1', 14));
+  await t.api.handle('POST', '/gm/api/storage/records');
+  assert.deepEqual(fs.readdirSync(bin), ['2026-11-04-1.jsonl']);
+});
+
+test('an upload that has done its work goes for good; one that is named, or was there before, stays', async () => {
+  const t = table('storage-spent');
+  for (const [c, days] of [['1', 0], ['2', 0], ['3', 1]] as const) t.put(`campaign/assets/${id(c)}`, 'x', days);
+  t.put('campaign/characters/mio.json', JSON.stringify({ name: 'Мио', portrait: id('2') }));
+  for (const c of ['1', '2', '3']) await t.pictures.spent(id(c) as AssetId);
+  assert.equal(t.left(), '23');
+  assert.deepEqual(await t.pictures.bin(), []);
+  assert.deepEqual(fs.readdirSync(t.at('campaign/.runtime/tmp')), []);
 });

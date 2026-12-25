@@ -3,6 +3,7 @@
 // Pure: no world, no state.
 
 import type { Vec3 } from '../shared/model.ts';
+import { EYE_HEIGHT } from '../shared/sight/points.ts';
 import type { SightCore } from '../shared/sight/sight.ts';
 
 type Walk = Pick<SightCore, 'stand' | 'clear'>;
@@ -12,10 +13,70 @@ export const SWEEP = { step: 1, max: 16 } as const;
 /** The most eyes of one drag: each is weighed against every figurine and thing on this thread. */
 export const TRAIL_EYES = 24;
 
+/** A spot between the ends of a way lies on a line drawn through the air: when that is inside a step, so high up is its top looked for, metres. */
+const RISE = 0.4;
+/** With less room than this over the feet nobody stands there, metres. */
+const CROUCH = 0.8;
+/** What blocks a line this high over the feet and has something over it lower than the room beside is a window, not a doorway or a table, metres. */
+const KNEE = 0.5;
+/** An opening whose top is no lower than this over the feet is no window, metres; and how much lower than the room beside it must be. */
+const TALL = 3.2;
+const LOWER = 0.1;
+
+interface Spot { feet: Vec3; eye: Vec3 }
+
+const over = (p: Vec3, by: number, up: Vec3 = [0, 1, 0]): Vec3 => [p[0] + up[0] * by, p[1] + up[1] * by, p[2] + up[2] * by];
+
+/**
+ * Where a character stands on the way at `feet`: there, or on the doorstep or the tread the line runs through; null inside
+ * a solid. Only a solid, or no room to stand (the line runs just under a landing), raises the spot: over what merely
+ * stands in the way it would hang in the air and look across. With `from`: null as well when one cannot come there from it.
+ */
+function footing(core: Walk, feet: Vec3, up?: Vec3, from?: Spot): Spot | null {
+  for (let rise = 0; rise < RISE + 1e-9; rise += 0.1) {
+    const at = over(feet, rise, up);
+    const { eye } = core.stand(at, { up });
+    if (eye === null) continue;
+    const spot = { feet: at, eye };
+    if (from === undefined || open(core, from, spot, up)) return spot;
+    if (Math.hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]) >= CROUCH) return null;
+  }
+  return null;
+}
+
+/** Whether nothing stands between two spots a step apart: a wall does, and so does a window, sill below and lintel above. */
+function open(core: Walk, a: Spot, b: Spot, up?: Vec3): boolean {
+  if (!core.clear(a.eye, b.eye)) return false;
+  const [p, q] = [over(a.feet, KNEE, up), over(b.feet, KNEE, up)];
+  if (core.clear(p, q)) return true;
+  // the middle of what stands there, along the way
+  const mid = (reach(core, p, q) + 1 - reach(core, q, p)) / 2;
+  // how much room there is over the eyes of the first spot, over the sill or the table, and over the second spot
+  const room = [0, mid, 1].map((k) => {
+    const eye = between(a.eye, b.eye, k), want = TALL - EYE_HEIGHT;
+    const top = core.stand(eye, { up, eyeHeight: want }).eye;
+    return top === null ? 0 : Math.hypot(top[0] - eye[0], top[1] - eye[1], top[2] - eye[2]);
+  });
+  return room[1] > Math.min(room[0], room[2]) - LOWER;
+}
+
+const between = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+/** The part of the way from `a` to `b` that is free before the first thing on it, to a couple of centimetres. */
+function reach(core: Walk, a: Vec3, b: Vec3): number {
+  let free = 0, shut = 1;
+  for (let i = 0; i < 6; i++) {
+    const k = (free + shut) / 2;
+    if (core.clear(a, between(a, b, k))) free = k;
+    else shut = k;
+  }
+  return free;
+}
+
 /**
  * Owner question 2, default: a figurine moved from A to B in one move sees what it would see along the way, but not
- * through walls: the samples every metre from A to B, ends excluded, at most 16 of them; if the line from eye to eye
- * is blocked anywhere on the way (the drag crossed a wall), or an eye on the way is inside a solid, only B counts.
+ * through walls: the samples every metre from A to B, ends excluded, at most 16 of them; if the way is blocked anywhere
+ * (`open`: the drag crossed a wall or a window), or a spot of it is inside a solid, only B counts.
  * A closed door the player never saw closed is not decided here.
  */
 export function sweep(core: Walk, from: Vec3, to: Vec3, up?: Vec3): Vec3[] {
@@ -27,15 +88,17 @@ function leg(core: Walk, from: Vec3, to: Vec3, up?: Vec3): Vec3[] | null {
   const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
   const n = Math.min(SWEEP.max + 1, Math.ceil(d / SWEEP.step));
   const eyes: Vec3[] = [];
-  let prev = core.stand(from, { up }).eye;
-  if (prev === null) return null;
+  const start = core.stand(from, { up }).eye;
+  if (start === null) return null;
+  let prev: Spot = { feet: from, eye: start };
   for (let i = 1; i <= n; i++) {
     const k = i / n;
     const feet: Vec3 = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k];
-    const eye = core.stand(feet, { up }).eye;
-    if (eye === null || !core.clear(prev, eye)) return null;
-    if (i < n) eyes.push(eye);
-    prev = eye;
+    const end = i === n ? core.stand(to, { up }).eye : null;
+    const spot = i < n ? footing(core, feet, up, prev) : end && { feet: to, eye: end };
+    if (spot === null || (i === n && !open(core, prev, spot, up))) return null;
+    if (i < n) eyes.push(spot.eye);
+    prev = spot;
   }
   return eyes;
 }
@@ -87,12 +150,13 @@ function round(core: Walk, from: Vec3, to: Vec3, budget: { left: number }, up?: 
   const start = core.stand(from, { up }).eye, goal = core.stand(to, { up }).eye;
   if (start === null || goal === null) return false;
   const seen = new Set<string>(['0:0']);
-  let ring: Array<{ i: number; j: number; eye: Vec3; gone: number }> = [{ i: 0, j: 0, eye: start, gone: 0 }];
+  const end: Spot = { feet: to, eye: goal };
+  let ring: Array<Spot & { i: number; j: number; gone: number }> = [{ i: 0, j: 0, feet: from, eye: start, gone: 0 }];
   while (ring.length > 0) {
     const next: typeof ring = [];
     for (const s of ring) {
       const left = Math.hypot(goal[0] - s.eye[0], goal[2] - s.eye[2]);
-      if (left <= step * 2 && core.clear(s.eye, goal)) return true;
+      if (left <= step * 2 && open(core, s, end, up)) return true;
       for (const [a, b] of AROUND) {
         const i = s.i + a, j = s.j + b, key = `${i}:${j}`;
         const gone = s.gone + Math.hypot(a, b) * step;
@@ -101,10 +165,10 @@ function round(core: Walk, from: Vec3, to: Vec3, budget: { left: number }, up?: 
         if (budget.left-- <= 0) return false;
         // the height goes with the part of the way done
         const k = flat < 1e-6 ? 1 : Math.min(1, Math.max(0, ((x - from[0]) * dx + (z - from[2]) * dz) / (flat * flat)));
-        const eye = core.stand([x, from[1] + (to[1] - from[1]) * k, z], { up }).eye;
-        if (eye === null || !core.clear(s.eye, eye)) continue;
+        const spot = footing(core, [x, from[1] + (to[1] - from[1]) * k, z], up);
+        if (spot === null || !open(core, s, spot, up)) continue;
         seen.add(key);
-        next.push({ i, j, eye, gone });
+        next.push({ i, j, ...spot, gone });
       }
     }
     ring = next;

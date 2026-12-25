@@ -48,7 +48,12 @@ table.example.org {
 ```
 
 Then change the port in `compose.yaml` to `"127.0.0.1:3000:3000"`, so that nobody comes in past the web server. nginx must
-pass web sockets on: [the settings for it](reverse-proxy.md).
+pass web sockets on: [the settings for it](reverse-proxy.md). The table believes the header `X-Forwarded-For` only from
+the addresses named in `VTT_PROXY`, none by default: name in `.env` the address the web server connects to the container
+from, for example `VTT_PROXY=172.18.0.1` (or the network `172.16.0.0/12`). Without it every player behind the web server
+counts as one address.
+
+Another port: `PORT=3005` in `.env` (the health check of the container follows it).
 
 ## Where your game is
 
@@ -68,7 +73,10 @@ docker compose up -d
 
   It replaces the campaign; the one before stays in the volume, in a folder `/data/before-restore-…`.
 
-Run one container on a volume: two servers would write over each other's files. So stop the table before
+Run one container on a volume: two servers would write over each other's files. A second one does not start while the first
+lives; after a hard stop the next start looks for up to half a minute whether the first is gone. A table that falls three
+times within ten minutes, or does not start, rests for the rest of them before the container tries again: the log says so,
+and `docker compose restart` does not wait. So stop the table before
 `node tools/campaign.mjs migrate`: `docker compose stop`, then
 `docker compose run --rm --no-deps table node tools/campaign.mjs migrate`.
 

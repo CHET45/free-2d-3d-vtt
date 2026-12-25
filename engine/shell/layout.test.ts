@@ -108,10 +108,15 @@ test('the GM\'s row at 1300 (the block «Игроки» ends at 570): the bar st
 });
 
 test('a stage with no room at all still gives a window, never a negative room', () => {
-  const out = placeTurn({ stage: 600, dock: 600, topRight: 530, full: 900, short: 700, min: 300 });
+  const out = placeTurn({ stage: 20, dock: 0, topRight: 530, full: 900, short: 700, min: 300 });
   assert.equal(out.form, 'window');
   assert.equal(out.row, 1);
   assert.equal(out.room, 0);
+});
+
+test('a dock over the whole screen of a phone leaves the bar where it stands without one, no part of it off the edge', () => {
+  const phone = { stage: 375, topRight: 188, full: 340, short: 340, min: 340 };
+  assert.deepEqual(placeTurn({ ...phone, dock: 355 }), placed({ ...phone, dock: 0 }));
 });
 
 test('every case of a sweep keeps the bar clear of the block and the dock', () => {

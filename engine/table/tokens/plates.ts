@@ -43,6 +43,8 @@ export interface ScreenPlateItem {
   /** Nearer plates lie on top: a smaller number. */
   distance: number;
   level: PlateLevel;
+  /** The plate hangs under its point instead of standing on it. */
+  under?: boolean;
 }
 
 export interface Plates {
@@ -54,6 +56,8 @@ export interface Plates {
   placeScreen(items: Iterable<ScreenPlateItem>, width: number, height: number, pad?: number): void;
   /** Screen rectangle of a visible plate in client coordinates. The object is reused by the next call for this id. */
   rect(id: Id): { x: number; y: number; w: number; h: number } | null;
+  /** Its size, CSS pixels; null while it is not shown. Unlike `rect` it asks nothing of the page once it is known. */
+  size(id: Id): { w: number; h: number } | null;
   dispose(): void;
 }
 
@@ -81,6 +85,7 @@ interface Plate {
   x: number;
   y: number;
   z: number;
+  under: boolean;
   /** Measured on demand, forgotten when the content or the level changes. */
   size: { w: number; h: number } | null;
   rect: { x: number; y: number; w: number; h: number };
@@ -125,7 +130,7 @@ export function createPlates(layer: HTMLElement): Plates {
     return Math.abs(spot.x) <= 1.05 && Math.abs(spot.y) <= 1.05;
   };
 
-  const put = (plate: Plate, level: PlateLevel, x: number, y: number, distance: number): void => {
+  const put = (plate: Plate, level: PlateLevel, x: number, y: number, distance: number, under = false): void => {
     if (level !== plate.level) {
       plate.level = level;
       plate.node.dataset.level = level;
@@ -133,10 +138,11 @@ export function createPlates(layer: HTMLElement): Plates {
     }
     if (level === 'off') return;
     // written only when it moved by half a pixel: a table at rest touches no style
-    if (!(Math.abs(x - plate.x) < 0.5 && Math.abs(y - plate.y) < 0.5)) {
+    if (under !== plate.under || !(Math.abs(x - plate.x) < 0.5 && Math.abs(y - plate.y) < 0.5)) {
+      plate.under = under;
       plate.x = x;
       plate.y = y;
-      plate.node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+      plate.node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${under ? '0' : '-100%'})`;
     }
     const z = level === 'full' ? TOP : Math.max(1, TOP - 1 - Math.round(distance * 20));
     if (z !== plate.z) {
@@ -177,7 +183,7 @@ export function createPlates(layer: HTMLElement): Plates {
     box.appendChild(node);
     return {
       node, chip, dot, name, sub, ghost, warn, hp, fill, temp, num, note,
-      data: null, level: 'off', x: NaN, y: NaN, z: -1, size: null, rect: { x: 0, y: 0, w: 0, h: 0 }, hit: null,
+      data: null, level: 'off', x: NaN, y: NaN, z: -1, under: false, size: null, rect: { x: 0, y: 0, w: 0, h: 0 }, hit: null,
     };
   };
 
@@ -254,8 +260,14 @@ export function createPlates(layer: HTMLElement): Plates {
         const plate = plates.get(item.id);
         if (!plate) continue;
         const on = item.x >= -mx && item.x <= width + mx && item.y >= -my && item.y <= height + my;
-        put(plate, on ? item.level : 'off', item.x, item.y, item.distance);
+        put(plate, on ? item.level : 'off', item.x, item.y, item.distance, item.under);
       }
+    },
+
+    size(id) {
+      const plate = plates.get(id);
+      if (!plate || plate.level === 'off') return null;
+      return (plate.size ??= { w: plate.node.offsetWidth, h: plate.node.offsetHeight });
     },
 
     rect(id) {
@@ -270,7 +282,7 @@ export function createPlates(layer: HTMLElement): Plates {
       r.w = plate.size.w;
       r.h = plate.size.h;
       r.x = origin.left + plate.x - r.w / 2;
-      r.y = origin.top + plate.y - r.h;
+      r.y = origin.top + plate.y - (plate.under ? 0 : r.h);
       return r;
     },
 

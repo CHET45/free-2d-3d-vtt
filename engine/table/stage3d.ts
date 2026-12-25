@@ -26,6 +26,7 @@ export function stage3d(ctx: AppContext): TableStage {
     settings: () => openQualitySettings(ctx),
     diagnose: () => ctx.diagnose(),
     // a page without the settings (a test's stand-in) gets the full label
+    throwsDice: true,
     richRolls: () => !ctx.quality || ctx.quality.info().preset === 'high',
   };
 }

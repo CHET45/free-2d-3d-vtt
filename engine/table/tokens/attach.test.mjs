@@ -293,12 +293,13 @@ const at = ([x, y], over = {}) => ({ id: 1, x, y, button: 0, buttons: 1, mouse: 
 
 // ── Wiring ───────────────────────────────────────────────────────────────────
 
-test('attachTokens takes its places on the page: its layer and the held finger at order 100, Escape, Q, E, the frame hooks, the two slots', () => {
+test('attachTokens takes its places on the page: its layer and the held finger at order 100, Escape, Q, E, Tab and the arrows, the frame hooks, the two slots', () => {
   const { app, table } = stage();
   const layer = attachTokens(table);
   assert.deepEqual(app.layers.map((l) => l.order), [100, 100]);
   assert.equal(app.layers[0].handler, layer.manager.layer);
-  assert.deepEqual(app.keys.map((k) => `${k.code}:${k.order}`).sort(), ['Escape:10', 'Escape:30', 'KeyE:0', 'KeyQ:0']);
+  assert.deepEqual(app.keys.map((k) => `${k.code}:${k.order}`).sort(),
+    ['ArrowDown:20', 'ArrowLeft:20', 'ArrowRight:20', 'ArrowUp:20', 'Escape:10', 'Escape:30', 'KeyE:0', 'KeyQ:0', 'Tab:0']);
   assert.equal(app.frames.length, 1);
   assert.equal(typeof table.slots.placeGhost, 'function');
   assert.equal(typeof table.slots.lookEditor, 'function');
@@ -566,6 +567,29 @@ test('moves glide; the snap of a cast puts the figurine there at once', () => {
   assert.equal(layer.manager.handle('t1').feet(feet, false).x, 5);
 });
 
+test('a whole new state with the old places takes back what others moved and what this hand moved', () => {
+  const { app, store, table } = stage();
+  const layer = attachTokens(table);
+  const x = (id) => layer.manager.handle(id).feet(new THREE.Vector3(), false).x;
+  store.charMap.set('rin', char('rin', { view: 'sheet' }));
+  store.tokenMap.set('t1', token('t1', 'rin', 0, 0));
+  store.tokenMap.set('t2', token('t2', 'c', 4, 0));
+  store.emit({ topic: 'tokens' });
+  app.settle();
+  store.tokenMap.get('t2').p = [6, 0, 0];
+  store.emit({ topic: 'moves', ids: ['t2'] });
+  const g = layer.manager.layer.down(at(app.screen(0, 0, 0)));
+  g.move(at(app.screen(2, 0, 0)));
+  g.end(at(app.screen(2, 0, 0)), 'drop');
+  app.settle();
+  assert.deepEqual([Math.round(x('t1')), x('t2')], [2, 6]);
+  store.tokenMap.set('t1', token('t1', 'rin', 0, 0));
+  store.tokenMap.set('t2', token('t2', 'c', 4, 0));
+  store.emit({ topic: 'tokens' });
+  app.settle();
+  assert.deepEqual([x('t1'), x('t2')], [0, 4]);
+});
+
 test('the selection comes from the store, and the GM page draws a hidden figurine', () => {
   const { app, store, table } = stage({ role: 'gm' });
   const layer = attachTokens(table);
@@ -733,4 +757,49 @@ test('the scene\'s rigs reach the visuals; the GM\'s look editor offers them, a 
     layer.dispose();
     delete app.ctx.def.rigs;
   }
+});
+
+test('a finger holding a figurine at the edge the panels leave open slides the camera at once and carries the figurine on; a mouse, the canvas under an open dock and a held camera do not', () => {
+  const run = ({ mouse = false, dock = 0, locked = false, to = [W - 5, 450], dt = 0.1 } = {}) => {
+    const { app, store, table } = stage();
+    const nudges = [];
+    app.ctx.ui.shell = { dock: { width: () => dock } };
+    Object.assign(app.ctx.rig, {
+      isLocked: () => locked,
+      nudge(dx, dy, atOnce) {
+        nudges.push([dx, dy, atOnce]);
+        app.ctx.rig.camera.position.x += dx * 0.02;
+        app.ctx.rig.camera.updateMatrixWorld();
+      },
+    });
+    attachTokens(table);
+    store.charMap.set('rin', char('rin', { view: 'sheet' }));
+    store.tokenMap.set('t1', token('t1', 'rin', 0, 0));
+    store.emit({ topic: 'tokens' });
+    app.settle();
+    const { handler } = app.layers[0];
+    const g = handler.down(at(app.screen(0, 0.9, 0), { mouse }));
+    g.move(at(to, { mouse }));
+    for (let i = 0; i < 10; i++) for (const f of app.frames) f.tick?.(dt, 0);
+    const slid = nudges.length;
+    g.move(at([W / 2, 450], { mouse }));
+    for (let i = 0; i < 5; i++) for (const f of app.frames) f.tick?.(dt, 0);
+    assert.equal(nudges.length, slid, 'away from the edge it stops');
+    g.move(at(to, { mouse }));
+    g.end(at(to, { mouse }), 'drop');
+    return { nudges, x: Number(store.take().join().match(/drop t1 ([-\d.]+),/)[1]) };
+  };
+  const still = run({ mouse: true });
+  assert.equal(still.nudges.length, 0);
+  const slid = run();
+  assert.equal(slid.nudges.length, 10);
+  assert.ok(slid.nudges.every(([dx, dy, atOnce]) => dx > 0 && dy === 0 && atOnce === true));
+  assert.ok(slid.x > still.x + 1, `${slid.x} / ${still.x}`);
+  // 0.1 s a frame counts whole
+  assert.ok(Math.abs(slid.nudges[0][0] - 2 * run({ dt: 0.05 }).nudges[0][0]) < 1e-9);
+  assert.equal(run({ locked: true }).nudges.length, 0);
+  // the edge is that of the open part: beside the dock and over the bottom panel
+  assert.equal(run({ to: [W - 420, 450] }).nudges.length, 0);
+  assert.equal(run({ to: [W - 420, 450], dock: 400 }).nudges.length, 10);
+  assert.ok(run({ to: [W / 2, H - 100] }).nudges[0][1] > 0);
 });

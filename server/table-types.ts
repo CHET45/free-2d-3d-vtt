@@ -1,5 +1,6 @@
 // The shapes the parts of the table share: what a socket carries, what `createTableServer` (session.ts) takes and gives.
 
+import type { Proxies } from './rate.ts';
 import type http from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Server, Socket } from 'socket.io';
@@ -19,6 +20,7 @@ import type { Pass } from './player-keys.ts';
 import type { RateClass } from './request-spec.ts';
 import type { RollListener, Timers } from './rolls.ts';
 import type { SightStore } from './sight.ts';
+import type { LockProbe } from './store/lock.ts';
 import type { WallMap } from './walls.ts';
 
 export interface SocketData {
@@ -27,6 +29,10 @@ export interface SocketData {
   pass?: Pass;
   /** The digest of the browser's secret, by which a typed name knows it (server/name-binds.ts). */
   print?: Print;
+  /** The page came from the home network or this computer (rate.ts `atHome`), not from the internet. */
+  home?: true;
+  /** The key of this page's link was sent to it, and it has not said yet that it has it (server/identity.ts). */
+  owed?: true;
   /** The key of the name whose binds hold this browser already. */
   bound?: string;
   /** The name this page waits for the GM under (server/name-door.ts). */
@@ -66,6 +72,8 @@ export interface TableServer {
   readonly layouts: Layouts;
   /** The 2D map on the table was read anew: its walls and its size, for what the players see. */
   mapRead(m: WallMap): void;
+  /** The file of the session record being written now, or null: «Место на диске» never takes that session (storage.ts). */
+  recording(): string | null;
   /**
    * The 2D map on the table was saved: the pages ask for it at once. `players`: something they get of it changed, too;
    * without it only the GM's pages hear, or a player would know that the GM has just written something for himself.
@@ -115,6 +123,8 @@ export interface TableServerProbe {
   closing?(): Promise<void>;
   /** How long `close` waits for the last writes; CLOSE_MS when absent. */
   closeMs?: number;
+  /** Of the lock of the campaign folder. */
+  lock?: LockProbe;
 }
 
 export interface TableOptions {
@@ -166,6 +176,12 @@ export interface TableOptions {
   port?: number;
   /** And the address, when it listens on one alone. */
   host?: string;
+  /** The mark of the tools/run.mjs above this server, for the same lock. */
+  run?: string;
+  /** Another server took the campaign folder: this table has written its last and told the GM; its process is to end. */
+  lost?(): void;
   /** The origin of the public site in front of the server (server.mjs publicOrigin): GM pages from it are this server's. */
   publicOrigin?: string;
+  /** The addresses of a proxy in front of the server (--proxy): X-Forwarded-For is believed from them (rate.ts addressOf). */
+  proxies?: Proxies | null;
 }

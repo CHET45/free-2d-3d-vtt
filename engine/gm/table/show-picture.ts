@@ -4,6 +4,9 @@
 //
 // Under it the deck: pictures prepared before the game with their words, in the order they will be shown. A press takes one
 // up, «Показать следующую» shows the one after it. The server keeps the deck (server/shown.ts), the same on every GM screen.
+//
+// Its neighbour «Показать текст»: a letter, a note, an inscription — a title and a few paragraphs, the same `picture:show`
+// without a picture, to the same choice of whom. The draft stays while the page lives.
 
 import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
@@ -32,8 +35,19 @@ export function mountShowPicture(table: Table): () => void {
   let card = -1;
   const refresh = (): void => table.hudButtons.refresh();
 
+  /** «Показать текст» is open; its title and text. */
+  let writing = false;
+  let heading = '';
+  let letter = '';
+
   const toggle = (): void => {
     on = !on;
+    writing = false;
+    refresh();
+  };
+  const toggleText = (): void => {
+    writing = !writing;
+    on = false;
     refresh();
   };
   async function take(p: PictureSource): Promise<void> {
@@ -48,20 +62,34 @@ export function mountShowPicture(table: Table): () => void {
     } else table.toast(r.error);
     refresh();
   }
-  async function show(): Promise<void> {
-    if (picture === null || busy) return;
+  /** Shows a picture or a text to those chosen. */
+  async function send(what: { asset: AssetId; title: string } | { title: string; text: string }): Promise<void> {
     busy = true;
     refresh();
-    void keepTitle();
     const names = to.length > 0 ? [...to] : null;
-    const r = await store.wire.request<{ screens: number }>('picture:show', { asset: picture, title: title.trim(), to: names });
+    const r = await store.wire.request<{ screens: number }>('picture:show', { ...what, to: names });
     busy = false;
     if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
     else {
       out = true;
-      table.toast(r.screens === 0 ? t('Сейчас её никто не видит: этих игроков нет на связи. Картинка осталась в их журнале') : names === null ? t('Картинка у всех на экране') : t`Картинку видят: ${names.join(', ')}`);
+      const pic = 'asset' in what;
+      table.toast(r.screens === 0
+        ? (pic ? t('Сейчас её никто не видит: этих игроков нет на связи. Картинка осталась в их журнале') : t('Сейчас его никто не видит: этих игроков нет на связи. Текст остался в их журнале'))
+        : names === null ? (pic ? t('Картинка у всех на экране') : t('Текст у всех на экране'))
+          : pic ? t`Картинку видят: ${names.join(', ')}` : t`Текст видят: ${names.join(', ')}`);
     }
     refresh();
+  }
+  async function show(): Promise<void> {
+    if (picture === null || busy) return;
+    void keepTitle();
+    await send({ asset: picture, title: title.trim() });
+  }
+  async function showText(): Promise<void> {
+    if (busy) return;
+    const text = letter.trim();
+    if (text === '') table.toast(t('Впишите текст, который прочтут игроки'));
+    else await send({ title: heading.trim(), text });
   }
   // ── The deck ───────────────────────────────────────────────────────────────
 
@@ -143,10 +171,28 @@ export function mountShowPicture(table: Table): () => void {
     refresh();
   };
 
-  const options = (): TemplateResult => {
+  /** Whom it goes to, the same choice for a picture and a text, with the buttons that show it. */
+  const whom = (go: TemplateResult): TemplateResult => {
     // one who left stays while chosen, so that he can be taken out
     const names = [...store.roster().map((r) => r.name)];
     for (const n of to) if (!names.some((x) => sameName(x, n))) names.push(n);
+    return html`<div class="gm-show-row"><span class="sh-seg" role="group" aria-label=${t('Кому показать')}>
+      <button type="button" aria-pressed=${String(to.length === 0)} @click=${() => { to = []; refresh(); }}>${t('Всем')}</button>
+      ${names.map((n) => html`<button type="button" aria-pressed=${String(to.some((x) => sameName(x, n)))} @click=${() => pick(n)}>${n}</button>`)}</span>${go}</div>`;
+  };
+  const takeOff = (): TemplateResult | typeof nothing =>
+    (out ? html`<div class="gm-show-row"><button type="button" class="btn" @click=${() => void hide()}>${t('Убрать с экранов игроков')}</button></div>` : nothing);
+
+  const textOptions = (): TemplateResult => html`<div class="gm-show">
+    <input class="inp" type="text" maxlength=${LIMITS.pictureTitle} placeholder=${t('Заголовок, например «Письмо без подписи»')} aria-label=${t('Заголовок текста')}
+      .value=${heading} @input=${(e: Event) => { heading = (e.currentTarget as HTMLInputElement).value; }}>
+    <textarea class="inp gm-show-text" rows="6" maxlength=${LIMITS.handoutText} placeholder=${t('Письмо, записка, надпись на стене: это прочтут игроки')} aria-label=${t('Текст для игроков')}
+      .value=${letter} @input=${(e: Event) => { letter = (e.currentTarget as HTMLTextAreaElement).value; }}></textarea>
+    ${whom(html`<button type="button" class="btn primary" ?disabled=${busy} @click=${() => void showText()}>${t('Показать')}</button>`)}
+    ${takeOff()}
+  </div>`;
+
+  const options = (): TemplateResult => {
     const next = () => (card + 1 < deck.length ? html`<button type="button" class="btn" ?disabled=${busy} @click=${() => void showNext()}>${t('Показать следующую')}</button>` : nothing);
     return html`<div class="gm-show">
       <div class="gm-show-row">${picture === null ? html`<span>${t('Картинка для игроков')}</span>` : html`<img src=${assetUrl(picture)} alt=${t('Выбранная картинка')}>`}
@@ -154,32 +200,31 @@ export function mountShowPicture(table: Table): () => void {
       ${picture === null ? nothing : html`<input class="inp" type="text" maxlength=${LIMITS.pictureTitle} placeholder=${t('Подпись, её прочтут игроки')} aria-label=${t('Подпись под картинкой')}
           .value=${title} @input=${(e: Event) => { title = (e.currentTarget as HTMLInputElement).value; }} @change=${() => void keepTitle()}
           @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' && !e.isComposing) void show(); }}>
-        <div class="gm-show-row"><span class="sh-seg" role="group" aria-label=${t('Кому показать')}>
-          <button type="button" aria-pressed=${String(to.length === 0)} @click=${() => { to = []; refresh(); }}>${t('Всем')}</button>
-          ${names.map((n) => html`<button type="button" aria-pressed=${String(to.some((x) => sameName(x, n)))} @click=${() => pick(n)}>${n}</button>`)}</span>
-          <button type="button" class="btn primary" ?disabled=${busy} @click=${() => void show()}>${t('Показать')}</button>${next()}</div>`}
-      <div class="gm-deck" role="group" aria-label=${t('Колода')}>${deck.map((d, i) => html`<button type="button" class="gm-card" aria-pressed=${String(i === card)}
+        ${whom(html`<button type="button" class="btn primary" ?disabled=${busy} @click=${() => void show()}>${t('Показать')}</button>${next()}`)}`}
+      <div class="gm-deck" role="group" aria-label=${t('Колода')}>${deck.map((d, i) => html`<button type="button" class="gm-deck-card" aria-pressed=${String(i === card)}
           title=${d.title || t`Картинка ${i + 1} из колоды`} aria-label=${d.title || t`Картинка ${i + 1} из колоды`} @click=${() => lift(i)}><img src=${assetUrl(d.asset)} alt="" loading="lazy"><span>${d.title || i + 1}</span></button>`)}</div>
       <div class="gm-show-row">${card >= 0 ? html`<button type="button" class="btn" ?disabled=${busy || card === 0} @click=${() => void move(-1)}>${t('Раньше')}</button>
           <button type="button" class="btn" ?disabled=${busy || card === deck.length - 1} @click=${() => void move(1)}>${t('Позже')}</button>
           <button type="button" class="btn" ?disabled=${busy} @click=${() => void move(null)}>${t('Убрать из колоды')}</button>`
         : picture === null ? nothing : html`<button type="button" class="btn" ?disabled=${busy} @click=${() => void add()}>${t('В колоду')}</button>`}
         ${picturesButton(t('Несколько в колоду…'), busy, (files) => void addFiles(files))}</div>
-      ${out ? html`<div class="gm-show-row"><button type="button" class="btn" @click=${() => void hide()}>${t('Убрать с экранов игроков')}</button></div>` : nothing}
+      ${takeOff()}
     </div>`;
   };
 
   const offs = [
     table.hudButtons.addTool({ id: 'show-picture', label: t('Показать картинку'), icon: 'picture', active: () => on, toggle, options }),
+    table.hudButtons.addTool({ id: 'show-text', label: t('Показать текст'), icon: 'letter', active: () => writing, toggle: toggleText, options: textOptions }),
     table.ctx.input.bindKey('Escape', () => {
-      if (!on) return false;
-      toggle();
+      if (!on && !writing) return false;
+      on = writing = false;
+      refresh();
       return true;
     }, 14),
   ];
   store.wire.on('snapshot', (s: Pick<Snapshot, 'deck'>) => dealt(s.deck ?? []));
   store.wire.on('deck', dealt);
-  store.wire.on('roster', () => { if (on) refresh(); });
+  store.wire.on('roster', () => { if (on || writing) refresh(); });
   return () => {
     for (const off of offs) off();
   };

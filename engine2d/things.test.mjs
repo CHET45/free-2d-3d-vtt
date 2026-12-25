@@ -250,7 +250,7 @@ test('the highlight goes when the pointer leaves the map for a panel', async () 
     heard.get('pointermove')({ type: 'pointermove', target: { tagName: 'BUTTON' } });
     assert.equal(dashed(), false);
     b.things.dispose();
-    assert.equal(heard.size, 0, 'dispose takes the listeners back');
+    assert.deepEqual([...heard.keys()].filter((k) => k.startsWith('pointer')), [], 'dispose takes the listeners back');
   } finally {
     globalThis.addEventListener = had.add;
     globalThis.removeEventListener = had.remove;

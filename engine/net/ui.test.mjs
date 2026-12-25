@@ -34,6 +34,18 @@ test('a toast is plain text in its own panel at once, fades by itself, and at mo
   assert.deepEqual(box.children.map(text), ['Тост 2', 'Тост 3', 'Тост 4']);
 });
 
+test('a toast about the same thing takes the place of the last one; without a text the last one only goes', () => {
+  const h = hud();
+  const toast = createToasts(h);
+  const said = () => h.querySelector('.net-toasts').children.map(text);
+  toast('Дверь заперта');
+  toast('Ваш ход', 'turn');
+  toast('Раунд 2 · Вы следующий', 'turn');
+  assert.deepEqual(said(), ['Дверь заперта', 'Раунд 2 · Вы следующий']);
+  toast('', 'turn');
+  assert.deepEqual(said(), ['Дверь заперта']);
+});
+
 test('the notices row is absent until a switch is on: the camera lock, and «Ведущий остановил игроков» while stopped without a permission', () => {
   const h = hud();
   const notices = createNotices(h);
@@ -57,11 +69,11 @@ test('the notices row is absent until a switch is on: the camera lock, and «В�
 
 test('a switch the GM flips is told once per change; the camera lock and the marks are not', () => {
   assert.deepEqual(switchToasts(switches(), switches(), 'Аня'), []);
-  assert.deepEqual(switchToasts(switches(), switches({ lockSheets: true }), 'Аня'), ['Ведущий закрыл листы от правки']);
-  assert.deepEqual(switchToasts(switches({ lockSheets: true }), switches(), 'Аня'), ['Листы снова можно править']);
+  assert.deepEqual(switchToasts(switches(), switches({ lockSheets: true }), 'Аня'), [['Ведущий закрыл листы от правки', 'sheets']]);
+  assert.deepEqual(switchToasts(switches({ lockSheets: true }), switches(), 'Аня'), [['Листы снова можно править', 'sheets']]);
   assert.deepEqual(switchToasts(switches(), switches({ camLock: true, marks: true }), 'Аня'), []);
-  assert.deepEqual(switchToasts(switches(), switches({ paused: true }), 'Аня'), ['Ведущий поставил стол на паузу']);
-  assert.deepEqual(switchToasts(switches({ paused: true }), switches({ paused: false }), 'Аня'), ['Пауза кончилась, играем дальше']);
+  assert.deepEqual(switchToasts(switches(), switches({ paused: true }), 'Аня'), [['Ведущий поставил стол на паузу', 'pause']]);
+  assert.deepEqual(switchToasts(switches({ paused: true }), switches({ paused: false }), 'Аня'), [['Пауза кончилась, играем дальше', 'pause']]);
   assert.deepEqual(switchToasts(switches(), switches({ paused: false }), 'Аня'), [], 'a switch never touched is off');
 });
 
@@ -112,4 +124,20 @@ test('the card «Нужна личная ссылка» takes a pasted link: an 
   send(`https://table.test/#key=${'k'.repeat(22)}`);
   assert.deepEqual(opened, ['k'.repeat(22)]);
   assert.equal(wrong.hidden, true);
+});
+
+test('what is wrong with the link stands first among the notices, and a press on it is heard', () => {
+  const h = hud();
+  let pressed = 0;
+  const notices = createNotices(h, () => pressed++);
+  const row = h.querySelector('.net-notices');
+  notices.link('Нет связи — переподключаюсь…');
+  notices.show(switches({ paused: true }), 'Аня');
+  assert.deepEqual(row.querySelectorAll('.net-chip').filter((c) => !c.hidden).map(text), ['Нет связи — переподключаюсь…', 'Стол на паузе — ждём ведущего']);
+  row.querySelector('.net-lost').click();
+  assert.equal(pressed, 1);
+  notices.show(switches(), 'Аня');
+  assert.equal(row.hidden, false, 'the link is still down');
+  notices.link(null);
+  assert.equal(row.hidden, true);
 });

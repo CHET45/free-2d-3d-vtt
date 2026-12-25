@@ -93,7 +93,7 @@ test('the muted line is the file v2\'s level, class, origin and profession; the 
   assert.equal(headLine({ subtitle: '1 ур., джаггернаут', level: 1, class: '', origin: '', profession: '' }), '1 ур., джаггернаут');
   assert.equal(headLine({ subtitle: 'без полей' }), 'без полей');
   // the mockup's line of «Правка»: rows and sections are dragged by their handles (A10 I3)
-  assert.equal(limitsLine(), 'Правка: меняй базовые числа, добавляй, перетаскивай и удаляй строки и разделы. Пунктир показывает, что можно менять. Пределы: 24 счётчика, 40 особенностей, 200 предметов, 16 своих разделов.');
+  assert.equal(limitsLine(), 'Правка: меняйте базовые числа, добавляйте, перетаскивайте и удаляйте строки и разделы. Пунктир показывает, что можно менять. Пределы: 24 счётчика, 40 особенностей, 200 предметов, 16 своих разделов.');
 });
 
 test('the mini bar and the temporary points open the hit point popover; «Вылечить» changes the number in the head', async (t) => {
@@ -110,7 +110,7 @@ test('the mini bar and the temporary points open the hit point popover; «Выл
   assert.equal(popBox(b).hidden, true);
   assert.equal(text(drawer(b).querySelector('.sheet-mini')), '24 / 31');
   t.mock.timers.tick(150);
-  assert.deepEqual(b.socket.requests('char:patch').at(-1).set.vitals, { hp: 24 });
+  assert.deepEqual(b.socket.requests('char:patch').at(-1).set.vitals, { hp: 24, was: { hp: 20 } });
 
   click(drawer(b).querySelector('button.sheet-temp'));
   dom.flush();
@@ -163,7 +163,7 @@ test('a counter in «Игра»: minus and plus change it, the number opens the 
   assert.equal(text(row.querySelector('.counter-name')), 'ПЭ');
   click(row.querySelector('[aria-label="Убавить: ПЭ"]'));
   t.mock.timers.tick(150);
-  assert.deepEqual(b.socket.requests('char:patch').at(-1).set, { counters: [{ op: 'set', id: 'ce', cur: 1 }] });
+  assert.deepEqual(b.socket.requests('char:patch').at(-1).set, { counters: [{ op: 'set', id: 'ce', cur: 1, was: 2 }] });
   click(section(b, 'main').querySelector('.counter-val'));
   dom.flush();
   assert.ok(popBox(b).querySelector('.npop'));
@@ -430,7 +430,7 @@ test('«Персонаж»: six scores under the campaign labels; «Правка
   t.mock.timers.tick(150);
   const sent = b.socket.requests('char:patch').map((r) => r.set);
   assert.deepEqual(sent.find((s) => s.stats)?.stats, [10, 18, 12, 13, 14, 15]);
-  assert.deepEqual(sent.find((s) => s.vitals)?.vitals, { hp: 20 });
+  assert.deepEqual(sent.find((s) => s.vitals)?.vitals, { hp: 20, was: { hp: 23 } });
   assert.equal(sent.find((s) => s.speed !== undefined)?.speed, 35);
 });
 
@@ -458,7 +458,7 @@ test('under a sheet lock a player keeps HP, counters and notes, and «Правк
   b.app.ctx.ui.shell.pop.close();
   click(section(b, 'main').querySelector('[aria-label="Прибавить: ПЭ"]'));
   t.mock.timers.tick(150);
-  assert.deepEqual(b.socket.requests('char:patch').at(-1).set, { counters: [{ op: 'set', id: 'ce', cur: 3 }] });
+  assert.deepEqual(b.socket.requests('char:patch').at(-1).set, { counters: [{ op: 'set', id: 'ce', cur: 3, was: 2 }] });
   // the notes live on the page «Заметки» of «Записи», whose edits the lock leaves open
   click(tab(b, 'О себе'));
   dom.flush();
@@ -1019,7 +1019,7 @@ test('«ещё N» opens the list of every counter, pinned or not, with minus, t
   assert.deepEqual(rows().map((r) => text(r.querySelector('.vit-lname'))), ['Очень длинное название счётчика для проверки', 'С1', 'С2', 'С3', 'С4', 'Не на панели']);
   click(rows()[5].querySelector('[aria-label="Прибавить: Не на панели"]'));
   t.mock.timers.tick(150);
-  assert.deepEqual(b.socket.requests('char:patch').at(-1).set, { counters: [{ op: 'set', id: 'u', cur: 2 }] });
+  assert.deepEqual(b.socket.requests('char:patch').at(-1).set, { counters: [{ op: 'set', id: 'u', cur: 2, was: 1 }] });
   await settle();
   // the list follows the values while it is open
   assert.match(text(rows()[5]), /2/);

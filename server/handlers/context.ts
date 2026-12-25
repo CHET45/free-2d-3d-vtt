@@ -44,7 +44,7 @@ export type Family<R> = { [E in keyof R & keyof Requests]: Handler<E> };
 export type Handlers = Family<Requests>;
 
 export interface TableDeps extends Recorder, Drags,
-  Pick<Identity, 'door' | 'players' | 'announceRoster' | 'enforceKeys' | 'announceKeys' | 'lockedOut' | 'forgetViewer' | 'evictScreens'>,
+  Pick<Identity, 'door' | 'players' | 'announceRoster' | 'enforceKeys' | 'handKeys' | 'announceKeys' | 'lockedOut' | 'forgetViewer' | 'evictScreens'>,
   Pick<Follow, 'tellSketch' | 'tellWalls' | 'followWalls' | 'followFog' | 'pushEyes' | 'fogTell' | 'eyesOf' | 'wallsAs'> {
   io: TableIo;
   clock(): number;

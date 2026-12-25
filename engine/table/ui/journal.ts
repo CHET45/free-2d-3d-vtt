@@ -2,13 +2,14 @@
 // viewer's journal (table.journal) as a chat — own lines on the right, others on the left with the name, rounds
 // and the GM's service lines in the middle, the GM's colours per author, rolls with the total large — and the message
 // line with «Всем / Ведущему», for the GM «Всем» and the players on the line, whom he writes to in private. It draws what
-// the server sent this viewer and filters nothing.
+// the server sent this viewer and filters nothing. A player also picks one other player while the GM allows it
+// (`Policy.playerMessages`), and reads beside the choice that the GM sees such a line too.
 //
 // Text selection survives new lines: lines are keyed by their id, so a line already drawn keeps its nodes, and the
 // message field is never bound to a value, so a draft survives every redraw.
 //
-// The row over the list picks one kind of lines (journal-text.ts); the pictures alone stand as a shelf, small and side by
-// side. «Скачать» saves what the list shows now as a text.
+// The row over the list picks one kind of lines (journal-text.ts); the pictures and texts the GM showed alone stand as a
+// shelf, small and side by side. «Скачать» saves what the list shows now as a text.
 //
 // Work only for what changes: a finished line is kept by its id while the authors stay the same (createLineCache); a
 // move of a figurine draws nothing, and a change of characters or figurines redraws only when it changes who signs a
@@ -17,14 +18,14 @@
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { t } from '../../../shared/i18n.ts';
-import { assetUrl, sameName } from '../../../shared/ids.ts';
+import { assetUrl, nameKey, sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { SayTo } from '../../../shared/protocol.ts';
 import type { DockTab } from '../../shell/dock.ts';
 import { createUnread, isPrivate } from '../state/unread.ts';
 import type { StoreDeps } from '../state/store.ts';
 import type { Table } from '../table.ts';
-import { errorText } from './errors.ts';
+import { errorText, refusalText } from './errors.ts';
 import { authorsOf, createLineCache, lineView, type LineCtx, type LineView } from './journal-lines.ts';
 import { journalFile, journalText, lineDay, lineTime, picked, shelfDay, pickLabel, PICKS, type JournalPick } from './journal-text.ts';
 import { mountSayPops } from './say-pops.ts';
@@ -61,7 +62,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   const gm = table.role === 'gm';
   let to: SayTo = 'all';
   let pick: JournalPick = 'all';
-  /** GM: the players his message goes to in private; empty: everyone. */
+  /** GM: the players his message goes to in private; empty: everyone. A player: the one he writes to, with `to: 'player'`. */
   let names: string[] = [];
   let sending = false;
   let queued = false;
@@ -133,8 +134,12 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     if (b.type === 'cast') {
       return html`<span class="txt"><span class="glyph" style=${`color:${b.glyphColor}`}>${b.glyph}</span> ${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}${table.slots.castLine?.(l.id) ?? nothing}`;
     }
+    if (b.type === 'picture' && b.asset === undefined) {
+      return html`<button type="button" class="jr-handout" title=${t('Открыть текст')} @click=${() => table.picture.open(b)}>${b.title ? html`<b>${b.title}</b>` : nothing}<span>${b.text}</span></button>
+        ${b.note ? html`<small class="mut">${b.note}</small>` : nothing}`;
+    }
     if (b.type === 'picture') {
-      return html`<button type="button" class="jr-pic" title=${t('Открыть картинку')} @click=${() => table.picture.open(b)}><img src=${(table.assetUrl ?? assetUrl)(b.asset)} alt=${b.title || t('Картинка')} loading="lazy" decoding="async"></button>
+      return html`<button type="button" class="jr-pic" title=${t('Открыть картинку')} @click=${() => table.picture.open(b)}><img src=${(table.assetUrl ?? assetUrl)(b.asset!)} alt=${b.title || t('Картинка')} loading="lazy" decoding="async"></button>
         ${b.title ? html`<span class="txt">${b.title}</span>` : nothing}${b.note ? html`<small class="mut">${b.note}</small>` : nothing}`;
     }
     return html`<span class="txt">${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}${l.reply === undefined ? nothing
@@ -151,7 +156,16 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
 
   function answer(whom: string): void {
     if (gm) names = [whom];
-    else to = 'gm';
+    else if (whom === '') {
+      to = 'gm';
+      names = [];
+    } else if (store.campaign().policy.playerMessages) {
+      to = 'player';
+      names = [whom];
+    } else {
+      table.toast(t('Ведущий не разрешил игрокам писать друг другу.'));
+      return;
+    }
     refresh();
     host.querySelector<HTMLInputElement>('.say input')?.focus();
   }
@@ -164,12 +178,13 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     const res = await journal.say(text, to, whom);
     sending = false;
     if (!res.ok) {
-      table.toast(res.code === 'timeout' ? MAYBE_SENT : t`Не отправлено: ${errorText(res)}`);
+      table.toast(res.code === 'timeout' ? MAYBE_SENT : t`Не отправлено: ${refusalText(res)}`);
       return;
     }
     // the field may hold a new draft by now; only the sent text goes
     if (field.value.trim() === text) field.value = '';
-    const away = whom.filter((name) => !store.roster().some((r) => sameName(r.name, name)));
+    // only the GM's page knows who is on the line
+    const away = gm ? whom.filter((name) => !store.roster().some((r) => sameName(r.name, name))) : [];
     if (away.length > 0) table.toast(t`Сейчас не на связи: ${away.join(', ')}. Сообщение ждёт в журнале`);
     toEnd = true;
     refresh();
@@ -183,22 +198,43 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
 
   const sayRow = () => {
     if (store.me().role === 'spectator') return nothing;
+    const { policy } = store.campaign();
+    const direct = !gm && policy.playerMessages;
+    if (!gm && to === 'player' && !direct) {
+      // a private draft stays private when the GM takes the choice away
+      to = 'gm';
+      names = [];
+    }
     const choice = (v: SayTo, label: string) => html`<button type="button" aria-pressed=${String(to === v)} @click=${() => {
       to = v;
+      names = [];
       refresh();
     }}>${label}</button>`;
     const choose = (name: string) => {
-      names = names.some((n) => sameName(n, name)) ? names.filter((n) => !sameName(n, name)) : [...names, name];
+      if (gm) names = names.some((n) => sameName(n, name)) ? names.filter((n) => !sameName(n, name)) : [...names, name];
+      else if (to === 'player' && names.some((n) => sameName(n, name))) {
+        // as above: what was meant for one stays private until «Всем» is pressed
+        to = 'gm';
+        names = [];
+      } else {
+        to = 'player';
+        names = [name];
+      }
       refresh();
     };
-    // one who left stays while chosen, so that he can be taken out
-    const players = gm ? store.roster().map((r) => r.name) : [];
+    // the GM: those on the line; a player: the owners of the characters this page holds, himself left out
+    const me = store.me().name;
+    const players = gm ? store.roster().map((r) => r.name)
+      : direct ? [...new Map(store.chars().flatMap((c) => (c.owner && !sameName(c.owner, me) ? [[nameKey(c.owner), c.owner] as const] : []))).values()] : [];
+    // one who left stays while chosen, so that he can be taken out; whether anybody plays under it is the server's to say
     for (const n of names) if (!players.some((x) => sameName(x, n))) players.push(n);
+    const named = (n: string) => html`<button type="button" aria-pressed=${String(names.some((x) => sameName(x, n)))}
+      title=${authorOf(n)?.name ?? n} @click=${() => choose(n)}>${n}</button>`;
     const everyone = html`<button type="button" aria-pressed=${String(names.length === 0)} @click=${() => {
       names = [];
       refresh();
     }}>${t('Всем')}</button>`;
-    const authorOf = gm ? authorsOf(store.chars()) : null;
+    const authorOf = authorsOf(store.chars());
     return html`<div class="say">
       <input class=${names.length > 0 || to === 'gm' ? 'f jr-private' : 'f'} type="text" maxlength=${LIMITS.sayText}
         placeholder=${names.length > 0 ? t`Лично: ${names.join(', ')}. Enter — отправить` : t('Сообщение. Enter — отправить')} aria-label=${t('Сообщение в журнал')}
@@ -214,9 +250,9 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
           void send(e.currentTarget as HTMLInputElement);
         }}>
       <span class=${players.length > 0 ? 'sh-seg jr-to' : 'sh-seg'} role="group" aria-label=${t('Кому')}>${gm
-        ? html`${everyone}${repeat(players, (n) => n, (n) => html`<button type="button" aria-pressed=${String(names.some((x) => sameName(x, n)))}
-          title=${authorOf?.(n)?.name ?? n} @click=${() => choose(n)}>${n}</button>`)}`
-        : html`${choice('all', t('Всем'))}${choice('gm', t('Ведущему'))}`}</span>
+        ? html`${everyone}${repeat(players, (n) => n, named)}`
+        : html`${choice('all', t('Всем'))}${choice('gm', t('Ведущему'))}${repeat(players, (n) => n, named)}`}</span>
+      ${!gm && to === 'player' ? html`<small class="jr-gm-sees" role="status">${t('Ведущий тоже видит это сообщение')}</small>` : nothing}
     </div>`;
   };
 
@@ -293,6 +329,8 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   });
   const offWho = store.on(['phase', 'selection'], look);
   const offRoster = store.on('roster', () => gm && refresh());
+  // whether players may write to each other
+  const offPolicy = store.on('campaign', () => !gm && refresh());
   document.addEventListener('visibilitychange', look);
   shell.onChange(() => !dead && look());
   // names and colours of the authors come from the characters this page holds; moves are another topic
@@ -320,6 +358,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       offLine();
       offWho();
       offRoster();
+      offPolicy();
       document.removeEventListener('visibilitychange', look);
       pops?.clear();
       offStore();

@@ -3,6 +3,7 @@ import { startApp, type AppContext } from '../app.ts';
 import type { SceneDef } from '../scene.ts';
 import { attachDice } from '../dice/attach.ts';
 import { mountAbsent } from '../fog/absent.ts';
+import { darkUntil } from './first-dark.ts';
 import { attachSceneFog, type SceneFog } from '../scene-fog/attach.ts';
 import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
@@ -92,7 +93,7 @@ function shadeUnseen(table: Table3D): SceneFog {
   const fog = attachSceneFog(table);
   fog.onChange(() => table.ctx.veilPlaces(fog.on() ? (p) => fog.unexplored(p.target) : null));
   const { store } = table;
-  if (!onTv()) mountAbsent(table, { walled: fog.on, blind: fog.blind, enter: () => store.myChars().slice(0, 1).some((c) => store.canEnter(c.id)), onChange: fog.onChange });
+  if (!onTv()) mountAbsent(table, { walled: fog.on, cover: fog.cover, enter: () => store.myChars().slice(0, 1).some((c) => store.canEnter(c.id)), onChange: fog.onChange });
   return fog;
 }
 
@@ -127,13 +128,15 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   else attachSketch3d(table, null);
   socket.on('connect', () => void clock.measure());
   const { store } = table;
+  // a flat map's walls come with the snapshot, the fog of a scene of code right after it
+  darkUntil(store.wire, fog === null ? 'snapshot' : 'fog:grid', tv ? null : ctx.ui.hud);
 
   // a television goes after the whole party; its map is dark where nobody saw, and it is told so
   let walled = false;
   const screen = tv ? mountTv(table, socket, key, {
     camera: tvCamera3d(ctx, fog === null),
     dark: fog?.on ?? (() => walled),
-    ...(fog ? { blind: fog.blind } : {}),
+    ...(fog ? { cover: fog.cover } : {}),
     onDark(fn) {
       if (fog) return void fog.onChange(fn);
       socket.on('snapshot', (s) => { walled = s.walls !== undefined; fn(); });

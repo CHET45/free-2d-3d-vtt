@@ -8,8 +8,8 @@ import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { textsOf, wordsProblems } from './lang.mjs';
 import { KIT_DIR, ROOT } from './paths.mjs';
-import { STARTER_EN } from '../shared/lang/starter-en.ts';
-import { STARTER_GM_EN } from '../engine/gm/lang/starter-en.ts';
+import { STARTER_EN, STARTER_IDS, STARTER_TITLES } from '../shared/lang/starter-en.ts';
+import { STARTER_GM_EN, STARTER_GM_IDS } from '../engine/gm/lang/starter-en.ts';
 
 const read = (f) => readFileSync(join(ROOT, f), 'utf8');
 
@@ -40,6 +40,26 @@ test('the starter content has its English, whole', (t) => {
   const known = { ...STARTER_EN, ...STARTER_GM_EN };
   assert.deepEqual([...found].filter(([text]) => !Object.hasOwn(known, text)).map(([text, f]) => `${f}: ${text}`), []);
   assert.deepEqual(Object.keys(known).filter((k) => !found.has(k)), []);
+});
+
+test('the ids and the titles of the example scenes are the ones their files have; two texts have no English in common', () => {
+  const ids = new Set(); const titles = new Set(); const secret = new Set();
+  for (const id of ['example-2d', 'example-crypt', 'example']) {
+    titles.add(JSON.parse(read(`scenes/${id}/meta.json`)).title);
+    if (id === 'example') continue;
+    const map = JSON.parse(read(`scenes/${id}/map.json`));
+    if (map.ground) titles.add(map.ground);
+    for (const f of [map, ...(map.floors ?? [])]) {
+      if (f !== map) ids.add(f.id);
+      for (const p of f.places) (p.gm ? secret : ids).add(p.id);
+    }
+    if (existsSync(join(ROOT, `scenes/${id}/tokens.json`))) for (const c of JSON.parse(read(`scenes/${id}/tokens.json`)).characters) ids.add(c.id);
+  }
+  assert.deepEqual([...STARTER_IDS].sort(), [...ids].sort());
+  assert.deepEqual([...STARTER_GM_IDS].sort(), [...secret].sort());
+  assert.deepEqual([...STARTER_TITLES].sort(), [...titles].sort());
+  const en = Object.values({ ...STARTER_EN, ...STARTER_GM_EN });
+  assert.deepEqual(en.filter((x, i) => en.indexOf(x) !== i), [], 'the text of the file is found again by its translation');
 });
 
 test('the example scene has its English, and the words of its GM stay out of the public list', async () => {

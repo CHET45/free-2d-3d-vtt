@@ -348,3 +348,32 @@ test('a recording the disk does not take is told to the GM and stands in the sta
   assert.equal(changed,2);
   play.close();
 });
+
+test('a broken start of the evening is kept beside under its own name, and the GM is told', async () => {
+  const s=setup();await s.act('start');s.play.close();
+  const dir=path.join(s.root,'.runtime','play-sessions');
+  const file=path.join(dir,'example.json');
+  // cut off by a power cut halfway through
+  const whole=fs.readFileSync(file,'utf8');
+  const broken=whole.slice(0,Math.floor(whole.length/2));
+  fs.writeFileSync(file,broken);
+  const notices: Array<{level:string;text:string}>=[];
+  const lines: string[]=[];
+  const reopened=openPlaySessions({...s.options,log:(l:string)=>lines.push(l),notice:(n)=>notices.push(n)});
+  assert.equal(reopened.status().hasStart,false);
+  // the page that connects later finds it in the list of files
+  assert.match(reopened.problems()[0]?.issues[0].msg ?? '',/Точка начала вечера не прочитана/);
+  // a new start writes the file anew: the broken one must not go with it
+  assert.equal((await reopened.control({role:'gm'},{action:'start',rev:reopened.status().rev})).ok,true);
+  reopened.close();
+  const kept=fs.readdirSync(dir).filter((n)=>/^example\.corrupt(-\d+)?\.json$/.test(n));
+  assert.equal(kept.length,1,`kept: ${fs.readdirSync(dir).join(', ')}`);
+  assert.equal(fs.readFileSync(path.join(dir,kept[0]),'utf8'),broken);
+  assert.equal(notices.length,1);
+  assert.equal(notices[0].level,'error');
+  assert.deepEqual(reopened.problems(),[],'the new start took its place');
+  assert.match(notices[0].text,new RegExp(kept[0].replace('.','\.')));
+  // a second start does not copy the same broken bytes again, and the copy is not taken for a recovery copy
+  openPlaySessions({...s.options,notice:(n)=>notices.push(n)}).close();
+  assert.equal(fs.readdirSync(dir).filter((n)=>n.includes('corrupt')).length,1);
+});

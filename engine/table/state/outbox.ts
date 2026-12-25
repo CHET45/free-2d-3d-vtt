@@ -26,7 +26,12 @@ export interface OutboxDeps<P> {
   /** Timer; returns a cancel function. */
   later(fn: () => void, ms: number): () => void;
   merge(a: P, b: P): P;
-  /** The server refused: the edit is dropped and the view falls back to the mirror. */
+  /** What a patch still changes on this page once the server's own news of it is in: a step is not made twice. */
+  rest(patch: P): P | null;
+  /**
+   * The server refused, or stayed silent to the last try (`timeout`: the edit may be made all the same): the edit is
+   * dropped and the view falls back to the mirror.
+   */
   onReject(entity: EntityKey, lane: Lane, patch: P, res: Fail): void;
   /** The overlay or the pending state of this entity changed. */
   onChange(entity: EntityKey): void;
@@ -37,6 +42,8 @@ export interface Outbox<P> {
   push(entity: EntityKey, lane: Lane, patch: P, step?: string): void;
   /** In-flight and unsent edits of every lane of an entity merged into one patch, or null. */
   overlay(entity: EntityKey): P | null;
+  /** Every patch that left and has no answer yet, whose change has not been seen; `seen()` when it is. */
+  awaited(): Array<{ entity: EntityKey; patch: P; seen(): void }>;
   /** The unsent or in-flight patch of one lane, or null. */
   peek(entity: EntityKey, lane: Lane): P | null;
   pending(entity?: EntityKey): boolean;
@@ -51,6 +58,11 @@ export interface Outbox<P> {
   resync(exists: (entity: EntityKey) => boolean): number;
   clear(): void;
   /**
+   * Every draft goes now, without the wait of FLUSH_MS. `last`: the page goes away, so a draft that waits for the
+   * answer to the one before it goes too; true when one did, and this outbox is not to be used any more.
+   */
+  sendNow(last: boolean): boolean;
+  /**
    * Every patch that has not left, or goes again, through `fn` (null: nothing of it stays; the same object: untouched).
    * True when any changed. One in the air is the server's to judge.
    */
@@ -58,6 +70,13 @@ export interface Outbox<P> {
 }
 
 export const FLUSH_MS = 120;
+/**
+ * The waits before a patch whose outcome is unknown (no answer in time) goes again, one per try, each longer. After the
+ * last the patch is given up with that code: the page shows the server's value again and says the edit may be not saved,
+ * unless the server's news already hold it (`charHolds`, `tokenHolds` of patch.ts). A lost link does not count; the tries start over once it is back (`resync`). With the answer's own wait
+ * (wire.ts) the tries take about a minute, longer than socket.io takes to see a link that died without a word.
+ */
+export const RETRY_MS: readonly number[] = [FLUSH_MS, 1_000, 3_000, 8_000, 20_000];
 
 /** The order in which the lanes of one entity are laid over each other. */
 const LANES: readonly Lane[] = ['sheet', 'play', 'notes', 'gmNotes'];
@@ -74,10 +93,14 @@ interface Slot<P> {
   rid: string;
   /** Sent, and its outcome is unknown (a timeout, a lost link): it goes again as it is, under `rid`, before `dirty`. */
   again: P | null;
+  /** The change of `flying` or `again` came from the server before its answer. */
+  seen: boolean;
   /** The send whose answer still counts; an answer to any other is ignored. */
   flight: number;
   /** Cancels the flush that is scheduled, if one is. */
   cancel: (() => void) | null;
+  /** Unknown outcomes of the patch that goes again, in a row. */
+  tries: number;
 }
 
 export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
@@ -93,7 +116,7 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
     let lanes = entities.get(entity);
     if (!lanes) entities.set(entity, (lanes = new Map()));
     let slot = lanes.get(lane);
-    if (!slot) lanes.set(lane, (slot = { dirty: null, flying: null, rid: '', again: null, flight: 0, cancel: null }));
+    if (!slot) lanes.set(lane, (slot = { dirty: null, flying: null, rid: '', again: null, seen: false, flight: 0, cancel: null, tries: 0 }));
     return slot;
   }
 
@@ -105,6 +128,7 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
     slot.flying = null;
     slot.again = null;
     slot.flight = 0;
+    slot.tries = 0;
   }
 
   function forget(entity: EntityKey, lane: Lane, slot: Slot<P>): void {
@@ -116,12 +140,12 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
   }
 
   /** A draft waits FLUSH_MS from its first edit, so edits made in one breath travel as one patch. */
-  function schedule(entity: EntityKey, lane: Lane, slot: Slot<P>): void {
+  function schedule(entity: EntityKey, lane: Lane, slot: Slot<P>, ms = FLUSH_MS): void {
     if (slot.cancel || (slot.dirty === null && slot.again === null) || !deps.online()) return;
     slot.cancel = deps.later(() => {
       slot.cancel = null;
       flush(entity, lane, slot);
-    }, FLUSH_MS);
+    }, ms);
   }
 
   /** True when the draft went out. */
@@ -134,6 +158,7 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
     if (retry) slot.again = null;
     else {
       slot.dirty = null;
+      slot.seen = false;
       slot.rid = `${ridBase}-${++rids}`;
       slot.sentStep = slot.step;
     }
@@ -148,16 +173,24 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
   function settle(entity: EntityKey, lane: Lane, slot: Slot<P>, patch: P, res: { ok: true } | Fail): void {
     slot.flying = null;
     slot.flight = 0;
-    if (!res.ok && (res.code === 'timeout' || res.code === 'offline')) {
+    const unknown = !res.ok && (res.code === 'timeout' || res.code === 'offline');
+    // 'offline': the link is down, the page goes again once it is back, however long that takes
+    if (unknown && (res.code === 'offline' || slot.tries < RETRY_MS.length)) {
       // the outcome is unknown: the same patch goes again under the same request id, which the server answers once
-      // (a quick line or an added item is never written twice); newer edits wait behind it
+      // (a quick line or an added item is never written twice); newer edits wait behind it, and each wait is longer
       slot.again = patch;
-      schedule(entity, lane, slot);
+      slot.cancel?.();
+      slot.cancel = null;
+      schedule(entity, lane, slot, res.code === 'offline' ? FLUSH_MS : RETRY_MS[slot.tries++]);
       return;
     }
+    // answered, or given up after the last try: a newer draft starts its own tries
+    slot.tries = 0;
     const waiting = slot.dirty !== null || slot.again !== null;
     if (!waiting) forget(entity, lane, slot);
-    if (!res.ok) deps.onReject(entity, lane, patch, res);
+    // given up, though the server's news showed the steps of it made: only what is left of it is in doubt
+    const left = unknown && slot.seen ? deps.rest(patch) : patch;
+    if (!res.ok && left !== null) deps.onReject(entity, lane, left, res);
     deps.onChange(entity);
     // a newer draft whose own wait is over goes now; one whose timer still runs goes with it
     if (waiting && !slot.cancel) flush(entity, lane, slot);
@@ -179,8 +212,20 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
       for (const lane of LANES) {
         const slot = lanes.get(lane);
         if (!slot) continue;
-        for (const patch of [slot.again, slot.flying, slot.dirty]) {
+        const sent = slot.again ?? slot.flying;
+        for (const patch of [sent !== null && slot.seen ? deps.rest(sent) : sent, slot.dirty]) {
           if (patch !== null) out = out === null ? patch : deps.merge(out, patch);
+        }
+      }
+      return out;
+    },
+
+    awaited() {
+      const out: Array<{ entity: EntityKey; patch: P; seen(): void }> = [];
+      for (const [entity, lanes] of entities) {
+        for (const slot of lanes.values()) {
+          const patch = slot.again ?? slot.flying;
+          if (patch !== null && !slot.seen) out.push({ entity, patch, seen: () => void (slot.seen = true) });
         }
       }
       return out;
@@ -229,7 +274,9 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
         let went = false;
         for (const lane of LANES) {
           const slot = lanes.get(lane);
-          if (slot && flush(entity, lane, slot)) went = true;
+          if (!slot) continue;
+          slot.tries = 0;
+          if (flush(entity, lane, slot)) went = true;
         }
         if (went) resent++;
       }
@@ -243,6 +290,21 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
       entities.clear();
     },
 
+    sendNow(last) {
+      let ahead = false;
+      for (const [entity, lanes] of [...entities]) {
+        for (const lane of LANES) {
+          const slot = lanes.get(lane);
+          if (!slot) continue;
+          flush(entity, lane, slot);
+          if (!last || slot.dirty === null || !deps.online()) continue;
+          void deps.send(entity, lane, slot.dirty, `${ridBase}-${++rids}`, slot.step);
+          ahead = true;
+        }
+      }
+      return ahead;
+    },
+
     sift(fn) {
       let changed = false;
       for (const [entity, lanes] of [...entities]) {
@@ -254,6 +316,8 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
             if (now === was) continue;
             here = true;
             slot[part] = now;
+            // the patch that went again is gone: the draft after it has tries of its own
+            if (part === 'again' && now === null) slot.tries = 0;
           }
           if (slot.dirty === null && slot.flying === null && slot.again === null) forget(entity, lane, slot);
         }

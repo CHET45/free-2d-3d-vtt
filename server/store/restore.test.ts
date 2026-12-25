@@ -64,6 +64,17 @@ test('restore is refused while another living server holds the campaign folder',
   lock.release();
 });
 
+test('restore holds the lock itself: a server of another computer that beats is not written over', async () => {
+  const r = room();
+  const fast = { beatMs: 40, watchMs: 200 };
+  const lock = await takeLock(r.campaign, { scene: 'example', port: 3100 }, { ...fast, pid: 1111, machine: 'box-b' });
+  await assert.rejects(restoreCopy(r.campaign, 'tables', 'example', undefined, { ...fast, machine: 'box-a' }), /box-b/);
+  assert.equal(fs.readFileSync(r.file, 'utf8'), tableText('сейчас'));
+  lock.release();
+  await restoreCopy(r.campaign, 'tables', 'example');
+  assert.equal(fs.existsSync(path.join(r.campaign, '.runtime', 'server.lock')), false, 'and lets it go');
+});
+
 test('restore newest passes over the copies of a state the GM or the server set aside: .replaced, .outside, .pending', async () => {
   const r = room();
   fs.writeFileSync(path.join(r.folder, '20261204-180000.replaced.json'), tableText('отменённое'));

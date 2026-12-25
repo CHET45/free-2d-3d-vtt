@@ -2,10 +2,12 @@
 // One popover at a time over the whole HUD: a glass dialog placed by its anchor as the approved mockup places its
 // popovers (`place()`). A press outside closes it; Escape closes it before anything else that
 // Escape does, a tool mode included (app/clicks.ts binds `escape()` through the input at POP_ESCAPE_ORDER; a field inside
-// answers its own).
+// answers its own). An opened popover takes the focus on its first control, unless that is a text field (the caller focuses it if it wants);
+// closed while the focus was inside it, it gives the focus back to its anchor.
 
 import { nothing, render, type TemplateResult } from 'lit-html';
 import { OVER_MODE } from '../input-core.ts';
+import { tabbables, typed } from './focus.ts';
 
 /** The order of the popover's Escape binding (app/clicks.ts): asked before the tool mode and every other binding. */
 export const POP_ESCAPE_ORDER = OVER_MODE;
@@ -73,6 +75,8 @@ export function createPop(host: HTMLElement): Pop {
   const box = document.createElement('div');
   box.className = 'sh-glass sh-pop';
   box.setAttribute('role', 'dialog');
+  // a box with nothing to press still takes the focus, so Escape and Tab start from it
+  box.setAttribute('tabindex', '-1');
   box.hidden = true;
   layer.appendChild(box);
   host.appendChild(layer);
@@ -97,13 +101,17 @@ export function createPop(host: HTMLElement): Pop {
     box.style.maxHeight = `${Math.floor(at.maxHeight)}px`;
   }
 
-  function close(): void {
+  /** `keepFocus`: the press that closes it puts the focus where it lands. */
+  function close(keepFocus = false): void {
     if (!anchor) return;
-    anchor.setAttribute('aria-expanded', 'false');
+    const back = anchor;
+    const had = box.contains(document.activeElement);
+    back.setAttribute('aria-expanded', 'false');
     anchor = null;
     draw = null;
     render(nothing, box);
     box.hidden = true;
+    if (had && !keepFocus && back instanceof HTMLElement && back.isConnected) back.focus();
   }
 
   function refresh(): void {
@@ -121,15 +129,13 @@ export function createPop(host: HTMLElement): Pop {
   document.addEventListener('pointerdown', (e) => {
     if (!anchor || !(e.target instanceof Node)) return;
     if (box.contains(e.target) || anchor.contains(e.target)) return;
-    close();
+    close(true);
   }, { capture: true });
   // The input arbiter skips keys typed in a field: a field inside the popover answers its own Escape
   box.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !anchor) return;
     e.stopPropagation();
-    const back = anchor;
     close();
-    if (back instanceof HTMLElement) back.focus();
   });
 
   return {
@@ -144,8 +150,13 @@ export function createPop(host: HTMLElement): Pop {
       box.hidden = false;
       at.setAttribute('aria-expanded', 'true');
       refresh();
+      // a text field first is the caller's to focus: on a touch screen it would raise the on-screen keyboard over the box,
+      // and a number the caller filled in would take the next key typed (cast-damage.ts)
+      const first = tabbables(box)[0];
+      if (first && !typed(first)) first.focus();
+      else box.focus();
     },
-    close,
+    close: () => close(),
     isOpen: (at) => anchor !== null && (at === undefined || anchor === at),
     refresh,
     place,

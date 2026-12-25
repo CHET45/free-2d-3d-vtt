@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dropCounter, setCounter, setHp, setHpBoth, setHpMax, setHpTemp, setLookColor, setStat } from './edits.ts';
+import { dropCounter, hurtHp, setCounter, setHp, setHpMax, setHpTemp, setLookColor, setStat } from './edits.ts';
 import { splitCharPatch } from './patch.ts';
 
 const LOOK = { kind: 'standee', color: '#c8644a', scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 };
@@ -14,8 +14,10 @@ test('HP edits are absolute values, each in the lane its rule puts it', () => {
 });
 
 test('damage sends hit points and temporary hit points as one edit in the lane a sheet lock leaves open', () => {
-  assert.deepEqual(setHpBoth(5, 0), { vitals: { hp: 5, hpTemp: 0 } });
-  assert.deepEqual(Object.keys(splitCharPatch(setHpBoth(5, 0))), ['play']);
+  const hurt = hurtHp({ hp: 5, hpTemp: 0 }, { hp: 8, hpTemp: 2 });
+  assert.deepEqual(hurt, { vitals: { hp: 5, hpTemp: 0, was: { hp: 8, hpTemp: 2 } } });
+  assert.deepEqual(splitCharPatch(hurt), { play: hurt });
+  assert.deepEqual(splitCharPatch(setCounter('ce', { cur: 4, was: 5, max: 9 })), { play: { counters: [{ op: 'set', id: 'ce', cur: 4, was: 5 }] }, sheet: { counters: [{ op: 'set', id: 'ce', max: 9 }] } });
 });
 
 test('a counter is set or removed by its id', () => {

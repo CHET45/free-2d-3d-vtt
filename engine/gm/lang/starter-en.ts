@@ -1,5 +1,8 @@
 // What of the starter content only the GM reads, in English: see shared/lang/starter-en.ts.
 
+/** The places only the GM knows of: as `STARTER_IDS`. */
+export const STARTER_GM_IDS: readonly string[] = ['hoard'];
+
 export const STARTER_GM_EN: Readonly<Record<string, string>> = {
   // scenes/example-2d: the notes of its people
   'Знает, что мост ночью подпилили, и боится сказать об этом вслух.\nЕсли заплатить за ночлег вперёд, намекнёт, что ехать лучше через брод.': 'Knows that the bridge was sawn through at night and is afraid to say so aloud.\nPaid in advance for the night, he hints that the ford is the better way.',

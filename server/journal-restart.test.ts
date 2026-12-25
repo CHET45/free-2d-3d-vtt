@@ -168,6 +168,25 @@ describe('the journal over a restart', () => {
     }
   });
 
+  test('a line of a player to another player: after the restart the two and the GM have it, a third player nothing', async () => {
+    const r = await room('journal-player-to-player');
+    try {
+      await r.ok(await r.player('Мио'), 'say', { text: 'Записка Кате', to: 'player', names: ['Катя'] });
+      const said = async (who: string | null) => ((who === null ? await r.gm() : await r.player(who)).snapshot.journal)
+        .flatMap((e) => (e.kind === 'say' ? [`${e.to} ${e.by} → ${e.names?.join(',') ?? ''}: ${e.text}`] : []));
+      const line = ['player Мио → Катя: Записка Кате'];
+      const all = async () => [await said(null), await said('Мио'), await said('Катя'), await said('Аки')];
+      assert.deepEqual(await all(), [line, line, line, []]);
+      await r.restart();
+      assert.deepEqual(await all(), [line, line, line, []]);
+      const file = parseJournalFile(JSON.parse(fs.readFileSync(path.join(r.campaignDir, JOURNAL_FILE), 'utf8')));
+      assert.ok(file.ok && file.warnings.length === 0);
+      assert.deepEqual(file.value.lines.flatMap((l) => (l.kind === 'say' ? [l.entry.to] : [])), ['player'], 'the file keeps it whole');
+    } finally {
+      await r.done();
+    }
+  });
+
   test('«Начать сессию» and «Вернуть к началу» start the journal anew, on disk too; the shelf of pictures stays', async () => {
     const r = await room('journal-reset');
     try {
@@ -237,7 +256,7 @@ const say = (n: number, text: string): JournalRecord => ({
 
 describe('campaign/journal.json', () => {
   test('reads back what it printed; a line that does not read is left out with a warning, the key follows the name', () => {
-    const f: JournalFile = { lines: [say(1, 'раз'), say(2, 'два')], evening: [{ id: 'j-p', n: 3 }], asks: [] };
+    const f: JournalFile = { lines: [say(1, 'раз'), say(2, 'два')], evening: [{ id: 'j-p', n: 3 }], asks: [], made: ['p:мио char:patch|a-1'] };
     const back = parseJournalFile(JSON.parse(printJournalFile(f)));
     assert.ok(back.ok);
     assert.deepEqual(back.value, f);
@@ -254,7 +273,7 @@ describe('campaign/journal.json', () => {
     const kept: JournalRecord[][] = [];
     const journal = createJournal({ clock: () => 1, sockets: () => [], kept: { first: () => ({ lines: [], evening: [] }), keep: (k) => void kept.push(k.lines) } });
     journal.line({ kind: 'turn:order', order: Array.from({ length: 200 }, (_, i) => `${'Очень длинное имя '.repeat(3)}${i}`) } as ChronicleBody, { role: 'gm' });
-    const read = parseJournalFile(JSON.parse(printJournalFile({ lines: kept.at(-1)!, evening: [], asks: [] })));
+    const read = parseJournalFile(JSON.parse(printJournalFile({ lines: kept.at(-1)!, evening: [], asks: [], made: [] })));
     assert.ok(read.ok);
     assert.deepEqual([read.value.lines.length, read.warnings.length], [1, 0]);
   });
@@ -263,7 +282,7 @@ describe('campaign/journal.json', () => {
     const long = 'щ'.repeat(LIMITS.sayText);
     const lines = Array.from({ length: 50 }, (_, i) => say(i + 1, long));
     const max = 20_000;
-    const { file, cut } = fitJournalFile({ lines, evening: [], asks: [] }, max);
+    const { file, cut } = fitJournalFile({ lines, evening: [], asks: [], made: [] }, max);
     assert.ok(cut > 0 && Buffer.byteLength(printJournalFile(file)) <= max);
     assert.equal(file.lines.at(-1)!.n, 50, 'the newest stay');
     const dir = scratch('journal-cap');

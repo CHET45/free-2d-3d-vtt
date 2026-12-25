@@ -3,6 +3,7 @@
 
 import { dom, click, text, byText } from '../table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
 const { NOTICE_KEY, noticeWanted, showSoftwareNotice } = await import('./notice.ts');
@@ -50,4 +51,11 @@ test('a storage that refuses still shows the card and lets it close', () => {
   showSoftwareNotice(broken);
   click(byText(document.body, 'button', 'Понятно'));
   assert.equal(document.body.querySelector('.sh-nogpu'), null);
+});
+
+test('the card stands in the region over the bottom panel, clear of the round and the order of turns at the top', () => {
+  const css = readFileSync(new URL('./quality.css', import.meta.url), 'utf8');
+  const rule = /\.sh-nogpu \{([^}]*)\}/.exec(css)[1];
+  assert.doesNotMatch(rule, /position:\s*fixed|top:/, 'it takes its place among what stands there');
+  assert.match(readFileSync(new URL('../app/loading.ts', import.meta.url), 'utf8'), /showSoftwareNotice\(page\.kv, uiUp\?\.shell\.hud\.above\)/);
 });

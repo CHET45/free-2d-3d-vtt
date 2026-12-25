@@ -644,3 +644,39 @@ test('from the overview, a long pan or turn that carries the target out of the b
     assert.ok(t.y >= -1 - 1e-6 && t.y <= 15 + 1e-6, `${label}: target at ${t.y.toFixed(2)}`);
   }
 });
+
+test('a nudge at once stands where a gliding one ends, and nothing coasts on after it', () => {
+  const [glide, once] = [stage(), stage()];
+  const from = once.rig.camera.position.clone();
+  glide.rig.nudge(120, -40);
+  glide.settle();
+  // the end of an earlier gesture is still coasting: it is dropped
+  once.rig.nudge(300, 0);
+  once.rig.nudge(120, -40, true);
+  const there = once.rig.camera.position.clone();
+  assert.ok(there.distanceTo(glide.rig.camera.position) < 1e-3, `${there.toArray()} / ${glide.rig.camera.position.toArray()}`);
+  assert.ok(there.distanceTo(from) > 0.5);
+  once.settle();
+  assert.ok(once.rig.camera.position.distanceTo(there) < 1e-9, 'it stays');
+  // the keys glide as before
+  once.rig.nudge(120, 0);
+  assert.ok(once.rig.camera.position.distanceTo(there) < 1e-9);
+  assert.ok(once.settle() > 10);
+});
+
+test('nudged at once again and again past the edge of the scene, the camera stops there and the view never turns, nor in the frame after', () => {
+  const { rig, settle } = stage();
+  const dir = rig.camera.getWorldDirection(v3());
+  let last = -Infinity;
+  for (let i = 0; i < 400; i++) {
+    rig.nudge(70, 0, true);
+    const there = rig.camera.position.clone();
+    rig.update(1 / 10);
+    assert.ok(rig.camera.position.distanceTo(there) < 1e-6, `step ${i}: the next frame moved it`);
+    assert.ok(rig.camera.getWorldDirection(v3()).distanceTo(dir) < 1e-6, `step ${i}: the view turned`);
+    last = there.x;
+  }
+  assert.ok(last > 55 && last < 62, `it stands at the edge: ${last}`);
+  settle();
+  assert.ok(near(rig.camera.position.x, last));
+});

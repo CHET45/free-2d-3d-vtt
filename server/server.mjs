@@ -9,7 +9,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Resolver } from 'node:dns/promises';
-import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -30,10 +30,43 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 
 /** Exit code of a server that asks tools/run.mjs to start it again on another scene. */
 export const SWITCH_EXIT = 75;
+/** Exit code of a server that ended on an error nobody caught (`survive` in startServer). */
+export const FALL_EXIT = 70;
+/** Exit code of a server whose campaign folder another server took over: it is not started again (tools/run.mjs). */
+export const LOST_EXIT = 71;
+/** So long the words for the GM have to reach the page before that server ends. */
+const LOST_WAIT_MS = 500;
+/** crash.log keeps about its newest CRASH_KEEP bytes once it would grow past CRASH_MAX. */
+const CRASH_MAX = 1 << 20;
+const CRASH_KEEP = 256 << 10;
+
+/** An error's message as one line for the window and the GM's page. */
+export const oneLine = (text) => {
+  const line = String(text).replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').replace(/\s+/g, ' ').trim();
+  return line.length > 300 ? `${line.slice(0, 300)}…` : line;
+};
+
+/** Adds an entry to crash.log; a log that would grow past `max` keeps its newest entries within `keep` bytes. */
+export function keepCrash(file, entry, max = CRASH_MAX, keep = CRASH_KEEP) {
+  let size = 0;
+  try {
+    size = statSync(file).size;
+  } catch {
+    /* a new log */
+  }
+  if (size + Buffer.byteLength(entry) <= max) return appendFileSync(file, entry);
+  const old = readFileSync(file);
+  const tail = old.subarray(Math.max(0, old.length - keep)).toString('utf8');
+  // an entry starts with its time at the start of a line; the cut one is dropped whole
+  const from = tail.search(/^\d{4}-\d\d-\d\dT/m);
+  writeFileSync(file, (from >= 0 ? tail.slice(from) : '') + entry);
+}
 /** How long after a start every GM page that connects is told why the table came back to this scene. */
 const NOTICE_MS = 120_000;
 /** How long a switch waits for tools/run.mjs to build the other scene before it is refused. */
 const PREPARE_MS = 5 * 60_000;
+/** The mark the GM's page gets after an entry by the older link `/gm/?key=`: it warns (engine/gm/table/problems.ts). */
+const OLD_LINK = 'oldlink';
 /** How long the pass of a GM page opened by itself is good for: a browser that has to start first takes a while. */
 const PASS_MS = 3 * 60_000;
 /** How long after tools/run.mjs asked for a stop the console's own Ctrl+C may still reach this process. */
@@ -80,14 +113,16 @@ const readJson = async (req, max) => {
   try { return JSON.parse(bytes.toString('utf8')); } catch { return null; }
 };
 
-// ── GM key: kept between runs so the GM's bookmark keeps working ────────────
-function loadKey(file) {
+// ── GM key: kept between runs so the GM's bookmark keeps working; on a shared computer for the GM's user alone ──
+export function loadKey(file, keepPrivate) {
   let key = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
   if (key.length < 12) {
     key = randomBytes(12).toString('base64url');
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, key + '\n');
+    writeFileSync(file, key + '\n', { mode: 0o600 });
   }
+  // a key file of a version before was made for everybody
+  keepPrivate(file);
   return key;
 }
 
@@ -417,12 +452,13 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
  *   `scenesDir`: the one folder scenes are looked for in; by default those of tools/paths.mjs `sceneFolders`.
  *   `carry`: the session the scene before was recording (server/chronicle.ts ChronicleCarry): recording goes on here.
  *   `party`: the players' figurines that come along from it (server/party.ts).
+ *   `run`: the mark of that tools/run.mjs, for the lock of the campaign folder (server/store/lock.ts).
  *   `notice`: why tools/run.mjs brought the table back to this scene; every GM page that connects in the first
  *   NOTICE_MS is told.
  * @returns {Promise<{ port: number, once(): string, close(): Promise<void> }>} `once`: an address that opens the GM's page a
  *   single time, within PASS_MS, for a browser started by a command line (tools/open-page.mjs): it holds no key
  */
-export async function startServer({ scene, port = 3000, host = null, publicUrl = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice }) {
+export async function startServer({ scene, port = 3000, host = null, publicUrl = null, proxy = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice, run }) {
   // dev mode serves the GM layer's sources: never to the network (devAddressProblem)
   const devProblem = devAddressProblem({ dev, host, publicUrl });
   if (devProblem) throw new Error(devProblem);
@@ -430,6 +466,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const tooOld = nodeVersionProblem();
   if (tooOld) throw new Error(tooOld);
   const { createTableServer } = await import(pathToFileURL(join(HERE, 'session.ts')).href);
+  const { proxiesOf } = await import(pathToFileURL(join(HERE, 'rate.ts')).href);
   const { HOOKS } = await import(pathToFileURL(join(ROOT, 'shared', 'schema.ts')).href);
   const { openBackups } = await import(pathToFileURL(join(HERE, 'store', 'backups.ts')).href);
   const { gmOriginOk } = await import(pathToFileURL(join(HERE, 'session.ts')).href);
@@ -466,7 +503,10 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   if (clash) throw new Error(clash);
   const { kind = null, folder = ownScenes } = findScene(scene, folders) ?? {};
   // a 2D scene is data for its pages: read when they ask, so it needs no build of its own
-  const KEY = loadKey(keyFile);
+  const { keepPrivate, privateFiles } = await import(pathToFileURL(join(HERE, 'store', 'atomic.ts')).href);
+  const KEY = loadKey(keyFile, keepPrivate);
+  // new ones are written so (server/store/atomic.ts `modeOf`); those of a version before were made for everybody
+  for (const file of privateFiles(campaignDir)) keepPrivate(file);
   conceal(KEY);
   let sceneChanged = () => {};
   let mapRead = () => {};
@@ -517,6 +557,9 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   /** Dev mode: pages are built on the fly from the sources. */
   let vite = null;
   let table = null;
+  /** The process ends on an error, or on a stop: whatever follows while it goes is part of the same end. */
+  let falling = false;
+  let stopping = false;
   const devPage = async (req, res, page) => {
     try {
       // a 2D scene is played by the pages of the 2D client (tools/config.mjs pageDir), on the same addresses
@@ -590,6 +633,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     resizing: (run) => table.resizing(run),
     // the players heard as the saved map was read, if anything of theirs is in it
     saved: () => table.sceneSaved(false),
+    spent: (id) => pictures.spent(id),
     canSwitch,
     prepare: buildBeforeSwitch,
     leave(to, title, party) {
@@ -690,6 +734,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     pictures,
     shelf: scenes,
     assets: () => table.assets.list(),
+    recording: () => table.recording(),
     clock: Date.now,
     log: (line) => log.write(line),
   });
@@ -841,12 +886,14 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (icon) return void sendPicture(res, icon, 'public, max-age=86400');
 
     if (path === '/gm' || path.startsWith('/gm/')) {
-      // The key in a link of an older table (now it is `gmLink`) becomes a cookie, then the address bar is cleaned
+      // The key in a link of an older table (now it is `gmLink`) becomes a cookie, then the address bar is cleaned; that
+      // address stays in the browser's history and the logs on the way, so the page tells the GM to take the new link
       const fromQuery = url.searchParams.get('key');
-      if (keyMatches(fromQuery) || (req.method === 'GET' && passTaken(url.searchParams.get('once')))) {
+      const old = keyMatches(fromQuery);
+      if (old || (req.method === 'GET' && passTaken(url.searchParams.get('once')))) {
         res.writeHead(302, {
           'Set-Cookie': gmCookie(KEY, overHttps(req)),
-          Location: '/gm/',
+          Location: old ? `/gm/?${OLD_LINK}` : '/gm/',
         });
         return res.end();
       }
@@ -902,7 +949,14 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     party,
     port,
     host: host || undefined,
+    run,
+    lost() {
+      falling = true;
+      stopping = true;
+      setTimeout(() => process.exit(LOST_EXIT), LOST_WAIT_MS);
+    },
     publicOrigin: site ?? undefined,
+    proxies: proxiesOf(proxy ?? ''),
     cloudflare: tunnelAhead || (tunnel && !dev && !site),
     hooks: HOOKS,
     isGmCookie: (header) => keyMatches(cookieKey(header)),
@@ -929,9 +983,15 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   }
 
   const { crashLog } = places();
-  // An error nobody caught must not end the evening: the tunnel and its link die with the process.
+  // An error nobody caught leaves the server in a state nobody knows, and one in a timer comes again at every tick: the
+  // table is written and the process ends. tools/run.mjs starts it again (the tunnel and its link live there), the
+  // pages connect anew by themselves, and the GM's page is told why (`fell` of server/came-back.mjs).
   const survive = (kind) => (err) => {
+    // the first error ends the server; whatever follows while it goes is part of the same fall
+    if (falling) return;
+    falling = true;
     const text = err instanceof Error && err.stack ? err.stack : String(err);
+    const why = oneLine(err instanceof Error ? err.message : String(err));
     log.keep(`Сбой на сервере (${kind}): ${text}`);
     try {
       table.flushSync();
@@ -939,17 +999,27 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       /* the log below still says what happened */
     }
     try {
-      appendFileSync(crashLog, `${new Date().toISOString()} ${kind}: ${text}\n`);
+      keepCrash(crashLog, `${new Date().toISOString()} ${kind}: ${text}\n`);
     } catch {
       /* nowhere to write: the console has it */
     }
-    // a throw inside this handler would end the process after all: a closed console or a broken socket stays quiet
+    // a throw inside this handler would end the process at once: a closed console or a broken channel stays quiet
     try {
-      complain(`Сбой на сервере (${kind}); сервер продолжает работу. Подробности в ${crashLog}`);
-      table.io.to('gm').emit('notice', { level: 'error', code: 'internal', text: `Сбой на сервере: ${err instanceof Error ? err.message : String(err)}. Сервер продолжает работу` });
+      complain(`Сбой на сервере (${kind}): ${why}. Стол записан, сервер перезапускается. Подробности в ${crashLog}`);
     } catch {
       /* the crash log has it */
     }
+    const go = () => process.exit(FALL_EXIT);
+    try {
+      if (process.connected) {
+        process.send({ fell: why }, go);
+        setTimeout(go, 2_000).unref();
+        return;
+      }
+    } catch {
+      /* the channel is gone */
+    }
+    go();
   };
   process.on('uncaughtException', survive('uncaughtException'));
   process.on('unhandledRejection', survive('unhandledRejection'));
@@ -976,7 +1046,6 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   };
 
   // Ctrl+C, a kill, or closing the console window (SIGHUP on Windows): write everything, then go
-  let stopping = false;
   /** When tools/run.mjs asked for the stop; cleared once the console's own copy of that Ctrl+C has come. */
   let askedAt = null;
   const stop = (signal) => {

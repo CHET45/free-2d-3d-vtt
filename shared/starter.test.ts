@@ -4,13 +4,15 @@ import { createStarter } from './starter.ts';
 
 const made = () => {
   const s = createStarter();
-  s.use({ 'Двор': 'Yard', 'Искры': 'Sparks', 'Знает про мост.\nМолчит.': 'Knows of the bridge.\nKeeps silent.' });
+  s.use({
+    'Двор': 'Yard', 'Искры': 'Sparks', 'Знает про мост.\nМолчит.': 'Knows of the bridge.\nKeeps silent.', 'Воздух трещит.': 'The air crackles.', 'Улица': 'Street', 'Постоялый двор': 'The Inn',
+  }, { ids: ['yard', 'upstairs', 'keeper'], titles: ['Постоялый двор'] });
   return s;
 };
 
 test('the texts of the starter content are put in, whole and only in the fields of words', () => {
-  const v = made().fill({ places: [{ id: 'Двор', name: 'Двор', note: 'Двор и сад' }], library: [{ name: 'Искры', body: { model: 'Искры' } }] });
-  assert.deepEqual(v, { places: [{ id: 'Двор', name: 'Yard', note: 'Двор и сад' }], library: [{ name: 'Sparks', body: { model: 'Искры' } }] });
+  const v = made().fill({ places: [{ id: 'yard', name: 'Двор', note: 'Двор и сад' }], library: [{ name: 'Искры', body: { model: 'Искры' } }] });
+  assert.deepEqual(v, { places: [{ id: 'yard', name: 'Yard', note: 'Двор и сад' }], library: [{ name: 'Sparks', body: { model: 'Искры' } }] });
 });
 
 test('people keep their names and words', () => {
@@ -37,4 +39,35 @@ test('without a dictionary nothing changes', () => {
   assert.deepEqual(s.fill({ name: 'Двор' }), { name: 'Двор' });
   assert.equal(s.original('Yard'), 'Yard');
   assert.equal(s.fill(null), null);
+});
+
+test('the words of the GM stay his, also those that the starter content has', () => {
+  const own = {
+    meta: { title: 'Двор', subtitle: 'Двор' },
+    map: { ground: 'Двор', places: [{ id: 'place-1', name: 'Двор', note: '' }], floors: [{ id: 'floor-1', name: 'Двор', y: 3, places: [{ id: 'place-2', name: 'Двор', note: 'Улица' }] }] },
+    chars: [{ id: 'a', kind: 'npc', name: 'Искры', subtitle: '', gmNotes: 'Двор и сад', records: [{ id: 'r', name: 'Двор' }] }],
+    objects: [{ id: 'b', name: 'Искры', note: '', gmNotes: '', traits: { trap: { armed: true, note: 'Двор' } } }],
+    abilities: [{ id: 'c', name: 'Искры', description: 'Мои искры', source: '', fx: { blocks: [{ block: 'text', text: 'Искры' }] } }],
+    encounters: [{ id: 'd', name: 'Двор', figures: [] }],
+    deck: [{ asset: 'x', title: 'Двор' }],
+  };
+  const was = structuredClone(own);
+  assert.deepEqual(made().fill(own), was);
+});
+
+test('what came with the table is known by its id or by a long text of its own, whatever else the GM changed', () => {
+  const got = made().fill({
+    meta: { title: 'Постоялый двор' },
+    map: { ground: 'Постоялый двор', places: [{ id: 'yard', name: 'Двор', note: 'Моя заметка' }], floors: [{ id: 'upstairs', name: 'Двор', y: 3, places: [] }] },
+    chars: [{ id: 'keeper', kind: 'npc', name: 'Искры', subtitle: '', gmNotes: 'Моё' }, { id: 'copy', kind: 'npc', name: 'Искры', gmNotes: 'Знает про мост.\nМолчит.' }],
+    library: [{ id: 'sparks', group: 'Улица', name: 'Искры', note: 'Воздух трещит.' }, { id: 'mine', group: 'Улица', name: 'Искры', note: '' }],
+    casts: [{ id: 'k', name: 'Искры' }],
+  });
+  assert.deepEqual(got, {
+    meta: { title: 'The Inn' },
+    map: { ground: 'The Inn', places: [{ id: 'yard', name: 'Yard', note: 'Моя заметка' }], floors: [{ id: 'upstairs', name: 'Yard', y: 3, places: [] }] },
+    chars: [{ id: 'keeper', kind: 'npc', name: 'Sparks', subtitle: '', gmNotes: 'Моё' }, { id: 'copy', kind: 'npc', name: 'Sparks', gmNotes: 'Knows of the bridge.\nKeeps silent.' }],
+    library: [{ id: 'sparks', group: 'Street', name: 'Sparks', note: 'The air crackles.' }, { id: 'mine', group: 'Street', name: 'Искры', note: '' }],
+    casts: [{ id: 'k', name: 'Sparks' }],
+  });
 });

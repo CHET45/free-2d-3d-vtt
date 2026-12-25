@@ -23,6 +23,14 @@ function world() {
     hover: null,
     measure: null,
     hints: [],
+    timers: [],
+    /** Lets the time pass with the hand at rest. */
+    wait(ms) {
+      w.time += ms;
+      const due = w.timers.filter((x) => x.at <= w.time);
+      w.timers = w.timers.filter((x) => x.at > w.time);
+      for (const x of due) x.fn();
+    },
     add(id, x, z, over = {}) {
       const t = {
         name: id, hidden: false, own: false, canMove: true, blocked: null, problem: null,
@@ -41,6 +49,11 @@ function world() {
   const round = (v) => Math.round(v * 1000) / 1000;
   w.pointer = createPointer({
     now: () => w.time,
+    later(fn, ms) {
+      const timer = { fn, at: w.time + ms };
+      w.timers.push(timer);
+      return () => void (w.timers = w.timers.filter((x) => x !== timer));
+    },
     pick(x, y) {
       for (const [id, t] of tokens) {
         const [fx, fy] = t.feetOnScreen();
@@ -48,7 +61,12 @@ function world() {
       }
       return null;
     },
-    ground: (x, y) => (w.floor ? new THREE.Vector3(x / 100, 0, y / 100) : null),
+    // a wall at x = w.wall: the barrier stops a spot past it just before it; `w.slid`: the camera slid that far along x
+    ground: (x, y) => (w.floor ? new THREE.Vector3((w.wall === undefined ? x / 100 : Math.min(x / 100, w.wall - 0.1)) + (w.slid ?? 0), 0, y / 100) : null),
+    onScreen: (p) => [p.x * 100, p.z * 100],
+    // the camera looks up the screen (−z) unless a test turns it
+    ahead: () => w.ahead ?? [0, -1],
+    led: (p) => log.push(`led ${round(p.x)},${round(p.z)}`),
     token: (id) => tokens.get(id) ?? null,
     selected: () => w.selected,
     put(id, p, ry) {
@@ -195,6 +213,27 @@ test('drag: the facing follows the path, and a step shorter than 0.3 m does not 
   near(rin.ry, 0);
   gesture.move(at(240, 100));
   near(Math.abs(rin.ry), Math.PI);
+});
+
+test('drag: the spot the hand rests on goes out when the wait is over, without another move', () => {
+  const { w, gesture } = pressOwn();
+  gesture.move(at(300, 200));
+  w.wait(50);
+  gesture.move(at(400, 200));
+  w.wait(20);
+  gesture.move(at(500, 200));
+  assert.deepEqual(w.take(), ['grab rin', 'move rin 3,2 ry 1.571']);
+  w.wait(60);
+  assert.deepEqual(w.take(), ['move rin 5,2 ry 1.571'], 'others see it a step behind for as long as the hand rests');
+  w.wait(1000);
+  assert.deepEqual(w.take(), [], 'and only once');
+  gesture.move(at(600, 200));
+  w.wait(50);
+  gesture.move(at(700, 200));
+  w.take();
+  gesture.end(at(700, 200), 'drop');
+  w.wait(1000);
+  assert.deepEqual(w.take(), ['final rin 7,2 ry 1.571'], 'nothing after the final one');
 });
 
 test('drag: with no floor under the pointer the figurine stays at the last valid point', () => {
@@ -553,4 +592,114 @@ test('a finger gets the wider reach of a touch when it presses, clicks or taps i
   gesture.end(at(200, 200, { mouse: false }), 'tap');
   w.mode.click(at(200, 200, { mouse: false }));
   assert.deepEqual(touches, [true, true, false, false, true]);
+});
+
+// ── the arrows ───────────────────────────────────────────────────────────────
+
+const STEP = 5 * 0.3048;
+/** What the arbiter does with an Escape the mode does not use: it ends the mode. */
+const escape = (w) => {
+  const m = w.mode;
+  w.mode = null;
+  m?.exit?.('cancel');
+};
+const key = (w, code) => w.mode?.key?.({ code, key: code, shift: false, repeat: false }) ?? false;
+
+test('an arrow takes the selected figurine in hand as a carry; each moves its spot a step; Enter puts it with one final move', () => {
+  const w = world();
+  w.add('rin', 2, 2, { own: true });
+  assert.equal(w.pointer.step(1, 0), false, 'nothing selected: the arrow belongs to the view');
+  w.selected = 'rin';
+  assert.equal(w.pointer.step(1, 0), true);
+  assert.equal(w.mode?.id, 'move-token');
+  assert.equal(w.hand, 'rin:carry');
+  assert.deepEqual(w.take(), ['grab rin', `led ${Math.round((2 + STEP) * 1000) / 1000},2`]);
+  // the carry has the arrows now; up the screen is away from the camera
+  assert.equal(key(w, 'ArrowUp'), true);
+  assert.deepEqual(w.measure.to, [Math.round((2 + STEP) * 1000) / 1000, Math.round((2 - STEP) * 1000) / 1000]);
+  assert.deepEqual(w.tokens.get('rin').p.toArray(), [2, 0, 2], 'the figurine waits where it stood: nothing went out');
+  w.take();
+  assert.equal(key(w, 'Enter'), true);
+  const [line] = w.take();
+  assert.match(line, /^final rin 3\.524,0\.476 /);
+  assert.equal(w.mode, null);
+  assert.equal(w.hand, null);
+});
+
+test('the arrows go along the grid line nearest to the view: a camera looking along +x turns them', () => {
+  const w = world();
+  w.add('rin', 2, 2, { own: true });
+  w.selected = 'rin';
+  w.ahead = [0.9, 0.3];
+  w.pointer.step(0, -1);
+  assert.deepEqual(w.measure.to, [Math.round((2 + STEP) * 1000) / 1000, 2]);
+  key(w, 'ArrowRight');
+  assert.deepEqual(w.measure.to, [Math.round((2 + STEP) * 1000) / 1000, Math.round((2 + STEP) * 1000) / 1000]);
+});
+
+test('a step into a wall is refused with a word, the spot stays; Escape gives the figurine back untouched', () => {
+  const w = world();
+  w.add('rin', 2, 2, { own: true });
+  w.selected = 'rin';
+  w.wall = 2 + STEP * 1.2;
+  assert.equal(w.pointer.step(1, 0), true);
+  const first = w.measure.to;
+  assert.equal(key(w, 'ArrowRight'), true);
+  assert.deepEqual(w.hints, ['Стрелки — шаг · Enter — поставить · Esc — отмена', 'Дальше не пройти']);
+  assert.deepEqual(w.measure.to, first);
+  w.take();
+  // an unused Escape ends the mode: the carry puts nothing down
+  escape(w);
+  assert.deepEqual(w.take(), ['release rin']);
+  assert.deepEqual(w.tokens.get('rin').p.toArray(), [2, 0, 2]);
+});
+
+test('over no floor the step says so; a figurine of another is left to the view, an own one stopped by the pause says why', () => {
+  const w = world();
+  w.add('rin', 2, 2, { own: true });
+  w.add('npc', 5, 2, { canMove: false });
+  w.selected = 'rin';
+  w.floor = false;
+  assert.equal(w.pointer.step(1, 0), true);
+  assert.deepEqual(w.hints.at(-1), 'Сюда фигурку не поставить');
+  escape(w);
+  w.selected = 'npc';
+  assert.equal(w.pointer.step(1, 0), false);
+  w.tokens.get('rin').canMove = false;
+  w.tokens.get('rin').blocked = 'Стол на паузе';
+  w.selected = 'rin';
+  assert.equal(w.pointer.step(1, 0), true);
+  assert.equal(w.hints.at(-1), 'Стол на паузе');
+  assert.equal(w.mode, null);
+});
+
+test('Enter with no spot led yet (a carry taken by a tap) is not used', () => {
+  const w = world();
+  w.add('rin', 2, 2, { own: true });
+  w.selected = 'rin';
+  const g = w.pointer.layer.down(at(200, 200));
+  g.end(at(200, 200), 'tap');
+  assert.equal(w.mode?.id, 'move-token');
+  assert.equal(w.pointer.place(), false);
+});
+
+test('a finger dragging a figurine is told where it is, a mouse is not; the view slid under it, the figurine goes on', () => {
+  const { w, gesture } = pressOwn();
+  assert.equal(w.pointer.finger(), null, 'nothing grabbed yet');
+  gesture.move(at(300, 200, { mouse: false }));
+  const { from, ...now } = w.pointer.finger();
+  assert.deepEqual(now, { x: 300, y: 200 });
+  assert.deepEqual(Object.keys(from), ['x', 'y'], 'where it pressed');
+  assert.equal(w.pointer.finger().from, from, 'the same through the drag');
+  w.take();
+  w.time += 1000;
+  w.slid = 1;
+  w.pointer.again();
+  assert.deepEqual(w.tokens.get('rin').p.toArray(), [4, 0, 2]);
+  gesture.end(at(300, 200, { mouse: false }), 'drop');
+  assert.equal(w.pointer.finger(), null);
+
+  const mouse = pressOwn();
+  mouse.gesture.move(at(300, 200));
+  assert.equal(mouse.w.pointer.finger(), null);
 });

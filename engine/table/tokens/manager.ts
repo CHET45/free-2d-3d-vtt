@@ -14,7 +14,7 @@ import { BARE_COLOR, BASE_TRIANGLES, GHOST_OPACITY, createBase, createRings } fr
 import type { RingSpot } from './chrome.ts';
 import { billboardAngles, plateLevel } from './math.ts';
 import { createMoveMeasure } from './measure.ts';
-import { pickToken } from './pick.ts';
+import { pickToken, screenBox } from './pick.ts';
 import type { PickItem } from './pick.ts';
 import { createPlates } from './plates.ts';
 import type { PlateData, PlateItem } from './plates.ts';
@@ -22,7 +22,7 @@ import { createPointer } from './pointer.ts';
 import type { MeasureRequest, PointerToken } from './pointer.ts';
 import type { Rig, RigFrame } from '../figure/rig-contract.ts';
 import { RIG_SETTLE_MS, cameraView, castsShadow, inView, rigFrame, rigWants } from './rig-tick.ts';
-import type { PlateMode, TokenActor, TokenDisplay, TokenHost, TokenManager, TokenManagerOptions } from './types.ts';
+import type { PlateMode, ScreenBox, TokenActor, TokenDisplay, TokenHost, TokenManager, TokenManagerOptions } from './types.ts';
 import { createTokenView } from './view.ts';
 import { RETURN_MS, manifestAt, manifestRuns, returnAt } from './manifest.ts';
 import type { SpiritFrame } from './manifest.ts';
@@ -53,6 +53,8 @@ interface Entry {
   /** Causes of a look not shown as asked that were already reported. */
   readonly told: Set<string>;
   unlisten: () => void;
+  /** A move or the hand has taken it from the place its display names: the next display puts it there, even an equal one. */
+  astray: boolean;
   /** The way of the last move and where it ends, while the table says the token keeps it; null otherwise. */
   path: TokenPath | null;
   end: { p: Vec3; ry: number; up: Vec3 | undefined } | null;
@@ -238,7 +240,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     const view = createTokenView(d, clock, ground);
     view.setQuality(env.quality);
     const e: Entry = {
-      id: d.id, view, plate: null, told: new Set(), unlisten: () => {}, path: null, end: null, playing: false,
+      id: d.id, view, plate: null, told: new Set(), unlisten: () => {}, astray: false, path: null, end: null, playing: false,
       rigStale: true, rigStates: rigStates(d.states), rigLast: null, rigRy: d.ry, rigFrames: 0, rigSettle: 0, rigCast: false,
     };
     entries.set(d.id, e);
@@ -303,7 +305,11 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     // the read-out is of a move made on this screen; a move made elsewhere makes it stale
     if (measuring?.id === e.id && e.view.stand.distanceTo(told.set(p[0], p[1], p[2])) > 0.001) hideMeasure();
     if (path !== undefined) {
-      if (e.path !== null && samePath(e.path, path)) return;
+      if (e.path !== null && samePath(e.path, path)) {
+        // the hand has carried it off since: back to the end of the way
+        if (!e.playing && e.end && e.view.stand.distanceTo(told.set(...e.end.p)) > 0.001) arrive(e);
+        return;
+      }
       e.path = path;
       e.end = { p: [p[0], p[1], p[2]], ry, up };
       if (!plays(path)) return arrive(e);
@@ -324,7 +330,8 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     const e = entries.get(d.id);
     if (!e) return create(d);
     const before = e.view.display;
-    if (sameDisplay(before, d)) return;
+    if (sameDisplay(before, d) && !e.astray) return;
+    if (pointer.inHand() !== e.id) e.astray = false;
     e.view.setDisplay(d);
     e.rigStale = true;
     if (!sameStates(before.states, d.states)) e.rigStates = rigStates(d.states);
@@ -415,6 +422,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
   const depthAt = host.depthAt?.bind(host);
   const pickPool: PickItem[] = [];
   const pickItems: PickItem[] = [];
+  const boxFeet = new THREE.Vector3();
 
   const pickAt = (x: number, y: number, slack: number, filter?: (h: TokenActor) => boolean): Id | null => {
     pickItems.length = 0;
@@ -437,6 +445,17 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     }
     if (pickItems.length === 0) return null;
     return pickToken(pickItems, host.camera, host.canvas.getBoundingClientRect(), x, y, slack, depthAt)?.id ?? null;
+  };
+
+  /** Where the figurines the viewer can take hold of stand on the canvas. */
+  const graspable = (width: number, height: number): ScreenBox[] => {
+    const out: ScreenBox[] = [];
+    for (const { view } of entries.values()) {
+      if (!view.shown || !(view.display.own || view.display.canMove)) continue;
+      const box = screenBox({ feet: view.handle.feet(boxFeet), height: view.handle.height, up: view.up, radius: view.slot?.metrics.radius ?? view.radius }, host.camera, width, height);
+      if (box !== null) out.push(box);
+    }
+    return out;
   };
 
   const showMeasure = (m: MeasureRequest): void => {
@@ -478,6 +497,10 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
 
   const pointer = createPointer({
     now: () => performance.now(),
+    later: (fn, ms) => {
+      const timer = setTimeout(fn, ms);
+      return () => clearTimeout(timer);
+    },
     pick: (x, y, finger) => pickAt(x, y, finger ? TOUCH_SLACK : MOUSE_SLACK),
     ground: (x, y) => host.pickGround(x, y),
     token(id) {
@@ -486,7 +509,9 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     },
     selected: () => selectedId,
     put(id, p, ry) {
-      entries.get(id)?.view.put(p, ry);
+      const e = entries.get(id);
+      if (e) e.astray = true;
+      e?.view.put(p, ry);
       dirty = true;
     },
     back(id, p, ry, up) {
@@ -504,6 +529,19 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     },
     measure: (m) => (m ? showMeasure(m) : hideMeasure()),
     grip: (id) => o.grip?.(id) === true,
+    onScreen(p) {
+      const rect = host.canvas.getBoundingClientRect();
+      onScreen.copy(p).project(host.camera);
+      return [rect.left + (onScreen.x * 0.5 + 0.5) * rect.width, rect.top + (-onScreen.y * 0.5 + 0.5) * rect.height];
+    },
+    ahead() {
+      host.camera.getWorldDirection(onScreen);
+      // looking straight down the view has no way along the floor: the top of the screen gives it
+      if (Math.hypot(onScreen.x, onScreen.z) < 1e-3) onScreen.setFromMatrixColumn(host.camera.matrixWorld, 1);
+      const len = Math.hypot(onScreen.x, onScreen.z);
+      return len < 1e-9 ? [0, -1] : [onScreen.x / len, onScreen.z / len];
+    },
+    led: (p) => host.follow?.(p),
     enterMode: (mode) => host.enterMode(mode),
     leaveMode: (id) => host.leaveMode(id),
     hint: (text) => host.hint(text),
@@ -722,6 +760,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     move(id, p, ry, opts) {
       const e = entries.get(id);
       if (!e || pointer.inHand() === id) return;
+      e.astray = true;
       relocate(e, p, ry, opts?.snap === true, opts?.up, opts?.path);
       recheck(e);
       dirty = true;
@@ -737,6 +776,10 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     selected: () => selectedId,
 
     cancelDrag: () => pointer.cancelDrag(),
+    keyStep: (dx, dy) => pointer.step(dx, dy),
+    keyPlace: () => pointer.place(),
+    dragFinger: () => pointer.finger(),
+    dragAgain: () => pointer.again(),
     clearSelection() {
       hideMeasure();
       if (selectedId === null) return false;
@@ -754,6 +797,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     pick(clientX, clientY, filter) {
       return pickAt(clientX, clientY, host.device.coarse ? TOUCH_SLACK : MOUSE_SLACK, filter);
     },
+    graspable,
     handle: (id) => entries.get(id)?.view.handle ?? null,
     handles: () => [...entries.values()].map((e) => e.view.handle),
 

@@ -9,7 +9,7 @@ import { parseObjectsFile, parseTableFile } from '../../shared/validate.ts';
 import { readCapped, replaceGuarded } from './atomic.ts';
 import { fallsBack, openBackups } from './backups.ts';
 import { COPY_MAX_BYTES, parseStored } from './collection.ts';
-import { heldBy } from './lock.ts';
+import { heldBy, takeLock } from './lock.ts';
 import type { LockProbe } from './lock.ts';
 
 export type Restorable = 'tables' | 'objects';
@@ -68,29 +68,35 @@ export async function listCopies(campaignDir: string, collection: Restorable, sc
 /**
  * Puts copy `name` (when absent the newest valid one that `fallsBack`: never a .replaced, .outside or .pending) in place of tables/<scene>.json or objects/<scene>.json. The file
  * it replaces goes to backups as .replaced first. Throws a Russian message while a server holds the folder, or when the
- * copy is missing or would not be read.
+ * copy is missing or would not be read. `waiting`: told when the lock of a server that may live is watched.
  */
 export async function restoreCopy(
-  campaignDir: string, collection: Restorable, scene: string, name?: string, probe: LockProbe = {},
+  campaignDir: string, collection: Restorable, scene: string, name?: string, probe: LockProbe = {}, waiting?: (line: string) => void,
 ): Promise<{ from: string; kept: string | null }> {
   const server = await heldBy(campaignDir, probe);
   if (server) {
     throw new Error(`Кампанию держит запущенный сервер (процесс ${server.pid}${server.port !== undefined ? `, порт ${server.port}` : ''}, сцена «${server.scene}»): он перезапишет файл тем, что у него в памяти. Остановите его и повторите`);
   }
-  const copies = await listCopies(campaignDir, collection, scene);
-  const chosen = name === undefined ? [...copies].reverse().find((c) => c.valid && fallsBack(c.reason)) : copies.find((c) => c.name === name);
-  if (!chosen) throw new Error(name === undefined ? 'Нет ни одной копии, которую сервер прочитает' : `Нет копии ${name}`);
-  if (!chosen.valid) throw new Error(`Копия ${chosen.name} не читается сервером: выберите другую`);
-  const bytes = await readFile(path.join(folderOf(campaignDir, collection, scene), chosen.name));
-  const file = path.join(campaignDir, collection, `${scene}.json`);
-  const backups = openBackups(path.join(campaignDir, 'backups'), Date.now);
-  const now = await readCapped(file, COPY_MAX_BYTES);
-  if (now.state === 'busy') throw new Error(`Файл ${collection}/${scene}.json занят: ${now.error}`);
-  if (now.state === 'too-big') throw new Error(`Файл ${collection}/${scene}.json слишком большой, чтобы сохранить его копию`);
-  let kept: string | null = null;
-  if (now.state === 'ok') kept = await backups.keep(collection, scene, now.bytes, 'replaced');
-  const w = await replaceGuarded(file, bytes, now.state === 'ok' ? now.tag : null, { tmpDir: path.join(campaignDir, '.runtime', 'tmp') });
-  if (w.state === 'changed') throw new Error(`Файл ${collection}/${scene}.json изменился во время замены: повторите`);
-  if (w.state === 'busy') throw new Error(`Файл ${collection}/${scene}.json не записан: ${w.error}`);
-  return { from: chosen.name, kept };
+  // from here on no server starts on this folder, and one of another computer or just killed is watched for its beat
+  const lock = await takeLock(campaignDir, { scene: `campaign.mjs restore ${collection}/${scene}`, waiting }, probe);
+  try {
+    const copies = await listCopies(campaignDir, collection, scene);
+    const chosen = name === undefined ? [...copies].reverse().find((c) => c.valid && fallsBack(c.reason)) : copies.find((c) => c.name === name);
+    if (!chosen) throw new Error(name === undefined ? 'Нет ни одной копии, которую сервер прочитает' : `Нет копии ${name}`);
+    if (!chosen.valid) throw new Error(`Копия ${chosen.name} не читается сервером: выберите другую`);
+    const bytes = await readFile(path.join(folderOf(campaignDir, collection, scene), chosen.name));
+    const file = path.join(campaignDir, collection, `${scene}.json`);
+    const backups = openBackups(path.join(campaignDir, 'backups'), Date.now);
+    const now = await readCapped(file, COPY_MAX_BYTES);
+    if (now.state === 'busy') throw new Error(`Файл ${collection}/${scene}.json занят: ${now.error}`);
+    if (now.state === 'too-big') throw new Error(`Файл ${collection}/${scene}.json слишком большой, чтобы сохранить его копию`);
+    let kept: string | null = null;
+    if (now.state === 'ok') kept = await backups.keep(collection, scene, now.bytes, 'replaced');
+    const w = await replaceGuarded(file, bytes, now.state === 'ok' ? now.tag : null, { tmpDir: path.join(campaignDir, '.runtime', 'tmp') });
+    if (w.state === 'changed') throw new Error(`Файл ${collection}/${scene}.json изменился во время замены: повторите`);
+    if (w.state === 'busy') throw new Error(`Файл ${collection}/${scene}.json не записан: ${w.error}`);
+    return { from: chosen.name, kept };
+  } finally {
+    lock.release();
+  }
 }

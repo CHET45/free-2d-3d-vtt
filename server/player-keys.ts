@@ -115,8 +115,10 @@ export async function openPlayerKeys(env: StoreEnv): Promise<PlayerKeys> {
       const at = find(op.name);
       if (op.kind === 'add') {
         if (at >= 0) return { ok: false, code: 'taken' };
-        if (now.length >= LIMITS.players) return { ok: false, code: 'limit' };
-        return { ok: true, wait: put([...now, { name: op.name, key: newPlayerKey() }]) };
+        const names = [op.name];
+        for (const n of op.also ?? []) if (find(n) < 0 && !names.some((x) => nameKey(x) === nameKey(n))) names.push(n);
+        if (now.length + names.length > LIMITS.players) return { ok: false, code: 'limit' };
+        return { ok: true, wait: put([...now, ...names.map((name) => ({ name, key: newPlayerKey() }))]) };
       }
       if (at < 0) return { ok: false, code: 'not-found' };
       if (op.kind === 'rekey') return { ok: true, wait: put(now.map((p, i) => (i === at ? { ...p, key: newPlayerKey() } : p))) };

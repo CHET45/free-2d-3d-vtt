@@ -2,6 +2,8 @@
 // points, the common plates of engine/table/tokens/plates.ts), selection, a drag that lands in the middle of a cell
 // (Alt: anywhere), Q and E to turn, the right click's menu, the glide of a move and the way of a path on the server's
 // clock, the mark «↑30» of one that stands high (Token.height, set by «Высота…» of the menu, ./height.ts). The table and its store are the common client's; this file only draws and takes the pointer.
+// Without a mouse: Tab on the map chooses the viewer's figurines one after another, the arrows carry the chosen one a
+// cell at a time as the hand does (the same moves to the table, the same read-out), Enter puts it, Escape gives it back.
 
 import '../../engine/table/tokens/tokens.css';
 import type { Gesture, KeyPress, Pointer } from '../../engine/input-core.ts';
@@ -14,10 +16,12 @@ import { PAUSED } from '../../engine/table/ui/errors.ts';
 import { assetUrl } from '../../shared/ids.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import { pathRuns, placeOnPath } from '../../shared/path.ts';
+import { ARROWS, createEdgeHold, cycle, edgeShift, enterOnStage, onStage } from '../../engine/stage-keys.ts';
+import { panBy } from '../view.ts';
 import { FT } from '../../shared/units.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { createDiscs } from './discs.ts';
-import { cellsOf, clamp, discRadius, facingOf, moveLabel, pickAt, snapPoint } from './geom.ts';
+import { cellsOf, clamp, discRadius, facingOf, moveLabel, type Over, pickAt, platePlace, snapPoint } from './geom.ts';
 import { combinePoses2d, samePoses2d } from '../fx/poses.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -73,6 +77,11 @@ export interface TokenPose2d { dx: number; dz: number; turn: number; scale: numb
 const BARE_COLOR = '#8a8f98';
 const SELECT_COLOR = '#ffd36b';
 const NOT_NOW = t('Сейчас фигурку двигать нельзя');
+const KEY_HINT = t('Стрелки — шаг · Enter — поставить · Esc — отмена');
+/** A finger carrying a figurine this near an edge of the open map slides it, CSS pixels. */
+const SLIDE_EDGE_PX = 44;
+/** At the very edge the map slides this fast, CSS pixels a second. */
+const SLIDE_PX_S = 700;
 /** One press of Q or E turns the selected figurine by this much; Q turns it to its left. */
 const TURN_STEP = Math.PI / 4;
 /** How fast a figurine glides to a spot another page gave it (glideFactor's rate). */
@@ -123,8 +132,12 @@ interface Drag {
   moved: boolean;
   /** A finger covers what lies under it: the read-out stands over it. */
   touch: boolean;
+  /** Which edges slide the map under this finger (stage-keys.ts). */
+  edge: ReturnType<typeof createEdgeHold>;
   /** Taken out of the hand by the pause of the table; the finger may still be down. */
   over?: true;
+  /** Led by the arrows, not by a hand: Enter puts it down. */
+  keys?: true;
 }
 
 const samePlate = (a: PlateData | null, b: PlateData): boolean =>
@@ -346,8 +359,10 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     if (d) upsert(d, snap || !entries.has(id));
     else if (entries.delete(id)) {
       plates.remove(id);
-      // gone from this page in hand (it went under the fog, the GM took it): the drag ends with nothing to drop
+      // gone from this page in hand (it went under the fog, the GM took it): the drag ends with nothing to drop; one the
+      // keys led has no gesture to end, which would let it go
       if (drag?.id === id) {
+        if (drag.keys) store.release(id);
         drag = null;
         markHand();
       }
@@ -368,6 +383,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       entries.delete(id);
       plates.remove(id);
       if (drag?.id !== id) continue;
+      if (drag.keys) store.release(id);
       drag = null;
       markHand();
     }
@@ -514,6 +530,18 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     return (pose !== undefined && (!pose.chrome || pose.alpha <= 0.01)) || (plateHidden?.(e.d.id, e.x, e.z) ?? false);
   };
 
+  /** The bar of the round over the map, as the shell laid it out last. */
+  let over: Over | null = null;
+  const readOver = (): void => {
+    const box = ctx.ui.shell.strip.getBoundingClientRect();
+    const now = box.width > 0 && box.height > 0 ? { left: box.left, right: box.right, bottom: box.bottom } : null;
+    if (now?.left === over?.left && now?.right === over?.right && now?.bottom === over?.bottom) return;
+    over = now;
+    ctx.markDirty('tokens');
+  };
+  ctx.ui.shell.onChange(readOver);
+  readOver();
+
   const placePlates = (f: DrawFrame): void => {
     const sel = store.selection();
     const items = [];
@@ -531,7 +559,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       // plate wider than its disc would cover the neighbours
       const mode = table.role === 'gm' && !(distance === 30 && !e.d.pc) ? 'all' : 'auto';
       const level = plateLevel({ shown: true, active, pc: e.d.pc, own: e.d.own, distance, mode, labels: ctx.state.labels !== false });
-      items.push({ id: e.d.id, x: sx, y: sy - rp - 4, distance: (f.screen.h - sy) / 40, level: hide ? 'off' as const : level });
+      items.push({ id: e.d.id, x: sx, ...platePlace(sx, sy, rp, level === 'full' ? over : null), distance: (f.screen.h - sy) / 40, level: hide ? 'off' as const : level });
     }
     plates.placeScreen(items, f.screen.w, f.screen.h, f.pad);
   };
@@ -544,9 +572,10 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       else drawDisc(g, f, e, e.x + e.ox, e.z + e.oz, 1, poses.get(e.d.id));
     }
     placePlates(f);
+    const chosen = store.selection();
     ctx.coverPlaces([...entries.values()].filter((e) => !bare(e)).map((e) => {
       const [x, z] = placeOf(e);
-      return { x, z, r: e.r };
+      return { x, z, r: e.r, plate: e.d.id === chosen ? plates.size(chosen) : null };
     }));
     for (const fn of drawn) fn(f);
     toldOf = drag?.hand ?? null;
@@ -637,6 +666,41 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     });
   };
 
+  /** A finger carrying a figurine near an edge of the open map: the map slides that way under it, only while it stays there. */
+  let sliding: { d: Drag; q: Pointer; gesture: Gesture } | null = null;
+  const edge = (d: Drag, q: Pointer): [number, number] => d.edge(edgeShift(q.x, q.y, ctx.room(), SLIDE_EDGE_PX));
+  const slide = (d: Drag, q: Pointer, gesture: Gesture): void => {
+    edge(d, q);
+    const ticking = sliding !== null;
+    sliding = { d, q, gesture };
+    if (ticking) return;
+    const off = ctx.addFrame((dt) => {
+      const s = sliding;
+      const [sx, sy] = s ? edge(s.d, s.q) : [0, 0];
+      // the GM holds the players' camera: the map stays
+      if (!s || drag !== s.d || s.d.over || ctx.locked() || (sx === 0 && sy === 0)) {
+        sliding = null;
+        off();
+        return false;
+      }
+      // the deeper into the edge, the faster, up to SLIDE_PX_S
+      const k = (dt * SLIDE_PX_S) / SLIDE_EDGE_PX;
+      const cap = (v: number): number => clamp(v, -SLIDE_EDGE_PX, SLIDE_EDGE_PX) * k;
+      const before = ctx.view();
+      const want = panBy(before, -cap(sx), -cap(sy));
+      ctx.setView(want);
+      const after = ctx.view();
+      // the map's own edge: asked to move, it stays (a first frame of no time asks nothing)
+      if ((want.x !== before.x || want.z !== before.z) && after.x === before.x && after.z === before.z) {
+        sliding = null;
+        off();
+        return false;
+      }
+      // the finger stands still over a map that moved: the figurine goes on with it
+      s.gesture.move(s.q);
+      return true;
+    });
+  };
   /** The table went on pause with a figurine in this hand: it glides back, and the rest of the gesture means nothing. */
   const letGo = (): void => {
     if (drag !== null && !store.canAct(drag.id)) takeBack(false);
@@ -676,6 +740,8 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     },
     down(p): Gesture | null {
       if (p.button !== 0) return null;
+      // a press on the map while the arrows lead one: it goes back, as with Escape
+      if (drag?.keys) takeBack(true);
       const e = pickEntry(p.x, p.y, !p.mouse);
       if (!e) return null;
       if (!e.d.canMove) {
@@ -684,8 +750,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       }
       const [mx, mz] = ctx.toMap(p.x, p.y);
       const id = e.d.id;
-      const d: Drag = { id, from: [e.x, e.z], ry0: e.ry, ox: e.x - mx, oz: e.z - mz, to: [e.x, e.z], hand: [e.x, e.z], ry: e.ry, moved: false, touch: !p.mouse };
-      return {
+      const d: Drag = { id, from: [e.x, e.z], ry0: e.ry, ox: e.x - mx, oz: e.z - mz, to: [e.x, e.z], hand: [e.x, e.z], ry: e.ry, moved: false, touch: !p.mouse, edge: createEdgeHold() };
+      if (d.touch) edge(d, p);
+      const gesture: Gesture = {
         cursor: 'grabbing',
         move(q) {
           if (!entries.has(id) || d.over) return;
@@ -705,6 +772,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
             ctx.markDirty('tokens');
           }
           markHand();
+          if (d.touch) slide(d, q, gesture);
         },
         end(_q, how) {
           if (d.over) return;
@@ -731,6 +799,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
           wake();
         },
       };
+      return gesture;
     },
     click(p) {
       const e = pickEntry(p.x, p.y, !p.mouse);
@@ -780,6 +849,96 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     return true;
   };
 
+  // ── The keys ──────────────────────────────────────────────────────────────
+  /** The figurines Tab goes through on the map: the viewer's own (the GM: every one he may move), in the table's order. */
+  const leadable = (): Id[] => store.tokens().map((tk) => tk.id).filter((id) => {
+    const d = entries.get(id)?.d;
+    return d !== undefined && (d.own || (table.role === 'gm' && d.canMove));
+  });
+  const tabKey = (k: KeyPress): boolean => {
+    if (document.activeElement !== top || ctx.input.mode() !== null) return false;
+    if (drag !== null) {
+      ctx.ui.flashHint(KEY_HINT);
+      return true;
+    }
+    const next = cycle(leadable(), store.selection(), k.shift);
+    const e = next === null ? undefined : entries.get(next);
+    // past the last one the focus leaves the map, and the one chosen stays so
+    if (!e) return false;
+    store.select(next);
+    // the ring round it is drawn on the canvas: a screen reader hears the name
+    ctx.ui.flashHint(store.nameOf(e.d.id));
+    const [sx, sy] = ctx.toScreen(e.x, e.z);
+    const r = ctx.room();
+    // as «показать на сцене»: a camera the GM holds stays
+    if (sx < r.x || sy < r.y || sx > r.x + r.w || sy > r.y + r.h) table.focusToken(e.d.id);
+    return true;
+  };
+  /** An arrow: the chosen figurine is taken in hand by the keys and goes one cell that way; false leaves it to the map. */
+  const stepKey = (dx: number, dz: number) => (k: KeyPress): boolean => {
+    if (k.handled || ctx.input.mode() !== null || !onStage()) return false;
+    // a hand holds one: the arrows wait for it
+    if (drag !== null && !drag.keys) return true;
+    const id = drag?.id ?? store.selection();
+    const e = id === null ? undefined : entries.get(id);
+    if (!e || id === null) return false;
+    if (!e.d.canMove) {
+      // another's figurine is only looked at: the arrows move the map
+      if (e.d.own && e.d.blocked) ctx.ui.flashHint(e.d.blocked);
+      return e.d.own;
+    }
+    const { grid } = ctx.map;
+    const [x0, z0] = drag?.to ?? [e.x, e.z];
+    const wx = x0 + dx * grid.step;
+    const wz = z0 + dz * grid.step;
+    const to = grid.snap ? snapPoint(wx, wz, grid, e.cells, ctx.size.w, ctx.size.h) : [clamp(wx, 0, ctx.size.w), clamp(wz, 0, ctx.size.h)] as [number, number];
+    // the edge of the map
+    if (to[0] === x0 && to[1] === z0) return true;
+    let d = drag;
+    if (d === null) {
+      d = { id, from: [e.x, e.z], ry0: e.ry, ox: 0, oz: 0, to: [e.x, e.z], hand: [e.x, e.z], ry: e.ry, moved: true, touch: false, edge: createEdgeHold(), keys: true };
+      drag = d;
+      store.hold(id);
+      ctx.ui.flashHint(KEY_HINT);
+    }
+    d.to = to;
+    d.hand = [to[0], to[1]];
+    d.ry = facingOf(to[0] - d.from[0], to[1] - d.from[1], d.ry0);
+    store.moveToken(id, [to[0], ctx.floors.now().y, to[1]], d.ry);
+    // the spot stays on the screen: the map slides when it comes near an edge of what the panels leave open
+    const [sx, sy] = ctx.toScreen(to[0], to[1]);
+    const [px, py] = edgeShift(sx, sy, ctx.room());
+    if ((px !== 0 || py !== 0) && !ctx.locked()) ctx.setView(panBy(ctx.view(), -px, -py));
+    ctx.markDirty('tokens');
+    markHand();
+    return true;
+  };
+  /** Enter: the figurine the arrows lead is put on its spot, as a hand lets it go. */
+  const putKey = (k: KeyPress): boolean => {
+    const d = drag;
+    if (d === null || !d.keys || k.handled || ctx.input.mode() !== null || !enterOnStage()) return false;
+    drag = null;
+    if (entries.has(d.id)) {
+      land(d.id, d.to[0], d.to[1], d.ry);
+      store.select(d.id);
+    } else store.release(d.id);
+    ctx.markDirty('tokens');
+    markHand();
+    wake();
+    return true;
+  };
+
+  /** The page lost the keys (another window, a hidden tab): a figurine the keys lead goes back, as a hand's does. */
+  const keysGone = (): void => {
+    if (drag?.keys) takeBack(true);
+  };
+  const keysBack = (): void => {
+    if (document.visibilityState === 'hidden') keysGone();
+  };
+  const hasWindow = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
+  if (hasWindow) window.addEventListener('blur', keysGone);
+  document.addEventListener('visibilitychange', keysBack);
+
   // the ruler ends on a figurine and counts its height
   ctx.setFigureAt((x, z) => {
     const on = pickAt(order().map((e) => ({ id: e.d.id, x: e.x, z: e.z, r: e.r, height: e.height })), x, z);
@@ -788,6 +947,10 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
 
   const offs: Array<() => void> = [
     () => ctx.setFigureAt(null),
+    () => {
+      if (hasWindow) window.removeEventListener('blur', keysGone);
+      document.removeEventListener('visibilitychange', keysBack);
+    },
     offDraw,
     offHeld,
     offDragLine,
@@ -804,8 +967,20 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     }, 10),
     ctx.input.bindKey('KeyQ', turn(TURN_STEP)),
     ctx.input.bindKey('KeyE', turn(-TURN_STEP)),
+    ctx.input.bindKey('Tab', tabKey),
+    // a tool taken while the keys lead a figurine: it goes back, as with Escape
+    ctx.input.onMode((mode) => {
+      if (mode !== null && drag?.keys) takeBack(true);
+    }),
+    // before the arrows of the map (engine/stage-keys.ts): the chosen figurine goes, else the map
+    ...Object.entries(ARROWS).map(([code, [dx, dz]]) => ctx.input.bindKey(code, stepKey(dx, dz), 20)),
+    ...['Enter', 'NumpadEnter'].map((code) => ctx.input.bindKey(code, putKey, 20)),
     // at once where they stand: nothing glides from one floor to another
-    ctx.floors.onChange(() => syncAll(true)),
+    // a figurine the keys lead goes back first: its cells were streamed, the table hears of it
+    ctx.floors.onChange(() => {
+      if (drag?.keys) takeBack(true);
+      syncAll(true);
+    }),
     store.on('tokens', (c) => {
       if (c.ids) c.ids.forEach((id) => refresh(id));
       else syncAll();

@@ -671,3 +671,42 @@ test('a last state the exit could not write is a warning of the next start until
   fs.utimesSync(r.file, at, at);
   assert.deepEqual((await r.open()).file.problems(), []);
 });
+
+test('a value over the limit is not written: the file the next start reads stays whole, and the GM is told at once', async () => {
+  const r = room({ maxBytes: 400 });
+  r.clock.now = Date.now();
+  const { file } = await r.open();
+  await file.set(table(1));
+  const good = r.text();
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(r.file, old, old);
+  // the state grew past what the next start agrees to read
+  await file.set(table(...Array.from({ length: 40 }, (_, i) => i)));
+  await file.flush();
+  assert.equal(r.text(), good, 'the last good file stays in place');
+  const [problem] = file.problems();
+  assert.equal(problem?.kind, 'size');
+  assert.match(problem.issues[0].msg, /400/);
+  assert.equal(r.log.filter((l) => /больше предела/.test(l)).length, 1, 'one line, not one per write');
+  await file.set(table(...Array.from({ length: 41 }, (_, i) => i)));
+  await file.flush();
+  assert.equal(r.log.filter((l) => /больше предела/.test(l)).length, 1);
+  // the exit does not write it either, and the state is not lost: it waits in backups as .pending, once
+  await file.set(table(...Array.from({ length: 42 }, (_, i) => i)));
+  file.flushSync();
+  file.flushSync();
+  assert.equal(r.text(), good);
+  const pending = r.copies().filter((c) => c.includes('.pending'));
+  assert.equal(pending.length, 1, r.copies().join());
+  assert.equal(JSON.parse(r.copyText(pending[0])).tokens.length, 42);
+  // the next start reads the last good file, not a broken one, and names the copy to the GM
+  const reopened = await openOwned(r.spec, r.env, () => {});
+  assert.equal(reopened.corrupt, null);
+  assert.deepEqual(reopened.file.get(), table(1));
+  assert.match(reopened.file.problems()[0]?.issues[0].msg ?? '', /несохранённые правки/);
+  // once it fits again it is written and the problem goes
+  await file.set(table(2));
+  await file.flush();
+  assert.deepEqual(JSON.parse(r.text()).tokens, [{ id: 't0', x: 2 }]);
+  assert.deepEqual(file.problems(), []);
+});

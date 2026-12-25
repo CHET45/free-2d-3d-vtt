@@ -136,7 +136,7 @@ test('Enter sends the message to everyone; «Ведущему» sends it to the 
   assert.equal(input(b).value, '');
   assert.equal(text(lines(b)[0].querySelector('.txt')), 'привет');
 
-  assert.deepEqual(seg(b).map((x) => text(x)), ['Всем', 'Ведущему']);
+  assert.deepEqual(seg(b).map((x) => text(x)), ['Всем', 'Ведущему', 'Боря'], 'and the other players at the table');
   click(seg(b)[1]);
   dom.flush();
   assert.equal(seg(b)[1].getAttribute('aria-pressed'), 'true');
@@ -535,7 +535,7 @@ test('one kind of lines at a press; the pictures stand as a shelf with those of 
   assert.match(text(lines(b)[0].querySelector('time')), /^\d\d:\d\d$/);
   pick(b, 'Броски');
   assert.equal(lines(b).length, 1);
-  pick(b, 'Картинки');
+  pick(b, 'Показанное');
   assert.ok(page(b).querySelector('.msgs.jr-shelf'));
   assert.deepEqual(page(b).querySelectorAll('.jr-pic').length, 2);
   assert.equal(page(b).querySelector('.jr-forget'), null);
@@ -547,8 +547,61 @@ test('one kind of lines at a press; the pictures stand as a shelf with those of 
   const g = gmPage(journal);
   g.socket.answer('picture:forget', () => ({ ok: true }));
   assert.equal(page(g).querySelector('.jr-forget'), null, 'not beside the lines of the evening');
-  pick(g, 'Картинки');
+  pick(g, 'Показанное');
   click(page(g).querySelector('.jr-forget'));
   await settle();
   assert.deepEqual(g.socket.requests('picture:forget'), [{ id: 'p0' }]);
+});
+
+test('a text the GM showed: a line with its title and first lines, on the shelf too; a press opens it over the table', () => {
+  const letter = { id: 'h1', at: Date.now(), kind: 'picture', title: 'Записка', text: 'Встретимся у мельницы.\n\nПриходи один.' };
+  const b = playing([letter]);
+  const card = page(b).querySelector('.jr-handout');
+  assert.ok(card, 'a text, not a picture');
+  assert.equal(page(b).querySelector('.jr-pic'), null);
+  assert.match(text(card), /Записка/);
+  click(card);
+  dom.flush();
+  const over = document.body.querySelector('.shown-picture');
+  assert.ok(over, 'the window of what the GM shows');
+  assert.equal(over.querySelector('img'), null);
+  assert.equal(text(over.querySelector('.sp-text h2')), 'Записка');
+  assert.match(text(over.querySelector('.sp-body')), /^Встретимся у мельницы\.\s+Приходи один\.$/);
+  click(byText(page(b).querySelector('.jr-pick'), 'button', 'Показанное'));
+  dom.flush();
+  assert.equal(page(b).querySelectorAll('.jr-shelf .jr-handout').length, 1);
+});
+
+test('a player writes to another player: the choice says the GM sees it too, and goes as the GM allows', async () => {
+  const b = playing([say('j-1', 'Боря', 'Ключ у меня', { to: 'player', names: ['Аня'] })]);
+  b.socket.answer('say', () => ({ ok: true, id: 'j-2' }));
+  assert.deepEqual(seg(b).map((x) => text(x)), ['Всем', 'Ведущему', 'Боря'], 'the owners of the characters on the table, herself left out');
+  assert.equal(page(b).querySelector('.jr-gm-sees'), null, 'nothing to say while no player is chosen');
+  assert.match(text(lines(b)[0]), /лично вам/);
+  click(seg(b)[2]);
+  dom.flush();
+  assert.equal(text(page(b).querySelector('.jr-gm-sees')), 'Ведущий тоже видит это сообщение');
+  type(input(b), 'Неси сюда');
+  press(input(b), 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('say'), [{ text: 'Неси сюда', to: 'player', names: ['Боря'] }]);
+  assert.deepEqual(b.toasts, [], 'a player does not know who is on the line');
+
+  b.delta({ campaign: { ...b.store.campaign(), policy: { ...b.store.campaign().policy, playerMessages: false } } });
+  await settle();
+  dom.flush();
+  assert.deepEqual(seg(b).map((x) => text(x)), ['Всем', 'Ведущему'], 'the GM took the choice away');
+  assert.equal(seg(b)[1].getAttribute('aria-pressed'), 'true', 'a private draft stays private: to the GM');
+  assert.equal(page(b).querySelector('.jr-gm-sees'), null);
+});
+
+test('«Ответить» under a player\'s line to a player picks that player', () => {
+  const b = playing([say('j-1', 'Боря', 'Ключ у меня', { to: 'player', names: ['Аня'] })]);
+  click(byText(page(b), 'button', 'Ответить'));
+  dom.flush();
+  assert.deepEqual(seg(b).filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => text(x)), ['Боря']);
+  dom.reset();
+  const g = gmPage([say('j-1', 'Боря', 'Ключ у меня', { to: 'player', names: ['Аня'] })]);
+  assert.equal(byText(page(g), 'button', 'Ответить') ?? null, null, 'the GM only reads it');
+  assert.match(text(lines(g)[0]), /лично: Аня/);
 });

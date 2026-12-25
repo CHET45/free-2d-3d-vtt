@@ -4,7 +4,7 @@
 // Grammar, case-insensitive, spaces allowed around the signs only:
 //   formula := [sign] term (sign term)*      sign := '+' | '-' | '−' | '–'
 //   term    := dice | integer
-//   dice    := [count] ('d' | 'к') (sides | '%') [('kh' | 'kl') [n]]
+//   dice    := [count] ('d' | 'к' | 'д') (sides | '%') [('kh' | 'kl') [n]]
 // Sides are those of a real die (DICE_SIDES); 'd%' is d100. kh/kl keep the n highest or lowest (1 when n is left out).
 
 import { LIMITS } from './limits.ts';
@@ -60,7 +60,7 @@ export function parseFormula(src: string): Parsed {
   for (;;) {
     skip();
     const count = number();
-    if (s[i] === 'd' || s[i] === 'к') { // lang: as is
+    if (s[i] === 'd' || s[i] === 'к' || s[i] === 'д') { // lang: as is
       i++;
       let sides: number | null;
       if (s[i] === '%') {

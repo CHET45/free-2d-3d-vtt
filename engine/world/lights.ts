@@ -102,6 +102,8 @@ export function createLights(
 
   let aimed: LightPreset | null = null;
   let clouds = 0;
+  /** Shadows have been on: the lit shaders sample the maps from then on (setShadowQuality). */
+  let shadowsSeen = false;
   const apply = (mix: TimeMix): void => {
     const env = mixed(mix, (t) => PRESETS[t].env);
     scene.environmentIntensity = env;
@@ -144,15 +146,28 @@ export function createLights(
       updateMaterials();
     },
     setShadowQuality(level) {
-      renderer.shadowMap.enabled = level !== 'off';
-      sun.castShadow = level !== 'off';
+      const on = level !== 'off';
+      // Whether the materials sample a shadow map is part of every lit shader. A page that starts without shadows
+      // compiles without them; once compiled in they stay, and «off» is a shadow of no strength, whose maps are
+      // neither rendered (sun-shadows.ts) nor sampled: a step down never compiles anything, exactly when the machine
+      // is short of time.
+      if (on && !renderer.shadowMap.enabled) {
+        renderer.shadowMap.enabled = true;
+        sun.castShadow = true;
+        updateMaterials();
+      } else if (!on && !shadowsSeen) {
+        renderer.shadowMap.enabled = false;
+        sun.castShadow = false;
+        updateMaterials();
+      }
+      shadowsSeen ||= on;
+      sun.shadow.intensity = on ? 1 : 0;
       const size = level === 'high' ? 2048 : 1024;
-      if (sun.shadow.mapSize.x !== size) {
+      if (on && sun.shadow.mapSize.x !== size) {
         sun.shadow.mapSize.set(size, size);
         sun.shadow.map?.dispose();
         sun.shadow.map = null;
       }
-      updateMaterials();
     },
   };
 }

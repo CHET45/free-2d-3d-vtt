@@ -5,6 +5,7 @@ import { render } from 'lit-html';
 import { BOOT_ID } from './loading/markup.ts';
 import { icon } from './shell/icons.ts';
 import { createShell, type Shell } from './shell/shell.ts';
+import { focusReturn, keepTabInModals, typed } from './shell/focus.ts';
 import { t } from '../shared/i18n.ts';
 
 export interface ButtonDef {
@@ -111,6 +112,7 @@ const BASE_HELP: Array<[string, string]> = [
   [t('Осмотр места'), t('щелчок или касание по объекту, либо место из меню сцены — кнопка с названием сцены слева вверху')],
   [t('Фигурки'), t('свою фигурку можно перетащить: пока несёте, видно, сколько прошли. Щелчок по фигурке показывает её карточку')],
   [t('Линейка'), t('«Инструменты» на нижней панели или клавиша R: щёлкайте по точкам пути — отрезки складываются. Двойной щелчок заканчивает путь, Backspace убирает последнюю точку, Esc стирает')],
+  [t('Без мыши'), t('Tab до сцены, там Tab выбирает свою фигурку; стрелки ведут её шагами по полу, Enter ставит, Esc возвращает. Без выбранной фигурки стрелки двигают камеру, + и − приближают')],
 ];
 
 /** The same for a screen worked with fingers. */
@@ -198,10 +200,33 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   card.appendChild(ok);
   help.appendChild(card);
   root.appendChild(help);
-  const openHelp = () => help.classList.add('open');
+  // open, the card is a window over everything: it takes the focus (unless the lobby is over it), keeps Tab inside and
+  // gives the focus back when it closes
+  keepTabInModals();
+  let helpBack: (() => void) | null = null;
+  /** The card's button takes the focus once no window over it (the lobby) hides it, unless somebody types. */
+  const takeFocus = (): void => {
+    if (!help.classList.contains('open')) return;
+    if (document.querySelector('[data-modal]')) {
+      requestAnimationFrame(takeFocus);
+      return;
+    }
+    const at = document.activeElement;
+    if (at === null || !typed(at)) ok.focus();
+  };
+  const openHelp = () => {
+    if (help.classList.contains('open')) return;
+    helpBack = focusReturn(() => help);
+    help.classList.add('open');
+    help.setAttribute('aria-modal', 'true');
+    takeFocus();
+  };
   const closeHelp = () => {
     help.classList.remove('open');
+    help.removeAttribute('aria-modal');
     writeFlag(HELP_KEY);
+    helpBack?.();
+    helpBack = null;
   };
   ok.addEventListener('click', closeHelp);
   help.addEventListener('click', (e) => e.target === help && closeHelp());

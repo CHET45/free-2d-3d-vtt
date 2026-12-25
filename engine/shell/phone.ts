@@ -16,6 +16,9 @@ const query = (): MediaQueryList | null => (typeof matchMedia === 'function' ? m
 /** Whether the page is on a phone now; it changes while the page is open (a turn, a window made narrow). */
 export const isPhone = (): boolean => query()?.matches === true;
 
+/** Whether what is pressed here has to be as big as a finger: a phone, or a tablet. */
+export const isTouch = (): boolean => isPhone() || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+
 /** Calls `fn` each time the page becomes a phone's or stops being one; the function returned ends it. */
 export function onPhone(fn: () => void): () => void {
   const q = query();

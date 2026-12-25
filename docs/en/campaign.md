@@ -16,7 +16,7 @@ campaign/
   assets/                portraits, pictures, GLB models, music and ambience
   inbox/                 put a picture (up to 24 MB), a model (up to 32 MB) or a sound (up to 60 MB) here: the server checks the file and moves it to assets/
   backups/               copies: every ten minutes while something is edited, and whenever somebody's edit could have been lost
-  sound.json             what plays now and how loud (written by the server)
+  sound.json             what plays now, how loud, and the music list (written by the server)
   shown.json             the game master's deck of pictures and the ones shown to the players (written by the server)
   journal.json           the last lines of the log and the open requests for a roll (written by the server)
   forbidden.txt          phrases that must not reach the players in any scene (optional)
@@ -52,6 +52,7 @@ The switches are in the console: **Players** → **What the players may do**. In
 | `playerDraw` | players draw on the map | on |
 | `anyDevice` | a name in use is let in from any device without asking you, see [How secrets are kept](secrets.md#a-link-on-the-internet) | off |
 | `maxOwned` | how many characters one name may have, from 1 to 12 | 4 |
+| `playerMessages` | players write to one another in the log | on |
 
 While `playerCreate` is off, you make the characters in **Figures** and give them to the players there or in
 **Players**, see [Quick start](quick-start.md#4-give-the-players-someone-to-play). Beside `policy` there may be

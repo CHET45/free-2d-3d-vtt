@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { removeScratch, scratch } from '../testkit.ts';
-import { openBackups } from './backups.ts';
+import { openBackups, pruneOwn } from './backups.ts';
 
 after(removeScratch);
 
@@ -90,4 +90,34 @@ test('a clock set back by seconds loses no copy just made either', async () => {
   r.clock.now = START - 5000;
   const file = await r.keep('after', 'outside');
   assert.ok(file !== null && fs.existsSync(file));
+});
+
+test('the copies a store keeps on its own and those of an exiting process rotate as made too, though the clock was set back', () => {
+  const dir = scratch('backups-own');
+  const name = (file: string): [string, number, string] | null => {
+    const m = /^(\d{8}-\d{6})(?:-(\d+))?\.(corrupt)\.bin$/.exec(file);
+    return m ? [m[1], Number(m[2] ?? 1), m[3]] : null;
+  };
+  // ten copies stamped while the clock ran weeks ahead, then three by the right one
+  for (let i = 0; i < 10; i++) fs.writeFileSync(path.join(dir, `20270101-1200${String(i).padStart(2, '0')}.corrupt.bin`), 'old');
+  const made = ['20261225-180000.corrupt.bin', '20261225-180000-2.corrupt.bin', '20261225-190000.corrupt.bin'];
+  for (const m of made) {
+    fs.writeFileSync(path.join(dir, m), 'new');
+    assert.equal(pruneOwn(dir, name, m, Date.UTC(2026, 11, 25, 20)), 1);
+  }
+  const left = fs.readdirSync(dir);
+  assert.equal(left.length, 10);
+  for (const m of made) assert.ok(left.includes(m), m);
+
+  const r = room('backups-sync');
+  const sync = (text: string) => r.backups.keepSync('tables', 'inn', Buffer.from(text), 'pending');
+  r.clock.now = START + 30 * DAY;
+  for (let i = 0; i < 10; i++) sync(`ahead ${i}`);
+  r.clock.now = START;
+  sync('one');
+  r.clock.now += MIN;
+  sync('two');
+  const texts = r.names().map(r.read);
+  assert.equal(texts.length, 10);
+  assert.ok(texts.includes('one') && texts.includes('two'), texts.join());
 });

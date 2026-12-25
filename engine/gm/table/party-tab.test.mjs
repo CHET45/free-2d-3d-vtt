@@ -103,7 +103,7 @@ test('«−» and «+» change the hit points by one, by five with Shift, within
   assert.equal(text(rowOf(b, 'yuna').querySelector('.pt-mini span')), '9 / 10');
   t.mock.timers.tick(150);
   await settle();
-  assert.deepEqual(b.socket.requests('char:patch').at(-1), { id: 'yuna', set: { vitals: { hp: 9 } } });
+  assert.deepEqual(b.socket.requests('char:patch').at(-1), { id: 'yuna', set: { vitals: { hp: 9, was: { hp: 5 } } } });
 });
 
 test('a press on the numbers opens the window of the bottom panel: 17 of damage in one go, temporary points first', async (t) => {
@@ -123,7 +123,7 @@ test('a press on the numbers opens the window of the bottom panel: 17 of damage 
   assert.equal(text(hp()), '8 / 30');
   t.mock.timers.tick(150);
   await settle();
-  assert.deepEqual(b.socket.requests('char:patch').at(-1), { id: 'yuna', set: { vitals: { hp: 8, hpTemp: 0 } } });
+  assert.deepEqual(b.socket.requests('char:patch').at(-1), { id: 'yuna', set: { vitals: { hp: 8, hpTemp: 0, was: { hp: 20, hpTemp: 5 } } } });
   click(hp());
   assert.equal(pop.hidden, false);
   click(hp());
@@ -153,6 +153,32 @@ test('a character\'s name opens its sheet and flies to its figurine; one without
   assert.deepEqual(sheets.at(-1), [{ char: 'yuna', token: null }, undefined]);
   assert.equal(b.store.selection(), 't-akira', 'no figurine: the selection stays');
   assert.equal(b.app.flights.length, 1);
+});
+
+test('a character at 0 hit points: the marks of the death saves stand under the name, the third failure is said once', () => {
+  const at0 = (fail) => gm('akira', 'Акира', { kind: 'pc', owner: 'Baz', vitals: vit(0, 10), calc: calc(13, 12), ...v2, deathSaves: { ok: 1, fail } });
+  const b = bench({}, { chars: [at0(2), gm('yuna', 'Юна', { kind: 'pc', owner: 'l1nden', vitals: vit(5, 10), calc: calc(11, 10), ...v2 })] });
+  const said = [];
+  b.table.toast = (m) => said.push(m);
+  assert.equal(text(rowOf(b, 'akira').querySelector('.pt-death')), 'Спасброски от смерти: успехи 1, провалы 2');
+  assert.equal(rowOf(b, 'yuna').querySelector('.pt-death'), null);
+  const patch = (fail) => { b.socket.fire('delta', { chars: [at0(fail)] }); dom.flush(); };
+  patch(3);
+  assert.equal(text(rowOf(b, 'akira').querySelector('.pt-dead')), 'Спасброски от смерти: успехи 1, провалы 3 · погиб');
+  patch(3);
+  assert.deepEqual(said, ['Акира: третий провал спасброска от смерти']);
+});
+
+test('the third success of the death saves is said once: the character is stable', () => {
+  const at0 = (ok) => gm('akira', 'Акира', { kind: 'pc', owner: 'Baz', vitals: vit(0, 10), calc: calc(13, 12), ...v2, deathSaves: { ok, fail: 1 } });
+  const b = bench({}, { chars: [at0(2)] });
+  const said = [];
+  b.table.toast = (m) => said.push(m);
+  for (const ok of [3, 3]) {
+    b.socket.fire('delta', { chars: [at0(ok)] });
+    dom.flush();
+  }
+  assert.deepEqual(said, ['Акира: третий успех, стабилен']);
 });
 
 test('on the real page a name in «Партия» shows that character in the sheet tab', () => {

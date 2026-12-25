@@ -105,6 +105,21 @@ export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec
   return null;
 }
 
+/** `RollFrom.ref` of a free d20 that is a death save: the table counts nothing, the word alone travels by it. */
+export const DEATH_REF = 'death';
+export const deathSaveRoll = (char: Id): RollSpec => ({ kind: 'd20', mod: 0, label: t('Спасбросок от смерти'), from: { kind: 'free', ref: DEATH_REF }, char });
+
+/**
+ * What a roll is called on this page. A row every sheet has is named by where it was rolled (`from`), in the language of
+ * the reader: `label` travels as the words of the page that rolled. '' for a roll without a name.
+ */
+export function rollName(e: Pick<RollEvent, 'label' | 'from'>): string {
+  const { kind, ref } = e.from ?? { kind: 'free', ref: '' };
+  if (kind === 'free' && ref === DEATH_REF) return t('Спасбросок от смерти');
+  const row = kind === 'init' ? 'init' : kind === 'ability' ? `stat.${ref}` : kind === 'save' ? `save.${ref}` : kind === 'skill' ? `skill.${ref}` : '';
+  return (e.label && rowLabel(row)) || e.label;
+}
+
 /** What a request of the GM asks for, as the card of the player and the list of the GM name it. */
 export const askLabel = (what: AskWhat): string => (what.kind === 'row' ? rowLabel(what.row) : what.formula);
 
@@ -164,7 +179,7 @@ export function cellRoll(c: RollChar, cell: BarCell, magic: MagicWords): RollSpe
 /** Every die count of a formula times `k`: «1d4» → «4d4» for 4; constants stay. */
 export function timesDice(formula: string, k: number): string {
   if (k === 1) return formula;
-  return formula.replace(/(\d*)([dDкК])(\d+)/g, (_m, n: string, d: string, sides: string) => `${(n === '' ? 1 : Number(n)) * k}${d}${sides}`);
+  return formula.replace(/(\d*)([dDкКдД])(\d+)/g, (_m, n: string, d: string, sides: string) => `${(n === '' ? 1 : Number(n)) * k}${d}${sides}`);
 }
 
 /** Feet a distance may pass `near` and still count as normal, as the range check allows. */
@@ -177,7 +192,7 @@ export function isLong(roll: Pick<AbilityRoll, 'near'> | null | undefined, dista
 
 /** A written hit with disadvantage: its one d20 becomes the lower of two («1d20+5» → «2d20kl1+5»); another formula stays. */
 export function disadvantaged(formula: string): string {
-  return formula.replace(/^(\s*)1?[dк]20(?![\dkhl])/i, '$12d20kl1');
+  return formula.replace(/^(\s*)1?[dкд]20(?![\dkhl])/i, '$12d20kl1');
 }
 
 /**
@@ -254,5 +269,5 @@ export function isCriticalHit(e: RollEvent): boolean {
 export function rollToast(e: RollEvent): string {
   const who = e.char?.name ?? (e.role === 'gm' ? t('Ведущий') : e.by);
   const mark = visLabel(e.vis, e.role);
-  return `${who}: ${e.label || e.formula} ${total(e.total)}${mark ? ` · ${mark}` : ''}${isCriticalHit(e) ? t(' · Критическое попадание') : ''}`;
+  return `${who}: ${rollName(e) || e.formula} ${total(e.total)}${mark ? ` · ${mark}` : ''}${isCriticalHit(e) ? t(' · Критическое попадание') : ''}`;
 }

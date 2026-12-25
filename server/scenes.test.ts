@@ -7,10 +7,11 @@ import { after, describe, test } from 'node:test';
 import { smallOf } from '../shared/map2d.ts';
 import type { MapVersion, ScenePage } from '../shared/map2d.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import { readSceneMap } from './map2d.ts';
+import { copyName, readSceneMap } from './map2d.ts';
 import { openSceneData, wallsOf } from './scene-data.ts';
 import { openScenes, printMap, sceneIdFor, SCENES_MAX } from './scenes.ts';
 import type { SceneKind, ScenesOptions } from './scenes.ts';
+import { sha256 } from './store/atomic.ts';
 import { openBackups } from './store/backups.ts';
 import { connectClient, GM_COOKIE, removeScratch, scratch, startTable } from './testkit.ts';
 
@@ -217,6 +218,72 @@ describe('the smaller copy of a large picture', () => {
     const file = r.data.picture(nameOf(address), v(address));
     return file ? fs.readFileSync(file) : null;
   };
+
+  test('a large picture laid into the folder by hand gets its copy from the page of the GM once, and the players get it', async () => {
+    const r = large('copy-by-hand');
+    fs.writeFileSync(path.join(r.inn, 'map.png'), big);
+    const before = await r.data.read() as ScenePage;
+    assert.equal(before.small, undefined);
+    assert.equal((await r.data.forPlayers())?.image, before.image, 'the whole picture, 8000 points long');
+    const on = { id: DRAFT.id, rev: before.rev };
+    // what is no copy of it, or of no picture of the map, or for another scene or an older map is refused
+    assert.equal((await r.post('small', { ...on, image: 'map.png', small: ASSET })).code, 400);
+    assert.equal((await r.post('small', { ...on, image: 'other.png', small: LESS })).code, 400);
+    assert.equal((await r.post('small', { ...on, image: '../map.png', small: LESS })).code, 400);
+    assert.equal((await r.post('small', { ...on, image: 'map.png', small: 'map.png' })).code, 400);
+    assert.equal((await r.post('small', { ...on, id: 'another', image: 'map.png', small: LESS })).code, 400);
+    assert.equal((await r.post('small', { ...on, rev: 'old', image: 'map.png', small: LESS })).code, 409);
+    const made = await r.post('small', { ...on, image: 'map.png', small: LESS });
+    assert.equal(made.code, 200, JSON.stringify(made.body));
+    const gm = await r.data.read() as ScenePage;
+    assert.deepEqual(at(r, gm.small!), less);
+    const players = await r.data.forPlayers() as ScenePage;
+    assert.equal(players.image, gm.small);
+    assert.notEqual(players.rev, before.rev, 'the pages of the players take the map anew');
+    assert.equal(gm.rev, before.rev, 'the page of the GM, which has the picture itself, goes on');
+    // a second page of the GM finds it made
+    assert.deepEqual((await r.post('small', { ...on, rev: gm.rev, image: 'map.png', small: LESS })).body, { ok: true, had: true });
+    assert.deepEqual(fs.readdirSync(r.inn).filter((f) => f.startsWith('small-')).length, 1);
+  });
+
+  test('the page asks before it draws: a scene of the project is refused, and the upload is told spent once the copy lies there', async () => {
+    const spent: string[] = [];
+    const r = large('copy-ask', { spent: async (id) => void spent.push(id) });
+    fs.writeFileSync(path.join(r.inn, 'map.png'), big);
+    const on = { id: DRAFT.id, rev: (await r.data.read())?.rev, image: 'map.png' };
+    const asked = await r.post('small', on);
+    assert.deepEqual([asked.code, asked.body], [200, { ok: true }]);
+    assert.deepEqual(fs.readdirSync(r.inn).filter((f) => f.startsWith('small-')), []);
+    const made = await r.post('small', { ...on, small: LESS });
+    made.after?.();
+    assert.deepEqual([made.code, spent], [200, [LESS]]);
+    const again = await r.post('small', on);
+    assert.deepEqual([again.body, again.after], [{ ok: true, had: true }, undefined]);
+    const kit = path.join(r.root, 'kit');
+    fs.mkdirSync(kit);
+    fs.renameSync(r.inn, path.join(kit, DRAFT.id));
+    const theirs = openSceneData({ dir: path.join(kit, DRAFT.id), id: DRAFT.id, secret: 'key', log: () => {} });
+    fs.rmSync(path.join(kit, DRAFT.id, fs.readdirSync(path.join(kit, DRAFT.id)).find((f) => f.startsWith('small-'))!));
+    const other = large('copy-ask-kit', { kitDir: kit, data: theirs });
+    fs.rmSync(other.inn, { recursive: true });
+    assert.equal((await other.post('small', { ...on, rev: (await theirs.read())?.rev })).code, 400);
+  });
+
+  test('a copy that does not open is written over, one of the other type hides no good one, and a copy taken away is made again', async () => {
+    const r = large('copy-damaged');
+    fs.writeFileSync(path.join(r.inn, 'map.png'), big);
+    const name = copyName(sha256(big), 'webp');
+    for (const broken of [name, copyName(sha256(big), 'png')]) fs.writeFileSync(path.join(r.inn, broken), '');
+    const before = await r.data.read() as ScenePage;
+    assert.equal(before.small, undefined);
+    const on = { id: DRAFT.id, rev: before.rev, image: 'map.png', small: LESS };
+    for (const _ of [1, 2]) {
+      assert.deepEqual((await r.post('small', on)).body, { ok: true });
+      assert.deepEqual(at(r, (await r.data.read())!.small!), less);
+      fs.rmSync(path.join(r.inn, name));
+      assert.equal((await r.data.read(true))?.small, undefined);
+    }
+  });
 
   test('the players get the copy, the GM both, and nothing of the map but the picture is another', async () => {
     const r = large('copy-save');

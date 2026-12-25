@@ -12,13 +12,14 @@ import { assetKind, isAssetId, isId, slugify } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { heightRefusal, IMAGE_RE, mapHeight, MAP_FLOORS, placesOutside, readMap2d, sameShape, wholeCopy } from '../shared/map2d.ts';
 import type { Map2d, MapVersion } from '../shared/map2d.ts';
+import type { AssetId } from '../shared/model.ts';
 import { sniffImage } from '../shared/sniff.ts';
 import { floorShift } from './map-fit.ts';
 import type { FloorShift } from './map-fit.ts';
-import { copyName, MAP_BYTES, MAP_FILE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
+import { copyName, MAP_BYTES, MAP_FILE, MAP_PICTURE_BYTES, MAP_SIDE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
 import { META_FILE } from './scene-data.ts';
 import type { SceneData } from './scene-data.ts';
-import { replaceGuarded, sha256 } from './store/atomic.ts';
+import { readCapped, replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
 /** Scenes a campaign may hold before the console makes no more. */
@@ -69,6 +70,8 @@ export interface ScenesOptions {
   resizing<T>(run: () => Promise<T>): Promise<T>;
   /** The map on the table was saved. */
   saved(): void;
+  /** The bytes of an upload lie in the scene's folder now (pictures.ts `spent`). */
+  spent?(id: AssetId): Promise<void>;
   /** Whether the server can move the table to another scene (tools/run.mjs runs it). */
   canSwitch: boolean;
   /** Makes the other scene ready while this one still runs: why it cannot be played, or null. */
@@ -464,6 +467,46 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     return { code: 200, body: { ok: true, rev: after?.rev } };
   }
 
+  /**
+   * The smaller copy of a large picture the map of the scene on the table has without one (laid into its folder by hand),
+   * made by the GM's page and uploaded as an asset: it goes beside the picture (`copyName`), and the players get it from
+   * now on. `{id, rev, image, small}`: the scene and the state of its map the page made it for, the picture's name in
+   * map.json (the map's own or a floor's) and the asset. Without `small` the page only asks whether a copy would be taken,
+   * before it draws one. A copy there that does not fit is written over, and the answer is `ok` only when the players get one.
+   */
+  async function smallCopy(body: Obj): Promise<SceneAnswer> {
+    const id = o.current;
+    // anew: a copy laid beside the picture meanwhile changes no file the map was read from
+    const now = await o.data?.read(true) ?? null;
+    if (body.id !== id || o.data === null || now === null) return refuse(400, 'Уменьшенная копия нужна только карте 2D-сцены, которая сейчас на столе.');
+    if (body.rev !== now.rev) return refuse(409, 'Карту уже изменили в другой вкладке.', { rev: now.rev });
+    if (!own(id)) return refuse(400, 'Эта сцена лежит в папке проекта: уменьшенную копию кладут туда вместе с картинкой.');
+    const image = typeof body.image === 'string' ? body.image : '';
+    const i = [now.map.image, ...(now.map.floors ?? []).map((f) => f.image)].indexOf(image);
+    if (i < 0 || !IMAGE_RE.test(image)) return refuse(400, 'У карты нет такой картинки.');
+    const copyIn = (page: typeof now): string | undefined => (i === 0 ? page.small : page.floors?.[i - 1]?.small);
+    if (copyIn(now) !== undefined) return { code: 200, body: { ok: true, had: true } };
+    if (body.small === undefined) return { code: 200, body: { ok: true } };
+    const dir = path.join(o.scenesDir, id);
+    const pic = await readCapped(path.join(dir, image), MAP_PICTURE_BYTES);
+    const info = pic.state === 'ok' ? sniffImage(pic.bytes, MAP_SIDE) : null;
+    if (pic.state !== 'ok' || !info?.ok) return refuse(400, 'Картинку карты не прочитать.');
+    const less = isAssetId(body.small) && assetKind(body.small) === 'image' ? path.join(o.campaignDir, 'assets', body.small) : null;
+    const bytes = less === null ? null : await readFile(less).catch(() => null);
+    const got = bytes === null ? null : sniffImage(bytes, LIMITS.imageSide.gm);
+    if (!less || !got?.ok || got.value.ext === 'jpg' || !wholeCopy(info.value, got.value)) return refuse(400, 'Копия не подходит к картинке карты.');
+    // whole or not at all: a half-written copy would be taken for one from then on
+    const problem = await replace(id, copyName(pic.tag, got.value.ext), bytes!);
+    const after = problem === null ? await o.data.read(true) : null;
+    if (after === null || copyIn(after) === undefined) {
+      if (problem === null) o.log('Уменьшенная копия карты записана, но не читается');
+      else o.log(`Уменьшенная копия карты не записана: ${problem}`);
+      return refuse(500, `Копия не записалась. ${WHY}`);
+    }
+    const spent = body.small as AssetId;
+    return { code: 200, body: { ok: true }, after: () => void o.spent?.(spent).catch((e: unknown) => o.log(`Файл assets/${spent} не убран: ${plain(e)}`)) };
+  }
+
   /** What the map on the table was before its saves, newest first, each once; one whose picture is gone is left out. */
   async function versions(): Promise<SceneAnswer> {
     const now = await o.data?.read() ?? null;
@@ -566,6 +609,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
         case '/gm/api/scenes/remove': return inTurn(() => remove(b.id));
         case '/gm/api/scenes/restore': return inTurn(() => restore(b.id));
         case '/gm/api/scenes/map': return inTurn(() => save(b));
+        case '/gm/api/scenes/small': return inTurn(() => smallCopy(b));
         default: return null;
       }
     },

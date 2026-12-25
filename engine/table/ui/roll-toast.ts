@@ -5,7 +5,7 @@
 // moment; the roller's own `roll:throw` shows nothing. It only tells: a press on it reaches the scene.
 
 import type { RollEvent } from '../../../shared/protocol.ts';
-import { isCriticalHit, rollToast, visLabel } from '../state/rolls.ts';
+import { isCriticalHit, rollName, rollToast, visLabel } from '../state/rolls.ts';
 import type { Wire } from '../state/store.ts';
 import './rolls.css';
 import { t } from '../../../shared/i18n.ts';
@@ -45,7 +45,7 @@ export function mountRollToasts(host: HTMLElement, wire: Pick<Wire, 'on'>, impac
       detail.className = 'roll-critical-detail';
       const who = e.char?.name ?? (e.role === 'gm' ? t('Ведущий') : e.by);
       const mark = visLabel(e.vis, e.role);
-      detail.textContent = `${who}: ${e.label || e.formula}${mark ? ` · ${mark}` : ''}`;
+      detail.textContent = `${who}: ${rollName(e) || e.formula}${mark ? ` · ${mark}` : ''}`;
       el.append(title, total, detail);
     } else el.textContent = rollToast(e);
     el.dataset.roll = e.id;

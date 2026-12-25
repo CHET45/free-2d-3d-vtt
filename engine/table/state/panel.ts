@@ -3,6 +3,7 @@
 // Pure: no DOM, no three.js.
 
 import { LIMITS } from '../../../shared/limits.ts';
+import { hurt } from '../../../shared/vitals.ts';
 import { placeCell, sameCell } from '../../../shared/bar.ts';
 import type { BarCell, Counter } from '../../../shared/model.ts';
 import type { Hp } from '../../../shared/view.ts';
@@ -51,10 +52,7 @@ const nonNegative = (n: number): number => (Number.isFinite(n) && n > 0 ? Math.f
 
 /** Damage takes temporary hit points first; hit points stop at zero. */
 export function applyDamage(v: Hp, n: number): { hp: number; hpTemp: number } {
-  const dmg = nonNegative(n);
-  const fromTemp = Math.min(Math.max(0, v.hpTemp), dmg);
-  const rest = dmg - fromTemp;
-  return { hp: rest > 0 ? Math.max(Math.min(0, v.hp), v.hp - rest) : v.hp, hpTemp: v.hpTemp - fromTemp };
+  return hurt(v, nonNegative(n));
 }
 
 /** Healing stops at the maximum; a value already above it stays where it is. */

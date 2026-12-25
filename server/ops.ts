@@ -12,6 +12,7 @@ import type { CastToken, SchemaHooks } from '../shared/hooks.ts';
 import { freeId, isId, nameKey, newId, slugify, textTag } from '../shared/ids.ts';
 import type { Issue, IssueCode } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
+import { setCounterTo, setPoints } from '../shared/vitals.ts';
 import { deepEqual } from '../shared/merge.ts';
 import { blankAbility, defaultCharacter } from '../shared/model.ts';
 import type {
@@ -162,13 +163,7 @@ export function copyVitals(v: Vitals): Vitals {
   return { hp: v.hp, hpMax: v.hpMax, hpTemp: v.hpTemp, counters: v.counters.map((c) => ({ id: c.id, name: c.name, cur: c.cur, max: c.max, reset: c.reset, pinned: c.pinned, ...(c.resource === undefined ? {} : { resource: c.resource }) })) };
 }
 
-function setVitals(v: Vitals, set: VitalsSet | undefined): Vitals {
-  const next = { ...v };
-  if (set?.hp !== undefined) next.hp = set.hp;
-  if (set?.hpMax !== undefined) next.hpMax = set.hpMax;
-  if (set?.hpTemp !== undefined) next.hpTemp = set.hpTemp;
-  return next;
-}
+const setVitals = (v: Vitals, set: VitalsSet | undefined): Vitals => setPoints(v, set ?? {});
 
 /** A unique character's figurines share its sheet; a template's figurines each keep their own. */
 function fixVitals(w: World, c: Character): Id[] {
@@ -218,11 +213,7 @@ function applyCounters(list: Counter[], ops: CounterOp[], env: OpEnv, path: stri
     } else if (op.op === 'set') {
       const at = out.findIndex((c) => c.id === op.id);
       if (at < 0) return fail('not-found');
-      const c = { ...out[at] };
-      if (op.cur !== undefined) c.cur = op.cur;
-      if (op.max !== undefined) c.max = op.max;
-      if (op.name !== undefined) c.name = op.name;
-      out[at] = c;
+      out[at] = setCounterTo(out[at], op);
     } else if (op.op === 'remove') {
       // a remove sent again after a lost answer finds nothing to do
       out = out.filter((c) => c.id !== op.id);
@@ -1095,6 +1086,9 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   const touched = touching(leftCarrier ? { tokens: [caster.id] } : {});
   if (moved) mergeTouched(touched, settleCarried(w, env));
   const cast: LiveCast = { gm: event, players: audience === 'all' && own === null ? players : null, until: event.at + length * 1000 + 1000 };
+  // it aims at nobody, throws nothing, and what it does is a thing of its own (a dash, a summons, the end of an effect);
+  // any other may hurt or heal somebody by its words, its caster too
+  if (ab.target.kind !== 'token' && !ab.target.area && !ab.roll && !ab.leaves && (ab.target.relocate || ab.does)) cast.alone = true;
   if (own !== null) {
     cast.own = own;
     // what one of the players sees of it the screen for a television shows, with the figurines it has

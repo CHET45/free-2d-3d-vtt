@@ -125,14 +125,15 @@ export async function openSight(o: {
   log(line: string): void;
   objects(): Iterable<SceneObject>;
   /**
-   * The build id of the GM page the server serves now (tools/build-id.mjs); null when it cannot tell, and then no page
-   * may change the geometry and none serves. Left out (tests), every page counts as the served build and whatever is
-   * held serves.
+   * The build id of the GM page the server serves now (tools/build-id.mjs); null when that page carries none, and then
+   * no page may change the geometry and none serves. A rejection, or no answer in time, tells nothing: the build last
+   * named stays, and none serves before one was. Left out (tests), every page counts as the served build and whatever
+   * is held serves.
    */
   build?: () => Promise<string | null>;
   /** Milliseconds between two looks at the served build besides the requests (production); none without. */
   buildEvery?: number;
-  /** Milliseconds a look at the served build may take before it counts as unknown (null); default 5 s. */
+  /** Milliseconds a look at the served build may take before it is given up; default 5 s. */
   buildMs?: number;
   /** Milliseconds one step of the queue (check, put, drop, a look) may take before it is given up; default 30 s. */
   stepMs?: number;
@@ -145,7 +146,7 @@ export async function openSight(o: {
   let held: Held | null = null;
   /** The frames-only file: what it holds and the build stamped on it. */
   let framesHeld: { src: FrameSource; hash: string; build: string } | null = null;
-  /** The build served now, as last asked; undefined without `o.build` (every build serves). */
+  /** The build served now, as last told; null before the first answer, undefined without `o.build` (every build serves). */
   let servedNow: string | null | undefined;
   /** The file a drop could not remove: never read again in this run. */
   let tomb: { mtimeMs: number; size: number } | null = null;
@@ -250,14 +251,13 @@ export async function openSight(o: {
     return true;
   }
 
-  /** Asks the served build again and caches it; null when it cannot tell. */
-  /** Asks the served build again and caches it; null when it cannot tell, also when it does not answer in time. */
+  /** Asks the served build again and caches it. One failed read of a busy disk is no new build: the last one named stays. */
   async function askServed(): Promise<string | null | undefined> {
     if (o.build === undefined) return undefined;
     try {
       servedNow = await within(o.build(), o.buildMs ?? BUILD_MS, 'сборка сцены не названа');
     } catch {
-      servedNow = null;
+      servedNow ??= null;
     }
     return servedNow;
   }
@@ -468,7 +468,7 @@ export async function openSight(o: {
       if (!w.ok) return refuse('internal', w.msg);
       held = { scene, bytes: stamped, tag: w.tag, mtimeMs: w.mtimeMs, size: w.size, build };
       tomb = null;
-      o.log(`Геометрия обзора записана в ${rel}: ${tris} треугольников`);
+      o.log(`Геометрия обзора записана в ${rel}, треугольников: ${tris}`);
       announce();
       return { ok: true, hash: scene.hash, tris, written: true };
     }),

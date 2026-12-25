@@ -1,0 +1,122 @@
+// A finger carrying a figurine near the edge of the open map: the map slides under it, and the figurine goes on with the
+// finger; never a mouse's drag, and it stops once the finger leaves the edge. The real table and store on a fake socket
+// and the real layer; the map's view is a stand-in 600 × 450 px whose middle is `view`.
+
+import { byText, click, dom } from '../../engine/table/ui/fake-html.mjs';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+const { settle, sheet, snapshot, tableBench, token } = await import('../../engine/table/ui/bench.mjs');
+const { attachTokens2d } = await import('./layer.ts');
+const { createFloors } = await import('../../engine/floors/core.ts');
+
+const GRID = { step: 1.5, offset: [0, 0], show: true, snap: true };
+
+async function setup() {
+  const b = tableBench();
+  const { ctx } = b.app;
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  let view = { x: 15, z: 11.25, scale: 20 };
+  const frames = new Set();
+  Object.assign(ctx, {
+    map: { grid: GRID, places: [] }, size: { w: 60, h: 45 }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} }, root, state: {},
+    toMap: (x, y) => [view.x + (x - 300) / view.scale, view.z + (y - 225) / view.scale],
+    toScreen: (x, z) => [300 + (x - view.x) * view.scale, 225 + (z - view.z) * view.scale],
+    view: () => view, setView: (v) => void (view = v),
+    room: () => ({ x: 0, y: 0, w: 600, h: 450 }), lookAt() {}, locked: () => false,
+    addDraw: () => () => {}, markDirty() {}, setFigureAt() {}, onView: () => () => {}, onToggle: () => () => {},
+    addFrame: (fn) => {
+      frames.add(fn);
+      return () => frames.delete(fn);
+    },
+  });
+  let handler = null;
+  ctx.input.layer = (h) => {
+    handler = h;
+    return () => {};
+  };
+  b.layer = attachTokens2d(b.table);
+  b.connect(snapshot({ chars: [sheet('rin', 'Рин')], tokens: [token('t-rin', 'rin', { p: [15.75, 0, 11.25] })] }));
+  await settle();
+  const lobby = document.querySelector('.lobby');
+  if (lobby) {
+    click(byText(lobby, 'button', 'Смотреть без персонажа'));
+    dom.flush();
+  }
+  const tick = (dt = 0.05) => [...frames].map((fn) => fn(dt)).includes(true);
+  return { b, view: () => view, frames, tick, handler: () => handler };
+}
+
+const at = (x, y, mouse = false) => ({ id: 1, x, y, button: 0, buttons: 1, mouse, alt: false, shift: false, ctrl: false, t: 0 });
+
+beforeEach(() => dom.reset());
+
+test('a finger held at the edge slides the map and carries the figurine on; it stops when the finger leaves the edge', async () => {
+  const s = await setup();
+  const [x0, y0] = s.b.app.ctx.toScreen(15.75, 11.25);
+  const g = s.handler().down(at(x0, y0));
+  assert.ok(g, 'the own figurine is taken');
+  g.move(at(595, y0));
+  const before = s.view().x;
+  for (let i = 0; i < 10; i++) assert.equal(s.tick(), true);
+  assert.ok(s.view().x > before + 5, `the map slid: ${before} → ${s.view().x}`);
+  const p = s.b.table.store.tokens().find((tk) => tk.id === 't-rin').p;
+  assert.ok(p[0] > 30, `the figurine went on with the map: ${JSON.stringify(p)}`);
+  // the finger leaves the edge: the next frame stops it
+  g.move(at(300, y0));
+  const still = s.view().x;
+  s.tick();
+  s.tick();
+  assert.equal(s.view().x, still);
+  g.end(at(300, y0), 'drop');
+});
+
+test('a mouse dragging a figurine to the edge does not slide the map', async () => {
+  const s = await setup();
+  const [x0, y0] = s.b.app.ctx.toScreen(15.75, 11.25);
+  const g = s.handler().down(at(x0, y0, true));
+  g.move(at(598, y0, true));
+  const before = s.view();
+  s.tick();
+  s.tick();
+  assert.deepEqual(s.view(), before);
+  g.end(at(598, y0, true), 'drop');
+});
+
+test('a figurine that stands near the edge is nudged there without the map running; pushed on into the edge, it runs', async () => {
+  const s = await setup();
+  // the figurine is 30 px from the right edge of the open map
+  s.b.app.ctx.setView({ x: 15.75 - 270 / 20, z: 11.25, scale: 20 });
+  const [x0, y0] = s.b.app.ctx.toScreen(15.75, 11.25);
+  assert.equal(x0, 570);
+  const g = s.handler().down(at(x0, y0));
+  const before = s.view();
+  for (const [x, y] of [[x0 - 4, y0 + 30], [x0 + 5, y0 + 40], [x0, y0 + 60]]) {
+    g.move(at(x, y));
+    s.tick();
+    s.tick();
+  }
+  assert.deepEqual(s.view(), before);
+  g.move(at(x0 + 20, y0 + 60));
+  s.tick();
+  s.tick();
+  assert.ok(s.view().x > before.x);
+  g.end(at(x0 + 20, y0 + 60), 'drop');
+});
+
+test('the map slides as far in a second on a slow device as on a fast one', async () => {
+  const far = async (dt) => {
+    dom.reset();
+    const s = await setup();
+    const [x0, y0] = s.b.app.ctx.toScreen(15.75, 11.25);
+    const g = s.handler().down(at(x0, y0));
+    g.move(at(599, y0));
+    const before = s.view().x;
+    for (let t = 0; t < 0.999; t += dt) s.tick(dt);
+    g.end(at(599, y0), 'cancel');
+    return s.view().x - before;
+  };
+  const [fast, slow] = [await far(0.02), await far(0.1)];
+  assert.ok(Math.abs(fast - slow) < fast * 0.02, `${fast} / ${slow}`);
+});

@@ -324,6 +324,69 @@ describe('the journal per viewer over real sockets', () => {
     assert.deepEqual(said.map((l) => l.kind === 'message' && l.names), [undefined, ['Мио'], undefined, ['Катя']]);
   });
 
+  test('a player writes to one player as the GM allows; a third player gets nothing, now or after a reconnect', async () => {
+    const r = await room();
+    const gm = await join(r, 'gm');
+    const p1 = await join(r, 'Мио');
+    const p2 = await join(r, 'Катя');
+    const p3 = await join(r, 'Рин');
+    const code = async (c: TestClient, req: unknown) => {
+      r.clock.advance(2_000);
+      const ack = await c.request('say', req);
+      return ack.ok ? 'ok' : ack.code;
+    };
+    // one name, never one's own, and never from the GM, who writes in private with to: gm
+    assert.equal(await code(p1, { text: 'x', to: 'player' }), 'bad-input');
+    assert.equal(await code(p1, { text: 'x', to: 'player', names: ['мио'] }), 'bad-input');
+    assert.equal(await code(p1, { text: 'x', to: 'player', names: ['Катя', 'Рин'] }), 'bad-input');
+    assert.equal(await code(gm, { text: 'x', to: 'player', names: ['Катя'] }), 'forbidden');
+    await ok(r, p1, 'say', { text: 'Видел ключ?', to: 'player', names: ['Катя'] });
+    await ok(r, p2, 'say', { text: 'Он у меня', to: 'player', names: ['Мио'] });
+    await Promise.all([gm.sync(), p1.sync(), p2.sync(), p3.sync()]);
+    const both = ['say player Мио: Видел ключ?', 'say player Катя: Он у меня'];
+    assert.deepEqual([live(gm), live(p1), live(p2), live(p3)], [both, both, both, []]);
+
+    await ok(r, gm, 'campaign:patch', { policy: { playerMessages: false } });
+    assert.equal(await code(p1, { text: 'Ещё?', to: 'player', names: ['Катя'] }), 'forbidden');
+
+    for (const c of [gm, p1, p2, p3]) c.close();
+    const [gmB, p1b, p2b, p3b] = [await join(r, 'gm'), await join(r, 'Мио'), await join(r, 'Катя'), await join(r, 'Рин')];
+    assert.deepEqual([gmB, p1b, p2b, p3b].map((c) => history(c.snapshot.journal)), [both, both, both, []]);
+    for (const c of [p3, p3b]) assert.ok(!/ключ|у меня/.test(JSON.stringify([c.events, c.snapshot])));
+
+    for (const c of r.clients) c.close();
+    await r.t.close();
+    // the chronicle, which the GM replays, has both
+    const dir = path.join(r.dir, 'chronicle');
+    const said = fs.readdirSync(dir).flatMap((f) => readChronicleFile(path.join(dir, f)).lines).filter((l) => l.kind === 'message');
+    assert.deepEqual(said.map((l) => l.kind === 'message' && [l.to, l.text, l.names]), [['player', 'Видел ключ?', ['Катя']], ['player', 'Он у меня', ['Мио']]]);
+  });
+
+  test('a player who takes another name: the other player\'s open page follows, and the old name is no address any more', async () => {
+    const r = await room();
+    const gm = await join(r, 'gm');
+    const p1 = await join(r, 'Мио');
+    const p2 = await join(r, 'Катя');
+    const p3 = await join(r, 'Рин');
+    await ok(r, p1, 'say', { text: 'Видел ключ?', to: 'player', names: ['Катя'] });
+    await ok(r, p2, 'say', { text: 'Он у меня', to: 'player', names: ['Мио'] });
+    await ok(r, p2, 'rename', { to: 'Кира', carry: true });
+    await Promise.all([gm.sync(), p1.sync(), p2.sync(), p3.sync()]);
+    const now = ['say player Мио: Видел ключ?', 'say player Кира: Он у меня'];
+    assert.deepEqual([lastHistory(gm), lastHistory(p1), lastHistory(p2)].map(history), [now, now, now]);
+    assert.deepEqual(lastHistory(p1).map((e) => e.kind === 'say' && e.names), [['Кира'], ['Мио']]);
+    assert.equal(p3.all('journal:history').length, 0);
+
+    // «Ответить» from a page that still holds the old name finds nobody, and one who takes that name later reads nothing
+    const stale = await p1.request('say', { text: 'Отдай', to: 'player', names: ['Катя'] });
+    assert.equal(stale.ok === false && stale.code, 'not-found');
+    await ok(r, p1, 'say', { text: 'Отдай', to: 'player', names: ['Кира'] });
+    const late = await join(r, 'Катя');
+    assert.deepEqual(history(late.snapshot.journal), []);
+    for (const c of r.clients) c.close();
+    await r.t.close();
+  });
+
   test('without a chronicle the journal still gets its rounds; a fault reading the event is told as the journal\'s', async () => {
     const root = scratch('journal-nochronicle');
     const dir = path.join(root, 'campaign');
@@ -386,4 +449,43 @@ describe('the journal per viewer over real sockets', () => {
       await r.t.close();
     }
   });
+});
+
+test('two players writing to each other push no private line of the GM out of the history', async () => {
+  const r = await room();
+  try {
+    const gm = await join(r, 'gm');
+    const p1 = await join(r, 'Мио');
+    await join(r, 'Катя');
+    await ok(r, gm, 'say', { text: 'Ключ у тебя в сапоге', to: 'gm', names: ['Боря'] });
+    for (let i = 0; i < LIMITS.journalHistory + 1; i++) await ok(r, p1, 'say', { text: `раз ${i}`, to: 'player', names: ['Катя'] });
+    const third = await join(r, 'Боря');
+    assert.ok(JSON.stringify(third.snapshot).includes('Ключ у тебя в сапоге'));
+  } finally {
+    for (const c of r.clients) c.close();
+    await r.t.close();
+  }
+});
+
+test('the refusal to write to a player tells neither which names there are nor who is on the line', async () => {
+  const r = await room();
+  try {
+    const p1 = await join(r, 'Мио');
+    const ask = async (name: string) => {
+      r.clock.advance(2_000);
+      const a = await p1.request('say', { text: 'Эй', to: 'player', names: [name] });
+      return a.ok ? 'ok' : `${a.code} ${a.msg}`;
+    };
+    const nobody = await ask('Никто');
+    assert.match(nobody, /^not-found /);
+    assert.equal(await ask('Гость'), nobody);
+    const guest = await join(r, 'Гость');
+    assert.equal(await ask('Гость'), nobody, 'on the line without a character');
+    // he writes first: then he may be answered
+    await ok(r, guest, 'say', { text: 'Можно к вам?', to: 'player', names: ['Мио'] });
+    assert.equal(await ask('Гость'), 'ok');
+  } finally {
+    for (const c of r.clients) c.close();
+    await r.t.close();
+  }
 });

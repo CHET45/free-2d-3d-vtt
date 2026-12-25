@@ -240,7 +240,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
     closeFile();
     file = null;
     if (part >= maxFiles) {
-      say(`Летопись: сессия ${session} заполнила ${maxFiles} файлов, дальше она не пишется.`);
+      say(`Летопись: сессия ${session} заполнила все свои файлы (${maxFiles}), дальше она не пишется.`);
       stopped = true;
       setTrouble({ stopped: true, why: `запись заняла все ${maxFiles} отведённых ей файлов` });
       return false;

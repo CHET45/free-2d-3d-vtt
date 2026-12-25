@@ -447,3 +447,23 @@ test('a tool without a row is a strip alone, gives way to a tool with a strip of
   click([...strip.querySelectorAll('button')].find((x) => x.textContent === 'Отмена'));
   assert.deepEqual([on.mode, strip.hidden], [false, true]);
 });
+
+test('under a finger the ruler has a strip: «Убрать точку» is Backspace, «Готово» ends it; with a mouse there is none', () => {
+  const b = tableBench();
+  b.connect(snapshot({}));
+  const strip = b.hud.querySelector('.sh-options');
+  b.app.setToggle('ruler', true);
+  dom.flush();
+  assert.equal(strip.hidden, true, 'the keys do it');
+  b.app.setToggle('ruler', false);
+  dom.setMedia('(pointer: coarse)', true);
+  b.app.setToggle('ruler', true);
+  dom.flush();
+  const keys = [];
+  b.app.ctx.input.press = (code) => (keys.push(code), true);
+  assert.deepEqual([...strip.querySelectorAll('button')].map((x) => x.textContent), ['Убрать точку', 'Готово']);
+  click(strip.querySelectorAll('button')[0]);
+  assert.deepEqual(keys, ['Backspace']);
+  click(strip.querySelectorAll('button')[1]);
+  assert.deepEqual(b.app.toggles.at(-1), ['ruler', false]);
+});

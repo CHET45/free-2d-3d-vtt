@@ -26,7 +26,8 @@ import { parseText } from '../../table/state/parse.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { field } from '../../table/ui/field.ts';
-import { keepWithin, readVital } from '../../table/ui/parts.ts';
+import { keepWithin } from '../../../shared/vitals.ts';
+import { readVital } from '../../table/ui/parts.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import type { GmData } from '../define.ts';
 import { sendBreak, settleLoose } from './break.ts';
@@ -39,6 +40,7 @@ import { addable, cardsOf, GM_TRAIT_CARDS, hasPart, removable } from './traits/i
 import type { GmTraitCard } from './traits/index.ts';
 import { touchPage } from '../touch-page.ts';
 import { decimal, t } from '../../../shared/i18n.ts';
+import { starter } from '../../../shared/starter.ts';
 
 /** Degrees a press of Q or E turns, with Shift. */
 const TURN_DEG = 45;
@@ -422,7 +424,7 @@ export function copyObject(ctx: ObjectsCtx, id: Id): Promise<void> {
   if (t.aura !== undefined) traits.aura = t.aura;
   if (t.lasting !== undefined) traits.lasting = { left: t.lasting.of, of: t.lasting.of };
   const init: Omit<ObjectInit, 'p'> = {
-    body: o.body, tpl: o.tpl, name: o.name, note: o.note, gmNotes: o.gmNotes, ry: o.ry, s: o.s, hidden: o.hidden,
+    body: o.body, tpl: o.tpl, name: starter.original(o.name), note: starter.original(o.note), gmNotes: o.gmNotes, ry: o.ry, s: o.s, hidden: o.hidden,
     solid: o.solid, walk: o.walk, traits,
   };
   return placeObject(ctx.table, ctx.layer, init).then(() => {});
@@ -437,7 +439,7 @@ export function saveToLibrary(ctx: ObjectsCtx, id: Id): Promise<void> {
     if (!o || o.view !== 'gm' || (o.body.kind !== 'shape' && o.body.kind !== 'zone')) return;
     const hp = hpOf(o);
     const item: LibraryItem = {
-      id: '', group: SAVED_GROUP, name: o.name, note: o.note, body: o.body, hp: hp.hpMax, tough: hp.tough,
+      id: '', group: SAVED_GROUP, name: starter.original(o.name), note: starter.original(o.note), body: o.body, hp: hp.hpMax, tough: hp.tough,
       solid: o.solid, walk: o.walk, shatter: hp.shatter, hidden: o.hidden, aura: auraOf(o), rounds: roundsOf(o)?.of ?? null,
     };
     // a door keeps its kind, never what it is now (open, locked); a lever never takes its link to this scene along

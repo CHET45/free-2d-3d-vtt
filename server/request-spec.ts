@@ -84,6 +84,8 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'sound:play': { roles: GM, rate: 'edit', durable: false },
   'sound:set': { roles: GM, rate: 'edit', durable: false },
   'sound:stop': { roles: GM, rate: 'edit', durable: false },
+  'sound:list': { roles: GM, rate: 'edit', durable: false },
+  'sound:next': { roles: GM, rate: 'edit', durable: false },
   'sight:check': { roles: GM, rate: 'edit', durable: false },
   'sight:put': { roles: GM, rate: 'edit', durable: false },
   'sight:get': { roles: GM, rate: 'edit', durable: false },
@@ -114,7 +116,7 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'session:control', 'players:set', 'tv:set', 'player:admit',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide', 'picture:forget', 'picture:deck',
-  'sound:play', 'sound:set', 'sound:stop',
+  'sound:play', 'sound:set', 'sound:stop', 'sound:list', 'sound:next',
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset', 'fog:crossed',
   // the fog drawn by hand writes its own line, the op as the screens got it
   'mask:set',

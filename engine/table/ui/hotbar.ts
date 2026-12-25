@@ -146,7 +146,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     if (info.cast) return aimAt(token, info.cast);
     if (info.feature) {
       // the owner's rule: a feature changes nothing; the player changes its counter himself
-      table.toast(t`${info.name}: применено. Счётчик меняешь сам`);
+      table.toast(t`${info.name}: применено. Счётчик меняете вы`);
       return true;
     }
     if (info.roll) {

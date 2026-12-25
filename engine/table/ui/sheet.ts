@@ -16,14 +16,14 @@ import type { Counter, Id } from '../../../shared/model.ts';
 import { plural } from '../../../shared/objects/rules.ts';
 import type { DockTab } from '../../shell/dock.ts';
 import { FIT } from '../../shell/layout.ts';
-import { isPhone } from '../../shell/phone.ts';
+import { isPhone, isTouch } from '../../shell/phone.ts';
 import type { CharGm, CharSheet, CharView, Hp } from '../../../shared/view.ts';
 import { parseText } from '../state/parse.ts';
 import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../state/read.ts';
 import { notesToPage } from '../state/records.ts';
 import type { Target } from '../state/store.ts';
 import type { SheetTab, SheetTabId, Table } from '../table.ts';
-import { conditionChips } from './conditions.ts';
+import { conditionChips, deathSavesRow } from './conditions.ts';
 import { COUNTER_LIST_POP, counterList } from './counter-list.ts';
 import { openDefensePop } from './def-pop.ts';
 import { errorText } from './errors.ts';
@@ -213,7 +213,7 @@ export function limitsLine(): string {
   const counters = plural(LIMITS.counters, ['счётчик', 'счётчика', 'счётчиков']); // lang: as is
   const features = plural(LIMITS.features, ['особенность', 'особенности', 'особенностей']); // lang: as is
   const items = plural(LIMITS.items, ['предмет', 'предмета', 'предметов']); // lang: as is
-  return t`Правка: меняй базовые числа, добавляй, перетаскивай и удаляй строки и разделы. Пунктир показывает, что можно менять. Пределы: ${LIMITS.counters} ${counters}, ${LIMITS.features} ${features}, ${LIMITS.items} ${items}, ${LIMITS.sections} своих разделов.`;
+  return t`Правка: меняйте базовые числа, добавляйте, перетаскивайте и удаляйте строки и разделы. Пунктир показывает, что можно менять. Пределы: ${LIMITS.counters} ${counters}, ${LIMITS.features} ${features}, ${LIMITS.items} ${items}, ${LIMITS.sections} своих разделов.`;
 }
 
 const sameTarget = (a: Target | null, b: Target | null): boolean => a?.char === b?.char && (a?.token ?? null) === (b?.token ?? null);
@@ -485,8 +485,8 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
         : nothing}
       ${sheet ? defenseChip(sheet, target.token) : nothing}
       ${pinned.length > 0 ? counterChips(target, pinned) : nothing}
-      ${sheet ? conditionChips(table, target, sheet, access !== 'none', { compact: headFit.compact, fold: headFit.fold, bare: headFit.bare, add: headFit.add }) : nothing}
-    </div>`;
+      ${sheet ? conditionChips(table, target, sheet, access !== 'none', { compact: headFit.compact, fold: headFit.fold, bare: headFit.bare, add: headFit.add, deathApart: isTouch() }) : nothing}
+    </div>${sheet && isTouch() ? deathSavesRow(table, target, sheet, access !== 'none') : nothing}`;
   }
 
   function counterChips(target: Target, pinned: readonly Counter[]): Tpl {

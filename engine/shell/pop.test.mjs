@@ -226,3 +226,55 @@ test('place() closes a popover whose anchor left the page, and does nothing when
   t.pop.place();
   assert.equal(t.pop.isOpen(), false);
 });
+
+test('an opened popover takes the focus on its first control; Escape there gives it back to the anchor', () => {
+  const t = bench();
+  t.a.focus();
+  t.pop.open(t.a, () => html`<p>Кубики</p><button class="d4" disabled>d4</button><button class="d6">d6</button><input class="f">`);
+  assert.equal(document.activeElement, t.box().querySelector('.d6'));
+  press(document.activeElement, 'Escape');
+  assert.equal(t.pop.isOpen(), false);
+  assert.equal(document.activeElement, t.a);
+});
+
+test('a popover with nothing to press takes the focus itself; a field focused by its caller keeps it', () => {
+  const t = bench();
+  t.pop.open(t.a, () => html`<p>Только текст</p>`);
+  assert.equal(document.activeElement, t.box());
+  t.pop.open(t.b, () => html`<button class="x">x</button><input class="f">`);
+  t.box().querySelector('.f').focus();
+  assert.equal(document.activeElement, t.box().querySelector('.f'));
+});
+
+test('closed by a control inside, it gives the focus back to the anchor; a press outside keeps the focus where it lands', () => {
+  const t = bench();
+  t.pop.open(t.a, () => html`<button class="ok" @click=${() => t.pop.close()}>Задать</button>`);
+  click(document.activeElement);
+  assert.equal(document.activeElement, t.a);
+
+  t.pop.open(t.a, () => html`<button class="ok">Задать</button>`);
+  down(t.outside);
+  assert.equal(t.pop.isOpen(), false);
+  assert.notEqual(document.activeElement, t.a);
+});
+
+test('closed while the focus is elsewhere (Escape through the input), it does not take the focus', () => {
+  const t = bench();
+  t.pop.open(t.a, () => html`<button>x</button>`);
+  t.b.focus();
+  t.pop.escape();
+  assert.equal(document.activeElement, t.b);
+});
+
+test('on a touch screen a field first in the box is not focused unasked: no keyboard rises over it', () => {
+  const t = bench();
+  dom.setMedia('(pointer: coarse)', true);
+  t.pop.open(t.a, () => html`<input class="f"><button>x</button>`);
+  assert.equal(document.activeElement, t.box());
+});
+
+test('a text field first in the box is left to the caller on any screen: a number filled in takes no stray key', () => {
+  const t = bench();
+  t.pop.open(t.a, () => html`<input class="f" value="14"><button>x</button>`);
+  assert.equal(document.activeElement, t.box());
+});

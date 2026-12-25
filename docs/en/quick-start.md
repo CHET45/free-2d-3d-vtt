@@ -36,7 +36,7 @@ players** changes it for everybody, the menu **⋯** at the bottom right for one
 ## 2. Look around as the game master
 
 Your page is open; the link in the window leads there too. In a fresh copy the console is open on the right with a card of first steps; later the key `G` opens and
-closes it. Its sections, top to bottom: **Party**, **Figures**, **Scene**, **Scenes**, **Objects**, **Abilities**,
+closes it. Its sections, top to bottom: **Party**, **Figures**, **Scene**, **Scenes**, **Objects**, **Music**, **Abilities**,
 **Players**, **Settings**. [What each is for](game-master.md) is a page to keep beside you.
 
 ## 3. Put your own map on the table
@@ -83,6 +83,9 @@ the table knows them on any device.
 
 When a name already in use comes from a new device, you are asked first: press **Let in**. Or give everyone a
 link of their own: **Players** → **Add a player**. From the first such link on, the table admits only people with a link.
+The table asks before it: **Links for everyone playing** gives one to each player who is in. The question names those whose
+pages get the link by themselves and play on, and those you send it to; over the internet you send them all
+([why](secrets.md)).
 
 Before the evening, walk through [the check with your phone](first-game.md). For the players there is
 [a page of their own](players.md).

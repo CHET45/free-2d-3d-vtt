@@ -19,6 +19,7 @@ const STUBS = {
     export function createBlocking() { return { list: () => [], dispose() {} }; }`,
   '/engine/table/figure/model.ts': `
     export function acquireModel() { return Promise.reject(new Error('no file')); }
+    export function modelSide() { return 1024; }
     export function createModelFigure() { throw new Error('no model'); }`,
 };
 

@@ -5,7 +5,7 @@
 import { html } from 'lit-html';
 import { ref } from 'lit-html/directives/ref.js';
 import { LIMITS } from '../../../shared/limits.ts';
-import { setHp, setHpBoth, setHpTemp } from '../state/edits.ts';
+import { hurtHp, setHp, setHpTemp } from '../state/edits.ts';
 import { applyDamage, applyHeal, applyTemp } from '../state/panel.ts';
 import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
@@ -22,16 +22,16 @@ export function readAmount(text: string): number | undefined {
 
 type Act = 'dmg' | 'heal' | 'tmp';
 
-/** One edit of the target's hit points, reckoned from what they are now; none when nothing would change. */
+/** One edit of the target's hit points, reckoned from what they are now. Damage and healing go also when nothing shows: another hand may have moved the number. */
 export function changeHp(store: Pick<Table['store'], 'hpOf' | 'patchVitals'>, target: Target, act: Act, n: number): void {
   const now = store.hpOf(target);
-  if (!now) return;
+  if (!now || (n === 0 && act !== 'tmp')) return;
   if (act === 'dmg') {
     const next = applyDamage(now, n);
-    if (next.hp !== now.hp || next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpBoth(next.hp, next.hpTemp));
+    store.patchVitals(target, hurtHp(next, now, n));
   } else if (act === 'heal') {
     const next = applyHeal(now, n);
-    if (next.hp !== now.hp) store.patchVitals(target, setHp(next.hp));
+    store.patchVitals(target, setHp(next.hp, { was: now.hp, by: n }));
   } else {
     const next = applyTemp(n);
     if (next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpTemp(next.hpTemp));
@@ -64,7 +64,7 @@ export function openHpPop(table: Pick<Table, 'ctx' | 'store'>, anchor: Element, 
       <button class="sh-btn" type="button" @click=${() => run('heal')}>${t('Вылечить')}</button>
     </div>
     <div class="hpop-row"><button class="sh-btn hpop-wide" type="button" @click=${() => run('tmp')}>${t('Дать временные хиты (заменяют прежние)')}</button></div>
-    <div class="hpop-note">${t('Урон сначала снимает временные хиты. Число вводишь ты, стол сам ничего не снимает.')}</div>
+    <div class="hpop-note">${t('Урон сначала снимает временные хиты. Число вводите вы, стол сам ничего не снимает.')}</div>
   </div>`, { label: t('Урон, лечение, временные хиты'), width: HP_POP_WIDTH });
   (input as HTMLInputElement | null)?.focus();
 }

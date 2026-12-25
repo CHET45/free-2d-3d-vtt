@@ -14,8 +14,8 @@ import { readCapped } from './store/atomic.ts';
 /** map.json at most, bytes. */
 export const MAP_BYTES = 512_000;
 /** The map picture is read only for its size: its header, or the whole of a large picture at most. */
-const MAP_PICTURE_BYTES = 64_000_000;
-const MAP_SIDE = 65_535;
+export const MAP_PICTURE_BYTES = 64_000_000;
+export const MAP_SIDE = 65_535;
 
 /** A map of more points than this is heavy for a phone: the page unpacks the picture whole, 4 bytes a point. */
 const HEAVY_POINTS = LIMITS.imageSide.gm ** 2;
@@ -53,8 +53,12 @@ export async function mapPicture(sceneDir: string, image: string, copies: readon
   const info = sniffImage(pic.bytes, MAP_SIDE);
   if (info.ok) {
     const { w, h } = info.value;
-    const copy = copies.find((name) => name.startsWith(copyName(pic.tag, '')));
-    return { ok: true, w, h, copy: copy !== undefined && await copyFits(path.join(sceneDir, copy), { w, h }) ? copy : null };
+    let copy: string | null = null;
+    // a damaged one of the other type hides no good one
+    for (const name of copies.filter((n) => n.startsWith(copyName(pic.tag, '')))) {
+      if (copy === null && await copyFits(path.join(sceneDir, name), { w, h })) copy = name;
+    }
+    return { ok: true, w, h, copy };
   }
   return { ok: false, msg: `картинка карты ${image}: ${info.issues[0]?.msg ?? 'не читается'}` };
 }

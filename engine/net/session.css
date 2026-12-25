@@ -35,6 +35,8 @@
   white-space: nowrap;
 }
 
+/* the link is down, in words on a phone; a press does what a press on the status does */
+.sh-notices > .net-notices > .net-lost { pointer-events: auto; font: inherit; font-size: 13px; padding: 8px 12px; white-space: normal; border-color: #ff5a5a; cursor: pointer; }
 /* the pause is the one a player looks for: why nothing moves (the GM's own, switches.ts, goes on with the game) */
 .net-pause { padding: 8px 14px; font-size: 14px; }
 
@@ -101,12 +103,12 @@ button.net-status { font: inherit; font-size: 12.5px; cursor: pointer; }
 button.net-status:hover { color: var(--text); }
 
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
-  /* the status is a dot beside the scene button (shell.css); the notices span the screen under the top line */
+  /* the status is a dot beside the scene button (shell.css); the notices span the screen under the top line and the round */
   .net-status { padding: 6px 10px; }
   .net-status .net-text { display: none; }
   .sh-notices > .net-notices {
     position: absolute;
-    top: calc(54px + env(safe-area-inset-top));
+    top: max(54px + env(safe-area-inset-top, 0px), var(--sh-nt, 0px) - 10px - env(safe-area-inset-top, 0px));
     left: 0;
     width: calc(100vw - 2 * var(--gutter));
     flex-direction: row;

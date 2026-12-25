@@ -126,7 +126,7 @@ export function personOps(src: { char: Id; name: string; portrait: AssetId | nul
  */
 export function readersText(vis: Vis, gm: boolean, owner: string | null): string {
   if (vis === 'party') return t('видят все за столом');
-  if (!gm) return vis === 'me' ? t('видишь только ты') : t('видят ты и ведущий');
+  if (!gm) return vis === 'me' ? t('видите только вы') : t('видите вы и ведущий');
   return vis === 'gm' && owner !== null ? t`видят ведущий и владелец (${owner})` : t('видит только ведущий');
 }
 

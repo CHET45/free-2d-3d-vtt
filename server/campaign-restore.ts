@@ -145,7 +145,7 @@ const stamp = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000
  * Makes the archive the campaign of `to`. Rejects with a sentence for the GM, and then nothing has changed.
  * `had`: whether `to` holds a campaign now (tools/paths.mjs `holdsFiles`). `limits`, `now`: for the tests.
  */
-export async function restoreCampaign(archive: string, to: RestoreTo, had: boolean, { limits = LIMITS, now = new Date() }: { limits?: ZipLimits; now?: Date } = {}): Promise<Restored> {
+export async function restoreCampaign(archive: string, to: RestoreTo, had: boolean, { limits = LIMITS, now = new Date(), waiting }: { limits?: ZipLimits; now?: Date; waiting?(line: string): void } = {}): Promise<Restored> {
   const file = await open(archive, 'r').catch((e: unknown) => {
     throw new Error(codeOf(e) === 'ENOENT' ? `Нет файла ${archive}. Если в пути есть пробелы или «&», возьмите его в кавычки.` : `Файл ${archive} не читается: ${codeOf(e)}`);
   });
@@ -172,7 +172,7 @@ export async function restoreCampaign(archive: string, to: RestoreTo, had: boole
     if (room < bytes) throw new Error(`На диске мало места: нужно ${Math.ceil(bytes / 1e6)} МБ, свободно ${Math.floor(room / 1e6)} МБ.`);
 
     // from here on a table does not start on this folder
-    const lock = await takeLock(to.campaignDir, { scene: 'restore' });
+    const lock = await takeLock(to.campaignDir, { scene: 'restore', waiting });
     const aside = path.join(to.base, '.restoring');
     try {
       await rm(aside, { recursive: true, force: true });

@@ -1,7 +1,7 @@
 // The table in Docker, end to end (docs/en/docker.md): builds the image, starts it with compose.yaml, makes a scene the way
 // the GM's page does, makes the container anew and looks whether the scene and the key are still there, and moves the table to
 // the 3D scene, which is built inside the container at that moment, and puts the campaign back from its archive by the commands
-// of the guide. Then it takes the container and its volume away: the project name is its own, a table that already runs here is not touched, but port 3000 must
+// of the guide. Then it takes the container and its volume away: the project name is its own, a table that already runs here is not touched, but port 3000 (or PORT) must
 // be free. Run by .github/workflows/check.yml.
 //
 //   node tools/docker-check.mjs
@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT } from './paths.mjs';
 
-const SITE = 'http://localhost:3000';
+// PORT=3105 node tools/docker-check.mjs: the same on another port (compose.yaml and the health check follow PORT)
+const SITE = `http://localhost:${process.env.PORT || 3000}`;
 const docker = (args, quiet = false) => {
   const r = spawnSync('docker', ['compose', '-p', 'vtt-check', ...args], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', quiet ? 'pipe' : 'inherit', 'inherit'] });
   if (r.status !== 0) throw new Error(`docker compose ${args[0]}: exit code ${r.status ?? r.error?.message}`);

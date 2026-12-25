@@ -70,6 +70,27 @@ function ok<T>(r: OpResult<T>): T {
 
 const code = <T>(r: OpResult<T>) => (r.ok ? 'ok' : r.code);
 
+describe('whom an ability takes', () => {
+  test('nobody, only when it does a thing of its own and rolls nothing: one on oneself may heal, and a roll is for somebody', () => {
+    const cases: Array<[string, Partial<Ability>, true | undefined]> = [
+      ['a dash', { target: { kind: 'point', relocate: 'caster' } }, true],
+      ['a dash with a blow', { target: { kind: 'point', relocate: 'caster' }, roll: { damage: '2d6' } }, undefined],
+      ['the end of an effect', { target: { kind: 'self' }, does: { kind: 'end', of: 'strike' } }, true],
+      ['on oneself, by its words alone', { target: { kind: 'self' } }, undefined],
+      ['a point, by its words alone', { target: { kind: 'point' } }, undefined],
+      ['an area that moves its caster', { target: { kind: 'point', relocate: 'caster', area: { shape: 'circle', radius: 10 } } }, undefined],
+      ['a figurine', { target: { kind: 'token' }, does: { kind: 'end', of: 'strike' } }, undefined],
+    ];
+    for (const [what, set, alone] of cases) {
+      const w = table();
+      w.putAbility(makeAbility('strike', set));
+      const aim = aimAt(set.target?.kind === 'token' ? 't-kei' : null, { point: set.target?.kind === 'point' ? [1, 0, 1] : null, dest: set.target?.kind === 'point' && set.target.relocate ? [1, 0, 1] : null });
+      const done: { cast: LiveCast } = ok(castResolve(w, GM, { ability: 'strike', caster: 't-rin', aim }, opEnv(), 0));
+      assert.equal(done.cast.alone, alone, what);
+    }
+  });
+});
+
 describe('rights by assignment', () => {
   test('a player casts an ability their character lists with their own figurine, draft or not', () => {
     const w = table();

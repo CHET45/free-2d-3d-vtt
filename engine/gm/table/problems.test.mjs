@@ -6,7 +6,7 @@ import { dom, click, text } from '../../table/ui/fake-html.mjs';
 import { snapshot, tableBench } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkLine, copyText, isDevIssue, mountProblems, problemRow, problemsBadge, problemsTitle, showNotice } from './problems.ts';
+import { checkLine, copyText, isDevIssue, mountProblems, problemRow, problemsBadge, problemsTitle, showNotice, warnOldLink } from './problems.ts';
 import { createConsole } from '../console.ts';
 
 const problem = (over = {}) => ({
@@ -271,4 +271,16 @@ test('unsaved edits: the row says from when they are and what taking them does; 
   assert.deepEqual(b.socket.requests('file:resolve'), []);
   click(host.querySelectorAll('button').find((x) => x.hasAttribute('data-armed')));
   assert.deepEqual(b.socket.requests('file:resolve'), [{ file: p.file, action: 'take-unsaved' }]);
+});
+
+test('an entry by the older link with ?key= is told once, and its mark leaves the address bar', () => {
+  const { table, toasts } = page();
+  const replaced = [];
+  const history = { replaceState: (_s, _t, url) => replaced.push(url) };
+  assert.equal(warnOldLink(table, { search: '?oldlink&debug', pathname: '/gm/', hash: '' }, history), true);
+  assert.deepEqual(replaced, ['/gm/?debug']);
+  assert.match(toasts[0].textContent, /\/gm\/enter#key=/);
+  assert.equal(toasts[0].classes.has('gm-toast-error'), true);
+  assert.equal(warnOldLink(table, { search: '?debug', pathname: '/gm/', hash: '' }, history), false);
+  assert.equal(toasts.length, 1);
 });

@@ -83,7 +83,7 @@ export function createSnapshots(o: {
       ...(past !== null ? { walls: past } : {}),
       ...(floors !== null ? { floors } : {}),
       ...(drawn.length ? { sketch: drawn } : {}),
-      sound: sound.now(),
+      sound: gm ? sound.now() : sound.heard(),
       ...o.rollAsks.first(a),
     };
   };

@@ -10,14 +10,21 @@ import type { RestKind } from '../rest.ts';
 export type CounterOp =
   /** The server assigns the id. */
   | { op: 'add'; name: string; cur: number; max: number | null }
-  | { op: 'set'; id: Id; cur?: number; max?: number | null; name?: string }
+  /** `was`: `cur` is a step from this value the sender saw, not a number to set; `over`: as in `VitalsSet`. */
+  | { op: 'set'; id: Id; cur?: number; was?: number; over?: number; max?: number | null; name?: string }
   | { op: 'remove'; id: Id }
   /** A permutation of the current ids. */
   | { op: 'order'; ids: Id[] };
 
 /** `base` = textTag of the text the edit started from. A mismatch is `conflict` with `current` = the stored text. */
 export interface TextEdit { base: string; text: string }
-export interface VitalsSet { hp?: number; hpMax?: number; hpTemp?: number }
+/**
+ * `was`: what the sender saw of a number he changed by a step (a press of «−», damage, healing, «+5»). The server adds the
+ * difference to the number of this moment (shared/vitals.ts). Without it the number is set as it is.
+ * `over`: what of the step had no room on the sender's number, signed as the step is: 10 of damage to one who had 2 are
+ * `hp: 0, was: { hp: 2 }, over: { hp: -8 }`, and take 10 from him who was healed meanwhile. Damage puts all of it in `hp`.
+ */
+export interface VitalsSet { hp?: number; hpMax?: number; hpTemp?: number; was?: { hp?: number; hpTemp?: number }; over?: { hp?: number; hpTemp?: number } }
 
 export interface CharPatch {
   name?: string;

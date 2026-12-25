@@ -9,7 +9,7 @@
 // Never a text of the people at the table: names, notes, abilities.
 
 import { EN } from './lang/en.ts';
-import { STARTER_EN } from './lang/starter-en.ts';
+import { STARTER_EN, STARTER_IDS, STARTER_TITLES } from './lang/starter-en.ts';
 import { starter } from './starter.ts';
 
 export const LANG_IDS = ['ru', 'en'] as const;
@@ -64,7 +64,7 @@ const kept = (): string | null => {
 const here: Lang = page.document === undefined ? 'ru'
   : chooseLang({ search: page.location?.search, kept: kept(), page: page.document.documentElement?.lang });
 let words: Record<string, string> | null = here === 'en' ? { ...EN } : null;
-if (here === 'en') starter.use(STARTER_EN);
+if (here === 'en') starter.use(STARTER_EN, { ids: STARTER_IDS, titles: STARTER_TITLES });
 if (page.document?.documentElement) page.document.documentElement.lang = here;
 if (here !== kept() && isLang(new URLSearchParams(page.location?.search ?? '').get('lang'))) {
   try {

@@ -37,6 +37,13 @@ const BESIDE = 0.2;
 const STEP = 0.4;
 /** So much lower is another storey, metres: a beam over a pit is a bridge, a rail over a floor is a rail. */
 const STOREY = 1.9;
+/** A side is a face this close to upright. */
+const UPRIGHT = 0.3;
+/** Pointed at by its side, a step is stood on this far in from the edge, and a thing is stood before at this distance, metres. */
+const ONTO = 0.15;
+const BEFORE = 0.3;
+/** A solid is looked for up to this high over a spot, metres. */
+const TALL = 12;
 /** Who stands behind a wall is seen over it when this height over the spot is, metres. */
 const HEAD = 1.6;
 
@@ -63,6 +70,7 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
   const normal = new THREE.Vector3();
   const above = new THREE.Vector3();
   const straightDown = new THREE.Vector3(0, -1, 0);
+  const straightUp = new THREE.Vector3(0, 1, 0);
   const screens = new Set<() => readonly THREE.Object3D[]>();
   let walkOf: ((key: string) => boolean | null) | null = null;
 
@@ -187,13 +195,56 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     return hit !== undefined;
   };
 
-  /** The first of the hits of one ray that a figurine can be put on. */
-  const footFloor = (hits: readonly THREE.Intersection[], drawn: boolean): THREE.Intersection | null => {
+  /** The level way out of a side; null: the face is no side. */
+  const outOf = (hit: THREE.Intersection): THREE.Vector3 | null => {
+    if (!hit.face) return null;
+    const out = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    return Math.abs(out.y) > UPRIGHT ? null : out.setY(0).normalize();
+  };
+  /** The top of the step whose side was hit; null: higher than a step over the floor before it, or no step at all. */
+  const stepOf = (hit: THREE.Intersection): THREE.Intersection | null => {
+    const out = outOf(hit);
+    if (out === null || hit.object instanceof THREE.InstancedMesh) return null;
+    const mesh = hit.object as THREE.Mesh;
+    const part = partOfFace(mesh, hit.faceIndex!);
+    if (!part && batchParts(mesh)) return null;
+    if (!part && !mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    box.copy(part ? part.local : mesh.geometry.boundingBox!).applyMatrix4(part ? part.matrix.clone().premultiply(mesh.matrixWorld) : mesh.matrixWorld);
+    const y = box.max.y;
+    const { x, z } = hit.point;
+    if (y - hit.point.y > STEP || fall(x + out.x * 0.05, y, z + out.z * 0.05) > STEP) return null;
+    const tread = footFloor(drop(x - out.x * ONTO, y + 0.05, z - out.z * ONTO), true);
+    return tread !== null && Math.abs(tread.point.y - y) < 0.05 ? { ...tread, distance: hit.distance } : null;
+  };
+  /** Whether the spot is inside a solid: a face that looks up is over it, and none that looks down is below that one. */
+  const buried = (p: THREE.Vector3): boolean => {
+    let lid = Infinity;
+    for (const h of drop(p.x, p.y + TALL, p.z)) if (h.point.y > p.y + 0.01 && solid(h) && shown(h.object) && facesUp(h)) lid = h.point.y;
+    if (lid === Infinity) return false;
+    raycaster.set(above.set(p.x, p.y + 0.01, p.z), straightUp);
+    return !raycaster.intersectObjects(standOn, true).some((h) => {
+      if (h.point.y >= lid || !h.face || !solid(h) || !shown(h.object)) return false;
+      return normal.copy(h.face.normal).transformDirection(h.object.matrixWorld).y < 0;
+    });
+  };
+  /** The floor right before the side that was hit. */
+  const beforeOf = (hit: THREE.Intersection): THREE.Intersection | null => {
+    const out = outOf(hit);
+    if (out === null) return null;
+    const floor = footFloor(drop(hit.point.x + out.x * BEFORE, hit.point.y + 0.05, hit.point.z + out.z * BEFORE), true);
+    return floor !== null && !buried(floor.point) ? { ...floor, distance: hit.distance } : null;
+  };
+
+  /** The first of the hits of one ray that a figurine can be put on. `aimed`: a ray of the pointer, which meets sides too. */
+  function footFloor(hits: readonly THREE.Intersection[], drawn: boolean, aimed = false): THREE.Intersection | null {
     /** The floor of the highest wall the ray went through. */
     let foot = -Infinity;
     /** The top of a thing nobody walks on, and how low it reaches: there may be nothing else to stand on. */
     let top: { hit: THREE.Intersection; low: number } | null = null;
-    for (const hit of hits) {
+    /** The first side of something solid the ray went in by. */
+    let side: THREE.Intersection | null = null;
+    for (const met of hits) {
+      let hit = met;
       if (!solid(hit) || (drawn && !shown(hit.object))) continue;
       const owner = ownerOf(hit);
       const wall = wallFoot(hit, owner);
@@ -201,18 +252,30 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
         foot = Math.max(foot, wall);
         continue;
       }
-      if (!facesUp(hit)) continue;
-      if (owner?.kind === 'thing' && !walks(owner.key)) {
+      const barred = owner?.kind === 'thing' && !walks(owner.key);
+      if (!facesUp(hit)) {
+        const step = aimed && !barred ? stepOf(hit) : null;
+        if (step === null) {
+          if (!barred) side ??= hit;
+          continue;
+        }
+        hit = step;
+      } else if (barred) {
         const b = pieces.get(owner.key)?.box;
         top ??= { hit, low: hit.point.y - (b ? b.max.y - b.min.y : 0) };
         continue;
+      } else if (owner === null && isLedge(hit)) {
+        continue;
+      } else if (aimed && side !== null && buried(hit.point)) {
+        const floor = beforeOf(side);
+        if (floor === null) return null;
+        hit = floor;
       }
-      if (owner === null && isLedge(hit)) continue;
       if (top !== null && hit.point.y < top.low - STOREY) return top.hit;
       return hit.point.y < foot - STOREY ? null : hit;
     }
     return top?.hit ?? null;
-  };
+  }
 
   // ── What the page asks ────────────────────────────────────────────────────
   /** The scene and its roof, which is in no level. */
@@ -236,7 +299,7 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     const targets = [...withRoof(), ...walls];
     const hits = raycaster.intersectObjects(targets, true);
     const roof = built.roof.visible ? hits.findIndex((h) => ofRoof(h.object) && solid(h) && shown(h.object)) : -1;
-    const hit = footFloor(roof < 0 ? hits : hits.slice(0, roof), true);
+    const hit = footFloor(roof < 0 ? hits : hits.slice(0, roof), true, true);
     if (hit === null) return null;
     const passed = hits.some((h) => h.distance < hit.distance && shown(h.object) && wallFoot(h, ownerOf(h)) !== null);
     return passed && walledOff(hit.point, targets) ? null : hit.point.clone();

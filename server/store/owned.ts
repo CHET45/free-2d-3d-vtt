@@ -11,7 +11,7 @@ import { deepEqual } from '../../shared/merge.ts';
 import { SCHEMA } from '../../shared/migrate.ts';
 import type { Collection, Id } from '../../shared/model.ts';
 import type { FileProblem, Notice } from '../../shared/protocol.ts';
-import { DELAYS_MS, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './atomic.ts';
+import { DELAYS_MS, givenUp, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './atomic.ts';
 import type { Flight } from './atomic.ts';
 import { COPY_MAX_BYTES, localMoment, parseStored } from './collection.ts';
 import type { StoreEnv, StoreProbe } from './collection.ts';
@@ -22,7 +22,7 @@ export interface OwnedSpec<T> {
   /** Where its backups go. */
   collection: Collection;
   id: Id;
-  /** False for the relay state: its copies are kept beside it. */
+  /** False: its copies are kept beside it, one of each reason. */
   backups: boolean;
   /** After migration. */
   parse(raw: Record<string, unknown>): Result<T>;
@@ -221,7 +221,8 @@ export async function openOwned<T>(
   async function unsaved(served: T): Promise<Issue | null> {
     if (!spec.backups) return null;
     try {
-      const found = await env.backups.newestPending(spec.collection, spec.id, parseBytes);
+      // a state over the limit is kept as .pending too (flushSync): it is named to the GM all the same
+      const found = await env.backups.newestPending(spec.collection, spec.id, (bytes) => parseStored(bytes, COPY_MAX_BYTES, spec.collection, (raw) => spec.parse(raw)));
       if (!found) return null;
       const written = await stat(spec.file).then((st) => st.mtimeMs, () => -Infinity);
       // the stamp of a copy is in whole seconds
@@ -257,6 +258,27 @@ export async function openOwned<T>(
   /** Why the last write failed, Russian. */
   let lastFailure = '';
   let busyProblem: FileProblem | null = null;
+  /** The value grew past what a start agrees to read: it is not written, the file keeps the last state that fits. */
+  let sizeProblem: FileProblem | null = null;
+
+  /** Whether these bytes may go to the file; one over the limit makes the problem once and is kept from the disk. */
+  function fits(bytes: Buffer): boolean {
+    if (bytes.length <= spec.maxBytes) {
+      if (sizeProblem) {
+        sizeProblem = null;
+        env.log(`Файл ${rel} снова помещается в предел и записывается`);
+        problemsChanged();
+      }
+      return true;
+    }
+    if (!sizeProblem) {
+      const why = `${bytes.length} байт при пределе ${spec.maxBytes}`;
+      env.log(`Файл ${rel} больше предела (${why}) и не записывается: на диске остаётся прежнее состояние`);
+      sizeProblem = problemOf('size', 'error', [{ path: '', code: 'size', level: 'error', msg: `состояние больше предела (${why}) и не записывается: на диске остаётся последнее, что в него помещалось, изменения пока только в памяти. Уберите лишнее (например, старые рисунки или записи), и файл запишется сам` }], { pending: true });
+      problemsChanged();
+    }
+    return false;
+  }
 
   function problemsChanged(): void {
     for (const fn of problemFns) {
@@ -468,7 +490,17 @@ export async function openOwned<T>(
     lastWriteAt = env.clock();
     let ok = false;
     try {
-      ok = await replace(Buffer.from(spec.print(next), 'utf8'));
+      const bytes = Buffer.from(spec.print(next), 'utf8');
+      // a file the next start would take for broken is not written: the one on the disk stays the last good state
+      if (!fits(bytes)) {
+        // not a busy file: the next set writes at once, once it fits again
+        parked = false;
+        if (retry) clearTimeout(retry);
+        retry = null;
+        for (const done of covered) done();
+        return;
+      }
+      ok = await replace(bytes);
     } catch (e) {
       lastFailure = `сбой: ${textOf(e)}`;
       env.log(`Сбой при записи ${rel}: ${textOf(e)}`);
@@ -504,15 +536,24 @@ export async function openOwned<T>(
       timer = null;
       due = Infinity;
       // a write on its way may not land before the process ends, so its value is written here as well
-      if (!dirty && running === null) return;
+      // a state over the limit was never written: it is not lost at exit either
+      if (!dirty && running === null && sizeProblem === null) return;
       try {
         const bytes = Buffer.from(spec.print(value), 'utf8');
+        if (!fits(bytes)) {
+          // the file keeps the last state that fits; this one waits in backups as a busy file's would (once per value)
+          if (!spec.backups || pendingKept === value) return;
+          const copy = env.backups.keepSync(spec.collection, spec.id, bytes, 'pending');
+          pendingKept = value;
+          env.log(`Файл ${rel} больше предела и не записан при выходе; последнее состояние сохранено в ${relOf(env.campaignDir, copy)}`);
+          return;
+        }
         if (flight !== null) settleFlight(flight);
         let state = replaceGuardedSync(spec.file, bytes, diskTag, env.tmpDir);
         // a write that was on its way may have landed already: its bytes are the server's own
         if (state === 'changed' && writing !== null) state = replaceGuardedSync(spec.file, bytes, writing, env.tmpDir);
         if (state !== 'written') {
-          const why = state === 'busy' ? 'файл занят' : 'он изменён снаружи';
+          const why = givenUp(spec.file) ? 'папку кампании занял другой сервер' : state === 'busy' ? 'файл занят' : 'он изменён снаружи';
           if (!spec.backups) {
             env.log(`Файл ${rel} не записан при выходе: ${why}`);
             return;
@@ -536,7 +577,7 @@ export async function openOwned<T>(
     },
 
     problems: () => {
-      const p = busyProblem ?? readProblem;
+      const p = sizeProblem ?? busyProblem ?? readProblem;
       return p ? [p] : [];
     },
     onProblems(fn) {

@@ -1,6 +1,6 @@
 // engine/settings/notice.ts
 // Telling the player that the browser draws without the video card (software.ts): the game will be slow, and what
-// helps. A card at the top of the screen once the page has loaded, until the player closes it (kept in the browser,
+// helps. A card over the bottom panel once the page has loaded, until the player closes it (kept in the browser,
 // so it is not shown again); the same words stay in the panel «Настройки» (panel.ts) for as long as it lasts. It never
 // stands in the way: no veil, nothing waits for it, the scene takes every press outside the card.
 

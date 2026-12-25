@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import type { SchemaHooks } from '../shared/hooks.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
-import type { Ack, ChroniclePlace, Notice, PlaySessionStatus, Requests } from '../shared/protocol.ts';
+import type { Ack, ChroniclePlace, FileProblem, Notice, PlaySessionStatus, Requests } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import { openChronicle, placeText } from './chronicle.ts';
 import type { Chronicle, ChronicleBody, ChronicleCarry, ChronicleTrouble } from './chronicle.ts';
@@ -18,6 +18,7 @@ import type { World } from './world.ts';
 import { maskLines, snapshotLine } from './chronicle-diff.ts';
 import { clearConditionHistory } from './conditions.ts';
 import { clearEffectHistory } from './effects.ts';
+import { givenUp } from './store/atomic.ts';
 import type { Settings } from '../shared/model.ts';
 
 /** The switches of the start, with the pause as it is now: it is about the people at the table, not about the world. */
@@ -44,6 +45,8 @@ export interface PlaySessions {
   fit(kx:number,kz:number,lift?:FloorShift['lift']):void;
   /** Starts recording at once as the session of `carry`, the GM's start without a request; false when it could not. */
   resume(carry:ChronicleCarry):Promise<boolean>;
+  /** The kept start that could not be read at the open, for the GM's list of files, until a new start is kept; empty otherwise. */
+  problems():FileProblem[];
   close():void;
 }
 
@@ -70,6 +73,7 @@ function patiently<T>(run:()=>T):T {
 function atomic(file:string,value:unknown,expect?:string|null):string {
   const raw=Buffer.from(JSON.stringify(value));
   if(raw.length>MAX_BYTES) throw new Error('снимок превышает предел 32 МиБ');
+  if(givenUp(file)) throw new Error('папку кампании занял другой сервер');
   fs.mkdirSync(path.dirname(file),{recursive:true});
   const old=bytes(file);
   if(expect!==undefined&&(old===null?null:hash(old))!==expect) throw new Error('файл снимка изменён вне стола');
@@ -149,8 +153,11 @@ export function openPlaySessions(o:{
     return {...captureCheckpoint(o.world,o.relay.checkpoint(),o.clock(),o.frames()),...(kept?{walls:kept}:{})};
   };
   const persist=()=>{tag=atomic(file,{v:1,scene:o.scene,status:state,baseline},tag);};
+  /** The kept start that did not read: its bytes lie beside under their own name, and the GM's list of files names it. */
+  let unread:FileProblem|null=null;
+  let raw:Buffer|null=null;
   try {
-    const raw=patiently(()=>bytes(file));
+    raw=patiently(()=>bytes(file));
     if(raw) {
       tag=hash(raw);
       const stored=JSON.parse(raw.toString('utf8'));
@@ -160,7 +167,23 @@ export function openPlaySessions(o:{
       // the snapshot is good whether or not this write gets through: the file keeps the one it has
       try {persist();} catch(e) {o.log(`Сессия: состояние при запуске не записано, точка начала на месте: ${e instanceof Error?e.message:String(e)}`);}
     }
-  } catch(e) {baseline=null;o.log(`Сессия: сохранённый снимок недоступен: ${e instanceof Error?e.message:String(e)}`);}
+  } catch(e) {
+    baseline=null;
+    const why=e instanceof Error?e.message:String(e);
+    // the next start of recording writes the file anew: what it held is kept first, a newer broken one in place of an older
+    const copy=path.join(path.dirname(file),`${o.scene}.corrupt.json`);
+    const rel=path.relative(o.dir,copy).split(path.sep).join('/');
+    let kept=false;
+    if(raw) {
+      try {fs.writeFileSync(copy,raw);kept=true;} catch(err) {o.log(`Сессия: копия испорченной точки начала не сохранена: ${err instanceof Error?err.message:String(err)}`);}
+    }
+    const text=kept
+      ?`Точка начала вечера не прочитана (${why}): «Вернуть к началу» недоступно, пока запись не начнётся снова. Файл сохранён в ${rel}`
+      :`Точка начала вечера не прочитана (${why}): «Вернуть к началу» недоступно, пока запись не начнётся снова`;
+    o.log(text);
+    unread={file:path.relative(o.dir,file).split(path.sep).join('/'),kind:'syntax',level:'error',issues:[{path:'',code:'invariant',level:'error',msg:text}],at:o.clock(),entity:null,serving:'nothing',pending:false,actions:[]};
+    o.notice?.({level:'error',code:'internal',text});
+  }
   pruneResetCopies(path.dirname(file),o.scene,o.log);
 
   function pause():void {
@@ -209,6 +232,8 @@ export function openPlaySessions(o:{
           const recording={...state,active:true};
           try { tag=atomic(file,{v:1,scene:o.scene,status:recording,baseline},tag);state=recording; }
           catch(e) {chronicle?.close();chronicle=null;baseline=before;state=previous;try{persist();}catch{}throw e;}
+          // the file holds a start that reads now
+          unread=null;
           clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime();o.resync();
         } else if(req.action==='stop') {
           const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
@@ -259,6 +284,7 @@ export function openPlaySessions(o:{
       if(!r.ok) o.log(`Запись сессии ${carry.session} не продолжена на этой сцене: ${r.msg??r.code}`);
       return r.ok;
     },
+    problems:()=>unread?[unread]:[],
     close(){if(state.active){pause();try{persist();}catch(e){o.log(`Сессия: состояние остановки не сохранено: ${String(e)}`);}}},
   };
   return api;

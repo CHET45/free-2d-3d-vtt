@@ -18,6 +18,7 @@ export function sizeText(bytes: number): string {
 const files = (n: number): string => plural(n, [t`${n} файл`, t`${n} файла`, t`${n} файлов`]);
 const pictures = (n: number): string => plural(n, [t`${n} картинка`, t`${n} картинки`, t`${n} картинок`]);
 const scenes = (n: number): string => plural(n, [t`${n} сцена`, t`${n} сцены`, t`${n} сцен`]);
+const sessions = (n: number): string => plural(n, [t`${n} запись`, t`${n} записи`, t`${n} записей`]);
 
 export function mountStorage(host: HTMLElement): void {
   let look: StorageLook | null = null;
@@ -37,7 +38,7 @@ export function mountStorage(host: HTMLElement): void {
       else {
         look = at ? body.look ?? null : (body as unknown as StorageLook);
         const n = body.files ?? 0;
-        done = at === '/pictures' ? t`Убрано в корзину: ${pictures(n)}. Вернуть можно в «Картинках кампании».` : at === '/scenes' ? t`Убрано: ${scenes(n)}.` : '';
+        done = at === '/pictures' ? t`Убрано в корзину: ${pictures(n)}. Вернуть можно в «Картинках кампании».` : at === '/scenes' ? t`Убрано: ${scenes(n)}.` : at === '/records' ? t`Убрано: ${sessions(n)}.` : '';
       }
     } catch {
       error = t('Сервер не ответил. Проверьте, что он запущен, и нажмите ещё раз.');
@@ -96,13 +97,16 @@ export function mountStorage(host: HTMLElement): void {
         ${row(t('Корзина картинок и звуков'), l.bin, files)}
         ${row(t('Резервные копии'), l.copies, files)}
         ${row(t('Удалённые сцены'), removed, scenes)}
+        ${l.records ? row(t('Записи сессий'), { files: l.records.sessions, bytes: l.records.bytes }, sessions) : nothing}
       </ul>
       ${l.unused.files ? html`<p class="gm-note">${t`Не нужны: ${pictures(l.unused.files)}, ${sizeText(l.unused.bytes)}. Их нет ни у персонажей, ни у вещей, ни на картах, ни в резервных копиях.`}</p>
         <div>${twoStep(t('Убрать ненужные картинки'), t`Точно? ${pictures(l.unused.files)} в корзину`, () => void ask('/pictures'), { cls: 'danger', disabled: busy })}</div>`
         : html`<p class="gm-note">${t('Ненужных картинок нет. Загруженные за последние сутки не считаются: они могут понадобиться.')}</p>`}
       ${l.old.files ? html`<p class="gm-note">${t`Удалены больше ${l.days} дней назад: ${l.removed.length === l.old.files ? t('все ') : ''}${scenes(l.old.files)}, ${sizeText(l.old.bytes)}.`}</p>
         <div>${twoStep(t('Очистить старые удалённые сцены'), t`Точно? ${scenes(l.old.files)} с фигурками и вещами, вернуть будет нельзя`, () => void ask('/scenes'), { cls: 'danger', disabled: busy })}</div>`
-        : removed.files ? html`<p class="gm-note">${t`Удалённую сцену можно вернуть в разделе «Сцены». Очистить её здесь можно через ${l.days} дней после удаления.`}</p>` : nothing}`;
+        : removed.files ? html`<p class="gm-note">${t`Удалённую сцену можно вернуть в разделе «Сцены». Очистить её здесь можно через ${l.days} дней после удаления.`}</p>` : nothing}
+      ${l.oldRecords?.sessions ? html`<p class="gm-note">${t`Старше последних ${l.keepRecords ?? 0}: ${sessions(l.oldRecords.sessions)}, ${sizeText(l.oldRecords.bytes)}. Последние записи и та, что идёт сейчас, остаются.`}</p>
+        <div>${twoStep(t('Убрать старые записи сессий'), t`Точно? ${sessions(l.oldRecords.sessions)}: они уйдут из списка записей и через ${l.days} дней будут удалены насовсем`, () => void ask('/records'), { cls: 'danger', disabled: busy })}</div>` : nothing}`;
   }
 
   function paint(): void {

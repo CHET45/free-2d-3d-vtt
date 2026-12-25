@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Counter } from '../../../shared/model.ts';
-import { setCounter } from '../state/edits.ts';
+import { setCounterCur } from '../state/edits.ts';
 import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
 import { openNumberPop } from './number-pop.ts';
@@ -46,7 +46,7 @@ export function counterBar(table: Table, target: Target, c: Counter, o: CounterB
       value: () => latestCounter(table, target, c).cur,
       range: LIMITS.counter,
       max: () => latestCounter(table, target, c).max ?? LIMITS.counter[1],
-      commit: (cur) => store.patchVitals(target, setCounter(c.id, { cur })),
+      commit: (cur, step) => store.patchVitals(target, setCounterCur(c.id, cur, step)),
     });
     o.onNumber?.(at);
   };

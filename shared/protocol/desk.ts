@@ -52,6 +52,10 @@ export interface StorageLook {
   /** Those of them removed more than `days` ago. */
   old: StorageAmount;
   days: number;
+  /** The recorded sessions (campaign/chronicle/), and those past the newest `keepRecords` that may go; absent: an older server. */
+  records?: StorageAmount & { sessions: number };
+  oldRecords?: StorageAmount & { sessions: number };
+  keepRecords?: number;
 }
 
 /** Where a picture of the campaign is met: «copy» and «record» only remember it, everything else is in play. */

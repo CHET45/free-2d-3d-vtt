@@ -1,12 +1,14 @@
 // The section «Музыка» of the console: what plays at the table — the music and, over it, the noise of the place — and the
 // tracks of the campaign. A track is an asset like a picture (server/assets.ts); removed, it waits in the bin of «Картинки
-// кампании». Nothing here is optimistic: the section shows what the server sent back (engine/table/sound.ts).
+// кампании». Nothing here is optimistic: the section shows what the server sent back (engine/table/sound.ts). The list of the
+// music is the server's too; a track goes in with its length, which this browser reads off the file first (server/sound.ts).
 
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { assetUrl } from '../../../shared/ids.ts';
 import type { AssetId, AssetMeta } from '../../../shared/model.ts';
-import type { SoundChannel } from '../../../shared/protocol.ts';
+import { LIMITS } from '../../../shared/limits.ts';
+import type { SoundChannel, SoundListItem } from '../../../shared/protocol.ts';
 import { CHANNELS } from '../../table/sound.ts';
 import type { SoundStatus } from '../../table/sound.ts';
 import type { Table } from '../../table/table.ts';
@@ -29,6 +31,37 @@ const ACCEPT = '.mp3,.ogg,.oga,.m4a,audio/mpeg,audio/ogg,audio/mp4';
 const SEND_MS = 150;
 /** So many tracks are found by eye. */
 const SEARCH_FROM = 9;
+/** A file whose length is not read in this time does not go on the list. */
+const MEASURE_MS = 20_000;
+
+/** How long a track plays: «3:05», «1:02:40». */
+export function lengthText(ms: number): string {
+  const s = Math.round(ms / 1000);
+  const mm = String(Math.floor(s / 60) % 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${mm.padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+}
+
+/** The length of a track as this browser reads it, ms; null when it cannot. */
+function measure(id: AssetId): Promise<number | null> {
+  return new Promise((done) => {
+    const el = new Audio();
+    const end = (ms: number | null): void => {
+      clearTimeout(timer);
+      el.removeAttribute('src');
+      done(ms);
+    };
+    const timer = setTimeout(() => end(null), MEASURE_MS);
+    el.preload = 'metadata';
+    // rounded down: the next track rather comes a moment early than after a silence
+    el.addEventListener('loadedmetadata', () => end(Number.isFinite(el.duration) && el.duration > 0
+      ? Math.min(LIMITS.soundMs[1], Math.max(LIMITS.soundMs[0], Math.floor(el.duration * 1000))) : null));
+    el.addEventListener('error', () => end(null));
+    el.src = assetUrl(id);
+    // a phone that saves traffic may read nothing of an element that is only given an address
+    el.load();
+  });
+}
 
 /** The name without what every file of sound ends with. */
 export const trackName = (name: string): string => name.replace(/\.(?:mp3|ogg|oga|m4a)$/i, '') || name;
@@ -45,8 +78,10 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
   const timers: Partial<Record<SoundChannel, number>> = {};
   /** What the GM listens to alone. */
   let trying: { id: AssetId; el: HTMLAudioElement } | null = null;
+  /** The track whose length is being read before it goes on the list. */
+  let measuring: AssetId | null = null;
 
-  async function send(name: 'sound:play' | 'sound:set' | 'sound:stop', body: object): Promise<void> {
+  async function send(name: 'sound:play' | 'sound:set' | 'sound:stop' | 'sound:list' | 'sound:next', body: object): Promise<void> {
     const r = await store.wire.request(name, body);
     if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
   }
@@ -100,6 +135,35 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
     paint();
   }
 
+  const listNow = () => sound.now().music.list;
+  const nameOf = (id: AssetId): string => trackName(tracks?.find((a) => a.id === id)?.name ?? listNow()?.items.find((x) => x.asset === id)?.name ?? t('Файл'));
+  /** Known to be gone: the list of the files has come, and it is not there. */
+  const lost = (id: AssetId): boolean => tracks !== null && !tracks.some((a) => a.id === id);
+  const setList = (items: SoundListItem[], shuffle = listNow()?.shuffle ?? false): Promise<void> =>
+    send('sound:list', { items: items.map(({ asset, ms }) => ({ asset, ms })), shuffle });
+
+  async function enlist(a: AssetMeta): Promise<void> {
+    if (measuring) return;
+    error = '';
+    measuring = a.id;
+    paint();
+    const ms = await measure(a.id);
+    measuring = null;
+    if (ms === null) {
+      error = t`${trackName(a.name)}: браузер не смог узнать длину файла, в список он не встал.`;
+      paint();
+      return;
+    }
+    await setList([...listNow()?.items ?? [], { asset: a.id, ms }]);
+    paint();
+  }
+  function move(i: number, by: number): void {
+    const items = [...listNow()?.items ?? []];
+    const [x] = items.splice(i, 1);
+    items.splice(i + by, 0, x);
+    void setList(items);
+  }
+
   function slide(ch: SoundChannel, value: number): void {
     held[ch] = value;
     timers[ch] ??= window.setTimeout(() => {
@@ -116,22 +180,42 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
   const channelBlock = (ch: SoundChannel): Tpl => {
     const track = sound.now()[ch];
     const volume = held[ch] ?? track.volume;
-    const name = track.asset === null ? '' : trackName(tracks?.find((a) => a.id === track.asset)?.name ?? t('файл'));
+    const name = track.asset === null ? '' : nameOf(track.asset);
+    const list = ch === 'music' ? track.list : undefined;
     const said = track.asset === null ? undefined : STATUS[sound.status(ch)];
     return html`<div class="gm-item gm-sound" data-channel=${ch}>
       <div class="gm-item-t"><b>${NAME[ch]}</b><span class="gm-sound-now">${track.asset === null ? t('не играет') : name}</span>
+        ${list ? html`<button class="btn" type="button" title=${t('Всем следующую дорожку списка')} @click=${() => void send('sound:next', { index: list.order[(list.at + 1) % list.order.length] })}>${list.at < 0 ? t('Играть список') : t('Следующая')}</button>` : nothing}
         ${track.asset === null ? nothing : html`<button class="btn" type="button" @click=${() => void send('sound:stop', { channel: ch })}>${t('Стоп')}</button>`}</div>
       <div class="gm-sound-row">
         <label>${t('Громкость')}<input type="range" min="0" max="1" step="0.05" .value=${String(volume)} aria-label=${t`Громкость: ${NAME[ch].toLowerCase()}`}
           @input=${(e: Event) => slide(ch, Number((e.currentTarget as HTMLInputElement).value))}><span>${Math.round(volume * 100)}%</span></label>
         <label class="gm-check"><input type="checkbox" .checked=${track.loop} @change=${(e: Event) => void send('sound:set', { channel: ch, loop: (e.currentTarget as HTMLInputElement).checked })}>${t('По кругу')}</label>
+        ${list ? html`<label class="gm-check"><input type="checkbox" .checked=${list.shuffle} @change=${(e: Event) => void setList(list.items, (e.currentTarget as HTMLInputElement).checked)}>${t('Вперемешку')}</label>` : nothing}
       </div>
-      ${said ? html`<p class="gm-note">${said}</p>` : nothing}</div>`;
+      ${said ? html`<p class="gm-note">${said}</p>` : nothing}
+      ${ch === 'music' ? playlist() : nothing}</div>`;
   };
+
+  /** The list of the music in the GM's order; what plays now is marked. */
+  function playlist(): Tpl {
+    const list = sound.now().music.list;
+    if (!list) return html`<p class="gm-note">${t('Списка нет. «В список» у звука ниже ставит его в очередь: дорожки сыграют одна за другой.')}</p>`;
+    const now = list.at < 0 ? -1 : list.order[list.at];
+    const n = list.items.length;
+    return html`<ol class="gm-sound-list" aria-label=${t('Список музыки')}>${list.items.map((x, i) => html`<li class=${i === now ? 'on' : ''} aria-current=${i === now ? 'true' : 'false'}>
+        <button class="btn gm-sound-try" type="button" title=${t('Играть всем с этой дорожки')} aria-label=${t`Играть всем: ${nameOf(x.asset)}`} ?disabled=${lost(x.asset)} @click=${() => void send('sound:next', { index: i })}>▶</button>
+        <span class="gm-sound-name"><b>${nameOf(x.asset)}</b><span class="gm-note">${lost(x.asset) ? t('Файл пропал: уберите дорожку или верните файл') : lengthText(x.ms)}</span></span>
+        <button class="btn gm-sound-try" type="button" title=${t('Выше')} aria-label=${t`Выше: ${nameOf(x.asset)}`} ?disabled=${i === 0} @click=${() => move(i, -1)}>↑</button>
+        <button class="btn gm-sound-try" type="button" title=${t('Ниже')} aria-label=${t`Ниже: ${nameOf(x.asset)}`} ?disabled=${i === n - 1} @click=${() => move(i, 1)}>↓</button>
+        <button class="btn gm-sound-try" type="button" title=${t('Убрать из списка')} aria-label=${t`Убрать из списка: ${nameOf(x.asset)}`}
+          @click=${() => void setList(list.items.filter((_, j) => j !== i))}>×</button></li>`)}</ol>`;
+  }
 
   const row = (a: AssetMeta): Tpl => {
     const now = sound.now();
     const plays = CHANNELS.filter((ch) => now[ch].asset === a.id);
+    const listed = now.music.list?.items.some((x) => x.asset === a.id) === true;
     const heard = trying?.id === a.id;
     return html`<li class=${plays.length ? 'on' : ''}>
       <button class="btn gm-sound-try" type="button" aria-pressed=${String(heard)} aria-label=${heard ? t`Остановить: ${trackName(a.name)}` : t`Послушать только у себя: ${trackName(a.name)}`}
@@ -139,7 +223,9 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
       <span class="gm-sound-name"><b>${trackName(a.name)}</b><span class="gm-note">${plays.length ? t`Играет: ${plays.map((ch) => NAME[ch].toLowerCase()).join(t(' и '))}` : sizeText(a.bytes)}</span></span>
       <button class="btn" type="button" title=${t('Включить всем как музыку')} @click=${() => { quiet(); void send('sound:play', { channel: 'music', asset: a.id }); }}>${t('Музыкой')}</button>
       <button class="btn" type="button" title=${t('Включить всем поверх музыки: дождь, таверна, лес')} @click=${() => { quiet(); void send('sound:play', { channel: 'ambient', asset: a.id }); }}>${t('Фоном')}</button>
-      ${plays.length ? nothing : twoStep(t('Убрать'), t('В корзину?'), () => void remove(a), { disabled: sending !== '' })}</li>`;
+      ${listed ? nothing : html`<button class="btn" type="button" title=${t('Поставить в конец списка музыки')} ?disabled=${measuring !== null || (now.music.list?.items.length ?? 0) >= LIMITS.soundList}
+        @click=${() => void enlist(a)}>${measuring === a.id ? t('Читаю…') : t('В список')}</button>`}
+      ${plays.length || listed ? nothing : twoStep(t('Убрать'), t('В корзину?'), () => void remove(a), { disabled: sending !== '' })}</li>`;
   };
 
   function library(): Tpl {

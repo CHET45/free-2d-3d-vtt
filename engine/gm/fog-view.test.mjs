@@ -12,6 +12,8 @@ test('the state line says off, no geometry, building, or what it counts', () => 
   assert.match(fogLine(status({ on: false, cells: 'off' })), /Выключен/);
   assert.match(fogLine(status({ geometry: false, cells: 'none' })), /Геометрии обзора нет/);
   assert.match(fogLine(status({ cells: 'building' })), /строятся/);
+  assert.match(fogLine(status({ cells: 'failed' })), /не удалось.*у игроков сцена тёмная/);
+  assert.match(fogLine(status({ uncounted: [{ id: 'ilya', name: 'Илья' }] })), /персонажи \(Илья\), не удалось/);
   assert.match(fogLine(status()), /1200 клеток, персонажей 1/);
   assert.equal(blindLine(status()), '');
   assert.match(blindLine(status({ blind: [{ token: 't', name: 'Акира' }] })), /Акира/);

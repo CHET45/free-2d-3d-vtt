@@ -485,6 +485,8 @@ export interface Policy {
   anyDevice: boolean;
   /** PCs one name may hold by claim or create. Default 4, range 1..12. */
   maxOwned: number;
+  /** Players may write to one another in the journal; the GM reads such lines too. Default true. */
+  playerMessages: boolean;
 }
 
 export interface CampaignSettings {
@@ -1163,7 +1165,7 @@ export function defaultSettings(): CampaignSettings {
     session: 1,
     statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
     // players get their characters from the GM; a campaign may open creating in its settings.json
-    policy: { claims: true, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4 },
+    policy: { claims: true, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4, playerMessages: true },
   };
 }
 

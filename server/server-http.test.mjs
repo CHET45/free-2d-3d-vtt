@@ -193,7 +193,8 @@ test('the GM\'s link holds the key after #; its page takes it off the address an
 test('the GM\'s link of an older table, with the key in the address, still opens his page', async () => {
   const key = readFileSync(join(ROOT, 'server', '.gm-key'), 'utf8').trim();
   const r = await fetch(`http://127.0.0.1:${port}/gm/?key=${encodeURIComponent(key)}`, { redirect: 'manual' });
-  assert.deepEqual([r.status, r.headers.get('location')], [302, '/gm/']);
+  // and the page warns: such an address stays in the browser's history
+  assert.deepEqual([r.status, r.headers.get('location')], [302, '/gm/?oldlink']);
   assert.match(r.headers.get('set-cookie'), /^gmkey=/);
   assert.equal((await fetch(`http://127.0.0.1:${port}/gm/?key=wrong`, { redirect: 'manual' })).status, 404);
 });

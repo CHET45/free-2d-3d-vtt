@@ -16,6 +16,20 @@ export function discRadius(cells: number, step: number): number {
   return (cells * step * DISC_FILL) / 2;
 }
 
+/** What stands over the map at the top of the screen, CSS pixels: the bar of the round with the order of turns. */
+export interface Over { left: number; right: number; bottom: number }
+
+/** A plate in full is about this big: it is asked for before the plate is drawn. CSS pixels. */
+const PLATE = { half: 48, h: 40 };
+
+/** Where the plate of a chosen figurine goes: over its disc, or under it when the bar at the top would cover it there. `sy`: the middle of the disc, `r` its radius on the screen. */
+export function platePlace(sx: number, sy: number, r: number, over: Over | null): { y: number; under: boolean } {
+  const y = sy - r - 4;
+  const hidden = over !== null && y - PLATE.h < over.bottom && sx + PLATE.half > over.left && sx - PLATE.half < over.right;
+  // the point of the disc that shows where it looks may face down
+  return hidden && sy + r > over.bottom ? { y: sy + r + 10, under: true } : { y, under: false };
+}
+
 export interface Pickable {
   id: string;
   x: number;

@@ -6,7 +6,8 @@
 import { html, nothing, render } from 'lit-html';
 import { t } from '../../../shared/i18n.ts';
 import type { Vec3 } from '../../../shared/model.ts';
-import type { RevealPayload, Snapshot } from '../../../shared/protocol.ts';
+import type { FogCover, RevealPayload, Snapshot } from '../../../shared/protocol.ts';
+import { coverLine } from '../../fog/absent.ts';
 import { curtain, onCurtain } from '../scene-curtain.ts';
 import type { Table } from '../../table/table.ts';
 import { roundLabel } from '../../table/state/turn.ts';
@@ -26,8 +27,8 @@ export interface TvScene {
   camera: TvCamera;
   /** The map is dark but for what somebody sees: walls, the darkness of the map or the fog of war. */
   dark(): boolean;
-  /** Dark till a page of the GM opens. */
-  blind?(): boolean;
+  /** Why nothing of the scene shows at all. */
+  cover?(): FogCover | null;
   onDark(fn: () => void): void;
 }
 
@@ -95,7 +96,8 @@ export function mountTv(table: Table, socket: SessionSocket, key: string | null,
     if (link === 'full') return t('Стол заполнен — пробую снова…');
     if ((link === 'lost' || link === 'connecting') && long) return t('Нет связи — переподключаюсь…');
     if (store.phase() !== 'ready') return null;
-    if (scene.blind?.() === true) return t('Пока темно: сцена откроется, когда ведущий откроет свою страницу.');
+    const covered = coverLine(scene.cover?.() ?? null);
+    if (covered !== '') return covered;
     if (scene.dark() && !store.tokens().some((x) => looksThrough(store.me(), store.charOf(x.id)))) return t('Здесь темно: персонажей игроков на сцене пока нет.');
     if (ctx.state.sound !== false && (['music', 'ambient'] as const).some((c) => table.sound.status(c) === 'blocked')) return t('Музыка играет: нажмите OK на пульте, чтобы услышать её здесь.');
     return null;

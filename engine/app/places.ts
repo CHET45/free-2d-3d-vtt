@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { BuiltScene, Place } from '../scene.ts';
 import type { Surfaces } from '../surfaces.ts';
 import type { UI, UIConfig } from '../ui.ts';
+import type { AppContext } from './context.ts';
 
 export interface PlacesHost {
   built: Pick<BuiltScene, 'places' | 'picking'>;
@@ -29,6 +30,10 @@ export function createPlaces({ built, ui, open, redraw }: PlacesHost) {
     redraw();
   };
 
+  let grasp: Parameters<AppContext['labelsYield']>[0] | null = null;
+  /** The size of a label by its element: its text never changes, and asking the page every frame would lay it out anew. */
+  const sizes = new WeakMap<HTMLElement, readonly [number, number]>();
+
   const tmp = new THREE.Vector3();
   const toLabel = new THREE.Vector3();
   const camDir = new THREE.Vector3();
@@ -36,6 +41,10 @@ export function createPlaces({ built, ui, open, redraw }: PlacesHost) {
     get: (id: string): Place | undefined => byId.get(id),
     /** `AppContext.veilPlaces`. */
     veil,
+    /** `AppContext.labelsYield`. */
+    yieldTo(fn: NonNullable<typeof grasp>): void {
+      grasp = fn;
+    },
     /** Other places in the scene and in its menu, on these levels. */
     replace(places: readonly Place[], levels: UIConfig['levels']): void {
       for (const p of built.places) if (!places.includes(p)) for (const m of p.proxies) m.removeFromParent();
@@ -58,6 +67,7 @@ export function createPlaces({ built, ui, open, redraw }: PlacesHost) {
     /** On a drawn frame: the labels stand over their places. `show`: they are on at all. */
     labels(show: boolean, camera: THREE.Camera, width: number, height: number): void {
       camera.getWorldDirection(camDir);
+      const held = show ? grasp?.(width, height) ?? [] : [];
       for (const p of built.places) {
         const l = ui.labels.get(p.id);
         if (!l) continue;
@@ -78,6 +88,9 @@ export function createPlaces({ built, ui, open, redraw }: PlacesHost) {
         const x = (tmp.x * 0.5 + 0.5) * width;
         const y = (-tmp.y * 0.5 + 0.5) * height;
         l.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+        if (held.length > 0 && !sizes.has(l)) sizes.set(l, [l.offsetWidth, l.offsetHeight]);
+        const [w, h] = sizes.get(l) ?? [0, 0];
+        l.classList.toggle('yields', held.some((b) => x + w / 2 > b.x0 && x - w / 2 < b.x1 && y > b.y0 && y - h < b.y1));
       }
     },
   };

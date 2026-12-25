@@ -70,6 +70,15 @@ export function createFogTell<S extends Page>(o: {
     s.emit('fog:grid', 'wait');
   }
 
+  /** What the characters see cannot be counted: the scene is covered, and stays so, for what it hides is not known. */
+  function failed(s: S, t: Told, char: Id | undefined): void {
+    if (char !== undefined) return off(s, t);
+    if (t.waits === 'failed') return;
+    forgetShape(t);
+    t.waits = 'failed';
+    s.emit('fog:grid', 'failed');
+  }
+
   /**
    * The fog is on and the server has no geometry of the scene to see by: figurines and things reach no player, and the
    * scene stays covered with them till a page of the GM brings it. Drawn whole it would show every room to whoever
@@ -88,11 +97,14 @@ export function createFogTell<S extends Page>(o: {
     const shape = o.fog.shape();
     if (shape === null) return eyes.char === undefined ? blind(s, t) : off(s, t);
     if (shape === 'wait') return hold(s, t, eyes.char);
+    if (shape === 'failed') return failed(s, t, eyes.char);
     const ver = o.fog.sidesVer(eyes.viewer, eyes.char);
     if (ver === t.ver) return;
     const sides = o.fog.sides(eyes.viewer, eyes.char);
     // an answer of the cells is on its way: it tells again
     if (sides === null) return hold(s, t, eyes.char);
+    // a page that holds a shape keeps what it knew
+    if (sides === 'failed') return t.cellsId === '' ? failed(s, t, eyes.char) : undefined;
     t.ver = ver;
     let whole = false;
     if (t.cellsId !== shape.cellsId) {

@@ -9,7 +9,7 @@ import { nameKey } from '../../../shared/ids.ts';
 import type { AssetId, Id } from '../../../shared/model.ts';
 import type { JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
 import { formatFeet } from '../../../shared/units.ts';
-import { isCriticalHit } from '../state/rolls.ts';
+import { isCriticalHit, rollName } from '../state/rolls.ts';
 import { heard, t } from '../../../shared/i18n.ts';
 
 /** The GM's colour in the journal: the mockup's accent (--acc). */
@@ -47,7 +47,8 @@ export interface LineCtx {
 export type LineBody =
   | { type: 'text'; text: string; note: string | null }
   | { type: 'roll'; total: number; label: string; how: string; critical?: true }
-  | { type: 'picture'; asset: AssetId; title: string; note: string | null }
+  /** A picture or a text the GM showed: `asset`, `text` or both. */
+  | { type: 'picture'; asset?: AssetId; title: string; text?: string; note: string | null }
   | { type: 'cast'; glyph: string; glyphColor: string; text: string; note: string | null };
 
 export type LineView =
@@ -116,12 +117,18 @@ function author(c: LineCtx, by: string, role: 'gm' | 'player'): { who: string; c
 
 function castLine(id: string, cast: JournalCast, c: LineCtx): LineView {
   const mine = cast.by === '' ? c.role === 'gm' : own(c, cast.by, 'player');
-  const targets = cast.targets.map((t) => t.name).join(', ');
+  const names = (list: readonly { name: string }[]): string => list.map((x) => x.name).join(', ');
+  let targets = names(cast.targets);
   const notes: string[] = [];
   const gm = cast.gm;
   if (gm) {
-    if (gm.audience === 'gm') notes.push(t('игроки не видят'));
-    if (gm.unseen.length > 0) notes.push(t`ещё цели: ${gm.unseen.map((t) => t.name).join(', ')}`);
+    if (gm.audience === 'gm' || gm.missed) notes.push(t('игроки не видят'));
+    if (gm.missed) targets = names([...cast.targets, ...gm.unseen]);
+    // nobody but those the players do not see: they are the targets, not «more» of them
+    else if (gm.unseen.length > 0 && targets === '') {
+      targets = names(gm.unseen);
+      if (gm.audience !== 'gm') notes.push(t('игроки этих целей не видят'));
+    } else if (gm.unseen.length > 0) notes.push(t`ещё цели, их игроки не видят: ${names(gm.unseen)}`);
     if (gm.over !== null) notes.push(t`вне дальности на ${formatFeet(gm.over)}`);
   }
   return {
@@ -144,7 +151,7 @@ function castLine(id: string, cast: JournalCast, c: LineCtx): LineView {
 function sayNote(e: Extract<JournalEntry, { kind: 'say' }>, c: LineCtx): string | null {
   if (e.to === 'all') return null;
   if (e.names === undefined) return t('только ведущему');
-  return c.role === 'gm' ? t`лично: ${e.names.join(', ')}` : t('лично вам');
+  return c.role === 'gm' || own(c, e.by, e.role) ? t`лично: ${e.names.join(', ')}` : t('лично вам');
 }
 
 /** What the tab shows of one line of this viewer's journal. */
@@ -164,7 +171,8 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         mine,
         ...author(c, e.by, e.role),
         body: { type: 'text', text: e.text, note: sayNote(e, c) },
-        ...(e.to === 'gm' && !mine && c.role !== 'spectator' ? { reply: e.by } : {}),
+        // a player's line to a player is answered by the players alone; the GM only reads it
+        ...((e.to === 'gm' || (e.to === 'player' && c.role === 'player')) && !mine && c.role !== 'spectator' ? { reply: e.by } : {}),
       };
     }
     case 'picture':
@@ -173,7 +181,8 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         kind: 'msg',
         mine: c.role === 'gm',
         ...author(c, '', 'gm'),
-        body: { type: 'picture', asset: e.asset, title: e.title, note: e.to ? t`видят: ${e.to.join(', ')}` : null },
+        body: { type: 'picture', ...(e.asset !== undefined ? { asset: e.asset } : {}), title: e.title, ...(e.text !== undefined ? { text: e.text } : {}),
+          note: e.to ? t`видят: ${e.to.join(', ')}` : null },
       };
     case 'roll': {
       const r = e.roll;
@@ -186,7 +195,7 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         // a roll for a character is signed by it (the server names it only to whom it may: a hidden NPC comes as null
         // and reads «Ведущий»); the guess from the player's one character is for a free roll
         ...(r.char ? { who: r.char.name, color: authorColor(r.char.name, c.colorOfChar(r.char.id)) } : author(c, r.by, r.role)),
-        body: { type: 'roll', total: r.total, label: r.label || r.formula, how: note ? `${how} · ${note}` : how,
+        body: { type: 'roll', total: r.total, label: rollName(r) || r.formula, how: note ? `${how} · ${note}` : how,
           ...(isCriticalHit(r) ? { critical: true as const } : {}) },
         ...(r.char ? { named: true as const } : {}),
       };

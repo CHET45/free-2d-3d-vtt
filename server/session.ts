@@ -55,6 +55,7 @@ import { openSketch } from './sketch.ts';
 import { createSnapshots } from './snapshot.ts';
 import { openShown } from './shown.ts';
 import { openSound } from './sound.ts';
+import { giveUp } from './store/atomic.ts';
 import { openBackups } from './store/backups.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { takeLock } from './store/lock.ts';
@@ -92,16 +93,32 @@ async function emptyFolder(dir: string): Promise<void> {
 /** Attaches Socket.IO, /upload and /media to an existing HTTP server. Used by server.mjs and by the tests. */
 export async function createTableServer(o: TableOptions): Promise<TableServer> {
   // one server per campaign folder; the start that cannot take it throws before it touches a file
-  const lock = await takeLock(o.campaignDir, { scene: o.scene, port: o.port, host: o.host });
+  let table: OpenTable | null = null;
+  const folders = [o.campaignDir, o.stateDir];
+  const lock = await takeLock(o.campaignDir, {
+    scene: o.scene, port: o.port, host: o.host, run: o.run, waiting: o.log,
+    lost(line) {
+      // what the other server wrote stays; what this one still holds goes to backups beside it
+      for (const dir of folders) giveUp(dir, true);
+      o.log(line);
+      table?.lost(line);
+      o.lost?.();
+    },
+  }, o.probe?.lock);
+  for (const dir of folders) giveUp(dir, false);
   try {
-    return await openTable(o, lock.release);
+    table = await openTable(o, lock.release);
+    return table;
   } catch (e) {
     lock.release();
     throw e;
   }
 }
 
-async function openTable(o: TableOptions, unlock: () => void): Promise<TableServer> {
+/** `lost`: the campaign folder is another server's: the GM is told, no request is taken any more, nothing is written over. */
+type OpenTable = TableServer & { lost(text: string): void };
+
+async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable> {
   const clock = o.clock ?? Date.now;
   let worldEpoch = newId();
   let lane: Promise<unknown> = Promise.resolve();
@@ -153,7 +170,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   let encounterProblems: () => FileProblem[] = () => [];
   let mapProblems: () => FileProblem[] = () => [];
   let journalProblems: () => FileProblem[] = () => [];
-  const problems = () => [...worldProblems(), ...mapProblems(), ...relayProblems(), ...keys.problems(), ...encounterProblems(), ...journalProblems(), ...assetProblems.values(), ...(o.sceneProblems?.() ?? [])].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  const problems = () => [...worldProblems(), ...mapProblems(), ...relayProblems(), ...keys.problems(), ...encounterProblems(), ...journalProblems(), ...assetProblems.values(), ...(play?.problems() ?? []), ...(o.sceneProblems?.() ?? [])].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
   const emitProblems = () => {
     io.to('gm').emit('problems', problems());
   };
@@ -173,7 +190,15 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     onNotice: notice,
     onProblem: fileProblem,
   });
-  const sound = await openSound(env, (s) => io.emit('sound', s), notice);
+  let heard = '';
+  const sound = await openSound(env, ({ gm, others }) => {
+    io.to('gm').emit('sound', gm);
+    // a change of the list alone is none for them: that the GM prepares something is his
+    const text = JSON.stringify(others);
+    if (text !== heard) io.except('gm').emit('sound', others);
+    heard = text;
+  }, notice, o.timers);
+  heard = JSON.stringify(sound.heard());
   const shown = await openShown(env, (deck) => void io.to('gm').emit('deck', deck), notice);
   const encounters = await openEncounters(env, (e) => void io.to('gm').emit('encounter', e), notice);
   encounterProblems = () => encounters.problems();
@@ -292,6 +317,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     tell: (h) => void io.to('gm').emit('undo', h),
   });
   let link: PlayersLink = { url: null, reach: 'here' };
+  /** The link worked from the internet in this run: who came by it may still sit here after it went. */
+  let wasOpen = false;
 
   /** Files the table changed for the GM itself (a kit), and until when their change is no news. */
   const given = new Map<string, number>();
@@ -312,10 +339,11 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   });
   opened.onProblems(emitProblems);
 
-  const { door, players, roster, tv, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens, admit } = createIdentity({
-    isGmCookie: o.isGmCookie, cloudflare: o.cloudflare, publicOrigin: o.publicOrigin, log: o.log,
+  const { door, players, roster, tv, announceRoster, enforceKeys, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, admit } = createIdentity({
+    isGmCookie: o.isGmCookie, cloudflare: o.cloudflare, publicOrigin: o.publicOrigin, proxies: o.proxies, log: o.log,
     io, sockets, clock, keys, binds, privateNames, world: w, record, notice,
     tunnel: () => link.url,
+    openToAll: () => o.publicOrigin !== undefined || wasOpen || link.reach === 'soon',
     letGo(s) {
       for (const id of [...dragFrom.keys()]) endDrag(id, s);
     },
@@ -438,7 +466,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     io, clock, w, opened, opEnv, keys, assets, library, play, journal, sound, shown, encounters, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
-    door, players, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
+    door, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
     tellSketch, tellWalls, followWalls, followFog, pushEyes, fogTell, eyesOf, wallsAs,
   };
 
@@ -446,7 +474,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   let closing: Promise<void> | null = null;
   const requests = createRequests({
     world: w, handlers: createHandlers(deps), undo, readers: createReaders(o.hooks), queued, clock, log: o.log, probe: o.probe, notice,
-    record, safely, placeOf, settle, worldEpoch: () => worldEpoch, closing: () => closing !== null,
+    record, safely, placeOf, settle, made: { first: () => kept.made(), keep: (list) => kept.keepMade(list) },
+    worldEpoch: () => worldEpoch, closing: () => closing !== null,
   });
 
   const snapshotFor = createSnapshots({
@@ -479,20 +508,25 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     }
     record({ kind: 'connect', role: a.role }, a);
     socket.use((packet, next) => gate(socket, packet, next));
-    requests.attach(socket);
-    relay.attach(socket);
-    socket.on('disconnect', () => {
+    /** What a page holds only while it is here; run at once and again behind its last requests (requests.ts). */
+    const letGo = (): void => {
       const watching = eyesOf.get(socket);
       if (watching !== undefined) {
         eyesOf.delete(socket);
         fog.watch(watching.char, false);
       }
+      wallsAs.delete(socket);
       for (const id of [...dragFrom.keys()]) endDrag(id, socket);
       followWalls();
-      record({ kind: 'disconnect', role: socket.data.actor.role }, socket.data.actor);
       fogTell.forget(socket);
       fan.detach(socket);
       clearTimeout(socket.data.holding);
+    };
+    requests.attach(socket, letGo);
+    relay.attach(socket);
+    socket.on('disconnect', () => {
+      letGo();
+      record({ kind: 'disconnect', role: socket.data.actor.role }, socket.data.actor);
       forgetViewer(socket.data.actor, socket);
       announceRoster();
       door.settle();
@@ -501,6 +535,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     if (!socket.data.outdated) evictScreens(socket);
     socket.emit('snapshot', snapshotFor(socket));
     fogTell.begin(socket);
+    handAgain(socket);
     if (a.role === 'gm') {
       socket.emit('fog:status', fog.status());
       socket.emit('fog:crossed', crossings.list());
@@ -515,13 +550,34 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
 
   if (o.carry) await play.resume(o.carry);
 
+  /** The last word of a process that is exiting. */
+  const closeSync = () => {
+    sight.close();
+    fog.flushSync();
+    walls.flushSync();
+    sketch.flushSync();
+    opened.closeSync();
+    keys.flushSync();
+    binds.flushSync();
+    sound.flushSync();
+    shown.flushSync();
+    kept.flushSync();
+    encounters.flushSync();
+    relay.flushSync();
+    play?.close();
+    assets.close();
+    unlock();
+  };
+
   return {
     playSession: play,
     io,
     http: (req, res, p) => assets.http(req, res, p),
     setLink(l) {
       link = l;
+      wasOpen ||= l.reach === 'web';
       io.to('gm').emit('link', l);
+      reachChanged();
     },
     lang: () => w.campaign.lang ?? 'ru',
     admits({ key, passHex }) {
@@ -564,7 +620,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
         // the sockets close once the requests already taken are answered (their writes are flushed below)
         const stopped = Promise.race([Promise.all([...requests.replying]), deadline]).then(() => io.close()).catch(() => {});
         const flushed = (async () => {
-          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.flush(), shown.flush(), kept.flush(), encounters.close(), assets.flush(), o.probe?.closing?.()]);
+          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.close(), shown.flush(), kept.flush(), encounters.close(), assets.flush(), o.probe?.closing?.()]);
           play?.close();
           assets.close();
           // after close the poller makes no pass of its own; this one waits for a pass and a file still being taken in
@@ -590,6 +646,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
         followWalls(walls.release());
       }
     },
+    recording: () => play?.file() ?? null,
     floorTaken: (id) => {
       const at = [...w.tokens(), ...[...w.objects()].filter((x) => !x.carrier && !x.wreck)];
       return at.some((x) => walls.floorId(x.p[1]) === id);
@@ -627,23 +684,12 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
       sketch.flushSync();
       fog.flushSync();
     },
-    closeSync() {
-      sight.close();
-      fog.flushSync();
-      walls.flushSync();
-      sketch.flushSync();
-      opened.closeSync();
-      keys.flushSync();
-      binds.flushSync();
-      sound.flushSync();
-      shown.flushSync();
-      kept.flushSync();
-      encounters.flushSync();
-      relay.flushSync();
-      play?.close();
-      assets.close();
-      unlock();
+    lost(text) {
+      closing ??= Promise.resolve();
+      io.to('gm').emit('notice', { level: 'error', code: 'internal', text });
+      closeSync();
     },
+    closeSync,
     onRoll: (fn) => rolls.onRoll(fn),
     onRollShown: (fn) => rolls.onShown(fn),
     sight,

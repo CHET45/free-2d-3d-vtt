@@ -68,6 +68,10 @@ export interface CameraRig {
   detail(ray: THREE.Ray, instant?: boolean): boolean;
   /** Looks under the pointer so far, their total and last cost (ms). */
   aims(): { rays: number; ms: number; lastMs: number };
+  /** A pan by a program (a finger carrying a figurine at an edge, a key): what lies `dx`, `dy` CSS pixels off the middle (at the target's depth) comes towards it. Not while locked. `atOnce`: the view stands there on return and does not coast on. */
+  nudge(dx: number, dy: number, atOnce?: boolean): void;
+  /** A key's zoom about the target: `k` > 1 nearer, < 1 farther. Not while locked. */
+  zoomStep(k: number): void;
 }
 
 // OrbitControls (three 0.186) keeps its gesture and zoom steps in members its types do not show: the rig reads the
@@ -80,6 +84,8 @@ interface OrbitInner {
   _dollyOut(scale: number): void;
   _updateZoomParameters(x: number, y: number): void;
   _pan(deltaX: number, deltaY: number): void;
+  _panOffset: THREE.Vector3;
+  _sphericalDelta: THREE.Spherical;
 }
 const ROTATE = 0;
 const DOLLY = 1;
@@ -448,6 +454,36 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
       controls.enabled = !on;
     },
     isLocked: () => locked,
+    nudge(dx, dy, atOnce = false) {
+      if (locked) return;
+      tween = null;
+      // at the target's depth: no point of an earlier gesture holds the pan
+      grab = null;
+      changed = true;
+      if (!atOnce) return inner._pan(-dx, -dy);
+      // what an earlier gesture still coasts by is dropped, and one step without the damping takes the whole way
+      inner._panOffset.set(0, 0, 0);
+      inner._sphericalDelta.set(0, 0, 0);
+      inner._pan(-dx, -dy);
+      const was = [camera.position, controls.target, orbitTarget, liftedCam, liftedTarget].map((v) => [v, v.clone()] as const);
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+      // The view line has left the scene: the target finds no place on it, and the clamp of the next update would turn the view
+      if (bounds.distanceToPoint(orbitTarget) > 1e-6) {
+        for (const [v, before] of was) v.copy(before);
+        camera.updateMatrixWorld();
+      }
+    },
+    zoomStep(k) {
+      if (locked || !(k > 0)) return;
+      tween = null;
+      // about the target: neither the pointer nor the point of an earlier gesture
+      zoomAt = null;
+      zoomPtr = null;
+      zoomK /= k;
+      changed = true;
+    },
     update(dt) {
       const prevY = camera.position.y;
       clock += dt;

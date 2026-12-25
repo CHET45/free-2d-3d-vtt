@@ -17,7 +17,7 @@ import { isBonusRef, SKILLS } from '../../../shared/sheet.ts';
 import { STAT_NAMES } from '../../../shared/sheet-calc.ts';
 import { formatFeet } from '../../../shared/units.ts';
 import {
-  addElement, dropCounter, patchElement, pinCounter, removeElement, setCounter, setCounterReset, setHp, setHpMax, setHpTemp, setSheet,
+  addElement, dropCounter, patchElement, pinCounter, removeElement, setCounter, setCounterCur, setCounterReset, setHp, setHpMax, setHpTemp, setSheet,
 } from '../state/edits.ts';
 import { byLink } from '../state/can.ts';
 import { magicWords } from '../state/magic.ts';
@@ -28,7 +28,7 @@ import { field } from './field.ts';
 import { abilityMark, abilityTarget } from './hotbar.ts';
 import { infoTip } from './info-tip.ts';
 import { openNumberPop } from './number-pop.ts';
-import { counterStep, latestCounter, readVital, safeColor, twoStep } from './parts.ts';
+import { counterStep, latestCounter, readVital, safeColor, twoStep, typedStep } from './parts.ts';
 import { reorderHandle } from './reorder.ts';
 import { restButtons } from './rest.ts';
 import { combatBlock, nextRoll, onBar, rolling, statsBlock } from './sheet-rolls.ts';
@@ -112,10 +112,10 @@ function basics(ctx: SectionCtx, hooks: MainHooks): Tpl {
         <span class="hint">${c.nightSight ? formatFeet(c.nightSight) : t('как все')}${store.me().role === 'gm' ? '' : html`<br>${t('Меняет ведущий')}`}</span>
       </div>
       <label class="field"><span>${t('Хиты')}${infoTip('sheet.hp')}</span><input class="inp num" inputmode="numeric" aria-label=${t('Хиты')} title=${t('Введите число, −7 или +5 и нажмите Enter')}
-        ${field<number>({ value: hp.hp, parse: (text, current) => readVital(text, current, LIMITS.hp, store.hpOf(whom)?.hpMax ?? hp.hpMax), commit: (v) => store.patchVitals(whom, setHp(v)) })}></label>
+        ${field<number>({ value: hp.hp, parse: (text, current) => readVital(text, current, LIMITS.hp, store.hpOf(whom)?.hpMax ?? hp.hpMax), commit: (v, _shown, text) => store.patchVitals(whom, setHp(v, typedStep(text, hp.hp))) })}></label>
       ${number(t('Максимум'), hp.hpMax, LIMITS.hpMax, (v) => store.patchVitals(whom, setHpMax(v)))}
       <label class="field"><span>${t('Временные')}</span><input class="inp num" inputmode="numeric" aria-label=${t('Временные')}
-        ${field<number>({ value: hp.hpTemp, parse: (text, current) => readVital(text, current, LIMITS.hpTemp, LIMITS.hpTemp[1]), commit: (v) => store.patchVitals(whom, setHpTemp(v)) })}></label>
+        ${field<number>({ value: hp.hpTemp, parse: (text, current) => readVital(text, current, LIMITS.hpTemp, LIMITS.hpTemp[1]), commit: (v, _shown, text) => store.patchVitals(whom, setHpTemp(v, typedStep(text, hp.hpTemp))) })}></label>
     </div>`;
 }
 
@@ -136,7 +136,7 @@ function counterMini(ctx: SectionCtx, c: Counter, live: boolean): Tpl {
       value: () => latestCounter(table, target, c).cur,
       range: LIMITS.counter,
       max: () => latestCounter(table, target, c).max ?? LIMITS.counter[1],
-      commit: (cur) => table.store.patchVitals(target, setCounter(c.id, { cur })),
+      commit: (cur, step) => table.store.patchVitals(target, setCounterCur(c.id, cur, step)),
     }));
   };
   return html`<span class="mini sheet-res-mini">
@@ -501,7 +501,7 @@ function ownSections(ctx: SectionCtx): Tpl {
   return html`${repeat(c.sections, (s) => s.id, one)}
     ${edit
       ? html`<div class="sheet-own"><h4>${t('Свой раздел')}</h4>
-          <div class="item mut">${t('Добавь свой блок: заголовок и строки любого вида (текст, число, счётчик, бросок, список).')}
+          <div class="item mut">${t('Добавьте свой блок: заголовок и строки любого вида (текст, число, счётчик, бросок, список).')}
             <button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(c.sections.length, LIMITS.sections)}
               @click=${() => store.patchChar(c.id, addElement('sections', { id: newId(), title: t('Свой раздел'), rows: [] }))}>${t('+ раздел')}</button>
             <span class="sm">${ofLimit(c.sections.length, LIMITS.sections)}</span></div></div>`

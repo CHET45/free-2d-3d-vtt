@@ -214,6 +214,21 @@ test('a token stands at once with its base and plate; its visual is made by the 
   assert.equal(w.manager.handle('nobody'), null);
 });
 
+test('after a move an equal display puts the figurine back where it says: a snapshot of an earlier moment', () => {
+  const w = stage();
+  const feet = () => w.manager.handle('a').feet(new THREE.Vector3(), false).toArray();
+  w.manager.upsert(display('a', 0, 0));
+  w.settle();
+  w.manager.move('a', [3, 0, 0], 1);
+  w.settle();
+  w.manager.sync([display('a', 0, 0)]);
+  w.settle();
+  assert.deepEqual(feet(), [0, 0, 0]);
+  assert.equal(w.manager.handle('a').facing(), 0);
+  w.manager.sync([display('a', 0, 0)]);
+  assert.equal(w.frame(), false, 'and then it rests');
+});
+
 test('sync keeps the objects of tokens that stay, adds the new ones and takes the rest away', () => {
   const w = stage();
   w.manager.sync([display('a', 0, 0), display('b', 2, 0)]);

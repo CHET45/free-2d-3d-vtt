@@ -140,3 +140,31 @@ test('switched off, the ruler forgets its path, and a key finds nothing to do', 
   ruler.setActive(true);
   assert.equal(ruler.hint(), START_HINT);
 });
+
+test('a double click on the last point ends the path and leaves it on the scene; a later click starts anew', (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const { ruler, lines } = stage();
+  ruler.setActive(true);
+  ruler.click(300, 300);
+  ruler.click(700, 300);
+  now += 3000;
+  ruler.click(702, 300);
+  now += 200;
+  assert.equal(ruler.click(698, 301), true);
+  assert.match(lines()[0], /^Путь: /, 'the second press of the double click wiped the path');
+  now += 3000;
+  ruler.click(700, 300);
+  assert.equal(ruler.hint(), SECOND_HINT, 'a click there later on is the start of a new path');
+});
+
+test('a finger ends the path from farther off than a mouse', () => {
+  const { ruler } = stage();
+  ruler.setActive(true);
+  ruler.click(300, 300);
+  ruler.click(700, 300);
+  ruler.click(718, 300);
+  assert.equal(ruler.hint(), NEXT_HINT, 'a mouse there puts one more point');
+  ruler.click(736, 300, true);
+  assert.equal(ruler.hint(), START_HINT);
+});

@@ -43,7 +43,7 @@ function setup(tokens, chars = [gmChar('gob', 'Гоблин')]) {
   Object.assign(ctx, {
     map: { grid: GRID, places: [] }, size: { w: 60, h: 45 }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} }, root: document.createElement('div'), state: {},
     toMap: (x, y) => [x / 10, y / 10], view: () => ({ x: 30, z: 22, scale: 10 }),
-    addDraw: (layer, fn) => (draws.push({ layer, fn }), () => {}), addFrame: () => () => {}, markDirty() {}, setFigureAt() {}, onView: () => () => {}, onToggle: () => () => {},
+    addDraw: (layer, fn) => (draws.push({ layer, fn }), () => {}), room: () => ({ x: 0, y: 0, w: 600, h: 450 }), addFrame: () => () => {}, markDirty() {}, setFigureAt() {}, onView: () => () => {}, onToggle: () => () => {},
   });
   ctx.input.layer = (h, order) => (layers.push({ h, order }), () => {});
   ctx.input.bindKey = (code, fn, order = 0) => (keys.push({ code, fn, order }), () => {});

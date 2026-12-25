@@ -114,7 +114,7 @@ test('createFx adds the fx root and the light pool, prewarms, and registers no f
   fx.dispose();
 });
 
-test('with quality off at start the light pool is empty for good; reduced motion starts soft', () => {
+test('with quality off at start the light pool is empty; reduced motion starts soft', () => {
   install();
   const { host, scene } = fakeHost({ quality: false, reducedMotion: true });
   const fx = createFx(host);
@@ -360,7 +360,39 @@ test('dispose takes everything out of the scene and the page', () => {
   fx.dispose();
 });
 
-test('extra lights off at start: the light pool is empty for good', () => {
+test('the light pool follows the settings: empty while effects are low or extra lights off, made once both are up, kept when lowered again', () => {
+  clock = 0;
+  const got = [];
+  install({ onCreate: (env) => got.push(env.lights.acquire()) });
+  let quality = false;
+  let lights = false;
+  const { host, switches, scene } = fakeHost();
+  host.quality = () => quality;
+  host.extraLights = () => lights;
+  const fx = createFx(host);
+  const count = () => scene.children.filter((o) => o.isPointLight).length;
+  assert.equal(count(), 0);
+  quality = true;
+  for (const fn of switches) fn();
+  assert.equal(count(), 0, 'extra lights are still off');
+  lights = true;
+  for (const fn of switches) fn();
+  assert.equal(count(), 2, 'made without a reload');
+  fx.play(event('a'));
+  fx.tick();
+  assert.ok(got.at(-1)?.isPointLight, 'a block gets a pooled light');
+  assert.deepEqual(fx.stats().pools.lights, [1, 2]);
+  quality = false;
+  for (const fn of switches) fn();
+  assert.equal(count(), 2, 'lowered: the lights stay, so no lit shader compiles again');
+  fx.play(event('b'));
+  fx.tick();
+  assert.equal(got.at(-1), null, 'and hand out nothing');
+  fx.dispose();
+  assert.equal(count(), 0);
+});
+
+test('extra lights off at start: the light pool is empty', () => {
   install();
   const { host, scene } = fakeHost();
   host.extraLights = () => false;

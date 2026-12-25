@@ -4,9 +4,12 @@
 import type { Counter, Id, Vitals } from '../../../shared/model.ts';
 import type { CharPatch, CharSet, CounterOp, SheetOp, TextEdit, TokenPatchReq, VitalsSet } from '../../../shared/protocol.ts';
 import { nameKey } from '../../../shared/ids.ts';
+import { LIMITS } from '../../../shared/limits.ts';
+import { joined, setCounterTo, setPoints } from '../../../shared/vitals.ts';
 import { compactConditionSteps, withCondition } from '../../../shared/conditions.ts';
-import { applySheetOps, sheetOpsClass } from '../../../shared/sheet-ops.ts';
+import { applySheetOps, listOf, sheetOpsClass } from '../../../shared/sheet-ops.ts';
 import type { CharCard, CharGm, CharSheet, CharView, TokenView } from '../../../shared/view.ts';
+import { sameJson } from './mirror.ts';
 import type { Lane } from './outbox.ts';
 
 /** What the UI hands to the store: as CharSet, but texts are plain strings and counters are never added here. */
@@ -51,8 +54,8 @@ function splitVitals(p: VitalsEdit): { play: VitalsEdit; sheet: VitalsEdit } {
       structure.push(copyOp(op));
       continue;
     }
-    const { cur, ...rest } = defined(op) as SetOp;
-    if (cur !== undefined) values.push({ op: 'set', id: op.id, cur });
+    const { cur, was, over, ...rest } = defined(op) as SetOp;
+    if (cur !== undefined) values.push(defined({ op: 'set', id: op.id, cur, was, over }) as SetOp);
     // more than `op` and `id`: a name or a maximum
     if (Object.keys(rest).length > 2) structure.push(rest);
   }
@@ -133,15 +136,28 @@ function mergeOps(a: CounterOp[], b: CounterOp[]): CounterOp[] {
     } else {
       const at = out.findIndex((x) => x.op === 'set' && x.id === op.id);
       if (at < 0) out.push(copyOp(op));
-      else out[at] = { ...out[at], ...defined(op) } as CounterOp;
+      else {
+        const { cur: _cur, was: _was, over: _over, ...first } = out[at] as SetOp;
+        const { cur, was, over, ...then } = defined(op) as SetOp;
+        const value = joined({ to: _cur, was: _was, over: _over }, { to: cur, was, over }, LIMITS.counter);
+        out[at] = { ...first, ...then, ...defined({ cur: value.to, was: value.was, over: value.over }) };
+      }
     }
   }
   return out;
 }
 
+function mergePoints(a: VitalsSet, b: VitalsSet): VitalsSet {
+  const hp = joined({ to: a.hp, was: a.was?.hp, over: a.over?.hp }, { to: b.hp, was: b.was?.hp, over: b.over?.hp }, LIMITS.hp);
+  const temp = joined({ to: a.hpTemp, was: a.was?.hpTemp, over: a.over?.hpTemp }, { to: b.hpTemp, was: b.was?.hpTemp, over: b.over?.hpTemp }, LIMITS.hpTemp);
+  const was = defined({ hp: hp.was, hpTemp: temp.was });
+  const over = defined({ hp: hp.over, hpTemp: temp.over });
+  return defined({ hp: hp.to, hpMax: b.hpMax ?? a.hpMax, hpTemp: temp.to, was: isEmpty(was) ? undefined : was, over: isEmpty(over) ? undefined : over });
+}
+
 function mergeVitals(a: VitalsEdit, b: VitalsEdit): VitalsEdit {
   const out: VitalsEdit = {};
-  if (a.vitals || b.vitals) out.vitals = { ...defined(a.vitals ?? {}), ...defined(b.vitals ?? {}) };
+  if (a.vitals || b.vitals) out.vitals = mergePoints(a.vitals ?? {}, b.vitals ?? {});
   if (a.counters || b.counters) out.counters = mergeOps(a.counters ?? [], b.counters ?? []);
   return out;
 }
@@ -192,9 +208,7 @@ function applyOps(list: Counter[], ops: CounterOp[]): Counter[] {
   let out = list;
   for (const op of ops) {
     if (op.op === 'set') {
-      const { cur, max, name } = op;
-      const values = defined({ cur, max, name });
-      out = out.map((c) => (c.id === op.id ? { ...c, ...values } : c));
+      out = out.map((c) => (c.id === op.id ? setCounterTo(c, op) : c));
     } else if (op.op === 'remove') {
       out = out.filter((c) => c.id !== op.id);
     } else if (op.op === 'order') {
@@ -208,16 +222,13 @@ function applyOps(list: Counter[], ops: CounterOp[]): Counter[] {
 }
 
 function applyVitals(v: Vitals, p: VitalsEdit): Vitals {
-  return { ...v, ...defined(p.vitals ?? {}), counters: applyOps(v.counters, p.counters ?? []) };
+  return { ...setPoints(v, p.vitals ?? {}), counters: applyOps(v.counters, p.counters ?? []) };
 }
 
 function applyToCard(c: CharCard, p: CharPatch): CharCard {
   const { name, subtitle, portrait, look, kind, owner } = p;
   const out: CharCard = { ...c, ...defined({ name, subtitle, portrait, look, kind, owner }) };
-  if (c.hp && p.vitals) {
-    const { hp, hpMax, hpTemp } = p.vitals;
-    out.hp = { ...c.hp, ...defined({ hp, hpMax, hpTemp }) };
-  }
+  if (c.hp && p.vitals) out.hp = setPoints(c.hp, p.vitals);
   return out;
 }
 
@@ -241,6 +252,69 @@ function applyToSheet<T extends CharSheet | CharGm>(c: T, p: CharSet): T {
   if (gmNotes && out.view === 'gm') out.gmNotes = gmNotes.text;
   return ops ? applySheet(out, ops) : out;
 }
+
+/** The steps of a patch alone: what the server adds to the numbers it has, however they changed meanwhile. Null: none. */
+export function stepsOf(p: VitalsEdit): VitalsEdit | null {
+  const { hp, hpTemp, was, over } = p.vitals ?? {};
+  const vitals = defined({ hp: was?.hp === undefined ? undefined : hp, hpTemp: was?.hpTemp === undefined ? undefined : hpTemp });
+  const counters = (p.counters ?? []).filter((op) => op.op === 'set' && op.cur !== undefined && op.was !== undefined);
+  if (isEmpty(vitals) && counters.length === 0) return null;
+  return { ...(isEmpty(vitals) ? {} : { vitals: defined({ ...vitals, was, over }) }), ...(counters.length ? { counters } : {}) };
+}
+
+/** A patch without its steps; null when nothing else is in it. */
+export function withoutSteps<P extends VitalsEdit>(p: P): P | null {
+  if (stepsOf(p) === null) return p;
+  const { vitals, counters, ...rest } = p;
+  const { hp, hpTemp, hpMax, was } = vitals ?? {};
+  const kept = defined({ hp: was?.hp === undefined ? hp : undefined, hpMax, hpTemp: was?.hpTemp === undefined ? hpTemp : undefined });
+  const ops = (counters ?? []).flatMap((op): CounterOp[] => {
+    if (op.op !== 'set' || op.was === undefined) return [op];
+    const { cur: _cur, was: _was, over: _over, ...others } = op;
+    return Object.keys(others).length > 2 ? [others] : [];
+  });
+  const out = { ...rest, ...(isEmpty(kept) ? {} : { vitals: kept }), ...(ops.length ? { counters: ops } : {}) } as P;
+  return isEmpty(out) ? null : out;
+}
+
+/** The numbers went from `was` to `now` just as the steps would take them: the server has made them. */
+export function stepsMade(was: Vitals, now: Vitals, p: VitalsEdit): boolean {
+  const steps = stepsOf(p);
+  if (steps === null) return false;
+  const would = applyVitals(was, steps);
+  const cur = (v: Vitals, id: Id) => v.counters.find((c) => c.id === id)?.cur;
+  return (steps.vitals === undefined || (would.hp === now.hp && would.hpTemp === now.hpTemp))
+    && (steps.counters ?? []).every((op) => op.op !== 'set' || cur(would, op.id) === cur(now, op.id));
+}
+
+/** The ops of the sheet show in `c` as made. A line of the quick note and a cell of the panel do not tell. */
+function holdsOps(c: CharSheet | CharGm, ops: SheetOp[]): boolean {
+  if (!c.records) return false;
+  const who = c.view === 'gm' || c.owner === null ? null : nameKey(c.owner);
+  return ops.every((op) => {
+    if (op.op === 'quick' || op.op === 'cell') return false;
+    if (op.op === 'add') return op.item.id !== undefined && listOf(c, op.list).some((x) => x.id === op.item.id);
+    const r = applySheetOps(c, [op], who, { newId: () => '', now: () => 0 });
+    return r.ok && sameJson(r.next, c);
+  });
+}
+
+/**
+ * The server's own view already holds all that a patch without an answer would make: it was made, only the answer is late.
+ * False when the view cannot tell: a step, a new counter, a card.
+ */
+export function charHolds(c: CharView, p: CharSet): boolean {
+  if (c.view === 'card' || !told(p) || (p.gmNotes && c.view !== 'gm')) return false;
+  const { ops, ...rest } = p;
+  return sameJson(applyToSheet(c, rest), c) && (ops === undefined || holdsOps(c, ops));
+}
+
+export function tokenHolds(t: TokenView, p: TokenEdit): boolean {
+  if (!told(p) || p.state !== undefined || (!t.vitals && (p.vitals || p.counters || p.conditions || p.deathSaves))) return false;
+  return sameJson(applyTokenPatch(t, p), t);
+}
+
+const told = (p: VitalsEdit): boolean => stepsOf(p) === null && !(p.counters ?? []).some((op) => op.op === 'add');
 
 /** Returns a new object, never mutates. A view takes only the fields it has: a card shows no scores, a sheet no GM notes. */
 export function applyCharPatch<T extends CharView>(c: T, p: CharSet): T {

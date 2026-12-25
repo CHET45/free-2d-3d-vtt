@@ -35,7 +35,8 @@ const PAIR_ARGS = (i: number) =>
 
 /**
  * Teaches every lit material the sun's pair of maps: the first two directional lights that cast are the sun and its
- * moving map, and both shade with the darker of their two maps. A scene adds no directional light that casts.
+ * moving map, and both shade with the darker of their two maps. A scene adds no directional light that casts. A sun
+ * shadow of no strength (shadows turned off after they were on, lights.ts) samples neither map.
  */
 export function patchShadowPair(): void {
   const chunk = THREE.ShaderChunk.lights_fragment_begin;
@@ -43,7 +44,7 @@ export function patchShadowPair(): void {
   if (!PAIR_BEFORE.test(chunk) || chunk.split(PAIR_LINE).length !== 2) throw new Error('sun-shadows: three.js lights chunk changed; update patchShadowPair');
   THREE.ShaderChunk.lights_fragment_begin = chunk
     .replace(PAIR_BEFORE, (loop) => `\t#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS >= 2
-\tfloat sunPairShadow = receiveShadow ? min( getShadow( ${PAIR_ARGS(0)} ), getShadow( ${PAIR_ARGS(1)} ) ) : 1.0;
+\tfloat sunPairShadow = receiveShadow && directionalLightShadows[ 0 ].shadowIntensity > 0.0 ? min( getShadow( ${PAIR_ARGS(0)} ), getShadow( ${PAIR_ARGS(1)} ) ) : 1.0;
 \t#endif
 ${loop}`)
     .replace(PAIR_LINE, `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS >= 2 && ( UNROLLED_LOOP_INDEX < 2 )
@@ -136,6 +137,8 @@ export function createSunShadows(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   const shadowMap = renderer.shadowMap;
   const original = shadowMap.render.bind(shadowMap);
   shadowMap.render = (lights, root, camera) => {
+    // shadows are off without a compile (lights.ts): nothing samples the maps, and what is due waits until they are on
+    if (sun.shadow.intensity === 0) return;
     const sceneNow = dueScene && lights.includes(sun);
     const movingNow = dueMoving && lights.includes(moving);
     dueScene = false;
@@ -185,6 +188,7 @@ export function createSunShadows(renderer: THREE.WebGLRenderer, scene: THREE.Sce
     due(sceneMap, movingMap) {
       // the moving map follows the sun: its size, and whether shadows are on at all
       if (moving.castShadow !== sun.castShadow) moving.castShadow = sun.castShadow;
+      moving.shadow.intensity = sun.shadow.intensity;
       if (!moving.shadow.mapSize.equals(sun.shadow.mapSize)) {
         moving.shadow.mapSize.copy(sun.shadow.mapSize);
         moving.shadow.map?.dispose();

@@ -2,7 +2,11 @@
 // the same for every 2D scene, and an edited map needs no build.
 
 import { BOOT_ID } from '../loading/markup.ts';
-import { pageKey } from './player-key.ts';
+import { deviceSecret } from './device.ts';
+import { askKeyAgain } from './lost-key.ts';
+import { PAGE_STORE, pageKey } from './player-key.ts';
+import { loadName } from './player-link.ts';
+import { connect, PROTOCOL } from './protocol.ts';
 import { followScene } from './scene-follow.ts';
 import { dressTv, showTvCard, TV_KEY_LINES } from './tv/card.ts';
 import { showKeyNeeded } from './ui.ts';
@@ -44,6 +48,25 @@ export async function loadScene(
   }
 }
 
+/** The scene's map; a page refused for want of a key asks `again` for it once (lost-key.ts) and then the map anew. */
+export async function askScene(ask: () => Promise<Response>, again: () => Promise<boolean>, waits?: Iterable<number>): Promise<ScenePage> {
+  try {
+    return await loadScene(ask, waits);
+  } catch (e) {
+    if (!(e instanceof KeyNeeded) || !(await again())) throw e;
+    return loadScene(ask, waits);
+  }
+}
+
+/** The key of this browser from the link, under the name kept here; nobody to ask for without one. */
+async function lostKey(): Promise<boolean> {
+  const name = loadName();
+  if (name === '') return false;
+  const socket = connect('player', name, { autoConnect: false });
+  socket.auth = { role: 'player', name, device: deviceSecret(PAGE_STORE), protocol: PROTOCOL };
+  return askKeyAgain(socket);
+}
+
 /** Starts a page, flat or raised, on the scene of the table, and anew whenever the scene or its map changes. */
 export async function openScene(start: (scene: ScenePage) => void | Promise<void>, gm = false): Promise<void> {
   // the GM's page gets the places he keeps to himself as well
@@ -51,9 +74,9 @@ export async function openScene(start: (scene: ScenePage) => void | Promise<void
   const tv = !gm && dressTv();
   try {
     // the key goes in a header, never in an address; the server answers with a cookie that opens the picture too
-    const key = gm ? null : pageKey();
-    const ask = (): Promise<Response> => fetch(`${from}/map.json`, { cache: 'no-store', ...(key ? { headers: { 'X-Player-Key': key } } : {}) });
-    const scene = await loadScene(ask, tv ? tvWaits() : WAITS_MS);
+    const key = (): string | null => (gm ? null : pageKey());
+    const ask = (): Promise<Response> => fetch(`${from}/map.json`, { cache: 'no-store', ...(key() ? { headers: { 'X-Player-Key': key()! } } : {}) });
+    const scene = await askScene(ask, gm || tv ? async () => false : lostKey, tv ? tvWaits() : WAITS_MS);
     await start(starter.fill(scene));
     followScene(scene, `${from}.json`);
   } catch (e) {

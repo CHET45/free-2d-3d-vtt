@@ -1,19 +1,30 @@
 // The answers of the newest requests that came with a request id (`rid`): a page that lost an answer to a timeout or
 // with the link sends the same request again under the same id and gets the first answer, never a second quick line, item
 // or spent resource. Kept by sender: a page without a link sends its last request again when the link is back, minutes
-// later, and what the rest of the table did meanwhile must not have pushed its answer out.
+// later, and what the rest of the table did meanwhile must not have pushed its answer out. The answers live as long as the
+// server; of the changes of sheets and figurines that were done the ids are kept over a restart too (journal-store.ts),
+// or a step of hit points whose answer was lost with the server would be made twice.
 
 /** Answers kept of one sender (one name, however many screens), and senders kept. */
 export const ANSWERS = { each: 256, senders: 64 } as const;
+
+/** The ids of the newest changes that were done, the oldest first. */
+export type Made = string[];
+/** So many are kept: a page has at most a few on their way when the server stops. */
+export const MADE = 256;
 
 export interface Answers {
   get(sender: string, key: string): Promise<unknown> | undefined;
   /** A request is taken: whoever repeats it waits for the answer given to the returned function. */
   open(sender: string, key: string): (answer: unknown) => void;
+  /** The change was done, by this server or the one before it. */
+  done(sender: string, key: string): void;
+  wasDone(sender: string, key: string): boolean;
 }
 
-export function createAnswers(limits: { each: number; senders: number } = ANSWERS): Answers {
+export function createAnswers(limits: { each: number; senders: number } = ANSWERS, kept?: { first(): Made; keep(list: Made): void }): Answers {
   const senders = new Map<string, Map<string, Promise<unknown>>>();
+  const made = new Set(kept?.first() ?? []);
   return {
     get: (sender, key) => senders.get(sender)?.get(key),
     open(sender, key) {
@@ -27,5 +38,11 @@ export function createAnswers(limits: { each: number; senders: number } = ANSWER
       if (list.size > limits.each) list.delete(list.keys().next().value as string);
       return settle;
     },
+    done(sender, key) {
+      made.add(`${sender} ${key}`);
+      if (made.size > MADE) made.delete(made.values().next().value as string);
+      kept?.keep([...made]);
+    },
+    wasDone: (sender, key) => made.has(`${sender} ${key}`),
   };
 }

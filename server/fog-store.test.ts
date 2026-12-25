@@ -96,6 +96,38 @@ describe('the fog memory file', () => {
   });
 });
 
+test('a memory over the limit is not written nor taken for written: the GM is told at once, the exit keeps it as .pending', async () => {
+  const dir = scratch('fog-store-size');
+  const file = path.join(dir, 'campaign', 'fog', 'scene.bin');
+  const tmpDir = path.join(dir, 'tmp');
+  fs.mkdirSync(tmpDir);
+  const log: string[] = [];
+  const problems: Array<{ kind: string } | null> = [];
+  const big = () => ({ ...sample(), cellsId: 'x'.repeat(500) });
+  const store = openFogStore({ file, tmpDir, log: (l) => log.push(l), delayMs: 10, onProblem: (p) => problems.push(p), probe: { maxBytes: encodeFog(sample()).length + 10, retryMs: 10 } });
+  store.schedule(sample);
+  await store.flush();
+  const good = fs.readFileSync(file);
+  store.schedule(big);
+  await store.flush();
+  store.schedule(big);
+  await store.flush();
+  assert.deepEqual(fs.readFileSync(file), good, 'the last memory that fits stays');
+  assert.equal(problems.at(-1)?.kind, 'size');
+  assert.equal(log.filter((l) => /больше предела/.test(l)).length, 1, log.join('\n'));
+  assert.equal(store.unsaved(), true, 'not taken for written');
+  store.flushSync(big);
+  assert.deepEqual(fs.readFileSync(file), good);
+  const copies = fs.readdirSync(path.join(dir, 'campaign', 'backups', 'fog', 'scene'));
+  assert.equal(copies.filter((c) => c.endsWith('.pending.bin')).length, 1, copies.join());
+  assert.equal(copies.filter((c) => c.endsWith('.decided.bin')).length, 0, copies.join());
+  // once it fits again it is written and the problem goes
+  store.schedule(sample);
+  await store.flush();
+  assert.equal(problems.at(-1), null);
+  await store.close();
+});
+
 describe('the fog memory file at start: busy or broken is never written over without a copy', () => {
   const setup = (name: string) => {
     const dir = scratch(name);
@@ -141,6 +173,25 @@ describe('the fog memory file at start: busy or broken is never written over wit
     assert.match(kept[0], /\.unread\.bin$/);
     assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(s.backupDir, kept[0]))), old);
     assert.ok(s.log.some((l) => kept[0] !== undefined && l.includes(kept[0])), s.log.join('\n'));
+  });
+
+  test('broken again and again, the copies keep to the limit: the newest stays, and a file of another name is never touched', async () => {
+    const s = setup('fog-broken-often');
+    fs.mkdirSync(s.backupDir, { recursive: true });
+    // copies of older evenings, and a file the GM put there himself
+    for (let i = 0; i < 14; i++) fs.writeFileSync(path.join(s.backupDir, `202601${String(i + 10).padStart(2, '0')}-120000.corrupt.bin`), 'old');
+    fs.writeFileSync(path.join(s.backupDir, '20260101-120000.pending.bin'), 'memory not written');
+    fs.writeFileSync(path.join(s.backupDir, 'keep me.bin'), 'mine');
+    fs.writeFileSync(path.join(s.backupDir, '20260101-120000.corrupt.bin.txt'), 'mine too');
+    fs.writeFileSync(s.file, 'garbage');
+    const store = openFogStore({ file: s.file, tmpDir: s.tmpDir, log: (l) => s.log.push(l) });
+    assert.equal(await store.load(), null);
+    const corrupt = s.copies().filter((n) => n.endsWith('.corrupt.bin')).sort();
+    assert.equal(corrupt.length, 10, corrupt.join());
+    const newest = corrupt.at(-1)!;
+    assert.equal(fs.readFileSync(path.join(s.backupDir, newest), 'utf8'), 'garbage', 'the copy just made stays');
+    assert.ok(!corrupt.includes('20260110-120000.corrupt.bin'), 'the oldest went');
+    for (const mine of ['keep me.bin', '20260101-120000.corrupt.bin.txt', '20260101-120000.pending.bin']) assert.ok(s.copies().includes(mine), mine);
   });
 
   test('a broken file is copied to backups as .corrupt with a console line before the memory starts empty', async () => {

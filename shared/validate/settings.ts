@@ -21,6 +21,7 @@ const POLICY_FILE: Shape<Policy> = {
   playerDraw: { read: flag, fallback: () => DEFAULTS.policy.playerDraw },
   anyDevice: { read: flag, fallback: () => DEFAULTS.policy.anyDevice },
   maxOwned: { read: int(LIMITS.maxOwned), fallback: () => DEFAULTS.policy.maxOwned },
+  playerMessages: { read: flag, fallback: () => DEFAULTS.policy.playerMessages },
 };
 export const STAT_LABELS = listOf(text(LIMITS.statLabel, { min: 1 }), { exact: DEFAULTS.statLabels.length });
 export const WEALTH_TEXTS = listOf(text(LIMITS.wealthText), { max: LIMITS.wealth[1] + 1 });
@@ -94,4 +95,5 @@ export const POLICY_PATCH: Shape<Partial<Policy>> = {
   playerDraw: { read: flag, optional: true },
   anyDevice: { read: flag, optional: true },
   maxOwned: { read: int(LIMITS.maxOwned), optional: true },
+  playerMessages: { read: flag, optional: true },
 };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cellsOf, discRadius, facingOf, moveLabel, pickAt, snapPoint } from './geom.ts';
+import { cellsOf, discRadius, facingOf, moveLabel, pickAt, platePlace, snapPoint } from './geom.ts';
 
 const grid = { step: 1.5, offset: [0, 0] as [number, number] };
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
@@ -26,6 +26,15 @@ test('one cell lands in the middle of a cell, two by two on a crossing, inside t
   const [x, z] = snapPoint(1.0, 1.0, off, 1, 30, 45);
   near(x, 1.25);
   near(z, 1.0);
+});
+
+test('the plate of a chosen figurine goes under its disc when the bar of the round lies where it would stand', () => {
+  const bar = { left: 442, right: 582, bottom: 100 };
+  assert.deepEqual(platePlace(512, 155, 38, bar), { y: 203, under: true });
+  assert.deepEqual(platePlace(512, 300, 38, bar), { y: 258, under: false }, 'clear of it');
+  assert.deepEqual(platePlace(200, 155, 38, bar), { y: 113, under: false }, 'beside it');
+  assert.deepEqual(platePlace(512, 155, 38, null), { y: 113, under: false });
+  assert.deepEqual(platePlace(512, 50, 38, bar), { y: 8, under: false }, 'the disc itself is under the bar: nothing to save');
 });
 
 test('the pick takes the figurine drawn last among those touched', () => {

@@ -75,7 +75,7 @@ export function qualityView(q: QualityControl, redraw: () => void = () => {}, so
       ? html`<p class="sh-q-note sh-q-gov" role="status">${t`Кадры шли медленно, поэтому сейчас снижено: ${lowered.join(', ')}. Картинка вернётся сама, когда кадры снова пойдут быстро.`}</p>`
       : null}
     ${info.mode === 'manual'
-      ? html`<button type="button" class="sh-menu-row" @click=${() => q.auto()}>${t('Подобрать автоматически')}</button>`
+      ? html`<button type="button" class="sh-btn sh-q-auto" @click=${() => q.auto()}>${t('Подобрать автоматически')}</button>`
       : null}
     ${seg(t('Разрешение сцены'), SCALES.map((v) => [v, percent(v)] as const), s.scale, (v) => set({ scale: v }))}
     ${seg(t('Тени'), SHADOW_LABELS, s.shadows, (v) => set({ shadows: v }))}

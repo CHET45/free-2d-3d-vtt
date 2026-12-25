@@ -8,6 +8,7 @@
 import type * as THREE from 'three';
 import type { Id } from '../../../shared/model.ts';
 import { segmentDistance } from './math.ts';
+import type { ScreenBox } from './types.ts';
 
 export interface PickItem {
   id: Id;
@@ -73,6 +74,15 @@ function project(camera: THREE.Camera, x: number, y: number, z: number, width: n
   out.depth = -vz;
   out.w = w;
   return true;
+}
+
+/** Where the body of a figurine is on the canvas, as thick as a pick takes it; null: not before the camera. */
+export function screenBox(item: Pick<PickItem, 'feet' | 'height' | 'up' | 'radius'>, camera: THREE.Camera, width: number, height: number): ScreenBox | null {
+  const { feet, up, height: h } = item;
+  if (!project(camera, feet.x, feet.y, feet.z, width, height, feetSpot)) return null;
+  const top = project(camera, feet.x + (up?.x ?? 0) * h, feet.y + (up?.y ?? 1) * h, feet.z + (up?.z ?? 0) * h, width, height, topSpot) ? topSpot : feetSpot;
+  const reach = Math.max(THINNEST_PX, item.radius * BODY_WIDER * Math.abs(camera.projectionMatrix.elements[0]) * width / 2 / feetSpot.w);
+  return { x0: Math.min(feetSpot.x, top.x) - reach, y0: Math.min(feetSpot.y, top.y) - reach, x1: Math.max(feetSpot.x, top.x) + reach, y1: Math.max(feetSpot.y, top.y) + reach };
 }
 
 /** How far along the line `a`–`b` of the screen its point nearest to (x, y) is, 0..1. */

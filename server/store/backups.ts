@@ -90,7 +90,7 @@ const AHEAD_MS = 60_000;
  * Oldest first, as the copies were made: ones from the future (the clock was set back since) are older than any made by
  * the clock as it goes now. By the names alone every new copy would be the oldest, the first to be pruned.
  */
-function asMade(copies: Copy[], now: number): Copy[] {
+function asMade<C extends { stamp: string }>(copies: C[], now: number): C[] {
   const line = stampOf(now + AHEAD_MS);
   const ahead = copies.filter((c) => c.stamp > line);
   return ahead.length === 0 ? copies : [...ahead, ...copies.filter((c) => c.stamp <= line)];
@@ -112,6 +112,39 @@ async function copiesIn(folder: string): Promise<Copy[]> {
   return copies.sort(byAge);
 }
 
+/** Copies of the players' keys are as private as the keys (server/store/atomic.ts `modeOf`): backups/players/<id>/. */
+const copyMode = (folder: string): number => (path.basename(path.dirname(folder)) === 'players' ? 0o600 : 0o666);
+
+/**
+ * Copies a store keeps on its own in `folder` (the fog's .bin, server/fog-store.ts) by the rule of the others: the newest
+ * KEEP_PER_REASON of each reason stay, and `made`, the one just written, always. Only names `name` reads are counted
+ * and removed, as [stamp, n, reason]; any other file of the folder stays. `now`: the clock the stamps are made by. Answers
+ * with the number removed. Never throws.
+ */
+export function pruneOwn(folder: string, name: (file: string) => [stamp: string, n: number, reason: string] | null, made?: string, now = Date.now()): number {
+  let removed = 0;
+  try {
+    const by = new Map<string, Array<{ file: string; stamp: string; n: number }>>();
+    for (const file of fs.readdirSync(folder)) {
+      const m = name(file);
+      if (!m) continue;
+      const [stamp, n, reason] = m;
+      by.set(reason, [...(by.get(reason) ?? []), { file, stamp, n }]);
+    }
+    for (const list of by.values()) {
+      const line = asMade(list.sort((a, b) => (a.stamp === b.stamp ? a.n - b.n : a.stamp < b.stamp ? -1 : 1)), now);
+      for (const old of line.slice(0, Math.max(0, line.length - KEEP_PER_REASON))) {
+        if (old.file === made) continue;
+        fs.rmSync(path.join(folder, old.file), { force: true });
+        removed++;
+      }
+    }
+  } catch {
+    // a folder that cannot be read keeps what it has: the next copy tries again
+  }
+  return removed;
+}
+
 /**
  * A copy is never written over another one. Copies of one second are numbered across every reason, so the
  * newest of them is still known.
@@ -122,7 +155,7 @@ async function writeCopy(folder: string, stamp: string, reason: string | null, b
     const file = path.join(folder, `${stamp}${n > 1 ? `-${n}` : ''}${reason === null ? '' : `.${reason}`}.json`);
     let handle;
     try {
-      handle = await open(file, 'wx');
+      handle = await open(file, 'wx', copyMode(folder));
     } catch (e) {
       if (codeOf(e) === 'EEXIST' && n < 1000) continue;
       throw e;
@@ -228,7 +261,7 @@ export function openBackups(dir: string, clock: () => number): Backups {
         const file = path.join(folder, `${stamp}${n > 1 ? `-${n}` : ''}.${reason}.json`);
         let fd;
         try {
-          fd = fs.openSync(file, 'wx');
+          fd = fs.openSync(file, 'wx', copyMode(folder));
         } catch (e) {
           if (codeOf(e) === 'EEXIST' && n < 1000) continue;
           throw e;
@@ -239,8 +272,8 @@ export function openBackups(dir: string, clock: () => number): Backups {
         } finally {
           fs.closeSync(fd);
         }
-        const same = copiesInSync(folder).filter((c) => c.reason === reason);
-        for (const old of same.slice(0, Math.max(0, same.length - KEEP_PER_REASON))) fs.rmSync(path.join(folder, old.name), { force: true });
+        const same = asMade(copiesInSync(folder), clock()).filter((c) => c.reason === reason);
+        for (const old of same.slice(0, Math.max(0, same.length - KEEP_PER_REASON))) if (old.name !== path.basename(file)) fs.rmSync(path.join(folder, old.name), { force: true });
         return file;
       }
     },

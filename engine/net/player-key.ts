@@ -26,6 +26,12 @@ export interface KeyStore {
   set(name: string, value: string): void;
 }
 
+/** What this browser keeps for the page; both throw where storage is refused. */
+export const PAGE_STORE: KeyStore = {
+  get: (k) => localStorage.getItem(k),
+  set: (k, v) => localStorage.setItem(k, v),
+};
+
 /**
  * `key`: the link's key, else the one kept from an earlier link, else null. `address`: what the address bar should show
  * now (the same address without `key`), or null when it had no key to take off. A malformed key in the link is taken off
@@ -81,10 +87,7 @@ export function pageKey(): string | null {
     return null;
   }
   if (!href) return null;
-  const { key, address } = takeKey(href, {
-    get: (k) => localStorage.getItem(k),
-    set: (k, v) => localStorage.setItem(k, v),
-  });
+  const { key, address } = takeKey(href, PAGE_STORE);
   if (address !== null) history.replaceState(history.state, '', address);
   // read once: without storage the key is nowhere but here after the address was cleaned
   held = key;
@@ -95,3 +98,14 @@ export function pageKey(): string | null {
   return key;
 }
 let held: string | null | undefined;
+
+/** The GM gave this player his personal link while he plays: kept as if he had opened it. */
+export function keepKey(key: string): void {
+  if (!isPlayerKey(key)) return;
+  held = key;
+  try {
+    localStorage.setItem(KEY_STORE, key);
+  } catch {
+    // storage refused: the key works till this page is closed
+  }
+}

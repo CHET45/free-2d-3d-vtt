@@ -3,6 +3,7 @@
 
 import { dom, click, text, byText } from '../table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
 const { createPop } = await import('../shell/pop.ts');
@@ -78,6 +79,8 @@ test('«Подобрать автоматически» is offered after a manua
   openQualitySettings(b.ctx);
   assert.equal(byText(b.box(), 'button', 'Подобрать автоматически'), null, 'not while automatic');
   click(byText(b.box(), 'button', 'Среднее'));
+  const css = readFileSync(new URL('../shell/shell.css', import.meta.url), 'utf8') + readFileSync(new URL('./quality.css', import.meta.url), 'utf8');
+  for (const name of byText(b.box(), 'button', 'Подобрать автоматически').className.split(' ')) assert.ok(css.includes(`.${name} {`), `no style for .${name}: the browser's own grey button`);
   let asked = 0;
   b.quality.onAuto(() => asked++);
   click(byText(b.box(), 'button', 'Подобрать автоматически'));

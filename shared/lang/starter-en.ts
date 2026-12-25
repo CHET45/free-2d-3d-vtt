@@ -3,6 +3,15 @@
 // The Russian text of the file is the key, whole. shared/starter.ts puts these in where the content enters an English page;
 // what the people at the table wrote never comes through here. Notes only the GM may read: engine/gm/lang/starter-en.ts.
 
+/** The places, floors and people of the flat example scenes: only theirs are put into English, never the GM's own «Кладовая». */
+export const STARTER_IDS: readonly string[] = [
+  'hall', 'kitchen', 'yard', 'stable', 'bridge', 'stairs', 'upstairs', 'corridor', 'store', 'stairs-down',
+  'inn-keeper', 'inn-traveller', 'inn-ferrywoman', 'inn-stable-boy',
+  'niches', 'pool', 'tomb',
+];
+/** The titles of the example scenes and the names of their lowest floors. */
+export const STARTER_TITLES: readonly string[] = ['Постоялый двор у переправы', 'Зал и двор', 'Склеп у старой дороги', 'Таверна «Сонный барсук»'];
+
 export const STARTER_EN: Readonly<Record<string, string>> = {
   // the groups of the library
   'Эффекты': 'Effects',

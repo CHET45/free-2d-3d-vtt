@@ -1,6 +1,6 @@
 // The journal between the runs of the server: campaign/journal.json keeps the lines of the journal with every version of
 // them (journal.ts `JournalRecord`), which pictures of the shelf are lines of this evening, and the GM's open requests for a
-// roll (roll-asks.ts). A restart, and a move to another scene, which is one, starts from it; who gets which line is decided
+// roll (roll-asks.ts), and the newest changes of sheets and figurines that were done (`made`, answers.ts). A restart, and a move to another scene, which is one, starts from it; who gets which line is decided
 // again by `journalView` when it is sent, so a viewer gets after it what he got before. The pictures stay in
 // campaign/shown.json (shown.ts). Written at most once a second, as the other files of the campaign, and at once when the
 // server stops. A file that does not read is set aside beside it and the GM is told, as of any file; the table starts
@@ -19,15 +19,17 @@ import {
 import type { Read, Shape } from '../shared/validate/common.ts';
 import type { Actor } from '../shared/view.ts';
 import type { JournalKept, JournalRecord } from './journal.ts';
+import { MADE } from './answers.ts';
+import type { Made } from './answers.ts';
 import type { Answer, KeptAsk } from './roll-asks.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
 export const JOURNAL_FILE = 'journal.json';
 
-export interface JournalFile { lines: JournalRecord[]; evening: JournalKept['evening']; asks: KeptAsk[] }
+export interface JournalFile { lines: JournalRecord[]; evening: JournalKept['evening']; asks: KeptAsk[]; made: Made }
 
-const EMPTY = (): JournalFile => ({ lines: [], evening: [], asks: [] });
+const EMPTY = (): JournalFile => ({ lines: [], evening: [], asks: [], made: [] });
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -102,7 +104,7 @@ const SAY: Shape<Extract<JournalRecord, { kind: 'say' }>> = {
   entry: {
     read: (v, p, out) => readObject(v, p, out, {
       ...head, kind: { read: exactly('say') }, by: { read: text(LIMITS.playerName) }, role: { read: oneOf('gm', 'player') },
-      to: { read: oneOf('all', 'gm') }, text: { read: said(LIMITS.sayText * 2) },
+      to: { read: oneOf('all', 'gm', 'player') }, text: { read: said(LIMITS.sayText * 2) },
       names: { read: listOf(name, { min: 1, max: LIMITS.sockets }), optional: true },
     }, 'file'),
   },
@@ -128,6 +130,7 @@ const FILE: Shape<JournalFile> = {
   lines: { read: sparedList(record, 'строка журнала пропущена'), fallback: () => [] },
   evening: { read: sparedList((v, p, out) => readObject(v, p, out, { id: { read: lineId }, n: { read: place } }, 'file'), 'картинка вечера пропущена'), fallback: () => [] },
   asks: { read: sparedList((v, p, out) => readObject(v, p, out, ASK, 'file'), 'просьба о броске пропущена'), fallback: () => [] },
+  made: { read: listOf(said(300), { max: MADE }), fallback: () => [] },
 };
 
 export function parseJournalFile(raw: unknown): Result<JournalFile> {
@@ -142,7 +145,7 @@ const bytesOf = (s: string) => Buffer.byteLength(s, 'utf8');
 /** One line of the journal on one line of the file: a long evening stays easy to read and to compare. */
 export function printJournalFile(f: JournalFile): string {
   const lines = f.lines.map((l) => `\n    ${JSON.stringify(l)}`).join(',');
-  return `{\n  "v": 1,\n  "evening": ${JSON.stringify(f.evening)},\n  "asks": ${JSON.stringify(f.asks)},\n  "lines": [${lines}${f.lines.length > 0 ? '\n  ' : ''}]\n}\n`;
+  return `{\n  "v": 1,\n  "evening": ${JSON.stringify(f.evening)},\n  "asks": ${JSON.stringify(f.asks)},\n  "made": ${JSON.stringify(f.made)},\n  "lines": [${lines}${f.lines.length > 0 ? '\n  ' : ''}]\n}\n`;
 }
 
 /**
@@ -157,7 +160,7 @@ export function fitJournalFile(f: JournalFile, max: number): { file: JournalFile
   while (cut < f.lines.length && size > max) size -= bytesOf(`\n    ${JSON.stringify(f.lines[cut++])},`);
   const rest = { ...f, lines: f.lines.slice(cut) };
   // the requests and the evening's pictures are bounded far below the cap; a cap set lower still loses them too
-  const file = bytesOf(printJournalFile(rest)) <= max ? rest : { ...rest, evening: [], asks: [] };
+  const file = bytesOf(printJournalFile(rest)) <= max ? rest : { ...rest, evening: [], asks: [], made: [] };
   return { file, cut, printed: printJournalFile(file) };
 }
 
@@ -167,6 +170,8 @@ export interface JournalStore {
   asks(): KeptAsk[];
   keepJournal(k: JournalKept): void;
   keepAsks(list: KeptAsk[]): void;
+  made(): Made;
+  keepMade(list: Made): void;
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
   flush(): Promise<void>;
@@ -193,6 +198,8 @@ export async function openJournalStore(env: StoreEnv, onNotice: (n: Notice) => v
     asks: () => [...first.asks],
     keepJournal: (k) => put({ lines: k.lines, evening: k.evening }),
     keepAsks: (asks) => put({ asks }),
+    made: () => [...first.made],
+    keepMade: (made) => put({ made }),
     problems: () => file.problems(),
     onProblems: (fn) => file.onProblems(fn),
     flush: () => file.flush(),

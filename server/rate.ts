@@ -3,6 +3,7 @@
 // loop would cost the table its evening; the limits are far above what a full table reconnecting at once needs.
 
 import type { IncomingHttpHeaders } from 'node:http';
+import { BlockList, isIP } from 'node:net';
 
 export interface Rate { burst: number; perSec: number }
 
@@ -66,21 +67,76 @@ export function createConnectRate(clock: () => number, rates = CONNECTS): Connec
 
 /** This computer: the tunnel, or a proxy beside the table. */
 const HERE = /^(?:::1$|(?:::ffff:)?127\.)/i;
-/** This computer, or a network of its own (a container's bridge, the house): where a proxy in front of the table connects from. */
-const NEAR = /^(?:::1|(?:::ffff:)?(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)|f[cd][0-9a-f]{2}:)/i;
+
+/** The addresses a proxy in front of the table connects from, as the GM named them (--proxy, VTT_PROXY). */
+export interface Proxies { check(address: string, type?: 'ipv4' | 'ipv6'): boolean }
+
+/**
+ * The list of --proxy or VTT_PROXY: addresses and networks (`172.18.0.1`, `172.16.0.0/12`, `fd00::/8`) apart by commas or
+ * spaces. Throws on one that is neither, in Russian. An empty list is null.
+ */
+export function proxiesOf(text: string): Proxies | null {
+  const list = new BlockList();
+  let any = false;
+  for (const item of text.split(/[\s,]+/).filter((s) => s !== '')) {
+    const [address, bits, more] = item.split('/');
+    const type = isIP(address) === 4 ? 'ipv4' : isIP(address) === 6 ? 'ipv6' : null;
+    const prefix = bits === undefined ? null : /^\d{1,3}$/.test(bits) ? Number(bits) : NaN;
+    if (!type || more !== undefined || (prefix !== null && !(prefix <= (type === 'ipv4' ? 32 : 128)))) {
+      throw new Error(`--proxy: «${item}» — не адрес и не сеть. Пример: --proxy 172.18.0.1 или --proxy 172.16.0.0/12`);
+    }
+    if (prefix === null) list.addAddress(address, type);
+    else list.addSubnet(address, prefix, type);
+    any = true;
+  }
+  return any ? list : null;
+}
+
+/** Whether a connection from `remote` (as Node names it: IPv4 may come as ::ffff:a.b.c.d) is of a named proxy. */
+function named(remote: string, proxies: Proxies): boolean {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(remote)?.[1];
+  if (v4) return proxies.check(v4, 'ipv4');
+  const type = isIP(remote);
+  return type !== 0 && proxies.check(remote, type === 4 ? 'ipv4' : 'ipv6');
+}
+
+/**
+ * The address of a web server in front of the table that nobody named (--proxy): its header is not believed, so everybody
+ * behind it is one address. null: no header, or one that is believed.
+ */
+export function unnamedProxy(remote: string, headers: IncomingHttpHeaders, proxies: Proxies | null = null): string | null {
+  if (headers['x-forwarded-for'] === undefined || HERE.test(remote) || (proxies && named(remote, proxies))) return null;
+  return remote.replace(/^::ffff:(?=\d+\.)/i, '');
+}
 
 /**
  * Whose connection it is: behind the tunnel or a proxy everybody comes from one address, and the header tells them
- * apart. A header is believed from this computer only, and from a network of its own when the table was told of a proxy
- * (`proxied`, --public-url): a visitor of the same network would name himself anew with every connection. The last
- * address of X-Forwarded-For is the one the proxy itself saw. `cloudflare`: the table opened its tunnel, whose edge writes
+ * apart. A header is believed from this computer, and from the addresses the GM named (`proxies`, --proxy): believed
+ * from anybody of the home network, it would let a visitor name himself anew with every connection. The last address of
+ * X-Forwarded-For is the one the proxy itself saw. `cloudflare`: the table opened its tunnel, whose edge writes
  * CF-Connecting-IP; any other proxy hands on what a visitor wrote there himself.
  */
-export function addressOf(remote: string, headers: IncomingHttpHeaders, { cloudflare, proxied }: { cloudflare: boolean; proxied: boolean }): string {
-  if (!(proxied ? NEAR : HERE).test(remote)) return remote;
+export function addressOf(remote: string, headers: IncomingHttpHeaders, { cloudflare, proxies = null }: { cloudflare: boolean; proxies?: Proxies | null }): string {
+  if (!HERE.test(remote) && !(proxies && named(remote, proxies))) return remote;
   const cf = headers['cf-connecting-ip'];
   if (cloudflare && typeof cf === 'string' && cf !== '') return cf.slice(0, 64);
   const forwarded = headers['x-forwarded-for'];
   const last = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded ?? '').split(',').pop()!.trim();
   return last === '' ? remote : last.slice(0, 64);
+}
+
+const HOME = new BlockList();
+for (const [net, bits] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]] as const) HOME.addSubnet(net, bits, 'ipv4');
+for (const [net, bits] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) HOME.addSubnet(net, bits, 'ipv6');
+/** What a proxy says of the visitor it lets through, whether the table reads it or not. */
+const RELAYED = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'cf-connecting-ip'];
+
+/**
+ * The visitor sits in the home network or at this computer (a private, link-local or loopback address). One who comes
+ * through a proxy that is not believed, or that does not say whose connection it is, does not count.
+ */
+export function atHome(remote: string, headers: IncomingHttpHeaders, o: { cloudflare: boolean; proxies?: Proxies | null }): boolean {
+  const address = addressOf(remote, headers, o);
+  if (address === remote && RELAYED.some((h) => headers[h] !== undefined)) return false;
+  return named(address.replace(/%.*$/, ''), HOME);
 }

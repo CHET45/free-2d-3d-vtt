@@ -2,9 +2,10 @@
 
 import * as THREE from 'three';
 import { t } from '../../shared/i18n.ts';
-import { watchContextLoss } from '../context-loss.ts';
+import { lostText, watchContextLoss } from '../context-loss.ts';
 import { setMaxAnisotropy } from '../core/textures.ts';
 import { watchDpr } from '../dpr.ts';
+import type { QualityControl } from '../settings/control.ts';
 import type { KeyValue } from '../shell/prefs.ts';
 import { showFatal } from '../ui.ts';
 
@@ -44,10 +45,10 @@ export function followSize(root: HTMLElement, renderer: THREE.WebGLRenderer, o: 
 }
 
 /** The loop stops at once; when the browser gives the context back the page loads again (the table is on the server). */
-export function watchLoss(root: HTMLElement, renderer: THREE.WebGLRenderer, kv: KeyValue): void {
+export function watchLoss(root: HTMLElement, renderer: THREE.WebGLRenderer, kv: KeyValue, quality: QualityControl): void {
   watchContextLoss(renderer.domElement, {
     stop: () => renderer.setAnimationLoop(null),
-    lost: () => showFatal(root, t('Графика остановлена'), t('Браузер сбросил 3D-контекст (обычно из-за нехватки видеопамяти). Страница обновится сама, когда браузер вернёт графику, или обновите её вручную. Она начнёт с «Низкого» качества.')),
+    lost: () => showFatal(root, t('Графика остановлена'), lostText(quality)),
     reload: () => location.reload(),
     kv,
     after: (fn, ms) => {

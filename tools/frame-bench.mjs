@@ -274,7 +274,12 @@ export async function withTable(scene, o, chrome, use) {
   } finally {
     if (browser) await end(browser);
     await end(table);
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    try {
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch (err) {
+      // on Windows a browser process that is slow to quit may still hold a file: the numbers are worth more than the folder
+      console.warn(`${folder} stays: ${err.message}`);
+    }
   }
 }
 

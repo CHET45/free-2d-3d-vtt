@@ -5,14 +5,20 @@ import { keyInText, useKey } from './player-key.ts';
 
 export { el };
 
-/** Short announcement that fades on its own; the pages put it over the bottom panel. */
-export function createToasts(hud: Element): (text: string) => void {
+/**
+ * Short announcement that fades on its own; the pages put it over the bottom panel. `about`: what it tells of; the last
+ * one about the same goes at once, for it is no longer so; without a text it only goes.
+ */
+export function createToasts(hud: Element): (text: string, about?: string) => void {
   // only tells: a press on a toast reaches the scene (sh-pass, shell.css)
   const box = el('div', 'net-toasts sh-pass');
   box.setAttribute('aria-live', 'polite');
   hud.appendChild(box);
-  return (text) => {
+  return (text, about) => {
+    if (about !== undefined) for (const old of Array.from(box.children) as HTMLElement[]) if (old.dataset.about === about) old.remove();
+    if (text === '') return;
     const t = el('div', 'panel net-toast', text);
+    if (about !== undefined) t.dataset.about = about;
     box.appendChild(t);
     t.addEventListener('animationend', () => t.remove());
     while (box.children.length > 3) box.children[0].remove();
@@ -25,34 +31,48 @@ export interface Notices {
    * «Стоп» limits nobody any more (players act freely); `name` stays for the callers.
    */
   show(s: Pick<Settings, 'camLock' | 'paused'>, name: string): void;
+  /** A phone shows the status as a dot: what is wrong with the link stands here in words, first; null when nothing is. */
+  link(text: string | null): void;
 }
 
 /** Table switches that change what a player may do, as chips under the status button. */
-export function createNotices(hud: Element): Notices {
+export function createNotices(hud: Element, press: () => void = () => {}): Notices {
   // only tells: a press on a notice reaches the scene (sh-pass, shell.css)
   const row = el('div', 'net-notices sh-pass');
   row.setAttribute('aria-live', 'polite');
   const lock = el('div', 'panel net-chip', t('Камера закреплена — смотрим вместе'));
   const pause = el('div', 'panel net-chip net-pause', t('Стол на паузе — ждём ведущего'));
-  row.append(pause, lock);
+  const lost = el('button', 'panel net-chip net-lost');
+  lost.type = 'button';
+  lost.addEventListener('click', press);
+  row.append(lost, pause, lock);
+  for (const chip of [lost, pause, lock]) chip.hidden = true;
   row.hidden = true;
   hud.appendChild(row);
+  const settle = (): void => {
+    const any = !lock.hidden || !pause.hidden || !lost.hidden;
+    row.hidden = !any;
+    document.body.classList.toggle('has-notice', any);
+  };
   return {
     show(s, _name) {
       lock.hidden = !s.camLock;
       pause.hidden = s.paused !== true;
-      const any = !lock.hidden || !pause.hidden;
-      row.hidden = !any;
-      document.body.classList.toggle('has-notice', any);
+      settle();
+    },
+    link(text) {
+      lost.hidden = text === null;
+      if (text !== null && lost.textContent !== text) lost.textContent = text;
+      settle();
     },
   };
 }
 
-/** What a player is told when the GM flips a switch; the camera lock shows for itself. */
-export function switchToasts(before: Settings, after: Settings, _name: string): string[] {
-  const out: string[] = [];
-  if (after.lockSheets !== before.lockSheets) out.push(after.lockSheets ? t('Ведущий закрыл листы от правки') : t('Листы снова можно править'));
-  if ((after.paused === true) !== (before.paused === true)) out.push(after.paused ? t('Ведущий поставил стол на паузу') : t('Пауза кончилась, играем дальше'));
+/** What a player is told when the GM flips a switch, each with the switch it is about; the camera lock shows for itself. */
+export function switchToasts(before: Settings, after: Settings, _name: string): Array<[text: string, about: string]> {
+  const out: Array<[string, string]> = [];
+  if (after.lockSheets !== before.lockSheets) out.push([after.lockSheets ? t('Ведущий закрыл листы от правки') : t('Листы снова можно править'), 'sheets']);
+  if ((after.paused === true) !== (before.paused === true)) out.push([after.paused ? t('Ведущий поставил стол на паузу') : t('Пауза кончилась, играем дальше'), 'pause']);
   return out;
 }
 

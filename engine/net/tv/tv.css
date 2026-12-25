@@ -45,10 +45,14 @@ html.tv .roll-critical-total { font-size: 7vh; }
 .tv-card h2 { margin: 0 0 1.6vh; font-size: 4.6vh; line-height: 1.25; }
 .tv-card p { margin: 0; font-size: 3vh; line-height: 1.4; }
 
-/* the picture the GM shows, and the curtain of a change of scene */
+/* the picture or the text the GM shows, and the curtain of a change of scene */
 html.tv .shown-picture { z-index: 56; padding: 3vh 3vw; gap: 2vh; background: rgba(8, 10, 12, .9); }
 html.tv .sp-box img { width: auto; height: 82vh; max-width: 94vw; border-radius: 1vh; }
 html.tv .sp-title { font-size: 3.4vh; }
+/* --sp-size: smaller for a long text, which must fit (shown-picture.ts) */
+html.tv .sp-text { width: min(76vw, 130vh); padding: 3vh 3vw; overflow: hidden; }
+html.tv .sp-text h2 { font-size: 4.2vh; }
+html.tv .sp-body { font-size: var(--sp-size, 3vh); columns: var(--sp-columns, auto); column-gap: 3vw; }
 html.tv .sp-failed { font-size: 3vh; }
 html.tv .bl-title { font-size: 4.6vh; }
 html.tv .bl-line, html.tv .bl-fun { font-size: 2.6vh; }

@@ -18,6 +18,7 @@ import { installTokenDebug } from './debug.ts';
 import { toDisplay } from './display.ts';
 import { createTokenManager } from './manager.ts';
 import { rightClick, wrapAngle } from './math.ts';
+import { ARROWS, createEdgeHold, cycle, edgeShift, onStage, openStage } from '../../stage-keys.ts';
 import type { TokenDisplay, TokenHost, TokenManager } from './types.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -48,6 +49,10 @@ type Barrier = Parameters<TokenLayer['setBarrier']>[0];
 const CARRY_MODE = 'move-token';
 
 const NOT_NOW = t('Сейчас фигурку двигать нельзя');
+/** A finger carrying a figurine this near an edge of what the panels leave open slides the camera, CSS pixels. */
+const SLIDE_EDGE_PX = 44;
+/** At the very edge the view slides this fast, CSS pixels a second (at the depth of the camera's target). */
+const SLIDE_PX_S = 700;
 /** One press of Q or E turns the selected figurine by this much; Q turns it to its left. */
 const TURN_STEP = Math.PI / 4;
 const layers = new WeakMap<AppContext, TokenLayer>();
@@ -55,6 +60,12 @@ const layers = new WeakMap<AppContext, TokenLayer>();
 /** The layer of this app, or null before attachTokens. */
 export function tokenLayer(ctx: AppContext): TokenLayer | null {
   return layers.get(ctx) ?? null;
+}
+
+/** Client coordinates of a world point seen by `camera` on a canvas at `rect`. */
+function screenOf(p: THREE.Vector3, rect: DOMRect, camera: THREE.Camera): [number, number] {
+  const at = p.clone().project(camera);
+  return [rect.left + (at.x * 0.5 + 0.5) * rect.width, rect.top + (-at.y * 0.5 + 0.5) * rect.height];
 }
 
 /** The slice of the app the manager needs. */
@@ -85,6 +96,13 @@ export function tokenHostFromApp(ctx: AppContext, url: (id: AssetId) => string):
     enterMode: (mode) => ctx.input.enter(mode),
     leaveMode: (id) => ctx.input.leave(id),
     hint: (text) => ctx.ui.flashHint(text),
+    // the spot the arrows lead to stays on the screen: the camera slides when it comes near an edge
+    follow(p) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const [x, y] = screenOf(p, rect, rig.camera);
+      const [dx, dy] = edgeShift(x, y, { x: rect.left, y: rect.top, w: rect.width, h: rect.height });
+      if (dx !== 0 || dy !== 0) rig.nudge(dx, dy);
+    },
     // figurines and rigs cast into the moving shadow map only
     markDirty: () => ctx.markShadows(),
   };
@@ -216,6 +234,61 @@ export function attachTokens(table: Table): TokenLayer {
     return true;
   };
 
+  /** Tab on the canvas: the figurines this viewer leads, one after another (the GM: every one he may move). */
+  const leadable = (): Id[] => store.tokens().map((tk) => tk.id).filter((id) => {
+    const d = display(id);
+    return d !== null && manager.handle(id)?.visible === true && (d.own || (table.role === 'gm' && d.canMove));
+  });
+  const tabKey = (k: KeyPress): boolean => {
+    if (document.activeElement !== canvas) return false;
+    // a figurine the keys carry keeps the focus here: Enter must reach it, not a button further on
+    if (ctx.input.mode() === CARRY_MODE) {
+      ctx.ui.flashHint(t('Стрелки — шаг · Enter — поставить · Esc — отмена'));
+      return true;
+    }
+    if (ctx.input.mode() !== null) return false;
+    const next = cycle(leadable(), store.selection(), k.shift);
+    // past the last one the focus leaves the canvas, and the one chosen stays so
+    if (next === null) return false;
+    store.select(next);
+    // the ring round it is drawn on the canvas: a screen reader hears the name
+    ctx.ui.flashHint(store.nameOf(next));
+    const feet = manager.handle(next)?.feet(new THREE.Vector3(), false);
+    const rect = canvas.getBoundingClientRect();
+    const [x, y] = feet ? screenOf(feet, rect, ctx.rig.camera) : [NaN, NaN];
+    if (!(x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom)) table.focusToken(next);
+    return true;
+  };
+  /**
+   * A finger carrying a figurine near an edge of what the panels leave open: the camera slides that way, the deeper the
+   * faster, and the figurine goes on to the floor under the finger; it stops as the finger leaves the edge. Never a mouse's drag.
+   */
+  let held: { from: object; edge: ReturnType<typeof createEdgeHold> } | null = null;
+  const slide = (dt: number): boolean => {
+    const at = manager.dragFinger();
+    if (at === null || ctx.rig.isLocked()) return false;
+    const rect = canvas.getBoundingClientRect();
+    const open = openStage({ x: rect.left, y: rect.top, w: rect.width, h: rect.height }, ctx.ui.shell.dock.width());
+    if (held?.from !== at.from) {
+      held = { from: at.from, edge: createEdgeHold() };
+      held.edge(edgeShift(at.from.x, at.from.y, open, SLIDE_EDGE_PX));
+    }
+    const [sx, sy] = held.edge(edgeShift(at.x, at.y, open, SLIDE_EDGE_PX));
+    if (sx === 0 && sy === 0) return false;
+    const k = (dt * SLIDE_PX_S) / SLIDE_EDGE_PX;
+    const cap = (v: number): number => Math.max(-SLIDE_EDGE_PX, Math.min(SLIDE_EDGE_PX, v)) * k;
+    ctx.rig.nudge(cap(sx), cap(sy), true);
+    manager.dragAgain();
+    return true;
+  };
+  /** An arrow before a carry: only for a figurine this page shows (a level hidden by its toggle takes none). */
+  const arrow = (dx: number, dy: number) => (k: KeyPress): boolean => {
+    if (k.handled || ctx.input.mode() !== null || !onStage()) return false;
+    const id = store.selection();
+    if (id !== null && manager.handle(id)?.visible !== true) return false;
+    return manager.keyStep(dx, dy);
+  };
+
   let phase = store.phase();
   const canvas = ctx.renderer.domElement;
   const pointerLeft = (): void => manager.pointerLeft();
@@ -241,7 +314,11 @@ export function attachTokens(table: Table): TokenLayer {
   canvas.addEventListener('pointerup', released);
   canvas.addEventListener('contextmenu', noMenu);
 
+  // the name of a place must not take the press meant for the figurine under it; a test's stand-in names no places
+  ctx.labelsYield?.((w, h) => manager.graspable(w, h));
+
   const offs: Array<() => void> = [
+    () => ctx.labelsYield?.(() => []),
     () => canvas.removeEventListener('pointerleave', pointerLeft),
     () => canvas.removeEventListener('pointerdown', pressed, { capture: true }),
     () => canvas.removeEventListener('pointerup', released),
@@ -259,11 +336,14 @@ export function attachTokens(table: Table): TokenLayer {
     ctx.input.bindKey('Escape', () => manager.clearSelection(), 10),
     ctx.input.bindKey('KeyQ', turn(TURN_STEP)),
     ctx.input.bindKey('KeyE', turn(-TURN_STEP)),
+    ctx.input.bindKey('Tab', tabKey),
+    // before the arrows of the camera (stage-keys.ts): the selected figurine goes, else the view
+    ...Object.entries(ARROWS).map(([code, [dx, dy]]) => ctx.input.bindKey(code, arrow(dx, dy), 20)),
     // a tool mode takes the hover from the layers: the ring under the pointer would stay behind
     ctx.input.onMode((id) => {
       if (id !== null) manager.pointerLeft();
     }),
-    ctx.addFrame({ tick: (dt) => manager.step(dt), place: (w, h) => manager.place(w, h), shadows: () => manager.castsLast() }),
+    ctx.addFrame({ tick: (dt) => [slide(dt), manager.step(dt)].includes(true), place: (w, h) => manager.place(w, h), shadows: () => manager.castsLast() }),
     store.on('tokens', (c) => {
       if (c.ids) c.ids.forEach(refresh);
       else syncAll();

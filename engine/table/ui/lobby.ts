@@ -13,6 +13,7 @@ import { t } from '../../../shared/i18n.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { Waiting } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
+import { focusReturn, keepTabInModals } from '../../shell/focus.ts';
 import { byLink } from '../state/can.ts';
 import { charsNamed } from '../state/identity.ts';
 import { parseText } from '../state/parse.ts';
@@ -73,8 +74,13 @@ export function mountLobby(table: Table): Lobby {
     });
   };
 
+  /** Gives the focus back to what had it before the lobby opened (the menu's button), once it closes. */
+  let giveBack: (() => void) | null = null;
+
   function show(manual: boolean): void {
     if (!isOpen) {
+      keepTabInModals();
+      giveBack = focusReturn(() => host);
       isOpen = true;
       byHand = manual;
       step = 'main';
@@ -93,6 +99,8 @@ export function mountLobby(table: Table): Lobby {
     isOpen = false;
     byHand = false;
     view.refresh();
+    giveBack?.();
+    giveBack = null;
   }
 
   /** No lobby when the choice is made already or one character makes it. */

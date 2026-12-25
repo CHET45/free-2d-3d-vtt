@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
+import { keepPrivate, modeOf, privateFiles, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
 import type { ReplaceOptions } from './atomic.ts';
 
 type Step = 'temp' | 'guard' | 'rename';
@@ -536,4 +536,40 @@ test('removeGuarded never rejects, whatever the hook throws', async () => {
     assert.equal(r.state, 'busy');
   }
   assert.equal(textOf(file), 'old');
+});
+
+test('the players\' keys and what is known of their browsers are written for the owner alone; other files as before', async (t) => {
+  assert.equal(modeOf(path.join('c', 'players.json')), 0o600);
+  assert.equal(modeOf(path.join('c', 'name-binds.json')), 0o600);
+  assert.equal(modeOf(path.join('c', 'settings.json')), 0o666);
+  // Windows has no such modes: the user's folders are the user's
+  if (process.platform === 'win32') return t.skip('POSIX modes');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atomic-mode-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'players.json');
+  await replaceGuarded(file, Buffer.from('{}'), null, { tmpDir: dir });
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  const sync = path.join(dir, 'name-binds.json');
+  replaceGuardedSync(sync, Buffer.from('{}'), null, dir);
+  assert.equal(fs.statSync(sync).mode & 0o777, 0o600);
+  // one a version before made for everybody
+  const old = path.join(dir, 'old.json');
+  fs.writeFileSync(old, '{}', { mode: 0o644 });
+  keepPrivate(old);
+  assert.equal(fs.statSync(old).mode & 0o777, 0o600);
+});
+
+test('the players\' keys and every copy of them are found, whatever their age, and nothing else', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atomic-keys-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const put = (rel: string) => {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), '{}');
+  };
+  const keys = ['players.json', 'name-binds.json', 'name-binds.corrupt.json', 'backups/players/players/20261201-180000.json', 'backups/players/name-binds/20261201-180000.corrupt.json'];
+  for (const rel of [...keys, 'settings.json', 'players-notes.json', 'backups/characters/players/20261201-180000.json']) put(rel);
+  assert.deepEqual(privateFiles(dir).map((f) => path.relative(dir, f).split(path.sep).join('/')).sort(), [...keys].sort());
+  for (const rel of keys.slice(0, 3)) assert.equal(modeOf(path.join(dir, rel)), 0o600);
+  assert.equal(modeOf(path.join(dir, 'settings.json')), 0o666);
+  assert.deepEqual(privateFiles(path.join(dir, 'nowhere')), []);
 });

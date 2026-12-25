@@ -388,3 +388,28 @@ test('a name played from another device: the page waits for the GM, says when he
   assert.ok(b.toasts.includes('Ведущий пустил вас под именем «Аня»'));
   assert.match(text(lobby()), /Аня, выберите персонажа/);
 });
+
+test('the lobby keeps Tab inside and, closed, gives the focus back to the button that opened it', async () => {
+  const b = open([sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')]);
+  click(button('Смотреть без персонажа'));
+  dom.flush();
+  const menu = document.createElement('button');
+  document.body.appendChild(menu);
+  menu.focus();
+  b.table.openLobby();
+  dom.flush();
+  await Promise.resolve();
+  const card = lobby().querySelector('.lobby-card');
+  assert.equal(document.activeElement, card);
+  const controls = lobby().querySelectorAll('button, input').filter((el) => !el.disabled);
+  const last = controls[controls.length - 1];
+  last.focus();
+  press(last, 'Tab');
+  assert.equal(document.activeElement, controls[0]);
+  press(controls[0], 'Tab', { shiftKey: true });
+  assert.equal(document.activeElement, last);
+  click(lobby().querySelector('.lobby-close'));
+  dom.flush();
+  assert.equal(lobby(), null);
+  assert.equal(document.activeElement, menu);
+});

@@ -145,14 +145,17 @@ export interface Fog {
   seesPoint(viewer: Actor, p: Vec3): boolean;
   /** The viewer's cells: the union of its characters'. null for the GM (everything) and while the fog is off. */
   cells(viewer: Actor): FogCells | null;
-  /** The shape of the scene for a page to shade: null when there is none to shade by, 'wait' while the cells are built. */
-  shape(): FogShape | 'wait' | null;
+  /**
+   * The shape of the scene for a page to shade: null when there is no geometry to make it of, 'wait' while the cells are
+   * built, 'failed' when they could not be, or are more than can be numbered.
+   */
+  shape(): FogShape | 'wait' | 'failed' | null;
   /**
    * The sides the viewer's characters (or this one character) explored and see. A side whose parts lie on both sides of
    * a thin wall counts as soon as one of them does: the other way a dark strip would run along the wall of every room.
-   * null while an answer about one of them is on its way.
+   * null while an answer about one of them is on its way, 'failed' when it was asked for in vain COUNT_TRIES times.
    */
-  sides(viewer: Actor, char?: Id): FogSides | null;
+  sides(viewer: Actor, char?: Id): FogSides | 'failed' | null;
   /** Changes whenever `sides` for the same arguments may. */
   sidesVer(viewer: Actor, char?: Id): string;
   /** What the viewer's characters explored; null for the GM and while the fog is off: everything. */
@@ -229,6 +232,8 @@ export function viewerChars(viewer: Actor, chars: Iterable<Character>): Id[] {
 
 /** Worker deaths without a table built in between before the cells run on the main thread. */
 const WORKER_TRIES = 4;
+/** Failed counts of the cells in a row (a table, or the sight of one character) after which the players and the GM are told. */
+const COUNT_TRIES = 3;
 
 /** The most passed eyes one request to the worker carries: four swept moves' worth. */
 const PASSED_MAX = 64;
@@ -263,6 +268,8 @@ interface CharFog {
   pending: { eyes: Gaze[]; passed: Gaze[] } | null;
   /** The last request asked before the last reset: what its answer added is not kept. */
   resetSeq: number;
+  /** Requests failed in a row. */
+  fails: number;
 }
 
 /** The table a memory file is made against: its name, size, keys, and the file read at start. */
@@ -316,6 +323,10 @@ export function openFog(o: {
    * over) sends nothing until it is ready, and the largest geometry accepted takes seconds on a slow machine.
    */
   buildAnswerMs?: number;
+  /** Milliseconds before a failed count is asked for again; twice as long after each one more (default 500). */
+  retryMs?: number;
+  /** Milliseconds between the attempts to start the cells anew when even that failed (default 5000). */
+  reopenMs?: number;
   tickMs?: number;
   saveMs?: number;
 }): Fog {
@@ -350,6 +361,9 @@ export function openFog(o: {
   let wantId = '';
   let cellsId = '';
   let building = false;
+  /** Failed builds of a table in a row; `broken`: COUNT_TRIES of them, or no thread to count on, till a table is ready. */
+  let buildFails = 0;
+  let broken = false;
   let sentHash: string | null = null;
   let count = 0;
   let cellPart: Uint16Array = new Uint16Array(0);
@@ -645,7 +659,7 @@ export function openFog(o: {
     if (!c) {
       c = {
         id, keep: false, eyes: new Map(), feet: new Map(), live: new Set(), lastSeen: new Map(), ghosts: new Map(), met: new Set(),
-        visible: new Uint32Array(0), explored: null, fileKeys: null, rev: 0, answered: '', ver: 0, seq: 0, inFlight: false, pending: null, resetSeq: 0,
+        visible: new Uint32Array(0), explored: null, fileKeys: null, rev: 0, answered: '', ver: 0, seq: 0, inFlight: false, pending: null, resetSeq: 0, fails: 0,
       };
       chars.set(id, c);
     }
@@ -856,19 +870,57 @@ export function openFog(o: {
     });
   }
 
+  /** Asks for a failed count again in a while, twice as long after each failure. */
+  function again(fails: number, fn: () => void): void {
+    const my = gen;
+    const t = setTimeout(() => {
+      if (my === gen && enabled && core !== null && link !== null) fn();
+    }, (o.retryMs ?? 500) * 2 ** (fails - 1));
+    t.unref?.();
+  }
+  /** The characters whose sight was asked for in vain COUNT_TRIES times. */
+  const uncounted = (): CharFog[] => [...chars.values()].filter((c) => c.keep && c.fails >= COUNT_TRIES);
+  /** The GM was told of a count that does not come; once, till every count comes again. */
+  let failTold = false;
+  /** The players' scene stays dark for a count that does not come: the GM is told, and may switch the fog off. */
+  function tellFailed(): void {
+    statusChanged = true;
+    if (failTold) return;
+    failTold = true;
+    o.notice({ level: 'warn', code: 'fog', text: 'Туман войны: не удалось посчитать, что видно персонажам. Их игроки видят сцену тёмной или такой, как раньше, пока туман включён; сервер попробует снова, когда сдвинется фигурка персонажа или изменятся двери, свет или сама сцена' });
+  }
+  function giveUp(): void {
+    statusChanged = true;
+    if (broken) return;
+    broken = true;
+    if (cellsId === '') tellFailed();
+  }
+
   function onCellsMessage(m: FromCells): void {
     if (m.t === 'error') {
       o.log(`Туман войны: сбой в потоке клеток (${m.op ?? '?'}): ${m.msg}`);
       if (m.op === 'build') {
-        // no table: the next change asks for one again, with the triangles and the file's keys
+        // no table: it is asked for again, with the triangles and the file's keys, in a while and by the next change
         building = false;
         wantId = '';
         sentHash = null;
         statusChanged = true;
+        if (++buildFails >= COUNT_TRIES) giveUp();
+        else again(buildFails, () => { if (wantId === '') checkSplitters(); });
         flushStatus();
       }
       const c = m.char === undefined ? undefined : chars.get(m.char);
-      if (c !== undefined && m.seq === c.seq) release(c);
+      if (c !== undefined && m.seq === c.seq) {
+        c.fails++;
+        if (c.fails === COUNT_TRIES) {
+          c.ver++;
+          tellFailed();
+          flushStatus();
+        } else if (c.fails < COUNT_TRIES) {
+          again(c.fails, () => { if (chars.get(c.id) === c && c.fails > 0 && !c.inFlight) askCells(c); });
+        }
+        release(c);
+      }
       wake();
       return;
     }
@@ -888,6 +940,9 @@ export function openFog(o: {
     }
     if (m.t === 'ready') {
       building = false;
+      buildFails = 0;
+      broken = false;
+      if (uncounted().length === 0) failTold = false;
       cellsId = m.cellsId;
       count = m.count;
       cellPart = m.cellPart;
@@ -901,7 +956,7 @@ export function openFog(o: {
       bareParts = partIds.flatMap((_, i) => (withCells.has(i + 1) ? [] : [i + 1]));
       st.shapeBytes = shape?.cells.length ?? 0;
       if (grid === null && count > 0) {
-        o.notice({ level: 'warn', code: 'fog', text: 'Туман войны: сцена слишком велика, чтобы затемнять неразведанное; фигурки и вещи скрываются как обычно' });
+        o.notice({ level: 'warn', code: 'fog', text: 'Туман войны: сцена слишком велика, чтобы открывать её по частям. У игроков она остаётся тёмной, пока туман включён' });
       }
       st.buildMs = m.ms;
       staleBoxes = [];
@@ -924,7 +979,7 @@ export function openFog(o: {
         o.log(text);
         o.notice({ level: 'warn', code: 'fog', text });
       }
-      o.log(`Туман войны: ${count} клеток обзора за ${Math.round(m.ms)} мс; разведанное перенесено (${m.kept} клеток)`);
+      o.log(`Туман войны, клеток обзора: ${count} за ${Math.round(m.ms)} мс; разведанное перенесено, клеток: ${m.kept}`);
       statusChanged = true;
       saveSoon();
       // a newer table was asked for while this one was built
@@ -940,6 +995,10 @@ export function openFog(o: {
     st.cellsMaxMs = Math.max(st.cellsMaxMs, m.ms);
     if (c !== undefined && m.cellsId === cellsId && m.cellsId !== '') {
       c.answered = cellsId;
+      if (c.fails >= COUNT_TRIES) statusChanged = true;
+      c.fails = 0;
+      if (uncounted().length === 0) failTold = false;
+      flushStatus();
       c.visible = withoutStale(m.visible);
       if (c.explored === null) c.explored = bitsFor(count);
       // asked before a reset: the worker forgot what it added then, and so does this mirror
@@ -1060,6 +1119,8 @@ export function openFog(o: {
     const hash = scene?.hash ?? null;
     if (hash === coreHash) return false;
     coreHash = hash;
+    buildFails = 0;
+    broken = false;
     statusChanged = true;
     if (scene === null) {
       core = null;
@@ -1298,6 +1359,8 @@ export function openFog(o: {
       cellsId = '';
       count = 0;
       building = false;
+      buildFails = 0;
+      broken = false;
       for (const c of chars.values()) {
         c.inFlight = false;
         c.pending = null;
@@ -1307,19 +1370,28 @@ export function openFog(o: {
       statusChanged = true;
       flushStatus();
       const my = gen;
-      const wait = Math.min(5_000, 200 * 2 ** (failures - 1));
-      o.log(`Туман войны: поток клеток остановился (${why}); запускаю заново через ${wait} мс`);
-      const t = setTimeout(() => {
-        if (my !== gen || !enabled || link !== null) return;
-        try {
-          attach(openLink());
+      let refused = false;
+      const reopen = (wait: number): void => {
+        const t = setTimeout(() => {
+          if (my !== gen || !enabled || link !== null) return;
+          try {
+            attach(openLink());
+          } catch (e) {
+            if (!refused) o.log(`Туман войны: поток клеток не запущен заново (${textOf(e)}), пробую снова каждые 5 секунд`);
+            refused = true;
+            giveUp();
+            flushStatus();
+            return reopen(o.reopenMs ?? 5_000);
+          }
+          if (refused) o.log('Туман войны: поток клеток снова запущен');
           wantId = '';
           emitChange(refresh(o.clock(), new Set(), new Set()));
-        } catch (e) {
-          o.log(`Туман войны: поток клеток не запущен заново: ${textOf(e)}`);
-        }
-      }, wait);
-      t.unref?.();
+        }, wait);
+        t.unref?.();
+      };
+      const wait = Math.min(5_000, 200 * 2 ** (failures - 1));
+      o.log(`Туман войны: поток клеток остановился (${why}); запускаю заново через ${wait} мс`);
+      reopen(wait);
     });
   }
 
@@ -1395,6 +1467,9 @@ export function openFog(o: {
     wantId = '';
     cellsId = '';
     building = false;
+    buildFails = 0;
+    broken = false;
+    failTold = false;
     sentHash = null;
     count = 0;
     chars = new Map();
@@ -1500,6 +1575,11 @@ export function openFog(o: {
     if (t.tokens.size + t.objects.size + t.chars.size === 0) return;
     for (const fn of changeListeners) fn(t);
   }
+  /** 'failed': there is no table and no more trying till something changes, or the one there cannot be numbered. */
+  function tableState(): 'building' | 'ready' | 'failed' {
+    if (cellsId === '') return broken ? 'failed' : 'building';
+    return shape === null ? 'failed' : building ? 'building' : 'ready';
+  }
   function status(): FogStatus {
     const blind: FogStatus['blind'] = [];
     for (const id of blindTold) {
@@ -1510,8 +1590,8 @@ export function openFog(o: {
     for (const c of chars.values()) if (c.keep) kept.push({ id: c.id, name: w.char(c.id)?.name ?? c.id });
     return {
       on: enabled, geometry: core !== null, cellsOnMain: enabled && link !== null && !link.thread && (o.thread ?? true),
-      cells: !enabled ? 'off' : core === null ? 'none' : building || cellsId === '' ? 'building' : 'ready',
-      count, chars: kept, blind, ...(enabled && dark !== null ? { dark: true } : {}),
+      cells: !enabled ? 'off' : core === null ? 'none' : tableState(),
+      count, chars: kept, blind, ...(enabled && uncounted().length > 0 ? { uncounted: uncounted().map((c) => ({ id: c.id, name: w.char(c.id)?.name ?? c.id })) } : {}), ...(enabled && dark !== null ? { dark: true } : {}),
     };
   }
   function flushStatus(): void {
@@ -1697,7 +1777,7 @@ export function openFog(o: {
       };
       return { cellsId, rev, visible, explored, parts: { explored: partsOf(idsOf(explored)), visible: partsOf(visible) } };
     },
-    shape: () => (!enabled || core === null ? null : cellsId === '' ? 'wait' : shape),
+    shape: () => (!enabled || core === null ? null : cellsId === '' ? (broken ? 'failed' : 'wait') : shape ?? 'failed'),
     sidesVer(viewer, char) {
       if (!enabled) return '';
       return [cellsId, ...of(viewer, char).map((c) => `${c.id}:${c.ver}:${c.rev}:${c.answered}`)].join('|');
@@ -1705,7 +1785,7 @@ export function openFog(o: {
     sides(viewer, char) {
       if (!enabled || core === null || cellsId === '' || shape === null) return null;
       const list = of(viewer, char).filter((c) => c.keep);
-      if (list.some((c) => c.answered !== cellsId)) return null;
+      if (list.some((c) => c.answered !== cellsId)) return list.some((c) => c.answered !== cellsId && c.fails >= COUNT_TRIES) ? 'failed' : null;
       const start = performance.now();
       const seen = bitsFor(count), known = bitsFor(count);
       for (const c of list) {

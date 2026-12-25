@@ -10,13 +10,13 @@ import { readHandshake } from '../shared/validate.ts';
 import { isTv, TV, viewerKey } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import type { ChronicleBody } from './chronicle.ts';
-import { printOf } from './name-binds.ts';
-import type { NameBinds } from './name-binds.ts';
+import { NO_PRINT, printOf } from './name-binds.ts';
+import type { NameBinds, Print } from './name-binds.ts';
 import { createNameDoor } from './name-door.ts';
 import type { NameDoor } from './name-door.ts';
 import { passOf } from './player-keys.ts';
 import type { Pass, PlayerKeys } from './player-keys.ts';
-import { addressOf, createConnectRate } from './rate.ts';
+import { addressOf, atHome, createConnectRate, unnamedProxy } from './rate.ts';
 import { RATES } from './request-spec.ts';
 import type { RateClass } from './request-spec.ts';
 import type { TableIo, TableOptions, TableSocket } from './table-types.ts';
@@ -62,6 +62,12 @@ export interface Identity {
   /** Tells the GM's pages who is on the line, the televisions among them. */
   announceRoster(): void;
   enforceKeys(): void;
+  /** The GM has put these names on the roster: a page that may have its key (`RosterEntry.hand`) gets it and stays. */
+  handKeys(names: readonly string[]): void;
+  /** A page let in though the key sent to it was lost gets it again. */
+  handAgain(s: TableSocket): void;
+  /** The players' link works, or no longer works, from the internet: whose pages may have their keys is told anew. */
+  reachChanged(): void;
   announceKeys(): void;
   /** The link of the screen for a television and how many are open; null without a link. */
   tv(): TvLink | null;
@@ -73,7 +79,7 @@ export interface Identity {
   admit(socket: TableSocket, next: (e?: Error) => void): void;
 }
 
-export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare' | 'publicOrigin' | 'log'> & {
+export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare' | 'publicOrigin' | 'proxies' | 'log'> & {
   io: TableIo;
   sockets(): Iterable<TableSocket>;
   clock(): number;
@@ -85,6 +91,8 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
   notice(n: Notice): void;
   /** The address of the tunnel, a site of this server too. */
   tunnel(): string | null;
+  /** Somebody from the internet may sit at the table under any name nobody had played under. */
+  openToAll(): boolean;
   /** What this screen drags is let go where it stands. */
   letGo(s: TableSocket): void;
   /** The screen starts anew under its name: the snapshot and what follows it. */
@@ -96,6 +104,19 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
   const { io, sockets, clock, keys, binds, world: w } = o;
   const players = () => [...sockets()].filter((s) => s.data.actor.role !== 'gm');
 
+  /**
+   * The keys sent to open pages that have not answered: a link that is dead already, or an old page, loses its key. By
+   * name: the browser it went to, the key's digest, how many pages still owe the answer. In memory alone, for this evening.
+   */
+  const owed = new Map<string, { print: Print; pass: Pass; left: number }>();
+  /** The pages that play under a name by typing it, when the key of its link may go to them: they are of the one browser the name is bound to, in the home network, and no other waits for it. */
+  function handed(key: string): TableSocket[] {
+    if (o.openToAll()) return [];
+    const pages = players().filter((s) => s.data.actor.role === 'player' && s.data.actor.key === key);
+    const claims = [...pages, ...players().filter((s) => s.data.want !== undefined && nameKey(s.data.want.name) === key)];
+    const print = pages[0]?.data.print ?? NO_PRINT;
+    return pages.length > 0 && claims.every((s) => s.data.home === true && s.data.print === print && s.data.pass === undefined) && binds.bound(key, print) ? pages : [];
+  }
   /** Names on the line, with how many screens each has open. */
   function roster(): RosterEntry[] {
     const byKey = new Map<string, RosterEntry>();
@@ -106,6 +127,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
       if (entry) entry.screens++;
       else byKey.set(a.key, { name: a.name, screens: 1 });
     }
+    if (!keys.keyed()) for (const [key, entry] of byKey) if (handed(key).length > 0) entry.hand = true;
     return [...byKey.values()];
   }
   const tvs = () => players().filter((s) => isTv(s.data.actor));
@@ -126,9 +148,15 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     sounding = !sounding;
     for (const s of tvs()) s.emit('tv:sound', sounding);
   }
+  let toldRoster = '[]';
   const announceRoster = () => {
-    io.to('gm').emit('roster', roster());
+    const now = roster();
+    toldRoster = JSON.stringify(now);
+    io.to('gm').emit('roster', now);
     announceTv();
+  };
+  const reachChanged = () => {
+    if (JSON.stringify(roster()) !== toldRoster) announceRoster();
   };
 
   /**
@@ -151,6 +179,42 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
       s.emit('bye', 'key');
       s.disconnect(true);
     }
+  }
+  function handKeys(names: readonly string[]): void {
+    for (const key of new Set(names.map(nameKey))) {
+      const entry = keys.list().find((p) => nameKey(p.name) === key);
+      const pages = entry === undefined ? [] : handed(key);
+      if (entry === undefined || pages.length === 0) continue;
+      const pass = passOf(entry.key);
+      owed.set(key, { print: pages[0].data.print ?? NO_PRINT, pass, left: pages.length });
+      for (const s of pages) {
+        s.data.pass = pass;
+        sendKey(s, key, entry.key);
+        // the table admits by links from now on, which the page reads in its snapshot
+        o.begin(s);
+      }
+    }
+  }
+  function sendKey(s: TableSocket, name: string, key: string): void {
+    s.data.owed = true;
+    s.emit('key', key, () => {
+      const debt = owed.get(name);
+      if (s.data.owed !== true) return;
+      delete s.data.owed;
+      if (debt !== undefined && debt.pass === s.data.pass && --debt.left <= 0) owed.delete(name);
+    });
+  }
+  /** The name of a page without its key, when the key was sent to this browser and never answered for; else null. */
+  function owedTo(name: string, print: Print): { name: string; pass: Pass } | null {
+    const debt = owed.get(nameKey(name));
+    if (debt === undefined || o.openToAll() || print !== debt.print) return null;
+    const now = keys.nameOf(debt.pass);
+    return now !== null && nameKey(now) === nameKey(name) ? { name: now, pass: debt.pass } : null;
+  }
+  function handAgain(s: TableSocket): void {
+    const { actor, owed: lost } = s.data;
+    const entry = lost === true && actor.role === 'player' ? keys.list().find((p) => nameKey(p.name) === actor.key) : undefined;
+    if (entry !== undefined && actor.role === 'player') sendKey(s, actor.key, entry.key);
   }
   const announceKeys = () => {
     io.to('gm').emit('players', keys.list());
@@ -188,6 +252,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
       announceRoster();
     },
     tellGm: (list) => void io.to('gm').emit('knocks', list),
+    settled: reachChanged,
   });
   /** Origins refused so far, each told once: a proxy that hides the site's name would leave its GM without a word. */
   const foreign = new Set<string>();
@@ -251,10 +316,17 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
 
   const connects = createConnectRate(clock);
 
+  let proxyTold = false;
   function admit(socket: TableSocket, next: (e?: Error) => void): void {
     const auth = readHandshake(socket.handshake.auth);
+    // only a table told of its public site has a web server in front of it for certain
+    const unnamed = proxyTold || o.publicOrigin === undefined ? null : unnamedProxy(socket.handshake.address, socket.handshake.headers, o.proxies);
+    if (unnamed !== null) {
+      proxyTold = true;
+      o.log(`Кто-то подключается через веб-сервер с адреса ${unnamed}, а он не назван: все игроки за ним считаются одним адресом. Если это ваш веб-сервер перед столом, запускайте с ключом --proxy ${unnamed} (в Docker: VTT_PROXY=${unnamed} в файле .env).`);
+    }
     // the GM is never held back; a player's page that is comes again by itself
-    if (!(auth.role === 'gm' && o.isGmCookie(socket.handshake.headers.cookie)) && !connects.admit(addressOf(socket.handshake.address, socket.handshake.headers, { cloudflare: o.cloudflare === true, proxied: o.publicOrigin !== undefined }))) {
+    if (!(auth.role === 'gm' && o.isGmCookie(socket.handshake.headers.cookie)) && !connects.admit(addressOf(socket.handshake.address, socket.handshake.headers, { cloudflare: o.cloudflare === true, proxies: o.proxies }))) {
       return next(new Error('busy'));
     }
     // a page of another version (an old one from the cache) would send requests of a form this server no longer reads.
@@ -266,7 +338,9 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     const headers = socket.handshake.headers;
     let actor: Actor;
     let pass: Pass | undefined;
+    let lost = false;
     const print = printOf(auth.device);
+    const home = atHome(socket.handshake.address, headers, { cloudflare: o.cloudflare === true, proxies: o.proxies });
     /** A name another browser took, asked for from a browser it does not know: a watcher until the GM answers. */
     let wants: string | null = null;
     if (auth.role !== 'gm' && !ownOrigin(headers)) return next(new Error('forbidden'));
@@ -282,8 +356,13 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     } else if (keys.keyed()) {
       // the roster names the player; a typed name means nothing, and nobody watches without a link
       pass = auth.key === null ? undefined : passOf(auth.key);
-      const name = pass === undefined ? null : keys.nameOf(pass);
-      if (name === null) return next(new Error('key'));
+      let name = pass === undefined ? null : keys.nameOf(pass);
+      if (name === null) {
+        const again = home ? owedTo(auth.name, print) : null;
+        if (again === null) return next(new Error('key'));
+        ({ name, pass } = again);
+        lost = true;
+      }
       actor = { role: 'player', name, key: nameKey(name) };
       if (players().filter((s) => s.data.actor.role === 'player').length >= LIMITS.sockets) return next(new Error('full'));
     } else {
@@ -296,7 +375,9 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     socket.data = {
       actor,
       ...(pass !== undefined ? { pass } : {}),
+      ...(lost ? { owed: true as const } : {}),
       print,
+      ...(home ? { home: true as const } : {}),
       outdated,
       since: now,
       heard: now,
@@ -312,5 +393,5 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     next();
   }
 
-  return { door, players, roster, tv, announceRoster, enforceKeys, announceKeys, lockedOut, forgetViewer, evictScreens, admit };
+  return { door, players, roster, tv, announceRoster, enforceKeys, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, admit };
 }

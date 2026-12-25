@@ -33,6 +33,7 @@ button.sh-chip:hover { background: var(--bg3); }
    by its bottom edge, and passes every press it does not hold. */
 .hud > .sh-pops { position: absolute; inset: 0; pointer-events: none; z-index: 30; }
 .sh-pop { position: absolute; padding: 6px; min-width: 210px; max-height: calc(100% - 16px); overflow: auto; pointer-events: auto; scrollbar-width: thin; }
+.sh-pop:focus { outline: none; }
 .sh-pop[hidden] { display: none; }
 .sh-pop h6 { margin: 6px 8px 2px; font-size: 10px; letter-spacing: .08em; color: var(--mut); font-weight: 500; }
 /* The rows of the menus (#hmenu, #tools): a padded line for a control, a muted hint, a switch */
@@ -54,7 +55,7 @@ button.sh-chip:hover { background: var(--bg3); }
 .sh-notices:not(:has(> :not([hidden]))) { display: none; }
 /* The turn bar's region (the mockup's #turn): its centre and top come from placeTurn (layout.ts) through the relayout;
    row 0 stands right of the top-left block, row 1 (sh-row1) under it */
-.sh-strip { position: absolute; left: var(--sh-tx); top: calc(var(--sh-ty) + env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 5; }
+.sh-strip { position: absolute; width: max-content; left: var(--sh-tx); top: calc(var(--sh-ty) + env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 5; }
 /* row 1 is measured from the block, which stands clear of the notch already */
 .sh-strip.sh-row1 { top: var(--sh-ty); }
 .sh-party { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); opacity: .4; transition: opacity .15s; z-index: 4; }

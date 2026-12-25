@@ -29,6 +29,8 @@ export interface ModelTemplate {
   /** Width (x), height (y) and depth (z) of the fitted model at scale 1, before a figure's yaw: centred in x and z, standing on 0. */
   readonly size: P3;
   readonly skinned: boolean;
+  /** The longest side its textures were fitted to (modelSide). */
+  readonly side: number;
 }
 
 const NO_LINK = t('Модель не загрузилась: нет связи');
@@ -47,6 +49,11 @@ const RADIUS_MAX = WIDEST / 2;
 const REST_POSE = /idle|stand|pose|breath/i;
 /** Side limit of textures on a weak device or with quality off. */
 const LOW_SIDE = 512;
+
+/** The longest side of a model's textures for this page now: smaller on a weak device or with quality off. */
+export function modelSide(env: Pick<VisualEnv, 'weak' | 'quality'>): number {
+  return env.weak || !env.quality ? LOW_SIDE : GLB_TEXTURES.side;
+}
 
 function loadError(message: string, retry: boolean): LoadError {
   return Object.assign(new Error(message), { retry });
@@ -142,7 +149,7 @@ interface Held {
 
 const held = new WeakMap<ModelTemplate, Held>();
 
-async function parse(id: AssetId, env: VisualEnv): Promise<Held> {
+async function parse(id: AssetId, side: number, env: VisualEnv): Promise<Held> {
   const buffer = await fetchModel(env.assetUrl(id));
   const facts = describeGlb(new Uint8Array(buffer));
   const problem = glbProblem(facts, GLB_RENDER);
@@ -175,7 +182,7 @@ async function parse(id: AssetId, env: VisualEnv): Promise<Held> {
     removeLightsAndCameras(scene);
     cleanMaterials(scene);
     const textureBytes = fitTextures(scene, {
-      side: env.weak || !env.quality ? LOW_SIDE : GLB_TEXTURES.side,
+      side,
       budget: env.weak ? GLB_TEXTURES.bytes / 2 : GLB_TEXTURES.bytes,
     });
     preparePose(gltf);
@@ -224,6 +231,7 @@ async function parse(id: AssetId, env: VisualEnv): Promise<Held> {
       metrics: Object.freeze(metrics),
       size: Object.freeze([size.x, size.y, size.z] as const),
       skinned,
+      side,
     });
     const record: Held = { template, root, clone: skinned ? kit.cloneSkinned : (o) => o.clone(true) };
     held.set(template, record);
@@ -243,7 +251,8 @@ interface Entry {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-const entries = new Map<AssetId, Entry>();
+/** By the id and the side of the textures (`${id}@${side}`): a page whose quality changed loads its sharper or smaller copy. */
+const entries = new Map<string, Entry>();
 /** Failures of files: the id is a hash of the content, the answer cannot change. Oldest first. */
 const refused = new Map<AssetId, LoadError>();
 
@@ -255,12 +264,12 @@ function refuse(id: AssetId, err: LoadError): void {
   }
 }
 
-function drop(id: AssetId, entry: Entry): void {
+function drop(key: string, entry: Entry): void {
   if (--entry.users > 0) return;
   entry.timer = setTimeout(() => {
     entry.timer = null;
     if (entry.users > 0) return;
-    if (entries.get(id) === entry) entries.delete(id);
+    if (entries.get(key) === entry) entries.delete(key);
     // a handle exists only once the load has ended in a template, so the record is there
     const record = entry.record;
     entry.record = null;
@@ -271,22 +280,25 @@ function drop(id: AssetId, entry: Entry): void {
 }
 
 /**
- * Shared per asset id, reference-counted, kept 30 s after the last release. Concurrent calls share one load.
- * Rejects with a LoadError; a failure of the file is remembered, one of the connection is not.
+ * Shared per asset id and texture side (modelSide of `env`), reference-counted, kept 30 s after the last release.
+ * Concurrent calls share one load. Rejects with a LoadError; a failure of the file is remembered, one of the
+ * connection is not.
  */
 export function acquireModel(id: AssetId, env: VisualEnv): Promise<{ template: ModelTemplate; release(): void }> {
   const refusal = refused.get(id);
   if (refusal) return Promise.reject(refusal);
-  let entry = entries.get(id);
+  const side = modelSide(env);
+  const key = `${id}@${side}`;
+  let entry = entries.get(key);
   if (entry === undefined) {
-    const fresh: Entry = { promise: trackLoad(parse(id, env)), record: null, users: 0, timer: null };
-    entries.set(id, fresh);
+    const fresh: Entry = { promise: trackLoad(parse(id, side, env)), record: null, users: 0, timer: null };
+    entries.set(key, fresh);
     fresh.promise.then(
       (record) => {
         fresh.record = record;
       },
       (err: LoadError) => {
-        if (entries.get(id) === fresh) entries.delete(id);
+        if (entries.get(key) === fresh) entries.delete(key);
         if (!err.retry) refuse(id, err);
       },
     );
@@ -304,7 +316,7 @@ export function acquireModel(id: AssetId, env: VisualEnv): Promise<{ template: M
         release() {
           if (released) return;
           released = true;
-          drop(id, mine);
+          drop(key, mine);
         },
       };
     },

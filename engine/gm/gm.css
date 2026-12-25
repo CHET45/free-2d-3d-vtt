@@ -143,10 +143,14 @@ body.gm-mode .caption {
 .gm-sound-row > label:first-child { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .gm-sound-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
 .gm-sound-row label > span { width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
-.gm-sounds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.gm-sounds li { display: flex; align-items: center; gap: 6px; }
-.gm-sounds .btn { flex: none; }
-.gm-sounds li.on b { color: var(--accent); }
+.gm-sounds, .gm-sound-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gm-sounds li, .gm-sound-list li { display: flex; align-items: center; gap: 6px; }
+.gm-sounds .btn, .gm-sound-list .btn { flex: none; }
+/* a name of a file is long and the console narrow: the name has the line of ▶ to itself, what is done with it stands under it */
+.gm-sounds li { flex-wrap: wrap; }
+.gm-sounds .gm-sound-name { flex: 1 0 calc(100% - 38px); }
+.gm-sounds .gm-sound-name + .btn { margin-left: 38px; }
+.gm-sounds li.on b, .gm-sound-list li.on b { color: var(--accent); }
 .gm-sound-try { width: 32px; padding-inline: 0; text-align: center; }
 .gm-sound-name { flex: 1; min-width: 0; display: grid; }
 .gm-sound-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

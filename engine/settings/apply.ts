@@ -64,7 +64,8 @@ export interface QualityTarget {
 
 /**
  * Applies settings to the renderer and the scene. The sun's shadow quality is set only when the shadow level changes:
- * it marks every material of the scene for a program update, which a particle or decor click must not cost.
+ * turning shadows on for the first time marks every material of the scene for a program update, which a particle or
+ * decor click must not cost.
  * `chosen` is the player's choice when the frame-time governor lowered `s` under it: the textures keep the detail of
  * the choice, so the governor's steps of resolution change the canvas only and never upload a texture again.
  */

@@ -147,6 +147,25 @@ test('death saves show at 0 hit points and below only; a mark sets the count, a 
   assert.deepEqual(sets, [{ ok: 2, fail: 0 }, { ok: 2, fail: 1 }, { ok: 1, fail: 1 }]);
 });
 
+test('on a screen for fingers the death saves have a line of their own: what to do, the roll, marks to press', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  dom.setMedia('(pointer: coarse)', true);
+  t.after(() => dom.setMedia('(pointer: coarse)', false));
+  const b = opened({ vitals: { hp: 0, hpMax: 7, hpTemp: 0, counters: [] }, deathSaves: { ok: 0, fail: 2 } });
+  assert.equal(drawer(b).querySelector('.sheet-row2 .sheet-death'), null, 'not among the conditions as well');
+  const row = drawer(b).querySelector('.sheet-death-row');
+  assert.match(text(row), /Спасброски от смерти.*10 и больше — успех.*Успехи.*Провалы/s);
+  click(byText(row, 'button', 'Бросить d20'));
+  await settle();
+  const [spec] = b.socket.requests('roll');
+  assert.deepEqual([spec.formula, spec.char, spec.from], ['1d20', 'ilya', { kind: 'free', ref: 'death' }]);
+  click(row.querySelectorAll('button[data-kind="fail"]')[2]);
+  dom.flush();
+  assert.match(text(drawer(b).querySelector('.death-end')), /погиб/);
+  assert.equal(byText(drawer(b).querySelector('.sheet-death-row'), 'button', 'Бросить d20') ?? null, null, 'nothing more to roll');
+  assert.deepEqual((await sent(b, t)).flatMap((s) => s.ops).map((op) => op.set.deathSaves), [{ ok: 0, fail: 3 }]);
+});
+
 test('«Длинный отдых» lists the counters it returns and returns them only after «Вернуть»; hit points stay', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = opened({ vitals: { hp: 4, hpMax: 7, hpTemp: 0, counters: COUNTERS } });

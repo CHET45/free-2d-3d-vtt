@@ -14,6 +14,7 @@ const stub = (source) => `data:text/javascript,${encodeURIComponent(source)}`;
 const STAND_INS = {
   '/engine/table/figure/assemble.ts': stub('export const createAssembledFigure = (spec, env) => globalThis.__kinds.figure(spec, env);'),
   '/engine/table/figure/model.ts': stub(
+    'export const modelSide = (env) => (env.weak || !env.quality ? 512 : 1024);\n' +
     'export const acquireModel = (id, env) => globalThis.__kinds.acquire(id, env);\n' +
       'export const createModelFigure = (template, yaw, env) => globalThis.__kinds.model(template, yaw, env);',
   ),
@@ -103,8 +104,8 @@ function fresh(answer = () => new Promise(() => {})) {
 }
 
 /** A parsed model as the loader hands it out: counts its releases. */
-function template(id = MODEL) {
-  const t = { template: { id, facts: null, stats: { triangles: 900, drawCalls: 1, textureBytes: 0 }, metrics: null, skinned: false }, released: 0 };
+function template(id = MODEL, side = 1024) {
+  const t = { template: { id, facts: null, stats: { triangles: 900, drawCalls: 1, textureBytes: 0 }, metrics: null, skinned: false, side }, released: 0 };
   t.release = () => {
     t.released++;
   };
@@ -273,6 +274,53 @@ test('a model: the pawn in the colour of the look while it loads, then the model
   assert.equal(t.released, 1);
   slot.dispose();
   assert.equal(t.released, 1, 'safe to dispose twice');
+});
+
+test('a model raised in quality gets its sharper textures once they are there; lowered, it keeps what it has', async () => {
+  const loads = [];
+  fresh(() => {
+    const d = deferred();
+    loads.push(d);
+    return d.promise;
+  });
+  const e = env();
+  e.quality = false;
+  const slot = createVisualSlot(look(), person(), e);
+  const small = template(MODEL, 512);
+  loads[0].resolve(small);
+  await settle();
+  assert.equal(made.at(-1).about.template, small.template);
+
+  e.quality = true;
+  slot.setQuality(true);
+  assert.equal(kinds.acquires.length, 2, 'the sharper copy is asked for');
+  e.quality = false;
+  slot.setQuality(false);
+  const late = template(MODEL, 1024);
+  loads[1].resolve(late);
+  await settle();
+  assert.equal(made.at(-1).about.template, small.template, 'lowered while it loaded: the load called off changes nothing');
+  assert.equal(late.released, 1, 'and its copy goes back');
+
+  e.quality = true;
+  slot.setQuality(true);
+  assert.equal(kinds.acquires.length, 3);
+  assert.equal(made.at(-1).about.template, small.template, 'the one it has is drawn meanwhile');
+  const sharp = template(MODEL, 1024);
+  loads[2].resolve(sharp);
+  await settle();
+  assert.equal(slot.kind, 'model');
+  assert.equal(made.at(-1).about.template, sharp.template);
+  assert.equal(child(slot), made.at(-1).object);
+  assert.equal(small.released, 1, 'the copy before goes back');
+  assert.equal(sharp.released, 0);
+
+  e.quality = false;
+  slot.setQuality(false);
+  assert.equal(kinds.acquires.length, 3, 'nothing is loaded to look worse');
+  assert.equal(made.at(-1).about.template, sharp.template);
+  slot.dispose();
+  assert.equal(sharp.released, 1);
 });
 
 test('a model that cannot be shown falls back to the picture, else to the stored figure, else to the pawn', async () => {

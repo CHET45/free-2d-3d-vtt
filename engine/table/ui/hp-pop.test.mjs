@@ -38,7 +38,7 @@ test('the popover as approved: 330 px, a number field focused, three buttons and
   assert.equal(input.getAttribute('min'), '0');
   assert.equal(document.activeElement, input);
   assert.deepEqual(box.querySelectorAll('button').map(text), ['Нанести урон', 'Вылечить', 'Дать временные хиты (заменяют прежние)']);
-  assert.equal(text(box.querySelector('.hpop-note')), 'Урон сначала снимает временные хиты. Число вводишь ты, стол сам ничего не снимает.');
+  assert.equal(text(box.querySelector('.hpop-note')), 'Урон сначала снимает временные хиты. Число вводите вы, стол сам ничего не снимает.');
 });
 
 test('«Нанести урон» with 5 on 7 / 7 +3 sends one edit {hp: 5, hpTemp: 0} and closes', async (t) => {
@@ -51,7 +51,7 @@ test('«Нанести урон» with 5 on 7 / 7 +3 sends one edit {hp: 5, hpTe
   assert.deepEqual(b.store.hpOf(T), { hp: 5, hpMax: 7, hpTemp: 0 });
   t.mock.timers.tick(150);
   await settle();
-  assert.deepEqual(b.socket.requests('char:patch'), [{ id: 'ilya', set: { vitals: { hp: 5, hpTemp: 0 } } }]);
+  assert.deepEqual(b.socket.requests('char:patch'), [{ id: 'ilya', set: { vitals: { hp: 5, hpTemp: 0, was: { hp: 7, hpTemp: 3 } } } }]);
 });
 
 test('Enter does nothing by itself', () => {

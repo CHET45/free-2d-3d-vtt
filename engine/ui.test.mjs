@@ -160,6 +160,38 @@ test('the help card opens on the first visit only', () => {
   assert.equal(later.root.querySelector('.help-overlay').classList.contains('open'), false);
 });
 
+test('the help card takes the focus on its button, once the lobby over it is gone; closed, it gives it back', () => {
+  const lobby = document.createElement('div');
+  lobby.setAttribute('data-modal', '');
+  document.body.appendChild(lobby);
+  const { root, ui } = stage({ seenHelp: false });
+  ui.ready();
+  const ok = root.querySelector('.help-card .btn.primary');
+  dom.flush();
+  assert.notEqual(document.activeElement, ok, 'under the lobby: not yet');
+  lobby.remove();
+  dom.flush();
+  assert.equal(document.activeElement, ok);
+  click(ok);
+  assert.equal(root.querySelector('.help-overlay').classList.contains('open'), false);
+});
+
+test('opened from a button, the help card takes the focus; from somebody typing it does not', () => {
+  const { root, ui } = stage({ seenHelp: true });
+  ui.ready();
+  const ok = root.querySelector('.help-card .btn.primary');
+  const [opener, field] = [document.createElement('button'), document.createElement('textarea')];
+  root.append(opener, field);
+  opener.focus();
+  ui.openHelp();
+  assert.equal(document.activeElement, ok);
+  click(ok);
+  assert.equal(document.activeElement, opener);
+  field.focus();
+  ui.openHelp();
+  assert.equal(document.activeElement, field);
+});
+
 test('Escape closes the open help card and goes no further', () => {
   const { root, ui } = stage({ seenHelp: false });
   ui.ready();

@@ -307,7 +307,7 @@ export async function openWalls(o: {
   onNotice(n: Notice): void;
 }): Promise<Walls> {
   const { file } = await openOwned<WallsFile>({
-    file: path.join(o.env.campaignDir, 'walls', `${o.scene}.json`), maxBytes: LIMITS.fileBytes.walls, collection: 'walls', id: o.scene, backups: false,
+    file: path.join(o.env.campaignDir, 'walls', `${o.scene}.json`), maxBytes: LIMITS.fileBytes.walls, collection: 'walls', id: o.scene, backups: true,
     parse: (raw) => readWalls(raw, o.scene), print: (v) => `${JSON.stringify({ v: 1, ...v }, null, 2)}\n`,
     empty: () => ({ scene: o.scene, w: 1, h: 1, cols: 1, rows: 1, open: [], seen: {} }), minGapMs: 1000,
   }, o.env, o.onNotice);

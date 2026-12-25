@@ -8,7 +8,7 @@ import { createAssembledFigure } from './assemble.ts';
 import { cachedBitmap, loadBitmap } from './images.ts';
 import type { LoadError } from './images.ts';
 import { setFigureLighting } from './material.ts';
-import { acquireModel, createModelFigure } from './model.ts';
+import { acquireModel, createModelFigure, modelSide } from './model.ts';
 import type { ModelTemplate } from './model.ts';
 import { createPawn } from './pawn.ts';
 import type { Rig, RigFactory } from './rig-contract.ts';
@@ -186,7 +186,7 @@ export function createVisualSlot(look: Look | null, info: VisualInfo, env: Visua
     if (plan.draws === 'no-rig') return pawnPlan(UNKNOWN_COLOR);
     if (plan.draws !== 'model') return plan;
     if (plan.id === null) return plan.fallback;
-    if (held !== null) return { draws: 'model', key: `model|${plan.id}|${plan.yaw}`, template: held.template, yaw: plan.yaw };
+    if (held !== null) return { draws: 'model', key: `model|${plan.id}@${held.template.side}|${plan.yaw}`, template: held.template, yaw: plan.yaw };
     return modelFailure === null ? pawnPlan(plan.color) : plan.fallback;
   }
 
@@ -342,11 +342,16 @@ export function createVisualSlot(look: Look | null, info: VisualInfo, env: Visua
         }
         model.loading = false;
         model.retryable = false;
+        // the copy of the model at the textures of the quality before, drawn until now (`sharpen`)
+        const before = held;
         held = got;
         modelFailure = null;
         judge();
         if (show()) env.invalidate();
+        before?.release();
         emit();
+        // the quality changed while it loaded
+        sharpen();
       },
       (err: unknown) => {
         if (mine !== model.run) return;
@@ -359,6 +364,22 @@ export function createVisualSlot(look: Look | null, info: VisualInfo, env: Visua
         emit();
       },
     );
+  }
+
+  /**
+   * The model drawn has poorer textures than the page's quality now asks for (env.quality, which the table changes with
+   * the setting): its sharper copy is loaded and takes its place once it is there. Lowered, the page keeps what it
+   * has: a second copy would take memory just when the player saves it. A load on its way is then called off.
+   */
+  function sharpen(): void {
+    if (held === null) return;
+    if (held.template.side >= modelSide(env)) {
+      if (model.loading || model.timer !== null) stop(model);
+      modelFailure = null;
+      return;
+    }
+    stop(model);
+    loadModel();
   }
 
   /** Starts the download of the model the plan names, unless it is held, on its way, waiting or given up on. */
@@ -427,6 +448,7 @@ export function createVisualSlot(look: Look | null, info: VisualInfo, env: Visua
       if (disposed) return;
       quality = high;
       shown.setQuality(high);
+      sharpen();
     },
     retry() {
       if (disposed) return;

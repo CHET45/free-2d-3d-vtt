@@ -83,7 +83,7 @@ test('quick HP shows the numbers and takes "-7" with Enter, keeping the field re
   assert.equal(document.activeElement, input);
   assert.equal(input.selected, true);
   t.mock.timers.tick(150);
-  assert.deepEqual(b.socket.requests('char:patch'), [{ id: 'yuli', set: { vitals: { hp: 16 } } }]);
+  assert.deepEqual(b.socket.requests('char:patch'), [{ id: 'yuli', set: { vitals: { hp: 16, was: { hp: 23 } } } }]);
 });
 
 test('a signed number heals up to the maximum and harms down to zero; a plain number is taken as it is', () => {
@@ -139,7 +139,7 @@ test('quick HP on a figurine of a template edits that figurine', (t) => {
   const host = show(quickHp(b.table, target, b.store.hpOf(target), false));
   click(host.querySelector('button'));
   t.mock.timers.tick(150);
-  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', vitals: { hp: 6 } }]);
+  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', vitals: { hp: 6, was: { hp: 7 } } }]);
   assert.deepEqual(b.socket.requests('char:patch'), []);
 });
 

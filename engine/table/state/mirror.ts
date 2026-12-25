@@ -81,7 +81,7 @@ function sameSpot(a: Vec3, b: Vec3): boolean {
 }
 
 /** Views are plain JSON, so a structural comparison is exact. */
-function sameJson(a: unknown, b: unknown): boolean {
+export function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;

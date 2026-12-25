@@ -10,9 +10,22 @@ import type { Actor } from '../shared/view.ts';
  * were told, or the cast touches the GM's fog drawn by hand). `own`: a cast that touches that fog (its caster, a target,
  * its aimed point or where it moves the caster closed) goes whole, without the GM part, to the owners of the figurines it
  * involves alone, each his own copy by his name key (what that player sees of its figurines). `tv`: with `own`, the copy
- * of the screen for a television, once any player gets one. `until`: server clock, ms.
+ * of the screen for a television, once any player gets one. `alone`: the ability takes nobody (ops.ts). `until`: server
+ * clock, ms.
  */
-export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; tv?: CastEvent; until: number }
+export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; tv?: CastEvent; alone?: true; until: number }
+
+/**
+ * Of a cast to everybody: whom the players' own copies show as targets, though a viewer without a character does not see
+ * them (`gm.hidden`: with walls that is everyone), and whether no player got a copy at all.
+ */
+export function castReach(c: Pick<LiveCast, 'gm' | 'players' | 'own'>): { shown: Set<Id>; missed: boolean } {
+  const copies = Object.values(c.own ?? {});
+  return {
+    shown: new Set(copies.flatMap((own) => own.targets.map((t) => t.token))),
+    missed: c.gm.gm?.audience !== 'gm' && c.players === null && copies.length === 0,
+  };
+}
 
 /**
  * The version of a cast this actor gets, or null: the GM the whole, a player the players' copy or his own. One rule for

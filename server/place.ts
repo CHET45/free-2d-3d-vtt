@@ -236,7 +236,7 @@ export async function placeLayout(o: PlaceOptions): Promise<PlaceResult> {
   let lock: Lock | null = null;
   if (!o.dry) {
     try {
-      lock = await takeLock(dir, { scene: `campaign.mjs place ${o.scene}` }, o.probe);
+      lock = await takeLock(dir, { scene: `campaign.mjs place ${o.scene}`, waiting: say }, o.probe);
     } catch (e) {
       return stop(e instanceof Error ? e.message : String(e));
     }

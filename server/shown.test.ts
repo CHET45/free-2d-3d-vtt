@@ -1,13 +1,14 @@
-// The deck and the shelf of pictures over real sockets: the deck is the GM's alone, a shown picture stays with those it was
-// shown to over a restart of the server, and a forgotten one is gone for everybody.
+// The deck and the shelf of pictures and texts over real sockets: the deck is the GM's alone, a shown picture or text stays
+// with those it was shown to over a restart of the server, and a forgotten one is gone for everybody.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { LIMITS } from '../shared/limits.ts';
 import type { AssetId } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { JournalEntry, Requests } from '../shared/protocol.ts';
+import type { JournalEntry, Requests, ShownPicture } from '../shared/protocol.ts';
 import { parseShown } from './shown.ts';
 import { connectClient, fakeClock, GM_COOKIE, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 
@@ -76,4 +77,54 @@ test('the deck is told to the GM alone; what was shown outlives the server, each
 test('a file of another hand: what is missing gets its default, a sound is no picture', () => {
   assert.deepEqual(parseShown({ v: 1 }), { ok: true, value: { deck: [], shown: [] }, warnings: [] });
   assert.equal(parseShown({ v: 1, deck: [{ asset: `${'a1'.repeat(10)}.mp3` }] }).ok, false);
+});
+
+test('a text the GM shows reaches the players he named alone, live, on the shelf and after a restart', async () => {
+  const root = scratch('shown-text');
+  const campaignDir = path.join(root, 'campaign');
+  writeCampaign(campaignDir, { chars: [] });
+  const clock = fakeClock();
+  const start = () => startTable({ campaignDir, stateDir: path.join(root, 'state'), clock: clock.now });
+  const enter = (name?: string): Promise<Client> => (name === undefined
+    ? connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE }) : connectClient(t.url, { role: 'player', name, protocol: PROTOCOL }));
+  const ack = async <E extends keyof Requests>(c: Client, event: E, req: Requests[E]['req']): Promise<string> => {
+    clock.advance(2_000);
+    const r = await c.request(event, req);
+    return r.ok ? 'ok' : r.code;
+  };
+  const LETTER_TEXT = 'Встретимся у старой мельницы.\n\nПриходи один.';
+  let t = await start();
+  let [gm, mio, rin, katya] = [await enter(), await enter('Мио'), await enter('Рин'), await enter('Катя')];
+  assert.equal(await ack(mio, 'picture:show', { title: 'Письмо', text: LETTER_TEXT, to: ['Мио'] }), 'forbidden');
+  assert.equal(await ack(gm, 'picture:show', { title: 'Пусто', to: null }), 'bad-input');
+  for (const blank of [' \n ', '\u0000 \n \u0000', '\u200b']) assert.equal(await ack(gm, 'picture:show', { title: 'Пусто', text: blank, to: null }), 'bad-input', JSON.stringify(blank));
+  assert.equal(await ack(gm, 'picture:show', { title: 'Длинно', text: 'я'.repeat(LIMITS.handoutText + 1), to: null }), 'bad-input');
+  assert.equal(await ack(gm, 'picture:show', { title: 'Письмо', text: `${LETTER_TEXT}\u0000`, to: ['Мио', 'Рин'] }), 'ok');
+  for (const c of [gm, mio, rin, katya]) await c.sync();
+  for (const c of [mio, rin]) assert.deepEqual(c.all('picture').map(([p]) => { const { id: _id, ...rest } = p as ShownPicture; return rest; }), [{ title: 'Письмо', text: LETTER_TEXT }]);
+  const line = (c: Client) => (c.all('journal') as Array<[JournalEntry]>).map(([e]) => e).filter((e) => e.kind === 'picture');
+  assert.deepEqual(line(mio).map((e) => [e.title, e.text, e.asset, 'to' in e]), [['Письмо', LETTER_TEXT, undefined, false]]);
+  assert.deepEqual(line(gm).map((e) => e.to), [['Мио', 'Рин']]);
+  assert.equal(katya.all('picture').length + katya.all('journal').length, 0, 'the third player gets nothing');
+  assert.ok(!JSON.stringify(rin.all('journal')).includes('Мио'), 'nobody learns whom else it went to');
+  for (const c of [gm, mio, rin, katya]) c.close();
+  await t.close();
+
+  t = await start();
+  [gm, mio, rin, katya] = [await enter(), await enter('Мио'), await enter('Рин'), await enter('Катя')];
+  const texts = (c: Client) => pictures(c.snapshot.journal).map((e) => [e.title, e.text, e.shelf === true]);
+  // still a line of this evening (journal.json), and on the shelf
+  assert.deepEqual([texts(gm), texts(mio), texts(rin), texts(katya)], [[['Письмо', LETTER_TEXT, false]], [['Письмо', LETTER_TEXT, false]], [['Письмо', LETTER_TEXT, false]], []]);
+  assert.ok(!JSON.stringify(katya.snapshot).includes('мельниц'));
+  assert.equal(await ack(gm, 'picture:forget', { id: pictures(gm.snapshot.journal)[0].id }), 'ok');
+  for (const c of [gm, mio, rin, katya]) c.close();
+  await t.close();
+  assert.deepEqual((JSON.parse(fs.readFileSync(path.join(campaignDir, 'shown.json'), 'utf8')) as { shown: unknown[] }).shown, []);
+});
+
+test('the file keeps a text as it keeps a picture; a line with neither is refused, an old line of a picture still reads', () => {
+  const at = { id: 'j-1', at: 1, to: null };
+  assert.deepEqual(parseShown({ v: 1, shown: [{ ...at, title: 'Записка', text: 'Строка\nещё' }] }).ok, true);
+  assert.equal(parseShown({ v: 1, shown: [{ ...at, title: 'Ничего' }] }).ok, false);
+  assert.deepEqual(parseShown({ v: 1, shown: [{ ...at, asset: LETTER, title: 'Письмо' }] }), { ok: true, value: { deck: [], shown: [{ ...at, asset: LETTER, title: 'Письмо' }] }, warnings: [] });
 });

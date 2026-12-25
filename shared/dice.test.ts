@@ -21,6 +21,7 @@ test('NdM, constants, plus and minus, in canonical form', () => {
   assert.equal(formatFormula(ok(' d20 ')), '1d20');
   assert.equal(formatFormula(ok('1D8 - 1')), '1d8-1');
   assert.equal(formatFormula(ok('2к6 + 1к4 − 2')), '2d6+1d4-2');
+  assert.equal(formatFormula(ok('8Д6+2д4kh1')), '8d6+2d4kh1');
   assert.equal(formatFormula(ok('-1d4+5')), '-1d4+5');
   assert.equal(formatFormula(ok('+1d10')), '1d10');
   assert.equal(formatFormula(ok('d%')), '1d100');

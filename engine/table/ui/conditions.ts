@@ -16,6 +16,7 @@ import type { Condition, DeathSaves, Id } from '../../../shared/model.ts';
 import { deathSavesShown } from '../../../shared/rest.ts';
 import type { CharGm, CharSheet } from '../../../shared/view.ts';
 import { setCondition, setSheet } from '../state/edits.ts';
+import { deathSaveRoll } from '../state/rolls.ts';
 import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
 import type { Tpl } from './view.ts';
@@ -159,7 +160,7 @@ export function openConditionPicker(table: Table, at: Element, h: ConditionHolde
           ${refTo((el) => (name = el))}>
         <button class="sh-btn" type="button" ?disabled=${full} @click=${own}>${t('Добавить')}</button>
       </div>
-      <p class="sh-pop-hint">${t('Раунды снимаются с каждым ходом в бою; без числа состояние держится, пока его не снимут.')}</p>
+      <p class="sh-pop-hint">${t('Раунды убывают с каждым новым раундом боя, а не с ходом; без числа состояние держится, пока его не снимут.')}</p>
     </div>`;
   }, { label: t('Добавить состояние'), width: COND_POP_WIDTH });
 }
@@ -222,22 +223,44 @@ function refTo(take: (el: HTMLInputElement) => void) {
 }
 
 /** «Спасброски от смерти»: three marks of success, three of failure; shown at 0 hit points and below only. */
-function deathSaves(h: Holder, d: DeathSaves, live: boolean, bare: boolean): TemplateResult {
+function deathMarks(h: Holder, d: DeathSaves, live: boolean, kind: 'ok' | 'fail', label: string): TemplateResult[] {
   const set = (next: DeathSaves) => h.setDeathSaves(next);
-  const marks = (kind: 'ok' | 'fail', count: number, label: string) => Array.from({ length: MARKS }, (_, i) => {
+  const count = d[kind];
+  return Array.from({ length: MARKS }, (_, i) => {
     const on = i < count;
     return live
       ? html`<button class="death-mark ${kind}" type="button" data-kind=${kind} aria-pressed=${String(on)} aria-label=${`${label} ${i + 1}`}
           @click=${() => set(kind === 'ok' ? { ...d, ok: markCount(d.ok, i) } : { ...d, fail: markCount(d.fail, i) })}></button>`
       : html`<i class="death-mark ${kind}" data-kind=${kind} aria-pressed=${String(on)}></i>`;
   });
-  // three of one kind: a word for the GM; the table does nothing by itself
-  const end = d.ok >= MARKS ? html` <b class="death-end">${t('стабилен')}</b>` : d.fail >= MARKS ? html` <b class="death-end">${t('погиб')}</b>` : nothing;
+}
+
+/** Three of one kind: a word; the table does nothing by itself. '' before that. */
+export const deathEnd = (d: DeathSaves): string => (d.ok >= MARKS ? t('стабилен') : d.fail >= MARKS ? t('погиб') : '');
+
+/** The death saves on a screen for fingers: a line of their own in the head, with what to do and marks big enough to press. */
+export function deathSavesRow(table: Table, target: Target, char: CharSheet | CharGm, live: boolean): Tpl {
+  const h = holderOf(table, target, char);
+  if (h === null || !deathSavesShown(h.hp())) return nothing;
+  const d = h.deathSaves();
+  const end = deathEnd(d);
+  return html`<div class="sheet-death-row" role="group" aria-label=${t('Спасброски от смерти: успехи и провалы')}>
+    <div class="death-top"><span><b>${t('Спасброски от смерти')}</b>${end ? html` · <b class="death-end">${end}</b>`
+      : live ? html`<small>${t('Бросьте d20: 10 и больше — успех, меньше — провал. Отметьте сами.')}</small>` : nothing}</span>
+      ${live && !end ? html`<button class="sh-btn pri" type="button" @click=${() => void table.rolls.roll(deathSaveRoll(char.id))}>${t`Бросить ${'d20'}`}</button>` : nothing}</div>
+    <div class="death-lines"><span>${t('Успехи')}<span class="death-marks">${deathMarks(h, d, live, 'ok', t('Успех'))}</span></span>
+      <span>${t('Провалы')}<span class="death-marks">${deathMarks(h, d, live, 'fail', t('Провал'))}</span></span></div>
+  </div>`;
+}
+
+function deathSaves(h: Holder, d: DeathSaves, live: boolean, bare: boolean): TemplateResult {
+  const ending = deathEnd(d);
+  const end = ending ? html` <b class="death-end">${ending}</b>` : nothing;
   // the word goes when the head's line is short (CondFit.bare): kept out of the flow, invisible, measured; the title stays
-  return html`<span class="sh-chip sheet-death" title=${t('Спасброски от смерти: успехи и провалы')}><span class=${bare ? 'death-word sheet-out' : 'death-word'}
+  return html`<span class="sh-chip sheet-death" title=${t('Спасброски от смерти: успехи и провалы. Бросьте d20: 10 и больше — успех')}><span class=${bare ? 'death-word sheet-out' : 'death-word'}
     aria-hidden=${bare ? 'true' : nothing}>${t('Спасброски')}</span>
-    <span class="death-marks" aria-label=${t('Успехи')}>${marks('ok', d.ok, t('Успех'))}</span>
-    <span class="death-marks" aria-label=${t('Провалы')}>${marks('fail', d.fail, t('Провал'))}</span>${end}</span>`;
+    <span class="death-marks" aria-label=${t('Успехи')}>${deathMarks(h, d, live, 'ok', t('Успех'))}</span>
+    <span class="death-marks" aria-label=${t('Провалы')}>${deathMarks(h, d, live, 'fail', t('Провал'))}</span>${end}</span>`;
 }
 
 /**
@@ -252,6 +275,8 @@ export interface CondFit {
   bare?: boolean;
   /** false: neither «+ состояние» nor «+» stands on the line (with conditions on, «состояния: N» offers it). */
   add?: boolean;
+  /** The death saves have a line of their own (deathSavesRow). */
+  deathApart?: boolean;
 }
 
 /** A condition in a popover of several: a press opens it in the same place. */
@@ -277,7 +302,7 @@ export function conditionChips(table: Table, target: Target, char: CharSheet | C
   const h = holderOf(table, target, char);
   if (h === null) return nothing;
   const list = h.conditions();
-  const dying = deathSavesShown(h.hp());
+  const dying = fit.deathApart !== true && deathSavesShown(h.hp());
   if (!live && list.length === 0 && !dying) return nothing;
   const fold = fit.fold && list.length > 0;
   const noAdd = fit.add === false;

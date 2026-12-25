@@ -22,6 +22,8 @@ import { SHOWN_FILE } from './shown.ts';
 const FRESH_MS = 86_400_000;
 /** What was removed waits this long for the GM to change his mind. */
 export const REMOVED_DAYS = 30;
+/** An upload this young came for the work it was just used in; an older one the GM had before. */
+const SPENT_MS = 600_000;
 /** Pictures and other bytes that name nothing; the rest is read as text, whatever its extension. */
 const BYTES_RE = /\.(png|jpe?g|webp|gif|glb|gltf|bin|zip|mp3|ogg|wav|woff2?)$/i;
 /** A picture the console put beside map.json (scenes.ts). */
@@ -66,6 +68,11 @@ export interface PicturesApi {
   /** Looks again and puts them into the bin: what goes is unused now, not when the page was drawn. Answers how many went. */
   clean(): Promise<number>;
   bin(): Promise<Found[]>;
+  /**
+   * An upload that has done its work: its bytes lie elsewhere now (the smaller copy of a map, beside its picture). It goes
+   * for good, not to the bin, unless something names it or the campaign had it before.
+   */
+  spent(id: AssetId): Promise<void>;
   readonly binDir: string;
 }
 
@@ -258,7 +265,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
     const p = (await scan()).find(same(w));
     if (!p) return refuse(404, isSound(w.id) ? 'Этого звука в кампании уже нет.' : 'Этой картинки в кампании уже нет.');
     const live = (await usesOf(p.by, new Map())).some((u) => u.what !== 'copy' && u.what !== 'record');
-    if (live) return refuse(409, p.sound ? 'Этот звук сейчас играет: сначала остановите его.' : 'Эта картинка ещё нужна: сначала замените её там, где она стоит.');
+    if (live) return refuse(409, p.sound ? 'Этот звук сейчас играет или стоит в списке музыки: сначала остановите его или уберите из списка.' : 'Эта картинка ещё нужна: сначала замените её там, где она стоит.');
     return await toBin([p]) ? { code: 200, body: { ...await look() } } : refuse(500, `${p.sound ? 'Звук не убран' : 'Картинка не убрана'}. ${WHY}`);
   }
 
@@ -291,6 +298,15 @@ export function openPictures(o: PicturesOptions): PicturesApi {
     all: scan,
     clean: async () => toBin((await scan()).filter((p) => p.idle)),
     bin: removed,
+    async spent(id) {
+      const now = o.clock();
+      if (!o.assets().some((a) => a.id === id && a.at > now - SPENT_MS)) return;
+      const p = (await scan()).find(same({ id, scene: null }));
+      if (!p || p.by.length > 0) return;
+      const aside = path.join(o.campaignDir, '.runtime', 'tmp');
+      await mkdir(aside, { recursive: true });
+      if ((await o.drop([id], aside)).length > 0) await rm(path.join(aside, id), { force: true });
+    },
     file(at) {
       if (!at.startsWith(`${API}/`)) return null;
       const [from, a, b, more] = at.slice(API.length + 1).split('/');

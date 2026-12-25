@@ -4,7 +4,7 @@
 import { nameKey, newId, textTag } from '../../../shared/ids.ts';
 import { starter } from '../../../shared/starter.ts';
 import type { Issue } from '../../../shared/issue.ts';
-import type { AssetKind, CampaignSettings, Counter, Id, LibraryItem, PathSeg, Settings, TokenState, Vec3 } from '../../../shared/model.ts';
+import type { AssetKind, CampaignSettings, Counter, Id, LibraryItem, PathSeg, Settings, TokenState, Vec3, Vitals } from '../../../shared/model.ts';
 import { pathEnd } from '../../../shared/path.ts';
 import { PROTOCOL } from '../../../shared/protocol.ts';
 import { authoredPart } from '../../../shared/epoch.ts';
@@ -20,7 +20,7 @@ import { storedUp } from '../../../shared/surface.ts';
 import type { Change, Me, MirrorEvent, Topic } from './mirror.ts';
 import { createOutbox } from './outbox.ts';
 import type { EntityKey, Fail, Lane } from './outbox.ts';
-import { applyCharPatch, applyTokenPatch, mergeCharPatch, mergeTokenPatch, splitCharPatch, splitTokenPatch } from './patch.ts';
+import { applyCharPatch, applyTokenPatch, charHolds, mergeCharPatch, mergeTokenPatch, splitCharPatch, splitTokenPatch, stepsMade, tokenHolds, withoutSteps } from './patch.ts';
 import type { CharEdit, TokenEdit, VitalsEdit } from './patch.ts';
 import { hasSheet, publicHp } from './read.ts';
 
@@ -104,8 +104,8 @@ export interface TableStore {
   canUpload(kind: AssetKind): boolean;
   /** Edits of this entity are still on their way. */
   pending(kind: 'char' | 'token', id: Id): boolean;
-  /** A text the server refused because someone changed it meanwhile. */
-  conflict(charId: Id, field: 'notes' | 'gmNotes'): { mine: string; current: string } | null;
+  /** A text the server refused because someone changed it meanwhile, or (`silent`) never answered about. */
+  conflict(charId: Id, field: 'notes' | 'gmNotes'): { mine: string; current: string; silent?: true } | null;
 
   // ── local, never sent ──
   selection(): Id | null;
@@ -135,6 +135,8 @@ export interface TableStore {
   asStep<T>(fn: () => T): T;
   /** Edits of this page that the server has not answered yet, of any entity: a step not yet taken down there. */
   unsent(): boolean;
+  /** The edits still waiting leave at once (Outbox.sendNow): the page is hidden, or goes (`last`). */
+  sendNow(last: boolean): boolean;
   /** 'mine': send my text again on top of theirs. 'theirs': drop mine. */
   resolveConflict(charId: Id, field: 'notes' | 'gmNotes', keep: 'mine' | 'theirs'): void;
 
@@ -222,7 +224,8 @@ const told = (t: { p: Vec3; ry: number; up?: Vec3 }): Place => ({ p: t.p, ry: t.
 /** The move request of a place: `up` only when the place says it. */
 const moveReq = (id: Id, place: Place, final: boolean) =>
   (place.up === undefined ? { id, p: place.p, ry: place.ry, final } : { id, p: place.p, ry: place.ry, up: place.up, final });
-interface Conflict { id: Id; field: TextField; mine: string; current: string }
+/** `silent`: nobody else wrote; the server never answered, and the text may be not saved. */
+interface Conflict { id: Id; field: TextField; mine: string; current: string; silent?: true }
 /** A cast whose start time has not come yet. `commit` turns false when a newer position of the caster arrives. */
 interface Waiting { ev: CastEvent; commit: boolean; cancel: () => void }
 /** A final move whose answer has not come. `keep` turns false when the server shows a newer place of the figurine. */
@@ -321,6 +324,7 @@ export function createStore(deps: StoreDeps): TableStore {
     online: live,
     later: deps.later,
     merge: mergeCharPatch,
+    rest: withoutSteps,
     onReject: (entity, lane, patch, res) => charRefused(idOf(entity), lane, patch, res),
     onChange: (entity) => emit([{ topic: 'pending', ids: [idOf(entity)] }, { topic: 'chars', ids: [idOf(entity)] }]),
   });
@@ -329,7 +333,11 @@ export function createStore(deps: StoreDeps): TableStore {
     online: live,
     later: deps.later,
     merge: mergeTokenPatch,
-    onReject: (entity, _lane, _patch, res) => deps.onReject('token', idOf(entity), res),
+    rest: withoutSteps,
+    onReject: (entity, _lane, patch, res) => {
+      const t = mirror.tokens.get(idOf(entity));
+      if (res.code !== 'timeout' || !t || !tokenHolds(t, patch)) deps.onReject('token', idOf(entity), res);
+    },
     onChange: (entity) => emit([{ topic: 'pending', ids: [idOf(entity)] }, { topic: 'tokens', ids: [idOf(entity)] }]),
   });
 
@@ -512,6 +520,27 @@ export function createStore(deps: StoreDeps): TableStore {
     return out;
   }
 
+  /** The numbers the steps of an edit move, as the server last told them. */
+  const vitalsOf = (entity: EntityKey): Vitals | null => {
+    if (entity.startsWith('t:')) return mirror.tokens.get(idOf(entity))?.vitals ?? null;
+    const c = mirror.chars.get(idOf(entity));
+    return c && hasSheet(c) ? c.vitals : null;
+  };
+
+  /**
+   * Takes the server's news into the mirror. The news of this page's own step come before the answer to it: from then on
+   * the step is in the mirror, and laid over it once more it would show twice.
+   */
+  function taken<T>(take: () => T): T {
+    const awaited = [...charBox.awaited(), ...tokenBox.awaited()].map((x) => ({ ...x, was: vitalsOf(x.entity) }));
+    const out = take();
+    for (const { entity, patch, seen, was } of awaited) {
+      const now = vitalsOf(entity);
+      if (was !== null && now !== null && now !== was && stepsMade(was, now, patch)) seen();
+    }
+    return out;
+  }
+
   function onServer(e: Exclude<MirrorEvent, { type: 'snapshot' }>): void {
     if (phase === 'stale') return;
     const settled: Change[] = [];
@@ -521,7 +550,7 @@ export function createStore(deps: StoreDeps): TableStore {
     }
     const mainBefore = mainChar();
     const before = (e.type === 'delta' && e.delta.turn !== undefined) || e.type === 'settings' ? movable() : null;
-    const reduced = reduce(mirror, e, held);
+    const reduced = taken(() => reduce(mirror, e, held));
     const changes = before ? flipped(before, reduced) : reduced;
     emit([...changes, ...settled, ...followUps(false, mainBefore)]);
   }
@@ -576,7 +605,7 @@ export function createStore(deps: StoreDeps): TableStore {
     }
     for (const ev of s.casts) remember(ev.id);
     const mainBefore = mainChar();
-    const changes = reduce(mirror, { type: 'snapshot', snapshot: s }, held);
+    const changes = taken(() => reduce(mirror, { type: 'snapshot', snapshot: s }, held));
     const turned = phase !== 'ready';
     phase = 'ready';
     const more = followUps(true, mainBefore);
@@ -798,16 +827,23 @@ export function createStore(deps: StoreDeps): TableStore {
       textConflict(id, lane, patch, res.current);
       return;
     }
+    if (res.code === 'timeout') {
+      const c = mirror.chars.get(id);
+      if (c && charHolds(c, patch)) return;
+      // what was typed is not lost with the silence: it stays beside the server's text for a choice
+      const current = c && (lane === 'notes' || lane === 'gmNotes') ? textIn(c, lane) : undefined;
+      if (current !== undefined) textConflict(id, lane as TextField, patch, current, true);
+    }
     deps.onReject('char', id, res);
   }
 
-  function textConflict(id: Id, field: TextField, sent: CharPatch, current: string): void {
+  function textConflict(id: Id, field: TextField, sent: CharPatch, current: string, silent = false): void {
     const sentText = sent[field]?.text;
     // the first send landed and only its ack was lost
-    if (current === sentText) return;
+    if (current === sentText || (silent && !sentText)) return;
     const k = conflictKey(id, field);
     const newer = charBox.peek(charKey(id), field)?.[field]?.text;
-    conflicts.set(k, { id, field, mine: conflicts.get(k)?.mine ?? newer ?? sentText ?? '', current });
+    conflicts.set(k, { id, field, mine: conflicts.get(k)?.mine ?? newer ?? sentText ?? '', current, ...(silent ? { silent } : {}) });
     charBox.drop(charKey(id), field);
     emit([{ topic: 'chars', ids: [id] }]);
   }
@@ -899,7 +935,7 @@ export function createStore(deps: StoreDeps): TableStore {
     },
     conflict(charId, field) {
       const c = conflicts.get(conflictKey(charId, field));
-      return c ? { mine: c.mine, current: c.current } : null;
+      return c ? { mine: c.mine, current: c.current, ...(c.silent ? { silent: c.silent } : {}) } : null;
     },
 
     selection: () => selection,
@@ -942,6 +978,10 @@ export function createStore(deps: StoreDeps): TableStore {
       }
     },
     unsent: () => charBox.pending() || tokenBox.pending() || dropFlights.size > 0,
+    sendNow(last) {
+      const sheets = charBox.sendNow(last);
+      return tokenBox.sendNow(last) || sheets;
+    },
     resolveConflict(charId, field, keep) {
       const k = conflictKey(charId, field);
       const c = conflicts.get(k);

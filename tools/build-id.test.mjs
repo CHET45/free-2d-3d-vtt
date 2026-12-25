@@ -45,9 +45,14 @@ test('the id names the sources: the same sources the same id, a changed scene fi
   assert.equal(await servedBuild(scene, { dev: true, gmDir: dist })(), second);
 });
 
-test('production: the server reads the id of the built GM page, null when the page carries none or is missing', async () => {
+test('production: the server reads the id of the built GM page, null when the page carries none; a page missing or half written tells nothing', async () => {
   const served = servedBuild(scene, { dev: false, gmDir: dist });
-  assert.equal(await served(), null, 'no page');
+  await assert.rejects(served(), 'no page');
+  const whole = withBuildMeta(PAGE, 'abcdefabcdef0123');
+  for (const part of ['', whole.slice(0, 20), whole.slice(0, -8)]) {
+    writeFileSync(join(dist, 'index.html'), part);
+    await assert.rejects(served(), `half written: ${part.length} characters`);
+  }
   writeFileSync(join(dist, 'index.html'), PAGE);
   assert.equal(await served(), null, 'a page built before ids');
   writeFileSync(join(dist, 'index.html'), withBuildMeta(PAGE, 'abcdefabcdef0123'));

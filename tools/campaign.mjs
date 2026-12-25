@@ -206,7 +206,7 @@ if (fromArchive) {
       base: apart ?? ROOT, campaignDir: at, scenesDir, stateDir,
       // a scene in both folders does not open, and the examples and the scenes of code are the program's
       taken: (id) => KIT.has(id) || existsSync(apart === null ? join(SCENES, id, 'scene.ts') : join(SCENES, id)),
-    }, holdsFiles(at));
+    }, holdsFiles(at), { waiting: say });
     say(`Кампания восстановлена: ${at}\nФайлов: ${r.files}, ${(r.bytes / 1e6).toFixed(1)} МБ. Сцены: ${r.scenes.join(', ') || 'своих нет'}.`);
     if (r.kept) say(`Что было раньше, лежит в папке ${r.kept}`);
     if (r.scenesLeft.length > 0) say(`Не заменены сцены, которые уже есть в папке программы: ${r.scenesLeft.join(', ')}.`);
@@ -237,7 +237,7 @@ if (command === 'restore') {
     process.exit(0);
   }
   try {
-    const done = await restoreCopy(dir, collection, scene, positional[1] === 'newest' ? undefined : positional[1]);
+    const done = await restoreCopy(dir, collection, scene, positional[1] === 'newest' ? undefined : positional[1], undefined, say);
     say(done.kept ? `${collection}/${scene}.json восстановлен из копии ${done.from}. Прежний файл сохранён: ${shown(done.kept)}` : `${collection}/${scene}.json восстановлен из копии ${done.from}.`);
     process.exit(0);
   } catch (e) {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { pickToken } from './pick.ts';
+import { pickToken, screenBox } from './pick.ts';
 
 const RECT = { left: 100, top: 50, width: 1600, height: 900 };
 
@@ -225,4 +225,14 @@ test('picking changes neither the figurines nor the camera', () => {
   const before = JSON.stringify([items, c.matrixWorld.elements, c.projectionMatrix.elements]);
   pick(items, c, screen(c, 0, 1, 0));
   assert.equal(JSON.stringify([items, c.matrixWorld.elements, c.projectionMatrix.elements]), before);
+});
+
+test('the box of a figurine on the canvas holds its body where a pick finds it, and no more', () => {
+  const c = camera();
+  const a = token('a', 2, 1);
+  const box = screenBox(a, c, RECT.width, RECT.height);
+  const inBox = ([x, y]) => x - RECT.left > box.x0 && x - RECT.left < box.x1 && y - RECT.top > box.y0 && y - RECT.top < box.y1;
+  for (const y of [0, 0.9, 1.75]) assert.ok(inBox(screen(c, 2, y, 1)), `at ${y} m`);
+  assert.ok(!inBox(screen(c, 3, 0.9, 1)) && !inBox(screen(c, 2, 2.6, 1)));
+  assert.equal(screenBox(token('b', 0, 40), c, RECT.width, RECT.height), null, 'behind the camera');
 });

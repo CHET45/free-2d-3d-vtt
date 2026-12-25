@@ -16,6 +16,10 @@ export type Point = [number, number];
 
 /** A click this close to the last point on screen ends the path, CSS pixels. */
 export const CLOSE_PX = 12;
+/** The same for a finger, which covers more. */
+export const CLOSE_TOUCH_PX = 24;
+/** A double click on the last point: its first press has ended the path, and the second, this soon, must not wipe it. */
+const DOUBLE_MS = 450;
 
 /**
  * The lines of the read-out: «Путь: 9 м (29,5 фт) · 6 кл.», then the last leg when there are several. `lift`: how high
@@ -72,19 +76,25 @@ export function createRulerPath(): RulerPath {
   const pts: Point[] = [];
   let cursor: Point | null = null;
   let done = false;
+  let endedAt = 0;
   return {
     points: () => pts,
     cursor: () => (!done && pts.length > 0 ? cursor : null),
     done: () => done,
     click(p, nearLast) {
       if (done) {
+        if (nearLast && performance.now() - endedAt < DOUBLE_MS) return;
         // a finished path stays on the map until the next click starts a new one
         pts.length = 0;
         done = false;
       }
       if (pts.length > 0 && nearLast) {
-        if (pts.length > 1) done = true;
-        else pts.length = 0;
+        if (pts.length > 1) {
+          done = true;
+          endedAt = performance.now();
+        } else {
+          pts.length = 0;
+        }
         return;
       }
       pts.push(p);

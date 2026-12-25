@@ -17,8 +17,9 @@ import type { Id, Vec3 } from '../shared/model.ts';
 import type { FileProblem } from '../shared/protocol.ts';
 import type { KnownFigure } from '../shared/view.ts';
 import { packKeys, unpackKeys } from './fog-keys.ts';
-import { DELAYS_MS, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './store/atomic.ts';
+import { DELAYS_MS, givenUp, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './store/atomic.ts';
 import type { Flight } from './store/atomic.ts';
+import { pruneOwn } from './store/backups.ts';
 
 export { packKeys, unpackKeys };
 
@@ -137,6 +138,8 @@ const RETRY_MS = 2_000;
 const PROBLEM_MS = 10_000;
 /** How long `close` goes on trying to write; the server waits 3 s for its last writes (server/session.ts CLOSE_MS). */
 const CLOSE_TRY_MS = 1_500;
+/** Why a memory is not written when it is over FOG_FILE_BYTES, Russian. */
+const TOO_BIG = 'больше предела';
 
 type Make = () => FogOut | Promise<FogOut>;
 
@@ -180,7 +183,7 @@ export function openFogStore(o: {
    * Tests only: a fault before each read at start, the waits between reads, how long they last, a fault of a copy, a
    * fault of a write of the file, how long until it is tried again.
    */
-  probe?: { readFault?: () => void; delaysMs?: readonly number[]; openWaitMs?: number; copyFault?: () => void; writeFault?: () => void; retryMs?: number };
+  probe?: { readFault?: () => void; delaysMs?: readonly number[]; openWaitMs?: number; copyFault?: () => void; writeFault?: () => void; retryMs?: number; maxBytes?: number };
 }): FogStore {
   const probe = o.probe ?? {};
   const rel = `${path.basename(path.dirname(o.file))}/${path.basename(o.file)}`;
@@ -215,6 +218,31 @@ export function openFogStore(o: {
   let writing: Promise<void> = Promise.resolve();
   let last = 0;
   let lastMs = 0;
+  /** The memory grew past what a start reads (FOG_FILE_BYTES): the file keeps the last that fit; told once. */
+  let tooBig = false;
+  /**
+   * Whether these bytes may go to the file: one the next start would take for broken stays in memory, the GM is told
+   * at once (a problem of its own, not one of a busy file), and the exit keeps it in backups as .pending.
+   */
+  const fits = (bytes: Uint8Array): boolean => {
+    const max = probe.maxBytes ?? FOG_FILE_BYTES;
+    if (bytes.length <= max) {
+      tooBig = false;
+      return true;
+    }
+    if (!tooBig) {
+      const why = `${bytes.length} байт при пределе ${max}`;
+      o.log(`Память тумана ${rel} больше предела (${bytes.length} байт при пределе ${max}) и не записывается: на диске остаётся прежняя`);
+      problem = {
+        file: rel, kind: 'size', level: 'error', at: clock(), entity: null, serving: 'last-good', pending: true, actions: [],
+        issues: [{ path: '', code: 'size', level: 'error', msg: `состояние больше предела (${why}) и не записывается: на диске остаётся последнее, что в него помещалось, изменения пока только в памяти. Уберите лишнее (например, старые рисунки или записи), и файл запишется сам` }],
+      };
+      o.onProblem?.(problem);
+    }
+    tooBig = true;
+    lastWhy = TOO_BIG;
+    return false;
+  };
 
   async function currentTag(): Promise<string | null> {
     const r = await readCapped(o.file, FOG_FILE_BYTES * 2);
@@ -230,6 +258,17 @@ export function openFogStore(o: {
     const stamp = `${iso.slice(0, 10).replaceAll('-', '')}-${iso.slice(11, 19).replaceAll(':', '')}`;
     return path.join(backupDir, `${stamp}${n > 1 ? `-${n}` : ''}.${reason}.bin`);
   };
+  /**
+   * Older copies go by the rule of every backup (`pruneOwn`): the newest of each reason stay, the one just made always;
+   * a file of another name in the folder is never touched. The newest .pending is the one a start reads (`leftAside`).
+   */
+  const pruned = (copy: string): { copy: string } => {
+    pruneOwn(backupDir, (file) => {
+      const m = /^(\d{8}-\d{6})(?:-(\d+))?\.(corrupt|unread|pending|decided)\.bin$/.exec(file);
+      return m ? [m[1], Number(m[2] ?? 1), m[3]] : null;
+    }, path.basename(copy));
+    return { copy };
+  };
   /** Somebody's bytes copied to backups before the server writes its own over them: the copy, or why there is none. */
   async function setAside(bytes: Uint8Array, reason: CopyReason): Promise<{ copy: string } | { error: string }> {
     try {
@@ -237,7 +276,7 @@ export function openFogStore(o: {
       for (let n = 1; n <= 20; n++) {
         const copy = copyName(reason, n);
         const w = await replaceGuarded(copy, Buffer.from(bytes), null, { tmpDir: o.tmpDir, delaysMs: probe.delaysMs, fault: probe.copyFault });
-        if (w.state === 'written') return { copy };
+        if (w.state === 'written') return pruned(copy);
         if (w.state === 'busy') return { error: w.error };
       }
       return { error: 'все имена копий этой секунды заняты' };
@@ -252,7 +291,7 @@ export function openFogStore(o: {
         const copy = copyName(reason, n);
         if (existsSync(copy)) continue;
         writeFileSync(copy, bytes);
-        return { copy };
+        return pruned(copy);
       }
       return { error: 'все имена копий этой секунды заняты' };
     } catch (e) {
@@ -305,6 +344,7 @@ export function openFogStore(o: {
       start = performance.now();
       const bytes = Buffer.from(encodeFog(f));
       lastMs = ms + performance.now() - start;
+      if (!fits(bytes)) return TOO_BIG;
       await mkdir(path.dirname(o.file), { recursive: true });
       for (let i = 0; i < 2; i++) {
         const w = await replaceGuarded(o.file, bytes, tag, { tmpDir: o.tmpDir, flight: fly, delaysMs: probe.delaysMs, fault: probe.writeFault });
@@ -377,6 +417,8 @@ export function openFogStore(o: {
     if (why === null) return landed();
     // the memory is taken anew at the next try: what changes meanwhile is in it
     if (n === asked) pending = make;
+    // over the limit: told already; the next change of the fog tries again, and the exit keeps it in backups
+    if (why === TOO_BIG) return;
     failed(why);
     if (!closed) wait(probe.retryMs ?? RETRY_MS);
   }
@@ -501,6 +543,7 @@ export function openFogStore(o: {
           copied(kept.copy, sha256(old));
         }
       }
+      if (!fits(bytes)) return { bytes, why: TOO_BIG };
       mkdirSync(path.dirname(o.file), { recursive: true });
       let r = replaceGuardedSync(o.file, bytes, tag, o.tmpDir);
       if (r === 'changed') {
@@ -523,6 +566,8 @@ export function openFogStore(o: {
 
   /** What the file did not take, kept in backups for the next `load`; true when it is there. */
   function keepAside(bytes: Buffer, why: string): boolean {
+    // the folder is another server's: the next start would take this memory over the one that server wrote
+    if (givenUp(o.file)) return true;
     // a server that stops asks more than once
     const hash = sha256(bytes);
     if (aside === hash) return true;
@@ -556,7 +601,7 @@ export function openFogStore(o: {
       closed = true;
       const until = performance.now() + CLOSE_TRY_MS;
       await run();
-      while (pending !== null && performance.now() < until) {
+      while (pending !== null && !tooBig && performance.now() < until) {
         await sleep(Math.min(200, probe.retryMs ?? 200));
         await run();
       }
@@ -586,6 +631,7 @@ export function openFogStore(o: {
       }
       pending ??= make;
       if (left.bytes !== null) keepAside(left.bytes, left.why);
+      if (left.why === TOO_BIG) return;
       failingSince ??= clock();
       failed(left.why);
       // a server that goes on after a fault tries again

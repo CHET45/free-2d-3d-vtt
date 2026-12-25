@@ -27,7 +27,7 @@ export const castHandlers = ({
     // the GM's dry preview plays on his screens only and changes nothing: no event of the session
     if (req.dry !== true) {
       safely(() => {
-        record(castLine(r.data.cast.gm, w, { place: placeOf, dry: false }), s.data.actor);
+        record(castLine(r.data.cast.gm, w, { place: placeOf, dry: false, to: r.data.cast }), s.data.actor);
         const m = r.data.moved;
         if (m && from && far(from, point(m.p))) record(moveLine(m, from, point(m.p), 'cast'), s.data.actor);
       }, undefined);

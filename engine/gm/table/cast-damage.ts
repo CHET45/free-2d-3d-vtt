@@ -11,6 +11,7 @@ import { nameKey } from '../../../shared/ids.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { JournalCast, JournalEntry, JournalFigure, RollEvent } from '../../../shared/protocol.ts';
 import type { Hp } from '../../../shared/view.ts';
+import { rollName } from '../../table/state/rolls.ts';
 import type { Target } from '../../table/state/store.ts';
 import type { Table } from '../../table/table.ts';
 import { changeHp, readAmount } from '../../table/ui/hp-pop.ts';
@@ -30,20 +31,38 @@ export function castFigures(c: JournalCast): JournalFigure[] {
   return [...c.targets, ...(c.gm?.unseen ?? [])].filter((f) => !seen.has(f.token) && seen.add(f.token));
 }
 
+/** How long after a cast dice from the tray may be its damage, ms. */
+const TRAY_MS = 60_000;
+
+/** The turn or the round went on: what is thrown after it is no part of a cast before it. */
+const nextTurn = (e: JournalEntry): boolean => e.kind === 'round' || (e.kind === 'service' && e.what === 'turn' && e.text.startsWith('Ход: ')); // lang: as is, the server's words
+
+/** Dice thrown from the tray that may be damage: no check (d20) and no table (d100) among them. */
+function fromTray(r: RollEvent): boolean {
+  if (r.from !== null && (r.from.kind !== 'free' || r.from.ref !== '')) return false;
+  const dice = r.parts.flatMap((p) => (p.kind === 'dice' ? [p.sides] : []));
+  return dice.length > 0 && dice.every((sides) => sides !== 20 && sides !== 100);
+}
+
 /**
  * The roll of damage that belongs to the cast of line `id`: the first one after it for the caster's character `char`, or
- * by the same hand when either is not known, before that hand casts again. Null while there is none.
+ * by the same hand when either is not known, before that hand casts again; while there is no other, dice from the tray
+ * thrown within a minute and before the next turn. Null while there is none.
  */
 export function damageAfter(entries: readonly JournalEntry[], id: string, char: Id | null): RollEvent | null {
   const at = entries.findIndex((e) => e.id === id);
   const cast = entries[at];
   if (cast?.kind !== 'cast') return null;
+  let tray: RollEvent | null = null;
+  let turn = true;
   for (const e of entries.slice(at + 1)) {
-    if (e.kind === 'cast' && nameKey(e.cast.by) === nameKey(cast.cast.by)) return null;
-    if (e.kind !== 'roll' || e.roll.from?.kind !== 'damage') continue;
-    if (e.roll.char && char !== null ? e.roll.char.id === char : nameKey(e.roll.by) === nameKey(cast.cast.by)) return e.roll;
+    if (e.kind === 'cast' && nameKey(e.cast.by) === nameKey(cast.cast.by)) break;
+    if (nextTurn(e)) turn = false;
+    if (e.kind !== 'roll' || !(e.roll.char && char !== null ? e.roll.char.id === char : nameKey(e.roll.by) === nameKey(cast.cast.by))) continue;
+    if (e.roll.from?.kind === 'damage') return e.roll;
+    if (tray === null && turn && e.at - cast.at <= TRAY_MS && fromTray(e.roll)) tray = e.roll;
   }
-  return null;
+  return tray;
 }
 
 /** What the GM has set for one line, kept while the page lives: a press outside closes the window and loses nothing. */
@@ -141,7 +160,7 @@ export function mountCastDamage(table: Table): void {
         <button class="sh-btn" type="button" data-act="dmg" ?disabled=${off} @click=${() => deal(id, 'dmg', n)}>${t('Нанести урон')}</button>
         <button class="sh-btn" type="button" data-act="heal" ?disabled=${off} @click=${() => deal(id, 'heal', n)}>${t('Вылечить')}</button>
       </div>
-      <div class="hpop-note">${roll && d.typed === null ? t`Из броска «${roll.label || roll.formula}».` : nothing}
+      <div class="hpop-note">${roll && d.typed === null ? t`Из броска «${rollName(roll) || roll.formula}».` : nothing}
         ${n === undefined ? t('Впишите число: стол сам ничего не считает.') : t`Половина — ${shareOf(n, 'half')}.`}
         ${d.done ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
       ${here.length > 2 ? html`<div class="gm-hit"><span class="gm-hit-name">${t`Всем сразу: ${here.length}`}</span>${seg(here.map((r) => r.token), t('Всем сразу'), null)}</div>` : nothing}
@@ -171,6 +190,7 @@ export function mountCastDamage(table: Table): void {
   store.on(['tokens', 'chars', 'phase'], follow);
   journal.onChange(follow);
 
-  table.slots.castLine = (id) => html`<button type="button" class="jr-reply gm-hits-open" title=${t('Урон или лечение целям этого приёма')}
-    @click=${(e: Event) => toggle(id, e.currentTarget as Element)}>${drafts.get(id)?.done ? t('Урон целям ✓') : t('Урон целям')}</button>`;
+  // an ability that takes nobody (a dash, a summons) has no damage to give out
+  table.slots.castLine = (id) => (castOf(id)?.gm?.alone ? html`` : html`<button type="button" class="jr-reply gm-hits-open" title=${t('Урон или лечение целям этого приёма')}
+    @click=${(e: Event) => toggle(id, e.currentTarget as Element)}>${drafts.get(id)?.done ? t('Урон целям ✓') : t('Урон целям')}</button>`);
 }

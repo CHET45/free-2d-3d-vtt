@@ -6,12 +6,22 @@ import type { SheetList, SheetOp, SheetSet } from '../../../shared/protocol.ts';
 import type { RestKind } from '../../../shared/rest.ts';
 import type { CharEdit, VitalsEdit } from './patch.ts';
 
-export const setHp = (hp: number): VitalsEdit => ({ vitals: { hp } });
+/** A step to `to` from the number the page showed, `by` as long as the hand meant it: what had no room goes along (shared/vitals.ts). */
+export interface Step { was: number; by: number }
+const over = (to: number, s: Step): number | undefined => s.by - (to - s.was) || undefined;
+// without a step the number is a value to set
+export const setHp = (hp: number, step?: Step): VitalsEdit => ({ vitals: step === undefined ? { hp } : { hp, was: { hp: step.was }, ...(over(hp, step) ? { over: { hp: over(hp, step) } } : {}) } });
 export const setHpMax = (hpMax: number): VitalsEdit => ({ vitals: { hpMax } });
-export const setHpTemp = (hpTemp: number): VitalsEdit => ({ vitals: { hpTemp } });
-/** Damage changes hit points and temporary hit points together: one edit, so neither lands without the other. */
-export const setHpBoth = (hp: number, hpTemp: number): VitalsEdit => ({ vitals: { hp, hpTemp } });
-export const setCounter = (id: Id, f: { cur?: number; max?: number | null; name?: string }): VitalsEdit => ({ counters: [{ op: 'set', id, ...f }] });
+export const setHpTemp = (hpTemp: number, step?: Step): VitalsEdit =>
+  ({ vitals: step === undefined ? { hpTemp } : { hpTemp, was: { hpTemp: step.was }, ...(over(hpTemp, step) ? { over: { hpTemp: over(hpTemp, step) } } : {}) } });
+/** Damage of `n` changes hit points and temporary hit points together: one edit, so neither lands without the other. */
+export const hurtHp = (to: { hp: number; hpTemp: number }, was: { hp: number; hpTemp: number }, n: number): VitalsEdit => {
+  const left = n - (was.hp - to.hp) - (was.hpTemp - to.hpTemp);
+  return { vitals: { hp: to.hp, hpTemp: to.hpTemp, was: { hp: was.hp, hpTemp: was.hpTemp }, ...(left > 0 ? { over: { hp: -left } } : {}) } };
+};
+export const setCounter = (id: Id, f: { max?: number | null; name?: string }): VitalsEdit => ({ counters: [{ op: 'set', id, ...f }] });
+export const setCounterCur = (id: Id, cur: number, step?: Step): VitalsEdit =>
+  ({ counters: [{ op: 'set', id, cur, ...(step === undefined ? {} : { was: step.was, ...(over(cur, step) ? { over: over(cur, step) } : {}) }) }] });
 export const dropCounter = (id: Id): VitalsEdit => ({ counters: [{ op: 'remove', id }] });
 /** The six scores travel as one array, so one changed score is sent with its five neighbours. */
 export const setStat = (stats: number[], i: number, value: number): CharEdit => ({ stats: stats.map((x, k) => (k === i ? value : x)) });

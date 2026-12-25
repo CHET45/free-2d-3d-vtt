@@ -7,6 +7,7 @@ What client and server both run: the model, the protocol (`protocol.ts` gathers 
 - The sheet of version 2: `sheet.ts` (the 18 skills, override keys, `readsVis`, the visibility rule of «О себе» and records)
 - `sheet-ops.ts` — its edits, applied by the server and optimistically by a page; `rest` and `condition` among them
 - `conditions.ts` — the catalog of conditions, one in or out, the tick of their rounds by the round of the table and their revival by «Назад», which `server/conditions.ts` runs as a hook of the round tick in `server/ops.ts` beside the zones' counters; a unique character keeps them on its sheet, a template's figurine its own on the token with its death saves
+- `vitals.ts` — how a step (`was`, and `over` for what of it had no room on the number its sender saw) of hit points, temporary ones and counters lands on the number of this moment, within zero and the maximum; the server, a page and the workshop use the one copy
 - `rest.ts` — what a short or long rest returns; death saves exist at 0 hit points and below, a heal clears them
 - `bar.ts` — the panel's cells as positions in the file's `bar`; `syncAssigned`, run by `server/ops.ts`, puts a technique the GM assigns on the first empty cell and empties the cells of one he takes away
 - `sheet-calc.ts` — the numbers: modifiers, proficiency, saves, skills, initiative, passive Perception, the DC and attack of cursed energy, hits, Защита, each with its addends and override; the server computes them per viewer into `calc` of a sheet view and keeps `defense` of the file final
@@ -18,6 +19,7 @@ What client and server both run: the model, the protocol (`protocol.ts` gathers 
 - `queue` of it is the order of turns, absent until the GM switches it on: figurines by initiative and whose turn it is. `passTurn` at its end is `nextRound`, so durations have one clock. `cuts` keeps whose turn it was when «Следующий раунд» cut a round short, for «Назад». Nothing asks whose turn it is. `viewTurn` gives a viewer only the figurines he gets and his own numbers; while a figurine he does not get goes, `at` stays on the last before it. A figurine off the scene leaves it (`world-core.ts` `dropToken`); a roll of initiative enters it once shown (`server/ops.ts` `initiativeRolled`)
 - A relay state file that still holds the old switch «Игроки» (`players`, `permit`, `freeze`) reads without it.
 - `shared/diagonal.ts` — how a diagonal step of the cells counts (`diagonal` of `campaign/settings.json`, absent: the straight line). A way is kept as its line, its longer and its shorter side, so the count goes on over the legs of a path and the moves of a round. `engine/settings/measure.ts` holds the rule for the page, set only on a flat map with cells (drawn flat or raised); the rulers, the read-outs of a drag and the ring of speed read it. The server limits no move by its length, and the range of an ability is a straight line on both sides. `withRise` adds a difference of height (a figurine's `Token.height` on a flat map) as one more side of a diagonal by the same rule: the ruler with the campaign's rule, the range (`reachFt` of `shared/fx/geometry.ts`, the 2D aim and `prepareCast` alike) always straight
+- `shared/sound.ts` `playing` says which track of the music's list plays at a moment of the server's clock, the same on the server and on every page; `nextChange` is the moment it changes, `heardOf` what everybody but the GM is told of it.
 - `shared/lasting.ts` reads a duration the same everywhere: `roundsLabel` «2/3»/«∞», `roundsLeft`, `startRound`.
 - `shared/fx/` is the ability side: the block registry (`catalog.ts`, `code-catalog.ts`, `rules.ts`, `limits.ts`), validation, the timeline compiler, aim geometry, cast planning (`cast.ts`), the file writer and the reference; `shared/schema.ts` plugs these into the server's hooks.
 - Lasting effects: `Token.effects` (≤ LIMITS.tokenEffects), written by the server alone from a committed cast (`server/effects.ts` `leaveEffects`: one per fx block with `lasts`, on the figurine its `on` names), lasting `lasts.turns` rounds of the table (`ends: { left, of }`, its start `round`), ticked by `tickEffects`, a hook of the round tick beside the conditions («Назад» revives), taken off early with token:patch `dropEffect` by the GM or the owner of the bearer or of the caster (`mayDropEffect`; the chips, and the GM's block «ЭФФЕКТЫ» in «Инструменты», `engine/gm/table/effect-tools.ts`)
@@ -68,7 +70,12 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
 - Never through `t()`: names, notes, abilities, anything people wrote. The content that comes with the table (the starter
   abilities, the library, the flat example scenes) is the exception, and not through `t()` either: its files are Russian,
   and `shared/starter.ts` puts the English of `shared/lang/starter-en.ts` in where a message or a file enters an English
-  page, the whole text or nothing. A note the GM edits is checked against the server's text by `starter.original`. A 3D scene
+  page, the whole text or nothing, and only for what came with the table: a place, a floor and a person of an example scene are
+  known by `STARTER_IDS`, a thing, an ability and a copied character by a long text of theirs (the note, the source), a scene
+  by its title (`STARTER_TITLES`). The GM's own «Кладовая» stays as he wrote it. What an English page saves goes back in the
+  words of the file (`starter.original`, `originalOf`, `originalTitle`): the map editor, the copy of a thing, the check of a
+  note the GM edits. Only where nothing tells whose a name is (a line of the journal, a cast) a word of the GM's own that is
+  also a starter name is still shown in English; nothing of it is saved. A 3D scene
   is code: `scenes/example` writes its texts through `t()` and brings `words-en.ts` with it. `tools/starter.test.mjs` holds
   both whole.
 - Dates and numbers: `locale()` and `decimal()`.

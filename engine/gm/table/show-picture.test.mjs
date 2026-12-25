@@ -91,7 +91,7 @@ test('the deck: a picture goes in with its words, a press takes one up, the next
   click(byText(document, '.sh-row', 'Показать картинку'));
   dom.flush();
   const strip = () => b.hud.querySelector('.gm-show');
-  const cards = () => strip().querySelectorAll('.gm-card');
+  const cards = () => strip().querySelectorAll('.gm-deck-card');
   const deck = () => b.socket.requests('picture:deck').at(-1).deck.map((d) => [d.asset, d.title]);
   const act = async (el) => { click(el); await settle(); dom.flush(); };
   assert.equal(cards().length, 2);

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLUSH_MS, createOutbox } from './outbox.ts';
+import { FLUSH_MS, RETRY_MS, createOutbox } from './outbox.ts';
 
 const OK = { ok: true };
 const refused = (code) => ({ ok: false, code });
@@ -54,6 +54,25 @@ test('edits within FLUSH_MS merge into one send per lane', () => {
   assert.deepEqual(wire(), [], 'nothing goes out before the wait is over');
   advance(1);
   assert.deepEqual(wire(), ['c:yuli play hp1+hp2']);
+});
+
+test('a page that is hidden sends its drafts at once; one that goes sends also what waits for an answer', async () => {
+  const { box, state, sent, advance, wire } = bench();
+  box.push('c:yuli', 'sheet', ['a']);
+  assert.equal(box.sendNow(false), false);
+  assert.deepEqual(wire(), ['c:yuli sheet a']);
+  box.push('c:yuli', 'sheet', ['b']);
+  assert.equal(box.sendNow(false), false);
+  assert.deepEqual(wire(), ['c:yuli sheet a'], 'a page that stays keeps the order');
+  assert.equal(box.sendNow(true), true);
+  assert.deepEqual(wire(), ['c:yuli sheet a', 'c:yuli sheet b']);
+  assert.equal(new Set(sent.map((s) => s.rid)).size, 2);
+  advance(FLUSH_MS * 5);
+  assert.equal(sent.length, 2, 'the timer of what went is off');
+  state.online = false;
+  box.push('c:rin', 'play', ['c']);
+  assert.equal(box.sendNow(true), false, 'nothing goes without a link');
+  assert.equal(sent.length, 2);
 });
 
 test('one patch in flight per entity and lane: the next waits for the answer', async () => {
@@ -154,6 +173,73 @@ test('timeout and offline send the same patch again under its request id, before
     await settled();
     assert.equal(box.pending(), false, code);
   }
+});
+
+test('a patch the server never answers goes again ever later, then is given up: reported once, and the newer draft still goes', async () => {
+  const { box, sent, rejected, advance, wire } = bench();
+  box.push('c:yuli', 'play', ['stuck']);
+  advance(FLUSH_MS);
+  box.push('c:yuli', 'play', ['new']);
+  for (let i = 0; i < RETRY_MS.length; i++) {
+    sent[i].answer(refused('timeout'));
+    await settled();
+    assert.deepEqual(rejected, [], `try ${i + 1}: still hoping`);
+    advance(RETRY_MS[i] - 1);
+    assert.equal(sent.length, i + 1, `try ${i + 1}: waits ${RETRY_MS[i]} ms`);
+    advance(1);
+    assert.equal(sent.length, i + 2);
+    assert.equal(sent[i + 1].rid, sent[0].rid);
+  }
+  assert.ok(RETRY_MS.every((ms, i) => i === 0 || ms > RETRY_MS[i - 1]), 'each wait is longer than the one before');
+  sent.at(-1).answer(refused('timeout'));
+  await settled();
+  assert.equal(rejected.length, 1, 'given up and reported once');
+  assert.deepEqual(rejected[0].patch, ['stuck']);
+  assert.equal(rejected[0].res.code, 'timeout');
+  assert.deepEqual(box.peek('c:yuli', 'play'), ['new'], 'the page no longer shows the lost edit');
+  assert.deepEqual(wire().at(-1), 'c:yuli play new', 'the newer draft goes under a request id of its own');
+  assert.notEqual(sent.at(-1).rid, sent[0].rid);
+  const tries = sent.length;
+  sent.at(-1).answer(refused('timeout'));
+  await settled();
+  advance(RETRY_MS[0]);
+  assert.equal(sent.length, tries + 1, 'the newer draft starts with the first wait');
+});
+
+test('a lost link does not count: resync starts the waits over', async () => {
+  const { box, sent, rejected, state, advance } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  advance(FLUSH_MS);
+  for (let i = 0; i < RETRY_MS.length; i++) {
+    sent.at(-1).answer(refused('timeout'));
+    await settled();
+    advance(RETRY_MS[i]);
+  }
+  state.online = false;
+  box.offline();
+  state.online = true;
+  box.resync(() => true);
+  const tries = sent.length;
+  sent.at(-1).answer(refused('timeout'));
+  await settled();
+  assert.deepEqual(rejected, [], 'the tries before the link was lost are forgotten');
+  advance(RETRY_MS[0]);
+  assert.equal(sent.length, tries + 1);
+});
+
+test('an answer «offline» is never counted: the patch waits for the link however often it comes', async () => {
+  const { box, sent, rejected, state, advance } = bench();
+  box.push('c:yuli', 'play', ['a']);
+  advance(FLUSH_MS);
+  for (let i = 0; i < RETRY_MS.length + 2; i++) {
+    state.online = false;
+    sent.at(-1).answer(refused('offline'));
+    await settled();
+    state.online = true;
+    box.resync(() => true);
+  }
+  assert.deepEqual(rejected, []);
+  assert.equal(sent.at(-1).rid, sent[0].rid);
 });
 
 test('every new patch carries a request id of its own', async () => {

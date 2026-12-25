@@ -8,7 +8,7 @@ import { assetKind, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { AssetId, Id } from '../model.ts';
-import type { AskWhat, CharPatch, CharSet, DeckPicture, EncounterSpot, PlayersOp, Requests, RollFrom, TvOp } from '../protocol.ts';
+import type { AskWhat, CharPatch, CharSet, DeckPicture, EncounterSpot, PlayersOp, Requests, RollFrom, SoundListItem, TvOp } from '../protocol.ts';
 import {
   angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
@@ -94,7 +94,11 @@ const DECK_PICTURE: Shape<DeckPicture> = {
   asset: { read: (v, path, out) => (isAssetId(v) && assetKind(v) === 'image' ? v : refuse(out, path, 'format', 'ожидалась картинка кампании')) },
   title: { read: text(LIMITS.pictureTitle) },
 };
+const SOUND_LIST_ITEM: Shape<Omit<SoundListItem, 'name'>> = { asset: { read: soundAsset }, ms: { read: int(LIMITS.soundMs) } };
+const HANDOUT = text(LIMITS.handoutText, { min: 1, multiline: true });
 const SAY_NAMES = listOf(playerName, { min: 1, max: LIMITS.sockets });
+/** A player writes to one player. */
+const SAY_ONE = listOf(playerName, { min: 1, max: 1 });
 
 export function createReaders(hooks: SchemaHooks): Readers {
   const patch = charPatchShape(hooks);
@@ -105,7 +109,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'session:control': request<Req<'session:control'>>({ action: { read: oneOf('start', 'stop', 'reset') }, rev: { read: revision } }),
     'rename': request<Req<'rename'>>({ to: { read: playerName }, carry: { read: flag } }),
     'players:set': request<Req<'players:set'>>({
-      op: { read: tagged<PlayersOp>('kind', { add: BY_NAME, rekey: BY_NAME, remove: BY_NAME }) },
+      op: { read: tagged<PlayersOp>('kind', { add: { ...BY_NAME, also: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true }, hand: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true } }, rekey: BY_NAME, remove: BY_NAME }) },
     }),
     'tv:set': request<Req<'tv:set'>>({ op: { read: tagged<TvOp>('kind', { new: BARE, off: BARE, sound: { ...BARE, on: { read: flag } } }) } }),
     'player:admit': request<Req<'player:admit'>>({ id: { read: entityId }, ok: { read: flag } }),
@@ -254,10 +258,22 @@ export function createReaders(hooks: SchemaHooks): Readers {
       },
     }),
     // one line: spaces and line breaks fold into single spaces
-    'say': request<Req<'say'>>({ text: { read: text(LIMITS.sayText, { min: 1 }) }, to: { read: oneOf('all', 'gm') },
-      names: { read: (v, path, out, got) => (got.to === 'all' ? refuse(out, path, 'invariant', 'личное сообщение идёт с to: gm') : SAY_NAMES(v, path, out, got)), optional: true } }),
+    'say': request<Req<'say'>>({ text: { read: text(LIMITS.sayText, { min: 1 }) }, to: { read: oneOf('all', 'gm', 'player') },
+      names: { read: (v, path, out, got) => (got.to === 'all' ? refuse(out, path, 'invariant', 'личное сообщение идёт с to: gm')
+        : (got.to === 'player' ? SAY_ONE : SAY_NAMES)(v, path, out, got)), optional: true } }),
+    // a picture, a text or both; the handler refuses neither
     'picture:show': request<Req<'picture:show'>>({
-      ...DECK_PICTURE,
+      asset: { ...DECK_PICTURE.asset, optional: true },
+      title: DECK_PICTURE.title,
+      // paragraphs kept, the blank around them dropped
+      text: {
+        read: (v, path, out, got) => {
+          // cleaned first: what is left of control characters and invisible spaces may be blank
+          const s = HANDOUT(v, path, out, got)?.trim();
+          return s === undefined ? s : HANDOUT(s.replace(/^[\s\u00ad\u115f\u1160\u200b\u2060\u3164\uffa0\ufeff]+$/, ''), path, out, got);
+        },
+        optional: true,
+      },
       to: { read: nullable(listOf(playerName, { min: 1, max: LIMITS.sockets })) },
     }),
     'picture:hide': request<Req<'picture:hide'>>({}),
@@ -266,6 +282,11 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'sound:play': request<Req<'sound:play'>>({ channel: { read: soundChannel }, asset: { read: soundAsset } }),
     'sound:set': request<Req<'sound:set'>>({ channel: { read: soundChannel }, loop: { read: flag, optional: true }, volume: { read: decimal([0, 1], 2), optional: true } }),
     'sound:stop': request<Req<'sound:stop'>>({ channel: { read: soundChannel } }),
+    'sound:list': request<Req<'sound:list'>>({
+      items: { read: listOf((v, path, out) => readObject(v, path, out, SOUND_LIST_ITEM, 'request'), { max: LIMITS.soundList, unique: 'asset' }) },
+      shuffle: { read: flag },
+    }),
+    'sound:next': request<Req<'sound:next'>>({ index: { read: int([0, LIMITS.soundList - 1]) } }),
     'journal:service': request<Req<'journal:service'>>({ on: { read: flag } }),
     'sight:check': request<Req<'sight:check'>>({ hash: { read: tag('хэш геометрии обзора') }, build: { read: buildId }, entry: { read: vec3, optional: true } }),
     'sight:put': request<Req<'sight:put'>>({ data: { read: bytes(LIMITS.sight.bytes) }, build: { read: buildId } }),

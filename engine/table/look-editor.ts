@@ -17,6 +17,7 @@ import { createLookPreview } from './look-preview.ts';
 import type { LookPreview, PreviewEnv, PreviewStatus } from './look-preview.ts';
 import type { LookEditorHandle, LookEditorOptions } from './table.ts';
 import { t } from '../../shared/i18n.ts';
+import { holdLate } from './ui/late.ts';
 
 /** What the token layer adds to the options the sheet passes. */
 export interface LookEditorEnv {
@@ -73,6 +74,7 @@ export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEd
   let draft = copyLook(o.look);
   let shownKey = '';
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let settled = (): void => {};
   let dead = false;
   let status: PreviewStatus | null = null;
   let uploading = false;
@@ -95,6 +97,7 @@ export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEd
     if (timer === null) return;
     clearTimeout(timer);
     timer = null;
+    settled();
     o.onChange(copyLook(draft));
   }
 
@@ -105,6 +108,8 @@ export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEd
     draft = next;
     showDraft();
     if (timer !== null) clearTimeout(timer);
+    settled();
+    settled = holdLate(flush);
     timer = setTimeout(flush, QUIET_MS);
     paint();
   }

@@ -1,6 +1,7 @@
 # For players
 
-Send this page to your players, or tell them the three lines that matter: open the link, type your name, press “Play”.
+Send this page to your players, or tell them the three lines that matter: open the link, type your name and press “Enter”, then choose
+your character.
 
 **Entering.** The name you type is yours, not your character's. Use the same one on every device: your characters belong to
 it. On a new device the game master may have to let you in first; the page opens by itself then. If the page is in Russian,
@@ -39,18 +40,19 @@ everyone, the game master, or only you.
 several characters choose who rolls. “–” folds the line until later. “GM only” means that you and the game master alone will
 see the result.
 
-**Messages.** The log (`L`) is a chat too: type a message, press Enter, and choose beside it who reads it, everyone or the game
-master. A private message from the game master comes up for a moment over the bottom panel; press it to open the log. The
-other players do not see it. **Reply** under it answers the game master alone. The number on the button of the log says how
+**Messages.** The log (`L`) is a chat too: type a message, press Enter, and choose beside it who reads it: everyone, the game
+master or one of the players (when the game master allows it). A message to a player is for the two of you and the game
+master, as written under the choice. A private message from the game master comes up for a moment over the bottom panel; press it to open the log. The
+other players do not see it. **Reply** under a private message answers the one who sent it. The number on the button of the log says how
 many messages of others you have not opened yet.
 
-**A picture from the game master** opens over the table. Click it to see it in full size, press “Close” or `Esc` to put it
-away. It stays in the log, so you can open it again.
+**A picture or a text from the game master** (a letter, a note) opens over the table. Click a picture to see it in full size,
+press “Close” or `Esc` to put it away. It stays in the log, so you can open it again.
 
-**The log in parts.** The buttons over it leave only the rolls, abilities, messages or pictures. **Pictures** is a shelf: everything
-the game master has shown you, earlier evenings included. **Download** saves the lines now in the list as a text file with their
+**The log in parts.** The buttons over it leave only the rolls, abilities, messages or what was shown. **Shown** is a shelf: every
+picture and text the game master has shown you, earlier evenings included. **Download** saves the lines now in the list as a text file with their
 times. The table remembers the last lines of the log, not the whole evening; a restart of the server or another scene keeps
-them, and so do the pictures.
+them, and so does what was shown.
 
 **Music and ambience** are started by the game master and heard by everyone. Set your own volume in “⋯” → “Volume”: one for
 abilities, one for the music, which also sets the quiet sounds of the scene itself, such as a fire. After a reload the browser stays silent until your first tap or click. On an iPhone the
@@ -76,7 +78,17 @@ and brings everything back later. Only the picture changes: walls, doors and wha
 a card says **The browser draws without the graphics card**, turn hardware acceleration on in the settings of the browser and
 start it again.
 
-**On a phone** a held finger works as the right mouse button, and ⌖ brings the camera to your figure. Press the hit points at
+**Without a mouse.** `Tab` reaches the map (a frame shows round it) and there chooses your figures one after another; after
+the last one the focus goes on. The arrows lead the chosen figure, a cell at a time on a flat map and a step along the floor
+in 3D (up is away from the camera). It is the same move as with the mouse: the line, the distance, the walls, the pause and
+the rights. `Enter` puts it down, `Esc` puts it back. With no figure chosen the arrows move the map or the camera, `+` and `−`
+zoom. While the focus is in a window or in the side panel, the arrows stay theirs.
+
+**With the keyboard.** A popup puts the focus on its first button and gives it back to its button when it closes; a window
+over everything (the lobby, a shown picture, the help card) keeps `Tab` inside. A record in **Notes** opens with `Enter`, and
+so does the enlargement of a shown picture.
+
+**On a phone** a held finger works as the right mouse button, and ⌖ brings the camera to your figure. Carry a figure to the edge of the screen and hold it there: the map slides that way and stops when your finger leaves the edge, so a figure crosses a large map in one move. A pinch on a panel does not zoom the page. Press the hit points at
 the bottom to type damage or healing as one number. The button with two heads lists the party: names, hit points and **To the
 figure** for each. It is the same with the phone held sideways. Abilities are cast from a computer or a tablet; a phone has
 no slots for them.
@@ -90,4 +102,8 @@ no slots for them.
 | `P` | pencil |
 | `H` | hide the interface and bring it back |
 | `1` to `9`, `0` | the first ten slots |
-| `Esc` | put a tool away, cancel, close |
+| `Tab` on the map | choose your figures one after another |
+| arrows | lead the chosen figure a cell (in 3D a step) at a time; with none chosen, move the map |
+| `Enter` | put down the figure the arrows lead |
+| `+`, `−` | zoom in and out |
+| `Esc` | put the figure in hand back, put a tool away, cancel, close |

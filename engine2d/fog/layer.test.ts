@@ -38,6 +38,39 @@ function context(name: string, log: string[], canvas: unknown = { width: 800, he
   });
 }
 
+test('a player\'s page is solid and names no place until the table\'s first snapshot; the GM\'s is not', (t) => {
+  const real = globalThis.document;
+  t.after(() => (globalThis.document = real));
+  globalThis.document = { createElement: () => ({ getContext: () => context('spare', []) }) } as unknown as Document;
+  for (const role of ['player', 'gm']) {
+    const heard: Array<(v: unknown) => void> = [];
+    const wire = { on: (n: string, fn: (v: unknown) => void) => void (n === 'snapshot' && heard.push(fn)) };
+    let draw: (g: unknown, f: unknown) => void = () => {};
+    let veil: ((at: [number, number], floor: string | null) => boolean) | null = null;
+    const ctx = {
+      size: { w: 30, h: 20 }, floors: { at: () => 1 }, editing: () => false, markDirty() {}, veilPlaces: (fn: typeof veil) => void (veil = fn),
+      addDraw: (_l: string, fn: typeof draw) => (draw = fn, () => {}),
+    };
+    const table = { ctx, role, store: { wire, charOf: () => undefined, me: () => ({ role, name: 'Test' }) } };
+    const sight = { walled: () => false, unknown: () => false, dark: () => false, onChange: () => () => {} };
+    const fog = attachFog2d(table as never, { ...layer(), onDraw: () => () => {}, hidePlates() {} } as never, { sight: sight as never, resync() {} });
+    const rects: number[][] = [];
+    const paint = () => {
+      rects.length = 0;
+      draw({ canvas: {}, fillRect: (...a: number[]) => rects.push(a) }, { view: { x: 0, z: 0, scale: 10 }, screen: { w: 800, h: 600 }, dpr: 1, pad: 0, edge: 0, toScreen: (x: number, z: number) => [x * 10 + 5, z * 10 + 7] });
+      return rects;
+    };
+    const covered = role === 'player';
+    assert.deepEqual(paint(), covered ? [[4, 6, 302, 202]] : [], role);
+    assert.equal(fog.closed(3, 3), covered, role);
+    assert.equal(veil !== null && (veil as (...a: unknown[]) => boolean)([3, 3], 'f2'), covered, `${role}: a place's name`);
+    for (const fn of heard) fn({});
+    assert.deepEqual(paint(), [], `${role}: a map without fog shows once the snapshot says so`);
+    assert.equal(fog.closed(3, 3), false);
+    assert.equal(veil !== null && (veil as (...a: unknown[]) => boolean)([3, 3], 'f2'), false, role);
+  }
+});
+
 test('the fog drawn by hand and the light in it wipe nothing out of what the walls hide on the same layer', (t) => {
   const log: string[] = [];
   let made = 0;
@@ -50,16 +83,16 @@ test('the fog drawn by hand and the light in it wipe nothing out of what the wal
       return Object.assign(canvas, { getContext: () => g });
     },
   } as unknown as Document;
-  const wire = new Map<string, (v: unknown) => void>();
+  const snapshot: Array<(v: unknown) => void> = [];
   let draw: (g: unknown, f: unknown) => void = () => {};
   const ctx = {
     size: { w: 30, h: 20 }, floors: { at: () => 0 }, editing: () => false, markDirty() {}, veilPlaces() {},
     addDraw: (_l: string, fn: typeof draw) => (draw = fn, () => {}),
   };
-  const table = { ctx, role: 'player', store: { wire: { on: (n: string, fn: (v: unknown) => void) => wire.set(n, fn) }, charOf: () => ({ view: 'sheet' }), me: () => ({ role: 'player', name: 'Test' }) } };
+  const table = { ctx, role: 'player', store: { wire: { on: (n: string, fn: (v: unknown) => void) => void (n === 'snapshot' && snapshot.push(fn)) }, charOf: () => ({ view: 'sheet' }), me: () => ({ role: 'player', name: 'Test' }) } };
   const sight = { walled: () => true, unknown: () => false, dark: () => false, onChange: () => () => {} };
   attachFog2d(table as never, { ...layer(), onDraw: () => () => {}, hidePlates() {} } as never, { sight: sight as never, resync() {} });
-  wire.get('snapshot')!({ mask: { rev: 1, base: 'open', actions: [{ kind: 'stroke', mode: 'open', r: 1, points: [[2, 2], [4, 4]] }, { kind: 'stroke', mode: 'close', r: 1, points: [[6, 2]] }] } });
+  for (const fn of snapshot) fn({ mask: { rev: 1, base: 'open', actions: [{ kind: 'stroke', mode: 'open', r: 1, points: [[2, 2], [4, 4]] }, { kind: 'stroke', mode: 'close', r: 1, points: [[6, 2]] }] } });
   // zoomed in the strokes are drawn as shapes, far out from the picture kept of them
   for (const scale of [200, 10]) {
     log.length = 0;

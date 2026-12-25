@@ -84,7 +84,7 @@ test('«+ персонаж» gives a character: its owner becomes the player', a
   click(b.rowOf('Baz').querySelector('.gm-player-give'));
   dom.flush();
   const list = b.rowOf('Baz').querySelector('.gm-player-give-list');
-  assert.match(text(list), /Какого персонажа отдать Baz\? Свободные\s*Свободный У других игроков\s*Илья Дорин · Ember\s*Осип · Ember/);
+  assert.match(text(list), /Baz: какого персонажа отдать\? Свободные\s*Свободный У других игроков\s*Илья Дорин · Ember\s*Осип · Ember/);
   click(list.querySelector('[data-char="free"]'));
   dom.flush();
   await sent();
@@ -114,11 +114,80 @@ test('without a roster the GM is told players come by nick; a known name gets «
   b.socket.answer('players:set', () => ({ ok: true }));
   click(byText(b.rowOf('Baz'), 'button', 'Дать личную ссылку'));
   await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [], 'the table closes to typed names: asked first');
+  const asked = b.rowOf('Baz').querySelector('.gm-first-link');
+  assert.match(text(asked), /стол пускает только по личным ссылкам.*Сейчас без ссылки играют: ember\. Дайте ссылки и им, иначе они выйдут/);
+  assert.match(text(asked), /Ссылку отправьте сами: Baz, ember\./);
+  assert.doesNotMatch(text(asked), /Получат ссылку сами/);
+  click(byText(asked, 'button', 'Отмена'));
+  dom.flush();
+  assert.equal(b.host.querySelector('.gm-first-link'), null);
+  click(byText(b.rowOf('Baz'), 'button', 'Дать личную ссылку'));
+  await settle();
+  click(byText(b.rowOf('Baz'), 'button', 'Дать ссылки всем, кто играет'));
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Baz', also: ['ember'] } }]);
+  b.socket.fire('players', [{ name: 'Baz', key: BAZ }, { name: 'ember', key: NEW }]);
+  dom.flush();
+  assert.equal(b.host.querySelector('.gm-first-link'), null);
+  assert.equal(b.rowOf('Baz').querySelector('.gm-player-give-list'), null, 'he has a character: nothing to ask');
+});
+
+test('the first link to one player alone, when nobody else plays, says only what changes', async () => {
+  const b = bench({ roster: [{ name: 'Baz', screens: 1 }] });
+  b.socket.answer('players:set', () => ({ ok: true }));
+  click(byText(b.rowOf('Baz'), 'button', 'Дать личную ссылку'));
+  dom.flush();
+  assert.doesNotMatch(text(b.host.querySelector('.gm-first-link')), /Сейчас без ссылки/);
+  click(byText(b.rowOf('Baz'), 'button', 'Дать ссылку'));
+  await settle();
   assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Baz' } }]);
 });
 
-test('«Добавить игрока» puts the name on the roster; his row comes with his link and the list of characters to give', async () => {
+test('the question says by name whose open pages get the link now and whom the GM sends it to; the server is told of those alone', async () => {
+  const roster = [{ name: 'Baz', screens: 1, hand: true }, { name: 'ember', screens: 2 }, { name: 'Ивар', screens: 1, hand: true }];
+  const b = bench({ roster });
+  b.socket.answer('players:set', () => ({ ok: true }));
+  click(byText(b.rowOf('Ember'), 'button', 'Дать личную ссылку'));
+  dom.flush();
+  const asked = () => text(b.host.querySelector('.gm-first-link'));
+  assert.match(asked(), /Получат ссылку сами: Ивар, Baz\./);
+  assert.match(asked(), /Ссылку отправьте сами: ember\./);
+  // a second browser sat down under one of the names meanwhile
+  b.socket.fire('roster', [roster[0], roster[1], { name: 'Ивар', screens: 2 }]);
+  dom.flush();
+  assert.match(asked(), /Получат ссылку сами: Baz\./);
+  assert.match(asked(), /Ссылку отправьте сами: ember, Ивар\./);
+  click(byText(b.rowOf('Ember'), 'button', 'Дать ссылки всем, кто играет'));
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'ember', also: ['Ивар', 'Baz'], hand: ['Baz'] } }]);
+});
+
+test('one more player at a table that plays by links gets his at once: there is no first link to ask about', async () => {
+  const b = bench({ roster: [{ name: 'Baz', screens: 1 }], players: [{ name: 'Baz', key: BAZ }] });
+  b.socket.answer('players:set', () => ({ ok: true }));
+  click(byText(b.rowOf('Ember'), 'button', 'Дать личную ссылку'));
+  await settle();
+  assert.equal(b.host.querySelector('.gm-first-link'), null);
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Ember' } }]);
+});
+
+test('a name typed for the first link while others play is asked about under the field', async () => {
   const b = bench();
+  b.socket.answer('players:set', () => ({ ok: true }));
+  const input = b.host.querySelector('.gm-player-add');
+  type(input, 'Radish42');
+  press(input, 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), []);
+  click(byText(b.host.querySelector('.gm-first-link'), 'button', 'Только игроку Radish42'));
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Radish42' } }]);
+  assert.equal(input.value, '');
+});
+
+test('«Добавить игрока» puts the name on the roster; his row comes with his link and the list of characters to give', async () => {
+  const b = bench({ roster: [] });
   b.socket.answer('players:set', () => ({ ok: true }));
   const input = b.host.querySelector('.gm-player-add');
   type(input, 'Radish42');
@@ -229,7 +298,7 @@ test('who waits at the door stands under the scene button with both answers, the
   assert.equal(b.badges.at(-1), '');
 });
 
-test('while the common link is open to the internet the GM may give a link to every name at once, in two presses', async () => {
+test('while the common link is open to the internet the GM may give a link to every name at once, asked first, and sends every link himself', async () => {
   const home = bench({ link: { url: 'http://192.168.0.5:3000', reach: 'home' } });
   assert.equal(home.host.querySelector('.gm-open-link'), null);
   dom.reset();
@@ -239,9 +308,12 @@ test('while the common link is open to the internet the GM may give a link to ev
   click(b.host.querySelector('.gm-give-links'));
   dom.flush();
   assert.deepEqual(b.socket.requests('players:set'), []);
-  click(b.host.querySelector('.gm-give-links'));
-  for (let i = 0; i < 4; i++) await settle();
-  assert.deepEqual(b.socket.requests('players:set').map((r) => r.op.name.toLowerCase()), ['baz', 'ember']);
+  const asked = b.host.querySelector('.gm-open-link .gm-first-link');
+  assert.match(text(asked), /Стол открыт в интернет.*Ссылку отправьте сами: Baz, ember\./);
+  assert.equal(b.host.querySelectorAll('.gm-first-link').length, 1);
+  click(byText(asked, 'button', 'Дать ссылки всем'));
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Baz', also: ['ember'] } }], 'in one change: nobody is thrown out between');
 });
 
 test('the screen for a television: off until the GM makes its link; then the link, the sound and the switch', async () => {

@@ -80,8 +80,8 @@ test('every query about the size of the screen in the style sheets is the phone\
   }
   assert.deepEqual(bad, []);
   assert.deepEqual([...phone].sort(), [
-    'engine/floors/floors.css', 'engine/net/session.css', 'engine/shell/shell.css', 'engine/style.css', 'engine/table/objects/card.css',
-    'engine/table/objects/traits/jjk/made.css', 'engine/table/table.css',
+    'engine/net/session.css', 'engine/shell/shell.css', 'engine/style.css', 'engine/table/objects/card.css',
+    'engine/table/objects/traits/jjk/made.css', 'engine/table/table.css', 'engine/table/ui/roll-ask.css',
   ]);
 });
 

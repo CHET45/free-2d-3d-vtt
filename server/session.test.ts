@@ -171,6 +171,26 @@ describe('handshake', () => {
     }
   });
 
+  test('behind a public site the window says once that the web server in front is not named', async () => {
+    for (const publicOrigin of ['https://table.example.org', undefined]) {
+      const r = await room({ publicOrigin });
+      try {
+        // the engine's connection as a proxy in another container makes it
+        (r.t.table.io.engine as unknown as NodeJS.EventEmitter).on('connection', (c: { remoteAddress: string; request: { headers: Record<string, string> } }) => {
+          c.remoteAddress = '::ffff:172.18.0.1';
+          c.request.headers['x-forwarded-for'] = '203.0.113.5';
+        });
+        await r.join({ role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+        await r.join({ role: 'player', name: 'Аня', protocol: PROTOCOL });
+        const said = r.t.log.filter((l) => l.includes('--proxy'));
+        assert.equal(said.length, publicOrigin ? 1 : 0);
+        if (publicOrigin) assert.match(said[0], /--proxy 172\.18\.0\.1 /);
+      } finally {
+        await r.done();
+      }
+    }
+  });
+
   test('the GM needs the key cookie and, when the page names an origin, this host', async () => {
     const r = await room();
     try {
@@ -1103,7 +1123,7 @@ describe('the scene relay', () => {
     }
   });
 
-  test('an unreadable state file starts clean and is kept beside it', async () => {
+  test('an unreadable state file with no copy starts clean, and its bytes are kept in backups', async () => {
     const root = scratch('session-state-broken');
     writeCampaign(path.join(root, 'campaign'), campaign());
     fs.mkdirSync(path.join(root, 'state'), { recursive: true });
@@ -1112,7 +1132,31 @@ describe('the scene relay', () => {
     try {
       const gm = await r.gm();
       assert.deepEqual(gm.snapshot.reveals, []);
-      assert.ok(fs.existsSync(path.join(root, 'state', 'example.corrupt.json')));
+      const kept = path.join(root, 'campaign', 'backups', 'state', 'example');
+      assert.ok(fs.readdirSync(kept).some((n) => n.endsWith('.corrupt.json')));
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a state file broken after a good start comes back from its copy: what was shown is shown again', async () => {
+    const root = scratch('session-state-copy');
+    writeCampaign(path.join(root, 'campaign'), campaign());
+    fs.mkdirSync(path.join(root, 'state'), { recursive: true });
+    const file = path.join(root, 'state', 'example.json');
+    fs.writeFileSync(file, JSON.stringify({
+      reveals: { door: { id: 'door', title: 'Дверь', level: 'ground', object: { kind: 'box' }, view: { place: 'hall' }, to: ['Мио'] } },
+      settings: { camLock: true },
+    }));
+    // an evening that started well keeps the state it started from
+    const first = await room({ dir: root });
+    await first.done();
+    fs.writeFileSync(file, '{ "reveals": [');
+    const r = await room({ dir: root });
+    try {
+      const gm = await r.gm();
+      assert.deepEqual(gm.snapshot.reveals.map((x) => x.id), ['door']);
+      assert.equal(gm.snapshot.settings.camLock, true);
     } finally {
       await r.done();
     }

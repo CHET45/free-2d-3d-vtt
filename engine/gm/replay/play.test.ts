@@ -31,10 +31,10 @@ function base(): Snapshot {
   } as unknown as Snapshot;
 }
 
-function setup() {
+function setup(from = lines()) {
   const sent: Array<[string, unknown]> = [];
   let clock = 1_000_000;
-  const replay = buildReplay(lines(), { present: [{ token: 't-rin', char: 'rin', name: 'Рин', p: [3, 0, 4], ry: 0, hidden: false, label: null }] });
+  const replay = buildReplay(from, { present: [{ token: 't-rin', char: 'rin', name: 'Рин', p: [3, 0, 4], ry: 0, hidden: false, label: null }] });
   const player = createPlayer({ replay, base: base(), emit: (e, v) => sent.push([e, v]), now: () => clock });
   const of = <T>(kind: string) => sent.filter(([e]) => e === kind).map(([, v]) => v as T);
   const rtOf = (n: number) => replay.events.find((e) => e.line.n === n)!.rt;
@@ -90,6 +90,30 @@ describe('a replay played into a page', () => {
     assert.equal(s.of('roll').length, 0, 'the GM\'s roll');
     assert.equal(s.of('cast').length, 1, 'only the cast everyone saw');
     assert.ok(!s.of<Delta>('delta').some((d) => d.tokens?.some((t) => t.id === 't-new')), 'added hidden');
+  });
+
+  test('a target kept from a viewer without a character is said to be unseen only when the GM had hidden it', () => {
+    const hide = { n: 3.5, at: 110500, t: '21:00:10', who: 'gm', kind: 'token:hide', token: 't-shade', name: 'Тень', hidden: true } as ChronicleLine;
+    const walled = lines().flatMap((l) => (l.kind === 'cast' && l.n === 4 ? [hide, { ...l, targets: [], unseen: [{ token: 't-curse', name: 'Проклятье' }, { token: 't-shade', name: 'Тень' }] }] : [l]));
+    const s = setup(walled as ChronicleLine[]);
+    s.player.seek(s.rtOf(5));
+    const line = s.of<Snapshot>('snapshot').at(-1)!.journal.find((j) => j.kind === 'cast');
+    assert.ok(line?.kind === 'cast');
+    assert.deepEqual(line.cast.targets.map((x) => x.token), ['t-curse']);
+    assert.deepEqual(line.cast.gm?.unseen.map((x) => x.token), ['t-shade']);
+  });
+
+  test('a cast recorded with whom the players saw is told as the live journal told it', () => {
+    // a scene without walls: the curse stands in the fog drawn by hand, and nothing flags it
+    const told = (extra: object) => {
+      const s = setup(lines().map((l) => (l.kind === 'cast' && l.n === 4 ? { ...l, targets: [], unseen: [{ token: 't-curse', name: 'Проклятье' }, { token: 't-shade', name: 'Тень' }], ...extra } : l)) as ChronicleLine[]);
+      s.player.seek(s.rtOf(5));
+      const line = s.of<Snapshot>('snapshot').at(-1)!.journal.find((j) => j.kind === 'cast');
+      assert.ok(line?.kind === 'cast');
+      return [line.cast.targets.map((x) => x.token), line.cast.gm?.unseen.map((x) => x.token), line.cast.gm?.missed];
+    };
+    assert.deepEqual(told({ seen: ['t-shade'] }), [['t-shade'], ['t-curse'], undefined]);
+    assert.deepEqual(told({ seen: [], missed: true }), [[], ['t-curse', 't-shade'], true]);
   });
 
   test('a jump back sends the table of that moment, and a cast played again is a new event on the page', () => {

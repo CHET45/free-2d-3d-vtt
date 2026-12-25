@@ -53,7 +53,8 @@ the map the figure stands on the floor.
 ## On a tablet, without a keyboard or a mouse
 
 The game master’s page on a tablet shows buttons in place of the keys. There is one rule: a finger held on a figure is the
-right mouse button, and what a computer has on a held key is switched on and off here.
+right mouse button, and what a computer has on a held key is switched on and off here. While the table is linked the screen
+of the tablet stays lit (over an https link), and back from another app the page checks its link at once.
 
 - The menu of a figure: hold a finger on it. It has two more rows there, “Turn” and **Choose more…**.
 - **Several figures** in **Tools** (or **Choose more…** in the menu of the first one): touch the figures or draw a frame round
@@ -150,7 +151,9 @@ in “Set up the map” first, or there is no place for them to come out.
   beyond that only what is lit, see [Darkness on a flat map](#darkness-on-a-flat-map).
 - **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
 - A picture over 4096 pixels on its long side is kept as it is, up to 40 MB, and your browser puts a smaller copy beside it. The
-  players and the 3D view get the copy, since a phone could not open the picture itself.
+  players and the 3D view get the copy, since a phone could not open the picture itself. A large picture laid into the scene's
+  folder by hand gets its copy from your page the first time you open the scene; a scene of the project's folder needs its
+  copy put there with the picture.
 - **Add a floor…** lays another picture of the same proportions over the map, see [Floors](#floors).
 - **Undo** takes back a step, **Earlier versions** a whole save.
 - If the page was reloaded before **Save**, open the settings again: **Restore the changes** brings back what you had not saved,
@@ -207,18 +210,27 @@ zone**, then click the map. The card of a placed thing holds its behaviour: open
 
 ## Abilities
 
-Each is a card with an animation. **▶ For me** plays it on your screen only. Give an ability to a character on the tab
-**Abilities** of their sheet; the player finds it in the slots of the bottom panel. Making your own is described in
+Each is a card with an animation. **▶ For me** plays it on your screen only. Give an ability to a character in
+their sheet: the tab **Character**, **Edit**, the block **Assign abilities** under **Techniques**; the player finds it in the slots of the bottom panel. Making your own is described in
 [Abilities](abilities.md).
 
 ## Pictures and sound
 
 The tools of the bottom panel have **Show a picture**: it opens on the players' screens with a caption, for everyone or for a
 few. Prepare them before the game in the deck below: **Several to the deck…** takes many files at once, a press takes one up to write
-its caption, **Show the next one** shows the picture after it. Only you see the deck. What was shown stays in the log under
-**Pictures**, for each player their own ones, on later evenings too; × over a picture takes it away from everyone.
+its caption, **Show the next one** shows the picture after it. Only you see the deck. **Show a text** beside it shows a letter, a
+note or an inscription: a title and a few paragraphs (up to 2000 characters), to the same choice of players. What was shown,
+pictures and texts, stays in the log under **Shown**, for each player their own ones, on later evenings too; × over one takes
+it away from everyone.
 
 **Music** plays one track and **Ambience** another over it, rain or a tavern; each player has a volume of their own.
+
+The music can play a list. **To the list** at a sound puts it at the end (the browser reads the length of the file first). The
+tracks play one after another, at the same moment for everyone; with **Shuffle** in an order of chance that is the same for all,
+with **Loop** the first comes again after the last. **Play the list** starts it, **Next** moves everyone on to the next track,
+▶ in the list to the one you choose. The arrows change the order and × removes a track. The list and the place in it
+outlive a restart. **As music** still plays a single track and keeps the list. Players do not see the list: their page knows
+the track that plays and, near its end, the next one. A track whose file is gone says so in its row; the rest of the list works.
 
 ## Private messages
 
@@ -230,7 +242,8 @@ coming back, also after a restart of the server or a move to another scene. **Re
 ## Players and Settings
 
 **Players** has the link for the players, personal links (**Give a personal link**, **New key** makes the old one stop
-working) and **What the players may do**: create characters, draw on the map, upload pictures.
+working) and **What the players may do**: create characters, draw on the map, upload pictures, write to each other in the
+log (on at first; you always see those messages, and a player reads so beside the choice of whom).
 
 “Screen for a television” in the same section is for a big screen in the room. Press **Make a link** and open the link in
 the television's browser. The whole screen is then the scene as all the players' characters see it together: fog, walls and
@@ -249,6 +262,10 @@ rolls, the pictures you show to everybody and the pause.
 **Settings** holds the name of the campaign, the language of the table, the names of the six abilities, **Disk space**,
 **Download the campaign** and **Server log**, the place to look when something did not work. **Tell me about new versions**
 asks GitHub for the latest number and sends nothing of your table.
+
+**Disk space** shows what the pictures, models, backups, removed scenes and session records take. It moves the pictures
+nobody needs to the bin, clears the scenes removed more than 30 days ago and the session records older than the last ten
+(the one being recorded stays; they wait 30 days in `backups/chronicle-removed` before they go for good). Only old backups go by themselves: the last ten of each reason stay.
 
 “Diagonal over the cells” there is one rule for the ruler, the label of a move and the circle of speed on a flat map: a
 straight line, one cell each, or 5, 10, 5 feet in turn. Six cells of 5 feet along a diagonal are 42, 30 or 45 feet. The ranges

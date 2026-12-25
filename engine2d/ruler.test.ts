@@ -53,3 +53,20 @@ test('a point lands on a cell middle unless Alt; a click on the last point ends 
   assert.equal(r.back(), true);
   assert.equal(r.clear(), false);
 });
+
+test('a double click on the last point ends the path once; a click there later starts anew', (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const r = createRulerPath();
+  r.click([0.75, 0.75], false);
+  r.click([3.75, 0.75], false);
+  now += 3000;
+  r.click([3.75, 0.75], true);
+  now += 200;
+  r.click([3.75, 0.75], true);
+  assert.equal(r.done(), true, 'the second press of the double click wiped the path');
+  assert.equal(r.points().length, 2);
+  now += 3000;
+  r.click([3.75, 0.75], true);
+  assert.deepEqual([r.done(), r.points()], [false, [[3.75, 0.75]]]);
+});

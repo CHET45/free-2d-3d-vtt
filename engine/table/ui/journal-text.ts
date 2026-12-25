@@ -9,11 +9,11 @@ export type JournalPick = 'all' | 'roll' | 'cast' | 'say' | 'picture';
 export const PICKS: readonly JournalPick[] = ['all', 'roll', 'cast', 'say', 'picture'];
 
 export const pickLabel = (p: JournalPick): string =>
-  ({ all: t('Всё'), roll: t('Броски'), cast: t('Приёмы'), say: t('Сообщения'), picture: t('Картинки') })[p];
+  ({ all: t('Всё'), roll: t('Броски'), cast: t('Приёмы'), say: t('Сообщения'), picture: t('Показанное') })[p];
 
 /**
- * Rounds and the GM's service lines stand between the others: they are shown with all of them alone. A picture of an earlier
- * evening (`shelf`) stands among the pictures alone.
+ * Rounds and the GM's service lines stand between the others: they are shown with all of them alone. A picture or a text
+ * of an earlier evening (`shelf`) stands on the shelf of what the GM showed alone.
  */
 export const picked = (e: Pick<JournalEntry, 'kind'> & { shelf?: true }, p: JournalPick): boolean => (p === 'all' ? e.shelf !== true : e.kind === p);
 
@@ -27,7 +27,7 @@ function said(l: LineView): string {
   const b = l.body;
   const note = b.type !== 'roll' && b.note ? ` (${b.note})` : '';
   const what = b.type === 'roll' ? `${b.label}: ${b.total} (${b.how})${b.critical ? ` ${t('Критическое попадание · d20: 20')}` : ''}`
-    : b.type === 'picture' ? `[${b.title ? t`Картинка: ${b.title}` : t('Картинка')}]${note}`
+    : b.type === 'picture' ? `[${b.asset === undefined ? (b.title ? t`Текст: ${b.title}` : t('Текст')) : b.title ? t`Картинка: ${b.title}` : t('Картинка')}]${note}${b.text === undefined ? '' : ` ${b.text}`}`
       : `${b.text}${note}`;
   return `${l.who}: ${what}`;
 }

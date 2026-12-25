@@ -12,6 +12,7 @@ import { defaultSettings } from '../shared/model.ts';
 import type { SightFrame } from '../shared/sight/file.ts';
 import { occludersOf, splittersOf } from '../shared/sight/occluders.ts';
 import { createSight } from '../shared/sight/sight.ts';
+import { cellKey } from '../shared/sight/cells.ts';
 import type { Actor } from '../shared/view.ts';
 import { bitCount, hasBit } from './fog-cells.ts';
 import { twoRooms } from './fog-testkit.ts';
@@ -22,7 +23,7 @@ import { sweep, sweepTrail, TRAIL_EYES, walked } from './fog-walk.ts';
 import { openCells } from './fog-worker.ts';
 import type { CellLink } from './fog-worker.ts';
 import type { FromCells, ToCells } from './fog-cells.ts';
-import type { Fog } from './fog.ts';
+import type { Fog, FogSides } from './fog.ts';
 import { record } from './objects-testkit.ts';
 import { emptyTouched } from './ops.ts';
 import type { Touched } from './ops.ts';
@@ -81,7 +82,7 @@ function fakeSight(w: World, opts: { geometry?: boolean } = {}) {
 interface Rig { w: World; fog: Fog; clock: ReturnType<typeof fakeClock>; sight: ReturnType<typeof fakeSight>; notices: Notice[]; file: string; dir: string }
 
 /** Ilya (Мио) in room A, Akira (Катя) and the shade (an NPC) in room B behind the wall, the door open. */
-function rig(o: { dir?: string; fog?: boolean; geometry?: boolean; door?: 'open' | 'closed'; tickMs?: number; thread?: boolean; cellsLink?: (thread: boolean) => CellLink; packMs?: number; stableMs?: number; answerMs?: number } = {}): Rig {
+function rig(o: { dir?: string; fog?: boolean; geometry?: boolean; door?: 'open' | 'closed'; tickMs?: number; thread?: boolean; cellsLink?: (thread: boolean) => CellLink; packMs?: number; stableMs?: number; answerMs?: number; retryMs?: number; reopenMs?: number; log?: (line: string) => void } = {}): Rig {
   const clock = fakeClock();
   const w = memoryWorld({
     chars: [
@@ -105,8 +106,8 @@ function rig(o: { dir?: string; fog?: boolean; geometry?: boolean; door?: 'open'
   const notices: Notice[] = [];
   const file = path.join(dir, 'fog', 'example.bin');
   const fog = openFog({
-    world: w, sight, file, tmpDir: path.join(dir, 'tmp'), log: () => {}, notice: (n) => notices.push(n), clock: () => clock.now(),
-    thread: o.thread ?? false, saveMs: 20, tickMs: o.tickMs ?? 10, cellsLink: o.cellsLink, packMs: o.packMs, stableMs: o.stableMs, answerMs: o.answerMs,
+    world: w, sight, file, tmpDir: path.join(dir, 'tmp'), log: o.log ?? (() => {}), notice: (n) => notices.push(n), clock: () => clock.now(),
+    thread: o.thread ?? false, saveMs: 20, tickMs: o.tickMs ?? 10, cellsLink: o.cellsLink, packMs: o.packMs, stableMs: o.stableMs, answerMs: o.answerMs, retryMs: o.retryMs, reopenMs: o.reopenMs,
   });
   return { w, fog, clock, sight, notices, file, dir };
 }
@@ -165,6 +166,79 @@ describe('the fog of war on the server: sight per character', () => {
     assert.equal(walked(yard, [3, 0, 0.5], [], [6, 0, 0.5]), true, 'round a pillar');
     assert.equal(walked(yard, [3, 0, 0.5], [], [4.5, 0, 0.5]), false, 'into a pillar');
     assert.equal(walked(yard, [4.5, 0, 0.5], [], [6, 0, 0.5]), true, 'out of one nothing can be told');
+  });
+
+  test('over a doorstep and up a flight one walks, through a wall, a shut door and a window one does not, with spots of the drag and without', () => {
+    const k = sceneKit();
+    k.box([-10, -0.2, -10], [10, 0, 10], 1);
+    // a wall along x: a doorway from 2 to 4 with a doorstep before it, a window from 7 to 8.5
+    for (const [a, b] of [[[-20, 0], [2, 3]], [[4, 0], [7, 3]], [[8.5, 0], [20, 3]], [[2, 2.4], [4, 3]], [[7, 0], [8.5, 0.9]], [[7, 2.1], [8.5, 3]]]) k.box([a[0], a[1], 5], [b[0], b[1], 5.2]);
+    k.box([2, 0, 5], [4, 0.12, 5.9]);
+    // a flight of 16 steps against the left side, up to a deck, and a counter
+    for (let i = 0; i < 16; i++) k.box([-9, 0, 2 - (i + 1) * 0.35], [-7.5, (i + 1) * 0.2, 2 - i * 0.35]);
+    k.box([-9, 3, -9], [0, 3.2, -3.6]);
+    k.box([4, 0, -2.7], [8, 1.1, -2.4]);
+    const house = createSight(k.triangles());
+    const shut = createSight(k.triangles(), { occluders: [{ id: 'door', center: [3, 1.2, 5.1], half: [1, 1.2, 0.05] }] });
+    const floor = (x: number, z: number) => (x > 2 && x < 4 && z > 5 && z < 5.9 ? 0.12 : x < -7.5 && z < 2 ? Math.min(3.2, Math.ceil((2 - z) / 0.35 - 1e-9) * 0.2) : 0);
+    /** Led straight from a to b with `n` spots on the way, each on the floor there. */
+    const led = (core: typeof house, a: Vec3, b: Vec3, n: number) => {
+      const spots = Array.from({ length: n }, (_, i): Vec3 => {
+        const [x, z] = [0, 2].map((c) => a[c] + ((b[c] - a[c]) * (i + 1)) / (n + 1));
+        return [x, floor(x, z), z];
+      });
+      return walked(core, a, spots, b);
+    };
+    for (const n of [0, 1, 2, 3, 5, 8]) {
+      for (const [x0, x1, z] of [[2.6, 3.4, 1], [3.3, 2.7, 3], [3, 3, 4]]) {
+        const [yard, hall]: Vec3[] = [[x0, 0, 8], [x1, 0, z]];
+        assert.equal(led(house, yard, hall, n), true, `in, ${n} spots, to ${z}`);
+        assert.equal(led(house, hall, yard, n), true, `out, ${n} spots, from ${z}`);
+        assert.equal(led(shut, yard, hall, n), false, `the door is shut, ${n} spots`);
+      }
+      assert.equal(led(house, [-8.2, 0, 3], [-8.2, 3.2, -5], n), true, `up, ${n} spots`);
+      assert.equal(led(house, [-8.2, 3.2, -5], [-8.2, 0, 3], n), true, `down, ${n} spots`);
+      assert.equal(led(house, [-3, 0, 7], [-3, 0, 3], n), false, `the wall, ${n} spots`);
+      assert.equal(led(house, [7.7, 0, 7], [7.7, 0, 3], n), false, `the window, ${n} spots`);
+      assert.equal(led(house, [6, 0, -4], [6, 0, -1], n), true, `over the counter, ${n} spots`);
+    }
+    // a steep flight through a deck: between two spots the line runs under the landing
+    for (let i = 0; i < 16; i++) k.box([-0.7, 0, 20 - (i + 1) * 0.3], [0.7, (i + 1) * 0.2, 20 - i * 0.3]);
+    k.box([-0.7, 3, 10], [0.7, 3.2, 15.2]);
+    const steep = createSight(k.triangles());
+    for (const n of [0, 1, 2, 3, 5, 8]) {
+      for (const [a, b] of [[21, 14.4], [14.4, 21]]) {
+        const spot = (z: number): Vec3 => [0, z < 20 ? Math.min(3.2, Math.ceil((20 - z) / 0.3 - 1e-9) * 0.2) : 0, z];
+        assert.equal(walked(steep, spot(a), Array.from({ length: n }, (_, i) => spot(a + ((b - a) * (i + 1)) / (n + 1))), spot(b)), true, `a landing, ${n} spots, from ${a}`);
+      }
+    }
+    assert.equal(walked(house, [-4, 0, -6], [], [-4, 3.2, -6]), false, 'nor through a floor');
+    assert.ok(sweepTrail(house, [3, 0, 8], [[3, 0.12, 5.5]], [3, 0, 2]).some((e) => e[2] < 5), 'what the hall shows on the way is seen');
+  });
+
+  test('a partition over the eyes and a window of any size are not walked through, from any spot before them; a tall doorway and a table under a ceiling are', () => {
+    /** A floor, a ceiling when asked, and a barrier across it at z 5 of the boxes [y0, y1]. */
+    const across = (bands: ReadonlyArray<readonly [number, number]>, thick: number, ceiling = true, x: readonly [number, number] = [-20, 20]) => {
+      const k = sceneKit();
+      k.box([-20, -0.2, -20], [20, 0, 20], 1);
+      for (const [y0, y1] of bands) k.box([x[0], y0, 5], [x[1], y1, 5 + thick]);
+      if (ceiling) k.box([-20, 3, -20], [20, 3.2, 20]);
+      return createSight(k.triangles());
+    };
+    /** From where before the barrier a straight move of 3 m comes across. */
+    const through = (core: ReturnType<typeof across>): number[] =>
+      Array.from({ length: 34 }, (_, i) => +(5.3 + i * 0.05).toFixed(2)).filter((z) => walked(core, [0, 0, z], [], [0, 0, z - 3]));
+    for (const [h, thick] of [[1.65, 0.2], [1.8, 0.2], [2, 0.05], [2.05, 0.05]] as const) {
+      const core = across([[0, h]], thick, false);
+      assert.deepEqual(through(core), [], `a partition ${h} high`);
+      assert.deepEqual(sweep(core, [0, 0, 6.8], [0, 0, 3.8]).filter((e) => e[1] > 1.61), [], 'no eye of the way hangs in the air');
+    }
+    for (const [sill, top, thick] of [[0.55, 2.1, 0.05], [0.6, 2.1, 0.2], [0.8, 2.1, 0.2], [0.9, 2.1, 0.05], [1, 2.4, 0.2], [0.7, 2.7, 0.2]] as const) {
+      assert.deepEqual(through(across([[0, sill], [top, 3]], thick)), [], `a window from ${sill} to ${top}`);
+    }
+    assert.equal(through(across([[2.4, 3]], 0.2)).length, 34, 'a doorway 2.4 high');
+    assert.equal(through(across([[0, 0.12], [2.4, 3]], 0.2)).length, 34, 'and one with a doorstep');
+    assert.equal(through(across([[0, 0.8]], 0.6)).length > 20, true, 'a counter to climb over');
   });
 
   test('a memory kept and brought back forgets what was learned since, through a new table of cells too', async () => {
@@ -594,6 +668,116 @@ describe('the fog of war on the server: fix round 1', () => {
     await b.fog.settled();
     assert.ok(b.fog.cells(MIO)!.visible.includes(cellAt([9, 0, 0.5])));
     await b.fog.close();
+  });
+
+  /** The real cells on this thread, with some requests answered by `instead` and some answers changed by `change`. */
+  const between = (instead: (m: ToCells) => FromCells | null, change: (m: FromCells) => FromCells = (m) => m) => (): CellLink => {
+    const real = openCells({ thread: false });
+    const listeners: Array<(m: FromCells) => void> = [];
+    const tell = (m: FromCells) => {
+      for (const fn of listeners) fn(m);
+    };
+    real.onMessage((m) => tell(change(m)));
+    return {
+      thread: false,
+      post(m, transfer) {
+        const answer = instead(m);
+        if (answer !== null) setImmediate(() => tell(answer));
+        else real.post(m, transfer);
+      },
+      onMessage: (fn) => void listeners.push(fn),
+      onExit: (fn) => real.onExit(fn),
+      close: () => real.close(),
+      kill: () => real.kill(),
+    };
+  };
+  const failing = (n: { left: number }, op: 'build' | 'see') => (m: ToCells): FromCells | null =>
+    m.t !== op || n.left-- <= 0 ? null : m.t === 'see' ? { t: 'error', msg: 'no luck', op, char: m.char, seq: m.seq } : { t: 'error', msg: 'no luck', op };
+
+  test('a count that failed once is asked for again with nobody touching the table', async () => {
+    for (const op of ['build', 'see'] as const) {
+      const r = rig({ cellsLink: between(failing({ left: 1 }, op)), retryMs: 20 });
+      await waitFor(() => typeof r.fog.shape() === 'object' && r.fog.shape() !== null && r.fog.sides(MIO) !== null, 3000);
+      assert.equal((r.fog.sides(MIO) as FogSides).visible.length > 0, true, op);
+      assert.deepEqual(r.notices, [], op);
+      await r.fog.close();
+    }
+  });
+
+  test('a table that fails for good is said to have failed, to the GM once; the next change may still bring it', async () => {
+    const n = { left: 5 };
+    const r = rig({ cellsLink: between(failing(n, 'build')), retryMs: 10 });
+    await waitFor(() => r.fog.shape() !== null, 3000);
+    assert.equal(r.fog.shape(), 'wait');
+    await waitFor(() => r.fog.shape() === 'failed', 3000);
+    assert.equal(r.fog.status().cells, 'failed');
+    moveTo(r, 't-ilya', [2, 0, 1]);
+    await new Promise((done) => setTimeout(done, 60));
+    assert.equal(r.fog.shape(), 'failed', 'no «wait» in between');
+    assert.deepEqual(r.notices.map((x) => /не удалось посчитать/.test(x.text)), [true]);
+    n.left = 0;
+    moveTo(r, 't-ilya', [1, 0, 1]);
+    await waitFor(() => r.fog.status().cells === 'ready' && r.fog.sides(MIO) !== null, 3000);
+    assert.equal(typeof r.fog.shape(), 'object');
+    await r.fog.close();
+  });
+
+  test('the sight of a character that fails for good is said to have failed, and comes with a later step', async () => {
+    const n = { left: Infinity };
+    const r = rig({ cellsLink: between(failing(n, 'see')), retryMs: 10 });
+    const heard: number[] = [];
+    r.fog.onStatus((s) => heard.push(s.uncounted?.length ?? 0));
+    await waitFor(() => r.fog.sides(MIO) === 'failed' && r.fog.sides(KATYA) === 'failed', 3000);
+    assert.equal(r.notices.filter((x) => /не удалось посчитать/.test(x.text)).length, 1, 'one line, however many characters');
+    assert.deepEqual(r.fog.status().uncounted?.map((c) => c.name).sort(), ['Акира', 'Илья']);
+    assert.equal(heard.at(-1), 2, 'the GM’s block hears of it');
+    n.left = 0;
+    moveTo(r, 't-ilya', [2, 0, 1]);
+    await waitFor(() => typeof r.fog.sides(MIO) === 'object' && r.fog.sides(MIO) !== null, 3000);
+    assert.equal(heard.at(-1), 1);
+    moveTo(r, 't-akira', [9, 0, 1.2]);
+    await waitFor(() => r.fog.status().uncounted === undefined, 3000);
+    assert.equal(heard.at(-1), 0);
+    await r.fog.close();
+  });
+
+  test('cells that cannot be started again are told of in the server’s log once, and once more when they are', async () => {
+    let refuse = false, die: (why: string) => void = () => {};
+    const said: string[] = [];
+    const r = rig({
+      cellsLink: () => {
+        if (refuse) throw new Error('no memory');
+        const real = openCells({ thread: false });
+        return { ...real, onExit: (fn) => void (die = fn) };
+      },
+      reopenMs: 10, log: (line) => said.push(line),
+    });
+    await r.fog.settled();
+    refuse = true;
+    die('crashed');
+    await waitFor(() => r.fog.status().cells === 'failed', 3000);
+    await new Promise((done) => setTimeout(done, 120));
+    assert.equal(said.filter((x) => /не запущен заново/.test(x)).length, 1);
+    assert.equal(r.notices.filter((x) => /не удалось посчитать/.test(x.text)).length, 1);
+    refuse = false;
+    await waitFor(() => r.fog.status().cells === 'ready', 3000);
+    assert.equal(said.filter((x) => /снова запущен/.test(x)).length, 1);
+    await r.fog.close();
+  });
+
+  test('a scene with more sides than can be numbered has failed, and is not taken for one without geometry', async () => {
+    const far = (m: FromCells): FromCells => {
+      if (m.t !== 'ready') return m;
+      const keys = m.keys.slice();
+      keys[0] = cellKey(-1000, -1000, -1000, 0.5, 0);
+      keys[keys.length - 1] = cellKey(1000, 1000, 1000, 0.5, 0);
+      return { ...m, keys };
+    };
+    const r = rig({ cellsLink: between(() => null, far) });
+    await waitFor(() => r.fog.status().count > 0, 3000);
+    assert.deepEqual([r.fog.shape(), r.fog.status().cells], ['failed', 'failed']);
+    assert.deepEqual(r.notices.map((x) => /слишком велика/.test(x.text)), [true]);
+    await r.fog.close();
   });
 
   test('switching the fog off and on in one turn keeps the worker and the memory', async () => {

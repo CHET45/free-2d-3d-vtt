@@ -31,7 +31,7 @@ export function reportLines(o: Pick<TableOptions, 'scene' | 'sceneKind' | 'campa
   const held = sight.current();
   // a flat map has its walls in the scene, nothing of this kind to wait for
   if (o.sceneKind !== '2d') lines.push(held
-    ? `Геометрия обзора: ${held.geometry.mesh.indices.length / 3} треугольников (campaign/sight/${o.scene}.bin)`
+    ? `Геометрия обзора, треугольников: ${held.geometry.mesh.indices.length / 3} (campaign/sight/${o.scene}.bin)`
     : `Геометрии обзора нет: её пришлёт страница ведущего, или заранее: node tools/sight.mjs ${o.scene}`);
   if (fog.on()) lines.push(`Туман войны включён: память в campaign/fog/${o.scene}.bin`);
   const drawn = w.mask();

@@ -47,6 +47,24 @@ test('a surface without cells of its own takes the nearest state: along the surf
   assert.equal(state(f, -1, 0, 5), NONE);
 });
 
+test('what stands over a floor that is seen is in its room, whatever unexplored side is nearer; a floor between ends it', () => {
+  // the floor of a room, the underside of it, and outside the sill of a window beside the end of a bar
+  const floor = side(5, 0, 5), under = side(5, 0, 5, 3), sill = side(6, 3, 5), hall = side(14, 0, 5), post = side(14, 5, 5, 0);
+  const f = createField(grid, ids(floor, under, sill, hall, post), BIG);
+  f.set(ids(floor, hall), ids(floor, hall));
+  assert.deepEqual([state(f, 5, 3, 5), state(f, 5, 3, 5, 4)], [SEEN, SEEN], 'the top and the side of the end of the bar, a step from the sill');
+  assert.equal(state(f, 5, 1, 5, 3), SEEN, 'the underside of a table is not the underside of the floor');
+  assert.equal(state(f, 14, 5, 5, 1), SEEN, 'the front of the post has no cell');
+  assert.equal(state(f, 14, 5, 5, 0), UNEXPLORED, 'its back has one');
+  assert.equal(state(f, 6, 3, 5), UNEXPLORED);
+  assert.equal(state(f, 6, 4, 5), UNEXPLORED, 'nothing goes sideways');
+  assert.equal(state(f, 5, 0, 5, 3), UNEXPLORED);
+  // an unexplored gallery over the seen floor
+  const g = createField(grid, ids(floor, side(5, 5, 5)), BIG);
+  g.set(ids(floor), ids(floor));
+  assert.deepEqual([state(g, 5, 2, 5), state(g, 5, 6, 5), state(g, 5, 7, 5)], [SEEN, UNEXPLORED, UNEXPLORED]);
+});
+
 test('a side the sight missed among those it touched is one of them', () => {
   const plus = [side(4, 0, 5), side(6, 0, 5), side(5, 0, 4), side(5, 0, 6)];
   const f = createField(grid, ids(side(5, 0, 5), side(5, 0, 7), ...plus), BIG);
@@ -92,4 +110,22 @@ test('a scene past the budget has several voxels to a texel, and the best of the
   assert.equal(state(f, 0, 0, 0), EXPLORED);
   assert.equal(state(f, 18, 0, 18), UNEXPLORED);
   assert.equal(createField(grid, ids(side(0, 0, 0)), { texels: 4_000_000, side: 16 }).coarse, 2);
+});
+
+test('what stands on an unexplored gallery stays dark over a seen ground floor; the foot of a table in the room does not', () => {
+  // the ground floor is seen; 2.5 m over it a gallery nobody has been to, with a cell on its floor and one on its underside
+  const [floor, gallery, ceiling] = [side(5, 0, 5), side(5, 5, 5), side(5, 5, 5, 3)];
+  const f = createField(grid, ids(floor, gallery, ceiling), BIG);
+  f.set(ids(floor), ids(floor));
+  assert.deepEqual([0, 1, 2, 4, 5].map((face) => state(f, 5, 5, 5, face)), Array(5).fill(UNEXPLORED));
+  // under a chest that stands on it the gallery has no cell
+  const chest = createField(grid, ids(floor, side(6, 0, 5), side(6, 5, 5)), BIG);
+  chest.set(ids(floor, side(6, 0, 5)), ids(floor, side(6, 0, 5)));
+  assert.deepEqual([0, 1, 2, 4, 5].map((face) => state(chest, 5, 5, 5, face)), Array(5).fill(UNEXPLORED), 'the chest');
+  // a table 1 m high whose top is not seen from the door
+  const top = side(5, 2, 5);
+  const room = createField(grid, ids(floor, top), BIG);
+  room.set(ids(floor), ids(floor));
+  assert.equal(state(room, 5, 2, 5, 2), UNEXPLORED, 'a side with a cell keeps its own state');
+  assert.deepEqual([0, 1, 4, 5].map((face) => state(room, 5, 2, 5, face)), Array(4).fill(SEEN));
 });

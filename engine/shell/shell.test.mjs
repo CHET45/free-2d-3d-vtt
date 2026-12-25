@@ -80,7 +80,7 @@ test('the icon sprite is in the hud once, with every symbol of the mockup', asyn
   assert.equal(hud.querySelectorAll('.sh-sprite').length, 1);
   const ids = hud.querySelectorAll('symbol').map((x) => x.getAttribute('id'));
   assert.deepEqual(ids, ICON_IDS.map((id) => `sh-i-${id}`));
-  assert.deepEqual(ICON_IDS, ['dice', 'tools', 'ruler', 'pin', 'sheet', 'book', 'chat', 'x', 'pop', 'float', 'def', 'menu', 'down', 'gm', 'eye', 'figure', 'party', 'grid', 'wall', 'pencil', 'picture', 'stairs', 'pause', 'aura', 'copy', 'fog', 'height']);
+  assert.deepEqual(ICON_IDS, ['dice', 'tools', 'ruler', 'pin', 'sheet', 'book', 'chat', 'x', 'pop', 'float', 'def', 'menu', 'down', 'gm', 'eye', 'figure', 'party', 'grid', 'wall', 'pencil', 'picture', 'letter', 'stairs', 'pause', 'aura', 'copy', 'fog', 'height']);
   const host = document.createElement('div');
   render(icon('dice'), host);
   assert.equal(host.querySelector('use').getAttribute('href'), '#sh-i-dice');
@@ -160,6 +160,14 @@ test("the shell's options have no camera inset any more (checked by the client t
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
   assert.match(read('./shell.typecheck.ts'), /@ts-expect-error/);
   assert.doesNotMatch(read('./shell.ts'), /inset\(/);
+});
+
+test('a dock down to the bottom panel, on a phone or a tablet, is read without the card of a dark map over it', () => {
+  const b = bench();
+  b.shell.dock.addTab({ id: 'sheet', label: 'Лист' });
+  // what the rule goes by: the dock and the region over the panel are both the hud's own children
+  assert.deepEqual([b.shell.dock.root.parentElement, b.shell.hud.above.parentElement], [b.hud, b.hud]);
+  assert.match(readFileSync(new URL('../style.css', import.meta.url), 'utf8'), /\.hud:has\(> \.sh-dock\.sh-lift:not\(\[hidden\]\)\) \.map-absent \{ display: none; \}/);
 });
 
 test('the room the dock takes is published on the hud for what stands beside it', () => {
@@ -492,6 +500,18 @@ test('on the second row the bar stands under the notices too, when the link show
   notice.hidden = true;
   b.shell.relayout();
   assert.equal(b.hud.style.getPropertyValue('--sh-ty'), '56px');
+});
+
+test('the page knows where the round and the order of turns end: a phone puts its notices under them', () => {
+  const b = bench();
+  stage1300(b);
+  b.shell.relayout();
+  assert.equal(b.hud.style.getPropertyValue('--sh-nt'), '0px', 'no bar');
+  b.shell.strip.getBoundingClientRect = () => ({ left: 400, top: 10, right: 900, bottom: 101, width: 500, height: 91 });
+  b.shell.relayout();
+  assert.equal(b.hud.style.getPropertyValue('--sh-nt'), '109px');
+  const session = readFileSync(new URL('../net/session.css', import.meta.url), 'utf8');
+  assert.match(session, /\.sh-notices > \.net-notices \{[^}]*var\(--sh-nt/);
 });
 
 test('with nothing to show the bar region is centred on row 0 and nothing is placed', () => {

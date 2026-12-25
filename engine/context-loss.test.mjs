@@ -4,7 +4,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CALM_MS, LOST_KEY, lostBefore, watchContextLoss } from './context-loss.ts';
+import { cameBackText, CALM_MS, LOST_KEY, lostBefore, lostText, watchContextLoss } from './context-loss.ts';
+import { createQualityControl } from './settings/control.ts';
+import { PRESETS } from './settings/quality.ts';
 
 function page(data = new Map()) {
   const kv = { get: (k) => data.get(k) ?? null, set: (k, v) => (v === null ? data.delete(k) : data.set(k, v)) };
@@ -65,4 +67,24 @@ test('unbound, the events reach nothing', () => {
   p.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
   p.canvas.dispatchEvent(new Event('webglcontextrestored'));
   assert.deepEqual(p.calls, []);
+});
+
+test('the words promise «Низкое» only to a page that was above it', () => {
+  const control = (preset, afterLoss = false) => {
+    const kv = new Map();
+    const q = createQualityControl({ get: (k) => kv.get(k) ?? null, set: (k, v) => void kv.set(k, v) }, { weak: false, reducedMotion: false });
+    if (typeof preset === 'string') q.choose(preset);
+    else q.set(preset);
+    return createQualityControl({ get: (k) => kv.get(k) ?? null, set() {} }, { weak: false, reducedMotion: false, afterLoss });
+  };
+  assert.match(lostText(control('high')), /начнёт с «Низкого» качества/);
+  for (const same of ['low', 'minimal']) {
+    assert.doesNotMatch(lostText(control(same)), /качеств/, same);
+    assert.equal(cameBackText(control(same, true)), null, same);
+  }
+  const own = { ...PRESETS.high, scale: 0.5 };
+  assert.match(lostText(control(own)), /со сниженным качеством/);
+  assert.match(cameBackText(control('high', true)), /«Низкое»/);
+  assert.match(cameBackText(control(own, true)), /качество сейчас снижено/);
+  assert.equal(cameBackText(control('high')), null);
 });

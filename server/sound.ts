@@ -1,31 +1,57 @@
 // What plays at the table: the music and, over it, the noise of the place. The GM's choice, the same on every screen; it
 // is kept in campaign/sound.json, so a restart or another scene does not cut it. The files are assets like the pictures
-// (assets.ts); a page finds its place in the track by the server's clock (engine/table/sound.ts).
+// (assets.ts); a page finds its place in the track by the server's clock (engine/table/sound.ts). The music may play a
+// list: the GM's browser measures each track as it goes in, and the list moves on by the clock (shared/sound.ts) with no
+// page taking part. The file keeps the track of the list and the moment it began, so a restart finds the same place. The
+// list is the GM's alone; the others are told the track that plays, at each turn of the list and shortly before it.
 
+import { randomInt } from 'node:crypto';
 import path from 'node:path';
 import { assetKind, isAssetId } from '../shared/ids.ts';
 import type { Issue, Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { AssetId } from '../shared/model.ts';
-import type { Notice, SoundChannel, SoundTrack, TableSound } from '../shared/protocol.ts';
-import { decimal, FILE_KEYS, finish, flag, int, nullable, readObject, refuse } from '../shared/validate/common.ts';
+import type { Notice, SoundChannel, SoundList, SoundListItem, SoundTrack, TableSound } from '../shared/protocol.ts';
+import { AHEAD_MS, heardOf, listed, nextChange, playing } from '../shared/sound.ts';
+import { decimal, FILE_KEYS, finish, flag, int, listOf, nullable, readObject, refuse, text } from '../shared/validate/common.ts';
 import type { Read, Shape } from '../shared/validate/common.ts';
+import { REAL_TIMERS } from './rolls.ts';
+import type { Timers } from './rolls.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
 export const SOUND_FILE = 'sound.json';
 /** A track begins this much later than the GM's press: the pages have the time to load its first seconds. */
 const LEAD_MS = 600;
+/** A track of the list asked for again so soon after its beginning is the same wish from another device of the GM. */
+const SAME_MS = 3_000;
+/** The clock of the computer may jump and the computer may sleep: while a list plays, the server looks at least so often. */
+const LOOK_MS = 30_000;
 
 const silent = (volume: number): SoundTrack => ({ asset: null, t0: 0, loop: true, volume });
+/** What plays, for the GM and for everybody else. */
+export interface SoundViews { gm: TableSound; others: TableSound }
 export const NO_SOUND: TableSound = { music: silent(0.7), ambient: silent(0.5) };
 
 const soundAsset: Read<AssetId> = (v, at, out) => (isAssetId(v) && assetKind(v) === 'sound' ? v : refuse(out, at, 'format', 'ожидался звук кампании'));
-const track = (volume: number): Shape<SoundTrack> => ({
+/** A shorter one of an older file, or of another hand, lasts the least: the list turns with a word to every screen. */
+const lasts: Read<number> = (v, at, out, mode) => {
+  const ms = int([1, LIMITS.soundMs[1]])(v, at, out, mode);
+  return ms === undefined ? undefined : Math.max(LIMITS.soundMs[0], ms);
+};
+const ITEM: Shape<SoundListItem> = { asset: { read: soundAsset }, ms: { read: lasts }, name: { read: text(LIMITS.assetName), optional: true } };
+const LIST: Shape<SoundList> = {
+  items: { read: listOf((v, at, out) => readObject(v, at, out, ITEM, 'file'), { max: LIMITS.soundList, unique: 'asset' }) },
+  shuffle: { read: flag, fallback: () => false },
+  order: { read: listOf(int([0, LIMITS.soundList]), { max: LIMITS.soundList }), fallback: () => [] },
+  at: { read: int([-1, LIMITS.soundList]), fallback: () => -1 },
+};
+const track = (volume: number): Shape<Omit<SoundTrack, 'next'>> => ({
   asset: { read: nullable(soundAsset), fallback: () => null },
   t0: { read: int([0, Number.MAX_SAFE_INTEGER]), fallback: () => 0 },
   loop: { read: flag, fallback: () => true },
   volume: { read: decimal([0, 1], 2), fallback: () => volume },
+  list: { read: (v, at, out) => readObject(v, at, out, LIST, 'file'), optional: true },
 });
 const channel = (volume: number) => {
   const shape = track(volume);
@@ -33,37 +59,141 @@ const channel = (volume: number) => {
 };
 const FILE: Shape<TableSound> = { music: channel(NO_SOUND.music.volume), ambient: channel(NO_SOUND.ambient.volume) };
 
+/** A list another hand wrote, made whole: an order that is not one of its tracks goes back to the GM's, a place not its own to none. */
+function mended(s: SoundTrack): SoundTrack {
+  const { list, ...rest } = s;
+  if (!list || list.items.length === 0) return rest;
+  const n = list.items.length;
+  const whole = list.order.length === n && new Set(list.order).size === n && list.order.every((i) => i < n);
+  const order = whole ? list.order : list.items.map((_, i) => i);
+  const at = list.at >= 0 && list.at < n && list.items[order[list.at]].asset === s.asset ? list.at : -1;
+  return { ...rest, list: { ...list, order, at } };
+}
+
 export function parseSound(raw: unknown): Result<TableSound> {
   const out: Issue[] = [];
-  return finish(readObject(raw, '', out, FILE, 'file', FILE_KEYS), out);
+  const read = readObject(raw, '', out, FILE, 'file', FILE_KEYS);
+  // the noise of the place plays no list
+  return finish(read && { music: mended(read.music), ambient: mended({ ...read.ambient, list: undefined }) }, out);
 }
+
+/** Every order equally likely. */
+function shuffled(xs: number[]): number[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * The music with a new list. What plays keeps playing, in its place in the new order. Shuffled anew, the list starts with
+ * it; still shuffled, the tracks kept keep their order and the new ones go after them, in an order of chance. A track of
+ * the playing list taken off it gives way at `start` to the first that followed it and stays; the last one leaves silence.
+ */
+export function withList(s: SoundTrack, given: readonly SoundListItem[], shuffle: boolean, start = s.t0): SoundTrack {
+  const items = given.filter((x, i) => given.findIndex((y) => y.asset === x.asset) === i);
+  const { list: old, ...rest } = s;
+  if (items.length === 0) return listed(s) ? { ...rest, asset: null, t0: 0 } : rest;
+  const index = new Map(items.map((x, i) => [x.asset, i]));
+  const plays = old && old.at >= 0 && s.asset !== null ? index.get(s.asset) : undefined;
+  let order = items.map((_, i) => i);
+  if (shuffle && old?.shuffle) {
+    order = old.order.map((i) => index.get(old.items[i].asset)).filter((i) => i !== undefined);
+    order.push(...shuffled(items.map((_, i) => i).filter((i) => !order.includes(i))));
+  } else if (shuffle) {
+    order = shuffled(order);
+    if (plays !== undefined) order = [plays, ...order.filter((i) => i !== plays)];
+  }
+  if (plays === undefined && old && old.at >= 0) {
+    // what played is off the list: the list goes on with the track after it
+    const n = old.order.length;
+    const after = Array.from({ length: n - 1 }, (_, k) => index.get(old.items[old.order[(old.at + 1 + k) % n]].asset)).find((i) => i !== undefined);
+    const first = after ?? order[0];
+    if (shuffle && !old.shuffle) order = [first, ...order.filter((i) => i !== first)];
+    return { ...rest, asset: items[first].asset, t0: start, list: { items, shuffle, order, at: order.indexOf(first) } };
+  }
+  return { ...rest, list: { items, shuffle, order, at: plays === undefined ? -1 : order.indexOf(plays) } };
+}
+
+/** The channel with one track of its own, or none: its list stays, not playing. */
+const alone = (s: SoundTrack, asset: AssetId | null, t0: number): SoundTrack => ({ ...s, asset, t0, ...(s.list ? { list: { ...s.list, at: -1 } } : {}) });
 
 export interface Sound {
   now(): TableSound;
+  /** The same as everybody but the GM is told it. */
+  heard(): TableSound;
   play(channel: SoundChannel, asset: AssetId): void;
   set(channel: SoundChannel, o: { loop?: boolean; volume?: number }): void;
   stop(channel: SoundChannel): void;
-  flush(): Promise<void>;
+  list(items: readonly SoundListItem[], shuffle: boolean): void;
+  /** False: the music has no list, or no such track in it. */
+  next(index: number): boolean;
+  /** The turns are told no more; resolves once the file is written. */
+  close(): Promise<void>;
   flushSync(): void;
 }
 
-/** `changed` runs after every change, with the whole of it. */
-export async function openSound(env: StoreEnv, changed: (s: TableSound) => void, onNotice: (n: Notice) => void): Promise<Sound> {
+/** `changed` runs after every change of what plays, a turn of the list too, with the whole of it. */
+export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void, onNotice: (n: Notice) => void, timers: Timers = REAL_TIMERS): Promise<Sound> {
   const { file } = await openOwned<TableSound>({
-    file: path.join(env.campaignDir, SOUND_FILE), maxBytes: LIMITS.fileBytes.sound, collection: 'settings', id: 'sound', backups: false,
+    file: path.join(env.campaignDir, SOUND_FILE), maxBytes: LIMITS.fileBytes.sound, collection: 'settings', id: 'sound', backups: true,
     parse: parseSound, print: (s) => `${JSON.stringify({ v: 1, ...s }, null, 2)}\n`, empty: () => structuredClone(NO_SOUND), minGapMs: 200,
   }, env, onNotice);
-  const now = (): TableSound => ({ music: file.get().music, ambient: file.get().ambient });
-  const put = (ch: SoundChannel, p: Partial<SoundTrack>): void => {
-    void file.set({ ...file.get(), [ch]: { ...file.get()[ch], ...p } }, { soon: true });
-    changed(now());
+  // the list has moved on by itself since it was written: what is told and kept is the track of this moment
+  const now = (): TableSound => ({ music: playing(file.get().music, env.clock()), ambient: file.get().ambient });
+  const views = (): SoundViews => ({ gm: now(), others: { music: heardOf(file.get().music, env.clock()), ambient: file.get().ambient } });
+  let told = JSON.stringify(views());
+  let timer: unknown = null;
+  const still = (): void => {
+    if (timer !== null) timers.clear(timer);
+    timer = null;
   };
+  let closed = false;
+  /** Tells what is another now than was told, and wakes at the next moment something will be. */
+  function follow(): void {
+    still();
+    if (closed) return;
+    const is = views();
+    const text = JSON.stringify(is);
+    if (text !== told) {
+      told = text;
+      changed(is);
+    }
+    const end = nextChange(is.gm.music);
+    if (end === null) return;
+    const at = env.clock();
+    const wait = (at < end - AHEAD_MS ? end - AHEAD_MS : end) - at;
+    timer = timers.set(follow, Math.min(LOOK_MS, Math.max(1, Math.ceil(wait))));
+  }
+  const put = (ch: SoundChannel, change: (s: SoundTrack) => SoundTrack): void => {
+    const was = now();
+    void file.set({ ...was, [ch]: change(was[ch]) }, { soon: true });
+    follow();
+  };
+  const start = (): number => Math.floor(env.clock()) + LEAD_MS;
+  follow();
   return {
     now,
-    play: (ch, asset) => put(ch, { asset, t0: Math.floor(env.clock()) + LEAD_MS }),
-    set: (ch, o) => put(ch, { ...(o.loop === undefined ? {} : { loop: o.loop }), ...(o.volume === undefined ? {} : { volume: o.volume }) }),
-    stop: (ch) => put(ch, { asset: null, t0: 0 }),
-    flush: () => file.flush(),
+    heard: () => views().others,
+    play: (ch, asset) => put(ch, (s) => alone(s, asset, start())),
+    set: (ch, o) => put(ch, (s) => ({ ...s, ...(o.loop === undefined ? {} : { loop: o.loop }), ...(o.volume === undefined ? {} : { volume: o.volume }) })),
+    stop: (ch) => put(ch, (s) => alone(s, null, 0)),
+    list: (items, shuffle) => put('music', (s) => withList(s, items, shuffle, start())),
+    next(index) {
+      const { list, t0 } = now().music;
+      if (!list || index >= list.items.length) return false;
+      const at = list.order.indexOf(index);
+      if (at === list.at && env.clock() - t0 < SAME_MS) return true;
+      put('music', (s) => ({ ...s, asset: list.items[list.order[at]].asset, t0: start(), list: { ...list, at } }));
+      return true;
+    },
+    close() {
+      closed = true;
+      still();
+      return file.flush();
+    },
     flushSync: () => file.flushSync(),
   };
 }

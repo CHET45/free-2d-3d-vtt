@@ -20,6 +20,9 @@ textarea.rec-f.rec-page { min-height: 220px; }
 /* .item */
 .rec-item { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2); margin-bottom: 6px; }
 .rec-t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* the head of a record is a button that opens and folds it */
+button.rec-t { width: 100%; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; }
+button.rec-t:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .rec-t .rec-n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rec-item.x > .rec-t { cursor: pointer; }
 .rec-t .avatar { width: 30px; height: 30px; font: 600 13px / 1 system-ui, 'Segoe UI', sans-serif; }

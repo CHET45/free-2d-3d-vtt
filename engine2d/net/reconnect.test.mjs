@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { io } from 'socket.io-client';
 import { PROTOCOL } from '../../shared/protocol.ts';
 import { createInputCore } from '../../engine/input-core.ts';
+import { setHp } from '../../engine/table/state/edits.ts';
 import { connectClient, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from '../../server/testkit.ts';
 
 // after the stylesheets are stubbed (fake-html.mjs)
@@ -116,7 +117,8 @@ const pages = {
 /** The page of `kind`, connected to the server and past its first snapshot. */
 async function openPage(kind) {
   page.snapshots = 0;
-  page.stage = (ctx) => stage3d(ctx);
+  // the flat page's own stage draws; what the table reads of it is the same but for the dice
+  page.stage = (ctx) => (kind === '2D' ? { ...stage3d(ctx), throwsDice: undefined } : stage3d(ctx));
   page.io = (o) => {
     // the library's own pace of tries, only faster
     page.socket = io(`http://127.0.0.1:${port}`, { ...o, forceNew: true, reconnectionDelay: 50, reconnectionDelayMax: 100 });
@@ -185,6 +187,54 @@ for (const kind of Object.keys(pages)) {
     }
   });
 
+  test(`${kind}: an edit made a moment before the page is left reaches the server`, async (t) => {
+    const heard = [];
+    t.mock.method(globalThis, 'addEventListener', (type, fn) => void (type === 'pagehide' && heard.push(fn)));
+    await openPage(kind);
+    const gm = await connectClient(table.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    try {
+      const { store } = page.table;
+      store.patchChar('rin', { notes: 'долг старосте' });
+      for (const fn of heard) fn({});
+      store.patchChar('rin', { notes: 'долг старосте: десять монет' });
+      for (const fn of heard) fn({});
+      await new Promise((r) => setImmediate(r));
+      // as a browser ends a page: the web socket closes, and nobody says goodbye
+      page.socket.io.reconnection(false);
+      page.socket.io.engine.transport.ws.close();
+      await until('the GM has the last text', () => gm.all('delta').some(([d]) => d.chars?.some((c) => c.notes === 'долг старосте: десять монет')), 3000);
+    } finally {
+      gm.close();
+    }
+  });
+
+  test(`${kind}: «−» pressed without a link counts beside what the GM took meanwhile, over a restart of the server too`, async () => {
+    await openPage(kind);
+    const { store } = page.table;
+    const target = { char: 'rin', token: 't-rin' };
+    const hp = () => store.hpOf(target).hp;
+    const full = hp();
+    const minus = () => store.patchVitals(target, setHp(hp() - 1, { was: hp(), by: -1 }));
+    minus();
+    await until('the first step is made', () => !store.pending('char', 'rin'));
+    await table.close();
+    await lost();
+    minus();
+    minus();
+    assert.equal(hp(), full - 3);
+    await open();
+    const gm = await connectClient(table.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    try {
+      page.socket.disconnect();
+      assert.ok((await gm.request('char:patch', { id: 'rin', set: { vitals: { hp: full - 5, was: { hp: full - 1 } } } })).ok);
+      page.socket.connect();
+      await until('everything is said', () => store.phase() === 'ready' && !store.pending('char', 'rin'));
+      assert.equal(hp(), full - 7);
+    } finally {
+      gm.close();
+    }
+  });
+
   test(`${kind}: a link cut in the middle comes back with what the page missed`, async () => {
     await openPage(kind);
     const gm = await connectClient(table.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
@@ -213,6 +263,26 @@ for (const kind of Object.keys(pages)) {
     assert.notEqual(page.socket.id, id);
   });
 }
+
+test('2D: a page without 3D dice shows its roll at once, and does not hurry the roll of a page that throws them', async () => {
+  await openPage('2D');
+  const gm = await connectClient(table.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  try {
+    const t0 = Date.now();
+    assert.ok((await page.table.rolls.free('2d6', 'Ловкость')).ok);
+    await until('everybody has the roll', () => gm.all('roll').length === 1, 1500);
+    assert.ok(Date.now() - t0 < 1500);
+    // this one is thrown on the other screen, which has not said yet that its dice stopped
+    const thrown = await gm.request('roll', { formula: '1d20', label: '', vis: 'all' });
+    assert.ok(thrown.ok);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(gm.all('roll').length, 1);
+    assert.ok((await gm.request('roll:landed', { id: thrown.id })).ok);
+    await until('the second roll', () => gm.all('roll').length === 2, 1500);
+  } finally {
+    gm.close();
+  }
+});
 
 test('2D: the fog that missed a change gets a new snapshot, and the page stays one screen of its player', async () => {
   await openPage('2D');

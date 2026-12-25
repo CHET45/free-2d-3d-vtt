@@ -6,13 +6,11 @@
 import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
 import { icon } from '../../shell/icons.ts';
-import { setHp, setHpBoth } from '../../table/state/edits.ts';
-import { applyDamage, applyHeal } from '../../table/state/panel.ts';
 import type { TableHost } from '../../table/host.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
 import { conditionHolder, openConditionPicker, type ConditionHolder } from '../../table/ui/conditions.ts';
 import { errorText } from '../../table/ui/errors.ts';
-import { readAmount } from '../../table/ui/hp-pop.ts';
+import { changeHp, readAmount } from '../../table/ui/hp-pop.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { auraRow } from './aura.ts';
 import { conditionName } from '../../../shared/conditions.ts';
@@ -135,17 +133,9 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
       if (!t) continue;
       // figurines without hit points of their own share their character's: it is hurt once
       const key = t.vitals ? id : `char ${t.char}`;
-      const now = store.hpOf({ char: t.char, token: id });
-      if (!now || done.has(key)) continue;
+      if (done.has(key)) continue;
       done.add(key);
-      const target = { char: t.char, token: id };
-      if (act === 'heal') {
-        const { hp } = applyHeal(now, n);
-        if (hp !== now.hp) store.patchVitals(target, setHp(hp));
-      } else {
-        const next = applyDamage(now, n);
-        if (next.hp !== now.hp || next.hpTemp !== now.hpTemp) store.patchVitals(target, setHpBoth(next.hp, next.hpTemp));
-      }
+      changeHp(store, { char: t.char, token: id }, act, n);
     }
   }
 

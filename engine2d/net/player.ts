@@ -15,7 +15,7 @@ import '../../engine/net/tv/tv.css';
 import { createToasts } from '../../engine/net/ui.ts';
 import { mountViewSwitch } from '../../engine/net/view-switch.ts';
 import { attachRound } from '../../engine/table/round.ts';
-import { createTable } from '../../engine/table/table.ts';
+import { createTable, type Table } from '../../engine/table/table.ts';
 import { attachAbilities2d } from '../abilities.ts';
 import { attachDoors2d } from '../doors.ts';
 import { attachFloors2d } from '../floors.ts';
@@ -33,6 +33,16 @@ import { attachTokens2d } from '../tokens/layer.ts';
 import { attachThings2d } from '../things.ts';
 import { tvCamera2d } from '../tv.ts';
 import { attachZones2d } from '../zones.ts';
+import { t } from '../../shared/i18n.ts';
+
+/** The map is covered until the table answers (fog/layer.ts), and the loading screen may give up before that: words say what it waits for. */
+function waitForTable(ctx: App2d, table: Table<App2d>): void {
+  const words = document.createElement('div');
+  words.className = 'map2d-wait';
+  words.textContent = t('Карта откроется, когда ответит стол');
+  ctx.ui.hud.prepend(words);
+  table.store.wire.on('snapshot', () => words.remove());
+}
 
 /** Everything up to the name runs at once, so that nothing the server sends after the connect can be missed. */
 async function join(ctx: App2d, namePromise: Promise<string>, key: string | null): Promise<void> {
@@ -57,6 +67,7 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   // the fog drawn by hand, over all but this player's own figurines; a missed change of it reconnects for a snapshot
   const sight = attachSight2d(table, tokens);
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
+  waitForTable(ctx, table);
   attachDoors2d(table, sight, fog.closed);
   if (!tv) mountStairs(table, {
     floors: ctx.floors, look: ([x, , z]) => ctx.lookAt(x, z, true),

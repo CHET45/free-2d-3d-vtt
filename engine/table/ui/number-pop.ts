@@ -4,7 +4,8 @@
 import { html } from 'lit-html';
 import { ref } from 'lit-html/directives/ref.js';
 import type { Table } from '../table.ts';
-import { readVital } from './parts.ts';
+import { readVital, typedStep } from './parts.ts';
+import type { Step } from '../state/edits.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export interface NumberPopOptions {
@@ -16,7 +17,8 @@ export interface NumberPopOptions {
   range: readonly [number, number];
   /** Where a signed change stops (the maximum, or the top of `range` when there is none). */
   max(): number;
-  commit(v: number): void;
+  /** `step`: of a signed change. */
+  commit(v: number, step?: Step): void;
 }
 
 /** Opens the popover at `anchor`, the field focused with the current value selected; Enter or «Задать» applies and closes. */
@@ -32,7 +34,8 @@ export function openNumberPop(table: Pick<Table, 'ctx'>, anchor: Element, o: Num
       input.focus();
       return;
     }
-    if (v !== now) o.commit(v);
+    const step = typedStep(input.value, now);
+    if (v !== now || step?.by) o.commit(v, step);
     pop.close();
   };
   const bind = (el: Element | undefined): void => {

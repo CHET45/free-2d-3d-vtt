@@ -12,6 +12,9 @@ import type { VisualInfo, VisualKind } from '../figure/types.ts';
 /** How much of the name plates is shown: every plate, by state and distance, or only under the pointer. */
 export type PlateMode = 'all' | 'auto' | 'hover';
 
+/** A rectangle of the canvas, pixels from its corner. */
+export interface ScreenBox { x0: number; y0: number; x1: number; y1: number }
+
 /** What the manager needs to draw one token. Built from the store; the manager never sees the store. */
 export interface TokenDisplay {
   id: Id;
@@ -91,6 +94,8 @@ export interface TokenHost {
   broke?(what: string, err: unknown): void;
   /** Where an object an act aims at is this frame, world metres; absent or null: this page does not know it. */
   objectPoint?(id: Id): Vec3 | null;
+  /** The arrows led a figurine's spot to a world point: the camera keeps it in sight. */
+  follow?(p: THREE.Vector3): void;
 }
 
 /** This frame's pose of one figurine. Every call adds to what other effects wrote in the same frame. A pose lasts one frame. */
@@ -202,10 +207,20 @@ export interface TokenManager extends TokenActors {
   readonly layer: InputHandler;
   /** A drag in progress returns to its start. True when there was one. */
   cancelDrag(): boolean;
+  /** An arrow (`dx` right, `dy` down the screen) for the selected or carried figurine: one step of its spot (pointer.ts). */
+  keyStep(dx: number, dy: number): boolean;
+  /** Enter: the figurine the arrows lead is put down. */
+  keyPlace(): boolean;
+  /** Where the finger carrying a figurine is, client pixels, and where it pressed (one object through a drag); null without one. */
+  dragFinger(): { x: number; y: number; from: { x: number; y: number } } | null;
+  /** The camera moved under that finger: the figurine goes on to the floor under it now. */
+  dragAgain(): void;
   /** Drops the selection. True when there was one. */
   clearSelection(): boolean;
   /** The pointer left the canvas: clear the hover. */
   pointerLeft(): void;
+  /** Where the figurines the viewer can take hold of stand on the canvas now. */
+  graspable(width: number, height: number): ScreenBox[];
   /** Token being dragged, carried or turned, or null. */
   inHand(): Id | null;
   /** One more line in the distance read-out of a move, or null for none; `warn` draws it amber (the ring of speed). */

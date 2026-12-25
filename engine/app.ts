@@ -31,7 +31,7 @@ import { createSwitches, hasCutawayOf, switchesOf } from './app/switches.ts';
 import { createView } from './app/view.ts';
 import { bindWheel } from './app/wheel.ts';
 import { attachCeilings } from './ceiling.ts';
-import { lostBefore } from './context-loss.ts';
+import { cameBackText, lostBefore } from './context-loss.ts';
 import { createMaterials } from './core/materials.ts';
 import { createInput } from './input.ts';
 import { createLoop } from './loop.ts';
@@ -84,7 +84,8 @@ function startPage(opts: AppOptions) {
   /** `built`: the scene, once it is; what breaks later is told with it. */
   const now: { built?: BuiltScene } = {};
   const notes = createNotes(debug, { tell: opts.tellBroken && ((what, err) => opts.tellBroken!(what, err, now.built!)), show: fault });
-  if (quality.info().transient) notes.note(t('Браузер сбросил графику, поэтому сейчас стоит «Низкое» качество. Поменять его можно в меню «⋯» → «Настройки».'));
+  const cameBack = cameBackText(quality);
+  if (cameBack) notes.note(cameBack);
   return { page, afterLoss, quality, fault, now, notes, loading: startLoading(page, notes) };
 }
 
@@ -101,6 +102,9 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
     return;
   }
   const canvas = renderer.domElement;
+  // Tab reaches the scene: there it chooses the viewer's figurines, the arrows lead them or move the camera (stage-keys.ts)
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-label', t('Сцена: Tab — своя фигурка, стрелки — ход или камера'));
   const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
   // ── Build the scene ───────────────────────────────────────────────────────
@@ -272,7 +276,7 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
       reducedMotion,
     }));
   }
-  const useRuler = attachRuler({ canvas, rig, ui, scene, input, addFrame, pick: surfaces.pickSpot, on: () => state.ruler, set: (on) => switches.set('ruler', on) });
+  const useRuler = attachRuler({ canvas, rig, ui, coarse, scene, input, addFrame, pick: surfaces.pickSpot, on: () => state.ruler, set: (on) => switches.set('ruler', on) });
 
   // ── The frames ────────────────────────────────────────────────────────────
   followSize(root, renderer, {
@@ -283,7 +287,7 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
     },
   });
   rig.flyTo(rig.fit(toView(def.views[0])), true);
-  watchLoss(root, renderer, kv);
+  watchLoss(root, renderer, kv, quality);
   const pace = createPace(quality, { debug, afterLoss, addFrame });
   runFrames(renderer, { loading: loading.frame, redraw, frame: loop.frame, told: pace.frame, note: notes.note });
 
@@ -296,6 +300,7 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
     setTime: air.setTime,
     setWeather: air.setWeather,
     veilPlaces: places.veil,
+    labelsYield: places.yieldTo,
     focusPlace: looks.focus,
     refreshCaption: looks.refreshCaption,
     setToggle: switches.set,

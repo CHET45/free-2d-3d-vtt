@@ -1,5 +1,5 @@
 /* The column of floors, under the row of the scene button and over the party */
-.floors { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: max(64px + env(safe-area-inset-top, 0px), var(--sh-tb, 0px) + 8px); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 4px; max-height: 38%; overflow-y: auto; scrollbar-width: thin; }
+.floors { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: max(64px + env(safe-area-inset-top, 0px), var(--sh-tb, 0px) + 8px); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 4px; max-width: max(120px, 100% - var(--sh-dock, 0px) - 24px); max-height: 38%; overflow-y: auto; scrollbar-width: thin; }
 .floors[hidden] { display: none; }
 .floors-row { display: flex; gap: 2px; }
 .floors button { border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
@@ -13,8 +13,4 @@
 @media (pointer: coarse) {
   .floors-go { padding: 9px 12px; }
   .floors-open { width: 38px; }
-}
-/* a phone: the round bar has the row under the scene's button, the floors come after it */
-@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
-  .hud:has(> .sh-strip.sh-row1 .turn-bar) > .floors { margin-top: 49px; }
 }

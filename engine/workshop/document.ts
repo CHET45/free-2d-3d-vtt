@@ -13,6 +13,7 @@ import { settleDeathSaves } from '../../shared/rest.ts';
 import { HOOKS } from '../../shared/schema.ts';
 import { applySheetOps } from '../../shared/sheet-ops.ts';
 import { withFinalDefense } from '../../shared/sheet-calc.ts';
+import { setCounterTo, setPoints } from '../../shared/vitals.ts';
 import { printCharacter } from '../../shared/stable-json.ts';
 import { createReaders, decodeJsonText, parseAbilityFile, parseCharacterFile } from '../../shared/validate.ts';
 import { safeZipName, writeZip, type ZipEntry } from '../../shared/zip.ts';
@@ -65,7 +66,7 @@ export function editCharacter(doc: PortableCharacter, raw: CharSet): PortableCha
   if (p.notes && p.notes.base !== textTag(c.notes)) throw new Error(t('Текст заметки уже изменился'));
   if (p.owner !== undefined || p.kind !== undefined || p.unique !== undefined || p.gmNotes !== undefined) throw new Error(t('Это поле нельзя изменить в мастерской'));
   const { vitals, counters, notes, gmNotes: _gm, ops, defense, abilities, ...fields } = p;
-  let next = { ...c, ...fields, notes: notes?.text ?? c.notes, vitals: { ...c.vitals, ...vitals, counters: [...c.vitals.counters] } };
+  let next = { ...c, ...fields, notes: notes?.text ?? c.notes, vitals: { ...setPoints(c.vitals, vitals ?? {}), counters: [...c.vitals.counters] } };
   if (defense !== undefined) next.overrides = { ...next.overrides, defense };
   if (abilities) next = assigned(next, abilities);
   for (const op of counters ?? []) {
@@ -75,8 +76,7 @@ export function editCharacter(doc: PortableCharacter, raw: CharSet): PortableCha
     else if (op.op === 'set') {
       const index = list.findIndex(entry => entry.id === op.id);
       if (index < 0) throw new Error(t('Счётчик удалён'));
-      const { op: _op, ...set } = op;
-      list[index] = { ...list[index], ...set };
+      list[index] = setCounterTo(list[index], op);
     } else {
       if (op.ids.length !== list.length || new Set(op.ids).size !== list.length) throw new Error(t('Неверный порядок счётчиков'));
       next.vitals.counters = op.ids.map(id => {

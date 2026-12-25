@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import { t } from '../../shared/i18n.ts';
 import { bindHome } from '../home-key.ts';
+import { bindStageKeys } from '../stage-keys.ts';
 import type { Input } from '../input.ts';
 import type { Place } from '../scene.ts';
 import { POP_ESCAPE_ORDER } from '../shell/pop.ts';
@@ -61,4 +62,6 @@ export function bindClicks(input: Input, { rig, ui, state, looks, place }: Click
   // «Общий план» in one key: the first view of the scene; not from a text field, nor a key a control used itself (the
   // turn bar's first portrait); a focused button does not keep it. Under the GM's lock the camera stays
   bindHome(input, { locked: () => rig.isLocked(), show: looks.home });
+  // without a mouse: arrows move the camera across the view (a figurine in hand takes them first), «+» and «−» zoom it
+  bindStageKeys(input, { pan: (dx, dy) => rig.nudge(dx, dy), zoom: (k) => rig.zoomStep(k), locked: () => rig.isLocked() });
 }
