@@ -37,7 +37,7 @@ export interface LookPreview {
 
 const WIDTH = 280;
 const HEIGHT = 340;
-/** The table's exposure when a scene sets none (app.ts). */
+/** The table's exposure when a scene sets none (app/renderer.ts). */
 const EXPOSURE = 1.05;
 /** The camera stands this many metres away per unit of Look.scale. */
 const DISTANCE = 3.2;

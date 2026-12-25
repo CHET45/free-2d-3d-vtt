@@ -1,13 +1,13 @@
 // engine/shell/pop.ts
 // One popover at a time over the whole HUD: a glass dialog placed by its anchor as the approved mockup places its
 // popovers (`place()`). A press outside closes it; Escape closes it before anything else that
-// Escape does, a tool mode included (app.ts binds `escape()` through ctx.input at POP_ESCAPE_ORDER; a field inside
+// Escape does, a tool mode included (app/clicks.ts binds `escape()` through the input at POP_ESCAPE_ORDER; a field inside
 // answers its own).
 
 import { nothing, render, type TemplateResult } from 'lit-html';
 import { OVER_MODE } from '../input-core.ts';
 
-/** The order of the popover's Escape binding (app.ts): asked before the tool mode and every other binding. */
+/** The order of the popover's Escape binding (app/clicks.ts): asked before the tool mode and every other binding. */
 export const POP_ESCAPE_ORDER = OVER_MODE;
 
 export interface Rect {

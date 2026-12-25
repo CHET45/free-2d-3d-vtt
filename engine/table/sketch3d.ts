@@ -21,7 +21,7 @@ const ORDER = 2.4;
 const ROUND = 10;
 /** A turn of the line gentler than this needs no joint: the cosine of the angle. */
 const STRAIGHT = 0.985;
-/** A face is a floor to draw on when its normal looks up at least this much (as in app.ts, where a figurine stands). */
+/** A face is a floor to draw on when its normal looks up at least this much (as in app/context.ts, where a figurine stands). */
 const UPWARD = 0.55;
 /** On a scene the floor is looked for every so many pixels of a quick hand. */
 const EVERY = 24;

@@ -19,7 +19,7 @@ jobs:
     outputs:
       version: ${{ steps.read.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: read
         run: |
           version=$(node -p "require('./package.json').version")
@@ -37,8 +37,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           # this very Node goes into the archive
           node-version: '24'
@@ -46,7 +46,7 @@ jobs:
       - run: npm ci
       - run: node tools/pack.mjs
       - run: node tools/pack.mjs --try
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: archive-${{ matrix.os }}
           path: |
@@ -71,7 +71,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # builds the image, plays with it and leaves it here under the name of compose.yaml
       - run: node tools/docker-check.mjs
       - if: github.ref_type == 'tag'
@@ -93,7 +93,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: archives
           merge-multiple: true

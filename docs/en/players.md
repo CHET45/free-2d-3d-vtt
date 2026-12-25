@@ -64,6 +64,13 @@ Home screen”. iPhone: “Share” in Safari → “Add to Home Screen”; open
 link, paste the link into the field. The icon leads to the address it was made from, so it is of use at a table whose address
 stays: a `trycloudflare.com` link is new every time.
 
+**Graphics.** “⋯” → **Settings** sets how a 3D scene is drawn on your device: **Minimal**, **Low**, **Medium**, **High**, or
+each part by hand. At first the page chooses by itself from a short measurement; once you choose, it keeps your choice, and
+**Choose automatically** hands it back. With **Lower the quality when it is slow** the page draws less while the frames lag
+and brings everything back later. Only the picture changes: walls, doors and what your figure sees are the same for all. If
+a card says **The browser draws without the graphics card**, turn hardware acceleration on in the settings of the browser and
+start it again.
+
 **On a phone** a held finger works as the right mouse button, and ⌖ brings the camera to your figure. Press the hit points at
 the bottom to type damage or healing as one number. The button with two heads lists the party: names, hit points and **To the
 figure** for each. It is the same with the phone held sideways. Abilities are cast from a computer or a tablet; a phone has

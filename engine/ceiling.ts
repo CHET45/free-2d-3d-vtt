@@ -6,7 +6,7 @@
 // A ceiling never casts a shadow (the sun would put every room in its shade), so showing or fading it is a redraw over
 // the cached shadow map. It is no floor: its meshes live on CEILING_LAYER alone, so the rays of the camera's floor,
 // `groundBelow`, `pickGround` and the spawn skip it before any triangle test; only `pickPoint` and `pickFace` ask for
-// it while one shows (app.ts). A figurine on it is a token like any other and is drawn whether the ceiling shows or not.
+// it while one shows (app/picking.ts). A figurine on it is a token like any other and is drawn whether the ceiling shows or not.
 
 import * as THREE from 'three';
 import type { FrameHooks } from './loop.ts';
