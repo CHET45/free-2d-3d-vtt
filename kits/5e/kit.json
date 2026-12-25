@@ -1,0 +1,32 @@
+{
+  "name": "5e (SRD 5.1)",
+  "about": "Ходовые заклинания и приёмы классов с анимацией, вещи для подземелий, таверн и дорог. По правилам SRD 5.1 (CC BY 4.0), описания свои.",
+  "also": {
+    "abilities": [
+      "fireball"
+    ],
+    "library": [
+      "acid",
+      "altar",
+      "barrel",
+      "barricade",
+      "campfire",
+      "chest",
+      "crate",
+      "darkness",
+      "fence-section",
+      "fire",
+      "fog",
+      "ice",
+      "lantern",
+      "pillar",
+      "rubble",
+      "sparks",
+      "statue",
+      "stone-slab",
+      "torch",
+      "trap-sigil",
+      "wall"
+    ]
+  }
+}

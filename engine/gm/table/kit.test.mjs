@@ -6,7 +6,9 @@ import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const { OPPONENTS, opponentRequest, sheetOps } = await import('./kit.ts');
+const { OPPONENTS, byChallenge, findOpponents, opponentRequest, sensesNote, sheetOps } = await import('./kit.ts');
+const { crValue } = await import('./bestiary.ts');
+const { LIMITS } = await import('../../../shared/limits.ts');
 const { charCreate, charPatch } = await import('../../../server/ops.ts');
 const { creatingCampaign, testHooks } = await import('../../../server/testkit.ts');
 const { memoryWorld } = await import('../../../server/world.ts');
@@ -41,7 +43,23 @@ test('the opponents have a name, a picture and an attack of their own', () => {
     assert.ok(existsSync(fileURLToPath(o.picture)), o.id);
     assert.equal(o.stats.length, 6, o.id);
     assert.ok(o.hits.length > 0 && o.subtitle, o.id);
+    assert.ok(o.subtitle.length <= LIMITS.subtitle, o.id);
+    assert.ok(o.features.length <= 3, o.id);
+    // the ability itself gives this much; a trained creature notices more, never less
+    assert.ok(o.passive >= 10 + Math.floor((o.stats[4] - 10) / 2), o.id);
+    assert.ok(/^(0|1\/8|1\/4|1\/2|[1-5])$/.test(o.cr), o.id);
   }
+  assert.equal(new Set(OPPONENTS.map((o) => o.id)).size, OPPONENTS.length);
+});
+
+test('the list goes by challenge, and a name or a challenge finds them', () => {
+  const sorted = byChallenge(OPPONENTS);
+  assert.equal(sorted.length, OPPONENTS.length);
+  for (let i = 1; i < sorted.length; i++) assert.ok(crValue(sorted[i - 1].cr) <= crValue(sorted[i].cr));
+  assert.deepEqual(findOpponents(sorted, '  ВОЛК ').map((o) => o.id), ['wolf', 'direwolf']);
+  assert.ok(findOpponents(sorted, '1/4').every((o) => o.cr === '1/4'));
+  assert.equal(findOpponents(sorted, '').length, OPPONENTS.length);
+  assert.deepEqual(findOpponents(sorted, 'никто'), []);
 });
 
 test('every opponent becomes a template the server takes whole: hit points, Defense, attacks, features', async (t) => {
@@ -55,7 +73,11 @@ test('every opponent becomes a template the server takes whole: hit points, Defe
   for (const [i, o] of OPPONENTS.entries()) {
     const c = made[i];
     assert.deepEqual([c.name, c.kind, c.unique, c.vitals.hp, c.vitals.hpMax, c.look.scale], [o.name, 'npc', false, o.hp, o.hp, o.scale]);
-    assert.equal(sheetCalc(c, () => true).defense.value, o.defense, o.id);
+    assert.deepEqual([c.speed, c.nightSight ?? 0, c.gmNotes], [o.speed, o.dark, sensesNote(o)], o.id);
+    const calc = sheetCalc(c, () => true);
+    assert.equal(calc.defense.value, o.defense, o.id);
+    // the attack bonus of the stat block, whatever part of it the proficiency of a fresh sheet makes
+    assert.deepEqual(c.attacks.map((a) => calc.hits[a.id].value), o.hits.map((h) => h[2]), o.id);
     assert.deepEqual(c.attacks.map((a) => a.name), o.hits.map((h) => h[0]));
     for (const a of c.attacks) assert.ok(parseFormula(a.damage).ok, a.damage);
     assert.equal(c.features.length, o.features.length);

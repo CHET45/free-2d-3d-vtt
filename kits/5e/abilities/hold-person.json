@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "id": "hold-person",
+  "name": "Удержание личности",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "P", "color": "#b07cff", "frame": "technique", "svg": "<circle cx='32' cy='14' r='6' fill='#ffffff'/><path d='M24 52V30Q24 23 32 23Q40 23 40 30V52z' fill='#ffffff'/><ellipse cx='32' cy='31' rx='16' ry='5' fill='none' stroke='currentColor' stroke-width='4'/><ellipse cx='32' cy='42' rx='16' ry='5' fill='none' stroke='currentColor' stroke-width='4'/><path d='M14 20l-4-4M50 20l4-4' stroke='currentColor' stroke-width='3' stroke-linecap='round'/>" },
+  "description": "Видимого гуманоида сковывают кольца силы: если он не устоит волей, то застывает парализованным, пока заклинатель держит концентрацию, но не дольше минуты. В конце каждого своего хода он может попытаться стряхнуть оцепенение.",
+  "source": "SRD 5.1: Hold Person",
+  "gmNotes": "",
+  "cost": "2-й круг, действие",
+  "range": 60,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "pale": "#e4d4ff" },
+    "blocks": [
+      { "type": "particles", "dur": 0.7, "mode": "stream", "count": 50, "radius": 1, "speed": 40, "life": 0.5, "stretch": 0.7, "sprite": "spark", "color2": "$pale", "sfx": "charge" },
+      { "type": "area", "at": 0.3, "shape": "ring", "on": "target", "dur": 2.6, "width": 0.8, "pattern": "runes", "appear": "draw", "spin": 0.3, "color": "#9a5cff" },
+      { "type": "burst", "id": "close", "at": 0.4, "on": "target.feet", "dur": 0.45, "shape": "ring", "radius": 8, "sparks": 0, "implode": true, "repeat": 3, "every": 0.15 },
+      { "type": "beat", "id": "lock", "at": "close.end" },
+      { "type": "shape", "at": "lock.start", "on": "target.feet", "dur": 2, "form": "ring", "size": 3.2, "thick": 0.3, "lift": 1, "tilt": 90, "spin": 0.6, "in": 0.1, "appear": "snap", "vanish": "shatter", "color2": "$pale", "sfx": "thud" },
+      { "type": "shape", "at": "lock.start+0.12", "on": "target.feet", "dur": 1.9, "form": "ring", "size": 3, "thick": 0.3, "lift": 2.8, "tilt": 90, "spin": -0.6, "in": 0.1, "appear": "snap", "vanish": "shatter", "color2": "$pale" },
+      { "type": "shape", "at": "lock.start+0.24", "on": "target.feet", "dur": 1.8, "form": "ring", "size": 2.6, "thick": 0.3, "lift": 4.6, "tilt": 90, "spin": 0.6, "in": 0.1, "appear": "snap", "vanish": "shatter", "color2": "$pale" },
+      { "type": "react", "at": "lock.start", "on": "target", "dur": 0.5, "color": "$pale", "shake": 0.25, "squash": -0.05 },
+      { "type": "code", "at": "lock.start", "effect": "contour", "lasts": { "until": "gm" }, "params": { "on": "target", "color2": "$pale", "width": 0.4, "speed": 0, "pulse": 0.3 } },
+      { "type": "sound", "at": "lock.start+0.24", "name": "gong", "gain": 0.4, "pitch": -12, "dur": 1.5 },
+      { "type": "text", "at": "lock.start+0.3", "text": "скован", "look": "shake", "color": "$pale" }
+    ]
+  }
+}

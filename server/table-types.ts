@@ -77,6 +77,8 @@ export interface TableServer {
   party(): Traveller[];
   /** `sceneProblems` answers something else now: the GM's pages get the list anew. */
   problemsChanged(): void;
+  /** The table itself has just written or removed these campaign files for the GM (`abilities/bless.json`): no notice of each. */
+  filesGiven(files: readonly string[]): void;
   /** Russian lines for the console: counts, each problem with file and first issue, reveals still shown. */
   report(): string[];
   /** Stops accepting and writes everything, in at most about 3 s. */

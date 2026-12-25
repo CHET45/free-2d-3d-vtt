@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": "healing-word",
+  "name": "Лечащее слово",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "H", "color": "#8fd8ff", "frame": "support", "svg": "<path d='M12 22Q12 12 22 12H42Q52 12 52 22V30Q52 40 42 40H30L20 50V40Q12 40 12 30z' fill='currentColor' fill-opacity='.35' stroke='#ffffff' stroke-width='3' stroke-linejoin='round'/><path d='M32 17v18M24 22l8-5 8 5M25 31h14' stroke='#ffffff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/>" },
+  "description": "Одно произнесённое слово силы летит к союзнику, которого видит заклинатель, и мягко вспыхивает на нём, возвращая немного сил. Нежить и конструкты это не лечит.",
+  "source": "SRD 5.1: Healing Word",
+  "gmNotes": "",
+  "cost": "1-й круг, бонусное действие",
+  "range": 60,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "soft": "#e6f8ff" },
+    "blocks": [
+      { "type": "text", "on": "caster", "text": "Живи!", "dur": 1, "look": "stamp", "size": 1.3 },
+      { "type": "area", "shape": "ring", "on": "caster", "dur": 0.9, "radius": 3, "width": 0.6, "pattern": "runes", "in": 0.15, "spin": 0.6, "style": "light", "sfx": "pop" },
+      { "type": "projectile", "id": "word", "at": 0.3, "from": "caster.head", "dur": 0.6, "size": 2.2, "arc": 4, "spin": 2, "trail": 10, "sparks": 16, "style": "light", "color2": "$soft", "glow": 1.6, "light": true, "ease": "inOut", "sfx": "whoosh" },
+      { "type": "burst", "at": "word.hit", "dur": 0.8, "shape": "shock", "radius": 3.5, "sparks": 20, "style": "light", "color2": "$soft", "glow": 0.4, "ease": "out", "sfx": "chime" },
+      { "type": "burst", "at": "word.hit", "on": "target.feet", "dur": 0.7, "shape": "ring", "sparks": 0, "style": "light" },
+      { "type": "particles", "at": "word.hit", "on": "target", "dur": 1.4, "count": 20, "radius": 2, "speed": 5, "life": 1, "size": 0.25, "gravity": -4, "sprite": "flake", "color2": "$soft" },
+      { "type": "react", "at": "word.hit", "on": "target", "dur": 0.6, "flash": 0.35, "color": "$soft", "shake": 0, "lift": 0.6 }
+    ]
+  }
+}

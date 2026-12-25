@@ -42,6 +42,8 @@ const { compileFx, maxTargets, minTargets } = await load('shared/fx/compile.ts')
 const { describeTarget, keyMoments } = await load('shared/fx/describe.ts');
 const { FX_LIMITS } = await load('shared/fx/limits.ts');
 const { renderReference } = await load('shared/fx/reference.ts');
+const { createT } = await load('shared/i18n.ts');
+const { EN } = await load('shared/lang/en.ts');
 
 const FLAGS = { check: ['json', 'dir', 'starter'], timeline: ['targets', 'dir'], docs: ['check'], remarks: ['dir'] };
 const WITH_VALUE = new Set(['dir', 'targets']);
@@ -187,7 +189,7 @@ function bar(b, d) {
  * The resolved timing of a valid ability as text: a table of blocks for `targets` figurines (clamped to what the
  * aim allows), the peaks of the worst case against the limits, six moments worth a screenshot, and a chart.
  */
-export function timelineText(a, targets) {
+export function timelineText(a, targets, lang = 'ru') {
   const n = Math.max(minTargets(a.target), Math.min(maxTargets(a.target), targets ?? defaultTargets(a.target)));
   const t = compileFx(a.fx, { target: a.target, main: a.icon.color, targets: n, seed: 0 });
   const worst = compileFx(a.fx, { target: a.target, main: a.icon.color, targets: maxTargets(a.target), seed: 0 });
@@ -196,7 +198,8 @@ export function timelineText(a, targets) {
   const idWidth = Math.max(8, ...t.blocks.map((b) => (b.id ?? '-').length));
   const row = (cells) => `${cells[0].padStart(4)}  ${cells[1].padEnd(10)} ${cells[2].padEnd(idWidth)} ${cells[3].padStart(4)} ${cells[4].padStart(7)} ${cells[5].padStart(6)} ${cells[6].padStart(6)}`;
 
-  const out = [words(`${a.id}  ${describeTarget(a.target, a.range)} · целей: ${n} · ${sec(t.duration)} с`)];
+  const aim = lang === 'en' ? describeTarget(a.target, a.range, undefined, createT(() => EN), '.') : describeTarget(a.target, a.range);
+  const out = [words(`${a.id}  ${aim} · целей: ${n} · ${sec(t.duration)} с`)];
   out.push(row(['#', words('блок'), 'id', words('экз'), 'start', 'hit', 'end']));
   for (const b of t.blocks) {
     const at = a.fx.blocks[b.index]?.at;
@@ -299,7 +302,7 @@ function parseArgs(argv) {
   return { command, opts, positional };
 }
 
-async function main(argv) {
+async function main(argv, lang) {
   const { command, opts, positional } = parseArgs(argv);
   if (opts.dir !== undefined && !existsSync(resolve(opts.dir))) throw new Wrong(`Нет папки кампании ${opts.dir}`);
   if (opts.dir === undefined && !opts.starter) settleData();
@@ -327,7 +330,7 @@ async function main(argv) {
       say(formatReport({ files: [{ file, issues: r.issues }], checked: 1, errors, warnings: r.issues.length - errors }, process.cwd()));
       return 1;
     }
-    process.stdout.write(timelineText(r.value, targets));
+    process.stdout.write(timelineText(r.value, targets, lang));
     return 0;
   }
 
@@ -357,7 +360,7 @@ const entry = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : '
 if (entry === import.meta.url) {
   const lang = await speakFor(process.argv.slice(2));
   try {
-    process.exitCode = await main(process.argv.slice(2));
+    process.exitCode = await main(process.argv.slice(2), lang);
   } catch (e) {
     if (!(e instanceof Wrong)) throw e;
     complain(`${words(e.message)}\n\n${ABILITIES_USAGE[lang]}`);

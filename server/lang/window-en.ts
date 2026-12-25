@@ -128,6 +128,8 @@ export const WINDOW_EN: Readonly<Record<string, string>> = {
   'Карта сцены «{0}» не читается, на столе остаётся прежняя: {1}': 'The map of the scene “{0}” cannot be read, the one before stays on the table: {1}',
   'Сцена «{0}» не открывается, стол остаётся на «{1}».': 'The scene “{0}” does not open, the table stays on “{1}”.',
   'Возвращена прежняя расстановка сцены': 'The scene’s earlier layout is back',
+  'Набор «{0}» не записан: {1}': 'Kit “{0}” was not written: {1}',
+  'Набор «{0}»: способностей и вещей новых {1}, обновлено {2}, убрано стартовых {3}': 'Kit “{0}”: abilities and things {1} new, {2} updated, {3} starter ones taken away',
   'Копии расстановки не перенесены на новый размер карты: {0}': 'The kept layouts were not fitted to the new size of the map: {0}',
   // faults
   'Сбой на сервере ({0}): {1}': 'A fault of the server ({0}): {1}',

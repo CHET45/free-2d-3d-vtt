@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "id": "action-surge",
+  "name": "Всплеск действий",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "⇑", "color": "#ffae1a", "frame": "state", "svg": "<path d='M10 24h10M8 32h12M10 40h10' stroke='currentColor' stroke-opacity='.75' stroke-width='3' stroke-linecap='round'/><path d='M24 18l12 14l-12 14' fill='none' stroke='#0b0b10' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/><path d='M24 18l12 14l-12 14' fill='none' stroke='currentColor' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/><path d='M35 18l12 14l-12 14' fill='none' stroke='#0b0b10' stroke-width='7.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M35 18l12 14l-12 14' fill='none' stroke='#ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/>" },
+  "description": "Воин выходит за свой предел: в этот ход он совершает ещё одно действие сверх обычного.",
+  "source": "SRD 5.1: Action Surge",
+  "gmNotes": "",
+  "cost": "Особенность воина, 1 раз до отдыха",
+  "range": null,
+  "target": { "kind": "self" },
+  "fx": {
+    "palette": { "hot": "#fff3c4" },
+    "blocks": [
+      { "type": "aura", "dur": 0.3, "motes": 0, "in": 0.05, "style": "lightning" },
+      { "type": "beat", "id": "go", "at": 0.25 },
+      { "type": "burst", "at": "go.start", "on": "caster.center", "dur": 0.4, "shape": "shock", "radius": 7, "sparks": 0, "style": "lightning", "light": true },
+      { "type": "slash", "at": "go.start", "on": "caster", "dur": 0.25, "length": 7, "width": 0.35, "angle": 0, "randomAngle": 25, "curve": 0, "spread": 4, "style": "lightning", "repeat": 8, "every": 0.04 },
+      { "type": "particles", "at": "go.start", "on": "caster.center", "dur": 0.5, "count": 70, "speed": 45, "life": 0.35, "stretch": 1, "sprite": "spark", "color": "$hot" },
+      { "type": "react", "at": "go.start", "on": "caster", "dur": 0.45, "flash": 0.5, "color": "$main", "shake": 0.2, "lift": 1, "spin": 1 },
+      { "type": "flash", "at": "go.start", "color": "$main", "power": 0.3 },
+      { "type": "shake", "at": "go.start", "dur": 0.3, "power": 0.3 },
+      { "type": "sound", "at": "go.start", "name": "zap" },
+      { "type": "sound", "at": "go.start+0.05", "name": "whoosh", "pitch": 5 },
+      { "type": "banner", "at": "go.start+0.05", "dur": 1.1, "look": "cutin", "size": 0.9 }
+    ]
+  }
+}

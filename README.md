@@ -68,9 +68,8 @@ npm run dev -- example-2d    # the same table over a flat map
 
 This is an early version, 0.x. It grew at one table and shows it:
 
-- the guide, the pages of the table and the server's window are in both languages; how to write scenes and abilities is told in
-  Russian so far.
-  A new table takes the one of your computer, and everybody may choose another in the menu “⋯”;
+- the guide, the pages of the table and the server's window are in both languages. A new table takes the one of your
+  computer, and everybody may choose another in the menu “⋯”;
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;
 - the layout of the folders will change when rules and content become separate packs.
@@ -103,7 +102,8 @@ This is an early version, 0.x. It grew at one table and shows it:
 ## Documentation
 
 [The index](docs/README.md) has everything; begin with [the quick start](docs/en/quick-start.md). A developer starts with
-[how the code is put together](docs/architecture/overview.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+[how the code is put together](docs/architecture/overview.md) and [CONTRIBUTING.md](CONTRIBUTING.md); an author of scenes with
+[how to write a scene](docs/en/authoring.md), and of abilities with [how to write an ability](docs/en/abilities.md).
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, [SECURITY.md](SECURITY.md) where to write about a hole.
 
 ## Licence and thanks

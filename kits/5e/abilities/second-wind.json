@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "id": "second-wind",
+  "name": "Второе дыхание",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "↻", "color": "#7ef0b0", "frame": "support", "svg": "<path d='M12 27h20a6 6 0 1 0-6-6' fill='none' stroke='currentColor' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M12 35h28a6 6 0 1 1-6 6' fill='none' stroke='currentColor' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M17 43h9' stroke='#ffffff' stroke-opacity='.8' stroke-width='3' stroke-linecap='round'/><path d='M44 13v11M38.5 18.5h11' stroke='#ffffff' stroke-width='4' stroke-linecap='round'/>" },
+  "description": "Воин переводит дух посреди боя и возвращает себе часть хитов.",
+  "source": "SRD 5.1: Second Wind",
+  "gmNotes": "",
+  "cost": "Особенность воина, бонусное действие, 1 раз до отдыха",
+  "range": null,
+  "target": { "kind": "self" },
+  "fx": {
+    "palette": { "air": "#e8fff4", "main": "#1fd98a" },
+    "blocks": [
+      { "type": "particles", "on": "caster.center", "dur": 0.7, "mode": "gather", "count": 50, "radius": 7, "speed": 10, "life": 0.6, "stretch": 0.5, "sprite": "flake", "color": "$air", "sfx": "whoosh" },
+      { "type": "react", "at": 0.1, "on": "caster", "dur": 0.6, "flash": 0, "shake": 0, "squash": 0.12, "ease": "inOut" },
+      { "type": "beat", "id": "out", "at": 0.7 },
+      { "type": "burst", "at": "out.start", "on": "caster.feet", "shape": "ring", "radius": 6, "sparks": 20, "style": "solid", "color2": "#9dffd2", "sfx": "pop" },
+      { "type": "aura", "at": "out.start", "dur": 0.9, "shell": false, "motes": 16, "in": 0.1, "out": 0.5, "style": "energy" },
+      { "type": "react", "at": "out.start", "on": "caster", "flash": 0.4, "color": "$main", "shake": 0 },
+      { "type": "particles", "at": "out.start", "dur": 0.6, "count": 16, "radius": 2.5, "speed": 14, "life": 0.5, "sprite": "flake" },
+      { "type": "text", "at": "out.start+0.1", "on": "caster", "look": "rise" }
+    ]
+  }
+}

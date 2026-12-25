@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "id": "cure-wounds",
+  "name": "Лечение ран",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "C", "color": "#ffb056", "frame": "support", "svg": "<circle cx='32' cy='23' r='12' fill='currentColor' fill-opacity='.35'/><circle cx='32' cy='23' r='6' fill='#ffffff'/><path d='M22 12l3 4M42 12l-3 4M32 5v5' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/><path d='M14 34Q16 51 32 51Q48 51 50 34L43 36Q39 43 32 43Q25 43 21 36z' fill='currentColor' stroke='#ffffff' stroke-width='3' stroke-linejoin='round'/><path d='M32 43v8' stroke='#ffffff' stroke-width='2.5' stroke-linecap='round'/>" },
+  "description": "Ладони заклинателя наливаются тёплым светом, и от касания раны существа затягиваются. Нежить и конструкты это не лечит.",
+  "source": "SRD 5.1: Cure Wounds",
+  "gmNotes": "",
+  "cost": "1-й круг, действие",
+  "range": 5,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "warm": "#ffe2b0" },
+    "blocks": [
+      { "type": "aura", "dur": 1.2, "ring": false, "motes": 10, "in": 0.3, "style": "light", "sfx": "charge" },
+      { "type": "particles", "dur": 0.7, "mode": "gather", "radius": 3, "life": 0.5, "sprite": "spark", "color2": "$warm" },
+      { "type": "strike", "id": "touch", "at": 0.6, "windup": 0.2, "lunge": 0.25, "recoil": 0.5, "back": 0.3, "swing": "none", "knock": 0, "ease": "inOut" },
+      { "type": "code", "at": "touch.hit", "effect": "contour", "dur": 2.2, "params": { "on": "target", "color2": "$warm", "width": 0.7, "power": 2, "speed": 1.6, "in": 0.3 } },
+      { "type": "particles", "at": "touch.hit", "on": "target", "dur": 1.2, "mode": "gather", "count": 60, "life": 0.7, "stretch": 0.5, "sprite": "spark", "color2": "$warm" },
+      { "type": "burst", "at": "touch.hit", "dur": 0.7, "radius": 3.5, "sparks": 0, "implode": true, "style": "light", "color2": "$warm", "glow": 0.8 },
+      { "type": "slash", "at": "touch.hit+0.1", "dur": 1, "length": 2.5, "width": 0.4, "randomAngle": 70, "curve": 0, "spread": 1, "out": 0.8, "style": "light", "repeat": 3, "every": 0 },
+      { "type": "light", "at": "touch.hit", "dur": 1.6, "power": 2.5, "radius": 20, "in": 0.2, "out": 0.8 },
+      { "type": "sound", "at": "touch.hit", "name": "chime", "pitch": -3 },
+      { "type": "text", "at": "touch.hit+0.6", "text": "раны закрылись", "look": "rise", "color": "$warm" }
+    ]
+  }
+}

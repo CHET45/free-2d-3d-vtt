@@ -34,12 +34,12 @@
 
 ## For the author of scenes and abilities
 
-- What a scene is made of, [in English](en/scene-files.md) and [in Russian](guide/scene-files.md), then [the scene API](AUTHORING.md)
-- [Способности: как написать](abilities.md) and [the reference of effect blocks](fx-reference.md) (generated)
-- [Объекты сцены: библиотека и файл сцены](objects.md)
+- What a scene is made of, [in English](en/scene-files.md) and [in Russian](guide/scene-files.md), then the scene API, [in English](en/authoring.md) and [in Russian](AUTHORING.md)
+- How to write an ability, [in English](en/abilities.md) and [in Russian](abilities.md), and [the reference of effect blocks](fx-reference.md) (generated)
+- Scene objects: the library, the scene file and zones, [in English](en/objects-format.md) and [in Russian](objects.md)
 
 ## For the developer
 
 - [How the code is put together](architecture/overview.md)
-- [Как добавлять функции](guide/extending.md) (in Russian)
+- How to add features, [in English](en/extending.md) and [in Russian](guide/extending.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md), [CHANGELOG.md](../CHANGELOG.md), [SECURITY.md](../SECURITY.md)

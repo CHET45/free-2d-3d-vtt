@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "id": "ice-storm",
+  "name": "Град",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "❅", "color": "#a8c8ff", "frame": "technique", "svg": "<path d='M16 30a8 8 0 0 1 3-15a11 11 0 0 1 21-2a9 9 0 0 1 9 17z' fill='#5b6b86' stroke='#0b0b10' stroke-width='3' stroke-linejoin='round'/><path d='M22 22a7 7 0 0 1 12-4' fill='none' stroke='#ffffff' stroke-opacity='.5' stroke-width='2.5' stroke-linecap='round'/><polygon points='20,36 24,40 20,44 16,40' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><polygon points='34,38 39,43 34,48 29,43' fill='#ffffff' stroke='#0b0b10' stroke-width='2'/><polygon points='46,34 50,38 46,42 42,38' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><polygon points='27,48 30,51 27,54 24,51' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><polygon points='42,49 45,52 42,55 39,52' fill='currentColor' stroke='#0b0b10' stroke-width='2'/>" },
+  "description": "На круг радиусом 20 футов обрушивается град из льдин, твёрдых как камень: он бьёт и морозит каждого внизу, а засыпанная им земля до конца следующего хода заклинателя становится труднопроходимой.",
+  "source": "SRD 5.1: Ice Storm",
+  "gmNotes": "",
+  "cost": "4-й круг, действие",
+  "range": 300,
+  "target": { "kind": "point", "area": { "shape": "circle", "radius": 20 } },
+  "leaves": {
+    "look": {
+      "body": "flat",
+      "pattern": "hex",
+      "fill": 0.35,
+      "edge": 0.7,
+      "motion": "still"
+    },
+    "note": "Земля засыпана градом: труднопроходимая местность.",
+    "rounds": 2
+  },
+  "fx": {
+    "palette": { "ice": "#e6f3ff", "cloud": "#3c4658" },
+    "blocks": [
+      { "type": "grade", "dur": 3.4, "dim": 0.45, "in": 0.5, "out": 0.8 },
+      { "type": "particles", "on": { "at": "point.feet", "offset": [0, 40, 0] }, "dur": 3.2, "count": 50, "radius": "area", "inArea": true, "speed": 2, "life": 3, "size": 5, "sprite": "smoke", "color": "$cloud", "glow": 0, "note": "a dark storm cloud gathers forty feet up" },
+      { "type": "sound", "name": "rumble", "gain": 0.6, "pitch": -6, "dur": 3.2 },
+      { "type": "projectile", "id": "hail", "at": 0.6, "from": { "at": "area.feet", "offset": [0, 40, 0] }, "to": "area.feet", "dur": 0.32, "shape": "shard", "size": 2, "trail": 10, "style": "solid", "color": "$ice", "glow": 0.6, "ease": "in", "repeat": 24, "every": 0.07 },
+      { "type": "burst", "at": "hail.hit", "on": "area.feet", "dur": 0.35, "shape": "star", "radius": 3, "sparks": 6, "style": "solid", "color": "$ice", "glow": 0, "repeat": 24, "every": 0.07 },
+      { "type": "sound", "at": "hail.hit", "name": "thud", "gain": 0.35, "pitch": 6, "repeat": 12, "every": 0.14 },
+      { "type": "area", "at": "hail.hit", "shape": "circle", "dur": 3.2, "radius": "area", "pattern": "grid", "fill": 0.4, "in": 1.6, "out": 0.8, "appear": "fade", "style": "light", "color": "$ice", "note": "the ground whitens as the hail piles up" },
+      { "type": "react", "at": "hail.hit", "dur": 0.3, "flash": 0.4, "color": "$ice", "shake": 0.2, "squash": -0.1, "repeat": 5, "every": 0.33, "stagger": 0 },
+      { "type": "shake", "at": "hail.hit", "dur": 1.7, "power": 0.3, "freq": 18, "decay": false }
+    ]
+  }
+}

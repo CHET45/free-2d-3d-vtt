@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": "sacred-flame",
+  "name": "Священное пламя",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "✧", "color": "#ffe27a", "frame": "technique", "svg": "<path d='M24 6h16L36 34H28z' fill='currentColor' fill-opacity='.45'/><path d='M32 56C21 56 17 47 22 38C24 43 27 43 27 39C27 33 31 29 32 24C34 31 42 35 42 45C42 52 38 56 32 56z' fill='currentColor' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><path d='M32 54C28 54 26 50 29 45C30 48 32 47 32 44C35 47 37 50 35 53z' fill='#ffffff'/><ellipse cx='32' cy='12' rx='12' ry='4' fill='none' stroke='#ffffff' stroke-width='3'/>" },
+  "description": "Сияние, похожее на пламя, нисходит сверху на видимое существо; укрытие от него не спасает, увернуться можно только ловкостью.",
+  "source": "SRD 5.1: Sacred Flame",
+  "gmNotes": "",
+  "cost": "Заговор, действие",
+  "range": 60,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "white": "#fffbe8", "gold": "#ffb84a" },
+    "blocks": [
+      { "type": "area", "shape": "circle", "on": "target", "dur": 2, "radius": 4, "pattern": "runes", "fill": 0.25, "in": 0.35, "out": 0.6, "spin": 0.3, "style": "light", "sfx": "chime" },
+      { "type": "beam", "id": "fall", "at": 0.4, "from": { "at": "target.feet", "offset": [0, 40, 0] }, "to": "target.feet", "dur": 0.6, "width": 3, "extend": 0.22, "out": 0.3, "pulse": 4, "ends": "none", "style": "light", "color2": "$white", "sfx": "whoosh" },
+      { "type": "burst", "at": "fall.hit", "on": "target.feet", "dur": 0.7, "shape": "column", "radius": 2.5, "height": 16, "sparks": 0, "style": "fire", "color": "#ffe9a8", "color2": "$gold", "glow": 0.5, "ease": "out", "sfx": "boom" },
+      { "type": "burst", "at": "fall.hit", "on": "target.feet", "dur": 0.5, "shape": "ring", "sparks": 0, "style": "light" },
+      { "type": "particles", "at": "fall.hit", "on": "target.feet", "dur": 1.4, "mode": "rise", "count": 50, "radius": 2.5, "speed": 9, "life": 1, "size": 0.3, "gravity": -6, "sprite": "spark", "color": "$gold" },
+      { "type": "light", "at": "fall.hit", "dur": 0.8, "color": "$gold", "power": 2, "radius": 15 },
+      { "type": "react", "at": "fall.hit", "dur": 0.5, "flash": 0.5, "color": "$white", "squash": -0.12 }
+    ]
+  }
+}

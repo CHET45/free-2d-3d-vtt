@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "turn-undead",
+  "name": "Изгнание нежити",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "✚", "color": "#fff1b8", "frame": "technique", "svg": "<path d='M12 46q20-12 40 0M18 52q14-8 28 0' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round'/><path d='M32 7v6M32 31v6M19 22h-6M51 22h-6M23 13l-4-4M41 13l4-4M23 31l-4 4M41 31l4 4' stroke='currentColor' stroke-width='3' stroke-linecap='round'/><circle cx='32' cy='22' r='8' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><path d='M32 17v10M28 21h8' stroke='#0b0b10' stroke-width='2.5' stroke-linecap='round'/><path d='M32 37v6' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/>" },
+  "description": "Жрец поднимает священный символ и читает молитву: нежить в 30 футах, что видит или слышит его, должна выдержать испытание, иначе на минуту бежит прочь.",
+  "source": "SRD 5.1: Turn Undead",
+  "gmNotes": "",
+  "cost": "Божественный канал, действие",
+  "range": null,
+  "target": { "kind": "self", "area": { "shape": "circle", "radius": 30 } },
+  "fx": {
+    "palette": { "holy": "#fff9e8", "gold": "#ffd36b" },
+    "blocks": [
+      { "type": "grade", "dur": 3, "dim": 0.35 },
+      { "type": "shape", "id": "sym", "on": "caster", "dur": 2.6, "form": "ring", "thick": 0.6, "lift": 8, "spin": 0.5, "in": 0.5, "style": "light", "glow": 2, "sfx": "chime" },
+      { "type": "light", "on": "caster", "dur": 2.8, "power": 4, "radius": 40, "in": 0.5, "out": 1 },
+      { "type": "particles", "dur": 1, "mode": "rise", "count": 30, "radius": 2, "sprite": "flake", "color": "$holy" },
+      { "type": "text", "at": "sym.hit", "on": "caster", "look": "rise" },
+      { "type": "beat", "id": "wave", "at": "sym.hit+0.15" },
+      { "type": "burst", "at": "wave.start", "on": "caster.feet", "dur": 1, "shape": "column", "radius": 2, "height": 30, "sparks": 0, "style": "light", "color2": "$holy" },
+      { "type": "burst", "at": "wave.start", "on": "caster.feet", "dur": 1.3, "shape": "ring", "radius": "area", "color": "$gold", "color2": "$holy" },
+      { "type": "area", "at": "wave.start", "dur": 2.4, "pattern": "runes", "fill": 0.12, "in": 0.9, "spin": 0.1, "style": "light", "color": "$gold" },
+      { "type": "flash", "at": "wave.start", "dur": 0.4, "color": "$holy", "power": 0.35 },
+      { "type": "sound", "at": "wave.start", "name": "gong", "gain": 0.5, "pitch": 5 },
+      { "type": "react", "at": "wave.start+0.2", "dur": 0.8, "flash": 0.5, "color": "$gold", "shake": 0.3, "push": 5, "stagger": 0.06 }
+    ]
+  }
+}

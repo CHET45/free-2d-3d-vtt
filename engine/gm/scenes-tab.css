@@ -29,3 +29,8 @@
 .gm-floors .btn .gm-note { flex: none; }
 .gm-map-foot { position: sticky; bottom: -12px; margin: 0 -2px -12px; padding: 10px 2px 14px; background: #121417; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .gm-map-warn { margin: 0; font-size: 12px; line-height: 1.4; color: var(--warn, #e6b45a); }
+.gm-kitsets { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gm-kitset { display: flex; flex-direction: column; gap: 4px; }
+.gm-kitset > .sh-chip { align-self: flex-start; }
+.gm-kitset-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gm-kitset-actions .btn { margin: 0; }

@@ -1,5 +1,7 @@
 # Как добавлять функции
 
+In English: [en/extending.md](../en/extending.md).
+
 | Что | Где |
 |---|---|
 | API сцены (ярусы, места, анимации) | `engine/scene.ts`, сборка всего вместе — `engine/app.ts` |
@@ -20,14 +22,14 @@
 | Сервер: стол, файлы кампании, загрузки | `server/`, запуск — `server/server.mjs` |
 | Сборка, запуск, новая сцена, кампания | `tools/` |
 
-Проверить всё разом: `node tools/check.mjs` — типы страниц и сервера, тесты, сборка `example`. По отдельности: `node node_modules/typescript/bin/tsc --noEmit -p .`, `node node_modules/typescript/bin/tsc -p tsconfig.server.json`, `node --test`, `node tools/build.mjs имя-сцены`.
+Проверить всё разом: `node tools/check.mjs [сцена]` — типы страниц и сервера, граница 2D и 3D, переводы, тесты, способности, которые идут со столом, и сборка сцены (по умолчанию `example`); первый шаг, который не прошёл, останавливает проверку. По отдельности: `node node_modules/typescript/bin/tsc --noEmit -p .`, `node node_modules/typescript/bin/tsc -p tsconfig.server.json`, `node --test`, `node tools/build.mjs имя-сцены`.
 
-Замер фигурок: откройте страницу с `?debug` в адресе и в консоли браузера вызовите `__tokens.stress(40, 'mix')` (16 собранных фигурок, 16 картинок и 8 моделей, видны только на этом экране), затем `await __tokens.bench()`: камера сделает оборот, и придут время кадра (среднее и 95-й процентиль), вызовы отрисовки и треугольники. `__tokens.clear()` убирает толпу. Там же `__fx` играет и останавливает анимации способностей только на этом экране (`__fx.list()`, `__fx.shot(id, t)`, `__fx.stats()`; подробно — в `docs/abilities.md`).
+Замер фигурок: откройте страницу с `?debug` в адресе и в консоли браузера вызовите `__tokens.stress(40, 'mix')` (16 собранных фигурок, 16 картинок и 8 моделей, видны только на этом экране), затем `await __tokens.bench()`: камера сделает оборот, и придут время кадра (среднее и 95-й процентиль), вызовы отрисовки и треугольники. `__tokens.clear()` убирает толпу. Там же `__fx` играет и останавливает анимации способностей только на этом экране (`__fx.list()`, `__fx.shot(id, t)`, `__fx.stats()`; подробно — в [docs/abilities.md](../abilities.md)).
 
-В `package.json` есть скрипты `start`, `dev`, `check` и `new-scene` — те же `node tools/…`. Если в пути к папке есть `&` (как `D&D`) и `npm run` на Windows ломается (так бывает со старыми версиями npm), запускайте `node` напрямую или файлы `.cmd` и `.sh`.
+В `package.json` есть скрипты `start`, `dev`, `check`, `test`, `build` и `new-scene` — те же `node tools/…` и `node --test`. Если в пути к папке есть `&` (как `D&D`) и `npm run` на Windows ломается (так бывает со старыми версиями npm), запускайте `node` напрямую или файлы `.cmd` и `.sh`.
 
 ## Ресурсы
 
-Модели и текстуры сцен и собранные фигурки процедурные: строятся в браузере кодом. Используются [three.js](https://threejs.org), [Socket.IO](https://socket.io) (MIT) и [lit-html](https://lit.dev) (BSD-3-Clause). Модели GLB читают загрузчики из поставки three.js с декодерами [Draco](https://google.github.io/draco/) (Apache-2.0) и [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT).
+Модели и текстуры сцен, которые идут со столом, и собранные фигурки процедурные: строятся в браузере кодом (своя сцена может взять и модель GLB из своей папки, `b.asset`). Используются [three.js](https://threejs.org), [Socket.IO](https://socket.io) (MIT) и [lit-html](https://lit.dev) (BSD-3-Clause). Модели GLB читают загрузчики из поставки three.js с декодерами [Draco](https://google.github.io/draco/) (Apache-2.0) и [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT).
 
-Модели GLB в репозиторий не входят: вещь библиотеки с моделью ждёт свой файл в `campaign/assets/`. Берите модели под лицензией, которая разрешает распространение, и записывайте автора, источник и лицензию каждой.
+Модели GLB в репозиторий не входят: вещь библиотеки с моделью ждёт свой файл в папке `assets/` кампании (`campaign/assets/`, когда кампания лежит в папке программы). Берите модели под лицензией, которая разрешает распространение, и записывайте автора, источник и лицензию каждой.

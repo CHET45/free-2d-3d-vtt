@@ -1,0 +1,81 @@
+{
+  "v": 1,
+  "id": "cauldron",
+  "group": "Таверна",
+  "name": "Котёл",
+  "note": "Пузатый чугунный котёл на треноге. В нём булькает густое варево, под ним тлеют угли.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "cyl",
+          "r": 0.3,
+          "top": 0,
+          "h": 0.25,
+          "at": [0, 0, 0],
+          "color": "#ff7a1a",
+          "mat": "glow"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 0.95, 0.06],
+          "at": [-0.48, 0, 0.28],
+          "color": "#2f2f33",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 0.95, 0.06],
+          "at": [0.48, 0, 0.28],
+          "color": "#2f2f33",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 0.95, 0.06],
+          "at": [0, 0, -0.55],
+          "color": "#2f2f33",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.32,
+          "top": 0.46,
+          "h": 0.5,
+          "at": [0, 0.3, 0],
+          "color": "#26262a",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.48,
+          "h": 0.06,
+          "at": [0, 0.8, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.43,
+          "h": 0.02,
+          "at": [0, 0.83, 0],
+          "color": "#7fc24a",
+          "mat": "glow"
+        }
+      ]
+    }
+  },
+  "hp": 20,
+  "tough": 5,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null,
+  "traits": {
+    "light": {"r":5,"tone":"fire","on":true}
+  }
+}

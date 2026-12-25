@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "id": "lay-on-hands",
+  "name": "Наложение рук",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "+", "color": "#ffc98a", "frame": "support", "svg": "<circle cx='32' cy='31' r='19' fill='currentColor' fill-opacity='.25' stroke='currentColor' stroke-width='3'/><g fill='#0b0b10' stroke='#0b0b10' stroke-width='4' stroke-linejoin='round'><rect x='23' y='28' width='19' height='18' rx='6'/><rect x='23' y='16' width='4.5' height='17' rx='2.2'/><rect x='28.2' y='13' width='4.5' height='19' rx='2.2'/><rect x='33.4' y='14' width='4.5' height='18' rx='2.2'/><rect x='38.4' y='18' width='4' height='14' rx='2'/><rect x='17' y='29' width='4.5' height='13' rx='2.2' transform='rotate(-40 19 36)'/></g><g fill='#fff3e0'><rect x='23' y='28' width='19' height='18' rx='6'/><rect x='23' y='16' width='4.5' height='17' rx='2.2'/><rect x='28.2' y='13' width='4.5' height='19' rx='2.2'/><rect x='33.4' y='14' width='4.5' height='18' rx='2.2'/><rect x='38.4' y='18' width='4' height='14' rx='2'/><rect x='17' y='29' width='4.5' height='13' rx='2.2' transform='rotate(-40 19 36)'/></g><path d='M48 8Q48.7 11.3 52 12Q48.7 12.7 48 16Q47.3 12.7 44 12Q47.3 11.3 48 8z' fill='#ffffff'/>" },
+  "description": "Паладин касается существа и отдаёт ему часть своего запаса исцеления; тем же запасом он может снять болезнь или яд. На нежить и конструкты не действует.",
+  "source": "SRD 5.1: Lay on Hands",
+  "gmNotes": "",
+  "cost": "Особенность паладина, действие",
+  "range": 5,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "warm": "#fff4dc" },
+    "blocks": [
+      { "type": "aura", "dur": 1.4, "in": 0.5, "out": 0.5, "style": "light" },
+      { "type": "particles", "on": "caster.center", "dur": 1.2, "mode": "orbit", "count": 24, "radius": 1.5, "speed": 3, "sprite": "flake", "color": "$warm" },
+      { "type": "sound", "name": "hum", "gain": 0.2, "pitch": -5, "dur": 2.5 },
+      { "type": "strike", "id": "touch", "at": 0.3, "windup": 0.4, "lunge": 0.45, "recoil": 0.6, "back": 0.3, "swing": "none", "knock": 0, "ease": "inOut" },
+      { "type": "beam", "at": "touch.hit", "from": "caster.center", "to": "target.center", "dur": 2, "width": 0.8, "extend": 0.3, "out": 0.6, "pulse": 2, "ends": "ring", "style": "light", "color2": "$warm" },
+      { "type": "aura", "at": "touch.hit", "on": "target", "dur": 2.4, "size": 1.2, "motes": 20, "in": 0.8, "out": 0.8, "pulse": 1, "style": "light" },
+      { "type": "area", "at": "touch.hit", "shape": "circle", "on": "target", "dur": 2.2, "radius": 4, "pattern": "ripples", "in": 0.6, "out": 0.8, "pulse": 1, "style": "light" },
+      { "type": "particles", "at": "touch.hit", "on": "target", "dur": 1.6, "mode": "gather", "radius": 5, "speed": 4, "life": 1, "sprite": "flake", "color": "$warm" },
+      { "type": "light", "at": "touch.hit", "dur": 2.4, "power": 2.5, "radius": 18, "in": 0.6, "out": 1 },
+      { "type": "sound", "at": "touch.hit", "name": "chime", "gain": 0.5, "pitch": -7 },
+      { "type": "text", "at": "touch.hit+0.6", "look": "rise" }
+    ]
+  }
+}

@@ -122,6 +122,8 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-kit-row img { flex: none; border-radius: 50%; }
 .gm-kit-name { flex: 1; min-width: 0; font-size: 12.5px; }
 .gm-kit-name small { display: block; font-size: 11px; color: var(--muted); }
+/* the bestiary is long: it scrolls by itself so the figurines below stay near */
+.gm-kit-list { max-height: min(420px, 55vh); overflow-y: auto; overscroll-behavior: contain; }
 
 /* «Заготовки встреч» */
 .gm-encounters form { display: flex; align-items: flex-end; gap: 6px; }

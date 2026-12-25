@@ -204,9 +204,9 @@ export interface SceneBuilder {
   ripple(...surfaces: THREE.Mesh[]): void;
   /**
    * A part of the map (a zone: `hall`, `yard`, …): these objects hide together while the part is out of the camera's
-   * view and its sun shadow cannot reach the view, at any distance. In the view it hides only past `far` metres from
-   * the camera (an opt-in: without it, never by distance), past the far end of the scene's fog, or when it covers
-   * under 2 pixels. Its box is theirs, joined with every other object of the same id (one group per level); the loose
+   * view, at any distance; its sun shadow stays. In the view it hides only past `far` metres from the camera (an
+   * opt-in: without it, never by distance), past the far end of the scene's fog, or when it covers under 2 pixels.
+   * Its box is theirs, joined with every other object of the same id (one group per level); the loose
    * things of a level inside the box join the part by themselves (so a thing that moves must not stand loose on a
    * level). Objects tagged `userData.part = id` are parts the same way. The ids go into the sight file of the fog of
    * war. Throws on an id that fails `isId` and on a bad `far`; a second `far` for the same id replaces the first.

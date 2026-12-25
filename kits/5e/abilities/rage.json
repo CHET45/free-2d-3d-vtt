@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "rage",
+  "name": "Ярость",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "!", "color": "#e8321e", "frame": "state", "svg": "<path d='M32 10C36 20 46 22 46 36C46 46 40 51 32 51C24 51 18 46 18 36C18 28 23 26 24 17C28 21 30 23 32 10z' fill='currentColor' stroke='#2a0505' stroke-width='2.5' stroke-linejoin='round'/><path d='M23 31l8 4M41 31l-8 4' stroke='#2a0505' stroke-width='3.5' stroke-linecap='round'/><path d='M25 35l5 2.5l-5 1z M39 35l-5 2.5l5 1z' fill='#ffffff'/><path d='M25 44l3.5-3l3.5 3l3.5-3l3.5 3' fill='none' stroke='#ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/>" },
+  "description": "Варвар впадает в ярость на минуту: сильнее бьёт, лучше держит удары оружием и не может колдовать.",
+  "source": "SRD 5.1: Rage",
+  "gmNotes": "",
+  "cost": "Особенность варвара, бонусное действие",
+  "range": null,
+  "target": { "kind": "self" },
+  "fx": {
+    "palette": { "soot": "#3a0d08", "ember": "#ff8a3a", "blood": "#8a1a0c" },
+    "blocks": [
+      { "type": "grade", "dur": 1.6, "dim": 0.4, "in": 0.2, "out": 0.6 },
+      { "type": "aura", "dur": 0.6, "size": 1.2, "motes": 10, "style": "smoke", "color": "$soot", "color2": "$main" },
+      { "type": "sound", "name": "rumble", "gain": 0.5, "dur": 0.6 },
+      { "type": "beat", "id": "roar", "at": 0.6 },
+      { "type": "react", "at": "roar.start", "on": "caster", "dur": 0.6, "color": "$main", "shake": 0.35, "squash": 0.2, "ease": "outBack" },
+      { "type": "burst", "at": "roar.start", "on": "caster.feet", "dur": 0.9, "shape": "ring", "radius": 8, "sparks": 30, "style": "smoke", "color": "$soot", "color2": "$main" },
+      { "type": "aura", "at": "roar.start", "dur": 2.2, "size": 1.3, "motes": 40, "pulse": 3, "style": "fire", "color2": "$ember" },
+      { "type": "particles", "at": "roar.start", "on": "caster.feet", "dur": 2.2, "mode": "rise", "count": 35, "radius": 3, "speed": 5, "life": 1.4, "gravity": -4, "sprite": "smoke", "color": "$blood" },
+      { "type": "shake", "at": "roar.start", "dur": 0.6, "power": 0.6, "freq": 18 },
+      { "type": "sound", "at": "roar.start", "pitch": -9 },
+      { "type": "text", "at": "roar.start+0.1", "on": "caster", "look": "shake", "size": 1.4 },
+      { "type": "code", "at": "roar.start", "effect": "contour", "dur": 3, "lasts": { "turns": 10 }, "params": { "color2": "$ember", "width": 0.9, "power": 1.4, "speed": 1.6, "pulse": 1.2 } }
+    ]
+  }
+}

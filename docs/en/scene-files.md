@@ -129,7 +129,7 @@ export default defineScene({
 ```
 
 What `build(b)` offers, in short; every field of a scene and every method with its parameters and examples is in
-[docs/AUTHORING.md](../AUTHORING.md) (in Russian):
+[How to write a scene](authoring.md):
 
 | Tool | What it is for |
 |---|---|

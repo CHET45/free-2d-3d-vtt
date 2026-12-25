@@ -15,9 +15,9 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import http from 'node:http';
 import { networkInterfaces } from 'node:os';
-import { dirname, extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dataDir, launcher, places, ROOT, sceneFolders } from '../tools/paths.mjs';
+import { dataDir, KIT_DIR, KITS, launcher, places, ROOT, sceneFolders } from '../tools/paths.mjs';
 import { SQUEEZED } from '../tools/squeeze.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
 import { ENTER_HEADERS, enterPage, GM_ENTER, gmLink } from './gm-enter.mjs';
@@ -444,6 +444,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { PORTABLE_LIMITS } = await import(pathToFileURL(join(ROOT, 'shared', 'portable-assets.ts')).href);
   const { openPictures } = await import(pathToFileURL(join(HERE, 'pictures.ts')).href);
   const { openStorage } = await import(pathToFileURL(join(HERE, 'storage.ts')).href);
+  const { kitsState, takeKit } = await import(pathToFileURL(join(HERE, 'kits.ts')).href);
   const { iconFile, manifest, MANIFEST_PATH } = await import(pathToFileURL(join(HERE, 'home-screen.ts')).href);
   const { openNewVersion } = await import(pathToFileURL(join(HERE, 'new-version.ts')).href);
   const { SOURCE_URL } = await import(pathToFileURL(join(ROOT, 'shared', 'source.ts')).href);
@@ -634,6 +635,30 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     const data = campaignDir === places().campaignDir ? dataDir() : null;
     return { folder: data ?? campaignDir, apart: data !== null };
   }
+  /** «Наборы»: the content kits beside the table (server/kits.ts), and taking one into the campaign. */
+  const kitPlaces = {
+    campaign: campaignDir,
+    base: resolve(KIT_DIR) === resolve(campaignDir) ? null : KIT_DIR,
+    kits: KITS,
+    examples: [...KIT].map((id) => join(ROOT, 'scenes', id)),
+    record: campaignDir === places().campaignDir ? places().starterFile : join(dirname(campaignDir), 'starter.json'),
+  };
+  async function kitsApi(req, res, path) {
+    if (path === '/gm/api/kits' && req.method === 'GET') return sendJson(res, 200, kitsState(kitPlaces));
+    if (path !== '/gm/api/kits/take' || req.method !== 'POST') return notFound(res);
+    const body = await readJson(req, 1000);
+    const id = typeof body?.id === 'string' ? body.id : '';
+    const r = takeKit(kitPlaces, id, body?.instead === true);
+    if (!r.ok) {
+      if (r.why) log.write(`Набор «${id}» не записан: ${r.why}`);
+      return sendJson(res, r.why ? 500 : 409, { error: r.error });
+    }
+    const { files, ...counts } = r;
+    table.filesGiven(files);
+    log.write(`Набор «${id}»: способностей и вещей новых ${r.added}, обновлено ${r.updated}, убрано стартовых ${r.removed}`);
+    const abilities = files.filter((f) => f.startsWith('abilities/')).map((f) => f.slice('abilities/'.length, -'.json'.length));
+    sendJson(res, 200, { ...counts, given: abilities, ...kitsState(kitPlaces) });
+  }
   /** «Прежняя расстановка» of the scene on the table. */
   async function layoutsApi(req, res, path) {
     if (path === '/gm/api/layouts' && req.method === 'GET') return sendJson(res, 200, { versions: await table.layouts.list() });
@@ -767,7 +792,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if (!map2d || req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie)) || !IMAGE_RE.test(name)) return notFound(res);
       return void sendPicture(res, join(folder, scene, name), 'no-store');
     }
-    if (/^\/gm\/api\/(scenes|storage|pictures|workshop|layouts|campaign)(\/|$)/.test(path)) {
+    if (/^\/gm\/api\/(scenes|storage|pictures|workshop|layouts|campaign|kits)(\/|$)/.test(path)) {
       if (!keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
       // a page of another site cannot change the scenes with the GM's cookie
       const { origin, host: at } = req.headers;
@@ -777,6 +802,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if (picture) return void sendPicture(res, picture, 'no-store');
       if (/^\/gm\/api\/(scenes|storage|pictures)/.test(path)) return void scenesApi(req, res, path);
       const job = path.startsWith('/gm/api/layouts') ? layoutsApi(req, res, path)
+        : path.startsWith('/gm/api/kits') ? kitsApi(req, res, path)
         : req.method === 'GET' && path === '/gm/api/campaign' && url.searchParams.has('where') ? sendJson(res, 200, campaignPlace())
         : req.method === 'GET' && path === '/gm/api/campaign' ? campaignArchive(res, url.searchParams.has('check')) : notFound(res);
       return void Promise.resolve(job).catch((e) => {

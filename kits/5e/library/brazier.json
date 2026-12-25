@@ -1,0 +1,78 @@
+{
+  "v": 1,
+  "id": "brazier",
+  "group": "Подземелье",
+  "name": "Жаровня",
+  "note": "Железная чаша на высокой ножке, полная раскалённых углей.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "cyl",
+          "r": 0.28,
+          "top": 0.12,
+          "h": 0.08,
+          "at": [0, 0, 0],
+          "color": "#2f2f33",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.05,
+          "h": 0.8,
+          "at": [0, 0.08, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.14,
+          "top": 0.36,
+          "h": 0.22,
+          "at": [0, 0.85, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.32,
+          "h": 0.03,
+          "at": [0, 1.05, 0],
+          "color": "#ff4a10",
+          "mat": "glow"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.24,
+          "top": 0,
+          "h": 0.5,
+          "at": [0, 1.07, 0],
+          "color": "#ff8a2a",
+          "mat": "glow"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.12,
+          "top": 0,
+          "h": 0.35,
+          "at": [0.05, 1.08, 0.04],
+          "color": "#ffe08a",
+          "mat": "glow"
+        }
+      ]
+    }
+  },
+  "hp": 12,
+  "tough": 5,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null,
+  "traits": {
+    "light": {"r":9,"tone":"fire","on":true}
+  }
+}

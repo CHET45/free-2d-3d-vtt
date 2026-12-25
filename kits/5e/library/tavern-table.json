@@ -1,0 +1,76 @@
+{
+  "v": 1,
+  "id": "tavern-table",
+  "group": "Таверна",
+  "name": "Длинный стол",
+  "note": "Длинный дощатый стол в царапинах и тёмных кругах от кружек.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [2, 0.08, 0.9],
+          "at": [0, 0.72, 0],
+          "color": "#8a5f3a"
+        },
+        {
+          "kind": "box",
+          "size": [0.1, 0.72, 0.1],
+          "at": [-0.88, 0, -0.35],
+          "color": "#5c3d24"
+        },
+        {
+          "kind": "box",
+          "size": [0.1, 0.72, 0.1],
+          "at": [0.88, 0, -0.35],
+          "color": "#5c3d24"
+        },
+        {
+          "kind": "box",
+          "size": [0.1, 0.72, 0.1],
+          "at": [-0.88, 0, 0.35],
+          "color": "#5c3d24"
+        },
+        {
+          "kind": "box",
+          "size": [0.1, 0.72, 0.1],
+          "at": [0.88, 0, 0.35],
+          "color": "#5c3d24"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.05,
+          "h": 0.13,
+          "at": [0.45, 0.8, 0.15],
+          "color": "#9a9a94",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.05,
+          "h": 0.13,
+          "at": [-0.3, 0.8, -0.2],
+          "color": "#9a9a94",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.03,
+          "h": 0.12,
+          "at": [0, 0.8, 0],
+          "color": "#e8dcc0"
+        }
+      ]
+    }
+  },
+  "hp": 15,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

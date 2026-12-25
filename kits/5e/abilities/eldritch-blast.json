@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "id": "eldritch-blast",
+  "name": "Мистический заряд",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "✶", "color": "#a35cff", "frame": "technique", "svg": "<circle cx='32' cy='32' r='17' fill='#0b0b10' stroke='currentColor' stroke-width='3.5'/><path d='M8 40L20 30L26 36L38 22L44 28L56 16' fill='none' stroke='#6dff9e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><path d='M8 40L20 30L26 36L38 22L44 28L56 16' fill='none' stroke='#ffffff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/><circle cx='32' cy='32' r='4' fill='currentColor'/>" },
+  "description": "Из руки вырывается трещащий луч чистой силы. С ростом уровня лучей становится больше, и их можно направить в разные цели.",
+  "source": "SRD 5.1: Eldritch Blast",
+  "gmNotes": "",
+  "cost": "Заговор, действие",
+  "range": 120,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "void": "#120420", "fel": "#6dff9e" },
+    "blocks": [
+      { "type": "particles", "on": "caster.center", "dur": 0.45, "mode": "orbit", "count": 30, "radius": 2.2, "speed": 14, "life": 0.4, "size": 0.25, "sprite": "spark", "color": "$fel", "sfx": "charge" },
+      { "type": "aura", "dur": 0.55, "ring": false, "motes": 0, "color2": "$void" },
+      { "type": "beam", "id": "blast", "at": 0.4, "dur": 0.65, "width": 2.2, "extend": 0.1, "out": 0.3, "jitter": 0.25, "pulse": 14, "ends": "ring", "color2": "$main", "glow": 1.4, "sfx": "crackle" },
+      { "type": "beam", "at": "blast.start", "dur": 0.62, "width": 0.9, "extend": 0.1, "out": 0.3, "jitter": 0.25, "ends": "none", "style": "ink", "color": "$void" },
+      { "type": "beam", "at": "blast.start+0.03", "dur": 0.55, "width": 0.6, "jitter": 0.9, "ends": "none", "style": "lightning", "color": "$fel" },
+      { "type": "burst", "at": "blast.hit", "dur": 0.5, "shape": "shock", "radius": 3.5, "sparks": 30, "color2": "$void", "glow": 0.7, "sfx": "zap" },
+      { "type": "burst", "at": "blast.hit+0.05", "dur": 0.35, "shape": "star", "radius": 2.5, "sparks": 0, "style": "lightning", "color": "$fel" },
+      { "type": "react", "at": "blast.hit", "dur": 0.45, "color": "$fel", "shake": 0.25, "push": 2 }
+    ]
+  }
+}

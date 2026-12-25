@@ -16,6 +16,7 @@ import { isVtt, openVtt, VTT_FILES, vttPicture, vttSummary } from './uvtt.ts';
 import { heard, t } from '../../shared/i18n.ts';
 import { starter } from '../../shared/starter.ts';
 import { said } from './said.ts';
+import { kitsBlock } from './table/kits.ts';
 import { onCurtain } from '../net/scene-curtain.ts';
 
 /** `kit`: comes with the table and is replaced with it, so the GM works on a copy. */
@@ -142,6 +143,8 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   let done = '';
   let showAll = false;
   let welcome = false;
+  /** The kits of the first steps: while nobody has played, one may take the place of the starter set. */
+  const kits = kitsBlock(() => paint());
   let editing = false;
   /** A scene is being removed or brought back: a second click would be about one already gone. */
   let changing = false;
@@ -160,6 +163,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       error = '';
       // nothing but the examples yet: the GM has just installed the table
       welcome = state.scenes.length > 0 && state.scenes.every((s) => s.kit) && !welcomed.get();
+      if (welcome) void kits.load();
       if (welcome && first) o.greet?.();
     } catch {
       error = t('Не удалось получить список сцен.');
@@ -371,6 +375,8 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
         <li><b>${t('Игроки.')}</b> ${t('Там ссылка на стол и всё, что игрокам можно.')}
           <button class="btn" type="button" @click=${() => shell.show('players')}>${t('Открыть «Игроки»')}</button></li>
       </ol>
+      ${kits.any() ? html`<p class="gm-note"><b>${t('Способности и вещи.')}</b> ${t('Выберите набор, с которым начнёте. Позже наборы есть в «Способностях».')}</p>
+        ${kits.template()}` : nothing}
       <div><button class="btn" type="button" @click=${() => {
         welcomed.set();
         welcome = false;

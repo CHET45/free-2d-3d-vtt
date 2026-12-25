@@ -25,6 +25,7 @@ What client and server both run: the model, the protocol (`protocol.ts` gathers 
 - In views (`effectsFor`) never one of a cast only the GM saw below the GM, the ability id the GM's, the source's name only to a viewer the cast reached by name or who owns the ability (`effectNamer`, `castShown`), never in a view not told who looks (the fog's frozen copies)
 - A «Назад» never brings an ended effect back beside a newer cast of the same ability
 - `shared/lasting.ts` `lastingDefense` adds their `defense` to Защита on the page (`defenseOf(c, defenseTokens(…))`: every figurine of a unique character, the one in view of a template), never to the sheet.
+- `shared/kits.ts` — what the server tells the GM's page of the content kits
 - `shared/rig.ts`: the id grammar of rigs, acts and states and a token's lasting `states` (≤ 8; rig states only, condition icons read `conditions`) and current `act` (id, target, `t0` stamped by the server): set by the GM alone through `token:patch` or by a cast's `does` of kind `state` (which stamps `name`, the chain of abilities before its colon, and `round`, so the state shows as a chip «Рвётся к вратам ∞»), kept in the table file, public in views except a target the viewer may not know (`actTargetShown`).
 
 ## The words of the interface: `shared/i18n.ts`

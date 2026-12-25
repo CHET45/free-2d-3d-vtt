@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "id": "ray-of-frost",
+  "name": "Луч холода",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "❆", "color": "#7fd6ff", "frame": "technique", "svg": "<path d='M10 54L36 28' stroke='currentColor' stroke-width='6' stroke-linecap='round'/><path d='M10 54L36 28' stroke='#ffffff' stroke-width='2' stroke-linecap='round'/><path d='M42 10v32M26 26h32M31 15l22 22M53 15L31 37' stroke='#ffffff' stroke-width='3.5' stroke-linecap='round'/><path d='M42 10v32M26 26h32M31 15l22 22M53 15L31 37' stroke='currentColor' stroke-width='1.6' stroke-linecap='round'/><circle cx='42' cy='26' r='4' fill='currentColor' stroke='#0b0b10' stroke-width='1.5'/>" },
+  "description": "Бело-голубой луч стужи бьёт в существо; от попадания оно ненадолго двигается медленнее.",
+  "source": "SRD 5.1: Ray of Frost",
+  "gmNotes": "",
+  "cost": "Заговор, действие",
+  "range": 60,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "ice": "#e6f8ff" },
+    "blocks": [
+      { "type": "aura", "dur": 0.45, "shell": false, "motes": 10, "style": "light", "sfx": "charge" },
+      { "type": "beam", "id": "ray", "at": 0.3, "width": 1.4, "extend": 0.18, "out": 0.35, "pulse": 6, "ends": "ring", "style": "light", "light": true, "sfx": "zap" },
+      { "type": "beam", "at": "ray.start+0.04", "dur": 0.7, "width": 0.35, "extend": 0.16, "ends": "none", "style": "light", "color": "$ice" },
+      { "type": "area", "at": "ray.hit", "shape": "circle", "on": "target", "dur": 2.4, "radius": 4, "pattern": "cracks", "fill": 0.45, "in": 0.2, "out": 0.8, "style": "light", "color": "$ice" },
+      { "type": "shape", "at": "ray.hit", "on": "target", "dur": 2.2, "form": "spike", "size": 1.2, "height": 3.5, "spread": 3, "in": 0.2, "appear": "rise", "vanish": "shatter", "style": "light", "color": "$ice", "repeat": 6, "every": 0.04, "sfx": "shatter" },
+      { "type": "particles", "at": "ray.hit", "on": "target.center", "dur": 1.2, "radius": 2, "speed": 8, "life": 0.9, "size": 0.3, "gravity": 6, "sprite": "flake", "color": "$ice" },
+      { "type": "react", "at": "ray.hit", "dur": 0.6, "color": "$main", "shake": 0.1, "squash": -0.08 },
+      { "type": "text", "at": "ray.hit+0.3", "text": "медленнее", "look": "shake", "color": "$ice" }
+    ]
+  }
+}

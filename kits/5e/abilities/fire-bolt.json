@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "fire-bolt",
+  "name": "Огненный снаряд",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "▲", "color": "#ff7b22", "frame": "technique", "svg": "<path d='M14 50L36 22L44 30z' fill='#ffb347' fill-opacity='.55'/><path d='M18 49L37 25L41 29z' fill='#ffe08a'/><circle cx='42' cy='24' r='10' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><circle cx='42' cy='24' r='5.5' fill='#ffd36a'/><circle cx='43.5' cy='22.5' r='2.4' fill='#ffffff'/><circle cx='24' cy='46' r='2' fill='#ffd36a'/><circle cx='18' cy='38' r='1.6' fill='#ffb347'/>" },
+  "description": "Бросает в существо или предмет искру огня; горючая вещь, которую никто не держит, от попадания вспыхивает.",
+  "source": "SRD 5.1: Fire Bolt",
+  "gmNotes": "",
+  "cost": "Заговор, действие",
+  "range": 120,
+  "target": { "kind": "token", "objects": "any" },
+  "fx": {
+    "palette": { "hot": "#ffe08a", "ash": "#5a2a10" },
+    "blocks": [
+      { "type": "particles", "on": "caster.center", "dur": 0.3, "mode": "gather", "count": 18, "radius": 2, "life": 0.25, "size": 0.25, "sprite": "spark", "color": "$hot", "sfx": "pop" },
+      { "type": "projectile", "id": "mote", "at": 0.25, "dur": 0.32, "size": 1.5, "trail": 16, "sparks": 30, "style": "fire", "color2": "$hot", "glow": 1.4, "light": true, "ease": "in", "sfx": "whoosh" },
+      { "type": "burst", "at": "mote.hit", "dur": 0.45, "radius": 2.5, "sparks": 36, "scorch": 4, "style": "fire", "color2": "$hot", "glow": 0.6, "sfx": "thud" },
+      { "type": "particles", "at": "mote.hit", "on": "target.feet", "dur": 1, "mode": "rise", "count": 24, "radius": 1.5, "speed": 5, "life": 0.7, "size": 0.25, "gravity": -4, "sprite": "spark" },
+      { "type": "particles", "at": "mote.hit+0.1", "on": "target.center", "dur": 0.9, "mode": "rise", "count": 10, "radius": 1, "speed": 3, "size": 0.8, "sprite": "smoke", "color": "$ash" },
+      { "type": "react", "at": "mote.hit", "color": "$hot", "push": 0.8 }
+    ]
+  }
+}

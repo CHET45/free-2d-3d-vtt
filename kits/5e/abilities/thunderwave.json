@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "id": "thunderwave",
+  "name": "Волна грома",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "≫", "color": "#6fa8ff", "frame": "technique", "svg": "<rect x='13' y='13' width='38' height='38' rx='3' fill='none' stroke='currentColor' stroke-width='4'/><rect x='21' y='21' width='22' height='22' rx='2' fill='none' stroke='#ffffff' stroke-width='3.5'/><rect x='28' y='28' width='8' height='8' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><path d='M8 32h4M52 32h4M32 8v4M32 52v4' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/>" },
+  "description": "От заклинателя катится громовая волна: всех в кубе 15 футов перед ним бьёт звуком и отбрасывает прочь, незакреплённые вещи разлетаются, а грохот слышен очень далеко.",
+  "source": "SRD 5.1: Thunderwave",
+  "gmNotes": "",
+  "cost": "1-й круг, действие",
+  "range": null,
+  "target": { "kind": "direction", "area": { "shape": "line", "length": 15, "width": 15 } },
+  "fx": {
+    "palette": { "dust": "#c2b49a", "air": "#e4efff" },
+    "blocks": [
+      { "type": "strike", "id": "clap", "to": "point", "windup": 0.3, "lunge": 0.08, "reach": 0, "back": 1.2, "swing": "thrust", "knock": 0, "color": "$air" },
+      { "type": "shape", "at": "clap.hit", "on": { "at": "caster.feet", "offset": [0, 0, 3] }, "dur": 0.22, "form": "slab", "size": 15, "height": 12, "thick": 1, "in": 0.04, "out": 0.14, "color": "$air", "glow": 1.4, "note": "three slabs of air: the front sweeps through the cube" },
+      { "type": "shape", "at": "clap.hit+0.07", "on": { "at": "caster.feet", "offset": [0, 0, 8] }, "dur": 0.22, "form": "slab", "size": 15, "height": 12, "thick": 1, "in": 0.04, "out": 0.14, "color": "$air", "glow": 1.4 },
+      { "type": "shape", "at": "clap.hit+0.14", "on": { "at": "caster.feet", "offset": [0, 0, 14] }, "dur": 0.3, "form": "slab", "size": 15, "height": 12, "thick": 1, "in": 0.04, "out": 0.2, "color": "$air", "glow": 1.4 },
+      { "type": "area", "at": "clap.hit", "dur": 1.6, "pattern": "ripples", "fill": 0.25, "in": 0.2, "out": 0.9, "pulse": 4 },
+      { "type": "burst", "at": "clap.hit", "on": { "at": "caster.center", "offset": [0, 0, 7.5] }, "dur": 0.45, "shape": "shock", "radius": 8, "sparks": 0, "color": "$air" },
+      { "type": "particles", "at": "clap.hit", "on": "point", "dur": 1.2, "mode": "rise", "count": 45, "radius": "area", "inArea": true, "speed": 5, "life": 1, "size": 0.8, "sprite": "smoke", "color": "$dust" },
+      { "type": "flash", "at": "clap.hit", "mode": "vignette", "dur": 0.5, "color": "#0b1530", "power": 0.6 },
+      { "type": "text", "at": "clap.hit", "on": "caster", "text": "БУМ!", "dur": 0.9, "look": "shake", "color": "$air", "size": 2 },
+      { "type": "sound", "at": "clap.hit", "pitch": -10 },
+      { "type": "sound", "at": "clap.hit", "name": "thud", "gain": 1, "pitch": -12 },
+      { "type": "shake", "at": "clap.hit", "dur": 0.6, "power": 0.9, "freq": 14 },
+      { "type": "react", "at": "clap.hit+0.04", "dur": 0.8, "flash": 0.4, "shake": 0.3, "push": 10, "stagger": 0.02 }
+    ]
+  }
+}

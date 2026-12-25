@@ -33,8 +33,10 @@ const fill = (text: string, values: readonly unknown[]): string => text
   .replace(CHOICE, (_, i: string, one: string, many: string) => (Number(values[Number(i)]) === 1 ? one : many))
   .replace(SLOT, (_, i: string) => String(values[Number(i)] ?? ''));
 
+export type Say = (text: string | TemplateStringsArray, ...values: unknown[]) => string;
+
 /** The function `t` over a dictionary; null: every text stays as it is. */
-export function createT(words: () => Readonly<Record<string, string>> | null) {
+export function createT(words: () => Readonly<Record<string, string>> | null): Say {
   return (text: string | TemplateStringsArray, ...values: unknown[]): string => {
     const dict = words();
     const known = (key: string): string | undefined => (dict && Object.hasOwn(dict, key) ? dict[key] : undefined);

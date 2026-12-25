@@ -38,6 +38,8 @@ export interface GalleryDeps {
   duration(a: AbilityGm): number;
   /** Opens «Каталог способностей» over the scene. */
   openCatalog(): void;
+  /** «Наборы» under the search, folded until asked for (engine/gm/table/kits.ts). */
+  kits: { open: boolean; toggle(): void; template(): Tpl };
   /** The link is down: nothing can be sent. */
   offline: boolean;
   making: NewForm | null;
@@ -113,9 +115,12 @@ export function galleryView(d: GalleryDeps): Tpl {
         @input=${(e: Event) => d.setQuery((e.target as HTMLInputElement).value)}>
       <button type="button" class="btn ab-catalog-open" title=${t('Все способности карточками со значками и показом на болванках')}
         @click=${() => d.openCatalog()}>${t('Каталог')}</button>
+      <button type="button" class="btn" aria-expanded=${d.kits.open ? 'true' : 'false'} title=${t('Готовые наборы способностей и вещей, которые лежат рядом со столом')}
+        @click=${() => d.kits.toggle()}>${t('Наборы')}</button>
       <button type="button" class="btn" aria-expanded=${d.making ? 'true' : 'false'} @click=${() => d.setMaking(d.making ? null : { name: '', from: null, sending: false })}>${t('Новая')}</button>
     </div>
     ${d.making ? newForm(d, d.making) : nothing}
+    ${d.kits.open ? html`<section class="gm-item" aria-label=${t('Наборы')}>${d.kits.template()}</section>` : nothing}
     <div class="ab-chips">${FILTERS.map((f) => html`<button type="button" class="gm-flag" aria-pressed=${d.filter === f ? 'true' : 'false'}
       ?disabled=${f !== 'all' && counts[f] === 0 && d.filter !== f} @click=${() => d.setFilter(f)}>${FILTER_LABELS[f]} ${counts[f]}</button>`)}</div>
     ${d.entries.length === 0

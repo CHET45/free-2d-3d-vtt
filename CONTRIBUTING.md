@@ -51,8 +51,9 @@ a person looks through and publishes, and sends the image to `ghcr.io`.
 
 ## Abilities, objects and scenes
 
-`docs/abilities.md`, `docs/objects.md` and `docs/AUTHORING.md` tell how to write them (in Russian). Describe rules in your own
-words: text copied from a rulebook is not accepted. Pictures and models need a licence that allows sharing; name the author.
+`docs/en/abilities.md`, `docs/en/objects-format.md` and `docs/en/authoring.md` tell how to write them; in Russian they are
+`docs/abilities.md`, `docs/objects.md` and `docs/AUTHORING.md`. A change to one page goes into its twin too. Describe rules in
+your own words: text copied from a rulebook is not accepted. Pictures and models need a licence that allows sharing; name the author.
 
 ## Licence
 

@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "divine-smite",
+  "name": "Божественная кара",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "†", "color": "#ffd84a", "frame": "attack", "svg": "<circle cx='32' cy='21' r='10' fill='currentColor' fill-opacity='.25' stroke='currentColor' stroke-width='3'/><path d='M32 6v4M17 21h-4M51 21h-4M21 10l-3-3M43 10l3-3M23 50l-4 3M41 50l4 3' stroke='currentColor' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/><rect x='30' y='12' width='4' height='9' fill='#8a6a3a' stroke='#0b0b10' stroke-width='1.5'/><path d='M29 26h6v18l-3 8l-3-8z' fill='#e9eef5' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><rect x='22' y='21' width='20' height='5' rx='2' fill='#e9eef5' stroke='#0b0b10' stroke-width='2'/><path d='M32 29v13' stroke='#ffffff' stroke-width='1.6' stroke-linecap='round'/>" },
+  "description": "Паладин тратит ячейку заклинания, и попавший рукопашный удар оружием обрушивает на цель дополнительный урон излучением. Дальность — как у оружия.",
+  "source": "SRD 5.1: Divine Smite",
+  "gmNotes": "",
+  "cost": "Особенность паладина, при попадании",
+  "range": null,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "core": "#fffbe6" },
+    "blocks": [
+      { "type": "aura", "dur": 0.5, "motes": 8, "style": "light" },
+      { "type": "area", "at": "hit.hit-0.25", "shape": "circle", "on": "target", "pattern": "sigil", "in": 0.15, "out": 0.6, "spin": 0.4, "style": "light" },
+      { "type": "shape", "at": "hit.hit-0.25", "on": "target", "dur": 0.9, "form": "ring", "size": 6, "thick": 0.4, "lift": 2, "tilt": 90, "spin": 0.6, "in": 0.25, "out": 0.5, "appear": "drop", "vanish": "shrink", "style": "light" },
+      { "type": "strike", "id": "hit", "at": 0.15, "windup": 0.16, "lunge": 0.06, "swing": "slam", "knock": 2, "style": "light", "sfx": "slash" },
+      { "type": "burst", "at": "hit.hit", "dur": 0.8, "shape": "column", "radius": 2, "height": 20, "sparks": 40, "style": "light", "light": true },
+      { "type": "burst", "at": "hit.hit", "dur": 0.3, "shape": "star", "radius": 4, "sparks": 0, "color": "$core" },
+      { "type": "flash", "at": "hit.hit", "dur": 0.3, "color": "#ffe9a0", "power": 0.35, "out": 0.25 },
+      { "type": "react", "at": "hit.hit", "dur": 0.45, "flash": 1, "color": "$main", "shake": 0.3, "push": 2 },
+      { "type": "shake", "at": "hit.hit", "dur": 0.35, "power": 0.5 },
+      { "type": "sound", "at": "hit.hit", "gain": 0.5, "pitch": 7 },
+      { "type": "sound", "at": "hit.hit", "name": "chime", "gain": 0.45, "pitch": 12 },
+      { "type": "text", "at": "hit.hit+0.05", "look": "stamp" }
+    ]
+  }
+}

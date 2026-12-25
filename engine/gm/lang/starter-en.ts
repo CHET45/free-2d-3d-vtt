@@ -9,4 +9,7 @@ export const STARTER_GM_EN: Readonly<Record<string, string>> = {
   // scenes/example-crypt: the secret room
   'Тайник': 'Hidden hoard',
   'Два сундука, груда монет и стол с раскрытым письмом. Свеча на столе ещё горит.': 'Two chests, a heap of coins and a table with an open letter. The candle on the table is still burning.',
+  // kits/5e: what the list of kits says of it, and the note of its trap
+  'Ходовые заклинания и приёмы классов с анимацией, вещи для подземелий, таверн и дорог. По правилам SRD 5.1 (CC BY 4.0), описания свои.': 'Everyday spells and class features with animations, things for dungeons, taverns and roads. By the rules of the SRD 5.1 (CC BY 4.0), the descriptions are our own.',
+  'Глубокая яма под ложным настилом: кто наступит, падает на дно.': 'A deep pit under a false floor: whoever steps on it falls to the bottom.',
 };

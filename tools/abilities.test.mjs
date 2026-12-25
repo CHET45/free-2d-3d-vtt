@@ -13,8 +13,10 @@ const FIXTURES = join(ROOT, 'fixtures', 'campaign');
 const STARTER = join(FIXTURES, 'abilities');
 
 /** Runs the tool as the developer does, from the repository root. */
-function run(...args) {
-  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } });
+const run = (...args) => runIn('ru', ...args);
+
+function runIn(lang, ...args) {
+  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: lang } });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
@@ -165,6 +167,14 @@ describe('timeline', () => {
     const burst = text.split('\n').find((l) => /^ +5 +burst/.test(l));
     assert.equal(burst.trim().split(/\s+/)[3], '4');
     assert.equal(run('timeline', 'lightning-line', '--targets', '4', '--dir', FIXTURES).out, text);
+  });
+
+  test('on an English table every line is in English, the aim among them', () => {
+    const dir = campaign({ 'shard-rain.json': starterText('shard-rain') });
+    const r = runIn('en', 'timeline', 'shard-rain', '--dir', dir);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^shard-rain  Spot, up to 60 ft \(18\.3 m\), /);
+    assert.doesNotMatch(r.out, /[А-Яа-яЁё]/);
   });
 
   test('an invalid file prints its errors and exits 1; a wrong --targets exits 2', () => {

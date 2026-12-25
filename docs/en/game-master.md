@@ -12,8 +12,8 @@ number between them to type one: 17, then **Deal damage** or **Heal**. A click o
 
 **Figures** is who stands on the scene and who may join it:
 
-- **Quick NPC**: a name, hit points, how many of them. **Ready opponents**: a bandit, a wolf, a skeleton and more, with a
-  sheet and attacks.
+- **Quick NPC**: a name, hit points, how many of them. **Ready opponents**: 39 creatures of the SRD 5.1,
+  challenge 1/8 to 5, found by name or challenge, each with a portrait, attacks, darkvision and features on its sheet.
 - **Hidden** places a figure only you see; **Show to the players** reveals it.
 - **+ Character** is one person with one sheet. **+ Template** is a kind of enemy: every figure of it has its own hit points.
 - **Give to a player…** makes the character theirs.
@@ -209,7 +209,7 @@ zone**, then click the map. The card of a placed thing holds its behaviour: open
 
 Each is a card with an animation. **▶ For me** plays it on your screen only. Give an ability to a character on the tab
 **Abilities** of their sheet; the player finds it in the slots of the bottom panel. Making your own is described in
-[docs/abilities.md](../abilities.md) (in Russian).
+[Abilities](abilities.md).
 
 ## Pictures and sound
 

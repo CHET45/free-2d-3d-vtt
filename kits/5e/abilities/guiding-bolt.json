@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": "guiding-bolt",
+  "name": "Направляющий снаряд",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "→", "color": "#ffd95a", "frame": "technique", "svg": "<path d='M8 56L34 30' stroke='currentColor' stroke-width='5' stroke-linecap='round'/><path d='M40 8L44 20L56 24L44 28L40 40L36 28L24 24L36 20z' fill='#ffffff' stroke='currentColor' stroke-width='2.5' stroke-linejoin='round'/><circle cx='40' cy='24' r='3' fill='currentColor'/><circle cx='52' cy='46' r='2.5' fill='currentColor'/><circle cx='18' cy='16' r='2' fill='currentColor'/>" },
+  "description": "Вспышка света бьёт в существо; после попадания на нём до конца вашего следующего хода мерцает свет, и следующая атака по нему совершается с преимуществом.",
+  "source": "SRD 5.1: Guiding Bolt",
+  "gmNotes": "",
+  "cost": "1-й круг, действие",
+  "range": 120,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "white": "#fffbe8" },
+    "blocks": [
+      { "type": "aura", "dur": 0.4, "ring": false, "motes": 16, "style": "light" },
+      { "type": "projectile", "id": "lance", "at": 0.35, "dur": 0.2, "shape": "bolt", "size": 1.6, "trail": 30, "style": "light", "color2": "$white", "glow": 1.6, "light": true, "ease": "inExpo", "sfx": "zap" },
+      { "type": "flash", "at": "lance.hit", "dur": 0.3, "color": "$main", "power": 0.35, "out": 0.25 },
+      { "type": "burst", "at": "lance.hit", "dur": 0.5, "shape": "shock", "radius": 4, "sparks": 40, "style": "light", "color2": "$white", "sfx": "chime" },
+      { "type": "react", "at": "lance.hit", "dur": 0.45, "flash": 1, "color": "$white", "push": 1.5 },
+      { "type": "code", "at": "lance.hit", "effect": "contour", "dur": 3, "lasts": { "turns": 2 }, "params": { "on": "target", "color2": "$white", "width": 0.8, "power": 2.5, "speed": 0.6, "pulse": 1.5 } },
+      { "type": "particles", "at": "lance.hit+0.2", "on": "target.center", "dur": 2.6, "mode": "orbit", "count": 18, "radius": 2, "speed": 3, "life": 1.2, "size": 0.4, "sprite": "spark", "color": "$white" }
+    ]
+  }
+}

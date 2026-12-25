@@ -281,3 +281,19 @@ test('no other site may show a page of the table in a frame', async () => {
     assert.match(res.headers.get('content-security-policy'), /^script-src 'self' [^;]*;.*frame-ancestors 'self'$/);
   }
 });
+
+test('the kits: only the GM sees and takes them, and only from a page of this table', async () => {
+  const headers = { 'Content-Type': 'application/json' };
+  const take = (more, body = { id: 'no-such-kit' }) => fetch(`${base}/gm/api/kits/take`, { method: 'POST', headers: { ...headers, ...more }, body: JSON.stringify(body) });
+  assert.equal((await fetch(`${base}/gm/api/kits`)).status, 404);
+  assert.equal((await fetch(`${base}/gm/api/kits`, { headers: { cookie: 'gmkey=wrong' } })).status, 404);
+  const list = await fetch(`${base}/gm/api/kits`, { headers: { cookie: gm } });
+  assert.equal(list.status, 200);
+  assert.ok(Array.isArray((await list.json()).kits));
+  assert.equal((await take({ origin: base })).status, 404, 'no cookie');
+  assert.equal((await take({ cookie: gm })).status, 404, 'no Origin');
+  assert.equal((await take({ cookie: gm, origin: 'https://example.org' })).status, 404, 'another site');
+  const none = await take({ cookie: gm, origin: base });
+  assert.equal(none.status, 409);
+  assert.equal((await none.json()).error, 'Такого набора нет.');
+});

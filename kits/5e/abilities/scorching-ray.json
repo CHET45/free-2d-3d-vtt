@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "id": "scorching-ray",
+  "name": "Палящий луч",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "≋", "color": "#ff4b1f", "frame": "technique", "svg": "<path d='M12 52L52 12M12 52L56 32M12 52L32 8' stroke='currentColor' stroke-width='5' stroke-linecap='round'/><path d='M12 52L52 12M12 52L56 32M12 52L32 8' stroke='#ffd36a' stroke-width='1.8' stroke-linecap='round'/><circle cx='14' cy='50' r='7' fill='#ffd36a' stroke='#0b0b10' stroke-width='2'/><circle cx='14' cy='50' r='3' fill='#ffffff'/>" },
+  "description": "Три огненных луча срываются с руки один за другим; каждый можно пустить в своё существо или все в одно.",
+  "source": "SRD 5.1: Scorching Ray",
+  "gmNotes": "",
+  "cost": "2-й круг, действие",
+  "range": 120,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "hot": "#ffd36a" },
+    "blocks": [
+      { "type": "aura", "dur": 0.9, "shell": false, "motes": 16, "style": "fire", "color2": "$hot", "sfx": "charge" },
+      { "type": "beam", "id": "r1", "at": 0.3, "from": { "at": "caster.center", "offset": [-2.5, 1, 0] }, "to": { "at": "target.center", "offset": [-2, 1, 0] }, "dur": 0.75, "width": 0.9, "extend": 0.12, "out": 0.3, "jitter": 0.08, "style": "fire", "color2": "$hot", "sfx": "whoosh" },
+      { "type": "beam", "id": "r2", "at": "r1.start+0.2", "from": { "at": "caster.center", "offset": [0, 3, 0] }, "to": { "at": "target.center", "offset": [0, 1.5, 0] }, "dur": 0.75, "width": 0.9, "extend": 0.12, "out": 0.3, "jitter": 0.08, "style": "fire", "color2": "$hot", "light": true, "sfx": "whoosh" },
+      { "type": "beam", "id": "r3", "at": "r2.start+0.2", "from": { "at": "caster.center", "offset": [2.5, 1, 0] }, "to": { "at": "target.center", "offset": [2, 0, 0] }, "dur": 0.75, "width": 0.9, "extend": 0.12, "out": 0.3, "jitter": 0.08, "style": "fire", "color2": "$hot", "sfx": "whoosh" },
+      { "type": "burst", "at": "r1.hit", "dur": 0.4, "radius": 2, "sparks": 20, "spread": 1.5, "style": "fire", "color2": "$hot", "sfx": "pop" },
+      { "type": "burst", "at": "r2.hit", "dur": 0.4, "radius": 2, "sparks": 20, "spread": 1.5, "style": "fire", "color2": "$hot", "sfx": "pop" },
+      { "type": "burst", "at": "r3.hit", "radius": 3, "sparks": 40, "scorch": 3, "style": "fire", "color2": "$hot", "glow": 0.7, "sfx": "boom" },
+      { "type": "area", "at": "r3.hit", "shape": "circle", "on": "target", "dur": 1.6, "radius": 4, "pattern": "flames", "fill": 0.3, "in": 0.1, "out": 0.8, "style": "fire" },
+      { "type": "react", "at": "r1.hit", "dur": 0.8, "color": "$hot", "shake": 0.25 }
+    ]
+  }
+}

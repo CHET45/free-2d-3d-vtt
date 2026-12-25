@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "id": "spirit-guardians",
+  "name": "Духовные стражи",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "◎", "color": "#f5e6a8", "frame": "domain", "svg": "<circle cx='32' cy='32' r='17' fill='none' stroke='currentColor' stroke-width='3' stroke-dasharray='5 5'/><circle cx='32' cy='32' r='5' fill='#ffffff' stroke='#0b0b10' stroke-width='2'/><path d='M32 15c-6-6-13-3-11 2c4-1 7 0 11-2z' fill='#ffffff' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><path d='M47 40c7 3 6 11 1 11c0-4-2-7-1-11z' fill='#ffffff' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><path d='M17 40c-7 3-6 11-1 11c0-4 2-7 1-11z' fill='#ffffff' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><circle cx='32' cy='15' r='3' fill='currentColor'/><circle cx='47' cy='40' r='3' fill='currentColor'/><circle cx='17' cy='40' r='3' fill='currentColor'/>" },
+  "description": "Заклинатель призывает духов-защитников, и они кружат вокруг него на 15 футов, пока он держит концентрацию: враги в этом круге замедляются и получают урон излучением или некротической силой; союзников духи не трогают.",
+  "source": "SRD 5.1: Spirit Guardians",
+  "gmNotes": "",
+  "cost": "3-й круг, действие",
+  "range": null,
+  "target": { "kind": "self", "area": { "shape": "circle", "radius": 15 } },
+  "fx": {
+    "palette": { "soul": "#fff8dc" },
+    "blocks": [
+      { "type": "aura", "dur": 1.6, "size": 1.4, "motes": 30, "in": 0.4, "out": 0.6, "style": "light", "sfx": "chime" },
+      { "type": "particles", "on": "caster.center", "dur": 1, "mode": "gather", "radius": 6, "life": 0.6, "size": 0.4, "sprite": "flake", "color": "$soul" },
+      { "type": "beat", "id": "call", "at": 0.9 },
+      { "type": "burst", "at": "call.start", "on": "caster.feet", "dur": 0.8, "shape": "ring", "radius": "area", "sparks": 0, "style": "light" },
+      { "type": "area", "at": "call.start", "shape": "circle", "on": "caster", "dur": 3.2, "radius": "area", "pattern": "runes", "fill": 0.15, "in": 0.5, "out": 1, "spin": 0.12, "style": "light" },
+      { "type": "particles", "at": "call.start", "on": "caster.center", "dur": 3, "mode": "orbit", "count": 70, "radius": "area", "speed": 14, "life": 2.5, "size": 0.7, "sprite": "flake", "color": "$soul", "glow": 1.5, "note": "spirits flit round the caster at the edge of the circle" },
+      { "type": "slash", "at": "call.start+0.2", "on": { "at": "area.center", "offset": [0, 3, 0] }, "dur": 0.5, "length": 3.5, "width": 0.9, "angle": 70, "randomAngle": 40, "curve": 1, "out": 0.3, "style": "light", "color": "$soul", "repeat": 10, "every": 0.18, "note": "wing-like flickers of the spirits" },
+      { "type": "code", "at": "call.start", "effect": "dance", "dur": 3, "lasts": { "until": "gm", "count": "Стражи" }, "params": { "tempo": 0.5, "bounce": 0, "sway": 0, "spin": 0, "ring": "area", "sparks": 24, "in": 0.8 }, "note": "stays on the caster: the ring and the circling sparks, no dancing" },
+      { "type": "sound", "at": "call.start", "name": "hum", "gain": 0.4, "pitch": 5, "dur": 2.5 },
+      { "type": "react", "at": "call.start+0.3", "dur": 0.6, "flash": 0.5, "color": "$soul", "shake": 0.1, "stagger": 0.05 }
+    ]
+  }
+}

@@ -710,6 +710,29 @@ describe('flows', () => {
     }
   });
 
+  test('files of a kit the GM has just taken come to the table without a notice each; the next change of one is news', async () => {
+    const r = await room({ pollMs: 25 });
+    try {
+      const gm = await r.gm();
+      const put = (id: string, name: string) => fs.writeFileSync(path.join(r.campaignDir, 'abilities', `${id}.json`), JSON.stringify({ name, target: { kind: 'token' }, fx: { blocks: [] } }));
+      const files = () => gm.all('notice').map(([n]) => (n as Notice).file);
+      const came = () => deltas(gm).flatMap((d) => d.abilities ?? []).some((x) => x.id === 'bless');
+      put('bless', 'Благословение');
+      r.t.table.filesGiven(['abilities/bless.json', 'library/well.json']);
+      // not given: its notice comes. Either of the two may be read first
+      put('purple', 'Пурпур');
+      await until(() => came() && files().length > 0, 'both files on the table and the notice of one');
+      await gm.sync();
+      assert.deepEqual(files(), ['abilities/purple.json']);
+      const second = gm.next('notice', 5_000);
+      put('bless', 'Благословение и ещё');
+      const [n] = (await second) as [Notice];
+      assert.deepEqual([n.code, n.file], ['file-changed', 'abilities/bless.json']);
+    } finally {
+      await r.done();
+    }
+  });
+
   test('F7: edits made while a file is broken are held and merged when it is fixed', async () => {
     const r = await room({ pollMs: 25 });
     try {

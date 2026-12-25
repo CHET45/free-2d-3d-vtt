@@ -21,6 +21,7 @@ import { detailView } from './detail.ts';
 import { createDraft } from './draft.ts';
 import type { Draft } from './draft.ts';
 import { galleryView } from './gallery.ts';
+import { kitsBlock, onKitTaken } from '../kits.ts';
 import type { NewForm } from './gallery.ts';
 import type { AbilityStage } from './lab.ts';
 import { createPreview, scrubLoop } from './preview.ts';
@@ -108,6 +109,8 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
   let taken: BlockOp | null = null;
   /** The form «Новая способность»; null while closed. */
   let making: NewForm | null = null;
+  const kits = kitsBlock(() => view.refresh());
+  let kitsOpen = false;
   /** An ability just made, whose view is on its way. */
   let awaited: Id | null = null;
   let copied = false;
@@ -152,6 +155,12 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
   };
   const fail = (res: { code: string; msg?: string }): void => table.toast(t`Не получилось: ${errorText(res)}`);
 
+  // the GM took them himself: thirty drafts at once are no news
+  const offKits = onKitTaken((ids) => {
+    for (const id of ids) seen.add(id);
+    writeSeen(seen);
+    badge();
+  });
   const offEntries = entries.onChange(() => {
     for (const [id, d] of drafts) d.sync(stored(id));
     if (awaited !== null && entries.get(awaited)) openAbility(awaited);
@@ -391,6 +400,15 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
       dirty: (id) => drafts.get(id)?.dirty() ?? false,
       duration: (a) => timelineOf(a).duration,
       openCatalog: () => catalog.open(),
+      kits: {
+        open: kitsOpen,
+        toggle: () => {
+          kitsOpen = !kitsOpen;
+          if (kitsOpen) void kits.load();
+          view.refresh();
+        },
+        template: () => kits.template(offline),
+      },
       offline,
       making,
       setMaking: (f) => {
@@ -437,6 +455,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
       scrub.stop();
       window.clearTimeout(copiedTimer);
       offEntries();
+      offKits();
       entries.dispose();
       view.dispose();
     },

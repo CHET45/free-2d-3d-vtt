@@ -58,6 +58,14 @@ To come back later: **Scenes** → **Set up the map**.
 For somebody to fight, open **Figures** → **Ready opponents**, press **Place** beside one and click the map. Its sheet has hit
 points, Defense and attacks already.
 
+The abilities and things of a new table are the starter set, tied to no system. For D&D there is a ready kit beside it, “5e (SRD 5.1)”:
+33 spells and class features, each with its animation and icon, and 41 things for dungeons, taverns and roads. While
+nobody has played yet, the card of first steps offers the choice; **Take instead of the starter set** puts the kit in, and the
+starter abilities and things you have not changed go away (copies stay in `campaign/backups`). If you pressed **Add to your
+own** by mistake, the same button stays while nobody has played.
+Later **Abilities** → **Kits** → **Add to your own** puts it beside what you have. What you change in the kit's files stays
+as you left it when the table is updated.
+
 ## 4. Give the players someone to play
 
 A fresh copy has only the characters of the example, and by default players cannot create their own.

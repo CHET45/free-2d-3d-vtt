@@ -87,7 +87,7 @@ language for new players**), and until one is chosen the language of the compute
 | `node tools/abilities.mjs docs` | Rewrites the reference `docs/fx-reference.md`; with `--check` it only compares |
 | `node tools/sight.mjs scene` | The sight geometry of a 3D scene without a browser, so that it is there before the first game, see [below](#the-sight-geometry) |
 
-How to write an ability and what it can do is in [docs/abilities.md](../abilities.md) (in Russian); all blocks and
+How to write an ability and what it can do is in [Abilities](abilities.md); all blocks and
 parameters are in [docs/fx-reference.md](../fx-reference.md). To look at one ability without a game, open the game
 master's link, then `/gm/?debug&fx=id&t=event`, for example `/gm/?debug&fx=cursed-bolt&t=shot.hit`.
 

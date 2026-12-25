@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "id": "sarcophagus",
+  "group": "Подземелье",
+  "name": "Саркофаг",
+  "note": "Каменный саркофаг. На тяжёлой крышке высечен лежащий воин со скрещёнными на груди руками.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [1, 0.7, 2.2],
+          "at": [0, 0, 0],
+          "color": "#7d786f"
+        },
+        {
+          "kind": "box",
+          "size": [1.1, 0.14, 2.3],
+          "at": [0, 0.7, 0],
+          "color": "#94907f"
+        },
+        {
+          "kind": "box",
+          "size": [0.46, 0.14, 1.5],
+          "at": [0, 0.84, 0.15],
+          "color": "#a8a394"
+        },
+        {
+          "kind": "ball",
+          "r": 0.15,
+          "at": [0, 0.98, -0.78],
+          "color": "#a8a394"
+        },
+        {
+          "kind": "box",
+          "size": [0.08, 0.06, 1.1],
+          "at": [0, 0.98, 0.25],
+          "color": "#6e6a62"
+        }
+      ]
+    }
+  },
+  "hp": 40,
+  "tough": 8,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "id": "bookshelf",
+  "group": "Таверна",
+  "name": "Книжный шкаф",
+  "note": "Высокий шкаф, плотно набитый пыльными книгами и свитками.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [1.2, 2, 0.04],
+          "at": [0, 0, -0.18],
+          "color": "#4e321d"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 2, 0.4],
+          "at": [-0.57, 0, 0],
+          "color": "#5a3a22"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 2, 0.4],
+          "at": [0.57, 0, 0],
+          "color": "#5a3a22"
+        },
+        {
+          "kind": "box",
+          "size": [1.2, 0.06, 0.4],
+          "at": [0, 1.94, 0],
+          "color": "#5a3a22"
+        },
+        {
+          "kind": "box",
+          "size": [1.08, 0.38, 0.3],
+          "at": [0, 0.06, 0],
+          "color": "#7a2f2f"
+        },
+        {
+          "kind": "box",
+          "size": [1.08, 0.36, 0.3],
+          "at": [0, 0.52, 0],
+          "color": "#2f4a6a"
+        },
+        {
+          "kind": "box",
+          "size": [1.08, 0.38, 0.3],
+          "at": [0, 0.98, 0],
+          "color": "#3f5a2f"
+        },
+        {
+          "kind": "box",
+          "size": [1.08, 0.34, 0.3],
+          "at": [0, 1.45, 0],
+          "color": "#8a6a2a"
+        }
+      ]
+    }
+  },
+  "hp": 15,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

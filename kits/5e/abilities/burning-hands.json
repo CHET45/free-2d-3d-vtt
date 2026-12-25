@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "id": "burning-hands",
+  "name": "Огненные ладони",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "△", "color": "#ff5530", "frame": "technique", "svg": "<path d='M32 50L12 24Q17 15 22 21Q24 10 32 16Q40 10 42 21Q47 15 52 24z' fill='currentColor' stroke='#0b0b10' stroke-width='3' stroke-linejoin='round'/><path d='M32 46L21 27Q26 22 32 26Q38 22 43 27z' fill='#ffd36a'/><path d='M32 42L27 30Q32 28 37 30z' fill='#ffffff'/><rect x='22' y='47' width='20' height='8' rx='3' fill='#f0d2b4' stroke='#0b0b10' stroke-width='3'/>" },
+  "description": "Из растопыренных пальцев вырывается веер пламени и обжигает всех в конусе 15 футов перед заклинателем; брошенные горючие вещи вспыхивают.",
+  "source": "SRD 5.1: Burning Hands",
+  "gmNotes": "",
+  "cost": "1-й круг, действие",
+  "range": null,
+  "target": { "kind": "direction", "area": { "shape": "cone", "length": 15, "angle": 53 } },
+  "fx": {
+    "palette": { "hot": "#ffd36a" },
+    "blocks": [
+      { "type": "aura", "dur": 0.45, "shell": false, "motes": 10, "style": "fire", "color2": "$hot", "sfx": "crackle" },
+      { "type": "projectile", "id": "jet", "at": 0.3, "to": "area.feet", "dur": 0.22, "shape": "none", "trail": 12, "sparks": 8, "style": "fire", "color2": "$hot", "glow": 1.5, "ease": "out", "repeat": 8, "every": 0.025 },
+      { "type": "sound", "at": "jet.start", "name": "whoosh", "pitch": -3 },
+      { "type": "particles", "at": "jet.start", "to": "point", "dur": 0.5, "mode": "stream", "count": 90, "inArea": true, "speed": 45, "life": 0.35, "size": 0.5, "stretch": 0.5, "sprite": "spark", "color2": "$hot" },
+      { "type": "area", "at": 0.3, "dur": 1.4, "pattern": "flames", "fill": 0.5, "in": 0.2, "out": 0.8, "vanish": "burn", "style": "fire" },
+      { "type": "light", "at": 0.3, "on": "caster", "dur": 0.7, "color": "$hot", "radius": 25, "flicker": 0.6 },
+      { "type": "burst", "at": "jet.hit", "on": "targets", "dur": 0.4, "shape": "star", "radius": 2.5, "sparks": 0, "style": "fire", "color2": "$hot", "glow": 0, "stagger": 0.03 },
+      { "type": "react", "at": "jet.hit", "flash": 0.5, "color": "#ff9a4a", "shake": 0.2, "push": 1, "stagger": 0.03 },
+      { "type": "shake", "at": 0.3, "dur": 0.35, "power": 0.25 }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "id": "shield",
+  "name": "Щит",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "S", "color": "#c8dcff", "frame": "reaction", "svg": "<path d='M38 10Q50 32 38 54' stroke='currentColor' stroke-width='5' fill='none' stroke-linecap='round'/><path d='M44 16Q53 32 44 48' stroke='#ffffff' stroke-width='2.5' fill='none' stroke-linecap='round'/><path d='M10 32h18' stroke='#ffffff' stroke-width='4' stroke-linecap='round'/><path d='M24 25l8 7-8 7' stroke='#ffffff' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M34 22l-4-4M34 42l-4 4M33 32h-3' stroke='currentColor' stroke-width='3' stroke-linecap='round'/>" },
+  "description": "В ответ на удар перед заклинателем вспыхивает незримая стена силы: до начала его следующего хода по нему гораздо труднее попасть.",
+  "source": "SRD 5.1: Shield",
+  "gmNotes": "",
+  "cost": "1-й круг, реакция",
+  "range": null,
+  "target": { "kind": "self" },
+  "fx": {
+    "palette": { "edge": "#ffffff" },
+    "blocks": [
+      { "type": "shape", "id": "wall", "on": { "at": "caster.feet", "offset": [0, 0, 2.5] }, "dur": 1, "form": "ring", "size": 6, "thick": 0.35, "lift": 3, "in": 0.06, "out": 0.5, "appear": "snap", "color2": "$edge", "glow": 1.4, "sfx": "thud" },
+      { "type": "shape", "at": "wall.hit", "on": { "at": "caster.feet", "offset": [0, 0, 2.5] }, "dur": 0.5, "form": "ring", "thick": 0.2, "lift": 3, "in": 0.06, "out": 0.3, "appear": "snap", "color2": "$edge" },
+      { "type": "burst", "at": "wall.hit", "on": { "at": "caster.center", "offset": [0, 0, 2.5] }, "dur": 0.35, "shape": "shock", "radius": 3, "sparks": 0, "style": "light" },
+      { "type": "particles", "at": "wall.hit", "on": { "at": "caster.center", "offset": [0, 0, 2.8] }, "dur": 0.6, "radius": 1, "speed": 22, "life": 0.4, "stretch": 0.8, "sprite": "spark", "color2": "$edge" },
+      { "type": "shake", "at": "wall.hit", "dur": 0.25, "power": 0.25 },
+      { "type": "code", "at": "wall.hit", "effect": "contour", "lasts": { "defense": 5 }, "params": { "width": 0.5, "power": 1.2, "speed": 0.5, "pulse": 0.4 } },
+      { "type": "sound", "at": "wall.hit+0.05", "name": "chime", "gain": 0.5, "pitch": 7 },
+      { "type": "text", "at": "wall.hit", "on": "caster", "look": "stamp" }
+    ]
+  }
+}

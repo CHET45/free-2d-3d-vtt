@@ -47,8 +47,8 @@ things, without prices, then chooses one and a target. The thing appears at that
 it into the hand. It belongs to the character as a thing of Construction does. Your Ctrl+Z takes it away.
 
 For a price add `"pay": { "counter": "<id of the counter>" }`: the window then shows the prices, and Ctrl+Z gives back
-what was spent. The details are in [docs/abilities.md](../abilities.md) (in Russian), the field `does`, and in
-[docs/objects.md](../objects.md) (in Russian), the field `lists`.
+what was spent. The details are in [Abilities](abilities.md), the field `does`, and in
+[Scene objects](objects-format.md), the field `lists`.
 
 ## A stash and a trap
 
@@ -104,7 +104,7 @@ scene with a stash or a trap in `scene.ts` does not build. The players see a thi
 master's page is open.
 
 Walls and floors of a room can be chosen and changed as well. What you change on the table is kept for that scene, and
-the file stays as it was. More in [the guide to objects](../objects.md) (in Russian) and in [what a scene is made
+the file stays as it was. More in [the guide to scene objects](objects-format.md) and in [what a scene is made
 of](scene-files.md).
 
 ## Zones

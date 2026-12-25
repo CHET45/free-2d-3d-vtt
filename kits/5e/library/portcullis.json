@@ -1,0 +1,85 @@
+{
+  "v": 1,
+  "id": "portcullis",
+  "group": "Подземелье",
+  "name": "Решётка",
+  "note": "Тяжёлая железная решётка, её прутья внизу заострены. Сквозь неё видно, что за ней.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [2, 0.1, 0.08],
+          "at": [0, 0.35, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "box",
+          "size": [2, 0.1, 0.08],
+          "at": [0, 1.9, 0],
+          "color": "#3a3a3e",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.03,
+          "h": 2.4,
+          "at": [-0.8, 0, 0],
+          "color": "#4a4a4f",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.03,
+          "h": 2.4,
+          "at": [-0.4, 0, 0],
+          "color": "#4a4a4f",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.03,
+          "h": 2.4,
+          "at": [0, 0, 0],
+          "color": "#4a4a4f",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.03,
+          "h": 2.4,
+          "at": [0.4, 0, 0],
+          "color": "#4a4a4f",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.03,
+          "h": 2.4,
+          "at": [0.8, 0, 0],
+          "color": "#4a4a4f",
+          "mat": "metal"
+        }
+      ]
+    }
+  },
+  "hp": 30,
+  "tough": 10,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null,
+  "mech": {
+    "kind": "states",
+    "states": [
+      {"id":"down","label":"Опущена","sight":false},
+      {"id":"up","label":"Поднята","p":[0,2.2,0],"solid":false,"sight":false}
+    ],
+    "ms": 2000
+  }
+}

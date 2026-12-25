@@ -23,8 +23,8 @@ export interface Backups {
    * Answers with the path of the copy, or with null when none was due.
    */
   keep(collection: BackupFolder, id: Id, bytes: Uint8Array, reason?: BackupReason): Promise<string | null>;
-  /** A copy with a reason, synchronously: for a process that is exiting. Answers with its path. */
-  keepSync(collection: Collection, id: Id, bytes: Uint8Array, reason: BackupReason): string;
+  /** A copy with a reason, synchronously: for a process that is exiting, and for a kit taken in one step (server/kits.ts). Answers with its path. */
+  keepSync(collection: BackupFolder, id: Id, bytes: Uint8Array, reason: BackupReason): string;
   /** The copies made for one reason, or for those `reason` says yes to (null: a timed copy), newest first, each with its moment (ms); one that cannot be read is left out. */
   copies(collection: BackupFolder, id: Id, reason: BackupReason | ((reason: string | null) => boolean)): Promise<Array<{ at: number; reason: string | null; bytes: Buffer }>>;
   /** The newest copy that `parse` accepts among those a file may fall back to (`fallsBack`). */

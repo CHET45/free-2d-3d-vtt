@@ -74,6 +74,8 @@ const SQUEEZE_BYTES = 2048;
 const CLOSE_MS = 3_000;
 /** So long every GM's page that connects is told what became of the party; the pages of the old scene come and reload first. */
 const PARTY_NEWS_MS = 60_000;
+/** How long a file the table itself gave the campaign may take to be read anew (a busy computer) before its change is news again. */
+const GIVEN_MS = 60_000;
 const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function sizeOf(data: unknown): number {
@@ -291,6 +293,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
   });
   let link: PlayersLink = { url: null, reach: 'here' };
 
+  /** Files the table changed for the GM itself (a kit), and until when their change is no news. */
+  const given = new Map<string, number>();
+
   opened.onOutside((t, n) => {
     // the occluders and the fog follow the change before it is sent
     if (t.objects !== undefined || t.env === true) sight.refresh();
@@ -300,7 +305,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     followFog(judged);
     followWalls();
     pushEyes();
-    if (n) notice(n);
+    const known = n?.file === undefined ? undefined : given.get(n.file);
+    if (known !== undefined) given.delete(n!.file!);
+    if (n && !(known !== undefined && clock() < known)) notice(n);
     if (t.chars.size > 0 || t.campaign) door.settle();
   });
   opened.onProblems(emitProblems);
@@ -541,6 +548,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<TableServ
     },
     party: () => partyOf(w),
     problemsChanged: emitProblems,
+    filesGiven(files) {
+      for (const f of files) given.set(f, clock() + GIVEN_MS);
+    },
     report: () => reportLines({
       scene: o.scene, sceneKind: o.sceneKind, campaignDir: o.campaignDir, world: w, opened, assetProblems: assetProblems.values(), sight, fog, keys, relay, play,
     }),

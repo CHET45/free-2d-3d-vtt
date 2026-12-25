@@ -28,6 +28,7 @@ test('without a data folder everything lies where it always did', () => {
   assert.deepEqual(places(null), {
     campaignDir: join(ROOT, 'campaign'), scenesDir: join(ROOT, 'scenes'), stateDir: join(ROOT, 'server', 'state'),
     keyFile: join(ROOT, 'server', '.gm-key'), crashLog: join(ROOT, 'server', 'crash.log'), logFile: join(ROOT, 'server', 'server.log'),
+    starterFile: join(ROOT, 'server', 'starter.json'),
   });
   assert.deepEqual(sceneFolders(null), [SCENES]);
   assert.equal(parseArgs(['inn'], {}).data, null);
@@ -118,6 +119,7 @@ test('a campaign in the project gets back the starter abilities Git took out of 
   rmSync(join(o.campaign, 'abilities', 'bolt.json'));
   assert.deepEqual(refreshInside(o), { added: 0, updated: 0 }, 'what the GM removed since stays removed');
   assert.equal(refreshInside({ ...o, from: o.campaign }), null, 'a copy whose starter set is the campaign itself');
+  mkdirSync(join(root, 'none', 'starter.json'), { recursive: true }); // a folder where the record is to go
   assert.equal(refreshInside({ ...o, file: join(root, 'none', 'starter.json'), campaign: join(root, 'other') }), null, 'a disk that refuses stops nothing');
 });
 

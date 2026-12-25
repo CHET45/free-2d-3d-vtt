@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "id": "pit-trap",
+  "group": "Ловушки",
+  "name": "Провал в полу",
+  "note": "Тёмный провал в полу, дна не разглядеть.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "rect",
+      "len": 3,
+      "w": 3
+    },
+    "h": 0,
+    "look": {
+      "body": "flat",
+      "pattern": "plain",
+      "fill": 0.9,
+      "edge": 0.35,
+      "motion": "still"
+    },
+    "color": "#15110d"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": true,
+  "aura": null,
+  "rounds": null,
+  "traits": {
+    "trap": {"armed":true,"note":"Глубокая яма под ложным настилом: кто наступит, падает на дно."}
+  }
+}

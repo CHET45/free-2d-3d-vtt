@@ -1,0 +1,75 @@
+{
+  "v": 1,
+  "id": "weapon-rack",
+  "group": "Подземелье",
+  "name": "Стойка с оружием",
+  "note": "Деревянная стойка, на ней копьё, меч и топор.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [0.06, 1.4, 0.3],
+          "at": [-0.7, 0, 0],
+          "color": "#5c3d24"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 1.4, 0.3],
+          "at": [0.7, 0, 0],
+          "color": "#5c3d24"
+        },
+        {
+          "kind": "box",
+          "size": [1.46, 0.06, 0.08],
+          "at": [0, 1.15, -0.1],
+          "color": "#6b4527"
+        },
+        {
+          "kind": "box",
+          "size": [1.46, 0.06, 0.3],
+          "at": [0, 0.2, 0],
+          "color": "#6b4527"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.02,
+          "h": 1.8,
+          "at": [-0.4, 0.26, 0],
+          "color": "#7a5232"
+        },
+        {
+          "kind": "box",
+          "size": [0.06, 0.95, 0.02],
+          "at": [0, 0.26, 0],
+          "color": "#b8bcc4",
+          "mat": "metal"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.025,
+          "h": 1,
+          "at": [0.38, 0.26, 0],
+          "color": "#7a5232"
+        },
+        {
+          "kind": "box",
+          "size": [0.22, 0.18, 0.03],
+          "at": [0.46, 1.05, 0],
+          "color": "#9a9ea6",
+          "mat": "metal"
+        }
+      ]
+    }
+  },
+  "hp": 10,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

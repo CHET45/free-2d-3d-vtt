@@ -8,6 +8,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **A kit for D&D**: 33 spells and class features of the SRD 5.1 with animations, and 41 things for dungeons, taverns and
+  roads. A new table offers it in the card of first steps instead of the starter set; later it can be added under “Abilities” →
+  “Kits”. A campaign that is there already changes only when you press the button.
+- **A bestiary**: 39 ready opponents of the SRD 5.1, challenge 1/8 to 5, with portraits, attacks, darkvision and features, found by
+  name or by challenge.
 - **The height of a figure on a flat map**: “Height…” in its menu, in feet, for one that flies or stands on a balcony. The figure
   shows “↑30”, and the ruler and the range of abilities count the difference of height; walls and sight stay as they are. The ruler ends
   on a figure that stands between the squares, not on the square beside it.

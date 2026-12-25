@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "id": "magic-circle",
+  "group": "Подземелье",
+  "name": "Магический круг",
+  "note": "Круг из рун, вычерченный на полу серебром. Знаки мягко светятся.",
+  "body": {
+    "kind": "zone",
+    "area": {
+      "shape": "circle",
+      "r": 1.5
+    },
+    "h": 0,
+    "look": {
+      "body": "flat",
+      "pattern": "runes",
+      "fill": 0.2,
+      "edge": 0.95,
+      "motion": "spin"
+    },
+    "color": "#8fb4ff"
+  },
+  "hp": 0,
+  "tough": 0,
+  "solid": false,
+  "walk": false,
+  "shatter": false,
+  "hidden": false,
+  "aura": null,
+  "rounds": null,
+  "traits": {
+    "light": {"r":3,"tone":"blue","on":true}
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "bardic-inspiration",
+  "name": "Вдохновение барда",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "♪", "color": "#ff6fcf", "frame": "support", "svg": "<path d='M30 43V14q4 9 14 11q-1 5-3 9' fill='none' stroke='#0b0b10' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/><path d='M30 43V14q4 9 14 11q-1 5-3 9' fill='none' stroke='currentColor' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><ellipse cx='24' cy='44' rx='7.5' ry='5.5' transform='rotate(-20 24 44)' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><path d='M21 42.5q2-2 5-2.5' stroke='#ffffff' stroke-width='2' fill='none' stroke-linecap='round'/><path d='M46 36Q46.8 39.2 50 40Q46.8 40.8 46 44Q45.2 40.8 42 40Q45.2 39.2 46 36z' fill='#ffffff'/><path d='M16 14Q16.7 17.3 20 18Q16.7 18.7 16 22Q15.3 18.7 12 18Q15.3 17.3 16 14z' fill='#ffffff'/>" },
+  "description": "Бард словом или музыкой ободряет союзника в 60 футах: тот получает кость вдохновения и может добавить её к одной проверке, атаке или спасброску.",
+  "source": "SRD 5.1: Bardic Inspiration",
+  "gmNotes": "",
+  "cost": "Особенность барда, бонусное действие",
+  "range": 60,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "gold": "#ffe08a" },
+    "blocks": [
+      { "type": "particles", "on": "caster.center", "dur": 0.7, "mode": "orbit", "count": 20, "radius": 2, "speed": 6, "sprite": "spark" },
+      { "type": "aura", "dur": 0.6, "shell": false, "motes": 10, "style": "light" },
+      { "type": "projectile", "id": "note", "at": 0.35, "dur": 0.7, "size": 1.4, "arc": 5, "curve": 6, "trail": 9, "sparks": 20, "color2": "$gold", "glow": 1.5, "ease": "inOut", "repeat": 3, "every": 0.15 },
+      { "type": "sound", "at": "note.start", "name": "chime", "gain": 0.4 },
+      { "type": "sound", "at": "note.start+0.15", "name": "chime", "gain": 0.4, "pitch": 4 },
+      { "type": "sound", "at": "note.start+0.3", "name": "chime", "gain": 0.4, "pitch": 7 },
+      { "type": "burst", "at": "note.hit", "on": "target.center", "dur": 0.3, "shape": "star", "radius": 2, "sparks": 10, "color": "$gold", "repeat": 3, "every": 0.15 },
+      { "type": "burst", "at": "note.hit", "on": "target.feet", "dur": 0.8, "shape": "ring", "sparks": 20, "style": "light" },
+      { "type": "aura", "at": "note.hit", "on": "target", "dur": 1.6, "size": 1.4, "shell": false, "motes": 24, "in": 0.3, "pulse": 2, "style": "light" },
+      { "type": "particles", "at": "note.hit", "on": "target", "dur": 1.6, "mode": "orbit", "count": 24, "radius": 2.5, "sprite": "flake", "color": "$gold" },
+      { "type": "text", "at": "note.hit+0.3", "text": "вдохновение", "look": "rise" },
+      { "type": "code", "at": "note.hit+0.3", "effect": "contour", "dur": 3, "lasts": { "until": "gm" }, "params": { "on": "target", "width": 0.35, "power": 0.8, "pulse": 0.8 } }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "id": "stalagmite",
+  "group": "Подземелье",
+  "name": "Сталагмиты",
+  "note": "Острые известковые столбы растут из пола пещеры, с них капает вода.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "cyl",
+          "r": 0.45,
+          "top": 0,
+          "h": 2.2,
+          "at": [0, 0, 0],
+          "color": "#8a7f70"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.28,
+          "top": 0,
+          "h": 1.1,
+          "at": [0.5, 0, 0.25],
+          "color": "#7a7062"
+        },
+        {
+          "kind": "cyl",
+          "r": 0.22,
+          "top": 0,
+          "h": 0.7,
+          "at": [-0.4, 0, -0.3],
+          "color": "#958a7a"
+        }
+      ]
+    }
+  },
+  "hp": 30,
+  "tough": 8,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

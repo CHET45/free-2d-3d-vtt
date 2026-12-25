@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "hunters-mark",
+  "name": "Метка охотника",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "M", "color": "#ff4a3d", "frame": "technique", "svg": "<circle cx='32' cy='34' r='15' fill='none' stroke='currentColor' stroke-width='4'/><path d='M32 13v10M32 45v10M11 34h10M43 34h10' stroke='#ffffff' stroke-width='3.5' stroke-linecap='round'/><path d='M25 8h14l-7 9z' fill='currentColor' stroke='#ffffff' stroke-width='2' stroke-linejoin='round'/><circle cx='32' cy='34' r='4' fill='#ffffff'/>" },
+  "description": "Заклинатель отмечает видимое существо как свою добычу: его оружие бьёт эту цель больнее, а выследить её легче. Метка держится до часа, пока заклинатель не потеряет концентрацию.",
+  "source": "SRD 5.1: Hunter's Mark",
+  "gmNotes": "",
+  "cost": "1-й круг, бонусное действие",
+  "range": 90,
+  "target": { "kind": "token" },
+  "fx": {
+    "palette": { "hot": "#ffd0c8" },
+    "blocks": [
+      { "type": "beam", "id": "sight", "from": "caster.head", "dur": 0.55, "width": 0.15, "extend": 0.2, "ends": "none", "glow": 0.6, "sfx": "zap" },
+      { "type": "shape", "id": "sigil", "at": "sight.hit", "on": "target.feet", "dur": 2.4, "form": "ring", "size": 3.5, "thick": 0.35, "lift": 8, "spin": 0.5, "in": 0.15, "appear": "snap", "vanish": "shrink", "color2": "#ff9a8a", "sfx": "slash" },
+      { "type": "area", "at": "sight.hit", "shape": "circle", "on": "target", "dur": 2.4, "radius": 3, "pattern": "sigil", "spin": -0.3 },
+      { "type": "react", "at": "sight.hit", "on": "target", "flash": 0.6, "color": "$main", "shake": 0.1 },
+      { "type": "code", "at": "sigil.hit", "effect": "contour", "lasts": { "until": "gm" }, "params": { "on": "target", "color2": "$hot", "width": 0.3, "power": 0.8, "speed": 0.3, "pulse": 1.2 } },
+      { "type": "text", "at": "sigil.hit", "text": "добыча", "look": "stamp" }
+    ]
+  }
+}

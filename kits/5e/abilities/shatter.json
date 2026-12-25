@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "id": "shatter",
+  "name": "Дребезги",
+  "status": "draft",
+  "remarks": [],
+  "icon": { "glyph": "✸", "color": "#c08cff", "frame": "technique", "svg": "<circle cx='32' cy='32' r='20' fill='none' stroke='currentColor' stroke-width='3' stroke-dasharray='7 4'/><polygon points='32,14 36,28 50,24 38,34 46,48 32,39 18,48 26,34 14,24 28,28' fill='#e8f6ff' stroke='#0b0b10' stroke-width='2.5' stroke-linejoin='round'/><polygon points='32,24 35,31 32,36 29,31' fill='currentColor'/>" },
+  "description": "В выбранной точке раздаётся пронзительный звон и бьёт всех в шаре радиусом 10 футов; существам из камня, металла или кристалла устоять труднее, а брошенные вещи трескаются.",
+  "source": "SRD 5.1: Shatter",
+  "gmNotes": "",
+  "cost": "2-й круг, действие",
+  "range": 60,
+  "target": { "kind": "point", "area": { "shape": "circle", "radius": 10 } },
+  "fx": {
+    "palette": { "glass": "#e8f6ff" },
+    "blocks": [
+      { "type": "particles", "dur": 0.5, "mode": "gather", "count": 30, "radius": 3, "life": 0.4, "size": 0.25, "sprite": "shard", "color": "$glass" },
+      { "type": "sound", "name": "chime", "pitch": 7 },
+      { "type": "shape", "id": "note", "at": 0.3, "dur": 0.55, "form": "spike", "height": 9, "lift": 3, "spin": 1.5, "in": 0.2, "out": 0.05, "appear": "snap", "vanish": "shatter", "style": "solid", "glow": 1.6, "note": "a crystal note hangs over the point and bursts" },
+      { "type": "beat", "id": "ring", "at": "note.end-0.05" },
+      { "type": "burst", "at": "ring.start", "on": { "at": "point.feet", "offset": [0, 5, 0] }, "dur": 0.55, "shape": "shock", "radius": "area", "sparks": 0, "repeat": 3, "every": 0.16 },
+      { "type": "burst", "at": "ring.start", "on": "point.feet", "dur": 0.55, "shape": "ring", "radius": "area", "sparks": 0, "glow": 1.4, "repeat": 3, "every": 0.16 },
+      { "type": "particles", "at": "ring.start", "on": { "at": "point.feet", "offset": [0, 5, 0] }, "dur": 1.2, "count": 120, "radius": 1, "speed": 30, "life": 0.9, "size": 0.9, "gravity": 30, "sprite": "shard", "color": "$glass" },
+      { "type": "area", "at": "ring.start", "shape": "circle", "radius": "area", "pattern": "ripples", "fill": 0.2, "in": 0.1, "out": 0.8, "pulse": 6 },
+      { "type": "sound", "at": "ring.start", "name": "shatter", "gain": 0.9, "pitch": 3 },
+      { "type": "sound", "at": "ring.start", "name": "chime", "gain": 0.6, "pitch": 12 },
+      { "type": "light", "at": "ring.start", "on": "point", "dur": 0.6, "power": 5, "radius": 35 },
+      { "type": "flash", "at": "ring.start", "color": "$glass", "power": 0.3 },
+      { "type": "shake", "at": "ring.start", "dur": 0.6, "power": 0.35, "freq": 55 },
+      { "type": "react", "at": "ring.start", "dur": 0.7, "shake": 0.35, "squash": -0.12, "stagger": 0 }
+    ]
+  }
+}

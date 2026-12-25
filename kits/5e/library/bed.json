@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "id": "bed",
+  "group": "Таверна",
+  "name": "Кровать",
+  "note": "Деревянная кровать с соломенным тюфяком и шерстяным одеялом.",
+  "body": {
+    "kind": "shape",
+    "shape": {
+      "kind": "parts",
+      "parts": [
+        {
+          "kind": "box",
+          "size": [1, 0.35, 2],
+          "at": [0, 0, 0],
+          "color": "#6b4527"
+        },
+        {
+          "kind": "box",
+          "size": [1, 0.9, 0.08],
+          "at": [0, 0, -0.98],
+          "color": "#5a3a20"
+        },
+        {
+          "kind": "box",
+          "size": [0.92, 0.14, 1.86],
+          "at": [0, 0.35, 0.03],
+          "color": "#d8ccb0"
+        },
+        {
+          "kind": "box",
+          "size": [0.6, 0.1, 0.32],
+          "at": [0, 0.49, -0.72],
+          "color": "#ece4d0"
+        },
+        {
+          "kind": "box",
+          "size": [0.96, 0.05, 1.2],
+          "at": [0, 0.49, 0.32],
+          "color": "#7a2f2f"
+        }
+      ]
+    }
+  },
+  "hp": 10,
+  "tough": 0,
+  "solid": true,
+  "walk": false,
+  "shatter": true,
+  "hidden": false,
+  "aura": null,
+  "rounds": null
+}

@@ -23,6 +23,8 @@ export const CAMPAIGN = join(ROOT, 'campaign');
  * Git tracks nothing of a campaign; at home, where there is no such folder, they are those of the campaign itself.
  */
 export const KIT_DIR = existsSync(join(ROOT, 'starter')) ? join(ROOT, 'starter') : CAMPAIGN;
+/** The content kits a GM may add to a campaign with a button: kits/<id>/ (server/kits.ts). */
+export const KITS = join(ROOT, 'kits');
 /** Names the whole campaign keeps from players, one per line. */
 export const CAMPAIGN_FORBIDDEN = join(CAMPAIGN, 'forbidden.txt');
 /** The scene relay's state files (reveals, switches), outside the campaign. */
@@ -82,13 +84,13 @@ export function settleData() {
 
 /**
  * Where the GM's files are: `keyFile` holds the key of the GM's link, `crashLog` the errors nobody caught, `logFile` the
- * lines of the server's window.
+ * lines of the server's window, `starterFile` what the campaign was given of the starter set and the kits (server/kits.ts).
  */
 export function places(data = dataDir()) {
   if (data === null) {
-    return { campaignDir: CAMPAIGN, scenesDir: SCENES, stateDir: RELAY_STATE, keyFile: join(ROOT, 'server', '.gm-key'), crashLog: join(ROOT, 'server', 'crash.log'), logFile: join(ROOT, 'server', 'server.log') };
+    return { campaignDir: CAMPAIGN, scenesDir: SCENES, stateDir: RELAY_STATE, keyFile: join(ROOT, 'server', '.gm-key'), crashLog: join(ROOT, 'server', 'crash.log'), logFile: join(ROOT, 'server', 'server.log'), starterFile: join(ROOT, 'server', 'starter.json') };
   }
-  return { campaignDir: join(data, 'campaign'), scenesDir: join(data, 'scenes'), stateDir: join(data, 'state'), keyFile: join(data, 'gm-key'), crashLog: join(data, 'crash.log'), logFile: join(data, 'server.log') };
+  return { campaignDir: join(data, 'campaign'), scenesDir: join(data, 'scenes'), stateDir: join(data, 'state'), keyFile: join(data, 'gm-key'), crashLog: join(data, 'crash.log'), logFile: join(data, 'server.log'), starterFile: join(data, 'starter.json') };
 }
 
 /** A script of the project's folder as it is started on this computer: `start.cmd`, `./start.sh`. */

@@ -7,6 +7,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { kitIds } from '../server/kits.ts';
 import { ROOT } from './paths.mjs';
 
 const args = process.argv.slice(2);
@@ -19,6 +20,7 @@ const steps = [
   ['Переводы', [join(ROOT, 'tools', 'lang.mjs'), '--check']],
   ['Тесты', ['--test']],
   ['Способности', [join(ROOT, 'tools', 'abilities.mjs'), 'check', '--starter']],
+  ...kitIds(join(ROOT, 'kits')).map((id) => [`Способности набора «${id}»`, [join(ROOT, 'tools', 'abilities.mjs'), 'check', '--dir', join(ROOT, 'kits', id)]]),
   [`Сборка «${scene}»`, [join(ROOT, 'tools', 'build.mjs'), scene]],
   ...(args.includes('--smoke') ? [['Игра в браузере', [join(ROOT, 'tools', 'smoke.mjs')]]] : []),
 ];
