@@ -13,6 +13,7 @@ import { avatar } from '../../table/ui/parts.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { field } from '../../table/ui/field.ts';
 import type { Tpl } from '../../table/ui/view.ts';
+import { clearFallen, fallenLabel, fallenOf, fallenTitle } from './fallen.ts';
 import { decimal, t } from '../../../shared/i18n.ts';
 
 /** «14», «14,5», «-1»; an empty field takes the number away. */
@@ -42,6 +43,7 @@ function queueBox(table: Table): Tpl {
   const selected = store.selection();
   const others = store.tokens().filter((x) => !inList(x.id)).map((x) => x.id);
   const shown = others.filter((id) => store.token(id)?.hidden === false);
+  const fallen = fallenOf(table, queue.list.map((s) => s.token));
   return html`<div class="gm-queue"><h6>${t('ПОРЯДОК ХОДОВ')}</h6>
     ${queue.list.length === 0 ? html`<p class="sh-pop-hint">${t('Пока никого. Добавьте фигурки кнопками ниже или из меню фигурки.')}</p>` : html`<div class="gm-queue-list">${repeat(queue.list, (s) => s.token, (s) => {
       const c = store.charOf(s.token);
@@ -59,6 +61,7 @@ function queueBox(table: Table): Tpl {
       ${queue.list.some((s) => s.init === undefined) ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${t('1к20 и инициатива из листа — каждому, у кого ещё нет числа')} @click=${send({ kind: 'roll' })}>${t('Бросить за остальных')}</button>` : nothing}
       ${selected !== null && !inList(selected) ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: [selected] })}>${t`Добавить: ${store.nameOf(selected)}`}</button>` : nothing}
       ${shown.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: shown })}>${t`Добавить всех видимых (${shown.length})`}</button>` : nothing}
+      ${fallen.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${fallenTitle()} @click=${() => void clearFallen(table, fallen)}>${fallenLabel(fallen.length)}</button>` : nothing}
       <button type="button" class="sh-btn" ?disabled=${off} title=${t('Не дожидаясь конца списка')} @click=${send({ kind: 'next', round: store.turn()?.round ?? 1 })}>${t('Следующий раунд')}</button>
     </div></div>`;
 }

@@ -226,6 +226,37 @@ test('the menu of one of them hides, hurts and takes off them all, asked once', 
   assert.deepEqual(b.socket.requests('token:remove').map((r) => [...r.ids].sort()), [['a', 'b', 'c', 'd']]);
 });
 
+test('the group goes into the order of turns by one row; «Убрать павших» takes the GM’s own at zero, never a player’s', async () => {
+  const own = (hp) => ({ hidden: false, vitals: { hp, hpMax: 10, hpTemp: 0, conditions: [], counters: [] } });
+  const at = (hp) => ({ vitals: { hp, hpMax: 10, hpTemp: 0, counters: [] } });
+  const b = setup([token('a', 'gob', { p: [0.75, 0, 0.75], ...own(0) }), token('b', 'gob', { p: [2.25, 0, 0.75], ...own(3) }),
+    token('c', 'boss', { p: [3.75, 0, 0.75], hidden: true }), token('hero', 'hero', { p: [5.25, 0, 0.75], hidden: false }), token('imp', 'imp', { p: [6.75, 0, 0.75], hidden: false }),
+    token('wall', 'wall', { p: [8.25, 0, 0.75], hidden: false }), token('far', 'gob', { p: [30, 0, 30], ...own(0) })],
+  [gmChar('gob', 'Гоблин'), gmChar('boss', 'Вождь', at(-2)), gmChar('hero', 'Мира', { kind: 'pc', owner: 'Аня', ...at(0) }), gmChar('imp', 'Бес', { owner: 'Аня', ...at(0) }),
+    gmChar('wall', 'Стена', { vitals: { hp: 0, hpMax: 0, hpTemp: 0, counters: [] } })]);
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  b.socket.answer('token:remove', () => ({ ok: true }));
+  const row = (label) => [...b.hud.querySelectorAll('.sh-pop button')].find((x) => text(x).includes(label));
+  const menu = () => {
+    b.table.records.figurineMenu('a', 10, 10);
+    dom.flush();
+  };
+  b.drag([0, 0], [20, 5], SHIFT);
+  menu();
+  click(row('В порядок ходов'));
+  await settle();
+  assert.deepEqual(b.socket.requests('turn:set').map((r) => ({ ...r.op, tokens: [...r.op.tokens].sort() })), [{ kind: 'join', tokens: ['a', 'b', 'c', 'hero', 'imp', 'wall'], roll: true }]);
+  const list = ['a', 'b', 'c', 'hero', 'imp', 'wall'].map((id) => ({ token: id, ...(id === 'hero' ? {} : { init: 5 }) }));
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list } } });
+  dom.flush();
+  menu();
+  assert.equal(row('В порядок ходов'), undefined, 'all are there; a player whose number is not there rolls himself');
+  click(row('Убрать павших (2)'));
+  await settle();
+  assert.deepEqual(b.socket.requests('token:remove').map((r) => [...r.ids].sort()), [['a', 'c']]);
+  assert.match(b.toasts.at(-1), /Убрано павших: 2/);
+});
+
 /** What a sheet's change needs to show at once on the page. */
 const SHEET = { deathSaves: { ok: 0, fail: 0 }, records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages: [] } };
 

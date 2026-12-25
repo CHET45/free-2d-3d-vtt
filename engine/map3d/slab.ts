@@ -4,7 +4,9 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import { drawnOf, rimOf, SOLID, solidAt, wholeOf, type Drawn } from './outline.ts';
+import type { FloorPicture } from '../../shared/map2d.ts';
 import { t } from '../../shared/i18n.ts';
+import { textureOf } from './floor.ts';
 
 /** Thickness, metres. */
 export const SLAB = 0.16;
@@ -27,7 +29,7 @@ export interface Slab {
 }
 
 /** @param changed the picture is there, or it never comes: what lies on the floor takes its outline */
-export function makeSlab(ctx: AppContext, parent: THREE.Object3D, size: { w: number; h: number }, image: string, changed: () => void): Slab {
+export function makeSlab(ctx: AppContext, parent: THREE.Object3D, size: { w: number; h: number }, image: Pick<FloorPicture, 'image' | 'small'>, changed: () => void): Slab {
   const { w, h } = size;
   let drawn = wholeOf(w, h);
   let live = true;
@@ -81,7 +83,7 @@ export function makeSlab(ctx: AppContext, parent: THREE.Object3D, size: { w: num
     load() {
       if (asked) return;
       const own = asked = {};
-      new THREE.TextureLoader().loadAsync(image).then((map) => {
+      textureOf(image).then((map) => {
         if (!live || asked !== own) return map.dispose();
         map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());

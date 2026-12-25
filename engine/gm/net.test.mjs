@@ -274,6 +274,29 @@ test('the players\' link shows in «Игроки» once the server has one', asy
   assert.equal(row.hidden, true);
 });
 
+test('the players\' link has a code on a press; without cloudflared the console gives the command, or the page that tells', async () => {
+  const { players } = await openPage();
+  socket.up();
+  const at = (link) => socket.fire('snapshot', { ...snapshot({ you: { role: 'gm', name: '' } }), link });
+  at({ url: 'https://a-b.trycloudflare.com', reach: 'web' });
+  const how = players.querySelector('.gm-how');
+  assert.equal(how.hidden, true);
+  assert.equal(players.querySelector('.gm-code'), null);
+  click(button(players, 'Показать код'));
+  assert.ok(players.querySelector('.gm-code-pic'));
+  click(button(players, 'Скрыть код'));
+  assert.equal(players.querySelector('.gm-code'), null);
+  at({ url: 'http://192.168.1.5:3000', reach: 'home', cloudflared: 'winget install --id Cloudflare.cloudflared' });
+  assert.equal(how.hidden, false);
+  assert.equal(how.querySelector('input').value, 'winget install --id Cloudflare.cloudflared');
+  assert.equal(how.querySelector('a').hidden, true);
+  at({ url: 'http://192.168.1.5:3000', reach: 'home', cloudflared: 'https://developers.cloudflare.com/downloads/' });
+  assert.equal(how.querySelector('.gm-link').hidden, true);
+  assert.equal(how.querySelector('a').href, 'https://developers.cloudflare.com/downloads/');
+  at({ url: 'http://192.168.1.5:3000', reach: 'home' });
+  assert.equal(how.hidden, true, 'nobody asked for a link through the internet');
+});
+
 test('the bare link of the players hides while the table admits by personal links only, and comes back without a roster', async () => {
   const { players } = await openPage();
   socket.up();

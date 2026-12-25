@@ -4,7 +4,7 @@
 // has not heard of leaves no trace in the scene. The floor looked at hides those over it.
 
 import * as THREE from 'three';
-import { FLOOR_SLACK, smallOf, WALL_HIGH, type FloorsView, type ScenePage } from '../../shared/map2d.ts';
+import { FLOOR_SLACK, WALL_HIGH, type FloorsView, type ScenePage } from '../../shared/map2d.ts';
 import { createFloors, type Floor, type Floors } from '../floors/core.ts';
 import { createLeft } from '../floors/left.ts';
 import { mountFloorSwitcher, type FloorSwitcher } from '../floors/switcher.ts';
@@ -20,6 +20,9 @@ import { PLACE_RISE, PLACE_VIEW } from './scene.ts';
 
 /** Between the top of a wall and the slab over it, metres: faces that touch would flicker. */
 const CLEAR = 0.02;
+
+/** What a player never saw is looked for in steps so long along a way, metres. */
+const DARK_STEP = 0.2;
 
 /** The id of a floor among the levels of the scene. */
 const levelId = (id: string): string => `floor-${id}`;
@@ -49,6 +52,7 @@ interface Storey {
 export function raiseFloors(table: Table3D, page: ScenePage, sight: MapSight, fog: RaisedFog, o: { gridOn(): boolean; secretTip?: string }): RaisedFloors {
   const { ctx, store } = table;
   const { size, map } = page;
+  const gm = table.role === 'gm';
   const floors = createFloors({ places: map.places, image: page.image }, map.ground);
   const buttons = mountFloorSwitcher(ctx.ui.hud, floors, ctx.input, { held: () => ctx.rig.isLocked() || ctx.input.dragging() });
   const base: readonly Place[] = [...ctx.built.places];
@@ -83,7 +87,7 @@ export function raiseFloors(table: Table3D, page: ScenePage, sight: MapSight, fo
     group.name = `level-${levelId(floor.id)}`;
     group.position.y = floor.y;
     let s: Storey | null = null;
-    const slab = makeSlab(ctx, group, size, smallOf(floor), () => {
+    const slab = makeSlab(ctx, group, size, floor, () => {
       if (s === null) return;
       drop(s);
       s.grid = layGrid(s);
@@ -175,7 +179,19 @@ export function raiseFloors(table: Table3D, page: ScenePage, sight: MapSight, fo
     },
     floorEnd([x, y, z], dx, dz, far) {
       const s = storeys[floors.of(y) - 1];
-      return s ? edgeAlong(s.slab.drawn(), x, z, dx, dz, far) : Infinity;
+      const end = Math.min(
+        s ? edgeAlong(s.slab.drawn(), x, z, dx, dz, far) : Infinity,
+        (s ? s.walls : ground)?.stop(x, z, dx, dz, far) ?? Infinity,
+      );
+      if (gm) return end;
+      // the fog drawn by hand opens round his own figurine alone: under it there is nothing to go by
+      const drawn = !s && !fog.closed(x, z);
+      const last = Math.min(end, far);
+      for (let r = 0; r < last; r += DARK_STEP) {
+        const [px, pz] = [x + dx * r, z + dz * r];
+        if (sight.unknown(px, pz, s?.floor.id ?? null) || (drawn && fog.closed(px, pz))) return r;
+      }
+      return end;
     },
   });
   let known: readonly Floor[] | null = null;

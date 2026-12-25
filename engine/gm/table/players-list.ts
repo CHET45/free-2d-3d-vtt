@@ -6,7 +6,8 @@
 // on the roster, and the first one closes the table to typed names (campaign/players.json, requests `players:set`): the GM
 // is asked first, and gives links at once to everybody who plays. He reads there whose open pages get the link by
 // themselves and play on (`RosterEntry.hand`, server/identity.ts), and whom he sends it to. Under them the link of the
-// screen for a television (`tv:set`): it shows what the players' characters see, and takes no presses.
+// screen for a television (`tv:set`): it shows what the players' characters see, and takes no presses. Every link has
+// «Показать код» (link-code.ts); «Скопировать все личные ссылки» gives them as lines «имя — ссылка» with today's address.
 
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
@@ -18,6 +19,7 @@ import type { CharView } from '../../../shared/view.ts';
 import { parseText } from '../../table/state/parse.ts';
 import type { Table } from '../../table/table.ts';
 import { errorText } from '../../table/ui/errors.ts';
+import { codeButton, codeView, onCode } from '../link-code.ts';
 import { twoStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
@@ -73,6 +75,11 @@ export function tvLink(site: string, key: string): string {
   return `${site.replace(/\/+$/, '')}/?tv#key=${key}`;
 }
 
+/** Every personal link, a line «имя — ссылка» each, by name. */
+export function allLinks(site: string, keys: readonly PlayerKey[]): string {
+  return [...keys].sort((a, b) => collator.compare(a.name, b.name)).map((k) => `${k.name} — ${personalLink(site, k.key)}`).join('\n');
+}
+
 const pageOrigin = (): string => {
   try {
     return typeof location.origin === 'string' ? location.origin : '';
@@ -85,6 +92,8 @@ const pageOrigin = (): string => {
 const AT_DOOR = 3;
 /** Which link was copied, when it is the television's: no name a player can have. */
 const TV_ROW = '\0tv';
+/** The same for the list of all links. */
+const ALL_ROW = '\0all';
 
 export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: string) => void = () => {}): View {
   const { store } = table;
@@ -97,6 +106,15 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   let site: string | null = null;
   /** The link works for anybody on the internet. */
   let web = false;
+  /** The link for the internet is on its way: the address of now is the home network's. */
+  let soon = false;
+  const setSite = (link: PlayersLink | null): void => {
+    site = link?.url ?? null;
+    web = link?.reach === 'web';
+    soon = link?.reach === 'soon';
+  };
+  /** The browser refused the clipboard (a page over plain http): the list stands in a field to copy by hand. */
+  let byHand = false;
   /** Browsers that wait for the GM under a name that does not know them. */
   let knocks: Knock[] = [];
   const knocked = new Set<string>();
@@ -123,8 +141,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   wire.on('snapshot', (s: Snapshot) => {
     keys = s.players ?? [];
     tv = s.tv ?? null;
-    site = s.link?.url ?? null;
-    web = s.link?.reach === 'web';
+    setSite(s.link);
     hear(s.knocks ?? []);
     view.refresh();
   });
@@ -147,8 +164,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     view.refresh();
   });
   wire.on('link', (link: PlayersLink) => {
-    site = link.url;
-    web = link.reach === 'web';
+    setSite(link);
     view.refresh();
   });
 
@@ -279,11 +295,13 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       ${knocks.length > AT_DOOR ? html`<div class="panel gm-door-row">${t`и ещё ${knocks.length - AT_DOOR}: раздел «Игроки»`}</div>` : nothing}`;
   });
   const copy = async (name: string, link: string, input: HTMLInputElement | null): Promise<void> => {
+    byHand = false;
     try {
       await navigator.clipboard.writeText(link);
       copied = name;
     } catch {
       input?.select();
+      byHand = name === ALL_ROW;
       copied = null;
       table.toast(t('Скопируйте ссылку сами: Ctrl+C'));
     }
@@ -308,6 +326,18 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     </div>`;
   };
 
+  /** All the personal links at once: after a start with a new address every one of them is another. */
+  const allRow = (): Tpl => {
+    const list = allLinks(site ?? pageOrigin(), keys);
+    return html`<div class="gm-all-links">
+      <button class="btn gm-copy-all" type="button" @click=${() => void copy(ALL_ROW, list, null)}>${copied === ALL_ROW ? t('Скопировано') : t('Скопировать все личные ссылки')}</button>
+      ${byHand ? html`<textarea class="inp gm-all-text" readonly rows=${Math.min(8, keys.length + 1)} aria-label=${t('Все личные ссылки')}
+        @focus=${(e: Event) => (e.currentTarget as HTMLTextAreaElement).select()} .value=${list}></textarea>` : nothing}
+      <p class="gm-hint">${t('Список строками «имя — ссылка», с сегодняшним адресом. У кого весь список, тот может войти под любым именем из него.')}</p>
+      ${soon ? html`<p class="gm-hint">${t('Ссылка для интернета ещё готовится: пока в списке адрес домашней сети.')}</p>` : nothing}
+    </div>`;
+  };
+
   /** The personal link of a player of the roster, and what the GM does with it. */
   const linkRow = (l: PlayerLine & { key: string }, off: boolean): Tpl => {
     const link = personalLink(site ?? pageOrigin(), l.key);
@@ -316,11 +346,12 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       <button class="btn gm-player-copy" type="button"
         @click=${(e: Event) => void copy(l.name, link, (e.currentTarget as HTMLElement).previousElementSibling as HTMLInputElement | null)}
         >${copied === l.name ? t('Скопировано') : t('Копировать')}</button>
+      ${codeButton(link)}
       <span class="gm-link-acts">${twoStep(t('Новый ключ'), t('Точно? Старая ссылка перестанет работать'), () => void send({ kind: 'rekey', name: l.name }, t`У игрока ${l.name} новая ссылка`),
         { cls: 'gm-player-rekey', title: t('Новая ссылка вместо старой: открытые по старой страницы отключатся'), disabled: off })}
       ${twoStep(t('Удалить'), t('Точно удалить из списка?'), () => void send({ kind: 'remove', name: l.name }, t`Игрок ${l.name} убран из списка`),
         { cls: 'danger gm-player-remove', title: t('Убрать игрока из списка: его ссылка перестанет работать, персонажи останутся за его именем'), disabled: off })}</span>
-    </div>`;
+    </div>${codeView(link, t`По этому коду стол откроется под именем «${l.name}»: покажите его только этому игроку.`, !web)}`;
   };
 
   /** The screen for a television: off until the GM makes its link. */
@@ -343,11 +374,13 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
         <button class="btn gm-tv-copy" type="button"
           @click=${(e: Event) => void copy(TV_ROW, link, (e.currentTarget as HTMLElement).previousElementSibling as HTMLInputElement | null)}
           >${copied === TV_ROW ? t('Скопировано') : t('Копировать')}</button>
+        ${codeButton(link)}
         <span class="gm-link-acts">${twoStep(t('Новая ссылка'), t('Точно? Старая ссылка перестанет работать'), () => void sendTv({ kind: 'new' }, t('У телевизора новая ссылка: откройте её на нём')),
           { cls: 'gm-tv-new', title: t('Новая ссылка вместо старой: открытые по старой экраны отключатся'), disabled: off })}
         ${twoStep(t('Выключить'), t('Точно? Экран сразу отключится'), () => void sendTv({ kind: 'off' }, t('Экран для телевизора выключен')),
           { cls: 'danger gm-tv-off', title: t('Ссылка перестанет работать, открытые по ней экраны отключатся'), disabled: off })}</span>
       </div>
+      ${codeView(link, t('Наведите камеру устройства, которое станет экраном: планшета или телефона, подключённого к телевизору.'), !web)}
       <label class="gm-check"><input type="checkbox" class="gm-tv-sound" .checked=${sound} ?disabled=${off}
         @change=${() => void sendTv({ kind: 'sound', on: !sound }, sound ? t('Телевизор без звука') : t('На телевизоре есть звук'))}> ${t('Звук на телевизоре')}</label>
       <p class="gm-hint">${blind
@@ -395,6 +428,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
         ? t('Стол пускает игроков только по личным ссылкам: ссылка открывает стол под именем игрока, с его персонажами.')
         : t('Сейчас игроки входят по нику. Добавьте первого игрока — и стол будет пускать только по личным ссылкам.')}</p>
       ${keyed && !site ? html`<p class="gm-hint">${t('Ссылки построены по адресу этой страницы: другим компьютерам нужен адрес туннеля.')}</p>` : nothing}
+      ${keyed ? allRow() : nothing}
       ${lines.length
         ? repeat(lines, (l) => l.name, (l) => row(l, off))
         : html`<p class="gm-empty">${t('Пока никого: добавьте игроков и отправьте каждому его ссылку.')}</p>`}
@@ -406,5 +440,6 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       ${tvBlock(off)}
     </div>`;
   });
+  onCode(view.refresh);
   return view;
 }

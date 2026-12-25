@@ -20,13 +20,21 @@ export function createStarter() {
   let ids: ReadonlySet<string> = new Set();
   let titles: ReadonlySet<string> = new Set();
   let back: Map<string, string> | null = null;
+  /** What `fill` itself put in, by entity: the translation and the text of the file. */
+  const turned = new Map<string, Map<string, string>>();
   let any = false;
 
   const word = (text: string): string | undefined => (Object.hasOwn(words, text) ? words[text] : undefined);
   const title = (text: string): string => (titles.has(text) ? word(text) ?? text : text);
   const put = (o: Obj, key: string): void => {
     const x = o[key];
-    if (typeof x === 'string') o[key] = word(x) ?? x;
+    const w = typeof x === 'string' ? word(x) : undefined;
+    if (w === undefined) return;
+    o[key] = w;
+    if (typeof o.id !== 'string') return;
+    let mine = turned.get(o.id);
+    if (!mine) turned.set(o.id, (mine = new Map()));
+    mine.set(w, x as string);
   };
   /**
    * Of an entity with a name: whether it came with the table. A place and a floor only by the id: their notes may be a word.
@@ -49,6 +57,8 @@ export function createStarter() {
     if (o.kind === 'say' || o.kind === 'pc' || (o.kind !== 'cast' && typeof o.asset === 'string')) return;
     // a prepared encounter
     if (typeof o.name === 'string' && Array.isArray(o.figures)) return;
+    // it came anew: a name the GM gave it since is his, though it reads as the translation did
+    if (typeof o.id === 'string' && typeof o.name === 'string') turned.delete(o.id);
     if (o.kind === 'npc') {
       // the rest of a sheet is the GM's: nothing of it comes with the table
       if (ofStarter(o)) for (const key of ['name', 'subtitle', 'gmNotes']) put(o, key);
@@ -97,9 +107,13 @@ export function createStarter() {
       back ??= new Map(Object.entries(words).map(([ru, en]) => [en, ru]));
       return back.get(text) ?? text;
     },
-    /** The same of a text that belongs to the entity `id`: a word of the GM's own is saved as he wrote it. */
+    /**
+     * The same of a text that belongs to the entity `id`: only what this page translated goes back, a word of the GM's
+     * own («Barrel») is saved as he wrote it.
+     */
     originalOf(id: string | null, text: string): string {
-      return id !== null && ids.has(id) ? starter.original(text) : text;
+      if (id === null) return text;
+      return ids.has(id) ? starter.original(text) : turned.get(id)?.get(text) ?? text;
     },
     /** The same of a scene's title and the name of its lowest floor. */
     originalTitle(text: string): string {

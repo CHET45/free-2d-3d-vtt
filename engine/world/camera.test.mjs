@@ -680,3 +680,27 @@ test('nudged at once again and again past the edge of the scene, the camera stop
   settle();
   assert.ok(near(rig.camera.position.x, last));
 });
+
+test('the arrow keys past the edge of the scene: the view stops there without a turn, goes on along the edge and comes back', () => {
+  const { rig, settle } = stage();
+  const dir = rig.camera.getWorldDirection(v3());
+  const press = (dx, dy, n) => {
+    for (let i = 0; i < n; i++) {
+      rig.nudge(dx, dy);
+      for (let k = 0; k < 6; k++) {
+        rig.update(1 / 60);
+        assert.ok(rig.camera.getWorldDirection(v3()).distanceTo(dir) < 1e-6, `press ${i}: the view turned`);
+      }
+    }
+  };
+  press(120, 0, 200);
+  settle();
+  const { x, z } = rig.camera.position;
+  assert.ok(x > 55 && x < 62, `it stands at the edge: ${x}`);
+  press(120, 60, 5);
+  settle();
+  assert.ok(rig.camera.position.z > z + 1, 'along the edge');
+  press(-120, 0, 5);
+  settle();
+  assert.ok(rig.camera.position.x < x - 3, 'the presses past the edge are not made up for');
+});

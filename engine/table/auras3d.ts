@@ -76,6 +76,8 @@ export function attachAuras3d(table: Table): (() => void) | null {
           at.visible = on;
           if (!on) continue;
           h.feet(feet, true);
+          // a circle of the map, on the floor under one that stands high over it
+          feet.y -= h.lift?.() ?? 0;
           feet.y += table.slots.snapSpot ? UNDER_FOG : LIFT;
           if (at.position.equals(feet)) continue;
           at.position.copy(feet);

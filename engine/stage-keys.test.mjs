@@ -56,6 +56,23 @@ test('arrows pan and «+», «−» zoom the view, not while it is held, not fro
   assert.equal(log.length, 4);
 });
 
+test('«+» and «−» zoom by the sign too, where a layout keeps them on other keys; what is bound to the key itself goes first', () => {
+  const core = createInputCore();
+  const log = [];
+  bindStageKeys(core, { pan: () => {}, zoom: (k) => log.push(k), locked: () => false });
+  const type = (code, key) => core.key({ code, key, shift: false, repeat: false });
+  // a German keyboard: «+» right of «Ü», «-» left of the right Shift
+  assert.equal(type('BracketRight', '+'), true);
+  assert.equal(type('Slash', '-'), true);
+  assert.deepEqual(log, [ZOOM_STEP, 1 / ZOOM_STEP]);
+  assert.equal(type('Slash', '/'), false);
+  assert.equal(type('Alt+Slash', '-'), false, 'with Alt it is the browser\'s');
+  core.bindKey('BracketRight', () => true);
+  type('BracketRight', '+');
+  type('Equal', '+');
+  assert.equal(log.length, 3, 'one press, one step');
+});
+
 test('Enter is the stage\'s only when nothing focused would press itself', () => {
   assert.equal(enterOnStage(), true);
   const b = document.createElement('button');
@@ -79,6 +96,15 @@ test('an edge slides the view once the finger was away from it or goes on into i
   for (const x of [20, 24, 29, 16, 25]) assert.deepEqual(near([x, 0]), [0, 0], String(x));
   assert.deepEqual(near([26, 0]), [26, 0]);
   assert.deepEqual(near([12, 0]), [12, 0]);
+  // pressed where fewer than ten pixels are left before the screen ends: half of them do
+  const brink = createEdgeHold();
+  for (const x of [38, 41]) assert.deepEqual(brink([x, 0]), [0, 0], String(x));
+  assert.deepEqual(brink([42, 0]), [42, 0]);
+  // a finger that rests there wants past it; one that goes along the edge does not
+  const still = createEdgeHold();
+  for (let i = 0; i < 20; i++) assert.deepEqual(still([20, 0], { x: 355, y: 100 + i * 5 }, 0.1), [0, 0]);
+  for (let i = 0; i < 6; i++) still([20, 0], { x: 354, y: 196 }, 0.1);
+  assert.deepEqual(still([20, 0], { x: 355, y: 195 }, 0.1), [20, 0]);
   // one edge says nothing of the other
   const corner = createEdgeHold();
   corner([-20, 0]);

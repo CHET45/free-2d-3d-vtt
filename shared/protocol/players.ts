@@ -12,6 +12,8 @@ export interface PlayersLink {
   reach: 'web' | 'home' | 'soon' | 'here' | 'offline';
   /** This computer's other addresses in the home network: the first one may belong to a VPN. */
   others?: string[];
+  /** A link through the internet was asked for and this computer has no cloudflared: the command that installs it, or the address of the page about it. */
+  cloudflared?: string;
 }
 
 /**

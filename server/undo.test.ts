@@ -8,7 +8,7 @@ import type { Condition, Id, Token } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { Requests, UndoHead } from '../shared/protocol.ts';
 import { printTable } from '../shared/stable-json.ts';
-import type { CharGm, ObjectView, TokenView } from '../shared/view.ts';
+import type { CharGm, ObjectView, TokenView, TurnView } from '../shared/view.ts';
 import { crate, zone } from './objects-testkit.ts';
 import { tokenPatch } from './ops.ts';
 import type { TableSocket } from './table-types.ts';
@@ -183,6 +183,38 @@ describe('a step of the GM taken back', () => {
     await close();
   });
 
+  test('the last of the order removed on its turn: nobody goes, the next turn is a new round; the steps back give the turn back as it was', async () => {
+    const { t, gm, close } = await room('undo-spent');
+    const one = await join(t, 'Один');
+    await ok(gm, 'turn:set', { op: { kind: 'queue', on: true } });
+    await ok(gm, 'turn:set', { op: { kind: 'join', tokens: ['t-a', 't-b'] } });
+    for (const [token, init] of [['t-hero', 15], ['t-a', 10], ['t-b', 5]] as const) await ok(gm, 'turn:set', { op: { kind: 'init', token, init } });
+    await ok(gm, 'turn:set', { op: { kind: 'at', token: 't-b' } });
+    const before = (await look(t)).turn;
+    await ok(gm, 'token:remove', { ids: ['t-b'] });
+    const spent = (await look(t)).turn;
+    assert.deepEqual([spent?.round, spent?.queue?.at, spent?.queue?.spent], [1, null, true]);
+    await one.sync();
+    const his = one.all('delta').flatMap(([d]) => (d as { turn?: TurnView }).turn ?? []).at(-1)?.queue;
+    assert.deepEqual([his?.at, his && 'spent' in his], [null, false]);
+    await ok(gm, 'turn:set', { op: { kind: 'pass', round: 1, at: null } });
+    const next = (await look(t)).turn;
+    assert.deepEqual([next?.round, next?.queue?.at], [2, 't-hero']);
+    await press(gm);
+    assert.deepEqual((await look(t)).turn, spent);
+    await press(gm);
+    assert.deepEqual((await look(t)).turn, before);
+    // the order changed since: the one who went comes back to his turn all the same
+    await ok(gm, 'token:remove', { ids: ['t-b'] }, 'gone');
+    await ok(one, 'char:patch', { id: 'hero', set: { vitals: { hp: 19 } } });
+    await ok(gm, 'turn:set', { op: { kind: 'init', token: 't-a', init: 20 } });
+    await press(gm);
+    await press(gm);
+    assert.equal((await look(t)).turn?.queue?.at, 't-b');
+    one.close();
+    await close();
+  });
+
   test('what a removed figure held is in its hand again', async () => {
     const { t, gm, close } = await room('undo-hand');
     const { ids: [box] } = await ok(gm, 'object:set', { op: { kind: 'add', items: [crate('Ящик')] } });
@@ -272,6 +304,30 @@ describe('a step of the GM taken back', () => {
     assert.equal((await look(t)).tokens.size, before);
     await press(gm, true);
     assert.equal((await look(t)).tokens.size, before + 2, 'and it stands there again');
+    await close();
+  });
+  test('an encounter that comes into the order of turns goes with it by one press; the fallen come back with their places', async () => {
+    const { t, gm, close } = await room('encounter-turns');
+    const pack = await ok(gm, 'encounter:save', { name: 'Стража', tokens: ['t-a', 't-b'] });
+    await ok(gm, 'encounter:set', { id: pack.id, turns: true });
+    const figures = [30, 32].map((x) => ({ char: 'guard', p: [x, 0, 30] as [number, number, number], ry: 0, label: null }));
+    const { ids } = await ok(gm, 'encounter:place', { id: pack.id, figures });
+    const begun = (await look(t)).turn?.queue?.list ?? [];
+    assert.deepEqual(begun.map((s) => s.token).sort(), [...ids, 't-hero'].sort());
+    await press(gm);
+    const gone = await look(t);
+    assert.deepEqual([gone.turn?.queue, ids.some((id) => gone.tokens.has(id))], [undefined, false]);
+    await press(gm, true);
+    assert.deepEqual((await look(t)).turn?.queue?.list, begun);
+
+    // «Убрать павших»: more than one request takes at once are one step still
+    for (const id of ids) await ok(gm, 'token:patch', { id, vitals: { hp: 0 } });
+    for (const id of ids) await ok(gm, 'token:remove', { ids: [id] }, 'press-1');
+    assert.deepEqual((await look(t)).turn?.queue?.list.map((s) => s.token), ['t-hero']);
+    await press(gm);
+    const back = await look(t);
+    assert.deepEqual(back.turn?.queue?.list, begun);
+    assert.deepEqual(ids.map((id) => back.hp(id)), [0, 0]);
     await close();
   });
   test('a drag is one step from where the hand took the figure; a player who led it on keeps it there', async () => {

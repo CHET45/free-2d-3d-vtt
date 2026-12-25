@@ -13,7 +13,7 @@ THREE.TextureLoader.prototype.loadAsync = () => new Promise(() => {});
 const MAP = { v: 1, image: 'a.webp', width: 12, grid: { step: 1.5, offset: [0, 0], show: true, snap: true }, places: [], wallHeight: 4 };
 const floor = (id, y, places = []) => ({ id, name: id, y, places, image: `/${id}`, picture: { w: 1, h: 1 } });
 
-function setup(role = 'gm', map = {}) {
+function setup(role = 'gm', map = {}, o = {}) {
   const listeners = new Map();
   const hear = (event, fn) => void listeners.set(event, [...(listeners.get(event) ?? []), fn]);
   const requests = [];
@@ -37,7 +37,7 @@ function setup(role = 'gm', map = {}) {
       on: () => () => {}, tokens: () => [], phase: () => 'ready', settings: () => ({}),
     },
   };
-  const sight = { onChange: () => () => {}, doors: () => [], paint() {} };
+  const sight = { onChange: () => () => {}, doors: () => o.doors ?? [], paint() {}, unknown: (x) => x > (o.seen ?? Infinity) };
   const fog = { texture: new THREE.Texture(), color: new THREE.Color(), opacity: 1, closed: () => false, onChange: () => () => {} };
   const raised = raiseFloors(table, { map: { ...MAP, ...map }, size: { w: 12, h: 8 }, image: '/a' }, sight, fog, { gridOn: () => true });
   const tell = (floors) => { for (const fn of listeners.get('floors')) fn(floors && { ground: 'Зал', floors }); };
@@ -156,6 +156,21 @@ test('what stands under the floor looked at is covered, on it and over it not', 
   assert.equal(b.lead().covered({ x: 50, y: 0, z: 5 }), false, 'past the edge of the floor');
   assert.equal(b.lead().floorEnd([5, 0, 5], 1, 0, 100), Infinity);
   assert.ok(Math.abs(b.lead().floorEnd([5, 3, 5], 1, 0, 100) - 7) < 0.11);
+});
+
+test('a way over the map ends at the walls, the closed doors, and where the player never looked', async () => {
+  const door = (open) => ({ id: 'd', a: [9, 0], b: [9, 8], open });
+  const end = async (role, o, z, dz) => {
+    const b = setup(role, {}, o);
+    await new Promise((done) => setTimeout(done));
+    return b.lead().floorEnd([5, 0, z], dz === 0 ? 1 : 0, dz, 100);
+  };
+  // the wall of every bench runs from (2, 2) to (8, 2)
+  assert.equal(await end('gm', {}, 5, -1), 3);
+  assert.equal(await end('player', { doors: [door(false)] }, 5, 0), 4);
+  assert.equal(await end('player', { doors: [door(true)] }, 5, 0), Infinity);
+  assert.ok(Math.abs(await end('player', { doors: [door(false)], seen: 7 }, 5, 0) - 2.1) < 0.11);
+  assert.equal(await end('gm', { seen: 7 }, 5, 0), Infinity, 'nothing is unknown to the game master');
 });
 
 /** Real rays over the raised floors, from above and before them. */

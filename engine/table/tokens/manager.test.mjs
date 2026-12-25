@@ -149,6 +149,7 @@ function stage(over = {}, page = [], host = {}) {
     onSelect: (id) => log.push(`select ${id}`),
     onGrab: (id) => log.push(`grab ${id}`),
     onMove: (id, p, ry, final) => log.push(`${final ? 'final' : 'move'} ${id} ${round(p[0])},${round(p[2])}`),
+    onBack: (id, p) => log.push(`goes back ${id} ${Math.round(p[0] * 100) / 100},${Math.round(p[2] * 100) / 100}`),
     onRelease: (id) => log.push(`release ${id}`),
     onProblem: (id, text) => log.push(`problem ${id} ${text}`),
     ...over,
@@ -351,8 +352,8 @@ test('a token that may no longer be moved goes back by the cancel rule', () => {
   const { w, gesture } = dragging();
   w.take();
   w.manager.upsert(display('a', 0, 0, { own: true, canMove: false, blocked: 'Ведущий заморозил фигурки' }));
-  // a position went out, so other screens hold it: one final move back to the start
-  assert.deepEqual(w.take(), ['final a 0,0']);
+  // a position went out, so other screens hold it: the table brings it back to the start
+  assert.deepEqual(w.take(), ['goes back a 0,0']);
   assert.equal(w.manager.inHand(), null);
   gesture.end(at(screen(w.camera, 2, 0, 0)), 'drop');
   assert.deepEqual(w.take(), []);
@@ -367,7 +368,7 @@ test('cancelDrag returns a drag to its start; with no drag it leaves Escape to o
   const { w } = dragging();
   w.take();
   assert.equal(w.manager.cancelDrag(), true);
-  assert.deepEqual(w.take(), ['final a 0,0']);
+  assert.deepEqual(w.take(), ['goes back a 0,0']);
   assert.equal(w.manager.cancelDrag(), false);
 });
 
@@ -508,6 +509,69 @@ test('pick: the token under a point, front-most first, and only those the filter
   assert.equal(w.manager.pick(...screen(w.camera, 0, 1, 0), (h) => h.id !== 'a'), null);
 });
 
+// ── High over the floor of a flat map ────────────────────────────────────────
+
+const HIGH = 15 * 0.3048;
+
+test('one that stands high is drawn that high with its mark, and a line falls to the spot of its floor under it', () => {
+  const w = stage({ plateMode: 'hover' });
+  w.manager.upsert(display('a', 1, 0, { high: 15 }));
+  w.settle();
+  const h = w.manager.handle('a');
+  near(root(w, 'a').position.y, HIGH);
+  near(h.feet(new THREE.Vector3()).y, HIGH);
+  near(h.anchor('top', new THREE.Vector3(), false).y, HIGH + h.height);
+  near(h.feet(new THREE.Vector3(), false).y, 0);
+  near(h.lift(), HIGH);
+  const drop = root(w, 'a').getObjectByName('token-drop');
+  assert.equal(drop.visible, true);
+  near(drop.children[0].scale.y, HIGH);
+  assert.equal(plateOf(w, 'a').dataset.level, 'mark', 'the mark stays when the plates are off');
+  assert.equal(plateOf(w, 'a').children[0].children[5].textContent, '↑15');
+  // it is picked where it is seen, not over the spot of its floor
+  assert.equal(w.manager.pick(...screen(w.camera, 1, HIGH + 1, 0)), 'a');
+  assert.equal(w.manager.pick(...screen(w.camera, 1, 1, 0)), null);
+  // put down it glides to the floor, and the mark goes at once
+  w.manager.upsert(display('a', 1, 0));
+  w.frame();
+  assert.ok(root(w, 'a').position.y > 0.5 && root(w, 'a').position.y < HIGH);
+  w.settle();
+  near(root(w, 'a').position.y, 0);
+  assert.equal(drop.visible, false);
+  assert.equal(plateOf(w, 'a').children[0].children[5].hidden, true);
+  assert.equal(plateOf(w, 'a').dataset.level, 'off');
+});
+
+test('a drag of one that stands high keeps the height: the table is told of spots of the floor', () => {
+  const w = stage();
+  w.manager.upsert(display('a', 0, 0, { own: true, canMove: true, high: 15 }));
+  w.settle();
+  const gesture = w.manager.layer.down(at(screen(w.camera, 0, HIGH + 0.9, 0)));
+  assert.ok(gesture, 'taken in the air');
+  const [x0, y0] = screen(w.camera, 0, HIGH + 0.9, 0);
+  const [gx, gy] = screen(w.camera, 0, 0, 0);
+  const [tx, ty] = screen(w.camera, 3, 0, 1);
+  gesture.move(at([x0 + tx - gx, y0 + ty - gy]));
+  w.frame();
+  const h = w.manager.handle('a');
+  near(h.feet(new THREE.Vector3()).x, 3, 1e-3);
+  near(h.feet(new THREE.Vector3()).y, HIGH, 1e-6);
+  near(h.feet(new THREE.Vector3(), false).y, 0, 1e-6);
+  gesture.end(at([x0 + tx - gx, y0 + ty - gy]), 'drop');
+  assert.equal(w.take().at(-1), 'final a 3,1');
+  w.settle();
+  near(root(w, 'a').position.y, HIGH);
+});
+
+test('one that stands high belongs to the floor it is of', () => {
+  const w = stage();
+  w.manager.sync([display('a', 0, 0, { high: 15 }), display('b', 3, 0)]);
+  w.settle();
+  w.hiddenAbove = 3;
+  w.manager.refreshVisibility();
+  assert.equal(w.manager.handle('a').visible, true);
+});
+
 // ── What is drawn ────────────────────────────────────────────────────────────
 
 test('a token on a hidden level is neither drawn nor picked, and its drag ends; it keeps its selection', () => {
@@ -520,7 +584,7 @@ test('a token on a hidden level is neither drawn nor picked, and its drag ends; 
   w.take();
   w.hiddenAbove = -1;
   w.manager.refreshVisibility();
-  assert.deepEqual(w.take(), ['final a 0,0']);
+  assert.deepEqual(w.take(), ['goes back a 0,0']);
   assert.equal(root(w, 'a').visible, false);
   assert.equal(w.manager.handle('a').visible, false);
   assert.equal(w.manager.pick(...screen(w.camera, 0, 1, 0)), null);

@@ -9,7 +9,7 @@ import type { Actor } from '../../shared/view.ts';
 import { point } from '../chronicle.ts';
 import { far, FOG_TRAIL, goOn } from '../drags.ts';
 import { moveFor } from '../fanout.ts';
-import { tokenAdd, tokenMove, tokenPatch, tokenRemove } from '../ops.ts';
+import { tokenAdd, tokenClimb, tokenMove, tokenPatch, tokenRemove } from '../ops.ts';
 import { refusal } from './context.ts';
 import type { Family, TableDeps } from './context.ts';
 import { standing } from './standing.ts';
@@ -115,7 +115,7 @@ export function tokenHandlers({
       const to = walls.climb(a, req.place, from, cells(t), [...w.tokens()].filter((x) => x.id !== t.id && !x.hidden).map((x) => ({ p: x.p, cells: cells(x) })));
       if (to === 'none') return { ok: false, code: 'not-found', msg: 'Этой лестницы больше нет.' };
       if (to === 'far') return { ok: false, code: 'range', msg: 'Подойдите к лестнице ближе.' };
-      const r = tokenMove(w, a, { id: t.id, p: to, ry: t.ry, final: true }, opEnv);
+      const r = tokenClimb(w, a, { id: t.id, p: to }, opEnv);
       if (!r.ok) return refusal(r);
       dragFrom.delete(t.id);
       const judged = fog.move(t.id, true, clock());

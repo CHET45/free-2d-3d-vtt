@@ -36,7 +36,8 @@ type Line<K extends JournalEntry['kind']> = Extract<JournalEntry, { kind: K }>;
  * and every version of it.
  */
 export type JournalRecord =
-  | { kind: 'roll'; n: number; entry: Line<'roll'>; roller: Actor }
+  /** `knew`: the keys of the players whom the roll named its character as it fell: they read the name also when they see it no more. */
+  | { kind: 'roll'; n: number; entry: Line<'roll'>; roller: Actor; knew?: string[] }
   /**
    * The two versions castResolve made, decided at cast time. The fog will judge a cast by its caster and its area against each
    * viewer's characters: it has to add the caster's point and the area here, and to decide whether a later history keeps
@@ -58,7 +59,8 @@ export const pictureFor = (a: Actor, to: string[] | null): boolean =>
  * included.
  * - A roll: «всем» everyone; «ГМ» the GM's screens; else the roller himself: a player is every screen of that name, the
  *   GM every GM screen. A socket is no identity: a page that reconnects comes back as a new one and must still find
- *   its roll. Its character is named only to a viewer who may know it (`knows`), else left out.
+ *   its roll. Its character is named only to a viewer who may know it (`knows`) or was told it as the roll fell (`knew`),
+ *   else left out.
  * - A cast: the version that viewer's socket was sent (`castFor`); a cast whose caster players do not see has no players'
  *   version, one that touches the GM's fog drawn by hand goes to the owners of its figurines alone (`own`).
  * - A round: everyone.
@@ -81,7 +83,7 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
       if (!reaches) return null;
       // the character a roll is for is named only to whom the table gives that character: a hidden NPC stays unnamed
       const char = r.entry.roll.char;
-      if (char === null || a.role === 'gm' || v.knows(char.id)) return r.entry;
+      if (char === null || a.role === 'gm' || (a.role === 'player' && r.knew?.includes(a.key)) || v.knows(char.id)) return r.entry;
       return { ...r.entry, roll: { ...r.entry.roll, char: null } };
     }
     case 'cast':
@@ -112,7 +114,7 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
 /** The keys of the names a line is private to: whoever takes such a name reads it (name-binds.ts guards them). */
 function privateTo(r: JournalRecord): string[] {
   switch (r.kind) {
-    case 'roll': return r.entry.roll.vis !== 'all' && r.roller.role === 'player' ? [r.roller.key] : [];
+    case 'roll': return [...(r.entry.roll.vis !== 'all' && r.roller.role === 'player' ? [r.roller.key] : []), ...(r.knew ?? [])];
     case 'cast': return Object.keys(r.own ?? {});
     case 'say': return r.entry.to === 'all' ? [] : [...(r.sender.role === 'player' ? [r.sender.key] : []), ...(r.entry.names ?? []).map(nameKey)];
     case 'picture': return (r.entry.to ?? []).map(nameKey);
@@ -349,14 +351,27 @@ export function createJournal(o: {
     }
   };
 
+  /** The players at the table who read a new roll with the name of its character go on reading it so. */
+  function readers(r: Extract<JournalRecord, { kind: 'roll' }>): string[] {
+    const keys = [...o.sockets()].map(viewer).flatMap((v) => {
+      const line = v.actor.role === 'player' ? journalView(r, v) : null;
+      return line?.kind === 'roll' && line.roll.char !== null && v.actor.role === 'player' ? [v.actor.key] : [];
+    });
+    return [...new Set(keys)].slice(0, LIMITS.boundNames);
+  }
+
   function add(r: JournalRecord): void {
     const ring: JournalRecord[] = ringOf(r);
     ring.push(r);
     const most = r.kind === 'picture' ? LIMITS.pictureShelf : cap;
     if (ring.length > most) ring.splice(0, ring.length - most);
     if (r.kind === 'picture') keepPictures();
-    keep();
     // a roll's live line is the event `roll` itself, which server/rolls.ts sends by journalView at the same moment
+    if (r.kind === 'roll' && r.entry.roll.char !== null) {
+      const knew = readers(r);
+      if (knew.length) r.knew = knew;
+    }
+    keep();
     if (r.kind === 'roll') return;
     for (const s of o.sockets()) {
       // a television shows no journal, and what is not shown is not sent
@@ -427,6 +442,12 @@ export function createJournal(o: {
       const toKey = nameKey(to);
       const swap = (names: string[]) => [...new Map(names.map((name) => (nameKey(name) === fromKey ? to : name)).map((name) => [nameKey(name), name])).values()];
       const moved: JournalRecord[] = [];
+      let learnt = false;
+      for (const r of main) {
+        if (r.kind !== 'roll' || !r.knew?.includes(fromKey)) continue;
+        r.knew = [...new Set(r.knew.map((k) => (k === fromKey ? toKey : k)))];
+        learnt = true;
+      }
       for (const ring of [direct, pairs]) for (const [i, r] of ring.entries()) {
         if (r.kind === 'say' && r.sender.role === 'player' && r.sender.key === fromKey) {
           ring[i] = { ...r, entry: { ...r.entry, by: to }, sender: { role: 'player', name: to, key: toKey } };
@@ -438,8 +459,8 @@ export function createJournal(o: {
       const his = picturesTo.filter((p) => p.entry.to?.some((name) => nameKey(name) === fromKey));
       for (const p of his) p.entry = { ...p.entry, to: swap(p.entry.to!) };
       if (his.length > 0) keepPictures();
+      if (moved.length > 0 || his.length > 0 || learnt) keep();
       if (moved.length === 0 && his.length === 0) return;
-      keep();
       // the GM's screens, and the other player of a line between two, whose open page would answer the old name; not the
       // others a private line of the GM went to: a new history would tell them that somebody else had it too
       const between = moved.filter((r) => r.kind === 'say' && r.entry.to === 'player');

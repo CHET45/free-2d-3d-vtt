@@ -24,6 +24,12 @@ function input(over = {}) {
   };
 }
 
+test('a height is told only of one that stands high', () => {
+  const at = (high) => toDisplay(input({ token: { ...input().token, high } }));
+  assert.equal(at(30).high, 30);
+  for (const none of [undefined, 0]) assert.equal('high' in at(none), false);
+});
+
 test('a figurine with its card: everything the scene needs, nothing else', () => {
   assert.deepEqual(toDisplay(input()), {
     id: 'tok-1',

@@ -78,6 +78,12 @@
 .tk-plate[data-level='dot'] .tk-dot { width: 10px; height: 10px; }
 .tk-plate[data-level='dot'] .tk-hp { align-self: center; min-width: 0; width: 20px; height: 2px; }
 
+/* High over its floor: the mark stays with the figurine however little of the plate is shown */
+.tk-high { background: rgba(14, 16, 17, 0.88); box-shadow: 0 0 0 1.5px var(--tk); color: var(--text); font-weight: 700; }
+.tk-plate[data-level='dot'] .tk-high { display: block; }
+.tk-plate[data-level='mark'] { padding: 0; border: 0; background: none; }
+.tk-plate[data-level='mark'] :is(.tk-chip, .tk-dot, .tk-name, .tk-ghost, .tk-warn, .tk-sub, .tk-note, .tk-hp) { display: none; }
+
 /* The distance a figurine was moved, in its own colour */
 .ruler-label.tk-measure { background: color-mix(in srgb, var(--tk, #c8644a) 90%, transparent); color: var(--tk-ink, #fff); }
 /* past the speed of the ring (engine/table/speed-ring.ts): amber, never a refusal */

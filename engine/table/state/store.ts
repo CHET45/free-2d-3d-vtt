@@ -150,6 +150,11 @@ export interface TableStore {
   moveToken(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void;
   /** Final spot: written into the mirror and always sent; offline it is kept and sent after the next snapshot. `up` as for moveToken. */
   drop(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void;
+  /**
+   * The hand gives the figurine back after its spots went out: a drop at the place it was taken from, unless the server
+   * told a newer one meanwhile (the GM put it elsewhere): there it stays.
+   */
+  putBack(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void;
   /** The drag was cancelled and nothing was streamed: the view returns to the server position. */
   release(tokenId: Id): void;
   /**
@@ -207,6 +212,8 @@ export interface TableStore {
 }
 
 export const MOVE_MS = 120;
+/** A spot of a drag that the server tells back differs from it by its rounding alone, metres. */
+const SAME_SPOT = 0.02;
 
 const PLAYER_NAME_KEY = 'dnd3d-player-name';
 const WATCH_KEY = 'dnd3d-watching';
@@ -271,6 +278,10 @@ export function createStore(deps: StoreDeps): TableStore {
   const local = new Map<Id, Place>();
   /** Where the server put a figurine while it was in hand: what `release` goes back to. */
   const missed = new Map<Id, Place>();
+  /** Those of `missed` that another hand or a cast chose, not this one: a spot of this drag told back is none. */
+  const foreign = new Set<Id>();
+  /** The spots of a drag that went out since the server last told a foreign one. */
+  const trod = new Map<Id, Vec3[]>();
   const lastStreamed = new Map<Id, number>();
   const trailing = new Map<Id, () => void>();
   /** `rid`: it was sent already and its outcome is unknown; it goes again under the same id, which the server answers once. */
@@ -458,9 +469,19 @@ export function createStore(deps: StoreDeps): TableStore {
     held.delete(id);
     local.delete(id);
     missed.delete(id);
+    foreign.delete(id);
+    trod.delete(id);
     lastStreamed.delete(id);
     trailing.get(id)?.();
     trailing.delete(id);
+  }
+
+  /** The server told where a figurine in hand is. */
+  function miss(id: Id, place: Place): void {
+    missed.set(id, place);
+    if (trod.get(id)?.some((p) => Math.hypot(p[0] - place.p[0], p[2] - place.p[2]) < SAME_SPOT)) return;
+    foreign.add(id);
+    trod.delete(id);
   }
 
   /** A position of `id` newer than any cast still waiting for its start. */
@@ -483,7 +504,7 @@ export function createStore(deps: StoreDeps): TableStore {
 
   function heard(id: Id, place: { p: Vec3; ry: number; up?: Vec3 }): Change[] {
     newerPlace(id);
-    if (held.has(id)) missed.set(id, told(place));
+    if (held.has(id)) miss(id, told(place));
     return overtaken(id);
   }
 
@@ -601,7 +622,7 @@ export function createStore(deps: StoreDeps): TableStore {
     world = { scene: s.scene, mark };
     for (const w of waiting.values()) w.commit = false;
     for (const t of s.table.tokens) {
-      if (held.has(t.id)) missed.set(t.id, told(t));
+      if (held.has(t.id)) miss(t.id, told(t));
     }
     for (const ev of s.casts) remember(ev.id);
     const mainBefore = mainChar();
@@ -634,6 +655,7 @@ export function createStore(deps: StoreDeps): TableStore {
     const hand = local.get(id);
     if (!hand || !live()) return;
     lastStreamed.set(id, deps.now());
+    trod.set(id, [...(trod.get(id) ?? []), hand.p]);
     wire.volatile('token:move', moveReq(id, hand, false));
   }
 
@@ -713,8 +735,8 @@ export function createStore(deps: StoreDeps): TableStore {
   }
 
   function drop(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void {
-    // the pause took it out of the hand: the server has put it back by itself, and would only refuse this
-    if (mirror.settings.paused === true && !canActToken(tokenId)) return release(tokenId);
+    // the pause or a change of its owner took it out of the hand: the server has put it back by itself, and would only refuse this
+    if (!canActToken(tokenId)) return release(tokenId);
     endHold(tokenId);
     if (!mirror.tokens.has(tokenId)) return;
     newerPlace(tokenId);
@@ -731,6 +753,14 @@ export function createStore(deps: StoreDeps): TableStore {
       changes.push({ topic: 'pending', ids: [tokenId] });
     }
     emit(changes);
+  }
+
+  function putBack(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void {
+    const now = foreign.has(tokenId) ? missed.get(tokenId) : undefined;
+    if (now === undefined) return drop(tokenId, p, ry, up);
+    // spots that went out after it are held by the server and the other screens
+    if ((trod.get(tokenId) ?? []).length === 0) return release(tokenId);
+    drop(tokenId, now.p, now.ry, now.up);
   }
 
   // ── a fight by turns ──────────────────────────────────────────────────────
@@ -755,7 +785,9 @@ export function createStore(deps: StoreDeps): TableStore {
     if (held.has(id)) {
       const now = missed.get(id) ?? told(t);
       // a relocation lands on the aimed floor, a turn alone keeps the surface: as the server stores it
-      missed.set(id, { p: ev.move?.to ?? now.p, ry: ev.face ?? now.ry, up: ev.move ? FLOOR : now.up });
+      const place: Place = { p: ev.move?.to ?? now.p, ry: ev.face ?? now.ry, up: ev.move ? FLOOR : now.up };
+      if (ev.move) miss(id, place);
+      else missed.set(id, place);
       return null;
     }
     mirror.tokens.set(id, placed(t, ev.move?.to ?? t.p, ev.face ?? t.ry, ev.move ? undefined : t.up));
@@ -1002,6 +1034,7 @@ export function createStore(deps: StoreDeps): TableStore {
       stream(tokenId);
     },
     drop,
+    putBack,
     movePath,
     rigToken,
     release,

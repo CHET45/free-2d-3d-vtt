@@ -187,7 +187,7 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
       if (!h || !h.visible) continue;
       const feet = vec(h.feet(tmp, false));
       const text = coverLabel(coverOf((a, b) => walls.clear(a, b), from, { feet, r: h.radius, h: h.height }));
-      if (text !== null) out.push({ p: [feet[0], feet[1] + h.height + COVER_LIFT, feet[2]], text });
+      if (text !== null) out.push({ p: [feet[0], feet[1] + (h.lift?.() ?? 0) + h.height + COVER_LIFT, feet[2]], text });
     }
     showCovers(out);
   }

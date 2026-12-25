@@ -1,9 +1,9 @@
 // One figurine on the scene: its nodes, its glide to where the table says it stands, and the pose that
 // effects give it for one frame.
 //
-//   root     the glided feet plus this frame's carry (world); the root never rotates
+//   root     the glided feet, the height over the floor and this frame's carry (world); the root never rotates
 //   ├─ base  the disc with the notch at the facing, laid on the surface; hidden while a pose hides the chrome
-//   ├─ drop  off a floor: the thin line from the feet straight down and the spot where it meets the surface below
+//   ├─ drop  off a floor or high over it: the thin line from the feet straight down and the spot where it meets the surface below
 //   └─ surface  the turn from +Y onto the normal under the feet (none on a floor)
 //      └─ offset   this frame's body offset (world axes, written in the frame of the surface)
 //         └─ turn     the facing about the normal, or the screen's heading for a card, plus the pose yaw
@@ -15,9 +15,10 @@ import * as THREE from 'three';
 import { HUMAN_HEIGHT, baseRadius } from '../../../shared/figure.ts';
 import type { Vec3 } from '../../../shared/model.ts';
 import { FLOOR_Y, UP, surfaceQuat } from '../../../shared/surface.ts';
+import { FT } from '../../../shared/units.ts';
 import type { Skin, VisualMetrics, VisualSlot } from '../figure/types.ts';
 import { BARE_COLOR, BASE_HEIGHT, GHOST_OPACITY, createBase } from './chrome.ts';
-import { dropLength, glideFactor, shortestAngle, wrapAngle } from './math.ts';
+import { DROP_SHORTEST, dropLength, glideFactor, shortestAngle, wrapAngle } from './math.ts';
 import {
   addCarry, addMove, addTint, addTurn, copyPose, fadeBy, hideChrome, identityPose, isPosed, openPose, scaleBy, tintOf,
 } from './pose.ts';
@@ -30,7 +31,7 @@ export interface FrameClock { frame: number }
 export interface TokenView {
   readonly root: THREE.Group;
   readonly handle: TokenHandle;
-  /** Where the token stands: the glided feet, pose excluded. Live; do not change it. */
+  /** Where the token stands on its floor: the glided feet, height and pose excluded. Live; do not change it. */
   readonly stand: THREE.Vector3;
   readonly display: TokenDisplay;
   readonly slot: VisualSlot | null;
@@ -41,6 +42,8 @@ export interface TokenView {
   readonly shown: boolean;
   /** Radius of the base disc, metres. */
   readonly radius: number;
+  /** How high over its floor it is drawn now, metres. */
+  readonly lift: number;
   /** The unit normal under the feet as drawn now, a glide included. Live; do not change it. */
   readonly up: THREE.Vector3;
   /**
@@ -177,6 +180,10 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
   const target = stand.clone();
   let ry = first.ry;
   let targetRy = first.ry;
+  const liftOf = (d: TokenDisplay): number => (d.high ?? 0) * FT;
+  /** Over the floor now, and where it goes, metres. */
+  let lift = liftOf(first);
+  let liftTo = lift;
   let gliding = false;
   /** The turn of the surface drawn now and the one the token goes to; `up` follows the drawn one. */
   const quat = new THREE.Quaternion();
@@ -265,7 +272,7 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
     const cos = Math.cos(angle);
     // in the frame of the surface, then turned onto it
     out.set(x * cos + z * sin, y, -x * sin + z * cos).applyQuaternion(quat);
-    return out.set(stand.x + v.cx + v.ox + out.x, stand.y + v.cy + v.oy + out.y, stand.z + v.cz + v.oz + out.z);
+    return out.set(stand.x + v.cx + v.ox + out.x, stand.y + lift + v.cy + v.oy + out.y, stand.z + v.cz + v.oz + out.z);
   };
 
   const write = (): PoseValues | null => {
@@ -315,7 +322,8 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
     get radius() { return radius; },
     get kind() { return slot?.kind ?? 'pawn'; },
     facing: () => ry,
-    feet: (out, withPose = true) => anchor('feet', out, withPose),
+    feet: (out, withPose = true) => (withPose ? anchor('feet', out) : out.copy(stand)),
+    lift: () => lift,
     anchor,
     up: (out) => out.copy(up),
     pose: () => pose,
@@ -334,6 +342,7 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
     get chrome() { return chrome; },
     get shown() { return shown; },
     get radius() { return radius; },
+    get lift() { return lift; },
     up,
     get levelY() { return dropTo ?? stand.y; },
 
@@ -360,6 +369,8 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
         slot?.setLook(d.look, { name: d.monogram, portrait: d.portrait });
       }
       dress();
+      liftTo = liftOf(d);
+      gliding ||= lift !== liftTo;
       if (before.hidden !== d.hidden) tellQuality();
     },
 
@@ -386,10 +397,11 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
         ry = targetRy;
         quat.copy(targetQuat);
         syncUp();
+        lift = liftTo;
         gliding = false;
         return;
       }
-      gliding = !stand.equals(target) || ry !== targetRy || quat.angleTo(targetQuat) > ARRIVED;
+      gliding = lift !== liftTo || !stand.equals(target) || ry !== targetRy || quat.angleTo(targetQuat) > ARRIVED;
     },
 
     put(p, facing, n = UP) {
@@ -400,7 +412,7 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
       quat.copy(targetQuat);
       syncUp();
       findDrop();
-      gliding = false;
+      gliding = lift !== liftTo;
     },
 
     trace(p, facing, n) {
@@ -410,7 +422,7 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
       aim(n);
       quat.copy(targetQuat);
       syncUp();
-      gliding = false;
+      gliding = lift !== liftTo;
       const turned = 1 - (probedUp.x * n[0] + probedUp.y * n[1] + probedUp.z * n[2]) > REPROBE_TURN;
       if (!(stand.distanceTo(probedAt) <= REPROBE) || turned) findDrop();
     },
@@ -427,7 +439,8 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
       const laid = quat.angleTo(targetQuat) < ARRIVED;
       if (laid) quat.copy(targetQuat);
       syncUp();
-      gliding = !(there && faced && laid);
+      lift = Math.abs(lift - liftTo) < ARRIVED ? liftTo : lift + (liftTo - lift) * glideFactor(dt, GLIDE_RATE);
+      gliding = !(there && faced && laid && lift === liftTo);
       return true;
     },
 
@@ -436,7 +449,7 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
       const v: Readonly<PoseValues> = current.frame === clock.frame ? current : REST;
       const card = slot?.billboard === true;
       const flat = 1 - Math.abs(quat.w) < FLAT;
-      root.position.set(stand.x + v.cx, stand.y + v.cy, stand.z + v.cz);
+      root.position.set(stand.x + v.cx, stand.y + lift + v.cy, stand.z + v.cz);
       surface.quaternion.copy(quat);
       layBase(flat);
       // A hanging rig's token point is its support/grip, not its soles. Keep rings there, but no floating floor disc
@@ -474,8 +487,8 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
       chrome = v.chrome;
       posed = isPosed(v, clock.frame);
 
-      // the drop line: from the feet of a figurine off a floor down to the surface below where it goes
-      const length = dropLength([root.position.x, root.position.y, root.position.z], [up.x, up.y, up.z], dropTo);
+      // the drop line: from the feet of a figurine off a floor down to the surface below where it goes, of one high over its floor to that floor
+      const length = up.y > FLOOR_Y ? (lift >= DROP_SHORTEST ? lift : null) : dropLength([root.position.x, root.position.y, root.position.z], [up.x, up.y, up.z], dropTo);
       if (length !== null && v.chrome && !hangingRig) {
         drop ??= createDrop();
         if (!drop.group.parent) root.add(drop.group);

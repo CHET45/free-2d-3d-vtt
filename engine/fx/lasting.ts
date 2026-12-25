@@ -14,7 +14,7 @@ import type { TokenActor } from '../table/tokens/types.ts';
 import type { BlockEnv, BlockInstance } from './blocks/types.ts';
 import { createCodeInstance } from './code/run.ts';
 import { createCastContext } from './context.ts';
-import type { FxHost } from './host.ts';
+import { hostAbove, type FxHost } from './host.ts';
 
 /** One lasting effect as the page plays it: from a token's `effects`, with the figurine that carries it. */
 export interface LastingEffect {
@@ -133,7 +133,7 @@ export function createLasting(host: Pick<FxHost, 'scene' | 'camera' | 'markDirty
     };
     const inst = x.timeline.instances[0] ?? { block: 0, r: 0, f: -1, t0: 0, t1: block.life, seed: x.e.seed };
     const env = {
-      host,
+      host: hostAbove(host, () => host.actors.handle(x.e.token)?.lift?.() ?? 0),
       cast: createCastContext(ev, x.timeline),
       block,
       inst,
@@ -174,7 +174,8 @@ export function createLasting(host: Pick<FxHost, 'scene' | 'camera' | 'markDirty
   function onScreen(actor: TokenActor): boolean {
     if (!actor.visible) return false;
     actor.feet(feet);
-    if (!host.shownAt(feet.y)) return false;
+    // high over its floor it is still of that floor
+    if (!host.shownAt(feet.y - (actor.lift?.() ?? 0))) return false;
     ball.center.set(feet.x, feet.y + actor.height / 2, feet.z);
     ball.radius = Math.max(actor.height, 1) * 0.75 + 0.5;
     return frustum.intersectsSphere(ball);

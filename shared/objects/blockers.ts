@@ -105,6 +105,27 @@ export function gap(b: PartFoot, x: number, z: number): number {
   }
 }
 
+/**
+ * How far one looks level from `p` along (dx, dz), a unit, before a footprint, up to `far` metres; Infinity: past none.
+ * A footprint that lies over or under the height of `p` is not in the way, nor one that `p` is in.
+ */
+export function levelHit(list: readonly Blocker[], p: Vec3, dx: number, dz: number, far: number): number {
+  let end = Infinity;
+  for (const b of list) {
+    if (b.y0 > p[1] || b.y1 < p[1] || !(gap(b, p[0], p[2]) > 0)) continue;
+    // nothing of the footprint is nearer than the gap, so a step of it is safe
+    for (let r = 0; r <= Math.min(far, end);) {
+      const free = gap(b, p[0] + dx * r, p[2] + dz * r);
+      if (free < BLOCK.SKIN) {
+        end = Math.min(end, r);
+        break;
+      }
+      r += free;
+    }
+  }
+  return end;
+}
+
 /** Ids of the relevant blockers whose footprint comes closer to `p` than the radius. */
 export function inside(p: Vec3, m: Mover, list: readonly Blocker[]): Id[] {
   return list.filter((b) => relevant(b, p[1], m) && gap(b, p[0], p[2]) < m.r).map((b) => b.id);

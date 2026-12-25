@@ -193,7 +193,7 @@ async function child() {
     }
   };
   const carry = handed('DND3D_CARRY');
-  const server = await startServer({ scene, port, dev, host, publicUrl, proxy, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', carry, party: handed('DND3D_PARTY'), notice: process.env.DND3D_NOTICE || undefined, run: process.env.DND3D_RUN || undefined });
+  const server = await startServer({ scene, port, dev, host, publicUrl, proxy, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', tunnelMissing: process.env.DND3D_TUNNEL === 'none', carry, party: handed('DND3D_PARTY'), notice: process.env.DND3D_NOTICE || undefined, run: process.env.DND3D_RUN || undefined });
   // the pass of the GM's page goes to the parent alone, and only when it is going to open the page
   process.send?.({ ready: true, once: process.env.DND3D_OPEN === '1' ? server.once() : undefined });
 }
@@ -348,7 +348,8 @@ async function parent() {
   if (!await choosePort()) return;
   let scene = await pickScene();
   // behind the GM's own domain its site is the players' link (server/server.mjs), no tunnel
-  if (opts.tunnel && !dev && !opts.publicUrl) {
+  const wanted = opts.tunnel && !dev && !opts.publicUrl;
+  if (wanted) {
     tunnel = startTunnel(port, (url) => {
       link = url;
       if (current?.connected) current.send({ link: url });
@@ -424,7 +425,7 @@ async function parent() {
       let why = '';
       const kid = fork(fileURLToPath(import.meta.url), [scene, ...childArgs], {
         // DND3D_PREPARE: this process builds a scene the child asks for before it closes (`prepare` below)
-        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_RUN: run, DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_PARTY: party.length ? JSON.stringify(party) : '', DND3D_NOTICE: notice, DND3D_TUNNEL: tunnel ? '1' : '', DND3D_OPEN: opening ? '1' : '' },
+        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_RUN: run, DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_PARTY: party.length ? JSON.stringify(party) : '', DND3D_NOTICE: notice, DND3D_TUNNEL: tunnel ? '1' : wanted ? 'none' : '', DND3D_OPEN: opening ? '1' : '' },
         stdio: 'inherit',
       });
       current = kid;

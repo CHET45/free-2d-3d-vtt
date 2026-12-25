@@ -28,7 +28,7 @@ import { field } from './field.ts';
 import { abilityMark, abilityTarget } from './hotbar.ts';
 import { infoTip } from './info-tip.ts';
 import { openNumberPop } from './number-pop.ts';
-import { counterStep, latestCounter, readVital, safeColor, twoStep, typedStep } from './parts.ts';
+import { counterStep, isStep, latestCounter, readVital, safeColor, twoStep, typedStep } from './parts.ts';
 import { reorderHandle } from './reorder.ts';
 import { restButtons } from './rest.ts';
 import { combatBlock, nextRoll, onBar, rolling, statsBlock } from './sheet-rolls.ts';
@@ -112,10 +112,10 @@ function basics(ctx: SectionCtx, hooks: MainHooks): Tpl {
         <span class="hint">${c.nightSight ? formatFeet(c.nightSight) : t('как все')}${store.me().role === 'gm' ? '' : html`<br>${t('Меняет ведущий')}`}</span>
       </div>
       <label class="field"><span>${t('Хиты')}${infoTip('sheet.hp')}</span><input class="inp num" inputmode="numeric" aria-label=${t('Хиты')} title=${t('Введите число, −7 или +5 и нажмите Enter')}
-        ${field<number>({ value: hp.hp, parse: (text, current) => readVital(text, current, LIMITS.hp, store.hpOf(whom)?.hpMax ?? hp.hpMax), commit: (v, _shown, text) => store.patchVitals(whom, setHp(v, typedStep(text, hp.hp))) })}></label>
+        ${field<number>({ value: hp.hp, parse: (text, current) => readVital(text, current, LIMITS.hp, store.hpOf(whom)?.hpMax ?? hp.hpMax), anyway: isStep, commit: (v, _shown, text) => store.patchVitals(whom, setHp(v, typedStep(text, hp.hp))) })}></label>
       ${number(t('Максимум'), hp.hpMax, LIMITS.hpMax, (v) => store.patchVitals(whom, setHpMax(v)))}
       <label class="field"><span>${t('Временные')}</span><input class="inp num" inputmode="numeric" aria-label=${t('Временные')}
-        ${field<number>({ value: hp.hpTemp, parse: (text, current) => readVital(text, current, LIMITS.hpTemp, LIMITS.hpTemp[1]), commit: (v, _shown, text) => store.patchVitals(whom, setHpTemp(v, typedStep(text, hp.hpTemp))) })}></label>
+        ${field<number>({ value: hp.hpTemp, parse: (text, current) => readVital(text, current, LIMITS.hpTemp, LIMITS.hpTemp[1]), anyway: isStep, commit: (v, _shown, text) => store.patchVitals(whom, setHpTemp(v, typedStep(text, hp.hpTemp))) })}></label>
     </div>`;
 }
 

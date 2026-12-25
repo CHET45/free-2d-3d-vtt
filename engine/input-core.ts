@@ -112,7 +112,8 @@ export interface Input {
   /**
    * A key by KeyboardEvent.code, asked in descending `order` (default 0) until one returns true: after the mode, unless
    * `order` is OVER_MODE or more, which is asked before it. A key pressed with Alt arrives as `Alt+<code>`
-   * (`Alt+Digit1`): only a binding that names it so gets it, and a mode never takes it for the plain key.
+   * (`Alt+Digit1`): only a binding that names it so gets it, and a mode never takes it for the plain key. `key:<sign>`
+   * (`key:+`) is a key by what it types, wherever the layout keeps it: asked last, after everything bound to its place.
    */
   bindKey(code: string, fn: (k: KeyPress) => boolean | void, order?: number): () => void;
   /**
@@ -298,7 +299,8 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
         return true;
       }
     }
-    return bindings.get(k.code)?.ask(used, -Infinity, OVER_MODE) ?? false;
+    if (bindings.get(k.code)?.ask(used, -Infinity, OVER_MODE)) return true;
+    return !k.code.startsWith('Alt+') && (bindings.get(`key:${k.key}`)?.ask(used) ?? false);
   };
 
   return {

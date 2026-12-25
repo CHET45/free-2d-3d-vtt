@@ -28,7 +28,7 @@ import { createMarks2d, mountMarkTool2d } from '../marks.ts';
 import { attachSketch2d } from '../sketch.ts';
 import { attachTokenHud2d } from '../tokens/hud.ts';
 import { lookToView } from '../view.ts';
-import { mountHeight2d } from '../tokens/height.ts';
+import { mountHeight } from '../../engine/table/height.ts';
 import { attachTokens2d } from '../tokens/layer.ts';
 import { attachThings2d } from '../things.ts';
 import { tvCamera2d } from '../tv.ts';
@@ -59,7 +59,7 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   const tokens = attachTokens2d(table);
   attachTokenHud2d(table, tokens);
   // «Высота…» of the menu of his own figurine
-  if (!tv) mountHeight2d(table);
+  if (!tv) mountHeight(table);
   const things = attachThings2d(table, tokens);
   attachZones2d(table, { select: (id) => things.select(id) });
   const abilities = attachAbilities2d(table, tokens, things);

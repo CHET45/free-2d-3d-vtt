@@ -361,6 +361,24 @@ const CLOUDFLARED_HOW = {
   linux: 'https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/',
 };
 
+/** The command that installs cloudflared on this computer, or the address of the page that tells how. */
+export const cloudflaredHow = (platform = process.platform) => CLOUDFLARED_HOW[platform] ?? CLOUDFLARED_HOW.linux;
+
+/**
+ * The players' link as the GM's page is told it (`PlayersLink`). `url`: what the tunnel gave, null without one; `site`:
+ * the GM's own domain; `local`: this computer; `lan`: its addresses in the home network; `tunnelled`: a link through the
+ * internet is on its way; `missing`: it was asked for, and there is no cloudflared to make it.
+ */
+export function playersLink(url, { site = null, local, host = null, dev = false, lan = [], tunnelled = false, missing = false, platform = process.platform }) {
+  if (site || url) return { url: site ?? url, reach: 'web' };
+  const how = missing ? { cloudflared: cloudflaredHow(platform) } : {};
+  // a server told to listen on one address of the network is reached there
+  if (!everywhere(host) && !dev && !loopback(host)) return { url: local, reach: 'home', ...how };
+  if (dev || !everywhere(host)) return { url: null, reach: 'here' };
+  const [nearby = null, ...others] = lan;
+  return { url: nearby, reach: tunnelled ? 'soon' : nearby ? 'home' : 'offline', ...(others.length ? { others } : {}), ...how };
+}
+
 /**
  * Runs a Cloudflare quick tunnel to the port and hands every link it shows to `onLink` (null while there is none). When
  * cloudflared falls it is started again, with a new link: a quick tunnel never gets its old address back.
@@ -370,7 +388,7 @@ const CLOUDFLARED_HOW = {
  */
 export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = say, retryMs = TUNNEL_RETRY_MS, lateMs = TUNNEL_LATE_MS, home = lanSites(port)[0] ?? null, platform = process.platform } = {}) {
   if (!exe) {
-    log(`  Через интернет: cloudflared не найден, установите: ${CLOUDFLARED_HOW[platform] ?? CLOUDFLARED_HOW.linux}`);
+    log(`  Через интернет: cloudflared не найден, установите: ${cloudflaredHow(platform)}`);
     return null;
   }
   const [firstWait, longestWait] = retryMs;
@@ -458,7 +476,7 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
  * @returns {Promise<{ port: number, once(): string, close(): Promise<void> }>} `once`: an address that opens the GM's page a
  *   single time, within PASS_MS, for a browser started by a command line (tools/open-page.mjs): it holds no key
  */
-export async function startServer({ scene, port = 3000, host = null, publicUrl = null, proxy = null, tunnel = false, tunnelAhead = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice, run }) {
+export async function startServer({ scene, port = 3000, host = null, publicUrl = null, proxy = null, tunnel = false, tunnelAhead = false, tunnelMissing = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice, run }) {
   // dev mode serves the GM layer's sources: never to the network (devAddressProblem)
   const devProblem = devAddressProblem({ dev, host, publicUrl });
   if (devProblem) throw new Error(devProblem);
@@ -1033,17 +1051,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   // a named address other than this computer's or every one: the pages are reached there, not on localhost
   const everyAddress = everywhere(host);
   const lan = !dev && !site && everyAddress ? lanSites(port) : [];
-  // without a tunnel (yet) the players' link is the one of the home network
-  const [nearby = null, ...others] = lan;
   /** Whether a tunnel is on its way (or coming back): its link takes the place of the home network's. */
   let tunnelled = tunnelAhead;
-  const showLink = (url) => {
-    if (site || url) return table.setLink({ url: site ?? url, reach: 'web' });
-    // a server told to listen on one address of the network is reached there
-    if (!everyAddress && !dev && !loopback(host)) return table.setLink({ url: local, reach: 'home' });
-    if (dev || !everyAddress) return table.setLink({ url: null, reach: 'here' });
-    table.setLink({ url: nearby, reach: tunnelled ? 'soon' : nearby ? 'home' : 'offline', ...(others.length ? { others } : {}) });
-  };
+  /** The link through the internet was asked for, and this computer has no cloudflared: the console tells how to get it. */
+  let missing = tunnelMissing;
+  const showLink = (url) => table.setLink(playersLink(url, { site, local, host, dev, lan, tunnelled, missing }));
 
   // Ctrl+C, a kill, or closing the console window (SIGHUP on Windows): write everything, then go
   /** When tools/run.mjs asked for the stop; cleared once the console's own copy of that Ctrl+C has come. */
@@ -1077,7 +1089,10 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   if (lan.length) say('  Дома ссылка не открывается? Разрешите Node.js в брандмауэре этого компьютера для частных сетей.');
   for (const line of table.report()) say(`  ${line}`);
   say('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
-  if (tunnel && !dev && !site) tunnelled = startTunnel(port, showLink) !== null;
+  if (tunnel && !dev && !site) {
+    tunnelled = startTunnel(port, showLink) !== null;
+    missing = !tunnelled;
+  }
   showLink(null);
   // under tools/run.mjs the tunnel lives in the parent, which outlives a change of scene, and hands its link down
   if (canSwitch) {

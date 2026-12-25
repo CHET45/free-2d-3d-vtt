@@ -38,6 +38,7 @@
 .jr .jr-critical { display: block; color: #ffdc83; font-size: 11px; margin-bottom: 3px; }
 .jr .say { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); align-items: center; }
 .jr input.f { width: 100%; min-width: 0; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; color: inherit; }
+.jr .jr-slow { margin: 0; padding: 6px 12px 0; color: var(--warn); font-size: 12px; }
 .jr .say .sh-seg { flex: none; }
 /* the GM's choice of players: a row of its own over the field, as many lines as the names take */
 .jr .say:has(> .jr-to) { flex-wrap: wrap; }

@@ -21,10 +21,12 @@ export interface PlateData {
   hidden: boolean;
   /** A "!" badge, and this text on the full plate; set only for viewers who may move the token. */
   problem: string | null;
+  /** Feet over its floor, for the mark «↑30»; absent: none (the flat map writes its own on the disc). */
+  high?: number;
 }
 
-/** 'full': everything. 'name': chip or dot, name, a thin bar. 'dot': chip or dot and a sliver of the bar. */
-export type PlateLevel = 'off' | 'dot' | 'name' | 'full';
+/** 'full': everything. 'name': chip or dot, name, a thin bar. 'dot': chip or dot and a sliver of the bar. 'mark': the height alone, which every level has. */
+export type PlateLevel = 'off' | 'mark' | 'dot' | 'name' | 'full';
 
 export interface PlateItem {
   id: Id;
@@ -72,6 +74,7 @@ interface Plate {
   dot: HTMLElement;
   name: HTMLElement;
   sub: HTMLElement;
+  high: HTMLElement;
   ghost: HTMLElement;
   warn: HTMLElement;
   hp: HTMLElement;
@@ -165,12 +168,14 @@ export function createPlates(layer: HTMLElement): Plates {
       dot.hidden = false;
     });
     const name = el('span', 'tk-name');
+    const high = el('span', 'tk-badge tk-high');
+    high.hidden = true;
     const ghost = el('span', 'tk-badge tk-ghost', t('скрыт'));
     ghost.hidden = true;
     const warn = el('span', 'tk-badge tk-warn', '!');
     warn.hidden = true;
     const row = el('div', 'tk-row');
-    row.append(chip, dot, name, ghost, warn);
+    row.append(chip, dot, name, ghost, warn, high);
     const sub = el('span', 'tk-sub');
     const hp = el('div', 'tk-hp');
     hp.hidden = true;
@@ -182,7 +187,7 @@ export function createPlates(layer: HTMLElement): Plates {
     node.append(row, sub, hp, note);
     box.appendChild(node);
     return {
-      node, chip, dot, name, sub, ghost, warn, hp, fill, temp, num, note,
+      node, chip, dot, name, sub, high, ghost, warn, hp, fill, temp, num, note,
       data: null, level: 'off', x: NaN, y: NaN, z: -1, under: false, size: null, rect: { x: 0, y: 0, w: 0, h: 0 }, hit: null,
     };
   };
@@ -208,6 +213,8 @@ export function createPlates(layer: HTMLElement): Plates {
       write(plate.name, data.name);
       write(plate.sub, data.subtitle);
       write(plate.note, data.problem ?? '');
+      plate.high.hidden = !data.high;
+      write(plate.high, data.high ? `↑${data.high}` : '');
       plate.ghost.hidden = !data.hidden;
       plate.warn.hidden = data.problem === null;
       if (before?.portrait !== data.portrait) {

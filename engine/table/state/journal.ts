@@ -18,9 +18,10 @@ export interface JournalFeed {
   onLine(fn: (e: JournalEntry) => void): () => void;
   /**
    * A message to everyone, to the GM or to a player; `names`: the GM's private line to these players, or the one player a
-   * player writes to (`to: 'player'`). `id` is its line.
+   * player writes to (`to: 'player'`). `id` is its line. `rid`: the same for a
+   * message sent again after a silence, which then comes once.
    */
-  say(text: string, to: SayTo, names?: readonly string[]): Promise<({ ok: true; id: string }) | Fail>;
+  say(text: string, to: SayTo, names?: readonly string[], rid?: string): Promise<({ ok: true; id: string }) | Fail>;
   /** GM: whether this screen shows the service lines. */
   service(): boolean;
   /**
@@ -87,7 +88,7 @@ export function createJournalFeed(wire: Wire, o: { gm: boolean; cap?: number }):
         lineFns.delete(fn);
       };
     },
-    say: (text, to, names) => wire.request<{ id: string }>('say', names?.length ? { text, to: to === 'player' ? 'player' : 'gm', names: [...names] } : { text, to }),
+    say: (text, to, names, rid) => wire.request<{ id: string }>('say', { ...(names?.length ? { text, to: to === 'player' ? 'player' : 'gm', names: [...names] } : { text, to }), ...(rid === undefined ? {} : { rid }) }),
     service: () => serviceOn,
     async setService(on) {
       if (!o.gm) return { ok: false, code: 'forbidden' };

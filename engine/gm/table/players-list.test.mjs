@@ -6,9 +6,13 @@ import { dom, byText, click, press, text, type } from '../../table/ui/fake-html.
 import { gm, settle, snapshot, tableBench } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { giveChoices, mountPlayersList, personalLink, playerLines, tvLink } from './players-list.ts';
+import { hideCode } from '../link-code.ts';
+import { allLinks, giveChoices, mountPlayersList, personalLink, playerLines, tvLink } from './players-list.ts';
 
-beforeEach(() => dom.reset());
+beforeEach(() => {
+  dom.reset();
+  hideCode();
+});
 
 /** A character patch leaves after the outbox's short gather. */
 const sent = async () => {
@@ -347,4 +351,90 @@ test('the screen for a television: off until the GM makes its link; then the lin
 
 test('the television’s link has its word before the key', () => {
   assert.equal(tvLink('https://table.example/', BAZ), `https://table.example/?tv#key=${BAZ}`);
+});
+
+const two = () => [{ name: 'ember', key: NEW }, { name: 'Baz', key: BAZ }];
+const show = (row) => {
+  click(row.querySelector('.gm-code-open'));
+  dom.flush();
+};
+
+test('the code of a link stands there only after a press, one person at a time, and names whom it is for', () => {
+  const b = bench({ players: two(), tv: { key: 'TvTvTvTvTvTvTvTvTvTvT0', screens: 0 }, link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
+  const codes = () => b.host.querySelectorAll('.gm-code');
+  assert.equal(codes().length, 0, 'no code by itself');
+  show(b.rowOf('Baz'));
+  assert.equal(codes().length, 1);
+  assert.match(text(b.rowOf('Baz').querySelector('.gm-code')), /под именем «Baz»: покажите его только этому игроку/);
+  assert.ok(b.rowOf('Baz').querySelector('.gm-code-pic path').getAttribute('d').length > 1000);
+  assert.equal(b.rowOf('Baz').querySelector('.gm-code-open').getAttribute('aria-expanded'), 'true');
+  show(b.rowOf('ember'));
+  assert.equal(codes().length, 1);
+  assert.ok(b.rowOf('ember').querySelector('.gm-code'));
+  show(b.host.querySelector('.gm-tv'));
+  assert.equal(codes().length, 1);
+  assert.ok(b.host.querySelector('.gm-tv .gm-code'));
+  assert.doesNotMatch(text(codes()[0]), /домашней сети/);
+  show(b.host.querySelector('.gm-tv'));
+  assert.equal(codes().length, 0, 'the same button takes it away');
+});
+
+test('the code goes with a new key, a new address and the section out of sight', () => {
+  const b = bench({ players: two(), link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
+  const codes = () => b.host.querySelectorAll('.gm-code').length;
+  show(b.rowOf('Baz'));
+  b.socket.fire('players', [{ name: 'Baz', key: NEW.replace('N', 'M') }]);
+  dom.flush();
+  assert.equal(codes(), 0);
+  show(b.rowOf('Baz'));
+  assert.equal(codes(), 1);
+  b.socket.fire('link', { url: 'https://y.trycloudflare.com', reach: 'web' });
+  dom.flush();
+  assert.equal(codes(), 0);
+  show(b.rowOf('Baz'));
+  hideCode();
+  dom.flush();
+  assert.equal(codes(), 0);
+});
+
+test('a link of the home network says the phone must be there, and a link of this computer alone has no code to show', () => {
+  const near = bench({ players: two(), link: { url: 'http://192.168.1.5:3000', reach: 'home' } });
+  show(near.rowOf('Baz'));
+  assert.match(text(near.rowOf('Baz').querySelector('.gm-code')), /в той же домашней сети/);
+  hideCode();
+  const own = bench({ players: two(), link: { url: 'http://localhost:3000', reach: 'home' } });
+  show(own.rowOf('Baz'));
+  assert.equal(own.rowOf('Baz').querySelector('.gm-code-pic'), null);
+  assert.match(text(own.rowOf('Baz').querySelector('.gm-code')), /открывается только на этом компьютере/);
+});
+
+test('all the personal links are copied as lines «имя — ссылка» with the address of now', async () => {
+  assert.equal(allLinks('https://x.example/', two()), `Baz — https://x.example/#key=${BAZ}\nember — https://x.example/#key=${NEW}`);
+  const none = bench({ link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
+  assert.equal(none.host.querySelector('.gm-copy-all'), null, 'no personal links yet');
+  const b = bench({ players: two(), link: { url: 'http://192.168.1.5:3000', reach: 'soon' } });
+  assert.match(text(b.host.querySelector('.gm-all-links')), /может войти под любым именем из него\. Ссылка для интернета ещё готовится/);
+  b.socket.fire('link', { url: 'https://y.trycloudflare.com', reach: 'web' });
+  dom.flush();
+  assert.doesNotMatch(text(b.host.querySelector('.gm-all-links')), /готовится/);
+  const was = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const written = [];
+  try {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => void written.push(s) } });
+    click(b.host.querySelector('.gm-copy-all'));
+    await settle();
+    dom.flush();
+    assert.deepEqual(written, [allLinks('https://y.trycloudflare.com', two())]);
+    assert.equal(text(b.host.querySelector('.gm-copy-all')), 'Скопировано');
+    assert.equal(b.host.querySelector('.gm-all-text'), null);
+    // over plain http a browser gives no clipboard: the list stands in a field
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    click(b.host.querySelector('.gm-copy-all'));
+    await settle();
+    dom.flush();
+    assert.equal(b.host.querySelector('.gm-all-text').value, written[0]);
+  } finally {
+    if (was) Object.defineProperty(navigator, 'clipboard', was);
+    else delete navigator.clipboard;
+  }
 });

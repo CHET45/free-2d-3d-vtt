@@ -11,7 +11,7 @@ import type {
 import { copyCarrier, tokenPlace } from '../shared/objects/carry.ts';
 import type { UndoLeft } from '../shared/protocol.ts';
 import { settleDeathSaves } from '../shared/rest.ts';
-import { rejoinQueue, roundOf } from '../shared/turn.ts';
+import { rejoinQueue, roundOf, turnAt } from '../shared/turn.ts';
 import { tokenName } from './chronicle-diff.ts';
 import type { WorldCapture } from './chronicle-diff.ts';
 import { settleCarried } from './object-ops.ts';
@@ -324,6 +324,8 @@ function turnBack(w: World, d: { was: TurnState | null; now: TurnState | null },
   if (back.length === 0 || w.turn?.queue === undefined) return tell('turns');
   let next: TurnState | null = w.turn;
   for (const s of back) next = rejoinQueue(next, was!, s.token);
+  // it left on its turn and nobody goes since: the turn is its again
+  if (next?.queue?.spent && was!.at !== null && roundOf(next) === roundOf(d.was) && back.some((s) => s.token === was!.at)) next = turnAt(next, was!.at);
   w.setTurn(next);
 }
 

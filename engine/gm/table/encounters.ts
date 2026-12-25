@@ -104,7 +104,7 @@ export function placeRequest(table: Sender, e: ToPlace): PlaceRequest | null {
 }
 
 export const encounterRequest = (table: Sender, e: Encounter): PlaceRequest | null => placeRequest(table, {
-  ...e, told: (n) => t`«${e.name}»: на сцене ${figures(n)}, игрокам не видно.`,
+  ...e, told: (n) => `${t`«${e.name}»: на сцене ${figures(n)}, игрокам не видно.`}${e.turns && n > 0 ? ` ${t('Все в порядке ходов, инициатива брошена.')}` : ''}`,
 });
 
 export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmShell, 'show'>): View {
@@ -217,6 +217,8 @@ export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmS
         <label class="gm-field gm-quick-name"><span>${t('Название')}</span><input class="inp" type="text" autocomplete="off" maxlength=${LIMITS.title}
           .value=${live(rename)} ?disabled=${off} @input=${(ev: Event) => { rename = (ev.currentTarget as HTMLInputElement).value; }}></label>
         <button class="btn" type="submit" ?disabled=${off}>${t('Переименовать')}</button></form>
+      <label class="gm-check" title=${t('1к20 и инициатива из листа каждому. Если порядка ходов нет, он включится, и игроки это увидят, но не то, кто в нём')}><input type="checkbox" .checked=${live(e.turns === true)} ?disabled=${off}
+        @change=${(ev: Event) => void ask('encounter:set', { id: e.id, turns: (ev.currentTarget as HTMLInputElement).checked })}>${t('Сразу в порядок ходов')}</label>
       ${twoStep(t`Заменить выбранными (${n})`, t`Точно заменить? Сейчас в ней ${figures(e.figures.length)}`, () => void replace(e), {
         disabled: off || n === 0, title: n === 0 ? t('Сначала выберите фигурки на сцене') : undefined,
       })}
@@ -232,6 +234,7 @@ export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmS
     return html`<li class="gm-lrow gm-enc">
       <div class="gm-lrow-text"><span class="gm-lrow-name">${e.name}</span>
         <span class="gm-lrow-sub">${figures(e.figures.length)}${who ? `: ${who}` : ''}</span>
+        ${e.turns ? html`<span class="gm-lrow-sub">${t('Сразу в порядок ходов')}</span>` : nothing}
         ${gone > 0 ? html`<span class="gm-lrow-sub gm-enc-gone">${t`Персонаж удалён, не встанет: ${figures(gone)}`}</span>` : nothing}
         ${on.length > 0 ? html`<span class="gm-lrow-sub">${hidden === 0 ? t`На сцене: ${figures(on.length)}` : t`На сцене: ${figures(on.length)}, скрыто ${hidden}`}</span>` : nothing}</div>
       <div class="gm-lrow-actions">

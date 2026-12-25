@@ -511,3 +511,26 @@ test('a figurine that stands against a wall is dragged away from it and not thro
   const away = b.drag([-1, 0, 0]);
   assert.ok(near(away.x, -1, 1e-3), `x ${away.x}`);
 });
+
+// ── The arrows ───────────────────────────────────────────────────────────────
+
+/** A wall along x at z = -0.5 with a doorway from x = -0.8 to 0.8. */
+const JAMBS = [-1, 1].map((k) => pub(k < 0 ? 'left' : 'right', box([4, 2, 0.2]), { p: [k * 2.8, 0, -0.5], name: 'Стена' }));
+
+test('an arrow slides a figurine past the jamb of a door as a drag does; each step goes on from the last', () => {
+  const start = [0.54, 0, 0.6];
+  // a hand goes in many short moves
+  const dragged = bench({ objects: JAMBS, start }).drag(...Array.from({ length: 30 }, (_, i) => [0.54, 0, 0.6 - (1.524 * (i + 1)) / 30]));
+  const b = bench({ objects: JAMBS, start });
+  b.store.select('t1');
+  assert.equal(b.layer.manager.keyStep(0, -1), true);
+  const p = b.feet();
+  assert.ok(near(p.x, dragged.x) && near(p.z, dragged.z), `${p.x}, ${p.z} is not ${dragged.x}, ${dragged.z}`);
+  assert.ok(p.z < -0.9, `${p.x}, ${p.z}`);
+  // round the corner behind the wall: straight from where it was taken the wall is in the way
+  assert.equal(b.layer.manager.keyStep(1, 0), true);
+  assert.ok(near(b.feet().x, p.x + 1.524) && b.feet().z < -0.9);
+  assert.deepEqual(b.store.calls.filter((c) => c.startsWith('moveToken')).length, 2, 'the way went out step by step');
+  assert.equal(b.layer.manager.keyPlace(), true);
+  assert.ok(b.store.tokenMap.get('t1').p[2] < -0.9);
+});

@@ -234,7 +234,7 @@ const TURN_OPS: { [K in TurnOp['kind']]: Shape<Extract<TurnOp, { kind: K }>> } =
   done: { kind: { read: exactly('done') }, round: { read: int(LIMITS.rounds) }, at: { read: entityId } },
   end: { kind: { read: exactly('end') }, conditions: { read: flag, optional: true }, zones: { read: flag, optional: true } },
   at: { kind: { read: exactly('at') }, token: { read: entityId } },
-  join: { kind: { read: exactly('join') }, tokens: { read: listOf(entityId, { min: 1, max: LIMITS.tokens }) } },
+  join: { kind: { read: exactly('join') }, tokens: { read: listOf(entityId, { min: 1, max: LIMITS.tokens }) }, roll: { read: exactly(true), optional: true } },
   leave: { kind: { read: exactly('leave') }, token: { read: entityId } },
   init: { kind: { read: exactly('init') }, token: { read: entityId }, init: { read: nullable(decimal(LIMITS.initiative, 2)) } },
   roll: { kind: { read: exactly('roll') } },

@@ -9,7 +9,8 @@ the same road as your players. Bold words are the buttons as they stand on the s
 2. Open your own link, then the console (`G`) → **Scene** → **Start the session**. The table remembers
    this moment, and you can return to it after the check.
 3. Give yourself a character: **Players** → **+ character** beside your player name.
-4. Send the players' link to your phone.
+4. Send the players' link to your phone, or press **Show the code** beside it and point the camera at the screen. If your players
+   come in by personal links, take your own.
 
 ## On the phone
 

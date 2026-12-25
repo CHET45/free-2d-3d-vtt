@@ -4,7 +4,7 @@ import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { nodeVersionProblem } from '../tools/node-version.mjs';
-import { startTunnel } from './server.mjs';
+import { playersLink, startTunnel } from './server.mjs';
 
 test('a Node older than 22.18 is named with the version needed, a newer one passes', () => {
   assert.match(nodeVersionProblem('20.11.1'), /22\.18.*20\.11\.1/);
@@ -129,4 +129,21 @@ test('the word how to get cloudflared is the one of the computer: winget on Wind
   assert.doesNotMatch(said('darwin'), /winget/);
   assert.match(said('linux'), /developers\.cloudflare\.com/);
   assert.doesNotMatch(said('linux'), /winget|brew/);
+});
+
+test('the GM\'s page is told how to get cloudflared only when the link through the internet was asked for and it is missing', () => {
+  const lan = ['http://192.168.1.5:3000', 'http://10.0.0.2:3000'];
+  const at = { local: 'http://localhost:3000', lan, platform: 'darwin' };
+  assert.deepEqual(playersLink(null, { ...at, missing: true }),
+    { url: lan[0], reach: 'home', others: [lan[1]], cloudflared: 'brew install cloudflared' });
+  assert.equal(playersLink(null, { ...at, platform: 'win32', missing: true }).cloudflared, 'winget install --id Cloudflare.cloudflared');
+  assert.match(playersLink(null, { ...at, platform: 'linux', missing: true }).cloudflared, /^https:/);
+  assert.deepEqual(playersLink(null, at), { url: lan[0], reach: 'home', others: [lan[1]] });
+  assert.deepEqual(playersLink(null, { ...at, tunnelled: true }), { url: lan[0], reach: 'soon', others: [lan[1]] });
+  assert.deepEqual(playersLink('https://a.trycloudflare.com', { ...at, tunnelled: true }), { url: 'https://a.trycloudflare.com', reach: 'web' });
+  assert.deepEqual(playersLink(null, { ...at, site: 'https://table.example' }), { url: 'https://table.example', reach: 'web' });
+  assert.deepEqual(playersLink(null, { ...at, lan: [] }), { url: null, reach: 'offline' });
+  assert.deepEqual(playersLink(null, { ...at, dev: true, lan: [] }), { url: null, reach: 'here' });
+  assert.deepEqual(playersLink(null, { ...at, host: '127.0.0.1', lan: [] }), { url: null, reach: 'here' });
+  assert.deepEqual(playersLink(null, { ...at, host: '192.168.1.5', local: lan[0], lan: [] }), { url: lan[0], reach: 'home' });
 });

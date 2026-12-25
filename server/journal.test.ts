@@ -260,6 +260,20 @@ describe('the journal: a private line of the GM', () => {
     assert.deepEqual(r.journal.history(r.p1.socket).map(text), ['all-0', 'all-1', 'all-2', 'secret-6', 'secret-7', 'secret-8']);
   });
 
+  test('a name read in a roll goes along with a player who takes another name', () => {
+    const p1 = probe('p1', player('Мио'));
+    const known = new Set(['npc']);
+    const journal = createJournal({ clock: fakeClock().now, sockets: () => [p1.socket], knows: (_a, id) => known.has(id) });
+    const roll = { ...rollEvent(probe('gm', { role: 'gm' }), 'all'), char: { id: 'npc', name: 'Разбойник' } } as RollEvent;
+    journal.roll(roll, { actor: { role: 'gm' } });
+    known.clear();
+    assert.deepEqual([...journal.privateNames()], ['мио'], 'nobody else takes the name and reads it');
+    const who = (p: Probe) => journal.history(p.socket).map((e) => (e.kind === 'roll' ? e.roll.char?.name ?? null : e.kind));
+    assert.deepEqual(who(p1), ['Разбойник']);
+    journal.rename('мио', 'Мая');
+    assert.deepEqual([who(probe('maya', player('Мая'))), who(p1)], [['Разбойник'], [null]]);
+  });
+
   test('a player who takes another name with his things keeps his private lines, and the old name reads them no more', () => {
     const r = room();
     r.journal.say(r.gm.socket, { text: 'тебе', to: 'gm', names: ['Мио', 'Катя'] });

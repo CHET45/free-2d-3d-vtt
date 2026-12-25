@@ -103,6 +103,7 @@ function world() {
       onSelect: (id) => log.push(`select ${id}`),
       onGrab: (id) => log.push(`grab ${id}`),
       onMove: (id, p, ry, final) => log.push(`${final ? 'final' : 'move'} ${id} ${round(p[0])},${round(p[2])} ry ${round(ry)}`),
+      onBack: (id, p, ry) => log.push(`goes back ${id} ${round(p[0])},${round(p[2])} ry ${round(ry)}`),
       onRelease: (id) => log.push(`release ${id}`),
     },
   });
@@ -271,7 +272,7 @@ test('cancel after positions went out: back to the start, and one final move the
   gesture.move(at(400, 300));
   w.take();
   gesture.end(at(400, 300), 'cancel');
-  assert.deepEqual(w.take(), ['back rin', 'final rin 2,2 ry 0.4']);
+  assert.deepEqual(w.take(), ['back rin', 'goes back rin 2,2 ry 0.4']);
   assert.deepEqual(w.tokens.get('rin').p.toArray(), [2, 0, 2]);
   assert.equal(w.measure, null);
   assert.equal(w.hand, null);
@@ -300,7 +301,7 @@ test('cancelDrag: Escape returns a drag to its start and makes the rest of the g
   gesture.move(at(300, 200));
   w.take();
   assert.equal(w.pointer.cancelDrag(), true);
-  assert.deepEqual(w.take(), ['back rin', 'final rin 2,2 ry 0']);
+  assert.deepEqual(w.take(), ['back rin', 'goes back rin 2,2 ry 0']);
   assert.equal(w.pointer.inHand(), null);
   w.time += 500;
   gesture.move(at(500, 500));
@@ -460,7 +461,7 @@ test('cancel: a figurine that may no longer be moved goes back by the cancel rul
   gesture.move(at(300, 200));
   w.take();
   w.pointer.cancel('rin');
-  assert.deepEqual(w.take(), ['back rin', 'final rin 2,2 ry 0']);
+  assert.deepEqual(w.take(), ['back rin', 'goes back rin 2,2 ry 0']);
   assert.equal(w.pointer.inHand(), null);
   gesture.end(at(300, 200), 'drop');
   assert.deepEqual(w.take(), []);
@@ -583,7 +584,7 @@ test('a finger gets the wider reach of a touch when it presses, clicks or taps i
     enterMode: (mode) => (w.mode = mode),
     leaveMode() {},
     hint() {},
-    out: { onSelect() {}, onGrab() {}, onMove() {}, onRelease() {} },
+    out: { onSelect() {}, onGrab() {}, onMove() {}, onBack() {}, onRelease() {} },
   });
   const gesture = pointer.layer.down(at(200, 200, { mouse: false }));
   pointer.layer.click(at(200, 200, { mouse: false }));
@@ -605,7 +606,7 @@ const escape = (w) => {
 };
 const key = (w, code) => w.mode?.key?.({ code, key: code, shift: false, repeat: false }) ?? false;
 
-test('an arrow takes the selected figurine in hand as a carry; each moves its spot a step; Enter puts it with one final move', () => {
+test('an arrow takes the selected figurine in hand as a carry; each moves it a step; Enter puts it with one final move', () => {
   const w = world();
   w.add('rin', 2, 2, { own: true });
   assert.equal(w.pointer.step(1, 0), false, 'nothing selected: the arrow belongs to the view');
@@ -613,11 +614,12 @@ test('an arrow takes the selected figurine in hand as a carry; each moves its sp
   assert.equal(w.pointer.step(1, 0), true);
   assert.equal(w.mode?.id, 'move-token');
   assert.equal(w.hand, 'rin:carry');
-  assert.deepEqual(w.take(), ['grab rin', `led ${Math.round((2 + STEP) * 1000) / 1000},2`]);
+  assert.deepEqual(w.take(), ['grab rin', 'move rin 3.524,2 ry 1.571', 'led 3.524,2'], 'the step goes out as one of a drag does');
   // the carry has the arrows now; up the screen is away from the camera
   assert.equal(key(w, 'ArrowUp'), true);
   assert.deepEqual(w.measure.to, [Math.round((2 + STEP) * 1000) / 1000, Math.round((2 - STEP) * 1000) / 1000]);
-  assert.deepEqual(w.tokens.get('rin').p.toArray(), [2, 0, 2], 'the figurine waits where it stood: nothing went out');
+  assert.deepEqual(w.measure.from, [2, 2], 'measured from where it was taken');
+  assert.deepEqual(w.tokens.get('rin').p.toArray().map((v) => Math.round(v * 1000) / 1000), [3.524, 0, 0.476], 'it goes with the keys');
   w.take();
   assert.equal(key(w, 'Enter'), true);
   const [line] = w.take();
@@ -637,7 +639,7 @@ test('the arrows go along the grid line nearest to the view: a camera looking al
   assert.deepEqual(w.measure.to, [Math.round((2 + STEP) * 1000) / 1000, Math.round((2 + STEP) * 1000) / 1000]);
 });
 
-test('a step into a wall is refused with a word, the spot stays; Escape gives the figurine back untouched', () => {
+test('a step into a wall is refused with a word, the spot stays; Escape brings the figurine back, for the others too', () => {
   const w = world();
   w.add('rin', 2, 2, { own: true });
   w.selected = 'rin';
@@ -650,8 +652,49 @@ test('a step into a wall is refused with a word, the spot stays; Escape gives th
   w.take();
   // an unused Escape ends the mode: the carry puts nothing down
   escape(w);
-  assert.deepEqual(w.take(), ['release rin']);
+  assert.deepEqual(w.take(), ['back rin', 'goes back rin 2,2 ry 0']);
   assert.deepEqual(w.tokens.get('rin').p.toArray(), [2, 0, 2]);
+});
+
+test('the page lost the keys: a figurine the arrows moved goes back, one that waits for a click stays in hand', () => {
+  const w = world();
+  w.add('rin', 2, 2, { own: true });
+  w.selected = 'rin';
+  assert.equal(w.pointer.keysGone(), false);
+  w.pointer.step(1, 0);
+  w.take();
+  assert.equal(w.pointer.keysGone(), true);
+  assert.deepEqual([w.mode, w.hand, w.take()], [null, null, ['back rin', 'goes back rin 2,2 ry 0']]);
+  w.pointer.layer.down(at(200, 200)).end(at(200, 200), 'tap');
+  assert.equal(w.pointer.keysGone(), false);
+  assert.equal(w.mode?.id, 'move-token');
+});
+
+test('the mouse that moves over the scene after the arrows takes the figurine on from where they led it', () => {
+  const w = world();
+  w.add('rin', 2, 2, { own: true });
+  w.selected = 'rin';
+  w.pointer.step(1, 0);
+  w.mode.hover(at(700, 200));
+  assert.deepEqual([w.measure.from, w.measure.to], [[2, 2], [7, 2]]);
+  w.take();
+  assert.equal(key(w, 'Enter'), true, 'Enter still leaves it where it stands');
+  assert.match(w.take()[0], /^final rin 3\.524,2 /);
+});
+
+test('a held arrow steps no faster than the spots go out; separate presses all count', () => {
+  const w = world();
+  w.add('rin', 2, 2, { own: true });
+  w.selected = 'rin';
+  w.pointer.step(1, 0);
+  const x = () => Math.round((w.tokens.get('rin').p.x - 2) / STEP);
+  const held = () => w.mode.key({ code: 'ArrowRight', key: 'ArrowRight', shift: false, repeat: true });
+  w.time += 30;
+  assert.deepEqual([held(), x()], [true, 1]);
+  w.time += 100;
+  assert.deepEqual([held(), x()], [true, 2]);
+  key(w, 'ArrowRight');
+  assert.equal(x(), 3);
 });
 
 test('over no floor the step says so; a figurine of another is left to the view, an own one stopped by the pause says why', () => {

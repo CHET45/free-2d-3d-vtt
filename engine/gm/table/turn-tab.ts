@@ -36,9 +36,10 @@ export function turnActions(table: Table): () => Tpl {
     const queue = turn?.queue;
     const off = store.phase() !== 'ready';
     if (queue !== undefined) {
-      return html`<button class="sh-ib turn-back" type="button" title=${UNPASS_TITLE} aria-label=${t('Назад на ход')} ?disabled=${off || (round <= 1 && queue.at === null)}
+      const idle = queue.at === null && !queue.spent;
+      return html`<button class="sh-ib turn-back" type="button" title=${UNPASS_TITLE} aria-label=${t('Назад на ход')} ?disabled=${off || (round <= 1 && idle)}
         @click=${() => send('back')}>‹</button>
-      <button class="sh-btn pri turn-pass" type="button" title=${`${PASS_TITLE} (${NEXT_TURN_KEYS})`} ?disabled=${off || queue.list.length === 0} @click=${() => send('pass')}>${queue.at === null ? t('Начать') : t('Следующий ход')}</button>
+      <button class="sh-btn pri turn-pass" type="button" title=${`${PASS_TITLE} (${NEXT_TURN_KEYS})`} ?disabled=${off || queue.list.length === 0} @click=${() => send('pass')}>${idle ? t('Начать') : t('Следующий ход')}</button>
       ${queueButton(table)}${end()}`;
     }
     return html`<button class="sh-ib turn-back" type="button" title=${BACK_TITLE} aria-label=${t('Назад на раунд')} ?disabled=${off || round <= 1}

@@ -18,6 +18,8 @@ export interface Encounter {
   id: Id;
   name: string;
   figures: EncounterFigure[];
+  /** Its figurines go into the order of turns as they are put down, with their initiative rolled. */
+  turns?: true;
   /** The server moment the GM deleted it, ms: it can be brought back for `KEPT_DAYS` days. Absent: in use. */
   gone?: number;
 }

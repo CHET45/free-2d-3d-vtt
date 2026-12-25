@@ -19,23 +19,31 @@ export function roundOf(t: TurnState | null | undefined): number {
 /** How many cut rounds an order of turns remembers; «Назад» past them comes to the last turn of the round. */
 const CUTS = 50;
 
-/** Whose turn it was when `round` ended: the one it was cut short at, else the last of the list. */
+/** Whose turn it was when `round` ended: the one it was cut short at, null when nobody's, else the last of the list. */
 function endOf(q: TurnQueue, round: number): Id | null {
   const cut = q.cuts?.find((c) => c.round === round);
+  if (cut?.at === null) return null;
   return cut !== undefined && q.list.some((s) => s.token === cut.at) ? cut.at : (q.list.at(-1)?.token ?? null);
+}
+
+/** The order with the turn given to `at`. */
+function goesOn(q: TurnQueue, at: Id | null): TurnQueue {
+  const { spent: _s, ...rest } = q;
+  return { ...rest, at };
 }
 
 /** The state with another round; an order of turns that has begun goes on from `at`. */
 function atRound(t: TurnState | null | undefined, round: number, at: (q: TurnQueue) => Id | null): TurnState {
   const q = t?.queue;
   if (q === undefined) return { round };
-  if (q.at === null) return { round, queue: q };
-  const { cuts, ...rest } = q;
+  if (q.at === null && !q.spent) return { round, queue: q };
+  const { cuts, spent: _s, ...rest } = q;
   const now = roundOf(t);
   // only the rounds behind the new one stay known
   const known = (cuts ?? []).filter((c) => c.round < round && c.round !== now);
   if (round > now && q.at !== q.list.at(-1)?.token) known.push({ round: now, at: q.at });
-  return { round, queue: { ...rest, at: at(q), ...(known.length > 0 ? { cuts: known.slice(-CUTS) } : {}) } };
+  const goes = at(q);
+  return { round, queue: { ...rest, at: goes, ...(goes === null && q.list.length > 0 ? { spent: true as const } : {}), ...(known.length > 0 ? { cuts: known.slice(-CUTS) } : {}) } };
 }
 
 /** «Закончить бой»: the first round again and no order of turns. The same object when neither was begun. */
@@ -50,7 +58,7 @@ export function endFight(t: TurnState | null): TurnState | null {
 export function nextRound(t: TurnState | null | undefined): TurnState {
   const round = Math.min(LIMITS.rounds[1], roundOf(t) + 1);
   const first = t?.queue?.list[0]?.token ?? null;
-  if (t && t.round === round && (t.queue === undefined || t.queue.at === null || t.queue.at === first)) return t;
+  if (t && t.round === round && (t.queue === undefined || (t.queue.at === null && !t.queue.spent) || t.queue.at === first)) return t;
   return atRound(t, round, () => first);
 }
 
@@ -61,6 +69,7 @@ export function nextRound(t: TurnState | null | undefined): TurnState {
  */
 export function backRound(t: TurnState | null | undefined): TurnState | null {
   const q = t?.queue;
+  if (t && q?.spent) return { ...t, queue: goesOn(q, q.list.at(-1)?.token ?? null) };
   const i = q === undefined || q.at === null ? -1 : q.list.findIndex((s) => s.token === q.at);
   if (t && q && i > 0) return { ...t, queue: { ...q, at: q.list[i - 1].token } };
   const round = roundOf(t);
@@ -88,7 +97,7 @@ export function queueOn(t: TurnState | null, on: boolean, tokens: readonly Id[])
 /** «Следующий ход»: the first turn, the next one, or after the last the next round. Without anybody in the list: the next round. */
 export function passTurn(t: TurnState | null): TurnState {
   const q = t?.queue;
-  if (!t || !q || q.list.length === 0) return nextRound(t);
+  if (!t || !q || q.list.length === 0 || q.spent) return nextRound(t);
   const i = q.at === null ? -1 : q.list.findIndex((s) => s.token === q.at);
   return i + 1 < q.list.length ? { ...t, queue: { ...q, at: q.list[i + 1].token } } : nextRound(t);
 }
@@ -103,7 +112,7 @@ function relist(t: TurnState | null, change: (list: TurnSlot[]) => TurnSlot[]): 
 
 export function turnAt(t: TurnState | null, token: Id): TurnState | null {
   const q = t?.queue;
-  return !t || !q || q.at === token || !q.list.some((s) => s.token === token) ? t : { ...t, queue: { ...q, at: token } };
+  return !t || !q || q.at === token || !q.list.some((s) => s.token === token) ? t : { ...t, queue: goesOn(q, token) };
 }
 
 export function joinQueue(t: TurnState | null, tokens: readonly Id[]): TurnState | null {
@@ -129,19 +138,22 @@ export function rejoinQueue(t: TurnState | null, was: TurnQueue, token: Id): Tur
   });
 }
 
-/** The figurine leaves the order; its turn goes to the one after it, or stays with the last when it was the last. */
+/** The figurine leaves the order; its turn goes to the one after it. After the last of the list nobody goes (`spent`): the one before it had its turn. */
 export function leaveQueue(t: TurnState | null, token: Id): TurnState | null {
   const q = t?.queue;
   const i = q?.list.findIndex((s) => s.token === token) ?? -1;
   if (!t || !q || i < 0) return t;
   const list = q.list.filter((s) => s.token !== token);
-  return { ...t, queue: { ...q, at: q.at === token ? (list[Math.min(i, list.length - 1)]?.token ?? null) : q.at, list } };
+  if (list.length === 0) return { ...t, queue: { ...goesOn(q, null), list } };
+  if (q.at !== token) return { ...t, queue: { ...q, list } };
+  const next = list[i]?.token ?? null;
+  return { ...t, queue: { ...q, at: next, ...(next === null ? { spent: true as const } : {}), list } };
 }
 
 /** A stored order of turns; a slot that does not read, or names a figurine twice, is left out. */
 function readQueue(raw: unknown): TurnQueue | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { at, list, cuts } = raw as { at?: unknown; list?: unknown; cuts?: unknown };
+  const { at, spent, list, cuts } = raw as { at?: unknown; spent?: unknown; list?: unknown; cuts?: unknown };
   if (!Array.isArray(list)) return null;
   const slots = new Map<Id, TurnSlot>();
   for (const s of list as unknown[]) {
@@ -152,10 +164,10 @@ function readQueue(raw: unknown): TurnQueue | null {
   const known = new Map<number, TurnCut>();
   for (const c of Array.isArray(cuts) ? (cuts as unknown[]) : []) {
     const { round, at: token } = (typeof c === 'object' && c !== null ? c : {}) as { round?: unknown; at?: unknown };
-    if (Number.isInteger(round) && isId(token) && slots.has(token)) known.set(round as number, { round: round as number, at: token });
+    if (Number.isInteger(round) && (token === null || (isId(token) && slots.has(token)))) known.set(round as number, { round: round as number, at: token });
   }
   return {
-    at: isId(at) && slots.has(at) ? at : null, list: sorted([...slots.values()]),
+    at: isId(at) && slots.has(at) ? at : null, ...(at === null && spent === true && slots.size > 0 ? { spent } : {}), list: sorted([...slots.values()]),
     ...(known.size > 0 ? { cuts: [...known.values()].slice(-CUTS) } : {}),
   };
 }

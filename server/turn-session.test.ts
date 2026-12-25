@@ -215,6 +215,35 @@ describe('the order of turns over real sockets', () => {
     }
   });
 
+  test('one press begins the order with a group and rolls for it; a number that stands stays; a player reads no hidden one', async () => {
+    const r = await fight();
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      const list = async () => { await gm.sync(); return held(gm)!.queue!.list; };
+      const init = async (token: string) => (await list()).find((s) => s.token === token)?.init;
+      assert.equal(await op(r, mio, { kind: 'join', tokens: ['t-rin'], roll: true }), 'forbidden');
+      assert.equal(await op(r, gm, { kind: 'join', tokens: ['nobody'], roll: true }), 'ok');
+      await gm.sync();
+      assert.equal(held(gm)?.queue, undefined, 'nobody to begin it with');
+      assert.equal(await op(r, gm, { kind: 'join', tokens: ['t-gob', 't-ambush'], roll: true }), 'ok');
+      assert.deepEqual((await list()).map((s) => s.token).sort(), ['t-ambush', 't-aoi', 't-gob', 't-rin'], 'the players are in it, as in any order begun');
+      for (const id of ['t-gob', 't-ambush']) assert.ok(Number.isInteger(await init(id)), id);
+      for (const id of ['t-rin', 't-aoi']) assert.equal(await init(id), undefined, 'not of the group: he rolls himself');
+      await mio.sync();
+      assert.deepEqual(held(mio)!.queue!.list.map((s) => s.token).sort(), ['t-aoi', 't-gob', 't-rin']);
+      assert.doesNotMatch(JSON.stringify(mio.events), /ambush|Засада/);
+      assert.equal(await op(r, gm, { kind: 'init', token: 't-gob', init: 7.5 }), 'ok');
+      assert.equal(await op(r, gm, { kind: 'join', tokens: ['t-gob', 't-rin'], roll: true }), 'ok');
+      assert.equal(await init('t-gob'), 7.5);
+      assert.equal(await init('t-rin'), undefined, 'chosen or not, a player rolls for himself');
+      assert.equal(await op(r, gm, { kind: 'roll' }), 'ok');
+      for (const id of ['t-rin', 't-aoi']) assert.ok(Number.isInteger(await init(id)), '«Бросить за остальных» rolls for whoever does not');
+    } finally {
+      await r.done();
+    }
+  });
+
   test('a player passes his own turn to the next; the end of the fight reaches every screen and the journal', async () => {
     const r = await fight();
     try {

@@ -572,12 +572,15 @@ export interface TurnState {
 export interface TurnQueue {
   /** The figurine whose turn it is; null before the first turn, while initiative is collected. */
   at: Id | null;
+  /** With `at` null: the last of the list left on its turn. Nobody goes, and the next turn begins the next round. */
+  spent?: true;
   /** The highest initiative first, those without a number last. */
   list: TurnSlot[];
   /** The rounds «Следующий раунд» cut short, and whose turn it was then: «Назад» returns to that turn, not to the last one. */
   cuts?: TurnCut[];
 }
-export interface TurnCut { round: number; at: Id }
+/** `at` null: the round ended with nobody's turn (`TurnQueue.spent`). */
+export interface TurnCut { round: number; at: Id | null }
 /** `init`: one of LIMITS.initiative, null until it is rolled or written. */
 export interface TurnSlot { token: Id; init: number | null }
 

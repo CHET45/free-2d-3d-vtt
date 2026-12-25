@@ -11,6 +11,7 @@ import { keepAwake } from './awake.ts';
 import { deviceSecret } from './device.ts';
 import { keepKey, PAGE_STORE } from './player-key.ts';
 import { PROTOCOL } from './protocol.ts';
+import { SILENT_TEXT, watchSilence } from './silence.ts';
 import { askName, createNotices, el, showKeyNeeded, switchToasts } from './ui.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -80,12 +81,15 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     screens: t('Имя открыто на других экранах — нажмите, чтобы вернуться'),
     watchers: t('Слишком много экранов без имени — нажмите, чтобы вернуться'),
   } as const;
+  const silent = watchSilence(socket, () => store.phase() === 'ready', () => showStatus());
+  let linkLine: string | null = null;
   const showStatus = (): void => {
     const phase = store.phase();
     const name = store.me().name;
     const [state, label] =
       phase === 'stale' ? ['offline', t('Страница устарела — обновите её (Ctrl+F5)')]
       : held && phase !== 'ready' ? ['offline', HELD_TEXT[held]]
+      : phase === 'ready' && silent() ? ['connecting', SILENT_TEXT]
       : phase === 'ready' && store.waiting() ? ['connecting', t`Ждём ведущего · ${store.waiting()!.name}`]
       : phase === 'ready' ? ['online', name ? t`На связи · ${name}` : t('На связи')]
       : phase === 'offline' || (phase === 'connecting' && failed) ? ['offline', t('Нет связи — переподключаюсь…')]
@@ -93,7 +97,12 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     status.dataset.state = state;
     text.textContent = label;
     // on a phone the status is a dot (session.css): a link that is down is told in words as well
-    notices.link(state === 'offline' && isPhone() ? label : null);
+    const line = state === 'offline' && isPhone() ? label : null;
+    if (line === linkLine) return;
+    linkLine = line;
+    notices.link(line);
+    // the notices take no room by themselves: what stands under them is placed anew
+    host.ui.shell.relayout();
   };
   onPhone(showStatus);
   // a rename inside the lobby is told as a change of selection

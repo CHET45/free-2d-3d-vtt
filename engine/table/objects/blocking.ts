@@ -22,6 +22,11 @@ import { t } from '../../../shared/i18n.ts';
 
 export interface Blocking { list(): readonly Blocker[]; dispose(): void }
 
+const solids = new WeakMap<object, () => readonly Blocker[]>();
+
+/** What stops a figurine on this page now, the rule on or off, on the game master's page too; nothing before the objects are attached. */
+export const solidsOf = (ctx: object): readonly Blocker[] => solids.get(ctx)?.() ?? [];
+
 /** A pointed spot this close to the top of a walkable thing is that top. */
 const GOAL_REACH = 0.05;
 /** A side of a room without a name of its own. */
@@ -103,8 +108,7 @@ const vec = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
  */
 export function createBlocking(table: Table, _layer: ObjectsLayer): Blocking {
   const { ctx, store } = table;
-  if (table.role === 'gm') return { list: () => [], dispose() {} };
-  const tokens: TokenLayer | null = tokenLayer(ctx);
+  const tokens: TokenLayer | null = table.role === 'gm' ? null : tokenLayer(ctx);
   let cached: Built | null = null;
   /** The next question of the barrier starts a grab: the list is built afresh and the hint may be given again. */
   let fresh = true;
@@ -208,12 +212,14 @@ export function createBlocking(table: Table, _layer: ObjectsLayer): Blocking {
     }),
   ];
   apply();
+  solids.set(ctx, current);
 
   return {
-    list: () => (on() ? current() : []),
+    list: () => (table.role !== 'gm' && on() ? current() : []),
     dispose() {
       if (!live) return;
       for (const off of offs.splice(0)) off();
+      solids.delete(ctx);
       if (set) tokens?.setBarrier(null);
       set = false;
       live = false;

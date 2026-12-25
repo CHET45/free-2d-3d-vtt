@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import { trackLoad } from '../loading/track.ts';
-import { smallOf, type ScenePage } from '../../shared/map2d.ts';
+import { smallOf, type FloorPicture, type ScenePage } from '../../shared/map2d.ts';
 import { overFloor, type Drawn } from './outline.ts';
 import { FLOOR } from './scene.ts';
 import { t } from '../../shared/i18n.ts';
@@ -13,13 +13,17 @@ const GRID_Y = 0.006;
 /** How finely a line of an upper floor's grid looks for where the floor ends, metres. */
 const LOOK = 0.08;
 
+/** The texture of a floor's picture: of its smaller copy, or of the picture itself when the copy is gone from the folder meanwhile. */
+export const textureOf = (p: Pick<FloorPicture, 'image' | 'small'>): Promise<THREE.Texture> =>
+  new THREE.TextureLoader().loadAsync(smallOf(p)).catch((e: unknown) => (p.small === undefined ? Promise.reject(e) : new THREE.TextureLoader().loadAsync(p.image)));
+
 /** Lays the picture on the slab; without it the slab stays plain and the page says so. */
 export async function layPicture(ctx: AppContext, page: ScenePage): Promise<void> {
   const floor = ctx.scene.getObjectByName(FLOOR) as THREE.Mesh | undefined;
   const material = (floor?.material as THREE.MeshStandardMaterial[] | undefined)?.[2];
   if (!material) return;
   try {
-    const map = await trackLoad(new THREE.TextureLoader().loadAsync(smallOf(page)));
+    const map = await trackLoad(textureOf(page));
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
     material.map = map;

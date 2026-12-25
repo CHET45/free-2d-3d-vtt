@@ -7,7 +7,7 @@ import { runtimeWrite } from '../shared/epoch.ts';
 import type { Issue } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
-import type { Ack, Notice, Requests } from '../shared/protocol.ts';
+import type { Ack, CounterOp, Notice, Requests, SheetOp, VitalsSet } from '../shared/protocol.ts';
 import type { Readers } from '../shared/validate.ts';
 import { tokenHidden } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
@@ -37,8 +37,21 @@ function badInput(issues: Issue[]): Ack<never> {
   return list.length > 0 ? { ok: false, code: 'bad-input', msg: list[0].msg, issues: list } : { ok: false, code: 'bad-input' };
 }
 
-/** Changes of numbers and lists: done twice they would count twice, so their ids outlive the server. */
-const ONCE: ReadonlySet<keyof Requests> = new Set<keyof Requests>(['char:patch', 'token:patch']);
+const ONCE_OPS: ReadonlySet<SheetOp['op']> = new Set(['add', 'quick', 'cell', 'rest', 'condition']);
+/**
+ * Done twice it would count twice, or be refused as if it had not been done: a step from the number its sender saw, an
+ * element or a line added, a cell of the panel that is compared first; a rest or a condition would take back what was
+ * spent or taken off since. Only the ids of these outlive the server. A plain value done again is the same value, and a
+ * text typed for an hour would write the journal's file at every pause.
+ */
+const twice = (p: { vitals?: VitalsSet; counters?: CounterOp[]; conditions?: unknown[]; ops?: SheetOp[] }): boolean =>
+  p.vitals?.was !== undefined || p.conditions !== undefined || (p.counters ?? []).some((op) => op.op === 'add' || (op.op === 'set' && op.was !== undefined))
+  || (p.ops ?? []).some((op) => ONCE_OPS.has(op.op));
+const ONCE: { [E in keyof Requests]?: (req: Requests[E]['req']) => boolean } = {
+  'char:patch': (req) => twice(req.set), 'token:patch': twice, say: () => true,
+};
+/** Of a request that was read and done. */
+const onlyOnce = <E extends keyof Requests>(event: E, req: unknown): boolean => ONCE[event]?.(req as Requests[E]['req']) ?? false;
 
 /** The lane's part of a request; the answer it gives back is sent once `wait` (the files) is over, outside the lane. */
 interface Handled { reply(r: unknown): void; result: unknown; wait: Promise<void> | null }
@@ -192,7 +205,7 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
       const ran = queued(() => handle(socket, event, raw, ack)) as Promise<Handled | void>;
       const answering = ran.then(async (h) => {
         if (!h) return;
-        if (rid !== null && ONCE.has(event) && isPlainObject(h.result) && h.result.ok === true) answered.done(sender, key);
+        if (rid !== null && onlyOnce(event, raw) && isPlainObject(h.result) && h.result.ok === true) answered.done(sender, key);
         try {
           await h.wait;
         } catch (e) {

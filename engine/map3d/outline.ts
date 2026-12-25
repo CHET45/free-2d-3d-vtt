@@ -42,6 +42,22 @@ export function edgeAlong(d: Drawn, x: number, z: number, dx: number, dz: number
   return Infinity;
 }
 
+/** How far one goes from a spot along (dx, dz), a unit, to the first of the lines, up to `far` metres; Infinity: farther. */
+export function wallAlong(lines: ReadonlyArray<{ a: readonly [number, number]; b: readonly [number, number] }>, x: number, z: number, dx: number, dz: number, far: number): number {
+  let end = Infinity;
+  for (const { a, b } of lines) {
+    const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
+    const turn = dx * ez - dz * ex;
+    // a line along the way is met by its end, which the walls beside it have as well
+    if (Math.abs(turn) < 1e-9) continue;
+    const [ox, oz] = [a[0] - x, a[1] - z];
+    const r = (ox * ez - oz * ex) / turn;
+    const on = (ox * dz - oz * dx) / turn;
+    if (r >= 0 && r <= far && on >= -1e-6 && on <= 1 + 1e-6) end = Math.min(end, r);
+  }
+  return end;
+}
+
 /** A straight piece of the edge, metres; `n`: the way out of the floor. */
 export interface Side { a: [number, number]; b: [number, number]; n: [number, number] }
 

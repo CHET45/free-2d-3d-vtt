@@ -14,7 +14,7 @@ import { mountUndo } from '../../engine/gm/undo.ts';
 import { isFreshScene, mountScenesTab, postScenes } from '../../engine/gm/scenes-tab.ts';
 import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
 import { attachGmTable } from '../../engine/gm/table/gm-table.ts';
-import { mountHeight2d } from '../tokens/height.ts';
+import { mountHeight } from '../../engine/table/height.ts';
 import { PLACE_TOKEN_MODE, setPlacer } from '../../engine/gm/table/place.ts';
 import { mountEffectTools } from '../../engine/gm/table/effect-tools.ts';
 import { mountGmTools } from '../../engine/gm/table/tools.ts';
@@ -76,7 +76,10 @@ function attach(ctx: App2d, scene: ScenePage): void {
       load: (url) => fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))),
       shrink: prepareImage,
       upload: (file) => table.upload(file, 'image', Infinity),
-      post: (body) => postScenes('small', body).then((r) => ({ ok: r.ok, had: r.ok && r.data.had === true })),
+      post: (body) => postScenes('small', body).then((r) => (r.ok
+        ? { ok: true, had: r.data.had === true, wanted: r.data.wanted !== false, ...(typeof r.data.small === 'string' ? { at: r.data.small } : {}) }
+        : { ok: false, later: r.status !== 400 })),
+      have: (url, small) => ctx.haveCopy(url, small),
       tried: {
         get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
         set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* tried again next time */ } },
@@ -101,7 +104,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   const tokens = attachTokens2d(table);
   attachTokenHud2d(table, tokens);
   // «Высота…» of the figurine's menu
-  mountHeight2d(table);
+  mountHeight(table);
   mountCopies2d(table, tokens);
   // Shift: several figurines at once
   const group = mountGroup2d(table, tokens);

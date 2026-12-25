@@ -94,6 +94,8 @@ const TOUCH_ROTATE = 3;
 const TOUCH_PAN = 4;
 const TOUCH_DOLLY_PAN = 5;
 const TOUCH_DOLLY_ROTATE = 6;
+/** A glide of the keys with less than this left to go is over, pixels. */
+const COASTED = 0.05;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -444,6 +446,34 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
     return tween.dur;
   };
 
+  /** What the keys have asked for and the view has not gone yet, pixels: it glides there (`COASTED`). */
+  const coast = { x: 0, y: 0 };
+  controls.addEventListener('start', () => (coast.x = coast.y = 0));
+  /** Past one edge of the scene the view still goes along it, and what was asked past it is forgotten. */
+  function slideAlong(dx: number, dy: number): void {
+    if ((dx === 0 && dy === 0) || slide(dx, dy)) return;
+    if (dx === 0 || dy === 0 || !slide(dx, 0)) coast.x = 0;
+    if (dx === 0 || dy === 0 || !slide(0, dy)) coast.y = 0;
+  }
+  /** The view goes by so many pixels in one step, or stays when its line would leave the scene; whether it went. */
+  function slide(dx: number, dy: number): boolean {
+    // what an earlier gesture still coasts by is dropped, and one step without the damping takes the whole way
+    inner._panOffset.set(0, 0, 0);
+    inner._sphericalDelta.set(0, 0, 0);
+    inner._pan(-dx, -dy);
+    const was = [camera.position, controls.target, orbitTarget, liftedCam, liftedTarget].map((v) => [v, v.clone()] as const);
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+    // The view line has left the scene: the target finds no place on it, and the clamp of the next update would turn the view
+    if (bounds.distanceToPoint(orbitTarget) > 1e-6) {
+      for (const [v, before] of was) v.copy(before);
+      camera.updateMatrixWorld();
+      return false;
+    }
+    return true;
+  }
+
   return {
     camera,
     controls,
@@ -460,20 +490,12 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
       // at the target's depth: no point of an earlier gesture holds the pan
       grab = null;
       changed = true;
-      if (!atOnce) return inner._pan(-dx, -dy);
-      // what an earlier gesture still coasts by is dropped, and one step without the damping takes the whole way
-      inner._panOffset.set(0, 0, 0);
-      inner._sphericalDelta.set(0, 0, 0);
-      inner._pan(-dx, -dy);
-      const was = [camera.position, controls.target, orbitTarget, liftedCam, liftedTarget].map((v) => [v, v.clone()] as const);
-      controls.enableDamping = false;
-      controls.update();
-      controls.enableDamping = true;
-      // The view line has left the scene: the target finds no place on it, and the clamp of the next update would turn the view
-      if (bounds.distanceToPoint(orbitTarget) > 1e-6) {
-        for (const [v, before] of was) v.copy(before);
-        camera.updateMatrixWorld();
+      if (atOnce) {
+        coast.x = coast.y = 0;
+        return slideAlong(dx, dy);
       }
+      coast.x += dx;
+      coast.y += dy;
     },
     zoomStep(k) {
       if (locked || !(k > 0)) return;
@@ -487,6 +509,15 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
     update(dt) {
       const prevY = camera.position.y;
       clock += dt;
+      if (tween || locked) coast.x = coast.y = 0;
+      if (coast.x !== 0 || coast.y !== 0) {
+        const done = Math.hypot(coast.x, coast.y) < COASTED;
+        const step = { x: coast.x * (done ? 1 : controls.dampingFactor), y: coast.y * (done ? 1 : controls.dampingFactor) };
+        coast.x -= step.x;
+        coast.y -= step.y;
+        slideAlong(step.x, step.y);
+        changed = true;
+      }
       const flying = tween !== null;
       if (tween) {
         // a flight writes whole poses: no lift is carried from one of its frames to the next

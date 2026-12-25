@@ -282,14 +282,37 @@ test('a second Enter while the message is on its way sends nothing; a draft type
   assert.equal(input(b).value, 'два');
 });
 
-test('a message the server did not answer may still have arrived: the toast says so and the text stays', async () => {
+test('a message the server did not answer stays in the field with a word of it, and Enter sends the same request again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = playing();
-  b.socket.answer('say', () => ({ ok: false, code: 'timeout' }));
+  const slow = () => text(page(b).querySelector('.jr-slow') ?? { textContent: '' });
+  const answer = async (res) => {
+    b.socket.waiting.findLast((w) => w.event === 'say').done(null, res);
+    await settle();
+    dom.flush();
+  };
+  const enter = async () => {
+    press(input(b), 'Enter');
+    await settle();
+  };
+  const rid = () => b.socket.sent.filter((m) => m.event === 'say').at(-1).req.rid;
   type(input(b), 'раз');
-  press(input(b), 'Enter');
-  await settle();
-  assert.equal(input(b).value, 'раз');
-  assert.deepEqual(b.toasts, ['Сервер не ответил: сообщение могло дойти — проверьте журнал, прежде чем отправить снова']);
+  await enter();
+  assert.equal(slow(), '');
+  t.mock.timers.tick(1_500);
+  dom.flush();
+  assert.match(slow(), /сервер пока не ответил/);
+  await answer({ ok: false, code: 'timeout' });
+  assert.deepEqual([slow(), input(b).value], ['', 'раз']);
+  assert.match(b.toasts.join(), /могло не дойти.*Enter отправит его ещё раз/);
+  const first = rid();
+  await enter();
+  assert.equal(rid(), first, 'the server knows it for the same message');
+  await answer({ ok: true, id: 'j-1' });
+  assert.equal(input(b).value, '');
+  type(input(b), 'раз');
+  await enter();
+  assert.notEqual(rid(), first, 'the same words said anew are another message');
 });
 
 test('the tab draws every line the server sent this page, whatever it is: the page filters nothing', () => {

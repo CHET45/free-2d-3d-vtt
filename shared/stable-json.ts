@@ -22,7 +22,7 @@ const VITALS: OrderSpec = { keys: ['hp', 'hpMax', 'hpTemp', 'counters'], childre
 const TURN: OrderSpec = {
   keys: ['round', 'queue', 'over', 'seq', 'active', 'order', 'undo'],
   children: {
-    queue: { keys: ['at', 'list', 'cuts'], children: { list: { keys: [], each: { keys: ['token', 'init'] } }, cuts: { keys: [], each: { keys: ['round', 'at'] } } } },
+    queue: { keys: ['at', 'spent', 'list', 'cuts'], children: { list: { keys: [], each: { keys: ['token', 'init'] } }, cuts: { keys: [], each: { keys: ['round', 'at'] } } } },
     order: {
       keys: [],
       each: { keys: ['id', 'tokens', 'env', 'init', 'ready', 'went', 'shown'], children: { env: { keys: ['name', 'hidden', 'ref'], children: { ref: { keys: ['kind', 'id'] } } } } },
@@ -106,7 +106,7 @@ export const ORDER: {
   // one action per line: a stroke of many points stays one line of the file
   masks: { keys: ['v', 'scene', 'base', 'actions'], children: { actions: { keys: [], each: { keys: ['kind', 'mode', 'r', 'points'], inline: true } } } },
   // one figurine per line
-  encounters: { keys: ['v', 'id', 'name', 'gone', 'figures'], children: { figures: { keys: [], each: { keys: ['char', 'label', 'at', 'ry'], inline: true } } } },
+  encounters: { keys: ['v', 'id', 'name', 'turns', 'gone', 'figures'], children: { figures: { keys: [], each: { keys: ['char', 'label', 'at', 'ry'], inline: true } } } },
   players: { keys: ['v', 'players', 'tv'], children: { players: { keys: [], each: { keys: ['name', 'key'] } }, tv: { keys: ['key', 'sound'] } } },
   settings: {
     keys: ['v', 'title', 'statLabels', 'wealth', 'policy', 'fog', 'dark', 'energy', 'diagonal', 'lang', 'session'],

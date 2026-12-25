@@ -26,6 +26,7 @@ import { createPicking, entranceOf, standables } from './app/picking.ts';
 import { createPlaces } from './app/places.ts';
 import { createRenderer, followSize, giveUp, watchLoss } from './app/renderer.ts';
 import { attachRuler } from './app/ruler.ts';
+import type { FigureUnder } from './world/ruler.ts';
 import { createStoreys } from './app/storeys.ts';
 import { createSwitches, hasCutawayOf, switchesOf } from './app/switches.ts';
 import { createView } from './app/view.ts';
@@ -276,7 +277,8 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
       reducedMotion,
     }));
   }
-  const useRuler = attachRuler({ canvas, rig, ui, coarse, scene, input, addFrame, pick: surfaces.pickSpot, on: () => state.ruler, set: (on) => switches.set('ruler', on) });
+  let figureAt: FigureUnder | null = null;
+  const useRuler = attachRuler({ canvas, rig, ui, coarse, scene, input, addFrame, pick: surfaces.pickSpot, figureAt: (x, y) => figureAt?.(x, y) ?? null, on: () => state.ruler, set: (on) => switches.set('ruler', on) });
 
   // ── The frames ────────────────────────────────────────────────────────────
   followSize(root, renderer, {
@@ -314,6 +316,7 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
     pickPoint: surfaces.pickPoint,
     pickSpot: surfaces.pickSpot,
     depthAt: surfaces.depthAt,
+    setFigureAt: (fn) => void (figureAt = fn),
     addScreens: surfaces.addScreens,
     setWalk: surfaces.setWalk,
     onToggle: switches.onChange,

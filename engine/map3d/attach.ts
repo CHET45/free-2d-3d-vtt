@@ -13,8 +13,10 @@ import { lookAtPoint } from '../net/marks.ts';
 import { lookAtOwn } from '../net/own-figurine.ts';
 import { mountViewSwitch } from '../net/view-switch.ts';
 import { followMeasure } from '../settings/measure.ts';
+import { mountHeight } from '../table/height.ts';
 import { attachSketch3d } from '../table/sketch3d.ts';
 import type { Table3D } from '../table/stage3d.ts';
+import { tokenLayer } from '../table/tokens/attach.ts';
 import { layPicture, makeGrid } from './floor.ts';
 import { attachRaisedFog } from './fog.ts';
 import { raiseFloors, type RaisedFloors } from './storeys.ts';
@@ -59,6 +61,15 @@ export function raiseMap(table: Table3D, page: ScenePage, o: { resync(): void; s
       if (!ctx.rig.isLocked()) lookAtPoint(ctx, new THREE.Vector3(...p), false);
     });
   }
+
+  // the height of a figurine: its menu, and the ruler that ends on it where it is seen
+  mountHeight(table);
+  ctx.setFigureAt((x, y) => {
+    const manager = tokenLayer(ctx)?.manager;
+    const id = manager?.pick(x, y) ?? null;
+    const h = id === null ? null : manager?.handle(id) ?? null;
+    return h === null ? null : { id: h.id, p: h.feet(new THREE.Vector3(), false), lift: h.lift?.() ?? 0 };
+  });
 
   followMeasure(table.store, page.map.grid, () => ctx.redraw());
 

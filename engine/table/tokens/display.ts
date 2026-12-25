@@ -10,7 +10,7 @@ import type { TokenDisplay } from './types.ts';
 
 export interface DisplayInput {
   token: {
-    id: Id; char: Id; p: Vec3; ry: number; up?: Vec3; path?: TokenPath; label: string | null; hidden: boolean;
+    id: Id; char: Id; p: Vec3; high?: number; ry: number; up?: Vec3; path?: TokenPath; label: string | null; hidden: boolean;
     states?: TokenState[]; act?: TokenAct; summon?: SummonView;
   };
   /** The character as this viewer knows it; undefined while its card has not arrived. `look` is taken as it comes. */
@@ -49,6 +49,7 @@ export function toDisplay(i: DisplayInput): TokenDisplay {
   // a token on a floor has no up, as on the table
   const up = token.up ? storedUp(token.up) : undefined;
   if (up) d.up = up;
+  if (token.high) d.high = finite(token.high);
   if (token.path) d.path = copyPath(token.path);
   if (token.states && token.states.length > 0) d.states = copyStates(token.states);
   if (token.act) d.act = copyAct(token.act);

@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { FloorsView, MapWall } from '../shared/map2d.ts';
 import type { Ability, Vec3 } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { CastEvent, Delta, Snapshot, TokenMove, WallsView } from '../shared/protocol.ts';
+import type { CastEvent, Delta, Snapshot, TokenMove, UndoHead, WallsView } from '../shared/protocol.ts';
 import { printTable } from '../shared/stable-json.ts';
 import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestTable } from './testkit.ts';
@@ -783,6 +783,40 @@ describe('walls on the table', () => {
       const again = mio.next('floors');
       t.table.mapRead({ ...MAP, step: 1, stairs, floors: [{ id: 'up', y: 3, walls: [], view: { ...view, places: [...places, { id: 'chest', name: 'Сундук', note: '', at: [1, 1] }] } }] });
       assert.equal(((await again)[0] as FloorsView).floors[0].places.length, 2);
+    } finally {
+      await t.close();
+    }
+  });
+
+  test('by the stairs a figurine comes onto the floor: its height is gone, and one press of the GM gives back both', async () => {
+    const stairs = [{ id: 'steps', floor: null, at: [5, 8] as [number, number], to: { floor: 'up', at: [5, 8] as [number, number] } }];
+    const view = { name: 'Чердак', image: '/up', picture: { w: 2, h: 1 }, places: [] };
+    const { t } = await open('walls-stairs-height', { ...MAP, step: 1, stairs, floors: [{ id: 'up', y: 3, walls: [], view }] });
+    try {
+      const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
+      const seen = async () => (await join(t, 'Мио')).snapshot.table.tokens.find((x) => x.id === 't-rin');
+      await gm.request('token:move', { id: 't-rin', p: [5, 0, 7], ry: 0, final: true });
+      assert.ok((await gm.request('token:patch', { id: 't-rin', height: 30 })).ok);
+      assert.equal((await seen())?.height, 30);
+      const told = [gm, mio].map((c) => c.next('delta'));
+      const up = await gm.request('stairs:go', { place: 'steps', token: 't-rin' });
+      assert.ok(up.ok);
+      for (const [d] of await Promise.all(told)) {
+        const token = (d as Delta).tokens?.find((x) => x.id === 't-rin');
+        assert.deepEqual([token?.p[1], token !== undefined && 'height' in token], [3, false], 'the open pages are told');
+      }
+      assert.deepEqual([(await seen())?.p[1], (await seen())?.height], [3, undefined]);
+      const top = (gm.all('undo').at(-1)?.[0] as UndoHead).back;
+      assert.ok(top);
+      const back = await gm.request('undo:step', { n: top.n });
+      assert.ok(back.ok && back.done);
+      const now = await seen();
+      assert.deepEqual([now?.p, now?.height], [[5, 0, 7], 30]);
+      // a figurine on the floor gets no change of its own: a move is all there is
+      await gm.request('token:patch', { id: 't-rin', height: 0 });
+      const deltas = mio.all('delta').length;
+      assert.ok((await gm.request('stairs:go', { place: 'steps', token: 't-rin' })).ok);
+      assert.equal(mio.all('delta').slice(deltas).some(([d]) => (d as Delta).tokens?.some((x) => x.id === 't-rin')), false);
     } finally {
       await t.close();
     }

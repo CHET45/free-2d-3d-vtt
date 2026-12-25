@@ -1486,3 +1486,36 @@ test('edits of one press go under one mark, a later press under another; an ordi
   assert.equal(marks.filter((m) => m === two).length, 1);
   assert.equal(marks.filter((m) => m === undefined).length, 1);
 });
+
+test('the hand gives a figurine back: where it was taken, but where the GM put it when he did meanwhile', () => {
+  const walk = (between = () => {}) => {
+    const b = bench();
+    b.join(playerSnapshot());
+    b.store.hold('t-yuli');
+    b.store.moveToken('t-yuli', [2.5, 0, 1], 0);
+    between(b);
+    b.store.putBack('t-yuli', [1, 0, 1], 0);
+    return [b.store.token('t-yuli').p, b.requests('token:move').map((r) => [r.req.p, r.req.final])];
+  };
+  assert.deepEqual(walk(), [[1, 0, 1], [[[1, 0, 1], true]]], 'nobody else had it: a final move to the start');
+  const away = (b) => b.server.send('token:move', { id: 't-yuli', p: [9, 0, 9], ry: 0, final: true });
+  assert.deepEqual(walk(away), [[9, 0, 9], []], 'it stays there and nothing is sent');
+  assert.deepEqual(walk((b) => {
+    away(b);
+    b.advance(MOVE_MS * 2);
+    b.store.moveToken('t-yuli', [4, 0, 1], 0);
+  }), [[9, 0, 9], [[[9, 0, 9], true]]], 'a step that went out after it is taken back to where the GM put it');
+  assert.deepEqual(walk((b) => b.server.send('token:move', { id: 't-yuli', p: [2.501, 0, 1], ry: 0, final: true })), [[1, 0, 1], [[[1, 0, 1], true]]], 'the server telling this hand\'s own spot is nobody else');
+});
+
+test('a figurine whose character is another\'s now leaves the hand and sends nothing', () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  b.store.hold('t-yuli');
+  b.store.moveToken('t-yuli', [2.5, 0, 1], 0);
+  const was = b.store.char('yuli');
+  b.server.send('delta', { chars: [{ view: 'card', rev: was.rev + 1, id: 'yuli', kind: 'pc', unique: true, owner: 'Кто-то', name: was.name, subtitle: '', portrait: null, look: was.look }] });
+  assert.equal(b.store.canAct('t-yuli'), false);
+  b.store.drop('t-yuli', [2.5, 0, 1], 0);
+  assert.deepEqual([b.store.token('t-yuli').p, b.requests('token:move').length], [[1, 0, 1], 0]);
+});

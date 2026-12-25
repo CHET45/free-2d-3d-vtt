@@ -6,7 +6,7 @@ import type { Input, InputMode } from '../input.ts';
 import type { FrameHooks } from '../loop.ts';
 import type { UI } from '../ui.ts';
 import type { CameraRig } from '../world/camera.ts';
-import { createRuler } from '../world/ruler.ts';
+import { createRuler, type FigureUnder } from '../world/ruler.ts';
 
 export interface RulerHost {
   canvas: HTMLCanvasElement;
@@ -17,6 +17,7 @@ export interface RulerHost {
   scene: THREE.Scene;
   input: Input;
   pick(clientX: number, clientY: number): THREE.Vector3 | null;
+  figureAt: FigureUnder;
   addFrame(hooks: FrameHooks): () => void;
   /** The switch, as the player sees it. */
   on(): boolean;
@@ -24,8 +25,8 @@ export interface RulerHost {
 }
 
 /** Returns what the switch does to the tool. */
-export function attachRuler({ canvas, rig, ui, coarse, scene, input, pick, addFrame, on, set }: RulerHost): (on: boolean) => void {
-  const ruler = createRuler({ canvas, rig, labelLayer: ui.labelLayer, pick });
+export function attachRuler({ canvas, rig, ui, coarse, scene, input, pick, figureAt, addFrame, on, set }: RulerHost): (on: boolean) => void {
+  const ruler = createRuler({ canvas, rig, labelLayer: ui.labelLayer, pick, figureAt });
   scene.add(ruler.group);
   const mode: InputMode = {
     id: 'ruler',

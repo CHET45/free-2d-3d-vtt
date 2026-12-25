@@ -16,10 +16,10 @@ import type { AssetId } from '../shared/model.ts';
 import { sniffImage } from '../shared/sniff.ts';
 import { floorShift } from './map-fit.ts';
 import type { FloorShift } from './map-fit.ts';
-import { copyName, MAP_BYTES, MAP_FILE, MAP_PICTURE_BYTES, MAP_SIDE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
+import { copyFits, copyName, lookAt, MAP_BYTES, MAP_FILE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
 import { META_FILE } from './scene-data.ts';
 import type { SceneData } from './scene-data.ts';
-import { readCapped, replaceGuarded, sha256 } from './store/atomic.ts';
+import { replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
 /** Scenes a campaign may hold before the console makes no more. */
@@ -472,39 +472,48 @@ export function openScenes(o: ScenesOptions): ScenesApi {
    * made by the GM's page and uploaded as an asset: it goes beside the picture (`copyName`), and the players get it from
    * now on. `{id, rev, image, small}`: the scene and the state of its map the page made it for, the picture's name in
    * map.json (the map's own or a floor's) and the asset. Without `small` the page only asks whether a copy would be taken,
-   * before it draws one. A copy there that does not fit is written over, and the answer is `ok` only when the players get one.
+   * before it draws one, and `wanted: false` says no: the scene lies in the project's folder. A copy there that does not fit is
+   * written over, and the answer to one given is `ok` only when the players get it. `had`: it lay there already; `small`: the
+   * address of the copy, for the GM's own phone or tablet.
    */
   async function smallCopy(body: Obj): Promise<SceneAnswer> {
+    const answer = await takeCopy(body);
+    const sent = imageOf(body.small);
+    // what was uploaded has done its work, taken or not
+    return sent === null ? answer : { ...answer, after: () => void o.spent?.(sent).catch((e: unknown) => o.log(`Файл assets/${sent} не убран: ${plain(e)}`)) };
+  }
+  const imageOf = (v: unknown): AssetId | null => (isAssetId(v) && assetKind(v) === 'image' ? v : null);
+
+  async function takeCopy(body: Obj): Promise<SceneAnswer> {
     const id = o.current;
-    // anew: a copy laid beside the picture meanwhile changes no file the map was read from
-    const now = await o.data?.read(true) ?? null;
+    const now = await o.data?.read() ?? null;
     if (body.id !== id || o.data === null || now === null) return refuse(400, 'Уменьшенная копия нужна только карте 2D-сцены, которая сейчас на столе.');
     if (body.rev !== now.rev) return refuse(409, 'Карту уже изменили в другой вкладке.', { rev: now.rev });
-    if (!own(id)) return refuse(400, 'Эта сцена лежит в папке проекта: уменьшенную копию кладут туда вместе с картинкой.');
+    // in the folder of the project a copy is laid with the picture
+    if (!own(id)) return { code: 200, body: { ok: true, wanted: false } };
     const image = typeof body.image === 'string' ? body.image : '';
     const i = [now.map.image, ...(now.map.floors ?? []).map((f) => f.image)].indexOf(image);
     if (i < 0 || !IMAGE_RE.test(image)) return refuse(400, 'У карты нет такой картинки.');
     const copyIn = (page: typeof now): string | undefined => (i === 0 ? page.small : page.floors?.[i - 1]?.small);
-    if (copyIn(now) !== undefined) return { code: 200, body: { ok: true, had: true } };
+    const there = copyIn(now);
+    if (there !== undefined) return { code: 200, body: { ok: true, had: true, small: there } };
     if (body.small === undefined) return { code: 200, body: { ok: true } };
-    const dir = path.join(o.scenesDir, id);
-    const pic = await readCapped(path.join(dir, image), MAP_PICTURE_BYTES);
-    const info = pic.state === 'ok' ? sniffImage(pic.bytes, MAP_SIDE) : null;
-    if (pic.state !== 'ok' || !info?.ok) return refuse(400, 'Картинку карты не прочитать.');
-    const less = isAssetId(body.small) && assetKind(body.small) === 'image' ? path.join(o.campaignDir, 'assets', body.small) : null;
+    const pic = await lookAt(path.join(o.scenesDir, id, image), o.data.looks);
+    if (!pic.ok || !pic.info.ok) return refuse(400, 'Картинку карты не прочитать.');
+    const less = imageOf(body.small) === null ? null : path.join(o.campaignDir, 'assets', body.small as AssetId);
     const bytes = less === null ? null : await readFile(less).catch(() => null);
     const got = bytes === null ? null : sniffImage(bytes, LIMITS.imageSide.gm);
-    if (!less || !got?.ok || got.value.ext === 'jpg' || !wholeCopy(info.value, got.value)) return refuse(400, 'Копия не подходит к картинке карты.');
+    if (!less || !got?.ok || got.value.ext === 'jpg' || !copyFits(pic.info.value, got.value)) return refuse(400, 'Копия не подходит к картинке карты.');
     // whole or not at all: a half-written copy would be taken for one from then on
     const problem = await replace(id, copyName(pic.tag, got.value.ext), bytes!);
     const after = problem === null ? await o.data.read(true) : null;
-    if (after === null || copyIn(after) === undefined) {
+    const small = after === null ? undefined : copyIn(after);
+    if (small === undefined) {
       if (problem === null) o.log('Уменьшенная копия карты записана, но не читается');
       else o.log(`Уменьшенная копия карты не записана: ${problem}`);
       return refuse(500, `Копия не записалась. ${WHY}`);
     }
-    const spent = body.small as AssetId;
-    return { code: 200, body: { ok: true }, after: () => void o.spent?.(spent).catch((e: unknown) => o.log(`Файл assets/${spent} не убран: ${plain(e)}`)) };
+    return { code: 200, body: { ok: true, small } };
   }
 
   /** What the map on the table was before its saves, newest first, each once; one whose picture is gone is left out. */

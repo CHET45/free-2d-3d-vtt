@@ -1,11 +1,15 @@
 // The GM's page and the server, the same on the 3D and the 2D client: the line «Сеть» in «Настройки», «На связи: 2 из
-// 6» with the players' link in «Игроки», the toasts of a lost and a regained link, and who is online.
+// 6» with the players' link in «Игроки» (and its QR code, link-code.ts), the toasts of a lost and a regained link, and
+// who is online. Without cloudflared the console says how to get it, as the window of the server does.
 
+import { nothing, render } from 'lit-html';
 import type { PlayersLink, RosterEntry } from '../../shared/protocol.ts';
 import type { SessionSocket } from '../net/protocol.ts';
 import { curtain, onCurtain } from '../net/scene-curtain.ts';
+import { SILENT_TEXT, watchSilence } from '../net/silence.ts';
 import { el } from '../net/ui.ts';
 import './net.css';
+import { codeButton, codeView, onCode } from './link-code.ts';
 import type { Table } from '../table/table.ts';
 import type { GmTableHosts } from './table/gm-table.ts';
 import { partyRows } from './table/party-tab.ts';
@@ -35,7 +39,7 @@ export interface GmLink {
 }
 
 /** Who the players' link works for, when that is not everybody. */
-export function linkText({ url, reach, others = [] }: PlayersLink): string {
+export function linkText({ url, reach, others = [], cloudflared }: PlayersLink): string {
   const more = others.length > 0 ? t` Если не открывается, попробуйте другой адрес этого компьютера: ${others.join(', ')}.` : '';
   switch (reach) {
     case 'web': return '';
@@ -43,7 +47,9 @@ export function linkText({ url, reach, others = [] }: PlayersLink): string {
     case 'offline': return t('Компьютер не подключён к сети, игрокам сюда не попасть. Подключитесь и запустите стол заново.');
     case 'soon': return url === null ? t('Ссылка для интернета готовится и появится здесь сама.')
       : t`Ссылка для интернета готовится и появится здесь сама. Пока вы видите ссылку для домашней сети: через интернет она не откроется.${more}`;
-    case 'home': return t`Ссылка работает у тех, кто в вашей домашней сети. Для игры через интернет поставьте cloudflared и запустите стол через start.cmd (start.sh).${more}`;
+    case 'home': return cloudflared !== undefined
+      ? t`Ссылка работает у тех, кто в вашей домашней сети. Через интернет стол не открыть: на компьютере со столом нет программы cloudflared.${more}`
+      : t`Ссылка работает у тех, кто в вашей домашней сети. Для игры через интернет поставьте cloudflared и запустите стол через start.cmd (start.sh).${more}`;
   }
 }
 
@@ -71,45 +77,85 @@ export function mountGmLink(table: Table, socket: SessionSocket, hosts: GmTableH
   const onlineTitle = el('div', 'gm-item-t');
   onlineTitle.appendChild(onlineLine);
 
+  /** A field to copy from, with its button. */
+  const copyButton = (from: HTMLInputElement): HTMLButtonElement => {
+    const button = el('button', 'btn', t('Копировать'));
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(from.value);
+        button.textContent = t('Скопировано');
+      } catch {
+        from.select();
+        button.textContent = 'Ctrl+C';
+      }
+      window.setTimeout(() => (button.textContent = t('Копировать')), 1600);
+    });
+    return button;
+  };
   const linkRow = el('div', 'gm-link');
   const linkInput = el('input');
   linkInput.readOnly = true;
   linkInput.setAttribute('aria-label', t('Ссылка для игроков'));
-  const copyBtn = el('button', 'btn', t('Копировать'));
-  copyBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(linkInput.value);
-      copyBtn.textContent = t('Скопировано');
-    } catch {
-      linkInput.select();
-      copyBtn.textContent = 'Ctrl+C';
-    }
-    window.setTimeout(() => (copyBtn.textContent = t('Копировать')), 1600);
-  });
-  linkRow.append(linkInput, copyBtn);
+  const codeAct = el('span');
+  const codeHost = el('div');
+  linkRow.append(linkInput, copyButton(linkInput), codeAct);
   const linkNote = el('p', 'gm-note');
+  /** How to get cloudflared: a command to copy, or the page that tells (Linux has no single command). */
+  const how = el('div', 'gm-how');
+  const howInput = el('input');
+  howInput.readOnly = true;
+  howInput.setAttribute('aria-label', t('Команда, которая ставит cloudflared'));
+  const howRow = el('div', 'gm-link');
+  howRow.append(howInput, copyButton(howInput));
+  const howPage = el('a', '', t('Как поставить cloudflared'));
+  howPage.target = '_blank';
+  howPage.rel = 'noreferrer';
+  const howText = el('p', 'gm-note');
+  const howAfter = el('p', 'gm-note', t('Потом закройте окно стола и запустите стол снова: ссылка для интернета появится здесь.'));
+  how.append(howText, howRow, howPage, howAfter);
   /** The bare link admits nobody once the table has a roster: then each player's own link is in the list below. */
   let keyed = false;
   let lastLink: PlayersLink = { url: null, reach: 'here' };
+  const drawCode = (): void => {
+    const { url, reach } = lastLink;
+    const bare = url !== null && !keyed;
+    render(bare ? codeButton(url) : nothing, codeAct);
+    render(bare ? codeView(url, t('Наведите камеру телефона: откроется стол, дальше игрок назовёт себя.'), reach !== 'web') : nothing, codeHost);
+  };
+  const setHow = ({ reach, cloudflared }: PlayersLink): void => {
+    how.hidden = cloudflared === undefined || reach !== 'home';
+    if (cloudflared === undefined) return;
+    const page = cloudflared.startsWith('https://');
+    howText.textContent = page ? t('Поставьте программу, как написано на этой странице.') : t('Поставьте программу этой командой: скопируйте её, вставьте в окно терминала и нажмите Enter.');
+    howRow.hidden = page;
+    howPage.hidden = !page;
+    if (page) howPage.href = cloudflared;
+    else howInput.value = cloudflared;
+  };
   const setLink = (link: PlayersLink) => {
     lastLink = link;
     linkRow.hidden = !link.url || keyed;
     linkInput.value = link.url ?? '';
     linkNote.textContent = linkText(link);
     linkNote.hidden = linkNote.textContent === '';
+    setHow(link);
+    drawCode();
   };
+  onCode(drawCode);
   setLink(lastLink);
   linkNote.hidden = true;
-  onlineItem.append(onlineTitle, linkRow, linkNote);
+  onlineItem.append(onlineTitle, linkRow, codeHost, linkNote, how);
   hosts.players.appendChild(onlineItem);
 
   const live = (): boolean => online && table.store.phase() !== 'stale';
+  const silent = watchSilence(socket, live, () => setHead());
   const setHead = (): void => {
     // a page of another protocol: the store is stale (refused handshake or snapshot), and only a reload helps
     const stale = table.store.phase() === 'stale';
-    head.dataset.state = live() ? 'online' : stale || tried ? 'offline' : 'connecting';
+    head.dataset.state = live() ? (silent() ? 'connecting' : 'online') : stale || tried ? 'offline' : 'connecting';
     const away = stale ? STALE_TEXT : tried ? t('Нет связи с сервером') : t('Подключение к серверу…');
-    headText.textContent = live() ? t('На связи с сервером') : away;
+    headText.textContent = live() ? (silent() ? SILENT_TEXT : t('На связи с сервером')) : away;
     onlineLine.textContent = live() ? onlineText(roster, partyRows(table.store).length) : away;
     for (const fn of listeners) fn();
   };

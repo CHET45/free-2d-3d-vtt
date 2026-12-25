@@ -22,7 +22,9 @@ minutes. Then the game master's page opens in your browser (`--no-open` keeps it
   the firewall; allow Node.js on private networks.
 - **Players' link** through the internet, `https://….trycloudflare.com`, 15 to 20 seconds later. It needs `cloudflared`
   (Windows: `winget install --id Cloudflare.cloudflared`, macOS: `brew install cloudflared`, Linux: the package from
-  Cloudflare's site) and changes with every start. After half a minute without an address the window says so.
+  Cloudflare's site); without it both the window and the section **Players** show the command for this computer. The link
+  changes with every start; [An address that stays](permanent-address.md) tells how to keep one. After half a minute
+  without an address the window says so.
 
 Keep the window open: closing it, or Ctrl+C, stops the table. Everything is saved. Should the server fall, it
 starts again by itself. If a step did not work: [If something goes wrong](../../README.md#if-something-goes-wrong).

@@ -71,6 +71,41 @@ test('a failure on the way is tried again at the next opening; a picture this br
   assert.equal(await makeCopies(page({ image: '/scene/picture/map.png?v=2' }), deps), 1, 'another picture under the same name');
 });
 
+test('a copy the server refuses is not drawn again for the same picture; one refused for a cause that passes is', async () => {
+  const kept = new Map<string, string>();
+  let draws = 0;
+  let later = true;
+  const deps = {
+    load: async () => new Blob(['big']),
+    shrink: async () => (draws++, { blob: new Blob(['less'], { type: 'image/webp' }), ext: 'webp' as const }),
+    upload: async () => ({ ok: true as const, id: `${'e5'.repeat(10)}.webp` as AssetId }),
+    post: async (b: { small?: AssetId }) => (b.small === undefined ? { ok: true } : { ok: false, later }),
+    tried: { get: (k: string) => kept.get(k) ?? null, set: (k: string, v: string) => void kept.set(k, v) },
+  };
+  for (const _ of [1, 2, 3]) await makeCopies(page(), deps);
+  assert.equal(draws, 3);
+  later = false;
+  for (const _ of [1, 2, 3]) await makeCopies(page(), deps);
+  assert.equal(draws, 4);
+  await makeCopies(page({ image: '/scene/picture/map.png?v=2' }), deps);
+  assert.equal(draws, 5, 'another picture under the same name');
+});
+
+test('the page hears where the copy lies, one it made or one that was there; none is wanted: nothing is drawn', async () => {
+  const had: string[][] = [];
+  const never = async () => assert.fail('nothing to draw');
+  const made = {
+    load: async () => new Blob(['big']), shrink: async () => ({ blob: new Blob(['less'], { type: 'image/webp' }), ext: 'webp' as const }),
+    upload: async () => ({ ok: true as const, id: `${'e5'.repeat(10)}.webp` as AssetId }),
+    post: async (b: { small?: AssetId }) => (b.small === undefined ? { ok: true } : { ok: true, at: '/small?v=1' }),
+    have: (url: string, small: string) => void had.push([url, small]), tried: { get: () => null, set() {} },
+  };
+  assert.equal(await makeCopies(page(), made), 1);
+  assert.equal(await makeCopies(page(), { ...made, load: never, post: async () => ({ ok: true, had: true, at: '/small?v=2' }) }), 0);
+  assert.deepEqual(had, [['/scene/picture/map.png?v=1', '/small?v=1'], ['/scene/picture/map.png?v=1', '/small?v=2']]);
+  assert.equal(await makeCopies(page(), { ...made, load: never, post: async () => ({ ok: true, wanted: false }) }), 0);
+});
+
 test('a page that ended while it drew the copy tries once more (it may have been a reload), not a third time', async () => {
   // what a page of before this rule left behind means nothing
   const kept = new Map([['vtt-small-copy:yard', 'try:r1']]);

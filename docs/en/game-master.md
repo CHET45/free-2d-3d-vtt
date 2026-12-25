@@ -37,7 +37,8 @@ a figure, in the fog or behind a wall, does not see its aura. **Take the aura of
 balcony. The figure shows “↑30”, and the difference of height counts for the ruler, by the same rule of the diagonal as a
 move, and for the range of abilities, in a straight line. Walls, doors and the fog do not change with it: a figure high up sees and is seen through the same
 walls. A player sets the height of his own figure as he moves it; whoever sees the figure sees its height. In the 3D view of
-the map the figure stands on the floor.
+the map the figure is raised, with a line and a dark spot under it where it stands, and **Height…** is in its menu there too.
+A drag keeps the height; stairs put the figure on the floor of the storey it comes to.
 
 **Prepared encounters** at the top of “Figures” keep such a group for later:
 
@@ -48,6 +49,8 @@ the map the figure stands on the floor.
 - Places, facing and your own labels are kept. Hit points are those of the sheet, conditions are not kept. A character that is
   one person comes only when it is not in the scene yet; players’ characters are never part of an encounter.
 - **Show** reveals its figures together, **Remove** takes them off.
+- **Straight into the order of turns** in “⋯”: placed, they are in the order at once with their initiative rolled. The players
+  do not see hidden figures there.
 - “⋯” renames it, replaces it with the figures chosen now, or deletes it. A deleted one waits under “Deleted” for 30 days.
 
 ## On a tablet, without a keyboard or a mouse
@@ -242,8 +245,11 @@ coming back, also after a restart of the server or a move to another scene. **Re
 ## Players and Settings
 
 **Players** has the link for the players, personal links (**Give a personal link**, **New key** makes the old one stop
-working) and **What the players may do**: create characters, draw on the map, upload pictures, write to each other in the
+working, **Copy all personal links** gives them as lines “name — link”) and **What the players may do**: create characters, draw on the map, upload pictures, write to each other in the
 log (on at first; you always see those messages, and a player reads so beside the choice of whom).
+
+Each link, the television's too, has **Show the code**: a QR code the page draws itself, for the camera of a phone or a
+tablet. One code is open at a time, and it goes when you leave the section.
 
 “Screen for a television” in the same section is for a big screen in the room. Press **Make a link** and open the link in
 the television's browser. The whole screen is then the scene as all the players' characters see it together: fog, walls and

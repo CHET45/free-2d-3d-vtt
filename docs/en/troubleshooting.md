@@ -16,8 +16,8 @@ The console names the reason of most troubles itself: **Settings** → **Server 
   alone is not enough. **Players** → **Add a player** makes a link for each of the others.
 - **A personal link stopped working.** You pressed **New key**, or the campaign came out of an archive: links are not
   kept in it. Send the new link.
-- **The link of yesterday is dead.** An address at `trycloudflare.com` is new at every start of the table. Copy it again
-  from **Players**, or take [a domain of your own](reverse-proxy.md).
+- **The link of yesterday is dead.** An address at `trycloudflare.com` is new at every start of the table. Copy the links
+  again from **Players** (**Copy all personal links** gives them all), or take [an address that stays](permanent-address.md).
 - **The player has no character.** Give one: **Figures** → “⋯” beside the character → **Give to a player…**
 
 ## The map is dark or somebody is not on it

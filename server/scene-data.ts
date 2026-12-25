@@ -3,14 +3,14 @@
 // it (map2d.ts `copyName`) goes to the players as the copy alone. Read anew only when one of the files changed; a file broken by a hand edit leaves the last valid map on the table and is told to the GM.
 
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Issue } from '../shared/issue.ts';
 import { playersMap, smallOf } from '../shared/map2d.ts';
 import type { FloorPicture, ScenePage } from '../shared/map2d.ts';
 import type { FileProblem } from '../shared/protocol.ts';
-import { MAP_FILE, readSceneMap } from './map2d.ts';
-import type { SceneMap } from './map2d.ts';
+import { copiesIn, MAP_FILE, markOf as mark, readSceneMap } from './map2d.ts';
+import type { KeptLooks, SceneMap } from './map2d.ts';
 import type { WallMap } from './walls.ts';
 
 export const META_FILE = 'meta.json';
@@ -60,18 +60,11 @@ export interface SceneData {
    * picture, which a page learns only with the floor: the mark is made with `secret`, so nobody works it out.
    */
   picture(name: string, v: string | null): string | null;
+  /** The pictures of the folder as they were read last (map2d.ts `lookAt`). */
+  readonly looks: KeptLooks;
   /** The map file as a problem for the GM while the last valid map stands in for it. */
   problems(): FileProblem[];
 }
-
-const mark = async (file: string): Promise<string> => {
-  try {
-    const s = await stat(file);
-    return `${s.size}:${s.mtimeMs}`;
-  } catch {
-    return '-';
-  }
-};
 
 const short = (...parts: Array<string | Uint8Array>): string => {
   const h = createHash('sha1');
@@ -85,6 +78,7 @@ const short = (...parts: Array<string | Uint8Array>): string => {
  *   and whether what the players get of it is another now
  */
 export function openSceneData(o: { dir: string; id: string; secret: string; log(line: string): void; changed?(): void; fresh?(page: ScenePage, players: boolean): void }): SceneData {
+  const looks: KeptLooks = new Map();
   let seen = '';
   let good: ScenePage | null = null;
   /** The files of the pictures and of their copies, one for one; the map's own first. */
@@ -95,20 +89,22 @@ export function openSceneData(o: { dir: string; id: string; secret: string; log(
 
   const filesOf = ({ map, copies }: SceneMap): typeof files => ({ images: [map.image, ...(map.floors ?? []).map((f) => f.image)], copies });
   const marksWith = async ({ images, copies }: typeof files): Promise<{ all: string; images: string[]; copies: string[] }> => {
+    // a copy laid beside its picture, or taken away, is a change of the map though no file it was read from is another
+    const beside = await copiesIn(o.dir);
     const [map, meta, ...pictures] = await Promise.all([MAP_FILE, META_FILE, ...images, ...copies].map((name) => (name === null ? '' : mark(path.join(o.dir, name)))));
-    return { all: [map, meta, ...pictures].join('|'), images: pictures.slice(0, images.length), copies: pictures.slice(images.length) };
+    return { all: [map, meta, ...pictures, ...beside].join('|'), images: pictures.slice(0, images.length), copies: pictures.slice(images.length) };
   };
 
   const refresh = async (): Promise<void> => {
     // the marks are taken before the reading: a file replaced while it is read has another mark at the next ask
     let marks = await marksWith(files);
     if (good !== null && marks.all === seen) return;
-    let read = await readSceneMap(o.dir);
+    let read = await readSceneMap(o.dir, looks);
     let of = files;
     if (read.ok && JSON.stringify(filesOf(read.value)) !== JSON.stringify(files)) {
       of = filesOf(read.value);
       marks = await marksWith(of);
-      read = await readSceneMap(o.dir);
+      read = await readSceneMap(o.dir, looks);
       // a copy that came or went between the two readings: both are read as one state at the next ask
       if (read.ok && JSON.stringify(filesOf(read.value)) !== JSON.stringify(of)) {
         of = filesOf(read.value);
@@ -119,19 +115,19 @@ export function openSceneData(o: { dir: string; id: string; secret: string; log(
     if (read.ok) {
       const { map: value, height, picture, floors } = read.value;
       const title = await readSceneMeta(o.dir);
-      const looks = marks.images.map((m) => short(m));
+      const marked = marks.images.map((m) => short(m));
       const small = marks.copies.map((m) => short(m));
       const revOf = (m: unknown, seenAs: string[]): string => short(JSON.stringify(m), JSON.stringify(title), ...seenAs);
       // the mark of the file in the address: a picture changed under the same name is not taken from a browser's cache
       const address = (image: string, i: number, look: string): string => `${PICTURE_PATH}${encodeURIComponent(image)}?v=${i === 0 ? look : short(o.secret, look)}`;
       const pictureAt = (image: string, i: number): Pick<FloorPicture, 'image' | 'small'> => {
         const copy = of.copies[i];
-        return { image: address(image, i, looks[i]), ...(copy ? { small: address(copy, i, small[i]) } : {}) };
+        return { image: address(image, i, marked[i]), ...(copy ? { small: address(copy, i, small[i]) } : {}) };
       };
       good = {
         id: o.id,
         // without the copies: the GM's page shows the pictures themselves and need not start anew for one it has just made
-        rev: revOf(value, looks),
+        rev: revOf(value, marked),
         map: value,
         size: { w: value.width, h: height },
         picture,
@@ -142,7 +138,7 @@ export function openSceneData(o: { dir: string; id: string; secret: string; log(
       const open = playersMap(value);
       const { floors: _, small: _s, ...ground } = good;
       const told = players?.rev;
-      players = { ...ground, image: smallOf(good), map: open, rev: revOf(open, [looks[0], ...(of.copies[0] ? [small[0]] : [])]) };
+      players = { ...ground, image: smallOf(good), map: open, rev: revOf(open, [marked[0], ...(of.copies[0] ? [small[0]] : [])]) };
       files = of;
       issues = [];
       seen = marks.all;
@@ -157,6 +153,7 @@ export function openSceneData(o: { dir: string; id: string; secret: string; log(
   };
 
   const api: SceneData = {
+    looks,
     async read(fresh = false) {
       if (fresh) {
         // a reading under way may have begun before the files changed

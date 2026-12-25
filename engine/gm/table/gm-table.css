@@ -318,6 +318,10 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-link-acts > .btn { flex: 1 1 0; min-width: 0; align-items: center; }
 .gm-link-acts .ts-confirm { white-space: normal; }
 .gm-players-mode { margin: 0; }
+.gm-all-links { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.gm-all-links .gm-hint { margin: 0; }
+.gm-all-links .btn { border: 1px solid var(--line); }
+.gm-all-text { width: 100%; resize: vertical; font: 12px ui-monospace, Consolas, monospace; white-space: pre; }
 /* «Показать картинку» and «Показать текст»: the strip over the panel */
 .gm-show { display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 60px)); }
 .gm-show-text { resize: vertical; min-height: 6em; max-height: 40vh; font: inherit; line-height: 1.45; }

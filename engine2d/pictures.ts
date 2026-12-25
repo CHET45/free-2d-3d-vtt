@@ -3,20 +3,58 @@
 // smaller copy of a large one (`FloorPicture.small`) is drawn just where the picture itself would be.
 
 import { createLeft } from '../engine/floors/left.ts';
+import type { FloorPicture } from '../shared/map2d.ts';
 import type { DrawFrame } from './app.ts';
+
+/** Which file of a floor's picture the page draws: a phone or a tablet of the GM takes the smaller copy, like the players' pages. */
+export interface Source {
+  /** The address for the floor looked at. */
+  now(): string;
+  /** The picture at `image` has a copy at `small` now: made while the page is open. */
+  have(image: string, small: string): void;
+  /** `address` did not load. True: it was a copy, taken from the folder meanwhile, and `now` answers with the picture itself. */
+  lost(address: string): boolean;
+}
+
+export function createSource(coarse: boolean, floor: () => Pick<FloorPicture, 'image' | 'small'>): Source {
+  const made = new Map<string, string>();
+  const copies = new Set<string>();
+  const gone = new Set<string>();
+  return {
+    now() {
+      const { image, small } = floor();
+      const copy = coarse ? [made.get(image), small].find((x) => x !== undefined && !gone.has(x)) : undefined;
+      if (copy === undefined) return image;
+      copies.add(copy);
+      return copy;
+    },
+    have(image, small) {
+      made.set(image, small);
+      gone.delete(small);
+    },
+    lost(address) {
+      if (!copies.has(address) || gone.has(address)) return false;
+      gone.add(address);
+      return true;
+    },
+  };
+}
 
 export interface Pictures {
   /** That of the floor looked at; it may still be on its way. */
   now(): HTMLImageElement;
-  /** Another floor is looked at. */
+  /** Another floor is looked at, or its picture has another address. */
   looked(): void;
+  /** One that is loaded already. */
+  put(address: string, img: HTMLImageElement): void;
 }
 
 /**
  * @param src the address of the picture of the floor looked at
  * @param first the map's own, loaded by the page before anything else
+ * @param o.lost an address did not load; true: another one stands for it now (`Source`)
  */
-export function createPictures(src: () => string, first: HTMLImageElement, o: { loaded(): void; failed(): void }): Pictures {
+export function createPictures(src: () => string, first: HTMLImageElement, o: { loaded(): void; failed(): void; lost?(address: string): boolean }): Pictures {
   const held = new Map([[src(), first]]);
   const left = createLeft<string>((key) => {
     // without its address the browser drops the unpacked picture at once, not when it next cleans up
@@ -36,7 +74,8 @@ export function createPictures(src: () => string, first: HTMLImageElement, o: { 
           if (held.get(key) !== own) return;
           // asked for again the next time the floor is looked at
           held.delete(key);
-          o.failed();
+          if (o.lost?.(key)) o.loaded();
+          else o.failed();
         }, { once: true });
         own.src = key;
         held.set(key, own);
@@ -47,6 +86,7 @@ export function createPictures(src: () => string, first: HTMLImageElement, o: { 
       const key = src();
       left(held.keys(), (k) => k === key);
     },
+    put: (address, img) => void held.set(address, img),
   };
 }
 

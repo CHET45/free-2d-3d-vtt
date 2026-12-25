@@ -7,10 +7,11 @@
 .gm-net-head { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 .gm-net .btn { border: 1px solid var(--line); width: 100%; }
 .gm-net .btn.accent { background: var(--accent); }
-.gm-link { display: flex; gap: 4px; }
-.gm-link[hidden] { display: none; }
+.gm-link { display: flex; flex-wrap: wrap; gap: 4px; }
+.gm-link[hidden], .gm-how[hidden], .gm-how [hidden] { display: none; }
+.gm-how { display: flex; flex-direction: column; gap: 5px; }
 .gm-link input {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
   padding: 5px 7px;
   font: 12px ui-monospace, Consolas, monospace;
@@ -20,6 +21,9 @@
   border-radius: 6px;
 }
 .gm-link .btn { width: auto; padding: 5px 8px; }
+/* the QR code of a link: black on white whatever the page looks like, large enough for a camera across the table */
+.gm-code { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.gm-code-pic { width: min(100%, 300px); height: auto; border-radius: 6px; }
 .gm-fly { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; cursor: pointer; }
 .gm-fly input { accent-color: var(--accent); margin: 0; }
 .gm-reveals summary { cursor: pointer; color: var(--text); }

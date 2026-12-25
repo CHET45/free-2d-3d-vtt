@@ -185,6 +185,29 @@ test('a counter value takes a signed number', () => {
   assert.equal(b.store.countersOf(target)[0].cur, 1);
 });
 
+test('a typed step goes also where the page sees no room for it, as a press does; a plain number, «+0» and a word do not', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const counters = [{ id: 'ce', name: 'ПЭ', cur: 10, max: 10 }];
+  const b = yuli({ vitals: { hp: 31, hpMax: 31, hpTemp: 0, counters } });
+  const target = { char: 'yuli', token: 't1' };
+  const hp = show(quickHp(b.table, target, b.store.hpOf(target), false)).querySelector('input');
+  for (const words of ['31', '+0', 'ой']) {
+    type(hp, words);
+    press(hp, 'Enter');
+  }
+  t.mock.timers.tick(150);
+  assert.deepEqual(b.socket.requests('char:patch'), []);
+  type(hp, '+5');
+  press(hp, 'Enter');
+  const ce = show(counterRow(b.table, target, b.store.countersOf(target)[0], 'full')).querySelector('input');
+  type(ce, '+2');
+  press(ce, 'Enter');
+  t.mock.timers.tick(150);
+  assert.deepEqual(b.socket.requests('char:patch').map((r) => r.set), [{
+    vitals: { hp: 31, was: { hp: 31 }, over: { hp: 5 } }, counters: [{ op: 'set', id: 'ce', cur: 10, was: 10, over: 2 }],
+  }]);
+});
+
 test('a two-step button asks once more, acts on the second click, and forgets after three seconds', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let runs = 0;

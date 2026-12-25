@@ -201,6 +201,11 @@ test('plateLevel: every row of the table, first match wins', () => {
     [{ distance: 20.5 }, 'dot'],
     [{ distance: 40 }, 'dot'],
     [{ distance: 40.5 }, 'off'],
+    // high over its floor: the mark stays when nothing else is shown
+    [{ high: true, distance: 40.5 }, 'mark'],
+    [{ high: true, mode: 'hover' }, 'mark'],
+    [{ high: true, distance: 20 }, 'name'],
+    [{ high: true, shown: false }, 'off'],
   ];
   for (const [over, want] of rows) assert.equal(plateLevel({ ...base, ...over }), want, JSON.stringify(over));
 });

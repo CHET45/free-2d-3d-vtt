@@ -38,7 +38,7 @@ const SECOND_HINT = 'Щёлкните следующую точку пути';
 const NEXT_HINT = 'Следующая точка; двойной щелчок — конец пути';
 
 /** A ruler over a flat floor seen from above on a 1000 × 1000 canvas: a click picks the floor point under it. */
-function stage() {
+function stage(figureAt) {
   globalThis.document = { createElement: (tag) => (tag === 'canvas' ? paper() : element()) };
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
   camera.position.set(0, 20, 10);
@@ -50,6 +50,7 @@ function stage() {
   const ruler = createRuler({
     canvas: { addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 1000 }) },
     rig: { camera },
+    figureAt,
     labelLayer: readout,
     pick(x, y) {
       ray.setFromCamera(new THREE.Vector2(x / 500 - 1, 1 - y / 500), camera);
@@ -167,4 +168,17 @@ test('a finger ends the path from farther off than a mouse', () => {
   assert.equal(ruler.hint(), NEXT_HINT, 'a mouse there puts one more point');
   ruler.click(736, 300, true);
   assert.equal(ruler.hint(), START_HINT);
+});
+
+test('a path ends on a figurine where it is seen, and its height counts as on the flat map', () => {
+  const near = (x, y, at) => Math.hypot(x - at[0], y - at[1]) < 20;
+  const { ruler, lines } = stage((x, y) => (near(x, y, [300, 300]) ? { id: 'low', p: new THREE.Vector3(0, 0, 0), lift: 0 }
+    : near(x, y, [700, 300]) ? { id: 'high', p: new THREE.Vector3(12, 0, 0), lift: 9 } : null));
+  ruler.setActive(true);
+  ruler.click(310, 300);
+  ruler.click(710, 300);
+  assert.deepEqual(lines(), ['15,0 м (49,2 фт)', 'с разницей высот 9,0 м (29,5 фт)']);
+  // anywhere on the same figurine is its last point again
+  assert.equal(ruler.click(685, 305), true);
+  assert.equal(lines()[0], 'Путь: 15,0 м (49,2 фт)');
 });

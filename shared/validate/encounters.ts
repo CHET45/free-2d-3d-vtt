@@ -4,7 +4,7 @@ import type { Encounter, EncounterFigure } from '../encounter.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { Id } from '../model.ts';
-import { angle, entityId, FILE_KEYS, finish, listOf, nullable, positive, readObject, sameAs, text, vec3, warn } from './common.ts';
+import { angle, entityId, exactly, FILE_KEYS, finish, listOf, nullable, positive, readObject, sameAs, text, vec3, warn } from './common.ts';
 import type { RefCtx, Shape } from './common.ts';
 import { LABEL } from './table.ts';
 
@@ -21,6 +21,7 @@ export function parseEncounterFile(raw: unknown, id: Id, ctx: RefCtx = {}): Resu
     id: { read: sameAs(id, 'id не совпадает с именем файла'), fallback: () => id },
     name: { read: text(LIMITS.title, { min: 1 }) },
     figures: { read: listOf((v, path, o) => readObject(v, path, o, FIGURE, 'file'), { min: 1, max: LIMITS.removeIds }) },
+    turns: { read: exactly(true), optional: true },
     gone: { read: positive, optional: true },
   };
   const e = readObject(raw, '', out, shape, 'file', FILE_KEYS);

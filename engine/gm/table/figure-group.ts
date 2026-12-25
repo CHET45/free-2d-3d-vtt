@@ -1,5 +1,5 @@
 // Several figurines in the GM's hand at once, what is the same on the flat view and in 3D: which ones they are and the
-// right click's menu that hides, shows, hurts, heals, puts a condition on or takes off them all. The choice is this page's own: the table's
+// right click's menu that hides, shows, hurts, heals, puts a condition on, leads into the order of turns or takes off them all. The choice is this page's own: the table's
 // selection stays one figurine (the panels), and the server hears the requests it always had, one per figurine. How they
 // are picked and carried along is the view's (engine2d/gm/group.ts, engine/gm/group3d.ts).
 
@@ -13,6 +13,8 @@ import { errorText } from '../../table/ui/errors.ts';
 import { changeHp, readAmount } from '../../table/ui/hp-pop.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { auraRow } from './aura.ts';
+import { clearFallen, fallenLabel, fallenOf, fallenTitle } from './fallen.ts';
+import { sendTurn } from './turn-queue.ts';
 import { conditionName } from '../../../shared/conditions.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import { clamp } from '../../../shared/map-cells.ts';
@@ -202,6 +204,12 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
         });
         menu.close();
       }}>${icon('eye')}${label}</button>` : nothing);
+    const inTurn = store.turn()?.queue?.list ?? [];
+    const waits = list.some((x) => {
+      const slot = inTurn.find((s) => s.token === x.id);
+      return slot === undefined || (slot.init === undefined && store.char(x.char)?.owner === null);
+    });
+    const fallen = fallenOf(table, list.map((x) => x.id));
     return html`<h6>${t`Выбрано фигурок: ${list.length}`.toLocaleUpperCase('ru')}</h6>
       ${hide(true, t('Скрыть всех'))}${hide(false, t('Показать всех'))}
       <div class="hpop-row gm-group-hp"><input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label=${t('Сколько хитов каждому')} placeholder=${t('Число')}
@@ -209,12 +217,21 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
         <button class="sh-btn" type="button" ?disabled=${off} title=${t('Число снимается с каждого, сначала временные хиты')} @click=${hurt('dmg')}>${t('Урон всем')}</button>
         <button class="sh-btn" type="button" ?disabled=${off} @click=${hurt('heal')}>${t('Вылечить всех')}</button></div>
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} @click=${() => conditions(menu.at)}>${icon('figure')}${t('Состояние всем…')}</button>
+      ${waits ? html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off}
+        title=${t('Все выбранные встанут в порядок ходов, вашим, у кого числа ещё нет, стол бросит инициативу: 1к20 и инициатива из листа. Игроки бросают себе сами. Если порядка нет, он включится, и игроки это увидят, но не то, что в нём есть скрытые')} @click=${() => {
+          menu.close();
+          void sendTurn(table, { kind: 'join', tokens: list.map((x) => x.id), roll: true });
+        }}>${icon('dice')}${t('В порядок ходов')}</button>` : nothing}
       ${auraRow(table, [...group], menu)}
       ${hand.copyRows?.([...group], menu) ?? nothing}
       ${hand.keep ? html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Поставить их потом одним щелчком, здесь или на другой сцене')} @click=${() => {
         menu.close();
         hand.keep?.();
       }}>${icon('party')}${t('Сохранить как заготовку…')}</button>` : nothing}
+      ${fallen.length > 0 ? html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${fallenTitle()} @click=${() => {
+        menu.close();
+        void clearFallen(table, fallen);
+      }}>${icon('x')}${fallenLabel(fallen.length)}</button>` : nothing}
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Листы персонажей остаются')} @click=${() => {
         if (asked !== menu) {
           asked = menu;

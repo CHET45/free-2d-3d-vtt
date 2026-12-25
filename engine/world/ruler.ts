@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { wayMetres, wayOver } from '../../shared/diagonal.ts';
+import { wayMetres, wayOver, withRise } from '../../shared/diagonal.ts';
 import { formatDistance } from '../../shared/units.ts';
 import { measureNow } from '../settings/measure.ts';
 import type { CameraRig } from './camera';
@@ -24,12 +24,17 @@ export interface Ruler {
   place(width: number, height: number): void;
 }
 
+/** The figurine under a point of the screen: where it stands on its floor and how high over it, metres. */
+export type FigureUnder = (clientX: number, clientY: number) => { id: string; p: THREE.Vector3; lift: number } | null;
+
 interface Options {
   canvas: HTMLCanvasElement;
   rig: CameraRig;
   labelLayer: HTMLElement;
   /** World point under a screen position, or null over the sky. */
   pick(clientX: number, clientY: number): THREE.Vector3 | null;
+  /** A click on a figurine means its feet, where they are drawn; absent, or null from it: the scene's own point. */
+  figureAt?: FigureUnder;
 }
 
 const COLOR = 0xffd166;
@@ -92,6 +97,22 @@ export function createRuler(o: Options): Ruler {
 
   const pts: THREE.Vector3[] = [];
   const cursor = new THREE.Vector3();
+  /** Of the points that are a figurine's feet: whose, and how high over its floor, metres. */
+  const figures = new WeakMap<THREE.Vector3, { id: string; lift: number }>();
+  const liftOf = (p: THREE.Vector3): number => figures.get(p)?.lift ?? 0;
+  /** What the pointer means, written to `out`; false over the sky. */
+  const spotAt = (x: number, y: number, out: THREE.Vector3): boolean => {
+    const f = o.figureAt?.(x, y) ?? null;
+    const p = f?.p ?? o.pick(x, y);
+    figures.delete(out);
+    if (!p) return false;
+    out.copy(p);
+    if (f) {
+      out.y += f.lift;
+      figures.set(out, { id: f.id, lift: f.lift });
+    }
+    return true;
+  };
   let hasCursor = false;
   let done = false;
   /** When the path was ended, performance.now(). */
@@ -110,9 +131,15 @@ export function createRuler(o: Options): Ruler {
     l.geometry = new LineGeometry().setPositions(from.flatMap(lifted));
     if ((l.material as LineMaterial).dashed) l.computeLineDistances();
   };
-  // with a rule of the cells the way over them counts, and the rise is told apart
-  const length = (list: THREE.Vector3[]) => (measureNow().rule === 'straight' ? list.reduce((sum, p, i) => (i ? sum + p.distanceTo(list[i - 1]) : 0), 0)
-    : wayMetres(wayOver(list.map((p) => [p.x, p.z])), measureNow()));
+  // With a rule of the cells the way over them counts, and the rise is told apart. The height of a figurine over its floor
+  // counts as on the flat map: what the ends differ by is one more side of a diagonal
+  const length = (list: THREE.Vector3[]): number => {
+    const measure = measureNow();
+    const leg = (p: THREE.Vector3, q: THREE.Vector3): number => Math.hypot(p.x - q.x, p.y - liftOf(p) - q.y + liftOf(q), p.z - q.z);
+    const flat = measure.rule === 'straight' ? list.reduce((sum, p, i) => (i ? sum + leg(p, list[i - 1]) : 0), 0)
+      : wayMetres(wayOver(list.map((p) => [p.x, p.z])), measure);
+    return withRise(flat, liftOf(list[list.length - 1]) - liftOf(list[0]), measure);
+  };
 
   const redraw = () => {
     const tail = !done && hasCursor && pts.length ? cursor : null;
@@ -131,7 +158,9 @@ export function createRuler(o: Options): Ruler {
       const lines = [done ? t`Путь: ${formatDistance(total)}` : formatDistance(total)];
       const legs = all.length - 1;
       if (legs > 1) lines.push(t`последний отрезок ${formatDistance(length(all.slice(legs - 1)))}`);
-      const rise = all[legs].y - all[0].y;
+      const high = Math.abs(liftOf(all[legs]) - liftOf(all[0]));
+      if (high > 0) lines.push(t`с разницей высот ${formatDistance(high)}`);
+      const rise = all[legs].y - liftOf(all[legs]) - all[0].y + liftOf(all[0]);
       if (Math.abs(rise) >= 0.3) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} старта на ${formatDistance(Math.abs(rise))}`);
       label.replaceChildren(...lines.map((t) => Object.assign(document.createElement('div'), { textContent: t })));
     }
@@ -172,7 +201,10 @@ export function createRuler(o: Options): Ruler {
     click(clientX, clientY, finger = false) {
       if (!active) return false;
       const nearLast = () => {
-        const [lx, ly] = screenOf(pts[pts.length - 1]);
+        const last = pts[pts.length - 1];
+        const on = figures.get(last);
+        if (on !== undefined && o.figureAt?.(clientX, clientY)?.id === on.id) return true;
+        const [lx, ly] = screenOf(last);
         return Math.hypot(clientX - lx, clientY - ly) < (finger ? CLOSE_TOUCH_PX : CLOSE_PX);
       };
       if (done) {
@@ -191,8 +223,8 @@ export function createRuler(o: Options): Ruler {
         redraw();
         return true;
       }
-      const p = o.pick(clientX, clientY);
-      if (p) {
+      const p = new THREE.Vector3();
+      if (spotAt(clientX, clientY, p)) {
         pts.push(p);
         cursor.copy(p);
         hasCursor = false;
@@ -222,9 +254,7 @@ export function createRuler(o: Options): Ruler {
         const { x, y } = pendingHover;
         pendingHover = null;
         if (pts.length && !done) {
-          const p = o.pick(x, y);
-          hasCursor = !!p;
-          if (p) cursor.copy(p);
+          hasCursor = spotAt(x, y, cursor);
           redraw();
         }
       }

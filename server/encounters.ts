@@ -33,7 +33,7 @@ export interface Encounters {
   get(id: Id): Encounter | undefined;
   /** The figurines as a new encounter, or in the place of those of `id`. */
   save(o: { id?: Id; name?: string; figures: Encounter['figures'] }): Kept;
-  set(o: { id: Id; name?: string; gone?: boolean }): Kept;
+  set(o: { id: Id; name?: string; turns?: boolean; gone?: boolean }): Kept;
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
   /** null: the file is none of these. */
@@ -94,14 +94,14 @@ export async function openEncounters(
       const made = freeId(slugify(name), (x) => store.has(x) || broken.has(x), newId);
       return put({ id: made, name, figures });
     },
-    set({ id, name, gone }) {
+    set({ id, name, turns, gone }) {
       const was = store.get(id);
       if (!was) return { ok: false, code: 'not-found' };
       if (!store.settled(id)) return { ok: false, code: 'conflict', msg: UNSETTLED };
       if (gone === false && was.gone !== undefined && full()) return { ok: false, code: 'limit', msg: FULL };
-      const { gone: before, ...rest } = was;
+      const { gone: before, turns: inTurns, ...rest } = was;
       const at = gone === undefined ? before : gone ? before ?? Math.max(1, Math.floor(env.clock())) : undefined;
-      const done = put({ ...rest, ...(name === undefined ? {} : { name }), ...(at === undefined ? {} : { gone: at }) });
+      const done = put({ ...rest, ...(name === undefined ? {} : { name }), ...(turns ?? inTurns ? { turns: true as const } : {}), ...(at === undefined ? {} : { gone: at }) });
       if (gone) sweep();
       return done;
     },

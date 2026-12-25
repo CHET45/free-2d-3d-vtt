@@ -2,8 +2,8 @@
 // with the link sends the same request again under the same id and gets the first answer, never a second quick line, item
 // or spent resource. Kept by sender: a page without a link sends its last request again when the link is back, minutes
 // later, and what the rest of the table did meanwhile must not have pushed its answer out. The answers live as long as the
-// server; of the changes of sheets and figurines that were done the ids are kept over a restart too (journal-store.ts),
-// or a step of hit points whose answer was lost with the server would be made twice.
+// server; of the changes that must not be done twice (`ONCE` of requests.ts) the ids are kept over a restart too
+// (journal-store.ts), or a step of hit points whose answer was lost with the server would count twice.
 
 /** Answers kept of one sender (one name, however many screens), and senders kept. */
 export const ANSWERS = { each: 256, senders: 64 } as const;

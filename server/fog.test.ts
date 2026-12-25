@@ -731,6 +731,8 @@ describe('the fog of war on the server: fix round 1', () => {
     assert.equal(r.notices.filter((x) => /не удалось посчитать/.test(x.text)).length, 1, 'one line, however many characters');
     assert.deepEqual(r.fog.status().uncounted?.map((c) => c.name).sort(), ['Акира', 'Илья']);
     assert.equal(heard.at(-1), 2, 'the GM’s block hears of it');
+    // an attempt put off by an earlier failure may still be on its way: it has to fail as well
+    await new Promise((done) => setTimeout(done, 120));
     n.left = 0;
     moveTo(r, 't-ilya', [2, 0, 1]);
     await waitFor(() => typeof r.fog.sides(MIO) === 'object' && r.fog.sides(MIO) !== null, 3000);

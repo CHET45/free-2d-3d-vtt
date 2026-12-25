@@ -42,6 +42,7 @@ Metres. `x` goes right, `z` from the back wall towards the viewer, `y` up, the f
 | `lighting` | Light: `'day'` (default), `'dusk'` or `'night'`; sets the sun, the fill light and the colour of the sky |
 | `sky` | The background colour, for example `0x92979c`; by default the sky colour of `lighting` |
 | `fog` | Fog `[near, far]` in metres, default `[110, 560]`; `null` turns it off. Parts of the map past the end of the fog are not drawn |
+| `flat` | Set by the engine itself for picture maps shown in 3D: a figurine may stand above the floor there. A scene of code needs none |
 | `exposure` | The brightness of the picture (exposure), default 1.05 |
 | `origin` | The shift of local coordinates in the world, `[x, y, z]` |
 | `levels` | Levels: `{ id, name, y, toggle?, slack? }`. `y` is the floor height of the level in local coordinates; every level above the first gets a switch that hides it and everything above (its label is `toggle` or `name`). What stands under its floor by no more than `slack` metres (default 1) is on the level too. Without `levels` there is one level, `ground` |

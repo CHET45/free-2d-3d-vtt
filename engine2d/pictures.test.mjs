@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { LEFT_MS } from '../engine/floors/left.ts';
 import { wholeCopy } from '../shared/map2d.ts';
 import { drawGrid } from './grid.ts';
-import { createPictures, drawPicture } from './pictures.ts';
+import { createPictures, createSource, drawPicture } from './pictures.ts';
 import { toScreen } from './view.ts';
 
 const SCREEN = { w: 1280, h: 720 };
@@ -76,6 +76,45 @@ test('a picture of other proportions is no copy, nor is one as large', () => {
 test('the copy of a map of 8000 × 8000 takes no more than 64 MB unpacked', () => {
   const { w, h } = copyOf({ w: 8000, h: 8000 });
   assert.equal((w * h * 4) / 2 ** 20, 64);
+});
+
+test('a phone draws the copy, one made while the page is open too, and the picture itself once the copy is gone', () => {
+  let floor = { image: 'map', small: 'less' };
+  const phone = createSource(true, () => floor);
+  assert.equal(phone.now(), 'less');
+  assert.equal(phone.lost('less'), true);
+  assert.equal(phone.now(), 'map');
+  assert.equal(phone.lost('map'), false, 'there is nothing else to show');
+  phone.have('map', 'anew');
+  assert.equal(phone.now(), 'anew');
+  floor = { image: 'up' };
+  assert.equal(phone.now(), 'up');
+  phone.have('up', 'up-less');
+  assert.equal(phone.now(), 'up-less');
+  const desk = createSource(false, () => floor);
+  desk.have('up', 'up-less');
+  assert.equal(desk.now(), 'up', 'a computer draws the picture as it was made');
+});
+
+test('a copy that does not load any more is asked for as the whole picture, without a word', (t) => {
+  const real = globalThis.Image;
+  t.after(() => (globalThis.Image = real));
+  class FakeImage {
+    listeners = {};
+    addEventListener(e, fn) { this.listeners[e] = fn; }
+    removeAttribute(name) { delete this[name]; }
+  }
+  globalThis.Image = FakeImage;
+  let floor = { image: 'map' };
+  const source = createSource(true, () => floor);
+  const log = [];
+  const p = createPictures(source.now, new FakeImage(), { loaded: () => log.push('draw'), failed: () => log.push('failed'), lost: source.lost });
+  floor = { image: 'up', small: 'up-less' };
+  p.now().listeners.error();
+  assert.deepEqual(log, ['draw']);
+  assert.equal(p.now().src, 'up');
+  p.now().listeners.error();
+  assert.deepEqual(log, ['draw', 'failed']);
 });
 
 test('the picture of a floor left is let go after a while and loaded anew; the one looked at stays', (t) => {

@@ -116,6 +116,24 @@ test('a unique one that stands already stays out, and with nobody left the mode 
   assert.equal(b.toasts.at(-1), 'Ставить некого. Уже на сцене: Вожак.');
 });
 
+test('«Сразу в порядок ходов» is a box of «⋯»: its row says so, and so does the word after the click', async () => {
+  const b = open({ encounters: [pack()], tokens: [] });
+  assert.doesNotMatch(text(b.row()), /порядок ходов/);
+  await b.press('⋯', b.row());
+  const box = () => b.row().querySelector('.gm-menu input[type="checkbox"]');
+  assert.equal(box().checked, false);
+  box().checked = true;
+  box().dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  await settle();
+  assert.deepEqual(b.socket.requests('encounter:set').at(-1), { id: 'pack', turns: true });
+  b.say({ id: 'pack', now: pack({ turns: true }) });
+  assert.match(text(b.row()), /Сразу в порядок ходов/);
+  await b.press('Поставить', b.row());
+  b.socket.answer('encounter:place', () => ({ ok: true, ids: ['a', 'b', 'c'], left: [] }));
+  await b.placed[0].commit([[0, 0, 0], [1, 0, 0], [2, 0, 0]]);
+  assert.equal(b.toasts.at(-1), '«Стая»: на сцене 3 фигурки, игрокам не видно. Все в порядке ходов, инициатива брошена.');
+});
+
 test('a refusal of the server is told in its own words', async () => {
   const b = open({ encounters: [pack()], tokens: [] });
   await b.press('Поставить', b.row());

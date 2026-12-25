@@ -173,3 +173,17 @@ test('a hidden page gives back the figurine the keys lead, as it does a hand\'s'
   assert.equal(last.final, true);
   assert.deepEqual([last.p[0], last.p[2]], [3.75, 3.75]);
 });
+
+test('Escape leaves the figurine where the GM put it while the keys led it', async () => {
+  const b = await setup(two(), mine());
+  b.top.focus();
+  b.key('Tab');
+  b.key('ArrowRight');
+  await settle();
+  b.socket.fire('token:move', { id: 't-rin', p: [30.75, 0, 30.75], ry: 0, final: true });
+  assert.equal(b.layer.held(), 't-rin');
+  assert.equal(b.key('Escape'), true);
+  await settle();
+  assert.deepEqual(b.table.store.token('t-rin').p, [30.75, 0, 30.75]);
+  assert.equal(b.moves().filter((r) => r.final).length, 0, 'nothing is sent');
+});

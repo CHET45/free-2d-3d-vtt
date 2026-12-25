@@ -16,7 +16,7 @@ import { PAUSED } from '../../engine/table/ui/errors.ts';
 import { assetUrl } from '../../shared/ids.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import { pathRuns, placeOnPath } from '../../shared/path.ts';
-import { ARROWS, createEdgeHold, cycle, edgeShift, enterOnStage, onStage } from '../../engine/stage-keys.ts';
+import { ARROWS, createEdgeHold, cycle, edgeShift, enterOnStage, onStage, SLIDE_EDGE_PX } from '../../engine/stage-keys.ts';
 import { panBy } from '../view.ts';
 import { FT } from '../../shared/units.ts';
 import type { App2d, DrawFrame } from '../app.ts';
@@ -78,8 +78,6 @@ const BARE_COLOR = '#8a8f98';
 const SELECT_COLOR = '#ffd36b';
 const NOT_NOW = t('Сейчас фигурку двигать нельзя');
 const KEY_HINT = t('Стрелки — шаг · Enter — поставить · Esc — отмена');
-/** A finger carrying a figurine this near an edge of the open map slides it, CSS pixels. */
-const SLIDE_EDGE_PX = 44;
 /** At the very edge the map slides this fast, CSS pixels a second. */
 const SLIDE_PX_S = 700;
 /** One press of Q or E turns the selected figurine by this much; Q turns it to its left. */
@@ -668,21 +666,24 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
 
   /** A finger carrying a figurine near an edge of the open map: the map slides that way under it, only while it stays there. */
   let sliding: { d: Drag; q: Pointer; gesture: Gesture } | null = null;
-  const edge = (d: Drag, q: Pointer): [number, number] => d.edge(edgeShift(q.x, q.y, ctx.room(), SLIDE_EDGE_PX));
+  const near = (q: Pointer): [number, number] => edgeShift(q.x, q.y, ctx.room(), SLIDE_EDGE_PX);
   const slide = (d: Drag, q: Pointer, gesture: Gesture): void => {
-    edge(d, q);
+    d.edge(near(q), q);
     const ticking = sliding !== null;
     sliding = { d, q, gesture };
     if (ticking) return;
     const off = ctx.addFrame((dt) => {
       const s = sliding;
-      const [sx, sy] = s ? edge(s.d, s.q) : [0, 0];
+      const at = s ? near(s.q) : [0, 0] as const;
       // the GM holds the players' camera: the map stays
-      if (!s || drag !== s.d || s.d.over || ctx.locked() || (sx === 0 && sy === 0)) {
+      if (!s || drag !== s.d || s.d.over || ctx.locked() || (at[0] === 0 && at[1] === 0)) {
         sliding = null;
         off();
         return false;
       }
+      const [sx, sy] = s.d.edge(at, s.q, dt);
+      // near an edge that does not count yet: a finger that rests there makes it count
+      if (sx === 0 && sy === 0) return true;
       // the deeper into the edge, the faster, up to SLIDE_PX_S
       const k = (dt * SLIDE_PX_S) / SLIDE_EDGE_PX;
       const cap = (v: number): number => clamp(v, -SLIDE_EDGE_PX, SLIDE_EDGE_PX) * k;
@@ -701,12 +702,12 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       return true;
     });
   };
-  /** The table went on pause with a figurine in this hand: it glides back, and the rest of the gesture means nothing. */
+  /** The table went on pause with a figurine in this hand, or its character is another's now: it glides back, and the rest of the gesture means nothing. */
   const letGo = (): void => {
     if (drag !== null && !store.canAct(drag.id)) takeBack(false);
   };
 
-  /** The figurine in the hand glides back; `tell`: the spots it went through were streamed, so the table hears of it. */
+  /** The figurine in the hand glides back; `tell`: the spots it went through were streamed, so the table hears of it, unless somebody else put it elsewhere meanwhile. */
   const takeBack = (tell: boolean): void => {
     if (drag === null) return;
     const { id, hand, from, ry0 } = drag;
@@ -715,7 +716,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     const e = entries.get(id);
     if (e && tell) {
       put(e, from[0], from[1], ry0, { x: hand[0], z: hand[1] });
-      store.drop(id, [from[0], ctx.floors.now().y, from[1]], ry0);
+      store.putBack(id, [from[0], ctx.floors.now().y, from[1]], ry0);
     } else {
       if (e) put(e, e.x, e.z, e.ry, { x: hand[0], z: hand[1] });
       store.release(id);
@@ -751,7 +752,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       const [mx, mz] = ctx.toMap(p.x, p.y);
       const id = e.d.id;
       const d: Drag = { id, from: [e.x, e.z], ry0: e.ry, ox: e.x - mx, oz: e.z - mz, to: [e.x, e.z], hand: [e.x, e.z], ry: e.ry, moved: false, touch: !p.mouse, edge: createEdgeHold() };
-      if (d.touch) edge(d, p);
+      if (d.touch) d.edge(near(p));
       const gesture: Gesture = {
         cursor: 'grabbing',
         move(q) {
@@ -986,6 +987,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       else syncAll();
     }),
     store.on('chars', (c) => {
+      letGo();
       if (!c.ids) return syncAll();
       for (const charId of c.ids) for (const t of store.tokensOf(charId)) refresh(t.id);
     }),

@@ -293,6 +293,39 @@ test('a track whose file is gone does not hold the list: it is moved and taken o
   await t.close();
 });
 
+test('a track whose file is gone is passed over in its turn and by «Следующая»; with none left the list stands', async () => {
+  const { campaignDir, clock, timers, start, gm: asGm } = listTable('sound-over');
+  let t = await start();
+  let gm = await asGm(t.url);
+  await code(gm, 'sound:list', { items: LIST, shuffle: false });
+  await code(gm, 'sound:next', { index: 0 });
+  await gm.sync();
+  const { t0 } = last(gm);
+  gm.close();
+  await t.close();
+  fs.rmSync(path.join(campaignDir, 'assets', B));
+
+  t = await start();
+  gm = await asGm(t.url);
+  clock.advance(t0 - clock.now() + 10_000);
+  timers.fire();
+  await gm.sync();
+  const c = last(gm);
+  assert.deepEqual([c.asset, c.list?.at, c.t0 >= clock.now()], [C, 2, true], 'the lost one has no silence of its own');
+  await code(gm, 'sound:set', { channel: 'music', loop: false });
+  assert.equal(await code(gm, 'sound:next', { index: 1 }), 'ok');
+  await gm.sync();
+  assert.equal(last(gm).asset, C);
+  gm.close();
+  await t.close();
+  for (const f of [A, C]) fs.rmSync(path.join(campaignDir, 'assets', f));
+  t = await start();
+  gm = await asGm(t.url);
+  assert.equal(gm.snapshot.sound!.music.asset, C, 'nothing to go to: it stays where it is');
+  gm.close();
+  await t.close();
+});
+
 test('a track shorter than the least is stretched to it: no turn follows another at once', async () => {
   const least = LIMITS.soundMs[0];
   assert.ok(least >= 3_000);

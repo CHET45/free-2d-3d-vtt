@@ -15,7 +15,7 @@ import type { FxAudio } from './audio.ts';
 import type { BlockEnv, BlockInstance } from './blocks/types.ts';
 import type { CastContext } from './context.ts';
 import type { Grade, GradeSlot } from './grade.ts';
-import type { FxHost } from './host.ts';
+import { hostAbove, type FxHost } from './host.ts';
 import type { FxHandle, FxLevel, FxQuality } from './index.ts';
 import type { LightPool } from './lights.ts';
 import type { Poses } from './poses.ts';
@@ -154,9 +154,13 @@ export function createEffect(ev: CastEvent, timeline: Timeline, cast: CastContex
 
   // ── Anchors ───────────────────────────────────────────────────────────────
 
+  const liftOf = (token: Id): number => actors.handle(token)?.lift?.() ?? 0;
+  const above = hostAbove(deps.host, () => Math.max(liftOf(ev.caster.token), ...cast.targets.map((f) => liftOf(f.token))));
+
   /** Where a figurine is drawn this frame: its feet plus what effects have already added to its pose. */
   function liveFeet(a: TokenActor, out: THREE.Vector3): THREE.Vector3 {
     a.feet(out, false);
+    out.y += a.lift?.() ?? 0;
     const sum = deps.poses.peek(a);
     if (sum) out.add(sum.carry).add(sum.offset);
     return out;
@@ -164,7 +168,7 @@ export function createEffect(ev: CastEvent, timeline: Timeline, cast: CastContex
 
   function casterFeet(out: THREE.Vector3, latchAt: number | null): THREE.Vector3 {
     // a latched anchor of a relocating cast is a function of the event alone: where the track was at the instance's start
-    if (latchAt !== null && ev.move && cast.casterAt(latchAt, out)) return out;
+    if (latchAt !== null && ev.move && cast.casterAt(latchAt, out)) return out.setY(out.y + liftOf(ev.caster.token));
     const a = actors.handle(ev.caster.token);
     if (a) return liveFeet(a, out);
     if (ev.move && cast.casterAt(Math.max(curT, 0), out)) return out;
@@ -276,7 +280,7 @@ export function createEffect(ev: CastEvent, timeline: Timeline, cast: CastContex
       dispose: () => {},
     };
     const env: BlockEnv = {
-      host: deps.host,
+      host: above,
       cast,
       block,
       inst,

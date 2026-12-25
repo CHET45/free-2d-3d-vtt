@@ -51,6 +51,19 @@ export interface FxHost {
   clock: ServerClock;
 }
 
+/**
+ * The host as an effect on figurines that stand high over their floor has it (Token.height; `lift`, metres): what is drawn in
+ * the air by them belongs to the floor they are of, not to a storey that lies as high.
+ */
+export function hostAbove<H extends Pick<FxHost, 'shownAt'>>(host: H, lift: () => number): H {
+  const shownAt = (y: number): boolean => {
+    if (host.shownAt(y)) return true;
+    const up = lift();
+    return up > 0 && host.shownAt(y - up);
+  };
+  return Object.create(host, { shownAt: { value: shownAt } }) as H;
+}
+
 const AIM = 'aim';
 
 export function fxHostFromApp(ctx: AppContext, deps: { actors: TokenActors; clock: ServerClock }): FxHost {

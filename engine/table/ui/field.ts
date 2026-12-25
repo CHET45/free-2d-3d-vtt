@@ -14,6 +14,8 @@ export interface FieldOptions<T> {
   parse?(text: string, current: T): T | undefined;
   /** `shown`: the model value this input last showed, the one the user's edit started from. `text`: as typed. */
   commit(v: T, shown: T, text: string): void;
+  /** Whether this text says something also when the value stays as shown: «+5» at the maximum may heal by the server's number. */
+  anyway?(text: string): boolean;
   /** Also commit while typing, after this many ms of silence (notes only). Such a field is never rewritten while it has focus. */
   debounce?: number;
   /** After Enter keep the focus, show the new value and select it (quick HP). Without it Enter commits and blurs. */
@@ -81,7 +83,7 @@ class Field extends AsyncDirective {
       return false;
     }
     this.dirty = false;
-    if (v !== this.o.value) {
+    if (v !== this.o.value || this.o.anyway?.(el.value)) {
       this.o.commit(v, this.shown, el.value);
       // a field that saves while typing goes on from what it sent, not from what it showed first
       this.shown = v;

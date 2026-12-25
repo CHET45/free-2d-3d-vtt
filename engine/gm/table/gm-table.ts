@@ -13,6 +13,7 @@ import { mountKeySheet } from './keys.ts';
 import { mountCampaignTitle, mountDiagonal, mountEnergySwitch, mountPlayerRights, mountStatLabels, mountTableLang, mountWealthTexts } from './campaign-rules.ts';
 import { mountCampaignSession } from './campaign-session.ts';
 import { mountPartyTab } from './party-tab.ts';
+import { hideCode } from '../link-code.ts';
 import { mountPlayersList } from './players-list.ts';
 import { mountProblems } from './problems.ts';
 import { defectsTab } from './defects-tab.ts';
@@ -73,6 +74,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   const rights = div('gm-part');
   players.body.append(playersNet, list, sheets, rights);
   mountPlayersList(list, table, (text) => players.setBadge(text, 'warn'));
+  players.onHide(hideCode);
   mountSwitches(sheets, table);
   mountPause(table);
   mountPlayerRights(rights, table);

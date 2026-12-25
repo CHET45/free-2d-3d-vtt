@@ -1,9 +1,11 @@
 // Two hands on one number: hit points, temporary hit points and counters changed by steps from what each page saw.
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { PROTOCOL, type UndoHead } from '../shared/protocol.ts';
+import { JOURNAL_FILE } from './journal-store.ts';
 import { connectClient, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient, TestTable } from './testkit.ts';
 
@@ -102,6 +104,41 @@ test('ten of damage dealt to one who had two take ten from him who was healed me
   assert.ok((await mio.request('char:patch', { id: 'rin', set: { vitals: { hp: 20, was: { hp: 2 } } } })).ok);
   assert.ok((await gm.request('char:patch', { id: 'rin', set: { vitals: { hp: 0, hpTemp: 0, was: { hp: 2, hpTemp: 0 }, over: { hp: -8 } } } })).ok);
   assert.equal((await rin()).hp, 10);
+});
+
+test('only what must not be done twice is remembered over a restart: a plain value and a typed text write no journal', async () => {
+  const set = (rid: string, set: object) => mio.request('char:patch', { id: 'rin', set, rid });
+  assert.ok((await set('plain-1', { vitals: { hp: 8 } })).ok);
+  assert.ok((await set('step-1', { vitals: { hp: 7, was: { hp: 8 } } })).ok);
+  assert.ok((await set('line-1', { ops: [{ op: 'add', list: 'pages', item: { id: 'pg-1', title: 'Лес', text: '' } }] })).ok);
+  assert.ok((await set('text-1', { ops: [{ op: 'patch', list: 'pages', id: 'pg-1', set: { text: 'Тёмный' } }] })).ok);
+  const said = { text: 'Я тут', to: 'all', rid: 'say-1' };
+  assert.ok((await mio.request('say', said)).ok);
+  await shut();
+  const { made, lines } = JSON.parse(fs.readFileSync(path.join(dir, 'campaign', JOURNAL_FILE), 'utf8'));
+  assert.deepEqual(made.map((m: string) => m.split('|')[1]), ['step-1', 'line-1', 'say-1']);
+  assert.equal(lines.filter((l: { kind: string }) => l.kind === 'say').length, 1);
+  await open();
+  assert.ok((await mio.request('say', said)).ok);
+  assert.equal(gm.all('journal').length, 0, 'the message came once');
+});
+
+test('a rest and a condition whose answer was lost with the server are not done again after the restart', async () => {
+  assert.ok((await gm.request('char:patch', { id: 'rin', set: { ops: [{ op: 'counter', id: 'ce', reset: 'short' }] } })).ok);
+  const rest = { id: 'rin', set: { ops: [{ op: 'rest', kind: 'short' }] }, rid: 'rest-1' };
+  const prone = { id: 'rin', set: { ops: [{ op: 'condition', id: 'prone', set: {} }] }, rid: 'cond-1' };
+  const wolf = { id: 'w1', conditions: [{ id: 'prone', set: {} }], rid: 'cond-2' };
+  assert.ok((await mio.request('char:patch', rest)).ok);
+  assert.equal((await rin()).ce, 8);
+  assert.ok((await mio.request('char:patch', prone)).ok);
+  assert.ok((await gm.request('token:patch', wolf)).ok);
+  await shut();
+  const { made } = JSON.parse(fs.readFileSync(path.join(dir, 'campaign', JOURNAL_FILE), 'utf8'));
+  assert.deepEqual(made.map((m: string) => m.split('|')[1]), ['rest-1', 'cond-1', 'cond-2']);
+  await open();
+  assert.ok((await mio.request('char:patch', { id: 'rin', set: { counters: [{ op: 'set', id: 'ce', cur: 3, was: 8 }] } })).ok);
+  assert.ok((await mio.request('char:patch', rest)).ok);
+  assert.equal((await rin()).ce, 3, 'what was spent since stays spent');
 });
 
 for (const scene of [undefined, 'other']) {

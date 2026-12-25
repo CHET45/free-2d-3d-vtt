@@ -2,7 +2,9 @@
 // still takes it in this round, BG3-style; while it is dragged or carried, a line in its distance read-out of what is
 // left or how far it goes over. Never a limit: a figurine goes wherever it is put. Shown only on a screen that may move the figurine
 // (its owner, the GM), so the ring of a figurine a player does not get is never drawn for him. The area stops at the walls
-// of the scene, and where an upper floor ends, in a straight line from the spot (scene-sight.ts); a way round a corner is not looked for.
+// of the scene (scene-sight.ts), at its closed doors and other things as high as a wall, where an upper floor ends, and
+// where a player's party never looked: its edge must not draw a room nobody has seen. A straight line from the spot; a
+// way round a corner is not looked for.
 // Local: nothing is sent; what a figurine spent is what this page saw (state/stride.ts).
 
 import * as THREE from 'three';
@@ -11,7 +13,12 @@ import type { Id, Vec3 } from '../../shared/model.ts';
 import type { TokenMove } from '../../shared/protocol.ts';
 import { hintsNow, onHints } from '../settings/hints.ts';
 import { measureNow } from '../settings/measure.ts';
+import { levelHit } from '../../shared/objects/blockers.ts';
+import type { Blocker } from '../../shared/objects/blockers.ts';
+import { sceneFogOf } from '../scene-fog/attach.ts';
+import { solidsOf } from './objects/blocking.ts';
 import { sceneWalls } from './scene-sight.ts';
+import type { SceneWalls } from './scene-sight.ts';
 import { hasSheet } from './state/read.ts';
 import { createStrideLog, reachOutline, speedRing } from './state/stride.ts';
 import type { SpeedRing } from './state/stride.ts';
@@ -27,6 +34,34 @@ const LIFT = 0.025;
 const FILL = 0x9fd4ff;
 const EDGE = 0xd8efff;
 const OVER = 0xffb84d;
+/** What was never explored is looked for in steps so long, metres. */
+const DARK_STEP = 0.2;
+/** A door that swings, the fog that opens: the area is measured anew this often while it is shown, seconds. */
+const AGAIN_S = 0.25;
+
+/** What can stop the area round a spot. */
+export interface Around {
+  walls: Pick<SceneWalls, 'hit'> | null;
+  /** The footprints of the things. */
+  things: readonly Blocker[];
+  /** Whether the viewer's party never looked at the floor of a spot. */
+  dark(p: { x: number; y: number; z: number }): boolean;
+  /** How far the floor goes on. */
+  floorEnd(dx: number, dz: number, far: number): number;
+}
+
+/** Metres from `center` along (dx, dz), a unit, to the first thing that ends the area, looked at up to `far`; more than that or Infinity: none. */
+export function areaEnd(at: Around, [x, y, z]: Vec3, dx: number, dz: number, far: number): number {
+  const eye: Vec3 = [x, y + RAY_RISE, z];
+  const end = Math.min(
+    at.floorEnd(dx, dz, far),
+    at.walls?.hit(eye, [x + dx * (far + 0.01), eye[1], z + dz * (far + 0.01)]) ?? Infinity,
+    levelHit(at.things, eye, dx, dz, far),
+  );
+  const last = Math.min(end, far);
+  for (let r = 0; r < last; r += DARK_STEP) if (at.dark({ x: x + dx * r, y, z: z + dz * r })) return r;
+  return at.dark({ x: x + dx * last, y, z: z + dz * last }) ? last : end;
+}
 
 export interface SpeedRingLayer { dispose(): void }
 
@@ -105,6 +140,9 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
   });
 
   let shownKey = '';
+  /** The edge drawn, metres in each direction, and how long ago it was measured, seconds. */
+  let shown: Float32Array = new Float32Array(0);
+  let measured = 0;
   let note = '';
   const feet = new THREE.Vector3();
   const setNote = (text: string, warn: boolean): void => {
@@ -124,14 +162,18 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
     return { id, speed: char.speed, held: hand === id };
   };
 
-  const draw = (center: Vec3, { reach, over }: SpeedRing): void => {
-    const walls = sceneWalls(ctx);
-    const [cx, cy, cz] = center;
-    // a test's stand-in has no floors
-    const ray = (dx: number, dz: number, r: number): number => Math.min(ctx.floorEnd?.(center, dx, dz, r) ?? Infinity, walls
-      ? walls.hit([cx, cy + RAY_RISE, cz], [cx + dx * (r + 0.01), cy + RAY_RISE, cz + dz * (r + 0.01)])
-      : Infinity);
-    const radii = reachOutline(reach, SIDES, ray);
+  const edgeOf = (center: Vec3, { reach }: SpeedRing): Float32Array => {
+    const fog = sceneFogOf(ctx);
+    const at: Around = {
+      walls: sceneWalls(ctx), things: solidsOf(ctx),
+      dark: (p) => fog?.unexplored(p) === true,
+      // a test's stand-in has no floors
+      floorEnd: (dx, dz, far) => ctx.floorEnd?.(center, dx, dz, far) ?? Infinity,
+    };
+    return reachOutline(reach, SIDES, (dx, dz, far) => areaEnd(at, center, dx, dz, far));
+  };
+
+  const draw = ([cx, cy, cz]: Vec3, radii: Float32Array, over: boolean): void => {
     const y = cy + LIFT;
     const fp = fillGeo.getAttribute('position') as THREE.BufferAttribute;
     const ep = edgeGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -148,7 +190,7 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
     group.visible = true;
   };
 
-  const tick = (): boolean => {
+  const tick = (dt: number): boolean => {
     const s = subject();
     if (!s) {
       changed = false;
@@ -171,11 +213,16 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
     const key = `${s.id}|${center.map((v) => v.toFixed(3)).join(',')}|${ring.left.toFixed(3)}|${ring.over}|${measure.rule}|${spent.short.toFixed(3)}`;
     let redraw = changed;
     changed = false;
-    if (key !== shownKey) {
-      shownKey = key;
-      if (ring.left > 0) draw(center, ring);
-      else group.visible = false;
-      redraw = true;
+    measured += dt;
+    if (key !== shownKey || (group.visible && measured >= AGAIN_S)) {
+      measured = 0;
+      const radii = ring.left > 0 ? edgeOf(center, ring) : null;
+      if (key !== shownKey || radii?.some((r, i) => r !== shown[i])) {
+        shownKey = key;
+        if (radii) draw(center, (shown = radii), ring.over);
+        else group.visible = false;
+        redraw = true;
+      }
     }
     // the read-out of the move itself shows only once the figurine left its spot
     const text = s.held && dragged.line > 0.05 ? ring.text : '';

@@ -13,6 +13,7 @@ import type { Id, Token, Vec3 } from '../shared/model.ts';
 import type { FileProblem, Notice, PlayersLink } from '../shared/protocol.ts';
 import { createReaders } from '../shared/validate.ts';
 import { knowsChar } from '../shared/view.ts';
+import { mayMoveToken } from '../shared/permissions.ts';
 import type { Actor } from '../shared/view.ts';
 import { openAssets } from './assets.ts';
 import { createLiveCasts } from './casts.ts';
@@ -197,7 +198,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     const text = JSON.stringify(others);
     if (text !== heard) io.except('gm').emit('sound', others);
     heard = text;
-  }, notice, o.timers);
+  }, notice, o.timers, (asset) => assets.get(asset) !== undefined);
   heard = JSON.stringify(sound.heard());
   const shown = await openShown(env, (deck) => void io.to('gm').emit('deck', deck), notice);
   const encounters = await openEncounters(env, (e) => void io.to('gm').emit('encounter', e), notice);
@@ -380,6 +381,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     const judged = fog.update(t, clock());
     fan.sync(t);
     followFog(judged);
+    letGo((tok, a) => {
+      const c = w.char(tok.char);
+      return c === undefined || !mayMoveToken(a, tok, c).ok;
+    });
     followWalls();
     flights.watch(t);
     pushEyes();
@@ -400,12 +405,16 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     if (r.touched.objects !== undefined || r.touched.tokens.size > 0) deliver(r.touched);
   };
 
-  /** The table goes on pause: what the players hold in their hands goes back where it was taken, unseen by the eyes. */
-  const letGo = (): void => {
+  /**
+   * What the players hold in their hands goes back where it was taken, unseen by the eyes: all of it when the table goes
+   * on pause; `lost`: only what its player may move no more (the character changed hands, the figurine was hidden).
+   */
+  const letGo = (lost?: (t: Token, a: Actor) => boolean): void => {
     for (const [id, drag] of [...dragFrom]) {
-      if (drag.by.data.actor.role !== 'player') continue;
-      dragFrom.delete(id);
+      const actor = drag.by.data.actor;
       const t = w.token(id);
+      if (actor.role !== 'player' || (lost && t && !lost(t, actor))) continue;
+      dragFrom.delete(id);
       if (t) putBack(t, drag.from);
     }
   };

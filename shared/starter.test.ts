@@ -34,6 +34,19 @@ test('the text the server has is found again by its translation', () => {
   assert.equal(s.original('My own note'), 'My own note');
 });
 
+test('a thing goes back into the words of the file only where this page translated it', () => {
+  const s = made();
+  const at = (id: string, name: string, note: string) => s.fill({ objects: [{ id, name, note, gmNotes: '' }] }).objects[0];
+  const theirs = at('o-1', 'Искры', 'Воздух трещит.');
+  assert.deepEqual([theirs.name, theirs.note], ['Sparks', 'The air crackles.']);
+  assert.deepEqual([s.originalOf('o-1', theirs.name), s.originalOf('o-1', theirs.note)], ['Искры', 'Воздух трещит.']);
+  const own = at('o-2', 'Sparks', '');
+  assert.deepEqual([own.name, s.originalOf('o-2', own.name)], ['Sparks', 'Sparks'], 'a word of the GM that reads as a translation');
+  assert.equal(at('o-3', 'Искры', '').name, 'Искры', 'a thing of his own with a word of the starter content and no note');
+  at('o-1', 'Sparks', 'My note');
+  assert.equal(s.originalOf('o-1', 'Sparks'), 'Sparks', 'renamed since');
+});
+
 test('without a dictionary nothing changes', () => {
   const s = createStarter();
   assert.deepEqual(s.fill({ name: 'Двор' }), { name: 'Двор' });

@@ -13,7 +13,7 @@ import { t } from '../../../shared/i18n.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { Waiting } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
-import { focusReturn, keepTabInModals } from '../../shell/focus.ts';
+import { focusReturn, keepTabInModals, typed } from '../../shell/focus.ts';
 import { byLink } from '../state/can.ts';
 import { charsNamed } from '../state/identity.ts';
 import { parseText } from '../state/parse.ts';
@@ -70,7 +70,10 @@ export function mountLobby(table: Table): Lobby {
   };
   const takeCard = (el?: Element) => {
     if (el instanceof HTMLElement) queueMicrotask(() => {
-      if (!el.contains(document.activeElement)) el.focus();
+      const now = document.activeElement;
+      // opened by the server while somebody types: the words go on into their field, Tab leads here
+      if (!byHand && now !== null && typed(now)) return;
+      if (!el.contains(now)) el.focus();
     });
   };
 

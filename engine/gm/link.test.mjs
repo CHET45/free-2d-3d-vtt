@@ -11,6 +11,7 @@ test('a home network link and a table closed to others say so, a public link nee
   assert.match(linkText({ url: null, reach: 'here' }), /только на этом компьютере/);
   assert.match(linkText({ url: null, reach: 'offline' }), /не подключён к сети/);
   assert.match(linkText({ url, reach: 'home' }), /домашней сети.*cloudflared/);
+  assert.match(linkText({ url, reach: 'home', cloudflared: 'brew install cloudflared' }), /Через интернет стол не открыть.*нет программы cloudflared\.$/);
   assert.doesNotMatch(linkText({ url, reach: 'soon' }), /cloudflared/, 'the tunnel is on its way already');
   assert.match(linkText({ url, reach: 'soon' }), /готовится.*через интернет она не откроется/);
   assert.doesNotMatch(linkText({ url: null, reach: 'soon' }), /домашней/);

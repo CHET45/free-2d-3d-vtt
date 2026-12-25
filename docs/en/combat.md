@@ -64,13 +64,22 @@ shows. Moving, rolling and using abilities is possible out of turn as well.
 - **Who is in the list.** At first the figures of the players' characters that are not hidden. Add the others from the
   menu of the figure (right click → **Add to the order of turns**) or with the buttons in **List** on the round bar.
   There you also take a figure out and type its number. A fraction decides a tie: 14.5 goes before 14.
+  A group is quicker: choose several figures, right click → **Into the order of turns**. All the chosen go in, and the
+  table rolls initiative for each of yours that has no number; if there is no order yet, it is switched on, with the players'
+  characters in sight in it. A player's character comes in without a number, chosen or not: the player rolls, and **Roll for
+  the others** helps whoever does not. A prepared
+  encounter with **Straight into the order of turns** ticked (in its “⋯”) does the same when you place it.
+- **Remove the fallen.** A button in **List** and a row in the menu of a chosen group: your figures at zero hit points
+  leave the scene and the order, and the number beside it says how many. Players' characters and their companions stay.
+  Ctrl+Z or “↶” brings them all back at once, to their old places.
 - **Initiative.** A player rolls it with **Roll initiative** under the strip or from the sheet, and the number comes
   into the list by itself once the dice have stopped. A roll that a player shows to nobody else does not count. A second
   roll changes nothing: only you can correct the number. **Roll for the others** in **List** rolls for everybody who has
   no number yet: 1d20 and the initiative of the sheet.
 - **A turn.** **Begin** gives the turn to the first one, and **Next turn**, which then takes its place, to the next one.
   After the last one a new round begins, and everything that lasts counts it as with **Next round**. “‹” goes one turn
-  back, and from the first in the list to the turn at which the round before ended. **Turn** in **List** gives the turn
+  back, and from the first in the list to the turn at which the round before ended. If the last one leaves the order while it is
+  its turn, nobody goes, and **Next turn** begins a new round with the first one. **Turn** in **List** gives the turn
   to any figure, and **Next round** there begins a round without waiting for the end of the list.
 - **A player passes the turn on.** While their figure goes, the player has “Your turn” and the button **End my turn**
   under the round. It passes the turn on as your **Next turn** does, and after the last in the list it begins a new
@@ -79,7 +88,9 @@ shows. Moving, rolling and using abilities is possible out of turn as well.
 - **A hidden one after a player.** The table does not tell the players that somebody else is in the list: “You are next”
   counts only those the player sees on the strip. But while a hidden figure goes, the ring stays on the one before it,
   and an attentive player who has just passed the turn on may guess. To avoid that, do not put an ambush into the list
-  until it shows itself.
+  until it shows itself. One thing more: when there is no order yet and hidden figures go into it by one press (a group or
+  an encounter), it is switched on, and the players see that there is an order now, though not who is in it. To give no
+  ambush away, switch the order on earlier.
 - **What the players see.** Those they see on the map, and those they have met. A figure that went out of sight into the
   dark, behind a wall or into the fog of war stays on the strip in grey, with the words “out of sight”. Its name and
   portrait are those they last saw: a new name, wounds or a death they learn when they see it again. The strip does not

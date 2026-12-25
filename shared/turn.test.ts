@@ -87,15 +87,34 @@ test('the next turn walks the list and its end is the next round; «Назад»
   assert.deepEqual(passTurn(top), { ...top, queue: { ...top.queue, at: 'a' } }, 'at the top of the counter turns still go round');
 });
 
-test('one who leaves gives the turn to the next, the last one back to the last left', () => {
+test('one who leaves gives the turn to the next; after the last one nobody goes, and the next turn is the first of a new round', () => {
   const list = ['a', 'b', 'c'].map((token) => ({ token, init: null }));
   const at = (token: string) => leaveQueue({ round: 1, queue: { at: token, list } }, token)?.queue?.at;
-  assert.deepEqual([at('a'), at('b'), at('c')], ['b', 'c', 'b']);
+  assert.deepEqual([at('a'), at('b'), at('c')], ['b', 'c', null]);
   assert.equal(leaveQueue({ round: 1, queue: { at: 'a', list: [list[0]] } }, 'a')?.queue?.at, null);
   assert.equal(leaveQueue({ round: 1, queue: { at: 'c', list } }, 'a')?.queue?.at, 'c');
   assert.equal(turnAt({ round: 1, queue: { at: 'a', list } }, 'b')?.queue?.at, 'b');
   const t = { round: 1 };
   for (const same of [leaveQueue(t, 'a'), joinQueue(t, ['a']), setInitiative(t, 'a', 1), turnAt(t, 'a')]) assert.equal(same, t);
+});
+
+test('the last of the order leaves on its turn: nobody goes twice, «Назад» and a restart know it', () => {
+  const list = ['a', 'b', 'c'].map((token) => ({ token, init: null }));
+  const at = (t: TurnState | null) => `${t?.round}${t?.queue?.at}`;
+  const spent = readRound(JSON.parse(JSON.stringify(leaveQueue({ round: 1, queue: { at: 'c', list } }, 'c'))))!;
+  assert.deepEqual(spent.queue, { at: null, spent: true, list: list.slice(0, 2) });
+  const next = passTurn(spent);
+  assert.equal(at(next), '2a');
+  assert.equal(next.queue?.spent, undefined);
+  assert.equal(at(nextRound(spent)), '2a');
+  assert.deepEqual(backRound(readRound(JSON.parse(JSON.stringify(next)))), spent, 'the turn before was nobody’s');
+  assert.deepEqual(backRound(spent), { round: 1, queue: { at: 'b', list: list.slice(0, 2) } });
+  assert.deepEqual(turnAt(spent, 'a'), { round: 1, queue: { at: 'a', list: list.slice(0, 2) } });
+  assert.equal(at(passTurn(joinQueue(spent, ['d']))), '2a', 'who joins now waits for the round');
+  // the whole tail falls at once, and then everybody
+  const tail = leaveQueue(leaveQueue({ round: 1, queue: { at: 'b', list } }, 'b'), 'c');
+  assert.equal(at(passTurn(tail)), '2a');
+  assert.deepEqual(leaveQueue(tail, 'a'), { round: 1, queue: { at: null, list: [] } });
 });
 
 test('one taken back into the order stands after the one it followed, wherever the others have gone', () => {

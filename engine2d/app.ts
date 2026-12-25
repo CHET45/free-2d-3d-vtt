@@ -21,11 +21,11 @@ import type { KeyValue } from '../engine/shell/prefs.ts';
 import type { TableHost, TableStage } from '../engine/table/host.ts';
 import { setupUI, showFatal, type ButtonDef, type UI, type UiPlace } from '../engine/ui.ts';
 import { openFlatSettings } from '../engine/settings/hints-view.ts';
-import { smallOf, type Map2d, type MapPlace, type ScenePage } from '../shared/map2d.ts';
+import type { Map2d, MapPlace, ScenePage } from '../shared/map2d.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { drawGrid } from './grid.ts';
 import { borderOf, planShift, shakeWithin, shiftOf, snapView, type Kept } from './shift.ts';
-import { createPictures, drawPicture } from './pictures.ts';
+import { createPictures, createSource, drawPicture } from './pictures.ts';
 import { CLOSE_PX, CLOSE_TOUCH_PX, createRulerPath, drawRuler, rulerLines, rulerOn, rulerPoint } from './ruler.ts';
 import type { FigureAt } from './ruler.ts';
 import { blend, clampView, createFitRoom, ctrlWheelFactor, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
@@ -126,6 +126,8 @@ export interface App2d extends TableHost {
    * and for the plate over the chosen one (CSS pixels).
    */
   coverPlaces(discs: ReadonlyArray<Disc>): void;
+  /** The picture at `url` has a smaller copy at `small` now (gm/small-copy.ts): a phone or a tablet draws that one from here on. */
+  haveCopy(url: string, small: string): void;
   loading: { waitForPlayer(on: boolean): void };
   device: { coarse: boolean; reducedMotion: boolean };
   /** World-anchored text below fog; presentation above fog. The shell is outside both. */
@@ -240,16 +242,21 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   top.setAttribute('aria-label', t('Карта: Tab — своя фигурка, стрелки — ход или сдвиг карты'));
 
   const floors = createFloors({ places: map.places, image: scene.image, small: scene.small }, map.ground);
-  /** The GM's page has the picture as it was made and its smaller copy: a phone or a tablet takes the copy, like the players'. */
-  const srcNow = (): string => (coarse ? smallOf(floors.now()) : floors.now().image);
+  const source = createSource(coarse, () => floors.now());
   const image = new Image();
   image.decoding = 'async';
-  image.src = srcNow();
-  const pictures = createPictures(srcNow, image, { loaded: () => markDirty(), failed: () => ui.flashHint(t('Картинка этажа не загрузилась')) });
+  const firstSrc = source.now();
+  image.src = firstSrc;
+  const pictures = createPictures(source.now, image, { loaded: () => markDirty(), failed: () => ui.flashHint(t('Картинка этажа не загрузилась')), lost: source.lost });
   const pictureIn = (): void => markDirty('map');
   void trackLoad(image.decode().then(pictureIn, () => new Promise<void>((done) => {
     // a decode a browser refuses (a background tab, an old engine) may still end in a loaded picture
     const failed = (): void => {
+      // the copy is gone from the folder: the picture itself is asked for as the map is drawn
+      if (source.lost(firstSrc)) {
+        pictureIn();
+        return done();
+      }
       console.warn('map picture did not load', image.src);
       ui.flashHint(t('Картинка карты не загрузилась — обновите страницу'));
       done();
@@ -884,6 +891,20 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     setFigureAt(fn) {
       figureAt = fn ?? (() => null);
       if (ruler.points().length > 0) markDirty('tools');
+    },
+    haveCopy(url, small) {
+      if (!coarse) return;
+      if (source.now() !== url) return source.have(url, small);
+      // the map stays on the screen until its copy can take its place; the large one is let go after a while
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = small;
+      void img.decode().then(() => {
+        source.have(url, small);
+        pictures.put(small, img);
+        pictures.looked();
+        markDirty('map');
+      }, () => { /* the picture itself stays */ });
     },
     coverPlaces(list) {
       if (placesById.size === 0 || (discs.length === 0 && list.length === 0)) return;

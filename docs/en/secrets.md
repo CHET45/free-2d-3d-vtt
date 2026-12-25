@@ -67,7 +67,8 @@ you play with the open link all the same, forbid the players to upload pictures 
 do** → **Upload pictures**): together they can upload up to 600 MB in an evening.
 
 A personal link is the player's password. Send it to them alone, not into a common chat. **Give out personal links** in
-**Players** makes one for everybody at once; the button is there while the table is open to the internet. If a link has
+**Players** makes one for everybody at once; the button is there while the table is open to the internet. The code
+behind **Show the code** is the same link: show it to that one player, not while others see your screen. If a link has
 leaked, press **New key**, and the old one stops working. Uploaded pictures and models lie at addresses that cannot be
 guessed, but whoever knows such an address opens the picture without a key.
 

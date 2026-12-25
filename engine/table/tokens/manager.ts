@@ -90,7 +90,7 @@ const sameHp = (a: PlateData['hp'], b: PlateData['hp']) =>
 
 const samePlate = (a: PlateData | null, b: PlateData) =>
   a !== null && a.name === b.name && a.subtitle === b.subtitle && a.color === b.color && a.portrait === b.portrait
-  && a.hidden === b.hidden && a.problem === b.problem && sameHp(a.hp, b.hp);
+  && a.hidden === b.hidden && a.problem === b.problem && a.high === b.high && sameHp(a.hp, b.hp);
 
 const sameLook = (a: TokenDisplay['look'], b: TokenDisplay['look']) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
@@ -99,7 +99,7 @@ const sameSummon = (a: TokenDisplay['summon'], b: TokenDisplay['summon']) =>
 
 const sameDisplay = (a: TokenDisplay, b: TokenDisplay) =>
   a.char === b.char && a.name === b.name && a.monogram === b.monogram && a.subtitle === b.subtitle
-  && a.portrait === b.portrait && a.p[0] === b.p[0] && a.p[1] === b.p[1] && a.p[2] === b.p[2] && a.ry === b.ry
+  && a.portrait === b.portrait && a.p[0] === b.p[0] && a.p[1] === b.p[1] && a.p[2] === b.p[2] && a.high === b.high && a.ry === b.ry
   && a.hidden === b.hidden && a.pc === b.pc && a.own === b.own && a.canMove === b.canMove && a.blocked === b.blocked
   && sameHp(a.hp, b.hp) && sameLook(a.look, b.look) && sameUp(a.up, b.up) && samePath(a.path, b.path)
   && sameStates(a.states, b.states) && sameAct(a.act, b.act) && sameSummon(a.summon, b.summon);
@@ -219,6 +219,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       hp: d.hp,
       hidden: d.hidden,
       problem: d.canMove ? slot?.problem ?? null : null,
+      ...(d.high ? { high: d.high } : {}),
     };
   };
 
@@ -461,7 +462,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
   const showMeasure = (m: MeasureRequest): void => {
     const e = entries.get(m.id);
     if (!e) return hideMeasure();
-    const rise = m.over === 'figure' ? e.view.handle.height + PLATE_RISE : SPOT_RISE;
+    const rise = m.over === 'figure' ? e.view.lift + e.view.handle.height + PLATE_RISE : SPOT_RISE;
     labelAt.set(m.to.x, m.to.y + rise, m.to.z);
     measure.show(m.from, m.to, labelAt, e.view.display.look?.color ?? BARE_COLOR, m.fromUp);
     measuring = { id: m.id, over: m.over };
@@ -502,7 +503,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       return () => clearTimeout(timer);
     },
     pick: (x, y, finger) => pickAt(x, y, finger ? TOUCH_SLACK : MOUSE_SLACK),
-    ground: (x, y) => host.pickGround(x, y),
+    ground: (x, y, from) => host.pickGround(x, y, from),
     token(id) {
       const e = entries.get(id);
       return e && e.view.shown ? pointerToken(e) : null;
@@ -654,6 +655,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
         distance: item.distance,
         mode: plateMode,
         labels,
+        high: d.high !== undefined,
       });
     }
     plateItems.length = n;
@@ -778,6 +780,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     cancelDrag: () => pointer.cancelDrag(),
     keyStep: (dx, dy) => pointer.step(dx, dy),
     keyPlace: () => pointer.place(),
+    keysGone: () => pointer.keysGone(),
     dragFinger: () => pointer.finger(),
     dragAgain: () => pointer.again(),
     clearSelection() {

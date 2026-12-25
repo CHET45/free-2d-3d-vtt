@@ -184,3 +184,13 @@ test('with graphics settings: effect detail, particle density and extra lights c
   for (const fn of toggles) fn('quality', false);
   assert.equal(heard, 2);
 });
+
+test('an effect by a figurine high over its floor is shown with that floor, not with the storey that lies as high', async () => {
+  const { hostAbove } = await import('./host.ts');
+  let lift = 9;
+  const host = { shownAt: (y) => y < 3, quality: () => true };
+  const own = hostAbove(host, () => lift);
+  assert.deepEqual([own.shownAt(0), own.shownAt(10.5), own.shownAt(12.5), own.quality()], [true, true, false, true]);
+  lift = 0;
+  assert.equal(own.shownAt(10.5), false);
+});

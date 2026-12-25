@@ -186,6 +186,8 @@ export interface TurnView {
  */
 export interface TurnQueueView {
   at: Id | null;
+  /** GM only: the last of the list left on its turn (`TurnQueue.spent`); anybody else reads that nobody goes. */
+  spent?: true;
   /**
    * `init`: for the GM and the owner of the figurine, once there is one. `known`: the viewer does not see the figurine
    * now, but has: it is in none of his `tokens`, and this is all he is told of it.
@@ -972,7 +974,7 @@ export function viewTurn(w: WorldRead, a: Actor): TurnView {
   const queue = w.turn?.queue;
   if (w.turn?.over) view.over = true;
   if (queue === undefined) return view;
-  const out: TurnQueueView = { at: null, list: [] };
+  const out: TurnQueueView = { at: null, ...(queue.spent && a.role === 'gm' ? { spent: true as const } : {}), list: [] };
   let reached = queue.at === null;
   for (const s of queue.list) {
     const t = w.token(s.token);

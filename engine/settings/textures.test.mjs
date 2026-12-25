@@ -145,7 +145,7 @@ test('the textures a renderer meets for the first time are handed out once each;
   const renderer = { properties: make() };
   const take = watchNewTextures(renderer);
   const a = new THREE.Texture({ fake: true, width: 512, height: 512 });
-  const b = new THREE.Texture();
+  const b = new THREE.Texture({ fake: true, width: 64, height: 64 });
   const material = new THREE.MeshBasicMaterial();
   renderer.properties.get(a);
   renderer.properties.get(a);
@@ -160,6 +160,23 @@ test('the textures a renderer meets for the first time are handed out once each;
   assert.equal(take(), null, 'new records: every texture is new');
   renderer.properties.get(b);
   assert.deepEqual(take(), [b]);
+});
+
+test('a texture met before its picture came is handed out once it has it, and not marked for an upload before', () => {
+  const records = new WeakMap();
+  const renderer = { properties: { has: (o) => records.has(o), get: (o) => (records.has(o) || records.set(o, {}), records.get(o)) } };
+  const take = watchNewTextures(renderer);
+  const low = { scale: 0.5, anisotropy: 4, half: true };
+  const t = new THREE.Texture();
+  renderer.properties.get(t);
+  for (let frame = 0; frame < 3; frame++) applyDetailTo(take(), low, host);
+  assert.equal(t.version, 0, 'the renderer would say at every frame that there is no image');
+  t.image = { fake: true, complete: false, width: 0, height: 0 };
+  assert.deepEqual(take(), [], 'an image element still loading');
+  t.image = { fake: true, complete: true, width: 1024, height: 1024 };
+  applyDetailTo(take(), low, host);
+  assert.deepEqual([t.image.width, t.anisotropy], [512, 4]);
+  assert.deepEqual(take(), []);
 });
 
 test('a new texture takes the detail alone: halved, and given back with the rest on the way up', () => {

@@ -903,7 +903,9 @@ export const EN: Readonly<Record<string, string>> = {
   'показать служебное: метки, линейки, перемещения, хиты': 'show the small things: marks, rulers, moves, hit points',
   'скрыть служебное': 'hide the small things',
   'Здесь появятся броски, приёмы и сообщения': 'Rolls, abilities and messages will appear here',
-  'Сервер не ответил: сообщение могло дойти — проверьте журнал, прежде чем отправить снова': 'The server did not answer. The message may have arrived: check the log before you send it again',
+  'Сервер не ответил, сообщение могло не дойти. Оно осталось в поле: Enter отправит его ещё раз, дважды оно не придёт': 'The server did not answer, the message may not have arrived. It is still in the field: Enter sends it again, and it will not come twice',
+  'Отправляю… сервер пока не ответил': 'Sending… no answer from the server yet',
+  'Сервер молчит — жду ответа…': 'The server is silent, waiting…',
   'Критическое попадание · d20: 20': 'Critical hit · d20: 20',
   'Не отправлено: {0}': 'Not sent: {0}',
   'Сообщение. Enter — отправить': 'Message. Enter to send',
@@ -1160,7 +1162,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Путь: {0}': 'Path: {0}',
   'последний отрезок {0}': 'last part {0}',
   'с разницей высот {0}': 'with a difference of height {0}',
-  // «Высота…» of a figurine's menu (engine2d/tokens/height.ts)
+  // «Высота…» of a figurine's menu (engine/table/height.ts)
   'Высота…': 'Height…',
   'Высота': 'Height',
   'Высота, фт': 'Height, ft',

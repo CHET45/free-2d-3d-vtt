@@ -28,6 +28,8 @@ export interface TokenDisplay {
   look: Look | null;
   portrait: AssetId | null;
   p: Vec3;
+  /** Feet it stands over its floor on a raised flat map (Token.height), where `p` is on the floor; absent: on it. */
+  high?: number;
   /** Radians about `up`. */
   ry: number;
   /** The unit normal under the feet; absent on a floor (+Y). */
@@ -67,8 +69,8 @@ export interface TokenHost {
   warm?(object: THREE.Object3D): Promise<unknown>;
   /** How far from the camera the first surface drawn and not looked through is under a screen point, metres; absent: nothing covers a figurine. */
   depthAt?(clientX: number, clientY: number): number;
-  /** The floor a figurine can be put on under a screen point. */
-  pickGround(clientX: number, clientY: number): THREE.Vector3 | null;
+  /** The floor a figurine can be put on under a screen point; `from`: the arrows lead the one in hand there from this spot, as a drag would. */
+  pickGround(clientX: number, clientY: number, from?: THREE.Vector3): THREE.Vector3 | null;
   /** Standable surface straight below a world point, looked for from `reach` metres above it: where a drop line ends. */
   groundBelow?(p: THREE.Vector3, reach: number): THREE.Vector3 | null;
   shownAt(y: number): boolean;
@@ -133,10 +135,12 @@ export interface TokenActor {
   /** Radians; forward is (sin ry, 0, cos ry). Pose excluded. */
   facing(): number;
   /**
-   * Feet. `posed` (default true): where the figure is drawn, carry and move included.
-   * false: where the token stands, glide included, pose excluded.
+   * Feet. `posed` (default true): where the figure is drawn, its height over the floor, carry and move included.
+   * false: where the token stands on its floor, glide included, height and pose excluded.
    */
   feet(out: THREE.Vector3, posed?: boolean): THREE.Vector3;
+  /** How high over that floor it is drawn now, metres (Token.height); absent: on it. */
+  lift?(): number;
   /** The accumulator of the current frame. */
   pose(): TokenPose;
   /**
@@ -180,6 +184,11 @@ export interface TokenManagerOptions {
    * always. `up`: the surface at `p` ([0, 1, 0] for a floor, where every drag puts a figurine); absent for a turn in place.
    */
   onMove(id: Id, p: Vec3, ry: number, final: boolean, up?: Vec3): void;
+  /**
+   * The grab was cancelled after moves went out: the token goes back to `p`, where it was taken, unless somebody else put
+   * it elsewhere meanwhile.
+   */
+  onBack(id: Id, p: Vec3, ry: number, up: Vec3): void;
   /** The grab ended without a move: cancelled, put back. */
   onRelease(id: Id): void;
   /** Whether a drag takes this figurine of the GM's at once though another is selected (one of a group). */
@@ -211,6 +220,8 @@ export interface TokenManager extends TokenActors {
   keyStep(dx: number, dy: number): boolean;
   /** Enter: the figurine the arrows lead is put down. */
   keyPlace(): boolean;
+  /** Another window has the keys, or the tab is hidden: a figurine the arrows moved goes back. True when there was one. */
+  keysGone(): boolean;
   /** Where the finger carrying a figurine is, client pixels, and where it pressed (one object through a drag); null without one. */
   dragFinger(): { x: number; y: number; from: { x: number; y: number } } | null;
   /** The camera moved under that finger: the figurine goes on to the floor under it now. */

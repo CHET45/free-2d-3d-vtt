@@ -3,7 +3,8 @@
 // whole (an 8000-point map is some 190 MB of its memory). The GM's page makes the copy when it opens such a map and
 // gives it to the server as an upload does (`/gm/api/scenes/small`, server/scenes.ts `smallCopy`); from then on the
 // players get the copy. The server is asked first: for a scene of the project's folder nothing is drawn or uploaded.
-// A copy that is lost or damaged later is wanted again, so nothing but the drawings that did not end is remembered.
+// A copy that is lost or damaged later is wanted again, so nothing is remembered but the drawings that did not end and the
+// copies the server did not take.
 
 import { LIMITS } from '../../shared/limits.ts';
 import type { ScenePage } from '../../shared/map2d.ts';
@@ -27,8 +28,13 @@ export interface CopyDeps {
   /** The copy of a picture, `side` points at most along its longer side (engine/table/ui/image.ts `prepareImage`). */
   shrink(file: Blob, side: number): Promise<{ blob: Blob; ext: 'webp' | 'png' }>;
   upload(file: Blob): Promise<{ ok: true; id: AssetId } | { ok: false; error: string }>;
-  /** Without `small` it only asks whether the server would take one; `had`: the copy is there already. */
-  post(body: { id: string; rev: string; image: string; small?: AssetId }): Promise<{ ok: boolean; had?: boolean }>;
+  /**
+   * Without `small` it only asks whether the server would take one (`wanted: false`: never for this scene). `had`: the copy is
+   * there already; `at`: its address. `later`: not taken for a cause that passes (the map was changed, the disk is full).
+   */
+  post(body: { id: string; rev: string; image: string; small?: AssetId }): Promise<{ ok: boolean; had?: boolean; wanted?: boolean; at?: string; later?: boolean }>;
+  /** The picture at `url` has its copy at `small` now: this page may be a phone too. */
+  have?(url: string, small: string): void;
   /** What this browser remembers between the visits of the page. */
   tried: { get(key: string): string | null; set(key: string, value: string): void };
 }
@@ -36,7 +42,7 @@ export interface CopyDeps {
 /** So many drawings of one picture may end with the page: the first may be a reload, the second is a tablet out of memory. */
 const DRAWINGS = 2;
 
-/** The drawings that did not end, by the address of the picture (it changes with the file). */
+/** The drawings that did not end or came to nothing, by the address of the picture (it changes with the file). */
 function unended(text: string | null): Record<string, number> {
   try {
     const v: unknown = JSON.parse(text ?? '');
@@ -64,7 +70,8 @@ export async function makeCopies(scene: ScenePage, d: CopyDeps): Promise<number>
     const at = { id: scene.id, rev: scene.rev, image };
     try {
       const wanted = await d.post(at);
-      if (!wanted.ok || wanted.had) continue;
+      if (wanted.ok && wanted.at !== undefined) d.have?.(url, wanted.at);
+      if (!wanted.ok || wanted.had || wanted.wanted === false) continue;
       const file = await d.load(url);
       keep(url, before + 1);
       const copy = await d.shrink(file, LIMITS.imageSide.gm).catch(() => null);
@@ -74,7 +81,10 @@ export async function makeCopies(scene: ScenePage, d: CopyDeps): Promise<number>
       const up = await d.upload(new File([copy.blob], `${image.replace(/\.\w+$/, '')}-${LIMITS.imageSide.gm}.${copy.ext}`, { type: copy.blob.type }));
       if (!up.ok) continue;
       const answer = await d.post({ ...at, small: up.id });
+      if (answer.ok && answer.at !== undefined) d.have?.(url, answer.at);
       if (answer.ok && !answer.had) made++;
+      // the same picture drawn again would be refused again
+      if (!answer.ok && !answer.later) keep(url, DRAWINGS);
     } catch {
       // the players get the picture whole for now, and the next opening tries again
     }

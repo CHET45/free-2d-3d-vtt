@@ -18,7 +18,7 @@
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { t } from '../../../shared/i18n.ts';
-import { assetUrl, nameKey, sameName } from '../../../shared/ids.ts';
+import { assetUrl, nameKey, newId, sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { SayTo } from '../../../shared/protocol.ts';
 import type { DockTab } from '../../shell/dock.ts';
@@ -40,8 +40,10 @@ const SERVICE_OFF = t('скрыть служебное');
 const EMPTY = t('Здесь появятся броски, приёмы и сообщения');
 const FORGET = t('Убрать у всех: из журнала и с полки');
 const NONE = t('Такого в журнале пока нет');
-/** A timeout leaves the outcome unknown: the message may have reached the table. */
-const MAYBE_SENT = t('Сервер не ответил: сообщение могло дойти — проверьте журнал, прежде чем отправить снова');
+/** A timeout leaves the outcome unknown; sent again as it was, the message goes under the same request id and comes once. */
+const MAYBE_SENT = t('Сервер не ответил, сообщение могло не дойти. Оно осталось в поле: Enter отправит его ещё раз, дважды оно не придёт');
+/** A message under way longer than this says so, ms. */
+const SLOW_MS = 1_500;
 /** Within this many px of the end, the list counts as read at the bottom and follows new lines. */
 const BOTTOM_PX = 24;
 
@@ -65,6 +67,10 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   /** GM: the players his message goes to in private; empty: everyone. A player: the one he writes to, with `to: 'player'`. */
   let names: string[] = [];
   let sending = false;
+  /** The message under way is late: the line under the list says it has not gone yet. */
+  let slow = false;
+  /** The message the server did not answer to, with its request id. */
+  let unsure: { what: string; rid: string } | null = null;
   let queued = false;
   let dead = false;
   /** The next paint ends at the newest line whatever the reader did: one's own message went. */
@@ -175,8 +181,20 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     if (!text || sending) return;
     sending = true;
     const whom = [...names];
-    const res = await journal.say(text, to, whom);
+    const what = JSON.stringify([text, to, whom]);
+    const rid = unsure?.what === what ? unsure.rid : newId();
+    const late = setTimeout(() => {
+      slow = true;
+      refresh();
+    }, SLOW_MS);
+    const res = await journal.say(text, to, whom, rid);
+    clearTimeout(late);
     sending = false;
+    unsure = !res.ok && res.code === 'timeout' ? { what, rid } : null;
+    if (slow) {
+      slow = false;
+      refresh();
+    }
     if (!res.ok) {
       table.toast(res.code === 'timeout' ? MAYBE_SENT : t`Не отправлено: ${refusalText(res)}`);
       return;
@@ -288,6 +306,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
         ${list.length === 0 ? html`<div class="msg sys jr-empty">${pick === 'all' ? EMPTY : NONE}</div>` : nothing}
         ${repeat(list, (l) => l.view.id, (l) => line(l.view, l.at))}
       </div>
+      ${slow ? html`<p class="jr-slow" role="status">${t('Отправляю… сервер пока не ответил')}</p>` : nothing}
       ${sayRow()}
     </div>`;
   };

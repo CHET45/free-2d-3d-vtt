@@ -151,6 +151,12 @@ function numbers(t: THREE.Texture): boolean {
   return !!(k.isDataTexture || k.isData3DTexture || k.isDataArrayTexture || k.isCompressedTexture);
 }
 
+/** False while the picture is on its way. */
+function hasImage(t: THREE.Texture): boolean {
+  const img = t.image as { complete?: boolean } | null | undefined;
+  return img !== null && img !== undefined && img.complete !== false;
+}
+
 /** What `watchNewTextures` reads of a renderer: three.js keeps its record of a texture there, made on its first use. */
 interface Records {
   has(o: object): boolean;
@@ -160,11 +166,14 @@ interface Records {
 /**
  * The textures a renderer meets for the first time (a figurine, a die, a pattern copy made after the settings changed),
  * gathered as it draws, so they take the current detail alone and the scene is not walked for each. The call hands out
- * those met since the last one; null when the renderer's records were made anew (its context was restored): every
+ * those met since the last one, and one met before its image came (`TextureLoader.load` in a scene file) once it has it;
+ * null when the renderer's records were made anew (its context was restored): every
  * texture is new then.
  */
 export function watchNewTextures(renderer: { properties: unknown }): () => THREE.Texture[] | null {
   let fresh: THREE.Texture[] = [];
+  /** Met without an image yet: nothing to halve. Not held here, or a picture that never came would stay for good. */
+  let empty: WeakRef<THREE.Texture>[] = [];
   let watched: Records | null = null;
   const hook = (): void => {
     const records = renderer.properties as Partial<Records> | undefined;
@@ -184,7 +193,14 @@ export function watchNewTextures(renderer: { properties: unknown }): () => THREE
       fresh = [];
       return null;
     }
-    const out = fresh;
+    if (fresh.length === 0 && empty.length === 0) return fresh;
+    const out: THREE.Texture[] = [];
+    const wait = empty;
+    empty = [];
+    for (const t of [...wait.flatMap((w) => w.deref() ?? []), ...fresh]) {
+      if (hasImage(t)) out.push(t);
+      else empty.push(new WeakRef(t));
+    }
     fresh = [];
     return out;
   };

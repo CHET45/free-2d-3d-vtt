@@ -1,6 +1,6 @@
 // The journal between the runs of the server: campaign/journal.json keeps the lines of the journal with every version of
 // them (journal.ts `JournalRecord`), which pictures of the shelf are lines of this evening, and the GM's open requests for a
-// roll (roll-asks.ts), and the newest changes of sheets and figurines that were done (`made`, answers.ts). A restart, and a move to another scene, which is one, starts from it; who gets which line is decided
+// roll (roll-asks.ts), and the ids of the newest changes that must not be done twice (`made`, answers.ts). A restart, and a move to another scene, which is one, starts from it; who gets which line is decided
 // again by `journalView` when it is sent, so a viewer gets after it what he got before. The pictures stay in
 // campaign/shown.json (shown.ts). Written at most once a second, as the other files of the campaign, and at once when the
 // server stops. A file that does not read is set aside beside it and the GM is told, as of any file; the table starts
@@ -88,6 +88,7 @@ const castLine = payload<{ id: string; at: number; kind: 'cast'; cast: unknown }
 const head = { id: { read: lineId }, at: { read: moment } };
 const ROLL: Shape<Extract<JournalRecord, { kind: 'roll' }>> = {
   kind: { read: exactly('roll') }, n: { read: place }, roller: { read: actor },
+  knew: { read: listOf(text(64, { min: 1 }), { max: LIMITS.boundNames }), optional: true },
   entry: { read: (v, p, out) => readObject(v, p, out, { ...head, kind: { read: exactly('roll') }, roll: { read: rollEvent } }, 'file') },
 };
 const CAST: Shape<Extract<JournalRecord, { kind: 'cast' }>> = {

@@ -12,8 +12,9 @@ export const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
-const NEARER = ['Equal', 'NumpadAdd'];
-const FARTHER = ['Minus', 'NumpadSubtract'];
+// by the place of the key and, where a layout keeps the sign on another one, by the sign itself
+const NEARER = ['Equal', 'NumpadAdd', 'key:+'];
+const FARTHER = ['Minus', 'NumpadSubtract', 'key:-'];
 
 /** One press of an arrow moves the view this far, CSS pixels; held down, the key repeats. */
 export const PAN_STEP_PX = 90;
@@ -107,22 +108,35 @@ export function openStage(at: { x: number; y: number; w: number; h: number }, do
   return { x: at.x, y: at.y + TOP_ROW_PX, w: Math.max(1, at.w - dock), h: Math.max(1, at.h - TOP_ROW_PX - BOTTOM_PANEL_PX) };
 }
 
+/** A finger carrying a figurine this near an edge of the open stage slides the view, CSS pixels. */
+export const SLIDE_EDGE_PX = 44;
 /** This much further into an edge says that a finger wants past it, CSS pixels: more than it trembles. */
 const PUSH_PX = 10;
+/** Where less than that is left before the screen ends, half of what is left does, but no less than a tremble. */
+const TREMBLE_PX = 4;
+/** A finger that rests in the band for so long wants past the edge too, seconds. */
+const REST_S = 0.6;
 
 /**
  * The edge under one drag of a finger. Give it the `edgeShift` of the press and of every move: it answers how far the view is
  * to slide. A figurine that stands near an edge can be moved there without the view running: an edge counts once the finger
- * was away from it, or goes on into it.
+ * was away from it, goes on into it, or rests there. For the rest give every frame too: where the finger is (`at`, CSS pixels)
+ * and how long the frame was (`dt`, seconds).
  */
-export function createEdgeHold(): (shift: readonly [number, number]) => [number, number] {
+export function createEdgeHold(): (shift: readonly [number, number], at?: { x: number; y: number }, dt?: number) => [number, number] {
   const least = [Infinity, Infinity];
   const counts = [false, false];
-  return (shift) => {
+  let rest = { x: Infinity, y: Infinity, s: 0 };
+  return (shift, at, dt = 0) => {
+    if (at !== undefined) {
+      if (Math.hypot(at.x - rest.x, at.y - rest.y) <= TREMBLE_PX) rest.s += dt;
+      else rest = { x: at.x, y: at.y, s: 0 };
+    }
     const one = (i: 0 | 1): number => {
       const deep = Math.abs(shift[i]);
       least[i] = Math.min(least[i], deep);
-      counts[i] ||= deep === 0 || deep - least[i] >= PUSH_PX;
+      const enough = Math.min(PUSH_PX, Math.max(TREMBLE_PX, (SLIDE_EDGE_PX - least[i]) / 2));
+      counts[i] ||= deep === 0 || deep - least[i] >= enough || rest.s >= REST_S;
       return counts[i] ? shift[i] : 0;
     };
     return [one(0), one(1)];

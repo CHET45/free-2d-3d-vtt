@@ -15,22 +15,35 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   name or by challenge.
 - **Without a mouse.** `Tab` reaches the map or the scene and there chooses your figures one after another; the arrows lead
   the chosen one a cell at a time (in 3D a step along the floor) with the same line, walls, pause and rights as the mouse,
-  `Enter` puts it down, `Esc` puts it back. With none chosen the arrows move the map or the camera, `+` and `−` zoom.
+  `Enter` puts it down, `Esc` puts it back. With none chosen the arrows move the map or the camera, `+` and `−` zoom, on
+  keyboards that keep these signs on other keys too. The lobby no longer takes the focus from a field you are typing in.
+- `Esc` with a figure in your hand no longer takes it from the place where the game master put it meanwhile.
+- **The circle of speed** in 3D ends at closed doors and at the edge of what your party has explored. Before, it was drawn through
+  a closed door and showed the shape of the room behind it. On the 3D view of a flat map it ends at the walls too.
+- **On a phone** a lost link is told in words, not by a red dot alone, and the lines about the link, the pause and the camera
+  stand under the round and the order of turns, not over them. The card about a browser without the graphics card covers them no longer.
 - **On a phone** the map slides by itself while a finger carrying a figure stays near the edge of the screen, so a figure
-  crosses a large map in one move. A pinch on a panel no longer zooms the whole page.
+  crosses a large map in one move, also one picked up right at the edge, after a moment's rest there. A pinch on a panel no longer zooms the whole page.
 - **The game master's tablet** stays lit at the table and checks its link when it comes back, as the players' phones do.
 - A large picture laid into a scene's folder by hand gets its smaller copy the first time the game master opens the scene:
-  players' phones no longer load the whole picture.
+  players' phones no longer load the whole picture, nor, once it is made, does the game master's own.
 - **Keyboard in windows.** A popup takes the focus on its first button and gives it back when it closes; the lobby, a shown
   picture and the help card keep `Tab` inside; records in “Notes” and the enlargement of a shown picture open with `Enter`.
 - **The height of a figure on a flat map**: “Height…” in its menu, in feet, for one that flies or stands on a balcony. The figure
   shows “↑30”, and the ruler and the range of abilities count the difference of height; walls and sight stay as they are. The ruler ends
-  on a figure that stands between the squares, not on the square beside it.
+  on a figure that stands between the squares, not on the square beside it. In the 3D view of the map the figure is raised,
+  with its place on the floor marked under it, and “Height…” is in its menu there too. Stairs put it on the floor.
+- 3D: holding an arrow key at the edge of the scene no longer turns the camera; the view stops there, and slides along the
+  edge when moved at an angle.
 - **A list of music.** The game master puts tracks on a list; they play one after another or shuffled, the same for everyone,
   and **Next** moves on with one press. A player who comes later hears the same place, and a restart keeps the list and the
-  place in it.
+  place in it. A track whose file is gone is passed over.
 - **Players write to each other** in the log: besides “Everyone” and “GM” a player picks one other player. The game master
   always reads such messages and may switch them off in “What the players may do”; other players get nothing of them.
+- **A fight in one press.** The menu of several chosen figures has **Into the order of turns**: all go in, with initiative
+  rolled for each of yours; the players roll for themselves. A prepared encounter can do the same as it is placed. **Remove the fallen** in the list of
+  the order and in that menu takes your figures at zero hit points off the scene; one Ctrl+Z brings them back.
+  When the last of the order leaves on its turn, nobody goes twice: **Next turn** begins the next round.
 - **Show a text.** Beside “Show a picture” the game master shows a letter, a note or an inscription: a title and a few
   paragraphs, to everybody or to chosen players. It opens over their table and stays in the log on the shelf, now called
   “Shown”, with the pictures.
@@ -67,6 +80,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   success or failure is said in words.
 - “Damage the targets” takes the last roll of the dice tray too, for a minute and until the next turn, and is not offered for abilities with nothing to deal.
 - The log says a round and a turn in one line, and the notes about a pause replace each other instead of piling up.
+- **A link that hangs** is told of within ten seconds or so, where the page went on saying “Online” for up to 45: “The server is
+  silent, waiting…”. A message that has not gone yet says so, and sent again it does not come twice.
+- In the log a roll keeps the name of the one who rolled when the page is reloaded after that figure went out of sight.
 - **Typed text is kept** when a page is closed, reloaded or put away before the pause that used to save it.
 - Flat map: on a slow link a player's map stays covered until the table says what the characters see, with a line of what the
   page waits for; before, after twenty seconds the whole map stood open. A roll shows at once, not four seconds later.

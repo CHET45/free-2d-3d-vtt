@@ -110,6 +110,23 @@ describe('the table on pause', () => {
     }
   });
 
+  test('a figurine led by a player whose character is given to another goes back where it was taken', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm(), mio = await r.player('Мио');
+      mio.emit('token:move', { id: 't-rin', p: [2, 0, 0], ry: 0, final: false });
+      await mio.sync();
+      assert.equal(await r.ask(gm, 'char:patch', { id: 'rin', set: { subtitle: 'Устала' } }), 'ok');
+      await gm.sync();
+      assert.deepEqual(spot(gm), [2, 0, 0], 'another change of the sheet takes nothing out of a hand');
+      assert.equal(await r.ask(gm, 'char:patch', { id: 'rin', set: { owner: 'Катя' } }), 'ok');
+      await gm.sync();
+      assert.deepEqual(spot(gm), [0, 0, 0]);
+    } finally {
+      await r.done();
+    }
+  });
+
   test('it outlives a restart, and ends when the table moves to another scene', async () => {
     const r = await room();
     await r.pause(await r.gm(), true);

@@ -124,6 +124,46 @@ test('the GM switches it on in «Инструменты», passes turns, writes 
   assert.deepEqual(ops().at(-1), { kind: 'join', tokens: ['x1'] });
 });
 
+test('after the last of the order has left on its turn the button is still «Следующий ход», and «‹» works in the first round', () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('yuli', 'Юлий')], tokens: [token('t1', 'yuli')], turn: null }));
+  const queue = (extra) => b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list: [{ token: 't1', init: 1 }], ...extra } } });
+  queue({ spent: true });
+  dom.flush();
+  assert.equal(text(b.hud.querySelector('.turn-pass')).trim(), 'Следующий ход');
+  assert.equal(b.hud.querySelector('.turn-back').disabled, false);
+  queue({});
+  dom.flush();
+  assert.equal(text(b.hud.querySelector('.turn-pass')).trim(), 'Начать');
+  assert.equal(b.hud.querySelector('.turn-back').disabled, true);
+});
+
+test('«Убрать павших» of the list takes the GM’s figurines of the order at zero, by fifty in one step; nobody fallen, no button', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  mountTurnQueue(b.table);
+  const dead = { vitals: { hp: 0, hpMax: 10, hpTemp: 0, counters: [] } };
+  const pack = Array.from({ length: 60 }, (_, i) => token(`r${i}`, 'rat', { vitals: { ...dead.vitals, conditions: [] } }));
+  b.connect(snapshot({
+    you: { role: 'gm', name: '' }, chars: [gm('yuli', 'Юлий', { kind: 'pc', owner: 'Аня', ...dead }), gm('rat', 'Крыса', { unique: false })], tokens: [token('t1', 'yuli'), ...pack, token('out', 'rat', { vitals: dead.vitals })],
+  }));
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list: ['t1', ...pack.map((x) => x.id)].map((id) => ({ token: id, init: 1 })) } } });
+  b.socket.answer('token:remove', () => ({ ok: true }));
+  dom.flush();
+  click(b.hud.querySelector('.turn-edit'));
+  dom.flush();
+  click(byText(document.querySelector('.gm-queue'), 'button', 'Убрать павших (60)'));
+  await settle();
+  const sent = b.socket.requests('token:remove');
+  assert.deepEqual(sent.map((r) => r.ids.length), [50, 10]);
+  assert.ok(sent[0].step !== undefined && sent[0].step === sent[1].step, 'one press is one step for Ctrl+Z');
+  assert.equal(sent.flatMap((r) => r.ids).some((id) => id === 't1' || id === 'out'), false);
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list: [{ token: 't1', init: 1 }] } } });
+  dom.flush();
+  assert.equal(byText(document.querySelector('.gm-queue'), 'button', 'Убрать павших (60)') ?? null, null);
+});
+
 test('a player hears that he is next, then passes his own turn by one press; the button does not come back while nothing else goes', async () => {
   const b = tableBench();
   attachRound(b.table);

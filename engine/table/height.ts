@@ -1,12 +1,13 @@
-// «Высота…» of a figurine's menu on a flat map, the GM's and a player's for his own: how many feet it stands over its
-// floor (flying, on a balcony). The disc then carries «↑30» (layer.ts), and the ruler and the range of abilities count
-// it. Who may move the figurine may set it; the server holds the same rule (shared/permissions.ts mayPatchToken).
+// «Высота…» of a figurine's menu on a flat map, seen flat or raised, the GM's and a player's for his own: how many feet it
+// stands over its floor (flying, on a balcony). The disc then carries «↑30» (engine2d/tokens/layer.ts), in the 3D view the
+// figurine itself stands that high with the same mark (tokens/view.ts, plates.ts), and the ruler and the range of abilities
+// count it. Who may move the figurine may set it; the server holds the same rule (shared/permissions.ts mayPatchToken).
 
 import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
-import { icon } from '../../engine/shell/icons.ts';
-import type { TableHost } from '../../engine/table/host.ts';
-import type { Table, TableSlots } from '../../engine/table/table.ts';
+import { icon } from '../shell/icons.ts';
+import type { TableHost } from './host.ts';
+import type { Table, TableSlots } from './table.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { Id } from '../../shared/model.ts';
 import { formatFeet } from '../../shared/units.ts';
@@ -24,7 +25,7 @@ export function readHeight(text: string): number | undefined {
 }
 
 /** The row «Высота…» in the menu of every figurine this page may move; returns the removal. */
-export function mountHeight2d(table: Table<TableHost>): () => void {
+export function mountHeight(table: Table<TableHost>): () => void {
   const rest: TableSlots['figurineRows'] = table.slots.figurineRows;
   table.slots.figurineRows = (id, menu) => html`${heightRow(table, id, menu)}${rest?.(id, menu) ?? nothing}`;
   return () => {

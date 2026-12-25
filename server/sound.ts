@@ -135,8 +135,11 @@ export interface Sound {
   flushSync(): void;
 }
 
-/** `changed` runs after every change of what plays, a turn of the list too, with the whole of it. */
-export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void, onNotice: (n: Notice) => void, timers: Timers = REAL_TIMERS): Promise<Sound> {
+/**
+ * `changed` runs after every change of what plays, a turn of the list too, with the whole of it. `here`: the file of the
+ * sound is in its place; a track of the list without one is passed over.
+ */
+export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void, onNotice: (n: Notice) => void, timers: Timers = REAL_TIMERS, here: (asset: AssetId) => boolean = () => true): Promise<Sound> {
   const { file } = await openOwned<TableSound>({
     file: path.join(env.campaignDir, SOUND_FILE), maxBytes: LIMITS.fileBytes.sound, collection: 'settings', id: 'sound', backups: true,
     parse: parseSound, print: (s) => `${JSON.stringify({ v: 1, ...s }, null, 2)}\n`, empty: () => structuredClone(NO_SOUND), minGapMs: 200,
@@ -150,11 +153,27 @@ export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void,
     if (timer !== null) timers.clear(timer);
     timer = null;
   };
+  const start = (): number => Math.floor(env.clock()) + LEAD_MS;
   let closed = false;
+  /** The list stands at a track whose file is gone: the first after it that has one begins. */
+  function passOver(): void {
+    const was = now();
+    const { list, asset, loop } = was.music;
+    if (!listed(was.music) || !list || asset === null || here(asset)) return;
+    const n = list.order.length;
+    for (let k = 1; k < n && (loop || list.at + k < n); k++) {
+      const at = (list.at + k) % n;
+      const next = list.items[list.order[at]].asset;
+      if (!here(next)) continue;
+      void file.set({ ...was, music: { ...was.music, asset: next, t0: start(), list: { ...list, at } } }, { soon: true });
+      return;
+    }
+  }
   /** Tells what is another now than was told, and wakes at the next moment something will be. */
   function follow(): void {
     still();
     if (closed) return;
+    passOver();
     const is = views();
     const text = JSON.stringify(is);
     if (text !== told) {
@@ -172,7 +191,6 @@ export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void,
     void file.set({ ...was, [ch]: change(was[ch]) }, { soon: true });
     follow();
   };
-  const start = (): number => Math.floor(env.clock()) + LEAD_MS;
   follow();
   return {
     now,

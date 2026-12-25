@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import '../ui/fake-html.mjs';
 import { viewV2 } from './view-kit.mjs';
 
-const { createBlocking } = await import('./blocking.ts');
+const { createBlocking, solidsOf } = await import('./blocking.ts');
 const { footprintOf } = await import('./footprints.ts');
 
 const CRATE = { kind: 'shape', shape: { kind: 'parts', parts: [{ kind: 'box', size: [1, 1, 1], at: [0, 0, 0], color: '#8a6d4b' }] } };
@@ -336,4 +336,14 @@ test('a walkable top on a timed move holds a figurine only where the platform is
   t = 3000;
   assert.ok(holds(4) && !holds(1.5), 'arrived');
   assert.equal(of(blocking.list(), 'crate').length, 1, 'what stands still is still there');
+});
+
+test('what is solid is told to the hints of the page with the rule off and on the game master page too', () => {
+  const crate = pub('crate', CRATE, { p: [2, 0, 1] });
+  for (const o of [{ block: false }, { role: 'gm' }]) {
+    const { blocking, table } = bench({ objects: [crate], ...o });
+    assert.deepEqual([ids(blocking.list()), ids(solidsOf(table.ctx))], [[], ['crate']]);
+    blocking.dispose();
+    assert.deepEqual(solidsOf(table.ctx), []);
+  }
 });

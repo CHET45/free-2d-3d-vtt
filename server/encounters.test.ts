@@ -105,6 +105,48 @@ test('a group of five is kept, taken off and put down on another scene after a r
   await t.close();
 });
 
+test('an encounter with «Сразу в порядок ходов» comes into the order with its initiative, over a restart too, and tells no player', async () => {
+  const dir = campaign([...PACK.slice(0, 2), makeToken('h1', 'hero', { p: [11, 0, 11] })]);
+  let t = await startTable({ campaignDir: dir });
+  let gm = await gmOf(t);
+  const pack = await saved(gm, { name: 'Стая', tokens: ['w10', 'w2'] });
+  assert.equal(pack.turns, undefined);
+  assert.ok((await gm.request('encounter:place', { id: pack.id, figures: spots(pack, [30, 0, 30]) })).ok);
+  await gm.sync();
+  assert.equal(gm.all('delta').some(([d]) => (d as { turn?: unknown }).turn !== undefined), false, 'without the box the order is not touched');
+  assert.ok((await gm.request('encounter:set', { id: pack.id, turns: true })).ok);
+  // another name and other figures leave the box as it is
+  assert.ok((await gm.request('encounter:set', { id: pack.id, name: 'Волки' })).ok);
+  assert.equal((await saved(gm, { id: pack.id, tokens: ['w10', 'w2'] })).turns, true);
+  gm.close();
+  await t.close();
+  assert.match(fs.readFileSync(path.join(dir, 'encounters', `${pack.id}.json`), 'utf8'), /"turns": true/);
+  assert.deepEqual([(await checkCampaign(dir, PERMISSIVE_HOOKS)).errors, (await checkCampaign(dir, PERMISSIVE_HOOKS)).warnings], [0, 0]);
+
+  t = await startTable({ campaignDir: dir });
+  gm = await gmOf(t);
+  const anna = await annaOf(t);
+  try {
+    const r = await gm.request('encounter:place', { id: pack.id, figures: spots(pack, [50, 0, 50]) });
+    assert.ok(r.ok);
+    await gm.sync();
+    await anna.sync();
+    const turn = (c: Client) => (c.all('delta').map(([d]) => (d as { turn?: { queue?: { list: Array<{ token: string; init?: number }> } } }).turn).filter((x) => x !== undefined).at(-1))?.queue?.list;
+    const list = turn(gm)!;
+    assert.deepEqual(list.map((s) => s.token).sort(), [...r.ids, 'h1'].sort());
+    for (const s of list) assert.equal(Number.isInteger(s.init), s.token !== 'h1', s.token);
+    assert.deepEqual(turn(anna)?.map((s) => s.token), ['h1'], 'the hidden ones are not in what she gets');
+    assert.equal(JSON.stringify(anna.events).includes(r.ids[0]), false);
+    assert.ok((await gm.request('encounter:set', { id: pack.id, turns: false })).ok);
+    await gm.sync();
+    assert.equal('turns' in (gm.all('encounter').at(-1)![0] as { now: Encounter }).now, false);
+  } finally {
+    anna.close();
+    gm.close();
+    await t.close();
+  }
+});
+
 test('players’ characters, summoned figurines and a second one of a unique character are left out', async () => {
   const dir = campaign([
     ...PACK, makeToken('h1', 'hero', { p: [11, 0, 11] }), makeToken('c2', 'chief', { p: [0, 0, 0] }),

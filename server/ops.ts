@@ -608,6 +608,16 @@ export function tokenMove(w: World, a: Actor, req: TokenMoveReq, env: OpEnv = UN
   return done({ token }, touched);
 }
 
+/** By the stairs a figurine comes onto the floor of the other storey: a final move there, and its height over a floor is gone. */
+export function tokenClimb(w: World, a: Actor, req: { id: Id; p: Vec3 }, env: OpEnv = UNSTAMPED): OpResult<{ token: Token }> {
+  const r = tokenMove(w, a, { ...req, final: true }, env);
+  if (!r.ok || r.data.token.height === undefined) return r;
+  const { height: _, ...token } = w.token(req.id) ?? r.data.token;
+  w.putToken(token);
+  mergeTouched(r.touched, touching({ tokens: [req.id] }));
+  return done({ token }, r.touched);
+}
+
 export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): OpResult<{ rev: number }> {
   const found = findToken(w, a, req.id);
   if (!found) return fail('not-found');
@@ -1147,6 +1157,32 @@ function tickTurn(w: World, before: TurnState | null, after: TurnState | null, e
   return touched;
 }
 
+/** The order switched on, with the visible figurines of the players' characters in it. */
+const queueBegun = (w: World): TurnState | null =>
+  queueOn(w.turn, true, [...w.tokens()].filter((x) => !x.hidden && w.char(x.char)?.kind === 'pc').map((x) => x.id));
+
+/** 1d20 + initiative of the sheet for everyone in the order without a number; `only`: for these alone. */
+function rollInitiative(w: World, t: TurnState | null, env: OpEnv, only?: readonly Id[]): TurnState | null {
+  let next = t;
+  for (const s of t?.queue?.list ?? []) {
+    const c = w.char(w.token(s.token)?.char ?? '');
+    if (s.init === null && c && only?.includes(s.token) !== false) next = setInitiative(next, s.token, 1 + Math.floor(env.random() * 20) + sheetCalc(c, () => true).initiative.value);
+  }
+  return next;
+}
+
+/** `join` with `roll`: the figurines in the order, begun when there is none, each with a number but those of players, who roll themselves. */
+function joinRolling(w: World, tokens: readonly Id[], env: OpEnv): TurnState | null {
+  const here = tokens.filter((id) => w.token(id) !== undefined);
+  return here.length === 0 ? w.turn : rollInitiative(w, joinQueue(queueBegun(w), here), env, here.filter((id) => w.char(w.token(id)!.char)?.owner === null));
+}
+/** The same for figurines that have just been put down. */
+export function joinTurns(w: World, tokens: readonly Id[], env: OpEnv): Touched {
+  const touched = emptyTouched();
+  storeTurn(w, joinRolling(w, tokens, env), touched);
+  return touched;
+}
+
 /** The order of turns as the GM's request leaves it: the round, or who goes when. */
 function turnAfter(w: World, op: Exclude<TurnOp, { kind: 'end' }>, env: OpEnv): TurnState | null {
   const t = w.turn;
@@ -1156,19 +1192,12 @@ function turnAfter(w: World, op: Exclude<TurnOp, { kind: 'end' }>, env: OpEnv): 
     // pressed for another turn: somebody was faster, and the table is where the press wanted it
     case 'pass': return (op.round ?? roundOf(t)) !== roundOf(t) || (op.at !== undefined && op.at !== (t?.queue?.at ?? null)) ? t : passTurn(t);
     case 'done': return op.round !== roundOf(t) || op.at !== (t?.queue?.at ?? null) ? t : passTurn(t);
-    case 'queue': return queueOn(t, op.on, [...w.tokens()].filter((x) => !x.hidden && w.char(x.char)?.kind === 'pc').map((x) => x.id));
+    case 'queue': return op.on ? queueBegun(w) : queueOn(t, false, []);
     case 'at': return turnAt(t, op.token);
-    case 'join': return joinQueue(t, op.tokens.filter((id) => w.token(id) !== undefined));
+    case 'join': return op.roll ? joinRolling(w, op.tokens, env) : joinQueue(t, op.tokens.filter((id) => w.token(id) !== undefined));
     case 'leave': return leaveQueue(t, op.token);
     case 'init': return setInitiative(t, op.token, op.init);
-    case 'roll': {
-      let next = t;
-      for (const s of t?.queue?.list ?? []) {
-        const c = w.char(w.token(s.token)?.char ?? '');
-        if (s.init === null && c) next = setInitiative(next, s.token, 1 + Math.floor(env.random() * 20) + sheetCalc(c, () => true).initiative.value);
-      }
-      return next;
-    }
+    case 'roll': return rollInitiative(w, t, env);
   }
 }
 

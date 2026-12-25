@@ -31,7 +31,9 @@ export type TurnOp =
   | { kind: 'end'; conditions?: boolean; zones?: boolean }
   /** The turn goes to this figurine; no round passes. */
   | { kind: 'at'; token: Id }
-  | { kind: 'join'; tokens: Id[] }
+  /** Into the order. `roll`: the order begins when there is none, and those of them without a number get one, as by `roll`;
+   * a character with an owner gets none: its player rolls. */
+  | { kind: 'join'; tokens: Id[]; roll?: true }
   | { kind: 'leave'; token: Id }
   | { kind: 'init'; token: Id; init: number | null }
   /** 1d20 + initiative of the sheet for everyone in the list who has no number yet. */

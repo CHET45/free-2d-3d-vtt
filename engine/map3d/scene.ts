@@ -30,6 +30,7 @@ export function sceneOfMap(page: ScenePage): SceneDef {
   return {
     title: page.meta.title,
     ...(page.meta.subtitle ? { subtitle: page.meta.subtitle } : {}),
+    flat: true,
     lighting: 'day',
     sky: AROUND,
     fog: null,

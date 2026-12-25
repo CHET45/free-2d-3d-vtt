@@ -12,9 +12,10 @@
 8. [The character workshop](en/workshop.md)
 9. [How secrets are kept](en/secrets.md)
 10. [The table behind your own domain](en/reverse-proxy.md)
-11. [The table in Docker](en/docker.md)
-12. [Updating the table](en/updating.md)
-13. [If something is not right](en/troubleshooting.md)
+11. [An address that stays](en/permanent-address.md)
+12. [The table in Docker](en/docker.md)
+13. [Updating the table](en/updating.md)
+14. [If something is not right](en/troubleshooting.md)
 
 ## Ведущему
 
@@ -28,9 +29,10 @@
 8. [Мастерская персонажа](guide/workshop.md)
 9. [Как защищены секреты](guide/secrets.md)
 10. [Сервер за своим доменом](reverse-proxy.md)
-11. [Стол в Docker](guide/docker.md)
-12. [Как обновиться](guide/updating.md)
-13. [Если что-то не так](guide/troubleshooting.md)
+11. [Постоянный адрес](guide/permanent-address.md)
+12. [Стол в Docker](guide/docker.md)
+13. [Как обновиться](guide/updating.md)
+14. [Если что-то не так](guide/troubleshooting.md)
 
 ## For the author of scenes and abilities
 

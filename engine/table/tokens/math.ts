@@ -64,17 +64,21 @@ export function facingAlong(ax: number, az: number, bx: number, bz: number, fall
   return Math.hypot(dx, dz) < FACING_STEP ? fallback : Math.atan2(dx, dz);
 }
 
-/** How much of a plate is shown. `active`: hovered, selected or in hand. `labels`: place labels are shown right now. */
+/**
+ * How much of a plate is shown. `active`: hovered, selected or in hand. `labels`: place labels are shown right now.
+ * `high`: the figurine stands high over its floor; its mark «↑30» stays with it when nothing else of the plate is shown.
+ */
 export function plateLevel(i: {
-  shown: boolean; active: boolean; pc: boolean; own: boolean; distance: number; mode: PlateMode; labels: boolean;
+  shown: boolean; active: boolean; pc: boolean; own: boolean; distance: number; mode: PlateMode; labels: boolean; high?: boolean;
 }): PlateLevel {
   if (!i.shown) return 'off';
   if (i.active) return 'full';
-  if (i.mode === 'hover') return 'off';
+  const none = i.high ? 'mark' : 'off';
+  if (i.mode === 'hover') return none;
   if (!i.labels) return 'dot';
   if (i.mode === 'all' || i.pc || i.own) return i.distance <= 40 ? 'name' : 'dot';
   if (i.distance <= 20) return 'name';
-  return i.distance <= 40 ? 'dot' : 'off';
+  return i.distance <= 40 ? 'dot' : none;
 }
 
 export interface HpBar {

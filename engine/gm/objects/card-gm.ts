@@ -424,7 +424,7 @@ export function copyObject(ctx: ObjectsCtx, id: Id): Promise<void> {
   if (t.aura !== undefined) traits.aura = t.aura;
   if (t.lasting !== undefined) traits.lasting = { left: t.lasting.of, of: t.lasting.of };
   const init: Omit<ObjectInit, 'p'> = {
-    body: o.body, tpl: o.tpl, name: starter.original(o.name), note: starter.original(o.note), gmNotes: o.gmNotes, ry: o.ry, s: o.s, hidden: o.hidden,
+    body: o.body, tpl: o.tpl, name: starter.originalOf(o.id, o.name), note: starter.originalOf(o.id, o.note), gmNotes: starter.originalOf(o.id, o.gmNotes), ry: o.ry, s: o.s, hidden: o.hidden,
     solid: o.solid, walk: o.walk, traits,
   };
   return placeObject(ctx.table, ctx.layer, init).then(() => {});
@@ -439,7 +439,7 @@ export function saveToLibrary(ctx: ObjectsCtx, id: Id): Promise<void> {
     if (!o || o.view !== 'gm' || (o.body.kind !== 'shape' && o.body.kind !== 'zone')) return;
     const hp = hpOf(o);
     const item: LibraryItem = {
-      id: '', group: SAVED_GROUP, name: starter.original(o.name), note: starter.original(o.note), body: o.body, hp: hp.hpMax, tough: hp.tough,
+      id: '', group: SAVED_GROUP, name: starter.originalOf(o.id, o.name), note: starter.originalOf(o.id, o.note), body: o.body, hp: hp.hpMax, tough: hp.tough,
       solid: o.solid, walk: o.walk, shatter: hp.shatter, hidden: o.hidden, aura: auraOf(o), rounds: roundsOf(o)?.of ?? null,
     };
     // a door keeps its kind, never what it is now (open, locked); a lever never takes its link to this scene along

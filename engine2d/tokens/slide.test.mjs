@@ -105,6 +105,26 @@ test('a figurine that stands near the edge is nudged there without the map runni
   g.end(at(x0 + 20, y0 + 60), 'drop');
 });
 
+test('a figurine pressed right at the edge is led past it: pushed to the very edge of the screen, or held there a moment', async () => {
+  for (const [x, wait] of [[599, 0], [590, 1]]) {
+    dom.reset();
+    const s = await setup();
+    // 10 px from the right edge of the open map
+    s.b.app.ctx.setView({ x: 15.75 - 290 / 20, z: 11.25, scale: 20 });
+    const [x0, y0] = s.b.app.ctx.toScreen(15.75, 11.25);
+    const g = s.handler().down(at(x0, y0));
+    const before = s.view().x;
+    g.move(at(x, y0 + 6));
+    if (wait > 0) {
+      s.tick();
+      assert.equal(s.view().x, before, 'not at once');
+      for (let t = 0; t < wait; t += 0.05) s.tick();
+    } else s.tick();
+    assert.ok(s.view().x > before, String(x));
+    g.end(at(x, y0), 'drop');
+  }
+});
+
 test('the map slides as far in a second on a slow device as on a fast one', async () => {
   const far = async (dt) => {
     dom.reset();

@@ -159,7 +159,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       id: { read: entityId, optional: true }, name: { read: text(LIMITS.title, { min: 1 }), optional: true },
       tokens: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds, unique: true }) },
     }),
-    'encounter:set': request<Req<'encounter:set'>>({ id: { read: entityId }, name: { read: text(LIMITS.title, { min: 1 }), optional: true }, gone: { read: flag, optional: true } }),
+    'encounter:set': request<Req<'encounter:set'>>({ id: { read: entityId }, name: { read: text(LIMITS.title, { min: 1 }), optional: true }, turns: { read: flag, optional: true }, gone: { read: flag, optional: true } }),
     'encounter:place': request<Req<'encounter:place'>>({
       id: { read: entityId, optional: true },
       figures: { read: listOf((v, path, out) => readObject(v, path, out, ENCOUNTER_SPOT, 'request'), { min: 1, max: LIMITS.removeIds }) },

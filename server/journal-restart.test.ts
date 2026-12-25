@@ -92,6 +92,26 @@ const texts = (list: JournalEntry[]) => list.map((e) => JSON.stringify(e));
 const leaks = (anything: unknown) => NOT_MIO.filter((s) => JSON.stringify(anything).includes(s));
 
 describe('the journal over a restart', () => {
+  test('a roll keeps the name of its character for a player who read it, when that figure is out of his sight; another never reads it', async () => {
+    const r = await room('journal-knew');
+    try {
+      const gm = await r.gm();
+      await r.player('Мио');
+      const named = (c: TestClient) => c.snapshot.journal.flatMap((e) => (e.kind === 'roll' ? [e.roll.char?.name ?? null] : []));
+      await r.ok(gm, 'token:patch', { id: 't-guard', hidden: false });
+      await roll(r, gm, 'удар', 'all', 'guard');
+      await r.ok(gm, 'token:patch', { id: 't-guard', hidden: true });
+      await roll(r, gm, 'засада', 'all', 'guard');
+      assert.deepEqual(named(await r.player('Мио')), ['Страж', null], 'a reload changes no line');
+      assert.deepEqual(named(await r.player('Катя')), [null, null], 'she came when it was hidden');
+      await r.restart();
+      assert.deepEqual(named(await r.player('Мио')), ['Страж', null], 'nor does a restart');
+      assert.deepEqual(named(await r.player('Катя')), [null, null]);
+    } finally {
+      await r.done();
+    }
+  });
+
   test('every screen gets the lines it got before, and a line for others reaches a player neither on connect nor live', async () => {
     const r = await room('journal-restart');
     try {

@@ -7,9 +7,9 @@
 // the selected figurine takes it in hand, which is the tool mode `move-token`: unlike a drag, a carry
 // leaves the camera free, so the view can be turned and a level switched before the figurine is put down.
 //
-// Without a mouse the arrows lead the selected figurine the same way: the first one takes it in hand as a carry, each
-// one moves the spot it would go to a step across the floor (along the grid line nearest the view), found as the
-// pointer finds it (`ground`: the barrier and the cells of the table), Enter puts it there, Escape gives it back.
+// Without a mouse the arrows lead the selected figurine: the first one takes it in hand as a carry (the camera stays
+// free), each one moves it a step across the floor (along the grid line nearest the view) as a drag to that spot would:
+// it slides along what is in the way, and the others see it go. Enter leaves it there, Escape brings it back.
 
 import * as THREE from 'three';
 import type { Gesture, InputHandler, InputMode, Pointer } from '../../input-core.ts';
@@ -60,8 +60,8 @@ export interface PointerDeps {
   later(fn: () => void, ms: number): () => void;
   /** `touch`: a finger, which gets a wider reach than a mouse. */
   pick(clientX: number, clientY: number, touch: boolean): Id | null;
-  /** The floor under a screen point. */
-  ground(clientX: number, clientY: number): THREE.Vector3 | null;
+  /** The floor under a screen point; `from`: the arrows look for it, the way there is a drag's from this spot. */
+  ground(clientX: number, clientY: number, from?: THREE.Vector3): THREE.Vector3 | null;
   token(id: Id): PointerToken | null;
   selected(): Id | null;
   /** Local, immediate: the token in hand follows without a glide; it stands on a floor. */
@@ -83,7 +83,7 @@ export interface PointerDeps {
   ahead?(): [number, number];
   /** The arrows led the figurine's spot here: the view may follow it. */
   led?(p: THREE.Vector3): void;
-  out: Pick<TokenManagerOptions, 'onSelect' | 'onGrab' | 'onMove' | 'onRelease'>;
+  out: Pick<TokenManagerOptions, 'onSelect' | 'onGrab' | 'onMove' | 'onBack' | 'onRelease'>;
 }
 
 export interface TokenPointer {
@@ -94,6 +94,8 @@ export interface TokenPointer {
   inHand(): Id | null;
   /** The token may no longer be moved or its level hid: what holds it ends as cancelled. */
   cancel(id: Id): void;
+  /** The page lost the keys: a figurine the arrows moved goes back, as one in a drag does. False when they moved none. */
+  keysGone(): boolean;
   /** The token is gone: what holds it ends, and nothing is told to anyone. */
   drop(id: Id): void;
   /**
@@ -118,6 +120,8 @@ const NO_WAY = t('Дальше не пройти');
 const KEY_TIP = t('Стрелки — шаг · Enter — поставить · Esc — отмена');
 /** One press of an arrow: five feet, a cell of the rules. */
 export const KEY_STEP_M = 5 * FT;
+/** The pieces a step is looked for in. */
+const PIECES = 6;
 /** A step is refused when the floor it finds lies less than this share of it the asked way (a wall, an edge). */
 const STEP_SHARE = 0.5;
 
@@ -151,8 +155,9 @@ export function createPointer(d: PointerDeps): TokenPointer {
   let carried: Id | null = null;
   /** The carry ended with the figurine put down, not put back. */
   let placed = false;
-  /** The spot the arrows led the carried figurine to; null while they have not. */
-  let led: THREE.Vector3 | null = null;
+  /** Where the arrows took the carried figurine from; null while they have not moved it. */
+  let led: { p: THREE.Vector3; up: Vec3; ry: number } | null = null;
+  let steppedAt = -Infinity;
 
   const carry: InputMode = {
     id: CARRY,
@@ -176,39 +181,45 @@ export function createPointer(d: PointerDeps): TokenPointer {
     key(k) {
       if (k.handled) return false;
       const way = ARROWS[k.code];
-      if (way) return onStage() && step(way[0], way[1]);
+      if (way) {
+        if (!onStage()) return false;
+        // a held key is faster than the spots go out: one left out would make a straight line of a corner
+        return (k.repeat && d.now() - steppedAt < MOVE_EVERY) || step(way[0], way[1]);
+      }
       if (k.code === 'Enter' || k.code === 'NumpadEnter') return enterOnStage() && place();
       return false;
     },
     hover(p) {
-      // the mouse moved over the scene: it leads the carry from now on, as its click would put it where it points
-      led = null;
       const id = carried;
       const t = id === null ? null : d.token(id);
       if (id !== null && t) {
         const spot = d.pick(p.x, p.y, false) === id ? null : d.ground(p.x, p.y);
-        d.measure(spot ? { id, from: t.p, fromUp: upOf(t), to: spot, over: 'spot' } : null);
+        d.measure(spot ? { id, from: led?.p ?? t.p, fromUp: led?.up ?? upOf(t), to: spot, over: 'spot' } : null);
       }
       return { tip: CARRY_TIP, cursor: 'crosshair' };
     },
     // any end but a placement puts the figurine back: Escape, another tool, a click on the figurine itself
     exit() {
       const id = carried;
+      const back = led;
       led = null;
       if (id === null) return;
       carried = null;
       d.setHand(null, null);
       if (placed) return;
       d.measure(null);
-      d.out.onRelease(id);
+      if (back === null) return d.out.onRelease(id);
+      // its steps went out: the other screens hold them
+      d.back(id, back.p, back.ry, back.up);
+      d.out.onBack(id, [back.p.x, back.p.y, back.p.z], back.ry, back.up);
     },
   };
 
   /** The carried figurine is put on `spot`, facing the way it went: one final move, the end of the carry. */
   const putDown = (id: Id, t: PointerToken, spot: THREE.Vector3): void => {
-    const from = t.p.clone();
-    const fromUp = upOf(t);
-    const ry = facingAlong(from.x, from.z, spot.x, spot.z, t.ry);
+    const from = led?.p ?? t.p.clone();
+    const fromUp = led?.up ?? upOf(t);
+    const ry = facingAlong(t.p.x, t.p.z, spot.x, spot.z, t.ry);
     placed = true;
     d.put(id, spot, ry);
     d.measure({ id, from, fromUp, to: spot, over: 'figure' });
@@ -227,19 +238,20 @@ export function createPointer(d: PointerDeps): TokenPointer {
       if (t.own && t.blocked) d.hint(t.blocked);
       return t.own;
     }
-    if (carried === null) {
-      startCarry(id);
-      d.hint(KEY_TIP);
-    }
-    const from = led ?? t.p.clone();
+    if (carried === null) startCarry(id);
+    const from = t.p.clone();
     // along the grid line nearest to where the camera looks: up the screen is away from it
     const [ax, az] = d.ahead();
     const [fx, fz] = Math.abs(ax) >= Math.abs(az) ? [Math.sign(ax) || 1, 0] : [0, Math.sign(az) || 1];
     const mx = -fz * dx - fx * dy;
     const mz = fx * dx - fz * dy;
-    const want = new THREE.Vector3(from.x + mx * KEY_STEP_M, from.y, from.z + mz * KEY_STEP_M);
-    const [sx, sy] = d.onScreen(want);
-    const spot = d.ground(sx, sy);
+    // in short pieces, as a hand goes: past the jamb of a door the figurine comes back to the line it was led along
+    let spot: THREE.Vector3 | null = null;
+    for (let i = 1; i <= PIECES; i++) {
+      const far = (KEY_STEP_M * i) / PIECES;
+      const [sx, sy] = d.onScreen(new THREE.Vector3(from.x + mx * far, from.y, from.z + mz * far));
+      spot = d.ground(sx, sy, spot ?? from) ?? spot;
+    }
     if (!spot) {
       d.hint(NO_FLOOR);
       return true;
@@ -248,9 +260,15 @@ export function createPointer(d: PointerDeps): TokenPointer {
       d.hint(NO_WAY);
       return true;
     }
-    led = spot.clone();
-    d.measure({ id, from: t.p, fromUp: upOf(t), to: led, over: 'spot' });
-    d.led?.(led);
+    // after what slid it past a wall may have said
+    if (led === null) d.hint(KEY_TIP);
+    led ??= { p: from, up: upOf(t), ry: t.ry };
+    steppedAt = d.now();
+    const ry = facingAlong(from.x, from.z, spot.x, spot.z, t.ry);
+    d.put(id, spot, ry);
+    d.measure({ id, from: led.p, fromUp: led.up, to: spot, over: 'figure' });
+    d.out.onMove(id, [spot.x, spot.y, spot.z], ry, false, [...FLOOR]);
+    d.led?.(spot);
     return true;
   }
 
@@ -258,7 +276,7 @@ export function createPointer(d: PointerDeps): TokenPointer {
     const id = carried;
     const t = id === null ? null : d.token(id);
     if (id === null || !t || led === null) return false;
-    putDown(id, t, led);
+    putDown(id, t, t.p.clone());
     return true;
   }
 
@@ -306,7 +324,7 @@ export function createPointer(d: PointerDeps): TokenPointer {
       grabbed: false,
       moved: false,
       streamed: false,
-      // Positions that went out are held by the server and by other screens: only a final move brings them back.
+      // Positions that went out are held by the server and by other screens: the table brings them back.
       // When none went out, the table hears a release and nothing was ever sent.
       cancel() {
         if (!state.live) return;
@@ -314,7 +332,7 @@ export function createPointer(d: PointerDeps): TokenPointer {
         if (!state.grabbed) return;
         d.measure(null);
         if (state.moved) d.back(id, start, startRy, startUp);
-        if (state.streamed) d.out.onMove(id, [start.x, start.y, start.z], startRy, true, startUp);
+        if (state.streamed) d.out.onBack(id, [start.x, start.y, start.z], startRy, startUp);
         else d.out.onRelease(id);
       },
       silence() {
@@ -438,6 +456,11 @@ export function createPointer(d: PointerDeps): TokenPointer {
     cancel(id) {
       if (drag?.id === id) drag.cancel();
       if (carried === id) d.leaveMode(CARRY);
+    },
+    keysGone() {
+      if (carried === null || led === null) return false;
+      d.leaveMode(CARRY);
+      return true;
     },
     drop(id) {
       if (drag?.id === id) drag.silence();

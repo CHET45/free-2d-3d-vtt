@@ -308,9 +308,10 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     // turn bar has the row under it
     const bar = strip.getBoundingClientRect();
     const barBottom = bar.bottom - hud.getBoundingClientRect().top;
-    hud.style.setProperty('--sh-tb', `${Math.max(blockBottom(), strip.classList.contains('sh-row1') ? barBottom : 0)}px`);
-    // on a phone the notices stand under the round and the order of turns, wherever these were put (net/session.css)
+    // on a phone the notices stand under the round and the order of turns, wherever these were put (net/session.css): they
+    // are put there first, for the bottom of the block reads where they stand
     hud.style.setProperty('--sh-nt', bar.height > 0 ? `${barBottom + ROW_GAP}px` : '0px');
+    hud.style.setProperty('--sh-tb', `${Math.max(blockBottom(), strip.classList.contains('sh-row1') ? barBottom : 0)}px`);
     hud.style.setProperty('--sh-hh', `${root.offsetHeight || 0}px`);
     dock.root.classList.toggle('sh-lift', out.lift);
     // what stands at the right edge (the place card) keeps clear of the dock

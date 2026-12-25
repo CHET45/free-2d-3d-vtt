@@ -16,6 +16,7 @@ import { refusalText } from '../table/ui/errors.ts';
 import { addBox, barsOf, noBoxes, type BoxArrays, type BoxStyle } from './boxes.ts';
 import { inTheWay, pieces, screenOf, type Look, type P3, type Screen } from './cutaway.ts';
 import type { RaisedFog } from './fog.ts';
+import { wallAlong } from './outline.ts';
 import { SLAB } from './slab.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -133,6 +134,8 @@ export interface WallLid {
 
 export interface RaisedWalls {
   lid(over: WallLid | null): void;
+  /** How far from a spot along (dx, dz), a unit, to the first wall or closed door the viewer knows of, up to `far` metres; Infinity: farther. */
+  stop(x: number, z: number, dx: number, dz: number, far: number): number;
   dispose(): void;
 }
 
@@ -176,6 +179,8 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
   const keyOf = ({ a, b }: Bar): string => [...a, ...b].map((n) => n.toFixed(2)).join();
   /** The lines that make rooms: the known walls and doorways. */
   let around: Bar[] = [];
+  /** The known walls that are not looked over. */
+  let solid: Bar[] = [];
   let standing: Standing[] = [];
   /** The leaves that go down with their doorway; `share`: what is left of the height then. */
   const hung = new Map<THREE.Mesh, { door: DoorView; screen: Screen; share: number }>();
@@ -257,7 +262,8 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
     have = { k, text };
     const b = noBoxes();
     const doors = barsOf(k.doors);
-    around = [...barsOf(k.walls), ...doors];
+    solid = barsOf(k.walls);
+    around = [...solid, ...doors];
     standing = [];
     /** Boxes that go down as one: `low` gives the height of each corner then, from its height now. */
     const add = (bar: Bar, tall: number, boxes: () => void, low: (y: number) => number): void => {
@@ -378,6 +384,9 @@ export function attachRaisedWalls(table: Table3D, sight: MapSight, fog: RaisedFo
       for (const m of leaves.values()) m.userData.text = '';
       showDoors();
     },
+    stop: (x, z, dx, dz, far) => wallAlong(
+      [...solid, ...[...leaves.values()].map((m) => m.userData.door as DoorView).filter((d) => !d.open)], x, z, dx, dz, far,
+    ),
     dispose() {
       live = false;
       for (const off of offs) off();

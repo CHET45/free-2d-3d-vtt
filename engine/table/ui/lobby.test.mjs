@@ -39,6 +39,21 @@ test('nothing shows before the first snapshot; then the lobby opens for a player
   assert.equal(l.querySelector('.lobby-close'), null);
 });
 
+test('a lobby the server opens takes no focus from a field somebody types in; with none it has it', async () => {
+  const chars = [sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')];
+  const field = document.createElement('input');
+  document.body.appendChild(field);
+  field.focus();
+  open(chars);
+  await settle();
+  assert.ok(lobby());
+  assert.equal(document.activeElement, field);
+  dom.reset();
+  open(chars);
+  await settle();
+  assert.ok(document.querySelector('.lobby').contains(document.activeElement));
+});
+
 test('the name the GM gave the campaign stands over the question; the default one says nothing', () => {
   open([sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')]);
   assert.equal(lobby().querySelector('.lobby-campaign'), null);

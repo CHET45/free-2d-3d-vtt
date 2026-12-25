@@ -18,7 +18,7 @@ import { installTokenDebug } from './debug.ts';
 import { toDisplay } from './display.ts';
 import { createTokenManager } from './manager.ts';
 import { rightClick, wrapAngle } from './math.ts';
-import { ARROWS, createEdgeHold, cycle, edgeShift, onStage, openStage } from '../../stage-keys.ts';
+import { ARROWS, createEdgeHold, cycle, edgeShift, onStage, openStage, SLIDE_EDGE_PX } from '../../stage-keys.ts';
 import type { TokenDisplay, TokenHost, TokenManager } from './types.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -49,8 +49,6 @@ type Barrier = Parameters<TokenLayer['setBarrier']>[0];
 const CARRY_MODE = 'move-token';
 
 const NOT_NOW = t('Сейчас фигурку двигать нельзя');
-/** A finger carrying a figurine this near an edge of what the panels leave open slides the camera, CSS pixels. */
-const SLIDE_EDGE_PX = 44;
 /** At the very edge the view slides this fast, CSS pixels a second (at the depth of the camera's target). */
 const SLIDE_PX_S = 700;
 /** One press of Q or E turns the selected figurine by this much; Q turns it to its left. */
@@ -150,7 +148,7 @@ export function attachTokens(table: Table): TokenLayer {
   host.broke = (what, err) => ctx.broke(what, err);
   const pickGround = host.pickGround;
   // the pointer takes every spot of a figurine in hand from here, drag and carry alike, so the floor it sees ends at a barrier
-  host.pickGround = (x, y) => {
+  host.pickGround = (x, y, last) => {
     const floor = pickGround(x, y);
     const snap = table.slots.snapSpot;
     const id = floor && (barrier || snap) ? manager.inHand() : null;
@@ -159,7 +157,7 @@ export function attachTokens(table: Table): TokenLayer {
     const spot = floor;
     if (snap) [spot.x, spot.z] = snap(store.charOf(id)?.look ?? null, floor.x, floor.z);
     if (!barrier) return spot;
-    return barrier(id, hand.feet(new THREE.Vector3(), false), spot, ctx.input.mode() === CARRY_MODE ? 'carry' : 'drag');
+    return barrier(id, last ?? hand.feet(new THREE.Vector3(), false), spot, ctx.input.mode() === CARRY_MODE && !last ? 'carry' : 'drag');
   };
 
   const manager = createTokenManager(host, {
@@ -171,6 +169,10 @@ export function attachTokens(table: Table): TokenLayer {
       store.hold(id);
     },
     onMove,
+    onBack(id, p, ry, up) {
+      from = null;
+      store.putBack(id, p, ry, up);
+    },
     onRelease(id) {
       from = null;
       store.release(id);
@@ -194,7 +196,7 @@ export function attachTokens(table: Table): TokenLayer {
     return toDisplay({
       token: {
         id, char: token.char, p: token.p, ry: token.ry, up: token.up, path: token.path, label: token.label, hidden: token.hidden,
-        states: token.states, act: token.act, summon: token.summon,
+        states: token.states, act: token.act, summon: token.summon, ...(ctx.def.flat ? { high: token.height } : {}),
       },
       card: card && { kind: card.kind, name: card.name, subtitle: card.subtitle, portrait: card.portrait, look: card.look },
       hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
@@ -273,7 +275,7 @@ export function attachTokens(table: Table): TokenLayer {
       held = { from: at.from, edge: createEdgeHold() };
       held.edge(edgeShift(at.from.x, at.from.y, open, SLIDE_EDGE_PX));
     }
-    const [sx, sy] = held.edge(edgeShift(at.x, at.y, open, SLIDE_EDGE_PX));
+    const [sx, sy] = held.edge(edgeShift(at.x, at.y, open, SLIDE_EDGE_PX), at, dt);
     if (sx === 0 && sy === 0) return false;
     const k = (dt * SLIDE_PX_S) / SLIDE_EDGE_PX;
     const cap = (v: number): number => Math.max(-SLIDE_EDGE_PX, Math.min(SLIDE_EDGE_PX, v)) * k;
@@ -292,6 +294,14 @@ export function attachTokens(table: Table): TokenLayer {
   let phase = store.phase();
   const canvas = ctx.renderer.domElement;
   const pointerLeft = (): void => manager.pointerLeft();
+  const keysGone = (): void => void manager.keysGone();
+  const hidden = (): void => {
+    if (document.visibilityState === 'hidden') keysGone();
+  };
+  // a test's stand-in has no window
+  const page = typeof window === 'undefined' || typeof window.addEventListener !== 'function' ? null : window;
+  page?.addEventListener('blur', keysGone);
+  if (page) document.addEventListener('visibilitychange', hidden);
   canvas.addEventListener('pointerleave', pointerLeft, { passive: true });
   // A right click on a figurine opens its menu («Записать», engine/table/ui/records.ts) on the release, on every system
   // (macOS and Linux fire contextmenu on the press, Windows on the release); a right drag stays the camera's pan
@@ -320,6 +330,10 @@ export function attachTokens(table: Table): TokenLayer {
   const offs: Array<() => void> = [
     () => ctx.labelsYield?.(() => []),
     () => canvas.removeEventListener('pointerleave', pointerLeft),
+    () => {
+      page?.removeEventListener('blur', keysGone);
+      if (page) document.removeEventListener('visibilitychange', hidden);
+    },
     () => canvas.removeEventListener('pointerdown', pressed, { capture: true }),
     () => canvas.removeEventListener('pointerup', released),
     () => canvas.removeEventListener('contextmenu', noMenu),

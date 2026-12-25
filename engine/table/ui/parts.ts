@@ -83,6 +83,8 @@ export function typedStep(text: string, current: number): Step | undefined {
   const by = SIGNED.test(text) ? parseNumber(text, 0, { min: -LIMITS.counter[1], max: LIMITS.counter[1], relative: true }) : undefined;
   return by === undefined ? undefined : { was: current, by };
 }
+/** A step is sent also when the number shown would not change (`anyway` of a field), as a press of a button is. */
+export const isStep = (text: string): boolean => !!typedStep(text, 0)?.by;
 
 const step = (e: MouseEvent): number => (e.shiftKey ? 5 : 1);
 
@@ -97,7 +99,7 @@ export function quickHp(table: Table, who: Target, v: Hp, disabled: boolean): Tp
         ${field<number>({
           value: v.hp,
           parse: (text, current) => readVital(text, current, LIMITS.hp, table.store.hpOf(who)?.hpMax ?? v.hpMax),
-          commit: (hp, _shown, text) => table.store.patchVitals(who, setHp(hp, typedStep(text, v.hp))),
+          anyway: isStep, commit: (hp, _shown, text) => table.store.patchVitals(who, setHp(hp, typedStep(text, v.hp))),
           reset: true,
         })}>
       <button class="icon-btn step" type="button" aria-label=${t('Прибавить')} ?disabled=${disabled} @click=${(e: MouseEvent) => hpStep(table, who, step(e))}>+</button>
@@ -126,7 +128,7 @@ export function counterRow(table: Table, who: Target, c: Counter, access: 'full'
       ${field<number>({
         value: c.cur,
         parse: (text, current) => readVital(text, current, LIMITS.counter, latest().max ?? LIMITS.counter[1]),
-        commit: (cur, _shown, text) => table.store.patchVitals(who, setCounterCur(c.id, cur, typedStep(text, c.cur))),
+        anyway: isStep, commit: (cur, _shown, text) => table.store.patchVitals(who, setCounterCur(c.id, cur, typedStep(text, c.cur))),
         reset: true,
       })}>
     <span class="counter-max">${c.max === null ? '' : `/ ${c.max}`}</span>

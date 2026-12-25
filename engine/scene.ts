@@ -117,6 +117,8 @@ export interface SceneDef {
   cameraBox?: { min: Vec3; max: Vec3 };
   /** Sun shadows cover a square of this half-size (metres) around `center` (world). */
   shadow?: { radius: number; center?: Vec3 };
+  /** The scene is a flat map raised (engine/map3d): a figurine may stand high over its floor there (Token.height). */
+  flat?: true;
   /** Extra lines for the help card: [what, how]. */
   help?: Array<[string, string]>;
   /**

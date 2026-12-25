@@ -20,9 +20,10 @@ right one moves, the wheel zooms. The key `Home` shows everything again. A flat 
 **A fight.** Act whenever the table agrees. When the game master keeps an order of turns, the portraits stand under the round:
 “You are next” comes one turn before yours, and in your turn **End my turn** passes it on.
 
-**Height.** On a flat map the menu of your figure (right click) has **Height…**: how many feet it stands over the floor, when
+**Height.** On a flat map, and in its 3D view, the menu of your figure (right click) has **Height…**: how many feet it stands over the floor, when
 it flies or stands on a balcony. The figure then shows “↑30”, and the ruler and the range of abilities count the difference
-of height. Walls and what your character sees stay as they are. 0 puts it back on the floor.
+of height. Walls and what your character sees stay as they are. 0 puts it back on the floor, and so do
+stairs. In the 3D view the figure is raised, and the dark spot under it is its place on the floor.
 
 **Stairs.** A map may have several floors. Bring your figure to the stairs, and the button **Go up** or **Go down** appears over
 the bottom panel. The floors you have been to are listed under the name of the scene.

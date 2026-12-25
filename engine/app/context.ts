@@ -11,6 +11,7 @@ import type { BuiltScene, LevelDef, Place, SceneBuilder, SceneDef, Vec3 } from '
 import type { ScenePieces } from '../scene-pieces.ts';
 import type { QualityControl } from '../settings/control.ts';
 import type { GroundAsk } from '../surfaces.ts';
+import type { FigureUnder } from '../world/ruler.ts';
 import type { ButtonDef, UI } from '../ui.ts';
 import type { CameraRig } from '../world/camera.ts';
 import type { SceneLights } from '../world/lights.ts';
@@ -65,7 +66,10 @@ export interface AppContext {
   shownAt(y: number): boolean;
   /** Whether a floor shown over a point hides it from above: the floors of a raised map, never those of a scene of code. */
   covered(p: { x: number; y: number; z: number }): boolean;
-  /** How far from a spot along (dx, dz), a unit, its floor goes on, looked at up to `far` metres: an upper floor of a raised map ends. */
+  /**
+   * How far from a spot along (dx, dz), a unit, one goes on over its floor, looked at up to `far` metres: on a raised map
+   * an upper floor ends, a wall or a closed door stops, and a player's way is told no farther than he ever saw.
+   */
   floorEnd(p: Vec3, dx: number, dz: number, far: number): number;
   storeys: Storeys;
   /** Whether a surface shown now is right under a point: the top steps of a stair to a hidden level are. */
@@ -78,6 +82,8 @@ export interface AppContext {
   pickSpot(clientX: number, clientY: number): THREE.Vector3 | null;
   /** Metres from the camera to the first surface drawn and not looked through (glass, water) under a screen position: the scene, its roof, what `addScreens` gives. Infinity: none. */
   depthAt(clientX: number, clientY: number): number;
+  /** The figurine under a point of the screen, for the ruler: on a raised flat map a path begins and ends on one, at its height. */
+  setFigureAt(fn: FigureUnder | null): void;
   /** Objects outside the scene's levels that hide what is behind them, asked at every `depthAt`; returns the removal. */
   addScreens(list: () => readonly THREE.Object3D[]): () => void;
   /** Whether the table lets one stand on a thing of the scene file; null from it: as the scene says (`walk`). */

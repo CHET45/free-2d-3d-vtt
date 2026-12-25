@@ -148,6 +148,7 @@ function stage(over = {}, page = [], host = {}) {
     onSelect: (id) => log.push(`select ${id}`),
     onGrab: (id) => log.push(`grab ${id}`),
     onMove: (id, p, ry, final) => log.push(`${final ? 'final' : 'move'} ${id} ${round(p[0])},${round(p[2])}`),
+    onBack: (id, p) => log.push(`goes back ${id} ${Math.round(p[0] * 100) / 100},${Math.round(p[2] * 100) / 100}`),
     onRelease: (id) => log.push(`release ${id}`),
     onProblem: (id, text) => log.push(`problem ${id} ${text}`),
     ...over,

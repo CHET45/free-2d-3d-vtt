@@ -239,6 +239,11 @@ function fakeStore({ gm = false } = {}) {
       Object.assign(s.tokenMap.get(id), { p, ry });
       s.emit({ topic: 'moves', ids: [id] });
     },
+    putBack(id, p, ry) {
+      s.calls.push(`putBack ${id} ${p.map((v) => Math.round(v * 100) / 100).join(',')} ${Math.round(ry * 1000) / 1000}`);
+      Object.assign(s.tokenMap.get(id), { p, ry });
+      s.emit({ topic: 'moves', ids: [id] });
+    },
     release: (id) => s.calls.push(`release ${id}`),
     on(topics, fn) {
       const list = Array.isArray(topics) ? topics : [topics];

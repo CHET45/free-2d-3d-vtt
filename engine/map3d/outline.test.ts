@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawnOf, edgeAlong, overFloor, rimOf, solidAt, wholeOf } from './outline.ts';
+import { drawnOf, edgeAlong, overFloor, rimOf, solidAt, wallAlong, wholeOf } from './outline.ts';
 
 /** A picture of `#` (there) and `.` (clear), a metre a cell. */
 const picture = (...rows: string[]) => {
@@ -43,4 +43,13 @@ test('dots all over the picture make no sides', () => {
 test('a line of the grid is drawn over the floor alone', () => {
   assert.deepEqual(overFloor(picture('.#.#'), [0, 0.5], [4, 0.5], 1), [[[1, 0.5], [2, 0.5]], [[3, 0.5], [4, 0.5]]]);
   assert.deepEqual(overFloor(wholeOf(3, 3), [0, 0], [0, 3], 1), [[[0, 0], [0, 3]]]);
+});
+
+test('a way over a raised map ends at the first line it meets, not at one behind or beside it', () => {
+  const lines: Array<{ a: [number, number]; b: [number, number] }> = [{ a: [4, 0], b: [4, 2] }, { a: [6, 0], b: [6, 8] }];
+  assert.ok(Math.abs(wallAlong(lines, 1, 1, 1, 0, 9) - 3) < 1e-9);
+  assert.ok(Math.abs(wallAlong(lines, 1, 5, 1, 0, 9) - 5) < 1e-9, 'past the end of the near one');
+  assert.equal(wallAlong(lines, 1, 1, -1, 0, 9), Infinity);
+  assert.equal(wallAlong(lines, 1, 1, 0, 1, 9), Infinity, 'along both');
+  assert.equal(wallAlong(lines, 1, 1, 1, 0, 2), Infinity, 'farther than asked');
 });

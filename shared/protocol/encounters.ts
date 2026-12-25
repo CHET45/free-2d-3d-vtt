@@ -13,11 +13,12 @@ export interface EncounterRequests {
    * scene from now on (`TokenView.encounter`).
    */
   'encounter:save':  { req: { id?: Id; name?: string; tokens: Id[] };        res: { id: Id; left: number } };
-  /** GM only: another name, deleted, or brought back. */
-  'encounter:set':   { req: { id: Id; name?: string; gone?: boolean };       res: {} };
+  /** GM only: another name, deleted, or brought back; `turns`: whether it goes into the order of turns as it is put down. */
+  'encounter:set':   { req: { id: Id; name?: string; turns?: boolean; gone?: boolean }; res: {} };
   /**
    * GM only: puts its figurines down, all hidden, with the hit points of their sheets. `left`: those whose character is
    * deleted, has a player by now, or is unique and stands on the scene already. Too many for the scene: none is put.
+   * An encounter with `turns` goes into the order of turns too (`join` with `roll` of turns.ts), as one step of Ctrl+Z.
    * Without `id` they are copies of figurines (engine/gm/table/copy.ts), of no encounter.
    */
   'encounter:place': { req: { id?: Id; figures: EncounterSpot[] };            res: { ids: Id[]; left: Id[] } };

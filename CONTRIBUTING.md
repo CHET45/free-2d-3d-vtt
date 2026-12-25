@@ -29,12 +29,12 @@
 ```sh
 npm run check          # types, tests, abilities, a build of the example with its leak checks
 node --test            # the tests alone
-node tools/smoke.mjs   # a short game on the example scenes in a Chrome with no window, half a minute
+node tools/smoke.mjs   # a short game on the example scenes in a Chrome with no window, half a minute; VTT_LANG=en or ru sets the language
 ```
 
 A pull request runs the same checks on Linux and Windows, on the oldest Node.js the table supports and on a current one, on macOS
 in a workflow of its own (it waits long for a machine at times),
-and the game in the browser on Linux. Run it yourself after a change of what the pages do (`node tools/check.mjs --smoke` ends with
+and the game in the browser on Linux, in English and in Russian. Run it yourself after a change of what the pages do (`node tools/check.mjs --smoke` ends with
 it): any error in the console of a page fails it. A fix comes with a test that fails without it.
 What the people at the table will notice gets a line in [CHANGELOG.md](CHANGELOG.md), under `## Next`.
 
