@@ -252,6 +252,18 @@ test('a held digit key acts once: the repeats are taken but neither start nor ca
   assert.deepEqual(aim.calls, [['start', 't1', 'blue']]);
 });
 
+test('an ability that asks first how much to spend: started by its digit, the first answer has the focus; Escape takes the question back', () => {
+  const { b, aim } = playing();
+  const picked = [];
+  aim.start = () => aim.set({ token: 't1', ability: 'blue', ready: false, hint: 'Сколько потратить', busy: false, choose: { options: [1, 2], pick: (n) => picked.push(n) } });
+  assert.equal(b.app.key('Digit1'), true);
+  assert.equal(text(document.activeElement), '1');
+  click(document.activeElement);
+  assert.deepEqual(picked, [1]);
+  assert.equal(b.app.key('Escape'), true);
+  assert.deepEqual(aim.calls, [['cancel']]);
+});
+
 test('while aiming the cell is lit and the row over the panel shows glyph, name, hint and «Отмена»; the lit cell, its key and «Отмена» cancel', () => {
   const { b, aim } = playing();
   assert.equal(strip(b), null);

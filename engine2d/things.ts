@@ -30,6 +30,8 @@ export interface Things2d {
   onSelect(fn: (id: Id | null) => void): () => void;
   /** The thing under a screen point that this page draws, for the aim; null for none. */
   thing(px: number, py: number): AimThing | null;
+  /** Every thing drawn now, as `thing` gives one. */
+  aimable(): AimThing[];
   /** The footprints of a thing as drawn now, map metres. */
   feet(id: Id): PartFoot[];
   dispose(): void;
@@ -540,15 +542,9 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
     },
     thing(px, py) {
       const d = pickAt(px, py);
-      if (!d || d.wreck) return null;
-      const xs = d.feet.flatMap((f) => (f.kind === 'disc' ? [f.c[0] - f.r, f.c[0] + f.r] : f.kind === 'box' ? boxCorners(f).map((c) => c[0]) : f.pts.map((c) => c[0])));
-      const zs = d.feet.flatMap((f) => (f.kind === 'disc' ? [f.c[1] - f.r, f.c[1] + f.r] : f.kind === 'box' ? boxCorners(f).map((c) => c[1]) : f.pts.map((c) => c[1])));
-      const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-      const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
-      // the smaller half of its bounds, as the 3D page measures it
-      const r = Math.max(0.1, Math.min(Math.max(...xs) - cx, Math.max(...zs) - cz));
-      return { id: d.v.id, p: [cx, d.v.p[1], cz], r, ...pack.marks(d.v), held: d.held };
+      return d && aimAt(d);
     },
+    aimable: () => drawn.map(aimAt).filter((a): a is AimThing => a !== null),
     feet: (id) => drawn.find((d) => d.v.id === id)?.feet ?? [],
     dispose() {
       for (const off of offs.splice(0).reverse()) off();
@@ -556,6 +552,17 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
       riding = null;
     },
   };
+
+  function aimAt(d: Drawn): AimThing | null {
+    if (d.wreck || d.feet.length === 0) return null;
+    const xs = d.feet.flatMap((f) => (f.kind === 'disc' ? [f.c[0] - f.r, f.c[0] + f.r] : f.kind === 'box' ? boxCorners(f).map((c) => c[0]) : f.pts.map((c) => c[0])));
+    const zs = d.feet.flatMap((f) => (f.kind === 'disc' ? [f.c[1] - f.r, f.c[1] + f.r] : f.kind === 'box' ? boxCorners(f).map((c) => c[1]) : f.pts.map((c) => c[1])));
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    // the smaller half of its bounds, as the 3D page measures it
+    const r = Math.max(0.1, Math.min(Math.max(...xs) - cx, Math.max(...zs) - cz));
+    return { id: d.v.id, p: [cx, d.v.p[1], cz], r, ...pack.marks(d.v), held: d.held };
+  }
 
   // the card, with the rules pack's parts of it (engine/table/objects/traits/jjk/cards.ts), as on the 3D page
   const pack = attachPackCards(table, self);

@@ -2,7 +2,7 @@
 // the app context themselves. fxHostFromApp builds it.
 import type * as THREE from 'three';
 import type { AppContext, FrameHooks } from '../app.ts';
-import type { InputMode } from '../input-core.ts';
+import type { InputMode, KeyPress } from '../input-core.ts';
 import type { ServerClock } from '../net/clock.ts';
 import type { TokenActors } from '../table/tokens/types.ts';
 
@@ -13,6 +13,8 @@ export interface AimHandlers {
   click(clientX: number, clientY: number, touch: boolean): void;
   /** The key Enter. */
   confirm(): void;
+  /** Any other key; true when the aim used it. */
+  key?(k: KeyPress): boolean;
   /** The mode ended: InputMode.exit with 'cancel' or 'replaced'. */
   cancel(): void;
 }
@@ -83,8 +85,9 @@ export function fxHostFromApp(ctx: AppContext, deps: { actors: TokenActors; cloc
         return true;
       },
       key(k) {
-        if (k.code !== 'Enter' && k.code !== 'NumpadEnter') return false;
-        handlers.confirm();
+        if (k.code !== 'Enter' && k.code !== 'NumpadEnter') return handlers.key?.(k) ?? false;
+        // held down, the Enter that began the aim must not cast it
+        if (!k.repeat) handlers.confirm();
         return true;
       },
       exit(why) {

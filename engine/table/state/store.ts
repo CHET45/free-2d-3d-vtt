@@ -152,7 +152,8 @@ export interface TableStore {
   drop(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void;
   /**
    * The hand gives the figurine back after its spots went out: a drop at the place it was taken from, unless the server
-   * told a newer one meanwhile (the GM put it elsewhere): there it stays.
+   * told a newer one meanwhile (the GM put it elsewhere): then at that one. Offline it is kept as a drop is, and sent
+   * only when the snapshot shows the figurine where this hand left it.
    */
   putBack(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void;
   /** The drag was cancelled and nothing was streamed: the view returns to the server position. */
@@ -278,14 +279,17 @@ export function createStore(deps: StoreDeps): TableStore {
   const local = new Map<Id, Place>();
   /** Where the server put a figurine while it was in hand: what `release` goes back to. */
   const missed = new Map<Id, Place>();
-  /** Those of `missed` that another hand or a cast chose, not this one: a spot of this drag told back is none. */
-  const foreign = new Set<Id>();
+  /** The last place another hand or a cast chose for a figurine in this one: a spot of this drag told back is none. */
+  const foreign = new Map<Id, Place>();
   /** The spots of a drag that went out since the server last told a foreign one. */
   const trod = new Map<Id, Vec3[]>();
   const lastStreamed = new Map<Id, number>();
   const trailing = new Map<Id, () => void>();
-  /** `rid`: it was sent already and its outcome is unknown; it goes again under the same id, which the server answers once. */
-  const pendingDrops = new Map<Id, { place: Place; rid?: string }>();
+  /**
+   * `rid`: it was sent already and its outcome is unknown; it goes again under the same id, which the server answers once.
+   * `went`: of a figurine given back, the spots that went out: it goes only from one of them (the last may be lost with the link).
+   */
+  const pendingDrops = new Map<Id, { place: Place; rid?: string; went?: readonly Vec3[] }>();
   const ridBase = Math.random().toString(36).slice(2, 10);
   let rids = 0;
   /** The press whose edits are being made (`asStep`). */
@@ -476,11 +480,14 @@ export function createStore(deps: StoreDeps): TableStore {
     trailing.delete(id);
   }
 
+  const among = (spots: readonly Vec3[] | undefined, at: Vec3): boolean =>
+    spots?.some((p) => Math.hypot(p[0] - at[0], p[2] - at[2]) < SAME_SPOT) ?? false;
+
   /** The server told where a figurine in hand is. */
   function miss(id: Id, place: Place): void {
     missed.set(id, place);
-    if (trod.get(id)?.some((p) => Math.hypot(p[0] - place.p[0], p[2] - place.p[2]) < SAME_SPOT)) return;
-    foreign.add(id);
+    if (among(trod.get(id), place.p)) return;
+    foreign.set(id, place);
     trod.delete(id);
   }
 
@@ -674,7 +681,7 @@ export function createStore(deps: StoreDeps): TableStore {
     }, Math.min(wait, MOVE_MS)));
   }
 
-  function sendFinal(id: Id, place: Place, rid = `${ridBase}-m${++rids}`): void {
+  function sendFinal(id: Id, place: Place, went?: readonly Vec3[], rid = `${ridBase}-m${++rids}`): void {
     const flight: Flight = { keep: true };
     dropFlights.set(id, flight);
     void ask('token:move', stepped({ ...moveReq(id, place, true), rid }, step)).then((res) => {
@@ -684,7 +691,7 @@ export function createStore(deps: StoreDeps): TableStore {
       if (res.code === 'timeout' || res.code === 'offline') {
         // the link may have dropped before the move left: it goes again after the next snapshot, unless overtaken
         if (!flight.keep) return;
-        pendingDrops.set(id, { place, rid });
+        pendingDrops.set(id, { place, rid, went });
         emit([{ topic: 'pending', ids: [id] }]);
         return;
       }
@@ -695,11 +702,14 @@ export function createStore(deps: StoreDeps): TableStore {
   function sendDrops(): number {
     const moved: Id[] = [];
     const settledIds = [...pendingDrops.keys()];
-    for (const [id, { place, rid }] of [...pendingDrops]) {
+    for (const [id, { place, rid, went }] of [...pendingDrops]) {
       pendingDrops.delete(id);
-      if (!canActToken(id)) continue;
+      const t = mirror.tokens.get(id);
+      if (!t || !canActToken(id)) continue;
+      // given back, and somebody put it elsewhere while the link was down: there it stays
+      if (went && !among(went, t.p)) continue;
       writePlace(id, place);
-      sendFinal(id, place, rid);
+      sendFinal(id, place, went, rid);
       moved.push(id);
     }
     if (settledIds.length) emit([{ topic: 'pending', ids: settledIds }, ...(moved.length ? [{ topic: 'moves', ids: moved } as const] : [])]);
@@ -735,19 +745,23 @@ export function createStore(deps: StoreDeps): TableStore {
   }
 
   function drop(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void {
+    letDown(tokenId, up === undefined ? { p, ry } : { p, ry, up });
+  }
+
+  /** `went`: the hand gives it back (`pendingDrops`). */
+  function letDown(tokenId: Id, place: Place, went?: readonly Vec3[]): void {
     // the pause or a change of its owner took it out of the hand: the server has put it back by itself, and would only refuse this
     if (!canActToken(tokenId)) return release(tokenId);
     endHold(tokenId);
     if (!mirror.tokens.has(tokenId)) return;
     newerPlace(tokenId);
-    const place: Place = up === undefined ? { p, ry } : { p, ry, up };
     writePlace(tokenId, place);
     const changes: Change[] = [{ topic: 'moves', ids: [tokenId] }];
     if (live()) {
       if (pendingDrops.delete(tokenId)) changes.push({ topic: 'pending', ids: [tokenId] });
-      sendFinal(tokenId, place);
+      sendFinal(tokenId, place, went);
     } else {
-      pendingDrops.set(tokenId, { place });
+      pendingDrops.set(tokenId, { place, went });
       // an older final move still on its way must not overwrite this spot when its answer comes
       dropFlights.delete(tokenId);
       changes.push({ topic: 'pending', ids: [tokenId] });
@@ -756,11 +770,9 @@ export function createStore(deps: StoreDeps): TableStore {
   }
 
   function putBack(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void {
-    const now = foreign.has(tokenId) ? missed.get(tokenId) : undefined;
-    if (now === undefined) return drop(tokenId, p, ry, up);
-    // spots that went out after it are held by the server and the other screens
-    if ((trod.get(tokenId) ?? []).length === 0) return release(tokenId);
-    drop(tokenId, now.p, now.ry, now.up);
+    // the foreign place is sent too: a step of this hand may have reached the server after it
+    const back = foreign.get(tokenId) ?? (up === undefined ? { p, ry } : { p, ry, up });
+    letDown(tokenId, back, trod.get(tokenId) ?? []);
   }
 
   // ── a fight by turns ──────────────────────────────────────────────────────
@@ -787,7 +799,11 @@ export function createStore(deps: StoreDeps): TableStore {
       // a relocation lands on the aimed floor, a turn alone keeps the surface: as the server stores it
       const place: Place = { p: ev.move?.to ?? now.p, ry: ev.face ?? now.ry, up: ev.move ? FLOOR : now.up };
       if (ev.move) miss(id, place);
-      else missed.set(id, place);
+      else {
+        missed.set(id, place);
+        const other = foreign.get(id);
+        if (other) foreign.set(id, { ...other, ry: place.ry });
+      }
       return null;
     }
     mirror.tokens.set(id, placed(t, ev.move?.to ?? t.p, ev.face ?? t.ry, ev.move ? undefined : t.up));

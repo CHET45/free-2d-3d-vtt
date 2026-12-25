@@ -158,6 +158,17 @@ describe('what the hook gets and what the server does with the plan', () => {
     assert.equal(seen.at(1)?.hidden, true, 'the GM\'s sees it, hidden');
   });
 
+  test('the height over the floor is a flat map\'s: one kept from there changes nothing in a scene of code', () => {
+    for (const flat of [true, false]) {
+      const w = table();
+      w.putToken({ ...w.token('t-kei')!, height: 30 });
+      let lift: number | undefined;
+      const hooks = testHooks({ cast: (input, p, out) => { lift = input.token('t-kei')?.lift; return fakeCast(input, p, out); } });
+      castResolve(w, GM, { ability: 'strike', caster: 't-rin', aim: aimAt('t-kei') }, { ...opEnv(hooks), flat }, 0);
+      assert.equal(lift, flat ? 30 * 0.3048 : undefined);
+    }
+  });
+
   test('the GM\'s unsaved fx is checked by the fx hook first and then played', () => {
     const w = table();
     const fx = sampleFx() as unknown as { blocks: Array<Record<string, unknown>> };

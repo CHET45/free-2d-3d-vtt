@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import type { Gesture, InputHandler, InputMode, Pointer } from '../../input-core.ts';
 import type { Id, Vec3 } from '../../../shared/model.ts';
 import { FACING_STEP, facingAlong } from './math.ts';
+import { gridWay } from './screen.ts';
 import { FT } from '../../../shared/units.ts';
 import { ARROWS, enterOnStage, onStage } from '../../stage-keys.ts';
 import type { TokenManagerOptions } from './types.ts';
@@ -241,8 +242,7 @@ export function createPointer(d: PointerDeps): TokenPointer {
     if (carried === null) startCarry(id);
     const from = t.p.clone();
     // along the grid line nearest to where the camera looks: up the screen is away from it
-    const [ax, az] = d.ahead();
-    const [fx, fz] = Math.abs(ax) >= Math.abs(az) ? [Math.sign(ax) || 1, 0] : [0, Math.sign(az) || 1];
+    const [fx, fz] = gridWay(d.ahead());
     const mx = -fz * dx - fx * dy;
     const mz = fx * dx - fz * dy;
     // in short pieces, as a hand goes: past the jamb of a door the figurine comes back to the line it was led along

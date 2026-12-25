@@ -23,6 +23,8 @@ export interface PickItem {
   plate: { x: number; y: number; w: number; h: number } | null;
   own: boolean;
   selected: boolean;
+  /** The spot of the floor under one that stands high over it (`Token.height`): up there it may be off the screen. */
+  spot?: THREE.Vector3 | null;
 }
 
 export interface PickHit { id: Id; distancePx: number; depth: number }
@@ -101,8 +103,9 @@ const bodySpot: Spot = { x: 0, y: 0, depth: 0, w: 0 };
  * it nothing covers a figurine.
  *
  * A pointer on a body or inside a plate picks the figurine nearest to the camera of those seen there; then the one whose
- * plate it is, though all of it be covered; when it is on none, the nearest miss within the slack. The camera's matrices
- * must be current.
+ * plate it is, though all of it be covered; then the one that stands high over the spot of the floor the pointer is on, also
+ * where the edge of a neighbour's body reaches the middle of that spot; when it is on none, the nearest miss within the slack.
+ * The camera's matrices must be current.
  */
 export function pickToken(
   items: readonly PickItem[],
@@ -113,6 +116,45 @@ export function pickToken(
   slack: number,
   depthAt?: (clientX: number, clientY: number) => number,
 ): PickHit | null {
+  const body = pickBody(items, camera, rect, clientX, clientY, slack, depthAt);
+  const spot = pickSpot(items, camera, rect, clientX, clientY, depthAt);
+  // a neighbour's body is taken wider than it is drawn: the middle of the spot beside it is still the spot
+  if (!spot || (body?.on && body.hit.distancePx <= spot.distancePx)) return body?.hit ?? null;
+  return spot;
+}
+
+function pickSpot(
+  items: readonly PickItem[],
+  camera: THREE.Camera,
+  rect: { left: number; top: number; width: number; height: number },
+  clientX: number,
+  clientY: number,
+  depthAt?: (clientX: number, clientY: number) => number,
+): PickHit | null {
+  const across = Math.abs(camera.projectionMatrix.elements[0]) * rect.width / 2;
+  let best: PickHit | null = null;
+  for (const { id, spot, radius } of items) {
+    if (!spot || !project(camera, spot.x, spot.y, spot.z, rect.width, rect.height, feetSpot)) continue;
+    const distance = Math.hypot(clientX - rect.left - feetSpot.x, clientY - rect.top - feetSpot.y);
+    if (distance > Math.max(THINNEST_PX, radius * BODY_WIDER * across / feetSpot.w) || (best !== null && best.depth <= feetSpot.depth)) continue;
+    const eye = camera.matrixWorld.elements;
+    const far = Math.hypot(spot.x - eye[12], spot.y - eye[13], spot.z - eye[14]);
+    // a floor above it, a wall before it
+    if (depthAt && depthAt(clientX, clientY) < far - radius - SKIN) continue;
+    best = { id, distancePx: distance, depth: feetSpot.depth };
+  }
+  return best;
+}
+
+function pickBody(
+  items: readonly PickItem[],
+  camera: THREE.Camera,
+  rect: { left: number; top: number; width: number; height: number },
+  clientX: number,
+  clientY: number,
+  slack: number,
+  depthAt?: (clientX: number, clientY: number) => number,
+): { hit: PickHit; on: boolean } | null {
   const px = clientX - rect.left;
   const py = clientY - rect.top;
   const across = Math.abs(camera.projectionMatrix.elements[0]) * rect.width / 2;
@@ -178,5 +220,5 @@ export function pickToken(
   const { on, distance } = best;
   const chosen = near.find((c) => c.item.selected);
   if (chosen && chosen !== best && chosen.on === on && chosen.distance <= distance + TIE_PX && (covered ? chosen.inPlate : seen(chosen))) best = chosen;
-  return { id: best.item.id, distancePx: best.distance, depth: best.depth };
+  return { hit: { id: best.item.id, distancePx: best.distance, depth: best.depth }, on: best.on };
 }

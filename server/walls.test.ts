@@ -42,7 +42,7 @@ async function open(name: string, map: WallMap | undefined, more: { files?: Reco
       ...more.files,
     },
   });
-  return { dir, t: await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), chronicle: false, map }) };
+  return { dir, t: await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), chronicle: false, sceneKind: '2d', map }) };
 }
 const join = (t: TestTable, name: string) => connectClient(t.url, { role: 'player', name, protocol: PROTOCOL });
 const joinGm = (t: TestTable) => connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });

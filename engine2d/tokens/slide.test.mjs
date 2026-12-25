@@ -140,3 +140,20 @@ test('the map slides as far in a second on a slow device as on a fast one', asyn
   const [fast, slow] = [await far(0.02), await far(0.1)];
   assert.ok(Math.abs(fast - slow) < fast * 0.02, `${fast} / ${slow}`);
 });
+
+test('a gesture the browser cancels gives the figurine back: to its start, or to where the GM put it meanwhile', async () => {
+  for (const gm of [null, [30.75, 0, 30.75]]) {
+    dom.reset();
+    const s = await setup();
+    const [x0, y0] = s.b.app.ctx.toScreen(15.75, 11.25);
+    const g = s.handler().down(at(x0, y0));
+    g.move(at(x0 + 90, y0));
+    await settle();
+    if (gm) s.b.socket.fire('token:move', { id: 't-rin', p: gm, ry: 0, final: true });
+    g.end(at(x0 + 90, y0), 'cancel');
+    await settle();
+    const to = gm ?? [15.75, 0, 11.25];
+    assert.deepEqual(s.b.table.store.token('t-rin').p, to);
+    assert.deepEqual(s.b.socket.requests('token:move').filter((r) => r.final).map((r) => r.p), [to]);
+  }
+});

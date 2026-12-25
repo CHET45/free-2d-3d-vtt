@@ -311,16 +311,19 @@ describe('the smaller copy of a large picture', () => {
     assert.equal((await data.read())?.picture.w, 9000);
   });
 
-  test('a photo that lies in its file on its side takes the copy a page has drawn upright', async () => {
+  test('a photo that lies in its file on its side makes an upright map, and takes the copy a page has drawn upright', async () => {
     const r = large('copy-turned');
-    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 6048 >> 8, 6048 & 255, 8064 >> 8, 8064 & 255, 1, 1, 0x11, 0, 0xff, 0xd9]);
+    // EXIF orientation 6: turned by a quarter
+    const turned = [0xff, 0xe1, 0, 34, ...Buffer.from('Exif\0\0MM'), 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+    const jpg = Buffer.from([0xff, 0xd8, ...turned, 0xff, 0xc0, 0, 11, 8, 6048 >> 8, 6048 & 255, 8064 >> 8, 8064 & 255, 1, 1, 0x11, 0, 0xff, 0xd9]);
     fs.writeFileSync(path.join(r.inn, 'map.jpg'), jpg);
     const file = path.join(r.inn, 'map.json');
     fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), image: 'map.jpg' }));
     const upright = webp(3072, 4096);
     fs.writeFileSync(path.join(r.campaignDir, 'assets', LESS), upright);
     const page = await r.data.read() as ScenePage;
-    assert.deepEqual(page.picture, { w: 8064, h: 6048 });
+    assert.deepEqual(page.picture, { w: 6048, h: 8064 });
+    assert.ok(page.size.h > page.size.w, 'as the browser draws it');
     assert.equal((await r.post('small', { id: DRAFT.id, rev: page.rev, image: 'map.jpg', small: LESS })).code, 200);
     assert.deepEqual(at(r, (await r.data.read())!.small!), upright);
   });

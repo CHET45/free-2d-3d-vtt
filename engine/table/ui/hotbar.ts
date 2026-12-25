@@ -389,6 +389,8 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
         // a greyed cell that aims answers with the reason (the hint); one that rolls or names nothing does nothing
         if (off !== null && !info.cast) return;
         use(token, item, modsOf(e));
+        // Enter on the cell
+        if ((e as MouseEvent).detail === 0) focusChoice();
       }}
       @contextmenu=${(e: Event) => {
         e.preventDefault();
@@ -527,6 +529,13 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     view.refresh();
   });
 
+  /** An ability that asks first how much to spend, started by a key: the first answer is under Enter, Tab goes to the rest. */
+  function focusChoice(): void {
+    if (!aim?.state()?.choose) return;
+    render(draw(), host);
+    aimHost.querySelector<HTMLElement>('.aim-pick')?.focus();
+  }
+
   /** The filled cell a digit stands on. */
   function cellOfKey(key: string): { state: SlotsState; item: Shown } | null {
     const state = hotbarState(store);
@@ -544,7 +553,9 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       // a held key repeats: one press is one start, cancel or roll, and a self-target ability would cast again on each repeat
       if (k.repeat) return true;
       if (at.item.info.missing) return false;
-      return use(at.state.token, at.item, { ...NO_MODS, shift: k.shift });
+      const used = use(at.state.token, at.item, { ...NO_MODS, shift: k.shift });
+      focusChoice();
+      return used;
     }, 0),
     // Alt with the digit reads the card and uses nothing (input.ts delivers the press as «Alt+Digit…»)
     ctx.input.bindKey(`Alt+Digit${key}`, (k) => {
@@ -557,6 +568,12 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       return anchor ? openCard(at.item.at, anchor) : false;
     }, 0),
   ]);
+  // the question before an aim is no input mode yet: Escape takes it back all the same, before it closes a panel
+  offKeys.push(ctx.input.bindKey('Escape', () => {
+    if (!aim?.state()?.choose) return false;
+    aim.cancel();
+    return true;
+  }, 25));
   // an aim whose caster left the scene, outlived the link, or may no longer act has nothing left to cast with
   const offWatch = store.on(['tokens', 'phase', 'settings', 'turn'], () => {
     const controller = table.slots.aim;

@@ -11,6 +11,8 @@ import type { TokenActor } from './tokens/types.ts';
 import { isLong } from './state/rolls.ts';
 
 import type { AimCard, AimResult, AimSession, AimThing } from './state/aim.ts';
+import { pressAimKey, readKeyAim, type AimKeysHost, type KeyAim } from './state/aim-keys.ts';
+import type { KeyPress } from '../input-core.ts';
 import { t } from '../../shared/i18n.ts';
 
 export type { AimCard, AimResult, AimThing } from './state/aim.ts';
@@ -25,6 +27,11 @@ export interface AimingDeps {
   walls?(): { clear(a: Vec3, b: Vec3): boolean } | null;
   /** How high a figurine stands over its floor on a flat map, metres (Token.height); the range counts it. Absent: none. */
   lift?(id: Id): number;
+  /** What the keys need besides (engine/table/state/aim-keys.ts); absent: this aim has no keys but Enter and Escape. */
+  keys?: Pick<AimKeysHost, 'things' | 'name' | 'up' | 'floor'> & {
+    /** What is aimed at now, to be kept on the screen; `id`: the figurine, null for a thing or a spot. */
+    show(p: Vec3, id: Id | null): void;
+  };
 }
 
 export interface Aiming extends AimSession {
@@ -54,6 +61,8 @@ const FADE_MS = 400;
 const LABEL_LIFT = 0.3;
 /** The cover of a target is written this far over its head. */
 const COVER_LIFT = 0.35;
+/** One press of an arrow leads the point this far along the floor: five feet, as it does a figurine. */
+const KEY_STEP_M = 5 * FT;
 /** An area's cover is read from this far over its middle (a burst on the floor starts a little above it). */
 const AREA_EYE = 1;
 
@@ -72,6 +81,8 @@ interface Session {
   release: () => void;
   ended: boolean;
   pointer: { x: number; y: number } | null;
+  /** What the keys aim at; it holds until the pointer moves. */
+  keyed: KeyAim | null;
   /** The pointer moved since the last solve. */
   dirty: boolean;
   touch: boolean;
@@ -198,7 +209,50 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     return { id: a.id, p: vec(a.feet(tmp, false)), r: a.radius, ...(lift > 0 ? { lift } : {}) };
   };
 
-  /** Solves the aim for the current pointer and draws it. False when the caster is gone and the aim has ended. */
+  const others = (s: Session): AimFigure[] => host.actors.handles().filter((h) => h.visible && h.id !== s.caster).map(figure);
+
+  const keysOf = (s: Session, more: NonNullable<AimingDeps['keys']>): AimKeysHost => ({
+    card: s.card,
+    caster() {
+      const me = host.actors.handle(s.caster);
+      return me ? { ...figure(me), ry: me.facing() } : null;
+    },
+    figures: () => others(s),
+    things: more.things,
+    name: more.name,
+    up: more.up,
+    step: KEY_STEP_M,
+    floor: more.floor,
+    say: (text) => host.hint(text),
+  });
+
+  /** The place the aim follows: the caster's, and that of the figurine the keys chose while it is seen. */
+  function placeOf(s: Session): string {
+    const ids = s.keyed?.id && !s.keyed.thing ? [s.caster, s.keyed.id] : [s.caster];
+    return ids.map((id) => {
+      const h = host.actors.handle(id);
+      return h && (id === s.caster || h.visible) ? vec(h.feet(tmp, false)).join(',') : '';
+    }).join('|');
+  }
+
+  /** Tab and the arrows: true when the aim used the key. */
+  function pressed(s: Session, k: KeyPress): boolean {
+    const more = deps.keys;
+    if (s.ended || !more) return false;
+    if (s.dirty && !solve(s)) return true;
+    const from = s.input;
+    const aimed = s.keyed ?? (from && { id: from.picked?.id ?? null, thing: s.thing !== null, ground: from.ground, dir: null });
+    const next = pressAimKey(k, keysOf(s, more), aimed);
+    if (next === undefined) return false;
+    if (next === null || next === aimed) return true;
+    s.keyed = next;
+    s.touch = false;
+    if (solve(s) && s.solution && s.card.target.kind !== 'direction') more.show(s.solution.point, next.thing ? null : next.id);
+    host.markDirty();
+    return true;
+  }
+
+  /** Solves the aim for the current pointer, or for what the keys chose, and draws it. False when the caster is gone and the aim has ended. */
   function solve(s: Session): boolean {
     const actors = host.actors;
     const me = actors.handle(s.caster);
@@ -208,12 +262,13 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     }
     const target = s.card.target;
     const caster = { ...figure(me), ry: me.facing() };
-    s.at = caster.p.join(',');
     s.dirty = false;
     let picked: AimFigure | null = null;
     let ground: Vec3 | null = null;
     s.thing = null;
-    if (s.pointer !== null && target.kind === 'token') {
+    if (s.keyed && deps.keys) {
+      ({ picked, thing: s.thing, ground } = readKeyAim(s.keyed, keysOf(s, deps.keys), caster));
+    } else if (s.pointer !== null && target.kind === 'token') {
       const id = actors.pick(s.pointer.x, s.pointer.y, (h) => h.visible);
       const h = id === null ? null : actors.handle(id);
       const thing = target.objects === undefined ? null : deps.pickThing?.(s.pointer.x, s.pointer.y) ?? null;
@@ -227,8 +282,8 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
       const g = host.pickGround(s.pointer.x, s.pointer.y);
       if (g) ground = vec(g);
     }
-    const others = (target.area ?? null) === null ? [] : actors.handles().filter((h) => h.visible && h.id !== s.caster).map(figure);
-    const input: AimInput = { target, range: s.card.range, caster, picked, ground, others };
+    s.at = placeOf(s);
+    const input: AimInput = { target, range: s.card.range, caster, picked, ground, others: (target.area ?? null) === null ? [] : others(s) };
     const sol = solveAim(input);
     s.input = input;
     s.solution = sol;
@@ -289,7 +344,7 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
 
   function confirm(s: Session): void {
     if (s.ended) return;
-    if (s.dirty && !solve(s)) return;
+    if ((s.dirty || s.keyed) && !solve(s)) return;
     if (!s.ready || s.input === null || s.solution === null) return;
     let dest: Vec3 | null = null;
     if (s.solution.dest !== null) {
@@ -309,7 +364,7 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
   function begin(card: AimCard, caster: Id, done: (r: AimResult | null) => void): void {
     if (session) end(session, null);
     const s: Session = {
-      card, caster, done, release: () => {}, ended: false, pointer: null, dirty: false, touch: false,
+      card, caster, done, release: () => {}, ended: false, pointer: null, keyed: null, dirty: false, touch: false,
       input: null, solution: null, ready: false, hint: '', at: '', thing: null,
     };
     const kind = card.target.kind;
@@ -322,19 +377,30 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     s.release = host.capture({
       move(x, y, touch) {
         if (s.ended) return;
+        // a mouse that rests while the keys aim takes nothing over
+        if (s.keyed && !touch && (s.pointer === null || (s.pointer.x === x && s.pointer.y === y))) {
+          s.pointer = { x, y };
+          return;
+        }
+        s.keyed = null;
         s.pointer = { x, y };
         s.touch = touch;
         s.dirty = true;
       },
       click(x, y, touch) {
         if (s.ended) return;
+        s.keyed = null;
         s.pointer = { x, y };
         s.touch = touch;
         if (!solve(s) || touch) return;
         if (s.ready) confirm(s);
         else host.hint(s.hint);
       },
-      confirm: () => confirm(s),
+      confirm() {
+        confirm(s);
+        if (!s.ended) host.hint(s.hint);
+      },
+      key: (k) => pressed(s, k),
       cancel: () => end(s, null),
     });
     fadeFrom = null;
@@ -346,12 +412,11 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     tick() {
       const s = session;
       if (s) {
-        const me = host.actors.handle(s.caster);
-        if (!me) {
+        if (!host.actors.handle(s.caster)) {
           end(s, null);
           return true;
         }
-        if (!s.dirty && vec(me.feet(tmp, false)).join(',') === s.at) return false;
+        if (!s.dirty && placeOf(s) === s.at) return false;
         solve(s);
         return true;
       }

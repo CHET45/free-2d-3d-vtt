@@ -66,12 +66,16 @@ export const withoutChrome = (chrome, env = process.env) => (chrome ? null
     : { code: 0, line: '– The check in a browser is left out: no Chrome found. Name it in CHROME to run it.' });
 
 /** Takes the folder of the run away. One still held (Windows, a busy computer) is told and left: it says nothing of the table and must not hide what does. */
-export function takeAway(folder, remove = rmSync) {
-  try {
-    remove(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-    return null;
-  } catch (err) {
-    return `– The folder of the run stayed: ${folder} (${err.code ?? err.message})`;
+export async function takeAway(folder, remove = rmSync, tries = 30) {
+  for (let left = tries; ; left--) {
+    try {
+      remove(folder, { recursive: true, force: true });
+      return null;
+    } catch (err) {
+      // Windows lets go of the files of a browser a while after its processes ended
+      if (left <= 1) return `– The folder of the run stayed: ${folder} (${err.code ?? err.message})`;
+      await wait(500);
+    }
   }
 }
 
@@ -505,7 +509,7 @@ async function check(scene, o, chrome) {
     browser?.close();
     if (window) await end(window);
     if (table) await end(table);
-    const left = takeAway(folder);
+    const left = await takeAway(folder);
     if (left !== null) console.log(left);
   }
 }

@@ -24,10 +24,10 @@ export interface Abilities2d {
 }
 
 /** Once per page, after the token layer and the things. `makers`: the 2D blocks this build draws. */
-export function attachAbilities2d(table: Table<App2d>, tokens: TokenLayer2d, things: Pick<Things2d, 'thing'> | null = null, makers: readonly BlockMaker2d[] = DEFAULT_MAKERS_2D): Abilities2d {
+export function attachAbilities2d(table: Table<App2d>, tokens: TokenLayer2d, things: Pick<Things2d, 'thing' | 'aimable'> | null = null, makers: readonly BlockMaker2d[] = DEFAULT_MAKERS_2D): Abilities2d {
   const lasting = createLasting2d({ ctx: table.ctx, tokens, clock: table.clock });
   const fx = createFx2d({ ctx: table.ctx, tokens, clock: table.clock, makers, beforeFrame: () => lasting.refresh() });
-  const aiming = createAiming2d(table, tokens, things ? { pickThing: (x, y) => things.thing(x, y) } : {});
+  const aiming = createAiming2d(table, tokens, things ? { pickThing: (x, y) => things.thing(x, y), things: () => things.aimable() } : {});
   const casting = attachCasting({ wire: table.store.wire, fx, clock: table.clock, toast: (t) => table.toast(t), gm: table.role === 'gm' });
   const control = mountAbilityControl(table, { aiming, casting, audio: fx.audio });
   const feedLasting = (): void => lasting.set(lastingOf2d(table.store.tokens()));

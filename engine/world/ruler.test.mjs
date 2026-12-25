@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { reachFt } from '../../shared/fx/geometry.ts';
 import { createRuler } from './ruler.ts';
 
 /** Just enough of an element for the read-out: classes, children, a transform. */
@@ -181,4 +182,25 @@ test('a path ends on a figurine where it is seen, and its height counts as on th
   // anywhere on the same figurine is its last point again
   assert.equal(ruler.click(685, 305), true);
   assert.equal(lines()[0], 'Путь: 15,0 м (49,2 фт)');
+});
+
+test('the ends on different floors, one of them flying: the line through the air, as the range of an ability counts it', () => {
+  const near = (x, y, at) => Math.hypot(x - at[0], y - at[1]) < 20;
+  const FT = 0.3048;
+  const flyer = { p: [0, 0, 0], lift: 30 * FT };
+  const upper = { p: [3, 10 * FT, 0], lift: 0 };
+  const { ruler, lines } = stage((x, y) => (near(x, y, [300, 300]) ? { id: 'flyer', p: new THREE.Vector3(...flyer.p), lift: flyer.lift }
+    : near(x, y, [700, 300]) ? { id: 'upper', p: new THREE.Vector3(...upper.p), lift: 0 }
+      : near(x, y, [700, 700]) ? { id: 'level', p: new THREE.Vector3(3, 0, 0), lift: 10 * FT } : null));
+  ruler.setActive(true);
+  ruler.click(300, 300);
+  ruler.click(700, 300);
+  const range = reachFt({ kind: 'token' }, flyer, upper.p, upper);
+  assert.ok(Math.abs(range - Math.hypot(3 / FT, 20)) < 0.01);
+  assert.deepEqual(lines(), ['6,8 м (22,3 фт)', 'с разницей высот 6,1 м (20,0 фт)'], `the range says ${range.toFixed(1)} ft`);
+  // one on the floor above and one as high over the floor below stand level
+  ruler.key('Escape');
+  ruler.click(700, 300);
+  ruler.click(700, 700);
+  assert.equal(lines()[0], '0,0 м (0,0 фт)');
 });

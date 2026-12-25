@@ -185,5 +185,5 @@ test('Escape leaves the figurine where the GM put it while the keys led it', asy
   assert.equal(b.key('Escape'), true);
   await settle();
   assert.deepEqual(b.table.store.token('t-rin').p, [30.75, 0, 30.75]);
-  assert.equal(b.moves().filter((r) => r.final).length, 0, 'nothing is sent');
+  assert.deepEqual(b.moves().filter((r) => r.final).map((r) => r.p), [[30.75, 0, 30.75]], 'said again: a step may have crossed his move on the wire');
 });

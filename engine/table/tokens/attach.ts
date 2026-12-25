@@ -18,6 +18,7 @@ import { installTokenDebug } from './debug.ts';
 import { toDisplay } from './display.ts';
 import { createTokenManager } from './manager.ts';
 import { rightClick, wrapAngle } from './math.ts';
+import { screenOf } from './screen.ts';
 import { ARROWS, createEdgeHold, cycle, edgeShift, onStage, openStage, SLIDE_EDGE_PX } from '../../stage-keys.ts';
 import type { TokenDisplay, TokenHost, TokenManager } from './types.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -58,12 +59,6 @@ const layers = new WeakMap<AppContext, TokenLayer>();
 /** The layer of this app, or null before attachTokens. */
 export function tokenLayer(ctx: AppContext): TokenLayer | null {
   return layers.get(ctx) ?? null;
-}
-
-/** Client coordinates of a world point seen by `camera` on a canvas at `rect`. */
-function screenOf(p: THREE.Vector3, rect: DOMRect, camera: THREE.Camera): [number, number] {
-  const at = p.clone().project(camera);
-  return [rect.left + (at.x * 0.5 + 0.5) * rect.width, rect.top + (-at.y * 0.5 + 0.5) * rect.height];
 }
 
 /** The slice of the app the manager needs. */

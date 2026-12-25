@@ -157,7 +157,9 @@ export function putDown(w: World, id: Id | null, spots: readonly EncounterSpot[]
   if (go.length > room) return { ok: false, code: 'limit', msg: `На сцене не больше ${LIMITS.tokens} фигурок, свободно мест: ${Math.max(0, room)}.` };
   const ids: Id[] = [];
   const touched = emptyTouched();
-  for (const { char, p, ry, label, hidden, aura, height } of go) {
+  for (const { char, p, ry, label, hidden, aura, height: high } of go) {
+    // kept on a flat map and put down in a scene of code: there it stands on its floor
+    const height = env.flat ? high : 0;
     const r = tokenAdd(w, { role: 'gm' }, { char, at: [p], ry, hidden: hidden ?? true, ...(label === null ? {} : { label }) }, env);
     if (!r.ok) return r;
     ids.push(...r.data.ids);

@@ -2,19 +2,23 @@
 // aim (engine/table/state/aim.ts `solveAim`, the server's geometry): the ring of the range round the caster, the area
 // filled under the figurines, the figurines it reaches ringed, a line to the picked one, the ghost of a relocating
 // caster where it lands, the distance at the aimed point. Past the range all of it turns amber and the cast waits.
-// Local: nobody else sees an aim. Things on the map are not aimed at yet, only figurines.
+// Local: nobody else sees an aim. Without a mouse Tab and the arrows aim (engine/table/state/aim-keys.ts).
 
 import type { ExitReason, InputMode, KeyPress, Pointer } from '../engine/input-core.ts';
+import { edgeShift } from '../engine/stage-keys.ts';
 import { measureNow } from '../engine/settings/measure.ts';
 import type { AimCard, AimFigure, AimInput, AimResult, AimSession, AimSolution, AimThing } from '../engine/table/state/aim.ts';
 import { aimData, solveAim } from '../engine/table/state/aim.ts';
+import { pressAimKey, readKeyAim, type AimKeysHost, type KeyAim } from '../engine/table/state/aim-keys.ts';
 import { isLong } from '../engine/table/state/rolls.ts';
 import type { Table } from '../engine/table/table.ts';
 import { cellsText } from '../shared/diagonal.ts';
+import { snapPoint } from '../shared/map-cells.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
 import { FT, formatDistance } from '../shared/units.ts';
 import type { App2d, DrawFrame } from './app.ts';
 import { traceArea } from './area.ts';
+import { panBy } from './view.ts';
 import type { TokenLayer2d } from './tokens/layer.ts';
 import { t } from '../shared/i18n.ts';
 
@@ -48,6 +52,8 @@ interface Session {
   touch: boolean;
   /** What a finger touched: it is off the glass when the map moves, and the aim stays where it was put. */
   touched: Pointed | null;
+  /** What the keys aim at; it holds until the pointer moves. */
+  keyed: KeyAim | null;
   input: AimInput | null;
   solution: AimSolution | null;
   ready: boolean;
@@ -70,6 +76,8 @@ interface Shown {
 export interface Aiming2dOptions {
   /** The thing under a screen point, for an ability that may aim at one (engine2d/things.ts); absent: figurines only. */
   pickThing?(px: number, py: number): AimThing | null;
+  /** The things this page draws, for the keys. */
+  things?(): AimThing[];
 }
 
 export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aiming2dOptions = {}): Aiming2d {
@@ -136,7 +144,53 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     return none;
   }
 
-  /** Solves the aim for the pointer now. False when the caster is gone and the aim has ended. */
+  const others = (s: Session): AimFigure[] => tokens.ids().filter((id) => id !== s.caster).map(figure).filter((f): f is AimFigure => f !== null);
+
+  const keysOf = (s: Session): AimKeysHost => ({
+    card: s.card,
+    caster() {
+      const me = figure(s.caster);
+      return me && { ...me, ry: tokens.facing(s.caster) };
+    },
+    figures: () => others(s),
+    things: () => o.things?.() ?? [],
+    name(id) {
+      const v = table.store.object(id);
+      return table.store.nameOf(id) || (v !== undefined && v.view !== 'absent' ? v.name : '');
+    },
+    up: () => [0, -1],
+    step: ctx.map.grid.step,
+    floor([x, y, z]) {
+      const { grid } = ctx.map;
+      const { w, h } = ctx.size;
+      const to = grid.snap ? snapPoint(x, z, grid, 1, w, h) : [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, z))];
+      return [to[0], y, to[1]];
+    },
+    say: (text) => ctx.ui.flashHint(text),
+  });
+
+  /** The place the aim follows: the caster's, and that of the figurine the keys chose. */
+  const placeOf = (s: Session): string => [s.caster, ...(s.keyed?.id && !s.keyed.thing ? [s.keyed.id] : [])].map((id) => figure(id)?.p.join(',') ?? '').join('|');
+
+  /** Tab and the arrows: true when the aim used the key. */
+  function pressed(s: Session, k: KeyPress): boolean {
+    const from = s.input;
+    const aimed = s.keyed ?? (from && { id: from.picked?.id ?? null, thing: s.thing !== null, ground: from.ground, dir: null });
+    const next = pressAimKey(k, keysOf(s), aimed);
+    if (next === undefined) return false;
+    if (next === null || next === aimed) return true;
+    s.keyed = next;
+    s.touch = false;
+    s.touched = null;
+    if (!solve(s) || !s.solution || s.card.target.kind === 'direction') return true;
+    // what is aimed at stays on the screen, as the spot the arrows lead a figurine to
+    const [sx, sy] = ctx.toScreen(s.solution.point[0], s.solution.point[2]);
+    const [px, py] = edgeShift(sx, sy, ctx.room());
+    if ((px !== 0 || py !== 0) && !ctx.locked()) ctx.setView(panBy(ctx.view(), -px, -py));
+    return true;
+  }
+
+  /** Solves the aim for the pointer now, or for what the keys chose. False when the caster is gone and the aim has ended. */
   function solve(s: Session): boolean {
     const me = figure(s.caster);
     if (!me) {
@@ -145,20 +199,21 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     }
     const target = s.card.target;
     const caster = { ...me, ry: tokens.facing(s.caster) };
-    s.at = caster.p.join(',');
     s.thing = null;
-    const at = s.touched ?? pointed(s);
-    if (s.touch) s.touched = at;
     let picked: AimFigure | null = null;
-    if (at.thing !== null) {
-      s.thing = at.thing.id;
-      picked = { id: at.thing.id, p: at.thing.p, r: at.thing.r };
-    } else if (at.token !== null) picked = figure(at.token);
-    const ground = at.ground;
-    const others = (target.area ?? null) === null
-      ? []
-      : tokens.ids().filter((id) => id !== s.caster).map(figure).filter((f): f is AimFigure => f !== null);
-    const input: AimInput = { target, range: s.card.range, caster, picked, ground, others };
+    let ground: Vec3 | null = null;
+    if (s.keyed) ({ picked, thing: s.thing, ground } = readKeyAim(s.keyed, keysOf(s), caster));
+    else {
+      const at = s.touched ?? pointed(s);
+      if (s.touch) s.touched = at;
+      if (at.thing !== null) {
+        s.thing = at.thing.id;
+        picked = { id: at.thing.id, p: at.thing.p, r: at.thing.r };
+      } else if (at.token !== null) picked = figure(at.token);
+      ground = at.ground;
+    }
+    s.at = placeOf(s);
+    const input: AimInput = { target, range: s.card.range, caster, picked, ground, others: (target.area ?? null) === null ? [] : others(s) };
     const sol = solveAim(input);
     s.input = input;
     s.solution = sol;
@@ -248,6 +303,12 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     cursor: 'crosshair',
     hover(p: Pointer) {
       if (s.ended) return null;
+      // a mouse that rests while the keys aim takes nothing over
+      if (s.keyed && p.mouse && (s.pointer === null || (s.pointer.x === p.x && s.pointer.y === p.y))) {
+        s.pointer = { x: p.x, y: p.y };
+        return { cursor: 'crosshair' };
+      }
+      s.keyed = null;
       s.pointer = { x: p.x, y: p.y };
       s.touch = !p.mouse;
       s.touched = null;
@@ -256,6 +317,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     },
     click(p: Pointer) {
       if (s.ended) return false;
+      s.keyed = null;
       s.pointer = { x: p.x, y: p.y };
       s.touch = !p.mouse;
       s.touched = null;
@@ -265,8 +327,11 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
       return true;
     },
     key(k: KeyPress) {
-      if (k.code !== 'Enter' && k.code !== 'NumpadEnter') return false;
+      if (k.code !== 'Enter' && k.code !== 'NumpadEnter') return !s.ended && pressed(s, k);
+      // held down, the Enter that began the aim must not cast it
+      if (k.repeat) return true;
       confirm(s);
+      if (!s.ended) ctx.ui.flashHint(s.hint);
       return true;
     },
     exit(_why: ExitReason) {
@@ -274,22 +339,21 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     },
   });
 
-  // a caster that moves while aiming drags its ring along
+  // a caster that moves while aiming drags its ring along, and so does the figurine the keys chose
   const offDraw = tokens.onDraw(() => {
     const s = session;
     if (!s) return;
-    const at = tokens.at(s.caster);
-    if (!at) {
+    if (!tokens.at(s.caster)) {
       end(s, null);
       return;
     }
-    if ([at[0], ctx.floors.now().y, at[1]].join(',') !== s.at) solve(s);
+    if (placeOf(s) !== s.at) solve(s);
   });
 
   // the view moved under a pointer that did not (keys, «Смотрите сюда», a resize): the point under a mouse is another
   const offView = ctx.onView(() => {
     const s = session;
-    if (s && s.pointer !== null && !s.touch && !s.ended) solve(s);
+    if (s && s.pointer !== null && !s.keyed && !s.touch && !s.ended) solve(s);
   });
 
   const offPaint = ctx.addDraw('under', (g: CanvasRenderingContext2D, f: DrawFrame) => {
@@ -360,7 +424,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     // aimed from where the caster stands, whatever floor is on the screen
     const stands = table.store.token(caster);
     if (stands) ctx.floors.show(ctx.floors.of(stands.p[1]));
-    const s: Session = { card, caster, done, ended: false, pointer: null, touch: false, touched: null, input: null, solution: null, ready: false, hint: '', at: '', thing: null };
+    const s: Session = { card, caster, done, ended: false, pointer: null, touch: false, touched: null, keyed: null, input: null, solution: null, ready: false, hint: '', at: '', thing: null };
     session = s;
     if (card.target.kind === 'self' && (card.target.area ?? null) === null) {
       confirm(s);

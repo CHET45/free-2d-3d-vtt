@@ -1512,6 +1512,9 @@ export const EN_GM: Readonly<Record<string, string>> = {
   'Стрелки, Enter': 'Arrows, Enter',
   'вести выбранную фигурку по клеткам (в 3D шагами по полу) и поставить; без выбранной стрелки двигают сцену':
     'lead the chosen figure cell by cell (in 3D step by step along the floor) and put it down; with none chosen the arrows move the scene',
+  'Tab, стрелки, Enter при прицеливании': 'Tab, arrows, Enter while aiming',
+  'перебрать цели в пределах дальности, вести точку или повернуть направление, применить способность':
+    'go round the targets in range, lead the point or turn the direction, cast the ability',
   'приблизить и отдалить сцену': 'zoom the scene in and out',
   'Shift + щелчок или рамка': 'Shift + click or frame',
   'взять несколько фигурок сразу': 'take several figures at once',

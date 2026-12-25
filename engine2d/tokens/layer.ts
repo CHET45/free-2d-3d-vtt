@@ -789,9 +789,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
             land(id, d.to[0], d.to[1], d.ry, { x: d.hand[0], z: d.hand[1] });
             store.select(id);
           } else if (d.moved) {
-            // the spots it went through were streamed: it goes back by a move of its own
+            // the browser took the gesture away: the spots it went through were streamed, so it goes back by a move of its own
             put(e, d.from[0], d.from[1], d.ry0, { x: d.hand[0], z: d.hand[1] });
-            store.drop(id, [d.from[0], ctx.floors.now().y, d.from[1]], d.ry0);
+            store.putBack(id, [d.from[0], ctx.floors.now().y, d.from[1]], d.ry0);
           } else {
             store.release(id);
           }

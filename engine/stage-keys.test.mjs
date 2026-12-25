@@ -67,6 +67,12 @@ test('«+» and «−» zoom by the sign too, where a layout keeps them on other
   assert.deepEqual(log, [ZOOM_STEP, 1 / ZOOM_STEP]);
   assert.equal(type('Slash', '/'), false);
   assert.equal(type('Alt+Slash', '-'), false, 'with Alt it is the browser\'s');
+  log.length = 0;
+  // a Nordic one: «+» where others have «−»; a French one: «-» on the six, which is the hotbar's
+  type('Minus', '+');
+  type('Minus', '-');
+  assert.deepEqual(log, [ZOOM_STEP, 1 / ZOOM_STEP]);
+  assert.equal(type('Digit6', '-'), false);
   core.bindKey('BracketRight', () => true);
   type('BracketRight', '+');
   type('Equal', '+');

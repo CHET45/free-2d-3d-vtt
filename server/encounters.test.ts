@@ -181,7 +181,9 @@ test('copies of figurines go down without an encounter: a number of their own, h
   assert.equal(JSON.stringify(anna.all('delta')).includes('Волк 12'), false);
   const high = await gm.request('encounter:place', { figures: [{ char: 'wolf', p: [26, 0, 20], ry: 0, label: null, height: 30 }] });
   assert.ok(high.ok);
-  assert.equal((await tableOf(t)).find((x) => x.id === high.ids[0])?.height, 30);
+  assert.equal((await tableOf(t)).find((x) => x.id === high.ids[0])?.height, undefined, 'a scene of code has floors of its own');
+  assert.equal(((await gm.request('token:patch', { id: high.ids[0], height: 30 })) as { code?: string }).code, 'bad-input');
+  assert.equal((await gm.request('token:patch', { id: high.ids[0], height: 0 })).ok, true);
   assert.equal(((await anna.request('encounter:place', { figures } as never)) as { code?: string }).code, 'forbidden');
   anna.close();
   gm.close();
@@ -271,6 +273,16 @@ test('the archive of the campaign takes the files, the check reads them, a broke
   assert.deepEqual(gm.snapshot.encounters!.map((e) => e.id), [pack.id]);
   assert.ok(gm.snapshot.problems.some((p) => p.file === 'encounters/broken.json' && p.level === 'error'));
   assert.notEqual((await saved(gm, { name: 'Broken', tokens: ['w2'] })).id, 'broken', 'the name of a broken file is taken');
+  gm.close();
+  await t.close();
+});
+
+test('on a flat map a figurine put down out of an encounter stands as high as it did', async () => {
+  const t = await startTable({ campaignDir: campaign(), sceneKind: '2d' });
+  const gm = await gmOf(t);
+  const high = await gm.request('encounter:place', { figures: [{ char: 'wolf', p: [26, 0, 20], ry: 0, label: null, height: 30 }] });
+  assert.ok(high.ok, JSON.stringify(high));
+  assert.equal((await tableOf(t)).find((x) => x.id === high.ids[0])?.height, 30);
   gm.close();
   await t.close();
 });

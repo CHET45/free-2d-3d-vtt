@@ -38,7 +38,8 @@ balcony. The figure shows “↑30”, and the difference of height counts for t
 move, and for the range of abilities, in a straight line. Walls, doors and the fog do not change with it: a figure high up sees and is seen through the same
 walls. A player sets the height of his own figure as he moves it; whoever sees the figure sees its height. In the 3D view of
 the map the figure is raised, with a line and a dark spot under it where it stands, and **Height…** is in its menu there too.
-A drag keeps the height; stairs put the figure on the floor of the storey it comes to.
+A drag keeps the height; stairs and the GM's menu that sends it to a floor put the figure on the floor of the storey it comes to. A figure too
+high to be seen is picked by the spot under it.
 
 **Prepared encounters** at the top of “Figures” keep such a group for later:
 

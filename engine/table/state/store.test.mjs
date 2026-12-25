@@ -1499,13 +1499,48 @@ test('the hand gives a figurine back: where it was taken, but where the GM put i
   };
   assert.deepEqual(walk(), [[1, 0, 1], [[[1, 0, 1], true]]], 'nobody else had it: a final move to the start');
   const away = (b) => b.server.send('token:move', { id: 't-yuli', p: [9, 0, 9], ry: 0, final: true });
-  assert.deepEqual(walk(away), [[9, 0, 9], []], 'it stays there and nothing is sent');
+  assert.deepEqual(walk(away), [[9, 0, 9], [[[9, 0, 9], true]]], 'told again: a step of this hand may have crossed his move on the wire');
   assert.deepEqual(walk((b) => {
     away(b);
     b.advance(MOVE_MS * 2);
     b.store.moveToken('t-yuli', [4, 0, 1], 0);
   }), [[9, 0, 9], [[[9, 0, 9], true]]], 'a step that went out after it is taken back to where the GM put it');
+  assert.deepEqual(walk((b) => {
+    away(b);
+    b.advance(MOVE_MS * 2);
+    b.store.moveToken('t-yuli', [4, 0, 1], 0);
+    b.server.send('delta', { tokens: [{ ...b.store.token('t-yuli'), rev: 9, p: [4, 0, 1] }] });
+  }), [[9, 0, 9], [[[9, 0, 9], true]]], 'a delta that names this hand\'s own step does not hide where the GM put it');
   assert.deepEqual(walk((b) => b.server.send('token:move', { id: 't-yuli', p: [2.501, 0, 1], ry: 0, final: true })), [[1, 0, 1], [[[1, 0, 1], true]]], 'the server telling this hand\'s own spot is nobody else');
+});
+
+test('given back without a link: the return goes out after the snapshot only while the figurine stands where this hand left it', async () => {
+  const back = async (at, cut) => {
+    const b = bench();
+    b.join(playerSnapshot());
+    b.store.hold('t-yuli');
+    b.store.moveToken('t-yuli', [2.5, 0, 1], 0);
+    b.advance(MOVE_MS * 2);
+    b.store.moveToken('t-yuli', [4, 0, 1], 0);
+    if (cut) b.server.disconnect();
+    b.store.putBack('t-yuli', [1, 0, 1], 0);
+    if (!cut) {
+      b.requests('token:move').at(-1).answer({ ok: false, code: 'timeout' });
+      await settled();
+      b.server.disconnect();
+    }
+    assert.equal(b.store.pending('token', 't-yuli'), true);
+    const before = b.requests('token:move').length;
+    const snap = playerSnapshot();
+    b.join({ ...snap, table: { ...snap.table, tokens: snap.table.tokens.map((t) => (t.id === 't-yuli' ? { ...t, p: at } : t)) } });
+    assert.equal(b.store.pending('token', 't-yuli'), false);
+    return [b.store.token('t-yuli').p, b.requests('token:move').slice(before).map((r) => r.req.p)];
+  };
+  for (const cut of [true, false]) {
+    assert.deepEqual(await back([4, 0, 1], cut), [[1, 0, 1], [[1, 0, 1]]], 'at the last step');
+    assert.deepEqual(await back([2.5, 0, 1], cut), [[1, 0, 1], [[1, 0, 1]]], 'at the one before: the last was lost with the link');
+    assert.deepEqual(await back([9, 0, 9], cut), [[9, 0, 9], []], 'the GM moved it meanwhile');
+  }
 });
 
 test('a figurine whose character is another\'s now leaves the hand and sends nothing', () => {

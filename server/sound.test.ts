@@ -294,7 +294,7 @@ test('a track whose file is gone does not hold the list: it is moved and taken o
 });
 
 test('a track whose file is gone is passed over in its turn and by «Следующая»; with none left the list stands', async () => {
-  const { campaignDir, clock, timers, start, gm: asGm } = listTable('sound-over');
+  const { campaignDir, clock, timers, start, join, gm: asGm } = listTable('sound-over');
   let t = await start();
   let gm = await asGm(t.url);
   await code(gm, 'sound:list', { items: LIST, shuffle: false });
@@ -307,11 +307,18 @@ test('a track whose file is gone is passed over in its turn and by «Следу�
 
   t = await start();
   gm = await asGm(t.url);
+  const mio = await join(t.url);
+  assert.deepEqual(mio.snapshot.sound!.music.next, { asset: C, t0: t0 + 10_000 }, 'the pages load the one that will play');
   clock.advance(t0 - clock.now() + 10_000);
   timers.fire();
   await gm.sync();
   const c = last(gm);
-  assert.deepEqual([c.asset, c.list?.at, c.t0 >= clock.now()], [C, 2, true], 'the lost one has no silence of its own');
+  assert.deepEqual([c.asset, c.list?.at, c.t0], [C, 2, t0 + 10_000], 'the lost one has no silence of its own');
+  clock.advance(1_000);
+  assert.equal(await code(gm, 'sound:next', { index: 1 }), 'ok');
+  await gm.sync();
+  assert.equal(last(gm).t0, c.t0, 'the lost one asked for right after: what plays does not begin again');
+  mio.close();
   await code(gm, 'sound:set', { channel: 'music', loop: false });
   assert.equal(await code(gm, 'sound:next', { index: 1 }), 'ok');
   await gm.sync();

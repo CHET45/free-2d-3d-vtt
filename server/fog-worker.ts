@@ -2,10 +2,19 @@
 // main thread's messages in order. `openCells` starts it, or runs the same engine on the caller's thread (tests, and a
 // server whose worker could not start): the main thread only ever posts messages and reads answers.
 
-import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { deflateRawSync } from 'node:zlib';
 import { createCellEngine } from './fog-cells.ts';
 import type { FromCells, ToCells } from './fog-cells.ts';
+
+/**
+ * The gate of the thread, one number the two threads share. A thread stopped while node:zlib makes its stream takes the
+ * whole process with it («close before init», Node 22 and 24), so it packs only through the gate, and nobody stops it
+ * while it packs.
+ */
+const FREE = 0;
+const PACKING = 1;
+const STOPPED = 2;
 
 /** An answer as it leaves the cells' thread: packed keys deflated there, so the main thread only joins them. */
 function finish(m: FromCells): FromCells {
@@ -37,10 +46,21 @@ function moved(m: FromCells): ArrayBuffer[] {
 
 if (!isMainThread && parentPort !== null) {
   const port = parentPort;
+  const gate = workerData as Int32Array;
   const engine = createCellEngine();
+  const packed = (r: FromCells): FromCells => {
+    if (r.t !== 'packed') return r;
+    // the thread is being stopped: it waits for its end here
+    if (Atomics.compareExchange(gate, 0, FREE, PACKING) !== FREE) Atomics.wait(gate, 0, STOPPED);
+    try {
+      return finish(r);
+    } finally {
+      Atomics.store(gate, 0, FREE);
+    }
+  };
   port.on('message', (m: ToCells) => {
     for (const r of engine.handle(m)) {
-      const out = finish(r);
+      const out = packed(r);
       port.postMessage(out, moved(out));
     }
   });
@@ -91,8 +111,16 @@ export function openCells(o: { thread: boolean }): CellLink {
       },
     };
   }
-  const worker = new Worker(new URL('./fog-worker.ts', import.meta.url));
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(new URL('./fog-worker.ts', import.meta.url), { workerData: gate });
   let alive = true;
+  let ended = false;
+  worker.on('exit', () => { ended = true; });
+  /** Ends the thread wherever it is, but for a moment of packing, which it is let to finish. */
+  const stop = async (): Promise<void> => {
+    while (!ended && Atomics.compareExchange(gate, 0, FREE, STOPPED) === PACKING) await new Promise((r) => setTimeout(r, 1));
+    await worker.terminate();
+  };
   worker.on('message', (m: FromCells) => deliver(m));
   const died = (why: string) => {
     if (!alive) return;
@@ -110,11 +138,11 @@ export function openCells(o: { thread: boolean }): CellLink {
     onExit: (fn) => void exits.push(fn),
     async close() {
       alive = false;
-      await worker.terminate();
+      await stop();
     },
     async kill() {
       // alive stays true: the exit is told as a crash
-      await worker.terminate();
+      await stop();
     },
   };
 }

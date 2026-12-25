@@ -236,3 +236,23 @@ test('the box of a figurine on the canvas holds its body where a pick finds it, 
   assert.ok(!inBox(screen(c, 3, 0.9, 1)) && !inBox(screen(c, 2, 2.6, 1)));
   assert.equal(screenBox(token('b', 0, 40), c, RECT.width, RECT.height), null, 'behind the camera');
 });
+
+test('one that stands high is picked by the spot of the floor under it, when the pointer is on no body', () => {
+  const c = camera();
+  const spot = new THREE.Vector3(0, 0, 0);
+  const flyer = token('flyer', 0, 0, { feet: new THREE.Vector3(0, 300, 0), spot });
+  const at = screen(c, 0, 0, 0);
+  assert.equal(pick([flyer], c, at)?.id, 'flyer', 'its body is far over the screen');
+  assert.equal(pick([flyer], c, screen(c, 1.5, 0, 0)), null);
+  assert.equal(pick([flyer, token('there', 0, 0)], c, screen(c, 0, 0.9, 0))?.id, 'there', 'who stands on the spot goes first');
+  assert.equal(pick([flyer, token('beside', 0.55, 0)], c, at)?.id, 'flyer', 'a near miss of another does not');
+  // one so near that its body, wider for the pointer than as drawn, reaches the middle of the spot
+  const neighbour = token('neighbour', -0.4, 0);
+  assert.equal(pick([neighbour], c, at)?.id, 'neighbour');
+  assert.equal(pick([flyer, neighbour], c, at)?.id, 'flyer');
+  assert.equal(pick([flyer, neighbour], c, screen(c, -0.4, 0.2, 0))?.id, 'neighbour');
+  // under the floor of the storey above it is not seen
+  const far = Math.hypot(10, 20);
+  assert.equal(pickToken([flyer], c, RECT, ...at, 8, () => far - 3), null);
+  assert.equal(pickToken([flyer], c, RECT, ...at, 8, () => far)?.id, 'flyer');
+});

@@ -37,8 +37,9 @@ function segment(marker: number, payload: number[]): number[] {
 }
 
 /** A JPEG whose frame header comes after `appBytes` of application segments (an ICC profile is split this way). */
-function jpeg(w: number, h: number, o: { appBytes?: number; sof?: number; fill?: boolean } = {}): Uint8Array {
+function jpeg(w: number, h: number, o: { appBytes?: number; sof?: number; fill?: boolean; exif?: number[] } = {}): Uint8Array {
   const parts: number[][] = [[0xff, 0xd8], segment(0xe0, [...ascii('JFIF'), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0])];
+  if (o.exif) parts.push(segment(0xe1, o.exif));
   let left = o.appBytes ?? 0;
   while (left > 0) {
     const n = Math.min(left, 65533);
@@ -190,4 +191,26 @@ test('a sound is known by its first bytes; a picture is none', () => {
   // AAC frames, a JPEG, a BOM
   for (const head of [[0xff, 0xf1, 0x50, 0x80], [0xff, 0xd8, 0xff, 0xe0], [0xff, 0xfe, 0x41, 0x00], [], [0xff]]) assert.equal(sniffSound(bytes(head)), null, head.join(' '));
   assert.equal(sniffKind(bytes(ascii('ID3'), [4, 0, 0, 0, 0, 0, 0, 0, 0])), null, 'and a sound is no picture');
+});
+
+/** An EXIF block with the camera's make and, after it, how the picture lies. */
+function exif(orientation: number, little: boolean): number[] {
+  const u16 = little ? le16 : be16;
+  const u32 = little ? le32 : be32;
+  return [...ascii('Exif'), 0, 0, ...ascii(little ? 'II' : 'MM'), ...u16(42), ...u32(8), ...u16(2),
+    ...u16(0x010f), ...u16(2), ...u32(2), 0x41, 0, 0, 0, ...u16(0x0112), ...u16(3), ...u32(1), ...u16(orientation), 0, 0, ...u32(0)];
+}
+
+test('a photo the camera held on its side is as wide as a browser draws it', () => {
+  for (const little of [true, false]) {
+    for (let o = 1; o <= 8; o++) {
+      const { w, h } = accepted(sniffImage(jpeg(640, 480, { exif: exif(o, little) }), 4096)) as { w: number; h: number };
+      assert.deepEqual([w, h], o >= 5 ? [480, 640] : [640, 480], `orientation ${o}`);
+    }
+  }
+  // cut off, of no known order or pointing past its end: the sides as they lie
+  const whole = exif(6, true);
+  for (const bad of [whole.slice(0, 30), whole.map((v, i) => (i === 6 ? 0x58 : v)), whole.map((v, i) => (i === 10 ? 0xff : v))]) {
+    assert.deepEqual(accepted(sniffImage(jpeg(640, 480, { exif: bad }), 4096)), { kind: 'image', ext: 'jpg', w: 640, h: 480 });
+  }
 });

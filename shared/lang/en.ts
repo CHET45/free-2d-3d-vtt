@@ -224,6 +224,9 @@ export const EN: Readonly<Record<string, string>> = {
   'Без мыши': 'Without a mouse',
   'Tab до сцены, там Tab выбирает свою фигурку; стрелки ведут её шагами по полу, Enter ставит, Esc возвращает. Без выбранной фигурки стрелки двигают камеру, + и − приближают':
     'Tab to the scene, there Tab chooses your figure; the arrows lead it step by step along the floor, Enter puts it down, Esc puts it back. With no figure chosen the arrows move the camera, + and − zoom',
+  'Способность без мыши': 'An ability without a mouse',
+  'цифра начинает прицеливание; Tab и Shift + Tab перебирают цели в пределах дальности, стрелки ведут точку или поворачивают направление, Enter применяет, Esc отменяет':
+    'a digit begins the aim; Tab and Shift + Tab go round the targets in range, the arrows lead the point or turn the direction, Enter casts, Esc cancels',
   'Tab до карты, там Tab выбирает свою фигурку; стрелки ведут её по клеткам, Enter ставит, Esc возвращает. Без выбранной фигурки стрелки двигают карту, + и − приближают':
     'Tab to the map, there Tab chooses your figure; the arrows lead it cell by cell, Enter puts it down, Esc puts it back. With no figure chosen the arrows move the map, + and − zoom',
   'Настройки': 'Settings',
@@ -438,6 +441,14 @@ export const EN: Readonly<Record<string, string>> = {
   'Сколько потратить: {0}{1}': 'How much to spend: {0}{1}',
   'ПЭ': 'CE',
   'Выберите фигурку': 'Choose a figure',
+  'Предмет': 'Object',
+  'В пределах дальности никого не видно': 'Nobody in sight is in range',
+  'Дальше способность не достаёт': 'The ability reaches no farther',
+  'Там нет пола': 'There is no floor there',
+  'никого не задевает': 'touches nobody',
+  'задевает: {0}': 'touches: {0}',
+  '{0} · {1} · {2} из {3}': '{0} · {1} · {2} of {3}',
+  '{0}, на себя · {1} из {2}': '{0}, on yourself · {1} of {2}',
   'Укажите точку': 'Point at a spot',
   'Укажите направление': 'Point in a direction',
   'Щелчок или Enter — применить': 'Click or Enter to use',
@@ -1519,6 +1530,7 @@ export const EN: Readonly<Record<string, string>> = {
   // ── more refusals of the server (server: object-ops.ts, does.ts, ops.ts) ──
   'зону нельзя нести': 'a zone cannot be carried',
   'разрушенный или убранный объект нельзя нести': 'a broken or removed object cannot be carried',
+  'высота над полом есть у фигурок только на плоской карте': 'only the figures of a flat map have a height over the floor',
   'такой фигурки нет на сцене': 'there is no such figure in the scene',
   'такого объекта нет на сцене': 'there is no such object in the scene',
   'зона ничего не несёт': 'a zone carries nothing',

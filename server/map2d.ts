@@ -60,9 +60,8 @@ export async function lookAt(file: string, kept?: KeptLooks): Promise<Look> {
   return look;
 }
 
-/** Whether `copy` is the whole of the picture `of`. A photo lies in its file as the camera held it, and a browser draws it (and its copy) upright. */
-export const copyFits = (of: ImageInfo, copy: ImageInfo): boolean => Math.max(copy.w, copy.h) <= LIMITS.imageSide.gm
-  && (wholeCopy(of, copy) || (of.ext === 'jpg' && wholeCopy({ w: of.h, h: of.w }, copy)));
+/** Whether `copy` is the whole of the picture `of`. */
+export const copyFits = (of: ImageInfo, copy: ImageInfo): boolean => Math.max(copy.w, copy.h) <= LIMITS.imageSide.gm && wholeCopy(of, copy);
 
 export interface SceneMap {
   map: Map2d;

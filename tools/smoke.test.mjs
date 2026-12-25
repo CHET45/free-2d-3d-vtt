@@ -41,8 +41,11 @@ test('a harmless error is passed over by its text, and each has its reason', () 
   for (const h of HARMLESS) assert.ok(h.text instanceof RegExp && h.why.length > 10);
 });
 
-test('a folder that does not go is told and never takes the place of what went wrong at the table', () => {
+test('a folder that does not go is told and never takes the place of what went wrong at the table; one let go of late goes', async () => {
   const held = Object.assign(new Error('Permission denied'), { code: 'EPERM' });
-  assert.match(takeAway('/tmp/smoke-x', () => { throw held; }), /smoke-x \(EPERM\)/);
-  assert.equal(takeAway('/tmp/smoke-x', () => {}), null);
+  assert.match(await takeAway('/tmp/smoke-x', () => { throw held; }, 1), /smoke-x \(EPERM\)/);
+  assert.equal(await takeAway('/tmp/smoke-x', () => {}), null);
+  let times = 0;
+  assert.equal(await takeAway('/tmp/smoke-x', () => { if (++times < 2) throw held; }), null);
+  assert.equal(times, 2);
 });

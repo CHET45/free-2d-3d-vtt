@@ -19,7 +19,7 @@ function fig(id, p, r = 0.4) {
   return { id, visible: true, height: 1.7, radius: r, kind: 'pawn', facing: () => 0, feet: (out) => out.set(p[0], p[1], p[2]), pose: () => ({}) };
 }
 
-function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('far', [30, 0, 0])], ground = (x, y) => new THREE.Vector3(x, 0, y), pickThing, walls } = {}) {
+function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('far', [30, 0, 0])], ground = (x, y) => new THREE.Vector3(x, 0, y), pickThing, walls, keys } = {}) {
   const log = [];
   const marks = [];
   const hints = [];
@@ -52,7 +52,7 @@ function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('fa
     hint: (t) => hints.push(t),
   };
   const prims = { paint: () => {} };
-  const aiming = createAiming(host, prims, { ...(pickThing ? { pickThing } : {}), ...(walls ? { walls } : {}) });
+  const aiming = createAiming(host, prims, { ...(pickThing ? { pickThing } : {}), ...(walls ? { walls } : {}), ...(keys ? { keys } : {}) });
   return { aiming, log, marks, hints, labels, byId, handlers: () => handlers, remove: (id) => byId.delete(id) };
 }
 
@@ -258,4 +258,66 @@ test('the cover of a target behind a wall is written over it; the cast still goe
   handlers().click(100, 0, false);
   assert.equal(results[0].aim.token, 'foe', 'a hint never stops the cast');
   assert.deepEqual(words(), []);
+});
+
+const press = (code, more = {}) => ({ code, key: code, shift: false, repeat: false, ...more });
+const keysWith = (shown = []) => ({ things: () => [], name: (id) => id.toUpperCase(), up: () => [0, -1], floor: (p) => [p[0], 0.5, p[2]], show: (p, id) => shown.push([p, id]) });
+
+test('without a mouse: Tab goes round the figurines seen and in range, Enter casts; one not drawn is neither reached nor counted', () => {
+  const hidden = { ...fig('ghost', [1, 0, 0]), visible: false };
+  const shown = [];
+  const { aiming, marks, hints, handlers } = setup({ figures: [fig('me', [0, 0, 0]), hidden, fig('foe', [3, 0, 0]), fig('pal', [0, 0, 5]), fig('far', [30, 0, 0])], keys: keysWith(shown) });
+  const results = begin(aiming, card({ kind: 'token' }, 30));
+  handlers().confirm();
+  assert.deepEqual(hints, ['Выберите фигурку']);
+  assert.equal(handlers().key(press('Tab')), true);
+  assert.equal(hints.at(-1), 'FOE · 3,0 м (9,8 фт) · 1 из 3');
+  assert.deepEqual(marks.at(-1), ['aim', ['foe'], ACCENT]);
+  assert.deepEqual(shown, [[[3, 0, 0], 'foe']], 'what is aimed at is kept on the screen');
+  handlers().key(press('Tab'));
+  handlers().confirm();
+  assert.equal(results[0].aim.token, 'pal');
+});
+
+test('without a mouse: a target that is hidden after it was chosen is let go', () => {
+  const foe = fig('foe', [3, 0, 0]);
+  const { aiming, marks, handlers } = setup({ figures: [fig('me', [0, 0, 0]), foe], keys: keysWith() });
+  const results = begin(aiming, card({ kind: 'token' }, 30));
+  handlers().key(press('Tab'));
+  foe.visible = false;
+  assert.equal(aiming.tick(), true);
+  assert.deepEqual(marks.at(-1), ['aim', [], undefined]);
+  handlers().confirm();
+  assert.deepEqual(results, []);
+});
+
+test('without a mouse: the arrows lead the point along the floor by five feet, and the mouse takes it back when it moves', () => {
+  const { aiming, handlers } = setup({ keys: keysWith() });
+  const results = begin(aiming, card({ kind: 'point' }, 30));
+  handlers().move(4, 4, false);
+  aiming.tick();
+  handlers().key(press('ArrowRight'));
+  handlers().move(4, 4, false);
+  aiming.confirm();
+  assert.deepEqual(results[0].aim.point.map((v) => +v.toFixed(3)), [5.524, 0.5, 4]);
+  const again = begin(aiming, card({ kind: 'point' }, 30));
+  handlers().key(press('ArrowRight'));
+  handlers().move(1, 1, false);
+  handlers().move(2, 1, false);
+  handlers().confirm();
+  assert.deepEqual(again[0].aim.point, [2, 0, 1]);
+});
+
+test('without a mouse: an arrow turns a cone that way and it casts', () => {
+  const { aiming, handlers } = setup({ keys: keysWith() });
+  const results = begin(aiming, card({ kind: 'direction', area: { shape: 'cone', length: 15, angle: 53 } }));
+  handlers().key(press('ArrowRight'));
+  handlers().confirm();
+  assert.deepEqual(results[0].aim.targets, ['foe']);
+});
+
+test('an aim without these keys leaves Tab and the arrows alone', () => {
+  const { aiming, handlers } = setup();
+  begin(aiming, card({ kind: 'token' }, 30));
+  assert.equal(handlers().key(press('Tab')), false);
 });

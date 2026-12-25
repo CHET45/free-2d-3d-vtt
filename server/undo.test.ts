@@ -29,7 +29,7 @@ const vit = (hp: number, hpMax = 20, hpTemp = 0) => ({ hp, hpMax, hpTemp, counte
 const MAP: WallMap = { walls: [{ a: [10, 0], b: [10, 4] }, { a: [10, 4], b: [10, 6], door: 'mid' }, { a: [10, 6], b: [10, 10] }], w: 20, h: 10 };
 
 interface Room { t: TestTable; gm: TestClient; close(): Promise<void> }
-async function room(name: string, o: { map?: WallMap; tokens?: Token[] } = {}): Promise<Room> {
+async function room(name: string, o: { map?: WallMap; tokens?: Token[]; flat?: true } = {}): Promise<Room> {
   const root = scratch(name);
   const dir = path.join(root, 'campaign');
   writeCampaign(dir, {
@@ -45,7 +45,7 @@ async function room(name: string, o: { map?: WallMap; tokens?: Token[] } = {}): 
       makeToken('t-boss', 'boss', { p: [6, 0, 8] }),
     ] }) },
   });
-  const t = await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), chronicle: false, ...(o.map ? { map: o.map, sceneKind: '2d' as const } : {}) });
+  const t = await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), chronicle: false, ...(o.map ? { map: o.map } : {}), ...(o.map || o.flat ? { sceneKind: '2d' as const } : {}) });
   const gm = await master(t);
   open.push(() => t.close());
   return { t, gm, close: async () => { gm.close(); await t.close(); } };
@@ -277,7 +277,7 @@ describe('a step of the GM taken back', () => {
   });
 
   test('the height of a figurine is a step: raised, changed and put down, there and back', async () => {
-    const { t, gm, close } = await room('undo-height');
+    const { t, gm, close } = await room('undo-height', { flat: true });
     const height = async () => (await look(t)).tokens.get('t-a')?.height;
     await ok(gm, 'token:patch', { id: 't-a', height: 30 }, 's1');
     assert.equal((await head(gm)).back?.label.startsWith('высота'), true);
@@ -290,6 +290,14 @@ describe('a step of the GM taken back', () => {
     assert.equal(await height(), 30);
     await press(gm);
     assert.equal(await height(), undefined);
+    // «На этаж…» of the GM's menu: the move and the height gone with it are one press
+    await ok(gm, 'token:patch', { id: 't-a', height: 30 }, 's4');
+    await ok(gm, 'token:move', { id: 't-a', p: [4, 3, 4], final: true }, 's5');
+    await ok(gm, 'token:patch', { id: 't-a', height: 0 }, 's5');
+    const at = async () => { const x = (await look(t)).tokens.get('t-a')!; return [x.p[1], x.height]; };
+    assert.deepEqual(await at(), [3, undefined]);
+    await press(gm);
+    assert.deepEqual(await at(), [0, 30]);
     await close();
   });
 

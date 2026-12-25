@@ -80,7 +80,11 @@ export type OpResult<T> =
  * `frames`: the frames of the scene's pieces from the sight geometry, which carrying composes with; absent or null
  * while the server holds none, and then a piece can be neither carried nor carry (shared/objects/carry.ts).
  */
-export interface OpEnv { now(): number; newId(): Id; random(): number; hooks: SchemaHooks; frames?: () => FrameSource | null }
+export interface OpEnv {
+  now(): number; newId(): Id; random(): number; hooks: SchemaHooks; frames?: () => FrameSource | null;
+  /** The scene is a flat map: there alone a figurine has a height over its floor (`Token.height`); a scene of code has floors of its own. */
+  flat?: boolean;
+}
 
 type Fail = Extract<OpResult<never>, { ok: false }>;
 
@@ -622,6 +626,7 @@ export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): 
   const found = findToken(w, a, req.id);
   if (!found) return fail('not-found');
   const { t, c } = found;
+  if (req.height && !env.flat) return badInput([issue('/height', 'invariant', 'высота над полом есть у фигурок только на плоской карте')]);
   // taking a lasting effect off early has its own rule: the owner of the bearer or of the caster may
   const dropOnly = req.dropEffect !== undefined && Object.keys(req).every((k) => k === 'id' || k === 'dropEffect');
   const effect = req.dropEffect === undefined ? undefined : t.effects?.find((e) => e.id === req.dropEffect);
@@ -1027,7 +1032,7 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
     const fogged = !hidden && tokenHidden(w, viewer, t);
     return {
       id: t.id, p: [t.p[0], t.p[1], t.p[2]], ry: t.ry, h: lookHeight(c.look), r: baseRadius(c.look), hidden, ...(fogged ? { fogged } : {}), name: t.label ?? c.name,
-      ...(t.height ? { lift: t.height * FT } : {}),
+      ...(env.flat && t.height ? { lift: t.height * FT } : {}),
     };
   };
   const issues: Issue[] = [];

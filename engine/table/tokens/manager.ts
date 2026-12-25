@@ -19,6 +19,7 @@ import type { PickItem } from './pick.ts';
 import { createPlates } from './plates.ts';
 import type { PlateData, PlateItem } from './plates.ts';
 import { createPointer } from './pointer.ts';
+import { cameraAhead } from './screen.ts';
 import type { MeasureRequest, PointerToken } from './pointer.ts';
 import type { Rig, RigFrame } from '../figure/rig-contract.ts';
 import { RIG_SETTLE_MS, cameraView, castsShadow, inView, rigFrame, rigWants } from './rig-tick.ts';
@@ -424,6 +425,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
   const pickPool: PickItem[] = [];
   const pickItems: PickItem[] = [];
   const boxFeet = new THREE.Vector3();
+  const bodyFeet = new THREE.Vector3();
 
   const pickAt = (x: number, y: number, slack: number, filter?: (h: TokenActor) => boolean): Id | null => {
     pickItems.length = 0;
@@ -442,6 +444,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       item.plate = plates.rect(e.id);
       item.own = e.view.display.own;
       item.selected = e.id === selectedId;
+      item.spot = e.view.lift > 0 ? (item.spot ?? new THREE.Vector3()).set(e.view.stand.x, e.view.levelY, e.view.stand.z) : null;
       pickItems.push(item);
     }
     if (pickItems.length === 0) return null;
@@ -535,13 +538,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       onScreen.copy(p).project(host.camera);
       return [rect.left + (onScreen.x * 0.5 + 0.5) * rect.width, rect.top + (-onScreen.y * 0.5 + 0.5) * rect.height];
     },
-    ahead() {
-      host.camera.getWorldDirection(onScreen);
-      // looking straight down the view has no way along the floor: the top of the screen gives it
-      if (Math.hypot(onScreen.x, onScreen.z) < 1e-3) onScreen.setFromMatrixColumn(host.camera.matrixWorld, 1);
-      const len = Math.hypot(onScreen.x, onScreen.z);
-      return len < 1e-9 ? [0, -1] : [onScreen.x / len, onScreen.z / len];
-    },
+    ahead: () => cameraAhead(host.camera),
     led: (p) => host.follow?.(p),
     enterMode: (mode) => host.enterMode(mode),
     leaveMode: (id) => host.leaveMode(id),
@@ -691,7 +688,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       if (!rig || !e.view.shown || stopped.has(rig)) continue;
       view ??= cameraView(host.camera);
       const height = e.view.handle.height;
-      const onScreen = inView(view, e.view.stand, e.view.up, height);
+      const onScreen = inView(view, e.view.lift > 0 ? bodyFeet.copy(e.view.stand).setY(e.view.stand.y + e.view.lift) : e.view.stand, e.view.up, height);
       const now = at();
       const d = e.view.display;
       const travels = e.playing && e.path !== null;

@@ -115,6 +115,8 @@ test('the aim gets the thing under the pointer with its middle, size and charge'
   assert.equal(b.things.thing(300, 200).cursed, true);
   assert.equal(b.things.thing(200, 250).cursed, false);
   assert.equal(b.things.thing(300, 250), null);
+  assert.deepEqual(b.things.aimable().map((x) => x.id).sort(), ['box', 'core', 'crate'], 'all of them for the aim by the keys');
+  assert.deepEqual(b.things.aimable().find((x) => x.id === 'crate'), t);
 });
 
 test('between things the highest is drawn last and picked first, whatever the order of the store', () => {

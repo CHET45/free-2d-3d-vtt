@@ -1,18 +1,23 @@
 // The abilities of a 3D page in one call: the fx runtime, aiming, casting and the lab, wired to the table through the
 // common control (ability-control.ts).
 // Public code: the GM page hands the returned layer to its abilities tab itself.
+import * as THREE from 'three';
 import type { Id } from '../../shared/model.ts';
 import { installFxDebug } from '../fx/debug.ts';
 import { fxHostFromApp } from '../fx/host.ts';
 import { createFx, type FxRuntime } from '../fx/index.ts';
 import { createLab, type FxLab } from '../fx/lab.ts';
 import { createLasting, type LastingEffect, type LastingLayer } from '../fx/lasting.ts';
-import { createAiming, type Aiming } from './aiming.ts';
+import { lookAtPoint } from '../net/marks.ts';
+import { edgeShift, openStage } from '../stage-keys.ts';
+import { createAiming, type Aiming, type AimingDeps } from './aiming.ts';
 import { mountAbilityControl } from './ability-control.ts';
 import { attachCasting, type Casting } from './casts.ts';
 import { objectsLayer } from './objects/attach.ts';
 import type { AimThing } from './aiming.ts';
 import type { Table3D as Table } from './stage3d.ts';
+import { isSeen, type Seen } from './objects/pose.ts';
+import { cameraAhead, gridWay, screenOf } from './tokens/screen.ts';
 import { tokenLayer } from './tokens/attach.ts';
 import { hintsNow } from '../settings/hints.ts';
 import { sceneWalls } from './scene-sight.ts';
@@ -60,16 +65,55 @@ export function attachAbilities(table: Table): AbilitiesLayer {
     const hit = layer?.pick(x, y) ?? null;
     const v = hit ? table.store.object(hit.id) : undefined;
     if (!layer || !hit || !v || v.view === 'absent') return null;
-    const box = layer.boxOf(hit.id);
-    const p: [number, number, number] = box ? [(box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2] : [hit.point.x, hit.point.y, hit.point.z];
-    const r = box ? Math.max(0.1, Math.min(box.max.x - box.min.x, box.max.z - box.min.z) / 2) : 0.3;
-    return { id: hit.id, p, r, ...castMarks(v), held: v.carrier?.kind === 'token' };
+    return thingOf(v, layer.boxOf(hit.id)) ?? { id: hit.id, p: [hit.point.x, hit.point.y, hit.point.z], r: 0.3, ...castMarks(v), held: v.carrier?.kind === 'token' };
+  };
+  const thingOf = (v: Seen, box: THREE.Box3 | null): AimThing | null => (box === null || box.isEmpty() ? null : {
+    id: v.id,
+    p: [(box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2],
+    r: Math.max(0.1, Math.min(box.max.x - box.min.x, box.max.z - box.min.z) / 2),
+    ...castMarks(v),
+    held: v.carrier?.kind === 'token',
+  });
+  const { store } = table;
+  const keys: AimingDeps['keys'] = {
+    things() {
+      const layer = objectsLayer(ctx);
+      const drawn = (v: Seen): boolean => v.body.kind !== 'zone' && (v.wreck ?? null) === null && !(v.view === 'gm' && v.gone);
+      return layer === null ? [] : [...store.objects()].filter((v) => isSeen(v) && drawn(v)).flatMap((v) => {
+        const box = layer.boxOf(v.id);
+        const at = box && ctx.shownAt((box.min.y + box.max.y) / 2) ? thingOf(v as Seen, box) : null;
+        return at ? [at] : [];
+      });
+    },
+    name(id) {
+      const v = store.object(id);
+      return store.nameOf(id) || (isSeen(v) ? v.name : '');
+    },
+    up: () => gridWay(cameraAhead(ctx.rig.camera)),
+    // only a floor that is drawn, as under the pointer
+    floor(p) {
+      const g = ctx.groundBelow(new THREE.Vector3(...p), undefined, { shown: true });
+      return g ? [g.x, g.y, g.z] : null;
+    },
+    show(p, id) {
+      const at = new THREE.Vector3(...p);
+      const rect = ctx.renderer.domElement.getBoundingClientRect();
+      const [x, y] = screenOf(at, rect, ctx.rig.camera);
+      const behind = at.applyMatrix4(ctx.rig.camera.matrixWorldInverse).z >= 0;
+      if (behind || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
+        if (id !== null) table.focusToken(id);
+        else lookAtPoint(ctx, new THREE.Vector3(...p), table.role === 'gm');
+        return;
+      }
+      const [dx, dy] = edgeShift(x, y, openStage({ x: rect.left, y: rect.top, w: rect.width, h: rect.height }, ctx.ui.shell.dock.width()));
+      if (dx !== 0 || dy !== 0) ctx.rig.nudge(dx, dy);
+    },
   };
   // the cover of each target while aiming, when this screen keeps the hint on (engine/settings/hints.ts)
   const walls = () => (hintsNow().cover ? sceneWalls(ctx) : null);
-  // a figurine standing high on a flat map (its raised view): the range counts it, as on the server
-  const lift = (id: string): number => (table.store.token(id)?.height ?? 0) * FT;
-  const aiming = createAiming(host, fx.prims, { pickThing, walls, lift });
+  // a figurine standing high on a flat map (its raised view): the range counts it, and only there, as on the server
+  const lift = (id: string): number => (ctx.def.flat ? (table.store.token(id)?.height ?? 0) * FT : 0);
+  const aiming = createAiming(host, fx.prims, { pickThing, walls, lift, keys });
   const offAim = ctx.addFrame(aiming);
   const casting = attachCasting({ wire: table.store.wire, fx, clock: table.clock, toast: (t) => table.toast(t), gm: table.role === 'gm' });
   const lab = createLab(host, fx, { frame: (position, target) => void ctx.rig.flyTo({ position, target }, true, true) });

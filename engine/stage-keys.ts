@@ -62,6 +62,8 @@ export function bindStageKeys(input: Pick<Input, 'bindKey'>, view: StageView): (
     }, -10));
   }
   const zoom = (k: number) => (press: KeyPress): boolean => {
+    // a Nordic «+» sits where others have «−»: what the key types goes before its place
+    if ((press.key === '+' && k < 1) || (press.key === '-' && k > 1)) return false;
     if (press.handled || !onStage() || view.locked()) return false;
     view.zoom(k);
     return true;

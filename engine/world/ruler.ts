@@ -131,14 +131,22 @@ export function createRuler(o: Options): Ruler {
     l.geometry = new LineGeometry().setPositions(from.flatMap(lifted));
     if ((l.material as LineMaterial).dashed) l.computeLineDistances();
   };
-  // With a rule of the cells the way over them counts, and the rise is told apart. The height of a figurine over its floor
+  const floorOf = (p: THREE.Vector3): number => p.y - liftOf(p);
+  /** How much higher the end stands than the start when one of them is a figurine over its floor, metres: with the floors under both, one side of one more diagonal (as `reachFt`). */
+  const airRise = (a: THREE.Vector3, b: THREE.Vector3): number => (liftOf(a) === 0 && liftOf(b) === 0 ? 0 : b.y - a.y);
+  // With a rule of the cells the way over them counts, and the rise of the floors is told apart. The height of a figurine
   // counts as on the flat map: what the ends differ by is one more side of a diagonal
   const length = (list: THREE.Vector3[]): number => {
     const measure = measureNow();
-    const leg = (p: THREE.Vector3, q: THREE.Vector3): number => Math.hypot(p.x - q.x, p.y - liftOf(p) - q.y + liftOf(q), p.z - q.z);
-    const flat = measure.rule === 'straight' ? list.reduce((sum, p, i) => (i ? sum + leg(p, list[i - 1]) : 0), 0)
-      : wayMetres(wayOver(list.map((p) => [p.x, p.z])), measure);
-    return withRise(flat, liftOf(list[list.length - 1]) - liftOf(list[0]), measure);
+    const [first, last] = [list[0], list[list.length - 1]];
+    const up = airRise(first, last);
+    if (measure.rule !== 'straight') return withRise(wayMetres(wayOver(list.map((p) => [p.x, p.z])), measure), up, measure);
+    const leg = (p: THREE.Vector3, q: THREE.Vector3): number => Math.hypot(p.x - q.x, floorOf(p) - floorOf(q), p.z - q.z);
+    const way = list.reduce((sum, p, i) => (i ? sum + leg(p, list[i - 1]) : 0), 0);
+    if (liftOf(first) === 0 && liftOf(last) === 0) return way;
+    // what the floors differ by is in `up` already
+    const climb = floorOf(last) - floorOf(first);
+    return withRise(Math.sqrt(Math.max(0, way * way - climb * climb)), up, measure);
   };
 
   const redraw = () => {
@@ -158,10 +166,10 @@ export function createRuler(o: Options): Ruler {
       const lines = [done ? t`Путь: ${formatDistance(total)}` : formatDistance(total)];
       const legs = all.length - 1;
       if (legs > 1) lines.push(t`последний отрезок ${formatDistance(length(all.slice(legs - 1)))}`);
-      const high = Math.abs(liftOf(all[legs]) - liftOf(all[0]));
+      const high = Math.abs(airRise(all[0], all[legs]));
       if (high > 0) lines.push(t`с разницей высот ${formatDistance(high)}`);
-      const rise = all[legs].y - liftOf(all[legs]) - all[0].y + liftOf(all[0]);
-      if (Math.abs(rise) >= 0.3) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} старта на ${formatDistance(Math.abs(rise))}`);
+      const rise = floorOf(all[legs]) - floorOf(all[0]);
+      if (liftOf(all[0]) === 0 && liftOf(all[legs]) === 0 && Math.abs(rise) >= 0.3) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} старта на ${formatDistance(Math.abs(rise))}`);
       label.replaceChildren(...lines.map((t) => Object.assign(document.createElement('div'), { textContent: t })));
     }
     changed = true;

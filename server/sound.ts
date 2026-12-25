@@ -146,7 +146,17 @@ export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void,
   }, env, onNotice);
   // the list has moved on by itself since it was written: what is told and kept is the track of this moment
   const now = (): TableSound => ({ music: playing(file.get().music, env.clock()), ambient: file.get().ambient });
-  const views = (): SoundViews => ({ gm: now(), others: { music: heardOf(file.get().music, env.clock()), ambient: file.get().ambient } });
+  /** What the others hear: a next track without its file gives way to the one that will take its turn. */
+  function heard(): SoundTrack {
+    const s = heardOf(file.get().music, env.clock());
+    const list = now().music.list;
+    if (s.next === undefined || !list || here(s.next.asset)) return s;
+    const { next, ...rest } = s;
+    const at = list.order.findIndex((i) => list.items[i].asset === next.asset);
+    const asset = list.items[list.order[sounding(now().music, at)]].asset;
+    return here(asset) ? { ...rest, next: { ...next, asset } } : s;
+  }
+  const views = (): SoundViews => ({ gm: now(), others: { music: heard(), ambient: file.get().ambient } });
   let told = JSON.stringify(views());
   let timer: unknown = null;
   const still = (): void => {
@@ -155,19 +165,23 @@ export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void,
   };
   const start = (): number => Math.floor(env.clock()) + LEAD_MS;
   let closed = false;
-  /** The list stands at a track whose file is gone: the first after it that has one begins. */
+  /** The place in the order of the first track from `at` on that has its file; `at` itself when none has. */
+  function sounding(s: SoundTrack, at: number): number {
+    const { items, order } = s.list!;
+    const n = order.length;
+    for (let k = 0; k < n && (k === 0 || s.loop || at + k < n); k++) if (here(items[order[(at + k) % n]].asset)) return (at + k) % n;
+    return at;
+  }
+  /** The list stands at a track whose file is gone: the first after it that has one takes its turn. */
   function passOver(): void {
     const was = now();
-    const { list, asset, loop } = was.music;
-    if (!listed(was.music) || !list || asset === null || here(asset)) return;
-    const n = list.order.length;
-    for (let k = 1; k < n && (loop || list.at + k < n); k++) {
-      const at = (list.at + k) % n;
-      const next = list.items[list.order[at]].asset;
-      if (!here(next)) continue;
-      void file.set({ ...was, music: { ...was.music, asset: next, t0: start(), list: { ...list, at } } }, { soon: true });
-      return;
-    }
+    const { list, t0 } = was.music;
+    if (!list || !listed(was.music)) return;
+    const at = sounding(was.music, list.at);
+    if (at === list.at) return;
+    // a turn that comes now is kept to its moment: the pages were told it
+    const from = Math.abs(env.clock() - t0) < SAME_MS ? t0 : start();
+    void file.set({ ...was, music: { ...was.music, asset: list.items[list.order[at]].asset, t0: from, list: { ...list, at } } }, { soon: true });
   }
   /** Tells what is another now than was told, and wakes at the next moment something will be. */
   function follow(): void {
@@ -202,7 +216,7 @@ export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void,
     next(index) {
       const { list, t0 } = now().music;
       if (!list || index >= list.items.length) return false;
-      const at = list.order.indexOf(index);
+      const at = sounding(now().music, list.order.indexOf(index));
       if (at === list.at && env.clock() - t0 < SAME_MS) return true;
       put('music', (s) => ({ ...s, asset: list.items[list.order[at]].asset, t0: start(), list: { ...list, at } }));
       return true;

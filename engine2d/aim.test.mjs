@@ -14,10 +14,16 @@ function page(o = {}) {
   const drawn = [];
   const views = [];
   const hints = [];
+  const moved = [];
   const labelLayer = dom.document.createElement('div');
   const ctx = {
     size: { w: 30, h: 30 }, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} },
-    map: { grid: { step: 1.5 } },
+    map: { grid: { step: 1.5, snap: o.snap === true, offset: [0, 0] } },
+    room: () => ({ x: 0, y: 0, w: 300, h: 300 }),
+    toScreen: (x, z) => [x * 10, z * 10],
+    locked: () => false,
+    view: () => ({ x: 0, y: 0, scale: 10 }),
+    setView: (v) => moved.push(v),
     state: { grid: true },
     onView: (fn) => (views.push(fn), () => {}),
     ui: { labelLayer, flashHint: (t) => hints.push(t) },
@@ -55,9 +61,9 @@ function page(o = {}) {
     mark: (by, ids, color) => marks.set(by, { ids: [...ids], color }),
     onDraw: (fn) => (drawn.push(fn), () => {}),
   };
-  const aiming = createAiming2d({ ctx, store: { token: () => undefined } }, tokens, o);
+  const aiming = createAiming2d({ ctx, store: { token: () => undefined, object: () => undefined, nameOf: (id) => id.toUpperCase() } }, tokens, o);
   const ptr = (id) => ({ x: figures[id][0] * 10, y: figures[id][1] * 10, mouse: true, alt: false, shift: false });
-  return { aiming, ctx, figures, marks, hints, labelLayer, mode: () => mode, ptr, drawn, views };
+  return { aiming, ctx, figures, marks, hints, labelLayer, mode: () => mode, ptr, drawn, views, moved, key: (code, more = {}) => mode.key({ code, key: code, shift: false, repeat: false, ...more }) };
 }
 
 const card = (target, range = 30) => ({ id: 'zap', name: 'Удар', icon: { glyph: '✦', color: '#c8644a' }, range, target });
@@ -198,4 +204,67 @@ test('a finger lifted off its target: the map moves and the aim stays on it, a p
   p.mode().click({ ...p.ptr('near'), mouse: false });
   p.aiming.confirm();
   assert.equal(result.aim.token, 'near', 'another touch picks another');
+});
+
+test('without a mouse: Tab goes round the figures in range and says each, Enter casts at the one it stopped on', () => {
+  const p = page();
+  let result;
+  p.aiming.begin(card({ kind: 'token' }), 'me', (r) => (result = r));
+  assert.equal(p.key('Tab'), true);
+  assert.deepEqual(p.marks.get('aim').ids, ['near']);
+  assert.equal(p.hints.at(-1), 'NEAR · 2,2 м (7,3 фт) · 1 из 3', 'the far one is not counted');
+  p.key('Tab');
+  assert.deepEqual(p.marks.get('aim').ids, ['foe']);
+  p.key('Tab', { shift: true });
+  p.key('Tab');
+  assert.equal(p.key('Enter', { repeat: true }), true);
+  assert.equal(result, undefined, 'a held Enter casts nothing');
+  p.key('Enter');
+  assert.equal(result.aim.token, 'foe');
+  assert.equal(p.mode(), null);
+});
+
+test('without a mouse: Enter before a target asks for one; a target that went is let go', () => {
+  const p = page();
+  let result = 'none';
+  p.aiming.begin(card({ kind: 'token' }), 'me', (r) => (result = r));
+  p.key('Enter');
+  assert.deepEqual(p.hints, ['Выберите фигурку']);
+  p.key('Tab');
+  p.figures.near = [6, 8];
+  for (const fn of p.drawn) fn({});
+  assert.match(p.labelLayer.textContent, /^3,2 м/, 'one that moves takes the aim along');
+  delete p.figures.near;
+  for (const fn of p.drawn) fn({});
+  assert.deepEqual(p.marks.get('aim').ids, []);
+  p.key('Enter');
+  assert.equal(result, 'none');
+  assert.equal(p.aiming.active()?.ready, false);
+});
+
+test('without a mouse: the arrows lead the point by the cells of the map, inside it, and the view follows', () => {
+  const p = page({ snap: true });
+  p.figures.me = [27.75, 5.25];
+  let result;
+  p.aiming.begin(card({ kind: 'point' }), 'me', (r) => (result = r));
+  p.key('ArrowRight');
+  assert.ok(p.moved.length > 0, 'the point is near the edge of the screen');
+  p.key('ArrowRight');
+  p.key('ArrowDown');
+  p.key('Enter');
+  assert.deepEqual(result.aim.point, [29.25, 0, 6.75], 'the last cell of the map');
+});
+
+test('a mouse that rests takes nothing from the keys, one that moves takes the aim over', () => {
+  const p = page();
+  p.aiming.begin(card({ kind: 'token' }), 'me', () => {});
+  p.mode().hover(p.ptr('foe'));
+  p.key('Tab', { shift: true });
+  assert.deepEqual(p.marks.get('aim').ids, ['near'], 'the keys go on from what the mouse was over');
+  p.mode().hover(p.ptr('foe'));
+  assert.deepEqual(p.marks.get('aim').ids, ['near']);
+  for (const fn of p.views) fn();
+  assert.deepEqual(p.marks.get('aim').ids, ['near']);
+  p.mode().hover({ x: 91, y: 50, mouse: true });
+  assert.deepEqual(p.marks.get('aim').ids, ['foe']);
 });

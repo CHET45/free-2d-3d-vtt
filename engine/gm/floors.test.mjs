@@ -68,3 +68,18 @@ test('the eye asks the server to show the floor to everybody', async () => {
   await settle();
   assert.deepEqual(b.socket.requests('floor:show').map(({ id, on }) => [id, on]), [['up', true]]);
 });
+
+test('one that stood high comes onto the floor, and the press is one step of Ctrl+Z', async () => {
+  const b = setup(undefined, ['g0', 'g1']);
+  b.socket.fire('delta', { tokens: [token('g0', 'gob', { p: [0.75, 0, 0.75], ry: 1, height: 30 })] });
+  await settle();
+  assert.equal(b.table.store.token('g0').height, 30);
+  click(b.rows('g0').querySelectorAll('button')[0]);
+  await new Promise((done) => setTimeout(done, 200)); // an edit waits a moment for others
+  await settle();
+  const patches = b.socket.requests('token:patch').map((r) => [r.id, r.height]);
+  assert.deepEqual(patches, [['g0', 0]]);
+  const steps = new Set([...b.socket.requests('token:move').filter((r) => r.final), ...b.socket.requests('token:patch')].map((r) => r.step));
+  assert.equal(steps.size, 1);
+  assert.notEqual([...steps][0], undefined);
+});

@@ -125,7 +125,21 @@ test('hover, click and Enter reach the handlers; a touch is reported as one', ()
   assert.equal(input.key(key('Enter')), true);
   assert.equal(input.key(key('NumpadEnter')), true);
   assert.equal(input.key(key('KeyX')), false);
+  assert.equal(input.key({ ...key('Enter'), repeat: true }), true, 'a held Enter confirms nothing');
   assert.deepEqual(got, [['move', 5, 6, false], ['click', 7, 8, true], ['confirm'], ['confirm']]);
+});
+
+test('the other keys are asked of the aim before the bindings of the page', () => {
+  const { ctx, input } = fakeCtx();
+  const { handlers } = recorder();
+  const asked = [];
+  let page = 0;
+  input.bindKey('Tab', () => (page++, true));
+  fxHostFromApp(ctx, deps).capture({ ...handlers, key: (k) => (asked.push(k.code), k.code === 'Tab') });
+  assert.equal(input.key(key('Tab')), true);
+  assert.equal(input.key(key('KeyX')), false);
+  assert.deepEqual(asked, ['Tab', 'KeyX']);
+  assert.equal(page, 0);
 });
 
 test('Escape and another mode cancel; the owner leaving does not', () => {

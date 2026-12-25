@@ -85,6 +85,13 @@ in 3D (up is away from the camera). It is the same move as with the mouse: the l
 the rights. `Enter` puts it down, `Esc` puts it back. With no figure chosen the arrows move the map or the camera, `+` and `−`
 zoom. While the focus is in a window or in the side panel, the arrows stay theirs.
 
+**An ability without a mouse.** The digit of a slot begins the aim. `Tab` goes round everyone you see in range, the nearest
+first, and `Shift` + `Tab` goes back; the name, the distance and the count (“2 of 5”) come up as a hint, which a screen reader
+reads too. The arrows lead the point of an ability cast at a place, a cell at a time or a step along the floor in 3D, and
+never past the range; a cone and a line they turn, and the arrow the other way turns it round at once. The hint says whom it
+touches. `Enter` casts, `Esc` cancels. If the ability first asks how much to spend, choose the answer with `Tab` and `Enter`.
+Move the mouse, and it aims again.
+
 **With the keyboard.** A popup puts the focus on its first button and gives it back to its button when it closes; a window
 over everything (the lobby, a shown picture, the help card) keeps `Tab` inside. A record in **Notes** opens with `Enter`, and
 so does the enlargement of a shown picture.
@@ -105,6 +112,7 @@ no slots for them.
 | `1` to `9`, `0` | the first ten slots |
 | `Tab` on the map | choose your figures one after another |
 | arrows | lead the chosen figure a cell (in 3D a step) at a time; with none chosen, move the map |
-| `Enter` | put down the figure the arrows lead |
+| `Tab`, arrows while aiming | the next target in range; lead the point or turn the direction |
+| `Enter` | put down the figure the arrows lead; cast the aimed ability |
 | `+`, `−` | zoom in and out |
 | `Esc` | put the figure in hand back, put a tool away, cancel, close |

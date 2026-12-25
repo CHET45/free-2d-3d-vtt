@@ -17,7 +17,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the chosen one a cell at a time (in 3D a step along the floor) with the same line, walls, pause and rights as the mouse,
   `Enter` puts it down, `Esc` puts it back. With none chosen the arrows move the map or the camera, `+` and `−` zoom, on
   keyboards that keep these signs on other keys too. The lobby no longer takes the focus from a field you are typing in.
-- `Esc` with a figure in your hand no longer takes it from the place where the game master put it meanwhile.
+- `Esc` with a figure in your hand no longer takes it from the place where the game master put it meanwhile, also while the connection was lost.
+- **Abilities without a mouse.** After the digit of an ability `Tab` goes round the figures you see in range, the nearest first,
+  the arrows lead the point of an area by cells (in 3D by steps along the floor) or turn a cone, `Enter` casts and `Esc`
+  cancels. The name, the distance and “2 of 5” are shown and read out.
 - **The circle of speed** in 3D ends at closed doors and at the edge of what your party has explored. Before, it was drawn through
   a closed door and showed the shape of the room behind it. On the 3D view of a flat map it ends at the walls too.
 - **On a phone** a lost link is told in words, not by a red dot alone, and the lines about the link, the pause and the camera
@@ -32,7 +35,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **The height of a figure on a flat map**: “Height…” in its menu, in feet, for one that flies or stands on a balcony. The figure
   shows “↑30”, and the ruler and the range of abilities count the difference of height; walls and sight stay as they are. The ruler ends
   on a figure that stands between the squares, not on the square beside it. In the 3D view of the map the figure is raised,
-  with its place on the floor marked under it, and “Height…” is in its menu there too. Stairs put it on the floor.
+  with its place on the floor marked under it, and “Height…” is in its menu there too. Stairs and sending it to another floor put it down.
 - 3D: holding an arrow key at the edge of the scene no longer turns the camera; the view stops there, and slides along the
   edge when moved at an angle.
 - **A list of music.** The game master puts tracks on a list; they play one after another or shuffled, the same for everyone,
@@ -263,6 +266,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   stops instead of writing over the other's game; its unsaved edits stay in the backups. Update both computers before they
   share a folder: older versions do not see the other server. After a hard stop the next start may
   check for 15 seconds whether the last server is gone; after a power cut and a move to another scene it does not wait.
+- 3D fog of war: the server no longer falls, once in a long while, when it is switched off, moved to another scene or stopped in
+  the very moment it packs what the characters explored.
 - A table in a container that keeps falling rests between the tries instead of starting without end, and the game master is
   told what it fell on.
 - Session records removed in “Disk space” go for good after 30 days, as the page says, when you open it. A start of the evening that

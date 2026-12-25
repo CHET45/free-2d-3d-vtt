@@ -312,7 +312,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   };
   // carrying composes with the frames of the scene's pieces: the sight geometry's, else the frames-only file (server/sight.ts)
   const frames = () => sight.frames();
-  const opEnv: OpEnv = { now: clock, newId, random: Math.random, hooks: o.hooks, frames };
+  const opEnv: OpEnv = { now: clock, newId, random: Math.random, hooks: o.hooks, frames, flat: o.sceneKind === '2d' };
   const undo = createUndo({
     world: w, opEnv, drawn: (id) => sketch.has(id), door: (id) => walls.view({ role: 'gm' })?.doors.find((d) => d.id === id)?.open ?? null,
     tell: (h) => void io.to('gm').emit('undo', h),

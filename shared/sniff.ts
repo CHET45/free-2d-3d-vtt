@@ -60,9 +60,30 @@ function pngSize(b: Uint8Array): [number, number] | null {
 /** Frame headers: every SOFn, which leaves out C4 (Huffman tables), C8 (reserved) and CC (arithmetic coding). */
 const isFrame = (marker: number) => marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 
-/** Walks the marker chain to the first frame header, however much metadata stands before it. */
+/**
+ * Whether the EXIF block of a JPEG says the picture lies on its side (orientations 5 to 8): the browser then draws it turned
+ * by a quarter, with the sides of the frame header the other way round. `at`..`end`: the payload of an APP1 segment.
+ */
+function onItsSide(b: Uint8Array, at: number, end: number): boolean {
+  // «Exif\0\0», then a TIFF: the byte order, 42, and where the first directory lies from there
+  if (end - at < 14 || String.fromCharCode(...b.subarray(at, at + 4)) !== 'Exif' || b[at + 4] !== 0) return false;
+  const tiff = at + 6;
+  const little = b[tiff] === 0x49;
+  if (b[tiff] !== b[tiff + 1] || (!little && b[tiff] !== 0x4d)) return false;
+  const u16 = (i: number): number => (i + 2 > end ? 0 : little ? le16(b, i) : be16(b, i));
+  const u32 = (i: number): number => (little ? u16(i) + u16(i + 2) * 0x1_0000 : u16(i) * 0x1_0000 + u16(i + 2));
+  if (u16(tiff + 2) !== 42) return false;
+  const dir = tiff + u32(tiff + 4);
+  for (let n = u16(dir), i = dir + 2; n > 0 && i + 12 <= end; n--, i += 12) {
+    if (u16(i) === 0x0112) return u16(i + 2) === 3 && u16(i + 8) >= 5 && u16(i + 8) <= 8;
+  }
+  return false;
+}
+
+/** Walks the marker chain to the first frame header, however much metadata stands before it. The sides are as a browser draws them. */
 function jpegSize(b: Uint8Array): [number, number] | null {
   let i = 2;
+  let turned: boolean | null = null;
   while (i < b.length) {
     if (b[i] !== 0xff) return null;
     while (b[i] === 0xff) i++;
@@ -75,7 +96,12 @@ function jpegSize(b: Uint8Array): [number, number] | null {
     if (i + 2 > b.length) return null;
     const length = be16(b, i);
     if (length < 2 || i + length > b.length) return null;
-    if (isFrame(marker)) return length < 7 ? null : [be16(b, i + 5), be16(b, i + 3)];
+    if (isFrame(marker)) {
+      if (length < 7) return null;
+      const [w, h] = [be16(b, i + 5), be16(b, i + 3)];
+      return turned ? [h, w] : [w, h];
+    }
+    if (marker === 0xe1 && String.fromCharCode(...b.subarray(i + 2, i + 6)) === 'Exif') turned ??= onItsSide(b, i + 2, i + length);
     i += length;
   }
   return null;
