@@ -21,7 +21,7 @@ test('one cell lands in the middle of a cell, two by two on a crossing, inside t
   assert.deepEqual(snapPoint(2.0, 2.0, grid, 2, 30, 45), [1.5, 1.5]);
   // by the edge: the middle of the last cell, never the edge itself
   assert.deepEqual(snapPoint(-3, 50, grid, 1, 30, 45), [0.75, 44.25]);
-  assert.deepEqual(snapPoint(31, -1, grid, 2, 30, 45), [30, 0]);
+  assert.deepEqual(snapPoint(31, -1, grid, 2, 30, 45), [28.5, 1.5]);
   const off = { step: 1.5, offset: [0.5, 0.25] as [number, number] };
   const [x, z] = snapPoint(1.0, 1.0, off, 1, 30, 45);
   near(x, 1.25);

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { FloorsView, MapWall } from '../shared/map2d.ts';
+import type { Ability, Vec3 } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { CastEvent, Delta, Snapshot, TokenMove, WallsView } from '../shared/protocol.ts';
 import { printTable } from '../shared/stable-json.ts';
@@ -25,15 +26,15 @@ const WALLS: MapWall[] = [
 const MAP: WallMap = { walls: WALLS, w: 20, h: 10 };
 
 /** Rin of Mio stands left of the door, Kei of Katya and the shade, an NPC, right of it. */
-async function open(name: string, map: WallMap | undefined, more: { files?: Record<string, string> } = {}): Promise<{ t: TestTable; dir: string }> {
+async function open(name: string, map: WallMap | undefined, more: { files?: Record<string, string>; abilities?: Ability[] } = {}): Promise<{ t: TestTable; dir: string }> {
   const root = scratch(name);
   const dir = path.join(root, 'campaign');
   writeCampaign(dir, {
     chars: [
-      makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин', abilities: ['blast'] }), makeChar('kei', { kind: 'pc', unique: true, owner: 'Катя', name: 'Кэй' }),
+      makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин', abilities: ['blast', ...(more.abilities ?? []).map((a) => a.id)] }), makeChar('kei', { kind: 'pc', unique: true, owner: 'Катя', name: 'Кэй' }),
       makeChar('shade', { kind: 'npc', unique: true, name: 'Тень', abilities: ['blast'] }),
     ],
-    abilities: [makeAbility('blast', { name: 'Взрыв', target: { kind: 'point', area: { shape: 'circle', radius: 5 } }, range: null })],
+    abilities: [makeAbility('blast', { name: 'Взрыв', target: { kind: 'point', area: { shape: 'circle', radius: 5 } }, range: null }), ...(more.abilities ?? [])],
     files: {
       'tables/example.json': printTable({ scene: 'example', tokens: [
         makeToken('t-rin', 'rin', { p: [5, 0, 5] }), makeToken('t-kei', 'kei', { p: [15, 0, 2] }), makeToken('t-shade', 'shade', { p: [15, 0, 5] }),
@@ -461,6 +462,33 @@ describe('walls on the table', () => {
       await sleep(60);
       assert.equal(mio.all('walls').length, before);
       for (const c of [gm, mio]) c.close();
+    } finally {
+      await t.close();
+    }
+  });
+
+  test('an ability takes a figurine past a wall only where its player sees: an open door, a fence, never an unseen room', async () => {
+    const leap = makeAbility('leap', { target: { kind: 'point', relocate: 'caster' }, range: null });
+    const call = makeAbility('call', { target: { kind: 'point' }, range: null, does: { kind: 'summon', char: 'rin-dog' } });
+    const dog = makeChar('rin-dog', { kind: 'pc', unique: true, owner: 'Мио', name: 'Пёс' });
+    const { t } = await open('walls-leap', MAP, { abilities: [leap, call], files: { 'characters/rin-dog.json': JSON.stringify(dog) } });
+    try {
+      const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
+      const cast = (c: typeof gm, ability: string, point: Vec3) =>
+        c.request('cast', { ability, caster: 't-rin', aim: { token: null, point, targets: [], dest: ability === 'leap' ? point : null } });
+      // one screen casts a few times a second
+      const code = async (r: ReturnType<typeof cast>) => { const x = await r; await sleep(350); return x.ok ? 'ok' : x.code; };
+      assert.equal(await code(cast(mio, 'leap', [15, 0, 5])), 'wall');
+      assert.equal(await code(cast(mio, 'call', [15, 0, 5])), 'wall');
+      assert.deepEqual([gm.all('cast'), mio.all('cast'), mio.all('walls')], [[], [], []], 'a refused one plays nowhere and shows nothing');
+      assert.equal(ids((await joinGm(t)).snapshot).length, 3);
+      assert.equal(await code(cast(mio, 'call', [6, 0, 6])), 'ok');
+      assert.equal(await code(cast(mio, 'leap', [8, 0, 5])), 'ok');
+      await gm.request('door:set', { id: 'mid', open: true });
+      assert.equal(await code(cast(mio, 'leap', [15, 0, 1])), 'wall', 'beside the door it is still hidden');
+      assert.equal(await code(cast(mio, 'leap', [15, 0, 5])), 'ok');
+      await gm.request('door:set', { id: 'mid', open: false });
+      assert.equal(await code(cast(gm, 'leap', [5, 0, 5])), 'ok', 'the GM goes through walls');
     } finally {
       await t.close();
     }

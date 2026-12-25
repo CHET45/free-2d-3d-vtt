@@ -242,3 +242,28 @@ describe('prepareCast', () => {
     assert.deepEqual(plan(input()).p, plan(input()).p);
   });
 });
+
+describe('what a player asks for and what the table believes', () => {
+  const dash = ability({ range: 30, target: target('{"kind":"point","relocate":"caster"}'), fx: fx('{"blocks":[{"type":"dash"}]}') });
+  const to = (dest: Vec3, o: Partial<CastInput> = {}) => plan(input({ aim: { token: null, point: [0, 0, 5], targets: [], dest } }, { ability: dash, ...o })).p?.commit?.p;
+  test('the caster lands where the aim leads: the page tells the height of the floor, not another spot', () => {
+    assert.deepEqual(to([0, 0, 5]), [0, 0, 5]);
+    assert.deepEqual(to([0.2, -3, 5]), [0.2, -3, 5], 'the floor under the spot is lower');
+    assert.deepEqual(to([40, 0, 40]), [0, 0, 5]);
+    assert.deepEqual(to([0, 12, 5]), [0, 0, 5], 'nor onto the storey above');
+    assert.deepEqual(to([40, 0, 40], { gm: true }), [40, 0, 40], 'the GM puts it where he likes');
+  });
+  test('a dash to a figurine ends beside it, whatever the request says', () => {
+    const rush = ability({ range: 30, target: target('{"kind":"token","relocate":"caster"}'), fx: dash.fx });
+    const p = plan(input({ aim: { targets: [], dest: [0, 0, 60] } }, { ability: rush })).p?.commit?.p;
+    near(p?.[2], 5.4);
+  });
+  test('an area touches who stands in it: a far figurine named in the request is left out', () => {
+    const small = ability({ target: target('{"kind":"token","area":{"shape":"circle","radius":5}}') });
+    const names = (gm: boolean) => plan(input({ aim: { targets: ['near', 'away'] } }, {
+      ability: small, gm, token: (id) => (id === 'away' ? { ...TOKENS[3], id, p: [30, 0, 30] } : TOKENS.find((t) => t.id === id) ?? null),
+    })).p?.event.targets.map((t) => t.token);
+    assert.deepEqual(names(false), ['picked', 'near']);
+    assert.deepEqual(names(true), ['picked', 'near', 'away']);
+  });
+});

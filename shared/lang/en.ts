@@ -438,6 +438,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Слишком часто': 'Too fast',
   'Сейчас идёт слишком много эффектов': 'Too many effects are playing now',
   'Цель вне дальности': 'The target is out of range',
+  'Там стена. Выберите место, которое видно': 'There is a wall. Pick a spot you can see',
   'Сервер не ответил': 'The server did not answer',
   'Не удалось применить': 'That did not work',
   '«{0}»: вне дальности на {1}': '“{0}”: out of range by {1}',

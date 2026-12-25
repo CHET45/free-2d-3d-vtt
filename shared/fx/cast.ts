@@ -8,13 +8,18 @@ import { LIMITS } from '../limits.ts';
 import type { AbilityChoice, Id, Vec3 } from '../model.ts';
 import type { AimData, CastEvent, CastFigure } from '../protocol.ts';
 import { compileFx, isRecord } from './compile.ts';
-import { along, aimPoint, distanceFt, resolveArea } from './geometry.ts';
+import { along, aimPoint, distanceFt, inArea, landing, resolveArea } from './geometry.ts';
 import { castFx } from './ops.ts';
 
 /** Closer than this on the ground, the aim gives the caster no direction to turn to. */
 const SAME_SPOT = 0.05;
 /** Feet beyond the range that still count as within it: the ring is drawn, not measured. */
 const RANGE_SLACK = 0.5;
+/**
+ * Metres a player's page may differ from the table: a figurine it aimed at was still on its way there. Past that the table
+ * believes its own places, not the request.
+ */
+const PAGE_SLACK = 1.5;
 
 function vec(v: unknown): Vec3 | null {
   if (!Array.isArray(v) || v.length !== 3) return null;
@@ -72,6 +77,17 @@ export function checkAim(aim: unknown, target: TargetSpec): AimData | null {
   return out;
 }
 
+/**
+ * Where a relocated caster lands. The page only says how high the floor is under the spot, which it has the scene for; a
+ * request with another spot lands where the aim itself leads.
+ */
+function landingOf(caster: CastToken, point: Vec3, picked: CastToken | null, dest: Vec3, gm: boolean): Vec3 {
+  if (gm) return dest;
+  const own = landing(caster.p, caster.r, point, picked?.r ?? null);
+  const near = Math.hypot(dest[0] - own[0], dest[2] - own[2]) <= PAGE_SLACK && dest[1] <= own[1] + PAGE_SLACK;
+  return near ? dest : own;
+}
+
 /** Out of the players' copy: hidden by the GM, or by his fog drawn by hand from the players the cast goes to. */
 const unseen = (t: CastToken): boolean => t.hidden || t.fogged === true;
 
@@ -119,6 +135,7 @@ export function prepareCast(input: CastInput, path: string, out: Issue[]): CastP
       if (id === caster.id || id === picked?.id) continue;
       const t = input.token(id);
       if (t === null || (t.hidden && !gm) || found.some((f) => f.id === id)) continue;
+      if (!gm && !inArea(area, t.p, t.r + PAGE_SLACK)) continue;
       found.push(t);
     }
     const order = (a: CastToken, b: CastToken) => along(area, a.p) - along(area, b.p) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -131,7 +148,7 @@ export function prepareCast(input: CastInput, path: string, out: Issue[]): CastP
   const dx = point[0] - caster.p[0];
   const dz = point[2] - caster.p[2];
   const face = Math.hypot(dx, dz) > SAME_SPOT ? Math.atan2(dx, dz) : null;
-  const move = (target.relocate ?? 'none') === 'caster' && aim.dest !== null ? { from: [...caster.p] as Vec3, to: aim.dest } : null;
+  const move = (target.relocate ?? 'none') === 'caster' && aim.dest !== null ? { from: [...caster.p] as Vec3, to: landingOf(caster, point, picked, aim.dest, gm) } : null;
   const fx = castFx(ability.fx, { name: ability.name, caster: caster.name });
   const dur = compileFx(fx, { target, main: ability.icon.color, targets: targets.length, seed: input.seed }).duration;
   let over: number | null = null;

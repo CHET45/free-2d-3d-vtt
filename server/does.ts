@@ -6,7 +6,7 @@
 import { choiceCounter, choiceMax, statesAfter, summonSpot } from '../shared/fx/does.ts';
 import { sameName } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
-import type { Ability, AbilityDoes, Character, Counter, Id, Token } from '../shared/model.ts';
+import type { Ability, AbilityDoes, Character, Counter, Id, Token, Vec3 } from '../shared/model.ts';
 import { roundOf } from '../shared/turn.ts';
 import type { AimData, CastEvent, ErrCode } from '../shared/protocol.ts';
 import { reachEffects } from './effects.ts';
@@ -76,18 +76,23 @@ function companionOf(w: World, caster: Token | undefined, char: Id): Character |
   return same ? c : undefined;
 }
 
+/** Whether what a cast puts down may come from one spot to another. */
+type Lands = (from: Vec3, to: Vec3) => boolean;
+
 /**
  * The companion comes out: at the aimed point (or beside the caster for a cast on oneself), facing as the caster, marked
  * with its caller and the moment it manifests. A figurine of it players see is called back there; a hidden caster calls
  * a hidden one, so a cast only the GM saw shows nobody a new figurine.
  */
-function summon(w: World, does: Extract<AbilityDoes, { kind: 'summon' }>, ev: CastEvent, env: OpEnv): Touched {
+function summon(w: World, does: Extract<AbilityDoes, { kind: 'summon' }>, ev: CastEvent, env: OpEnv, lands: Lands): Touched {
   const touched = untouched();
   const caster = w.token(ev.caster.token);
   const c = companionOf(w, caster, does.char);
   if (!caster || !c) return touched;
   const ry = ev.face ?? caster.ry;
-  const p = ev.kind === 'self' ? summonSpot(caster.p, ry) : ([ev.point[0], ev.point[1], ev.point[2]] as Token['p']);
+  const beside = summonSpot(caster.p, ry);
+  // no room beside the caster, a wall is there: it comes out where the caster stands
+  const p = ev.kind === 'self' ? (lands(caster.p, beside) ? beside : caster.p) : ([ev.point[0], ev.point[1], ev.point[2]] as Token['p']);
   const mark = { by: caster.id, since: Math.round(ev.at + (does.at ?? 0) * 1000) };
   const out = [...w.tokensOf(c.id)].find((t) => !t.hidden);
   if (out) {
@@ -132,7 +137,7 @@ function merge(into: Touched, more: Touched): Touched {
 }
 
 /** The ability's `does` after a committed cast; an empty change when it has none or what it names is gone. */
-export function applyDoes(w: World, ab: Ability, ev: CastEvent, aim: AimData, env: OpEnv): Touched {
+export function applyDoes(w: World, ab: Ability, ev: CastEvent, aim: AimData, env: OpEnv, lands: Lands = () => true): Touched {
   const does = ab.does ?? null;
   const caster = ev.caster.token;
   if (does === null || !ev.committed) return untouched();
@@ -166,7 +171,7 @@ export function applyDoes(w: World, ab: Ability, ev: CastEvent, aim: AimData, en
       return touched;
     }
     case 'summon':
-      return summon(w, does, ev, env);
+      return summon(w, does, ev, env, lands);
     case 'dismiss':
       return dismiss(w, does, ev, env);
     case 'take':

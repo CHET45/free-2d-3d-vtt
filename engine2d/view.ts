@@ -148,6 +148,16 @@ export function wheelFactor(deltaY: number, deltaMode = 0): number {
   return Math.exp(-Math.max(-300, Math.min(300, px)) * 0.0018);
 }
 
+/** The largest step of a touchpad's pinch, pixels; a notch of a mouse is 50 and more on every screen. */
+const PINCH_STEP = 40;
+
+/**
+ * The wheel with Ctrl held: so a browser tells of a touchpad's pinch too, whose small steps zoom more each. A mouse zooms
+ * as without Ctrl.
+ */
+export const ctrlWheelFactor = (deltaY: number, deltaMode = 0): number =>
+  (deltaMode === 0 && Math.abs(deltaY) < PINCH_STEP ? Math.exp(-deltaY * 0.01) : wheelFactor(deltaY, deltaMode));
+
 /**
  * The GM's «Смотрите сюда» of a 2D map as the table's camera message (`look`): a camera straight over the view's
  * middle, as high over the map as the screen shows metres from top to bottom. A player's page of another size shows

@@ -4,7 +4,7 @@ import { cellsOf } from '../../shared/map-cells.ts';
 import type { Token, Vec3 } from '../../shared/model.ts';
 import { mayMoveToken } from '../../shared/permissions.ts';
 import type { TokenRequests } from '../../shared/protocol.ts';
-import { owns, tokenHidden } from '../../shared/view.ts';
+import { tokenHidden } from '../../shared/view.ts';
 import type { Actor } from '../../shared/view.ts';
 import { point } from '../chronicle.ts';
 import { far, FOG_TRAIL, goOn } from '../drags.ts';
@@ -12,6 +12,7 @@ import { moveFor } from '../fanout.ts';
 import { tokenAdd, tokenMove, tokenPatch, tokenRemove } from '../ops.ts';
 import { refusal } from './context.ts';
 import type { Family, TableDeps } from './context.ts';
+import { standing } from './standing.ts';
 
 export function tokenHandlers({
   clock, w, opEnv, fan, fog, fogHides, crossings, walls, entry, putBack, deliver, finish, record, safely, dragFrom,
@@ -31,13 +32,8 @@ export function tokenHandlers({
       const held = new Set([...w.tokens()].map((t) => t.id));
       const r = tokenAdd(w, a, { ...req, at: req.at.map(spot) }, opEnv, at !== null);
       if (r.ok && a.role === 'player' && fogHides()) {
-        const now = [...w.tokens()];
-        const mine = (t: Token): boolean => {
-          const c = w.char(t.char);
-          return c !== undefined && owns(a, c) && !tokenHidden(w, a, t);
-        };
-        const near = now.filter((t) => held.has(t.id) && mine(t)).map((t) => ({ id: t.id, p: dragFrom.get(t.id)?.from ?? point(t.p) }));
-        for (const t of now) if (!held.has(t.id)) crossings.put(t, near, entry.at, a);
+        const near = standing(w, a, dragFrom).filter((t) => held.has(t.id));
+        for (const t of w.tokens()) if (!held.has(t.id)) crossings.put(t, near, entry.at, a);
       }
       return finish(r, after);
     },

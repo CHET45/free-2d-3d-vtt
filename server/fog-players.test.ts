@@ -22,15 +22,18 @@ const WEST: Vec3 = [1, 0, 1];
 const DOORWAY: Vec3 = [5, 0, 2.5];
 const EAST: Vec3 = [6, 0, 4.5];
 
+/** What takes the figurine of its caster to the aimed spot. */
+const LEAPS = [makeAbility('leap', { target: { kind: 'point', relocate: 'caster' }, range: null })];
+
 async function table(o: { walled?: boolean; fog?: boolean; sight?: boolean; sceneKind?: '2d' | '3d' } = {}) {
   const campaignDir = path.join(scratch('fog-players'), 'campaign');
   writeCampaign(campaignDir, {
     settings: { ...defaultSettings(), ...(o.fog === false ? {} : { fog: true }) },
     chars: [
-      makeChar('ilya', { kind: 'pc', owner: 'Мио', name: 'Илья' }), makeChar('rin', { kind: 'pc', owner: 'Катя', name: 'Рин' }),
+      makeChar('ilya', { kind: 'pc', owner: 'Мио', name: 'Илья', abilities: LEAPS.map((a) => a.id) }), makeChar('rin', { kind: 'pc', owner: 'Катя', name: 'Рин' }),
       makeChar('shade', { kind: 'npc', name: 'Тень' }),
     ],
-    abilities: [makeAbility('blast', { target: { kind: 'point', area: { shape: 'circle', radius: 5 } }, range: null })],
+    abilities: [makeAbility('blast', { target: { kind: 'point', area: { shape: 'circle', radius: 5 } }, range: null }), ...LEAPS],
     table: { scene: 'example', tokens: [
       makeToken('t-ilya', 'ilya', { p: WEST }), makeToken('t-rin', 'rin', { p: [9, 0, 1] }), makeToken('t-shade', 'shade', { p: EAST }),
     ] },
@@ -443,6 +446,26 @@ test('a player leads his figurine through a wall: the GM is asked, and «Вер�
     const s = await shaded(mio, (x) => past(x.explored) === 0);
     assert.ok(s.explored.length > 0 && s.ghosts.length === 0, JSON.stringify(s.ghosts));
     assert.equal((await gm.request('fog:crossed', { token: 't-ilya', back: true })).ok, false, 'answered already');
+  } finally {
+    await close();
+  }
+});
+
+test('an ability takes a figurine through a wall: the GM is asked too, but not of a spot in sight', async () => {
+  const { gm, mio, close } = await table({ walled: true });
+  try {
+    const start = await shaded(mio, (s) => s.visible.length > 0);
+    const leap = (point: Vec3) => mio.request('cast', { ability: 'leap', caster: 't-ilya', aim: { token: null, point, targets: [], dest: point } });
+    assert.equal((await leap([3, 0, 3])).ok, true);
+    await settled(gm, mio);
+    assert.deepEqual(asked(gm), [[]]);
+    assert.equal((await leap([8, 0, 3])).ok, true);
+    await settled(gm, mio);
+    assert.deepEqual(asked(gm).at(-1), [{ token: 't-ilya', name: 'Илья', by: 'Мио' }]);
+    assert.deepEqual(await gm.request('fog:crossed', { token: 't-ilya', back: true }), { ok: true, forgot: true });
+    await settled(gm, mio);
+    assert.deepEqual(moves(mio, 't-ilya').at(-1)!.p, [3, 0, 3]);
+    assert.equal(past((await shaded(mio, (x) => past(x.explored) === 0)).explored), past(start.explored));
   } finally {
     await close();
   }

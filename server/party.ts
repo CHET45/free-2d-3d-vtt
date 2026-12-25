@@ -77,12 +77,12 @@ export function openParty(o: { came: readonly Traveller[]; world: World; walls: 
     enter() {
       const touched = emptyTouched();
       let [lost, full] = [0, 0];
-      // the hidden ones last: a gap among the others would tell of them
-      const party = waiting().sort((a, b) => Number(a.hidden === true) - Number(b.hidden === true));
+      const cells = (id: Id): number => cellsOf(w.char(id)?.look.scale);
+      // the hidden ones last: a gap among the others would tell of them; the large ones first, while there is room for them
+      const party = waiting().sort((a, b) => Number(a.hidden === true) - Number(b.hidden === true) || cells(b.char) - cells(a.char));
       came = [];
       for (const x of party) {
         const c = w.char(x.char)!;
-        const cells = (id: Id): number => cellsOf(w.char(id)?.look.scale);
         // a hidden figurine of the GM moves nobody aside, as at any entry; the party's own does
         const taken = [...w.tokens()].filter((t) => !t.hidden || party.some((y) => y.char === t.char)).map((t) => ({ p: t.p, cells: cells(t.char) }));
         const p = o.walls.arrival({ role: 'player', name: c.owner!, key: nameKey(c.owner!) }, cells(c.id), taken);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blend, clampView, createFitRoom, FIT_PAD, fitView, lookToView, MAX_SCALE, panBy, toMap, toScreen, viewOnScreenChange, viewToLook, wheelFactor, zoomAt } from './view.ts';
+import { blend, clampView, createFitRoom, ctrlWheelFactor, FIT_PAD, fitView, lookToView, MAX_SCALE, panBy, toMap, toScreen, viewOnScreenChange, viewToLook, wheelFactor, zoomAt } from './view.ts';
 
 const map = { w: 30, h: 45 };
 const screen = { w: 1600, h: 900 };
@@ -62,6 +62,10 @@ test('blend goes the scale evenly; the wheel zooms in on a notch up', () => {
   assert.ok(wheelFactor(-100) > 1.15 && wheelFactor(-100) < 1.25);
   assert.ok(wheelFactor(100) < 1);
   near(wheelFactor(-3, 1), wheelFactor(-99));
+  // Ctrl held: a mouse in Chrome and in Firefox as without it, a touchpad's pinch by its own small steps
+  near(ctrlWheelFactor(-100), wheelFactor(-100));
+  near(ctrlWheelFactor(-3, 1), wheelFactor(-3, 1));
+  assert.ok(ctrlWheelFactor(-5) > 1.04);
 });
 
 test('«Смотрите сюда» keeps the point and the height of the map shown on another screen', () => {

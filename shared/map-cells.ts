@@ -16,7 +16,8 @@ export function cellsOf(scale: number | undefined): number {
 
 /**
  * Where a figurine of `cells` cells lands: the middle of a cell for an odd side, a crossing of the lines for an even
- * side, the nearest such point; kept inside the map (`w` × `h` metres).
+ * side, the nearest such point; kept inside the map (`w` × `h` metres), a figurine of several cells with the whole of its
+ * square where the map has the room.
  */
 export function snapPoint(x: number, z: number, grid: Pick<MapGrid, 'step' | 'offset'>, cells: number, w: number, h: number): [number, number] {
   const { step, offset } = grid;
@@ -24,8 +25,11 @@ export function snapPoint(x: number, z: number, grid: Pick<MapGrid, 'step' | 'of
   // the nearest point of its kind inside the map: by the edge, the middle of the last cell, not the edge itself
   const snap = (v: number, off: number, side: number): number => {
     const at = (n: number): number => off + half + n * step;
-    const lo = Math.ceil((0 - off - half) / step - 1e-9);
-    const hi = Math.floor((side - off - half) / step + 1e-9);
+    // a cell cut by the edge still holds a figurine of one cell; a large one keeps its outer cells as much inside
+    const over = ((cells - 1) * step) / 2;
+    const edge = over * 2 + step <= side ? over : 0;
+    const lo = Math.ceil((edge - off - half) / step - 1e-9);
+    const hi = Math.floor((side - edge - off - half) / step + 1e-9);
     const k = Math.round((v - off - half) / step);
     // a map narrower than one cell: the old clamp
     return lo > hi ? clamp(at(k), 0, side) : at(clamp(k, lo, hi));

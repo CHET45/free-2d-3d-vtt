@@ -100,7 +100,7 @@ describe('the journal: rolls', () => {
       assert.deepEqual(holders, reach);
       for (const p of r.all) {
         const h = r.journal.history(p.socket);
-        if (h.length > 0) assert.deepEqual(h, [{ id: `r-${ev.id}`, at: h[0].at, kind: 'roll', roll: ev }], p.name);
+        if (h.length > 0) assert.deepEqual(h, [{ id: `r-${ev.id}`, at: ev.t0, kind: 'roll', roll: ev }], p.name);
       }
     });
 

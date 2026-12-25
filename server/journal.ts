@@ -325,7 +325,8 @@ export function createJournal(o: {
       for (const p of [...pictures, ...picturesTo]) p.entry = { ...p.entry, shelf: true };
     },
     roll(e, origin) {
-      guard(() => add(rollRecord(e, origin, o.clock(), next())));
+      // the moment the live line shows (engine/table/state/journal.ts): the same one after a reload
+      guard(() => add(rollRecord(e, origin, e.t0, next())));
     },
 
     cast(c, name) {

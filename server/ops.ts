@@ -943,7 +943,11 @@ function fogVersions(w: World, event: CastEvent, caster: Token, version: (viewer
  * through `hooks.fx`, the plan through `hooks.cast`, audience, commit. `running`: casts still playing.
  * `moved`: the caster after a commit, for the sockets the cast does not reach.
  */
-export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, running: number): OpResult<{ cast: LiveCast; moved: Token | null }> {
+/**
+ * `lands`: whether what the cast puts on another spot, its caster or a companion, may come there from where the caster
+ * stands (server/handlers/casts.ts); without it anywhere within the range.
+ */
+export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, running: number, lands: (from: Vec3, to: Vec3) => boolean = () => true): OpResult<{ cast: LiveCast; moved: Token | null }> {
   const ab = w.ability(req.ability);
   const found = findToken(w, a, req.caster);
   if (!ab || !found) return fail('not-found');
@@ -985,6 +989,11 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   if (plan === null) return badInput(issues);
   // an aim past the range is refused; only the GM's dry preview plays anyway
   if (req.dry !== true && (plan.event.gm?.over ?? null) !== null) return fail('range');
+  if (req.dry !== true) {
+    const { event } = plan;
+    const to = plan.commit?.p ?? (ab.does?.kind === 'summon' && event.kind !== 'self' ? event.point : null);
+    if (to !== null && !lands(caster.p, to)) return fail('wall');
+  }
   // the cursed energy a choice spends: checked before anything is written, taken with the cast
   const spending = req.dry === true ? null : planSpend(w, ab, caster, found.c, req.spend);
   if (spending !== null && 'code' in spending) return { ok: false, code: spending.code, msg: spending.msg };
@@ -1057,7 +1066,7 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   if (req.dry !== true) mergeTouched(touched, leaveEffects(w, event, ab.id, audience, env, own === null ? undefined : Object.keys(own)));
   if (spending !== null) mergeTouched(touched, spending.apply());
   // what the cast changes on the table: a swap, a charge, its effects extended or ended, a rig state
-  if (req.dry !== true) mergeTouched(touched, applyDoes(w, ab, event, checkAim(req.aim, ab.target) as AimData, env));
+  if (req.dry !== true) mergeTouched(touched, applyDoes(w, ab, event, checkAim(req.aim, ab.target) as AimData, env, lands));
   return done({ cast, moved }, touched);
 }
 

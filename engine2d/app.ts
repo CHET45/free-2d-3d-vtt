@@ -26,7 +26,7 @@ import { drawGrid } from './grid.ts';
 import { borderOf, planShift, shakeWithin, shiftOf, snapView, type Kept } from './shift.ts';
 import { createPictures, drawPicture } from './pictures.ts';
 import { CLOSE_PX, createRulerPath, drawRuler, rulerLines, rulerPoint } from './ruler.ts';
-import { blend, clampView, createFitRoom, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
+import { blend, clampView, createFitRoom, ctrlWheelFactor, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
 import { t } from '../shared/i18n.ts';
 
@@ -770,8 +770,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     e.preventDefault();
     if (locked) return;
     glide = null;
-    // a touchpad's pinch comes as the wheel with Ctrl: its small steps zoom more each
-    const factor = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : wheelFactor(e.deltaY, e.deltaMode);
+    const factor = (e.ctrlKey ? ctrlWheelFactor : wheelFactor)(e.deltaY, e.deltaMode);
     moveBy(zoomAt(view, screen, size, e.clientX, e.clientY, factor, fitRoom.limits()));
   }, { passive: false });
 

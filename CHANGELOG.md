@@ -8,6 +8,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **Abilities that move a figure** no longer take a player past a wall into a room they have not seen: on a flat map the table
+  refuses it, in a 3D scene the game master is asked, as with a move by hand. The table works out the spot itself and does not
+  trust the page.
+- Flat map: `Ctrl` with the wheel of a mouse zooms as smoothly as without it, `Esc` puts the figure in your hand back, a large
+  figure stays on the map at its edge, and a portrait that did not load is asked for again.
 - **An archive that needs nothing installed**, for Windows, macOS and Linux: Node.js, the packages and the pages are inside. A
   release may bring one for each system, and an image for Docker (`ghcr.io/chet45/free-2d-3d-vtt`) with them.
 - **A level made in Blender**: a 3D scene names `.glb` files in `assets`, and `b.asset` with `k.model` puts them in. Their walls

@@ -81,6 +81,9 @@ const MID_PX = 14;
 /** The pointer catches a figurine this far past its rim, CSS pixels; a finger is wide. */
 const PICK_SLACK_PX = 4;
 const PICK_TOUCH_PX = 12;
+/** A portrait that did not come is asked for again this many times, first after this long. */
+const PORTRAIT_TRIES = 4;
+const PORTRAIT_RETRY_MS = 4000;
 /** The read-out of a move under a finger stands this far over it, CSS pixels. */
 const FINGER_PX = 48;
 
@@ -224,6 +227,8 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
   let hovered: Id | null = null;
   let live = true;
 
+  /** How often a portrait failed to come. */
+  const failed = new Map<string, number>();
   const picture = (src: string | null): HTMLImageElement | null => {
     if (!src) return null;
     const known = pictures.get(src);
@@ -231,7 +236,17 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => ctx.markDirty('tokens');
-    img.onerror = () => pictures.set(src, null);
+    // a bad connection: asked for again, later each time; a file that is not there is left alone soon
+    img.onerror = () => {
+      pictures.set(src, null);
+      const n = (failed.get(src) ?? 0) + 1;
+      failed.set(src, n);
+      if (n > PORTRAIT_TRIES) return;
+      setTimeout(() => {
+        pictures.delete(src);
+        if (live) ctx.markDirty('tokens');
+      }, PORTRAIT_RETRY_MS * 3 ** (n - 1));
+    };
     img.src = src;
     pictures.set(src, img);
     return null;
@@ -597,13 +612,23 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
 
   /** The table went on pause with a figurine in this hand: it glides back, and the rest of the gesture means nothing. */
   const letGo = (): void => {
-    if (drag === null || store.canAct(drag.id)) return;
-    const { id, hand } = drag;
+    if (drag !== null && !store.canAct(drag.id)) takeBack(false);
+  };
+
+  /** The figurine in the hand glides back; `tell`: the spots it went through were streamed, so the table hears of it. */
+  const takeBack = (tell: boolean): void => {
+    if (drag === null) return;
+    const { id, hand, from, ry0 } = drag;
     drag.over = true;
     drag = null;
     const e = entries.get(id);
-    if (e) put(e, e.x, e.z, e.ry, { x: hand[0], z: hand[1] });
-    store.release(id);
+    if (e && tell) {
+      put(e, from[0], from[1], ry0, { x: hand[0], z: hand[1] });
+      store.drop(id, [from[0], ctx.floors.now().y, from[1]], ry0);
+    } else {
+      if (e) put(e, e.x, e.z, e.ry, { x: hand[0], z: hand[1] });
+      store.release(id);
+    }
     ctx.markDirty('tokens');
     markHand();
     wake();
@@ -733,6 +758,11 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     offHeld,
     offDragLine,
     offLayer,
+    ctx.input.bindKey('Escape', () => {
+      if (drag === null) return false;
+      takeBack(true);
+      return true;
+    }, 30),
     ctx.input.bindKey('Escape', () => {
       if (store.selection() === null) return false;
       store.select(null);

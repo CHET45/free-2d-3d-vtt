@@ -49,6 +49,7 @@ const REFUSED: Readonly<Record<string, string>> = {
   act: ACT,
   paused: PAUSED,
   range: t('Цель вне дальности'),
+  wall: t('Там стена. Выберите место, которое видно'),
   timeout: t('Сервер не ответил'),
   offline: t('Нет связи с сервером'),
 };

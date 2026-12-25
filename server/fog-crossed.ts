@@ -25,13 +25,14 @@ export interface Crossings {
   /**
    * A player's figurine went from `from` to where it stands now, led along `trail` or by its path; before `fog.move`. The
    * first move through a wall is what the GM is asked about: a later one before his answer is a part of the same.
+   * `leap`: an ability took it there, which needs no way on foot to a spot in sight.
    */
-  note(t: Token, from: Vec3, trail: readonly Vec3[], by: Player): void;
+  note(t: Token, from: Vec3, trail: readonly Vec3[], by: Player, leap?: boolean): void;
   /**
    * A player put the figurine on the scene; before the fog hears of it. `near`: his other figurines with where each stands;
-   * `entry`: where figurines enter the scene, null while nobody told.
+   * `entry`: where figurines enter the scene, null while nobody told. `leap`: an ability put it there, as in `note`.
    */
-  put(t: Token, near: ReadonlyArray<{ id: Id; p: Vec3 }>, entry: Vec3 | null, by: Player): void;
+  put(t: Token, near: ReadonlyArray<{ id: Id; p: Vec3 }>, entry: Vec3 | null, by: Player, leap?: boolean): void;
   /** A player took his figurine off from `at`: an open question stays, a new figurine of the character answers for it. */
   left(t: Token, at: Vec3): void;
   list(): FogCrossing[];
@@ -95,14 +96,16 @@ export function createCrossings(o: {
     }
     return at >= 0 && (explored[at >> 3] & (1 << (at & 7))) !== 0;
   }
+  /** Whether a character of the player looks at where the figurine stands. */
+  const inSight = (t: Token, by: Player) => o.fog.seesPoint(by, [t.p[0], t.p[1] + EYES, t.p[2]]);
   /**
    * A way with leaps, climbs or drops in it, which the page named so: it ends where the player's characters look or have
    * been, or nothing stands across it from spot to spot (a ladder up through a hatch, a jump off a ledge).
    */
   function clearWay(t: Token, from: Vec3, by: Player): boolean {
-    if (o.fog.seesPoint(by, [t.p[0], t.p[1] + EYES, t.p[2]])) return true;
+    if (inSight(t, by)) return true;
     let at = from;
-    const open = (t.path?.segs ?? []).every((s) => {
+    const open = t.path === undefined ? o.fog.walked(from, [], t.p, t.up) : t.path.segs.every((s) => {
       // whoever hangs on a wall is a little off it
       const off = s.up[1] > 0.99 ? 0 : OFF_WALL;
       const way = s.points.map((p): Vec3 => [p[0] + s.up[0] * off, p[1] + s.up[1] * off, p[2] + s.up[2] * off]);
@@ -114,12 +117,13 @@ export function createCrossings(o: {
     return open || known(t.char, t.p);
   }
   return {
-    note(t, from, trail, by) {
+    note(t, from, trail, by, leap) {
       if (all.has(t.id) || t.carrier !== undefined || !walks(t)) return;
-      if (t.path?.segs.some((s) => s.kind !== 'run') ? clearWay(t, from, by) : o.fog.walked(from, trail, t.p, t.up)) return;
+      if (leap || t.path?.segs.some((s) => s.kind !== 'run') ? clearWay(t, from, by) : o.fog.walked(from, trail, t.p, t.up)) return;
       ask(t, from, by);
     },
-    put(t, near, entry, by) {
+    put(t, near, entry, by, leap) {
+      if (all.has(t.id) || (leap && inSight(t, by))) return;
       const open = [...all.values()].find((c) => c.gone && c.char === t.char);
       if (open !== undefined) {
         all.delete(open.token);
