@@ -56,7 +56,10 @@ export interface Snapshot {
   table: TableView;
   /** Still running, in this viewer's version. */
   casts: CastEvent[];
-  /** GM only: figurines that came with the table from the scene before and wait for a spot of this one (`party:land`). */
+  /**
+   * Figurines that came with the table from the scene before and wait for a spot of this one (`party:land`). A player is
+   * told of the characters alone, and not of those the GM hides.
+   */
   party?: Traveller[];
   /** GM only: the prepared encounters, the deleted ones that can be brought back among them; absent: none. */
   encounters?: Encounter[];

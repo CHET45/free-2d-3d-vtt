@@ -55,6 +55,7 @@ export function createSnapshots(o: {
     const shown = relay.snapshot(a);
     const { walls: past, floors } = o.wallsFirst(socket);
     const drawn = sketch.view(a, socket);
+    const came = door.waiting(socket) === null ? party.waiting(a) : [];
     return {
       ...(gm ? { playSession: o.play().status() } : {}),
       worldEpoch: o.worldEpoch(),
@@ -70,7 +71,7 @@ export function createSnapshots(o: {
       link: gm ? o.link() : null,
       ...(gm ? { players: keys.list(), ...(door.list().length > 0 ? { knocks: door.list() } : {}) } : {}),
       ...(gm && o.tv() !== null ? { tv: o.tv()! } : {}),
-      ...(gm && party.waiting().length > 0 ? { party: party.waiting() } : {}),
+      ...(came.length > 0 ? { party: came } : {}),
       ...(gm && o.encounters.list().length > 0 ? { encounters: o.encounters.list() } : {}),
       ...(gm && o.shown.deck().length > 0 ? { deck: o.shown.deck() } : {}),
       ...(door.waiting(socket) !== null ? { waiting: door.waiting(socket)! } : {}),

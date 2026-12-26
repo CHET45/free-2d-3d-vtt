@@ -50,7 +50,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'encounter:save': { roles: GM, rate: 'edit', durable: true },
   'encounter:set': { roles: GM, rate: 'edit', durable: true },
   'encounter:place': { roles: GM, rate: 'edit', durable: true },
-  'party:land': { roles: GM, rate: 'edit', durable: true },
+  'party:land': { roles: TABLE, rate: 'edit', durable: true },
   'ability:new': { roles: GM, rate: 'edit', durable: true },
   'ability:save': { roles: GM, rate: 'edit', durable: true },
   'ability:block': { roles: GM, rate: 'edit', durable: true },
@@ -135,7 +135,7 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
  * things, the end of a turn. Taking a figurine off is in it, or off and on again would be a move.
  */
 export const HELD_BY_PAUSE: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
-  'token:add', 'token:move', 'token:remove', 'stairs:go', 'cast', 'construct', 'make', 'stash:take', 'object:set', 'door:set', 'turn:set',
+  'token:add', 'token:move', 'token:remove', 'party:land', 'stairs:go', 'cast', 'construct', 'make', 'stash:take', 'object:set', 'door:set', 'turn:set',
 ]);
 
 /** The scene relay's events: `mark` keeps its own interval, the GM's events count against the 'any' bucket only. */

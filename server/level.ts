@@ -6,10 +6,11 @@ import { open, stat, writeFile } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import type { Issue } from '../shared/issue.ts';
-import { LEVEL_FILE, LEVEL_MODEL_PATH, LEVEL_MODEL_RE, playersLevel, readLevel } from '../shared/level.ts';
+import { LEVEL_FILE, LEVEL_MODEL_PATH, LEVEL_MODEL_RE, placeLevel, playersLevel, readLevel } from '../shared/level.ts';
 import type { Level, LevelGmPage, LevelPage, LevelRead } from '../shared/level.ts';
 import { notMade, readLevelFile } from '../shared/level-file.ts';
 import { LIMITS } from '../shared/limits.ts';
+import type { Vec3 } from '../shared/model.ts';
 import type { FileProblem } from '../shared/protocol.ts';
 import { decodeJsonText } from '../shared/validate.ts';
 import { markOf as mark } from './map2d.ts';
@@ -102,6 +103,8 @@ export interface LevelData {
   forPlayers(): Promise<LevelPage | null>;
   /** The build id the sight geometry of this scene goes by: a level that stands otherwise makes the old geometry stale. */
   sightBuild(): Promise<string | null>;
+  /** Where the GM set the entrance, world metres; null: it is for the pages to find. */
+  entrance(): Vec3 | null;
   /** The file of a model by the name in the address a page asks; null for anything else of the folder. */
   model(name: string): string | null;
   problems(): FileProblem[];
@@ -131,8 +134,9 @@ export function openLevelData(o: { dir: string; id: string; build(): Promise<str
     if (read.ok) good = { level: read.value, all: hash(JSON.stringify(read.value)), model: hash(await mark(path.join(o.dir, read.value.file))).slice(0, 8) };
     // one that does not read, or names another model, is read again at the next ask
     seen = same ? now : '';
-    if (!read.ok && was === null) o.log(`Уровень сцены «${o.id}» не читается${good ? ', на столе остаётся прежний' : ''}: ${read.msg}`);
-    if ((was === null) !== (wrong === null)) o.changed?.();
+    if (!read.ok && wrong !== was) o.log(`Уровень сцены «${o.id}» не читается${good ? ', на столе остаётся прежний' : ''}: ${read.msg}`);
+    if (read.ok && was !== null) o.log(`Уровень сцены «${o.id}» снова читается.`);
+    if (wrong !== was) o.changed?.();
   };
   const refresh = async (): Promise<typeof good> => {
     await (reading ??= read().finally(() => { reading = null; }));
@@ -144,10 +148,11 @@ export function openLevelData(o: { dir: string; id: string; build(): Promise<str
     const url = `${LEVEL_MODEL_PATH}${level.file}?v=${model}`;
     return { id: o.id, rev: hash(JSON.stringify([meta, setup, url])).slice(0, 12), url, meta, level: setup };
   };
-  /** What stands in the scene and how: the words of the GM are not in it. */
-  const stamp = ({ level, model }: NonNullable<typeof good>, build: string | null): string | null => (
-    build === null ? null : hash(build, '\0', JSON.stringify([level.file, model, playersLevel(level)])).slice(0, 16)
-  );
+  /** What stands in the scene and how: neither the words of the GM nor the places are in it, which stop no eye. */
+  const stamp = ({ level, model }: NonNullable<typeof good>, build: string | null): string | null => {
+    const { places: _, ...stands } = playersLevel(level);
+    return build === null ? null : hash(build, '\0', JSON.stringify([level.file, model, stands])).slice(0, 16);
+  };
   const issue = (msg: string): Issue => ({ path: '', code: 'invariant', msg, level: 'error' });
 
   return {
@@ -156,9 +161,9 @@ export function openLevelData(o: { dir: string; id: string; build(): Promise<str
       if (!now) return null;
       const { nodes, source, credits } = now.level;
       const open = await page(now);
-      // the names of the storeys the players do not read are the GM's to set
-      const { floors } = now.level;
-      return { ...open, level: { ...open.level, ...(floors ? { floors } : {}) }, rev: hash(open.rev, now.all).slice(0, 12), build: stamp(now, await build().catch(() => built)), nodes, ...(source ? { source } : {}), ...(credits ? { credits } : {}) };
+      // the names of the storeys the players do not read and the places they do not know of are the GM's to set
+      const { floors, places } = now.level;
+      return { ...open, level: { ...open.level, ...(floors ? { floors } : {}), ...(places ? { places } : {}) }, rev: hash(open.rev, now.all).slice(0, 12), build: stamp(now, await build().catch(() => built)), nodes, ...(source ? { source } : {}), ...(credits ? { credits } : {}) };
     },
     async forPlayers() {
       const now = await refresh();
@@ -168,6 +173,7 @@ export function openLevelData(o: { dir: string; id: string; build(): Promise<str
       const now = await refresh();
       return now && stamp(now, await build());
     },
+    entrance: () => (good?.level.entry ? placeLevel(good.level).at(good.level.entry) : null),
     model: (name) => (good && LEVEL_MODEL_RE.test(name) && name === good.level.file ? path.join(o.dir, name) : null),
     problems: () => (wrong === null ? [] : [{
       file: `scenes/${o.id}/${LEVEL_FILE}`, kind: 'schema', level: 'error', issues: [issue(wrong)], at: Date.now(), entity: null,

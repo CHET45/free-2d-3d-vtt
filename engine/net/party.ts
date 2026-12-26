@@ -1,11 +1,12 @@
 // The party came with the table from the scene before (server/party.ts). On a scene of code the server knows no floor, so
-// the first GM's page finds a spot for each figurine: round the entrance of the scene, on the same floor, with nothing
-// between, apart from each other and from whoever stands there. A flat map needs none of it, its server does this.
+// the pages find a spot for each figurine: round the entrance of the scene, on the same floor, with nothing between,
+// apart from each other and from whoever stands there. Every page counts the whole party in one order, so that two that
+// come at once choose the same, and a player's sends the spots of his own. A flat map needs none of it, its server does this.
 
 import * as THREE from 'three';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import type { AppContext } from '../app.ts';
-import type { SessionSocket } from '../net/protocol.ts';
+import type { SessionSocket } from './protocol.ts';
 import { PART_HIDDEN_LAYER } from '../parts.ts';
 import { clusterOffsets, freeSpot } from '../table/state/geometry.ts';
 
@@ -64,7 +65,7 @@ export function spotsRound(home: Vec3, sizes: readonly number[], there: readonly
 }
 
 /** What a ray meets in the scene as it is drawn: a wall cut away for the camera still has its foot. */
-function groundOf(ctx: AppContext): Ground {
+export function groundOf(ctx: AppContext): Ground {
   const ray = new THREE.Raycaster();
   ray.camera = ctx.rig.camera;
   ray.layers.set(0);
@@ -92,7 +93,7 @@ function groundOf(ctx: AppContext): Ground {
 }
 
 /** `scene`: the one this page was built for: a page of the scene before is about to load anew and answers nothing. */
-export function attachParty(ctx: AppContext, socket: SessionSocket, scene: string, ground: Ground = groundOf(ctx)): void {
+export function attachParty(ctx: AppContext, socket: SessionSocket, scene: string, ground?: Ground): void {
   socket.on('snapshot', (s) => {
     if (s.scene !== scene || !s.party?.length) return;
     const size = (char: Id): number => s.table.chars.find((c) => c.id === char)?.look?.scale ?? 1;
@@ -100,7 +101,9 @@ export function attachParty(ctx: AppContext, socket: SessionSocket, scene: strin
     const party = [...s.party].sort((x, y) => Number(x.hidden === true) - Number(y.hidden === true));
     const there = s.table.tokens.filter((t) => t.hidden !== true).map((t) => ({ p: t.p, size: size(t.char) }));
     const home = ctx.spawnPoint();
-    const spots = spotsRound([home.x, home.y, home.z], party.map((x) => size(x.char)), there, ground);
-    socket.emit('party:land', { to: party.map((x, i) => ({ char: x.char, p: spots[i] })) }, () => {});
+    const spots = spotsRound([home.x, home.y, home.z], party.map((x) => size(x.char)), there, ground ?? groundOf(ctx));
+    const to = party.map((x, i) => ({ char: x.char, p: spots[i] }))
+      .filter((x) => s.table.chars.find((c) => c.id === x.char)?.view !== 'card');
+    if (to.length > 0) socket.emit('party:land', { to }, () => {});
   });
 }

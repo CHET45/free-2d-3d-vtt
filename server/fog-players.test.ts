@@ -26,7 +26,7 @@ const EAST: Vec3 = [6, 0, 4.5];
 /** What takes the figurine of its caster to the aimed spot. */
 const LEAPS = [makeAbility('leap', { target: { kind: 'point', relocate: 'caster' }, range: null })];
 
-async function table(o: { walled?: boolean; fog?: boolean; sight?: boolean; sceneKind?: '2d' | '3d' } = {}) {
+async function table(o: { walled?: boolean; fog?: boolean; sight?: boolean; sceneKind?: '2d' | '3d'; party?: true } = {}) {
   const campaignDir = path.join(scratch('fog-players'), 'campaign');
   writeCampaign(campaignDir, {
     settings: { ...defaultSettings(), ...(o.fog === false ? {} : { fog: true }) },
@@ -36,11 +36,11 @@ async function table(o: { walled?: boolean; fog?: boolean; sight?: boolean; scen
     ],
     abilities: [makeAbility('blast', { target: { kind: 'point', area: { shape: 'circle', radius: 5 } }, range: null }), ...LEAPS],
     table: { scene: 'example', tokens: [
-      makeToken('t-ilya', 'ilya', { p: WEST }), makeToken('t-rin', 'rin', { p: [9, 0, 1] }), makeToken('t-shade', 'shade', { p: EAST }),
+      ...(o.party ? [] : [makeToken('t-ilya', 'ilya', { p: WEST })]), makeToken('t-rin', 'rin', { p: [9, 0, 1] }), makeToken('t-shade', 'shade', { p: EAST }),
     ] },
     files: o.sight === false ? {} : { 'sight/example.bin': encodeSight({ mesh: buildSolids([twoRooms(o.walled)]).mesh, origin: [0, 0, 0], frames: [] }) },
   });
-  const t = await startTable({ campaignDir, sceneKind: o.sceneKind });
+  const t = await startTable({ campaignDir, sceneKind: o.sceneKind, ...(o.party ? { party: [{ char: 'ilya' }] } : {}) });
   const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
   if (o.fog !== false && o.sight !== false) {
     while (!(gm.all('fog:status') as Array<[FogStatus]>).some(([s]) => s.geometry)) await wait(10);
@@ -601,6 +601,22 @@ test('«Оставить» leaves the figurine and what it learned; a reset or a
 /** Where a figurine enters the scene: the GM's page tells it with the geometry of its build. */
 const entry = (gm: TestClient, at: Vec3) => gm.request('sight:check', { hash: '0123456789abcdef', build: '', entry: at });
 const RUN = { up: [0, 1, 0] };
+
+test('one who came with the party is asked about as well when his page puts him behind the wall, and stands only by the entry the GM’s page told', async () => {
+  const { gm, mio, close } = await table({ walled: true, party: true });
+  try {
+    assert.deepEqual(mio.snapshot.party, [{ char: 'ilya' }]);
+    await entry(gm, WEST);
+    const far = await mio.request('party:land', { to: [{ char: 'ilya', p: [WEST[0] + 9, 0, WEST[2]] }] });
+    assert.equal(far.ok ? '' : far.code, 'range');
+    await entry(gm, [4, 0, 3]);
+    assert.deepEqual(await mio.request('party:land', { to: [{ char: 'ilya', p: [8, 0, 3] }] }), { ok: true, placed: 1 });
+    await settled(gm, mio);
+    assert.deepEqual(asked(gm).at(-1)!.map(({ name, by, put }) => [name, by, put]), [['Илья', 'Мио', true]]);
+  } finally {
+    await close();
+  }
+});
 
 test('a figurine taken off and put behind the wall is asked about; «Вернуть» takes it off and brings the memory back', async () => {
   const { gm, mio, close } = await table({ walled: true });

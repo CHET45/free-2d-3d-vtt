@@ -134,6 +134,15 @@ test('the storeys the GM named are levels: the floor of each with what stands on
   assert.equal(Math.round(entranceOf(scene, standables(scene), new THREE.Vector3()).y * 10) / 10, 0.2);
 });
 
+test('a place stands on the storey of its spot, a little over the floor, the GM’s own for him alone', async () => {
+  const floors = [{ id: 'hall', y: 0 }, { id: 'loft', y: 3.2 }];
+  const places = [{ id: 'cache', name: 'Тайник', note: 'Пусто.', at: [2, 0, 2] as Vec3 }, { id: 'chest', name: 'Сундук', at: [2, 3.2, 2] as Vec3, gm: true as const }];
+  const { scene } = await built(levelGlb(TWO_STOREYS), { floors, places });
+  assert.deepEqual(scene.places.map((p) => [p.id, p.note, p.level, p.gm, p.target.toArray().map((x) => Math.round(x * 100) / 100)]), [
+    ['cache', 'Пусто.', 'hall', false, [2.2, 0.5, 2.2]], ['chest', '', 'loft', true, [2.2, 3.7, 2.2]],
+  ]);
+});
+
 test('storeys and no roof; a roof said to begin under a floor takes that storey', async () => {
   const floors = [{ id: 'hall', y: 0 }, { id: 'loft', y: 3.2 }];
   const open = await built(levelGlb(TWO_STOREYS), { floors, cut: null });

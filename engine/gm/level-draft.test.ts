@@ -4,7 +4,7 @@ import { placeLevel } from '../../shared/level.ts';
 import type { Box3, LevelPage } from '../../shared/level.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import {
-  addDoor, addFloor, doorAmong, draftOfLevel, dropDoor, dropFloor, editDoor, editFloor, flipHinge, guessDoors, levelBody, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, takeFloors, tipLevel,
+  addDoor, addFloor, addPlace, doorAmong, draftOfLevel, dropDoor, dropFloor, dropPlace, editDoor, editFloor, editPlace, flipHinge, guessDoors, levelBody, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, takeFloors, tipLevel, twinName,
 } from './level-draft.ts';
 import type { LevelDraft } from './level-draft.ts';
 
@@ -64,6 +64,30 @@ test('spaces round a name are no change; the server gets the light by its name a
   assert.ok(sameLevel({ ...draft, title: ' Дом ', light: 'day' }, draft));
   assert.equal(sameLevel({ ...draft, cut: null }, draft), false);
   assert.deepEqual(Object.keys(levelBody(draft)).sort(), ['doors', 'light', 'scale', 'subtitle', 'title', 'turn']);
+});
+
+test('two places of one name are told of, whatever its case; places without a name yet are not', () => {
+  const two = addPlace(addPlace(draft, [100, 0, 50]), [200, 0, 50]);
+  assert.equal(twinName(two), null);
+  const one = editPlace(two, 'place-1', { name: 'Сундук' });
+  assert.equal(twinName(one), null);
+  assert.equal(twinName(editPlace(one, 'place-2', { name: ' сундук ' })), 'сундук');
+});
+
+test('places: one more by a click, spaces round their words are no change, stood up they stay on their part', () => {
+  const two = addPlace(addPlace(draft, [100, 0, 50]), [200, 0, 50]);
+  assert.deepEqual(two.places?.map((p) => p.id), ['place-1', 'place-2']);
+  assert.equal(sameLevel(two, draft), false);
+  const named = editPlace(two, 'place-1', { name: ' Сундук ', note: ' ', gm: true });
+  assert.deepEqual(levelBody(named).places, [{ id: 'place-1', name: 'Сундук', at: [100, 0, 50], gm: true }, { id: 'place-2', name: '', at: [200, 0, 50] }]);
+  assert.ok(sameLevel(named, editPlace(named, 'place-1', { name: 'Сундук', note: undefined })));
+  assert.deepEqual(addPlace(dropPlace(two, 'place-1'), [0, 0, 0]).places?.map((p) => p.id), ['place-2', 'place-1']);
+  assert.ok(sameLevel(dropPlace(dropPlace(two, 'place-1'), 'place-2'), draft));
+  const stood = tipLevel(named, named);
+  assert.deepEqual(stood.places?.[0], { ...named.places![0], at: [100, 50, 0] });
+  let round = named;
+  for (let i = 0; i < 4; i++) round = tipLevel(round, named);
+  assert.deepEqual(round.places, named.places);
 });
 
 test('the doors are guessed again at another size: those of the GM stay, those he took off stay off', () => {

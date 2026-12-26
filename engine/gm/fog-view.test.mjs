@@ -11,6 +11,8 @@ test('the state line says off, no geometry, building, or what it counts', () => 
   assert.match(fogLine(null), /ещё не пришло/);
   assert.match(fogLine(status({ on: false, cells: 'off' })), /Выключен/);
   assert.match(fogLine(status({ geometry: false, cells: 'none' })), /Геометрии обзора нет/);
+  assert.match(fogLine(status({ geometry: false, cells: 'none' }), true), /собирается/, 'a page that has just opened is making it');
+  assert.match(fogLine(status(), true), /1200 клеток/);
   assert.match(fogLine(status({ cells: 'building' })), /строятся/);
   assert.match(fogLine(status({ cells: 'failed' })), /не удалось.*у игроков сцена тёмная/);
   assert.match(fogLine(status({ uncounted: [{ id: 'ilya', name: 'Илья' }] })), /персонажи \(Илья\), не удалось/);

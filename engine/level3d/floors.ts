@@ -9,6 +9,7 @@ import { mountFloorSwitcher } from '../floors/switcher.ts';
 import { lookAtPoint } from '../net/marks.ts';
 import { onTv } from '../net/player-key.ts';
 import type { Table3D } from '../table/stage3d.ts';
+import { veilOf } from './veil.ts';
 import type { LevelFloor, LevelPage } from '../../shared/level.ts';
 
 /** Once per page; null: the level is one storey. */
@@ -25,12 +26,14 @@ export function mountLevelFloors(table: Table3D, { level }: Pick<LevelPage, 'lev
   // where the figurines enter
   floors.show(floors.of(ctx.spawnPoint().y));
   const buttons = mountFloorSwitcher(ctx.ui.hud, floors, ctx.input, { held: () => ctx.rig.isLocked() || ctx.input.dragging() });
+  const veil = veilOf(level.floors.map((_, i) => heightOf(i)), (p) => ctx.groundBelow(p, 0));
   ctx.storeys.lead({
     go(i) {
       if (!ctx.input.dragging()) floors.show(i);
     },
-    // the model itself hides what stands under its floors, and ends where it ends
+    // the model itself hides what stands under its floors, but for what is drawn over it, and ends where it ends
     covered: () => false,
+    veiled: (p) => veil(p, ctx.rig.camera.position, floors.at()),
     floorEnd: () => Infinity,
   });
   const look = (): void => ctx.storeys.show(floors.at());

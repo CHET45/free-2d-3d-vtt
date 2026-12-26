@@ -24,6 +24,9 @@ const DARK: ReadonlyArray<readonly [Darkness['when'], string]> = [['never', t('�
 /** Whole feet within LIMITS.darkRange. */
 const feet = between(Math.ceil(metresToFeet(LIMITS.darkRange[0])), Math.floor(metresToFeet(LIMITS.darkRange[1])));
 
+/** A page that opened less than this ago is taken to be making its sight geometry; the server waits as long (server/fog.ts), ms. */
+const GEOMETRY_MS = 20_000;
+
 export function mountFog(host: HTMLElement, table: Table): View {
   const { store, ctx } = table;
   const wire = store.wire;
@@ -35,6 +38,14 @@ export function mountFog(host: HTMLElement, table: Table): View {
   /** The cells as points: yellow seen now, grey explored. */
   let dots = false;
   attachSceneFog(table);
+  const opened = performance.now();
+  let later: ReturnType<typeof setTimeout> | null = null;
+  /** Whether this page may still be making the geometry; the line is written anew when that time is over. */
+  const fresh = (): boolean => {
+    const left = opened + GEOMETRY_MS - performance.now();
+    if (left > 0 && status?.on === true && !status.geometry) later ??= setTimeout(() => view.refresh(), left + 50);
+    return left > 0;
+  };
 
   const overlay = new THREE.Group();
   overlay.name = 'fog-eyes';
@@ -103,7 +114,7 @@ export function mountFog(host: HTMLElement, table: Table): View {
       <button class="sh-chip gm-fog-flip" type="button" ?disabled=${!ready}
         title=${on ? t('Игроки снова увидят всех, кого вы не скрыли; разведанное останется в памяти') : t('Фигурки и вещи, которых не видит ни один персонаж игрока, исчезнут с его экрана')}
         @click=${() => void wire.request('campaign:patch', { fog: !on })}>${on ? t('выключить') : t('включить')}</button></div>
-      <div class="gm-fog-line">${fogLine(status)}</div>
+      <div class="gm-fog-line">${fogLine(status, fresh())}</div>
       ${main ? html`<div class="gm-fog-blind gm-fog-main">${main}</div>` : nothing}
       ${blind ? html`<div class="gm-fog-blind">${blind}</div>` : nothing}
       ${on ? html`<label class="gm-fog-eyes">${t('Здесь темно')}

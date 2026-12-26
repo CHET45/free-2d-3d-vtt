@@ -43,10 +43,15 @@ const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 let data: GmData | null = null;
 let ctx: AppContext | null = null;
 
-function cardFor(place: Place): HTMLElement | null {
+function cardFor(place: Place, actions: HTMLElement | null): HTMLElement | null {
   const card = data?.cards[place.id];
-  if (!card) return null;
+  if (!card && !actions) return null;
   const box = el('div', 'gm-card');
+  if (!card) {
+    if (place.note) box.appendChild(el('p', '', place.note));
+    box.append(actions!);
+    return box;
+  }
   if (card.tags?.length) {
     const head = el('div', 'gm-tags');
     for (const t of card.tags) head.appendChild(el('span', 'gm-tag', t));
@@ -58,6 +63,7 @@ function cardFor(place: Place): HTMLElement | null {
   box.appendChild(list);
   if (card.solutions) box.appendChild(rich(t`**Решения:** ${card.solutions}`, 'p'));
   if (card.tip) box.appendChild(rich(card.tip, 'p')).classList.add('gm-tip');
+  if (actions) box.append(actions);
   return box;
 }
 
@@ -160,6 +166,8 @@ export interface GmHooks {
   extend?(ctx: AppContext, data: GmData, sceneTab: HTMLElement, shell: GmShell): void;
   /** Extra toolbar switches of the GM page: startGm builds the options of startApp itself and passes these on. */
   toggles?: AppOptions['toggles'];
+  /** What the GM does from the card of a place; null: nothing. */
+  actions?(place: Place): HTMLElement | null;
 }
 
 /** The scene plus the GM layer: hidden things, GM places, cards and the console in the right dock. */
@@ -168,7 +176,7 @@ export function startGm(scene: SceneDef, gmModule: GmModule | undefined, hooks: 
     prepare(b) {
       data = runGm(gmModule, b);
     },
-    describe: (place) => cardFor(place),
+    describe: (place) => cardFor(place, hooks.actions?.(place) ?? null),
     tellBroken: sceneFault,
     extend(c) {
       ctx = c;

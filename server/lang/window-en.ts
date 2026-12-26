@@ -153,6 +153,7 @@ export const WINDOW_EN: Readonly<Record<string, string>> = {
   'Карта сцены «{0}» не читается, на столе остаётся прежняя: {1}': 'The map of the scene “{0}” cannot be read, the one before stays on the table: {1}',
   'Уровень сцены «{0}» не сохранился: {1}': 'The level of the scene “{0}” was not saved: {1}',
   'Уровень сцены «{0}» не читается{1}: {2}': 'The level of the scene “{0}” cannot be read{1}: {2}',
+  'Уровень сцены «{0}» снова читается.': 'The level of the scene “{0}” can be read again.',
   ', на столе остаётся прежний': ', the one before stays on the table',
   'Новая сцена «{0}» из файла GLB: scenes/{1}': 'A new scene “{0}” from a GLB file: scenes/{1}',
   'Новая сцена из файла GLB не сделана: {0}': 'The new scene from a GLB file was not made: {0}',

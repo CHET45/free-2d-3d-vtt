@@ -52,8 +52,6 @@ export interface MapDraft extends DraftFloor {
   floors: readonly DraftFloor[];
 }
 
-export const PLACE_NAME = 80;
-export const PLACE_NOTE = 600;
 export const STEP: readonly [number, number] = [0.1, 100];
 
 const round = (n: number): number => Math.round(n * 1000) / 1000 + 0;

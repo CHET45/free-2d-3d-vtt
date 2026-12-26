@@ -96,6 +96,7 @@ function fakeSocket() {
   return s;
 }
 
+globalThis.__SCENE_ID__ = 'test';
 const page = (globalThis.__page = {});
 let socket;
 

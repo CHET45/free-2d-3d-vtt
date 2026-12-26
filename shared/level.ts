@@ -4,7 +4,7 @@
 import { isPlainObject } from './checkers.ts';
 import { isId } from './ids.ts';
 import { LIMITS } from './limits.ts';
-import { FLOOR_GAP } from './map2d.ts';
+import { FLOOR_GAP, MAP_PLACES, PLACE_NAME, PLACE_NOTE } from './map2d.ts';
 import type { Id, Vec3 } from './model.ts';
 
 export const LEVEL_FILE = 'level.json';
@@ -45,6 +45,18 @@ export interface LevelFloor {
   told?: true;
 }
 
+/** A named place of the level: in the scene menu, with a label over it; the GM brings the party there. */
+export interface LevelPlace {
+  id: Id;
+  name: string;
+  /** What a character sees there; absent: nothing more is told. Of one that is `gm`, the GM's note for himself. */
+  note?: string;
+  /** Its spot on the floor, in the file. */
+  at: Vec3;
+  /** The GM's own: his page alone gets it. */
+  gm?: true;
+}
+
 /** What makes the scene, the same on every page. */
 export interface LevelSetup {
   /** Metres in a unit of the file. */
@@ -62,6 +74,7 @@ export interface LevelSetup {
   light?: (typeof LEVEL_LIGHTS)[number];
   /** The storeys, the lowest first; the one looked at hides those over it. Absent: the level is one storey, all of it always in sight. */
   floors?: LevelFloor[];
+  places?: LevelPlace[];
   doors: LevelDoor[];
 }
 
@@ -101,6 +114,10 @@ export interface LevelGmPage extends LevelPage {
 /** What of the storeys a player's page gets: all of the model goes there, but not a name the GM keeps to himself. */
 const playersFloors = (floors: readonly LevelFloor[]): LevelFloor[] => floors.map((f) => ({ id: f.id, y: f.y, ...(f.told && f.name ? { name: f.name } : {}) }));
 
+/** The places as they are written, for the GM; for the players without his own. */
+const written = ({ id, name, note, at, gm }: LevelPlace): LevelPlace => ({ id, name, ...(note ? { note } : {}), at, ...(gm ? { gm } : {}) });
+const playersPlaces = (places: readonly LevelPlace[] = []): LevelPlace[] => places.filter((p) => !p.gm).map(written);
+
 /** What of a level a player's page gets: each field by its name, so a new one stays the GM's until it is put here. */
 export function playersLevel(l: Level): LevelSetup {
   return {
@@ -109,6 +126,7 @@ export function playersLevel(l: Level): LevelSetup {
     ...(l.entry ? { entry: l.entry } : {}),
     ...(l.light ? { light: l.light } : {}),
     ...(l.floors ? { floors: playersFloors(l.floors) } : {}),
+    ...(playersPlaces(l.places).length > 0 ? { places: playersPlaces(l.places) } : {}),
     doors: l.doors.map((d) => ({ id: d.id, node: d.node, ...(d.name ? { name: d.name } : {}), hinge: d.hinge, angle: d.angle, free: d.free })),
   };
 }
@@ -202,7 +220,7 @@ const line = (v: unknown, max: number): v is string => typeof v === 'string' && 
 export function readLevel(raw: unknown): LevelRead {
   const no = (msg: string): LevelRead => ({ ok: false, msg: `${LEVEL_FILE}: ${msg}` });
   if (!isPlainObject(raw) || raw.v !== 1) return no('это не описание уровня');
-  const { file, scale, turn, tip, box, cut, entry, light, floors, doors, nodes, source, credits } = raw;
+  const { file, scale, turn, tip, box, cut, entry, light, floors, places, doors, nodes, source, credits } = raw;
   if (typeof file !== 'string' || !LEVEL_MODEL_RE.test(file)) return no('в поле file нет имени модели');
   if (!num(scale, ...SCALES)) return no('масштаб scale должен быть больше нуля');
   if (!num(turn, -360, 360)) return no('поворот turn — градусы от -360 до 360');
@@ -228,6 +246,18 @@ export function readLevel(raw: unknown): LevelRead {
     const stand = floorsRefusal(size, storeys.map((f) => f.y));
     if (stand) return no(stand);
   }
+  const spots: LevelPlace[] = [];
+  if (places !== undefined) {
+    if (!Array.isArray(places) || places.length > MAP_PLACES) return no(`places — список не длиннее ${MAP_PLACES} мест`);
+    for (const [i, p] of places.entries()) {
+      const sound = isPlainObject(p) && isId(p.id) && typeof p.name === 'string' && p.name.trim() !== '' && p.name.length <= PLACE_NAME
+        && (p.note === undefined || (typeof p.note === 'string' && p.note.length <= PLACE_NOTE)) && (p.gm === undefined || typeof p.gm === 'boolean');
+      if (!sound) return no(`место ${i + 1} записано неверно`);
+      if (!vec(p.at) || !insideOf(size.box, p.at)) return no(`место ${i + 1}: at — три числа, точка внутри уровня`);
+      if (spots.some((x) => x.id === p.id)) return no(`место ${i + 1} записано дважды`);
+      spots.push(written({ id: p.id as Id, name: (p.name as string).trim(), note: p.note as string | undefined, at: p.at, ...(p.gm === true ? { gm: true } : {}) }));
+    }
+  }
   if (!Array.isArray(doors) || doors.length > LIMITS.sceneModel.doors) return no(`doors — список не длиннее ${LIMITS.sceneModel.doors}`);
   const names = (Array.isArray(nodes) ? nodes : []).filter((n): n is LevelNode => isPlainObject(n) && typeof n.node === 'string' && typeof n.name === 'string');
   const known = new Set(names.map((n) => n.node));
@@ -248,6 +278,7 @@ export function readLevel(raw: unknown): LevelRead {
       v: 1, file, ...size, doors: read, nodes: names.map(({ node, name }) => ({ node, name })),
       ...(cut === undefined ? {} : { cut }), ...(entry ? { entry } : {}), ...(light ? { light: light as Level['light'] } : {}),
       ...(storeys.length > 0 ? { floors: storeys } : {}),
+      ...(spots.length > 0 ? { places: spots } : {}),
       ...(line(source, 200) ? { source } : {}), ...(line(credits, 500) ? { credits } : {}),
     },
   };

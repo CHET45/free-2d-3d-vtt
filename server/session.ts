@@ -517,7 +517,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
     io, clock, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
-    mapped: o.map !== undefined, entry: { at: null }, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
+    mapped: o.map !== undefined, entry: { at: null }, entrance: () => o.entrance?.() ?? null, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
     tellSketch, tellWalls, followWalls, followFog, pushEyes, fogTell, eyesOf, wallsAs,
@@ -539,7 +539,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   // before anybody comes, and before a recording that goes on notes who stands where
   let partyNews: Notice | null = null;
   const partyUntil = clock() + PARTY_NEWS_MS;
-  if (o.map !== undefined && party.waiting().length > 0) {
+  if (o.map !== undefined && party.waiting({ role: 'gm' }).length > 0) {
     const { touched, problem } = party.enter();
     deliver(touched);
     if (problem !== null) partyNews = { level: 'warn', code: 'internal', text: problem };

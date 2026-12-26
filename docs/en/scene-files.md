@@ -88,7 +88,7 @@ A finished file to look at is `scenes/example-2d/map.json`.
 
 ```
 scenes/old-mill/
-  level.json            size, roof, floors, entrance, light, doors
+  level.json            size, roof, floors, entrance, places, light, doors
   level-1a2b3c4d.glb    the level itself
   meta.json             { "title": "Title", "subtitle": "Line under it" }
 ```
@@ -110,7 +110,7 @@ scenes/old-mill/
 ```
 
 The table writes this folder when you upload a level in the section [Scenes](game-master.md#a-level-from-a-glb-file), and
-everything one changes in it is in **Set up the level**. It lies beside the flat scenes. The places in `level.json` are in the
+everything one changes in it is in **Set up the level**. It lies beside the flat scenes. The coordinates in `level.json` are in the
 units and axes of the file itself: `scale` is how many metres such a unit has, `turn` is the turn in degrees, `tip` by how many quarters a level lying on its side was stood up
 (1, 2 or 3; without it, by none), `box` the bounds of the level. `cut` is the
 height at which the roof begins, `null` means that there is none. Without `cut` and `entry` the table chooses the height and
@@ -121,6 +121,11 @@ neighbours. Without `floors` the level has one. `name` may be left out, and the 
 name only with `"told": true`; without it they see the number. An older version of the program does not know `floors`: it opens
 the level as one floor, and saving **Set up the level** there drops the floors from the file. `campaign/backups/scenes/` has
 them.
+
+`places` are the places, two hundred at most: `{ "id": "chest", "name": "Chest", "note": "Locked.", "at": [3.2, 0, 1.5] }`. `at` is a
+point on the floor, `name` has up to 80 characters, `note` is what a character sees, up to 600, and may be left out. A place with
+`"gm": true` is yours alone: it is not in the players' file. An older version of the program loses `places` just as it loses `floors`,
+when **Set up the level** is saved in it.
 
 The `.glb` here is not the one you uploaded: the table has written it anew without the names of the parts, the author's notes
 and whatever is not drawn. It does not keep the original, so keep it yourself. If you edit `level.json` by hand and make a

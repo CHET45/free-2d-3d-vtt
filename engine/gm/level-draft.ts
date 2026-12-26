@@ -1,9 +1,11 @@
-// «Настроить уровень» before it is saved, pure: the size and the turn, the roof, the storeys, the entrance, the light and the doors of
-// a level. Places are in the file's own units, as level.json keeps them, so another size or turn moves them along.
+// «Настроить уровень» before it is saved, pure: the size and the turn, the roof, the storeys, the entrance, the places, the light and
+// the doors of a level. Points are in the file's own units, as level.json keeps them, so another size or turn moves them along.
 
 import type { Storey } from '../level3d/plan.ts';
 import { doorEnds, doorSized, floorsRefusal, placeLevel, tipped, tippedBox } from '../../shared/level.ts';
-import type { Box3, LevelDoor, LevelFloor, LevelPage, LevelSetup } from '../../shared/level.ts';
+import type { Box3, LevelDoor, LevelFloor, LevelPage, LevelPlace, LevelSetup } from '../../shared/level.ts';
+import { MAP_PLACES } from '../../shared/map2d.ts';
+import type { Vec3 } from '../../shared/model.ts';
 import { doorsOf } from '../../shared/level-doors.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import { t } from '../../shared/i18n.ts';
@@ -17,14 +19,15 @@ export const draftOfLevel = ({ meta, level }: LevelPage): LevelDraft => ({ ...le
 /** The storeys as they are saved: one is none, and an empty name is none. */
 export const floorsOf = ({ floors = [] }: Pick<LevelDraft, 'floors'>): LevelFloor[] | undefined => (floors.length < LIMITS.sceneModel.floors.least ? undefined
   : floors.map(({ id, y, name, told }) => ({ id, y, ...(name?.trim() ? { name: name.trim() } : {}), ...(told && name?.trim() ? { told } : {}) })));
+const placesOf = ({ places = [] }: Pick<LevelDraft, 'places'>): LevelPlace[] => places.map(({ id, name, note, at, gm }) => ({ id, name: name.trim(), ...(note?.trim() ? { note: note.trim() } : {}), at, ...(gm ? { gm } : {}) }));
 /** What of the draft goes to the server. */
-export const levelBody = ({ box: _, floors, ...rest }: LevelDraft): Omit<LevelDraft, 'box'> => {
+export const levelBody = ({ box: _, floors, places, ...rest }: LevelDraft): Omit<LevelDraft, 'box'> => {
   const storeys = floorsOf({ floors });
-  return { ...rest, light: rest.light ?? 'day', ...(storeys ? { floors: storeys } : {}) };
+  return { ...rest, light: rest.light ?? 'day', ...(storeys ? { floors: storeys } : {}), ...(places?.length ? { places: placesOf({ places }) } : {}) };
 };
 export const sameLevel = (a: LevelDraft, b: LevelDraft): boolean => JSON.stringify(parts(a)) === JSON.stringify(parts(b));
 const parts = (d: LevelDraft): unknown[] => [
-  d.title.trim(), d.subtitle.trim(), d.scale, d.turn, d.tip ?? 0, d.cut === undefined ? 'found' : d.cut, d.entry ?? null, d.light ?? 'day', floorsOf(d) ?? null,
+  d.title.trim(), d.subtitle.trim(), d.scale, d.turn, d.tip ?? 0, d.cut === undefined ? 'found' : d.cut, d.entry ?? null, d.light ?? 'day', floorsOf(d) ?? null, placesOf(d),
   d.doors.map((x) => [x.id, x.node, x.name?.trim() || null, x.hinge, x.angle, x.free]),
 ];
 
@@ -38,8 +41,10 @@ export const tippedSince = (d: Pick<LevelSetup, 'tip'>, was: Pick<LevelSetup, 't
 /**
  * Stood up by a quarter turn more. The places of the model that lay are not those of the one that stands: the roof, the
  * storeys, the entrance and the doors are looked for anew, but back as it was `saved` what the GM said of it stands again.
+ * The places he named stay on the parts they were put on.
  */
-export function tipLevel({ tip, cut: _, entry: __, floors: ___, ...d }: LevelDraft, saved: LevelDraft): LevelDraft {
+export function tipLevel({ tip, cut: _, entry: __, floors: ___, ...lay }: LevelDraft, saved: LevelDraft): LevelDraft {
+  const d = lay.places ? { ...lay, places: lay.places.map((p) => ({ ...p, at: tipped(p.at, 1) })) } : lay;
   const next = (((tip ?? 0) + 1) % 4) as 0 | 1 | 2 | 3;
   const { tip: was, box, cut, entry, floors, doors } = saved;
   if (next === (was ?? 0)) return { ...d, ...(was ? { tip: was } : {}), box, ...(cut === undefined ? {} : { cut }), ...(entry ? { entry } : {}), ...(floors ? { floors } : {}), doors };
@@ -108,6 +113,26 @@ export const dropFloor = ({ floors, ...d }: LevelDraft, id: string): LevelDraft 
   const left = floors?.filter((x) => x.id !== id) ?? [];
   return left.length === 0 ? d : { ...d, floors: left };
 };
+
+/** One more place on this spot of a floor; the draft unchanged when there are as many as may be. */
+export function addPlace(d: LevelDraft, at: Vec3): LevelDraft {
+  const places = d.places ?? [];
+  if (places.length >= MAP_PLACES) return d;
+  let n = 1;
+  while (places.some((p) => p.id === `place-${n}`)) n++;
+  return { ...d, places: [...places, { id: `place-${n}`, name: '', at }] };
+}
+export const editPlace = (d: LevelDraft, id: string, change: Partial<LevelPlace>): LevelDraft => ({ ...d, places: d.places?.map((p) => (p.id === id ? { ...p, ...change } : p)) });
+export const dropPlace = ({ places, ...d }: LevelDraft, id: string): LevelDraft => {
+  const left = places?.filter((p) => p.id !== id) ?? [];
+  return left.length === 0 ? d : { ...d, places: left };
+};
+
+/** A name several places have, which the scene menu then shows alike. */
+export function twinName({ places = [] }: Pick<LevelDraft, 'places'>): string | null {
+  const names = places.map((p) => p.name.trim());
+  return names.find((n, i) => n !== '' && names.slice(0, i).some((x) => x.toLowerCase() === n.toLowerCase())) ?? null;
+}
 
 export const editDoor = (d: LevelDraft, id: string, change: Partial<LevelDoor>): LevelDraft => ({ ...d, doors: d.doors.map((x) => (x.id === id ? { ...x, ...change } : x)) });
 export const dropDoor = (d: LevelDraft, id: string): LevelDraft => ({ ...d, doors: d.doors.filter((x) => x.id !== id) });

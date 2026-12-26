@@ -96,8 +96,9 @@ export interface TokenRequests {
    */
   'stairs:go':      { req: { place: string; token: Id };                                res: { p: Vec3 } };
   /**
-   * GM only: where the figurines of `Snapshot.party` stand on a scene of code, whose floor only a page knows. The first
-   * answer counts; a character that is on the scene by now is left alone. `placed`: how many were put.
+   * Where the figurines of `Snapshot.party` stand on a scene of code, whose floor only a page knows: a player's page puts
+   * his own, near the entrance if the server knows it ('range'), the GM's all of them. The first answer counts; a
+   * character that is on the scene by now is left alone. `placed`: how many were put, and nothing of why the rest were not.
    */
   'party:land':     { req: { to: Array<{ char: Id; p: Vec3 }> };                         res: { placed: number } };
 }

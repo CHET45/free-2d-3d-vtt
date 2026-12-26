@@ -27,7 +27,7 @@ export interface Storeys {
    * Whoever asks for a level to be seen (a place, a figurine to look at) asks `go`, which chooses that one alone; the
    * rest answers for the context.
    */
-  lead(by: { go(i: number): void } & Pick<AppContext, 'covered' | 'floorEnd'>): void;
+  lead(by: { go(i: number): void } & Pick<AppContext, 'covered' | 'floorEnd'> & Partial<Pick<AppContext, 'veiled'>>): void;
 }
 
 export interface AppContext {
@@ -66,6 +66,8 @@ export interface AppContext {
   shownAt(y: number): boolean;
   /** Whether a floor shown over a point hides it from above: the floors of a raised map, never those of a scene of code. */
   covered(p: { x: number; y: number; z: number }): boolean;
+  /** Whether a floor of a level stands between the camera and a point: what is drawn over the scene there, a plate, would show through it. */
+  veiled(p: { x: number; y: number; z: number }): boolean;
   /**
    * How far from a spot along (dx, dz), a unit, one goes on over its floor, looked at up to `far` metres: on a raised map
    * an upper floor ends, a wall or a closed door stops, and a player's way is told no farther than he ever saw.

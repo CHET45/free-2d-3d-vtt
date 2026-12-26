@@ -172,11 +172,17 @@ test('the players get of a level what draws it; its rev, its build and its file 
   await data.forPlayers();
   assert.equal(log.length, 1, 'said once');
   assert.equal(changed, 1);
+  // put half right: what is wrong now is said too, or the window would keep the words of what is right already
+  save({ ...made.level, turn: 'left' });
+  await data.forPlayers();
+  await data.forPlayers();
+  assert.deepEqual([log.length, changed], [2, 2]);
+  assert.match(log[1], /turn/);
   save({ ...made.level, doors: [{ ...made.level.doors[0], node: 'n999' }] });
   assert.equal((await data.forPlayers())?.level.turn, 90, 'a door of a part the model does not have would stop every page');
   save(made.level);
   await data.forPlayers();
-  assert.deepEqual([data.problems(), changed], [[], 2]);
+  assert.deepEqual([data.problems(), log.at(-1)], [[], 'Уровень сцены «house» снова читается.']);
   assert.equal(await openLevelData({ dir, id: 'x', build: async () => null, log() {} }).sightBuild(), null, 'no build served, no geometry');
   let half = false;
   const rebuilt = openLevelData({ dir, id: 'x', build: async () => { if (half) throw new Error('half written'); return 'b1'; }, log() {} });
@@ -325,6 +331,19 @@ test('«Настроить уровень» writes what the GM may set, over the
   done.length = 0;
   const again = await ask({ ...body, base: saved.body.rev, cut: null, doors: after.doors });
   assert.deepEqual([again.code, done], [200, ['the GM alone']], 'the players do not hear of a save that changes nothing for them');
+
+  done.length = 0;
+  const [chest, trap] = [{ id: 'chest', name: 'Сундук', at: [1, 0, 1] }, { id: 'trap', name: 'SECRET', at: [2, 0, 1], gm: true }];
+  const built = await level.sightBuild();
+  const own = await ask({ ...body, base: again.body.rev, cut: null, doors: after.doors, places: [trap] });
+  assert.deepEqual([own.code, done], [200, ['the GM alone']]);
+  const told = await ask({ ...body, base: own.body.rev, cut: null, doors: after.doors, places: [chest, trap] });
+  assert.deepEqual([told.code, done], [200, ['the GM alone', 'saved']]);
+  assert.deepEqual([(await level.forGm())?.level.places, (await level.forPlayers())?.level.places], [[chest, trap], [chest]]);
+  assert.equal(await level.sightBuild(), built, 'the sight of the scene is not made anew for a name');
+  const back = await ask({ ...body, base: told.body.rev, cut: null, doors: after.doors });
+  assert.equal(back.body.rev, again.body.rev);
+  done.length = 0;
 
   const stale = await ask({ ...body, scale: was.scale * 2 });
   assert.deepEqual([stale.code, stale.body.rev], [409, saved.body.rev]);

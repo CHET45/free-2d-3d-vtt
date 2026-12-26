@@ -1057,6 +1057,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     // the 3D pages draw no fog drawn by hand, the server warns the GM of one there
     sceneKind: kind === '2d' ? '2d' : '3d',
     sceneProblems: (level ?? map2d)?.problems,
+    entrance: level?.entrance,
     map: page2d ? wallsOf(page2d) : undefined,
     carry: carry ?? undefined,
     party,

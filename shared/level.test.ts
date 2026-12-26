@@ -31,6 +31,14 @@ test('the players read the name of a storey only where the GM lets them', () => 
   assert.deepEqual(playersLevel(level).floors, [{ id: 'hall', y: 0, name: 'Зал' }, { id: 'crypt', y: 2.5 }]);
 });
 
+test('the players get the places the GM tells of, and not his own', () => {
+  const places = [{ id: 'chest', name: 'Сундук', note: 'Заперт.', at: [1, 0, 1] as [number, number, number] }, { id: 'trap', name: 'SECRET trap', note: 'SECRET', at: [2, 0, 1] as [number, number, number], gm: true as const }];
+  const level = { ...LEVEL, places };
+  assert.deepEqual(readLevel(JSON.parse(JSON.stringify(level))), { ok: true, value: level });
+  assert.deepEqual(playersLevel(level).places, [places[0]]);
+  assert.equal('places' in playersLevel({ ...LEVEL, places: [places[1]] }), false, 'nor that there is one');
+});
+
 test('a level stands with its corner at the zero of the world, whatever its turn and scale', () => {
   const straight = placeLevel(LEVEL);
   near(straight.size, [10, 4, 6]);
@@ -67,6 +75,8 @@ test('level.json is read whole, and what is wrong with it is said', () => {
     [{ floors: [{ id: 'one', y: 0 }] }, /floors/], [{ floors: [{ id: 'one', y: 0 }, { id: 'one', y: 2 }] }, /этаж 2 записан дважды/],
     [{ floors: [{ id: 'one', y: 0 }, { id: 'two', y: 1.5 }] }, /хотя бы 2 м/], [{ floors: [{ id: 'one', y: 2 }, { id: 'two', y: 0 }] }, /снизу вверх/],
     [{ floors: [{ id: 'one', y: 0 }, { id: 'two', y: 400 }] }, /высота этажа/], [{ floors: [{ id: 'one', y: 0 }, { id: 'two', y: 2, name: '' }] }, /этаж 2 записан неверно/],
+    [{ places: {} }, /places/], [{ places: [{ id: 'one', name: ' ', at: [0, 0, 0] }] }, /место 1 записано неверно/], [{ places: [{ id: 'one', name: 'x', at: [0, 400, 0] }] }, /место 1: at/],
+    [{ places: [1, 2].map(() => ({ id: 'one', name: 'x', at: [0, 0, 0] })) }, /место 2 записано дважды/],
     [{ doors: {} }, /doors/], [{ doors: Array.from({ length: 201 }, (_, i) => ({ ...door, id: `d-${i}`, node: `n${i}` })) }, /doors/],
     [{ doors: [{ ...door, id: '../x' }] }, /дверь 1 записана неверно/], [{ doors: [{ ...door, node: 'Door' }] }, /дверь 1/],
     [{ doors: [{ ...door, node: 'n999' }] }, /дверь 1: в модели нет части n999/], [{ nodes: [] }, /дверь 1/],

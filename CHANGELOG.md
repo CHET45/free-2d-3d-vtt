@@ -11,6 +11,12 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A 3D scene from a GLB file, right in the browser.** “Scenes” → “New scene from a GLB file” takes a level made in Blender or
   downloaded from Sketchfab, up to 100 MB. The table guesses its size, the entrance, the roof and the doors, and “Set up the
   level” corrects them on the scene itself. With the fog of war on, walls and closed doors hide what lies behind them. No code and no restart.
+  A level may have several floors: the one looked at hides those above it, and a player's screen follows his figure up the stairs.
+  Named places stand in the scene menu; from the card of a place, on any 3D scene, the game master turns the players' cameras to it or
+  brings the party there.
+- **“With the party” on a 3D scene** no longer waits for the game master's page: a player's figure stands at the entrance as soon as his
+  own page of the new scene is open. Before, a player who was there first saw “Enter the scene”. The figures of players who are not
+  there, and the hidden ones, come out with the game master's page.
 - The log and the open requests for a roll stay when you move to another scene while the session is recorded; before, the
   move emptied them. The recording itself always had every line.
 - The window of the table speaks Russian for a Russian campaign begun with 0.1.0 or later also on an English computer; before,

@@ -163,7 +163,8 @@ A scene the table has not built yet is made ready first, a 3D one for up to a fe
 section shows what is being done and for how long. **Stay here** beside it calls the change off until the curtain falls.
 Meanwhile notes and the order of scenes can be changed; the map, the list and **Download the campaign** wait until the change is over.
 With the box “With the party” ticked, the figures of the players’ characters come out at the entrance of the new scene, side
-by side; hidden ones stay hidden, and whoever stands there already is not moved. On a flat map with walls mark the entrance
+by side; hidden ones stay hidden, and whoever stands there already is not moved. On a 3D scene the figures of players who are not
+there, and the hidden ones, come out when your page opens. On a flat map with walls mark the entrance
 in “Set up the map” first, or there is no place for them to come out.
 Tick **Edit the list (all scenes)** to put the scenes in the order of the evening: drag “⋮⋮” with the mouse or a finger, press “↑” and “↓”
 under the name, or use the arrow keys on the handle. A new scene goes to the end, one brought back from “Deleted” to its old place.
@@ -229,11 +230,17 @@ their pages follow by themselves.
   stairs as usual, and its player's screen goes to the other floor with it. Click a line to name the floor or correct its
   height. The players see the number of a floor, and its name only if you tick **The players see the name**.
 - **Point at the entrance**, then click the floor: new figures of the players appear there.
+- **Places**: **Add a place**, click the floor, then type its name and what a character sees there. Places stand in the scene menu
+  and are labelled on the scene; with the fog of war on, a player learns of a place once his character has been there. With **For me
+  only** ticked the place is yours alone. **Make it the entrance** lets new figures appear there.
 - **Light** is day, dusk or night in this scene. **Time of day** in the section **Scene** still goes before it.
 - **Doors** are found by the names of the parts, such as “Door”. The scene shows which way each one opens: the players open the
   green ones, you alone the red ones. Click a line to name the door, move its hinges, open it the other way or say **This is
   no door**. **Add a door from the file** and a click make a door of any separate part of a fitting size. If the doorway is
   empty, place a ready door: **Objects** → **Library** → **Door**.
+
+Click a place on any 3D scene, from a file or from code: on its card **Show to the players** turns every player's camera to it, and
+**Bring the party here** puts the figures of the players' characters round it, on another floor too. Ctrl+Z takes them back.
 
 **Settings** → **Fog of war** hides from the players what is behind a wall or a closed door, as in any other 3D scene. To open, a
 door has to be a separate part of the file and not a piece of the wall. A new export of the level is a new

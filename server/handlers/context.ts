@@ -84,6 +84,8 @@ export interface TableDeps extends Recorder, Drags,
   mapped: boolean;
   /** Where figurines enter the 3D scene, as the GM's page has it from the scene's code; null before the first one came. */
   entry: { at: Vec3 | null };
+  /** Where the file of a level says they do; null: it does not, or the scene is no level. */
+  entrance(): Vec3 | null;
   /** Who came from the scene before. */
   party: Party;
   /** What the table calls a figurine, for the journal: its label, else its character's name. */

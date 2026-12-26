@@ -2,7 +2,7 @@
 // that of any scene of code, so the walls, the fog and the doors are the engine's own.
 
 import * as THREE from 'three';
-import { viewsOver } from '../map3d/scene.ts';
+import { PLACE_RISE, PLACE_VIEW, viewsOver } from '../map3d/scene.ts';
 import type { SceneBuilder, SceneDef } from '../scene.ts';
 import { t } from '../../shared/i18n.ts';
 import { FLOOR_SLACK } from '../../shared/map2d.ts';
@@ -282,6 +282,11 @@ export function sceneOfLevel({ meta, url, level }: LevelPage, tell?: (found: Lev
           ...(door.free ? { traits: { control: { who: 'party', may: ['operate'] } } } : {}),
         }, (k) => k.model(modelOf(b, level, { only: door.node }), ...stand));
         yield;
+      }
+      for (const p of level.places ?? []) {
+        const [x, y, z] = place.at(p.at);
+        const on = b.levels[levelAt(b.levels.map((def) => ({ def })), y)].id;
+        b.place({ id: p.id, name: p.name, note: p.note ?? '', level: on, at: [x, y + PLACE_RISE, z], view: PLACE_VIEW }, p.gm);
       }
       const [x, y, z] = level.entry ? place.at(level.entry) : plan!.entry ?? [w / 2, 0, d / 2];
       b.spawn(x, y + EYES - 3, z);

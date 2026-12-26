@@ -24,9 +24,13 @@ import { tvCamera3d } from './tv/camera3d.ts';
 import { dressTv } from './tv/card.ts';
 import { mountTv } from './tv/screen.ts';
 import { createToasts } from './ui.ts';
+import { attachParty } from './party.ts';
 import './session.css';
 import './tv/tv.css';
 import { t, titleHere } from '../../shared/i18n.ts';
+
+/** Written into the page by the build (tools/config.mjs). */
+declare const __SCENE_ID__: string;
 
 /** attachAbilities writes the state of the switch «Звук» here; the page only reads where it starts. */
 const SOUND_KEY = 'dnd3d-sound';
@@ -127,7 +131,10 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
     sound: (name) => abilities.fx.audio.play(name),
   });
   if (o.extend) o.extend(table, () => void socket.disconnect().connect());
-  else attachSketch3d(table, null);
+  else {
+    attachSketch3d(table, null);
+    attachParty(ctx, socket, __SCENE_ID__);
+  }
   const storeys = Boolean(o.floors?.(table));
   socket.on('connect', () => void clock.measure());
   const { store } = table;

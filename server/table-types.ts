@@ -177,6 +177,8 @@ export interface TableOptions {
   carry?: ChronicleCarry;
   /** The players' figurines that come along from the scene before (server/party.ts). */
   party?: Traveller[];
+  /** Where a level is entered, world metres, if its file says so; null: only its pages find it. */
+  entrance?(): import('../shared/model.ts').Vec3 | null;
   /** The port it will listen on, for the lock of the campaign folder (store/lock.ts). */
   port?: number;
   /** And the address, when it listens on one alone. */

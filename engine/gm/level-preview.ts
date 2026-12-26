@@ -10,7 +10,7 @@ import type { Hit, Storey } from '../level3d/plan.ts';
 import { levelMatrix, tipMatrix } from '../level3d/scene.ts';
 import type { LevelFound } from '../level3d/scene.ts';
 import { doorEnds, placeLevel, tipped, tippedBox } from '../../shared/level.ts';
-import type { Box3, LevelSetup } from '../../shared/level.ts';
+import type { Box3, LevelFloor, LevelSetup } from '../../shared/level.ts';
 import type { Vec3 } from '../../shared/model.ts';
 import { doorAmong, metresUp, roofOf, tippedSince } from './level-draft.ts';
 import type { LevelDraft } from './level-draft.ts';
@@ -25,7 +25,7 @@ const SEAM = 0.03;
 /** Round the entrance the floor goes on: at this distance, up to so much higher or lower, metres. */
 const ROUND = 0.3;
 const STEP = 0.6;
-const [ACCENT, OPEN, SHUT, FLOOR] = [0xffd166, 0x5ad18a, 0xe0486c, 0x7cc4ff];
+const [ACCENT, OPEN, SHUT, FLOOR, PLACE] = [0xffd166, 0x5ad18a, 0xe0486c, 0x7cc4ff, 0xc79bff];
 /** The ceiling of a storey hangs so much under the next floor where the page has not found it, metres. */
 const SLAB = 0.4;
 
@@ -40,9 +40,12 @@ export interface LevelGuess {
   entry: Vec3 | null;
 }
 
+/** What of the level the GM has in hand, by its id. */
+export interface Chosen { door?: string; floor?: string; place?: string }
+
 export interface LevelPreview {
-  /** `chosen`: the door or the storey the GM has in hand; those over that storey are cut off. */
-  show(draft: LevelDraft, chosen: { door: string | null; floor: string | null }, guess: LevelGuess): void;
+  /** Those over the storey in hand are cut off. */
+  show(draft: LevelDraft, chosen: Chosen, guess: LevelGuess): void;
   /** A person can stand there: the place under a point of the page in the units of the file, or null. */
   floorAt(x: number, y: number): Vec3 | null;
   /** Where a point of the file is drawn now. */
@@ -52,7 +55,7 @@ export interface LevelPreview {
   dispose(): void;
 }
 
-type Host = Pick<AppContext, 'scene' | 'built' | 'renderer' | 'rig' | 'state' | 'onToggle' | 'setToggle' | 'spawnPoint' | 'shownAt' | 'markDirty' | 'markShadows'>;
+type Host = Pick<AppContext, 'veilPlaces' | 'scene' | 'built' | 'renderer' | 'rig' | 'state' | 'onToggle' | 'setToggle' | 'spawnPoint' | 'shownAt' | 'markDirty' | 'markShadows'>;
 
 export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFound): LevelPreview {
   const now = levelMatrix(placeLevel(saved), saved.scale);
@@ -61,7 +64,7 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
   const bodies = [...ctx.built.levels.map((l) => l.group), ctx.built.roof];
   const stood = bodies.map((b) => ({ matrix: b.matrix.clone(), auto: b.matrixAutoUpdate }));
   let draft: LevelDraft | null = null;
-  let chosen: { door: string | null; floor: string | null } = { door: null, floor: null };
+  let chosen: Chosen = {};
   let guess: LevelGuess = { roof: found.roof, storeys: found.storeys, scale: saved.scale, entry: null };
   /** From the units of the file to the world as it is drawn, turned and stood up, and the way back. */
   let shown = now;
@@ -70,11 +73,19 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
   let tips = 0;
   const boxAt = (box: Box3): Box3 => (tips === 0 ? box : tippedBox(box, tips));
   const height = (): number => (draft && roofOf(draft, guess.roof, guess.scale)) ?? Infinity;
+  /** The storey in hand, or the one that what is in hand stands on; -1: none. */
+  function storeyInHand(floors: readonly LevelFloor[]): number {
+    if (chosen.floor !== undefined) return floors.findIndex((f) => f.id === chosen.floor);
+    const part = found.parts.get(draft?.doors.find((d) => d.id === chosen.door)?.node ?? '');
+    const foot = draft?.places?.find((p) => p.id === chosen.place)?.at[1] ?? (part && boxAt(part).min[1]);
+    return foot === undefined || !draft ? -1 : Math.max(0, floors.filter((f) => (f.y - foot) * draft!.scale < 0.5).length - 1);
+  }
   /** What lies over it is not of the storey in hand, metres of the draft. */
   function lid(): number {
     const { floors = [] } = draft ?? {};
-    const over = floors[floors.findIndex((f) => f.id === chosen.floor) + 1];
-    if (!draft || chosen.floor === null || over === undefined || over.id === floors[0].id) return Infinity;
+    const i = storeyInHand(floors);
+    const over = floors[i + 1];
+    if (!draft || i < 0 || over === undefined) return Infinity;
     const y = metresUp(draft, over.y);
     const k = draft.scale / guess.scale;
     const slab = guess.storeys?.find((s) => Math.abs(s.y * k - y) < 0.5);
@@ -104,6 +115,8 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
       b.updateMatrixWorld(true);
     });
   }
+  // the labels stand where the places are now, not where the draft has them
+  ctx.veilPlaces(() => true);
   const offs = [ctx.onToggle((id) => { if (id === 'cutaway' || id.startsWith('level:')) draw(); })];
 
   const group = new THREE.Group();
@@ -151,6 +164,14 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
       const edge = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
       put(new THREE.LineSegments(edge, new THREE.LineBasicMaterial({ color: FLOOR, transparent: true, depthTest: false, depthWrite: false })), seen);
       if (f.id === chosen.floor) put(new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(w / 2, y, d / 2), look(FLOOR, 0.16)), seen, 2);
+    }
+
+    for (const p of draft.places ?? []) {
+      const [x, y, z] = next.at(p.at);
+      const mine = p.id === chosen.place;
+      const colour = look(PLACE, mine ? 1 : 0.6);
+      put(new THREE.Mesh(new THREE.RingGeometry(0.22, 0.34, 32).rotateX(-Math.PI / 2).translate(x, y + LIFT, z), colour), seen);
+      put(new THREE.Mesh(new THREE.ConeGeometry(mine ? 0.2 : 0.14, 0.45, 16).rotateX(Math.PI).translate(x, y + 0.75, z), colour.clone()), seen);
     }
 
     for (const door of draft.doors) {
@@ -246,6 +267,7 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
     },
     dispose() {
       for (const off of offs) off();
+      ctx.veilPlaces(null);
       draft = null;
       for (const m of cut) {
         m.clippingPlanes = null;

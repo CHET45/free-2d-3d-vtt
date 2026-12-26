@@ -6,10 +6,11 @@ import type { FogEyes, FogStatus } from '../../shared/protocol.ts';
 import { decodeIds } from '../../shared/sight/codec.ts';
 import { t } from '../../shared/i18n.ts';
 
-/** The line under the switch. */
-export function fogLine(s: FogStatus | null): string {
+/** The line under the switch. `fresh`: this page has just opened and may be making the geometry the server lacks. */
+export function fogLine(s: FogStatus | null, fresh = false): string {
   if (s === null) return t('Состояние тумана ещё не пришло с сервера');
   if (!s.on) return t('Выключен: игроки видят всех, кого вы не скрыли');
+  if (!s.geometry && fresh) return t('Геометрия обзора собирается: до тех пор всё, что туман может скрыть, скрыто');
   if (!s.geometry) return t('Геометрии обзора нет: всё, что туман может скрыть, будет скрыто, пока страница ведущего её не пришлёт');
   if (s.cells === 'failed') return t('Посчитать, что видно персонажам, не удалось: у игроков сцена тёмная. Чтобы открыть её, выключите туман войны');
   if (s.uncounted?.length) return t`Посчитать, что видят персонажи (${s.uncounted.map((c) => c.name).join(', ')}), не удалось: у их игроков сцена тёмная или такая, как раньше. Сервер попробует снова, когда сдвинется их фигурка или изменятся двери, свет или сама сцена`;

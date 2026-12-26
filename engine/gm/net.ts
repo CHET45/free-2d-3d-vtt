@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
-import type { SceneDef } from '../scene.ts';
+import type { Place, SceneDef } from '../scene.ts';
 import type { SceneTime, Vec3, Weather } from '../../shared/model.ts';
 import { createServerClock } from '../net/clock.ts';
 import { createMarks, markOnClick } from '../net/marks.ts';
@@ -43,7 +43,8 @@ import { mountCopies } from './table/copy.ts';
 import { PLACE_SURFACE_MODE, startSurfacePlacing } from './table/surface-mode.ts';
 import { mountFog } from './fog.ts';
 import { mountCrossed } from './crossed.ts';
-import { attachParty } from './party.ts';
+import { attachParty } from '../net/party.ts';
+import { placeActions } from './place-actions.ts';
 import { mountGroup3d, type Group3d } from './group3d.ts';
 import { turnActions } from './table/turn-tab.ts';
 import { mountPlaySession } from './play-session.ts';
@@ -139,6 +140,9 @@ export interface GmRaised {
 /** «Настроить уровень» of a scene made of a file; `blind`: why the fog of the level hides everything, or null. */
 export type LevelSettings = (table: Table3D, blind: Promise<string | null>) => { editor: SceneEditor; /** Its storeys. */ floors: Floors | null };
 
+/** What the card of a place offers once the table is there. */
+let actionsOf: ((place: Place) => HTMLElement) | null = null;
+
 function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: GmShell, raised?: GmRaised, settings?: LevelSettings): void {
   const toast = createToasts(ctx.ui.shell.hud.above);
   const box = el('div', 'gm-net');
@@ -190,6 +194,13 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   if (!raised) {
     mountCrossed(table);
     attachParty(ctx, socket, __SCENE_ID__);
+    actionsOf = (place) => placeActions(table, place, {
+      toast,
+      look() {
+        socket.emit('look', { position: place.target.clone().add(place.offset).toArray(), target: place.target.toArray() });
+        toast(t`Камеры игроков летят к месту «${place.name}»`);
+      },
+    });
   }
   mountAbilitiesTab(shell, table, layer, (entries) => installGmFxDebug(layer, entries));
   // the fight is by rounds: the round bar with «‹» and «Следующий раунд»
@@ -539,5 +550,5 @@ export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined, 
   const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: loadPref(SOUND_KEY) !== '0' }];
   // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
   const replay = replaySession();
-  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : (ctx, data, tab, shell) => attach(ctx, data, tab, shell, raised, settings), toggles }), 40);
+  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : (ctx, data, tab, shell) => attach(ctx, data, tab, shell, raised, settings), toggles, actions: (place) => actionsOf?.(place) ?? null }), 40);
 }

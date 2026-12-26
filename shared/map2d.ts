@@ -179,6 +179,9 @@ const ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const IMAGE_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\.(webp|png|jpe?g)$/i;
 /** Places on one map. */
 export const MAP_PLACES = 200;
+/** The name of a place and what is told of it, characters at most. */
+export const PLACE_NAME = 80;
+export const PLACE_NOTE = 600;
 /** Walls and doors on one map: what is seen is counted against each of them. */
 export const MAP_WALLS = 600;
 /** Lamps on one floor of a map. */
@@ -206,7 +209,7 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 
 type Bad = (path: string, msg: string, code?: Issue['code']) => void;
 const spot = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every((n) => finite(n) && n >= 0 && n <= LIMITS.world);
-const named = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= 80;
+const named = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= PLACE_NAME;
 const ENTRY_WORDS = `entry — точка входа [x, z] в метрах от левого верхнего угла, каждое от 0 до ${LIMITS.world}`;
 
 /** Stairs whose other end is looked up once every floor is read. */
@@ -227,7 +230,7 @@ function readPlaces(raw: unknown, root: string, bad: Bad, floor: string | null, 
       if (seen.has(id)) return bad(`${at}/id`, `id ${id} уже есть`);
       seen.add(id);
       if (!named(name)) return bad(`${at}/name`, 'name — название места, до 80 знаков');
-      if (note !== undefined && (typeof note !== 'string' || note.length > 600)) return bad(`${at}/note`, 'note — что видит персонаж, до 600 знаков');
+      if (note !== undefined && (typeof note !== 'string' || note.length > PLACE_NOTE)) return bad(`${at}/note`, 'note — что видит персонаж, до 600 знаков');
       if (it.gm !== undefined && typeof it.gm !== 'boolean') return bad(`${at}/gm`, 'gm — true или false: место видит только ведущий');
       if (!spot(xz)) return bad(`${at}/at`, `at — [x, z] в метрах от левого верхнего угла, каждое от 0 до ${LIMITS.world}`);
       const { to } = it;

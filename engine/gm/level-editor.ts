@@ -1,6 +1,6 @@
 // «Настроить уровень»: the settings of the level on the table (a 3D scene out of a GLB file) in the console's section
-// «Сцены» (scenes-tab.ts): the name, the size and the turn, the roof, the storeys, the entrance, the light and the doors. What
-// the server and the page guessed is shown first; a change is seen at once over the level as it stands (level-preview.ts), and
+// «Сцены» (scenes-tab.ts): the name, the size and the turn, the roof, the storeys, the entrance, the places, the light and the
+// doors. What the server and the page guessed is shown first; a change is seen at once over the level as it stands (level-preview.ts), and
 // «Сохранить» writes level.json, with which every page starts anew (engine/net/scene-follow.ts).
 
 import { html, nothing, render } from 'lit-html';
@@ -18,31 +18,37 @@ import type { Tpl } from '../table/ui/view.ts';
 import { isTouch } from '../shell/phone.ts';
 import { decimal, heard, t } from '../../shared/i18n.ts';
 import { LEVEL_SIDE, placeLevel, sizeRefusal, tippedBox } from '../../shared/level.ts';
-import type { Box3, LevelDoor, LevelFloor, LevelGmPage } from '../../shared/level.ts';
+import type { Box3, LevelDoor, LevelFloor, LevelGmPage, LevelPlace } from '../../shared/level.ts';
+import type { Vec3 } from '../../shared/model.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import { LIMITS } from '../../shared/limits.ts';
+import { FLOOR_GAP, MAP_PLACES, PLACE_NAME, PLACE_NOTE } from '../../shared/map2d.ts';
 import { metresToFeet } from '../../shared/units.ts';
 import {
-  addDoor, addFloor, draftOfLevel, dropDoor, dropFloor, editDoor, editFloor, flipHinge, guessDoors, levelBody, metresUp, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, takeFloors, tippedSince,
-  tippedTree, tipLevel,
+  addDoor, addFloor, addPlace, draftOfLevel, dropDoor, dropFloor, dropPlace, editDoor, editFloor, editPlace, flipHinge, guessDoors, levelBody, metresUp, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, takeFloors, tippedSince,
+  tippedTree, tipLevel, twinName,
 } from './level-draft.ts';
 import type { LevelDraft } from './level-draft.ts';
 import { CELL, createLevelPreview, TALL } from './level-preview.ts';
-import type { LevelGuess } from './level-preview.ts';
+import type { Chosen, LevelGuess } from './level-preview.ts';
 import { markSetUp, postScenes, type SceneEditor } from './scenes-tab.ts';
 
 /** The page looks through the level this long after the last change, ms: a turn is often three. */
 const PAUSE = 300;
 
-type Tool = 'entry' | 'floor' | 'door';
+type Tool = 'entry' | 'floor' | 'place' | 'move' | 'door';
 const HINT: Record<Tool, string> = {
   entry: t('Щёлкните по полу, где появляются новые фигурки игроков. Esc — отмена'),
   floor: t('Щёлкните по полу этажа. Esc — отмена'),
+  place: t('Щёлкните по полу там, где это место. Esc — отмена'),
+  move: t('Щёлкните по полу там, где это место. Esc — отмена'),
   door: t('Щёлкните по двери на сцене. Esc — отмена'),
 };
 const HINT_TOUCH: Record<Tool, string> = {
   entry: t('Коснитесь места, где появляются новые фигурки игроков'),
   floor: t('Коснитесь пола этажа'),
+  place: t('Коснитесь пола там, где это место'),
+  move: t('Коснитесь пола там, где это место'),
   door: t('Коснитесь двери на сцене'),
 };
 const LIGHTS: ReadonlyArray<readonly [NonNullable<LevelDraft['light']>, string]> = [['day', t('день')], ['dusk', t('сумерки')], ['night', t('ночь')]];
@@ -71,7 +77,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
   function open(host: HTMLElement, close: () => void): void {
     const saved = draftOfLevel(scene);
     let draft = saved;
-    let chosen: { door: string | null; floor: string | null } = { door: null, floor: null };
+    let chosen: Chosen = {};
     let tool: Tool | null = null;
     let saving = false;
     let asking = false;
@@ -131,16 +137,23 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
       }), PAUSE);
     }
     function choose(id: string): void {
-      chosen = { door: id, floor: null };
+      chosen = { door: id };
       see();
       keep(`[data-door="${id}"]`);
     }
     function chooseFloor(f: LevelFloor): void {
-      chosen = { door: null, floor: f.id };
+      chosen = { floor: f.id };
       // a storey the page hides now comes into sight
       ctx.showLevelAt(preview.place([draft.box.min[0], f.y, draft.box.min[2]])[1]);
       see();
       keep(`[data-floor="${f.id}"]`);
+    }
+    function choosePlace(id: string): void {
+      chosen = { place: id };
+      const p = draft.places?.find((x) => x.id === id);
+      if (p) ctx.showLevelAt(preview.place(p.at)[1]);
+      see();
+      keep(`[data-place="${id}"]`);
     }
     /** The keys stay in the window when what they were at is gone or out of use. */
     function keep(at = 'section'): void {
@@ -179,13 +192,30 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
             }
             return true;
           }
+          if (next === 'place' || next === 'move') {
+            const at = preview.floorAt(p.x, p.y);
+            const moved = chosen.place;
+            const put = !at ? draft : next === 'place' ? addPlace(draft, at) : moved === undefined ? draft : editPlace(draft, moved, { at });
+            if (!at) say(t('Здесь нет пола. Щёлкните по ровному месту внутри уровня'));
+            else if (put === draft) say(t`Мест на уровне уже ${MAP_PLACES}, больше нельзя.`);
+            else {
+              ctx.input.leave(id);
+              set(put);
+              if (next === 'place') {
+                choosePlace(put.places![put.places!.length - 1].id);
+                // on a finger's screen the keyboard would cover the scene unasked
+                if (!isTouch()) host.querySelector<HTMLElement>('[data-place][tabindex] input')?.focus();
+              }
+            }
+            return true;
+          }
           const node = preview.partAt(p.x, p.y);
           const added = node === null ? draft : addDoor(draft, node, boxOf(node)!);
           if (node === null) say(t('Здесь нет отдельной части размером с дверь. Поставьте готовую: «Объекты» → «Библиотека» → «Дверь»'));
           else if (added === draft) error = t`Дверей на уровне уже ${LIMITS.sceneModel.doors}, больше нельзя.`;
           else {
             ctx.input.leave(id);
-            chosen = { door: `door-${node}`, floor: null };
+            chosen = { door: `door-${node}` };
             set(added);
           }
           paint();
@@ -244,7 +274,9 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
     });
     async function save(): Promise<void> {
       if (saving) return;
-      error = draft.title.trim() ? '' : t('Дайте сцене название.');
+      const unnamed = draft.places?.find((p) => !p.name.trim());
+      error = !draft.title.trim() ? t('Дайте сцене название.') : unnamed ? t('У места нет названия. Впишите его или уберите место.') : '';
+      if (unnamed) chosen = { place: unnamed.id };
       if (error) return paint();
       if (sameLevel(draft, saved)) return finish();
       saving = true;
@@ -343,7 +375,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
       return html`<div class="gm-item">
         <h3 class="gm-block-title">${t('Этажи')}</h3>
         <p class="gm-note">${floors.length > 1 ? t('Этаж выбирают кнопками у названия сцены или клавишами PageUp и PageDown. Всё, что над ним, прячется.')
-          : floors.length === 1 ? t('Один этаж — это весь уровень. Добавьте тот, что над ним или под ним.')
+          : floors.length === 1 ? (floors[0].name ? t('Один этаж — это весь уровень: его название не сохранится. Добавьте тот, что над ним или под ним.') : t('Один этаж — это весь уровень. Добавьте тот, что над ним или под ним.'))
           : seems.length > 1 ? t`Похоже, этажей ${seems.length}: полы на высоте ${seems.join('; ')} м. Если разделить уровень, верхний этаж не закроет нижний.`
           : t('Весь уровень виден сразу. Если в нём несколько этажей, добавьте верхний: он будет прятаться, когда смотрят на нижний.')}</p>
         ${repeat(floors, (f) => f.id, floorRow)}
@@ -353,10 +385,33 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
         </div>
       </div>`;
     };
+    const placeRow = (p: LevelPlace): Tpl => {
+      if (p.id !== chosen.place) return html`<div data-place=${p.id}>
+        <button class="btn gm-place" type="button" title=${t('Название, текст и положение')} @click=${() => choosePlace(p.id)}><b>${p.name || t('Без названия')}</b>
+          <span class="gm-note">${p.gm ? t('только для меня') : p.note}</span></button></div>`;
+      return html`<div class="gm-item" data-place=${p.id} tabindex="-1">
+        <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${PLACE_NAME} .value=${p.name} ?disabled=${saving}
+          @input=${(e: Event) => set(editPlace(draft, p.id, { name: (e.currentTarget as HTMLInputElement).value.trimStart() }))}></label>
+        <label class="gm-field"><span>${p.gm ? t('Заметка для себя') : t('Что видят игроки')}</span><textarea class="inp" maxlength=${PLACE_NOTE} rows="2" .value=${p.note ?? ''} ?disabled=${saving}
+          @input=${(e: Event) => set(editPlace(draft, p.id, { note: (e.currentTarget as HTMLTextAreaElement).value }))}></textarea></label>
+        <label class="gm-check"><input type="checkbox" .checked=${p.gm === true} ?disabled=${saving}
+          @change=${(e: Event) => set(editPlace(draft, p.id, { gm: (e.target as HTMLInputElement).checked ? true : undefined }))}>${t('Только для меня')}</label>
+        <div class="gm-scenes-line">
+          <button class="btn" type="button" @click=${() => showSpot(p.at)}>${t('Показать')}</button>
+          ${toolButton('move', t('Переставить'))}
+          <button class="btn" type="button" ?disabled=${saving} @click=${() => set({ ...draft, entry: p.at })}>${t('Сделать входом')}</button>
+          <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => { ctx.input.leave('level-move'); set(dropPlace(draft, p.id)); keep('[data-tool="place"]'); }}>${t('Убрать')}</button>
+        </div>
+      </div>`;
+    };
     function showDoor(d: LevelDoor): void {
       const box = boxOf(d.node);
-      const at = ctx.spawnPoint().set(...preview.place([d.hinge[0], box ? box.min[1] : draft.box.min[1], d.hinge[1]]));
-      // the console lies over the right of the scene: the door comes to the middle of what is left of it
+      showSpot([d.hinge[0], box ? box.min[1] : draft.box.min[1], d.hinge[1]]);
+    }
+    /** The camera to a point of the file. */
+    function showSpot(p: Vec3): void {
+      const at = ctx.spawnPoint().set(...preview.place(p));
+      // the console lies over the right of the scene: the point comes to the middle of what is left of it
       const { camera } = ctx.rig;
       const metres = 2 * LOOK_FAR * Math.tan((camera.fov * Math.PI) / 360) / ctx.root.clientHeight;
       lookAtPoint(ctx, at.addScaledVector(camera.getWorldDirection(at.clone()).cross(camera.up).setY(0).normalize(), metres * ctx.ui.shell.dock.width() / 2));
@@ -369,6 +424,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
       const standing = store.tokens().length > 0 || store.objects().some((x) => x.body.kind !== 'piece');
       const moved = draft.scale !== saved.scale || draft.turn !== saved.turn || draft.tip !== saved.tip;
       const put = chosenTime(store.settings());
+      const twin = twinName(draft);
       render(html`<section class="gm-map" tabindex="-1" aria-label=${t('Настройка уровня')} @keydown=${(e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
         e.stopPropagation();
@@ -409,12 +465,19 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
           ${roof === null ? nothing : html`<div class="gm-scenes-line">${numberField(t('На высоте от низа уровня, м'), roof, (n) => set(setRoof(draft, n)))}</div>`}
           ${faultOf(t('На высоте от низа уровня, м'))}
           <p class="gm-note">${roof === null ? t('Уровень под открытым небом: кнопка «Срез» ничего не прячет.') : t('Всё, что выше, прячет кнопка «Срез». Сейчас показано, что останется.')}</p>
+          ${roof !== null && !draft.floors && h - roof >= FLOOR_GAP ? html`<p class="gm-note">${t('Если выше не крыша, а ещё один этаж, снимите галочку «Снимать крышу» и нажмите «Добавить этаж».')}</p>` : nothing}
         </div>
         ${floorsBlock()}
         <div class="gm-item">
           <h3 class="gm-block-title">${t('Вход')}</h3>
           <div class="gm-scenes-line">${toolButton('entry', t('Указать вход'))}
             <span class="gm-note">${draft.entry ? t('Здесь появляются новые фигурки игроков.') : t('Стол выбрал место сам: там, где стоит человек.')}</span></div>
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">${t('Места')}</h3>
+          <p class="gm-note">${t('Места стоят в меню сцены и подписаны на ней. В карточке места вы зовёте туда взгляд игроков или переносите отряд.')}</p>
+          ${repeat(draft.places ?? [], (p) => p.id, placeRow)}
+          <div>${toolButton('place', t('Добавить место'))}</div>
         </div>
         <div class="gm-item">
           <h3 class="gm-block-title">${t('Свет')}</h3>
@@ -439,7 +502,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
           ${asking ? html`<div class="gm-scenes-line" role="alert"><b>${t('Не сохранять изменения?')}</b>
               <button class="btn gm-danger" type="button" @click=${finish}>${t('Не сохранять')}</button>
               <button class="btn" type="button" @click=${() => { asking = false; paint(); }}>${t('Вернуться')}</button></div>`
-            : html`<div class="gm-scenes-line">
+            : html`${twin === null ? nothing : html`<p class="gm-map-warn" role="status">${t`Два места называются «${twin}»: в меню сцены и в подписях их не различить.`}</p>`}<div class="gm-scenes-line">
               <button class="btn primary" type="button" ?disabled=${saving} @click=${() => void save()}>${saving ? t('Сохраняю…') : t('Сохранить')}</button>
               <button class="btn" type="button" ?disabled=${saving} @click=${cancel}>${t('Отмена')}</button>
               ${!sameLevel(draft, saved) && !saving ? html`<span class="gm-note">${t('Есть несохранённые изменения. Игроки их пока не видят.')}</span>` : nothing}</div>`}

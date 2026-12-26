@@ -1,6 +1,6 @@
 /* GM layer on top of the public viewer styles */
 .gm-title { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.gm-tools { display: flex; gap: 6px; }
+.gm-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .gm-tools .btn { flex: 1; border: 1px solid var(--line); }
 .gm-item .btn:not(.primary) { border: 1px solid var(--line); }
 .gm-item a.btn { text-decoration: none; }
@@ -68,9 +68,7 @@ body.gm-mode .caption {
   .gm-rail { display: none; }
   .gm-page.on { display: none; }
   .gm-page[data-tab='scene'] { display: flex; flex-direction: column; gap: 8px; }
-  /* No room beside the caption: the open caption goes on top until closed */
   .caption, body.gm-mode .caption { right: var(--gutter); width: calc(100% - 2 * var(--gutter)); }
-  .caption.open { z-index: 1; }
 }
 
 /* a file chosen from the disk (picture-file.ts) */

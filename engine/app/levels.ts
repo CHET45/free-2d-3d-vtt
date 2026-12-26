@@ -69,11 +69,12 @@ export function createLevels({ built: { levels, origin }, state, set, changed }:
       if (lead === null) levels.slice(1).forEach((l, i) => set(levelKey(l.def.id), i + 1 <= last));
     },
     /** How high a view of the scene goes up to be the same look at the floor chosen, metres. */
-    lift: (): number => (lead === null ? 0 : levels[top()].def.y),
+    lift: (): number => (lead === null ? 0 : levels[top()].def.y - levels[0].def.y),
     lead(by: Lead): void {
       lead = by;
     },
     covered: (p: { x: number; y: number; z: number }): boolean => lead?.covered(p) === true,
+    veiled: (p: { x: number; y: number; z: number }): boolean => lead?.veiled?.(p) === true,
     floorEnd: (p: Vec3, dx: number, dz: number, far: number): number => lead?.floorEnd(p, dx, dz, far) ?? Infinity,
   };
 }

@@ -108,6 +108,7 @@ const place = () => [...page.table.store.tokens()].find((t) => t.id === 't-rin')
 /** Where the figurine stands for the GM: the last final move heard, or the snapshot. */
 const stands = (gm) => (gm.all('token:move').filter(([m]) => m.final).at(-1)?.[0].p ?? gm.snapshot.table.tokens.find((t) => t.id === 't-rin').p)[0];
 
+globalThis.__SCENE_ID__ = 'test';
 const { createFloors } = await import('../../engine/floors/core.ts');
 const pages = {
   async '3D'() { (await import('../../engine/net/player.ts')).startPlayer({ title: 'Проверка' }); },

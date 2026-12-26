@@ -1,4 +1,4 @@
-// engine/gm/party.test.mjs
+// engine/net/party.test.mjs
 // Where the figurines that came with the table stand round the entrance of a scene of code.
 
 import assert from 'node:assert/strict';
@@ -47,4 +47,20 @@ test('the page answers for its own scene alone, the hidden ones last', () => {
   assert.equal(sent[0][0], 'party:land');
   assert.deepEqual(sent[0][1].to.map((x) => x.char), ['b', 'a']);
   assert.deepEqual(sent[0][1].to[0].p, [2, 0, 2], 'a hidden figurine moves nobody aside');
+});
+
+test('a player’s page counts the spots of the whole party and sends those of his own', () => {
+  const page = (own, tokens = []) => {
+    let heard;
+    const sent = [];
+    attachParty({ spawnPoint: () => ({ x: 2, y: 0, z: 2 }) }, { on: (_e, fn) => { heard = fn; }, emit: (_e, req) => sent.push(...req.to) }, 'inn', field);
+    const party = ['a', 'b', 'c'].filter((id) => !tokens.some((t) => t.char === id)).map((char) => ({ char }));
+    heard({ scene: 'inn', party, table: { chars: ['a', 'b', 'c'].map((id) => ({ id, view: own.includes(id) ? 'sheet' : 'card' })), tokens } });
+    return sent;
+  };
+  const all = ['a', 'b', 'c'].map((id) => page([id])[0]);
+  assert.deepEqual(all.map((x) => x.char), ['a', 'b', 'c']);
+  assert.equal(new Set(all.map((x) => String(x.p))).size, 3, 'pages that come at once choose apart');
+  assert.deepEqual(page(['b'], [all[2]]), [all[1]], 'and the same after another came');
+  assert.deepEqual(page([]), []);
 });

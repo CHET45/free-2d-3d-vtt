@@ -576,10 +576,10 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const under = words(body.subtitle, LIMITS.title);
     const was = await readSceneLevel(dirOf(id));
     if (!was.ok) return refuse(409, `Файл сцены сейчас не читается: ${was.msg}.`);
-    const { scale, turn, tip, cut, entry, light, floors, doors } = body;
+    const { scale, turn, tip, cut, entry, light, floors, places, doors } = body;
     // stood up another way, its box is another one too
     const quarters = (typeof tip === 'number' ? tip : 0) - (was.value.tip ?? 0);
-    const read = readLevel({ ...was.value, scale, turn, tip, box: tippedBox(was.value.box, quarters), cut, entry, light, floors, doors });
+    const read = readLevel({ ...was.value, scale, turn, tip, box: tippedBox(was.value.box, quarters), cut, entry, light, floors, places, doors });
     if (!read.ok) return refuse(400, `Не сохранилось: ${read.msg}.`);
     const { subtitle: _, ...kept } = metaOf(id);
     const told = (await o.level.forPlayers())?.rev;

@@ -17,14 +17,14 @@ import { DARK_FEET, ownRange } from '../../shared/dark.ts';
 import { assetUrl } from '../../shared/ids.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { Darkness } from '../../shared/model.ts';
-import { MAP_FLOORS, MAP_LAMPS, sameShape, type MapPlace, type MapVersion, type ScenePage } from '../../shared/map2d.ts';
+import { MAP_FLOORS, MAP_LAMPS, PLACE_NAME, PLACE_NOTE, sameShape, type MapPlace, type MapVersion, type ScenePage } from '../../shared/map2d.ts';
 import { feetToMetres, metresToFeet, shownFeet, shownMetres } from '../../shared/units.ts';
 import type { App2d } from '../app.ts';
 import { drawGrid } from '../grid.ts';
 import { createDraftKeep, type KeptDraft } from './draft-keep.ts';
 import {
   addFloor, addLamp, addPlace, basePicture, cellsAcross, darkWhen, draftBody, draftHeight, draftOf, draftProblem, dropFloor, dropLamp, dropPlace, editPlace, firstLine, fitCells,
-  floorsOf, movePlace, movesPicture, otherShape, PLACE_NAME, PLACE_NOTE, sameDraft, setCells, setDark, setFloorY, setLamp, setOffset, setPicture, setSight, setStairs, setWallHeight, setStep, setVersion, setWidth, stairsEnd, toFloor, type MapDraft,
+  floorsOf, movePlace, movesPicture, otherShape, sameDraft, setCells, setDark, setFloorY, setLamp, setOffset, setPicture, setSight, setStairs, setWallHeight, setStep, setVersion, setWidth, stairsEnd, toFloor, type MapDraft,
 } from './map-draft.ts';
 import { createWallEditor, type WallTool } from './map-walls.ts';
 import { touchPage } from '../../engine/gm/touch-page.ts';

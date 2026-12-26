@@ -679,7 +679,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       item.over.set(root.x + up.x * rise - Math.sin(angles.azimuth) * top.back, root.y + up.y * rise, root.z + up.z * rise - Math.cos(angles.azimuth) * top.back);
       item.distance = host.camera.position.distanceTo(item.over);
       item.level = plateLevel({
-        shown: drawn(e),
+        shown: drawn(e) && host.veiled?.(item.over) !== true,
         active: e.id === hoverId || e.id === selectedId || e.id === handId,
         pc: d.pc,
         own: d.own,

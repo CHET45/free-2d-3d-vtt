@@ -92,6 +92,9 @@ test('who leads the levels is asked for each, and the places of the floor looked
   assert.equal(all.lift(), 6);
   assert.equal(all.covered({ x: 0, y: 0, z: 0 }), true);
   assert.equal(all.floorEnd([0, 0, 0], 1, 0, 9), 2);
+  assert.equal(all.veiled({ x: 0, y: 0, z: 0 }), false, 'a raised map has nothing to say of it');
+  all.lead({ go: () => {}, covered: () => false, veiled: (p) => p.y < 3, floorEnd: () => 2 });
+  assert.deepEqual([0, 4].map((y) => all.veiled({ x: 0, y, z: 0 })), [true, false]);
 });
 
 test('the lines of the page wait for the scene, and only the first stopped call is told', () => {

@@ -237,6 +237,8 @@ body:has([data-modal]) .help-overlay { display: none; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
   :root { --gutter: 12px; }
   .caption { top: calc(80px + env(safe-area-inset-top)); bottom: auto; right: var(--gutter); }
+  /* no room beside it: over the round bar and the buttons of the floors until it is closed */
+  .caption.open { z-index: 6; }
   .btn { padding: 8px 9px; font-size: 12.5px; }
 }
 

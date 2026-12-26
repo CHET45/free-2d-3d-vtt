@@ -1,40 +1,47 @@
 // Figurines: put on the scene, led by the hand or along a path, up and down the stairs, changed, taken off.
 
 import { cellsOf } from '../../shared/map-cells.ts';
-import type { Token, Vec3 } from '../../shared/model.ts';
+import type { Id, Token, Vec3 } from '../../shared/model.ts';
 import { mayMoveToken } from '../../shared/permissions.ts';
-import type { TokenRequests } from '../../shared/protocol.ts';
+import type { TokenAddReq, TokenRequests } from '../../shared/protocol.ts';
 import { tokenHidden } from '../../shared/view.ts';
 import type { Actor } from '../../shared/view.ts';
 import { point } from '../chronicle.ts';
 import { far, FOG_TRAIL, goOn } from '../drags.ts';
 import { moveFor } from '../fanout.ts';
 import { tokenAdd, tokenClimb, tokenMove, tokenPatch, tokenRemove } from '../ops.ts';
+import type { OpResult } from '../ops.ts';
 import { refusal } from './context.ts';
 import type { Family, TableDeps } from './context.ts';
 import { standing } from './standing.ts';
 
 export function tokenHandlers({
   clock, w, opEnv, fan, fog, fogHides, crossings, walls, entry, putBack, deliver, finish, record, safely, dragFrom,
-  went, endDrag, moveLine, followWalls, followFog, pushEyes, party,
+  went, endDrag, moveLine, followWalls, followFog, pushEyes, party, entrance,
 }: TableDeps): Family<TokenRequests> {
   /** Whether a wall of the map stops the actor's figurine on a way. */
   const stopped = (a: Actor, ...way: Vec3[]): boolean => walls.holds(a) && walls.stops(way);
 
+  /** Figurines a player puts on the scene, or a spectator tries to. */
+  const enter = (a: Exclude<Actor, { role: 'gm' }>, req: TokenAddReq): OpResult<{ ids: Id[] }> => {
+    // whoever stands there counts though the player does not see him yet: he will, once he stands beside him, and the
+    // party comes in one after another
+    const at = walls.entrance(a, [...w.tokens()].filter((t) => !t.hidden).map((t) => t.p));
+    const spot = (p: Vec3): Vec3 => (at !== 'any' && at !== null ? [...at] : p);
+    const held = new Set([...w.tokens()].map((t) => t.id));
+    const r = tokenAdd(w, a, { ...req, at: req.at.map(spot) }, opEnv, at !== null);
+    if (r.ok && a.role === 'player' && fogHides()) {
+      const near = standing(w, a, dragFrom).filter((t) => held.has(t.id));
+      for (const t of w.tokens()) if (!held.has(t.id)) crossings.put(t, near, entry.at, a);
+    }
+    return r;
+  };
+
   return {
-    'token:add': async (s, req, after) => {
+    'token:add': (s, req, after) => {
       const a = s.data.actor;
-      if (a.role === 'gm') return finish(tokenAdd(w, a, req, opEnv), after);
-      // whoever stands there counts though the player does not see him yet: he will, once he stands beside him, and the
-      // party comes in one after another
-      const at = walls.entrance(a, [...w.tokens()].filter((t) => !t.hidden).map((t) => t.p));
-      const spot = (p: Vec3): Vec3 => (at !== 'any' && at !== null ? [...at] : p);
-      const held = new Set([...w.tokens()].map((t) => t.id));
-      const r = tokenAdd(w, a, { ...req, at: req.at.map(spot) }, opEnv, at !== null);
-      if (r.ok && a.role === 'player' && fogHides()) {
-        const near = standing(w, a, dragFrom).filter((t) => held.has(t.id));
-        for (const t of w.tokens()) if (!held.has(t.id)) crossings.put(t, near, entry.at, a);
-      }
+      const r = a.role === 'gm' ? tokenAdd(w, a, req, opEnv) : enter(a, req);
+      if (r.ok) party.stood(req.char);
       return finish(r, after);
     },
     'token:move': async (s, req) => {
@@ -101,7 +108,10 @@ export function tokenHandlers({
       for (const t of off) if (w.token(t.id) === undefined) crossings.left(t, dragFrom.get(t.id)?.from ?? point(t.p));
       return finish(r, after);
     },
-    'party:land': (_s, req, after) => finish(party.land(req.to), after),
+    'party:land': (s, req, after) => {
+      const a = s.data.actor;
+      return finish(party.land(a, req.to, { entry: entry.at ?? entrance(), enter: (r) => (a.role === 'gm' ? tokenAdd(w, a, r, opEnv) : enter(a, r)) }), after);
+    },
     'stairs:go': async (s, req) => {
       const a = s.data.actor;
       const t = w.token(req.token);

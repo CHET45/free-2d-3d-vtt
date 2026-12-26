@@ -120,13 +120,96 @@ test('walls without an entrance: nobody is put anywhere, and the GM reads why; a
   }
 });
 
-test('on a scene of code the GM’s page gives the spots once; a player is told of nothing', async () => {
+type Spot = [number, number, number];
+const spot = (char: string, p: Spot = [0, 0, 5]) => ({ char, p });
+const standing = async (t: TestTable): Promise<Record<string, Spot>> => {
+  const gm = await gmOf(t);
+  gm.close();
+  return Object.fromEntries(gm.snapshot.table.tokens.map((x) => [x.char, x.p]));
+};
+
+test('on a scene of code a player’s page puts his own figurines alone; the others wait for their players or for the GM', async () => {
+  const t = await startTable({ campaignDir: campaign([]), scene: 'yard', sceneKind: '3d', party: [{ char: 'giant', hidden: true }, { char: 'scout', label: 'Fog' }, ...all('smith')] });
+  try {
+    const nobody = await connectClient(t.url, { role: 'player', name: '', protocol: PROTOCOL });
+    assert.equal(nobody.snapshot.party, undefined, 'who has no name yet is no player');
+    const [stranger, anna, boris] = [await playerOf(t, 'Mio'), await playerOf(t, 'Anna'), await playerOf(t, 'Boris')];
+    for (const c of [anna, boris]) assert.deepEqual(c.snapshot.party, all('scout', 'smith'), 'the whole of it, for one count of the spots');
+    const gm = await gmOf(t);
+    await gm.request('journal:service', { on: true });
+    const silent = { ok: true, placed: 0 };
+    for (const c of [stranger, anna]) {
+      for (const char of ['smith', 'giant', 'ghost', 'wolf']) for (const p of [[0, 0, 5], [3, -5, 3], [300, 3.4, 3]] as Spot[]) assert.deepEqual(await c.request('party:land', { to: [spot(char, p)] }), silent, `${char}: another’s, hidden and none answer alike`);
+    }
+    assert.deepEqual(await boris.request('party:land', { to: [spot('giant')] }), silent, 'his own the GM hides is not told of either');
+    assert.deepEqual(await standing(t), {});
+    const [first, second] = await Promise.all([1, 2].map((x) => anna.request('party:land', { to: [spot('scout', [x, 0, 5]), spot('smith', [x, 0, 6])] })));
+    assert.deepEqual([first, second].map((r) => (r as { placed?: number }).placed), [1, 0]);
+    assert.equal((await anna.request('token:add', { char: 'scout', at: [[8, 0, 8]] })).ok, true, 'a press on «Выйти на сцену» in the same moment');
+    assert.deepEqual(await standing(t), { scout: [1, 0, 5] });
+    await gm.sync();
+    assert.match(JSON.stringify(gm.events.filter((e) => e.event === 'journal')), /Anna.*появился Fog/, 'the GM reads who put it');
+    assert.deepEqual((await gmOf(t)).snapshot.party, [{ char: 'giant', hidden: true }, { char: 'smith' }]);
+    assert.deepEqual(await gm.request('party:land', { to: [spot('giant')] }), { ok: true, placed: 1 });
+    assert.deepEqual((await playerOf(t, 'Boris')).snapshot.party, all('smith'), 'whom the page of the GM left out waits on');
+    assert.deepEqual(await boris.request('party:land', { to: [spot('smith')] }), { ok: true, placed: 1 });
+    const { tokens } = (await gmOf(t)).snapshot.table;
+    assert.deepEqual(tokens.map((x) => [x.char, x.label, x.hidden === true]).sort(), [['giant', null, true], ['scout', 'Fog', false], ['smith', null, false]]);
+  } finally {
+    await t.close();
+  }
+});
+
+test('who was put on the scene and taken off again does not come back by himself', async () => {
+  const t = await startTable({ campaignDir: campaign([]), scene: 'yard', sceneKind: '3d', party: all('scout', 'smith') });
+  try {
+    const [anna, boris, gm] = [await playerOf(t, 'Anna'), await playerOf(t, 'Boris'), await gmOf(t)];
+    await anna.request('party:land', { to: [spot('scout')] });
+    await boris.request('token:add', { char: 'smith', at: [[1, 0, 1]] });
+    await gm.sync();
+    const ids = (await gmOf(t)).snapshot.table.tokens.map((x) => x.id);
+    assert.equal(ids.length, 2);
+    await gm.request('token:remove', { ids });
+    for (const [c, char] of [[anna, 'scout'], [boris, 'smith'], [gm, 'smith']] as const) assert.deepEqual(await c.request('party:land', { to: [spot(char)] }), { ok: true, placed: 0 });
+    assert.equal((await playerOf(t, 'Anna')).snapshot.party, undefined);
+  } finally {
+    await t.close();
+  }
+});
+
+test('where the entrance is known a player’s figurine stands by it, on its floor; the GM puts it anywhere', async () => {
+  const entry: Spot = [10, 3.2, 10];
+  const t = await startTable({ campaignDir: campaign([]), scene: 'yard', sceneKind: '3d', party: all('scout', 'smith'), entrance: () => entry });
+  try {
+    const [anna, gm] = [await playerOf(t, 'Anna'), await gmOf(t)];
+    for (const p of [[10, 0, 10], [10, -5, 10], [10, 6.4, 10], [17, 3.2, 10]] as Spot[]) {
+      assert.deepEqual(await anna.request('party:land', { to: [spot('scout', p)] }).then((r) => [r.ok, r.ok ? '' : r.code]), [false, 'range'], String(p));
+    }
+    assert.deepEqual(await anna.request('party:land', { to: [spot('smith', [10, 0, 10])] }), { ok: true, placed: 0 }, 'of another’s nothing is said');
+    assert.deepEqual(await anna.request('party:land', { to: [spot('scout', [13, 3.4, 12])] }), { ok: true, placed: 1 });
+    assert.deepEqual(await gm.request('party:land', { to: [spot('smith', [30, 0, 30])] }), { ok: true, placed: 1 });
+  } finally {
+    await t.close();
+  }
+});
+
+test('on pause a player’s figurine waits, as it does with «Выйти на сцену»', async () => {
+  const t = await startTable({ campaignDir: campaign([]), scene: 'yard', sceneKind: '3d', party: all('scout') });
+  try {
+    const [anna, gm] = [await playerOf(t, 'Anna'), await gmOf(t)];
+    gm.socket.emit('settings', { paused: true });
+    await gm.sync();
+    for (const r of [await anna.request('party:land', { to: [spot('scout')] }), await anna.request('token:add', { char: 'scout', at: [[0, 0, 5]] })]) assert.equal(r.ok ? '' : r.code, 'paused');
+    assert.deepEqual(await gm.request('party:land', { to: [spot('scout')] }), { ok: true, placed: 1 });
+  } finally {
+    await t.close();
+  }
+});
+
+test('on a scene of code the GM’s page gives the spots once, and whoever did not wait is left alone', async () => {
   const t = await startTable({ campaignDir: campaign([]), scene: 'yard', sceneKind: '3d', party: [{ char: 'giant', hidden: true }, ...all('scout', 'smith')] });
   try {
     const anna = await playerOf(t, 'Anna');
-    assert.equal(anna.snapshot.party, undefined);
-    assert.equal((await anna.request('party:land', { to: [{ char: 'scout', p: [1, 0, 1] }] })).ok, false);
-    // she did not wait
     assert.equal((await anna.request('token:add', { char: 'scout', at: [[1, 0, 1]] })).ok, true);
     const gm = await gmOf(t);
     assert.deepEqual(gm.snapshot.party, [{ char: 'giant', hidden: true }, { char: 'smith' }]);

@@ -11,7 +11,7 @@ const { buildSteps, createBuilder } = await import('../scene.ts');
 const { sceneOfLevel } = await import('../level3d/scene.ts');
 const { readLevelFile } = await import('../../shared/level-file.ts');
 const { playersLevel } = await import('../../shared/level.ts');
-const { HOUSE, levelGlb } = await import('../../shared/level-testkit.ts');
+const { HOUSE, levelGlb, TWO_STOREYS } = await import('../../shared/level-testkit.ts');
 const real = globalThis.fetch;
 const tick = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
@@ -20,8 +20,8 @@ const tick = async () => {
 globalThis.IntersectionObserver ??= class { observe() {} disconnect() {} };
 
 /** The page of the house as it opens: its scene is built, its light and its input are pretended. */
-async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], level: more = {}, blind = null } = {}) {
-  const read = readLevelFile(levelGlb([...HOUSE, { name: 'Shutter', blocks: [[[3, 0, 5.9], [4, 2, 5.98]]] }]));
+async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], level: more = {}, blind = null, pieces = HOUSE } = {}) {
+  const read = readLevelFile(levelGlb([...pieces, { name: 'Shutter', blocks: [[[3, 0, 5.9], [4, 2, 5.98]]] }]));
   assert.ok(read.ok);
   const { parts, nodes, ...setup } = read.value;
   const scene = { id: 'house', rev: 'r1', url: 'x.glb', meta: { title: 'Дом' }, nodes, source: 'house.glb', level: { ...playersLevel({ v: 1, file: '', turn: 0, ...setup }), ...more } };
@@ -48,6 +48,7 @@ async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], leve
   /** Where the pointer looks: straight down on this spot of the world, or along a ray. */
   let ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
   const ctx = {
+    veilPlaces: (fn) => { ctx.veiled = fn !== null; }, showLevelAt() {},
     scene: root, built, renderer: { localClippingEnabled: false }, state: { cutaway: false }, rig: { rayAt: () => ray },
     shownAt: () => true, onToggle: () => () => {}, setToggle: (id, on) => { ctx.state[id] = on; }, spawnPoint: () => built.home.clone().setY(0.2), markDirty() {}, markShadows() {},
     setTime: (t) => times.push(t), ui: {
@@ -147,6 +148,59 @@ test('the size, the roof and the entrance are seen at once and saved over the le
   assert.ok(Math.abs(body.cut - 2.3) < 1e-9);
   assert.deepEqual(body.entry.map((x) => Math.round(x * 100) / 100 + 0), [1, 0, 1], 'in the units of the file, on the floor under the roof');
   assert.equal('box' in body || 'nodes' in body, false);
+});
+
+test('a storey over what was taken for the roof is told of; the last floor left is told to lose its name', async () => {
+  const said = /Если выше не крыша, а ещё один этаж/;
+  assert.doesNotMatch(text((await page()).host), said, 'a roof with nothing over it');
+  const open = await page({ pieces: TWO_STOREYS.filter((x) => x.name !== 'Roof') });
+  assert.match(text(open.host), said);
+  const roof = open.field('Снимать крышу');
+  roof.checked = false;
+  change(roof);
+  assert.doesNotMatch(text(open.host), said);
+
+  const p = await page({ pieces: TWO_STOREYS, level: { floors: [{ id: 'floor-1', y: 0, name: 'Погреб', told: true }, { id: 'floor-2', y: 3.2 }] } });
+  assert.doesNotMatch(text(p.host), said, 'its floors are named already');
+  click(p.host.querySelector('[data-floor="floor-2"]').querySelector('button'));
+  click(p.button('Убрать этаж'));
+  assert.match(text(p.host), /Один этаж — это весь уровень: его название не сохранится/);
+});
+
+test('a place is put by a click and named; without a name nothing is saved; a place may be the entrance', async () => {
+  const p = await page();
+  assert.equal(p.ctx.veiled, true, 'the labels of the scene as it was are gone meanwhile');
+  p.down(2, 2);
+  click(p.button('Добавить место'));
+  p.mode().click({ x: 0, y: 0 });
+  assert.equal(p.mode(), null);
+  click(p.button('Сохранить'));
+  assert.match(text(p.host), /У места нет названия/);
+  const row = () => p.host.querySelector('[data-place][tabindex]');
+  type(row().querySelector('input'), 'Сундук');
+  type(row().querySelector('textarea'), 'Заперт.');
+  p.down(4, 4);
+  click(p.button('Переставить'));
+  p.mode().click({ x: 0, y: 0 });
+  click(p.button('Сделать входом'));
+  click(p.button('Сохранить'));
+  await tick();
+  const [, sent] = p.posts[0];
+  const round = (v) => v.map((x) => Math.round(x * 100) / 100);
+  assert.deepEqual(sent.places.map((x) => ({ ...x, at: round(x.at) })), [{ id: 'place-1', name: 'Сундук', note: 'Заперт.', at: [3.8, 0, 3.8] }]);
+  assert.deepEqual(round(sent.entry), [3.8, 0, 3.8]);
+});
+
+test('two places of one name are told of by the button that saves, and saved as they are', async () => {
+  const at = [2, 0, 2];
+  const p = await page({ level: { places: [{ id: 'place-1', name: 'Сундук', at }, { id: 'place-2', name: 'Тайник', at: [4, 0, 2] }] } });
+  assert.doesNotMatch(text(p.host), /Два места/);
+  click(p.host.querySelector('[data-place="place-2"]').querySelector('button'));
+  type(p.host.querySelector('[data-place][tabindex]').querySelector('input'), 'Сундук');
+  assert.match(text(p.host.querySelector('.gm-map-foot')), /Два места называются «Сундук»/);
+  click(p.button('Сохранить'));
+  await tick();
+  assert.deepEqual(p.posts[0][1].places.map((x) => x.name), ['Сундук', 'Сундук']);
 });
 
 test('a door is told how it opens, taken off, and another part of the file becomes one by a click', async () => {

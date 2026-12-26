@@ -295,6 +295,7 @@ export async function startTable(o: {
   party?: Traveller[];
   /** The recording the scene before handed over. */
   carry?: import('./table-types.ts').TableOptions['carry'];
+  entrance?: import('./table-types.ts').TableOptions['entrance'];
   /** The port of a table that was closed, to come back at its address. */
   port?: number;
 }): Promise<TestTable> {
@@ -333,6 +334,7 @@ export async function startTable(o: {
     map: o.map,
     sceneKind: o.sceneKind,
     party: o.party,
+    entrance: o.entrance,
   });
   if (o.recording) {
     const started = await table.playSession.control({ role: 'gm' }, { action: 'start', rev: table.playSession.status().rev });

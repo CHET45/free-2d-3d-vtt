@@ -654,7 +654,7 @@ export function createZoneLayer(table: Table, o: ZoneOptions): ZoneLayer {
         const shown = d.on && d.fade > 0 && ctx.shownAt(d.p[1]);
         if (d.group) d.group.visible = shown;
         if (!d.zone) continue;
-        const visible = shown && d.end === null && ctx.covered?.({ x: d.p[0], y: d.p[1], z: d.p[2] }) !== true && project(camera, d.at);
+        const visible = shown && d.end === null && ctx.covered?.({ x: d.p[0], y: d.p[1], z: d.p[2] }) !== true && ctx.veiled?.(d.at) !== true && project(camera, d.at);
         // written only when it moved by half a pixel: a table at rest touches no style
         chips.place(d.key, (spot.x * 0.5 + 0.5) * width, (-spot.y * 0.5 + 0.5) * height, visible);
       }
