@@ -33,7 +33,12 @@ import { memoryWorld } from './world.ts';
 import type { World } from './world.ts';
 import { withState } from '../shared/objects/mech.ts';
 
-after(removeScratch);
+// The fog's own deadlines keep no process awake, and Node 22 cancels a test, and all after it, once nothing does.
+const awake = setInterval(() => {}, 1_000);
+after(() => {
+  clearInterval(awake);
+  removeScratch();
+});
 
 const MIO: Actor = { role: 'player', name: 'Мио', key: 'мио' };
 const KATYA: Actor = { role: 'player', name: 'Катя', key: 'катя' };
