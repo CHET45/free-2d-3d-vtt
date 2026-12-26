@@ -61,6 +61,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'asset:list': { roles: GM, rate: 'edit', durable: false },
   'cast': { roles: TABLE, rate: 'cast', durable: false },
   'cast:stop': { roles: GM, rate: 'edit', durable: false },
+  'cast:saves': { roles: GM, rate: 'edit', durable: false },
   'campaign:patch': { roles: GM, rate: 'edit', durable: true },
   'file:resolve': { roles: GM, rate: 'edit', durable: true },
   // a player passes the turn of his own figurine and nothing else (server/ops.ts turnSet)
@@ -119,7 +120,7 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   // a deleted character is read off its copy first; the handler reads its line itself, as the next ones do
   'char:removed', 'char:restore',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
-  'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide', 'picture:forget', 'picture:deck',
+  'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'cast:saves', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide', 'picture:forget', 'picture:deck',
   'sound:play', 'sound:set', 'sound:stop', 'sound:list', 'sound:next',
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset', 'fog:crossed',
   // the fog drawn by hand writes its own line, the op as the screens got it

@@ -1,7 +1,7 @@
 // «Урон целям» on the stand-in document: the window at a cast's line of the GM's journal, whose number and shares become
 // ordinary edits of hit points; a player's journal has no such button.
 
-import { click, dom, FakeEvent, text, type } from '../../table/ui/fake-html.mjs';
+import { byText, click, dom, FakeEvent, text, type } from '../../table/ui/fake-html.mjs';
 import { gm, settle, snapshot, tableBench, token } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
@@ -173,6 +173,124 @@ test('an area that named nobody: the GM adds a figurine', async () => {
   add.dispatchEvent(new FakeEvent('change'));
   click(o.window().querySelector('[data-act="dmg"]'));
   assert.deepEqual(await o.sent(), [['w2', { hp: 7, hpTemp: 0, was: { hp: 12, hpTemp: 0 } }]]);
+});
+
+const saving = (save, saves, extra = {}) => ({ gm: { audience: 'all', save, unseen: [], over: null, ...(saves ? { saves } : {}), ...extra } });
+const thrown = (token, total, by = '', more = {}) => ({ token, by, roll: { parts: [{ kind: 'dice', sign: 1, sides: 20, faces: [total - 2], kept: [true] }, { kind: 'const', sign: 1, value: 2 }], total, formula: `1d20+2`, sheet: `1d20+2`, ...more } });
+const waits = (token, by) => ({ token, by, roll: null });
+const chosen = (row) => row.querySelectorAll('.sh-seg button').findIndex((x) => x.getAttribute('aria-pressed') === 'true');
+const asksOf = (o) => o.b.socket.requests('cast:saves');
+
+test('one press asks for the saving throws; each one proposes the share of its target, and nothing is dealt before the GM\'s press', async () => {
+  const targets = [figure('w1', 'Волк 1'), figure('w2', 'Волк 2'), figure('w3', 'Волк 3')];
+  const save = { stat: 1, half: true, dc: 14 };
+  const o = await open({ journal: [cast('c1', targets, saving(save)), rolled(roll('d', 7))] });
+  o.b.socket.answer('cast:saves', () => ({ ok: true, asked: 1, left: [] }));
+  click(o.button());
+  // «нет» leaves him out; a half set before the throw is only a guess
+  press(o.row('Волк 3'), 2);
+  press(o.row('Волк 1'), 1);
+  click(o.window().querySelector('[data-act="saves"]'));
+  await settle();
+  assert.deepEqual(asksOf(o), [{ id: 'c1', tokens: ['w1', 'w2'] }]);
+  o.b.socket.fire('journal:line', cast('c1', targets, saving(save, [thrown('w1', 13), waits('w2', 'Аня')])));
+  dom.flush();
+  assert.match(text(o.row('Волк 1')), /Спасбросок: 13, провал/);
+  assert.equal(o.row('Волк 1').querySelector('.gm-hit-save').getAttribute('title'), 'd20 11 + 2');
+  assert.deepEqual([chosen(o.row('Волк 1')), chosen(o.row('Волк 2')), chosen(o.row('Волк 3'))], [0, 0, 2]);
+  assert.match(text(o.row('Волк 2')), /Ждём спасбросок: Аня/);
+  assert.equal(o.window().querySelector('[data-act="saves"]'), null, 'nobody is left to ask');
+  o.b.socket.fire('journal:line', cast('c1', targets, saving(save, [thrown('w1', 13), thrown('w2', 14, 'Аня')])));
+  dom.flush();
+  assert.match(text(o.row('Волк 2')), /Спасбросок: 14, успех/);
+  assert.equal(chosen(o.row('Волк 2')), 1);
+  // the GM's word is the last
+  press(o.row('Волк 1'), 1);
+  assert.deepEqual(await o.sent(), [], 'no hit point has changed');
+  const field = o.window().querySelector('input');
+  field.dispatchEvent(new FakeEvent('keydown', { key: 'Enter' }));
+  assert.deepEqual(await o.sent(), []);
+  click(o.window().querySelector('[data-act="dmg"]'));
+  assert.deepEqual((await o.sent()).map(([id, v]) => [id, v.hp]), [['w1', 10], ['w2', 9]]);
+});
+
+test('a success without «половина» leaves nothing; without a DC the throw is shown and proposes nothing', async () => {
+  const targets = [figure('w1', 'Волк 1')];
+  const shown = async (save, total) => {
+    dom.reset();
+    const o = await open({ journal: [cast('c1', targets, saving(save, [thrown('w1', total)]))] });
+    click(o.button());
+    return [text(o.row('Волк 1').querySelector('.gm-hit-save')), chosen(o.row('Волк 1'))];
+  };
+  assert.deepEqual(await shown({ stat: 1, dc: 14 }, 20), ['Спасбросок: 20, успех', 2]);
+  assert.deepEqual(await shown({ stat: 1, half: true }, 20), ['Спасбросок: 20', 0]);
+});
+
+test('the line says whose dice they were, and what was thrown when the sheet gives something else', async () => {
+  const targets = [figure('w1', 'Гоблин'), figure('r1', 'Рин')];
+  const said = async (of, saves) => {
+    dom.reset();
+    const o = await open({ journal: [cast('c1', targets, saving({ stat: 1, dc: 14 }, saves))], tokens: [token('w1', 'wolf', { vitals: own(10) }), token('r1', 'rin')] });
+    click(o.button());
+    return text(o.row(of).querySelector('.gm-hit-save'));
+  };
+  assert.equal(await said('Гоблин', [thrown('w1', 13)]), 'Спасбросок: 13, провал');
+  assert.equal(await said('Рин', [thrown('r1', 13)]), 'Спасбросок: 13, провал · бросил стол');
+  assert.equal(await said('Рин', [thrown('r1', 14, 'Аня')]), 'Спасбросок: 14, успех · Аня');
+  assert.equal(await said('Рин', [thrown('r1', 14, 'Аня', { formula: '2d20kh1+2' })]), 'Спасбросок: 14, успех · Аня · преимущество');
+  assert.equal(await said('Рин', [thrown('r1', 14, 'Аня', { formula: '2d20kl1+2' })]), 'Спасбросок: 14, успех · Аня · помеха');
+  assert.equal(await said('Рин', [thrown('r1', 44, 'Аня', { formula: '1d4+40' })]), 'Спасбросок: 44, успех · Аня · брошено 1d4+40, в листе 1d20+2');
+});
+
+test('healing takes no share from a throw, only from the GM\'s own choice', async () => {
+  const targets = [figure('w1', 'Волк 1'), figure('w2', 'Волк 2'), figure('w3', 'Волк 3')];
+  const o = await open({ journal: [cast('c1', targets, saving({ stat: 1, dc: 14 }, [thrown('w1', 20), thrown('w2', 20), thrown('w3', 20)])), rolled(roll('d', 4))] });
+  click(o.button());
+  assert.equal(o.window().querySelector('[data-act="dmg"]').disabled, true, 'everybody saved: there is no damage to deal');
+  press(o.row('Волк 2'), 1);
+  click(o.window().querySelector('[data-act="heal"]'));
+  assert.deepEqual((await o.sent()).map(([id, v]) => [id, v.hp]), [['w1', 14], ['w2', 14], ['w3', 6]]);
+});
+
+test('whom the table could not ask is said in his line', async () => {
+  const o = await open({ journal: [cast('c1', [figure('w1', 'Волк 1'), figure('w2', 'Волк 2')], saving({ stat: 1, dc: 14 }))] });
+  o.b.socket.answer('cast:saves', () => ({ ok: true, asked: 1, left: ['w2'] }));
+  click(o.button());
+  press(o.row('Волк 2'), 1);
+  click(o.window().querySelector('[data-act="saves"]'));
+  await settle();
+  assert.match(text(o.row('Волк 2')), /Не спрошен: открыто слишком много просьб/);
+  assert.equal(o.row('Волк 1').querySelector('.gm-hit-save'), null);
+  assert.equal(chosen(o.row('Волк 2')), 1);
+});
+
+test('for a player who does not answer the GM rolls himself; a refusal is said and changes nothing', async () => {
+  const targets = [figure('w1', 'Волк 1'), figure('w2', 'Волк 2')];
+  const o = await open({ journal: [cast('c1', targets, saving({ stat: 1, dc: 14 }, [waits('w1', 'Аня')]))] });
+  o.b.socket.answer('cast:saves', () => ({ ok: false, code: 'limit', msg: 'закройте одну из прежних просьб о броске' }));
+  click(o.button());
+  press(o.row('Волк 2'), 1);
+  click(o.window().querySelector('[data-act="saves"]'));
+  await settle();
+  assert.equal(chosen(o.row('Волк 2')), 1, 'his choice stays');
+  click(byText(o.row('Волк 1'), 'button', 'Бросить за него'));
+  await settle();
+  assert.deepEqual(asksOf(o), [{ id: 'c1', tokens: ['w2'] }, { id: 'c1', tokens: ['w1'], own: true }]);
+});
+
+test('who stood out of the caster\'s sight is asked only when the GM gives him a share; an ability without a save asks nobody', async () => {
+  const also = { also: [figure('w2', 'Волк 2')] };
+  const o = await open({ journal: [cast('c1', [figure('w1', 'Волк 1')], saving({ stat: 1, dc: 14 }, null, also))] });
+  o.b.socket.answer('cast:saves', () => ({ ok: true, asked: 0, left: [] }));
+  click(o.button());
+  press(o.row('Волк 2'), 0);
+  click(o.window().querySelector('[data-act="saves"]'));
+  await settle();
+  assert.deepEqual(asksOf(o)[0].tokens, ['w1', 'w2']);
+  dom.reset();
+  const plain = await open({ journal: [cast('c1', [figure('w1', 'Волк 1')])] });
+  click(plain.button());
+  assert.equal(plain.window().querySelector('[data-act="saves"]'), null);
 });
 
 test('a player reads the line as ever', async () => {

@@ -128,11 +128,12 @@ body.gm-mode .caption {
 /* «Урон целям» at a cast's line of the journal (table/cast-damage.ts) */
 .gm-hits { display: flex; flex-direction: column; gap: 4px; }
 .gm-hits .hpop-row > .sh-btn:disabled { opacity: 0.45; cursor: default; }
-.gm-hit-list { display: flex; flex-direction: column; gap: 4px; }
-.gm-hit { display: flex; align-items: center; gap: 8px; padding: 0 6px; }
+.gm-hit-list { display: flex; flex-direction: column; gap: 6px; }
+.gm-hit { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 0 6px; }
 .gm-hit-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gm-hit-hp { flex: none; color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; }
 .gm-hit.gone { color: var(--mut); }
+.gm-hit-save { flex: 1 0 100%; margin-top: -3px; color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; }
 .gm-hit .sh-seg { flex: none; }
 .gm-hit .sh-seg button { padding: 4px 7px; font: inherit; font-size: 12px; }
 .gm-hits > .gm-hit-add { margin: 4px 6px; color-scheme: dark; }

@@ -52,6 +52,7 @@ import { openRelay } from './relay.ts';
 import { reportLines } from './report.ts';
 import { createRequests } from './requests.ts';
 import { createRollAsks } from './roll-asks.ts';
+import { createCastSaves } from './cast-saves.ts';
 import { createRolls, REAL_TIMERS } from './rolls.ts';
 import { openSight } from './sight.ts';
 import { openSketch } from './sketch.ts';
@@ -302,7 +303,20 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     { kind: 'roll', id: e.id, formula: e.formula, label: e.label, ...(e.said ? { said: e.said } : {}), vis: e.vis, from: e.from, char: e.char, ...(e.figure ? { figure: e.figure } : {}), parts: e.parts, total: e.total },
     e.role === 'gm' ? { role: 'gm' } : { role: 'player', name: e.by, key: nameKey(e.by) },
   ));
-  const rollAsks = createRollAsks({ sockets, kept: { first: () => kept.asks(), keep: (list) => kept.keepAsks(list) } });
+  const rollAsks = createRollAsks({
+    sockets, kept: { first: () => kept.asks(), keep: (list) => kept.keepAsks(list) },
+    saves: {
+      waits: (line, token, name) => journal.saves(line, [{ token, by: name, roll: null }]),
+      rolled: (line, token, { by, parts, total, formula }) => {
+        const stat = journal.castAt(line)?.gm?.save?.stat;
+        const sheet = stat === undefined ? undefined : castSaves.sheet(token, stat);
+        journal.saves(line, [{ token, by, roll: { parts, total, formula, ...(sheet === undefined ? {} : { sheet }) } }]);
+      },
+      dropped: (line, tokens) => journal.saves(line, [], tokens),
+    },
+  });
+  const castSaves = createCastSaves({ w, journal, rollAsks, sockets, figure: figureFor, record });
+  castSaves.settle();
   /** The names something is kept for that nobody else may read: private lines and requests for a roll. */
   const privateNames = (): Set<string> => new Set([...journal.privateNames(), ...rollAsks.names()]);
   binds.keepHeld(privateNames());
@@ -416,6 +430,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     for (const n of t.notices ?? []) notice(n);
     // a character changed hands, or the switch for unknown browsers turned
     if (t.chars.size > 0 || t.campaign) door.settle();
+    if (t.chars.size > 0 || t.tokens.size > 0) castSaves.settle();
   }
 
   /** A figurine back where it was before the hand took it, on every screen. */
@@ -500,7 +515,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
-    io, clock, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, shown, encounters, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
+    io, clock, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,

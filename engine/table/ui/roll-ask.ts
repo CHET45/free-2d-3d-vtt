@@ -48,15 +48,18 @@ export function mountRollAsk(table: Table): void {
       return html`<button type="button" class="sh-btn roll-ask-chip" @click=${() => { folded = false; view.refresh(); }}>${t('Ведущий просит бросок')}${list.length > 1 ? ` · ${list.length}` : ''}</button>`;
     }
     const own = store.myChars().filter((c) => rolls.charOf(c.id) !== null);
-    const id = own.some((c) => c.id === picked) ? picked : rolls.mine();
-    const spec = askRoll(id === null ? null : rolls.charOf(id), ask.what, magicWords(store));
+    // asked for one character of his: no other answers
+    const named = own.find((c) => c.id === ask.char);
+    const id = named ? named.id : own.some((c) => c.id === picked) ? picked : rolls.mine();
+    const plain = askRoll(id === null ? null : rolls.charOf(id), ask.what, magicWords(store));
+    const spec = named && ask.token !== undefined ? { ...plain, token: ask.token } : plain;
     const what = askLabel(ask.what);
     const button = spec.kind === 'd20' ? `d20${spec.mod === 0 ? '' : ` ${sg(spec.mod)}`}` : spec.formula;
     const seen = visLabel(ask.vis === 'all' && rolls.vis() === 'all' ? 'all' : 'gm', 'player');
     return html`<div class="sh-glass roll-ask" role="group" aria-label=${t`Ведущий просит бросок: ${what}`}>
       <div class="roll-ask-what"><span>${t('Ведущий просит:')} <b>${what}</b>${seen ? html` <span class="roll-ask-mut">· ${seen}</span>` : nothing}</span>
         ${ask.note ? html`<span class="roll-ask-note">${ask.note}</span>` : nothing}</div>
-      ${own.length > 1 ? html`<select class="inp" aria-label=${t('Кто бросает')} @change=${(e: Event) => { picked = (e.currentTarget as HTMLSelectElement).value; view.refresh(); }}>
+      ${named ? (own.length > 1 ? html`<span class="roll-ask-mut">${ask.token === undefined ? named.name : store.nameOf(ask.token) || named.name}</span>` : nothing) : own.length > 1 ? html`<select class="inp" aria-label=${t('Кто бросает')} @change=${(e: Event) => { picked = (e.currentTarget as HTMLSelectElement).value; view.refresh(); }}>
         ${own.map((c) => html`<option value=${c.id} .selected=${c.id === id}>${c.name}</option>`)}</select>` : nothing}
       <button type="button" class="sh-btn pri" ?disabled=${sent !== null} title=${spec.kind === 'd20' ? t('Shift — с преимуществом, Ctrl — с помехой') : ''}
         @click=${(e: MouseEvent) => void answer(ask, spec, e)}>${t`Бросить ${button}`}</button>

@@ -13,7 +13,7 @@ import { nameKey, newId } from '../shared/ids.ts';
 import { castLineId, rollLineId } from '../shared/journal.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
-import type { CastEvent, JournalCast, JournalEntry, JournalFigure, JournalServiceWhat, RollEvent, SayRequest, ShownPicture } from '../shared/protocol.ts';
+import type { CastEvent, JournalCast, JournalEntry, JournalFigure, JournalSave, JournalServiceWhat, RollEvent, SayRequest, ShownPicture } from '../shared/protocol.ts';
 import { isTv } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import { castFor, castReach } from './casts.ts';
@@ -259,6 +259,10 @@ export interface Journal {
   roll(e: RollEvent, origin: RollOrigin): void;
   /** A committed cast; `name`: what the table calls a figurine. A dry preview is no line. */
   cast(c: LiveCast, name: (token: Id) => string): void;
+  /** The GM's version of a cast's line; null when there is no such line. */
+  castAt(line: string): JournalCast | null;
+  /** The saving throws at a cast's line: `put` stand there from now on, each in the place of what its target had, and those of `off` do not. */
+  saves(line: string, put: readonly JournalSave[], off?: readonly Id[]): void;
   /** A message from `s`; returns the id of its line. */
   say(s: TableSocket, req: SayRequest): string;
   /** Whether the player of this key has written to `a`, a player: then `a` may answer him. */
@@ -410,6 +414,7 @@ export function createJournal(o: {
   }
 
   const next = () => ++n;
+  const castLineAt = (line: string) => main.find((r): r is Extract<JournalRecord, { kind: 'cast' }> => r.kind === 'cast' && r.gm.id === line);
   const head = () => ({ id: `j-${newId()}`, at: o.clock() });
 
   function history(s: TableSocket): JournalEntry[] {
@@ -446,6 +451,21 @@ export function createJournal(o: {
           return out;
         }
       });
+    },
+
+    castAt: (line) => castLineAt(line)?.gm.cast ?? null,
+
+    saves(line, put, off = []) {
+      const r = castLineAt(line);
+      const gm = r?.gm.cast.gm;
+      if (!r || !gm) return;
+      const now = new Map((gm.saves ?? []).map((s) => [s.token, s]));
+      for (const token of off) now.delete(token);
+      for (const s of put) now.set(s.token, s);
+      const { saves: _was, ...rest } = gm;
+      r.gm = { ...r.gm, cast: { ...r.gm.cast, gm: { ...rest, ...(now.size > 0 ? { saves: [...now.values()] } : {}) } } };
+      keep();
+      for (const s of o.sockets()) if (s.data.actor.role === 'gm') send(() => s.emit('journal:line', r.gm));
     },
 
     say(s, req) {

@@ -13,7 +13,7 @@ import { standing } from './standing.ts';
 
 export const castHandlers = ({
   clock, w, opEnv, journal, casts, fan, fog, figureName, deliver, record, safely, placeOf, moveLine, followWalls,
-  followFog, walls, crossings, fogHides, entry, dragFrom,
+  followFog, walls, crossings, fogHides, entry, dragFrom, castSaves,
 }: TableDeps): Family<CastRequests> => ({
   'cast': async (s, req) => {
     const a = s.data.actor;
@@ -53,6 +53,7 @@ export const castHandlers = ({
     const ev = r.data.cast.gm;
     return { ok: true, id: ev.id, at: ev.at, audience: ev.gm?.audience ?? 'all' };
   },
+  'cast:saves': async (s, req) => (s.data.actor.role === 'gm' ? castSaves.ask(req) : { ok: false, code: 'forbidden' }),
   'cast:stop': async (s, req) => {
     if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
     const stopped = casts.stop(req.id);

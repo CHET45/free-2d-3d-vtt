@@ -43,6 +43,17 @@ test('a child that does not go within the grace period is killed', async () => {
   assert.equal(fs.existsSync(c.marker), false);
 });
 
+test('a child that has ended by itself, which this process has not heard yet, is asked without a fault', async () => {
+  const script = path.join(ROOT, 'child-gone.mjs');
+  fs.writeFileSync(script, "process.on('message', () => {}); process.send('up'); setTimeout(() => process.exit(0), 100);");
+  const kid = fork(script, { stdio: 'ignore' });
+  await new Promise((done) => kid.once('message', done));
+  // nothing is heard meanwhile: the channel still looks open
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1_500);
+  assert.equal(kid.connected, true);
+  assert.equal(await stopChild(kid, 5_000), 'stopped');
+});
+
 test('a new scene that ends before it is ready, on a refusal of its start, gives the table back to the scene before', async () => {
   const { afterChild } = await import('./run.mjs');
   const { SWITCH_EXIT } = await import('../server/server.mjs');

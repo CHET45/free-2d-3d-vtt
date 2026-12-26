@@ -4,6 +4,7 @@ import { isId } from './ids.ts';
 import { LIMITS } from './limits.ts';
 import type { BioBlock, Item, Records, Vis, Visible } from './model.ts';
 import { t } from './i18n.ts';
+import type { RollFrom } from './protocol/rolls.ts';
 
 /**
  * The 18 skills of the fifth edition (SRD 5.1, CC-BY-4.0: CREDITS.md), each under its stat (index into `stats`),
@@ -76,6 +77,23 @@ export function isRollRef(ref: string): boolean {
 
 /** A roll the GM may ask of several players at once: one every sheet has, so no own skill and no spell attack. */
 export const isAskRow = (ref: string): boolean => isRollRef(ref) && ref !== 'ce' && !ref.startsWith('custom.');
+
+/** The stats in the genitive, as a check and a save name them («Проверка Силы»); the six of D&D in their order. */
+export const STAT_OF: readonly string[] = [t('Силы'), t('Ловкости'), t('Телосложения'), t('Интеллекта'), t('Мудрости'), t('Харизмы')];
+
+/** What a row of the sheet that needs no character is called: `stat.N`, `save.N`, `skill.<id>`, `init`; '' for another one. */
+export function rowLabel(ref: string): string {
+  if (ref === 'init') return t('Инициатива');
+  const stat = /^(stat|save)\.([0-5])$/.exec(ref);
+  if (stat) return stat[1] === 'stat' ? t`Проверка ${STAT_OF[Number(stat[2])]}` : t`Спасбросок ${STAT_OF[Number(stat[2])]}`;
+  return ref.startsWith('skill.') ? SKILLS.find((s) => s.id === ref.slice(6))?.label ?? '' : '';
+}
+
+/** Where a roll of such a row was made, as the sheet itself says it (`isAskRow`). */
+export function rowFrom(ref: string): RollFrom {
+  const [kind, id = ''] = ref.split('.');
+  return kind === 'init' ? { kind, ref: '' } : { kind: kind === 'stat' ? 'ability' : kind === 'save' ? 'save' : 'skill', ref: id };
+}
 
 /** The level of a character a viewer has (shared/view.ts): 'card' everybody else, 'sheet' its owner, 'gm' the game master. */
 export type SheetReader = 'card' | 'sheet' | 'gm';

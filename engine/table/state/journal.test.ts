@@ -54,12 +54,18 @@ test('the snapshot fills the journal, live lines follow, a history replaces it; 
   // a line the page already holds (a history and a live line crossing) is not doubled
   w.fire('journal', say(3, 'c'));
   assert.deepEqual(texts(feed.entries()), ['a', 'b', 'c']);
+  // a line that changed stays in its place, one the page does not have is not added
+  const before = feed.entries().map((e) => e.id);
+  w.fire('journal:line', { ...feed.entries()[0], at: 77 });
+  w.fire('journal:line', say(99, 'nowhere'));
+  assert.deepEqual(feed.entries().map((e) => e.id), before);
+  assert.equal(feed.entries()[0].at, 77);
   w.fire('journal:history', [say(7, 'x')]);
   assert.deepEqual(texts(feed.entries()), ['x']);
-  assert.equal(told, 3);
+  assert.equal(told, 4);
   off();
   w.fire('journal', say(8, 'y'));
-  assert.equal(told, 3);
+  assert.equal(told, 4);
 });
 
 test('a roll shown to this page is its line, in the order it came, once', () => {

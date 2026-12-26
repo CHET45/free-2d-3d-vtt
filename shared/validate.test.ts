@@ -793,6 +793,7 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'asset:list': {},
   'cast': { ability: 'cursed-strike', caster: 'tok1', aim: { token: 'tok2', point: null, targets: [], dest: null }, dry: false },
   'cast:stop': { id: null },
+  'cast:saves': { id: 'c-1', tokens: ['tok1', 'tok2'], own: true },
   'campaign:patch': { title: 'Сессия', statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'], policy: { claims: false, maxOwned: 2 } },
   'file:resolve': { file: 'abilities/hollow-purple.json', action: 'overwrite' },
   'turn:set': { op: { kind: 'next' } },
@@ -869,6 +870,8 @@ test('a request is an object with exactly its own keys', () => {
   readBad('char:patch', { id: 'rin', set: { nickname: 'x' } }, '/set/nickname', 'unknown-key');
   readBad('char:patch', { id: 'rin', set: { vitals: { mana: 1 } } }, '/set/vitals/mana', 'unknown-key');
   readBad('cast:stop', {}, '/id', 'missing');
+  readBad('cast:saves', { id: 'c-1', tokens: [] }, '/tokens', 'count');
+  readBad('cast:saves', { id: 'c-1', tokens: ['tok1'], dc: 3 }, '/dc', 'unknown-key');
   readBad('char:patch', { id: 'rin' }, '/set', 'missing');
 });
 

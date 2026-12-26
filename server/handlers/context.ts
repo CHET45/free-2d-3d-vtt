@@ -22,6 +22,7 @@ import type { PlayerKeys } from '../player-keys.ts';
 import type { Recorder } from '../recorder.ts';
 import type { RollAsks } from '../roll-asks.ts';
 import type { Rolls } from '../rolls.ts';
+import type { CastSaves } from '../cast-saves.ts';
 import type { Shown } from '../shown.ts';
 import type { SightStore } from '../sight.ts';
 import type { Sketch } from '../sketch.ts';
@@ -68,6 +69,7 @@ export interface TableDeps extends Recorder, Drags,
   casts: LiveCasts;
   rolls: Rolls;
   rollAsks: RollAsks;
+  castSaves: CastSaves;
   fan: Fanout;
   sight: SightStore;
   fog: Fog;

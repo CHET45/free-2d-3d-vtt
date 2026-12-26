@@ -22,8 +22,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **The abilities that come with the table** arrive approved, not as drafts for the game master to check.
 - **Saving throws of abilities.** An ability can name the saving throw of its targets; its card and the line of the aim read “8d6 · DEX save,
   DC 14 · half on a success”, with the DC of the caster's sheet. Eleven spells and features of the 5e (SRD 5.1) kit and Fireball of the
-  starter set say it; Guiding Bolt and Magic Missile roll their dice, the others tell their damage in the description. The table rolls no
-  saves and takes no hit points by itself; “Damage the targets” reminds the game master of the save.
+  starter set say it; Guiding Bolt and Magic Missile roll their dice, the others tell their damage in the description. In “Damage the
+  targets” one press, “Ask for saving throws”, rolls hidden for the enemies and asks each player for the save of their character; the results
+  propose the whole, a half or nothing for each target. The game master can change any of them, and hit points change only by his press.
 - **The fallen in the order of turns** lie on their side in the strip, and “Next turn” steps over a fallen opponent when the players
   know that it has fallen (“See how wounded an enemy is”, or its hit points are open). It never steps over a player's character,
   which has a death save to roll.
@@ -365,6 +366,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the very moment it packs what the characters explored.
 - Moving the table to another scene takes less time on a computer without a graphics card: the 3D scene behind the curtain is
   no longer drawn while the server starts on the next one.
+- The program that starts the table no longer falls when the table is closed or a scene is built at the very moment its server ends by itself.
 - When the program that holds the table is ended by force, its server no longer goes on alone with the port and the campaign in its hands. On
   Linux and macOS it saves and ends. On Windows it ends together with the program and saves nothing: up to a second of play is
   lost, and in the record of the session up to ten seconds of moves and hit points. Ctrl+C and closing the window save everything, as before.

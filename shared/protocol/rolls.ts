@@ -81,6 +81,9 @@ export interface AskedRoll {
   note: string;
   /** Who will see the answer: 'gm' is the roller and the GM, whatever the roller's tray says. */
   vis: 'all' | 'gm';
+  /** The character the answer is for, his own, and its figurine, when the GM asks for one of them (`cast:saves`); the server rolls for no other. */
+  char?: Id;
+  token?: Id;
 }
 
 /** A request as the GM gets it. An answer without `roll`: not rolled yet; null: the dice are rolling. */

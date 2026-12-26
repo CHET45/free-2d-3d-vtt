@@ -1,0 +1,304 @@
+// «Попросить спасброски» over real sockets: the table rolls for the opponents and for who has no player here, the players
+// are asked for their own figurines, the numbers gather at the cast's line of the GM, and nobody else learns of them.
+
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { after, describe, test } from 'node:test';
+import { LIMITS } from '../shared/limits.ts';
+import { PROTOCOL } from '../shared/protocol.ts';
+import type { AskedRoll, JournalCast, JournalEntry, JournalSave, RollAsk, RollEvent } from '../shared/protocol.ts';
+import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+import type { TestClient, TestTable } from './testkit.ts';
+
+after(removeScratch);
+
+const SAVE = { stat: 1, half: true } as const;
+/** Six scores with this Dexterity. */
+const dex = (n: number) => [10, n, 10, 10, 10, 10];
+/** Hidden: its name stands in nothing a player gets. */
+const WALL = 'Огр';
+
+async function room() {
+  const root = scratch('cast-saves');
+  const campaignDir = path.join(root, 'campaign');
+  writeCampaign(campaignDir, {
+    chars: [
+      makeChar('boss', { ceAbility: 4, stats: [10, 10, 10, 10, 17, 10] }),
+      makeChar('wolf', { name: 'Гоблин', stats: dex(14), saves: [0, 1, 0, 0, 0, 0] }),
+      makeChar('wall', { name: WALL, stats: dex(6), overrides: { 'save.1': -9 } }),
+      makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин', stats: dex(16) }),
+      makeChar('grom', { kind: 'pc', unique: true, owner: 'Мио', name: 'Гром', stats: dex(18) }),
+      makeChar('ghost', { kind: 'pc', unique: true, owner: 'Мио', name: 'Тень', stats: dex(12) }),
+      makeChar('hers', { kind: 'pc', unique: true, owner: 'Аня', stats: dex(8) }),
+    ],
+    abilities: [makeAbility('strike', { target: { kind: 'self' }, roll: { damage: '8d6', save: SAVE } }), makeAbility('push', { target: { kind: 'self' } })],
+    table: {
+      scene: 'example',
+      tokens: [
+        makeToken('t-boss', 'boss'), makeToken('t-w1', 'wolf', { label: 'Гоблин 1' }), makeToken('t-wall', 'wall', { hidden: true }),
+        makeToken('t-rin', 'rin'), makeToken('t-grom', 'grom'), makeToken('t-ghost', 'ghost', { hidden: true }), makeToken('t-hers', 'hers'),
+      ],
+    },
+  });
+  let t: TestTable = await startTable({ campaignDir, stateDir: path.join(root, 'state') });
+  let all: TestClient[] = [];
+  const join = async (name: string | null): Promise<TestClient> => {
+    const c = await connectClient(t.url, name === null ? { role: 'gm', protocol: PROTOCOL } : { role: 'player', name, protocol: PROTOCOL }, name === null ? { cookie: GM_COOKIE } : {});
+    all.push(c);
+    return c;
+  };
+  return {
+    campaignDir,
+    join,
+    async cast(gm: TestClient, ability = 'strike'): Promise<string> {
+      const r = await gm.request('cast', { ability, caster: 't-boss', aim: { token: null, point: null, targets: [], dest: null } });
+      assert.ok(r.ok, JSON.stringify(r));
+      return `c-${r.id}`;
+    },
+    sync: () => Promise.all(all.map((c) => c.sync())),
+    /** `meanwhile`: what happens to the files while the server is down. */
+    async restart(meanwhile?: () => void) {
+      for (const c of all) c.close();
+      all = [];
+      await t.close();
+      meanwhile?.();
+      t = await startTable({ campaignDir, stateDir: path.join(root, 'state') });
+    },
+    async done() {
+      for (const c of all) c.close();
+      await t.close();
+    },
+  };
+}
+type Room = Awaited<ReturnType<typeof room>>;
+const inRoom = (fn: (r: Room) => Promise<void>) => async () => {
+  const r = await room();
+  try {
+    await fn(r);
+  } finally {
+    await r.done();
+  }
+};
+
+const lines = (c: TestClient, event: string): JournalEntry[] => c.all(event).map((a) => a[0] as JournalEntry);
+const gmPart = (e: JournalEntry | undefined): JournalCast['gm'] => (e?.kind === 'cast' ? e.cast.gm : undefined);
+/** The throws at a line, by figurine, as the GM's screen has them last. */
+const saves = (gm: TestClient, line: string): Record<string, JournalSave> =>
+  Object.fromEntries((gmPart(lines(gm, 'journal:line').filter((e) => e.id === line).at(-1))?.saves ?? []).map((s) => [s.token, s]));
+const asked = (c: TestClient): AskedRoll[] => (c.all('asked').at(-1)?.[0] as AskedRoll[] | undefined) ?? [];
+const asks = (gm: TestClient): RollAsk[] => (gm.all('asks').at(-1)?.[0] as RollAsk[] | undefined) ?? [];
+const face = (s: JournalSave): number => (s.roll?.parts[0]?.kind === 'dice' ? s.roll.parts[0].faces[0] : NaN);
+
+/** The player's page answers the first request that waits for him, its dice landed. */
+async function answer(c: TestClient, mod: number, more: object = {}): Promise<RollEvent> {
+  const [a] = asked(c);
+  const r = await c.request('roll', { formula: `1d20+${mod}`, label: 'Спасбросок Ловкости', vis: 'all', from: { kind: 'save', ref: '1' }, ...(a.char ? { char: a.char } : {}), ask: a.id, ...more });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.ok((await c.request('roll:landed', { id: r.id })).ok);
+  return (c.all('roll').map((x) => x[0] as RollEvent)).find((x) => x.id === r.id)!;
+}
+
+describe('the saving throws of a cast', () => {
+  test('the table rolls at once for the opponents and for who has no player here, with the save of the sheet; the player is asked for the figures he sees', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const line = await r.cast(gm);
+    const res = await gm.request('cast:saves', { id: line, tokens: ['t-w1', 't-wall', 't-rin', 't-grom', 't-ghost', 't-hers', 't-w1', 'gone'] });
+    assert.deepEqual(res, { ok: true, asked: 2, left: [] });
+    await r.sync();
+    const now = saves(gm, line);
+    assert.deepEqual(Object.keys(now).sort(), ['t-ghost', 't-grom', 't-hers', 't-rin', 't-w1', 't-wall']);
+    // DEX +2 and proficiency +2; written by hand; two players' figures nobody here answers for
+    for (const [token, mod] of [['t-w1', 4], ['t-wall', -9], ['t-ghost', 1], ['t-hers', -1]] as const) {
+      assert.equal(now[token].by, '');
+      assert.equal(now[token].roll?.total, face(now[token]) + mod, token);
+    }
+    for (const token of ['t-rin', 't-grom']) assert.deepEqual(now[token], { token, by: 'Мио', roll: null });
+    // one after another, each for its figure; nothing in it says for what it is or how high the bar is
+    assert.deepEqual(asked(mio).map(({ id: _id, ...x }) => x), [
+      { what: { kind: 'row', row: 'save.1' }, note: '', vis: 'all', char: 'rin', token: 't-rin' },
+      { what: { kind: 'row', row: 'save.1' }, note: '', vis: 'all', char: 'grom', token: 't-grom' },
+    ]);
+  }));
+
+  test('an answer goes to its line, and the request goes with its last one; no player reads the line, the DC or another\'s throw', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const anya = await r.join('Аня');
+    const line = await r.cast(gm);
+    await r.sync();
+    const from = new Map([mio, anya].map((c) => [c, c.events.length]));
+    await gm.request('cast:saves', { id: line, tokens: ['t-w1', 't-wall', 't-rin', 't-hers'] });
+    await r.sync();
+    assert.equal(asks(gm).length, 1);
+    const roll = await answer(mio, 3);
+    await r.sync();
+    assert.deepEqual(saves(gm, line)['t-rin'], { token: 't-rin', by: 'Мио', roll: { parts: roll.parts, total: roll.total, formula: '1d20+3', sheet: '1d20+3' } });
+    assert.equal(roll.char?.id, 'rin');
+    assert.equal(asks(gm).length, 1, 'Аня has not rolled');
+    await answer(anya, 0);
+    await r.sync();
+    assert.deepEqual(asks(gm), [], 'the numbers are at the line, there is nothing to close');
+    for (const c of [mio, anya]) {
+      assert.deepEqual(lines(c, 'journal:line'), []);
+      assert.deepEqual(c.all('asks'), []);
+      assert.equal(c.all('roll').length, 2, 'the rolls of the two players and no other');
+      const said = JSON.stringify(c.events.slice(from.get(c)));
+      for (const secret of [WALL, 'Гоблин', '"saves"', '"dc"', 't-wall', 't-w1']) assert.equal(said.includes(secret), false, secret);
+    }
+  }));
+
+  test('a player rolls for no other figure of his than the one asked for', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const line = await r.cast(gm);
+    await gm.request('cast:saves', { id: line, tokens: ['t-rin'] });
+    await r.sync();
+    const [a] = asked(mio);
+    const ack = await mio.request('roll', { formula: '1d20+4', label: '', vis: 'me', from: { kind: 'save', ref: '1' }, char: 'grom', ask: a.id });
+    assert.ok(ack.ok);
+    await mio.request('roll:landed', { id: ack.id });
+    await r.sync();
+    const roll = gm.all('roll')[0][0] as RollEvent;
+    assert.deepEqual([roll.char?.id, roll.vis], ['rin', 'gm']);
+    assert.equal(saves(gm, line)['t-rin'].roll?.total, roll.total);
+  }));
+
+  test('what is rolled stands; who waits is asked once, and the GM may roll for him, but not over dice that are rolling', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const line = await r.cast(gm);
+    const all = { id: line, tokens: ['t-w1', 't-rin', 't-grom'] };
+    await gm.request('cast:saves', all);
+    await r.sync();
+    const first = saves(gm, line);
+    assert.deepEqual(await gm.request('cast:saves', all), { ok: true, asked: 0, left: [] });
+    await r.sync();
+    assert.deepEqual(saves(gm, line), first);
+    assert.equal(asked(mio).length, 2);
+    // Рин's dice are in the air, Гром is not rolled for
+    const rolling = await mio.request('roll', { formula: '1d20+3', label: '', vis: 'all', from: { kind: 'save', ref: '1' }, char: 'rin', ask: asked(mio)[0].id });
+    assert.ok(rolling.ok);
+    await gm.request('cast:saves', { ...all, own: true });
+    await r.sync();
+    const now = saves(gm, line);
+    assert.deepEqual([now['t-w1'], now['t-rin']], [first['t-w1'], first['t-rin']]);
+    assert.deepEqual([now['t-grom'].by, now['t-grom'].roll?.total], ['', face(now['t-grom']) + 4]);
+    assert.deepEqual(asked(mio), []);
+    await mio.request('roll:landed', { id: rolling.id });
+    await r.sync();
+    assert.equal(saves(gm, line)['t-rin'].by, 'Мио');
+    assert.deepEqual(asks(gm), []);
+  }));
+
+  test('a request the GM closes leaves no one waiting, and he may ask again', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const line = await r.cast(gm);
+    await gm.request('cast:saves', { id: line, tokens: ['t-rin', 't-w1'] });
+    await r.sync();
+    await gm.request('roll:unask', { id: asks(gm)[0].id });
+    await r.sync();
+    assert.deepEqual(Object.keys(saves(gm, line)), ['t-w1']);
+    assert.deepEqual(asked(mio), []);
+    assert.deepEqual(await gm.request('cast:saves', { id: line, tokens: ['t-rin'] }), { ok: true, asked: 1, left: [] });
+  }));
+
+  test('a restart keeps the throws and the request; the answer finds its line after it', inRoom(async (r) => {
+    let gm = await r.join(null);
+    await r.join('Мио');
+    const line = await r.cast(gm);
+    await gm.request('cast:saves', { id: line, tokens: ['t-rin', 't-w1'] });
+    await r.sync();
+    const before = saves(gm, line);
+    await r.restart();
+    gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const kept = gmPart(gm.snapshot.journal.find((e) => e.id === line))?.saves;
+    assert.deepEqual(Object.fromEntries(kept!.map((s) => [s.token, s])), before);
+    assert.deepEqual(mio.snapshot.asked?.map((a) => [a.char, a.token]), [['rin', 't-rin']]);
+    const ack = await mio.request('roll', { formula: '1d20+3', label: '', vis: 'all', from: { kind: 'save', ref: '1' }, char: 'rin', ask: mio.snapshot.asked![0].id });
+    assert.ok(ack.ok);
+    await mio.request('roll:landed', { id: ack.id });
+    await r.sync();
+    assert.equal(saves(gm, line)['t-rin'].roll?.total, (gm.all('roll')[0][0] as RollEvent).total);
+  }));
+
+  test('a player may throw another formula, and the line keeps it beside the sheet\'s; what it is called is what was asked', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const line = await r.cast(gm);
+    await gm.request('cast:saves', { id: line, tokens: ['t-rin', 't-w1'] });
+    await r.sync();
+    const roll = await answer(mio, 0, { formula: '1d4+40', label: 'Урон', from: { kind: 'damage', ref: 'strike' }, said: { kind: 'damage', of: 'Удар' } });
+    await r.sync();
+    assert.deepEqual([roll.label, roll.from, roll.said], ['Спасбросок Ловкости', { kind: 'save', ref: '1' }, undefined]);
+    const now = saves(gm, line);
+    assert.deepEqual([now['t-rin'].roll?.formula, now['t-rin'].roll?.sheet], ['1d4+40', '1d20+3']);
+    assert.deepEqual([now['t-w1'].roll?.formula, now['t-w1'].roll?.sheet], ['1d20+4', '1d20+4']);
+  }));
+
+  test('a figure taken off, a character deleted or handed over while it waits: nobody waits any more', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const anya = await r.join('Аня');
+    const line = await r.cast(gm);
+    const ok = async (event: 'token:remove' | 'char:patch' | 'cast:saves', req: object) => {
+      const res = await gm.request(event, req as never);
+      assert.ok(res.ok, JSON.stringify(res));
+      await r.sync();
+      return res;
+    };
+    await ok('cast:saves', { id: line, tokens: ['t-rin', 't-grom', 't-hers'] });
+    assert.deepEqual([asked(mio).length, asked(anya).length], [2, 1]);
+    await ok('token:remove', { ids: ['t-rin'] });
+    assert.deepEqual(asked(mio).map((a) => a.token), ['t-grom']);
+    await ok('char:patch', { id: 'hers', set: { owner: 'Мио' } });
+    assert.deepEqual(asked(anya), []);
+    assert.deepEqual(Object.keys(saves(gm, line)), ['t-grom']);
+    // a press at a row that is gone meanwhile changes nothing and leaves nothing
+    assert.deepEqual(await ok('cast:saves', { id: line, tokens: ['t-rin'], own: true }), { ok: true, asked: 0, left: [] });
+    assert.deepEqual(Object.keys(saves(gm, line)), ['t-grom']);
+  }));
+
+  test('a figure that is not there after a restart, or on the scene the table came to, is asked for no more', inRoom(async (r) => {
+    let gm = await r.join(null);
+    await r.join('Мио');
+    const line = await r.cast(gm);
+    await gm.request('cast:saves', { id: line, tokens: ['t-rin', 't-grom'] });
+    await r.sync();
+    await r.restart(() => {
+      const file = path.join(r.campaignDir, 'tables', 'example.json');
+      const table = JSON.parse(readFileSync(file, 'utf8'));
+      writeFileSync(file, JSON.stringify({ ...table, tokens: table.tokens.filter((x: { id: string }) => x.id !== 't-rin') }));
+    });
+    gm = await r.join(null);
+    const mio = await r.join('Мио');
+    assert.deepEqual(mio.snapshot.asked?.map((a) => a.token), ['t-grom']);
+    assert.deepEqual(gmPart(gm.snapshot.journal.find((e) => e.id === line))?.saves?.map((s) => s.token), ['t-grom']);
+  }));
+
+  test('with too many requests open the rest are named as not asked, and the table has rolled for the others', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const line = await r.cast(gm);
+    for (let i = 0; i < LIMITS.rollAsks - 1; i++) assert.ok((await gm.request('roll:ask', { to: ['Мио'], what: { kind: 'formula', formula: '1d6' }, note: '', vis: 'all' })).ok);
+    // Мио has two figures, and there is room for one request
+    assert.deepEqual(await gm.request('cast:saves', { id: line, tokens: ['t-w1', 't-rin', 't-grom'] }), { ok: true, asked: 1, left: ['t-grom'] });
+    await r.sync();
+    assert.deepEqual(Object.keys(saves(gm, line)).sort(), ['t-rin', 't-w1']);
+    await gm.request('roll:unask', { id: asks(gm)[0].id });
+    assert.deepEqual(await gm.request('cast:saves', { id: line, tokens: ['t-w1', 't-rin', 't-grom'] }), { ok: true, asked: 1, left: [] });
+    await r.sync();
+    assert.equal(asked(mio).length, LIMITS.rollAsks);
+  }));
+
+  test('a line without a save, an unknown one and a player are refused', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const mio = await r.join('Мио');
+    const line = await r.cast(gm, 'push');
+    for (const id of [line, 'c-none']) assert.deepEqual(await gm.request('cast:saves', { id, tokens: ['t-w1'] }), { ok: false, code: 'not-found' });
+    assert.equal((await mio.request('cast:saves', { id: line, tokens: ['t-w1'] })).ok, false);
+  }));
+});

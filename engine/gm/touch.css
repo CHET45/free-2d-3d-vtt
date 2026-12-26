@@ -7,10 +7,10 @@
 
 /* a tablet: PHONE of shell/phone.ts has its own rules */
 @media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) {
-  .gm-console .btn, .gm-console .inp, .gm-console .gm-select, .gm-console .gm-flag, .gm-console button.sh-chip, .gm-console .sh-btn, .gm-block .btn, .gm-block .inp { min-height: 40px; }
+  .gm-console .btn, .gm-console .inp, .gm-console .gm-select, .gm-console .gm-flag, .gm-console button.sh-chip, .gm-hits button.sh-chip, .gm-console .sh-btn, .gm-block .btn, .gm-block .inp { min-height: 40px; }
   .gm-console .two-step, .gm-block .two-step { align-items: center; }
   .gm-console .gm-trow-name .btn, .gm-console .gm-kit-open { padding-block: 10px; }
-  .gm-console button.sh-chip, .gm-console .gm-flag { padding-inline: 12px; }
+  .gm-console button.sh-chip, .gm-hits button.sh-chip, .gm-console .gm-flag { padding-inline: 12px; }
   body .gm-console .icon-btn.small, body .gm-block .icon-btn.small { width: 40px; height: 40px; }
   body .gm-console .icon-btn.small.gm-ask { width: auto; }
   .gm-console summary, .gm-console .og-group-head { padding-block: 11px; }

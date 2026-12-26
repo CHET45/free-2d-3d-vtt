@@ -5,12 +5,14 @@
 
 import { parseFormula } from '../../../shared/dice.ts';
 import { t } from '../../../shared/i18n.ts';
-import { isSkill, SKILLS } from '../../../shared/sheet.ts';
+import { isSkill, rowLabel, STAT_OF } from '../../../shared/sheet.ts';
 import type { AbilityRoll, Attack, BarCell, CustomSkill, Id, Item } from '../../../shared/model.ts';
 import type { AskWhat, RollEvent, RollFrom, RollRequest, RollSaid, RollVis } from '../../../shared/protocol.ts';
 import { hitParts, type SheetCalc } from '../../../shared/sheet-calc.ts';
 import { starter } from '../../../shared/starter.ts';
 import { ENERGY_WORDS, SPELL_WORDS, type MagicWords } from './magic.ts';
+
+export { rowLabel, STAT_OF };
 
 export type Adv = 'adv' | 'dis' | null;
 /** The keys held at a click or a key press. */
@@ -36,9 +38,6 @@ export interface RollChar {
   stats?: readonly number[];
   records?: { inventory: { items: ReadonlyArray<Pick<Item, 'id' | 'name' | 'attack'>> } };
 }
-
-/** The stats in the genitive, as a check and a save name them («Проверка Силы»); the six of D&D in their order. */
-export const STAT_OF: readonly string[] = [t('Силы'), t('Ловкости'), t('Телосложения'), t('Интеллекта'), t('Мудрости'), t('Харизмы')];
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `-${-n}` : '');
 
@@ -71,14 +70,6 @@ export function modsRule(m: RollMods): { adv: Adv; vis: RollVis | null } {
 /** For whom a roll of a sheet is. */
 const whose = (c: RollChar): { char: Id; token?: Id } => ({ char: c.id, ...(c.token === undefined ? {} : { token: c.token }) });
 const d20Spec = (c: RollChar, mod: number, label: string, from: RollFrom): RollSpec => ({ kind: 'd20', mod, label, from, ...whose(c) });
-
-/** What a row of the sheet that needs no character is called: `stat.N`, `save.N`, `skill.<id>`, `init`; '' for another one. */
-export function rowLabel(ref: string): string {
-  if (ref === 'init') return t('Инициатива');
-  const stat = /^(stat|save)\.([0-5])$/.exec(ref);
-  if (stat) return stat[1] === 'stat' ? t`Проверка ${STAT_OF[Number(stat[2])]}` : t`Спасбросок ${STAT_OF[Number(stat[2])]}`;
-  return ref.startsWith('skill.') ? SKILLS.find((s) => s.id === ref.slice(6))?.label ?? '' : '';
-}
 
 /** A row of the sheet by its roll ref (`stat.N`, `save.N`, `skill.<id>`, `custom.<id>`, `init`, `ce`); null for none. */
 export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec | null {

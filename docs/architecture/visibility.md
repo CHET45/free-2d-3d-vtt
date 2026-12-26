@@ -112,7 +112,7 @@ What each family of messages gives to it (`shared/protocol/*`):
 | `walls`, `floors` | the union. No walls and no names of floors where none of them has been |
 | `casts`: `cast`, `cast:stop` | a cast for everybody, and one that any of the players sees, with the figurines the screen has; never the GM's copy, nor one of a hidden or masked caster |
 | `rolls`: `roll:throw`, `roll` | open rolls. Hidden ones, those for one player, `asked` and `asks` never |
-| `journal`: `picture` | a picture shown to everybody; not one shown to some. `journal`, `journal:history`: never, messages neither |
+| `journal`: `picture` | a picture shown to everybody; not one shown to some. `journal`, `journal:line`, `journal:history`: never, messages neither |
 | the scene relay: `reveal`, `hide`, `anim`, `mark`, `look`, `settings`, `prop`, `propKeys`, `propGone` | what everybody gets, nothing that was shown to chosen players |
 | `sketch` | of every line the part on the map they know, as a player gets it |
 | `turns` (in `snapshot`, `delta`) | the round, and the order with the figurines it knows, as a watcher |

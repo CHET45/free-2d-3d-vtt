@@ -2,6 +2,7 @@
 
 import type { AssetId, Id } from '../model.ts';
 import type { CastSave } from './casts.ts';
+import type { RollPart } from '../dice.ts';
 import type { RollEvent } from './rolls.ts';
 
 /**
@@ -33,6 +34,13 @@ export interface DeckPicture { asset: AssetId; title: string }
 /** A figurine as a line of the journal names it: its label, else its character's name, as the table shows it. */
 export interface JournalFigure { token: Id; name: string }
 
+/**
+ * The saving throw of a target of a cast. `by`: the player who was asked for it, '' for the table's own dice; `roll`
+ * null: he has not rolled yet. `formula`: what was thrown; `sheet`: what his sheet gave then, when it could be read. A
+ * player may throw something else, with a blessing on him or by a slip, and the GM sees it.
+ */
+export interface JournalSave { token: Id; by: string; roll: { parts: RollPart[]; total: number; formula: string; sheet?: string } | null }
+
 /** A cast as this viewer's journal tells it: only the figurines this viewer sees. */
 export interface JournalCast {
   /** The cast's id, as in CastEvent. */
@@ -49,6 +57,8 @@ export interface JournalCast {
     audience: 'all' | 'gm';
     /** The saving throw the ability asked for, as its card and the caster's sheet had it then; absent without one and in the lines of an older server. */
     save?: CastSave;
+    /** The saving throws the GM asked for at this line (`cast:saves`), one of a target; absent before he did. */
+    saves?: JournalSave[];
     /** Targets no player who got the cast sees. */
     unseen: JournalFigure[];
     /** Who stands in the area of a player's cast out of his sight: not among its targets, he has no way to name them. */
@@ -119,6 +129,8 @@ export interface JournalEvents {
    * audience, the same moment; the history carries it as a line of kind 'roll'.
    */
   journal(e: JournalEntry): void;
+  /** GM sockets only: a line this socket has, as it is now (the saving throws of a cast come one by one). It keeps its place. */
+  'journal:line'(e: JournalEntry): void;
   /** The GM shows this screen a picture or a text; null: he takes it off. */
   picture(p: ShownPicture | null): void;
   /** GM sockets only: the pictures he has prepared, the whole deck after every change of it. */

@@ -87,6 +87,14 @@ export interface CastEvent {
 export interface CastRequests {
   'cast':           { req: CastRequest;                                              res: { id: Id; at: number; audience: 'all' | 'gm' } };
   'cast:stop':      { req: { id: Id | null };                                        res: {} };
+  /**
+   * GM only: the saving throws the cast of journal line `id` asked of these targets (`JournalCast.gm.save`). A character
+   * whose player is at the table and sees the figurine is asked for (`asked`), for the others the table rolls at once, unseen by
+   * players; `own`: it rolls for all of these, also for one whose player was asked and has not rolled. What a target
+   * has rolled stands. The results come with the line (`journal:line`). `asked`: how many were asked now; `left`: those
+   * who were not, since too many requests for a roll are open.
+   */
+  'cast:saves':     { req: { id: string; tokens: Id[]; own?: true };                 res: { asked: number; left: Id[] } };
 }
 
 export interface CastEvents {

@@ -118,10 +118,21 @@ one before it, and a player who has just ended a turn may guess why: leave an am
 
 **Damage the targets** stands under an ability in your log. It opens a small window with the targets of that ability and the
 damage rolled after it, if there was a roll; type another number if you need to. For each target choose the whole, a half (rounded
-down) or nothing, then **Deal damage** or **Heal**. The table works out no resistances and saves: that is up to you. When
-the ability asks for a save, the window reminds you: “DEX save, DC 14 · half on a success” (the DC from the caster's sheet). Whom the
+down) or nothing, then **Deal damage** or **Heal**. The table works out no resistances: that is up to you. Whom the
 player did not see while the area covered them (an ogre in the dark, an ambush) is named to you apart and stands at nothing until
 you say otherwise; the player learns nothing of it. Somebody the ability did not name can be added in the same window. Players have no such button.
+
+**Saving throws of the targets.** When the ability asks for a save, the same window reminds you which: “DEX save, DC 14 · half on a
+success” (the DC from the caster's sheet), and **Ask for saving throws** stands under it. One press: for the enemies, and for characters
+whose player is offline, the table rolls at once, a d20 and the save of the sheet, unseen by the players; the other players get an
+ordinary request for a roll, each for their own character. The result goes into the line of the target and chooses the share: a success a
+half or nothing, as the ability says, a failure the whole. You can change any of them, and no hit points change until you press **Deal
+damage**. A target set to nothing is not asked; one the player did not see is, once you give it a share. For somebody who does not answer
+press **Roll for them**, and the table does. Beside the number stands who rolled: the name of the player or “rolled by the table”. Players choose advantage and disadvantage themselves (Shift and Ctrl with the roll); for the enemies the table
+knows of none, so change the share. When a player threw something else than the sheet gives (a blessing added, or a slip of the hand), their formula stands
+there too. **Heal** takes no shares from the saves: everyone is healed in full. With 10 requests open already the table leaves some players
+unasked and says so in their lines. Without a DC on the caster's sheet you see the rolls alone and decide. The players do not
+see the rolls for the enemies, and the table does not tell them what was needed.
 
 **Break for the players**, a switch in the tools of the bottom panel, holds their game: no moves, abilities, doors or things, and
 no end of a turn, until you go on. Dice, sheets, the log and looking around stay free, and a figure in somebody's hand goes

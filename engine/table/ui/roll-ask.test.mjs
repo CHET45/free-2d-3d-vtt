@@ -71,6 +71,17 @@ test('with two characters the one played is taken, another can be picked', async
   assert.equal(b.rolls()[0].char, 'yuli');
 });
 
+test('asked for one of his characters, he rolls for that one: there is nothing to pick', async () => {
+  const b = player([view('yuli', 'Юлий', 16), view('mira', 'Мира', 8)]);
+  b.table.store.select('t-mira');
+  b.ask({ ...ASK, what: { kind: 'row', row: 'save.4' }, note: '', char: 'yuli', token: 't-yuli' });
+  assert.equal(b.card().querySelector('select'), null);
+  assert.match(text(b.card()), /Юлий/);
+  click(byText(b.card(), 'button', 'Бросить d20 +3'));
+  await settle();
+  assert.deepEqual(b.rolls().map((r) => [r.char, r.token, r.from]), [['yuli', 't-yuli', { kind: 'save', ref: '4' }]]);
+});
+
 test('a player without a character rolls the bare d20; a formula is rolled as asked', async () => {
   const b = player([]);
   b.ask(ASK);

@@ -68,7 +68,7 @@ before(async () => {
 after(async () => {
   if (child?.connected && child.exitCode === null) {
     const gone = new Promise((r) => child.once('exit', r));
-    child.send('stop');
+    child.send('stop', () => {});
     await Promise.race([gone, new Promise((r) => setTimeout(r, 3000).unref())]);
   }
   child?.kill();

@@ -1,5 +1,5 @@
 // The page's journal: the lines of this viewer as the server sends them. The snapshot carries the
-// history, `journal` adds a line, `journal:history` replaces them all (after a rename, after the GM's switch of
+// history, `journal` adds a line, `journal:line` changes one that is here, `journal:history` replaces them all (after a rename, after the GM's switch of
 // service lines), and a roll shown to this page (`roll`) is its own line, under the id the history gives it. Lines stay
 // in the order they came and are kept by their opaque id. The journal tab draws what is here.
 
@@ -72,6 +72,11 @@ export function createJournalFeed(wire: Wire, o: { gm: boolean; cap?: number }):
   });
   wire.on('journal:history', (l: JournalEntry[]) => replace(l));
   wire.on('journal', (e: JournalEntry) => push(e));
+  wire.on('journal:line', (e: JournalEntry) => {
+    if (!ids.has(e.id)) return;
+    list = list.map((x) => (x.id === e.id ? e : x));
+    told();
+  });
   wire.on('roll', (r: RollEvent) => push({ id: rollLineId(r.id), at: r.t0, kind: 'roll', roll: r }));
 
   return {

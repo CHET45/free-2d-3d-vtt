@@ -238,6 +238,11 @@ async function child() {
   if (process.connected) process.send({ ready: true, once: process.env.DND3D_OPEN === '1' ? server.once() : undefined }, () => {});
 }
 
+/** A word to the server child. One that has just ended by itself may still look connected: what does not reach it is nobody's fault. */
+function tell(kid, what) {
+  if (kid?.connected) kid.send(what, () => {});
+}
+
 /**
  * Asks the server child to save and exit, and waits for it. On Windows `kill` ends a process at once, whatever the signal,
  * so it is only the last resort for a child that does not go within `graceMs`. Resolves 'stopped', 'killed' or 'gone'.
@@ -254,7 +259,7 @@ export function stopChild(kid, graceMs = STOP_GRACE_MS) {
       resolve('stopped');
     });
     // without the channel the console's own signal reaches the child, which saves on it
-    if (kid.connected) kid.send({ stop: true });
+    tell(kid, { stop: true });
   });
 }
 
@@ -448,7 +453,7 @@ async function parent() {
   if (wanted) {
     tunnel = startTunnel(port, (url) => {
       link = url;
-      if (current?.connected) current.send({ link: url });
+      tell(current, { link: url });
     }, everywhere(opts.host) ? {} : { home: null });
   }
   const childArgs = [
@@ -578,7 +583,7 @@ async function parent() {
           ready = true;
           takeBack = null;
           keepLast(lastScene(), scene);
-          if (link && kid.connected) kid.send({ link });
+          if (link) tell(kid, { link });
           if (opening && typeof m.once === 'string') {
             say('  Открываю страницу ведущего в браузере. Чтобы она не открывалась сама, запускайте с ключом --no-open\n');
             openPage(m.once, () => say('  Браузер не открылся сам: откройте ссылку ведущего из этого окна.\n'));
@@ -595,7 +600,7 @@ async function parent() {
           jobs.add(ask);
           hurry([scene, m.prepare]);
           const onPage = (n, of) => {
-            if (kid.connected && !ask.give.signal.aborted) kid.send({ building: m.id, page: n, of });
+            if (!ask.give.signal.aborted) tell(kid, { building: m.id, page: n, of });
           };
           building = building.then(() => prepareScene(m.prepare, { signal: ask.give.signal, now: ask.now.signal, onPage })).then(async ({ error, dropped, mark }) => {
             if (!error && !dropped && !ask.give.signal.aborted) await servers.ready(m.id, childArgs, { DND3D_SERVER_CHILD: '1' });
@@ -605,7 +610,7 @@ async function parent() {
             if (checked === null) servers.drop(m.id);
             if (dropped) return void say(`\nСборка сцены «${m.prepare}» брошена.`);
             if (error) complain(`\nСцена «${m.prepare}» не собралась:\n${error}`);
-            if (kid.connected) kid.send({ prepared: m.prepare, id: m.id, error });
+            tell(kid, { prepared: m.prepare, id: m.id, error });
           });
         }
         // the GM stays where he is

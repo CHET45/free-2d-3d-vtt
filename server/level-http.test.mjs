@@ -39,7 +39,8 @@ async function start(scene) {
   for (let i = 0; i < 600 && !/PORT=\d+/.test(it.out) && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 50));
   it.base = `http://127.0.0.1:${/PORT=(\d+)/.exec(it.out)?.[1]}`;
   it.stop = async () => {
-    if (child.connected) child.send('stop');
+    // after a switch it goes by itself, and may be gone between the look and the word
+    if (child.connected) child.send('stop', () => {});
     await Promise.race([gone, new Promise((r) => setTimeout(r, 5000).unref())]);
     child.kill();
   };

@@ -124,9 +124,9 @@ const SERVICE: Shape<Extract<JournalRecord, { kind: 'service' }>> = {
 // the pictures are lines of the shelf (shown.json), never of this file
 const record = tagged<JournalRecord>('kind', { roll: ROLL, cast: CAST, round: ROUND, say: SAY, service: SERVICE }, 'file');
 
-const ANSWER: Shape<Answer> = { name: { read: name }, rollId: { read: nullable(lineId) }, shown: { read: nullable(rollEvent) } };
+const ANSWER: Shape<Answer> = { name: { read: name }, rollId: { read: nullable(lineId) }, shown: { read: nullable(rollEvent) }, token: { read: lineId, optional: true }, char: { read: lineId, optional: true } };
 const ASK: Shape<KeptAsk> = {
-  id: { read: lineId }, what: { read: askWhat }, note: { read: text(LIMITS.rollAskNote) }, vis: { read: oneOf('all', 'gm') },
+  id: { read: lineId }, what: { read: askWhat }, note: { read: text(LIMITS.rollAskNote) }, vis: { read: oneOf('all', 'gm') }, line: { read: lineId, optional: true },
   answers: { read: listOf((v, p, out) => readObject(v, p, out, ANSWER, 'file'), { min: 1, max: LIMITS.sockets }) },
 };
 

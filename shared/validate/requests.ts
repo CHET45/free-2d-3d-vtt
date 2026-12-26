@@ -218,6 +218,9 @@ export function createReaders(hooks: SchemaHooks): Readers {
       spend: { read: int(CHOICE_POINTS), optional: true },
     }),
     'cast:stop': request<Req<'cast:stop'>>({ id: { read: nullable(entityId) } }),
+    'cast:saves': request<Req<'cast:saves'>>({
+      id: { read: text(64, { min: 1 }) }, tokens: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds }) }, own: { read: exactly(true), optional: true },
+    }),
     'campaign:patch': request<Req<'campaign:patch'>>({
       title: { read: text(LIMITS.title, { min: 1 }), optional: true },
       session: { read: (v, path, out, mode) => v === 'next' ? 'next' : int(LIMITS.session)(v, path, out, mode), optional: true },
