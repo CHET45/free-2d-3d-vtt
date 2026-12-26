@@ -295,8 +295,11 @@ export interface Journal {
   picture(p: ShownPicture, to: string[] | null): void;
   /** The GM took it off the screens. */
   pictureOff(): void;
-  /** What the GM showed a moment ago and did not take off: a page that connects now missed the event. */
-  onScreens(): { picture: ShownPicture; to: string[] | null } | null;
+  /**
+   * For a page of `a` that connects now and missed the events: what the GM showed a moment ago; null: nothing the GM
+   * showed `a` is on the screens; 'as it was': an older one still is, and the page has it or its line.
+   */
+  onScreens(a: Actor): ShownPicture | 'as it was' | null;
   /** A shown picture leaves every journal; false: there is no such line. */
   forget(id: string): boolean;
   /** A line of the chronicle: a fight's start, round or end, or a service line. Every other kind is passed over. */
@@ -340,10 +343,12 @@ export function createJournal(o: {
   type Picture = Extract<JournalRecord, { kind: 'picture' }>;
   const pictures: Picture[] = [];
   const picturesTo: Picture[] = [];
-  /** The line of what the GM showed last, while he has not taken it off. */
-  let up = o.shown?.lines().find((l) => l.up === true)?.id ?? null;
+  /** The lines of what the GM showed and has not taken off since, the last one shown last; one for everybody covers those before it. */
+  let up = o.shown?.lines().filter((l) => l.up === true).map((l) => l.id) ?? [];
+  /** One was taken off or forgotten: a page that was away may show it still. */
+  let taken = false;
   const keepPictures = (): void => o.shown?.keep([...pictures, ...picturesTo].sort((x, y) => x.n - y.n)
-    .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to, ...(id === up ? { up: true } : {}) })));
+    .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to, ...(up.includes(id) ? { up: true } : {}) })));
   const ringOf = (r: JournalRecord) => {
     if (r.kind === 'service') return isHelperLine(r.entry.id) ? helped : service;
     if (r.kind === 'say' && !isMark(r.entry)) return r.entry.to === 'all' ? messages : r.entry.to === 'player' && r.sender.role === 'player' ? pairs : direct;
@@ -567,26 +572,31 @@ export function createJournal(o: {
     },
 
     pictureOff() {
-      if (up === null) return;
-      up = null;
+      if (up.length === 0) return;
+      up = [];
+      taken = true;
       keepPictures();
     },
-    onScreens() {
-      const e = up === null ? undefined : [...pictures, ...picturesTo].find((p) => p.entry.id === up)?.entry;
-      if (e === undefined || o.clock() - e.at >= SHOWN_MS) return null;
-      return { picture: { id: idShown(e.id), ...(e.asset !== undefined ? { asset: e.asset } : {}), title: e.title, ...(e.text !== undefined ? { text: e.text } : {}) }, to: e.to ?? null };
+    onScreens(a) {
+      const lines = up.flatMap((id) => [...pictures, ...picturesTo].find((p) => p.entry.id === id)?.entry ?? []);
+      // the newest of his own: one shown to another since took nothing off his screen
+      const e = lines.filter((x) => pictureFor(a, x.to ?? null)).at(-1);
+      if (e === undefined) return taken || pictures.length + picturesTo.length > 0 ? null : 'as it was';
+      if (o.clock() - e.at >= SHOWN_MS) return 'as it was';
+      return { id: idShown(e.id), ...(e.asset !== undefined ? { asset: e.asset } : {}), title: e.title, ...(e.text !== undefined ? { text: e.text } : {}) };
     },
 
     picture(p, to) {
       const h = { ...head(), id: lineShown(p.id) };
-      up = h.id;
+      up = to === null ? [h.id] : [...up, h.id];
       add({ kind: 'picture', n: next(), entry: { ...h, kind: 'picture', ...(p.asset !== undefined ? { asset: p.asset } : {}), title: p.title, ...(p.text !== undefined ? { text: p.text } : {}), to } });
     },
 
     forget(id) {
       const ring = [pictures, picturesTo].find((r) => r.some((p) => p.entry.id === id));
       if (ring === undefined) return false;
-      if (up === id) up = null;
+      up = up.filter((x) => x !== id);
+      taken = true;
       const [gone] = ring.splice(ring.findIndex((p) => p.entry.id === id), 1);
       keepPictures();
       keep();

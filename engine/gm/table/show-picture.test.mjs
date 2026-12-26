@@ -53,7 +53,7 @@ test('the GM takes a picture, writes under it, chooses who sees it, shows it and
   assert.doesNotMatch(text(strip()), /Убрать с экранов/);
 });
 
-test('a player sees it over the page, closes it, opens it again from the journal; the GM closes it for him', () => {
+test('a player sees it over the page, closes it, opens it again from the journal; the GM closes what he showed, not what the player opened himself', () => {
   const b = tableBench();
   b.connect(snapshot({}));
   b.app.ctx.ui.shell.dock.show('journal');
@@ -72,9 +72,12 @@ test('a player sees it over the page, closes it, opens it again from the journal
   overlay().querySelector('img').dispatchEvent(new FakeEvent('error'));
   assert.match(text(overlay()), /не загрузилась/);
   b.socket.fire('picture', null);
-  assert.equal(overlay(), null);
-  click(line);
+  assert.ok(overlay(), 'opened from the journal by himself');
   press(document, 'Escape');
+  assert.equal(overlay(), null);
+  b.socket.fire('picture', { ...EVENT, id: 'p2' });
+  assert.ok(overlay());
+  b.socket.fire('picture', null);
   assert.equal(overlay(), null);
 });
 

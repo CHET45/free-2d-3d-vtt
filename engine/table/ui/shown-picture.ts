@@ -27,6 +27,8 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
   const host = document.createElement('div');
   document.body.appendChild(host);
   let shown: Picture | null = null;
+  /** It was the GM who opened it, not the viewer from the journal. */
+  let given = false;
   let full = false;
   let failed = false;
 
@@ -78,6 +80,7 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
       addEventListener('resize', fit);
     }
     shown = p;
+    given = false;
     full = failed = false;
     paint();
     // the window itself takes the focus, so Tab goes on to its controls; not from a field being typed in, which would lose
@@ -106,11 +109,13 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
   // for a browser that keeps nothing
   let last = tab.get(LAST);
   wire.on('picture', (p: ShownPicture | null) => {
-    if (p === null) return close();
+    // told live, and to a page that connects anew after he took it off
+    if (p === null) return given ? close() : undefined;
     if (p.id === last) return;
     last = p.id;
     tab.set(LAST, last);
     open(p);
+    given = true;
   });
 
   return { open, close, current: () => shown };

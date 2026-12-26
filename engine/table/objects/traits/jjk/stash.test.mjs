@@ -17,6 +17,7 @@ function bench(o = {}) {
   document.body.appendChild(above);
   const sent = [];
   const toasts = [];
+  const renames = [];
   const ti = { id: 'ti', records: { inventory: { vis: {}, items: [item('camera', 'Камера со штативом', 'made-laptop'), item('rug', 'Ковёр'), item('gun', 'Пистолет', 'made-pistol', 'body')] } } };
   const abilities = { 'esoteric-take': { id: 'esoteric-take', name: 'Достать из рисунка', does: { kind: 'take' } }, construct: { id: 'construct', name: 'Созидание', does: null } };
   const table = {
@@ -27,17 +28,17 @@ function bench(o = {}) {
       ability: (id) => abilities[id],
       charOf: (token) => (token === 't-ti' ? ti : undefined),
       objects: () => o.objects ?? [],
-      on: () => () => {},
-      wire: { request: async (event, req) => (sent.push([event, req]), { ok: true, id: 'o1' }) },
+      on: (topics, fn) => (topics === 'me' && renames.push(fn), () => {}),
+      wire: { request: async (event, req) => (sent.push([event, Object.fromEntries(Object.entries(req).filter(([k]) => k !== 'rid'))]), { ok: true, id: 'o1' }) },
     },
   };
-  return { table, above, sent, toasts };
+  return { table, above, sent, toasts, renames };
 }
 
 const buttons = (root) => [...root.querySelectorAll('button')];
 
 test('take: the stored items before the aim; no model cannot be picked; a pick sends stash:take and the cast goes on', async () => {
-  const out = { id: 'x', view: 'public', made: { char: 'ti', cost: 0, item: 'camera' }, wreck: null, since: 1 };
+  const out = { id: 'x', view: 'public', name: 'Камера со штативом', traits: { 'jjk.made': { char: 'ti', cost: 0, item: 'camera' } }, wreck: null, since: 1 };
   const { table, above, sent, toasts } = bench({ objects: [out] });
   const layer = attachStash(table);
   const pending = table.slots.castPrelude('t-ti', 'esoteric-take');
@@ -56,6 +57,16 @@ test('take: the stored items before the aim; no model cannot be picked; a pick s
   assert.deepEqual(sent, [['stash:take', { caster: 't-ti', ability: 'esoteric-take', item: 'camera' }]]);
   assert.deepEqual(toasts, ['В руке: «Камера со штативом»']);
   assert.equal(layer.picking(), null);
+  layer.dispose();
+});
+
+test('take: the list goes with the player it was opened for', async () => {
+  const { table, renames } = bench();
+  const layer = attachStash(table);
+  const pending = table.slots.castPrelude('t-ti', 'esoteric-take');
+  for (const fn of renames) fn();
+  assert.equal(layer.picking(), null);
+  assert.equal(await pending, null);
   layer.dispose();
 });
 

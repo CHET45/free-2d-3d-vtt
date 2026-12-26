@@ -33,6 +33,8 @@ export interface OutboxDeps<P> {
    * dropped and the view falls back to the mirror.
    */
   onReject(entity: EntityKey, lane: Lane, patch: P, res: Fail): void;
+  /** The entity was gone when the link came back: what waited for it can go nowhere. */
+  onGone?(entity: EntityKey, patch: P): void;
   /** The overlay or the pending state of this entity changed. */
   onChange(entity: EntityKey): void;
 }
@@ -266,7 +268,12 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
       let resent = 0;
       for (const [entity, lanes] of [...entities]) {
         if (!exists(entity)) {
-          for (const slot of lanes.values()) retire(slot);
+          for (const slot of lanes.values()) {
+            const left = slot.again ?? slot.flying;
+            const all = left === null ? slot.dirty : under(left, slot.dirty);
+            retire(slot);
+            if (all !== null) deps.onGone?.(entity, all);
+          }
           entities.delete(entity);
           deps.onChange(entity);
           continue;

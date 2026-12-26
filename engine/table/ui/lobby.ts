@@ -39,8 +39,11 @@ const sentence = (text: string): string => text.charAt(0).toLocaleUpperCase('ru'
 
 const clearInvalid = (e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid');
 
-/** A `.lobby[data-modal]` layer on document.body; while it is there the arbiter leaves the keyboard to it. */
-export function mountLobby(table: Table): Lobby {
+/**
+ * A `.lobby[data-modal]` layer on document.body; while it is there the arbiter leaves the keyboard to it. `busyHere`: this
+ * page changes itself whose the characters are.
+ */
+export function mountLobby(table: Table, busyHere: () => boolean = () => false): Lobby {
   const { store } = table;
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -284,13 +287,14 @@ export function mountLobby(table: Table): Lobby {
   function waitStep({ name, state }: Waiting, offline: boolean): Tpl {
     return html`<h2 id="lobby-title">${state === 'refused' ? t('Ведущий не пустил это устройство') : t('Ждём ведущего')}</h2>
       <p class="lobby-lead" role="status">${state === 'refused'
-        ? t`Под именем «${name}» играют с другого устройства. Если это вы, скажите ведущему и через минуту обновите страницу.`
+        ? t`Под именем «${name}» играют с другого устройства. Если это вы, скажите ведущему и через минуту попроситесь ещё раз.`
         : html`${t`Под именем «${name}» уже играли с другого устройства.`} ${state === 'asked'
           ? t('Ведущий видит вашу просьбу: как только он пустит вас, стол откроется сам.')
           : t('Ведущий сейчас не на связи: он увидит просьбу, когда придёт. Страницу можно не закрывать.')}`}</p>
       <p class="hint">${t('Другой браузер, окно инкогнито или очищенная память браузера для стола тоже новое устройство.')}</p>
       <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>${t('Смотреть без персонажа')}</button>
-        <button class="btn" type="button" ?disabled=${offline} @click=${toRename}>${t('Сменить имя')}</button></div>`;
+        <button class="btn" type="button" ?disabled=${offline} @click=${toRename}>${t('Сменить имя')}</button>
+        ${state === 'refused' ? html`<button class="btn primary" type="button" @click=${() => location.reload()}>${t('Попроситься ещё раз')}</button>` : nothing}</div>`;
   }
 
   function guestStep(offline: boolean): Tpl {
@@ -306,6 +310,7 @@ export function mountLobby(table: Table): Lobby {
     return html`${heading()}
       <p class="lobby-lead">${mine.length ? t`${me.name}, выберите персонажа — его увидят остальные за столом.` : t`${me.name}, добро пожаловать за стол.`}</p>
       ${offline ? html`<p class="lobby-note">${t('Нет связи с сервером — список появится, как только она вернётся.')}</p>` : nothing}
+      ${mainNote ? html`<p class="lobby-note" role="status">${mainNote}</p>` : nothing}
       ${mine.length
         ? html`<section class="lobby-sec"><h3>${t('Ваши персонажи')}</h3>
             ${repeat(mine, (c) => c.id, (c) => row(c, html`<button class="btn primary" type="button" ?disabled=${offline} @click=${() => void play(c.id)}>${t('Играть')}</button>`))}
@@ -352,6 +357,8 @@ export function mountLobby(table: Table): Lobby {
       ${free.length || claimNote
         ? html`<section class="lobby-sec"><h3>${t('Свободные персонажи')}</h3>
             <p class="hint">${t`Их подготовил ведущий. Заберите своего — он закрепится за именем «${me.name}».`}</p>
+            ${mine.length || named.length ? nothing : html`<p class="hint">${t`Уже играли здесь, а своего персонажа не видите? Проверьте ник: сейчас вы «${me.name}».`} <button class="btn link" type="button"
+              ?disabled=${offline} @click=${toRename}>${t('Исправить')}</button></p>`}
             ${repeat(free, (c) => c.id, (c) => row(c, html`<button class="btn" type="button"
               ?disabled=${offline || busy.has(`claim:${c.id}`) || !store.canClaim(c.id)} @click=${() => void claim(c.id)}>${t('Забрать')}</button>`))}
             ${claimNote ? html`<p class="lobby-error" role="alert">${claimNote}</p>` : nothing}
@@ -404,8 +411,25 @@ export function mountLobby(table: Table): Lobby {
   });
 
   // a character the GM gives while the lobby waits on its own is played at once, as one owned at the start would be
-  store.on('chars', () => {
-    if (isOpen && !byHand && step === 'main' && seen && !busy.has('rename') && store.phase() === 'ready') decide();
+  // Closed, it opens for one whom the GM left without a character, and one given to him is played at once.
+  let mine = new Map<Id, string>();
+  store.on(['chars', 'phase'], (change) => {
+    const before = mine;
+    mine = new Map(store.myChars().map((c) => [c.id, c.name]));
+    if (change.topic !== 'chars' || !seen || busy.has('rename') || store.renaming() !== null || store.phase() !== 'ready') return;
+    if (isOpen) {
+      if (!byHand && step === 'main') decide();
+      return;
+    }
+    if (busyHere() || store.watching() || store.waiting() !== null || store.me().role !== 'player' || store.mainChar() !== null) return;
+    const gone = [...before].find(([id]) => !mine.has(id));
+    if (gone === undefined && [...mine.keys()].every((id) => before.has(id))) return;
+    decide();
+    if (!isOpen || gone === undefined) return;
+    const [id, name] = gone;
+    const now = store.char(id);
+    mainNote = now === undefined ? t`Персонаж «${name}» удалён` : now.owner ? t`Персонаж «${now.name}» теперь у игрока «${now.owner}»` : t`Персонаж «${now.name}» больше не ваш`;
+    view.refresh();
   });
 
   // the GM is asked: the page says so; let in, it asks whom to play as after any joining

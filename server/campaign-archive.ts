@@ -110,13 +110,14 @@ export async function archiveList(o: { campaignDir: string; stateDir: string; sc
   return parts.flat();
 }
 
-/** The archive in pieces. A file that is gone by its turn is left out. */
-export async function* archiveBytes(files: ArchiveFile[]): AsyncGenerator<Uint8Array> {
+/** The archive in pieces. A file that is gone by its turn is left out; `there` throws when that is because all of them are. */
+export async function* archiveBytes(files: ArchiveFile[], there: () => void = () => {}): AsyncGenerator<Uint8Array> {
   const zip = zipWriter();
   yield* zip.add(README_NAME, new TextEncoder().encode(README));
   for (const f of files) {
     const bytes = await readFile(f.file).catch((e: unknown) => { if (absent(e)) return null; throw e; });
     if (bytes) yield* zip.add(f.name, bytes);
+    else there();
   }
   yield zip.end();
 }

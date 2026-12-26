@@ -7,6 +7,8 @@ import type { Fail } from './state/outbox.ts';
 import type { Wire } from './state/store.ts';
 
 const REQUEST_MS = 5_000;
+/** So long an ack that is late is still listened for, by who asked to hear it. */
+const LATE_MS = 60_000;
 
 /** The answers that bring abilities and things; the others may name people, whose names stay as they are. */
 const CONTENT = /^(ability:|object:lib$|construct:list$)/;
@@ -45,14 +47,25 @@ export function socketWire(socket: SessionSocket): Wire {
       raw.on('disconnect', () => fn(false));
     },
 
-    request<T = {}>(event: string, req: unknown, ms: number = REQUEST_MS): Promise<({ ok: true } & T) | Fail> {
+    request<T = {}>(event: string, req: unknown, ms: number = REQUEST_MS, late?: (res: ({ ok: true } & T) | Fail) => void): Promise<({ ok: true } & T) | Fail> {
       // Socket.IO would buffer the packet and replay it after a reconnect, when it may no longer be meant.
       if (!raw.connected) return Promise.resolve(failure('offline'));
       return new Promise((resolve) => {
+        let over = false;
+        const wait = late && setTimeout(() => {
+          over = true;
+          resolve(failure('timeout'));
+        }, ms);
         try {
           // A timed emit calls back with an error on timeout and when the link drops: the outcome is unknown.
-          raw.timeout(ms).emit(event, stamp(req), (err: unknown, res: unknown) => resolve(err ? failure('timeout') : asAck<T>(CONTENT.test(event) ? starter.fill(res) : res)));
+          raw.timeout(late ? LATE_MS : ms).emit(event, stamp(req), (err: unknown, res: unknown) => {
+            clearTimeout(wait);
+            const ack = err ? failure('timeout') : asAck<T>(CONTENT.test(event) ? starter.fill(res) : res);
+            if (!over) resolve(ack);
+            else if (!err) late?.(ack);
+          });
         } catch {
+          clearTimeout(wait);
           resolve(failure('internal'));
         }
       });

@@ -13,9 +13,12 @@ beforeEach(() => dom.reset());
 function bench(o = {}) {
   const log = [];
   const toasts = [];
+  const aimed = [];
+  const rolled = [];
   let active = null;
   const aiming = {
-    begin: (card, caster) => {
+    begin: (card, caster, done) => {
+      aimed.push(done);
       active = { ability: card.id, caster, ready: true, hint: '', touch: true };
       log.push('begin');
     },
@@ -27,17 +30,21 @@ function bench(o = {}) {
     active: () => active,
     onChange: () => () => {},
   };
+  const renames = [];
   const table = {
     ctx: { state: {}, onToggle: () => () => {} },
-    store: { canAct: () => true, phase: () => 'ready', ability: (id) => ({ id, target: { kind: 'token' }, range: 30, ...o.card }), charOf: () => o.char, countersOf: () => o.counters ?? [], token: () => undefined, on: () => () => {}, wire: { on() {} } },
+    store: { canAct: () => true, phase: () => 'ready', ability: (id) => ({ id, target: { kind: 'token' }, range: 30, ...o.card }), charOf: () => o.char, countersOf: () => o.counters ?? [], token: () => undefined, on: (topic, fn) => (topic === 'me' && renames.push(fn), () => {}), wire: { on() {} } },
     slots: o.slots ?? {},
     clock: { now: () => 0 },
     toast: (x) => toasts.push(x),
     refresh() {},
+    rolls: { charOf: () => null, roll: async (spec) => (rolled.push(spec.formula), { ok: true, until: 0 }) },
     phoneCasts: o.phoneCasts,
   };
-  const control = mountAbilityControl(table, { aiming, casting: { request: () => new Promise(() => {}), snapshot() {} } });
-  return { ...control, log, toasts };
+  const control = mountAbilityControl(table, { aiming, casting: { request: o.request ?? (() => new Promise(() => {})), snapshot() {}, anew: () => log.push('anew') } });
+  /** Another player on the same page. */
+  const another = () => renames.forEach((fn) => fn());
+  return { ...control, log, toasts, aimed, rolled, another };
 }
 
 test('on a phone no aim begins and the page says where abilities are cast', () => {
@@ -58,6 +65,30 @@ test('an aim in the hand goes when the page becomes a phone', () => {
   dom.setMedia(PHONE, true);
   assert.deepEqual(b.log, ['begin', 'cancel']);
   assert.equal(b.controller.state(), null);
+});
+
+test('an aim, a question and a cast on its way go with the player who began them: his dice are not thrown for the next one', async () => {
+  let worked;
+  const b = bench({ card: { choice: { counter: 'ce', min: 1, max: 3 }, roll: { formula: '2d6' } }, request: (_req, fn) => ((worked = fn), new Promise(() => {})) });
+  b.controller.start('t1', 'zap');
+  const { choose } = b.controller.state();
+  b.another();
+  assert.equal(b.controller.state(), null);
+  b.controller.start('t1', 'zap');
+  b.controller.state().choose.pick(2);
+  b.another();
+  assert.equal(b.controller.state(), null);
+  b.aimed[0]({ aim: {}, distance: null });
+  assert.equal(b.controller.state(), null, 'the aim of before sends nothing');
+  choose.pick(1);
+  b.aimed[1]({ aim: {}, distance: null });
+  assert.equal(b.controller.state().busy, true);
+  b.another();
+  assert.equal(b.controller.state(), null);
+  worked();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(b.rolled, []);
+  assert.equal(b.log.filter((x) => x === 'anew').length, 3, 'nor is a press of the next one a repeat of his');
 });
 
 test('the question how much to spend goes too, and its answer starts nothing', () => {
@@ -118,4 +149,20 @@ test('what the sheet cannot pay for is said before the aim, and no more is offer
   assert.match(start({ card }).toasts[0], /нет счётчика «fokus»/, 'the id will do as a name');
   assert.deepEqual(start({ card, counters: fokus(2) }).controller.state().choose.options, [1, 2]);
   assert.deepEqual(start({ card, counters: fokus(1) }).log, ['begin'], 'one point left: nothing to ask');
+});
+
+test('the dice of a cast fall when the page learns that it worked, not with the answer to a press', async () => {
+  let worked;
+  const b = bench({ card: { name: 'Удар', roll: { hit: '1d20+5', damage: '1d4' } }, request: async (_req, fn) => {
+    worked = fn;
+    return { ok: true, again: true };
+  } });
+  const settle = () => new Promise((r) => setImmediate(r));
+  b.controller.start('t1', 'zap');
+  b.aimed[0]({ aim: {}, distance: null });
+  await settle();
+  assert.deepEqual(b.rolled, [], 'the cast before, whose dice have fallen');
+  worked();
+  for (let i = 0; i < 40 && b.rolled.length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.deepEqual(b.rolled, ['1d20+5', '1d4']);
 });

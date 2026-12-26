@@ -23,7 +23,7 @@ export function mountSwitches(host: HTMLElement, table: Table): View {
     return html`<div class="gm-item gm-sheets"><div class="gm-item-t"><b>${t('Листы')}</b>
       <span class="sh-chip gm-sheets-state">${locked ? t('закрыты для правки') : t('открыты для правки')}</span>
       <button class="sh-chip gm-sheets-flip" type="button" data-locked=${locked ? 'true' : 'false'}
-        title=${locked ? t('Игроки снова смогут править свои листы') : t('Игроки смогут менять только хиты, счётчики и заметки')}
+        title=${locked ? t('Игроки снова смогут править свои листы') : t('Игроки смогут менять только хиты, счётчики, вещи, записи и тексты «О себе»')}
         ?disabled=${store.phase() !== 'ready'} @click=${() => store.setSettings(flip(store.settings(), 'lockSheets'))}>${locked ? t('открыть') : t('закрыть')}</button>
     </div></div>`;
   });

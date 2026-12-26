@@ -356,6 +356,53 @@ test('a character the GM gives while the lobby waits is played at once', () => {
   assert.ok(b.toasts.includes('Вы играете за персонажа «Юлий»'));
 });
 
+test('a character given to one who has none and closed the lobby is played at once', () => {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = open([sheet('yuli', 'Юлий'), free('panfil', 'Панфил')]);
+  assert.equal(lobby(), null);
+  b.delta({ chars: [card('yuli', 'Юлий', { owner: 'Мио' })] });
+  const l = lobby();
+  assert.ok(l, 'left without a character, he is asked whom he plays');
+  assert.match(text(l), /Персонаж «Юлий» теперь у игрока «Мио»/);
+  assert.ok(button('Забрать'));
+  b.delta({ chars: [sheet('nadya', 'Надя')] });
+  assert.equal(lobby(), null);
+  assert.equal(b.store.mainChar(), 'nadya');
+});
+
+test('his character is deleted: told with its sheet closed too, once, and the lobby asks whom he plays now', () => {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = open([sheet('yuli', 'Юлий')]);
+  b.delta({ gone: { chars: ['yuli'] } });
+  assert.deepEqual(b.toasts.filter((x) => /удалён/.test(x)), ['Персонаж «Юлий» удалён']);
+  assert.match(text(lobby()), /Персонаж «Юлий» удалён/);
+  assert.match(text(lobby()), /Попросите ведущего выдать вам персонажа/);
+});
+
+test('one who only watches, or plays another of his characters, is not asked when one of them goes', () => {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = open([sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')]);
+  b.delta({ gone: { chars: ['nadya'] } });
+  assert.equal(lobby(), null);
+  assert.equal(b.store.mainChar(), 'yuli');
+  dom.reset();
+  sessionStorage.setItem('dnd3d-watching', '1');
+  const w = open([sheet('yuli', 'Юлий')]);
+  w.delta({ gone: { chars: ['yuli'] } });
+  assert.equal(lobby(), null);
+});
+
+test('free characters and none of one’s own: the lobby asks to check the nickname and leads to it', () => {
+  open([free('panfil', 'Панфил')]);
+  assert.match(text(lobby()), /Проверьте ник: сейчас вы «Аня»\./);
+  click(button('Исправить'));
+  dom.flush();
+  assert.match(text(lobby()), /Новое имя/);
+  dom.reset();
+  open([free('panfil', 'Панфил'), sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')]);
+  assert.doesNotMatch(text(lobby()), /Проверьте ник/);
+});
+
 // ── a table of personal links ───────────────────────────────────────────
 
 const keyed = { you: { role: 'player', name: 'Аня', keyed: true } };
@@ -398,6 +445,8 @@ test('a name played from another device: the page waits for the GM, says when he
   b.socket.fire('waiting', { name: 'Аня', state: 'refused' });
   dom.flush();
   assert.match(text(lobby()), /Ведущий не пустил это устройство/);
+  // a table opened from the home screen of a phone has no reload button of the browser
+  assert.ok(button('Попроситься ещё раз'));
   b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')], you: { role: 'player', name: 'Аня' } }));
   dom.flush();
   assert.ok(b.toasts.includes('Ведущий пустил вас под именем «Аня»'));

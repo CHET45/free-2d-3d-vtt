@@ -36,7 +36,7 @@ import type { TableDeps } from './handlers/context.ts';
 import { createHandlers } from './handlers/index.ts';
 import { createHelper } from './helper.ts';
 import { createIdentity } from './identity.ts';
-import { createJournal, pictureFor } from './journal.ts';
+import { createJournal } from './journal.ts';
 import { openJournalStore } from './journal-store.ts';
 import { openLayouts } from './layouts.ts';
 import { openLibrary } from './library.ts';
@@ -61,7 +61,7 @@ import { openSketch } from './sketch.ts';
 import { createSnapshots } from './snapshot.ts';
 import { openShown } from './shown.ts';
 import { openSound } from './sound.ts';
-import { giveUp, holdRoot, onReturn, unwrittenText } from './store/atomic.ts';
+import { giveUp, GONE, holdRoot, onAway, onReturn, overwrittenText, unwrittenText } from './store/atomic.ts';
 import { openBackups } from './store/backups.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { takeLock } from './store/lock.ts';
@@ -83,6 +83,12 @@ const CLOSE_MS = 3_000;
 const PARTY_NEWS_MS = 60_000;
 /** How long a file the table itself gave the campaign may take to be read anew (a busy computer) before its change is news again. */
 const GIVEN_MS = 60_000;
+/** Files that gave way to the table one after another are told of in one line, after so long without a new one: a file waits two seconds between its tries. */
+const OVERWRITTEN_MS = 3_000;
+/** The campaign folder is away this long before the GM hears of it: a drive that blinks is no news. */
+const AWAY_MS = 10_000;
+/** Looked at so often; a longer step of the clock is a computer that slept, not time without the folder. */
+const AWAY_LOOK_MS = 500;
 const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function sizeOf(data: unknown): number {
@@ -160,6 +166,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     log: o.log,
     pollMs: o.pollMs ?? 700,
     maxGapMs: o.probe?.gapMs,
+    overwritten: (rel, kept) => overwritten(rel, kept),
   };
   const keys = await openPlayerKeys(env);
   const binds = await openNameBinds(env, (n) => notice(n));
@@ -185,12 +192,14 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   let relayProblems: () => FileProblem[] = () => [];
   let encounterProblems: () => FileProblem[] = () => [];
   let mapProblems: () => FileProblem[] = () => [];
+  /** Has the files that wait for the disk written. */
+  let writtenAgain = (): Promise<unknown> => Promise.resolve();
   let journalProblems: () => FileProblem[] = () => [];
-  const problems = () => [...worldProblems(), ...mapProblems(), ...relayProblems(), ...keys.problems(), ...encounterProblems(), ...journalProblems(), ...assetProblems.values(), ...(play?.problems() ?? []), ...(o.sceneProblems?.() ?? [])].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  /** The campaign folder itself is gone, whether or not something waits to be written. */
+  let folderGone: FileProblem | null = null;
+  const problems = () => [...(folderGone ? [folderGone] : []), ...worldProblems(), ...mapProblems(), ...relayProblems(), ...keys.problems(), ...encounterProblems(), ...journalProblems(), ...assetProblems.values(), ...(play?.problems() ?? []), ...(o.sceneProblems?.() ?? [])].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
   /** What the GM was told of the files that are not written; null while every one is. */
   let unwritten: Notice | null = null;
-  /** Another copy of the campaign folder stands where the one of this evening was. */
-  let otherCopy = false;
   /** That word has told already that the table is written again. */
   let toldBack = false;
   const unwrittenFile = (list = problems()) => list.find((p) => p.kind === 'busy' && p.pending);
@@ -208,12 +217,57 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       toldBack = false;
     }
   };
-  onReturn(o.campaignDir, (other) => {
+  let awayLook: ReturnType<typeof setInterval> | null = null;
+  const lookNoMore = (): void => {
+    if (awayLook) clearInterval(awayLook);
+    awayLook = null;
+  };
+  onAway(o.campaignDir, () => {
+    lookNoMore();
+    let last = clock();
+    let away = 0;
+    awayLook = setInterval(() => {
+      const now = clock();
+      away += Math.min(Math.max(0, now - last), 4 * AWAY_LOOK_MS);
+      last = now;
+      if (away < AWAY_MS) return;
+      lookNoMore();
+      if (folderGone !== null) return;
+      folderGone = { file: '', kind: 'busy', level: 'error', issues: [{ path: '', code: 'missing', msg: GONE, level: 'error' }], at: now, entity: null, serving: 'last-good', pending: true, actions: [] };
+      emitProblems();
+    }, AWAY_LOOK_MS);
+    awayLook.unref();
+  });
+  onReturn(o.campaignDir, (_other, again) => {
+    if (again) return;
+    lookNoMore();
+    if (folderGone === null) return;
+    const was = folderGone;
+    // «всё накопленное записано» is said once it is
+    void writtenAgain().catch(() => {}).then(() => {
+      if (folderGone !== was || awayLook !== null) return;
+      folderGone = null;
+      emitProblems();
+    });
+  });
+  /** Files edited by hand that gave way to the table after its folder was away: told of together. */
+  const gaveWay = new Map<string, string>();
+  let tellGaveWay: ReturnType<typeof setTimeout> | null = null;
+  const overwritten = (rel: string, kept: string): void => {
+    gaveWay.set(rel, kept);
+    if (tellGaveWay) clearTimeout(tellGaveWay);
+    tellGaveWay = setTimeout(() => {
+      const text = overwrittenText(gaveWay);
+      gaveWay.clear();
+      notice({ level: 'warn', code: 'internal', text });
+    }, OVERWRITTEN_MS);
+    tellGaveWay.unref();
+  };
+  onReturn(o.campaignDir, (other, again) => {
     // the second word of the same return: the rest of the copy has arrived
-    if (!other || otherCopy) return void (otherCopy = false);
-    otherCopy = true;
+    if (!other || again) return;
     toldBack = unwritten !== null;
-    notice({ level: 'warn', code: 'internal', text: 'Папка кампании снова на месте, но это другая копия, старее стола. Стол остаётся таким, какой он сейчас, и записывается в неё; прежние файлы лежат в backups. Картинки и звуки этого вечера могли в неё не попасть: проверьте их, а запись сессии поищите в прежней папке.' });
+    notice({ level: 'warn', code: 'internal', text: 'Папка кампании снова на месте, но это другая копия, старее стола. Стол остаётся таким, какой он сейчас, и записывается в неё; прежние файлы лежат в backups. Ближайшие две минуты не правьте в ней файлы руками: стол запишет поверх. Картинки и звуки этого вечера могли в неё не попасть: проверьте их, а запись сессии поищите в прежней папке.' });
   });
 
   const fileProblem = (file: string, p: FileProblem | null) => {
@@ -292,12 +346,13 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   relayProblems = () => relay.problems();
   relay.onProblems(emitProblems);
   const opened = await openWorld({
-    campaignDir: o.campaignDir, scene: o.scene, hooks: o.hooks, settings, assets: (id) => assets.get(id), clock, pollMs: o.pollMs, maxGapMs: o.probe?.gapMs, log: o.log,
+    campaignDir: o.campaignDir, scene: o.scene, hooks: o.hooks, settings, assets: (id) => assets.get(id), clock, pollMs: o.pollMs, maxGapMs: o.probe?.gapMs, overwritten: (rel, kept) => overwritten(rel, kept), log: o.log,
     ...(o.sceneKind !== undefined ? { sceneKind: o.sceneKind } : {}),
   });
   const w = opened.world;
   world = w;
   worldProblems = () => opened.problems();
+  writtenAgain = () => opened.stuck();
   const sight = await openSight({
     file: path.join(o.campaignDir, 'sight', `${o.scene}.bin`), tmpDir: env.tmpDir, log: o.log, objects: () => w.objects(),
     build: o.sightBuild, buildEvery: o.sightBuildEvery,
@@ -507,10 +562,14 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     flights.clear();
     undo.clear();
   };
-  /** A page that was away as the GM showed something (the server or the page started anew) gets it still, not only its line. */
+  /**
+   * A page that was away as the GM showed something (the server or the page started anew) gets it still, not only its line;
+   * one that was away as he took it off closes it.
+   */
   const showAgain = (s: TableSocket) => {
-    const now = journal.onScreens();
-    if (now && players().includes(s) && pictureFor(s.data.actor, now.to)) s.emit('picture', now.picture);
+    if (!players().includes(s)) return;
+    const now = journal.onScreens(s.data.actor);
+    if (now !== 'as it was') s.emit('picture', now);
   };
   const resync = () => {
     sight.refresh();
@@ -656,6 +715,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   /** The last word of a process that is exiting. */
   const closeSync = () => {
+    lookNoMore();
     sight.close();
     fog.flushSync();
     walls.flushSync();
@@ -814,7 +874,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       fog.flushSync();
     },
     unsaved: () => opened.unsaved(),
-    stuck: async () => await opened.stuck() ?? unwrittenFile()?.file ?? null,
+    stuck: async () => await opened.stuck() ?? (unwrittenFile()?.file || null),
     lost(text) {
       closing ??= Promise.resolve();
       io.to('gm').emit('notice', { level: 'error', code: 'internal', text });

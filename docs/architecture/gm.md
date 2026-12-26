@@ -10,7 +10,7 @@
 - `storage.ts` — `localStorage` of a replay page, read as it is and written into the tab alone (`keepStorageApart`, before anything mounts)
 - `note.ts` — the note of the bar: what the recording does not tell
 - `run.ts` — `/gm/?replay=<session>`, common to both clients: the GM socket used once for the sheets and closed, the timeline bar, `window.__replay`; the page gives it `mount`, its table on that wire
-- `page.ts` — `mount` of a 3D scene; `engine2d/gm/replay.ts` — of a flat one, which keeps its map above the bar (`keepAbove`) and draws the fog by a player's eyes. The raised view sends the address to the flat page
+- `page.ts` — `mount` of a 3D scene, with the storeys and the opened wall of a level (`LevelSettings.floors` of `net.ts`), without its settings; `engine2d/gm/replay.ts` — of a flat one, which keeps its map above the bar (`keepAbove`) and draws the fog by a player's eyes. The raised view sends the address to the flat page
 - `entry.ts` — the block «Повтор» of «Сцена»
 
 ## `engine/gm/`

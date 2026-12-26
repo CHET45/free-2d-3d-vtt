@@ -7,7 +7,9 @@ import type { Delta, FileProblem, RosterEntry, Snapshot, TokenMove } from '../..
 import { sameUp } from '../../../shared/surface.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TokenView, TurnView } from '../../../shared/view.ts';
 
+/** 'me': the page is another viewer's now, by a new name or a new snapshot; it comes before what that changes. */
 export type Topic =
+  | 'me'
   | 'phase' | 'settings' | 'campaign' | 'chars' | 'tokens' | 'moves'
   | 'abilities' | 'roster' | 'selection' | 'pending' | 'problems' | 'turn' | 'objects' | 'env';
 

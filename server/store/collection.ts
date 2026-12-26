@@ -34,6 +34,8 @@ export interface StoreEnv {
   pollMs: number;
   /** No file is held longer than this between two writes, whatever its `minGapMs`; absent in play. */
   maxGapMs?: number;
+  /** After the folder was away: a file that may have been edited by hand meanwhile gave way to the table. `rel`: the file; `kept`: the folder its bytes are in. */
+  overwritten?(rel: string, kept: string): void;
 }
 
 export interface CollectionSpec<T extends object> {
@@ -201,6 +203,8 @@ interface Slot<T> {
   outsidePending: boolean;
   /** The folder of the campaign was away since the file was looked at: whatever it says now, the memory is newer. */
   older: boolean;
+  /** The bytes another copy of the folder came with: the GM was told of them with all the others. */
+  cameWith: string | null;
   busySince: number | null;
   retry: ReturnType<typeof setTimeout> | null;
   /** The write that has not started yet; later puts join it. */
@@ -286,7 +290,7 @@ export async function openCollection<T extends object>(
       const file = path.join(spec.dir, name);
       slot = {
         id, name, file, rel: relOf(file), entry: null, problem: null, notes: null, offer: null, brokenTag: null,
-        outsidePending: false, older: false, busySince: null, retry: null, queued: null, writing: null, removing: 0, chain: Promise.resolve(),
+        outsidePending: false, older: false, cameWith: null, busySince: null, retry: null, queued: null, writing: null, removing: 0, chain: Promise.resolve(),
       };
       slots.set(id, slot);
     }
@@ -587,7 +591,7 @@ export async function openCollection<T extends object>(
   };
 
   /** After the folder was away: the value of the table goes over whatever the file holds, and those bytes are kept. */
-  async function takeBack(slot: Slot<T>): Promise<void> {
+  async function takeBack(slot: Slot<T>, first = false): Promise<void> {
     const entry = slot.entry;
     if (closed || slot.removing > 0 || !slot.older) return;
     const later = () => poller.kick(slot.name);
@@ -618,7 +622,11 @@ export async function openCollection<T extends object>(
       entry.diskTag = tag;
       entry.oldVersion = null;
       entry.dirty = true;
-      if (r.state === 'ok') env.log(`Файл ${slot.rel} из вернувшейся папки кампании старее стола и перезаписан; прежний лежит в backups`);
+      if (r.state === 'ok') {
+        env.log(`Файл ${slot.rel} из вернувшейся папки кампании старее стола и перезаписан; прежний лежит в backups`);
+        if (first) slot.cameWith = tag;
+        else if (tag !== slot.cameWith) env.overwritten?.(slot.rel, `backups/${spec.name}/${slot.id}`);
+      }
     }
     slot.older = false;
     slot.outsidePending = false;
@@ -633,14 +641,15 @@ export async function openCollection<T extends object>(
     }
   }
 
-  onReturn(spec.dir, (other) => {
+  onReturn(spec.dir, (other, again) => {
     if (closed) return;
+    const first = other && !again;
     buriedTill = performance.now() + ARRIVING_MS;
     if (other) arrivingTill = buriedTill;
     for (const slot of slots.values()) {
       if (!slot.entry) continue;
       slot.older = true;
-      void run(slot, () => takeBack(slot), undefined);
+      void run(slot, () => takeBack(slot, first), undefined);
     }
   });
 

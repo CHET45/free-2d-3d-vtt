@@ -1,0 +1,6 @@
+/* Over the lobby (55), under the layer of an outdated page (60). Not see-through: it lies over other words. */
+.panel.unsaved { position: fixed; z-index: 58; left: 50%; top: calc(16px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); box-sizing: border-box; width: min(460px, calc(100vw / var(--ui, 1) - 24px)); padding: 14px 16px; display: grid; gap: 10px; background: #14161b; }
+.unsaved h3, .unsaved p { margin: 0; }
+.unsaved textarea { width: 100%; box-sizing: border-box; resize: vertical; user-select: text; }
+.unsaved-row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.unsaved-row .muted { margin-right: auto; }

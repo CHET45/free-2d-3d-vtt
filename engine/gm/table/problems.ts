@@ -201,7 +201,7 @@ export function mountProblems(tab: GmTab, host: HTMLElement, table: Table): View
   const row = (p: FileProblem, off: boolean): Tpl => {
     const r = problemRow(p);
     return html`<li class="gm-item gm-problem" data-level=${p.level}>
-      <div class="gm-problem-head"><span class="gm-problem-file">${p.file}</span><span class="gm-problem-level">${r.level}</span></div>
+      <div class="gm-problem-head"><span class="gm-problem-file">${p.file || t('Папка кампании')}</span><span class="gm-problem-level">${r.level}</span></div>
       ${r.first === null ? nothing : html`<div class="gm-problem-issue">${r.dev ? html`<b class="gm-dev">${t('Для разработчика:')}</b> <code>${r.first}</code>` : r.first}${r.more ? html` <span class="gm-problem-more">${r.more}</span>` : nothing}</div>`}
       ${r.unsaved === null ? nothing : html`<div class="gm-problem-issue gm-problem-unsaved">${r.unsaved}</div>`}
       <div class="gm-problem-serving">${r.serving}</div>

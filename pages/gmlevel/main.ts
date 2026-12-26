@@ -15,11 +15,11 @@ void openScene<LevelGmPage>(async (scene) => {
   ]);
   let found: LevelFound = { roof: null, storeys: null, parts: new Map(), tree: [], *guess() { return { roof: null, entry: null, storeys: [] }; } };
   startGmSession(sceneOfLevel(scene, (f) => { found = f; }), undefined, undefined,
-    (table, blind) => {
-      mountSeeThrough(table);
-      return {
-        floors: mountLevelFloors(table, scene),
-        editor: createLevelEditor(table, scene, found, { reload: () => location.reload(), blind }),
-      };
+    {
+      floors(table) {
+        mountSeeThrough(table);
+        return mountLevelFloors(table, scene);
+      },
+      editor: (table, blind) => createLevelEditor(table, scene, found, { reload: () => location.reload(), blind }),
     });
 }, true, 'level.json');

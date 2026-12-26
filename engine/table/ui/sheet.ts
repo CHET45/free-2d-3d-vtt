@@ -692,10 +692,11 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     const saved = access === 'none' ? t('Только просмотр')
       : offline ? t('Нет связи — сохраню, когда она вернётся')
       : pending ? t('Сохраняю…')
+      : store.refused(char.id) ? t('Последняя правка не сохранена')
       : edited ? t('Сохранено')
       : '';
     const lines = [
-      access === 'vitals' ? t('Ведущий закрыл листы: сейчас можно менять только хиты, счётчики и заметки.') : '',
+      access === 'vitals' ? t('Ведущий закрыл листы от правки. Хиты, счётчики, вещи, записи и тексты «О себе» менять можно.') : '',
       access === 'none' ? t('Это чужой персонаж: только просмотр.') : '',
       hasSheet(char) && !char.unique && target.token !== null ? t`Шаблон. Хиты и счётчики — у фигурки «${store.nameOf(target.token)}», остальное общее.` : '',
     ].filter(Boolean);
@@ -768,12 +769,20 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     mode = 'play';
   });
 
+  // another player on the page: the sheet of the one before stays only where he may change it too
+  store.on('me', () => {
+    last = null;
+    if (target && store.access(target.char) === 'none') close();
+  });
+
   store.on('chars', () => {
     if (!target || gone || store.char(target.char)) return;
+    // it is the name of this page that changes: the character stays where it was, out of the next player's sight
+    if (store.renaming() !== null) return close();
     gone = { timer: window.setTimeout(close, GONE_MS) };
     last = null;
     closePop();
-    table.toast(t`Персонаж «${lastName}» удалён`);
+    table.toast(t`Персонаж «${lastName}» удалён`, `gone ${target.char}`);
   });
 
   // The tab follows the selection while it is on the screen; a hidden tab catches up when it is shown.

@@ -653,7 +653,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   if (clash) throw new Error(clash);
   const { kind = null, folder = ownScenes } = findScene(scene, folders) ?? {};
   // a 2D scene and a level are data for their pages: read when they ask, so they need no build of their own
-  const { keepPrivate, privateFiles, refusesWrites } = await import(pathToFileURL(join(HERE, 'store', 'atomic.ts')).href);
+  const { inPlace, keepPrivate, privateFiles, refusesWrites } = await import(pathToFileURL(join(HERE, 'store', 'atomic.ts')).href);
   const KEY = loadKey(keyFile, keepPrivate);
   // new ones are written so (server/store/atomic.ts `modeOf`); those of a version before were made for everybody
   for (const file of privateFiles(campaignDir)) keepPrivate(file);
@@ -833,8 +833,20 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   async function campaignArchive(res, check) {
     const leaving = scenes.leaving();
     if (leaving) return sendJson(res, 409, { error: leaving });
+    // an archive without the campaign in it looks like a saved evening
+    const noFolder = () => {
+      try {
+        inPlace(campaignDir);
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    const lost = () => sendJson(res, 409, { error: 'Папки кампании нет на прежнем месте: архив вышел бы без персонажей и сцен. Верните папку или подключите её диск, не останавливайте стол и нажмите ещё раз.' });
+    if (noFolder()) return lost();
     table.flushSync();
     const files = await archiveList({ campaignDir, stateDir, scenes: scenesOf(['2d', 'level']).filter((id) => !KIT.has(id)).map((id) => ({ id, dir: scenes.dirOf(id) })), record: kitPlaces.record });
+    if (noFolder()) return lost();
     const bytes = files.reduce((n, f) => n + f.size, 0);
     if (bytes > ARCHIVE_MAX) return sendJson(res, 413, { error: 'Кампания больше 4 ГБ: одним архивом её не собрать. Скопируйте папку campaign.' });
     if (check) return sendJson(res, 200, { files: files.length, bytes });
@@ -842,7 +854,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       'Content-Type': 'application/zip', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': `attachment; filename="campaign-${new Date().toISOString().slice(0, 10)}.zip"`,
     });
-    await pipeline(Readable.from(archiveBytes(files)), res);
+    await pipeline(Readable.from(archiveBytes(files, () => inPlace(campaignDir))), res);
   }
   /** «Открыть кампанию из архива»: checked here, put in its place by tools/run.mjs between this server and the next. */
   const opener = openOpener({

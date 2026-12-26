@@ -16,6 +16,7 @@ import './records.css';
 import { html, nothing, render } from 'lit-html';
 import { classMap } from 'lit-html/directives/class-map.js';
 import { keyed } from 'lit-html/directives/keyed.js';
+import { ref } from 'lit-html/directives/ref.js';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { colorHexForName } from '../../../shared/figure.ts';
 import { nameKey, newId } from '../../../shared/ids.ts';
@@ -28,11 +29,13 @@ import { STASH_PLACE } from '../../../shared/objects/traits/jjk/stash.ts';
 import { icon } from '../../shell/icons.ts';
 import { pageBox, uiScale } from '../../shell/ui-scale.ts';
 import type { DockTab } from '../../shell/dock.ts';
+import { keepLine, readLine, writer } from '../state/draft.ts';
 import { finds, SEARCH_FROM } from '../state/find.ts';
 import { addElement, patchElement, removeElement, setSheet } from '../state/edits.ts';
 import { magicWords, statLabelsOf } from '../state/magic.ts';
 import type { CharEdit } from '../state/patch.ts';
 import { parseText } from '../state/parse.ts';
+import type { StoreDeps } from '../state/store.ts';
 import {
   bonusText, clockTime, entryHead, mentionsOf, newEntry, nextSession, personFor, personHints, personLine, personsLeft, personOps, quickOps, readersText,
   sessionNow, splitMentions, type MentionPiece,
@@ -55,6 +58,9 @@ export interface RecordsTab {
   subject(): Id | null;
   /** A line of the quick note into the diary entry of the session being played. True once the server took it. */
   quick(text: string): Promise<boolean>;
+  /** The line begun for the diary of the character on the screen: one for the field of the tab and for the key N. */
+  line(): string;
+  setLine(text: string): void;
   /** «Записать» for a figurine: a new card, or the card it made before, opened. */
   write(tokenId: Id): void;
   /** The menu of a figurine at a point of the screen (right click on it). */
@@ -95,7 +101,7 @@ export function parseSession(text: string): number | null | undefined {
   return Number.isInteger(n) && n >= LIMITS.session[0] && n <= LIMITS.session[1] ? n : undefined;
 }
 
-export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab): RecordsTab {
+export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, tab: StoreDeps['tab']): RecordsTab {
   const { store, ctx } = table;
   const shell = ctx.ui.shell;
   const gm = table.role === 'gm';
@@ -191,6 +197,21 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     view.refresh();
   }
 
+  function line(): string {
+    const id = subject();
+    const rec = id === null ? null : recordsOf(id);
+    return id === null || !rec ? '' : readLine(tab, writer(store.me()), id, rec.diary);
+  }
+  function setLineOf(id: Id, text: string): void {
+    keepLine(tab, writer(store.me()), id, text);
+    const input = id === subject() ? host.querySelector<HTMLInputElement>('.rec-qin') : null;
+    if (input && input.value !== text) input.value = text;
+  }
+  const setLine = (text: string): void => {
+    const id = subject();
+    if (id !== null) setLineOf(id, text);
+  };
+
   async function quick(text: string): Promise<boolean> {
     const id = subject();
     const rec = id === null ? null : recordsOf(id);
@@ -202,12 +223,20 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const only = writeVis(id);
     const r = quickOps(rec.diary, text, table.now(), newId, only, store.campaign().session);
     if (!r) return false;
+    const from = writer(store.me());
+    keepLine(tab, from, id, text, rec.diary);
     // not optimistic: the line is said to be written once the server took it, and stays in the field when it did not
     const res = await store.wire.request('char:patch', { id, set: { ops: r.ops } });
     if (!res.ok) {
       table.toast(t`Не записано: ${errorText(res)}`);
       return false;
     }
+    // it is another player's page by now: the line of the one who wrote it alone goes
+    if (writer(store.me()) !== from) {
+      keepLine(tab, from, id, '');
+      return true;
+    }
+    setLineOf(id, '');
     const where = gm ? t`в дневник «${store.char(id)?.name ?? ''}», сессия ${r.session}` : t`в дневник сессии ${r.session}`;
     table.toast(t`Записано ${where} — ${readersText(only, gmOf(id), ownerOf(id))}`);
     return true;
@@ -539,6 +568,11 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
       ${list.length ? nothing : html`<div class="mut sm rec-hint">${t('Ничего не нашлось.')}</div>`}`;
   }
 
+  /** The line begun before the page was loaded anew stands in the field again. */
+  const takeLine = (el?: Element): void => {
+    if (el instanceof HTMLInputElement) el.value ||= line();
+  };
+
   /** Only the section on the screen is drawn; what is open in the others stays in `opened`. */
   function sectionBody(id: Id, rec: Records, live: boolean): Tpl {
     switch (section) {
@@ -566,12 +600,11 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const live = canWrite(id);
     return html`${gm ? html`<div class="rec-who"><span class="mut">${t`Записи: ${char.name}`}</span>${live && gmOf(id) ? pickSeg() : nothing}</div>` : nothing}
       <input class="rec-f rec-qin" aria-label=${t('Быстрая запись')} placeholder=${isTouch() ? t('Быстрая запись в дневник сессии') : t('Быстрая запись в дневник сессии (клавиша N из любого места)')} maxlength=${LIMITS.quickLine}
+        ${ref(takeLine)} @input=${(e: Event) => setLine((e.currentTarget as HTMLInputElement).value)}
         ?disabled=${!live} @keydown=${(e: KeyboardEvent) => {
           const input = e.currentTarget as HTMLInputElement;
           if (e.key !== 'Enter' || !input.value.trim()) return;
-          void quick(input.value).then((ok) => {
-            if (ok) input.value = '';
-          });
+          void quick(input.value);
         }}>
       <div class="rec-sub" role="group" aria-label=${t('Разделы записей')}>${SECTIONS.map(([s, label]) => html`<button type="button" class="sh-btn" aria-pressed=${String(section === s)}
         @click=${() => { section = s; seek(''); view.refresh(); }}>${label}</button>`)}</div>
@@ -609,11 +642,20 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   // no 'tokens': a figurine moving changes nothing here (the GM's subject follows 'selection')
   const view = mountView(host, store, ['chars', 'selection', 'settings', 'campaign', 'phase'], template, () => dockTab.visible());
   dockTab.onShow(() => view.refresh());
+  // another player on the same page: his own line, and his own search
+  store.on('me', () => {
+    seek('');
+    const input = host.querySelector<HTMLInputElement>('.rec-qin');
+    if (input) input.value = line();
+    view.refresh();
+  });
 
   return {
     open: (o) => show(o),
     subject,
     quick,
+    line,
+    setLine,
     write,
     figurineMenu,
     pick: () => writeVis(null),
@@ -646,7 +688,10 @@ export function mountQuickNote(table: Table, records: RecordsTab): { open(): voi
   pickHost.className = 'rec-quick-pick';
   if (gm) box.appendChild(pickHost);
   ctx.ui.hud.appendChild(box);
-  let sending = false;
+  /** The line on its way; another player's page waits for no answer to the one before. */
+  let sending: object | null = null;
+  /** The line as it was when the box opened: Escape leaves that one in the field of the tab. */
+  let before = '';
 
   const drawPick = () => {
     if (!gm) return;
@@ -664,6 +709,10 @@ export function mountQuickNote(table: Table, records: RecordsTab): { open(): voi
     input.value = '';
     if (document.activeElement === input) input.blur();
   };
+  const cancel = () => {
+    records.setLine(before);
+    close();
+  };
   const canQuick = () => {
     const id = records.subject();
     return id !== null && table.store.char(id)?.view !== 'card' && table.store.access(id) !== 'none';
@@ -674,21 +723,24 @@ export function mountQuickNote(table: Table, records: RecordsTab): { open(): voi
       return;
     }
     drawPick();
+    if (box.hidden) input.value = before = records.line();
     box.hidden = false;
     input.focus();
   };
+  input.addEventListener('input', () => records.setLine(input.value));
   input.addEventListener('keydown', (e) => {
     const k = (e as KeyboardEvent).key;
     if (k === 'Enter') {
       if (!input.value.trim() || sending) return;
-      sending = true;
+      const mine = (sending = {});
       void records.quick(input.value).then((ok) => {
-        sending = false;
+        if (sending !== mine) return;
+        sending = null;
         if (ok) close();
       });
     } else if (k === 'Escape') {
       e.stopPropagation();
-      close();
+      cancel();
     }
   });
   ctx.input.bindKey('KeyN', (k) => {
@@ -701,8 +753,12 @@ export function mountQuickNote(table: Table, records: RecordsTab): { open(): voi
   // over everything Escape closes: the line is the topmost thing (spec «Клавиши»: «строку записи, окошко, …»)
   ctx.input.bindKey('Escape', () => {
     if (box.hidden) return false;
-    close();
+    cancel();
     return true;
   }, 60);
+  table.store.on('me', () => {
+    sending = null;
+    close();
+  });
   return { open, close, isOpen: () => !box.hidden };
 }

@@ -103,7 +103,8 @@ test('who has rolled initiative reads that the game master is waited for, until 
   assert.equal(word(null, { init: 12 }, undefined, 2), null, 'a later round: the fight goes on');
   assert.equal(word('m1', { init: 12 }), 'Вы следующий');
   assert.equal(word(null, { init: 12 }), 'Записано, ждём ведущего', 'the game master took the order back');
-  assert.equal(word(null, {}, [{ token: 'm1' }]), null, 'he is not in the order');
+  assert.equal(word(null, {}, [{ token: 'm1' }]), null, 'nobody goes yet: he may still be put in');
+  assert.equal(word('m1', {}, [{ token: 'm1' }]), 'Вас нет в порядке ходов. Скажите ведущему');
 });
 
 test('a new round that is his turn too is one line, not two', () => {
@@ -431,6 +432,42 @@ test('before the first turn one press brings in everyone in sight and rolls for 
   assert.equal(offer(), null, 'the hidden one and the fallen one do not bring the button back');
   await queue({ at: 'h1' });
   assert.equal(offer(), null, 'the fight goes on: who comes later is added by «Список»');
+  const late = () => b.hud.querySelector('.turn-bar .turn-late');
+  assert.equal(late(), null);
+  // a player came in the middle of the fight, and an opponent with him: the button is for the player's
+  await queue({ at: 'g1', list: [{ token: 'g1', init: 4 }] });
+  assert.equal(text(late()), 'Добавить: Рин');
+  click(late());
+  await settle();
+  assert.deepEqual(b.socket.requests('turn:set').at(-1).op, { kind: 'join', tokens: ['h1'], roll: true });
+  b.socket.fire('delta', { tokens: [token('h2', 'hero')] });
+  await settle();
+  dom.flush();
+  assert.equal(text(late()), 'Добавить пришедших (2)');
+  await queue({ list: [{ token: 'g1', init: 4 }] });
+  assert.equal(late(), null, 'before the first turn there is the other button');
+});
+
+test('a player who is not in the order of a fight that goes on reads so, till he is', async () => {
+  const b = tableBench();
+  const own = sheet('hero', 'Рин', { owner: 'Аня' });
+  const order = async (list) => {
+    b.socket.fire('delta', { turn: { round: 2, queue: { at: list[0]?.token ?? null, list } } });
+    await settle();
+    dom.flush();
+  };
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [own, card('mirra', 'Мио')], tokens: [token('m1', 'mirra')] }));
+  const word = () => b.hud.querySelector('.turn-word.out');
+  await order([{ token: 'm1' }]);
+  assert.equal(word(), null, 'his figurine is not on the scene');
+  b.socket.fire('delta', { tokens: [token('h1', 'hero')] });
+  await order([{ token: 'm1' }]);
+  assert.equal(text(word()), 'Вас нет в порядке ходов. Скажите ведущему');
+  await order([]);
+  assert.equal(word(), null, 'before the first turn, and after the order is gone');
+  await order([{ token: 'm1' }, { token: 'h1' }]);
+  assert.equal(word(), null);
 });
 
 test('after the last of the order has left on its turn the button is still «Следующий ход», and «‹» works in the first round', () => {

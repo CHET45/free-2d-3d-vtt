@@ -303,6 +303,73 @@ test('a server that fell while recording: the next one goes on with the same ses
   next.close();
 });
 
+/** What the scene harbour hands back when the table leaves it for example again. */
+async function overHarbour(s: ReturnType<typeof setup>, play: ReturnType<typeof openPlaySessions>, during: (there: ReturnType<typeof openPlaySessions>) => Promise<void> | void = ()=>{}) {
+  play.leave('harbour','Погоня');play.close();
+  const w=Object.defineProperty(memoryWorld({chars:[s.char],env:emptyObjects('harbour')}),'scene',{value:'harbour'});
+  const there=openPlaySessions({...s.options,scene:'harbour',world:w});
+  assert.equal(await there.resume(play.carried()!),true);
+  await during(there);
+  assert.equal(there.leave('example','Зал'),true);
+  there.close();
+  return there.carried()!;
+}
+
+test('a session that comes back to the scene it began on returns to its start, not to the moment it came back', async () => {
+  const s=setup();
+  const back: Array<[number,number]>=[];
+  const options={...s.options,journal:{began:()=>{},takeBack:(from: number,to: number)=>void back.push([from,to])}};
+  const first=openPlaySessions(options);
+  await first.control({role:'gm'},{action:'start',rev:first.status().rev});
+  const was=first.status();
+  s.w.putToken({...s.w.token('t-rin')!,p:[8,0,8]});
+  s.clock.advance(60_000);
+  const carry=await overHarbour(s,first,(there)=>{assert.equal(there.status().startedAt,s.clock.now(),'a scene the session did not begin on: its start is the coming there');s.clock.advance(60_000);});
+  const again=openPlaySessions(options);
+  assert.equal(await again.resume(carry),true);
+  assert.equal(again.status().startedAt,was.startedAt);
+  const [,snap]=linesOf(again.file()!);
+  assert.deepEqual([snap.kind,snap.tokens[0].p],['snapshot',[8,0,8]],'the replay of this part begins with the table as it is');
+  // the file keeps it over a restart too
+  again.close();
+  const later=openPlaySessions(options);
+  assert.equal((await later.control({role:'gm'},{action:'reset',rev:later.status().rev})).ok,true);
+  assert.deepEqual(s.w.token('t-rin')!.p,[1,0,2]);
+  assert.deepEqual(back,[[was.startedAt,s.clock.now()]],'the journal goes back as far as the table does');
+});
+
+test('another session that comes to the scene brings a start of its own', async () => {
+  const s=setup(); await s.act('start');
+  s.w.putToken({...s.w.token('t-rin')!,p:[8,0,8]});
+  s.clock.advance(60_000);
+  const carry=await overHarbour(s,s.play,async (there)=>{
+    for(const action of ['stop','start'] as const) assert.ok((await there.control({role:'gm'},{action,rev:there.status().rev})).ok);
+  });
+  const again=openPlaySessions(s.options);
+  assert.equal(await again.resume(carry),true);
+  assert.equal(again.status().startedAt,s.clock.now());
+  assert.ok((await again.control({role:'gm'},{action:'reset',rev:again.status().rev})).ok);
+  assert.deepEqual(s.w.token('t-rin')!.p,[8,0,8]);
+});
+
+test('lines another scene could not record keep the journal whole at a return to the start on this one', async (t) => {
+  const s=setup();
+  let back=0;
+  const options={...s.options,journal:{began:()=>{},takeBack:()=>{back++;}}};
+  const first=openPlaySessions(options);
+  await first.control({role:'gm'},{action:'start',rev:first.status().rev});
+  const carry=await overHarbour(s,first,(there)=>{
+    const full=t.mock.method(fs,'writeSync',()=>{throw Object.assign(new Error('full'),{code:'ENOSPC'});});
+    there.append({kind:'connect',role:'gm'},{role:'gm'});
+    full.mock.restore();
+    there.append({kind:'mark',p:[1,0,0],look:false},{role:'gm'});
+  });
+  const again=openPlaySessions(options);
+  assert.equal(await again.resume(carry),true);
+  assert.ok((await again.control({role:'gm'},{action:'reset',rev:again.status().rev})).ok);
+  assert.equal(back,0,'the journal may be the only place that has a line');
+});
+
 /** The clock set back by a day. */
 const BACK=-86_400_000;
 

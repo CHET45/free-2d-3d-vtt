@@ -28,7 +28,7 @@ export function attachAbilities2d(table: Table<App2d>, tokens: TokenLayer2d, thi
   const lasting = createLasting2d({ ctx: table.ctx, tokens, clock: table.clock });
   const fx = createFx2d({ ctx: table.ctx, tokens, clock: table.clock, makers, beforeFrame: () => lasting.refresh() });
   const aiming = createAiming2d(table, tokens, things ? { pickThing: (x, y) => things.thing(x, y), things: () => things.aimable() } : {});
-  const casting = attachCasting({ wire: table.store.wire, fx, clock: table.clock, toast: (t) => table.toast(t), gm: table.role === 'gm' });
+  const casting = attachCasting({ wire: table.store.wire, fx, clock: table.clock, toast: table.toast, name: (id) => table.store.ability(id)?.name ?? id, gm: table.role === 'gm' });
   const control = mountAbilityControl(table, { aiming, casting, audio: fx.audio });
   const feedLasting = (): void => lasting.set(lastingOf2d(table.store.tokens()));
   const offTokens = table.store.on('tokens', feedLasting);

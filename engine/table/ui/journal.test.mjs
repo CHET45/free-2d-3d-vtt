@@ -24,10 +24,11 @@ function rollEv(over = {}) {
 const say = (id, by, text, over = {}) => ({ id, at: Date.now(), kind: 'say', by, role: by ? 'player' : 'gm', to: 'all', text, ...over });
 
 /** A player Аня with her character Илья and Боря's Акира on the table; the journal tab open. */
-function playing(journal = []) {
+function playing(journal = [], name = 'Аня') {
   localStorage.setItem('dnd3d-char:аня', 'ilya');
-  const b = tableBench();
+  const b = tableBench({ name });
   const snap = snapshot({
+    you: { role: 'player', name },
     chars: [sheet('ilya', 'Илья Дружинин', { look: { ...sheet('x', 'x').look, color: '#9fd0c0' } }), card('akira', 'Акира', { look: { ...card('x', 'x').look, color: '#9db7f0' } })],
     tokens: [token('t1', 'ilya'), token('t2', 'akira')],
   });
@@ -304,6 +305,63 @@ test('a second Enter while the message is on its way sends nothing; a draft type
   assert.equal(input(b).value, 'два');
 });
 
+/** The page loads anew in the same tab, as at a move to another scene; `was`: the lines of its new journal. */
+function reloaded(was, open = playing) {
+  const kept = sessionStorage.getItem('dnd3d-draft');
+  dom.reset();
+  if (kept !== null) sessionStorage.setItem('dnd3d-draft', kept);
+  return open(was);
+}
+
+test('a draft outlives the reload of the page with whom it is for; sent, it is gone; another name in the tab does not get it', async () => {
+  let b = playing();
+  type(input(b), 'я прячу письмо');
+  click(seg(b).find((x) => text(x) === 'Ведущему'));
+  dom.flush();
+  b = reloaded([]);
+  assert.equal(input(b).value, 'я прячу письмо');
+  assert.equal(seg(b).find((x) => text(x) === 'Ведущему').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(b.toasts, [], 'nobody sent it');
+  const mio = reloaded([], () => playing([], 'Мио'));
+  assert.equal(input(mio).value, '', 'another player at the same computer');
+  b = reloaded([]);
+  press(input(b), 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('say').map((r) => r.to), ['gm']);
+  b.socket.waiting.findLast((w) => w.event === 'say').done(null, { ok: true, id: 'j-0' });
+  await settle();
+  assert.equal(input(reloaded([])).value, '');
+  const other = reloaded([], gmPage);
+  assert.equal(input(other).value, '');
+  type(input(other), 'слово ведущего');
+  b = reloaded([], gmPage);
+  assert.equal(input(b).value, 'слово ведущего');
+  press(input(b), 'Enter');
+  await settle();
+  b.socket.waiting.findLast((w) => w.event === 'say').done(null, { ok: true, id: 'j-1' });
+  await settle();
+  b = reloaded([], gmPage);
+  assert.equal(input(b).value, '');
+});
+
+test('a message under way as the page went: it is said that it may not have come and goes again under the same id; one that came is gone from the field', async () => {
+  const before = [say('m1', 'Аня', 'открываю дверь')];
+  let b = playing(before);
+  type(input(b), 'открываю дверь');
+  press(input(b), 'Enter');
+  await settle();
+  const { rid } = b.socket.sent.filter((m) => m.event === 'say').at(-1).req;
+  b = reloaded(before);
+  assert.equal(input(b).value, 'открываю дверь', 'the line said before is not this one');
+  assert.deepEqual(b.toasts, ['Сообщение могло не дойти. Оно осталось в поле журнала: Enter отправит его ещё раз, дважды оно не придёт']);
+  press(input(b), 'Enter');
+  await settle();
+  assert.equal(b.socket.sent.filter((m) => m.event === 'say').at(-1).req.rid, rid);
+  b = reloaded([...before, say('m2', 'Аня', 'открываю дверь')]);
+  assert.equal(input(b).value, '');
+  assert.deepEqual(b.toasts, []);
+});
+
 test('a message the server did not answer stays in the field with a word of it, and Enter sends the same request again', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = playing();
@@ -437,6 +495,60 @@ test('a player who renames, with no figurine to flip, sees his old lines as some
   await settle();
   assert.equal(lines(b)[0].className, 'msg');
   assert.equal(text(lines(b)[0].querySelector('.who')), 'Аня');
+});
+
+/** The page becomes that of `name` without a reload, as after «Сменить имя». */
+async function renamed(b, name) {
+  b.socket.answer('rename', () => ({ ok: true, name, carried: 0 }));
+  await b.store.rename(name, true);
+  await settle();
+  dom.flush();
+}
+
+test('after another name on the same page the field starts with that player\'s draft, and the former\'s waits for him', async () => {
+  const b = playing();
+  type(input(b), 'Тайник за очагом');
+  click(seg(b).find((x) => text(x) === 'Ведущему'));
+  dom.flush();
+  await renamed(b, 'Боря');
+  assert.equal(input(b).value, '');
+  assert.equal(seg(b).find((x) => text(x) === 'Всем').getAttribute('aria-pressed'), 'true');
+  press(input(b), 'Enter');
+  await settle();
+  assert.deepEqual(b.socket.requests('say'), []);
+  type(input(b), 'я пришёл');
+  await renamed(b, 'Аня');
+  assert.equal(input(b).value, 'Тайник за очагом');
+  assert.equal(seg(b).find((x) => text(x) === 'Ведущему').getAttribute('aria-pressed'), 'true');
+  await renamed(b, 'Боря');
+  assert.equal(input(b).value, 'я пришёл');
+  await renamed(b, 'боря');
+  assert.equal(input(b).value, 'я пришёл', 'the same name written otherwise is the same player');
+});
+
+test('a message on its way as the name changes leaves the next player\'s field and choice alone', async () => {
+  const b = playing();
+  type(input(b), 'раз');
+  press(input(b), 'Enter');
+  await settle();
+  const first = b.socket.waiting.find((w) => w.event === 'say');
+  await renamed(b, 'Боря');
+  type(input(b), 'раз');
+  first.done(null, { ok: true, id: 'j-1' });
+  await settle();
+  dom.flush();
+  assert.equal(input(b).value, 'раз');
+  press(input(b), 'Enter');
+  await settle();
+  const second = b.socket.waiting.findLast((w) => w.event === 'say');
+  assert.equal(b.socket.requests('say').length, 2);
+  await renamed(b, 'Аня');
+  assert.equal(input(b).value, '', 'his own went');
+  second.done(null, { ok: false, code: 'limit' });
+  await settle();
+  await renamed(b, 'Боря');
+  assert.equal(input(b).value, 'раз', 'refused, it is still Боря\'s to send');
+  assert.equal(b.toasts.some((x) => /мог/.test(x)), false, 'it is known how it ended');
 });
 
 test('a watcher who becomes a player by his name sees the lines of that name as his own, and gets the message line', async () => {

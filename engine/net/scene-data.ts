@@ -86,7 +86,7 @@ export async function openScene<Page extends { id: string; rev: string } = Scene
     if (e instanceof KeyNeeded) {
       document.getElementById(BOOT_ID)?.remove();
       document.body.classList.add('ready');
-      return tv ? showTvCard(TV_KEY_LINES()) : showKeyNeeded();
+      return tv ? showTvCard(TV_KEY_LINES()) : showKeyNeeded(undefined, pageKey() === null ? null : 'link');
     }
     console.error(e);
     // whatever is wrong with this scene, the page goes along to the next one

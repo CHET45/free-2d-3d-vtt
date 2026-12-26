@@ -41,7 +41,8 @@ const ONCE_OPS: ReadonlySet<SheetOp['op']> = new Set(['add', 'quick', 'cell', 'r
 /**
  * Done twice it would count twice, or be refused as if it had not been done: a step from the number its sender saw, an
  * element or a line added, a cell of the panel that is compared first; a rest or a condition would take back what was
- * spent or taken off since. Only the ids of these outlive the server. A plain value done again is the same value, and a
+ * spent or taken off since; so would a cast, a roll, a line said, a thing made or taken out. Only the ids of these outlive
+ * the server. A plain value done again is the same value, and a
  * text typed for an hour would write the journal's file at every pause.
  */
 const twice = (p: { vitals?: VitalsSet; counters?: CounterOp[]; conditions?: unknown[]; ops?: SheetOp[] }): boolean =>
@@ -49,6 +50,7 @@ const twice = (p: { vitals?: VitalsSet; counters?: CounterOp[]; conditions?: unk
   || (p.ops ?? []).some((op) => ONCE_OPS.has(op.op));
 const ONCE: { [E in keyof Requests]?: (req: Requests[E]['req']) => boolean } = {
   'char:patch': (req) => twice(req.set), 'token:patch': twice, say: () => true,
+  roll: () => true, cast: (req) => req.dry !== true, construct: () => true, make: () => true, 'stash:take': () => true,
 };
 /** Of a request that was read and done. */
 const onlyOnce = <E extends keyof Requests>(event: E, req: unknown): boolean => ONCE[event]?.(req as Requests[E]['req']) ?? false;
@@ -194,7 +196,8 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
           });
           return;
         }
-        // done by the server before this one, which had no time to say so: the page has the outcome in its snapshot
+        // done by the server before this one, which had no time to say so: the page has the outcome in its snapshot, and
+        // knows by an answer without its members that this one did nothing
         if (answered.wasDone(sender, key)) return void rawAck({ ok: true });
         const settle = answered.open(sender, key);
         ack = (r: unknown) => {

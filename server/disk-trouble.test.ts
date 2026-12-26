@@ -14,7 +14,12 @@ import { refusesWrites } from './store/atomic.ts';
 import { connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient } from './testkit.ts';
 
-after(removeScratch);
+// the looks and tries of the table keep no process awake, and Node 22 cancels a test once nothing does
+const awake = setInterval(() => {}, 1_000);
+after(() => {
+  clearInterval(awake);
+  removeScratch();
+});
 
 async function until(ok: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 400; i++) {
@@ -86,7 +91,8 @@ test('a full disk: the GM’s page says so aloud, what to do and when it is over
       syncBuiltinESMExports();
     }
     await e.wait(() => told(e.gm).length > 1, 'the end of it');
-    assert.equal(e.xOnDisk(), 4);
+    // the write that was on its way may have had the place before
+    await e.wait(() => e.xOnDisk() === 4, 'the last place on the disk');
     const words = told(e.gm);
     assert.equal(words.length, 2, words.map((x) => x.text).join('\n'));
     assert.equal(words[1].level, 'info');
@@ -114,6 +120,57 @@ test('the folder of the campaign gone while the table runs: nobody leaves the ta
     assert.equal(e.xOnDisk(), 3);
     await e.gm.sync();
     assert.deepEqual(e.gm.all('problems').at(-1), [[]]);
+  } finally {
+    await e.done();
+  }
+});
+
+test('the folder gone while nobody changes a thing: the GM hears of it by itself, no portrait is forgotten, and it ends with the folder', async () => {
+  const e = await evening('gone-quiet');
+  const picture = `${'ab'.repeat(10)}.png`;
+  const fetched = async () => (await fetch(`${e.table.url}/media/${picture}`)).status;
+  try {
+    fs.mkdirSync(path.join(e.dir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(e.dir, 'assets', picture), 'a portrait');
+    assert.equal(await fetched(), 200);
+    const listed = path.join(e.dir, 'assets', 'index.json');
+    await until(() => fs.existsSync(listed) && fs.readFileSync(listed, 'utf8').includes(picture), 'the picture in the list');
+    await moveAway(e.dir);
+    assert.notEqual(await fetched(), 200);
+    await e.wait(() => told(e.gm).length > 0, 'the word to the GM');
+    assert.equal(told(e.gm)[0].level, 'error');
+    assert.match(told(e.gm)[0].text, /папки кампании нет на прежнем месте\. Подключите/);
+    const late = await e.join();
+    assert.deepEqual(late.snapshot.problems.map((p) => [p.file, p.kind, p.level, p.actions]), [['', 'busy', 'error', []]]);
+    late.close();
+    assert.deepEqual(told(e.mio), []);
+    fs.renameSync(`${e.dir}-away`, e.dir);
+    await e.wait(() => told(e.gm).length > 1, 'the end of it');
+    assert.match(told(e.gm)[1].text, /снова сохраняется/);
+    await e.gm.sync();
+    assert.deepEqual(e.gm.all('problems').at(-1), [[]]);
+    assert.equal(await fetched(), 200);
+    await sleep(600);
+    const index = JSON.parse(fs.readFileSync(path.join(e.dir, 'assets', 'index.json'), 'utf8')) as { items: object };
+    assert.deepEqual(Object.keys(index.items), [picture]);
+    assert.equal(told(e.gm).length, 2);
+  } finally {
+    await e.done();
+  }
+});
+
+test('a folder that was away for a moment is no news', async () => {
+  const e = await evening('blink');
+  try {
+    await moveAway(e.dir);
+    await sleep(1_300);
+    e.clock.advance(5_000);
+    fs.renameSync(`${e.dir}-away`, e.dir);
+    await sleep(300);
+    e.clock.advance(60_000);
+    await sleep(1_300);
+    assert.deepEqual(told(e.gm), []);
+    assert.deepEqual(e.gm.all('problems').flat(2), []);
   } finally {
     await e.done();
   }
@@ -177,6 +234,57 @@ test('an old copy in place of the folder: the evening is newer than every file o
     assert.equal(words.length, 1, words.join('\n'));
     assert.match(words[0], /другая копия/);
     assert.doesNotMatch(words[0], /всё накопленное/);
+  } finally {
+    await e.done();
+  }
+});
+
+const rename = (file: string, name: string) => fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')) as object, name }, null, 2));
+
+test('a file edited by hand while the folder was away: the table goes over it and names it to the GM, once', async () => {
+  const e = await evening('hand-away');
+  try {
+    await replaced(e, () => {
+      rename(path.join(`${e.dir}-away`, 'characters', 'rin.json'), 'Рин руками');
+      const table = path.join(`${e.dir}-away`, 'tables', 'example.json');
+      fs.writeFileSync(table, fs.readFileSync(table, 'utf8').replace(/\n$/, '\n\n'));
+      fs.renameSync(`${e.dir}-away`, e.dir);
+    });
+    const about = () => told(e.gm).filter((n) => /перезаписан/.test(n.text));
+    await e.wait(() => about().length > 0, 'the word of the files');
+    assert.equal(about()[0].level, 'warn');
+    assert.match(about()[0].text, /characters\/rin\.json/);
+    assert.match(about()[0].text, /tables\/example\.json/);
+    assert.match(about()[0].text, /backups/);
+    assert.match(about()[0].text, /\.outside\.json/);
+    assert.equal(nameOnDisk(e.dir), 'Персонаж rin');
+    const kept = copiesOf(e.dir, 'rin').filter((f) => f.endsWith('.outside.json'));
+    assert.equal(kept.length, 1);
+    assert.match(fs.readFileSync(path.join(e.dir, 'backups', 'characters', 'rin', kept[0]), 'utf8'), /Рин руками/);
+    await sleep(3_500);
+    assert.equal(about().length, 1);
+  } finally {
+    await e.done();
+  }
+});
+
+test('a file edited by hand in another copy of the folder in its first minute is named too, and the GM is asked to wait', async () => {
+  const e = await evening('hand-other');
+  const old = `${e.dir}-old`;
+  try {
+    fs.cpSync(e.dir, old, { recursive: true });
+    fs.rmSync(path.join(old, '.runtime'), { recursive: true, force: true });
+    assert.ok((await e.gm.request('char:patch', { id: 'rin', set: { name: 'Рин вечером' } })).ok);
+    await e.wait(() => nameOnDisk(e.dir) === 'Рин вечером', 'the evening written');
+    await replaced(e, () => fs.cpSync(old, e.dir, { recursive: true }));
+    await e.wait(() => nameOnDisk(e.dir) === 'Рин вечером' && told(e.gm).some((n) => /другая копия/.test(n.text)), 'the evening in the other copy');
+    assert.match(told(e.gm).find((n) => /другая копия/.test(n.text))!.text, /две минуты не правьте/);
+    const about = () => told(e.gm).filter((n) => /перезаписан/.test(n.text));
+    assert.deepEqual(about(), [], 'the files of the old copy are told of in one word');
+    rename(path.join(e.dir, 'characters', 'rin.json'), 'Рин руками');
+    await e.wait(() => about().length > 0, 'the word of the file');
+    assert.match(about()[0].text, /characters\/rin\.json/);
+    assert.equal(nameOnDisk(e.dir), 'Рин вечером');
   } finally {
     await e.done();
   }

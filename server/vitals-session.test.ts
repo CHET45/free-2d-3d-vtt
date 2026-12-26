@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { PROTOCOL, type UndoHead } from '../shared/protocol.ts';
 import { JOURNAL_FILE } from './journal-store.ts';
-import { connectClient, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient, TestTable } from './testkit.ts';
 
 let t: TestTable, gm: TestClient, mio: TestClient, dir: string;
@@ -16,9 +16,10 @@ beforeEach(async () => {
   const vit = (hp: number, hpTemp = 0) => ({ hp, hpMax: 20, hpTemp, counters: [{ id: 'ce', name: 'ПЭ', cur: 6, max: 8, reset: 'none' as const, pinned: true }] });
   writeCampaign(path.join(dir, 'campaign'), {
     chars: [
-      makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин', vitals: vit(10, 3) }),
+      makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин', vitals: vit(10, 3), abilities: ['strike'] }),
       makeChar('wolf', { kind: 'npc', unique: false, name: 'Волк', vitals: vit(10) }),
     ],
+    abilities: [makeAbility('strike', { name: 'Удар', target: { kind: 'self' } })],
     table: { scene: 'example', tokens: [makeToken('t-rin', 'rin'), makeToken('w1', 'wolf', { vitals: vit(10) })] },
   });
   await open();
@@ -121,6 +122,22 @@ test('only what must not be done twice is remembered over a restart: a plain val
   await open();
   assert.ok((await mio.request('say', said)).ok);
   assert.equal(gm.all('journal').length, 0, 'the message came once');
+});
+
+test('a roll and a cast whose answers were lost with the server are not done again by the next one; a preview is', async () => {
+  const roll = { formula: '1d20', label: 'Меч', vis: 'all', from: { kind: 'free', ref: '' }, rid: 'roll-1' };
+  assert.ok((await mio.request('roll', roll)).ok);
+  const cast = { ability: 'strike', caster: 't-rin', aim: { token: null, point: null, targets: [], dest: null }, rid: 'cast-1' };
+  assert.ok((await mio.request('cast', cast)).ok);
+  assert.ok((await gm.request('cast', { ...cast, dry: true, rid: 'dry-1' })).ok);
+  await shut();
+  const { made } = JSON.parse(fs.readFileSync(path.join(dir, 'campaign', JOURNAL_FILE), 'utf8'));
+  assert.deepEqual(made.map((m: string) => m.split('|')[1]).filter((rid: string) => /^(roll|cast|dry)-/.test(rid)), ['roll-1', 'cast-1']);
+  await open();
+  assert.deepEqual(await mio.request('roll', roll), { ok: true }, 'done, and nothing more is known of it');
+  assert.deepEqual(await mio.request('cast', cast), { ok: true });
+  await gm.sync();
+  assert.deepEqual([mio.all('roll:throw').length, gm.all('cast').length], [0, 0]);
 });
 
 test('a rest and a condition whose answer was lost with the server are not done again after the restart', async () => {

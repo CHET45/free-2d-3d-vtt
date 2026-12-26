@@ -434,12 +434,38 @@ test('«Персонаж»: six scores under the campaign labels; «Правка
   assert.equal(sent.find((s) => s.speed !== undefined)?.speed, 35);
 });
 
+test('the GM closes the sheets while a player types: the text stands on the page to be copied, and nothing says «Сохранено»', async () => {
+  const text0 = 'Чует воду за сто шагов и знает всех перевозчиков по имени.';
+  const b = opened({ features: [{ id: 'f1', name: 'Чутьё', source: 'other', when: 'passive', text: '', counter: null, bonuses: [] }] });
+  edit(b);
+  click(drawer(b).querySelector('[data-key="feat:f1"] .t'));
+  dom.flush();
+  const area = fieldOf(drawer(b), 'Текст особенности: Чутьё');
+  area.focus();
+  type(area, text0);
+  b.socket.answer('char:patch', () => ({ ok: false, code: 'locked' }));
+  b.socket.fire('settings', { ...DEFAULT_SWITCHES, lockSheets: true });
+  dom.flush();
+  for (const end = performance.now() + 10_000; !document.querySelector('.unsaved') && performance.now() < end;) {
+    await new Promise((r) => setTimeout(r, 20));
+    await settle();
+    dom.flush();
+  }
+  const card0 = document.querySelector('.unsaved');
+  assert.ok(card0);
+  assert.equal(card0.querySelector('textarea').value, text0);
+  assert.match(text(card0), /Ведущий закрыл листы от правки\./);
+  assert.match(text(drawer(b).querySelector('.save-state')), /Последняя правка не сохранена/);
+  click(byText(card0, 'button', 'Закрыть'));
+  assert.equal(document.querySelector('.unsaved'), null);
+});
+
 test('under a sheet lock a player keeps HP, counters and notes, and «Правка» is off with the reason', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const counters = [{ id: 'ce', name: 'ПЭ', cur: 2, max: 5 }];
   const b = opened({ vitals: { hp: 23, hpMax: 31, hpTemp: 0, counters } }, { settings: { lockSheets: true } });
   const d = drawer(b);
-  assert.match(text(d), /Ведущий закрыл листы: сейчас можно менять только хиты, счётчики и заметки\./);
+  assert.match(text(d), /Ведущий закрыл листы от правки\. Хиты, счётчики, вещи, записи и тексты «О себе» менять можно\./);
   const locked = modeButton(b, 'Правка');
   assert.equal(locked.disabled, true);
   assert.equal(locked.getAttribute('title'), 'Ведущий закрыл листы');

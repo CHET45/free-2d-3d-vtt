@@ -10,6 +10,8 @@ A press of «−», damage, healing and a typed «+5» go as a step from what th
 
 A text saved after a pause in the typing (`ui/field.ts` with `debounce`, any `textarea`, the look editor) does not wait when the page is hidden or left: `ui/late.ts` sends what the fields hold, then `store.sendNow` the drafts of the outbox. A number half typed is not sent.
 
+One page may change its player without a reload: a new name (`store.rename`), or a snapshot that names somebody else. The store then tells the topic 'me' before everything else, and whoever keeps something begun by a player lets go of it there: the fields of the journal and of the quick line take the draft of the new one (`state/draft.ts` keeps one for each who wrote in the tab), the aim, the pickers, `rolls` and the unanswered presses (`state/once.ts` `clear`) start clean. Before a rename the drafts of the outbox are sent under the old name; what could not go is told by `onOther`, not `onLost`, unless the characters came along.
+
 - `wire.ts`
 - `table.ts` — composition root; other subsystems plug in through `table.slots`
 - `ui/` — lobby, the left part of the bottom panel — `vitals.ts`: bars, the counter grid, the hit point and number popovers, «Защита» with `def-pop.ts` — party strip, `hotbar.ts` — the cells of the bottom panel: their kinds, the picker «+», the detail card, the drag that swaps two — the sheet, the round bar; lit-html; casts are told by the journal), `figure/` and `tokens/` (figurine visuals and the token layer; a look of kind `rig` is drawn by the scene's rig through `figure/rig-contract.ts`, fed a `RigFrame` by `tokens/rig-tick.ts` — path travel by `figure/rig-path.ts`, states, act — only while on screen and with a path, a recent act, decor on, a settle window after a change

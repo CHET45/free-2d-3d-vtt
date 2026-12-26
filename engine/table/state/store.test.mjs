@@ -8,7 +8,7 @@ import { PROTOCOL } from '../../../shared/protocol.ts';
 import { FLUSH_MS, RETRY_MS } from './outbox.ts';
 import { MOVE_MS, createStore } from './store.ts';
 
-const TOPICS = ['phase', 'settings', 'campaign', 'chars', 'tokens', 'moves', 'abilities', 'roster', 'selection', 'pending', 'problems'];
+const TOPICS = ['me', 'phase', 'settings', 'campaign', 'chars', 'tokens', 'moves', 'abilities', 'roster', 'selection', 'pending', 'problems'];
 const LOOK = { kind: 'standee', color: '#c8644a', scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 };
 const SWITCHES = { camLock: false, marks: false, lockSheets: false };
 const CAMPAIGN = {
@@ -137,11 +137,15 @@ function bench() {
   const prefs = memory();
   const tab = memory();
   const rejected = [];
+  const lost = [];
+  const left = [];
   const resent = [];
   const notices = [];
   const store = createStore({
     wire, later, now: () => clock.now + skew.ms, prefs, tab,
     onReject: (what, id, res) => rejected.push({ what, id, res }),
+    onLost: (texts, res) => lost.push([texts, typeof res === 'string' ? res : res.code]),
+    onOther: (texts, short) => left.push([texts, short]),
     onResent: (n) => resent.push(n),
     onBegun: () => begun.push(true),
     onNotice: (n) => notices.push(n),
@@ -173,7 +177,7 @@ function bench() {
     return () => changes.slice(from);
   };
   const has = (list, topic, id) => list.some((c) => c.topic === topic && (id === undefined ? !c.ids : c.ids?.includes(id)));
-  return { store, server, clock, skew, advance, calls, requests, volatiles, changes, rejected, resent, begun, notices, prefs, tab, join, mark, has };
+  return { store, server, clock, skew, advance, calls, requests, volatiles, changes, rejected, lost, left, resent, begun, notices, prefs, tab, join, mark, has };
 }
 
 // ── phase and identity ──────────────────────────────────────────────────────
@@ -278,6 +282,38 @@ test('views include unconfirmed edits; the answer keeps or drops them', async ()
   assert.equal(b.store.char('yuli').vitals.hp, 24, 'the HP of the other lane is saved');
   assert.equal(b.store.pending('char', 'yuli'), false);
   assert.deepEqual(b.rejected, [{ what: 'char', id: 'yuli', res: { ok: false, code: 'locked' } }]);
+});
+
+const LONG = 'Выросла у переправы и знает все броды.';
+
+test('words the server does not take are handed back, and the sheet knows that its last edit was refused', async () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  b.store.patchChar('yuli', { name: 'Игнатий' });
+  b.store.patchChar('yuli', { ops: [{ op: 'patch', list: 'features', id: 'f1', set: { text: LONG } }] });
+  b.advance(FLUSH_MS);
+  assert.equal(b.store.refused('yuli'), false);
+  b.requests('char:patch')[0].answer({ ok: false, code: 'locked' });
+  await settled();
+  assert.deepEqual(b.lost, [[[LONG], 'locked']]);
+  assert.equal(b.store.refused('yuli'), true);
+  b.store.patchChar('yuli', { vitals: { hp: 24 } });
+  assert.equal(b.store.refused('yuli'), false);
+});
+
+test('words typed for a character who is deleted meanwhile are handed back, with the link up and after it was down', () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  b.server.send('delta', { gone: { chars: ['yuli'] } });
+  b.store.patchChar('yuli', { subtitle: LONG });
+  assert.deepEqual(b.lost.splice(0), [[[LONG], 'gone']]);
+
+  const away = bench();
+  away.join(playerSnapshot());
+  away.server.disconnect();
+  away.store.patchChar('yuli', { subtitle: LONG });
+  away.join(playerSnapshot({}, { chars: [mirraCard()], tokens: [] }));
+  assert.deepEqual(away.lost, [[[LONG], 'gone']]);
 });
 
 test('an entity without edits is handed out as the server sent it', () => {
@@ -1124,6 +1160,67 @@ test('rename without carried characters leaves the stored choice under the old n
   refused.requests('rename')[0].answer({ ok: false, code: 'bad-input' });
   assert.deepEqual(await res, { ok: false, code: 'bad-input' });
   assert.deepEqual(refused.store.me(), { role: 'player', name: 'Аня' });
+});
+
+test('a rename sends what the former player typed under his name; what he has left is told as his, and the figurine is let go', async () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  b.store.select('t-yuli');
+  b.store.patchChar('yuli', { notes: 'Сундук под третьей доской' });
+  const seen = b.mark();
+  const pending = b.store.rename('Боря', true);
+  assert.deepEqual(b.requests().map((r) => r.event), ['char:patch', 'rename'], 'the edit first, while the name is still his');
+  // typed while the server thinks: it waits for the answer to the one before
+  b.store.patchChar('yuli', { notes: 'Сундук под третьей доской, ключ у трактирщика' });
+  b.server.send('delta', { chars: [{ ...card('yuli', 'Юлий'), owner: 'Аня' }] });
+  b.requests('rename')[0].answer({ ok: true, name: 'Боря', carried: 0 });
+  await pending;
+  assert.deepEqual(b.left, [[['Сундук под третьей доской, ключ у трактирщика'], false]]);
+  assert.equal(b.store.selection(), null);
+  assert.equal(b.has(seen(), 'me'), true);
+  // the server refuses the first one only now: that is the former player's text too
+  b.requests('char:patch')[0].answer({ ok: false, code: 'forbidden' });
+  await settled();
+  b.advance(FLUSH_MS * 5);
+  assert.equal(b.requests('char:patch').length, 1, 'nothing of his goes under the new name');
+  assert.deepEqual(b.lost, []);
+  assert.deepEqual(b.left.at(-1), [['Сундук под третьей доской'], false]);
+});
+
+test('a rename that carries the characters keeps their edits; the same name in another case changes nobody', async () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  b.store.select('t-yuli');
+  const name = async (to, carried) => {
+    const pending = b.store.rename(to, true);
+    b.requests('rename').at(-1).answer({ ok: true, name: to, carried });
+    await pending;
+  };
+  const seen = b.mark();
+  await name('АНЯ', 0);
+  assert.equal(b.has(seen(), 'me'), false);
+  assert.equal(b.store.selection(), 't-yuli');
+  assert.deepEqual(b.left, []);
+  const pending = b.store.rename('Боря', true);
+  b.store.patchChar('yuli', { name: 'Игнатий' });
+  b.server.send('delta', { chars: [yuliSheet({ owner: 'Боря', rev: 2 })] });
+  b.requests('rename').at(-1).answer({ ok: true, name: 'Боря', carried: 1 });
+  await pending;
+  b.advance(FLUSH_MS * 5);
+  assert.equal(b.requests('char:patch').length, 1);
+  assert.deepEqual(b.left, [[[], false]], 'a card already on the page is the former player\'s all the same');
+});
+
+test('a text that waits for a choice beside the server\'s is shown once more when its character goes', async () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  b.store.patchChar('yuli', { notes: 'Сундук под третьей доской' });
+  b.advance(FLUSH_MS);
+  b.requests('char:patch')[0].answer({ ok: false, code: 'conflict', current: 'другое' });
+  await settled();
+  assert.equal(b.store.conflict('yuli', 'notes').mine, 'Сундук под третьей доской');
+  b.server.send('delta', { gone: { chars: ['yuli'], tokens: ['t-yuli'] } });
+  assert.deepEqual(b.lost, [[['Сундук под третьей доской'], 'gone']]);
 });
 
 test('watching is remembered for the tab', () => {

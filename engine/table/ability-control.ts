@@ -109,8 +109,9 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     const spend = table.store.ability(ability)?.choice ? spendNow : undefined;
     busy = mine;
     emit();
-    void casting.request({ ability, caster: token, aim, ...(spend !== undefined ? { spend } : {}) }).then((res) => {
-      if (res.ok && !disposed && at === epoch) void rollCast(token, ability, at, distance);
+    void casting.request({ ability, caster: token, aim, ...(spend !== undefined ? { spend } : {}) }, () => {
+      if (!disposed && at === epoch) void rollCast(token, ability, at, distance);
+    }).then(() => {
       if (busy !== mine) return;
       busy = null;
       emit();
@@ -214,9 +215,8 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
   table.slots.describeTarget = describe;
   table.refresh();
 
-  let warned = false;
-  table.store.wire.on('snapshot', (s: Snapshot) => {
-    if (disposed) return;
+  /** What was begun ends here: the page came back, or another player is on it. */
+  const letGo = (): void => {
     epoch++;
     busy = null;
     choosing = null;
@@ -224,6 +224,15 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     spendNow = undefined;
     aiming.cancel();
     emit();
+  };
+  const offMe = table.store.on('me', () => {
+    letGo();
+    casting.anew();
+  });
+  let warned = false;
+  table.store.wire.on('snapshot', (s: Snapshot) => {
+    if (disposed) return;
+    letGo();
     casting.snapshot(s.casts);
     if (!warned && s.fxCatalog !== CATALOG_VERSION) {
       warned = true;
@@ -266,6 +275,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
       offVolume();
       offSound();
       offPhase();
+      offMe();
       offPhone();
       offAimChange();
       listeners.clear();

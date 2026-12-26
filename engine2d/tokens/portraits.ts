@@ -1,31 +1,37 @@
-// The portraits of the discs: loaded once, asked for again when a bad connection dropped one.
+// The portraits of the discs: loaded once, asked for again while the map draws them when one did not come.
 
-/** A portrait that did not come is asked for again this many times, first after this long. */
-const PORTRAIT_TRIES = 4;
-const PORTRAIT_RETRY_MS = 4000;
+import { waitFor } from '../../engine/table/picture-back.ts';
 
-/** The picture of an address once it is there, else null; `came`: one arrived or is to be asked for again. */
+/** The picture of an address once it is there, else null; `came`: one arrived, or the map is to be drawn anew to tell which it needs. */
 export function createPortraits(came: () => void): (src: string | null) => HTMLImageElement | null {
   const pictures = new Map<string, HTMLImageElement | null>();
-  /** How often a portrait failed to come. */
-  const failed = new Map<string, number>();
+  /** Missing ones the map has drawn since it was asked last. */
+  const drawn = new Set<string>();
+  const place = {};
   return (src: string | null): HTMLImageElement | null => {
     if (!src) return null;
     const known = pictures.get(src);
+    if (known === null) drawn.add(src);
     if (known !== undefined) return known && known.complete && known.naturalWidth > 0 ? known : null;
     const img = new Image();
     img.decoding = 'async';
     img.onload = came;
-    // a bad connection: asked for again, later each time; a file that is not there is left alone soon
     img.onerror = () => {
       pictures.set(src, null);
-      const n = (failed.get(src) ?? 0) + 1;
-      failed.set(src, n);
-      if (n > PORTRAIT_TRIES) return;
-      setTimeout(() => {
-        pictures.delete(src);
-        came();
-      }, PORTRAIT_RETRY_MS * 3 ** (n - 1));
+      drawn.add(src);
+      waitFor(src, place, {
+        wanted() {
+          const now = drawn.delete(src);
+          // the next drawing says whether it is still needed; one no longer drawn is loaded anew when it is
+          if (now) came();
+          else pictures.delete(src);
+          return now;
+        },
+        came() {
+          pictures.delete(src);
+          came();
+        },
+      });
     };
     img.src = src;
     pictures.set(src, img);

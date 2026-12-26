@@ -39,6 +39,7 @@ import { mountSheet } from './ui/sheet.ts';
 import { mountVitals } from './ui/vitals.ts';
 import { mountView, type Tpl, type View } from './ui/view.ts';
 import { sendOnLeaving } from './ui/late.ts';
+import { mountUnsaved, type Unsaved } from './ui/unsaved.ts';
 import { createWhoSees, type WhoSeesControl } from './ui/who-sees.ts';
 import { uploadAsset } from './upload.ts';
 import { socketWire } from './wire.ts';
@@ -176,6 +177,8 @@ export interface Table<C extends TableHost = TableHost> {
   openSheet(t: Target, o?: { tab?: SheetTabId; fresh?: boolean }): void;
   closeSheet(): void;
   openLobby(): void;
+  /** Runs `then` once no words that came to nothing stand on the page to be copied. */
+  whenRead(then: () => void): void;
   /** Put a character on the scene at the entry point, clear of other figurines; selects it. A refusal is shown as a toast. */
   enterScene(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail>;
   /** Pre-check, scale a picture down to `maxSide` (default 1024; Infinity: its bytes as they are), get a ticket, POST /upload. */
@@ -250,6 +253,8 @@ function staleLayer(store: TableStore): Tpl {
 /** Works with a socket that is not connected yet: the store starts in phase 'connecting'. */
 export function createTable<C extends TableHost>(ctx: C, transport: SessionSocket | Wire, o: TableOptions): Table<C> {
   const wire = 'request' in transport ? transport : socketWire(transport);
+  let card: Unsaved | null = null;
+  const unsaved = (): Unsaved => (card ??= mountUnsaved());
   // listens before the first snapshot, which carries the history
   const journal = createJournalFeed(wire, { gm: o.role === 'gm' });
   const core = createStore({
@@ -264,6 +269,10 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? t('На пути стена. Ведите фигурку в обход, через дверь') : res.code === 'paused' ? PAUSED
       // no «попробуйте ещё раз»: what was added may be there
       : res.code === 'timeout' ? t('Сервер не ответил, правка могла не сохраниться') : t`Не сохранено: ${errorText(res)}`),
+    onLost: (texts, res) => unsaved().show(texts, res === 'gone' ? t('Персонажа, для которого вы его писали, больше нет.') : `${errorText(res).replace(/^./u, (c) => c.toLocaleUpperCase('ru'))}.`),
+    onOther: (texts, short) => {
+      if (card !== null || short || texts.length > 0) unsaved().leave(texts, short);
+    },
     onResent: () => o.toast(t('Связь вернулась, изменения отправлены')),
     onBegun: () => o.toast(t('Ведущий начал стол заново: последние ходы и хиты с этого экрана отброшены')),
     // a notice reaches the screen one way only: the GM layer listens to the wire for it
@@ -416,13 +425,14 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     openSheet: (t, opt) => sheet?.open(t, opt),
     closeSheet: () => sheet?.close(),
     openLobby: () => lobby?.open(),
+    whenRead: (then) => (card === null ? then() : card.whenRead(then)),
     enterScene,
     upload: o.upload ?? upload,
     assetUrl: o.assetUrl ?? assetUrl,
     journal,
     picture: mountShownPicture(wire, o.assetUrl ?? assetUrl, storage(() => sessionStorage)),
     sound: mountSound(ctx, wire, { now: () => o.clock.now() }),
-    rolls: createRolls({ wire, store, journal, role: o.role, prefs: storage(() => localStorage), toast: (text) => o.toast(text) }),
+    rolls: createRolls({ wire, store, journal, role: o.role, prefs: storage(() => localStorage), toast: o.toast }),
     bar: createBar({ store, grid: shell.grid, toast: (text) => o.toast(text) }),
     slots: {},
     get hudButtons() {
@@ -502,15 +512,21 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   views.push(mountJournal(journalTab.body, table, journalTab, o.lobby === false ? undefined : {
     above: shell.hud.above,
     prefs: storage(() => localStorage),
+    tab: storage(() => sessionStorage),
     badge(text) {
       news = text;
       buttons.refresh();
     },
   }));
   sheet = mountSheet(sheetHost, table, sheetTab);
-  records = mountRecords(recordsHost, table, recordsTab);
+  records = mountRecords(recordsHost, table, recordsTab, storage(() => sessionStorage));
   mountQuickNote(table, records);
-  if (o.role === 'player' && o.lobby !== false) lobby = mountLobby(table);
+  store.on('me', () => {
+    table.rolls.anew();
+    // a formula begun, a menu open over what belongs to the player before
+    shell.pop.close();
+  });
+  if (o.role === 'player' && o.lobby !== false) lobby = mountLobby(table, () => own > 0);
   // the views painted at once: place the bottom panel for what it holds now
   shell.relayout();
 
@@ -520,6 +536,8 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   views.push(mountView(staleHost, store, ['phase'], () => staleLayer(store)));
 
   if (o.role === 'player') watchOwnership(store, o.toast, () => own > 0);
+  // for scripts and checks: what this page holds, to be compared with the server
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')) Object.assign(window, { __table: table });
   return table;
 }
 
@@ -527,16 +545,20 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
  * A player hears when the GM gives them a character or takes one away. Deltas only: a snapshot replaces what this
  * screen knew without telling a story, and the viewer's own claims, releases and renames are no news to them.
  */
-function watchOwnership(store: TableStore, toast: (text: string) => void, busy: () => boolean): void {
+function watchOwnership(store: TableStore, toast: (text: string, about?: string) => void, busy: () => boolean): void {
   const ownedNow = () => new Set(store.myChars().map((c) => c.id));
   let owned = ownedNow();
+  const names = new Map(store.myChars().map((c) => [c.id, c.name]));
   store.on(['chars', 'phase'], (c) => {
     const next = ownedNow();
     if (c.topic === 'chars' && c.ids && store.phase() === 'ready' && !busy()) {
       for (const id of c.ids) {
         const char = store.char(id);
-        // a character that is gone is told by its open sheet, not here
-        if (!char) continue;
+        // its open sheet says the same: the later word replaces the first (`about`)
+        if (!char) {
+          if (owned.has(id)) toast(t`Персонаж «${names.get(id) ?? ''}» удалён`, `gone ${id}`);
+          continue;
+        }
         if (next.has(id) && !owned.has(id)) toast(t`Персонаж «${char.name}» теперь ваш`);
         // the GM's hand-over and this player's rename on another screen look the same here: name the new owner only
         else if (!next.has(id) && owned.has(id)) {
@@ -545,5 +567,6 @@ function watchOwnership(store: TableStore, toast: (text: string) => void, busy: 
       }
     }
     owned = next;
+    for (const c of store.myChars()) names.set(c.id, c.name);
   });
 }

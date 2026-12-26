@@ -211,6 +211,117 @@ test('N opens the quick line over the bottom panel from anywhere; Enter writes a
   assert.deepEqual(sent[1], { op: 'quick', id: sent[0].item.id, text: 'Под стойкой люк' });
 });
 
+/** The page loads anew in the same tab, as at a move to another scene. */
+function anew(b, open = owner) {
+  b.hud.remove();
+  b = open();
+  openRec(b);
+  return b;
+}
+const line = (b) => pane(b).querySelector('.rec-qin');
+
+test('a quick line begun before the page loads anew stands in the field again, and is gone once written', async () => {
+  let b = owner();
+  openRec(b);
+  type(line(b), 'Под стойкой');
+  b = anew(b);
+  assert.equal(line(b).value, 'Под стойкой');
+  b.app.key('KeyN');
+  const quick = quickBox(b).querySelector('input');
+  assert.equal(quick.value, 'Под стойкой', 'the key N opens it with the same words');
+  type(quick, 'Под стойкой люк');
+  assert.equal(line(b).value, 'Под стойкой люк');
+  press(quick, 'Escape');
+  assert.equal(line(b).value, 'Под стойкой', 'Escape takes back only what was typed since');
+  press(line(b), 'Enter');
+  await settle();
+  assert.equal(line(b).value, '');
+  assert.equal(line(anew(b)).value, '');
+});
+
+test('a quick line under way as the page went is not offered again when it is in the diary', async () => {
+  const diary = (texts) => ({ ...RECORDS, diary: [{ ...RECORDS.diary[1], quick: texts.map((x) => ({ at: 0, text: x })) }] });
+  let b = owner(diary(['Дождь']));
+  b.socket.answer('char:patch', () => new Promise(() => {}));
+  openRec(b);
+  type(line(b), 'Дождь');
+  press(line(b), 'Enter');
+  await settle();
+  b = anew(b, () => owner(diary(['Дождь'])));
+  assert.equal(line(b).value, 'Дождь', 'it did not come: the line written before is not this one');
+  b = anew(b, () => owner(diary(['Дождь', 'Дождь'])));
+  assert.equal(line(b).value, '');
+});
+
+test('a quick line stays with its character and with who wrote it', () => {
+  const two = (over = {}) => owner(RECORDS, { chars: [
+    sheet('yuli', 'Рин', { ...defaultSheetV2('Аня'), records: RECORDS }), sheet('mirra', 'Мио', { ...defaultSheetV2('Аня'), records: RECORDS })], ...over });
+  let b = two();
+  openRec(b);
+  type(line(b), 'письмо у Рин');
+  localStorage.setItem('dnd3d-char:аня', 'mirra');
+  b.hud.remove();
+  b = tableBench();
+  b.connect(snapshot({ campaign: legacyCampaign(), chars: [sheet('mirra', 'Мио', { ...defaultSheetV2('Аня'), records: RECORDS })], tokens: [token('t-meg', 'mirra')] }));
+  openRec(b);
+  assert.equal(line(b).value, '', 'another character');
+  b = anew(b, two);
+  assert.equal(line(b).value, 'письмо у Рин');
+  b.hud.remove();
+  localStorage.setItem('dnd3d-char:гром', 'yuli');
+  b = tableBench({ name: 'Гром' });
+  b.connect(snapshot({ campaign: legacyCampaign(), you: { role: 'player', name: 'Гром' }, chars: [sheet('yuli', 'Рин', { ...defaultSheetV2('Гром'), records: RECORDS })], tokens: [token('t-yuli', 'yuli')] }));
+  openRec(b);
+  assert.equal(line(b).value, '', 'another player at the same computer');
+});
+
+test('after another name on the same page the quick line starts with that player\'s, and the former\'s waits for him', async () => {
+  const b = owner();
+  const name = async (to) => {
+    b.socket.answer('rename', () => {
+      b.delta({ chars: [sheet('yuli', 'Рин', { ...defaultSheetV2(to), records: RECORDS })] });
+      return { ok: true, name: to, carried: 1 };
+    });
+    await b.store.rename(to, true);
+    await settle();
+    dom.flush();
+  };
+  openRec(b);
+  type(line(b), 'письмо спрятано');
+  b.app.key('KeyN');
+  await name('Гром');
+  assert.equal(quickBox(b).hidden, true, 'the line over the panel closes');
+  assert.equal(line(b).value, '');
+  b.app.key('KeyN');
+  assert.equal(quickBox(b).querySelector('input').value, '');
+  type(quickBox(b).querySelector('input'), 'дождь');
+  await name('Аня');
+  assert.equal(line(b).value, 'письмо спрятано');
+  await name('Гром');
+  assert.equal(line(b).value, 'дождь');
+});
+
+test('a quick line on its way as the name changes is gone for its writer, and the next player\'s stays', async () => {
+  const b = owner();
+  b.socket.answer('char:patch', undefined);
+  b.socket.answer('rename', (req) => ({ ok: true, name: req.to, carried: 1 }));
+  openRec(b);
+  type(line(b), 'письмо');
+  press(line(b), 'Enter');
+  await settle();
+  b.delta({ chars: [sheet('yuli', 'Рин', { ...defaultSheetV2('Гром'), records: RECORDS })] });
+  await b.store.rename('Гром', true);
+  await settle();
+  type(line(b), 'дождь');
+  b.socket.waiting.find((w) => w.event === 'char:patch').done(null, { ok: true });
+  await settle();
+  assert.equal(line(b).value, 'дождь');
+  b.delta({ chars: [sheet('yuli', 'Рин', { ...defaultSheetV2('Аня'), records: RECORDS })] });
+  await b.store.rename('Аня', true);
+  await settle();
+  assert.equal(line(b).value, '');
+});
+
 test('a refused quick line keeps its text in the line and says why', async () => {
   const b = owner();
   b.socket.answer('char:patch', () => ({ ok: false, code: 'limit', path: '/ops/1', msg: 'строк быстрой записи не больше 200' }));

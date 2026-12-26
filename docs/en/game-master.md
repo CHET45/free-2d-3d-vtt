@@ -174,6 +174,8 @@ When you sit down at a table you know, one line stands under the name of the sce
 **Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back. The start
 is a line of the log, and the lines before it stay. A return takes out of the log the rolls, abilities and messages of the session;
 they stay in its recording. What was said after **Stop the session** stays in the log.
+When the table has been on another scene and is back, **Return to the start** still means the start of the session, not the
+moment it came back; on a scene the table came to in the middle of a session, the start is the first time it came there.
 Stopping the server ends the session in the same way: the lines before it go, and what is said after the server
 is back stays. If the disk did not take a part of the recording, the log stays whole.
 If the server falls, the recording goes on by itself when it is back, and with it the session. When the disk does not take

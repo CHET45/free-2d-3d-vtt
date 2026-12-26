@@ -121,6 +121,8 @@ export interface ChronicleCarry {
   session: string; file: string; part: number; n: number; scene: string;
   /** What the GM was told a moment before he changed the scene and may not have read (`goOn` of play-session.ts). */
   news?: string;
+  /** Some of the session did not reach the record on a scene before: the journal keeps its lines (`lossy` of play-session.ts). */
+  lossy?: true;
 }
 
 /** Lines do not reach the disk, `why` in Russian. `stopped`: none is written any more; else each next line is tried. */

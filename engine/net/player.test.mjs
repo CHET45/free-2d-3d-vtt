@@ -2,7 +2,7 @@
 // record what the page asks of them; the table, the store, the clock, the mark tool and the page's own panels are
 // the real ones, on the HUD tests' stand-in document.
 
-import { FakeEvent, dom, click, text } from '../table/ui/fake-html.mjs';
+import { FakeEvent, byText, dom, click, text } from '../table/ui/fake-html.mjs';
 import { fakeApp, settle, sheet, snapshot } from '../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -95,6 +95,10 @@ function fakeSocket() {
   };
   return s;
 }
+
+/** What the page listens to on its window: the address is read once, by the first page of this file. */
+const onWindow = new Map();
+globalThis.addEventListener = (type, fn) => onWindow.set(type, [...(onWindow.get(type) ?? []), fn]);
 
 globalThis.__SCENE_ID__ = 'test';
 const page = (globalThis.__page = {});
@@ -305,6 +309,19 @@ test('on the first visit the name dialog comes first; the typed name is kept and
   assert.equal(localStorage.getItem('dnd3d-player-name'), 'Боря');
   assert.deepEqual(told(socket.auth), { role: 'player', name: 'Боря', protocol: PROTOCOL });
   assert.equal(socket.connects, 1);
+});
+
+test('a page that waits for the GM under a name comes back by that name, not by the one typed first', async () => {
+  localStorage.setItem('dnd3d-player-name', 'Анья');
+  await openPage();
+  await settle();
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { role: 'player', name: 'Анья' } }));
+  assert.equal(localStorage.getItem('dnd3d-player-name'), 'Анья');
+  socket.fire('snapshot', snapshot({ you: { role: 'spectator', name: '' } }));
+  socket.fire('waiting', { name: 'Аня', state: 'asked' });
+  assert.equal(localStorage.getItem('dnd3d-player-name'), 'Аня');
+  assert.equal(socket.auth.name, 'Аня');
 });
 
 test('every connect measures the clock, and the table reads that clock', async () => {
@@ -696,7 +713,8 @@ test('a key the table refuses: the page says a personal link is needed and does 
     assert.equal(text(statusOf()), 'Нужна личная ссылка от ведущего');
     const card = document.querySelector('.net-key[data-modal]');
     assert.ok(card);
-    assert.match(text(card), /Нужна личная ссылка от ведущего/);
+    assert.match(text(card), /Ваша личная ссылка не подходит/);
+    assert.doesNotMatch(text(card), /набранное/);
     click(statusOf());
     assert.equal(socket.connects, before, 'a click does not knock again either');
     assert.equal(document.querySelectorAll('.net-key').length, 1);
@@ -723,6 +741,102 @@ test('a page cut off for its old key says so and stays off', async (t) => {
   } finally {
     mock.timers.reset();
   }
+});
+
+test('a new link pasted into a page cut off in the middle of the game: the page goes on as it is, without a reload', async (t) => {
+  t.after(() => delete location.href);
+  at(`http://localhost:3143/#key=${KEY}`);
+  await openPage();
+  await settle();
+  const you = { role: 'player', name: 'Аня', keyed: true };
+  const cut = () => {
+    socket.fire('bye', 'key');
+    socket.down('io server disconnect');
+  };
+  const card = () => document.querySelector('.net-key[data-modal]');
+  socket.up();
+  socket.fire('snapshot', snapshot({ you }));
+  cut();
+  assert.match(text(card()), /набранное на ней сохранится/);
+  assert.equal(card().querySelectorAll('button').length, 1, 'no other language here: it would load the page anew');
+  const before = socket.connects;
+  const paste = (key) => {
+    card().querySelector('input').value = `http://localhost:3143/#key=${key}`;
+    card().querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
+  };
+  paste('BazBazBazBazBazBazBaz2');
+  assert.equal(socket.connects, before + 1);
+  assert.equal(socket.auth.key, 'BazBazBazBazBazBazBaz2');
+  assert.equal(localStorage.getItem('dnd3d-player-key'), 'BazBazBazBazBazBazBaz2');
+  assert.equal(card(), null);
+  // a link the table does not know either: asked again
+  socket.fire('connect_error', new Error('key'));
+  assert.ok(card());
+  paste('BazBazBazBazBazBazBaz3');
+  socket.up();
+  socket.fire('snapshot', snapshot({ you }));
+  assert.equal(card(), null);
+});
+
+test('another personal link opened in the tab of the game: what is typed is sent first, the page goes on by the new one', async (t) => {
+  t.after(() => delete location.href);
+  at(`http://localhost:3143/#key=${KEY}`);
+  await openPage();
+  await settle();
+  const you = { role: 'player', name: 'Аня', keyed: true };
+  socket.up();
+  socket.fire('snapshot', snapshot({ you, chars: [sheet('rin', 'Рин')] }));
+  location.reloads = 0;
+  const link = (key) => {
+    const rewrites = at(`http://localhost:3143/#key=${key}`);
+    location.hash = `#key=${key}`;
+    for (const fn of onWindow.get('hashchange')) fn({});
+    return rewrites;
+  };
+  const before = socket.connects;
+  assert.deepEqual(link(socket.auth.key), ['/'], 'its own link: nothing but the address');
+  assert.equal(socket.connects, before);
+  page.table.store.patchChar('rin', { notes: 'Паром ходит только ночью, перевозчику верить нельзя.' });
+  link('BazBazBazBazBazBazBaz4');
+  await settle();
+  assert.equal(socket.connects, before, 'the edit has no answer yet');
+  const edit = socket.sent.findLast((m) => m.event === 'char:patch');
+  assert.ok(edit);
+  edit.answer({ ok: true });
+  for (let i = 0; i < 100 && socket.connects === before; i++) await wait(20);
+  assert.equal(socket.connects, before + 1);
+  assert.equal(socket.auth.key, 'BazBazBazBazBazBazBaz4');
+  socket.up();
+  socket.fire('snapshot', snapshot({ you, chars: [sheet('rin', 'Рин')] }));
+  assert.equal(location.reloads, 0);
+  // without a link the words wait; the new link is of somebody else: they are shown to be copied before the page begins anew
+  socket.down('transport close');
+  page.table.store.patchChar('rin', { notes: 'Сундук под третьей доской, ключ у трактирщика.' });
+  link('BazBazBazBazBazBazBaz5');
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { ...you, name: 'Мио' }, chars: [sheet('mio', 'Мио', { owner: 'Мио' })] }));
+  await settle();
+  const card = document.querySelector('.unsaved');
+  assert.match(text(card), /Остался несохранённый текст прежнего игрока/);
+  assert.doesNotMatch(text(document.body), /Короткие правки/);
+  assert.equal(card.querySelector('textarea'), null, 'the next player reads it only when he asks');
+  click(byText(card, 'button', 'Показать'));
+  assert.equal(document.querySelector('.unsaved textarea').value, 'Сундук под третьей доской, ключ у трактирщика.');
+  assert.equal(location.reloads, 0);
+  click(byText(document.querySelector('.unsaved'), 'button', 'Закрыть'));
+  assert.equal(location.reloads, 1);
+  // nothing but a short edit was left: a line says so
+  socket.down('transport close');
+  page.table.store.patchChar('mio', { subtitle: 'Лекарь' });
+  link('BazBazBazBazBazBazBaz6');
+  socket.up();
+  socket.fire('snapshot', snapshot({ you, chars: [] }));
+  await settle();
+  assert.match(text(document.querySelector('.unsaved')), /^Короткие правки прежнего игрока не сохранились/);
+  assert.equal(byText(document.querySelector('.unsaved'), 'button', 'Показать'), null);
+  assert.equal(location.reloads, 1);
+  click(byText(document.querySelector('.unsaved'), 'button', 'Закрыть'));
+  assert.equal(location.reloads, 2);
 });
 
 test('a personal link given while he plays is kept, the page comes back by it, and the server is told that it has it', async () => {

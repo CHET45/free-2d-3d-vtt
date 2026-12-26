@@ -3,7 +3,7 @@
 // are stand-ins.
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { attachCasting } from './casts.ts';
 
 function setup({ gm = false, answer = { ok: true, id: 'c1', at: 5, audience: 'all' } } = {}) {
@@ -11,14 +11,17 @@ function setup({ gm = false, answer = { ok: true, id: 'c1', at: 5, audience: 'al
   const sent = [];
   const played = [];
   const toasts = [];
+  const late = [];
+  const abouts = [];
   let synced;
   const whenSynced = new Promise((r) => (synced = r));
   const wire = {
     connected: () => true,
     on: (event, fn) => handlers.set(event, fn),
     onLink: () => {},
-    request: async (event, req, ms) => {
+    request: async (event, req, ms, heard) => {
       sent.push([event, req, ms]);
+      late.push((res = { ok: true, id: 'c1', at: 5, audience: 'all' }) => heard(res));
       return typeof answer === 'function' ? answer(event, req) : answer;
     },
     volatile: () => {},
@@ -30,12 +33,12 @@ function setup({ gm = false, answer = { ok: true, id: 'c1', at: 5, audience: 'al
     stopServer: (ms) => played.push(['stopServer', ms]),
   };
   const clock = { now: () => 0, synced: false, whenSynced: () => whenSynced, measure: async () => {}, dispose: () => {} };
-  const casting = attachCasting({ wire, fx, clock, toast: (t) => toasts.push(t), gm });
-  return { casting, handlers, sent, played, toasts, sync: () => synced() };
+  const casting = attachCasting({ wire, fx, clock, toast: (t, about) => (toasts.push(t), abouts.push(about)), gm, name: () => 'Синий' });
+  return { casting, handlers, sent, played, toasts, abouts, late, sync: () => synced() };
 }
 
 const tick = () => new Promise((r) => setImmediate(r));
-const event = (id, gm) => ({ id, name: 'Синий', gm });
+const event = (id, gm, caster = 'me') => ({ id, name: 'Синий', gm, caster: { token: caster } });
 
 test('the latest snapshot supersedes casts queued before it while waiting for the first clock measurement', async () => {
   const s = setup();
@@ -68,7 +71,9 @@ test('a request goes out with a 1500 ms timeout and returns the ack', async () =
   const s = setup();
   const req = { ability: 'zap', caster: 'me', aim: { token: null, point: null, targets: [], dest: null } };
   const res = await s.casting.request(req);
-  assert.deepEqual(s.sent, [['cast', req, 1500]]);
+  const { rid, ...sent } = s.sent[0][1];
+  assert.equal(typeof rid, 'string');
+  assert.deepEqual([s.sent.length, s.sent[0][0], sent, s.sent[0][2]], [1, 'cast', req, 1500]);
   assert.deepEqual(res, { ok: true, id: 'c1', at: 5, audience: 'all' });
   assert.deepEqual(s.toasts, []);
 });
@@ -80,7 +85,7 @@ test('every refusal code has its Russian toast', async () => {
     rate: 'Слишком часто',
     limit: 'Сейчас идёт слишком много эффектов',
     act: 'Сейчас ваш персонаж не может действовать',
-    timeout: 'Сервер не ответил',
+    timeout: 'Сервер не ответил, приём мог сработать. Примените ещё раз: дважды он не сработает',
     offline: 'Нет связи с сервером',
   };
   for (const [code, text] of Object.entries(texts)) {
@@ -89,6 +94,92 @@ test('every refusal code has its Russian toast', async () => {
     assert.equal(res.code, code);
     assert.deepEqual(s.toasts, [text]);
   }
+});
+
+test('a cast without an answer goes again under the same id; its late answer changes the words, and who has read them casts anew', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => mock.timers.reset());
+  let silent = true;
+  const s = setup({ answer: () => (silent ? { ok: false, code: 'timeout' } : { ok: true, id: 'c1', at: 5, audience: 'all' }) });
+  const press = () => s.casting.request({ ability: 'zap', caster: 'me', aim: {} });
+  const rids = () => s.sent.map(([, req]) => req.rid);
+  await press();
+  silent = false;
+  await press();
+  assert.equal(rids()[0], rids()[1]);
+  assert.equal(s.toasts.at(-1), 'Приём уже сработал с прошлого раза. Чтобы применить его снова, нажмите ещё раз');
+  await press();
+  assert.notEqual(rids()[1], rids()[2], 'pressed by those words: a new one, at once');
+  assert.equal(s.toasts.length, 2, 'an answered one says nothing');
+  silent = true;
+  await press();
+  s.handlers.get('cast')(event('a'));
+  await press();
+  assert.equal(rids().at(-1), rids().at(-2), 'somebody else, or another ability, had the figurine cast');
+  s.late.at(-1)();
+  assert.equal(s.toasts.at(-1), 'Приём «Синий» всё-таки сработал');
+  assert.equal(new Set(s.abouts).size, 1, 'each takes the place of the one before');
+  assert.notEqual(s.abouts[0], undefined);
+  const n = s.sent.length;
+  silent = false;
+  assert.equal((await press()).ok, true);
+  assert.equal(s.sent.length, n, 'pressed by the words that just went: nothing is sent');
+  await press();
+  assert.equal(s.sent.length, n + 1);
+  assert.notEqual(rids().at(-1), rids().at(-2));
+  silent = true;
+  await press();
+  s.late.at(-1)({ ok: false, code: 'range' });
+  assert.equal(s.toasts.at(-1), 'Цель вне дальности');
+});
+
+test('the cast before was refused with its answer lost: the next press works, and the words «примените ещё раз» go', async () => {
+  const answers = [{ ok: false, code: 'timeout' }, { ok: false, code: 'counter' }, { ok: true, id: 'c1', at: 5, audience: 'all' }];
+  const s = setup({ answer: () => answers.shift() });
+  const press = () => s.casting.request({ ability: 'zap', caster: 'me', aim: {} });
+  await press();
+  assert.equal((await press()).ok, true);
+  assert.deepEqual([s.toasts.length, s.toasts[1], s.abouts[1] === s.abouts[0]], [2, '', true]);
+});
+
+test('what a cast sets going is told of once for each that worked: by its answer, its late answer, or the press after it', async () => {
+  let answer = { ok: false, code: 'timeout' };
+  const s = setup({ answer: () => answer });
+  const told = [];
+  const press = (n) => s.casting.request({ ability: 'zap', caster: 'me', aim: {} }, () => told.push(n));
+  const OK = { ok: true, id: 'c1', at: 5, audience: 'all' };
+  await press(1);
+  assert.deepEqual(told, []);
+  s.late.at(-1)();
+  assert.deepEqual(told, [1], 'by the late answer');
+  answer = OK;
+  await press(2);
+  assert.deepEqual(told, [1], 'a press in the same second is the cast before');
+  await press(3);
+  assert.deepEqual(told, [1, 3]);
+  answer = { ok: false, code: 'timeout' };
+  await press(4);
+  await press(5);
+  answer = { ok: false, code: 'rate' };
+  await press(6);
+  answer = OK;
+  await press(7);
+  assert.deepEqual(told, [1, 3, 7], 'the answer was lost for good: by the press that learnt of it, for a page that came back');
+  s.late.at(-1)();
+  assert.deepEqual(told, [1, 3, 7]);
+  answer = { ok: false, code: 'timeout' };
+  await press(8);
+  s.late.at(-1)({ ok: false, code: 'range' });
+  answer = OK;
+  await press(9);
+  assert.deepEqual(told, [1, 3, 7, 9]);
+});
+
+test('a preview of the GM without an answer is simply asked again', async () => {
+  const s = setup({ gm: true, answer: { ok: false, code: 'timeout' } });
+  await s.casting.request({ ability: 'zap', caster: 'me', aim: {}, dry: true });
+  assert.deepEqual(s.toasts, ['Сервер не ответил']);
+  assert.equal('rid' in s.sent[0][1], false);
 });
 
 test('a cast the sheet cannot pay for is told in the server\'s own words', async () => {

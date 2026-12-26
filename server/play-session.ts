@@ -243,6 +243,7 @@ export function openPlaySessions(o:{
   function pause():void {
     // the lines that come between leave and close (the pages that drop) are still this file's: the number is taken last
     if(leaving&&chronicle) carriedOut=chronicle.carry();
+    if(carriedOut&&lossy) carriedOut={...carriedOut,lossy:true};
     if(carriedOut&&fresh!==null&&o.clock()-fresh.at<FRESH_MS) carriedOut={...carriedOut,news:fresh.text};
     chronicle?.close();chronicle=null;
     state={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
@@ -288,10 +289,13 @@ export function openPlaySessions(o:{
           const before=baseline;
           const previous={...state},wasLossy=lossy;
           const snapshot=checkedCheckpoint(capture(),o.scene,o.hooks);
-          const starting={rev:state.rev+1,active:false,id:randomUUID(),startedAt:o.clock(),stoppedAt:null,hasStart:true};
-          lossy=false;
-          try {write(starting,snapshot);} catch(e) {lossy=wasLossy;throw e;}
-          baseline=snapshot;state=starting;
+          // the table was here before in the same session: its start stays the one «Вернуть к началу» promises
+          const cameBack=before!==null&&carrying!==undefined&&record?.session===carrying.session;
+          const start=cameBack?before:snapshot;
+          const starting={rev:state.rev+1,active:false,id:cameBack?state.id:randomUUID(),startedAt:cameBack?state.startedAt:o.clock(),stoppedAt:null,hasStart:true};
+          lossy=carrying?.lossy===true;
+          try {write(starting,start);} catch(e) {lossy=wasLossy;throw e;}
+          baseline=start;state=starting;
           chronicle=o.chronicle===false?null:openRecord(carrying);carrying=undefined;
           if(o.chronicle!==false&&chronicle?.file()===null) {baseline=before;state=previous;lossy=wasLossy;chronicle=null;persist();return{ok:false,code:'internal',msg:'Не удалось открыть запись сессии.'};}
           if(chronicle?.trouble()) lossy=true;

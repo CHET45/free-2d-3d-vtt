@@ -54,6 +54,25 @@ export function joinOffer(table: Table, cls: string): Tpl {
     @click=${() => void sendTurn(table, { kind: 'join', tokens, roll: true })}>${t('Добавить видимых и бросить инициативу')}</button>`;
 }
 
+/** The fight goes on, and these figurines of players stand in sight out of the order: they came later. */
+function latecomers(table: Table): Id[] {
+  const { store } = table;
+  const queue = store.turn()?.queue;
+  if (!queue || (queue.at === null && !queue.spent)) return [];
+  return outside(table).shown.filter((id) => (store.charOf(id)?.owner ?? null) !== null && !fallenHere(store, id));
+}
+
+/** One button for them; nobody is added by himself. */
+export function lateOffer(table: Table, cls: string): Tpl {
+  const { store } = table;
+  const tokens = latecomers(table);
+  if (tokens.length === 0) return nothing;
+  const names = tokens.map((id) => store.nameOf(id));
+  return html`<button type="button" class=${`${cls} turn-late`} ?disabled=${store.phase() !== 'ready'}
+    title=${t`Пришли посреди боя, в порядке ходов их нет: ${names.join(', ')}. Инициативу игрок бросит сам`}
+    @click=${() => void sendTurn(table, { kind: 'join', tokens, roll: true })}><span>${names.length === 1 ? t`Добавить: ${names[0]}` : t`Добавить пришедших (${names.length})`}</span></button>`;
+}
+
 const hiddenNote = (n: number): string => t`Скрытых фигурок не в списке: ${n}. Сами они не встанут: добавьте их из меню фигурки`;
 
 /** The list behind «Список», as the shell's popover shows it. */
@@ -65,6 +84,7 @@ function queueBox(table: Table): Tpl {
   const send = (op: TurnOp) => () => void sendTurn(table, op);
   const inList = (id: Id): boolean => queue.list.some((s) => s.token === id);
   const selected = store.selection();
+  const late = latecomers(table);
   const { shown, hidden } = outside(table);
   const fallen = fallenOf(table, queue.list.map((s) => s.token));
   return html`<div class="gm-queue"><h6>${t('ПОРЯДОК ХОДОВ')}</h6>
@@ -84,9 +104,9 @@ function queueBox(table: Table): Tpl {
     <p class="sh-pop-hint">${t('Больше число — раньше ход. Ничью решает дробь: 14,5 ходит раньше 14. Бросок инициативы из листа попадает сюда сам.')}</p>`}
     ${hidden > 0 ? html`<p class="sh-pop-hint gm-queue-hidden">${hiddenNote(hidden)}</p>` : nothing}
     <div class="gm-queue-acts">
-      ${joinOffer(table, 'sh-btn pri')}
+      ${joinOffer(table, 'sh-btn pri')}${lateOffer(table, 'sh-btn pri')}
       ${queue.list.some((s) => s.init === undefined) ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${t('1к20 и инициатива из листа — каждому, у кого ещё нет числа')} @click=${send({ kind: 'roll' })}>${t('Бросить за остальных')}</button>` : nothing}
-      ${selected !== null && !inList(selected) ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: [selected] })}>${t`Добавить: ${store.nameOf(selected)}`}</button>` : nothing}
+      ${selected !== null && !inList(selected) && !late.includes(selected) ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: [selected] })}>${t`Добавить: ${store.nameOf(selected)}`}</button>` : nothing}
       ${shown.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: shown })}>${t`Добавить всех видимых (${shown.length})`}</button>` : nothing}
       ${fallen.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${fallenTitle()} @click=${() => void clearFallen(table, fallen)}>${fallenLabel(fallen.length)}</button>` : nothing}
       <button type="button" class="sh-btn" ?disabled=${off} title=${t('Не дожидаясь конца списка')} @click=${send({ kind: 'next', round: store.turn()?.round ?? 1 })}>${t('Следующий раунд')}</button>

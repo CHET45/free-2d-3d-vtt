@@ -48,7 +48,7 @@ The console names the reason of most troubles itself: **Settings** → **Server 
   character in **Abilities**.
 - **“Out of range”, “not enough …”.** The ability has a range and a price, and the line over the panel says which one is
   missing.
-- **“The GM has locked the sheets”.** You locked them. Hit points, counters and notes can be changed even so.
+- **“The GM has locked the sheets”.** You locked them. Hit points, counters, things, notes and the texts of “About” can be changed even so.
 
 ## Something was done by mistake
 
@@ -84,6 +84,9 @@ The console names the reason of most troubles itself: **Settings** → **Server 
 ## The connection breaks
 
 - **“Connection lost, reconnecting…”.** The page comes back by itself. If it does not in a minute, reload it.
+- **“The server did not answer, the ability may have worked”.** The answer was lost on the way. Press the same again: if the
+  ability has worked, it does not work a second time and spends nothing. Once the page says that it has worked, the next press
+  uses it anew. A roll, an item made and a message to the journal behave the same.
 - **It breaks for everybody at once.** Look at the window of the server. If the server fell, it starts again up to three
   times in ten minutes; look afterwards whether the last actions are in place. The recording of the session goes on by itself
   when its last event is not older than two hours, and a message tells you how long the break was. If it is another evening
@@ -106,10 +109,15 @@ computer off. The table does not move to another scene meanwhile, so that nothin
 
 - **“The disk is full”.** Free some space on the disk where the campaign lies. **Settings** → **Disk space** helps too.
 - **“The campaign folder is not where it was”.** A memory stick was pulled out, a network drive went away, or the folder was
-  renamed. Put it back where it was. An empty folder in its place is not the campaign for the table, and nothing is written there.
+  renamed. Put it back where it was. The table says so after ten seconds, also when nobody changed a thing; a drive that is gone for
+  a moment is no news. Portraits, maps and sounds may not open until the folder is back. An empty folder in its place is not the
+  campaign for the table, and nothing is written there.
 - **“The campaign folder is back, but it is another copy”.** An older folder came in place of the one before. The table stays as it is
-  and is written into it, and the files that lay there are kept in `backups`. The pictures and sounds of this evening and the
-  recording of the session may be missing: take them from the folder before.
+  and is written into it, and the files that lay there are kept in `backups`. For the first two minutes do not edit its files by hand:
+  the table writes over them. The pictures and sounds of this evening and the recording of the session may be missing: take them
+  from the folder before.
+- **“The file … is overwritten: the table has a newer one”.** You edited a file by hand while the folder was away or had only just come
+  back. Your edit is safe in the folder the message names. Copy what you need from there into the file: the table takes it over as usual.
 - **“Another program holds a file of the campaign”.** Most often an open editor, an antivirus or OneDrive. Close it, or pause
   the syncing while you play.
 - **The table was closed too early.** The window says that the last changes are not saved. At the next start the table is as it was

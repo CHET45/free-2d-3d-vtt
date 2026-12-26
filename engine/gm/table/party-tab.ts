@@ -21,7 +21,7 @@ import { hpStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
 import { createRollAsks } from './roll-asks.ts';
-import { joinOffer, sendTurn } from './turn-queue.ts';
+import { joinOffer, lateOffer, sendTurn } from './turn-queue.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export interface PartyRow {
@@ -166,7 +166,7 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
     return html`<div class="gm-item pt-turns"><p class="gm-note">${on
       ? t('Бой идёт по порядку ходов. На полосе раунда «Список» добавляет противников, «Закончить бой» его завершает.')
       : t('Начинается бой? Включите порядок ходов: фигурки игроков встанут в него сами, остальных на виду добавит одна кнопка.')}</p>
-      ${on ? joinOffer(table, 'btn') : html`<button class="btn" type="button" ?disabled=${off} @click=${() => void sendTurn(table, { kind: 'queue', on: true })}>${t('Включить порядок ходов')}</button>`}</div>`;
+      ${on ? html`${joinOffer(table, 'btn')}${lateOffer(table, 'btn')}` : html`<button class="btn" type="button" ?disabled=${off} @click=${() => void sendTurn(table, { kind: 'queue', on: true })}>${t('Включить порядок ходов')}</button>`}</div>`;
   };
 
   const asks = createRollAsks(table, () => partyRows(store), () => view.refresh());

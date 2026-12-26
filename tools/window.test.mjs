@@ -20,8 +20,8 @@ const FILES = [
   ...walk('server').filter((f) => /\.(ts|mjs)$/.test(f) && !/\.test\.|testkit|\/lang\//.test(f) && !APART.test(f)),
   'tools/run.mjs', 'tools/build.mjs', 'tools/data-folder.mjs', 'tools/config.mjs', 'tools/older-copy.mjs',
 ];
-/** What writes to the window: the log of the server and its parts, a line of its report, `say` and `complain`. */
-const WRITES = /(^|\.)(log|say|complain|words)(\?\.)?$|^log\.(write|keep)$|^lines\.push$/;
+/** What writes to the window: the log of the server and its parts (`logOnce` of store/owned.ts too), a line of its report, `say` and `complain`. */
+const WRITES = /(^|\.)(log|say|complain|words|logOnce)(\?\.)?$|^log\.(write|keep)$|^lines\.push$/;
 /** The errors that stop the start are shown there too. */
 const THROWS = /^(tools\/.*|server\/(server\.mjs|store\/(lock|owned)\.ts))$/;
 /** Said to the window in other ways than a call named above. */

@@ -6,11 +6,13 @@ import type { Settings } from '../../shared/model.ts';
 import { isPhone, onPhone } from '../shell/phone.ts';
 import type { TableHost } from '../table/host.ts';
 import type { Table } from '../table/table.ts';
+import { sendLate } from '../table/ui/late.ts';
 import type { SessionSocket } from './protocol.ts';
 import { forgetTyped } from '../shell/lang-link.ts';
 import { keepAwake } from './awake.ts';
 import { deviceSecret } from './device.ts';
-import { keepKey, PAGE_STORE } from './player-key.ts';
+import { KEY_STORE, keepKey, onLinkOpened, PAGE_STORE, useKey } from './player-key.ts';
+import { isPlayerKey } from '../../shared/validate/players.ts';
 import { PROTOCOL } from './protocol.ts';
 import { SILENT_TEXT, watchSilence } from './silence.ts';
 import { askName, createNotices, el, showKeyNeeded, switchToasts } from './ui.ts';
@@ -39,6 +41,9 @@ export function pageName(key: string | null): Promise<string> {
   const stored = loadName();
   return stored || key ? Promise.resolve(stored) : askName().then((n) => (saveName(n), n));
 }
+
+/** So long a page that goes over to another link waits for the answers to its last edits. */
+const SEND_MS = 5_000;
 
 export interface PlayerLinkOptions {
   key: string | null;
@@ -119,7 +124,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     if (err?.message === 'protocol') held = null;
     if (err?.message === 'key') {
       held = 'key';
-      showKeyNeeded();
+      keyNeeded();
     }
     const again = err?.message;
     if (again === 'full' || again === 'busy') {
@@ -133,12 +138,56 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   socket.on('connect', () => {
     held = null;
   });
-  // let in under a name the GM was asked for: the page comes back by it
-  socket.on('snapshot', ({ you }) => {
+  /** The page has been at the table: what is typed on it waits for the link (engine/table/state/outbox.ts). */
+  let played = false;
+  /** By another link this name answers: a page of somebody else begins anew. */
+  let cutAs: string | null = null;
+  const keyNeeded = (): void => showKeyNeeded(comeBackBy, key ? 'link' : null, played);
+  /** The new link in place of the one the GM changed; a page that has shown nothing yet begins anew by it. */
+  function comeBackBy(fresh: string): void {
+    if (!played) return useKey(fresh);
+    sendLate();
+    document.querySelector('.net-key[data-modal]')?.remove();
+    cutAs = store.me().name;
+    key = fresh;
+    keepKey(fresh);
+    showTitle();
+    if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, key: fresh };
+    socket.connect();
+  }
+  // a link opened in this very tab: what is typed leaves by the old one first, or waits for the new
+  onLinkOpened(async (fresh) => {
+    if (played && fresh === key && held !== 'key') return;
+    if (played && store.phase() === 'ready') {
+      sendLate();
+      store.sendNow(false);
+      for (const end = Date.now() + SEND_MS; store.unsent() && store.phase() === 'ready' && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+      socket.disconnect();
+    }
+    comeBackBy(fresh);
+  });
+  // the new link was opened beside this page: it comes back as well
+  globalThis.addEventListener?.('storage', (e) => {
+    if (held === 'key' && e.key === KEY_STORE && isPlayerKey(e.newValue) && e.newValue !== key) comeBackBy(e.newValue);
+  });
+  /** A page opened anew, a link that was lost: the page comes back by this name. */
+  const comeBackAs = (name: string): void => {
+    if (key) return;
+    saveName(name);
+    if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, name };
+  };
+  socket.on('snapshot', ({ you, waiting }) => {
     forgetTyped();
-    if (key || you.role !== 'player') return;
-    saveName(you.name);
-    if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, name: you.name };
+    played = true;
+    // somebody else's link: the page begins anew, once the words that were lost with the name are read
+    if (cutAs !== null && you.name !== cutAs) return table.whenRead(() => location.reload());
+    cutAs = null;
+    // the name it waits for too: with the old one a reload would take the request away from the GM
+    if (waiting) comeBackAs(waiting.name);
+    else if (you.role === 'player') comeBackAs(you.name);
+  });
+  socket.on('waiting', (w) => {
+    if (w) comeBackAs(w.name);
   });
   // the GM gave this player a personal link: the page plays on and comes back by it
   socket.on('key', (given, kept?: () => void) => {
@@ -159,7 +208,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     if (sentAway) {
       held = sentAway;
       sentAway = null;
-      if (held === 'key') showKeyNeeded();
+      if (held === 'key') keyNeeded();
     } else {
       setTimeout(() => socket.connect(), 1_000);
     }
@@ -178,7 +227,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
       return;
     }
     if (held === 'key') {
-      showKeyNeeded();
+      keyNeeded();
       return;
     }
     table.openLobby();

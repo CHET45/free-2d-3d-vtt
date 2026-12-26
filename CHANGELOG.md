@@ -31,6 +31,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **“Start the session” leaves the log.** It puts the line “The session has begun” there; before, everything said and rolled
   until then was gone for good. “Return to the start” takes out only the rolls, abilities and messages of the session, which stay in its
   recording; if a part of it did not reach the disk, the log stays whole.
+- “Return to the start” on a scene the table left and came back to in the same session returns it to the start of the session;
+  before, it returned it to the moment the table came back.
 - **The ✓ at “Damage the targets”** is kept by the table: it stands on every page of the game master, after a reload, a move to another scene
   and a restart, and Ctrl+Z takes it off with the damage. Before, it was lost with the page, and the damage could be dealt twice.
   Under an ability that heals the button says “Heal the targets”, and where the card does not tell, “Damage or healing”.
@@ -46,13 +48,44 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - A long log has a search over its lines. A long entry of the diary shows its beginning, and “Show all of it” the rest.
 - The log stays at its last line when a phone is turned or the window changes its size. The words “It is dark here” and a request for
   a roll no longer lie over an open panel at the side.
+- **On a bad connection nothing happens twice.** An ability, a roll, or an item made or taken from a stash, that the server did not
+  answer, may have worked all the same. The page says so now, and the same press again is not counted a second time, not even when the server
+  was started anew in between.
+- The list of a technique's stash says again which things of it are already on the table.
+- **A picture taken off the screens** goes also from the screen of a player or a television whose connection was lost at that moment. Before,
+  it stayed there, and a television has nothing to close it with.
+- **An unsent message** stays in the field of the journal, with whom it is for, when the game master moves to another scene or the page
+  is loaded anew. If it was on its way at that moment, the page says so, and sent again it does not come twice.
+- On a phone the words “Connection lost, reconnecting…” show over an open panel too.
 - The window of the table speaks Russian for a Russian campaign begun with 0.1.0 or later also on an English computer; before,
   the window was in English and the pages in Russian.
 - **A table that cannot save says so.** When the disk is full, the campaign's drive or folder is gone, or another program holds a
   file, the game master reads at once what happened and what to do, and again when everything is written. The changes wait in
   memory. The table does not move to another scene until they are saved; when a single file is not written, “Go all the same” stands
   under the refusal. An empty folder in place of the lost one is not taken for the campaign, and an older copy of it does not undo the evening.
+  A file you edited by hand while the folder was away gives way to the table, and the game master reads which file it was and where the edit is kept.
+  The game master hears of a lost folder within seconds, also when nobody changes a thing, and no picture is struck off
+  the list of the campaign meanwhile. The campaign is not offered for download then: the archive would have had no characters in it.
   Before, the reason stood only in “Settings”, and a move to another scene could lose the last changes.
+- **What a player typed is not lost.** When the game master closes the sheets, gives the character to somebody else or deletes it while the
+  player writes, the page shows “This text was not saved” with the text to copy; before, the sheet said “Saved” or closed without a word.
+  A quick note for the diary survives the move to another scene too. A player left without a character gets the choice of characters
+  with the reason, and a character given to him opens by itself.
+- **Somebody who comes in the middle of a fight is not forgotten.** The player reads that he is not in the turn order, and the game
+  master gets a button “Add” with the name on the round bar, in the list of the order and in the party tab. Nobody is added by himself.
+- A portrait that could not be loaded comes back by itself, also when the folder of the campaign was away for long. One that is gone
+  for good is asked for more and more rarely.
+- A new personal link opened in the tab of the game does not lose what was typed there: it is sent first. With somebody else's link
+  the page says that text of the previous player was left, and shows it to whoever asks.
+- Another name on the same page (“Change name”) starts with that player's own drafts. The message, whom it is for and the quick
+  note begun under the former name wait in this tab for that name; before, they stood in the fields and Enter sent them as the new player's.
+  The aim, the selected figure, a formula begun and an open list go too, and text that was not saved is shown only to whoever asks.
+- The hint of the locked sheets names everything a player can still change: hit points, counters, things, notes and the texts of “About”.
+- **Coming in is clearer for a player.** After a refusal there is a button to ask once more, and the page remembers the name it waits
+  under. Whoever finds no character of his own is told to check the spelling of his name. A name of spaces alone gets an answer.
+- **A personal link changed in the middle of the game** no longer costs the player what he was typing: he pastes the new link into the
+  card, or opens it beside, and the page goes on where it was. The card says that the link was changed.
+- **On a phone** the order of turns no longer slides down the map while a line about a lost connection or a pause stands under it.
 - **When the address of the table changes** during the game, the game master is told to send the players the new link. The table sees a
   new address in the home network by itself, and asks for another link when the one through the internet is no more, for example after
   the computer slept: only on a sure sign that lasts for minutes, and not more often than once in a quarter of an hour.

@@ -37,7 +37,7 @@ export function mountRollAsk(table: Table): void {
     sent = ask.id;
     view.refresh();
     await rolls.roll(spec, { shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey }, ask.id);
-    sent = null;
+    if (sent === ask.id) sent = null;
     view.refresh();
   }
 
@@ -69,6 +69,11 @@ export function mountRollAsk(table: Table): void {
   }
 
   const view = mountView(host, store, ['chars', 'tokens', 'selection', 'campaign', 'phase'], card);
+  store.on('me', () => {
+    picked = sent = null;
+    folded = false;
+    view.refresh();
+  });
   rolls.onChange(() => { if (list.length > 0) view.refresh(); });
   store.wire.on('snapshot', (s: Snapshot) => take(s.asked ?? []));
   store.wire.on('asked', take);

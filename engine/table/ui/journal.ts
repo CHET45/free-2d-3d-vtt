@@ -6,7 +6,8 @@
 // (`Policy.playerMessages`), and reads beside the choice that the GM sees such a line too.
 //
 // Text selection survives new lines: lines are keyed by their id, so a line already drawn keeps its nodes, and the
-// message field is never bound to a value, so a draft survives every redraw.
+// message field is never bound to a value, so a draft survives every redraw; the browser tab keeps it over a reload
+// (state/draft.ts).
 //
 // The row over the list picks one kind of lines (journal-text.ts); the pictures and texts the GM showed alone stand as a
 // shelf, small and side by side. A long journal also has a search over the words of its lines, within the kind picked.
@@ -23,6 +24,7 @@ import { assetUrl, nameKey, newId, sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { RollEvent, SayTo } from '../../../shared/protocol.ts';
 import type { DockTab } from '../../shell/dock.ts';
+import { arrived, keepDraft, readDraft, writer, type Draft } from '../state/draft.ts';
 import { finds, SEARCH_FROM } from '../state/find.ts';
 import { createUnread, isPrivate } from '../state/unread.ts';
 import type { StoreDeps } from '../state/store.ts';
@@ -44,6 +46,7 @@ const FORGET = t('Убрать у всех: из журнала и с полки
 const NONE = t('Такого в журнале пока нет');
 /** A timeout leaves the outcome unknown; sent again as it was, the message goes under the same request id and comes once. */
 const MAYBE_SENT = t('Сервер не ответил, сообщение могло не дойти. Оно осталось в поле: Enter отправит его ещё раз, дважды оно не придёт');
+const MAYBE_SENT_BEFORE = t('Сообщение могло не дойти. Оно осталось в поле журнала: Enter отправит его ещё раз, дважды оно не придёт');
 /** A message under way longer than this says so, ms. */
 const SLOW_MS = 1_500;
 /** Within this many px of the end, the list counts as read at the bottom and follows new lines. */
@@ -52,10 +55,11 @@ const BOTTOM_PX = 24;
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const atBottom = (box: HTMLElement): boolean => num(box.scrollHeight) - num(box.scrollTop) - num(box.clientHeight) <= BOTTOM_PX;
 
-/** What tells of new messages: the label over the bottom panel and the number on the button. Absent where nobody plays (a replay, the workshop). */
+/** What tells of new messages, the label over the bottom panel and the number on the button, and what the tab keeps of a draft. Absent where nobody plays (a replay, the workshop). */
 export interface JournalNews {
   above: HTMLElement;
   prefs: StoreDeps['prefs'];
+  tab: StoreDeps['tab'];
   /** The number on the mark; '' for none. */
   badge(text: string): void;
 }
@@ -75,6 +79,11 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   let slow = false;
   /** The message the server did not answer to, with its request id. */
   let unsure: { what: string; rid: string } | null = null;
+  /** The draft of before the page loaded anew, until the field is there to take it. */
+  let draft: Draft | null = null;
+  let drafted = false;
+  /** One more with every other player on the page: an answer to the message of the one before is not for this one's field. */
+  let seat = 0;
   let queued = false;
   let dead = false;
   /** The next paint ends at the newest line whatever the reader did: one's own message went. */
@@ -190,6 +199,50 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     host.querySelector<HTMLInputElement>('.say input')?.focus();
   }
 
+  const who = (): string => writer(store.me());
+  const keep = (text: string, rid?: string): void => {
+    if (news) keepDraft(news.tab, who(), { text, to, names, ...(rid === undefined ? {} : { sent: { rid, after: journal.entries().at(-1)?.id ?? '' } }) });
+  };
+  /** Another player on the same page: his own draft, and nothing of the one before, whose draft is kept already. */
+  function anew(): void {
+    seat++;
+    sending = slow = drafted = false;
+    unsure = draft = null;
+    to = 'all';
+    names = [];
+    find = '';
+    const field = host.querySelector<HTMLInputElement>('.say input');
+    if (field) field.value = '';
+    pops?.clear();
+    recall();
+    refresh();
+  }
+  /** The choice of whom it is for was changed: the draft goes with it. */
+  const chosen = (): void => {
+    keep(host.querySelector<HTMLInputElement>('.say input')?.value ?? '');
+    refresh();
+  };
+  /** Once, with the first snapshot: only then it is known who writes here. */
+  function recall(): void {
+    if (drafted || !news || store.phase() !== 'ready') return;
+    drafted = true;
+    const was = readDraft(news.tab, who());
+    if (was === null) return;
+    const me = store.me();
+    if (arrived(was, journal.entries(), (e) => e.kind === 'say' && e.role === me.role && (me.role === 'gm' || sameName(e.by, me.name)))) {
+      keepDraft(news.tab, who(), null);
+      return;
+    }
+    draft = was;
+    ({ to } = was);
+    names = [...was.names];
+    if (was.sent) {
+      unsure = { what: JSON.stringify([was.text.trim(), to, names]), rid: was.sent.rid };
+      table.toast(MAYBE_SENT_BEFORE);
+    }
+    refresh();
+  }
+
   async function send(field: HTMLInputElement): Promise<void> {
     const text = field.value.trim();
     if (!text || sending) return;
@@ -197,12 +250,24 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     const whom = [...names];
     const what = JSON.stringify([text, to, whom]);
     const rid = unsure?.what === what ? unsure.rid : newId();
+    const at = seat;
+    const from = who();
     const late = setTimeout(() => {
+      if (at !== seat) return;
       slow = true;
       refresh();
     }, SLOW_MS);
+    keep(text, rid);
     const res = await journal.say(text, to, whom, rid);
     clearTimeout(late);
+    if (at !== seat) {
+      // the field is another's by now: only the draft of the one who wrote it learns how it ended
+      const was = news ? readDraft(news.tab, from) : null;
+      if (was?.sent?.rid !== rid) return;
+      if (res.ok) keepDraft(news!.tab, from, null);
+      else if (res.code !== 'timeout') keepDraft(news!.tab, from, { text: was.text, to: was.to, names: was.names });
+      return;
+    }
     sending = false;
     unsure = !res.ok && res.code === 'timeout' ? { what, rid } : null;
     if (slow) {
@@ -210,11 +275,13 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       refresh();
     }
     if (!res.ok) {
+      if (res.code !== 'timeout') keep(field.value);
       table.toast(res.code === 'timeout' ? MAYBE_SENT : t`Не отправлено: ${refusalText(res)}`);
       return;
     }
     // the field may hold a new draft by now; only the sent text goes
     if (field.value.trim() === text) field.value = '';
+    keep(field.value);
     // only the GM's page knows who is on the line
     const away = gm ? whom.filter((name) => !store.roster().some((r) => sameName(r.name, name))) : [];
     if (away.length > 0) table.toast(t`Сейчас не на связи: ${away.join(', ')}. Сообщение ждёт в журнале`);
@@ -242,7 +309,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     const choice = (v: SayTo, label: string) => html`<button type="button" aria-pressed=${String(to === v)} @click=${() => {
       to = v;
       names = [];
-      refresh();
+      chosen();
     }}>${label}</button>`;
     const choose = (name: string) => {
       if (gm) names = names.some((n) => sameName(n, name)) ? names.filter((n) => !sameName(n, name)) : [...names, name];
@@ -254,7 +321,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
         to = 'player';
         names = [name];
       }
-      refresh();
+      chosen();
     };
     // the GM: those on the line; a player: the owners of the characters this page holds, himself left out
     const me = store.me().name;
@@ -266,12 +333,13 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       title=${authorOf(n)?.name ?? n} @click=${() => choose(n)}>${n}</button>`;
     const everyone = html`<button type="button" aria-pressed=${String(names.length === 0)} @click=${() => {
       names = [];
-      refresh();
+      chosen();
     }}>${t('Всем')}</button>`;
     const authorOf = authorsOf(store.chars());
     return html`<div class="say">
       <input class=${names.length > 0 || to === 'gm' ? 'f jr-private' : 'f'} type="text" enterkeyhint="send" maxlength=${LIMITS.sayText}
         placeholder=${names.length > 0 ? t`Лично: ${names.join(', ')}. Enter — отправить` : t('Сообщение. Enter — отправить')} aria-label=${t('Сообщение в журнал')}
+        @input=${(e: Event) => keep((e.currentTarget as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Escape') {
             // leaves the field with the draft kept; the next Escape reaches the table (the dock closes)
@@ -339,6 +407,11 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     // read again here too: a rename or a watcher becoming a player changes the viewer without a change of characters
     authors = authorsKey();
     render(template(), host);
+    const field = host.querySelector<HTMLInputElement>('.say input');
+    if (draft !== null && field) {
+      if (field.value === '') field.value = draft.text;
+      draft = null;
+    }
     const box = host.querySelector<HTMLElement>('.msgs');
     if (box) {
       // the same list every time (`observe` again would report it again)
@@ -385,7 +458,11 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     const l = lineView(e, ctx());
     if (l.kind === 'msg' && l.body.type === 'text') pops.show({ who: l.who, color: l.color, note: l.body.note ?? '', text: l.body.text });
   });
-  const offWho = store.on(['phase', 'selection'], look);
+  const offMe = store.on('me', anew);
+  const offWho = store.on(['phase', 'selection'], () => {
+    recall();
+    look();
+  });
   const offRolls = news ? table.rolls.onChange(refresh) : () => {};
   const offRoster = store.on('roster', () => gm && refresh());
   // whether players may write to each other
@@ -406,6 +483,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     pops?.clear();
     refresh();
   });
+  recall();
   paint();
 
   return {
@@ -415,6 +493,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       dead = true;
       offJournal();
       offLine();
+      offMe();
       offWho();
       offRoster();
       offRolls();

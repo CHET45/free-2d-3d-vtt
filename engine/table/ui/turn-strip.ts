@@ -63,6 +63,19 @@ function waitsForGm(table: Table): boolean {
   return mine.length > 0 && mine.every((s) => s.init !== undefined);
 }
 
+/** The fight goes on, and this player's figurine stands on the scene with none of his in the order: he came later, or was taken out. */
+function leftOut(table: Table): boolean {
+  const { store } = table;
+  const own = (id: Id): boolean => {
+    const c = store.charOf(id);
+    return c !== undefined && isMine(store.me(), c);
+  };
+  const queue = store.turn()?.queue;
+  if (table.role !== 'player' || !queue || queue.at === null) return false;
+  const inside = queue.list.map((s) => s.token);
+  return !inside.some(own) && store.tokens().some((x) => own(x.id) && !fallenHere(store, x.id));
+}
+
 /** This player's word in the order: «Ваш ход» with the button that passes it on, «Вы следующий», or whom he waits for. */
 export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
   const { store } = table;
@@ -104,7 +117,8 @@ export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
 export function turnStrip(table: Table, word: () => Tpl): Tpl {
   const { store } = table;
   const queue = store.turn()?.queue;
-  if (!queue || (queue.list.length === 0 && !queue.unseen)) return nothing;
+  const out = queue !== undefined && !queue.unseen && leftOut(table);
+  if (!queue || (queue.list.length === 0 && !queue.unseen && !out)) return nothing;
   const at = queue.unseen ? null : queue.at;
   const off = store.phase() !== 'ready';
   const roller = awaited(table);
@@ -126,5 +140,6 @@ export function turnStrip(table: Table, word: () => Tpl): Tpl {
     }))}
     ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller.char, roller.token)}>${roller.named ? t`Бросить инициативу: ${roller.name}` : t('Бросить инициативу')}</button>`}
     ${queue.unseen ? html`<div class="turn-word other" role="status">${t('Ходит тот, кого вы сейчас не видите')}</div>` : said}
+    ${out ? html`<div class="turn-word out" role="status">${t('Вас нет в порядке ходов. Скажите ведущему')}</div>` : nothing}
   </div>`;
 }

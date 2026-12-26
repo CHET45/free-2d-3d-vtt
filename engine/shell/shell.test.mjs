@@ -517,6 +517,27 @@ test('the page knows where the round and the order of turns end: a phone puts it
   assert.match(session, /\.sh-notices > \.net-notices \{[^}]*var\(--sh-nt/);
 });
 
+test('on a phone a notice hangs under the order of turns and never pushes it down the map', () => {
+  const was = globalThis.matchMedia;
+  globalThis.matchMedia = (query) => ({ matches: query.includes('760px'), media: query, addEventListener() {}, removeEventListener() {} });
+  try {
+    const b = bench();
+    stage1300(b);
+    const px = (name) => parseFloat(b.hud.style.getPropertyValue(name)) || 0;
+    b.shell.strip.getBoundingClientRect = () => ({ left: 107, top: px('--sh-ty'), right: 283, bottom: px('--sh-ty') + 92, width: 176, height: 92 });
+    const notice = document.createElement('div');
+    b.shell.notices.appendChild(notice);
+    notice.getBoundingClientRect = () => ({ left: 12, top: px('--sh-nt'), right: 378, bottom: px('--sh-nt') + 36, width: 366, height: 36 });
+    b.shell.setTurn({ measure: () => ({ full: 1400, short: 1300, min: 200 }), place() {} });
+    for (let i = 0; i < 5; i++) b.shell.relayout();
+    assert.equal(px('--sh-ty'), 56, 'under the row of the scene button, as without a notice');
+    assert.equal(px('--sh-nt'), 156);
+    assert.equal(px('--sh-tb'), 192, 'what stands below keeps clear of the notice');
+  } finally {
+    globalThis.matchMedia = was;
+  }
+});
+
 test('with nothing to show the bar region is centred on row 0 and nothing is placed', () => {
   const b = bench();
   stage1300(b);

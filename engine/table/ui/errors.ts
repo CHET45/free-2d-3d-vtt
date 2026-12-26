@@ -67,6 +67,9 @@ export function errorText(res: { code: string; msg?: string }): string {
   return lang() !== 'ru' && why === reason && /[А-Яа-яЁё]/.test(why) ? text : `${text}: ${why}`;
 }
 
+/** A thing asked for (made, taken out) and no answer: pressed again it goes under the same id (state/once.ts). */
+export const MAYBE_MADE = t('Сервер не ответил, предмет мог появиться. Нажмите ещё раз: второго не будет');
+
 /** What to tell of a refused act: the server's own sentence when it sent one, else the words for its code. */
 export const refusalText = (res: { code: string; msg?: string }): string => (res.msg ? heard(res.msg) : errorText(res));
 

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Issue, Result } from '../../shared/issue.ts';
 import type { Collection } from '../../shared/model.ts';
 import type { Notice } from '../../shared/protocol.ts';
@@ -709,4 +710,33 @@ test('a value over the limit is not written: the file the next start reads stays
   await file.flush();
   assert.deepEqual(JSON.parse(r.text()).tokens, [{ id: 't0', x: 2 }]);
   assert.deepEqual(file.problems(), []);
+});
+
+test('a file that takes no write for long is one line of the log, and one more once it is written', async () => {
+  const r = room({ text: printTable(table(1)) });
+  let why: string | null = 'EBUSY';
+  const fault = (step: string) => {
+    if (step === 'rename' && why !== null) throw fsError(why);
+  };
+  const { file } = await r.open({ fault, delaysMs: [], retryMs: 5 });
+  void file.set(table(2));
+  const lines = () => r.log.filter((x) => x.includes('tables/example.json'));
+  const until = async (n: number) => {
+    for (const end = performance.now() + 10_000; lines().length < n && performance.now() < end;) await sleep(10);
+    // tried many times more: the same reason is said once
+    await sleep(100);
+  };
+  await until(1);
+  assert.deepEqual(lines(), ['Файл tables/example.json не записан: файл занят другой программой; повторю']);
+  // another reason is news
+  why = 'ENOSPC';
+  await until(2);
+  assert.equal(lines().length, 2);
+  assert.match(lines()[1], /нет места на диске/);
+  why = null;
+  await until(3);
+  assert.deepEqual(lines().slice(2), ['Файл tables/example.json записан']);
+  void file.set(table(3));
+  await file.flush();
+  assert.equal(lines().length, 3);
 });

@@ -93,11 +93,21 @@ export function pageKey(): string | null {
   held = key;
   // a personal link opened in a tab that shows the table already changes only what follows `#`, which loads nothing
   globalThis.addEventListener?.('hashchange', () => {
-    if (new URLSearchParams(location.hash.slice(1)).has('key')) location.reload();
+    if (!new URLSearchParams(location.hash.slice(1)).has('key')) return;
+    if (opened === null) return location.reload();
+    const link = takeKey(String(location.href), { get: () => null, set() {} });
+    history.replaceState(history.state, '', link.address);
+    if (link.key !== null) opened(link.key);
   });
   return key;
 }
 let held: string | null | undefined;
+
+/** Told of a personal link opened in the tab of this page, in place of a page loaded anew; the key is not kept yet. */
+let opened: ((key: string) => void) | null = null;
+export function onLinkOpened(fn: typeof opened): void {
+  opened = fn;
+}
 
 /** The GM gave this player his personal link while he plays: kept as if he had opened it. */
 export function keepKey(key: string): void {

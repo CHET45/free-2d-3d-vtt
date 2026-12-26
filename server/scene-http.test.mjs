@@ -3,12 +3,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PROTOCOL } from '../shared/protocol.ts';
+import { EN_GM } from '../engine/gm/lang/en.ts';
 import { connectClient } from './testkit.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -234,6 +235,35 @@ test('an earlier arrangement and the archive of the campaign are for the GM alon
   const next = Buffer.from(await (await fetch(`${base}/gm/api/campaign`, { headers: { cookie: gm } })).arrayBuffer());
   rmSync(join(work, 'starter.json'));
   assert.ok(next.includes('starter.json{"probe":1}'));
+});
+
+test('no archive while the folder of the campaign is gone: it would have no campaign in it', async () => {
+  const headers = { cookie: gm };
+  const dir = join(work, 'campaign');
+  // on Windows a file open at this very moment holds the folder
+  const move = async (from, to) => {
+    for (const end = performance.now() + 30_000; ; await new Promise((done) => setTimeout(done, 3))) {
+      try {
+        return renameSync(from, to);
+      } catch (e) {
+        if (performance.now() > end) throw e;
+      }
+    }
+  };
+  await move(dir, `${dir}-away`);
+  try {
+    for (const at of ['?check', '']) {
+      const no = await fetch(`${base}/gm/api/campaign${at}`, { headers });
+      assert.equal(no.status, 409, at);
+      const { error } = await no.json();
+      assert.match(error, /^Папки кампании нет на прежнем месте/);
+      assert.ok(EN_GM[error], 'said in English too');
+    }
+    assert.ok(!existsSync(dir));
+  } finally {
+    await move(`${dir}-away`, dir);
+  }
+  assert.equal((await fetch(`${base}/gm/api/campaign?check`, { headers })).status, 200);
 });
 
 test('a note to a scene is in the archive of the campaign and in nothing a player gets', async () => {

@@ -31,6 +31,10 @@ const PAGE_STUBS = {
   '/engine/gm/table/turn-tab.ts': stub(
     'export function turnActions(table) { return globalThis.__gmPage.turnActions(table); }',
   ),
+  '/engine/gm/replay/run.ts': stub(
+    'export const replaySession = () => globalThis.__gmPage.replay;\nexport async function startReplay(ctx, session, page) { page.mount(ctx, globalThis.__gmPage.io({}), { toast() {}, clock: { now: Date.now, dispose() {} } }); globalThis.__gmPage.order.push(session); }',
+  ),
+  '/engine/gm/replay/storage.ts': stub('export function keepStorageApart() {}'),
   '/engine/table/turns.ts': stub('export function attachTurns(table, options) { return globalThis.__gmPage.attachTurns(table, options); }'),
 };
 const IO_STUB = stub('export function io(o) { return globalThis.__gmPage.io(o); }');
@@ -41,7 +45,7 @@ registerHooks({
     if (specifier === 'socket.io-client' && parent.endsWith('/engine/net/protocol.ts')) {
       return { url: IO_STUB, format: 'module', shortCircuit: true };
     }
-    if (parent.endsWith('/engine/gm/net.ts') && /^\.\.?\//.test(specifier)) {
+    if (/\/engine\/gm\/(net|replay\/page)\.ts$/.test(parent) && /^\.\.?\//.test(specifier)) {
       const target = new URL(/\.[a-z]+$/.test(specifier) ? specifier : `${specifier}.ts`, parent).href;
       const hit = Object.keys(PAGE_STUBS).find((tail) => target.endsWith(tail));
       if (hit) return { url: PAGE_STUBS[hit], format: 'module', shortCircuit: true };
@@ -129,6 +133,7 @@ beforeEach(() => {
     order: [],
     placed: [],
     turnExtra: () => null,
+    replay: null,
     turns: null,
     table: null,
     io(o) {
@@ -188,7 +193,7 @@ async function openPage(o = {}) {
   };
   const scene = { title: 'Проверка' };
   const gmModule = { run() {} };
-  startGmSession(scene, gmModule);
+  startGmSession(scene, gmModule, undefined, o.level);
   await wait(60);
   assert.equal(page.starts.length, 1, 'the GM layer starts once');
   assert.equal(page.starts[0].scene, scene);
@@ -208,6 +213,7 @@ async function openPage(o = {}) {
   app.ctx.ui.hud.append(shell.panel);
   shell.panel.append(sceneTab);
   page.starts[0].hooks.extend(app.ctx, { ...gmData(), ...o.data }, sceneTab, shell);
+  if (page.replay) return { app, shell, sceneTab };
   shell.panel.append(page.hosts.players, page.hosts.settings);
   return { app, shell, sceneTab, players: page.hosts.players, settings: page.hosts.settings };
 }
@@ -230,6 +236,19 @@ test('the GM page connects at once, builds the table, the figurine layer, the ab
   assert.equal(page.turns.table, page.table);
   assert.equal(page.turns.options.extra, page.turnExtra, '«‹» and «Следующий раунд» reach the round bar');
   assert.equal(page.turns.options.idle, undefined, 'no «Начать бой»: the fight is by rounds');
+});
+
+test('a level has its storeys and its opened wall on the live table and in a replay, its settings on the live one alone', async () => {
+  const level = {
+    floors(table) { page.order.push(`storeys ${table.role}`); return null; },
+    editor() { page.order.push('settings'); return { open() {} }; },
+  };
+  await openPage({ level });
+  assert.deepEqual(page.order.slice(0, 4), ['socket', 'storeys gm', 'settings', 'tokens']);
+  page.table.clock.dispose();
+  Object.assign(page, { starts: [], order: [], replay: '2026-11-20-1' });
+  await openPage({ level });
+  assert.deepEqual(page.order, ['socket', 'storeys gm', 'tokens', 'abilities', '2026-11-20-1']);
 });
 
 test('the 3D page gives the table its seams: the placing of figurines, the block «Туман войны»', async () => {

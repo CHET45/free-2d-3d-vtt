@@ -61,6 +61,21 @@ test('no ack in time, or a link that drops first, is a timeout', async () => {
   assert.deepEqual(await cut, { ok: false, code: 'timeout' });
 });
 
+test('who asks to hear a late ack gets it after the timeout; one in time, or a link that dropped, tells nothing more', async () => {
+  const { socket, out, answer } = fakeSocket();
+  const wire = socketWire(socket);
+  const heard = [];
+  const ask = (ms) => wire.request('cast', { ability: 'punch' }, ms, (res) => heard.push(res));
+  const [slow, cut, quick] = [ask(1), ask(1), ask(60_000)];
+  assert.ok(out[0].ms > 1000, 'the socket itself waits longer');
+  assert.deepEqual([await slow, await cut], Array(2).fill({ ok: false, code: 'timeout' }));
+  answer(0, null, { ok: true, id: 'c1' });
+  answer(1, new Error('socket has been disconnected'));
+  answer(2, null, { ok: true, id: 'c2' });
+  assert.deepEqual(await quick, { ok: true, id: 'c2' });
+  assert.deepEqual(heard, [{ ok: true, id: 'c1' }]);
+});
+
 test('an answer that is not an ack is a server error, never a success', async () => {
   const { socket, answer } = fakeSocket();
   const wire = socketWire(socket);

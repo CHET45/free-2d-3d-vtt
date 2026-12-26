@@ -14,6 +14,7 @@ import type { Step } from '../state/edits.ts';
 import { parseNumber } from '../state/parse.ts';
 import { hpPercent } from '../state/read.ts';
 import type { Target } from '../state/store.ts';
+import { bringBack } from '../picture-back.ts';
 import type { Table } from '../table.ts';
 import { whyNot } from './errors.ts';
 import { field } from './field.ts';
@@ -41,7 +42,11 @@ function firstLetter(name: string): string {
 }
 
 const shown = (e: Event) => ((e.currentTarget as HTMLElement).hidden = false);
-const broken = (e: Event) => ((e.currentTarget as HTMLElement).hidden = true);
+const broken = (e: Event) => {
+  const face = e.currentTarget as HTMLImageElement;
+  face.hidden = true;
+  bringBack(face);
+};
 
 /** The portrait; without one, or when it does not load: the first letter of the name on the look's colour. */
 export function avatar(c: Pick<CharView, 'name' | 'portrait' | 'look'>, size: number, url = assetUrl): Tpl {

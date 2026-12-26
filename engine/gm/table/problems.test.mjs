@@ -246,6 +246,17 @@ test('no file problems: no badge, and the section says the files are fine', () =
   assert.match(text(host), /Файлы кампании в порядке/);
 });
 
+test('the campaign folder itself is gone: the row names it, and nobody says that the files are fine', () => {
+  const { b, host, badge } = settingsBench();
+  b.connect({ ...snapshot({ you: { role: 'gm', name: '' } }), problems: [] });
+  b.socket.fire('problems', [problem({ file: '', kind: 'busy', pending: true, actions: [], issues: [{ path: '', code: 'missing', level: 'error', msg: 'папки кампании нет на прежнем месте' }] })]);
+  dom.flush();
+  assert.equal(badge().textContent, '1');
+  assert.match(text(host), /Папка кампании/);
+  assert.match(text(host), /нет на прежнем месте/);
+  assert.doesNotMatch(text(host), /в порядке/);
+});
+
 test('a repair asks once more before it goes to the server', () => {
   const { b, host } = settingsBench();
   b.connect({ ...snapshot({ you: { role: 'gm', name: '' } }), problems: [problem()] });

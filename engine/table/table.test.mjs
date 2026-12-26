@@ -1,7 +1,7 @@
 // The table of one page (contract section 4.6): the store on the page's socket, the HUD hosts, the reload layer,
 // entering the scene, uploads, the camera, slots, and the toasts that belong to the table rather than to a panel.
 
-import { dom, click, text } from './ui/fake-html.mjs';
+import { byText, dom, click, text } from './ui/fake-html.mjs';
 import { card, campaign, gm, settle, sheet, snapshot, tableBench, token } from './ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
@@ -302,8 +302,39 @@ test('a character given to the player or taken away by the GM is announced; the 
     return { ok: true };
   });
   await b.store.releaseChar('tolya');
-  b.delta({ gone: { chars: ['yuli'] } });
   assert.deepEqual(b.toasts, []);
+  b.delta({ gone: { chars: ['yuli'] } });
+  assert.deepEqual(b.toasts, ['Персонаж «Юлий» удалён']);
+});
+
+test('after another name on the page nothing of the former player\'s is in front of the next one', async () => {
+  const b = tableBench();
+  const shell = b.app.ctx.ui.shell;
+  b.connect(snapshot({ chars: [own()], tokens: [token('t1', 'yuli')] }));
+  b.store.select('t1');
+  b.table.openSheet({ char: 'yuli', token: null });
+  b.table.rolls.setNext('adv');
+  b.socket.answer('char:patch', () => ({ ok: false, code: 'forbidden' }));
+  b.store.patchChar('yuli', { notes: 'Сундук под третьей доской, ключ у трактирщика.' });
+  b.socket.answer('rename', () => {
+    b.delta({ gone: { chars: ['yuli'], tokens: ['t1'] } });
+    return { ok: true, name: 'Боря', carried: 0 };
+  });
+  click(b.hud.querySelectorAll('button').find((x) => x.getAttribute('aria-label') === 'Кубики'));
+  dom.flush();
+  assert.ok(document.querySelector('.dice-formula'));
+  await b.store.rename('Боря', true);
+  await settle();
+  dom.flush();
+  assert.match(text(document.querySelector('.unsaved')), /Остался несохранённый текст прежнего игрока/);
+  assert.equal(document.querySelector('.unsaved textarea'), null);
+  click(byText(document.querySelector('.unsaved'), 'button', 'Показать'));
+  assert.equal(document.querySelector('.unsaved textarea').value, 'Сундук под третьей доской, ключ у трактирщика.');
+  assert.equal(b.store.selection(), null);
+  assert.equal(b.table.rolls.next(), null);
+  assert.equal(document.querySelector('.dice-formula'), null, 'the tray with a formula begun');
+  assert.equal(shell.dock.visible('sheet'), false);
+  assert.equal(b.toasts.some((x) => x.includes('удалён')), false, 'the character is not deleted, the page is another player\'s');
 });
 
 test('a name the server accepted in a rename becomes the name of the next handshake', async () => {

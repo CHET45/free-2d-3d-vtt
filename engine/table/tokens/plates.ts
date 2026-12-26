@@ -9,6 +9,7 @@ import type { HpBar } from './math.ts';
 import { t } from '../../../shared/i18n.ts';
 import { iconHtml } from '../../shell/icons.ts';
 import type { Wounds } from '../../../shared/view.ts';
+import { bringBack } from '../picture-back.ts';
 
 export interface PlateData {
   /** The label of the token, else the name of its character. */
@@ -207,6 +208,12 @@ export function createPlates(layer: HTMLElement): Plates {
     chip.addEventListener('error', () => {
       chip.hidden = true;
       dot.hidden = false;
+      bringBack(chip);
+    });
+    chip.addEventListener('load', () => {
+      if (!chip.hasAttribute('src')) return;
+      chip.hidden = false;
+      dot.hidden = true;
     });
     const name = el('span', 'tk-name');
     const high = el('span', 'tk-badge tk-high');

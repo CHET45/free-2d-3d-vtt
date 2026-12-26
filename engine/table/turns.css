@@ -42,9 +42,11 @@
 .turn-n { position: absolute; right: -5px; bottom: -3px; padding: 0 4px; font: 600 10px / 1.4 system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; background: #111318; border: 1px solid var(--line); border-radius: 99px; }
 /* one of several alike: its number, light on the dark corner where the initiative is not */
 .turn-no { position: absolute; left: -3px; top: -2px; min-width: 9px; padding: 0 3px; font: 700 11px / 1.35 system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; text-align: center; color: #111318; background: #f2eee6; border: 1px solid rgba(0, 0, 0, 0.6); border-radius: 99px; }
+/* a long name must not push the other buttons of the bar away */
+.turn-late > span { display: block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-roll { flex: none; font: inherit; font-size: 13px; }
 .turn-word { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 9em; font-size: 12px; line-height: 1.25; text-align: center; }
-.turn-word.other { max-width: 13em; }
+.turn-word:is(.other, .out) { max-width: 13em; }
 .turn-word.now > b { color: var(--acc); }
 .turn-done { font: inherit; font-size: 13px; padding: 3px 10px; white-space: nowrap; }
 @media (pointer: coarse) { .turn-done { min-height: 36px; } }

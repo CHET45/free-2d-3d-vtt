@@ -6,7 +6,7 @@ import type { Issue } from '../issue.ts';
 import type { AssetKind, AssetMeta, Collection, Darkness, Id, Policy } from '../model.ts';
 
 export interface FileProblem {
-  /** Relative to campaign/, forward slashes: 'abilities/hollow-purple.json'. */
+  /** Relative to campaign/, forward slashes: 'abilities/hollow-purple.json'. '': the campaign folder itself is gone. */
   file: string;
   kind: 'syntax' | 'schema' | 'encoding' | 'name' | 'size' | 'version' | 'count' | 'busy' | 'orphan' | 'asset';
   level: 'error' | 'warn';

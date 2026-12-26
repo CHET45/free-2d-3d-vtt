@@ -115,7 +115,7 @@ export function attachAbilities(table: Table): AbilitiesLayer {
   const lift = (id: string): number => (ctx.def.flat ? (table.store.token(id)?.height ?? 0) * FT : 0);
   const aiming = createAiming(host, fx.prims, { pickThing, walls, lift, keys });
   const offAim = ctx.addFrame(aiming);
-  const casting = attachCasting({ wire: table.store.wire, fx, clock: table.clock, toast: (t) => table.toast(t), gm: table.role === 'gm' });
+  const casting = attachCasting({ wire: table.store.wire, fx, clock: table.clock, toast: table.toast, name: (id) => table.store.ability(id)?.name ?? id, gm: table.role === 'gm' });
   const lab = createLab(host, fx, { frame: (position, target) => void ctx.rig.flyTo({ position, target }, true, true) });
   // lasting effects: additive light over figurines, so their frames reuse the cached shadow map
   const lasting = createLasting(host, { decor: () => ctx.state.motion !== false });

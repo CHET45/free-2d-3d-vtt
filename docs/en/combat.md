@@ -68,6 +68,8 @@ possible out of turn as well.
 - **Who is in the list.** At first the figures of the players' characters that are not hidden. Add the others from the
   menu of the figure (right click → **Add to the order of turns**) or with the buttons in **List** on the round bar.
   There you also take a figure out and type its number, and under each name stand its hit points (the list is yours alone). A fraction decides a tie: 14.5 goes before 14.
+  A player who comes in the middle of the fight is not put in by himself: a button “Add” with the name appears on the
+  round bar, in **List** and in the **Party** tab, and the player reads that he is not in the order yet.
   Before the first turn the round bar has **Add the visible and roll initiative**: every figure in sight but the fallen joins,
   and the table rolls at once for all who have no player. The hidden ones never join by themselves; **List** says how many are left.
   Or take a group: choose several figures, right click → **Into the order of turns**. All the chosen go in, and the

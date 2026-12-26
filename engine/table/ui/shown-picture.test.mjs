@@ -81,6 +81,19 @@ test('shown while the player types in a field, it leaves the field its focus: no
   assert.ok(overlay().contains(document.activeElement), 'Tab comes into the picture');
 });
 
+test('connected again after the GM took it off, the page closes it, but not one the player opened himself', () => {
+  const t = bench();
+  t.show({ asset: 'a.webp', title: 'Карта' });
+  t.show(null);
+  assert.equal(overlay(), null);
+  t.view.open({ asset: 'b.webp', title: 'Из журнала' });
+  t.show(null);
+  assert.ok(overlay());
+  t.show({ asset: 'c.webp', title: 'Другая' });
+  t.show(null);
+  assert.equal(overlay(), null);
+});
+
 test('the server sends the last one again to a page that connects anew: closed, it stays closed; another opens', () => {
   const t = bench();
   t.show({ id: 'p1', title: '', text: 'Письмо' });

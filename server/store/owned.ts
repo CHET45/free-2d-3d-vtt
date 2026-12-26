@@ -262,6 +262,8 @@ export async function openOwned<T>(
   /** Why the last write failed, Russian. */
   let lastFailure = '';
   let busyProblem: FileProblem | null = null;
+  /** What the log was last told of a write that did not happen: the same is not said at every try. Null: the file is written. */
+  let toldFailure: string | null = null;
   /** The value grew past what a start agrees to read: it is not written, the file keeps the last state that fits. */
   let sizeProblem: FileProblem | null = null;
 
@@ -294,6 +296,11 @@ export async function openOwned<T>(
     }
   }
 
+  function logOnce(line: string): void {
+    if (toldFailure !== line) env.log(line);
+    toldFailure = line;
+  }
+
   function failed(): void {
     failingSince ??= env.clock();
     if (busyProblem || env.clock() - failingSince < BUSY_PROBLEM_MS) return;
@@ -320,6 +327,8 @@ export async function openOwned<T>(
   let waiters: Array<() => void> = [];
   /** The folder of the campaign was away: bytes found in the file are of an older copy, not somebody's edit. */
   let older = false;
+  /** They may be somebody's edit all the same: it is the folder that went, or the first files of the other one were met before. */
+  let edited = false;
   /** The value flushSync last kept as .pending, so that a second exit path does not copy it again. */
   let pendingKept: T | null = null;
   /** The file name of that copy, until a state as new is in the file. */
@@ -380,6 +389,8 @@ export async function openOwned<T>(
   }
 
   function onWritten(tag: string): void {
+    if (toldFailure !== null) env.log(`Файл ${rel} записан`);
+    toldFailure = null;
     failingSince = null;
     if (busyProblem) {
       busyProblem = null;
@@ -401,7 +412,12 @@ export async function openOwned<T>(
   }
 
   function reportOutside(): void {
-    if (older) return env.log(`Файл ${rel} из вернувшейся папки кампании старее стола и перезаписан; копия ${spec.backups ? 'в backups' : 'рядом с ним'}`);
+    if (older) {
+      env.log(`Файл ${rel} из вернувшейся папки кампании старее стола и перезаписан; копия ${spec.backups ? 'в backups' : 'рядом с ним'}`);
+      // what the server alone keeps nobody edits
+      if (edited && spec.collection === 'tables') env.overwritten?.(rel, `backups/${spec.collection}/${spec.id}`);
+      return;
+    }
     // the GM can act on a changed table; the index and the relay state are the server's own bookkeeping
     if (spec.outside !== undefined || spec.collection === 'tables') {
       const n: Notice = spec.outside !== undefined
@@ -462,7 +478,7 @@ export async function openOwned<T>(
       }
       if (r.state === 'busy') {
         lastFailure = r.error;
-        env.log(`Файл ${rel} не записан: ${r.error}; повторю`);
+        logOnce(`Файл ${rel} не записан: ${r.error}; повторю`);
         return false;
       }
       const now = await readCapped(spec.file, COPY_MAX_BYTES);
@@ -473,7 +489,7 @@ export async function openOwned<T>(
       }
       if (now.state !== 'ok') {
         lastFailure = 'он изменён снаружи, а копию не сохранить';
-        env.log(`Файл ${rel} изменён снаружи, а копию не сохранить (${now.state === 'busy' ? now.error : 'он слишком большой'}); повторю`);
+        logOnce(`Файл ${rel} изменён снаружи, а копию не сохранить (${now.state === 'busy' ? now.error : 'он слишком большой'}); повторю`);
         return false;
       }
       if (flushedMidWrite !== null && now.tag === flushedMidWrite) {
@@ -487,7 +503,7 @@ export async function openOwned<T>(
       foreign = true;
     }
     lastFailure = 'он всё время меняется снаружи';
-    env.log(`Файл ${rel} всё время меняется снаружи; повторю`);
+    logOnce(`Файл ${rel} всё время меняется снаружи; повторю`);
     return false;
   }
 
@@ -512,7 +528,7 @@ export async function openOwned<T>(
       ok = await replace(bytes);
     } catch (e) {
       lastFailure = `сбой: ${textOf(e)}`;
-      env.log(`Сбой при записи ${rel}: ${textOf(e)}`);
+      logOnce(`Сбой при записи ${rel}: ${textOf(e)}`);
     }
     if (!ok) {
       dirty = true;
@@ -523,10 +539,11 @@ export async function openOwned<T>(
     for (const done of covered) done();
   }
 
-  onReturn(spec.file, () => {
+  onReturn(spec.file, (other, again) => {
     // never written, and nothing to write
     if (diskTag === null && !dirty) return;
     older = true;
+    edited = !other || again;
     dirty = true;
     parked = false;
     want(0);

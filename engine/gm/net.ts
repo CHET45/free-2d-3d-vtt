@@ -139,8 +139,13 @@ export interface GmRaised {
   extend(table: Table3D, resync: () => void): RaisedTable;
 }
 
-/** «Настроить уровень» of a scene made of a file; `blind`: why the fog of the level hides everything, or null. */
-export type LevelSettings = (table: Table3D, blind: Promise<string | null>) => { editor: SceneEditor; /** Its storeys. */ floors: Floors | null };
+/** What a scene made of a file adds to its page. */
+export interface LevelSettings {
+  /** What its table shows of it, the replay's too: its storeys, null when it is of one, and the wall opened before a figurine. */
+  floors(table: Table3D): Floors | null;
+  /** «Настроить уровень»; `blind`: why the fog of the level hides everything, or null. */
+  editor(table: Table3D, blind: Promise<string | null>): SceneEditor;
+}
 
 /** What the card of a place offers once the table is there. */
 let actionsOf: ((place: Place) => HTMLElement) | null = null;
@@ -165,8 +170,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   }, menu: (def) => table.hudButtons.addMenuItem(def) });
   // before the tabs: the head of «Объекты» shows the same steps
   mountUndo(table);
-  const level = settings?.(table, blind);
-  const editor = raised?.editor ?? level?.editor;
+  const floors = settings?.floors(table) ?? null;
+  const editor = raised?.editor ?? settings?.editor(table, blind);
   const scenes = mountScenesTab(shell, table, {
     note: noteHost,
     known: play.campaign,
@@ -345,7 +350,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   lookBtn.title = t('Перевести камеры всех игроков на то, что сейчас видите вы');
   lookBtn.addEventListener('click', () => {
     const { position, target, said } = map?.call()
-      ?? { ...calledLook(ctx, level?.floors ?? null), said: t('Камеры игроков летят к вашему виду') };
+      ?? { ...calledLook(ctx, floors), said: t('Камеры игроков летят к вашему виду') };
     socket.emit('look', { position, target });
     toast(said);
   });
@@ -556,5 +561,5 @@ export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined, 
   // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
   const replay = replaySession();
   if (replay) keepStorageApart();
-  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : (ctx, data, tab, shell) => attach(ctx, data, tab, shell, raised, settings), toggles, actions: (place) => actionsOf?.(place) ?? null }), 40);
+  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay, settings?.floors) : (ctx, data, tab, shell) => attach(ctx, data, tab, shell, raised, settings), toggles, actions: (place) => actionsOf?.(place) ?? null }), 40);
 }

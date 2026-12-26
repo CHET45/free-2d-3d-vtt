@@ -188,7 +188,8 @@ test('start aims with the ability card, sends the cast in 1500 ms and is busy wh
   s.endAim();
   const target = { token: 'foe', point: null, targets: [], dest: null };
   s.aimDone()({ aim: target, over: null });
-  assert.deepEqual(s.sent, [['cast', { ability: 'zap', caster: 'me', aim: target }, 1500]]);
+  const { rid, ...sent } = s.sent[0][1];
+  assert.deepEqual([s.sent.length, s.sent[0][0], sent, s.sent[0][2]], [1, 'cast', { ability: 'zap', caster: 'me', aim: target }, 1500]);
   assert.equal(aim.state().busy, true);
   assert.equal(aim.state().ability, 'zap');
   s.release();

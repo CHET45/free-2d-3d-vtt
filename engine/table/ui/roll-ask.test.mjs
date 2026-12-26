@@ -71,6 +71,24 @@ test('with two characters the one played is taken, another can be picked', async
   assert.equal(b.rolls()[0].char, 'yuli');
 });
 
+test('another name on the page: the character picked before is not picked for the next player', async () => {
+  const b = player([view('yuli', 'Юлий', 16), view('mira', 'Мира', 8)]);
+  b.table.store.select('t-mira');
+  b.ask(ASK);
+  const pick = b.card().querySelector('select');
+  pick.value = 'yuli';
+  pick.dispatchEvent(new Event('change'));
+  dom.flush();
+  localStorage.setItem('dnd3d-char:боря', 'mira');
+  b.socket.answer('rename', () => {
+    b.delta({ chars: [{ ...view('mira', 'Мира', 8), owner: 'Боря' }, { ...view('yuli', 'Юлий', 16), owner: 'Боря' }] });
+    return { ok: true, name: 'Боря', carried: 2 };
+  });
+  await b.store.rename('Боря', true);
+  await settle();
+  assert.ok(byText(b.card(), 'button', 'Бросить d20 −1'));
+});
+
 test('asked for one of his characters, he rolls for that one: there is nothing to pick', async () => {
   const b = player([view('yuli', 'Юлий', 16), view('mira', 'Мира', 8)]);
   b.table.store.select('t-mira');

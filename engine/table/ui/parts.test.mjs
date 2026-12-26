@@ -50,6 +50,43 @@ test('a portrait that does not load gives way to the letter, and a new one that 
   assert.equal(img.hidden, false);
 });
 
+test('a portrait that was not there is asked for again, later each time, and comes back by itself', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const asked = [];
+  const real = globalThis.Image;
+  globalThis.Image = class { constructor() { asked.push(this); } };
+  t.after(() => (globalThis.Image = real));
+  const face = () => show(avatar({ name: 'Рин', portrait: PORTRAIT.replace('0', 'f'), look: { color: '#3366cc' } }, 40)).querySelector('img');
+  const [a, b, gone] = [face(), face(), face()];
+  for (const img of [a, b, gone]) img.dispatchEvent(new Event('error'));
+  gone.remove();
+  t.mock.timers.tick(4_000);
+  assert.deepEqual(asked.map((x) => x.src), [a.getAttribute('src')], 'once for all of them');
+  asked[0].onerror();
+  t.mock.timers.tick(4_000);
+  assert.equal(asked.length, 1);
+  t.mock.timers.tick(4_000);
+  asked[1].onload();
+  assert.deepEqual([a.hidden, b.hidden, gone.hidden], [false, false, true]);
+  t.mock.timers.tick(600_000);
+  assert.equal(asked.length, 2);
+  // another portrait while the old one is on its way
+  a.dispatchEvent(new Event('error'));
+  b.dispatchEvent(new Event('error'));
+  t.mock.timers.tick(4_000);
+  a.setAttribute('src', '/media/new.webp');
+  asked[2].onload();
+  assert.equal(a.getAttribute('src'), '/media/new.webp');
+  assert.equal(b.hidden, false);
+  asked.length = 2;
+  a.setAttribute('src', b.getAttribute('src'));
+  // nobody shows it any more: nothing is asked
+  a.dispatchEvent(new Event('error'));
+  a.remove();
+  t.mock.timers.tick(600_000);
+  assert.equal(asked.length, 2);
+});
+
 test('an avatar never puts a colour that is not one into its style', () => {
   const host = show(avatar({ name: 'Юлий', portrait: null, look: { color: 'red;background:url(x)' } }, 40));
   assert.doesNotMatch(host.querySelector('.avatar').getAttribute('style'), /url/);

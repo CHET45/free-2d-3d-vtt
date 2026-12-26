@@ -4,9 +4,15 @@ Send this page to your players, or tell them the three lines that matter: open t
 your character.
 
 **Entering.** The name you type is yours, not your character's. Use the same one on every device: your characters belong to
-it. On a new device the game master may have to let you in first; the page opens by itself then. If the page is in Russian,
+it. On a new device the game master may have to let you in first; the page opens by itself then, and after a refusal you may press “Ask again”. You played here before and your
+character is not in the list? The name is probably not written as last time: “Correct it” stands there too. If the page is in Russian,
 press “English” in the first window, or later “⋯” at the bottom right and “English”. Names, notes and the descriptions of
-abilities stay as the people at the table wrote them.
+abilities stay as the people at the table wrote them. Two of you play from one computer? After “Change name” the fields hold what was begun
+under that name, and the text of the other one waits in this tab for his.
+
+If the game master changes your personal link while you play, the page asks for the new one. Do not close it: paste the new link there or
+open it beside, and what you typed is saved. A text the table could not take stays on the page under “This text was not saved”: copy it
+from there.
 
 **Your figure.** Drag it to move it; a line shows how far you have gone, and on a flat map a ring shows the cell it would stand on. A figure does not pass walls: lead it through the door
 and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press “Enter the scene”, or ask the game master to place it.

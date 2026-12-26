@@ -63,13 +63,25 @@ export const absent = (e: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes(co
 export const removeFile = (file: string): Promise<void> => rm(file, { force: true }).catch((e: unknown) => { if (!absent(e)) throw e; });
 
 const FULL = 'нет места на диске';
-const GONE = 'папки кампании нет на прежнем месте';
+export const GONE = 'папки кампании нет на прежнем месте';
 const HELD = 'файл занят другой программой';
 /** The words for a GM whose table is not written; `msg`: what the problem of the file says, with a `reason` in it. */
 export const unwrittenText = (msg: string): string => (msg.includes(FULL) ? 'Стол не сохраняется: нет места на диске. Освободите место там, где лежит кампания, и не останавливайте стол: изменения пока только в памяти, он запишет их сам.'
-  : msg.includes(GONE) ? 'Стол не сохраняется: папки кампании нет на прежнем месте. Подключите её диск или верните папку туда, где она была, и не останавливайте стол: изменения пока только в памяти, он запишет их сам.'
+  : msg.includes(GONE) ? 'Стол не сохраняется: папки кампании нет на прежнем месте. Подключите её диск или верните папку туда, где она была, и не останавливайте стол: изменения пока только в памяти, он запишет их сам. Картинки и звуки до этого могут не открываться.'
   : msg.includes(HELD) ? 'Стол не сохраняется: файл кампании держит другая программа. Закройте её (это может быть редактор, антивирус или OneDrive) и не останавливайте стол: изменения пока только в памяти, он запишет их сам.'
   : `Стол не сохраняется: ${msg}. Проверьте диск, где лежит кампания, и не останавливайте стол: он запишет всё сам, как только сможет.`);
+
+/** So many files are named to the GM, the rest are counted. */
+const NAMED = 5;
+/** The words for a GM whose files gave way to the table; `files`: each with the folder its bytes are in. Not empty. */
+export function overwrittenText(files: ReadonlyMap<string, string>): string {
+  const names = [...files.keys()].sort();
+  if (names.length === 1) return `Файл ${names[0]} перезаписан: на столе он новее. Если вы правили его руками, ваша правка цела: она в папке ${files.get(names[0])}, имя кончается на .outside.json.`;
+  const more = names.length - NAMED;
+  const named = names.slice(0, NAMED).join(', ');
+  return more > 0 ? `Файлы ${named} и ещё ${more} перезаписаны: на столе они новее. Если вы правили их руками, ваши правки целы: они в папке backups, у каждого файла своя папка, имена кончаются на .outside.json.`
+    : `Файлы ${named} перезаписаны: на столе они новее. Если вы правили их руками, ваши правки целы: они в папке backups, у каждого файла своя папка, имена кончаются на .outside.json.`;
+}
 
 /** Why the disk refused, Russian, ready to show. */
 export function reason(e: unknown, doing: 'чтения' | 'записи'): string {
@@ -190,7 +202,8 @@ interface Root {
   /** Something of a campaign lay there as the table opened: a folder with nothing of the kind is not it. */
   known: boolean;
   away: boolean;
-  back: Set<(other: boolean) => void>;
+  back: Set<(other: boolean, again: boolean) => void>;
+  left: Set<() => void>;
   again: ReturnType<typeof setTimeout> | null;
 }
 const roots = new Map<string, Root>();
@@ -230,7 +243,7 @@ export function holdRoot(dir: string, yes: boolean): void {
   const root = path.resolve(dir);
   const held = roots.get(root);
   if (yes) {
-    if (!held) roots.set(root, { mark: writeMark(root), known: holdsCampaign(root), away: false, back: new Set(), again: null });
+    if (!held) roots.set(root, { mark: writeMark(root), known: holdsCampaign(root), away: false, back: new Set(), left: new Set(), again: null });
     return;
   }
   if (!held) return;
@@ -249,10 +262,15 @@ function rootOf(file: string): [string, Root] | null {
 }
 /**
  * `fn` runs when the folder was away and is there again: from then on the memory of the table is newer than all its files.
- * `other`: it is not the folder that went but another copy of it; it runs once more when the rest of that has arrived.
+ * `other`: it is not the folder that went but another copy of it; it runs once more (`again`) when the rest of that has arrived.
  */
-export function onReturn(file: string, fn: (other: boolean) => void): void {
+export function onReturn(file: string, fn: (other: boolean, again: boolean) => void): void {
   rootOf(file)?.[1].back.add(fn);
+}
+
+/** `fn` runs when the folder is found gone; it may be back in a moment (`onReturn`). */
+export function onAway(file: string, fn: () => void): void {
+  rootOf(file)?.[1].left.add(fn);
 }
 
 /** Throws when `file`, a folder too, is of an open table whose folder is gone. */
@@ -270,7 +288,10 @@ export function inPlace(file: string): void {
   const same = held.mark !== null && mark === held.mark;
   const there = same || (fs.existsSync(root) && (holdsCampaign(root) || (held.mark === null && !held.known)));
   if (!there) {
-    held.away = true;
+    if (!held.away) {
+      held.away = true;
+      for (const fn of held.left) fn();
+    }
     throw gone();
   }
   // without a mark one copy is not told from another
@@ -278,13 +299,13 @@ export function inPlace(file: string): void {
   if (!held.away && !other) return;
   held.away = false;
   if (other) held.mark = writeMark(root);
-  const tell = () => {
-    for (const fn of held.back) fn(other);
+  const tell = (again: boolean) => {
+    for (const fn of held.back) fn(other, again);
   };
   if (held.again) clearTimeout(held.again);
-  held.again = other ? setTimeout(tell, ARRIVING_MS) : null;
+  held.again = other ? setTimeout(tell, ARRIVING_MS, true) : null;
   held.again?.unref();
-  tell();
+  tell(false);
 }
 /** The same for who looks all the time: a share that answers slowly does not stop the table meanwhile. */
 export async function inPlaceSoon(file: string): Promise<void> {

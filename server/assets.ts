@@ -25,7 +25,7 @@ import { sniffImage, sniffKind, sniffSound } from '../shared/sniff.ts';
 import { ORDER, printJson } from '../shared/stable-json.ts';
 import { parseAssetIndex } from '../shared/validate.ts';
 import type { Actor } from '../shared/view.ts';
-import { absent, makeFolder, readCapped, removeGuarded } from './store/atomic.ts';
+import { absent, inPlace, makeFolder, readCapped, removeGuarded } from './store/atomic.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 import { pollDir } from './store/poll.ts';
@@ -735,6 +735,12 @@ export async function openAssets(
       handle = await open(path.join(assetsDir, id), 'r');
     } catch (e) {
       if (!absent(e)) throw e;
+      try {
+        inPlace(assetsDir);
+      } catch {
+        // the whole folder is away: the file comes back with it
+        return notFound(res);
+      }
       forget(id);
       return notFound(res);
     }

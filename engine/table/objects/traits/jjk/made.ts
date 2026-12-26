@@ -17,10 +17,11 @@ import type { AimData } from '../../../../../shared/protocol.ts';
 import type { CastPrelude } from '../../../table.ts';
 import type { TableHost } from '../../../host.ts';
 import type { Table } from '../../../table.ts';
-import { errorText, refusalText } from '../../../ui/errors.ts';
+import { errorText } from '../../../ui/errors.ts';
 import type { Tpl } from '../../../ui/view.ts';
 import { controlBlock } from '../../control.ts';
 import { PLAYER_HAND_MODE } from '../../hand.ts';
+import { createThingAsks } from './ask-thing.ts';
 import { t } from '../../../../../shared/i18n.ts';
 
 const NOTHING = t('Ничего');
@@ -38,6 +39,7 @@ export interface MadeLayer {
 /** `layer` is only asked to drop its selection; the workshop, which has no object layer, hands a stand-in. */
 export function attachMade<C extends TableHost>(table: Table<C>, layer: { select(id: Id | null): void }): MadeLayer {
   const { store, ctx } = table;
+  const things = createThingAsks(table);
   const host = document.createElement('div');
   host.className = 'made-host';
   ctx.ui.shell.hud.above.appendChild(host);
@@ -127,6 +129,13 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
     if (picking !== null) paint();
   });
 
+  /** One more with every other player: a list still on its way to the one before opens for nobody. */
+  let seat = 0;
+  const offMe = store.on('me', () => {
+    seat++;
+    close(null);
+  });
+
   async function catalog(list: string): Promise<CatalogItem[] | null> {
     const res = await store.wire.request<{ items: CatalogItem[] }>('construct:list', list === CONSTRUCT_LIST ? {} : { list });
     if (!res.ok) {
@@ -149,8 +158,9 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
     if (char === undefined) return undefined;
     if (picking !== null) close(null);
     const legacy = ab.id === CONSTRUCT_ABILITY && ab.does?.kind !== 'make';
+    const at = seat;
     return catalog(does.from.list).then((items) => new Promise<((aim: AimData) => Promise<boolean>) | null>((resolve) => {
-      if (items === null || dead) return resolve(null);
+      if (items === null || dead || at !== seat) return resolve(null);
       const p: Picking = {
         caster: token, char, title: legacy ? t('Созидание') : ab.name, does, items, reaction: false, noCheck: false,
         done: (item) => {
@@ -163,17 +173,12 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
           };
           resolve(async (aim) => {
             if (legacy && aim.point === null) return false;
-            const res = legacy
-              ? await store.wire.request<{ id: Id; price: number }>('construct', { caster: token, item: item.id, at: aim.point, reaction: p.reaction, noCheck: p.noCheck, vis: table.rolls.vis() })
-              : await store.wire.request<{ id: Id; price: number }>('make', { caster: token, ability, item: item.id, ...(aim.point === null ? {} : { at: aim.point }), ...extra });
-            if (!res.ok) {
-              table.toast(refusalText(res));
-              return false;
-            }
-            const counters = store.countersOf({ char, token });
-            const unit = payer(p, counters)?.unit ?? price;
-            table.toast(paid ? t`Создано: «${item.name}», −${unit(res.price)}` : aim.point === null ? t`В руке: «${item.name}»` : t`На столе: «${item.name}»`);
-            return true;
+            return things.ask<{ price: number }>({ is: { char, name: item.name }, ...(legacy
+              ? { event: 'construct', what: [token, item.id], req: { caster: token, item: item.id, at: aim.point, reaction: p.reaction, noCheck: p.noCheck, vis: table.rolls.vis() } }
+              : { event: 'make', what: [token, ability, item.id], req: { caster: token, ability, item: item.id, ...(aim.point === null ? {} : { at: aim.point }), ...extra } }) }, (res) => {
+              const unit = payer(p, store.countersOf({ char, token }))?.unit ?? price;
+              return paid ? t`Создано: «${item.name}», −${unit(res.price)}` : aim.point === null ? t`В руке: «${item.name}»` : t`На столе: «${item.name}»`;
+            });
           });
         },
       };
@@ -204,6 +209,8 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
       dead = true;
       if (picking !== null) close(null);
       offStore();
+      offMe();
+      things.dispose();
       document.removeEventListener('keydown', onKey);
       ctx.input.leave(PLAYER_HAND_MODE);
       if (table.slots.castPrelude === prelude) {

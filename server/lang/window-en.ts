@@ -233,6 +233,7 @@ export const WINDOW_EN: Readonly<Record<string, string>> = {
   'Файл {0} изменён снаружи и перезаписан; копия {1}': 'The file {0} was changed from outside and written over; a copy is {1}',
   'в backups': 'in backups',
   'рядом с ним': 'beside it',
+  'Файл {0} записан': 'The file {0} is written',
   'Файл {0} не записан: {1}; повторю': 'The file {0} was not written: {1}; trying again',
   'Файл {0} изменён снаружи, а копию не сохранить ({1}); повторю': 'The file {0} was changed from outside and its copy cannot be kept ({1}); trying again',
   'он слишком большой': 'it is too large',

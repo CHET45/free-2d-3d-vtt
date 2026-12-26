@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/protocol.ts';
 import { hpOpened } from '../../../shared/view.ts';
 import type { AbilityView, CharView, EnvHead, Hp, ObjectView, TokenView, TurnView } from '../../../shared/view.ts';
+import { typedOf } from './typed.ts';
 import * as can from './can.ts';
 import { emptyMirror, placed, reduce } from './mirror.ts';
 import { castStep } from '../../../shared/step.ts';
@@ -35,9 +36,9 @@ export interface Wire {
   onLink(fn: (online: boolean) => void): void;
   /**
    * One object in, one ack out, 5 s timeout (`ms` overrides; `cast` uses 1500). Never throws: 'offline' without
-   * emitting when disconnected, 'timeout' when no ack came.
+   * emitting when disconnected, 'timeout' when no ack came. `late`: gets the ack that came after that, on the same link.
    */
-  request<T = {}>(event: string, req: unknown, ms?: number): Promise<({ ok: true } & T) | Fail>;
+  request<T = {}>(event: string, req: unknown, ms?: number, late?: (res: ({ ok: true } & T) | Fail) => void): Promise<({ ok: true } & T) | Fail>;
   /** Fire and forget, dropped when it cannot go out now. */
   volatile(event: string, req: unknown): void;
 }
@@ -55,6 +56,13 @@ export interface StoreDeps {
   tab: { get(key: string): string | null; set(key: string, value: string | null): void };
   /** A refused edit or move, for a toast. Text conflicts are not reported here (see `conflict`). */
   onReject(what: 'char' | 'token', id: Id, res: Fail): void;
+  /** Words typed into an edit that came to nothing, to be shown once more. 'gone': the character is. */
+  onLost?(texts: string[], res: Fail | 'gone'): void;
+  /**
+   * The page is another viewer's now, or the server refuses an edit of the one before only then: his words that came to
+   * nothing, and whether shorter edits of his went too.
+   */
+  onOther?(texts: string[], short: boolean): void;
   /** Unsent edits went out after a reconnect. */
   onResent(count: number): void;
   /** Moves and hit points this page kept were for the world before a start or a return: they are dropped. */
@@ -107,6 +115,8 @@ export interface TableStore {
   canUpload(kind: AssetKind): boolean;
   /** Edits of this entity are still on their way. */
   pending(kind: 'char' | 'token', id: Id): boolean;
+  /** The server did not take the last edit of this character: what the page shows is without it. */
+  refused(id: Id): boolean;
   /** A text the server refused because someone changed it meanwhile, or (`silent`) never answered about. */
   conflict(charId: Id, field: 'notes' | 'gmNotes'): { mine: string; current: string; silent?: true } | null;
 
@@ -350,6 +360,7 @@ export function createStore(deps: StoreDeps): TableStore {
     merge: mergeCharPatch,
     rest: withoutSteps,
     onReject: (entity, lane, patch, res) => charRefused(idOf(entity), lane, patch, res),
+    onGone: (entity, patch) => lost(idOf(entity), patch, 'gone'),
     onChange: (entity) => emit([{ topic: 'pending', ids: [idOf(entity)] }, { topic: 'chars', ids: [idOf(entity)] }]),
   });
   const tokenBox = createOutbox<TokenEdit>({
@@ -467,13 +478,46 @@ export function createStore(deps: StoreDeps): TableStore {
     const before = mainKey();
     const main = before ? deps.prefs.get(before) : null;
     const could = movable();
+    const another = !sameViewer(mirror.me, { role: 'player', name });
     // a spectator who picks a usable name becomes a player
     mirror.me = { role: 'player', name };
     deps.prefs.set(PLAYER_NAME_KEY, name);
     const after = mainKey();
     if (carried > 0 && main !== null && after !== null && after !== before) deps.prefs.set(after, main);
+    const drops = [...pendingDrops.keys()];
+    if (another) {
+      // the characters that came along bring what is still on its way to them
+      leaveEdits(carried === 0);
+      if (carried === 0) {
+        pendingDrops.clear();
+        dropFlights.clear();
+      }
+      selection = null;
+    }
     // a permission to act out of turn is kept by name: the switches and the figurines are read again for the new one
-    emit(flipped(could, [{ topic: 'selection' }, { topic: 'settings' }]));
+    emit([
+      ...(another ? [{ topic: 'me' } as const] : []),
+      ...(another && carried === 0 && drops.length > 0 ? [{ topic: 'pending', ids: drops } as const] : []),
+      ...flipped(could, [{ topic: 'selection' }, { topic: 'settings' }]),
+    ]);
+  }
+
+  /** The page is another viewer's: `all` that the one before has not sent stays his, and so does what was shown to him. */
+  function leaveEdits(all: boolean): void {
+    const texts: string[] = [];
+    let short = false;
+    if (all) {
+      for (const c of conflicts.values()) texts.push(...typedOf({ text: c.mine }));
+      charBox.sift((edit) => {
+        const typed = typedOf(edit);
+        texts.push(...typed);
+        if (typed.length === 0) short = true;
+        return null;
+      });
+      tokenBox.sift(() => (short = true, null));
+      conflicts.clear();
+    }
+    deps.onOther?.(texts, short);
   }
 
   // ── after the server spoke ────────────────────────────────────────────────
@@ -548,6 +592,8 @@ export function createStore(deps: StoreDeps): TableStore {
       const text = view && textIn(view, c.field);
       if (text === undefined || text === c.mine) {
         conflicts.delete(k);
+        // the text waited beside the server's for a choice there is nothing to make in any more
+        if (text === undefined) lost(c.id, { text: c.mine }, 'gone');
         out.push({ topic: 'chars', ids: [c.id] });
       } else if (text !== c.current) {
         conflicts.set(k, { ...c, current: text });
@@ -631,7 +677,10 @@ export function createStore(deps: StoreDeps): TableStore {
     const another = known && !sameViewer(mirror.me, s.you);
     const door = atDoor !== null || s.waiting !== undefined;
     atDoor = s.waiting ?? null;
-    if (another) forget();
+    if (another) {
+      leaveEdits(true);
+      forget();
+    }
     known = true;
     const mark = s.world ?? '';
     if (world !== undefined && world.scene === s.scene && world.mark !== mark) beginAnew();
@@ -647,6 +696,7 @@ export function createStore(deps: StoreDeps): TableStore {
     phase = 'ready';
     const more = followUps(true, mainBefore);
     emit([
+      ...(another ? [{ topic: 'me' } as const] : []),
       ...(turned ? [{ topic: 'phase' } as const] : []),
       ...(another || door ? [{ topic: 'selection' } as const] : []),
       ...(another ? [{ topic: 'pending' } as const] : []),
@@ -847,13 +897,29 @@ export function createStore(deps: StoreDeps): TableStore {
 
   // ── edits ─────────────────────────────────────────────────────────────────
 
+  /** The characters whose last edit the server did not take. */
+  const refused = new Set<Id>();
+
+  /** Who edited a character last: the answer may come after the page has become another viewer's. */
+  const editors = new Map<Id, Me>();
+
+  function lost(id: Id, edit: unknown, res: Fail | 'gone'): void {
+    const texts = typedOf(edit);
+    if (texts.length === 0) return;
+    if (sameViewer(editors.get(id) ?? mirror.me, mirror.me)) deps.onLost?.(texts, res);
+    else deps.onOther?.(texts, false);
+  }
+
   function pushChar(id: Id, patch: CharSet): void {
+    refused.delete(id);
+    editors.set(id, mirror.me);
     for (const [lane, part] of Object.entries(splitCharPatch(patch)) as Array<[Lane, CharSet]>) charBox.push(charKey(id), lane, part, step);
   }
 
   function patchChar(id: Id, edit: CharEdit, bases?: Partial<Record<TextField, string>>): void {
     const view = charView(id);
-    if (!view) return;
+    // a field still in the hand is sent as its sheet goes away
+    if (!view) return lost(id, edit, 'gone');
     const { notes, gmNotes, ...rest } = edit;
     const patch: CharSet = { ...rest };
     if (rest.ops) patch.ops = rest.ops.map(withOwnId);
@@ -890,7 +956,9 @@ export function createStore(deps: StoreDeps): TableStore {
       // what was typed is not lost with the silence: it stays beside the server's text for a choice
       const current = c && (lane === 'notes' || lane === 'gmNotes') ? textIn(c, lane) : undefined;
       if (current !== undefined) textConflict(id, lane as TextField, patch, current, true);
-    }
+      else lost(id, patch, res);
+    } else lost(id, patch, res);
+    refused.add(id);
     deps.onReject('char', id, res);
   }
 
@@ -1040,6 +1108,7 @@ export function createStore(deps: StoreDeps): TableStore {
         step = undefined;
       }
     },
+    refused: (id) => refused.has(id),
     unsent: () => charBox.pending() || tokenBox.pending() || dropFlights.size > 0,
     sendNow(last) {
       const sheets = charBox.sendNow(last);
@@ -1085,6 +1154,9 @@ export function createStore(deps: StoreDeps): TableStore {
       return ask('char:patch', { id: t.char, set: { counters: [add] } });
     },
     async rename(to, carry) {
+      // what is typed by now goes under the name it was typed by
+      charBox.sendNow(false);
+      tokenBox.sendNow(false);
       renamingTo = to;
       let res: Awaited<ReturnType<TableStore['rename']>>;
       try {

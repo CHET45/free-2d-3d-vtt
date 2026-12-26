@@ -119,3 +119,53 @@ test('«Достать из списка» (does make without pay): the list com
     await t.close();
   }
 });
+
+test('what was made and taken out, its answer lost with the server, is not made again by the next one', async () => {
+  const root = scratch('make-again');
+  const campaignDir = path.join(root, 'campaign');
+  const rin = makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин', abilities: ['construct', 'fetch', 'take'] });
+  rin.stats = [10, 14, 12, 16, 16, 10];
+  rin.vitals = { ...rin.vitals, counters: [{ id: 'proklyataya-energiya', name: 'Проклятая энергия', cur: 7, max: 7, reset: 'long', pinned: true }] };
+  rin.records.inventory.items = [{ id: 'camera', name: 'Камера', qty: 1, where: 'stash', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null, by: 'rin', thing: 'made-pistol' }];
+  const knife = JSON.parse(fs.readFileSync(path.join(LIBRARY, 'made-knife.json'), 'utf8')) as Record<string, unknown>;
+  writeCampaign(campaignDir, {
+    chars: [rin],
+    abilities: [
+      makeAbility('construct', { name: 'Созидание', range: 30, target: { kind: 'point' } }),
+      makeAbility('fetch', { name: 'Достать', range: 30, target: { kind: 'point' }, does: { kind: 'make', from: { list: 'gear' } } }),
+      makeAbility('take', { name: 'Из рисунка', target: { kind: 'self' }, does: { kind: 'take' } }),
+    ],
+    table: { scene: 'example', tokens: [makeToken('t-rin', 'rin', { p: [0, 0, 0] })] },
+    files: {
+      'library/gear-knife.json': JSON.stringify({ ...knife, id: 'gear-knife', group: 'Снаряжение', lists: ['gear'] }),
+      'library/made-pistol.json': fs.readFileSync(path.join(LIBRARY, 'made-pistol.json')),
+    },
+  });
+  const start = () => startTable({ campaignDir, stateDir: path.join(root, 'state') });
+  const enter = () => connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
+  let t = await start();
+  let mio = await enter();
+  const ask = async () => [
+    await mio.request('construct', { caster: 't-rin', item: 'made-pistol', at: [1, 0, 1], noCheck: true, rid: 'r-1' }),
+    await mio.request('make', { caster: 't-rin', ability: 'fetch', item: 'gear-knife', at: [2, 0, 1], rid: 'r-2' }),
+    await mio.request('stash:take', { caster: 't-rin', ability: 'take', item: 'camera', rid: 'r-3' }),
+  ];
+  try {
+    const first = await ask();
+    assert.ok(first.every((r) => r.ok && 'id' in r), JSON.stringify(first));
+    mio.close();
+    await t.close();
+    t = await start();
+    mio = await enter();
+    assert.deepEqual(await ask(), [{ ok: true }, { ok: true }, { ok: true }], 'done, and nothing more is known of it');
+    mio.close();
+    mio = await enter();
+    const { chars } = mio.snapshot.table;
+    const ids = first.map((r) => (r as { id: string }).id).sort();
+    assert.deepEqual((mio.snapshot.table.env?.objects ?? []).map((o) => o.id).sort(), ids);
+    assert.equal((chars.find((c) => c.id === 'rin') as unknown as { vitals: { counters: Array<{ cur: number }> } }).vitals.counters[0].cur, 4);
+  } finally {
+    mio.close();
+    await t.close();
+  }
+});

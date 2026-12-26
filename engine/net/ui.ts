@@ -71,6 +71,8 @@ export function createNotices(hud: Element, press: () => void = () => {}): Notic
     link(text) {
       lost.hidden = text === null;
       if (text !== null && lost.textContent !== text) lost.textContent = text;
+      // an open panel makes room for it (session.css)
+      document.body.classList.toggle('link-lost', text !== null);
       settle();
     },
   };
@@ -88,9 +90,10 @@ export function switchToasts(before: Settings, after: Settings, _name: string): 
  * The table admits players by their personal links and this page has no key it knows (none, an old one, a mistyped
  * one): a card that says so, over the scene, until the page reloads. Shown once however often it is asked for. The link
  * can be pasted into it: a table opened from the home screen of a phone has no address bar, and on an iPhone it does not
- * see what the browser remembers.
+ * see what the browser remembers. `had`: the page has a link, and the table knows it no more. `typed`: it was at the
+ * table, and stays as it is while the new link is waited for.
  */
-export function showKeyNeeded(open: (key: string) => void = useKey): void {
+export function showKeyNeeded(open: (key: string) => void = useKey, had: 'link' | null = null, typed = false): void {
   if (document.querySelector('.net-key[data-modal]')) return;
   const back = el('div', 'net-join net-key');
   back.setAttribute('data-modal', '');
@@ -107,9 +110,13 @@ export function showKeyNeeded(open: (key: string) => void = useKey): void {
   const go = el('button', 'btn primary', t('Войти'));
   go.type = 'submit';
   card.append(
-    el('h2', '', t('Нужна личная ссылка от ведущего')),
-    el('p', 'muted', t('За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.')),
-    input, wrong, go, langLink('link', () => input),
+    el('h2', '', had === null ? t('Нужна личная ссылка от ведущего') : t('Ваша личная ссылка не подходит')),
+    el('p', 'muted', had === null ? t('За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.')
+      : t('Ведущий сменил её, или она скопирована не целиком. Попросите у него новую и вставьте её сюда.')),
+    ...(typed ? [el('p', 'muted', t('Не закрывайте страницу: набранное на ней сохранится, когда вы войдёте.'))] : []),
+    input, wrong, go,
+    // the other language is a page loaded anew, and this one holds what is typed
+    ...(typed ? [] : [langLink('link', () => input)]),
   );
   retype('link', input);
   card.addEventListener('submit', (e) => {
@@ -139,10 +146,14 @@ export function askName(prefill = ''): Promise<string> {
     input.required = true;
     const go = el('button', 'btn primary', t('Войти'));
     go.type = 'submit';
+    const wrong = el('p', 'net-wrong', t('Напишите ник: без него стол вас не узнает.'));
+    wrong.setAttribute('role', 'alert');
+    wrong.hidden = true;
     form.append(
       el('h2', '', t('Ваш ник игрока')),
       el('p', 'muted', t('По нику стол узнаёт вас и ваших персонажей. Пишите его одинаково на всех устройствах. Это ваш ник, а не имя персонажа.')),
       input,
+      wrong,
       go,
       langLink('nick', () => input),
     );
@@ -152,7 +163,9 @@ export function askName(prefill = ''): Promise<string> {
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const name = input.value.trim();
-      if (!name) return;
+      // the browser's own check takes spaces for a name
+      wrong.hidden = name !== '';
+      if (!name) return input.focus();
       back.remove();
       resolve(name);
     });

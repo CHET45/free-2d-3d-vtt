@@ -24,6 +24,7 @@ test('the archive holds the campaign and the flat scenes, never the keys of the 
   fs.rmSync(path.join(root, 'campaign/chronicle/1.jsonl'));
   const parts: Uint8Array[] = [];
   for await (const p of archiveBytes(files)) parts.push(p);
+  await assert.rejects(async () => { for await (const _ of archiveBytes(files, () => { throw new Error('the folder is gone'); })); }, /the folder is gone/, 'not a short archive, but none');
   const zip = await readZip(Buffer.concat(parts), { entries: 100, bytes: 1e6 });
   assert.ok(zip.ok, zip.ok ? '' : JSON.stringify(zip.issues));
   assert.deepEqual([...zip.value.keys()].sort(), ['ПРОЧТИ.txt', `campaign/${MARK_FILE}`, 'campaign/campaign-mark.json', ...goes.filter((f) => !f.includes('chronicle'))].sort());

@@ -3,6 +3,7 @@
 
 import { dom, text } from '../table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import { DEFAULT_SWITCHES } from '../../shared/model.ts';
 import { askName, createNotices, createToasts, showKeyNeeded, switchToasts } from './ui.ts';
@@ -77,6 +78,18 @@ test('the notices row is absent until a switch is on: the camera lock, and «В�
   assert.equal(document.body.classList.contains('has-notice'), false);
 });
 
+test('a lost link is told on a phone over an open panel too, which gives it the room', () => {
+  const notices = createNotices(hud());
+  notices.link('Нет связи — переподключаюсь…');
+  assert.equal(document.body.classList.contains('link-lost'), true);
+  notices.link(null);
+  assert.equal(document.body.classList.contains('link-lost'), false);
+  const css = readFileSync(new URL('./session.css', import.meta.url), 'utf8');
+  const open = String.raw`body\.link-lost \.hud:has\(> \.sh-dock:not\(\[hidden\]\)\) > `;
+  assert.match(css, new RegExp(`${open}\\.sh-dock \\{ top: `));
+  assert.match(css, new RegExp(`${open}\\.sh-top \\{ z-index: 21; \\}`), 'above the panel (20)');
+});
+
 test('a switch the GM flips is told once per change; the camera lock and the marks are not', () => {
   assert.deepEqual(switchToasts(switches(), switches(), 'Аня'), []);
   assert.deepEqual(switchToasts(switches(), switches({ lockSheets: true }), 'Аня'), [['Ведущий закрыл листы от правки', 'sheets']]);
@@ -106,6 +119,7 @@ test('the name dialog is modal, says what the name is for, and resolves with the
   input.value = '   ';
   form.dispatchEvent(new Event('submit'));
   assert.ok(document.querySelector('.net-join'), 'an empty name keeps the dialog');
+  assert.equal(layer.querySelector('.net-wrong').hidden, false, 'and says why');
 
   input.value = '  Аня 2 ';
   const submit = new Event('submit');

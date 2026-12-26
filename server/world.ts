@@ -70,7 +70,7 @@ export interface OpenWorld {
 /** Opens the files of the campaign and the table of the scene; the folder pollers start with it. */
 export async function openWorld(o: {
   campaignDir: string; scene: string; hooks: SchemaHooks; settings: Settings;
-  assets(id: AssetId): AssetMeta | undefined; clock(): number; pollMs?: number; maxGapMs?: number; log(line: string): void;
+  assets(id: AssetId): AssetMeta | undefined; clock(): number; pollMs?: number; maxGapMs?: number; overwritten?: StoreEnv['overwritten']; log(line: string): void;
   /** What pages draw the scene (createTableServer's `sceneKind`): on '3d' a fog drawn by hand that closes something is a warning. */
   sceneKind?: '2d' | '3d';
 }): Promise<OpenWorld> {
@@ -87,6 +87,7 @@ export async function openWorld(o: {
     log: o.log,
     pollMs: o.pollMs ?? 700,
     maxGapMs: o.maxGapMs,
+    overwritten: o.overwritten,
   };
   const outsideFns: Array<(t: Touched, n: Notice | null) => void> = [];
   const problemFns: Array<() => void> = [];

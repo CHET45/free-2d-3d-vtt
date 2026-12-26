@@ -8,11 +8,12 @@ import './made.css';
 import { html, nothing, render } from 'lit-html';
 import type { Id } from '../../../../../shared/model.ts';
 import type { MadeLike } from '../../../../../shared/objects/traits/jjk/construct.ts';
+import { madeOf } from '../../../../../shared/objects/traits/jjk/read.ts';
 import { stashEntries, stashOf, takesFromStash } from '../../../../../shared/objects/traits/jjk/stash.ts';
 import type { StashEntry } from '../../../../../shared/objects/traits/jjk/stash.ts';
 import type { CastPrelude, Table } from '../../../table.ts';
-import { refusalText } from '../../../ui/errors.ts';
 import type { Tpl } from '../../../ui/view.ts';
+import { createThingAsks } from './ask-thing.ts';
 import { t } from '../../../../../shared/i18n.ts';
 
 const NOTHING = t('Ничего');
@@ -25,6 +26,7 @@ export interface StashLayer {
 
 export function attachStash(table: Table): StashLayer {
   const { store, ctx } = table;
+  const things = createThingAsks(table);
   const host = document.createElement('div');
   host.className = 'made-host';
   ctx.ui.shell.hud.above.appendChild(host);
@@ -80,8 +82,8 @@ export function attachStash(table: Table): StashLayer {
   const entriesOf = (token: Id): StashEntry[] | null => {
     const c = store.charOf(token);
     if (c === undefined) return null;
-    const things = store.objects().filter((o) => o.view !== 'absent') as unknown as MadeLike[];
-    return stashEntries(stashOf(c), things, c.id);
+    const things = store.objects().flatMap((o) => (o.view === 'absent' ? [] : [{ id: o.id, made: madeOf(o), wreck: o.wreck ?? null, since: o.since }]));
+    return stashEntries(stashOf(c), things as MadeLike[], c.id);
   };
   const offStore = store.on(['objects', 'chars'], () => {
     const p = picking;
@@ -89,6 +91,9 @@ export function attachStash(table: Table): StashLayer {
     p.entries = entriesOf(p.caster) ?? p.entries;
     paint();
   });
+
+  // the list belongs to the player it was opened for
+  const offMe = store.on('me', () => close(null));
 
   const next = table.slots.castPrelude;
   const prelude: CastPrelude = (token, ability) => {
@@ -102,15 +107,10 @@ export function attachStash(table: Table): StashLayer {
         caster: token, title: ab.name, entries,
         done: (entry) => {
           if (entry === null || dead) return resolve(null);
-          resolve(async () => {
-            const res = await store.wire.request<{ id: Id }>('stash:take', { caster: token, ability, item: entry.id });
-            if (!res.ok) {
-              table.toast(refusalText(res));
-              return false;
-            }
-            table.toast(t`В руке: «${entry.name}»`);
-            return true;
-          });
+          const char = store.charOf(token)?.id;
+          resolve(char === undefined ? null : () => things.ask({
+            event: 'stash:take', what: [token, ability, entry.id], req: { caster: token, ability, item: entry.id }, is: { char, name: entry.name, item: entry.id },
+          }, () => t`В руке: «${entry.name}»`));
         },
       };
       paint();
@@ -125,6 +125,8 @@ export function attachStash(table: Table): StashLayer {
       dead = true;
       if (picking !== null) close(null);
       offStore();
+      offMe();
+      things.dispose();
       document.removeEventListener('keydown', onKey);
       if (table.slots.castPrelude === prelude) {
         if (next) table.slots.castPrelude = next;

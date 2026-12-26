@@ -7,6 +7,7 @@ import type { Id } from '../../shared/model.ts';
 import type { RollEvent, RollVis } from '../../shared/protocol.ts';
 import type { Fail } from './state/outbox.ts';
 import type { JournalFeed } from './state/journal.ts';
+import { createOnce } from './state/once.ts';
 import { damageOfHit, dealtHits, readVis, requestOf, type Adv, type RollChar, type RollMods, type RollSpec } from './state/rolls.ts';
 import type { TableStore, Wire } from './state/store.ts';
 import { errorText } from './ui/errors.ts';
@@ -34,6 +35,8 @@ export interface TableRolls {
   /** Advantage or disadvantage of the next d20, for a hand without a keyboard; back to null with that roll. */
   next(): Adv;
   setNext(adv: Adv): void;
+  /** Another player on the page: nothing begun by the one before is his. */
+  anew(): void;
   onChange(fn: () => void): () => void;
   /** A character as a roll reads it: its sheet view with the numbers; null when this viewer has no sheet of it. */
   charOf(id: Id): RollChar | null;
@@ -47,18 +50,26 @@ interface Prefs {
 /** The key of the kept choice, per role: a GM and a player sharing a browser keep their own. */
 export const visKey = (role: 'player' | 'gm'): string => `dnd3d-roll-vis:${role}`;
 
+/** What is said of one roll nobody answered: the newest words alone stay on the screen. */
+const about = (req: unknown): string => `roll ${JSON.stringify(req)}`;
+
 export function createRolls(o: {
   wire: Pick<Wire, 'request'>;
   store: Pick<TableStore, 'me' | 'char' | 'charOf' | 'myChars' | 'selection' | 'token' | 'tokensOf'>;
   role: 'player' | 'gm';
   prefs: Prefs;
-  toast(text: string): void;
+  /** `about`: takes the place of the last one about the same. */
+  toast(text: string, about?: string): void;
   /** Where the damage rolled before this page was opened stands, and on another page of the same viewer. */
   journal?: Pick<JournalFeed, 'entries' | 'onChange'>;
 }): TableRolls {
   let vis = readVis(o.prefs.get(visKey(o.role)));
   let next: Adv = null;
+  const failed = (res: Fail): string => t`Бросок не удался: ${errorText(res)}`;
+  const once = createOnce(o.wire, (_event, [req], res) => o.toast(res.ok ? t`Бросок «${(req as { label: string }).label}» состоялся, он в журнале` : failed(res), about(req)));
   const fns = new Set<() => void>();
+  /** One more with every other player. */
+  let seat = 0;
   const setNext = (adv: Adv): void => {
     if (adv === next) return;
     next = adv;
@@ -92,12 +103,18 @@ export function createRolls(o: {
     // the keys in the hand say more than the switch
     const held = adv === null || mods?.shift || mods?.ctrl ? mods : { alt: false, ...mods, shift: adv === 'adv', ctrl: adv === 'dis' };
     if (adv !== null) setNext(null);
-    const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', { ...requestOf(spec.char === null || spec.token !== undefined ? spec : { ...spec, token: figure(spec.char) }, held, vis), ...(ask === undefined ? {} : { ask }) });
+    const req = { ...requestOf(spec.char === null || spec.token !== undefined ? spec : { ...spec, token: figure(spec.char) }, held, vis), ...(ask === undefined ? {} : { ask }) };
+    const again = once.unsure('roll', [req]);
+    const at = seat;
+    const res = await once.request<{ id: Id; t0: number; until: number }>('roll', [req], req);
+    if (at !== seat) return res;
     if (!res.ok && adv !== null) setNext(adv);
     if (!res.ok) {
       o.toast(ask !== undefined && res.code === 'not-found' ? t('Этой просьбы о броске уже нет: ведущий закрыл её или вы ответили с другого экрана')
-        : t`Бросок не удался: ${errorText(res)}`);
-    }
+        : res.code === 'timeout' ? t('Сервер не ответил, бросок мог состояться. Бросьте ещё раз: дважды он не посчитается')
+        : failed(res), again || res.code === 'timeout' ? about(req) : undefined);
+    } else if (res.again) o.toast(t('Бросок уже состоялся с прошлого раза, он в журнале. Для нового нажмите ещё раз'), about(req));
+    else if (again) o.toast('', about(req));
     return res;
   }
 
@@ -151,6 +168,11 @@ export function createRolls(o: {
     },
     next: () => next,
     setNext,
+    anew() {
+      seat++;
+      once.clear();
+      setNext(null);
+    },
     onChange(fn) {
       fns.add(fn);
       return () => {

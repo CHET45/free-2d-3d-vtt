@@ -6,6 +6,7 @@
 import { createDock, type Dock } from './dock.ts';
 import { mountSprite } from './icons.ts';
 import { DOCK_MARGIN, FIT, GAP, maxCols, panelForm, placeTurn, push, type PanelFormOut, type TurnOut } from './layout.ts';
+import { isPhone } from './phone.ts';
 import { createPop, type Pop } from './pop.ts';
 import { createUiSizing, panelBox, type UiSizing } from './ui-scale.ts';
 import { COLS, DEFAULT_COLS, DEFAULT_ROWS, migrateFollow, readPrefs, ROWS, writePrefs, type HudSize, type KeyValue } from './prefs.ts';
@@ -284,7 +285,8 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     }
     const out = placeTurn({ stage, dock: dockW, topRight: rowBox().right, ...m });
     hud.style.setProperty('--sh-tx', `${out.x}px`);
-    hud.style.setProperty('--sh-ty', `${out.row === 0 ? TOP : blockBottom() + ROW_GAP}px`);
+    // on a phone the notices hang under the bar (--sh-nt): a bar under them in its turn would go down with every relayout
+    hud.style.setProperty('--sh-ty', `${out.row === 0 ? TOP : (isPhone() ? rowBox().bottom : blockBottom()) + ROW_GAP}px`);
     strip.classList.toggle('sh-row1', out.row === 1);
     turn.place(out);
   }
