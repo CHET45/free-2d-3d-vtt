@@ -47,7 +47,7 @@ Metres. `x` goes right, `z` from the back wall towards the viewer, `y` up, the f
 | `exposure` | The brightness of the picture (exposure), default 1.05 |
 | `origin` | The shift of local coordinates in the world, `[x, y, z]` |
 | `levels` | Levels: `{ id, name, y, toggle?, slack? }`. `y` is the floor height of the level in local coordinates; every level above the first gets a switch that hides it and everything above (its label is `toggle` or `name`). What stands under its floor by no more than `slack` metres (default 1) is on the level too. Without `levels` there is one level, `ground` |
-| `views` | Camera buttons: `{ id, label, tip?, position, target, level?, closed? }`, world coordinates. The first view is where the camera starts, and the key Home returns to it. `level` is the highest visible level; `closed: true` is a view from outside: walls and roof close |
+| `views` | Camera buttons: `{ id, label, tip?, position, target, level?, closed?, holds? }`, world coordinates. The first view is where the camera starts, and the key Home returns to it. `level` is the highest visible level; `closed: true` is a view from outside: walls and roof close. `holds: { min, max }` is what the view has to show whole on a phone held upright too: there the camera stands farther off |
 | `bounds` | `{ min, max }`: the point the camera turns around stays inside this world box; default ±60 m and up to 30 m high |
 | `cameraBox` | `{ min, max }`: the camera itself stays inside this box, for an indoor scene |
 | `shadow` | `{ radius, center? }`: the sun's shadows cover a square with half side `radius` (default 30 m) around `center` (default `origin`) |

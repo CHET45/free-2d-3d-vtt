@@ -5,6 +5,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import * as THREE from 'three';
 
 const { createLevelEditor } = await import('./level-editor.ts');
+const { isFreshScene } = await import('./scenes-tab.ts');
 const { loadAssets } = await import('../scene-assets.ts');
 const { drain } = await import('../core/steps.ts');
 const { buildSteps, createBuilder } = await import('../scene.ts');
@@ -20,7 +21,7 @@ const tick = async () => {
 globalThis.IntersectionObserver ??= class { observe() {} disconnect() {} };
 
 /** The page of the house as it opens: its scene is built, its light and its input are pretended. */
-async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], level: more = {}, blind = null, pieces = HOUSE } = {}) {
+async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], level: more = {}, blind = null, pieces = HOUSE, fresh = false } = {}) {
   const read = readLevelFile(levelGlb([...pieces, { name: 'Shutter', blocks: [[[3, 0, 5.9], [4, 2, 5.98]]] }]));
   assert.ok(read.ok);
   const { parts, nodes, ...setup } = read.value;
@@ -73,7 +74,7 @@ async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], leve
   const host = dom.document.createElement('div');
   dom.document.body.appendChild(host);
   const store = { tokens: () => tokens, objects: () => [], settings: () => ({ light: 'dusk' }) };
-  createLevelEditor({ ctx, store }, scene, found, { reload: () => reloads++, blind: Promise.resolve(blind) }).open(host, () => closed++);
+  createLevelEditor({ ctx, store }, scene, found, { reload: () => reloads++, blind: Promise.resolve(blind) }).open(host, () => closed++, fresh);
   const p = {
     host, posts, ctx, times, flashed, hinted: () => chip.classList.contains('show'), found, scene, built, mode: () => mode, reloads: () => reloads, closed: () => closed,
     button: (t) => byText(host, 'button', t),
@@ -101,7 +102,10 @@ const put = (input, value) => {
   input.dispatchEvent(new FakeEvent('blur'));
 };
 
-beforeEach(() => dom.reset());
+beforeEach(() => {
+  dom.reset();
+  globalThis.sessionStorage?.clear();
+});
 afterEach(() => { globalThis.fetch = real; });
 
 test('what was guessed stands in the fields; nothing changed only closes and leaves the scene as it was', async () => {
@@ -165,6 +169,78 @@ test('a storey over what was taken for the roof is told of; the last floor left 
   click(p.host.querySelector('[data-floor="floor-2"]').querySelector('button'));
   click(p.button('Убрать этаж'));
   assert.match(text(p.host), /Один этаж — это весь уровень: его название не сохранится/);
+});
+
+test('a level just made that seems to have storeys offers to split it: one press saves it for everybody', async () => {
+  const p = await page({ pieces: TWO_STOREYS, fresh: true });
+  const offer = () => p.host.querySelector('.gm-level-offer');
+  assert.match(text(offer()), /Похоже, этажей в уровне 2.*закрывает фигурки на нижнем: и у вас, и у игроков/);
+  assert.equal(p.host.querySelector('section').children[0], offer(), 'before everything else');
+  assert.equal([...p.host.querySelectorAll('button')].filter((b) => text(b) === 'Разделить на этажи').length, 1, 'one button says so');
+  click(p.button('Разделить на этажи'));
+  assert.ok([...offer().querySelectorAll('button')].every((b) => b.disabled), 'pressed once');
+  await tick();
+  assert.equal(p.reloads(), 1);
+  const [[url, body]] = p.posts;
+  assert.equal(url, '/gm/api/scenes/level-setup');
+  assert.deepEqual(body.floors.map((f) => [f.id, Math.round(f.y * 10) / 10 + 0]), [['floor-1', 0], ['floor-2', 3.2]]);
+  assert.equal(isFreshScene('house'), true, 'and the page comes back to the settings of a new level');
+
+  const split = await page({ pieces: TWO_STOREYS, fresh: true, level: { floors: body.floors } });
+  assert.equal(split.host.querySelector('.gm-level-offer'), null, 'split already');
+});
+
+test('«Не сейчас» puts the offer away, the floors keep their button; one storey and a level of yesterday offer nothing', async () => {
+  const p = await page({ pieces: TWO_STOREYS, fresh: true });
+  click(p.button('Не сейчас'));
+  assert.equal(p.host.querySelector('.gm-level-offer'), null);
+  assert.deepEqual([p.posts, p.reloads(), p.closed()], [[], 0, 0]);
+  assert.equal(dom.document.activeElement, p.host.querySelector('section'), 'the keys stay in the settings');
+  click(p.button('Разделить на этажи'));
+  assert.equal(p.posts.length, 0, 'there it is a change like any other');
+  assert.equal(p.host.querySelectorAll('[data-floor]').length, 2);
+  for (const o of [{ fresh: true }, { pieces: TWO_STOREYS }]) assert.equal((await page(o)).host.querySelector('.gm-level-offer'), null);
+});
+
+test('a hall with a gallery is not offered to be split; its floors have the button', async () => {
+  const gallery = [HOUSE[0], HOUSE[1], { name: 'Gallery', blocks: [[[0, 3, 0], [12, 3.2, 1.2]]] }, { name: 'Roof', blocks: [[[0, 6.2, 0], [12, 6.4, 6]]] }];
+  const p = await page({ pieces: gallery, fresh: true });
+  assert.equal(p.found.storeys.length, 2);
+  assert.equal(p.host.querySelector('.gm-level-offer'), null);
+  click(p.button('Разделить на этажи'));
+  assert.equal(p.host.querySelectorAll('[data-floor]').length, 2);
+});
+
+test('a split the server refuses is said and waits for «Сохранить»', async () => {
+  const p = await page({ pieces: TWO_STOREYS, fresh: true, answer: [500, { error: 'Диск полон.' }] });
+  click(p.button('Разделить на этажи'));
+  await tick();
+  assert.match(text(p.host.querySelector('.gm-map-foot')), /Диск полон\..*Есть несохранённые изменения/);
+  assert.equal(p.host.querySelector('.gm-level-offer'), null);
+  assert.equal(p.host.querySelector('.gm-level-rest').open, true, 'the floors that are not saved are in sight');
+  assert.equal(p.button('Сохранить').disabled, false);
+  assert.equal(isFreshScene('house'), false);
+});
+
+test('a new level shows its name, size and entrance; the rest lies folded, and there are no former settings to speak of', async () => {
+  const titles = (at) => [...at.querySelectorAll('h3')].map(text);
+  const p = await page({ fresh: true });
+  const rest = p.host.querySelector('.gm-level-rest');
+  assert.equal(rest.hasAttribute('open'), false);
+  assert.deepEqual(titles(rest), ['Крыша', 'Этажи', 'Места', 'Свет', 'Двери']);
+  assert.deepEqual(titles(p.host).filter((x) => !titles(rest).includes(x)), ['Размер', 'Вход']);
+  assert.doesNotMatch(text(p.host), /Прежние настройки/);
+  // what stops the save is shown, folded or not
+  p.down(2, 2);
+  click(p.button('Добавить место'));
+  p.mode().click({ x: 0, y: 0 });
+  click(p.button('Сохранить'));
+  assert.equal(rest.open, true);
+
+  const old = await page();
+  assert.equal(old.host.querySelector('.gm-level-rest'), null);
+  assert.deepEqual(titles(old.host), ['Размер', 'Вход', 'Крыша', 'Этажи', 'Места', 'Свет', 'Двери']);
+  assert.match(text(old.host), /Прежние настройки не пропадут/);
 });
 
 test('a place is put by a click and named; without a name nothing is saved; a place may be the entrance', async () => {
@@ -260,9 +336,9 @@ test('no light changes until it is chosen, and the light of the tab «Сцена
 });
 
 test('a level the fog cannot reckon with is told of for as long as it stands, with what to do', async () => {
-  const p = await page({ blind: 'Геометрия обзора больше предела (800000 треугольников, 9 байт)' });
+  const p = await page({ blind: 'Сцена слишком подробная (800000 треугольников, 9 байт)' });
   await tick();
-  assert.match(text(p.host), /Туман войны скроет на этом уровне всё\. Геометрия обзора больше предела \(800000 треугольников, 9 байт\)\. .*упростите/);
+  assert.match(text(p.host), /Туман войны скроет на этом уровне всё\. Сцена слишком подробная \(800000 треугольников, 9 байт\)\. .*упростите/);
   const q = await page();
   await tick();
   assert.doesNotMatch(text(q.host), /Туман войны скроет/);

@@ -160,7 +160,9 @@ button.sh-chip:hover { background: var(--bg3); }
 .sh-scene .eyebrow { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
 .sh-scene-text { min-width: 0; }
 .sh-scene-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; font-family: Georgia, "Times New Roman", serif; }
-.sh-scene-menu { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 30; padding: 6px; min-width: 230px; max-height: calc(100% - 180px); overflow: auto; scrollbar-width: thin; }
+.sh-scene-menu { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 30; padding: 6px; min-width: 230px; max-width: calc(100% - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); max-height: calc(100% - 180px); overflow: auto; scrollbar-width: thin; }
+/* It opens over the column of floors, whose buttons would show through */
+.panel.sh-scene-menu { background: rgb(17, 19, 24); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .sh-scene-menu[hidden] { display: none; }
 .sh-scene-menu .place { display: block; width: 100%; text-align: left; }
 .sh-scene-menu .place[hidden] { display: none; }

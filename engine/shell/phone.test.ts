@@ -92,3 +92,11 @@ test('every query about the size of the screen in the style sheets is the phone\
 test('no code asks for the width of a phone by itself', () => {
   assert.deepEqual(files('.ts').filter((f) => /76[01]px/.test(f.src)).map((f) => f.file), ['engine/shell/phone.ts']);
 });
+
+test('nothing shows through the open menu of the scene: the buttons of the floors lie under it', () => {
+  const css = readFileSync(fileURLToPath(new URL('shell.css', import.meta.url)), 'utf8');
+  const [, rule] = /\.panel\.sh-scene-menu \{([^}]*)\}/.exec(css) ?? [];
+  assert.match(rule ?? '', /background: rgb\(\d+, \d+, \d+\);/);
+  assert.match(rule ?? '', /[^-]backdrop-filter: none/);
+  assert.match(css, /\.sh-scene-menu \{[^}]*max-width: calc\(100% - 24px /, 'and it leaves a margin on the right too');
+});

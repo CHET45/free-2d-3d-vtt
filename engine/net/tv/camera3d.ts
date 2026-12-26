@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import type { AppContext } from '../../app.ts';
+import { toView } from '../../app/camera.ts';
 import { levelAt } from '../../levels.ts';
 import type { TvCamera } from './follow.ts';
 import { framePose, keepsPose, tvSide, type Pose } from './pose.ts';
@@ -30,7 +31,7 @@ export function tvCamera3d(ctx: AppContext, raised: boolean): TvCamera {
       fly(framePose(points, side, lens()), cut);
     },
     whole(cut) {
-      const v = rig.fit({ position: new THREE.Vector3(...first.position), target: new THREE.Vector3(...first.target) });
+      const v = rig.fit(toView(first));
       rig.flyTo(v, cut || ctx.device.reducedMotion);
     },
     // a flight the GM asks for takes the place of this one

@@ -39,6 +39,8 @@ interface Drawn {
   model: ModelSlot | null;
   /** Shown at all: false while destroyed. */
   shown: boolean;
+  /** Not drawn now, with the figurine that holds it. */
+  away: boolean;
   mech: Mechanism | null;
   /** The glow of cursed energy over a thing «Созидание» makes while it grows (appear.ts); its own material. */
   glow: Glow | null;
@@ -184,7 +186,8 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
     } else unglow(d);
   };
   function place(d: Drawn): void {
-    if (!d.shown) {
+    d.away = moves.carry.away(d.view);
+    if (!d.shown || d.away) {
       batches.remove(d.id);
       dropAlone(d);
       return;
@@ -288,7 +291,7 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
         const meshes = buildShape(shape, { weak: ctx.device.weak });
         d = {
           id: v.id, view: v, shape, key, meshes, level: groups.levelFor(pose.p[1]), walk: v.walk, ghost, pose,
-          glide: null, aloneLook: '', alone: null, model: null, shown, mech: mechanismOf(v), glow: null, out: null,
+          glide: null, aloneLook: '', alone: null, model: null, shown, away: false, mech: mechanismOf(v), glow: null, out: null,
         };
         drawn.set(v.id, d);
         if (shape.kind === 'model') {
@@ -353,6 +356,17 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
       }
       return moved;
     },
+    /** What the hands of invisible figurines hold goes and comes back with them. True while any is away. */
+    withHolders(): boolean {
+      let any = false;
+      for (const d of drawn.values()) {
+        if (d.view.carrier === undefined) continue;
+        const away = moves.carry.away(d.view);
+        if (away !== d.away) place(d);
+        any ||= away;
+      }
+      return any;
+    },
     /** What left the table dissolves; true while anything does. */
     vanish: (): boolean => vanishings.tick(ctx.rig.camera),
     /** A floor of a raised map heard of after what stands on it. */
@@ -382,7 +396,7 @@ export function createBodies({ table, groups, moves, batches, mats }: BodiesHost
     /** `ObjectLayerCore.flameOf`. */
     flameOf(id: Id): { at: Vec3; floor: number } | null {
       const d = drawn.get(id);
-      if (!d || !d.shown || d.view.wreck !== null) return null;
+      if (!d || !d.shown || d.away || d.view.wreck !== null) return null;
       const pose = shownPose(d);
       if (!d.walk && !ctx.shownAt(pose.p[1])) return null;
       const box = new THREE.Box3();

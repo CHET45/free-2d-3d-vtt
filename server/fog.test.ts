@@ -477,7 +477,7 @@ describe('the fog of war on the server: sight per character', () => {
     assert.equal(blind.fog.verdict(MIO, 't:t-shade'), 'none');
     assert.equal(blind.fog.verdict(MIO, 't:t-ilya'), 'live');
     assert.equal(blind.fog.status().cells, 'none');
-    const toldBlind = () => blind.notices.filter((n) => n.code === 'fog' && /геометрии обзора нет/.test(n.text)).length;
+    const toldBlind = () => blind.notices.filter((n) => n.code === 'fog' && /стен этой сцены стол ещё не знает/.test(n.text)).length;
     assert.equal(toldBlind(), 0, 'the page of the GM may be sending it right now');
     await new Promise((res) => setTimeout(res, 600));
     assert.equal(toldBlind(), 1, 'nothing came in a while: the GM is told, once');

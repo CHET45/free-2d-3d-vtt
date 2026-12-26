@@ -49,6 +49,39 @@ const box = (x0: number, z0: number, x1: number, z1: number): MapWall[] => [
 ];
 const near = (p: Vec3, q: Vec3): void => assert.ok(Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.01, `${p} is not ${q}`);
 
+test('with the right to carry alone: not through a wall, not off the map, not where he does not see; beside him yes', async () => {
+  const root = scratch('reach');
+  const campaignDir = path.join(root, 'campaign');
+  writeCampaign(campaignDir, {
+    chars: [makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин' }), makeChar('shade', { kind: 'pc', unique: true, owner: 'Аня', name: 'Тень' })],
+    table: { scene: 'example', tokens: [makeToken('t-rin', 'rin', { p: [5, 0, 1] }), makeToken('t-shade', 'shade', { p: [3.5, 0, 1] })] },
+  });
+  const t = await startTable({ campaignDir, stateDir: path.join(root, 'state'), chronicle: false, sceneKind: '2d', map: { walls: [{ a: [6, 0], b: [6, 10] }, { a: [4.3, 0], b: [4.3, 10], low: true }], w: 20, h: 10 } });
+  try {
+    const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    const mio = await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
+    const made = await gm.request('object:set', { op: { kind: 'add', items: [{ ...TORCH, p: [5, 0, 2], traits: { portable: {}, control: { who: 'party', may: ['carry'] } } }] } });
+    assert.ok(made.ok, JSON.stringify(made));
+    const id = made.ids[0];
+    const take = async () => assert.ok((await mio.request('object:set', { op: { kind: 'give', id, to: 't-rin' } })).ok);
+    await take();
+    const answers = [];
+    // past the wall, past the edge, over the low fence, and one too far in the open: the same words, so none tells of a wall
+    for (const at of [[7, 0, 1], [5, 0, -0.5], [4, 0, 1], [5, 0, 5]] as Vec3[]) answers.push(await mio.request('object:set', { op: { kind: 'place', id, at } }));
+    for (const r of answers) assert.deepEqual(r, answers[0]);
+    assert.ok(!answers[0].ok && /подойдите ближе или бросьте/.test(answers[0].msg ?? ''), JSON.stringify(answers[0]));
+    const over = await mio.request('object:set', { op: { kind: 'give', id, to: 't-shade' } });
+    assert.ok(!over.ok && over.code === 'bad-input', 'nor into a hand past what stands between');
+    assert.ok((await mio.request('object:set', { op: { kind: 'place', id, at: [5, 0, 3] } })).ok);
+    await take();
+    // the fog the GM draws by hand
+    assert.ok((await gm.request('mask:set', { op: { kind: 'fill', base: 'closed' } })).ok);
+    assert.deepEqual(await mio.request('object:set', { op: { kind: 'place', id, at: [5, 0, 3] } }), answers[0]);
+  } finally {
+    await t.close();
+  }
+});
+
 test('with room round him: on the side pressed', async () => near(await laid('feet-free', [], [5, 0, 5], [5.9, 0, 5]), [5.9, 0, 5]));
 
 test('in a room of one cell with its door shut: in a corner of it, never behind a wall; in a narrower one under him', async () => {

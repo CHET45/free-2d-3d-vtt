@@ -283,6 +283,7 @@ export function createObjectLayer(table: Table, o: ObjectsOptions = {}): ObjectL
       if (riders.tick()) moved = true;
       // a thing in a standee's hand turns with the picture: placed again only when the camera turned
       if (moves.carry.turned() && bodies.turnHeld()) moved = true;
+      if (bodies.withHolders()) moved = true;
       if (bodies.vanish()) moved = true;
       if (moved) {
         selection.outline();

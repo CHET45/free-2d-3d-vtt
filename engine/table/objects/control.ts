@@ -9,7 +9,7 @@ import { mechOf, publicState, statesOf } from '../../../shared/objects/mech.ts';
 import { stopAt } from '../../../shared/objects/motion.ts';
 import { shapeBounds } from '../../../shared/objects/shapes.ts';
 import { RIGHTS } from '../../../shared/objects/traits/control.ts';
-import { isPortable, mayControlObject } from '../../../shared/permissions.ts';
+import { isPortable, mayControlObject, mayPlaceObject } from '../../../shared/permissions.ts';
 import type { ControlWorld } from '../../../shared/permissions.ts';
 import type { ObjectOp } from '../../../shared/protocol.ts';
 import type { ObjectPublic } from '../../../shared/view.ts';
@@ -104,7 +104,9 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
   const hand = can('carry') && isPortable(v);
   const figure = hand ? handFigure(table, v) : null;
   const held = figure !== null && v.carrier?.kind === 'token' && v.carrier.id === figure;
-  const moves = can('move') && !zone;
+  const by = v.carrier?.kind === 'token' ? v.carrier.id : null;
+  const mine = by !== null && store.myChars().some((c) => store.tokensOf(c.id).some((x) => x.id === by));
+  const moves = !zone && mayPlaceObject(PLAYER, v, pageControlWorld(table), mine).ok;
   const turns = can('turn') && !zone && v.carrier === undefined;
   const ops: Tpl[] = [];
   const mech = mechOf(v);
@@ -127,7 +129,7 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
   const row = [
     hand && !held ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && send({ kind: 'give', id, to: figure })}>${t('В руку')}</button>` : nothing,
     moves ? html`<button class="btn" type="button" title=${t('Щёлкните по месту на сцене')}
-      @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move', hand)}>${t('Переставить')}</button>` : nothing,
+      @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move', hand, !can('move'))}>${t('Переставить')}</button>` : nothing,
     turns ? html`<button class="icon-btn small" type="button" title=${t('Повернуть влево')} aria-label=${t('Повернуть влево')}
       @click=${() => send({ kind: 'move', id, to: { p: [v.p[0], v.p[1], v.p[2]], ry: turned(v.ry, TURN) } })}>⟲</button>
       <button class="icon-btn small" type="button" title=${t('Повернуть вправо')} aria-label=${t('Повернуть вправо')}

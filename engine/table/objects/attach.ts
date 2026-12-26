@@ -211,6 +211,21 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
       const far = Math.hypot(to[0] - from[0], to[2] - from[2]);
       return far === 0 || areaEnd(aroundOf(ctx, from), from, (to[0] - from[0]) / far, (to[2] - from[2]) / far, far) > far;
     },
+    ring(at, r) {
+      const dots = Array.from({ length: 64 }, (_, i) => new THREE.Vector3(Math.cos((i * Math.PI) / 32) * r, 0, Math.sin((i * Math.PI) / 32) * r));
+      const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(dots), new THREE.LineBasicMaterial({ color: 0xc8644a, depthTest: false, transparent: true }));
+      ring.name = 'hand-reach';
+      ring.renderOrder = 11;
+      ring.position.set(at[0], at[1] + 0.05, at[2]);
+      ctx.scene.add(ring);
+      ctx.redraw();
+      return () => {
+        ring.removeFromParent();
+        ring.geometry.dispose();
+        ring.material.dispose();
+        ctx.redraw();
+      };
+    },
   });
   offs.push(() => setHandPicker(table, null));
   offs.push(mountHeld(table, core.select));

@@ -147,7 +147,7 @@ An object made from the template gets a copy of them:
 (The stash holds “A smugglers' letter and 30 gp.”, the note of the trap says “A poisoned needle: Constitution DC 13.”)
 
 - `control` is **Players’ control**: `who` is `"party"` or a list of character ids (up to 12), `may` is what is
-  allowed: `move`, `turn`, `operate`, `carry`, `dismiss`;
+  allowed: `move`, `turn`, `operate`, `carry`, `dismiss`. With `carry` the holder also puts the thing down and hands it over, within 3 m;
 - `portable` is **Portable**, with no settings; figures only;
 - `container` is **Stash**: `inside` is what lies inside (only the game master sees it), `"shown": true` means the
   players already see the text; not on a zone;

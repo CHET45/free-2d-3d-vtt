@@ -488,7 +488,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Среднее': 'Medium',
   'Высокое': 'High',
   'В сцене ничего не закрывает обзор (все наборы помечены sighted(…, false))': 'Nothing in the scene blocks the view (every set is marked sighted(…, false))',
-  'Геометрия обзора больше предела ({0} треугольников, {1} байт)': 'The view geometry is over the limit ({0} triangles, {1} bytes)',
+  'Сцена слишком подробная ({0} треугольников, {1} байт)': 'The scene is too detailed ({0} triangles, {1} bytes)',
 
   // ── using an ability (engine/table: ability-control, aiming, casts, bar) ──
   'Способность недоступна': 'The ability is not available',
@@ -1605,6 +1605,8 @@ export const EN: Readonly<Record<string, string>> = {
   'Не хватает: «{0}» {1}, нужно {2}. Счётчик меняют на листе персонажа, в «Ресурсах»':
     'Not enough: “{0}” is {1}, {2} needed. Change the counter on the character sheet, under “Resources”',
   'заперто: не открывается': 'locked: it does not open',
+  'До этого места не дотянуться: подойдите ближе или бросьте вещь': 'That spot is out of reach: go closer, or throw the thing',
+  'До этой фигурки не дотянуться: подойдите ближе или бросьте вещь': 'That figure is out of reach: go closer, or throw the thing',
   'сломанная дверь не закрывается: сначала почините её': 'a broken door does not close: mend it first',
   'разрушенный объект не двигается: сначала почините его': 'a broken object does not move: mend it first',
   'бросок не дальше {0} м: здесь {1}': 'a throw goes no farther than {0} m: here {1}',

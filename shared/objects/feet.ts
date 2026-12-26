@@ -1,4 +1,4 @@
-// At the feet of a figurine: where a thing its hand lets go of may lie. Pure.
+// At the feet of a figurine and within its reach: where a thing its hand lets go of may lie. Pure.
 
 import type { Vec3 } from '../model.ts';
 
@@ -10,6 +10,20 @@ export const APART = { thing: 0.3, figure: 0.75 } as const;
 
 /** How far off the middle of a figurine of this size its feet are. */
 export const feetOf = (scale: number | undefined): number => FEET * Math.max(1, scale ?? 1);
+
+/** Metres from a figurine of one cell to where its hand puts a thing down or hands it over; further off it throws. */
+export const REACH = 3;
+/** How high over the feet and how far under them the hand gets, metres. */
+const REACH_UP = 2;
+
+/** How far the hand of a figurine of this size gets. */
+export const reachOf = (scale: number | undefined): number => REACH + feetOf(scale) - FEET;
+
+/** Whether the hand of a figurine at `from` gets to a spot; a big one gets further, and a big one `to` whom it gives stands wider. */
+export function reaches(from: Readonly<Vec3>, spot: Readonly<Vec3>, scale?: number, to?: number): boolean {
+  const far = reachOf(scale) + feetOf(to) - FEET;
+  return Math.hypot(spot[0] - from[0], spot[2] - from[2]) <= far + 0.01 && Math.abs(spot[1] - from[1]) <= REACH_UP * Math.max(1, scale ?? 1);
+}
 
 /** The spots round a figurine at `p`, `r` off its middle: the side of `press` first, then those next to it on both sides, the far side last. */
 export function feetSpots(p: Readonly<Vec3>, press: Readonly<Vec3> | null, r: number): Vec3[] {

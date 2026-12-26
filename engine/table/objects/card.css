@@ -64,7 +64,7 @@
 }
 
 /* the wide card in the dock's tab «Объект» */
-.obj-wide-host { display: flex; flex-direction: column; padding: 4px 2px; }
+.obj-wide-host { display: flex; flex-direction: column; padding: 10px 12px 16px; }
 .obj-wide { display: flex; flex-direction: column; gap: 8px; }
 .obj-wide .obj-card-name { white-space: normal; font-size: 17px; }
 .obj-wide-pin { flex: none; padding: 3px 9px; font-size: 12px; border: 1px solid var(--line); }

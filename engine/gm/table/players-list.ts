@@ -350,10 +350,14 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       ${byHand ? html`<textarea class="inp gm-all-text" readonly rows=${Math.min(8, keys.length + 1)} aria-label=${t('Все личные ссылки')}
         @focus=${(e: Event) => (e.currentTarget as HTMLTextAreaElement).select()} .value=${list}></textarea>` : nothing}
       <p class="gm-hint">${t('Список строками «имя — ссылка», с сегодняшним адресом. У кого весь список, тот может войти под любым именем из него.')}</p>
-      ${ownOnly(site ?? pageOrigin()) ? html`<p class="gm-hint">${t('Эти ссылки открываются только на этом компьютере: игрокам их отправлять рано.')}</p>`
-        : soon ? html`<p class="gm-hint">${t('Ссылка для интернета ещё готовится: пока в списке адрес домашней сети.')}</p>`
-        : !web ? html`<p class="gm-hint">${t('Ссылки откроются только в вашей домашней сети.')}</p>` : nothing}
     </div>`;
+  };
+  /** Where the personal links open today, when that is not everywhere. */
+  const reachHint = (): Tpl | typeof nothing => {
+    const text = ownOnly(site ?? pageOrigin()) ? t('Личные ссылки открываются только на этом компьютере: игрокам их отправлять рано.')
+      : soon ? t('Ссылка для интернета ещё готовится: пока здесь адрес домашней сети.')
+      : !web ? t('Ссылки откроются только в вашей домашней сети.') : null;
+    return text === null ? nothing : html`<p class="gm-hint gm-links-reach">${text}</p>`;
   };
 
   /** The personal link of a player of the roster, and what the GM does with it. */
@@ -476,7 +480,8 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
         <p class="gm-hint">${keyed ? t('«Помогает вести» у игрока ниже отдаёт ему музыку или ход и раунд. Он остаётся игроком и ничего тайного не видит.')
           : t('Помощник ведущего, который меняет музыку или листает ходы, бывает только за столом с личными ссылками.')}</p></details>
       ${keyed && !site && !ownOnly(pageOrigin()) ? html`<p class="gm-hint">${t('Ссылки ведут на адрес этой страницы. Проверьте, что он открывается и на других устройствах.')}</p>` : nothing}
-      ${keyed ? allRow() : nothing}
+      ${keys.length > 1 ? allRow() : nothing}
+      ${keyed ? reachHint() : nothing}
       ${lines.length
         ? repeat(lines, (l) => l.name, (l) => row(l, off))
         : html`<p class="gm-empty">${t('Пока никого: добавьте игроков и отправьте каждому его ссылку.')}</p>`}

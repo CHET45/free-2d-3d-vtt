@@ -54,7 +54,7 @@ export function attachSight(
   let problem: { why: 'failed' | 'over' | 'empty'; text: string } | null = null;
   const failed = (e: unknown): void => {
     console.error('sight geometry', e);
-    problem = { why: 'failed', text: t('Геометрия обзора не собрана') };
+    problem = { why: 'failed', text: t('Стол не разобрал стены этой сцены') };
   };
   // the scene as built is read now; the solids are made in slices of time, so a heavy level does not stop the page
   let made: Promise<void>;
@@ -93,7 +93,15 @@ export function attachSight(
     told.add(key);
     toast(text);
   };
-  const stale = () => tell('stale', t('Страница ведущего устарела: обновите её, иначе сервер не примет геометрию обзора этой сборки'));
+  /** The GM was told that the walls did not get through. */
+  let troubled = false;
+  /** That all is well is said only after the trouble was. */
+  const well = (): void => {
+    if (troubled) toast(t('Стены этой сцены дошли до сервера: туман войны снова их знает'));
+    troubled = false;
+    told.delete('refused');
+  };
+  const stale = () => tell('stale', t('Страница ведущего устарела: обновите её, иначе туман войны не узнает стен этой сцены'));
 
   /** One exchange with the server; false when it did not get through (a timeout, a lost link, a refused check). */
   async function attempt(): Promise<boolean> {
@@ -115,11 +123,17 @@ export function attachSight(
         stale();
         return true;
       }
-      if (!check.need) return true;
+      if (!check.need) {
+        well();
+        return true;
+      }
       const put = await socket.timeout(60_000).emitWithAck('sight:put', { data: sight.bytes, build });
-      if (put.ok) toast(t`Геометрия обзора передана серверу: ${put.tris} треугольников`);
+      if (put.ok) well();
       else if (put.code === 'stale') stale();
-      else tell('refused', t`Сервер не принял геометрию обзора: ${heard(put.msg ?? put.code)}; туман войны скроет всё`);
+      else {
+        troubled = true;
+        tell('refused', t`Сервер не принял стены этой сцены: ${heard(put.msg ?? put.code)}; туман войны скроет всё`);
+      }
       return true;
     } catch {
       return false;
@@ -135,7 +149,10 @@ export function attachSight(
   async function sync(): Promise<void> {
     const mine = ++round;
     if (await attempt()) return;
-    toast(t('Геометрия обзора не отправлена: туман скроет всё, пока не получится'));
+    troubled = true;
+    // a refusal after the link is back is news again
+    told.delete('refused');
+    toast(t('Стены этой сцены не дошли до сервера: туман войны скроет всё, пока не получится'));
     for (const ms of retryMs) {
       await new Promise((r) => setTimeout(r, ms));
       if (round !== mine || socket.connected === false) return;

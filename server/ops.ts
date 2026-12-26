@@ -90,6 +90,8 @@ export interface OpEnv {
   flat?: boolean;
   /** Keeps a copy of a sheet about to lose what its former owners wrote for themselves; false: there is no copy, so nothing may go. */
   setAside?: (c: Character) => boolean;
+  /** Whether nothing stands between a figurine and a spot by it; `see`: and the player sees the spot. Absent: nothing to tell by. */
+  way?: (a: Actor, from: Token, to: Vec3, see: boolean) => boolean;
 }
 
 type Fail = Extract<OpResult<never>, { ok: false }>;

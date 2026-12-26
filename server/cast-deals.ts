@@ -5,7 +5,7 @@
 import type { Ability } from '../shared/model.ts';
 
 // a whole word: not «уронить», not "undamaged" (\b knows no Cyrillic)
-const HURTS = /(?<!\p{L})(?:урон(?:а|у|ом|е)?|damages?)(?!\p{L})/iu; // lang: as is, the words of both languages
+const HURTS = /(?<!\p{L})(?:урон(?:а|у|ом|е)?|damag(?:es?|ed|ing))(?!\p{L})/iu; // lang: as is, the words of both languages
 const HEALS = /лечит|лечащ|лечен|исцел|возвраща\S*(?: \S+){0,3} хит|восстан\S*(?: \S+){0,3} хит|\bheal|\bcure\b|regain\S*(?: \S+){0,4} hit points|restor\S*(?: \S+){0,4} hit points/iu; // lang: as is, the words of both languages
 
 export function dealsOf(ab: Pick<Ability, 'name' | 'description' | 'roll'>): 'dmg' | 'heal' | null {

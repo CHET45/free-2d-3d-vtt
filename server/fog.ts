@@ -1135,7 +1135,7 @@ export function openFog(o: {
     blindTimer = setTimeout(() => {
       blindTimer = null;
       if (o.sight.current() !== null) return;
-      o.notice({ level: 'warn', code: 'fog', text: 'Туман войны включён, но геометрии обзора нет: всё, что туман может скрыть, скрыто, пока страница ведущего её не пришлёт' });
+      o.notice({ level: 'warn', code: 'fog', text: 'Туман войны включён, но стен этой сцены стол ещё не знает: всё, что туман может скрыть, скрыто, пока их не пришлёт страница ведущего' });
     }, o.blindMs ?? 20_000);
     blindTimer.unref?.();
   }

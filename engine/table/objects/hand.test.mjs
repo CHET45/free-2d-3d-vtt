@@ -98,6 +98,45 @@ test('without the right to carry a figurine is not asked for: the thing goes on 
   assert.notDeepEqual(sent.at(-1).at, [2.9, 0, 4], 'not onto what lies there');
 });
 
+test('with the right to carry alone the page shows how far the arm gets, and says at once that a spot or a figurine is too far', async () => {
+  dom.reset();
+  const input = createInputCore(), sent = [], toasts = [], rings = [];
+  const at = { iva: [0, 0, 0], near: [0, 0, 3], far: [0, 0, 9] };
+  const torch = { view: 'public', p: [0, 1, 0], ry: 0, carrier: { kind: 'token', id: 'iva' } };
+  const table = {
+    ctx: { input }, toast: (s) => toasts.push(s),
+    store: { objectSet: async (op) => (sent.push(op), { ok: true }), object: () => torch, objects: () => [torch], token: (id) => ({ id, p: at[id] }), charOf: () => ({ look: { scale: 1 } }) },
+  };
+  let on = null;
+  setHandPicker(table, { ...picker, token: () => on, ring: (p, r) => (rings.push([p, r]), () => rings.push('off')) });
+  const press = async (x, y) => {
+    const p = { id: 1, x, y, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0 };
+    input.down(p); input.up({ ...p, buttons: 0, t: 10 });
+    await Promise.resolve();
+  };
+  startPlayerHand(table, 'torch', 'place', true, true);
+  assert.deepEqual(rings, [[[0, 0, 0], 3]]);
+  await press(3, 4);
+  assert.match(toasts.at(-1), /места не дотянуться.*бросьте/);
+  on = 'far';
+  await press(3, 4);
+  assert.match(toasts.at(-1), /фигурки не дотянуться.*бросьте/);
+  assert.deepEqual(sent, []);
+  assert.notEqual(input.mode(), null, 'the aim stays for a nearer spot');
+  on = 'near';
+  await press(3, 4);
+  assert.deepEqual(sent, [{ kind: 'give', id: 'torch', to: 'near' }]);
+  assert.deepEqual(rings.at(-1), 'off');
+  on = null;
+  startPlayerHand(table, 'torch', 'place', true, true);
+  await press(1, 2);
+  assert.deepEqual(sent.at(-1), { kind: 'place', id: 'torch', at: [1, 0, 2] });
+  // who may move the thing is held to no arm
+  startPlayerHand(table, 'torch', 'place', true);
+  await press(30, 4);
+  assert.deepEqual([sent.at(-1).at, rings.length], [[30, 0, 4], 4]);
+});
+
 test('a finger is told to tap and of «Отмена»; the same button once more takes the aim back too', (t) => {
   dom.reset();
   const real = globalThis.matchMedia;

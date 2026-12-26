@@ -9,7 +9,7 @@ import { render } from 'lit-html';
 import { rawOf, viewV2 } from '../engine/table/objects/view-kit.mjs';
 
 const { createFloors } = await import('../engine/floors/core.ts');
-const { settle, snapshot, tableBench, sheet, token } = await import('../engine/table/ui/bench.mjs');
+const { card: charCard, settle, snapshot, tableBench, sheet, token } = await import('../engine/table/ui/bench.mjs');
 const { attachThings2d, fitPicture, footGap, pictureFrame, thingFeet } = await import('./things.ts');
 
 const CRATE = { kind: 'parts', parts: [{ kind: 'box', size: [2, 1, 1], at: [0, 0, 0], color: '#a07a4a' }, { kind: 'cyl', r: 0.3, h: 0.5, at: [0, 1, 0], color: '#303030' }] };
@@ -44,10 +44,14 @@ function setup({ role = 'player', chars = [], tokens = [], at = {} } = {}) {
   ctx.input.layer = (h, order) => (layers.push({ h, order }), () => {});
   const drawFns = [];
   const discs = { ...at };
+  /** What hides a disc now: 'effect' or 'fog'. */
+  const unseen = {};
   const tokensLayer = {
     at: (id) => discs[id] ?? null,
     facing: () => 0,
     pick: (px, py) => Object.keys(discs).find((id) => Math.hypot(discs[id][0] - px / 10, discs[id][1] - py / 10) < 0.5) ?? null,
+    visual: (id) => (discs[id] ? { alpha: unseen[id] === 'effect' ? 0 : 1 } : null),
+    shows: (id) => unseen[id] === undefined,
     onDraw: (fn) => (drawFns.push(fn), () => {}),
   };
   const sentExtra = [];
@@ -68,6 +72,7 @@ function setup({ role = 'player', chars = [], tokens = [], at = {} } = {}) {
     return ops;
   };
   b.discs = discs;
+  b.unseen = unseen;
   b.drawFns = drawFns;
   b.frames = frames;
   b.card = () => b.hud.querySelector('.obj-card');
@@ -193,6 +198,27 @@ test('a player cannot drag a thing; a thing in a hand rides with its disc, over 
   const moved = b.paint('over').find(([k]) => k === 'moveTo');
   assert.ok(Math.abs(moved[1] - before[1] - 30) < 1e-6 && Math.abs(moved[2] - before[2] - 10) < 1e-6, `rides along: ${before} → ${moved}`);
   assert.equal(b.frames.length, 0, 'a thing in the hand of a resting figurine asks no frames');
+});
+
+test('a thing in the hand of a figurine hidden by an effect or the fog is neither drawn nor found, and comes back', () => {
+  const b = setup({ chars: [sheet('akira', 'Акира'), charCard('foe', 'Чужой')], tokens: [token('t-akira', 'akira'), token('t-foe', 'foe')], at: { 't-akira': [5, 5], 't-foe': [9, 9] } });
+  const knife = (id, by, p) => shape(id, { p, carrier: { kind: 'token', id: by, offset: [0, 0, 0], ry: 0 } });
+  b.show([knife('mine', 't-akira', [5, 1, 5]), knife('his', 't-foe', [9, 1, 9])]);
+  const seen = () => {
+    for (const fn of b.drawFns) fn();
+    return [b.things.thing(50, 50)?.id ?? null, b.things.thing(90, 90)?.id ?? null, b.paint('over').filter(([k]) => k === 'fill').length];
+  };
+  const [, , whole] = seen();
+  assert.deepEqual(seen().slice(0, 2), ['mine', 'his']);
+  b.unseen['t-foe'] = 'effect';
+  assert.deepEqual(seen(), ['mine', null, whole / 2]);
+  delete b.unseen['t-foe'];
+  assert.deepEqual(seen(), ['mine', 'his', whole]);
+  b.unseen['t-foe'] = 'fog';
+  b.unseen['t-akira'] = 'fog';
+  assert.deepEqual(seen(), ['mine', null, whole / 2], 'who leads the figurine sees it and what it holds');
+  b.unseen['t-akira'] = 'effect';
+  assert.deepEqual(seen(), [null, null, 0], 'an effect takes it off for everybody');
 });
 
 test('a thing in a hand is reached from the menu of its figurine, whose disc takes every tap', async () => {

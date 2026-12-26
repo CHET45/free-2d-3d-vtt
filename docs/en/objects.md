@@ -21,7 +21,8 @@ card then has a line “Players” that says who may, the whole party or some ch
 
 - “move it” and “turn it”;
 - “use it”: open and close a door, pull a lever, switch a state, send it to a stop;
-- “take it in hand”, only for a portable object: **⋯** → **Add a behaviour** → **Portable**;
+- “take it in hand”, only for a portable object: **⋯** → **Add a behaviour** → **Portable**. The one who holds it may also
+  throw it, put it down and hand it to another figure within 10 feet, not through a wall;
 - “put it away”.
 
 New control gives the party “move it” at once, and “use it” as well when there is something to use. With a zone it gives
@@ -32,6 +33,9 @@ A player finds the buttons on the card of the object and may press them at any m
 turn it is. The party is every player with a visible figure of their own on the scene. The right belongs to the
 character: give the character to another player, and the right goes along. Only you lock a door; a locked one simply
 does not open for a player.
+
+On the page of a flat map the card has a part of this: hide, turn, remove, the picture, and for a portable thing the box
+“Players may take it in hand”. For the other behaviours open the 3D view of the map: the menu “⋯” → **3D view**.
 
 Every action of a player stands in the log with their name, and your Ctrl+Z takes it back. Steps of one player with one
 object within 10 seconds count as one. The box “Players do not touch objects” in the menu **⋯** of the section switches

@@ -82,11 +82,17 @@ test('a page of the served build sends its bytes with its build; a refused uploa
   assert.deepEqual(s.sent.map(([ev, req]) => [ev, req.build]), [['sight:check', BUILD], ['sight:put', BUILD]]);
   assert.deepEqual(s.sent[0][1].entry, [1, 0, 2], 'where figurines enter the scene goes with it');
   assert.ok(s.sent[1][1].data instanceof Uint8Array);
-  assert.deepEqual(toasts, ['Геометрия обзора передана серверу: 12 треугольников']);
+  assert.deepEqual(toasts, [], 'what went well is not told');
   refuse = true;
   await s.snapshot();
   await s.snapshot();
-  assert.deepEqual(toasts.slice(1), ['Сервер не принял геометрию обзора: диск занят; туман войны скроет всё'], 'told once');
+  assert.deepEqual(toasts, ['Сервер не принял стены этой сцены: диск занят; туман войны скроет всё'], 'told once');
+  refuse = false;
+  await s.snapshot();
+  assert.deepEqual(toasts.slice(1), ['Стены этой сцены дошли до сервера: туман войны снова их знает']);
+  refuse = true;
+  await s.snapshot();
+  assert.match(toasts[2], /Сервер не принял стены этой сцены/, 'a new trouble is told anew');
 });
 
 test('a page the server calls stale sends no bytes and asks the GM to reload, once', async () => {
@@ -130,7 +136,7 @@ test('a build that throws drops too; things with states but no box are named to 
   }
   await s.snapshot();
   assert.deepEqual(s.sent, [['sight:drop', { build: BUILD, why: 'failed' }]]);
-  assert.deepEqual(toasts, ['Геометрия обзора не собрана: туман войны скроет всё']);
+  assert.deepEqual(toasts, ['Стол не разобрал стены этой сцены: туман войны скроет всё']);
 
   const ctx = page((b) => {
     b.kit().box(1, 1, 1, b.m.stone, 0, 0.5, 0);
@@ -176,7 +182,21 @@ test('an exchange that does not get through (a timeout, a refused check) is told
   await s.snapshot();
   await until(() => s.sent.length >= 4);
   assert.deepEqual(s.sent.map(([ev]) => ev), ['sight:check', 'sight:check', 'sight:check', 'sight:put']);
-  assert.deepEqual(toasts, ['Геометрия обзора не отправлена: туман скроет всё, пока не получится', 'Геометрия обзора передана серверу: 12 треугольников']);
+  assert.deepEqual(toasts, ['Стены этой сцены не дошли до сервера: туман войны скроет всё, пока не получится', 'Стены этой сцены дошли до сервера: туман войны снова их знает']);
+
+  // refused, then a broken link, then refused again: told again, for the last words were of the link
+  const answers = ['no', 'cut', 'no'];
+  const moody = socket(async (ev) => {
+    if (ev === 'sight:check') return { ok: true, need: true, stale: false };
+    if (answers.shift() === 'cut') throw new Error('operation has timed out');
+    return { ok: false, code: 'internal', msg: 'диск занят' };
+  });
+  const heard = [];
+  attachSight(ctx, moody, (t) => heard.push(t.split(':')[0]), { retryMs: [1, 2, 4] });
+  await moody.snapshot();
+  await moody.snapshot();
+  await until(() => heard.length >= 3);
+  assert.deepEqual(heard, ['Сервер не принял стены этой сцены', 'Стены этой сцены не дошли до сервера', 'Сервер не принял стены этой сцены']);
 
   // never through: one toast, the first try and three more, then it waits for the next connect
   const dead = socket((ev) => (ev === 'sight:check' ? { ok: false, code: 'rate' } : { ok: false, code: 'bad-input' }));
@@ -186,7 +206,7 @@ test('an exchange that does not get through (a timeout, a refused check) is told
   await until(() => dead.sent.length >= 4);
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(dead.sent.map(([ev]) => ev), ['sight:check', 'sight:check', 'sight:check', 'sight:check']);
-  assert.deepEqual(told, ['Геометрия обзора не отправлена: туман скроет всё, пока не получится']);
+  assert.deepEqual(told, ['Стены этой сцены не дошли до сервера: туман войны скроет всё, пока не получится']);
 });
 
 test('a retry stops when a newer connect has begun or the link is down', async () => {

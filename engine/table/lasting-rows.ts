@@ -54,11 +54,6 @@ const hits = (a: PartBox, b: PartBox, room = 0): boolean =>
 
 /** A disc of a figurine on the screen. */
 export interface Disc { id: Id; x: number; y: number; r: number }
-/** The figurine whose disc a press at the point falls on, unless the disc of `own`, whose chip was pressed, is there too. Pure. */
-export function foreignFace(discs: readonly Disc[], own: Id, x: number, y: number): Id | null {
-  const on = discs.filter((d) => Math.hypot(d.x - x, d.y - y) <= d.r);
-  return on.some((d) => d.id === own) ? null : on[0]?.id ?? null;
-}
 
 /** The rows begin over the lower edge of their own disc by so much of its radius at most. */
 const CHIN = 0.35;
@@ -226,18 +221,24 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
     paint();
   };
 
-  /** The discs of the last drawn frame. */
-  let faces: readonly Disc[] = [];
-  /** The press that is going on went to the figurine under the chip: the click it ends with is not the chip's. */
+  /** The press that is going on went to the canvas, which gives its tap back: the click the browser makes of it is no other. */
   let passed = false;
-  const press = (token: Id, e: PointerEvent): void => {
+  /** That press is being told to the canvas: it is no press elsewhere. */
+  let telling = false;
+  // a drag that begins on a chip is of what lies under it, a figurine or the map, and so is a held finger; a tap is the chip's
+  const press = (token: Id, key: string, e: PointerEvent): void => {
     e.stopPropagation();
-    const at = layer.getBoundingClientRect();
-    passed = foreignFace(faces, token, e.clientX - at.left, e.clientY - at.top) !== null;
-    if (!passed) return;
-    const canvas = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.tagName === 'CANVAS');
-    // the same pointer: the canvas captures it, and the drag that follows is its own
-    canvas?.dispatchEvent(new PointerEvent('pointerdown', e));
+    passed = false;
+    const canvas = document.elementsFromPoint?.(e.clientX, e.clientY).find((n) => n.tagName === 'CANVAS');
+    if (!canvas) return;
+    telling = true;
+    try {
+      // the same pointer: the canvas captures it
+      canvas.dispatchEvent(new PointerEvent('pointerdown', e));
+    } finally {
+      telling = false;
+    }
+    passed = ctx.input.tap?.(e.pointerId, () => toggle(token, key)) === true;
   };
 
   const upOf = (token: Id): boolean => opensUp(rows.get(token)?.y ?? NaN, layer.clientHeight);
@@ -251,7 +252,7 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
       return html`<span class="lc-wrap">
         <button type="button" class="lc-chip" data-kind=${c.kind} data-key=${c.key} title=${details.join('\n')}
           style=${c.color ? `--lc:${c.color}` : ''} aria-expanded=${isOpen ? 'true' : 'false'}
-          @pointerdown=${(e: PointerEvent) => press(token, e)}
+          @pointerdown=${(e: PointerEvent) => press(token, c.key, e)}
           @click=${(e: MouseEvent) => {
             e.stopPropagation();
             // a click without a count is of the keyboard
@@ -311,7 +312,6 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
   /** Where the rows stood on the last drawn frame. */
   const stood = new Map<Id, RowStood>();
   const place = (locate: (id: Id) => readonly [number, number, number?] | null, taken: readonly PartBox[] = [], discs: readonly Disc[] = []): void => {
-    faces = discs;
     const whose = new Map(discs.map((d) => [d.id, d]));
     const list: PartRow[] = [];
     for (const [id, row] of rows) {
@@ -342,11 +342,13 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
   const off = store.on(['tokens', 'chars', 'turn', 'phase'], paint);
   // a press elsewhere closes the open details
   const away = (e: Event): void => {
-    if (open === null || (e.target instanceof Node && layer.contains(e.target))) return;
+    if (telling || open === null || (e.target instanceof Node && layer.contains(e.target))) return;
     open = null;
     paint();
   };
   document.addEventListener('pointerdown', away, true);
+  // a right press on a chip is of what lies under it: the browser's own menu would cover the figurine's
+  layer.addEventListener('contextmenu', (e) => e.preventDefault());
   /** The television's letters go by the height of the window. */
   const resized = (): void => {
     for (const row of rows.values()) row.size = null;

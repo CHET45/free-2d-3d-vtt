@@ -39,7 +39,9 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
   const labels = ctx.ui.labelLayer;
   const rows = mountLastingRows(table, labels, () => ctx.markDirty('tokens'));
   const offAuras = attachAuras2d(table, tokens);
-  const pops = mountHpPops(table, labels, (id) => tokens.at(id) !== null);
+  /** Of one without a name here nothing by it tells the place, but to who leads it. */
+  const told = (id: Id): boolean => tokens.named(id) || store.canCast(id);
+  const pops = mountHpPops(table, labels, (id) => tokens.at(id) !== null && told(id));
 
   /** On the screen or in the border the figurines were drawn with: a shift brings that into view. */
   const near = (f: DrawFrame, x: number, y: number): boolean => {
@@ -57,7 +59,7 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
     }
     rows.place((id) => {
       const at = tokens.at(id);
-      if (!at) return null;
+      if (!at || !told(id)) return null;
       const [x, y] = f.toScreen(at[0], at[1]);
       const r = tokens.radius(id) * f.view.scale;
       const yy = y + r + CHIPS_DROP_PX;
@@ -65,7 +67,7 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
     }, tokens.platesUnder(), discs);
     pops.place((id) => {
       const at = tokens.at(id);
-      if (!at) return null;
+      if (!at || !told(id)) return null;
       const [x, y] = f.toScreen(at[0], at[1]);
       const yy = y - tokens.radius(id) * f.view.scale - OVER_PLATE_PX;
       return near(f, x, yy) ? [x, yy] : null;

@@ -253,6 +253,8 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
   };
   /** Where the bearers stood when the things were last put in their hands. */
   let rode = '';
+  /** The figurines that hold things here, also those not drawn now. */
+  let bearers: Id[] = [];
   /** The top of a thing as drawn: the highest of its parts. */
   const top = (d: Drawn): number => d.feet.reduce((m, f) => Math.max(m, f.y1), -Infinity);
   /** The height its floor is told by: its own, or that of what carries it (a hand is far over the floor). */
@@ -262,15 +264,24 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
     const by = c?.kind === 'object' && depth <= 8 ? store.object(c.id) : undefined;
     return by === undefined || by.view === 'absent' ? v.p[1] : standsAt(by, depth + 1);
   };
+  /** A figurine an effect or the fog hides from who does not lead it, or an effect from everybody: what it holds is not drawn either. */
+  const away = (id: Id): boolean => (tokens.visual(id)?.alpha ?? 1) <= 0.01 || (!tokens.shows(id) && !store.canCast(id));
+  const rideNow = (): string => bearers.map((id) => `${tokens.at(id)},${tokens.facing(id)},${away(id)}`).join(' ');
   function sync(): void {
     const now = table.clock.now();
     moving = false;
+    bearers = [];
     const out: Drawn[] = [];
     for (const v of store.objects()) {
       if (v.view === 'absent' || v.body.kind !== 'shape') continue;
       if (v.view === 'gm' && v.gone) continue;
       // a wreck is drawn by its pieces on the 3D page; from above it is gone, but for the GM's faint outline
       if (v.wreck && !gm) continue;
+      const bearer = bearerOf(v);
+      if (bearer !== null) {
+        bearers.push(bearer);
+        if (away(bearer)) continue;
+      }
       if (!ctx.floors.here(standsAt(v))) continue;
       let pose: Pose = { p: v.p, ry: v.ry };
       // a thing in a hand follows the disc through tokens.onDraw and the store; frames only for a move that runs
@@ -502,7 +513,7 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
       if (store.selection() !== null && selected !== null) select(null);
     }),
     tokens.onDraw(() => {
-      const at = drawn.map(({ v }) => bearerOf(v)).filter((id) => id !== null).map((id) => `${tokens.at(id)},${tokens.facing(id)}`).join(' ');
+      const at = rideNow();
       if (at === rode) return;
       rode = at;
       sync();
@@ -532,6 +543,24 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
       return [round(mx), ctx.floors.now().y, round(mz)];
     },
     open: (_from, [x, , z]) => x >= 0 && z >= 0 && x <= ctx.size.w && z <= ctx.size.h,
+    ring([x, , z], r) {
+      const off = ctx.addDraw('under', (g, f) => {
+        const [sx, sy] = f.toScreen(x, z);
+        g.save();
+        g.strokeStyle = '#c8644a';
+        g.lineWidth = 2;
+        g.setLineDash([10, 7]);
+        g.beginPath();
+        g.arc(sx, sy, r * f.view.scale, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      });
+      ctx.markDirty('under');
+      return () => {
+        off();
+        ctx.markDirty('under');
+      };
+    },
   });
   offs.push(() => setHandPicker(table, null));
   // the discs come first under a tap: what a figurine holds is reached from its menu

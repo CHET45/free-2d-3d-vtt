@@ -11,6 +11,7 @@ import type { Actor } from '../../shared/view.ts';
 import { captureWorld, changeLines } from '../chronicle-diff.ts';
 import { constructThing, makeThing, objectSet, takeFromStash } from '../object-ops.ts';
 import type { ConstructCheck } from '../object-ops.ts';
+import type { OpEnv } from '../ops.ts';
 import type { TableSocket } from '../table-types.ts';
 import type { Family, TableDeps } from './context.ts';
 
@@ -56,14 +57,18 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
     }
   };
 
+  /** Whether a figurine's way to a spot by it is open, as far as the table can tell, and with `see` whether its player sees the spot. */
+  const way: NonNullable<OpEnv['way']> = (a, t, p, see) => {
+    const at: Vec3 = [t.p[0], t.p[1], t.p[2]];
+    return walls.within(p) && !walls.stops([at, p]) && !(see && (w.masked(p) || w.unseen(a, p))) && (!fogHides() || fog.walked(at, [], p, t.up));
+  };
+
   /** A thing laid down at the feet of who holds it goes where he could step himself, and where he sees it. */
   const atFeet = (a: Actor, op: ObjectOp): ObjectOp => {
     if (op.kind !== 'place' || op.feet !== true) return op;
     const t = w.token(handOf(op.id) ?? '');
     if (t === undefined) return op;
     const at: Vec3 = [t.p[0], t.p[1], t.p[2]];
-    const open = (p: Vec3): boolean => walls.within(p) && !walls.stops([at, p]) && !w.masked(p) && !w.unseen(a, p)
-      && (!fogHides() || fog.walked(at, [], p, t.up));
     // of `at` the side alone, and the floor there, which a page with a scene knows: a spot further off would ask of walls he is not at
     const y = Math.abs(op.at[1] - at[1]) < 1.5 ? op.at[1] : at[1];
     const spots = feetSpots(at, op.at, feetOf(w.char(t.char)?.look.scale)).map(([x, , z]): Vec3 => [x, y, z]);
@@ -71,14 +76,14 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
     // of the figurines those he sees alone: a side skipped for another would tell of one he does not
     const beside = [...w.tokens()].filter((o) => o.id !== t.id && !tokenHidden(w, a, o));
     const taken = [...lying.map((o) => ({ p: o.p, r: APART.thing })), ...beside.map((o) => ({ p: o.p, r: APART.figure * Math.max(1, w.char(o.char)?.look.scale ?? 1) }))];
-    return { ...op, at: freeSpot(spots, taken, open) ?? at };
+    return { ...op, at: freeSpot(spots, taken, (p) => way(a, t, p, true)) ?? at };
   };
 
   return {
     'object:set': (s, req, after) => {
       const op = atFeet(s.data.actor, req.op);
       const was = 'id' in op ? handOf(op.id) : null;
-      const r = objectSet(w, s.data.actor, op, opEnv);
+      const r = objectSet(w, s.data.actor, op, { ...opEnv, way });
       // the delta goes out in here, so whoever is told holds the thing already
       const done = finish(r, after);
       if (r.ok && (op.kind === 'give' || op.kind === 'throw') && op.to !== undefined) safely(() => tellGiven(s, op.id, op.to!, was), undefined);

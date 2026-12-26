@@ -110,6 +110,12 @@ export interface Input {
   /** Asked before the mode and the layers for every click: modifier shortcuts such as Alt+click. */
   shortcut(fn: (p: Pointer) => boolean): () => void;
   /**
+   * The press of this pointer that is on now began on a control over the canvas (a chip): a drag, the camera and a held
+   * finger go on as from the canvas, but its tap, however long it took, is `fn`'s and nobody else's. False when no such
+   * press is on (a second finger, another button).
+   */
+  tap(pointerId: number, fn: () => void): boolean;
+  /**
    * A key by KeyboardEvent.code, asked in descending `order` (default 0) until one returns true: after the mode, unless
    * `order` is OVER_MODE or more, which is asked before it. A key pressed with Alt arrives as `Alt+<code>`
    * (`Alt+Digit1`): only a binding that names it so gets it, and a mode never takes it for the plain key. `key:<sign>`
@@ -209,6 +215,8 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
   let closing: string | null = null;
   let drag: Drag | null = null;
   let press: Press | null = null;
+  /** Whose the tap of that press is (`Input.tap`). */
+  let owed: { id: number; fn: () => void } | null = null;
   /** Pointers resting on the canvas, the dragging one aside. */
   const held = new Set<number>();
   let hoverAt: Pointer | null = null;
@@ -317,6 +325,11 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
     onMode: (fn) => listeners.add(fn, 0),
     layer: (handler, order) => layers.add(handler, order),
     shortcut: (fn) => shortcuts.add(fn, 0),
+    tap(pointerId, fn) {
+      if (drag?.id !== pointerId && press?.id !== pointerId) return false;
+      owed = { id: pointerId, fn };
+      return true;
+    },
     bindKey(code, fn, order = 0) {
       let chain = bindings.get(code);
       if (!chain) bindings.set(code, (chain = createChain()));
@@ -337,6 +350,7 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
         endDrag('cancel');
         return 'pinch';
       }
+      if (owed?.id === p.id) owed = null;
       // A pointer that is down cannot go down again: its release never arrived (it happened off the canvas)
       if (press?.id === p.id) press = null;
       held.delete(p.id);
@@ -373,11 +387,16 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       }
     },
     up(p) {
+      const tap = owed?.id === p.id ? owed.fn : null;
+      if (tap) owed = null;
       const d = drag;
       if (d && p.id === d.id) {
         flush();
         // The move just delivered may have ended the drag itself, by starting a mode
-        if (drag === d) endDrag(d.moved ? 'drop' : 'tap', dressed(p));
+        if (drag === d) {
+          endDrag(d.moved ? 'drop' : tap ? 'cancel' : 'tap', dressed(p));
+          if (!d.moved) tap?.();
+        }
         // A drag ended that way left its pointer on record as resting on the canvas, and here it lifts
         held.delete(p.id);
         return;
@@ -387,7 +406,9 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
       if (!was || was.id !== p.id) return;
       press = null;
       const travel = Math.hypot(p.x - was.x, p.y - was.y);
-      if (was.click && p.button === 0 && travel <= tapPx(p) && p.t - was.t < TAP_MS) click(p);
+      if (!was.click || p.button !== 0 || travel > tapPx(p)) return;
+      if (tap) tap();
+      else if (p.t - was.t < TAP_MS) click(p);
     },
     cancel(pointerId) {
       held.delete(pointerId);

@@ -7,19 +7,21 @@ const ab = (name: string, description = '', roll?: object) => dealsOf({ name, de
 
 test('the dice of a card speak first, then its words; both or neither is no answer', () => {
   assert.equal(ab('Огненный шар', '', { damage: '8d6' }), 'dmg');
-  assert.equal(ab('Касание', 'Ранит цель и лечит заклинателя.', { damage: '3d6' }), 'dmg', 'its targets are hurt');
+  assert.equal(ab('Удар', 'Ранит цель и лечит заклинателя.', { damage: '3d6' }), 'dmg', 'its targets are hurt');
   assert.equal(ab('Исцеляющее слово', '', { damage: '1d4+3' }), null, 'dice under a name that heals');
   assert.equal(ab('Healing Word'), 'heal');
   assert.equal(ab('Второй шанс', 'The target regains 2d8 hit points.'), 'heal');
-  assert.equal(ab('Клинок', 'Урон 1d8.'), 'dmg');
-  assert.equal(ab('Переток', 'Забирает хиты: урон одному, лечение другому.'), null);
+  assert.equal(ab('Удар', 'Урон 1d8.'), 'dmg');
+  assert.equal(ab('Туман', 'Забирает хиты: урон одному, лечение другому.'), null);
   assert.equal(ab('Щит', 'Стена силы.'), null);
   // the word stands by itself, not inside another
-  assert.equal(ab('Скользкие пальцы', 'Цель может уронить оружие.'), null);
+  assert.equal(ab('Щит', 'Цель может уронить оружие.'), null);
   assert.equal(ab('Уронить', ''), null);
   assert.equal(ab('Restore', 'An undamaged object is not changed.'), null);
-  assert.equal(ab('Клеймо', 'Цель получает 2d6 урона, а половину урона при успехе.'), 'dmg');
-  assert.equal(ab('Brand', 'Fire Damage: 2d6.'), 'dmg');
+  assert.equal(ab('Огонь', 'Цель получает 2d6 урона, а половину урона при успехе.'), 'dmg');
+  assert.equal(ab('Fireball', 'Fire Damage: 2d6.'), 'dmg');
+  assert.equal(ab('Fireball', 'A damaging burst of flame.'), 'dmg');
+  assert.equal(ab('Fireball', 'Each creature in the area is damaged.'), 'dmg');
 });
 
 test('the healing of the kit is told from the rest of it', () => {

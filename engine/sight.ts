@@ -210,7 +210,7 @@ export function sightProblem(s: SceneSight): { why: 'empty' | 'over'; text: stri
   }
   if (s.bytes.length > L.bytes || tris > L.tris || m.vertices.length / 3 > L.vertices || m.solids.length - 1 > L.solids
     || s.geometry.frames.length > L.frames || (s.geometry.parts?.length ?? 0) > L.parts || (s.geometry.lamps?.length ?? 0) > L.lamps) {
-    return { why: 'over', text: t`Геометрия обзора больше предела (${tris} треугольников, ${s.bytes.length} байт)` };
+    return { why: 'over', text: t`Сцена слишком подробная (${tris} треугольников, ${s.bytes.length} байт)` };
   }
   return null;
 }

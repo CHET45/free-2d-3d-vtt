@@ -80,6 +80,12 @@ export const createState = (): LayerState => ({
 export const facesIn = ({ poses, plateHidden }: LayerState, e: Entry): boolean =>
   (poses.get(e.d.id)?.alpha ?? 1) > 0.01 && !(plateHidden?.(e.d.id, e.x, e.z) ?? false);
 
+/** It goes without a name, and so does all else that stands by it: an effect has it, or the fog. */
+export const bareIn = ({ poses, plateHidden }: LayerState, e: Entry): boolean => {
+  const pose = poses.get(e.d.id);
+  return (pose !== undefined && (!pose.chrome || pose.alpha <= 0.01)) || (plateHidden?.(e.d.id, e.x, e.z) ?? false);
+};
+
 /** Where a disc is drawn: under the hand, on its way out of it, else where the figurine stands. */
 export const placeOf = ({ drag }: LayerState, e: Entry): [number, number] =>
   (drag?.id === e.d.id ? [drag.hand[0], drag.hand[1]] : [e.x + e.ox, e.z + e.oz]);

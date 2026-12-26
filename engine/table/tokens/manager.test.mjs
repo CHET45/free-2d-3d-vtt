@@ -659,6 +659,23 @@ test('the GM page draws hidden tokens and the hit points of NPCs', () => {
   assert.equal(hpOf('pc').hidden, false);
 });
 
+test('what stands by a figurine asks whether its name may: not while an effect took the plate, nor through a floor over it', () => {
+  let under = false;
+  const w = stage({}, [], { veiled: () => under });
+  w.manager.sync([display('a', 0, 0)]);
+  w.settle();
+  assert.equal(w.manager.named('a'), true);
+  assert.equal(w.manager.named('gone'), false);
+  w.manager.step(1 / 60);
+  w.manager.handle('a').pose().hideChrome();
+  w.manager.place(W, H);
+  assert.equal(w.manager.named('a'), false);
+  w.frame();
+  assert.equal(w.manager.named('a'), true);
+  under = true;
+  assert.equal(w.manager.named('a'), false);
+});
+
 test('setEnabled(false) hides every token and plate and stops picking', () => {
   const w = stage();
   w.manager.sync([display('a', 0, 0), display('b', 3, 0)]);
@@ -793,6 +810,20 @@ test('a pose lasts one frame: after the last posed frame the layer asks for one 
   assert.equal(offset.position.z, 0);
   assert.equal(root(w, 'a').position.x, 0);
   assert.equal(w.manager.step(1 / 60), false);
+});
+
+test('one an effect has made invisible is not found by the pointer, but by who leads it', () => {
+  const w = stage();
+  const pickAfter = (opacity) => {
+    w.manager.step(1 / 60);
+    for (const h of w.manager.handles()) h.pose().fade(opacity);
+    w.manager.place(W, H);
+    return [w.manager.pick(...screen(w.camera, 0, 1, 0)), w.manager.pick(...screen(w.camera, 3, 1, 0)), w.manager.pick(...screen(w.camera, -3, 1, 0))];
+  };
+  w.manager.sync([display('foe', 0, 0), display('mine', 3, 0, { own: true, canMove: true }), display('led', -3, 0, { canMove: true })]);
+  w.settle();
+  assert.deepEqual(pickAfter(0), [null, 'mine', 'led']);
+  assert.deepEqual(pickAfter(0.5), ['foe', 'mine', 'led'], 'pale is not invisible');
 });
 
 test('a pose written before the frame opened is lost', () => {

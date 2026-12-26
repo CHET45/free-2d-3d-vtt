@@ -176,6 +176,16 @@ test('a player gets the buttons of the rights the GM gave: move, turn, use a doo
   assert.ok(!labels().includes('Открыть'), '«Игроки не трогают объекты»');
 });
 
+test('with the right to carry alone, the one who holds the thing puts it elsewhere; lying or in another hand it only gets taken', () => {
+  const b = setup({ chars: [sheet('akira', 'Акира'), charCard('foe', 'Чужой')], tokens: [token('t-akira', 'akira'), token('t-two', 'akira'), token('t-foe', 'foe')] });
+  const lamp = (id, by) => shape(id, { traits: { control: { who: 'party', may: ['carry'] }, portable: {} }, ...(by === undefined ? {} : { carrier: { kind: 'token', id: by, offset: [0, 0, 0], ry: 0 } }) });
+  b.show([lamp('floor'), lamp('held', 't-two'), lamp('his', 't-foe')]);
+  const labels = (id) => { b.pick(id); return buttons(b.card().querySelector('.hold-card')).map((el) => text(el)); };
+  assert.ok(!labels('floor').includes('Переставить'));
+  assert.ok(labels('held').includes('Переставить'), 'whichever figurine of his holds it');
+  assert.ok(!labels('his').includes('Переставить'));
+});
+
 test('an open card follows the rights: the switch of the GM and the figurine of his own on the scene', () => {
   const b = setup({ chars: [sheet('akira', 'Акира')], tokens: [token('t-akira', 'akira')] });
   b.show([shape('crate', { traits: { control: { who: 'party', may: ['move'] } } })]);

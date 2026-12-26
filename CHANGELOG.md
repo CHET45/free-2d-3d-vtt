@@ -22,7 +22,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   A wall that stands before the chosen figure opens in a round window; floors, ceilings and stairs stay whole, and the fog of war
   hides what it hid.
   Named places stand in the scene menu; from the card of a place, on any 3D scene, the game master turns the players' cameras to it or
-  brings the party there. On a computer the first view holds the whole level with its storeys.
+  brings the party there. The first view and the view from above hold the whole level with its storeys, on a phone held upright too.
+  A new level that seems to have several floors first offers to split them with one press; its settings begin with the name, the size and the
+  entrance. When the fog of war cannot use a scene, the words say so in plain terms, and nothing is said when all went well.
 - **“With the party” on a 3D scene** no longer waits for the game master's page: a player's figure stands at the entrance as soon as his
   own page of the new scene is open. Before, a player who was there first saw “Enter the scene”. The figures of players who are not
   there, and the hidden ones, come out with the game master's page.
@@ -57,6 +59,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **An unsent message** stays in the field of the journal, with whom it is for, when the game master moves to another scene or the page
   is loaded anew. If it was on its way at that moment, the page says so, and sent again it does not come twice.
 - On a phone the words “Connection lost, reconnecting…” show over an open panel too.
+- After the game master moves to another scene the pages open it as soon as the table is there, up to a second sooner.
 - The window of the table speaks Russian for a Russian campaign begun with 0.1.0 or later also on an English computer; before,
   the window was in English and the pages in Russian.
 - **A table that cannot save says so.** When the disk is full, the campaign's drive or folder is gone, or another program holds a
@@ -106,7 +109,18 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   “Kits”. A campaign that is there already changes only when you press the button.
 - The conditions and lasting effects under neighbouring figures make room for each other and for the names on the flat map: a row steps
   aside or goes a line lower, and lets the face of the figure below it be seen as far as it can. In a dense crowd there is not room for
-  all: some rows still lie over each other. A press on a chip that lies on the face of another figure takes that figure.
+  all: some rows still lie over each other. A press on a chip opens it wherever it lies; a drag that begins on it moves
+  the figure under it, or the map, and a finger held on it opens the menu of that figure.
+- While an effect makes a figure invisible, its conditions, effects and the numbers of its hit points no longer stand at its place on the
+  screens of the other players and on a television, and the pointer does not find it there. The owner and the game master still see them.
+- On a flat map the card of a portable thing, such as the lantern, has “Players may take it in hand” for the game master. Before, this could
+  be allowed only in the 3D view of the map.
+- A player allowed only to take a thing in hand can also put it down and hand it to another figure: **Move** now stands on the card of what
+  their own figure holds. Before, the holder could only throw it. The arm reaches 10 feet, not through a wall and only to a spot the player
+  sees; the page draws the circle. Further off, go closer or throw it. Who may also move the thing puts it anywhere, as before.
+- What a figure holds disappears with it when an effect makes it invisible for a moment, and the pointer on a 3D scene does not find such a figure.
+- The library of things on a flat map is read anew whenever you open the section, as in 3D. Before, a new file showed only after
+  “Refresh”, and when the table answered late the list stayed empty.
 - “Reveal a place” stands in the tools only in a scene that has places to reveal. On a flat map it opened “Scene” and nothing more.
 - On a phone and a tablet the line of a quick note no longer speaks of the N key.
 - English words: the place “other” of a thing (it was “my own”), “with a time limit”, and “Off scene” beside the name of a character,

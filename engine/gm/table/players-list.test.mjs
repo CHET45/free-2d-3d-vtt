@@ -492,7 +492,7 @@ test('a link of the home network says the phone must be there, and a link of thi
 });
 
 test('under the list of all links stands whom they work for, when that is not everybody', () => {
-  const says = (link) => text(bench({ players: two(), link }).host.querySelector('.gm-all-links'));
+  const says = (link) => [...bench({ players: two(), link }).host.querySelectorAll('.gm-all-links, .gm-links-reach')].map(text).join(' ');
   assert.match(says({ url: 'http://localhost:3000', reach: 'home' }), /открываются только на этом компьютере/);
   assert.match(says({ url: 'http://192.168.1.5:3000', reach: 'home' }), /только в вашей домашней сети/);
   assert.doesNotMatch(says({ url: 'https://x.trycloudflare.com', reach: 'web' }), /только/);
@@ -519,10 +519,16 @@ test('all the personal links are copied as lines «имя — ссылка» wit
   const none = bench({ link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
   assert.equal(none.host.querySelector('.gm-copy-all'), null, 'no personal links yet');
   const b = bench({ players: two(), link: { url: 'http://192.168.1.5:3000', reach: 'soon' } });
-  assert.match(text(b.host.querySelector('.gm-all-links')), /может войти под любым именем из него\. Ссылка для интернета ещё готовится/);
+  assert.match(text(b.host.querySelector('.gm-all-links')), /может войти под любым именем из него\./);
+  assert.match(text(b.host.querySelector('.gm-links-reach')), /Ссылка для интернета ещё готовится/);
   b.socket.fire('link', { url: 'https://y.trycloudflare.com', reach: 'web' });
   dom.flush();
-  assert.doesNotMatch(text(b.host.querySelector('.gm-all-links')), /готовится/);
+  assert.equal(b.host.querySelector('.gm-links-reach'), null);
+  // one player has the button of his own link; where it opens is told him too
+  const one = bench({ players: two().slice(0, 1), link: { url: 'http://192.168.1.5:3000', reach: 'soon' } });
+  assert.equal(one.host.querySelector('.gm-copy-all'), null, 'nothing to gather');
+  assert.equal(one.host.querySelectorAll('.gm-player-copy').length, 1);
+  assert.match(text(one.host.querySelector('.gm-links-reach')), /готовится/);
   const was = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   const written = [];
   try {

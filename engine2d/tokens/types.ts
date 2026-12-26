@@ -24,6 +24,8 @@ export interface TokenLayer2d {
   facing(id: Id): number;
   /** Whether its disc is to be seen here now; false of one an effect made invisible or the fog closes: nothing on the map may tell of it. */
   shows(id: Id): boolean;
+  /** Whether its name may stand by it here now: not while an effect took its plate or the fog closes it. What else stands by a figurine asks this. */
+  named(id: Id): boolean;
   /** Every figurine drawn on this page now. */
   ids(): Id[];
   /** Rings round figurines in a colour (an aim's targets), by the name of who asks; an empty list clears them. */

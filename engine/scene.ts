@@ -46,6 +46,8 @@ export interface ViewDef {
   level?: string;
   /** Close walls and roof once the camera arrives: a view from outside. */
   closed?: boolean;
+  /** The world box the view shows all of, on a phone held upright too: there it is seen from farther. */
+  holds?: { min: Vec3; max: Vec3 };
 }
 
 /** Clickable place: shows in the list, gets a floating label and a caption. */

@@ -220,6 +220,8 @@ export interface TokenManager extends TokenActors {
    */
   move(id: Id, p: Vec3, ry: number, o?: { snap?: boolean; up?: Vec3; path?: TokenPath }): void;
   remove(id: Id): void;
+  /** Whether its name may stand by it here now: not while an effect took its plate or a floor hides it. What else stands by a figurine asks this. */
+  named(id: Id): boolean;
   /** The selection lives in the store; this mirrors it. */
   setSelected(id: Id | null): void;
   /** Whose turn it is in the order of turns this viewer was sent. */

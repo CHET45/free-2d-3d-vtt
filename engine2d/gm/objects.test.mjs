@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 const { createFloors } = await import('../../engine/floors/core.ts');
-const { gmObjectBlock, placeObject2d } = await import('./objects.ts');
+const { gmObjectBlock, letCarry, mountObjects2d, placeObject2d } = await import('./objects.ts');
 const { render } = await import('lit-html');
+const { settle, snapshot, tableBench } = await import('../../engine/table/ui/bench.mjs');
 const { setObjectsHidden } = await import('../../engine/gm/objects/place-core.ts');
 
 const LOOK = { body: 'flat', pattern: 'none', fill: 0.3, edge: 0.9, motion: 'still' };
@@ -130,4 +131,40 @@ test('the card of a thing takes a picture, shows it large on request and gives t
   thing.body = { kind: 'zone' };
   paint();
   assert.doesNotMatch(host.textContent, /Картинка/, 'a zone has none');
+});
+
+test('the library is asked for again whenever the section opens: a list that never came does not leave it empty', async () => {
+  const b = tableBench({ role: 'gm', name: 'Ведущий' });
+  b.connect(snapshot({ you: { role: 'gm', name: 'Ведущий' } }));
+  let answer = { ok: false, code: 'timeout' };
+  b.socket.answer('object:lib', () => answer);
+  let shown = null;
+  const body = document.createElement('div');
+  document.body.appendChild(body);
+  mountObjects2d(b.table, { addTab: () => ({ body, onShow: (fn) => { shown = fn; } }), show() {} });
+  await settle();
+  assert.equal(byText(body, 'button', 'Ящик'), null);
+  answer = { ok: true, issues: [], items: [{ id: 'crate', group: 'Улица', name: 'Ящик', note: '', body: { kind: 'shape', shape: { kind: 'parts', parts: [] } }, hidden: false }] };
+  shown?.();
+  await settle();
+  assert.ok(byText(body, 'button', 'Ящик'));
+});
+
+test('the card of a portable thing lets the players take it in hand; what else they may stays', () => {
+  const p = page();
+  const thing = { view: 'gm', id: 'o1', name: 'Фонарь', hidden: false, ry: 0, body: { kind: 'shape' }, traits: { portable: {} } };
+  Object.assign(p.table.store, { object: () => thing, phase: () => 'ready' });
+  const host = dom.document.createElement('div');
+  render(gmObjectBlock(p.table, 'o1'), host);
+  const box = host.querySelector('input[type="checkbox"]');
+  assert.equal(box.checked, false);
+  box.checked = true;
+  box.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  assert.deepEqual(p.sent.at(-1), { kind: 'patch', id: 'o1', set: { traits: { control: { who: 'party', may: ['carry'] } } } });
+  assert.deepEqual(letCarry({ who: ['rin'], may: ['move'] }, true), { who: ['rin'], may: ['move', 'carry'] });
+  assert.deepEqual(letCarry({ who: ['rin'], may: ['move', 'carry'] }, false), { who: ['rin'], may: ['move'] });
+  assert.equal(letCarry({ who: 'party', may: ['carry'] }, false), null);
+  thing.traits = {};
+  render(gmObjectBlock(p.table, 'o1'), host);
+  assert.equal(host.querySelector('input[type="checkbox"]'), null, 'one that is not portable');
 });

@@ -135,7 +135,7 @@ test('with the link up the page asks rarely, without it often, and at once when 
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     let asks = 0;
-    const poll = createScenePoll(() => asks++, { linked: 30_000, alone: 2000 });
+    const poll = createScenePoll(() => asks++, { linked: 30_000, alone: 2000, moving: 300 });
     mock.timers.tick(2000);
     mock.timers.tick(2000);
     assert.equal(asks, 2, 'before the link');
@@ -154,6 +154,33 @@ test('with the link up the page asks rarely, without it often, and at once when 
     poll.stop();
     mock.timers.tick(60_000);
     assert.equal(asks, 6);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('while the table moves to another scene the page asks several times a second, and as before when it is not so', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let asks = 0;
+    let moving = false;
+    const poll = createScenePoll(() => asks++, { linked: 30_000, alone: 2000, moving: 300 }, () => moving);
+    poll.linked(true);
+    moving = true;
+    mock.timers.tick(1000);
+    assert.equal(asks, 1, 'the server that leaves is still there');
+    poll.linked(false);
+    for (let i = 0; i < 3; i++) mock.timers.tick(300);
+    assert.equal(asks, 4);
+    // nobody came for too long: the curtain is gone, the link is lost like any other
+    moving = false;
+    mock.timers.tick(300);
+    assert.equal(asks, 5);
+    mock.timers.tick(1900);
+    assert.equal(asks, 5);
+    mock.timers.tick(100);
+    assert.equal(asks, 6);
+    poll.stop();
   } finally {
     mock.timers.reset();
   }

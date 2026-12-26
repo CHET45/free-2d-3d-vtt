@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { foreignFace, offFaces, opensUp, partRows, type Disc, type PartBox, type PartRow, type RowStood } from './lasting-rows.ts';
+import { offFaces, opensUp, partRows, type Disc, type PartBox, type PartRow, type RowStood } from './lasting-rows.ts';
 
 test('the details of a chip in the lower half open above it, clear of the bottom panel', () => {
   assert.equal(opensUp(621, 768), true);
@@ -104,9 +104,3 @@ test('a row goes past the name under a neighbour into the free cell on the other
   assert.deepEqual(partRows([mine], [name]).get('b'), [50, 28]);
 });
 
-test('a press falls on another\'s disc, unless the chip\'s own figurine is there too', () => {
-  const discs = [{ id: 'a', x: 0, y: 0, r: 22 }, { id: 'b', x: 0, y: 40, r: 22 }];
-  assert.equal(foreignFace(discs, 'a', 0, 40), 'b');
-  assert.equal(foreignFace(discs, 'a', 0, 20), null, 'on both');
-  assert.equal(foreignFace(discs, 'a', 40, 20), null);
-});

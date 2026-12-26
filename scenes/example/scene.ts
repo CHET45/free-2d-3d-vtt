@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { defineScene, metricPlane, mulberry32, plaque, range, room, stairs, type SceneBuilder } from '../../engine';
+import { defineScene, metricPlane, mulberry32, plaque, range, room, stairs, type SceneBuilder, type SceneDef } from '../../engine';
 import { t } from '../../shared/i18n.ts';
 import './words-en.ts';
 
@@ -290,6 +290,9 @@ function yard(b: SceneBuilder) {
   }
 }
 
+/** The building in world coordinates: a phone held upright steps back until all of it is in sight. */
+const TAVERN = { min: [-W / 2, 0, -D / 2], max: [W / 2, H, D / 2] } satisfies SceneDef['bounds'];
+
 export default defineScene({
   title: t('Таверна «Сонный барсук»'),
   subtitle: t('Пример сцены'),
@@ -300,10 +303,10 @@ export default defineScene({
     { id: 'gallery', name: t('Галерея'), y: GALLERY_Y },
   ],
   views: [
-    { id: 'overview', label: t('Общий план'), tip: t('Сбросить камеру'), position: [10, 17, 21], target: [0, 1, 0.5] },
+    { id: 'overview', label: t('Общий план'), tip: t('Сбросить камеру'), position: [10, 17, 21], target: [0, 1, 0.5], holds: TAVERN },
     { id: 'hall', label: t('Зал'), tip: t('Скрыть галерею и осмотреть зал'), position: [3, 13, 15], target: [0, 0, 0.5], level: 'ground' },
     { id: 'gallery', label: t('Галерея'), tip: t('Приблизиться к галерее'), position: [-2, 9.5, 8], target: [-1, GALLERY_Y, -3.8] },
-    { id: 'outside', label: t('Снаружи'), tip: t('Таверна целиком, с крышей'), position: [24, 11, 30], target: [0, 2.5, 0], closed: true },
+    { id: 'outside', label: t('Снаружи'), tip: t('Таверна целиком, с крышей'), position: [24, 11, 30], target: [0, 2.5, 0], closed: true, holds: TAVERN },
   ],
   bounds: { min: [-60, -1, -60], max: [60, 15, 60] },
   shadow: { radius: 22 },

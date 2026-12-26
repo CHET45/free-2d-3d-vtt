@@ -13,7 +13,7 @@ import { clamp, moveLabel, type Over, platePlace } from './geom.ts';
 import { paintDisc, paintHeight, paintNumber, paintRing, paintShadow, paintTurn, rimOf } from './paint.ts';
 import { createPortraits } from './portraits.ts';
 import { partPlates, type Standing } from './sides.ts';
-import { BARE_COLOR, type Drag, type Entry, facesIn, inOrder, type LayerState, placeOf, SELECT_COLOR } from './state.ts';
+import { BARE_COLOR, bareIn, type Drag, type Entry, facesIn, inOrder, type LayerState, placeOf, SELECT_COLOR } from './state.ts';
 import type { TokenPose2d } from './types.ts';
 
 /** A disc this wide on screen (radius, CSS px) reads as near: every plate with its name. */
@@ -133,10 +133,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
   };
 
   /** Neither a plate nor a place's label minds it: an effect has it, or the fog. */
-  const bare = (e: Entry): boolean => {
-    const pose = state.poses.get(e.d.id);
-    return (pose !== undefined && (!pose.chrome || pose.alpha <= 0.01)) || (state.plateHidden?.(e.d.id, e.x, e.z) ?? false);
-  };
+  const bare = (e: Entry): boolean => bareIn(state, e);
 
   const facing = (e: Entry): boolean => facesIn(state, e);
 

@@ -16,7 +16,7 @@ import { PLACE_OBJECT_MODE } from '../../engine/gm/table/place.ts';
 import type { Table } from '../../engine/table/table.ts';
 import { html, nothing } from 'lit-html';
 import { assetUrl } from '../../shared/ids.ts';
-import type { Id, Vec3, ZoneArea } from '../../shared/model.ts';
+import type { Id, ObjectControl, Vec3, ZoneArea } from '../../shared/model.ts';
 import type { ObjectInit, ObjectOp } from '../../shared/protocol.ts';
 import type { Tpl } from '../../engine/table/ui/view.ts';
 import type { App2d } from '../app.ts';
@@ -198,9 +198,15 @@ export function placeObject2d(table: Table<App2d>, init: QuickInit): Promise<Id 
 /** The angle a turn goes to, within (−π, π], three decimals. */
 const turned = (ry: number, by: number): number => storedAngle(ry + by);
 
+/** «Управление игроков» with the right to take the thing in hand, or without it; what else it allows stays. Pure. */
+export function letCarry(c: ObjectControl | null | undefined, on: boolean): ObjectControl | null {
+  const may = [...(c?.may ?? []).filter((r) => r !== 'carry'), ...(on ? ['carry' as const] : [])];
+  return may.length > 0 ? { who: c?.who ?? 'party', may } : null;
+}
+
 /**
- * The GM's block of the object card on a 2D page: show or hide it, turn it, take it off the map. The rest of the 3D
- * card's GM block (hit points, doors, routes, the behaviours) waits for its seam.
+ * The GM's block of the object card on a 2D page: show or hide it, turn it, take it off the map, let the players take a
+ * portable one. The rest of the 3D card's GM block (hit points, doors, routes, the other behaviours) waits for its seam.
  */
 export function gmObjectBlock(table: Table<App2d>, id: Id): Tpl {
   const { store } = table;
@@ -221,6 +227,8 @@ export function gmObjectBlock(table: Table<App2d>, id: Id): Tpl {
         <button class="btn" type="button" title=${t('Повернуть на 45°')} ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { ry: turned(v.ry, -TURN) } })}>↻</button>` : nothing}
       <button class="btn gm-danger" type="button" ?disabled=${off} @click=${() => send({ kind: 'remove', ids: [id] }, t`Удалено: ${v.name}`)}>${t('Убрать')}</button>
     </div>
+    ${v.traits?.portable != null ? html`<label class="gm-check"><input type="checkbox" .checked=${v.traits.control?.may.includes('carry') === true} ?disabled=${off}
+      @change=${(e: Event) => send({ kind: 'patch', id, set: { traits: { control: letCarry(v.traits?.control, (e.target as HTMLInputElement).checked) } } })}>${t('Игроки могут взять вещь в руку')}</label>` : nothing}
     ${v.body.kind === 'shape' ? pictureRow(table, v.traits?.picture ?? null, off, (picture) => send({ kind: 'patch', id, set: { traits: { picture } } })) : nothing}
   </div>`;
 }
@@ -234,6 +242,8 @@ export function mountObjects2d(table: Table<App2d>, shell: GmShell): { showLibra
   const library = mountLibrarySection(host, table, {
     place: (init) => void placeObject2d(table, init),
   });
+  // a file added since is there then, and a list that never came is asked for again
+  tab.onShow(() => library.refresh());
   return {
     showLibrary: () => shell.show('objects'),
     dispose: () => library.dispose(),

@@ -1025,3 +1025,56 @@ test('a button stands for a key: the mode answers first, Escape leaves it, and a
   assert.equal(core.mode(), null);
   assert.equal(core.press('Backspace'), false);
 });
+
+test('a press asked for by a chip over the canvas: its tap goes there, to nobody else, however long it took', () => {
+  const core = createInputCore();
+  const { log, gesture } = recorder();
+  let takes = true;
+  const clicks = [];
+  core.layer({ down: () => (takes ? gesture : null), click: () => (clicks.push('click'), true) }, 0);
+  const taps = [];
+  assert.equal(core.tap(1, () => taps.push('none')), false, 'nothing is pressed');
+  core.down(finger(1, 10, 10));
+  assert.equal(core.tap(1, () => taps.push('drag')), true);
+  core.up(finger(1, 12, 10, { buttons: 0, t: 2000 }));
+  assert.deepEqual([taps, log, clicks], [['drag'], ['cancel 12,10'], []]);
+  takes = false;
+  core.down(finger(1, 10, 10));
+  core.tap(1, () => taps.push('press'));
+  core.up(finger(1, 12, 10, { buttons: 0, t: 2000 }));
+  assert.deepEqual([taps, clicks], [['drag', 'press'], []]);
+  // the next press is its own
+  core.down(finger(1, 10, 10));
+  core.up(finger(1, 10, 10, { buttons: 0 }));
+  assert.deepEqual([taps.length, clicks], [2, ['click']]);
+});
+
+test('a press asked for that turned into a drag, a menu, a pinch or was lost is no tap', () => {
+  const core = createInputCore();
+  const { log, gesture } = recorder();
+  let takes = true;
+  let held = 0;
+  core.layer({ down: () => (takes ? gesture : null), hold: () => (held++, true) }, 0);
+  const taps = [];
+  const press = () => {
+    core.down(finger(1, 10, 10));
+    core.tap(1, () => taps.push(1));
+  };
+  for (takes of [true, false]) {
+    press();
+    core.move(finger(1, 60, 10));
+    core.up(finger(1, 60, 10, { buttons: 0 }));
+    press();
+    assert.equal(core.hold(1), true);
+    core.up(finger(1, 10, 10, { buttons: 0 }));
+    press();
+    core.down(finger(2, 90, 90));
+    core.up(finger(2, 90, 90, { buttons: 0 }));
+    core.up(finger(1, 10, 10, { buttons: 0 }));
+    press();
+    core.cancel(1);
+    core.up(finger(1, 10, 10, { buttons: 0 }));
+  }
+  assert.deepEqual([taps, held], [[], 2]);
+  assert.ok(log.includes('drop 60,10'));
+});

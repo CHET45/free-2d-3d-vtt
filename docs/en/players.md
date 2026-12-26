@@ -20,7 +20,8 @@ When the game master opens another scene, a curtain covers the screen for a few 
 game master takes the party along, your figure already stands at the entrance.
 
 **Things.** Press a thing on the map: its card says what you may do with it. **Take in hand** picks it up. To pass
-a torch to somebody, press the thing in your hand, **Move**, then their figure.
+a torch to somebody, press the thing in your hand, **Move**, then their figure. On a flat map the figure covers what it holds:
+right-click your figure, or hold a finger on it, and choose **In hand: …**.
 
 **Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the
 right one moves, the wheel zooms. The key `Home` shows everything again. A flat map can be seen in 3D as well: the menu “⋯” →

@@ -106,6 +106,18 @@ test('the storeys are told by their floors, each from the underside of its slab;
   assert.deepEqual(planOf(boxes(...two), 12, 8, { floors: [0, 3.1] }).storeys.map((s) => [s.y, Math.round(s.under * 100) / 100]), [[0, -0.02], [3.1, 3]]);
 });
 
+test('a storey that covers the one below is told from a ledge, a hill, a pit and a gallery', () => {
+  const covering = (w: number, d: number, ...blocks: Block[]): number[] => planOf(boxes(...blocks), w, d).storeys.filter((s) => s.covers).map((s) => Math.round(s.y * 10) / 10);
+  const roof = wall([0, 9, 0], [12, 9.2, 8]);
+  assert.deepEqual(covering(12, 8, FLOOR, wall([0, 3, 0], [12, 3.2, 8]), wall([0, 6, 0], [12, 6.2, 8]), roof), [0.2, 3.2, 6.2], 'a house of three');
+  assert.deepEqual(covering(12, 8, wall([0, 0, 0], [4, 0.2, 4]), wall([0, 3, 0], [12, 3.2, 8]), wall([0, 6, 0], [12, 6.2, 8])), [0.2, 3.2], 'a small cellar');
+  assert.deepEqual(covering(12, 8, FLOOR, wall([0, 3, 0], [12, 3.2, 2.5]), wall([0, 6, 0], [12, 6.2, 8])), [0.2], 'a hall with a gallery');
+  // solid from the ground up: nobody stands under them
+  const ledges = [wall([0, 0, 0], [40, 0.2, 20]), wall([0, 0, 20], [40, 3, 32]), wall([0, 0, 32], [40, 6, 40])];
+  assert.deepEqual(covering(40, 40, ...ledges, wall([0, 9, 0], [40, 9.5, 40])), [0.2], 'a cave with ledges');
+  assert.deepEqual(covering(40, 40, wall([0, 0, 0], [40, 0.2, 40]), wall([10, 0.2, 10], [30, 4, 30]), wall([10, 6, 10], [11, 7, 11])), [0.2], 'a hill with a flat top');
+});
+
 test('the tops of the walls of a level open to the sky are no storey of it: nothing rises over them', () => {
   const ring = (y0: number, y1: number, d: number): Block[] => [
     wall([0, y0, 0], [12, y1, d]), wall([0, y0, 8 - d], [12, y1, 8]), wall([0, y0, 0], [d, y1, 8]), wall([12 - d, y0, 0], [12, y1, 8]), wall([5.8, y0, 0], [6.2, y1, 8]),

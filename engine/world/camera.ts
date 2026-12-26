@@ -10,6 +10,8 @@ import { EMPTY_DEPTH, NEAR_SURFACE, detailDistance, lineInBox, zoomAim, zoomDist
 export interface CameraView {
   position: THREE.Vector3;
   target: THREE.Vector3;
+  /** All of this box is to be in sight on an upright screen too (`CameraRig.hold`). */
+  holds?: THREE.Box3;
 }
 
 /** Height of the first shown standable surface straight below (x, fromY, z), or null when there is none. */
@@ -42,8 +44,10 @@ export interface CameraRig {
   /** Returns true while the camera is moving (tween or damping). */
   update(dt: number): boolean;
   resize(width: number, height: number): void;
-  /** Pull a framing back on narrow screens so the whole subject fits. */
+  /** Pull a framing back on narrow screens so the whole subject fits; a view that `holds` a box is also held to it (`hold`). */
   fit(view: CameraView): CameraView;
+  /** On an upright screen a view that `holds` a box goes back until all of it is in sight; any other stays as it is. Left where it is, it is framed anew when the screen is turned. */
+  hold(view: CameraView): CameraView;
   /**
    * Where the floor is under the camera; without a probe the ground plane of the bounds is the floor.
    * `top` is the highest point anything standable reaches: above it the probe is not run at all.
@@ -96,6 +100,13 @@ const TOUCH_DOLLY_PAN = 5;
 const TOUCH_DOLLY_ROTATE = 6;
 /** A glide of the keys with less than this left to go is over, pixels. */
 const COASTED = 0.05;
+
+/** Going this much farther is enough for a framing composed for a wide screen, down to a frame a little upright. */
+const FIT_MOST = 1.7;
+/** Two poses this near are one, metres. */
+const SAME = 1e-3;
+/** A box held in sight keeps this much of the way to the edges of the frame free. */
+const HOLD_ROOM = 1.04;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -474,6 +485,49 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
     return true;
   }
 
+  const upright = (): boolean => camera.aspect <= 1;
+  /** The view last asked to hold its box and what came of it: while the camera stands there, a turned phone asks again. */
+  let framed: { of: CameraView; ask: (view: CameraView) => CameraView; to: CameraView } | null = null;
+  const framing = (ask: (view: CameraView) => CameraView) => (view: CameraView): CameraView => {
+    const to = ask(view);
+    framed = view.holds ? { of: view, ask, to } : null;
+    return to;
+  };
+  /** The screen was turned: a view nobody has moved since is framed for the new one. A phone's keyboard changes the height alone. */
+  function reframe(): void {
+    if (!framed || locked) return;
+    const at = tween ? tween.to : { position: camera.position, target: controls.target };
+    // a storey looked at raises the camera and its target alike
+    const by = at.position.clone().sub(framed.to.position);
+    const raised = new THREE.Vector3(0, by.y, 0);
+    if (by.distanceTo(raised) > SAME || at.target.clone().sub(framed.to.target).distanceTo(raised) > SAME) return;
+    raised.y -= tween ? 0 : lift;
+    const to = framed.ask(framed.of);
+    framed.to = to;
+    flyTo({ position: to.position.clone().add(raised), target: to.target.clone().add(raised) }, true);
+  }
+
+  function inSight(view: CameraView): CameraView {
+    if (!view.holds) return view;
+    const back = view.position.clone().sub(view.target);
+    const now = back.length();
+    // a large scene is seen whole from farther than a hand may otherwise go
+    controls.maxDistance = Math.max(controls.maxDistance, now);
+    if (!upright()) return view;
+    const frame = new THREE.Matrix4().lookAt(view.position, view.target, camera.up).invert();
+    const up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    let far = 0;
+    const corner = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      const { min, max } = view.holds;
+      corner.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).sub(view.target).applyMatrix4(frame);
+      far = Math.max(far, corner.z + HOLD_ROOM * Math.max(Math.abs(corner.y) / up, Math.abs(corner.x) / (up * camera.aspect)));
+    }
+    if (far <= now) return view;
+    controls.maxDistance = Math.max(controls.maxDistance, far);
+    return { ...view, position: back.multiplyScalar(far / now).add(view.target) };
+  }
+
   return {
     camera,
     controls,
@@ -572,23 +626,26 @@ export function setupCamera(dom: HTMLElement, initial: CameraView, bounds: THREE
       return moving;
     },
     resize(width, height) {
+      const turned = width !== size.w && (upright() || width <= height);
       size = { w: Math.max(1, width), h: Math.max(1, height) };
       camera.aspect = size.w / size.h;
       // Narrow portrait screens: widen the vertical FOV so the scene still fits
       camera.fov = camera.aspect < 0.8 ? 52 : 40;
       camera.updateProjectionMatrix();
       changed = true;
+      if (turned) reframe();
     },
-    fit(view) {
-      const k = THREE.MathUtils.clamp(1.5 / camera.aspect, 1, 1.7);
-      if (k === 1) return view;
+    fit: framing((view) => {
+      const k = THREE.MathUtils.clamp(1.5 / camera.aspect, 1, FIT_MOST);
+      if (k === 1) return inSight(view);
       const offset = view.position.clone().sub(view.target);
       const dist = offset.length() * k;
       // Portrait screens: look more steeply down so the footprint fills the tall frame
       const steep = THREE.MathUtils.clamp((1 - camera.aspect) * 0.6, 0, 0.35);
       offset.normalize().lerp(new THREE.Vector3(0, 1, 0), steep).normalize().multiplyScalar(dist * (1 - steep * 0.5));
-      return { position: offset.add(view.target), target: view.target };
-    },
+      return inSight({ ...view, position: offset.add(view.target) });
+    }),
+    hold: framing(inSight),
     setFloor(probe, top = Infinity) {
       floor = probe;
       floorTop = top;

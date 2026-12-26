@@ -42,8 +42,9 @@ own.
 - **Chips under the figures.** Everything that lasts on a figure, an effect of an ability, a condition, a state an
   ability put on it, is shown under it as a chip: “Name 2/3” (the second round of three is going on) or “Name ∞” (until
   it is removed). Point at it for the details, click to open them. On a flat map the chips of neighbours make room for
-  each other; in a dense crowd some still lie over each other, and a closer zoom parts them. Where a chip lies on the face
-  of another figure, a click or a drag there takes that figure. **Remove** is there for you, for the owner of the
+  each other; in a dense crowd some still lie over each other, and a closer zoom parts them. A click or a tap opens a chip
+  wherever it lies. A drag from there moves the figure whose face it lies on, or else the map; a finger held on it opens the
+  menu of that figure. **Remove** is there for you, for the owner of the
   figure (a condition or an effect) and for the owner of whoever used the ability (an effect).
 - **Effects that stay.** Some abilities leave an effect on a figure longer than their use takes, such as a
   glow that stays round the body; of the abilities that come with the table none does. It holds for as many rounds of the table as the file of the ability says, the round

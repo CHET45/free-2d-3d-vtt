@@ -35,6 +35,8 @@ export interface PageCarry {
    * when no picture holds it. Drawn apart from the batches and placed again whenever the camera turns (`turned`).
    */
   cardPose(o: CarriedView, now: number): Pose | null;
+  /** Whether what holds it is a figurine an effect has made invisible: it is not drawn then either. */
+  away(o: CarriedView): boolean;
   /** Whether the camera's heading changed since the last call: the things in pictures' hands are placed again. */
   turned(): boolean;
 }
@@ -109,6 +111,7 @@ export function pageCarry(table: Table): PageCarry {
       const held = chainOf(read, o.carrier).some((x) => x.kind === 'token' && withCards.card?.(x.id) !== null);
       return held ? objectPoseAt(withCards, o, now) : null;
     },
+    away: (o) => chainOf(read, o.carrier).some((x) => x.kind === 'token' && tokenLayer(ctx)?.manager.handle(x.id)?.drawn?.()?.visible === false),
     turned() {
       const h = heading();
       if (h === lastHeading) return false;

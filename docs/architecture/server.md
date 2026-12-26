@@ -56,7 +56,7 @@
 
 What goes over the wire is squeezed: a build writes `.br` and `.gz` beside its texts (`tools/squeeze.mjs`, each under another name first, so half of one never passes for whole) and `sendFile` gives the one the browser takes, never a copy older than its file; a socket message over 2 KB goes through `permessage-deflate` without a dictionary kept between messages. `frames.ts` limits a message both by its frame and by what it unfolds to.
 
-Pages follow the scene by the socket (`engine/net/scene-follow.ts`): the event `scene` says the map was saved or read anew; players and watchers get it only when the map as they get it changed, so the GM's own places and notes are saved in silence. They also ask `/scene.json` themselves, every 30 s with the link up and every 2 s without it: a move to another scene restarts the server, and a page without a socket has nothing else to hear of it.
+Pages follow the scene by the socket (`engine/net/scene-follow.ts`): the event `scene` says the map was saved or read anew; players and watchers get it only when the map as they get it changed, so the GM's own places and notes are saved in silence. They also ask `/scene.json` themselves, every 30 s with the link up, every 2 s without it and every 0.3 s while the curtain of a move is up: a move to another scene restarts the server, and a page without a socket has nothing else to hear of it.
 
 A move to another scene, from the press to the figures:
 

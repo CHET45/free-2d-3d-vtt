@@ -16,7 +16,7 @@ import { createFigures } from './figures.ts';
 import { discRadius, pickAt } from './geom.ts';
 import { createHand } from './hand.ts';
 import { bindFigureKeys } from './keys.ts';
-import { createState, facesIn, inOrder, placeOf, SELECT_COLOR } from './state.ts';
+import { bareIn, createState, facesIn, inOrder, placeOf, SELECT_COLOR } from './state.ts';
 import type { TokenLayer2d, TokenPose2d } from './types.ts';
 
 export type { TokenLayer2d, TokenPose2d } from './types.ts';
@@ -105,6 +105,10 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     shows(id) {
       const e = entries.get(id);
       return e !== undefined && facesIn(state, e);
+    },
+    named(id) {
+      const e = entries.get(id);
+      return e !== undefined && !bareIn(state, e);
     },
     ids: () => [...entries.keys()],
     visual(id, except) {

@@ -183,6 +183,7 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
     dragging: core.dragging,
     layer: core.layer,
     shortcut: core.shortcut,
+    tap: core.tap,
     bindKey: core.bindKey,
     keep: core.keep,
     kept: core.kept,

@@ -39,10 +39,11 @@ export function viewsOver(w: number, h: number, tall = 0): SceneDef['views'] {
   const tilt = THREE.MathUtils.degToRad(TILT);
   const flat = Math.max((h * Math.sin(tilt)) / 2 / HALF_UP + (h * Math.cos(tilt)) / 2, w / 2 / HALF_ACROSS + (h * Math.cos(tilt)) / 4);
   const far = Math.max(flat, tall > 0 ? boxInSight(w, h, tall, tilt) : 0) * 1.06;
+  const holds = { min: [0, 0, 0], max: [w, tall, h] } satisfies SceneDef['bounds'];
   const above = Math.max(h / 2 / HALF_UP, w / 2 / HALF_ACROSS) * 1.08;
   return [
-    { id: 'overview', label: t('Общий план'), position: [w / 2, tall / 2 + far * Math.sin(tilt), h / 2 + far * Math.cos(tilt)], target: middle },
-    { id: 'above', label: t('Сверху'), tip: t('Прямо сверху, как на плоской карте'), position: [w / 2, tall + above, h / 2 + above * 0.01], target: middle },
+    { id: 'overview', label: t('Общий план'), position: [w / 2, tall / 2 + far * Math.sin(tilt), h / 2 + far * Math.cos(tilt)], target: middle, holds },
+    { id: 'above', label: t('Сверху'), tip: t('Прямо сверху, как на плоской карте'), position: [w / 2, tall + above, h / 2 + above * 0.01], target: middle, holds },
   ];
 }
 

@@ -66,7 +66,7 @@
   border: 1px solid var(--lc, rgba(255, 255, 255, 0.45));
   border-radius: 999px;
   cursor: pointer;
-  /* a drag that begins on a chip over a figurine is the map's */
+  /* a drag that begins on a chip is the map's, or the figurine's under it */
   touch-action: none;
 }
 .lc-chip b { font-weight: 700; font-variant-numeric: tabular-nums; }

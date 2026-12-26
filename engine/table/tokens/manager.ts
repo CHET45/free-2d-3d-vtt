@@ -439,6 +439,8 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     pickItems.length = 0;
     for (const e of entries.values()) {
       if (!e.view.shown || (filter && !filter(e.view.handle))) continue;
+      // one an effect has made invisible is not to be found with the pointer either, but by who leads it
+      if (e.view.handle.drawn?.()?.visible === false && !(e.view.display.own || e.view.display.canMove)) continue;
       let item = pickPool[pickItems.length];
       if (!item) {
         item = { id: e.id, feet: new THREE.Vector3(), height: 0, radius: 0, plate: null, own: false, selected: false };
@@ -656,6 +658,21 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     } else out.back = e.view.radius * angles.tilt / TILT_MOST;
   };
   const top = { up: 0, back: 0 };
+  /**
+   * Where its plate stands: over the head along the normal, beside a figurine on a wall, below one on a ceiling. A carry
+   * takes it along; an offset of the body does not. overHead (math.ts) without its arrays: this runs for every figurine on
+   * every drawn frame.
+   */
+  const plateSpot = (e: Entry, out: THREE.Vector3): THREE.Vector3 => {
+    const root = e.view.root.position;
+    const up = e.view.up;
+    topOf(e, top);
+    const rise = top.up + PLATE_RISE;
+    return out.set(root.x + up.x * rise - Math.sin(angles.azimuth) * top.back, root.y + up.y * rise, root.z + up.z * rise - Math.cos(angles.azimuth) * top.back);
+  };
+  /** Whether a name may stand there: not while an effect took the plate, nor through a floor over it. */
+  const named = (e: Entry, spot: THREE.Vector3): boolean => drawn(e) && host.veiled?.(spot) !== true;
+  const spotAsked = new THREE.Vector3();
 
   const placePlates = (width: number, height: number): void => {
     const labels = host.flags().labels;
@@ -669,17 +686,10 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       n++;
       const d = e.view.display;
       item.id = e.id;
-      // a carry takes the plate along; an offset of the body does not
-      // over the head along the normal: beside a figurine on a wall, below one on a ceiling
-      // overHead (math.ts) without its arrays: this runs for every figurine on every drawn frame
-      const root = e.view.root.position;
-      const up = e.view.up;
-      topOf(e, top);
-      const rise = top.up + PLATE_RISE;
-      item.over.set(root.x + up.x * rise - Math.sin(angles.azimuth) * top.back, root.y + up.y * rise, root.z + up.z * rise - Math.cos(angles.azimuth) * top.back);
+      plateSpot(e, item.over);
       item.distance = host.camera.position.distanceTo(item.over);
       item.level = plateLevel({
-        shown: drawn(e) && host.veiled?.(item.over) !== true,
+        shown: named(e, item.over),
         active: e.id === hoverId || e.id === selectedId || e.id === handId,
         pc: d.pc,
         own: d.own,
@@ -842,6 +852,10 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     graspable,
     handle: (id) => entries.get(id)?.view.handle ?? null,
     handles: () => [...entries.values()].map((e) => e.view.handle),
+    named(id) {
+      const e = entries.get(id);
+      return e !== undefined && named(e, plateSpot(e, spotAsked));
+    },
 
     mark(name, ids, color) {
       const list = [...ids];

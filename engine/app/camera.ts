@@ -5,9 +5,11 @@ import { CEILING_LAYER } from '../ceiling.ts';
 import type { BuiltScene, SceneDef, Vec3, ViewDef } from '../scene.ts';
 import { setupCamera, type CameraRig, type CameraView } from '../world/camera.ts';
 
-export const toView = (v: Pick<ViewDef, 'position' | 'target'>): CameraView => ({ position: new THREE.Vector3(...v.position), target: new THREE.Vector3(...v.target) });
-
 const boxOf = (b: { min: Vec3; max: Vec3 }): THREE.Box3 => new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max));
+
+export const toView = (v: Pick<ViewDef, 'position' | 'target' | 'holds'>): CameraView => ({
+  position: new THREE.Vector3(...v.position), target: new THREE.Vector3(...v.target), ...(v.holds ? { holds: boxOf(v.holds) } : {}),
+});
 
 /** What is built (levels, scenery, roof), inside the scene's declared bounds when it has them: where shadows fall. */
 export function builtBounds(built: Pick<BuiltScene, 'levels' | 'scenery' | 'roof' | 'origin'>, def: Pick<SceneDef, 'bounds'>): THREE.Box3 {

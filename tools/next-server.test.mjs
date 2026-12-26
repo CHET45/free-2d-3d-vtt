@@ -132,11 +132,14 @@ test('in a table: what the GM does meanwhile is in the next one, and nobody wait
   writeFileSync(load, `import fs from 'node:fs/promises';
 import sync, { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
+import { Server } from 'node:net';
 const at = (what) => ${JSON.stringify(`${seen}/`)} + process.pid + '.' + what;
 writeFileSync(at(process.env.DND3D_AHEAD === '1' ? 'ahead' : 'plain'), '');
 if (process.env.DND3D_AHEAD === '1') {
   const send = process.send;
   let told = false;
+  const { listen } = Server.prototype;
+  Server.prototype.listen = function (...a) { if (told) appendFileSync(at('listens'), 'x'); return listen.apply(this, a); };
   registerHooks({ load(url, context, next) { if (told && url.startsWith('file:')) appendFileSync(at('late'), url + '\\n'); return next(url, context); } });
   process.send = function (m, ...rest) { if (m?.ahead) writeFileSync(at('ready'), ''); told ||= m?.took === true; return send.call(process, m, ...rest); };
   for (const [on, names] of [[sync, ['readFileSync', 'readdirSync', 'existsSync', 'statSync', 'openSync', 'mkdirSync', 'writeFileSync']], [fs, ['readFile', 'readdir', 'stat', 'open', 'mkdir', 'writeFile']]]) {
@@ -198,6 +201,7 @@ syncBuiltinESMExports();
   assert.ok(lives(one.waits), 'the one that waited plays');
   assert.deepEqual(pids('touched').map((pid) => readFileSync(join(seen, `${pid}.touched`), 'utf8')), [], 'it looked at nothing of the campaign before it was told');
   assert.deepEqual(pids('late').map((pid) => readFileSync(join(seen, `${pid}.late`), 'utf8')), [], 'and had read all of the program (readAhead of server/server.mjs)');
+  assert.equal(readFileSync(join(seen, `${one.waits}.listens`), 'utf8'), 'x', 'and had tried its sockets: it only opens the port of the table');
 
   // «Остаться здесь» when everything is ready
   const two = await ready(A, 'Мост поднят');

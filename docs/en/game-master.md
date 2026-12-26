@@ -241,7 +241,8 @@ A level made in Blender or downloaded from Sketchfab becomes a 3D scene without 
 file** asks for a name and one `.glb` file of up to 100 MB. Your own browser opens it first: a file that does not fit is told
 in words, and nothing goes to the server. Pictures inside may be PNG, JPEG or WebP, and the file may be compressed with Draco
 or meshopt; KTX2 does not fit. **Create and open** takes the whole table there and shows you the settings at once. The first
-level may take longer to open, because the program builds the pages for it once.
+level may take longer to open, because the program builds the pages for it once. The settings of a new level begin with the name,
+the size and the entrance; the rest is folded below them.
 
 Every player's browser downloads the whole level, closed rooms too. The fog of war hides them on the screen while it is on, but
 somebody who takes the file apart will find them, see [secrets](secrets.md#what-the-fog-of-war-in-a-3d-scene-does-not-hide). A file over 30 MB opens
@@ -260,11 +261,15 @@ their pages follow by themselves.
   clear the box. The same button opens the wall that stands before the chosen figure: a round window appears in it, and the foot of
   the wall stays. Floors, ceilings and stairs stay whole. What is seen does not change: with the fog of war on, a player finds in the
   window only what his character has seen.
-- **Floors**: when the table sees several floors in the file, it offers **Split into floors**; otherwise take **Add a floor**
-  and click one. An open terrace on a roof is never offered: add it the same way. From then on the buttons under the name of
-  the scene, or `PageUp` and `PageDown`, choose the floor looked at, and everything over it is hidden. A figure climbs the
-  stairs as usual, and its player's screen goes to the other floor with it. Click a line to name the floor or correct its
-  height. The players see the number of a floor, and its name only if you tick **The players see the name**.
+- **Floors**: when the table sees several floors in the file, the settings of a new level begin with **Split into
+  floors**: until then the upper floor covers the figures on the lower one, on the players' screens too. One press splits
+  the level and saves it for everybody. To have one floor again, remove the others here: **Undo** of the table does not do
+  it. After **Not now** the same button is here; a gallery in a hall and the ledges of a cave are not offered by
+  themselves. When the table has found no floors, take **Add a floor** and click one. An open terrace on a roof is never
+  offered: add it the same way. From then on the buttons under the name of the scene, or `PageUp` and `PageDown`, choose
+  the floor looked at, and everything over it is hidden. A figure climbs the stairs as usual, and its player's screen goes
+  to the other floor with it. Click a line to name the floor or correct its height. The players see the number of a floor,
+  and its name only if you tick **The players see the name**.
 - **Point at the entrance**, then click the floor: new figures of the players appear there.
 - **Places**: **Add a place**, click the floor, then type its name and what a character sees there. Places stand in the scene menu
   and are labelled on the scene; with the fog of war on, a player learns of a place once his character has been there. With **For me

@@ -9,7 +9,7 @@ import type { Id, Vec3 } from '../../shared/model.ts';
 import type { App2d } from '../app.ts';
 import { panBy } from '../view.ts';
 import { clamp, facingOf, pickAt, snapPoint } from './geom.ts';
-import { type Drag, type Entry, inOrder, type LayerState } from './state.ts';
+import { type Drag, type Entry, facesIn, inOrder, type LayerState } from './state.ts';
 import type { TokenLayer2d } from './types.ts';
 
 /** At the very edge the map slides this fast, CSS pixels a second. */
@@ -38,7 +38,8 @@ export function createHand(
   const pickEntry = (px: number, py: number, touch = false): Entry | null => {
     const [x, z] = ctx.toMap(px, py);
     const slack = (touch ? PICK_TOUCH_PX : PICK_SLACK_PX) / ctx.view().scale;
-    const list = inOrder(state, store.selection()).map((e) => ({ id: e.d.id, x: e.x + e.ox, z: e.z + e.oz, r: e.r, e }));
+    // one that an effect or the fog hides from who does not lead it is not to be found with the pointer either
+    const list = inOrder(state, store.selection()).filter((e) => facesIn(state, e) || store.canCast(e.d.id)).map((e) => ({ id: e.d.id, x: e.x + e.ox, z: e.z + e.oz, r: e.r, e }));
     return pickAt(list, x, z, slack)?.e ?? null;
   };
 

@@ -2,6 +2,7 @@
 // over the head on drawn frames.
 
 import * as THREE from 'three';
+import type { Id } from '../../shared/model.ts';
 import { mountHpPops } from './hp-pops.ts';
 import type { Table3D as Table } from './stage3d.ts';
 import { tokenLayer } from './tokens/attach.ts';
@@ -18,14 +19,16 @@ export function attachHpFloats(table: Table): HpFloatsLayer | null {
   const tokens = tokenLayer(ctx);
   if (!tokens) return null;
   const manager = tokens.manager;
-  const pops = mountHpPops(table, ctx.ui.labelLayer, (id) => manager.handle(id)?.visible === true);
+  /** Of one without a name here nothing by it tells the place, but to who leads it. */
+  const told = (id: Id): boolean => manager.named(id) || table.store.canCast(id);
+  const pops = mountHpPops(table, ctx.ui.labelLayer, (id) => manager.handle(id)?.visible === true && told(id));
 
   const head = new THREE.Vector3();
   const place = (width: number, height: number): void => {
     const cam = ctx.rig.camera;
     pops.place((id) => {
       const h = manager.handle(id);
-      if (!h || !h.visible) return null;
+      if (!h || !h.visible || !told(id)) return null;
       h.anchor('top', head);
       head.y += RISE;
       head.applyMatrix4(cam.matrixWorldInverse);

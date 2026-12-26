@@ -59,7 +59,7 @@ export function createLooks({ def, rig, ui, state, switches, levels, places, cut
     levels.only(v.level);
     if (!v.closed) openWalls();
     focus(null);
-    const pose = v === startView ? rig.fit(toView(v)) : toView(v);
+    const pose = v === startView ? rig.fit(toView(v)) : rig.hold(toView(v));
     const lift = levels.lift();
     pose.position.y += lift;
     pose.target.y += lift;

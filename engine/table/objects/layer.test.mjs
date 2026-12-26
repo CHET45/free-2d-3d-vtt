@@ -31,6 +31,8 @@ const STUBS = {
       globalThis.objectCard = c;
       return c;
     }`,
+  '/engine/table/tokens/attach.ts': `
+    export const tokenLayer = () => globalThis.figures ?? null;`,
   '/engine/table/objects/blocking.ts': `
     export const solidsOf = () => [];
     export function createBlocking() { return { list: () => [], dispose() {} }; }`,
@@ -693,6 +695,26 @@ test('a thing in the hand on a hidden level takes no click', () => {
   assert.equal(b.layer.pick(p.x + 6, p.y)?.id, 'core');
   b.toggle('level:up', false);
   assert.equal(b.layer.pick(p.x + 6, p.y), null);
+});
+
+test('a thing in the hand of a figurine an effect has made invisible goes with it, and comes back', (t) => {
+  t.after(() => delete globalThis.figures);
+  const body = { visible: true };
+  globalThis.figures = { manager: { rigHand: () => null, isCard: () => false,
+    handle: () => ({ alive: true, feet: (out) => out.set(8, 0, 8), up: (out) => out.set(0, 1, 0), facing: () => 0, drawn: () => body }) } };
+  const b = setup({ chars: [charCard('owner', 'Боря')], tokens: [token('holder', 'owner', { p: [8, 0, 8] })] });
+  b.show([shape('core', { p: [8, 1, 8], carrier: { kind: 'token', id: 'holder', offset: [0, 1, 0], ry: 0 } }), shape('lies', { p: [4, 0, 8] })]);
+  const drawn = () => b.batchMeshes().reduce((n, m) => n + m.geometry.getAttribute('position').count, 0) / 36 + (b.app.ctx.scene.getObjectByName('object-core') ? 1 : 0);
+  const at = b.layer.boxOf('core').getCenter(new THREE.Vector3());
+  const p = b.screen(at.x, at.y, at.z);
+  assert.deepEqual([drawn(), b.layer.pick(p.x, p.y)?.id], [2, 'core']);
+  body.visible = false;
+  assert.equal(b.frame(), true);
+  assert.deepEqual([drawn(), b.layer.pick(p.x, p.y)?.id ?? null], [1, null]);
+  assert.equal(b.frame(), true, 'frames go on until it is back');
+  body.visible = true;
+  b.frame();
+  assert.deepEqual([drawn(), b.layer.pick(p.x, p.y)?.id], [2, 'core']);
 });
 
 test('a figurine that carries nothing redraws no shadow map; one with a thing in its hand, the moving one alone', () => {

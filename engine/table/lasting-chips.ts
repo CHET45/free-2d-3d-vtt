@@ -25,7 +25,8 @@ export function attachLastingChips(table: Table): LastingChips {
       const camera = ctx.rig.camera;
       rows.place((id) => {
         const h = manager?.handle(id) ?? null;
-        if (h === null || !h.visible) return null;
+        // of one without a name here nothing by it tells the place, but to who leads it
+        if (h === null || !h.visible || !(manager!.named(id) || table.store.canCast(id))) return null;
         h.feet(feet);
         v.copy(feet).project(camera);
         if (!(v.z < 1 && Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1.05)) return null;

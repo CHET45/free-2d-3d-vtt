@@ -189,7 +189,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     if (fresh || setUp) {
       shell.show('scenes');
       ctx.ui.shell.dock.show(CONSOLE_ID);
-      if (fresh) scenes.edit();
+      if (fresh) scenes.edit(true);
       else scenes.back();
     }
   }

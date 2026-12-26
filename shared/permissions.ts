@@ -273,6 +273,15 @@ export function mayControlObject(a: Asker, o: ControlSubject, right: ObjectRight
 }
 
 /**
+ * Putting an object down somewhere: the right to move it, or, for a portable thing in the hand of a figurine of the
+ * asker's own (`held`), the right to carry it: who may take it may let it go.
+ */
+export function mayPlaceObject(a: Asker, o: ControlSubject, w: ControlWorld, held: boolean): Verdict {
+  const move = mayControlObject(a, o, 'move', w);
+  return move.ok || !held || !isPortable(o) ? move : mayControlObject(a, o, 'carry', w);
+}
+
+/**
  * A thing «Созидание» made (`made`) is its maker's own: the owner of that character moves, carries, puts down, throws and
  * dismisses it. The GM always. A thing hidden from players does not exist for them; anything else that is no thing of theirs is refused.
  */

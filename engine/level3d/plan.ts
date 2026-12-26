@@ -13,6 +13,8 @@ export interface Storey {
   y: number;
   /** What lies from here up goes with it: the ceiling of the storey below is the underside of this floor. */
   under: number;
+  /** Found, not said: its floor lies over a good part of the storey below and covers whoever stands there; so does the lowest one of them. A ledge of a cave, the top of a hill and a gallery do not. */
+  covers?: true;
 }
 
 export interface LevelPlan {
@@ -42,6 +44,9 @@ const SLAB = 0.8;
 const SHEET = 0.1;
 /** A storey has so much floor at one height, square metres and as a share of the largest. */
 const STOREY = [8, 0.1] as const;
+
+/** An upper floor over this share of the lower one hides it. */
+const COVERS = 1 / 3;
 
 /** Columns of the grid gone through in one step: over one spot may lie hundreds of surfaces. */
 const COLUMNS = 128;
@@ -75,7 +80,19 @@ export function* planSteps(triangles: Triangles, w: number, d: number, { cut, fl
   for (const c of columns) if (floors.push(floorsOf(c, cut ?? roof ?? Infinity)) % COLUMNS === 0) yield;
   const top = columns.reduce((n, c) => Math.max(n, c[0]?.y ?? 0), 0);
   const heights = said ?? storeysOf(floors, step * step, top);
-  return { roof, entry: entryOf(floors, nx, nz, at), storeys: heights.map((y) => ({ y, under: underOf(columns, y) })) };
+  const covering = new Set(said ? [] : coveringOf(floors, heights));
+  return { roof, entry: entryOf(floors, nx, nz, at), storeys: heights.map((y) => ({ y, under: underOf(columns, y), ...(covering.has(y) ? { covers: true as const } : {}) })) };
+}
+
+/** Of these heights, the lowest first, the lowest and each that lies over `COVERS` of the one kept before it. */
+function coveringOf(floors: readonly number[][], heights: readonly number[]): number[] {
+  const has = (f: readonly number[], y: number): boolean => f.some((v) => Math.abs(v - y) <= EVEN);
+  const kept = heights.slice(0, 1);
+  for (const y of heights.slice(1)) {
+    const below = floors.filter((f) => has(f, kept[kept.length - 1]));
+    if (below.filter((f) => has(f, y)).length >= below.length * COVERS) kept.push(y);
+  }
+  return kept;
 }
 
 /**

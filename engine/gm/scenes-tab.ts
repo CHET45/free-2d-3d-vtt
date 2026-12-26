@@ -32,13 +32,13 @@ export interface ScenesState { current: string; /** Which campaign it is: anothe
 
 /** The settings of the 2D map, or of the level, on the table. */
 export interface SceneEditor {
-  /** Shows them in `host` until `close` is called; the draft lives as long. */
-  open(host: HTMLElement, close: () => void): void;
+  /** Shows them in `host` until `close` is called; the draft lives as long. `fresh`: the scene has just been made, and they open by themselves. */
+  open(host: HTMLElement, close: () => void, fresh?: boolean): void;
 }
 
 export interface ScenesTab {
-  /** «Настроить карту» or «Настроить уровень» of the scene on the table, as its button opens it. */
-  edit(): void;
+  /** «Настроить карту» or «Настроить уровень» of the scene on the table, as its button opens it; `fresh`: of a scene just made. */
+  edit(fresh?: boolean): void;
   /** The keys go to that button once the list is there: its settings were saved, and the page started anew. */
   back(): void;
 }
@@ -392,7 +392,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     changed: () => void load(),
   });
 
-  function edit(): void {
+  function edit(fresh = false): void {
     if (editing || !o.editor) return;
     editing = true;
     form = null;
@@ -402,7 +402,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       closed = 'edit';
       render(nothing, editorHost);
       paint();
-    });
+    }, fresh);
     // the page stood where the list was read
     editorHost.closest('.gm-pages')?.scrollTo(0, 0);
   }
