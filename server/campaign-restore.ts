@@ -334,7 +334,7 @@ async function putIn(ready: Ready, to: RestoreTo, had: boolean, now: Date, halt?
   const at = inAside(to, NEW);
   const { left, ...own } = await settlePrivate(at, to.campaignDir, true, ready.mine === true);
   const copy = path.join(to.base, `before-restore-${stamp(now)}`);
-  const scenesStay = (await flatScenes(to)).filter((id) => !ready.scenes.includes(id));
+  const scenesStay = await scenesBeside(to, ready.scenes);
   const steps: Move[] = [];
   if (had) steps.push([to.campaignDir, path.join(copy, 'campaign')]);
   // only the lock and empty folders
@@ -460,6 +460,13 @@ async function flatScenes(to: RestoreTo): Promise<string[]> {
   return own.map((d) => d.name).sort();
 }
 
+/** Of the GM's flat scenes those that stay beside the archive's. A disk that takes `Inn` and `inn` for one folder has the archive's in its place. */
+async function scenesBeside(to: RestoreTo, brought: readonly string[]): Promise<string[]> {
+  const own = await flatScenes(to);
+  const other = brought.filter((id) => !own.includes(id) && existsSync(path.join(to.scenesDir, id))).map((id) => id.toLowerCase());
+  return own.filter((id) => !brought.includes(id) && !other.includes(id.toLowerCase()));
+}
+
 /** What the checked archive would bring here and what would stay out, by the campaign as it is now; null: none waits. */
 export async function lookArchive(to: RestoreTo): Promise<{ look: ArchiveLook; go: boolean } | null> {
   const ready = await readReady(to.base);
@@ -473,7 +480,7 @@ export async function lookArchive(to: RestoreTo): Promise<{ look: ArchiveLook; g
     look: {
       id: ready.id, name: ready.name, files: ready.files - left.length, bytes: ready.bytes, chars,
       scenes: await Promise.all(ready.scenes.map((id) => titleIn(path.join(at, 'scenes'), id))), scenesLeft: ready.scenesLeft,
-      scenesStay: await Promise.all((await flatScenes(to)).filter((id) => !ready.scenes.includes(id)).map((id) => titleIn(to.scenesDir, id))),
+      scenesStay: await Promise.all((await scenesBeside(to, ready.scenes)).map((id) => titleIn(to.scenesDir, id))),
       left: out.length, leftSome: out.slice(0, 10), ...own,
       linksEnd: !own.sameTable && await there(path.join(to.campaignDir, PLAYERS_FILE)),
     },

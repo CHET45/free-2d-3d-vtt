@@ -480,6 +480,8 @@ export async function readAhead() {
   for (const file of ['session.ts', 'scenes.ts', 'scene-data.ts', 'level.ts', 'place.ts', 'campaign-open.ts', 'campaign-restore.ts', 'campaign-archive.ts', 'portable-desk.ts', 'desk-http.ts', 'pictures.ts', 'storage.ts', 'kits.ts', 'home-screen.ts', 'new-version.ts', 'chronicle-files.ts', '../shared/source.ts', '../shared/lang/en.ts', '../shared/lang/checks-en.ts', '../engine/gm/lang/en.ts', 'lang/window-en.ts']) {
     await import(pathToFileURL(join(HERE, file)).href);
   }
+  // the lock of the campaign asks the system where it is
+  await (await import(pathToFileURL(join(HERE, 'store', 'this-machine.ts')).href)).thisPlace();
 }
 
 /**
@@ -505,6 +507,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   // an older Node would fail on the import of the table with no word why
   const tooOld = nodeVersionProblem();
   if (tooOld) throw new Error(tooOld);
+  // the lock of the campaign waits for the answer of the system: asked for while the program is read
+  void (await import(pathToFileURL(join(HERE, 'store', 'this-machine.ts')).href)).thisPlace();
   const { createTableServer } = await import(pathToFileURL(join(HERE, 'session.ts')).href);
   const { proxiesOf } = await import(pathToFileURL(join(HERE, 'rate.ts')).href);
   const { HOOKS } = await import(pathToFileURL(join(ROOT, 'shared', 'schema.ts')).href);

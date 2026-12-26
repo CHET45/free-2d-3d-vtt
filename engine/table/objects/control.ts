@@ -127,7 +127,7 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
   const row = [
     hand && !held ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && send({ kind: 'give', id, to: figure })}>${t('В руку')}</button>` : nothing,
     moves ? html`<button class="btn" type="button" title=${t('Щёлкните по месту на сцене')}
-      @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move')}>${t('Переставить')}</button>` : nothing,
+      @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move', hand)}>${t('Переставить')}</button>` : nothing,
     turns ? html`<button class="icon-btn small" type="button" title=${t('Повернуть влево')} aria-label=${t('Повернуть влево')}
       @click=${() => send({ kind: 'move', id, to: { p: [v.p[0], v.p[1], v.p[2]], ry: turned(v.ry, TURN) } })}>⟲</button>
       <button class="icon-btn small" type="button" title=${t('Повернуть вправо')} aria-label=${t('Повернуть вправо')}

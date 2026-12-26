@@ -54,6 +54,34 @@ test('with no room for the name the word of the wounds stands there; many words 
   assert.equal(sides(words(3, 76)), 'w0:word over w1:word under w2:word over');
 });
 
+test('one\'s own figurine and whose turn it is are named in any crowd, and the rest give way', () => {
+  const crowd = [at('a', 0, 0), at('mid', 0, 1, { h: 40 }), at('z', 0, 2)];
+  assert.equal(sides(crowd), 'a:over mid:bar z:over');
+  // over a neighbour's face when no side is free; the neighbours keep what does not meet it
+  const own = settled([crowd[0], { ...crowd[1], first: true }, crowd[2]]);
+  assert.equal(own[1].place?.show, 'name');
+  assert.deepEqual(settled(own), own, 'and it stays so');
+  // it comes to a row that stood: its name goes first
+  const row = settled([at('b', 1, 0, { w: 110 }), at('c', 2, 0, { w: 110 })]);
+  assert.equal(partPlates([...row, at('me', 1.5, 0.2, { w: 110, first: true })]).get('me')?.show, 'name');
+});
+
+test('one that goes first has its name, not the word of its wounds, though only a face is free', () => {
+  const crowd = [at('a', 0, 0), at('mid', 0, 1, { h: 40, word: 40, first: true }), at('z', 0, 2)];
+  assert.equal(partPlates(crowd).get('mid')?.show, 'name');
+});
+
+test('two that both go first never lie on each other', () => {
+  const got = partPlates([at('a', 0, 0, { first: true }), at('b', 0.1, 0, { first: true }), at('c', 0.2, 0, { first: true })]);
+  assert.deepEqual([...got.values()].map((p) => p.show), ['name', 'name', 'bar']);
+});
+
+test('of those who came the nearer to one\'s own figurine is named first', () => {
+  const three = (far: number[]) => partPlates(far.map((d, i) => at(`t${i}`, i * 0.2, 0, { far: d })));
+  assert.equal(three([1, 2, 3]).get('t2')?.show, 'bar');
+  assert.equal(three([3, 2, 1]).get('t0')?.show, 'bar');
+});
+
 test('one that waited gets its name once there is room', () => {
   const crowd = settled([at('a', 0, 0), at('mid', 0, 1, { h: 40 }), at('z', 0, 2)]);
   assert.equal(sides(crowd.slice(0, 2)), 'a:over mid:under');

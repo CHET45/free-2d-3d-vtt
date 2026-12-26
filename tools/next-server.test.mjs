@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkedMark } from './build.mjs';
 import { ROOT, SCENES } from './config.mjs';
-import { nextServer } from './next-server.mjs';
+import { aheadAllowed, nextServer } from './next-server.mjs';
 
 const WORK = mkdtempSync(join(realpathSync.native(tmpdir()), 'next-server-'));
 const NAMES = ['a', 'b', 'c'].map((n) => `zz-next-${n}-${process.pid}`);
@@ -67,6 +67,15 @@ test('one process waits at most, it takes the scene with what it is told, and it
   await servers.ready(3, [], {});
   servers.drop(3);
   assert.equal((await take('four')).ahead, false);
+});
+
+test('VTT_AHEAD=0: nothing is started ahead, and the change goes as it did before', async (t) => {
+  assert.deepEqual([{}, { VTT_AHEAD: '' }, { VTT_AHEAD: '1' }, { VTT_AHEAD: '0' }, { VTT_AHEAD: ' 0 ' }].map(aheadAllowed), [true, true, true, false, false]);
+  const servers = nextServer({ script: STAND_IN, on: false });
+  await servers.ready(1, [], {});
+  const kid = await servers.take('one', [], {});
+  t.after(() => kid.kill());
+  assert.equal((await heard(kid)).ahead, false);
 });
 
 test('one that is too slow is ended and nobody waits for it; one that dies as it is told the scene is replaced', async (t) => {

@@ -1,17 +1,20 @@
 // Objects of the scene, their library, and the things abilities make or bring out.
 
-import type { Id } from '../../shared/model.ts';
+import { nameKey } from '../../shared/ids.ts';
+import type { Id, Vec3 } from '../../shared/model.ts';
+import { feetSpots } from '../../shared/objects/feet.ts';
 import { catalogOf, CONSTRUCT_ABILITY, CONSTRUCT_LIST, d20Face, makeOf } from '../../shared/objects/traits/jjk/construct.ts';
-import type { ObjectRequests, RollVis } from '../../shared/protocol.ts';
+import type { ObjectOp, ObjectRequests, RollVis } from '../../shared/protocol.ts';
 import { modifier } from '../../shared/sheet-calc.ts';
 import { owns } from '../../shared/view.ts';
+import type { Actor } from '../../shared/view.ts';
 import { captureWorld, changeLines } from '../chronicle-diff.ts';
 import { constructThing, makeThing, objectSet, takeFromStash } from '../object-ops.ts';
 import type { ConstructCheck } from '../object-ops.ts';
 import type { TableSocket } from '../table-types.ts';
 import type { Family, TableDeps } from './context.ts';
 
-export function objectHandlers({ w, opEnv, library, rolls, finish, record, safely, placeOf }: TableDeps): Family<ObjectRequests> {
+export function objectHandlers({ w, opEnv, library, rolls, finish, record, safely, placeOf, players, walls, fog, fogHides }: TableDeps): Family<ObjectRequests> {
   // the check of a quick making is the caster's roll: 1d20 + Intelligence, no proficiency
   const makeCheck = (s: TableSocket, ability: Id, vis: RollVis | undefined): ConstructCheck => ({ char, caster, item, dc }) => {
     const mod = modifier(char.stats[3] ?? 10);
@@ -30,8 +33,53 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
     return r.event === null || natural === null ? null : { total: r.event.total, natural };
   };
 
+  /** The hand of the figurine a thing is in; null: it lies or stands, or there is no such thing. */
+  const handOf = (id: Id): Id | null => {
+    const at = w.object(id)?.carrier;
+    return at?.kind === 'token' ? at.id : null;
+  };
+  const ownerKey = (token: Id): string | null => {
+    const owner = w.char(w.token(token)?.char ?? '')?.owner ?? null;
+    return owner === null ? null : nameKey(owner);
+  };
+  /** Tells the player whose figurine got a thing from somebody else: his pages that hold the thing by now, no others. */
+  const tellGiven = (s: TableSocket, id: Id, to: Id, was: Id | null): void => {
+    const a = s.data.actor;
+    const key = ownerKey(to);
+    if (key === null || was === to || (a.role === 'player' && a.key === key)) return;
+    const mine = a.role !== 'player' ? [] : [...w.tokens()].filter((x) => ownerKey(x.id) === a.key).map((x) => x.id);
+    const giver = was !== null && mine.includes(was) ? was : mine.length === 1 ? mine[0]! : null;
+    for (const p of players()) {
+      const { actor, seen } = p.data;
+      if (actor.role !== 'player' || actor.key !== key || !seen.has(`o:${id}`) || !seen.has(`t:${to}`)) continue;
+      p.emit('object:given', { id, to, ...(giver !== null && seen.has(`t:${giver}`) ? { from: giver } : {}) });
+    }
+  };
+
+  /** A thing laid down at the feet of who holds it goes where he could step himself, and where he sees it. */
+  const atFeet = (a: Actor, op: ObjectOp): ObjectOp => {
+    if (op.kind !== 'place' || op.feet !== true) return op;
+    const t = w.token(handOf(op.id) ?? '');
+    if (t === undefined) return op;
+    const at: Vec3 = [t.p[0], t.p[1], t.p[2]];
+    const open = (p: Vec3): boolean => walls.within(p) && !walls.stops([at, p]) && !w.masked(p) && !w.unseen(a, p)
+      && (!fogHides() || fog.walked(at, [], p, t.up));
+    const spots = feetSpots(at, op.at, Math.hypot(op.at[0] - at[0], op.at[2] - at[2]));
+    // as the page laid it: its floor is known there
+    spots[0] = op.at;
+    return { ...op, at: spots.find(open) ?? at };
+  };
+
   return {
-    'object:set': (s, req, after) => finish(objectSet(w, s.data.actor, req.op, opEnv), after),
+    'object:set': (s, req, after) => {
+      const op = atFeet(s.data.actor, req.op);
+      const was = 'id' in op ? handOf(op.id) : null;
+      const r = objectSet(w, s.data.actor, op, opEnv);
+      // the delta goes out in here, so whoever is told holds the thing already
+      const done = finish(r, after);
+      if (r.ok && (op.kind === 'give' || op.kind === 'throw') && op.to !== undefined) safely(() => tellGiven(s, op.id, op.to!, was), undefined);
+      return done;
+    },
     'object:lib': (s, req) => library.run(s.data.actor, req.op),
     'construct': async (s, req, after) => {
       const items = await library.items();

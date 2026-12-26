@@ -142,6 +142,8 @@ export interface Walls {
   keeps(): boolean;
   /** Whether a player's figurine is stopped on its way through these points; it goes to no other floor by itself. */
   stops(way: readonly Vec3[]): boolean;
+  /** Whether a spot is on the map; everywhere without one. */
+  within(p: Vec3): boolean;
   /** Whether there is anything that holds the actor's figurines. */
   holds(a: Actor): boolean;
   /**
@@ -709,6 +711,7 @@ export async function openWalls(o: {
     active: () => sighted || tall(),
     keeps: () => sighted || tall() || rules.sight !== undefined,
     holds: (a) => a.role !== 'gm' && (tall() || storeys[0].bars.length > 0),
+    within: (p) => rules.w === 0 || (p[0] >= 0 && p[2] >= 0 && p[0] <= rules.w && p[2] <= rules.h),
     stops: (way) => way.some((p, i) => {
       if (i === 0) return false;
       const on = at(way[i - 1][1]);

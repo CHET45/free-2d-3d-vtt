@@ -8,6 +8,7 @@
 import { nothing, render, type TemplateResult } from 'lit-html';
 import { OVER_MODE } from '../input-core.ts';
 import { tabbables, typed } from './focus.ts';
+import { isPhone } from './phone.ts';
 import { panelBox } from './ui-scale.ts';
 
 /** The order of the popover's Escape binding (app/clicks.ts): asked before the tool mode and every other binding. */
@@ -56,13 +57,15 @@ const BELOW_GAP = 8;
 
 /**
  * Where the box stands inside the stage, in px from the stage's left edge and from its top or bottom edge: centred on
- * the anchor and kept 8 px inside the stage; above the anchor when the anchor is in the lower half, under it otherwise.
+ * the anchor and kept 8 px inside the stage; above the anchor when there is more room than under it, under it otherwise.
  * `maxHeight` is the room on that side, so a tall box scrolls instead of running past the stage's far edge.
  */
 export function placePop(anchor: Rect, pop: Size, stage: Rect): { left: number; top?: number; bottom?: number; maxHeight: number } {
   const left = Math.max(EDGE, Math.min(stage.width - pop.width - EDGE, anchor.left - stage.left + anchor.width / 2 - pop.width / 2));
   // an anchor in a list (a line of the journal) may be scrolled past the stage's edge: the box stays inside
-  if (anchor.top - stage.top > stage.height / 2) {
+  // the room and not the anchor's own top: the panel of a phone at the largest size begins over the middle of the screen
+  const above = anchor.top - stage.top;
+  if (above > stage.height - above - anchor.height) {
     const bottom = Math.max(EDGE, stage.top + stage.height - anchor.top + ABOVE_GAP);
     return { left, bottom, maxHeight: Math.max(0, stage.height - bottom - EDGE) };
   }
@@ -95,7 +98,11 @@ export function createPop(host: HTMLElement): Pop {
     box.style.left = '0px';
     box.style.top = '0px';
     box.style.bottom = 'auto';
-    const at = placePop(panelBox(anchor), { width: box.offsetWidth, height: box.offsetHeight }, panelBox(host));
+    // the bottom panel of a phone has rows: over the whole of it, not over the row above the button
+    const row = panelBox(anchor);
+    const panel = isPhone() ? anchor.closest('.sh-hud') : null;
+    const { top, height } = panel === null ? row : panelBox(panel);
+    const at = placePop({ left: row.left, width: row.width, top, height }, { width: box.offsetWidth, height: box.offsetHeight }, panelBox(host));
     box.style.left = `${Math.round(at.left)}px`;
     box.style.top = at.top === undefined ? 'auto' : `${Math.round(at.top)}px`;
     box.style.bottom = at.bottom === undefined ? 'auto' : `${Math.round(at.bottom)}px`;

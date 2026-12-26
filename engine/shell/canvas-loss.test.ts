@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMapSight } from '../fog/view.ts';
 import { createDiscs } from '../../engine2d/tokens/discs.ts';
-import { aside, canvasTurn, forgetAside, forgetStuck, isWhole, noCanvas, onAsideLost, onStarved, RETRY_MS, starved, watchCanvasLoss, worthReload } from './canvas-loss.ts';
+import { aside, canvasTurn, forgetAside, forgetStuck, isWhole, noCanvas, onAsideLost, onStarved, RETRY_MAX_MS, RETRY_MS, RETRY_SOON_MS, starved, watchCanvasLoss, worthReload } from './canvas-loss.ts';
 
 function page(n: number) {
   const canvases = Array.from({ length: n }, () => new EventTarget());
@@ -13,13 +13,15 @@ function page(n: number) {
   let timer: (() => void) | null = null;
   let seen = true;
   const quiet = new Set<EventTarget>();
+  let looked = (): void => {};
   const watch = watchCanvasLoss(canvases, {
     lost: () => log.push('lost'), back: () => log.push(`back ${canvasTurn()}`), stuck: () => log.push('stuck'),
     shown: () => log.push('shown'), gone: (c) => quiet.has(c),
     after: (fn) => { timer = fn; return () => { timer = null; }; }, visible: () => seen,
+    looked: (fn) => { looked = fn; return () => {}; },
   });
   return {
-    log, stop: watch.stop, drawn: watch.drawn, silent: (i: number, on = true) => { if (on) quiet.add(canvases[i]); else quiet.delete(canvases[i]); }, look: (on: boolean) => { seen = on; }, late: () => { const fn = timer; timer = null; fn?.(); },
+    log, stop: watch.stop, drawn: watch.drawn, silent: (i: number, on = true) => { if (on) quiet.add(canvases[i]); else quiet.delete(canvases[i]); }, look: (on: boolean) => { seen = on; if (on) looked(); }, timer: () => timer, late: () => { const fn = timer; timer = null; fn?.(); },
     tell: (i: number, type: 'contextlost' | 'contextrestored') => canvases[i].dispatchEvent(new Event(type)),
   };
 }
@@ -118,6 +120,20 @@ test('what is kept aside is painted anew after a loss: the discs of the figurine
   assert.equal(fog(), 0);
 });
 
+test('a page looked at again gives the browser its time anew before it is called stuck', () => {
+  const p = page(1);
+  p.tell(0, 'contextlost');
+  p.look(false);
+  const old = p.timer();
+  p.look(true);
+  assert.ok(p.timer() !== null && p.timer() !== old, 'counted from the look');
+  p.tell(0, 'contextrestored');
+  assert.equal(p.timer(), null);
+  p.look(true);
+  assert.equal(p.timer(), null, 'nothing is lost: nothing to wait for');
+  p.stop();
+});
+
 /** Canvases that can be taken one by one; `said`: whether the browser tells of it. */
 function takable() {
   const made: Array<EventTarget & { lost: boolean; width: number; height: number; getContext(): unknown }> = [];
@@ -193,36 +209,46 @@ test('a canvas found gone only as it is laid leaves the map dark, and the page s
   const look = (): void => sight.flat(new Proxy(own, { get: (o, k) => (k in o ? o[k] : () => undefined), set: (o, k, v) => { o[k] = v; return true; } }) as unknown as CanvasRenderingContext2D, 10);
   look();
   assert.deepEqual(log, ['laid', 'filled']);
-  assert.equal(starved(), true);
-  lazy = false;
+  assert.equal(starved(), false, 'one canvas gone is no want of memory');
+  t.mock.timers.tick(RETRY_SOON_MS);
   look();
+  assert.equal(starved(), true, 'dark after a new try too');
+  lazy = false;
   t.mock.timers.tick(RETRY_MS);
+  look();
   t.mock.timers.tick(RETRY_MS);
   assert.equal(starved(), false);
 });
 
-test('a page with no canvas for its fog says so once, tries again and takes the words back when it draws', (t) => {
+test('a page with no canvas for its fog says so when a new try fails too, tries later and later, and takes the words back when it draws', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const said: boolean[] = [];
   let room = false;
+  let tries = 0;
   t.after(onStarved(() => said.push(starved())));
   const draw = (): void => { if (!room) noCanvas(); };
-  t.after(onAsideLost(draw));
+  t.after(onAsideLost(() => { tries++; draw(); }));
   draw();
-  t.mock.timers.tick(RETRY_MS);
-  t.mock.timers.tick(RETRY_MS);
+  assert.deepEqual(said, []);
+  const waits = [RETRY_SOON_MS, RETRY_MS, 2 * RETRY_MS, 4 * RETRY_MS, RETRY_MAX_MS, RETRY_MAX_MS];
+  waits.forEach((ms, i) => {
+    t.mock.timers.tick(ms - 1);
+    assert.equal(tries, i, `not before ${ms}`);
+    t.mock.timers.tick(1);
+    assert.equal(tries, i + 1);
+  });
   assert.deepEqual(said, [true]);
+  room = true;
+  t.mock.timers.tick(RETRY_MAX_MS);
+  t.mock.timers.tick(RETRY_MS);
+  assert.deepEqual(said, [true, false]);
+  room = false;
+  draw();
+  t.mock.timers.tick(RETRY_SOON_MS - 1);
+  assert.equal(tries, waits.length + 1);
+  t.mock.timers.tick(1);
+  assert.equal(tries, waits.length + 2, 'the next want begins anew');
   room = true;
   t.mock.timers.tick(RETRY_MS);
   t.mock.timers.tick(RETRY_MS);
-  assert.deepEqual(said, [true, false]);
-});
-
-test('a page whose canvases never come back is loaded twice, then only says so; a calm minute forgets it', () => {
-  const kept = new Map<string, string>();
-  const kv = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  assert.deepEqual([worthReload(kv), worthReload(kv), worthReload(kv), worthReload(kv)], [true, true, false, false]);
-  forgetStuck(kv);
-  assert.equal(worthReload(kv), true);
-  assert.equal(worthReload(() => { throw new Error('private mode'); }), false);
 });

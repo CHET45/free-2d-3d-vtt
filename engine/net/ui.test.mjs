@@ -153,13 +153,18 @@ test('the windows before the table offer the page in the other language: the men
     assert.deepEqual(links.map((b) => [text(b), b.getAttribute('lang'), b.type]), [['English', 'en', 'button'], ['English', 'en', 'button']]);
     const nick = document.querySelector('.net-join input');
     nick.value = 'Пет';
+    const link = document.querySelector('.net-key input');
+    link.value = 'http://table.test/#key=abc';
     links[0].dispatchEvent(new Event('click'));
+    links[1].dispatchEvent(new Event('click'));
     assert.equal(localStorage.getItem('dnd3d:lang'), 'en');
-    assert.equal(reloads, 1);
+    assert.equal(reloads, 2);
     for (const w of document.querySelectorAll('.net-join')) w.remove();
     void askName('Гость');
     assert.equal(document.querySelector('.net-join input').value, 'Пет', 'what was typed goes over');
-    assert.equal(sessionStorage.getItem('dnd3d:typed'), null);
+    showKeyNeeded();
+    assert.equal(document.querySelector('.net-key input').value, 'http://table.test/#key=abc', 'each field its own');
+    for (const field of ['nick', 'link']) assert.equal(sessionStorage.getItem(`dnd3d:typed:${field}`), null);
   } finally {
     localStorage.removeItem('dnd3d:lang');
     globalThis.location = was;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
@@ -466,4 +467,67 @@ describe('waits of whole seconds', { concurrency: true }, () => {
     assert.equal(lost.length, 1);
     assert.equal(fs.existsSync(lockFile(dir)), false, 'the folder is free for the next start');
   });
+});
+
+/** A server of this very computer, or of a copy of it. */
+const PLACE = { place: 'here', boot: Date.now() - HOUR };
+/** Whether a start takes the lock, and whether it watched the beat first. */
+async function start(dir: string, probe: LockProbe) {
+  const told: string[] = [];
+  const took = await takeLock(dir, { scene: 'other', waiting: (l) => told.push(l) }, { ...FAST, ...PLACE, machine: 'box-a', pid: 2222, startedAt: async () => null, listening: async () => false, ...probe }).then((l) => (l.release(), true), () => false);
+  return [took, told.length > 0];
+}
+
+test('a lock left in this very place by a process that is no more is taken at once, however fresh its beat', async () => {
+  const kill = (more: Record<string, unknown> = {}) => {
+    const dir = campaign();
+    left(dir, 1_000, { ...PLACE, ...more });
+    return dir;
+  };
+  const dead = { alive: () => false };
+  assert.deepEqual(await start(kill(), dead), [true, false]);
+  assert.deepEqual(await start(kill({ boot: PLACE.boot + 900 }), dead), [true, false], 'the clock was put right by a little');
+  // another container or a computer of the same name, one started anew or copied, a lock of the version before, a system that says nothing
+  for (const [why, dir, more] of [
+    ['another place', kill({ place: 'there' }), {}], ['another start of the computer', kill({ boot: PLACE.boot - 60_000 }), {}],
+    ['no place in the lock', kill({ place: undefined }), {}], ['no moment of the start in it', kill({ boot: undefined }), {}], ['no place known here', kill(), { place: null }],
+    ['its own pid', kill(), { pid: 1111 }],
+  ] as const) assert.deepEqual(await start(dir, { ...dead, ...more }), [true, true], why);
+  const told: string[] = [];
+  (await takeLock(kill(), { scene: 'other', waiting: (l) => told.push(l) }, { ...FAST, ...PLACE, ...dead, pid: 2222, machine: 'box-b' })).release();
+  assert.match(told.join(), /другом компьютере/, 'a folder of another computer');
+});
+
+test('a pid another program has got since is no server; one that is older than the beat may be', async () => {
+  const at = async (began: number | null, more: LockProbe = {}) => {
+    const dir = campaign();
+    left(dir, 5_000, PLACE);
+    const probe = { alive: () => true, startedAt: async () => began, ...more };
+    const seen = await heldBy(dir, { ...PLACE, machine: 'box-a', pid: 2222, ...probe });
+    return [seen !== null, ...await start(dir, probe)];
+  };
+  assert.deepEqual(await at(Date.now() - 2_000), [false, true, false]);
+  assert.deepEqual(await at(Date.now() - 60_000), [true, false, false], 'it plays');
+  assert.deepEqual(await at(null), [true, false, false], 'the system does not say');
+});
+
+test('a server killed a moment ago on this computer holds nobody up', async (t) => {
+  const { thisPlace, startedAt } = await import('./this-machine.ts');
+  if (await thisPlace() === null) return t.skip('this system does not name the place');
+  const dir = campaign();
+  const kid = spawn(process.execPath, ['--input-type=module', '-e', `
+    const { takeLock } = await import(${JSON.stringify(new URL('./lock.ts', import.meta.url).href)});
+    await takeLock(${JSON.stringify(dir)}, { scene: 'example' });
+    setInterval(() => {}, 1_000);
+    process.send({ held: true });`], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+  t.after(() => kid.kill('SIGKILL'));
+  await new Promise((done) => kid.once('message', done));
+  await assert.rejects(takeLock(dir, { scene: 'other' }), new RegExp(String(kid.pid)));
+  if (process.platform === 'win32') assert.ok(Math.abs((await startedAt(process.pid))! - (Date.now() - process.uptime() * 1000)) < 5_000);
+  const over = new Promise((done) => kid.once('exit', done));
+  kid.kill('SIGKILL');
+  await over;
+  const told: string[] = [];
+  (await takeLock(dir, { scene: 'other', waiting: (l) => told.push(l) })).release();
+  assert.deepEqual(told, []);
 });

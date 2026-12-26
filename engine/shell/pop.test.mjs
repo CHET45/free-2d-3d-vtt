@@ -69,6 +69,26 @@ test('an anchor scrolled past the edge of the stage keeps the box inside', () =>
   assert.equal(placePop({ left: 900, top: 1200, width: 40, height: 20 }, { width: 300, height: 200 }, stage).bottom, 8);
 });
 
+test('on a phone it stands over the whole bottom panel, not over the row above its button', (t) => {
+  const real = globalThis.matchMedia;
+  t.after(() => { globalThis.matchMedia = real; });
+  const place = (phone) => {
+    globalThis.matchMedia = () => ({ matches: phone, addEventListener() {}, removeEventListener() {} });
+    const b = bench();
+    const panel = document.createElement('div');
+    panel.className = 'sh-hud';
+    b.hud.append(panel);
+    panel.append(b.a);
+    b.hud.getBoundingClientRect = () => ({ left: 0, top: 0, width: 375, height: 700 });
+    panel.getBoundingClientRect = () => ({ left: 12, top: 560, width: 350, height: 128 });
+    b.a.getBoundingClientRect = () => ({ left: 160, top: 626, width: 55, height: 52 });
+    b.pop.open(b.a, () => html`<p>⋯</p>`);
+    return b.box().style.bottom;
+  };
+  assert.equal(place(true), '150px');
+  assert.equal(place(false), '84px');
+});
+
 test('the popover is one glass dialog with the given label, in a host of its own', () => {
   const t = bench();
   assert.equal(t.hud.querySelectorAll('.sh-pops').length, 1);
@@ -277,4 +297,11 @@ test('a text field first in the box is left to the caller on any screen: a numbe
   const t = bench();
   t.pop.open(t.a, () => html`<input class="f" value="14"><button>x</button>`);
   assert.equal(document.activeElement, t.box());
+});
+
+test('a tall anchor that begins over the middle, a phone\'s panel at the largest size: the box stands over it and scrolls in the room there', () => {
+  const at = placePop({ left: 300, top: 300, width: 60, height: 367 }, { width: 230, height: 420 }, { left: 0, top: 0, width: 375, height: 667 });
+  assert.equal(at.top, undefined);
+  assert.ok(at.bottom >= 367, 'over the whole panel');
+  assert.ok(at.maxHeight > 0 && at.bottom + at.maxHeight <= 667 - 8 + 0.001, 'and no higher than the screen');
 });

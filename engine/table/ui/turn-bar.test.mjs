@@ -64,6 +64,50 @@ test('without an order there is the round alone; with it a player sees who goes,
   assert.equal(b.table.store.selection(), 'm1');
 });
 
+test('with the end of the fight the round goes too, the page loaded anew as well; the GM keeps his buttons', () => {
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий')], tokens: [token('t1', 'yuli')] }));
+  b.socket.fire('delta', { turn: { round: 3 } });
+  dom.flush();
+  assert.match(text(b.hud.querySelector('.turn-bar')), /Раунд 3/);
+  b.socket.fire('delta', { turn: { round: 1, over: true } });
+  dom.flush();
+  assert.ok(b.hud.querySelector('.turn-bar') === null);
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list: [{ token: 't1' }] } } });
+  dom.flush();
+  assert.match(text(b.hud.querySelector('.turn-bar')), /Раунд 1/, 'the next fight');
+  dom.reset();
+  const g = tableBench({ role: 'gm' });
+  attachRound(g.table, { extra: () => 'Следующий раунд' });
+  const s = snapshot({ you: { role: 'gm', name: '' } });
+  s.table.turn = { round: 1, over: true };
+  g.connect(s);
+  dom.flush();
+  assert.equal(text(g.hud.querySelector('.turn-bar')), 'Следующий раунд');
+});
+
+test('who has rolled initiative reads that the game master is waited for, until somebody he sees goes', () => {
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [card('mirra', 'Мирра'), sheet('yuli', 'Юлий')], tokens }));
+  const word = (at, init, list = [{ token: 't1', ...init }, { token: 'm1' }], round = 1) => {
+    b.socket.fire('delta', { turn: { round, queue: { at, list } } });
+    dom.flush();
+    const el = b.hud.querySelector('.turn-word');
+    return el === null ? null : text(el);
+  };
+  assert.equal(word(null, {}), null, 'the button asks for his roll');
+  assert.equal(word(null, { init: 12 }), 'Инициатива записана, ждём ведущего');
+  assert.equal(word(null, { init: 12 }, undefined, 2), null, 'a later round: the fight goes on');
+  assert.equal(word('m1', { init: 12 }), 'Вы следующий');
+  assert.equal(word(null, { init: 12 }), null, 'somebody went already');
+  b.socket.fire('delta', { turn: { round: 1, over: true } });
+  dom.flush();
+  assert.equal(word(null, { init: 12 }), 'Инициатива записана, ждём ведущего', 'the next fight');
+  assert.equal(word(null, {}, [{ token: 'm1' }]), null, 'he is not in the order');
+});
+
 test('a new round that is his turn too is one line, not two', () => {
   const b = tableBench();
   attachRound(b.table);
@@ -301,7 +345,7 @@ test('a player hears that he is next, then passes his own turn by one press; the
   const word = () => b.hud.querySelector('.turn-word');
   const done = () => b.hud.querySelector('.turn-done');
   await turn(null);
-  assert.equal(word(), null);
+  assert.equal(text(word()), 'Инициатива записана, ждём ведущего');
   await turn('m1');
   assert.equal(word(), null, 'two before him');
   await turn('x1');

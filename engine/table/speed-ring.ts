@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { NO_WAY, wayOf } from '../../shared/diagonal.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import type { TokenMove } from '../../shared/protocol.ts';
+import type { AppContext } from '../app.ts';
 import { hintsNow, onHints } from '../settings/hints.ts';
 import { measureNow } from '../settings/measure.ts';
 import { levelHit } from '../../shared/objects/blockers.ts';
@@ -61,6 +62,17 @@ export function areaEnd(at: Around, [x, y, z]: Vec3, dx: number, dz: number, far
   const last = Math.min(end, far);
   for (let r = 0; r < last; r += DARK_STEP) if (at.dark({ x: x + dx * r, y, z: z + dz * r })) return r;
   return at.dark({ x: x + dx * last, y, z: z + dz * last }) ? last : end;
+}
+
+/** What this page knows round a spot of its scene. */
+export function aroundOf(ctx: AppContext, center: Vec3): Around {
+  const fog = sceneFogOf(ctx);
+  return {
+    walls: sceneWalls(ctx), things: solidsOf(ctx),
+    dark: (p) => fog?.unexplored(p) === true,
+    // a test's stand-in has no floors
+    floorEnd: (dx, dz, far) => ctx.floorEnd?.(center, dx, dz, far) ?? Infinity,
+  };
 }
 
 export interface SpeedRingLayer { dispose(): void }
@@ -165,13 +177,7 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
   };
 
   const edgeOf = (center: Vec3, { reach }: SpeedRing): Float32Array => {
-    const fog = sceneFogOf(ctx);
-    const at: Around = {
-      walls: sceneWalls(ctx), things: solidsOf(ctx),
-      dark: (p) => fog?.unexplored(p) === true,
-      // a test's stand-in has no floors
-      floorEnd: (dx, dz, far) => ctx.floorEnd?.(center, dx, dz, far) ?? Infinity,
-    };
+    const at = aroundOf(ctx, center);
     return reachOutline(reach, SIDES, (dx, dz, far) => areaEnd(at, center, dx, dz, far));
   };
 

@@ -530,6 +530,7 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
       if (mx < 0 || mz < 0 || mx > ctx.size.w || mz > ctx.size.h) return null;
       return [round(mx), ctx.floors.now().y, round(mz)];
     },
+    open: (_from, [x, , z]) => x >= 0 && z >= 0 && x <= ctx.size.w && z <= ctx.size.h,
   });
   offs.push(() => setHandPicker(table, null));
 

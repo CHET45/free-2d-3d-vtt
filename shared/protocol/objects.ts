@@ -110,9 +110,11 @@ export type ObjectOp =
   | { kind: 'give'; id: Id; to: Id }
   /**
    * The object is put on the ground: the middle of its bottom at `at` (world, metres), turned `ry` (default as it stands
-   * now). It leaves whatever carries it and goes there in a short move every page plays; `ms` its length.
+   * now). It leaves whatever carries it and goes there in a short move every page plays; `ms` its length. `feet`: a
+   * figurine lays it down at its own feet, on the side of `at`; the server takes the nearest side with no wall, no
+   * closed door and no darkness between, else the spot under the figurine. Nothing for a thing no figurine holds.
    */
-  | { kind: 'place'; id: Id; at: Vec3; ry?: number; ms?: number }
+  | { kind: 'place'; id: Id; at: Vec3; ry?: number; ms?: number; feet?: true }
   /** GM recovery: revive and detach the object at a ground point in one undo step; item supplies a missing authored object. */
   | { kind: 'recall'; id: Id; at: Vec3; item?: ObjectInit }
   /**
@@ -154,6 +156,17 @@ export type LibOp =
 
 /** `removed`: what was deleted and can be brought back, newest first; absent: from a library that keeps none (the workshop). */
 export interface LibraryListing { items: LibraryItem[]; issues: Issue[]; removed?: RemovedItem[] }
+
+/**
+ * A thing came into the hand of this player's figurine by somebody else. `from`: the figurine of the player who gave it, when
+ * this page holds it; absent: the game master gave it, or nobody this page may know.
+ */
+export interface ObjectGiven { id: Id; to: Id; from?: Id }
+
+export interface ObjectEvents {
+  /** To the pages of the player who got it alone, after the delta that brought it. */
+  'object:given'(g: ObjectGiven): void;
+}
 
 export interface ObjectRequests {
   'object:set':     { req: { op: ObjectOp };                                         res: { ids: Id[] } };

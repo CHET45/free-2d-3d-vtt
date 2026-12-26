@@ -120,8 +120,9 @@ a laptop slept while the campaign was played on another one, the server that los
 nothing over the other's work; what it had not saved lies in `backups`, marked `.pending`. Play on the other server, or close
 it and start this one again.
 
-- “Checking whether it still runs…” at the start. The server before was ended by force, less than a minute ago or on
-  another computer. The check takes 15 seconds, or half a minute for another computer.
+- “Checking whether it still runs…” at the start. The server before was ended by force, in another container or on
+  another computer. The check takes 15 seconds, or half a minute for another computer. After a server of this same computer the
+  start does not wait.
 - OneDrive and the like carry a file over late, so they cannot keep two computers apart in time. Close the table on one, wait
   until the files are in place, then open it on the other.
 - Update the program on both computers before they share a folder. Version 0.2.0 and older do not see that the campaign is

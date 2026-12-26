@@ -260,6 +260,11 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       return () => clearTimeout(id);
     },
     visible: () => document.visibilityState === 'visible',
+    looked(fn) {
+      const seen = (): void => { if (document.visibilityState === 'visible') fn(); };
+      document.addEventListener('visibilitychange', seen);
+      return () => document.removeEventListener('visibilitychange', seen);
+    },
   });
   onAsideLost(() => markDirty());
   watchReturn();
@@ -537,7 +542,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     for (const t of [...ticks]) if (t(dt, time)) again = true;
     input.frame();
     if (drawDirty()) again = true;
-    if (canvasWatch.drawn()) again = true;
+    // the frame that makes sure draws every layer once more, not an empty one
+    if (canvasWatch.drawn()) markDirty();
     // behind the loading screen frames go on: the screen measures their calm before it goes
     if (!loadingScreen.closed()) {
       loading.frame(time);

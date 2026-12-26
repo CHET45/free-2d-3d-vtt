@@ -14,7 +14,7 @@ import type { RollEvents, RollRequests } from './protocol/rolls.ts';
 import type { JournalEvents, JournalRequests } from './protocol/journal.ts';
 import type { AbilityRequests } from './protocol/abilities.ts';
 import type { TurnRequests } from './protocol/turns.ts';
-import type { ObjectRequests } from './protocol/objects.ts';
+import type { ObjectEvents, ObjectRequests } from './protocol/objects.ts';
 import type { RecordEvents, RecordRequests } from './protocol/record.ts';
 import type { CampaignEvents, CampaignRequests } from './protocol/campaign.ts';
 import type { SoundEvents, SoundRequests } from './protocol/sound.ts';
@@ -61,4 +61,4 @@ export interface ClientEvents extends RequestEvents, LegacyClientEvents {}
 /** What the server tells a page. */
 export interface ServerEvents extends
   SnapshotEvents, PlayerEvents, TokenEvents, EncounterEvents, CastEvents, RollEvents, JournalEvents, RecordEvents, CampaignEvents, SoundEvents,
-  FogEvents, WallEvents, SketchEvents, UndoEvents, RelayEvents {}
+  FogEvents, WallEvents, ObjectEvents, SketchEvents, UndoEvents, RelayEvents {}

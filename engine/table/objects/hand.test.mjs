@@ -65,6 +65,33 @@ test('put on a figurine the thing goes into that hand, not on the floor under it
   assert.deepEqual(sent, [{ kind: 'give', id: 'torch', to: 'iva' }, { kind: 'move', id: 'torch', to: { p: [3, 0, 4], ry: 0 } }]);
 });
 
+test('without the right to carry a figurine is not asked for: the thing goes on the floor there; on its own holder it goes down at the feet', async () => {
+  dom.reset();
+  const input = createInputCore(), sent = [], toasts = [];
+  const torch = { view: 'public', p: [2, 1, 2], ry: 0, carrier: { kind: 'token', id: 'iva' } };
+  const table = {
+    ctx: { input }, toast: (s) => toasts.push(s),
+    store: { objectSet: async (op) => (sent.push(op), { ok: true }), object: () => torch, token: () => ({ p: [2, 0, 4] }), charOf: () => ({ look: { scale: 1 } }) },
+  };
+  setHandPicker(table, { ...picker, token: () => 'iva' });
+  const p = { id: 1, x: 3, y: 4, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0 };
+  const press = async () => { input.down(p); input.up({ ...p, buttons: 0, t: 10 }); await Promise.resolve(); };
+  startPlayerHand(table, 'torch', 'place', false);
+  assert.doesNotMatch(toasts[0], /фигурк/);
+  await press();
+  startPlayerHand(table, 'torch', 'place');
+  await press();
+  assert.deepEqual(sent, [{ kind: 'place', id: 'torch', at: [3, 0, 4] }, { kind: 'place', id: 'torch', at: [2.9, 0, 4], feet: true }]);
+  setHandPicker(table, { ...picker, token: () => 'iva', open: (_from, to) => to[0] < 2.5 });
+  startPlayerHand(table, 'torch', 'place');
+  await press();
+  assert.deepEqual(sent.at(-1).at, [2, 0, 4.9], 'the next side round him this page knows free');
+  setHandPicker(table, { ...picker, token: () => 'iva', open: () => false });
+  startPlayerHand(table, 'torch', 'place');
+  await press();
+  assert.deepEqual(sent.at(-1).at, [2, 0, 4], 'none: under him');
+});
+
 test('a finger is told to tap and to press the same button again; that takes the aim back', (t) => {
   dom.reset();
   const real = globalThis.matchMedia;

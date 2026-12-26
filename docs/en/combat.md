@@ -131,7 +131,8 @@ and the table counts nothing by them. Each can be switched off on your own scree
   taken from, and the figure reads “10 ft (3 m) left”. Past the speed the line and the rim of the circle turn amber
   (“… over the speed”), but the figure stands where you put it. Every screen counts the way by itself: the straight way
   of each move over the floor since the round began. **Next round** starts the count anew, and so does a reload of the
-  page. On a flat map with cells diagonals follow the rule “Diagonal over the cells” of the console's **Settings**, and
+  page. Without an order of turns the table cannot tell the first round of a fight from peace and counts no steps in it: switch
+  the order of turns on if you want them counted from the first round. On a flat map with cells diagonals follow the rule “Diagonal over the cells” of the console's **Settings**, and
   by some rules the circle is not round. In a 3D scene the walls cut the circle in a straight line from the figure (a
   way round a corner is not looked for), doors and things do not. On a flat map nothing cuts it. Only the game master
   sees the circle of a hidden figure.

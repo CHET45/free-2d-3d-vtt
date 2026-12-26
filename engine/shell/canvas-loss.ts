@@ -15,8 +15,12 @@ export const STUCK_TRIES = 2;
 export const STUCK_KEY = 'dnd3d-canvas-stuck';
 /** A page that keeps its canvases this long is well. */
 export const CALM_MS = 60_000;
-/** A page dark for want of a canvas tries for one again this often. */
+/** A page dark for want of a canvas tries for one again so soon, then after RETRY_MS, then each time twice as late, up to RETRY_MAX_MS. */
+export const RETRY_SOON_MS = 500;
 export const RETRY_MS = 4_000;
+export const RETRY_MAX_MS = 30_000;
+/** By then a page that has a canvas again has drawn with it. */
+const SETTLE_MS = 1_000;
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -70,7 +74,8 @@ export function watchReturn(): void {
     if (document.visibilityState === 'visible') forgetAside();
   });
   window.addEventListener('pageshow', forgetAside);
-  window.addEventListener('focus', forgetAside);
+  // a browser that tells of a lost canvas needs no guess at every change of the window
+  if (!('oncontextlost' in window)) (window as Window).addEventListener('focus', forgetAside);
 }
 
 let short = false;
@@ -90,19 +95,25 @@ export function onStarved(fn: () => void): () => void {
   heard.add(fn);
   return () => void heard.delete(fn);
 }
-/** A painter of the fog had no canvas to put it together on and left the map dark: the page says so and tries again. */
+/** How many tries in a row left it dark. */
+let fails = 0;
+/** A painter of the fog had no canvas to put it together on and left the map dark: the page tries again, and says so when that fails too. */
 export function noCanvas(): void {
   short = true;
-  tellShort();
   if (retrying) return;
   retrying = true;
+  fails++;
+  if (fails > 1) tellShort();
   setTimeout(() => {
     retrying = false;
     short = false;
     forgetAside();
-    // drawn by then; still dark, it stays said
-    setTimeout(tellShort, RETRY_MS / 4);
-  }, RETRY_MS);
+    setTimeout(() => {
+      if (short) return;
+      fails = 0;
+      tellShort();
+    }, SETTLE_MS);
+  }, fails === 1 ? RETRY_SOON_MS : Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** (fails - 2)));
 }
 
 /** Watches a canvas kept aside: one the browser took is never trusted again, though it comes back, empty. */
@@ -132,6 +143,8 @@ export interface CanvasLossHooks {
   stuck(): void;
   after(fn: () => void, ms: number): () => void;
   visible(): boolean;
+  /** `fn` whenever somebody looks at the page again. */
+  looked(fn: () => void): () => void;
 }
 
 export interface CanvasWatch {
@@ -155,6 +168,12 @@ export function watchCanvasLoss(canvases: readonly EventTarget[], hooks: CanvasL
       else wait();
     }, STUCK_MS);
   };
+  // the browser gives back from now on, not from the loss
+  const offLooked = hooks.looked(() => {
+    if (gone.size === 0) return;
+    cancel?.();
+    wait();
+  });
   const lost = (c: EventTarget): void => {
     if (gone.has(c)) return;
     gone.add(c);
@@ -190,6 +209,7 @@ export function watchCanvasLoss(canvases: readonly EventTarget[], hooks: CanvasL
     },
     stop() {
       cancel?.();
+      offLooked();
       for (const off of offs) off();
     },
   };

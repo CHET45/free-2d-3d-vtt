@@ -2,7 +2,10 @@
 // and nothing merges them, so two servers on one folder would write over each other. campaign/.runtime/server.lock
 // names the process that holds the folder and the port it serves; a lock whose server is gone is taken over.
 //
-// Whether it is gone is told by the `beat`, which a living server rewrites every BEAT_MS. Neither a pid nor a port nor the
+// A lock written in this very place, this computer since it started and this container (`place`, this-machine.ts), is judged by
+// its process: one that is no more, or a pid another program has got since, holds nothing, and the next start waits for nothing.
+//
+// Elsewhere, and where the system does not name the place, whether it is gone is told by the `beat`, which a living server rewrites every BEAT_MS. Neither a pid nor a port nor the
 // name of the machine says it alone: Windows gives a pid of a dead process to another one, and two computers or containers
 // may share a name, a pid and a folder. So a lock is taken over only when its beat stood still while it was watched, or is
 // long past (FRESH_MS) and no process of this machine answers for it. The clocks of two machines are never compared, and
@@ -20,6 +23,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { startedAt, thisPlace } from './this-machine.ts';
 
 /**
  * `host`: the address the server listens on; absent: every one of this computer, or 127.0.0.1. `run`: the mark of the
@@ -34,8 +38,11 @@ export interface Lock {
   release(): void;
 }
 
-/** `machine`: the name of the computer or container; `beat`: the last time its server said it lives. */
-interface Held { scene: string; port?: number; host?: string; pid: number; at: string; token: string; machine?: string; beat?: string; run?: string }
+/**
+ * `machine`: the name of the computer or container; `beat`: the last time its server said it lives; `place`: where its pid
+ * means something, `boot`: when that computer started, by its clock, which tells a copy of a virtual machine from the first.
+ */
+interface Held { place?: string; boot?: number; scene: string; port?: number; host?: string; pid: number; at: string; token: string; machine?: string; beat?: string; run?: string }
 
 /** Tests only. */
 export interface LockProbe {
@@ -43,6 +50,9 @@ export interface LockProbe {
   alive?(pid: number): boolean;
   listening?(port: number, host?: string): Promise<boolean>;
   machine?: string;
+  /** By default the real one; none for a `machine` that is made up. */
+  place?: string | null;
+  startedAt?(pid: number): Promise<number | null>;
   clock?(): number;
   /** When this computer started, in ms. */
   boot?: number;
@@ -64,6 +74,9 @@ const nowOf = (probe: LockProbe) => (probe.clock ?? Date.now)();
 const bootedAt = (probe: LockProbe) => probe.boot ?? nowOf(probe) - os.uptime() * 1000;
 /** Whether a lock was written on another computer or container. */
 const elsewhere = (held: Held, probe: LockProbe) => typeof held.machine === 'string' && held.machine !== thisMachine(probe);
+const placeOf = (probe: LockProbe): Promise<string | null> => (probe.place !== undefined ? Promise.resolve(probe.place) : probe.machine !== undefined ? Promise.resolve(null) : thisPlace());
+/** The clock is put right by less than this now and then; two copies of a virtual machine do not start so close to each other. */
+const BOOT_MS = 3_000;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** A lock younger than this is trusted on its pid alone: its server may still be opening files before it listens. */
@@ -141,10 +154,22 @@ const fresh = (held: Held, probe: LockProbe) => held.beat !== undefined && Math.
 /** Written before this computer started, by its clock; a minute of slack, the uptime and the clock are not exact. */
 const beforeBoot = (held: Held, probe: LockProbe) => Date.parse(held.beat ?? held.at) < bootedAt(probe) - 60_000;
 
+/** Whether the lock is of this very place and its process surely is no more. False says nothing. */
+async function deadHere(held: Held, probe: LockProbe): Promise<boolean> {
+  if (typeof held.place !== 'string' || typeof held.boot !== 'number' || elsewhere(held, probe) || held.place !== await placeOf(probe)) return false;
+  // a clock that was set, a computer started anew, a copy of it: the times below would say nothing
+  if (Math.abs(held.boot - bootedAt(probe)) > BOOT_MS || held.pid === (probe.pid ?? process.pid)) return false;
+  if (!(probe.alive ?? processAlive)(held.pid)) return true;
+  const began = await (probe.startedAt ?? startedAt)(held.pid);
+  // the one that wrote the lock lived when it beat
+  return began !== null && began > Date.parse(held.beat ?? held.at) + 1_000;
+}
+
 type Verdict = 'lives' | 'gone' | 'changed';
 
 /** Whether the server of a lock still runs. */
 async function judge(held: Held, probe: LockProbe, file: string, info: LockInfo): Promise<Verdict> {
+  if (await deadHere(held, probe)) return 'gone';
   if (elsewhere(held, probe)) {
     const ms = probe.watchMs ?? WATCH_MS;
     info.waiting?.(`Кампания открыта сервером на другом компьютере (${held.machine}). Проверяю, работает ли он, до ${Math.ceil(ms / 1000)} с…`);
@@ -230,7 +255,7 @@ export async function heldBy(campaignDir: string, probe: LockProbe = {}): Promis
   if (now.state !== 'held' || elsewhere(now.held, probe)) return null;
   const { held } = now;
   if (held.beat === undefined ? beforeBoot(held, probe) : !fresh(held, probe)) return null;
-  if (!(await answersHere(held, probe))) return null;
+  if (!(await answersHere(held, probe)) || await deadHere(held, probe)) return null;
   return { pid: held.pid, scene: held.scene, ...(held.port !== undefined ? { port: held.port } : {}), ...(typeof held.host === 'string' ? { host: held.host } : {}) };
 }
 
@@ -242,6 +267,8 @@ export async function takeLock(campaignDir: string, info: LockInfo, probe: LockP
   if (info.port !== undefined) mine.port = info.port;
   if (info.host !== undefined) mine.host = info.host;
   if (info.run) mine.run = info.run;
+  const place = await placeOf(probe);
+  if (place !== null) [mine.place, mine.boot] = [place, Math.round(bootedAt(probe))];
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const create = () => fs.writeFileSync(file, `${JSON.stringify(mine)}\n`, { flag: 'wx' });
   const over: string[] = [];

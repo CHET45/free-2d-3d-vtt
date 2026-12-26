@@ -16,6 +16,7 @@ const STUBS = {
   '/engine/table/objects/wreck.ts': `
     export function createWreckLayer() { return { sync() {}, tick: () => false, pick: () => null, near: () => [], dispose() {} }; }`,
   '/engine/table/objects/blocking.ts': `
+    export const solidsOf = () => [];
     export function createBlocking() { return { list: () => [], dispose() {} }; }`,
   '/engine/table/figure/model.ts': `
     export function acquireModel() { return Promise.reject(new Error('no file')); }

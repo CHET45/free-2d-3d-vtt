@@ -13,7 +13,7 @@ import { t } from '../../../shared/i18n.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { Waiting } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
-import { langLink } from '../../shell/lang-link.ts';
+import { langLink, retype } from '../../shell/lang-link.ts';
 import { focusReturn, keepTabInModals, typed } from '../../shell/focus.ts';
 import { byLink } from '../state/can.ts';
 import { charsNamed } from '../state/identity.ts';
@@ -60,7 +60,10 @@ export function mountLobby(table: Table): Lobby {
   let renameInput: HTMLInputElement | null = null;
 
   // Ref callbacks keep one identity: lit calls a new callback on every render
-  const takeName = (el?: Element) => (nameInput = el instanceof HTMLInputElement ? el : null);
+  const takeName = (el?: Element) => {
+    nameInput = el instanceof HTMLInputElement ? el : null;
+    if (nameInput) retype('char', nameInput);
+  };
   const takeRename = (el?: Element) => {
     renameInput = el instanceof HTMLInputElement ? el : null;
     const input = renameInput;
@@ -388,7 +391,7 @@ export function mountLobby(table: Table): Lobby {
       </div>`;
   }
 
-  const otherLang = langLink();
+  const otherLang = langLink('char', () => nameInput);
   const view = mountView(host, store, ['phase', 'chars', 'campaign', 'settings', 'selection'], () => {
     if (!isOpen) return nothing;
     return html`<div class="lobby" data-modal role="dialog" aria-modal="true" aria-labelledby="lobby-title">

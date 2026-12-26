@@ -13,6 +13,8 @@ services:
       # where a web server in front of the table connects from: X-Forwarded-For is believed from there alone
       # (docs/en/reverse-proxy.md); none by default. With a web server in front: VTT_PROXY=172.18.0.1 in .env
       VTT_PROXY: ${VTT_PROXY:-}
+      # little memory: VTT_AHEAD=0 in .env (docs/en/docker.md)
+      VTT_AHEAD: ${VTT_AHEAD:-}
     ports:
       # behind a proxy on this computer: "127.0.0.1:3000:3000"
       - "${PORT:-3000}:${PORT:-3000}"

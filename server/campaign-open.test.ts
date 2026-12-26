@@ -25,7 +25,7 @@ const FRESH = { 'campaign/settings.json': 'new', 'campaign/characters/mio.json':
 /** The files of either campaign as the folder has them. */
 const NEW_FILES = ['campaign/characters/mio.json', 'campaign/settings.json', 'scenes/inn/map.json', 'scenes/inn/meta.json', 'scenes/port/map.json', 'scenes/yard/map.json', 'state/inn.json'];
 const OLD_FILES = Object.keys(OLD).sort();
-/** A lock whose process was killed is watched for 15 s in life. */
+/** A lock is watched for 15 s in life. */
 const PROBE = { beatMs: 20, watchMs: 60, alive: () => false };
 
 const zip = (files: Record<string, string>) => writeZip(Object.entries(files).map(([name, t]) => ({ name, bytes: new TextEncoder().encode(t) })));
@@ -103,6 +103,25 @@ test('a word taken back, another archive and one that is not in order leave noth
   assert.equal((await t.ask('POST', 'yes')).code, 409);
   assert.equal(await openWaiting(t.to), null);
   assert.equal((await t.ask('POST', 'anything')).code, 404);
+});
+
+test('a scene of the archive named in other letters is told as the disk has it: one folder or two', async (run) => {
+  const t = table('open-letters');
+  const loud = path.join(t.base, 'scenes', 'YARD');
+  const one = fs.existsSync(loud);
+  try {
+    fs.mkdirSync(loud);
+    fs.rmdirSync(loud);
+  } catch {
+    // tools/like-linux.mjs answers as another disk would, and this one still has a single place for both names
+    if (!one) return run.skip('the disk takes both names for one');
+  }
+  const { look } = (await t.ask('POST', '', zip({ 'campaign/settings.json': 'new', 'scenes/Yard/map.json': '{}' }))).body;
+  assert.deepEqual(look?.scenesStay, one ? ['inn'] : ['inn', 'yard']);
+  await t.ask('POST', 'yes');
+  const done = await openWaiting(t.to);
+  assert.deepEqual(done?.scenesStay, look?.scenesStay);
+  assert.deepEqual(fs.readdirSync(path.join(t.base, 'scenes')).sort(), one ? ['Yard', 'inn'] : ['Yard', 'inn', 'yard']);
 });
 
 test('another archive takes the place of the one that waits only when it is in order itself', async () => {

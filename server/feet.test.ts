@@ -1,0 +1,67 @@
+// A thing laid down at the feet of who holds it, on a map with walls: it goes where he could step himself and where he
+// sees it, round him from the side he pressed, and under him where he has no room.
+
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import type { MapWall } from '../shared/map2d.ts';
+import type { Vec3 } from '../shared/model.ts';
+import { PROTOCOL } from '../shared/protocol.ts';
+import type { Delta } from '../shared/protocol.ts';
+import { connectClient, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+
+after(removeScratch);
+
+const TORCH = {
+  body: { kind: 'shape', shape: { kind: 'parts', parts: [{ kind: 'ball', r: 0.15, at: [0, 0.15, 0], color: '#66ccff' }] } },
+  name: 'Факел', p: [2, 0, 2], traits: { portable: {}, control: { who: 'party', may: ['move', 'carry'] } },
+};
+
+/** Where the torch in the hand of a figurine at `p` lies once it was laid down at its feet towards `at`. */
+async function laid(name: string, walls: MapWall[], p: Vec3, at: Vec3): Promise<Vec3> {
+  const root = scratch(name);
+  const campaignDir = path.join(root, 'campaign');
+  writeCampaign(campaignDir, {
+    chars: [makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин' })],
+    table: { scene: 'example', tokens: [makeToken('t-rin', 'rin', { p })] },
+  });
+  const t = await startTable({ campaignDir, stateDir: path.join(root, 'state'), chronicle: false, sceneKind: '2d', map: { walls, w: 20, h: 10 } });
+  try {
+    const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    const mio = await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
+    const made = await gm.request('object:set', { op: { kind: 'add', items: [TORCH] } });
+    assert.ok(made.ok, JSON.stringify(made));
+    const id = made.ids[0];
+    assert.ok((await gm.request('object:set', { op: { kind: 'give', id, to: 't-rin' } })).ok);
+    const r = await mio.request('object:set', { op: { kind: 'place', id, at, feet: true } });
+    assert.ok(r.ok, JSON.stringify(r));
+    await mio.sync();
+    const thing = mio.all('delta').flatMap(([d]) => (d as Delta).objects ?? []).filter((o) => o.id === id).at(-1);
+    assert.ok(thing && thing.view === 'public', 'its player still sees it');
+    assert.equal(thing.carrier, undefined);
+    return thing.p;
+  } finally {
+    await t.close();
+  }
+}
+const box = (x0: number, z0: number, x1: number, z1: number): MapWall[] => [
+  { a: [x0, z0], b: [x1, z0] }, { a: [x1, z0], b: [x1, z1], door: 'shut' }, { a: [x1, z1], b: [x0, z1] }, { a: [x0, z1], b: [x0, z0] },
+];
+const near = (p: Vec3, q: Vec3): void => assert.ok(Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.01, `${p} is not ${q}`);
+
+test('with room round him: on the side pressed', async () => near(await laid('feet-free', [], [5, 0, 5], [5.9, 0, 5]), [5.9, 0, 5]));
+
+test('in a room of one cell with its door shut: in a corner of it, never behind a wall; in a narrower one under him', async () => {
+  const p = await laid('feet-room', box(4.24, 4.24, 5.76, 5.76), [5, 0, 5], [5.9, 0, 5]);
+  assert.ok(Math.max(Math.abs(p[0] - 5), Math.abs(p[2] - 5)) < 0.76, `${p}`);
+  near(await laid('feet-cell', box(4.4, 4.4, 5.6, 5.6), [5, 0, 5], [5.9, 0, 5]), [5, 0, 5]);
+});
+
+test('by a wall, a low fence and the edge of the map: the next side with room', async () => {
+  for (const low of [false, true]) {
+    const p = await laid(`feet-wall-${low}`, [{ a: [5.5, 0], b: [5.5, 10], ...(low ? { low: true as const } : {}) }], [5, 0, 5], [5.9, 0, 5]);
+    assert.ok(p[0] < 5.5 && Math.abs(Math.hypot(p[0] - 5, p[2] - 5) - 0.9) < 0.01, `${p}`);
+  }
+  const p = await laid('feet-edge', [], [0.5, 0, 5], [-0.4, 0, 5]);
+  assert.ok(p[0] >= 0, `${p}`);
+});

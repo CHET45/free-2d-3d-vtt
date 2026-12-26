@@ -46,11 +46,16 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
       reported = null;
       return nothing;
     }
-    const round = store.turn()?.round ?? 1;
-    const label = roundLabel(round, isPhone());
+    const turn = store.turn();
     const extra = o.extra?.() ?? nothing;
+    // the fight is over and no other has begun: no round to tell of
+    const label = turn?.over ? null : roundLabel(turn?.round ?? 1, isPhone());
+    if (label === null && extra === nothing) {
+      reported = null;
+      return nothing;
+    }
     return html`<div class=${classMap({ 'sh-glass': true, 'turn-bar': true, dim: !ready })} role="group" aria-label=${t('Раунд')}>
-      <span class="sh-chip turn-round" title=${t('Раунд стола: длительные эффекты считаются по раундам')}>${label}</span>${extra}
+      ${label === null ? nothing : html`<span class="sh-chip turn-round" title=${t('Раунд стола: длительные эффекты считаются по раундам')}>${label}</span>`}${extra}
     </div>${turnStrip(table, word)}`;
   }
 

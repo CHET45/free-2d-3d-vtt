@@ -540,6 +540,7 @@ const OBJECT_OPS: { [K in ObjectOp['kind']]: Shape<Extract<ObjectOp, { kind: K }
   recall: { kind: { read: exactly('recall') }, id: { read: entityId }, at: { read: vec3 }, item: { read: objectInit, optional: true } },
   place: {
     kind: { read: exactly('place') }, id: { read: entityId }, at: { read: vec3 }, ry: { read: angle, optional: true }, ms: { read: MOTION_MS, optional: true },
+    feet: { read: exactly(true), optional: true },
   },
   throw: {
     kind: { read: exactly('throw') }, id: { read: entityId }, at: { read: vec3, optional: true }, to: { read: entityId, optional: true },

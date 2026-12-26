@@ -383,6 +383,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Передать ход следующему': 'Pass the turn to the next one',
   'Закончил ход': 'End my turn',
   'Вы следующий': 'You are next',
+  'Инициатива записана, ждём ведущего': 'Initiative noted, waiting for the game master',
   'Вы следующий: {0}': 'You are next: {0}',
 
   // ── engine/loading, scene ──
@@ -567,6 +568,8 @@ export const EN: Readonly<Record<string, string>> = {
   'Поднять': 'Raise',
   'Опустить': 'Lower',
   'В руку': 'Take in hand',
+  'У вас в руке: {0}': 'In your hand: {0}',
+  '{0} передаёт вам: {1}': '{0} hands you: {1}',
   'Щёлкните по месту на сцене': 'Click a spot in the scene',
   'Переставить': 'Move',
   'Повернуть влево': 'Turn left',

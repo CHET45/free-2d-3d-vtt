@@ -46,7 +46,8 @@ import { createRolls, type TableRolls } from './rolls.ts';
 import { createBar, type TableBar } from './bar.ts';
 import { mountDiceTray } from './ui/dice-tray.ts';
 import { mountRollAsk } from './ui/roll-ask.ts';
-import { mountRollToasts } from './ui/roll-toast.ts';
+import { attachGiven } from './ui/given.ts';
+import { mountRollToasts, othersCast } from './ui/roll-toast.ts';
 import { mountSound, type SoundPlayer } from './sound.ts';
 import { openVolumes } from '../settings/volume-view.ts';
 import { mountShownPicture, type PictureView } from './ui/shown-picture.ts';
@@ -458,8 +459,11 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   buttons.addDockButton({ tab: JOURNAL_TAB, label: JOURNAL_LABEL, key: 'L', icon: 'chat', order: 30, badge: () => news });
   // «Кубики» stands first; the label of a landed roll over the bottom panel
   mountDiceTray(table);
-  mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true));
-  if (o.role === 'player') mountRollAsk(table);
+  mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true), (ev) => othersCast(ev, store));
+  if (o.role === 'player') {
+    mountRollAsk(table);
+    attachGiven(table);
+  }
   buttons.addDockButton({ tab: RECORDS_TAB, label: t('Записи'), key: 'J', icon: 'book', order: 20 });
   // the grips of the bottom panel: its rows and cells in a row
   mountPanelResize(shell.hud.root, shell.grid);

@@ -8,8 +8,11 @@ import { fork } from 'node:child_process';
 /** The longest a change of scene waits for the program to be read; the table plays on, and the next server then starts as at any other time. */
 const AHEAD_MS = 60_000;
 
-/** @param {{ script: string, waitMs?: number }} o `script`: the program of the child, tools/run.mjs */
-export function nextServer({ script, waitMs = AHEAD_MS }) {
+/** Whether the environment allows it: VTT_AHEAD=0 is for a computer with little memory, where a process more may cost the one that plays. */
+export const aheadAllowed = (env = process.env) => env.VTT_AHEAD?.trim() !== '0';
+
+/** @param {{ script: string, waitMs?: number, on?: boolean }} o `script`: the program of the child, tools/run.mjs; `on`: false starts nothing ahead */
+export function nextServer({ script, waitMs = AHEAD_MS, on = true }) {
   /** @type {{ kid: import('node:child_process').ChildProcess, id: number } | null} */
   let ahead = null;
 
@@ -25,6 +28,7 @@ export function nextServer({ script, waitMs = AHEAD_MS }) {
     /** Starts the process that waits, for the ask `id`; there is one at most. Resolves when it is ready, gone or too slow; never rejects. */
     ready(id, args, env) {
       drop();
+      if (!on) return Promise.resolve();
       const kid = fork(script, args, { env: { ...process.env, ...env, DND3D_AHEAD: '1' }, stdio: 'inherit' });
       ahead = { kid, id };
       return new Promise((done) => {

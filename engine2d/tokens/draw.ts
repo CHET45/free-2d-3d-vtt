@@ -106,6 +106,9 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
   };
   const turnOf = (): Entry | undefined => entries.get(store.turn()?.queue?.at ?? '');
 
+  /** Looked for before the others: the viewer's own figurine and the one whose turn it is. */
+  const firstNamed = (e: Entry): boolean => e.d.own || e.d.id === store.turn()?.queue?.at;
+
   /** The spot the one in hand would stand on, under the figurines. */
   const drawLanding = (g: CanvasRenderingContext2D, f: DrawFrame, at: readonly [number, number], r: number): void => {
     const [x, y] = f.toScreen(at[0], at[1]);
@@ -154,6 +157,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
     if (!items.some((i) => i.wants.length > 0)) return false;
     plates.measureNames(items.filter((i) => i.wants.length > 0).map((i) => i.id));
     const list: Standing[] = [];
+    const mine = items.filter((i) => i.e.d.own);
     for (const { id, e, x, sy, r, wants, level } of items) {
       // of what the fog closes or an effect made invisible the map tells nothing, not by a neighbour's name either
       if (wants.length === 0 && !facing(e)) continue;
@@ -162,7 +166,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
         return size ? [{ show, ...size }] : [];
       });
       const stood = e.side?.x === e.x && e.side.z === e.z && e.side.scale === scale;
-      list.push({ id, x, y: sy, r, sizes, pc: e.d.pc, place: stood ? e.side! : null, ...(level === 'full' ? { still: true } : {}) });
+      list.push({ id, x, y: sy, r, sizes, pc: e.d.pc, first: firstNamed(e), far: mine.length ? Math.min(...mine.map((m) => Math.hypot(m.x - x, m.sy - sy))) : 0, place: stood ? e.side! : null, ...(level === 'full' ? { still: true } : {}) });
     }
     let changed = false;
     for (const [id, { side, show }] of partPlates(list)) {
@@ -195,7 +199,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
       // the GM sees every name up close and every dot far off; in between only the party's names, the rest dots: a
       // plate wider than its disc would cover the neighbours
       const mode = table.role === 'gm' && !(distance === 30 && !e.d.pc) ? 'all' : 'auto';
-      const plain = plateLevel({ shown: true, active: false, pc: e.d.pc, own: e.d.own, distance, mode, labels: ctx.state.labels !== false });
+      const plain = plateLevel({ shown: true, active: false, pc: e.d.pc, own: firstNamed(e), distance, mode, labels: ctx.state.labels !== false });
       const worded = e.d.wounds ? e.d.wounds !== 'whole' : e.d.openHp === true && e.d.hp !== null;
       const wants = hide ? [] : [...(plain === 'name' ? ['name' as const] : []), ...(worded && (plain === 'name' || plain === 'dot') ? ['word' as const] : [])];
       const place = wants.length > 0 ? e.side : undefined;

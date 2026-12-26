@@ -9,6 +9,7 @@ import type { TableHost } from '../host.ts';
 import type { Table } from '../table.ts';
 import { isTouch } from '../../shell/phone.ts';
 import { refusalText } from '../ui/errors.ts';
+import { FEET, feetSpots } from '../../../shared/objects/feet.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export const PLAYER_HAND_MODE = 'player-object-hand';
@@ -19,6 +20,20 @@ export interface HandPicker {
   ground(x: number, y: number): Vec3 | null;
   /** Where the thing lands when put at `raw` (the scene's rule); the point itself without one. */
   landing?(id: Id, raw: Vec3): Vec3;
+  /** Whether nothing this page knows of stands between two spots near each other; absent: it knows nothing. */
+  open?(from: Vec3, to: Vec3): boolean;
+}
+
+/**
+ * At the feet of a figurine, on the side of the point pressed or the next one free as far as this page knows; under it
+ * where none is. The server looks once more (`feet` of the op): the walls of a map are its secret.
+ */
+function atFeet(table: Table<TableHost>, picker: HandPicker, token: Id, press: Vec3 | null): Vec3 | null {
+  const t = table.store.token(token);
+  if (t === undefined) return null;
+  const at: Vec3 = [t.p[0], t.p[1], t.p[2]];
+  const spots = feetSpots(at, press, FEET * Math.max(1, table.store.charOf(token)?.look.scale ?? 1));
+  return spots.find((p) => picker.open?.(at, p) ?? true) ?? at;
 }
 
 const pickers = new WeakMap<object, HandPicker>();
@@ -38,8 +53,8 @@ export function setHandPicker<C extends TableHost>(table: Table<C>, picker: Hand
   else pickers.delete(table);
 }
 
-/** `move`: a thing that is not taken in hand goes there by a timed move, which takes what stands on it along. */
-export function startPlayerHand<C extends TableHost>(table: Table<C>, id: Id, how: 'place' | 'throw' | 'move'): void {
+/** `give`: the player may carry it, so a figurine pressed gets it; without that right only the floor is asked for. `move`: a thing that is not taken in hand goes there by a timed move, which takes what stands on it along. */
+export function startPlayerHand<C extends TableHost>(table: Table<C>, id: Id, how: 'place' | 'throw' | 'move', give = how !== 'move'): void {
   const { ctx, store } = table;
   const picker = pickers.get(table);
   if (!picker) {
@@ -49,12 +64,16 @@ export function startPlayerHand<C extends TableHost>(table: Table<C>, id: Id, ho
   const aim = `${how} ${id}`;
   if (ctx.input.mode() === PLAYER_HAND_MODE && aims.get(table) === aim) return ctx.input.leave(PLAYER_HAND_MODE);
   aims.set(table, aim);
-  table.toast(askText(how, isTouch()));
+  table.toast(askText(how === 'place' && !give ? 'move' : how, isTouch()));
   ctx.input.enter({
     id: PLAYER_HAND_MODE, cursor: 'crosshair',
     click(p) {
-      const token = how !== 'move' ? picker.token(p.x, p.y) : null;
-      const at = token === null ? picker.ground(p.x, p.y) : null;
+      const pressed = give ? picker.token(p.x, p.y) : null;
+      const now = pressed !== null && how === 'place' ? store.object(id) : undefined;
+      // put on the very one who holds it, it goes down at the feet
+      const own = pressed !== null && now?.view === 'public' && now.carrier?.kind === 'token' && now.carrier.id === pressed;
+      const token = own ? null : pressed;
+      const at = own ? atFeet(table, picker, pressed, picker.ground(p.x, p.y)) : token === null ? picker.ground(p.x, p.y) : null;
       if (token === null && at === null) return true;
       const raw: Vec3 = at === null ? [0, 0, 0] : at;
       const landing = picker.landing?.(id, raw) ?? raw;
@@ -65,6 +84,7 @@ export function startPlayerHand<C extends TableHost>(table: Table<C>, id: Id, ho
       };
       const op: ObjectOp = token !== null ? { kind: how === 'throw' ? 'throw' : 'give', id, to: token }
         : how === 'move' ? { kind: 'move', id, to: { p: landing, ry: ry() } }
+        : own ? { kind: 'place', id, at: landing, feet: true }
         : { kind: how, id, at: landing };
       ctx.input.leave(PLAYER_HAND_MODE);
       void store.objectSet(op).then((res) => { if (!res.ok) table.toast(refusalText(res)); });

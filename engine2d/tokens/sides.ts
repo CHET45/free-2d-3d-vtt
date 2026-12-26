@@ -3,7 +3,8 @@
 // A plate stands over its disc. One that would lie on another plate or on the face of a neighbour stands under it, and
 // where there is no room on either side the name waits: first the word of how wounded it is takes its place, then the
 // bar of the hit points alone, and a hover, a choice or a closer look brings the name. The place is chosen when the
-// figurines are at rest and holds: whoever comes gives way, and nothing changes while anything moves.
+// figurines are at rest and holds: whoever comes gives way, and nothing changes while anything moves. The viewer's own
+// figurine and the one whose turn it is are looked for first: they have a name in any crowd, and the others give way.
 
 import type { Id } from '../../shared/model.ts';
 
@@ -33,6 +34,10 @@ export interface Standing {
   sizes: ReadonlyArray<Size & { show: 'name' | 'word' }>;
   /** A player's character: its name goes before the others'. */
   pc: boolean;
+  /** The viewer's own, or the one whose turn it is: named before all, over a neighbour's face where nothing else is free. */
+  first?: boolean;
+  /** How far it is from the viewer's own, px: of two who came, the nearer chooses first. */
+  far?: number;
   /** Where the plate stands already; null: the figurine came to this spot since the last look. */
   place: Place | null;
   /** Its name is shown in full over the rest: where its plate stood stays its own, and it is not placed now. Absent: placed. */
@@ -68,11 +73,18 @@ export function partPlates(list: readonly Standing[]): Map<Id, Place> {
         placed.push(box);
         return { side, show: size.show };
       }
+      // one named first keeps its name over a face before it takes a shorter word, and lies on no other plate
+      const open = s.first ? sides.filter((side) => !placed.some((p) => meet(boxOf(s, side, size), p))) : [];
+      if (open.length === 0) continue;
+      const faces = (side: Side): number => list.filter((o) => o !== s && hides(boxOf(s, side, size), o)).length;
+      const side = open.reduce((a, b) => (faces(b) < faces(a) ? b : a));
+      placed.push(boxOf(s, side, size));
+      return { side, show: size.show };
     }
     return { side: 'over', show: 'bar' };
   };
   // those who have their place whole first, then who came or waits; of each the players' characters first
-  const rank = (s: Standing): number => (s.place !== null && s.place.show === s.sizes[0].show ? 0 : 2) + (s.pc ? 0 : 1);
-  for (const s of list.filter((x) => !x.still && x.sizes.length > 0).sort((a, b) => rank(a) - rank(b))) out.set(s.id, put(s));
+  const rank = (s: Standing): number => s.first ? -1 : (s.place !== null && s.place.show === s.sizes[0].show ? 0 : 2) + (s.pc ? 0 : 1);
+  for (const s of list.filter((x) => !x.still && x.sizes.length > 0).sort((a, b) => rank(a) - rank(b) || (a.far ?? 0) - (b.far ?? 0))) out.set(s.id, put(s));
   return out;
 }

@@ -32,6 +32,7 @@ const STUBS = {
       return c;
     }`,
   '/engine/table/objects/blocking.ts': `
+    export const solidsOf = () => [];
     export function createBlocking() { return { list: () => [], dispose() {} }; }`,
   '/engine/table/figure/images.ts': `
     export const loadBitmap = (id) => globalThis.bitmaps?.[id] ?? Promise.reject(new Error('no picture'));

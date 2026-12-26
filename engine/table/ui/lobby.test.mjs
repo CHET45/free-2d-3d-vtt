@@ -428,3 +428,25 @@ test('the lobby keeps Tab inside and, closed, gives the focus back to the button
   assert.equal(lobby(), null);
   assert.equal(document.activeElement, menu);
 });
+
+test('the name typed for a new character goes over to the page in the other language, once', () => {
+  const was = globalThis.location;
+  let reloads = 0;
+  globalThis.location = { href: 'http://table.test/', search: '', reload() { reloads++; }, replace() {} };
+  try {
+    open([card('mirra', 'Мирра')], creating);
+    type(lobby().querySelector('input'), 'Толя');
+    click(button('English'));
+    assert.equal(reloads, 1);
+    const kept = sessionStorage.getItem('dnd3d:typed:char');
+    assert.equal(kept, 'Толя');
+    dom.reset();
+    sessionStorage.setItem('dnd3d:typed:char', kept);
+    open([card('mirra', 'Мирра')], creating);
+    assert.equal(lobby().querySelector('input').value, 'Толя');
+    assert.equal(sessionStorage.getItem('dnd3d:typed:char'), null);
+  } finally {
+    localStorage.removeItem('dnd3d:lang');
+    globalThis.location = was;
+  }
+});

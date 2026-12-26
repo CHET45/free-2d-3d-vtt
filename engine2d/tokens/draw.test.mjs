@@ -105,6 +105,19 @@ test('pointing at one of a tight crowd, or choosing it, changes nobody else, and
   }
 });
 
+test('in a tight crowd the one whose turn it is and one\'s own figurine are named', () => {
+  const p = page('cross');
+  p.draw({ scale: 34 });
+  const without = p.draw({ scale: 34 }).split(' ').find((x) => /:(-|word)/.test(x)).split(':')[0];
+  p.turnOf(without);
+  assert.match(p.draw({ scale: 34 }), new RegExp(`\\b${without}:(over|under)`));
+  p.turnOf(null);
+  p.draw({ scale: 34 });
+  const e = p.state.entries.get(without);
+  e.d = { ...e.d, own: true };
+  assert.match(p.draw({ scale: 34 }), new RegExp(`\\b${without}:(over|under)`));
+});
+
 test('no name on the face of a figurine an effect has; one the fog closes tells nothing by its neighbour', () => {
   const p = page(['a', 0, 0], ['low', 0, 1.5]);
   p.state.poses = new Map([['a', { dx: 0, dz: 0, scale: 1, alpha: 1, turn: 0, chrome: false }]]);

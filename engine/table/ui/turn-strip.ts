@@ -44,7 +44,22 @@ function outOfSight(table: Table, f: KnownFigure, now: boolean): Tpl {
     title=${said} aria-label=${said} @click=${() => table.toast(said)}>${avatar(f, 34, table.assetUrl)}</button>`;
 }
 
-/** This player's word in the order: «Ваш ход» with the button that passes it on, or «Вы следующий». */
+/**
+ * This player has rolled and nobody he knows of goes yet. The order may have begun with one he does not see: his page
+ * cannot tell, so it says only what is true of both. In a fight that goes on (`begun`, a later round) it is no news.
+ */
+function waitsForGm(table: Table, begun: boolean): boolean {
+  const { store } = table;
+  const queue = store.turn()?.queue;
+  if (table.role !== 'player' || begun || !queue || queue.at !== null || (store.turn()?.round ?? 1) > 1) return false;
+  const mine = queue.list.filter((s) => {
+    const c = store.charOf(s.token);
+    return c !== undefined && isMine(store.me(), c);
+  });
+  return mine.length > 0 && mine.every((s) => s.init !== undefined);
+}
+
+/** This player's word in the order: «Ваш ход» with the button that passes it on, «Вы следующий», or whom he waits for. */
 export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
   const { store } = table;
   /**
@@ -52,6 +67,14 @@ export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
    * turn: one he does not see may go after him, and a button that came back would say so.
    */
   let ended: string | null = null;
+  /** Somebody went in this order while the page looked. */
+  let begun = false;
+  const looked = (): void => {
+    const queue = store.turn()?.queue;
+    if (!queue) begun = false;
+    else if (queue.at !== null) begun = true;
+  };
+  store.on('turn', looked);
   const done = (round: number, at: Id): void => {
     const key = `${round}/${at}`;
     if (ended === key) return;
@@ -66,6 +89,7 @@ export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
   };
   return () => {
     const turn = store.turn();
+    looked();
     const call = turnCall(turn?.queue, (id) => {
       const c = store.charOf(id);
       return c !== undefined && isMine(store.me(), c);
@@ -76,6 +100,7 @@ export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
       return html`<div class="turn-word now" title=${t`Ваш ход: ${store.nameOf(now)}`}><b>${t('Ваш ход')}</b>
         <button type="button" class="sh-btn pri turn-done" title=${t('Передать ход следующему')} ?disabled=${store.phase() !== 'ready'} @click=${() => done(turn.round, now)}>${t('Закончил ход')}</button></div>`;
     }
+    if (waitsForGm(table, begun)) return html`<div class="turn-word">${t('Инициатива записана, ждём ведущего')}</div>`;
     return next === null ? nothing : html`<div class="turn-word" title=${store.nameOf(next)}>${t('Вы следующий')}</div>`;
   };
 }

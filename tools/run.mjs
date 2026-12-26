@@ -53,7 +53,7 @@ const { findScene, LEVELS, listScenes, samePages } = await import('./config.mjs'
 const { gmLink } = await import('../server/gm-enter.mjs');
 const { LOST_EXIT, SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, readAhead, startServer, startTunnel } = await import('../server/server.mjs');
 const { portTaken, settlePort } = await import('./port.mjs');
-const { nextServer, waitForScene } = await import('./next-server.mjs');
+const { aheadAllowed, nextServer, waitForScene } = await import('./next-server.mjs');
 const { olderCopy, olderLines } = await import('./older-copy.mjs');
 const { proxiesOf } = await import('../server/rate.ts');
 const { finishMoves, listFile } = await import('../server/campaign-moves.ts');
@@ -141,7 +141,7 @@ let tunnel = null;
 let link = null;
 let current = null;
 /** Parent: starts the servers, the one of the scene to come ahead of its turn. */
-const servers = nextServer({ script: fileURLToPath(import.meta.url) });
+const servers = nextServer({ script: fileURLToPath(import.meta.url), on: aheadAllowed() });
 /** Parent: the build of a scene the child asked for, the next one waits for it. Never rejects. */
 let building = Promise.resolve(null);
 /** Parent: the builds asked for and not over yet, of this child and of those before it. `give`: nobody waits for it; `now`: it is ended wherever it is. */

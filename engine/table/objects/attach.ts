@@ -19,6 +19,7 @@ import { createObjectLayer, extraOf } from './layer.ts';
 import type { ObjectLayerCore } from './layer.ts';
 import { attachLamps, type LampLayer } from './lamps-attach.ts';
 import type { ObjectsLayer, ObjectsOptions } from './types.ts';
+import { areaEnd, aroundOf } from '../speed-ring.ts';
 import { createWreckLayer } from './wreck.ts';
 import { createZoneLayer } from './zones.ts';
 
@@ -205,6 +206,10 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
       return g ? [g.x, g.y, g.z] : null;
     },
     landing: (id, raw) => ctx.def?.objectLanding?.(id, raw) ?? raw,
+    open: (from, to) => {
+      const far = Math.hypot(to[0] - from[0], to[2] - from[2]);
+      return far === 0 || areaEnd(aroundOf(ctx, from), from, (to[0] - from[0]) / far, (to[2] - from[2]) / far, far) > far;
+    },
   });
   offs.push(() => setHandPicker(table, null));
 

@@ -2,7 +2,7 @@
 // mockup's #dice, #toast, #abil and «Бой»).
 
 import { dom, byText, click, press, text, type, FakeEvent } from './fake-html.mjs';
-import { campaign, gm, LOOK, settle, sheet, snapshot, tableBench, token } from './bench.mjs';
+import { campaign, card, gm, LOOK, settle, sheet, snapshot, tableBench, token } from './bench.mjs';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -427,4 +427,47 @@ test('the clean scene (H) keeps the label of a roll: the stylesheet shows the la
   // the label box stands in the shell's region over the panel, which the clean scene hides as a whole
   const b = player();
   assert.ok(b.hud.querySelector('.sh-above .roll-toasts'));
+});
+
+// ── another's ability in the same band ──
+
+const used = (o = {}) => ({ id: 'c1', by: 'Мио', name: 'Волна грома', committed: true, caster: { token: 'm1', p: [0, 0, 0], ry: 0, height: 1 }, ...o });
+const watching = (role = 'player') => {
+  const b = tableBench({ role, name: role === 'gm' ? '' : 'Аня' });
+  b.connect(snapshot({ you: role === 'gm' ? { role } : { role, name: 'Аня' }, chars: role === 'gm' ? [gm('mirra', 'Мирра')] : [card('mirra', 'Мирра')],
+    tokens: ['m1', 'm2', 'm3', 'm4'].map((id, i) => token(id, 'mirra', { label: `Гром ${i + 1}` })) }));
+  return b;
+};
+const band = (b) => b.hud.querySelectorAll('.roll-toasts .roll-toast').map(text);
+
+test('another\'s ability: who and what; one\'s own, a trial and a figurine this page does not hold: nothing', () => {
+  const b = watching();
+  b.socket.fire('cast', used());
+  assert.deepEqual(band(b), ['Гром 1: Волна грома']);
+  b.socket.fire('cast', used({ id: 'c2', name: 'Искра' }));
+  assert.deepEqual(band(b), ['Гром 1: Искра'], 'the last of a figurine stands for the ones before');
+  b.socket.fire('cast', used({ id: 'c3', by: 'Аня', caster: { token: 'm2' } }));
+  b.socket.fire('cast', used({ id: 'c4', committed: false, caster: { token: 'm2' } }));
+  b.socket.fire('cast', used({ id: 'c5', caster: { token: 'hidden' } }));
+  assert.deepEqual(band(b), ['Гром 1: Искра']);
+  const g = watching('gm');
+  g.socket.fire('cast', used({ by: '' }));
+  assert.deepEqual(band(g), []);
+  g.socket.fire('cast', used());
+  assert.deepEqual(band(g), ['Гром 1: Волна грома']);
+});
+
+test('a fight full of abilities takes two lines at most and never a roll\'s; its damage takes the line\'s place', () => {
+  const b = watching();
+  for (const id of ['m1', 'm2', 'm3']) b.socket.fire('cast', used({ id, caster: { token: id } }));
+  assert.deepEqual(band(b), ['Гром 2: Волна грома', 'Гром 3: Волна грома']);
+  b.socket.fire('roll', shownRoll({ id: 'r1', vis: 'all', char: { id: 'mirra', name: 'Мирра' }, figure: { token: 'm3', name: 'Гром 3' }, from: { kind: 'damage', ref: '' }, said: { kind: 'cast', of: 'Волна грома', part: 'damage' } }));
+  assert.equal(band(b).length, 2);
+  assert.equal(band(b)[0], 'Гром 2: Волна грома');
+  b.socket.fire('roll', shownRoll({ id: 'r2' }));
+  b.socket.fire('roll', shownRoll({ id: 'r3' }));
+  assert.ok(band(b).every((x) => !x.startsWith('Гром 2')), 'an ability leaves before a roll');
+  b.socket.fire('cast', used({ id: 'c9', caster: { token: 'm4' } }));
+  assert.equal(band(b).length, 3);
+  assert.ok(band(b).every((x) => !x.startsWith('Гром 4')));
 });

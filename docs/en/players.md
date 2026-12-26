@@ -13,7 +13,7 @@ and around the corner. `Q` and `E` turn it. If the map is dark, your figure is n
 When the game master opens another scene, a curtain covers the screen for a few seconds and the page goes there by itself. If the
 game master takes the party along, your figure already stands at the entrance.
 
-**Things.** Stand by a thing on the map and press it: its card says what you may do with it. **Take in hand** picks it up. To pass
+**Things.** Press a thing on the map: its card says what you may do with it. **Take in hand** picks it up. To pass
 a torch to somebody, press the thing in your hand, **Move**, then their figure.
 
 **Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the

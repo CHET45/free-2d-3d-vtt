@@ -15,6 +15,8 @@
    sees the dice and then the number. The shell hides its region over the panel as a whole; the box shows through. */
 .hud.sh-clean .sh-above > .roll-toasts { visibility: visible; }
 .roll-toast { padding: 6px 14px; border-radius: 99px; background: rgba(10, 11, 14, .92); border: 1px solid var(--line); color: var(--tx); white-space: nowrap; animation: roll-fade 4.5s forwards; }
+/* Another's ability: what happened, quieter than a number */
+.roll-toast-cast { padding: 4px 12px; font-size: 13px; color: var(--mut); max-width: min(calc(90vw / var(--ui, 1)), 420px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 @keyframes roll-fade { 0% { opacity: 0; transform: translateY(6px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* One strong gold impact at the revealed natural twenty, followed by a readable result. No hidden roll is drawn. */

@@ -58,6 +58,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - The session of the evening stands in “⋯” too, for a narrow screen with a panel open.
 - **On a phone** the buttons over the bottom panel (the stairs, the choice of a character) no longer lie over an open menu or an open sheet,
   and in a 3D scene the panel says “Enter the scene” in words.
+- **In a crowd on a flat map** your own figure and the one whose turn it is are named first; the others give way.
+- The round leaves the screen with the end of the fight. Whoever has rolled initiative reads that the game master is waited for.
+- Whoever is given a thing reads what it is and from whom; nobody else is told.
+- An ability another used goes by over the bottom panel, “Mirra: Thunderwave”, for those who see its figure, two lines at most.
+- “English” in the windows before the table keeps what you have typed: the personal link and the name of a new character too.
 - **On a phone** a lost link is told in words, not by a red dot alone, and the lines about the link, the pause and the camera
   stand under the round and the order of turns, not over them. The card about a browser without the graphics card covers them no longer.
 - **On a phone** the map slides by itself while a finger carrying a figure stays near the edge of the screen, so a figure
@@ -224,6 +229,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   has taken, on every page of the game master, and **Stay here** calls the change off; the game goes on meanwhile. The
   curtain says whether the scene before is closing or the new one is starting, and counts the seconds when it takes long.
   The next scene gets ready to start while you still play, so on a slow or busy disk the curtain stays for less time.
+  In a container with little memory `VTT_AHEAD=0` turns that off.
 - **From scene to scene in one piece.** While the game master opens another scene, every page shows a calm curtain instead of a
   lost connection and goes there by itself; if the new scene does not start, the curtain goes and everybody is where they were.
   With “With the party” ticked, the players' figures come out at the entrance of the new scene without a press. A game master
@@ -341,8 +347,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **One campaign, one server.** Two computers or containers of the same name no longer take a shared campaign
   from each other. A server that lost the campaign to another one, a laptop that slept for example, tells the game master and
   stops instead of writing over the other's game; its unsaved edits stay in the backups. Update both computers before they
-  share a folder: older versions do not see the other server. After a hard stop the next start may
-  check for 15 seconds whether the last server is gone; after a power cut and a move to another scene it does not wait.
+  share a folder: older versions do not see the other server. After a hard stop or a fall the next start on the same computer
+  does not wait; for a folder that another computer or container played on it checks for 15 to 32 seconds whether that server is gone.
 - 3D fog of war: the server no longer falls, once in a long while, when it is switched off, moved to another scene or stopped in
   the very moment it packs what the characters explored.
 - Moving the table to another scene takes less time on a computer without a graphics card: the 3D scene behind the curtain is

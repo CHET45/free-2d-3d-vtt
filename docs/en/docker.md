@@ -55,6 +55,13 @@ counts as one address.
 
 Another port: `PORT=3005` in `.env` (the health check of the container follows it).
 
+## Little memory
+
+When the table goes to another scene, the next server gets ready while the one before still plays, so the curtain on the
+players' pages stays for less time. That takes about 110 MB more while the scene changes. If the computer has little memory
+and the table falls as scenes change, add `VTT_AHEAD=0` to `.env` and run `docker compose up -d` again: the next server then
+starts after the one before.
+
 ## Where your game is
 
 Everything of yours (characters, pictures, scenes made in the browser, the key) lies in the volume `table`, which the
