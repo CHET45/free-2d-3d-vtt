@@ -11,6 +11,7 @@ import { LIMITS } from '../../shared/limits.ts';
 import type { MapWall } from '../../shared/map2d.ts';
 import type { Table } from '../table/table.ts';
 import type { Tpl } from '../table/ui/view.ts';
+import { finds, SEARCH_FROM } from '../table/state/find.ts';
 import type { GmShell } from './console.ts';
 import { levelUpload } from './level-upload.ts';
 import { pictureButtons, uploadMap, type MapUpload, type PictureSource } from './picture-file.ts';
@@ -159,6 +160,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   let error = '';
   let done = '';
   let showAll = false;
+  let find = '';
   let welcome = false;
   /** The kits of the first steps: while nobody has played, one may take the place of the starter set. */
   const kits = kitsBlock(() => paint());
@@ -510,8 +512,13 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     list.hidden = editing;
     if (editing) return;
     const moving = busy !== null || going.to() !== null;
-    const shown = state?.scenes.filter((s) => showAll || s.shown || s.id === state?.current) ?? [];
-    const every = state?.scenes.map((s) => s.id) ?? [];
+    const all = state?.scenes ?? [];
+    const every = all.map((s) => s.id);
+    const long = every.length >= SEARCH_FROM;
+    const needle = long ? find.trim() : '';
+    const shown = all.filter((s) => (showAll || s.shown || s.id === state?.current) && finds(needle, [s.title, s.note]));
+    // among the found ones a step up or down would be over scenes nobody sees
+    const steps = showAll && every.length > 1 && needle === '';
     const alone = state !== null && state.scenes.every((s) => s.id === state?.current);
     render(html`${welcome ? welcomeBlock() : nothing}<section class="gm-item gm-scenes" aria-label=${t('Сцены')}>
       ${form ? formBlock(form) : html`<div class="gm-scenes-line">${levels.open ? nothing : html`<button class="btn" type="button" ${opener('new')} @click=${() => {
@@ -529,26 +536,28 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       }}>${t('С отрядом')}</label>` : nothing}
       ${state?.unread ? html`<p class="gm-play-error" role="status">${heard(state.unread)}</p>` : nothing}
       ${going.view()}
+      ${long ? html`<input class="inp gm-scenes-find" type="search" autocomplete="off" placeholder=${t('Найти: название или заметка')} aria-label=${t('Найти сцену')} .value=${find}
+        @input=${(e: Event) => { find = (e.currentTarget as HTMLInputElement).value; paint(); }}>` : nothing}
+      ${needle !== '' && shown.length === 0 ? html`<p class="gm-empty">${t('Ничего не нашлось.')}${showAll ? nothing : html` ${t('Сцены, которых нет в коротком списке, показывает «Настроить список».')}`}</p>` : nothing}
       <ul class=${showAll ? 'gm-scenes-list gm-scenes-all' : 'gm-scenes-list'}>
         ${shown.map((s) => {
           const on = s.id === state?.current;
           return html`<li data-scene=${s.id} data-id=${s.id} data-reorder-item="scenes">
-            ${showAll && every.length > 1 ? reorderHandle({ list: 'scenes', id: s.id, label: s.title, ids: () => state?.scenes.map((x) => x.id) ?? [], commit: (ids) => void reorder(ids) }) : nothing}
+            ${steps ? reorderHandle({ list: 'scenes', id: s.id, label: s.title, ids: () => state?.scenes.map((x) => x.id) ?? [], commit: (ids) => void reorder(ids) }) : nothing}
             <b>${s.title}</b>
             ${on ? html`<span class="sh-chip" role="status">${t('На столе')}</span>` : nothing}
             ${on && o.editor && ofFiles(s) ? html`<button class="btn" type="button" ?disabled=${moving} ${opener('edit')} @click=${() => (s.kit ? startCopy(s, true) : edit())}>${s.kind === 'level' ? t('Настроить уровень') : t('Настроить карту')}</button>` : nothing}
             ${on ? html`<button class="btn" type="button" aria-expanded=${String(layouts.shown)} @click=${layouts.toggle}>${t('Прежняя расстановка')}</button>` : nothing}
             ${on ? nothing : html`<button class="btn primary" type="button" ?disabled=${moving || !state?.canSwitch} @click=${() => void go(s.id)}>${(going.to() ?? busy) === s.id ? t('Переход…') : t('Перейти')}</button>`}
-            ${showAll && every.length > 1 ? html`<button class="btn gm-scene-step" type="button" data-of=${s.id} title=${t('Выше')} aria-label=${t`Выше: ${s.title}`} ?disabled=${s.id === every[0]} @click=${() => step(s.id, -1)}>↑</button>
+            ${steps ? html`<button class="btn gm-scene-step" type="button" data-of=${s.id} title=${t('Выше')} aria-label=${t`Выше: ${s.title}`} ?disabled=${s.id === every[0]} @click=${() => step(s.id, -1)}>↑</button>
               <button class="btn gm-scene-step" type="button" data-of=${s.id} title=${t('Ниже')} aria-label=${t`Ниже: ${s.title}`} ?disabled=${s.id === every.at(-1)} @click=${() => step(s.id, 1)}>↓</button>` : nothing}
             ${showAll ? html`${notes.button(s)}<button class="btn" type="button" title=${s.shown ? t('Убрать из списка') : t('Вернуть в список')} @click=${() => void toggle(s)}>${s.shown ? t('Скрыть') : t('Показать')}</button>
               ${ofFiles(s) ? html`<button class="btn" type="button" ${opener(`copy ${s.id}`)} @click=${() => startCopy(s, false)}>${t('Копия')}</button>` : nothing}
               ${ofFiles(s) && !on && !s.kit ? html`<button class="btn gm-danger" type="button" ?disabled=${moving || changing} @click=${() => void change('remove', s)}>${t('Удалить')}</button>` : nothing}` : nothing}
             ${notes.view(s)}
-          </li>`;
+          </li>${on && layouts.shown ? html`<li class="gm-scene-past">${layouts.template()}</li>` : nothing}`;
         })}
       </ul>
-      ${layouts.template()}
       ${showAll && state?.removed?.length ? html`<h3 class="gm-block-title">${t('Удалённые')}</h3>
         <ul class="gm-scenes-list">${state.removed.map((s) => html`<li><b>${s.title}</b><button class="btn" type="button" ?disabled=${changing} @click=${() => void change('restore', s)}>${t('Вернуть')}</button></li>`)}</ul>` : nothing}
       ${alone && !state?.removed?.length ? html`<p class="gm-empty">${t('Других сцен пока нет. Сделайте новую из картинки карты: подойдёт любой план, рисунок или фото.')}</p>`

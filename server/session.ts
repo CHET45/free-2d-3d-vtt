@@ -494,9 +494,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     chronicle: o.chronicle, notice, changed: () => void io.to('gm').emit('session:state', play!.status()),
     clearRuntime(goesOn) {
       clearRuntime();
-      if (goesOn) return;
-      rolls.close(); rollAsks.clear(); journal.clear();
+      rolls.close();
+      if (!goesOn) rollAsks.clear();
     },
+    journal,
     walls: () => (walls.keeps() ? walls : null), resync,
   });
   const layouts = openLayouts({

@@ -9,7 +9,7 @@ import { PROTOCOL } from '../shared/protocol.ts';
 
 after(removeScratch);
 
-test('real GM controls gate disk logs, clear trial history, reset coherently, and survive reconnect/restart', async () => {
+test('real GM controls gate disk logs, keep trial history, reset coherently, and survive reconnect/restart', async () => {
   const root=scratch('play-session-socket');
   const dir=path.join(root,'campaign');
   const clock=fakeClock();const timers=manualTimers();
@@ -34,10 +34,10 @@ test('real GM controls gate disk logs, clear trial history, reset coherently, an
     const oldRev=status.rev;
     const added=await gm.request('object:set',{op:{kind:'add',items:[crate('Ящик',{p:[2,0,2],solid:false})]}});assert.ok(added.ok,JSON.stringify(added));
     const box=added.ids[0];
-    await control('start');await mio.sync();
+    await control('start');await mio.sync();clock.advance(1_000);
     assert.equal(status.hasStart,true);
     const startSnapshot=mio.all('snapshot').at(-1)![0] as Snapshot;
-    assert.deepEqual(startSnapshot.journal,[]);
+    assert.deepEqual(startSnapshot.journal.map(e=>e.kind==='say'?e.mark??e.kind:e.kind),['say','roll','session']);
     assert.equal(startSnapshot.playSession,undefined);
     const playingEpoch=startSnapshot.worldEpoch;
     assert.ok(playingEpoch);assert.notEqual(playingEpoch,gm.snapshot.worldEpoch);
@@ -54,7 +54,7 @@ test('real GM controls gate disk logs, clear trial history, reset coherently, an
     assert.deepEqual(reset.table.tokens.find(x=>x.id==='t-rin')?.p,[1,0,1]);
     const restoredObject=reset.table.env?.objects.find(x=>x.id===box);
     assert.ok(restoredObject&&restoredObject.view!=='absent');assert.deepEqual(restoredObject.p,[2,0,2]);
-    assert.deepEqual(reset.journal,[]);
+    assert.deepEqual(reset.journal.map(e=>e.kind==='say'?e.mark??e.text:e.kind),['Пробное сообщение','roll','session']);
     assert.ok(reset.worldEpoch);assert.notEqual(reset.worldEpoch,playingEpoch);
     // Buffered gameplay from before reset cannot overwrite restored resources or move the restored world again.
     const lateMove=await mio.request('token:move',{id:'t-rin',p:[19,0,19],final:true,worldEpoch:playingEpoch});

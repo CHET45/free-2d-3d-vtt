@@ -9,12 +9,14 @@
 // without a picture, to the same choice of whom. The draft stays while the page lives.
 
 import { html, nothing } from 'lit-html';
+import { ref } from 'lit-html/directives/ref.js';
 import type { TemplateResult } from 'lit-html';
 import { assetUrl, sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { AssetId } from '../../../shared/model.ts';
 import type { DeckPicture, Snapshot } from '../../../shared/protocol.ts';
 import type { Table } from '../../table/table.ts';
+import { finds, SEARCH_FROM } from '../../table/state/find.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { assetOf, pictureButtons, picturesButton } from '../picture-file.ts';
 import type { PictureSource } from '../picture-file.ts';
@@ -33,6 +35,7 @@ export function mountShowPicture(table: Table): () => void {
   let deck: DeckPicture[] = [];
   /** The picture in the strip is this one of the deck; -1: it is none of them. */
   let card = -1;
+  let find = '';
   const refresh = (): void => table.hudButtons.refresh();
 
   /** «Показать текст» is open; its title and text. */
@@ -109,6 +112,10 @@ export function mountShowPicture(table: Table): () => void {
     const words = title.trim();
     return card < 0 || deck[card].title === words ? Promise.resolve(true) : put(deck.map((d, i) => (i === card ? { ...d, title: words } : d)));
   }
+  /** The search ends when the picture in the strip is not among the found: else nobody sees where the deck stands. */
+  const uncover = (): void => {
+    if (card >= 0 && !(deck[card] && finds(find, [nameOf(deck[card], card)]))) find = '';
+  };
   function lift(i: number): void {
     picture = deck[i].asset;
     title = deck[i].title;
@@ -125,6 +132,7 @@ export function mountShowPicture(table: Table): () => void {
     const next = [...deck, { asset: picture, title: title.trim() }];
     if (await put(next)) {
       card = next.length - 1;
+      uncover();
       refresh();
     }
   }
@@ -139,7 +147,10 @@ export function mountShowPicture(table: Table): () => void {
       else table.toast(r.error);
     }
     busy = false;
-    if (got.length > 0) await put([...deck, ...got]);
+    if (got.length > 0) {
+      find = '';
+      await put([...deck, ...got]);
+    }
     refresh();
   }
   /** Out of the deck, or one place earlier or later. The picture stays in the strip. */
@@ -150,6 +161,7 @@ export function mountShowPicture(table: Table): () => void {
     const now = by === null ? -1 : card + by;
     if (await put(next)) {
       card = now;
+      uncover();
       refresh();
     }
   }
@@ -157,6 +169,7 @@ export function mountShowPicture(table: Table): () => void {
     if (busy) return;
     await keepTitle();
     lift(card + 1);
+    uncover();
     await show();
   }
 
@@ -192,6 +205,22 @@ export function mountShowPicture(table: Table): () => void {
     ${takeOff()}
   </div>`;
 
+  const nameOf = (d: DeckPicture, i: number): string => d.title || t`Картинка ${i + 1} из колоды`;
+  /** The picture taken up stays in sight, whoever moved it on: called when another card becomes it. */
+  const inSight = (el?: Element): void => {
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  };
+  const deckRow = (): TemplateResult => {
+    const long = deck.length >= SEARCH_FROM;
+    const cards = deck.map((d, i) => (long && !finds(find, [nameOf(d, i)]) ? null
+      : html`<button type="button" class="gm-deck-card" aria-pressed=${String(i === card)} title=${nameOf(d, i)} aria-label=${nameOf(d, i)} @click=${() => lift(i)} ${i === card ? ref(inSight) : nothing}><img
+          src=${assetUrl(d.asset)} alt="" loading="lazy"><span>${d.title || i + 1}</span></button>`)).filter((x) => x !== null);
+    return html`${long ? html`<input class="inp gm-deck-find" type="search" autocomplete="off" placeholder=${t('Найти в колоде: подпись или номер')} aria-label=${t('Найти в колоде')} .value=${find}
+        @input=${(e: Event) => { find = (e.currentTarget as HTMLInputElement).value; refresh(); }}>` : nothing}
+      <div class="gm-deck" role="group" aria-label=${t('Колода')}>${cards}</div>
+      ${long && cards.length === 0 ? html`<p class="gm-empty">${t('Ничего не нашлось.')}</p>` : nothing}`;
+  };
+
   const options = (): TemplateResult => {
     const next = () => (card + 1 < deck.length ? html`<button type="button" class="btn" ?disabled=${busy} @click=${() => void showNext()}>${t('Показать следующую')}</button>` : nothing);
     return html`<div class="gm-show">
@@ -201,8 +230,7 @@ export function mountShowPicture(table: Table): () => void {
           .value=${title} @input=${(e: Event) => { title = (e.currentTarget as HTMLInputElement).value; }} @change=${() => void keepTitle()}
           @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' && !e.isComposing) void show(); }}>
         ${whom(html`<button type="button" class="btn primary" ?disabled=${busy} @click=${() => void show()}>${t('Показать')}</button>${next()}`)}`}
-      <div class="gm-deck" role="group" aria-label=${t('Колода')}>${deck.map((d, i) => html`<button type="button" class="gm-deck-card" aria-pressed=${String(i === card)}
-          title=${d.title || t`Картинка ${i + 1} из колоды`} aria-label=${d.title || t`Картинка ${i + 1} из колоды`} @click=${() => lift(i)}><img src=${assetUrl(d.asset)} alt="" loading="lazy"><span>${d.title || i + 1}</span></button>`)}</div>
+      ${deckRow()}
       <div class="gm-show-row">${card >= 0 ? html`<button type="button" class="btn" ?disabled=${busy || card === 0} @click=${() => void move(-1)}>${t('Раньше')}</button>
           <button type="button" class="btn" ?disabled=${busy || card === deck.length - 1} @click=${() => void move(1)}>${t('Позже')}</button>
           <button type="button" class="btn" ?disabled=${busy} @click=${() => void move(null)}>${t('Убрать из колоды')}</button>`

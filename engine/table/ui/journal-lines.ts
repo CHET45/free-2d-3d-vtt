@@ -6,6 +6,7 @@
 import type { RollPart } from '../../../shared/dice.ts';
 import { DEFAULT_COLOR, isHexColor } from '../../../shared/figure.ts';
 import { nameKey } from '../../../shared/ids.ts';
+import { isMark } from '../../../shared/journal.ts';
 import type { AssetId, Id } from '../../../shared/model.ts';
 import type { JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
 import { formatPast } from '../../../shared/units.ts';
@@ -177,6 +178,7 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
     case 'cast':
       return castLine(e.id, e.cast, c);
     case 'say': {
+      if (isMark(e)) return { id: e.id, kind: 'sys', text: t('Сессия началась') };
       const mine = own(c, e.by, e.role);
       return {
         id: e.id,
@@ -213,8 +215,14 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         ...(r.char ? { named: true as const } : {}),
       };
     }
+    default:
+      // a line of a newer server, whose kind this page lacks: nothing to show (`isEmpty`)
+      return { id: (e as { id: string }).id, kind: 'sys', text: '' };
   }
 }
+
+/** A line this page cannot read: the journal leaves it out. */
+export const isEmpty = (l: LineView): boolean => l.kind === 'sys' && l.text === '';
 
 /** What `authorsOf` reads of a character. */
 export interface AuthorChar { name: string; owner: string | null; kind: 'pc' | 'npc'; look: { color: string } }

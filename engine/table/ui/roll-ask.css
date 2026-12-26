@@ -1,6 +1,8 @@
 /* The GM's request for a roll (roll-ask.ts): a line in the shell's region over the bottom panel (.sh-above), under the
    labels of rolls and over the strip of the tool in the hand. */
 .roll-ask-host { order: 5; max-width: 100%; }
+/* beside a dock it ends before the dock: under it are the lines and the field of what is open there */
+.sh-above > .roll-ask-host { max-width: min(100%, var(--sh-free, 100%) - 2 * var(--gutter, 16px)); }
 .roll-ask-host:not(:has(> *)) { display: none; }
 .roll-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 6px 6px 6px 12px; font-size: 13px; }
 /* the words give way before a button goes to a second row: on a phone all of it stands in one */
@@ -17,6 +19,7 @@
 /* a phone on its side: the dock lies over the panel, and the line stands at the bottom of the screen under it */
 @media (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
   .hud .sh-dock, .hud .sh-dock.sh-lift { bottom: calc(10px + var(--ask-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+  .hud .sh-above > .roll-ask-host { max-width: 100%; }
   .hud:has(.sh-dock:not([hidden])) > .sh-above { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (pointer: coarse) {

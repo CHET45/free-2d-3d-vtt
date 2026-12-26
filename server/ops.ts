@@ -1235,12 +1235,18 @@ function tickTurn(w: World, before: TurnState | null, after: TurnState | null, e
 const queueBegun = (w: World): TurnState | null =>
   queueOn(w.turn, true, [...w.tokens()].filter((x) => !x.hidden && w.char(x.char)?.kind === 'pc').map((x) => x.id));
 
+/** Whose turn a player may have seen (`TurnJump`). */
+export const shownIn = (w: World): Open => (id) => {
+  const f = w.token(id);
+  return f !== undefined && !tokenFlagged(w, ANY_PLAYER, f);
+};
+
 /** 1d20 + initiative of the sheet for everyone in the order without a number; `only`: for these alone. */
 function rollInitiative(w: World, t: TurnState | null, env: OpEnv, only?: readonly Id[]): TurnState | null {
   let next = t;
   for (const s of t?.queue?.list ?? []) {
     const c = w.char(w.token(s.token)?.char ?? '');
-    if (s.init === null && c && only?.includes(s.token) !== false) next = setInitiative(next, s.token, 1 + Math.floor(env.random() * 20) + sheetCalc(c, () => true).initiative.value);
+    if (s.init === null && c && only?.includes(s.token) !== false) next = setInitiative(next, s.token, 1 + Math.floor(env.random() * 20) + sheetCalc(c, () => true).initiative.value, shownIn(w));
   }
   return next;
 }
@@ -1248,7 +1254,7 @@ function rollInitiative(w: World, t: TurnState | null, env: OpEnv, only?: readon
 /** `join` with `roll`: the figurines in the order, begun when there is none, each with a number but those of players, who roll themselves. */
 function joinRolling(w: World, tokens: readonly Id[], env: OpEnv): TurnState | null {
   const here = tokens.filter((id) => w.token(id) !== undefined);
-  return here.length === 0 ? w.turn : rollInitiative(w, joinQueue(queueBegun(w), here), env, here.filter((id) => w.char(w.token(id)!.char)?.owner === null));
+  return here.length === 0 ? w.turn : rollInitiative(w, joinQueue(queueBegun(w), here, shownIn(w)), env, here.filter((id) => w.char(w.token(id)!.char)?.owner === null));
 }
 /** The same for figurines that have just been put down. */
 export function joinTurns(w: World, tokens: readonly Id[], env: OpEnv): Touched {
@@ -1280,12 +1286,6 @@ function stepsOver(w: World, a: Actor): StepOver {
   };
 }
 
-/** Whose turn a player may have seen (`TurnJump`). */
-const shownIn = (w: World): Open => (id) => {
-  const f = w.token(id);
-  return f !== undefined && !tokenFlagged(w, ANY_PLAYER, f);
-};
-
 /** The order of turns as the request of `a` leaves it: the round, or who goes when. */
 function turnAfter(w: World, a: Actor, op: Exclude<TurnOp, { kind: 'end' }>, env: OpEnv): TurnState | null {
   const t = w.turn;
@@ -1299,9 +1299,9 @@ function turnAfter(w: World, a: Actor, op: Exclude<TurnOp, { kind: 'end' }>, env
     case 'done': return op.round !== roundOf(t) || op.at !== (t?.queue?.at ?? null) ? t : passTurn(t, over);
     case 'queue': return op.on ? queueBegun(w) : queueOn(t, false, []);
     case 'at': return turnAt(t, op.token, open);
-    case 'join': return op.roll ? joinRolling(w, op.tokens, env) : joinQueue(t, op.tokens.filter((id) => w.token(id) !== undefined));
+    case 'join': return op.roll ? joinRolling(w, op.tokens, env) : joinQueue(t, op.tokens.filter((id) => w.token(id) !== undefined), open);
     case 'leave': return leaveQueue(t, op.token);
-    case 'init': return setInitiative(t, op.token, op.init);
+    case 'init': return setInitiative(t, op.token, op.init, open);
     case 'roll': return rollInitiative(w, t, env);
   }
 }
@@ -1387,7 +1387,7 @@ export function initiativeRolled(w: World, char: Id, total: number, figure?: Id)
     : mine.find((t) => !t.hidden);
   if (!token) return null;
   const touched = emptyTouched();
-  storeTurn(w, setInitiative(joinQueue(w.turn, [token.id]), token.id, total), touched);
+  storeTurn(w, setInitiative(joinQueue(w.turn, [token.id], shownIn(w)), token.id, total, shownIn(w)), touched);
   return touched;
 }
 

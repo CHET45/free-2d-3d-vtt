@@ -192,12 +192,20 @@ test('«⋯» renames, replaces by the chosen ones on the second press, and dele
   assert.equal(b.row(), null);
 });
 
-test('a long list has a search', () => {
+test('a long list has a search; one just saved ends it', async () => {
   const b = open({ encounters: Array.from({ length: 12 }, (_, i) => pack({ id: `e${i}`, name: `Встреча ${i + 1}` })) });
   assert.equal(b.block.querySelectorAll('.gm-enc').length, 12);
   type(b.block.querySelector('input[type="search"]'), 'встреча 12');
   dom.flush();
   assert.equal(b.block.querySelectorAll('.gm-enc').length, 1);
+  b.group.add(['w1', 'w2']);
+  dom.flush();
+  type(b.block.querySelector('form input'), 'Засада');
+  b.block.querySelector('form').dispatchEvent(new FakeEvent('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  dom.flush();
+  assert.equal(b.block.querySelector('input[type="search"]').value, '');
+  assert.equal(b.block.querySelectorAll('.gm-enc').length, 12);
 });
 
 test('the menu of a group on the scene leads to the name', () => {

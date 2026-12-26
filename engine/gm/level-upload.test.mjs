@@ -58,6 +58,11 @@ test('a file is opened first and told of, then sent with its name and the title,
   assert.match(text(p.body), /old_mill\.glb, 1 МБ/);
   assert.match(text(p.body), /скачивает весь уровень, и закрытые комнаты тоже/);
   assert.doesNotMatch(text(p.body), /Файл большой/);
+  p.pick(file('box.glb', 9_312));
+  await tick();
+  assert.match(text(p.body), /box\.glb, 9 КБ/);
+  p.pick(file());
+  await tick();
   assert.equal(p.body.querySelector('input[type="text"]').value, 'old mill');
   p.pick(file('barn.glb'));
   await tick();

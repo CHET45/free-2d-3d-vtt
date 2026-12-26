@@ -29,6 +29,9 @@ button.rec-t:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px;
 .rec-t .avatar > b { flex: none; font-size: inherit; }
 .rec-line, .rec-body, .rec-preview { font-size: 13px; margin-top: 4px; }
 .rec-text { white-space: pre-line; overflow-wrap: anywhere; }
+.rec-start { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.rec-whole { display: block; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--mut); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.rec-whole:hover { color: var(--tx); }
 .rec-preview { white-space: pre-line; overflow-wrap: anywhere; }
 .rec-more { margin-top: 8px; font-size: 13px; }
 .rec-more > .rec-f { margin: 3px 0; }
@@ -45,11 +48,18 @@ button.rec-t:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px;
 .rec-vis-gm { color: var(--warn); }
 .rec-vis-party, .rec-on { color: var(--ok); }
 .rec-add { margin-top: 2px; }
+.rec-find { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.rec-find > input { flex: 1; min-width: 0; }
+.rec-find > .rec-add { flex: none; margin: 0; }
 .rec-add:disabled { opacity: .45; cursor: default; }
 .rec-at { padding: 0; border: 0; background: none; color: var(--ce); font: inherit; cursor: pointer; }
 .rec-at:hover { text-decoration: underline; }
 .rec-invline { margin-bottom: 6px; }
 .rec .two-step.small { padding: 1px 8px; font-size: 12px; }
+
+@media (pointer: coarse) {
+  .rec-whole { min-height: 40px; padding-right: 16px; }
+}
 
 /* #quick: over the bottom panel, centred on it, 460 px */
 .hud > .rec-quick { position: absolute; left: var(--sh-hx); bottom: calc(var(--sh-hh) + 22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); box-sizing: border-box; width: min(460px, calc(100vw / var(--ui, 1) - 32px)); padding: 8px; z-index: 35; font: 14px / 1.4 system-ui, 'Segoe UI', sans-serif; color: var(--tx); }

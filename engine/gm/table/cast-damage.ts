@@ -11,6 +11,7 @@ import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { describeSave } from '../../../shared/fx/describe.ts';
 import { nameKey } from '../../../shared/ids.ts';
+import { isMark } from '../../../shared/journal.ts';
 import type { Id } from '../../../shared/model.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { JournalCast, JournalEntry, JournalFigure, JournalSave, RollEvent } from '../../../shared/protocol.ts';
@@ -53,8 +54,8 @@ export function throwOdd({ formula, sheet }: NonNullable<JournalSave['roll']>): 
 /** How long after a cast dice from the tray may be its damage, ms. */
 const TRAY_MS = 60_000;
 
-/** The turn or the round went on: what is thrown after it is no part of a cast before it. */
-const nextTurn = (e: JournalEntry): boolean => e.kind === 'round' || (e.kind === 'service' && e.what === 'turn' && e.text.startsWith('Ход: ')); // lang: as is, the server's words
+/** The turn or the round went on, or a session began: what is thrown after it is no part of a cast before it. */
+const nextTurn = (e: JournalEntry): boolean => e.kind === 'round' || isMark(e) || (e.kind === 'service' && e.what === 'turn' && e.text.startsWith('Ход: ')); // lang: as is, the server's words
 
 /** Dice thrown from the tray that may be damage: no check (d20) and no table (d100) among them. */
 function fromTray(r: RollEvent): boolean {

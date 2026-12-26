@@ -85,6 +85,41 @@ test('«Записи» is the dock tab after «Лист», with the button and t
   assert.equal(dock(b).current(), null, 'J closes it again');
 });
 
+test('a long section has a search over its text with «+» beside it; a new card, a link and another section end the search', () => {
+  const long = { ...RECORDS, inventory: { ...RECORDS.inventory, items: Array.from({ length: 60 }, (_, i) => ({ ...RECORDS.inventory.items[1], id: `it${i}`, name: `Вещь ${i}`, note: i === 9 ? 'Нашли в колодце' : '' })) },
+    diary: Array.from({ length: 24 }, (_, i) => ({ ...RECORDS.diary[0], id: `dd${i}`, session: i + 1, vis: 'me', by: 'аня', title: '', text: i === 3 ? 'Видели @Акира' : '', quick: i === 5 ? [{ at: 0, text: 'Сломался мост' }] : [] })) };
+  const b = owner(long);
+  openRec(b);
+  assert.equal(pane(b).querySelector('.rec-find'), null, 'two cards need no search');
+  const go = (label) => { click(sectionButton(b, label)); dom.flush(); };
+  const find = (query) => { type(pane(b).querySelector('.rec-find input'), query); dom.flush(); return items(b).map((x) => text(x.querySelector('.rec-n'))); };
+  go('Инвентарь');
+  assert.equal(items(b).length, 60);
+  assert.deepEqual(find('колодц'), ['Вещь 9']);
+  assert.deepEqual(find('нет такого'), []);
+  assert.match(text(visible(b)), /Ничего не нашлось/);
+  // a found thing given another name stays under the hand that writes it, until other words are looked for
+  find('колодц');
+  b.delta({ chars: [sheet('yuli', 'Юлий', { ...defaultSheetV2('Аня'), rev: 9, records: { ...long, inventory: { ...long.inventory, items: long.inventory.items.map((x, i) => (i === 9 ? { ...x, name: 'Ключ', note: 'Из воды' } : x)) } } })] });
+  dom.flush();
+  assert.deepEqual(items(b).map((x) => text(x.querySelector('.rec-n'))), ['Ключ']);
+  assert.deepEqual(find('колодцы'), []);
+  // «+» stands once, above the list
+  assert.equal(visible(b).querySelectorAll('.rec-add').length, 1);
+  click(pane(b).querySelector('.rec-find .rec-add'));
+  dom.flush();
+  assert.equal(pane(b).querySelector('.rec-find input').value, '');
+  find('колодц');
+  go('Дневник');
+  assert.equal(items(b).length, 24);
+  assert.equal(find('мост').length, 1);
+  assert.equal(find('сессия 12').length, 1);
+  find('акира');
+  click(items(b)[0].querySelector('.rec-at'));
+  dom.flush();
+  assert.equal(items(b).length, 2, 'the card of the link, among all the cards');
+});
+
 test('a card opens on a click on its head: notes, where it is mentioned in the diary, «показать на сцене»', () => {
   const b = owner();
   openRec(b);
@@ -423,4 +458,36 @@ test('an item with an attack or an ability has «на панель» on that lin
   t.mock.timers.tick(150);
   await settle();
   assert.deepEqual(ops(b).filter((op) => op.op === 'cell').map((op) => op.cell), [{ kind: 'attack', id: 'i3' }, { kind: 'item', id: 'i4' }]);
+});
+
+test('a long entry of the diary shows its beginning until «Показать целиком»; a short one, an open one and a found one are whole', () => {
+  const line = 'Шли вдоль реки до самого моста и там увидели огонь. ';
+  const quick = Array.from({ length: 12 }, (_, i) => ({ at: i * 60_000, text: `Строка ${i}` }));
+  const b = owner({ ...RECORDS, diary: Array.from({ length: 12 }, (_, i) => ({ ...RECORDS.diary[0], id: `dd${i}`, session: i + 1, vis: 'me', by: 'аня', title: '', text: i === 2 ? 'Коротко' : line.repeat(20), quick: i === 1 ? quick : [] })) });
+  openRec(b);
+  click(sectionButton(b, 'Дневник'));
+  dom.flush();
+  // newest first: session 12 at the top
+  const entry = (session) => items(b)[12 - session];
+  const whole = (session) => byText(entry(session), 'button', 'Показать целиком');
+  assert.ok(entry(1).querySelector('.rec-text').className.includes('rec-start'));
+  assert.equal(whole(3), null);
+  assert.equal(entry(3).querySelector('.rec-start'), null);
+  assert.equal(entry(2).querySelectorAll('.rec-q').length, 3);
+  click(whole(2));
+  dom.flush();
+  assert.equal(entry(2).querySelectorAll('.rec-q').length, 12);
+  assert.equal(entry(2).querySelector('.rec-start'), null);
+  assert.ok(entry(1).querySelector('.rec-start'), 'each by itself');
+  click(byText(entry(2), 'button', 'Свернуть'));
+  dom.flush();
+  assert.equal(entry(2).querySelectorAll('.rec-q').length, 3);
+  click(entry(1).querySelector('.rec-t'));
+  dom.flush();
+  assert.equal(entry(1).querySelector('textarea').value, line.repeat(20));
+  assert.equal(whole(1), null);
+  type(pane(b).querySelector('.rec-find input'), 'строка 11');
+  dom.flush();
+  assert.equal(items(b).length, 1);
+  assert.equal(items(b)[0].querySelectorAll('.rec-q').length, 12, 'what was found is seen');
 });

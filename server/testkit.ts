@@ -320,7 +320,6 @@ export async function startTable(o: {
     hooks: o.hooks ?? testHooks(),
     isGmCookie: (h) => typeof h === 'string' && h.split(';').some((part) => part.trim() === GM_COOKIE),
     clock: o.clock,
-    carry: o.carry,
     pollMs: o.pollMs ?? 0,
     log: (line) => log.push(line),
     probe: { closeMs: WAIT_MS, gapMs: 0, ...o.probe },
@@ -334,6 +333,7 @@ export async function startTable(o: {
     map: o.map,
     sceneKind: o.sceneKind,
     party: o.party,
+    carry: o.carry,
     entrance: o.entrance,
   });
   if (o.recording) {

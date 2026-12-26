@@ -14,7 +14,7 @@ function page({ canSwitch = true, scenes, removed = [], unread, upload, answers 
   const posts = [];
   const list = scenes ?? [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }, { id: 'hall', title: 'Зал', shown: true, kind: '3d' }];
   globalThis.fetch = async (url, init) => {
-    if (init?.method !== 'POST') return { ok: true, json: async () => ({ current: 'yard', canSwitch, scenes: list, removed, unread }) };
+    if (init?.method !== 'POST') return { ok: true, json: async () => ({ current: 'yard', canSwitch, scenes: list, removed, unread, versions: [] }) };
     const at = String(url).split('/').at(-1);
     posts.push({ at, body: JSON.parse(init.body) });
     const [status, body] = answers[at] ?? [200, { ok: true, id: 'taverna' }];
@@ -59,6 +59,44 @@ test('a fresh copy greets its GM with the first steps until «Понятно» o
   assert.deepEqual(shown, ['players']);
   click(p.button('Понятно'));
   assert.doesNotMatch(text(p.body), /С чего начать/);
+});
+
+test('a long list of scenes has a search by name and note; the steps of the order wait until it is empty', async () => {
+  const short = page();
+  await tick();
+  assert.equal(short.body.querySelector('.gm-scenes-find'), null);
+  const scenes = Array.from({ length: 40 }, (_, i) => ({ id: i === 0 ? 'yard' : `s${i}`, title: `Место ${i}`, shown: i !== 39, kind: '2d', ...(i === 12 ? { note: 'Здесь ждёт стражник.' } : {}) }));
+  const p = page({ scenes });
+  await tick();
+  const seen = () => p.body.querySelectorAll('.gm-scenes-list b').map((x) => text(x));
+  assert.equal(seen().length, 39);
+  const find = (query) => { type(p.body.querySelector('.gm-scenes-find'), query); return seen(); };
+  assert.deepEqual(find('место 38'), ['Место 38']);
+  assert.deepEqual(find('СТРАЖНИК'), ['Место 12']);
+  assert.deepEqual(find('место 39'), []);
+  assert.match(text(p.body), /Ничего не нашлось\. Сцены, которых нет в коротком списке, показывает «Настроить список»\./);
+  const all = [...p.body.querySelectorAll('input[type="checkbox"]')].at(-1);
+  all.checked = true;
+  all.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  assert.deepEqual(seen(), ['Место 39']);
+  assert.equal(p.body.querySelectorAll('.gm-scene-step').length, 0);
+  assert.equal(find('').length, 40);
+  assert.equal(p.body.querySelectorAll('.gm-scene-step').length, 80);
+});
+
+test('«Прежняя расстановка» opens right under its scene, over the other thirty nine', async () => {
+  const p = page({ scenes: Array.from({ length: 40 }, (_, i) => ({ id: i === 1 ? 'yard' : `s${i}`, title: `Место ${i}`, shown: true, kind: '2d' })) });
+  await tick();
+  click(p.button('Прежняя расстановка'));
+  await tick();
+  const rowsNow = () => [...p.body.querySelector('.gm-scenes-list').childNodes].filter((x) => x.nodeType === 1);
+  const rows = rowsNow();
+  assert.deepEqual(rows.slice(0, 4).map((x) => x.getAttribute('data-scene')), ['s0', 'yard', null, 's2']);
+  assert.match(text(rows[2]), /Фигурки и вещи этой сцены, какими они были раньше/);
+  assert.equal(rows.length, 41);
+  click(p.button('Прежняя расстановка'));
+  await tick();
+  assert.equal(rowsNow().length, 40);
 });
 
 test('a new scene asks for a name and a picture, then uploads, creates and moves the table there', async () => {

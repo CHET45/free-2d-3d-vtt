@@ -1,6 +1,7 @@
 // Builds a scene's static layout in Node, without a browser: what `node tools/sight.mjs` and the tests of the sight
-// geometry run. The scene code is the same the pages run; three things a page has are stood in for:
+// geometry run. The scene code is the same the pages run; what a page has is stood in for:
 //   - module resolution: the engine's older extensionless imports and the `@scene/` alias (tools/config.mjs);
+//   - pictures, sounds and models its code imports: the address of the file, as the build gives it, and nothing reads it;
 //   - the GLB files a scene names in `assets`, read from the disk; their pictures stay blank too;
 //   - the DOM a scene touches while it builds: canvases for its textures (drawing does nothing), `window`, `location`.
 // Nothing is drawn, so the geometry is exactly what the pages build; materials and textures are blank.
@@ -15,6 +16,9 @@ import { ROOT } from './paths.mjs';
 
 let hooked = null;
 
+/** What the build turns into an address when it is imported. */
+const FILE = /\.(png|jpe?g|webp|avif|gif|svg|bmp|ico|hdr|exr|ktx2|glb|gltf|bin|mp3|ogg|wav|m4a|flac|webm|mp4|woff2?|ttf|otf)$/i;
+
 /** Resolution of `@scene/...` into the scene's folder and of `./x` to `./x.ts` or `./x/index.ts`. Once per process. */
 function installHooks(scene) {
   if (hooked !== null) {
@@ -28,10 +32,10 @@ function installHooks(scene) {
     resolve(specifier, context, next) {
       let spec = specifier;
       if (spec.startsWith('@scene/')) {
-        const rest = spec.slice('@scene/'.length);
+        const [, rest, query] = /^@scene\/([^?]*)(\?.*)?$/.exec(spec);
         const file = [join(dir, `${rest}.ts`), join(dir, rest, 'index.ts'), join(dir, rest)].find((f) => existsSync(f));
         if (!file) throw new Error(`scene-node: no ${spec} in ${dir}`);
-        spec = pathToFileURL(file).href;
+        spec = pathToFileURL(file).href + (query ?? '');
       }
       try {
         return next(spec, context);
@@ -46,6 +50,11 @@ function installHooks(scene) {
         }
         throw e;
       }
+    },
+    load(address, context, next) {
+      const [file, query] = address.split('?');
+      if (!file.startsWith('file:') || !(FILE.test(file) || query === 'url')) return next(address, context);
+      return { format: 'module', shortCircuit: true, source: `export default ${JSON.stringify(file)};` };
     },
   });
 }
@@ -79,7 +88,7 @@ function installDom(scene) {
   if (g.document === undefined) {
     g.document = {
       createElement: (tag) => (tag === 'canvas' ? canvas() : { style: {}, appendChild() {}, setAttribute() {}, addEventListener() {} }),
-      createElementNS: (_ns, tag) => (tag === 'canvas' ? canvas() : { style: {} }),
+      createElementNS: (_ns, tag) => (tag === 'canvas' ? canvas() : { style: {}, addEventListener() {}, removeEventListener() {} }),
       body: { appendChild() {}, dataset: {} },
     };
   }

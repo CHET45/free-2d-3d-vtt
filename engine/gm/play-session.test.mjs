@@ -39,6 +39,15 @@ test('the GM sees paused session controls; no mutation is sent by mount, opening
   b.view.dispose();
 });
 
+test('only a return to the start says what leaves the journal and where it stays', () => {
+  for (const [state, label, says] of [[initial, 'Начать сессию', false], [active, 'Вернуть к началу', true], [active, 'Остановить сессию', false]]) {
+    const b = setup(state);
+    click(b.button(label));
+    assert.equal(/уйдут из журнала, но останутся в её записи/.test(text(b.modal())), says, label);
+    b.view.dispose();
+  }
+});
+
 test('confirm sends one revision-bound start despite double click and shows recording state and time without a technical identifier', async () => {
   const b = setup();
   b.socket.answer('session:control', () => ({ ok: true, status: active }));

@@ -13,6 +13,7 @@
 .jr .msg.me .who { display: none; }
 .jr .jr-head { display: flex; align-items: baseline; gap: 8px; }
 .jr .jr-head time { margin-left: auto; font-size: 10.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.jr .jr-find { flex: 1 0 100%; min-width: 0; box-sizing: border-box; }
 .jr-pick button { font-size: 12px; padding: 3px 8px; }
 .jr .jr-head .jr-forget { min-width: 22px; min-height: 22px; margin: -4px -6px -4px 0; border: 0; background: none; color: var(--mut); font-size: 15px; cursor: pointer; }
 .jr .jr-head .jr-forget:hover { color: var(--tx); }

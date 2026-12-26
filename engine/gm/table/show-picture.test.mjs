@@ -113,3 +113,59 @@ test('the deck: a picture goes in with its words, a press takes one up, the next
   await act(byText(strip(), 'button', 'В колоду'));
   assert.deepEqual(deck(), [[A, ''], [B, '']]);
 });
+
+test('a deck of a hundred: the picture shown next comes into sight, a search finds one by its words', async () => {
+  const deck = Array.from({ length: 100 }, (_, i) => ({ asset: `${String(i).padStart(20, '0')}.webp`, title: i === 70 ? 'Ворота «Ёлки»' : i % 2 ? `Вид ${i + 1}` : '' }));
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect({ ...snapshot({ you: { role: 'gm', name: '' } }), deck });
+  b.socket.answer('picture:show', () => ({ ok: true, screens: 1 }));
+  mountShowPicture(b.table);
+  b.socket.fire('deck', deck);
+  dom.flush();
+  click(b.hud.querySelector('.sh-tools'));
+  const row = () => byText(document, '.sh-row', 'Показать картинку');
+  click(row());
+  dom.flush();
+  const strip = () => b.hud.querySelector('.gm-show');
+  const cards = () => [...strip().querySelectorAll('.gm-deck-card')];
+  const names = () => cards().map((c) => c.getAttribute('aria-label'));
+  const sight = [];
+  let proto = cards()[0];
+  while (!Object.hasOwn(proto, 'scrollIntoView')) proto = Object.getPrototypeOf(proto);
+  const real = proto.scrollIntoView;
+  proto.scrollIntoView = function () { sight.push(this.getAttribute('aria-label')); };
+  try {
+    click(cards()[36]);
+    dom.flush();
+    click(byText(strip(), 'button', 'Показать следующую'));
+    await settle();
+    dom.flush();
+    dom.flush();
+    assert.equal(sight.at(-1), 'Вид 38');
+    type(strip().querySelector('.gm-deck-find'), 'елки ворота');
+    dom.flush();
+    assert.deepEqual(names(), ['Ворота «Ёлки»']);
+    click(cards()[0]);
+    dom.flush();
+    assert.equal(strip().querySelector('input[type="text"]').value, 'Ворота «Ёлки»');
+    type(strip().querySelector('.gm-deck-find'), 'нет такой');
+    dom.flush();
+    assert.deepEqual(names(), []);
+    assert.match(text(strip()), /Ничего не нашлось/);
+    type(strip().querySelector('.gm-deck-find'), '');
+    dom.flush();
+    dom.flush();
+    assert.equal(names().length, 100);
+    assert.equal(sight.at(-1), 'Ворота «Ёлки»');
+    // the next one is not among the found: the search ends, or nobody sees where the deck stands
+    type(strip().querySelector('.gm-deck-find'), 'елки');
+    dom.flush();
+    click(byText(strip(), 'button', 'Показать следующую'));
+    await settle();
+    dom.flush();
+    dom.flush();
+    assert.deepEqual([strip().querySelector('.gm-deck-find').value, sight.at(-1)], ['', 'Вид 72']);
+  } finally {
+    proto.scrollIntoView = real;
+  }
+});

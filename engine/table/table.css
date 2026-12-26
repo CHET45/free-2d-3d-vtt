@@ -92,7 +92,8 @@
   object-fit: cover;
   object-position: 50% 20%;
 }
-.avatar img[hidden] { display: none; }
+/* It keeps its box: a picture fetched near the screen only (loading=lazy) would never be fetched again without one. */
+.avatar img[hidden] { display: block !important; visibility: hidden; }
 
 .hpbar {
   position: relative;

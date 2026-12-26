@@ -10,7 +10,7 @@
 // separate, complete record that nobody is shown.
 
 import { nameKey, newId } from '../shared/ids.ts';
-import { castLineId, helperLineId, isHelperLine, rollLineId } from '../shared/journal.ts';
+import { castLineId, helperLineId, isHelperLine, isMark, rollLineId } from '../shared/journal.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
 import type { CastEvent, JournalCast, JournalEntry, JournalFigure, JournalSave, JournalServiceWhat, RollEvent, SayRequest, ShownPicture } from '../shared/protocol.ts';
@@ -75,7 +75,7 @@ export const pictureFor = (a: Actor, to: string[] | null): boolean =>
  * - A cast: the version that viewer's socket was sent (`castFor`); a cast whose caster players do not see has no players'
  *   version, one that touches the GM's fog drawn by hand goes to the owners of its figurines alone (`own`).
  * - A round: everyone.
- * - A message: to all, everyone; to the GM, the GM's screens and the sender's own; a private one of the GM also those he
+ * - A message: to all, everyone, and so the mark of a session's start; to the GM, the GM's screens and the sender's own; a private one of the GM also those he
  *   wrote to, each with his own name alone: none learns who else has it; a player's to a player, the screens of both and
  *   the GM's.
  * - A picture or a text the GM showed: the GM, and those he showed it to, without the names of the others.
@@ -267,8 +267,13 @@ export interface JournalKept { lines: JournalRecord[]; evening: Array<{ id: stri
 export interface Journal {
   /** The keys of the names that have private lines here. */
   privateNames(): Set<string>;
-  /** A new recording or a restored checkpoint starts with an empty live history; the pictures shown stay on the shelf. */
-  clear(): void;
+  /** A session begins: a line for everyone. The lines before it stay. */
+  began(): void;
+  /**
+   * The world goes back to where it was at `from`: the lines of what was played until `to` go with it, but for the marks of
+   * a start; the pictures shown then stay on the shelf.
+   */
+  takeBack(from: number, to: number): void;
   /** A roll at the moment it is shown, for the history (live, the event `roll` is its line); `origin`: the actor of the rolling screen then. */
   roll(e: RollEvent, origin: RollOrigin): void;
   /** A committed cast; `name`: what the table calls a figurine. A dry preview is no line. */
@@ -319,7 +324,7 @@ export function createJournal(o: {
 }): Journal {
   const cap = o.cap ?? LIMITS.journalHistory;
   /**
-   * Rings: rolls, casts and rounds; messages for everyone; private ones to and from the GM; those between two players; the GM's service lines; his helper's steps; the pictures for everyone
+   * Rings: rolls, casts, rounds and starts of a session; messages for everyone; private ones to and from the GM; those between two players; the GM's service lines; his helper's steps; the pictures for everyone
    * and those for some, which are kept in a file. Neither a flood of moves nor a talkative player can push a roll out of
    * the history, and a history of messages cut short by private lines would tell the others that there were some.
    */
@@ -338,7 +343,7 @@ export function createJournal(o: {
     .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to, ...(id === up ? { up: true } : {}) })));
   const ringOf = (r: JournalRecord) => {
     if (r.kind === 'service') return isHelperLine(r.entry.id) ? helped : service;
-    if (r.kind === 'say') return r.entry.to === 'all' ? messages : r.entry.to === 'player' && r.sender.role === 'player' ? pairs : direct;
+    if (r.kind === 'say' && !isMark(r.entry)) return r.entry.to === 'all' ? messages : r.entry.to === 'player' && r.sender.role === 'player' ? pairs : direct;
     if (r.kind === 'picture') return r.entry.to === null ? pictures : picturesTo;
     return main;
   };
@@ -446,8 +451,17 @@ export function createJournal(o: {
 
   return {
     privateNames: () => new Set([...main, ...messages, ...direct, ...pairs, ...pictures, ...picturesTo].flatMap(privateTo)),
-    clear() { main.length=0; messages.length=0; direct.length=0; pairs.length=0; service.length=0; helped.length=0;
-      for (const p of [...pictures, ...picturesTo]) p.entry = { ...p.entry, shelf: true };
+    began() {
+      guard(() => add({ kind: 'say', n: next(), sender: { role: 'gm' }, entry: { ...head(), kind: 'say', by: '', role: 'gm', to: 'all', text: 'Сессия началась', mark: 'session' } }));
+    },
+    takeBack(from, to) {
+      const within = (at: number): boolean => at > from && at <= to;
+      const when = (r: JournalRecord): number => (r.kind === 'cast' ? r.gm.at : r.entry.at);
+      for (const ring of [main, messages, direct, pairs, service, helped]) {
+        const left = ring.filter((r) => (r.kind === 'say' && isMark(r.entry)) || !within(when(r)));
+        ring.splice(0, ring.length, ...left);
+      }
+      for (const p of [...pictures, ...picturesTo]) if (within(p.entry.at)) p.entry = { ...p.entry, shelf: true };
       keep();
     },
     roll(e, origin) {

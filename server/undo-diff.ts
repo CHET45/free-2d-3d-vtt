@@ -15,7 +15,7 @@ import { rejoinQueue, roundOf, turnAt } from '../shared/turn.ts';
 import { tokenName } from './chronicle-diff.ts';
 import type { WorldCapture } from './chronicle-diff.ts';
 import { settleCarried } from './object-ops.ts';
-import { copyVitals, emptyTouched, mergeTouched } from './ops.ts';
+import { copyVitals, emptyTouched, mergeTouched, shownIn } from './ops.ts';
 import type { OpEnv, Touched } from './ops.ts';
 import type { World } from './world.ts';
 
@@ -327,7 +327,7 @@ function turnBack(w: World, d: { was: TurnState | null; now: TurnState | null },
   const back = was === undefined ? [] : was.list.filter((s) => returned.includes(s.token) && !(d.now?.queue?.list ?? []).some((x) => x.token === s.token));
   if (back.length === 0 || w.turn?.queue === undefined) return tell('turns');
   let next: TurnState | null = w.turn;
-  for (const s of back) next = rejoinQueue(next, was!, s.token);
+  for (const s of back) next = rejoinQueue(next, was!, s.token, shownIn(w));
   // it left on its turn and nobody goes since: the turn is its again
   if (next?.queue?.spent && was!.at !== null && roundOf(next) === roundOf(d.was) && back.some((s) => s.token === was!.at)) next = turnAt(next, was!.at);
   w.setTurn(next);

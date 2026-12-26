@@ -172,6 +172,7 @@ export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmS
     const r = await ask('encounter:save', { name: text, tokens });
     if (!r) return;
     name = '';
+    find = '';
     kept(text, tokens.length - r.left, r.left);
     view.refresh();
   }

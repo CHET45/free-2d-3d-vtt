@@ -51,7 +51,7 @@ test('farther off the view goes out just so far that both fit, and remembers the
   }
 });
 
-test('where even half of the scale is not enough it goes to the one whose turn it is, at the scale there is', () => {
+test('where even half of the scale is not enough it goes to the one whose turn it is, at the scale of the player', () => {
   const o = ask({ who: [45, 20] });
   const { view, eased } = turnView(o);
   assert.equal(view.scale, 32);
@@ -59,6 +59,15 @@ test('where even half of the scale is not enough it goes to the one whose turn i
   assert.ok(seen(view, o, o.who) && !seen(view, o, OWN, 0));
   // without a figurine of his own as well, however near
   assert.equal(turnView(ask({ who: [33, 20], own: null })).view.scale, 32);
+});
+
+test('after a turn seen from farther out one who is too far even for half of the scale is shown at the player\'s own', () => {
+  const near = turnView(ask({ who: [33, 20] }));
+  assert.ok(near.eased !== null && near.view.scale < 32);
+  const o = ask({ view: near.view, eased: near.eased, who: [45, 20] });
+  const { view, eased } = turnView(o);
+  assert.ok(Math.abs(view.scale - 32) < 1e-9 && eased === null);
+  assert.ok(seen(view, o, o.who));
 });
 
 test('the next one after a far one: both again, though he alone stood in the picture already', () => {
@@ -87,8 +96,8 @@ test('every turn is counted from the scale the player had: farther out for a far
   const still = turnView(ask({ view, eased, who: [35, 20] }));
   assert.equal(still.view, view, 'the same turn again moves nothing');
   const o = ask({ view, eased, who: [38, 20] });
-  assert.equal(turnView(o).view.scale, view.scale, 'he does not fit in half: the scale stays');
-  assert.equal(turnView(o).eased, eased, 'and is remembered');
+  assert.equal(turnView(o).view.scale, 32, 'he does not fit in half: he alone, at the scale of the player');
+  assert.equal(turnView(o).eased, null);
 });
 
 test('on his own turn the player has his scale back with his figurine in the picture; one he chose himself meanwhile stays', () => {
@@ -149,6 +158,5 @@ test('a turned phone may allow no such small scale: the one it is held at is sti
   const o = ask({ screen, box, map, view, eased, own: null, who: [20, 6], back: true });
   assert.equal(turnView(o).view.scale, 24);
   assert.equal(restView(o, map).scale, 24);
-  assert.deepEqual(turnView({ ...o, back: false }).eased, { base: 24, to: view.scale }, 'and is remembered as it is now');
   assert.equal(turnView({ ...o, view: { ...view, scale: 20 } }).view.scale, 20, 'one he chose himself stays');
 });

@@ -19,6 +19,12 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   there, and the hidden ones, come out with the game master's page.
 - The log and the open requests for a roll stay when you move to another scene while the session is recorded; before, the
   move emptied them. The recording itself always had every line.
+- **“Start the session” leaves the log.** It puts the line “The session has begun” there; before, everything said and rolled
+  until then was gone for good. “Return to the start” takes out only the rolls, abilities and messages of the session, which stay in its
+  recording; if a part of it did not reach the disk, the log stays whole.
+- A long log has a search over its lines. A long entry of the diary shows its beginning, and “Show all of it” the rest.
+- The log stays at its last line when a phone is turned or the window changes its size. The words “It is dark here” and a request for
+  a roll no longer lie over an open panel at the side.
 - The window of the table speaks Russian for a Russian campaign begun with 0.1.0 or later also on an English computer; before,
   the window was in English and the pages in Russian.
 - While you choose whom to give a thing to, or where to put it or throw it, its card folds to one line with “Cancel”. Before, the card could lie
@@ -46,7 +52,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   when its last event is not older than two hours, and the game master reads how long the break was. A server stopped in order ends the recording as before.
 - **A single opponent has no number**: the first goblin is “Goblin”, the next “Goblin 2”; several put down at once are numbered from 1.
 - **A turn given by hand to a hidden figure** changes nothing on a player's page. Before, the page went back up the list to the last
-  figure the player sees above the hidden one, and could say “Your turn” to one whose turn it was not.
+  figure the player sees above the hidden one, and could say “Your turn” to one whose turn it was not. The same holds when the
+  game master changes an initiative, or a figure joins, in the middle of a hidden one's turn.
+- **A campaign of many characters and scenes.** Characters, scenes, records and ready opponents have a search once the list is long;
+  a section keeps its place when you leave it and come back, and portraits load as they come near the screen.
+- On a flat map an opponent too far to be shown together with your own figure is shown alone at the scale you chose, not smaller.
 - **Damage and healing in the menu of one figure**, as in the menu of a group.
 - **Smaller things**: the marks of death saves say which are successes and which failures; adding a second player keeps the choice of
   a character for the first one open.
@@ -209,7 +219,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the example campaign; before, saving the map could put the English word in their place.
 - **The log outlasts a restart.** Its last lines, private messages and the game master's open requests for a roll stay
   after a restart of the server and a move to another scene (`campaign/journal.json`); everybody gets the same lines as
-  before, and what was read stays read. “Start the session” and “Return to the start” begin it anew as before.
+  before, and what was read stays read.
 - **An archive that needs nothing installed**, for Windows, macOS and Linux: Node.js, the packages and the pages are inside. A
   release may bring one for each system, and an image for Docker (`ghcr.io/chet45/free-2d-3d-vtt`) with them.
 - **A level made in Blender**: a 3D scene names `.glb` files in `assets`, and `b.asset` with `k.model` puts them in. Their walls

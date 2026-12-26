@@ -1,3 +1,4 @@
+import { isMark } from '../shared/journal.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -90,7 +91,7 @@ function said(e: JournalEntry): string {
     case 'round':
       return `round ${e.phase} ${e.round}`;
     case 'say':
-      return `say ${e.to} ${e.by || 'ГМ'}: ${e.text}`;
+      return e.mark ?? `say ${e.to} ${e.by || 'ГМ'}: ${e.text}`;
     case 'picture':
       return `picture ${e.title}${e.to === undefined ? '' : ` → ${e.to?.join(',') ?? 'все'}`}`;
     case 'service':
@@ -98,7 +99,8 @@ function said(e: JournalEntry): string {
   }
 }
 
-const history = (list: JournalEntry[]) => list.map(said);
+/** The lines after the mark of the recording the room begins with. */
+const history = (list: JournalEntry[]) => list.map(said).filter((l) => l !== 'session');
 const lastHistory = (c: TestClient) => (c.all('journal:history').at(-1)?.[0] ?? []) as JournalEntry[];
 
 /** Rolls a roll and shows it: landed by the roller's page. */
@@ -168,7 +170,7 @@ describe('the journal per viewer over real sockets', () => {
       const p1 = await join(r, 'Мио');
       const p2 = await join(r, 'Катя');
       const watcher = await join(r, 'watcher');
-      for (const c of [gm, p1, p2, watcher]) assert.deepEqual(c.snapshot.journal, [], 'an empty journal on the first connect');
+      for (const c of [gm, p1, p2, watcher]) assert.deepEqual(c.snapshot.journal.map(said), ['session'], 'the mark alone on the first connect');
       await play(r, gm, p1, p2);
       await watcher.sync();
 
@@ -205,7 +207,7 @@ describe('the journal per viewer over real sockets', () => {
       // every line has its own id, and a line has the same id live and in the history
       assert.equal(new Set(withService.map((e) => e.id)).size, withService.length);
       const liveIds = gm.all('journal').map((a) => (a[0] as JournalEntry).id);
-      assert.deepEqual(withService.filter((e) => e.kind !== 'service' && e.kind !== 'roll').map((e) => e.id), liveIds);
+      assert.deepEqual(withService.filter((e) => e.kind !== 'service' && e.kind !== 'roll' && !isMark(e)).map((e) => e.id), liveIds);
       const rollIds = gm.all('roll').map((a) => `r-${(a[0] as RollEvent).id}`);
       assert.deepEqual(withService.filter((e) => e.kind === 'roll').map((e) => e.id), rollIds);
       // live: a service line now reaches this GM screen and no other
@@ -374,7 +376,7 @@ describe('the journal per viewer over real sockets', () => {
     await Promise.all([gm.sync(), p1.sync(), p2.sync(), p3.sync()]);
     const now = ['say player Мио: Видел ключ?', 'say player Кира: Он у меня'];
     assert.deepEqual([lastHistory(gm), lastHistory(p1), lastHistory(p2)].map(history), [now, now, now]);
-    assert.deepEqual(lastHistory(p1).map((e) => e.kind === 'say' && e.names), [['Кира'], ['Мио']]);
+    assert.deepEqual(lastHistory(p1).flatMap((e) => (e.kind === 'say' && !isMark(e) ? [e.names] : [])), [['Кира'], ['Мио']]);
     assert.equal(p3.all('journal:history').length, 0);
 
     // «Ответить» from a page that still holds the old name finds nobody, and one who takes that name later reads nothing

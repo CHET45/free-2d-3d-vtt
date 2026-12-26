@@ -17,6 +17,7 @@ number between them to type one: 17, then **Deal damage** or **Heal**. A click o
 - **Hidden** places a figure only you see; **Show to the players** reveals it.
 - **+ Character** is one person with one sheet. **+ Template** is a kind of enemy: every figure of it has its own hit points.
 - **Give to a player…** makes the character theirs.
+- From nine characters on, a search over the list finds one by its name, the line under it or its player.
 - “Deleted” at the bottom keeps the characters you deleted, the newest hundred: **Restore** returns one with the same
   sheet and the same owner; put the figure down yourself. **Library** in “Objects” has such a list too. When another character
   or thing has taken the name of the file meanwhile, it stays, and the one that comes back gets a new one. Players do not see these lists.
@@ -153,9 +154,13 @@ begun in the middle of the order it returns to the one whose turn it was. All yo
 stays until somebody removes it. What the figure has already stands on top; press it to change or remove it. **Condition for
 all…** does the same for several chosen figures, and **Take off all** there removes one from everybody.
 
-**Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back.
-If the server falls, the recording goes on by itself when it is back. When the disk does not take the recording, the button
-on top says “Session: not recorded” and the section says why.
+**Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back. The start
+is a line of the log, and the lines before it stay. A return takes out of the log the rolls, abilities and messages of the session;
+they stay in its recording. What was said after **Stop the session** stays in the log.
+Stopping the server ends the session in the same way: the lines before it go, and what is said after the server
+is back stays. If the disk did not take a part of the recording, the log stays whole.
+If the server falls, the recording goes on by itself when it is back, and with it the session. When the disk does not take
+the recording, the button on top says “Session: not recorded” and the section says why.
 
 ## Scenes and the map
 
@@ -170,6 +175,7 @@ there, and the hidden ones, come out when your page opens. On a flat map with wa
 in “Set up the map” first, or there is no place for them to come out.
 Tick **Edit the list (all scenes)** to put the scenes in the order of the evening: drag “⋮⋮” with the mouse or a finger, press “↑” and “↓”
 under the name, or use the arrow keys on the handle. A new scene goes to the end, one brought back from “Deleted” to its old place.
+From nine scenes on, a search over the list finds one by its name or its note.
 **Note** there is your own text about a scene. No page of a player gets it. The list shows its first lines, the section **Scene** all of it
 when that scene is on the table; a copy of the scene has it too, and it goes along with **Download the campaign**.
 The note and the place in the order belong to the name of the scene's folder: rename the folder by hand, and they stay with the old name.
@@ -297,7 +303,7 @@ their sheet: the tab **Character**, **Edit**, the block **Assign abilities** und
 
 The tools of the bottom panel have **Show a picture**: it opens on the players' screens with a caption, for everyone or for a
 few. Prepare them before the game in the deck below: **Several to the deck…** takes many files at once, a press takes one up to write
-its caption, **Show the next one** shows the picture after it. Only you see the deck. **Show a text** beside it shows a letter, a
+its caption, **Show the next one** shows the picture after it. A deck of nine pictures or more has a search by caption and number. Only you see the deck. **Show a text** beside it shows a letter, a
 note or an inscription: a title and a few paragraphs (up to 2000 characters), to the same choice of players. What was shown,
 pictures and texts, stays in the log under **Shown**, for each player their own ones, on later evenings too; × over one takes
 it away from everyone.

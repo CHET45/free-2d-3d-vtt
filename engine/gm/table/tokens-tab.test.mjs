@@ -2,7 +2,7 @@
 // and the whole section «Фигурки» on the stand-in document, with the characters' list under the figurines.
 
 // the stand-in document first: lit-html reads it once, when it is first loaded
-import { click, dom, text } from '../../table/ui/fake-html.mjs';
+import { byText, click, dom, text, type } from '../../table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
@@ -236,7 +236,7 @@ function section(o = {}) {
   const b = bench.tableBench({ role: 'gm', name: '', assetUrl: o.assetUrl });
   b.connect(bench.snapshot({
     you: { role: 'gm', name: '' },
-    chars: [bench.gm('goblin', 'Гоблин', { unique: false, portrait: o.portrait ?? null }), bench.gm('rin', 'Рин', { kind: 'pc', owner: 'Аня' })],
+    chars: [bench.gm('goblin', 'Гоблин', { unique: false, portrait: o.portrait ?? null }), bench.gm('rin', 'Рин', { kind: 'pc', owner: 'Аня' }), ...(o.chars ?? [])],
     tokens: [bench.token('g1', 'goblin')],
   }));
   const shell = createConsole(b.app.ctx.ui.shell.dock, b.app.ctx);
@@ -265,6 +265,45 @@ test("the portraits of «Фигурки» come from the table's own assetUrl (th
   const srcs = (root) => root.querySelectorAll('img').map((i) => i.getAttribute('src'));
   assert.deepEqual(srcs(figs), ['blob:workshop/' + pic], 'the figurine row');
   assert.deepEqual(srcs(chars), ['blob:workshop/' + pic], "the characters' list");
+});
+
+test('a long list of characters has a search by name, line under it and player; a short one has none', async () => {
+  const { tab } = section();
+  assert.equal(tab.body.querySelector('.gm-lib-find'), null);
+  const many = section({ chars: Array.from({ length: 150 }, (_, i) => bench.gm(`foe-${i}`, `Страж ${i}`, { subtitle: i === 7 ? 'Хозяйка ёлки' : '', owner: i === 8 ? 'Мио' : null, kind: i === 8 ? 'pc' : 'npc' })) });
+  const chars = many.tab.body.children[1];
+  const names = () => chars.querySelectorAll('.gm-lrow-name').map((n) => text(n));
+  assert.equal(names().length, 152);
+  const find = (query) => {
+    type(chars.querySelector('.gm-lib-find'), query);
+    dom.flush();
+    return names();
+  };
+  assert.deepEqual(find('страж 149'), ['Страж 149']);
+  assert.deepEqual(find('ЕЛКИ'), ['Страж 7']);
+  assert.deepEqual(find('мио'), ['Страж 8']);
+  assert.deepEqual(find('нет такого'), []);
+  assert.match(text(chars), /Ничего не нашлось/);
+  assert.equal(find('').length, 152);
+  // a new one is seen: the search ends when it is made, and stays when it was refused
+  const { store } = many.b.table;
+  for (const [add, res, left] of [['+ Персонаж', { ok: false, code: 'limit' }, 'мио'], ['+ Персонаж', { ok: true, id: 'foe-1' }, ''], ['+ Шаблон', { ok: true, id: 'foe-2' }, '']]) {
+    find('мио');
+    store.createChar = async () => res;
+    click(byText(chars, 'button', add));
+    await new Promise((done) => setTimeout(done));
+    // the sheet of the new one opens in place of the console: back to the list
+    many.b.app.ctx.ui.shell.dock.show('gm');
+    dom.flush();
+    assert.deepEqual([chars.querySelector('.gm-lib-find').value, names().length], [left, left === '' ? 152 : 1]);
+  }
+});
+
+test('a portrait of a long list is fetched when its row comes near the screen', () => {
+  const { tab } = section({ portrait: '831d34c74e9b029ccf34.png' });
+  const images = tab.body.querySelectorAll('.avatar img');
+  assert.ok(images.length > 0);
+  assert.deepEqual(images.map((i) => i.getAttribute('loading')), images.map(() => 'lazy'));
 });
 
 test("the characters' list keeps every function it had as a section: create, place, sheet, more", () => {

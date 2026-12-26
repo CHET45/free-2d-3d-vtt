@@ -4,6 +4,7 @@
 // of the last message: ids count nothing, and a line this viewer lacks is no part of it. Pure.
 
 import { nameKey, sameName } from '../../../shared/ids.ts';
+import { isMark } from '../../../shared/journal.ts';
 import type { JournalEntry } from '../../../shared/protocol.ts';
 import type { Me } from './mirror.ts';
 
@@ -11,7 +12,7 @@ type Say = Extract<JournalEntry, { kind: 'say' }>;
 
 /** A message somebody else wrote. */
 export const fromOther = (e: JournalEntry, me: Me): e is Say =>
-  e.kind === 'say' && !(e.role === 'gm' ? me.role === 'gm' : me.role === 'player' && sameName(e.by, me.name));
+  e.kind === 'say' && !isMark(e) && !(e.role === 'gm' ? me.role === 'gm' : me.role === 'player' && sameName(e.by, me.name));
 /** A message for this viewer alone, or for a few with him: the GM's to a player, a player's to the GM or to this player. */
 export const isPrivate = (e: JournalEntry, me: Me): e is Say => fromOther(e, me) && (e.to === 'gm' || (e.to === 'player' && me.role === 'player'));
 

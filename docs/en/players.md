@@ -55,7 +55,8 @@ many messages of others you have not opened yet.
 **A picture or a text from the game master** (a letter, a note) opens over the table. Click a picture to see it in full size,
 press “Close” or `Esc` to put it away. It stays in the log, so you can open it again.
 
-**The log in parts.** The buttons over it leave only the rolls, abilities, messages or what was shown. **Shown** is a shelf: every
+**The log in parts.** The buttons over it leave only the rolls, abilities, messages or what was shown. From nine lines on there is a field
+**Search the log** under them: it looks through the lines left for a name or for words. **Shown** is a shelf: every
 picture and text the game master has shown you, earlier evenings included. What was shown while you were away adds to the
 number on the button of the log and, if you are back within two minutes, opens as well. **Download** saves the lines now in the list as a text file with their
 times. The table remembers the last lines of the log, not the whole evening; a restart of the server or another scene keeps

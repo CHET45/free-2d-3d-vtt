@@ -230,8 +230,11 @@ export function createRollAsks(o: {
     names: () => new Set([...open.values()].flatMap((x) => [...unanswered(x)])),
 
     clear() {
+      const waited = [...open.values()].map(({ line, answers }) => ({ line, tokens: [...answers.values()].flatMap((v) => (v.shown === null && v.token !== undefined ? [v.token] : [])) }));
       open.clear();
       keep();
+      // the line of the cast may stay in the journal: nobody is awaited at it
+      for (const { line, tokens } of waited) if (line !== undefined && tokens.length > 0) o.saves?.dropped(line, tokens);
     },
   };
 }

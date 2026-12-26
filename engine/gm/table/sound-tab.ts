@@ -98,13 +98,17 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
   async function upload(files: File[]): Promise<void> {
     if (sending) return;
     error = '';
+    let came = false;
     for (const [i, file] of files.entries()) {
       sending = files.length > 1 ? t`${i + 1} из ${files.length}: ${trackName(file.name)}` : trackName(file.name);
       paint();
       const r = await table.upload(file, 'sound');
-      if (!r.ok) error += `${error && ' '}${trackName(file.name)}: ${r.error}`;
+      if (r.ok) came = true;
+      else error += `${error && ' '}${trackName(file.name)}: ${r.error}`;
     }
     sending = '';
+    // what has just come is seen in the list
+    if (came) query = '';
     await list();
   }
 

@@ -183,3 +183,43 @@ test('the one before the leap is out of sight: met, he keeps the turn as he is r
   assert.deepEqual([seen(true).queue?.at, seen(true).queue?.list.length], ['t-ogre', 2]);
   assert.deepEqual([seen(false).queue?.at, seen(false).queue?.list.length], ['t-rin', 1], 'nothing says there is somebody else');
 });
+
+test('initiative changed on the turn of a hidden one: the player is told nobody\'s turn who did not go', async () => {
+  const order = ['t-rin', 't-ogre', 't-h1', 't-h2'];
+  const r = await table('jump-init', order);
+  try {
+    // Рин goes, then by hand the first hidden one, and «Следующий» to the second: the ogre had no turn
+    await r.at('t-rin');
+    await r.at('t-h1');
+    await r.set({ kind: 'pass' });
+    assert.equal(r.file().turn?.queue?.at, 't-h2');
+    assert.equal(await r.whose(), 't-rin');
+    await r.set({ kind: 'init', token: 't-h1', init: 30 });
+    assert.equal(await r.whose(), 't-rin');
+    // the ogre moved above the one whose turn it is, and one more joins on top
+    await r.set({ kind: 'init', token: 't-h2', init: 1 });
+    await r.set({ kind: 'init', token: 't-ogre', init: 25 });
+    assert.equal(await r.whose(), 't-rin');
+    // he is over there with his number, and «Следующий» ends the round as the list says
+    await r.set({ kind: 'pass' });
+    assert.equal(r.file().turn?.round, 2);
+  } finally {
+    await r.t.close();
+  }
+});
+
+test('initiative changed on the turn of a hidden one the walk came to: the ogre put above it is not taken to have gone', async () => {
+  const r = await table('walk-init', ['t-rin', 't-h1', 't-ogre', 't-h2']);
+  try {
+    await r.at('t-rin');
+    await r.set({ kind: 'pass' });
+    assert.equal(await r.whose(), 't-rin');
+    await r.set({ kind: 'init', token: 't-ogre', init: 19.5 });
+    assert.equal(await r.whose(), 't-rin');
+    // and one who has gone, put below, is not forgotten
+    await r.set({ kind: 'init', token: 't-rin', init: 2 });
+    assert.equal(await r.whose(), 't-rin');
+  } finally {
+    await r.t.close();
+  }
+});

@@ -1,7 +1,7 @@
 // The view of a flat map after whose turn it is, pure. On another's turn he and the player's own figurine are both in the
 // picture; where they do not fit the view goes farther out, to half of the scale the player chose and no more, and where
-// even that is not enough it goes to the one whose turn it is alone. Every turn is counted from the player's scale, so one
-// who stands nearer brings the view nearer again. The player's own turn gives him his scale back.
+// even that is not enough it goes to the one whose turn it is alone, at the scale the player chose. Every turn is counted
+// from that scale, so one who stands nearer brings the view nearer again. The player's own turn gives it back.
 
 import { BRING_ROOM_PX, edgeShift } from '../engine/stage-keys.ts';
 import { clampView, panBy, toMap, toScreen, type Size, type View } from './view.ts';
@@ -83,7 +83,7 @@ export function turnView(o: TurnAsk): { view: View; eased: Eased | null } {
       return { view: dx === 0 && dy === 0 ? v : panBy(v, -dx, -dy), eased: same(scale, base) ? null : { base, to: v.scale } };
     }
   }
-  return { view: alone(view), eased: kept };
+  return { view: alone(kept === null ? view : scaled(view, who, kept.base)), eased: null };
 }
 
 /**

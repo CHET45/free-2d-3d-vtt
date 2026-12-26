@@ -9,7 +9,8 @@
 // message field is never bound to a value, so a draft survives every redraw.
 //
 // The row over the list picks one kind of lines (journal-text.ts); the pictures and texts the GM showed alone stand as a
-// shelf, small and side by side. «Скачать» saves what the list shows now as a text.
+// shelf, small and side by side. A long journal also has a search over the words of its lines, within the kind picked.
+// «Скачать» saves what the list shows now as a text.
 //
 // Work only for what changes: a finished line is kept by its id while the authors stay the same (createLineCache); a
 // move of a figurine draws nothing, and a change of characters or figurines redraws only when it changes who signs a
@@ -22,12 +23,13 @@ import { assetUrl, nameKey, newId, sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { SayTo } from '../../../shared/protocol.ts';
 import type { DockTab } from '../../shell/dock.ts';
+import { finds, SEARCH_FROM } from '../state/find.ts';
 import { createUnread, isPrivate } from '../state/unread.ts';
 import type { StoreDeps } from '../state/store.ts';
 import type { Table } from '../table.ts';
 import { errorText, refusalText } from './errors.ts';
-import { authorsOf, createLineCache, lineView, type LineCtx, type LineView } from './journal-lines.ts';
-import { journalFile, journalText, lineDay, lineTime, picked, shelfDay, pickLabel, PICKS, type JournalPick } from './journal-text.ts';
+import { authorsOf, createLineCache, isEmpty, lineView, type LineCtx, type LineView } from './journal-lines.ts';
+import { journalFile, journalText, lineDay, lineTime, picked, said, shelfDay, pickLabel, PICKS, type JournalPick } from './journal-text.ts';
 import { mountSayPops } from './say-pops.ts';
 import { download } from './sheet-sections.ts';
 import type { View } from './view.ts';
@@ -64,6 +66,8 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   const gm = table.role === 'gm';
   let to: SayTo = 'all';
   let pick: JournalPick = 'all';
+  /** What is looked for in the lines, when there are many. */
+  let find = '';
   /** GM: the players his message goes to in private; empty: everyone. A player: the one he writes to, with `to: 'player'`. */
   let names: string[] = [];
   let sending = false;
@@ -80,6 +84,11 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   /** Where the reader left the list, as its last scroll told: the place, and whether it was the end. */
   let readTop = 0;
   let readEnd = true;
+  /** The size of the list on the screen as it was last settled; '' before it is known. */
+  let size = '';
+  let watched: HTMLElement | null = null;
+  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => settle()) : null;
+  const sizeOf = (box: HTMLElement): string => `${num(box.clientWidth)}x${num(box.clientHeight)}`;
   const cache = createLineCache();
 
   /** Everything a line's author depends on, as one string: equal keys draw equal lines. */
@@ -205,6 +214,8 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     // only the GM's page knows who is on the line
     const away = gm ? whom.filter((name) => !store.roster().some((r) => sameName(r.name, name))) : [];
     if (away.length > 0) table.toast(t`Сейчас не на связи: ${away.join(', ')}. Сообщение ждёт в журнале`);
+    // what one wrote is in view, whatever was looked for
+    find = '';
     toEnd = true;
     refresh();
   }
@@ -275,11 +286,13 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     </div>`;
   };
 
-  /** The lines of the picked kind, each with its time. */
-  const shown = (): Array<{ at: number; view: LineView }> => {
+  /** The lines of the picked kind with the words looked for, each with its time. */
+  const shown = (): { long: boolean; list: Array<{ at: number; view: LineView }> } => {
     const entries = journal.entries();
     const views = cache.lines(entries, authors, ctx);
-    return entries.flatMap((e, i) => (picked(e, pick) ? [{ at: e.at, view: views[i]! }] : []));
+    const long = entries.length >= SEARCH_FROM;
+    const query = long ? find : '';
+    return { long, list: entries.flatMap((e, i) => (picked(e, pick) && !isEmpty(views[i]!) && (!query || finds(query, [said(views[i]!)])) ? [{ at: e.at, view: views[i]! }] : [])) };
   };
   const forget = async (id: string): Promise<void> => {
     const r = await table.store.wire.request('picture:forget', { id });
@@ -287,24 +300,28 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   };
   const save = (): void => {
     const at = Date.now();
-    if (!download({ name: journalFile(at), text: journalText(document.title, shown()), type: 'text/plain;charset=utf-8' })) table.toast(t('Браузер не дал сохранить файл'));
+    if (!download({ name: journalFile(at), text: journalText(document.title, shown().list), type: 'text/plain;charset=utf-8' })) table.toast(t('Браузер не дал сохранить файл'));
   };
 
   const template = () => {
-    const list = shown();
+    const { long, list } = shown();
     return html`<div class="jr" data-role=${gm ? 'gm' : 'player'}>
       <div class="jr-bar"><span class="sh-seg jr-pick" role="group" aria-label=${t('Что показать')}>${PICKS.map((p) => html`<button type="button" aria-pressed=${String(pick === p)}
         @click=${() => { pick = p; toEnd = true; refresh(); }}>${pickLabel(p)}</button>`)}</span>
         <button type="button" class="sh-chip jr-save" ?disabled=${list.length === 0} title=${t('Строки, которые сейчас в списке, одним текстовым файлом')} @click=${save}>${t('Скачать')}</button>
-        ${gm ? html`<button type="button" class="sh-chip" @click=${() => void toggleService()}>${journal.service() ? SERVICE_OFF : SERVICE_ON}</button>` : nothing}</div>
+        ${gm ? html`<button type="button" class="sh-chip" @click=${() => void toggleService()}>${journal.service() ? SERVICE_OFF : SERVICE_ON}</button>` : nothing}
+        ${long ? html`<input class="f jr-find" type="search" autocomplete="off" aria-label=${t('Найти в журнале')} placeholder=${t('Найти в журнале')} .value=${find}
+          @input=${(e: Event) => { find = (e.currentTarget as HTMLInputElement).value; toEnd = true; refresh(); }}>` : nothing}</div>
       <div class=${pick === 'picture' ? 'msgs jr-shelf' : 'msgs'} role="log" aria-live="polite" @scroll=${(e: Event) => {
         const box = e.currentTarget as HTMLElement;
+        // another size came first: the browser's own correction, not the reader, who stays at the end (`settle`)
+        if (readEnd && size !== '' && sizeOf(box) !== size) return;
         readTop = num(box.scrollTop);
         const was = readEnd;
         readEnd = atBottom(box);
         if (readEnd && !was) look();
       }}>
-        ${list.length === 0 ? html`<div class="msg sys jr-empty">${pick === 'all' ? EMPTY : NONE}</div>` : nothing}
+        ${list.length === 0 ? html`<div class="msg sys jr-empty">${long && find.trim() ? t('Ничего не нашлось.') : pick === 'all' ? EMPTY : NONE}</div>` : nothing}
         ${repeat(list, (l) => l.view.id, (l) => line(l.view, l.at))}
       </div>
       ${slow ? html`<p class="jr-slow" role="status">${t('Отправляю… сервер пока не ответил')}</p>` : nothing}
@@ -320,6 +337,9 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     render(template(), host);
     const box = host.querySelector<HTMLElement>('.msgs');
     if (box) {
+      // the same list every time (`observe` again would report it again)
+      if (box !== watched) sizes?.observe(box);
+      watched = box;
       if (toEnd || readEnd) {
         box.scrollTop = num(box.scrollHeight);
         readTop = num(box.scrollTop);
@@ -330,6 +350,16 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     restore = false;
     // one's own message went, or the opened list came to its end: what waited is in view
     if (unread && unread.count() > 0) look();
+  }
+
+  /** The page turned, or its window changed: who read at the end reads at the end; a place further up the browser keeps. */
+  function settle(): void {
+    const box = host.querySelector<HTMLElement>('.msgs');
+    if (dead || !box || num(box.clientHeight) === 0) return;
+    size = sizeOf(box);
+    if (!readEnd) return;
+    box.scrollTop = num(box.scrollHeight);
+    readTop = num(box.scrollTop);
   }
 
   function refresh(): void {
@@ -386,6 +416,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       document.removeEventListener('visibilitychange', look);
       pops?.clear();
       offStore();
+      sizes?.disconnect();
       render(nothing, host);
     },
   };

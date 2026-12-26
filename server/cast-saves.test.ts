@@ -96,6 +96,12 @@ const asked = (c: TestClient): AskedRoll[] => (c.all('asked').at(-1)?.[0] as Ask
 const asks = (gm: TestClient): RollAsk[] => (gm.all('asks').at(-1)?.[0] as RollAsk[] | undefined) ?? [];
 const face = (s: JournalSave): number => (s.roll?.parts[0]?.kind === 'dice' ? s.roll.parts[0].faces[0] : NaN);
 
+async function session(gm: TestClient, action: 'start' | 'reset'): Promise<void> {
+  const rev = (gm.all('session:state').at(-1)?.[0] as { rev: number } | undefined)?.rev ?? gm.snapshot.playSession!.rev;
+  const r = await gm.request('session:control', { action, rev });
+  assert.ok(r.ok, JSON.stringify(r));
+}
+
 /** The player's page answers the first request that waits for him, its dice landed. */
 async function answer(c: TestClient, mod: number, more: object = {}): Promise<RollEvent> {
   const [a] = asked(c);
@@ -244,6 +250,61 @@ describe('the saving throws of a cast', () => {
     assert.deepEqual([now['t-rin'].roll?.formula, now['t-rin'].roll?.sheet], ['1d4+40', '1d20+3']);
     assert.deepEqual([now['t-w1'].roll?.formula, now['t-w1'].roll?.sheet], ['1d20+4', '1d20+4']);
   }));
+
+  test('a session begins: the requests go, the line of the cast stays, and nobody waits at it any more', inRoom(async (r) => {
+    const [gm, mio] = [await r.join(null), await r.join('Мио')];
+    const line = await r.cast(gm);
+    assert.ok((await gm.request('cast:saves', { id: line, tokens: ['t-w1', 't-rin', 't-grom'] })).ok);
+    await r.sync();
+    await answer(mio, 3);
+    await r.sync();
+    assert.equal(asked(mio).length, 1);
+    await session(gm, 'start');
+    const kept = (await r.join(null)).snapshot;
+    const saved = gmPart(kept.journal.find((e) => e.id === line))?.saves ?? [];
+    assert.deepEqual(saved.map((s) => [s.token, s.roll !== null]), [['t-w1', true], ['t-rin', true]], 'what was thrown stands');
+    assert.deepEqual(kept.asks ?? [], []);
+    assert.deepEqual((await r.join('Мио')).snapshot.asked ?? [], []);
+    // the GM asks again for the one left out
+    assert.ok((await gm.request('cast:saves', { id: line, tokens: ['t-w1', 't-rin', 't-grom'] })).ok);
+    await r.sync();
+    assert.equal(saves(gm, line)['t-grom'].roll, null);
+    assert.equal(asked(mio).length, 1);
+  }));
+
+  test('a return to the start takes back the casts since with their throws and requests, and the steps of the helper; the mark stays for everyone', async () => {
+    const r = await room({ helper: true });
+    try {
+      const [gm, mio, anya] = [await r.join(null), await r.join('Мио'), await r.join('Аня')];
+      const before = await r.cast(gm);
+      await session(gm, 'start');
+      const since = await r.cast(gm);
+      assert.ok((await gm.request('cast:saves', { id: since, tokens: ['t-w1', 't-rin', 't-grom'] })).ok);
+      assert.ok((await gm.request('cast:saves', { id: before, tokens: ['t-rin'] })).ok);
+      await r.sync();
+      await answer(mio, 3);
+      assert.ok((await anya.request('turn:set', { op: { kind: 'next' } })).ok);
+      await r.sync();
+      assert.equal(lines(gm, 'journal').filter((e) => e.kind === 'service').length, 1, 'the step of the helper');
+      const heard = lines(anya, 'journal').length;
+      await session(gm, 'reset');
+      await r.sync();
+      const now = async (who: string | null) => (await r.join(who)).snapshot;
+      const [g, m, a] = [await now(null), await now('Мио'), await now('Аня')];
+      const said = (list: JournalEntry[]) => list.flatMap((e) => (e.kind === 'say' ? [e.mark ?? e.text] : e.kind === 'roll' ? [] : [e.id.startsWith('h-') ? 'helper' : e.id]));
+      for (const s of [g, m, a]) assert.deepEqual(said(s.journal), [before, 'session']);
+      assert.equal(g.journal.some((e) => e.kind === 'roll'), false);
+      assert.equal((gmPart(g.journal[0])?.saves ?? []).some((s) => s.roll === null), false, 'nobody waits at the line that stays');
+      assert.deepEqual([g.asks ?? [], m.asked ?? [], a.asked ?? []], [[], [], []]);
+      assert.equal(lines(anya, 'journal').length, heard, 'the helper is told of nothing but the table as it is');
+      await r.restart();
+      const again = await now(null);
+      assert.deepEqual(said(again.journal), [before, 'session']);
+      assert.deepEqual(again.asks ?? [], []);
+    } finally {
+      await r.done();
+    }
+  });
 
   test('a figure taken off, a character deleted or handed over while it waits: nobody waits any more', inRoom(async (r) => {
     const gm = await r.join(null);

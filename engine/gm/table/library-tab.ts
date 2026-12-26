@@ -10,6 +10,7 @@ import type { RemovedItem, RosterEntry } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
 import { parseText } from '../../table/state/parse.ts';
 import type { Table } from '../../table/table.ts';
+import { finds, SEARCH_FROM } from '../../table/state/find.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { avatar, twoStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
@@ -54,12 +55,13 @@ export function deleteConfirm(name: string, onScene: number): string {
 }
 
 /** «+ Персонаж» and «+ Шаблон»: the server makes it, its sheet opens with the name ready to be typed over. */
-export async function createNew(table: Pick<Table, 'store' | 'toast' | 'openSheet'>, kind: 'pc' | 'npc'): Promise<void> {
+export async function createNew(table: Pick<Table, 'store' | 'toast' | 'openSheet'>, kind: 'pc' | 'npc', made?: () => void): Promise<void> {
   const res = await table.store.createChar({ kind, name: kind === 'pc' ? t('Новый персонаж') : t('Новый шаблон') });
   if (!res.ok) {
     table.toast(t`Не получилось: ${errorText(res)}`);
     return;
   }
+  made?.();
   table.openSheet({ char: res.id, token: null }, { fresh: true });
 }
 
@@ -123,11 +125,20 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
   let menu: { id: Id; view: 'menu' | 'assign' } | null = null;
   /** How many figurines of a template «Поставить» places. */
   const counts = new Map<Id, number>();
+  let find = '';
 
   let removed: RemovedItem[] = [];
   /** The characters the list of the deleted was asked for beside: another set asks again. */
   let askedFor: string | null = null;
   let returning = false;
+
+  /** A new one is not among the found: the search ends, or it would seem that nothing was made. */
+  const make = (kind: 'pc' | 'npc'): void => {
+    void createNew(table, kind, () => {
+      find = '';
+      view.refresh();
+    });
+  };
 
   const loadRemoved = async (): Promise<void> => {
     const res = await store.removedChars();
@@ -148,6 +159,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     view.refresh();
     const res = await store.restoreChar(r);
     returning = false;
+    if (res.ok) find = '';
     table.toast(res.ok ? t`Персонаж «${r.name}» снова в списке.` : t`Не получилось: ${errorText(res)}`);
     await loadRemoved();
     view.refresh();
@@ -219,14 +231,19 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     const chars = store.chars();
     if (menu && !store.char(menu.id)) menu = null;
     follow(chars);
+    const long = chars.length >= SEARCH_FROM;
+    const found = long ? chars.filter((c) => finds(find, [c.name, c.subtitle, c.owner])) : chars;
     return html`<h3 class="gm-group-title gm-lib-title">${t('Поставить из персонажей')}</h3>
       <div class="gm-lib-head">
-        <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'pc')}>${t('+ Персонаж')}</button>
-        <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'npc')}>${t('+ Шаблон')}</button>
+        <button class="btn" type="button" ?disabled=${off} @click=${() => make('pc')}>${t('+ Персонаж')}</button>
+        <button class="btn" type="button" ?disabled=${off} @click=${() => make('npc')}>${t('+ Шаблон')}</button>
       </div>
+      ${long ? html`<input class="inp gm-lib-find" type="search" autocomplete="off" placeholder=${t('Найти: имя, подпись, игрок')} aria-label=${t('Найти персонажа')} .value=${find}
+        @input=${(e: Event) => { find = (e.currentTarget as HTMLInputElement).value; view.refresh(); }}>` : nothing}
       ${chars.length === 0
         ? html`<p class="gm-empty">${t('Персонажей пока нет. «+ Персонаж» — для игрока, «+ Шаблон» — для NPC, которых ставят много раз.')}</p>`
-        : html`<ul class="gm-llist">${repeat(chars, (c) => c.id, (c) => row(c, off))}</ul>`}
+        : found.length === 0 ? html`<p class="gm-empty">${t('Ничего не нашлось.')}</p>`
+        : html`<ul class="gm-llist">${repeat(found, (c) => c.id, (c) => row(c, off))}</ul>`}
       ${removedList(removed, off || returning, (r) => void bringBack(r), t('Персонаж вернётся с тем же листом и тем же владельцем. Фигурку поставьте сами.'))}`;
   };
 

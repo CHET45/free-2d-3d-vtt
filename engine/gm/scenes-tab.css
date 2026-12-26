@@ -1,4 +1,5 @@
 /* «Сцены»: the list, the form of a new scene, and the settings of a 2D map (engine2d/gm/map-editor.ts) */
+.gm-scenes-find { width: 100%; }
 .gm-scenes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .gm-scenes-list li { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
 .gm-place { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; }
@@ -19,11 +20,14 @@
 .gm-scenes-list .drop-over { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* An earlier arrangement: the moment over what stood there, the button beside */
 .gm-layout { flex: 1 1 140px; min-width: 0; display: grid; }
+/* right under the scene it belongs to, whatever the length of the list */
+.gm-scenes-list > .gm-scene-past > .gm-item { flex: 1 1 100%; min-width: 0; }
 /* The full list: what can be done with a scene stands in a row of its own under the name */
-.gm-scenes-all li { row-gap: 3px; padding-top: 8px; border-top: 1px solid var(--line); }
-.gm-scenes-all b { flex-basis: calc(100% - 160px); }
-.gm-scenes-all li::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
-.gm-scenes-all .btn { order: 2; }
+.gm-scenes-all > li { row-gap: 3px; padding-top: 8px; border-top: 1px solid var(--line); }
+.gm-scenes-all > li > b { flex-basis: calc(100% - 160px); }
+.gm-scenes-all > li:not(.gm-scene-past)::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
+.gm-scenes-all > li > .btn { order: 2; }
+.gm-scenes-all > .gm-scene-past { border-top: 0; padding-top: 0; }
 .gm-scenes .btn, .gm-map .btn, .gm-scenes .btn.primary, .gm-map .btn.primary { margin: 0; border: 1px solid var(--line); }
 .gm-welcome ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.45; }
 .gm-welcome .btn { display: block; margin: 6px 0 0; border: 1px solid var(--line); }

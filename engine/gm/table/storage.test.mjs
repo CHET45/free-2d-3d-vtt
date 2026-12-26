@@ -2,6 +2,7 @@
 
 import { FakeEvent, dom, byText, click, text } from '../../table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { mountStorage, sizeText } from './storage.ts';
 
@@ -50,6 +51,10 @@ test('the block says what is not needed and removes it on the second click', asy
   assert.match(text(host), /Картинки\s*12 файлов\s*34 МБ/);
   assert.match(text(host), /Музыка и фон\s*4 файла\s*21 МБ/);
   assert.match(text(host), /Не нужны: 3 картинки, 2,4 МБ/);
+  // the question of a two-step button is a sentence here, and it lies hidden in the button from the start: in one line it is
+  // wider than the section, which then scrolls sideways
+  assert.ok(readFileSync(new URL('./gm-table.css', import.meta.url), 'utf8').includes('.gm-storage-block .ts-confirm { white-space: normal; }'));
+  assert.ok(host.querySelector('.gm-storage-block .ts-confirm'));
   const button = byText(host, 'button', 'Убрать ненужные картинки');
   click(button);
   assert.equal(asked.length, 1);

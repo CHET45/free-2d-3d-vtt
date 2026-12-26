@@ -49,6 +49,8 @@ test('dice from the tray are the damage of a cast for a minute, and while the tu
   assert.equal(damageAfter([line, tray({ at: 60_002 })], 'c1', 'boss'), null);
   assert.equal(damageAfter([line, { id: 'r', at: 1, kind: 'round', phase: 'round', round: 2 }, tray()], 'c1', 'boss'), null);
   assert.equal(damageAfter([line, { id: 's', at: 1, kind: 'service', what: 'turn', text: 'Ход: Волк' }, tray()], 'c1', 'boss'), null);
+  assert.equal(damageAfter([line, { id: 's', at: 1, kind: 'say', by: '', role: 'gm', to: 'all', text: 'Сессия началась', mark: 'session' }, tray()], 'c1', 'boss'), null);
+  assert.equal(damageAfter([line, { id: 's', at: 1, kind: 'say', by: '', role: 'gm', to: 'all', text: 'Бей' }, tray()], 'c1', 'boss').total, 9);
   assert.equal(damageAfter([line, { id: 's', at: 1, kind: 'service', what: 'turn', text: 'Аня готов' }, tray()], 'c1', 'boss').total, 9);
   // a roll of damage names its ability, and is believed at any time
   assert.equal(damageAfter([line, { id: 'r', at: 1, kind: 'round', phase: 'round', round: 2 }, { ...rolled(roll('d', 7)), at: 200_000 }], 'c1', 'boss').total, 7);

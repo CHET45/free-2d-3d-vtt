@@ -489,7 +489,7 @@ describe('the journal: history', () => {
   });
 });
 
-test('the pictures shown: a flood of talk pushes none out, a new recording keeps them for the shelf, a new name takes them along', () => {
+test('the pictures shown: a flood of talk pushes none out, a return to the start keeps them for the shelf, a new name takes them along', () => {
   const saved: ShownLine[][] = [];
   const mio = probe('p1', player('Мио'));
   const katya = probe('p2', player('Катя'));
@@ -501,7 +501,7 @@ test('the pictures shown: a flood of talk pushes none out, a new recording keeps
   for (let i = 0; i < 5; i++) journal.say(katya.socket, { text: `${i}`, to: 'all' });
   const titles = (p: Probe) => journal.history(p.socket).flatMap((e) => (e.kind === 'picture' ? [[e.title, e.shelf === true]] : []));
   assert.deepEqual(titles(mio), [['Письмо', false], ['Вид', false]]);
-  journal.clear();
+  journal.takeBack(0, Number.MAX_SAFE_INTEGER);
   assert.deepEqual(titles(mio), [['Письмо', true], ['Вид', true]]);
   assert.equal(journal.history(mio.socket).length, 2, 'the talk is gone');
   journal.rename(nameKey('Мио'), 'Катя');
@@ -515,4 +515,19 @@ test('the GM is told when an ability takes nobody; the players are told nothing'
   const own = castEntries({ ...cast, alone: true }, nameOf);
   assert.equal(own.gm.gm?.alone, true);
   assert.equal(own.players?.gm, undefined);
+});
+
+test('a session begins: a message of the GM to everyone with a mark, which talk pushes out no sooner than a roll and a return to the start leaves', () => {
+  const r = room(2);
+  r.journal.began();
+  const { id, at, ...line } = lines(r.p1)[0] as JournalEntry;
+  assert.ok(id && at >= 0);
+  // of a kind the pages and the programs of before know: they show it as a line of talk
+  assert.deepEqual(line, { kind: 'say', by: '', role: 'gm', to: 'all', text: 'Сессия началась', mark: 'session' });
+  assert.equal(receivers(r).length, r.all.length);
+  for (let i = 0; i < 5; i++) r.journal.say(r.p2.socket, { text: `${i}`, to: 'all' });
+  const texts = () => r.journal.history(r.p1.socket).map((e) => (e.kind === 'say' ? e.text : e.kind));
+  assert.deepEqual(texts(), ['Сессия началась', '3', '4']);
+  r.journal.takeBack(-1, Number.MAX_SAFE_INTEGER);
+  assert.deepEqual(texts(), ['Сессия началась']);
 });

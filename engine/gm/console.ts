@@ -55,6 +55,8 @@ interface Section {
   hidden: Array<() => void>;
   /** What its listeners heard last: shown or not. */
   seen: boolean;
+  /** Where the GM left it: the sections scroll in one box. */
+  scroll: number;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
@@ -84,7 +86,7 @@ function save(id: string): void {
 /**
  * The console is closed until the GM opens it. A section's `onShow` fires when it becomes the visible section of a
  * visible console (docked, or floating with its window open), `onHide` when either stops being true. Section bodies
- * stay in the DOM, so scroll positions and half-typed fields survive a change of section.
+ * stay in the DOM, so half-typed fields survive a change of section; so does the place each was scrolled to.
  */
 export function createConsole(dock: Dock, _c: { readonly root: unknown }): GmShell {
   // the last tab of the dock: after «Лист» 0, «Записи» 10 and «Журнал» 20 (DockTabDef.order)
@@ -129,7 +131,10 @@ export function createConsole(dock: Dock, _c: { readonly root: unknown }): GmShe
   tab.onHide(announce);
 
   function activate(id: string): void {
-    if (!sections.has(id) || id === current) return;
+    const next = sections.get(id);
+    if (!next || id === current) return;
+    const left = sections.get(current);
+    if (left) left.scroll = pages.scrollTop;
     current = id;
     for (const [key, s] of sections) {
       const on = key === id;
@@ -137,6 +142,8 @@ export function createConsole(dock: Dock, _c: { readonly root: unknown }): GmShe
       s.button.classList.toggle('on', on);
       s.body.classList.toggle('on', on);
     }
+    // before the section hears that it is shown: one that brings its own row into view has the last word
+    pages.scrollTop = next.scroll;
     // hide the old one before showing the new one, as the tab modules expect
     for (const [key, s] of sections) {
       if (key !== id && s.seen) {
@@ -165,7 +172,7 @@ export function createConsole(dock: Dock, _c: { readonly root: unknown }): GmShe
       const next = placeBefore(rankOf(def.id));
       rail.insertBefore(button, next?.button ?? null);
       pages.insertBefore(body, next?.body ?? null);
-      const entry: Section = { button, badge, body, shown: [], hidden: [], seen: false };
+      const entry: Section = { button, badge, body, shown: [], hidden: [], seen: false, scroll: 0 };
       sections.set(def.id, entry);
       button.addEventListener('click', () => shell.show(def.id));
       if (current === '') activate(def.id);

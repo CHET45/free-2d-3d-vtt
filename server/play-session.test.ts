@@ -456,3 +456,50 @@ test('a broken start of the evening is kept beside under its own name, and the G
   openPlaySessions({...s.options,notice:(n)=>notices.push(n)}).close();
   assert.equal(fs.readdirSync(dir).filter((n)=>n.includes('corrupt')).length,1);
 });
+
+test('a session that did not reach its record in full keeps its journal at a return to the start, also after a restart; the next one is whole again', async (t) => {
+  const s=setup();
+  const back:number[]=[];
+  const open=()=>openPlaySessions({...s.options,journal:{began:()=>{},takeBack:(from)=>void back.push(from)}});
+  const act=async(p:ReturnType<typeof open>,action:'start'|'stop'|'reset')=>{s.clock.advance(1_000);assert.equal((await p.control({role:'gm'},{action,rev:p.status().rev})).ok,true);};
+  let play=open();
+  await act(play,'start');
+  const full=t.mock.method(fs,'writeSync',()=>{throw Object.assign(new Error('full'),{code:'ENOSPC'});});
+  play.append({kind:'connect',role:'gm'},{role:'gm'});
+  full.mock.restore();
+  play.append({kind:'mark',p:[1,0,0],look:false},{role:'gm'});
+  // the server falls: nothing is closed
+  play=open();
+  await act(play,'reset');
+  assert.deepEqual(back,[],'the journal may be the only place that has a line');
+  assert.equal('lossy' in play.status(),false,'the page is told of trouble by `trouble`');
+  play.close();play=open();
+  await act(play,'reset');
+  assert.deepEqual(back,[],'nor after a stop');
+  await act(play,'start');play.close();play=open();
+  await act(play,'reset');
+  assert.equal(back.length,1);
+});
+
+test('a return to the start after a fall takes back the lines before it and after it; what did not reach the record is remembered over two falls', async (t) => {
+  const s=setup();
+  const back:Array<[number,number]>=[];
+  const options={...s.options,journal:{began:()=>{},takeBack:(from:number,to:number)=>void back.push([from,to])}};
+  const act=async(p:ReturnType<typeof openPlaySessions>,action:'start'|'reset')=>{s.clock.advance(1_000);assert.equal((await p.control({role:'gm'},{action,rev:p.status().rev})).ok,true);};
+  const fall=async(p:ReturnType<typeof openPlaySessions>)=>{p.close(true);s.clock.advance(60_000);const next=openPlaySessions(options);assert.equal((await next.goOn())?.level,'info');return next;};
+  let play=openPlaySessions(options);
+  await act(play,'start');
+  const from=play.status().startedAt!;
+  play=await fall(play);
+  await act(play,'reset');
+  assert.deepEqual(back,[[from,s.clock.now()]],'one span over the fall');
+  await act(play,'start');
+  const full=t.mock.method(fs,'writeSync',()=>{throw Object.assign(new Error('full'),{code:'ENOSPC'});});
+  play.append({kind:'connect',role:'gm'},{role:'gm'});
+  full.mock.restore();
+  play.append({kind:'mark',p:[1,0,0],look:false},{role:'gm'});
+  play=await fall(await fall(play));
+  await act(play,'reset');
+  assert.equal(back.length,1);
+  play.close();
+});

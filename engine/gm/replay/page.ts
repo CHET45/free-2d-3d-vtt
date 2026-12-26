@@ -15,6 +15,7 @@ import { stage3d } from '../../table/stage3d.ts';
 import { createTable } from '../../table/table.ts';
 import { attachTokens } from '../../table/tokens/attach.ts';
 import { attachTurns } from '../../table/turns.ts';
+import { dateWords } from '../../table/ui/journal-text.ts';
 import { buildReplay, clockText, DEFAULT_GAP } from './model.ts';
 import type { PresentToken, Replay, Viewer } from './model.ts';
 import { createPlayer } from './play.ts';
@@ -64,7 +65,7 @@ async function chronicle(session: string): Promise<ChronicleLine[]> {
 }
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const fmtTime = dateWords({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** The players of the session and the characters each owns now: whose eyes the replay can show. */
 function viewersOf(lines: readonly ChronicleLine[], base: Snapshot): Array<{ name: string; chars: Set<string> }> {

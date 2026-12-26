@@ -110,6 +110,7 @@ const SAY: Shape<Extract<JournalRecord, { kind: 'say' }>> = {
       ...head, kind: { read: exactly('say') }, by: { read: text(LIMITS.playerName) }, role: { read: oneOf('gm', 'player') },
       to: { read: oneOf('all', 'gm', 'player') }, text: { read: said(LIMITS.sayText * 2) },
       names: { read: listOf(name, { min: 1, max: LIMITS.sockets }), optional: true },
+      mark: { read: exactly('session'), optional: true },
     }, 'file'),
   },
 };

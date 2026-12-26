@@ -309,6 +309,9 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     hud.style.setProperty('--sh-hx', `${out.hudX}px`);
     // what stands at the right edge (the place card) keeps clear of the dock, and the top-left block ends before it
     hud.style.setProperty('--sh-dock', `${taken}px`);
+    // and the row over the panel that stays there (.sh-wait, a request for a roll) has this much around the middle of the panel
+    const right = out.lift ? stage : stage - taken;
+    hud.style.setProperty('--sh-free', `${2 * Math.min(out.hudX, right - out.hudX)}px`);
     placeBar(stage, dockW);
     // what stands under the top-left block (the switch of the floors) goes down while a notice shows in it, or while the
     // turn bar has the row under it

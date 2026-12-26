@@ -48,7 +48,7 @@ export function avatar(c: Pick<CharView, 'name' | 'portrait' | 'look'>, size: nu
   const picture = c.portrait ? url(c.portrait) : null;
   return html`<span class="avatar" style=${`--av-size:${size}px;--av-color:${safeColor(c.look.color)}`} aria-hidden="true"
     ><b>${firstLetter(c.name)}</b>${picture
-      ? html`<img src=${picture} alt="" draggable="false" @load=${shown} @error=${broken}>`
+      ? html`<img src=${picture} alt="" loading="lazy" draggable="false" @load=${shown} @error=${broken}>`
       : nothing}</span>`;
 }
 

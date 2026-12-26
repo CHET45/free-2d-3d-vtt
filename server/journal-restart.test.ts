@@ -1,6 +1,6 @@
 // The journal over a restart of the server (journal-store.ts): every screen gets after it the lines it got before, and only
-// those; the GM's open requests for a roll wait still; a broken file costs the journal and nothing else; a world begun
-// anew starts the journal anew, on disk too.
+// those; the GM's open requests for a roll wait still; a broken file costs the journal and nothing else; the start of a
+// recorded session leaves the lines, a return to it takes back those since.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -218,35 +218,47 @@ describe('the journal over a restart', () => {
     }
   });
 
-  test('«Начать сессию» and «Вернуть к началу» start the journal anew, on disk too; the shelf of pictures stays', async () => {
+  test('«Начать сессию» leaves the journal and marks it; «Вернуть к началу» takes back what was recorded since, on disk too; the shelf of pictures stays', async () => {
     const r = await room('journal-reset');
     try {
       const gm = await r.gm();
       const mio = await r.player('Мио');
-      await r.ok(mio, 'say', { text: 'Привет всем', to: 'all' });
-      await r.ok(gm, 'roll:ask', { to: ['Мио'], what: { kind: 'row', row: 'skill.perception' }, note: '', vis: 'all' });
+      const session = async (action: 'start' | 'stop' | 'reset') => r.ok(gm, 'session:control', { action, rev: r.t.table.playSession.status().rev });
+      const heard = (list: JournalEntry[]) => list.flatMap((e) => (e.kind === 'say' ? [e.mark ?? e.text] : e.kind === 'round' ? [`раунд ${e.round}`] : []));
+      const said = (text: string) => r.ok(mio, 'say', { text, to: 'all' });
       const asset = `${'a1'.repeat(10)}.png`;
       fs.mkdirSync(path.join(r.campaignDir, 'assets'), { recursive: true });
       fs.writeFileSync(path.join(r.campaignDir, 'assets', asset), 'x');
+      await said('до');
       await r.ok(gm, 'picture:show', { asset, title: 'Вид', to: null });
-      for (const action of ['start', 'reset'] as const) {
-        const status = (await r.gm()).snapshot.playSession!;
-        await r.ok(gm, 'session:control', { action, rev: status.rev });
-        await r.ok(mio, 'say', { text: `после ${action}`, to: 'all' });
-      }
+      await r.ok(gm, 'roll:ask', { to: ['Мио'], what: { kind: 'row', row: 'skill.perception' }, note: '', vis: 'all' });
+      await session('start');
+      assert.deepEqual((await r.player('Мио')).snapshot.asked ?? [], []);
+      await said('в игре');
+      await r.ok(gm, 'turn:set', { op: { kind: 'next' } });
+      await roll(r, gm, 'удар', 'all');
       await r.ok(gm, 'picture:show', { asset, title: 'Письмо', to: ['Мио'] });
+      assert.deepEqual(heard((await r.gm()).snapshot.journal), ['до', 'session', 'в игре', 'раунд 2']);
+      await session('stop');
+      // nothing records this line: it is nowhere but here
+      await said('после остановки');
+      await session('reset');
+      await said('после возврата');
+      await session('reset');
       await r.restart();
       const { seen } = await look(r);
-      assert.deepEqual(seen.mio.journal.flatMap((e) => (e.kind === 'say' ? [e.text] : [])), ['после reset']);
-      assert.deepEqual(seen.mio.asked, []);
-      // the shelf keeps what was shown before; a picture of this evening is a line of it still
-      assert.deepEqual(seen.mio.journal.flatMap((e) => (e.kind === 'picture' ? [[e.title, e.shelf === true]] : [])), [['Вид', true], ['Письмо', false]]);
+      for (const who of [seen.gm, seen.mio, seen.katya]) assert.deepEqual(heard(who.journal), ['до', 'session', 'после остановки', 'после возврата']);
+      const file = parseJournalFile(JSON.parse(fs.readFileSync(path.join(r.campaignDir, JOURNAL_FILE), 'utf8')));
+      assert.ok(file.ok && file.warnings.length === 0, 'the mark is read back as it is');
+      assert.equal(seen.gm.journal.some((e) => e.kind === 'roll'), false);
+      // a picture of the time taken back is shown on the shelf alone
+      assert.deepEqual(seen.mio.journal.flatMap((e) => (e.kind === 'picture' ? [`${e.title} ${e.shelf === true ? 'на полке' : 'в журнале'}`] : [])).sort(), ['Вид в журнале', 'Письмо на полке']);
     } finally {
       await r.done();
     }
   });
 
-  test('a move to another scene while the session is recorded keeps the lines and the open requests: the same evening goes on', async () => {
+  test('a move to another scene while the session is recorded keeps the lines and the open requests: the same evening goes on, without a second mark', async () => {
     const r = await room('journal-move');
     try {
       const gm = await r.gm();

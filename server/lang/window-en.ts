@@ -289,6 +289,7 @@ export const WINDOW_EN: Readonly<Record<string, string>> = {
   'Сессия: копия испорченной точки начала не сохранена: {0}': 'Session: the broken start of the evening could not be copied: {0}',
   'Сессия: действие не выполнено: {0}': 'Session: the action was not done: {0}',
   'Сессия: состояние остановки не сохранено: {0}': 'Session: the state of the stop was not saved: {0}',
+  'Сессия: пометка о неполной записи не сохранена: {0}': 'Session: the mark that its recording is not complete was not saved: {0}',
   'файл слишком большой': 'the file is too large',
   'файл не прочитан целиком': 'the file was not read whole',
   // the fog of war

@@ -198,6 +198,28 @@ test('the list follows the newest line while it is read at the bottom, and stays
   assert.equal(box.scrollTop, 200, 'scrolled up: stays');
 });
 
+test('another size of the page keeps the end in view for who reads at the end, and the place for who scrolled up', () => {
+  const b = playing([say('j-1', 'Боря', 'а')]);
+  const box = page(b).querySelector('.msgs');
+  Object.assign(box, { scrollHeight: 900, clientHeight: 600, clientWidth: 430 });
+  dom.resized();
+  assert.equal(box.scrollTop, 900);
+  scrollTo(box, 300);
+  // narrower and lower: the lines take more rows, and the browser tells of its own correction before the size
+  Object.assign(box, { scrollHeight: 1000, clientHeight: 500, clientWidth: 370 });
+  scrollTo(box, 320);
+  dom.resized();
+  assert.equal(box.scrollTop, 1000, 'still at the end');
+  b.socket.fire('journal', say('j-2', 'Боря', 'б'));
+  box.scrollHeight = 1050;
+  dom.flush();
+  assert.equal(box.scrollTop, 1050, 'and follows');
+  scrollTo(box, 150);
+  Object.assign(box, { scrollHeight: 900, clientHeight: 600, clientWidth: 430 });
+  dom.resized();
+  assert.equal(box.scrollTop, 150, 'scrolled up: the browser keeps the place');
+});
+
 test('shown again, the tab keeps where it was read; read at the bottom, it shows what came while it was hidden', () => {
   const b = playing([say('j-1', 'Боря', 'а')]);
   const dock = b.app.ctx.ui.shell.dock;
@@ -627,4 +649,67 @@ test('«Ответить» under a player\'s line to a player picks that player'
   const g = gmPage([say('j-1', 'Боря', 'Ключ у меня', { to: 'player', names: ['Аня'] })]);
   assert.equal(byText(page(g), 'button', 'Ответить') ?? null, null, 'the GM only reads it');
   assert.match(text(lines(g)[0]), /лично: Аня/);
+});
+
+test('a long journal has a search over what its lines say, within the kind picked; the message sent ends it', async () => {
+  const short = playing([say('j-1', 'Боря', 'Иду к колодцу')]);
+  assert.equal(page(short).querySelector('.jr-find'), null);
+  dom.reset();
+  const b = playing([
+    ...Array.from({ length: 40 }, (_, i) => say(`j-${i}`, i % 2 ? 'Боря' : '', i === 7 ? 'Ключ лежит под ёлкой' : `Строка ${i}`)),
+    { id: 'j-t', at: 2, kind: 'picture', title: 'Письмо', text: 'Ключ у стражника' },
+    { id: 'c-1', at: 2, kind: 'cast', cast: { id: 'c1', by: 'Боря', ability: 'Рывок с ударом', icon: { glyph: '拳', color: '#e04040' }, caster: { token: 't2', name: 'Акира' }, targets: [] } },
+  ]);
+  const find = (query) => { type(page(b).querySelector('.jr-find'), query); dom.flush(); return lines(b).map((x) => text(x.querySelector('.txt, .jr-handout') ?? x)); };
+  assert.equal(lines(b).length, 42);
+  assert.deepEqual(find('ключ елкой'), ['Ключ лежит под ёлкой']);
+  assert.equal(find('ключ').length, 2);
+  assert.deepEqual(find('рывок'), ['拳 Рывок с ударом']);
+  assert.equal(find('акира').length, 21, 'by who said it too');
+  assert.match(find('нет такого')[0], /Ничего не нашлось/);
+  find('ключ');
+  click([...page(b).querySelectorAll('.jr-pick button')].find((x) => text(x) === 'Сообщения'));
+  dom.flush();
+  assert.equal(lines(b).length, 1);
+  b.socket.answer('say', (req) => { b.socket.fire('journal', say('j-new', 'Аня', req.text)); return { ok: true, id: 'j-new' }; });
+  input(b).value = 'Иду';
+  press(input(b), 'Enter');
+  await settle();
+  dom.flush();
+  assert.equal(page(b).querySelector('.jr-find').value, '');
+  assert.equal(text(lines(b).at(-1).querySelector('.txt')), 'Иду');
+});
+
+const begun = (id) => ({ id, at: Date.now(), kind: 'say', by: '', role: 'gm', to: 'all', text: 'Сессия началась', mark: 'session' });
+
+test('the mark of a session is a line across the journal and no message: not among them, not counted as unread, found by the search', () => {
+  const b = playing([say('j-1', 'Боря', 'Идём'), begun('j-2')]);
+  assert.deepEqual([...lines(b)].map((x) => x.className), ['msg', 'msg sys']);
+  assert.equal(text(lines(b)[1]), 'Сессия началась');
+  const pick = (label) => { click([...page(b).querySelectorAll('.jr-pick button')].find((x) => text(x) === label)); dom.flush(); };
+  pick('Сообщения');
+  assert.deepEqual([...lines(b)].map((x) => text(x.querySelector('.txt') ?? x)), ['Идём']);
+  pick('Всё');
+  b.app.ctx.ui.shell.dock.show('sheet');
+  b.socket.fire('journal', begun('j-3'));
+  dom.flush();
+  const badge = () => text(b.hud.querySelectorAll('.sh-tab').find((x) => /^Журнал/.test(text(x))));
+  assert.equal(badge(), 'Журнал');
+  b.socket.fire('journal', say('j-4', 'Боря', 'Начали'));
+  dom.flush();
+  assert.notEqual(badge(), 'Журнал', 'a message is counted');
+  dom.reset();
+  const long = playing([...Array.from({ length: 12 }, (_, i) => say(`j-${i}`, 'Боря', `Строка ${i}`)), begun('j-m')]);
+  type(page(long).querySelector('.jr-find'), 'сессия');
+  dom.flush();
+  assert.deepEqual([...lines(long)].map((x) => text(x)), ['Сессия началась']);
+});
+
+test('a line of a kind this page does not know breaks nothing and takes no room', () => {
+  const b = playing([say('j-1', 'Боря', 'Идём'), { id: 'j-2', at: Date.now(), kind: 'weather', text: 'Дождь' }]);
+  assert.equal(lines(b).length, 1);
+  b.socket.fire('journal', { id: 'j-3', at: Date.now(), kind: 'weather' });
+  b.socket.fire('journal', say('j-4', 'Боря', 'Дальше'));
+  dom.flush();
+  assert.deepEqual([...lines(b)].map((x) => text(x.querySelector('.txt'))), ['Идём', 'Дальше']);
 });

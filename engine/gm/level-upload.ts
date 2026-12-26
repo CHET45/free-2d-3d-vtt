@@ -11,6 +11,7 @@ import type { Tpl } from '../table/ui/view.ts';
 import { headerName } from '../table/upload.ts';
 import { fileButton } from './picture-file.ts';
 import { said } from './said.ts';
+import { sizeText } from './table/storage.ts';
 
 /** From here on the GM is told that the file is heavy, bytes. */
 const HEAVY = 30_000_000;
@@ -54,7 +55,6 @@ const checkInBrowser = async (name: string, bytes: ArrayBuffer): Promise<LevelFa
   return checkLevel(name, bytes);
 };
 
-export const megabytes = (bytes: number): string => decimal(Math.max(0.1, Math.round(bytes / 100_000) / 10));
 const metres = (x: number): string => decimal(Math.round(x * 10) / 10);
 
 type Sent = { ok: true; data: Record<string, unknown> } | { ok: false; error: string };
@@ -191,9 +191,9 @@ export function levelUpload(env: LevelUploadEnv): LevelUpload {
           queueMicrotask(() => (el as HTMLInputElement).focus());
         })}></label>
       <div class="gm-field"><span>${t('Файл уровня')}</span>
-        <div class="gm-scenes-line">${fileButton(t('Выбрать файл…'), off, '.glb,model/gltf-binary', (file) => void take(f, file))}<span class="gm-level-file">${f.file ? t`${f.file.name}, ${megabytes(f.file.size)} МБ` : t`.glb до ${LIMITS.sceneModel.upload / 1e6} МБ: из Blender, со Sketchfab или из другой программы`}</span></div></div>
+        <div class="gm-scenes-line">${fileButton(t('Выбрать файл…'), off, '.glb,model/gltf-binary', (file) => void take(f, file))}<span class="gm-level-file">${f.file ? `${f.file.name}, ${sizeText(f.file.size)}` : t`.glb до ${LIMITS.sceneModel.upload / 1e6} МБ: из Blender, со Sketchfab или из другой программы`}</span></div></div>
       ${state(f)}
-      ${f.file && f.file.size >= HEAVY ? html`<p class="gm-map-warn" role="status">${t`Файл большой: ${megabytes(f.file.size)} МБ скачает каждый игрок. На телефоне и по медленной связи это минуты, а старому телефону может не хватить памяти. Уменьшите текстуры, если можете.`}</p>` : nothing}
+      ${f.file && f.file.size >= HEAVY ? html`<p class="gm-map-warn" role="status">${t`Файл большой: ${Math.round(f.file.size / 1e6)} МБ скачает каждый игрок. На телефоне и по медленной связи это минуты, а старому телефону может не хватить памяти. Уменьшите текстуры, если можете.`}</p>` : nothing}
       <p class="gm-note">${t('Каждый файл становится новой сценой: переделали уровень и выгрузили его снова — получится ещё одна, прежняя останется как была.')}</p>
       <p class="gm-note">${t('Браузер каждого игрока скачивает весь уровень, и закрытые комнаты тоже: на экране их прячет туман войны, но кто разберёт файл, тот их найдёт. Имена частей и подписи автора игрокам не уходят.')}</p>
       ${f.error ? html`<p class="gm-play-error" role="alert">${f.error}</p>` : nothing}

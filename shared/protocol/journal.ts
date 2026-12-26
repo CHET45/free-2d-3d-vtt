@@ -91,11 +91,13 @@ export type JournalEntry =
   /**
    * A message. `by`: the player's name; '' for the GM. `names`: in a private line of the GM, his screens get the names of
    * all he wrote to, a player his own name alone; in a line of a player to a player (`to: 'player'`), the one he wrote to.
+   * `mark`: no message but a line across the journal (shared/journal.ts `isMark`), the GM began to record a session; a page
+   * of before, which does not know it, shows its `text` as a message of the GM.
    */
-  | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string; names?: string[] }
+  | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string; names?: string[]; mark?: 'session' }
   /**
    * A picture or a text the GM showed (ShownPicture), for those he showed it to. `to`, GM sockets only: their names, null
-   * for everyone. `shelf`: from before this evening or recording; the shelf alone shows it, it is no line of this evening.
+   * for everyone. `shelf`: of a time the GM took back or of a journal lost; the shelf alone shows it.
    */
   | { id: string; at: number; kind: 'picture'; asset?: AssetId; title: string; text?: string; to?: string[] | null; shelf?: true }
   /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on; what his helper did, always (shared/journal.ts `isHelperLine`). */

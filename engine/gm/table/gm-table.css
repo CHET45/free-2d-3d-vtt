@@ -152,6 +152,7 @@ body.placing #app canvas { cursor: crosshair !important; }
 
 /* ── «Поставить из персонажей», the lower part of «Фигурки» ── */
 .gm-lib-head { display: flex; gap: 6px; }
+.gm-lib-find { width: 100%; margin-top: 8px; }
 .gm-lib-head .btn { flex: 1; border: 1px solid var(--line); }
 .gm-lrow { display: flex; flex-direction: column; gap: 5px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
 .gm-lrow-main { display: flex; align-items: flex-start; gap: 8px; }
@@ -318,6 +319,9 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-link-acts { display: flex; flex: 1 0 100%; gap: 4px; }
 .gm-link-acts > .btn { flex: 1 1 0; min-width: 0; align-items: center; }
 .gm-link-acts .ts-confirm { white-space: normal; }
+/* the question here is a sentence: in one line, hidden or not, it is wider than the section */
+.gm-storage-block .ts-confirm { white-space: normal; }
+.gm-storage-block .two-step { align-items: center; }
 .gm-players-mode { margin: 0; }
 .gm-player-helps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .gm-player-helps + .gm-hint { margin: 2px 0 0; }

@@ -52,11 +52,14 @@ export function walked(q: TurnQueue): Id[] {
   return q.list.slice(from < 0 || from > at ? at : from, at + 1).map((s) => s.token);
 }
 
-/** The order with the turn leaping to `to`. */
-function leapt(q: TurnQueue, to: Id, open: Open): TurnQueue {
+/** Those who had their turn since the beginning of the round, whose turn it is last. */
+const gone = (q: TurnQueue, open: Open): Id[] => {
   const past = q.at === null ? [] : [...(q.jump?.seen ?? []), ...walked(q)].filter(open);
-  return { ...goesOn(q, to), jump: { to, seen: [...new Set(past.reverse())].reverse() } };
-}
+  return [...new Set(past.reverse())].reverse();
+};
+
+/** The order with the turn leaping to `to`. */
+const leapt = (q: TurnQueue, to: Id, open: Open): TurnQueue => ({ ...goesOn(q, to), jump: { to, seen: gone(q, open) } });
 
 /** The state with another round; an order of turns that has begun goes on from `at`. */
 function atRound(t: TurnState | null | undefined, round: number, at: (q: TurnQueue) => Id | null): TurnState {
@@ -184,12 +187,19 @@ export function stepSeen(t: TurnState | null, go: 'next' | 'pass' | 'back', { st
   });
 }
 
-/** Changes the list of the order; the same object when `change` gives the same list, or there is no order. */
-function relist(t: TurnState | null, change: (list: TurnSlot[]) => TurnSlot[]): TurnState | null {
+/**
+ * Changes the list of the order; the same object when `change` gives the same list, or there is no order. Whom the turn
+ * walked over is read off the list, so where the change gives other ones the turn stands as after a leap: nobody is taken
+ * to have gone, or not to have, for a number of initiative.
+ */
+function relist(t: TurnState | null, change: (list: TurnSlot[]) => TurnSlot[], open: Open = () => true): TurnState | null {
   const q = t?.queue;
   if (!t || !q) return t;
   const list = change(q.list);
-  return list === q.list ? t : { ...t, queue: { ...q, list: sorted(list) } };
+  if (list === q.list) return t;
+  const on: TurnQueue = { ...q, list: sorted(list) };
+  if (q.at === null || walked(on).join() === walked(q).join()) return { ...t, queue: on };
+  return { ...t, queue: { ...on, jump: { to: q.at, seen: gone(q, open) } } };
 }
 
 /** The turn given to `token` by hand, wherever it stands in the order. */
@@ -198,27 +208,27 @@ export function turnAt(t: TurnState | null, token: Id, open: Open = () => true):
   return !t || !q || q.at === token || !q.list.some((s) => s.token === token) ? t : { ...t, queue: leapt(q, token, open) };
 }
 
-export function joinQueue(t: TurnState | null, tokens: readonly Id[]): TurnState | null {
+export function joinQueue(t: TurnState | null, tokens: readonly Id[], open?: Open): TurnState | null {
   return relist(t, (list) => {
     const more = [...new Set(tokens)].filter((id) => !list.some((s) => s.token === id));
     return more.length === 0 ? list : [...list, ...more.map((token) => ({ token, init: null }))];
-  });
+  }, open);
 }
 
-export function setInitiative(t: TurnState | null, token: Id, init: number | null): TurnState | null {
+export function setInitiative(t: TurnState | null, token: Id, init: number | null, open?: Open): TurnState | null {
   const n = init === null ? null : initiativeOf(init);
-  return relist(t, (list) => (list.some((s) => s.token === token && s.init !== n) ? list.map((s) => (s.token === token ? { token, init: n } : s)) : list));
+  return relist(t, (list) => (list.some((s) => s.token === token && s.init !== n) ? list.map((s) => (s.token === token ? { token, init: n } : s)) : list), open);
 }
 
 /** A figurine back in the order at the place it had in `was`: after the one it followed there, by its initiative. */
-export function rejoinQueue(t: TurnState | null, was: TurnQueue, token: Id): TurnState | null {
+export function rejoinQueue(t: TurnState | null, was: TurnQueue, token: Id, open?: Open): TurnState | null {
   return relist(t, (list) => {
     const i = was.list.findIndex((s) => s.token === token);
     if (i < 0 || list.some((s) => s.token === token)) return list;
     const before = was.list.slice(0, i).reverse().find((s) => list.some((x) => x.token === s.token));
     const at = before === undefined ? 0 : list.findIndex((s) => s.token === before.token) + 1;
     return [...list.slice(0, at), was.list[i], ...list.slice(at)];
-  });
+  }, open);
 }
 
 /** The figurine leaves the order; its turn goes to the one after it. After the last of the list nobody goes (`spent`): the one before it had its turn. */

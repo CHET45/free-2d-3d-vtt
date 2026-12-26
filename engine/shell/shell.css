@@ -71,6 +71,8 @@ button.sh-chip:hover { background: var(--bg3); }
 /* What stands there for as long as the figurine does (the stairs, why the map is dark) waits while a menu is open, or a
    dock over the whole height down to the panel (a phone, a tablet): it would lie over their last rows */
 .hud:has(> .sh-pops > .sh-pop:not([hidden])) > .sh-above > .sh-wait, .hud:has(> .sh-dock.sh-lift:not([hidden])) > .sh-above > .sh-wait { display: none; }
+/* beside a dock it ends before the dock: under it lie the last lines of what is read there */
+.sh-above > .sh-wait { max-width: min(100%, var(--sh-free, 100%) - 2 * var(--gutter, 16px)); }
 /* The strip of the tool in the hand (hud-buttons.ts): right over the panel, under the toasts */
 .sh-options { order: 10; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; font-size: 13px; }
 .sh-options[hidden] { display: none; }
@@ -198,6 +200,7 @@ button.sh-chip:hover { background: var(--bg3); }
   /* !important: dock.ts writes the width on the element */
   .sh-dock, .sh-dock.sh-lift { left: calc(10px + env(safe-area-inset-left, 0px)); width: auto !important; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   .sh-dock > .sh-rz { display: none; }
+  .hud:has(> .sh-dock:not([hidden])) > .sh-above > .sh-wait { display: none; }
 }
 /* a finger, on a phone held either way and on a tablet */
 @media (pointer: coarse) {

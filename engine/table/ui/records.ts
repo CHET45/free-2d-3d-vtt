@@ -28,6 +28,7 @@ import { STASH_PLACE } from '../../../shared/objects/traits/jjk/stash.ts';
 import { icon } from '../../shell/icons.ts';
 import { pageBox, uiScale } from '../../shell/ui-scale.ts';
 import type { DockTab } from '../../shell/dock.ts';
+import { finds, SEARCH_FROM } from '../state/find.ts';
 import { addElement, patchElement, removeElement, setSheet } from '../state/edits.ts';
 import { magicWords, statLabelsOf } from '../state/magic.ts';
 import type { CharEdit } from '../state/patch.ts';
@@ -80,6 +81,9 @@ const VIS_HINT = t('«Только мне» не видит никто, кром
 const GM_VIS_HINT = t('Видимость выбирает автор: ведущий не открывает шире и не прячет от владельца запись, которую писал не он. «Только мне» ведущего не видит никто, кроме него.');
 const PICK_HINT = t('Кто увидит то, что вы пишете здесь: быструю запись, «Записать» и новые карточки, записи, страницы');
 const PREVIEW = 160;
+/** What a long entry of the diary shows while it is closed: so many quick lines, and the text by its first lines (records.css). */
+const ENTRY_LINES = 3;
+const longEntry = (e: DiaryEntry): boolean => e.quick.length > ENTRY_LINES || e.text.length > 300 || e.text.split('\n').length > 5;
 
 const visChip = (v: Vis): Tpl => html`<span class=${`sh-chip rec-vis-${v}`}>${VIS_WORD[v]}</span>`;
 
@@ -96,8 +100,18 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   const shell = ctx.ui.shell;
   const gm = table.role === 'gm';
   let section: RecSection = 'people';
+  /** What is looked for in the section on the screen, when it is long. */
+  let find = '';
+  /** What the words found since they were typed: a thing renamed meanwhile does not leave from under the hand. */
+  const found = new Set<Id>();
+  const seek = (words: string): void => {
+    find = words;
+    found.clear();
+  };
   /** Ids of the cards, entries, items and pages shown open. */
   const opened = new Set<Id>();
+  /** Ids of the long entries of the diary read whole without being opened. */
+  const whole = new Set<Id>();
   /** The GM's character shown last. */
   let last: Id | null = null;
   /** An element to bring into view and focus after the next paint. */
@@ -161,6 +175,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   }
 
   function show(o: { section?: RecSection; person?: Id; page?: Id; focus?: string } = {}): void {
+    seek('');
     if (o.section) section = o.section;
     if (o.person) {
       section = 'people';
@@ -340,11 +355,22 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   function entryItem(id: Id, rec: Records, e: DiaryEntry, live: boolean): Tpl {
     const open = opened.has(e.id);
     const patch = (set: Partial<DiaryEntry>) => send(id, patchElement('diary', e.id, set));
+    // a diary of a year is a list to look through: a long entry shows its beginning; what was looked for is seen whole
+    const long = !open && !(find.trim() && rec.diary.length >= SEARCH_FROM) && longEntry(e);
+    const cut = long && !whole.has(e.id);
+    const quick = cut ? e.quick.slice(0, ENTRY_LINES) : e.quick;
+    const turn = () => {
+      if (!cut) reveal = { id: e.id, focus: null };
+      if (cut) whole.add(e.id);
+      else whole.delete(e.id);
+      view.refresh();
+    };
     return html`<div class=${classMap({ 'rec-item': true, x: true, open })} data-id=${e.id}>
       <button type="button" class="rec-t" aria-expanded=${String(open)} @click=${() => toggle(e.id)}><b class="rec-n">${entryHead(e)}</b>${visChip(e.vis)}</button>
       ${e.quick.length || (e.text && !open)
-        ? html`<div class="rec-body">${repeat(e.quick, (q, i) => `${q.at}:${i}`, (q) => html`<div class="rec-q"><span class="mut">${clockTime(q.at)}</span> ${withMentions(q.text, rec.people)}</div>`)}
-            ${e.text && !open ? html`<div class="rec-text">${withMentions(e.text, rec.people)}</div>` : nothing}</div>`
+        ? html`<div class="rec-body">${repeat(quick, (q, i) => `${q.at}:${i}`, (q) => html`<div class="rec-q"><span class="mut">${clockTime(q.at)}</span> ${withMentions(q.text, rec.people)}</div>`)}
+            ${e.text && !open ? html`<div class=${cut ? 'rec-text rec-start' : 'rec-text'}>${withMentions(e.text, rec.people)}</div>` : nothing}
+            ${long ? html`<button type="button" class="rec-whole" aria-expanded=${String(!cut)} @click=${turn}>${cut ? t('Показать целиком') : t('Свернуть')}</button>` : nothing}</div>`
         : nothing}
       ${open
         ? html`<div class="rec-more">
@@ -456,6 +482,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     else if (what === 'inv') send(id, addElement('items', { id: eid, name: t('Новый предмет'), qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null }));
     else send(id, addElement('pages', { id: eid, title: t('Новая страница'), text: '', ...vis }));
     opened.add(eid);
+    seek('');
     reveal = { id: eid, focus: what === 'diary' ? 'textarea' : '.rec-name' };
     view.refresh();
   }
@@ -465,6 +492,23 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
 
   // ── the tab ──
 
+  /**
+   * The list of a section. A long one has a search and its «+» above: under sixty things nobody finds it. `words`: what of an
+   * element is looked through.
+   */
+  function listOf<T extends { id: Id }>(id: Id, rec: Records, all: readonly T[], live: boolean, o: {
+    what: RecSection; add: string; max: number; count: number; words(x: T): Array<string | null>; item(x: T): Tpl; empty?: Tpl;
+  }): Tpl {
+    const plus = live ? addButton(id, rec, o.what, o.add, o.count >= o.max) : nothing;
+    if (all.length < SEARCH_FROM) return html`${repeat(all, (x) => x.id, o.item)}${all.length ? nothing : o.empty ?? nothing}${plus}`;
+    const list = all.filter((x) => found.has(x.id) || finds(find, o.words(x)));
+    for (const x of list) found.add(x.id);
+    return html`<div class="rec-find"><input class="rec-f" type="search" autocomplete="off" aria-label=${t('Найти в записях')} placeholder=${t('Найти в этом разделе')} .value=${find}
+        @input=${(e: Event) => { seek((e.currentTarget as HTMLInputElement).value); view.refresh(); }}>${plus}</div>
+      ${repeat(list, (x) => x.id, o.item)}
+      ${list.length ? nothing : html`<div class="mut sm rec-hint">${t('Ничего не нашлось.')}</div>`}`;
+  }
+
   /** Only the section on the screen is drawn; what is open in the others stays in `opened`. */
   function sectionBody(id: Id, rec: Records, live: boolean): Tpl {
     switch (section) {
@@ -472,21 +516,19 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
         return html`<div class="mut sm rec-hint">${isTouch()
           ? t('Долгое касание фигурки на сцене, «Записать»: создаёт карточку или открывает уже созданную.')
           : t('Правый клик по фигурке на сцене, «Записать»: создаёт карточку или открывает уже созданную.')}</div>
-          ${repeat(rec.people, (p) => p.id, (p) => personItem(id, rec, p, live))}
-          ${live ? addButton(id, rec, 'people', t('+ карточка'), rec.people.length >= LIMITS.people) : nothing}`;
-      case 'diary': {
-        const diary = [...rec.diary].reverse();
-        return html`${repeat(diary, (e) => e.id, (e) => entryItem(id, rec, e, live))}
-          ${diary.length ? nothing : html`<div class="mut sm rec-hint">${t('Записей пока нет. Клавиша N из любого места добавит строку в запись этой сессии.')}</div>`}
-          ${live ? addButton(id, rec, 'diary', t('+ запись'), rec.diary.length >= LIMITS.diary) : nothing}`;
-      }
+          ${listOf(id, rec, rec.people, live, { what: 'people', add: t('+ карточка'), max: LIMITS.people, count: rec.people.length,
+            words: (p) => [p.name, p.who, p.met, p.notes, ...p.tags], item: (p) => personItem(id, rec, p, live) })}`;
+      case 'diary':
+        return listOf(id, rec, [...rec.diary].reverse(), live, { what: 'diary', add: t('+ запись'), max: LIMITS.diary, count: rec.diary.length,
+          words: (e) => [entryHead(e), e.text, ...e.quick.map((q) => q.text)], item: (e) => entryItem(id, rec, e, live),
+          empty: html`<div class="mut sm rec-hint">${t('Записей пока нет. Клавиша N из любого места добавит строку в запись этой сессии.')}</div>` });
       case 'inv':
         return html`${live ? html`<div class="rec-ln rec-invline"><span class="mut sm">${t('Мои предметы видят:')}</span>${invSeg(id, invVis(rec.inventory, me(id)))}</div>` : nothing}
-          ${repeat(rec.inventory.items, (it) => it.id, (it) => itemItem(id, it, live))}
-          ${live ? addButton(id, rec, 'inv', t('+ предмет'), rec.inventory.items.length >= LIMITS.items) : nothing}`;
+          ${listOf(id, rec, rec.inventory.items, live, { what: 'inv', add: t('+ предмет'), max: LIMITS.items, count: rec.inventory.items.length,
+            words: (it) => [it.name, it.note, PLACE_WORD[it.where]], item: (it) => itemItem(id, it, live) })}`;
       case 'pages':
-        return html`${repeat(rec.pages, (p) => p.id, (p) => pageItem(id, p, live))}
-          ${live ? addButton(id, rec, 'pages', t('+ страница'), rec.pages.length >= LIMITS.pages) : nothing}`;
+        return listOf(id, rec, rec.pages, live, { what: 'pages', add: t('+ страница'), max: LIMITS.pages, count: rec.pages.length,
+          words: (p) => [p.title, p.text], item: (p) => pageItem(id, p, live) });
     }
   }
 
@@ -502,7 +544,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
           });
         }}>
       <div class="rec-sub" role="group" aria-label=${t('Разделы записей')}>${SECTIONS.map(([s, label]) => html`<button type="button" class="sh-btn" aria-pressed=${String(section === s)}
-        @click=${() => { section = s; view.refresh(); }}>${label}</button>`)}</div>
+        @click=${() => { section = s; seek(''); view.refresh(); }}>${label}</button>`)}</div>
       ${keyed(section, html`<div class="rec-section" data-section=${section}>${sectionBody(id, rec, live)}</div>`)}`;
   }
 

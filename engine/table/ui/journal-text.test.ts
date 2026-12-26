@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { journalFile, journalText, picked } from './journal-text.ts';
+import { dateWords, journalFile, journalText, picked } from './journal-text.ts';
 import type { LineView } from './journal-lines.ts';
 
 const at = (d: number, h: number, m: number): number => new Date(2027, 0, d, h, m).getTime();
@@ -25,4 +25,14 @@ test('the text: a heading for each day, one row for a line, however it was writt
     '00:05  — Раунд 2 —', '00:06  Ведущий: Дверь скрипит', '00:07  Ведущий: [Картинка: Письмо]', '',
   ]);
   assert.equal(journalFile(at(4, 0, 7)), 'journal-2027-01-04.txt');
+});
+
+test('a thousand lines ask for one formatter of their time', (t) => {
+  let made = 0;
+  const real = Intl.DateTimeFormat;
+  t.mock.method(Intl, 'DateTimeFormat', function (...a: ConstructorParameters<typeof real>) { made++; return new real(...a); });
+  const day = dateWords({ day: 'numeric', month: 'long' });
+  for (let i = 0; i < 1000; i++) day(at(1 + i % 28, 12, 0));
+  assert.equal(made, 1);
+  assert.equal(day(at(3, 12, 0)), '3 января');
 });

@@ -59,6 +59,23 @@ test('a section hears show and hide for its own switch and for the dock', () => 
   assert.deepEqual(seen, ['scene+', 'scene-', 'tokens+', 'tokens-', 'tokens+']);
 });
 
+test('each section keeps its own place of the scroll, and a new one starts at its top', () => {
+  const b = bench();
+  for (const id of ['tokens', 'scenes', 'settings']) b.shell.addTab({ id, label: id });
+  b.dock.show('gm');
+  const pages = b.shell.panel.querySelector('.gm-pages');
+  pages.scrollTop = 9000;
+  b.shell.show('scenes');
+  assert.equal(pages.scrollTop, 0);
+  pages.scrollTop = 300;
+  b.shell.show('tokens');
+  assert.equal(pages.scrollTop, 9000);
+  b.shell.show('scenes');
+  assert.equal(pages.scrollTop, 300);
+  b.shell.show('settings');
+  assert.equal(pages.scrollTop, 0);
+});
+
 test('a badge shows in the rail', () => {
   const b = bench();
   const tokens = b.shell.addTab({ id: 'tokens', label: 'Фигурки' });

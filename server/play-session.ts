@@ -152,8 +152,13 @@ export function openPlaySessions(o:{
   relay:{checkpoint():RelayCheckpoint;restore(r:RelayCheckpoint):void};
   /** The doors and what was seen on a map with walls; null on another. */
   walls?():Pick<Walls,'keep'|'restore'>|null;
-  /** `goesOn`: the evening of the scene before goes on here, so its journal and open requests stay. */
+  /** `goesOn`: the session came from another scene, and the open requests of the table with it. */
   clearRuntime(goesOn:boolean):void;resync():void;
+  /**
+   * The journal of the table. `began`: a session begins, not one that goes on from another scene. `takeBack`: the GM returns to
+   * its start, and what the record holds of the play goes from the journal (from, to: the server's clock).
+   */
+  journal?:{began():void;takeBack(from:number,to:number):void};
   chronicle?:false|{maxFileBytes?:number;maxFiles?:number};
   /** The record of the session stopped reaching the disk: told to the GM once, while `status().trouble` says so all along. */
   notice?(n:Notice):void;
@@ -165,6 +170,10 @@ export function openPlaySessions(o:{
   let baseline:SessionCheckpoint|null=null;
   let tag:string|null=null;
   let chronicle:Chronicle|null=null;
+  /** Something of the session did not reach the record: the journal may be the only place that has it. Kept in the file beside the status. */
+  let lossy=false;
+  /** The file says what `lossy` does. */
+  let lossyKept=true;
   let places:ChroniclePlace[]=[];
   const status=():PlaySessionStatus=>{
     const trouble=state.active?chronicle?.trouble():null;
@@ -174,7 +183,8 @@ export function openPlaySessions(o:{
     const kept=o.walls?.()?.keep();
     return {...captureCheckpoint(o.world,o.relay.checkpoint(),o.clock(),o.frames()),...(kept?{walls:kept}:{})};
   };
-  const persist=()=>{tag=atomic(file,{v:1,scene:o.scene,status:state,baseline},tag);};
+  const write=(status:PlaySessionStatus,start=baseline)=>{tag=atomic(file,{v:1,scene:o.scene,status,baseline:start,...(lossy?{lossy:true}:{})},tag);lossyKept=true;};
+  const persist=()=>write(state);
   /** The kept start that did not read: its bytes lie beside under their own name, and the GM's list of files names it. */
   let unread:FileProblem|null=null;
   /** The session the server before was recording when it fell. */
@@ -186,6 +196,7 @@ export function openPlaySessions(o:{
       tag=hash(raw);
       const stored=JSON.parse(raw.toString('utf8'));
       if(stored.v!==1||stored.scene!==o.scene||!stored.status||!Number.isSafeInteger(stored.status.rev)) throw new Error('неверное состояние сессии');
+      lossy=stored.lossy===true;
       baseline=stored.baseline===null?null:checkedCheckpoint(stored.baseline,o.scene,o.hooks);
       state={...state,...stored.status,rev:Math.max(state.rev,stored.status.rev+1),active:false,stoppedAt:stored.status.active?o.clock():stored.status.stoppedAt,hasStart:baseline!==null};
       if(stored.status.active===true&&baseline!==null) cut=stored.status;
@@ -225,6 +236,11 @@ export function openPlaySessions(o:{
     state={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
   }
   const onTrouble=(t:ChronicleTrouble|null)=>{
+    if(t&&!lossy) {lossy=true;lossyKept=false;}
+    if(!lossyKept) {
+      // at once: the server may fall before it closes. A full disk refuses this too: again when the lines are written again
+      try {persist();} catch(e) {o.log(`Сессия: пометка о неполной записи не сохранена: ${e instanceof Error?e.message:String(e)}`);}
+    }
     if(t) o.notice?.({level:'error',code:'internal',text:t.stopped
       ?`Запись сессии остановилась: ${t.why}. Дальше события не записываются`
       :`События сессии не записываются: ${t.why}. Сервер пробует снова с каждым новым событием`});
@@ -251,25 +267,29 @@ export function openPlaySessions(o:{
         if((current===null?null:hash(current))!==tag) return {ok:false,code:'stale',msg:'Сохранённый снимок изменён вне стола; действие отменено.'};
         if(req.action==='start') {
           const before=baseline;
-          const previous={...state};
+          const previous={...state},wasLossy=lossy;
           const snapshot=checkedCheckpoint(capture(),o.scene,o.hooks);
           const starting={rev:state.rev+1,active:false,id:randomUUID(),startedAt:o.clock(),stoppedAt:null,hasStart:true};
-          tag=atomic(file,{v:1,scene:o.scene,status:starting,baseline:snapshot},tag);
+          lossy=false;
+          try {write(starting,snapshot);} catch(e) {lossy=wasLossy;throw e;}
           baseline=snapshot;state=starting;
           chronicle=o.chronicle===false?null:openRecord(carrying);carrying=undefined;
-          if(o.chronicle!==false&&chronicle?.file()===null) {baseline=before;state=previous;chronicle=null;persist();return{ok:false,code:'internal',msg:'Не удалось открыть запись сессии.'};}
+          if(o.chronicle!==false&&chronicle?.file()===null) {baseline=before;state=previous;lossy=wasLossy;chronicle=null;persist();return{ok:false,code:'internal',msg:'Не удалось открыть запись сессии.'};}
+          if(chronicle?.trouble()) lossy=true;
           chronicle?.setPlaces(places);
           writeStart(snapshot);
           const recording={...state,active:true};
-          try { tag=atomic(file,{v:1,scene:o.scene,status:recording,baseline},tag);state=recording; }
-          catch(e) {chronicle?.close();chronicle=null;baseline=before;state=previous;try{persist();}catch{}throw e;}
+          try { write(recording);state=recording; }
+          catch(e) {chronicle?.close();chronicle=null;baseline=before;state=previous;lossy=wasLossy;try{persist();}catch{}throw e;}
           // the file holds a start that reads now
           unread=null;
-          clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(goesOn);o.resync();
+          clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(goesOn);
+          if(!goesOn) o.journal?.began();
+          o.resync();
         } else if(req.action==='stop') {
           const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
-          tag=atomic(file,{v:1,scene:o.scene,status:stopped,baseline},tag);
-          chronicle?.close();chronicle=null;state=stopped;
+          write(stopped);
+          state=stopped;chronicle?.close();chronicle=null;
         } else {
           const checked=checkedCheckpoint(baseline,o.scene,o.hooks);
           prepareRestore(o.world,checked,o.clock(),o.hooks);
@@ -280,9 +300,11 @@ export function openPlaySessions(o:{
           pruneResetCopies(path.dirname(file),o.scene,o.log,copy);
           // Validate references and merge runtime onto fresh sheets after the last disk operation.
           const fresh=prepareRestore(o.world,checked,o.clock(),o.hooks);
-          const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
-          tag=atomic(file,{v:1,scene:o.scene,status:stopped,baseline},tag);
-          chronicle?.close();chronicle=null;state=stopped;clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(false);
+          // stopped already: what was said since then is in no record, and the end of the session stays where it was
+          const stopped={...state,active:false,stoppedAt:state.active?o.clock():state.stoppedAt,rev:state.rev+1};
+          write(stopped);
+          state=stopped;chronicle?.close();chronicle=null;clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(false);
+          if(!lossy&&stopped.startedAt!==null&&stopped.stoppedAt!==null) o.journal?.takeBack(stopped.startedAt,stopped.stoppedAt);
           for(const c of fresh.chars) o.world.putChar(c);
           putLayout(o.world,fresh);o.world.setSettings(withPause(fresh.settings,o.world.settings));o.relay.restore(fresh.relay);
           if(checked.walls) o.walls?.()?.restore(checked.walls);
@@ -335,7 +357,7 @@ export function openPlaySessions(o:{
         if(chronicle.file()===null) {chronicle=null;return failed();}
         writeStart(snapshot);
         const recording={...state,active:true,id:was.id,startedAt:was.startedAt,stoppedAt:null,rev:state.rev+1};
-        tag=atomic(file,{v:1,scene:o.scene,status:recording,baseline},tag);state=recording;
+        write(recording);state=recording;
         o.changed?.();
         const text=`Запись сессии продолжена после перерыва в ${Math.max(1,Math.round(quiet/60_000))} мин. Если это другой вечер, остановите её и начните новую: «Сцена», «Остановить сессию».`;
         o.log(text);

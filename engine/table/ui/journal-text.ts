@@ -3,6 +3,7 @@
 
 import type { JournalEntry } from '../../../shared/protocol.ts';
 import { locale, t } from '../../../shared/i18n.ts';
+import { isMark } from '../../../shared/journal.ts';
 import type { LineView } from './journal-lines.ts';
 
 export type JournalPick = 'all' | 'roll' | 'cast' | 'say' | 'picture';
@@ -12,17 +13,27 @@ export const pickLabel = (p: JournalPick): string =>
   ({ all: t('Всё'), roll: t('Броски'), cast: t('Приёмы'), say: t('Сообщения'), picture: t('Показанное') })[p];
 
 /**
- * Rounds and the GM's service lines stand between the others: they are shown with all of them alone. A picture or a text
+ * Rounds, the marks of a session and the GM's service lines stand between the others: they are shown with all of them alone. A picture or a text
  * of an earlier evening (`shelf`) stands on the shelf of what the GM showed alone.
  */
-export const picked = (e: Pick<JournalEntry, 'kind'> & { shelf?: true }, p: JournalPick): boolean => (p === 'all' ? e.shelf !== true : e.kind === p);
+export const picked = (e: Pick<JournalEntry, 'kind'> & { shelf?: true; mark?: unknown }, p: JournalPick): boolean =>
+  (p === 'all' ? e.shelf !== true : e.kind === p && !isMark(e));
 
-export const lineTime = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+/**
+ * A moment in the words of the language, the formatter made once: `toLocaleTimeString` makes one at every call, and a journal of
+ * an evening asks twice for each of its hundreds of lines whenever one more comes.
+ */
+export function dateWords(o: Intl.DateTimeFormatOptions): (at: number) => string {
+  let made: Intl.DateTimeFormat | null = null;
+  return (ms) => (made ??= new Intl.DateTimeFormat(locale(), o)).format(ms);
+}
+export const lineTime = dateWords({ hour: '2-digit', minute: '2-digit' });
 /** On the shelf the pictures of several evenings stand together: the day tells more than the hour. */
-export const shelfDay = (at: number): string => new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
-export const lineDay = (at: number): string => new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+export const shelfDay = dateWords({ day: 'numeric', month: 'short' });
+export const lineDay = dateWords({ day: 'numeric', month: 'long', year: 'numeric' });
 
-function said(l: LineView): string {
+/** A line in words: who and what, as the file has it and as the search reads it. */
+export function said(l: LineView): string {
   if (l.kind !== 'msg') return `— ${l.text} —`;
   const b = l.body;
   const note = b.type !== 'roll' && b.note ? ` (${b.note})` : '';
