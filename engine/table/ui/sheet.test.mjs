@@ -420,7 +420,7 @@ test('«Персонаж»: six scores under the campaign labels; «Правка
   edit(b);
   for (const label of ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР']) assert.ok(fieldOf(body(), label), label);
   assert.equal(fieldOf(body(), 'ТЕЛ').value, '12');
-  assert.match(text(body()), /9,1 м \(30 фт\)/);
+  assert.match(text(body()), /9 м \(30 фт\)/);
   type(fieldOf(body(), 'ЛОВ'), '18');
   press(fieldOf(body(), 'ЛОВ'), 'Enter');
   type(fieldOf(body(), 'Хиты'), '-3');

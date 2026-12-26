@@ -1,5 +1,6 @@
 // What the layer of figurines offers the rest of the flat map: its interface and the pose an effect gives a figurine.
 
+import type { RingWay } from '../../engine/table/state/stride.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import type { DrawFrame } from '../app.ts';
 
@@ -53,8 +54,8 @@ export interface TokenLayer2d {
    * for a door the viewer cannot open: it takes the hover alone.
    */
   yieldTo(fn: BesideDoor): void;
-  /** A second line of the drag's read-out (the speed ring's «осталось …»); null for none. `warn`: over the speed. */
-  setNote(text: string | null, warn?: boolean): void;
+  /** A second line of the drag's read-out (the speed ring's «осталось …»); null for none. `warn`: over the speed; `way`: the drag as the speed counts it. */
+  setNote(text: string | null, warn?: boolean, way?: RingWay): void;
   dispose(): void;
 }
 

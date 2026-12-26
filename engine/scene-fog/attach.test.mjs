@@ -7,6 +7,7 @@ import { mock, test } from 'node:test';
 import * as THREE from 'three';
 import { encodeIds } from '../../shared/sight/codec.ts';
 import { gridId } from '../../shared/sight/grid.ts';
+import '../table/ui/page-timers.mjs';
 
 const traces = (globalThis.__traces = { shown: [] });
 registerHooks({

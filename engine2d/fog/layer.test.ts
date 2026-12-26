@@ -119,5 +119,7 @@ test('with every canvas kept aside gone the map is dark, not bare', (t) => {
   const p = fogged(t);
   assert.ok(p.look(10).includes('cache on scratch'));
   p.lose();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   assert.deepEqual(p.look(10), ['layer filled']);
+  t.mock.timers.runAll();
 });

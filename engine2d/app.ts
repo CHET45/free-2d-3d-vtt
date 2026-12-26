@@ -7,7 +7,7 @@ import '../engine/shell/shell.css';
 import '../engine/shell/contrast.css';
 import './app.css';
 import { bindHome } from '../engine/home-key.ts';
-import { forgetAside, onAsideLost, watchCanvasLoss } from '../engine/shell/canvas-loss.ts';
+import { CALM_MS, forgetStuck, onAsideLost, watchCanvasLoss, watchReturn, worthReload } from '../engine/shell/canvas-loss.ts';
 import { uiScale } from '../engine/shell/ui-scale.ts';
 import { barBottom, bindStageKeys, BOTTOM_PANEL_PX, BRING_ROOM_PX, bringShift, openStage, reachByTab, TOP_ROW_PX } from '../engine/stage-keys.ts';
 import { watchDpr } from '../engine/dpr.ts';
@@ -232,14 +232,28 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     layers.set(name, layer);
   }
   const top = layers.get('tools')!.canvas;
-  watchCanvasLoss([...layers.values()].map((l) => l.canvas), {
-    lost: () => { stack.style.visibility = 'hidden'; },
-    back() {
-      stack.style.visibility = '';
-      markDirty();
+  let calmTimer = 0;
+  const calm = (): void => {
+    calmTimer = window.setTimeout(() => forgetStuck(() => sessionStorage), CALM_MS);
+  };
+  calm();
+  const canvasWatch = watchCanvasLoss([...layers.values()].map((l) => l.canvas), {
+    lost() {
+      stack.style.visibility = 'hidden';
+      clearTimeout(calmTimer);
     },
+    // drawn before it is seen: a layer that came back late lies empty until the next frame, and that may be the fog
+    back: () => markDirty(),
+    shown() {
+      stack.style.visibility = '';
+      calm();
+    },
+    gone: (canvas) => (canvas as HTMLCanvasElement).getContext('2d')?.isContextLost?.() === true,
     // everything the table shows is on the server
-    stuck: () => location.reload(),
+    stuck() {
+      if (worthReload(() => sessionStorage)) location.reload();
+      else showFatal(root, t('Карта не рисуется'), t('Браузер отобрал память у картинки карты и не возвращает её. Закройте лишние вкладки и программы, потом обновите страницу.'));
+    },
     after(fn, ms) {
       const id = setTimeout(fn, ms);
       return () => clearTimeout(id);
@@ -247,9 +261,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     visible: () => document.visibilityState === 'visible',
   });
   onAsideLost(() => markDirty());
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') forgetAside();
-  });
+  watchReturn();
   const fxLabels = document.createElement('div');
   fxLabels.className = 'map2d-fx-labels';
   fxLabels.style.zIndex = '45';
@@ -350,6 +362,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     shown = snapView(view, screen, dpr);
     // in this very frame: until the next one the wiped canvases would show as a flash of nothing
     drawDirty();
+    canvasWatch.drawn();
     request();
   };
 
@@ -518,6 +531,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     for (const t of [...ticks]) if (t(dt, time)) again = true;
     input.frame();
     if (drawDirty()) again = true;
+    if (canvasWatch.drawn()) again = true;
     // behind the loading screen frames go on: the screen measures their calm before it goes
     if (!loadingScreen.closed()) {
       loading.frame(time);

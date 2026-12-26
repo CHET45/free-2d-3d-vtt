@@ -393,7 +393,7 @@ test('the read-out of a move stays over the figure and goes with the next click'
   w.frame();
   const label = readout(w);
   assert.equal(label.classList.contains('hidden'), false);
-  assert.match(label.children[0].textContent, /^2,0 м \(6,6 фт\)$/);
+  assert.match(label.children[0].textContent, /^2 м \(7 фт\)$/);
   // the table repeats where the token now stands: the read-out stays
   w.manager.move('a', [2, 0, 0], w.manager.handle('a').facing());
   w.frame();

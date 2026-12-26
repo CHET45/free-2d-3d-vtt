@@ -1,5 +1,6 @@
 // What the parts of the layer of figurines share: the figurines on this page, the one in hand, what is marked and posed.
 
+import type { RingWay } from '../../engine/table/state/stride.ts';
 import type { TokenDisplay } from '../../engine/table/tokens/types.ts';
 import type { createEdgeHold } from '../../engine/stage-keys.ts';
 import type { PlateData } from '../../engine/table/tokens/plates.ts';
@@ -64,7 +65,7 @@ export interface LayerState {
   /** What effects add to the figurines, all channels together. */
   poses: ReadonlyMap<Id, TokenPose2d>;
   /** The second line of the drag's read-out. */
-  note: { text: string; warn: boolean } | null;
+  note: { text: string; warn: boolean; way: RingWay | null } | null;
   plateHidden: ((id: Id, x: number, z: number) => boolean) | null;
   /** The door under the pointer (engine2d/doors.ts). */
   beside: BesideDoor;

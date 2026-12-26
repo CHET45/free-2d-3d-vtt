@@ -3,7 +3,7 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { wayMetres, wayOver, withRise } from '../../shared/diagonal.ts';
-import { formatDistance } from '../../shared/units.ts';
+import { formatDistance, formatFeet, metresToFeet } from '../../shared/units.ts';
 import { measureNow } from '../settings/measure.ts';
 import type { CameraRig } from './camera';
 import { t } from '../../shared/i18n.ts';
@@ -167,8 +167,9 @@ export function createRuler(o: Options): Ruler {
       const legs = all.length - 1;
       if (legs > 1) lines.push(t`последний отрезок ${formatDistance(length(all.slice(legs - 1)))}`);
       const high = Math.abs(airRise(all[0], all[legs]));
-      if (high > 0) lines.push(t`с разницей высот ${formatDistance(high)}`);
       const rise = floorOf(all[legs]) - floorOf(all[0]);
+      // heights over one floor are the whole feet given to the figurines
+      if (high > 0) lines.push(t`с разницей высот ${Math.abs(rise) < 0.01 ? formatFeet(Math.round(metresToFeet(high))) : formatDistance(high)}`);
       if (liftOf(all[0]) === 0 && liftOf(all[legs]) === 0 && Math.abs(rise) >= 0.3) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} старта на ${formatDistance(Math.abs(rise))}`);
       label.replaceChildren(...lines.map((t) => Object.assign(document.createElement('div'), { textContent: t })));
     }

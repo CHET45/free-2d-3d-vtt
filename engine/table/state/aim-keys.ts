@@ -9,7 +9,7 @@ import { FT, formatDistance } from '../../../shared/units.ts';
 import type { KeyPress } from '../../input-core.ts';
 import { inArea, landing } from '../../../shared/fx/geometry.ts';
 import { ARROWS, onStage } from '../../stage-keys.ts';
-import { solveAim, type AimCard, type AimFigure, type AimInput, type AimSolution, type AimThing } from './aim.ts';
+import { aimMarks, solveAim, type AimCard, type AimFigure, type AimInput, type AimSolution, type AimThing } from './aim.ts';
 
 export interface AimKeysHost {
   card: AimCard;
@@ -60,8 +60,14 @@ const things = (h: AimKeysHost): Target[] => {
   return h.things().filter((o) => kind === 'any' || o.cursed).map(({ id, p, r }) => ({ id, p, r, thing: true }));
 };
 
+interface Aimed extends Target {
+  /** Metres to it. */
+  far: number;
+  sol: AimSolution;
+}
+
 /** What Tab goes round: in range, the nearest first, the things after the figurines and the caster himself last. */
-function targets(h: AimKeysHost, caster: AimInput['caster']): Array<Target & { far: number }> {
+function targets(h: AimKeysHost, caster: AimInput['caster']): Aimed[] {
   const { target, range } = h.card;
   const alone = (f: AimFigure): AimSolution => solveAim({ target: { kind: 'token' }, range, caster, picked: f, ground: null, others: [] });
   const reached = (f: AimFigure): boolean => {
@@ -70,8 +76,11 @@ function targets(h: AimKeysHost, caster: AimInput['caster']): Array<Target & { f
     if (target.kind === 'point') return sol.over === null;
     return sol.area === null ? alone(f).over === null : sol.targets.includes(f.id);
   };
-  const near = (list: Target[]): Array<Target & { far: number }> => list.filter(reached)
-    .map((f) => ({ ...f, far: alone(f).distance * FT }))
+  const near = (list: Target[]): Aimed[] => list.filter(reached)
+    .map((f) => {
+      const sol = alone(f);
+      return { ...f, far: sol.distance * FT, sol };
+    })
     .sort((a, b) => a.far - b.far || (a.id < b.id ? -1 : 1));
   const self: Target[] = target.kind === 'token' ? [{ ...caster, thing: false }] : [];
   return [...near(h.figures().map((f) => ({ ...f, thing: false }))), ...near(things(h)), ...near(self)];
@@ -150,7 +159,7 @@ export function pressAimKey(k: KeyPress, h: AimKeysHost, now: KeyAim | null): Ke
     const name = h.name(next.id) || (next.thing ? t('Предмет') : t('Фигурка'));
     const ground = target.kind === 'point' ? placeAt(h, caster, next) : null;
     const { area } = solveAim({ target, range, caster, picked: null, ground, others: [] });
-    const said = next.id === caster.id ? t`${name}, на себя · ${i + 1} из ${list.length}` : t`${name} · ${formatDistance(next.far)} · ${i + 1} из ${list.length}`;
+    const said = next.id === caster.id ? t`${name}, на себя · ${i + 1} из ${list.length}` : t`${name} · ${formatDistance(next.far, ...aimMarks(h.card, next.sol))} · ${i + 1} из ${list.length}`;
     h.say([said, ...inside(h, caster, area)].join(' · '));
     return {
       id: next.id, thing: next.thing,
@@ -192,6 +201,7 @@ export function pressAimKey(k: KeyPress, h: AimKeysHost, now: KeyAim | null): Ke
     return now;
   }
   const said = touched(h, caster, to);
-  h.say([formatDistance(reach(to).distance * FT), ...(said ? [said] : [])].join(' · '));
+  const sol = reach(to);
+  h.say([formatDistance(sol.distance * FT, ...aimMarks(h.card, sol)), ...(said ? [said] : [])].join(' · '));
   return { id: null, thing: false, ground: to, dir: null };
 }

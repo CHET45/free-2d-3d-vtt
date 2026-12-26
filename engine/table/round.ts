@@ -1,7 +1,8 @@
 // The round bar of a page, the same on the 3D and the 2D client: «Раунд N» in the top region of the shell (the shell
 // places it beside the top-left block, layout.ts placeTurn) with the GM's buttons, and a short toast when the round
 // changes. While the GM keeps an order of turns, the same place shows it, a player hears that he is next and of his own turn, and the camera
-// brings whose turn it is into the picture where the viewer lets it (menu «⋯»). The 3D page adds the chips, the speed ring and the hit point numbers over it (turns.ts).
+// brings whose turn it is into the picture where the viewer lets it (menu «⋯»; ui/turn-camera.ts). The 3D page adds the
+// chips, the speed ring and the hit point numbers over it (turns.ts).
 
 import './turns.css';
 import { t } from '../../shared/i18n.ts';
@@ -12,6 +13,7 @@ import { isMine } from './state/can.ts';
 import { roundLabel, turnCall } from './state/turn.ts';
 import type { Table } from './table.ts';
 import { mountTurnBar } from './ui/turn-bar.ts';
+import { createTurnCamera } from './ui/turn-camera.ts';
 import type { Tpl } from './ui/view.ts';
 
 export interface RoundOptions {
@@ -38,6 +40,9 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
   });
   shell.setTurn(bar);
 
+  // a television holds the whole party in the picture instead (engine/net/tv/follow.ts)
+  const camera = createTurnCamera(ctx.root, store, () => shell.following(table.role) && !onTv(), (id) => table.bringToken(id));
+
   /** The round the page last showed; null before the first snapshot. */
   let shown: number | null = null;
   /** Whose turn the page last showed. */
@@ -46,14 +51,16 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
     const at = store.turn()?.queue?.at ?? null;
     if (at === turnOf) return null;
     turnOf = at;
-    if (!byDelta || at === null) return null;
+    if (!byDelta || at === null) {
+      camera.turn(null);
+      return null;
+    }
     const { now, next } = turnCall(store.turn()?.queue, (id) => {
       const c = store.charOf(id);
       return c !== undefined && isMine(store.me(), c);
     });
     if (now !== null) o.sound?.();
-    // a television holds the whole party in the picture instead (engine/net/tv/follow.ts)
-    if (shell.following(table.role) && !onTv()) table.bringToken(at);
+    camera.turn(at);
     return now !== null ? t`Ваш ход: ${store.nameOf(now)}` : next !== null ? t`Вы следующий: ${store.nameOf(next)}` : null;
   };
   /** The page last showed that the fight had ended. */
@@ -88,6 +95,7 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
     refresh: () => bar.refresh(),
     dispose() {
       dead = true;
+      camera.dispose();
       shell.setTurn(null);
       bar.dispose();
       barHost.remove();

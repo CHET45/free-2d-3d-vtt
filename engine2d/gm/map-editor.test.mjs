@@ -199,10 +199,16 @@ test('a dark place: the choice gives a torch and a little more, the number is in
   assert.equal(far.value, '30');
   type(far, '60');
   far.blur();
+  assert.match(text(far.parentElement), /\(18 м\)/, 'as the tables read it, not 18,3');
   click(p.button('Поставить лампу'));
   p.mode().click(p.ptr(50, 40));
+  const lit = p.field('Лампа 1');
+  type(lit, '40');
+  lit.blur();
+  assert.match(text(lit.parentElement), /\(12 м\)/);
   click(p.button('Сохранить'));
   const [body] = p.posts;
+  assert.equal(body.lamps[0].r, 12.192);
   assert.deepEqual([body.sight, body.dark, body.lamps.map((l) => l.at)], [18.288, 'night', [[5, 4]]]);
 });
 

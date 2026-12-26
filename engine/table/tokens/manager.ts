@@ -14,10 +14,11 @@ import { BARE_COLOR, BASE_TRIANGLES, GHOST_OPACITY, createBase, createRings } fr
 import type { RingSpot } from './chrome.ts';
 import { billboardAngles, plateLevel } from './math.ts';
 import { createMoveMeasure } from './measure.ts';
-import { pickToken, screenBox } from './pick.ts';
+import { pickToken, screenBox, type PickHit } from './pick.ts';
 import type { PickItem } from './pick.ts';
 import { createPlates } from './plates.ts';
 import type { PlateData, PlateItem } from './plates.ts';
+import type { Pointer } from '../../input-core.ts';
 import { createPointer } from './pointer.ts';
 import { cameraAhead } from './screen.ts';
 import type { MeasureRequest, PointerToken } from './pointer.ts';
@@ -434,7 +435,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
   const boxFeet = new THREE.Vector3();
   const bodyFeet = new THREE.Vector3();
 
-  const pickAt = (x: number, y: number, slack: number, filter?: (h: TokenActor) => boolean): Id | null => {
+  const hitAt = (x: number, y: number, slack: number, filter?: (h: TokenActor) => boolean): PickHit | null => {
     pickItems.length = 0;
     for (const e of entries.values()) {
       if (!e.view.shown || (filter && !filter(e.view.handle))) continue;
@@ -455,8 +456,10 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       pickItems.push(item);
     }
     if (pickItems.length === 0) return null;
-    return pickToken(pickItems, host.camera, host.canvas.getBoundingClientRect(), x, y, slack, depthAt)?.id ?? null;
+    return pickToken(pickItems, host.camera, host.canvas.getBoundingClientRect(), x, y, slack, depthAt);
   };
+  const pickAt = (x: number, y: number, slack: number, filter?: (h: TokenActor) => boolean): Id | null => hitAt(x, y, slack, filter)?.id ?? null;
+  let doorAt: ((p: Pointer) => (() => void) | null) | null = null;
 
   /** Where the figurines the viewer can take hold of stand on the canvas. */
   const graspable = (width: number, height: number): ScreenBox[] => {
@@ -513,6 +516,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       return () => clearTimeout(timer);
     },
     pick: (x, y, finger) => pickAt(x, y, finger ? TOUCH_SLACK : MOUSE_SLACK),
+    door: (p) => (doorAt !== null && hitAt(p.x, p.y, p.mouse ? MOUSE_SLACK : TOUCH_SLACK)?.past ? doorAt(p) : null),
     ground: (x, y, from) => host.pickGround(x, y, from),
     token(id) {
       const e = entries.get(id);
@@ -806,10 +810,13 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       dirty = true;
     },
     inHand: () => pointer.inHand(),
-    measureNote: (text, warn) => measure.note(text, warn),
+    measureNote: (text, warn, way) => measure.note(text, warn, way),
 
     pick(clientX, clientY, filter) {
       return pickAt(clientX, clientY, host.device.coarse ? TOUCH_SLACK : MOUSE_SLACK, filter);
+    },
+    setDoors(fn) {
+      doorAt = fn;
     },
     graspable,
     handle: (id) => entries.get(id)?.view.handle ?? null,

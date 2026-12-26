@@ -940,6 +940,11 @@ export interface AbilityRoll {
    * at a target farther than this, and still within `range`, rolls with disadvantage. Absent: the whole range is normal.
    */
   near?: number;
+  /**
+   * The saving throw of whoever the cast takes: which of the six abilities (0..5), and `half` where a success leaves half of
+   * the damage. Only shown, with the save DC of the caster's sheet; nobody rolls it by itself and nothing follows from it.
+   */
+  save?: { stat: number; half?: true };
 }
 
 /**

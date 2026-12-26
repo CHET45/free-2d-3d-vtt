@@ -13,7 +13,7 @@ import { followMeasure, measureNow } from '../../engine/settings/measure.ts';
 import { mountHpPops } from '../../engine/table/hp-pops.ts';
 import { mountLastingRows } from '../../engine/table/lasting-rows.ts';
 import { hasSheet } from '../../engine/table/state/read.ts';
-import { createStrideLog, speedRing } from '../../engine/table/state/stride.ts';
+import { createStrideLog, speedRing, strideRound } from '../../engine/table/state/stride.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { attachAuras2d } from './auras.ts';
@@ -77,7 +77,7 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
     ctx.markDirty('under');
     ctx.markDirty('tools');
   });
-  const round = (): number => store.turn()?.round ?? 1;
+  const round = (): number | null => strideRound(store.turn());
   let dead = false;
   let on = hintsNow().speed;
   const placeAll = (): void => {
@@ -137,7 +137,10 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
     const from = s.held ? (last ? [last[0], last[2]] : tokens.heldFrom() ?? now) : now;
     const dragged = s.held ? wayOf(now[0] - from[0], now[1] - from[1]) : NO_WAY;
     const ring = speedRing(s.speed, log.spent(s.id, round()), dragged, measureNow());
-    tokens.setNote(s.held && dragged.line > 0.05 ? ring.text : null, ring.over);
+    // in peace nobody counts: the ring only says how far a round goes
+    const fight = round() !== null;
+    const over = ring.over && fight;
+    tokens.setNote(s.held && fight && dragged.line > 0.05 ? ring.text : null, over, ring.way);
     if (ring.left <= 0) return;
     const [cx, cy] = f.toScreen(from[0], from[1]);
     g.beginPath();
@@ -153,7 +156,7 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
     g.fillStyle = RING_FILL;
     g.fill();
     g.lineWidth = 1.5;
-    g.strokeStyle = ring.over ? RING_OVER : RING_EDGE;
+    g.strokeStyle = over ? RING_OVER : RING_EDGE;
     g.stroke();
   });
   // the ring follows a figurine on its way and in hand: drawn again whenever the figurines are

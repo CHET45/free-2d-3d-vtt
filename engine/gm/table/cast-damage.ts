@@ -7,10 +7,12 @@ import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
+import { describeSave } from '../../../shared/fx/describe.ts';
 import { nameKey } from '../../../shared/ids.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { JournalCast, JournalEntry, JournalFigure, RollEvent } from '../../../shared/protocol.ts';
 import type { Hp } from '../../../shared/view.ts';
+import { statLabelsOf } from '../../table/state/magic.ts';
 import { rollName } from '../../table/state/rolls.ts';
 import type { Target } from '../../table/state/store.ts';
 import type { Table } from '../../table/table.ts';
@@ -114,6 +116,12 @@ export function mountCastDamage(table: Table): void {
     return damageAfter(journal.entries(), id, store.token(c.caster.token)?.char ?? null);
   }
 
+  /** The saving throw it asked of the targets, as the line keeps it: the sheet may change after, the caster may leave. */
+  function saveOf(c: JournalCast): string {
+    const save = c.gm?.save;
+    return describeSave(save, statLabelsOf(store), save?.dc ?? null);
+  }
+
   function deal(id: string, act: 'dmg' | 'heal', n: number | undefined): void {
     const c = castOf(id);
     if (!c || n === undefined) return;
@@ -137,6 +145,7 @@ export function mountCastDamage(table: Table): void {
     const d = draftOf(id);
     const rows = rowsOf(c, d);
     const roll = rollOf(id, c);
+    const save = saveOf(c);
     const typed = d.typed ?? (roll ? String(roll.total) : '');
     const n = readAmount(typed);
     const here = rows.filter((r) => r.hp !== null);
@@ -164,7 +173,7 @@ export function mountCastDamage(table: Table): void {
       </div>
       <div class="hpop-note">${roll && d.typed === null ? t`Из броска «${rollName(roll) || roll.formula}».` : nothing}
         ${n === undefined ? t('Впишите число: стол сам ничего не считает.') : t`Половина — ${shareOf(n, 'half')}.`}
-        ${d.done ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
+        ${save ? html`<div class="gm-hits-save">${save}</div>` : nothing}${d.done ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
       ${here.length > 2 ? html`<div class="gm-hit"><span class="gm-hit-name">${t`Всем сразу: ${here.length}`}</span>${seg(here.map((r) => r.token), t('Всем сразу'), null)}</div>` : nothing}
       ${c.gm?.also ? html`<div class="hpop-note">${t`Игрок не видел, но в области: ${c.gm.also.map((f) => f.name).join(', ')}. Решите, задело ли их.`}</div>` : nothing}
       ${rows.length > 0 ? html`<div class="gm-hit-list">${repeat(rows, (r) => r.token, row)}</div>`

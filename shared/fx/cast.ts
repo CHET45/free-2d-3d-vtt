@@ -178,7 +178,7 @@ export function prepareCast(input: CastInput, path: string, out: Issue[]): CastP
     move,
     committed,
     fx,
-    gm: { ability: ability.id, audience, over, hidden: hidden.slice(0, LIMITS.castTargets).map(figure) },
+    gm: { ability: ability.id, audience, over, ...(over === null || ability.range === null ? {} : { range: ability.range }), hidden: hidden.slice(0, LIMITS.castTargets).map(figure) },
   };
   return { event, audience, commit };
 }

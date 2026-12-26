@@ -1,7 +1,7 @@
 // The round bar with the order of turns under it: nothing while the GM keeps none, portraits with the one whose turn it is,
 // the player's own roll of initiative; on the GM's page the switch, the buttons and the list.
 
-import { byText, click, dom, text, type } from './fake-html.mjs';
+import { byText, click, dom, FakeEvent, text, type } from './fake-html.mjs';
 import { card, gm, sheet, snapshot, tableBench, token } from './bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
@@ -94,6 +94,94 @@ test('the camera stays when whose turn it is can be seen, and goes no nearer whe
   queue('t1');
   queue('x1');
   assert.equal(b.app.flights.length, 1, 'the GM holds it');
+});
+
+test('the camera waits for the hand: it goes when the figurine or the map is let go, and only if the turn is still his', async () => {
+  const b = tableBench();
+  attachRound(b.table);
+  const at = (id, x) => token(id, 'mahito', { p: [x, 0, 0] });
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), card('mahito', 'Махито')], tokens: [token('t1', 'yuli', { p: [1, 0, 1] }), at('x1', 40), at('x2', -40)] }));
+  const queue = (now) => {
+    b.socket.fire('delta', { turn: { round: 1, queue: { at: now, list: [{ token: 't1' }, { token: 'x1' }, { token: 'x2' }] } } });
+    dom.flush();
+  };
+  const press = (type, pointerId, isPrimary = true) => document.body.dispatchEvent(new FakeEvent(type, { bubbles: true, pointerId, isPrimary, pointerType: 'touch' }));
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  queue('t1');
+  press('pointerdown', 1);
+  press('pointerdown', 2, false);
+  queue('x1');
+  assert.equal(b.app.flights.length, 0, 'two fingers move the map');
+  press('pointerup', 1);
+  await later();
+  assert.equal(b.app.flights.length, 0, 'one is still down');
+  press('pointerup', 2);
+  await later();
+  assert.equal(b.app.flights.length, 1);
+  assert.ok(b.app.flights[0].target[0] > 0);
+  // led by the keys: no pointer tells that it was put down, the table does
+  b.table.store.hold('t1');
+  queue('x2');
+  assert.equal(b.app.flights.length, 1);
+  b.table.store.release('t1');
+  b.table.store.hold('t1');
+  b.table.store.moveToken('t1', [1.5, 0, 1], 0);
+  await later();
+  assert.equal(b.app.flights.length, 1);
+  b.table.store.drop('t1', [1.5, 0, 1], 0);
+  await later();
+  assert.equal(b.app.flights.length, 2);
+  // the turn went on meanwhile to one who is in the picture
+  press('pointerdown', 1);
+  queue('x1');
+  queue('t1');
+  press('pointerup', 1);
+  await later();
+  assert.equal(b.app.flights.length, 2);
+});
+
+test('the waiting camera asks anew whether it follows, and a hand let go outside the window holds nothing', async () => {
+  const heard = new Map();
+  const add = globalThis.addEventListener;
+  globalThis.addEventListener = (type, fn) => heard.set(type, fn);
+  const b = tableBench();
+  attachRound(b.table);
+  globalThis.addEventListener = add;
+  const at = (id, x) => token(id, 'mahito', { p: [x, 0, 0] });
+  b.connect(snapshot({ chars: [card('mahito', 'Махито')], tokens: [at('x1', 40), at('x2', -40)] }));
+  const queue = (now) => b.socket.fire('delta', { turn: { round: 1, queue: { at: now, list: [{ token: 'x1' }, { token: 'x2' }] } } });
+  const mouse = (type, buttons) => document.body.dispatchEvent(new FakeEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, pointerType: 'mouse', buttons }));
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  const { shell } = b.app.ctx.ui;
+  const finger = (type) => document.body.dispatchEvent(new FakeEvent(type, { bubbles: true, pointerId: 2, isPrimary: true, pointerType: 'touch', buttons: 0 }));
+  mouse('pointerdown', 1);
+  queue('x1');
+  shell.setFollow(false);
+  mouse('pointerup', 0);
+  await later();
+  assert.equal(b.app.flights.length, 0, 'switched off meanwhile');
+  shell.setFollow(true);
+  mouse('pointerdown', 1);
+  queue('x2');
+  mouse('pointermove', 1);
+  await later();
+  assert.equal(b.app.flights.length, 0, 'still held');
+  mouse('pointermove', 0);
+  await later();
+  assert.equal(b.app.flights.length, 1, 'let go outside');
+  mouse('pointerdown', 1);
+  queue('x1');
+  heard.get('blur')();
+  await later();
+  assert.equal(b.app.flights.length, 2, 'the window left');
+  finger('pointerdown');
+  queue('x2');
+  finger('pointermove');
+  await later();
+  assert.equal(b.app.flights.length, 2, 'a finger is down until it goes up, whatever its moves say of buttons');
+  finger('pointerup');
+  await later();
+  assert.equal(b.app.flights.length, 3);
 });
 
 test('one met and out of sight stands there grey under the name the player knows; its turn neither calls him nor leads his camera', () => {

@@ -10,11 +10,15 @@ import { starter } from '../../shared/starter.ts';
 
 /** A switch takes some seconds, a failed one twice as long; past this it is a lost link like any other. */
 export const CURTAIN_MS = 40_000;
+/** It has come in by then (`bl-veil` of engine/loading/markup.ts) and nothing shows through. */
+const SHUT_MS = 500;
 
 export interface Curtain {
   /** The server leaves for another scene, or for another campaign. */
   raise(title?: string, what?: 'campaign'): void;
   up(): boolean;
+  /** Nothing of the page is seen behind it: what draws the scene may rest, as in a hidden tab. */
+  hides(): boolean;
   /** The table's socket came up or went down. */
   linked(up: boolean): void;
   /** A check of the served scene ended and the page stays. `served`: the server answered, with the scene of this page. */
@@ -51,6 +55,7 @@ export function createCurtain(env: { now(): number; draw(title: string | undefin
       env.changed?.(true);
     },
     up: () => off !== null,
+    hides: () => off !== null && env.now() - since > SHUT_MS,
     linked(up) {
       link = up;
       if (!up) cut = true;
@@ -79,7 +84,8 @@ function draw(title: string | undefined, what: 'campaign' | undefined, at: () =>
 const watchers = new Set<(up: boolean) => void>();
 export const curtain = createCurtain({ now: () => performance.now(), draw, changed: (up) => watchers.forEach((fn) => fn(up)) });
 
-/** After the curtain fell over the page (true) or went and left it where it was (false). */
-export function onCurtain(fn: (up: boolean) => void): void {
+/** After the curtain fell over the page (true) or went and left it where it was (false). Returns what takes `fn` off. */
+export function onCurtain(fn: (up: boolean) => void): () => void {
   watchers.add(fn);
+  return () => watchers.delete(fn);
 }

@@ -149,9 +149,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     yieldTo(fn) {
       state.beside = fn;
     },
-    setNote(text, warn = false) {
-      const next = text ? { text, warn } : null;
-      if (next?.text === state.note?.text && next?.warn === state.note?.warn) return;
+    setNote(text, warn = false, way) {
+      const next = text ? { text, warn, way: way ?? null } : null;
+      if (next?.text === state.note?.text && next?.warn === state.note?.warn && next?.way?.m === state.note?.way?.m) return;
       state.note = next;
       ctx.markDirty('tools');
     },

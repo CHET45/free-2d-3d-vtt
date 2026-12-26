@@ -11,6 +11,13 @@
   "cost": "3-й круг, действие",
   "range": 150,
   "target": { "kind": "point", "area": { "shape": "circle", "radius": 20 } },
+  "roll": {
+    "damage": "8d6",
+    "save": {
+      "stat": 1,
+      "half": true
+    }
+  },
   "fx": {
     "palette": { "hot": "#ffe08a" },
     "blocks": [

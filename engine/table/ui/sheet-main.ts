@@ -25,7 +25,7 @@ import { damageFormula } from '../state/rolls.ts';
 import { parseMax, parseNumber, parseText } from '../state/parse.ts';
 import { drawnIcon } from './ability-icon.ts';
 import { field } from './field.ts';
-import { abilityMark, abilityTarget } from './hotbar.ts';
+import { abilityMark, abilityRolls, abilityTarget } from './hotbar.ts';
 import { infoTip } from './info-tip.ts';
 import { openNumberPop } from './number-pop.ts';
 import { counterStep, isStep, latestCounter, readVital, safeColor, twoStep, typedStep } from './parts.ts';
@@ -228,12 +228,13 @@ function techniques(ctx: SectionCtx): Tpl {
     const mark = abilityMark(a);
     const chips = a.cost.split(/\s*,\s*/).filter(Boolean);
     const aim = abilityTarget(table, a, true);
+    const rolls = abilityRolls(table, a, c);
     // castBy 'gm': on the sheet and in the export, but only the GM sees and casts it; never on a panel.
     const gmCast = 'castBy' in a && a.castBy === 'gm';
     return itemRow(ctx, `tech:${id}`, html`<b>${drawnIcon(a.icon, 20) ?? html`<span class="ability-glyph-t" style=${`color:${safeColor(a.icon.color)}`}>${a.icon.glyph}</span>`} ${a.name}</b>
       ${mark ? html`<span class="sh-chip sheet-draft">${mark}</span>` : nothing}${gmCast ? html`<span class="sh-chip">${t('применяет ведущий')}</span>` : nothing}${chips.map((x) => html`<span class="sh-chip">${x}</span>`)}`,
     () => html`${a.description ? html`<div class="sheet-text">${a.description}</div>` : nothing}
-      <div class="ln">${aim ? html`<span class="sh-chip">${aim}</span>` : nothing}${gmCast ? gmCastButton(ctx, id) : onBar(ctx, { kind: 'technique', id })}</div>`);
+      <div class="ln">${rolls ? html`<span class="sh-chip">${rolls}</span>` : nothing}${aim ? html`<span class="sh-chip">${aim}</span>` : nothing}${gmCast ? gmCastButton(ctx, id) : onBar(ctx, { kind: 'technique', id })}</div>`);
   };
   // a phone has neither cells nor an aim (ability-control.ts `barred`): said where they are looked for, or he looks on
   const phone = !gm && list.length > 0 && table.phoneCasts !== true && isPhone();

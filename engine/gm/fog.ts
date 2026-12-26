@@ -17,7 +17,7 @@ import { mountView } from '../table/ui/view.ts';
 import type { View } from '../table/ui/view.ts';
 import { metres as between, numberField } from './objects/card-gm.ts';
 import { blindLine, darkLine, eyesPoints, fogLine, mainLine } from './fog-view.ts';
-import { feetToMetres, metresToFeet } from '../../shared/units.ts';
+import { feetToMetres, metresToFeet, shownMetres } from '../../shared/units.ts';
 import { decimal, t } from '../../shared/i18n.ts';
 
 const DARK: ReadonlyArray<readonly [Darkness['when'], string]> = [['never', t('никогда')], ['night', t('ночью')], ['always', t('всегда')]];
@@ -111,7 +111,7 @@ export function mountFog(host: HTMLElement, table: Table): View {
           ${DARK.map(([when, label]) => html`<option value=${when} ?selected=${when === (dark?.when ?? 'never')}>${label}</option>`)}
         </select></label>
       ${dark === undefined || dark.when === 'never' ? nothing
-        : numberField(t`Видно на, фт (${decimal(Math.round(range * 10) / 10)} м)`, metresToFeet(range), feet, (n) => darken({ range: feetToMetres(n) }), { off: !ready, name: 'dark-range' })}
+        : numberField(t`Видно на, фт (${decimal(shownMetres(range))} м)`, metresToFeet(range), feet, (n) => darken({ range: feetToMetres(n) }), { off: !ready, name: 'dark-range' })}
       <div class="gm-fog-line">${darkLine(dark, status)}</div>
       <label class="gm-fog-eyes">${t('Глазами')}
         <select class="gm-select" ?disabled=${!ready} @change=${(e: Event) => void look(((e.target as HTMLSelectElement).value || null) as Id | null)}>

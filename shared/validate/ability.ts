@@ -111,12 +111,17 @@ const ZONE_LEAVE: Shape<ZoneLeave> = {
   rounds: { read: ROUNDS_ITEM, optional: true },
   after: { read: decimal([0, 30], 3), optional: true },
 };
+const ABILITY_SAVE: Shape<NonNullable<AbilityRoll['save']>> = {
+  stat: { read: int([0, 5]) },
+  half: { read: exactly(true), optional: true },
+};
 const ABILITY_ROLL: Shape<AbilityRoll> = {
   attack: { read: listOf(entityId, { min: 1, max: 8, unique: true }), optional: true },
   hit: { read: (v, path, out, got) => (v === 'ce' ? 'ce' : rollFormula(v, path, out, got)), optional: true },
   damage: { read: (v, path, out, got) => rollFormula(v, path, out, got), optional: true },
   doubles: { read: (v, path, out, got) => rigId(v, path, out, got), optional: true },
   near: { read: decimal(LIMITS.range, 2), optional: true },
+  save: { read: (v, path, out) => readObject(v, path, out, ABILITY_SAVE, 'file'), optional: true },
 };
 /** The most points a choice of an ability spends. */
 export const CHOICE_POINTS = [0, 20] as const;

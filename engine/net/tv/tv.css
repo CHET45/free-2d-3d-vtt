@@ -66,6 +66,7 @@ html.tv .sp-body { font-size: var(--sp-size, 3vh); columns: var(--sp-columns, au
 html.tv .sp-failed { font-size: 3vh; }
 html.tv .bl-title { font-size: 4.6vh; }
 html.tv .bl-line, html.tv .bl-fun { font-size: 2.6vh; }
-html.tv .bl-bar { width: min(60vw, 90vh); height: 1vh; }
+html.tv .bl-bar, html.tv .bl-line { width: min(60vw, 90vh); }
+html.tv .bl-bar { height: 1vh; }
 html.tv .fatal h2 { font-size: 4vh; }
 html.tv .fatal p { font-size: 2.8vh; }

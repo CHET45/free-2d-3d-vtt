@@ -149,6 +149,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     nextRev: () => ++revs,
     log: o.log,
     pollMs: o.pollMs ?? 700,
+    maxGapMs: o.probe?.gapMs,
   };
   const keys = await openPlayerKeys(env);
   const binds = await openNameBinds(env, (n) => notice(n));
@@ -255,7 +256,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   relayProblems = () => relay.problems();
   relay.onProblems(emitProblems);
   const opened = await openWorld({
-    campaignDir: o.campaignDir, scene: o.scene, hooks: o.hooks, settings, assets: (id) => assets.get(id), clock, pollMs: o.pollMs, log: o.log,
+    campaignDir: o.campaignDir, scene: o.scene, hooks: o.hooks, settings, assets: (id) => assets.get(id), clock, pollMs: o.pollMs, maxGapMs: o.probe?.gapMs, log: o.log,
     ...(o.sceneKind !== undefined ? { sceneKind: o.sceneKind } : {}),
   });
   const w = opened.world;

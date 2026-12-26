@@ -19,9 +19,9 @@
 .turn-list::-webkit-scrollbar { display: none; }
 /* an end with more behind it (turn-scroll.ts): the portraits fade there and an arrow stands over them */
 .turn-scroll { position: relative; display: flex; min-width: 0; }
-.more-back > .turn-list { mask-image: linear-gradient(90deg, transparent 16px, #000 56px); }
-.more-on > .turn-list { mask-image: linear-gradient(270deg, transparent 16px, #000 56px); }
-.more-back.more-on > .turn-list { mask-image: linear-gradient(90deg, transparent 16px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 16px)); }
+.more-back > .turn-list { -webkit-mask-image: linear-gradient(90deg, transparent 16px, #000 56px); mask-image: linear-gradient(90deg, transparent 16px, #000 56px); }
+.more-on > .turn-list { -webkit-mask-image: linear-gradient(270deg, transparent 16px, #000 56px); mask-image: linear-gradient(270deg, transparent 16px, #000 56px); }
+.more-back.more-on > .turn-list { -webkit-mask-image: linear-gradient(90deg, transparent 16px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 16px)); mask-image: linear-gradient(90deg, transparent 16px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 16px)); }
 .turn-more { position: absolute; z-index: 1; top: 0; bottom: 0; display: none; width: 28px; padding: 0 0 3px; color: var(--tx); font: 600 24px / 1 system-ui, 'Segoe UI', sans-serif; background: none; border: 0; cursor: pointer; }
 .turn-more.back { left: -4px; }
 .turn-more.on { right: -4px; }

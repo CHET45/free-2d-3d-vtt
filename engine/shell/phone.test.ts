@@ -66,8 +66,8 @@ const files = (ext: string): Array<{ file: string; src: string }> => ['engine', 
     .map((file) => ({ file, src: readFileSync(join(root, file), 'utf8') })));
 
 test('every query about the size of the screen in the style sheets is the phone\'s, word for word', () => {
-  /** What is no phone: the object card is lower on a middling window. */
-  const other = new Set(['engine/table/objects/card.css: (max-width: 1099px)']);
+  /** What is no phone: the object card is lower on a middling window; the strip of an aim, which no phone shows, wraps there and on a tablet. */
+  const other = new Set(['engine/table/objects/card.css: (max-width: 1099px)', 'engine/table/ui/aim.css: (max-width: 1000px), (pointer: coarse)']);
   const bad: string[] = [];
   const phone = new Set<string>();
   for (const { file, src } of files('.css')) {

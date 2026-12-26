@@ -11,6 +11,7 @@ import type { Table3D as Table } from '../stage3d.ts';
 import { tokenLayer } from '../tokens/attach.ts';
 import { createBlocking } from './blocking.ts';
 import { mountObjectCard } from './card.ts';
+import { doorOf } from './control.ts';
 import { setHandPicker } from './hand.ts';
 import { playerTraitCards } from './traits/index.ts';
 import { attachPackObjects, handPicked } from './traits/jjk/index.ts';
@@ -190,6 +191,12 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
     return [c.x, c.y, c.z];
   });
   offs.push(() => tokens?.setObjectPoint?.(null));
+  // a figurine close to a door leaves it what is beyond the figurine's own edge; a door a player may not open stays behind the figurine
+  tokens?.manager.setDoors?.((p) => {
+    const id = doorOf(table, core.pickOf(p)?.id ?? null);
+    return id === null ? null : () => core.select(id);
+  });
+  offs.push(() => tokens?.manager.setDoors?.(null));
   // the player's hand (hand.ts): a figurine under the point, else the floor, put down by the scene's landing rule
   setHandPicker(table, {
     token: (x, y) => tokenLayer(ctx)?.manager.pick(x, y) ?? null,

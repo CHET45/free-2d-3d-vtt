@@ -11,6 +11,7 @@ import { LIMITS } from '../../../../shared/limits.ts';
 import type { Ability, Id } from '../../../../shared/model.ts';
 import type { BlockOp, RemarkOp, SaveOp } from '../../../../shared/protocol.ts';
 import type { AbilityGm } from '../../../../shared/view.ts';
+import { magicWords, statLabelsOf } from '../../../table/state/magic.ts';
 import type { Table } from '../../../table/table.ts';
 import { errorText } from '../../../table/ui/errors.ts';
 import { mountView } from '../../../table/ui/view.ts';
@@ -359,6 +360,8 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
         reset,
         setStatus: (s) => void setStatus(s),
         remark,
+        stats: statLabelsOf(store),
+        attack: magicWords(store).attackIn,
         assignQuery,
         setAssignQuery: (q) => {
           assignQuery = q;

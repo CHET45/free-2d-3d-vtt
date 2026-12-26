@@ -1,6 +1,7 @@
 // How far a figurine was moved: a ring where it stood, a path along the floor and then straight up or down,
 // a dot where it is now, and the distance in a label. Shown only on the screen that moves the figurine.
 
+import type { RingWay } from '../state/stride.ts';
 import * as THREE from 'three';
 import { wayMetres, wayOf } from '../../../shared/diagonal.ts';
 import type { Vec3 } from '../../../shared/model.ts';
@@ -29,10 +30,10 @@ export interface MoveMeasure {
   show(a: THREE.Vector3, b: THREE.Vector3, labelAt: THREE.Vector3, color: string, aUp?: Readonly<Vec3>, bUp?: Readonly<Vec3>): void;
   hide(): void;
   /**
-   * One more line under the distance (the ring of speed: «осталось 3,0 м»), or null for none; `warn` draws the read-out
-   * amber. It stays until changed, through every `show`.
+   * One more line under the distance (the ring of speed: «осталось 3 м»), or null for none; `warn` draws the read-out
+   * amber. It stays until changed, through every `show`. `way`: the move as the speed counts it, for the distance beside it.
    */
-  note(text: string | null, warn?: boolean): void;
+  note(text: string | null, warn?: boolean, way?: RingWay): void;
   /** After the camera is final. `lift`: pixels to raise the label by, to clear what is drawn at the same spot. */
   place(camera: THREE.Camera, width: number, height: number, lift?: number): void;
   dispose(): void;
@@ -69,11 +70,14 @@ export function createMoveMeasure(labelLayer: HTMLElement): MoveMeasure {
   const linear = new THREE.Color();
   let text = '';
   let tint = '';
+  /** Metres along the floor, and the line of the height under them. */
+  let long = 0;
   let lines: string[] = [];
   let extra: string | null = null;
+  let way: RingWay | null = null;
 
   const render = (): void => {
-    const all = extra === null ? lines : [...lines, extra];
+    const all = [way ? formatDistance(way.m, way.mark) : formatDistance(long), ...lines, ...(extra === null ? [] : [extra])];
     const next = all.join('\n');
     if (next === text) return;
     text = next;
@@ -119,16 +123,17 @@ export function createMoveMeasure(labelLayer: HTMLElement): MoveMeasure {
         const luminance = 0.2126 * linear.r + 0.7152 * linear.g + 0.0722 * linear.b;
         label.style.setProperty('--tk-ink', luminance > LIGHT ? DARK_INK : '#fff');
       }
-      lines = [formatDistance(wayMetres(wayOf(b.x - a.x, b.z - a.z), measureNow()))];
+      long = wayMetres(wayOf(b.x - a.x, b.z - a.z), measureNow());
+      lines = [];
       if (Math.abs(rise) >= RISE_SHOWN) lines.push(t`${rise > 0 ? t('выше') : t('ниже')} на ${formatDistance(Math.abs(rise))}`);
       render();
     },
     hide,
-    note(next, warn = false) {
+    note(next, warn = false, now) {
       label.classList.toggle('warn', warn && next !== null);
-      if (next === extra) return;
       extra = next;
-      render();
+      way = next === null ? null : now ?? null;
+      if (group.visible) render();
     },
     place(camera, width, height, lift = 0) {
       if (!group.visible) {

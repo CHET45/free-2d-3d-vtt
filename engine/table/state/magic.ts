@@ -4,6 +4,8 @@
 
 import { energyCounter } from '../../../shared/cursed-energy.ts';
 import type { HelpKey } from '../../../shared/help.ts';
+import { namedDc } from '../../../shared/sheet-calc.ts';
+import type { CharView } from '../../../shared/view.ts';
 import type { TableStore } from './store.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -45,6 +47,12 @@ export function energyOn(store: Pick<TableStore, 'campaign' | 'chars'>): boolean
 }
 
 export const magicWords = (store: Pick<TableStore, 'campaign' | 'chars'>): MagicWords => (energyOn(store) ? ENERGY_WORDS : SPELL_WORDS);
+
+/** The save DC of a sheet's abilities (`namedDc`); null for a sheet this page has no numbers of. */
+export function saveDc(c: CharView | undefined): number | null {
+  if (!c || c.view === 'card' || !c.calc) return null;
+  return namedDc(c.ceAbility, c.calc.ceDc);
+}
 
 /** The short names of the six abilities: the campaign's own as the GM typed them, the ones every campaign starts with in this page's language. */
 export const statLabelsOf = (store: Pick<TableStore, 'campaign'>): string[] => store.campaign().statLabels.map((l) => t(l));

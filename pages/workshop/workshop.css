@@ -6,6 +6,7 @@
 .wk-file strong { font: 600 18px/1.3 Georgia, serif; }
 .wk-file small, .wk-start small { color: #bfbac6; }
 .wk-toolbar nav, .wk-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wk-actions + .wk-actions { margin-top: 7px; }
 .wk-toolbar nav { padding: 7px 0; border-top: 1px solid #524d57; }
 .wk-toolbar button, .wk-start button, .wk-editor button { color: #f0ebee; background: #37353d; border: 1px solid #59545e; border-radius: 6px; padding: 5px 8px; font: inherit; cursor: pointer; }
 .wk-toolbar button:hover, .wk-editor button:hover, .wk-start button:hover { border-color: #dac2b2; }
@@ -23,7 +24,7 @@
 .wk-start p { margin: 14px 0 20px; }
 .wk-start .wk-actions { gap: 8px; }
 .wk-start button { padding: 8px 12px; }
-.wk-start .wk-lang { display: flex; gap: 4px; margin: 0 0 8px; }
+.wk-start .wk-lang { display: flex; gap: 4px; margin: 8px 0; }
 .wk-start .wk-lang button { padding: 4px 10px; font-size: 13px; }
 .wk-start .wk-lang [aria-pressed=true] { border-color: #e6b79c; }
 .wk-error, .wk-warning, .wk-editor [role="alert"] { color: #ffcdad; white-space: pre-line; overflow-wrap: anywhere; }
@@ -46,6 +47,7 @@
 @media (max-width: 650px) {
   .workshop-page .sh-top { flex-direction: column; }
   .wk-toolbar { max-width: 255px; max-height: 34dvh; }
+  .wk-actions + .wk-actions { margin-top: 3px; }
   .wk-toolbar nav { padding: 3px 0; }
   .wk-file { margin-bottom: 3px; }
 }

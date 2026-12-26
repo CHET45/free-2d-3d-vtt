@@ -56,7 +56,7 @@ after(async () => {
   if (child?.connected) {
     const gone = new Promise((r) => child.once('exit', r));
     child.send('stop');
-    await Promise.race([gone, new Promise((r) => setTimeout(r, 3000))]);
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 3000).unref())]);
   }
   child?.kill();
   rmSync(dist, { recursive: true, force: true });
@@ -225,7 +225,7 @@ test('a GM handshake with an undecodable cookie is refused, not a crash', async 
     const err = await new Promise((resolve, reject) => {
       socket.once('connect_error', resolve);
       socket.once('connect', () => reject(new Error('connected')));
-      setTimeout(() => reject(new Error('no answer')), 3000);
+      setTimeout(() => reject(new Error('no answer')), 3000).unref();
     });
     assert.equal(err.message, 'forbidden');
   } finally {

@@ -91,6 +91,7 @@ background:linear-gradient(90deg,#6d4aff,#9b7bff 55%,#c8644a);transition:transfo
 .bl-bar::after{content:'';position:absolute;top:0;bottom:0;left:0;width:30%;
 background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:bl-shine 1.6s ease-in-out infinite;will-change:transform}
 .bl-line{display:flex;justify-content:space-between;gap:16px;width:min(360px,76vw);font-size:13px;color:#b9b0cc}
+.bl-line:has(.bl-pct:empty){justify-content:center;text-align:center;text-wrap:balance}
 .bl-pct{white-space:nowrap;font-variant-numeric:tabular-nums;color:#d9cfff}
 .bl-fun{min-height:1.4em;font-size:14px;color:#ddd5ee}
 .bl-fun.bl-new{animation:bl-in .6s ease-out 1}

@@ -29,8 +29,9 @@ test('every «i» mark of the workshop has its English, with the same lines, and
 
 test('a label in the English marks is a word of the English screen', () => {
   const screen = new Set(Object.values(words).map((w) => w.toLowerCase()));
-  // a price as an author writes it, the common end of three labels, a label without its brackets, the name of a counter
-  const own = new Set(['2 charges, action', '… grows by', 'Attacks of the sheet', 'Normal range', 'Bardic Inspiration']);
+  // a price as an author writes it, the common end of three labels, a label without its brackets, the name of a counter,
+  // a line of numbers as a card shows it
+  const own = new Set(['2 charges, action', '… grows by', 'Attacks of the sheet', 'Normal range', 'Bardic Inspiration', '8d6 · DEX save, DC 14 · half on a success']);
   for (const text of Object.values(HELP_WORKSHOP_EN).flatMap((h) => Object.values(h))) {
     for (const [, label] of text.matchAll(/“([^”]+)”/g)) assert.ok(own.has(label) || screen.has(label.toLowerCase()), label);
   }

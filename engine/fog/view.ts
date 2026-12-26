@@ -8,7 +8,7 @@
 import { insidePolygon } from '../../shared/mask.ts';
 import type { DoorView, WallsView } from '../../shared/protocol.ts';
 import { bitOf } from '../../shared/walls.ts';
-import { aside, canvasTurn, isWhole } from '../shell/canvas-loss.ts';
+import { aside, canvasTurn, isWhole, noCanvas } from '../shell/canvas-loss.ts';
 import type { Table } from '../table/table.ts';
 import { FOG_COLOR } from './color.ts';
 import { cacheScale } from './paint.ts';
@@ -217,8 +217,9 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
   }
   let picture: { of: Asked; px: number; dark: HTMLCanvasElement; clear: HTMLCanvasElement } | null = null;
 
+  const sheetsWhole = (): boolean => [...sheets.values()].every(isWhole);
+
   function pictureOf(on: Asked): typeof picture {
-    const sheetsWhole = (): boolean => [...sheets.values()].every(isWhole);
     if (picture?.of === on && sheetsWhole()) return picture;
     picture = null;
     const [clear, dark, out, edge] = [sheet('clear', px), sheet('dark', px), sheet('out', edgePx), sheet('edge', edgePx)];
@@ -301,8 +302,15 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
       g.beginPath();
       g.rect(-1, -1, w * k + 2, h * k + 2);
       g.clip();
-      if (p && !under) lay(p.dark);
-      else {
+      if (on && !p) noCanvas();
+      if (p && !under) {
+        lay(p.dark);
+        // some browsers find out that a canvas is gone only as it is laid
+        if (!sheetsWhole()) {
+          paintUnseen(g, k, null);
+          noCanvas();
+        }
+      } else {
         paintUnseen(g, k, on?.saw ?? null);
         if (under) {
           g.globalCompositeOperation = 'destination-over';

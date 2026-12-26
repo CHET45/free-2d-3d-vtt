@@ -3,6 +3,7 @@
 // `document` once, when it is first imported. Stylesheet imports are stubbed the way the bundler takes them.
 
 import { registerHooks } from 'node:module';
+import './page-timers.mjs';
 
 registerHooks({
   load(url, context, nextLoad) {

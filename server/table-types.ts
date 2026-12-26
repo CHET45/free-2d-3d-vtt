@@ -126,6 +126,8 @@ export interface TableServerProbe {
   closing?(): Promise<void>;
   /** How long `close` waits for the last writes; CLOSE_MS when absent. */
   closeMs?: number;
+  /** The longest a file waits between two writes (`StoreEnv.maxGapMs`): a durable request answers after its files are written. */
+  gapMs?: number;
   /** Of the lock of the campaign folder. */
   lock?: LockProbe;
 }

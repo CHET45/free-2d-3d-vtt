@@ -171,7 +171,7 @@ test('the runtime, then aiming, then the lasting effects (no shadow pass) are th
   assert.deepEqual(s.log.find((e) => e[0] === 'lab'), ['lab', 'function']);
   assert.ok(s.log.some((e) => e[0] === 'debug'));
   assert.equal(typeof s.slots.aim.start, 'function');
-  assert.equal(s.slots.describeTarget(ZAP), 'Фигурка, до 9,1 м (30 фт)');
+  assert.equal(s.slots.describeTarget(ZAP), 'Фигурка, до 9 м (30 фт)');
   assert.equal(s.refreshed(), 1);
   assert.equal(layer.aiming.name, 'aiming');
 });

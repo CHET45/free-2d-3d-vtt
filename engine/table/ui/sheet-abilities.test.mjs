@@ -56,7 +56,7 @@ test('the rows follow the order of the panel: glyph and name, the cost as chips;
   const open = rows(b)[1];
   assert.ok(open.classList.contains('open'));
   assert.equal(text(open.querySelector('.more .sheet-text')), 'Тянет всё к точке.');
-  assert.equal(text(open.querySelector('.more .ln .sh-chip')), 'дальность: 18,3 м (60 фт)');
+  assert.equal(text(open.querySelector('.more .ln .sh-chip')), 'дальность: 18 м (60 фт)');
   assert.ok(byText(open, 'button', 'на панель'), 'the owner may put it on the panel');
   assert.equal(section(b).querySelectorAll('input, textarea').length, 0);
   assert.equal(text(section(b).querySelector('.hint')), 'Техники назначает ведущий.');

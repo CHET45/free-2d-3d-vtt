@@ -33,7 +33,7 @@ import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns, pla
 import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
 import { dropPrivate, fitAuthors, GM_AUTHOR, rekeyAuthors } from '../shared/sheet.ts';
 import { withCondition } from '../shared/conditions.ts';
-import { modifier, sheetCalc } from '../shared/sheet-calc.ts';
+import { modifier, namedDc, sheetCalc } from '../shared/sheet-calc.ts';
 import { ceStat, stampEnergy } from '../shared/cursed-energy.ts';
 import { settleDeathSaves } from '../shared/rest.ts';
 import { applySheetOps, sheetOpsRefusal } from '../shared/sheet-ops.ts';
@@ -1161,6 +1161,10 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   // any other may hurt or heal somebody by its words, its caster too
   if (ab.target.kind !== 'token' && !ab.target.area && !ab.roll && !ab.leaves && (ab.target.relocate || ab.does)) cast.alone = true;
   if (also.length > 0) cast.also = also;
+  if (ab.roll?.save) {
+    const dc = found.c ? namedDc(found.c.ceAbility, sheetCalc(found.c, () => true).ceDc) : null;
+    cast.save = { ...ab.roll.save, ...(dc === null ? {} : { dc }) };
+  }
   if (own !== null) {
     cast.own = own;
     // what one of the players sees of it the screen for a television shows, with the figurines it has

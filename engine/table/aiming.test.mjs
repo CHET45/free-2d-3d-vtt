@@ -135,6 +135,18 @@ test('Enter confirms a ready aim', () => {
   assert.deepEqual(results[0].aim.targets, ['foe']);
 });
 
+test('beside the range the read-out never argues with it: no more feet than the range while it reaches, more past it', () => {
+  const said = (m, range) => {
+    const { aiming, labels, handlers } = setup({ figures: [fig('me', [0, 0, 0]), fig('foe', [m, 0, 0])] });
+    begin(aiming, card({ kind: 'token' }, range));
+    handlers().move(100, 0, false);
+    aiming.tick();
+    return labels.children[0].children.map((n) => n.textContent).join(' | ');
+  };
+  assert.equal(said(36.5, 120), '36 м (120 фт)', '119,8 exact feet');
+  assert.equal(said(37.5, 120), '37,5 м (125 фт) | вне дальности на 1,5 м (5 фт)');
+});
+
 test('beyond the range everything turns amber, the read-out says by how much, and a click does not cast', () => {
   const { aiming, marks, labels, hints, handlers } = setup();
   const results = begin(aiming, card({ kind: 'token' }, 10));
@@ -272,7 +284,7 @@ test('without a mouse: Tab goes round the figurines seen and in range, Enter cas
   handlers().confirm();
   assert.deepEqual(hints, ['Выберите фигурку']);
   assert.equal(handlers().key(press('Tab')), true);
-  assert.equal(hints.at(-1), 'FOE · 3,0 м (9,8 фт) · 1 из 3');
+  assert.equal(hints.at(-1), 'FOE · 3 м (10 фт) · 1 из 3');
   assert.deepEqual(marks.at(-1), ['aim', ['foe'], ACCENT]);
   assert.deepEqual(shown, [[[3, 0, 0], 'foe']], 'what is aimed at is kept on the screen');
   handlers().key(press('Tab'));

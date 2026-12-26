@@ -130,6 +130,12 @@ export const HELP_WORKSHOP_EN: Partial<Record<HelpKey, Help>> = {
     affects: '“Hit formula”: 1d20+5 for example, or ce (the technique or spell attack of the sheet). “Damage formula”: 2d6+3 for example. “Attacks of the sheet”: the ids of attacks to take the hit and the damage from. “Normal range”: beyond it and up to “Range” the roll to hit has disadvantage.',
     change: 'The fields may stay empty: an ability without rolls simply plays its animation.',
   },
+  'wk.save': {
+    title: 'Saving throw of the targets',
+    what: 'The ability score the targets save with against this ability.',
+    affects: 'The card and the aim then say, for example: “8d6 · DEX save, DC 14 · half on a success”. The DC stands on the sheet of whoever uses the ability. The table itself rolls no saves and changes no hit points.',
+    change: '“None”: the ability asks for no save.',
+  },
   'wk.spend': {
     title: 'Spend a counter',
     what: 'Before the aim the table asks how many points to spend and takes them off the counter.',

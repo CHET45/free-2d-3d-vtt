@@ -5,12 +5,19 @@
   "status": "draft",
   "remarks": [],
   "icon": { "glyph": "✸", "color": "#c08cff", "frame": "technique", "svg": "<circle cx='32' cy='32' r='20' fill='none' stroke='currentColor' stroke-width='3' stroke-dasharray='7 4'/><polygon points='32,14 36,28 50,24 38,34 46,48 32,39 18,48 26,34 14,24 28,28' fill='#e8f6ff' stroke='#0b0b10' stroke-width='2.5' stroke-linejoin='round'/><polygon points='32,24 35,31 32,36 29,31' fill='currentColor'/>" },
-  "description": "В выбранной точке раздаётся пронзительный звон и бьёт всех в шаре радиусом 10 футов; существам из камня, металла или кристалла устоять труднее, а брошенные вещи трескаются.",
+  "description": "В выбранной точке раздаётся пронзительный звон и бьёт всех в шаре радиусом 10 футов; существам из камня, металла или кристалла устоять труднее, а брошенные вещи трескаются. Ячейка выше 2-го круга: +1d8 урона за каждый круг.",
   "source": "SRD 5.1: Shatter",
   "gmNotes": "",
   "cost": "2-й круг, действие",
   "range": 60,
   "target": { "kind": "point", "area": { "shape": "circle", "radius": 10 } },
+  "roll": {
+    "damage": "3d8",
+    "save": {
+      "stat": 2,
+      "half": true
+    }
+  },
   "fx": {
     "palette": { "glass": "#e8f6ff" },
     "blocks": [

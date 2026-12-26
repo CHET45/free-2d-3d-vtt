@@ -26,10 +26,20 @@
   background: color-mix(in srgb, var(--slot, var(--acc)) 30%, transparent);
 }
 .aim-name { flex: none; font-weight: 600; white-space: nowrap; }
+/* the dice beside the hint need more room than a name and a hint; short of it they give way, not the hint */
+.aim-strip.told { max-width: min(860px, calc(100vw / var(--ui, 1) - 32px)); }
+.aim-strip.told .aim-hint { flex: 1 1 auto; }
+.aim-rolls { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aim-hint { flex: 1; min-width: 0; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aim-strip .sh-btn { flex: none; border-radius: 99px; }
 @media (pointer: coarse) {
   .aim-strip .sh-btn { min-height: 40px; }
+}
+/* a narrow page, or one with a button more: the hint is read whole, on a line of its own if need be, the dice stand under it */
+@media (max-width: 1000px), (pointer: coarse) {
+  .aim-strip, .aim-strip.told { flex-wrap: wrap; max-width: min(488px, calc(100vw / var(--ui, 1) - 32px)); border-radius: 22px; }
+  .aim-strip .aim-hint, .aim-strip.told .aim-hint { flex: 1 1 10em; min-width: min(10em, 100%); white-space: normal; }
+  .aim-rolls { order: 1; flex: 1 0 100%; padding: 0 8px 4px; white-space: normal; }
 }
 
 /* Aiming: the distance read-out at the aimed point; amber when the point lies beyond the range. */

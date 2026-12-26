@@ -5,6 +5,7 @@
 import { html, nothing, render } from 'lit-html';
 import type { FogCover } from '../../shared/protocol.ts';
 import type { Table } from '../table/table.ts';
+import { onStarved, starved } from '../shell/canvas-loss.ts';
 import type { MapSight } from './view.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -21,17 +22,17 @@ export function mountAbsent(table: Table, sight: Pick<MapSight, 'walled' | 'ente
 }): () => void {
   const { store } = table;
   const host = document.createElement('div');
-  host.className = 'sh-glass map-absent';
+  host.className = 'sh-glass map-absent sh-wait';
   host.setAttribute('role', 'status');
   host.hidden = true;
   table.ctx.ui.shell.hud.above.appendChild(host);
 
   function paint(): void {
     const ready = store.phase() === 'ready';
-    const covered = ready ? coverLine(sight.cover?.() ?? null) : '';
+    const covered = ready ? coverLine(sight.cover?.() ?? null) || (starved() ? t('Темно: устройству не хватает памяти, чтобы нарисовать туман. Закройте лишние вкладки, карта откроется сама.') : '') : '';
     const mine = store.myChars();
     const out = ready && sight.walled() && mine.length > 0 && !mine.some((c) => store.tokensOf(c.id).length > 0);
-    const watches = ready && sight.walled() && mine.length === 0 && store.me().role !== 'gm';
+    const watches = ready && sight.walled() && mine.length === 0 && store.me().role === 'player' && store.me().tv !== true;
     host.hidden = !out && !watches && covered === '';
     const first = mine[0];
     render(covered !== '' ? html`<span>${covered}</span>`
@@ -41,7 +42,7 @@ export function mountAbsent(table: Table, sight: Pick<MapSight, 'walled' | 'ente
       <button type="button" class="sh-btn pri" @click=${() => void table.enterScene(first.id)}>${t('Выйти на карту')}</button>`
       : html`<span>${t('Здесь темно: ведущий ещё не поставил вашу фигурку.')}</span>`, host);
   }
-  const offs = [sight.onChange(paint), store.on('tokens', paint), store.on('chars', paint), store.on('phase', paint), store.on('selection', paint)];
+  const offs = [onStarved(paint), sight.onChange(paint), store.on('tokens', paint), store.on('chars', paint), store.on('phase', paint), store.on('selection', paint)];
   paint();
   return () => {
     for (const off of offs) off();

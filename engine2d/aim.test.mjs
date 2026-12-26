@@ -77,7 +77,7 @@ test('a figurine picked within the range casts at it, with the distance at the a
   p.mode().hover(p.ptr('foe'));
   assert.equal(p.aiming.active()?.ready, true);
   assert.deepEqual(p.marks.get('aim').ids, ['foe']);
-  assert.match(p.labelLayer.textContent, /4,0 м \(13,1 фт\) · 2,7 кл\./);
+  assert.match(p.labelLayer.textContent, /4 м \(13 фт\) · 2,7 кл\./);
   p.ctx.state.grid = false;
   p.mode().hover(p.ptr('foe'));
   assert.doesNotMatch(p.labelLayer.textContent, /кл\./, 'no cells without the grid');
@@ -100,6 +100,22 @@ test('past the range the aim turns amber and waits for the caster to come closer
   assert.deepEqual(p.hints, ['Вне дальности — подойдите ближе']);
 });
 
+test('beside the range the read-out never argues with it: no more feet than the range while it reaches, more past it', () => {
+  const said = (m, range, roll) => {
+    const p = page();
+    p.ctx.state.grid = false;
+    p.figures.foe = [p.figures.me[0] + m, p.figures.me[1]];
+    p.aiming.begin({ ...card({ kind: 'token' }, range), roll }, 'me', () => {});
+    p.mode().hover(p.ptr('foe'));
+    return [...p.labelLayer.querySelector('.ruler-label')?.childNodes ?? p.labelLayer.childNodes].map((n) => n.textContent).join(' | ');
+  };
+  assert.equal(said(36.5, 120), '36 м (120 фт)', '119,8 exact feet');
+  assert.equal(said(37.5, 120), '37,5 м (125 фт) | вне дальности на 1,5 м (5 фт)');
+  assert.equal(said(1.5, 5), '1,5 м (5 фт)');
+  assert.equal(said(18.4, 120, { near: 60 }), '18 м (60 фт)', 'no disadvantage yet');
+  assert.equal(said(18.6, 120, { near: 60 }), '18,6 м (62 фт) | дальняя дистанция: помеха');
+});
+
 test('a figurine standing high is that much farther: in range on the map, out of it in the air', () => {
   // the foe is 4 m away on the map; 3 m up it is 5 m away, past a range of 15 feet (4,6 m)
   const range = 15;
@@ -111,7 +127,7 @@ test('a figurine standing high is that much farther: in range on the map, out of
   high.aiming.begin(card({ kind: 'token' }, range), 'me', () => {});
   high.mode().hover(high.ptr('foe'));
   assert.equal(high.aiming.active()?.ready, false);
-  assert.match(high.labelLayer.textContent, /^5,0 м \(16,4 фт\)/);
+  assert.match(high.labelLayer.textContent, /^5 м \(17 фт\)/);
   assert.match(high.labelLayer.textContent, /вне дальности на/);
   const both = page({ lifts: { foe: 3, me: 3 } });
   both.aiming.begin(card({ kind: 'token' }, range), 'me', () => {});
@@ -212,7 +228,7 @@ test('without a mouse: Tab goes round the figures in range and says each, Enter 
   p.aiming.begin(card({ kind: 'token' }), 'me', (r) => (result = r));
   assert.equal(p.key('Tab'), true);
   assert.deepEqual(p.marks.get('aim').ids, ['near']);
-  assert.equal(p.hints.at(-1), 'NEAR · 2,2 м (7,3 фт) · 1 из 3', 'the far one is not counted');
+  assert.equal(p.hints.at(-1), 'NEAR · 2,2 м (7 фт) · 1 из 3', 'the far one is not counted');
   p.key('Tab');
   assert.deepEqual(p.marks.get('aim').ids, ['foe']);
   p.key('Tab', { shift: true });

@@ -135,7 +135,7 @@ export function askName(prefill = ''): Promise<string> {
       el('p', 'muted', t('По нику стол узнаёт вас и ваших персонажей. Пишите его одинаково на всех устройствах. Это ваш ник, а не имя персонажа.')),
       input,
       go,
-      langLink(),
+      langLink(input),
     );
     back.appendChild(form);
     document.body.appendChild(back);

@@ -102,8 +102,8 @@ possible out of turn as well.
   player sees the numbers of their own figures only. When the turn comes to them, the line “Your turn” appears, in 3D
   with a sound.
 - **The camera.** It moves just far enough for whoever has the turn to be in the picture, and never closer; when the
-  figure is seen already, it stays. The switch is **Camera follows the turn** in the menu **⋯**. For players it is on
-  from the start, for you it is not.
+  figure is seen already, it stays. While you hold a figure or move the map it waits until you let go. The switch is
+  **Camera follows the turn** in the menu **⋯**. For players it is on from the start, for you it is not.
 
 A figure taken off the scene leaves the list too. The order is kept in the file of the table with the round and outlives
 a restart. Switch it off in the same place in **Tools**: the round stays, the list is cleared.
@@ -128,7 +128,7 @@ and the table counts nothing by them. Each can be switched off on your own scree
 
 - **Speed circle.** Round the chosen figure, if you may move it (your own; for the game master any), the floor lights up
   as far as the speed of its sheet reaches in this round. While the figure is dragged, the circle stays where it was
-  taken from, and the figure reads “9.8 ft (3.0 m) left”. Past the speed the line and the rim of the circle turn amber
+  taken from, and the figure reads “10 ft (3 m) left”. Past the speed the line and the rim of the circle turn amber
   (“… over the speed”), but the figure stands where you put it. Every screen counts the way by itself: the straight way
   of each move over the floor since the round began. **Next round** starts the count anew, and so does a reload of the
   page. On a flat map with cells diagonals follow the rule “Diagonal over the cells” of the console's **Settings**, and

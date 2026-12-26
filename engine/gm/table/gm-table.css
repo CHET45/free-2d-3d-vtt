@@ -164,6 +164,7 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-lrow-actions .btn { padding: 5px 9px; border: 1px solid var(--line); }
 .gm-menu, .gm-assign { display: flex; flex-direction: column; gap: 5px; padding: 7px; border-radius: 7px; background: rgba(0, 0, 0, 0.25); }
 .gm-menu .btn, .gm-assign > .btn { text-align: left; white-space: normal; border: 1px solid var(--line); }
+.gm-menu > .two-step { justify-items: start; }
 .gm-assign-title { font-size: 12.5px; color: var(--text); }
 .gm-assign-sub { font-size: 11px; color: var(--muted); }
 .gm-picks { display: flex; flex-wrap: wrap; gap: 4px; }

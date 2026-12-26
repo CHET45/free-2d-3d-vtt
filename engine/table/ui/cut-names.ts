@@ -25,16 +25,19 @@ const wholeOf = (el: HTMLElement): string => (el.textContent ?? '').replace(/\s+
 export function readCutLines(root: HTMLElement, say: (text: string) => void): () => void {
   let finger = false;
   const ofFinger = (at: EventTarget | null): HTMLElement | null => ((at as Element | null)?.closest?.(HELD) ? null : cutLine(at));
-  /** The hints given here, not by the page: they go with the line that needed them. */
-  const given = new WeakMap<HTMLElement, string>();
+  /** The hint given here, not by the page: it is taken off once the mouse is over anything else, or the line is not cut any more. */
+  let given: { el: HTMLElement; text: string } | null = null;
+  const take = (): void => {
+    if (given && given.el.getAttribute('title') === given.text) given.el.removeAttribute('title');
+    given = null;
+  };
   const over = (e: PointerEvent): void => {
     if (e.pointerType !== 'mouse') return;
+    take();
     const el = cutLine(e.target);
-    if (!el) return;
-    const own = el.closest('[title]') as HTMLElement | null;
-    if (own && (own !== el || given.get(el) !== el.getAttribute('title'))) return;
+    if (!el || el.closest('[title]')) return;
     const text = wholeOf(el);
-    given.set(el, text);
+    given = { el, text };
     el.setAttribute('title', text);
   };
   const down = (e: PointerEvent): void => {
@@ -53,6 +56,7 @@ export function readCutLines(root: HTMLElement, say: (text: string) => void): ()
   const offHold = longPress(root, ofFinger);
   return () => {
     offHold();
+    take();
     root.removeEventListener('pointerover', over);
     root.removeEventListener('pointerdown', down, { capture: true });
     root.removeEventListener('contextmenu', menu);

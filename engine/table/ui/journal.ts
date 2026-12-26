@@ -102,6 +102,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       authorOf: authorsOf(store.chars()),
       colorOfToken: (t) => store.charOf(t)?.look.color ?? null,
       colorOfChar: (id) => store.char(id)?.look.color ?? null,
+      rangeOf: (name) => store.abilities().find((a) => a.name === name)?.range ?? null,
     };
   };
 
@@ -254,7 +255,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     }}>${t('Всем')}</button>`;
     const authorOf = authorsOf(store.chars());
     return html`<div class="say">
-      <input class=${names.length > 0 || to === 'gm' ? 'f jr-private' : 'f'} type="text" maxlength=${LIMITS.sayText}
+      <input class=${names.length > 0 || to === 'gm' ? 'f jr-private' : 'f'} type="text" enterkeyhint="send" maxlength=${LIMITS.sayText}
         placeholder=${names.length > 0 ? t`Лично: ${names.join(', ')}. Enter — отправить` : t('Сообщение. Enter — отправить')} aria-label=${t('Сообщение в журнал')}
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Escape') {

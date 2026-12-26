@@ -5,7 +5,7 @@
   "status": "draft",
   "remarks": [],
   "icon": { "glyph": "❆", "color": "#7fd6ff", "frame": "technique", "svg": "<path d='M10 54L36 28' stroke='currentColor' stroke-width='6' stroke-linecap='round'/><path d='M10 54L36 28' stroke='#ffffff' stroke-width='2' stroke-linecap='round'/><path d='M42 10v32M26 26h32M31 15l22 22M53 15L31 37' stroke='#ffffff' stroke-width='3.5' stroke-linecap='round'/><path d='M42 10v32M26 26h32M31 15l22 22M53 15L31 37' stroke='currentColor' stroke-width='1.6' stroke-linecap='round'/><circle cx='42' cy='26' r='4' fill='currentColor' stroke='#0b0b10' stroke-width='1.5'/>" },
-  "description": "Бело-голубой луч стужи бьёт в существо; от попадания оно ненадолго двигается медленнее.",
+  "description": "Бело-голубой луч стужи бьёт в существо; от попадания оно ненадолго двигается медленнее. Урон 1d8, с 5-го уровня 2d8, с 11-го 3d8, с 17-го 4d8.",
   "source": "SRD 5.1: Ray of Frost",
   "gmNotes": "",
   "cost": "Заговор, действие",

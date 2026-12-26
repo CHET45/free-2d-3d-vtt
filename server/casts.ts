@@ -1,7 +1,7 @@
 // Casts that are still playing, so that a screen that joins in the middle of one starts it part-way.
 
 import type { Id } from '../shared/model.ts';
-import type { CastEvent } from '../shared/protocol.ts';
+import type { CastEvent, CastSave } from '../shared/protocol.ts';
 import { isTv } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 
@@ -12,9 +12,10 @@ import type { Actor } from '../shared/view.ts';
  * involves alone, each his own copy by his name key (what that player sees of its figurines). `tv`: with `own`, the copy
  * of the screen for a television, once any player gets one. `alone`: the ability takes nobody (ops.ts). `also`: who stands
  * in its area out of the sight of the player who cast it, for the GM's journal alone: no page of a player and no effect
- * learns of them. `until`: server clock, ms.
+ * learns of them. `save`: what the ability asked of its targets when it was cast, for the same journal. `until`: server
+ * clock, ms.
  */
-export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; tv?: CastEvent; alone?: true; also?: Id[]; until: number }
+export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; tv?: CastEvent; alone?: true; also?: Id[]; save?: CastSave; until: number }
 
 /**
  * Of a cast to everybody: whom the players' own copies show as targets, though a viewer without a character does not see

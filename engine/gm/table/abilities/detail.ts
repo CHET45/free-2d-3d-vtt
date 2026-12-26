@@ -4,7 +4,7 @@
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import type { Timeline } from '../../../../shared/fx/compile.ts';
-import { describeTarget } from '../../../../shared/fx/describe.ts';
+import { describeRoll, describeTarget } from '../../../../shared/fx/describe.ts';
 import type { AbilityOp } from '../../../../shared/fx/ops.ts';
 import type { Issue } from '../../../../shared/issue.ts';
 import type { Ability, Id } from '../../../../shared/model.ts';
@@ -46,6 +46,9 @@ export interface DetailDeps {
   reset(): void;
   setStatus(status: 'draft' | 'approved'): void;
   remark(op: RemarkOp): Promise<boolean>;
+  /** The short names of the six ability scores and how this table calls the attack of an ability. */
+  stats: readonly string[];
+  attack: string;
   assignQuery: string;
   setAssignQuery(q: string): void;
   setList(char: Id, list: Id[]): void;
@@ -146,7 +149,7 @@ export function detailView(d: DetailDeps): Tpl {
       ${glyph(a.icon, 40)}
       <div class="ab-head-text">
         <h3 class="ab-title">${a.name}</h3>
-        <div class="ab-card-line">${[a.cost, a.range !== null ? t`дальность ${formatFeet(a.range)}` : '', describeTarget(a.target, a.range, a.roll?.near)].filter((s) => s !== '').join(' · ')}</div>
+        <div class="ab-card-line">${[a.cost, a.range !== null ? t`дальность ${formatFeet(a.range)}` : '', describeTarget(a.target, a.range, a.roll?.near), describeRoll(a.roll, d.stats, d.attack, null)].filter((s) => s !== '').join(' · ')}</div>
       </div>
       ${statusSwitch(d, stored)}
     </header>

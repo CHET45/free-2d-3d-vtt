@@ -178,10 +178,10 @@ test('a path ends on a figurine where it is seen, and its height counts as on th
   ruler.setActive(true);
   ruler.click(310, 300);
   ruler.click(710, 300);
-  assert.deepEqual(lines(), ['15,0 м (49,2 фт)', 'с разницей высот 9,0 м (29,5 фт)']);
+  assert.deepEqual(lines(), ['15 м (50 фт)', 'с разницей высот 9 м (30 фт)']);
   // anywhere on the same figurine is its last point again
   assert.equal(ruler.click(685, 305), true);
-  assert.equal(lines()[0], 'Путь: 15,0 м (49,2 фт)');
+  assert.equal(lines()[0], 'Путь: 15 м (50 фт)');
 });
 
 test('the ends on different floors, one of them flying: the line through the air, as the range of an ability counts it', () => {
@@ -197,10 +197,10 @@ test('the ends on different floors, one of them flying: the line through the air
   ruler.click(700, 300);
   const range = reachFt({ kind: 'token' }, flyer, upper.p, upper);
   assert.ok(Math.abs(range - Math.hypot(3 / FT, 20)) < 0.01);
-  assert.deepEqual(lines(), ['6,8 м (22,3 фт)', 'с разницей высот 6,1 м (20,0 фт)'], `the range says ${range.toFixed(1)} ft`);
+  assert.deepEqual(lines(), ['6,8 м (23 фт)', 'с разницей высот 6,1 м (20 фт)'], `the range says ${range.toFixed(1)} ft`);
   // one on the floor above and one as high over the floor below stand level
   ruler.key('Escape');
   ruler.click(700, 300);
   ruler.click(700, 700);
-  assert.equal(lines()[0], '0,0 м (0,0 фт)');
+  assert.equal(lines()[0], '0 м (0 фт)');
 });

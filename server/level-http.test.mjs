@@ -40,7 +40,7 @@ async function start(scene) {
   it.base = `http://127.0.0.1:${/PORT=(\d+)/.exec(it.out)?.[1]}`;
   it.stop = async () => {
     if (child.connected) child.send('stop');
-    await Promise.race([gone, new Promise((r) => setTimeout(r, 5000))]);
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 5000).unref())]);
     child.kill();
   };
   return it;

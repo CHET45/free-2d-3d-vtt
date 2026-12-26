@@ -1219,4 +1219,10 @@ test('an ability roll reads near, the normal distance of a weapon, in feet withi
     const r = read({ attack: ['pistol-9mm'], near: bad });
     assert.ok(r.out.some((i) => i.path === '/roll/near'), `near ${String(bad)} is refused`);
   }
+  // the saving throw of the targets: one of the six, and a half only as `true`
+  assert.deepEqual(read({ damage: '8d6', save: { stat: 1, half: true } }), { value: { damage: '8d6', save: { stat: 1, half: true } }, out: [] });
+  assert.deepEqual(read({ save: { stat: 4 } }), { value: { save: { stat: 4 } }, out: [] });
+  for (const bad of [{ stat: 6 }, { stat: 'dex' }, { half: true }, { stat: 1, half: false }, 'dex']) {
+    assert.ok(read({ save: bad }).out.some((i) => i.level === 'error' && i.path.startsWith('/roll/save')), `save ${JSON.stringify(bad)} is refused`);
+  }
 });

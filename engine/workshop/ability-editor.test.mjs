@@ -51,6 +51,32 @@ test('a roll formula is editable through the card and an invalid formula preserv
   assert.equal(session.document().abilities[0].roll.damage, '2d6');
 });
 
+test('the saving throw of the targets is chosen from the six abilities, and a success may leave half', () => {
+  dom.reset();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const session = workshopSession(() => {});
+  session.open(blankCharacter());
+  mountAbilityEditor(host, session, () => {}).reset();
+  click(byText(host, 'button', 'Добавить способность'));
+  const pick = (v) => {
+    const select = host.querySelector('select[aria-label="Спасбросок целей"]');
+    select.value = v;
+    select.dispatchEvent(new FakeEvent('change'));
+  };
+  const half = () => byText(host, 'label', 'При успехе половина урона')?.querySelector('input') ?? null;
+  assert.equal(half(), null, 'without a save there is nothing to halve');
+  pick('1');
+  assert.deepEqual(session.document().abilities[0].roll, { save: { stat: 1 } });
+  const box = half();
+  box.checked = true;
+  box.dispatchEvent(new FakeEvent('change'));
+  pick('2');
+  assert.deepEqual(session.document().abilities[0].roll, { save: { stat: 2, half: true } }, 'another ability keeps the half');
+  pick('');
+  assert.equal(session.document().abilities[0].roll, null);
+});
+
 test('typing the card name updates the portable definition before blur or a download click', () => {
   dom.reset();
   const host = document.createElement('div');

@@ -38,11 +38,11 @@ function page(...spots) {
   const draws = {};
   const table = {
     role: 'gm', store: { selection: () => selected, turn: () => turn },
-    ctx: { state: {}, ui: { shell: { strip: { getBoundingClientRect: () => ({ width: 0, height: 0 }) }, onChange() {} } }, markDirty() {}, coverPlaces() {}, addDraw: (layer, fn) => ((draws[layer] = fn), () => {}) },
+    ctx: { state: {}, map: { grid: { step: 1.5 } }, ui: { shell: { strip: { getBoundingClientRect: () => ({ width: 0, height: 0 }) }, onChange() {} } }, markDirty() {}, coverPlaces() {}, addDraw: (layer, fn) => ((draws[layer] = fn), () => {}) },
   };
   drawFigures(table, state, { size: () => ({ w: 90, h: 22 }), measureNames() {}, nameSize: () => ({ w: 90, h: 22 }), wordSize: () => ({ w: 70, h: 12 }), placeScreen: (items) => { last = [...items]; } }, new Set());
   return {
-    state, table,
+    state, table, layers: draws,
     select: (id) => { selected = id; },
     turnOf: (id) => { turn = id === null ? null : { round: 1, queue: { at: id, list: [] } }; },
     turns: () => turnMarks((g) => { for (const layer of ['tokens', 'over']) draws[layer](g, { view: { x: 0, z: 0, scale: 40 }, screen: { w: 800, h: 600 }, pad: 0, dpr: 1, moving: false, toScreen: (x, z) => [100 + x * 40, 100 + z * 40] }); }),
@@ -141,6 +141,22 @@ test('whose turn it is has its mark where it stands or is carried; what is not t
   assert.deepEqual(p.turns(), [], 'made invisible');
   p.turnOf('unseen');
   assert.deepEqual(p.turns(), []);
+});
+
+test('the read-out of a drag takes the count of the speed that stands under it', () => {
+  const p = page(['a', 0, 0]);
+  p.state.drag = { id: 'a', from: [0, 0], to: [10.653, 0], hand: [10.653, 0], ry: 0, moved: true };
+  const read = () => {
+    const said = [];
+    const g = brush();
+    g.fillText = (text) => said.push(text);
+    g.measureText = () => ({ width: 40 });
+    p.layers.tools(g, { view: { x: 0, z: 0, scale: 40 }, screen: { w: 800, h: 600 }, toScreen: (x, z) => [x, z] });
+    return said;
+  };
+  assert.deepEqual(read(), ['10,7 м (36 фт) · 7,1 кл.']);
+  p.state.note = { text: 'осталось 0 м (0 фт)', warn: false, way: { m: 10.653, mark: [35, true] } };
+  assert.deepEqual(read(), ['10,5 м (35 фт) · 7,1 кл.', 'осталось 0 м (0 фт)']);
 });
 
 test('the one chosen or in hand moves nobody', () => {

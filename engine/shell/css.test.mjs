@@ -84,6 +84,15 @@ test('the z-order is the mockup\'s', () => {
   );
 });
 
+test('what stands over the bottom panel for long waits while a menu or a tall dock is open: the stairs, the dark map', () => {
+  const [sel] = rules(shell).find(([s, b]) => s.some((x) => x.endsWith('.sh-wait')) && /display: none/.test(b)) ?? [[]];
+  assert.ok(sel.some((s) => s.includes('.sh-pop:not([hidden])')), 'an open menu');
+  assert.ok(sel.some((s) => s.includes('.sh-dock.sh-lift:not([hidden])')), 'a dock down to the panel');
+  for (const [file, cls] of [['floors/stairs.ts', 'stairs'], ['fog/absent.ts', 'map-absent']]) {
+    assert.match(readFileSync(join(engine, file), 'utf8'), new RegExp(`className = '[^']*\\b${cls}\\b[^']*\\bsh-wait\\b`), file);
+  }
+});
+
 test('the mockup\'s tokens are defined on the HUD with its values', () => {
   const hud = rules(shell).filter(([s]) => s.length === 1 && s[0] === '.hud').map(([, b]) => b).join('');
   const want = {

@@ -94,6 +94,8 @@ export const EN_WORKSHOP: Readonly<Record<string, string>> = {
   'Атаки листа (ID через запятую)': 'Attacks of the sheet (ids, comma between)',
   'Состояние для удвоения урона': 'State that doubles the damage',
   'Ближняя дальность, фт': 'Normal range, ft',
+  'Спасбросок целей': 'Saving throw of the targets',
+  'При успехе половина урона': 'Half of the damage on a success',
   'Расход счётчика': 'Spend a counter',
   'ID счётчика': 'Counter id',
   'Минимальный расход': 'Least spent',

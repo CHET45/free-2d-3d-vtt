@@ -10,7 +10,7 @@ const text = (label:string, value:string|number|undefined, write:(v:string)=>voi
     @input=${(e:Event) => write(input(e))}></label>`;
 const kindNames={swap:t('Поменять местами'),charge:t('Зарядить предмет'),extend:t('Продлить эффект'),end:t('Завершить эффект'),state:t('Состояние фигурки'),take:t('Достать из тайника')};
 
-export function cardRules(a:Ability, c:Character, change:Change) {
+export function cardRules(a:Ability, c:Character, stats:readonly string[], change:Change) {
   function roll<K extends keyof AbilityRoll>(key:K, value:AbilityRoll[K]) {
     change(d => {
       const roll = {...d.roll};
@@ -26,6 +26,7 @@ export function cardRules(a:Ability, c:Character, change:Change) {
   }
   const action = a.does;
   const spend = a.choice;
+  const save = a.roll?.save;
   const chooseAction = (kind:AbilityDoes['kind']|'') => change(d => {
     switch(kind) {
       case '': d.does=null; break;
@@ -40,6 +41,13 @@ export function cardRules(a:Ability, c:Character, change:Change) {
     ${text(t('Атаки листа (ID через запятую)'), a.roll?.attack?.join(', '), v=>roll('attack',v.trim()?v.split(',').map(s=>s.trim()):undefined))}
     ${text(t('Состояние для удвоения урона'),a.roll?.doubles,v=>roll('doubles',v))}
     ${text(t('Ближняя дальность, фт'),a.roll?.near,v=>roll('near',v===''?undefined:Number(v)),'number')}
+    <label><span>${t('Спасбросок целей')}${infoTip('wk.save')}</span><select aria-label=${t('Спасбросок целей')} @change=${(e:Event)=>{
+      const v=input(e);
+      roll('save', v==='' ? undefined : {stat:Number(v), ...(save?.half ? {half:true as const} : {})});
+    }}><option value="" ?selected=${!save}>${t('Нет')}</option>
+      ${stats.map((name,i)=>html`<option value=${i} ?selected=${save?.stat===i}>${name}</option>`)}</select></label>
+    ${save?html`<label class="wk-check"><input type="checkbox" .checked=${Boolean(save.half)} @change=${(e:Event)=>
+      roll('save',{stat:save.stat, ...((e.currentTarget as HTMLInputElement).checked ? {half:true as const} : {})})}>${t('При успехе половина урона')}</label>`:nothing}
     <label class="wk-check"><input type="checkbox" .checked=${Boolean(spend)} @change=${(e:Event)=>change(d=>{
       d.choice=(e.currentTarget as HTMLInputElement).checked?{kind:'energy',counter:c.vitals.counters[0]?.id ?? 'energy',min:1,max:1}:null;
     })}>${t('Расход счётчика')}${infoTip('wk.spend')}</label>

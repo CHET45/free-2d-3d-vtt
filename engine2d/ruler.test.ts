@@ -8,24 +8,24 @@ test('a path is read in metres, feet and cells by one rule of diagonals', () => 
   assert.deepEqual(rulerLines([[0, 0]], false, 1.5), []);
   const lines = rulerLines([[0.75, 0.75], [3.75, 0.75], [3.75, 3.75]], true, 1.5);
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^Путь: 6,0 м \(19,7 фт\) · 4 кл\.$/);
-  assert.match(lines[1], /^последний отрезок 3,0 м/);
+  assert.match(lines[0], /^Путь: 6 м \(20 фт\) · 4 кл\.$/);
+  assert.match(lines[1], /^последний отрезок 3 м \(10 фт\)/);
   assert.equal(rulerLines([[0.75, 0.75], [3.75, 0.75], [3.75, 0.75]], false, 1.5).length, 1, 'the pointer still on the last point');
   const six = [[0.75, 0.75], [9.75, 9.75]] as Array<[number, number]>;
   assert.deepEqual((['straight', 'one', 'alternate'] as const).map((rule) => rulerLines(six, false, 1.5, rule)[0]),
-    ['12,7 м (41,8 фт) · 8,5 кл.', '9,0 м (29,5 фт) · 6 кл.', '13,5 м (44,3 фт) · 9 кл.']);
+    ['12,7 м (42 фт) · 8,5 кл.', '9 м (30 фт) · 6 кл.', '13,5 м (45 фт) · 9 кл.']);
 });
 
 test('a figurine standing high at an end of the path adds the difference of height by the rule of diagonals', () => {
   // six cells along the map to a figurine 30 feet (six cells of 1,5 m) up
   const path = [[0.75, 0.75], [9.75, 0.75]] as Array<[number, number]>;
   const up = (p: readonly [number, number]): number => (p[0] > 9 ? 6 * 1.5 : 0);
-  assert.deepEqual(rulerLines(path, true, 1.5, 'alternate', up), ['Путь: 13,5 м (44,3 фт) · 9 кл.', 'с разницей высот 9,0 м (29,5 фт)']);
-  assert.deepEqual(rulerLines(path, true, 1.5, 'one', up)[0], 'Путь: 9,0 м (29,5 фт) · 6 кл.');
-  assert.equal(rulerLines(path, true, 1.5, 'straight', up)[0], 'Путь: 12,7 м (41,8 фт) · 8,5 кл.');
-  assert.deepEqual(rulerLines(path, true, 1.5, 'alternate', () => 4.5), ['Путь: 9,0 м (29,5 фт) · 6 кл.'], 'both ends as high: the map alone');
+  assert.deepEqual(rulerLines(path, true, 1.5, 'alternate', up), ['Путь: 13,5 м (45 фт) · 9 кл.', 'с разницей высот 9 м (30 фт)']);
+  assert.deepEqual(rulerLines(path, true, 1.5, 'one', up)[0], 'Путь: 9 м (30 фт) · 6 кл.');
+  assert.equal(rulerLines(path, true, 1.5, 'straight', up)[0], 'Путь: 12,7 м (42 фт) · 8,5 кл.');
+  assert.deepEqual(rulerLines(path, true, 1.5, 'alternate', () => 4.5), ['Путь: 9 м (30 фт) · 6 кл.'], 'both ends as high: the map alone');
   const legs = rulerLines([[0.75, 0.75], [3.75, 0.75], [9.75, 0.75]], false, 1.5, 'alternate', up);
-  assert.deepEqual(legs.slice(1), ['последний отрезок 12,0 м (39,4 фт)', 'с разницей высот 9,0 м (29,5 фт)'], 'the last leg climbs too: four cells and six up');
+  assert.deepEqual(legs.slice(1), ['последний отрезок 12 м (40 фт)', 'с разницей высот 9 м (30 фт)'], 'the last leg climbs too: four cells and six up');
 });
 
 test('a pointer on a figurine that stands off the cells measures to the figurine; on one that stands in its cell, to the cell', () => {

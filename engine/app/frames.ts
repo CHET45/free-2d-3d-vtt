@@ -7,6 +7,8 @@ import { t } from '../../shared/i18n.ts';
 const LOST_FRAMES = 3;
 
 export interface FramesHost {
+  /** The scene is not seen at all now: no frame, as in a hidden tab. */
+  hidden(): boolean;
   /** An animation frame behind the loading screen; false once it is gone. */
   loading(time: number): boolean;
   redraw(): void;
@@ -17,11 +19,12 @@ export interface FramesHost {
   note(text: string): void;
 }
 
-export function runFrames(renderer: THREE.WebGLRenderer, { loading, redraw, frame, told, note }: FramesHost): void {
+export function runFrames(renderer: THREE.WebGLRenderer, { hidden, loading, redraw, frame, told, note }: FramesHost): void {
   const timer = new THREE.Timer();
   timer.connect(document);
   let lostFrames = 0;
   renderer.setAnimationLoop((time) => {
+    if (hidden()) return;
     timer.update(time);
     // behind the loading screen every frame is drawn: textures go up and shaders compile before the player looks
     if (loading(time)) redraw();

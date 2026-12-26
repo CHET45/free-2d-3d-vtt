@@ -219,7 +219,7 @@ async function serve(scene, data) {
     base: port ? `http://127.0.0.1:${port}` : null,
     async done() {
       if (child.connected) child.send('stop');
-      await Promise.race([gone, new Promise((r) => setTimeout(r, 5000))]);
+      await Promise.race([gone, new Promise((r) => setTimeout(r, 5000).unref())]);
       child.kill();
     },
   };

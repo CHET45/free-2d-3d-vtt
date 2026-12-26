@@ -18,7 +18,7 @@ import { assetUrl } from '../../shared/ids.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { Darkness } from '../../shared/model.ts';
 import { MAP_FLOORS, MAP_LAMPS, sameShape, type MapPlace, type MapVersion, type ScenePage } from '../../shared/map2d.ts';
-import { feetToMetres, metresToFeet } from '../../shared/units.ts';
+import { feetToMetres, metresToFeet, shownFeet, shownMetres } from '../../shared/units.ts';
 import type { App2d } from '../app.ts';
 import { drawGrid } from '../grid.ts';
 import { createDraftKeep, type KeptDraft } from './draft-keep.ts';
@@ -669,7 +669,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
 
     const lampRow = (l: { at: [number, number]; r: number }, i: number): Tpl => html`<div class="gm-scenes-line" data-lamp=${i} role="group" aria-label=${t`Лампа ${i + 1}`}
         @focusin=${() => { if (lamp !== i) chooseLamp(i, false); }}>
-      ${numberField(t`Лампа ${i + 1}: светит на, фт (${number(Math.round(l.r * 10) / 10)} м)`, metresToFeet(l.r), (n) => set(setLamp(draft, i, { r: feetToMetres(n) })))}
+      ${numberField(t`Лампа ${i + 1}: светит на, фт (${number(shownMetres(l.r))} м)`, metresToFeet(l.r), (n) => set(setLamp(draft, i, { r: feetToMetres(n) })))}
       <button class="btn" type="button" @click=${() => { chooseLamp(i, false); ctx.lookAt(l.at[0] / k(), l.at[1] / k()); }}>${t('Показать')}</button>
       <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => { lamp = null; set(dropLamp(draft, i)); }}>${t('Убрать')}</button>
     </div>`;
@@ -685,7 +685,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
               set(setDark(draft, when, feetToMetres(DARK_FEET)));
             }}>
             ${DARK.map(([value, label]) => html`<option value=${value} .selected=${value === now}>${label}</option>`)}</select></label>
-          ${draft.sight === null ? nothing : numberField(t`Видно на, фт (${number(Math.round(draft.sight * 10) / 10)} м)`, metresToFeet(draft.sight), (n) => set(setSight(draft, feetToMetres(n))))}</div>
+          ${draft.sight === null ? nothing : numberField(t`Видно на, фт (${number(shownMetres(draft.sight))} м)`, metresToFeet(draft.sight), (n) => set(setSight(draft, feetToMetres(n))))}</div>
           ${now === 'never' ? html`<p class="gm-note">${t('Ночь, подземелье, густой туман: персонаж видит на заданное расстояние вокруг себя, а дальше только то, что освещено.')}</p>` : html`
           <p class="gm-note">${now === 'night' ? t('Стемнеет, когда вы поставите время суток «Ночь» во вкладке «Сцена». Пока светло, карта видна как обычно.') : nothing}
             ${t('Персонаж видит на это расстояние или на своё ночное зрение из листа, а дальше только то, что освещают факелы и лампы. Где он уже был, карта остаётся притушенной.')}</p>
@@ -713,7 +713,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
             <b>${f.floorName || t('Без названия')}</b><span class="gm-note">${f.floor === null ? t('нижний') : t`на высоте ${number(f.y)} м`}</span></button>`).reverse()}</div>
           <label class="gm-field"><span>${t('Название этажа')}</span><input class="inp" type="text" maxlength=${PLACE_NAME} .value=${draft.floorName} ?disabled=${saving}
             @input=${(e: Event) => set({ ...draft, floorName: (e.currentTarget as HTMLInputElement).value })}></label>
-          ${at > 0 ? html`<div class="gm-scenes-line">${numberField(t`Высота над нижним этажом, м (${number(Math.round(metresToFeet(draft.y)))} фт)`, draft.y, (n) => set(setFloorY(draft, n)))}
+          ${at > 0 ? html`<div class="gm-scenes-line">${numberField(t`Высота над нижним этажом, м (${number(shownFeet(draft.y))} фт)`, draft.y, (n) => set(setFloorY(draft, n)))}
             <button class="btn gm-danger" type="button" ?disabled=${saving || uploading} @click=${takeFloor}>${t('Убрать этаж')}</button></div>` : nothing}
           ${pictureLine()}
           <p class="gm-note">${t('Стены, места, лампы и точка входа ниже относятся к этому этажу. Размер, сетка и темнота у всех этажей общие. Игрок узнаёт об этаже, когда там оказался его персонаж.')}</p>
@@ -726,7 +726,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       const [ox, oz] = firstLine(draft);
       const changed = !sameDraft(draft, saved);
       const standing = store.tokens().length + store.objects().length > 0 || o.fogged();
-      const feet = Math.round(metresToFeet(draft.grid.step));
+      const feet = shownFeet(draft.grid.step);
       const grid = (set_: Partial<MapDraft['grid']>): void => set({ ...draft, grid: { ...draft.grid, ...set_ } });
       render(html`<section class="gm-map" aria-label=${t('Настройка карты')} @keydown=${(e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
@@ -770,7 +770,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
         ${floorsOf(draft).every((f) => f.walls.length === 0) ? nothing : html`<div class="gm-item">
           <h3 class="gm-block-title">${t('Стены в объёмном виде')}</h3>
           <div class="gm-scenes-line">
-            ${numberField(t`Высота стен, м (${number(Math.round(metresToFeet(draft.wallHeight)))} фт)`, draft.wallHeight, (n) => set(setWallHeight(draft, n)))}</div>
+            ${numberField(t`Высота стен, м (${number(shownFeet(draft.wallHeight))} фт)`, draft.wallHeight, (n) => set(setWallHeight(draft, n)))}</div>
           <p class="gm-note">${t('До 1,2 м стены низкие, и поверх них всё видно. Высокая стена, которая закрывает вид, опускается сама.')}</p>
         </div>`}
         ${darkPanel()}

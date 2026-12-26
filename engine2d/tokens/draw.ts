@@ -259,7 +259,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
     g.stroke();
     g.setLineDash([]);
     const [hx, hy] = f.toScreen(state.drag.hand[0], state.drag.hand[1]);
-    const text = moveLabel(state.drag.to[0] - state.drag.from[0], state.drag.to[1] - state.drag.from[1], ctx.map.grid.step);
+    const text = moveLabel(state.drag.to[0] - state.drag.from[0], state.drag.to[1] - state.drag.from[1], ctx.map.grid.step, undefined, state.note?.way);
     g.font = '600 13px system-ui, sans-serif';
     const second = state.note?.text ?? '';
     const w = Math.max(g.measureText(text).width, second ? g.measureText(second).width : 0) + 14;

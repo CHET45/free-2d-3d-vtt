@@ -160,6 +160,8 @@ export interface TableStore {
   putBack(tokenId: Id, p: Vec3, ry: number, up?: Vec3): void;
   /** The drag was cancelled and nothing was streamed: the view returns to the server position. */
   release(tokenId: Id): void;
+  /** Whether this screen holds a figurine: `hold` or `moveToken` came, and neither `drop` nor `release` yet. */
+  holding(): boolean;
   /**
    * Sends the figurine along `segs` at `speed` metres per second (the server's pace when absent). Nothing changes here
    * before the server's move comes back with the moment it starts, to this screen as to every other; any later move
@@ -1065,6 +1067,7 @@ export function createStore(deps: StoreDeps): TableStore {
     movePath,
     rigToken,
     release,
+    holding: () => held.size > 0,
 
     createChar: (req) => ask<{ id: Id }>('char:create', req),
     claimChar: (id) => ask('char:claim', { id }),

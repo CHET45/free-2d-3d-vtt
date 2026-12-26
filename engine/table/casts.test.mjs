@@ -109,11 +109,11 @@ test('the GM stops casts through a request', async () => {
 test('a GM page says when a cast is beyond the range or hidden from players', async () => {
   const s = setup({ gm: true });
   s.sync();
-  s.handlers.get('cast')(event('a', { ability: 'zap', audience: 'gm', over: 10, hidden: [] }));
+  s.handlers.get('cast')(event('a', { ability: 'zap', audience: 'gm', over: 10, range: 30, hidden: [] }));
   s.handlers.get('cast')(event('b', { ability: 'zap', audience: 'all', over: null, hidden: [] }));
   await tick();
   assert.equal(s.toasts.length, 1);
-  assert.match(s.toasts[0], /вне дальности на 3,0 м \(10 фт\)/);
+  assert.match(s.toasts[0], /вне дальности на 3,3 м \(11 фт\)/, '40 exact feet are 41 to read');
   assert.match(s.toasts[0], /Игроки не видят: фигурка скрыта/);
 });
 

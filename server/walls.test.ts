@@ -11,7 +11,7 @@ import type { Ability, Vec3 } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { CastEvent, Delta, Snapshot, TokenMove, UndoHead, WallsView } from '../shared/protocol.ts';
 import { printTable } from '../shared/stable-json.ts';
-import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+import { connectClient, fakeClock, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestTable } from './testkit.ts';
 import { floorShift, stretch } from './map-fit.ts';
 import type { WallMap } from './walls.ts';
@@ -26,7 +26,7 @@ const WALLS: MapWall[] = [
 const MAP: WallMap = { walls: WALLS, w: 20, h: 10 };
 
 /** Rin of Mio stands left of the door, Kei of Katya and the shade, an NPC, right of it. */
-async function open(name: string, map: WallMap | undefined, more: { files?: Record<string, string>; abilities?: Ability[] } = {}): Promise<{ t: TestTable; dir: string }> {
+async function open(name: string, map: WallMap | undefined, more: { files?: Record<string, string>; abilities?: Ability[]; clock?: () => number } = {}): Promise<{ t: TestTable; dir: string }> {
   const root = scratch(name);
   const dir = path.join(root, 'campaign');
   writeCampaign(dir, {
@@ -42,7 +42,7 @@ async function open(name: string, map: WallMap | undefined, more: { files?: Reco
       ...more.files,
     },
   });
-  return { dir, t: await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), chronicle: false, sceneKind: '2d', map }) };
+  return { dir, t: await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), chronicle: false, sceneKind: '2d', map, clock: more.clock }) };
 }
 const join = (t: TestTable, name: string) => connectClient(t.url, { role: 'player', name, protocol: PROTOCOL });
 const joinGm = (t: TestTable) => connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
@@ -501,13 +501,14 @@ describe('walls on the table', () => {
     const leap = makeAbility('leap', { target: { kind: 'point', relocate: 'caster' }, range: null });
     const call = makeAbility('call', { target: { kind: 'point' }, range: null, does: { kind: 'summon', char: 'rin-dog' } });
     const dog = makeChar('rin-dog', { kind: 'pc', unique: true, owner: 'Мио', name: 'Пёс' });
-    const { t } = await open('walls-leap', MAP, { abilities: [leap, call], files: { 'characters/rin-dog.json': JSON.stringify(dog) } });
+    const clock = fakeClock();
+    const { t } = await open('walls-leap', MAP, { clock: clock.now, abilities: [leap, call], files: { 'characters/rin-dog.json': JSON.stringify(dog) } });
     try {
       const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
       const cast = (c: typeof gm, ability: string, point: Vec3) =>
         c.request('cast', { ability, caster: 't-rin', aim: { token: null, point, targets: [], dest: ability === 'leap' ? point : null } });
       // one screen casts a few times a second
-      const code = async (r: ReturnType<typeof cast>) => { const x = await r; await sleep(350); return x.ok ? 'ok' : x.code; };
+      const code = async (r: ReturnType<typeof cast>) => { const x = await r; clock.advance(350); return x.ok ? 'ok' : x.code; };
       assert.equal(await code(cast(mio, 'leap', [15, 0, 5])), 'wall');
       assert.equal(await code(cast(mio, 'call', [15, 0, 5])), 'wall');
       assert.deepEqual([gm.all('cast'), mio.all('cast'), mio.all('walls')], [[], [], []], 'a refused one plays nowhere and shows nothing');
@@ -824,7 +825,8 @@ describe('walls on the table', () => {
 
   test('the heights a player names answer alike, whether a floor hides there or not', async () => {
     const tried = async (name: string, floors: WallMap['floors']): Promise<unknown[]> => {
-      const { t } = await open(name, { ...MAP, floors });
+      const clock = fakeClock();
+      const { t } = await open(name, { ...MAP, floors }, { clock: clock.now });
       const out: unknown[] = [];
       try {
         const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
@@ -834,7 +836,8 @@ describe('walls on the table', () => {
           const { cast: _, id: _i, at: _a, ...said } = await mio.request('cast', { ability: 'blast', caster: 't-rin', aim: { token: null, point: [6, y, 5], targets: [], dest: null } }) as Record<string, unknown>;
           out.push(said, ((await cast)[0] as CastEvent).point);
           mio.emit('mark', { p: [4, y, 4] });
-          await sleep(400);
+          await mio.sync();
+          clock.advance(400);
         }
         out.push(mio.all('mark').map(([m]) => (m as { p: number[] }).p), gm.all('token:move').map(([m]) => (m as TokenMove).p));
       } finally {

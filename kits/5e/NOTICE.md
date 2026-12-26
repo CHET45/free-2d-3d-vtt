@@ -1,7 +1,7 @@
 # The 5e kit: where it comes from
 
 The abilities of this kit are spells and class features of the System Reference Document 5.1, as abilities of the
-table: names, ranges, areas and costs follow the SRD; the descriptions are our own short retellings, the animations and
+table: names, ranges, areas, costs, damage and saving throws follow the SRD; the descriptions are our own short retellings, the animations and
 icons were made for this project.
 
 This work includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC and

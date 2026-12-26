@@ -8,14 +8,14 @@ import type { ExitReason, InputMode, KeyPress, Pointer } from '../engine/input-c
 import { edgeShift, enterCasts } from '../engine/stage-keys.ts';
 import { measureNow } from '../engine/settings/measure.ts';
 import type { AimCard, AimFigure, AimInput, AimResult, AimSession, AimSolution, AimThing } from '../engine/table/state/aim.ts';
-import { aimData, solveAim } from '../engine/table/state/aim.ts';
+import { aimData, aimMarks, solveAim } from '../engine/table/state/aim.ts';
 import { pressAimKey, readKeyAim, type AimKeysHost, type KeyAim } from '../engine/table/state/aim-keys.ts';
 import { isLong } from '../engine/table/state/rolls.ts';
 import type { Table } from '../engine/table/table.ts';
 import { cellsText } from '../shared/diagonal.ts';
 import { snapPoint } from '../shared/map-cells.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
-import { FT, formatDistance } from '../shared/units.ts';
+import { FT, formatDistance, formatPast } from '../shared/units.ts';
 import type { App2d, DrawFrame } from './app.ts';
 import { traceArea } from './area.ts';
 import { panBy } from './view.ts';
@@ -233,8 +233,9 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
       // a straight line, so where the campaign counts diagonals otherwise its cells would be other ones
       const m = sol.distance * FT;
       const step = ctx.map.grid.step;
-      const lines = [ctx.state.grid && step > 0 && measureNow().rule === 'straight' ? t`${formatDistance(m)} · ${cellsText(m, step)} кл.` : formatDistance(m)];
-      if (far) lines.push(t`вне дальности на ${formatDistance((sol.over as number) * FT)}`);
+      const length = formatDistance(m, ...aimMarks(s.card, sol));
+      const lines = [ctx.state.grid && step > 0 && measureNow().rule === 'straight' ? t`${length} · ${cellsText(m, step)} кл.` : length];
+      if (far) lines.push(t`вне дальности на ${formatPast(sol.over as number, s.card.range)}`);
       else if (isLong(s.card.roll, sol.distance)) lines.push(t('дальняя дистанция: помеха'));
       labelPast = picked ? picked.r : 0;
       setLabel(lines, [sol.point[0], sol.point[2]], far);

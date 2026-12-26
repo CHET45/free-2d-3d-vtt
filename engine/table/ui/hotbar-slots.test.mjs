@@ -66,12 +66,12 @@ function fakeAim() {
   return aim;
 }
 
-function playing({ abilities = ['blue', 'fist'], views = [BLUE, FIST], withAim = true } = {}) {
+function playing({ abilities = ['blue', 'fist'], views = [BLUE, FIST], withAim = true, own = {} } = {}) {
   localStorage.setItem('dnd3d-char:аня', 'yuli');
   const b = tableBench();
   const aim = fakeAim();
   if (withAim) b.table.slots.aim = aim;
-  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий', { abilities })], tokens: [token('t1', 'yuli')], abilities: views }));
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий', { abilities, ...own })], tokens: [token('t1', 'yuli')], abilities: views }));
   return { b, aim };
 }
 
@@ -357,6 +357,19 @@ test('a finger held on a cell opens its card, carries no cell away and uses noth
   assert.ok(card(b), 'the release leaves the card open');
 });
 
+test('an ability that asks for a save says so in the aim row and on its card, with the DC of the caster\'s sheet', () => {
+  const views = [{ ...BLUE, roll: { damage: '8d6', save: { stat: 1, half: true } } }, FIST];
+  const { b, aim } = playing({ views, own: { ceAbility: null } });
+  aim.set({ token: 't1', ability: 'blue', ready: false, hint: 'Щёлкните по точке', busy: false });
+  assert.equal(text(strip(b).querySelector('.aim-rolls')), '8d6 · спасбросок ЛОВ · при успехе половина', 'the sheet names no DC');
+  aim.set({ token: 't1', ability: 'fist', ready: false, hint: 'Щёлкните по точке', busy: false });
+  assert.equal(strip(b).querySelector('.aim-rolls'), null);
+
+  const caster = playing({ views, own: { ceAbility: 3, calc: { ...sheet('yuli', 'Юлий').calc, ceDc: { value: 14, parts: [], override: null } } } });
+  rightClick(slots(caster.b)[0]);
+  assert.deepEqual(card(caster.b).querySelectorAll('.detail-chips .sh-chip').map(text), ['2 ПЭ, действие', '8d6 · спасбросок ЛОВ, Сл 14 · при успехе половина', 'Дальность: 18 м (60 фт)']);
+});
+
 // ── the detail card ─────────────────────────────────────────────────────────
 
 test('no hover card any more: nothing has the class ability-pop', () => {
@@ -375,7 +388,7 @@ test('a right click on a filled cell opens the detail card, 340 px wide, and kee
   assert.equal(popBox(b).style.width, '340px');
   assert.equal(popBox(b).getAttribute('aria-label'), 'Синий');
   assert.equal(text(card(b).querySelector('.detail-name')), '◎ Синий');
-  assert.deepEqual(card(b).querySelectorAll('.detail-chips .sh-chip').map(text), ['2 ПЭ, действие', 'Дальность: 18,3 м (60 фт)']);
+  assert.deepEqual(card(b).querySelectorAll('.detail-chips .sh-chip').map(text), ['2 ПЭ, действие', 'Дальность: 18 м (60 фт)']);
   assert.equal(text(card(b).querySelector('.detail-desc')), 'Тянет всё к точке.');
   assert.ok(byText(card(b), 'button', 'Применить').classList.contains('pri'));
 
@@ -385,9 +398,9 @@ test('a right click on a filled cell opens the detail card, 340 px wide, and kee
 
 test('the card\'s chips: the cost, the target line, and the range only when the line does not say it', () => {
   const { b } = playing();
-  b.table.slots.describeTarget = (a) => (a.id === 'blue' ? 'Точка, до 18,3 м (60 фт)' : 'На себя');
+  b.table.slots.describeTarget = (a) => (a.id === 'blue' ? 'Точка, до 18 м (60 фт)' : 'На себя');
   rightClick(slots(b)[0]);
-  assert.deepEqual(card(b).querySelectorAll('.detail-chips .sh-chip').map(text), ['2 ПЭ, действие', 'Точка, до 18,3 м (60 фт)']);
+  assert.deepEqual(card(b).querySelectorAll('.detail-chips .sh-chip').map(text), ['2 ПЭ, действие', 'Точка, до 18 м (60 фт)']);
   rightClick(slots(b)[1]);
   assert.deepEqual(card(b).querySelectorAll('.detail-chips .sh-chip').map(text), ['На себя'], 'no cost chip without a cost');
   assert.equal(card(b).querySelector('.detail-desc'), null);

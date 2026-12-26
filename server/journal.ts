@@ -159,8 +159,10 @@ export function castEntries(c: LiveCast, name: (token: Id) => string): { gm: Jou
   const rest = ev.gm?.hidden ?? [];
   gm.targets.push(...rest.filter((t) => shown.has(t.token)).map((t) => figure(t.token)));
   gm.gm = { audience: ev.gm?.audience ?? 'all', unseen: rest.filter((t) => !shown.has(t.token)).map((t) => figure(t.token)), over: ev.gm?.over ?? null };
+  if (ev.gm?.range !== undefined) gm.gm.range = ev.gm.range;
   if (missed) gm.gm.missed = true;
   if (c.alone) gm.gm.alone = true;
+  if (c.save) gm.gm.save = { ...c.save };
   if (c.also) gm.gm.also = c.also.map(figure);
   if (c.own === undefined) return { gm, players: c.players ? lineOf(c.players) : null };
   const own: Record<string, JournalCast> = {};

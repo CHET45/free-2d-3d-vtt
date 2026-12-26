@@ -21,7 +21,7 @@ test('a skill rolled on a Russian page reads in English', () => {
   assert.equal(lang(), 'en');
   const perception = roll({ label: 'Восприятие', from: { kind: 'skill', ref: 'perception' } });
   assert.equal(rollToast(perception), 'Рута: Perception 17');
-  const line = lineView({ id: 'l', at: 0, kind: 'roll', roll: perception }, { role: 'gm', name: '', authorOf: () => null, colorOfToken: () => null, colorOfChar: () => null });
+  const line = lineView({ id: 'l', at: 0, kind: 'roll', roll: perception }, { role: 'gm', name: '', authorOf: () => null, colorOfToken: () => null, colorOfChar: () => null, rangeOf: () => null });
   assert.equal(line.body.label, 'Perception');
 });
 

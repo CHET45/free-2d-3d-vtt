@@ -47,7 +47,9 @@ function boot(t, name, more = '') {
     async up() {
       for (let i = 0; i < 1200 && !/PORT=\d+/.test(out) && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 50));
     },
-    ends: (ms) => Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve('still running'), ms))]),
+    /** tools/run.mjs is no more: its end of the channel closes. */
+    left: () => child.disconnect(),
+    ends: (ms) => Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve('still running'), ms).unref())]),
   };
 }
 
@@ -76,6 +78,34 @@ test('a server whose campaign folder another one took over ends with a code of i
   assert.equal(await ends(20_000), LOST_EXIT, said().slice(-2000));
   assert.match(said(), /занял другой сервер \(desktop/);
   assert.equal(readFileSync(join(runtime, 'server.lock'), 'utf8'), theirs);
+});
+
+test('a server whose tools/run.mjs was killed saves, lets the campaign go and ends', async (t) => {
+  const { work, up, left, ends, said } = boot(t, 'left');
+  await up();
+  const lock = join(work, 'campaign', '.runtime', 'server.lock');
+  assert.equal(existsSync(lock), true, said());
+  left();
+  assert.equal(await ends(20_000), 0, `the server went on alone:\n${said().slice(-2000)}`);
+  assert.equal(existsSync(lock), false, 'the campaign is free for the next start');
+});
+
+test('a signal right after that does not cut the save short', async (t) => {
+  // a closed terminal: its signal reaches the server together with the end of tools/run.mjs
+  const mark = join(tmpdir(), `dnd3d-signal-${process.pid}`);
+  t.after(() => rmSync(mark, { force: true }));
+  const { up, left, ends, said } = boot(t, 'hup', `
+    const { writeFileSync } = await import('node:fs');
+    process.on('disconnect', () => {
+      process.emit('SIGHUP');
+      writeFileSync(${JSON.stringify(mark)}, 'still saving');
+    });
+    console.log('READY');`);
+  await up();
+  for (let i = 0; i < 200 && !/READY/.test(said()); i++) await new Promise((r) => setTimeout(r, 20));
+  left();
+  assert.equal(await ends(20_000), 0, said().slice(-2000));
+  assert.ok(existsSync(mark), 'the signal ended the server in the middle of its save');
 });
 
 test('crash.log grown past its limit keeps its newest whole entries', async (t) => {

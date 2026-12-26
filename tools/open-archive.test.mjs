@@ -94,8 +94,9 @@ test('an archive opened from the page: the table comes back on it, and on the ca
     const last = existsSync(file('campaign', '.runtime', 'server.lock')) ? server() : null;
     table.kill();
     await gone;
-    // its server saves and goes by itself once the parent has gone
-    for (let i = 0; i < 100 && last !== null && existsSync(file('campaign', '.runtime', 'server.lock')); i++) await sleep(100);
+    // its server goes once the parent has gone: after a save, or on Windows at once and with its lock left behind
+    const alive = () => { try { return process.kill(last, 0); } catch { return false; } };
+    for (let i = 0; i < 100 && last !== null && alive(); i++) await sleep(100);
     if (last !== null) try { process.kill(last, 'SIGKILL'); } catch { /* gone */ }
     rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }

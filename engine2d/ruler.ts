@@ -6,7 +6,7 @@
 
 import { measureNow } from '../engine/settings/measure.ts';
 import { cellsText, wayMetres, wayOver, withRise } from '../shared/diagonal.ts';
-import { formatDistance } from '../shared/units.ts';
+import { formatDistance, formatFeet, metresToFeet } from '../shared/units.ts';
 import type { MapGrid } from '../shared/map2d.ts';
 import type { DrawFrame } from './app.ts';
 import { snapPoint } from './tokens/geom.ts';
@@ -22,7 +22,7 @@ export const CLOSE_TOUCH_PX = 24;
 const DOUBLE_MS = 450;
 
 /**
- * The lines of the read-out: «Путь: 9 м (29,5 фт) · 6 кл.», then the last leg when there are several. `lift`: how high
+ * The lines of the read-out: «Путь: 9 м (30 фт) · 6 кл.», then the last leg when there are several. `lift`: how high
  * what stands at a point is over its floor, metres (a figurine's height); the difference between the ends of the path,
  * and of its last leg, counts as one more side of a diagonal and is told on a line of its own.
  */
@@ -38,7 +38,7 @@ export function rulerLines(points: readonly Point[], done: boolean, step: number
   // the pointer rests on the point it has just put: no leg yet
   if (legs > 1 && (a[0] !== b[0] || a[1] !== b[1])) lines.push(t`последний отрезок ${formatDistance(length(points.slice(legs - 1)))}`);
   const rise = Math.abs(lift(points[points.length - 1]) - lift(points[0]));
-  if (rise > 0) lines.push(t`с разницей высот ${formatDistance(rise)}`);
+  if (rise > 0) lines.push(t`с разницей высот ${formatFeet(Math.round(metresToFeet(rise)))}`);
   return lines;
 }
 

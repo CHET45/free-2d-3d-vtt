@@ -8,7 +8,9 @@ import { aimPoint, inArea, landing, reachFt, resolveArea, type ResolvedArea } fr
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Id, Vec3 } from '../../../shared/model.ts';
 import type { AimData } from '../../../shared/protocol.ts';
+import type { Mark } from '../../../shared/units.ts';
 import type { AbilityPublic } from '../../../shared/view.ts';
+import { isLong } from './rolls.ts';
 
 /** The card an aim reads. An AbilityGm fits too. */
 export type AimCard = Pick<AbilityPublic, 'id' | 'name' | 'icon' | 'range' | 'target'> & Partial<Pick<AbilityPublic, 'roll'>>;
@@ -69,6 +71,15 @@ export interface AimSolution {
   distance: number;
   /** Feet beyond the range; null when inside it. */
   over: number | null;
+}
+
+/** What the distance of an aim is read beside: the range without disadvantage, then the range of the ability (formatDistance). */
+export function aimMarks(card: Pick<AimCard, 'range' | 'roll'>, sol: Pick<AimSolution, 'distance' | 'over'>): Mark[] {
+  const near = card.roll?.near;
+  return [
+    ...(near === undefined ? [] : [[near, !isLong(card.roll, sol.distance)] as const]),
+    ...(card.range === null ? [] : [[card.range, sol.over === null] as const]),
+  ];
 }
 
 export function solveAim(i: AimInput): AimSolution {

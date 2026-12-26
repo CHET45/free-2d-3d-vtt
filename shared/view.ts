@@ -564,16 +564,21 @@ const TOKEN_COPY: Copy<Omit<Token, 'up' | 'path' | 'carrier' | 'states' | 'act' 
   summon: (s) => (s === undefined ? s : { by: s.by, since: s.since }), encounter: scalar, height: scalar, openHp: scalar,
 };
 const LOOK_COPY: Copy<ZoneLook> = { body: scalar, pattern: scalar, fill: scalar, edge: scalar, motion: scalar };
+const SAVE_COPY: Copy<NonNullable<AbilityRoll['save']>> = { stat: scalar, half: scalar };
 const LEAVE_COPY: Copy<ZoneLeave> = {
   look: (l) => rebuilt(l, LOOK_COPY), name: scalar, color: scalar, height: scalar, radius: scalar, solid: scalar, rounds: scalar,
   after: scalar, note: scalar, hp: scalar, minutes: scalar,
+};
+const ROLL_COPY: Copy<AbilityRoll> = {
+  attack: (list) => list?.slice(), hit: scalar, damage: scalar, doubles: scalar, near: scalar,
+  save: (s) => (s === undefined ? s : rebuilt(s, SAVE_COPY)),
 };
 const ABILITY_COPY: Copy<Ability> = {
   id: scalar, name: scalar, icon: (icon) => rebuilt(icon, ICON_COPY), description: scalar, cost: scalar, range: scalar,
   target: copied, fx: copied, source: scalar, gmNotes: scalar, status: scalar,
   remarks: (list) => list.map((r) => rebuilt(r, REMARK_COPY)), approvedTag: scalar,
   leaves: (l) => (l === null || l === undefined ? l : rebuilt(l, LEAVE_COPY)),
-  roll: copied,
+  roll: (r) => (r === null || r === undefined ? r : rebuilt(r, ROLL_COPY)),
   choice: copied,
   does: copied,
   castBy: scalar,

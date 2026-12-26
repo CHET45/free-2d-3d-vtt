@@ -11,6 +11,11 @@
   "cost": "Божественный канал, действие",
   "range": null,
   "target": { "kind": "self", "area": { "shape": "circle", "radius": 30 } },
+  "roll": {
+    "save": {
+      "stat": 4
+    }
+  },
   "fx": {
     "palette": { "holy": "#fff9e8", "gold": "#ffd36b" },
     "blocks": [

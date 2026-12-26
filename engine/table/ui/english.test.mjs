@@ -57,6 +57,6 @@ test('a refusal of the server with numbers in it and a length are in English', a
   assert.equal(errorText({ code: 'bad-input', msg: 'ровно 3 элемента, а здесь 4' }), `${errorText({ code: 'bad-input' })}: exactly 3 items, here 4`);
   // what a check of files says has its English on the GM's page alone: a player reads the refusal without it
   assert.equal(errorText({ code: 'bad-input', msg: 'ожидалась строка с разметкой SVG' }), errorText({ code: 'bad-input' }));
-  assert.equal(formatFeet(30), '30 ft (9.1 m)');
+  assert.equal(formatFeet(30), '30 ft (9 m)');
   assert.equal(formatFeetChip(7.5), '7.5 ft · 2.3 m');
 });

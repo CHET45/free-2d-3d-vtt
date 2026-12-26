@@ -250,8 +250,10 @@ describe('prepareCast', () => {
   test('over: feet beyond the range, null within half a foot of it', () => {
     const far = plan(input({ aim: { token: 'far', targets: [] } }, { ability: ability({ range: 20 }) }));
     near(far.p?.event.gm?.over ?? null, Math.hypot(2, 8) / FT - 20, 1e-6);
+    assert.equal(far.p?.event.gm?.range, 20, 'and the range, for the line of the journal');
     const edge = plan(input({}, { ability: ability({ range: 6 / FT - 0.4 }) }));
     assert.equal(edge.p?.event.gm?.over, null);
+    assert.ok(!('range' in (edge.p?.event.gm ?? {})));
     const none = plan(input({}, { ability: ability({ range: null }) }));
     assert.equal(none.p?.event.gm?.over, null);
   });

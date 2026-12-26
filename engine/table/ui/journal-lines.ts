@@ -8,7 +8,7 @@ import { DEFAULT_COLOR, isHexColor } from '../../../shared/figure.ts';
 import { nameKey } from '../../../shared/ids.ts';
 import type { AssetId, Id } from '../../../shared/model.ts';
 import type { JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
-import { formatFeet } from '../../../shared/units.ts';
+import { formatPast } from '../../../shared/units.ts';
 import { isCriticalHit, rollName } from '../state/rolls.ts';
 import { heard, t } from '../../../shared/i18n.ts';
 
@@ -42,6 +42,8 @@ export interface LineCtx {
   colorOfToken(token: Id): string | null;
   /** The look colour of a character; null when this page does not hold it. */
   colorOfChar(char: Id): string | null;
+  /** The range of the ability of this name, feet, for a line kept from before that has no range of its own; null: none, or this page does not know it. */
+  rangeOf(ability: string): number | null;
 }
 
 export type LineBody =
@@ -130,7 +132,7 @@ function castLine(id: string, cast: JournalCast, c: LineCtx): LineView {
       if (gm.audience !== 'gm') notes.push(t('игроки этих целей не видят'));
     } else if (gm.unseen.length > 0) notes.push(t`ещё цели, их игроки не видят: ${names(gm.unseen)}`);
     if (gm.also) notes.push(t`в области и невидимые игроку: ${names(gm.also)}`);
-    if (gm.over !== null) notes.push(t`вне дальности на ${formatFeet(gm.over)}`);
+    if (gm.over !== null) notes.push(t`вне дальности на ${formatPast(gm.over, gm.range ?? c.rangeOf(cast.ability))}`);
   }
   return {
     id,

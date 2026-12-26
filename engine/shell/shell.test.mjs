@@ -167,7 +167,7 @@ test('a dock down to the bottom panel, on a phone or a tablet, is read without t
   b.shell.dock.addTab({ id: 'sheet', label: 'Лист' });
   // what the rule goes by: the dock and the region over the panel are both the hud's own children
   assert.deepEqual([b.shell.dock.root.parentElement, b.shell.hud.above.parentElement], [b.hud, b.hud]);
-  assert.match(readFileSync(new URL('../style.css', import.meta.url), 'utf8'), /\.hud:has\(> \.sh-dock\.sh-lift:not\(\[hidden\]\)\) \.map-absent \{ display: none; \}/);
+  assert.match(readFileSync(new URL('./shell.css', import.meta.url), 'utf8'), /\.hud:has\(> \.sh-dock\.sh-lift:not\(\[hidden\]\)\) > \.sh-above > \.sh-wait \{ display: none; \}/);
 });
 
 test('the room the dock takes is published on the hud for what stands beside it', () => {

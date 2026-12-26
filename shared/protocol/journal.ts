@@ -1,6 +1,7 @@
 // The journal of the table: messages, the pictures the GM shows, the lines a viewer gets.
 
 import type { AssetId, Id } from '../model.ts';
+import type { CastSave } from './casts.ts';
 import type { RollEvent } from './rolls.ts';
 
 /**
@@ -46,6 +47,8 @@ export interface JournalCast {
   /** GM sockets only. */
   gm?: {
     audience: 'all' | 'gm';
+    /** The saving throw the ability asked for, as its card and the caster's sheet had it then; absent without one and in the lines of an older server. */
+    save?: CastSave;
     /** Targets no player who got the cast sees. */
     unseen: JournalFigure[];
     /** Who stands in the area of a player's cast out of his sight: not among its targets, he has no way to name them. */
@@ -56,6 +59,8 @@ export interface JournalCast {
     alone?: true;
     /** Feet beyond the range; null within it or without one. */
     over: number | null;
+    /** The range it was beyond, feet, as the ability had it then; only with `over`, and none in a line kept from before. */
+    range?: number;
   };
 }
 

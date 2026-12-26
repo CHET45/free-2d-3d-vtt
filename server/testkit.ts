@@ -319,7 +319,7 @@ export async function startTable(o: {
     clock: o.clock,
     pollMs: o.pollMs ?? 0,
     log: (line) => log.push(line),
-    probe: { closeMs: WAIT_MS, ...o.probe },
+    probe: { closeMs: WAIT_MS, gapMs: 0, ...o.probe },
     timers: o.timers,
     chronicle: o.chronicle,
     sightBuild: o.sightBuild,

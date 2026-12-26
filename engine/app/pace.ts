@@ -2,6 +2,7 @@
 // that lowers the settings while frames are slow.
 
 import type { FrameHooks } from '../loop.ts';
+import { curtain, onCurtain } from '../net/scene-curtain.ts';
 import type { QualityControl } from '../settings/control.ts';
 import { governQuality } from '../settings/governor.ts';
 import { createProbe, createProbeGate } from '../settings/probe.ts';
@@ -30,12 +31,17 @@ export function createPace(quality: QualityControl, o: { debug: boolean; afterLo
   let governing = !o.debug;
   const governor = governQuality(quality, { started: () => started, probing: () => probe.running(), allowed: () => governing });
 
-  // The start preset: a short frame-time probe on the loaded scene, in the visible tab, in automatic mode only
+  // The start preset: a short frame-time probe on the loaded scene, in the visible tab, in automatic mode only. The
+  // curtain between two scenes counts as a hidden tab from its first moment: soon after it nothing is drawn at all
   const probe = createProbe({
-    visible: () => document.visibilityState === 'visible',
+    visible: () => document.visibilityState === 'visible' && !curtain.up(),
     onVisibility(fn) {
       document.addEventListener('visibilitychange', fn);
-      return () => document.removeEventListener('visibilitychange', fn);
+      const off = onCurtain(fn);
+      return () => {
+        document.removeEventListener('visibilitychange', fn);
+        off();
+      };
     },
     addFrame: o.addFrame,
     now: () => performance.now(),

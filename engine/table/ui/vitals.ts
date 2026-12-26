@@ -226,9 +226,11 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
     const party = html`<button class="icon-btn step pill-party" type="button" aria-haspopup="dialog" aria-label=${t('Отряд')} title=${t('Отряд')} @click=${openParty}>${icon('party')}</button>`;
     if (token === null) {
       const why = enterBlock(table, main);
+      const enters = why === null && store.canEnter(main);
       return html`<div class="panel pill away">
         <button class="pill-avatar" type="button" aria-label=${why ?? t`${char.name} — не на сцене. Щёлкните, чтобы выйти`}
-          ?disabled=${why !== null || !store.canEnter(main)} @click=${() => void table.enterScene(main)}>${avatar(char, 36, table.assetUrl)}<span class="plus" aria-hidden="true">+</span></button>
+          ?disabled=${!enters} @click=${() => void table.enterScene(main)}>${avatar(char, 36, table.assetUrl)}<span class="plus" aria-hidden="true">+</span></button>
+        ${enters ? html`<button class="sh-btn pri pill-enter" type="button" @click=${() => void table.enterScene(main)}>${t('Выйти на сцену')}</button>` : nothing}
         ${read}
         ${party}
       </div>`;

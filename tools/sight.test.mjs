@@ -12,12 +12,23 @@ import { fileURLToPath } from 'node:url';
 import { decodeSight, sightBuildOf, sightHash } from '../shared/sight/file.ts';
 import { sceneBuildId } from './build-id.mjs';
 import { SCENES } from './config.mjs';
+import { buildSight, sightTool } from './sight.mjs';
 
 const TOOL = fileURLToPath(new URL('./sight.mjs', import.meta.url));
 const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'sight-tool-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8' });
+
+let built = null;
+/** The same tool in this process, over one build of the example: what `run` answers. */
+async function again(...args) {
+  const out = [], err = [];
+  const status = await sightTool(['example', ...args], {
+    log: (line) => out.push(line), fail: (line) => err.push(line), build: (scene) => (built ??= buildSight(scene)),
+  });
+  return { status, stdout: out.join('\n'), stderr: err.join('\n') };
+}
 
 test('the tool writes the example\'s geometry stamped with the build of the sources; --check says whether the file holds it', async () => {
   const file = join(dir, 'example.bin');
@@ -28,12 +39,12 @@ test('the tool writes the example\'s geometry stamped with the build of the sour
   assert.ok(g.mesh.indices.length / 3 > 1000);
   assert.match(made.stdout, new RegExp(`хэш ${sightHash(bytes)}`));
   assert.equal(sightBuildOf(bytes), await sceneBuildId('example'));
-  const same = run('example', '--out', file, '--check');
+  const same = await again('--out', file, '--check');
   assert.equal(same.status, 0);
   assert.match(same.stdout, /совпадает со сборкой/);
   writeFileSync(file, bytes.subarray(0, 100));
   // the file is for information: the exit code follows the budget alone
-  const other = run('example', '--out', file, '--check');
+  const other = await again('--out', file, '--check');
   assert.equal(other.status, 0, other.stderr);
   assert.match(other.stdout, /от другой сборки/);
   assert.equal(run('no-such-scene').status, 2);
@@ -76,20 +87,20 @@ test('a scene where nothing blocks sight writes nothing, removes the file of an 
   }
 });
 
-test('--check measures the geometry against the scene\'s budget (250 000 triangles, 5 MB by default) and exits 1 over it', () => {
+test('--check measures the geometry against the scene\'s budget (250 000 triangles, 5 MB by default) and exits 1 over it', async () => {
   const file = join(dir, 'budget.bin');
-  const ok = run('example', '--out', file, '--check');
+  const ok = await again('--out', file, '--check');
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /Бюджет сцены: треугольников [\d\s]+ из 250\s000, байт [\d\s]+ из 5\s000\s000; замкнутых тел [\d\s]+; закрывают обзор сейчас \d+, делят клетки \d+/);
   assert.match(ok.stdout, /частей карты 0/);
-  const tight = run('example', '--out', file, '--check', '--tris', '1000');
+  const tight = await again('--out', file, '--check', '--tris', '1000');
   assert.equal(tight.status, 1);
   assert.match(tight.stderr, /Больше бюджета: треугольников .* > 1\s000/);
-  const small = run('example', '--out', file, '--check', '--bytes', '10_000');
+  const small = await again('--out', file, '--check', '--bytes', '10_000');
   assert.equal(small.status, 1);
   assert.match(small.stderr, /байт .* > 10\s000/);
   assert.equal(existsSync(file), false, '--check writes nothing');
-  assert.equal(run('example', '--check', '--tris', 'много').status, 2);
+  assert.equal((await again('--check', '--tris', 'много')).status, 2);
 });
 
 /** A GLB of one mesh of `parts` primitives, each the same triangle. */

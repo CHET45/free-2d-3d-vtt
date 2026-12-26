@@ -32,6 +32,8 @@ export interface StoreEnv {
   log(line: string): void;
   /** Interval of the folder pollers; 0: no timer, the owner calls tick(). */
   pollMs: number;
+  /** No file is held longer than this between two writes, whatever its `minGapMs`; absent in play. */
+  maxGapMs?: number;
 }
 
 export interface CollectionSpec<T extends object> {

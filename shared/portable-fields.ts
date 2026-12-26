@@ -44,8 +44,13 @@ function copiedFields<T extends object, K extends keyof T>(source: T, keys: read
   return fields as Pick<T, K>;
 }
 
-function rollForPortable(roll: AbilityRoll): AbilityRoll {
-  return copiedFields(roll, ['attack', 'hit', 'damage', 'doubles', 'near']);
+/** The dice of a card by its known fields alone: what else a file keeps beside them goes to nobody. */
+function plainRoll(roll: AbilityRoll): AbilityRoll {
+  const { save } = roll;
+  return {
+    ...copiedFields(roll, ['attack', 'hit', 'damage', 'doubles', 'near']),
+    ...(save ? { save: { stat: save.stat, ...(save.half ? { half: true as const } : {}) } } : {}),
+  };
 }
 
 function choiceForPortable(choice: AbilityChoice): AbilityChoice {
@@ -83,7 +88,7 @@ export function abilityForPortable(ability: Ability): Ability {
 
   return {
     ...card,
-    ...(card.roll ? { roll: rollForPortable(card.roll) } : {}),
+    ...(card.roll ? { roll: plainRoll(card.roll) } : {}),
     ...(card.choice ? { choice: choiceForPortable(card.choice) } : {}),
     ...(card.does ? { does: doesForPortable(card.does) } : {}),
     target,

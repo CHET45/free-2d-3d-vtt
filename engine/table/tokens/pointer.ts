@@ -61,6 +61,8 @@ export interface PointerDeps {
   later(fn: () => void, ms: number): () => void;
   /** `touch`: a finger, which gets a wider reach than a mouse. */
   pick(clientX: number, clientY: number, touch: boolean): Id | null;
+  /** A door under the pointer, beyond the edge of the figurine a pick would take there: what a click on it does. A drag takes the figurine. */
+  door?(p: Pointer): (() => void) | null;
   /** The floor under a screen point; `from`: the arrows look for it, the way there is a drag's from this spot. */
   ground(clientX: number, clientY: number, from?: THREE.Vector3): THREE.Vector3 | null;
   token(id: Id): PointerToken | null;
@@ -382,7 +384,7 @@ export function createPointer(d: PointerDeps): TokenPointer {
           waiting ??= d.later(send, wait);
         }
       },
-      end(_p, how) {
+      end(p, how) {
         if (!state.live) return;
         if (how === 'cancel') return state.cancel();
         if (how === 'tap') {
@@ -390,7 +392,9 @@ export function createPointer(d: PointerDeps): TokenPointer {
           d.measure(null);
           const t = d.token(id);
           if (!t) return;
-          if (t.canMove && d.selected() === id) startCarry(id);
+          const door = d.door?.(p) ?? null;
+          if (door !== null) door();
+          else if (t.canMove && d.selected() === id) startCarry(id);
           else d.out.onSelect(id);
           return;
         }
@@ -426,6 +430,11 @@ export function createPointer(d: PointerDeps): TokenPointer {
       },
       click(p) {
         d.measure(null);
+        const door = d.door?.(p) ?? null;
+        if (door !== null) {
+          door();
+          return true;
+        }
         const id = d.pick(p.x, p.y, !p.mouse);
         if (id !== null) {
           d.out.onSelect(id);
@@ -436,7 +445,8 @@ export function createPointer(d: PointerDeps): TokenPointer {
         return false;
       },
       hover(p) {
-        const id = d.pick(p.x, p.y, false);
+        // over a door the things under the figurines say what it is
+        const id = d.door?.(p) ? null : d.pick(p.x, p.y, false);
         const t = id === null ? null : d.token(id);
         if (id === null || !t) {
           d.setHover(null);

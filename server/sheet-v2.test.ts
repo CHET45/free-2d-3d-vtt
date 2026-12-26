@@ -353,7 +353,8 @@ describe('every new member through char:patch', () => {
       const out: string[] = [];
       for (const [list, op] of Object.entries(elements)) {
         let n = 0;
-        while (code(patch(w, MIO, [op])) === 'ok') n++;
+        // a request is taken whole or not at all, so tens first and then one by one stop at the same element
+        for (const at of [10, 1]) while (code(patch(w, MIO, Array<SheetOp>(at).fill(op))) === 'ok') n += at;
         out.push(`${list} ${n}`);
       }
       const back = parseCharacterFile(JSON.parse(printCharacter(w.char('rin')!)), 'rin', testHooks());

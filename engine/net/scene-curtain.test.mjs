@@ -45,6 +45,19 @@ test('the server that leaves still answers with its own scene: the curtain stays
   assert.deepEqual([c.up(), s.off, s.told], [false, 1, [true, false]]);
 });
 
+test('the scene behind rests once the curtain has come in, and goes on when it is off', () => {
+  const { s, c } = setup();
+  assert.equal(c.hides(), false);
+  c.raise();
+  assert.equal(c.hides(), false, 'it still shows through');
+  s.now = 600;
+  assert.equal(c.hides(), true);
+  c.linked(false);
+  c.linked(true);
+  c.stayed(true);
+  assert.equal(c.hides(), false);
+});
+
 test('past its time the curtain goes after a check that found nothing, and falls again at the next switch', () => {
   const { s, c } = setup();
   c.raise();

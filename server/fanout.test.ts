@@ -98,6 +98,24 @@ const byId = <T extends { id: Id }>(list: Iterable<T>) => [...list].sort((a, b) 
 const shape = (v: TableView) => JSON.parse(JSON.stringify({ campaign: v.campaign, chars: byId(v.chars), tokens: byId(v.tokens), abilities: byId(v.abilities) }));
 const shapeOf = (r: Replica) => shape({ campaign: r.campaign, chars: [...r.chars.values()], tokens: [...r.tokens.values()], abilities: [...r.abilities.values()] });
 
+/** What a replica holds is replaced, never changed in place, so the text of each part is made once. */
+const texts = new WeakMap<object, string>();
+function textOf(part: object): string {
+  let text = texts.get(part);
+  if (text === undefined) texts.set(part, (text = JSON.stringify(part)));
+  return text;
+}
+
+/** The same text part by part: equal without a comparison in depth. False says nothing: the order of the keys may differ. */
+function sameText(r: Replica, v: TableView): boolean {
+  const same = (mine: Map<Id, object>, list: ReadonlyArray<object & { id: Id }>) =>
+    mine.size === list.length && new Set(list.map((x) => x.id)).size === list.length && list.every((x) => {
+      const have = mine.get(x.id);
+      return have !== undefined && textOf(have) === JSON.stringify(x);
+    });
+  return textOf(r.campaign) === JSON.stringify(v.campaign) && same(r.tokens, v.tokens) && same(r.chars, v.chars) && same(r.abilities, v.abilities);
+}
+
 /** A probe and its replica, which follows everything the probe is sent from now on. */
 interface Screen { probe: Probe; replica: Replica; read: number }
 
@@ -304,7 +322,9 @@ function runSequence(seed: number, steps: number): void {
     pick(kinds)();
     for (const s of screens) {
       catchUp(s);
-      const want = shape(viewOf(w, s.probe.socket.data.actor));
+      const view = viewOf(w, s.probe.socket.data.actor);
+      if (sameText(s.replica, view)) continue;
+      const want = shape(view);
       assert.deepEqual(shapeOf(s.replica), want, `seed ${seed}, step ${i}, ${JSON.stringify(s.probe.socket.data.actor)}`);
     }
   }

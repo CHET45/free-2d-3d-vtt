@@ -211,6 +211,8 @@
 .pill { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 999px; }
 .pill-avatar { position: relative; padding: 0; color: inherit; background: none; border: none; border-radius: 50%; cursor: pointer; }
 .pill.away .pill-avatar .avatar { opacity: 0.55; }
+.pill.away { flex-wrap: wrap; justify-content: center; }
+.pill-enter { min-height: 44px; white-space: nowrap; }
 .pill .icon-btn { display: inline-grid; place-items: center; flex: none; padding: 0; }
 /* the number opens the damage and healing (hp-pop.ts) */
 .pill-hp { min-height: 40px; padding: 0 6px; }

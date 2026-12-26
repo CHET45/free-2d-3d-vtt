@@ -2,7 +2,7 @@
 // Common to both clients: what plays a cast is the client's (`CastPlayer`: the 3D fx runtime, the 2D one).
 import type { Id } from '../../shared/model.ts';
 import type { CastEvent, CastRequest } from '../../shared/protocol.ts';
-import { formatFeet } from '../../shared/units.ts';
+import { formatPast } from '../../shared/units.ts';
 import type { ServerClock } from '../net/clock.ts';
 import type { Fail } from './state/outbox.ts';
 import type { Wire } from './state/store.ts';
@@ -60,7 +60,7 @@ function gmNote(ev: CastEvent): string | null {
   const gm = ev.gm;
   if (!gm) return null;
   const parts: string[] = [];
-  if (gm.over !== null) parts.push(t`«${ev.name}»: вне дальности на ${formatFeet(gm.over)}`);
+  if (gm.over !== null) parts.push(t`«${ev.name}»: вне дальности на ${formatPast(gm.over, gm.range ?? null)}`);
   if (gm.audience === 'gm') parts.push(t('Игроки не видят: фигурка скрыта'));
   return parts.length > 0 ? parts.join(' · ') : null;
 }

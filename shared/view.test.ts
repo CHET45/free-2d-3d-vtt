@@ -375,6 +375,7 @@ function markedFiles() {
   const punch = accepted(parseAbilityFile({
     id: 'punch', name: 'Удар', description: 'для игроков', range: 5, target: TARGET, fx: FX,
     icon: { glyph: '✦', color: '#7a5cff', size: 'MARKER-icon' },
+    roll: { attack: ['a1'], damage: '2d6', mood: 'MARKER-roll', save: { stat: 1, half: true, mood: 'MARKER-save' } },
     remarks: [{ at: 5, text: 'медленнее', done: true, t: 0.5, block: 'punch', reply: 'готово', mood: 'MARKER-remark' }],
   }, 'punch', PERMISSIVE_HOOKS));
   const table = accepted(parseTableFile({
@@ -396,7 +397,7 @@ function markedFiles() {
 test('keys the schema does not know inside vitals, a counter, an icon, a remark or the vitals of a token reach no view', () => {
   const { rin, curse, punch, tokens } = markedFiles();
   const held = JSON.stringify([rin, curse, punch, tokens]);
-  for (const marker of ['vitals', 'counter', 'template', 'template-counter', 'icon', 'remark', 'token', 'token-counter']) {
+  for (const marker of ['vitals', 'counter', 'template', 'template-counter', 'icon', 'roll', 'save', 'remark', 'token', 'token-counter']) {
     assert.ok(held.includes(`"MARKER-${marker}"`), `the parsers keep MARKER-${marker}`);
   }
   const w = world([rin, curse], tokens, [punch]);

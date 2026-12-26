@@ -287,6 +287,29 @@ describe('audience and commit', () => {
   });
 });
 
+describe('the save an ability asks for', () => {
+  const cast = (over: Parameters<typeof makeChar>[1], roll?: object) => {
+    const w = table();
+    w.putChar({ ...w.char('rin')!, stats: [10, 10, 10, 10, 16, 10], ...over });
+    w.putAbility(makeAbility('strike', { target: { kind: 'self' }, ...(roll ? { roll } : {}) }));
+    return ok(castResolve(w, MIO, { ability: 'strike', caster: 't-rin', aim: aimAt(null) }, opEnv(), 0)).cast;
+  };
+  const roll = { damage: '8d6', save: { stat: 1, half: true } };
+
+  test('is kept with the cast as the card and the caster\'s sheet have it now, and no copy of the cast tells it', () => {
+    const c = cast({ ceAbility: 4 }, roll);
+    assert.deepEqual(c.save, { stat: 1, half: true, dc: 8 + 2 + 3 });
+    assert.ok(!('save' in (c.gm.gm ?? {})));
+    assert.doesNotMatch(JSON.stringify([c.players, c.own ?? null, castEntries(c, String).players]), /"(save|dc|half)"/);
+    assert.deepEqual(cast({ overrides: { ceDc: 17 } }, roll).save, { stat: 1, half: true, dc: 17 });
+  });
+
+  test('has no DC when the sheet names none, and is absent when the ability asks none', () => {
+    assert.deepEqual(cast({}, roll).save, { stat: 1, half: true });
+    assert.equal(cast({ ceAbility: 4 }, { damage: '1d10' }).save, undefined);
+  });
+});
+
 describe('who stands in the area of a player\'s cast out of his sight', () => {
   /** A ball of 20 ft (6.1 m): it covers the curse, Kei and the hidden shade. */
   function ball(): World {

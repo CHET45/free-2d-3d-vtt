@@ -5,6 +5,8 @@
 //   node tools/check.mjs [scene] [--smoke]     the scene to build; default: example
 //
 // `--smoke`: then a short game on the example scenes in a real browser as well (tools/smoke.mjs).
+// `--part=1/2`, `--part=2/2`: the same work on two machines at once. Each takes a half of the test files; what only
+// reads belongs to the first, the build and the game to the last.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
@@ -14,9 +16,14 @@ import { ROOT } from './paths.mjs';
 
 const args = process.argv.slice(2);
 const scene = args.find((a) => !a.startsWith('--')) ?? 'example';
+const [part, parts] = args.find((a) => a.startsWith('--part='))?.slice('--part='.length).split('/').map(Number) ?? [1, 1];
+if (!(Number.isInteger(part) && Number.isInteger(parts) && part >= 1 && part <= parts)) {
+  console.error('--part=1/2');
+  process.exit(2);
+}
 const tsc = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 /** They read the sources and write nothing. */
-const readers = [
+const readers = part > 1 ? [] : [
   ['Типы страниц', [tsc, '--noEmit', '-p', '.']],
   ['Типы сервера', [tsc, '-p', 'tsconfig.server.json']],
   ['Граница 2D и 3D', [join(ROOT, 'tools', 'zones.mjs')]],
@@ -25,9 +32,9 @@ const readers = [
   ...kitIds(join(ROOT, 'kits')).map((id) => [`Способности набора «${id}»`, [join(ROOT, 'tools', 'abilities.mjs'), 'check', '--dir', join(ROOT, 'kits', id)]]),
 ];
 const steps = [
-  ['Тесты', ['--test']],
-  [`Сборка «${scene}»`, [join(ROOT, 'tools', 'build.mjs'), scene]],
-  ...(args.includes('--smoke') ? [['Игра в браузере', [join(ROOT, 'tools', 'smoke.mjs')]]] : []),
+  [parts > 1 ? `Тесты, часть ${part} из ${parts}` : 'Тесты', ['--test', ...(parts > 1 ? [`--test-shard=${part}/${parts}`] : [])]],
+  ...(part < parts ? [] : [[`Сборка «${scene}»`, [join(ROOT, 'tools', 'build.mjs'), scene]]]),
+  ...(part === parts && args.includes('--smoke') ? [['Игра в браузере', [join(ROOT, 'tools', 'smoke.mjs')]]] : []),
 ];
 
 const stop = (title, status) => {

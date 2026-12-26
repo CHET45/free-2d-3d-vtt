@@ -2,6 +2,7 @@
 
 import { FakeEvent, click, dom } from '../table/ui/fake-html.mjs';
 import { settle, snapshot, tableBench } from '../table/ui/bench.mjs';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
@@ -147,4 +148,10 @@ test('names are few in a line, and every reason has its sentence', () => {
   const many = ['а', 'б', 'в', 'г', 'д', 'е'].map((who) => ({ why: 'gone', who }));
   assert.deepEqual(leftText(many), ['Больше нет: а, б, в, г и ещё 2']);
   for (const why of ['changed', 'part', 'there', 'gone', 'over', 'full', 'turns', 'door']) assert.equal(leftText([{ why, who: '' }]).length, 1, why);
+});
+
+test('on a phone the marks stand beside the button of the scene, not over it: its long name is cut', () => {
+  const css = readFileSync(new URL('./undo.css', import.meta.url), 'utf8');
+  assert.match(css, /grid-template-columns: minmax\(0, auto\) auto;/);
+  assert.match(css, /:first-child \{[^}]*max-width: 100%;/);
 });

@@ -277,7 +277,7 @@ function rawClient(port: number) {
     status: () => Number(/^HTTP\/1\.1 (\d{3})/.exec(text())?.[1] ?? 0),
     reply: () => JSON.parse(text().slice(text().indexOf('\r\n\r\n') + 4)) as Reply,
     /** True once the server closed the connection within `ms`. */
-    closedWithin: async (ms: number) => (await Promise.race([closed.then(() => true), delay(ms).then(() => false)])),
+    closedWithin: async (ms: number) => (await Promise.race([closed.then(() => true), delay(ms, undefined, { ref: false }).then(() => false)])),
   };
 }
 

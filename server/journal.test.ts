@@ -171,6 +171,14 @@ describe('the journal: casts', () => {
     assert.deepEqual(gm.gm?.unseen, [{ token: 't-ghost', name: 'Призрак' }]);
   });
 
+  test('the save an ability asked for stays in the GM\'s line alone', () => {
+    const c: LiveCast = { ...castOf({ by: 'Мио', audience: 'all', targets: ['t-c1'], hidden: [] }), save: { stat: 1, half: true, dc: 14 } };
+    c.own = { 'мио': c.players! };
+    const { gm, players, own } = castEntries(c, nameOf);
+    assert.deepEqual(gm.gm?.save, { stat: 1, half: true, dc: 14 });
+    assert.doesNotMatch(JSON.stringify([players, own]), /save|half|14/);
+  });
+
   test('on a map with walls a target that some player sees in his own copy is a target, not one the players do not see', () => {
     const c = castOf({ by: 'Мио', audience: 'all', targets: [], hidden: ['t-c1', 't-ghost'] });
     c.own = { 'мио': { ...c.players!, targets: [fig('t-c1')] }, 'катя': { ...c.players!, targets: [] } };
@@ -179,6 +187,17 @@ describe('the journal: casts', () => {
     assert.deepEqual(gm.gm?.unseen.map((t) => t.name), ['Призрак']);
     assert.deepEqual(own?.['катя'].targets, []);
     assert.equal(gm.gm?.missed, undefined);
+  });
+
+  test('the range a cast went beyond stays in the GM\'s line alone; one without it has no word of a range', () => {
+    const c = castOf({ by: 'Мио', audience: 'all', targets: ['t-c1'], hidden: [] });
+    c.gm = { ...c.gm, gm: { ...c.gm.gm!, over: 5, range: 60 } };
+    c.own = { 'мио': c.players! };
+    const { gm, players, own } = castEntries(c, nameOf);
+    assert.deepEqual([gm.gm?.over, gm.gm?.range], [5, 60]);
+    assert.doesNotMatch(JSON.stringify([players, own]), /range|60/);
+    c.gm = { ...c.gm, gm: { ...c.gm.gm!, over: null, range: undefined } };
+    assert.ok(!('range' in castEntries(c, nameOf).gm.gm!));
   });
 
   test('a cast for everybody that no player got, for none sees the caster, says so', () => {

@@ -1198,6 +1198,13 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
         stop(false);
       }
     });
+    // tools/run.mjs was killed: nobody is left to stop this server, and it would hold the port and the campaign for good.
+    // Windows ends it together with its parent, and this never comes. A closed terminal sends its signal as well: that one
+    // must not cut the save short
+    process.on('disconnect', () => {
+      askedAt = Date.now();
+      stop(false);
+    });
   }
   say('\nОстановить: Ctrl+C\n');
 

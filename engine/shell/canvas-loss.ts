@@ -9,6 +9,39 @@
 
 /** A browser that gave nothing back by then is not going to: the page loads again. */
 export const STUCK_MS = 10_000;
+/** So many loads in a row that ended so, and the next one only says it. */
+export const STUCK_TRIES = 2;
+/** Kept in the tab while loads end so. */
+export const STUCK_KEY = 'dnd3d-canvas-stuck';
+/** A page that keeps its canvases this long is well. */
+export const CALM_MS = 60_000;
+/** A page dark for want of a canvas tries for one again this often. */
+export const RETRY_MS = 4_000;
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Whether a page whose canvases did not come back is worth another load; counts it. */
+export function worthReload(store: () => Store): boolean {
+  try {
+    const kv = store();
+    const n = Number(kv.getItem(STUCK_KEY)) || 0;
+    if (n >= STUCK_TRIES) return false;
+    kv.setItem(STUCK_KEY, String(n + 1));
+    return true;
+  } catch {
+    // nothing can be counted: better words than a page that loads for ever
+    return false;
+  }
+}
+
+/** The page drew long enough without a loss. */
+export function forgetStuck(store: () => Store): void {
+  try {
+    store().removeItem(STUCK_KEY);
+  } catch {
+    /* nothing was kept */
+  }
+}
 
 let turn = 0;
 const dead = new WeakSet<object>();
@@ -28,6 +61,50 @@ export function onAsideLost(fn: () => void): () => void {
   return () => void redraws.delete(fn);
 }
 
+/**
+ * Whatever brings a page back before somebody's eyes makes its pictures anew: Safari and Firefox may take them without
+ * an event. Once per page.
+ */
+export function watchReturn(): void {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') forgetAside();
+  });
+  window.addEventListener('pageshow', forgetAside);
+  window.addEventListener('focus', forgetAside);
+}
+
+let short = false;
+let shortTold = false;
+let retrying = false;
+const heard = new Set<() => void>();
+const tellShort = (): void => {
+  if (short === shortTold) return;
+  shortTold = short;
+  for (const fn of [...heard]) fn();
+};
+
+/** Whether the page is dark because the device gives it no canvas for the fog. */
+export const starved = (): boolean => shortTold;
+/** `fn` is called when that changes. */
+export function onStarved(fn: () => void): () => void {
+  heard.add(fn);
+  return () => void heard.delete(fn);
+}
+/** A painter of the fog had no canvas to put it together on and left the map dark: the page says so and tries again. */
+export function noCanvas(): void {
+  short = true;
+  tellShort();
+  if (retrying) return;
+  retrying = true;
+  setTimeout(() => {
+    retrying = false;
+    short = false;
+    forgetAside();
+    // drawn by then; still dark, it stays said
+    setTimeout(tellShort, RETRY_MS / 4);
+  }, RETRY_MS);
+}
+
 /** Watches a canvas kept aside: one the browser took is never trusted again, though it comes back, empty. */
 export function aside<C extends HTMLCanvasElement>(canvas: C): C {
   canvas.addEventListener?.('contextlost', () => {
@@ -45,17 +122,31 @@ export function isWhole(g: CanvasRenderingContext2D | null): g is CanvasRenderin
 export interface CanvasLossHooks {
   /** The first canvas is gone: what the others show is not whole. */
   lost(): void;
-  /** All are back and empty: to be drawn anew. */
+  /** All are back and empty: to be drawn anew, still unseen. */
   back(): void;
+  /** All are drawn again and stayed: the picture may be seen. */
+  shown(): void;
+  /** Whether the browser says that a canvas is gone, though its event is still on the way. */
+  gone(canvas: EventTarget): boolean;
   /** They did not come back, and the page is looked at. */
   stuck(): void;
   after(fn: () => void, ms: number): () => void;
   visible(): boolean;
 }
 
-/** Watches the canvases of one picture; the returned function stops it. */
-export function watchCanvasLoss(canvases: readonly EventTarget[], hooks: CanvasLossHooks): () => void {
+export interface CanvasWatch {
+  /** After every drawn frame, before the browser shows it: true when one frame more is wanted. */
+  drawn(): boolean;
+  stop(): void;
+}
+
+/** Frames drawn with every canvas in place before the picture is seen again: some browsers find out only as they lay a frame. */
+const SURE_FRAMES = 2;
+
+/** Watches the canvases of one picture. */
+export function watchCanvasLoss(canvases: readonly EventTarget[], hooks: CanvasLossHooks): CanvasWatch {
   const gone = new Set<EventTarget>();
+  let unseen = 0;
   let cancel: (() => void) | null = null;
   const wait = (): void => {
     cancel = hooks.after(() => {
@@ -64,19 +155,22 @@ export function watchCanvasLoss(canvases: readonly EventTarget[], hooks: CanvasL
       else wait();
     }, STUCK_MS);
   };
+  const lost = (c: EventTarget): void => {
+    if (gone.has(c)) return;
+    gone.add(c);
+    if (gone.size > 1) return;
+    hooks.lost();
+    cancel?.();
+    wait();
+  };
   const offs = canvases.map((c) => {
-    const onLost = (): void => {
-      gone.add(c);
-      if (gone.size > 1) return;
-      hooks.lost();
-      cancel?.();
-      wait();
-    };
+    const onLost = (): void => lost(c);
     const onBack = (): void => {
       if (!gone.delete(c) || gone.size > 0) return;
       cancel?.();
       cancel = null;
       turn++;
+      unseen = SURE_FRAMES;
       hooks.back();
     };
     c.addEventListener('contextlost', onLost);
@@ -86,8 +180,17 @@ export function watchCanvasLoss(canvases: readonly EventTarget[], hooks: CanvasL
       c.removeEventListener('contextrestored', onBack);
     };
   });
-  return () => {
-    cancel?.();
-    for (const off of offs) off();
+  return {
+    drawn() {
+      for (const c of canvases) if (hooks.gone(c)) lost(c);
+      if (gone.size > 0 || unseen === 0) return false;
+      if (--unseen > 0) return true;
+      hooks.shown();
+      return false;
+    },
+    stop() {
+      cancel?.();
+      for (const off of offs) off();
+    },
   };
 }

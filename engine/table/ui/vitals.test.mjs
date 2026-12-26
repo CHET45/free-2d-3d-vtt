@@ -65,7 +65,7 @@ test('Илья with three counters: exactly four bars, no field, no old card, th
   assert.match(text(v.querySelector('.vit-name')), /Илья Дружинин/);
   assert.match(text(v.querySelector('.bar.hp')), /23 \/ 31/);
   const chips = v.querySelectorAll('.vch .sh-chip').map(text);
-  assert.deepEqual(chips, ['Защита 15', '9,1 м · 30 фт']);
+  assert.deepEqual(chips, ['Защита 15', '9 м · 30 фт']);
   // the chips column carries the class the shell measures it by (shell.ts measure)
   assert.ok(v.querySelector('.vch').classList.contains('sh-chips'));
   // no fold, no «Лист», nothing of the GM
@@ -376,6 +376,18 @@ test('on a phone the pill of a character not on the scene is dimmed and brings i
   assert.ok(avatarButton);
   click(avatarButton);
   assert.equal(b.socket.requests('token:add').length, 1);
+});
+
+test('on a phone the way onto the scene is written on a button; with the figurine there it goes', () => {
+  dom.setMedia(PHONE, true);
+  const b = player();
+  const enter = b.hud.querySelector('.pill-enter');
+  assert.equal(text(enter), 'Выйти на сцену');
+  click(enter);
+  assert.equal(b.socket.requests('token:add').length, 1);
+  dom.reset();
+  dom.setMedia(PHONE, true);
+  assert.equal(player({}, { tokens: [token('t1', 'ilya')] }).hud.querySelector('.pill-enter'), null);
 });
 
 test('on a phone the pill of a character off the scene opens it (players act freely)', () => {

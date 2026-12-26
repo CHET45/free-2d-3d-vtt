@@ -15,7 +15,7 @@ import { looksThrough } from '../../engine/table/state/can.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import type { TokenLayer2d } from '../tokens/layer.ts';
-import { aside, canvasTurn, isWhole } from '../../engine/shell/canvas-loss.ts';
+import { aside, canvasTurn, isWhole, noCanvas } from '../../engine/shell/canvas-loss.ts';
 import { FOG_COLOR } from '../../engine/fog/color.ts';
 import { keepMask } from '../../engine/fog/mask.ts';
 import type { MaskMirror } from '../../engine/fog/mirror.ts';
@@ -184,7 +184,10 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
       scratch = aside(document.createElement('canvas'));
       sg = scratch.getContext('2d');
     }
-    if (!gm && o.sight.walled() && !isWhole(sg)) return solid(layer, f);
+    if (!gm && o.sight.walled() && !isWhole(sg)) {
+      noCanvas();
+      return solid(layer, f);
+    }
     if ((alpha < 1 || o.sight.walled()) && sg) {
       if (scratch.width !== layer.canvas.width || scratch.height !== layer.canvas.height) {
         scratch.width = layer.canvas.width;
@@ -208,6 +211,7 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
       g.translate(x0, y0);
       g.scale(s, s);
     };
+    let gone = false;
     g.save();
     if ((s * f.dpr > px * 1.25 && m.actions.length <= CRISP_ACTIONS) || !ensureCache()) {
       inMap();
@@ -221,6 +225,8 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
       g.imageSmoothingQuality = 'medium';
       g.drawImage(cache, x0 - BLEED_PX * k, y0 - BLEED_PX * k, cache.width * k, cache.height * k);
       g.restore();
+      // some browsers find out that a canvas is gone only as it is laid
+      gone = !isWhole(cg);
       if (drafts.size) {
         inMap();
         for (const a of drafts.values()) paintAction(g, a, FOG_COLOR);
@@ -239,6 +245,13 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
       layer.setTransform(1, 0, 0, 1, 0, 0);
       layer.globalAlpha = alpha;
       layer.drawImage(scratch, 0, 0);
+      gone ||= !isWhole(sg);
+    }
+    if (gone && !gm) {
+      noCanvas();
+      layer.globalAlpha = 1;
+      layer.setTransform(f.dpr, 0, 0, f.dpr, f.edge, f.edge);
+      solid(layer, f);
     }
   });
 

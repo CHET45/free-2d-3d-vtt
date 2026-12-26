@@ -227,8 +227,14 @@ an ability can ask for what the table can do itself. All these fields are option
   at most.
 - `"near": 100`: the normal range of a weapon (the first number of “100/200”; the second goes to `"range"`). If the
   target is farther than `near` but within `range`, the roll to hit has disadvantage, the aim says “long range:
-  disadvantage”, and the card says “up to 200 ft (61.0 m), no disadvantage up to 100 ft (30.5 m)”. Beyond `range` the
+  disadvantage”, and the card says “up to 200 ft (60 m), no disadvantage up to 100 ft (30 m)”. Beyond `range` the
   server does not take the shot.
+- `"save": { "stat": 1, "half": true }`: the saving throw of the targets. `stat` is the number of the ability score
+  (0 STR, 1 DEX, 2 CON, 3 INT, 4 WIS, 5 CHA); write `half` when a success leaves half of the damage. The card and the line
+  of the aim read “8d6 · DEX save, DC 14 · half on a success”. The DC comes from the sheet of whoever uses the ability (“Spell save
+  DC” or “Technique DC”) and is not in the file; when no ability score is chosen on the sheet, the line has no number. The table rolls
+  no saves. Do not write damage that grows with the level or is rolled several times as a formula, the page would roll a wrong
+  number; say it in `description`.
 
 `"choice"` is a question before the aim, how much to spend:
 `{ "kind": "energy", "counter": "proklyataya-energiya", "min": 1, "max": "ce", "area": 10, "height": 10 }`.

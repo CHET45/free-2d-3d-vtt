@@ -36,6 +36,7 @@ const { snapshot, tableBench, card: charCard, sheet, token } = await import('../
 const { createBuilder } = await import('../../scene.ts');
 const { createScenePieces } = await import('../../scene-pieces.ts');
 const { attachObjects } = await import('./attach.ts');
+const { doorOf } = await import('./control.ts');
 
 beforeEach(() => dom.reset());
 
@@ -134,6 +135,17 @@ test('the owner can take, put down and throw the shared Core; a small created th
   b.show([shape('van', { body: { kind: 'shape', shape: { kind: 'parts', parts: [{ kind: 'box', size: [4.4, 1.4, 2], at: [0, 0, 0], color: '#888888' }] } }, traits: { control: { who: ['akira'], may: ['carry'] } } })]);
   b.pick('van');
   assert.ok(!labels().includes('Бросить'), 'a vehicle does not qualify just because its profile is low');
+});
+
+test('a door a figurine gives way to: any for the GM, for a player only one he may open', () => {
+  const mech = { mech: { kind: 'door', hinge: [-0.5, 0], angle: 1.571 }, state: { v: 'closed', from: 'closed', since: 0 } };
+  const things = () => [shape('mine', { ...mech, traits: { control: { who: 'party', may: ['operate'] } } }), shape('his', mech), shape('crate')];
+  const player = setup({ chars: [sheet('akira', 'Акира')], tokens: [token('t-akira', 'akira')] });
+  player.show(things());
+  assert.deepEqual(['mine', 'his', 'crate', 'gone', null].map((id) => doorOf(player.table, id)), ['mine', null, null, null, null]);
+  const master = setup({ role: 'gm' });
+  master.show(things().map((v) => gmView(v)));
+  assert.deepEqual(['mine', 'his', 'crate'].map((id) => doorOf(master.table, id)), ['mine', 'his', null]);
 });
 
 test('a player gets the buttons of the rights the GM gave: move, turn, use a door; nothing for others, nothing while hands are off', () => {

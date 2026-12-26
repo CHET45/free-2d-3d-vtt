@@ -53,7 +53,7 @@ after(async () => {
   if (child?.connected) {
     const gone = new Promise((r) => child.once('exit', r));
     child.send('stop');
-    await Promise.race([gone, new Promise((r) => setTimeout(r, 3000))]);
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 3000).unref())]);
   }
   child?.kill();
   rmSync(work, { recursive: true, force: true });

@@ -48,10 +48,13 @@ test('the pick takes the figurine drawn last among those touched', () => {
 });
 
 test('the move read-out in metres, feet and cells; the facing of a step', () => {
-  assert.equal(moveLabel(4.5, 0, 1.5), '4,5 м · 15 фт · 3 кл.');
-  assert.equal(moveLabel(3, 3, 1.5), '4,2 м · 14 фт · 2,8 кл.');
+  assert.equal(moveLabel(4.5, 0, 1.5), '4,5 м (15 фт) · 3 кл.');
+  assert.equal(moveLabel(3, 3, 1.5), '4,2 м (14 фт) · 2,8 кл.');
   assert.deepEqual((['straight', 'one', 'alternate'] as const).map((rule) => moveLabel(9, -9, 1.5, rule)),
-    ['12,7 м · 42 фт · 8,5 кл.', '9 м · 30 фт · 6 кл.', '13,5 м · 44 фт · 9 кл.']);
+    ['12,7 м (42 фт) · 8,5 кл.', '9 м (30 фт) · 6 кл.', '13,5 м (45 фт) · 9 кл.']);
+  // beside «осталось 0 м» at a speed of 35 feet, and beside «сверх скорости на 1 фт» at 5
+  assert.equal(moveLabel(10.653, 0, 1.5, 'straight', { m: 10.653, mark: [35, true] }), '10,5 м (35 фт) · 7,1 кл.');
+  assert.equal(moveLabel(1.53, 0, 1.5, 'straight', { m: 1.53, mark: [5, false] }), '1,8 м (6 фт) · 1 кл.');
   near(facingOf(0, 1, 7), 0);
   near(facingOf(1, 0, 7), Math.PI / 2);
   assert.equal(facingOf(0, 0, 7), 7);

@@ -8,7 +8,7 @@ import { maskActive } from '../../shared/mask.ts';
 import { FOG_COLOR } from '../fog/color.ts';
 import { keepMask, type MapMask } from '../fog/mask.ts';
 import { cacheScale, paintMask } from '../fog/paint.ts';
-import { aside, isWhole, onAsideLost } from '../shell/canvas-loss.ts';
+import { aside, isWhole, onAsideLost, watchReturn } from '../shell/canvas-loss.ts';
 import type { MapSight } from '../fog/view.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { looksThrough } from '../table/state/can.ts';
@@ -232,6 +232,7 @@ export function attachRaisedFog(table: Table3D, sight: MapSight, size: { w: numb
   });
   sight.onChange(change);
   onAsideLost(change);
+  watchReturn();
   store.on(['tokens', 'moves', 'chars'], () => {
     if (!gm && known && maskActive(mask.mirror.mask()) && litKey(own()) !== lit) change();
   });

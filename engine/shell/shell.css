@@ -68,6 +68,9 @@ button.sh-chip:hover { background: var(--bg3); }
 /* Toasts and the aim row, over everything: over the dock and the floating windows too. As wide as the middle of the
    panel allows on both sides: with a wide dock the middle stands left, and a wider row would leave the screen */
 .sh-above { position: absolute; left: var(--sh-hx); bottom: calc(var(--sh-hh) + 22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content; max-width: calc(2 * min(var(--sh-hx), 100% - var(--sh-hx)) - 2 * var(--gutter, 16px)); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 40; }
+/* What stands there for as long as the figurine does (the stairs, why the map is dark) waits while a menu is open, or a
+   dock over the whole height down to the panel (a phone, a tablet): it would lie over their last rows */
+.hud:has(> .sh-pops > .sh-pop:not([hidden])) > .sh-above > .sh-wait, .hud:has(> .sh-dock.sh-lift:not([hidden])) > .sh-above > .sh-wait { display: none; }
 /* The strip of the tool in the hand (hud-buttons.ts): right over the panel, under the toasts */
 .sh-options { order: 10; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; font-size: 13px; }
 .sh-options[hidden] { display: none; }

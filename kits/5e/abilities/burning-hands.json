@@ -5,12 +5,19 @@
   "status": "draft",
   "remarks": [],
   "icon": { "glyph": "△", "color": "#ff5530", "frame": "technique", "svg": "<path d='M32 50L12 24Q17 15 22 21Q24 10 32 16Q40 10 42 21Q47 15 52 24z' fill='currentColor' stroke='#0b0b10' stroke-width='3' stroke-linejoin='round'/><path d='M32 46L21 27Q26 22 32 26Q38 22 43 27z' fill='#ffd36a'/><path d='M32 42L27 30Q32 28 37 30z' fill='#ffffff'/><rect x='22' y='47' width='20' height='8' rx='3' fill='#f0d2b4' stroke='#0b0b10' stroke-width='3'/>" },
-  "description": "Из растопыренных пальцев вырывается веер пламени и обжигает всех в конусе 15 футов перед заклинателем; брошенные горючие вещи вспыхивают.",
+  "description": "Из растопыренных пальцев вырывается веер пламени и обжигает всех в конусе 15 футов перед заклинателем; брошенные горючие вещи вспыхивают. Ячейка выше 1-го круга: +1d6 урона за каждый круг.",
   "source": "SRD 5.1: Burning Hands",
   "gmNotes": "",
   "cost": "1-й круг, действие",
   "range": null,
   "target": { "kind": "direction", "area": { "shape": "cone", "length": 15, "angle": 53 } },
+  "roll": {
+    "damage": "3d6",
+    "save": {
+      "stat": 1,
+      "half": true
+    }
+  },
   "fx": {
     "palette": { "hot": "#ffd36a" },
     "blocks": [

@@ -32,7 +32,7 @@ The parts of the running 3D page. Each holds one thing with its own state and is
 | `levels.ts`, `cutaway.ts`, `storeys.ts` | which levels are shown; the roof and the walls towards the camera; the floors of a raised map as levels |
 | `places.ts`, `looks.ts`, `actions.ts` | the places with their labels and the fog over them (a label over a figurine the viewer can take lets the press through to it); the flights to a view, a place, an action, a detail; the scene's actions |
 | `picking.ts`, `clicks.ts`, `ruler.ts` | the rays over the scene and the entrance; a click and a double click on the empty scene; the ruler |
-| `frames.ts` | the animation frames: the loop, the governor, three errors of the engine in a row |
+| `frames.ts` | the animation frames: the loop, the governor, three errors of the engine in a row; none while the curtain between two scenes hides the scene |
 | `debug.ts` | what `?debug` puts on `window` |
 
 The order in `app.ts` counts: frame hooks and input layers of one order run as they were added, and the first picture needs the settings, the levels and the cutaway applied before the camera looks for its floor.

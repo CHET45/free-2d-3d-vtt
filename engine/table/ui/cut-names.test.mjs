@@ -45,6 +45,10 @@ test('a mouse over a cut name gets it whole as a hint; a hint of its own stays, 
   p.name.textContent = 'Другое длинное имя противника';
   p.at('pointerover', 'mouse');
   assert.equal(p.name.getAttribute('title'), 'Другое длинное имя противника', 'renamed since');
+  p.name.textContent = 'Волк';
+  Object.defineProperty(p.name, 'scrollWidth', { value: 60, configurable: true });
+  p.at('pointerover', 'mouse');
+  assert.equal(p.name.getAttribute('title'), null, 'a short name keeps no hint of the long one');
   const own = page(180, 'своя подсказка');
   own.at('pointerover', 'mouse');
   assert.equal(own.name.getAttribute('title'), 'своя подсказка');

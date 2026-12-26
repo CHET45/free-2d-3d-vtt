@@ -49,6 +49,30 @@ test('a pointer on the body hits, anywhere between the feet and the top', () => 
   assert.ok(Math.abs(depth - Math.hypot(10, 20)) < 1e-6, String(depth));
 });
 
+test('beyond the edge of the figurine itself a hit says so; on its body and on its plate it does not', () => {
+  const c = camera();
+  const [x, y] = screen(c, 0, 0.9, 0);
+  const edge = 1.2 * pixelsPerMetre(c, 0, 0, 0);
+  const wide = [token('a', 0, 0, { radius: 1.2 })];
+  assert.equal(pick(wide, c, [x + edge - 2, y]).past, false);
+  assert.equal(pick(wide, c, [x + edge + 2, y]).past, true, 'within the wider body');
+  assert.equal(pick(wide, c, [x + edge * 1.15 + 5, y]).past, true, 'a near miss');
+  const plate = { x: x + edge + 1, y: y - 10, w: 60, h: 20 };
+  assert.equal(pick([token('a', 0, 0, { radius: 1.2, plate })], c, [x + edge + 5, y]).past, false, 'its name is its own');
+});
+
+test('from afar the edge that yields to a door is no thinner than a figurine is to hit; a finger covers its own slack', () => {
+  const c = camera();
+  const [x, y] = screen(c, 0, 0.9, 0);
+  const thin = [token('a', 0, 0, { radius: 0.05 })];
+  assert.ok(0.05 * pixelsPerMetre(c, 0, 0, 0) < 5, 'a few pixels wide');
+  assert.deepEqual([13, 15].map((dx) => pick(thin, c, [x + dx, y]).past), [false, true], 'a mouse');
+  assert.deepEqual([17, 19].map((dx) => pick(thin, c, [x + dx, y], 18).past), [false, true], 'a finger');
+  const wide = [token('a', 0, 0, { radius: 1.2 })];
+  const reach = 1.2 * 1.15 * pixelsPerMetre(c, 0, 0, 0);
+  assert.deepEqual([-2, 2].map((d) => pick(wide, c, [x + reach + d, y], 18).past), [false, true], 'near by, all the finger takes for the body');
+});
+
 test('a pointer away from every figurine hits nothing', () => {
   const c = camera();
   const items = [token('a', 0, 0), token('b', 4, 0)];

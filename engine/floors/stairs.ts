@@ -31,7 +31,7 @@ export function mountStairs(table: Pick<Table, 'store' | 'role' | 'ctx'>, { floo
   const { store, ctx } = table;
   const gm = table.role === 'gm';
   const el = document.createElement('div');
-  el.className = 'stairs sh-pass';
+  el.className = 'stairs sh-pass sh-wait';
   ctx.ui.shell.hud.above.prepend(el);
   let busy = false;
   let shown = '';

@@ -4,7 +4,7 @@ import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { after, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import { heldBy, takeLock } from './lock.ts';
 import type { LockProbe } from './lock.ts';
 
@@ -107,15 +107,6 @@ test('release leaves a lock that is not its own', async () => {
   assert.equal(JSON.parse(fs.readFileSync(lockFile(dir), 'utf8')).pid, 2222);
 });
 
-test('a broken lock file is taken over', async () => {
-  const dir = campaign();
-  fs.mkdirSync(path.dirname(lockFile(dir)), { recursive: true });
-  fs.writeFileSync(lockFile(dir), '{ half');
-  const old = new Date(Date.now() - 60_000);
-  fs.utimesSync(lockFile(dir), old, old);
-  (await takeLock(dir, { scene: 'example' }, { pid: 2222, alive: () => true })).release();
-});
-
 test('an empty lock another start has just created is waited for, never taken as broken', async () => {
   const dir = campaign();
   const file = lockFile(dir);
@@ -129,17 +120,6 @@ test('an empty lock another start has just created is waited for, never taken as
   } finally {
     clearTimeout(writer);
   }
-});
-
-test('an empty lock that stays empty is broken and taken over', async () => {
-  const dir = campaign();
-  const file = lockFile(dir);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, '');
-  const old = new Date(Date.now() - 60_000);
-  fs.utimesSync(file, old, old);
-  (await takeLock(dir, { scene: 'other' }, { pid: 2222, alive: () => true })).release();
-  assert.equal(fs.existsSync(file), false);
 });
 
 test('a server on one address of the network is asked at that address', async () => {
@@ -239,12 +219,6 @@ test('a beat long past is not believed for a pid and a port that answer: other p
   }
 });
 
-test('a lock that cannot be read refuses the start and says what to do', async () => {
-  const dir = campaign();
-  fs.mkdirSync(lockFile(dir), { recursive: true });
-  await assert.rejects(takeLock(dir, { scene: 'example' }), (e: Error) => e.message.includes(lockFile(dir)) && /права читать и менять этот файл/.test(e.message));
-});
-
 test('two computers of one name on a shared folder: a server that beats is not taken over, whatever its pid says here', async () => {
   const dir = campaign();
   const theirs = await takeLock(dir, { scene: 'example', port: 3100 }, { ...FAST, pid: 1111, machine: 'ubuntu' });
@@ -315,30 +289,6 @@ test('a lock file that went away is put back with the next beat', async () => {
   mine.release();
   assert.deepEqual(lost, []);
   assert.equal(fs.existsSync(lockFile(dir)), false);
-});
-
-test('a server whose lock another one took hears it once, writes nothing there and leaves the other\'s lock', async () => {
-  const dir = campaign();
-  const lost: string[] = [];
-  const slept = await takeLock(dir, { scene: 'example', lost: (l) => lost.push(l) }, { beatMs: 4_000, pid: 1111, machine: 'box-a' });
-  const other = await takeLock(dir, { scene: 'other' }, { beatMs: 20, watchMs: 60, pid: 1111, machine: 'box-b' });
-  const { token } = read(dir);
-  await until(() => lost.length > 0);
-  assert.equal(lost.length, 1);
-  assert.match(lost[0], /box-b/);
-  slept.release();
-  assert.equal(read(dir).token, token);
-  other.release();
-});
-
-test('a server that wakes after the other one has played and gone does not go on over its work', async () => {
-  const dir = campaign();
-  const lost: string[] = [];
-  await takeLock(dir, { scene: 'example', lost: (l) => lost.push(l) }, { beatMs: 4_000, pid: 1111, machine: 'box-a' });
-  (await takeLock(dir, { scene: 'other' }, { beatMs: 20, watchMs: 60, pid: 1111, machine: 'box-b' })).release();
-  await until(() => lost.length > 0);
-  assert.equal(lost.length, 1);
-  assert.equal(fs.existsSync(lockFile(dir)), false, 'the folder is free for the next start');
 });
 
 test('the word that a lock was taken over counts though the lock file is this server\'s own', async () => {
@@ -463,4 +413,57 @@ test('a server that took a folder over does not stop for the lock it took over, 
   assert.equal(lost, false);
   assert.equal(JSON.parse(fs.readFileSync(lockFile(dir), 'utf8')).machine, 'desktop');
   desktop.release();
+});
+
+// Each waits for seconds of the clock in a folder of its own, and nothing else: side by side.
+describe('waits of whole seconds', { concurrency: true }, () => {
+  test('a broken lock file is taken over', async () => {
+    const dir = campaign();
+    fs.mkdirSync(path.dirname(lockFile(dir)), { recursive: true });
+    fs.writeFileSync(lockFile(dir), '{ half');
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(lockFile(dir), old, old);
+    (await takeLock(dir, { scene: 'example' }, { pid: 2222, alive: () => true })).release();
+  });
+
+  test('an empty lock that stays empty is broken and taken over', async () => {
+    const dir = campaign();
+    const file = lockFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '');
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(file, old, old);
+    (await takeLock(dir, { scene: 'other' }, { pid: 2222, alive: () => true })).release();
+    assert.equal(fs.existsSync(file), false);
+  });
+
+  test('a lock that cannot be read refuses the start and says what to do', async () => {
+    const dir = campaign();
+    fs.mkdirSync(lockFile(dir), { recursive: true });
+    await assert.rejects(takeLock(dir, { scene: 'example' }), (e: Error) => e.message.includes(lockFile(dir)) && /права читать и менять этот файл/.test(e.message));
+  });
+
+  test('a server whose lock another one took hears it once, writes nothing there and leaves the other\'s lock', async () => {
+    const dir = campaign();
+    const lost: string[] = [];
+    const slept = await takeLock(dir, { scene: 'example', lost: (l) => lost.push(l) }, { beatMs: 4_000, pid: 1111, machine: 'box-a' });
+    const other = await takeLock(dir, { scene: 'other' }, { beatMs: 20, watchMs: 60, pid: 1111, machine: 'box-b' });
+    const { token } = read(dir);
+    await until(() => lost.length > 0);
+    assert.equal(lost.length, 1);
+    assert.match(lost[0], /box-b/);
+    slept.release();
+    assert.equal(read(dir).token, token);
+    other.release();
+  });
+
+  test('a server that wakes after the other one has played and gone does not go on over its work', async () => {
+    const dir = campaign();
+    const lost: string[] = [];
+    await takeLock(dir, { scene: 'example', lost: (l) => lost.push(l) }, { beatMs: 4_000, pid: 1111, machine: 'box-a' });
+    (await takeLock(dir, { scene: 'other' }, { beatMs: 20, watchMs: 60, pid: 1111, machine: 'box-b' })).release();
+    await until(() => lost.length > 0);
+    assert.equal(lost.length, 1);
+    assert.equal(fs.existsSync(lockFile(dir)), false, 'the folder is free for the next start');
+  });
 });

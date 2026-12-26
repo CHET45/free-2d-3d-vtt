@@ -139,7 +139,7 @@ describe('timeline', () => {
     const r = run('timeline', 'cursed-bolt', '--dir', FIXTURES);
     assert.equal(r.code, 0, r.err);
     const lines = r.out.trimEnd().split('\n');
-    assert.match(lines[0], /^cursed-bolt {2}Фигурка, до 18,3 м \(60 фт\) · целей: 1 · 1\.55 с$/);
+    assert.match(lines[0], /^cursed-bolt {2}Фигурка, до 18 м \(60 фт\) · целей: 1 · 1\.55 с$/);
     assert.match(lines[1], /^ +# +блок +id +экз +start +hit +end$/);
     const rows = lines.slice(2, 7).map((l) => l.trim().split(/\s+/));
     assert.deepEqual(rows, [
@@ -173,7 +173,7 @@ describe('timeline', () => {
     const dir = campaign({ 'shard-rain.json': starterText('shard-rain') });
     const r = runIn('en', 'timeline', 'shard-rain', '--dir', dir);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /^shard-rain  Spot, up to 60 ft \(18\.3 m\), /);
+    assert.match(r.out, /^shard-rain  Spot, up to 60 ft \(18 m\), /);
     assert.doesNotMatch(r.out, /[А-Яа-яЁё]/);
   });
 

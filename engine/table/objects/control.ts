@@ -45,6 +45,13 @@ export function playerRights(table: Table<TableHost>, v: ObjectPublic): ObjectRi
   return RIGHTS.filter((r) => mayControlObject(PLAYER, v, r, w).ok);
 }
 
+/** The object `id` when it is a door this page may open: any for the GM, for a player one he was given. */
+export function doorOf(table: Table<TableHost>, id: Id | null): Id | null {
+  const v = id === null ? undefined : table.store.object(id);
+  if (v === undefined || v.view === 'absent' || mechOf(v)?.mech.kind !== 'door') return null;
+  return table.role === 'gm' || (v.view === 'public' && playerRights(table, v).includes('operate')) ? id : null;
+}
+
 /** A figurine of his own that may take the thing in hand: the selected one, the active caster, else the first. */
 function handFigure(table: Table<TableHost>, v: ObjectPublic): Id | null {
   const { store } = table;
@@ -96,6 +103,7 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
   const zone = v.body.kind === 'zone';
   const hand = can('carry') && isPortable(v);
   const figure = hand ? handFigure(table, v) : null;
+  const held = figure !== null && v.carrier?.kind === 'token' && v.carrier.id === figure;
   const moves = can('move') && !zone;
   const turns = can('turn') && !zone && v.carrier === undefined;
   const ops: Tpl[] = [];
@@ -117,7 +125,7 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
     }
   }
   const row = [
-    hand ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && send({ kind: 'give', id, to: figure })}>${t('В руку')}</button>` : nothing,
+    hand && !held ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && send({ kind: 'give', id, to: figure })}>${t('В руку')}</button>` : nothing,
     moves ? html`<button class="btn" type="button" title=${t('Щёлкните по месту на сцене')}
       @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move')}>${t('Переставить')}</button>` : nothing,
     turns ? html`<button class="icon-btn small" type="button" title=${t('Повернуть влево')} aria-label=${t('Повернуть влево')}

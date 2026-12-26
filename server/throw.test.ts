@@ -132,7 +132,7 @@ describe('give, place and throw', () => {
     assert.deepEqual(obj(id).p, [0, 0, 6]);
     assert.equal(obj(id).carrier, undefined);
     const metres = flightMetres(m);
-    assert.match(w.env.undo.at(-1)?.label ?? '', /^бросок «Ядро»: \d+,\d м \(\d+,\d фт\)$/);
+    assert.match(w.env.undo.at(-1)?.label ?? '', /^бросок «Ядро»: \d+(,\d)? м \(\d+ фт\)$/);
     assert.ok((w.env.undo.at(-1)?.label ?? '').includes(metres.toFixed(1).replace('.', ',')));
     clock.advance(5_000);
     ok(set({ kind: 'undo', seq: w.env.seq }));

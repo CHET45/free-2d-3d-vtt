@@ -5,13 +5,17 @@
 // caught or an error in the console of either page fails the run, whatever else went right.
 // The run `level` is a game on a scene made of a GLB file: the game master uploads it and sets it up in his console, the player
 // opens its door with a click, sees who stands behind it and walks through.
+// Every scene is played in both languages of the table, one after the other: four 3D pages at once, drawn without a video card, take
+// longer than two and two. A fault in one language does not keep the other from being played.
 //
 //   node tools/smoke.mjs [scene …]        default: example example-2d level
+//   node tools/smoke.mjs --lang ru        in one language, as with VTT_LANG=ru (or en)
 //   node tools/smoke.mjs --software       without the video card, as on a server that has none
 //   node tools/smoke.mjs --shots <folder> a picture of both pages when a scene fails
 //
-// The table is one of its own: a fresh data folder in the temporary files, 127.0.0.1, the first free port of PORTS; it, the
-// browser and the folder are taken away at the end. CHROME names the browser when it is not in one of the usual places. Without a
+// The scenes are built once, before the first table, and one browser serves the whole run. A table is one of its own: a fresh data
+// folder in the temporary files, 127.0.0.1, a port of PORTS that no other run has (`openTable`), so several runs may go at once;
+// the tables, the browser and the folders are taken away at the end. CHROME names the browser when it is not in one of the usual places. Without a
 // browser the run is left out with a line that says so; in CI, where it must be there, that is an error.
 //
 // Nothing here waits for a time: every step waits until the pages show what it is after (`until`), and the limits only
@@ -19,15 +23,19 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { devtoolsOf, end, findChrome, startChrome } from './chrome.mjs';
-import { sceneKind } from './config.mjs';
+import { LEVELS, sceneKind } from './config.mjs';
+import { languageOf } from './first-language.mjs';
 import { isMain } from './main.mjs';
 import { ROOT } from './paths.mjs';
 import { portTaken } from './port.mjs';
 
 const PORTS = [3170, 3179];
+/** A run that plays on a port holds the one this much above it as well, to the end: a table leaves its port for a moment between two scenes. */
+const MARK = 10;
 const SCREEN = { width: 1280, height: 800 };
 /** Seconds until a step is given up. A computer without a video card draws a 3D scene slowly; a build comes before the first page. */
 const LIMIT = { build: 180, page: 90, step: 45 };
@@ -49,14 +57,17 @@ export const GONE = [
   { text: /ERR_CONNECTION_(REFUSED|RESET|CLOSED|ABORTED)|ERR_EMPTY_RESPONSE|WebSocket connection to .* failed/, why: 'the pages ask till the next server answers' },
 ];
 
-/** What the command line asks for; throws in words on what it cannot be. */
-export function wanted(argv) {
-  const o = { scenes: [], software: false, shots: null };
+/** What the command line and VTT_LANG ask for; throws in words on what it cannot be. */
+export function wanted(argv, env = process.env) {
+  const o = { scenes: [], langs: env.VTT_LANG?.trim() ? [languageOf(env.VTT_LANG.trim())] : ['ru', 'en'], software: false, shots: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--software') o.software = true;
     else if (argv[i] === '--shots') {
       if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw new Error('--shots: the folder for the pictures');
       o.shots = resolve(argv[++i]);
+    } else if (argv[i] === '--lang') {
+      if (!['ru', 'en'].includes(argv[i + 1])) throw new Error('--lang: ru or en');
+      o.langs = [argv[++i]];
     } else if (argv[i].startsWith('--')) throw new Error(`${argv[i]}: no such setting`);
     else o.scenes.push(argv[i]);
   }
@@ -151,7 +162,14 @@ async function connectBrowser(address) {
       await ask('Emulation.setFocusEmulationEnabled', { enabled: true });
       // the same pages on a computer whose owner asked his system for less motion
       await ask('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-      return pageOf(name, ask, problems, state, () => socket.readyState === WebSocket.OPEN);
+      return {
+        ...pageOf(name, ask, problems, state, () => socket.readyState === WebSocket.OPEN),
+        /** Takes the page away with its cookies. */
+        async close() {
+          pages.delete(sessionId);
+          await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+        },
+      };
     },
     close: () => socket.close(),
   };
@@ -586,46 +604,124 @@ const own = (child) => {
   return child;
 };
 
-async function freePort() {
-  for (let port = PORTS[0]; port <= PORTS[1]; port++) if (!await portTaken(port, '127.0.0.1')) return port;
-  throw new Error(`no free port from ${PORTS[0]} to ${PORTS[1]}`);
+/** Holds a port of this computer until `close`; null when another program has it. */
+const hold = (port) => new Promise((done) => {
+  const mark = createServer();
+  mark.once('error', () => done(null));
+  mark.listen(port, '127.0.0.1', () => done(mark));
+});
+
+/** Whether the table of `data` answers at `site`, and not another one that took the port: only it knows the key written there. */
+async function answersFor(site, data) {
+  const file = join(data, 'gm-key');
+  const key = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
+  if (!key) return false;
+  const ok = (path, headers) => fetch(site + path, { headers }).then((r) => r.ok, () => false);
+  return await ok('/', {}) && await ok('/gm/api/scene.json', { cookie: `gmkey=${encodeURIComponent(key)}` });
 }
 
-/** The scene on a table of its own; throws with everything that went wrong. */
-async function check(scene, o, chrome) {
+/**
+ * The table of the folder `data` on a port of its own. `start(port)` starts it there; one that ends because another program has
+ * taken the port meanwhile is started on the next. `close` lets the port go, once the table has ended.
+ */
+export async function openTable({ data, start, ports = PORTS, seconds = LIMIT.build, taken = (port) => portTaken(port, '127.0.0.1') }) {
+  for (let port = ports[0]; port <= ports[1]; port++) {
+    const mark = await hold(port + MARK);
+    if (mark === null) continue;
+    if (!await taken(port)) {
+      const table = start(port);
+      const site = `http://127.0.0.1:${port}`;
+      let ended = false;
+      for (const event of ['exit', 'error']) table.once(event, () => (ended = true));
+      for (const late = Date.now() + seconds * 1000; !ended; await wait(100)) {
+        if (await answersFor(site, data)) return { table, site, close: () => mark.close() };
+        if (Date.now() < late) continue;
+        await end(table);
+        mark.close();
+        throw new Error(`the table did not start within ${seconds} s`);
+      }
+      if (!await taken(port)) {
+        mark.close();
+        throw new Error('the table did not start');
+      }
+    }
+    mark.close();
+  }
+  throw new Error(`no free port from ${ports[0]} to ${ports[1]}`);
+}
+
+/** Builds what the tables show, once and before the first of them. */
+async function build(scenes) {
+  // the table goes from every scene to one of the other kind (`change`), and to the level from the flat example
+  const shown = scenes.flatMap((scene) => (scene === LEVEL ? ['example-2d', LEVELS] : [scene, sceneKind(scene) === '3d' ? 'example-2d' : 'example']));
+  for (const scene of new Set(shown)) {
+    const built = own(spawn(process.execPath, [join(ROOT, 'tools/build.mjs'), scene, '--if-needed'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] }));
+    const code = await new Promise((done) => built.once('exit', done).once('error', () => done(null)));
+    if (interrupted) throw new Error('interrupted');
+    if (code !== 0) throw new Error(`the scene ${scene} was not built`);
+  }
+}
+
+/** Takes a folder of the run away, or tells that it stayed. */
+async function clear(folder) {
+  const left = await takeAway(folder);
+  if (left !== null) console.log(left);
+}
+
+/** The one browser of the run; `close` ends it. */
+async function openBrowser(o, chrome) {
+  const folder = mkdtempSync(join(tmpdir(), 'smoke-'));
+  const profile = join(folder, 'chrome');
+  const window = own(startChrome(chrome, profile, [
+    `--window-size=${SCREEN.width},${SCREEN.height}`,
+    // two pages at once: the one behind draws as the one in front
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+    // where there is no video card Chrome draws 3D by the processor only when it is told that it may
+    '--enable-unsafe-swiftshader', ...(o.software ? ['--use-angle=swiftshader', '--disable-gpu-compositing'] : []),
+  ]));
+  let browser = null;
+  const close = async () => {
+    browser?.close();
+    await end(window);
+    await clear(folder);
+  };
+  try {
+    browser = await connectBrowser((await devtoolsOf(profile)).browser);
+  } catch (err) {
+    await close();
+    throw err;
+  }
+  return { page: browser.page, close };
+}
+
+/** The scene in one language on a table of its own; throws with everything that went wrong. */
+async function check(scene, lang, o, browser) {
+  if (interrupted) throw new Error('interrupted');
   const folder = mkdtempSync(join(tmpdir(), 'smoke-'));
   const data = join(folder, 'data');
   const pages = [];
   let table = null;
-  let window = null;
-  let browser = null;
+  let close = () => {};
   try {
-    const port = await freePort();
-    const site = `http://127.0.0.1:${port}`;
-    table = own(spawn(process.execPath, [join(ROOT, 'tools/run.mjs'), scene === LEVEL ? 'example-2d' : scene, '--port', String(port), '--host', '127.0.0.1', '--data', data, '--no-open'], { cwd: ROOT, stdio: 'ignore' }));
-    for (const late = Date.now() + LIMIT.build * 1000; !await fetch(site).then((r) => r.ok, () => false); await wait(100)) {
-      if (!started.has(table)) throw new Error('the table did not start');
-      if (Date.now() > late) throw new Error(`the table did not start within ${LIMIT.build} s`);
-    }
+    const opened = await openTable({
+      data,
+      start: (port) => own(spawn(process.execPath, [join(ROOT, 'tools/run.mjs'), scene === LEVEL ? 'example-2d' : scene, '--port', String(port), '--host', '127.0.0.1', '--data', data, '--no-open'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, VTT_LANG: lang } })),
+    });
+    ({ table, close } = opened);
     if (interrupted) throw new Error('interrupted');
-    const profile = join(folder, 'chrome');
-    window = own(startChrome(chrome, profile, [
-      `--window-size=${SCREEN.width},${SCREEN.height}`,
-      // two pages at once: the one behind draws as the one in front
-      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-      // where there is no video card Chrome draws 3D by the processor only when it is told that it may
-      '--enable-unsafe-swiftshader', ...(o.software ? ['--use-angle=swiftshader', '--disable-gpu-compositing'] : []),
-    ]));
-    browser = await connectBrowser((await devtoolsOf(profile)).browser);
     const began = Date.now();
     const game = {
-      kind: scene === LEVEL ? 'level' : sceneKind(scene), site, key: readFileSync(join(data, 'gm-key'), 'utf8').trim(), browser, pages,
-      say: (step) => console.log(`  ✓ ${step} (${((Date.now() - began) / 1000).toFixed(1)} s)`),
+      kind: scene === LEVEL ? 'level' : sceneKind(scene), site: opened.site, key: readFileSync(join(data, 'gm-key'), 'utf8').trim(), browser, pages,
+      say: (step) => console.log(`  ✓ ${lang}: ${step} (${((Date.now() - began) / 1000).toFixed(1)} s)`),
     };
     if (scene === LEVEL) await playLevel(game);
     else {
       await play(game);
       await change(game);
+    }
+    for (const p of pages) {
+      const spoken = await p.run('document.documentElement.lang');
+      if (spoken !== lang) throw new Error(`${p.name} speaks «${spoken}»`);
     }
     if (existsSync(join(data, 'crash.log'))) throw new Error(`the server: ${readFileSync(join(data, 'crash.log'), 'utf8')}`);
   } catch (err) {
@@ -633,17 +729,23 @@ async function check(scene, o, chrome) {
     const said = pages.flatMap((p) => p.problems.map((text) => `${p.name}: ${text}`));
     if (o.shots) {
       mkdirSync(o.shots, { recursive: true });
-      for (const [i, p] of pages.entries()) await p.shot(join(o.shots, `${scene}-${i === 0 ? 'gm' : 'player'}.png`)).catch(() => {});
+      for (const [i, p] of pages.entries()) await p.shot(join(o.shots, `${scene}-${lang}-${i === 0 ? 'gm' : 'player'}.png`)).catch(() => {});
     }
     const log = existsSync(join(data, 'server.log')) ? readFileSync(join(data, 'server.log'), 'utf8').trim().split('\n').slice(-15) : [];
     throw new Error([...new Set([...said, err.message])].join('\n') + (log.length ? `\n  the window of the server:\n${log.map((l) => `    ${l}`).join('\n')}` : ''));
   } finally {
-    browser?.close();
-    if (window) await end(window);
+    for (const p of pages) await p.close();
     if (table) await end(table);
-    const left = await takeAway(folder);
-    if (left !== null) console.log(left);
+    close();
+    await clear(folder);
   }
+}
+
+/** Every language of `langs` in turn, each played though the one before failed; throws with the faults of all. */
+export async function inEach(langs, one) {
+  const bad = [];
+  for (const lang of langs) await one(lang).catch((err) => bad.push(`${lang}: ${err.message}`));
+  if (bad.length > 0) throw new Error(bad.join('\n✗ '));
 }
 
 if (isMain(import.meta.url)) {
@@ -666,11 +768,17 @@ if (isMain(import.meta.url)) {
       console.log(none.line);
       process.exitCode = none.code;
     } else {
-      for (const scene of o.scenes) {
-        console.log(`▸ ${scene}`);
-        await check(scene, o, chrome);
+      await build(o.scenes);
+      const browser = await openBrowser(o, chrome);
+      try {
+        for (const scene of o.scenes) {
+          console.log(`▸ ${scene}`);
+          await inEach(o.langs, (lang) => check(scene, lang, o, browser));
+        }
+      } finally {
+        await browser.close();
       }
-      console.log('✓ The table works in the browser.');
+      console.log(`✓ The table works in the browser: ${o.langs.join(', ')}.`);
     }
   } catch (err) {
     console.error(`✗ ${err.message}`);

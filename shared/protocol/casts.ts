@@ -1,7 +1,7 @@
 // Casts: what the caster aimed at, and the animation every screen plays.
 
 import type { AreaSpec, FxSpec, TargetSpec } from '../foreign.ts';
-import type { Id, Vec3 } from '../model.ts';
+import type { AbilityRoll, Id, Vec3 } from '../model.ts';
 
 /** What the caster's client saw when it confirmed. World metres. */
 export interface AimData {
@@ -16,6 +16,9 @@ export interface AimData {
   /** Kind token with target.objects: the aimed thing instead of a figurine (then `token` is null). Absent otherwise. */
   object?: Id;
 }
+
+/** The saving throw an ability asked for when it was cast, with the DC of the caster's sheet then; no `dc`: the sheet named none. */
+export type CastSave = NonNullable<AbilityRoll['save']> & { dc?: number };
 
 export interface CastRequest {
   ability: Id;
@@ -74,6 +77,8 @@ export interface CastEvent {
     audience: 'all' | 'gm';
     /** Feet beyond the range; null when inside it or when the ability has none. */
     over: number | null;
+    /** The range it is beyond, feet; only with `over`. */
+    range?: number;
     /** Area targets that players do not see: they react on GM screens without shifting the timing. */
     hidden: CastFigure[];
   };

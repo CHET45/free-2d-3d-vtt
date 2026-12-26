@@ -5,12 +5,15 @@
   "status": "draft",
   "remarks": [],
   "icon": { "glyph": "»", "color": "#7aa8ff", "frame": "technique", "svg": "<path d='M10 14Q30 14 46 30M10 32H46M10 50Q30 50 46 34' fill='none' stroke='currentColor' stroke-width='4' stroke-linecap='round'/><path d='M38 24L48 31L40 36M38 40L48 33L40 28' fill='none' stroke='#ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/><circle cx='50' cy='32' r='5' fill='#ffffff' stroke='currentColor' stroke-width='2.5'/>" },
-  "description": "Три светящихся дротика силы бьют без промаха и вонзаются одновременно; их можно направить в одно существо или разделить между несколькими.",
+  "description": "Три светящихся дротика силы бьют без промаха и вонзаются одновременно; их можно направить в одно существо или разделить между несколькими. Каждый наносит 1d4+1; стол бросает урон трёх сразу, как по одной цели. Ячейка выше 1-го круга: ещё один дротик за каждый круг.",
   "source": "SRD 5.1: Magic Missile",
   "gmNotes": "",
   "cost": "1-й круг, действие",
   "range": 120,
   "target": { "kind": "token" },
+  "roll": {
+    "damage": "3d4+3"
+  },
   "fx": {
     "palette": { "core": "#eaf2ff" },
     "blocks": [

@@ -5,13 +5,16 @@ your character.
 
 **Entering.** The name you type is yours, not your character's. Use the same one on every device: your characters belong to
 it. On a new device the game master may have to let you in first; the page opens by itself then. If the page is in Russian,
-press “⋯” at the bottom right and choose “English”. Names, notes and the descriptions of
+press “English” in the first window, or later “⋯” at the bottom right and “English”. Names, notes and the descriptions of
 abilities stay as the people at the table wrote them.
 
 **Your figure.** Drag it to move it; a line shows how far you have gone, and on a flat map a ring shows the cell it would stand on. A figure does not pass walls: lead it through the door
 and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press “Enter the map”, or ask the game master to place it.
 When the game master opens another scene, a curtain covers the screen for a few seconds and the page goes there by itself. If the
 game master takes the party along, your figure already stands at the entrance.
+
+**Things.** Stand by a thing on the map and press it: its card says what you may do with it. **Take in hand** picks it up. To pass
+a torch to somebody, press the thing in your hand, **Move**, then their figure.
 
 **Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the
 right one moves, the wheel zooms. The key `Home` shows everything again. A flat map can be seen in 3D as well: the menu “⋯” →

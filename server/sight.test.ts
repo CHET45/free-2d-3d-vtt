@@ -597,13 +597,13 @@ describe('only an authenticated GM socket may send a frame as large as the sight
       const had = got.find((m) => m.startsWith(prefix));
       if (had) return resolve(had);
       waiters.push({ prefix, resolve });
-      setTimeout(() => reject(new Error(`no ${prefix} in ${got.map((g) => g.slice(0, 30)).join(' | ')}`)), 5000);
+      setTimeout(() => reject(new Error(`no ${prefix} in ${got.map((g) => g.slice(0, 30)).join(' | ')}`)), 5000).unref();
     });
     return { ws, next, closed };
   }
   /** Nine megabytes: over the cap of an open socket, under the GM's. */
   const BIG = 9_000_000;
-  const outcome = (closed: Promise<number>, ms = 3000) => Promise.race([closed, new Promise<string>((r) => setTimeout(() => r('open'), ms))]);
+  const outcome = (closed: Promise<number>, ms = 3000) => Promise.race([closed, new Promise<string>((r) => setTimeout(() => r('open'), ms).unref())]);
 
   test('a socket that has not joined, and a player, are cut at the transport when a frame is over the open cap; a GM socket is not', async () => {
     assert.ok(LIMITS.frameBytes.open < BIG && BIG < LIMITS.frameBytes.gm);
@@ -649,7 +649,7 @@ describe('only an authenticated GM socket may send a frame as large as the sight
 
 describe('fix round 2: the upgrade from polling is capped from its first frame; the caps fail closed; a hung step never holds the store', () => {
   const BIG = 9_000_000;
-  const outcome = (closed: Promise<number>, ms = 3000) => Promise.race([closed, new Promise<string>((r) => setTimeout(() => r('open'), ms))]);
+  const outcome = (closed: Promise<number>, ms = 3000) => Promise.race([closed, new Promise<string>((r) => setTimeout(() => r('open'), ms).unref())]);
 
   /** An Engine.IO 4 session begun over polling, as Socket.IO clients begin; then its WebSocket upgrade. */
   async function polling(url: string, cookie?: string) {
@@ -693,7 +693,7 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
           const had = got.find((m) => m.startsWith(prefix));
           if (had) return resolve(had);
           waiters.push({ prefix, resolve });
-          setTimeout(() => reject(new Error(`no ${prefix} in ${got.map((g) => g.slice(0, 30)).join(' | ')}`)), 5000);
+          setTimeout(() => reject(new Error(`no ${prefix} in ${got.map((g) => g.slice(0, 30)).join(' | ')}`)), 5000).unref();
         });
         return { ws, opened, closed, next };
       },

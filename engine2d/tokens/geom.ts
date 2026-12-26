@@ -3,8 +3,9 @@
 
 import { measureNow } from '../../engine/settings/measure.ts';
 import { cellsText, wayMetres, wayOf } from '../../shared/diagonal.ts';
-import { metresToFeet } from '../../shared/units.ts';
-import { locale, t } from '../../shared/i18n.ts';
+import { formatDistance } from '../../shared/units.ts';
+import type { RingWay } from '../../engine/table/state/stride.ts';
+import { t } from '../../shared/i18n.ts';
 import { GAP_OVER, GAP_UNDER } from './sides.ts';
 
 export { cellsOf, clamp, snapPoint } from '../../shared/map-cells.ts';
@@ -59,12 +60,10 @@ export function pickAt<T extends Pickable>(list: readonly T[], x: number, z: num
   return near;
 }
 
-/** The read-out of a move: «4,5 м · 15 фт · 3 кл.», all three by the campaign's rule of diagonals. */
-export function moveLabel(dx: number, dz: number, step: number, rule = measureNow().rule): string {
-  const m = wayMetres(wayOf(dx, dz), { rule, step });
-  const ft = Math.round(metresToFeet(m));
-  const metres = (Math.round(m * 10) / 10).toLocaleString(locale());
-  return t`${metres} м · ${ft} фт · ${cellsText(m, step)} кл.`;
+/** The read-out of a move: «4,5 м (15 фт) · 3 кл.», by the campaign's rule of diagonals. `way`: the same move as the ring of speed counts it. */
+export function moveLabel(dx: number, dz: number, step: number, rule = measureNow().rule, way: RingWay | null = null): string {
+  const m = way?.m ?? wayMetres(wayOf(dx, dz), { rule, step });
+  return t`${formatDistance(m, ...(way ? [way.mark] : []))} · ${cellsText(m, step)} кл.`;
 }
 
 /** The facing of a figurine on the map: 0 looks down the picture (+z), as on the 3D floor; the angle of (dx, dz). */

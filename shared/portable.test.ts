@@ -16,7 +16,7 @@ function ability(id = 'flash'): Ability {
   return {
     id, name: 'Вспышка', icon: { glyph: '✦', color: '#8090ff' }, description: 'Вспыхивает свет.',
     source: null, gmNotes: '', cost: 'Действие', range: null, target: { kind: 'self' },
-    roll: { hit: 'ce', damage: '1d6' }, fx: { blocks: [{ type: 'beat', id: 'flash', at: 0 }] },
+    roll: { hit: 'ce', damage: '1d6', save: { stat: 1, half: true } }, fx: { blocks: [{ type: 'beat', id: 'flash', at: 0 }] },
     status: 'draft', remarks: [],
   };
 }
@@ -122,7 +122,7 @@ test('owner export keeps their own private records and removes GM and other auth
   const a = {
     ...original, status: 'approved' as const, approvedTag: '1234567890123456', gmNotes: 'hidden ability notes',
     source: 'hidden source', remarks: [{ at: 1, text: 'hidden remark', done: false }],
-    roll: { ...original.roll, hidden: 'hidden roll secret' },
+    roll: { ...original.roll, hidden: 'hidden roll secret', save: { stat: 1, half: true as const, hidden: 'hidden save secret' } },
     fx: { blocks: [{ ...original.fx.blocks[0], note: 'hidden fx note' }] },
   };
   const bundle = makePortable({ ...c, hidden: 'hidden unknown' } as Character, [a], []);
@@ -133,6 +133,7 @@ test('owner export keeps their own private records and removes GM and other auth
   assert.deepEqual(bundle.character.records.inventory.vis, { ира: 'me' });
   assert.equal(bundle.character.records.inventory.items[0].name, 'owner item');
   assert.equal(bundle.abilities[0].status, 'draft');
+  assert.deepEqual(bundle.abilities[0].roll, { hit: 'ce', damage: '1d6', save: { stat: 1, half: true } });
   assert.equal(a.fx.blocks[0].note, 'hidden fx note');
 });
 

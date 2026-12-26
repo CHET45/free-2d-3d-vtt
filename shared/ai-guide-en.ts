@@ -114,7 +114,9 @@ The area: \`{ "shape": "circle", "radius": 10 }\`, \`{ "shape": "cone", "length"
 
 Fields that may be left out:
 - \`roll\`: the rolls of a cast: \`hit\` (a formula or \`"ce"\`, the cursed energy attack of the sheet), \`damage\` (a formula),
-  \`attack\` (a list of ids of the sheet's attacks), \`doubles\`, \`near\` (the normal distance in feet; farther is at a disadvantage).
+  \`attack\` (a list of ids of the sheet's attacks), \`doubles\`, \`near\` (the normal distance in feet; farther is at a disadvantage),
+  \`save\`: \`{ "stat": 1, "half": true }\`, the saving throw the targets make (the index of the ability score) and whether a
+  success leaves half of the damage. The DC comes from the sheet, it is not written here.
 - \`choice\`: how much to spend before aiming: \`{ "kind": "energy", "counter": "<id of a counter>", "min": 1, "max": "ce" }\`,
   with \`area\`, \`height\`, \`hp\` if needed: what each point adds.
 - \`does\`: what changes on the table: \`{ "kind": "swap", "at": 0.2 }\`, \`{ "kind": "charge" }\`,

@@ -14,10 +14,15 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A scene that does not open** no longer keeps the game master on it: the card of the error lists the other scenes.
 - **The fog on a flat map no longer goes with the picture.** When the browser started its video process anew (a phone woke up, the
   memory ran short), the map came back without its fog and its figures until something was drawn anew, and a player saw what the
-  fog hides. All versions before have this. Now the map stays dark until the whole picture is back.
-- **A kit for D&D**: 33 spells and class features of the SRD 5.1 with animations, and 41 things for dungeons, taverns and
+  fog hides. All versions before have this. Now the map stays dark until the whole picture is back,
+  in the raised view and on a device that woke up too, and where the fog cannot be drawn at all the map stays dark and says why.
+- **A kit for 5e (SRD 5.1)**: 33 spells and class features of the SRD 5.1 with animations, and 41 things for dungeons, taverns and
   roads. A new table offers it in the card of first steps instead of the starter set; later it can be added under “Abilities” →
   “Kits”. A campaign that is there already changes only when you press the button.
+- **Saving throws of abilities.** An ability can name the saving throw of its targets; its card and the line of the aim read “8d6 · DEX save,
+  DC 14 · half on a success”, with the DC of the caster's sheet. Eleven spells and features of the 5e (SRD 5.1) kit and Fireball of the
+  starter set say it; Guiding Bolt and Magic Missile roll their dice, the others tell their damage in the description. The table rolls no
+  saves and takes no hit points by itself; “Damage the targets” reminds the game master of the save.
 - **A bestiary**: 39 ready opponents of the SRD 5.1, challenge 1/8 to 5, with portraits, attacks, darkvision and features, found by
   name or by challenge.
 - **Without a mouse.** `Tab` reaches the map or the scene and there chooses your figures one after another; the arrows lead
@@ -41,7 +46,18 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the bottom panel begins with the button “Death save”.
 - When a player's area covers somebody that player does not see, an ogre in the dark or an ambush, the game master reads it in the line of
   the log and in “Damage the targets”; the player learns nothing.
-- On a flat map a figure that stands at a door no longer covers it: a click or a tap on the door opens it.
+- On a flat map a figure that stands at a door no longer covers it: a click or a tap on the door opens it. In a 3D
+  scene a click close beside a figure, past its own edge, reaches the door behind it.
+- On a phone the first tap on a line of the sheet rolls the dice; it used to scroll the sheet only. The sheet says there that abilities are used from a
+  computer or a tablet.
+- The windows before the table (the name, the personal link, the choice of a character) have the button “English” / “Русский”.
+- Whoever watches without a character reads why a map with walls is dark, and can choose a character right there.
+- A thing put on a figure with “Move” goes into its hand: this is how players pass a torch to each other. It used to lie under the figure, where nobody could reach it.
+  A finger takes the aim back with the same button.
+- **The circle of speed** counts nothing outside a fight: a walk through the house no longer says “over the speed”, and the first turn starts with all of it.
+- The session of the evening stands in “⋯” too, for a narrow screen with a panel open.
+- **On a phone** the buttons over the bottom panel (the stairs, the choice of a character) no longer lie over an open menu or an open sheet,
+  and in a 3D scene the panel says “Enter the scene” in words.
 - **On a phone** a lost link is told in words, not by a red dot alone, and the lines about the link, the pause and the camera
   stand under the round and the order of turns, not over them. The card about a browser without the graphics card covers them no longer.
 - **On a phone** the map slides by itself while a finger carrying a figure stays near the edge of the screen, so a figure
@@ -328,6 +344,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   check for 15 seconds whether the last server is gone; after a power cut and a move to another scene it does not wait.
 - 3D fog of war: the server no longer falls, once in a long while, when it is switched off, moved to another scene or stopped in
   the very moment it packs what the characters explored.
+- Moving the table to another scene takes less time on a computer without a graphics card: the 3D scene behind the curtain is
+  no longer drawn while the server starts on the next one.
+- When the program that holds the table is ended by force, its server no longer goes on alone with the port and the campaign in its hands. On
+  Linux and macOS it saves and ends. On Windows it ends together with the program and saves nothing: up to a second of play is
+  lost, and in the record of the session up to ten seconds of moves and hit points. Ctrl+C and closing the window save everything, as before.
 - A table in a container that keeps falling rests between the tries instead of starting without end, and the game master is
   told what it fell on.
 - Session records removed in “Disk space” go for good after 30 days, as the page says, when you open it. A start of the evening that

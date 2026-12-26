@@ -39,3 +39,10 @@ test('a map without walls hides nothing from the watcher and says nothing', () =
   const b = open({ chars: [] }, { walled: false });
   assert.equal(b.said(), '');
 });
+
+test('a screen without a name and a television choose no character: nothing is said to them', () => {
+  for (const you of [{ role: 'spectator', name: '' }, { role: 'spectator', name: '', tv: true }]) {
+    dom.reset();
+    assert.equal(open({ chars: [card('yuli', 'Юлий', { owner: null })], you }).said(), '', JSON.stringify(you));
+  }
+});

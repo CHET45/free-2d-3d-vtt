@@ -325,9 +325,10 @@ export async function openOwned<T>(
     for (const done of list) done();
   }
 
+  const gapMs = Math.min(spec.minGapMs, env.maxGapMs ?? Infinity);
   function gapLeft(): number {
     // a clock that jumped back must not hold the file for longer than one gap
-    return Math.min(spec.minGapMs, Math.max(0, lastWriteAt + spec.minGapMs - env.clock()));
+    return Math.min(gapMs, Math.max(0, lastWriteAt + gapMs - env.clock()));
   }
 
   function arm(): void {

@@ -6,7 +6,8 @@ import { hash32 } from '../rng.ts';
 import { FT } from '../units.ts';
 import { compileFx, maxTargets, minTargets } from './compile.ts';
 import type { CompileOptions, Timeline } from './compile.ts';
-import { describeTarget, keyMoments } from './describe.ts';
+import { describeRoll, describeSave, describeTarget, keyMoments } from './describe.ts';
+import type { AbilityRoll } from '../model.ts';
 import type { FxSpec } from './types.ts';
 
 const near = (a: number | null | undefined, b: number, eps = 1e-9) => assert.ok(typeof a === 'number' && Math.abs(a - b) <= eps, `${a} is not ${b}`);
@@ -306,16 +307,30 @@ describe('keyMoments and describeTarget', () => {
 
   test('one Russian line about the aim, the range and the area', () => {
     assert.equal(describeTarget(target('{"kind":"self"}'), null), 'На себя');
-    assert.equal(describeTarget(target('{"kind":"self","area":{"shape":"circle","radius":15}}'), null), 'На себя, круг радиусом 4,6 м (15 фт)');
-    assert.equal(describeTarget(TOKEN, 30), 'Фигурка, до 9,1 м (30 фт)');
-    assert.equal(describeTarget(TOKEN, 200, 100), 'Фигурка, до 61,0 м (200 фт), без помехи до 30,5 м (100 фт)');
-    assert.equal(describeTarget(TOKEN, 30, 30), 'Фигурка, до 9,1 м (30 фт)');
-    assert.equal(describeTarget(target('{"kind":"token","relocate":"caster"}'), 30), 'Фигурка, до 9,1 м (30 фт), рывок к цели');
-    assert.equal(describeTarget(POINT_CIRCLE, null), 'Точка, круг радиусом 4,6 м (15 фт)');
-    assert.equal(describeTarget(target('{"kind":"point","area":{"shape":"rect","length":30,"width":10}}'), 60), 'Точка, до 18,3 м (60 фт), прямоугольник 9,1 м (30 фт) на 3,0 м (10 фт)');
-    assert.equal(describeTarget(target('{"kind":"direction","area":{"shape":"cone","length":30,"angle":53}}'), null), 'Направление: конус 9,1 м (30 фт), угол 53°');
-    assert.equal(describeTarget(target('{"kind":"direction","area":{"shape":"line","length":60,"width":5}}'), null), 'Направление: линия 18,3 м (60 фт), ширина 1,5 м (5 фт)');
+    assert.equal(describeTarget(target('{"kind":"self","area":{"shape":"circle","radius":15}}'), null), 'На себя, круг радиусом 4,5 м (15 фт)');
+    assert.equal(describeTarget(TOKEN, 30), 'Фигурка, до 9 м (30 фт)');
+    assert.equal(describeTarget(TOKEN, 200, 100), 'Фигурка, до 60 м (200 фт), без помехи до 30 м (100 фт)');
+    assert.equal(describeTarget(TOKEN, 30, 30), 'Фигурка, до 9 м (30 фт)');
+    assert.equal(describeTarget(target('{"kind":"token","relocate":"caster"}'), 30), 'Фигурка, до 9 м (30 фт), рывок к цели');
+    assert.equal(describeTarget(POINT_CIRCLE, null), 'Точка, круг радиусом 4,5 м (15 фт)');
+    assert.equal(describeTarget(target('{"kind":"point","area":{"shape":"rect","length":30,"width":10}}'), 60), 'Точка, до 18 м (60 фт), прямоугольник 9 м (30 фт) на 3 м (10 фт)');
+    assert.equal(describeTarget(target('{"kind":"direction","area":{"shape":"cone","length":30,"angle":53}}'), null), 'Направление: конус 9 м (30 фт), угол 53°');
+    assert.equal(describeTarget(target('{"kind":"direction","area":{"shape":"line","length":60,"width":5}}'), null), 'Направление: линия 18 м (60 фт), ширина 1,5 м (5 фт)');
   });
+});
+
+test('one line about the dice of a card: the attack, the damage it tells whole, the save with the DC of the sheet', () => {
+  const stats = ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'];
+  const line = (roll: AbilityRoll | null | undefined, dc: number | null = null) => describeRoll(roll, stats, 'атака заклинанием', dc);
+  assert.equal(line({ damage: '8d6', save: { stat: 1, half: true } }, 14), '8d6 · спасбросок ЛОВ, Сл 14 · при успехе половина');
+  assert.equal(line({ damage: '8d6', save: { stat: 1, half: true } }), '8d6 · спасбросок ЛОВ · при успехе половина', 'no DC on the sheet');
+  assert.equal(line({ save: { stat: 4 } }, 13), 'спасбросок МДР, Сл 13');
+  assert.equal(line({ hit: 'ce', damage: '4d6' }, 14), 'атака заклинанием · 4d6');
+  assert.equal(line({ hit: '1d20+5' }), 'попадание 1d20+5');
+  assert.equal(line({ damage: '2d6', doubles: 'smash' }), '', 'damage that a state doubles is no one formula');
+  assert.equal(line({ damage: '2d6', doubles: 'smash', save: { stat: 1, half: true } }, 14), 'спасбросок ЛОВ, Сл 14', 'nor is there a half of it to speak of');
+  assert.equal(describeSave({ stat: 4, half: true }, stats, null), 'спасбросок МДР · при успехе половина', 'the GM deals the damage and reads it whole');
+  assert.deepEqual([line(null), line(undefined), line({ attack: ['a1'] })], ['', '', '']);
 });
 
 test('golden timeline: shard-rain with three targets', () => {

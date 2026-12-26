@@ -5,12 +5,19 @@
   "status": "draft",
   "remarks": [],
   "icon": { "glyph": "▼", "color": "#ffcc33", "frame": "technique", "svg": "<path d='M14 10h36' stroke='#ffffff' stroke-width='3.5' stroke-linecap='round'/><path d='M20 6l-3 -2M44 6l3 -2' stroke='#ffffff' stroke-width='2.5' stroke-linecap='round'/><path d='M24 12h16l3 30h-22z' fill='currentColor' stroke='#0b0b10' stroke-width='3' stroke-linejoin='round'/><path d='M29 14h6l1.5 26h-9z' fill='#fff4c2'/><path d='M14 50c4-10 8-4 10-10c3 6 4 2 8-6c4 8 5 12 8 6c2 6 6 0 10 10z' fill='#ff7a1a' stroke='#0b0b10' stroke-width='3' stroke-linejoin='round'/><ellipse cx='32' cy='52' rx='19' ry='4' fill='none' stroke='currentColor' stroke-width='3'/>" },
-  "description": "С неба в выбранную точку обрушивается столп священного пламени высотой 40 футов и радиусом 10 футов; он жжёт и огнём, и излучением.",
+  "description": "С неба в выбранную точку обрушивается столп священного пламени высотой 40 футов и радиусом 10 футов; он жжёт и огнём, и излучением. Урон: 4d6 огнём и 4d6 излучением. Ячейка выше 5-го круга: +1d6 огнём или излучением за каждый круг.",
   "source": "SRD 5.1: Flame Strike",
   "gmNotes": "",
   "cost": "5-й круг, действие",
   "range": 60,
   "target": { "kind": "point", "area": { "shape": "circle", "radius": 10 } },
+  "roll": {
+    "damage": "4d6+4d6",
+    "save": {
+      "stat": 1,
+      "half": true
+    }
+  },
   "fx": {
     "palette": { "holy": "#fff1b8", "fire": "#ff5a1a", "gold": "#ffc94a" },
     "blocks": [

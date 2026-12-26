@@ -42,6 +42,7 @@ import { buildSteps, createBuilder, type BuiltScene, type SceneDef } from './sce
 import { loadAssets, type SceneAssets } from './scene-assets.ts';
 import { sceneErrorText, sceneFilesText } from './scene-error.ts';
 import { createScenePieces } from './scene-pieces.ts';
+import { curtain } from './net/scene-curtain.ts';
 import { createQualityControl } from './settings/control.ts';
 import { detailOf } from './settings/quality.ts';
 import { runSliced } from './core/steps.ts';
@@ -306,7 +307,8 @@ async function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, qual
   });
   rig.flyTo(rig.fit(toView(def.views[0])), true);
   const pace = createPace(quality, { debug, afterLoss, addFrame });
-  runFrames(renderer, { loading: loading.frame, redraw, frame: loop.frame, told: pace.frame, note: notes.note });
+  // a scene drawn without a video card would take the processor from the server that starts on the next one
+  runFrames(renderer, { hidden: curtain.hides, loading: loading.frame, redraw, frame: loop.frame, told: pace.frame, note: notes.note });
 
   const ctx: AppContext = {
     root, def, scene, renderer, m, built, rig, ui, state,

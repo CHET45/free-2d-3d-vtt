@@ -10,12 +10,14 @@
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { classMap } from 'lit-html/directives/class-map.js';
 import { cellKey } from '../../../shared/bar.ts';
+import { describeRoll } from '../../../shared/fx/describe.ts';
 import type { BarCell, Id } from '../../../shared/model.ts';
 import { formatFeet } from '../../../shared/units.ts';
-import type { AbilityView, CharGm, CharSheet } from '../../../shared/view.ts';
+import type { AbilityView, CharGm, CharSheet, CharView } from '../../../shared/view.ts';
 import { icon } from '../../shell/icons.ts';
 import { isPhone, onPhone } from '../../shell/phone.ts';
 import { toStage } from '../../stage-keys.ts';
+import { magicWords, saveDc, statLabelsOf } from '../state/magic.ts';
 import { cellInfo, pickerGroups, type CellInfo } from '../state/cells.ts';
 import { cells, type Cell } from '../state/panel.ts';
 import type { RollMods } from '../state/rolls.ts';
@@ -54,6 +56,10 @@ export function abilityTarget(table: Table, a: AbilityView, inline = false): str
   if (a.range === null) return '';
   return inline ? t`дальность: ${formatFeet(a.range)}` : t`Дальность: ${formatFeet(a.range)}`;
 }
+
+/** The dice and the saving throw of an ability card, with the save DC of its caster `char`; '' for a card that names none. */
+export const abilityRolls = (table: Table, a: AbilityView, char: CharView | undefined): string =>
+  describeRoll(a.roll, statLabelsOf(table.store), magicWords(table.store).attackIn, saveDc(char));
 
 /** After the confirm and until the server answers, the controller still reports the aim, busy and not ready. */
 const sending = (st: AimState): boolean => st.busy && !st.ready;
@@ -175,13 +181,13 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
   /** The popover draws a template; an empty one stands for a card whose subject went (followPops closes it). */
   const EMPTY = html``;
 
-  function chipsOf(info: CellInfo): string[] {
+  function chipsOf(info: CellInfo, char: CharView | undefined): string[] {
     const a = info.view;
     if (!a) return info.chips;
     const target = abilityTarget(table, a);
     const range = a.range !== null ? formatFeet(a.range) : '';
     // the target line names the range when the abilities describe it («до …») and is the range line without them
-    return [...info.chips, a.cost, target, range && !target.includes(range) ? t`Дальность: ${range}` : ''].filter((c) => c !== '');
+    return [...info.chips, a.cost, abilityRolls(table, a, char), target, range && !target.includes(range) ? t`Дальность: ${range}` : ''].filter((c) => c !== '');
   }
 
   function detail(): TemplateResult {
@@ -192,7 +198,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const { info } = item;
     const off = offOf(state.token, info);
     const mark = info.view ? abilityMark(info.view) : null;
-    const chips = chipsOf(info);
+    const chips = chipsOf(info, store.char(state.char));
     const at = card.at;
     return html`<div class="detail">
       <div class="detail-head">
@@ -420,10 +426,11 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
 
   function aimStrip(controller: AimController, st: AimState): Tpl {
     const a = store.ability(st.ability);
-    return html`<div class="sh-glass aim-strip" role="status">
+    const rolls = a ? abilityRolls(table, a, store.charOf(st.token)) : '';
+    return html`<div class=${rolls ? 'sh-glass aim-strip told' : 'sh-glass aim-strip'} role="status">
       ${a ? html`${drawnIcon(a.icon, 26) ?? html`<span class="aim-glyph" style=${`--slot:${safeColor(a.icon.color)}`} aria-hidden="true">${a.icon.glyph}</span>`}
         <b class="aim-name">${a.name}</b>` : nothing}
-      <span class="aim-hint">${st.hint}</span>
+      ${rolls ? html`<span class="aim-rolls">${rolls}</span>` : nothing}<span class="aim-hint">${st.hint}</span>
       ${st.choose ? st.choose.options.map((n) => html`<button class="sh-btn pri aim-pick" type="button" @click=${() => st.choose?.pick(n)}>${n}</button>`) : nothing}
       ${!st.choose && (st.touch || coarse?.matches)
         ? html`<button class="sh-btn pri" type="button" ?disabled=${!st.ready || st.busy} @click=${() => controller.confirm()}>${t('Применить')}</button>`

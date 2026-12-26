@@ -50,3 +50,35 @@ test('a throw at a figurine goes into its hand; without a picker the page says s
   await Promise.resolve();
   assert.deepEqual(sent, [{ kind: 'throw', id: 'core', to: 'sai' }]);
 });
+
+test('put on a figurine the thing goes into that hand, not on the floor under it', async () => {
+  dom.reset();
+  const input = createInputCore(), sent = [];
+  const table = { ctx: { input }, store: { objectSet: async (op) => (sent.push(op), { ok: true }), object: () => undefined }, toast() {} };
+  setHandPicker(table, { ...picker, token: () => 'iva' });
+  const p = { id: 1, x: 3, y: 4, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0 };
+  for (const how of ['place', 'move']) {
+    startPlayerHand(table, 'torch', how);
+    input.down(p); input.up({ ...p, buttons: 0, t: 10 });
+    await Promise.resolve();
+  }
+  assert.deepEqual(sent, [{ kind: 'give', id: 'torch', to: 'iva' }, { kind: 'move', id: 'torch', to: { p: [3, 0, 4], ry: 0 } }]);
+});
+
+test('a finger is told to tap and to press the same button again; that takes the aim back', (t) => {
+  dom.reset();
+  const real = globalThis.matchMedia;
+  t.after(() => { globalThis.matchMedia = real; });
+  globalThis.matchMedia = (q) => ({ matches: q === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} });
+  const input = createInputCore(), toasts = [];
+  const table = { ctx: { input }, store: {}, toast: (s) => toasts.push(s) };
+  setHandPicker(table, picker);
+  startPlayerHand(table, 'torch', 'place');
+  assert.match(toasts[0], /^Коснитесь места или фигурки, .*ещё раз «Переставить»$/);
+  assert.notEqual(input.mode(), null);
+  startPlayerHand(table, 'torch', 'place');
+  assert.equal(input.mode(), null);
+  startPlayerHand(table, 'torch', 'place');
+  startPlayerHand(table, 'torch', 'throw');
+  assert.notEqual(input.mode(), null, 'another button aims anew');
+});

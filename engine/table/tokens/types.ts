@@ -1,8 +1,9 @@
 // The figurines of a scene as the rest of the page meets them: what the manager is fed, what it needs
 // from the app, and what the animation runtime may do to one figurine.
 
+import type { RingWay } from '../state/stride.ts';
 import type * as THREE from 'three';
-import type { InputHandler, InputMode } from '../../input-core.ts';
+import type { InputHandler, InputMode, Pointer } from '../../input-core.ts';
 import type { Look } from '../../../shared/figure.ts';
 import type { AssetId, Id, TokenAct, TokenPath, TokenState, Vec3 } from '../../../shared/model.ts';
 import type { SummonView, Wounds } from '../../../shared/view.ts';
@@ -242,10 +243,12 @@ export interface TokenManager extends TokenActors {
   pointerLeft(): void;
   /** Where the figurines the viewer can take hold of stand on the canvas now. */
   graspable(width: number, height: number): ScreenBox[];
+  /** What a click on the door under a pointer does, null where no door is: beyond its own edge a figurine leaves it the click and the hover. */
+  setDoors(fn: ((p: Pointer) => (() => void) | null) | null): void;
   /** Token being dragged, carried or turned, or null. */
   inHand(): Id | null;
   /** One more line in the distance read-out of a move, or null for none; `warn` draws it amber (the ring of speed). */
-  measureNote(text: string | null, warn?: boolean): void;
+  measureNote(text: string | null, warn?: boolean, way?: RingWay): void;
   handle(id: Id): TokenHandle | null;
   handles(): TokenHandle[];
   /**

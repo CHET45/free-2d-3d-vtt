@@ -65,12 +65,13 @@ test('a half goes down; the hidden targets are among the figurines, each once', 
   assert.deepEqual(castFigures(c).map((f) => f.token), ['a', 'b', 'h']);
 });
 
-async function open({ role = 'gm', journal, tokens } = {}) {
+async function open({ role = 'gm', journal, tokens, abilities, boss = gm('boss', 'Босс') } = {}) {
   const b = tableBench(role === 'gm' ? { role, name: '' } : {});
   if (role === 'gm') mountCastDamage(b.table);
   b.connect(snapshot({
     you: { role, name: role === 'gm' ? '' : 'Аня' },
-    chars: [gm('boss', 'Босс'), gm('wolf', 'Волк'), gm('rin', 'Рин', { kind: 'pc', unique: true, owner: 'Аня' })],
+    ...(abilities ? { abilities } : {}),
+    chars: [boss, gm('wolf', 'Волк'), gm('rin', 'Рин', { kind: 'pc', unique: true, owner: 'Аня' })],
     tokens: tokens ?? [token('boss', 'boss', { vitals: own(20) }), token('w1', 'wolf', { vitals: own(10, 3) }), token('w2', 'wolf', { vitals: own(12) }), token('w3', 'wolf', { vitals: own(2) })],
   }));
   b.socket.fire('journal:history', journal);
@@ -90,6 +91,19 @@ async function open({ role = 'gm', journal, tokens } = {}) {
   return { b, button, window, row, sent, steps };
 }
 const press = (row, i) => click(row.querySelectorAll('.sh-seg button')[i]);
+
+test('the window says which save the ability asked of its targets, with the DC of that moment when the sheet named one', async () => {
+  const said = async (save) => {
+    dom.reset();
+    const later = { ...gm('boss', 'Босс'), ceAbility: 3, calc: { ...gm('boss', 'Босс').calc, ceDc: { value: 19, parts: [], override: null } } };
+    const o = await open({ journal: [cast('c1', [figure('w1')], { gm: { audience: 'all', ...(save ? { save } : {}), unseen: [], over: null } })], boss: later });
+    click(o.button());
+    return text(o.window().querySelector('.gm-hits-save') ?? { textContent: '' });
+  };
+  assert.equal(await said({ stat: 1, half: true, dc: 14 }), 'спасбросок ЛОВ, Сл 14 · при успехе половина', 'whatever the sheet says since');
+  assert.equal(await said({ stat: 2 }), 'спасбросок ТЕЛ', 'the sheet named no DC then');
+  assert.equal(await said(null), '', 'no save, or a line of an older server');
+});
 
 test('one press takes the whole, a half and nothing, through the ordinary edits', async () => {
   const o = await open({ journal: [cast('c1', [figure('w1', 'Волк 1'), figure('w2', 'Волк 2'), figure('w3', 'Волк 3')]), rolled(roll('d', 7))] });

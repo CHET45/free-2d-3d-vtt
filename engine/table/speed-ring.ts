@@ -20,7 +20,7 @@ import { solidsOf } from './objects/blocking.ts';
 import { sceneWalls } from './scene-sight.ts';
 import type { SceneWalls } from './scene-sight.ts';
 import { hasSheet } from './state/read.ts';
-import { createStrideLog, reachOutline, speedRing } from './state/stride.ts';
+import { createStrideLog, reachOutline, speedRing, strideRound } from './state/stride.ts';
 import type { SpeedRing } from './state/stride.ts';
 import type { Table3D as Table } from './stage3d.ts';
 import { tokenLayer } from './tokens/attach.ts';
@@ -71,7 +71,7 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
   if (!tokens) return null;
   const manager = tokens.manager;
   const log = createStrideLog();
-  const round = (): number => store.turn()?.round ?? 1;
+  const round = (): number | null => strideRound(store.turn());
   let dead = false;
   let changed = true;
 
@@ -145,10 +145,12 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
   let measured = 0;
   let note = '';
   const feet = new THREE.Vector3();
-  const setNote = (text: string, warn: boolean): void => {
-    if (text === note) return;
+  let noted = 0;
+  const setNote = (text: string, warn: boolean, way?: SpeedRing['way']): void => {
+    if (text === note && (way?.m ?? 0) === noted) return;
     note = text;
-    manager.measureNote(text || null, warn);
+    noted = way?.m ?? 0;
+    manager.measureNote(text || null, warn, way);
   };
 
   /** The figurine whose ring is due now, with its speed in feet; null for none. */
@@ -210,7 +212,9 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
     const measure = measureNow();
     const spent = log.spent(s.id, round());
     const ring = speedRing(s.speed, spent, dragged, measure);
-    const key = `${s.id}|${center.map((v) => v.toFixed(3)).join(',')}|${ring.left.toFixed(3)}|${ring.over}|${measure.rule}|${spent.short.toFixed(3)}`;
+    // in peace nobody counts: the ring only says how far a round goes
+    const over = ring.over && round() !== null;
+    const key = `${s.id}|${center.map((v) => v.toFixed(3)).join(',')}|${ring.left.toFixed(3)}|${over}|${measure.rule}|${spent.short.toFixed(3)}`;
     let redraw = changed;
     changed = false;
     measured += dt;
@@ -219,15 +223,15 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
       const radii = ring.left > 0 ? edgeOf(center, ring) : null;
       if (key !== shownKey || radii?.some((r, i) => r !== shown[i])) {
         shownKey = key;
-        if (radii) draw(center, (shown = radii), ring.over);
+        if (radii) draw(center, (shown = radii), over);
         else group.visible = false;
         redraw = true;
       }
     }
     // the read-out of the move itself shows only once the figurine left its spot
-    const text = s.held && dragged.line > 0.05 ? ring.text : '';
+    const text = s.held && dragged.line > 0.05 && round() !== null ? ring.text : '';
     if (text !== note) redraw = true;
-    setNote(text, ring.over);
+    setNote(text, over, text === '' ? undefined : ring.way);
     return redraw;
   };
 

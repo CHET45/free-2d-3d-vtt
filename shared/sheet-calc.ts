@@ -96,6 +96,10 @@ export function defenseBase(stats: readonly number[]): CalcPart[] {
 /** Защита of a sheet without bonuses or a manual replacement: the sum of defenseBase. */
 export const baseDefense = (stats: readonly number[]): number => defenseBase(stats).reduce((s, p) => s + p.n, 0);
 
+/** The save DC of a sheet's abilities; null where the sheet names none: no stat of theirs chosen and no number set by hand. */
+export const namedDc = (ceAbility: number | null | undefined, dc: CalcNum): number | null =>
+  ((ceAbility ?? null) === null && dc.override === null ? null : dc.value);
+
 /**
  * Every number of a sheet. `reads` says whether the viewer may read the feature or item a bonus comes from; one it may not
  * read becomes «скрытая особенность» / «скрытый предмет» with its value. The server calls it with what each level reads.

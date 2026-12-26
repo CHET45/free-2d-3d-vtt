@@ -61,6 +61,7 @@ function world() {
       }
       return null;
     },
+    door: () => (w.door ? () => log.push('door') : null),
     // a wall at x = w.wall: the barrier stops a spot past it just before it; `w.slid`: the camera slid that far along x
     ground: (x, y) => (w.floor ? new THREE.Vector3((w.wall === undefined ? x / 100 : Math.min(x / 100, w.wall - 0.1)) + (w.slid ?? 0), 0, y / 100) : null),
     onScreen: (p) => [p.x * 100, p.z * 100],
@@ -564,6 +565,27 @@ test('hover: a hidden figurine, a blocked one and one whose look failed say so',
   assert.equal(tip(200), 'Тень · скрыт — щёлкните, чтобы выбрать');
   assert.equal(tip(500), 'Ведьма — Ведущий заморозил фигурки');
   assert.equal(tip(800), 'Маг — перетащите или щёлкните · Картинка не загрузилась');
+});
+
+test('a door beside the figurine takes the click, the tap and the hover; a drag takes the figurine', () => {
+  const w = world();
+  w.door = true;
+  w.add('rin', 2, 2, { own: true });
+  assert.equal(w.pointer.layer.click(at(210, 200)), true);
+  assert.deepEqual(w.take(), ['door']);
+  assert.equal(w.pointer.layer.hover(at(210, 200, { buttons: 0 })), null, 'the things say what it is');
+  assert.equal(w.hover, null);
+  // the press on one's own figurine is a drag that has not moved yet: let go at once, it is the click
+  w.pointer.layer.down(at(210, 200)).end(at(210, 200), 'tap');
+  assert.deepEqual(w.take(), ['door']);
+  const drag = w.pointer.layer.down(at(210, 200));
+  drag.move(at(400, 300));
+  assert.equal(w.hand, 'rin:drag');
+  drag.end(at(400, 300), 'drop');
+  assert.ok(!w.take().includes('door'));
+  w.door = false;
+  w.pointer.layer.click(at(400, 300));
+  assert.deepEqual(w.take(), ['select rin']);
 });
 
 test('a finger gets the wider reach of a touch when it presses, clicks or taps in the carry', () => {

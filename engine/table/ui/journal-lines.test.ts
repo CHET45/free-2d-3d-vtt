@@ -25,6 +25,7 @@ const player = (over: Partial<LineCtx> = {}): LineCtx => ({
   name: 'Аня',
   authorOf: (n) => (n === 'Боря' ? { name: 'Акира', color: '#9db7f0' } : n === 'аня' || n === 'Аня' ? { name: 'Илья Дружинин', color: '#9fd0c0' } : null),
   colorOfToken: (t) => (t === 't-akira' ? '#9db7f0' : null),
+  rangeOf: (name) => (name === 'Рывок с ударом' ? 30 : null),
   colorOfChar: (id) => (id === 'kasl' ? '#c9a48c' : id === 'yuna' ? '#7fe0d2' : null),
   ...over,
 });
@@ -136,7 +137,10 @@ test('a cast: the caster\'s name, the glyph, the ability and the targets; the GM
   });
   const gmv = lineView({ id: 'c-c1', at: 5, kind: 'cast', cast: { ...cast, by: '', gm: { audience: 'gm', unseen: [{ token: 't3', name: 'Тень' }], over: 10 } } }, gmCtx());
   assert.equal(gmv.kind === 'msg' && gmv.mine, true, 'the GM\'s own cast');
-  assert.equal(gmv.kind === 'msg' && gmv.body.type === 'cast' && gmv.body.note, 'игроки не видят · ещё цели, их игроки не видят: Тень · вне дальности на 3,0 м (10 фт)');
+  assert.equal(gmv.kind === 'msg' && gmv.body.type === 'cast' && gmv.body.note, 'игроки не видят · ещё цели, их игроки не видят: Тень · вне дальности на 3,3 м (11 фт)', 'as the caster read it: 41 feet of 30');
+  // the line keeps the range of that moment: another ability of the name, or the same one changed since, says nothing here
+  const kept = lineView({ id: 'c-c1', at: 5, kind: 'cast', cast: { ...cast, by: '', gm: { audience: 'all', unseen: [], over: 3.03, range: 120 } } }, gmCtx());
+  assert.equal(kept.kind === 'msg' && kept.body.type === 'cast' && kept.body.note, 'вне дальности на 1,5 м (5 фт)');
   // the only targets are those the players do not see
   const only = lineView({ id: 'c-c1', at: 5, kind: 'cast', cast: { ...cast, by: '', targets: [], gm: { audience: 'all', unseen: [{ token: 't3', name: 'Тень' }, { token: 't4', name: 'Волк' }], over: null } } }, gmCtx());
   assert.deepEqual(only.kind === 'msg' && only.body.type === 'cast' && [only.body.text, only.body.note], ['Рывок с ударом → Тень, Волк', 'игроки этих целей не видят']);

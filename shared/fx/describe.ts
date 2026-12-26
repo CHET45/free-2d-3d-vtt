@@ -1,5 +1,6 @@
 // Words and moments made from an ability for people: the card line about the aim, and the moments worth a screenshot.
 import type { TargetSpec } from '../ability.ts';
+import type { AbilityRoll } from '../model.ts';
 import { formatFeet as feetHere } from '../units.ts';
 import type { Timeline } from './compile.ts';
 import { t as said, type Say } from '../i18n.ts';
@@ -34,6 +35,29 @@ export function describeTarget(one: TargetSpec, range: number | null, near?: num
   const parts = [reach, shape(one, t, formatFeet), move].filter((s) => s !== '');
   if (one.kind === 'direction' && parts.length > 0) return `${head}: ${parts.join(', ')}`;
   return [head, ...parts].join(', ');
+}
+
+/**
+ * One line about the dice of a card: the attack, the damage where the card itself tells it whole, the saving throw.
+ * `stats`: the short names of the six abilities; `attack`: how this table calls the attack of an ability; `dc`: the save DC
+ * of the caster's sheet, null: none is known. '' when the card says nothing of the kind.
+ */
+export function describeRoll(roll: AbilityRoll | null | undefined, stats: readonly string[], attack: string, dc: number | null, t: Say = said): string {
+  if (!roll) return '';
+  const hit = roll.hit === undefined ? '' : roll.hit === 'ce' ? attack : t`попадание ${roll.hit}`;
+  // damage that grows with a state of the caster is no one formula
+  const damage = roll.doubles === undefined ? roll.damage ?? '' : '';
+  // half of what the line does not name says nothing
+  const save = roll.save && damage === '' ? { stat: roll.save.stat } : roll.save;
+  return [hit, damage, describeSave(save, stats, dc, t)].filter((s) => s !== '').join(' · ');
+}
+
+/** The saving throw of a card alone, as describeRoll writes it; '' without one. */
+export function describeSave(save: AbilityRoll['save'], stats: readonly string[], dc: number | null, t: Say = said): string {
+  if (!save) return '';
+  const stat = stats[save.stat] ?? '';
+  const words = dc === null ? t`спасбросок ${stat}` : t`спасбросок ${stat}, Сл ${dc}`;
+  return save.half ? `${words} · ${t('при успехе половина')}` : words;
 }
 
 const cents = (t: number) => Math.round(t * 100 + 1e-9) / 100;

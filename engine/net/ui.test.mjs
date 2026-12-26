@@ -151,9 +151,15 @@ test('the windows before the table offer the page in the other language: the men
     showKeyNeeded();
     const links = document.querySelectorAll('.net-join .lang-link');
     assert.deepEqual(links.map((b) => [text(b), b.getAttribute('lang'), b.type]), [['English', 'en', 'button'], ['English', 'en', 'button']]);
+    const nick = document.querySelector('.net-join input');
+    nick.value = 'Пет';
     links[0].dispatchEvent(new Event('click'));
     assert.equal(localStorage.getItem('dnd3d:lang'), 'en');
     assert.equal(reloads, 1);
+    for (const w of document.querySelectorAll('.net-join')) w.remove();
+    void askName('Гость');
+    assert.equal(document.querySelector('.net-join input').value, 'Пет', 'what was typed goes over');
+    assert.equal(sessionStorage.getItem('dnd3d:typed'), null);
   } finally {
     localStorage.removeItem('dnd3d:lang');
     globalThis.location = was;

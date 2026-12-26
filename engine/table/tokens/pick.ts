@@ -27,7 +27,11 @@ export interface PickItem {
   spot?: THREE.Vector3 | null;
 }
 
-export interface PickHit { id: Id; distancePx: number; depth: number }
+export interface PickHit {
+  id: Id; distancePx: number; depth: number;
+  /** The pointer is beyond the figurine's edge, within what is taken wider: a door there is meant, not the figurine. */
+  past?: boolean;
+}
 
 /** From afar a figurine is a few pixels wide: it is never harder to hit than this. */
 const THINNEST_PX = 14;
@@ -57,6 +61,7 @@ interface Candidate {
   distance: number;
   depth: number;
   rank: number;
+  past: boolean;
   /** Where its body is nearest to the pointer, a share of its height. */
   share: number;
 }
@@ -197,6 +202,8 @@ function pickBody(
     const depth = feetSpot.depth;
     near.push({
       item, on, inPlate, distance, depth,
+      // the edge itself for a mouse; a finger, whose slack is the wider, covers all it touches. Never thinner than a figurine is to hit
+      past: !inPlate && distance > (slack > THINNEST_PX ? Math.max(reach, slack) : Math.max(THINNEST_PX, item.radius * across / feetSpot.w)),
       // on a body the camera decides, beside it the pointer does
       rank: on ? depth - (item.own ? OWN_NEARER : 0) : distance,
       share: shareAlong(px, py, feetSpot, top),
@@ -238,5 +245,5 @@ function pickBody(
   const { on, distance } = best;
   const chosen = near.find((c) => c.item.selected);
   if (chosen && chosen !== best && chosen.on === on && chosen.distance <= distance + TIE_PX && (covered ? chosen.inPlate : seen(chosen))) best = chosen;
-  return { hit: { id: best.item.id, distancePx: best.distance, depth: best.depth }, on: best.on };
+  return { hit: { id: best.item.id, distancePx: best.distance, depth: best.depth, past: best.past }, on: best.on };
 }

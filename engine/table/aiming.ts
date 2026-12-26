@@ -3,11 +3,12 @@ import './aiming.css';
 import * as THREE from 'three';
 import type { Id, Vec3 } from '../../shared/model.ts';
 import { coverLabel, coverOf } from '../../shared/sight/cover.ts';
-import { FT, formatDistance } from '../../shared/units.ts';
+import { FT, formatDistance, formatPast } from '../../shared/units.ts';
 import type { FxHost } from '../fx/host.ts';
 import type { Prims } from '../fx/prims/index.ts';
 import { aimData, createAimShapes, solveAim, type AimFigure, type AimInput, type AimShapes, type AimSolution } from './aim-shapes.ts';
 import type { TokenActor } from './tokens/types.ts';
+import { aimMarks } from './state/aim.ts';
 import { isLong } from './state/rolls.ts';
 
 import type { AimCard, AimResult, AimSession, AimThing } from './state/aim.ts';
@@ -302,8 +303,8 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     readCovers(s, sol, touched);
     if (sol.ready && (target.kind === 'token' || target.kind === 'point')) {
       labelAt.set(sol.point[0], sol.point[1] + LABEL_LIFT, sol.point[2]);
-      const lines = [formatDistance(sol.distance * FT)];
-      if (far) lines.push(t`вне дальности на ${formatDistance((sol.over as number) * FT)}`);
+      const lines = [formatDistance(sol.distance * FT, ...aimMarks(s.card, sol))];
+      if (far) lines.push(t`вне дальности на ${formatPast(sol.over as number, s.card.range)}`);
       else if (isLong(s.card.roll, sol.distance)) lines.push(t('дальняя дистанция: помеха'));
       showLabel(lines, far);
     } else {
