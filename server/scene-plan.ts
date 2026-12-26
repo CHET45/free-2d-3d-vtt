@@ -3,10 +3,10 @@
 // `campaign/scene-notes/<scene>.json`, a note for himself. Only /gm/api/scenes* tells of them (scenes.ts).
 
 import { readFileSync } from 'node:fs';
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { LIMITS } from '../shared/limits.ts';
-import { absent, replaceGuarded, sha256 } from './store/atomic.ts';
+import { absent, makeFolder, replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
 export const SCENE_NOTES = 'scene-notes';
@@ -88,7 +88,7 @@ export function openScenePlan(o: { campaignDir: string; tmpDir: string; backups:
   }
   const note = (id: string): string => noteText(objIn(noteFile(id)).text) ?? '';
   const putNote = async (id: string, text: string): Promise<void> => {
-    await mkdir(path.dirname(noteFile(id)), { recursive: true });
+    await makeFolder(path.dirname(noteFile(id)));
     await write(noteFile(id), { v: 1, scene: id, text }, (was) => o.backups.keep(SCENE_NOTES, id, was, 'replaced'));
   };
   return {

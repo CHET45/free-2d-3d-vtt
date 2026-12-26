@@ -5,7 +5,7 @@
 // does not play now is no rubbish. Pictures are uploaded in assets.ts; the maps of the scenes are put beside map.json by scenes.ts.
 
 import type { Dirent } from 'node:fs';
-import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assetKind, isAssetId, isId } from '../shared/ids.ts';
 import type { Result } from '../shared/issue.ts';
@@ -17,7 +17,7 @@ import { openNames } from './names.ts';
 import { WHY } from './scenes.ts';
 import type { SceneAnswer, ScenesApi } from './scenes.ts';
 import { SHOWN_FILE } from './shown.ts';
-import { absent } from './store/atomic.ts';
+import { absent, makeFolder } from './store/atomic.ts';
 
 /** A picture younger than this may be on its way into a sheet or a map somebody has open: it is not cleaned away. */
 const FRESH_MS = 86_400_000;
@@ -237,7 +237,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
     for (const p of list) {
       const to = placeInBin(p);
       try {
-        await mkdir(path.dirname(to), { recursive: true });
+        await makeFolder(path.dirname(to));
         await writeFile(`${to}.json`, JSON.stringify({ name: p.name, by: by.get(p.id) ?? 'gm' }));
         if (p.scene !== null) {
           await rename(p.file, to);
@@ -303,7 +303,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
       const p = (await scan()).find(same({ id, scene: null }));
       if (!p || p.by.length > 0) return;
       const aside = path.join(o.campaignDir, '.runtime', 'tmp');
-      await mkdir(aside, { recursive: true });
+      await makeFolder(aside);
       if ((await o.drop([id], aside)).length > 0) await rm(path.join(aside, id), { force: true });
     },
     file(at) {

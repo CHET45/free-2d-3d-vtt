@@ -3,7 +3,7 @@
 // outside the server comes back through the poller and is merged field by field. A file that cannot be used never
 // replaces the live value and is never written over without a decision of the GM.
 
-import { mkdir, readdir, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { isId } from '../../shared/ids.ts';
 import type { Issue, Result } from '../../shared/issue.ts';
@@ -16,7 +16,7 @@ import type { Collection, Id } from '../../shared/model.ts';
 import type { Verdict } from '../../shared/permissions.ts';
 import type { FileAction, FileProblem, Notice } from '../../shared/protocol.ts';
 import { decodeJsonText } from '../../shared/validate.ts';
-import { ARRIVING_MS, givenUp, inPlace, onReturn, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
+import { ARRIVING_MS, givenUp, inPlace, makeFolder, onReturn, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
 import type { ReplaceOptions } from './atomic.ts';
 import type { BackupReason, Backups, Pending } from './backups.ts';
 import { pollDir } from './poll.ts';
@@ -976,7 +976,7 @@ export async function openCollection<T extends object>(
   /** A folder that cannot be listed now loads nothing: the server still starts, and the poller keeps trying. */
   async function listNames(): Promise<string[]> {
     try {
-      await mkdir(spec.dir, { recursive: true });
+      await makeFolder(spec.dir);
       return spec.single !== null ? [spec.single] : (await readdir(spec.dir)).filter(accept).sort();
     } catch (e) {
       env.log(`Папка ${relOf(spec.dir) || '.'} не читается: ${textOf(e)}`);

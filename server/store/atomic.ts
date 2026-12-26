@@ -3,7 +3,7 @@
 
 import { randomBytes, createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { mkdir, open, readFile, rename, rm, stat, unlink } from 'node:fs/promises';
+import { open, readFile, rename, rm, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -195,6 +195,7 @@ interface Root {
 }
 const roots = new Map<string, Root>();
 const GONE_CODE = 'ROOTGONE';
+const gone = (): Error => Object.assign(new Error(GONE), { code: GONE_CODE });
 const markOf = (root: string): string => path.join(root, '.runtime', 'open.id');
 /** So long the files of another copy may still be arriving (a folder being copied back, a sync tool), ms. */
 export const ARRIVING_MS = 60_000;
@@ -270,7 +271,7 @@ export function inPlace(file: string): void {
   const there = same || (fs.existsSync(root) && (holdsCampaign(root) || (held.mark === null && !held.known)));
   if (!there) {
     held.away = true;
-    throw Object.assign(new Error(GONE), { code: GONE_CODE });
+    throw gone();
   }
   // without a mark one copy is not told from another
   const other = !same && held.mark !== null;
@@ -294,6 +295,31 @@ export async function inPlaceSoon(file: string): Promise<void> {
   inPlace(file);
 }
 
+/**
+ * Makes a folder with those over it, but never the folder of a campaign a table is open in: gone, it was moved, and an
+ * empty one in its place would stand in its way when it comes back. The look and the making are one step, without a wait
+ * between them in which the folder could go.
+ */
+export function makeFolderSync(dir: string): void {
+  inPlace(dir);
+  const root = rootOf(dir)?.[0];
+  if (root === undefined) return void fs.mkdirSync(dir, { recursive: true });
+  let at = root;
+  for (const part of path.relative(root, path.resolve(dir)).split(path.sep).filter(Boolean)) {
+    at = path.join(at, part);
+    try {
+      fs.mkdirSync(at);
+    } catch (e) {
+      if (codeOf(e) === 'ENOENT' && !fs.existsSync(root)) throw gone();
+      if (codeOf(e) !== 'EEXIST' || !fs.statSync(at).isDirectory()) throw e;
+    }
+  }
+}
+/** The same; one that is there already costs no blocking look. */
+export async function makeFolder(dir: string): Promise<void> {
+  if (!await stat(dir).then((s) => s.isDirectory(), () => false)) makeFolderSync(dir);
+}
+
 let tempCount = 0;
 const tempPath = (tmpDir: string, file: string) =>
   path.join(tmpDir, `${path.basename(file)}.${process.pid}.${++tempCount}.${randomBytes(4).toString('hex')}.tmp`);
@@ -306,7 +332,7 @@ async function writeTemp(tmpDir: string, file: string, bytes: Uint8Array): Promi
     handle = await open(tmp, 'wx', modeOf(file));
   } catch (e) {
     if (codeOf(e) !== 'ENOENT') throw e;
-    await mkdir(tmpDir, { recursive: true });
+    await makeFolder(tmpDir);
     handle = await open(tmp, 'wx', modeOf(file));
   }
   try {
@@ -331,7 +357,7 @@ function writeTempSync(tmpDir: string, file: string, bytes: Uint8Array): string 
     fd = fs.openSync(tmp, 'wx', modeOf(file));
   } catch (e) {
     if (codeOf(e) !== 'ENOENT') throw e;
-    fs.mkdirSync(tmpDir, { recursive: true });
+    makeFolderSync(tmpDir);
     fd = fs.openSync(tmp, 'wx', modeOf(file));
   }
   try {
@@ -367,7 +393,7 @@ async function moveInto(tmp: string, file: string): Promise<void> {
     await rename(tmp, file);
   } catch (e) {
     if (codeOf(e) !== 'ENOENT') throw e;
-    await mkdir(path.dirname(file), { recursive: true });
+    await makeFolder(path.dirname(file));
     await rename(tmp, file);
   }
 }
@@ -377,7 +403,7 @@ function moveIntoSync(tmp: string, file: string): void {
     fs.renameSync(tmp, file);
   } catch (e) {
     if (codeOf(e) !== 'ENOENT') throw e;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    makeFolderSync(path.dirname(file));
     fs.renameSync(tmp, file);
   }
 }

@@ -8,16 +8,15 @@
 // character's keys and the main thread only joins the parts. The JSON part: { v: 1, cellsId, chars: [{ id, n, at, len,
 // met, ghosts, known? }] }, `at`/`len` the character's deflated bytes after the JSON part and `n` the number of keys.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
-import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Id, Vec3 } from '../shared/model.ts';
 import type { FileProblem } from '../shared/protocol.ts';
 import type { KnownFigure } from '../shared/view.ts';
 import { packKeys, unpackKeys } from './fog-keys.ts';
-import { absent, DELAYS_MS, givenUp, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './store/atomic.ts';
+import { absent, DELAYS_MS, givenUp, makeFolder, makeFolderSync, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './store/atomic.ts';
 import type { Flight } from './store/atomic.ts';
 import { pruneOwn } from './store/backups.ts';
 
@@ -274,7 +273,7 @@ export function openFogStore(o: {
   /** Somebody's bytes copied to backups before the server writes its own over them: the copy, or why there is none. */
   async function setAside(bytes: Uint8Array, reason: CopyReason): Promise<{ copy: string } | { error: string }> {
     try {
-      await mkdir(backupDir, { recursive: true });
+      await makeFolder(backupDir);
       for (let n = 1; n <= 20; n++) {
         const copy = copyName(reason, n);
         const w = await replaceGuarded(copy, Buffer.from(bytes), null, { tmpDir: o.tmpDir, delaysMs: probe.delaysMs, fault: probe.copyFault });
@@ -288,7 +287,7 @@ export function openFogStore(o: {
   }
   function setAsideSync(bytes: Uint8Array, reason: CopyReason): { copy: string } | { error: string } {
     try {
-      mkdirSync(backupDir, { recursive: true });
+      makeFolderSync(backupDir);
       for (let n = 1; n <= 20; n++) {
         const copy = copyName(reason, n);
         if (existsSync(copy)) continue;
@@ -347,7 +346,7 @@ export function openFogStore(o: {
       const bytes = Buffer.from(encodeFog(f));
       lastMs = ms + performance.now() - start;
       if (!fits(bytes)) return TOO_BIG;
-      await mkdir(path.dirname(o.file), { recursive: true });
+      await makeFolder(path.dirname(o.file));
       for (let i = 0; i < 2; i++) {
         const w = await replaceGuarded(o.file, bytes, tag, { tmpDir: o.tmpDir, flight: fly, delaysMs: probe.delaysMs, fault: probe.writeFault });
         if (fly.stopped) return null;
@@ -546,7 +545,7 @@ export function openFogStore(o: {
         }
       }
       if (!fits(bytes)) return { bytes, why: TOO_BIG };
-      mkdirSync(path.dirname(o.file), { recursive: true });
+      makeFolderSync(path.dirname(o.file));
       let r = replaceGuardedSync(o.file, bytes, tag, o.tmpDir);
       if (r === 'changed') {
         let now: string | null = null;

@@ -24,6 +24,23 @@ async function until(ok: () => boolean, what: string): Promise<void> {
   assert.fail(`never came: ${what}`);
 }
 
+/**
+ * Moves the campaign to `<dir>-away`; `then` runs before anything else can. A file open at this very moment holds the folder
+ * on Windows, and the table looks into it all the time: tried often, and not in step with its looks.
+ */
+async function moveAway(dir: string, then: () => void = () => {}): Promise<void> {
+  for (const end = performance.now() + 30_000; ;) {
+    try {
+      fs.renameSync(dir, `${dir}-away`);
+      break;
+    } catch (e) {
+      if (performance.now() > end) throw e;
+    }
+    await sleep(3);
+  }
+  then();
+}
+
 const noSpace = () => Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
 const told = (c: TestClient) => c.all('notice').map(([n]) => n as Notice);
 
@@ -84,15 +101,7 @@ test('the folder of the campaign gone while the table runs: nobody leaves the ta
   const e = await evening('folder-gone');
   const away = `${e.dir}-away`;
   try {
-    // a file open at this very moment holds the folder on Windows
-    await until(() => {
-      try {
-        fs.renameSync(e.dir, away);
-        return true;
-      } catch {
-        return false;
-      }
-    }, 'a moment to move the folder');
+    await moveAway(e.dir);
     await e.move(3);
     await e.wait(() => told(e.gm).length > 0, 'the word to the GM');
     assert.match(told(e.gm)[0].text, /папки кампании нет на прежнем месте\. Подключите/);
@@ -112,14 +121,7 @@ test('the folder of the campaign gone while the table runs: nobody leaves the ta
 
 /** The folder of the evening goes, and another one stands in its place. */
 async function replaced(e: Awaited<ReturnType<typeof evening>>, put: () => void): Promise<void> {
-  await until(() => {
-    try {
-      fs.renameSync(e.dir, `${e.dir}-away`);
-      return true;
-    } catch {
-      return false;
-    }
-  }, 'a moment to move the folder');
+  await moveAway(e.dir);
   await e.move(5);
   await e.wait(() => told(e.gm).length > 0, 'the word to the GM');
   put();
@@ -157,14 +159,7 @@ test('an old copy in place of the folder: the evening is newer than every file o
     assert.ok((await e.gm.request('char:delete', { id: 'ogre' })).ok);
     await e.wait(() => nameOnDisk(e.dir) === 'Рин вечером' && nameOnDisk(e.dir, 'ogre') === null, 'the evening written');
     const before = told(e.gm).length;
-    await until(() => {
-      try {
-        fs.renameSync(e.dir, `${e.dir}-away`);
-        return true;
-      } catch {
-        return false;
-      }
-    }, 'a moment to move the folder');
+    await moveAway(e.dir);
     await e.move(5);
     await e.wait(() => told(e.gm).length > before, 'the word to the GM');
     fs.cpSync(old, e.dir, { recursive: true });
@@ -212,15 +207,7 @@ test('an empty folder in place of the campaign is not the campaign: nobody leave
 test('a drive swapped for an empty folder between two looks takes nobody off the table either', async () => {
   const e = await evening('empty-at-once');
   try {
-    await until(() => {
-      try {
-        fs.renameSync(e.dir, `${e.dir}-away`);
-        fs.mkdirSync(e.dir);
-        return true;
-      } catch {
-        return false;
-      }
-    }, 'a moment to move the folder');
+    await moveAway(e.dir, () => fs.mkdirSync(e.dir));
     await sleep(400);
     assert.deepEqual(await names(e), ['Персонаж rin']);
     fs.rmdirSync(e.dir);

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { keepPrivate, modeOf, privateFiles, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
+import { holdRoot, keepPrivate, makeFolder, makeFolderSync, modeOf, privateFiles, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
 import type { ReplaceOptions } from './atomic.ts';
 
 type Step = 'temp' | 'guard' | 'rename';
@@ -572,4 +572,56 @@ test('the players\' keys and every copy of them are found, whatever their age, a
   for (const rel of keys.slice(0, 3)) assert.equal(modeOf(path.join(dir, rel)), 0o600);
   assert.equal(modeOf(path.join(dir, 'settings.json')), 0o666);
   assert.deepEqual(privateFiles(path.join(dir, 'nowhere')), []);
+});
+
+test('the folder of an open table that goes in the middle of a write is not made anew by that write', async () => {
+  for (const at of ['temp', 'guard', 'rename'] as const) {
+    const { dir } = room();
+    const root = path.join(dir, 'campaign');
+    const file = path.join(root, 'characters', 'rin.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(path.join(root, 'settings.json'), '{}');
+    fs.writeFileSync(file, 'old');
+    holdRoot(root, true);
+    try {
+      const fault = (step: Step) => {
+        if (step === at && fs.existsSync(root)) fs.renameSync(root, `${root}-away`);
+      };
+      const r = await replaceGuarded(file, bytesOf('new'), tagOf('old'), { tmpDir: path.join(root, '.runtime', 'tmp'), delaysMs: [1], fault });
+      assert.notEqual(r.state, 'written', at);
+      assert.equal(fs.existsSync(root), false, at);
+      assert.equal(textOf(path.join(`${root}-away`, 'characters', 'rin.json')), 'old');
+    } finally {
+      holdRoot(root, false);
+    }
+  }
+});
+
+test('makeFolder makes the folders within an open table’s, never that one, and nothing in an empty one in its place', async () => {
+  const { dir } = room();
+  const root = path.join(dir, 'campaign');
+  const deep = path.join(root, 'backups', 'characters', 'rin');
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, 'settings.json'), '{}');
+  holdRoot(root, true);
+  try {
+    await makeFolder(deep);
+    makeFolderSync(deep);
+    assert.ok(fs.statSync(deep).isDirectory());
+    // a file in the way is said, as mkdir says it
+    fs.writeFileSync(path.join(root, 'assets'), '');
+    assert.throws(() => makeFolderSync(path.join(root, 'assets')), { code: 'EEXIST' });
+    fs.renameSync(root, `${root}-away`);
+    await assert.rejects(makeFolder(deep), /нет на прежнем месте/);
+    assert.throws(() => makeFolderSync(root), /нет на прежнем месте/);
+    assert.equal(fs.existsSync(root), false);
+    fs.mkdirSync(root);
+    await assert.rejects(makeFolder(deep), /нет на прежнем месте/);
+    assert.deepEqual(fs.readdirSync(root), []);
+  } finally {
+    holdRoot(root, false);
+  }
+  // of no table: as mkdir
+  await makeFolder(path.join(dir, 'a', 'b'));
+  assert.ok(fs.existsSync(path.join(dir, 'a', 'b')));
 });

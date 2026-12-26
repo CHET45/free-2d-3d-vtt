@@ -3,7 +3,7 @@
 // goes for good a month later. Models are only
 // counted: the GM's library offers each of them, used or not.
 
-import { mkdir, rename, rm, utimes } from 'node:fs/promises';
+import { rename, rm, utimes } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { AssetMeta } from '../shared/model.ts';
@@ -13,6 +13,7 @@ import { filesUnder, REMOVED_DAYS, sized } from './pictures.ts';
 import type { PicturesApi } from './pictures.ts';
 import { WHY } from './scenes.ts';
 import type { SceneAnswer, ScenesApi } from './scenes.ts';
+import { makeFolder } from './store/atomic.ts';
 
 export interface StorageOptions {
   campaignDir: string;
@@ -51,7 +52,7 @@ export function openStorage(o: StorageOptions): StorageApi {
 
   /** Moves the files of the old sessions to the bin, stamped with the time they went. */
   async function binRecords(old: Array<{ files: string[] }>): Promise<number> {
-    await mkdir(chronicleBin, { recursive: true });
+    await makeFolder(chronicleBin);
     let files = 0;
     for (const s of old) {
       // a session goes whole or not at all: a part the disk refuses brings the moved ones back

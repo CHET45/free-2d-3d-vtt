@@ -4,9 +4,9 @@
 // that fails half way while the server lives is put back at once.
 
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { absent, removeFile, replaceGuarded, sha256 } from './store/atomic.ts';
+import { absent, makeFolder, removeFile, replaceGuarded, sha256 } from './store/atomic.ts';
 
 const LIST = 'files.json';
 interface Copied {
@@ -21,7 +21,7 @@ const folderOf = (campaignDir: string): string => path.join(campaignDir, '.runti
 export async function undone<T>(campaignDir: string, files: readonly string[], run: () => Promise<T>): Promise<T> {
   const folder = folderOf(campaignDir);
   await rm(folder, { recursive: true, force: true });
-  await mkdir(folder, { recursive: true });
+  await makeFolder(folder);
   const list: Copied[] = [];
   for (const [i, file] of files.entries()) {
     const bytes = await readFile(file).catch((e: unknown) => {

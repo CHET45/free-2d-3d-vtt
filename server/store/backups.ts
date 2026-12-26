@@ -6,11 +6,11 @@
 // setting. <n> tells apart copies of one second.
 
 import fs from 'node:fs';
-import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { open, readdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Result } from '../../shared/issue.ts';
 import type { Collection, Id } from '../../shared/model.ts';
-import { absent, inPlace } from './atomic.ts';
+import { absent, makeFolder, makeFolderSync } from './atomic.ts';
 
 /** 'pending': edits the server held in memory and could not write when it stopped; 'decided': such a copy once they are in the file after all, or the GM took them or turned them down. 'returned': a .deleted copy the GM brought back since. 'lenient': a file read with something left out. 'fit': the table right after its map got another size. */
 export type BackupReason = 'overridden' | 'outside' | 'deleted' | 'returned' | 'broken' | 'corrupt' | 'pending' | 'decided' | 'lenient' | 'start' | 'replaced' | 'map' | 'level' | 'meta' | 'fit' | 'cleared' | `v${number}`;
@@ -257,8 +257,7 @@ export function openBackups(dir: string, clock: () => number): Backups {
         // a newest copy from the future means the clock was set back: the rule cannot be judged, so copy
         if (last !== null && now >= last && now - last < TIMED_EVERY_MS) return null;
       }
-      inPlace(folder);
-      await mkdir(folder, { recursive: true });
+      await makeFolder(folder);
       const stamp = stampOf(now);
       const file = await writeCopy(folder, stamp, reason ?? null, bytes);
       const made = new Set([path.basename(file)]);
@@ -275,8 +274,7 @@ export function openBackups(dir: string, clock: () => number): Backups {
     keepSync(collection, id, bytes, reason) {
       const folder = folderOf(collection, id);
       if (!REASON_RE.test(reason)) throw new Error(`backups: "${reason}" cannot be part of a file name`);
-      inPlace(folder);
-      fs.mkdirSync(folder, { recursive: true });
+      makeFolderSync(folder);
       const stamp = stampOf(clock());
       const copies = copiesInSync(folder);
       const taken = copies.filter((c) => c.stamp === stamp).map((c) => c.n);

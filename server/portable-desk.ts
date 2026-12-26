@@ -4,7 +4,7 @@
 // running server picks the change up as it does any edit made outside.
 
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { guideFile } from '../shared/ai-guide.ts';
 import { withCursedEnergy } from '../shared/cursed-energy.ts';
@@ -21,7 +21,7 @@ import { printAbility, printCharacter } from '../shared/stable-json.ts';
 import { parseAbilityFile, parseCharacterFile, parseSettingsFile } from '../shared/validate.ts';
 import { exportThings, planImport } from './portable-import.ts';
 import type { ImportPlan } from './portable-import.ts';
-import { absent, removeGuarded, replaceGuarded, sha256 } from './store/atomic.ts';
+import { absent, makeFolder, removeGuarded, replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
 /** What a person may read: why the desk did nothing, or how far it got. */
@@ -113,7 +113,7 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
   }
   /** 'written', 'changed', or why it could not be written. */
   async function replace(folder: 'abilities' | 'characters' | 'library' | 'library-drafts', id: Id, text: string): Promise<string> {
-    await mkdir(dir(folder), { recursive: true });
+    await makeFolder(dir(folder));
     const r = await replaceGuarded(dir(folder, `${id}.json`), Buffer.from(text, 'utf8'), tags.get(`${folder}/${id}`) ?? null, {
       tmpDir, onBefore: async (old) => { if (old) await o.backups.keep(folder, id, old, 'overridden'); },
     });
@@ -204,7 +204,7 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
       const files: Array<[string, Id]> = [...steps.map((s): [string, Id] => ['abilities', s.id]), ...things.map((s): [string, Id] => ['library-drafts', s.id]), ...(sheet ? [['characters', id] as [string, Id]] : [])];
       const moved = (await Promise.all(files.map(async ([folder, x]) => (await unchanged(folder, x) ? [] : [`${folder}/${x}.json`])))).flat();
       if (moved.length > 0) fail(`Файлы изменились после чтения (${MOVED}): ${moved.join(', ')}. Ничего не записано: повторите импорт.`);
-      await mkdir(dir('assets'), { recursive: true });
+      await makeFolder(dir('assets'));
       for (const a of assets) {
         const file = dir('assets', a.id);
         await writeFile(`${file}.${process.pid}.tmp`, portableAssetBytes(a));

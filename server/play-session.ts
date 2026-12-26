@@ -18,7 +18,7 @@ import type { World } from './world.ts';
 import { maskLines, snapshotLine } from './chronicle-diff.ts';
 import { clearConditionHistory } from './conditions.ts';
 import { clearEffectHistory } from './effects.ts';
-import { givenUp } from './store/atomic.ts';
+import { givenUp, makeFolderSync } from './store/atomic.ts';
 import type { Settings } from '../shared/model.ts';
 import { cutSession } from './chronicle-files.ts';
 
@@ -95,7 +95,7 @@ function atomic(file:string,value:unknown,expect?:string|null):string {
   const raw=Buffer.from(JSON.stringify(value));
   if(raw.length>MAX_BYTES) throw new Error('снимок превышает предел 32 МиБ');
   if(givenUp(file)) throw new Error('папку кампании занял другой сервер');
-  fs.mkdirSync(path.dirname(file),{recursive:true});
+  makeFolderSync(path.dirname(file));
   const old=bytes(file);
   if(expect!==undefined&&(old===null?null:hash(old))!==expect) throw new Error('файл снимка изменён вне стола');
   const tmp=`${file}.${randomUUID()}.tmp`;

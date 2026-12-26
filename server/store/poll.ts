@@ -2,9 +2,9 @@
 // when the folder is reached through a short path, and it loses events. A file is reported once its stat has
 // been the same on two passes in a row, so a save that is still in progress is never read.
 
-import { mkdir, readdir, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { inPlace, inPlaceSoon } from './atomic.ts';
+import { inPlaceSoon, makeFolder } from './atomic.ts';
 
 export interface FileStat { mtimeMs: number; size: number }
 
@@ -69,8 +69,7 @@ export function pollDir(
         names = await readdir(dir);
       } catch (e) {
         if (codeOf(e) !== 'ENOENT') throw e;
-        inPlace(dir);
-        await mkdir(dir, { recursive: true });
+        await makeFolder(dir);
         names = [];
       }
       unlisted = false;

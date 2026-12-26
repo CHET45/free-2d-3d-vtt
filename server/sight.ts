@@ -26,7 +26,7 @@
 // They never make the fog ready: `current()` stays null without a real geometry, so a scene whose geometry is over the
 // limits still carries its passengers while the fog (off for such a scene) would hide everything.
 
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { LIMITS } from '../shared/limits.ts';
 import type { SceneObject } from '../shared/model.ts';
@@ -36,7 +36,7 @@ import type { SightFrame, SightGeometry } from '../shared/sight/file.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import { occludersOf, splittersOf } from '../shared/sight/occluders.ts';
 import { trianglesOf } from '../shared/sight/solids.ts';
-import { readCapped, replaceGuarded } from './store/atomic.ts';
+import { makeFolder, readCapped, replaceGuarded } from './store/atomic.ts';
 
 export interface SightScene {
   /** Names the geometry (shared/sight/file.ts); the same for the same geometry from any build. */
@@ -273,7 +273,7 @@ export async function openSight(o: {
   /** Writes `bytes` over whatever the file holds (it is the server's own); the stat of what was written, or why not. */
   async function write(bytes: Uint8Array, file = o.file, name = rel): Promise<{ ok: true; tag: string; mtimeMs: number; size: number } | { ok: false; msg: string }> {
     try {
-      await mkdir(path.dirname(file), { recursive: true });
+      await makeFolder(path.dirname(file));
     } catch (e) {
       return { ok: false, msg: `папка ${path.dirname(name)} не создана: ${textOf(e)}` };
     }

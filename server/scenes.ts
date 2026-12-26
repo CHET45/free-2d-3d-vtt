@@ -5,7 +5,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { copyFile, cp, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, cp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -29,7 +29,7 @@ import type { SceneData } from './scene-data.ts';
 import { sceneGoing } from './scene-going.ts';
 import type { Trip } from './scene-going.ts';
 import { noteText, openScenePlan, reordered, SCENE_NOTES } from './scene-plan.ts';
-import { removeFile, replaceGuarded, sha256 } from './store/atomic.ts';
+import { makeFolder, removeFile, replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
 /** Scenes a campaign may hold before the console makes no more. */
@@ -377,7 +377,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (existsSync(path.join(removedDir, id))) return refuse(409, `Среди удалённых уже есть папка ${id}. Верните ту сцену или переименуйте папку этой.`);
     const name = title(id);
     try {
-      await mkdir(removedDir, { recursive: true });
+      await makeFolder(removedDir);
       await moveFolder(path.join(o.scenesDir, id), path.join(removedDir, id));
       // the folder's own time says since when it lies here
       const now = new Date();
@@ -441,7 +441,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     // the folder is filled aside and moved in whole, so nobody meets a scene without its picture
     const aside = newAside();
     try {
-      await mkdir(aside, { recursive: true });
+      await makeFolder(aside);
       for (const p of [pic, ...(pic.copy ? [pic.copy] : [])]) await copyFile(p.from, path.join(aside, p.name));
       await writeFile(path.join(aside, META_FILE), pretty({ title: name }));
       await writeFile(path.join(aside, MAP_FILE), printMap(read.value));
@@ -695,7 +695,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     uploading = true;
     const aside = newAside();
     try {
-      await mkdir(aside, { recursive: true });
+      await makeFolder(aside);
       // outside the scenes' queue: a file is minutes on its way, and the other scenes may be changed meanwhile
       const part = path.join(aside, 'upload.part');
       const lost = await receiveModel(req, part);
