@@ -809,6 +809,8 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
       build: () => (hang ? new Promise<string>(() => {}) : Promise.resolve('1111111111111111')),
       buildMs: 50,
     });
+    // the deadline of a step keeps no process awake, and Node 22 ends a test nothing keeps awake
+    const awake = setInterval(() => {}, 1_000);
     try {
       assert.equal((await s.put(encodeSight(geometry()), '1111111111111111')).ok, true);
       hang = true;
@@ -819,6 +821,7 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
       hang = false;
       assert.deepEqual(await s.check('0123456789abcdef', '1111111111111111'), { need: true, stale: false });
     } finally {
+      clearInterval(awake);
       s.close();
     }
   });
@@ -833,6 +836,7 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
       fault: (step) => (stuck && step === 'remove' ? new Promise<void>(() => {}) : undefined),
       stepMs: 1000, // long enough for an ordinary step on a loaded machine; the stuck one never ends
     });
+    const awake = setInterval(() => {}, 1_000);
     try {
       const bytes = encodeSight(geometry());
       assert.equal((await s.put(bytes, '')).ok, true);
@@ -843,6 +847,7 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
       const r = await s.check(sightHash(bytes), '');
       assert.equal(r.stale, false);
     } finally {
+      clearInterval(awake);
       s.close();
     }
   });
