@@ -221,7 +221,7 @@ describe('a player uploads a model', () => {
         refused(await upload(r, r.mio, model({ triangles: LIMITS.glbTris.player + 1 }))),
         `Слишком много треугольников: ${grouped(60_001)} (максимум ${grouped(60_000)})`,
       );
-      assert.equal(refused(await upload(r, r.mio, model({ triangles: 250, parts: LIMITS.glbDraws.player + 1 }))), 'Слишком много частей: 25 (максимум 24)');
+      assert.equal(refused(await upload(r, r.mio, model({ triangles: 250, parts: LIMITS.glbDraws.player + 1 }))), 'Слишком много частей: 25 (максимум 24) — объедините их в редакторе');
       assert.equal(codeOf(await r.mio.request('asset:ticket', { kind: 'model', bytes: LIMITS.upload.player.model + 1 })), 'limit');
     } finally {
       await r.done();

@@ -186,6 +186,15 @@ test('a pause for the files of the scene says so and stops the ceilings too', ()
   assert.equal(p.core.state().stage, 'build');
 });
 
+test('while the scene is put together the screen says that, not that files are on their way, and no ceiling counts', () => {
+  const p = page();
+  p.core.hold('build');
+  p.core.pause(true, 'build');
+  p.advance(MAX_MS * 3);
+  const { stage, done, loaded, total } = p.core.state();
+  assert.deepEqual([stage, done, loaded, total], ['build', false, 0, 0]);
+});
+
 test('the bar never goes back and stays short of full until done', async () => {
   const p = page();
   const open = p.core.hold('build');
@@ -205,6 +214,26 @@ test('the bar never goes back and stays short of full until done', async () => {
   seen.push(p.core.state().progress);
   for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1], `${seen}`);
   assert.ok(seen.at(-1)! < 1);
+});
+
+test('while the scene waits for its files, each finished one moves the bar past a quarter, and it never goes back', async () => {
+  const p = page();
+  p.core.hold('build');
+  p.core.pause(true, 'assets');
+  const ends = Array.from({ length: 4 }, () => {
+    let r!: () => void;
+    p.core.track(new Promise<void>((res) => (r = res)));
+    return r;
+  });
+  const seen = [p.core.state().progress];
+  for (const end of ends) {
+    end();
+    await flush();
+    seen.push(p.core.state().progress);
+  }
+  assert.deepEqual(seen.map((x) => Math.round(x * 1000) / 1000), [0, 0.125, 0.25, 0.375, 0.5]);
+  p.core.pause(false);
+  assert.equal(p.core.state().progress, 0.5);
 });
 
 test('a failed load counts as finished', async () => {

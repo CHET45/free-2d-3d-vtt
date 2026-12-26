@@ -14,6 +14,7 @@ import { viewerKey } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
 import { knownSpots, PER_SPOT } from './fog-ground.ts';
 import type { FogKnown } from './fog.ts';
+import type { Fit } from './map-fit.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 import { knows } from './walls.ts';
@@ -33,7 +34,7 @@ export interface Sketch {
   /** The last screen of a viewer left: what was worked out for him goes. */
   leave(a: Actor): void;
   /** The map got another size and the drawing goes with the picture. */
-  fit(kx: number, kz: number, lift?: (y: number) => number): void;
+  fit(fit: Fit): void;
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
   flush(): Promise<void>;
@@ -243,11 +244,14 @@ export async function openSketch(o: {
       return { ...(add.length ? { put: add } : {}), ...(drop.length ? { drop } : {}) };
     },
     leave: (a) => void viewers.delete(viewerKey(a)),
-    fit(kx, kz, lift = (y) => y) {
+    fit(fit) {
       if (lines().length === 0) return;
       const round = (n: number): number => Math.round(n * 100) / 100;
       viewers.clear();
-      put(lines().map((l) => ({ ...l, points: l.points.map(([x, z, y]): SketchPoint => [round(x * kx), round(z * kz), ...(y === undefined ? [] : [lift(y)]) as [number?]]) })));
+      put(lines().map((l) => ({ ...l, points: l.points.map(([x, z, y]): SketchPoint => {
+        const p = fit.at([x, y ?? 0, z]);
+        return [round(p[0]), round(p[2]), ...(y === undefined ? [] : [p[1]]) as [number?]];
+      }) })));
     },
     problems: () => file.problems(),
     onProblems: (fn) => file.onProblems(fn),

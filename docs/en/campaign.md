@@ -13,6 +13,8 @@ campaign/
   library/<id>.json      the things and zones of the library
   tables/<scene>.json    the figures on the scene and the round (written by the server)
   encounters/<id>.json   prepared encounters: who stands and how (written by the server)
+  scenes.json            the scenes of the short list and the order of all (written by the server)
+  scene-notes/<scene>.json  the game master's note to a scene (written by the server)
   assets/                portraits, pictures, GLB models, music and ambience
   inbox/                 put a picture (up to 24 MB), a model (up to 32 MB) or a sound (up to 60 MB) here: the server checks the file and moves it to assets/
   backups/               copies: every ten minutes while something is edited, and whenever somebody's edit could have been lost
@@ -154,7 +156,7 @@ off, to look under the roof). Green is the front sides, red is bodies turned ins
 
 ## Git
 
-The data of a campaign (`settings.json`, `characters/`, `tables/`, `encounters/`, `assets/`, `backups/`, `inbox/`,
+The data of a campaign (`settings.json`, `characters/`, `tables/`, `encounters/`, `scenes.json`, `scene-notes/`, `assets/`, `backups/`, `inbox/`,
 `library-drafts/`, `sight/`, `sound.json` and the rest the server writes) do not go into Git. The abilities and things a
 new campaign begins with lie in the folder `starter/` of the program.
 

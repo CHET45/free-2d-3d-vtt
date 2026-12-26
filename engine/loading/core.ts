@@ -42,7 +42,7 @@ export interface LoadingCore {
    * The page waits for the player (the workshop before a character is open): no ceiling counts meanwhile and the
    * screen stays, a backdrop under the page's own dialog. `what`: what it waits for, when it is not the player.
    */
-  pause(on: boolean, what?: 'wait' | 'assets'): void;
+  pause(on: boolean, what?: 'wait' | 'assets' | 'build'): void;
 }
 
 /**
@@ -175,11 +175,13 @@ export function createLoadingCore(host: LoadingHost): LoadingCore {
     if (done) return 1;
     const gatePart = gatesHeld === 0 ? 1 : gatesOpen / gatesHeld;
     const anyGate = stage === 'build' || stage === 'table';
+    // the files a scene is built of are the way to the build itself, not a side of it
+    const files = pausedAt !== null && pausedWith === 'assets';
     const assetPart = total === 0 ? (anyGate ? 0 : 1) : finished / total;
     let tail = 0;
     if (stage === 'graphics') tail = 0.3;
     if (stage === 'settle') tail = 0.4 + 0.6 * calm();
-    const raw = 0.25 * gatePart + 0.5 * (anyGate ? Math.min(assetPart, 0.5) : assetPart) + 0.25 * tail;
+    const raw = 0.25 * gatePart + 0.5 * (anyGate && !files ? Math.min(assetPart, 0.5) : assetPart) + 0.25 * tail;
     shown = Math.min(Math.max(shown, raw), 0.99);
     return shown;
   };

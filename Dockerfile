@@ -5,8 +5,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-# every flat scene is played by these pages; a 3D scene is built the first time it is chosen, so dist/ stays writable
-RUN node tools/build.mjs example-2d && mkdir /data && chown -R node:node /data dist
+# every flat scene is played by the first pages, every scene made of a GLB file by the second; a 3D scene of code is built the
+# first time it is chosen, so dist/ stays writable
+RUN node tools/build.mjs example-2d && node tools/build.mjs _level && mkdir /data && chown -R node:node /data dist
 ENV NODE_ENV=production VTT_DATA=/data
 USER node
 VOLUME /data

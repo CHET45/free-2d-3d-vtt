@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HELP } from './help.ts';
 import { EN_GM } from '../engine/gm/lang/en.ts';
-import { chooseLang, createHeard, createT, lang, t } from './i18n.ts';
+import { afterColon, chooseLang, createHeard, createT, lang, t } from './i18n.ts';
 import { EN_CHECKS } from './lang/checks-en.ts';
 import { EN } from './lang/en.ts';
 import { HELP_EN } from './lang/help-en.ts';
@@ -43,6 +43,13 @@ test('a sentence of the server is known by its text or by the phrase it was made
   assert.equal(en('Созидание: «Удача {0}»'), 'Construction: “Удача {0}”', 'a name stays as it is');
   assert.equal(en('у этого объекта\nнет ничего такого'), 'у этого объекта\nнет ничего такого');
   assert.equal(createHeard(() => null)('такого счётчика нет'), 'такого счётчика нет');
+});
+
+test('a sentence after a colon begins small, in both languages', () => {
+  assert.deepEqual(['Файл повреждён', 'В модели', 'GLB пуст', 'уже так'].map(afterColon), ['файл повреждён', 'в модели', 'GLB пуст', 'уже так']);
+  const en = createHeard(() => ({ 'Не сделан: {0}.': 'Not made: {0}.', 'Файл не похож на GLB': 'This is no GLB file' }));
+  assert.equal(en('Не сделан: файл не похож на GLB.'), 'Not made: this is no GLB file.');
+  assert.equal(en('Не сделан: другое.'), 'Not made: другое.');
 });
 
 test('a phrase with little text of its own takes no sentence for itself, the longer phrase goes first', () => {

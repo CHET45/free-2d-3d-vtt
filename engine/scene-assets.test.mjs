@@ -5,11 +5,12 @@ import { mock, test } from 'node:test';
 import * as THREE from 'three';
 import { Kit, StaticBatch } from './core/kit.ts';
 import { createBuilder } from './scene.ts';
-import { loadAssets, pickAsset } from './scene-assets.ts';
+import { loadAssets, pickAsset, Refusal } from './scene-assets.ts';
 import { createScenePieces } from './scene-pieces.ts';
+import { listenLoads } from './loading/track.ts';
 
-/** A GLB of `json` whose accessors are the arrays given: [type, componentType, values]. */
-function glb(json, arrays) {
+/** A GLB of `json` whose accessors are the arrays given: [type, componentType, values]; `lie` may change what they say. */
+function glb(json, arrays, lie = () => {}) {
   const views = [];
   const accessors = [];
   const chunks = [];
@@ -25,6 +26,7 @@ function glb(json, arrays) {
     at += padded.length;
   }
   const bin = Buffer.concat(chunks);
+  lie(accessors);
   const text = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, scene: 0, ...json, accessors, bufferViews: views, buffers: [{ byteLength: at }] }));
   const said = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
   const head = Buffer.alloc(20);
@@ -166,6 +168,67 @@ test('a mesh on bones stands still in the pose it was saved in', async () => {
   let bones = 0;
   model.traverse((o) => { if (o.isSkinnedMesh) bones++; });
   assert.equal(bones, 0);
+});
+
+test('a level over the caps of a level is refused before it is parsed, with its name and the numbers', async () => {
+  const many = glb({ scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [cube] }], materials: [{}] }, [POSITION, NORMAL, INDEX], (a) => {
+    a[2].count = 3 * 2_000_001;
+  });
+  await assert.rejects(loadAssets({ crypt: 'crypt.glb' }, { read: async () => many, pictures: false }), /Модель сцены «crypt»: слишком много треугольников: 2\s000\s001 \(максимум 2\s000\s000\)$/);
+  const parts = glb({ scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: Array.from({ length: 4097 }, () => cube) }], materials: [{}] }, [POSITION, NORMAL, INDEX]);
+  await assert.rejects(loadAssets({ crypt: 'crypt.glb' }, { read: async () => parts, pictures: false }), /Модель сцены «crypt»: слишком много частей: 4\s097 \(максимум 4\s096\) — объедините их в редакторе$/);
+});
+
+test('a file too long is cut off before its body, and a refusal of the file is told from a connection that broke', async () => {
+  const before = globalThis.fetch;
+  let read = 0;
+  try {
+    globalThis.fetch = async () => ({ ok: true, status: 200, headers: new Headers({ 'content-length': '250000001' }), body: { getReader: () => { read++; return { read: async () => ({ done: true }) }; } } });
+    await assert.rejects(loadAssets({ crypt: 'crypt.glb' }), (e) => e instanceof Refusal && /«crypt»: модель слишком большая: 250,1 МБ \(максимум 250 МБ\)$/.test(e.message));
+    assert.equal(read, 0);
+    await assert.rejects(loadAssets({ crypt: 'x' }, { read: async () => new ArrayBuffer(8) }), Refusal);
+    globalThis.fetch = async () => new Response('', { status: 404 });
+    await assert.rejects(loadAssets({ crypt: 'crypt.glb' }), (e) => !(e instanceof Refusal));
+  } finally {
+    globalThis.fetch = before;
+  }
+});
+
+test('each twentieth of the declared bytes of a file ends a step of the loading screen as it comes', async () => {
+  const bytes = new Uint8Array(HALL);
+  const before = globalThis.fetch;
+  const steps = [];
+  const stop = listenLoads((p) => {
+    const s = { done: false };
+    steps.push(s);
+    void p.then(() => (s.done = true));
+  });
+  try {
+    let sent = 0;
+    const pieces = 10;
+    const size = Math.ceil(bytes.length / pieces);
+    const seen = [];
+    globalThis.fetch = async () => ({
+      ok: true, status: 200, headers: new Headers({ 'content-length': String(bytes.length) }),
+      body: { getReader: () => ({ read: async () => {
+        await new Promise((next) => setImmediate(next));
+        seen.push(steps.filter((s) => s.done).length);
+        if (sent >= bytes.length) return { done: true };
+        const value = bytes.slice(sent, sent + size);
+        sent += value.length;
+        return { done: false, value };
+      } }) },
+    });
+    const assets = await loadAssets({ hall: 'hall.glb' }, { pictures: false });
+    assert.ok(assets.get('hall'));
+    assert.equal(steps.length, 20);
+    assert.ok(steps.every((s) => s.done));
+    // before each piece is read, the ones before it count: two steps a tenth
+    assert.deepEqual(seen.slice(0, 6), [0, 2, 4, 6, 8, 10]);
+  } finally {
+    stop();
+    globalThis.fetch = before;
+  }
 });
 
 test('a file that cannot be read is named in the error; a lost connection is asked again', async () => {

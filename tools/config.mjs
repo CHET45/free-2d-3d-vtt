@@ -8,26 +8,34 @@ import { sceneKindOf } from './zones.mjs';
 
 export { ROOT, SCENES };
 export const TEMPLATE = '_template';
+/**
+ * The pages every level is played by, a scene made of a GLB file (server/level.ts): the name to build them by before there
+ * is one, `node tools/build.mjs _level`. No scene is called so: a folder starting with "_" is none.
+ */
+export const LEVELS = '_level';
 
 export const slash = (p) => p.replace(/\\/g, '/');
 
 /**
  * The folder a scene lies in and its kind; null when there is no such scene. The kind: '3d' when the scene holds a
  * scene.ts (code that builds the geometry), '2d' when it holds a map.json (a picture with its width and grid, played by
- * the 2D client: plan v2 of the 2D engine); the rule is tools/zones.mjs `sceneKindOf`, which the border of the zones
- * asks too. `scenes`: a folder, or several (tools/paths.mjs `sceneFolders`), of which only the last, the project's, may
- * hold 3D scenes: their code is built with the project.
+ * the 2D client: plan v2 of the 2D engine), 'level' when it holds a level.json (a GLB file played by the 3D client); the
+ * rule is tools/zones.mjs `sceneKindOf`, which the border of the zones asks too. `scenes`: a folder, or several
+ * (tools/paths.mjs `sceneFolders`), of which only the last, the project's, may hold scenes of code: they are built with
+ * the project.
  */
 export function findScene(name, scenes = sceneFolders()) {
   const all = [scenes].flat();
   for (const folder of all) {
     const kind = sceneKindOf(join(folder, name));
-    if (kind !== null && (kind === '2d' || folder === all.at(-1))) return { folder, kind };
+    if (kind !== null && (kind !== '3d' || folder === all.at(-1))) return { folder, kind };
   }
   return null;
 }
 
 export const sceneKind = (name, scenes = sceneFolders()) => findScene(name, scenes)?.kind ?? null;
+/** The kind of what is built under this name: a scene, or LEVELS. */
+export const kindToBuild = (name) => (name === LEVELS ? 'level' : sceneKind(name));
 
 /** Why a scene of this name cannot be opened: two folders hold one, and neither may stand in for the other; else null. */
 export function sceneClash(name, scenes = sceneFolders()) {
@@ -36,7 +44,7 @@ export function sceneClash(name, scenes = sceneFolders()) {
     : `Сцена «${name}» есть в двух папках: ${found.map((f) => join(f, name)).join(' и ')}. Оставьте одну; если вы переносили игру, уберите ту, что в папке проекта. Не переименовывайте: фигурки сцены привязаны к имени папки.`;
 }
 
-/** Scene folders that hold a scene.ts or a map.json; folders starting with "_" are templates. */
+/** Scene folders that hold a scene.ts, a map.json or a level.json; folders starting with "_" are templates. */
 export function listScenes(scenes = sceneFolders()) {
   const names = [scenes].flat().flatMap((folder) => (existsSync(folder) ? readdirSync(folder) : []));
   return [...new Set(names)].filter((name) => !name.startsWith('_') && sceneKind(name, scenes) !== null).sort();
@@ -48,21 +56,43 @@ const raised = (page) => page?.endsWith('3d') === true;
 /** The pages of a scene: a flat one has a second pair, its map raised, at `/3d/` and `/gm/3d/`. */
 export const pagesOf = (kind) => (kind === '2d' ? ['player', 'gm', 'player3d', 'gm3d'] : ['player', 'gm']);
 
-/** The folder of a page's sources for a scene: `pages/player` and `pages/gm`, or `pages/player2d` and `pages/gm2d`; a raised page's is its name. */
+/**
+ * The folder of a page's sources for a scene: `pages/player` and `pages/gm`, `pages/player2d` and `pages/gm2d`, or
+ * `pages/playerlevel` and `pages/gmlevel`; a raised page's is its name.
+ */
 export function pageDir(name, page, scenes = sceneFolders()) {
-  return sceneKind(name, scenes) === '2d' && !raised(page) ? `${page}2d` : page;
+  const kind = name === LEVELS ? 'level' : sceneKind(name, scenes);
+  return kind === 'level' ? `${page}level` : kind === '2d' && !raised(page) ? `${page}2d` : page;
 }
 
 /**
  * The folder of a built page. A 3D scene is code and has a build of its own; every 2D scene is played by one build,
- * its map comes from the server as data (server/scene-data.ts), and by another with the map raised.
+ * its map comes from the server as data (server/scene-data.ts), and by another with the map raised; every level by one.
  */
 export function distDir(kind, name, page, dist = join(ROOT, 'dist')) {
+  if (kind === 'level') return join(dist, LEVELS, page);
   if (kind !== '2d') return join(dist, name, page);
   return raised(page) ? join(dist, '_3d', page.slice(0, -2)) : join(dist, '_2d', page);
 }
 
+/** Whether two scenes are played out of one folder of `dist/`: every flat one is, every level is, a 3D one has its own. */
+export function samePages(a, b) {
+  const dirs = (name) => {
+    try {
+      const kind = kindToBuild(name);
+      return kind === null ? [] : pagesOf(kind).map((page) => distDir(kind, name, page));
+    } catch {
+      // its folder is gone
+      return [];
+    }
+  };
+  const of = dirs(b);
+  return dirs(a).some((d) => of.includes(d));
+}
+
 export function sceneDir(name, scenes = sceneFolders()) {
+  // nothing lies there: these pages are of no one scene
+  if (name === LEVELS) return join(SCENES, LEVELS);
   const clash = sceneClash(name, scenes);
   if (clash) throw new Error(clash);
   const found = findScene(name, scenes);
@@ -142,7 +172,7 @@ const { version: VERSION } = JSON.parse(readFileSync(join(ROOT, 'package.json'),
 
 /** @param {{ page?: string, dev?: boolean, build?: string, plugins?: unknown[] }} [o] `build`: the id of the sources (build-id.mjs), shown in the menu beside the version */
 export function viteConfig(name, { page, dev = false, build = '', plugins = [] } = {}) {
-  const kind = sceneKind(name);
+  const kind = kindToBuild(name);
   return {
     configFile: false,
     root: dev ? ROOT : join(ROOT, 'pages', pageDir(name, page)),
@@ -150,11 +180,11 @@ export function viteConfig(name, { page, dev = false, build = '', plugins = [] }
     logLevel: dev ? 'info' : 'warn',
     clearScreen: false,
     define: {
-      // a page of a 2D scene learns its scene from the server (engine/net/scene-data.ts)
-      __SCENE_ID__: kind === '2d' ? 'globalThis.__sceneId' : JSON.stringify(name),
+      // a page of a 2D scene or of a level learns its scene from the server (engine/net/scene-data.ts)
+      __SCENE_ID__: kind !== '3d' ? 'globalThis.__sceneId' : JSON.stringify(name),
       __TABLE_VERSION__: JSON.stringify(`${VERSION} · ${dev ? 'dev' : build.slice(0, 7)}`),
     },
-    plugins: [...(kind === '2d' ? [] : [scenePlugin(name)]), bootLoaderPlugin(), ...plugins],
+    plugins: [...(kind !== '3d' ? [] : [scenePlugin(name)]), bootLoaderPlugin(), ...plugins],
     // Campaign data and the relay state are written while the game runs; they are not sources
     server: { fs: { allow: [ROOT] }, watch: { ignored: ['**/campaign/**', '**/server/state/**'] } },
     // Pre-bundled at start: found on first use, lit-html would make the dev server reload the page

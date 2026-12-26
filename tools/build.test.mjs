@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { ROOT, SCENES } from './config.mjs';
 import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest, textOf, titlesIn, translatedIn } from './build.mjs';
+import { glbFile } from '../shared/level-testkit.ts';
 import { SKILLS } from '../shared/sheet.ts';
 import { HIDDEN_FEATURE, HIDDEN_ITEM, STAT_NAMES } from '../shared/sheet-calc.ts';
 
@@ -228,6 +229,29 @@ test('the titles of a GM source: any quotes, t(), a template by its parts, escap
   assert.deepEqual(titlesIn("subtitle: 'Не то', title: name, title: 'вторая строка'"), ['вторая строка']);
   const long = `Длинное ${'о'.repeat(300)}`;
   assert.deepEqual(titlesIn(`x({ title: '${long}' })`), [long]);
+});
+
+test('a GLB file over what a page shows ends the build, named with the reason', async () => {
+  const name = `zz-build-glb-${process.pid}`;
+  const cleanup = stageScene(name, {
+    playerJs: 'const note = `Стол`;', sceneTs: "export default { assets: { hall: new URL('./hall.glb', import.meta.url).href } };\n",
+  });
+  const log = console.log;
+  console.log = () => {};
+  const lie = (count) => glbFile({
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ componentType: 5126, count, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }],
+  });
+  try {
+    writeFileSync(join(SCENES, name, 'hall.glb'), lie(9_000_000));
+    await assert.rejects(buildScene(name, { ifNeeded: true }), /hall\.glb: слишком много треугольников: 3\s000\s000 /);
+    writeFileSync(join(SCENES, name, 'hall.glb'), lie(9));
+    utimesSync(join(SCENES, name, 'hall.glb'), 1, 1);
+    await buildScene(name, { ifNeeded: true });
+  } finally {
+    console.log = log;
+    cleanup();
+  }
 });
 
 test('the leak check reads the names inside a GLB model, not its numbers', () => {

@@ -1,0 +1,304 @@
+// «Настроить уровень»: the guess is shown, a change is seen over the level at once, saving and leaving.
+import { byText, click, dom, FakeEvent, text, type } from '../table/ui/fake-html.mjs';
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+import * as THREE from 'three';
+
+const { createLevelEditor } = await import('./level-editor.ts');
+const { loadAssets } = await import('../scene-assets.ts');
+const { drain } = await import('../core/steps.ts');
+const { buildSteps, createBuilder } = await import('../scene.ts');
+const { sceneOfLevel } = await import('../level3d/scene.ts');
+const { readLevelFile } = await import('../../shared/level-file.ts');
+const { playersLevel } = await import('../../shared/level.ts');
+const { HOUSE, levelGlb } = await import('../../shared/level-testkit.ts');
+const real = globalThis.fetch;
+const tick = async () => {
+  for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+};
+
+/** The page of the house as it opens: its scene is built, its light and its input are pretended. */
+async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], level: more = {}, blind = null } = {}) {
+  const read = readLevelFile(levelGlb([...HOUSE, { name: 'Shutter', blocks: [[[3, 0, 5.9], [4, 2, 5.98]]] }]));
+  assert.ok(read.ok);
+  const { parts, nodes, ...setup } = read.value;
+  const scene = { id: 'house', rev: 'r1', url: 'x.glb', meta: { title: 'Дом' }, nodes, source: 'house.glb', level: { ...playersLevel({ v: 1, file: '', turn: 0, ...setup }), ...more } };
+  let found;
+  const def = sceneOfLevel(scene, (f) => { found = f; });
+  const file = new Uint8Array(Buffer.concat(parts)).buffer;
+  const root = new THREE.Scene();
+  const { builder, finish } = createBuilder(def, root, {}, { assets: await loadAssets(def.assets, { read: async () => file, pictures: false }) });
+  drain(buildSteps(def, builder));
+  const built = finish();
+  root.updateMatrixWorld(true);
+
+  const posts = [];
+  globalThis.fetch = async (url, init) => {
+    posts.push([url, JSON.parse(init.body)]);
+    return { ok: answer[0] < 400, status: answer[0], json: async () => answer[1] };
+  };
+  let mode = null;
+  const times = [];
+  const flashed = [];
+  const hud = dom.document.createElement('div');
+  const chip = hud.appendChild(dom.document.createElement('div'));
+  chip.className = 'hint-chip';
+  /** Where the pointer looks: straight down on this spot of the world, or along a ray. */
+  let ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  const ctx = {
+    scene: root, built, renderer: { localClippingEnabled: false }, state: { cutaway: false }, rig: { rayAt: () => ray },
+    onToggle: () => () => {}, setToggle: (id, on) => { ctx.state[id] = on; }, spawnPoint: () => built.home.clone().setY(0.2), markDirty() {}, markShadows() {},
+    setTime: (t) => times.push(t), ui: {
+      hud,
+      flashHint(h) {
+        flashed.push(h);
+        chip.textContent = h;
+        chip.classList.add('show');
+      },
+    },
+    input: {
+      enter: (m) => { mode = m; },
+      leave(id) {
+        if (mode?.id !== id) return;
+        const m = mode;
+        mode = null;
+        m.exit?.('leave');
+      },
+    },
+  };
+  let [reloads, closed] = [0, 0];
+  const host = dom.document.createElement('div');
+  dom.document.body.appendChild(host);
+  const store = { tokens: () => tokens, objects: () => [], settings: () => ({ light: 'dusk' }) };
+  createLevelEditor({ ctx, store }, scene, found, { reload: () => reloads++, blind: Promise.resolve(blind) }).open(host, () => closed++);
+  const p = {
+    host, posts, ctx, times, flashed, hinted: () => chip.classList.contains('show'), found, scene, built, mode: () => mode, reloads: () => reloads, closed: () => closed,
+    button: (t) => byText(host, 'button', t),
+    key: (key, at = p.host.querySelector('section')) => at.dispatchEvent(new FakeEvent('keydown', { bubbles: true, key })),
+    field: (label) => [...host.querySelectorAll('label')].find((l) => text(l).startsWith(label)).querySelector('input'),
+    preview: () => root.getObjectByName('level-preview'),
+    down: (x, z) => { ray = new THREE.Ray(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0)); },
+    along: (from, to) => { ray = new THREE.Ray(new THREE.Vector3(...from), new THREE.Vector3(...to).normalize()); },
+    /** The corners of all that is drawn of the level. */
+    drawn: () => {
+      const b = new THREE.Box3();
+      for (const o of [...built.levels.map((l) => l.group), built.roof]) b.union(new THREE.Box3().setFromObject(o, true));
+      return [b.min, b.max].map((v) => v.toArray().map((x) => Math.round(x * 10) / 10 + 0));
+    },
+  };
+  return p;
+}
+/** The page looks into a level of another size in slices of time: until `sees`, or for a good while. */
+const looked = async (sees) => {
+  for (let i = 0; i < 100 && !sees(); i++) await new Promise((r) => setTimeout(r, 30));
+};
+const change = (el) => el.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+const put = (input, value) => {
+  type(input, value);
+  input.dispatchEvent(new FakeEvent('blur'));
+};
+
+beforeEach(() => dom.reset());
+afterEach(() => { globalThis.fetch = real; });
+
+test('what was guessed stands in the fields; nothing changed only closes and leaves the scene as it was', async () => {
+  for (const name of ['Отмена', 'Сохранить']) {
+    const p = await page();
+    assert.match(text(p.host), /Уровень 12,4 × 6,4 м, высота 3,4 м/);
+    assert.equal(p.field('На высоте').value, '3,2');
+    assert.match(text(p.host), /Стол выбрал место сам/);
+    assert.match(text(p.host), /открывают игроки · Door_01/);
+    assert.ok(p.preview().children.length >= 5);
+    assert.equal(p.ctx.state.cutaway, true);
+    click(p.button(name));
+    await tick();
+    assert.deepEqual([p.closed(), p.reloads(), p.posts], [1, 0, []]);
+    assert.equal(p.preview(), undefined);
+    assert.deepEqual([p.ctx.state.cutaway, p.built.roof.visible, p.ctx.renderer.localClippingEnabled], [false, true, false]);
+    assert.deepEqual(p.times, ['dusk'], 'the light of the table is back');
+  }
+});
+
+test('the size, the roof and the entrance are seen at once and saved over the level they were made from', async () => {
+  const p = await page();
+  put(p.field('Ширина уровня'), '24,8');
+  assert.match(text(p.host), /Уровень 24,8 × 12,8 м/);
+  assert.equal(p.field('На высоте').value, '6,4', 'the found roof grows with the level');
+  put(p.field('На высоте'), '5');
+  const cut = [];
+  p.built.levels[0].group.traverse((o) => { if (o.isMesh) cut.push(o.material.clippingPlanes[0].constant); });
+  assert.ok(cut.length > 0 && cut.every((y) => Math.abs(y - 2.5) < 0.1), 'half as high in the scene as it stands');
+  click(p.button('Указать вход'));
+  p.along([6.2, 1, 1], [1, 0, 0]);
+  p.mode().click({ x: 1, y: 1 });
+  assert.match(p.flashed.at(-1), /Здесь нет пола/);
+  p.down(1.2, 1.2);
+  p.mode().click({ x: 1, y: 1 });
+  assert.equal(p.mode(), null);
+  assert.match(text(p.host), /Есть несохранённые изменения/);
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal(p.reloads(), 1);
+  const [[url, body]] = p.posts;
+  assert.equal(url, '/gm/api/scenes/level-setup');
+  assert.deepEqual([body.id, body.base, body.scale, body.turn], ['house', 'r1', 2, 0]);
+  assert.ok(Math.abs(body.cut - 2.3) < 1e-9);
+  assert.deepEqual(body.entry.map((x) => Math.round(x * 100) / 100 + 0), [1, 0, 1], 'in the units of the file, on the floor under the roof');
+  assert.equal('box' in body || 'nodes' in body, false);
+});
+
+test('a door is told how it opens, taken off, and another part of the file becomes one by a click', async () => {
+  const p = await page();
+  click(p.button('Дверь'));
+  const row = p.host.querySelector('[data-door="door-1"]');
+  assert.match(text(row), /Часть файла: Door_01/);
+  click(byText(row, 'button', 'Петли с другой стороны'));
+  const free = p.host.querySelector('[data-door="door-1"] input[type="checkbox"]');
+  free.checked = false;
+  change(free);
+  click(p.button('Добавить дверь из файла'));
+  // the shutter at the far wall, seen from inside of the room
+  p.along([3.7, 1, 1], [0, 0, 1]);
+  p.mode().click({ x: 1, y: 1 });
+  assert.equal(p.mode(), null);
+  assert.match(text(p.host), /Часть файла: Shutter/);
+  click(p.button('Добавить дверь из файла'));
+  p.along([1, 1, 1], [-1, 0, 0]);
+  p.mode().click({ x: 1, y: 1 });
+  assert.match(p.flashed.at(-1), /«Библиотека» → «Дверь»/, 'and where to take one the file does not have');
+  p.mode().exit();
+  assert.equal(p.hinted(), false, 'the hint goes with the tool, whatever it said last');
+  assert.equal(text(p.host.querySelector('[data-door="door-1"] b')), 'Дверь');
+  click(p.host.querySelector('[data-door="door-1"] button'));
+  assert.equal(text(p.host.querySelector('[data-door="door-n4"] b')), 'Дверь 2');
+  click(p.button('Сохранить'));
+  await tick();
+  const { doors } = p.posts[0][1];
+  assert.deepEqual(doors[0], { id: 'door-1', node: 'n3', hinge: [6, 3.5], angle: -90, free: false });
+  assert.deepEqual([doors[1].id, doors[1].node, doors.length], ['door-n4', 'n4', 2]);
+});
+
+test('a level somebody else saved since is the GM\'s choice; leaving with changes is asked about', async () => {
+  const p = await page({ answer: [409, { error: 'Уровень уже изменили в другой вкладке.', rev: 'r5' }], tokens: [{}] });
+  click(p.button('Повернуть на 90°'));
+  assert.match(text(p.host), /останутся на своих местах уровня.*Туман войны на этой сцене начнётся заново/);
+  click(p.button('Сохранить'));
+  await tick();
+  assert.match(text(p.host), /Уровень изменили в другой вкладке/);
+  click(p.button('Сохранить мои'));
+  await tick();
+  assert.deepEqual(p.posts.map(([, b]) => [b.base, b.turn]), [['r1', 90], ['r5', 90]]);
+  click(p.button('Отмена'));
+  assert.equal(p.closed(), 0);
+  click(p.button('Не сохранять'));
+  assert.equal(p.closed(), 1);
+});
+
+test('no light changes until it is chosen, and the light of the tab «Сцена» is told of', async () => {
+  const p = await page();
+  assert.match(text(p.host), /Сейчас действует время суток, выбранное/);
+  const select = p.host.querySelector('select');
+  select.value = 'night';
+  change(select);
+  assert.deepEqual(p.times, ['night']);
+});
+
+test('a level the fog cannot reckon with is told of for as long as it stands, with what to do', async () => {
+  const p = await page({ blind: 'Геометрия обзора больше предела (800000 треугольников, 9 байт)' });
+  await tick();
+  assert.match(text(p.host), /Туман войны скроет на этом уровне всё\. Геометрия обзора больше предела \(800000 треугольников, 9 байт\)\. .*упростите/);
+  const q = await page();
+  await tick();
+  assert.doesNotMatch(text(q.host), /Туман войны скроет/);
+});
+
+test('Esc ends the tool in hand first, then the settings', async () => {
+  const p = await page();
+  assert.equal(dom.document.activeElement, p.host.querySelector('section'), 'the keys go to the settings');
+  put(p.field('На высоте'), '3');
+  for (const name of ['Указать вход', 'Добавить дверь из файла']) {
+    click(p.button(name));
+    assert.ok(p.mode());
+    p.key('Escape');
+    assert.equal(p.mode(), null);
+    assert.doesNotMatch(text(p.host), /Не сохранять изменения/);
+  }
+  p.key('Escape');
+  assert.match(text(p.host), /Не сохранять изменения/);
+});
+
+test('nobody enters on the top of a wall or of a rail, nor where there is no room over the head', async () => {
+  const p = await page();
+  click(p.button('Указать вход'));
+  // the wall between the rooms, the outer one, and what is over the doorway
+  for (const [x, z] of [[6.2, 1], [0.1, 3], [6.2, 3]]) {
+    p.down(x, z);
+    p.mode().click({ x: 1, y: 1 });
+    assert.ok(p.mode(), `${x} ${z}`);
+    assert.match(p.flashed.at(-1), /Здесь нет пола/);
+  }
+  p.down(3, 3);
+  p.mode().click({ x: 1, y: 1 });
+  assert.equal(p.mode(), null);
+});
+
+test('a turn and a level stood up are seen before they are saved, and leaving puts all back', async () => {
+  const p = await page();
+  assert.deepEqual(p.drawn(), [[0, 0, 0], [12.4, 3.4, 6.4]]);
+  click(p.button('Повернуть на 90°'));
+  assert.deepEqual(p.drawn(), [[0, 0, 0], [6.4, 3.4, 12.4]]);
+  click(p.button('Указать вход'));
+  p.down(1, 11);
+  p.mode().click({ x: 1, y: 1 });
+  click(p.button('Поставить стоймя'));
+  assert.deepEqual(p.drawn(), [[0, 0, 0], [3.4, 6.4, 12.4]]);
+  assert.match(text(p.host), /Уровень 3,4 × 12,4 м, высота 6,4 м/);
+  click(p.button('Сохранить'));
+  await tick();
+  const [, body] = p.posts[0];
+  assert.deepEqual([body.turn, body.tip, 'entry' in body, 'cut' in body], [90, 1, false, false], 'the places of the level that lay are not those of the one that stands');
+  const q = await page();
+  click(q.button('Поставить стоймя'));
+  click(q.button('Отмена'));
+  click(q.button('Не сохранять'));
+  assert.deepEqual(q.drawn(), [[0, 0, 0], [12.4, 3.4, 6.4]]);
+});
+
+test('stood up four times it is the level that was, with its doors', async () => {
+  const p = await page();
+  for (let n = 0; n < 4; n++) click(p.button('Поставить стоймя'));
+  await looked(() => p.host.querySelectorAll('input.num')[2]?.value === '3,2');
+  assert.doesNotMatch(text(p.host), /несохранённые изменения/);
+});
+
+test('another size makes other parts doors and finds another roof; what the GM said of a door stands', async () => {
+  const p = await page();
+  put(p.field('Ширина уровня'), '124');
+  assert.equal(p.host.querySelectorAll('[data-door]').length, 0, 'a door of twenty metres is none');
+  put(p.field('Ширина уровня'), '12,4');
+  await looked(() => p.host.querySelectorAll('input.num')[2]?.value === '3,2');
+  assert.equal(p.host.querySelectorAll('[data-door]').length, 1);
+  assert.equal(p.field('На высоте').value, '3,2');
+  click(p.button('Дверь'));
+  click(byText(p.host, 'button', 'Открывать в другую сторону'));
+  put(p.field('Ширина уровня'), '124');
+  assert.equal(p.host.querySelectorAll('[data-door]').length, 1);
+});
+
+test('a number that is not taken is told of, and the level stays as it was', async () => {
+  const p = await page();
+  for (const [label, value, why] of [
+    ['Ширина уровня', 'abc', /«abc» — не число\. Осталось прежнее значение/], ['Ширина уровня', '-5', /от 0,5 до 1000 м/], ['Ширина уровня', '100000000', /от 0,5 до 1000 м/],
+    ['На высоте', '0', /больше нуля/], ['Поворот', 'x', /не число/],
+  ]) {
+    put(p.field(label), value);
+    await tick();
+    assert.match(text(p.host), why, value);
+    assert.match(text(p.host), /Уровень 12,4 × 6,4 м/);
+  }
+  put(p.field('Поворот'), '10');
+  await tick();
+  assert.doesNotMatch(text(p.host), /не число|прежнее/);
+  put(p.field('Ширина уровня'), '0,6');
+  put(p.field('Поворот'), '0');
+});

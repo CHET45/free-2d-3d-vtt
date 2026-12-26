@@ -88,6 +88,8 @@ export interface SightStore {
   refresh(): boolean;
   /** Called after the geometry that serves or the occluders changed. Returns the removal. */
   onChange(fn: (what: 'geometry' | 'occluders') => void): () => void;
+  /** Asks at once which build is served now: a geometry of another one serves no more. */
+  look(): Promise<void>;
   /** Stops the timer of the served build. */
   close(): void;
 }
@@ -391,14 +393,15 @@ export async function openSight(o: {
   };
   /** A look of the timer waiting or running: the next tick skips, so a slow answer never piles looks up. */
   let looking = false;
+  const look = () => serial(async () => {
+    await askServed();
+    announce();
+  });
   const timer = o.build !== undefined && o.buildEvery !== undefined && o.buildEvery > 0
     ? setInterval(() => {
       if (looking) return;
       looking = true;
-      void serial(async () => {
-        await askServed();
-        announce();
-      }).catch(() => {
+      void look().catch(() => {
         // a listener that threw, or a look given up: the next tick looks again
       }).finally(() => {
         looking = false;
@@ -409,6 +412,7 @@ export async function openSight(o: {
 
   return {
     current,
+    look: () => look().catch((e: unknown) => o.log(`Сборка геометрии обзора не названа: ${textOf(e)}`)),
     frames() {
       const c = current();
       if (c !== null) return { origin: c.geometry.origin, frames: c.frames };

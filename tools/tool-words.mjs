@@ -6,8 +6,10 @@ import { speak } from '../server/window.mjs';
 import { tableLanguage } from './first-language.mjs';
 import { places, usualData } from './paths.mjs';
 
+/** Why no page shows a GLB file (shared/glb.ts, shared/level-file.ts): whole sentences, which the build says of the files of a scene. */
+const OF_MODELS = /^(?:Модель |В модели |В файле |Файл |Слишком |Текстур|Части модели )/; // lang: as is
 /** Of the pages' words the sentences alone: a scene or a thing named with one word stays as its people wrote it. */
-const sentences = (words) => Object.fromEntries(Object.entries(words).filter(([k]) => k.includes(' ') && !/^[А-ЯЁ]/.test(k)));
+const sentences = (words) => Object.fromEntries(Object.entries(words).filter(([k]) => k.includes(' ') && (!/^[А-ЯЁ]/.test(k) || OF_MODELS.test(k))));
 
 /**
  * Speaks a language: the window's own words, those of the checks of files, which name a broken file of the campaign, and

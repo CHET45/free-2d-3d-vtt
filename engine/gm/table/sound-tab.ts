@@ -245,7 +245,7 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
     render(html`${CHANNELS.map(channelBlock)}
       <div class="gm-item"><div class="gm-item-t"><b>${t('Звуки кампании')}</b>
         <label class="btn gm-file" aria-disabled=${String(sending !== '')}>${t('Загрузить…')}
-          <input type="file" accept=${ACCEPT} multiple hidden ?disabled=${sending !== ''} @change=${(e: Event) => {
+          <input type="file" accept=${ACCEPT} multiple ?disabled=${sending !== ''} @change=${(e: Event) => {
             const input = e.currentTarget as HTMLInputElement;
             const files = [...input.files ?? []];
             // the same file chosen twice in a row still fires a change

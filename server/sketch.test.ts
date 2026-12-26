@@ -11,6 +11,7 @@ import { PROTOCOL } from '../shared/protocol.ts';
 import { SKETCH } from '../shared/sketch.ts';
 import type { SketchChange, SketchPoint, SketchView } from '../shared/sketch.ts';
 import { printTable } from '../shared/stable-json.ts';
+import { stretch } from './map-fit.ts';
 import { connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestTable } from './testkit.ts';
 import type { WallMap } from './walls.ts';
@@ -180,7 +181,7 @@ describe('the pencil on the table', () => {
     try {
       const gm = await joinGm(t);
       await draw(gm, ACROSS);
-      await t.table.fitMap(2, 1);
+      await t.table.fitMap(stretch(2, 1));
       const mio = await join(t, 'Мио');
       assert.deepEqual(mio.snapshot.sketch?.[0].parts, [[[10, 5], [30, 5]]]);
       gm.close();

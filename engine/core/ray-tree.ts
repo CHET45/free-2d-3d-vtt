@@ -9,9 +9,12 @@
 // A geometry with groups, morph targets, a draw range or another vertex count keeps three's own raycast.
 
 import * as THREE from 'three';
+import { drain } from './steps.ts';
 
 /** Triangles per leaf at most. */
 const LEAF = 8;
+/** Triangles gone through in one step. */
+const EACH = 32_768;
 
 export interface RayTree {
   /** Per node: min x, y, z, max x, y, z. */
@@ -28,6 +31,11 @@ export interface RayTree {
 
 /** Builds the tree of a geometry's triangles (indexed or not), splitting at the middle of the centroids' longest side. */
 export function buildRayTree(geometry: THREE.BufferGeometry): RayTree {
+  return drain(rayTreeSteps(geometry));
+}
+
+/** buildRayTree in steps (engine/core/steps.ts). */
+export function* rayTreeSteps(geometry: THREE.BufferGeometry): Generator<void, RayTree, void> {
   const pos = geometry.attributes.position as THREE.BufferAttribute;
   const index = geometry.index;
   const n = Math.floor((index ? index.count : pos.count) / 3);
@@ -51,6 +59,7 @@ export function buildRayTree(geometry: THREE.BufferGeometry): RayTree {
     cen[t * 3] = (x0 + x1) / 2;
     cen[t * 3 + 1] = (y0 + y1) / 2;
     cen[t * 3 + 2] = (z0 + z1) / 2;
+    if (t % EACH === EACH - 1) yield;
   }
   const tris = new Uint32Array(n);
   for (let t = 0; t < n; t++) tris[t] = t;
@@ -62,6 +71,7 @@ export function buildRayTree(geometry: THREE.BufferGeometry): RayTree {
   let size = 0;
   const stack: number[] = [];
   if (n > 0) stack.push(size++, 0, n);
+  let passed = 0;
   while (stack.length) {
     const count = stack.pop() as number;
     const first = stack.pop() as number;
@@ -84,6 +94,7 @@ export function buildRayTree(geometry: THREE.BufferGeometry): RayTree {
       if (cen[c + 1] > cy1) cy1 = cen[c + 1];
       if (cen[c + 2] < cz0) cz0 = cen[c + 2];
       if (cen[c + 2] > cz1) cz1 = cen[c + 2];
+      if (++passed % EACH === 0) yield;
     }
     const b = node * 6;
     bounds[b] = x0; bounds[b + 1] = y0; bounds[b + 2] = z0; bounds[b + 3] = x1; bounds[b + 4] = y1; bounds[b + 5] = z1;
@@ -106,6 +117,7 @@ export function buildRayTree(geometry: THREE.BufferGeometry): RayTree {
         tris[j] = s;
         j--;
       }
+      if (++passed % EACH === 0) yield;
     }
     let left = i - first;
     // every centroid on one side (a pile of equal triangles): halve by count
@@ -233,8 +245,13 @@ function treeRaycast(this: THREE.Mesh, raycaster: THREE.Raycaster, intersects: T
 
 /** Builds the tree of the mesh's geometry as it is now and makes the mesh's rays use it. */
 export function accelerate(mesh: THREE.Mesh): void {
+  drain(accelerateSteps(mesh));
+}
+
+/** accelerate in steps (engine/core/steps.ts). */
+export function* accelerateSteps(mesh: THREE.Mesh): Generator<void, void, void> {
   const pos = mesh.geometry.attributes.position as THREE.BufferAttribute | undefined;
   if (!pos || !plain(mesh.geometry)) return;
-  trees.set(mesh.geometry, { tree: buildRayTree(mesh.geometry), vertices: pos.count });
+  trees.set(mesh.geometry, { tree: yield* rayTreeSteps(mesh.geometry), vertices: pos.count });
   mesh.raycast = treeRaycast;
 }

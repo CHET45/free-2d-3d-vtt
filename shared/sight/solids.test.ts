@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildSolids, solidCheck, THICKNESS, trianglesOf } from './solids.ts';
+import { buildSolids, buildSolidsSteps, solidCheck, THICKNESS, trianglesOf } from './solids.ts';
 import type { SightMesh } from './solids.ts';
 
 /** The twelve triangles of an axis-aligned box, outward wound, non-indexed (as three's merged batches hold them). */
@@ -108,4 +108,31 @@ test('vertices shared by two touching boxes are welded once; each box stays its 
   const { mesh } = buildSolids([box(0, 0, 0, 1, 1, 1), box(1, 0, 0, 2, 1, 1)]);
   assert.equal(mesh.vertices.length / 3, 12);
   assert.deepEqual(solidsOf(mesh).map((s) => s.closed), [true, true]);
+});
+
+test('in steps: a level of a big open floor and thousands of boxes gives the same mesh, in many short steps', () => {
+  // one part: a floor of 2 × 120 × 120 triangles in one piece, then 3000 boxes; a second part: the boxes turned over
+  const floor: number[] = [];
+  for (let i = 0; i < 120; i++) {
+    for (let j = 0; j < 120; j++) {
+      const [x0, z0, x1, z1] = [i * 0.5, j * 0.5, i * 0.5 + 0.5, j * 0.5 + 0.5];
+      floor.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0);
+    }
+  }
+  const boxes: number[] = [];
+  for (let i = 0; i < 3000; i++) boxes.push(...box(i % 60, 1, Math.floor(i / 60), (i % 60) + 0.3, 1.5, Math.floor(i / 60) + 0.3));
+  const parts = [[...floor, ...boxes], flipped(boxes)];
+  const whole = buildSolids(parts);
+  const steps = buildSolidsSteps(parts);
+  let n = 0;
+  let r = steps.next();
+  while (!r.done) {
+    n++;
+    r = steps.next();
+  }
+  assert.deepEqual(r.value, whole);
+  // 2 × 120 × 120 + 2 × 36 000 triangles, a step every few thousand of them
+  assert.ok(n >= 40, `${n} steps`);
+  assert.equal(whole.report.thickened, 1);
+  assert.equal(whole.report.closed, 6000);
 });

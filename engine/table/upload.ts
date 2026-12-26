@@ -13,7 +13,8 @@ const BY_STATUS: Record<number, string> = { 401: 'auth', 411: 'length', 413: 'to
 /** Lone surrogates make encodeURIComponent throw, and control characters are nobody's file name. */
 const UNNAMEABLE = /[\p{Cc}\p{Cs}]/gu;
 
-function headerName(name: string): string {
+/** A name as a header may carry it. */
+export function headerName(name: string): string {
   return encodeURIComponent([...name.replace(UNNAMEABLE, '')].slice(0, LIMITS.assetName).join(''));
 }
 

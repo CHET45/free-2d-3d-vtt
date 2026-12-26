@@ -1,5 +1,5 @@
 // The table as one archive that needs nothing installed: the program, its packages, a Node of its own in runtime/ and the pages
-// of the example scenes already built. A game master unpacks it and starts `start.cmd` or `./start.sh`, which take runtime/ first.
+// of the example scenes and of the levels already built. A game master unpacks it and starts `start.cmd` or `./start.sh`, which take runtime/ first.
 //
 //   node tools/pack.mjs                  dist/release/free-2d-3d-vtt-<version>-<system>-<processor>.zip, or .tar.gz
 //   node tools/pack.mjs --without-node   the same, for a computer that has Node
@@ -13,14 +13,15 @@ import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
-import { distDir, pagesOf, sceneKind } from './config.mjs';
+import { distDir, kindToBuild, LEVELS, pagesOf } from './config.mjs';
 import { stale } from './deps.mjs';
 import { freePort } from './frame-bench.mjs';
 import { isMain } from './main.mjs';
 import { ROOT } from './paths.mjs';
 
 const OUT = join(ROOT, 'dist', 'release');
-const SCENES = ['example', 'example-2d'];
+/** What is built beforehand: the example scenes, and the pages a scene made of a GLB file is played by. */
+const SCENES = ['example', 'example-2d', LEVELS];
 /** What only a developer needs. */
 const HOME = [/^\.git/, /^(\.editorconfig|CLAUDE\.md)$/, /^\.dockerignore$/, /^(Dockerfile|compose\.yaml)$/, /^(fixtures|publish)\//, /\.test\.[cm]?[jt]s$/];
 /** Links and lists of npm: nothing here is started by them. */
@@ -75,8 +76,8 @@ function pack({ withNode }) {
   }
   cpSync(join(ROOT, 'node_modules'), join(stage, 'node_modules'), { recursive: true, filter: (from) => !NPM.test(basename(from)) });
   for (const scene of SCENES) {
-    for (const page of pagesOf(sceneKind(scene))) {
-      const from = distDir(sceneKind(scene), scene, page);
+    for (const page of pagesOf(kindToBuild(scene))) {
+      const from = distDir(kindToBuild(scene), scene, page);
       const to = join(stage, relative(ROOT, from));
       cpSync(from, to, { recursive: true });
       utimesSync(join(to, 'index.html'), built, built);

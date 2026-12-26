@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Snapshot } from '../shared/protocol.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import { printTable } from '../shared/stable-json.ts';
+import { stretch } from './map-fit.ts';
 import { crate } from './objects-testkit.ts';
 import { openBackups } from './store/backups.ts';
 import { connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
@@ -181,7 +182,7 @@ test('after the map got another size, only what stood on it since is offered, an
     }
     assert.ok((await t.table.layouts.list()).length > 0);
     clock.advance(20 * MIN);
-    await t.table.fitMap(2, 1);
+    await t.table.fitMap(stretch(2, 1));
     assert.deepEqual(await t.table.layouts.list(), [], 'the earlier ones stand by the old size');
     clock.advance(20 * MIN);
     assert.ok((await gm.request('token:move', { id: 't-rin', p: [1, 0, 1], final: true })).ok);

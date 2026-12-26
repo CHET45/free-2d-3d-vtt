@@ -9,12 +9,13 @@
 import * as THREE from 'three';
 import { LIMITS } from '../shared/limits.ts';
 import type { Vec3 } from '../shared/model.ts';
-import { encodeSight, sightHash } from '../shared/sight/file.ts';
+import { encodeSight, sightHashSteps } from '../shared/sight/file.ts';
 import type { SightFrame, SightGeometry, SightLamp } from '../shared/sight/file.ts';
-import { buildSolids } from '../shared/sight/solids.ts';
+import { buildSolidsSteps } from '../shared/sight/solids.ts';
 import type { SolidsReport } from '../shared/sight/solids.ts';
 import { fitSolids } from '../shared/sight/fit.ts';
 import type { FitReport } from '../shared/sight/fit.ts';
+import { drain } from './core/steps.ts';
 import { batchParts, partOrder, type BatchPart } from './core/kit.ts';
 import { mapParts } from './parts.ts';
 import { SIGHT, type BuiltScene } from './scene.ts';
@@ -170,16 +171,33 @@ export function unframedThings(pieces: ScenePieces, built: BuiltScene): string[]
  * of. `build`: the id stamped on the bytes (sixteen hex digits, or empty); the hash does not depend on it.
  */
 export function sceneSight(root: THREE.Object3D, built: BuiltScene, pieces: ScenePieces, build = ''): SceneSight {
-  const all = buildSolids(sightParts(root, built).map((p) => p.tris));
-  const { mesh, fit } = fitSolids(all.mesh, all.sizes);
+  return drain(sceneSightSteps(root, built, pieces, build));
+}
+
+/**
+ * sceneSight in steps (engine/core/steps.ts). The first step takes all it reads of the scene, so the rest may run later,
+ * after the table has lifted or hidden a piece, and still make the geometry of the scene as built.
+ */
+export function* sceneSightSteps(root: THREE.Object3D, built: BuiltScene, pieces: ScenePieces, build = ''): Generator<void, SceneSight, void> {
+  const tris = sightParts(root, built).map((p) => p.tris);
   const origin: Vec3 = built.origin ? [mm(built.origin.x), mm(built.origin.y), mm(built.origin.z)] : [0, 0, 0];
-  const geometry: SightGeometry = { mesh, origin, frames: sightFrames(pieces, built), parts: mapParts(root), build };
+  const frames = sightFrames(pieces, built);
+  const parts = mapParts(root);
   // a stand-in build of a test's page may lack both
   const lamps = (built.lamps ?? []).map(({ at, r, key }): SightLamp => ({ at: [mm(at.x), mm(at.y), mm(at.z)], r: mm(r), ...(key === null ? {} : { key }) }));
+  const unframed = unframedThings(pieces, built);
+  yield;
+  const all = yield* buildSolidsSteps(tris);
+  yield;
+  const { mesh, fit } = fitSolids(all.mesh, all.sizes);
+  const geometry: SightGeometry = { mesh, origin, frames, parts, build };
   if (lamps.length > 0) geometry.lamps = lamps;
   if (built.night === true) geometry.night = true;
+  yield;
   const bytes = encodeSight(geometry);
-  return { geometry, bytes, hash: sightHash(bytes), report: all.report, fit, unframed: unframedThings(pieces, built) };
+  yield;
+  const hash = yield* sightHashSteps(bytes);
+  return { geometry, bytes, hash, report: all.report, fit, unframed };
 }
 
 /** Why a build's geometry cannot serve the fog (the page and the tool then make the server hold none); null when it can. */

@@ -71,6 +71,20 @@ test('neither a page with a mouse nor a phone gets the switches or the rows', ()
   }
 });
 
+test('on a phone the console leaves the scene to the tools of a level, and to nothing else', () => {
+  device = { finger: true, phone: true };
+  const b = bench();
+  b.dock.show('console');
+  b.input.enter({ id: 'place-token' });
+  assert.equal(b.dock.current(), 'console');
+  b.input.enter({ id: 'level-entry' });
+  assert.equal(b.dock.current(), null);
+  assert.deepEqual(b.strip(), ['Отмена'], 'there is no Esc on a phone');
+  b.press('Отмена');
+  assert.equal(b.input.mode(), null);
+  assert.equal(b.dock.current(), 'console');
+});
+
 test('«Несколько фигурок» holds the Shift, counts, and lets it go with «Готово»; the dock steps aside meanwhile', () => {
   const b = bench();
   b.dock.show('console');
@@ -115,6 +129,10 @@ test('placing: «Ставить ещё» is the Shift, the way out is «Отме
   b.input.enter({ id: 'map-wall' });
   assert.equal(b.dock.current(), null, 'the walls of a map are drawn on the whole of it');
   b.press('Готово');
+  assert.equal(b.dock.current(), 'console');
+  b.input.enter({ id: 'level-entry' });
+  assert.equal(b.dock.current(), null, 'so is the entrance of a level pointed at');
+  b.press('Отмена');
   assert.equal(b.dock.current(), 'console');
   b.input.enter({ id: 'place-token' });
   assert.equal(b.input.kept('shift'), false);

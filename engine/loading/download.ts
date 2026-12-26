@@ -27,6 +27,8 @@ export interface DownloadOptions {
   maxBytes?: number;
   /** For tests: the silence that breaks a download off. */
   stallMs?: number;
+  /** The bytes that came so far, and the length the server declared (NaN when it declared none). */
+  onBytes?(got: number, of: number): void;
 }
 
 /**
@@ -67,6 +69,7 @@ export async function download(url: string, o: DownloadOptions = {}): Promise<Bl
         throw new TooBig(got);
       }
       pieces.push(value as BlobPart);
+      o.onBytes?.(got, declared);
       alive();
     }
     return new Blob(pieces);

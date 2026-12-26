@@ -88,6 +88,8 @@ function attach(ctx: App2d, scene: ScenePage): void {
   });
   const playHost = el('div', 'gm-play-host');
   sceneTab.appendChild(playHost);
+  const noteHost = el('div', 'gm-scene-note-host');
+  sceneTab.appendChild(noteHost);
   mountPlaySession(playHost, table, {
     open() {
       shell.show('scene');
@@ -149,6 +151,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   mountEyes2d(table, fog, sight);
   // «Сцены»: the list, a new scene, and the settings of this one's map
   const scenes = mountScenesTab(shell, table, {
+    note: noteHost,
     editor: createMapEditor(table, scene, { fogged: () => maskActive(fog.mirror.mask()), reload: () => location.reload() }),
     greet: () => {
       if (new URLSearchParams(location.search).has('debug')) return;

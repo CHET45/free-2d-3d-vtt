@@ -21,12 +21,20 @@ const TILT = 54;
 const HALF_UP = Math.tan(THREE.MathUtils.degToRad(20));
 const HALF_ACROSS = HALF_UP * 1.55;
 
-export function sceneOfMap(page: ScenePage): SceneDef {
-  const { w, h } = page.size;
+/** The first views of a scene `w` metres across and `h` deep that starts at the world's zero: the whole of it from the front and from above. */
+export function viewsOver(w: number, h: number): SceneDef['views'] {
   const middle: [number, number, number] = [w / 2, 0, h / 2];
   const tilt = THREE.MathUtils.degToRad(TILT);
   const far = Math.max((h * Math.sin(tilt)) / 2 / HALF_UP + (h * Math.cos(tilt)) / 2, w / 2 / HALF_ACROSS + (h * Math.cos(tilt)) / 4) * 1.06;
   const above = Math.max(h / 2 / HALF_UP, w / 2 / HALF_ACROSS) * 1.08;
+  return [
+    { id: 'overview', label: t('Общий план'), position: [w / 2, far * Math.sin(tilt), h / 2 + far * Math.cos(tilt)], target: middle },
+    { id: 'above', label: t('Сверху'), tip: t('Прямо сверху, как на плоской карте'), position: [w / 2, above, h / 2 + above * 0.01], target: middle },
+  ];
+}
+
+export function sceneOfMap(page: ScenePage): SceneDef {
+  const { w, h } = page.size;
   return {
     title: page.meta.title,
     ...(page.meta.subtitle ? { subtitle: page.meta.subtitle } : {}),
@@ -34,12 +42,9 @@ export function sceneOfMap(page: ScenePage): SceneDef {
     lighting: 'day',
     sky: AROUND,
     fog: null,
-    views: [
-      { id: 'overview', label: t('Общий план'), position: [w / 2, far * Math.sin(tilt), h / 2 + far * Math.cos(tilt)], target: middle },
-      { id: 'above', label: t('Сверху'), tip: t('Прямо сверху, как на плоской карте'), position: [w / 2, above, h / 2 + above * 0.01], target: middle },
-    ],
+    views: viewsOver(w, h),
     bounds: { min: [0, -0.5, 0], max: [w, 8, h] },
-    shadow: { radius: Math.hypot(w, h) / 2 + 2, center: middle },
+    shadow: { radius: Math.hypot(w, h) / 2 + 2, center: [w / 2, 0, h / 2] },
     build(b) {
       const edge = new THREE.MeshStandardMaterial({ color: 0x23282c, roughness: 1 });
       const picture = new THREE.MeshStandardMaterial({ color: 0x2b3135, roughness: 1 });

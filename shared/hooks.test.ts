@@ -12,7 +12,7 @@ const FX = JSON.parse('{"palette":{"main":"#7a5cff"},"blocks":[{"type":"burst","
 
 test('the permissive hooks validate looks for real and accept any model', () => {
   assert.equal(PERMISSIVE_HOOKS.look, validateLook);
-  assert.deepEqual(PERMISSIVE_HOOKS.glb(new Uint8Array([1, 2, 3]), { bytes: 10, triangles: 10, draws: 1 }), { ok: true, triangles: 0, draws: 0 });
+  assert.deepEqual(PERMISSIVE_HOOKS.glb(new Uint8Array([1, 2, 3]), { bytes: 10, triangles: 10, draws: 1, unpacked: 10 }), { ok: true, triangles: 0, draws: 0 });
   assert.equal(PERMISSIVE_HOOKS.fxCatalog, 0);
   assert.equal(PERMISSIVE_HOOKS.printAbility, undefined);
 });
@@ -79,7 +79,7 @@ test('the assembled hooks fill every slot and never accept bytes that are not a 
   assert.equal(HOOKS.look, validateLook);
   for (const slot of ['glb', 'target', 'fx', 'cast'] as const) assert.equal(typeof HOOKS[slot], 'function', slot);
   assert.ok(Number.isInteger(HOOKS.fxCatalog) && HOOKS.fxCatalog >= 0);
-  const verdict = HOOKS.glb(new Uint8Array([1, 2, 3]), { bytes: 1000, triangles: 1000, draws: 10 });
+  const verdict = HOOKS.glb(new Uint8Array([1, 2, 3]), { bytes: 1000, triangles: 1000, draws: 10, unpacked: 1000 });
   assert.equal(verdict.ok, false);
   assert.ok(!verdict.ok && /[а-яё]/i.test(verdict.msg), 'the refusal is a Russian sentence');
 });

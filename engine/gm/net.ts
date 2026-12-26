@@ -47,7 +47,7 @@ import { mountGroup3d, type Group3d } from './group3d.ts';
 import { turnActions } from './table/turn-tab.ts';
 import { mountPlaySession } from './play-session.ts';
 import { mountUndo } from './undo.ts';
-import { mountScenesTab, type SceneEditor } from './scenes-tab.ts';
+import { isFreshScene, mountScenesTab, type SceneEditor } from './scenes-tab.ts';
 import { mountReplayEntry } from './replay/entry.ts';
 import { attachReplay, replaySession } from './replay/page.ts';
 import './net.css';
@@ -134,32 +134,44 @@ export interface GmRaised {
   extend(table: Table3D, resync: () => void): RaisedTable;
 }
 
-function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: GmShell, raised?: GmRaised): void {
+/** «Настроить уровень» of a scene made of a file; `blind`: why the fog of the level hides everything, or null. */
+export type LevelSettings = (table: Table3D, blind: Promise<string | null>) => SceneEditor;
+
+function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: GmShell, raised?: GmRaised, settings?: LevelSettings): void {
   const toast = createToasts(ctx.ui.shell.hud.above);
   const box = el('div', 'gm-net');
   const socket = connect('gm');
   // the sight geometry is read off the build now, before the table lifts or hides any piece of it
-  if (!raised) attachSight(ctx, socket, toast);
+  const blind = raised ? Promise.resolve(null) : attachSight(ctx, socket, toast);
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
   const table = createTable(ctx, socket, { role: 'gm', toast, clock, stage: stage3d(ctx) });
   setPlacer(table, (req) => startPlacing(table, req));
   mountCopies(table);
   const playHost = el('div', 'gm-play-host');
   sceneTab.appendChild(playHost);
+  const noteHost = el('div', 'gm-scene-note-host');
+  sceneTab.appendChild(noteHost);
   mountPlaySession(playHost, table, { open() {
     shell.show('scene');
     ctx.ui.shell.dock.show(CONSOLE_ID);
   }, menu: (def) => table.hudButtons.addMenuItem(def) });
   // before the tabs: the head of «Объекты» shows the same steps
   mountUndo(table);
-  mountScenesTab(shell, table, {
-    ...(raised ? { editor: raised.editor } : {}),
+  const editor = raised?.editor ?? settings?.(table, blind);
+  const scenes = mountScenesTab(shell, table, {
+    note: noteHost,
+    ...(editor ? { editor } : {}),
     greet: () => {
       if (new URLSearchParams(location.search).has('debug')) return;
       shell.show('scenes');
       ctx.ui.shell.dock.show(CONSOLE_ID);
     },
   });
+  if (settings && isFreshScene(__SCENE_ID__)) {
+    shell.show('scenes');
+    ctx.ui.shell.dock.show(CONSOLE_ID);
+    scenes.edit();
+  }
   mountReplayEntry(playHost);
   // the console (buildPanel) is a dock tab before the table exists; its button and key G need the table's buttons
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
@@ -512,10 +524,13 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   setHead();
 }
 
-/** The GM's page: the scene, the GM layer, the table and the link to the game-night server. */
-export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined, raised?: GmRaised): void {
+/**
+ * The GM's page: the scene, the GM layer, the table and the link to the game-night server.
+ * @param settings those of a scene that is data and not code: a level (level-editor.ts)
+ */
+export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined, raised?: GmRaised, settings?: LevelSettings): void {
   const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: loadPref(SOUND_KEY) !== '0' }];
   // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
   const replay = replaySession();
-  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : (ctx, data, tab, shell) => attach(ctx, data, tab, shell, raised), toggles }), 40);
+  setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : (ctx, data, tab, shell) => attach(ctx, data, tab, shell, raised, settings), toggles }), 40);
 }

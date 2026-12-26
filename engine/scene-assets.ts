@@ -2,10 +2,19 @@
 // page reads them by address (`loadAssets`), tools/scene-node.mjs from the disk and without their pictures.
 
 import * as THREE from 'three';
-import { describeGlb, glbProblem } from '../shared/glb.ts';
-import { t } from '../shared/i18n.ts';
-import { cleanMaterials, disposeScene, fitTextures, parseGlb, removeLightsAndCameras, takeDraco, takeLoaders } from './core/glb.ts';
-import { Broken, download, insist, Missing } from './loading/download.ts';
+import { bytesProblem, describeGlb, GLB_LEVEL, glbProblem } from '../shared/glb.ts';
+import type { GlbFacts } from '../shared/glb.ts';
+import { afterColon, t } from '../shared/i18n.ts';
+import type { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { cleanMaterials, disposeScene, parseGlb, planTextures, recount, removeLightsAndCameras, takeDraco, takeLoaders } from './core/glb.ts';
+import type { Loaders } from './core/glb.ts';
+import { runSliced } from './core/steps.ts';
+import { Broken, download, insist, Missing, TooBig } from './loading/download.ts';
+import { trackLoad } from './loading/track.ts';
+import { textureDetailSteps } from './settings/textures.ts';
+
+/** The file itself is no model for a page: the same page opened again would say the same. */
+export class Refusal extends Error {}
 
 /** The models by the names the scene gave them. */
 export type SceneAssets = ReadonlyMap<string, THREE.Object3D>;
@@ -25,21 +34,38 @@ export interface AssetLoading {
   read?(url: string): Promise<ArrayBuffer>;
   /** false: textures stay blank. */
   pictures?: boolean;
+  /**
+   * The graphics settings draw the scene's textures at half their size (engine/settings/textures.ts): done here, in
+   * slices of time while the loading screen is up, instead of in the scene's first frame, which then finds it done.
+   */
+  half?: boolean;
 }
-
-/** The file is the author's own: nothing caps its size, only what the format or the loader cannot do is refused. */
-const NO_CAPS = { bytes: Infinity, triangles: Infinity, draws: Infinity };
 /** The longer side of a texture and the GPU bytes of one file's textures together. */
-const TEXTURES = { side: 2048, budget: 256 * 1024 * 1024 };
-const TEXTURES_WEAK = { side: 1024, budget: 64 * 1024 * 1024 };
+export const TEXTURES = { side: 2048, budget: 256 * 1024 * 1024 };
+export const TEXTURES_WEAK = { side: 1024, budget: 64 * 1024 * 1024 };
+
+/** A file's bytes on the loading screen: this many steps. */
+const BYTE_STEPS = 20;
 
 /** The file over the network, asking again while the connection fails (engine/loading/download.ts). */
 async function fetchFile(url: string): Promise<ArrayBuffer> {
+  // each twentieth of the declared bytes is a step of the loading screen; a try again goes on from the steps ended, and
+  // a body a proxy compressed (more bytes than declared) ends them all early, never more
+  let step = null as ReturnType<typeof steps> | null; // set in a callback, which the narrowing does not see
+  let ended = 0;
+  const onBytes = (got: number, of: number) => {
+    if (!(of > 0)) return;
+    step ??= steps(BYTE_STEPS);
+    for (const to = Math.min(BYTE_STEPS, Math.floor((got / of) * BYTE_STEPS)); ended < to; ended++) step();
+  };
   try {
-    return await (await insist(() => download(url))).arrayBuffer();
+    return await (await insist(() => download(url, { onBytes, maxBytes: GLB_LEVEL.bytes }))).arrayBuffer();
   } catch (err) {
+    if (err instanceof TooBig) throw new Refusal(bytesProblem(err.bytes, GLB_LEVEL));
     if (err instanceof Missing) throw new Error(t('файл не найден на сервере'));
     throw new Error(t('нет связи с сервером'));
+  } finally {
+    step?.end();
   }
 }
 
@@ -70,19 +96,38 @@ function freeze(mesh: THREE.SkinnedMesh): void {
 async function load(url: string, o: AssetLoading): Promise<THREE.Object3D> {
   const buffer = await (o.read ? o.read(url) : fetchFile(url));
   const facts = describeGlb(new Uint8Array(buffer));
-  const problem = glbProblem(facts, NO_CAPS);
-  if (problem !== null) throw new Error(problem);
+  const problem = glbProblem(facts, GLB_LEVEL);
+  if (problem !== null) throw new Refusal(problem);
   if (facts.needsDraco && typeof Worker === 'undefined') throw new Error('Draco is unpacked only in a browser: save the file without it');
   const [kit, decoder] = await insist(() => Promise.all([takeLoaders(), facts.needsDraco ? takeDraco() : null]).catch(() => {
     throw new Broken();
   })).catch(() => {
     throw new Error(t('нет связи с сервером'));
   });
+  // each picture unpacked, and each made half as large, is a step of the loading screen
+  const step = o.pictures === false ? null : steps(facts.images * (o.half ? 2 : 1));
+  try {
+    const scene = await open(buffer, facts, kit, decoder, o, step);
+    if (o.half && step) await runSliced(counted(textureDetailSteps(scene, { scale: 0.5, anisotropy: 1, half: true }), step));
+    return scene;
+  } finally {
+    step?.end();
+  }
+}
+
+/** The file parsed, its pictures in the size this page draws them, its meshes still and ready to be merged. */
+async function open(buffer: ArrayBuffer, facts: GlbFacts, kit: Loaders, decoder: DRACOLoader | null, o: AssetLoading, step: (() => void) | null): Promise<THREE.Object3D> {
   let scene: THREE.Group;
   try {
-    ({ scene } = await parseGlb(buffer, kit, decoder, { pictures: o.pictures }));
+    ({ scene } = await parseGlb(buffer, kit, decoder, { pictures: step !== null && { sizes: picturePlan(facts, o.weak ? TEXTURES_WEAK : TEXTURES), done: step } }));
   } catch {
-    throw new Error(t('Файл модели повреждён'));
+    throw new Refusal(t('Файл модели повреждён'));
+  }
+  // what a decoder unpacked is counted only now
+  const drawn = glbProblem({ ...facts, ...recount(scene) }, GLB_LEVEL);
+  if (drawn !== null) {
+    disposeScene(scene);
+    throw new Refusal(drawn);
   }
   removeLightsAndCameras(scene);
   cleanMaterials(scene);
@@ -97,8 +142,32 @@ async function load(url: string, o: AssetLoading): Promise<THREE.Object3D> {
     x.castShadow = ![x.material].flat().some((m: THREE.Material) => m.transparent);
     x.receiveShadow = true;
   });
-  if (o.pictures !== false) fitTextures(scene, o.weak ? TEXTURES_WEAK : TEXTURES);
   return scene;
+}
+
+/** The size of each picture on this page; null: as it is. All of them together keep to the budget of one file. */
+function picturePlan(facts: GlbFacts, { side, budget }: { side: number; budget: number }): Array<[number, number] | null> {
+  const known = facts.sizes.filter((s) => s !== null);
+  const plan = planTextures(known, side, budget);
+  let at = 0;
+  return facts.sizes.map((s) => (s === null ? null : plan[at++]));
+}
+
+/** `n` steps on the loading screen (engine/loading/track.ts): each call ends one; `end` the rest. */
+function steps(n: number): (() => void) & { end(): void } {
+  const ends: Array<() => void> = [];
+  for (let i = 0; i < n; i++) void trackLoad(new Promise<void>((done) => ends.push(done)));
+  return Object.assign(() => ends.shift()?.(), { end: () => ends.splice(0).forEach((done) => done()) });
+}
+
+/** The same steps, each one counted. */
+function* counted<T>(of: Generator<void, T, void>, step: () => void): Generator<void, T, void> {
+  for (;;) {
+    const r = of.next();
+    if (r.done) return r.value;
+    step();
+    yield;
+  }
 }
 
 /** Every file of `assets`; rejects with the first that failed, its name in the message. */
@@ -107,7 +176,7 @@ export async function loadAssets(files: Readonly<Record<string, string>>, o: Ass
     try {
       return [id, await load(url, o)] as const;
     } catch (err) {
-      throw new Error(t`Модель сцены «${id}»: ${err instanceof Error ? err.message : String(err)}`);
+      throw new (err instanceof Refusal ? Refusal : Error)(t`Модель сцены «${id}»: ${afterColon(err instanceof Error ? err.message : String(err))}`);
     }
   }));
   const failed = results.find((r) => r.status === 'rejected');

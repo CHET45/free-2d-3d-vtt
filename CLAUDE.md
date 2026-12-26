@@ -18,7 +18,7 @@ How each part works is in `docs/architecture/`; start with `overview.md` and rea
 | `shared/` | model, protocol, views, permissions, rules; runs on both sides | `shared.md`, `objects.md`, `visibility.md` |
 | `engine/workshop/`, `pages/workshop/` | the character workshop, a page without a server | `workshop.md` |
 | `server/`, `tools/`, `campaign/`, `fixtures/` | the server, the command line tools, the campaign's files, files for tests | `server.md` |
-| `scenes/<name>/` | one folder per scene: `scene.ts` and `gm.ts` (3D) or `map.json` with a picture (2D) | `client.md` |
+| `scenes/<name>/` | one folder per scene: `scene.ts` and `gm.ts` (3D), `map.json` with a picture (2D) or `level.json` with a GLB file (3D without code) | `client.md` |
 
 A change that alters how a part works changes its page too.
 

@@ -49,6 +49,15 @@ test('the GM stays: whoever builds hears of it, nothing more is told, and the ne
   assert.equal(going.now()?.to, 'inn', 'the end of the one before is not the end of this one');
 });
 
+test('a second change gives the first one up', () => {
+  const { told, going } = setup();
+  const first = going.begin('port', 'Порт');
+  const second = going.begin('inn', 'Трактир');
+  assert.deepEqual([first.signal.aborted, second.signal.aborted, first.start()], [true, false, false]);
+  first.page(1, 2);
+  assert.deepEqual([going.now()?.to, told.map((g) => g?.to)], ['inn', ['port', 'inn']]);
+});
+
 test('once the table leaves it is too late to stay; a change that failed is over', () => {
   const { told, going } = setup();
   const trip = going.begin('port', 'Порт');

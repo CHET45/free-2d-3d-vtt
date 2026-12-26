@@ -2,13 +2,13 @@
 //
 //   core     shared/**, server/**                         anyone may import it
 //   common   the panels, the sheet, the table state, the shell, input (COMMON below)   imports only core and common
-//   3d       the rest of engine/, pages/player|gm|workshop, scenes with scene.ts      nobody else imports it
+//   3d       the rest of engine/, the other pages/, scenes with scene.ts               nobody else imports it
 //   2d       engine2d/**, pages/player2d|gm2d, scenes with map.json                  nobody else imports it
 //
 // Two checks: of the sources (a common file reaches neither three.js nor engine2d/ nor the 3D zone, by its value
 // imports, `import type` aside) and of a bundle (`zonesGuard`, a Vite plugin of tools/build.mjs: no three.js and no
-// 3D file in a 2D build, no engine2d/ file in a 3D one). The one exception is the rolling dice, engine/dice/**: a 2D
-// page loads them apart, with a dynamic import, at its first roll, and only that chunk may hold three.js.
+// 3D file in a 2D build, no engine2d/ file in a 3D one). What a 2D page loads apart, with a dynamic import, may hold
+// three.js (`loadedApart`): the rolling dice at the first roll, and the check of a GLB file the GM makes a 3D scene of.
 //
 //   node tools/zones.mjs                 check the sources
 //   node tools/zones.mjs why <file>      the chain by which a file reaches three.js or the 3D zone
@@ -118,8 +118,10 @@ export const COMMON = [
   'engine/gm/removed-list.ts',
   'engine/gm/uvtt.ts',
   'engine/gm/layouts.ts',
+  'engine/gm/rescue.ts',
   'engine/gm/said.ts',
-  'engine/gm/scenes-tab.ts', 'engine/gm/scene-going.ts',
+  'engine/gm/scenes-tab.ts', 'engine/gm/scene-going.ts', 'engine/gm/scene-note.ts',
+  'engine/gm/level-upload.ts',
   'engine/gm/scenes-tab.css',
   'engine/gm/play-session.ts',
   'engine/gm/play-session.css',
@@ -164,8 +166,10 @@ export const TYPE_ALLOWED = {
   'engine/ui.ts': ['engine/scene.ts', 'engine/world/wheel.ts'],
 };
 
-/** The 3D client's dice that a 2D page may load apart (dynamic import) at its first roll. */
-export const DICE = 'engine/dice/';
+/** The check of a GLB file and what it brings: the common section «Сцены» loads it when the GM has chosen a file. */
+const LEVEL_CHECK = ['engine/level3d/check.ts', 'engine/scene-assets.ts', 'engine/core/glb.ts', 'engine/core/steps.ts', 'engine/settings/textures.ts'];
+/** What of the 3D client a page of any kind may load apart, by a dynamic import: the dice at the first roll, the check of a GLB. */
+const loadedApart = (rel) => rel.startsWith('engine/dice/') || LEVEL_CHECK.includes(rel);
 
 function matches(rel, pattern) {
   if (pattern.endsWith('/**')) return rel.startsWith(pattern.slice(0, -2));
@@ -189,7 +193,8 @@ const warnedBoth = new Set();
 
 /**
  * The kind of a scene folder, the one rule (tools/config.mjs `sceneKind` asks it too): '3d' when it holds a scene.ts,
- * '2d' when it holds a map.json, else null. A folder with both is 3D, said once per process.
+ * '2d' when it holds a map.json, 'level' when it holds a level.json, else null. A folder with a scene.ts and a map.json
+ * is 3D, said once per process.
  */
 export function sceneKindOf(dir) {
   const has3d = existsSync(join(dir, 'scene.ts'));
@@ -198,7 +203,7 @@ export function sceneKindOf(dir) {
     warnedBoth.add(dir);
     console.warn(`⚠ В папке сцены ${slash(dir)} есть и scene.ts, и map.json: сцена считается 3D, map.json не читается.`);
   }
-  return has3d ? '3d' : has2d ? '2d' : null;
+  return has3d ? '3d' : has2d ? '2d' : existsSync(join(dir, 'level.json')) ? 'level' : null;
 }
 
 /** Whether a scene folder is a 2D scene: it has a map.json and no scene.ts. */
@@ -366,8 +371,8 @@ export function chainTo(start, bad, { graph = importGraph(), dynamic = false } =
 
 /**
  * The source rules: a common file imports only the core and the common client; a core file imports no client, not
- * even its types; a 2D file imports no 3D file, except the dice by a dynamic import. Returns the problems as Russian
- * lines.
+ * even its types; a 2D file imports no 3D file. What is `loadedApart` may be imported by a dynamic import, and brings no
+ * other 3D file along. Returns the problems as Russian lines.
  */
 export function checkSources(root = ROOT, files = [...clientFiles(root), ...clientFiles(root, ['shared', 'server'])]) {
   const graph = importGraph(root);
@@ -392,10 +397,15 @@ export function checkSources(root = ROOT, files = [...clientFiles(root), ...clie
     for (const e of graph(rel)) {
       const to = e.to === '@scene' ? 'scenes/' : e.to;
       const z = e.to === 'three' || e.to === '@scene' ? '3d' : zoneOf(to, root);
+      if (e.dynamic && loadedApart(to)) {
+        const more = chainTo(to, (r) => zoneOf(r, root) === '3d' && r !== 'three' && !r.startsWith('node_modules/') && !loadedApart(r), { graph });
+        if (more) problems.push(`${rel}: догружаемый файл тянет за собой 3D-клиент: ${more.join(' → ')}`);
+        continue;
+      }
       if (zone === 'common' && (z === '3d' || z === '2d')) {
         problems.push(`${rel}: общий код клиента импортирует ${e.to === 'three' ? 'three.js' : to} (зона ${z})`);
       }
-      if (zone === '2d' && z === '3d' && !(e.dynamic && to.startsWith(DICE))) {
+      if (zone === '2d' && z === '3d') {
         problems.push(`${rel}: 2D-клиент импортирует ${e.to === 'three' ? 'three.js' : to} (зона 3D)`);
       }
     }
@@ -415,7 +425,7 @@ export function checkSources(root = ROOT, files = [...clientFiles(root), ...clie
 
 /**
  * The bundle rule as a Vite plugin: `kind` '2d' refuses three.js and 3D files in every chunk the entry loads at once
- * (the dice and what they bring, three.js among them, only in a chunk of a dynamic import); '3d' refuses engine2d/.
+ * (what is `loadedApart`, three.js with it, only in a chunk of a dynamic import); '3d' refuses engine2d/.
  */
 export function zonesGuard(kind, root = ROOT) {
   const rel = (id) => slash(relative(root, id.split('?')[0]));
@@ -438,9 +448,8 @@ export function zonesGuard(kind, root = ROOT) {
           const z = r.startsWith('node_modules/') ? (r.startsWith('node_modules/three/') ? '3d' : null) : zoneOf(r, root);
           if (kind === '3d' && z === '2d') this.error(`Файл 2D-клиента попал в 3D-сборку: ${r}`);
           if (kind === '2d' && z === '3d') {
-            const dice = r.startsWith(DICE) || r.startsWith('node_modules/three/');
-            if (!dice) this.error(`Файл 3D-клиента попал в 2D-сборку: ${r}`);
-            if (eager.has(chunk.fileName)) this.error(`three.js или кубики грузятся в 2D сразу, а не при первом броске: ${r} в ${chunk.fileName}`);
+            if (!loadedApart(r) && !r.startsWith('node_modules/three/')) this.error(`Файл 3D-клиента попал в 2D-сборку: ${r}`);
+            if (eager.has(chunk.fileName)) this.error(`three.js грузится в 2D сразу, а не когда понадобится: ${r} в ${chunk.fileName}`);
           }
         }
       }

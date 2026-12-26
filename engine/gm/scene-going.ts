@@ -70,7 +70,7 @@ export function sceneGoingView(o: {
       // a screen reader hears each step, not every second
       return html`<div class="gm-item gm-going"><b>${t`Переход на сцену «${going.title}»`}</b>
         <div class="gm-going-line"><span role="status">${step(going)}</span><span class="gm-going-time" aria-hidden="true">${lasted(now() - since)}</span></div>
-        ${early ? html`<p class="gm-note">${t('Игра на этой сцене продолжается, игроки ничего не замечают. Сцену, которую стол ещё не собирал, он готовит до нескольких минут.')}</p>
+        ${early ? html`<p class="gm-note">${t('Игра на этой сцене продолжается, игроки ничего не замечают. Сцену, которую стол ещё не собирал, он готовит до нескольких минут. Менять сцены и скачивать кампанию можно будет после перехода, заметки пишите и сейчас.')}</p>
           <div><button class="btn" type="button" ?disabled=${staying} @click=${() => void stay()}>${t('Остаться здесь')}</button></div>` : nothing}
         ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}</div>`;
     },

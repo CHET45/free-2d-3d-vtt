@@ -47,8 +47,8 @@ computer (127.0.0.1, ::1 or localhost).
 
 - Pass web sockets on: the table talks to its pages through Socket.IO at the address `/socket.io/`.
 - Pass the header `Host`. This is advisable; with `--public-url` the pages work without it.
-- Let uploads through. A GLB model of the game master is up to 24 MB, a picture up to 40 MB, a sound up to 60 MB, an
-  archive of the character workshop up to 96 MiB. The samples below allow 110 MB.
+- Let uploads through. A GLB model of the game master is up to 24 MB, a picture up to 40 MB, a sound up to 60 MB, a level
+  from a GLB file up to 100 MB, an  archive of the character workshop up to 96 MiB. The samples below allow 110 MB.
 - Not cut the connection by a timeout: a socket lives the whole evening.
 
 ## Caddy

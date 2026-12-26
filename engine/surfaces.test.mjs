@@ -8,7 +8,7 @@ import { room } from './room.ts';
 import { createBuilder } from './scene.ts';
 import { createScenePieces } from './scene-pieces.ts';
 import { stairs } from './stairs.ts';
-import { createSurfaces, WALKED, WALL_FOOT } from './surfaces.ts';
+import { createSurfaces, LOOSE, WALKED, WALL_FOOT } from './surfaces.ts';
 import { pickToken } from './table/tokens/pick.ts';
 
 const RECT = { left: 40, top: 30, width: 1600, height: 900 };
@@ -307,4 +307,46 @@ test('no ray is cast while the pointer is at no figurine, and at most two for on
   rays = 0;
   pickToken(items, h.camera, RECT, ...h.at(5, 1, 1.2), 8, depthAt);
   assert.equal(rays, 2);
+});
+
+/** Boxes of one group nobody took apart, as a level out of a file has them; the cutaway leaves 3 metres of it. */
+function loose(blocks) {
+  const scene = new THREE.Scene();
+  const { builder: b, finish } = createBuilder({ title: 't', build() {}, views: [] }, scene, {});
+  const model = new THREE.Group();
+  for (const [min, max] of blocks) {
+    const size = max.map((v, k) => v - min[k]);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size).translate(...min.map((v, k) => v + size[k] / 2)), new THREE.MeshStandardMaterial());
+    model.add(mesh);
+  }
+  b.kit().model(model, 0, 0, 0);
+  b.level().userData[LOOSE] = 3;
+  const built = finish();
+  scene.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera(40, RECT.width / RECT.height, 0.1, 500);
+  const s = createSurfaces({ camera, canvas: { getBoundingClientRect: () => RECT }, standOn: [...built.levels.map((l) => l.group), built.scenery], built, pieces: createScenePieces(built) });
+  const press = (from, [x, y, z]) => {
+    camera.position.set(...from);
+    camera.lookAt(6, 0, 3);
+    camera.updateMatrixWorld();
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    return s.pickGround(RECT.left + (v.x * 0.5 + 0.5) * RECT.width, RECT.top + (-v.y * 0.5 + 0.5) * RECT.height, FEET);
+  };
+  return { s, press };
+}
+
+test('a level out of a file: no place on its walls, its rails and its low walls, however thick, nor inside of them', () => {
+  const { s, press } = loose([
+    [[0, -0.2, 0], [12, 0, 6]], [[0, 0, -0.8], [12, 3, 0]], [[5.9, 0, 0], [6.1, 3, 4]], [[2, 0, 3], [2.1, 1, 5]], [[9, 0, 1], [9.4, 2, 4]],
+    [[7, 0, 4.5], [8, 0.8, 5.5]], [[12, -0.2, 2.8], [16, 0, 3.2]],
+  ]);
+  for (const from of [[6, 14, 20], [16, 16, 10], [3, 22, 4]]) {
+    for (const on of [[4, 3, -0.4], [6, 3, 2], [2.05, 1, 4], [9.2, 2, 2.5]]) {
+      const p = press(from, on);
+      assert.ok(p === null || p.y < 0.01, `${on} from ${from}: ${p?.toArray()}`);
+      assert.ok(!p || !(p.z < 0 || (p.x > 5.9 && p.x < 6.1 && p.z < 4) || (p.x > 9 && p.x < 9.4 && p.z > 1 && p.z < 4)), `inside of a wall: ${p?.toArray()}`);
+      assert.equal(s.groundBelow(new THREE.Vector3(...on), 1.2, FEET), null, 'straight down there is only the wall');
+    }
+    for (const on of [[4, 0, 2], [3, 0, 0.15], [7.5, 0.8, 5], [14, 0, 3]]) near(press(from, on), on, `${on} from ${from}`);
+  }
 });

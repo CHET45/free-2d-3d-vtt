@@ -15,6 +15,7 @@ export interface Trip {
 }
 
 export interface Going {
+  /** One change at a time: one under way is given up. */
   begin(to: string, title: string): Trip;
   /** «Остаться здесь»; false: no change is under way, or the table leaves already. */
   stay(): boolean;
@@ -32,7 +33,9 @@ export function sceneGoing(o: { now(): number; tell(going: SceneGoing | null): v
     now,
     begin(to, title) {
       const own = { at: { to, title, step: 'check' } as Omit<SceneGoing, 'ms'>, since: o.now(), give: new AbortController() };
+      const before = trip;
       trip = own;
+      before?.give.abort();
       o.tell(now());
       const at = (step: Partial<SceneGoing>): void => {
         own.at = { to, title, step: 'check', ...step };

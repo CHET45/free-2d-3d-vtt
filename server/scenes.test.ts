@@ -57,7 +57,7 @@ function room(name: string, o: Partial<ScenesOptions> = {}, fresh?: (page: Scene
   const api = openScenes({
     scenesDir, campaignDir, tmpDir: path.join(root, 'tmp'), backups: openBackups(path.join(campaignDir, 'backups'), () => 1_700_000_000_000),
     current: 'inn', data, list: () => fs.readdirSync(scenesDir).filter((n) => !n.startsWith('_') && kind(n) !== null).sort(), kind,
-    settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: (to) => left.push(to), log: (l) => log.push(l), ...o,
+    settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, levelsBuilt: () => true, leave: (to) => left.push(to), log: (l) => log.push(l), ...o,
   });
   const post = async (at: string, body: unknown) => {
     const a = await api.handle('POST', `/gm/api/scenes/${at}`, body);
@@ -500,9 +500,93 @@ describe('the scenes of the console', () => {
       current: 'inn', canSwitch: true,
       scenes: [{ id: 'cave', title: 'cave', shown: false, kind: '3d', kit: false }, { id: 'inn', title: 'Двор', shown: true, kind: '2d', kit: false }],
       removed: [],
+      going: null,
     });
     assert.equal(await r.api.handle('GET', '/gm/api/scenes/other', null), null);
     assert.equal(await r.api.handle('POST', '/gm/api/scenes/other', {}), null);
+  });
+
+  test('the order of the scenes is the GM\'s: kept over a restart, a new one last, one that comes back in its place', async () => {
+    const r = room('scenes-order');
+    for (const id of ['attic', 'yard']) fs.cpSync(r.inn, path.join(r.scenesDir, id), { recursive: true });
+    type Row = { id: string; note?: string };
+    const ids = async (api = r.api) => ((await api.handle('GET', '/gm/api/scenes', null))!.body.scenes as Row[]).map((s) => s.id);
+    assert.deepEqual(await ids(), ['attic', 'cave', 'inn', 'yard'], 'a campaign without an order: by the names of the folders, as before');
+    // chosen by a version before the order
+    fs.writeFileSync(path.join(r.campaignDir, 'scenes.json'), '{ "shown": ["inn"], "mine": 1 }');
+    assert.equal((await r.post('order', { ids: ['yard', 'cave', 'inn', 'attic'] })).code, 200);
+    assert.deepEqual(await ids(room('scenes-order-other', { campaignDir: r.campaignDir, scenesDir: r.scenesDir, list: () => ['attic', 'cave', 'inn', 'yard'] }).api), ['yard', 'cave', 'inn', 'attic']);
+    assert.equal((await r.post('new', { title: 'Архив', asset: ASSET })).code, 200);
+    assert.deepEqual(await ids(), ['yard', 'cave', 'inn', 'attic', 'arkhiv']);
+    // a scene removed, then the others moved, a new one made and one hidden: it comes back where it stood
+    assert.equal((await r.post('remove', { id: 'yard' })).code, 200);
+    assert.equal((await r.post('order', { ids: ['inn', 'cave', 'attic', 'arkhiv', 'inn', 'nowhere', 5] })).code, 200);
+    assert.equal((await r.post('copy', { id: 'inn', title: 'Копия', table: false })).code, 200);
+    assert.equal((await r.post('shown', { id: 'cave', shown: true })).code, 200);
+    assert.deepEqual(await ids(), ['inn', 'cave', 'attic', 'arkhiv', 'kopiya']);
+    assert.equal((await r.post('restore', { id: 'yard' })).code, 200);
+    assert.deepEqual(await ids(), ['yard', 'inn', 'cave', 'attic', 'arkhiv', 'kopiya']);
+    const file = JSON.parse(fs.readFileSync(path.join(r.campaignDir, 'scenes.json'), 'utf8'));
+    assert.deepEqual([file.shown, file.mine], [['arkhiv', 'cave', 'inn', 'kopiya', 'yard'], 1]);
+    assert.equal((await r.post('order', { ids: 'yard' })).code, 400);
+  });
+
+  test('a note to a scene is the GM\'s: a copy has it, one of another window is not lost, and it goes with the scene for good', async () => {
+    const r = room('scenes-note');
+    type Row = { id: string; note?: string };
+    const note = async (id: string) => ((await r.api.handle('GET', '/gm/api/scenes', null))!.body.scenes as Row[]).find((s) => s.id === id)?.note;
+    assert.equal((await r.post('note', { id: 'inn', text: 'Хозяин лжёт.\r\n\r\nКлюч под бочкой.\n', was: '' })).code, 200);
+    assert.equal(await note('inn'), 'Хозяин лжёт.\n\nКлюч под бочкой.');
+    const late = await r.post('note', { id: 'inn', text: 'Другое', was: '' });
+    assert.deepEqual([late.code, late.body.note], [409, 'Хозяин лжёт.\n\nКлюч под бочкой.']);
+    assert.equal((await r.post('note', { id: 'inn', text: 'Другое', was: late.body.note })).code, 200);
+    assert.equal(fs.readdirSync(path.join(r.campaignDir, 'backups', 'scene-notes', 'inn')).length, 1, 'the one before is kept');
+    for (const bad of [{ id: 'nowhere', text: 'x' }, { id: '../inn', text: 'x' }, { id: 'inn', text: 'ж'.repeat(16_001) }, { id: 'inn', text: 5 }]) assert.equal((await r.post('note', bad)).code, 400);
+    // nothing of it reaches the folder of the scene, which the players' page is made of
+    for (const f of fs.readdirSync(r.inn)) assert.ok(!fs.readFileSync(path.join(r.inn, f)).includes('Другое'), f);
+    assert.ok(!JSON.stringify(await r.data.read()).includes('Другое'));
+    const { id } = (await r.post('copy', { id: 'inn', title: 'Копия', table: false })).body as { id: string };
+    assert.equal(await note(id), 'Другое');
+    await r.post('remove', { id });
+    await r.post('restore', { id });
+    assert.equal(await note(id), 'Другое', 'it waits for a removed scene');
+    await r.post('remove', { id });
+    await r.api.purge([id]);
+    assert.deepEqual(fs.readdirSync(path.join(r.campaignDir, 'scene-notes')), ['inn.json']);
+    assert.equal((await r.post('note', { id: 'inn', text: ' \n', was: 'Другое' })).code, 200);
+    assert.equal(await note('inn'), undefined);
+    assert.deepEqual(fs.readdirSync(path.join(r.campaignDir, 'scene-notes')), []);
+  });
+
+  test('a change called off winds up in its own words, and asking for it twice is no mistake', async () => {
+    const r = room('scenes-staying', { prepare: () => new Promise(() => {}) });
+    let copied = (): void => {};
+    const slow = r.api.inTurn(() => new Promise<void>((done) => { copied = done; }));
+    const going = r.post('switch', { to: 'cave' });
+    assert.match(r.api.leaving() ?? '', /готовит другую сцену/);
+    for (let i = 0; i < 2; i++) assert.equal((await r.post('stay', {})).code, 200);
+    for (const [at, body] of [['shown', { id: 'cave', shown: true }], ['switch', { to: 'cave' }]] as const) assert.match(String((await r.post(at, body)).body.error), /^Переход отменяется/);
+    copied();
+    await slow;
+    assert.deepEqual((await going).body, { ok: true, stayed: true });
+    assert.equal(r.api.leaving(), null);
+    assert.equal((await r.post('stay', {})).code, 409);
+  });
+
+  test('the GM writes notes while the next scene is built, and the last one is on the disk before the table leaves', async () => {
+    let built = (_: string | null): void => {};
+    const r = room('scenes-note-going', { prepare: () => new Promise((done) => { built = done; }) });
+    const going = r.post('switch', { to: 'cave' });
+    while (r.api.going() === null) await new Promise((go) => setImmediate(go));
+    assert.equal((await r.post('shown', { id: 'cave', shown: true })).code, 409);
+    const writes = Promise.all([r.post('note', { id: 'cave', text: 'Паук спит.', was: '' }), r.post('order', { ids: ['inn', 'cave'] })]);
+    await new Promise((go) => setImmediate(go));
+    built(null);
+    const a = await going;
+    assert.ok(fs.existsSync(path.join(r.campaignDir, 'scene-notes', 'cave.json')));
+    assert.deepEqual((await writes).map((w) => w.code), [200, 200]);
+    assert.equal(a.code, 200);
+    assert.equal((await r.post('note', { id: 'cave', text: 'Поздно', was: 'Паук спит.' })).code, 409);
   });
 
   test('the folder of a new scene comes out of its title', () => {
@@ -654,7 +738,7 @@ describe('the scenes of the console', () => {
 
   test('what stands on the map goes along with a new size only when asked, and only once the map is written', async () => {
     const fits: number[][] = [];
-    const r = room('scenes-map-fit', { fit: (kx, kz) => void fits.push([kx, kz]) });
+    const r = room('scenes-map-fit', { fit: ({ at }) => void fits.push([at([1, 0, 1])[0], at([1, 0, 1])[2]]) });
     const rev = async () => (await r.data.read())?.rev;
     await r.post('map', { ...DRAFT, base: await rev(), width: 30 });
     assert.deepEqual(fits, []);
@@ -681,7 +765,7 @@ describe('the scenes of the console', () => {
   test('a floor somebody stands on is not taken off the map; one set at another height tells the table where to', async () => {
     const shifts: Array<[number, number, number | undefined]> = [];
     let taken = true;
-    const r = room('scenes-map-floor-shift', { fit: (kx, kz, s) => void shifts.push([kx, kz, s?.lift(3)]), floorTaken: () => taken });
+    const r = room('scenes-map-floor-shift', { fit: ({ at }) => void shifts.push([at([1, 3, 1])[0], at([1, 3, 1])[2], at([1, 3, 1])[1]]), floorTaken: () => taken });
     const save = async (floors: object[], more: object = {}) => r.post('map', { ...DRAFT, base: (await r.data.read())?.rev, floors, ...more });
     const up = { id: 'up', name: 'Чердак', y: 3, asset: ASSET, places: [] };
     assert.equal((await save([up])).code, 200);
@@ -732,7 +816,7 @@ describe('the scenes of the console', () => {
     const base = (await r.data.read())?.rev;
     const busy = openScenes({
       scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'x', 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => 1_700_000_000_000),
-      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
+      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, levelsBuilt: () => true, leave: () => {}, log: () => {},
     });
     const a = await busy.handle('POST', '/gm/api/scenes/map', { ...DRAFT, base, title: 'Постоялый двор' });
     assert.equal(a?.code, 500);
@@ -766,16 +850,12 @@ describe('the scenes of the console', () => {
     assert.equal((await r.post('new', { title: 'Луг', asset: ASSET })).code, 409);
   });
 
-  test('a new scene left half made by a killed server is removed at the start, one being made is not', () => {
+  test('new scenes left half made by a killed server are removed when this one has the campaign to itself', () => {
     const r = room('scenes-aside');
-    for (const n of ['_new-old', '_new-now']) fs.mkdirSync(path.join(r.scenesDir, n));
-    const past = Date.now() / 1000 - 7200;
-    fs.utimesSync(path.join(r.scenesDir, '_new-old'), past, past);
-    openScenes({
-      scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => 0),
-      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
-    });
-    assert.deepEqual(fs.readdirSync(r.scenesDir).filter((n) => n.startsWith('_')), ['_new-now']);
+    for (const n of ['_new-old', '_new-now', '_mine']) fs.mkdirSync(path.join(r.scenesDir, n));
+    fs.writeFileSync(path.join(r.scenesDir, '_new-now', 'upload.part'), 'half of a model');
+    r.api.sweep();
+    assert.deepEqual(fs.readdirSync(r.scenesDir).filter((n) => n.startsWith('_')), ['_mine']);
   });
 
   test('a copy has its own folder and name, and the figurines only when asked', async () => {
@@ -835,7 +915,7 @@ describe('the scenes of the console', () => {
     const r = room('scenes-versions');
     const api = openScenes({
       scenesDir: r.scenesDir, campaignDir: r.campaignDir, tmpDir: path.join(r.root, 'tmp'), backups: openBackups(path.join(r.campaignDir, 'backups'), () => (now += 60_000)),
-      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, leave: () => {}, log: () => {},
+      current: 'inn', data: r.data, list: () => ['inn'], kind: () => '2d', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {}, canSwitch: true, prepare: async () => null, levelsBuilt: () => true, leave: () => {}, log: () => {},
     });
     const rev = async () => (await r.data.read())?.rev;
     const save = async (more: object) => api.handle('POST', '/gm/api/scenes/map', { ...DRAFT, base: await rev(), ...more });

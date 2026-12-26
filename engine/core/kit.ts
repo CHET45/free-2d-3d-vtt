@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { accelerate } from './ray-tree.ts';
+import { boxSteps, mergeSteps, normalSteps, plainSteps, sphereSteps, transformSteps, unindexSteps, weldSteps } from './geometry-steps.ts';
+import { accelerateSteps } from './ray-tree.ts';
+import { drain } from './steps.ts';
 
 /** One add() call after build(): its tag, the merged mesh it went into, its vertices there, its box. */
 export interface BatchPart {
@@ -38,13 +39,6 @@ function extrasOf(material: THREE.Material): Array<[name: 'color' | 'uv1', size:
   if (material.vertexColors) out.push(['color', 4]);
   if (Object.values(material).some((v) => v instanceof THREE.Texture && v.channel === 1)) out.push(['uv1', 2]);
   return out;
-}
-
-/** An attribute as plain numbers, `size` per vertex: a file may keep it packed, interleaved or without the last of them, which is then 1. */
-function plainAttribute(from: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined, count: number, size: number): THREE.BufferAttribute {
-  const out = new Float32Array(count * size).fill(size === 4 ? 1 : 0);
-  if (from) for (let i = 0; i < count; i++) for (let k = 0; k < Math.min(size, from.itemSize); k++) out[i * size + k] = from.getComponent(i, k);
-  return new THREE.BufferAttribute(out, size);
 }
 
 let calls = 0;
@@ -110,24 +104,31 @@ export class StaticBatch {
 
   /** `tag` names the piece this geometry belongs to; `sight`: it blocks sight (see BatchPart.sight). */
   add(geometry: THREE.BufferGeometry, material: THREE.Material, matrix: THREE.Matrix4, tag: string | null = null, sight = true): void {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    drain(this.addSteps(geometry, material, matrix, tag, sight));
+  }
+
+  /** add() in steps: a model of a level may be one mesh of a million triangles. */
+  *addSteps(geometry: THREE.BufferGeometry, material: THREE.Material, matrix: THREE.Matrix4, tag: string | null, sight: boolean): Generator<void, void, void> {
+    // its place among the calls is that of the call, however long its steps take
+    const seq = calls++;
+    const g = geometry.index ? yield* unindexSteps(geometry) : geometry.clone();
     const extras = extrasOf(material);
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal' && name !== 'uv' && !extras.some(([e]) => e === name)) g.deleteAttribute(name);
     }
     // the parts of one material merge only when all of them have the same
-    for (const [name, size] of extras) g.setAttribute(name, plainAttribute(g.attributes[name], g.attributes.position.count, size));
+    for (const [name, size] of extras) g.setAttribute(name, yield* plainSteps(g.attributes[name], g.attributes.position.count, size));
     if (!g.attributes.uv) {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     }
-    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.normal) yield* normalSteps(g);
     g.clearGroups();
-    const local = new THREE.Box3().setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute);
+    const local = yield* boxSteps(g.attributes.position);
     const round = standingCylinder(geometry, g);
-    g.applyMatrix4(matrix);
+    yield* transformSteps(g, matrix);
     let list = this.buckets.get(material);
     if (!list) this.buckets.set(material, (list = []));
-    list.push({ g, tag, local, matrix: matrix.clone(), round, sight, seq: calls++ });
+    list.push({ g, tag, local, matrix: matrix.clone(), round, sight, seq });
   }
 
   /**
@@ -179,7 +180,12 @@ export class StaticBatch {
     return n;
   }
 
-  build(name: string, { castShadow = true, receiveShadow = true } = {}): THREE.Group {
+  build(name: string, o: { castShadow?: boolean; receiveShadow?: boolean } = {}): THREE.Group {
+    return drain(this.steps(name, o));
+  }
+
+  /** build() in steps, a few milliseconds each however large a mesh is (engine/core/steps.ts). */
+  *steps(name: string, { castShadow = true, receiveShadow = true } = {}): Generator<void, THREE.Group, void> {
     const group = new THREE.Group();
     group.name = name;
     for (const [material, pending] of this.buckets) {
@@ -188,24 +194,27 @@ export class StaticBatch {
       const weld = this.weldAs.get(material) ?? pending.every((p) => p.tag === null);
       if (weld) {
         for (const p of pending) {
-          const welded = mergeVertices(p.g);
+          const welded = yield* weldSteps(p.g);
           p.g.dispose();
           p.g = welded;
+          yield;
         }
       }
       const geoms = pending.map((p) => p.g);
-      const merged = mergeGeometries(geoms, false);
+      const merged = yield* mergeSteps(geoms);
       if (!merged) {
         geoms.forEach((g) => g.dispose());
         continue;
       }
-      merged.computeBoundingSphere();
+      yield;
+      yield* sphereSteps(merged);
       const mesh = new THREE.Mesh(merged, material);
       mesh.castShadow = castShadow && !material.transparent;
       mesh.receiveShadow = receiveShadow;
       mesh.matrixAutoUpdate = false;
       // rays (pointer, floor, camera) test only the triangles in the boxes they cross
-      accelerate(mesh);
+      yield* accelerateSteps(mesh);
+      yield;
       group.add(mesh);
       // mergeGeometries concatenates its input in order, so a part's range is the running sum of the counts before it
       let start = 0;
@@ -217,7 +226,7 @@ export class StaticBatch {
         const faceCount = Math.floor((p.g.index ? p.g.index.count : count) / 3);
         const part: BatchPart = {
           tag: p.tag, mesh, start, count, faceStart, faceCount,
-          box: new THREE.Box3().setFromBufferAttribute(position),
+          box: yield* boxSteps(position),
           local: p.local, matrix: p.matrix, round: p.round, sight: p.sight,
         };
         callOrder.set(part, p.seq);
@@ -228,6 +237,7 @@ export class StaticBatch {
         p.g.dispose();
       }
       meshParts.set(mesh, own);
+      yield;
     }
     this.buckets.clear();
     return group;
@@ -315,40 +325,57 @@ export class Kit {
    * zero at (x, y, z), turned by `ry`, `scale` times as big. Only the shapes are taken: no lights, no lines, no animation.
    */
   model(object: THREE.Object3D, x = 0, y = 0, z = 0, ry = 0, scale = 1): this {
+    drain(this.modelSteps(object, x, y, z, ry, scale));
+    return this;
+  }
+
+  /** model() in steps, for a `build` that is a generator: `yield* b.kit().modelSteps(…)`. */
+  *modelSteps(object: THREE.Object3D, x = 0, y = 0, z = 0, ry = 0, scale = 1): Generator<void, void, void> {
     if (!(scale > 0 && Number.isFinite(scale))) throw new Error(`Kit.model: scale above 0 (${scale})`);
     object.updateWorldMatrix(true, true);
     const from = new THREE.Matrix4().makeScale(scale, scale, scale);
     if (object.parent) from.multiply(object.parent.matrixWorld.clone().invert());
     const base = this.top.clone().multiply(localMatrix(x, y, z, ry));
-    let found = false;
+    // what the kit is set to when the call is made, not what it is by the last of the steps
+    const { batch, tag, sight } = this;
+    const meshes: THREE.Mesh[] = [];
     object.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || !o.geometry.attributes.position) return;
-      found = true;
+      if (o instanceof THREE.Mesh && o.geometry.attributes.position) meshes.push(o);
+    });
+    if (meshes.length === 0) throw new Error(`Kit.model: no mesh in "${object.name}"`);
+    for (const o of meshes) {
       const whole = from.clone().multiply(o.matrixWorld);
-      if (Math.abs(whole.determinant()) < 1e-12) return;
+      if (Math.abs(whole.determinant()) < 1e-12) continue;
       const source = o.geometry as THREE.BufferGeometry;
       const count = source.attributes.position.count;
       if (Array.isArray(o.material)) throw new Error(`Kit.model: "${o.name}" has several materials: give each its own mesh`);
       const material = o.material as THREE.Material;
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', plainAttribute(source.attributes.position, count, 3));
-      if (source.attributes.normal) g.setAttribute('normal', plainAttribute(source.attributes.normal, count, 3));
-      if (source.attributes.uv) g.setAttribute('uv', plainAttribute(source.attributes.uv, count, 2));
+      g.setAttribute('position', yield* plainSteps(source.attributes.position, count, 3));
+      if (source.attributes.normal) g.setAttribute('normal', yield* plainSteps(source.attributes.normal, count, 3));
+      if (source.attributes.uv) g.setAttribute('uv', yield* plainSteps(source.attributes.uv, count, 2));
       for (const [name] of extrasOf(material)) if (source.attributes[name]) g.setAttribute(name, source.attributes[name]);
-      const corners = source.index ? Array.from(source.index.array) : Array.from({ length: count }, (_, i) => i);
+      const corners = new Uint32Array(source.index ? source.index.count : count);
+      if (source.index) corners.set(source.index.array.subarray(0, corners.length));
+      else for (let i = 0; i < count; i++) corners[i] = i;
       // a mirrored node turns its faces inside out: their corners go the other way round
-      if (whole.determinant() < 0) for (let i = 0; i + 2 < corners.length; i += 3) [corners[i + 1], corners[i + 2]] = [corners[i + 2], corners[i + 1]];
-      g.setIndex(corners);
+      if (whole.determinant() < 0) {
+        for (let i = 0; i + 2 < corners.length; i += 3) {
+          const next = corners[i + 1];
+          corners[i + 1] = corners[i + 2];
+          corners[i + 2] = next;
+        }
+      }
+      g.setIndex(new THREE.BufferAttribute(corners, 1));
       // the size and the slant go into the shape, the place and the turn stay a matrix without them, as in every other call
       const [p, q, s] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
       whole.decompose(p, q, s);
       const rigid = new THREE.Matrix4().compose(p, q.normalize(), s.set(1, 1, 1));
-      g.applyMatrix4(rigid.clone().invert().multiply(whole));
-      this.batch.add(g, material, base.clone().multiply(rigid), this.tag, this.sight);
+      yield* transformSteps(g, rigid.clone().invert().multiply(whole));
+      yield* batch.addSteps(g, material, base.clone().multiply(rigid), tag, sight);
       g.dispose();
-    });
-    if (!found) throw new Error(`Kit.model: no mesh in "${object.name}"`);
-    return this;
+      yield;
+    }
   }
 
   /** Box centred at (x, y, z). */

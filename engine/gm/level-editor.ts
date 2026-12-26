@@ -1,0 +1,369 @@
+// «Настроить уровень»: the settings of the level on the table (a 3D scene out of a GLB file) in the console's section
+// «Сцены» (scenes-tab.ts): the name, the size and the turn, the roof, the entrance, the light and the doors. What the
+// server and the page guessed is shown first; a change is seen at once over the level as it stands (level-preview.ts), and
+// «Сохранить» writes level.json, with which every page starts anew (engine/net/scene-follow.ts).
+
+import { html, nothing, render } from 'lit-html';
+import { repeat } from 'lit-html/directives/repeat.js';
+import type { InputMode } from '../input-core.ts';
+import { runSliced } from '../core/steps.ts';
+import { doorName } from '../level3d/scene.ts';
+import type { LevelFound } from '../level3d/scene.ts';
+import { LOOK_FAR, lookAtPoint } from '../net/marks.ts';
+import { holdScene, sceneLeaving } from '../net/scene-follow.ts';
+import { chosenTime } from '../table/daylight.ts';
+import type { Table3D } from '../table/stage3d.ts';
+import { field } from '../table/ui/field.ts';
+import type { Tpl } from '../table/ui/view.ts';
+import { isTouch } from '../shell/phone.ts';
+import { decimal, heard, t } from '../../shared/i18n.ts';
+import { LEVEL_SIDE, placeLevel, sizeRefusal, tippedBox } from '../../shared/level.ts';
+import type { Box3, LevelDoor, LevelGmPage } from '../../shared/level.ts';
+import type { Seen } from '../../shared/level-doors.ts';
+import { LIMITS } from '../../shared/limits.ts';
+import { metresToFeet } from '../../shared/units.ts';
+import {
+  addDoor, draftOfLevel, dropDoor, editDoor, flipHinge, guessDoors, levelBody, roofOf, sameLevel, setRoof, setTurn, setWidth, tippedSince, tippedTree, tipLevel,
+} from './level-draft.ts';
+import type { LevelDraft } from './level-draft.ts';
+import { CELL, createLevelPreview, TALL } from './level-preview.ts';
+import type { LevelGuess } from './level-preview.ts';
+import { postScenes, type SceneEditor } from './scenes-tab.ts';
+
+type Tool = 'entry' | 'door';
+const HINT: Record<Tool, string> = {
+  entry: t('Щёлкните по полу, где появляются новые фигурки игроков. Esc — отмена'),
+  door: t('Щёлкните по двери на сцене. Esc — отмена'),
+};
+const HINT_TOUCH: Record<Tool, string> = {
+  entry: t('Коснитесь места, где появляются новые фигурки игроков'),
+  door: t('Коснитесь двери на сцене'),
+};
+const LIGHTS: ReadonlyArray<readonly [NonNullable<LevelDraft['light']>, string]> = [['day', t('день')], ['dusk', t('сумерки')], ['night', t('ночь')]];
+
+const number = (n: number): string => decimal(Math.round(n * 100) / 100);
+const parse = (text: string): number | undefined => {
+  const n = Number(text.trim().replace(/\s/g, '').replace(',', '.'));
+  return text.trim() !== '' && Number.isFinite(n) ? n : undefined;
+};
+/** Why a number typed is not taken, or null. */
+type Judge = (n: number) => string | null;
+const overZero: Judge = (n) => (n > 0 ? null : t('Нужно число больше нуля.'));
+const widthOf: Judge = (n) => (n >= LEVEL_SIDE.least && n <= LEVEL_SIDE.most ? null
+  : t`Ширина уровня — от ${number(LEVEL_SIDE.least)} до ${LEVEL_SIDE.most} м: больше не держит стол, меньше не войдёт фигурка.`);
+
+export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: LevelFound, o: {
+  reload(): void;
+  /** Why the fog of the level hides everything, once it is known; null when it does not. */
+  blind: Promise<string | null>;
+}): SceneEditor {
+  const { ctx, store } = table;
+  const names = new Map(scene.nodes.map((n) => [n.node, n.name]));
+  const called = (tree: readonly Seen[]): Seen[] => tree.map((n) => ({ ...n, name: names.get(`n${n.i}`) ?? '', children: called(n.children) }));
+  const tree = called(found.tree);
+
+  function open(host: HTMLElement, close: () => void): void {
+    const saved = draftOfLevel(scene);
+    let draft = saved;
+    let chosen: string | null = null;
+    let tool: Tool | null = null;
+    let saving = false;
+    let asking = false;
+    let error = '';
+    /** What a field was not given: under which one, and why. */
+    let fault: { label: string; text: string } | null = null;
+    let guess: LevelGuess = { roof: found.roof, scale: scene.level.scale, entry: null };
+    /** A later change asks for another guess: the one before says nothing any more. */
+    let asked = 0;
+    let blind: string | null = null;
+    /** The level the draft is saved over, and a later one somebody else has saved since. */
+    let base = scene.rev;
+    let newer: string | null = null;
+    let over = false;
+    const preview = createLevelPreview(ctx, scene.level, found);
+
+    /** A part of the file as it stands in the draft. */
+    const boxOf = (node: string): Box3 | undefined => {
+      const box = found.parts.get(node);
+      return box && tippedBox(box, tippedSince(draft, saved));
+    };
+    function see(): void {
+      preview.show(draft, chosen, guess);
+      paint();
+    }
+    function set(next: LevelDraft): void {
+      if (next.light !== draft.light) ctx.setTime(next.light ?? 'day', true);
+      draft = next;
+      error = '';
+      fault = null;
+      asking = false;
+      see();
+    }
+    /** Another size, turn or side the level stands on: the page finds another roof and another entrance in it, and the names other doors. */
+    function reshape(next: LevelDraft): void {
+      const wrong = sizeRefusal(next);
+      if (wrong !== null) {
+        fault = { label: t('Размер'), text: t`Так нельзя: ${heard(wrong)}.` };
+        return paint();
+      }
+      const now = tippedTree(tree, tippedSince(next, saved));
+      const stoodUp = next.tip !== draft.tip;
+      const was = !stoodUp ? draft.scale : next.doors === saved.doors ? saved.scale : null;
+      if (stoodUp) guess = { roof: null, scale: next.scale, entry: null };
+      set(guessDoors(next, now, was === null ? null : { tree: now, scale: was }, saved.doors));
+      const mine = ++asked;
+      const at = draft;
+      void runSliced(found.guess(at)).then(({ roof, entry }) => {
+        if (over || mine !== asked) return;
+        guess = { roof, scale: at.scale, entry };
+        see();
+      });
+    }
+    function choose(id: string | null): void {
+      chosen = id;
+      see();
+    }
+
+    function use(next: Tool): void {
+      const id = `level-${next}`;
+      if (tool === next) return ctx.input.leave(id);
+      let hint = '';
+      const say = (text: string): void => ctx.ui.flashHint(hint = text);
+      const mode: InputMode = {
+        id,
+        cursor: 'crosshair',
+        click(p) {
+          if (next === 'entry') {
+            const entry = preview.floorAt(p.x, p.y);
+            if (!entry) say(t('Здесь нет пола. Щёлкните по ровному месту внутри уровня'));
+            else {
+              ctx.input.leave(id);
+              set({ ...draft, entry });
+            }
+            return true;
+          }
+          const node = preview.partAt(p.x, p.y);
+          const added = node === null ? draft : addDoor(draft, node, boxOf(node)!);
+          if (node === null) say(t('Здесь нет отдельной части размером с дверь. Поставьте готовую: «Объекты» → «Библиотека» → «Дверь»'));
+          else if (added === draft) error = t`Дверей на уровне уже ${LIMITS.sceneModel.doors}, больше нельзя.`;
+          else {
+            ctx.input.leave(id);
+            chosen = `door-${node}`;
+            set(added);
+          }
+          paint();
+          return true;
+        },
+        exit() {
+          if (tool === next) tool = null;
+          // the chip would go on asking for a click that nothing hears any more
+          const chip = ctx.ui.hud.querySelector('.hint-chip');
+          if (chip && chip.textContent === hint) chip.classList.remove('show');
+          paint();
+        },
+      };
+      // entering ends the tool before, whose exit clears `tool`
+      ctx.input.enter(mode);
+      tool = next;
+      say((isTouch() ? HINT_TOUCH : HINT)[next]);
+      paint();
+    }
+
+    function finish(): void {
+      over = true;
+      if (tool) ctx.input.leave(`level-${tool}`);
+      preview.dispose();
+      ctx.setTime(chosenTime(store.settings()), true);
+      window.removeEventListener('beforeunload', leaving);
+      holdScene(null);
+      close();
+    }
+    function cancel(): void {
+      if (sameLevel(draft, saved)) return finish();
+      asking = true;
+      paint();
+    }
+    function startAnew(): void {
+      over = true;
+      o.reload();
+    }
+    const leaving = (e: BeforeUnloadEvent): void => {
+      if (over || sameLevel(draft, saved) || sceneLeaving()) return;
+      // the browser asks in its own words; closing the tab would lose the draft
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener('beforeunload', leaving);
+    void o.blind.then((why) => {
+      blind = why;
+      paint();
+    });
+    // a reload would take the draft off the screen: the GM is told instead
+    holdScene(({ rev }) => {
+      if (saving || rev === undefined || rev === base || rev === newer) return;
+      if (sameLevel(draft, saved)) return startAnew();
+      newer = rev;
+      paint();
+    });
+    async function save(): Promise<void> {
+      if (saving) return;
+      error = draft.title.trim() ? '' : t('Дайте сцене название.');
+      if (error) return paint();
+      if (sameLevel(draft, saved)) return finish();
+      saving = true;
+      paint();
+      const res = await postScenes('level-setup', { id: scene.id, base, ...levelBody(draft) });
+      if (res.ok) return startAnew();
+      saving = false;
+      // half a save (the level without its name) goes on from there; a level of another tab is the GM's choice
+      if (res.rev !== undefined && res.status === 409) newer = res.rev;
+      else {
+        base = res.rev ?? base;
+        error = res.error;
+      }
+      paint();
+    }
+    function saveOver(): void {
+      base = newer ?? base;
+      newer = null;
+      void save();
+    }
+
+    const numberField = (label: string, value: number, commit: (n: number) => void, judge: Judge = overZero): Tpl => {
+      const read = (text: string): number | undefined => {
+        const n = parse(text);
+        const why = n === undefined ? t`«${text.trim()}» — не число.` : judge(n);
+        if (why === null && fault?.label !== label) return n;
+        fault = why === null ? null : { label, text: t`${why} Осталось прежнее значение.` };
+        // the field is being read: the words come after it
+        queueMicrotask(paint);
+        return why === null ? n : undefined;
+      };
+      return html`<label class="gm-field"><span>${label}</span>
+        <input class="inp num" type="text" inputmode="decimal" ?disabled=${saving} ${field<number>({ value, format: number, parse: read, commit, debounce: 300 })}></label>`;
+    };
+    const faultOf = (...labels: string[]): Tpl | typeof nothing =>
+      (fault && labels.includes(fault.label) ? html`<p class="gm-play-error" role="alert">${fault.text}</p>` : nothing);
+    const toolButton = (which: Tool, label: string): Tpl =>
+      html`<button class="btn" type="button" aria-pressed=${String(tool === which)} ?disabled=${saving} @click=${() => use(which)}>${label}</button>`;
+
+    const doorRow = (d: LevelDoor): Tpl => {
+      const box = boxOf(d.node);
+      const part = names.get(d.node);
+      if (d.id !== chosen) return html`<div data-door=${d.id}>
+        <button class="btn gm-place" type="button" title=${t('Название, петли и кто открывает')} @click=${() => choose(d.id)}><b>${doorName(draft.doors, d)}</b>
+          <span class="gm-note">${d.free ? t('открывают игроки') : t('открываете вы')}${part ? ` · ${part}` : nothing}</span></button></div>`;
+      return html`<div class="gm-item" data-door=${d.id}>
+        <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder=${doorName(draft.doors.map((x) => (x.id === d.id ? { ...x, name: undefined } : x)), { ...d, name: undefined })} .value=${d.name ?? ''} ?disabled=${saving}
+          @input=${(e: Event) => set(editDoor(draft, d.id, { name: (e.currentTarget as HTMLInputElement).value.trimStart() || undefined }))}></label>
+        ${part ? html`<p class="gm-note">${t`Часть файла: ${part}`}</p>` : nothing}
+        <label class="gm-check"><input type="checkbox" .checked=${d.free} ?disabled=${saving}
+          @change=${(e: Event) => set(editDoor(draft, d.id, { free: (e.target as HTMLInputElement).checked }))}>${t('Игроки открывают её сами')}</label>
+        <div class="gm-scenes-line">
+          ${box ? html`<button class="btn" type="button" ?disabled=${saving} @click=${() => set(flipHinge(draft, d.id, box))}>${t('Петли с другой стороны')}</button>` : nothing}
+          <button class="btn" type="button" ?disabled=${saving} @click=${() => set(editDoor(draft, d.id, { angle: -d.angle }))}>${t('Открывать в другую сторону')}</button>
+        </div>
+        <div class="gm-scenes-line">
+          <button class="btn" type="button" @click=${() => showDoor(d)}>${t('Показать')}</button>
+          <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => set(dropDoor(draft, d.id))}>${t('Это не дверь')}</button>
+        </div>
+      </div>`;
+    };
+    function showDoor(d: LevelDoor): void {
+      const box = boxOf(d.node);
+      const at = ctx.spawnPoint().set(...preview.place([d.hinge[0], box ? box.min[1] : draft.box.min[1], d.hinge[1]]));
+      // the console lies over the right of the scene: the door comes to the middle of what is left of it
+      const { camera } = ctx.rig;
+      const metres = 2 * LOOK_FAR * Math.tan((camera.fov * Math.PI) / 360) / ctx.root.clientHeight;
+      lookAtPoint(ctx, at.addScaledVector(camera.getWorldDirection(at.clone()).cross(camera.up).setY(0).normalize(), metres * ctx.ui.shell.dock.width() / 2));
+    }
+
+    function paint(): void {
+      if (over) return;
+      const [w, h, d] = placeLevel(draft).size;
+      const roof = roofOf(draft, guess.roof, guess.scale);
+      const standing = store.tokens().length > 0 || store.objects().some((x) => x.body.kind !== 'piece');
+      const moved = draft.scale !== saved.scale || draft.turn !== saved.turn || draft.tip !== saved.tip;
+      const put = chosenTime(store.settings());
+      render(html`<section class="gm-map" tabindex="-1" aria-label=${t('Настройка уровня')} @keydown=${(e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        if (tool) ctx.input.leave(`level-${tool}`);
+        else if (asking) {
+          asking = false;
+          paint();
+        } else cancel();
+      }}>
+        <div class="gm-item">
+          <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${LIMITS.title} .value=${draft.title} ?disabled=${saving}
+            @input=${(e: Event) => set({ ...draft, title: (e.currentTarget as HTMLInputElement).value })}></label>
+          <label class="gm-field"><span>${t('Подпись под названием')}</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder=${t('Необязательно')} .value=${draft.subtitle} ?disabled=${saving}
+            @input=${(e: Event) => set({ ...draft, subtitle: (e.currentTarget as HTMLInputElement).value })}></label>
+          ${scene.source ? html`<p class="gm-note gm-level-file">${t`Из файла ${scene.source}`}${scene.credits ? ` · ${scene.credits}` : nothing}</p>` : nothing}
+          ${blind !== null ? html`<p class="gm-map-warn" role="status">${t`Туман войны скроет на этом уровне всё. ${blind}. Играйте без тумана или сделайте уровень легче и загрузите снова: в редакторе моделей упростите густые сетки, а стены и пол сделайте закрытыми телами с толщиной.`}</p>` : nothing}
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">${t('Размер')}</h3>
+          <div class="gm-scenes-line">
+            ${numberField(t('Ширина уровня, м'), w, (n) => reshape(setWidth(draft, n)), widthOf)}
+            ${numberField(t('Поворот, градусы'), draft.turn, (n) => reshape(setTurn(draft, n)), () => null)}
+            <button class="btn" type="button" ?disabled=${saving} @click=${() => reshape(setTurn(draft, draft.turn + 90))}>${t('Повернуть на 90°')}</button>
+            <button class="btn" type="button" title=${t('Если уровень лежит на боку: поднимает его на четверть оборота. Вверх ногами? Нажмите ещё.')} ?disabled=${saving}
+              @click=${() => reshape(tipLevel(draft, saved))}>${t('Поставить стоймя')}</button>
+          </div>
+          ${faultOf(t('Размер'), t('Ширина уровня, м'), t('Поворот, градусы'))}
+          <p class="gm-note">${t`Уровень ${number(w)} × ${number(d)} м, высота ${number(h)} м. Для сравнения у входа стоит человек ростом ${number(TALL)} м, клетка на полу — ${number(CELL)} м (${Math.round(metresToFeet(CELL))} футов).`}</p>
+          ${standing && draft.tip !== saved.tip ? html`<p class="gm-map-warn">${t('Фигурки и вещи останутся там, где стоят: переставьте их после сохранения.')}</p>`
+            : standing && moved ? html`<p class="gm-note">${t('Фигурки и вещи останутся на своих местах уровня: после сохранения они сдвинутся вместе с ним.')}</p>` : nothing}
+          ${moved ? html`<p class="gm-note">${t('Туман войны на этой сцене начнётся заново: что игроки разведали, забудется.')}</p>` : nothing}
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">${t('Крыша')}</h3>
+          <label class="gm-check"><input type="checkbox" .checked=${roof !== null} ?disabled=${saving}
+            @change=${(e: Event) => set((e.target as HTMLInputElement).checked ? (guess.roof === null ? setRoof(draft, h * 0.8) : { ...draft, cut: undefined }) : setRoof(draft, null))}>${t('Снимать крышу')}</label>
+          ${roof === null ? nothing : html`<div class="gm-scenes-line">${numberField(t('На высоте от низа уровня, м'), roof, (n) => set(setRoof(draft, n)))}</div>`}
+          ${faultOf(t('На высоте от низа уровня, м'))}
+          <p class="gm-note">${roof === null ? t('Уровень под открытым небом: кнопка «Срез» ничего не прячет.') : t('Всё, что выше, прячет кнопка «Срез». Сейчас показано, что останется.')}</p>
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">${t('Вход')}</h3>
+          <div class="gm-scenes-line">${toolButton('entry', t('Указать вход'))}
+            <span class="gm-note">${draft.entry ? t('Здесь появляются новые фигурки игроков.') : t('Стол выбрал место сам: там, где стоит человек.')}</span></div>
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">${t('Свет')}</h3>
+          <label class="gm-field"><span>${t('На этой сцене')}</span><select class="inp" ?disabled=${saving}
+            @change=${(e: Event) => set({ ...draft, light: (e.target as HTMLSelectElement).value as LevelDraft['light'] })}>
+            ${LIGHTS.map(([value, label]) => html`<option value=${value} .selected=${value === (draft.light ?? 'day')}>${label}</option>`)}</select></label>
+          ${put ? html`<p class="gm-note">${t('Сейчас действует время суток, выбранное во вкладке «Сцена».')}</p>` : nothing}
+        </div>
+        <div class="gm-item">
+          <h3 class="gm-block-title">${t('Двери')}</h3>
+          <p class="gm-note">${t('На сцене видно, как открывается каждая. Зелёную открывают игроки, красную — только вы.')}</p>
+          ${repeat(draft.doors, (x) => x.id, doorRow)}
+          <div>${toolButton('door', t('Добавить дверь из файла'))}</div>
+          <p class="gm-note">${t('Проём пустой? Поставьте готовую дверь: «Объекты» → «Библиотека» → «Дверь».')}</p>
+        </div>
+        <div class="gm-map-foot">
+          ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
+          ${newer !== null ? html`<div class="gm-item" role="alert"><b>${t('Уровень изменили в другой вкладке')}</b>
+              <p class="gm-note">${t('Ваши изменения ещё здесь. Если сохранить их, те изменения пропадут.')}</p>
+              <div class="gm-scenes-line"><button class="btn" type="button" ?disabled=${saving} @click=${saveOver}>${t('Сохранить мои')}</button>
+              <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${startAnew}>${t('Открыть новый уровень')}</button></div></div>` : nothing}
+          ${asking ? html`<div class="gm-scenes-line" role="alert"><b>${t('Не сохранять изменения?')}</b>
+              <button class="btn gm-danger" type="button" @click=${finish}>${t('Не сохранять')}</button>
+              <button class="btn" type="button" @click=${() => { asking = false; paint(); }}>${t('Вернуться')}</button></div>`
+            : html`<div class="gm-scenes-line">
+              <button class="btn primary" type="button" ?disabled=${saving} @click=${() => void save()}>${saving ? t('Сохраняю…') : t('Сохранить')}</button>
+              <button class="btn" type="button" ?disabled=${saving} @click=${cancel}>${t('Отмена')}</button>
+              ${!sameLevel(draft, saved) && !saving ? html`<span class="gm-note">${t('Есть несохранённые изменения. Игроки их пока не видят.')}</span>` : nothing}</div>`}
+        </div>
+      </section>`, host);
+    }
+    see();
+    // the button that opened it is hidden now, and with it went the place the keys were at
+    host.querySelector<HTMLElement>('section')?.focus({ preventScroll: true });
+  }
+
+  return { open };
+}

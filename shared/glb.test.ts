@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GLB_EXTENSIONS, GLB_PLAYER, GLB_RENDER, GLB_TEXTURES, GLB_WARN, describeGlb, glbProblem, glbWarnings } from './glb.ts';
+import { GLB_EXTENSIONS, GLB_LEVEL, GLB_PLAYER, GLB_RENDER, GLB_TEXTURES, GLB_WARN, describeGlb, glbProblem, glbWarnings } from './glb.ts';
 import type { GlbFacts } from './glb.ts';
 import type { GlbCaps, GlbVerdict } from './hooks.ts';
 import { LIMITS } from './limits.ts';
@@ -75,7 +75,7 @@ const oneLine = (text: string) => text.length > 0 && !/[\n\r\u{2028}\u{2029}]/u.
 test('one triangle is readable, and nothing is wrong with it', () => {
   const data = glb(scene());
   assert.deepEqual(describeGlb(data), {
-    readable: true, bytes: data.length, triangles: 1, draws: 1, lines: 0, materials: 0, images: 0, pixels: 0, oddImages: 0, skinned: false, animations: [],
+    readable: true, bytes: data.length, triangles: 1, draws: 1, lines: 0, materials: 0, unpacked: 36, cut: false, images: 0, sizes: [], pixels: 0, oddImages: 0, skinned: false, animations: [],
     needsDraco: false, needsMeshopt: false, instanced: false, external: false, unsupported: [],
   });
   assert.equal(glbProblem(describeGlb(data)), null);
@@ -259,14 +259,65 @@ test('broken counts in the JSON do not break the count', () => {
   assert.equal(glbProblem(huge), `Слишком много треугольников: ${'9007199254740991'.replace(/\B(?=(\d{3})+(?!\d))/g, NB)} (максимум 300${NB}000)`);
 });
 
-test('a node that is its own child, and a chain deeper than 64, end the walk', () => {
+const CUT = 'В модели слишком много узлов, или они вложены слишком глубоко — упростите её в редакторе';
+
+test('a file whose nodes were not all counted is refused, whatever was counted', () => {
   const loop = facts({ nodes: [{ mesh: 0, children: [0] }] });
-  assert.equal(loop.draws, 64, 'one visit per level down to the cap');
-  assert.equal(glbProblem(loop, GLB_PLAYER), 'Слишком много частей: 64 (максимум 24)');
-  const chain = facts({ nodes: Array.from({ length: 100 }, (_, i) => ({ mesh: 0, children: i < 99 ? [i + 1] : [] })) });
-  assert.equal(chain.draws, 64);
-  const wide = facts({ scenes: [{ nodes: Array.from({ length: 20_000 }, () => 0) }] });
-  assert.equal(wide.draws, 10_000, 'at most ten thousand visits');
+  assert.equal(glbProblem(loop, GLB_PLAYER), CUT);
+  const chain = (n: number) => facts({ nodes: Array.from({ length: n }, (_, i) => ({ mesh: 0, children: i < n - 1 ? [i + 1] : [] })) });
+  assert.deepEqual([chain(100).draws, chain(100).cut], [100, false], 'the bones of a snake');
+  assert.deepEqual([chain(LIMITS.glbDepth).draws, chain(LIMITS.glbDepth).cut], [LIMITS.glbDepth, false]);
+  assert.equal(chain(LIMITS.glbDepth + 1).cut, true);
+  const wide = (n: number) => facts({ scenes: [{ nodes: Array.from({ length: n }, () => 0) }] });
+  assert.deepEqual([wide(LIMITS.glbNodes).draws, wide(LIMITS.glbNodes).cut], [LIMITS.glbNodes, false]);
+  assert.equal(wide(LIMITS.glbNodes + 1).cut, true);
+  // the mesh of a million triangles stands behind ten thousand empty nodes
+  const behind = facts({
+    scenes: [{ nodes: Array.from({ length: LIMITS.glbNodes + 1 }, (_, i) => i) }], nodes: [...Array.from({ length: LIMITS.glbNodes }, () => ({})), { mesh: 0 }], accessors: [{ count: 3e9 }],
+  });
+  assert.equal(glbProblem(behind, GLB_LEVEL), CUT);
+});
+
+test('what the numbers of a file take in memory has a cap: a file of a kilobyte may ask for any amount', () => {
+  const zeros = (over: Record<string, unknown>) => facts({ accessors: [{ count: 3, componentType: 5126, type: 'VEC3' }, over] });
+  const bomb = zeros({ count: 20_000_000, componentType: 5126, type: 'VEC3' });
+  assert.equal(bomb.unpacked, 240_000_036);
+  assert.equal(glbProblem(bomb, GLB_PLAYER), 'Модель слишком большая: в памяти её точки займут 240,1 МБ (максимум 64 МБ)');
+  assert.match(glbProblem(bomb, GLB_RENDER) ?? '', /максимум 200 МБ/);
+  assert.equal(glbProblem(bomb, GLB_LEVEL), null);
+  assert.match(glbProblem(zeros({ count: 50_000_000, componentType: 5126, type: 'VEC3' }), GLB_LEVEL) ?? '', /максимум 500 МБ/);
+  // a kind that is a name every object has is no kind, and the sum stays a number
+  assert.equal(zeros({ count: 1e9, componentType: 'constructor', type: 'toString' }).unpacked, 64e9 + 36);
+  const packed = facts({ bufferViews: [{ extensions: { EXT_meshopt_compression: { count: 1e9, byteStride: 16 } } }] });
+  assert.equal(packed.unpacked, 16e9 + 36);
+});
+
+test('the pictures of a level have caps too: all together and each', () => {
+  const picture = (w: number, h: number) => {
+    const png = new Uint8Array(33);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    new DataView(png.buffer).setUint32(16, w);
+    new DataView(png.buffer).setUint32(20, h);
+    return png;
+  };
+  const pictured = (n: number, w: number, h: number) => describeGlb(glb(scene({
+    images: Array.from({ length: n }, () => ({ bufferView: 0 })), bufferViews: [{ buffer: 0, byteLength: 33 }],
+  }), { bin: picture(w, h) }));
+  assert.equal(glbProblem(pictured(48, 4096, 4096), GLB_LEVEL), null);
+  assert.match(glbProblem(pictured(49, 4096, 4096), GLB_LEVEL) ?? '', /^Слишком большие текстуры: 823 млн точек \(максимум 806\)/);
+  assert.equal(glbProblem(pictured(1, 8192, 8192), GLB_LEVEL), null);
+  assert.equal(glbProblem(pictured(1, 16384, 8192), GLB_LEVEL), 'Слишком большая текстура: 16384×8192 — уменьшите её до 2048×2048');
+  assert.match(glbProblem(pictured(513, 1, 1), GLB_LEVEL) ?? '', /^Слишком много текстур: 513/);
+});
+
+test('the size of an AVIF is read as the pages will need it', () => {
+  const avif = new Uint8Array(64);
+  avif.set(enc.encode('ftypavif'), 4);
+  avif.set(enc.encode('ispe'), 30);
+  new DataView(avif.buffer).setUint32(38, 300);
+  new DataView(avif.buffer).setUint32(42, 200);
+  const f = describeGlb(glb(scene({ images: [{ bufferView: 0 }], bufferViews: [{ buffer: 0, byteLength: 64 }] }), { bin: avif }));
+  assert.deepEqual([f.sizes, f.oddImages], [[[300, 200]], 0]);
 });
 
 test('a crafted file is counted as quickly as a real one: repeated meshes and long lists of nodes cost bounded work', () => {
@@ -286,13 +337,13 @@ test('a crafted file is counted as quickly as a real one: repeated meshes and lo
       'a node without a mesh that lists itself 200 000 times',
       { nodes: [{ children: Array.from({ length: 200_000 }, () => 0) }] },
       0,
-      { ok: false, msg: 'В модели нет геометрии' },
+      { ok: false, msg: CUT },
     ],
     [
       'one triangle, then a node without a mesh that lists itself 300 000 times',
       { scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0 }, { children: Array.from({ length: 300_000 }, () => 1) }] },
       1,
-      { ok: true, triangles: 1, draws: 1 },
+      { ok: false, msg: CUT },
     ],
     [
       'one triangle, then a node without a mesh that lists itself twice and 100 000 indices that name no node',
@@ -301,7 +352,7 @@ test('a crafted file is counted as quickly as a real one: repeated meshes and lo
         nodes: [{ mesh: 0 }, { children: [1, 1, ...Array.from({ length: 100_000 }, (_, i) => noNode[i % noNode.length])] }],
       },
       1,
-      { ok: true, triangles: 1, draws: 1 },
+      { ok: false, msg: CUT },
     ],
   ];
   const quick = <T>(what: string, run: () => T): T => {
@@ -326,9 +377,9 @@ test('each cap holds at its threshold and refuses one past it', () => {
   assert.equal(problem(triangles(300_000)), null);
   assert.equal(problem(triangles(300_001)), `Слишком много треугольников: 300${NB}001 (максимум 300${NB}000)`);
   assert.equal(problem(parts(24), GLB_PLAYER), null);
-  assert.equal(problem(parts(25), GLB_PLAYER), 'Слишком много частей: 25 (максимум 24)');
+  assert.equal(problem(parts(25), GLB_PLAYER), 'Слишком много частей: 25 (максимум 24) — объедините их в редакторе');
   assert.equal(problem(parts(64)), null);
-  assert.equal(problem(parts(65)), 'Слишком много частей: 65 (максимум 64)');
+  assert.equal(problem(parts(65)), 'Слишком много частей: 65 (максимум 64) — объедините их в редакторе');
   assert.equal(sized(GLB_PLAYER.bytes).length, 8_000_000);
   assert.equal(problem(sized(GLB_PLAYER.bytes), GLB_PLAYER), null);
   assert.equal(problem(sized(GLB_PLAYER.bytes + 4), GLB_PLAYER), 'Модель слишком большая: 8,1 МБ (максимум 8 МБ)');
@@ -361,7 +412,7 @@ test('the first reason wins, in the order of the design', () => {
     'В модели нет геометрии',
     'Модель слишком большая: 99 МБ (максимум 32 МБ)',
     `Слишком много треугольников: 999${NB}999 (максимум 300${NB}000)`,
-    'Слишком много частей: 999 (максимум 64)',
+    'Слишком много частей: 999 (максимум 64) — объедините их в редакторе',
     'нет',
   ]);
 });
@@ -399,19 +450,19 @@ test('warnings for the uploader: a heavy file, many triangles or parts, a skelet
 });
 
 test('the assembled hook judges a model with the caps of the uploader', () => {
-  const player: GlbCaps = { bytes: LIMITS.upload.player.model, triangles: LIMITS.glbTris.player, draws: LIMITS.glbDraws.player };
-  const gm: GlbCaps = { bytes: LIMITS.upload.gm.model, triangles: LIMITS.glbTris.gm, draws: LIMITS.glbDraws.gm };
+  const player: GlbCaps = { bytes: LIMITS.upload.player.model, triangles: LIMITS.glbTris.player, draws: LIMITS.glbDraws.player, unpacked: LIMITS.glbUnpacked.player };
+  const gm: GlbCaps = { bytes: LIMITS.upload.gm.model, triangles: LIMITS.glbTris.gm, draws: LIMITS.glbDraws.gm, unpacked: LIMITS.glbUnpacked.gm };
   assert.deepEqual(HOOKS.glb(glb(scene()), player), { ok: true, triangles: 1, draws: 1 });
   assert.deepEqual(HOOKS.glb(triangles(60_001), player), { ok: false, msg: `Слишком много треугольников: 60${NB}001 (максимум 60${NB}000)` });
   assert.deepEqual(HOOKS.glb(triangles(60_001), gm), { ok: true, triangles: 60_001, draws: 1 });
-  assert.deepEqual(HOOKS.glb(parts(25), player), { ok: false, msg: 'Слишком много частей: 25 (максимум 24)' });
+  assert.deepEqual(HOOKS.glb(parts(25), player), { ok: false, msg: 'Слишком много частей: 25 (максимум 24) — объедините их в редакторе' });
   assert.deepEqual(HOOKS.glb(new Uint8Array([1, 2, 3]), player), { ok: false, msg: NOT_GLB });
   assert.deepEqual(HOOKS.glb(glb({ asset: { version: '2.0' } }), gm), { ok: false, msg: 'В модели нет геометрии' });
 });
 
 test('what any table draws and what a player may upload come from the limits', () => {
-  assert.deepEqual(GLB_PLAYER, { bytes: LIMITS.upload.player.model, triangles: LIMITS.glbTris.player, draws: LIMITS.glbDraws.player, images: LIMITS.glbImages, pixels: LIMITS.glbPixels });
-  assert.deepEqual(GLB_RENDER, { bytes: 32_000_000, triangles: 300_000, draws: 64 });
+  assert.deepEqual(GLB_PLAYER, { bytes: LIMITS.upload.player.model, triangles: LIMITS.glbTris.player, draws: LIMITS.glbDraws.player, unpacked: LIMITS.glbUnpacked.player, images: LIMITS.glbImages, pixels: LIMITS.glbPixels });
+  assert.deepEqual(GLB_RENDER, { bytes: 32_000_000, triangles: 300_000, draws: 64, unpacked: 200_000_000 });
   for (const role of ['player', 'gm', 'inbox'] as const) {
     assert.ok(GLB_RENDER.bytes >= LIMITS.upload[role].model, role);
     assert.ok(GLB_RENDER.triangles >= LIMITS.glbTris[role], role);

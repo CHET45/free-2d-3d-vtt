@@ -5,7 +5,7 @@
 Sight geometry for the fog of war: every kit blocks sight by default (`Kit.sight`; `kit.sighted(() => …, false)` lets the view through, `b.sight()` adds plain meshes; things of `b.object` never count)
 
 - `engine/sight.ts` collects it into closed solids (`shared/sight/solids.ts`) and bytes (`shared/sight/file.ts`, format SGT2: the build id in the header, which the hash skips, the map parts, the boxes of a scene's `part-<id>` groups, and the scene's lamps)
-- The GM page sends them on connect with the id of its build (`engine/gm/sight.ts`, `window.__sight` overlay under `?debug&sight`; the id is `tools/build-id.mjs`, and the server takes geometry only from the build it serves)
+- The GM page sends them on connect with the id of its build (`engine/gm/sight.ts`, `window.__sight` overlay under `?debug&sight`; the id is `tools/build-id.mjs`, and the server takes geometry only from the build it serves). It reads the scene as built at once and makes the rest in slices of time (`sceneSightSteps`, `buildSolidsSteps`, `sightHashSteps`, `engine/core/steps.ts`): the same bytes and hash as `node tools/sight.mjs`, which drains the same steps at once
 - `server/sight.ts` keeps `campaign/sight/<scene>.bin` (it serves only a geometry stamped with the build it serves now; a look at that build that fails or does not answer changes nothing) and the occluders of the objects' states (`shared/sight/occluders.ts`)
 - `tools/sight.mjs` makes the file in Node through `tools/scene-node.mjs` (`--check`: the scenes' budget, 250 000 triangles and 5 MB). A scene over the budget loses its smallest pieces first, never one of 30 cm or more (`shared/sight/fit.ts`).
 - The core: `shared/sight/sight.ts` `createSightCore` (segments, targets, stances) and `createSight` (with the surface cells of `cells.ts`: a cell is seen by its centre and one of up to two extra samples; each names its map part).
@@ -105,7 +105,7 @@ What each family of messages gives to it (`shared/protocol/*`):
 
 | family | what a television gets |
 |---|---|
-| `snapshot`, `delta`, `scene`, `scene:leave` | the table as a watcher's view of it: sheets as cards (name and look, hit points as the settings show them to all), no abilities, notes, stashes, hidden figurines or files with errors, no roster, no key of anybody; figurines and things that a character of the players sees. `you.tv` says whether it may sound. The curtain comes without the title of the next scene, which is the GM's |
+| `snapshot`, `delta`, `scene`, `scene:leave` | the table as a watcher's view of it: sheets as cards (name and look, hit points as the settings show them to all), no abilities, notes, stashes, hidden figurines or files with errors, no roster, no key of anybody; figurines and things that a character of the players sees. `you.tv` says whether it may sound. The curtain comes without the title of the next scene, which is the GM's, as is `scene:going`: what a change of scene is at, for the sockets of the GM alone |
 | `tokens`: `token:move` | of the figurines it sees; the way of one of theirs whole, of another one only when all of it may be known |
 | `fog`: `fog:grid`, `fog:seen`, `mask` | the union, with the traces; the fog drawn by hand as every page. Not `fog:status`, `fog:eyes`, `fog:crossed` |
 | `walls`, `floors` | the union. No walls and no names of floors where none of them has been |

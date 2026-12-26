@@ -4,10 +4,10 @@ import * as THREE from 'three';
 import type { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { HUMAN_HEIGHT } from '../../../shared/figure.ts';
 import type { ModelYaw } from '../../../shared/figure.ts';
-import { describeGlb, GLB_RENDER, GLB_TEXTURES, glbProblem } from '../../../shared/glb.ts';
+import { bytesProblem, describeGlb, GLB_RENDER, GLB_TEXTURES, glbProblem } from '../../../shared/glb.ts';
 import type { GlbFacts } from '../../../shared/glb.ts';
 import type { AssetId } from '../../../shared/model.ts';
-import { cleanMaterials, disposeScene, fitTextures, isDrawn, parseGlb, removeLightsAndCameras, takeDraco, takeLoaders, type Loaders } from '../../core/glb.ts';
+import { cleanMaterials, disposeScene, fitTextures, isDrawn, parseGlb, recount, removeLightsAndCameras, takeDraco, takeLoaders, type Loaders } from '../../core/glb.ts';
 import type { LoadError } from './images.ts';
 import { applySkin } from './material.ts';
 import { layToRest } from './rest.ts';
@@ -80,13 +80,6 @@ export function fitTransform(min: P3, max: P3): { scale: number; offset: [number
   return { scale, offset: [-((min[0] + max[0]) / 2) * scale, -min[1] * scale, -((min[2] + max[2]) / 2) * scale] };
 }
 
-/** The size refusal of the GLB check for a file whose length is known before its body is read. */
-function sizeProblem(bytes: number): string {
-  // one wording per cap: the check words it, given a file that passes everything but its size
-  const facts: GlbFacts = { ...describeGlb(new Uint8Array(0)), readable: true, triangles: 1, bytes };
-  return glbProblem(facts, GLB_RENDER) ?? BROKEN;
-}
-
 /** Models downloaded at once: on a slow link a few that finish beat many that share it and all arrive late. */
 const MODELS_AT_ONCE = 2;
 const inTurn = queueOf(MODELS_AT_ONCE);
@@ -99,7 +92,7 @@ function fetchModel(url: string): Promise<ArrayBuffer> {
     } catch (err) {
       // an id is a hash of the content: an answer about the file itself will not change
       if (err instanceof Missing) throw loadError(NO_FILE, false);
-      if (err instanceof TooBig) throw loadError(sizeProblem(err.bytes), false);
+      if (err instanceof TooBig) throw loadError(bytesProblem(err.bytes, GLB_RENDER), false);
       throw loadError(NO_LINK, true);
     }
   });
@@ -113,23 +106,6 @@ export function castsShadow(o: { material: THREE.Material | THREE.Material[] }):
   const list = Array.isArray(o.material) ? o.material : [o.material];
   return list.every((m) => !m.transparent && !(m.opacity < 1));
 }
-
-/** Triangles and draw calls of the main pass, as the renderer will meet them. */
-function recount(scene: THREE.Object3D): { triangles: number; draws: number } {
-  let triangles = 0;
-  let draws = 0;
-  scene.traverse((o) => {
-    if (!isDrawn(o)) return;
-    const geometry = o.geometry;
-    draws += Math.max(1, geometry.groups.length);
-    if (!(o instanceof THREE.Mesh)) return;
-    const count = geometry.index?.count ?? geometry.attributes.position?.count ?? 0;
-    const instances = o instanceof THREE.InstancedMesh ? o.count : 1;
-    triangles += Math.floor(count / 3) * instances;
-  });
-  return { triangles, draws };
-}
-
 
 function preparePose(gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }): void {
   const clip = gltf.animations.find((c) => REST_POSE.test(c.name));

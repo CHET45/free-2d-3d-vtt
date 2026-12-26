@@ -94,6 +94,9 @@ The console names the reason of most troubles itself: **Settings** → **Server 
 - **The picture is too large.** A map takes up to 40 MB, a sound up to 60 MB, a model of a figure up to 24 MB; players
   may upload pictures up to 4 MB. Behind a proxy of your own the limit may be the proxy's: [what the proxy must
   do](reverse-proxy.md#what-the-proxy-must-do).
+- **A GLB file does not fit for a scene.** The window of the upload says why. Too many parts: join the objects in the editor of
+  models. Too many triangles: simplify the meshes. KTX2 pictures: export with PNG or JPEG. The limit is 100 MB. A level that lies
+  on its side: **Set up the level** → **Stand it up**. More in [a level from a GLB file](game-master.md#a-level-from-a-glb-file).
 - **“No space left on the disk”.** **Settings** → **Disk space** shows what takes the space and clears what nobody uses.
 - **A map from another program came without walls.** The file holds no lines, only the picture. Export it in the format
   Universal VTT, or draw the walls in **Set up the map**.

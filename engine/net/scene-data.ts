@@ -1,5 +1,5 @@
-// The map of the 2D scene on the table, asked of the server when the page starts (server/scene-data.ts): the page is
-// the same for every 2D scene, and an edited map needs no build.
+// The map of the 2D scene on the table, or its level (a scene made of a GLB file), asked of the server when the page
+// starts (server/scene-data.ts, server/level.ts): the page is the same for every such scene, and an edit needs no build.
 
 import { BOOT_ID } from '../loading/markup.ts';
 import { deviceSecret } from './device.ts';
@@ -7,7 +7,7 @@ import { askKeyAgain } from './lost-key.ts';
 import { PAGE_STORE, pageKey } from './player-key.ts';
 import { loadName } from './player-link.ts';
 import { connect, PROTOCOL } from './protocol.ts';
-import { followScene } from './scene-follow.ts';
+import { followScene, type SceneTag } from './scene-follow.ts';
 import { dressTv, showTvCard, TV_KEY_LINES } from './tv/card.ts';
 import { showKeyNeeded } from './ui.ts';
 import { showFatal } from '../ui.ts';
@@ -27,18 +27,18 @@ function* tvWaits(): Generator<number> {
 /** The table admits by personal links, and this page has none it knows: asking again would change nothing. */
 export class KeyNeeded extends Error {}
 
-/** The scene's map; throws when the server gives none after the last wait. */
-export async function loadScene(
+/** The scene's data; throws when the server gives none after the last wait. */
+export async function loadScene<Page = ScenePage>(
   ask: () => Promise<Response>,
   waits: Iterable<number> = WAITS_MS,
-): Promise<ScenePage> {
+): Promise<Page> {
   const left = waits[Symbol.iterator]();
   for (;;) {
     try {
       const res = await ask();
-      if (res.ok) return (await res.json()) as ScenePage;
+      if (res.ok) return (await res.json()) as Page;
       if (res.status === 403) throw new KeyNeeded();
-      throw new Error(`/scene/map.json: ${res.status}`);
+      throw new Error(`The data of the scene: ${res.status}`);
     } catch (e) {
       if (e instanceof KeyNeeded) throw e;
       const wait = left.next();
@@ -49,12 +49,12 @@ export async function loadScene(
 }
 
 /** The scene's map; a page refused for want of a key asks `again` for it once (lost-key.ts) and then the map anew. */
-export async function askScene(ask: () => Promise<Response>, again: () => Promise<boolean>, waits?: Iterable<number>): Promise<ScenePage> {
+export async function askScene<Page = ScenePage>(ask: () => Promise<Response>, again: () => Promise<boolean>, waits?: Iterable<number>): Promise<Page> {
   try {
-    return await loadScene(ask, waits);
+    return await loadScene<Page>(ask, waits);
   } catch (e) {
     if (!(e instanceof KeyNeeded) || !(await again())) throw e;
-    return loadScene(ask, waits);
+    return loadScene<Page>(ask, waits);
   }
 }
 
@@ -67,16 +67,19 @@ async function lostKey(): Promise<boolean> {
   return askKeyAgain(socket);
 }
 
-/** Starts a page, flat or raised, on the scene of the table, and anew whenever the scene or its map changes. */
-export async function openScene(start: (scene: ScenePage) => void | Promise<void>, gm = false): Promise<void> {
+/**
+ * Starts a page, flat, raised or of a level, on the scene of the table, and anew whenever the scene or its data change.
+ * `file`: what the page asks for; a server on a scene of another kind has none of that name.
+ */
+export async function openScene<Page extends { id: string; rev: string } = ScenePage>(start: (scene: Page) => void | Promise<void>, gm = false, file = 'map.json'): Promise<void> {
   // the GM's page gets the places he keeps to himself as well
   const from = gm ? '/gm/api/scene' : '/scene';
   const tv = !gm && dressTv();
   try {
     // the key goes in a header, never in an address; the server answers with a cookie that opens the picture too
     const key = (): string | null => (gm ? null : pageKey());
-    const ask = (): Promise<Response> => fetch(`${from}/map.json`, { cache: 'no-store', ...(key() ? { headers: { 'X-Player-Key': key()! } } : {}) });
-    const scene = await askScene(ask, gm || tv ? async () => false : lostKey, tv ? tvWaits() : WAITS_MS);
+    const ask = (): Promise<Response> => fetch(`${from}/${file}`, { cache: 'no-store', ...(key() ? { headers: { 'X-Player-Key': key()! } } : {}) });
+    const scene = await askScene<Page>(ask, gm || tv ? async () => false : lostKey, tv ? tvWaits() : WAITS_MS);
     await start(starter.fill(scene));
     followScene(scene, `${from}.json`);
   } catch (e) {
@@ -86,6 +89,9 @@ export async function openScene(start: (scene: ScenePage) => void | Promise<void
       return tv ? showTvCard(TV_KEY_LINES()) : showKeyNeeded();
     }
     console.error(e);
+    // whatever is wrong with this scene, the page goes along to the next one
+    const at = `${from}.json`;
+    void fetch(at, { cache: 'no-store' }).then((r) => r.json()).then((now: SceneTag) => followScene(now, at), () => {});
     showFatal(document.getElementById('app') as HTMLElement, t('Карта не загрузилась'), t('Обновите страницу. Если не поможет, проверьте, что сервер запущен.'));
   }
 }

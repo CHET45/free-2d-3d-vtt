@@ -38,6 +38,8 @@ campaign/sketches/
 /.restoring/
 server/starter.json
 campaign/encounters/
+campaign/scenes.json
+campaign/scene-notes/
 
 # the campaign of a table that keeps it here; fixtures/campaign is no campaign
 /campaign/

@@ -25,7 +25,8 @@ jobs:
       - run: node tools/check.mjs example
       # the tests ran once above; a build checks the pages for leaks by itself
       - run: node tools/build.mjs example-2d
-      # a short game on both scenes in the Chrome of the runner, with the pages built above; one language on each Node
+      - run: node tools/build.mjs _level
+      # a short game on the example scenes and on a level in the Chrome of the runner, with the pages built above; one language on each Node
       - if: runner.os == 'Linux'
         run: node tools/smoke.mjs
         env:

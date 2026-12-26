@@ -8,7 +8,8 @@
 .gm-play-session button:disabled { opacity: 0.4; cursor: default; }
 .gm-play-error { color: #ffb7a9; font-size: 12px; margin: 0; }
 .gm-play-shortcut { pointer-events: auto; }
-.gm-play-top { white-space: nowrap; }
+.gm-play-shortcut .gm-play-top { white-space: nowrap; background: rgba(17, 19, 24, 0.82); }
+.gm-play-shortcut .gm-play-top:hover { background: rgb(44, 48, 58); }
 .gm-play-modal:empty { display: none; }
 .gm-play-dialog-backdrop { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: rgba(0,0,0,0.52); pointer-events: auto; padding: 24px; }
 .gm-play-dialog { width: min(460px,100%); padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; }

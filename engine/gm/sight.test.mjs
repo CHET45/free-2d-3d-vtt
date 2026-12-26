@@ -76,8 +76,9 @@ test('a page of the served build sends its bytes with its build; a refused uploa
     return { ok: false, code: 'bad-input' };
   });
   const toasts = [];
-  attachSight(ctx, s, (t) => toasts.push(t));
+  const hides = attachSight(ctx, s, (t) => toasts.push(t));
   await s.snapshot();
+  assert.equal(await hides, null);
   assert.deepEqual(s.sent.map(([ev, req]) => [ev, req.build]), [['sight:check', BUILD], ['sight:put', BUILD]]);
   assert.deepEqual(s.sent[0][1].entry, [1, 0, 2], 'where figurines enter the scene goes with it');
   assert.ok(s.sent[1][1].data instanceof Uint8Array);
@@ -107,10 +108,11 @@ test('nothing blocks sight: the page makes the server drop its geometry on every
   });
   const s = socket((ev) => (ev === 'sight:drop' ? { ok: true, dropped: true } : { ok: false, code: 'bad-input' }));
   const toasts = [];
-  attachSight(ctx, s, (t) => toasts.push(t));
-  assert.equal(toasts.length, 1);
-  assert.match(toasts[0], /ничего не закрывает обзор.*туман войны скроет всё/);
+  const hides = attachSight(ctx, s, (t) => toasts.push(t));
   await s.snapshot();
+  assert.match(await hides, /ничего не закрывает обзор/, 'and tells the page, which keeps it on the screen');
+  assert.equal(toasts.length, 1, 'once the geometry is made');
+  assert.match(toasts[0], /ничего не закрывает обзор.*туман войны скроет всё/);
   await s.snapshot();
   assert.deepEqual(s.sent, [['sight:drop', { build: BUILD, why: 'empty' }], ['sight:drop', { build: BUILD, why: 'empty' }]]);
 });
@@ -143,6 +145,7 @@ test('a build that throws drops too; things with states but no box are named to 
   const told = [];
   try {
     attachSight(ctx, socket(() => ({ ok: true, need: false, stale: false })), (t) => told.push(t));
+    await new Promise((r) => setImmediate(r));
   } finally {
     console.warn = warn;
   }

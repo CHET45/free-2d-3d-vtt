@@ -1,7 +1,8 @@
 // engine/loading/screen.ts
 // The loading screen on the page: the bar and the stage from the core (core.ts), a line of small jokes that changes,
-// and a d20 the player may roll while the world loads. It polls the core on a timer, not on animation frames: a hidden
-// page gets no frames, and the screen must still go.
+// and a d20 the player may roll while the world loads. It polls the core on a timer, and on animation frames too: a
+// hidden page gets no frames, and the screen must still go; a page busy with work in slices of time
+// (engine/core/steps.ts) may run its tasks back to back and get to the timer late.
 
 import type { LoadingCore, LoadingStage } from './core.ts';
 import { FUN } from './jokes.ts';
@@ -122,11 +123,14 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
 
   let done = false;
   let poll = 0;
+  let frame = 0;
+  let painted = 0;
   let funTimer = 0;
   const close = () => {
     if (done) return;
     done = true;
     window.clearInterval(poll);
+    window.cancelAnimationFrame(frame);
     window.clearInterval(funTimer);
     if (!veil) {
       if (bar) bar.style.transform = 'scaleX(1)';
@@ -146,6 +150,7 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
       if (pct) pct.textContent = seconds === null ? '' : t`${seconds} с`;
       return;
     }
+    painted = performance.now();
     const s = core.state();
     if (bar) bar.style.transform = `scaleX(${Math.max(0.02, s.progress).toFixed(3)})`;
     if (pct) pct.textContent = `${Math.round(s.progress * 100)} %`;
@@ -155,7 +160,13 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
     }
     if (s.done) close();
   };
+  const onFrame = () => {
+    if (done) return;
+    if (performance.now() - painted >= POLL_MS) paint();
+    if (!done) frame = window.requestAnimationFrame(onFrame);
+  };
   poll = window.setInterval(paint, POLL_MS);
+  if (!veil) frame = window.requestAnimationFrame(onFrame);
   funTimer = window.setInterval(nextFun, FUN_MS);
   paint();
 

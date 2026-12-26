@@ -526,7 +526,7 @@ test('a file the parser rejects is a failure of the file', async () => {
 test('a node that lists itself as its child is a failure of the file', async () => {
   const id = serve(triangleFile({ nodes: [{ mesh: 0, children: [0] }] }));
   const err = await refusal(acquireModel(id, env()));
-  assert.equal(err.message, 'Файл модели повреждён');
+  assert.match(err.message, /вложены слишком глубоко/);
   assert.equal(err.retry, false);
 });
 
@@ -538,7 +538,7 @@ test('parts the JSON count does not reach are counted on the parsed scene agains
     meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }, { primitives: parts }],
   }));
   const err = await refusal(acquireModel(id, env()));
-  assert.equal(err.message, `Слишком много частей: ${GLB_RENDER.draws + 1} (максимум ${GLB_RENDER.draws})`);
+  assert.equal(err.message, `Слишком много частей: ${GLB_RENDER.draws + 1} (максимум ${GLB_RENDER.draws}) — объедините их в редакторе`);
   assert.equal(err.retry, false);
 });
 

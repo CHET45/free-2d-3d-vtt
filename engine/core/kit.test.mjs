@@ -190,3 +190,34 @@ test('a batch without tags builds the meshes it built before: one per material, 
   assert.ok(group.children.every((m) => m.castShadow === false && m.receiveShadow === true && m.matrixAutoUpdate === false));
   assert.ok(group.children.every((m) => m.geometry.boundingSphere !== null && m.geometry.index !== null), 'welded');
 });
+
+test('a model gives the same shape whether its numbers are plain, packed or interleaved', () => {
+  const shape = new THREE.BoxGeometry(1, 2, 3).toNonIndexed();
+  shape.deleteAttribute('uv');
+  const positions = shape.attributes.position.array;
+  const normals = shape.attributes.normal.array;
+  const count = shape.attributes.position.count;
+  const merged = (geometry) => {
+    const batch = new StaticBatch();
+    new Kit(batch).model(new THREE.Mesh(geometry, wood), 1, 0, 2, 0.5);
+    const mesh = batch.build('m').children[0];
+    return [...mesh.geometry.attributes.position.array].map((v) => Math.round(v * 1e3) / 1e3);
+  };
+  const plain = new THREE.BufferGeometry();
+  plain.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+  plain.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(normals), 3));
+  const interleaved = new THREE.BufferGeometry();
+  const both = new Float32Array(count * 6);
+  for (let i = 0; i < count; i++) both.set([...positions.slice(i * 3, i * 3 + 3), ...normals.slice(i * 3, i * 3 + 3)], i * 6);
+  const buffer = new THREE.InterleavedBuffer(both, 6);
+  interleaved.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, 3, 0));
+  interleaved.setAttribute('normal', new THREE.InterleavedBufferAttribute(buffer, 3, 3));
+  const packed = new THREE.BufferGeometry();
+  packed.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+  packed.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(normals, (v) => Math.round(v * 127)), 3, true));
+  packed.setIndex([...Array(count).keys()]);
+  const want = merged(plain);
+  assert.ok(want.length > 0);
+  assert.deepEqual(merged(interleaved), want);
+  assert.deepEqual(merged(packed), want);
+});

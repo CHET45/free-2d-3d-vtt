@@ -6,7 +6,8 @@ import { mixFigureLighting } from './figure/material.ts';
 import { mixCardLighting } from './figure/standee.ts';
 import type { Table3D } from './stage3d.ts';
 
-const chosen = (s: Settings) => (s.light === undefined || s.light === 'scene' ? null : s.light);
+/** The time of day the GM put over the scene's own, or null. */
+export const chosenTime = (s: Settings) => (s.light === undefined || s.light === 'scene' ? null : s.light);
 
 /** Once per page. The first snapshot sets the light at once: nobody watches a sunset behind the loading screen. */
 export function attachDaylight(table: Table3D): void {
@@ -17,7 +18,7 @@ export function attachDaylight(table: Table3D): void {
   });
   let known = false;
   store.on('settings', () => {
-    ctx.setTime(chosen(store.settings()), known);
+    ctx.setTime(chosenTime(store.settings()), known);
     ctx.setWeather(store.settings().weather ?? 'clear', known);
     known = true;
   });

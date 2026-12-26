@@ -147,9 +147,17 @@ When the disk does not take the recording, the button on top says “Session: no
 
 **Scenes** holds every map. **Open** moves the whole table there; figures and things of each scene stay where they were.
 For a few seconds a curtain covers every page, and then the new scene loads by itself. Only you read its name on the curtain.
+A scene the table has not built yet is made ready first, a 3D one for up to a few minutes. All that time you play on where you are, and the
+section shows what is being done and for how long. **Stay here** beside it calls the change off until the curtain falls.
+Meanwhile notes and the order of scenes can be changed; the map, the list and **Download the campaign** wait until the change is over.
 With the box “With the party” ticked, the figures of the players’ characters come out at the entrance of the new scene, side
 by side; hidden ones stay hidden, and whoever stands there already is not moved. On a flat map with walls mark the entrance
 in “Set up the map” first, or there is no place for them to come out.
+Tick **Edit the list (all scenes)** to put the scenes in the order of the evening: drag “⋮⋮” with the mouse or a finger, press “↑” and “↓”
+under the name, or use the arrow keys on the handle. A new scene goes to the end, one brought back from “Deleted” to its old place.
+**Note** there is your own text about a scene. No page of a player gets it. The list shows its first lines, the section **Scene** all of it
+when that scene is on the table; a copy of the scene has it too, and it goes along with **Download the campaign**.
+
 **Set up the map** opens its settings:
 
 - **Cells across** or **Cell by the picture** fit the grid, **Snap figures to cells** makes figures stand in the squares.
@@ -178,6 +186,41 @@ roof, also while the roof is hidden to look inside. On the low graphics settings
 and the grey sky are left. No rule looks at the weather.
 
 **Through a player's eyes** in the bottom panel shows you the map as one of them sees it.
+
+### A level from a GLB file
+
+A level made in Blender or downloaded from Sketchfab becomes a 3D scene without any code. **Scenes** → **New scene from a GLB
+file** asks for a name and one `.glb` file of up to 100 MB. Your own browser opens it first: a file that does not fit is told
+in words, and nothing goes to the server. Pictures inside may be PNG, JPEG or WebP, and the file may be compressed with Draco
+or meshopt; KTX2 does not fit. **Create and open** takes the whole table there and shows you the settings at once. The first
+level may take longer to open, because the program builds the pages for it once.
+
+Every player's browser downloads the whole level, closed rooms too. The fog of war hides them on the screen while it is on, but
+somebody who takes the file apart will find them, see [secrets](secrets.md#what-the-fog-of-war-in-a-3d-scene-does-not-hide). A file over 30 MB opens
+slowly on a phone or over a weak connection.
+
+**Set up the level** stands beside such a scene while it is on the table. The table has guessed the size, the entrance, the
+roof and the doors, and you correct it. You see each change on the scene at once; the players get the level after **Save**, and
+their pages follow by themselves.
+
+- **Width of the level, m** sets the size. To compare, a person 1.8 m tall stands at the entrance and the floor is ruled into
+  cells of 1.5 m. Figures and things keep their places in the level: a new width and a turn take them along. The fog of war of
+  this scene then begins anew.
+- **Stand it up** is for a level that lies on its side, as a file does whose axis Z points up. Each press turns it by a quarter.
+  Move the figures yourself after that.
+- **Take the roof off**: the button **Cutaway** hides everything above this height. A level under the open sky needs none, so
+  clear the box.
+- **Point at the entrance**, then click the floor: new figures of the players appear there.
+- **Light** is day, dusk or night in this scene. **Time of day** in the section **Scene** still goes before it.
+- **Doors** are found by the names of the parts, such as “Door”. The scene shows which way each one opens: the players open the
+  green ones, you alone the red ones. Click a line to name the door, move its hinges, open it the other way or say **This is
+  no door**. **Add a door from the file** and a click make a door of any separate part of a fitting size. If the doorway is
+  empty, place a ready door: **Objects** → **Library** → **Door**.
+
+**Settings** → **Fog of war** hides from the players what is behind a wall or a closed door, as in any other 3D scene. To open, a
+door has to be a separate part of the file and not a piece of the wall. A new export of the level is a new
+scene: this one keeps the model it has. The settings a level had before lie in `campaign/backups/scenes/<folder of the scene>/`,
+in the files `….level.json`.
 
 ## Darkness on a flat map
 
@@ -291,7 +334,7 @@ stopped, the last edits wait there: **Take the unsaved edits** puts them in plac
 
 ## Fog of war in a 3D scene
 
-“Settings” → “Fog of war” turns it on for the scenes made as code. A player then sees the scene through the eyes of their
+“Settings” → “Fog of war” turns it on for every 3D scene. A player then sees the scene through the eyes of their
 characters:
 
 - where they have never been it is dark; what they saw before and do not see now is dim;

@@ -729,6 +729,8 @@ class FakeResizeObserver {
   }
 }
 
+// Node makes its MessageEvent out of the global Event when it is first asked for: out of the one below no message would come
+void globalThis.MessageEvent;
 new FakeDocument();
 Object.assign(globalThis, {
   document: doc,

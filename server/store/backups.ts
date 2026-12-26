@@ -12,10 +12,10 @@ import type { Result } from '../../shared/issue.ts';
 import type { Collection, Id } from '../../shared/model.ts';
 
 /** 'pending': edits the server held in memory and could not write when it stopped; 'decided': such a copy once they are in the file after all, or the GM took them or turned them down. 'returned': a .deleted copy the GM brought back since. 'lenient': a file read with something left out. 'fit': the table right after its map got another size. */
-export type BackupReason = 'overridden' | 'outside' | 'deleted' | 'returned' | 'broken' | 'corrupt' | 'pending' | 'decided' | 'lenient' | 'start' | 'replaced' | 'map' | 'meta' | 'fit' | 'cleared' | `v${number}`;
+export type BackupReason = 'overridden' | 'outside' | 'deleted' | 'returned' | 'broken' | 'corrupt' | 'pending' | 'decided' | 'lenient' | 'start' | 'replaced' | 'map' | 'level' | 'meta' | 'fit' | 'cleared' | `v${number}`;
 
 /** A collection of the table, or a folder of the campaign the server or a tool writes outside them. */
-export type BackupFolder = Collection | 'library' | 'library-drafts' | 'scenes';
+export type BackupFolder = Collection | 'library' | 'library-drafts' | 'scenes' | 'scene-notes';
 
 export interface Backups {
   /**

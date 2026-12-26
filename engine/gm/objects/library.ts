@@ -290,7 +290,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
         <input class="inp num" name="qm-height" type="text" inputmode="decimal" autocomplete="off" placeholder="1,8"
           aria-invalid=${badHeight ? 'true' : 'false'} ?disabled=${off}></label>
       <label class="btn objlib-upload">${t('Загрузить файл…')}
-        <input type="file" accept=".glb,model/gltf-binary" hidden ?disabled=${off || !store.canUpload('model')} @change=${(e: Event) => void upload(e)}></label>
+        <input type="file" accept=".glb,model/gltf-binary" ?disabled=${off || !store.canUpload('model')} @change=${(e: Event) => void upload(e)}></label>
     </div>
   </div>`;
 

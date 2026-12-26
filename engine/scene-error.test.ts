@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sceneErrorText } from './scene-error.ts';
+import { Refusal } from './scene-assets.ts';
+import { sceneErrorText, sceneFilesText } from './scene-error.ts';
 
 const withStack = (message: string, stack: string): Error => {
   const err = new Error(message);
@@ -32,4 +33,9 @@ test('anything thrown that is not an Error still reads', () => {
   assert.equal(sceneErrorText('плохой уровень'), 'плохой уровень');
   assert.equal(sceneErrorText(undefined), 'неизвестная ошибка');
   assert.equal(sceneErrorText(new Error('')), 'Error');
+});
+
+test('the files of a scene that did not come: a broken connection asks for a reload, a file no page can show does not', () => {
+  assert.equal(sceneFilesText(new Error('Модель сцены «crypt»: нет связи с сервером')), 'Модель сцены «crypt»: нет связи с сервером. Обновите страницу.');
+  assert.equal(sceneFilesText(new Refusal('Модель сцены «crypt»: файл модели повреждён')), 'Модель сцены «crypt»: файл модели повреждён.');
 });

@@ -43,6 +43,8 @@ npm run dev -- example-2d    # the same table over a flat map
 - **Two kinds of scenes.** A 3D scene is a folder with code; a 2D scene is a picture with a grid and places.
 - **A map of your own in five minutes.** Upload a picture from the browser, fit the grid to it, name the places, put things
   with pictures on it; no code and no restart.
+- **A 3D scene from a GLB file.** Upload a level made in Blender or taken from Sketchfab: the table guesses its size, entrance
+  and doors, and you [correct them](docs/en/game-master.md#a-level-from-a-glb-file).
 - **Walls and doors.** A player sees what their character sees, and the server does not send the rest. A room is two clicks;
   a Dungeondraft map (`.dd2vtt`) brings its walls along.
 - **The same map in 3D.** One row of the menu stands the walls and doors of a flat map up; each player looks as they like.

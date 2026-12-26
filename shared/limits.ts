@@ -62,6 +62,21 @@ export const LIMITS = {
   glbJsonBytes: 4_000_000,
   /** The pictures inside a player's model: how many, and the pixels of all of them (three of 4096×4096, or twelve of 2048×2048). */
   glbImages: 16, glbPixels: 52_000_000,
+  /** The points, corners and other numbers of a model once unpacked, bytes: a file of a kilobyte may ask a page for any amount. */
+  glbUnpacked: { player: 64_000_000, gm: 200_000_000, inbox: 200_000_000 },
+  /** Nodes of a model looked at one by one, and how deep they may lie in one another: what lies past either is not counted. */
+  glbNodes: 10_000, glbDepth: 512,
+  /**
+   * The GLB file a 3D scene is made of: a level's (server/level.ts) or one a scene of code names in `assets`. Every page
+   * draws it whole, so the caps are the same wherever the file comes from; an upload alone may be no bigger than a
+   * Cloudflare tunnel lets through in one request.
+   */
+  sceneModel: {
+    bytes: 250_000_000, upload: 100_000_000, triangles: 2_000_000, draws: 4_096, nodes: 10_000, depth: 64, doors: 200,
+    unpacked: 500_000_000,
+    /** Pictures, the pixels of them all (48 of 4096×4096) and of one of them (8192×8192). */
+    images: 512, pixels: 806_000_000, picture: 67_108_864,
+  },
   // spectators (screens without a name) have a cap of their own, so they can never lock named players out
   sockets: 64, screensPerName: 6, spectators: 8,
   // televisions open by the GM's link (server/player-keys.ts), apart from both

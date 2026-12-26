@@ -15,7 +15,8 @@ import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import type { SessionSocket } from '../net/protocol.ts';
 import { decodeSight } from '../../shared/sight/file.ts';
-import { framesBytes, sceneSight, sightProblem, type SceneSight } from '../sight.ts';
+import { runSliced } from '../core/steps.ts';
+import { framesBytes, sceneSightSteps, sightProblem, type SceneSight } from '../sight.ts';
 import { heard, t } from '../../shared/i18n.ts';
 
 export interface SightDebug {
@@ -38,36 +39,52 @@ function pageBuild(): string {
 /** Pauses before the three tries again of an exchange that did not get through, ms. */
 const RETRY_MS: readonly number[] = [2_000, 5_000, 12_000];
 
-/** Wires the upload to the socket of the GM page; call it before the socket connects and before the table loads. */
+/**
+ * Wires the upload to the socket of the GM page; call it before the socket connects and before the table loads. Resolves
+ * once the geometry is made with why it cannot serve the fog, in words, or null.
+ */
 export function attachSight(
   ctx: AppContext, socket: SessionSocket, toast: (text: string) => void,
   /** `retryMs`: the pauses before the tries again of an exchange that did not get through (tests shorten them). */
   opts: { retryMs?: readonly number[] } = {},
-): void {
+): Promise<string | null> {
   const retryMs = opts.retryMs ?? RETRY_MS;
   const build = pageBuild();
   let sight: SceneSight | null = null;
   let problem: { why: 'failed' | 'over' | 'empty'; text: string } | null = null;
-  try {
-    sight = sceneSight(ctx.scene, ctx.built, ctx.pieces, build);
-    problem = sightProblem(sight);
-  } catch (e) {
+  const failed = (e: unknown): void => {
     console.error('sight geometry', e);
     problem = { why: 'failed', text: t('Геометрия обзора не собрана') };
+  };
+  // the scene as built is read now; the solids are made in slices of time, so a heavy level does not stop the page
+  let made: Promise<void>;
+  try {
+    const steps = sceneSightSteps(ctx.scene, ctx.built, ctx.pieces, build);
+    steps.next();
+    made = runSliced(steps).then((s) => {
+      sight = s;
+      problem = sightProblem(s);
+    }, failed);
+  } catch (e) {
+    failed(e);
+    made = Promise.resolve();
   }
-  if (problem) toast(t`${problem.text}: туман войны скроет всё`);
+  const blind = made.then(() => {
+    if (problem) toast(t`${problem.text}: туман войны скроет всё`);
+    if (sight !== null && sight.unframed.length > 0) {
+      // a door or a state on a thing without kit geometry has no box, so it hides nothing
+      const list = sight.unframed.join(', ');
+      console.warn(`sight: things with states but no box, the fog ignores them: ${list}`);
+      toast(t`Туман войны не учтёт предметы без формы из набора: ${list}`);
+    }
+    return problem?.text ?? null;
+  });
   // the frames of the things alone, sent apart so carrying never waits for the sight geometry
   let frames: Uint8Array | null = null;
   try {
     frames = framesBytes(ctx.built, ctx.pieces, build);
   } catch (e) {
     console.error('object frames', e);
-  }
-  if (sight !== null && sight.unframed.length > 0) {
-    // a door or a state on a thing without kit geometry has no box, so it hides nothing
-    const list = sight.unframed.join(', ');
-    console.warn(`sight: things with states but no box, the fog ignores them: ${list}`);
-    toast(t`Туман войны не учтёт предметы без формы из набора: ${list}`);
   }
   /** Each kind of trouble is told once per page, not on every reconnect. */
   const told = new Set<string>();
@@ -86,6 +103,7 @@ export function attachSight(
         if (!f.ok && f.code === 'stale') stale();
         else if (!f.ok) tell('frames', t`Сервер не принял кадры предметов: ${heard(f.msg ?? f.code)}; платформа не повезёт фигурки`);
       }
+      await made;
       if (problem !== null || sight === null) {
         const r = await socket.timeout(10_000).emitWithAck('sight:drop', { build, why: problem?.why ?? 'failed' });
         if (!r.ok && r.code === 'stale') stale();
@@ -129,7 +147,7 @@ export function attachSight(
     synced = sync();
   });
 
-  if (!new URLSearchParams(location.search).has('debug')) return;
+  if (!new URLSearchParams(location.search).has('debug')) return blind;
   const overlay = new THREE.Group();
   overlay.name = 'sight-debug';
   overlay.renderOrder = 10;
@@ -195,4 +213,5 @@ export function attachSight(
       void synced.then(() => debug.show(Number.isFinite(cut) ? cut : undefined)).catch((e: unknown) => console.error('sight overlay', e));
     });
   }
+  return blind;
 }

@@ -12,7 +12,7 @@ import type { Assets } from './assets.ts';
 import type { ChronicleCarry } from './chronicle.ts';
 import type { Fog } from './fog.ts';
 import type { Layouts } from './layouts.ts';
-import type { FloorShift } from './map-fit.ts';
+import type { Fit } from './map-fit.ts';
 import type { Print } from './name-binds.ts';
 import type { Want } from './name-door.ts';
 import type { PlaySessions } from './play-session.ts';
@@ -94,8 +94,8 @@ export interface TableServer {
   report(): string[];
   /** Stops accepting and writes everything, in at most about 3 s. */
   close(): Promise<void>;
-  /** The 2D map is `kx` times wider and `kz` times higher now: what stands on it keeps its spot of the picture. */
-  fitMap(kx: number, kz: number, floors?: FloorShift | null): Promise<void>;
+  /** The 2D map or the level has another size, turn or floors: what stands on it keeps its spot of it (map-fit.ts). */
+  fitMap(fit: Fit): Promise<void>;
   /** Whether a figurine or a thing stands on a floor over the 2D map. */
   floorTaken(id: string): boolean;
   /** Runs the change of the map's size: until it is over nobody looks round on a map half changed. */

@@ -10,7 +10,7 @@ const tick = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
 };
 
-function page({ canSwitch = true, scenes, removed = [], upload, answers = {}, editor, greet, shown = [] } = {}) {
+function page({ canSwitch = true, scenes, removed = [], upload, answers = {}, editor, greet, shown = [], note } = {}) {
   const posts = [];
   const list = scenes ?? [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }, { id: 'hall', title: 'Зал', shown: true, kind: '3d' }];
   globalThis.fetch = async (url, init) => {
@@ -23,14 +23,15 @@ function page({ canSwitch = true, scenes, removed = [], upload, answers = {}, ed
   const body = dom.document.createElement('div');
   dom.document.body.appendChild(body);
   const uploads = [];
-  const table = { slots: {}, upload: async (file, kind, side) => (uploads.push({ file, kind, side }), upload ?? { ok: true, id: 'a'.repeat(64) + '.webp' }) };
-  const tab = mountScenesTab({ addTab: () => ({ body, onShow() {} }), show: (id) => shown.push(id) }, table, { editor, greet });
+  const wire = new Map();
+  const table = { slots: {}, store: { wire: { on: (name, fn) => void wire.set(name, fn) } }, upload: async (file, kind, side) => (uploads.push({ file, kind, side }), upload ?? { ok: true, id: 'a'.repeat(64) + '.webp' }) };
+  const tab = mountScenesTab({ addTab: () => ({ body, onShow() {} }), show: (id) => shown.push(id) }, table, { editor, greet, note });
   const pick = (name = 'map.png') => {
     const input = body.querySelector('input[type="file"]');
     input.files = [typeof name === 'string' ? new File(['x'], name) : name];
     input.dispatchEvent(new FakeEvent('change', { bubbles: true }));
   };
-  return { body, posts, uploads, tab, pick, button: (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t) };
+  return { body, posts, uploads, tab, pick, hear: (name, what) => wire.get(name)(what), button: (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t) };
 }
 
 beforeEach(() => {
@@ -203,6 +204,112 @@ test('a copy gets a name the list does not have yet', async () => {
   assert.equal(copyTitle('Двор — копия', ['Двор — копия', 'Двор — копия 2']), 'Двор — копия 3');
 });
 
+test('a change of scene says on the page of every GM where it is, and one press stays here', async () => {
+  const p = page({ answers: { switch: [200, { ok: true, stayed: true }] } });
+  await tick();
+  // another page of the GM asked for it
+  p.hear('scene:going', { to: 'hall', title: 'Зал', step: 'build', page: 1, of: 2, ms: 65_000 });
+  assert.match(text(p.body), /Переход на сцену «Зал».*Собираю страницы сцены: 1 из 2.*1 мин 5 с/);
+  assert.equal(p.button('Переход…').disabled, true);
+  click(p.button('Остаться здесь'));
+  await tick();
+  assert.deepEqual(p.posts, [{ at: 'stay', body: {} }]);
+  p.hear('scene:going', null);
+  assert.equal(p.button('Остаться здесь'), undefined);
+  assert.equal(p.button('Перейти').disabled, false);
+  // its own press, taken back: the answer frees the page at once
+  click(p.button('Перейти'));
+  await tick();
+  assert.equal(p.button('Перейти').disabled, false);
+  assert.doesNotMatch(text(p.body), /Сохраняю и перехожу/);
+});
+
+test('while another page of the GM changes the scene, nothing of the scenes is to be pressed here', async () => {
+  const p = page({ editor: { open() {} }, scenes: [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }, { id: 'hall', title: 'Зал', shown: true, kind: '2d' }] });
+  await tick();
+  const all = [...p.body.querySelectorAll('input[type="checkbox"]')].find((x) => /все сцены/.test(text(x.parentNode)));
+  all.checked = true;
+  all.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  const off = () => ['Настроить карту', 'Удалить'].map((b) => p.button(b).disabled).concat(p.body.querySelector('input[type="checkbox"]').disabled, (p.button('Перейти') ?? p.button('Переход…')).disabled);
+  assert.deepEqual(off(), [false, false, false, false]);
+  p.hear('scene:going', { to: 'hall', title: 'Зал', step: 'check', ms: 0 });
+  assert.deepEqual(off(), [true, true, true, true]);
+  p.hear('scene:going', null);
+  assert.deepEqual(off(), [false, false, false, false]);
+});
+
+test('the scenes change places by the buttons and by the keys on the handle; a refusal brings the order back', async () => {
+  const scenes = ['a', 'b', 'c'].map((id) => ({ id, title: id.toUpperCase(), shown: true, kind: '2d' }));
+  const p = page({ scenes: structuredClone(scenes) });
+  await tick();
+  assert.equal(p.body.querySelector('.sheet-drag'), null, 'only in the full list');
+  const all = [...p.body.querySelectorAll('input[type="checkbox"]')].find((x) => /все сцены/.test(text(x.parentNode)));
+  all.checked = true;
+  all.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  const now = () => [...p.body.querySelectorAll('li[data-scene]')].map((x) => x.getAttribute('data-scene')).join('');
+  const by = (label) => [...p.body.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label);
+  assert.deepEqual([by('Выше: A').disabled, by('Ниже: C').disabled], [true, true]);
+  click(by('Ниже: A'));
+  assert.equal(now(), 'bac');
+  // pressed again before the first answer: the last order is the one that stays
+  click(by('Ниже: A'));
+  assert.equal(now(), 'bca');
+  await tick();
+  assert.deepEqual(p.posts.at(-1), { at: 'order', body: { ids: ['b', 'c', 'a'] } });
+  by('Переставить: C').dispatchEvent(new FakeEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+  assert.equal(now(), 'cba');
+  await tick();
+  const q = page({ scenes, answers: { order: [500, { error: 'Список не сохранился. Попробуйте ещё раз.' }] } });
+  await tick();
+  const box = [...q.body.querySelectorAll('input[type="checkbox"]')].find((x) => /все сцены/.test(text(x.parentNode)));
+  box.checked = true;
+  box.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  click([...q.body.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Ниже: A'));
+  await tick();
+  assert.match(text(q.body.querySelector('[role="alert"]')), /не сохранился/);
+});
+
+test('a note is written in the list and read in «Сцена»; one of another window is shown before it is written over', async () => {
+  const note = dom.document.createElement('div');
+  dom.document.body.appendChild(note);
+  const answers = {};
+  const p = page({ note, answers, scenes: [{ id: 'yard', title: 'Двор', shown: true, kind: '2d', note: 'Хозяин лжёт.' }, { id: 'hall', title: 'Зал', shown: true, kind: '3d' }] });
+  await tick();
+  assert.match(text(note), /Заметка к сцене.*Хозяин лжёт\./);
+  assert.match(text(p.body), /Хозяин лжёт\./);
+  click(p.body.querySelector('.gm-scene-note-short'));
+  const field = () => p.body.querySelector('textarea');
+  type(field(), 'Хозяин честен.\n');
+  answers.note = [409, { error: 'Эту заметку изменили в другом окне.', note: 'Хозяин ушёл.' }];
+  const send = () => p.body.querySelector('form.gm-note-edit').dispatchEvent(new FakeEvent('submit', { bubbles: true }));
+  send();
+  await tick();
+  assert.deepEqual(p.posts.at(-1), { at: 'note', body: { id: 'yard', text: 'Хозяин честен.', was: 'Хозяин лжёт.' } });
+  assert.match(text(p.body), /изменили в другом окне.*Хозяин ушёл\./);
+  delete answers.note;
+  send();
+  await tick();
+  assert.deepEqual(p.posts.at(-1).body, { id: 'yard', text: 'Хозяин честен.', was: 'Хозяин ушёл.' });
+  assert.equal(field(), null);
+  assert.match(text(note), /Хозяин честен\./);
+});
+
+test('a note typed and not saved is there again after the page starts anew', async () => {
+  const scenes = [{ id: 'yard', title: 'Двор', shown: true, kind: '2d', note: 'Одно' }];
+  const p = page({ scenes: structuredClone(scenes) });
+  await tick();
+  click(p.body.querySelector('.gm-scene-note-short'));
+  type(p.body.querySelector('textarea'), 'Два');
+  const q = page({ scenes: structuredClone(scenes) });
+  await tick();
+  assert.equal(q.body.querySelector('textarea').value, 'Два');
+  click(q.button('Отмена'));
+  const last = page({ scenes: structuredClone(scenes) });
+  await tick();
+  assert.equal(last.body.querySelector('textarea'), null);
+  assert.match(text(last.body), /Одно/);
+});
+
 test('«С отрядом» is on until the GM turns it off in this browser', async () => {
   const party = (p) => [...p.body.querySelectorAll('label')].find((l) => text(l) === 'С отрядом')?.querySelector('input');
   const p = page();
@@ -219,4 +326,21 @@ test('«С отрядом» is on until the GM turns it off in this browser', as
   const alone = page({ canSwitch: false });
   await tick();
   assert.equal(party(alone), undefined);
+});
+
+test('what closes gives the keys back to the button that opened it, and a file is chosen by the keys too', async () => {
+  let close;
+  const editor = { open: (_host, done) => { close = done; } };
+  const p = page({ editor });
+  await tick();
+  click(p.button('Новая сцена из картинки'));
+  await tick();
+  assert.equal(p.body.querySelector('input[type="file"]').hidden, false, 'Tab goes by what is hidden');
+  click(p.button('Отмена'));
+  await tick();
+  assert.equal(text(dom.document.activeElement), 'Новая сцена из картинки');
+  click(p.button('Настроить карту'));
+  close();
+  await tick();
+  assert.equal(text(dom.document.activeElement), 'Настроить карту');
 });

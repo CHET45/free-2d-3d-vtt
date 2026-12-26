@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { findScene, listScenes, sceneClash, sceneDir, sceneKind } from './config.mjs';
+import { distDir, findScene, kindToBuild, LEVELS, listScenes, pageDir, pagesOf, sceneClash, sceneDir, sceneKind } from './config.mjs';
 import { dataFolder, played, prepareData, refreshInside } from './data-folder.mjs';
 import { campaignDir, dataDir, holdsFiles, ownFolder, places, ROOT, sceneFolders, SCENES, usualData } from './paths.mjs';
 import { parseArgs } from './run.mjs';
@@ -170,24 +170,31 @@ test('a newer kit: the new comes, the untouched is renewed, the changed and the 
   assert.equal(readFileSync(mine('touched'), 'utf8'), 'of the GM');
 });
 
-test('scenes of two folders: a flat one from either, code only from the project, one name in both opens neither', () => {
+test('scenes of two folders: a flat one and a level from either, code only from the project, one name in both opens neither', () => {
   const [mine, theirs] = [join(work, 's', 'mine'), join(work, 's', 'theirs')];
   put(join(mine, 'forest', 'map.json'));
+  put(join(mine, 'house', 'level.json'));
   put(join(mine, 'cave', 'scene.ts'));
   put(join(mine, 'inn', 'map.json'));
   put(join(mine, '_new-1', 'map.json'));
   put(join(theirs, 'inn', 'map.json'));
   put(join(theirs, 'tower', 'scene.ts'));
   const both = [mine, theirs];
-  assert.deepEqual(listScenes(both), ['forest', 'inn', 'tower']);
+  assert.deepEqual(listScenes(both), ['forest', 'house', 'inn', 'tower']);
   assert.deepEqual(findScene('forest', both), { folder: mine, kind: '2d' });
+  assert.deepEqual(findScene('house', both), { folder: mine, kind: 'level' });
   assert.deepEqual(findScene('tower', both), { folder: theirs, kind: '3d' });
   assert.equal(sceneKind('cave', both), null);
   assert.equal(sceneDir('forest', both), join(mine, 'forest'));
+  // the pages of a level are one build for all of them
+  assert.deepEqual(['forest', 'house', 'tower', LEVELS].map((s) => pageDir(s, 'gm', both)), ['gm2d', 'gmlevel', 'gm', 'gmlevel']);
+  assert.equal(distDir('level', 'house', 'gm', 'dist'), distDir('level', LEVELS, 'gm', 'dist'));
+  assert.deepEqual(pagesOf('level'), ['player', 'gm']);
+  assert.equal(kindToBuild(LEVELS), 'level');
   assert.equal(sceneClash('tower', both), null);
   assert.throws(() => sceneDir('inn', both), /есть в двух папках/);
   assert.throws(() => sceneDir('cave', both), /объёмная/);
-  assert.throws(() => sceneDir('nowhere', both), /Нет сцены «nowhere». Есть: forest, inn, tower/);
+  assert.throws(() => sceneDir('nowhere', both), /Нет сцены «nowhere». Есть: forest, house, inn, tower/);
   assert.deepEqual(listScenes([join(work, 'none'), theirs]), ['inn', 'tower']);
 });
 

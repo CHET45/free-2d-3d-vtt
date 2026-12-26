@@ -169,6 +169,11 @@ export interface Fog {
   /** «Сбросить туман»: forgets what the characters explored, met and last saw (null: every character). */
   reset(char: Id | null): void;
   /**
+   * The scene stands otherwise from now on: all of its memory goes, with the fog off as well. Throws while the file still
+   * holds the old one: a later start would open by it what nobody has seen.
+   */
+  anew(): Promise<void>;
+  /**
    * Whether the character can have come from one place to the other the way the hand led it, or by a short way round
    * (fog-walk.ts `walked`); true while there is nothing to tell by.
    */
@@ -1835,6 +1840,8 @@ export function openFog(o: {
     reset(char) {
       if (!enabled || loading !== null) return;
       const list = char === null ? [...chars.values()] : [chars.get(char)].filter((c): c is CharFog => c !== undefined);
+      // what the file held goes with the next table that is built
+      if (file !== null) file = { ...file, chars: char === null ? [] : file.chars.filter((c) => c.id !== char) };
       // what each knew: told as changed, whatever it is after the reset
       const knew = new Set<string>();
       knownBy(list, knew);
@@ -1857,6 +1864,20 @@ export function openFog(o: {
       // judged again at once: what it sees now is live (and met) again before anything else happens
       const out = refresh(o.clock(), new Set(), new Set(), undefined, new Set(list.map((c) => c.id)));
       tellKnown(knew, out);
+    },
+    async anew() {
+      await switching;
+      if (enabled) {
+        this.reset(null);
+        // the file may remember those who have no figurine here now
+        if (chars.size > 0) store.schedule(memoryFileSync);
+        else store.forget();
+      } else {
+        left = null;
+        store.forget();
+      }
+      await store.flush();
+      if (store.unsaved()) throw new Error('память тумана войны не записывается');
     },
     walked: (from, trail, to, up) => (!enabled || core === null ? true : walked(core, from, trail, to, up)),
     keep(char) {

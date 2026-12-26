@@ -517,12 +517,12 @@ describe('POST /upload', () => {
     const asset = accepted(await upload(b, body));
     assert.equal(calls.length, 1);
     assert.ok(calls[0].data.equals(body));
-    assert.deepEqual(calls[0].caps, { bytes: 24_000_000, triangles: 300_000, draws: 64 });
+    assert.deepEqual(calls[0].caps, { bytes: 24_000_000, triangles: 300_000, draws: 64, unpacked: LIMITS.glbUnpacked.gm });
     assert.equal(asset.kind, 'model');
     assert.equal(asset.tris, 1234);
     assert.equal(asset.id, idOf(body, 'glb'));
     accepted(await upload(b, glb({ asset: { version: '2.0' }, nodes: [] }), { actor: ANYA, s: MODELS_ON }));
-    assert.deepEqual(calls[1].caps, { bytes: 8_000_000, triangles: 60_000, draws: 24, images: LIMITS.glbImages, pixels: LIMITS.glbPixels });
+    assert.deepEqual(calls[1].caps, { bytes: 8_000_000, triangles: 60_000, draws: 24, unpacked: LIMITS.glbUnpacked.player, images: LIMITS.glbImages, pixels: LIMITS.glbPixels });
   });
 
   test('a model the hook refuses is 422 with the hook text; the real hook refuses a model without geometry', async (t) => {
@@ -1108,7 +1108,7 @@ describe('campaign/inbox', () => {
     await b.assets.scanInbox();
     await b.assets.scanInbox();
     assert.deepEqual(assetFiles(b).sort(), [idOf(png(4096, 4096), 'png'), idOf(glb(), 'glb')].sort());
-    assert.deepEqual(calls, [{ bytes: 32_000_000, triangles: 300_000, draws: 64 }]);
+    assert.deepEqual(calls, [{ bytes: 32_000_000, triangles: 300_000, draws: 64, unpacked: LIMITS.glbUnpacked.inbox }]);
     assert.deepEqual(b.files('inbox'), ['huge.png']);
     assert.equal(b.problems.at(-1)?.file, 'inbox/huge.png');
   });
@@ -1301,8 +1301,8 @@ describe('ingest', () => {
   });
 
   test('UPLOAD_CAPS follow LIMITS for every kind of uploader', () => {
-    assert.deepEqual(UPLOAD_CAPS.player, { image: 4_000_000, model: 8_000_000, sound: 0, side: 2_048, tris: 60_000, draws: 24, strict: true });
-    assert.deepEqual(UPLOAD_CAPS.gm, { image: 40_000_000, model: 24_000_000, sound: 60_000_000, side: 16_000, tris: 300_000, draws: 64 });
-    assert.deepEqual(UPLOAD_CAPS.inbox, { image: 24_000_000, model: 32_000_000, sound: 60_000_000, side: 4_096, tris: 300_000, draws: 64 });
+    assert.deepEqual(UPLOAD_CAPS.player, { image: 4_000_000, model: 8_000_000, sound: 0, side: 2_048, tris: 60_000, draws: 24, unpacked: 64_000_000, strict: true });
+    assert.deepEqual(UPLOAD_CAPS.gm, { image: 40_000_000, model: 24_000_000, sound: 60_000_000, side: 16_000, tris: 300_000, draws: 64, unpacked: 200_000_000 });
+    assert.deepEqual(UPLOAD_CAPS.inbox, { image: 24_000_000, model: 32_000_000, sound: 60_000_000, side: 4_096, tris: 300_000, draws: 64, unpacked: 200_000_000 });
   });
 });

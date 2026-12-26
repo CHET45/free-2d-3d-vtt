@@ -38,6 +38,7 @@ import { createJournal, pictureFor } from './journal.ts';
 import { openJournalStore } from './journal-store.ts';
 import { openLayouts } from './layouts.ts';
 import { openLibrary } from './library.ts';
+import { putHalfBack } from './half-done.ts';
 import { fitWorld } from './map-fit.ts';
 import { openNameBinds } from './name-binds.ts';
 import { emptyTouched, initiativeRolled, tokenMove } from './ops.ts';
@@ -137,6 +138,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   } catch (e) {
     o.log(`Не удалось очистить ${path.relative(o.campaignDir, runtime) || runtime}: ${textOf(e)}`);
   }
+  // before anything of the campaign is read; the copies stay for the next start when a file is held by another program
+  await putHalfBack(o.campaignDir, path.join(runtime, 'tmp'), o.log).catch((e: unknown) => o.log(`Недописанное прошлым запуском не возвращено: ${textOf(e)}`));
   let revs = clock();
   const env: StoreEnv = {
     campaignDir: o.campaignDir,
@@ -686,18 +689,28 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       const at = [...w.tokens(), ...[...w.objects()].filter((x) => !x.carrier && !x.wreck)];
       return at.some((x) => walls.floorId(x.p[1]) === id);
     },
-    async fitMap(kx, kz, floors = null) {
-      if (kx === 1 && kz === 1 && floors === null) return;
-      const lift = floors?.lift;
+    async fitMap(fit) {
+      if (fit.anew) {
+        // the sight of the scene as it was serves no more, before anybody looks round in it from a new place
+        await sight.look();
+        // and what was explored by it goes first of all: when it cannot, nothing has moved yet and the scene keeps its size
+        await fog.anew();
+      }
       // where the figurines stood before is a spot of the old map
       undo.clear();
-      fitWorld(w, kx, kz, lift);
+      fitWorld(w, fit);
       undo.tell();
-      for (const id of floors?.gone ?? []) walls.forgetFloor(id);
-      if (kx !== 1 || kz !== 1) walls.fitting();
-      sketch.fit(kx, kz, lift);
+      for (const id of fit.gone) walls.forgetFloor(id);
+      if (!fit.still) walls.fitting();
+      sketch.fit(fit);
       try {
-        play?.fit(kx, kz, lift);
+        // seen from where the figurines stand now, and nothing of the way there
+        if (fit.anew) fog.reset(null);
+      } catch (e) {
+        o.log(`Туман войны не пересчитан после смены размера: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      try {
+        play?.fit(fit);
         // the moved figurines on disk at once: a write a little later would keep the old spots as a copy of a later moment
         opened.flushSync();
         await layouts.fitted();

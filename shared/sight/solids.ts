@@ -93,14 +93,31 @@ class U32 {
   }
 }
 
+/** Between two steps of `buildSolidsSteps` and `shellSteps`, triangles; a power of two. */
+const STEP = 4096;
+
+/** Runs every step at once (engine/core/steps.ts `drain`; shared code does not import the engine). */
+function drain<T>(steps: Generator<unknown, T, void>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
 /** Signed volume (positive: outward wound) and whether every edge has exactly one opposite, of triangles a, b, c. */
 function shell(at: (i: number, axis: number) => number, tris: ArrayLike<number>, from: number, to: number): { closed: boolean; volume: number } {
+  return drain(shellSteps(at, tris, from, to));
+}
+
+/** shell in steps of STEP triangles. */
+function* shellSteps(at: (i: number, axis: number) => number, tris: ArrayLike<number>, from: number, to: number): Generator<void, { closed: boolean; volume: number }, void> {
   const edges = new Map<number, number>();
   // keys a·2^26 + b stay safe integers for indices below 2^26 (LIMITS.sight.vertices is far less)
   const key = (a: number, b: number) => a * 67_108_864 + b;
   let volume = 0;
   const ox = at(tris[from * 3], 0), oy = at(tris[from * 3], 1), oz = at(tris[from * 3], 2);
   for (let t = from; t < to; t++) {
+    if (((t - from) & (STEP - 1)) === STEP - 1) yield;
     const a = tris[t * 3], b = tris[t * 3 + 1], c = tris[t * 3 + 2];
     for (const [p, q] of [[a, b], [b, c], [c, a]]) edges.set(key(p, q), (edges.get(key(p, q)) ?? 0) + 1);
     const ax = at(a, 0) - ox, ay = at(a, 1) - oy, az = at(a, 2) - oz;
@@ -109,7 +126,9 @@ function shell(at: (i: number, axis: number) => number, tris: ArrayLike<number>,
     volume += (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6;
   }
   let closed = edges.size > 0;
+  let seen = 0;
   for (const [k, n] of edges) {
+    if ((++seen & (STEP * 4 - 1)) === 0) yield;
     const a = Math.floor(k / 67_108_864), b = k - a * 67_108_864;
     if (n !== 1 || edges.get(key(b, a)) !== 1) {
       closed = false;
@@ -135,12 +154,19 @@ const FLAT = 1e-9;
  * connected piece it came from, metres (the slabs of one open surface share it), for `fitSolids`.
  */
 export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?: number } = {}): { mesh: SightMesh; report: SolidsReport; sizes: Float64Array } {
+  return drain(buildSolidsSteps(parts, o));
+}
+
+/** buildSolids in steps of a few thousand triangles (engine/core/steps.ts runs them in slices of time): the same result. */
+export function* buildSolidsSteps(parts: Iterable<ArrayLike<number>>, o: { thickness?: number } = {}): Generator<void, { mesh: SightMesh; report: SolidsReport; sizes: Float64Array }, void> {
   const depth = o.thickness ?? THICKNESS;
   const weld = new Welder();
   const out = new U32();
   const solids = new U32();
   const report: SolidsReport = { parts: 0, closed: 0, flipped: 0, thickened: 0, dropped: 0 };
   const sizes: number[] = [];
+  // triangles seen since the last step
+  let work = 0;
   const at = (i: number, axis: number) => weld.x(i, axis);
   const longest = (g: readonly number[]): number => {
     let side = 0;
@@ -185,6 +211,7 @@ export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?:
     // weld; a triangle whose corners meet on the grid has no face
     const tris: number[] = [];
     for (let i = 0; i + 8 < part.length; i += 9) {
+      if ((++work & (STEP - 1)) === 0) yield;
       const a = weld.index(part[i], part[i + 1], part[i + 2]);
       const b = weld.index(part[i + 3], part[i + 4], part[i + 5]);
       const c = weld.index(part[i + 6], part[i + 7], part[i + 8]);
@@ -209,19 +236,26 @@ export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?:
     };
     for (const v of tris) if (!parent.has(v)) parent.set(v, v);
     for (let t = 0; t < tris.length; t += 3) {
+      if ((++work & (STEP - 1)) === 0) yield;
       const r = find(tris[t]);
       parent.set(find(tris[t + 1]), r);
       parent.set(find(tris[t + 2]), find(tris[t]));
     }
     const groups = new Map<number, number[]>();
     for (let t = 0; t < tris.length; t += 3) {
+      if ((++work & (STEP - 1)) === 0) yield;
       const r = find(tris[t]);
       let g = groups.get(r);
       if (!g) groups.set(r, (g = []));
       g.push(tris[t], tris[t + 1], tris[t + 2]);
     }
     for (const g of groups.values()) {
-      const s = shell(at, g, 0, g.length / 3);
+      work += g.length / 3;
+      if (work >= STEP) {
+        work = 0;
+        yield;
+      }
+      const s = yield* shellSteps(at, g, 0, g.length / 3);
       if (s.closed && Math.abs(s.volume) > FLAT) {
         const flip = s.volume < 0;
         solids.push(out.n / 3);
@@ -234,7 +268,10 @@ export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?:
         if (flip) report.flipped++;
       } else {
         const before = solids.n;
-        for (let t = 0; t < g.length; t += 3) prism(g[t], g[t + 1], g[t + 2]);
+        for (let t = 0; t < g.length; t += 3) {
+          if ((++work & (STEP - 1)) === 0) yield;
+          prism(g[t], g[t + 1], g[t + 2]);
+        }
         if (solids.n > before) report.thickened++;
         else report.dropped++;
       }
@@ -244,6 +281,7 @@ export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?:
       }
     }
   }
+  yield;
   const indices = out.done();
   solids.push(indices.length / 3);
   const vertices = new Float32Array(weld.count * 3);

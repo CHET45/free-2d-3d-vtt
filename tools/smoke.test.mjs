@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HARMLESS, problemOf, takeAway, wanted, withoutChrome } from './smoke.mjs';
 
-test('the command line: both example scenes unless it names others; a slip is told in words', () => {
-  assert.deepEqual(wanted([]), { scenes: ['example', 'example-2d'], software: false, shots: null });
+test('the command line: both example scenes and a level unless it names others; a slip is told in words', () => {
+  assert.deepEqual(wanted([]), { scenes: ['example', 'example-2d', 'level'], software: false, shots: null });
   const own = wanted(['example-crypt', '--software', '--shots', '/tmp/shots']);
   assert.deepEqual([own.scenes, own.software], [['example-crypt'], true]);
   assert.match(own.shots, /shots$/);

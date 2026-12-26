@@ -148,6 +148,8 @@ export function createMarks(ctx: AppContext, clock: Pick<ServerClock, 'now' | 's
   };
 }
 
+/** How far from the spot the camera stops, metres. */
+export const LOOK_FAR = 11;
 /**
  * Frame a point from the side the camera already looks from.
  * `force` moves a camera the GM has locked; without it a locked camera stays where it is.
@@ -157,7 +159,7 @@ export function lookAtPoint(ctx: AppContext, p: THREE.Vector3, force = true): vo
   if (!force && ctx.rig.isLocked()) return;
   const dir = ctx.rig.camera.position.clone().sub(ctx.rig.controls.target);
   dir.y = Math.max(dir.y, dir.length() * 0.45);
-  dir.setLength(11);
+  dir.setLength(LOOK_FAR);
   ctx.focusPlace(null);
   ctx.rig.flyTo({ position: p.clone().add(dir), target: p.clone() }, false, force);
   ctx.ui.setView(null);

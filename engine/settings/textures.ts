@@ -5,6 +5,7 @@
 // their mipmaps; WebGL has no sampler LOD bias, so anisotropy is the far detail the settings control.
 
 import * as THREE from 'three';
+import { drain } from '../core/steps.ts';
 import type { Detail } from './quality.ts';
 
 /** Images smaller than this on either side are never halved. */
@@ -130,7 +131,12 @@ function detailOne(t: THREE.Texture, d: Detail, host: TextureHost): boolean {
 
 /** Sets the detail on every texture of the materials under `root`. */
 export function applyTextureDetail(root: THREE.Object3D, d: Detail, host: TextureHost = domHost): void {
-  for (const t of texturesOf(root)) detailOne(t, d, host);
+  drain(textureDetailSteps(root, d, host));
+}
+
+/** applyTextureDetail in steps, one after each picture drawn smaller (engine/core/steps.ts). */
+export function* textureDetailSteps(root: THREE.Object3D, d: Detail, host: TextureHost = domHost): Generator<void, void, void> {
+  for (const t of texturesOf(root)) if (detailOne(t, d, host)) yield;
   if (d.half) return;
   // images halved through textures that have left the scene since (a faded mark, a deleted zone)
   for (const [src, o] of originals) restore(src, o);

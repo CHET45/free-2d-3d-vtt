@@ -216,11 +216,21 @@ export function decodeSight(data: SightData): SightGeometry {
  * geometry, not a guard against forgery.
  */
 export function sightHash(bytes: Uint8Array): string {
+  const steps = sightHashSteps(bytes);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** sightHash in steps of a mebibyte (engine/core/steps.ts runs them in slices of time). */
+export function* sightHashSteps(bytes: Uint8Array): Generator<void, string, void> {
   const skip = bytes.length >= HEAD && magicOf(bytes) === MAGIC;
   const from = skip ? BUILD_AT : bytes.length, to = skip ? HEAD : bytes.length;
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9 ^ (bytes.length - (to - from));
   for (let i = 0; i < bytes.length; i++) {
+    if ((i & 0xfffff) === 0xfffff) yield;
     if (i === from) {
       i = to - 1;
       continue;

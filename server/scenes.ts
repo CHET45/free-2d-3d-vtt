@@ -1,24 +1,34 @@
 // The scenes of the campaign for the GM's console section «Сцены» (server.mjs answers /gm/api/scenes* with it): the
-// list, the choice of the listed ones, the move of the table to another scene, a new 2D scene out of a picture, and the
-// settings of the 2D scene on the table. A scene is a folder of `scenes/`; the files written here are the ones a person
-// may write by hand (docs/guide/scene-files.md).
+// list, the choice of the listed ones, the move of the table to another scene, a new 2D scene out of a picture, a 3D one
+// out of a GLB file (level.ts), and the settings of the 2D scene or the level on the table. A scene is a folder of `scenes/`; the
+// files written here are the ones a person may write by hand (docs/guide/scene-files.md).
 
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { copyFile, cp, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assetKind, isAssetId, isId, slugify } from '../shared/ids.ts';
+import { LEVEL_FILE, readLevel, tippedBox } from '../shared/level.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { heightRefusal, IMAGE_RE, mapHeight, MAP_FLOORS, placesOutside, readMap2d, sameShape, wholeCopy } from '../shared/map2d.ts';
 import type { Map2d, MapVersion } from '../shared/map2d.ts';
 import type { AssetId } from '../shared/model.ts';
+import type { SceneGoing } from '../shared/protocol.ts';
 import { sniffImage } from '../shared/sniff.ts';
-import { floorShift } from './map-fit.ts';
-import type { FloorShift } from './map-fit.ts';
+import { levelOf, readSceneLevel, receiveModel } from './level.ts';
+import type { LevelData } from './level.ts';
+import { undone } from './half-done.ts';
+import { floorShift, levelFit, stretch } from './map-fit.ts';
+import type { Fit } from './map-fit.ts';
 import { copyFits, copyName, lookAt, MAP_BYTES, MAP_FILE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
+import { startOfSession } from './play-session.ts';
 import { META_FILE } from './scene-data.ts';
 import type { SceneData } from './scene-data.ts';
+import { sceneGoing } from './scene-going.ts';
+import type { Trip } from './scene-going.ts';
+import { noteText, openScenePlan, reordered, SCENE_NOTES } from './scene-plan.ts';
 import { replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
@@ -26,17 +36,19 @@ import type { Backups } from './store/backups.ts';
 export const SCENES_MAX = 200;
 /** A request body at most, bytes: the map, its places in Cyrillic and what JSON adds. */
 export const SCENES_BODY_BYTES = 1_000_000;
-/** A new scene being filled aside; one left by a server that was killed is removed after this long. */
+/** A new scene being filled aside. */
 const ASIDE = '_new-';
-const ASIDE_MS = 3_600_000;
 /** The scenes that come with the table: an update of the project replaces them, so the GM works on copies. */
 export const KIT: ReadonlySet<string> = new Set(['example', 'example-2d', 'example-crypt']);
 /** What a scene keeps in the campaign beside its folder: figurines, things, the fog drawn by hand, the open doors and what the characters saw, the drawing. */
 const OF_SCENE = ['tables', 'objects', 'masks', 'walls', 'sketches'];
+/** The same of a 3D scene, no JSON, by its folder and what follows the scene's name: the sight geometry, the boxes of its things and what the characters explored. */
+const BINARIES = [['sight', '.bin'], ['sight', '.frames.bin'], ['fog', '.bin']] as const;
 /** What a new scene starts with: 20 cells of 5 feet across. */
 const NEW_MAP = { width: 30, grid: { step: 1.5, offset: [0, 0] as [number, number], show: true, snap: true } };
 
-export type SceneKind = '2d' | '3d';
+/** `level`: a 3D scene made of a GLB file; the plain '3d' is made of code. */
+export type SceneKind = '2d' | '3d' | 'level';
 
 export interface SceneAnswer {
   code: number;
@@ -57,31 +69,44 @@ export interface ScenesOptions {
   current: string;
   /** Its map, when it is a 2D scene. */
   data: SceneData | null;
+  /** What it is made of, when it is a level. */
+  level?: LevelData | null;
   /** The folders that are scenes, and the kind of one (tools/config.mjs). */
   list(): string[];
   kind(id: string): SceneKind | null;
   /** Writes what the scene on the table has not written yet: its files are about to be copied. */
   settle(): void;
-  /** The map on the table is so many times wider and higher now: what stands on it goes along with the picture. */
-  fit(kx: number, kz: number, floors: FloorShift | null): Promise<void> | void;
+  /** The map or the level on the table has changed its size, turn or floors: what stands on it goes along. */
+  fit(fit: Fit): Promise<void> | void;
   /** Whether a figurine or a thing stands on a floor over the map on the table. */
   floorTaken(id: string): boolean;
   /** Runs a change of the map's size, the new map read at its end: the table follows it at once, not in parts. */
   resizing<T>(run: () => Promise<T>): Promise<T>;
-  /** The map on the table was saved. */
-  saved(): void;
+  /** The map or the level on the table was saved. `players`: they get another level now; of a map they hear as it is read anew. */
+  saved(players?: boolean): void;
   /** The bytes of an upload lie in the scene's folder now (pictures.ts `spent`). */
   spent?(id: AssetId): Promise<void>;
   /** Whether the server can move the table to another scene (tools/run.mjs runs it). */
   canSwitch: boolean;
   /** Makes the other scene ready while this one still runs: why it cannot be played, or null. */
-  prepare(to: string): Promise<string | null>;
+  prepare(to: string, trip?: Pick<Trip, 'signal' | 'page'>): Promise<string | null>;
+  /** What every page of the GM is told of a change of scene under way. */
+  going?(now: SceneGoing | null): void;
+  /** Whether the pages every level shares are built already: the first level a table ever opens waits for them. */
+  levelsBuilt(): boolean;
   /** Saves this scene and moves the table. */
   leave(to: string, title: string, party: boolean): void;
   log(line: string): void;
 }
 
 export interface ScenesApi {
+  /**
+   * «Новая сцена из файла GLB»: a scene out of the file that comes as the body of a request; `source` is its name. One at
+   * a time, and the table goes nowhere meanwhile.
+   */
+  createLevel(req: IncomingMessage, o: { title: string; source: string }): Promise<SceneAnswer>;
+  /** Removes what a killed server left half made: asked once the campaign is this server's own (server/store/lock.ts). */
+  sweep(): void;
   /** Null: nothing lives at this address. */
   handle(method: string | undefined, at: string, body: unknown): Promise<SceneAnswer | null>;
   title(id: string): string;
@@ -93,6 +118,8 @@ export interface ScenesApi {
   purge(ids: readonly string[]): Promise<number>;
   /** Runs when no change of the scenes' files is under way, and holds the next one back. */
   inTurn<T>(run: () => Promise<T>): Promise<T>;
+  /** The change of scene under way. */
+  going(): SceneGoing | null;
   /** Why nothing of the table may be changed now: it is going to another scene. */
   leaving(): string | null;
   /** The table goes for good: the change under way is finished, no other begins. Else why it cannot go now. */
@@ -104,7 +131,10 @@ const objOf = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Arra
 const refuse = (code: number, error: string, more: Obj = {}): SceneAnswer => ({ code, body: { error, ...more } });
 /** Where the GM reads why the server could not (engine/gm/table/server-log.ts). */
 export const WHY = 'Причина — в «Настройках», «Журнал сервера».';
+const PLANNING = ['/gm/api/scenes/order', '/gm/api/scenes/note'];
 const LEAVING = 'Стол переходит на другую сцену.';
+const BUILDING = 'Стол готовит другую сцену. Сцены и архив кампании подождут, пока он перейдёт или вы нажмёте «Остаться здесь».';
+const STAYING = 'Переход отменяется. Повторите через несколько секунд.';
 const words = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const pretty = (v: unknown): Buffer => Buffer.from(`${JSON.stringify(v, null, 2)}\n`, 'utf8');
 const plain = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -137,8 +167,11 @@ export function sceneIdFor(title: string, taken: (id: string) => boolean): strin
 }
 
 export function openScenes(o: ScenesOptions): ScenesApi {
-  const listFile = path.join(o.campaignDir, 'scenes.json');
+  const plan = openScenePlan(o);
   let switching = false;
+  /** «Остаться здесь» was pressed and the change has not wound up yet. */
+  let staying = false;
+  const going = sceneGoing({ now: () => performance.now(), tell: (g) => o.going?.(g) });
   /** One change of the scenes' files at a time: two tabs of the GM must not write between each other's checks. */
   let queue: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
@@ -146,15 +179,19 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     queue = next.catch(() => {});
     return next;
   };
-  for (const name of existsSync(o.scenesDir) ? readdirSync(o.scenesDir) : []) {
-    if (!name.startsWith(ASIDE)) continue;
-    const dir = path.join(o.scenesDir, name);
-    try {
-      if (Date.now() - statSync(dir).mtimeMs > ASIDE_MS) rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // held by another program: the next start tries again
+  /** A file of a level is on its way in. */
+  let uploading = false;
+  function sweep(): void {
+    for (const name of existsSync(o.scenesDir) ? readdirSync(o.scenesDir) : []) {
+      if (!name.startsWith(ASIDE)) continue;
+      try {
+        rmSync(path.join(o.scenesDir, name), { recursive: true, force: true });
+      } catch {
+        // held by another program: the next start tries again
+      }
     }
   }
+  const newAside = (): string => path.join(o.scenesDir, `${ASIDE}${randomBytes(6).toString('hex')}`);
 
   function metaIn(dir: string): Obj {
     try {
@@ -173,20 +210,12 @@ export function openScenes(o: ScenesOptions): ScenesApi {
 
   /** The GM's choice of the scenes listed, `campaign/scenes.json`; null when there is none yet. */
   function chosen(all: string[]): Set<string> | null {
-    try {
-      const { shown } = objOf(JSON.parse(readFileSync(listFile, 'utf8')));
-      if (Array.isArray(shown)) return new Set(shown.filter((x): x is string => all.includes(x)));
-    } catch {
-      /* no choice yet */
-    }
-    return null;
+    const shown = plan.shown();
+    return shown && new Set(shown.filter((id) => all.includes(id)));
   }
   const shownOf = (all: string[]): Set<string> => chosen(all) ?? new Set(all.filter((id) => existsSync(path.join(dirOf(id), META_FILE))));
-  async function writeShown(shown: Set<string>): Promise<void> {
-    const old = await readFile(listFile).catch(() => null);
-    const w = await replaceGuarded(listFile, pretty({ shown: [...shown].sort() }), old ? sha256(old) : null, { tmpDir: o.tmpDir });
-    if (w.state !== 'written') throw new Error(`campaign/scenes.json: ${w.state === 'busy' ? w.error : 'файл изменился в эту же минуту'}`);
-  }
+  /** Every scene in the GM's order, the removed ones too: one that comes back stands where it stood. */
+  const everyOne = (): string[] => plan.inOrder([...new Set([...o.list(), ...removed().map((s) => s.id)])].sort());
 
   interface Uploaded { from: string; name: string; w: number; h: number; copy: { from: string; name: string } | null }
   /**
@@ -215,9 +244,10 @@ export function openScenes(o: ScenesOptions): ScenesApi {
 
   const removedDir = path.join(o.campaignDir, 'backups', 'scenes-removed');
   const ofScene = (kind: string, id: string): string => path.join(o.campaignDir, kind, `${id}.json`);
+  const filesOf = (id: string): string[] => [...OF_SCENE.map((kind) => ofScene(kind, id)), ...BINARIES.map(([kind, end]) => path.join(o.campaignDir, kind, id + end)), ofScene(SCENE_NOTES, id)];
   /** A folder's name nobody has: nor a removed scene, nor files in the campaign that would put their figurines on the new map. */
   const freeId = (name: string): string => sceneIdFor(name, (x) => existsSync(dirOf(x))
-    || existsSync(path.join(removedDir, x)) || OF_SCENE.some((kind) => existsSync(ofScene(kind, x))));
+    || existsSync(path.join(removedDir, x)) || filesOf(x).some((file) => existsSync(file)));
 
   /** A folder moved; an antivirus looks into a new one for a moment. */
   async function moveFolder(from: string, to: string): Promise<void> {
@@ -230,16 +260,29 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       }
     }
   }
-  /** The scene is there already: a list that cannot be written is told beside the success, never instead of it. */
-  async function listed(id: string): Promise<{ note?: string }> {
+  /** The scene is there already: a list that cannot be written is told beside the success, never instead of it. `fresh`: it goes to the end of them. */
+  async function listed(id: string, fresh = true): Promise<{ note?: string }> {
+    const choice = chosen(o.list());
     try {
-      const choice = chosen(o.list());
-      if (choice) await writeShown(choice.add(id));
+      await plan.save({ ...(choice ? { shown: [...choice.add(id)].sort() } : {}), ...(fresh ? { order: [...everyOne().filter((x) => x !== id), id] } : {}) });
       return {};
     } catch (e) {
       o.log(`Список сцен не записан: ${plain(e)}`);
+      if (!choice) return {};
       return { note: 'В короткий список она не попала: поставьте галочку «Настроить список» и нажмите «Показать».' };
     }
+  }
+
+  /** Why the files of a scene of this kind cannot be played, or null; what is wrong with a scene of code only its build tells. */
+  async function dataProblem(id: string, dir: string): Promise<string | null> {
+    const kind = o.kind(id);
+    if (kind === 'level') {
+      const read = await readSceneLevel(dir);
+      return read.ok ? null : read.msg;
+    }
+    if (kind !== '2d') return null;
+    const read = await readSceneMap(dir);
+    return read.ok ? null : read.issues[0]?.msg ?? 'карта не читается';
   }
 
   async function copy(body: Obj): Promise<SceneAnswer> {
@@ -247,18 +290,18 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (typeof from !== 'string' || !o.list().includes(from)) return refuse(400, 'Нет такой сцены.');
     const both = twice(from);
     if (both) return refuse(409, both);
-    if (o.kind(from) !== '2d') return refuse(400, 'Скопировать можно только плоскую сцену: объёмная собирается из кода.');
+    if (o.kind(from) === '3d') return refuse(400, 'Эту сцену не скопировать: она собирается из кода.');
     const name = words(body.title, LIMITS.title);
     if (!name) return refuse(400, 'Дайте сцене название.');
     if (o.list().length >= SCENES_MAX) return refuse(409, `Сцен уже слишком много (${SCENES_MAX}).`);
-    const aside = path.join(o.scenesDir, `${ASIDE}${randomBytes(6).toString('hex')}`);
+    const aside = newAside();
     const id = freeId(name);
     const made: string[] = [];
     try {
       await cp(dirOf(from), aside, { recursive: true });
       await writeFile(path.join(aside, META_FILE), pretty({ ...metaOf(from), title: name }));
-      const read = await readSceneMap(aside);
-      if (!read.ok) return refuse(400, `Эта сцена не открывается: ${read.issues[0]?.msg ?? 'карта не читается'}.`);
+      const wrong = await dataProblem(from, aside);
+      if (wrong !== null) return refuse(400, `Эта сцена не открывается: ${wrong}.`);
       if (body.table === true) {
         if (from === o.current) o.settle();
         for (const kind of OF_SCENE) {
@@ -271,6 +314,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
         }
       }
       await moveFolder(aside, path.join(o.scenesDir, id));
+      await plan.copyNote(from, id).catch((e: unknown) => o.log(`Заметка к копии сцены не записана: ${plain(e)}`));
       o.log(`Копия сцены «${title(from)}»: scenes/${id}`);
       return { code: 200, body: { ok: true, id, title: name, ...await listed(id) } };
     } catch (e) {
@@ -282,13 +326,38 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     }
   }
 
+  async function order(ids: unknown): Promise<SceneAnswer> {
+    if (!Array.isArray(ids)) return refuse(400, 'Нет такой сцены.');
+    try {
+      await plan.save({ order: reordered(everyOne(), ids.filter((x): x is string => typeof x === 'string')) });
+    } catch (e) {
+      o.log(`Список сцен не записан: ${plain(e)}`);
+      return refuse(500, 'Список не сохранился. Попробуйте ещё раз.');
+    }
+    return { code: 200, body: { ok: true } };
+  }
+
+  async function writeNote(b: Obj): Promise<SceneAnswer> {
+    if (typeof b.id !== 'string' || !o.list().includes(b.id)) return refuse(400, 'Нет такой сцены.');
+    const text = noteText(b.text);
+    if (text === null) return refuse(400, `Заметка длиннее ${LIMITS.notes} знаков.`);
+    try {
+      const other = await plan.setNote(b.id, text, noteText(b.was) ?? '');
+      if (other) return refuse(409, 'Эту заметку изменили в другом окне.', { note: other.now });
+    } catch (e) {
+      o.log(`Заметка к сцене не записана: ${plain(e)}`);
+      return refuse(500, `Заметка не сохранилась. ${WHY}`);
+    }
+    return { code: 200, body: { ok: true, note: text } };
+  }
+
   /** The folder goes to the backups; its figurines and things stay in the campaign and wait for it to come back. */
   async function remove(id: unknown): Promise<SceneAnswer> {
     if (typeof id !== 'string' || !o.list().includes(id)) return refuse(400, 'Нет такой сцены.');
     if (id === o.current) return refuse(409, 'Эта сцена на столе. Сначала перейдите на другую.');
     if (KIT.has(id)) return refuse(400, 'Это сцена-пример: её можно только скрыть.');
     if (!own(id)) return refuse(400, 'Эта сцена лежит в папке проекта: её можно только скрыть.');
-    if (o.kind(id) !== '2d') return refuse(400, 'Объёмная сцена собирается из кода: её папку уберите сами.');
+    if (o.kind(id) === '3d') return refuse(400, 'Эта сцена собирается из кода: её папку уберите сами.');
     if (existsSync(path.join(removedDir, id))) return refuse(409, `Среди удалённых уже есть папка ${id}. Верните ту сцену или переименуйте папку этой.`);
     const name = title(id);
     try {
@@ -314,7 +383,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       o.log(`Сцена ${id} не возвращена: ${plain(e)}`);
       return refuse(500, 'Сцена не возвращена: её файлы заняты другой программой. Попробуйте ещё раз.');
     }
-    return { code: 200, body: { ok: true, ...await listed(id) } };
+    return { code: 200, body: { ok: true, ...await listed(id, false) } };
   }
   const removed = (): ReturnType<ScenesApi['removed']> => (existsSync(removedDir) ? readdirSync(removedDir) : []).filter((id) => isId(id)).flatMap((id) => {
     const dir = path.join(removedDir, id);
@@ -330,8 +399,8 @@ export function openScenes(o: ScenesOptions): ScenesApi {
         await rm(dir, { recursive: true });
         // a folder of the same name put back by hand owns these files now
         if (!existsSync(dirOf(id))) {
-          await Promise.all(OF_SCENE.map((kind) => rm(ofScene(kind, id), { force: true })));
-          await Promise.all([...OF_SCENE, 'scenes'].map((kind) => rm(path.join(o.campaignDir, 'backups', kind, id), { recursive: true, force: true })));
+          await Promise.all(filesOf(id).map((file) => rm(file, { force: true })));
+          await Promise.all([...OF_SCENE, 'sight', 'fog', 'scenes', SCENE_NOTES].map((kind) => rm(path.join(o.campaignDir, 'backups', kind, id), { recursive: true, force: true })));
         }
         gone++;
         o.log(`Удалённая сцена «${name}» убрана насовсем`);
@@ -354,7 +423,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (!read.ok) return refuse(400, sentence(read.issues[0]?.msg ?? 'карта не читается'));
     if (heightRefusal(read.value.width, mapHeight(read.value.width, pic.w, pic.h))) return refuse(400, 'Картинка слишком узкая и высокая для карты.');
     // the folder is filled aside and moved in whole, so nobody meets a scene without its picture
-    const aside = path.join(o.scenesDir, `${ASIDE}${randomBytes(6).toString('hex')}`);
+    const aside = newAside();
     try {
       await mkdir(aside, { recursive: true });
       for (const p of [pic, ...(pic.copy ? [pic.copy] : [])]) await copyFile(p.from, path.join(aside, p.name));
@@ -374,7 +443,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
   }
 
   /** A file of the scene replaced as the store does it: the old bytes to backups (when `kept`), the new ones whole or not at all. */
-  async function replace(id: string, file: string, bytes: Buffer, kept?: 'map' | 'meta'): Promise<string | null> {
+  async function replace(id: string, file: string, bytes: Buffer, kept?: 'map' | 'level' | 'meta'): Promise<string | null> {
     const target = path.join(o.scenesDir, id, file);
     const old = await readFile(target).catch(() => null);
     if (old?.equals(bytes)) return null;
@@ -384,6 +453,19 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     });
     if (w.state === 'written') return null;
     return w.state === 'busy' ? w.error : 'файл изменился в эту же минуту';
+  }
+
+  /**
+   * The scene's file and what stands on the table change together: a server killed in between finds both at its next start
+   * as they were before, and one that throws half way puts them back at once (half-done.ts).
+   */
+  async function together(id: string, file: string, run: () => Promise<string | null>): Promise<string | null> {
+    o.settle();
+    return undone(o.campaignDir, [path.join(o.scenesDir, id, file), ...OF_SCENE.map((kind) => ofScene(kind, id)), startOfSession(o.campaignDir, id)], async () => {
+      const failed = await o.resizing(run);
+      o.settle();
+      return failed;
+    });
   }
 
   async function save(body: Obj): Promise<SceneAnswer> {
@@ -450,10 +532,10 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       return replace(id, MAP_FILE, map, 'map');
     };
     try {
-      const problem = body.carry !== true && shift === null ? await write() : await o.resizing(async () => {
+      const problem = body.carry !== true && shift === null ? await write() : await together(id, MAP_FILE, async () => {
         const failed = await write();
         if (failed !== null) return failed;
-        await o.fit(...(body.carry === true ? [read.value.width / now.size.w, height / now.size.h] as const : [1, 1] as const), shift);
+        await o.fit(body.carry === true ? stretch(read.value.width / now.size.w, height / now.size.h, shift) : stretch(1, 1, shift));
         await o.data?.read(true);
         return null;
       });
@@ -466,6 +548,46 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     }
     const after = await o.data.read(true);
     o.saved();
+    return { code: 200, body: { ok: true, rev: after?.rev } };
+  }
+
+  /** «Настроить уровень»: what the GM may set of the level on the table; the rest stays as the file of the model gave it. */
+  async function saveLevel(body: Obj): Promise<SceneAnswer> {
+    const id = o.current;
+    const now = await o.level?.forGm() ?? null;
+    if (body.id !== id || !o.level || now === null) return refuse(400, 'Настроить можно только уровень, который сейчас на столе.');
+    if (body.base !== now.rev) return refuse(409, 'Уровень уже изменили в другой вкладке.', { rev: now.rev });
+    if (!own(id)) return refuse(400, 'Эта сцена лежит в папке проекта, при обновлении её заменят. Сделайте копию в разделе «Сцены» и меняйте её.');
+    if (!isId(id)) return refuse(400, `Папка сцены называется «${id}». Чтобы менять уровень в браузере, назовите её латинскими строчными буквами, цифрами и дефисом.`);
+    const name = words(body.title, LIMITS.title);
+    if (!name) return refuse(400, 'Дайте сцене название.');
+    const under = words(body.subtitle, LIMITS.title);
+    const was = await readSceneLevel(dirOf(id));
+    if (!was.ok) return refuse(409, `Файл сцены сейчас не читается: ${was.msg}.`);
+    const { scale, turn, tip, cut, entry, light, doors } = body;
+    // stood up another way, its box is another one too
+    const quarters = (typeof tip === 'number' ? tip : 0) - (was.value.tip ?? 0);
+    const read = readLevel({ ...was.value, scale, turn, tip, box: tippedBox(was.value.box, quarters), cut, entry, light, doors });
+    if (!read.ok) return refuse(400, `Не сохранилось: ${read.msg}.`);
+    const { subtitle: _, ...kept } = metaOf(id);
+    const told = (await o.level.forPlayers())?.rev;
+    const fit = levelFit(was.value, read.value);
+    const write = (): Promise<string | null> => replace(id, LEVEL_FILE, pretty(read.value), 'level');
+    try {
+      const problem = fit === null ? await write() : await together(id, LEVEL_FILE, async () => {
+        const failed = await write();
+        if (failed === null) await o.fit(fit);
+        return failed;
+      });
+      if (problem) return refuse(500, `Уровень не сохранился: ${problem}. Попробуйте ещё раз.`);
+      const second = await replace(id, META_FILE, pretty({ ...kept, title: name, ...(under ? { subtitle: under } : {}) }), 'meta');
+      if (second) return refuse(500, `Уровень сохранился, а название и подпись нет: ${second}. Попробуйте ещё раз.`, { rev: (await o.level.forGm())?.rev });
+    } catch (e) {
+      o.log(`Уровень сцены «${id}» не сохранился: ${plain(e)}`);
+      return refuse(500, `Уровень не сохранился. ${WHY}`);
+    }
+    const after = await o.level.forGm();
+    o.saved((await o.level.forPlayers())?.rev !== told);
     return { code: 200, body: { ok: true, rev: after?.rev } };
   }
 
@@ -548,6 +670,43 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     return { code: 200, body: { versions: list } };
   }
 
+  async function createLevel(req: IncomingMessage, { title: said, source }: { title: string; source: string }): Promise<SceneAnswer> {
+    if (switching) return refuse(409, leaving()!);
+    if (uploading) return refuse(409, 'Другой файл ещё загружается. Подождите, пока он загрузится.');
+    const name = words(said, LIMITS.title);
+    if (!name) return refuse(400, 'Дайте сцене название.');
+    if (o.list().length >= SCENES_MAX) return refuse(409, `Сцен уже слишком много (${SCENES_MAX}).`);
+    uploading = true;
+    const aside = newAside();
+    try {
+      await mkdir(aside, { recursive: true });
+      // outside the scenes' queue: a file is minutes on its way, and the other scenes may be changed meanwhile
+      const part = path.join(aside, 'upload.part');
+      const lost = await receiveModel(req, part);
+      if (lost) return refuse(lost.code, lost.error);
+      const made = await levelOf(part, aside, words(source, 200));
+      if (!made.ok) return refuse(made.code, made.error);
+      await rm(part);
+      await writeFile(path.join(aside, META_FILE), pretty({ title: name }));
+      await writeFile(path.join(aside, LEVEL_FILE), pretty(made.level));
+      return await inTurn(async () => {
+        const id = freeId(name);
+        await moveFolder(aside, path.join(o.scenesDir, id));
+        o.log(`Новая сцена «${name}» из файла GLB: scenes/${id}`);
+        const { note } = await listed(id);
+        const slow = o.levelsBuilt() ? '' : 'Первую сцену из файла стол открывает дольше, до нескольких минут: он готовит для неё страницы. Следующие откроются сразу.';
+        return { code: 200, body: { ok: true, id, title: name, ...(note || slow ? { note: [note, slow].filter(Boolean).join(' ') } : {}) } };
+      });
+    } catch (e) {
+      o.log(`Новая сцена из файла GLB не сделана: ${plain(e)}`);
+      const full = typeof e === 'object' && e !== null && 'code' in e && e.code === 'ENOSPC';
+      return full ? refuse(507, 'Сцена не создана: на диске кончилось место.') : refuse(500, `Сцена не создана: файлы не записались. ${WHY}`);
+    } finally {
+      await rm(aside, { recursive: true, force: true }).catch(() => {});
+      uploading = false;
+    }
+  }
+
   /** `party`: the players' figurines go along. */
   async function move(to: unknown, party: boolean): Promise<SceneAnswer> {
     if (!o.canSwitch) return refuse(409, 'Сервер запущен без переключения сцен');
@@ -555,24 +714,31 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (to === o.current) return { code: 200, body: { ok: true } };
     const both = twice(to);
     if (both) return refuse(409, both);
-    if (switching) return refuse(409, 'Переход уже идёт');
+    if (switching) return refuse(409, staying ? STAYING : 'Переход уже идёт');
+    if (uploading) return refuse(409, 'Загружается файл новой сцены: перейдите, когда он загрузится.');
     switching = true;
+    const trip = going.begin(to, title(to));
     // what is being written is finished first; nothing new begins
     await queue;
     // the other scene is checked and built while this one still runs: one that fails leaves the table here
     let problem: string | null = null;
     try {
-      if (o.kind(to) === '2d') {
-        const read = await readSceneMap(dirOf(to));
-        if (!read.ok) problem = read.issues[0]?.msg ?? 'карта не читается';
-      }
-      problem ??= await o.prepare(to);
+      problem = await dataProblem(to, dirOf(to));
+      if (problem === null && !trip.signal.aborted) problem = await o.prepare(to, trip);
     } catch (e) {
       // the channel to tools/run.mjs is gone: no build can be asked for
       problem = plain(e) || 'ошибка сборки';
     }
+    // a note sent while it was built
+    for (let last: unknown = null; last !== queue;) await (last = queue);
+    if (trip.signal.aborted || (problem === null && !trip.start())) {
+      [switching, staying] = [false, false];
+      o.log(`Ведущий остался на сцене «${o.current}», переход на «${to}» отменён.`);
+      return { code: 200, body: { ok: true, stayed: true } };
+    }
     if (problem !== null) {
       switching = false;
+      trip.end();
       o.log(`Сцена «${to}» не открывается, стол остаётся на «${o.current}».`);
       // without the colour codes Vite writes for a terminal
       const short = problem.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').replace(/\s+/g, ' ').trim();
@@ -581,15 +747,20 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     return { code: 200, body: { ok: true }, after: () => o.leave(to, title(to), party) };
   }
 
+  const leaving = (): string | null => (!switching ? null : staying ? STAYING : (going.now()?.step ?? 'start') === 'start' ? LEAVING : BUILDING);
+
   return {
+    createLevel,
+    sweep,
     title,
     dirOf,
     removed,
     purge: (ids) => inTurn(() => purge(ids)),
     inTurn,
-    leaving: () => (switching ? LEAVING : null),
+    going: () => going.now(),
+    leaving,
     async depart() {
-      if (switching) return LEAVING;
+      if (switching) return leaving();
       switching = true;
       await queue;
       return null;
@@ -599,12 +770,22 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       if (method === 'GET' && at === '/gm/api/scenes') {
         const all = o.list();
         const shown = shownOf(all);
-        const scenes = all.map((id) => ({ id, title: title(id), shown: shown.has(id), kind: o.kind(id), kit: KIT.has(id) || !own(id) }));
-        return { code: 200, body: { current: o.current, canSwitch: o.canSwitch, scenes, removed: removed().map((s) => ({ id: s.id, title: s.title })) } };
+        const scenes = plan.inOrder(all).map((id) => {
+          const note = plan.note(id);
+          return { id, title: title(id), shown: shown.has(id), kind: o.kind(id), kit: KIT.has(id) || !own(id), ...(note ? { note } : {}) };
+        });
+        return { code: 200, body: { current: o.current, canSwitch: o.canSwitch, scenes, removed: removed().map((s) => ({ id: s.id, title: s.title })), going: going.now() } };
       }
       if (method === 'GET' && at === '/gm/api/scenes/versions') return versions();
       if (method !== 'POST') return null;
-      if (switching && at !== '/gm/api/scenes/switch') return refuse(409, LEAVING);
+      if (at === '/gm/api/scenes/stay') {
+        // another page of the GM may have asked already: that is what this one wants too
+        if (going.stay()) staying = true;
+        return staying ? { code: 200, body: { ok: true } } : refuse(409, switching ? 'Поздно: стол уже переходит на новую сцену.' : 'Перехода сейчас нет.');
+      }
+      // the GM writes on while the next scene is built: nothing of either scene changes with it
+      const planning = PLANNING.includes(at) && going.now() !== null && going.now()?.step !== 'start';
+      if (switching && !planning && at !== '/gm/api/scenes/switch') return refuse(409, leaving()!);
       switch (at) {
         case '/gm/api/scenes/shown': return inTurn(async () => {
           const all = o.list();
@@ -613,19 +794,22 @@ export function openScenes(o: ScenesOptions): ScenesApi {
           if (b.shown) shown.add(b.id);
           else shown.delete(b.id);
           try {
-            await writeShown(shown);
+            await plan.save({ shown: [...shown].sort() });
           } catch (e) {
             o.log(`Список сцен не записан: ${plain(e)}`);
             return refuse(500, 'Список не сохранился. Попробуйте ещё раз.');
           }
           return { code: 200, body: { ok: true } };
         });
+        case '/gm/api/scenes/order': return inTurn(() => order(b.ids));
+        case '/gm/api/scenes/note': return inTurn(() => writeNote(b));
         case '/gm/api/scenes/switch': return move(b.to, b.party === true);
         case '/gm/api/scenes/new': return inTurn(() => create(b));
         case '/gm/api/scenes/copy': return inTurn(() => copy(b));
         case '/gm/api/scenes/remove': return inTurn(() => remove(b.id));
         case '/gm/api/scenes/restore': return inTurn(() => restore(b.id));
         case '/gm/api/scenes/map': return inTurn(() => save(b));
+        case '/gm/api/scenes/level-setup': return inTurn(() => saveLevel(b));
         case '/gm/api/scenes/small': return inTurn(() => smallCopy(b));
         default: return null;
       }

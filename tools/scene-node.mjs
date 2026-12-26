@@ -22,7 +22,7 @@ function installHooks(scene) {
     return;
   }
   const dir = sceneDir(scene);
-  if (sceneKind(scene) === '2d') throw new Error(`scene-node: «${scene}» is a 2D scene (map.json), there is no scene.ts to build`);
+  if (sceneKind(scene) !== '3d') throw new Error(`scene-node: «${scene}» has no scene.ts to build`);
   hooked = scene;
   registerHooks({
     resolve(specifier, context, next) {
@@ -96,12 +96,32 @@ async function readAsset(address) {
 
 const url = (rel) => pathToFileURL(join(ROOT, rel)).href;
 
+/**
+ * The GLB files of the scene's `assets`, read as the page reads them before it builds: `files`, each
+ * `{ id, file, facts, problem }`, `problem` the refusal of a level over its caps (`caps`, shared/glb.ts GLB_LEVEL) or
+ * null; `textures`, the GPU bytes the page brings a file's pictures down to (engine/scene-assets.ts).
+ */
+export async function levelFiles(scene) {
+  installHooks(scene);
+  installDom(scene);
+  const { describeGlb, glbProblem, GLB_LEVEL } = await import(url('shared/glb.ts'));
+  const { TEXTURES, TEXTURES_WEAK } = await import(url('engine/scene-assets.ts'));
+  const def = (await import('@scene/scene')).default;
+  const out = [];
+  for (const [id, address] of Object.entries(def.assets ?? {})) {
+    const facts = describeGlb(new Uint8Array(await readAsset(address)));
+    out.push({ id, file: fileURLToPath(address), facts, problem: glbProblem(facts, GLB_LEVEL) });
+  }
+  return { files: out, caps: GLB_LEVEL, textures: { full: TEXTURES.budget, weak: TEXTURES_WEAK.budget } };
+}
+
 /** The scene built as a page builds it: `{ THREE, def, scene, built, pieces }`. */
 export async function buildScene(scene) {
   installHooks(scene);
   installDom(scene);
   const THREE = await import('three');
-  const { createBuilder } = await import(url('engine/scene.ts'));
+  const { buildSteps, createBuilder } = await import(url('engine/scene.ts'));
+  const { drain } = await import(url('engine/core/steps.ts'));
   const { createMaterials } = await import(url('engine/core/materials.ts'));
   const { createScenePieces } = await import(url('engine/scene-pieces.ts'));
   const { loadAssets } = await import(url('engine/scene-assets.ts'));
@@ -109,7 +129,7 @@ export async function buildScene(scene) {
   const assets = await loadAssets(def.assets ?? {}, { read: readAsset, pictures: false });
   const root = new THREE.Scene();
   const { builder, finish } = createBuilder(def, root, createMaterials(), { assets });
-  def.build(builder);
+  drain(buildSteps(def, builder));
   const built = finish();
   return { THREE, def, scene: root, built, pieces: createScenePieces(built) };
 }

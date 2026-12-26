@@ -25,7 +25,7 @@ What to keep in mind while reading:
   build fails if they do. Public code reaches them through slots, never by import.
 - **The same operations run in two places.** `server/ops.ts` and `server/object-ops.ts` work over a world without a disk
   (`server/world-core.ts`), so the character workshop runs a whole table inside one page.
-- **A scene is a folder.** A 3D scene is code (`scene.ts`, `gm.ts`), a 2D scene is a picture with `map.json`.
+- **A scene is a folder.** A 3D scene is code (`scene.ts`, `gm.ts`), a 2D scene is a picture with `map.json`, a level is a GLB file with `level.json` (a 3D scene without code).
 - **An ability is a JSON file.** Its card and its animation are data; the blocks it is made of are in `shared/fx/` (what
   they mean) and `engine/fx/` (how they look).
 

@@ -49,7 +49,7 @@ if (tooOld) {
 // what loads TypeScript comes only after the word about the version
 const { buildScene, upToDate } = await import('./build.mjs');
 const { buildApart, plain } = await import('./build-apart.mjs');
-const { findScene, listScenes } = await import('./config.mjs');
+const { findScene, LEVELS, listScenes, samePages } = await import('./config.mjs');
 const { gmLink } = await import('../server/gm-enter.mjs');
 const { LOST_EXIT, SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, startServer, startTunnel } = await import('../server/server.mjs');
 const { portTaken, settlePort } = await import('./port.mjs');
@@ -140,15 +140,24 @@ let link = null;
 let current = null;
 /** Parent: the build of a scene the child asked for, the next one waits for it. Never rejects. */
 let building = Promise.resolve(null);
+/** Parent: the builds asked for and not over yet, of this child and of those before it. `give`: nobody waits for it; `now`: it is ended wherever it is. */
+const jobs = new Set();
+/**
+ * The parent: one of the scenes `keep` is wanted now, so a build given up is not waited for. One that writes into the pages of
+ * these very scenes goes on: cut off, they would have to be built from the start.
+ */
+function hurry(keep) {
+  for (const b of jobs) if (b.give.signal.aborted && !keep.some((id) => samePages(b.scene, id))) b.now.abort();
+}
 
 /**
  * The parent: makes a scene ready for a switch while the table plays on. A scene that must be built is built in a process
  * of its own, which ends when the GM stays where he is (`signal`). Never rejects.
  */
-async function prepareScene(id, { signal, onPage }) {
+async function prepareScene(id, { signal, now, onPage }) {
   try {
     if (signal.aborted) return { error: null, dropped: true };
-    if (!upToDate(id)) return await buildApart(id, { signal, onPage });
+    if (!upToDate(id)) return await buildApart(id, { signal, now, onPage });
     await buildScene(id, { ifNeeded: true });
     return { error: null, dropped: false };
   } catch (err) {
@@ -157,6 +166,7 @@ async function prepareScene(id, { signal, onPage }) {
 }
 
 async function pickScene() {
+  if (opts.scene === LEVELS) throw new Error(`«${LEVELS}» не сцена, а общие страницы сцен из файла GLB. Назовите саму сцену.`);
   if (opts.scene) return opts.scene;
   const scenes = listScenes();
   if (!scenes.length) throw new Error(`В папке scenes нет ни одной сцены. Создайте: ${launcher('new-scene')}`);
@@ -491,6 +501,7 @@ async function parent() {
   for (;;) {
     if (!dev) {
       // one that a server gone meanwhile had asked for may still write a page into the same folder
+      hurry([scene]);
       await building;
       try {
         await buildScene(scene, { ifNeeded: true });
@@ -555,24 +566,27 @@ async function parent() {
         if (m && typeof m === 'object' && typeof m.prepare === 'string') {
           // one build at a time: a switch asked again after the server stopped waiting must not build into the same
           // output beside the first build
-          const ask = new AbortController();
+          const ask = { scene: m.prepare, give: new AbortController(), now: new AbortController() };
           asks.set(m.id, ask);
+          jobs.add(ask);
+          hurry([scene, m.prepare]);
           const onPage = (n, of) => {
-            if (kid.connected && !ask.signal.aborted) kid.send({ building: m.id, page: n, of });
+            if (kid.connected && !ask.give.signal.aborted) kid.send({ building: m.id, page: n, of });
           };
-          building = building.then(() => prepareScene(m.prepare, { signal: ask.signal, onPage })).then(({ error, dropped }) => {
+          building = building.then(() => prepareScene(m.prepare, { signal: ask.give.signal, now: ask.now.signal, onPage })).then(({ error, dropped }) => {
             asks.delete(m.id);
+            jobs.delete(ask);
             if (dropped) return void say(`\nСборка сцены «${m.prepare}» брошена.`);
             if (error) complain(`\nСцена «${m.prepare}» не собралась:\n${error}`);
             if (kid.connected) kid.send({ prepared: m.prepare, id: m.id, error });
           });
         }
         // the GM stays where he is
-        if (m && typeof m === 'object' && 'drop' in m) asks.get(m.drop)?.abort();
+        if (m && typeof m === 'object' && 'drop' in m) asks.get(m.drop)?.give.abort();
       });
       kid.on('exit', (code, signal) => {
         current = null;
-        for (const ask of asks.values()) ask.abort();
+        for (const ask of asks.values()) ask.give.abort();
         if (takeBack && !ready && code !== 0 && !stopping) return resolve({ start: home, previous: null, failed: false, takeBack: true });
         const then = afterChild({ code, ready, asked, stopping, scene, previous, dev, crashes });
         then.archive = wantsArchive && 'start' in then;

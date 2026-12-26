@@ -87,7 +87,7 @@ function raw(entries: Raw[]): string {
 const OLD = { 'campaign/settings.json': 'old', 'campaign/players.json': 'keys', 'campaign/backups/tables/inn/1.json': 'copy', 'scenes/inn/map.json': 'old inn', 'scenes/yard/map.json': 'yard', 'state/inn.json': 'old', 'state/last.txt': 'inn', 'gm-key': 'KEY' };
 
 test('what one table packs another takes: everything in its place, and what was there in a dated folder', async () => {
-  const from = table('restore-from', { 'campaign/settings.json': 'new', 'campaign/characters/rin.json': '{}', 'campaign/chronicle/1.jsonl': '', 'campaign/players.json': 'their keys', 'scenes/inn/map.json': 'new inn', 'scenes/inn/tokens/a.webp': 'x', 'state/inn.json': 'new' });
+  const from = table('restore-from', { 'campaign/settings.json': 'new', 'campaign/characters/rin.json': '{}', 'campaign/chronicle/1.jsonl': '', 'campaign/players.json': 'their keys', 'campaign/scenes.json': 'order', 'campaign/scene-notes/inn.json': '{"v":1}', 'scenes/inn/map.json': 'new inn', 'scenes/inn/tokens/a.webp': 'x', 'state/inn.json': 'new' });
   const parts: Uint8Array[] = [];
   const list = await archiveList({ campaignDir: from.at.campaignDir, stateDir: from.at.stateDir, scenes: [{ id: 'inn', dir: path.join(from.root, 'scenes', 'inn') }] });
   for await (const p of archiveBytes(list)) parts.push(p);
@@ -96,10 +96,10 @@ test('what one table packs another takes: everything in its place, and what was 
 
   const to = table('restore-to', OLD);
   const r = await to.restore(archive);
-  assert.deepEqual([r.files, r.scenes, r.left, r.kept], [6, ['inn'], [], path.join(to.root, COPY)]);
+  assert.deepEqual([r.files, r.scenes, r.left, r.kept], [8, ['inn'], [], path.join(to.root, COPY)]);
   assert.deepEqual(to.files(), [
     `${COPY}/campaign/backups/tables/inn/1.json`, `${COPY}/campaign/players.json`, `${COPY}/campaign/settings.json`, `${COPY}/scenes/inn/map.json`, `${COPY}/state/inn.json`, `${COPY}/state/last.txt`,
-    'campaign/campaign-mark.json', 'campaign/characters/rin.json', 'campaign/chronicle/1.jsonl', 'campaign/settings.json', 'gm-key', 'scenes/inn/map.json', 'scenes/inn/tokens/a.webp', 'scenes/yard/map.json', 'state/inn.json',
+    'campaign/campaign-mark.json', 'campaign/characters/rin.json', 'campaign/chronicle/1.jsonl', 'campaign/scene-notes/inn.json', 'campaign/scenes.json', 'campaign/settings.json', 'gm-key', 'scenes/inn/map.json', 'scenes/inn/tokens/a.webp', 'scenes/yard/map.json', 'state/inn.json',
   ].sort());
   assert.deepEqual([to.read('campaign/settings.json'), to.read('scenes/inn/map.json'), to.read(`${COPY}/campaign/settings.json`)], ['new', 'new inn', 'old']);
 

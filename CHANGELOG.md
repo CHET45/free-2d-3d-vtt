@@ -8,6 +8,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **A 3D scene from a GLB file, right in the browser.** “Scenes” → “New scene from a GLB file” takes a level made in Blender or
+  downloaded from Sketchfab, up to 100 MB. The table guesses its size, the entrance, the roof and the doors, and “Set up the
+  level” corrects them on the scene itself. With the fog of war on, walls and closed doors hide what lies behind them. No code and no restart.
+- **A scene that does not open** no longer keeps the game master on it: the card of the error lists the other scenes.
 - **The fog on a flat map no longer goes with the picture.** When the browser started its video process anew (a phone woke up, the
   memory ran short), the map came back without its fog and its figures until something was drawn anew, and a player saw what the
   fog hides. All versions before have this. Now the map stays dark until the whole picture is back.
@@ -97,6 +101,12 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   made of plain hills, without floors the fog knows, they do not see it.
 - Flat map: `Ctrl` with the wheel of a mouse zooms as smoothly as without it, `Esc` puts the figure in your hand back, a large
   figure stays on the map at its edge, and a portrait that did not load is asked for again.
+- A level from a `.glb` file has limits: 2,000,000 triangles, 4,096 parts and 250 MB per file. A larger one is refused with
+  the name of the file and its numbers, and `node tools/sight.mjs <scene> --check` says the same before the game. A heavy
+  level freezes the loading screen far less: its pictures and its geometry, and the GM's sight geometry of it, are
+  prepared bit by bit, and on «Низкое» its pictures are made smaller while it loads. The percent on the loading screen
+  moves while the file downloads and its pictures are prepared. `--check` also sums the files of a scene and warns when
+  together they are over the limits of one file.
 - 3D: raising the graphics settings brings the lights of effects and the sharper textures of figure models without a reload,
   and turning shadows off no longer stalls the page. An edit the server does not answer goes again with longer and longer
   waits; after about a minute the table shows the saved value again and says the edit may be not saved, and a note you typed
@@ -191,6 +201,12 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the players, with the hit points of their sheets. “Show” reveals them together, “Remove” takes them off.
 - **Private messages.** In the log the game master chooses one player or several and writes to them alone; the message comes up
   over the bottom panel, and the log's button wears the number of messages not read yet, on a phone too. “Reply” answers in private.
+- **The scenes in the order of your evening, with a note to each.** In the full list of “Scenes” a scene is dragged by its handle or moved
+  with “↑” and “↓”; a new one goes to the end, one brought back to its old place. **Note** keeps your own words about a scene:
+  in the list, and in “Scene” while it is on the table, on a phone too. Players never get them; the archive of the campaign has them.
+- **You see what a change of scene is doing.** While the table makes the next scene ready, “Scenes” shows the step and the time it
+  has taken, on every page of the game master, and **Stay here** calls the change off; the game goes on meanwhile. The
+  curtain says whether the scene before is closing or the new one is starting, and counts the seconds when it takes long.
 - **From scene to scene in one piece.** While the game master opens another scene, every page shows a calm curtain instead of a
   lost connection and goes there by itself; if the new scene does not start, the curtain goes and everybody is where they were.
   With “With the party” ticked, the players' figures come out at the entrance of the new scene without a press. A game master

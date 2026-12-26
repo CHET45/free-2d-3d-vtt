@@ -20,7 +20,8 @@
   .obj-card .obj-card-head .icon-btn.small { width: 40px; height: 40px; }
   /* a card lies half over the menus of the panel here: a menu open for a moment goes over it */
   .hud > .sh-pops { z-index: 41; }
-  .gm-console .gm-scenes-list .btn { min-height: 40px; }
+  .gm-console .gm-scenes-list .btn, .gm-console .gm-scene-note-short { min-height: 40px; }
+  .gm-console .gm-scenes-list .sheet-drag { min-width: 40px; min-height: 40px; }
   .floors .floors-go { min-height: 40px; }
   .floors .floors-open { width: 40px; }
   .gm-rail .gm-rail-item { min-height: 44px; }

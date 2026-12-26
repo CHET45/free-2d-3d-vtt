@@ -112,7 +112,7 @@ k.sighted(() => k.span(0, 0.9, 7.9, 10, 1.0, 8.0, m.darkWood), false);  // the r
 
 ### b.asset(id, pick?) — a model from a GLB file
 
-A level or separate props made in Blender or another editor. The `.glb` file lies in the folder of the scene, the field `assets` gives it a name, and the kit places the model like any other geometry.
+A level or separate props made in Blender or another editor. The `.glb` file lies in the folder of the scene, the field `assets` gives it a name, and the kit places the model like any other geometry. If the level is ready and needs no code, upload it in the browser: [a level from a GLB file](game-master.md#a-level-from-a-glb-file).
 
 ```ts
 export default defineScene({
@@ -130,11 +130,12 @@ export default defineScene({
 ```
 
 - `k.model(model, x?, y?, z?, ry?, scale?)`: where to put the origin of the model, how far to turn it (radians) and how many times to enlarge it. The unit of the file is the metre and `y` points up (Blender's glTF export does that by itself).
+- A large model can be built piece by piece, so that the loading screen does not freeze: declare `*build(b)` and write `yield* k.modelSteps(model, …)` instead of `k.model(…)`.
 - `only` takes the named nodes of the file with everything nested in them and leaves them where they are; `without` takes everything except the named ones; give one of the two, not both. The names are as in the editor. A typo stops the build and shows which names the file has.
 - From there on the model is no different from the other geometry: it blocks the view under the fog of war, carries figurines, merges with its neighbours by material and can be a thing of the table. Take small things such as cables and railings separately inside `k.sighted(() => …, false)`.
 - The lights, cameras and animation of the file are not taken; lamps are placed with `b.lamp`. A skeleton freezes in the pose it was saved in. Transparent materials cast no shadows.
 - One `.glb` file with PNG, JPEG or WebP pictures inside works. meshopt compression is fine, KTX2 is not. With Draco the scene works, but only the game master's page computes the sight geometry: `node tools/sight.mjs` cannot unpack such a file.
-- There is no size limit, but every player downloads the file, and until it has loaded the loading screen shows. Whether the geometry is too heavy for the fog, `node tools/sight.mjs <scene> --check` tells you. The page shrinks pictures larger than 2048 pixels on the long side by itself, to 1024 on a weak device.
+- The limits of a file: 2,000,000 triangles, 4,096 parts (meshes with a material), 250 MB. Over them the build stops and names the file and the numbers. Every player downloads the file, and until it has loaded the loading screen shows. The page shrinks pictures larger than 2048 pixels on the long side by itself, and all of them together to 256 MB of the graphics card's memory (1024 pixels and 64 MB on a weak device). `node tools/sight.mjs <scene> --check` tells the numbers of the file, the limits, what the pictures take and whether the geometry is too heavy for the fog. The limits are for each file; when there are several, the command shows their sum as well and warns when it is over the limit of one file.
 - The file of `assets` reaches the players whole, including the nodes you did not take and their names. Keep a secret room or a trap in `gm.ts` and out of this file. The build looks for the forbidden words of `forbidden.txt` in node names too.
 
 ### b.roof and b.roofGroup — the roof

@@ -23,6 +23,8 @@ let key;
 let buildAnswer = null;
 /** The fake tools/run.mjs does not answer at all: a build that hangs, or an answer lost. */
 let silent = false;
+/** What this server asked it to give up. */
+const dropped = [];
 const asked = [];
 const switched = [];
 const parties = [];
@@ -47,8 +49,10 @@ before(async () => {
   child.on('message', (m) => {
     if (m && typeof m.prepare === 'string') {
       asked.push(m.prepare);
-      if (!silent) child.send({ prepared: m.prepare, id: m.id, error: buildAnswer });
+      if (silent) child.send({ building: m.id, page: 1, of: 2 });
+      else child.send({ prepared: m.prepare, id: m.id, error: buildAnswer });
     }
+    if (m && 'drop' in m) dropped.push(m.drop);
     if (m && typeof m.switchTo === 'string') {
       switched.push(m.switchTo);
       parties.push(m.party);
@@ -72,12 +76,17 @@ after(async () => {
   rmSync(work, { recursive: true, force: true });
 });
 
-const switchTo = async (to, more = {}) => {
-  const res = await fetch(`http://127.0.0.1:${port}/gm/api/scenes/switch`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}`, Cookie: `gmkey=${encodeURIComponent(key)}` }, body: JSON.stringify({ to, ...more }),
+const until = async (what) => {
+  for (let i = 0; i < 200 && !what(); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(what());
+};
+const post = async (at, body = {}) => {
+  const res = await fetch(`http://127.0.0.1:${port}/gm/api/scenes/${at}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}`, Cookie: `gmkey=${encodeURIComponent(key)}` }, body: JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
 };
+const switchTo = (to, more = {}) => post('switch', { to, ...more });
 
 test('a scene that does not build is refused with its error, and the table stays on this scene', async () => {
   // Vite colours its errors for a terminal: the GM's console gets the text without the colour codes
@@ -99,8 +108,57 @@ test('a build that is never answered is refused after its wait, and the next swi
   silent = false;
   assert.equal(status, 409);
   assert.match(body.error, /не дождался/);
+  // nobody waits for that build: it must not hold up the next change
+  await until(() => dropped.length === 1);
+  dropped.length = 0;
   assert.deepEqual(switched, []);
   assert.equal(child.exitCode, null, 'the server still runs');
+  asked.length = 1;
+});
+
+test('every page of the GM hears how the change of scene goes, and one of them may stay until the table leaves', async () => {
+  const site = `http://127.0.0.1:${port}`;
+  const gm = await connectClient(site, { role: 'gm', protocol: PROTOCOL }, { cookie: `gmkey=${key}` });
+  const player = await connectClient(site, { role: 'player', name: 'Mio', protocol: PROTOCOL });
+  const steps = [];
+  let build;
+  const building = new Promise((r) => { build = r; });
+  gm.socket.on('scene:going', (g) => {
+    steps.push(g && [g.to, g.step, g.page, g.of]);
+    if (g?.step === 'build') build();
+  });
+  const told = [];
+  player.socket.on('scene:going', (g) => told.push(g));
+  silent = true;
+  const going = switchTo('example');
+  await Promise.race([building, going]);
+  assert.deepEqual(steps.filter(Boolean), [['example', 'check', undefined, undefined], ['example', 'build', 1, 2]]);
+  // a page that comes in the middle is told too, by its list and by the socket
+  const list = await (await fetch(`${site}/gm/api/scenes`, { headers: { Cookie: `gmkey=${encodeURIComponent(key)}` } })).json();
+  assert.deepEqual([list.going.to, list.going.step, list.going.ms >= 0], ['example', 'build', true]);
+  const second = await connectClient(site, { role: 'gm', protocol: PROTOCOL }, { cookie: `gmkey=${key}` });
+  await second.sync();
+  assert.deepEqual(second.all('scene:going').map(([g]) => [g.to, g.step, g.page]), [['example', 'build', 1]]);
+  second.close();
+  assert.equal((await switchTo('example')).status, 409, 'one change at a time');
+  assert.deepEqual([asked.length, dropped.length], [2, 0], 'and the first one goes on');
+  // what waits for the change says what it waits for
+  assert.match((await post('shown', { id: 'example', shown: true })).body.error, /Стол готовит другую сцену.*Остаться здесь/);
+  const archive = await fetch(`${site}/gm/api/campaign?check`, { headers: { Cookie: `gmkey=${encodeURIComponent(key)}` } });
+  assert.match((await archive.json()).error, /архив кампании подождут/);
+  assert.equal((await post('stay')).status, 200);
+  assert.deepEqual((await going).body, { ok: true, stayed: true });
+  silent = false;
+  assert.equal(steps.at(-1), null);
+  assert.equal(dropped.length, 1, 'the build is given up');
+  await player.sync();
+  assert.deepEqual([switched, told, child.exitCode], [[], [], null], 'the players hear nothing');
+  const late = await post('stay');
+  assert.deepEqual([late.status, late.body.error], [409, 'Перехода сейчас нет.']);
+  // the table takes changes of its scenes again
+  assert.equal((await post('shown', { id: 'example', shown: true })).status, 200);
+  gm.close();
+  player.close();
   asked.length = 1;
 });
 

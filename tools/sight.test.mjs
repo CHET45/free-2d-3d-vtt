@@ -91,3 +91,60 @@ test('--check measures the geometry against the scene\'s budget (250 000 triangl
   assert.equal(existsSync(file), false, '--check writes nothing');
   assert.equal(run('example', '--check', '--tris', 'много').status, 2);
 });
+
+/** A GLB of one mesh of `parts` primitives, each the same triangle. */
+function glbOf(parts) {
+  const bin = Buffer.alloc(36);
+  [0, 0, 0, 1, 0, 0, 0, 0, 1].forEach((v, i) => bin.writeFloatLE(v, i * 4));
+  const json = Buffer.from(JSON.stringify({
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], materials: [{}],
+    meshes: [{ primitives: Array.from({ length: parts }, () => ({ attributes: { POSITION: 0 }, material: 0 })) }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 0, 1] }],
+    bufferViews: [{ buffer: 0, byteLength: 36 }], buffers: [{ byteLength: 36 }],
+  }));
+  const text = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
+  const head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + text.length + 8 + bin.length, 8);
+  head.writeUInt32LE(text.length, 12);
+  head.writeUInt32LE(0x4e4f534a, 16);
+  const binHead = Buffer.alloc(8);
+  binHead.writeUInt32LE(bin.length, 0);
+  binHead.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([head, text, binHead, bin]);
+}
+
+test('--check tells the files of a scene together and warns when they are over the caps of one file, refusing nothing', () => {
+  const name = `zz-sight-files-${process.pid}`;
+  const sceneDir = join(SCENES, name);
+  mkdirSync(sceneDir, { recursive: true });
+  try {
+    // two files of 2 100 parts each: each within 4 096, together over it
+    writeFileSync(join(sceneDir, 'a.glb'), glbOf(2100));
+    writeFileSync(join(sceneDir, 'b.glb'), glbOf(2100));
+    writeFileSync(join(sceneDir, 'scene.ts'), [
+      "import { defineScene } from '../../engine';",
+      'export default defineScene({',
+      "  title: 't', views: [{ id: 'v', label: 'v', position: [0, 5, 5], target: [0, 0, 0] }],",
+      "  assets: { a: new URL('./a.glb', import.meta.url).href, b: new URL('./b.glb', import.meta.url).href },",
+      '  build(b) {',
+      '    b.kit().box(1, 1, 1, b.m.stone, 0, 0.5, 0);',
+      '  },',
+      '});',
+      '',
+    ].join('\n'));
+    const r = run(name, '--out', join(dir, `${name}.bin`), '--check');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Модель сцены «a» .*частей 2\s100 из 4\s096/);
+    assert.match(r.stdout, /Модели сцены вместе \(2\): треугольников 4\s200, частей 4\s200, байт [\d\s]+/);
+    assert.match(r.stderr, /Внимание: вместе больше предела одного файла \(частей 4\s200 из 4\s096\)/);
+    writeFileSync(join(sceneDir, 'b.glb'), glbOf(10));
+    const within = run(name, '--out', join(dir, `${name}.bin`), '--check');
+    assert.equal(within.status, 0, within.stderr);
+    assert.match(within.stdout, /Модели сцены вместе \(2\): треугольников 2\s110, частей 2\s110/);
+    assert.doesNotMatch(within.stderr, /Внимание/);
+  } finally {
+    rmSync(sceneDir, { recursive: true, force: true });
+  }
+});

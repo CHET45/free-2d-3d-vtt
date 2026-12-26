@@ -105,6 +105,9 @@ function valuesIn(key: string, text: string): string[] | null {
   return values;
 }
 
+/** A sentence put after a colon: it begins small, but for an abbreviation. */
+export const afterColon = (text: string): string => (/^\p{Lu}(?!\p{Lu})/u.test(text) ? text[0].toLowerCase() + text.slice(1) : text);
+
 /**
  * The function `heard` over a dictionary: a sentence of the server, which speaks Russian, by the phrase it was made from.
  * `named`: the names of the starter content, which stand inside such sentences.
@@ -116,6 +119,14 @@ export function createHeard(words: () => Readonly<Record<string, string>> | null
   const unit = (key: string) => /^\{0\} [А-Яа-яЁё]+$/.test(key);
   let from: unknown = null;
   let phrases: string[] = [];
+  /** What stands in a phrase: a sentence of its own began with a capital before it was put after a colon. */
+  const within = (text: string): string => {
+    const said = hear(text);
+    if (said !== text || !/^\p{Ll}/u.test(text)) return said;
+    const whole = text[0].toUpperCase() + text.slice(1);
+    const known = hear(whole);
+    return known === whole ? text : afterColon(known);
+  };
   const hear = (text: string): string => {
     const dict = words();
     if (!dict) return text;
@@ -139,7 +150,7 @@ export function createHeard(words: () => Readonly<Record<string, string>> | null
     for (const key of phrases) {
       const values = valuesIn(key, text);
       if (values && unit(key) && own(key) < 6 && !/^[\d\s.,]+$/.test(values[0])) continue;
-      if (values) return fill(dict[key], values.map((v) => v.split('\n').map(hear).join('\n')));
+      if (values) return fill(dict[key], values.map((v) => v.split('\n').map(within).join('\n')));
     }
     return word ? word[1] + hear(word[2]) : text;
   };

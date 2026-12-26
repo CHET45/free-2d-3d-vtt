@@ -9,6 +9,7 @@ import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { ROOT } from './paths.mjs';
 import { buildApart } from './build-apart.mjs';
+import { samePages } from './config.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'dnd3d-apart-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -65,6 +66,23 @@ test('a page being written is written to its end, and the next one is not begun'
   give.abort();
   assert.deepEqual(await done, { error: null, dropped: true });
   assert.deepEqual(s.log(), ['half', 'whole']);
+});
+
+test('a page being written is cut off when its build is in the way', async () => {
+  const s = script("page(1, 2); writing(true); mark('half'); await nap(30000); mark('whole');");
+  const [give, now] = [new AbortController(), new AbortController()];
+  const done = buildApart('inn', { script: s.script, signal: give.signal, now: now.signal });
+  await until(() => s.log().includes('half'));
+  give.abort();
+  const from = Date.now();
+  now.abort();
+  assert.deepEqual(await done, { error: null, dropped: true });
+  assert.ok(Date.now() - from < 10_000);
+  assert.deepEqual(s.log(), ['half']);
+});
+
+test('flat scenes share their pages, a scene of code has its own', () => {
+  assert.deepEqual([['example-2d', 'example-crypt'], ['example', 'example-2d'], ['example', 'example'], ['example', 'no-such-scene']].map(([a, b]) => samePages(a, b)), [true, false, true, false]);
 });
 
 test('a build given up before its turn does not begin; one that does not end is ended', async () => {

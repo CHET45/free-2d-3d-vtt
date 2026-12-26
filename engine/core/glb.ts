@@ -56,11 +56,48 @@ export function takeDraco(): Promise<DRACOLoader> {
   return pending;
 }
 
+/** The size each picture of a file is wanted in, in the order of the file; null: as it is. `done`: after each. */
+export interface PicturePlan { sizes: ReadonlyArray<readonly [w: number, h: number] | null>; done?(): void }
+
+/** What this module needs of three's parser of a file. */
+interface PictureParser {
+  loadImageSource(index: number, loader: THREE.Loader): Promise<THREE.Texture>;
+}
+
 /**
- * The parsed file. `pictures: false` leaves every texture blank: Node has nothing to decode them with. Throws what the
- * loader throws; the decoders are taken before by the caller, who tells a lost connection from a broken file.
+ * The parser unpacks one picture at a time, already in its planned size: a level of fifty pictures of 4096×4096 would
+ * otherwise lie unpacked all at once, three gigabytes, before the first of them is made smaller.
  */
-export function parseGlb(buffer: ArrayBuffer, kit: Loaders, decoder: DRACOLoader | null, o: { pictures?: boolean } = {}): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+function onePictureAtATime(parser: PictureParser, plan: PicturePlan): void {
+  const load = parser.loadImageSource.bind(parser);
+  let last: Promise<unknown> = Promise.resolve();
+  parser.loadImageSource = (index, loader) => {
+    const next = last.then(async () => {
+      const size = plan.sizes[index] ?? null;
+      // the browser decodes into the wanted size by itself, beside the page's own thread
+      const bitmaps = size !== null && (loader as Partial<THREE.ImageBitmapLoader>).isImageBitmapLoader === true ? loader as THREE.ImageBitmapLoader : null;
+      const { options } = bitmaps ?? {};
+      if (bitmaps) bitmaps.setOptions({ ...options, resizeWidth: size![0], resizeHeight: size![1], resizeQuality: 'high' });
+      try {
+        const texture = await load(index, loader);
+        if (size !== null) resize(texture.source, size);
+        return texture;
+      } finally {
+        if (bitmaps) bitmaps.setOptions(options as object);
+        plan.done?.();
+      }
+    });
+    last = next.catch(() => {});
+    return next;
+  };
+}
+
+/**
+ * The parsed file. `pictures: false` leaves every texture blank: Node has nothing to decode them with; a plan brings them
+ * to its sizes as they are unpacked, one by one. Throws what the loader throws; the decoders are taken before by the
+ * caller, who tells a lost connection from a broken file.
+ */
+export function parseGlb(buffer: ArrayBuffer, kit: Loaders, decoder: DRACOLoader | null, o: { pictures?: false | PicturePlan } = {}): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   const manager = new THREE.LoadingManager();
   // nothing leaves the table's origin, also when the JSON lied about external files
   manager.setURLModifier((url) => (/^(blob:|data:)/i.test(url) ? url : 'data:,'));
@@ -70,6 +107,12 @@ export function parseGlb(buffer: ArrayBuffer, kit: Loaders, decoder: DRACOLoader
     loader.register((parser) => {
       parser.loadTextureImage = () => Promise.resolve(new THREE.Texture());
       return { name: 'no-pictures' };
+    });
+  } else if (o.pictures) {
+    const plan = o.pictures;
+    loader.register((parser) => {
+      onePictureAtATime(parser as unknown as PictureParser, plan);
+      return { name: 'one-picture-at-a-time' };
     });
   }
   return loader.parseAsync(buffer, '');
@@ -87,6 +130,22 @@ function texturesOf(material: THREE.Material): THREE.Texture[] {
 
 export const isDrawn = (o: THREE.Object3D): o is THREE.Mesh | THREE.Line | THREE.Points =>
   o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points;
+
+/** Triangles and draw calls of the main pass, as the renderer will meet them. */
+export function recount(scene: THREE.Object3D): { triangles: number; draws: number } {
+  let triangles = 0;
+  let draws = 0;
+  scene.traverse((o) => {
+    if (!isDrawn(o)) return;
+    const geometry = o.geometry;
+    draws += Math.max(1, geometry.groups.length);
+    if (!(o instanceof THREE.Mesh)) return;
+    const count = geometry.index?.count ?? geometry.attributes.position?.count ?? 0;
+    const instances = o instanceof THREE.InstancedMesh ? o.count : 1;
+    triangles += Math.floor(count / 3) * instances;
+  });
+  return { triangles, draws };
+}
 
 /**
  * Pure. Sizes of a model's textures in the order given: each longer side brought down to `side`, then, largest
@@ -168,6 +227,19 @@ function redraw(picture: Picture, width: number, height: number): HTMLCanvasElem
   return canvas;
 }
 
+/** A source's picture drawn anew in another size; false: it had that size, or the page cannot draw. */
+function resize(source: Source, [width, height]: readonly [number, number]): boolean {
+  const picture = pictureOf(source);
+  if (picture === null || (picture.width === width && picture.height === height)) return false;
+  const canvas = redraw(picture, width, height);
+  if (canvas === null) return false;
+  source.data = canvas;
+  source.needsUpdate = true;
+  // the decoded picture is held outside the JavaScript heap until it is closed
+  picture.close?.();
+  return true;
+}
+
 /** Brings the textures down to the longer side `side` and to `budget` GPU bytes together; returns the bytes they take. */
 export function fitTextures(scene: THREE.Object3D, { side, budget }: { side: number; budget: number }): number {
   const bySource = new Map<Source, THREE.Texture[]>();
@@ -187,22 +259,11 @@ export function fitTextures(scene: THREE.Object3D, { side, budget }: { side: num
   }
   const plan = planTextures(sources.map(({ picture }) => [picture.width, picture.height] as const), side, budget);
   let bytes = 0;
-  sources.forEach(({ source, picture, textures }, i) => {
-    let [width, height] = plan[i];
-    if (width !== picture.width || height !== picture.height) {
-      const canvas = redraw(picture, width, height);
-      if (canvas === null) {
-        width = picture.width;
-        height = picture.height;
-      } else {
-        source.data = canvas;
-        for (const texture of textures) texture.needsUpdate = true;
-        // the decoded picture is held outside the JavaScript heap until it is closed
-        picture.close?.();
-      }
-    }
+  for (const [i, { source, textures }] of sources.entries()) {
+    if (resize(source, plan[i])) for (const texture of textures) texture.needsUpdate = true;
+    const { width, height } = pictureOf(source)!;
     bytes += width * height * TEXEL_BYTES;
-  });
+  }
   return Math.round(bytes);
 }
 

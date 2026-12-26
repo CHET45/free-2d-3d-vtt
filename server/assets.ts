@@ -30,8 +30,8 @@ import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 import { pollDir } from './store/poll.ts';
 
-/** What one upload or ingest may be: bytes per kind, the longer side of a picture, triangles and draw calls of a model. */
-export interface UploadCaps { image: number; model: number; sound: number; side: number; tris: number; draws: number;
+/** What one upload or ingest may be: bytes per kind, the longer side of a picture, triangles, draw calls and unpacked bytes of a model. */
+export interface UploadCaps { image: number; model: number; sound: number; side: number; tris: number; draws: number; unpacked: number;
   /** A picture must be there to its end, and the pictures inside a model are counted: what strangers send. */
   strict?: boolean;
 }
@@ -44,6 +44,7 @@ function capsOf(role: 'player' | 'gm' | 'inbox'): Readonly<UploadCaps> {
     side: role === 'gm' ? LIMITS.mapSide : LIMITS.imageSide[role],
     tris: LIMITS.glbTris[role],
     draws: LIMITS.glbDraws[role],
+    unpacked: LIMITS.glbUnpacked[role],
     ...(role === 'player' ? { strict: true } : {}),
   });
 }
@@ -247,7 +248,7 @@ function inspect(bytes: Uint8Array, want: AssetKind | null, caps: UploadCaps, ho
   let verdict: GlbVerdict | null = null;
   try {
     verdict = hooks.glb(bytes, {
-      bytes: caps.model, triangles: caps.tris, draws: caps.draws, ...(caps.strict ? { images: LIMITS.glbImages, pixels: LIMITS.glbPixels } : {}),
+      bytes: caps.model, triangles: caps.tris, draws: caps.draws, unpacked: caps.unpacked, ...(caps.strict ? { images: LIMITS.glbImages, pixels: LIMITS.glbPixels } : {}),
     });
   } catch {
     // a hook must never throw; one that does has not judged the model

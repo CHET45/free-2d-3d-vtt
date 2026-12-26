@@ -500,6 +500,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { openBackups } = await import(pathToFileURL(join(HERE, 'store', 'backups.ts')).href);
   const { gmOriginOk } = await import(pathToFileURL(join(HERE, 'session.ts')).href);
   const { openSceneData, PICTURE_PATH, wallsOf } = await import(pathToFileURL(join(HERE, 'scene-data.ts')).href);
+  const { openLevelData } = await import(pathToFileURL(join(HERE, 'level.ts')).href);
+  const { LEVEL_MODEL_PATH } = await import(pathToFileURL(join(ROOT, 'shared', 'level.ts')).href);
   const { IMAGE_RE } = await import(pathToFileURL(join(ROOT, 'shared', 'map2d.ts')).href);
   const GM_PICTURE_PATH = '/gm/api/scene/picture/';
   const { openOpener } = await import(pathToFileURL(join(HERE, 'campaign-open.ts')).href);
@@ -533,7 +535,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const clash = sceneClash(scene, folders);
   if (clash) throw new Error(clash);
   const { kind = null, folder = ownScenes } = findScene(scene, folders) ?? {};
-  // a 2D scene is data for its pages: read when they ask, so it needs no build of its own
+  // a 2D scene and a level are data for their pages: read when they ask, so they need no build of their own
   const { keepPrivate, privateFiles } = await import(pathToFileURL(join(HERE, 'store', 'atomic.ts')).href);
   const KEY = loadKey(keyFile, keepPrivate);
   // new ones are written so (server/store/atomic.ts `modeOf`); those of a version before were made for everybody
@@ -544,10 +546,16 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const map2d = kind === '2d'
     ? openSceneData({ dir: join(folder, scene), id: scene, secret: KEY, log: (line) => log.write(line), changed: () => sceneChanged(), fresh: (page, players) => mapRead(page, players) })
     : null;
+  const distGm = distDir(kind, scene, 'gm', distRoot);
+  /** The build of the GM page served now. */
+  const gmBuild = servedBuild(scene, { dev, gmDir: distGm });
+  const level = kind === 'level'
+    ? openLevelData({ dir: join(folder, scene), id: scene, build: gmBuild, log: (line) => log.write(line), changed: () => sceneChanged() })
+    : null;
+  if (level && await level.forGm() === null) throw new Error(`Сцена «${scene}» не открывается: ${level.problems()[0]?.issues[0]?.msg ?? ''}`);
   if (map2d && await map2d.read() === null) throw new Error(`Сцена «${scene}» не открывается: ${map2d.problems()[0]?.issues[0]?.msg ?? 'карта не читается'}`);
 
   const distPlayer = distDir(kind, scene, 'player', distRoot);
-  const distGm = distDir(kind, scene, 'gm', distRoot);
   /** The pages with the flat map raised (engine/map3d), at `/3d/` and `/gm/3d/`; a scene of code has none. */
   const raisedDir = (page) => (kind === '2d' && (dev || existsSync(join(distDir(kind, scene, page, distRoot), 'index.html'))) ? distDir(kind, scene, page, distRoot) : null);
   /** `rel`: the path under the page's own; without such a page its reader goes to the flat one, `home`. */
@@ -624,15 +632,15 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const builds = new Map();
   let buildSeq = 0;
   /** @returns {Promise<string | null>} why the scene cannot be played, or null */
-  const buildBeforeSwitch = (to) => {
+  const buildBeforeSwitch = (to, trip) => {
     if (dev || process.env.DND3D_PREPARE !== '1') return Promise.resolve(null);
     return new Promise((resolve) => {
       const id = ++buildSeq;
       // a build that hangs, or an answer that never comes, must not hold «Переход уже идёт» for the rest of the evening
       const waitMs = Number(process.env.DND3D_PREPARE_MS) || PREPARE_MS;
       const timer = setTimeout(() => {
-        builds.delete(id);
-        resolve(`сервер не дождался конца сборки за ${Math.round(waitMs / 1000)} с`);
+        giveUp();
+        answer(`сервер не дождался конца сборки за ${Math.round(waitMs / 1000)} с`);
       }, waitMs);
       timer.unref?.();
       const answer = (error) => {
@@ -641,7 +649,15 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
         clearTimeout(timer);
         resolve(error);
       };
-      builds.set(id, answer);
+      const giveUp = () => {
+        if (builds.has(id) && process.connected) process.send({ drop: id }, () => {});
+      };
+      builds.set(id, { answer, page: (n, of) => trip.page(n, of) });
+      // the GM stays: the build is given up, and the table does not wait for its end
+      trip.signal.addEventListener('abort', () => {
+        giveUp();
+        answer(null);
+      }, { once: true });
       // a channel to tools/run.mjs that is gone fails here, not with a throw
       process.send({ prepare: to, id }, (err) => {
         if (err) answer(`нет связи с tools/run.mjs: ${err.message}`);
@@ -656,17 +672,20 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     backups: openBackups(join(campaignDir, 'backups'), Date.now),
     current: scene,
     data: map2d,
+    level,
     list: () => listScenes(folders),
     kind: (id) => sceneKind(id, folders),
     settle: () => table.flushSync(),
-    fit: (kx, kz, floors) => table.fitMap(kx, kz, floors),
+    fit: (fit) => table.fitMap(fit),
     floorTaken: (id) => table.floorTaken(id),
     resizing: (run) => table.resizing(run),
-    // the players heard as the saved map was read, if anything of theirs is in it
-    saved: () => table.sceneSaved(false),
+    // of a flat map the players heard as it was read, if anything of theirs is in it
+    saved: (players = false) => table.sceneSaved(players),
     spent: (id) => pictures.spent(id),
     canSwitch,
     prepare: buildBeforeSwitch,
+    going: (now) => table.io.to('gm').emit('scene:going', now),
+    levelsBuilt: () => dev || existsSync(join(distDir('level', '', 'gm', distRoot), 'index.html')),
     leave(to, title, party) {
       say(`\nПереход на сцену «${to}»: сохраняю «${scene}»…`);
       // the pages draw a curtain in place of the line about a lost link (engine/net/scene-curtain.ts)
@@ -689,13 +708,13 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     },
     log: (line) => log.write(line),
   });
-  const flatScenes = (where = folders) => listScenes(where).filter((id) => sceneKind(id, where) === '2d');
+  const scenesOf = (kinds, where = folders) => listScenes(where).filter((id) => kinds.includes(sceneKind(id, where)));
   /** «Скачать кампанию», sent as it is read: a campaign may be bigger than the memory. `check`: only its size, or why not. */
   async function campaignArchive(res, check) {
     const leaving = scenes.leaving();
     if (leaving) return sendJson(res, 409, { error: leaving });
     table.flushSync();
-    const files = await archiveList({ campaignDir, stateDir, scenes: flatScenes().filter((id) => !KIT.has(id)).map((id) => ({ id, dir: scenes.dirOf(id) })), record: kitPlaces.record });
+    const files = await archiveList({ campaignDir, stateDir, scenes: scenesOf(['2d', 'level']).filter((id) => !KIT.has(id)).map((id) => ({ id, dir: scenes.dirOf(id) })), record: kitPlaces.record });
     const bytes = files.reduce((n, f) => n + f.size, 0);
     if (bytes > ARCHIVE_MAX) return sendJson(res, 413, { error: 'Кампания больше 4 ГБ: одним архивом её не собрать. Скопируйте папку campaign.' });
     if (check) return sendJson(res, 200, { files: files.length, bytes });
@@ -776,7 +795,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     scenesDir: ownScenes,
     kitDir: folders[1],
     stateDir,
-    scenes: () => flatScenes(ownScenes),
+    scenes: () => scenesOf(['2d'], ownScenes),
     shelf: scenes,
     assets: () => table.assets.list(),
     drop: (ids, to) => table.assets.drop(ids, to),
@@ -811,6 +830,14 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       'Content-Disposition': `attachment; filename="${answer.file.name}"`,
     });
     res.end(answer.file.bytes);
+  }
+  /** «Новая сцена из файла GLB»: the file is the body, its name and the title of the scene are in headers. */
+  async function levelApi(req, res) {
+    const said = (name) => {
+      try { return decodeURIComponent(String(req.headers[name] ?? '')); } catch { return ''; }
+    };
+    const answer = await scenes.createLevel(req, { title: said('x-scene-title'), source: said('x-file-name') });
+    if (!res.destroyed) sendJson(res, answer.code, answer.body);
   }
   async function scenesApi(req, res, path) {
     const body = req.method === 'POST' ? await readJson(req, SCENES_BODY_BYTES) : null;
@@ -860,12 +887,14 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     // engine/net/scene-follow.ts
     if (opened && path.endsWith('/scene.json')) res.setHeader('X-Campaign', opened);
     if (path === '/scene.json' && req.method === 'GET') {
-      if (!map2d) return sendJson(res, 200, { id: scene });
-      return void map2d.forPlayers().then((page) => sendJson(res, 200, { id: scene, rev: page?.rev })).catch(() => notFound(res));
+      const data = level ?? map2d;
+      if (!data) return sendJson(res, 200, { id: scene });
+      return void data.forPlayers().then((page) => sendJson(res, 200, { id: scene, rev: page?.rev })).catch(() => notFound(res));
     }
-    // the map of a 2D scene: the page's data and its one picture, never another file of the folder (the GM's notes)
+    // the map of a 2D scene or the level: the page's data and its one picture or model, never another file of the folder
+    // (the GM's notes)
     if (path.startsWith('/scene/')) {
-      if (!map2d || req.method !== 'GET') return notFound(res);
+      if (!(level ?? map2d) || req.method !== 'GET') return notFound(res);
       // with personal links given, the map is for those who hold one; the page shows its key once, with the map
       const key = req.headers['x-player-key'];
       const byKey = typeof key === 'string' && table?.admits({ key }) === true;
@@ -873,18 +902,26 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
         return sendJson(res, 403, { error: 'key' });
       }
       if (byKey) res.setHeader('Set-Cookie', passCookie(key, overHttps(req)));
+      if (level) {
+        return void level.forPlayers().then((page) => {
+          if (path === '/scene/level.json') return page ? sendJson(res, 200, page) : notFound(res);
+          const file = path.startsWith(LEVEL_MODEL_PATH) ? level.model(path.slice(LEVEL_MODEL_PATH.length)) : null;
+          return file === null ? notFound(res) : sendPicture(res, file);
+        }).catch(() => notFound(res));
+      }
       return void map2d.forPlayers().then((page) => {
         if (path === '/scene/map.json') return page ? sendJson(res, 200, page) : notFound(res);
         const file = path.startsWith(PICTURE_PATH) ? map2d.picture(path.slice(PICTURE_PATH.length), url.searchParams.get('v')) : null;
         return file === null ? notFound(res) : sendPicture(res, file);
       }).catch(() => notFound(res));
     }
-    // the same two for the GM's page of a 2D scene, with the places he keeps to himself
-    if (path === '/gm/api/scene.json' || path === '/gm/api/scene/map.json') {
+    // the same two for the GM's page, with the places he keeps to himself and the names in the file of a level
+    if (path === '/gm/api/scene.json' || path === '/gm/api/scene/map.json' || path === '/gm/api/scene/level.json') {
       if (req.method !== 'GET' || !keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
       // a page of a flat map asks it of the scene of code the table went to: another id takes it there
-      if (!map2d) return path === '/gm/api/scene.json' ? sendJson(res, 200, { id: scene }) : notFound(res);
-      return void map2d.read().then((page) => {
+      const data = path === '/gm/api/scene/map.json' ? map2d : path === '/gm/api/scene/level.json' ? level : level ?? map2d;
+      if (!data) return path === '/gm/api/scene.json' ? sendJson(res, 200, { id: scene }) : notFound(res);
+      return void (level ? level.forGm() : map2d.read()).then((page) => {
         if (path === '/gm/api/scene.json') return sendJson(res, 200, { id: scene, rev: page?.rev });
         return page ? sendJson(res, 200, page) : notFound(res);
       }).catch(() => notFound(res));
@@ -900,6 +937,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       // a page of another site cannot change the scenes with the GM's cookie
       const { origin, host: at } = req.headers;
       if (req.method !== 'GET' && (typeof origin !== 'string' || !gmOriginOk(origin, at, site ?? undefined))) return notFound(res);
+      if (path === '/gm/api/scenes/level' && req.method === 'POST') return void levelApi(req, res).catch(() => res.destroy());
       if (path.startsWith('/gm/api/workshop')) return void deskApi(req, res, path, url.searchParams);
       const picture = req.method === 'GET' ? pictures.file(path) : null;
       if (picture) return void sendPicture(res, picture, 'no-store');
@@ -1002,7 +1040,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     sceneTitle: scenes.title(scene),
     // the 3D pages draw no fog drawn by hand, the server warns the GM of one there
     sceneKind: kind === '2d' ? '2d' : '3d',
-    sceneProblems: map2d ? map2d.problems : undefined,
+    sceneProblems: (level ?? map2d)?.problems,
     map: page2d ? wallsOf(page2d) : undefined,
     carry: carry ?? undefined,
     party,
@@ -1020,19 +1058,27 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     hooks: HOOKS,
     isGmCookie: (header) => keyMatches(cookieKey(header)),
     log: (line) => log.write(line),
-    sightBuild: servedBuild(scene, { dev, gmDir: distGm }),
+    sightBuild: level ? level.sightBuild : gmBuild,
     // production reads the built page's id again now and then, so a rebuild while running stops the old geometry
     // serving at once; dev mode hashes the sources on each GM check instead (a reload follows every edit)
     sightBuildEvery: dev ? undefined : 15_000,
   });
 
+  // the campaign is this server's own now
+  scenes.sweep();
   sceneChanged = () => table.problemsChanged();
   mapRead = (page, players) => {
     table.mapRead(wallsOf(page));
     // a map edited by hand: one page asked and the file was read anew, the others hear of it at once
     table.sceneSaved(players);
   };
+  // a map half changed by a run that was killed is put back by the table: read before that, it is read anew
+  if (map2d) await map2d.read();
 
+  // a page of the GM may come in the middle of a change of scene, or come back to a table that stayed after all
+  table.io.on('connection', (socket) => {
+    if (socket.rooms.has('gm')) socket.emit('scene:going', scenes.going());
+  });
   if (notice) {
     // after the table's own handler: a GM socket is in the room 'gm' and has its snapshot
     const until = Date.now() + NOTICE_MS;
@@ -1142,9 +1188,9 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if ('link' in m) showLink(m.link);
       // the answer of tools/run.mjs to buildBeforeSwitch
       if (typeof m.prepared === 'string' && builds.has(m.id)) {
-        builds.get(m.id)(typeof m.error === 'string' && m.error ? m.error : null);
-        builds.delete(m.id);
+        builds.get(m.id).answer(typeof m.error === 'string' && m.error ? m.error : null);
       }
+      if ('building' in m) builds.get(m.building)?.page(m.page, m.of);
       // tools/run.mjs asks this way, since a kill on Windows would end the process before it saves; the console's own
       // signal may have started the stop already
       if (m.stop === true && !stopping) {

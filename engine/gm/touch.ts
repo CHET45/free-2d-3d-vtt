@@ -2,13 +2,15 @@
 // thing is the right click (input-core.ts, table/ui/long-press.ts), and what is held down on a keyboard is a switch here:
 // «Несколько фигурок» of «Инструменты» holds the Shift of choosing, «Ставить ещё» the Shift of placing, «Мимо клеток» the
 // Alt. A mode that has only keys gets a strip over the panel with the way out and with Backspace. The dock steps aside
-// while something is chosen or placed, since it covers half of a tablet. Nothing of it stands on a page with a mouse, nor on a phone.
+// while something is chosen or placed, since it covers half of a tablet. Nothing of it stands on a page with a mouse, and on a
+// phone only what the settings of a level need: the console covers the whole of the scene there.
 
 import './touch.css';
 import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
 import type { Id } from '../../shared/model.ts';
 import { icon } from '../shell/icons.ts';
+import { isPhone } from '../shell/phone.ts';
 import { pageBox } from '../shell/ui-scale.ts';
 import type { TableHost } from '../table/host.ts';
 import type { Table, TableSlots } from '../table/table.ts';
@@ -24,10 +26,11 @@ const OWN: readonly string[] = ['aim'];
 /** Modes that go on by Shift. */
 const GOES_ON: readonly string[] = [PLACE_TOKEN_MODE, PLACE_OBJECT_MODE];
 /** Modes left without a result: their way out is «Отмена». */
-const ONCE: readonly string[] = [...GOES_ON, 'place-surface', 'object-hand', 'rig-aim', 'move-token'];
-/** Modes that point at the scene and need nothing from the dock, as choosing does; so do the tools of the map's settings. */
+const ONCE: readonly string[] = [...GOES_ON, 'place-surface', 'object-hand', 'rig-aim', 'move-token', 'level-entry', 'level-door'];
+/** Modes that point at the scene and need nothing from the dock, as choosing does; so do the tools of the settings of a map and of a level. */
 const ASIDE: readonly string[] = ['place-surface', 'object-hand', 'rig-aim', ...GOES_ON];
-const pointsAside = (mode: string): boolean => ASIDE.includes(mode) || mode.startsWith('map-');
+const ofLevel = (mode: string | null): boolean => mode?.startsWith('level-') === true;
+const pointsAside = (mode: string): boolean => (touchPage() ? ASIDE.includes(mode) || mode.startsWith('map-') || ofLevel(mode) : isPhone() && ofLevel(mode));
 /** Modes whose Backspace takes the last point or wall back. */
 const BACK: ReadonlyMap<string, string> = new Map([
   ['ruler', t('Убрать точку')], ['map-wall', t('Убрать отрезок')], ['map-room', t('Убрать отрезок')],
@@ -135,12 +138,17 @@ export function mountTouch(table: Table<TableHost>, o: TouchHost): () => void {
 
   // ── the tools come and go with the kind of page
   let tools: Array<() => void> = [];
+  const strip = (of: (mode: string | null) => boolean): (() => void) => hudButtons.addTool({
+    id: 'touch-mode', label: t('Инструмент'), row: false, options: modeStrip, toggle: leave, active: () => of(input.mode()),
+    done: () => (ONCE.includes(input.mode() ?? '') && !input.kept('shift') ? t('Отмена') : t('Готово')),
+  });
   const lay = (): void => {
     for (const off of tools.splice(0)) off();
     if (!touchPage()) {
       choose(false);
       input.keep('shift', false);
       input.keep('alt', false);
+      if (isPhone()) tools = [strip(ofLevel)];
       return;
     }
     tools = [
@@ -148,11 +156,7 @@ export function mountTouch(table: Table<TableHost>, o: TouchHost): () => void {
         id: SEVERAL, label: t('Несколько фигурок'), icon: 'party', active: () => several, toggle: () => choose(!several), options: severalStrip,
       }),
       ...(o.cells ? [hudButtons.addTool({ id: 'off-grid', label: t('Мимо клеток'), icon: 'grid', setting: true, active: () => input.kept('alt'), toggle: offGrid })] : []),
-      hudButtons.addTool({
-        id: 'touch-mode', label: t('Инструмент'), row: false, options: modeStrip, toggle: leave,
-        active: () => input.mode() !== null && !OWN.includes(input.mode()!),
-        done: () => (ONCE.includes(input.mode() ?? '') && !input.kept('shift') ? t('Отмена') : t('Готово')),
-      }),
+      strip((mode) => mode !== null && !OWN.includes(mode)),
     ];
   };
   lay();
@@ -164,7 +168,7 @@ export function mountTouch(table: Table<TableHost>, o: TouchHost): () => void {
       // a placing starts with one, whatever the one before it was
       else input.keep('shift', false);
       if (mode === null) comeBack();
-      else if (touchPage() && pointsAside(mode)) stepAside();
+      else if (pointsAside(mode)) stepAside();
       refresh();
     }),
     store.on(['selection', 'tokens'], () => {

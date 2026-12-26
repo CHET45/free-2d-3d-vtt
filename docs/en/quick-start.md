@@ -57,6 +57,9 @@ grid, walls and doors with it.
 
 To come back later: **Scenes** → **Set up the map**.
 
+A level made in Blender or downloaded as a `.glb` file becomes a 3D scene the same way: **Scenes** → **New scene from a GLB
+file**, see [a level from a GLB file](game-master.md#a-level-from-a-glb-file).
+
 For somebody to fight, open **Figures** → **Ready opponents**, press **Place** beside one and click the map. Its sheet has hit
 points, Defense and attacks already.
 

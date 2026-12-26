@@ -153,6 +153,8 @@ export interface FogStore {
   load(): Promise<FogFile | null>;
   /** Writes what `make` gives in `delayMs`, once for any number of calls meanwhile; `make` may answer later. */
   schedule(make: Make): void;
+  /** There is no memory any more: an empty one takes the place of the file and of what an earlier run left in backups. */
+  forget(): void;
   /** Writes what is scheduled now. What could not be written stays scheduled and is tried again every 2 s. */
   flush(): Promise<void>;
   /**
@@ -581,6 +583,12 @@ export function openFogStore(o: {
     return true;
   }
 
+  function schedule(make: Make): void {
+    pending = make;
+    asked++;
+    wait(o.delayMs ?? 2_000);
+  }
+
   return {
     async load() {
       if (pending !== null || writes > 0) await run();
@@ -588,10 +596,9 @@ export function openFogStore(o: {
       const f = await loadFile();
       return leftAside() ?? f;
     },
-    schedule(make) {
-      pending = make;
-      asked++;
-      wait(o.delayMs ?? 2_000);
+    schedule,
+    forget() {
+      if (pending !== null || writes > 0 || existsSync(o.file) || asides().length > 0) schedule(() => ({ cellsId: '', chars: [] }));
     },
     async flush() {
       await run();

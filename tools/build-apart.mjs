@@ -21,10 +21,11 @@ export const plain = (err) => String(err?.message ?? err).split('\n').filter((l)
 /**
  * Builds a scene when its pages are not built yet. `onPage`: it is at page `n` of `of`. `signal`: nobody waits for it any more.
  * @param {string} name
- * @param {{ onPage?: (n: number, of: number) => void, signal?: AbortSignal, script?: string, graceMs?: number }} [o]
+ * `now`: it must be gone at once, with its page half written: tools/build.mjs builds such a page anew.
+ * @param {{ onPage?: (n: number, of: number) => void, signal?: AbortSignal, now?: AbortSignal, script?: string, graceMs?: number }} [o]
  * @returns {Promise<{ error: string | null, dropped: boolean }>} once its process is gone; never rejects
  */
-export function buildApart(name, { onPage = () => {}, signal, script = fileURLToPath(import.meta.url), graceMs = DROP_MS } = {}) {
+export function buildApart(name, { onPage = () => {}, signal, now, script = fileURLToPath(import.meta.url), graceMs = DROP_MS } = {}) {
   if (signal?.aborted) return Promise.resolve({ error: null, dropped: true });
   return new Promise((resolve) => {
     let error;
@@ -34,10 +35,14 @@ export function buildApart(name, { onPage = () => {}, signal, script = fileURLTo
       if (kid.connected) kid.send({ drop: true }, () => {});
       timer = setTimeout(() => kid.kill(), graceMs);
     };
+    const cut = () => void kid.kill();
     signal?.addEventListener('abort', drop, { once: true });
+    now?.addEventListener('abort', cut, { once: true });
+    if (now?.aborted) cut();
     const end = (why) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', drop);
+      now?.removeEventListener('abort', cut);
       const dropped = signal?.aborted === true;
       resolve({ error: dropped ? null : error === undefined ? why : error, dropped });
     };

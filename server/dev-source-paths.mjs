@@ -21,10 +21,10 @@ export const privateDevPath = (path) => {
   const p = plain(path);
   // a scene's layout of figurines (tools/campaign.mjs place) holds the GM's notes of its characters, its pictures the
   // looks of hidden figurines: no page loads them (players get figurines' pictures as campaign assets); layouts/ holds
-  // the same files for the phases of an evening
+  // the same files for the phases of an evening; a level.json has the names of the parts of its model
   return /(?:^|\/)(?:campaign|server)[. ]*(?:\/|$)/i.test(p)
     || /^(?:\/@(?:fs|id)\/(?:.*\/)?|\/)?layouts[. ]*(?:\/|$)/i.test(p)
-    || /(?:^|\/)scenes[. ]*\/[^/]+\/(?:tokens(?:-[\w-]+)?\.json|gm\.json)[. ]*$/i.test(p)
+    || /(?:^|\/)scenes[. ]*\/[^/]+\/(?:tokens(?:-[\w-]+)?\.json|gm\.json|level\.json)[. ]*$/i.test(p)
     || /(?:^|\/)scenes[. ]*\/[^/]+\/tokens[. ]*(?:\/|$)/i.test(p);
 };
 
@@ -36,5 +36,5 @@ export const privateDevPath = (path) => {
 export function gmDevPath(path) {
   const p = plain(path);
   const rest = /^\/@(?:fs|id)\//i.test(p) ? p.replace(/^\/@(?:fs|id)/i, '') : p;
-  return /(?:^|\/)(?:pages\/gm(?:[23]d)?|engine(?:2d)?\/gm|scenes\/[^/]+\/gm)(?:[./]|$)/i.test(rest);
+  return /(?:^|\/)(?:pages\/gm(?:[23]d|level)?|engine(?:2d)?\/gm|scenes\/[^/]+\/gm)(?:[./]|$)/i.test(rest);
 }

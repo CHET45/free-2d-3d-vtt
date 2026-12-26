@@ -13,7 +13,7 @@ One build (`dist/_2d`) plays every 2D scene. The page asks the server for the sc
 
 ## The map editor, `engine2d/gm/`
 
-«Сцены» → «Настроить карту» of the scene on the table. `engine/gm/scenes-tab.ts` is common to 3D and 2D pages and gets the editor as an option; a 3D page has none.
+«Сцены» → «Настроить карту» of the scene on the table. `engine/gm/scenes-tab.ts` is common to 3D and 2D pages and gets the editor as an option; the page of a level has one of its own ([gm.md](gm.md)), any other 3D page has none.
 
 - `map-draft.ts` — pure: the draft in its own metres. A change of the width carries places and lines along, so they stay on the same spot of the picture
 - `map-editor.ts` — the form and three tools on the map: a cell from the picture, the grid moved, a place put. Nothing is sent before «Сохранить»; the save names the revision it began from (`base`), and the server refuses it when the file has changed since. A draft not saved is also kept in `sessionStorage` (`draft-keep.ts`, by the scene, with the `rev` it began from) and offered when «Настроить карту» opens again; one whose map was saved anew meanwhile says so. `beforeunload` asks before the page is left, except when it reloads by itself (`sceneLeaving`). While the editor is open `holdScene` (`engine/net/scene-follow.ts`) keeps the page from starting anew on another map: the GM chooses whose map stays

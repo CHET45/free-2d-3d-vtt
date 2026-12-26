@@ -44,8 +44,11 @@ export function followSize(root: HTMLElement, renderer: THREE.WebGLRenderer, o: 
   watchDpr(resize);
 }
 
-/** The loop stops at once; when the browser gives the context back the page loads again (the table is on the server). */
-export function watchLoss(root: HTMLElement, renderer: THREE.WebGLRenderer, kv: KeyValue, quality: QualityControl): void {
+/**
+ * The loop stops at once; when the browser gives the context back the page loads again (the table is on the server).
+ * Answers whether the context is lost.
+ */
+export function watchLoss(root: HTMLElement, renderer: THREE.WebGLRenderer, kv: KeyValue, quality: QualityControl): () => boolean {
   watchContextLoss(renderer.domElement, {
     stop: () => renderer.setAnimationLoop(null),
     lost: () => showFatal(root, t('Графика остановлена'), lostText(quality)),
@@ -56,4 +59,5 @@ export function watchLoss(root: HTMLElement, renderer: THREE.WebGLRenderer, kv: 
       return () => window.clearTimeout(timer);
     },
   });
+  return () => renderer.getContext().isContextLost();
 }

@@ -126,11 +126,12 @@ test('the core imports no client: neither a value nor a type, three.js neither; 
   }
 });
 
-test('a scene folder with both scene.ts and map.json is 3D', () => {
-  const root = tree({ 'scenes/both/scene.ts': '', 'scenes/both/map.json': '{}', 'scenes/flat/map.json': '{}' });
+test('a scene folder with both scene.ts and map.json is 3D, one with a level.json alone a level', () => {
+  const root = tree({ 'scenes/both/scene.ts': '', 'scenes/both/map.json': '{}', 'scenes/flat/map.json': '{}', 'scenes/house/level.json': '{}' });
   try {
     assert.equal(sceneKindOf(join(root, 'scenes/both')), '3d');
     assert.equal(sceneKindOf(join(root, 'scenes/flat')), '2d');
+    assert.equal(sceneKindOf(join(root, 'scenes/house')), 'level');
     assert.equal(sceneKindOf(join(root, 'scenes/none')), null);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -151,12 +152,15 @@ function guard(kind, chunks) {
 
 const at = (rel) => join(ROOT, rel);
 
-test('a 2D bundle: three.js and the dice only in a chunk loaded later, no other 3D file anywhere', () => {
+test('a 2D bundle: three.js, the dice and the check of a GLB file only in a chunk loaded later, no other 3D file anywhere', () => {
   const entry = { fileName: 'main.js', isEntry: true, imports: ['shared.js'], moduleIds: [at('engine2d/app.ts')] };
   const shared = { fileName: 'shared.js', moduleIds: [at('engine/table/table.ts'), at('shared/model.ts')] };
   const dice = { fileName: 'dice.js', moduleIds: [at('engine/dice/view.ts'), at('node_modules/three/build/three.module.js')] };
   assert.equal(guard('2d', [entry, shared, dice]), null);
-  assert.match(guard('2d', [{ ...entry, imports: ['shared.js', 'dice.js'] }, shared, dice]), /при первом броске/);
+  assert.match(guard('2d', [{ ...entry, imports: ['shared.js', 'dice.js'] }, shared, dice]), /грузится в 2D сразу/);
+  const check = { fileName: 'check.js', moduleIds: [at('engine/level3d/check.ts'), at('engine/scene-assets.ts'), at('engine/core/glb.ts')] };
+  assert.equal(guard('2d', [entry, shared, dice, check]), null);
+  assert.match(guard('2d', [entry, { ...shared, imports: ['check.js'] }, dice, check]), /грузится в 2D сразу/);
   assert.match(guard('2d', [entry, { ...shared, moduleIds: [at('engine/table/aiming.ts')] }, dice]), /3D-клиента попал в 2D-сборку: engine\/table\/aiming.ts/);
   assert.match(guard('2d', [entry, shared, { ...dice, moduleIds: [at('engine/app.ts')] }]), /engine\/app.ts/);
 });

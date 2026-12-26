@@ -1,24 +1,28 @@
 // Builds a scene's players' page and GM page into dist/<scene>/, then makes sure the players'
 // bundle carries nothing from the GM layer. The 2D scenes share one build, dist/_2d/, and one with the map raised,
-// dist/_3d/: their maps are data.
+// dist/_3d/: their maps are data. So do the levels, scenes made of a GLB file: dist/_level/.
 //
 //   node tools/build.mjs <scene>              build both pages
 //   node tools/build.mjs <scene> --if-needed  skip when dist/ is newer than every source file
+//   node tools/build.mjs _level               the pages of the levels, before there is one
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildMetaPlugin, sceneBuildId } from './build-id.mjs';
 import { isMain } from './main.mjs';
-import { distDir, gmPaths, pagesOf, sceneDir, sceneKind, slash, viteConfig, walk } from './config.mjs';
+import { distDir, gmPaths, kindToBuild, LEVELS, pagesOf, sceneDir, slash, viteConfig, walk } from './config.mjs';
 import { squeeze } from './squeeze.mjs';
 import { tableLanguage } from './first-language.mjs';
 import { zonesGuard } from './zones.mjs';
 import { CAMPAIGN_FORBIDDEN, places, ROOT } from './paths.mjs';
 import { settleCampaign } from './settle.mjs';
+import { readSceneLevel } from '../server/level.ts';
 import { readSceneMap } from '../server/map2d.ts';
 import { complain, say, words } from '../server/window.mjs';
 import { speakHere } from './tool-words.mjs';
+import { afterColon } from '../shared/i18n.ts';
+import { describeGlb, GLB_LEVEL, glbProblem } from '../shared/glb.ts';
 import { TRAITS } from '../shared/objects/traits/index.ts';
 
 // These phrases identify GM-only code and data in the players' bundle. A phrase must not be part of a public word: the
@@ -26,11 +30,11 @@ import { TRAITS } from '../shared/objects/traits/index.ts';
 // label and the object card's field by its full name (tools/build.test.mjs).
 export const GM_WORDS = [
   'Версия ведущего', 'Показать следующую', 'Несколько в колоду', 'Текст для игроков', 'Убрать ненужные картинки', 'Архивы мастерской', 'Прежняя расстановка', 'Скачать кампанию', 'Из загруженных…', 'Картинки кампании', 'Общие правила', 'gm-marker', 'reveal-', 'trap-',
-  'ждёт у стола', 'встанут у входа новой', 'Быстрый NPC', 'Только для ведущего', 'Назначить игроку',
+  'ждёт у стола', 'встанут у входа новой', 'Заметка к сцене', 'Быстрый NPC', 'Только для ведущего', 'Назначить игроку',
   // Keep these in sync with GM_OBJECT_PHRASES in engine/gm/objects/tab.ts.
   'Заметки ведущего', 'Прочность объекта', 'Ломается на нуле хитов', 'Нечего отменять', 'Вернуть сцену как в файле',
   'Последние приёмы', 'Оставить зону', 'Убрано со сцены', 'Нет в файле сцены', 'стоит на скрытом объекте',
-  'прошла сквозь', 'Быстрый объект', 'В библиотеку', 'Свет меняется у всех', 'Погода меняется у всех', 'исчезнут с его экрана', 'Свет погашен', 'Сейчас темно: персонаж видит', 'Стемнеет, когда вы поставите',
+  'прошла сквозь', 'Быстрый объект', 'В библиотеку', 'Свет меняется у всех', 'Погода меняется у всех', 'исчезнут с его экрана', 'Настроить уровень', 'Петли с другой стороны', 'Свет погашен', 'Сейчас темно: персонаж видит', 'Стемнеет, когда вы поставите',
   // «Тайник» and «Ловушка» on the card and the trap's notice
   'Показать игрокам', 'Разрядить', 'Убрать тайник', 'Убрать ловушку', 'наступила на ловушку',
   // a part of the scene an error stopped, by its name (scene-fault.ts)
@@ -55,6 +59,8 @@ export const GM_WORDS = [
   'возвращена только разница', 'Отменить уже нельзя', 'Возвращать нечего',
   // «Попросить бросок» of «Партия» (table/roll-asks.ts)
   'Попросить бросок', 'Всех на связи',
+  // a scene out of a GLB file (engine/gm/level-upload.ts), the way out of one that did not open (rescue.ts)
+  'Новая сцена из файла', 'Сервер разбирает файл', 'Открыть другую сцену',
   // the floors of a 2D map (engine/gm/floors.ts)
   'всем игрокам', 'На этаж «', 'Взять стены этажа ниже',
   // the draft of a 2D map kept over a reload (engine2d/gm/map-editor.ts)
@@ -86,14 +92,14 @@ const unfinished = (dir) => `${dir}.building`;
 
 /** The pages of a scene are built, and out of the sources as they are now. */
 export function upToDate(name) {
-  const kind = sceneKind(name);
+  const kind = kindToBuild(name);
   const out = pagesOf(kind).map((p) => join(distDir(kind, name, p), 'index.html'));
   if (!out.every(existsSync) || out.some((f) => existsSync(unfinished(dirname(f))))) return false;
   const built = Math.min(...out.map((f) => statSync(f).mtimeMs));
   const sources = [
     join(ROOT, 'engine'), join(ROOT, 'engine2d'), join(ROOT, 'pages'), join(ROOT, 'shared'), join(ROOT, 'tools'), ...forbiddenLists(),
-    // the folder of a 2D scene is data: a map edited or a scene added builds nothing
-    ...(kind === '2d' ? [] : [sceneDir(name)]),
+    // the folder of a 2D scene or of a level is data: a map edited or a scene added builds nothing
+    ...(kind !== '3d' ? [] : [sceneDir(name)]),
   ].flatMap(walk);
   return Math.max(...sources.map((f) => statSync(f).mtimeMs)) < built;
 }
@@ -114,9 +120,9 @@ export function gmModule(id, banned, sceneDirPath) {
 
 /** Fails the players' build if any module of the GM layer ended up in it. */
 function gmGuard(name) {
-  const banned = [...gmPaths(name), join(ROOT, 'engine', 'gm'), join(ROOT, 'pages', 'gm'), join(ROOT, 'pages', 'gm2d'), join(ROOT, 'pages', 'gm3d'), join(ROOT, 'engine2d', 'gm')].map((p) => slash(p).toLowerCase());
-  // nothing of any scene's folder belongs in the pages every 2D scene shares
-  if (sceneKind(name) === '2d') banned.push(slash(join(ROOT, 'scenes')).toLowerCase());
+  const banned = [...gmPaths(name), join(ROOT, 'engine', 'gm'), join(ROOT, 'pages', 'gm'), join(ROOT, 'pages', 'gm2d'), join(ROOT, 'pages', 'gm3d'), join(ROOT, 'pages', 'gmlevel'), join(ROOT, 'engine2d', 'gm')].map((p) => slash(p).toLowerCase());
+  // nothing of any scene's folder belongs in the pages every 2D scene shares, nor in those of the levels
+  if (kindToBuild(name) !== '3d') banned.push(slash(join(ROOT, 'scenes')).toLowerCase());
   const dir = sceneDir(name);
   return {
     name: 'gm-guard',
@@ -260,6 +266,19 @@ function checkSceneTraits(name) {
   if (bad) throw new Error('Тайник и ловушку объявляют в gm.ts: g.sheet(id, { traits }), не в scene.ts.');
 }
 
+/** Refuses a GLB file no page would show, `file`: the GM learns of it here and not when the players have come. */
+function checkModel(name, file) {
+  const problem = glbProblem(describeGlb(readFileSync(file)), GLB_LEVEL);
+  if (problem !== null) throw new Error(`Сцена «${name}»: ${relative(ROOT, file)}: ${afterColon(problem)}`);
+}
+/** The GLB files the code of a scene names: `new URL('./hall.glb', import.meta.url)`, or an import of one. */
+function modelsOf(name) {
+  const dir = sceneDir(name);
+  const named = walk(dir).filter((f) => /\.[cm]?[jt]s$/.test(f) && !/\.test\./.test(f)).flatMap((f) =>
+    [...readFileSync(f, 'utf8').matchAll(/['"`]([^'"`\n]+\.glb)(?:\?\w+)?['"`]/gi)].map(([, at]) => (at.startsWith('@scene/') ? join(dir, at.slice(7)) : join(dirname(f), at))));
+  return [...new Set(named)].filter((f) => existsSync(f));
+}
+
 /**
  * `page`: told which page of how many is built now. `writing`: told when files of the build begin to change and when they are
  * whole again; a build may be cut off in between only (tools/build-apart.mjs).
@@ -267,9 +286,15 @@ function checkSceneTraits(name) {
 export async function buildScene(name, { ifNeeded = false, page: at = () => {}, writing = () => {} } = {}) {
   const dir = sceneDir(name);
   checkSceneTraits(name);
-  if (sceneKind(name) === '2d') {
+  if (kindToBuild(name) === '3d') for (const file of modelsOf(name)) checkModel(name, file);
+  if (kindToBuild(name) === '2d') {
     const read = await readSceneMap(dir);
     if (!read.ok) throw new Error(`Сцена «${name}»: ${read.issues[0]?.msg ?? 'карта не читается'}`);
+  }
+  if (kindToBuild(name) === 'level' && name !== LEVELS) {
+    const read = await readSceneLevel(dir);
+    if (!read.ok) throw new Error(`Сцена «${name}»: ${read.msg}`);
+    checkModel(name, join(dir, read.value.file));
   }
   if (ifNeeded && upToDate(name)) {
     say(`Сборка «${name}» актуальна.`);
@@ -278,15 +303,15 @@ export async function buildScene(name, { ifNeeded = false, page: at = () => {}, 
     // the GM page carries the id of its sources: the server takes the sight geometry only from this build
     const id = await sceneBuildId(name);
     let n = 0;
-    for (const page of pagesOf(sceneKind(name))) {
+    for (const page of pagesOf(kindToBuild(name))) {
       const mine = page.startsWith('gm');
       const up = page.endsWith('3d');
       const what = mine ? (up ? 'объёмный вид, страница ведущего' : 'страница ведущего') : up ? 'объёмный вид, страница игроков' : 'страница игроков';
       say(`Собираю «${name}»: ${what}…`);
-      at(++n, pagesOf(sceneKind(name)).length);
+      at(++n, pagesOf(kindToBuild(name)).length);
       // the border of the client zones (tools/zones.mjs): no three.js in a 2D page but the dice, no 2D file in a 3D one
-      const zones = zonesGuard(up ? '3d' : sceneKind(name));
-      const half = unfinished(distDir(sceneKind(name), name, page));
+      const zones = zonesGuard(kindToBuild(name) === '2d' && !up ? '2d' : '3d');
+      const half = unfinished(distDir(kindToBuild(name), name, page));
       // Vite empties the folder right after this hook
       const changing = {
         name: 'changing',
@@ -306,7 +331,7 @@ export async function buildScene(name, { ifNeeded = false, page: at = () => {}, 
   // stays in dist/ and would otherwise look up to date on the next start.
   scanPlayerBundle(name);
   writing(true);
-  for (const page of pagesOf(sceneKind(name))) await squeeze(distDir(sceneKind(name), name, page));
+  for (const page of pagesOf(kindToBuild(name))) await squeeze(distDir(kindToBuild(name), name, page));
   writing(false);
 }
 
@@ -358,13 +383,13 @@ export function layoutPictureTest(dir) {
 }
 
 /** Every file the players' pages of a scene are built of. */
-const playerFiles = (name) => pagesOf(sceneKind(name)).filter((p) => p.startsWith('player')).flatMap((p) => walk(distDir(sceneKind(name), name, p)));
+const playerFiles = (name) => pagesOf(kindToBuild(name)).filter((p) => p.startsWith('player')).flatMap((p) => walk(distDir(kindToBuild(name), name, p)));
 
 const PICTURE = /\.(webp|png|jpe?g|gif|avif)$/i;
 
 /** A 2D scene: no tokens.json, none of its GM's notes and none of its figurines' pictures in the players' build. */
 function scanLayoutLeak(name) {
-  if (sceneKind(name) !== '2d') return 0;
+  if (kindToBuild(name) !== '2d') return 0;
   const notes = layoutNotePhrases(sceneDir(name)).map((n) => n.toLowerCase());
   const isPicture = layoutPictureTest(sceneDir(name));
   let leaks = 0;

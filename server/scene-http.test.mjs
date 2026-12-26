@@ -8,6 +8,8 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { PROTOCOL } from '../shared/protocol.ts';
+import { connectClient } from './testkit.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let work;
@@ -232,6 +234,25 @@ test('an earlier arrangement and the archive of the campaign are for the GM alon
   const next = Buffer.from(await (await fetch(`${base}/gm/api/campaign`, { headers: { cookie: gm } })).arrayBuffer());
   rmSync(join(work, 'starter.json'));
   assert.ok(next.includes('starter.json{"probe":1}'));
+});
+
+test('a note to a scene is in the archive of the campaign and in nothing a player gets', async () => {
+  const headers = { cookie: gm, origin: base };
+  const { current } = await (await fetch(`${base}/gm/api/scenes`, { headers })).json();
+  const SECRET = 'Kluch pod bochkoy';
+  const ask = (cookie) => fetch(`${base}/gm/api/scenes/note`, { method: 'POST', headers: cookie ? headers : { origin: base }, body: JSON.stringify({ id: current, text: SECRET, was: '' }) });
+  assert.equal((await ask(false)).status, 404);
+  assert.equal((await ask(true)).status, 200);
+  assert.ok((await (await fetch(`${base}/gm/api/scenes`, { headers })).text()).includes(SECRET));
+  assert.equal((await fetch(`${base}/gm/api/scenes`)).status, 404);
+  for (const at of ['/', '/scene.json', '/scene/map.json', '/scene/level.json', `/campaign/scene-notes/${current}.json`, `/scene-notes/${current}.json`]) assert.ok(!(await (await fetch(base + at)).text()).includes(SECRET), at);
+  const player = await connectClient(base, { role: 'player', name: 'Mio', protocol: PROTOCOL });
+  await player.sync();
+  assert.ok(player.events.length > 0 && !JSON.stringify([player.snapshot, player.events]).includes(SECRET));
+  player.close();
+  const zip = Buffer.from(await (await fetch(`${base}/gm/api/campaign`, { headers })).arrayBuffer());
+  assert.ok(zip.includes(`campaign/scene-notes/${current}.json`) && zip.includes(SECRET));
+  assert.equal((await fetch(`${base}/gm/api/scenes/note`, { method: 'POST', headers, body: JSON.stringify({ id: current, text: '', was: SECRET }) })).status, 200);
 });
 
 test('the pictures of the campaign are for the GM alone', async () => {

@@ -13,7 +13,7 @@ import type { CastEvent, Delta, Snapshot, TokenMove, UndoHead, WallsView } from 
 import { printTable } from '../shared/stable-json.ts';
 import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestTable } from './testkit.ts';
-import { floorShift } from './map-fit.ts';
+import { floorShift, stretch } from './map-fit.ts';
 import type { WallMap } from './walls.ts';
 
 after(removeScratch);
@@ -582,7 +582,7 @@ describe('walls on the table', () => {
         // a page asked for the map in between, then the table is moved: at neither moment does Rin stand past the wall
         t.table.mapRead(big);
         await mio.request('token:move', { id: 't-rin', p: [5, 0, 6], ry: 0, final: true });
-        await t.table.fitMap(2, 2);
+        await t.table.fitMap(stretch(2, 2));
         assert.deepEqual(mio.all('walls'), []);
       });
       const view = (await seen)[0] as WallsView;
@@ -862,7 +862,7 @@ describe('walls on the table', () => {
       assert.equal(t.table.floorTaken('up'), true);
       const lift = floorShift([{ id: 'up', y: 3 }], [{ id: 'low', y: 2.5 }, { id: 'up', y: 5 }]);
       await t.table.resizing(async () => {
-        await t.table.fitMap(1, 1, lift);
+        await t.table.fitMap(stretch(1, 1, lift));
         t.table.mapRead({ ...MAP, floors: [{ id: 'low', y: 2.5, walls: [] }, { id: 'up', y: 5, walls: [] }] });
       });
       const now = await seen();
@@ -871,7 +871,7 @@ describe('walls on the table', () => {
       assert.deepEqual([t.table.floorTaken('up'), t.table.floorTaken('low')], [true, false]);
 
       await t.table.resizing(async () => {
-        await t.table.fitMap(1, 1, floorShift([{ id: 'low', y: 2.5 }, { id: 'up', y: 5 }], []));
+        await t.table.fitMap(stretch(1, 1, floorShift([{ id: 'low', y: 2.5 }, { id: 'up', y: 5 }], [])));
         t.table.mapRead(MAP);
       });
       assert.deepEqual((await joinGm(t)).snapshot.table.tokens.map((x) => x.p[1]), [0, 0, 0]);

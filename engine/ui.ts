@@ -432,6 +432,12 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   };
 }
 
+/** What the game master's page puts on the card of a scene that did not open: a way to another one (engine/gm/rescue.ts). */
+let aid = (_card: HTMLElement): void => {};
+export function onFatal(fn: typeof aid): void {
+  aid = fn;
+}
+
 export function showFatal(root: HTMLElement, title: string, text: string): void {
   const box = el('div', 'fatal');
   const card = el('div', 'panel help-card');
@@ -441,4 +447,5 @@ export function showFatal(root: HTMLElement, title: string, text: string): void 
   root.ownerDocument.body.appendChild(box);
   root.ownerDocument.getElementById(BOOT_ID)?.remove();
   document.body.classList.add('ready');
+  aid(card);
 }

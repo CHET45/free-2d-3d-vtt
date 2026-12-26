@@ -2,7 +2,8 @@
 // (server/sight.ts) only from a page of the build it serves now, never from an open tab of an older one.
 //
 // The id is a hash of the sources the GM page is built from: engine/, shared/, pages/gm/, a 3D scene's folder (tests
-// left out) and the version of three.js. It travels in the page's HTML as <meta name="scene-build" content="…">:
+// left out) and the version of three.js. The levels share one page and one id, and server/level.ts makes of it another for
+// each. It travels in the page's HTML as <meta name="scene-build" content="…">:
 //   - production: tools/build.mjs writes it into dist/<scene>/gm/index.html at build time; the server reads it back
 //     from that file, so a rebuild while it runs moves the served build on;
 //   - dev mode: server/server.mjs writes it into the GM page each time it serves the page, from the sources as they are
@@ -12,7 +13,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { pageDir, sceneDir, sceneKind, slash } from './config.mjs';
+import { kindToBuild, pageDir, sceneDir, slash } from './config.mjs';
 import { ROOT } from './paths.mjs';
 
 export const BUILD_META = 'scene-build';
@@ -36,8 +37,9 @@ async function files(dir) {
 /** Sixteen hex digits naming the sources of the scene's GM page as they are now. */
 export async function sceneBuildId(scene) {
   const dirs = [join(ROOT, 'engine'), join(ROOT, 'shared'), join(ROOT, 'pages', pageDir(scene, 'gm'))];
-  // a 2D scene's folder is data its pages ask for, not a source of theirs
-  dirs.push(sceneKind(scene) === '2d' ? join(ROOT, 'engine2d') : sceneDir(scene));
+  // the folder of a 2D scene or of a level is data its pages ask for, not a source of theirs
+  const kind = kindToBuild(scene);
+  if (kind !== 'level') dirs.push(kind === '2d' ? join(ROOT, 'engine2d') : sceneDir(scene));
   const list = (await Promise.all(dirs.map(files))).flat();
   list.push(join(ROOT, 'node_modules', 'three', 'package.json'));
   const named = list.map((f) => [slash(relative(ROOT, f)), f]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));

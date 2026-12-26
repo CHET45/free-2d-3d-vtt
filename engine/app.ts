@@ -38,11 +38,13 @@ import { reachByTab } from './stage-keys.ts';
 import { createMaterials } from './core/materials.ts';
 import { createInput } from './input.ts';
 import { createLoop } from './loop.ts';
-import { createBuilder, type BuiltScene, type SceneDef } from './scene.ts';
+import { buildSteps, createBuilder, type BuiltScene, type SceneDef } from './scene.ts';
 import { loadAssets, type SceneAssets } from './scene-assets.ts';
-import { sceneErrorText } from './scene-error.ts';
+import { sceneErrorText, sceneFilesText } from './scene-error.ts';
 import { createScenePieces } from './scene-pieces.ts';
 import { createQualityControl } from './settings/control.ts';
+import { detailOf } from './settings/quality.ts';
+import { runSliced } from './core/steps.ts';
 import { setupUI, showFatal } from './ui.ts';
 import { createLights, type SceneLights } from './world/lights.ts';
 import { createSunShadows, type SunShadows } from './world/sun-shadows.ts';
@@ -66,11 +68,13 @@ export function startApp(def: SceneDef, opts: AppOptions = {}): void {
 
   const start = startPage(opts);
   // a scene of code alone is built at once; one with files waits for them
-  if (Object.keys(def.assets ?? {}).length === 0) assemble(def, opts, start);
+  if (Object.keys(def.assets ?? {}).length === 0) void assemble(def, opts, start);
   else {
-    start.loading.needs(loadAssets(def.assets!, { weak: start.page.device.weak })).then((assets) => assemble(def, opts, start, assets), (err) => {
+    // the textures of the files take the detail of the settings now while the screen is up, not in the scene's first frame
+    const half = detailOf(start.quality.chosen(), 1).half;
+    start.loading.needs(loadAssets(def.assets!, { weak: start.page.device.weak, half })).then((assets) => assemble(def, opts, start, assets), (err) => {
       console.error(err);
-      showFatal(root, t('Сцена не загрузилась'), t`${sceneErrorText(err).replace(/\.$/, '')}. Обновите страницу.`);
+      showFatal(root, t('Сцена не загрузилась'), sceneFilesText(err));
     });
   }
 }
@@ -92,8 +96,11 @@ function startPage(opts: AppOptions) {
   return { page, afterLoss, quality, fault, now, notes, loading: startLoading(page, notes) };
 }
 
-/** The scene and everything around it, from the renderer to the first frame. */
-function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, fault, now, notes, loading }: ReturnType<typeof startPage>, assets?: SceneAssets): void {
+/**
+ * The scene and everything around it, from the renderer to the first frame. The merging of the scene's geometry runs in
+ * slices of time (engine/core/steps.ts): a heavy level does not stop the loading screen.
+ */
+async function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, fault, now, notes, loading }: ReturnType<typeof startPage>, assets?: SceneAssets): Promise<void> {
   const { device, debug, kv } = page;
   const { coarse, reducedMotion } = device;
 
@@ -104,6 +111,8 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
     showFatal(root, t('Не удалось запустить 3D'), t('Браузер не смог создать WebGL-контекст. Закройте другие тяжёлые вкладки или включите аппаратное ускорение и обновите страницу.'));
     return;
   }
+  // from now on, also while the scene is merged: a heavy level is what takes the memory
+  const lost = watchLoss(root, renderer, kv, quality);
   const canvas = renderer.domElement;
   // Tab reaches the scene: there it chooses the viewer's figurines, the arrows lead them or move the camera (stage-keys.ts)
   reachByTab(canvas);
@@ -116,12 +125,17 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
   // its colour, and the background's, are the sky's (world/sky.ts), made with the lights below
   if (ownFog !== null) scene.fog = new THREE.Fog(0xffffff, ...ownFog);
   const m = createMaterials();
-  const { builder, finish } = createBuilder(def, scene, m, { parts: page.parts, cells: page.cells, assets });
+  const { builder, finishSteps } = createBuilder(def, scene, m, { parts: page.parts, cells: page.cells, assets });
   let built: BuiltScene;
   try {
-    def.build(builder);
-    opts.prepare?.(builder);
-    now.built = built = finish();
+    // the loading screen moves on between the slices, and its clock stops: a slow machine is not a page that hangs
+    now.built = built = await loading.building((async () => {
+      await runSliced(buildSteps(def, builder));
+      opts.prepare?.(builder);
+      return runSliced(finishSteps());
+    })());
+    // the screen that says so is up, and the page loads again once the browser gives the graphics back
+    if (lost()) return;
   } catch (err) {
     // a mistake in the scene's own code: say what and where on the page instead of leaving it blank
     console.error(err);
@@ -291,7 +305,6 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
     },
   });
   rig.flyTo(rig.fit(toView(def.views[0])), true);
-  watchLoss(root, renderer, kv, quality);
   const pace = createPace(quality, { debug, afterLoss, addFrame });
   runFrames(renderer, { loading: loading.frame, redraw, frame: loop.frame, told: pace.frame, note: notes.note });
 

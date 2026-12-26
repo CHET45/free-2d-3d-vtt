@@ -202,7 +202,7 @@ export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEd
       <div class="le-actions">
         <label class="btn small le-file ${off || uploading ? 'off' : ''}">
           ${uploading ? t('Загружаю…') : t('Загрузить картинку…')}
-          <input type="file" data-kind="image" accept="image/png,image/jpeg,image/webp" hidden ?disabled=${off || uploading}
+          <input type="file" data-kind="image" accept="image/png,image/jpeg,image/webp" ?disabled=${off || uploading}
             @change=${(e: Event) => {
               const file = fileOf(e);
               if (file) void uploadImage(file);

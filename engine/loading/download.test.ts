@@ -63,6 +63,16 @@ test('a body that keeps coming for 60 s without a pause arrives whole', async ()
   assert.equal(r.value?.size, 60_000);
 });
 
+test('the bytes that came are told as they come, against the declared length', async () => {
+  const told: Array<[number, number]> = [];
+  answer = (signal) => ok(signal, { chunks: 4, size: 250, everyMs: 100 }, 1000);
+  let done: { value?: Blob; err?: unknown } | null = null;
+  void outcome(download('/media/hall.glb', { onBytes: (got, of) => told.push([got, of]) })).then((r) => (done = r));
+  await pass(1000, 100);
+  assert.equal(done!.value?.size, 1000);
+  assert.deepEqual(told, [[250, 1000], [500, 1000], [750, 1000], [1000, 1000]]);
+});
+
 test('a body that stops for 30 s is cut off as a failure of the connection, not before', async () => {
   answer = (signal) => ok(signal, { chunks: 60, size: 1000, everyMs: 1000, stopAfter: 5 });
   let done: { value?: Blob; err?: unknown } | null = null;

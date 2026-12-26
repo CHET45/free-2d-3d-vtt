@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { buildIdOf, buildMetaPlugin, sceneBuildId, servedBuild, withBuildMeta } from './build-id.mjs';
-import { SCENES } from './config.mjs';
+import { LEVELS, SCENES } from './config.mjs';
 
 const scene = `zz-build-id-${process.pid}`;
 const dir = join(SCENES, scene);
@@ -43,6 +43,13 @@ test('the id names the sources: the same sources the same id, a changed scene fi
   assert.notEqual(second, first);
   // dev mode: the server's view follows the sources
   assert.equal(await servedBuild(scene, { dev: true, gmDir: dist })(), second);
+});
+
+test('the levels share one id: what is in the folder of one is data, not a source', async () => {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'level.json'), '{}');
+  assert.equal(await sceneBuildId(scene), await sceneBuildId(LEVELS));
 });
 
 test('production: the server reads the id of the built GM page, null when the page carries none; a page missing or half written tells nothing', async () => {

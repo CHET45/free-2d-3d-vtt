@@ -1,4 +1,5 @@
 import '../../engine/gm/lang/use.ts';
+import '../../engine/gm/rescue.ts';
 import { openScene } from '../../engine/net/scene-data.ts';
 
 void openScene(async (scene) => {

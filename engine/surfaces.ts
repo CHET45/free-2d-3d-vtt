@@ -19,6 +19,20 @@ export const WALL_FOOT = 'wallFoot';
 /** The userData key of a group whose things the table lets one stand on, however narrow. */
 export const WALKED = 'walked';
 
+/**
+ * The userData key of a group whose geometry nobody took apart into walls and floors, a level out of a file: how narrow a
+ * place is, is measured there and not read off its part. The value is the height the cutaway leaves of it, metres: what
+ * faces up at it is the top of a wall. Infinity: there is no such height.
+ */
+export const LOOSE = 'loose';
+
+/** So near to that height it is a top of a wall, metres. */
+const AT_CUT = 0.05;
+/** How narrow loose geometry is, is felt out in steps of this many metres. */
+const FEEL = 0.1;
+/** What has its underside so close under its top is laid over something and no wall, metres. */
+const PLANK = 0.6;
+
 /** How a floor is asked for. */
 export interface GroundAsk {
   /** For a figurine: only what is meant to be stood on. */
@@ -170,9 +184,50 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     raycaster.far = Infinity;
     return hit ? y - hit.point.y : Infinity;
   };
+  /** What the cutaway leaves of the loose geometry the hit is of; null: it is of a scene made of parts. */
+  const looseOf = (hit: THREE.Intersection): number | null => {
+    for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (typeof o.userData[LOOSE] === 'number') return o.userData[LOOSE] as number;
+    return null;
+  };
+  /** Whether a ray from (x, y, z) meets something solid within `far`; `sees`: only a face it is true for. */
+  const meets = (x: number, y: number, z: number, dir: THREE.Vector3, far: number, sees: (h: THREE.Intersection) => boolean = () => true): boolean => {
+    rayLayers();
+    raycaster.far = far;
+    raycaster.set(above.set(x, y, z), dir);
+    const met = raycaster.intersectObjects(standOn, true).some((h) => solid(h) && shown(h.object) && sees(h));
+    raycaster.far = Infinity;
+    return met;
+  };
+  /** The same of geometry that is not told apart: the top of a wall by its height, else narrow as rays beside the spot feel it. */
+  const isLooseLedge = ({ point: { x, y, z } }: THREE.Intersection, cut: number): boolean => {
+    if (Math.abs(y - cut) <= AT_CUT) return true;
+    const half = NARROW / 2;
+    const out = new THREE.Vector3();
+    for (let k = 0; k < 4; k++) {
+      const [dx, dz] = [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)];
+      const down = (d: number): number => fall(x + dx * d, y, z + dz * d);
+      if (down(half) <= STEP && down(-half) <= STEP) continue;
+      let wide = 0;
+      const falls = [1, -1].map((way) => {
+        for (let d = FEEL; wide < NARROW; d += FEEL) {
+          const f = down(way * d);
+          // no floor there, for a wall stands there
+          if (f === Infinity && meets(x, y + STEP, z, out.set(dx * way, 0, dz * way), d)) return 0;
+          if (f > STEP) return f;
+          wide += FEEL;
+        }
+        return 0;
+      });
+      if (falls.some((f) => f === 0)) continue;
+      if (falls.some((f) => f < Infinity) || !meets(x, y - PLANK, z, straightUp, PLANK, (h) => !facesUp(h))) return true;
+    }
+    return false;
+  };
   /** The top of a rail, a fence, a low wall: a narrow part with the floor well below on both sides of it. */
   const isLedge = (hit: THREE.Intersection): boolean => {
     for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (o.userData[WALKED] === true) return false;
+    const cut = looseOf(hit);
+    if (cut !== null) return isLooseLedge(hit, cut);
     const a = acrossOf(hit);
     if (a === null) return false;
     const { x, y, z } = hit.point;
@@ -243,6 +298,8 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     let top: { hit: THREE.Intersection; low: number } | null = null;
     /** The first side of something solid the ray went in by. */
     let side: THREE.Intersection | null = null;
+    /** It went in through the top of a wall of loose geometry, which tells nobody what stands inside of it. */
+    let sunk = false;
     for (const met of hits) {
       let hit = met;
       if (!solid(hit) || (drawn && !shown(hit.object))) continue;
@@ -265,7 +322,10 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
         top ??= { hit, low: hit.point.y - (b ? b.max.y - b.min.y : 0) };
         continue;
       } else if (owner === null && isLedge(hit)) {
+        sunk ||= looseOf(hit) !== null;
         continue;
+      } else if (sunk && buried(hit.point)) {
+        return null;
       } else if (aimed && side !== null && buried(hit.point)) {
         const floor = beforeOf(side);
         if (floor === null) return null;

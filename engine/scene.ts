@@ -7,9 +7,10 @@ import { declaredTraits } from '../shared/objects/traits/index.ts';
 import type { Traits } from '../shared/model.ts';
 import { prepareCeiling, type Ceiling } from './ceiling.ts';
 import { Kit, StaticBatch, type BatchPart } from './core/kit.ts';
+import { drain } from './core/steps.ts';
 import { rippleLoop } from './core/ripple.ts';
 import { isTone, TONES, type ToneName } from './core/tones.ts';
-import { buildCells } from './scenery-cells.ts';
+import { cellSteps } from './scenery-cells.ts';
 import { pickAsset, type AssetPick, type SceneAssets } from './scene-assets.ts';
 import { mapParts, PART_KEY, smallestHolder } from './parts.ts';
 import type { RoomInfo } from './scene-pieces.ts';
@@ -134,7 +135,8 @@ export interface SceneDef {
    * lie in them, hidden or by its name.
    */
   assets?: Readonly<Record<string, string>>;
-  build(b: SceneBuilder): void;
+  /** A generator when the work is long: it yields between its steps, and a page draws its loading screen meanwhile. */
+  build(b: SceneBuilder): void | Generator<void, void, void>;
 }
 
 /** The scene with the rigs of its `@scene/rig/index.ts`, as a page entry starts it. */
@@ -522,6 +524,13 @@ export function makePlace(p: PlaceDef, level: string, gm: boolean, picking: THRE
 }
 
 /** `parts: false` builds the level static whole, as before map parts (the page's `?debug&parts=off`, for measuring). */
+/** `def.build(builder)` in steps (engine/core/steps.ts): one of an ordinary `build` is over at once. */
+export function* buildSteps(def: SceneDef, builder: SceneBuilder): Generator<void, void, void> {
+  const steps = def.build(builder);
+  // an arrow of one call gives back whatever the call gave
+  if (steps && typeof steps.next === 'function') yield* steps;
+}
+
 /**
  * `parts`: false builds without map parts (`?debug&parts=off`); `cells`: the scenery's static in cells of the ground
  * (engine/scenery-cells.ts), as a page draws it; the tools in Node leave it whole; `assets`: the files of `def.assets`, read.
@@ -740,40 +749,44 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
   };
   registries.set(builder, pieces);
 
-  /** Merge every kit into meshes; call once, after the scene and the GM layer are built. */
-  const finish = (): BuiltScene => {
-    if (o.parts !== false) splitByParts();
+  /**
+   * Merge every kit into meshes; call once, after the scene and the GM layer are built. In steps
+   * (engine/core/steps.ts): a page runs them in slices of time, `finish` at once.
+   */
+  function* finishSteps(): Generator<void, BuiltScene, void> {
+    if (o.parts !== false) yield* splitByParts();
     for (const l of levels) {
-      l.group.add(l.batch.build(`level-${l.def.id}-static`));
+      l.group.add(yield* l.batch.steps(`level-${l.def.id}-static`));
       built.batches.push({ level: l.def.id, parts: l.batch.parts });
     }
-    roofGroup.add(roofBatch.build('roof-static'));
+    roofGroup.add(yield* roofBatch.steps('roof-static'));
     for (const c of ceilings) {
-      c.group.add(c.batch.build(`${c.group.name}-static`, { castShadow: false }));
+      c.group.add(yield* c.batch.steps(`${c.group.name}-static`, { castShadow: false }));
       built.batches.push({ level: c.level, parts: c.batch.parts });
       built.ceilings.push(prepareCeiling(c.level, c.group));
     }
     // on a page, the scenery in cells of the ground (engine/scenery-cells.ts); the tools keep it whole
-    const cells = o.cells === true ? buildCells(sceneryBatch, 'scenery-static') : null;
+    const cells = o.cells === true ? yield* cellSteps(sceneryBatch, 'scenery-static') : null;
     if (cells) {
       sceneryGroup.add(cells.group);
       for (const c of cells.batches) built.batches.push({ level: null, parts: c.parts });
       built.sceneryCells = cells.group;
     } else {
-      sceneryGroup.add(sceneryBatch.build('scenery-static'));
+      sceneryGroup.add(yield* sceneryBatch.steps('scenery-static'));
       built.batches.push({ level: null, parts: sceneryBatch.parts });
     }
     const ours = new Set<THREE.Object3D>([...levels.map((l) => l.group), roofGroup, sceneryGroup, picking]);
     built.own = scene.children.filter((c) => !ours.has(c));
     return built;
-  };
+  }
+  const finish = (): BuiltScene => drain(finishSteps());
 
   /**
    * The level kits' static that lies inside a map part goes into a batch of that part (`level-<id>-static-<part>`,
    * tagged like the scene's own part groups), so the engine's batch hides with the parts too. A piece moves whole or
    * stays; the parts' boxes do not change, since everything moved lies inside one.
    */
-  function splitByParts(): void {
+  function* splitByParts(): Generator<void, void, void> {
     scene.updateMatrixWorld(true);
     const parts = mapParts(scene);
     if (!parts.length) return;
@@ -783,7 +796,7 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
       const moved = l.batch.split((box) => smallestHolder(local, box));
       for (const id of [...moved.keys()].sort()) {
         const batch = moved.get(id)!;
-        const group = batch.build(`level-${l.def.id}-static-${id}`);
+        const group = yield* batch.steps(`level-${l.def.id}-static-${id}`);
         group.userData = { [PART_KEY]: id, level: l.def.id };
         l.group.add(group);
         built.batches.push({ level: l.def.id, parts: batch.parts });
@@ -791,5 +804,5 @@ export function createBuilder(def: SceneDef, scene: THREE.Scene, m: Materials, o
     }
   }
 
-  return { builder, finish };
+  return { builder, finish, finishSteps };
 }

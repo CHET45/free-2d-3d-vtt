@@ -19,6 +19,8 @@ export interface PageLoading {
   waitForPlayer(on: boolean): void;
   /** The files the scene is built of: the screen stays until they are here, however slow the network. */
   needs<T>(files: Promise<T>): Promise<T>;
+  /** The scene is being put together in slices of time: the screen stays until it is, however slow the machine. */
+  building<T>(work: Promise<T>): Promise<T>;
   /** Every material of the scene compiles while the screen is up, not on the first look at it. */
   warmUp(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void;
   /** First frame is up: the build's gate opens. `busy`: the graphics probe is still at work. */
@@ -60,6 +62,10 @@ export function startLoading(page: PageTraits, notes: Notes): PageLoading {
     needs(files) {
       core.pause(true, 'assets');
       return core.track(files).finally(() => core.pause(false));
+    },
+    building(work) {
+      core.pause(true, 'build');
+      return work.finally(() => core.pause(false));
     },
     warmUp(renderer, scene, camera) {
       core.onLoaded(() => (typeof renderer.compileAsync === 'function' ? renderer.compileAsync(scene, camera) : undefined));

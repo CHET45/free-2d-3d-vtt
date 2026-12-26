@@ -29,7 +29,7 @@ import { sceneBuildId } from './build-id.mjs';
 import { sceneDir, sceneKind } from './config.mjs';
 import { places, ROOT } from './paths.mjs';
 import { settleCampaign } from './settle.mjs';
-import { sceneSightInNode } from './scene-node.mjs';
+import { levelFiles, sceneSightInNode } from './scene-node.mjs';
 
 const { SIGHT_BUDGET: BUDGET } = await import(pathToFileURL(join(ROOT, 'shared', 'sight', 'fit.ts')).href);
 
@@ -62,12 +62,58 @@ try {
   console.error(e instanceof Error ? e.message : String(e));
   process.exit(2);
 }
+if (sceneKind(scene) === 'level') {
+  console.error(`Сцена «${scene}» сделана из файла GLB (level.json): геометрию зрения ей считает страница ведущего, когда он её открывает.`);
+  process.exit(2);
+}
 if (sceneKind(scene) === '2d') {
   console.error(`Сцена «${scene}» двумерная (map.json): геометрии зрения у неё нет, туман на 2D-карте рисует ведущий.`);
   process.exit(2);
 }
 const budget = { tris: number('--tris', BUDGET.tris), bytes: number('--bytes', BUDGET.bytes) };
 const file = valueOf('--out') !== undefined ? resolve(valueOf('--out')) : join(places().campaignDir, 'sight', `${scene}.bin`);
+
+// the scene's GLB files against the caps of a level: the page refuses one over them, and so does this tool
+let levels;
+try {
+  levels = await levelFiles(scene);
+} catch (e) {
+  console.error(`Модели сцены «${scene}» не прочитаны: ${e instanceof Error ? e.message : String(e)}`);
+  process.exit(1);
+}
+const grouped = (n) => n.toLocaleString('ru-RU');
+for (const { id, file: glb, facts, problem } of levels.files) {
+  const head = `Модель сцены «${id}» (${relative(ROOT, glb)})`;
+  if (problem !== null) {
+    console.error(`${head}: ${problem}`);
+    continue;
+  }
+  const { caps } = levels;
+  console.log(`${head}: треугольников ${grouped(facts.triangles)} из ${grouped(caps.triangles)}, частей ${grouped(facts.draws)} из ${grouped(caps.draws)}, `
+    + `байт ${grouped(facts.bytes)} из ${grouped(caps.bytes)}`);
+  // what the pictures take unpacked, a third more for their smaller copies, against the budget the page brings them to
+  const gpu = Math.round(facts.pixels * 4 * 1.33);
+  if (gpu > levels.textures.weak) {
+    const mb = (n) => grouped(Math.round(n / 2 ** 20));
+    console.log(`  Картинки: ${grouped(facts.images)}, ${mb(gpu)} МБ распакованными; страница уменьшит их до ${mb(levels.textures.full)} МБ, `
+      + `на слабом устройстве до ${mb(levels.textures.weak)} МБ`);
+  }
+}
+// the caps are a file's; the scene as a whole is only told, and warned of when it is over what one file may be
+if (levels.files.length > 1) {
+  const sum = (key) => levels.files.reduce((s, l) => s + l.facts[key], 0);
+  const all = { triangles: sum('triangles'), draws: sum('draws'), bytes: sum('bytes') };
+  console.log(`Модели сцены вместе (${grouped(levels.files.length)}): треугольников ${grouped(all.triangles)}, частей ${grouped(all.draws)}, байт ${grouped(all.bytes)}`);
+  const over = [
+    all.triangles > levels.caps.triangles && `треугольников ${grouped(all.triangles)} из ${grouped(levels.caps.triangles)}`,
+    all.draws > levels.caps.draws && `частей ${grouped(all.draws)} из ${grouped(levels.caps.draws)}`,
+    all.bytes > levels.caps.bytes && `байт ${grouped(all.bytes)} из ${grouped(levels.caps.bytes)}`,
+  ].filter(Boolean);
+  if (over.length > 0) {
+    console.warn(`  Внимание: вместе больше предела одного файла (${over.join(', ')}); слабое устройство может не загрузить сцену или замирать на ней`);
+  }
+}
+if (levels.files.some((l) => l.problem !== null)) process.exit(1);
 
 let sight;
 try {

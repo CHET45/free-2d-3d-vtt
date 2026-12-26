@@ -155,7 +155,10 @@ button { font: inherit; color: inherit; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.primary { background: var(--accent); color: #fff; padding: 9px 18px; margin-top: 6px; }
 .btn.primary:hover { background: #d5735a; }
-.btn:focus-visible, .place:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* a button that chooses a file is the label of its input, which Tab reaches and nobody sees */
+.btn:has(> input[type='file']) { position: relative; }
+.btn > input[type='file'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.btn:focus-visible, .btn:has(> input[type='file']:focus-visible), .place:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Labels over the scene */
 .labels { position: absolute; inset: 0; overflow: hidden; }

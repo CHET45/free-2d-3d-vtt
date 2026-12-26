@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import type { StaticBatch } from './core/kit.ts';
+import { drain } from './core/steps.ts';
 import { PART_HIDDEN_LAYER } from './parts.ts';
 
 /** The side of a cell, metres. */
@@ -34,6 +35,11 @@ export function cellOf(box: THREE.Box3, size = CELL_M): string {
  * group marked CELLS_KEY; null when the batch is too small to be worth it (it is then left as it was).
  */
 export function buildCells(batch: StaticBatch, name: string, size = CELL_M): { group: THREE.Group; batches: StaticBatch[] } | null {
+  return drain(cellSteps(batch, name, size));
+}
+
+/** buildCells in steps (engine/core/steps.ts). */
+export function* cellSteps(batch: StaticBatch, name: string, size = CELL_M): Generator<void, { group: THREE.Group; batches: StaticBatch[] } | null, void> {
   if (batch.triangles() < CELLS_MIN_TRIANGLES) return null;
   const cells = batch.split((box) => cellOf(box, size), { keepWeld: true });
   const group = new THREE.Group();
@@ -42,7 +48,7 @@ export function buildCells(batch: StaticBatch, name: string, size = CELL_M): { g
   const batches: StaticBatch[] = [];
   for (const key of [...cells.keys()].sort()) {
     const cell = cells.get(key)!;
-    group.add(cell.build(`${name}@${key}`));
+    group.add(yield* cell.steps(`${name}@${key}`));
     batches.push(cell);
   }
   return { group, batches };

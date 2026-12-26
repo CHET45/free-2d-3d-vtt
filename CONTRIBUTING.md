@@ -29,7 +29,7 @@
 ```sh
 npm run check          # types, tests, abilities, a build of the example with its leak checks
 node --test            # the tests alone
-node tools/smoke.mjs   # a short game on the example scenes in a Chrome with no window, half a minute; VTT_LANG=en or ru sets the language
+node tools/smoke.mjs   # a short game on the example scenes and on a level from a file in a Chrome with no window, a minute or two; VTT_LANG=en or ru sets the language
 ```
 
 A pull request runs the same checks on Linux and Windows, on the oldest Node.js the table supports and on a current one, on macOS

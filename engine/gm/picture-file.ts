@@ -30,7 +30,7 @@ export const pictureButtons = (table: Pick<Table, 'slots'>, label: string, off: 
 /** Several files of this computer at once. */
 export const picturesButton = (label: string, off: boolean, picked: (files: File[]) => void): Tpl =>
   html`<label class="btn gm-file" aria-disabled=${String(off)}>${label}
-    <input type="file" accept=${PICTURES} multiple hidden ?disabled=${off} @change=${(e: Event) => {
+    <input type="file" accept=${PICTURES} multiple ?disabled=${off} @change=${(e: Event) => {
       const input = e.currentTarget as HTMLInputElement;
       const files = [...input.files ?? []];
       input.value = '';
@@ -39,7 +39,7 @@ export const picturesButton = (label: string, off: boolean, picked: (files: File
 
 export function fileButton(label: string, off: boolean, accept: string, picked: (file: File) => void): Tpl {
   return html`<label class="btn gm-file" aria-disabled=${String(off)}>${label}
-    <input type="file" accept=${accept} hidden ?disabled=${off} @change=${(e: Event) => {
+    <input type="file" accept=${accept} ?disabled=${off} @change=${(e: Event) => {
       const input = e.currentTarget as HTMLInputElement;
       const file = input.files?.[0];
       // the same file chosen twice in a row still fires a change

@@ -84,6 +84,43 @@ The floors above the first are listed in `floors`, from the bottom up:
 
 A finished file to look at is `scenes/example-2d/map.json`.
 
+## A level from a GLB file
+
+```
+scenes/old-mill/
+  level.json            size, roof, entrance, light, doors
+  level-1a2b3c4d.glb    the level itself
+  meta.json             { "title": "Title", "subtitle": "Line under it" }
+```
+
+```json
+{
+  "v": 1,
+  "file": "level-1a2b3c4d.glb",
+  "scale": 1,
+  "turn": 0,
+  "box": { "min": [-8.4, 0, -6.4], "max": [8.4, 5.4, 6.4] },
+  "cut": 3,
+  "entry": [0, 0, 4],
+  "light": "dusk",
+  "doors": [{ "id": "door-n14", "node": "n14", "name": "Door to the yard", "hinge": [-0.6, 6.4], "angle": 90, "free": true }],
+  "nodes": [{ "node": "n14", "name": "Door" }]
+}
+```
+
+The table writes this folder when you upload a level in the section [Scenes](game-master.md#a-level-from-a-glb-file), and
+everything one changes in it is in **Set up the level**. It lies beside the flat scenes. The places in `level.json` are in the
+units and axes of the file itself: `scale` is how many metres such a unit has, `turn` is the turn in degrees, `tip` by how many quarters a level lying on its side was stood up
+(1, 2 or 3; without it, by none), `box` the bounds of the level. `cut` is the
+height at which the roof begins, `null` means that there is none. Without `cut` and `entry` the table chooses the height and
+the entrance itself. `node` is the number of a part of the file; the parts' own names are in `nodes`, for your eyes alone.
+
+The `.glb` here is not the one you uploaded: the table has written it anew without the names of the parts, the author's notes
+and whatever is not drawn. It does not keep the original, so keep it yourself. If you edit `level.json` by hand and make a
+mistake, the level before it stays on the table, and the window of the server says what is wrong. Each save puts
+the `level.json` before it into `campaign/backups/scenes/<folder of the scene>/`: to have it back, lay the copy in the place of
+`level.json`.
+
 ## A 3D scene
 
 ```
@@ -135,7 +172,7 @@ What `build(b)` offers, in short; every field of a scene and every method with i
 |---|---|
 | `room(b, { outline, height, openings, … })`, `stairs(b, { … })` | Walls along an outline with doors and windows (the top of a wall hides when the camera looks through it), a straight flight of steps |
 | `b.kit(level)` | Geometry that does not move: `block`, `span`, `box`, `cyl`, `rod`, `push/pop`; thousands of parts are merged into a few meshes |
-| `assets: { hall: new URL('./hall.glb', import.meta.url).href }`, `b.kit().model(b.asset('hall', { only, without }), x, y, z, ry, scale)` | A level or a prop made in Blender: one `.glb` file in the folder of the scene. It blocks the view and carries figures like the rest, and a node taken by its name can be a door or a thing of the table. The whole file goes to the players: keep secrets out of it |
+| `assets: { hall: new URL('./hall.glb', import.meta.url).href }`, `b.kit().model(b.asset('hall', { only, without }), x, y, z, ry, scale)` | A level or a prop made in Blender: one `.glb` file in the folder of the scene. It blocks the view and carries figures like the rest, and a node taken by its name can be a door or a thing of the table. The whole file goes to the players: keep secrets out of it. At most 2,000,000 triangles, 4,096 parts and 250 MB; a cap is per file; `node tools/sight.mjs <scene> --check` tells each file's numbers and, for several files, their sum, and warns when the sum is over the caps of one file |
 | `b.m` | The library of materials |
 | `b.level(id)`, `b.roof`, `b.ceiling(level)`, `b.scenery` | The group of a level for ordinary three.js objects, the roof (seen from outside), the ceiling (seen from below), the surroundings in world coordinates |
 | `b.place({ id, name, note, at, … })` | A place in the menu of the scene with a caption and a description; `note` holds only what a character sees with their own eyes |
