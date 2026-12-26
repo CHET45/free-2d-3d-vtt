@@ -14,11 +14,13 @@ import { t } from '../../shared/i18n.ts';
 import type { AssetId, AssetKind, Id, Look, Vec3 } from '../../shared/model.ts';
 import type { AimData, CampaignPicture, RollEvent } from '../../shared/protocol.ts';
 import type { AbilityView, CharView } from '../../shared/view.ts';
+import { ownFigurine } from '../floors/follow.ts';
 import type { ServerClock } from '../net/clock.ts';
 import type { SessionSocket } from '../net/protocol.ts';
 import { isPhone } from '../shell/phone.ts';
 import type { TableHost, TableStage } from './host.ts';
 import { keepTabInModals } from '../shell/focus.ts';
+import { isMine } from './state/can.ts';
 import { freeSpot } from './state/geometry.ts';
 import type { Fail } from './state/outbox.ts';
 import { createStore } from './state/store.ts';
@@ -165,6 +167,8 @@ export interface Table<C extends TableHost = TableHost> {
   focusToken(tokenId: Id): void;
   /** The figurine is seen: the view stays when it is already, and else moves just enough (TableStage.bring). */
   bringToken(tokenId: Id): void;
+  /** No turns any more: the player has his zoom back (TableStage.rest). */
+  restView(): void;
   openSheet(t: Target, o?: { tab?: SheetTabId; fresh?: boolean }): void;
   closeSheet(): void;
   openLobby(): void;
@@ -335,7 +339,12 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
 
   function bringToken(tokenId: Id): void {
     const t = store.token(tokenId);
-    if (t) o.stage.bring(t.p, o.role === 'gm');
+    if (!t) return;
+    if (o.role === 'gm') return o.stage.bring(t.p, true);
+    const c = store.charOf(tokenId);
+    const back = c !== undefined && isMine(store.me(), c);
+    const own = back ? undefined : ownFigurine(store);
+    o.stage.bring(t.p, false, { back, ...(own ? { beside: own.p } : {}) });
   }
 
   /** Characters whose enter request is out: a double click would send a second one and toast its refusal. */
@@ -399,6 +408,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     toast: (text, about) => o.toast(text, about),
     focusToken,
     bringToken,
+    restView: () => o.stage.rest?.(o.role === 'gm' ? undefined : ownFigurine(store)?.p),
     openSheet: (t, opt) => sheet?.open(t, opt),
     closeSheet: () => sheet?.close(),
     openLobby: () => lobby?.open(),

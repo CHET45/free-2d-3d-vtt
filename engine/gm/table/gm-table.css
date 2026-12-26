@@ -319,6 +319,8 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-link-acts > .btn { flex: 1 1 0; min-width: 0; align-items: center; }
 .gm-link-acts .ts-confirm { white-space: normal; }
 .gm-players-mode { margin: 0; }
+.gm-player-helps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.gm-player-helps + .gm-hint { margin: 2px 0 0; }
 .gm-all-links { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .gm-all-links .gm-hint { margin: 0; }
 .gm-all-links .btn { border: 1px solid var(--line); }

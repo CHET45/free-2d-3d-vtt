@@ -1,6 +1,6 @@
 // One order of the GM's steps, whatever they were: hit points, conditions, figurines put, moved, hidden and taken off
 // (undo-diff.ts), the rounds, the objects of the scene, the fog and the pencil drawn by hand, the doors of a flat map.
-// `watch` stands around every request of a GM's page (requests.ts) and writes down what it did; the request `undo:step`
+// `watch` stands around every request of a GM's page and the turns his helper passes (requests.ts) and writes down what it did; the request `undo:step`
 // takes the newest step back, or does the last one taken back again. The objects keep their own journal in their file
 // (shared/objects/rules.ts): a step of theirs is only pointed to here, by its label and time, and taken back there, so
 // that a restart of the server leaves them their undo. The rest lives in memory, STEPS_KEPT of it, for one world.
@@ -14,8 +14,8 @@ import { roundOf } from '../shared/turn.ts';
 import { captureWorld } from './chronicle-diff.ts';
 import type { After, Handlers } from './handlers/context.ts';
 import { objectSet } from './object-ops.ts';
-import { emptyTouched, mergeTouched } from './ops.ts';
-import type { OpEnv, OpResult } from './ops.ts';
+import { emptyTouched, isTurnStep, mergeTouched, turnTo } from './ops.ts';
+import type { OpEnv, OpResult, Touched } from './ops.ts';
 import type { TableSocket } from './table-types.ts';
 import { playDiff, sameTurn, stepLabel, takeBack } from './undo-diff.ts';
 import type { PlayDiff } from './undo-diff.ts';
@@ -39,7 +39,9 @@ type Other =
   /** `open`: how the step left the door. */
   | { kind: 'door'; id: Id; open: boolean }
   /** `now`: the order of turns as the step left it; `go`: what takes it back. */
-  | { kind: 'round'; go: 'back' | 'next'; now: TurnState | null };
+  | { kind: 'round'; go: 'back' | 'next'; now: TurnState | null }
+  /** A round of the GM's helper: he passes over figurines, so only the state itself leads back to where the turn stood. */
+  | { kind: 'turn'; was: TurnState | null; now: TurnState | null };
 
 interface Step {
   id: number;
@@ -53,7 +55,7 @@ interface Step {
 }
 
 export interface Undo {
-  /** Before a request of a GM's page runs; gives back what to call when it is over, null when it is no step's. */
+  /** Before a request of a GM's page, or of his helper's, runs; gives back what to call when it is over, null when it is no step's. */
   watch(s: TableSocket, event: keyof Requests, req: unknown, mark: string | null): ((answer: unknown) => void) | null;
   /** Takes the newest step back, or with `again` does the last one again. */
   run(s: TableSocket, req: Requests['undo:step']['req'], handlers: Pick<Handlers, 'mask:set' | 'sketch:draw' | 'sketch:erase' | 'door:set' | 'turn:set'>, after: After):
@@ -93,7 +95,7 @@ export function createUndo(o: {
       case 'mask': return !x.on || deepEqual(w.mask().actions[x.at - 1], x.action);
       case 'line': return !x.on || o.drawn(x.id);
       case 'door': return o.door(x.id) !== null;
-      case 'round': return sameTurn(w.turn, x.now);
+      case 'round': case 'turn': return sameTurn(w.turn, x.now);
     }
   }
 
@@ -128,7 +130,7 @@ export function createUndo(o: {
       case 'mask': return 'мазок тумана';
       case 'line': return 'линия карандаша';
       case 'door': return x.open ? 'дверь открыта' : 'дверь закрыта';
-      case 'round': return `раунд ${roundOf(x.now)}`;
+      case 'round': case 'turn': return `раунд ${roundOf(x.now)}`;
     }
   }
   function labelOf(s: Step): string {
@@ -168,7 +170,10 @@ export function createUndo(o: {
   }
 
   function watch(s: TableSocket, event: keyof Requests, req: unknown, mark: string | null): ((answer: unknown) => void) | null {
-    if (s.data.actor.role !== 'gm' || event === 'undo:step') return null;
+    const by = s.data.actor;
+    // of the players the helper's step alone; a refused one is written down by nobody
+    const helps = by.role === 'player' && event === 'turn:set' && isTurnStep((req as Requests['turn:set']['req']).op) ? by.name : null;
+    if ((by.role !== 'gm' && helps === null) || event === 'undo:step') return null;
     if (event === 'object:set' && ['undo', 'redo'].includes((req as Requests['object:set']['req']).op.kind)) return null;
     const before = captureWorld(w);
     if (event === 'token:move') {
@@ -197,12 +202,13 @@ export function createUndo(o: {
       let other: Other | null = null;
       if (round && roundOf(before.turn) !== roundOf(w.turn)) {
         // everything that lasts counted with the round, and counts back with it: only the round itself is turned
-        other = { kind: 'round', go: kind === 'back' ? 'next' : 'back', now: w.turn };
+        other = helps === null ? { kind: 'round', go: kind === 'back' ? 'next' : 'back', now: w.turn } : { kind: 'turn', was: before.turn, now: w.turn };
       } else if (PLAY.has(event)) diff = playDiff(before, captureWorld(w));
       else other = otherOf(event, req, answer, aside);
       // «Закрыть всё», «Открыть всё», the fog tool's own Z: nothing taken back goes over them
       if (event === 'mask:set' && other === null) undone = [];
       if (diff === null && other === null && journal === null) return;
+      if (helps !== null) return add(null, { diff, other, journal, label: `${diff === null ? otherLabel(other!) : stepLabel([diff])}\nпомощник ${helps}` });
       add(mark, { diff, other, journal, ...(kind === 'end' ? { label: 'конец боя' } : {}) });
     };
   }
@@ -211,7 +217,7 @@ export function createUndo(o: {
    * Turns one change the other way; gives back the same turned, or why it could not be. The change itself is made before
    * the first await, as every handler makes it: the whole step is one change of the table, and the chronicle reads it so.
    */
-  async function turnOther(s: TableSocket, x: Other, handlers: Parameters<Undo['run']>[2], after: After): Promise<Other | UndoLeft> {
+  async function turnOther(s: TableSocket, x: Other, handlers: Parameters<Undo['run']>[2], after: After, touched: Touched): Promise<Other | UndoLeft> {
     switch (x.kind) {
       case 'mask': {
         if (x.on && w.mask().actions.length !== x.at) return { why: 'changed', who: '' };
@@ -237,6 +243,10 @@ export function createUndo(o: {
         await turning;
         return { kind: 'round', go: x.go === 'back' ? 'next' : 'back', now };
       }
+      case 'turn': {
+        mergeTouched(touched, turnTo(w, x.was, o.opEnv));
+        return { kind: 'turn', was: x.now, now: w.turn };
+      }
     }
   }
 
@@ -251,9 +261,9 @@ export function createUndo(o: {
     const touched = emptyTouched();
     const turned: Step = { id: ++ids, mark: null, label: step.label, diffs: [], others: [], journal: null };
     // a round done again ends its zones anew, in a new step of the journal; the one taken back is not put over it
-    const round = step.others.some((x) => x.kind === 'round');
+    const round = step.others.some((x) => x.kind === 'round' || x.kind === 'turn');
     const seq = w.env.seq;
-    const turning = [...step.others].reverse().map((x) => turnOther(s, x, handlers, after));
+    const turning = [...step.others].reverse().map((x) => turnOther(s, x, handlers, after, touched));
     let refused: Extract<OpResult<never>, { ok: false }> | null = null;
     if (again && round) {
       const zones = topOf(w.env.undo);

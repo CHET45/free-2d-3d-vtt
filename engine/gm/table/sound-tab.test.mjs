@@ -70,6 +70,29 @@ test('the slider sends its last place, «По кругу» at once', async () =>
   assert.deepEqual(b.socket.requests('sound:set').at(-1), { channel: 'music', loop: false });
 });
 
+test('a track is marked for the helper, one by one, only while somebody helps with the music', async () => {
+  const b = await bench();
+  b.socket.answer('sound:mark', () => ({ ok: true }));
+  assert.equal(byText(b.body, 'button', 'Помощнику'), null);
+  b.socket.fire('players', [{ name: 'Мио', key: 'k', helps: ['turns'] }]);
+  assert.equal(byText(b.body, 'button', 'Помощнику'), null);
+  b.socket.fire('players', [{ name: 'Мио', key: 'k', helps: ['music'] }]);
+  assert.match(text(b.body), /Музыку меняет и помощник: Мио/);
+  const mark = () => byText(b.rows()[1], 'button', 'Помощнику');
+  assert.equal(mark().getAttribute('aria-pressed'), 'false', 'nothing is marked at first');
+  click(mark());
+  await settle();
+  assert.deepEqual(b.socket.requests('sound:mark'), [{ asset: RAIN.id, on: true }]);
+  b.socket.fire('sound:marks', [RAIN.id]);
+  assert.equal(mark().getAttribute('aria-pressed'), 'true');
+  // the helper is gone, the mark is still there to be taken off
+  b.socket.fire('players', []);
+  assert.equal(byText(b.rows()[0], 'button', 'Помощнику'), null);
+  click(mark());
+  await settle();
+  assert.deepEqual(b.socket.requests('sound:mark').at(-1), { asset: RAIN.id, on: false });
+});
+
 test('an empty campaign says what to do; a track removed goes to the bin of the pictures', async () => {
   const none = await bench([]);
   assert.match(text(none.body), /Звуков пока нет\. Загрузите файл MP3, Ogg или M4A/);

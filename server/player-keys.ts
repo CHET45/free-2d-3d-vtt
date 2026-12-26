@@ -8,7 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { joinName, nameKey } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { MERGE } from '../shared/merge.ts';
-import type { PlayerKey, PlayerRoster, TvKey } from '../shared/model.ts';
+import type { HelpWhat, PlayerKey, PlayerRoster, TvKey } from '../shared/model.ts';
 import type { Verdict } from '../shared/permissions.ts';
 import type { ErrCode, FileAction, FileProblem, Notice, PlayersOp, TvOp } from '../shared/protocol.ts';
 import { printPlayers } from '../shared/stable-json.ts';
@@ -38,6 +38,8 @@ export interface PlayerKeys {
   keyed(): boolean;
   /** The roster's name for a presented key, else null. Every entry is compared, in constant time each. */
   nameOf(pass: Pass): string | null;
+  /** What the GM lets the player of this name do for him. */
+  helps(name: string): readonly HelpWhat[];
   /** The key a socket came with is still the roster's key of that name. */
   holds(pass: Pass, name: string): boolean;
   /** The link of the screen for a television; null: the GM made none, or switched it off. Do not mutate. */
@@ -89,6 +91,7 @@ export async function openPlayerKeys(env: StoreEnv): Promise<PlayerKeys> {
       for (const p of passes()) if (timingSafeEqual(p.pass, pass) && found === null) found = p.name;
       return found;
     },
+    helps: (name) => list()[find(name)]?.helps ?? [],
     holds(pass, name) {
       const p = passes().find((x) => nameKey(x.name) === nameKey(name));
       return p !== undefined && timingSafeEqual(p.pass, pass);
@@ -121,7 +124,9 @@ export async function openPlayerKeys(env: StoreEnv): Promise<PlayerKeys> {
         return { ok: true, wait: put([...now, ...names.map((name) => ({ name, key: newPlayerKey() }))]) };
       }
       if (at < 0) return { ok: false, code: 'not-found' };
-      if (op.kind === 'rekey') return { ok: true, wait: put(now.map((p, i) => (i === at ? { ...p, key: newPlayerKey() } : p))) };
+      // what the player may do for the GM goes with the link: a new one may be given to somebody else
+      if (op.kind === 'rekey') return { ok: true, wait: put(now.map((p, i) => (i === at ? { name: p.name, key: newPlayerKey() } : p))) };
+      if (op.kind === 'helps') return { ok: true, wait: put(now.map(({ name, key, ...p }, i) => ({ name, key, ...(i !== at ? p : op.helps.length > 0 ? { helps: op.helps } : {}) }))) };
       return { ok: true, wait: put(now.filter((_, i) => i !== at)) };
     },
     onChange(fn) {

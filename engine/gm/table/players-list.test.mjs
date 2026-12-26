@@ -2,7 +2,7 @@
 // GM gives a character with «+ персонаж» and takes it back with «×», both as the character's owner. A player of the
 // roster has his personal link, «Новый ключ» and «Удалить»; «Добавить игрока» puts a name on the roster.
 
-import { dom, byText, click, press, text, type } from '../../table/ui/fake-html.mjs';
+import { FakeEvent, dom, byText, click, press, text, type } from '../../table/ui/fake-html.mjs';
 import { gm, settle, snapshot, tableBench } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { after, beforeEach, mock, test } from 'node:test';
@@ -231,6 +231,33 @@ test('«Добавить игрока» puts the name on the roster; his row com
   assert.equal(row.querySelector('.gm-player-link input').value, `/#key=${NEW}`, 'no tunnel: the address of this page');
   assert.ok(row.querySelector('.gm-player-give-list'), 'his list opens at once');
   assert.match(text(b.host), /Стол пускает игроков только по личным ссылкам/);
+});
+
+test('«Помогает вести»: a switch for each thing, at a personal link alone; the row says when no track is marked', async () => {
+  const b = bench({ players: [{ name: 'Baz', key: BAZ, helps: ['turns'] }] });
+  b.socket.answer('players:set', () => ({ ok: true }));
+  const box = (name, what) => b.rowOf(name).querySelector(`[data-help="${what}"]`);
+  assert.equal(box('ember', 'music'), null, 'no link, no help');
+  assert.equal(box('Baz', 'turns').checked, true);
+  assert.equal(box('Baz', 'music').checked, false);
+  assert.doesNotMatch(text(b.rowOf('Baz')), /Отметьте для помощника/);
+  box('Baz', 'music').checked = true;
+  box('Baz', 'music').dispatchEvent(new FakeEvent('change'));
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set')[0].op, { kind: 'helps', name: 'Baz', helps: ['music', 'turns'] });
+  assert.equal(b.toasts.at(-1), 'Baz помогает вести: музыка, ход и раунд');
+  b.socket.fire('players', [{ name: 'Baz', key: BAZ, helps: ['music'] }]);
+  dom.flush();
+  assert.match(text(b.rowOf('Baz')), /Отметьте для помощника дорожки/);
+  b.socket.fire('sound:marks', ['x.mp3']);
+  dom.flush();
+  assert.doesNotMatch(text(b.rowOf('Baz')), /Отметьте для помощника/);
+  box('Baz', 'music').checked = false;
+  box('Baz', 'music').dispatchEvent(new FakeEvent('change'));
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set').at(-1).op.helps, []);
+  assert.equal(b.toasts.at(-1), 'Baz больше не помогает вести');
+  assert.match(text(bench().host), /бывает только за столом с личными ссылками/);
 });
 
 test('a player of the roster: his link on the players\' site, «Новый ключ» and «Удалить» each in two presses', async () => {

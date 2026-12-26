@@ -1,6 +1,6 @@
 // Who joins and under which name: the link, the handshake, the roster of personal keys, those who wait at the door.
 
-import type { Id, PlayerKey, TvKey } from '../model.ts';
+import type { AssetId, HelpWhat, Id, PlayerKey, TvKey } from '../model.ts';
 
 /**
  * The link the GM gives the players and whom it works for. `web`: anybody; `home`: the home network; `soon`: the home
@@ -43,13 +43,23 @@ export interface Knock { id: Id; name: string; since: number }
 export type PlayersOp =
   | { kind: 'add'; name: string; also?: string[]; hand?: string[] }
   | { kind: 'rekey'; name: string }
-  | { kind: 'remove'; name: string };
+  | { kind: 'remove'; name: string }
+  /** What the player may do for the GM from now on, the whole of it; it goes with the link, so a new link has none. */
+  | { kind: 'helps'; name: string; helps: HelpWhat[] };
 /** The GM's link of the screen for a television: made (or made anew: the old link stops working), switched off, let sound. */
 export type TvOp = { kind: 'new' } | { kind: 'off' } | { kind: 'sound'; on: boolean };
 /** GM only: the link and how many screens are open by it. */
 export interface TvLink extends TvKey { screens: number }
 /** `hand`: a personal link given to this name now could go to its open pages: they are of the one browser the name is bound to. */
 export interface RosterEntry { name: string; screens: number; hand?: true }
+
+/** A track the GM marked for his helper. */
+export interface HelpTrack { asset: AssetId; name: string }
+/**
+ * What this page may do for the GM, told to it alone. `turns`: «Следующий ход» and the steps beside it; `music`: the
+ * tracks he marked, by name, and nothing of the others.
+ */
+export interface HelpView { turns?: true; music?: HelpTrack[] }
 
 export interface PlayerRequests {
   /** Refused while the table admits players by their personal links: the name is the roster's. */
@@ -80,6 +90,8 @@ export interface PlayerEvents {
   players(list: PlayerKey[]): void;
   /** GM only: the browsers that wait for him, the whole list on every change. */
   knocks(list: Knock[]): void;
+  /** To the page of the GM's helper: what it may do now, the whole of it on every change; null: nothing any more. */
+  help(v: HelpView | null): void;
   /** This page waits for the GM under a name, or (null) no longer does. Let in, it gets a snapshot under the name. */
   waiting(w: Waiting | null): void;
   link(l: PlayersLink): void;

@@ -64,7 +64,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'cast:saves': { roles: GM, rate: 'edit', durable: false },
   'campaign:patch': { roles: GM, rate: 'edit', durable: true },
   'file:resolve': { roles: GM, rate: 'edit', durable: true },
-  // a player passes the turn of his own figurine and nothing else (server/ops.ts turnSet)
+  // a player passes the turn of his own figurine and nothing else, the GM's helper one turn or round after another (server/ops.ts turnSet)
   'turn:set': { roles: TABLE, rate: 'edit', durable: true },
   // a player handles the things «Созидание» made for his characters (server/object-ops.ts `playerRefusal`)
   'object:set': { roles: TABLE, rate: 'edit', durable: true },
@@ -84,11 +84,13 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'picture:hide': { roles: GM, rate: 'edit', durable: false },
   'picture:forget': { roles: GM, rate: 'edit', durable: false },
   'picture:deck': { roles: GM, rate: 'edit', durable: false },
-  'sound:play': { roles: GM, rate: 'edit', durable: false },
-  'sound:set': { roles: GM, rate: 'edit', durable: false },
-  'sound:stop': { roles: GM, rate: 'edit', durable: false },
+  // of the players the GM's helper alone (server/handlers/sound.ts)
+  'sound:play': { roles: TABLE, rate: 'edit', durable: false },
+  'sound:set': { roles: TABLE, rate: 'edit', durable: false },
+  'sound:stop': { roles: TABLE, rate: 'edit', durable: false },
   'sound:list': { roles: GM, rate: 'edit', durable: false },
   'sound:next': { roles: GM, rate: 'edit', durable: false },
+  'sound:mark': { roles: GM, rate: 'edit', durable: false },
   'sight:check': { roles: GM, rate: 'edit', durable: false },
   'sight:put': { roles: GM, rate: 'edit', durable: false },
   'sight:get': { roles: GM, rate: 'edit', durable: false },
@@ -121,7 +123,7 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'char:removed', 'char:restore',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'cast:saves', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide', 'picture:forget', 'picture:deck',
-  'sound:play', 'sound:set', 'sound:stop', 'sound:list', 'sound:next',
+  'sound:play', 'sound:set', 'sound:stop', 'sound:list', 'sound:next', 'sound:mark',
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset', 'fog:crossed',
   // the fog drawn by hand writes its own line, the op as the screens got it
   'mask:set',

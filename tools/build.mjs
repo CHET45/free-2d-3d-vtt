@@ -57,6 +57,8 @@ export const GM_WORDS = [
   'Диагональ по клеткам',
   // the GM's Ctrl+Z (engine/gm/undo.ts)
   'возвращена только разница', 'Отменить уже нельзя', 'Возвращать нечего',
+  // the player who helps the GM: the switches and the marks of the tracks (players-list.ts, sound-tab.ts)
+  'Помогает вести', 'Отметить для помощника',
   // «Попросить бросок» of «Партия» (table/roll-asks.ts)
   'Попросить бросок', 'Всех на связи',
   // a scene out of a GLB file (engine/gm/level-upload.ts), the way out of one that did not open (rescue.ts)

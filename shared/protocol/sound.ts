@@ -36,8 +36,9 @@ export interface SoundList {
 }
 export type TableSound = Record<SoundChannel, SoundTrack>;
 
+/** A helper of the GM (`mayHelp`) sends the first three for the music alone: of the tracks marked for him, and never the loop. */
 export interface SoundRequests {
-  /** GM only: every screen plays the sound from its beginning, over what the channel played; `sound` goes to each. */
+  /** Every screen plays the sound from its beginning, over what the channel played; `sound` goes to each. */
   'sound:play':     { req: { channel: SoundChannel; asset: AssetId };                res: {} };
   'sound:set':      { req: { channel: SoundChannel; loop?: boolean; volume?: number }; res: {} };
   'sound:stop':     { req: { channel: SoundChannel };                                res: {} };
@@ -45,9 +46,13 @@ export interface SoundRequests {
   'sound:list':     { req: { items: Array<Omit<SoundListItem, 'name'>>; shuffle: boolean }; res: {} };
   /** GM only: the music goes to the track `index` of `items`, unless the list has just come to it (another device asked for the same); a list not playing starts. */
   'sound:next':     { req: { index: number };                                        res: {} };
+  /** GM only: his helper may play this track, and reads its name; or no more. The marks come back as `sound:marks`. */
+  'sound:mark':     { req: { asset: AssetId; on: boolean };                          res: {} };
 }
 
 export interface SoundEvents {
   /** Every screen: what plays at the table now, at each change and at each turn of the list. */
   sound(s: TableSound): void;
+  /** GM only: the tracks marked for his helper, all of them on every change. */
+  'sound:marks'(list: AssetId[]): void;
 }

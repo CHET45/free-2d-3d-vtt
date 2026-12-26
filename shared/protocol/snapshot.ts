@@ -1,7 +1,7 @@
 // The whole table as one viewer gets it on connect, and what changes in it after.
 
 import type { Encounter } from '../encounter.ts';
-import type { CampaignSettings, Id, PlayerKey, Settings } from '../model.ts';
+import type { AssetId, CampaignSettings, Id, PlayerKey, Settings } from '../model.ts';
 import type { MaskState } from '../mask.ts';
 import type { FloorsView } from '../map2d.ts';
 import type { SketchView } from '../sketch.ts';
@@ -10,7 +10,7 @@ import type { SceneGoing } from './desk.ts';
 import type { FileProblem } from './campaign.ts';
 import type { CastEvent } from './casts.ts';
 import type { DeckPicture, JournalEntry } from './journal.ts';
-import type { Knock, PlayersLink, RosterEntry, TvLink, Waiting } from './players.ts';
+import type { HelpView, Knock, PlayersLink, RosterEntry, TvLink, Waiting } from './players.ts';
 import type { PlaySessionStatus } from './record.ts';
 import type { PropPayload, RevealPayload } from './relay.ts';
 import type { AskedRoll, RollAsk } from './rolls.ts';
@@ -67,6 +67,10 @@ export interface Snapshot {
   deck?: DeckPicture[];
   /** What plays at the table; absent: from a server or a replay that has none. */
   sound?: TableSound;
+  /** What this player may do for the GM; absent: nothing. */
+  help?: HelpView;
+  /** GM only: the tracks marked for his helper; absent: none. */
+  marks?: AssetId[];
   /** The rolls the GM asks of this player that wait for an answer; absent: none. */
   asked?: AskedRoll[];
   /** GM only: his open requests for a roll with their answers; absent: none. */

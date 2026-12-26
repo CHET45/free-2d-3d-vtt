@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 const { attachRound } = await import('../round.ts');
+const { createTurnCamera } = await import('./turn-camera.ts');
 const { turnCall } = await import('../state/turn.ts');
 const { turnActions } = await import('../../gm/table/turn-tab.ts');
 const { mountTurnQueue } = await import('../../gm/table/turn-queue.ts');
@@ -135,6 +136,99 @@ test('the camera stays when whose turn it is can be seen, and goes no nearer whe
   queue('t1');
   queue('x1');
   assert.equal(b.app.flights.length, 1, 'the GM holds it');
+});
+
+test('the view is told where the player\'s own figurine stands on another\'s turn, and that a turn is his own; the GM\'s and a guest\'s of neither', () => {
+  const run = (role, chars) => {
+    const went = [];
+    const b = tableBench({ role, stage: { bring: (...a) => went.push(a) } });
+    if (role === 'gm') b.app.ctx.ui.shell.setFollow(true);
+    attachRound(b.table);
+    b.connect(snapshot({ you: { role, name: role === 'gm' ? 'Ведущий' : 'Аня' }, chars, tokens: [token('t1', 'rin', { p: [1, 0, 1] }), token('x1', 'goblin', { p: [40, 0, 0] })] }));
+    for (const at of ['x1', 't1', 'unseen']) b.socket.fire('delta', { turn: { round: 1, queue: { at, list: [{ token: 't1' }, { token: 'x1' }] } } });
+    return went;
+  };
+  const goblin = card('goblin', 'Гоблин');
+  assert.deepEqual(run('player', [sheet('rin', 'Рин'), goblin]), [[[40, 0, 0], false, { back: false, beside: [1, 0, 1] }], [[1, 0, 1], false, { back: true }]]);
+  assert.deepEqual(run('player', [card('rin', 'Рин'), goblin]), [[[40, 0, 0], false, { back: false }], [[1, 0, 1], false, { back: false }]]);
+  assert.deepEqual(run('gm', [sheet('rin', 'Рин'), goblin]), [[[40, 0, 0], true], [[1, 0, 1], true]]);
+});
+
+test('the end of the fight, or of the order alone, gives the zoom back; a turn that is told to be nobody\'s does not', () => {
+  const rests = [];
+  let keys = null;
+  const b = tableBench({ stage: { bring() {}, rest: (own) => rests.push(own) } });
+  b.app.ctx.onKeysMove = (fn) => { keys = fn; return () => { keys = null; }; };
+  const round = attachRound(b.table);
+  b.connect(snapshot({ chars: [sheet('rin', 'Рин')], tokens: [token('t1', 'rin', { p: [1, 0, 1] })] }));
+  const turn = (t) => b.socket.fire('delta', { turn: t });
+  const order = (at) => turn({ round: 1, queue: { at, list: [{ token: 't1' }] } });
+  order('t1');
+  order(null);
+  assert.deepEqual(rests, [], 'it may be one he does not see');
+  turn({ round: 1, over: true });
+  assert.deepEqual(rests, [[1, 0, 1]]);
+  turn({ round: 1 });
+  assert.equal(rests.length, 1);
+  order('t1');
+  turn({ round: 1 });
+  assert.equal(rests.length, 2, 'the order put away');
+  order('t1');
+  keys();
+  turn({ round: 1 });
+  assert.equal(rests.length, 2, 'he has just moved the map by the keys');
+  round.dispose();
+  assert.equal(keys, null);
+});
+
+test('the map a player has just moved by hand is left to him for a while; a tap and a figurine in the hand are no such move', async () => {
+  const root = document.createElement('div');
+  const map = document.createElement('canvas');
+  root.append(map);
+  document.body.append(root);
+  let holds = false;
+  let rests = 0;
+  const went = [];
+  const camera = createTurnCamera(root, { on: () => () => {}, holding: () => holds }, () => true, (id) => went.push(id), 60, () => rests++);
+  const ev = (type, x = 0) => map.dispatchEvent(new FakeEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, pointerType: 'touch', buttons: 1, clientX: x, clientY: 0 }));
+  const later = (ms) => new Promise((r) => setTimeout(r, ms));
+  ev('pointerdown'); ev('pointermove', 5); ev('pointerup', 5);
+  camera.turn('a');
+  assert.deepEqual(went, ['a'], 'a tap');
+  ev('pointerdown'); holds = true; ev('pointermove', 90); holds = false; ev('pointerup', 90);
+  camera.turn('b');
+  assert.deepEqual(went, ['a', 'b'], 'a figurine');
+  ev('pointerdown'); ev('pointermove', 90);
+  camera.turn('c');
+  await later(80);
+  assert.equal(went.length, 2, 'a finger that rests holds it still');
+  ev('pointerup', 90);
+  await later(10);
+  assert.deepEqual(went, ['a', 'b'], 'he looks');
+  camera.turn('d');
+  await later(80);
+  assert.deepEqual(went, ['a', 'b', 'd'], 'then to whose turn it is by now');
+  ev('wheel');
+  camera.turn('e');
+  assert.equal(went.length, 3, 'the wheel is a hand too');
+  await later(80);
+  camera.looks();
+  camera.turn('f');
+  assert.deepEqual(went.slice(3), ['e'], 'the keys as well');
+  camera.over();
+  assert.equal(rests, 0);
+  await later(80);
+  assert.deepEqual([went.slice(3), rests], [['e'], 1], 'the end takes the place of a turn that waited');
+  camera.turn(null);
+  await later(5);
+  assert.equal(rests, 1, 'nobody\'s turn is no end');
+  ev('pointerdown');
+  camera.over();
+  camera.turn('g');
+  camera.dispose();
+  await later(80);
+  assert.deepEqual([went.length, rests], [4, 1]);
+  root.remove();
 });
 
 test('the camera waits for the hand: it goes when the figurine or the map is let go, and only if the turn is still his', async () => {
@@ -375,6 +469,32 @@ test('a player hears that he is next, then passes his own turn by one press; the
   dom.flush();
   assert.equal(b.toasts.at(-1), 'Бой окончен');
   assert.equal(b.hud.querySelector('.turn-strip'), null);
+});
+
+test('the helper’s page while one goes whom it does not show: nobody is marked, no word of his own turn, and his turn after it is told again', async () => {
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), card('mahito', 'Махито', { kind: 'npc', hp: null })], tokens: tokens.filter((x) => x.id !== 'x1') }));
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  const turn = async (at, unseen, list = ['t1', 'm1']) => {
+    b.socket.fire('delta', { turn: { round: 1, queue: { at, ...(unseen ? { unseen } : {}), list: list.map((token) => ({ token, init: 1 })) } } });
+    await settle();
+    dom.flush();
+  };
+  await turn('t1');
+  assert.equal(b.toasts.at(-1), 'Ваш ход: Юлий');
+  click(b.hud.querySelector('.turn-done'));
+  await settle();
+  await turn('t1', true);
+  assert.equal(b.hud.querySelector('.turn-p.at'), null);
+  assert.equal(text(b.hud.querySelector('.turn-word')), 'Ходит тот, кого вы сейчас не видите');
+  assert.equal(b.hud.querySelector('.turn-done'), null);
+  const before = b.toasts.length;
+  await turn('t1');
+  assert.deepEqual(b.toasts.slice(before), ['Ваш ход: Юлий']);
+  assert.ok(b.hud.querySelector('.turn-done') && b.hud.querySelector('.turn-p.at'));
+  await turn(null, true, []);
+  assert.equal(text(b.hud.querySelector('.turn-strip')), 'Ходит тот, кого вы сейчас не видите');
 });
 
 test('the last of the list is followed by the first; without a figurine of his nobody hears anything', () => {

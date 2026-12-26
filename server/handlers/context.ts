@@ -13,6 +13,7 @@ import type { Crossings } from '../fog-crossed.ts';
 import type { Fog } from '../fog.ts';
 import type { Follow } from '../follow.ts';
 import type { Identity } from '../identity.ts';
+import type { Helper } from '../helper.ts';
 import type { Journal } from '../journal.ts';
 import type { Library } from '../library.ts';
 import type { OpEnv, OpResult, Touched } from '../ops.ts';
@@ -63,6 +64,8 @@ export interface TableDeps extends Recorder, Drags,
   play: PlaySessions;
   journal: Journal;
   sound: Sound;
+  /** What the page of the GM's helper is told. */
+  helper: Helper;
   /** The GM's deck of pictures. */
   shown: Shown;
   encounters: Encounters;

@@ -25,6 +25,8 @@ function turnMarks(paint) {
   return at;
 }
 
+let role = 'gm';
+
 /** Figurines a cell of 60 px apart; every plate with a name is 90 by 22. */
 function page(...spots) {
   if (spots[0] === 'cross') spots = [['up', 0, 0], ['mid', 0, 1.5], ['low', 0, 3], ['l', -1.5, 1.5], ['r', 1.5, 1.5]];
@@ -37,7 +39,7 @@ function page(...spots) {
   let last = [];
   const draws = {};
   const table = {
-    role: 'gm', store: { selection: () => selected, turn: () => turn },
+    role, store: { selection: () => selected, turn: () => turn },
     ctx: { state: {}, map: { grid: { step: 1.5 } }, ui: { shell: { strip: { getBoundingClientRect: () => ({ width: 0, height: 0 }) }, onChange() {} } }, markDirty() {}, coverPlaces() {}, addDraw: (layer, fn) => ((draws[layer] = fn), () => {}) },
   };
   drawFigures(table, state, { size: () => ({ w: 90, h: 22 }), measureNames() {}, nameSize: () => ({ w: 90, h: 22 }), wordSize: () => ({ w: 70, h: 12 }), placeScreen: (items) => { last = [...items]; } }, new Set());
@@ -116,6 +118,35 @@ test('in a tight crowd the one whose turn it is and one\'s own figurine are name
   const e = p.state.entries.get(without);
   e.d = { ...e.d, own: true };
   assert.match(p.draw({ scale: 34 }), new RegExp(`\\b${without}:(over|under)`));
+});
+
+test('a player\'s own figurine keeps its name however far out the map is; the others are discs there', (t) => {
+  t.after(() => { role = 'gm'; });
+  role = 'player';
+  const p = page(['a', 0, 0], ['mine', 6, 0, true], ['ally', 12, 0, true]);
+  const e = p.state.entries.get('mine');
+  e.d = { ...e.d, own: true };
+  assert.equal(p.draw({ scale: 19 }), 'a:- mine:over ally:-');
+  e.d = { ...e.d, own: false };
+  assert.equal(p.draw({ scale: 19 }), 'a:- mine:- ally:-');
+});
+
+test('on a television the party is named in a crowd of enemies, who give way', (t) => {
+  const was = globalThis.location;
+  t.after(() => { globalThis.location = was; role = 'gm'; });
+  role = 'player';
+  // the enemies stood there first
+  const come = () => {
+    const p = page(['up', 0, 0], ['low', 0, 3], ['l', -1.5, 1.5], ['r', 1.5, 1.5], ['hero', 0, 1.5, true]);
+    const hero = p.state.entries.get('hero');
+    p.state.entries.delete('hero');
+    p.draw({ scale: 34 });
+    p.state.entries.set('hero', hero);
+    return p.draw({ scale: 34 });
+  };
+  assert.match(come(), /hero:(-|word)/, 'a page that is no television: who came gives way');
+  globalThis.location = { search: '?tv' };
+  assert.match(come(), /hero:(over|under)/);
 });
 
 test('no name on the face of a figurine an effect has; one the fog closes tells nothing by its neighbour', () => {

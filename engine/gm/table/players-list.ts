@@ -7,13 +7,15 @@
 // is asked first, and gives links at once to everybody who plays. He reads there whose open pages get the link by
 // themselves and play on (`RosterEntry.hand`, server/identity.ts), and whom he sends it to. Under them the link of the
 // screen for a television (`tv:set`): it shows what the players' characters see, and takes no presses. Every link has
-// «Показать код» (link-code.ts); «Скопировать все личные ссылки» gives them as lines «имя — ссылка» with today's address.
+// «Показать код» (link-code.ts). «Помогает вести» lets a player of the roster turn the music or the turns for the GM
+// (shared/permissions.ts `mayHelp`), for as long as he has that link; «Скопировать все личные ссылки» gives them as lines «имя — ссылка» with today's address.
 
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
+import { live } from 'lit-html/directives/live.js';
 import { sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
-import type { Id, PlayerKey } from '../../../shared/model.ts';
+import type { AssetId, HelpWhat, Id, PlayerKey } from '../../../shared/model.ts';
 import type { Knock, PlayersLink, PlayersOp, RosterEntry, Snapshot, TvLink, TvOp } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
 import { parseText } from '../../table/state/parse.ts';
@@ -26,6 +28,7 @@ import type { Tpl, View } from '../../table/ui/view.ts';
 import { heard, locale, t } from '../../../shared/i18n.ts';
 
 const collator = new Intl.Collator('ru');
+const HELPS: readonly HelpWhat[] = ['music', 'turns'];
 
 export interface PlayerLine {
   name: string;
@@ -128,6 +131,8 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       table.toast(t`${k.name} входит с нового устройства: ответьте вверху слева`);
     }
   };
+  /** How many tracks are marked for the helper. */
+  let marks = 0;
   /** The rows whose «+ персонаж» list is open: each until its player got a character or the GM closed it. */
   let open: string[] = [];
   const isOpen = (name: string): boolean => open.some((n) => sameName(n, name));
@@ -146,6 +151,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   wire.on('snapshot', (s: Snapshot) => {
     keys = s.players ?? [];
     tv = s.tv ?? null;
+    marks = s.marks?.length ?? 0;
     setSite(s.link);
     hear(s.knocks ?? []);
     view.refresh();
@@ -162,6 +168,10 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       added = null;
       if (!store.chars().some((c) => c.kind === 'pc' && sameName(c.owner, name)) && !isOpen(name)) open.push(name);
     }
+    view.refresh();
+  });
+  wire.on('sound:marks', (list: AssetId[]) => {
+    marks = list.length;
     view.refresh();
   });
   wire.on('tv', (link: TvLink | null) => {
@@ -354,10 +364,25 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
         >${copied === l.name ? t('Скопировано') : t('Копировать')}</button>
       ${codeButton(link)}
       <span class="gm-link-acts">${twoStep(t('Новый ключ'), t('Точно? Старая ссылка перестанет работать'), () => void send({ kind: 'rekey', name: l.name }, t`У игрока ${l.name} новая ссылка`),
-        { cls: 'gm-player-rekey', title: t('Новая ссылка вместо старой: открытые по старой страницы отключатся'), disabled: off })}
+        { cls: 'gm-player-rekey', title: t('Новая ссылка вместо старой: открытые по старой страницы отключатся, «Помогает вести» выключится'), disabled: off })}
       ${twoStep(t('Удалить'), t('Точно удалить из списка?'), () => void send({ kind: 'remove', name: l.name }, t`Игрок ${l.name} убран из списка`),
         { cls: 'danger gm-player-remove', title: t('Убрать игрока из списка: его ссылка перестанет работать, персонажи останутся за его именем'), disabled: off })}</span>
     </div>${codeView(link, t`По этому коду стол откроется под именем «${l.name}»: покажите его только этому игроку.`, !web)}`;
+  };
+
+  /** What the player does for the GM: a switch for each thing. */
+  const helpRow = (l: PlayerLine, off: boolean): Tpl => {
+    const has = keys.find((k) => sameName(k.name, l.name))?.helps ?? [];
+    const one = (what: HelpWhat, label: string, title: string): Tpl => html`<label class="gm-check" title=${title}><input type="checkbox" data-help=${what} .checked=${live(has.includes(what))} ?disabled=${off}
+      @change=${(e: Event) => {
+        const on = (e.currentTarget as HTMLInputElement).checked;
+        const helps = HELPS.filter((x) => (x === what ? on : has.includes(x)));
+        void send({ kind: 'helps', name: l.name, helps }, helps.length > 0 ? t`${l.name} помогает вести: ${helps.map((x) => (x === 'music' ? t('музыка') : t('ход и раунд'))).join(', ')}` : t`${l.name} больше не помогает вести`);
+      }}> ${label}</label>`;
+    return html`<div class="gm-player-helps" role="group" aria-label=${t`${l.name} помогает вести`}><span>${t('Помогает вести:')}</span>
+      ${one('music', t('музыка'), t('Включает и останавливает музыку, меняет её громкость. Видит только дорожки, которые вы отметите для помощника в разделе «Музыка»'))}
+      ${one('turns', t('ход и раунд'), t('Листает ход и раунд вперёд и назад. Ход фигурки, о которой не знает ни один игрок, пропускается, а вам приходит сообщение, кого пропустили'))}</div>
+      ${has.includes('music') && marks === 0 ? html`<p class="gm-hint">${t('Отметьте для помощника дорожки в разделе «Музыка»: пока ни одной.')}</p>` : nothing}`;
   };
 
   /** The screen for a television: off until the GM makes its link. */
@@ -415,7 +440,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
           }}>${t('+ персонаж')}</button>
       </div>
       ${key !== undefined
-        ? linkRow({ ...l, key }, off)
+        ? html`${linkRow({ ...l, key }, off)}${helpRow(l, off)}`
         : first?.at === 'row' && sameName(first.name, l.name) ? askFirst(l.name, off)
         : html`<div class="gm-player-link"><button class="btn gm-player-invite" type="button" ?disabled=${off}
             title=${t('Добавить в список игроков и дать личную ссылку')} @click=${() => invite(l.name)}>${t('Дать личную ссылку')}</button></div>`}
@@ -437,6 +462,8 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       <p class="gm-hint gm-players-mode">${keyed
         ? t('Стол пускает игроков только по личным ссылкам: ссылка открывает стол под именем игрока, с его персонажами.')
         : t('Сейчас игроки входят по нику. Добавьте первого игрока — и стол будет пускать только по личным ссылкам.')}</p>
+      <p class="gm-hint">${keyed ? t('«Помогает вести» у игрока ниже отдаёт ему музыку или ход и раунд. Он остаётся игроком и ничего тайного не видит.')
+        : t('Помощник ведущего, который меняет музыку или листает ходы, бывает только за столом с личными ссылками.')}</p>
       ${keyed && !site ? html`<p class="gm-hint">${t('Ссылки построены по адресу этой страницы: другим компьютерам нужен адрес туннеля.')}</p>` : nothing}
       ${keyed ? allRow() : nothing}
       ${lines.length

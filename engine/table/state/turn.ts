@@ -29,7 +29,8 @@ export interface TurnCall { now: Id | null; next: Id | null }
  */
 export function turnCall(queue: TurnQueueView | undefined, mine: (id: Id) => boolean): TurnCall {
   const i = queue?.at == null ? -1 : queue.list.findIndex((s) => s.token === queue.at);
-  if (!queue || i < 0) return { now: null, next: null };
+  // the GM's helper is told that one goes whom he does not see: then it is not the one marked
+  if (!queue || i < 0 || queue.unseen) return { now: null, next: null };
   if (mine(queue.list[i].token)) return { now: queue.list[i].token, next: null };
   const next = queue.list[(i + 1) % queue.list.length].token;
   return { now: null, next: mine(next) ? next : null };

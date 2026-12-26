@@ -38,6 +38,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **The fallen in the order of turns** lie on their side in the strip, and “Next turn” steps over a fallen opponent when the players
   know that it has fallen (“See how wounded an enemy is”, or its hit points are open). It never steps over a player's character,
   which has a death save to roll.
+- **A turn given by hand to a hidden figure** changes nothing on a player's page. Before, the page went back up the list to the last
+  figure the player sees above the hidden one, and could say “Your turn” to one whose turn it was not.
 - **Damage and healing in the menu of one figure**, as in the menu of a group.
 - **Smaller things**: the marks of death saves say which are successes and which failures; adding a second player keeps the choice of
   a character for the first one open.
@@ -79,6 +81,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **In a crowd on a flat map** your own figure and the one whose turn it is are named first; the others give way.
 - The round leaves the screen with the end of the fight. Whoever has rolled initiative reads that the game master is waited for.
 - In 3D, looked at from above, the plate of a figure stands behind its top and no longer lies on it.
+- **In a fight on a flat map** the view keeps your own figure in the picture together with the one whose turn it is. Where they do not fit it
+  goes farther out, to half of your scale at most, and comes nearer again for one who stands closer; your own turn or the end of the fight
+  gives the scale back, also after the phone was turned; an enemy still farther off is shown alone, as before. The map you have just moved or zoomed by hand or by the keys is left to you for a few seconds.
+- On a television the party keeps its names in a crowd, and the enemies give way.
+- On a phone the card of a thing waits while the sheet is open; it used to lie over its lower rows.
 - Whoever is given a thing reads what it is and from whom; nobody else is told.
 - What a figure holds stands in its menu (long press, right click) and opens from there: on a flat map the figure used to take every
   tap, so whoever was given a torch could neither put it down nor pass it on.
@@ -120,6 +127,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   place in it. A track whose file is gone is passed over.
 - **Players write to each other** in the log: besides “Everyone” and “GM” a player picks one other player. The game master
   always reads such messages and may switch them off in “What the players may do”; other players get nothing of them.
+- **A helper for the game master.** A player with a personal link can be given the music, the turns or both. The helper stays a
+  player: they see only the tracks you marked for them, and a figure no player knows of is passed over without a word to them while you are
+  told. Each step stands in your log with their name, their turns go back with Ctrl+Z, and the switch works at once. Off at first.
+- An address with settings of its own (`/gm?lang=en`) keeps them when the table sends the browser on to the right page.
 - **A fight in one press.** The menu of several chosen figures has **Into the order of turns**: all go in, with initiative
   rolled for each of yours; the players roll for themselves. A prepared encounter can do the same as it is placed. **Remove the fallen** in the list of
   the order and in that menu takes your figures at zero hit points off the scene; one Ctrl+Z brings them back.

@@ -14,6 +14,7 @@ import { mountCampaignTitle, mountDiagonal, mountEnergySwitch, mountPlayerRights
 import { mountCampaignSession } from './campaign-session.ts';
 import { mountPartyTab } from './party-tab.ts';
 import { hideCode } from '../link-code.ts';
+import { noteHelper } from './helper-notice.ts';
 import { mountPlayersList } from './players-list.ts';
 import { mountProblems } from './problems.ts';
 import { defectsTab } from './defects-tab.ts';
@@ -118,6 +119,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   mountShowPicture(table);
   mountCastDamage(table);
   mountTurnQueue(table);
+  noteHelper(table);
   mountKeySheet(table);
   table.slots.vitalsChip = gmVitalsChip(table);
   table.slots.figurineRows = gmFigurineRows(table);

@@ -19,7 +19,7 @@ import { libOp, objectOp } from './objects.ts';
 import { actReq, LABEL, pathReq, stateReq, tokenAura, tokenStates, turnOp } from './table.ts';
 import { blockOp, CHOICE_POINTS, remarkOp, saveOp } from './ability.ts';
 import { darkness, POLICY_PATCH, STAT_LABELS, WEALTH_TEXTS } from './settings.ts';
-import { isPlayerKey } from './players.ts';
+import { helpList, isPlayerKey } from './players.ts';
 import { maskOp } from './mask.ts';
 import { isAskRow } from '../sheet.ts';
 import { SKETCH } from '../sketch.ts';
@@ -132,7 +132,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'session:control': request<Req<'session:control'>>({ action: { read: oneOf('start', 'stop', 'reset') }, rev: { read: revision } }),
     'rename': request<Req<'rename'>>({ to: { read: playerName }, carry: { read: flag } }),
     'players:set': request<Req<'players:set'>>({
-      op: { read: tagged<PlayersOp>('kind', { add: { ...BY_NAME, also: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true }, hand: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true } }, rekey: BY_NAME, remove: { ...BY_NAME, name: { read: listedName } } }) },
+      op: { read: tagged<PlayersOp>('kind', { add: { ...BY_NAME, also: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true }, hand: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true } }, rekey: BY_NAME, remove: { ...BY_NAME, name: { read: listedName } }, helps: { ...BY_NAME, helps: { read: helpList } } }) },
     }),
     'tv:set': request<Req<'tv:set'>>({ op: { read: tagged<TvOp>('kind', { new: BARE, off: BARE, sound: { ...BARE, on: { read: flag } } }) } }),
     'player:admit': request<Req<'player:admit'>>({ id: { read: entityId }, ok: { read: flag } }),
@@ -318,6 +318,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       shuffle: { read: flag },
     }),
     'sound:next': request<Req<'sound:next'>>({ index: { read: int([0, LIMITS.soundList - 1]) } }),
+    'sound:mark': request<Req<'sound:mark'>>({ asset: { read: soundAsset }, on: { read: flag } }),
     'journal:service': request<Req<'journal:service'>>({ on: { read: flag } }),
     'sight:check': request<Req<'sight:check'>>({ hash: { read: tag('хэш геометрии обзора') }, build: { read: buildId }, entry: { read: vec3, optional: true } }), // lang: gm
     'sight:put': request<Req<'sight:put'>>({ data: { read: bytes(LIMITS.sight.bytes) }, build: { read: buildId } }),

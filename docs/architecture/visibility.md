@@ -49,6 +49,15 @@ Sight geometry for the fog of war: every kit blocks sight by default (`Kit.sight
 - One that fell out of his sight still gets its turn: «Следующий ход» steps over the fallen (`stepsOver` in `server/ops.ts`) only where that tells nobody anything: everyone who sees it is told by `toldHp` that it is down (`Policy.showWounds` or its open numbers; neither is on at first), and no player has it as `known`. A turn that ends at a player's own press waits at a fallen one he does not see, as at one alive: a turn that came on at once would say that nobody is there.
 - A figurine taken off the table or out of the order goes from the players' strips as well: that they do learn.
 
+## The GM's helper
+
+A player with a personal link to whom the GM gave the music or the turns (`server/helper.ts`) sees no more of the table than before:
+
+- His step stops at whoever is on the strip of any player, seen now or remembered (the union the television has), and at every character of a player that the GM did not hide, wherever it stands (`turnStops` of `shared/view.ts`): nobody loses a turn because the helper looks elsewhere. While one goes whom he does not see, his own view of the order says `unseen` (`TurnQueueView`) and no more: the page writes «Ходит тот, кого вы сейчас не видите» and marks nobody. No other viewer gets that word.
+- A figurine the GM alone knows of (hidden, met by nobody) is passed over at his press, and neither the answer nor what his page shows differs from an order without it: one press moves the turn by one stop, however many stand between, and when the GM gives the turn to such a one by hand, the helper's page stays as it was and his next step goes from there (`turnFrom`, by the rule of `viewTurn`). A fallen one is passed over where `stepsOver` of `server/ops.ts` says so for the helper himself: he sees that it fell, and so does everybody who knows of it; else the step stops at it as at one alive. `shared/turn.test.ts` compares random orders with and without them, `server/helper-sight.test.ts` plays it under the fog and past the walls. A button «Ход ведущего» in its place would say that somebody is there.
+- Whom he passed is in the GM's line of the journal and in a message over the GM's scene. The line goes to the GM alone, his own page does not get it.
+- Of the sounds he gets the names of the marked tracks. Another one that plays has no name for him, as for any player.
+
 ## Walls of a 2D map
 
 A map with neither walls nor `sight` shows as before. With walls (`Map2d.walls`, metres; a `door` has an id, `gm` keeps it to the GM, `secret` hides it while it is closed) every player sees what his characters see. `Map2d.sight` makes the place dark, see [below](#the-dark-on-a-2d-map). A `low` wall (a fence, a table) hides nothing. Walls of both kinds and closed doors stop the figurines players move, unless the map says `pass`; the GM moves through anything.

@@ -155,9 +155,13 @@ export const BRING_ROOM_PX = 56;
  * seen in `open`, under a bar of the round that reaches down to `bar`, `room` from its edges. [0, 0] when it is seen already.
  */
 export function bringShift(x: number, y: number, open: { x: number; y: number; w: number; h: number }, bar: number, room = BRING_ROOM_PX): [number, number] {
-  // a bar over half of the stage and more leaves too little to bring it to: it counts for half
+  return edgeShift(x, y, underBar(open, bar), room);
+}
+
+/** What is left of `open` under a bar of the round that reaches down to `bar`; one over half of the stage and more counts for half. */
+export function underBar(open: { x: number; y: number; w: number; h: number }, bar: number): { x: number; y: number; w: number; h: number } {
   const top = Math.min(Math.max(open.y, bar), open.y + open.h / 2);
-  return edgeShift(x, y, { ...open, y: top, h: open.y + open.h - top }, room);
+  return { ...open, y: top, h: open.y + open.h - top };
 }
 
 /** Where the bar of the round and the order of turns under it end, CSS pixels of the page. */

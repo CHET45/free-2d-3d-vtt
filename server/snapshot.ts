@@ -9,6 +9,7 @@ import type { LiveCasts } from './casts.ts';
 import type { Encounters } from './encounters.ts';
 import type { Fanout } from './fanout.ts';
 import type { Follow } from './follow.ts';
+import type { Helper } from './helper.ts';
 import type { Journal } from './journal.ts';
 import type { NameDoor } from './name-door.ts';
 import type { Party } from './party.ts';
@@ -42,6 +43,7 @@ export function createSnapshots(o: {
   journal: Journal;
   rollAsks: RollAsks;
   sound: Sound;
+  helper: Helper;
   sketch: Sketch;
   party: Party;
   encounters: Encounters;
@@ -55,6 +57,7 @@ export function createSnapshots(o: {
     const shown = relay.snapshot(a);
     const { walls: past, floors } = o.wallsFirst(socket);
     const drawn = sketch.view(a, socket);
+    const help = o.helper.first(socket);
     const came = door.waiting(socket) === null ? party.waiting(a) : [];
     return {
       ...(gm ? { playSession: o.play().status() } : {}),
@@ -85,6 +88,8 @@ export function createSnapshots(o: {
       ...(floors !== null ? { floors } : {}),
       ...(drawn.length ? { sketch: drawn } : {}),
       sound: gm ? sound.now() : sound.heard(),
+      ...(help !== null ? { help } : {}),
+      ...(gm && o.helper.marks().length > 0 ? { marks: o.helper.marks() } : {}),
       ...o.rollAsks.first(a),
     };
   };

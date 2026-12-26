@@ -32,9 +32,9 @@ export interface JournalFeed {
 }
 
 export function createJournalFeed(wire: Wire, o: { gm: boolean; cap?: number }): JournalFeed {
-  // the server keeps four kinds of lines (rolls, casts and rounds; messages; private ones; service lines), each up to its
+  // the server keeps five kinds of lines (rolls, casts and rounds; messages; private ones; service lines; the helper's), each up to its
   // cap, and the pictures shown
-  const cap = o.cap ?? LIMITS.journalHistory * 4 + LIMITS.pictureShelf * 2;
+  const cap = o.cap ?? LIMITS.journalHistory * 5 + LIMITS.pictureShelf * 2;
   let list: JournalEntry[] = [];
   /** Ids already held: a line that comes twice (a history and a live line crossing) is kept once. */
   let ids = new Set<string>();

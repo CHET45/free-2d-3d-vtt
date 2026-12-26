@@ -3,7 +3,8 @@
 // (assets.ts); a page finds its place in the track by the server's clock (engine/table/sound.ts). The music may play a
 // list: the GM's browser measures each track as it goes in, and the list moves on by the clock (shared/sound.ts) with no
 // page taking part. The file keeps the track of the list and the moment it began, so a restart finds the same place. The
-// list is the GM's alone; the others are told the track that plays, at each turn of the list and shortly before it.
+// list is the GM's alone; the others are told the track that plays, at each turn of the list and shortly before it. Beside
+// what plays the file keeps the tracks the GM marked for his helper (helper.ts).
 
 import { randomInt } from 'node:crypto';
 import path from 'node:path';
@@ -57,7 +58,12 @@ const channel = (volume: number) => {
   const shape = track(volume);
   return { read: ((v, at, out) => readObject(v, at, out, shape, 'file')) as Read<SoundTrack>, fallback: () => silent(volume) };
 };
-const FILE: Shape<TableSound> = { music: channel(NO_SOUND.music.volume), ambient: channel(NO_SOUND.ambient.volume) };
+/** `marks`: the tracks of the GM's helper; they go with nothing that is told of the sound. */
+export type SoundFile = TableSound & { marks?: AssetId[] };
+const FILE: Shape<SoundFile> = {
+  music: channel(NO_SOUND.music.volume), ambient: channel(NO_SOUND.ambient.volume),
+  marks: { read: listOf(soundAsset, { max: LIMITS.soundMarks, unique: true }), optional: true },
+};
 
 /** A list another hand wrote, made whole: an order that is not one of its tracks goes back to the GM's, a place not its own to none. */
 function mended(s: SoundTrack): SoundTrack {
@@ -70,11 +76,11 @@ function mended(s: SoundTrack): SoundTrack {
   return { ...rest, list: { ...list, order, at } };
 }
 
-export function parseSound(raw: unknown): Result<TableSound> {
+export function parseSound(raw: unknown): Result<SoundFile> {
   const out: Issue[] = [];
   const read = readObject(raw, '', out, FILE, 'file', FILE_KEYS);
   // the noise of the place plays no list
-  return finish(read && { music: mended(read.music), ambient: mended({ ...read.ambient, list: undefined }) }, out);
+  return finish(read && { music: mended(read.music), ambient: mended({ ...read.ambient, list: undefined }), ...(read.marks?.length ? { marks: read.marks } : {}) }, out);
 }
 
 /** Every order equally likely. */
@@ -130,6 +136,10 @@ export interface Sound {
   list(items: readonly SoundListItem[], shuffle: boolean): void;
   /** False: the music has no list, or no such track in it. */
   next(index: number): boolean;
+  /** The tracks marked for the GM's helper; some may have lost their file. */
+  marks(): readonly AssetId[];
+  /** False: there are as many as there may be. */
+  mark(asset: AssetId, on: boolean): boolean;
   /** The turns are told no more; resolves once the file is written. */
   close(): Promise<void>;
   flushSync(): void;
@@ -140,12 +150,14 @@ export interface Sound {
  * sound is in its place; a track of the list without one is passed over.
  */
 export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void, onNotice: (n: Notice) => void, timers: Timers = REAL_TIMERS, here: (asset: AssetId) => boolean = () => true): Promise<Sound> {
-  const { file } = await openOwned<TableSound>({
+  const { file } = await openOwned<SoundFile>({
     file: path.join(env.campaignDir, SOUND_FILE), maxBytes: LIMITS.fileBytes.sound, collection: 'settings', id: 'sound', backups: true,
     parse: parseSound, print: (s) => `${JSON.stringify({ v: 1, ...s }, null, 2)}\n`, empty: () => structuredClone(NO_SOUND), minGapMs: 200,
   }, env, onNotice);
   // the list has moved on by itself since it was written: what is told and kept is the track of this moment
   const now = (): TableSound => ({ music: playing(file.get().music, env.clock()), ambient: file.get().ambient });
+  /** The file with another sound: the marks are no part of what plays. */
+  const keep = (s: TableSound, marks = file.get().marks ?? []): void => void file.set({ ...s, ...(marks.length > 0 ? { marks } : {}) }, { soon: true });
   /** What the others hear: a next track without its file gives way to the one that will take its turn. */
   function heard(): SoundTrack {
     const s = heardOf(file.get().music, env.clock());
@@ -181,7 +193,7 @@ export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void,
     if (at === list.at) return;
     // a turn that comes now is kept to its moment: the pages were told it
     const from = Math.abs(env.clock() - t0) < SAME_MS ? t0 : start();
-    void file.set({ ...was, music: { ...was.music, asset: list.items[list.order[at]].asset, t0: from, list: { ...list, at } } }, { soon: true });
+    keep({ ...was, music: { ...was.music, asset: list.items[list.order[at]].asset, t0: from, list: { ...list, at } } });
   }
   /** Tells what is another now than was told, and wakes at the next moment something will be. */
   function follow(): void {
@@ -202,7 +214,7 @@ export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void,
   }
   const put = (ch: SoundChannel, change: (s: SoundTrack) => SoundTrack): void => {
     const was = now();
-    void file.set({ ...was, [ch]: change(was[ch]) }, { soon: true });
+    keep({ ...was, [ch]: change(was[ch]) });
     follow();
   };
   follow();
@@ -219,6 +231,16 @@ export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void,
       const at = sounding(now().music, list.order.indexOf(index));
       if (at === list.at && env.clock() - t0 < SAME_MS) return true;
       put('music', (s) => ({ ...s, asset: list.items[list.order[at]].asset, t0: start(), list: { ...list, at } }));
+      return true;
+    },
+    marks: () => file.get().marks ?? [],
+    mark(asset, on) {
+      const were = file.get().marks ?? [];
+      if (were.includes(asset) === on) return true;
+      const rest = were.filter((x) => x !== asset);
+      if (on && rest.length >= LIMITS.soundMarks) return false;
+      const { music, ambient } = file.get();
+      keep({ music, ambient }, on ? [...rest, asset] : rest);
       return true;
     },
     close() {

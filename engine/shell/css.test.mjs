@@ -93,6 +93,13 @@ test('what stands over the bottom panel for long waits while a menu or a tall do
   }
 });
 
+test('on a phone the card of a thing does not lie over an open sheet; where the map stands beside the sheet it stays', () => {
+  const card = read(join(engine, 'table/objects/card.css'));
+  const rule = '.hud:has(> .sh-dock:not([hidden])) > .sh-above > .obj-card-host { display: none; }';
+  assert.equal(card.split(rule).length, 2);
+  assert.match(card.slice(0, card.indexOf(rule)).split('@media').at(-1), /^ \(max-width: 760px\)[^{]*\{\s*$/, 'of a phone alone');
+});
+
 test('the mockup\'s tokens are defined on the HUD with its values', () => {
   const hud = rules(shell).filter(([s]) => s.length === 1 && s[0] === '.hud').map(([, b]) => b).join('');
   const want = {

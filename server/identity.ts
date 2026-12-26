@@ -100,6 +100,8 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
   /** No screen of this viewer is left. */
   gone(was: Actor): void;
   problemsChanged(): void;
+  /** What a player may do for the GM may be another now. */
+  helpChanged(): void;
 }): Identity {
   const { io, sockets, clock, keys, binds, world: w } = o;
   const players = () => [...sockets()].filter((s) => s.data.actor.role !== 'gm');
@@ -159,10 +161,16 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     if (JSON.stringify(roster()) !== toldRoster) announceRoster();
   };
 
+  /** The player of a personal link, with what the GM lets him do for him. */
+  function linked(name: string): Actor {
+    const helps = keys.helps(name);
+    return { role: 'player', name, key: nameKey(name), ...(helps.length > 0 ? { helps } : {}) };
+  }
+
   /**
    * After every change of the roster: a page that joined by a key the roster no longer holds for its name, and, while the
    * table admits by links only, every page that joined without one, is told why and cut off. It comes back by its link.
-   * A television goes with its own link alone.
+   * A television goes with its own link alone. A page that stays has the rights of its link as they are now.
    */
   function enforceKeys(): void {
     const keyed = keys.keyed();
@@ -175,10 +183,14 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
         continue;
       }
       const fine = pass !== undefined ? actor.role === 'player' && keys.holds(pass, actor.name) : !keyed;
-      if (fine) continue;
+      if (fine) {
+        if (pass !== undefined && actor.role === 'player') s.data.actor = linked(actor.name);
+        continue;
+      }
       s.emit('bye', 'key');
       s.disconnect(true);
     }
+    o.helpChanged();
   }
   function handKeys(names: readonly string[]): void {
     for (const key of new Set(names.map(nameKey))) {
@@ -363,7 +375,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
         ({ name, pass } = again);
         lost = true;
       }
-      actor = { role: 'player', name, key: nameKey(name) };
+      actor = linked(name);
       if (players().filter((s) => s.data.actor.role === 'player').length >= LIMITS.sockets) return next(new Error('full'));
     } else {
       if (auth.name !== '' && door.shut(auth.name, print)) wants = auth.name;

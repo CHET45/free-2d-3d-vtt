@@ -155,8 +155,12 @@ body.gm-mode .caption {
 /* a name of a file is long and the console narrow: the name has the line of ▶ to itself, what is done with it stands under it */
 .gm-sounds li { flex-wrap: wrap; }
 .gm-sounds .gm-sound-name { flex: 1 0 calc(100% - 38px); }
-.gm-sounds .gm-sound-name + .btn { margin-left: 38px; }
+.gm-sounds .gm-sound-name + .btn:not(.gm-sound-help), .gm-sound-help + .btn { margin-left: 38px; }
+/* the mark for the helper stands beside the name: with it the buttons under the name would not fit one line */
+.gm-sounds .gm-sound-name:has(+ .gm-sound-help) { flex-basis: calc(100% - 38px - 130px); }
+.gm-sounds .gm-sound-help { flex: 0 0 124px; padding-inline: 4px; }
 .gm-sounds li.on b, .gm-sound-list li.on b { color: var(--accent); }
+.gm-sound-help[aria-pressed='true'] { color: var(--accent); border-color: currentColor; }
 .gm-sound-try { width: 32px; padding-inline: 0; text-align: center; }
 .gm-sound-name { flex: 1; min-width: 0; display: grid; }
 .gm-sound-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

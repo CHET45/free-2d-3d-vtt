@@ -1,6 +1,7 @@
 // The picture of the figurines: discs on the layer `tokens` with the plates over them, the one in hand on `over`, its way
 // and read-out on `tools`.
 
+import { onTv } from '../../engine/net/player-key.ts';
 import { pageBox } from '../../engine/shell/ui-scale.ts';
 import { plateLevel } from '../../engine/table/tokens/math.ts';
 import type { Plates, ScreenPlateItem } from '../../engine/table/tokens/plates.ts';
@@ -106,8 +107,9 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
   };
   const turnOf = (): Entry | undefined => entries.get(store.turn()?.queue?.at ?? '');
 
-  /** Looked for before the others: the viewer's own figurine and the one whose turn it is. */
-  const firstNamed = (e: Entry): boolean => e.d.own || e.d.id === store.turn()?.queue?.at;
+  const tv = table.role === 'player' && onTv();
+  /** Looked for before the others: the viewer's own figurine (of a television's the whole party) and the one whose turn it is. */
+  const firstNamed = (e: Entry): boolean => (tv ? e.d.pc : e.d.own) || e.d.id === store.turn()?.queue?.at;
 
   /** The spot the one in hand would stand on, under the figurines. */
   const drawLanding = (g: CanvasRenderingContext2D, f: DrawFrame, at: readonly [number, number], r: number): void => {
@@ -166,7 +168,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
         return size ? [{ show, ...size }] : [];
       });
       const stood = e.side?.x === e.x && e.side.z === e.z && e.side.scale === scale;
-      list.push({ id, x, y: sy, r, sizes, pc: e.d.pc, first: firstNamed(e), far: mine.length ? Math.min(...mine.map((m) => Math.hypot(m.x - x, m.sy - sy))) : 0, place: stood ? e.side! : null, ...(level === 'full' ? { still: true } : {}) });
+      list.push({ id, x, y: sy, r, sizes, pc: e.d.pc, first: firstNamed(e), far: mine.length ? Math.min(...mine.map((m) => Math.hypot(m.x - x, m.sy - sy))) : e.d.id === store.turn()?.queue?.at ? -1 : 0, place: stood ? e.side! : null, ...(level === 'full' ? { still: true } : {}) });
     }
     let changed = false;
     for (const [id, { side, show }] of partPlates(list)) {
@@ -195,7 +197,9 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
       const hide = bare(e) || state.drag?.id === e.d.id;
       const active = e.d.id === sel || e.d.id === state.hovered;
       // the zoom stands in for the 3D camera's distance: a small disc is far (the whole auction map: dots, a hover names)
-      const distance = rp >= NEAR_PX ? 10 : rp >= MID_PX ? 30 : 50;
+      const far = rp >= NEAR_PX ? 10 : rp >= MID_PX ? 30 : 50;
+      // a player finds his own figurine by its name however far out he is
+      const distance = table.role === 'player' && e.d.own ? Math.min(far, 30) : far;
       // the GM sees every name up close and every dot far off; in between only the party's names, the rest dots: a
       // plate wider than its disc would cover the neighbours
       const mode = table.role === 'gm' && !(distance === 30 && !e.d.pc) ? 'all' : 'auto';

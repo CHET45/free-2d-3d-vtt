@@ -20,7 +20,14 @@ export type Collection = 'characters' | 'abilities' | 'settings' | 'tables' | 'a
  * One player of the campaign's roster (campaign/players.json, the GM's alone): the name the table knows them by, which
  * owns characters as any name does, and the personal key of their link, 22 characters of base64url (128 random bits).
  */
-export interface PlayerKey { name: string; key: string }
+export interface PlayerKey {
+  name: string;
+  key: string;
+  /** What the GM lets this player do for him, by this link alone (shared/permissions.ts `mayHelp`); absent: nothing. */
+  helps?: HelpWhat[];
+}
+/** The music of the table; the turns and the rounds. */
+export type HelpWhat = 'music' | 'turns';
 /**
  * The link of the screen of the table for a television: its key, of the same form as a player's, and whether that screen
  * may sound (absent: silent).
@@ -582,9 +589,17 @@ export interface TurnQueue {
   list: TurnSlot[];
   /** The rounds «Следующий раунд» cut short, and whose turn it was then: «Назад» returns to that turn, not to the last one. */
   cuts?: TurnCut[];
+  /** The last leap of the turn in this round, past the order; absent while the turn walks the list. No page is sent it. */
+  jump?: TurnJump;
 }
-/** `at` null: the round ended with nobody's turn (`TurnQueue.spent`). */
-export interface TurnCut { round: number; at: Id | null }
+/** `at` null: the round ended with nobody's turn (`TurnQueue.spent`). `jump`: the leap of that round. */
+export interface TurnCut { round: number; at: Id | null; jump?: TurnJump }
+/**
+ * The turn given by hand, or taken back above the place it was given at. `to`: where it landed, and walks on from. `seen`:
+ * the figurines of the table the GM did not hide that had their turn before it, the latest last, each once: whoever does
+ * not see where it landed keeps the last of them he sees (`viewTurn`).
+ */
+export interface TurnJump { to: Id; seen: Id[] }
 /** `init`: one of LIMITS.initiative, null until it is rolled or written. */
 export interface TurnSlot { token: Id; init: number | null }
 

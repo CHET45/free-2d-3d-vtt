@@ -4,7 +4,8 @@
 // where there is no room on either side the name waits: first the word of how wounded it is takes its place, then the
 // bar of the hit points alone, and a hover, a choice or a closer look brings the name. The place is chosen when the
 // figurines are at rest and holds: whoever comes gives way, and nothing changes while anything moves. The viewer's own
-// figurine and the one whose turn it is are looked for first: they have a name in any crowd, and the others give way.
+// figurine and the one whose turn it is are looked for first: they have a name in any crowd, and the others give way. A
+// television has no figurine of its own: the whole party is.
 
 import type { Id } from '../../shared/model.ts';
 

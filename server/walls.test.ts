@@ -10,7 +10,8 @@ import type { FloorsView, MapWall } from '../shared/map2d.ts';
 import type { Ability, Vec3 } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { CastEvent, Delta, Snapshot, TokenMove, UndoHead, WallsView } from '../shared/protocol.ts';
-import { printTable } from '../shared/stable-json.ts';
+import { printPlayers, printTable } from '../shared/stable-json.ts';
+import { newPlayerKey } from '../shared/validate.ts';
 import { connectClient, fakeClock, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestTable } from './testkit.ts';
 import { floorShift, stretch } from './map-fit.ts';
@@ -731,6 +732,29 @@ describe('walls on the table', () => {
     }
     const kept = JSON.parse(fs.readFileSync(path.join(dir, 'walls', 'example.json'), 'utf8'));
     assert.deepEqual(kept.shown, ['up']);
+  });
+
+  test('the helper of the GM hears no more of a floor above than any player: not its name, not that there is one', async () => {
+    const view = { name: 'Чердак', image: '/scene/picture/up.png?v=1', picture: { w: 2, h: 1 }, places: [{ id: 'chest', name: 'Сундук', note: '', at: [2, 2] as [number, number] }] };
+    const key = newPlayerKey();
+    const { t } = await open('walls-helper', { ...MAP, ground: 'Зал', floors: [{ id: 'up', y: 3, walls: [{ a: [8, 0], b: [8, 10] }], view }] }, {
+      files: { 'players.json': printPlayers({ players: [{ name: 'Мио', key, helps: ['music', 'turns'] }] }) },
+    });
+    try {
+      const gm = await joinGm(t);
+      const mio = await connectClient(t.url, { role: 'player', name: '', key, protocol: PROTOCOL });
+      assert.equal(mio.snapshot.help?.turns, true);
+      assert.deepEqual(await mio.request('floor:show', { id: 'up', on: true }), { ok: false, code: 'forbidden' });
+      assert.deepEqual(await mio.request('walls:parts', { floor: 'up' }), { ok: true, walls: [], low: [], doors: [] });
+      // one goes up there in the order of turns: nothing of the place comes with the turn
+      for (const op of [{ kind: 'queue', on: true }, { kind: 'join', tokens: ['t-rin', 't-shade'] }, { kind: 'at', token: 't-rin' }] as const) assert.ok((await gm.request('turn:set', { op })).ok);
+      await gm.request('token:move', { id: 't-shade', p: [15, 3, 5], ry: 0, final: true });
+      assert.ok((await mio.request('turn:set', { op: { kind: 'pass' } })).ok);
+      await mio.sync();
+      assert.doesNotMatch(JSON.stringify([mio.snapshot, mio.events]), /Чердак|up\.png|Зал|Сундук|"floors"|t-shade/);
+    } finally {
+      await t.close();
+    }
   });
 
   test('by the stairs a figurine goes up and back: a player from nearby on his own feet, told only which way they lead', async () => {

@@ -100,6 +100,9 @@ possible out of turn as well.
   until it shows itself. One thing more: when there is no order yet and hidden figures go into it by one press (a group or
   an encounter), it is switched on, and the players see that there is an order now, though not who is in it. To give no
   ambush away, switch the order on earlier.
+- **A helper moves the turns.** A player with a personal link can be given the turn and the round ([the game master's
+  page](game-master.md), “A helper”). Hidden ones no player knows of are passed over
+  without a word to the helper, and a message tells you.
 - **What the players see.** Those they see on the map, and those they have met. A figure that went out of sight into the
   dark, behind a wall or into the fog of war stays on the strip in grey, with the words “out of sight”. Its name and
   portrait are those they last saw: a new name, wounds or a death they learn when they see it again. The strip does not

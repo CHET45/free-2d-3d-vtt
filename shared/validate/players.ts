@@ -5,8 +5,8 @@ import { asString } from '../checkers.ts';
 import { cleanName, joinName, nameKey } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
-import type { PlayerKey, PlayerRoster, TvKey } from '../model.ts';
-import { at, FILE_KEYS, finish, readObject, refuse, warn } from './common.ts';
+import type { HelpWhat, PlayerKey, PlayerRoster, TvKey } from '../model.ts';
+import { at, FILE_KEYS, finish, listOf, oneOf, readObject, refuse, warn } from './common.ts';
 import type { Read, Shape } from './common.ts';
 
 const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -39,7 +39,9 @@ const playerName: Read<string> = (v, path, out) => {
 const playerKey: Read<string> = (v, path, out) =>
   isPlayerKey(v) ? v : refuse(out, path, 'format', 'ключ: 22 знака из A-Z, a-z, 0-9, - и _', 'новый ключ даёт кнопка «Новый ключ» в разделе «Игроки»');
 
-const PLAYER_FILE: Shape<PlayerKey> = { name: { read: playerName }, key: { read: playerKey } };
+/** Which of the GM's things a player may do for him. */
+export const helpList: Read<HelpWhat[]> = listOf(oneOf('music', 'turns'), { max: 2, unique: true });
+const PLAYER_FILE: Shape<PlayerKey> = { name: { read: playerName }, key: { read: playerKey }, helps: { read: helpList, optional: true } };
 
 const playersList: Read<PlayerKey[]> = (v, path, out) => {
   if (!Array.isArray(v)) return refuse(out, path, 'type', 'ожидался список [ … ]');

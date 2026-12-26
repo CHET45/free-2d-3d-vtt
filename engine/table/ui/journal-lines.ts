@@ -19,12 +19,20 @@ export const GM_NAME = t('Ведущий');
 /** Colours for a player whose character this page does not know: soft tones of the mockup's authors. */
 const PALETTE = ['#9db7f0', '#9fd0c0', '#e6b45a', '#c9a6e8', '#f0a38f', '#a8d08d', '#e8a3c6', '#8fd3e8'];
 
+/** What stands before the figurines the GM's helper passed over. */
+export const PASSED = '; пропущены невидимые игрокам: '; // lang: as is, the server's words
+
 /** A service line in the page's language: the server writes who did it, then a phrase, or several with marks between them. */
 export function serviceText(line: string, say: (text: string) => string = heard, unit = t('м')): string {
   // «Двор, 3,1 м»: the distance to a place stands beside a name, no phrase holds it
   const text = /[а-я]/.test(unit) ? line : line.replace(/(\d+)(?:,(\d+))? м(?![а-яё])/gi, (_, n: string, part?: string) => `${n}${part ? `.${part}` : ''} ${unit}`);
   const [, who, rest] = /^([^:«]{1,60}: )?(.*)$/s.exec(text)!;
   const name = who === undefined ? '' : `${say(who.slice(0, -2))}: `;
+  // the GM's own file, never a word of this page («Таверна»); of figurines each may bear a name of the starter content
+  const own = /^музыка — «(.*)»$/s.exec(rest); // lang: as is, the server's words
+  if (own) return name + say('музыка — «\0»').replace('\0', () => own[1]); // lang: as is, the same
+  const [step, passed] = rest.split(PASSED);
+  if (passed !== undefined) return name + `${say(step)}; ${say('пропущены невидимые игрокам: \0').replace('\0', () => passed.split(', ').map(say).join(', '))}`; // lang: as is, the same
   const said = say(rest);
   if (said !== rest) return name + said;
   // «в бою: Рин» names nobody before its colon

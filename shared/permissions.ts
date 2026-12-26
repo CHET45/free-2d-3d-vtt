@@ -4,7 +4,7 @@
 import { sameName } from './ids.ts';
 import { LIMITS } from './limits.ts';
 import type {
-  AssetKind, Ability, Character, Id, Look, ObjectBody, ObjectControl, ObjectRight, Policy, SceneObject, Settings, Token, TokenEffect, Traits,
+  AssetKind, Ability, Character, HelpWhat, Id, Look, ObjectBody, ObjectControl, ObjectRight, Policy, SceneObject, Settings, Token, TokenEffect, Traits,
 } from './model.ts';
 import type { CharCreateReq, CharPatch, CounterOp, ErrCode, TokenPatchReq } from './protocol.ts';
 import { owns } from './view.ts';
@@ -188,9 +188,18 @@ export function mayRemoveToken(a: Actor, t: Token, c: Character): Verdict {
   return mayAct(a, c.owner) ? OK : no('act');
 }
 
-/** The rounds and the order of turns: the GM alone, but for «Закончил ход» (server/ops.ts turnSet). */
+/** The rounds and the order of turns: the GM alone, but for «Закончил ход» and the steps of his helper (server/ops.ts turnSet). */
 export function mayEditTurn(a: Actor): Verdict {
   return a.role === 'gm' ? OK : no('forbidden');
+}
+
+/**
+ * The one check of the GM's helper: a player whom the GM lets do `what` for him, by his personal link. He stays a player:
+ * whatever is hidden from players is hidden from him, so each request keeps him to what his page knows
+ * (server/handlers/sound.ts, server/ops.ts `turnSet`).
+ */
+export function mayHelp(a: Actor, what: HelpWhat): Verdict {
+  return a.role === 'gm' || (a.role === 'player' && a.helps?.includes(what) === true) ? OK : no('forbidden');
 }
 
 /** The scene's fog drawn by hand (`mask:set`): the GM alone. */

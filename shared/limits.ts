@@ -25,7 +25,7 @@ export const LIMITS = {
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
     binds: 1_000_000, encounters: 64_000,
     sound: 128_000, shown: 4_000_000,
-    /** campaign/journal.json: five rings of `journalHistory` lines with every version of each, and the open requests for a roll. */
+    /** campaign/journal.json: six rings of `journalHistory` lines with every version of each, and the open requests for a roll. */
     journal: 4_000_000,
   },
   // Bytes of one frame. `open`: what the transport reads of any socket that is not an authenticated GM (one not yet
@@ -167,12 +167,14 @@ export const LIMITS = {
   /** Tracks in the list of the music, and the length of one, ms: up to a day. */
   soundList: 200,
   soundMs: [3_000, 86_400_000],
+  /** Tracks the GM marks for his helper. */
+  soundMarks: 100,
   /** Pictures shown that stay on the players' shelf: so many shown to everyone, and so many shown to some. */
   pictureShelf: 200,
   /**
    * Lines of the journal the server keeps of each kind: rolls, casts and rounds; messages to everyone; private ones; the
-   * GM's service lines. A page gets on connect those of them it may see: a player at most three times this, a GM showing
-   * service lines four times, and the pictures shown besides (`pictureShelf`).
+   * GM's service lines; what his helper did. A page gets on connect those of them it may see: a player at most three times
+   * this, a GM showing service lines five times, and the pictures shown besides (`pictureShelf`).
    */
   journalHistory: 200,
   /**

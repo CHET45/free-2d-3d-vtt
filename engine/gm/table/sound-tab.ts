@@ -6,9 +6,9 @@
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { assetUrl } from '../../../shared/ids.ts';
-import type { AssetId, AssetMeta } from '../../../shared/model.ts';
+import type { AssetId, AssetMeta, PlayerKey } from '../../../shared/model.ts';
 import { LIMITS } from '../../../shared/limits.ts';
-import type { SoundChannel, SoundListItem } from '../../../shared/protocol.ts';
+import type { Snapshot, SoundChannel, SoundListItem } from '../../../shared/protocol.ts';
 import { CHANNELS } from '../../table/sound.ts';
 import type { SoundStatus } from '../../table/sound.ts';
 import type { Table } from '../../table/table.ts';
@@ -78,10 +78,13 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
   const timers: Partial<Record<SoundChannel, number>> = {};
   /** What the GM listens to alone. */
   let trying: { id: AssetId; el: HTMLAudioElement } | null = null;
+  /** The tracks the helper may play, and who helps with the music. */
+  let marks: AssetId[] = [];
+  let helpers: string[] = [];
   /** The track whose length is being read before it goes on the list. */
   let measuring: AssetId | null = null;
 
-  async function send(name: 'sound:play' | 'sound:set' | 'sound:stop' | 'sound:list' | 'sound:next', body: object): Promise<void> {
+  async function send(name: 'sound:play' | 'sound:set' | 'sound:stop' | 'sound:list' | 'sound:next' | 'sound:mark', body: object): Promise<void> {
     const r = await store.wire.request(name, body);
     if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
   }
@@ -221,6 +224,9 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
       <button class="btn gm-sound-try" type="button" aria-pressed=${String(heard)} aria-label=${heard ? t`Остановить: ${trackName(a.name)}` : t`Послушать только у себя: ${trackName(a.name)}`}
         title=${heard ? t('Остановить') : t('Послушать только у себя')} @click=${() => listen(a.id)}>${heard ? '■' : '▶'}</button>
       <span class="gm-sound-name"><b>${trackName(a.name)}</b><span class="gm-note">${plays.length ? t`Играет: ${plays.map((ch) => NAME[ch].toLowerCase()).join(t(' и '))}` : sizeText(a.bytes)}</span></span>
+      ${helpers.length === 0 && !marks.includes(a.id) ? nothing : html`<button class="btn gm-sound-help" type="button" aria-pressed=${String(marks.includes(a.id))}
+        title=${marks.includes(a.id) ? t('Помощник видит название и может включить. Нажмите, чтобы убрать у него') : t('Отметить для помощника: он увидит название и сможет включить эту дорожку')}
+        @click=${() => void send('sound:mark', { asset: a.id, on: !marks.includes(a.id) })}>${marks.includes(a.id) ? t('✓ Помощнику') : t('Помощнику')}</button>`}
       <button class="btn" type="button" title=${t('Включить всем как музыку')} @click=${() => { quiet(); void send('sound:play', { channel: 'music', asset: a.id }); }}>${t('Музыкой')}</button>
       <button class="btn" type="button" title=${t('Включить всем поверх музыки: дождь, таверна, лес')} @click=${() => { quiet(); void send('sound:play', { channel: 'ambient', asset: a.id }); }}>${t('Фоном')}</button>
       ${listed ? nothing : html`<button class="btn" type="button" title=${t('Поставить в конец списка музыки')} ?disabled=${measuring !== null || (now.music.list?.items.length ?? 0) >= LIMITS.soundList}
@@ -254,11 +260,25 @@ export function mountSoundTab(tab: GmTab, table: Table): void {
           }}></label></div>
         ${sending ? html`<p class="gm-note" role="status">${t`Загружается ${sending}`}</p>` : nothing}
         ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
+        ${helpers.length === 0 ? nothing : html`<p class="gm-note">${t`Музыку меняет и помощник: ${helpers.join(', ')}. Он видит только дорожки с отметкой «Помощнику» — и сразу все их названия.`}</p>`}
         ${library()}
         <p class="gm-note">${t('Слышат все на связи. Названия файлов игрокам не показываются. Свою громкость каждый меняет в меню «⋯», «Громкость».')}</p></div>`, host);
   }
 
   sound.onChange(paint);
+  const hear = (list: PlayerKey[]): void => {
+    helpers = list.filter((k) => k.helps?.includes('music')).map((k) => k.name);
+    paint();
+  };
+  store.wire.on('snapshot', (s: Snapshot) => {
+    marks = s.marks ?? [];
+    hear(s.players ?? []);
+  });
+  store.wire.on('players', hear);
+  store.wire.on('sound:marks', (list: AssetId[]) => {
+    marks = list;
+    paint();
+  });
   store.wire.on('asset:added', (a: AssetMeta) => { if (a.kind === 'sound' && tracks !== null && !sending) void list(); });
   tab.onShow(() => void list());
   // what the GM tried stops with the section

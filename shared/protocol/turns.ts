@@ -17,8 +17,8 @@ export type TurnOp =
   | { kind: 'back' }
   /** Switches the order of turns on, with the visible figurines of the players' characters in it, or off. */
   | { kind: 'queue'; on: boolean }
-  /** «Следующий ход»; after the last of the list the next round begins, as by `next`. */
-  | { kind: 'pass'; round?: number; at?: Id | null }
+  /** «Следующий ход»; after the last of the list the next round begins, as by `next`. `unseen`: the helper's page said so of the turn (`TurnQueueView`). */
+  | { kind: 'pass'; round?: number; at?: Id | null; unseen?: true }
   /**
    * «Закончил ход» of the player whose turn it is, for his figurine `at`: the next turn, as by `pass`. The answer is the
    * same whether the turn passed or was not his any more: it tells nothing of a figurine he does not see.
@@ -39,6 +39,10 @@ export type TurnOp =
   /** 1d20 + initiative of the sheet for everyone in the list who has no number yet. */
   | { kind: 'roll' };
 
+/**
+ * Of the GM's helper (`mayHelp`) the server takes `next`, `pass` and `back` alone, and reads them by what his page shows: a
+ * figurine he does not see is passed over, never told of (shared/turn.ts `stepSeen`); the GM is told whom he passed over.
+ */
 export interface TurnRequests {
   'turn:set':       { req: { op: TurnOp };                                           res: {} };
 }

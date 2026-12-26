@@ -33,6 +33,7 @@ import { metaOf } from './handlers/campaign.ts';
 import { createFinish } from './handlers/context.ts';
 import type { TableDeps } from './handlers/context.ts';
 import { createHandlers } from './handlers/index.ts';
+import { createHelper } from './helper.ts';
 import { createIdentity } from './identity.ts';
 import { createJournal, pictureFor } from './journal.ts';
 import { openJournalStore } from './journal-store.ts';
@@ -206,6 +207,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     heard = text;
   }, notice, o.timers, (asset) => assets.get(asset) !== undefined);
   heard = JSON.stringify(sound.heard());
+  const helper = createHelper({ sockets, marked: () => sound.marks(), assets, tellGm: (marks) => void io.to('gm').emit('sound:marks', marks) });
   const shown = await openShown(env, (deck) => void io.to('gm').emit('deck', deck), notice);
   const encounters = await openEncounters(env, (e) => void io.to('gm').emit('encounter', e), notice);
   encounterProblems = () => encounters.problems();
@@ -392,6 +394,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     },
     gone: (was) => sketch.leave(was),
     problemsChanged: emitProblems,
+    helpChanged: () => helper.tell(),
   });
   const gate = createGate(clock);
 
@@ -516,7 +519,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
-    io, clock, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
+    io, clock, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, helper, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, entrance: () => o.entrance?.() ?? null, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
@@ -533,7 +536,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   const snapshotFor = createSnapshots({
     scene: o.scene, hooks: o.hooks, world: w, clock, play: () => play!, worldEpoch: () => worldEpoch, link: () => link, problems,
-    keys, door, roster, tv, relay, fan, casts, journal, rollAsks, sound, shown, sketch, party, encounters, wallsFirst: follow.wallsFirst,
+    keys, door, roster, tv, relay, fan, casts, journal, rollAsks, sound, helper, shown, sketch, party, encounters, wallsFirst: follow.wallsFirst,
   });
 
   // before anybody comes, and before a recording that goes on notes who stands where
@@ -639,7 +642,16 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       const pass = typeof key === 'string' ? passOf(key) : typeof passHex === 'string' && /^[0-9a-f]{64}$/.test(passHex) ? Buffer.from(passHex, 'hex') : null;
       return pass !== null && (keys.nameOf(pass) !== null || keys.holdsTv(pass));
     },
-    assets: { list: assets.list, drop: assets.drop, ingest: assets.ingest },
+    assets: {
+      list: assets.list, ingest: assets.ingest,
+      async drop(ids, to) {
+        const gone = await assets.drop(ids, to);
+        // a file that comes back is not marked: the GM may bring it under another name
+        for (const id of ids) if (assets.get(id) === undefined) sound.mark(id, false);
+        helper.tell();
+        return gone;
+      },
+    },
     // a request that waits for the library, or a move, never lands on the table half returned
     layouts: { ...layouts, restore: (at) => queued(() => layouts.restore(at)) as Promise<boolean> },
     mapRead(m) {

@@ -2,11 +2,11 @@
 // the counter read from a file of the old fight by turns.
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { LIMITS } from './limits.ts';
 import { roundsLabel, roundsLeft, roundsSpan, startRound } from './lasting.ts';
 import type { TurnState } from './model.ts';
-import { backRound, endFight, FIRST_ROUND, joinQueue, leaveQueue, nextRound, passTurn, queueOn, readRound, rejoinQueue, roundOf, roundsPassed, setInitiative, turnAt } from './turn.ts';
+import { backRound, endFight, FIRST_ROUND, joinQueue, leaveQueue, nextRound, passTurn, queueOn, readRound, rejoinQueue, roundOf, roundsPassed, setInitiative, stepSeen, turnAt, walked } from './turn.ts';
 
 test('a table without a counter is in the first round; next moves it on, back takes it back, never below the first', () => {
   assert.equal(roundOf(null), FIRST_ROUND);
@@ -129,7 +129,7 @@ test('the last of the order leaves on its turn: nobody goes twice, «Назад�
   assert.equal(at(nextRound(spent)), '2a');
   assert.deepEqual(backRound(readRound(JSON.parse(JSON.stringify(next)))), spent, 'the turn before was nobody’s');
   assert.deepEqual(backRound(spent), { round: 1, queue: { at: 'b', list: list.slice(0, 2) } });
-  assert.deepEqual(turnAt(spent, 'a'), { round: 1, queue: { at: 'a', list: list.slice(0, 2) } });
+  assert.deepEqual(turnAt(spent, 'a'), { round: 1, queue: { at: 'a', list: list.slice(0, 2), jump: { to: 'a', seen: [] } } });
   assert.equal(at(passTurn(joinQueue(spent, ['d']))), '2a', 'who joins now waits for the round');
   // the whole tail falls at once, and then everybody
   const tail = leaveQueue(leaveQueue({ round: 1, queue: { at: 'b', list } }, 'b'), 'c');
@@ -186,4 +186,73 @@ test('the end of a fight: round 1, no order; «Назад» finds nothing; the n
   assert.deepEqual(nextRound(over), { round: 2 });
   assert.deepEqual(queueOn(over, true, []), { round: 1, queue: { at: null, list: [] } });
   assert.deepEqual(readRound(over), over);
+});
+
+describe('the steps of the GM’s helper', () => {
+  const order = (ids: string[], at: string | null = null): TurnState => ({ round: 1, queue: { at, list: ids.map((token) => ({ token, init: null })) } });
+  /** Whose turn it is to one who sees `seen` (shared/view.ts viewTurn). */
+  const shown = (t: TurnState, seen: ReadonlySet<string>): string | null => {
+    const { at, list } = t.queue!;
+    return at === null ? null : list.slice(0, list.findIndex((s) => s.token === at) + 1).reverse().find((s) => seen.has(s.token))?.token ?? null;
+  };
+
+  test('whoever is hidden in the order, he reads the same after every press as if they were not there', () => {
+    const seen = new Set(['a', 'b', 'c']);
+    let n = 7;
+    const chance = (of: number) => (n = (n * 48271) % 2147483647) % of;
+    for (let run = 0; run < 300; run++) {
+      const visible = ['a', 'b', 'c'].slice(0, chance(4));
+      const all = [...visible];
+      for (let i = 0; i < 3; i++) all.splice(chance(all.length + 1), 0, `h${i}`);
+      let [plain, full] = [order(visible), order(all)];
+      for (let press = 0; press < 40; press++) {
+        const go = (['pass', 'pass', 'pass', 'next', 'back', 'back'] as const)[chance(6)];
+        plain = stepSeen(plain, go, { stops: seen })!;
+        full = stepSeen(full, go, { stops: seen })!;
+        assert.deepEqual([roundOf(full), shown(full, seen)], [roundOf(plain), shown(plain, seen)], `${all.join()} ${go}`);
+        assert.ok(full.queue!.at === null || seen.has(full.queue!.at) || visible.length === 0, 'the turn is left at one he sees');
+      }
+    }
+  });
+
+  test('with everybody in sight, and without an order of turns, they are the GM’s own', () => {
+    const seen = new Set(['a', 'b', 'c']);
+    let mine: TurnState | null = order(['a', 'b', 'c']);
+    let his: TurnState | null = mine;
+    for (const go of ['back', 'pass', 'pass', 'next', 'back', 'pass', 'pass', 'pass', 'back', 'back', 'back', 'back', 'back', 'back'] as const) {
+      his = go === 'back' ? backRound(his) ?? his : go === 'pass' ? passTurn(his) : nextRound(his);
+      mine = stepSeen(mine, go, { stops: seen });
+      assert.deepEqual(mine, his, go);
+    }
+    for (const t of [null, { round: 3 }]) {
+      assert.deepEqual(stepSeen(t, 'pass', { stops: seen }), nextRound(t));
+      assert.deepEqual(stepSeen(t, 'back', { stops: seen }), backRound(t) ?? t);
+    }
+  });
+});
+
+test('a leap by hand remembers who had the turn before it, each once, till the end of the round; the walk below it adds nothing', () => {
+  const list = ['a', 'b', 'c', 'd'].map((token) => ({ token, init: null }));
+  const open = (id: string) => id !== 'b';
+  let t: TurnState | null = turnAt({ round: 1, queue: { at: 'c', list } }, 'b', open);
+  assert.deepEqual(t?.queue, { at: 'b', list, jump: { to: 'b', seen: ['a', 'c'] } });
+  t = passTurn(passTurn(t));
+  assert.deepEqual([t.queue?.at, walked(t.queue!)], ['d', ['b', 'c', 'd']]);
+  t = turnAt(t, 'a', open);
+  assert.deepEqual(t?.queue?.jump, { to: 'a', seen: ['a', 'c', 'd'] });
+  assert.deepEqual(readRound(JSON.parse(JSON.stringify(t))), t);
+  assert.equal(readRound({ round: 1, queue: { at: 'a', list, jump: { to: 5, seen: [] } } })?.queue?.jump, undefined);
+  const next = nextRound(t);
+  assert.equal(next.queue?.jump, undefined);
+  assert.deepEqual(backRound(readRound(JSON.parse(JSON.stringify(next)))), t, 'and «Назад» finds it again');
+  // above the place of the leap «Назад» is a leap itself; to the collecting of initiative nothing stays
+  t = backRound(turnAt({ round: 1, queue: { at: 'd', list } }, 'b'));
+  assert.deepEqual(t?.queue, { at: 'a', list, jump: { to: 'a', seen: ['a', 'c', 'd', 'b'] } });
+  assert.deepEqual(backRound(t)?.queue, { at: null, list });
+  // the place of the leap leaves: the next one takes it over; the last of the list leaves nothing
+  const at = (token: string) => leaveQueue(turnAt({ round: 1, queue: { at: 'a', list } }, token), token)?.queue;
+  assert.deepEqual([at('b')?.at, at('b')?.jump?.to], ['c', 'c']);
+  assert.deepEqual(at('d'), { at: null, spent: true, list: list.slice(0, 3) });
+  // by its initiative it may go below the one whose turn it is
+  assert.deepEqual(walked({ at: 'a', list, jump: { to: 'c', seen: [] } }), ['a']);
 });

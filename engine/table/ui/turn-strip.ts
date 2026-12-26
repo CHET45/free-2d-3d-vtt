@@ -100,25 +100,27 @@ export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
 export function turnStrip(table: Table, word: () => Tpl): Tpl {
   const { store } = table;
   const queue = store.turn()?.queue;
-  if (!queue || queue.list.length === 0) return nothing;
+  if (!queue || (queue.list.length === 0 && !queue.unseen)) return nothing;
+  const at = queue.unseen ? null : queue.at;
   const off = store.phase() !== 'ready';
   const roller = awaited(table);
+  const said = word();
   return html`<div class="sh-glass turn-strip" role="group" aria-label=${t('Порядок ходов')}>
-    ${scrolling(repeat(queue.list, (s) => s.token, (s) => {
-      if (s.known) return outOfSight(table, s.known, s.token === queue.at);
+    ${queue.list.length === 0 ? nothing : scrolling(repeat(queue.list, (s) => s.token, (s) => {
+      if (s.known) return outOfSight(table, s.known, s.token === at);
       const c = store.charOf(s.token);
       if (!c) return nothing;
       const name = store.nameOf(s.token);
-      const now = s.token === queue.at;
+      const now = s.token === at;
       const down = fallenHere(store, s.token);
-      const said = down ? t`${name}: 0 хитов` : name;
+      const told = down ? t`${name}: 0 хитов` : name;
       return html`<button type="button" class=${classMap({ 'turn-p': true, at: now, down, mine: isMine(store.me(), c), unseen: store.token(s.token)?.hidden === true })}
-        aria-current=${now ? 'step' : nothing} title=${said} aria-label=${now ? t`${said}: сейчас ходит` : said} @click=${() => {
+        aria-current=${now ? 'step' : nothing} title=${told} aria-label=${now ? t`${told}: сейчас ходит` : told} @click=${() => {
           store.select(s.token);
           table.focusToken(s.token);
         }}>${avatar(c, 34, table.assetUrl)}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;
     }))}
     ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller.char, roller.token)}>${roller.named ? t`Бросить инициативу: ${roller.name}` : t('Бросить инициативу')}</button>`}
-    ${word()}
+    ${queue.unseen ? html`<div class="turn-word other" role="status">${t('Ходит тот, кого вы сейчас не видите')}</div>` : said}
   </div>`;
 }

@@ -206,12 +206,13 @@ function benchCamera() {
 const clock = { now: () => Date.now(), synced: true, whenSynced: async () => {}, measure: async () => {}, dispose() {} };
 
 /** The real table on a fake socket and app. */
-export function tableBench({ role = 'player', name = 'Аня', assetUrl } = {}) {
+export function tableBench({ role = 'player', name = 'Аня', assetUrl, stage = {} } = {}) {
   const socket = fakeSocket(role, name);
   const app = fakeApp();
   const toasts = [];
+  // `stage`: what of the scene side stands in for the page's own
   // `assetUrl`: where the page finds pictures, as the workshop gives its own (no server's /media/)
-  const table = createTable(app.ctx, socket, { role, toast: (t) => toasts.push(t), clock, stage: stage3d(app.ctx), ...(assetUrl ? { assetUrl } : {}) });
+  const table = createTable(app.ctx, socket, { role, toast: (t) => toasts.push(t), clock, stage: { ...stage3d(app.ctx), ...stage }, ...(assetUrl ? { assetUrl } : {}) });
   return {
     table,
     store: table.store,

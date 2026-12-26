@@ -214,3 +214,12 @@ test('a service line is translated by its phrases: who, the whole of the rest, o
   assert.equal(serviceText('Ведущий: Волк появился: Yard, 6,5 м', say, 'm'), 'GM: Волк appeared: Yard, 6.5 m');
   assert.equal(serviceText('Ведущий: Волк появился: Yard, 6,5 м', (s) => s), 'Ведущий: Волк появился: Yard, 6,5 м');
 });
+
+test('a line of the GM’s helper: a track keeps the name its file has, each figurine passed over is named by itself', () => {
+  const say = createHeard(() => ({ 'музыка — «{0}»': 'music: “{0}”', 'следующий ход: {0}': 'next turn: {0}', 'пропущены невидимые игрокам: {0}': 'passed over: {0}' }),
+    (s) => ({ 'Таверна': 'Tavern', 'Конюх': 'Stable boy' })[s]);
+  assert.equal(serviceText('Мио: музыка — «Таверна»', say), 'Мио: music: “Таверна”');
+  assert.equal(serviceText('Мио: музыка — «$& «Ночь»»', say), 'Мио: music: “$& «Ночь»”');
+  assert.equal(serviceText('Мио: следующий ход: Рин; пропущены невидимые игрокам: Конюх, Тень', say), 'Мио: next turn: Рин; passed over: Stable boy, Тень');
+  assert.equal(serviceText('Мио: следующий ход: Рин; пропущены невидимые игрокам: Конюх, Тень', (s) => s), 'Мио: следующий ход: Рин; пропущены невидимые игрокам: Конюх, Тень');
+});

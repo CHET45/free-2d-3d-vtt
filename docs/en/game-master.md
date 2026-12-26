@@ -88,6 +88,7 @@ Ctrl+Y or “↷” does it again. The hint of the button names the step, and a 
 - What a player changed after you stays. You took 10 hit points, the player healed 3: your 10 come back and the 3 remain,
   never over the maximum. What cannot be told apart is left as it is, and the line at the bottom names it.
 - Two pages of the game master share one order of steps.
+- The turns of a helper (“Players”) stand in the same order, and the hint of the button says whose the step was.
 - The table remembers the last 60 steps, until another scene opens or the server restarts; steps of the objects outlast a restart.
 - Not taken back: abilities used (only the zones they left), closing or opening the whole map with the fog, the eraser of the
   pencil, texts of the sheets, a deleted character, thing of the library or scene: these come back with
@@ -325,6 +326,25 @@ enemy is (off at first, [a fight](combat.md)).
 
 Each link, the television's too, has **Show the code**: a QR code the page draws itself, for the camera of a phone or a
 tablet. One code is open at a time, and it goes when you leave the section.
+
+**A helper.** The music and the turns can be given to a player who comes by a personal link: “Helps to run the game” in the
+player's card has **the music** and **the turn and the round**. Off for everybody at first, and absent at a table people enter
+by a typed name, where anybody could come in under the name of the helper. The helper stays a player and sees what they saw before.
+
+- Music: **For the helper** appears at every track of “Music”. The helper sees the marked ones only, all their names at once, and
+  none is marked at first: leave out a track whose name gives something away. They start a track, stop the music and set its
+  volume for everybody. Ambience, the list and **Loop** stay yours. When your list was playing, the helper's track takes its
+  place, as **As music** does.
+- Turn and round: “‹” and **Next turn** (or **Next round**) on the round bar. Every player's character gets
+  its turn, and so does everyone whom any player sees or remembers. If the helper does not see that figure now, their page says
+  “Someone you do not see now has the turn”, without a name. That is all the helper learns of the fight beyond a usual player: another
+  player's character has the turn, or somebody another player knows of. One only you know of is passed over and the helper learns nothing of
+  it; you get a message and a line of the log that names it. A figure of a player's character that you hid is such a one too. A fallen
+  one is passed over only when the helper sees that it fell and the others know it; else the turn stops at the fallen as well. When you
+  give the turn by hand to a hidden one, the helper's page keeps the turn it showed and goes on from there. A click on its portrait in the order gives it the turn.
+- Every step stands in your log with the helper's name. Their turns you take back as your own, with Ctrl+Z or “↶”; the music,
+  as your own, is switched back by hand. On a pause they do not move the turn.
+- Taking the tick away, **New key** and **Delete** work at once, on an open page too. A new key switches the help off.
 
 “Screen for a television” in the same section is for a big screen in the room. Press **Make a link** and open the link in
 the television's browser. The whole screen is then the scene as all the players' characters see it together: fog, walls and

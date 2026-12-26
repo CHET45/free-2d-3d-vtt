@@ -46,6 +46,8 @@
 }
 
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  /* an open sheet takes the whole screen here: the card waits for it to close */
+  .hud:has(> .sh-dock:not([hidden])) > .sh-above > .obj-card-host { display: none; }
   .obj-card { max-height: calc(40vh / var(--ui, 1)); }
   .obj-card-clip {
     display: -webkit-box;

@@ -42,6 +42,7 @@
 .turn-n { position: absolute; right: -5px; bottom: -3px; padding: 0 4px; font: 600 10px / 1.4 system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; background: #111318; border: 1px solid var(--line); border-radius: 99px; }
 .turn-roll { flex: none; font: inherit; font-size: 13px; }
 .turn-word { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 9em; font-size: 12px; line-height: 1.25; text-align: center; }
+.turn-word.other { max-width: 13em; }
 .turn-word.now > b { color: var(--acc); }
 .turn-done { font: inherit; font-size: 13px; padding: 3px 10px; white-space: nowrap; }
 @media (pointer: coarse) { .turn-done { min-height: 36px; } }

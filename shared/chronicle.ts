@@ -103,6 +103,12 @@ export type ChronicleBody =
   | { kind: 'turn:init'; entry: Id; name: string; value: number | null }
   | { kind: 'turn:ready'; entry: Id; name: string }
   | { kind: 'turn:order'; order: string[] }
+  // what the GM's helper did (shared/permissions.ts `mayHelp`), under his name
+  /** `go`: a turn on or back, with an order of turns alone, or a round; `name`: whose turn it is now; `crossed`: a turn of another round, `round`; `passed`: figurines no player sees whose turn the step went over. */
+  | { kind: 'help:turn'; go: 'turn' | 'turn-back' | 'round' | 'round-back'; round: number; crossed?: true; name: string | null; passed: string[] }
+  | { kind: 'help:sound'; did: 'play'; asset: string; name: string }
+  | { kind: 'help:sound'; did: 'volume'; volume: number }
+  | { kind: 'help:sound'; did: 'stop' }
   // objects of the scene
   | { kind: 'object'; op: string; label: string | null; objects: ChronicleObject[] }
   | { kind: 'object:block'; on: boolean }

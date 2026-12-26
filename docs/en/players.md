@@ -65,6 +65,10 @@ them, and so does what was shown.
 abilities, one for the music, which also sets the quiet sounds of the scene itself, such as a fire. After a reload the browser stays silent until your first tap or click. On an iPhone the
 music follows the buttons of the phone; in the menu only “Mute” works.
 
+**Helping the game master.** They may give you the music, the turns or both; the page says “You help the game master”. The
+round bar then has “‹” and **Next turn**, and **Music** opens the tracks marked for you, **Stop** and the volume for
+everybody. The game master sees each such step and can take a turn back.
+
 **Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
 plays the animation for everybody but does not count damage; you and the game master do.
 

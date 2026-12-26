@@ -74,7 +74,7 @@ export interface JournalCast {
   };
 }
 
-/** Which kind of service line: only the GM gets these, and only while his journal shows them. */
+/** Which kind of service line: only the GM gets these, and only while his journal shows them, but for those of his helper. */
 export type JournalServiceWhat = 'mark' | 'ruler' | 'move' | 'vitals' | 'appear' | 'state' | 'turn';
 
 /**
@@ -98,7 +98,7 @@ export type JournalEntry =
    * for everyone. `shelf`: from before this evening or recording; the shelf alone shows it, it is no line of this evening.
    */
   | { id: string; at: number; kind: 'picture'; asset?: AssetId; title: string; text?: string; to?: string[] | null; shelf?: true }
-  /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on. */
+  /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on; what his helper did, always (shared/journal.ts `isHelperLine`). */
   | { id: string; at: number; kind: 'service'; what: JournalServiceWhat; text: string };
 
 export interface JournalRequests {

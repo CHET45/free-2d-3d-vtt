@@ -7,7 +7,7 @@ import { copyJson } from './checkers.ts';
 import type { TargetSpec } from './foreign.ts';
 import { nameKey } from './ids.ts';
 import type {
-  AbilityChoice, AbilityDoes, AbilityRoll, Attack, Bar, BarCell, BioBlock, Bonus, Condition, CustomSkill, DeathSaves, DiaryEntry, DiceLook, Feature, Item, ItemAttack, Page, Person, QuickLine,
+  AbilityChoice, AbilityDoes, AbilityRoll, Attack, Bar, BarCell, BioBlock, Bonus, Condition, CustomSkill, DeathSaves, DiaryEntry, DiceLook, Feature, HelpWhat, Item, ItemAttack, Page, Person, QuickLine,
   Records, Section, SectionRow, Vis, Visible,
 } from './model.ts';
 import { deepEqual } from './merge.ts';
@@ -26,13 +26,13 @@ import { copyPath, pathRuns } from './path.ts';
 import { copyAct, copyAura, copyStates } from './rig.ts';
 import type { SceneMask } from './mask.ts';
 import { isPristine, wearOf } from './objects/rules.ts';
-import { roundOf } from './turn.ts';
+import { roundOf, walked } from './turn.ts';
 import { t } from './i18n.ts';
 
 export type Actor =
   | { role: 'gm' }
-  /** `key` is nameKey(name). */
-  | { role: 'player'; name: string; key: string }
+  /** `key` is nameKey(name). `helps`: what the GM lets the player do for him (`mayHelp`); it opens nothing a view hides. */
+  | { role: 'player'; name: string; key: string; helps?: readonly HelpWhat[] }
   /** `tv`: the screen of the table for a television, opened by the GM's link: it sees what the players' characters see together (`looksThrough`), and asks for nothing. */
   | { role: 'spectator'; tv?: true };
 
@@ -201,6 +201,8 @@ export interface TurnQueueView {
   at: Id | null;
   /** GM only: the last of the list left on its turn (`TurnQueue.spent`); anybody else reads that nobody goes. */
   spent?: true;
+  /** For the GM's helper with the turns alone: one goes whom he does not see now, but some player does, or whose it is (`turnStops`). */
+  unseen?: true;
   /**
    * `init`: for the GM and the owner of the figurine, once there is one. `known`: the viewer does not see the figurine
    * now, but has: it is in none of his `tokens`, and this is all he is told of it.
@@ -1013,8 +1015,27 @@ export function viewAbility(ab: Ability, rev: number, level: AbilityLevel): Abil
 
 const vec3Of = (p: Vec3): Vec3 => [p[0], p[1], p[2]];
 /**
+ * Whose turn it is to those who get the figurines `got` of the order: his who goes, or the last of `got` before him, of
+ * those the turn walked over, then of those who had it before it leapt (`TurnJump`). One of these whom the GM hid or took
+ * away since, or who left the order, may be whom one of `who` saw: then nobody goes, not the one before.
+ */
+function lastTold(w: WorldRead, who: readonly Actor[], got: ReadonlySet<Id>): Id | null {
+  const queue = w.turn?.queue;
+  if (!queue || queue.at === null) return null;
+  const near = walked(queue).filter((id) => got.has(id)).at(-1);
+  if (near !== undefined) return near;
+  const mayHaveSeen = (id: Id): boolean => {
+    const t = w.token(id);
+    return got.has(id) || t === undefined || who.some((a) => tokenFlagged(w, a, t) || !tokenHidden(w, a, t) || (w.known?.(a, id) ?? null) !== null);
+  };
+  const kept = queue.jump?.seen.filter(mayHaveSeen).at(-1);
+  return kept !== undefined && got.has(kept) ? kept : null;
+}
+
+/**
  * The round counter, and the order of turns without the figurines the viewer does not get. One he met and sees no more
- * stands there as he remembers it; one the GM hid is not told of, met or not.
+ * stands there as he remembers it; one the GM hid is not told of, met or not. While one he does not get goes, the turn stays with
+ * the last before it that he gets: of those it walked over, then of those who had it before it leapt (`TurnJump`).
  */
 export function viewTurn(w: WorldRead, a: Actor): TurnView {
   const view: TurnView = { round: roundOf(w.turn) };
@@ -1022,25 +1043,42 @@ export function viewTurn(w: WorldRead, a: Actor): TurnView {
   if (w.turn?.over) view.over = true;
   if (queue === undefined) return view;
   const out: TurnQueueView = { at: null, ...(queue.spent && a.role === 'gm' ? { spent: true as const } : {}), list: [] };
-  let reached = queue.at === null;
   for (const s of queue.list) {
     const t = w.token(s.token);
     const level = t === undefined ? null : tokenLevelIn(w, a, t);
-    if (level !== null) {
-      out.list.push({ token: s.token, ...(level !== 'public' && s.init !== null ? { init: s.init } : {}) });
-      if (!reached) out.at = s.token;
-    } else if (t !== undefined && !tokenFlagged(w, a, t)) {
+    if (level !== null) out.list.push({ token: s.token, ...(level !== 'public' && s.init !== null ? { init: s.init } : {}) });
+    else if (t !== undefined && !tokenFlagged(w, a, t)) {
       const known = w.known?.(a, s.token) ?? null;
-      if (known !== null) {
-        out.list.push({ token: s.token, known });
-        if (!reached) out.at = s.token;
-      }
+      if (known !== null) out.list.push({ token: s.token, known });
     }
-    if (s.token === queue.at) reached = true;
+  }
+  out.at = lastTold(w, [a], new Set(out.list.map((s) => s.token)));
+  if (a.role === 'player' && a.helps?.includes('turns')) {
+    const last = turnFrom(w, a, turnStops(w, a));
+    if (last !== null && last !== out.at) out.unseen = true;
   }
   view.queue = out;
   return view;
 }
+
+/**
+ * The figurines of the order at which a step of the GM's helper `a` stops: those on his strip or on that of any other player,
+ * and every one of a player's character the GM did not hide. The rest are the GM's alone, and the helper is not told of them
+ * by anything.
+ */
+export function turnStops(w: WorldRead, a: Actor): Set<Id> {
+  const list = w.turn?.queue?.list ?? [];
+  const stops = new Set<Id>();
+  // the television sees what the characters of all the players see together
+  for (const who of [TV, { ...a, helps: undefined } as Actor]) for (const s of viewTurn(w, who).queue?.list ?? []) stops.add(s.token);
+  for (const s of list) {
+    const t = w.token(s.token);
+    if (t !== undefined && looksThrough(TV, w.char(t.char)) && !tokenFlagged(w, TV, t)) stops.add(s.token);
+  }
+  return stops;
+}
+/** Whom of `stops` a step of the helper is taken from: whose turn it is to him and all the players together. */
+export const turnFrom = (w: WorldRead, a: Actor, stops: ReadonlySet<Id>): Id | null => lastTold(w, [TV, a], stops);
 
 // The objects of the scene, rebuilt member by member down to the last point (AM 15).
 

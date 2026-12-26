@@ -8,5 +8,12 @@ import type { Id } from './model.ts';
  */
 export const rollLineId = (rollId: Id): string => `r-${rollId}`;
 
+/**
+ * The id of the line of what the GM's helper did (server/journal.ts): a service line that every page of the GM gets, asked
+ * for or not. The mark is in the id, since the file of the journal keeps it with the line.
+ */
+export const helperLineId = (id: Id): string => `h-${id}`;
+export const isHelperLine = (lineId: string): boolean => lineId.startsWith('h-');
+
 /** The id of a cast's line, the same in the GM's version and in the players'. */
 export const castLineId = (castId: Id): string => `c-${castId}`;

@@ -10,7 +10,7 @@
 // separate, complete record that nobody is shown.
 
 import { nameKey, newId } from '../shared/ids.ts';
-import { castLineId, rollLineId } from '../shared/journal.ts';
+import { castLineId, helperLineId, isHelperLine, rollLineId } from '../shared/journal.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Id, Vec3 } from '../shared/model.ts';
 import type { CastEvent, JournalCast, JournalEntry, JournalFigure, JournalSave, JournalServiceWhat, RollEvent, SayRequest, ShownPicture } from '../shared/protocol.ts';
@@ -79,7 +79,7 @@ export const pictureFor = (a: Actor, to: string[] | null): boolean =>
  *   wrote to, each with his own name alone: none learns who else has it; a player's to a player, the screens of both and
  *   the GM's.
  * - A picture or a text the GM showed: the GM, and those he showed it to, without the names of the others.
- * - A service line: a GM screen that shows them.
+ * - A service line: a GM screen that shows them; of the helper's steps, every GM screen.
  * A watcher is a player without a name and without characters. Fog adds its reasons here and nowhere else: a cast
  * whose caster and area the viewer's characters do not see, a roll of an NPC they do not see.
  */
@@ -121,7 +121,7 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
       return line;
     }
     case 'service':
-      return a.role === 'gm' && v.service ? r.entry : null;
+      return a.role === 'gm' && (v.service || isHelperLine(r.entry.id)) ? r.entry : null;
   }
 }
 
@@ -138,7 +138,7 @@ export function privateTo(r: JournalRecord): string[] {
 
 /** The line of a roll shown now: what the event `roll` and the history are both decided on. */
 export function rollRecord(e: RollEvent, origin: RollOrigin, at: number, n = 0): Extract<JournalRecord, { kind: 'roll' }> {
-  return { kind: 'roll', n, entry: { id: rollLineId(e.id), at, kind: 'roll', roll: e }, roller: origin.actor };
+  return { kind: 'roll', n, entry: { id: rollLineId(e.id), at, kind: 'roll', roll: e }, roller: authorOf(origin.actor) };
 }
 
 // ── What a line says ─────────────────────────────────────────────────────────
@@ -178,6 +178,8 @@ export function roundOf(body: ChronicleBody): { phase: 'start' | 'round' | 'stop
   return null;
 }
 
+/** The author a line keeps: what he may do for the GM is no part of it. */
+const authorOf = (a: Actor): Actor => (a.role === 'player' ? { role: 'player', name: a.name, key: a.key } : { ...a });
 const num = (n: number) => n.toFixed(1).replace('.', ',');
 const where = (p: Vec3, place: string | undefined) => place ?? p.map(num).join('; ');
 const who = (by: Actor | null) => (by === null || by.role === 'spectator' ? '' : by.role === 'gm' ? 'Ведущий: ' : `${by.name}: `); // lang: as is, the page knows it (serviceText)
@@ -236,6 +238,18 @@ export function serviceOf(body: ChronicleBody, by: Actor | null): { what: Journa
       return { what: 'turn', text: w + `${body.name} готов` };
     case 'turn:order':
       return { what: 'turn', text: w + `порядок: ${body.order.join(', ')}` };
+    case 'help:turn': {
+      const [at, round] = [body.name ?? '—', body.round];
+      const text = body.go === 'round' ? `следующий раунд: ${round}` : body.go === 'round-back' ? `предыдущий раунд: ${round}`
+        : body.go === 'turn' ? (body.crossed ? `раунд ${round}, следующий ход: ${at}` : `следующий ход: ${at}`)
+          : body.crossed ? `раунд ${round}, предыдущий ход: ${at}` : `предыдущий ход: ${at}`;
+      return { what: 'turn', text: w + text + (body.passed.length > 0 ? `; ${`пропущены невидимые игрокам: ${body.passed.join(', ')}`}` : '') };
+    }
+    case 'help:sound':
+      return {
+        what: 'state',
+        text: w + (body.did === 'play' ? `музыка — «${body.name}»` : body.did === 'volume' ? `громкость музыки — ${Math.round(body.volume * 100)}%` : 'музыка выключена'),
+      };
     default:
       return null;
   }
@@ -305,7 +319,7 @@ export function createJournal(o: {
 }): Journal {
   const cap = o.cap ?? LIMITS.journalHistory;
   /**
-   * Rings: rolls, casts and rounds; messages for everyone; private ones to and from the GM; those between two players; the GM's service lines; the pictures for everyone
+   * Rings: rolls, casts and rounds; messages for everyone; private ones to and from the GM; those between two players; the GM's service lines; his helper's steps; the pictures for everyone
    * and those for some, which are kept in a file. Neither a flood of moves nor a talkative player can push a roll out of
    * the history, and a history of messages cut short by private lines would tell the others that there were some.
    */
@@ -314,6 +328,7 @@ export function createJournal(o: {
   const direct: JournalRecord[] = [];
   const pairs: JournalRecord[] = [];
   const service: JournalRecord[] = [];
+  const helped: JournalRecord[] = [];
   type Picture = Extract<JournalRecord, { kind: 'picture' }>;
   const pictures: Picture[] = [];
   const picturesTo: Picture[] = [];
@@ -322,7 +337,7 @@ export function createJournal(o: {
   const keepPictures = (): void => o.shown?.keep([...pictures, ...picturesTo].sort((x, y) => x.n - y.n)
     .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to, ...(id === up ? { up: true } : {}) })));
   const ringOf = (r: JournalRecord) => {
-    if (r.kind === 'service') return service;
+    if (r.kind === 'service') return isHelperLine(r.entry.id) ? helped : service;
     if (r.kind === 'say') return r.entry.to === 'all' ? messages : r.entry.to === 'player' && r.sender.role === 'player' ? pairs : direct;
     if (r.kind === 'picture') return r.entry.to === null ? pictures : picturesTo;
     return main;
@@ -350,7 +365,7 @@ export function createJournal(o: {
   }
   /** The lines and this evening's pictures to the file, at its own pace. */
   const keep = (): void => o.kept?.keep({
-    lines: [...main, ...messages, ...direct, ...pairs, ...service].sort((x, y) => x.n - y.n),
+    lines: [...main, ...messages, ...direct, ...pairs, ...service, ...helped].sort((x, y) => x.n - y.n),
     evening: [...pictures, ...picturesTo].filter((p) => p.entry.shelf !== true).map((p) => ({ id: p.entry.id, n: p.n })).sort((x, y) => x.n - y.n),
   });
   let sendFailed = false;
@@ -420,7 +435,7 @@ export function createJournal(o: {
   function history(s: TableSocket): JournalEntry[] {
     if (isTv(s.data.actor)) return [];
     const v = viewer(s);
-    const kept = [...main, ...messages, ...direct, ...pairs, ...pictures, ...picturesTo, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
+    const kept = [...main, ...messages, ...direct, ...pairs, ...pictures, ...picturesTo, ...helped, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
     const out: JournalEntry[] = [];
     for (const r of kept) {
       const line = journalView(r, v);
@@ -431,7 +446,7 @@ export function createJournal(o: {
 
   return {
     privateNames: () => new Set([...main, ...messages, ...direct, ...pairs, ...pictures, ...picturesTo].flatMap(privateTo)),
-    clear() { main.length=0; messages.length=0; direct.length=0; pairs.length=0; service.length=0;
+    clear() { main.length=0; messages.length=0; direct.length=0; pairs.length=0; service.length=0; helped.length=0;
       for (const p of [...pictures, ...picturesTo]) p.entry = { ...p.entry, shelf: true };
       keep();
     },
@@ -476,7 +491,7 @@ export function createJournal(o: {
         n: next(),
         entry: { ...h, kind: 'say', by: a.role === 'player' ? a.name : '', role: a.role === 'gm' ? 'gm' : 'player', to: req.to, text: req.text,
           ...(req.names ? { names: [...new Map(req.names.map((name) => [nameKey(name), name])).values()] } : {}) },
-        sender: { ...a },
+        sender: authorOf(a),
       });
       return h.id;
     },
@@ -555,7 +570,7 @@ export function createJournal(o: {
         const round = roundOf(body);
         if (round) return add({ kind: 'round', n: next(), entry: { ...head(), kind: 'round', ...round } });
         const sv = serviceOf(body, by);
-        if (sv) add({ kind: 'service', n: next(), entry: { ...head(), kind: 'service', what: sv.what, text: sv.text.slice(0, LIMITS.serviceText) } });
+        if (sv) add({ kind: 'service', n: next(), entry: { ...head(), ...(body.kind.startsWith('help:') ? { id: helperLineId(newId()) } : {}), kind: 'service', what: sv.what, text: sv.text.slice(0, LIMITS.serviceText) } });
       });
     },
 

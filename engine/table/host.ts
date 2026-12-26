@@ -28,16 +28,26 @@ export interface TableHost {
   setToggle(id: string, value: boolean): void;
   /** Returns the removal. */
   onToggle(fn: (id: string, value: boolean) => void): () => void;
+  /** The viewer moved or zoomed the map by the keys (a finger and the wheel tell of themselves); returns the removal. The flat map tells it. */
+  onKeysMove?(fn: () => void): () => void;
   /** Holds the start probe of the graphics settings until the first snapshot; a host without one leaves it out. */
   holdProbe?(): () => void;
 }
+
+/**
+ * What a player's view after the turn has to do with his own figurine; the flat map alone reads it (engine2d/turn-view.ts).
+ * `beside`: it stands there and is to be seen together with the one whose turn it is. `back`: the turn is his own.
+ */
+export interface BringOwn { beside?: Vec3; back?: boolean }
 
 /** The scene side of a table: where its figurines enter and how the view goes to them. Positions are world metres. */
 export interface TableStage {
   /** The view to a point; `free`: a GM's view, which no lock holds (a player's view stays where the GM locked it). */
   focus(p: Vec3, free: boolean): void;
   /** The floor of a point and, only when it is not to be seen there, the view just so far that it is (`bringShift`, stage-keys.ts); the zoom stays. `free` as in `focus`. */
-  bring(p: Vec3, free: boolean): void;
+  bring(p: Vec3, free: boolean, own?: BringOwn): void;
+  /** The fight is over: what `bring` did to the zoom is undone, about the player's own figurine at `own` if he sees it. */
+  rest?(own?: Vec3): void;
   /** Where a figurine enters the scene (before it is moved clear of the others). */
   spawn(): Vec3;
   /** Where a figurine stands at a point: the floor under it, or null to keep the point. */

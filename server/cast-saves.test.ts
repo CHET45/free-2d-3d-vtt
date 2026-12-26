@@ -8,6 +8,8 @@ import { after, describe, test } from 'node:test';
 import { LIMITS } from '../shared/limits.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { AskedRoll, JournalCast, JournalEntry, JournalSave, RollAsk, RollEvent } from '../shared/protocol.ts';
+import { printPlayers } from '../shared/stable-json.ts';
+import { newPlayerKey } from '../shared/validate.ts';
 import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient, TestTable } from './testkit.ts';
 
@@ -19,7 +21,10 @@ const dex = (n: number) => [10, n, 10, 10, 10, 10];
 /** Hidden: its name stands in nothing a player gets. */
 const WALL = 'Огр';
 
-async function room() {
+const KEYS: Record<string, string> = { Мио: newPlayerKey(), Аня: newPlayerKey() };
+
+/** `helper`: a table of personal links, where Аня helps the GM with all that may be given. */
+async function room(o: { helper?: true } = {}) {
   const root = scratch('cast-saves');
   const campaignDir = path.join(root, 'campaign');
   writeCampaign(campaignDir, {
@@ -32,6 +37,7 @@ async function room() {
       makeChar('ghost', { kind: 'pc', unique: true, owner: 'Мио', name: 'Тень', stats: dex(12) }),
       makeChar('hers', { kind: 'pc', unique: true, owner: 'Аня', stats: dex(8) }),
     ],
+    ...(o.helper ? { files: { 'players.json': printPlayers({ players: [{ name: 'Мио', key: KEYS.Мио }, { name: 'Аня', key: KEYS.Аня, helps: ['music', 'turns'] }] }) } } : {}),
     abilities: [makeAbility('strike', { target: { kind: 'self' }, roll: { damage: '8d6', save: SAVE } }), makeAbility('push', { target: { kind: 'self' } })],
     table: {
       scene: 'example',
@@ -44,7 +50,7 @@ async function room() {
   let t: TestTable = await startTable({ campaignDir, stateDir: path.join(root, 'state') });
   let all: TestClient[] = [];
   const join = async (name: string | null): Promise<TestClient> => {
-    const c = await connectClient(t.url, name === null ? { role: 'gm', protocol: PROTOCOL } : { role: 'player', name, protocol: PROTOCOL }, name === null ? { cookie: GM_COOKIE } : {});
+    const c = await connectClient(t.url, name === null ? { role: 'gm', protocol: PROTOCOL } : { role: 'player', ...(o.helper ? { name: '', key: KEYS[name] } : { name }), protocol: PROTOCOL }, name === null ? { cookie: GM_COOKIE } : {});
     all.push(c);
     return c;
   };
@@ -301,4 +307,31 @@ describe('the saving throws of a cast', () => {
     for (const id of [line, 'c-none']) assert.deepEqual(await gm.request('cast:saves', { id, tokens: ['t-w1'] }), { ok: false, code: 'not-found' });
     assert.equal((await mio.request('cast:saves', { id: line, tokens: ['t-w1'] })).ok, false);
   }));
+
+  test('the helper of the GM asks for no saving throw and is told of none: not the DC, nor who was asked, nor what the others rolled', async () => {
+    const r = await room({ helper: true });
+    try {
+      const gm = await r.join(null);
+      const mio = await r.join('Мио');
+      const helper = await r.join('Аня');
+      assert.deepEqual(helper.snapshot.help, { turns: true, music: [] });
+      const line = await r.cast(gm);
+      for (const more of [{}, { own: true as const }]) {
+        const no = await helper.request('cast:saves', { id: line, tokens: ['t-w1', 't-hers'], ...more });
+        assert.deepEqual([no.ok, no.ok || no.code], [false, 'forbidden']);
+      }
+      await r.sync();
+      assert.deepEqual(saves(gm, line), {}, 'nobody was rolled for');
+      const from = helper.events.length;
+      await gm.request('cast:saves', { id: line, tokens: ['t-w1', 't-wall', 't-rin'] });
+      await r.sync();
+      assert.equal(asked(mio).length, 1);
+      assert.deepEqual(helper.events.slice(from), [], 'not a word');
+      const again = await r.join('Аня');
+      const said = JSON.stringify([helper.snapshot, helper.events, again.snapshot, again.events], (k, v: unknown) => (k === 'chars' ? undefined : v)); // but for the saves of her own sheet
+      for (const secret of [WALL, '"saves"', '"dc"', 't-wall']) assert.equal(said.includes(secret), false, secret);
+    } finally {
+      await r.done();
+    }
+  });
 });

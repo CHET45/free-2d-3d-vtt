@@ -20,7 +20,7 @@ import type {
 } from '../shared/model.ts';
 import { copyAura, copyStates, copyTarget } from '../shared/rig.ts';
 import {
-  mayAddToken, mayCast, mayClaim, mayCreateChar, mayDeleteChar, mayDropEffect, mayEditTurn, mayMoveToken, mayPatchChar, mayPatchToken,
+  mayAddToken, mayCast, mayClaim, mayCreateChar, mayDeleteChar, mayDropEffect, mayEditTurn, mayHelp, mayMoveToken, mayPatchChar, mayPatchToken,
   mayRelease, mayRemoveToken,
 } from '../shared/permissions.ts';
 import type { Switches, Verdict } from '../shared/permissions.ts';
@@ -28,8 +28,8 @@ import type {
   AbilitySaveReq, CastEvent, CastRequest, CharCreateReq, CharPatchReq, CharSet, CounterOp, ErrCode, Notice, PathReq, RemarkOp, Requests,
   SaveOp, SheetOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
 } from '../shared/protocol.ts';
-import { backRound, endFight, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, turnAt } from '../shared/turn.ts';
-import type { StepOver } from '../shared/turn.ts';
+import { backRound, endFight, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, stepSeen, turnAt } from '../shared/turn.ts';
+import type { Open, StepOver } from '../shared/turn.ts';
 import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns, placeOnPath } from '../shared/path.ts';
 import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
 import { dropPrivate, fitAuthors, GM_AUTHOR, rekeyAuthors } from '../shared/sheet.ts';
@@ -43,7 +43,7 @@ import { printCharacter } from '../shared/stable-json.ts';
 import { maskActive } from '../shared/mask.ts';
 import { createReaders, parseAbilityFile } from '../shared/validate.ts';
 import type { Readers } from '../shared/validate.ts';
-import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, toldHp, tokenFlagged, tokenHidden, viewChar } from '../shared/view.ts';
+import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, toldHp, tokenFlagged, tokenHidden, turnFrom, turnStops, viewChar, viewTurn } from '../shared/view.ts';
 import type { Actor, CharGm, CharSheet, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import type { LiveCast } from './casts.ts';
@@ -1273,18 +1273,25 @@ function stepsOver(w: World, a: Actor): StepOver {
   };
 }
 
+/** Whose turn a player may have seen (`TurnJump`). */
+const shownIn = (w: World): Open => (id) => {
+  const f = w.token(id);
+  return f !== undefined && !tokenFlagged(w, ANY_PLAYER, f);
+};
+
 /** The order of turns as the request of `a` leaves it: the round, or who goes when. */
 function turnAfter(w: World, a: Actor, op: Exclude<TurnOp, { kind: 'end' }>, env: OpEnv): TurnState | null {
   const t = w.turn;
   const over = stepsOver(w, a);
+  const open = shownIn(w);
   switch (op.kind) {
     case 'next': return op.round !== undefined && op.round !== roundOf(t) ? t : nextRound(t, over);
-    case 'back': return backRound(t, over) ?? t;
+    case 'back': return backRound(t, over, open) ?? t;
     // pressed for another turn: somebody was faster, and the table is where the press wanted it
     case 'pass': return (op.round ?? roundOf(t)) !== roundOf(t) || (op.at !== undefined && op.at !== (t?.queue?.at ?? null)) ? t : passTurn(t, over);
     case 'done': return op.round !== roundOf(t) || op.at !== (t?.queue?.at ?? null) ? t : passTurn(t, over);
     case 'queue': return op.on ? queueBegun(w) : queueOn(t, false, []);
-    case 'at': return turnAt(t, op.token);
+    case 'at': return turnAt(t, op.token, open);
     case 'join': return op.roll ? joinRolling(w, op.tokens, env) : joinQueue(t, op.tokens.filter((id) => w.token(id) !== undefined));
     case 'leave': return leaveQueue(t, op.token);
     case 'init': return setInitiative(t, op.token, op.init);
@@ -1318,16 +1325,37 @@ function fightEnd(w: World, op: Extract<TurnOp, { kind: 'end' }>, env: OpEnv): T
   return touched;
 }
 
+/** One turn or round on, or back: what the GM's helper may do (`mayHelp`), of all that the GM does to the turns. */
+type TurnStep = Extract<TurnOp, { kind: 'next' | 'pass' | 'back' }>;
+export const isTurnStep = (op: TurnOp): op is TurnStep => op.kind === 'next' || op.kind === 'pass' || op.kind === 'back';
+
+/** The same for the helper, by what his page shows: a press for another turn than the one there does nothing. */
+function turnSeen(w: World, a: Actor, op: TurnStep): TurnState | null {
+  const { round, queue } = viewTurn(w, a);
+  if ((op.kind !== 'back' && op.round !== undefined && op.round !== round) || (op.kind === 'pass' && op.at !== undefined && (op.at !== (queue?.at ?? null) || op.unseen !== queue?.unseen))) return w.turn;
+  const stops = turnStops(w, a);
+  return stepSeen(w.turn, op.kind, { stops, from: turnFrom(w, a, stops), over: stepsOver(w, a), open: shownIn(w) });
+}
+
+/** The rounds and the order of turns put to `to`, a state the table had: every lasting thing counts the rounds between with them. */
+export function turnTo(w: World, to: TurnState | null, env: OpEnv): Touched {
+  const touched = emptyTouched();
+  const before = w.turn;
+  storeTurn(w, to, touched);
+  if (roundOf(to) !== roundOf(before)) mergeTouched(touched, tickTurn(w, before, to, env));
+  return touched;
+}
+
 /**
  * What the GM does to the rounds and the order of turns, and the turn a player passes on. A change of the round counts every lasting thing with it,
  * whichever button made it. «Назад» in the first round, or «Следующий» at the top of LIMITS.rounds, finds nothing to do.
  */
 export function turnSet(w: World, a: Actor, op: TurnOp, env: OpEnv): OpResult<{}> {
-  const v = op.kind === 'done' ? mayPassOwn(w, a, op.at) : mayEditTurn(a);
+  const v = op.kind === 'done' ? mayPassOwn(w, a, op.at) : isTurnStep(op) ? mayHelp(a, 'turns') : mayEditTurn(a);
   if (!v.ok) return fail(v.code);
   if (op.kind === 'end') return done({}, fightEnd(w, op, env));
   const before = w.turn;
-  const next = turnAfter(w, a, op, env);
+  const next = a.role !== 'gm' && isTurnStep(op) ? turnSeen(w, a, op) : turnAfter(w, a, op, env);
   const touched = touching({});
   if (next === null || next === before) return done({}, touched);
   // «Следующий» at the top on a table that never had a counter: nothing changed

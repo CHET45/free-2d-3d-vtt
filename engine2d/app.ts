@@ -9,7 +9,7 @@ import './app.css';
 import { bindHome } from '../engine/home-key.ts';
 import { CALM_MS, forgetStuck, onAsideLost, watchCanvasLoss, watchReturn, worthReload } from '../engine/shell/canvas-loss.ts';
 import { uiScale } from '../engine/shell/ui-scale.ts';
-import { barBottom, bindStageKeys, BOTTOM_PANEL_PX, BRING_ROOM_PX, bringShift, openStage, reachByTab, TOP_ROW_PX } from '../engine/stage-keys.ts';
+import { barBottom, bindStageKeys, BOTTOM_PANEL_PX, openStage, reachByTab, TOP_ROW_PX, underBar } from '../engine/stage-keys.ts';
 import { watchDpr } from '../engine/dpr.ts';
 import type { InputMode } from '../engine/input-core.ts';
 import { createFloors, type Floor, type Floors } from '../engine/floors/core.ts';
@@ -32,6 +32,7 @@ import { borderOf, planShift, shakeWithin, shiftOf, snapView, type Kept } from '
 import { createPictures, createSource, drawPicture } from './pictures.ts';
 import { CLOSE_PX, CLOSE_TOUCH_PX, createRulerPath, drawRuler, rulerLines, rulerOn, rulerPoint } from './ruler.ts';
 import type { FigureAt } from './ruler.ts';
+import { restView, turnView, type Eased } from './turn-view.ts';
 import { blend, clampView, createFitRoom, ctrlWheelFactor, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
 import { t } from '../shared/i18n.ts';
@@ -90,6 +91,8 @@ export interface App2d extends TableHost {
   floors: Floors;
   floorButtons: FloorSwitcher;
   view(): View;
+  /** The view a glide on its way ends at, else the one there is. */
+  aim(): View;
   /** A new view, limits applied; `glide`: over a short time. */
   setView(v: View, glide?: boolean): void;
   /** The whole map (Home, «Вся карта»), beside the docked panel when one is open. */
@@ -338,6 +341,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   let glide: { from: View; to: View; t0: number } | null = null;
   let locked = false;
   const viewListeners: Array<() => void> = [];
+  const handListeners: Array<() => void> = [];
+  const byHand = (): void => handListeners.forEach((fn) => fn());
   const dirty = new Set<LayerName>(LAYERS);
   const ticks: Tick[] = [];
 
@@ -708,15 +713,20 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       return false;
     },
   }, 0);
-  bindHome(input, { locked: () => locked, show: () => fit(true) });
+  bindHome(input, { locked: () => locked, show: () => {
+    byHand();
+    fit(true);
+  } });
   // without a mouse: arrows move the map (a figurine in hand takes them first, tokens/keys.ts), «+» and «−» zoom it
   // about the middle of what the panels leave open
   bindStageKeys(input, {
     pan(dx, dy) {
+      byHand();
       glide = null;
       moveBy(panBy(view, -dx, -dy));
     },
     zoom(k) {
+      byHand();
       glide = null;
       const r = ctx.room();
       moveBy(zoomAt(view, screen, size, r.x + r.w / 2, r.y + r.h / 2, k, fitRoom.limits()));
@@ -888,6 +898,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     floors,
     floorButtons,
     view: () => view,
+    aim: () => glide?.to ?? view,
     // a view set from outside (the GM's «Смотрите сюда») is no longer the whole map: a resize keeps it (REVIEW-2)
     setView(v, smooth) {
       whole = false;
@@ -904,6 +915,13 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     addDraw,
     markDirty,
     addFrame,
+    onKeysMove(fn) {
+      handListeners.push(fn);
+      return () => {
+        const i = handListeners.indexOf(fn);
+        if (i >= 0) handListeners.splice(i, 1);
+      };
+    },
     onView(fn) {
       viewListeners.push(fn);
       return () => {
@@ -1000,20 +1018,32 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
 
 /** The scene side of a 2D table: the view glides to a figurine on its floor, one enters in the middle of the floor on the screen. */
 export function stage2d(ctx: App2d): TableStage {
+  let eased: Eased | null = null;
+  /** The view as it is, and the player's own figurine at `own` when it is on the floor looked at. */
+  const seen = (own: Vec3 | undefined) => ({
+    view: ctx.aim(), screen: ctx.screen(), box: underBar(ctx.room(), barBottom(ctx.ui.shell.strip)), disc: ctx.map.grid.step * 0.6, eased,
+    own: own && ctx.floors.of(own[1]) === ctx.floors.at() ? [own[0], own[2]] as const : null,
+  });
   return {
     focus(p: Vec3, free: boolean) {
       if (ctx.locked() && !free) return;
       ctx.floors.show(ctx.floors.of(p[1]));
       ctx.lookAt(p[0], p[2]);
     },
-    bring(p: Vec3, free: boolean) {
+    bring(p: Vec3, free: boolean, own = {}) {
       if (ctx.locked() && !free) return;
       ctx.floors.show(ctx.floors.of(p[1]));
-      const [sx, sy] = ctx.toScreen(p[0], p[2]);
-      // close to, the disc itself is wider than the room for a name
-      const disc = ctx.map.grid.step * 0.6 * ctx.view().scale;
-      const [dx, dy] = bringShift(sx, sy, ctx.room(), barBottom(ctx.ui.shell.strip), Math.max(BRING_ROOM_PX, disc));
-      if (dx !== 0 || dy !== 0) ctx.setView(panBy(ctx.view(), -dx, -dy), true);
+      const now = seen(own.beside);
+      const to = turnView({ ...now, map: ctx.size, who: [p[0], p[2]], back: own.back === true });
+      eased = to.eased;
+      if (to.view !== now.view) ctx.setView(to.view, true);
+    },
+    rest(own) {
+      if (ctx.locked()) return;
+      const now = seen(own);
+      const to = restView(now, ctx.size);
+      eased = null;
+      if (to !== now.view) ctx.setView(to, true);
     },
     spawn: (): Vec3 => [ctx.size.w / 2, ctx.floors.now().y, ctx.size.h / 2],
     ground: (p: Vec3): Vec3 => [Math.min(ctx.size.w, Math.max(0, p[0])), ctx.floors.now().y, Math.min(ctx.size.h, Math.max(0, p[2]))],
