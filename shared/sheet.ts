@@ -141,13 +141,13 @@ export function fitAuthors(inv: Records['inventory'], keep: readonly string[]): 
 }
 
 /**
- * What a copy of a sheet keeps of its private parts: the 'me' blocks, elements and items of anyone but `keep` (the
- * copier's nameKey; null for the GM, who writes none) are dropped, with the choices of their authors.
+ * A sheet without the private parts of anyone but `keep` (nameKeys, GM_AUTHOR for the GM's own): their 'me' blocks,
+ * elements and items are dropped, with the choices of their authors.
  */
-export function dropPrivate<T extends { bio: BioBlock[]; records: Records }>(c: T, keep: string | null): T {
-  const kept = <E extends Visible>(list: E[]) => list.filter((e) => e.vis !== 'me' || (keep !== null && e.by === keep));
+export function dropPrivate<T extends { bio: BioBlock[]; records: Records }>(c: T, keep: readonly string[]): T {
+  const kept = <E extends Visible>(list: E[]) => list.filter((e) => e.vis !== 'me' || (e.by !== undefined && keep.includes(e.by)));
   const inv = c.records.inventory;
-  const gone = (author: string) => author !== '' && author !== keep && invVis(inv, author) === 'me';
+  const gone = (author: string) => author !== '' && !keep.includes(author) && invVis(inv, author) === 'me';
   const vis: Record<string, Vis> = {};
   for (const [author, v] of Object.entries(inv.vis)) if (!gone(author)) vis[author] = v;
   return {

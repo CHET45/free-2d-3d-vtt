@@ -8,9 +8,13 @@ import type { Table } from '../engine/table/table.ts';
 import { refusalText } from '../engine/table/ui/errors.ts';
 import type { App2d } from './app.ts';
 import type { Sight2d } from './fog/sight.ts';
+import type { TokenLayer2d } from './tokens/layer.ts';
 import { t } from '../shared/i18n.ts';
 
-/** Under the figurines (100), over the things (90): a bar is thin, what lies in the doorway is picked beside it. */
+/**
+ * Under the figurines (100), over the things (90): a bar is thin, what lies in the doorway is picked beside it. One who
+ * stands at the door is asked first and leaves it what is nearer to the door than to his rim (`TokenLayer2d.yieldTo`).
+ */
 const INPUT_ORDER = 95;
 /** How near the doorway or the bar of an open door a click takes it, CSS pixels. */
 const PICK_PX = 9;
@@ -23,24 +27,33 @@ const KEPT = '#b07ad0';
  * @param covered whether the fog drawn by hand lies over a point of the map
  * @param secretTip the GM's words over a closed secret door
  */
-export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: number, z: number) => boolean, secretTip?: string): () => void {
+export function attachDoors2d(table: Table<App2d>, sight: Sight2d, tokens: Pick<TokenLayer2d, 'yieldTo'>, covered: (x: number, z: number) => boolean, secretTip?: string): () => void {
   const { ctx, store } = table;
   const gm = table.role === 'gm';
 
-  const at = (px: number, py: number): DoorView | null => {
+  /** The door at a screen point and how far from it the point is, metres. */
+  const near = (px: number, py: number): { door: DoorView; gap: number } | null => {
     if (ctx.editing()) return null;
     const [x, z] = ctx.toMap(px, py);
     const slack = (ctx.device.coarse ? PICK_TOUCH_PX : PICK_PX) / ctx.view().scale;
-    let best: DoorView | null = null;
-    let gap = slack;
+    let best: { door: DoorView; gap: number } | null = null;
     for (const d of sight.doors()) {
-      const near = Math.min(...[d, ...(d.open ? openLeaves(d) : [])].map(({ a, b }) => gapTo({ ax: a[0], az: a[1], bx: b[0], bz: b[1] }, x, z)));
-      if (near > gap || (!gm && covered((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2))) continue;
-      best = d;
-      gap = near;
+      const gap = Math.min(...[d, ...(d.open ? openLeaves(d) : [])].map(({ a, b }) => gapTo({ ax: a[0], az: a[1], bx: b[0], bz: b[1] }, x, z)));
+      if (gap > (best?.gap ?? slack) || (!gm && covered((d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2))) continue;
+      best = { door: d, gap };
     }
     return best;
   };
+  const at = (px: number, py: number): DoorView | null => near(px, py)?.door ?? null;
+  const turn = (d: DoorView): void => {
+    void store.wire.request('door:set', { id: d.id, open: !d.open }).then((r) => {
+      if (!r.ok) ctx.ui.flashHint(refusalText(r));
+    });
+  };
+  tokens.yieldTo((px, py) => {
+    const by = near(px, py);
+    return by && { gap: by.gap, tap: by.door.gm && !gm ? null : () => turn(by.door) };
+  });
 
   const offs = [
     sight.onChange(() => ctx.markDirty('over')),
@@ -87,9 +100,7 @@ export function attachDoors2d(table: Table<App2d>, sight: Sight2d, covered: (x: 
       click(p) {
         const d = at(p.x, p.y);
         if (!d) return false;
-        void store.wire.request('door:set', { id: d.id, open: !d.open }).then((r) => {
-          if (!r.ok) ctx.ui.flashHint(refusalText(r));
-        });
+        turn(d);
         return true;
       },
     }, INPUT_ORDER),

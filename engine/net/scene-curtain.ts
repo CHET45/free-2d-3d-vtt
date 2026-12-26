@@ -4,7 +4,7 @@
 // back, because the new one did not start, and when nobody answers for too long: then the line about the lost link speaks.
 // A server that was stopped or fell says nothing, so there is no curtain.
 
-import { mountLoadingScreen, dropLoadingScreen, type LoadingScreen } from '../loading/screen.ts';
+import { mountLoadingScreen, dropLoadingScreen, type LoadingScreen, type VeilStep } from '../loading/screen.ts';
 import { t } from '../../shared/i18n.ts';
 import { starter } from '../../shared/starter.ts';
 
@@ -12,8 +12,8 @@ import { starter } from '../../shared/starter.ts';
 export const CURTAIN_MS = 40_000;
 
 export interface Curtain {
-  /** The server leaves for another scene. */
-  raise(title?: string): void;
+  /** The server leaves for another scene, or for another campaign. */
+  raise(title?: string, what?: 'campaign'): void;
   up(): boolean;
   /** The table's socket came up or went down. */
   linked(up: boolean): void;
@@ -21,19 +21,33 @@ export interface Curtain {
   stayed(served: boolean): void;
 }
 
+/** How far the table is: `cut`: the server that leaves has let go of the page, so it ends and the next one starts; `ms`: since the curtain fell. */
+export interface CurtainAt { cut: boolean; ms: number }
+
+/** A shorter wait is not counted out. */
+const COUNT_MS = 5000;
+
+/** What the curtain says: the table closes; then, with the links cut, it writes the last of what it leaves and starts what comes. */
+export function curtainStep({ cut, ms }: CurtainAt, what?: 'campaign'): VeilStep {
+  const status = what === 'campaign'
+    ? (cut ? t('Прежняя сохраняется, другая открывается. Страница обновится сама') : t('Стол закрывает нынешнюю кампанию'))
+    : cut ? t('Прежняя сцена сохраняется, новая запускается. Страница перейдёт сама') : t('Стол закрывает прежнюю сцену');
+  return { status, share: cut ? 2 / 3 : 1 / 3, seconds: ms < COUNT_MS ? null : Math.floor(ms / 1000) };
+}
+
 /** When the curtain is up; `draw` puts it over the page and gives back what takes it off. */
-export function createCurtain(env: { now(): number; draw(title?: string): () => void; changed?(up: boolean): void }): Curtain {
+export function createCurtain(env: { now(): number; draw(title: string | undefined, what: 'campaign' | undefined, at: () => CurtainAt): () => void; changed?(up: boolean): void }): Curtain {
   let off: (() => void) | null = null;
   let since = 0;
   /** The link went down since: whoever answers now is no longer the server that leaves. */
   let cut = false;
   let link = true;
   return {
-    raise(title) {
+    raise(title, what) {
       if (off !== null) return;
       since = env.now();
       [cut, link] = [false, true];
-      off = env.draw(title);
+      off = env.draw(title, what, () => ({ cut, ms: env.now() - since }));
       env.changed?.(true);
     },
     up: () => off !== null,
@@ -50,14 +64,14 @@ export function createCurtain(env: { now(): number; draw(title?: string): () => 
   };
 }
 
-function draw(title?: string): () => void {
+function draw(title: string | undefined, what: 'campaign' | undefined, at: () => CurtainAt): () => void {
   // a field that still holds an edit sends it now, while the server listens, and a phone puts its keyboard away
   (document.activeElement as HTMLElement | null)?.blur?.();
   // a page still loading has the screen of its own: it would go, and leave a scene that is gone
   dropLoadingScreen();
   const screen: LoadingScreen = mountLoadingScreen({ state: () => ({ progress: 0, stage: 'build', loaded: 0, total: 0, done: false }) }, () => {}, {
-    title: title ? t`Открывается сцена «${starter.title(title)}»` : t('Ведущий открывает новую сцену'),
-    status: t('Страница перейдёт на неё сама'),
+    title: what === 'campaign' ? t('Открывается другая кампания') : title ? t`Открывается сцена «${starter.title(title)}»` : t('Ведущий открывает новую сцену'),
+    now: () => curtainStep(at(), what),
   });
   return screen.close;
 }

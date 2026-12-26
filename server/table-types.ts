@@ -79,8 +79,11 @@ export interface TableServer {
    * without it only the GM's pages hear, or a player would know that the GM has just written something for himself.
    */
   sceneSaved(players: boolean): void;
-  /** The table goes to another scene: every page is told before the links are cut. `title`: for the GM's pages alone. */
-  leaving(title: string): void;
+  /**
+   * The table goes to another scene: every page is told before the links are cut. `title`: for the GM's pages alone.
+   * `campaign`: another campaign opens in place of this one, and there is no title.
+   */
+  leaving(title: string, campaign?: boolean): void;
   /** Who goes along to another scene, for the `party` of its server. */
   party(): Traveller[];
   /** `sceneProblems` answers something else now: the GM's pages get the list anew. */

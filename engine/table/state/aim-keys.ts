@@ -7,7 +7,7 @@ import { t } from '../../../shared/i18n.ts';
 import type { Id, Vec3 } from '../../../shared/model.ts';
 import { FT, formatDistance } from '../../../shared/units.ts';
 import type { KeyPress } from '../../input-core.ts';
-import { landing } from '../../../shared/fx/geometry.ts';
+import { inArea, landing } from '../../../shared/fx/geometry.ts';
 import { ARROWS, onStage } from '../../stage-keys.ts';
 import { solveAim, type AimCard, type AimFigure, type AimInput, type AimSolution, type AimThing } from './aim.ts';
 
@@ -109,8 +109,19 @@ export function readKeyAim(a: KeyAim, h: AimKeysHost, caster: AimInput['caster']
 function touched(h: AimKeysHost, caster: AimInput['caster'], ground: Vec3): string {
   const { target, range } = h.card;
   if ((target.area ?? null) === null) return '';
-  const ids = solveAim({ target, range, caster, picked: null, ground, others: h.figures() }).targets;
-  return ids.length === 0 ? t('никого не задевает') : t`задевает: ${ids.map((id) => h.name(id) || t('Фигурка')).join(', ')}`;
+  const { targets: ids, area } = solveAim({ target, range, caster, picked: null, ground, others: h.figures() });
+  const said = ids.length === 0 ? t('никого не задевает') : t`задевает: ${ids.map((id) => h.name(id) || t('Фигурка')).join(', ')}`;
+  return [said, ...inside(h, caster, area)].join(' · ');
+}
+
+/**
+ * The cast passes its caster over (`solveAim`): one who stands in an area set on a place is told so. An area along a
+ * direction starts at him, and one who goes to the place himself is there on purpose: nothing is said of either.
+ */
+function inside(h: AimKeysHost, caster: AimInput['caster'], area: AimSolution['area']): string[] {
+  const { target } = h.card;
+  const within = target.kind === 'point' && target.relocate !== 'caster' && area !== null && inArea(area, caster.p, caster.r);
+  return within ? [t('вы сами в области, но не среди целей')] : [];
 }
 
 /**
@@ -137,10 +148,13 @@ export function pressAimKey(k: KeyPress, h: AimKeysHost, now: KeyAim | null): Ke
     const i = at < 0 ? (back ? list.length - 1 : 0) : (at + (back ? -1 : 1) + list.length) % list.length;
     const next = list[i];
     const name = h.name(next.id) || (next.thing ? t('Предмет') : t('Фигурка'));
-    h.say(next.id === caster.id ? t`${name}, на себя · ${i + 1} из ${list.length}` : t`${name} · ${formatDistance(next.far)} · ${i + 1} из ${list.length}`);
+    const ground = target.kind === 'point' ? placeAt(h, caster, next) : null;
+    const { area } = solveAim({ target, range, caster, picked: null, ground, others: [] });
+    const said = next.id === caster.id ? t`${name}, на себя · ${i + 1} из ${list.length}` : t`${name} · ${formatDistance(next.far)} · ${i + 1} из ${list.length}`;
+    h.say([said, ...inside(h, caster, area)].join(' · '));
     return {
       id: next.id, thing: next.thing,
-      ground: target.kind === 'point' ? placeAt(h, caster, next) : null, dir: target.kind === 'direction' ? wayTo(caster, next) : null,
+      ground, dir: target.kind === 'direction' ? wayTo(caster, next) : null,
     };
   }
 

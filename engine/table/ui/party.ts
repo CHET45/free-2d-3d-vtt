@@ -11,6 +11,7 @@ import { avatar, enterBlock, hpBar } from './parts.ts';
 import type { Id } from '../../../shared/model.ts';
 import { mountView, touchesChar, type Tpl, type View } from './view.ts';
 import { t } from '../../../shared/i18n.ts';
+import { panelBox } from '../../shell/ui-scale.ts';
 
 /** Clearance between the column and the top-left block above it, the bottom panel below it. */
 export const PARTY_GAP = 10;
@@ -50,26 +51,38 @@ export function mountParty(host: HTMLElement, table: Table): View {
   /** The column appears with the first snapshot and afterwards keeps its last state while the server is away. */
   let seen = false;
   let count = 0;
+  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
   /** Who stands in the row now. */
   let shown = new Set<Id>();
   host.setAttribute('role', 'group');
   host.setAttribute('aria-label', t('Отряд'));
+
+  /** The buttons of the floors (engine/floors/switcher.ts) stand at the left too, under the top-left block. */
+  let floors: Element | null = null;
+  const floorsEnd = (stage: { top: number }): number => {
+    if (floors === null) {
+      floors = table.ctx.ui.hud.querySelector('.floors');
+      if (floors !== null) sizes?.observe(floors);
+    }
+    const box = floors === null ? undefined : panelBox(floors);
+    return box !== undefined && box.height > 0 ? box.bottom - stage.top : 0;
+  };
 
   /** Place the column in the shell's left region from what stands above and below it now. */
   function fit(): void {
     const region = host.parentElement;
     const stage = table.ctx.ui.hud;
     if (!region) return;
-    const box = stage.getBoundingClientRect();
+    const box = panelBox(stage);
     if (!(box.height > 0)) {
       // a hidden page: the shell's centre rule stands until there is something to measure
       region.classList.remove('party-placed');
       return;
     }
-    const top = shell.top.getBoundingClientRect();
+    const top = panelBox(shell.top);
     const panel = shell.hud.root;
-    const below = panel.offsetHeight > 0 ? panel.getBoundingClientRect().top - box.top : box.height;
-    const at = placeParty({ stage: box.height, above: top.height > 0 ? top.bottom - box.top : 0, below, count });
+    const below = panel.offsetHeight > 0 ? panelBox(panel).top - box.top : box.height;
+    const at = placeParty({ stage: box.height, above: Math.max(top.height > 0 ? top.bottom - box.top : 0, floorsEnd(box)), below, count });
     region.style.setProperty('--party-y', `${at.y}px`);
     region.style.setProperty('--party-max', `${at.max}px`);
     region.classList.add('party-placed');
@@ -78,7 +91,7 @@ export function mountParty(host: HTMLElement, table: Table): View {
 
   // the panel and the dock move through the shell's relayout; the top-left block grows by itself (chips, notices)
   shell.onChange(fit);
-  if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(shell.top);
+  sizes?.observe(shell.top);
 
   function member(e: PartyEntry): Tpl {
     const c = store.char(e.char);

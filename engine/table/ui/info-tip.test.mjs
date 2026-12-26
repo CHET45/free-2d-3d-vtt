@@ -48,6 +48,17 @@ test('a press opens the text, a second press closes it', () => {
   assert.equal(btn.getAttribute('aria-expanded'), 'false');
 });
 
+test('a text with room neither under the mark nor over it stays inside the window', () => {
+  const btn = mount(infoTip('sheet.defense')).querySelector('button.info-tip');
+  btn.getBoundingClientRect = () => ({ left: 300, right: 320, top: 400, bottom: 420, width: 20, height: 20 });
+  click(btn);
+  closeInfoTip();
+  tipBox().size = { width: 400, height: 500 };
+  click(btn);
+  const top = parseFloat(tipBox().style.top);
+  assert.ok(top >= 0 && top + 500 <= (globalThis.innerHeight ?? 768), `${top}`);
+});
+
 test('a press elsewhere closes it, a press inside the text does not', () => {
   const host = mount(html`${infoTip('sheet.level')}<p class="away">x</p>`);
   click(host.querySelector('button.info-tip'));

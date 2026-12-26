@@ -8,7 +8,7 @@ import type { MaskChange } from '../shared/mask.ts';
 import { copyPath, pathRuns } from '../shared/path.ts';
 import type { Delta, TokenMove } from '../shared/protocol.ts';
 import {
-  abilityLevel, actTargetShown, callerShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, namesAbility, objectLevelIn, objectReached, ownChars, owns, pathShown, toldHp, tokenLevelIn, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
+  abilityLevel, actTargetShown, callerShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, namesAbility, objectLevelIn, objectReached, ownChars, owns, pathShown, tokenLevelIn, tokensOf, toldHp, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
   viewTurn,
 } from '../shared/view.ts';
 import type { AbilityLevel, Actor, CharLevel, EnvHead, ObjectLevel, TableView, TokenLevel, WorldRead } from '../shared/view.ts';
@@ -70,15 +70,16 @@ const aimed = (w: WorldRead, a: Actor, t: Token): string => {
 const called = (w: WorldRead, a: Actor, t: Token): string => (t.summon === undefined ? '' : callerShown(w, a, t) ? ':s' : ':!');
 
 /**
- * The part of an object's tag that says what the actor's own characters may do with it and whether one of them made it: he
- * reads nothing of others, and no revision tells of these (`viewObject`).
+ * The part of an object's tag that says what the actor's own characters may do with it, whether one of them made it and
+ * which figurines he gets held it before: he reads nothing of others, and no revision tells of these (`viewObject`).
  */
 const handled = (w: WorldRead, a: Actor, o: SceneObject): string => {
-  const { control, 'jjk.made': made } = o.traits;
-  if (a.role === 'gm' || (control === undefined && made === undefined)) return '';
+  const { control, 'jjk.made': made, 'jjk.memo': memo } = o.traits;
+  if (a.role === 'gm' || (control === undefined && made === undefined && memo === undefined)) return '';
+  const gets = tokensOf(w, a);
   const mine = ownChars(w, a);
   const own = control === undefined || control.who === 'party' ? [] : control.who.filter(mine);
-  return `${own.length === 0 ? '' : `:h${own.join(',')}/${control!.may.join(',')}`}${made !== undefined && mine(made.char) ? `:m${made.char}` : ''}`;
+  return `${own.length === 0 ? '' : `:h${own.join(',')}/${control!.may.join(',')}`}${made !== undefined && mine(made.char) ? `:m${made.char}` : ''}${memo === undefined ? '' : `:b${memo.past.map((id) => (gets(id) ? id : '')).join(',')}`}`;
 };
 
 /**
@@ -149,8 +150,12 @@ function withCarried(w: WorldRead, keys: Set<string>): void {
   for (const x of tokens) if (named(x.carrier)) keys.add(`t:${x.id}`);
 }
 
-/** Adds to `keys` every figurine whose act aims at a record they name, or that one of them summoned: whether that one is shown decides its view. */
+/**
+ * Adds to `keys` every figurine whose act aims at a record they name, or that one of them summoned, and every thing that
+ * remembers one of them: whether that one is shown decides its view.
+ */
 function withAimed(w: WorldRead, keys: Set<string>): void {
+  for (const o of w.objects?.() ?? []) if (o.traits['jjk.memo']?.past.some((id) => keys.has(`t:${id}`))) keys.add(`o:${o.id}`);
   for (const t of w.tokens()) {
     if (t.summon !== undefined && keys.has(`t:${t.summon.by}`)) keys.add(`t:${t.id}`);
     const target = t.act?.target;
@@ -207,7 +212,7 @@ function upsert(w: WorldRead, actor: Actor, delta: Delta, key: string, tag: stri
     }
     case 'o:': {
       const o = w.object?.(id);
-      if (o) (delta.objects ??= []).push(viewObject(o, rev, level as ObjectLevel, carrierShown(w, actor, o.carrier), flightShown(w, actor, o), objectReached(actor, o), ownChars(w, actor)));
+      if (o) (delta.objects ??= []).push(viewObject(o, rev, level as ObjectLevel, carrierShown(w, actor, o.carrier), flightShown(w, actor, o), objectReached(actor, o), ownChars(w, actor), tokensOf(w, actor)));
       return;
     }
     default: {

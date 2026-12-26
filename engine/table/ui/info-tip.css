@@ -16,7 +16,7 @@
 }
 
 .info-tip-box {
-  position: fixed; z-index: 10000; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100vw - 16px));
+  position: fixed; z-index: 10000; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100vw / var(--ui, 1) - 16px));
   padding: 9px 11px; border: 1px solid var(--line, rgba(255,255,255,.13)); border-radius: 8px;
   background: rgba(22, 24, 30, .97); color: var(--tx, #ece9e2); box-shadow: 0 6px 22px rgba(0,0,0,.45);
   font: 13px / 1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; text-align: left; white-space: normal;

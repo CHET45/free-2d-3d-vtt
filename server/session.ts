@@ -9,8 +9,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Server } from 'socket.io';
 import { nameKey, newId } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
-import type { Id, Token, Vec3 } from '../shared/model.ts';
+import type { Character, Id, Token, Vec3 } from '../shared/model.ts';
 import type { FileProblem, Notice, PlayersLink } from '../shared/protocol.ts';
+import { printCharacter } from '../shared/stable-json.ts';
 import { createReaders } from '../shared/validate.ts';
 import { knowsChar } from '../shared/view.ts';
 import { mayMoveToken } from '../shared/permissions.ts';
@@ -33,7 +34,7 @@ import { createFinish } from './handlers/context.ts';
 import type { TableDeps } from './handlers/context.ts';
 import { createHandlers } from './handlers/index.ts';
 import { createIdentity } from './identity.ts';
-import { createJournal } from './journal.ts';
+import { createJournal, pictureFor } from './journal.ts';
 import { openJournalStore } from './journal-store.ts';
 import { openLayouts } from './layouts.ts';
 import { openLibrary } from './library.ts';
@@ -60,7 +61,7 @@ import { giveUp } from './store/atomic.ts';
 import { openBackups } from './store/backups.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { takeLock } from './store/lock.ts';
-import type { TableIo, TableOptions, TableServer } from './table-types.ts';
+import type { TableIo, TableOptions, TableServer, TableSocket } from './table-types.ts';
 import { createUndo } from './undo.ts';
 import { openWalls } from './walls.ts';
 import { openWorld } from './world.ts';
@@ -312,7 +313,19 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   };
   // carrying composes with the frames of the scene's pieces: the sight geometry's, else the frames-only file (server/sight.ts)
   const frames = () => sight.frames();
-  const opEnv: OpEnv = { now: clock, newId, random: Math.random, hooks: o.hooks, frames, flat: o.sceneKind === '2d' };
+  const setAside = (c: Character): boolean => {
+    try {
+      const copy = env.backups.keepSync('characters', c.id, Buffer.from(printCharacter(c), 'utf8'), 'cleared');
+      const text = `Лист «${c.name}» заполнен целиком: личные записи прежних владельцев с него убраны, лист до этого сохранён в backups/characters/${c.id}/${path.basename(copy)}`;
+      o.log(text);
+      notice({ level: 'warn', code: 'file-changed', text, file: `characters/${c.id}.json` });
+      return true;
+    } catch (e) {
+      o.log(`Не удалось сохранить копию ${`characters/${c.id}.json`} в backups: ${textOf(e)}`);
+      return false;
+    }
+  };
+  const opEnv: OpEnv = { now: clock, newId, random: Math.random, hooks: o.hooks, frames, setAside, flat: o.sceneKind === '2d' };
   const undo = createUndo({
     world: w, opEnv, drawn: (id) => sketch.has(id), door: (id) => walls.view({ role: 'gm' })?.doors.find((d) => d.id === id)?.open ?? null,
     tell: (h) => void io.to('gm').emit('undo', h),
@@ -351,6 +364,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     begin(s) {
       s.emit('snapshot', snapshotFor(s));
       fogTell.begin(s);
+      showAgain(s);
       followWalls();
     },
     gone: (was) => sketch.leave(was),
@@ -430,6 +444,11 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     flights.clear();
     undo.clear();
   };
+  /** A page that was away as the GM showed something (the server or the page started anew) gets it still, not only its line. */
+  const showAgain = (s: TableSocket) => {
+    const now = journal.onScreens();
+    if (now && players().includes(s) && pictureFor(s.data.actor, now.to)) s.emit('picture', now.picture);
+  };
   const resync = () => {
     sight.refresh();
     fog.update({ ...emptyTouched(), chars: new Set([...w.chars()].map(c=>c.id)), tokens: new Set([...w.tokens()].map(t=>t.id)), objects: new Set([...w.objects()].map(x=>x.id)), settings:true,turn:true,env:true }, clock());
@@ -472,7 +491,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
-    io, clock, w, opened, opEnv, keys, assets, library, play, journal, sound, shown, encounters, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
+    io, clock, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, shown, encounters, casts, rolls, rollAsks, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
@@ -544,6 +563,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     if (!socket.data.outdated) evictScreens(socket);
     socket.emit('snapshot', snapshotFor(socket));
     fogTell.begin(socket);
+    showAgain(socket);
     handAgain(socket);
     if (a.role === 'gm') {
       socket.emit('fog:status', fog.status());
@@ -601,13 +621,14 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       if (walls.setMap(m)) followWalls(true);
     },
     sceneSaved: (players) => void (players ? io : io.to('gm')).emit('scene'),
-    leaving(title) {
+    leaving(title, campaign = false) {
       // the switches are kept by the scene, the pause is of this evening: the table would find it here next month
       if (w.settings.paused === true) {
         w.setSettings({ ...w.settings, paused: false });
         relay.saveSettings();
       }
       // the new scene may still fail to start, and its name may be a secret of the GM
+      if (campaign) return void io.emit('scene:leave', '', 'campaign');
       io.to('gm').emit('scene:leave', title);
       io.except('gm').emit('scene:leave');
     },

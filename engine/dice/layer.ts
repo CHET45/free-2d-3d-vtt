@@ -6,6 +6,7 @@
 // that past the budget of lanes the oldest throw still rolling snaps to rest with its own faces up and reports its
 // landing then. The layer ticks only while some dice roll. The three.js drawing is behind `DiceView` (view.ts).
 
+import { panelBox } from '../shell/ui-scale.ts';
 import type { RollEvent } from '../../shared/protocol.ts';
 import type { DiceLook } from './look.ts';
 import { qmul } from './math.ts';
@@ -329,7 +330,7 @@ export function createDiceLayer(deps: DiceLayerDeps): DiceLayer {
         tray.style.left = `${box.centre}px`;
         tray.style.width = `${box.width}px`;
       }
-      const size = tray.getBoundingClientRect?.();
+      const size = (tray as Partial<HTMLElement>).getBoundingClientRect === undefined ? undefined : panelBox(tray);
       const tr = v.resize(Math.round(box ? box.width : size?.width || 800), Math.round(size?.height || 260));
       const laneTray: Tray = { halfX: tr.halfX / LANES, halfZ: tr.halfZ };
       const lane = takeLane();

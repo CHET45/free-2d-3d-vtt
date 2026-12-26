@@ -17,7 +17,8 @@ scenes made in the browser, the game master's key and everything revealed lie in
 | macOS | `~/Library/Application Support/free-2d-3d-vtt-data` (in Finder: “Go” → “Go to Folder…”) |
 | Linux | `~/.local/share/free-2d-3d-vtt-data` (or in `$XDG_DATA_HOME`) |
 
-You may delete the program's folder and put the new one in its place: the campaign is not touched. Clouds such as
+You may delete the program's folder and put the new one in its place: the campaign is not touched. If you
+have 3D scenes of your own, first copy them out of `scenes/` of the old folder: they lie in the program. Clouds such as
 OneDrive do not synchronize these folders, so make a copy on another disk yourself: **Settings** → **Download the
 campaign**.
 
@@ -49,9 +50,24 @@ The menu **⋯** of the table shows your version beside “Source code”. What 
 [CHANGELOG](../../CHANGELOG.md); the changes that take getting used to are [at the end of this
 page](#what-behaves-differently).
 
-When a new version is out, a line on top of **Settings** in the console says so. For that the server asks GitHub for the
-number of the latest version once in a few hours; it sends nothing about your table. If you do not want it, untick
-**Tell me about new versions** at the bottom of the same section.
+The table can tell you when a new version is out. Tick **Tell me about new versions** at the bottom of **Settings** in the
+console: the server asks GitHub for the number of the last release at once, and later when you open the game
+master's page, at most once in six hours. It sends nothing about your table, and without the tick it does not ask at all. A line on top of **Settings** then
+names the new version and links to the page of the release, where the archive is.
+
+## Updating with an archive
+
+Unpack the new version into a folder of its own beside the old one and start it. If the old one still holds something the
+new one does not see, the window of the table names it at the start and says what to move where: 3D scenes of your own
+(they are built together with the program and live only in its folder), flat scenes and a campaign inside the old folder.
+The table copies and deletes nothing by itself.
+
+**A window that says nothing does not mean that you may delete the old folder.** It looks only at the scenes and the
+characters of a folder beside it. Before you delete the old folder, look into it yourself and move everything it has by the
+table in [Moving the campaign out of the program](#moving-the-campaign-out-of-the-program): `campaign/`, your own scenes
+(3D ones go to `scenes/` of the new program), the game master's key `server/.gm-key` and `server/state/`. Then start the
+new version and see that your characters and scenes are there. If you later delete one of them in the new version, the window
+names it again for as long as the old folder lies beside.
 
 ## Moving the campaign out of the program
 
@@ -97,6 +113,7 @@ scene of your own for the game.
 
 ## What behaves differently
 
+- **Long sheets.** A sheet now holds twice as much as before. An older version of the program does not read one that does.
 - **The campaign is apart from the program.** A new copy keeps it in a folder of its own, an old copy leaves it where it
   was. The abilities and things that come with the table went from `campaign/` to `starter/`. If you update with
   `git pull` and the campaign lies inside the program, Git takes them out of `campaign/`, and the table brings them back

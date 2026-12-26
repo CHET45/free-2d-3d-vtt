@@ -197,6 +197,7 @@ export function attachTokens(table: Table): TokenLayer {
       hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
       wounds: token.wounds,
       openHp: token.hp !== undefined,
+      hpShown: store.hpShown(id),
       mine,
       canMove,
       blocked: mine && !canMove ? (store.settings().paused === true ? PAUSED : NOT_NOW) : null,

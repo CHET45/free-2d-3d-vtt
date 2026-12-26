@@ -4,9 +4,10 @@
 
 import type * as THREE from 'three';
 import type { Id } from '../../../shared/model.ts';
-import { hpBar } from './math.ts';
+import { foldName, hpBar } from './math.ts';
 import type { HpBar } from './math.ts';
 import { t } from '../../../shared/i18n.ts';
+import { iconHtml } from '../../shell/icons.ts';
 import type { Wounds } from '../../../shared/view.ts';
 
 export interface PlateData {
@@ -28,6 +29,8 @@ export interface PlateData {
   wounds?: Wounds;
   /** The numbers of `hp` stand on the plate without a hover, as the word of `wounds` does. */
   openHp?: true;
+  /** A small eye beside the name: the players see these numbers. Only ever true on the GM's screen. */
+  hpShown?: true;
 }
 
 /** The bar of a step: how full, in which colour. A level of its own, not the share of the hit points. */
@@ -59,6 +62,8 @@ export interface ScreenPlateItem {
   level: PlateLevel;
   /** The plate hangs under its point instead of standing on it. */
   under?: boolean;
+  /** At the level 'dot': the bar without its word, which has no room. */
+  quiet?: boolean;
 }
 
 export interface Plates {
@@ -72,6 +77,12 @@ export interface Plates {
   rect(id: Id): { x: number; y: number; w: number; h: number } | null;
   /** Its size, CSS pixels; null while it is not shown. Unlike `rect` it asks nothing of the page once it is known. */
   size(id: Id): { w: number; h: number } | null;
+  /** Learns `nameSize` and `wordSize` of these: all are put on the page, then all are read, a layout for each of the two. */
+  measureNames(ids: Iterable<Id>): void;
+  /** The size it has with its name, whatever it shows now; null before `measureNames` and for a figurine without a plate. */
+  nameSize(id: Id): { w: number; h: number } | null;
+  /** The same from afar, where the word of the hit points stands alone. */
+  wordSize(id: Id): { w: number; h: number } | null;
   dispose(): void;
 }
 
@@ -88,6 +99,7 @@ interface Plate {
   sub: HTMLElement;
   high: HTMLElement;
   ghost: HTMLElement;
+  seen: HTMLElement;
   warn: HTMLElement;
   hp: HTMLElement;
   fill: HTMLElement;
@@ -101,8 +113,12 @@ interface Plate {
   y: number;
   z: number;
   under: boolean;
+  quiet: boolean;
   /** Measured on demand, forgotten when the content or the level changes. */
   size: { w: number; h: number } | null;
+  /** The same for the level 'name', forgotten with the content and the size of the page. */
+  named: { w: number; h: number } | null;
+  worded: { w: number; h: number } | null;
   rect: { x: number; y: number; w: number; h: number };
   hit: ReturnType<typeof setTimeout> | null;
 }
@@ -129,6 +145,9 @@ export function createPlates(layer: HTMLElement): Plates {
   /** Where the box sits on the page; forgotten with every placed frame and read again only when a pick asks. */
   let origin: { left: number; top: number } | null = null;
 
+  /** The page of the last placing: the television sizes its letters by the height. */
+  const page = { w: 0, h: 0 };
+
   /** A world point in the unit square of the screen; false when it is behind the camera or off the screen. */
   const spot = { x: 0, y: 0 };
   const project = (camera: THREE.Camera, p: THREE.Vector3): boolean => {
@@ -145,7 +164,13 @@ export function createPlates(layer: HTMLElement): Plates {
     return Math.abs(spot.x) <= 1.05 && Math.abs(spot.y) <= 1.05;
   };
 
-  const put = (plate: Plate, level: PlateLevel, x: number, y: number, distance: number, under = false): void => {
+  const put = (plate: Plate, level: PlateLevel, x: number, y: number, distance: number, under = false, quiet = false): void => {
+    if (quiet !== plate.quiet) {
+      plate.quiet = quiet;
+      if (quiet) plate.node.dataset.quiet = '';
+      else delete plate.node.dataset.quiet;
+      plate.size = null;
+    }
     if (level !== plate.level) {
       plate.level = level;
       plate.node.dataset.level = level;
@@ -184,10 +209,13 @@ export function createPlates(layer: HTMLElement): Plates {
     high.hidden = true;
     const ghost = el('span', 'tk-badge tk-ghost', t('скрыт'));
     ghost.hidden = true;
+    const seen = el('span', 'tk-seen');
+    seen.innerHTML = iconHtml('eye');
+    seen.hidden = true;
     const warn = el('span', 'tk-badge tk-warn', '!');
     warn.hidden = true;
     const row = el('div', 'tk-row');
-    row.append(chip, dot, name, ghost, warn, high);
+    row.append(chip, dot, name, ghost, warn, high, seen);
     const sub = el('span', 'tk-sub');
     const hp = el('div', 'tk-hp');
     hp.hidden = true;
@@ -199,8 +227,8 @@ export function createPlates(layer: HTMLElement): Plates {
     node.append(row, sub, hp, note);
     box.appendChild(node);
     return {
-      node, chip, dot, name, sub, high, ghost, warn, hp, fill, temp, num, note,
-      data: null, level: 'off', x: NaN, y: NaN, z: -1, under: false, size: null, rect: { x: 0, y: 0, w: 0, h: 0 }, hit: null,
+      node, chip, dot, name, sub, high, ghost, seen, warn, hp, fill, temp, num, note,
+      data: null, level: 'off', x: NaN, y: NaN, z: -1, under: false, quiet: false, size: null, named: null, worded: null, rect: { x: 0, y: 0, w: 0, h: 0 }, hit: null,
     };
   };
 
@@ -220,14 +248,17 @@ export function createPlates(layer: HTMLElement): Plates {
       const before = plate.data;
       plate.data = { ...data, hp: data.hp && { ...data.hp } };
       plate.size = null;
+      plate.named = null;
+      plate.worded = null;
 
       if (before?.color !== data.color) plate.node.style.setProperty('--tk', data.color);
-      write(plate.name, data.name);
+      write(plate.name, foldName(data.name));
       write(plate.sub, data.subtitle);
       write(plate.note, data.problem ?? '');
       plate.high.hidden = !data.high;
       write(plate.high, data.high ? `↑${data.high}` : '');
       plate.ghost.hidden = !data.hidden;
+      plate.seen.hidden = !data.hpShown;
       plate.warn.hidden = data.problem === null;
       if (before?.portrait !== data.portrait) {
         plate.chip.hidden = data.portrait === null;
@@ -282,13 +313,18 @@ export function createPlates(layer: HTMLElement): Plates {
 
     placeScreen(items, width, height, pad = 0) {
       origin = null;
+      if (width !== page.w || height !== page.h) {
+        page.w = width;
+        page.h = height;
+        for (const plate of plates.values()) plate.named = plate.worded = null;
+      }
       const mx = width * 0.05 + pad;
       const my = height * 0.05 + pad;
       for (const item of items) {
         const plate = plates.get(item.id);
         if (!plate) continue;
         const on = item.x >= -mx && item.x <= width + mx && item.y >= -my && item.y <= height + my;
-        put(plate, on ? item.level : 'off', item.x, item.y, item.distance, item.under);
+        put(plate, on ? item.level : 'off', item.x, item.y, item.distance, item.under, item.quiet);
       }
     },
 
@@ -297,6 +333,29 @@ export function createPlates(layer: HTMLElement): Plates {
       if (!plate || plate.level === 'off') return null;
       return (plate.size ??= { w: plate.node.offsetWidth, h: plate.node.offsetHeight });
     },
+
+    measureNames(ids) {
+      const fresh: Plate[] = [];
+      for (const id of ids) {
+        const plate = plates.get(id);
+        if (plate && plate.named === null) fresh.push(plate);
+      }
+      if (fresh.length === 0) return;
+      const read = (level: PlateLevel, into: 'named' | 'worded'): void => {
+        for (const { node } of fresh) node.dataset.level = level;
+        for (const plate of fresh) plate[into] = { w: plate.node.offsetWidth, h: plate.node.offsetHeight };
+      };
+      for (const { node } of fresh) delete node.dataset.quiet;
+      read('name', 'named');
+      read('dot', 'worded');
+      for (const { node, level, quiet } of fresh) {
+        node.dataset.level = level;
+        if (quiet) node.dataset.quiet = '';
+      }
+    },
+
+    nameSize: (id) => plates.get(id)?.named ?? null,
+    wordSize: (id) => plates.get(id)?.worded ?? null,
 
     rect(id) {
       const plate = plates.get(id);

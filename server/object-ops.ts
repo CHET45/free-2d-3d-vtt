@@ -20,7 +20,7 @@ import {
   basesOf, board, CARRY, chainOf, childrenOf, copyCarrier, descendantsOf, heightBelow, readerOf, seat, setDown, settle, tokenPlace, wouldLoop,
 } from '../shared/objects/carry.ts';
 import type { Bases } from '../shared/objects/carry.ts';
-import { noCounterText, spentCounter, tooLittleText } from '../shared/spend.ts';
+import { counterTitle, noCounterText, spentCounter, tooLittleText } from '../shared/spend.ts';
 import { flightMetres, giveTo, groundPose, ownBox, placeAt, throwTo } from '../shared/objects/throw.ts';
 import type { ThrowTarget } from '../shared/objects/throw.ts';
 import { FT, formatDistance } from '../shared/units.ts';
@@ -43,7 +43,7 @@ import type { Unbegun } from '../shared/lasting.ts';
 import { roundsPassed } from '../shared/turn.ts';
 import { objectHidden, owns, tokenHidden } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
-import { counterName, counterNow, setCounter } from './step-counters.ts';
+import { counterNow, setCounter } from './step-counters.ts';
 import { noticeDue, printedBytes } from './objects.ts';
 import type { OpEnv, OpResult, Touched } from './ops.ts';
 import type { World } from './world.ts';
@@ -804,7 +804,7 @@ export function makeThing(w: World, a: Actor, req: MakeReq, items: readonly Libr
   if (does.pay !== undefined) {
     const pay = does.pay;
     const counter = spentCounter(pay.counter, vitals.counters);
-    if (counter === undefined) return { ok: false, code: 'counter', msg: noCounterText(counterName(w, pay.counter)) };
+    if (counter === undefined) return { ok: false, code: 'counter', msg: noCounterText(counterTitle(pay.counter, c.vitals.counters)) };
     price = cost + (pay.extra ?? 0) + reactionExtra(req.reaction);
     if (price > counter.cur) return { ok: false, code: 'counter', msg: tooLittleText(counter, price) };
     spent = { char: c.id, token: t.vitals === null ? null : t.id, id: counter.id, was: counter.cur };

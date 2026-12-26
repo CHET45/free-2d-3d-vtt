@@ -22,7 +22,7 @@ const GLIDE_RATE = 14;
 const samePlate = (a: PlateData | null, b: PlateData): boolean =>
   a !== null && a.name === b.name && a.subtitle === b.subtitle && a.color === b.color && a.portrait === b.portrait &&
   a.hidden === b.hidden && a.problem === b.problem &&
-  a.wounds === b.wounds && a.openHp === b.openHp &&
+  a.wounds === b.wounds && a.openHp === b.openHp && a.hpShown === b.hpShown &&
   (a.hp === b.hp || (a.hp !== null && b.hp !== null && a.hp.cur === b.hp.cur && a.hp.max === b.hp.max && a.hp.temp === b.hp.temp));
 
 export interface Figures {
@@ -56,6 +56,7 @@ export function createFigures(table: Table<App2d>, state: LayerState, plates: Pl
       hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
       wounds: token.wounds,
       openHp: token.hp !== undefined,
+      hpShown: store.hpShown(id),
       mine,
       canMove,
       blocked: mine && !canMove ? (store.settings().paused === true ? PAUSED : NOT_NOW) : null,
@@ -74,6 +75,7 @@ export function createFigures(table: Table<App2d>, state: LayerState, plates: Pl
     problem: null,
     wounds: d.wounds,
     openHp: d.openHp,
+    hpShown: d.hpShown,
   });
 
   const upsert = (d: TokenDisplay, snap: boolean): void => {

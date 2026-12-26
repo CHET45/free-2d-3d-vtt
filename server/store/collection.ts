@@ -720,6 +720,13 @@ export async function openCollection<T extends object>(
     if (listChanged) problemsChanged();
     landed(slot);
     if (lost) await keepCopy(slot, Buffer.from(spec.print(lost.value), 'utf8'), lost.reason);
+    // here again as it was removed, by a removal that failed or by hand: «Удалённые» does not offer it beside itself
+    if (!entry) {
+      await env.backups.cameBack(spec.name, slot.id, (bytes) => {
+        const was = parseFile(bytes, slot.id);
+        return was.ok && deepEqual(was.value, theirs);
+      }).catch((e: unknown) => env.log(`Копия удалённого ${slot.rel} в backups не проверена: ${textOf(e)}`));
+    }
   }
 
   /**

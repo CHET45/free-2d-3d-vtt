@@ -210,6 +210,15 @@ test('the page places the column from the measured top-left block and bottom pan
   assert.equal(strip(b).classList.contains('party-small'), true);
   assert.equal(region.style.getPropertyValue('--party-y'), `${650 + PARTY_GAP}px`);
 
+  // the buttons of the floors come under the top-left block: the column begins below them
+  rect(shell.top, 10, 150);
+  const floors = document.createElement('div');
+  floors.className = 'floors';
+  rect(floors, 170, 200);
+  b.hud.appendChild(floors);
+  shell.relayout();
+  assert.equal(region.style.getPropertyValue('--party-y'), `${370 + PARTY_GAP}px`);
+
   // a hidden page (no stage height) is not placed: the shell's centre rule stands
   rect(b.hud, 0, 0);
   shell.relayout();
@@ -244,5 +253,5 @@ test('the party stands in the left region of the shell and stays while a fight i
   assert.match(tableCss, /\.hud > \.sh-party \{ left: 10px; \}/);
   assert.match(tableCss, /\.party-face \.plus \{ right: -2px;/);
   // an unplaced column (a hidden page) still has a bound
-  assert.match(tableCss, /\.hud > \.sh-party:not\(\.party-placed\) \.party-row \{ max-height: calc\(100vh - 160px\); \}/);
+  assert.match(tableCss, /\.hud > \.sh-party:not\(\.party-placed\) \.party-row \{ max-height: calc\(100vh \/ var\(--ui, 1\) - 160px\); \}/);
 });

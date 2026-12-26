@@ -1,4 +1,4 @@
-// «Копия кампании» (server/campaign-archive.ts) and «Место на диске» of the section «Настройки»: what the campaign takes
+// «Копия кампании» (server/campaign-archive.ts), «Кампания из архива» (open-archive.ts) and «Место на диске» of the section «Настройки»: what the campaign takes
 // and what may be thrown away. The server counts when the block is opened and looks once more before it removes anything
 // (server/storage.ts).
 
@@ -9,6 +9,7 @@ import { twoStep } from '../../table/ui/parts.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { locale, t } from '../../../shared/i18n.ts';
 import { said } from '../said.ts';
+import { archiveOpener } from './open-archive.ts';
 
 /** «12 КБ», «3,4 МБ», «1,2 ГБ». */
 export function sizeText(bytes: number): string {
@@ -86,6 +87,8 @@ export function mountStorage(host: HTMLElement): void {
     paint();
   }
 
+  const opener = archiveOpener(() => paint(), sizeText);
+
   const row = (name: string, a: StorageAmount, count: (n: number) => string): Tpl => html`<li><span>${name}</span><span>${count(a.files)}</span><b>${sizeText(a.bytes)}</b></li>`;
 
   function body(l: StorageLook): Tpl {
@@ -113,11 +116,12 @@ export function mountStorage(host: HTMLElement): void {
     render(html`<div class="gm-item"><b>${t('Копия кампании')}</b>
       <p class="gm-note">${t('Персонажи, способности, картинки, ваши 2D-сцены с расстановкой и записи сессий одним архивом. Внутри лежит памятка, как открыть его на другом компьютере. Личных ссылок игроков в архиве нет.')}</p>
       ${place ? html`<p class="gm-note">${t('Папка кампании на компьютере стола:')} <span class="gm-path">${place.folder}</span></p>
-      <p class="gm-note">${place.apart ? t('Она отдельно от программы: при обновлении папку программы можно заменить целиком.')
+      <p class="gm-note">${place.apart ? t('Она отдельно от программы: при обновлении папку программы можно заменить целиком. Свои 3D-сцены, если они есть, сначала скопируйте в новую.')
         : t('Она внутри папки программы: не удаляйте ту при обновлении.')}</p>` : nothing}
       <div><button class="btn" type="button" ?disabled=${checking} @click=${() => void download()}>${t('Скачать кампанию')}</button></div>
       ${archive ? html`<p class="gm-note" role="status">${archive}</p>` : nothing}
       ${archiveError ? html`<p class="gm-play-error" role="alert">${archiveError}</p>` : nothing}</div>
+    ${opener.view()}
     <details class="gm-item gm-storage-block" @toggle=${(e: Event) => {
       if ((e.currentTarget as HTMLDetailsElement).open) void ask();
     }}>
@@ -129,4 +133,5 @@ export function mountStorage(host: HTMLElement): void {
   }
   paint();
   void where();
+  opener.load();
 }

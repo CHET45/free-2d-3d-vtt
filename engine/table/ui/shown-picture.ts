@@ -8,7 +8,7 @@ import { html, nothing, render } from 'lit-html';
 import { t } from '../../../shared/i18n.ts';
 import type { AssetId } from '../../../shared/model.ts';
 import type { ShownPicture } from '../../../shared/protocol.ts';
-import type { Wire } from '../state/store.ts';
+import type { StoreDeps, Wire } from '../state/store.ts';
 import { focusReturn, keepTabInModals, typed } from '../../shell/focus.ts';
 import './shown-picture.css';
 
@@ -19,7 +19,11 @@ export interface PictureView {
   current(): Picture | null;
 }
 
-export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => string): PictureView {
+/** The id of the last one the GM showed on this tab: a reload, or a restart of the server, does not open it again. */
+const LAST = 'dnd3d-shown-last';
+
+/** `tab`: what this tab keeps over a reload. */
+export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => string, tab: StoreDeps['tab']): PictureView {
   const host = document.createElement('div');
   document.body.appendChild(host);
   let shown: Picture | null = null;
@@ -98,7 +102,16 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
     e.stopPropagation();
     close();
   }, true);
-  wire.on('picture', (p: ShownPicture | null) => (p === null ? close() : open(p)));
+  // the server sends the last one again to a page that connects anew, which may have had it and closed it; kept here too,
+  // for a browser that keeps nothing
+  let last = tab.get(LAST);
+  wire.on('picture', (p: ShownPicture | null) => {
+    if (p === null) return close();
+    if (p.id === last) return;
+    last = p.id;
+    tab.set(LAST, last);
+    open(p);
+  });
 
   return { open, close, current: () => shown };
 }

@@ -19,14 +19,15 @@ import { errorText } from './errors.ts';
 import { avatar } from './parts.ts';
 import type { Tpl } from './view.ts';
 
-/** The character of this player whose initiative the order waits for; null for nobody. */
-function awaited(table: Table): Id | null {
+/** The character of this player whose initiative the order waits for, `named` when others of his stand there too; null for nobody. */
+function awaited(table: Table): { char: Id; name: string; named: boolean } | null {
   const { store } = table;
-  for (const s of store.turn()?.queue?.list ?? []) {
+  const mine = (store.turn()?.queue?.list ?? []).flatMap((s) => {
     const c = store.charOf(s.token);
-    if (s.init === undefined && c && isMine(store.me(), c)) return c.id;
-  }
-  return null;
+    return c && isMine(store.me(), c) ? [{ char: c.id, name: store.nameOf(s.token), waits: s.init === undefined }] : [];
+  });
+  const first = mine.find((x) => x.waits);
+  return first ? { char: first.char, name: first.name, named: mine.length > 1 } : null;
 }
 
 function rollInitiative(table: Table, char: Id): void {
@@ -98,7 +99,7 @@ export function turnStrip(table: Table, word: () => Tpl): Tpl {
           table.focusToken(s.token);
         }}>${avatar(c, 34, table.assetUrl)}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;
     })}</div>
-    ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller)}>${t('Бросить инициативу')}</button>`}
+    ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller.char)}>${roller.named ? t`Бросить инициативу: ${roller.name}` : t('Бросить инициативу')}</button>`}
     ${word()}
   </div>`;
 }

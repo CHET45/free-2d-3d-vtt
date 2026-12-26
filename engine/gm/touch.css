@@ -36,6 +36,7 @@
   /* the dock covers the end of the top row: «↶ ↷» of undo.ts are wanted there, the session is in the console */
   .hud:has(> .sh-dock:not([hidden])) .sh-top-row > .gm-play-shortcut { display: none; }
   .hud:has(> .sh-dock:not([hidden])) .sh-top-row > .sh-scene { max-width: 296px; }
-  .hud:has(> .sh-dock:not([hidden])) .sh-scene-text { min-width: 0; }
-  .hud:has(> .sh-dock:not([hidden])) .sh-scene-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* the same for a mouse where a larger step of the interface leaves the window narrow (shell/ui-scale.ts) */
+html.ui-narrow .hud:has(> .sh-dock:not([hidden])) .sh-top-row > .gm-play-shortcut { display: none; }

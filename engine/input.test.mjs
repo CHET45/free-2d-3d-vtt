@@ -319,6 +319,17 @@ test('keys with Ctrl, Meta or Alt are the browser\'s', () => {
   assert.equal(used, 0);
 });
 
+test('Ctrl+A with no field under it does not select the text of the whole table', () => {
+  const { win, page } = stage();
+  const all = (over) => win.fire('keydown', keydown('KeyA', { ctrlKey: true, ...over })).prevented;
+  assert.equal(all(), true);
+  assert.equal(all({ ctrlKey: false, metaKey: true }), true);
+  assert.equal(all({ target: { closest: () => ({}) } }), false, 'a field selects its own text');
+  assert.equal(win.fire('keydown', keydown('KeyC', { ctrlKey: true })).prevented, false, 'copying stays');
+  page.blocked = true;
+  assert.equal(all(), false, 'the text of the help may be copied');
+});
+
 test('a key with Alt reaches only a binding that names it as «Alt+code»', () => {
   const { win, input } = stage();
   const seen = [];

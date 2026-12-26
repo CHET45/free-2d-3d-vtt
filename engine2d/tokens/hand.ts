@@ -42,6 +42,15 @@ export function createHand(
     return pickAt(list, x, z, slack)?.e ?? null;
   };
 
+  /** The door a click takes instead of the figurine `e` beside it: past the disc's own rim, where the door is nearer. */
+  const doorBy = (e: Entry | null, { x: px, y: py }: Pointer): ReturnType<LayerState['beside']> => {
+    if (!e) return null;
+    const [x, z] = ctx.toMap(px, py);
+    const off = Math.hypot(x - e.x - e.ox, z - e.z - e.oz) - e.r;
+    const door = off > 0 ? state.beside(px, py) : null;
+    return door && door.gap < off ? door : null;
+  };
+
   const handAt = (p: Pointer, d: Drag): [number, number] => {
     const [mx, mz] = ctx.toMap(p.x, p.y);
     return [clamp(mx + d.ox, 0, ctx.size.w), clamp(mz + d.oz, 0, ctx.size.h)];
@@ -135,7 +144,8 @@ export function createHand(
 
   const offLayer = ctx.input.layer({
     hover(p) {
-      const e = pickEntry(p.x, p.y);
+      const by = pickEntry(p.x, p.y);
+      const e = doorBy(by, p) ? null : by;
       setHovered(e?.d.id ?? null);
       if (!e) return null;
       return { cursor: e.d.canMove ? 'grab' : 'pointer' };
@@ -184,7 +194,12 @@ export function createHand(
             markHand();
             return;
           }
-          if (how === 'tap') {
+          const door = how === 'tap' ? doorBy(e, p) : null;
+          if (door?.tap) {
+            // as a click past the figurines that lands on a door
+            store.select(null);
+            door.tap();
+          } else if (how === 'tap') {
             store.select(id);
           } else if (how === 'drop' && d.moved) {
             land(id, d.to[0], d.to[1], d.ry, { x: d.hand[0], z: d.hand[1] });
@@ -205,7 +220,7 @@ export function createHand(
     },
     click(p) {
       const e = pickEntry(p.x, p.y, !p.mouse);
-      if (e) {
+      if (e && !doorBy(e, p)?.tap) {
         store.select(e.d.id);
         return true;
       }

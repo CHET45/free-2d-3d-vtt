@@ -7,6 +7,10 @@ html.tv .hud > *:not(.labels):not(.sh-above):not(.tv-layer),
 html.tv .sh-above > *:not(.net-toasts):not(.roll-toasts),
 html.tv .help-overlay, html.tv .stale, html.tv .net-join, html.tv .lobby, html.tv .sp-close, html.tv .bl-roll { display: none !important; }
 
+/* the largest step of the interface (shell/ui-scale.ts) grows the words over the scene; the picture and the text the GM
+   shows are laid out for the whole screen as they are, and so are the labels of the map */
+html.tv .shown-picture { zoom: 1; }
+
 /* labels over the scene */
 html.tv .label { font-size: 2.3vh; padding: .5vh 1.4vh; }
 html.tv .tk-plate { font-size: 2.3vh; max-width: 34vh; padding: .3vh 1.1vh .5vh; border-radius: 1.2vh; }
@@ -17,7 +21,7 @@ html.tv .tk-plate[data-level='dot'] .tk-dot { width: 1.6vh; height: 1.6vh; }
 html.tv .tk-plate[data-level='dot'] .tk-hp { width: 4vh; min-width: 0; height: .5vh; }
 /* how wounded an enemy is, read from across the room */
 html.tv .tk-plate[data-told][data-level='name'] .tk-hp,
-html.tv .tk-plate[data-told]:not([data-told='whole'])[data-level='dot'] .tk-hp { height: 2.3vh; border-radius: .7vh; }
+html.tv .tk-plate[data-told]:not([data-told='whole'], [data-quiet])[data-level='dot'] .tk-hp { height: 2.3vh; border-radius: .7vh; }
 html.tv .tk-plate[data-told] .tk-hp-num { font-size: 1.8vh; line-height: 2.3vh; }
 html.tv .tk-badge { font-size: 1.9vh; }
 html.tv .lc-row { max-width: 40vh; gap: .4vh; }
@@ -26,9 +30,9 @@ html.tv .hp-float { font-size: 4vh; }
 html.tv .ruler-label { font-size: 2.3vh; }
 
 /* what is told for a moment: over the lower edge, where a television cuts nothing off */
-html.tv .hud > .sh-above { left: 50%; bottom: 5vh; max-width: 92vw; gap: 1vh; }
+html.tv .hud > .sh-above { left: 50%; bottom: calc(5vh / var(--ui, 1)); max-width: calc(92vw / var(--ui, 1)); gap: 1vh; }
 html.tv .net-toasts, html.tv .roll-toasts { gap: 1vh; }
-html.tv .net-toast { max-width: 88vw; padding: 1.3vh 2.6vh; font-size: 3vh; border-left-width: .5vh; }
+html.tv .net-toast { max-width: calc(88vw / var(--ui, 1)); padding: 1.3vh 2.6vh; font-size: 3vh; border-left-width: .5vh; }
 html.tv .roll-toast { padding: 1.2vh 3vh; font-size: 3.4vh; font-weight: 600; }
 html.tv .roll-critical-title, html.tv .roll-critical-detail { font-size: 2.6vh; }
 html.tv .roll-critical-total { font-size: 7vh; }
@@ -36,16 +40,18 @@ html.tv .roll-critical-total { font-size: 7vh; }
 /* the words of this screen */
 .tv-layer { position: absolute; inset: 0; z-index: 41; color: var(--tx, #ece9e2); text-align: center; }
 .tv-layer[hidden] { display: none; }
-.tv-top { position: absolute; top: 3vh; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1.2vh; max-width: 92vw; }
+.tv-top { position: absolute; top: calc(3vh / var(--ui, 1)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1.2vh; max-width: calc(92vw / var(--ui, 1)); }
 .tv-round, .tv-pause, .tv-line, .tv-card { background: rgba(14, 16, 20, .9); border: 1px solid rgba(255, 255, 255, .16); border-radius: 1.6vh; }
 .tv-round { display: flex; align-items: baseline; gap: 2.4vh; max-width: 100%; box-sizing: border-box; padding: 1vh 2.8vh; font-size: 3.4vh; line-height: 1.3; }
 .tv-round > b { flex: none; font-variant-numeric: tabular-nums; }
 .tv-turn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ffcf9a; font-weight: 600; }
 .tv-pause { padding: 1.4vh 5vh; font-size: 5.4vh; font-weight: 700; line-height: 1.2; color: #1d1a14; background: #e6b45a; border-color: transparent; }
-.tv-line { position: absolute; left: 50%; bottom: 20vh; transform: translateX(-50%); margin: 0; width: max-content; max-width: 86vw; box-sizing: border-box; padding: 1.4vh 3vh; font-size: 3vh; line-height: 1.35; }
+.tv-line { position: absolute; left: 50%; bottom: calc(20vh / var(--ui, 1)); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(86vw / var(--ui, 1)); box-sizing: border-box; padding: 1.4vh 3vh; font-size: 3vh; line-height: 1.35; }
 /* a link that is no longer good shows nothing of the scene, not even what stood there last */
 .tv-over { position: absolute; inset: 0; background: #101316; }
-.tv-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 84vw; box-sizing: border-box; padding: 4vh 6vh; }
+/* laid on the page itself (card.ts) it is not inside the panels' factor */
+body > .tv-over { zoom: var(--ui, 1); }
+.tv-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(84vw / var(--ui, 1)); box-sizing: border-box; padding: 4vh 6vh; }
 .tv-card h2 { margin: 0 0 1.6vh; font-size: 4.6vh; line-height: 1.25; }
 .tv-card p { margin: 0; font-size: 3vh; line-height: 1.4; }
 

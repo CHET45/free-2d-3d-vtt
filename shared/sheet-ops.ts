@@ -160,7 +160,7 @@ function withVis<T extends Visible>(e: T, v: Visible): T {
 /**
  * Applies `ops` in order: all or nothing. `newId` makes the id of an added element the sender did not name. A private
  * element exists only for its author: the GM, and an owner who did not write it, cannot reach it (patch: not-found,
- * remove: nothing, order: it keeps its place, an id they name that it holds: another id). What is made 'me' becomes its
+ * remove: the same, order: it keeps its place, an id they name that it holds: another id). What is made 'me' becomes its
  * writer's: an owner's, or the GM's own (GM_AUTHOR), which only he reads. Ruling M10: on a sheet with an owner the GM
  * changes the visibility of nothing he did not write but a narrowing «партии» → «ведущему» (gmVisAllowed).
  */
@@ -168,8 +168,15 @@ export function applySheetOps<T extends SheetData>(
   c: T, ops: readonly SheetOp[], who: SheetWho, env: SheetEnv, path = '/ops',
 ): SheetResult<T> {
   let next = c;
+  /** What the request removed already: said twice in one request, it is removed once. */
+  const gone = new Set<string>();
   for (let i = 0; i < ops.length; i++) {
-    const r = applyOne(next, ops[i], who, env, `${path}/${i}`);
+    const op = ops[i];
+    const r = applyOne(next, op, who, env, `${path}/${i}`);
+    if (op.op === 'remove') {
+      if (!r.ok && gone.has(`${op.list}/${op.id}`)) continue;
+      gone.add(`${op.list}/${op.id}`);
+    }
     if (!r.ok) return r;
     next = r.next;
   }
@@ -259,7 +266,8 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
     }
     case 'add': {
       const list = listOf(c, op.list);
-      if (list.length >= LIST_MAX[op.list]) return no('limit', path, t`не больше ${LIST_MAX[op.list]}`);
+      // what the sender does not get is not counted: the refusal would tell that it exists. The file's size bounds the whole
+      if (list.filter((x) => seen(c, op.list, x, who)).length >= LIST_MAX[op.list]) return no('limit', path, t`не больше ${LIST_MAX[op.list]}`);
       const item = { ...(structuredClone(op.item) as Record<string, unknown>) };
       if (HAS_VIS.has(op.list)) {
         Object.assign(item, stamped((item.vis as Vis | undefined) ?? (who === null ? 'gm' : 'me'), who));
@@ -302,9 +310,9 @@ function applyOne<T extends SheetData>(c: T, op: SheetOp, who: SheetWho, env: Sh
     }
     case 'remove': {
       const list = listOf(c, op.list);
-      // what the sender does not get stays, as if it were not there
+      // what the sender does not get stays, and the answer is the one for an element that is not there
       const kept = list.filter((x) => x.id !== op.id || !seen(c, op.list, x, who));
-      return { ok: true, next: kept.length === list.length ? c : withList(c, op.list, kept) };
+      return kept.length === list.length ? no('not-found', `${path}/id`, t('такого элемента нет')) : { ok: true, next: withList(c, op.list, kept) };
     }
     case 'order': {
       const list = listOf(c, op.list);

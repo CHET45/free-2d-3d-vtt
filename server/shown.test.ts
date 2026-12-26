@@ -128,3 +128,68 @@ test('the file keeps a text as it keeps a picture; a line with neither is refuse
   assert.equal(parseShown({ v: 1, shown: [{ ...at, title: 'Ничего' }] }).ok, false);
   assert.deepEqual(parseShown({ v: 1, shown: [{ ...at, asset: LETTER, title: 'Письмо' }] }), { ok: true, value: { deck: [], shown: [{ ...at, asset: LETTER, title: 'Письмо' }] }, warnings: [] });
 });
+
+test('a page that connects a moment after the show gets it over the page too, until the GM takes it off', async () => {
+  const root = scratch('shown-late');
+  const campaignDir = path.join(root, 'campaign');
+  writeCampaign(campaignDir, { chars: [] });
+  const clock = fakeClock();
+  const start = () => startTable({ campaignDir, stateDir: path.join(root, 'state'), clock: clock.now });
+  let t = await start();
+  const open: Client[] = [];
+  const enter = async (name?: string): Promise<Client> => {
+    const c = name === undefined ? await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE }) : await connectClient(t.url, { role: 'player', name, protocol: PROTOCOL });
+    await c.sync();
+    open.push(c);
+    return c;
+  };
+  let gm: Client;
+  const ok = async <E extends keyof Requests>(event: E, req: Requests[E]['req']) => {
+    clock.advance(2_000);
+    assert.ok((await gm.request(event, req)).ok, event);
+  };
+  const got = (c: Client) => c.all('picture').map(([p]) => (p as ShownPicture | null)?.title ?? null);
+  try {
+    gm = await enter();
+    const first = await enter('Мио');
+    await ok('picture:show', { title: 'Всем', text: 'Объявление', to: null });
+    await first.sync();
+    clock.advance(20_000);
+    const again = await enter('Мио');
+    assert.deepEqual([got(first), got(again), got(await enter())], [['Всем'], ['Всем'], []]);
+    // the same one: the page that closed it does not open it again
+    assert.equal((first.all('picture')[0][0] as ShownPicture).id, (again.all('picture')[0][0] as ShownPicture).id);
+    await ok('picture:show', { title: 'Мио', text: 'Тайна', to: ['Мио'] });
+    assert.deepEqual([got(await enter('Катя')), got(await enter('Мио'))], [[], ['Мио']]);
+    // under a new name, and after a restart of the server or a move to another scene, which is one
+    const mio = await enter('Мио');
+    clock.advance(2_000);
+    assert.ok((await mio.request('rename', { to: 'Мая', carry: true })).ok);
+    assert.deepEqual([got(await enter('Мая')), got(await enter('Мио'))], [['Мио'], []]);
+    const was = (mio.all('picture')[0][0] as ShownPicture).id;
+    const restart = async () => {
+      for (const c of open.splice(0)) c.close();
+      await t.close();
+      t = await start();
+      gm = await enter();
+    };
+    await restart();
+    const back = await enter('Мая');
+    assert.deepEqual([got(back), got(await enter('Катя'))], [['Мио'], []]);
+    assert.equal((back.all('picture')[0][0] as ShownPicture).id, was, 'the page that had it before the restart does not open it again');
+    await ok('picture:hide', {});
+    assert.deepEqual(got(await enter('Мая')), []);
+    await restart();
+    assert.deepEqual(got(await enter('Мая')), [], 'taken off, it stays off');
+    await ok('picture:show', { title: 'Ошибка', text: 'не то', to: null });
+    await ok('picture:forget', { id: pictures((await enter()).snapshot.journal).at(-1)!.id });
+    assert.deepEqual(got(await enter('Мио')), []);
+    await ok('picture:show', { title: 'Давно', text: 'давно', to: null });
+    clock.advance(10 * 60_000);
+    const late = await enter('Мио');
+    assert.deepEqual([got(late), seen(late).at(-1)], [[], 'Давно'], 'then its line alone, which the page counts as not read');
+  } finally {
+    for (const c of open) c.close();
+    await t.close();
+  }
+});

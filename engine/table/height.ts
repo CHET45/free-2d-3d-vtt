@@ -5,6 +5,8 @@
 
 import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
+import { ref } from 'lit-html/directives/ref.js';
+import { typeInto } from '../shell/focus.ts';
 import { icon } from '../shell/icons.ts';
 import type { TableHost } from './host.ts';
 import type { Table, TableSlots } from './table.ts';
@@ -46,6 +48,7 @@ function openHeight(table: Table<TableHost>, id: Id, at: Element): void {
   const { pop } = table.ctx.ui.shell;
   let typed = String(store.token(id)?.height ?? 0);
   let bad = false;
+  let field: HTMLInputElement | undefined = undefined as HTMLInputElement | undefined;
   const put = (e: Event): void => {
     e.preventDefault();
     const n = readHeight(typed);
@@ -70,9 +73,10 @@ function openHeight(table: Table<TableHost>, id: Id, at: Element): void {
       <div class="cond-row"><span class="sp">${t('Высота, фт')}</span>
         <span class="sh-seg" role="group" aria-label=${t('Высота, фт')}>${QUICK_FEET.map((f) => html`<button type="button" aria-pressed=${String(n === f)} @click=${() => type(String(f))}>${f}</button>`)}</span>
         <input class="inp num cond-rounds" name="height" inputmode="numeric" autocomplete="off" aria-label=${t('Высота, фт')} aria-invalid=${String(bad)} .value=${typed}
-          @input=${(e: Event) => type((e.currentTarget as HTMLInputElement).value)}></div>
+          ${ref((el) => { field = el as HTMLInputElement | undefined; })} @input=${(e: Event) => type((e.currentTarget as HTMLInputElement).value)}></div>
       <p class="sh-pop-hint">${hint}</p>
       <div class="cond-row"><button class="sh-btn" type="submit">${t('Готово')}</button></div>
     </form>`;
   }, { label: t('Высота'), width: 360 });
+  if (field) typeInto(field);
 }

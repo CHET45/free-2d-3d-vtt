@@ -9,23 +9,23 @@ import { t } from './i18n.ts';
 /** What the files of abilities call the pool of cursed energy; '': «Созидание» of an old file. */
 const ENERGY: ReadonlySet<string> = new Set(['', CE_RESOURCE, 'proklyataya-energiya', 'ce']);
 
+const named = (id: Id, counters: readonly Counter[]): Counter[] => counters.filter((c) => slugify(c.name) === id);
+
 /**
- * The counter an ability names: by its id, else by its name. A counter added on the sheet has an id of its own that
- * nobody sees, so its name is what the owner can match.
+ * The counter an ability names: by its id, else the pool of cursed energy as the rules read it, else by its name, of two
+ * alike the fuller one. A counter added on the sheet has an id of its own that nobody sees, so its name is what the owner
+ * can match.
  */
 export function spentCounter(id: Id | '', counters: readonly Counter[]): Counter | undefined {
-  const own = counters.find((c) => c.id === id) ?? (id === '' ? undefined : counters.find((c) => slugify(c.name) === id));
-  return own ?? (ENERGY.has(id) ? energyCounter(counters) ?? undefined : undefined);
+  const own = counters.find((c) => c.id === id);
+  if (own !== undefined) return own;
+  if (ENERGY.has(id)) return energyCounter(counters) ?? undefined;
+  return named(id, counters).reduce<Counter | undefined>((best, c) => (best === undefined || c.cur > best.cur ? c : best), undefined);
 }
 
-/** The name of a counter a sheet lacks, as the other sheets have it; null when none does. */
-export function counterTitle(id: Id | '', sheets: Iterable<readonly Counter[]>): string | null {
-  if (ENERGY.has(id)) return t('Проклятая энергия');
-  for (const counters of sheets) {
-    const c = counters.find((x) => x.id === id);
-    if (c) return c.name;
-  }
-  return null;
+/** What to call a counter the caster lacks: as his own character sheet has it, else its id, which does as a name. No other sheet is asked: its words are its player's. */
+export function counterTitle(id: Id | '', sheet: readonly Counter[]): string {
+  return ENERGY.has(id) ? t('Проклятая энергия') : (sheet.find((c) => c.id === id) ?? named(id, sheet)[0])?.name ?? id;
 }
 
 export const noCounterText = (name: string): string =>

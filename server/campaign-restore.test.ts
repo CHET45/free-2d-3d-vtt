@@ -99,7 +99,7 @@ test('what one table packs another takes: everything in its place, and what was 
   assert.deepEqual([r.files, r.scenes, r.left, r.kept], [6, ['inn'], [], path.join(to.root, COPY)]);
   assert.deepEqual(to.files(), [
     `${COPY}/campaign/backups/tables/inn/1.json`, `${COPY}/campaign/players.json`, `${COPY}/campaign/settings.json`, `${COPY}/scenes/inn/map.json`, `${COPY}/state/inn.json`, `${COPY}/state/last.txt`,
-    'campaign/characters/rin.json', 'campaign/chronicle/1.jsonl', 'campaign/settings.json', 'gm-key', 'scenes/inn/map.json', 'scenes/inn/tokens/a.webp', 'scenes/yard/map.json', 'state/inn.json',
+    'campaign/campaign-mark.json', 'campaign/characters/rin.json', 'campaign/chronicle/1.jsonl', 'campaign/settings.json', 'gm-key', 'scenes/inn/map.json', 'scenes/inn/tokens/a.webp', 'scenes/yard/map.json', 'state/inn.json',
   ].sort());
   assert.deepEqual([to.read('campaign/settings.json'), to.read('scenes/inn/map.json'), to.read(`${COPY}/campaign/settings.json`)], ['new', 'new inn', 'old']);
 
@@ -180,14 +180,23 @@ test('the command: an archive goes into the data folder named, the folders are s
   const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`campaign/characters/c${i}.json`, '{}']));
   const archive = zip({ ...many, 'campaign/settings.json': 'new', 'scenes/example-2d/map.json': '1', 'campaign/x.exe': 'x' });
   const run = (...args: string[]) => spawnSync(process.execPath, [TOOL, 'restore', ...args], { encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } });
-  const r = run(archive, '--data', to.root);
+  // the links given here would stop working: nobody is there to answer, so nothing changes
+  const before = to.files();
+  const asked = run(archive, '--data', to.root);
+  assert.equal(asked.status, 1);
+  assert.match(asked.stdout, /личные ссылки, выданные игрокам здесь, перестанут действовать[^]*--other-table[^]*--same-table/);
+  assert.match(asked.stderr, /Ничего не изменено/);
+  assert.deepEqual(to.files(), before);
+  const r = run(archive, '--data', to.root, '--other-table');
   assert.deepEqual([r.status, r.stderr], [0, '']);
   assert.ok(r.stdout.includes(`Кампания восстановлена: ${to.at.campaignDir}`), r.stdout);
   assert.match(r.stdout, /before-restore-/);
   assert.match(r.stdout, /example-2d/);
   assert.match(r.stdout, /Личных ссылок игроков в архиве нет/);
   assert.match(r.stdout, /campaign\/x\.exe/);
+  assert.match(r.stdout, /остались в списке: inn, yard/);
   assert.equal(to.read('campaign/settings.json'), 'new');
   assert.equal(run(archive, '--dir', to.at.campaignDir).status, 2);
+  assert.equal(run(archive, '--data', to.root, '--other-table', '--same-table').status, 2);
   assert.equal(run(path.join(to.root, 'none.zip'), '--data', to.root).status, 1);
 });

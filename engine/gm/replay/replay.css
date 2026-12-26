@@ -1,4 +1,4 @@
-.replay-host { position: fixed; left: 50%; transform: translateX(-50%); bottom: 120px; z-index: 40; width: min(920px, calc(100vw - 24px)); pointer-events: none; }
+.replay-host { position: fixed; left: 50%; transform: translateX(-50%); bottom: 120px; z-index: 40; width: min(920px, calc(100vw / var(--ui, 1) - 24px)); pointer-events: none; }
 .replay-bar { pointer-events: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; box-sizing: border-box; }
 .replay-wait { text-align: center; }
 .replay-row { display: flex; align-items: center; gap: 8px; min-width: 0; }

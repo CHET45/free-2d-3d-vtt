@@ -104,6 +104,7 @@ the table starts, and so does **Settings**, under “Copy of the campaign”:
 | Linux | `~/.local/share/free-2d-3d-vtt-data` (or in `$XDG_DATA_HOME`) |
 
 So an update is simple: stop the table, replace the program's folder with the new one or run `git pull` in it, and start again.
+3D scenes of your own are the exception: they live in `scenes/` of the program, so move them to the new folder first.
 
 If you played version 0.2.0 or older, your campaign may lie inside the program, in `campaign/`. It stays there and the table
 plays on with it: `git pull` leaves your files alone, but do not delete that folder. To move it out, stop the table and cut
@@ -118,7 +119,8 @@ To choose the folder yourself, or to have a second campaign, start with `start.c
 ## A copy, and back from it
 
 **Settings** → **Download the campaign** packs everything into one archive. To open it on another computer, or to go back to it
-on this one, stop the table, open a command window in the program's folder and run
+on this one, press **Open a campaign from an archive…** in the same place and choose the file. When no table starts any more, open
+a command window in the program's folder and run
 
 ```
 node tools/campaign.mjs restore "D:\Downloads\campaign-2026-12-24.zip"

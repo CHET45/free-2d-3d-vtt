@@ -50,6 +50,12 @@ export type JournalRecord =
   | { kind: 'picture'; n: number; entry: Line<'picture'> & { to: string[] | null } }
   | { kind: 'service'; n: number; entry: Line<'service'> };
 
+/** So long a page that connects still gets what the GM shows: one that was away for a restart of the server or a reload. */
+const SHOWN_MS = 2 * 60_000;
+/** The line of a shown picture is named after it, so a page that gets it anew after a restart knows it by its id. */
+const lineShown = (picture: Id): string => `j-${picture}`;
+const idShown = (line: string): Id => line.slice('j-'.length);
+
 /** Whether what the GM showed or wrote to these names (null: everyone) is for this actor. The GM has his own line. */
 export const pictureFor = (a: Actor, to: string[] | null): boolean =>
   to === null || (a.role === 'player' && to.some((name) => nameKey(name) === a.key));
@@ -112,7 +118,7 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
 }
 
 /** The keys of the names a line is private to: whoever takes such a name reads it (name-binds.ts guards them). */
-function privateTo(r: JournalRecord): string[] {
+export function privateTo(r: JournalRecord): string[] {
   switch (r.kind) {
     case 'roll': return [...(r.entry.roll.vis !== 'all' && r.roller.role === 'player' ? [r.roller.key] : []), ...(r.knew ?? [])];
     case 'cast': return Object.keys(r.own ?? {});
@@ -249,7 +255,11 @@ export interface Journal {
   /** A player took another name and his things with him: the private lines to him and from him follow, and every page that holds one of them hears of it. */
   rename(fromKey: string, to: string): void;
   /** A picture or a text the GM showed: to these names, or to everyone. */
-  picture(p: Omit<ShownPicture, 'id'>, to: string[] | null): void;
+  picture(p: ShownPicture, to: string[] | null): void;
+  /** The GM took it off the screens. */
+  pictureOff(): void;
+  /** What the GM showed a moment ago and did not take off: a page that connects now missed the event. */
+  onScreens(): { picture: ShownPicture; to: string[] | null } | null;
   /** A shown picture leaves every journal; false: there is no such line. */
   forget(id: string): boolean;
   /** A line of the chronicle: a fight's start, round or end, or a service line. Every other kind is passed over. */
@@ -290,8 +300,10 @@ export function createJournal(o: {
   type Picture = Extract<JournalRecord, { kind: 'picture' }>;
   const pictures: Picture[] = [];
   const picturesTo: Picture[] = [];
+  /** The line of what the GM showed last, while he has not taken it off. */
+  let up = o.shown?.lines().find((l) => l.up === true)?.id ?? null;
   const keepPictures = (): void => o.shown?.keep([...pictures, ...picturesTo].sort((x, y) => x.n - y.n)
-    .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to })));
+    .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to, ...(id === up ? { up: true } : {}) })));
   const ringOf = (r: JournalRecord) => {
     if (r.kind === 'service') return service;
     if (r.kind === 'say') return r.entry.to === 'all' ? messages : r.entry.to === 'player' && r.sender.role === 'player' ? pairs : direct;
@@ -306,7 +318,7 @@ export function createJournal(o: {
     const evening = new Map(first.evening.map((p) => [p.id, p.n]));
     const shelf: Picture[] = [];
     const tonight: Array<{ r: JournalRecord; was: number }> = first.lines.map((r) => ({ r, was: r.n }));
-    for (const l of o.shown?.lines() ?? []) {
+    for (const { up: _up, ...l } of o.shown?.lines() ?? []) {
       const was = evening.get(l.id);
       const r: Picture = { kind: 'picture', n: 0, entry: was === undefined ? { ...l, kind: 'picture', shelf: true } : { ...l, kind: 'picture' } };
       if (was === undefined) shelf.push(r);
@@ -471,13 +483,27 @@ export function createJournal(o: {
       }
     },
 
+    pictureOff() {
+      if (up === null) return;
+      up = null;
+      keepPictures();
+    },
+    onScreens() {
+      const e = up === null ? undefined : [...pictures, ...picturesTo].find((p) => p.entry.id === up)?.entry;
+      if (e === undefined || o.clock() - e.at >= SHOWN_MS) return null;
+      return { picture: { id: idShown(e.id), ...(e.asset !== undefined ? { asset: e.asset } : {}), title: e.title, ...(e.text !== undefined ? { text: e.text } : {}) }, to: e.to ?? null };
+    },
+
     picture(p, to) {
-      add({ kind: 'picture', n: next(), entry: { ...head(), kind: 'picture', ...(p.asset !== undefined ? { asset: p.asset } : {}), title: p.title, ...(p.text !== undefined ? { text: p.text } : {}), to } });
+      const h = { ...head(), id: lineShown(p.id) };
+      up = h.id;
+      add({ kind: 'picture', n: next(), entry: { ...h, kind: 'picture', ...(p.asset !== undefined ? { asset: p.asset } : {}), title: p.title, ...(p.text !== undefined ? { text: p.text } : {}), to } });
     },
 
     forget(id) {
       const ring = [pictures, picturesTo].find((r) => r.some((p) => p.entry.id === id));
       if (ring === undefined) return false;
+      if (up === id) up = null;
       const [gone] = ring.splice(ring.findIndex((p) => p.entry.id === id), 1);
       keepPictures();
       keep();

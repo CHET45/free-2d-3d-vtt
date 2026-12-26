@@ -15,7 +15,7 @@ import { formatFeet } from '../../../shared/units.ts';
 import type { AbilityView, CharGm, CharSheet } from '../../../shared/view.ts';
 import { icon } from '../../shell/icons.ts';
 import { isPhone, onPhone } from '../../shell/phone.ts';
-import { leaveControl } from '../../stage-keys.ts';
+import { toStage } from '../../stage-keys.ts';
 import { cellInfo, pickerGroups, type CellInfo } from '../state/cells.ts';
 import { cells, type Cell } from '../state/panel.ts';
 import type { RollMods } from '../state/rolls.ts';
@@ -554,8 +554,8 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       // a held key repeats: one press is one start, cancel or roll, and a self-target ability would cast again on each repeat
       if (k.repeat) return true;
       if (at.item.info.missing) return false;
-      leaveControl();
       const used = use(at.state.token, at.item, { ...NO_MODS, shift: k.shift });
+      if (aim?.state()) toStage();
       focusChoice();
       return used;
     }, 0),

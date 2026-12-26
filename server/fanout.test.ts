@@ -378,6 +378,24 @@ describe('visibility transitions', () => {
     assert.deepEqual(sent(katya), []);
   });
 
+  test('a second figurine of one sheet: its numbers come and go with those of the first, whichever is closed', () => {
+    const { w, katya, env, run, clear } = table();
+    const { ids } = run(tokenAdd(w, GM, { char: 'guard', at: [[0, 0, 0]] }, env)) as { ids: Id[] };
+    if (ids[0] === 't-guard') w.putToken(makeToken('t-guard2', 'guard', { p: [-3, 0, 0] }));
+    const both = ['t-guard', ids[0] === 't-guard' ? 't-guard2' : ids[0]];
+    const told = () => {
+      catchUp(katya);
+      return both.map((id) => katya.replica.tokens.get(id)?.hp?.hp ?? null);
+    };
+    clear();
+    run(tokenPatch(w, GM, { id: both[0], openHp: true }, env));
+    const hp = w.char('guard')!.vitals.hp;
+    assert.deepEqual(told(), [hp, hp]);
+    run(tokenPatch(w, GM, { id: both[1], openHp: false }, env));
+    assert.deepEqual(told(), [null, null]);
+    assert.deepEqual(both.map((id) => w.token(id)?.openHp), [undefined, undefined]);
+  });
+
   test('hidden curses reach only the GM; showing one sends the card and the figurine; hiding takes both back', () => {
     const { w, gm, katya, watcher, env, run, clear } = table();
     clear();

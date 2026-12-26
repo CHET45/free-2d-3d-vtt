@@ -41,6 +41,8 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'char:claim': { roles: TABLE, rate: 'edit', durable: true },
   'char:release': { roles: TABLE, rate: 'edit', durable: true },
   'char:delete': { roles: GM, rate: 'edit', durable: true },
+  'char:removed': { roles: GM, rate: 'edit', durable: false },
+  'char:restore': { roles: GM, rate: 'edit', durable: true },
   'token:add': { roles: TABLE, rate: 'edit', durable: true },
   'token:move': { roles: TABLE, rate: 'move', durable: false },
   'token:patch': { roles: TABLE, rate: 'edit', durable: true },
@@ -114,6 +116,8 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
  */
 export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'session:control', 'players:set', 'tv:set', 'player:admit',
+  // a deleted character is read off its copy first; the handler reads its line itself, as the next ones do
+  'char:removed', 'char:restore',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide', 'picture:forget', 'picture:deck',
   'sound:play', 'sound:set', 'sound:stop', 'sound:list', 'sound:next',

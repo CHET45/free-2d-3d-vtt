@@ -18,8 +18,10 @@ export const LIMITS = {
   world: 2_000,
   // JSON sizes of hook-owned values
   lookBytes: 16_000, targetBytes: 4_000, fxBytes: 16_384, aimBytes: 2_000,
+  /** A sheet as one reader gets it. Its file holds two such: what the owner and the GM keep from each other stands in both. */
+  sheetBytes: 1_000_000,
   fileBytes: {
-    characters: 1_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 8_000_000, state: 64_000_000,
+    characters: 2_000_000, abilities: 512_000, settings: 64_000, table: 2_000_000, assetIndex: 8_000_000, state: 64_000_000,
     objects: 8_000_000, library: 64_000, players: 64_000, masks: 2_000_000, walls: 8_000_000, sketches: 2_000_000,
     binds: 1_000_000, encounters: 64_000,
     sound: 128_000, shown: 4_000_000,
@@ -39,6 +41,8 @@ export const LIMITS = {
     gm: { image: 40_000_000, model: 24_000_000, sound: 60_000_000 },
     inbox: { image: 24_000_000, model: 32_000_000, sound: 60_000_000 },
   },
+  /** The deleted characters, and the deleted things of the library, the GM is offered to bring back: the newest. */
+  removedList: 100,
   /** Bytes per player name per server run. */
   uploadQuota: 60_000_000,
   /** Bytes of all players together per server run: another name is not another quota. */

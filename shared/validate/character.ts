@@ -75,9 +75,10 @@ const INVENTORY_VIS: Read<Record<string, Vis>> = (v, path, out) =>
 /** nameKey of the writer of a private element; '' the GM (GM_AUTHOR in shared/sheet.ts). */
 const AUTHOR: Member = { read: text(LIMITS.playerName * 4), optional: true };
 
-const SHEET_LIST_MAX: Record<SheetList, number> = {
+/** Lists with elements not everybody reads have none here: a writer's limit counts what he gets (shared/sheet-ops.ts). */
+const SHEET_LIST_MAX: Record<SheetList, number | undefined> = {
   customSkills: LIMITS.customSkills, attacks: LIMITS.attacks, features: LIMITS.features, sections: LIMITS.sections,
-  bio: LIMITS.bioBlocks, people: LIMITS.people, diary: LIMITS.diary, items: LIMITS.items, pages: LIMITS.pages,
+  bio: undefined, people: undefined, diary: undefined, items: undefined, pages: undefined,
 };
 
 function sectionRow(mode: Mode): Read<SectionRow> {
@@ -111,7 +112,7 @@ const bonusRef: Read<string | null> = (v, path, out, got) => {
 /** The readers of the sheet's parts in one mode: lenient in a file, strict in a request. */
 function sheetReaders(mode: Mode) {
   const obj = <T>(shape: Shape<T>): Read<T> => (v, path, out) => readObject(v, path, out, shape, mode);
-  const list = <T>(item: Read<T>, max: number, unique?: true | string): Read<T[]> => listOf(item, unique === undefined ? { max } : { max, unique });
+  const list = <T>(item: Read<T>, max: number | undefined, unique?: true | string): Read<T[]> => listOf(item, unique === undefined ? { max } : { max, unique });
 
   const bonus = obj<Bonus>({
     to: { read: oneOf<BonusTarget>('defense', 'hpMax', 'speed', 'initiative', 'save', 'skill', 'passive', 'ceDc', 'ceAttack', 'hit') },
@@ -508,7 +509,8 @@ const SHEET_OPS: { [K in SheetOp['op']]: Shape<Extract<SheetOp, { op: K }>> } = 
     op: { read: exactly('patch') }, list: { read: sheetList }, id: { read: entityId }, set: { read: byList(PATCH_SHAPES, true) },
   } as unknown as Shape<Extract<SheetOp, { op: 'patch' }>>,
   remove: { op: { read: exactly('remove') }, list: { read: sheetList }, id: { read: entityId } },
-  order: { op: { read: exactly('order') }, list: { read: sheetList }, ids: { read: listOf(entityId, { max: LIMITS.items, unique: true }) } },
+  order: { op: { read: exactly('order') }, list: { read: sheetList }, // a reader may get another writer's elements over a full list of his own
+    ids: { read: listOf(entityId, { max: 2 * LIMITS.items, unique: true }) } },
   rest: { op: { read: exactly('rest') }, kind: { read: oneOf<RestKind>('short', 'long') } },
   condition: {
     op: { read: exactly('condition') }, id: { read: conditionIdOf('request') },

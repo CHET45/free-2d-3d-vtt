@@ -85,6 +85,26 @@ export function cellMiddle(at: Spot, grid: MapGrid, w: number, h: number): Spot 
   return [mid(at[0], grid.offset[0], w), mid(at[1], grid.offset[1], h)];
 }
 
+/**
+ * The wall a door between two clicks goes into: the one that lies nearest to both, each within `reach` metres; -1 for none.
+ * At the end of a passage its sides are as near to the first click as the wall it opens into. A wall is as long as it looks
+ * (`wholeWall`).
+ */
+export function doorWall(walls: readonly MapWall[], a: Spot, b: Spot, reach: number): number {
+  let best = -1;
+  let near = Infinity;
+  walls.forEach((w, i) => {
+    if (w.door !== undefined || gapTo(segOf(w), a[0], a[1]) > reach) return;
+    const whole = wholeWall(walls, i);
+    const seg = segOf(whole.walls[whole.at]);
+    const [da, db] = [gapTo(seg, a[0], a[1]), gapTo(seg, b[0], b[1])];
+    if (db > reach || da + db >= near) return;
+    best = i;
+    near = da + db;
+  });
+  return best;
+}
+
 /** The nearest spot of a wall. */
 export function ontoWall(w: MapWall, at: Spot): Spot {
   const dx = w.b[0] - w.a[0];

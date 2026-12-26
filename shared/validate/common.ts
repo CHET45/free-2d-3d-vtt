@@ -135,6 +135,9 @@ export const int = (range: readonly [number, number]): Read<number> => (v, path,
 export const decimal = (range: readonly [number, number], decimals: number): Read<number> => (v, path, out) =>
   kept(asNumber(v, range, decimals, path, out));
 export const flag: Read<boolean> = (v, path, out) => (typeof v === 'boolean' ? v : refuse(out, path, 'type', 'ожидалось true или false'));
+/** The name of a copy the server made at a removal (server/store/backups.ts), and of nothing else in the folder. */
+export const removedCopy: Read<string> = (v, path, out) =>
+  (typeof v === 'string' && /^\d{8}-\d{6}(?:-\d{1,3})?\.deleted\.json$/.test(v) ? v : refuse(out, path, 'format', 'ожидалось имя копии удалённого'));
 export const entityId: Read<Id> = (v, path, out) => kept(asId(v, path, out));
 export const color: Read<string> = (v, path, out) => kept(asColor(v, path, out));
 export const vec3: Read<Vec3> = (v, path, out) => kept(asVec3(v, path, out));

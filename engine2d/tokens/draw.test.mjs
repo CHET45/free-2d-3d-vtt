@@ -1,0 +1,120 @@
+// The plates as the layer of figurines places them, on a stand-in of the page: neighbours part at rest, and nobody's plate
+// changes its place while something moves.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const brush = () => new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => ({ width: 40, addColorStop() {} })), set: (o, k, v) => ((o[k] = v), true) });
+globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: brush }) };
+
+const { drawFigures } = await import('./draw.ts');
+const { createState } = await import('./state.ts');
+
+/** Figurines a cell of 60 px apart; every plate with a name is 90 by 22. */
+function page(...spots) {
+  if (spots[0] === 'cross') spots = [['up', 0, 0], ['mid', 0, 1.5], ['low', 0, 3], ['l', -1.5, 1.5], ['r', 1.5, 1.5]];
+  const state = createState();
+  for (const [id, x, z, pc = false] of spots) {
+    state.entries.set(id, { d: { id, name: id, monogram: id, pc, own: false, hidden: false, look: null, p: [x, 0, z] }, x, z, ox: 0, oz: 0, ry: 0, cells: 1, r: 0.65, plate: null, picture: null, height: 0 });
+  }
+  let selected = null;
+  let last = [];
+  const draws = {};
+  const table = {
+    role: 'gm', store: { selection: () => selected },
+    ctx: { state: {}, ui: { shell: { strip: { getBoundingClientRect: () => ({ width: 0, height: 0 }) }, onChange() {} } }, markDirty() {}, coverPlaces() {}, addDraw: (layer, fn) => ((draws[layer] = fn), () => {}) },
+  };
+  drawFigures(table, state, { size: () => ({ w: 90, h: 22 }), measureNames() {}, nameSize: () => ({ w: 90, h: 22 }), wordSize: () => ({ w: 70, h: 12 }), placeScreen: (items) => { last = [...items]; } }, new Set());
+  return {
+    state, table,
+    select: (id) => { selected = id; },
+    /** One picture: «a:over b:under c:-», the last for one without its name. */
+    draw(over = {}) {
+      const scale = over.scale ?? 40;
+      draws.tokens(brush(), { view: { x: 0, z: 0, scale }, screen: { w: 800, h: 600 }, pad: 0, dpr: 1, moving: false, toScreen: (x, z) => [100 + x * scale, 100 + z * scale], ...over });
+      return last.map((i) => `${i.id}:${i.level === 'name' ? (i.under ? 'under' : 'over') : i.level === 'full' ? 'full' : i.wants.includes('word') && !i.quiet ? `word ${i.under ? 'under' : 'over'}` : '-'}`).join(' ');
+    },
+  };
+}
+
+const move = (p, id, x, z) => {
+  const e = p.state.entries.get(id);
+  e.d = { ...e.d, p: [x, 0, z] };
+  return e;
+};
+
+test('two neighbours: the second name goes under its disc, at rest only', () => {
+  const p = page(['a', 0, 0], ['b', 1.5, 0]);
+  assert.equal(p.draw({ moving: true }), 'a:over b:over');
+  assert.equal(p.draw(), 'a:over b:under');
+  assert.equal(p.draw({ moving: true }), 'a:over b:under', 'and stays there when the map moves');
+});
+
+test('while a figurine glides nobody changes; who came gives way, who stood keeps his place', () => {
+  const p = page(['new', 6, 0, true], ['a', 0, 0], ['b', 1.5, 0]);
+  p.draw();
+  const e = move(p, 'new', 3, 0);
+  for (const x of [5, 4, 3.2]) {
+    e.x = x;
+    assert.equal(p.draw(), 'new:over a:over b:under');
+  }
+  e.x = 3;
+  assert.equal(p.draw(), 'new:over a:over b:under');
+  const f = move(p, 'new', -1.5, 0);
+  f.x = -1.5;
+  assert.equal(p.draw(), 'new:under a:over b:under');
+});
+
+test('no room for the name: the figurine waits without it until the map is closer', () => {
+  const p = page('cross');
+  const near = p.draw({ scale: 34 });
+  assert.match(near, /:-/);
+  assert.equal(p.draw({ scale: 34 }), near, 'a second look changes nothing');
+  assert.equal(p.draw({ scale: 80 }), 'up:over mid:over low:over l:over r:over');
+});
+
+test('pointing at one of a tight crowd, or choosing it, changes nobody else, and it is as it was after', () => {
+  for (const id of ['up', 'mid', 'low', 'l', 'r']) {
+    for (const how of ['hover', 'choose']) {
+      const p = page('cross');
+      const before = p.draw({ scale: 34 });
+      const aim = (x) => (how === 'hover' ? (p.state.hovered = x) : p.select(x));
+      aim(id);
+      assert.equal(p.draw({ scale: 34 }), before.replace(new RegExp(`${id}:[a-z-]+`), `${id}:full`), `${how} ${id}`);
+      aim(null);
+      assert.equal(p.draw({ scale: 34 }), before, `after ${how} ${id}`);
+    }
+  }
+});
+
+test('no name on the face of a figurine an effect has; one the fog closes tells nothing by its neighbour', () => {
+  const p = page(['a', 0, 0], ['low', 0, 1.5]);
+  p.state.poses = new Map([['a', { dx: 0, dz: 0, scale: 1, alpha: 1, turn: 0, chrome: false }]]);
+  assert.equal(p.draw({ scale: 34 }), 'a:- low:under');
+  p.state.poses = new Map();
+  const q = page(['a', 0, 0], ['low', 0, 1.5]);
+  q.state.plateHidden = (id) => id === 'a';
+  assert.equal(q.draw({ scale: 34 }), 'a:- low:over');
+});
+
+test('from afar the words of the wounded part as names do, and what has no room keeps its bar', () => {
+  const p = page(['a', 0, 0], ['b', 1.5, 0], ['c', 0.75, 1.5]);
+  for (const e of p.state.entries.values()) e.d.wounds = 'low';
+  p.table.role = 'player';
+  assert.equal(p.draw({ scale: 30 }), 'a:word over b:- c:word over', 'under b lies the face of c');
+  p.state.entries.delete('c');
+  assert.equal(p.draw({ scale: 30 }), 'a:word over b:word under');
+  p.state.entries.get('b').d.wounds = 'whole';
+  assert.equal(p.draw({ scale: 30 }), 'a:word over b:-');
+});
+
+test('the one chosen or in hand moves nobody', () => {
+  const p = page(['a', 0, 0], ['b', 1.5, 0]);
+  p.draw();
+  p.select('a');
+  assert.equal(p.draw(), 'a:full b:under');
+  p.select(null);
+  assert.equal(p.draw(), 'a:over b:under');
+  p.state.drag = { id: 'a', from: [0, 0], to: [0, 3], hand: [0, 3], ry: 0 };
+  assert.equal(p.draw(), 'a:- b:under');
+});

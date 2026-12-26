@@ -14,7 +14,7 @@ import { misfit, traitsRequest, traitsStored } from '../objects/traits/index.ts'
 import type { LibOp, ObjectInit, ObjectOp, ObjectPatch, RestInit, WreckInit } from '../protocol.ts';
 import {
   angle, at, atMost, clampedInt, color, decimal, defaulted, entityId, exactly, FILE_KEYS, finish, flag, int, kept, listOf,
-  MULTILINE_NOTES, nullable, oneOf, readObject, refuse, revision, sameAs, spared, sparedList, surfaceUp, tagged, text, vec3, warn,
+  MULTILINE_NOTES, nullable, oneOf, readObject, refuse, removedCopy, revision, sameAs, spared, sparedList, surfaceUp, tagged, text, vec3, warn,
 } from './common.ts';
 import type { Mode, Read, RefCtx, Shape } from './common.ts';
 import {
@@ -563,5 +563,6 @@ const LIB_OPS: { [K in LibOp['kind']]: Shape<Extract<LibOp, { kind: K }>> } = {
   list: { kind: { read: exactly('list') } },
   save: { kind: { read: exactly('save') }, item: { read: libraryItem } },
   remove: { kind: { read: exactly('remove') }, id: { read: entityId } },
+  restore: { kind: { read: exactly('restore') }, id: { read: entityId }, copy: { read: removedCopy } },
 };
 export const libOp: Read<LibOp> = tagged('kind', LIB_OPS);

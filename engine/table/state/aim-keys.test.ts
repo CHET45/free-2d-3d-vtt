@@ -108,6 +108,29 @@ test('Tab puts the point of an area at the feet of a figure; the arrows go on fr
   assert.match(b.said.at(-1) as string, /никого не задевает$/);
 });
 
+test('a caster who stands in the area he sets is told so, whether it touches others or not', () => {
+  const own = 'вы сами в области, но не среди целей';
+  const b = bench({ kind: 'point', area: { shape: 'circle', radius: 20 } }, { seen: { near: [9, 0, 0] } });
+  b.key('ArrowRight');
+  assert.equal(b.said.at(-1), `1,5 м (4,9 фт) · никого не задевает · ${own}`);
+  b.key('ArrowRight');
+  b.key('ArrowRight');
+  assert.equal(b.said.at(-1), `4,5 м (14,8 фт) · задевает: NEAR · ${own}`);
+  for (let i = 0; i < 3; i++) b.key('ArrowRight');
+  assert.match(b.said.at(-1) as string, /задевает: NEAR$/, 'out of the circle again');
+  b.key('Tab');
+  assert.equal(b.said.at(-1), 'NEAR · 9,0 м (29,5 фт) · 1 из 1', 'a circle at the figure does not reach the caster');
+  b.seen.near = [5, 0, 0];
+  b.key('Tab');
+  assert.equal(b.said.at(-1), `NEAR · 5,0 м (16,4 фт) · 1 из 1 · ${own}`, 'chosen by Tab too');
+  const cone = bench({ kind: 'direction', area: { shape: 'cone', length: 15, angle: 53 } }, { seen: {} });
+  cone.key('ArrowRight');
+  assert.equal(cone.said.at(-1), 'Никого не задевает', 'a cone starts at the caster');
+  const leap = bench({ kind: 'point', relocate: 'caster', area: { shape: 'circle', radius: 20 } }, { seen: {} });
+  leap.key('ArrowRight');
+  assert.match(leap.said.at(-1) as string, /никого не задевает$/, 'one who goes there means to be in it');
+});
+
 test('the point keeps to the floor: over a gap thinner than a step, not into the void', () => {
   const wall = bench({ kind: 'point' }, { floor: (p) => (p[0] > 1 && p[0] < 2 ? null : [p[0], 0.5, p[2]]) });
   wall.key('ArrowRight');

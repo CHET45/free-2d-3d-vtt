@@ -474,6 +474,13 @@ test('how wounded an enemy is: a step instead of numbers, while the GM lets the 
   assert.deepEqual(Object.keys(of(defaultSettings(), YUKI, { vitals: hpOf(9) })).filter((k) => k === 'wounds' || k === 'hp'), []);
 });
 
+test('figurines that share one sheet: the numbers opened at one are open at them all', () => {
+  const chars = [character('boss', 'npc', null, { vitals: hpOf(9, 40) }), character('curse', 'npc', null, { unique: false })];
+  const tokens = [token('b1', 'boss', { openHp: true }), token('b2', 'boss'), token('c1', 'curse', { vitals: hpOf(5, 7), openHp: true }), token('c2', 'curse', { vitals: hpOf(6, 7) })];
+  const seen = viewOf(world(chars, tokens, [], defaultSettings()), YUKI).tokens;
+  assert.deepEqual(seen.map((t) => t.hp?.hp ?? null), [9, 9, 5, null]);
+});
+
 test('the numbers of one figurine, opened by the GM: whatever the switch, and only while the figurine is seen', () => {
   const chars = [character('rin', 'pc', 'Катя'), character('curse', 'npc', null, { unique: false })];
   const open = token('t', 'curse', { vitals: hpOf(9, 40, 3), openHp: true });

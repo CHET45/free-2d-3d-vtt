@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PERMISSIVE_HOOKS } from './hooks.ts';
+import { LIMITS } from './limits.ts';
 import { migrate, SCHEMA } from './migrate.ts';
 import { finalDefense, withFinalDefense } from './sheet-calc.ts';
 import { applySheetOps } from './sheet-ops.ts';
@@ -231,7 +232,10 @@ test('the file reader bounds every new member and keeps what it does not know ou
   assert.equal(refusedAt((r) => { r.skills = { streetwise: 1 }; }), '/skills/streetwise');
   assert.equal(refusedAt((r) => { r.saves = [0, 0, 0]; }), '/saves');
   assert.equal(refusedAt((r) => { r.wealth = 7; }), '/wealth');
-  assert.equal(refusedAt((r) => { r.bio = Array.from({ length: 17 }, (_, i) => ({ id: `b${i}`, title: 'x' })); }), '/bio');
+  assert.equal(refusedAt((r) => { r.customSkills = Array.from({ length: LIMITS.customSkills + 1 }, (_, i) => ({ id: `s${i}`, name: 'x' })); }), '/customSkills');
+  // a list with elements hidden from its owner may hold more than his limit: a refusal would tell him of them (sheet-ops.ts)
+  const hidden = parseCharacterFile({ ...base(), bio: Array.from({ length: LIMITS.bioBlocks + 1 }, (_, i) => ({ id: `b${i}`, title: 'x' })) }, 'akira', PERMISSIVE_HOOKS);
+  assert.ok(hidden.ok && hidden.value.bio.length === LIMITS.bioBlocks + 1);
   assert.equal(refusedAt((r) => { r.bar = { rows: 1, cols: 3, cells: [null, null, null, null] }; }), '/bar/cells');
   assert.equal(refusedAt((r) => { r.records = { pages: [{ id: 'a', title: 'x', vis: 'everyone' }] }; }), '/records/pages/0/vis');
   assert.equal(refusedAt((r) => { r.records = { pages: [{ id: 'a', title: 'x' }, { id: 'a', title: 'y' }] }; }), '/records/pages/1/id');

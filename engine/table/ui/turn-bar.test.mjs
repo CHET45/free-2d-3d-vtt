@@ -18,6 +18,20 @@ const tokens = [token('m1', 'mirra', { p: [2, 0, 3] }), token('t1', 'yuli'), tok
 const faces = (b) => b.hud.querySelectorAll('.turn-p');
 const names = (b) => faces(b).map((f) => f.getAttribute('title'));
 
+test('a player with several characters reads whose initiative the button rolls', () => {
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), sheet('lis', 'Лис')], tokens: [token('t1', 'yuli'), token('t2', 'lis')] }));
+  const queue = (...list) => {
+    b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list } } });
+    dom.flush();
+    return text(b.hud.querySelector('.turn-roll'));
+  };
+  assert.equal(queue({ token: 't1' }, { token: 't2' }), 'Бросить инициативу: Юлий');
+  assert.equal(queue({ token: 't1', init: 9 }, { token: 't2' }), 'Бросить инициативу: Лис');
+  assert.equal(queue({ token: 't2' }), 'Бросить инициативу');
+});
+
 test('without an order there is the round alone; with it a player sees who goes, hears of his turn and rolls his initiative', async () => {
   const b = tableBench();
   attachRound(b.table);

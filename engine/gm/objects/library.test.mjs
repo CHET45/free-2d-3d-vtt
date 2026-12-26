@@ -44,9 +44,15 @@ function bench(o = {}) {
   ctx.pickGround = (x, y) => new THREE.Vector3(x, 0, y);
   ctx.addFrame = () => () => {};
   b.connect(snapshot({ you: { role: 'gm', name: 'Ведущий' } }));
+  let deleted = null;
   let listing = { items: o.items ?? [LOCKER, CRATE, BARREL, TRAP], issues: o.issues ?? [BROKEN] };
   b.socket.answer('object:lib', (req) => {
-    if (req.op.kind === 'remove') listing = { ...listing, items: listing.items.filter((i) => i.id !== req.op.id) };
+    if (req.op.kind === 'remove') {
+      const gone = listing.items.find((i) => i.id === req.op.id);
+      listing = { ...listing, items: listing.items.filter((i) => i !== gone), removed: [{ id: gone.id, copy: '20261225-101010.deleted.json', name: gone.name, at: 1_766_000_000_000 }] };
+      deleted = gone;
+    }
+    if (req.op.kind === 'restore') listing = { ...listing, items: [...listing.items, deleted], removed: [] };
     return { ok: true, ...listing };
   });
   let made = 0;
@@ -248,6 +254,27 @@ test('«⋯ → Удалить из библиотеки», then «Удалит�
   await settle();
   assert.deepEqual(b.socket.requests('object:lib').at(-1), { op: { kind: 'remove', id: 'barrel' } });
   assert.deepEqual(b.host.querySelectorAll('.objlib-place').map(text), ['Шкафчик', 'Ящик', 'Печать-ловушка']);
+});
+
+test('what was removed waits under «Удалённые» and comes back with «Вернуть»', async () => {
+  const b = bench();
+  await settle();
+  assert.equal(b.host.querySelector('.gm-removed'), null);
+  const row = b.host.querySelectorAll('.objlib-row').find((r) => text(r).includes('Бочка'));
+  click(row.querySelector('.gm-more'));
+  await settle();
+  const remove = button(b.host, 'Удалить из библиотеки');
+  click(remove);
+  click(remove);
+  await settle();
+  const list = b.host.querySelector('.gm-removed');
+  assert.match(text(list), /Удалённые: 1/);
+  assert.match(text(list), /Бочка/);
+  click(button(list, 'Вернуть'));
+  await settle();
+  assert.deepEqual(b.socket.requests('object:lib').at(-1), { op: { kind: 'restore', id: 'barrel', copy: '20261225-101010.deleted.json' } });
+  assert.equal(b.host.querySelector('.gm-removed'), null);
+  assert.ok(b.host.querySelectorAll('.objlib-place').map(text).includes('Бочка'));
 });
 
 test('Escape closes an open «⋯» first', async () => {

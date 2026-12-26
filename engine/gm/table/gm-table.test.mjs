@@ -152,7 +152,7 @@ test('«Журнал сервера» asks for the lines when it is opened, the 
   const asked = [];
   let answer = { ok: true, json: async () => ({ lines: [{ at: 0, text: 'Папка занята' }, { at: 1000, text: 'Копия не сделана' }] }) };
   // the number of the newest version and the folder of the campaign are asked for on their own
-  globalThis.fetch = async (url) => (['/gm/api/version', '/gm/api/campaign?where'].includes(url) ? { ok: false } : (asked.push(url), answer));
+  globalThis.fetch = async (url) => (['/gm/api/version', '/gm/api/campaign?where', '/gm/api/campaign/open'].includes(url) ? { ok: false } : (asked.push(url), answer));
   try {
     const block = open().page('settings').querySelector('.gm-log-block');
     assert.deepEqual(asked, []);

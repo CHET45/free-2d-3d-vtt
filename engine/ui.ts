@@ -4,6 +4,7 @@ import type { KeyValue } from './shell/prefs.ts';
 import { render } from 'lit-html';
 import { BOOT_ID } from './loading/markup.ts';
 import { icon } from './shell/icons.ts';
+import { uiScale } from './shell/ui-scale.ts';
 import { createShell, type Shell } from './shell/shell.ts';
 import { focusReturn, keepTabInModals, typed } from './shell/focus.ts';
 import { t } from '../shared/i18n.ts';
@@ -402,7 +403,7 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
     },
     showTooltip(text, x, y) {
       tip.textContent = text;
-      tip.style.transform = `translate(${Math.round(x + 14)}px, ${Math.round(y + 16)}px)`;
+      tip.style.transform = `translate(${Math.round(x / uiScale() + 14)}px, ${Math.round(y / uiScale() + 16)}px)`;
       tip.classList.add('show');
     },
     hideTooltip() {

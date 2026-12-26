@@ -26,6 +26,7 @@ import type { CharView } from '../../../shared/view.ts';
 import type { CatalogItem } from '../../../shared/objects/traits/jjk/construct.ts';
 import { STASH_PLACE } from '../../../shared/objects/traits/jjk/stash.ts';
 import { icon } from '../../shell/icons.ts';
+import { pageBox, uiScale } from '../../shell/ui-scale.ts';
 import type { DockTab } from '../../shell/dock.ts';
 import { addElement, patchElement, removeElement, setSheet } from '../state/edits.ts';
 import { magicWords, statLabelsOf } from '../state/magic.ts';
@@ -221,9 +222,9 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   function figurineMenu(tokenId: Id, x: number, y: number): void {
     // the clean scene shows nothing over the scene
     if (!store.token(tokenId) || shell.clean()) return;
-    const box = ctx.ui.hud.getBoundingClientRect();
-    anchor.style.left = `${x - box.left}px`;
-    anchor.style.top = `${y - box.top}px`;
+    const box = pageBox(ctx.ui.hud);
+    anchor.style.left = `${(x - box.left) / uiScale()}px`;
+    anchor.style.top = `${(y - box.top) / uiScale()}px`;
     const menu = { at: anchor, close: () => shell.pop.close(), redraw: () => shell.pop.refresh() };
     const charId = store.token(tokenId)!.char;
     const reads = gm || store.myChars().some((c) => c.id === charId);

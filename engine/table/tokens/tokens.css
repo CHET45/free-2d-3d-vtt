@@ -38,10 +38,14 @@
   box-shadow: 0 0 0 2px var(--tk);
 }
 .tk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tk); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
-.tk-name { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+/* a long name comes in lines (foldName) and is never cut: a television has no hover to read the rest by */
+.tk-name { max-width: 22ch; white-space: pre-line; overflow-wrap: anywhere; text-align: center; font-weight: 600; }
 .tk-plate[data-down] .tk-name { opacity: 0.55; }
 .tk-badge { flex: none; padding: 0 5px; border-radius: 999px; font-size: 10.5px; line-height: 1.45; }
 .tk-ghost { border: 1px dashed rgba(255, 255, 255, 0.55); color: var(--muted); }
+/* the GM's own mark: the players see the numbers of this one */
+.tk-seen { flex: none; display: flex; color: var(--muted); }
+.tk-seen svg { width: 12px; height: 12px; }
 .tk-warn { background: #e0a83a; color: #1d2224; font-weight: 700; }
 .tk-sub, .tk-note { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
 .tk-note { color: #f0c36a; }
@@ -77,18 +81,18 @@
 /* From afar: the chip or the dot alone, and a sliver of the bar */
 .tk-plate[data-level='dot'] { padding: 0; border: 0; background: none; }
 .tk-plate[data-level='dot'] .tk-name, .tk-plate[data-level='dot'] .tk-badge,
-.tk-plate[data-level='dot'] .tk-sub, .tk-plate[data-level='dot'] .tk-note { display: none; }
+.tk-plate[data-level='dot'] .tk-sub, .tk-plate[data-level='dot'] .tk-note, .tk-plate[data-level='dot'] .tk-seen { display: none; }
 .tk-plate[data-level='dot'] .tk-dot { width: 10px; height: 10px; }
 .tk-plate[data-level='dot'] .tk-hp { align-self: center; min-width: 0; width: 20px; height: 2px; }
 /* a wounded enemy keeps its word there, without the name; one unhurt keeps the sliver */
-.tk-plate[data-told]:not([data-told='whole'])[data-level='dot'] .tk-hp { width: auto; height: 12px; padding: 0 6px; border-radius: 4px; background: rgba(14, 16, 17, 0.82); white-space: nowrap; }
-.tk-plate[data-told]:not([data-told='whole'])[data-level='dot'] .tk-hp-num { display: block; }
+.tk-plate[data-told]:not([data-told='whole'], [data-quiet])[data-level='dot'] .tk-hp { width: auto; height: 12px; padding: 0 6px; border-radius: 4px; background: rgba(14, 16, 17, 0.82); white-space: nowrap; }
+.tk-plate[data-told]:not([data-told='whole'], [data-quiet])[data-level='dot'] .tk-hp-num { display: block; }
 
 /* High over its floor: the mark stays with the figurine however little of the plate is shown */
 .tk-high { background: rgba(14, 16, 17, 0.88); box-shadow: 0 0 0 1.5px var(--tk); color: var(--text); font-weight: 700; }
 .tk-plate[data-level='dot'] .tk-high { display: block; }
 .tk-plate[data-level='mark'] { padding: 0; border: 0; background: none; }
-.tk-plate[data-level='mark'] :is(.tk-chip, .tk-dot, .tk-name, .tk-ghost, .tk-warn, .tk-sub, .tk-note, .tk-hp) { display: none; }
+.tk-plate[data-level='mark'] :is(.tk-chip, .tk-dot, .tk-name, .tk-ghost, .tk-warn, .tk-seen, .tk-sub, .tk-note, .tk-hp) { display: none; }
 
 /* The distance a figurine was moved, in its own colour */
 .ruler-label.tk-measure { background: color-mix(in srgb, var(--tk, #c8644a) 90%, transparent); color: var(--tk-ink, #fff); }

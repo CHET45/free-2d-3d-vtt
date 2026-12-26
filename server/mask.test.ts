@@ -26,7 +26,7 @@ import { castEntries, journalView } from './journal.ts';
 import { maskSet } from './mask-ops.ts';
 import { objectSet } from './object-ops.ts';
 import { crate, LOOK, objectEnv, piece } from './objects-testkit.ts';
-import { castResolve, tokenMove, tokenPatch } from './ops.ts';
+import { castResolve, tokenMove, tokenPatch, tokenRemove } from './ops.ts';
 import type { OpEnv, OpResult } from './ops.ts';
 import type { SocketData, TableSocket } from './session.ts';
 import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, testHooks, writeCampaign } from './testkit.ts';
@@ -663,4 +663,34 @@ describe('over the wire', () => {
       await t.close();
     }
   });
+});
+
+test('a thing that remembers who held it names to a player only the figurines he gets, and says it anew as they come and go', () => {
+  const w = table({ base: 'open', actions: [] });
+  const [core] = ok(objectSet(w, GM, { kind: 'add', items: [crate('Ядро', { memo: { marks: 1, past: ['t-guard', 't-kei'] } })] }, objectEnv({ now: () => NOW }))).ids;
+  const probes = [probe(MIO), probe(GM)];
+  const fan = createFanout(w, () => probes.map((p) => p.socket));
+  for (const p of probes) fan.attach(p.socket, p.socket.data.actor);
+  const pastOf = (o: unknown) => (o as { traits?: { 'jjk.memo'?: { past: unknown } } } | undefined)?.traits?.['jjk.memo']?.past;
+  const past = (a: Actor) => pastOf(viewOf(w, a).env?.objects.find((o) => o.id === core));
+  const sent = () => pastOf(deltas(probes[0]).at(-1)?.objects?.find((o) => o.id === core));
+  const hide = (hidden: boolean) => {
+    const r = tokenPatch(w, GM, { id: 't-guard', hidden }, opEnv());
+    assert.ok(r.ok);
+    fan.sync(r.touched);
+  };
+  assert.deepEqual(past(MIO), ['t-guard', 't-kei']);
+  hide(true);
+  assert.deepEqual(past(MIO), [null, 't-kei']);
+  assert.deepEqual(sent(), [null, 't-kei']);
+  assert.deepEqual(past(GM), ['t-guard', 't-kei']);
+  assert.ok(!JSON.stringify(viewOf(w, MIO)).includes('t-guard'));
+  hide(false);
+  assert.deepEqual(sent(), ['t-guard', 't-kei']);
+  // taken off the table: the GM's page still has its id, the button of the marks sends the memory back whole
+  const gone = tokenRemove(w, GM, ['t-guard']);
+  assert.ok(gone.ok);
+  fan.sync(gone.touched);
+  assert.deepEqual(sent(), [null, 't-kei']);
+  assert.deepEqual([past(GM), past(MIO)], [['t-guard', 't-kei'], [null, 't-kei']]);
 });

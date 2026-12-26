@@ -691,6 +691,16 @@ test('plates: the name, the hit points, the badge of a hidden token, the chip of
   assert.equal(hpBar.hidden, true);
 });
 
+test('plates: a small eye on the GM\'s screen where the players see the numbers', () => {
+  const w = stage();
+  const eye = (over) => {
+    w.manager.upsert(display('foe', 0, 0, { pc: false, hp: { cur: 9, max: 40, temp: 0 }, ...over }));
+    w.settle();
+    return !plateOf(w, 'foe').children[0].children[6].hidden;
+  };
+  assert.deepEqual([eye({}), eye({ hpShown: true }), eye({})], [false, true, false]);
+});
+
 test('plates: a player reads the step of an enemy as a word and a bar, and the numbers the GM opened', () => {
   const w = stage();
   const foe = (over) => {

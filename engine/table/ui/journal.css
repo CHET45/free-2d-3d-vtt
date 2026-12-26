@@ -40,6 +40,8 @@
 .jr input.f { width: 100%; min-width: 0; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; color: inherit; }
 .jr .jr-slow { margin: 0; padding: 6px 12px 0; color: var(--warn); font-size: 12px; }
 .jr .say .sh-seg { flex: none; }
+/* on a phone the five words are wider than the dock */
+.jr .jr-pick { flex-wrap: wrap; }
 /* the GM's choice of players: a row of its own over the field, as many lines as the names take */
 .jr .say:has(> .jr-to) { flex-wrap: wrap; }
 .jr .say .jr-to { order: -1; flex: 1 0 100%; flex-wrap: wrap; box-sizing: border-box; }

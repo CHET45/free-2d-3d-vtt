@@ -970,6 +970,10 @@ function holdNext(r: Room, method: 'keep' | 'newestValid'): Hold {
     withPending: (collection) => real.withPending(collection),
     newestPending: (collection, id, parse) => real.newestPending(collection, id, parse),
     decided: (collection, id, name, older) => real.decided(collection, id, name, older),
+    removed: (collection, max) => real.removed(collection, max),
+    removedOne: (collection, id, copy) => real.removedOne(collection, id, copy),
+    returned: (collection, id, copy) => real.returned(collection, id, copy),
+    cameBack: (collection, id, same) => real.cameBack(collection, id, same),
   };
   return { reached, release };
 }

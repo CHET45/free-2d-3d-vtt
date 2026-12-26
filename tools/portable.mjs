@@ -18,7 +18,8 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { campaignDir, ROOT, settleData } from './paths.mjs';
+import { ROOT } from './paths.mjs';
+import { settleCampaign } from './settle.mjs';
 import { HOOKS } from '../shared/schema.ts';
 import { guideFile } from '../shared/ai-guide.ts';
 import { complain, say, words } from '../server/window.mjs';
@@ -37,8 +38,7 @@ if (campaignAt >= 0 && (campaignGiven === undefined || campaignGiven.startsWith(
   complain('После --campaign укажите папку кампании.');
   process.exit(1);
 }
-if (campaignGiven === undefined) settleData();
-const CAMPAIGN = campaignDir(campaignGiven);
+const CAMPAIGN = await settleCampaign(campaignGiven);
 const fail = (text) => { complain(text); process.exit(1); };
 const desk = openDesk({ campaignDir: CAMPAIGN, hooks: HOOKS, backups: openBackups(join(CAMPAIGN, 'backups'), Date.now) });
 const warnSkipped = () => { for (const file of desk.skipped()) complain(`Пропущен ${file}: файла нет или он с ошибками`); };

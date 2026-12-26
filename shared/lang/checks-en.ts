@@ -19,6 +19,7 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'имя файла внутри campaign/, например abilities/hollow-purple.json': 'the name of a file inside campaign/, abilities/hollow-purple.json for example',
 
   // ── a character ──
+  'Лист «{0}» заполнен целиком: личные записи прежних владельцев с него убраны, лист до этого сохранён в backups/characters/{1}/{2}': 'The sheet “{0}” is full: what its former owners wrote for themselves is off it, the sheet as it was is kept in backups/characters/{1}/{2}',
 
   // ── an ability and its icon ──
   'метка проверки': 'the mark of the check',
@@ -182,6 +183,27 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'ожидалось true или false: переключатель как по умолчанию': 'true or false was expected: the switch stands as by default',
   'ожидалось scene, day, dusk или night: свет как в сцене': 'scene, day, dusk or night was expected: the light is the scene’s own',
   'ожидалось clear, rain, snow или haze: ясно': 'clear, rain, snow or haze was expected: the weather is clear',
+
+  // ── the archive of a campaign (server/campaign-restore.ts, campaign-moves.ts) ──
+  'Архив не принят: «{0}» в нём ссылка, а не файл. В архиве кампании ссылок не бывает.': 'The archive was not taken: “{0}” in it is a link, not a file. An archive of a campaign has no links.',
+  'Это не архив кампании: в нём нет папки campaign. Нужен файл, который дала кнопка «Скачать кампанию».': 'This is no archive of a campaign: it has no folder campaign. The file that the button “Download the campaign” gave is needed.',
+  'Архив не принят: файл «{0}» {1}. Скачайте архив ещё раз.': 'The archive was not taken: the file “{0}” {1}. Download the archive again.',
+  'обрезан или повреждён': 'is cut short or damaged',
+  'больше, чем указано в архиве': 'is larger than the archive says',
+  'повреждён': 'is damaged',
+  'Архив не принят: файл «{0}» встречается в нём дважды, большими и маленькими буквами.': 'The archive was not taken: the file “{0}” is in it twice, in capital and small letters.',
+  'Архив не принят: {0}.': 'The archive was not taken: {0}.',
+  'На диске мало места: нужно {0} МБ, свободно {1} МБ.': 'The disk has too little room: {0} MB are needed, {1} MB are free.',
+  'Архив не принят: недопустимое имя «{0}».': 'The archive was not taken: the name “{0}” is not allowed.',
+  'Кампания осталась прежней: {0} Потом повторите.': 'The campaign is as it was: {0} Then try again.',
+  'Перенос кампании из архива прошлый раз не закончен, а на этой папке сейчас работает стол (сцена «{0}»). Остановите его в том окне, Ctrl+C, и повторите: перенос закончится сам. Пока ничего не изменено.': 'The change to the campaign from the archive was not finished last time, and a table runs on this folder now (scene “{0}”). Stop it in its window, Ctrl+C, and try again: the change will finish by itself. Nothing has been changed yet.',
+  'Перенос кампании не закончен, файлы целы: {0} Потом запустите стол или эту команду снова: перенос закончится сам.': 'The change of the campaign is not finished, the files are whole: {0} Then start the table or this command again: it will finish by itself.',
+  'часть её папок лежит на отдельном диске или томе, и переименовать их нельзя ({0}). Подключите диск или том ко всей папке {1}, а не к папке внутри неё.': 'some of its folders lie on a disk or a volume of their own and cannot be renamed ({0}). Mount the disk or the volume at the whole folder {1}, not at a folder inside it.',
+  'её папку держит другая программа или не отдаёт диск ({0}). Закройте редактор, проводник и всё, что открыто из {1}. Если папка на сетевом диске, перенесите её на диск этого компьютера.': 'another program or the disk holds its folder ({0}). Close the editor, the file manager and whatever is open from {1}. If the folder is on a network drive, move it to a disk of this computer.',
+  'нет прав менять её папку ({0}). Проверьте, кому принадлежит {1} и можно ли туда писать.': 'its folder may not be changed ({0}). Check who owns {1} and whether it can be written to.',
+  'диск не дал переименовать её папку ({0}). Проверьте диск, на котором лежит {1}.': 'the disk did not rename its folder ({0}). Check the disk {1} lies on.',
+  'Архив не принят: его сделал стол более новой версии. Обновите этот стол и откройте архив снова.': 'The archive was not taken: a table of a newer version made it. Update this table and open the archive again.',
+  'Прошлый перенос кампании ещё не закончен. Запустите стол заново: он закончит его сам.': 'The last change of the campaign is not finished yet. Start the table again: it will finish it by itself.',
 
   // ── the archive of a character (shared/portable*.ts, shared/zip.ts) ──
   '{0} МиБ': '{0} MiB',
@@ -378,6 +400,7 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'ожидались кадры предметов без треугольников': 'the frames of things were expected, without triangles',
   'хранилище геометрии обзора не успело': 'the store of the sight geometry took too long',
   'нет связи с tools/run.mjs: {0}': 'no link to tools/run.mjs: {0}',
+  'сборка прервалась (код {0})': 'the build broke off (code {0})',
   'сервер не дождался конца сборки за {0} с': 'the server did not see the build end within {0} s',
 
   // ── a file of the table and its copies (server/store/owned.ts) ──

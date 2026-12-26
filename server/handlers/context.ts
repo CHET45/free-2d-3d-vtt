@@ -28,6 +28,7 @@ import type { Sketch } from '../sketch.ts';
 import type { Sound } from '../sound.ts';
 import type { TableIo, TableSocket } from '../table-types.ts';
 import type { Undo } from '../undo.ts';
+import type { Backups } from '../store/backups.ts';
 import type { Walls } from '../walls.ts';
 import type { OpenWorld, World } from '../world.ts';
 
@@ -52,6 +53,9 @@ export interface TableDeps extends Recorder, Drags,
   w: World;
   opened: OpenWorld;
   opEnv: OpEnv;
+  backups: Backups;
+  /** A line of the server's window. */
+  log(line: string): void;
   keys: PlayerKeys;
   assets: Assets;
   library: Library;

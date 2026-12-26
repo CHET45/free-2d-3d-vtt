@@ -12,7 +12,7 @@
 /* the card «Браузер рисует без видеокарты» (notice.ts): over the bottom panel, farther from it than the hints; the top of
    the screen, with the round and the order of turns, stays free of it */
 .sh-nogpu { position: relative; order: -1; box-sizing: border-box; width: 440px; max-width: 100%;
-  max-height: max(120px, calc(100vh - var(--sh-hh, 90px) - 170px)); overflow-y: auto; padding: 12px 14px 10px; font-size: 13px; line-height: 1.45; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); border-left: 3px solid var(--warn); }
+  max-height: max(120px, calc(100vh / var(--ui, 1) - var(--sh-hh, 90px) - 170px)); overflow-y: auto; padding: 12px 14px 10px; font-size: 13px; line-height: 1.45; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); border-left: 3px solid var(--warn); }
 .sh-nogpu-title { font-weight: 600; padding-right: 24px; }
 .sh-nogpu-text { margin: 4px 0 0; }
 .sh-nogpu-list { margin: 4px 0 0; padding-left: 18px; }

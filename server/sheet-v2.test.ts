@@ -142,7 +142,8 @@ describe('the GM and what is private', () => {
   test('a private element does not exist for the GM: no change, no removal, no place in his order', () => {
     const w = table();
     assert.equal(code(patch(w, GM, [{ op: 'patch', list: 'pages', id: 'p-me', set: { text: 'x' } }])), 'not-found');
-    ok(patch(w, GM, [{ op: 'remove', list: 'pages', id: 'p-me' }]));
+    // the answer is the one for a page that is not there: «done» would be a lie
+    for (const id of ['p-me', 'nope']) assert.equal(code(patch(w, GM, [{ op: 'remove', list: 'pages', id }])), 'not-found');
     assert.ok(w.char('rin')!.records.pages.some((p) => p.id === 'p-me'));
     // the GM orders what he gets; the private page keeps its place
     assert.equal(code(patch(w, GM, [{ op: 'order', list: 'pages', ids: ['p-party', 'p-gm', 'p-me'] }])), 'bad-input');
@@ -327,13 +328,100 @@ describe('every new member through char:patch', () => {
     assert.equal(room('語'.repeat(LIMITS.notes)), free);
   });
 
+  test('what the owner may add does not tell of elements he does not get: neither their number nor their length', () => {
+    const text = 'я'.repeat(LIMITS.pageText);
+    const hers = { people: LIMITS.people, diary: LIMITS.diary, pages: LIMITS.pages, items: LIMITS.items } as const;
+    const secret = (n: number, body: string): Partial<Character> => ({
+      bio: Array.from({ length: Math.min(n, LIMITS.bioBlocks) }, (_, i) => ({ id: `s${i}`, title: 'x', text: '', vis: 'me' as const, by: '' })),
+      records: {
+        people: Array.from({ length: Math.min(n, LIMITS.people) }, (_, i) => ({ id: `s${i}`, name: 'x', portrait: null, char: null, who: '', attitude: 'unknown' as const, met: '', session: null, notes: '', tags: [], vis: 'me' as const, by: '' })),
+        diary: Array.from({ length: Math.min(n, LIMITS.diary) }, (_, i) => ({ id: `s${i}`, session: null, date: '', title: '', text: '', quick: [], vis: 'me' as const, by: '' })),
+        inventory: { vis: { '': 'me' }, items: Array.from({ length: Math.min(n, LIMITS.items) }, (_, i) => ({ id: `s${i}`, name: 'x', qty: 1, where: 'bag' as const, worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null, by: '' })) },
+        // two former owners left theirs too
+        pages: Array.from({ length: n }, (_, i) => page(`s${i}`, 'me', i < 25 ? body : '', ['', nameKey('Катя'), nameKey('Лев')][Math.floor(i / LIMITS.pages)])),
+      },
+    });
+    const elements: { [L in keyof typeof hers | 'bio']: SheetOp } = {
+      bio: { op: 'add', list: 'bio', item: { title: 'x', text: '', vis: 'me' } },
+      people: { op: 'add', list: 'people', item: { name: 'x', portrait: null, char: null, who: '', attitude: 'ally', met: '', session: null, notes: '', tags: [], vis: 'me' } },
+      diary: { op: 'add', list: 'diary', item: { session: null, date: '', title: '', text: '', quick: [], vis: 'me' } },
+      pages: { op: 'add', list: 'pages', item: { title: 'x', text: '', vis: 'me' } },
+      items: { op: 'add', list: 'items', item: { name: 'x', qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null } },
+    };
+    const answers = (rin: Partial<Character>) => {
+      const w = table({ rin });
+      const out: string[] = [];
+      for (const [list, op] of Object.entries(elements)) {
+        let n = 0;
+        while (code(patch(w, MIO, [op])) === 'ok') n++;
+        out.push(`${list} ${n}`);
+      }
+      const back = parseCharacterFile(JSON.parse(printCharacter(w.char('rin')!)), 'rin', testHooks());
+      assert.ok(back.ok, `the file reads back: ${JSON.stringify(back.ok ? null : back.issues[0])}`);
+      return out;
+    };
+    const plain = answers(secret(0, ''));
+    assert.deepEqual(plain, [`bio ${LIMITS.bioBlocks}`, `people ${LIMITS.people}`, `diary ${LIMITS.diary}`, `pages ${LIMITS.pages}`, `items ${LIMITS.items}`]);
+    assert.deepEqual(answers(secret(3, '')), plain);
+    assert.deepEqual(answers(secret(2 * LIMITS.pages + 50, '')), plain);
+
+    // long pages, until the sheet is full
+    const pages = (rin: Partial<Character>) => {
+      const w = table({ rin });
+      let n = 0;
+      while (code(patch(w, MIO, [{ op: 'add', list: 'pages', item: { title: 'x', text, vis: 'me' } }])) === 'ok') n++;
+      assert.ok(Buffer.byteLength(printCharacter(w.char('rin')!)) <= LIMITS.fileBytes.characters);
+      return n;
+    };
+    const free = pages(secret(0, ''));
+    assert.ok(free > 20 && free < LIMITS.pages, String(free));
+    assert.equal(pages(secret(25, text)), free);
+    assert.equal(pages({ ...secret(25, text), gmNotes: 'я'.repeat(LIMITS.notes) }), free);
+  });
+
   test('a sheet filled past what a player may write is still played by its owner, and made shorter', () => {
-    const pages = Array.from({ length: 31 }, (_, i) => page(`big${i}`, 'me', 'я'.repeat(i < 30 ? LIMITS.pageText : 5_000)));
+    const pages = Array.from({ length: 32 }, (_, i) => page(`big${i}`, 'me', 'я'.repeat(i < 31 ? LIMITS.pageText : 5_000)));
     const w = table({ rin: { vitals: { ...makeChar('rin').vitals, hp: 9, hpMax: 20 }, records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages } } });
     for (const hp of [10, 9, -1, 0, 12]) assert.equal(code(patch(w, MIO, [], opEnv(), { vitals: { hp } })), 'ok', `${hp}`);
     assert.equal(w.char('rin')!.vitals.hp, 12);
     assert.equal(code(patch(w, MIO, [{ op: 'patch', list: 'pages', id: 'big0', set: { title: 'Страница длиннее' } }])), 'limit');
     assert.equal(code(patch(w, MIO, [{ op: 'patch', list: 'pages', id: 'big0', set: { text: 'короче' } }])), 'ok');
+  });
+
+  test('a file full of what former owners wrote for themselves makes room, after a copy; without a copy nothing goes', () => {
+    const text = 'я'.repeat(LIMITS.pageText);
+    const theirs = Array.from({ length: 60 }, (_, i) => page(`s${i}`, 'me', text, nameKey(i < 30 ? 'Катя' : 'Лев')));
+    const add = (vis: Page['vis'], body: string): SheetOp[] => [{ op: 'add', list: 'pages', item: { title: 'x', text: body, vis } }];
+    for (const who of [MIO, GM]) {
+      const w = table({ rin: { records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages: [page('mine', 'me', 'СВОЁ'), page('gms', 'me', 'ВЕДУЩЕГО', ''), ...theirs] } } });
+      const copies: Character[] = [];
+      const write = (setAside: boolean, body: string) => patch(w, who, add('gm', body), { ...opEnv(), setAside: (c) => setAside && copies.push(c) > 0 });
+      // while there is room their pages stay
+      ok(write(true, 'короткая'));
+      assert.equal([w.char('rin')!.records.pages.length, copies.length].join(), '63,0');
+      let r = write(false, text);
+      for (let n = 0; r.ok && n < 10; n++) r = write(false, text);
+      assert.ok(!r.ok && r.code === 'limit' && r.msg?.includes(String(LIMITS.sheetBytes)), JSON.stringify(r));
+      assert.ok(w.char('rin')!.records.pages.some((p) => p.id === 's0'));
+      const before = w.char('rin')!;
+      ok(write(true, text));
+      assert.deepEqual(copies, [before]);
+      const left = w.char('rin')!.records.pages.map((p) => p.id);
+      assert.ok(left.includes('mine') && left.includes('gms') && !left.some((id) => /^s\d/.test(id)), left.join());
+    }
+  });
+
+  test('a write that is refused all the same takes nothing off the sheet and leaves no copy', () => {
+    const text = 'я'.repeat(LIMITS.pageText);
+    const many = (n: number, id: string, by?: string) => Array.from({ length: n }, (_, i) => page(`${id}${i}`, 'me', text, by));
+    const w = table({ rin: { records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages: [...many(30, 'g', ''), ...many(30, 'm'), page('f', 'me', 'мало', nameKey('Катя'))] } } });
+    let copies = 0;
+    const add = () => code(patch(w, MIO, [{ op: 'add', list: 'pages', item: { title: 'x', text, vis: 'me' } }], { ...opEnv(), setAside: () => ++copies > 0 }));
+    let said = add();
+    for (let i = 0; said === 'ok' && i < 9; i++) said = add();
+    assert.deepEqual([said, add(), add()], ['limit', 'limit', 'limit']);
+    assert.equal(copies, 0);
+    assert.ok(w.char('rin')!.records.pages.some((p) => p.id === 'f'));
   });
 
   test('what the whole party reads of one sheet has a limit', () => {
@@ -521,14 +609,14 @@ describe('what is private belongs to its author, not to the sheet', () => {
     assert.equal(code(patch(w, KATYA, [{ op: 'patch', list: 'pages', id: 'p-me', set: { text: 'x' } }])), 'not-found');
     assert.equal(code(patch(w, KATYA, [{ op: 'patch', list: 'bio', id: 'undisclosed', set: { vis: 'party' } }])), 'not-found');
     assert.equal(code(patch(w, KATYA, [{ op: 'quick', id: 'd1', text: 'x' }])), 'not-found');
-    ok(patch(w, KATYA, [{ op: 'remove', list: 'pages', id: 'p-me' }]));
+    assert.equal(code(patch(w, KATYA, [{ op: 'remove', list: 'pages', id: 'p-me' }])), 'not-found');
     assert.ok(w.char('rin')!.records.pages.some((p) => p.id === 'p-me'));
     ok(patch(w, KATYA, [{ op: 'order', list: 'pages', ids: ['p-party', 'p-gm'] }]));
     assert.deepEqual(w.char('rin')!.records.pages.map((p) => p.id), ['p-me', 'p-party', 'p-gm']);
     const item = { name: 'Фонарь', qty: 1, where: 'bag' as const, worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null };
     // the author's private item is not there for her; her own inventory works
     assert.equal(code(patch(w, KATYA, [{ op: 'patch', list: 'items', id: 'knife', set: { qty: 2 } }])), 'not-found');
-    ok(patch(w, KATYA, [{ op: 'remove', list: 'items', id: 'knife' }]));
+    assert.equal(code(patch(w, KATYA, [{ op: 'remove', list: 'items', id: 'knife' }])), 'not-found');
     assert.ok(w.char('rin')!.records.inventory.items.some((i) => i.id === 'knife'));
     ok(patch(w, KATYA, [{ op: 'add', list: 'items', item }, { op: 'set', set: { inventoryVis: 'party' } }]));
     // an id an element she does not get holds is replaced quietly

@@ -477,8 +477,8 @@ test('the pictures shown: a flood of talk pushes none out, a new recording keeps
   const all = [mio, katya];
   const journal = createJournal({ clock: fakeClock().now, sockets: () => all.map((p) => p.socket), cap: 2, shown: { lines: () => saved.at(-1) ?? [], keep: (l) => void saved.push(l) } });
   const asset = `${'a1'.repeat(10)}.png` as AssetId;
-  journal.picture({ asset, title: 'Письмо' }, ['Мио']);
-  journal.picture({ asset, title: 'Вид' }, null);
+  journal.picture({ id: 'p1', asset, title: 'Письмо' }, ['Мио']);
+  journal.picture({ id: 'p2', asset, title: 'Вид' }, null);
   for (let i = 0; i < 5; i++) journal.say(katya.socket, { text: `${i}`, to: 'all' });
   const titles = (p: Probe) => journal.history(p.socket).flatMap((e) => (e.kind === 'picture' ? [[e.title, e.shelf === true]] : []));
   assert.deepEqual(titles(mio), [['Письмо', false], ['Вид', false]]);

@@ -52,8 +52,11 @@ export function holdsFiles(dir) {
   }
 }
 
-/** Whether the campaign of this copy of the program lies in the program's own folder: there it stays. */
-export const campaignInside = (root = ROOT) => holdsFiles(join(root, 'campaign'));
+/**
+ * Whether the campaign of this copy of the program lies in the program's own folder: there it stays. So too between two of
+ * the renames that put an archive in its place, when there is none (server/campaign-moves.ts).
+ */
+export const campaignInside = (root = ROOT) => holdsFiles(join(root, 'campaign')) || existsSync(join(root, '.restoring', 'moves.json'));
 
 /**
  * Where a copy without a campaign in it keeps its data: the usual place for the data of programs, which no cloud

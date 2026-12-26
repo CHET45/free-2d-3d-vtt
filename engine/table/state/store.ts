@@ -3,16 +3,16 @@
 
 import { nameKey, newId, textTag } from '../../../shared/ids.ts';
 import { starter } from '../../../shared/starter.ts';
-import type { Issue } from '../../../shared/issue.ts';
-import type { AssetKind, CampaignSettings, Counter, Id, LibraryItem, PathSeg, Settings, TokenState, Vec3, Vitals } from '../../../shared/model.ts';
+import type { AssetKind, CampaignSettings, Counter, Id, PathSeg, Settings, TokenState, Vec3, Vitals } from '../../../shared/model.ts';
 import { pathEnd } from '../../../shared/path.ts';
 import { PROTOCOL } from '../../../shared/protocol.ts';
 import { authoredPart } from '../../../shared/epoch.ts';
 import type {
   Waiting as AtDoor,
-  ActReq, StateReq, CastEvent, CharCreateReq, CharPatch, CharSet, CounterOp, Delta, FileAction, FileProblem, LibOp, Notice, ObjectOp, RosterEntry, SheetOp,
+  ActReq, StateReq, CastEvent, CharCreateReq, CharPatch, CharSet, CounterOp, Delta, FileAction, FileProblem, LibOp, LibraryListing, Notice, RemovedItem, ObjectOp, RosterEntry, SheetOp,
   Snapshot, TextEdit, TokenAddReq, TokenMove, TokenPatchReq, TurnOp,
 } from '../../../shared/protocol.ts';
+import { hpOpened } from '../../../shared/view.ts';
 import type { AbilityView, CharView, EnvHead, Hp, ObjectView, TokenView, TurnView } from '../../../shared/view.ts';
 import * as can from './can.ts';
 import { emptyMirror, placed, reduce } from './mirror.ts';
@@ -88,6 +88,8 @@ export interface TableStore {
   nameOf(tokenId: Id): string;
   /** HP as this viewer may see it: the token's own copy, the sheet's, the card's, or null. */
   hpOf(t: Target): Hp | null;
+  /** Whether the GM opened the hit points of a figurine to the players (`hpOpened`); false on any screen but his. */
+  hpShown(tokenId: Id): boolean;
   /** Counters as this viewer may see them, else []. */
   countersOf(t: Target): Counter[];
   myChars(): CharView[];
@@ -175,6 +177,9 @@ export interface TableStore {
   claimChar(id: Id): Promise<{ ok: true } | Fail>;
   releaseChar(id: Id): Promise<{ ok: true } | Fail>;
   deleteChar(id: Id): Promise<{ ok: true } | Fail>;
+  /** GM only: the deleted characters that can be brought back, and one of them back; `id`: the one it has now. */
+  removedChars(): Promise<{ ok: true; items: RemovedItem[] } | Fail>;
+  restoreChar(r: Pick<RemovedItem, 'id' | 'copy'>): Promise<{ ok: true; id: Id } | Fail>;
   addTokens(req: TokenAddReq): Promise<({ ok: true; ids: Id[] }) | Fail>;
   removeTokens(ids: Id[]): Promise<{ ok: true } | Fail>;
   /** The server assigns the id, so a new counter appears with the delta. */
@@ -202,7 +207,7 @@ export interface TableStore {
   /** GM. Answers `offline` without touching the wire while the phase is not `ready`. */
   objectSet(op: ObjectOp): Promise<({ ok: true; ids: Id[] }) | Fail>;
   /** GM. */
-  objectLib(op: LibOp): Promise<({ ok: true; items: LibraryItem[]; issues: Issue[] }) | Fail>;
+  objectLib(op: LibOp): Promise<({ ok: true } & LibraryListing) | Fail>;
 
   // ── events ──
   on(topics: Topic | Topic[], fn: (c: Change) => void): () => void;
@@ -956,6 +961,10 @@ export function createStore(deps: StoreDeps): TableStore {
       const c = charView(t.char);
       return c ? publicHp(c) : null;
     },
+    hpShown(id) {
+      const t = tokenView(id);
+      return t !== undefined && mirror.me.role === 'gm' && charView(t.char)?.kind === 'npc' && hpOpened(t, () => tokensOfChar(t.char));
+    },
     countersOf(t) {
       const own = ownVitals(t);
       if (own) return own.counters;
@@ -1061,6 +1070,8 @@ export function createStore(deps: StoreDeps): TableStore {
     claimChar: (id) => ask('char:claim', { id }),
     releaseChar: (id) => ask('char:release', { id }),
     deleteChar: (id) => ask('char:delete', { id }),
+    removedChars: () => ask<{ items: RemovedItem[] }>('char:removed', {}),
+    restoreChar: ({ id, copy }) => ask<{ id: Id }>('char:restore', { id, copy }),
     addTokens: (req) => ask<{ ids: Id[] }>('token:add', req),
     removeTokens: (ids) => ask('token:remove', stepped({ ids }, step)),
     addCounter(t, name) {
@@ -1096,7 +1107,7 @@ export function createStore(deps: StoreDeps): TableStore {
     env: () => mirror.env,
     // a control of the objects waits for its delta, so a page that is not synced has nothing to send it from
     objectSet: (op) => (live() ? ask<{ ids: Id[] }>('object:set', { op }) : Promise.resolve(offline())),
-    objectLib: (op) => (live() ? ask<{ items: LibraryItem[]; issues: Issue[] }>('object:lib', { op }) : Promise.resolve(offline())),
+    objectLib: (op) => (live() ? ask<LibraryListing>('object:lib', { op }) : Promise.resolve(offline())),
 
     on(topics, fn) {
       const list = Array.isArray(topics) ? topics : [topics];

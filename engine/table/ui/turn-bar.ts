@@ -8,6 +8,7 @@ import { classMap } from 'lit-html/directives/class-map.js';
 import type { TurnOut } from '../../shell/layout.ts';
 import { isPhone, onPhone } from '../../shell/phone.ts';
 import type { TurnSource } from '../../shell/shell.ts';
+import { panelBox } from '../../shell/ui-scale.ts';
 import { roundLabel } from '../state/turn.ts';
 import type { Table } from '../table.ts';
 import { createTurnWord, turnStrip } from './turn-strip.ts';
@@ -29,7 +30,7 @@ const HYSTERESIS = 2;
 
 export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions = {}): TurnBarView {
   const { store } = table;
-  const widthOf = o.width ?? ((el: Element) => el.getBoundingClientRect().width);
+  const widthOf = o.width ?? ((el: Element) => panelBox(el).width);
   let reported: { full: number; short: number; min: number } | null = null;
   /** The bar is drawn once the first snapshot came, and stays: a lost link greys it instead of hiding it. */
   let seen = false;

@@ -9,6 +9,7 @@ import { html, nothing } from 'lit-html';
 import type { TemplateResult } from 'lit-html';
 import type { Id } from '../../shared/model.ts';
 import { icon } from '../shell/icons.ts';
+import { pageBox } from '../shell/ui-scale.ts';
 import type { TableHost } from '../table/host.ts';
 import type { Table, TableSlots } from '../table/table.ts';
 import { chosenOf } from './table/figure-group.ts';
@@ -88,7 +89,7 @@ export function mountTouch(table: Table<TableHost>, o: TouchHost): () => void {
     const ids = chosen.ids();
     return html`<span>${t`Выбрано фигурок: ${ids.length}`}</span>
       ${ids.length > 1 ? html`<button type="button" class="sh-btn" @click=${(e: Event) => {
-        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const r = pageBox(e.currentTarget as HTMLElement);
         hushHint();
         table.records.figurineMenu(ids[0], r.left + r.width / 2, r.top);
       }}>${t('Действия')}</button>` : nothing}`;

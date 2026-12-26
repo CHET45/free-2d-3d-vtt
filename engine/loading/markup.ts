@@ -91,7 +91,7 @@ background:linear-gradient(90deg,#6d4aff,#9b7bff 55%,#c8644a);transition:transfo
 .bl-bar::after{content:'';position:absolute;top:0;bottom:0;left:0;width:30%;
 background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:bl-shine 1.6s ease-in-out infinite;will-change:transform}
 .bl-line{display:flex;justify-content:space-between;gap:16px;width:min(360px,76vw);font-size:13px;color:#b9b0cc}
-.bl-pct{font-variant-numeric:tabular-nums;color:#d9cfff}
+.bl-pct{white-space:nowrap;font-variant-numeric:tabular-nums;color:#d9cfff}
 .bl-fun{min-height:1.4em;font-size:14px;color:#ddd5ee}
 .bl-fun.bl-new{animation:bl-in .6s ease-out 1}
 .bl-roll{min-height:1.4em;font-size:12.5px;color:#9d93b3}
@@ -106,5 +106,5 @@ background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);
 @keyframes bl-rise{0%{transform:translateY(0) scale(.6);opacity:0}12%{opacity:.9}80%{opacity:.6}100%{transform:translateY(-105vh) scale(1.1);opacity:0}}
 @keyframes bl-shine{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
 @keyframes bl-in{0%{opacity:0;transform:translateY(4px)}100%{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.bl-ring,.bl-die,.bl-spin,.bl-glow,.bl-sparks i,.bl-bar::after{animation-duration:20s!important}}
+@media (prefers-reduced-motion:reduce){.bl-ring,.bl-die,.bl-spin,.bl-glow,.bl-fun.bl-new{animation:none!important}.bl-sparks,.bl-bar::after{display:none}}
 `;

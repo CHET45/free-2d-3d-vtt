@@ -6,13 +6,13 @@
 // setting. <n> tells apart copies of one second.
 
 import fs from 'node:fs';
-import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Result } from '../../shared/issue.ts';
 import type { Collection, Id } from '../../shared/model.ts';
 
-/** 'pending': edits the server held in memory and could not write when it stopped; 'decided': such a copy once they are in the file after all, or the GM took them or turned them down. 'lenient': a file read with something left out. 'fit': the table right after its map got another size. */
-export type BackupReason = 'overridden' | 'outside' | 'deleted' | 'broken' | 'corrupt' | 'pending' | 'decided' | 'lenient' | 'start' | 'replaced' | 'map' | 'meta' | 'fit' | 'cleared' | `v${number}`;
+/** 'pending': edits the server held in memory and could not write when it stopped; 'decided': such a copy once they are in the file after all, or the GM took them or turned them down. 'returned': a .deleted copy the GM brought back since. 'lenient': a file read with something left out. 'fit': the table right after its map got another size. */
+export type BackupReason = 'overridden' | 'outside' | 'deleted' | 'returned' | 'broken' | 'corrupt' | 'pending' | 'decided' | 'lenient' | 'start' | 'replaced' | 'map' | 'meta' | 'fit' | 'cleared' | `v${number}`;
 
 /** A collection of the table, or a folder of the campaign the server or a tool writes outside them. */
 export type BackupFolder = Collection | 'library' | 'library-drafts' | 'scenes';
@@ -33,7 +33,7 @@ export interface Backups {
   withPending(collection: Collection): Promise<Id[]>;
   /**
    * The newest .pending copy that `parse` accepts: its file name and moment (ms, whole seconds). null: none, or the entity
-   * was removed since (a .deleted copy after it).
+   * was removed since (a .deleted copy after it, brought back or not).
    */
   newestPending<T>(collection: Collection, id: Id, parse: (bytes: Uint8Array) => Result<T>): Promise<Pending<T> | null>;
   /**
@@ -41,7 +41,21 @@ export interface Backups {
    * their bytes stay as they are. Throws what the disk throws.
    */
   decided(collection: Collection, id: Id, name: string, older: boolean): void;
+  /** What was removed from a collection and never brought back: every .deleted copy, the newest `max` of them, newest first. */
+  removed(collection: BackupFolder, max: number): Promise<Removed[]>;
+  /** One of them by its name; null: there is none, or it was brought back. */
+  removedOne(collection: BackupFolder, id: Id, copy: string): Promise<Removed | null>;
+  /**
+   * A thing stands in its folder again without «Вернуть»: a removal that failed, a file put back by hand. The newest .deleted
+   * copy, when `same` says that it is that very thing, is no longer offered as removed. Throws what the disk throws.
+   */
+  cameBack(collection: BackupFolder, id: Id, same: (bytes: Buffer) => boolean): Promise<void>;
+  /** The .deleted copy was brought back: renamed to .returned, its bytes stay. Throws what the disk throws. */
+  returned(collection: BackupFolder, id: Id, copy: string): Promise<void>;
 }
+
+/** A copy made at a removal: its file name and moment (ms, whole seconds). */
+export interface Removed { id: Id; copy: string; at: number; bytes: Buffer }
 
 export interface Pending<T> { name: string; at: number; value: T }
 
@@ -79,6 +93,12 @@ function stampOf(ms: number): string {
 function timeOf(stamp: string): number {
   const part = (from: number, to: number) => Number(stamp.slice(from, to));
   return Date.UTC(part(0, 4), part(4, 6) - 1, part(6, 8), part(9, 11), part(11, 13), part(13, 15));
+}
+
+async function markReturned(folder: string, copy: string): Promise<void> {
+  const to = path.join(folder, copy.replace(/\.deleted\.json$/, '.returned.json'));
+  // the numbers of a second are shared by all reasons, so the name is free; a rename must never land on a copy
+  if (!fs.existsSync(to)) await rename(path.join(folder, copy), to);
 }
 
 const byAge = (a: Copy, b: Copy) => (a.stamp === b.stamp ? a.n - b.n : a.stamp < b.stamp ? -1 : 1);
@@ -322,7 +342,7 @@ export function openBackups(dir: string, clock: () => number): Backups {
     async newestPending(collection, id, parse) {
       const folder = folderOf(collection, id);
       const copies = asMade(await copiesIn(folder), clock());
-      for (let i = copies.length - 1; i >= 0 && copies[i].reason !== 'deleted'; i--) {
+      for (let i = copies.length - 1; i >= 0 && copies[i].reason !== 'deleted' && copies[i].reason !== 'returned'; i--) {
         if (copies[i].reason !== 'pending') continue;
         const bytes = await readFile(path.join(folder, copies[i].name)).catch(() => null);
         const parsed = bytes && parse(bytes);
@@ -341,6 +361,39 @@ export function openBackups(dir: string, clock: () => number): Backups {
         // the numbers of a second are shared by all reasons, so the name is free; a rename must never land on a copy
         if (!fs.existsSync(to)) fs.renameSync(path.join(folder, copy.name), to);
       }
+    },
+
+    async removed(collection, max) {
+      const ids = await readdir(path.join(dir, collection)).catch((e: unknown) => {
+        if (codeOf(e) === 'ENOENT') return [];
+        throw e;
+      });
+      const found: Array<Copy & { id: Id }> = [];
+      for (const id of ids) {
+        // a stray file among the folders holds no copies
+        const copies = await copiesIn(path.join(dir, collection, id)).catch(() => []);
+        found.push(...copies.filter((c) => c.reason === 'deleted').map((c) => ({ ...c, id })));
+      }
+      const out: Removed[] = [];
+      for (const c of asMade(found.sort(byAge), clock()).reverse().slice(0, max)) {
+        const bytes = await readFile(path.join(dir, collection, c.id, c.name)).catch(() => null);
+        if (bytes) out.push({ id: c.id, copy: c.name, at: timeOf(c.stamp), bytes });
+      }
+      return out;
+    },
+
+    async removedOne(collection, id, copy) {
+      const folder = folderOf(collection, id);
+      const found = (await copiesIn(folder)).find((c) => c.name === copy && c.reason === 'deleted');
+      return found ? { id, copy, at: timeOf(found.stamp), bytes: await readFile(path.join(folder, copy)) } : null;
+    },
+
+    returned: (collection, id, copy) => markReturned(folderOf(collection, id), copy),
+
+    async cameBack(collection, id, same) {
+      const folder = folderOf(collection, id);
+      const last = asMade((await copiesIn(folder)).filter((c) => c.reason === 'deleted'), clock()).at(-1);
+      if (last && same(await readFile(path.join(folder, last.name)))) await markReturned(folder, last.name);
     },
   };
 }

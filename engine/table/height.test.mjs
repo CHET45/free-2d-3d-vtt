@@ -25,6 +25,7 @@ test('a player sets the height of his own figurine from its menu, and has no suc
   const form = document.body.querySelector('.cond-pop');
   const box = form.querySelector('.inp');
   assert.equal(box.value, '30');
+  assert.ok(document.activeElement === box, 'a number typed at once goes into the field');
   type(box, '60');
   form.dispatchEvent(new FakeEvent('submit', { bubbles: true, cancelable: true }));
   await new Promise((done) => setTimeout(done, 200));

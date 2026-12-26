@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { createInputCore } from './input-core.ts';
 
-const { bindStageKeys, BOTTOM_PANEL_PX, createEdgeHold, cycle, edgeShift, enterCasts, enterOnStage, leaveControl, onStage, openStage, PAN_STEP_PX, TOP_ROW_PX, ZOOM_STEP } = await import('./stage-keys.ts');
+const { bindStageKeys, BOTTOM_PANEL_PX, createEdgeHold, cycle, edgeShift, enterCasts, enterOnStage, onStage, openStage, PAN_STEP_PX, reachByTab, TOP_ROW_PX, toStage, ZOOM_STEP } = await import('./stage-keys.ts');
 
 beforeEach(() => dom.reset());
 
@@ -27,6 +27,26 @@ test('a point near an edge asks the view to move by what it lacks of the room; i
   assert.deepEqual(edgeShift(10, 60, box), [10 - 80, 60 - 136]);
   // a box narrower than twice the room: its middle
   assert.deepEqual(edgeShift(10, 300, { x: 0, y: 0, w: 100, h: 600 }), [10 - 50, 0]);
+});
+
+test('the frame of the stage is for the keys: a mouse never sees it, not after a hotkey either', () => {
+  const canvas = document.createElement('canvas');
+  document.body.appendChild(canvas);
+  let keys = false;
+  canvas.matches = (q) => q === ':focus-visible' && keys;
+  reachByTab(canvas);
+  const on = (type, more = {}) => {
+    canvas.dispatchEvent(Object.assign(new Event(type), more));
+    return canvas.classList.contains('by-key');
+  };
+  assert.equal(on('focus'), false, 'by a click');
+  keys = true;
+  assert.equal(on('keydown', { key: 'r' }), false, 'a hotkey');
+  assert.equal(on('keydown', { key: 'Tab' }), true, 'Tab chooses figurines');
+  assert.equal(on('pointerdown'), false, 'the mouse again');
+  on('blur');
+  assert.equal(on('focus'), true, 'reached by Tab');
+  assert.equal(on('blur'), false);
 });
 
 test('arrows pan and «+», «−» zoom the view, not while it is held, not from a window, not after a figurine took them', () => {
@@ -118,7 +138,7 @@ test('an edge slides the view once the finger was away from it or goes on into i
   assert.deepEqual(openStage({ x: 5, y: 10, w: 1000, h: 700 }, 300), { x: 5, y: 10 + TOP_ROW_PX, w: 700, h: 700 - TOP_ROW_PX - BOTTOM_PANEL_PX });
 });
 
-test('Enter casts from the stage and from the cell the aim began at; another control keeps its own Enter, and a digit takes the focus off it', () => {
+test('Enter casts from the stage and from the cell the aim began at; another control keeps its own Enter, and an aim begun by a digit takes the focus to the map', () => {
   const button = (cls, host = document.body) => {
     const b = document.createElement('button');
     b.className = cls;
@@ -131,15 +151,21 @@ test('Enter casts from the stage and from the cell the aim began at; another con
   const cancel = button('sh-btn');
   cancel.focus();
   assert.equal(enterCasts(), false);
-  leaveControl();
-  assert.equal(document.activeElement, document.body);
+  const map = document.createElement('canvas');
+  map.setAttribute('tabindex', '0');
+  document.body.appendChild(map);
+  reachByTab(map);
+  map.matches = (q) => q === ':focus-visible';
+  toStage();
+  assert.equal(document.activeElement, map);
+  assert.equal(map.classList.contains('by-key'), false, 'no frame: a hotkey is not the way of Tab');
   assert.equal(enterCasts(), true);
   const dock = document.createElement('section');
   dock.className = 'sh-dock';
   document.body.appendChild(dock);
   const inDock = button('sh-btn', dock);
   inDock.focus();
-  leaveControl();
+  toStage();
   assert.equal(document.activeElement, inDock, 'the focus of a window stays its own');
   assert.equal(enterCasts(), false);
 });

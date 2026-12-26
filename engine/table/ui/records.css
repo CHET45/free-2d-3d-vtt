@@ -52,7 +52,7 @@ button.rec-t:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px;
 .rec .two-step.small { padding: 1px 8px; font-size: 12px; }
 
 /* #quick: over the bottom panel, centred on it, 460 px */
-.hud > .rec-quick { position: absolute; left: var(--sh-hx); bottom: calc(var(--sh-hh) + 22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); box-sizing: border-box; width: min(460px, calc(100vw - 32px)); padding: 8px; z-index: 35; font: 14px / 1.4 system-ui, 'Segoe UI', sans-serif; color: var(--tx); }
+.hud > .rec-quick { position: absolute; left: var(--sh-hx); bottom: calc(var(--sh-hh) + 22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); box-sizing: border-box; width: min(460px, calc(100vw / var(--ui, 1) - 32px)); padding: 8px; z-index: 35; font: 14px / 1.4 system-ui, 'Segoe UI', sans-serif; color: var(--tx); }
 .hud > .rec-quick[hidden] { display: none; }
 .hud > .rec-quick:not([hidden]) { display: flex; gap: 6px; align-items: center; }
 .rec-quick > .rec-f { flex: 1; min-width: 0; }

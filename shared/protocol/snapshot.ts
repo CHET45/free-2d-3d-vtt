@@ -6,6 +6,7 @@ import type { MaskState } from '../mask.ts';
 import type { FloorsView } from '../map2d.ts';
 import type { SketchView } from '../sketch.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TableView, TokenView, TurnView } from '../view.ts';
+import type { SceneGoing } from './desk.ts';
 import type { FileProblem } from './campaign.ts';
 import type { CastEvent } from './casts.ts';
 import type { DeckPicture, JournalEntry } from './journal.ts';
@@ -112,5 +113,7 @@ export interface SnapshotEvents {
    * The table goes to another scene: this server closes now, and the next one answers at the same address. The new scene
    * may still fail to start, and then the old one comes back. `title`: its name, for the GM's pages alone.
    */
-  'scene:leave'(title?: string): void;
+  'scene:leave'(title?: string, what?: 'campaign'): void;
+  /** GM sockets: a change of scene is being made ready; null: it is over, and the table stays. */
+  'scene:going'(going: SceneGoing | null): void;
 }

@@ -71,7 +71,8 @@ docker compose run --rm --no-deps -v ./campaign.zip:/from.zip:ro table node tool
 docker compose up -d
 ```
 
-  It replaces the campaign; the one before stays in the volume, in a folder `/data/before-restore-…`.
+  It replaces the campaign; the one before stays in the volume, in a folder `/data/before-restore-…`. If something private to
+  the players would be lost, the command asks; where nobody can answer, it names [the option to add](campaign.md#a-campaign-from-an-archive).
 
 Run one container on a volume: two servers would write over each other's files. A second one does not start while the first
 lives; after a hard stop the next start looks for up to half a minute whether the first is gone. A table that falls three

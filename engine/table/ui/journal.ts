@@ -342,6 +342,10 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     refresh();
   });
   const offLine = journal.onLine((e) => {
+    if (unread && e.kind === 'picture' && store.phase() === 'ready') {
+      unread.seen(e);
+      look();
+    }
     if (!pops || store.phase() !== 'ready' || !isPrivate(e, store.me()) || (open() && readEnd)) return;
     const l = lineView(e, ctx());
     if (l.kind === 'msg' && l.body.type === 'text') pops.show({ who: l.who, color: l.color, note: l.body.note ?? '', text: l.body.text });

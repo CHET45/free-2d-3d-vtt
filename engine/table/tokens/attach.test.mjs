@@ -221,6 +221,7 @@ function fakeStore({ gm = false } = {}) {
     charOf: (id) => s.charMap.get(s.tokenMap.get(id)?.char),
     tokensOf: (charId) => [...s.tokenMap.values()].filter((t) => t.char === charId),
     hpOf: ({ char }) => s.charMap.get(char)?.hp ?? null,
+    hpShown: () => false,
     canAct(id) {
       const c = s.charOf(id);
       return gm || (c?.view === 'sheet' && !s.stopped);

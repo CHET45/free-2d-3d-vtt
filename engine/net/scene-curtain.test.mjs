@@ -4,14 +4,15 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCurtain, CURTAIN_MS } from './scene-curtain.ts';
+import { createCurtain, CURTAIN_MS, curtainStep } from './scene-curtain.ts';
 
 function setup() {
   const s = { now: 0, drawn: [], off: 0, told: [] };
   const c = createCurtain({
     now: () => s.now,
-    draw: (title) => {
+    draw: (title, _what, at) => {
       s.drawn.push(title);
+      s.at = at;
       return () => s.off++;
     },
     changed: (up) => s.told.push(up),
@@ -59,4 +60,21 @@ test('past its time the curtain goes after a check that found nothing, and falls
   c.raise();
   c.stayed(true);
   assert.equal(c.up(), true, 'the loss before counts no more');
+});
+
+test('the curtain says what is going on: first the scene before is closed, and the new one starts once the link is cut', () => {
+  const { s, c } = setup();
+  c.raise('Двор');
+  assert.deepEqual(s.at(), { cut: false, ms: 0 });
+  s.now = 900;
+  c.linked(false);
+  s.now = 7300;
+  assert.deepEqual(s.at(), { cut: true, ms: 7300 });
+  const [saving, starting] = [curtainStep({ cut: false, ms: 300 }), curtainStep({ cut: true, ms: 7300 })];
+  assert.match(saving.status, /закрывает прежнюю сцену/);
+  assert.match(starting.status, /новая запускается/);
+  assert.ok(saving.share > 0 && starting.share > saving.share && starting.share < 1);
+  assert.deepEqual([saving.seconds, starting.seconds], [null, 7], 'a short wait is not counted');
+  assert.match(curtainStep({ cut: false, ms: 0 }, 'campaign').status, /кампанию/);
+  assert.doesNotMatch(curtainStep({ cut: true, ms: 0 }, 'campaign').status, /сцен/);
 });

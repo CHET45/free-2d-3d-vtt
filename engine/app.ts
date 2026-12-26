@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import './style.css';
 import './shell/shell.css';
+import './shell/contrast.css';
 import { t } from '../shared/i18n.ts';
 import { createActions } from './app/actions.ts';
 import { createAir } from './app/air.ts';
@@ -33,6 +34,7 @@ import { createView } from './app/view.ts';
 import { bindWheel } from './app/wheel.ts';
 import { attachCeilings } from './ceiling.ts';
 import { cameBackText, lostBefore } from './context-loss.ts';
+import { reachByTab } from './stage-keys.ts';
 import { createMaterials } from './core/materials.ts';
 import { createInput } from './input.ts';
 import { createLoop } from './loop.ts';
@@ -104,7 +106,7 @@ function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, quality, f
   }
   const canvas = renderer.domElement;
   // Tab reaches the scene: there it chooses the viewer's figurines, the arrows lead them or move the camera (stage-keys.ts)
-  canvas.tabIndex = 0;
+  reachByTab(canvas);
   canvas.setAttribute('aria-label', t('Сцена: Tab — своя фигурка, стрелки — ход или камера'));
   const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 

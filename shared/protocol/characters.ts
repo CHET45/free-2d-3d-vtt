@@ -120,10 +120,30 @@ export interface CharCreateReq {
 }
 export interface CharPatchReq { id: Id; set: CharSet }
 
+/** Something deleted that can be brought back: a character or a thing of the library, as its copy in backups has it. */
+export interface RemovedItem {
+  /** The id it had. */
+  id: Id;
+  /** Which deletion: the file name of the copy. */
+  copy: string;
+  name: string;
+  /** When it was deleted, ms. */
+  at: number;
+  /** Of a character: whose he was; null: nobody's. */
+  owner?: string | null;
+}
+
 export interface CharacterRequests {
   'char:create':    { req: CharCreateReq;                                            res: { id: Id } };
   'char:patch':     { req: CharPatchReq;                                             res: { rev: number } };
   'char:claim':     { req: { id: Id };                                               res: {} };
   'char:release':   { req: { id: Id };                                               res: {} };
   'char:delete':    { req: { id: Id };                                               res: {} };
+  /** GM only: the deleted characters, newest first, at most LIMITS.removedList. */
+  'char:removed':   { req: {};                                                       res: { items: RemovedItem[] } };
+  /**
+   * GM only: a deleted character back in the campaign, with his owner and without figurines. `id`: the one he has now, another
+   * than he had when somebody else took that one meanwhile. `not-found`: brought back already, or the copy is gone.
+   */
+  'char:restore':   { req: { id: Id; copy: string };                                 res: { id: Id } };
 }

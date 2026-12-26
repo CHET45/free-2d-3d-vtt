@@ -60,7 +60,7 @@ The console names the reason of most troubles itself: **Settings** → **Server 
 | A flat map was saved wrongly | **Set up the map** → **Earlier versions** |
 | A scene was deleted | **Scenes** → tick **Edit the list (all scenes)** → “Deleted” |
 | A picture or a sound was removed | It waits 30 days in the bin: **Settings** → “Pictures of the campaign”, sounds in **Music** |
-| A character was deleted | Its file lies in `backups/characters/<id>/` of the campaign's folder, marked `.deleted`. Copy it into `characters/` as `<id>.json` |
+| A character was deleted | **Figures**, “Deleted” at the bottom, **Restore**: the sheet and the owner are the same, put the figure down yourself |
 | A player walked through a wall | **Restore** in the line above the bottom panel |
 
 ## The picture is slow or stops

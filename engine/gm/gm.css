@@ -90,6 +90,13 @@ body.gm-mode .caption {
 .gm-storage li { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; gap: 12px; }
 .gm-storage li > :not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .gm-storage li > :nth-child(2) { color: var(--muted); }
+/* «Кампания из архива» (table/open-archive.ts) */
+.gm-archive { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.gm-archive-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gm-archive + .gm-check { align-items: flex-start; }
+/* a change of scene under way (scene-going.ts) */
+.gm-going-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; }
+.gm-going-time { font-variant-numeric: tabular-nums; color: var(--muted); }
 /* «Картинки кампании» and the choice «Из загруженных…» */
 .gm-pictures { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .gm-pictures li { display: flex; align-items: center; gap: 10px; }

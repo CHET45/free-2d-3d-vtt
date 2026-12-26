@@ -20,11 +20,14 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - `Esc` with a figure in your hand no longer takes it from the place where the game master put it meanwhile, also while the connection was lost.
 - **Abilities without a mouse.** After the digit of an ability `Tab` goes round the figures you see in range, the nearest first,
   the arrows lead the point of an area by cells (in 3D by steps along the floor) or turn a cone, `Enter` casts and `Esc`
-  cancels. The name, the distance and “2 of 5” are shown and read out.
+  cancels. The name, the distance and “2 of 5” are shown and read out, and that you stand in the area yourself.
 - An ability that spends a counter says before the aim which counter the sheet lacks or has too little of, and where to add it; the
   answer used to be “check the target”. A counter added by hand is found by its name.
+- **Set up the map**: the cells of a square drawn with “Cell by the picture” may be counted after it is drawn, as the guide says; a door
+  at the end of a passage goes into the wall between its corners, where the table used to answer “Too narrow”.
 - **The circle of speed** in 3D ends at closed doors and at the edge of what your party has explored. Before, it was drawn through
   a closed door and showed the shape of the room behind it. On the 3D view of a flat map it ends at the walls too.
+- On a flat map a figure that stands at a door no longer covers it: a click or a tap on the door opens it.
 - **On a phone** a lost link is told in words, not by a red dot alone, and the lines about the link, the pause and the camera
   stand under the round and the order of turns, not over them. The card about a browser without the graphics card covers them no longer.
 - **On a phone** the map slides by itself while a finger carrying a figure stays near the edge of the screen, so a figure
@@ -40,6 +43,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   language of the page that rolled, and a refusal in Russian or without its reason. A scene of your own can give a title in both.
 - A large picture laid into a scene's folder by hand gets its smaller copy the first time the game master opens the scene:
   players' phones no longer load the whole picture, nor, once it is made, does the game master's own.
+- **The size of the interface**: “⋯” → “Normal”, “Larger” or “Largest” makes the panels, menus and windows bigger. The map and
+  the labels on it keep their size, only a map just opened is fitted into the room the panels leave. The screen for a television takes the largest by itself. With “less motion” set in the system the console, the log
+  and the sheet stand still too, and in its high contrast mode the buttons, what is chosen and the place of the keyboard can be seen.
+  At every size the top left row now ends before an open dock, a window taken off the dock is no higher than the scene, and the party's portraits stand below the list of floors.
 - **Keyboard in windows.** A popup takes the focus on its first button and gives it back when it closes; the lobby, a shown
   picture and the help card keep `Tab` inside; records in “Notes” and the enlargement of a shown picture open with `Enter`.
 - **The height of a figure on a flat map**: “Height…” in its menu, in feet, for one that flies or stands on a balcony. The figure
@@ -59,18 +66,23 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   rolled for each of yours; the players roll for themselves. A prepared encounter can do the same as it is placed. **Remove the fallen** in the list of
   the order and in that menu takes your figures at zero hit points off the scene; one Ctrl+Z brings them back.
   When the last of the order leaves on its turn, nobody goes twice: **Next turn** begins the next round.
+- **Names on a flat map no longer lie on each other.** Where figures stand close, a name goes under its figure, and one with no
+  room on either side waits: the bar of hit points stays, and a hover, a choice or a closer look shows the name. Nothing jumps
+  while figures move. Long names go in lines and are never cut, in 3D too.
 - **How wounded an enemy is.** A switch in “What the players may do”, off at first: the players and the television read
   “unhurt”, “wounded” or “barely standing” with a bar under the name of an NPC. Their pages get no hit points, and
   a blow that leaves the word as it was is not told to them. **Show its hit points to the players** in the menu of a figure
-  opens the numbers of that one.
+  opens the numbers of that one; a small eye beside its name reminds the game master of it.
 - **Show a text.** Beside “Show a picture” the game master shows a letter, a note or an inscription: a title and a few
   paragraphs, to everybody or to chosen players. It opens over their table and stays in the log on the shelf, now called
-  “Shown”, with the pictures.
+  “Shown”, with the pictures. A page that comes back within two minutes, after a restart too, opens what it missed, and the number on
+  the log counts pictures and texts not seen yet.
 - **Abilities that move a figure** no longer take a player past a wall into a room they have not seen: on a flat map the table
   refuses it, in a 3D scene the game master is asked, as with a move by hand. The table works out the spot itself and does not
   trust the page.
 - **A player learns less of what is not theirs.** A sheet, a panel, an item and a thing no longer name abilities only the game
-  master casts, nor characters of others; what a changed request may tell or change is checked for every request of the table.
+  master casts, nor characters of others; “no room” on a sheet counts only what its writer sees, and a thing
+  that remembers who held it says “somebody” of a figure they do not see; what a changed request may tell or change is checked for every request of the table.
 - The game master's pencil in a 3D scene under the fog of war: players see the part of a line on what they explored. In a scene
   made of plain hills, without floors the fog knows, they do not see it.
 - Flat map: `Ctrl` with the wheel of a mouse zooms as smoothly as without it, `Esc` puts the figure in your hand back, a large
@@ -90,6 +102,12 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - 3D: the name of a place no longer takes the press meant for your own figure, and a figure held still in mid-move stands in the
   same spot for everybody. The ruler can be used with a finger: a double tap ends the path without wiping it, and buttons
   over the panel remove a point or put the ruler away; on flat maps too.
+- A name the program itself needs (`constructor`, `prototype`, `__proto__`) is refused in the list of players: under it a sheet and
+  the log could not be read after a restart. One that is in the list already does not come in; the others play on, and the game
+  master removes it there.
+- **Long sheets.** What former owners wrote on a sheet for themselves no longer keeps the owner and the game master from writing: when the
+  file is full it is taken off, with a copy in `backups`, and the game master is told. A sheet may now hold twice as much as before, and an older version of the
+  program does not read a sheet that does.
 - **Hit points add up.** Two people who change the same figure at once both count, and so does what was dealt without a link or
   just before a restart: damage and healing are taken from the number the table has now, not from the one the page showed.
 - **Personal links without sending people away.** Before the first one the table asks and says who plays without a link now. In a home
@@ -290,6 +308,27 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   could not be read leaves the list of files once a new one is kept. Behind a web server the table does not know, its window
   says once which address to name with `--proxy`. Copies of the players' keys made by older versions are closed to other
   users of the computer (Linux, macOS), and backups keep the newest after the clock was set back.
+- “Tell me about new versions” is off until the game master ticks it. It then compares with the last release instead of the
+  main branch and links to the page of the release. A new version unpacked beside an older one names in its window what the
+  old folder still holds: your own scenes and a campaign inside it, and where to move them. Look into the old folder before
+  you delete it all the same: [docs/en/updating.md](docs/en/updating.md#updating-with-an-archive).
+- **A campaign from an archive, without the command window.** “Settings” → “Open a campaign from an archive…” checks the file while
+  the game goes on, says what comes and what stays out, and opens it when the table starts again, at once if you like. The
+  campaign before stays in a folder beside it, and comes back by itself when the table does not start on the new one. A power cut
+  in the middle leaves one campaign or the other, never half of each; the command keeps to that too. Flat scenes of the campaign before
+  that the archive does not have stay in the list of scenes, and the page names them before you open it. Another archive chosen
+  while one waits takes its place only once it is checked itself.
+- Pages whose build was cut off, by a closed window or a power cut, are built again at the next start instead of being taken for whole.
+- A campaign from an archive gets no starter abilities, things or files of a content kit it never took. Before, opened in an empty
+  folder, it got the whole starter set at the next start, with what its game master had deleted.
+- **An archive restored on another table** no longer brings what was private to the players: their messages to the game
+  master, to each other and back, hidden rolls, pictures shown to one of them. Anybody could read them there by joining under the name. The command
+  says how many lines stay behind, and which links stop working, before it moves anything, and asks. An archive restored over the
+  same campaign of its own table keeps them, together with the players' links and known browsers; `--same-table` says so of an archive
+  without a mark, never of another campaign's, and two campaigns that take turns on one table no longer get each other's players.
+- **Deleted characters and things of the library come back.** “Deleted” at the bottom of “Figures” and of the library lists them, and
+  **Restore** returns a character with the same sheet and the same owner, without a figure. What has taken the name of its file
+  meanwhile stays, and what stands in its place again is not offered.
 
 ## 0.2.0
 

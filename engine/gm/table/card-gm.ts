@@ -39,11 +39,16 @@ function openHpRow(table: Table, id: string, off: boolean, close: () => void): T
   const { store } = table;
   const tok = store.token(id);
   if (!tok || store.charOf(id)?.kind !== 'npc' || (store.hpOf({ char: tok.char, token: id })?.hpMax ?? 0) <= 0) return nothing;
-  return html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Числа хитов этой фигурки на её табличке, у всех игроков и на телевизоре')}
+  const shown = store.hpShown(id);
+  // figurines without hit points of their own share the sheet: the numbers of one are the numbers of all
+  const about = tok.vitals === null && store.tokensOf(tok.char).length > 1
+    ? t('Лист у этих фигурок общий: числа хитов появятся или пропадут на табличках всех фигурок этого персонажа')
+    : t('Числа хитов этой фигурки на её табличке, у всех игроков и на телевизоре');
+  return html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${about}
     @click=${() => {
-      store.patchToken(id, { openHp: tok.openHp !== true });
+      store.patchToken(id, { openHp: !shown });
       close();
-    }}>${icon('eye')}${tok.openHp ? t('Не показывать хиты игрокам') : t('Показать хиты игрокам')}</button>`;
+    }}>${icon('eye')}${shown ? t('Не показывать хиты игрокам') : t('Показать хиты игрокам')}</button>`;
 }
 
 export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRows']> {

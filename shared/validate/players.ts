@@ -2,11 +2,11 @@
 // No issue ever quotes a key: problems reach the console and the GM's screen.
 
 import { asString } from '../checkers.ts';
-import { cleanName, nameKey } from '../ids.ts';
+import { cleanName, joinName, nameKey } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { PlayerKey, PlayerRoster, TvKey } from '../model.ts';
-import { at, FILE_KEYS, finish, readObject, refuse } from './common.ts';
+import { at, FILE_KEYS, finish, readObject, refuse, warn } from './common.ts';
 import type { Read, Shape } from './common.ts';
 
 const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -29,7 +29,11 @@ const playerName: Read<string> = (v, path, out) => {
   const typed = asString(v, LIMITS.playerName, path, out);
   if (typed === null) return undefined;
   const name = cleanName(typed);
-  return name === '' ? refuse(out, path, 'format', 'имя пустое или зарезервировано') : name;
+  if (name === '') return refuse(out, path, 'format', 'имя пустое или зарезервировано');
+  // his sheet and the journal keep things under his name, and no file with such a key is read back (FORBIDDEN_KEYS): the
+  // line stays for the GM to remove, its key opens nothing (server/player-keys.ts), and the others play on
+  if (joinName(name) === '') warn(out, path, 'format', `имя «${name}» занято самой программой, и этот игрок не войдёт: удалите его из списка и впишите под другим именем`);
+  return name;
 };
 
 const playerKey: Read<string> = (v, path, out) =>

@@ -6,6 +6,7 @@
 import { MIN_COLS } from '../../shell/layout.ts';
 import { ROWS } from '../../shell/prefs.ts';
 import type { ShellGrid } from '../../shell/shell.ts';
+import { uiScale } from '../../shell/ui-scale.ts';
 import { t } from '../../../shared/i18n.ts';
 
 type Side = 't' | 'r' | 'l';
@@ -54,7 +55,7 @@ export function mountPanelResize(root: HTMLElement, grid: ShellGrid): { dispose(
     });
     el.addEventListener('pointermove', (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.id) return;
-      const next = dragged(side, drag, e.clientX - drag.x, e.clientY - drag.y, drag.pitch);
+      const next = dragged(side, drag, (e.clientX - drag.x) / uiScale(), (e.clientY - drag.y) / uiScale(), drag.pitch);
       if (next.rows === drag.now.rows && next.cols === drag.now.cols) return;
       drag.now = next;
       grid.preview(next.rows === drag.rows && next.cols === drag.cols ? null : stored(next));

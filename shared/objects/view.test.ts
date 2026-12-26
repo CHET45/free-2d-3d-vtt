@@ -180,7 +180,7 @@ test('the public behaviours reach a player whole: stops, rounds, the effect, the
   const thing = obj('t', BOX, { traits: { route: { stops }, 'jjk.cursed': {}, 'jjk.memo': { marks: 1, past: ['x'] }, 'jjk.made': { char: 'c', cost: 2 } } });
   const tv = viewObject(thing, 1, 'public');
   assert.ok(tv.view === 'public');
-  assert.deepEqual(tv.traits, { route: { stops }, 'jjk.cursed': {}, 'jjk.memo': { marks: 1, past: ['x'] }, 'jjk.made': { cost: 2 } });
+  assert.deepEqual(tv.traits, { route: { stops }, 'jjk.cursed': {}, 'jjk.memo': { marks: 1, past: [null] }, 'jjk.made': { cost: 2 } });
 });
 
 test('the absent view has view, rev, id and body, and is the same for a hidden and a removed piece apart from rev', () => {

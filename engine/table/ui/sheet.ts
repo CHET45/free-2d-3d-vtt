@@ -17,6 +17,7 @@ import { plural } from '../../../shared/objects/rules.ts';
 import type { DockTab } from '../../shell/dock.ts';
 import { FIT } from '../../shell/layout.ts';
 import { isPhone, isTouch } from '../../shell/phone.ts';
+import { panelBox } from '../../shell/ui-scale.ts';
 import type { CharGm, CharSheet, CharView, Hp } from '../../../shared/view.ts';
 import { parseText } from '../state/parse.ts';
 import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../state/read.ts';
@@ -512,7 +513,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     // the chips follow «Защита»; a card without it measures from what stands before them
     const def = row?.querySelector('.sheet-def') ?? ces?.previousElementSibling;
     if (!row || !def) return;
-    const r = row.getBoundingClientRect();
+    const r = panelBox(row);
     if (!(r.width > 0)) return;
     const style = (el: Element): CSSStyleDeclaration | null => (typeof getComputedStyle === 'function' ? getComputedStyle(el) : null);
     const px = (v: string | undefined, fallback: number): number => {
@@ -522,7 +523,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     const gap = px(style(row)?.columnGap, HEAD_GAP_PX);
     const chipEls = Array.from(ces?.querySelectorAll('.sheet-ce') ?? []);
     const chips = chipEls.map((c) => {
-      const w = c.getBoundingClientRect().width;
+      const w = panelBox(c).width;
       const name = c.querySelector('.sheet-ce-n');
       // a shrunk chip: its name's whole text is its scroll width
       const cut = name ? name.scrollWidth - name.clientWidth : 0;
@@ -531,9 +532,9 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     // a browser gives the least width resolved in px; an unresolved «4.5em» (read as 4.5) takes the fallback
     const least = chipEls.length > 0 ? px(style(chipEls[0])?.minWidth, CHIP_MIN_PX) : CHIP_MIN_PX;
     const min = least >= CHIP_MIN_PX / 2 ? least : CHIP_MIN_PX;
-    const more = ces?.querySelector('.sheet-more')?.getBoundingClientRect().width ?? 0;
-    const total = ces ? headTotal : 0;
-    const widthOf = (el: Element | null | undefined): number => el?.getBoundingClientRect().width ?? 0;
+        const total = ces ? headTotal : 0;
+    const widthOf = (el: Element | null | undefined): number => (el ? panelBox(el).width : 0);
+    const more = widthOf(ces?.querySelector('.sheet-more'));
     const conds = row.querySelector('.sheet-conds');
     // the death saves with and without their word, whichever form is drawn now
     const deathEl = conds?.querySelector('.sheet-death') ?? null;
@@ -542,7 +543,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     const wordW = deathEl && word && drawn > 0 ? widthOf(word) + px(style(deathEl)?.columnGap, DEATH_GAP_PX) : 0;
     const bareNow = word?.classList.contains('sheet-out') === true;
     const lineIn: HeadLineIn = {
-      room: r.right - def.getBoundingClientRect().right - gap, chips, total, min, gap, more,
+      room: r.right - panelBox(def).right - gap, chips, total, min, gap, more,
       death: bareNow ? drawn + wordW : drawn,
       deathBare: bareNow ? drawn : Math.max(0, drawn - wordW),
       conds: Array.from(conds?.querySelectorAll('.sheet-cond') ?? []).map(widthOf),

@@ -109,7 +109,11 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
   window.addEventListener('blur', () => core.reset());
 
   window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey) return;
+    if (e.ctrlKey || e.metaKey) {
+      // «Select all» with no field under it would paint every panel and name of the table blue, and no click on the map takes that off
+      if (e.code === 'KeyA' && !e.altKey && !(e.target as Element | null)?.closest?.(FIELDS) && !host.blocked()) e.preventDefault();
+      return;
+    }
     // One press, one effect: held down, Escape would go on to close the next thing in line
     if (e.repeat && e.code === 'Escape') return;
     if ((e.target as Element | null)?.closest?.(FIELDS) || host.blocked()) return;

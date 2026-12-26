@@ -116,6 +116,17 @@ test('a floated tab leaves the dock for its own window and comes back', () => {
   assert.equal(b.host.querySelector('.sh-float'), null);
 });
 
+test('a window opened for the first time is no higher than the stage', () => {
+  const low = bench({ stage: 984, hud: 700, height: 615 });
+  low.dock.addTab({ id: 'sheet', label: 'Лист' });
+  low.dock.float('sheet');
+  assert.ok(low.floats.sheet.y + low.floats.sheet.h <= 615);
+  const high = bench({ stage: 1920, hud: 700, height: 1000 });
+  high.dock.addTab({ id: 'sheet', label: 'Лист' });
+  high.dock.float('sheet');
+  assert.equal(high.floats.sheet.h, 560);
+});
+
 test('a stored window far off the stage is pulled back when the tab floats', () => {
   const b = bench({ stage: 1920, hud: 856, height: 1000 });
   b.floats.sheet = { x: 5000, y: 5000, w: 480, h: 600 };

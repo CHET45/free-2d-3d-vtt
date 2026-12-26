@@ -9,7 +9,7 @@ import { openVtt, VTT_FILES, vttSummary } from '../../engine/gm/uvtt.ts';
 import { MAP_WALLS, type MapWall } from '../../shared/map2d.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { basePicture, draftHeight, otherShape, setOffset, setWalls, setWidth, wallsBelow, type MapDraft } from './map-draft.ts';
-import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, ontoWall, secretDoor, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
+import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, doorWall, dropWall, keptDoor, ontoWall, secretDoor, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
 import { decimal, t } from '../../shared/i18n.ts';
 
 export type WallTool = 'wall' | 'room' | 'door' | 'entry';
@@ -69,6 +69,8 @@ export function createWallEditor(o: {
   let from: [number, number] | null = null;
   /** The wall a door is being cut into, whole, and the list it is in. */
   let cutting: ReturnType<typeof wholeWall> | null = null;
+  /** The first click of the door: the spot itself, and as the grid pulled it. */
+  let edge: { at: [number, number]; pulled: [number, number] } | null = null;
   let to: [number, number] | null = null;
   let chosen: number | null = null;
 
@@ -170,6 +172,14 @@ export function createWallEditor(o: {
       return true;
     },
   };
+  /** The wall both clicks lie on, once the second tells it from the others at the first. */
+  const intoWall = (p: Pointer): void => {
+    if (edge === null || cutting === null) return;
+    const i = doorWall(walls(), edge.at, toDraft(p), near());
+    if (i < 0) return;
+    cutting = wholeWall(walls(), i);
+    from = ontoWall(cutting.walls[cutting.at], edge.pulled);
+  };
   const doorMode: ReturnType<WallEditor['mode']> = {
     click(p) {
       if (from === null || cutting === null) {
@@ -179,8 +189,10 @@ export function createWallEditor(o: {
           return true;
         }
         cutting = wholeWall(walls(), i);
+        edge = { at: toDraft(p), pulled: p.alt ? toDraft(p) : spot(p) };
         from = to = onWall(p, cutting);
       } else {
+        intoWall(p);
         const cut = cutDoor(cutting.walls, cutting.at, from, onWall(p, cutting));
         from = null;
         if (cut) put(cut.walls, cut.at);
@@ -190,7 +202,10 @@ export function createWallEditor(o: {
       return true;
     },
     hover(p) {
-      if (from && cutting) to = onWall(p, cutting);
+      if (from && cutting) {
+        intoWall(p);
+        to = onWall(p, cutting);
+      }
       ctx.markDirty('tools');
       return { cursor: 'crosshair', tip: from ? t('Другой край двери') : t('Край двери') };
     },

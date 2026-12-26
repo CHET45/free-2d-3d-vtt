@@ -15,7 +15,7 @@ import { invVis, readsItem, readsVis } from './sheet.ts';
 import { sheetCalc } from './sheet-calc.ts';
 import type { CalcInput, SheetCalc } from './sheet-calc.ts';
 import type {
-  Ability, AssetId, AssetMeta, Aura, CampaignSettings, Carrier, Character, Counter, DoorTrait, Id, LastingTrait, LeverTrait, Look, MechState, MechStateDef, Motion, ObjectControl, ObjectBody, ObjectMade, ObjectMemo, ObjectLight, ObjectPicture, ObjectStop, RouteTrait, StatesTrait,
+  Ability, AssetId, AssetMeta, Aura, CampaignSettings, Carrier, Character, Counter, DoorTrait, Id, LastingTrait, LeverTrait, Look, MechState, MechStateDef, Motion, ObjectControl, ObjectBody, ObjectMade, ObjectLight, ObjectPicture, ObjectStop, RouteTrait, StatesTrait,
   Piece, Policy, Remark,
   EffectBlock, SceneObject, Settings, ShapePart, ShapeSpec, Token, TokenAct, TokenAura, TokenEffect, TokenPath, TokenState, Traits, TurnState, Vec2, Vec3, Vitals, Wreck, ZoneArea, ZoneLeave,
   ZoneLook,
@@ -231,7 +231,8 @@ export interface TraitsPublic {
   light?: ObjectLight;
   container?: { inside: string };
   'jjk.cursed'?: Record<string, never>;
-  'jjk.memo'?: ObjectMemo;
+  /** `past`: null for a figurine the viewer does not get. */
+  'jjk.memo'?: { marks: number; past: Array<Id | null> };
   /** `char`: only a character of the viewer's own. */
   'jjk.made'?: Omit<ObjectMade, 'char'> & { char?: Id };
 }
@@ -659,16 +660,26 @@ export function barWithGmOnly(had: Bar, sent: Bar, gmOnly: (id: Id) => boolean):
 export const woundsOf = (v: { hp: number; hpMax: number }): Wounds => (v.hp >= v.hpMax ? 'whole' : v.hp * 4 <= v.hpMax ? 'low' : 'hurt');
 
 /**
+ * Whether the GM opened the hit points of a figurine to the players. Figurines without hit points of their own (a unique
+ * character) share those of one sheet, so opening one opens them all. `same`: the figurines of its character.
+ */
+export function hpOpened(t: Pick<Token, 'vitals' | 'openHp'>, same: () => Iterable<Pick<Token, 'vitals' | 'openHp'>>): boolean {
+  if (t.openHp === true || t.vitals !== null) return t.openHp === true;
+  for (const x of same()) if (x.openHp === true && x.vitals === null) return true;
+  return false;
+}
+
+/**
  * What a viewer of a figurine is told of its hit points: the numbers where the GM opened them, else the step while the
  * table shows it. Nothing for its owner and the GM, who have the sheet, nor of a player's character, whose numbers are
  * on its card. The one place that decides it: the snapshot, the deltas and the tag that tells when to send one read it.
  */
-export function toldHp(w: Pick<WorldRead, 'campaign' | 'char'>, t: Token, level: TokenLevel): ToldHp {
+export function toldHp(w: Pick<WorldRead, 'campaign' | 'char' | 'tokensOf'>, t: Token, level: TokenLevel): ToldHp {
   const c = level === 'public' ? w.char(t.char) : undefined;
   if (c === undefined || c.kind === 'pc') return {};
   const v = t.vitals ?? c.vitals;
   if (v.hpMax <= 0) return {};
-  if (t.openHp === true) return { hp: { hp: v.hp, hpMax: v.hpMax, hpTemp: v.hpTemp } };
+  if (hpOpened(t, () => w.tokensOf(t.char))) return { hp: { hp: v.hp, hpMax: v.hpMax, hpTemp: v.hpTemp } };
   return w.campaign.policy.showWounds ? { wounds: woundsOf(v) } : {};
 }
 
@@ -1149,9 +1160,10 @@ export function objectShown(a: Actor, o: SceneObject): boolean {
 /**
  * Rebuilt from the named members (AM 15); below 'gm' a wreck loses `hpBefore`, and every `at`
  * of a wreck is sent as `max(at, o.since)`, so nothing in the view is older than the moment the object was shown.
- * `mine`: the viewer's own characters, the only ones named to him as its maker or as those who may handle it.
+ * `mine`: the viewer's own characters, the only ones named to him as its maker or as those who may handle it. `gets`: the
+ * figurines he gets, the only ones named to him as those that held it before.
  */
-export function viewObject(record: SceneObject, rev: number, level: ObjectLevel, carrierSeen = true, flightSeen = true, reached = true, mine: (char: Id) => boolean = NOBODYS): ObjectView {
+export function viewObject(record: SceneObject, rev: number, level: ObjectLevel, carrierSeen = true, flightSeen = true, reached = true, mine: (char: Id) => boolean = NOBODYS, gets: (token: Id) => boolean = NOBODYS): ObjectView {
   if (level === 'absent') return { view: 'absent', rev, id: record.id, body: bodyOf(record.body) };
   const hp = record.traits.hp;
   const wear = hp === undefined ? 0 : wearOf(hp.cur, hp.max);
@@ -1176,15 +1188,15 @@ export function viewObject(record: SceneObject, rev: number, level: ObjectLevel,
     const { origin: _origin, control: _control, ...rest } = traits as TraitsPublic & { origin?: unknown; control?: unknown };
     if (Object.keys(rest).length > 0) out.traits = rest as TraitsPublic;
   } else if (traits !== undefined) out.traits = traits;
-  if (out.traits !== undefined) out.traits = ownHands(out.traits, mine);
+  if (out.traits !== undefined) out.traits = ownHands(out.traits, mine, gets);
   return { ...out, wear };
 }
 
 const NOBODYS = (): boolean => false;
 
 /** The ids of others stay out: one of an NPC nobody has met would tell of it, and a page asks only for its own rights. */
-function ownHands(t: TraitsPublic, mine: (char: Id) => boolean): TraitsPublic | undefined {
-  const { control, 'jjk.made': made, ...rest } = t;
+function ownHands(t: TraitsPublic, mine: (char: Id) => boolean, gets: (token: Id) => boolean): TraitsPublic | undefined {
+  const { control, 'jjk.made': made, 'jjk.memo': memo, ...rest } = t;
   const who = control === undefined || control.who === 'party' ? control?.who : control.who.filter(mine);
   const out: TraitsPublic = {};
   for (const id of Object.keys(t) as Array<keyof TraitsPublic>) {
@@ -1193,6 +1205,8 @@ function ownHands(t: TraitsPublic, mine: (char: Id) => boolean): TraitsPublic | 
     } else if (id === 'jjk.made') {
       const { char, ...m } = made!;
       out['jjk.made'] = char !== undefined && mine(char) ? { char, ...m } : m;
+    } else if (id === 'jjk.memo') {
+      out['jjk.memo'] = { marks: memo!.marks, past: memo!.past.map((x) => (x !== null && gets(x) ? x : null)) };
     } else Object.assign(out, { [id]: rest[id as keyof typeof rest] });
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -1203,6 +1217,14 @@ export function ownChars(w: TokenWorld, a: Actor): (char: Id) => boolean {
   return (id) => {
     const c = w.char(id);
     return c !== undefined && owns(a, c);
+  };
+}
+
+/** Which figurines the viewer gets, for `viewObject`. */
+export function tokensOf(w: TokenWorld, a: Actor): (token: Id) => boolean {
+  return (id) => {
+    const t = w.token(id);
+    return t !== undefined && tokenLevelIn(w, a, t) !== null;
   };
 }
 
@@ -1233,7 +1255,7 @@ export function viewEnv(w: WorldRead, a: Actor): EnvView | null {
   }
   // the stored order tells when a thing was made; a player learns only when it appeared to them
   if (!gm) seen.sort((x, y) => x.o.since - y.o.since || byId(x.o.id, y.o.id));
-  const objects = seen.map(({ o, level }) => viewObject(o, w.objectRev?.(o.id, level) ?? 0, level, carrierShown(w, a, o.carrier), flightShown(w, a, o), objectReached(a, o), ownChars(w, a)));
+  const objects = seen.map(({ o, level }) => viewObject(o, w.objectRev?.(o.id, level) ?? 0, level, carrierShown(w, a, o.carrier), flightShown(w, a, o), objectReached(a, o), ownChars(w, a), tokensOf(w, a)));
   const head = w.envHead?.();
   const block = head?.block ?? true;
   const undo = gm && head !== undefined && head.undo !== null ? { seq: head.seq, label: head.undo } : null;

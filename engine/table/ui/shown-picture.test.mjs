@@ -7,12 +7,14 @@ const { mountShownPicture } = await import('./shown-picture.ts');
 
 beforeEach(() => dom.reset());
 
-function bench() {
+function bench(kept = new Map()) {
   const handlers = {};
-  const view = mountShownPicture({ on: (what, fn) => void (handlers[what] = fn) }, (id) => `/media/${id}`);
+  const tab = { get: (key) => kept.get(key) ?? null, set: (key, value) => void kept.set(key, value) };
+  const view = mountShownPicture({ on: (what, fn) => void (handlers[what] = fn) }, (id) => `/media/${id}`, tab);
   const opener = document.createElement('button');
   document.body.appendChild(opener);
-  return { view, opener, show: (p) => handlers.picture(p) };
+  let n = 0;
+  return { view, opener, show: (p) => handlers.picture(p && { id: `s${++n}`, ...p }) };
 }
 const overlay = () => document.querySelector('.shown-picture');
 const tab = (shiftKey = false) => press(document.activeElement, 'Tab', { shiftKey });
@@ -77,4 +79,31 @@ test('shown while the player types in a field, it leaves the field its focus: no
   assert.equal(document.activeElement, field);
   tab();
   assert.ok(overlay().contains(document.activeElement), 'Tab comes into the picture');
+});
+
+test('the server sends the last one again to a page that connects anew: closed, it stays closed; another opens', () => {
+  const t = bench();
+  t.show({ id: 'p1', title: '', text: 'Письмо' });
+  t.view.close();
+  t.show({ id: 'p1', title: '', text: 'Письмо' });
+  assert.equal(overlay(), null);
+  t.show({ id: 'p2', title: '', text: 'Другое' });
+  assert.ok(overlay());
+});
+
+test('a reload opens again nothing this tab has had, closed or not; a tab that never got it opens it', () => {
+  const letter = { id: 'p1', title: '', text: 'Письмо' };
+  const kept = new Map();
+  const first = bench(kept);
+  first.show(letter);
+  assert.ok(overlay());
+  dom.reset();
+  const again = bench(kept);
+  again.show(letter);
+  assert.equal(overlay(), null);
+  again.show({ ...letter, id: 'p2' });
+  assert.ok(overlay());
+  dom.reset();
+  bench().show(letter);
+  assert.ok(overlay());
 });

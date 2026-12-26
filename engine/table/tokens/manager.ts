@@ -92,7 +92,7 @@ const sameHp = (a: PlateData['hp'], b: PlateData['hp']) =>
 const samePlate = (a: PlateData | null, b: PlateData) =>
   a !== null && a.name === b.name && a.subtitle === b.subtitle && a.color === b.color && a.portrait === b.portrait
   && a.hidden === b.hidden && a.problem === b.problem && a.high === b.high && sameHp(a.hp, b.hp)
-  && a.wounds === b.wounds && a.openHp === b.openHp;
+  && a.wounds === b.wounds && a.openHp === b.openHp && a.hpShown === b.hpShown;
 
 const sameLook = (a: TokenDisplay['look'], b: TokenDisplay['look']) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
@@ -104,7 +104,7 @@ const sameDisplay = (a: TokenDisplay, b: TokenDisplay) =>
   && a.portrait === b.portrait && a.p[0] === b.p[0] && a.p[1] === b.p[1] && a.p[2] === b.p[2] && a.high === b.high && a.ry === b.ry
   && a.hidden === b.hidden && a.pc === b.pc && a.own === b.own && a.canMove === b.canMove && a.blocked === b.blocked
   && sameHp(a.hp, b.hp) && sameLook(a.look, b.look) && sameUp(a.up, b.up) && samePath(a.path, b.path)
-  && a.wounds === b.wounds && a.openHp === b.openHp
+  && a.wounds === b.wounds && a.openHp === b.openHp && a.hpShown === b.hpShown
   && sameStates(a.states, b.states) && sameAct(a.act, b.act) && sameSummon(a.summon, b.summon);
 
 /** Russian counts take one form after 1, another after 2 to 4, and the plural of five after the teens whatever their last digit. */
@@ -225,6 +225,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       ...(d.high ? { high: d.high } : {}),
       wounds: d.wounds,
       openHp: d.openHp,
+      hpShown: d.hpShown,
     };
   };
 

@@ -9,6 +9,7 @@ import { describeTarget } from '../../../../shared/fx/describe.ts';
 import { FRAME_LABELS, ICON_FRAMES, emblemIssue, frameOf, type IconFrame } from '../../../../shared/icon.ts';
 import type { Id } from '../../../../shared/model.ts';
 import type { AbilityGm } from '../../../../shared/view.ts';
+import { pageBox } from '../../../shell/ui-scale.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
 import { problemRow } from '../problems.ts';
 import { STATUS_LABELS, glyph } from './gallery.ts';
@@ -189,7 +190,7 @@ export function createCatalog(host: CatalogHost, parent: HTMLElement = document.
     host.claim();
     let h: LabHandle;
     try {
-      host.lab.stage(a, { caption: true, left: root.getBoundingClientRect?.().right ?? 0 });
+      host.lab.stage(a, { caption: true, left: 'getBoundingClientRect' in root ? pageBox(root).right : 0 });
       h = host.lab.play(a, { loop: loop && queue === null, sound: true });
     } catch {
       host.toast(t`Не удалось показать: ${a.name}`);

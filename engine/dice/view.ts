@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { uiScale } from '../shell/ui-scale.ts';
 import type { DiceView } from './layer.ts';
 import { MATERIAL_LOOK, type DiceLook } from './look.ts';
 import { cross, dot, len, sub } from './math.ts';
@@ -229,7 +230,7 @@ export function createDiceView(o: { antialias: boolean }): DiceView {
     },
     add(dice, look, quality, scale, at) {
       // the preset of the newest throw sets the renderer's: a change of «Качество» shows from the next throw
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'high' ? 1.5 : 1));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'high' ? 1.5 : 1) * uiScale());
       renderer.setSize(width, height, false);
       renderer.shadowMap.enabled = quality === 'high';
       sun.castShadow = quality === 'high';

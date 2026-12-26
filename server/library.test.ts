@@ -208,6 +208,56 @@ describe('object:lib save and remove', () => {
     assert.deepEqual(deleted.map(([, text]) => text), [edited]);
   });
 
+  test('a removed item comes back byte for byte; a thing that took its file meanwhile stays, and the other gets a free one', async () => {
+    const { root, dir, lib } = scratchLibrary('crate', 'barrier');
+    const bytes = fs.readFileSync(path.join(dir, 'crate.json'));
+    const gone = await lib.run(GM, { kind: 'remove', id: 'crate' });
+    assert.ok(gone.ok);
+    assert.deepEqual(gone.removed?.map((r) => [r.id, r.name]), [['crate', fixtureItem('crate').name]]);
+    const back = { kind: 'restore', id: 'crate', copy: gone.removed![0].copy } as const;
+    const refused = await lib.run(PLAYER, back);
+    assert.equal(!refused.ok && refused.code, 'forbidden');
+    const r = await lib.run(GM, back);
+    assert.ok(r.ok);
+    assert.deepEqual([r.items.map((i) => i.id).sort(), r.removed], [['barrier', 'crate'], []]);
+    assert.ok(fs.readFileSync(path.join(dir, 'crate.json')).equals(bytes));
+    const twice = await lib.run(GM, back);
+    assert.equal(!twice.ok && twice.code, 'not-found', 'once');
+
+    const again = await lib.run(GM, { kind: 'remove', id: 'crate' });
+    assert.ok(again.ok);
+    listing(await lib.run(GM, { kind: 'save', item: { ...fixtureItem('crate'), name: 'Другой', note: 'занял имя' } }));
+    const other = fs.readFileSync(path.join(dir, 'crate.json'));
+    const beside = await lib.run(GM, { kind: 'restore', id: 'crate', copy: again.removed![0].copy });
+    assert.ok(beside.ok);
+    assert.ok(fs.readFileSync(path.join(dir, 'crate.json')).equals(other), 'the one that took the name is as it was');
+    const [mine] = beside.items.filter((i) => i.name === fixtureItem('crate').name);
+    assert.notEqual(mine.id, 'crate');
+    assert.deepEqual({ ...mine, id: 'crate' }, fixtureItem('crate'));
+    // a copy that does not read is not offered
+    fs.mkdirSync(path.join(root, 'backups', 'library', 'broken'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'backups', 'library', 'broken', '20261204-120000.deleted.json'), '{');
+    const list = await lib.run(GM, LIST);
+    assert.ok(list.ok);
+    assert.deepEqual(list.removed, []);
+  });
+
+  test('a removed thing whose file was put back by hand is not offered among the removed', async () => {
+    const { dir, lib } = scratchLibrary('crate', 'barrier');
+    const bytes = fs.readFileSync(path.join(dir, 'crate.json'));
+    const offered = async () => {
+      const r = await lib.run(GM, LIST);
+      assert.ok(r.ok);
+      return r.removed?.map((x) => x.id);
+    };
+    await lib.run(GM, { kind: 'remove', id: 'crate' });
+    assert.deepEqual(await offered(), ['crate']);
+    fs.writeFileSync(path.join(dir, 'crate.json'), bytes);
+    assert.deepEqual(await offered(), []);
+    listing(await lib.run(GM, { kind: 'save', item: { ...fixtureItem('crate'), note: 'Другая заметка.' } }));
+    assert.deepEqual(await offered(), []);
+  });
+
   test('a remove whose copy cannot be kept leaves the file in place and says why', async () => {
     const { root, dir, lib } = scratchLibrary('crate');
     fs.mkdirSync(path.join(root, 'backups'));

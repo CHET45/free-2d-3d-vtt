@@ -18,6 +18,7 @@ import {
 } from '../shared/validate/common.ts';
 import type { Read, Shape } from '../shared/validate/common.ts';
 import type { Actor } from '../shared/view.ts';
+import { privateTo } from './journal.ts';
 import type { JournalKept, JournalRecord } from './journal.ts';
 import { MADE } from './answers.ts';
 import type { Made } from './answers.ts';
@@ -137,6 +138,34 @@ const FILE: Shape<JournalFile> = {
 export function parseJournalFile(raw: unknown): Result<JournalFile> {
   const out: Issue[] = [];
   return finish(readObject(raw, '', out, FILE, 'file', FILE_KEYS), out);
+}
+
+// ── Without what is private to others ────────────────────────────────────────
+
+/**
+ * The journal as another table may have it (campaign-restore.ts): a line private to a name stays only when `guarded`
+ * says that table knows whose the name is; of a cast in the fog only the caster's own version goes, and of a roll the names of
+ * those who read its character's. `left`: how many.
+ */
+export function withoutPrivate(f: JournalFile, guarded: (key: string) => boolean): { file: JournalFile; left: number } {
+  let left = 0;
+  /** A roll shown to all is private to nobody: who read the name of its character goes, not the line. */
+  const known = (l: JournalRecord): JournalRecord => {
+    if (l.kind !== 'roll' || l.knew === undefined) return l;
+    const { knew, ...rest } = l;
+    const kept = knew.filter(guarded);
+    return kept.length > 0 ? { ...rest, knew: kept } : rest;
+  };
+  const lines = f.lines.map(known).flatMap((l): JournalRecord[] => {
+    if (privateTo(l).every(guarded)) return [l];
+    left++;
+    if (l.kind !== 'cast') return [];
+    const { own = {}, ...rest } = l;
+    const kept = Object.entries(own).filter(([key]) => guarded(key));
+    return [kept.length > 0 ? { ...rest, own: Object.fromEntries(kept) } : rest];
+  });
+  const asks = f.asks.filter((a) => a.answers.every((x) => guarded(nameKey(x.name))));
+  return { file: { ...f, lines, asks }, left: left + f.asks.length - asks.length };
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────────

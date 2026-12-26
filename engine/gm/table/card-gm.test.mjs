@@ -112,6 +112,24 @@ test('«Показать хиты игрокам» of the menu and back; no such
   assert.equal('openHp' in b.store.token('g1'), false);
 });
 
+test('figurines of one sheet: the menu of each says what the numbers of them all do', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = tableBench({ role: 'gm', name: '' });
+  const vitals = { hp: 7, hpMax: 7, hpTemp: 0, counters: [] };
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('boss', 'Вожак', { vitals })],
+    tokens: [token('b1', 'boss', { openHp: true, vitals: null }), token('b2', 'boss', { vitals: null })] }));
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  b.table.records.figurineMenu('b2', 300, 200);
+  dom.flush();
+  const row = [...b.hud.querySelectorAll('.sh-pop [role="menuitem"]')].find((x) => text(x).includes('хиты игрокам'));
+  assert.equal(text(row), 'Не показывать хиты игрокам');
+  assert.match(row.getAttribute('title'), /^Лист у этих фигурок общий/);
+  click(row);
+  t.mock.timers.tick(150);
+  await settle();
+  assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'b2', openHp: false }]);
+});
+
 test('the menu of a figurine opens its sheet, hides it, and takes it off the scene when asked twice', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = gmBench(false);

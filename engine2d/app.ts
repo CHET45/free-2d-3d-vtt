@@ -4,9 +4,11 @@
 
 import '../engine/style.css';
 import '../engine/shell/shell.css';
+import '../engine/shell/contrast.css';
 import './app.css';
 import { bindHome } from '../engine/home-key.ts';
-import { bindStageKeys, BOTTOM_PANEL_PX, openStage, TOP_ROW_PX } from '../engine/stage-keys.ts';
+import { uiScale } from '../engine/shell/ui-scale.ts';
+import { bindStageKeys, BOTTOM_PANEL_PX, openStage, reachByTab, TOP_ROW_PX } from '../engine/stage-keys.ts';
 import { watchDpr } from '../engine/dpr.ts';
 import type { InputMode } from '../engine/input-core.ts';
 import { createFloors, type Floor, type Floors } from '../engine/floors/core.ts';
@@ -239,7 +241,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   const shifts = GROUPS.map((): [number, number] => [0, 0]);
   let jolt: [number, number] = [0, 0];
   // Tab reaches the map: there it chooses the viewer's figurines, the arrows lead them or move the map (stage-keys.ts)
-  top.tabIndex = 0;
+  reachByTab(top);
   top.setAttribute('aria-label', t('Карта: Tab — своя фигурка, стрелки — ход или сдвиг карты'));
 
   const floors = createFloors({ places: map.places, image: scene.image, small: scene.small }, map.ground);
@@ -280,7 +282,12 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
   /** Of the docked panel on the right: the sheet, the GM's console. */
   let dockWidth = (): number => 0;
-  const fitRoom = createFitRoom({ top: TOP_ROW_PX, bottom: BOTTOM_PANEL_PX, dock: () => dockWidth(), width: () => screen.w });
+  const fitRoom = createFitRoom({
+    get top() { return TOP_ROW_PX * uiScale(); },
+    get bottom() { return BOTTOM_PANEL_PX * uiScale(); },
+    dock: () => dockWidth() * uiScale(),
+    width: () => screen.w,
+  });
   let view: View = fitView(size, screen, fitRoom.fit());
   /** The view as it is drawn: on whole device pixels. */
   let shown: View = snapView(view, screen, dpr);

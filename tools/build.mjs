@@ -5,8 +5,8 @@
 //   node tools/build.mjs <scene>              build both pages
 //   node tools/build.mjs <scene> --if-needed  skip when dist/ is newer than every source file
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildMetaPlugin, sceneBuildId } from './build-id.mjs';
 import { isMain } from './main.mjs';
@@ -14,7 +14,8 @@ import { distDir, gmPaths, pagesOf, sceneDir, sceneKind, slash, viteConfig, walk
 import { squeeze } from './squeeze.mjs';
 import { tableLanguage } from './first-language.mjs';
 import { zonesGuard } from './zones.mjs';
-import { CAMPAIGN_FORBIDDEN, places, ROOT, settleData } from './paths.mjs';
+import { CAMPAIGN_FORBIDDEN, places, ROOT } from './paths.mjs';
+import { settleCampaign } from './settle.mjs';
 import { readSceneMap } from '../server/map2d.ts';
 import { complain, say, words } from '../server/window.mjs';
 import { speakHere } from './tool-words.mjs';
@@ -58,6 +59,8 @@ export const GM_WORDS = [
   'всем игрокам', 'На этаж «', 'Взять стены этажа ниже',
   // the draft of a 2D map kept over a reload (engine2d/gm/map-editor.ts)
   'Остались несохранённые изменения карты', 'Вернуть изменения',
+  // a change of scene under way (engine/gm/scene-going.ts)
+  'Остаться здесь', 'Собираю страницы сцены',
   // «Сцены»: a new scene and the settings of a 2D map (scenes-tab.ts, engine2d/gm/map-editor.ts)
   'Игроки и объёмный вид получат', 'сделаю уменьшенную копию',
   'Открыть потайную дверь', 'Готовые противники', 'Сообщать о новых версиях', 'Чьими глазами', 'Выбрано фигурок', 'Картинка для игроков', 'Новая сцена из картинки', 'Для своей игры нужны три вещи', 'Настроить карту', 'Скопировать и настроить', 'Клетка по картинке', 'Рисовать стены', 'Загрузить стены из файла', 'Показывать крупно в карточке вещи',
@@ -78,10 +81,14 @@ export const GM_WORDS = [
 /** The campaign's lists of what no page of the players may say: the project's and, with a data folder, the one there. */
 const forbiddenLists = () => [...new Set([CAMPAIGN_FORBIDDEN, join(places().campaignDir, 'forbidden.txt')])];
 
-function upToDate(name) {
+/** Beside the folder of a page while it is built: one that was cut off must not pass for a whole one. */
+const unfinished = (dir) => `${dir}.building`;
+
+/** The pages of a scene are built, and out of the sources as they are now. */
+export function upToDate(name) {
   const kind = sceneKind(name);
   const out = pagesOf(kind).map((p) => join(distDir(kind, name, p), 'index.html'));
-  if (!out.every(existsSync)) return false;
+  if (!out.every(existsSync) || out.some((f) => existsSync(unfinished(dirname(f))))) return false;
   const built = Math.min(...out.map((f) => statSync(f).mtimeMs));
   const sources = [
     join(ROOT, 'engine'), join(ROOT, 'engine2d'), join(ROOT, 'pages'), join(ROOT, 'shared'), join(ROOT, 'tools'), ...forbiddenLists(),
@@ -253,7 +260,11 @@ function checkSceneTraits(name) {
   if (bad) throw new Error('Тайник и ловушку объявляют в gm.ts: g.sheet(id, { traits }), не в scene.ts.');
 }
 
-export async function buildScene(name, { ifNeeded = false } = {}) {
+/**
+ * `page`: told which page of how many is built now. `writing`: told when files of the build begin to change and when they are
+ * whole again; a build may be cut off in between only (tools/build-apart.mjs).
+ */
+export async function buildScene(name, { ifNeeded = false, page: at = () => {}, writing = () => {} } = {}) {
   const dir = sceneDir(name);
   checkSceneTraits(name);
   if (sceneKind(name) === '2d') {
@@ -266,20 +277,37 @@ export async function buildScene(name, { ifNeeded = false } = {}) {
     const { build } = await import(pathToFileURL(join(ROOT, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
     // the GM page carries the id of its sources: the server takes the sight geometry only from this build
     const id = await sceneBuildId(name);
+    let n = 0;
     for (const page of pagesOf(sceneKind(name))) {
       const mine = page.startsWith('gm');
       const up = page.endsWith('3d');
       const what = mine ? (up ? 'объёмный вид, страница ведущего' : 'страница ведущего') : up ? 'объёмный вид, страница игроков' : 'страница игроков';
       say(`Собираю «${name}»: ${what}…`);
+      at(++n, pagesOf(sceneKind(name)).length);
       // the border of the client zones (tools/zones.mjs): no three.js in a 2D page but the dice, no 2D file in a 3D one
       const zones = zonesGuard(up ? '3d' : sceneKind(name));
-      await build(viteConfig(name, { page, build: id, plugins: !mine ? [gmGuard(name), zones] : [buildMetaPlugin(id), zones] }));
+      const half = unfinished(distDir(sceneKind(name), name, page));
+      // Vite empties the folder right after this hook
+      const changing = {
+        name: 'changing',
+        buildEnd(err) {
+          if (err) return;
+          writing(true);
+          mkdirSync(dirname(half), { recursive: true });
+          writeFileSync(half, '');
+        },
+      };
+      await build(viteConfig(name, { page, build: id, plugins: [...(!mine ? [gmGuard(name)] : [buildMetaPlugin(id)]), zones, changing] }));
+      rmSync(half, { force: true });
+      writing(false);
     }
   }
   // Scanned on every start, also when the build was skipped: a bundle that failed this scan
   // stays in dist/ and would otherwise look up to date on the next start.
   scanPlayerBundle(name);
+  writing(true);
   for (const page of pagesOf(sceneKind(name))) await squeeze(distDir(sceneKind(name), name, page));
+  writing(false);
 }
 
 /**
@@ -380,7 +408,7 @@ function scanPlayerBundle(name) {
 
 if (isMain(import.meta.url)) {
   // the phrases of this copy's campaign, wherever it lies
-  settleData();
+  await settleCampaign();
   await speakHere(tableLanguage(places().campaignDir));
   const name = process.argv.slice(2).find((a) => !a.startsWith('--'));
   if (!name) {

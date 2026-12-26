@@ -14,6 +14,9 @@ export interface LoadingScreen {
   closed(): boolean;
 }
 
+/** What a veil says now: `share` of the way, `seconds` it has taken, null while that is not worth a word. */
+export interface VeilStep { status: string; share: number; seconds: number | null }
+
 const STAGE: Record<Exclude<LoadingStage, 'assets'>, string> = {
   build: t('Строим сцену'),
   table: t('Подключаемся к столу'),
@@ -44,8 +47,8 @@ function element(): HTMLElement {
   return made;
 }
 
-/** `veil`: over a page that waits for the next one (engine/net/scene-curtain.ts): its own two lines, and no share of the way. */
-export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () => void, veil?: { title: string; status: string }): LoadingScreen {
+/** `veil`: over a page that waits for the next one (engine/net/scene-curtain.ts): its own title, and how far the table is. */
+export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () => void, veil?: { title: string; now(): VeilStep }): LoadingScreen {
   const root = element();
   const q = <T extends Element>(sel: string) => root.querySelector<T>(sel);
   const bar = q<HTMLElement>('.bl-bar i');
@@ -64,8 +67,8 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
     root.setAttribute('data-modal', '');
     const title = q<HTMLElement>('.bl-title');
     if (title) title.textContent = veil.title;
-    if (status) status.textContent = veil.status;
-    if (pct) pct.textContent = '';
+    // a screen reader hears each step once, not every second
+    pct?.setAttribute('aria-hidden', 'true');
   }
 
   // the jokes in a shuffled order, none twice in a row
@@ -136,7 +139,13 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
   };
 
   const paint = () => {
-    if (veil) return;
+    if (veil) {
+      const { status: said, share, seconds } = veil.now();
+      if (bar) bar.style.transform = `scaleX(${share.toFixed(3)})`;
+      if (status && status.textContent !== said) status.textContent = said;
+      if (pct) pct.textContent = seconds === null ? '' : t`${seconds} с`;
+      return;
+    }
     const s = core.state();
     if (bar) bar.style.transform = `scaleX(${Math.max(0.02, s.progress).toFixed(3)})`;
     if (pct) pct.textContent = `${Math.round(s.progress * 100)} %`;
@@ -146,7 +155,7 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
     }
     if (s.done) close();
   };
-  if (!veil) poll = window.setInterval(paint, POLL_MS);
+  poll = window.setInterval(paint, POLL_MS);
   funTimer = window.setInterval(nextFun, FUN_MS);
   paint();
 

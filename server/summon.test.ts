@@ -102,6 +102,13 @@ describe('a summon brings the companion onto the scene', () => {
     assert.equal(osips(w).filter((t) => !t.hidden).length, 1);
   });
 
+  test('the numbers opened at the one that leaves stay open at the one the GM keeps hidden', () => {
+    const w = world([makeToken('t-ilya', 'ilya'), makeToken('t-osip', 'osip', { openHp: true }), makeToken('t-shade', 'osip', { hidden: true })]);
+    ok(castResolve(w, ILYA, { ability: 'hide', caster: 't-ilya', aim: aim() }, env(), 0));
+    assert.equal(w.token('t-osip'), undefined);
+    assert.equal(w.token('t-shade')?.openHp, true);
+  });
+
   test('a hidden caster calls a hidden companion: the GM alone saw the cast', () => {
     const w = world([makeToken('t-ilya', 'ilya', { hidden: true })]);
     ok(castResolve(w, GM, { ability: 'show', caster: 't-ilya', aim: aim([1, 0, 1]) }, env(), 0));

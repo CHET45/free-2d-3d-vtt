@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import {
+  foldName,
   FACING_STEP, billboardAngles, facingAlong, glideFactor, hpBar, plateLevel, segmentDistance, shortestAngle, wrapAngle,
 } from './math.ts';
 
@@ -245,4 +246,11 @@ test('a right press is a click (the menu of a figurine) while it travels at most
   assert.equal(rightClick({ x: 100, y: 100 }, { x: 100 + RIGHT_CLICK_PX + 1, y: 100 }), false);
   // no press seen (the menu key of the keyboard, a press that began elsewhere): not a figurine's click
   assert.equal(rightClick(null, { x: 100, y: 100 }), false);
+});
+
+test('a long name goes in even lines, whole; a short one and a single word stay as they are', () => {
+  assert.equal(foldName('Гоблин 3'), 'Гоблин 3');
+  assert.equal(foldName('Путник в капюшоне'), 'Путник в\nкапюшоне');
+  assert.equal(foldName('Старшая жрица Затонувшего храма'), 'Старшая жрица\nЗатонувшего\nхрама');
+  assert.equal(foldName('Мастеровой-подёнщик'), 'Мастеровой-подёнщик');
 });

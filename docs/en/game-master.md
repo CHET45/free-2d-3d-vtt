@@ -17,6 +17,9 @@ number between them to type one: 17, then **Deal damage** or **Heal**. A click o
 - **Hidden** places a figure only you see; **Show to the players** reveals it.
 - **+ Character** is one person with one sheet. **+ Template** is a kind of enemy: every figure of it has its own hit points.
 - **Give to a player…** makes the character theirs.
+- “Deleted” at the bottom keeps the characters you deleted, the newest hundred: **Restore** returns one with the same
+  sheet and the same owner; put the figure down yourself. **Library** in “Objects” has such a list too. When another character
+  or thing has taken the name of the file meanwhile, it stays, and the one that comes back gets a new one. Players do not see these lists.
 
 Several figures at once, on a flat map and in 3D: `Shift` and a click adds one or takes it out, a frame drawn with `Shift`
 takes everyone inside it. Drag one and the others go along, in the same order. A right click on any of them hides, hurts,
@@ -87,7 +90,8 @@ Ctrl+Y or “↷” does it again. The hint of the button names the step, and a 
 - Two pages of the game master share one order of steps.
 - The table remembers the last 60 steps, until another scene opens or the server restarts; steps of the objects outlast a restart.
 - Not taken back: abilities used (only the zones they left), closing or opening the whole map with the fog, the eraser of the
-  pencil, texts of the sheets, a deleted character or scene.
+  pencil, texts of the sheets, a deleted character, thing of the library or scene: these come back with
+  **Restore** in the list “Deleted”.
 - In a text field and under an open window Ctrl+Z is the browser's own. While the map is being set up, `Z` undoes its last wall.
 
 ## Asking for a roll
@@ -268,8 +272,9 @@ rolls, the pictures you show to everybody and the pause.
 - A flat map can stand there in 3D: write `3d/` before `?tv` in the address.
 
 **Settings** holds the name of the campaign, the language of the table, the names of the six abilities, **Disk space**,
-**Download the campaign** and **Server log**, the place to look when something did not work. **Tell me about new versions**
-asks GitHub for the latest number and sends nothing of your table.
+**Download the campaign**, **Open a campaign from an archive…** ([what happens then](campaign.md#a-campaign-from-an-archive))
+and **Server log**, the place to look when something did not work. **Tell me about new versions**
+is off until you tick it: it asks GitHub for the number of the last release and sends nothing of your table.
 
 **Disk space** shows what the pictures, models, backups, removed scenes and session records take. It moves the pictures
 nobody needs to the bin, clears the scenes removed more than 30 days ago and the session records older than the last ten

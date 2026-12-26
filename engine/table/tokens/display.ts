@@ -20,6 +20,8 @@ export interface DisplayInput {
   /** What a player is told of a figurine not his own: the step, or that the GM opened the numbers. */
   wounds?: Wounds;
   openHp?: boolean;
+  /** On the GM's screen: the players see the numbers of this figurine. */
+  hpShown?: boolean;
   /** The viewer owns the character as a player. */
   mine: boolean;
   canMove: boolean;
@@ -55,6 +57,7 @@ export function toDisplay(i: DisplayInput): TokenDisplay {
   if (token.high) d.high = finite(token.high);
   if (i.wounds) d.wounds = i.wounds;
   if (i.openHp) d.openHp = true;
+  if (i.hpShown) d.hpShown = true;
   if (token.path) d.path = copyPath(token.path);
   if (token.states && token.states.length > 0) d.states = copyStates(token.states);
   if (token.act) d.act = copyAct(token.act);

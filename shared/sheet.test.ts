@@ -39,12 +39,12 @@ test("a copy keeps only what is private to the copier; a private element without
       pages: [{ id: 'p', title: 'p', text: '', vis: 'me' as const, by: 'боря' }, { id: 'q', title: 'q', text: '', vis: 'party' as const }],
     },
   };
-  const byGm = dropPrivate(c, null);
+  const byGm = dropPrivate(c, []);
   assert.deepEqual(byGm.bio.map((b) => b.id), ['b']);
   assert.deepEqual(byGm.records.pages.map((p) => p.id), ['q']);
   // Аня's items are private by default, Боря's by choice; Вика's are for the GM, the GM's too
   assert.deepEqual(byGm.records.inventory, { vis: { 'вика': 'gm' }, items: [item('ключ', 'вика'), item('карта', '')] });
-  const byAnya = dropPrivate(c, 'аня');
+  const byAnya = dropPrivate(c, ['аня']);
   assert.deepEqual(byAnya.bio.map((b) => b.id), ['a', 'b']);
   assert.deepEqual(byAnya.records.pages.map((p) => p.id), ['q']);
   assert.deepEqual(byAnya.records.inventory.items.map((i) => i.name), ['нож', 'ключ', 'карта']);
@@ -159,7 +159,7 @@ test('the GM writes «только мне» of his own too (author ""): only the
   const read = structuredClone(c);
   settleAuthors(read, 'аня');
   assert.equal(read.records.pages[0].by, '', 'a file keeps the GM as the author');
-  assert.deepEqual(dropPrivate(c, 'аня').records.pages, []);
+  assert.deepEqual(dropPrivate(c, ['аня']).records.pages, []);
 });
 
 test('ruling M10: on a sheet with an owner the GM never widens what he did not write; his own «только мне» and an ownerless sheet are his to open', () => {

@@ -92,7 +92,7 @@ export function editCharacter(doc: PortableCharacter, raw: CharSet): PortableCha
     next = result.next;
   }
   next = withFinalDefense(settleDeathSaves(next));
-  if (new TextEncoder().encode(printCharacter(next)).length > LIMITS.fileBytes.characters) throw new Error(t('Превышен размер файла листа'));
+  if (new TextEncoder().encode(printCharacter(next)).length > LIMITS.sheetBytes) throw new Error(t('Превышен размер файла листа'));
   return { ...doc, character: checked(parseCharacterFile(next, c.id, HOOKS)) };
 }
 

@@ -97,6 +97,38 @@ test('a cell drawn on the picture sets the size; saving names the version it was
   assert.deepEqual(body.places[0].at, [5, 2.5], 'the place keeps its spot on the picture');
 });
 
+test('the cells of the drawn square may be counted after it is drawn, as long as the grid stays the one it gave', () => {
+  const p = page();
+  const count = (n) => {
+    type(p.field('Клеток в стороне'), n);
+    p.field('Клеток в стороне').blur();
+  };
+  click(p.button('Клетка по картинке'));
+  p.mode().click(p.ptr(30, 30));
+  p.mode().click(p.ptr(90, 90));
+  assert.equal(p.field('Клеток по ширине').value, '5');
+  p.ctx.size = { w: 60, h: 30 }; // the page measures the picture anew: the square stays where it was drawn on it
+  count('4');
+  assert.equal(p.field('Клеток по ширине').value, '20');
+  assert.equal(p.field('Сдвиг вправо').value, '0');
+  type(p.field('Клеток по ширине'), '24');
+  p.field('Клеток по ширине').blur();
+  count('2');
+  assert.equal(p.field('Клеток по ширине').value, '24', 'a width set by hand is not taken back');
+});
+
+test('a door at the end of a passage goes into the wall both clicks lie on, not into the side of the passage', () => {
+  const p = page();
+  click(p.button('Комната'));
+  // two rooms and the passage between them, whose corners stand on their walls
+  for (const [x, y] of [[30, 30], [90, 120], [135, 30], [210, 120], [90, 60], [135, 75]]) p.mode().click(p.ptr(x, y));
+  click(p.button('Поставить дверь'));
+  for (const [x, y] of [[90, 60], [90, 75], [135, 60], [135, 75]]) p.mode().click(p.ptr(x, y));
+  click(p.button('Сохранить'));
+  const doors = p.posts[0].walls.filter((w) => w.door).map((w) => [w.a, w.b].sort((a, b) => a[1] - b[1]));
+  assert.deepEqual(doors, [[[9, 6], [9, 7.5]], [[13.5, 6], [13.5, 7.5]]]);
+});
+
 test('a mark is dragged with the hand; the map under empty ground stays the page\'s own', () => {
   const p = page();
   assert.equal(p.layer().down(p.ptr(200, 100)), null);

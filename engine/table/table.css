@@ -53,7 +53,9 @@
 .vit-lname { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .bar.mini { flex: none; width: 9em; margin: 0; }
 .hpop-row, .npop-row { display: flex; gap: 6px; padding: 4px; }
-.hpop-in { width: 76px; }
+/* no arrows of the browser: they come under the mouse, cover the end of «Число» and turn it to «Числ» */
+.hpop-in { width: 76px; appearance: textfield; }
+.hpop-in::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .hpop-wide { width: 100%; }
 .hpop-note, .npop-hint { padding: 2px 6px 4px; font-size: 12px; color: var(--mut); white-space: normal; }
 .npop-name { padding: 4px 6px 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -183,7 +185,7 @@
 .party-row { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 2px; overflow-y: auto; scrollbar-width: none; }
 .party-row::-webkit-scrollbar { display: none; }
 .party-row.dim { opacity: 0.6; }
-.hud > .sh-party:not(.party-placed) .party-row { max-height: calc(100vh - 160px); }
+.hud > .sh-party:not(.party-placed) .party-row { max-height: calc(100vh / var(--ui, 1) - 160px); }
 .party-m { display: flex; align-items: center; gap: 8px; flex: none; padding: 0; color: inherit; font: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
 .party-m:disabled { cursor: default; }
 .party-m:focus-visible { outline: none; }

@@ -446,6 +446,24 @@ describe('with a roster', () => {
     }
   });
 
+  test('a name no file can keep things under does not come in, the others play on, and the GM is told which line to remove and can', async () => {
+    const r = await room({ players: [{ name: 'constructor', key: MIO }, { name: 'Юлий', key: YUJI }] });
+    try {
+      assert.equal(await refusal(r.t.url, { role: 'player', name: '', key: MIO, protocol: PROTOCOL }), 'key');
+      const yuji = await r.join({ role: 'player', name: '', key: YUJI, protocol: PROTOCOL });
+      const gm = await r.gm();
+      assert.match(JSON.stringify(gm.snapshot.problems), /имя «constructor» занято самой программой/);
+      assert.ok((await gm.request('players:set', { op: { kind: 'remove', name: 'constructor' } })).ok);
+      const add = await gm.request('players:set', { op: { kind: 'add', name: 'constructor' } });
+      assert.equal(add.ok, false);
+      assert.equal(yuji.socket.connected, true);
+      const file = JSON.parse(fs.readFileSync(path.join(r.campaignDir, 'players.json'), 'utf8')) as { players: PlayerKey[] };
+      assert.deepEqual(file.players.map((p) => p.name), ['Юлий']);
+    } finally {
+      await r.done();
+    }
+  });
+
   test('a broken roster put in by hand closes the table at once: pages of a typed name and nameless ones are cut off', async () => {
     const r = await room({ pollMs: 50 });
     try {

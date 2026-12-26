@@ -8,7 +8,8 @@
 //   node tools/campaign.mjs fmt [path…] [--check] [--dir campaign]
 //   node tools/campaign.mjs migrate [--dry] [--dir campaign]     characters and scene objects to the current file version
 //   node tools/campaign.mjs restore <tables|objects>/<scene> [copy|newest] [--dir campaign]
-//   node tools/campaign.mjs restore <archive.zip>                the whole campaign out of an archive of «Скачать кампанию»
+//   node tools/campaign.mjs restore <archive.zip> [--same-table|--other-table]
+//                                                                the whole campaign out of an archive of «Скачать кампанию»
 //
 // The campaign is the one of this copy of the table, wherever that lies (tools/paths.mjs `usualData`).
 // `--data <folder>` instead of `--dir` and `--scenes`: the campaign and the scenes of a data folder (tools/paths.mjs), as
@@ -22,7 +23,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findScene, sceneClash } from './config.mjs';
-import { dataFolder } from './data-folder.mjs';
+import { dataFolder, starterOf } from './data-folder.mjs';
 import { CAMPAIGN_USAGE } from './lang/usage.mjs';
 import { campaignDir, dataDir, DATA_ENV, holdsFiles, places, ROOT, sceneFolders, SCENES, settleData } from './paths.mjs';
 import { speakFor } from './tool-words.mjs';
@@ -41,7 +42,7 @@ if (major < 22 || (major === 22 && minor < 18)) {
 
 const lang = await speakFor(process.argv.slice(2));
 const [command, ...rest] = process.argv.slice(2);
-const FLAGS = { check: ['json', 'dir', 'scenes'], place: ['dry', 'reset', 'replace', 'dir', 'campaign', 'scenes'], seed: ['kind', 'owner', 'dry', 'dir'], fmt: ['check', 'dir'], migrate: ['dry', 'dir'], restore: ['dir'] };
+const FLAGS = { check: ['json', 'dir', 'scenes'], place: ['dry', 'reset', 'replace', 'dir', 'campaign', 'scenes'], seed: ['kind', 'owner', 'dry', 'dir'], fmt: ['check', 'dir'], migrate: ['dry', 'dir'], restore: ['dir', 'same-table', 'other-table'] };
 const WITH_VALUE = new Set(['dir', 'campaign', 'kind', 'owner', 'scenes', 'data']);
 if (!command || !Object.hasOwn(FLAGS, command)) wrong(command ? `Нет такой команды: ${command}` : 'Не указана команда.');
 
@@ -66,8 +67,13 @@ for (let i = 0; i < rest.length; i++) {
 
 /** `restore` of a whole campaign: what is named is no file of a table or of its objects. */
 const fromArchive = command === 'restore' && positional.length === 1 && !/^(tables|objects)\/[A-Za-z0-9_-]{1,64}$/.test(positional[0]);
+if (opts['same-table'] && opts['other-table']) wrong('Архив или этого стола, или другого: укажите один ключ, --same-table или --other-table.');
+if (!fromArchive && (opts['same-table'] || opts['other-table'])) wrong('Ключи --same-table и --other-table нужны только при возврате кампании из архива.');
 if (fromArchive && opts.dir !== undefined) wrong('Архив возвращает и сцены, и раскрытое: вместо --dir назовите папку данных ключом --data.');
+const load = (rel) => import(pathToFileURL(join(ROOT, rel)).href);
 if (opts.dir !== undefined && opts.campaign !== undefined) wrong('Папка кампании указывается один раз: --dir или --campaign');
+// before anybody looks whether there is a campaign
+await (await load('tools/settle.mjs')).settleCampaign(opts.dir ?? opts.campaign ?? (opts.data !== undefined ? join(opts.data, 'campaign') : undefined));
 if (opts.data !== undefined) {
   if ((opts.dir ?? opts.campaign ?? opts.scenes) !== undefined) wrong('--data уже называет папку кампании и сцен: без --dir, --campaign и --scenes');
   if (!fromArchive && !existsSync(join(opts.data, 'campaign'))) wrong(`Нет папки кампании ${join(opts.data, 'campaign')}`);
@@ -85,7 +91,6 @@ if (opts.data !== undefined) {
   }
 }
 const dir = campaignDir(opts.dir ?? opts.campaign);
-const load = (rel) => import(pathToFileURL(join(ROOT, rel)).href);
 const { HOOKS } = await load('shared/schema.ts');
 const cwd = process.cwd();
 const shown = (file) => relative(cwd, file).split(sep).join('/');
@@ -196,22 +201,45 @@ if (command === 'fmt') {
 }
 
 if (fromArchive) {
-  const { restoreCampaign } = await load('server/campaign-restore.ts');
-  const { KIT } = await load('server/scenes.ts');
+  const { restoreCampaign, takenIn } = await load('server/campaign-restore.ts');
   const { campaignDir: at, scenesDir, stateDir, keyFile } = places();
   const apart = dataDir();
   const roster = existsSync(join(at, 'players.json'));
+  /** What the players would lose is said before anything is moved, and the GM answers for it. */
+  const ask = async ({ links, privateLeft, whose }) => {
+    if (opts['same-table'] && whose === 'other') throw new Error('Ничего не изменено. Это архив другой кампании, ключ --same-table к нему не подходит: её игроки прочли бы чужое личное. Открыть его: ключ --other-table.');
+    if (opts['same-table']) return true;
+    if (opts['other-table']) return false;
+    say(whose === 'other' ? 'Это архив другой кампании: её отметка не та, что у кампании на месте. Если открыть его:'
+      : whose === 'elsewhere' ? 'Это архив этой же кампании, но с другого стола. Если открыть его так:'
+        : whose === 'same' ? 'Это архив этой же кампании с этого же стола, но не все имена в его журнале стол ещё знает. Если открыть его так:'
+          : 'В архиве или в кампании на месте нет отметки, и команда не знает, тот ли это стол. Если открыть его так:');
+    if (links) say('— личные ссылки, выданные игрокам здесь, перестанут действовать;');
+    if (privateLeft > 0) say(`— личное игроков из журнала останется в архиве, строк: ${privateLeft}. Это сообщения ведущему, от него и друг другу, скрытые броски, картинки и просьбы лично им: этот стол не знает, кто войдёт под их именами.`);
+    say('Открыть так: ключ --other-table.');
+    if (whose !== 'other') say('Ключ --same-table вернёт личное и оставит ссылки. Он верен, только если архив сделан из этой же кампании и играют в ней те же люди: например, его сделала прежняя версия программы или папка кампании здесь пуста.');
+    if (process.stdin.isTTY) {
+      const { createInterface } = await import('node:readline/promises');
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const answer = (await rl.question(words('Открыть так, без личного? (да — открыть, Enter — ничего не менять): '))).trim().toLowerCase();
+      rl.close();
+      if (['да', 'д', 'yes', 'y'].includes(answer)) return false; // lang: as is
+    }
+    throw new Error(whose === 'other' ? 'Ничего не изменено. Повторите команду с этим ключом.' : 'Ничего не изменено. Повторите команду с одним из этих ключей.');
+  };
   try {
     const r = await restoreCampaign(resolve(positional[0]), {
-      base: apart ?? ROOT, campaignDir: at, scenesDir, stateDir,
-      // a scene in both folders does not open, and the examples and the scenes of code are the program's
-      taken: (id) => KIT.has(id) || existsSync(apart === null ? join(SCENES, id, 'scene.ts') : join(SCENES, id)),
-    }, holdsFiles(at), { waiting: say });
+      base: apart ?? ROOT, campaignDir: at, scenesDir, stateDir, taken: takenIn(scenesDir, SCENES), starter: starterOf(places()),
+    }, holdsFiles(at), { waiting: say, ask });
     say(`Кампания восстановлена: ${at}\nФайлов: ${r.files}, ${(r.bytes / 1e6).toFixed(1)} МБ. Сцены: ${r.scenes.join(', ') || 'своих нет'}.`);
     if (r.kept) say(`Что было раньше, лежит в папке ${r.kept}`);
+    if (r.scenesStay.length > 0) say(`Сцены прежней кампании, которых нет в архиве, остались в списке: ${r.scenesStay.join(', ')}.`);
     if (r.scenesLeft.length > 0) say(`Не заменены сцены, которые уже есть в папке программы: ${r.scenesLeft.join(', ')}.`);
     if (r.left.length > 0) say(`Не взяты файлы, которых в кампании не бывает, и ключи (${r.left.length}): ${r.left.slice(0, 10).join(', ')}${r.left.length > 10 ? '…' : ''}`);
-    if (roster) say('Личных ссылок игроков в архиве нет, прежние больше не действуют: до новых за стол входят по имени. Выдайте новые в разделе «Игроки».');
+    if (r.sameTable) say('Это архив этого же стола: личные ссылки и знакомые браузеры игроков остались прежними.');
+    if (r.privateLeft > 0) say(`Личное игроков из журнала осталось в архиве: строк ${r.privateLeft}. Это сообщения ведущему, от него и друг другу, скрытые броски, картинки и просьбы лично им: этот стол не знает, кто войдёт под их именами.`);
+    if (r.open > 0) say(`Личных строк журнала для имён, которых этот стол не знает: ${r.open}. Их прочтёт тот, кто первым войдёт под таким именем: выдайте личные ссылки в разделе «Игроки» до игры.`);
+    if (roster && !r.sameTable) say('Личных ссылок игроков в архиве нет, прежние больше не действуют: до новых за стол входят по имени. Выдайте новые в разделе «Игроки».');
     say(existsSync(keyFile) ? 'Ссылка ведущего прежняя. Запустите стол.' : 'Запустите стол: окно покажет ссылку ведущего.');
     process.exit(0);
   } catch (e) {

@@ -80,7 +80,7 @@ language for new players**), and until one is chosen the language of the compute
 | `node tools/campaign.mjs check` | Checks the files the way the server reads them; errors come with the file and the line. Also the layouts of figures `scenes/<scene>/tokens.json` and their pictures |
 | `node tools/campaign.mjs seed folder` | Characters out of folders with pictures: the name of a folder is the name of the character, the first picture is the portrait. Options `--kind npc`, `--owner Name`, `--dry` |
 | `node tools/campaign.mjs place scene` | Puts the figures of a flat scene from `scenes/<scene>/tokens.json` on its table, see [below](#the-layout-of-a-scene) |
-| `node tools/campaign.mjs restore archive.zip` | The whole campaign out of an archive of **Download the campaign**, see [below](#a-campaign-from-an-archive) |
+| `node tools/campaign.mjs restore archive.zip` | The whole campaign out of an archive of **Download the campaign**, see [below](#a-campaign-from-an-archive). Options `--same-table`, `--other-table` |
 | `node tools/campaign.mjs fmt` | Rewrites the files in their canonical form; with `--check` it only checks |
 | `node tools/abilities.mjs check [id…]` | Checks abilities the way the server does; without an id also the rules for effects written in code |
 | `node tools/abilities.mjs timeline id` | The timing of an animation without a browser: when each block begins and hits |
@@ -161,8 +161,17 @@ new campaign begins with lie in the folder `starter/` of the program.
 ## A campaign from an archive
 
 **Settings** → **Download the campaign** gives one `.zip` file: the characters, the abilities, the pictures, your flat
-scenes with their layouts, the recorded sessions. To open it on another computer, or to go back to it on this one, stop
-the table, open a command window in the program's folder and run
+scenes with their layouts, the recorded sessions. There are two ways to open it on another computer, or to go back to it on
+this one.
+
+From the console: **Settings** → **Open a campaign from an archive…**, and choose the file. The table checks it while the
+game goes on, and says what comes, what stays in the archive and which links stop working. Nothing changes until you press
+**Open this campaign**. The campaign then opens at the next start of the table; **Restart the table now** does it at once, in
+a few seconds, and the pages come back by themselves. If the table does not start on the new campaign, it takes the one before
+again and tells you. Open a large archive on the computer the table runs on: over the internet it takes long. Players cannot
+open an archive.
+
+By a command: stop the table, open a command window in the program's folder and run
 
 ```
 node tools/campaign.mjs restore "D:\Downloads\campaign-2026-12-24.zip"
@@ -171,15 +180,36 @@ node tools/campaign.mjs restore "D:\Downloads\campaign-2026-12-24.zip"
 Do not unpack the archive. Keep the path in quotes: without them a space or `&` cuts it short. If the table starts with
 `--data`, add the same here.
 
-The archive replaces the whole campaign. The one that was there is not lost: it goes into a folder `before-restore-…`
+The archive replaces the whole campaign but for one thing: your flat scenes that are not in the archive stay in the list
+of scenes. The campaign that was there is not lost: it goes into a folder `before-restore-…`
 with the date and time beside it, together with the scenes that were replaced and what was revealed. The command says
 where this folder is. To go back, put everything from it in its place again; when you no longer need it, delete it
 yourself.
 
 - While the table runs, the command refuses.
+- If the computer goes off in the middle of the change, nothing is lost: the next start of the table ends it.
 - The archive is first checked as a whole. One that is damaged, has paths out of the folder, links instead of files or
   more than 4 GB is not accepted, and the campaign stays as it was.
 - Programs, code and other files a campaign never has are not unpacked; the command lists them.
-- The players' personal links and the backups are not in the archive. After a restore players enter by name alone until
+- The players' personal links and the backups are not in the archive. On another table players enter by name alone until
   you give new links in the section **Players**.
+- What is private to the players does not go to another table: their messages to you and to each other, yours to them, hidden rolls,
+  pictures and requests for a roll that went to one of them. Anybody may be the first to join there under a player's name.
+  The common lines of the journal and your own hidden rolls do come. The command says how many lines stayed in the archive.
+- An archive of the same campaign from the same table brings the whole journal back: the command knows it by two marks in the
+  campaign it replaces, `campaign/table-mark.json` (the table) and `campaign/campaign-mark.json` (the campaign). The players'
+  personal links and known browsers stay as they were. Private lines of a name the table no longer knows stay in the archive,
+  and the command counts them. An archive of another campaign of the same table does not get the players of the one before.
+- When the marks do not match, the command says before it moves anything what will be lost: how many private lines stay in the
+  archive, and that the players' links stop working. It asks whether to go on; Enter changes nothing. It also names the
+  reason: another campaign, this campaign from another table, or simply no mark.
+- `--same-table` brings back what is private and keeps the links. It is right when there is no mark and you know for certain
+  that the archive was made from this very campaign and the same people play in it: when an older version of the program made
+  the archive, or the folder of the campaign is empty now. It does not fit an archive of another campaign, and the command
+  refuses. A private line of a name the table does not know is read by whoever joins first under that name: give the personal
+  links out before the game. In a script, where nobody can answer, use `--other-table`: it opens the archive without what is
+  private.
+- The archive itself holds the whole journal, and anybody you give it to can read it.
+- 3D scenes written as code are not in the archive: they are a part of the program. Copy the folder of such a scene
+  yourself, from `scenes/` into `scenes/`.
 - A scene whose name a scene in the program's folder already has is left alone, and the command names it.

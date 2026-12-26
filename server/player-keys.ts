@@ -5,7 +5,7 @@
 // campaign's settings are. A key is never written to a log, a line of the chronicle or a message.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { nameKey } from '../shared/ids.ts';
+import { joinName, nameKey } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { MERGE } from '../shared/merge.ts';
 import type { PlayerKey, PlayerRoster, TvKey } from '../shared/model.ts';
@@ -68,11 +68,11 @@ export async function openPlayerKeys(env: StoreEnv): Promise<PlayerKeys> {
     parse: (raw) => parsePlayersFile(raw), print: printPlayers, merge: MERGE.players,
   }, env)).store;
   const list = (): PlayerKey[] => store.get(ID)?.players ?? [];
-  /** The digests of the roster's keys, made again only when the roster changes. */
+  /** The digests of the keys of those who may come in, made again only when the roster changes. */
   let digests: { of: PlayerKey[]; passes: Array<{ name: string; pass: Pass }> } | null = null;
   const passes = () => {
     const now = list();
-    if (digests?.of !== now) digests = { of: now, passes: now.map((p) => ({ name: p.name, pass: passOf(p.key) })) };
+    if (digests?.of !== now) digests = { of: now, passes: now.filter((p) => joinName(p.name) !== '').map((p) => ({ name: p.name, pass: passOf(p.key) })) };
     return digests.passes;
   };
   const tv = (): TvKey | null => store.get(ID)?.tv ?? null;

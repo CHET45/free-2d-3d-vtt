@@ -17,7 +17,7 @@ const APART = /^server\/(check|seed|place|migrate-.*|portable-import|session-che
 const walk = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 const FILES = [
   ...walk('server').filter((f) => /\.(ts|mjs)$/.test(f) && !/\.test\.|testkit|\/lang\//.test(f) && !APART.test(f)),
-  'tools/run.mjs', 'tools/build.mjs', 'tools/data-folder.mjs', 'tools/config.mjs',
+  'tools/run.mjs', 'tools/build.mjs', 'tools/data-folder.mjs', 'tools/config.mjs', 'tools/older-copy.mjs',
 ];
 /** What writes to the window: the log of the server and its parts, a line of its report, `say` and `complain`. */
 const WRITES = /(^|\.)(log|say|complain|words)(\?\.)?$|^log\.(write|keep)$|^lines\.push$/;

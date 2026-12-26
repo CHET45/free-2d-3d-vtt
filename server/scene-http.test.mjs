@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -227,6 +227,11 @@ test('an earlier arrangement and the archive of the campaign are for the GM alon
   assert.equal(zip.status, 200);
   assert.match(zip.headers.get('content-disposition') ?? '', /attachment/);
   assert.equal(Buffer.from(await zip.arrayBuffer()).subarray(0, 2).toString(), 'PK');
+  // what the campaign was given of the starter set goes along, so the next table does not give it again
+  writeFileSync(join(work, 'starter.json'), '{"probe":1}');
+  const next = Buffer.from(await (await fetch(`${base}/gm/api/campaign`, { headers: { cookie: gm } })).arrayBuffer());
+  rmSync(join(work, 'starter.json'));
+  assert.ok(next.includes('starter.json{"probe":1}'));
 });
 
 test('the pictures of the campaign are for the GM alone', async () => {
@@ -300,4 +305,41 @@ test('the kits: only the GM sees and takes them, and only from a page of this ta
   const none = await take({ cookie: gm, origin: base });
   assert.equal(none.status, 409);
   assert.equal((await none.json()).error, 'Такого набора нет.');
+});
+
+test('a campaign from an archive: only the GM opens one, and only from a page of this table; a broken one touches nothing', async () => {
+  const { writeZip } = await import('../shared/zip.ts');
+  const at = `${base}/gm/api/campaign/open`;
+  const zip = (files) => writeZip(Object.entries(files).map(([name, text]) => ({ name, bytes: new TextEncoder().encode(text) })));
+  const good = zip({ 'campaign/settings.json': '{ "v": 1 }', 'scenes/port/map.json': '{}' });
+  const send = (more, body = good, what = '') => fetch(at + what, { method: 'POST', headers: { 'Content-Type': 'application/zip', 'X-File-Name': encodeURIComponent('Моя игра.zip'), ...more }, body });
+  // our own packer writes no such name
+  const leading = Buffer.from(Buffer.from(zip({ 'campaign/settings.json': '{}', 'xx/campaign/x.json': '{}' })).toString('latin1').replaceAll('xx/campaign', '../campaign'), 'latin1');
+  const aside = () => existsSync(join(work, '.restoring', 'new'));
+  assert.equal((await fetch(at)).status, 404);
+  assert.equal((await fetch(at, { headers: { cookie: 'gmkey=wrong' } })).status, 404);
+  for (const [who, headers] of [['no cookie', { origin: base }], ['another key', { cookie: 'gmkey=wrong', origin: base }], ['no Origin', { cookie: gm }], ['another site', { cookie: gm, origin: 'https://example.org' }]]) {
+    for (const what of ['', '/yes', '/mine', '/restart']) assert.equal((await send(headers, good, what)).status, 404, `${who} ${what}`);
+  }
+  assert.equal(aside(), false);
+
+  const own = { cookie: gm, origin: base };
+  for (const body of [good.slice(0, good.length - 30), new TextEncoder().encode('no archive'), zip({ 'notes.txt': 'x' }), leading]) {
+    const res = await send(own, body);
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).error, /[а-я]/);
+    assert.equal(aside(), false);
+  }
+  const res = await send(own);
+  const said = await res.json();
+  assert.equal(res.status, 200, said.error);
+  assert.deepEqual([said.look.name, said.look.scenes, said.go], ['Моя игра.zip', ['port'], false]);
+  // the table plays on with its own campaign until the GM's word
+  assert.equal(existsSync(join(work, 'scenes', 'port')), false);
+  assert.equal((await send(own, null, '/restart')).status, 409);
+  assert.equal((await send(own, null, '/yes')).status, 200);
+  assert.equal((await send(own, null, '/other')).status, 404);
+  assert.deepEqual((await (await send(own, null, '/no')).json()).look, null);
+  assert.equal(aside(), false);
+  assert.equal((await (await fetch(`${base}/scene.json`)).json()).id, 'inn');
 });

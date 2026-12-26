@@ -482,11 +482,12 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
  *   `party`: the players' figurines that come along from it (server/party.ts).
  *   `run`: the mark of that tools/run.mjs, for the lock of the campaign folder (server/store/lock.ts).
  *   `notice`: why tools/run.mjs brought the table back to this scene; every GM page that connects in the first
- *   NOTICE_MS is told.
+ *   NOTICE_MS is told; `good`: it is no trouble.
+ *   `opened`: when tools/run.mjs put another campaign in place of the one before: the pages of that one load anew.
  * @returns {Promise<{ port: number, once(): string, close(): Promise<void> }>} `once`: an address that opens the GM's page a
  *   single time, within PASS_MS, for a browser started by a command line (tools/open-page.mjs): it holds no key
  */
-export async function startServer({ scene, port = 3000, host = null, publicUrl = null, proxy = null, tunnel = false, tunnelAhead = false, tunnelMissing = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice, run }) {
+export async function startServer({ scene, port = 3000, host = null, publicUrl = null, proxy = null, tunnel = false, tunnelAhead = false, tunnelMissing = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice, good = false, run, opened = '' }) {
   // dev mode serves the GM layer's sources: never to the network (devAddressProblem)
   const devProblem = devAddressProblem({ dev, host, publicUrl });
   if (devProblem) throw new Error(devProblem);
@@ -501,6 +502,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { openSceneData, PICTURE_PATH, wallsOf } = await import(pathToFileURL(join(HERE, 'scene-data.ts')).href);
   const { IMAGE_RE } = await import(pathToFileURL(join(ROOT, 'shared', 'map2d.ts')).href);
   const GM_PICTURE_PATH = '/gm/api/scene/picture/';
+  const { openOpener } = await import(pathToFileURL(join(HERE, 'campaign-open.ts')).href);
+  const { takenIn } = await import(pathToFileURL(join(HERE, 'campaign-restore.ts')).href);
   const { archiveBytes, archiveList, ARCHIVE_MAX } = await import(pathToFileURL(join(HERE, 'campaign-archive.ts')).href);
   const { KIT, openScenes, SCENES_BODY_BYTES, WHY } = await import(pathToFileURL(join(HERE, 'scenes.ts')).href);
   const { firstLayout } = await import(pathToFileURL(join(HERE, 'place.ts')).href);
@@ -692,7 +695,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     const leaving = scenes.leaving();
     if (leaving) return sendJson(res, 409, { error: leaving });
     table.flushSync();
-    const files = await archiveList({ campaignDir, stateDir, scenes: flatScenes().filter((id) => !KIT.has(id)).map((id) => ({ id, dir: scenes.dirOf(id) })) });
+    const files = await archiveList({ campaignDir, stateDir, scenes: flatScenes().filter((id) => !KIT.has(id)).map((id) => ({ id, dir: scenes.dirOf(id) })), record: kitPlaces.record });
     const bytes = files.reduce((n, f) => n + f.size, 0);
     if (bytes > ARCHIVE_MAX) return sendJson(res, 413, { error: 'Кампания больше 4 ГБ: одним архивом её не собрать. Скопируйте папку campaign.' });
     if (check) return sendJson(res, 200, { files: files.length, bytes });
@@ -701,6 +704,31 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       'Content-Disposition': `attachment; filename="campaign-${new Date().toISOString().slice(0, 10)}.zip"`,
     });
     await pipeline(Readable.from(archiveBytes(files)), res);
+  }
+  /** «Открыть кампанию из архива»: checked here, put in its place by tools/run.mjs between this server and the next. */
+  const opener = openOpener({
+    base: dirname(campaignDir), campaignDir, scenesDir: ownScenes, stateDir,
+    taken: takenIn(ownScenes, folders.at(-1)),
+    restarts: canSwitch,
+    leaving: scenes.leaving,
+    async restart() {
+      const no = await scenes.depart();
+      if (no !== null) return no;
+      say('\nОткрываю кампанию из архива: сохраняю нынешнюю…');
+      table.leaving('', true);
+      // after the answer to the page that asked
+      setTimeout(() => {
+        table.close().catch(() => {}).finally(() => process.send({ switchTo: scene, open: true }, () => process.exit(SWITCH_EXIT)));
+      }, 100);
+      return null;
+    },
+    log: (line) => log.write(line),
+  });
+  async function openApi(req, res, path) {
+    const answer = await opener.handle(req, path.slice('/gm/api/campaign/open'.length).replace(/^\//, ''));
+    if (res.destroyed) return;
+    if (answer) sendJson(res, answer.code, answer.body);
+    else notFound(res);
   }
   /** The folder to copy, and to look for the campaign in: the whole data folder, or the campaign inside the project. */
   function campaignPlace() {
@@ -829,6 +857,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       return notFound(res);
     }
     // uploads come as POST, pictures and models as GET; both before the page routes and before Vite
+    // engine/net/scene-follow.ts
+    if (opened && path.endsWith('/scene.json')) res.setHeader('X-Campaign', opened);
     if (path === '/scene.json' && req.method === 'GET') {
       if (!map2d) return sendJson(res, 200, { id: scene });
       return void map2d.forPlayers().then((page) => sendJson(res, 200, { id: scene, rev: page?.rev })).catch(() => notFound(res));
@@ -876,6 +906,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if (/^\/gm\/api\/(scenes|storage|pictures)/.test(path)) return void scenesApi(req, res, path);
       const job = path.startsWith('/gm/api/layouts') ? layoutsApi(req, res, path)
         : path.startsWith('/gm/api/kits') ? kitsApi(req, res, path)
+        : /^\/gm\/api\/campaign\/open(\/|$)/.test(path) ? openApi(req, res, path)
         : req.method === 'GET' && path === '/gm/api/campaign' && url.searchParams.has('where') ? sendJson(res, 200, campaignPlace())
         : req.method === 'GET' && path === '/gm/api/campaign' ? campaignArchive(res, url.searchParams.has('check')) : notFound(res);
       return void Promise.resolve(job).catch((e) => {
@@ -1006,7 +1037,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     // after the table's own handler: a GM socket is in the room 'gm' and has its snapshot
     const until = Date.now() + NOTICE_MS;
     table.io.on('connection', (socket) => {
-      if (Date.now() < until && socket.rooms.has('gm')) socket.emit('notice', { level: 'error', code: 'internal', text: notice });
+      if (Date.now() < until && socket.rooms.has('gm')) socket.emit('notice', { level: good ? 'info' : 'error', code: 'internal', text: notice });
     });
   }
 

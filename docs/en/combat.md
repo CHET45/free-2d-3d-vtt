@@ -72,7 +72,8 @@ shows. Moving, rolling and using abilities is possible out of turn as well.
 - **Remove the fallen.** A button in **List** and a row in the menu of a chosen group: your figures at zero hit points
   leave the scene and the order, and the number beside it says how many. Players' characters and their companions stay.
   Ctrl+Z or “↶” brings them all back at once, to their old places.
-- **Initiative.** A player rolls it with **Roll initiative** under the strip or from the sheet, and the number comes
+- **Initiative.** A player rolls it with **Roll initiative** under the strip (with several characters the button names the one it rolls
+  for) or from the sheet, and the number comes
   into the list by itself once the dice have stopped. A roll that a player shows to nobody else does not count. A second
   roll changes nothing: only you can correct the number. **Roll for the others** in **List** rolls for everybody who has
   no number yet: 1d20 and the initiative of the sheet.
@@ -140,9 +141,11 @@ and the table counts nothing by them. Each can be switched off on your own scree
   at first). Under the name of every NPC in sight, enemy or ally, the players and the television then read a word and
   a bar: “unhurt”, “wounded”, “barely standing” (a quarter of the hit points or less, zero too). Temporary hit points do not
   count. A player's page gets no numbers, and it is not told of a blow that leaves the word as it was. From afar, where
-  the map shows no names, a wounded figure keeps the word alone. The menu of a figure, a chief enemy for one, opens its
+  the map shows no names, a wounded figure keeps the word alone, or just the bar where words have no room. The menu of a figure, a chief enemy for one, opens its
   numbers: right click → **Show its hit points to the players**. That works without the switch, and the numbers of blows rise over
-  such a figure too.
+  such a figure too. On your screen a small eye stands beside its name. A figure put down anew or from a prepared encounter
+  begins closed; only the figures of a unique character share one sheet: their numbers open and close together, and a new one
+  stands as the others do.
 - **Cover while aiming.** In a 3D scene, while you aim an ability, every figure the aim touches says whether walls cover
   it: “half cover · +2 Defense”, “three-quarters cover · +5 Defense” or “full cover”; a target in the open says nothing.
   The lines go from the eyes and the shoulders of the caster (the best one counts, like the corner of a square in the

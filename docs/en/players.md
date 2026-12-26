@@ -16,6 +16,8 @@ game master takes the party along, your figure already stands at the entrance.
 **Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the
 right one moves, the wheel zooms. The key `Home` shows everything again. A flat map can be seen in 3D as well: the menu “⋯” →
 “3D view”, and “Flat view” there brings you back. Everybody chooses for themselves.
+On a flat map a name stands over its figure, or under it where it is crowded. With no room on either side there is no name until
+you point at the figure, click it or zoom in.
 
 **A fight.** Act whenever the table agrees. When the game master keeps an order of turns, the portraits stand under the round:
 “You are next” comes one turn before yours, and in your turn **End my turn** passes it on.
@@ -51,7 +53,8 @@ many messages of others you have not opened yet.
 press “Close” or `Esc` to put it away. It stays in the log, so you can open it again.
 
 **The log in parts.** The buttons over it leave only the rolls, abilities, messages or what was shown. **Shown** is a shelf: every
-picture and text the game master has shown you, earlier evenings included. **Download** saves the lines now in the list as a text file with their
+picture and text the game master has shown you, earlier evenings included. What was shown while you were away adds to the
+number on the button of the log and, if you are back within two minutes, opens as well. **Download** saves the lines now in the list as a text file with their
 times. The table remembers the last lines of the log, not the whole evening; a restart of the server or another scene keeps
 them, and so does what was shown.
 
@@ -71,6 +74,12 @@ read your sheet, write in the log and look around as you like.
 Home screen”. iPhone: “Share” in Safari → “Add to Home Screen”; opened from there it asks once for your name or your personal
 link, paste the link into the field. The icon leads to the address it was made from, so it is of use at a table whose address
 stays: a `trycloudflare.com` link is new every time.
+
+**Size of the interface**, at the bottom of “⋯”: **Normal**, **Larger** or **Largest**. The panels, menus and windows grow; the map,
+the scene and the labels on them stay as they are. Only when a map opens it is fitted into the room the panels leave. This browser remembers it. On a phone and a tablet the panels grow as far
+as the screen allows, and the screen for a television takes the largest by itself. When your system asks for less motion, the
+panels stand still; in its high contrast mode the buttons are outlined, and what is chosen and where the keyboard is are
+shown in the system's colours.
 
 **Graphics.** “⋯” → **Settings** sets how a 3D scene is drawn on your device: **Minimal**, **Low**, **Medium**, **High**, or
 each part by hand. At first the page chooses by itself from a short measurement; once you choose, it keeps your choice, and

@@ -394,7 +394,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     upload: o.upload ?? upload,
     assetUrl: o.assetUrl ?? assetUrl,
     journal,
-    picture: mountShownPicture(wire, o.assetUrl ?? assetUrl),
+    picture: mountShownPicture(wire, o.assetUrl ?? assetUrl, storage(() => sessionStorage)),
     sound: mountSound(ctx, wire, { now: () => o.clock.now() }),
     rolls: createRolls({ wire, store, role: o.role, prefs: storage(() => localStorage), toast: (text) => o.toast(text) }),
     bar: createBar({ store, grid: shell.grid, toast: (text) => o.toast(text) }),

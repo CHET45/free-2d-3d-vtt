@@ -1,5 +1,6 @@
 // Every page follows the scene the server serves: when the GM moves the table to another scene the server restarts
-// on it, and a page built for the old one reloads itself; a page of a 2D scene does so too when the GM saved its map.
+// on it, and a page built for the old one reloads itself; a page of a 2D scene does so too when the GM saved its map, and
+// every page when another campaign was opened, be it on the same scene.
 // While the table's socket is up the server says itself that the map was saved, so the page asks twice a minute, to be
 // sure; without the link (the server restarts on another scene) it asks every two seconds, and at once when the link is
 // back. Only while the tab is shown (a tab coming back asks at once), one request at a time, each given up after a few
@@ -7,8 +8,8 @@
 
 import { curtain } from './scene-curtain.ts';
 
-/** `/scene.json`: the scene served and, for a 2D scene, which state of its map. */
-export interface SceneTag { id?: string; rev?: string }
+/** `/scene.json`: the scene served and, for a 2D scene, which state of its map. `campaign`: the header `X-Campaign`, another after an archive was opened. */
+export interface SceneTag { id?: string; rev?: string; campaign?: string }
 
 export interface FollowEnv {
   /** What the page shows: a scene's id, and the `rev` its map came with (a 3D page has none). */
@@ -30,6 +31,8 @@ export function createSceneCheck(env: FollowEnv): () => Promise<void> {
   let asking = false;
   /** Asked for meanwhile: the request that is out may have gone to the server that left. */
   let again = false;
+  /** Which campaign the page is of: the one of the first answer. */
+  let of: string | undefined;
   return async function check(): Promise<void> {
     if (reloading || env.hidden()) return;
     if (asking) {
@@ -41,9 +44,10 @@ export function createSceneCheck(env: FollowEnv): () => Promise<void> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), env.timeoutMs);
     try {
-      const { id, rev } = await env.ask(abort.signal) ?? {};
+      const { id, rev, campaign } = await env.ask(abort.signal) ?? {};
+      if (id !== undefined) of ??= campaign ?? '';
       served = id === env.scene.id;
-      const other = typeof id === 'string' && id !== env.scene.id;
+      const other = typeof id === 'string' && (id !== env.scene.id || (campaign ?? '') !== of);
       const edited = typeof rev === 'string' && env.scene.rev !== undefined && rev !== env.scene.rev;
       if (other || (edited && !env.held?.({ id, rev }))) {
         reloading = true;
@@ -119,7 +123,7 @@ export function followScene(scene: SceneTag, at = '/scene.json'): void {
     scene,
     ask: async (signal) => {
       const res = await fetch(at, { cache: 'no-store', signal });
-      return res.ok ? (await res.json()) as SceneTag : undefined;
+      return res.ok ? { ...(await res.json()) as SceneTag, campaign: res.headers.get('x-campaign') ?? '' } : undefined;
     },
     hidden: () => document.visibilityState === 'hidden',
     held(tag) {

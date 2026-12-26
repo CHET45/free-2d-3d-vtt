@@ -8,6 +8,7 @@ import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { icon, type IconId } from '../../shell/icons.ts';
 import type { HudSize } from '../../shell/prefs.ts';
+import type { UiSize } from '../../shell/ui-scale.ts';
 import type { Table } from '../table.ts';
 import { lang, LANGS, setLang, t } from '../../../shared/i18n.ts';
 
@@ -89,6 +90,7 @@ export interface HudButtons {
 }
 
 const SIZES: ReadonlyArray<readonly [HudSize, string]> = [['s', t('Мелкие')], ['m', t('Обычные')], ['l', t('Крупные')]];
+const UI_STEPS: ReadonlyArray<readonly [UiSize, string]> = [['m', t('Обычный')], ['l', t('Крупнее')], ['xl', t('Самый крупный')]];
 const TOOLS_ORDER = 0;
 const DOCK_ORDER = 50;
 const HINT = t('Ширина и высота панели: тяни за её правый, левый или верхний край.');
@@ -159,6 +161,12 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
         pop.close();
         i.run();
       }}>${i.label}${i.key ? html`<kbd>${i.key}</kbd>` : nothing}</button>`)}
+      <h6>${t('РАЗМЕР ИНТЕРФЕЙСА')}</h6>
+      <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label=${t('Размер интерфейса')}>${UI_STEPS.map(([id, label]) => html`<button type="button"
+        aria-pressed=${String(shell.ui.size() === id)} @click=${() => {
+          shell.ui.set(id);
+          pop.refresh();
+        }}>${label}</button>`)}</span></div>
       <h6>${t('ЯЗЫК')}</h6>
       <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label=${t('Язык страницы')}>${LANGS.map(([id, name]) => html`<button type="button" lang=${id}
         aria-pressed=${String(id === lang())} @click=${() => id !== lang() && setLang(id)}>${name}</button>`)}</span></div>`;

@@ -98,7 +98,7 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
       </button>`;
     };
     const pool = paid?.counter ?? null;
-    const names = counterTitle(p.does.pay?.counter ?? '', []) ?? p.does.pay?.counter ?? '';
+    const names = counterTitle(p.does.pay?.counter ?? '', counters);
     return html`<section class="panel made-picker" role="dialog" aria-label=${t`${p.title}: что достать`}>
       <div class="made-head">
         <b class="made-title">${p.title}</b>

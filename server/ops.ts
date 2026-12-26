@@ -31,7 +31,7 @@ import type {
 import { backRound, endFight, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, turnAt } from '../shared/turn.ts';
 import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns, placeOnPath } from '../shared/path.ts';
 import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
-import { dropPrivate, fitAuthors, rekeyAuthors } from '../shared/sheet.ts';
+import { dropPrivate, fitAuthors, GM_AUTHOR, rekeyAuthors } from '../shared/sheet.ts';
 import { withCondition } from '../shared/conditions.ts';
 import { modifier, sheetCalc } from '../shared/sheet-calc.ts';
 import { ceStat, stampEnergy } from '../shared/cursed-energy.ts';
@@ -42,8 +42,8 @@ import { printCharacter } from '../shared/stable-json.ts';
 import { maskActive } from '../shared/mask.ts';
 import { createReaders, parseAbilityFile } from '../shared/validate.ts';
 import type { Readers } from '../shared/validate.ts';
-import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, tokenFlagged, tokenHidden } from '../shared/view.ts';
-import type { Actor, TokenWorld } from '../shared/view.ts';
+import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, tokenFlagged, tokenHidden, viewChar } from '../shared/view.ts';
+import type { Actor, CharGm, CharSheet, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import type { LiveCast } from './casts.ts';
 import { clearConditionHistory, dropTermConditions, tickCharConditions } from './conditions.ts';
@@ -51,6 +51,7 @@ import { clearEffectHistory, endEffects, leaveEffects, tickEffects, withoutEffec
 import { dropTermZones, forgetZoneRounds, leaveZone, settleCarried, tickZones } from './object-ops.ts';
 import { castThing } from './object-ops.ts';
 import { applyDoes, planSpend } from './does.ts';
+import { handOpenHp } from './open-hp.ts';
 import { applyBlockOp } from '../shared/fx/blocks.ts';
 import { checkAim, scaledTarget } from '../shared/fx/cast.ts';
 import type { AimData } from '../shared/protocol.ts';
@@ -84,6 +85,8 @@ export interface OpEnv {
   now(): number; newId(): Id; random(): number; hooks: SchemaHooks; frames?: () => FrameSource | null;
   /** The scene is a flat map: there alone a figurine has a height over its floor (`Token.height`); a scene of code has floors of its own. */
   flat?: boolean;
+  /** Keeps a copy of a sheet about to lose what its former owners wrote for themselves; false: there is no copy, so nothing may go. */
+  setAside?: (c: Character) => boolean;
 }
 
 type Fail = Extract<OpResult<never>, { ok: false }>;
@@ -232,35 +235,51 @@ function applyCounters(list: Counter[], ops: CounterOp[], env: OpEnv, path: stri
 }
 
 /**
- * Whether the sheet would not fit its file. To a player who writes on it the GM's notes count as long as they may ever be,
- * or the room left would tell him how long they are. Hit points, switches and a text made shorter ask the file alone.
+ * The limit of bytes a sheet has run over for its writer, or null. He is told of what he gets alone (`LIMITS.sheetBytes`): the room
+ * left would tell him how long the rest is, and the file has room for that beside his. Hit points, switches and a text made
+ * shorter ask the file alone.
  */
-function overFile(next: Character, was: Character, who: SheetWho): boolean {
-  const bytes = (c: Character) => UTF8.encode(printCharacter(c)).length;
-  if (bytes(next) > LIMITS.fileBytes.characters) return true;
-  if (who === null) return false;
-  const his = (c: Character): Character => ({ ...c, gmNotes: '' });
-  // a letter takes three bytes at most: the notes are cleaned of lone surrogates and control signs
-  if (bytes(his(next)) + 3 * LIMITS.notes <= LIMITS.fileBytes.characters) return false;
-  const words = (c: Character) => {
-    let n = 0;
-    JSON.stringify(his(c), (_, v: unknown) => {
-      if (typeof v === 'string') n += UTF8.encode(v).length;
+function overBytes(w: World, next: Character, was: Character, who: SheetWho): boolean {
+  const bytes = fileBytes(next);
+  if (bytes <= LIMITS.sheetBytes) return false;
+  if (bytes > LIMITS.fileBytes.characters) return true;
+  /** The bytes of the sheet as its writer gets it, and of the words in it. */
+  const read = (c: Character) => {
+    let words = 0;
+    const { calc: _, ...view } = viewChar(c, 0, who === null ? 'gm' : 'sheet', gmOnlyIn(w)) as CharSheet | CharGm;
+    const text = JSON.stringify(view, (_key, v: unknown) => {
+      if (typeof v === 'string') words += UTF8.encode(v).length;
       return v;
     });
-    return n;
+    return { all: UTF8.encode(text).length, words };
   };
-  return words(next) > words(was);
+  const now = read(next);
+  return now.all > LIMITS.sheetBytes && now.words > read(was).words;
 }
+
+const fileBytes = (c: Character): number => UTF8.encode(printCharacter(c)).length;
+
+/**
+ * The sheet as it may go to its file. What former owners wrote for themselves is read by nobody at the table, so nobody could
+ * make room for it: once the file is full it goes, and the present owner and the GM write on. Whoever puts such a sheet
+ * into the world keeps a copy first (`OpEnv.setAside`).
+ */
+function fitFile(next: Character): Character {
+  if (fileBytes(next) <= LIMITS.fileBytes.characters) return next;
+  const lean = dropPrivate(next, next.owner === null ? [GM_AUTHOR] : [GM_AUTHOR, nameKey(next.owner)]);
+  return fileBytes(lean) < fileBytes(next) ? lean : next;
+}
+
+const sheetFull = (): Fail => ({ ok: false, code: 'limit', msg: `на листе слишком много записей: больше ${LIMITS.sheetBytes} байт. Уберите или сократите часть` });
 
 const keyOf = (owner: string | null) => (owner === null ? '' : nameKey(owner));
 
 /**
  * The character a patch makes. Text edits are compare-and-set: a base that does not match is a conflict and
  * changes nothing. A reference that the patch changes must name a known file of its kind. `stored`: the panel as the file
- * has it, when `c` has it as a player sees it.
+ * has it, when `c` has it as a player sees it. `cleared`: what former owners wrote for themselves went from it (`fitFile`).
  */
-function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string, who: SheetWho = null, stored?: Bar): { ok: true; next: Character; access: boolean } | Fail {
+function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string, who: SheetWho = null, stored?: Bar): { ok: true; next: Character; access: boolean; cleared: boolean } | Fail {
   if (p.notes && p.notes.base !== textTag(c.notes)) return { ok: false, code: 'conflict', current: c.notes };
   if (p.gmNotes && p.gmNotes.base !== textTag(c.gmNotes)) return { ok: false, code: 'conflict', current: c.gmNotes };
   const issues: Issue[] = [];
@@ -321,11 +340,24 @@ function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string
   // the cells of the panel the sender never saw stay: he worked on the panel without them (charPatch)
   if (stored !== undefined) next.bar = barWithGmOnly(stored, next.bar, gmOnlyIn(w));
   // a sheet that would not fit its file could never be read back
-  if (overFile(next, stored === undefined ? c : { ...c, bar: stored }, who)) {
-    return { ok: false, code: 'limit', msg: `лист не помещается в файл: больше ${LIMITS.fileBytes.characters} байт` };
-  }
+  const was = stored === undefined ? c : { ...c, bar: stored };
+  const fits = fitFile(next);
+  if (overBytes(w, fits, was, who)) return sheetFull();
   const access = keyOf(c.owner) !== keyOf(next.owner) || !deepEqual(c.abilities, next.abilities) || c.kind !== next.kind;
-  return { ok: true, next, access };
+  return { ok: true, next: fits, access, cleared: fits !== next };
+}
+
+/**
+ * The id of a character the GM makes or brings back. An NPC's goes to every page that sees its figurine, and the name it was
+ * made under may be a secret («The traitor innkeeper», shown as «Innkeeper»): a random one. His player characters have readable ones.
+ */
+function gmId(kind: Character['kind'], name: string, taken: (id: Id) => boolean, env: OpEnv): Id {
+  const fresh = () => {
+    let id = env.newId();
+    while (taken(id)) id = env.newId();
+    return id;
+  };
+  return kind === 'npc' ? fresh() : freeId(slugify(name), taken, fresh);
 }
 
 /** The name's slug with a random tail of six, whatever else is taken; a name without letters gets a random id. */
@@ -346,21 +378,15 @@ export function charCreate(w: World, a: Actor, req: CharCreateReq, env: OpEnv): 
   if (count >= LIMITS.characters) return fail('limit');
   if (a.role === 'player' && (count >= LIMITS.playerCharacters || releasedBy(w, a.key) >= LIMITS.releasedPerName)) return fail('limit');
   const taken = (id: Id) => w.char(id) !== undefined || w.reserved('characters', id);
-  const fresh = () => {
-    let id = env.newId();
-    while (taken(id)) id = env.newId();
-    return id;
-  };
   // A player's id must not depend on what else exists: a "-2" would tell that a hidden character or a broken
-  // file holds that name. An NPC's goes to every page that sees its figurine, and the name it was made under may be a
-  // secret («The traitor innkeeper», shown as «Innkeeper»): a random one. The GM's player characters keep the readable slugs.
-  const id = a.role === 'player' ? playerId(slugify(req.name), taken, env) : req.kind === 'npc' ? fresh() : freeId(slugify(req.name), taken, fresh);
+  // file holds that name.
+  const id = a.role === 'player' ? playerId(slugify(req.name), taken, env) : gmId(req.kind, req.name, taken, env);
   let base: Character;
   if (req.from !== undefined) {
     const from = w.char(req.from);
     if (!from) return fail('not-found');
     // what is private on the original stays its author's: a copy keeps none of it (only the GM copies, and he writes none)
-    base = { ...dropPrivate(structuredClone(from), null), id, kind: req.kind, name: req.name, owner: null, unique: req.kind === 'pc' || from.unique };
+    base = { ...dropPrivate(structuredClone(from), []), id, kind: req.kind, name: req.name, owner: null, unique: req.kind === 'pc' || from.unique };
   } else {
     base = defaultCharacter(id, req.kind, req.name, a.role === 'player' ? a.name : null, defaultLook(env.hooks));
   }
@@ -412,6 +438,8 @@ export function charPatch(w: World, a: Actor, req: CharPatchReq, env: OpEnv): Op
     }
   }
   const touched = touching({ chars: [c.id], access: r.access });
+  // the last thing before the write: a refused one leaves no copy
+  if (r.cleared && !env.setAside?.(c)) return sheetFull();
   if (!deepEqual(r.next, c)) {
     w.putChar(r.next);
     // handed to somebody else: no longer the maker's leftover
@@ -452,6 +480,17 @@ export function charDelete(w: World, a: Actor, id: Id, _env: OpEnv = UNSTAMPED):
   for (const t of tokens) w.dropToken(t);
   w.dropChar(id);
   return done({}, touching({ chars: [id], tokens, access: true }));
+}
+
+/** A deleted character back as `c`, the sheet of its copy: its owner too, no figurines. Whoever took its id meanwhile keeps it. */
+export function charRestore(w: World, a: Actor, c: Character, env: OpEnv): OpResult<{ id: Id }> {
+  const v = mayDeleteChar(a);
+  if (!v.ok) return fail(v.code);
+  if ([...w.chars()].length >= LIMITS.characters) return fail('limit');
+  const taken = (id: Id) => w.char(id) !== undefined || w.reserved('characters', id);
+  const id = taken(c.id) ? gmId(c.kind, c.name, taken, env) : c.id;
+  w.putChar({ ...c, id });
+  return done({ id }, touching({ chars: [id], access: true }));
 }
 
 /**
@@ -707,6 +746,14 @@ export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): 
   // a template's figurine: death saves exist at its 0 hit points and below (spec «Лист»), and what holds nothing is not kept
   if (next.vitals !== null) settleTokenSheet(next);
   if (!deepEqual(next, t)) w.putToken(next);
+  // the numbers of a shared sheet are open while one of its figurines says so (`hpOpened`): closing takes it off them all
+  if (req.openHp === false && t.vitals === null) {
+    for (const x of [...w.tokensOf(c.id)]) {
+      if (x.openHp !== true || x.vitals !== null) continue;
+      const { openHp: _open, ...rest } = x;
+      w.putToken(rest);
+    }
+  }
   // a player's own count (revBook): the GM's tells how many changes went past him
   return done({ rev: w.rev('token', t.id, a.role === 'gm' ? 'gm' : 'owner') }, touching({ tokens: [t.id], chars: [c.id] }));
 }
@@ -746,6 +793,7 @@ export function tokenRemove(w: World, a: Actor, ids: Id[], env: OpEnv = UNSTAMPE
     gone.push(found.t);
   }
   for (const t of gone) w.dropToken(t.id);
+  for (const t of gone) handOpenHp(w, t);
   const touched = touching({ tokens: gone.map((t) => t.id), chars: gone.map((t) => t.char) });
   // what a removed figurine held is set down where it stood
   if (gone.length > 0) mergeTouched(touched, settleCarried(w, env));

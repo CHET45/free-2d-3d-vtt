@@ -161,6 +161,16 @@ function save(p: KitPlaces, r: Record_): void {
   if (done !== 'written') throw new Error(`${path.basename(p.record)}: ${done}`);
 }
 
+/**
+ * The record of a campaign that came without one, out of an archive of an older version: what it lacks of the starter set
+ * counts as given and thrown away, so nothing its GM never asked for comes into it by itself.
+ */
+export function recordOf(p: Pick<KitPlaces, 'campaign' | 'base'>): string {
+  const r: Record_ = {};
+  for (const [file, from] of baseFiles(p.base)) if (!existsSync(path.join(p.campaign, file))) r[file] = hash(from);
+  return printed(r);
+}
+
 /** Brings what came with a newer version of the table into the campaign: the starter set and the kits it took. */
 export function refreshCampaign(p: KitPlaces): { added: number; updated: number } {
   const r = readRecord(p.record);
@@ -184,13 +194,16 @@ function layoutFiles(scenes: readonly string[]): Set<string> {
   return out;
 }
 
+/** Whether somebody has already played in this campaign: it has characters of its own. */
+export const played = (campaign: string, examples: readonly string[] = []): boolean => ownCharacters(campaign, examples).length > 0;
+
 /**
- * Whether somebody has already played in this campaign: it has characters. Those of the `examples` count only once the GM
- * has given them to a player or taught them an ability.
+ * The files of the characters somebody made in this campaign. Those of the `examples` count only once the GM has given
+ * them to a player or taught them an ability.
  */
-export function played(campaign: string, examples: readonly string[] = []): boolean {
+export function ownCharacters(campaign: string, examples: readonly string[] = []): string[] {
   const theirs = layoutFiles(examples);
-  return jsonNames(path.join(campaign, 'characters')).some((n) => {
+  return jsonNames(path.join(campaign, 'characters')).filter((n) => {
     if (!theirs.has(n)) return true;
     const { owner, abilities } = readRecord(path.join(campaign, 'characters', n));
     return typeof owner === 'string' || !Array.isArray(abilities) || abilities.length > 0;

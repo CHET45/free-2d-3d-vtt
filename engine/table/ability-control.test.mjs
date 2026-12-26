@@ -92,7 +92,7 @@ test('the workshop tries abilities on a phone too, and a control taken away foll
 
 test('what the sheet cannot pay for is said before the aim, and no more is offered than there is', () => {
   const card = { choice: { counter: 'fokus', min: 1, max: 3 } };
-  const char = { id: 'rin', stats: [10, 10, 10, 10, 10, 10], ceAbility: null };
+  const char = { id: 'rin', stats: [10, 10, 10, 10, 10, 10], ceAbility: null, vitals: { counters: [] } };
   const start = (o) => {
     const b = bench({ char, ...o });
     b.controller.start('t1', 'dome');
@@ -105,6 +105,7 @@ test('what the sheet cannot pay for is said before the aim, and no more is offer
   const none = start({ card: { choice: { counter: 'proklyataya-energiya', min: 1, max: 1 } } });
   assert.deepEqual(none.log, []);
   assert.match(none.toasts[0], /На листе нет счётчика «Проклятая энергия»/);
+  assert.match(start({ card }).toasts[0], /нет счётчика «fokus»/, 'the id will do as a name');
   assert.deepEqual(start({ card, counters: fokus(2) }).controller.state().choose.options, [1, 2]);
   assert.deepEqual(start({ card, counters: fokus(1) }).log, ['begin'], 'one point left: nothing to ask');
 });

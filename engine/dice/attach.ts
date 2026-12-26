@@ -5,6 +5,7 @@ import { LIMITS } from '../../shared/limits.ts';
 import type { RollEvent, RollRequest } from '../../shared/protocol.ts';
 import type { AppContext } from '../app.ts';
 import { DOCK_MARGIN } from '../shell/layout.ts';
+import { panelBox, uiScale } from '../shell/ui-scale.ts';
 import type { Table3D as Table } from '../table/stage3d.ts';
 import { createDiceLayer, type DiceLayer } from './layer.ts';
 import { lookOf } from './look.ts';
@@ -48,11 +49,11 @@ export function attachDice(table: Table, o: DiceOptions = {}): DiceLayer {
     room: () => {
       const host = ctx.ui.hud;
       const shell = ctx.ui.shell;
-      const stage = host.clientWidth || window.innerWidth;
+      const stage = host.clientWidth || window.innerWidth / uiScale();
       const docked = shell.dock.width();
       const dock = docked > 0 ? docked + DOCK_MARGIN : 0;
-      const p = shell.hud.root.getBoundingClientRect();
-      const centre = p.width > 0 ? p.left + p.width / 2 - host.getBoundingClientRect().left : (stage - dock) / 2;
+      const p = panelBox(shell.hud.root);
+      const centre = p.width > 0 ? p.left + p.width / 2 - panelBox(host).left : (stage - dock) / 2;
       return { stage, dock, centre };
     },
   });

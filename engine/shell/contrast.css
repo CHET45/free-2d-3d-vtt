@@ -1,0 +1,57 @@
+/* engine/shell/contrast.css */
+/* The high contrast of the system. `forced-colors` (Windows): the browser paints every background, border and word in the
+   colours the person chose and drops the shadows, so what the pages say by a background or a shadow alone is said here by
+   an outline and by the system's Highlight. What is itself a colour (a bar of hit points, a swatch, the state of a link)
+   keeps its own. `prefers-contrast: more`: the pages' own colours, with firmer lines and words. */
+
+@media (forced-colors: active) {
+  /* a button without a frame of its own is told from words by this one; inside its box, where nothing cuts it off */
+  button, [role="button"], input, select, textarea, summary { outline: 1px solid ButtonBorder; outline-offset: -1px; }
+  button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: 1 !important; color: GrayText !important; outline-color: GrayText; }
+
+  /* what is chosen or on */
+  .hud :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .btn.on, .btn.active, .place.active, .sh-row.on, .sh-tools.active, .gm-chip.on, .gm-reveal.on, .gm-trow.sel, .og-row.sel, .obj-wide-pin.on):not(.sh-switch-row, .swatch, .gm-swatch, .sk-ink, .ab-chip-color, .sw),
+  .replay-host .btn.on { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+  .hud :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .btn.on, .btn.active, .place.active, .sh-row.on, .sh-tools.active, .gm-chip.on, .gm-reveal.on, .gm-trow.sel, .og-row.sel, .obj-wide-pin.on):not(.sh-switch-row, .swatch, .gm-swatch, .sk-ink, .ab-chip-color, .sw) :is(*, ::before, ::after) { color: HighlightText; }
+  .gm-reveal.on::after { color: HighlightText; }
+
+  /* where the keys are: over every rule that takes the outline away */
+  :focus-visible { outline: 3px solid Highlight !important; outline-offset: -3px !important; }
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .btn.on, .btn.active, .place.active, .sh-row.on, .gm-chip.on, .gm-reveal.on, .obj-wide-pin.on):focus-visible { outline-color: HighlightText !important; box-shadow: 0 0 0 2px Highlight; }
+  .sh-pop:focus-visible { outline: none !important; }
+  /* the scene and the map: only while the keys lead there (`reachByTab`), and the map has a frame of its own */
+  #app canvas:focus-visible:not(.by-key), #app .map2d canvas.map2d-tools.by-key { outline: none !important; }
+  .map2d:has(> canvas.map2d-tools.by-key)::after { border: 3px solid Highlight; }
+
+  /* the panels let the scene through a little: not here */
+  .sh-glass, .panel, .sh-dock, .gm-block { background: Canvas !important; }
+
+  .sh-switch { box-sizing: content-box; border: 1px solid ButtonText; }
+  .sh-switch::after { forced-color-adjust: none; background: ButtonText; }
+  .sh-switch-row[aria-checked="true"] .sh-switch { forced-color-adjust: none; background: Highlight; }
+  .sh-switch-row[aria-checked="true"] .sh-switch::after { background: HighlightText; }
+  .sh-hz i { background: ButtonText; }
+
+  /* a colour that says something */
+  .bar, .bar > i, .bar .mid, .hpbar, .hpbar *, .tk-hp, .tk-hp *, .tk-dot, .net-dot, .floors-dot, .sl-dot, .ab-dot, .ab-tl-bar, .avatar, .party-face, .gm-trow-dot,
+  .swatch, .gm-swatch, .sw, .sk-ink, .ab-swatch, .ab-chip-color, .sh-badge { forced-color-adjust: none; }
+  .bar { background: #26292b !important; color: #fff !important; }
+  .swatch, .gm-swatch, .sw, .sk-ink, .ab-chip-color { border: 1px solid CanvasText !important; }
+  :is(.swatch, .gm-swatch, .sw, .sk-ink, .ab-chip-color):is([aria-checked="true"], [aria-pressed="true"]) { outline: 3px solid Highlight !important; outline-offset: 1px; }
+
+  /* whose turn it is, and what is aimed */
+  .turn-p.at, .sl.aimed { outline: 3px solid Highlight; outline-offset: -1px; }
+  .sh-party { opacity: 1; }
+}
+
+@media (prefers-contrast: more) {
+  :root, .hud { --line: rgba(255, 255, 255, .55); }
+  :root { --panel: #0e1011; --panel-strong: #0e1011; --muted: #dedad1; }
+  .hud { --bg: #0e1011; --bg3: rgba(255, 255, 255, .24); --mut: #dedad1; }
+  .sh-party { opacity: 1; }
+  :focus-visible { outline: 3px solid #fff !important; outline-offset: -2px !important; }
+  .sh-pop:focus-visible { outline: none !important; }
+  /* the scene and the map: only while the keys lead there (`reachByTab`), and the map has a frame of its own */
+  #app canvas:focus-visible:not(.by-key), #app .map2d canvas.map2d-tools.by-key { outline: none !important; }
+  .map2d:has(> canvas.map2d-tools.by-key)::after { box-shadow: inset 0 0 0 3px #fff !important; }
+}

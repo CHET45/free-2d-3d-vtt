@@ -314,6 +314,25 @@ describe('a step of the GM taken back', () => {
     await close();
   });
 
+  test('figurines of one sheet: the one that kept the numbers open goes, they stay open; a step back gives it its own', async () => {
+    const { t, gm, close } = await room('undo-open-twin');
+    const char = await ok(gm, 'char:create', { kind: 'npc', name: 'Вожак', init: { unique: true } });
+    const [a] = (await ok(gm, 'token:add', { char: char.id, at: [[1, 0, 1]] })).ids;
+    const [b] = (await ok(gm, 'token:add', { char: char.id, at: [[3, 0, 1]] })).ids;
+    assert.notEqual(a, b);
+    const open = async () => { const { tokens } = await look(t); return [a, b].map((id) => tokens.get(id) && tokens.get(id)!.openHp === true); };
+    await ok(gm, 'token:patch', { id: a, openHp: true }, 's1');
+    assert.deepEqual(await open(), [true, false]);
+    await ok(gm, 'token:remove', { ids: [a] }, 's2');
+    assert.deepEqual(await open(), [undefined, true]);
+    assert.match((await head(gm)).back?.label ?? '', /^убрана фигурка\nВожак/);
+    await press(gm);
+    assert.deepEqual(await open(), [true, false]);
+    await press(gm, true);
+    assert.deepEqual(await open(), [undefined, true]);
+    await close();
+  });
+
   test('a prepared encounter put down goes whole by one press and comes again by another', async () => {
     const { t, gm, close } = await room('encounter');
     const pack = await ok(gm, 'encounter:save', { name: 'Стража', tokens: ['t-a', 't-b'] });

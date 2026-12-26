@@ -33,12 +33,13 @@ export const journalHandlers = ({ w, assets, journal, shown, record, players }: 
     const picture = { id: newId(), ...shown };
     const seers = players().filter((p) => pictureFor(p.data.actor, req.to));
     for (const p of seers) p.emit('picture', picture);
-    journal.picture(shown, req.to);
+    journal.picture(picture, req.to);
     record({ kind: 'picture', ...shown, to: req.to }, s.data.actor);
     return { ok: true, screens: seers.length };
   },
   'picture:hide': async (s) => {
     if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+    journal.pictureOff();
     for (const p of players()) p.emit('picture', null);
     return { ok: true };
   },

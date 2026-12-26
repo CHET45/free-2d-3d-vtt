@@ -11,7 +11,8 @@ const LOOK = {
   unused: { files: 3, bytes: 2_400_000 }, removed: [{ id: 'yard', title: 'Двор', bytes: 5000 }], old: { files: 0, bytes: 0 }, days: 30,
 };
 
-const WHERE = '/gm/api/campaign?where';
+/** Asked by the page itself as the section is made. */
+const UNASKED = ['/gm/api/campaign?where', '/gm/api/campaign/open'];
 
 test('the folder of the campaign is named without asking, with what an update may do to it', async () => {
   for (const [apart, says] of [[true, /отдельно от программы/], [false, /внутри папки программы/]]) {
@@ -35,7 +36,7 @@ test('the block says what is not needed and removes it on the second click', asy
   document.body.append(host);
   const asked = [];
   globalThis.fetch = async (url, o) => {
-    if (url === WHERE) return { ok: false, status: 404 };
+    if (UNASKED.includes(url)) return { ok: false, status: 404 };
     asked.push(`${o?.method ?? 'GET'} ${url}`);
     const body = o?.method === 'POST' ? { files: 3, look: { ...LOOK, unused: { files: 0, bytes: 0 } } } : LOOK;
     return { ok: true, status: 200, json: async () => body };
@@ -64,7 +65,7 @@ test('a campaign that cannot be archived says so instead of a broken download', 
   const host = document.createElement('div');
   document.body.append(host);
   globalThis.fetch = async (url) => {
-    if (url === WHERE) return { ok: false, status: 404 };
+    if (UNASKED.includes(url)) return { ok: false, status: 404 };
     assert.equal(url, '/gm/api/campaign?check');
     return { ok: false, status: 413, json: async () => ({ error: 'Кампания больше 4 ГБ.' }) };
   };

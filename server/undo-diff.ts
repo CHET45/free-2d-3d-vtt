@@ -353,8 +353,13 @@ function sheetDeed(a: Sheet, b: Sheet, who: string): Deed {
   return { what: counter === undefined ? 'спасброски от смерти' : `счётчик «${counter.name}»`, n: null, who };
 }
 
+/** The figurines a step is told by: one that took over the open numbers of its removed twin (`handOpenHp`) is no deed of the GM. */
+const toldTokens = (d: PlayDiff): PlayDiff['tokens'] => d.tokens.filter(({ was, now }) => was === null || now === null
+  || !d.tokens.some((x) => x.now === null && x.was?.openHp === true && x.was.char === was.char)
+  || !sameToken({ ...was, openHp: undefined }, { ...now, openHp: undefined }));
+
 function deeds(d: PlayDiff): Deed[] {
-  const tokens = d.tokens.map(({ was, now, name: who }): Deed => {
+  const tokens = toldTokens(d).map(({ was, now, name: who }): Deed => {
     const deed = (what: string): Deed => ({ what, n: null, who });
     if (now === null) return deed('убрана фигурка');
     if (was === null) return deed('поставлена фигурка');
@@ -381,7 +386,7 @@ export function stepLabel(diffs: readonly PlayDiff[]): string {
   const all = diffs.flatMap(deeds);
   if (all.length === 0) return 'порядок ходов';
   const who = new Set(all.map((x) => x.who));
-  const many = new Set(diffs.flatMap((d) => [...d.tokens, ...d.chars].map((x) => x.id))).size;
+  const many = new Set(diffs.flatMap((d) => [...toldTokens(d), ...d.chars].map((x) => x.id))).size;
   const whats = new Set(all.map((x) => x.what));
   // one of them hurt twice in one step: the wounds together
   const ns = new Set(all.map((x) => x.n));

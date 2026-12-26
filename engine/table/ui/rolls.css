@@ -19,7 +19,7 @@
 
 /* One strong gold impact at the revealed natural twenty, followed by a readable result. No hidden roll is drawn. */
 .roll-toast-critical { position: relative; isolation: isolate; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px;
-  align-items: center; max-width: min(520px, calc(100vw - 36px)); white-space: normal; padding: 12px 24px;
+  align-items: center; max-width: min(520px, calc(100vw / var(--ui, 1) - 36px)); white-space: normal; padding: 12px 24px;
   border: 2px solid #ffd777; border-radius: 12px; color: #fff5cf; background: linear-gradient(120deg, #291608, #4f2e0c 55%, #21130b);
   box-shadow: 0 0 22px #fcbf4970, inset 0 0 20px #ffd77720; animation: roll-critical-life 6s both; }
 .roll-critical-title { grid-column: 1 / -1; text-transform: uppercase; font-size: 13px; letter-spacing: .08em; color: #ffdf8c; }

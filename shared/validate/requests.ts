@@ -4,13 +4,13 @@ import { asString, isPlainObject } from '../checkers.ts';
 import type { SchemaHooks } from '../hooks.ts';
 import { DIAGONALS } from '../diagonal.ts';
 import { LANG_IDS } from '../i18n.ts';
-import { assetKind, isAssetId, joinName } from '../ids.ts';
+import { assetKind, cleanName, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { AssetId, Id } from '../model.ts';
 import type { AskWhat, CharPatch, CharSet, DeckPicture, EncounterSpot, PlayersOp, Requests, RollFrom, RollSaid, SoundListItem, TvOp } from '../protocol.ts';
 import {
-  angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
+  angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, removedCopy, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
 } from './common.ts';
 import type { Read, Shape } from './common.ts';
@@ -30,6 +30,14 @@ const playerName: Read<string> = (v, path, out) => {
   const typed = asString(v, LIMITS.playerName, path, out);
   if (typed === null) return undefined;
   const name = joinName(typed);
+  return name === '' ? refuse(out, path, 'format', 'имя пустое или зарезервировано') : name;
+};
+
+/** The name of a line of the roster on its way out of it: also one nobody may take, which an older version or a hand wrote there. */
+const listedName: Read<string> = (v, path, out) => {
+  const typed = asString(v, LIMITS.playerName, path, out);
+  if (typed === null) return undefined;
+  const name = cleanName(typed);
   return name === '' ? refuse(out, path, 'format', 'имя пустое или зарезервировано') : name;
 };
 
@@ -124,7 +132,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'session:control': request<Req<'session:control'>>({ action: { read: oneOf('start', 'stop', 'reset') }, rev: { read: revision } }),
     'rename': request<Req<'rename'>>({ to: { read: playerName }, carry: { read: flag } }),
     'players:set': request<Req<'players:set'>>({
-      op: { read: tagged<PlayersOp>('kind', { add: { ...BY_NAME, also: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true }, hand: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true } }, rekey: BY_NAME, remove: BY_NAME }) },
+      op: { read: tagged<PlayersOp>('kind', { add: { ...BY_NAME, also: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true }, hand: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true } }, rekey: BY_NAME, remove: { ...BY_NAME, name: { read: listedName } } }) },
     }),
     'tv:set': request<Req<'tv:set'>>({ op: { read: tagged<TvOp>('kind', { new: BARE, off: BARE, sound: { ...BARE, on: { read: flag } } }) } }),
     'player:admit': request<Req<'player:admit'>>({ id: { read: entityId }, ok: { read: flag } }),
@@ -138,6 +146,8 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'char:claim': request(ID_ONLY),
     'char:release': request(ID_ONLY),
     'char:delete': request(ID_ONLY),
+    'char:removed': request<Req<'char:removed'>>({}),
+    'char:restore': request<Req<'char:restore'>>({ id: { read: entityId }, copy: { read: removedCopy } }),
     'token:add': request<Req<'token:add'>>({
       char: { read: entityId },
       at: { read: listOf(vec3, { min: 1, max: LIMITS.tokensPerAdd }) },

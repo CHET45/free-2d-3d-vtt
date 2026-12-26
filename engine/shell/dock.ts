@@ -6,6 +6,7 @@
 import { iconHtml, type IconId } from './icons.ts';
 import { clampDock, DOCK_BASE, dockMax } from './layout.ts';
 import type { FloatRect } from './prefs.ts';
+import { uiScale } from './ui-scale.ts';
 import { t } from '../../shared/i18n.ts';
 
 export interface DockTabDef {
@@ -107,7 +108,7 @@ function iconButton(act: string, label: string, id: IconId): HTMLButtonElement {
 const LAST = Number.MAX_SAFE_INTEGER;
 const orderOf = (e: Entry): number => e.def.order ?? LAST;
 
-/** Calls `move(dx, dy)` while the pointer drags from `handle`. */
+/** Calls `move(dx, dy)`, in the pixels of the panels, while the pointer drags from `handle`. */
 function drag(handle: HTMLElement, start: (e: PointerEvent) => ((dx: number, dy: number) => void) | null): void {
   handle.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
@@ -116,7 +117,7 @@ function drag(handle: HTMLElement, start: (e: PointerEvent) => ((dx: number, dy:
     e.preventDefault();
     const x0 = e.clientX;
     const y0 = e.clientY;
-    const onMove = (ev: PointerEvent) => move(ev.clientX - x0, ev.clientY - y0);
+    const onMove = (ev: PointerEvent) => move((ev.clientX - x0) / uiScale(), (ev.clientY - y0) / uiScale());
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -252,7 +253,7 @@ export function createDock(deps: DockDeps): Dock {
   /** Moves the tab's page into a window of its own, open or closed. */
   function detach(e: Entry, open: boolean): void {
     const id = e.def.id;
-    deps.floats[id] ??= { x: 140, y: 90, w: want(e), h: 560 };
+    deps.floats[id] ??= { x: 140, y: 90, w: want(e), h: Math.min(560, Math.max(240, (deps.room().height ?? 660) - 100)) };
     if (!floating.includes(id)) floating.push(id);
     e.win = buildWindow(e);
     e.open = open;

@@ -71,3 +71,26 @@ export interface PicturesLook { items: CampaignPicture[]; bin: RemovedPicture[];
 export type ArchiveCheck = StorageAmount;
 /** Where the campaign lies on the computer of the table (`GET /gm/api/campaign?where`). `apart`: outside the program's folder. */
 export interface CampaignPlace { folder: string; apart: boolean }
+/**
+ * What an archive the GM gave would bring to this table (server/campaign-restore.ts). `scenes`: by their titles. `left`: files
+ * no campaign has, `leftSome` the first of them. `privateLeft`: lines of the journal private to a player that stay in the
+ * archive. `linksEnd`: the players' personal links given here stop working.
+ */
+/**
+ * What the marks of the table and of the campaign say of an archive: 'same', of the campaign there now and of this table;
+ * 'elsewhere', of that campaign on another table; 'other', of another campaign; 'unmarked', a mark is missing and nobody knows.
+ */
+export type ArchiveWhose = 'same' | 'elsewhere' | 'other' | 'unmarked';
+/** `id`: of this check, so that a page does not open another archive than it shows. `scenesStay`: flat scenes of the campaign on the table that stay beside the new one. */
+export interface ArchiveLook {
+  id: string; name: string; files: number; bytes: number; chars: number; scenes: string[]; scenesLeft: string[]; scenesStay: string[]; left: number; leftSome: string[];
+  sameTable: boolean; privateLeft: number; linksEnd: boolean; whose: ArchiveWhose;
+}
+/** `GET /gm/api/campaign/open`. `go`: the next start of the table opens it. `restarts`: the table can start itself anew. */
+export interface OpenArchive { look: ArchiveLook | null; go: boolean; restarts: boolean }
+
+/**
+ * GM sockets only: a change of scene while the next one is made ready. 'check': its files are looked at, or a build before it
+ * ends; 'build': its pages are built, `page` of `of`; 'start': the table leaves. `ms`: since the GM asked for it.
+ */
+export interface SceneGoing { to: string; title: string; step: 'check' | 'build' | 'start'; page?: number; of?: number; ms: number }

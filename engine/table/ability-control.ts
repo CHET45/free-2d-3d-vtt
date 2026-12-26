@@ -75,9 +75,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     if (choice === null || char === undefined || !('stats' in char)) return null;
     const counter = spentCounter(choice.counter, table.store.countersOf({ char: char.id, token }));
     if (counter) return counter.cur < choice.min ? tooLittleText(counter, choice.min) : null;
-    const name = counterTitle(choice.counter, []);
-    // the server knows how other sheets call it
-    return name === null ? null : noCounterText(name);
+    return noCounterText(counterTitle(choice.counter, char.vitals.counters));
   }
 
   /** True when the ability asks how much to spend first: the aim row shows the question, a pick starts the aim. */

@@ -4,6 +4,7 @@
 // window or a side panel stays there: its lists and scrolls have the arrows.
 
 import type { Input, KeyPress } from './input-core.ts';
+import { uiScale } from './shell/ui-scale.ts';
 
 /** The screen direction of each arrow: x to the right, y down. */
 export const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
@@ -48,9 +49,30 @@ export function enterCasts(): boolean {
   return on == null || on.matches('.sl.aimed');
 }
 
-/** A key of the stage began something of its own: a button left in focus by a click gives up the Enter. Not one in a window. */
-export function leaveControl(): void {
-  if (onStage() && !enterOnStage()) (focused() as HTMLElement).blur();
+/** A key began an aim: a button of the stage left in focus by a click gives the focus, and so the Enter, to the map or the scene. Not one in a window. */
+export function toStage(): void {
+  if (!onStage() || enterOnStage()) return;
+  const canvas = document.querySelector<HTMLElement>('canvas[tabindex="0"]');
+  canvas?.focus({ preventScroll: true });
+  // a hotkey, not the way of Tab: the aim itself is what is looked at
+  canvas?.classList.remove('by-key');
+}
+
+/**
+ * Tab reaches the stage, with a frame (`.by-key`) while the keys lead there and none for a mouse. `:focus-visible` alone
+ * would not do: after one hotkey it holds for a canvas the mouse uses, to the end of the game.
+ */
+export function reachByTab(canvas: HTMLElement): void {
+  canvas.tabIndex = 0;
+  const frame = (on: boolean) => (): void => {
+    canvas.classList.toggle('by-key', on);
+  };
+  canvas.addEventListener('focus', () => frame(canvas.matches(':focus-visible'))());
+  canvas.addEventListener('blur', frame(false));
+  canvas.addEventListener('pointerdown', frame(false));
+  canvas.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') frame(true)();
+  });
 }
 
 export interface StageView {
@@ -116,9 +138,13 @@ export function edgeShift(x: number, y: number, box: { x: number; y: number; w: 
 export const TOP_ROW_PX = 56;
 export const BOTTOM_PANEL_PX = 92;
 
-/** What the panels leave open of a stage at `at`: under the top row, over the bottom panel, left of a docked panel `dock` wide. */
+/**
+ * What the panels leave open of a stage at `at`, pixels of the page: under the top row, over the bottom panel, left of a docked
+ * panel `dock` wide (the panels' own pixels, as the shell counts them).
+ */
 export function openStage(at: { x: number; y: number; w: number; h: number }, dock: number): { x: number; y: number; w: number; h: number } {
-  return { x: at.x, y: at.y + TOP_ROW_PX, w: Math.max(1, at.w - dock), h: Math.max(1, at.h - TOP_ROW_PX - BOTTOM_PANEL_PX) };
+  const k = uiScale();
+  return { x: at.x, y: at.y + TOP_ROW_PX * k, w: Math.max(1, at.w - dock * k), h: Math.max(1, at.h - (TOP_ROW_PX + BOTTOM_PANEL_PX) * k) };
 }
 
 /** A finger carrying a figurine this near an edge of the open stage slides the view, CSS pixels. */

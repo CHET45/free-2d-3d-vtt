@@ -3,6 +3,9 @@
 import type { Id, Vec3 } from '../../shared/model.ts';
 import type { DrawFrame } from '../app.ts';
 
+/** What a figurine gives way to beside its rim. */
+export type BesideDoor = (px: number, py: number) => { gap: number; tap: (() => void) | null } | null;
+
 export interface TokenLayer2d {
   /** The figurine under a screen point (client pixels), or null. */
   pick(px: number, py: number, touch?: boolean): Id | null;
@@ -44,6 +47,12 @@ export interface TokenLayer2d {
   heldFrom(): [number, number] | null;
   /** Plates of the figurines this says hide (the GM's «Глазами игрока»: those under the fog); null shows them all. */
   hidePlates(fn: ((id: Id, x: number, z: number) => boolean) | null): void;
+  /**
+   * The door at a screen point, `gap` metres from it: past its own rim a figurine leaves a click, a tap and the hover to
+   * a door nearer than the rim (engine2d/doors.ts); null for no door there. `tap` is null
+   * for a door the viewer cannot open: it takes the hover alone.
+   */
+  yieldTo(fn: BesideDoor): void;
   /** A second line of the drag's read-out (the speed ring's «осталось …»); null for none. `warn`: over the speed. */
   setNote(text: string | null, warn?: boolean): void;
   dispose(): void;

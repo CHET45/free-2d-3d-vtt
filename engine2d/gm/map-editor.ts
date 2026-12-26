@@ -114,6 +114,8 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
     /** Cells along the side of the square drawn for «Клетка по картинке», its first corner and the pointer, metres of the page. */
     let side = 1;
     let corner: [number, number] | null = null;
+    /** The square drawn last, its corners in widths of the picture, and the map it gave: its cells may be counted after it is drawn. */
+    let square: { a: readonly [number, number]; b: readonly [number, number]; gave: MapDraft } | null = null;
     let pointer: [number, number] | null = null;
     /** The place whose mark is shown brighter: chosen in the list or in the hand. */
     let chosen: string | null = null;
@@ -153,6 +155,17 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       asking = false;
       ctx.markDirty('tools');
       paint();
+    }
+
+    /** «Клеток в стороне квадрата»: a square drawn before the number was typed is measured again, while the grid is the one it gave. */
+    function countCells(n: number): void {
+      side = Math.max(1, Math.round(n));
+      const of = (d: MapDraft): string => [d.width, d.grid.step, ...d.grid.offset].join(' ');
+      const { a, b } = square ?? {};
+      const fitted = a && b && of(square!.gave) === of(draft) ? fitCells(draft, [a[0] * draft.width, a[1] * draft.width], [b[0] * draft.width, b[1] * draft.width], side) : null;
+      if (!fitted) return paint();
+      square!.gave = fitted;
+      set(fitted);
     }
 
     /** Another floor into the hand, and on the page where the page has it. */
@@ -412,6 +425,8 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
             const fitted = fitCells(draft, [corner[0] * k(), corner[1] * k()], [x, z], side);
             if (!fitted) ctx.ui.flashHint(t('Точки слишком близко: щёлкните по углам одного квадрата'));
             else {
+              const share = ([sx, sz]: readonly [number, number]): [number, number] => [sx / ctx.size.w, sz / ctx.size.w];
+              square = { a: share(corner), b: share(ctx.toMap(p.x, p.y)), gave: fitted };
               ctx.input.leave(mode.id);
               set(fitted);
             }
@@ -738,7 +753,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           </div>
           <p class="gm-note">${t`Карта ${number(draft.width)} × ${number(draftHeight(draft))} м.`}</p>
           <div class="gm-scenes-line">${toolButton('cell', t('Клетка по картинке'))}
-            ${numberField(t('Клеток в стороне квадрата'), side, (n) => { side = Math.max(1, Math.round(n)); paint(); })}</div>
+            ${numberField(t('Клеток в стороне квадрата'), side, countCells)}</div>
           <p class="gm-note">${t('Если клетки нарисованы на самой картинке: обведите двумя щелчками одну клетку или квадрат из нескольких. По большому квадрату выйдет точнее.')}</p>
         </div>
         <div class="gm-item">

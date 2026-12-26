@@ -12,6 +12,7 @@ import { assetUrl } from '../../shared/ids.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { AssetId } from '../../shared/model.ts';
 import { formatDistance } from '../../shared/units.ts';
+import { pageBox } from '../shell/ui-scale.ts';
 import type { VisualStats } from './figure/types.ts';
 import { createLookPreview } from './look-preview.ts';
 import type { LookPreview, PreviewEnv, PreviewStatus } from './look-preview.ts';
@@ -123,7 +124,7 @@ export function mountLookEditor(host: HTMLElement, o: LookEditorOptions & LookEd
   }
 
   function setFocus(e: MouseEvent): void {
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const box = pageBox(e.currentTarget as HTMLElement);
     if (!(box.width > 0 && box.height > 0)) return;
     const fx = round(clamp((e.clientX - box.left) / box.width, 0, 1), 3);
     const fy = round(clamp((e.clientY - box.top) / box.height, 0, 1), 3);

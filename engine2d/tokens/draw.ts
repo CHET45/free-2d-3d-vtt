@@ -1,14 +1,16 @@
 // The picture of the figurines: discs on the layer `tokens` with the plates over them, the one in hand on `over`, its way
 // and read-out on `tools`.
 
+import { pageBox } from '../../engine/shell/ui-scale.ts';
 import { plateLevel } from '../../engine/table/tokens/math.ts';
-import type { Plates } from '../../engine/table/tokens/plates.ts';
+import type { Plates, ScreenPlateItem } from '../../engine/table/tokens/plates.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { createDiscs } from './discs.ts';
 import { clamp, moveLabel, type Over, platePlace } from './geom.ts';
 import { paintDisc, paintHeight, paintRing, paintShadow, rimOf } from './paint.ts';
 import { createPortraits } from './portraits.ts';
+import { partPlates, type Standing } from './sides.ts';
 import { BARE_COLOR, type Drag, type Entry, inOrder, type LayerState, placeOf, SELECT_COLOR } from './state.ts';
 import type { TokenPose2d } from './types.ts';
 
@@ -18,6 +20,15 @@ const NEAR_PX = 22;
 const MID_PX = 14;
 /** The read-out of a move under a finger stands this far over it, CSS pixels. */
 const FINGER_PX = 48;
+
+/** A plate as it is placed, with its figurine: the middle and the radius of the disc on the screen. */
+interface PlateAt extends ScreenPlateItem {
+  e: Entry;
+  sy: number;
+  r: number;
+  /** What it may show if its neighbours leave it room, the most first. */
+  wants: ReadonlyArray<'name' | 'word'>;
+}
 
 /** `drawn`: called after each frame of the figurines. Returns the removals. */
 export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plates, drawn: ReadonlySet<(f: DrawFrame) => void>): Array<() => void> {
@@ -102,10 +113,13 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
     return (pose !== undefined && (!pose.chrome || pose.alpha <= 0.01)) || (state.plateHidden?.(e.d.id, e.x, e.z) ?? false);
   };
 
+  /** Its disc is there to be seen, with its letter or face. */
+  const facing = (e: Entry): boolean => (state.poses.get(e.d.id)?.alpha ?? 1) > 0.01 && !(state.plateHidden?.(e.d.id, e.x, e.z) ?? false);
+
   /** The bar of the round over the map, as the shell laid it out last. */
   let over: Over | null = null;
   const readOver = (): void => {
-    const box = ctx.ui.shell.strip.getBoundingClientRect();
+    const box = pageBox(ctx.ui.shell.strip);
     const now = box.width > 0 && box.height > 0 ? { left: box.left, right: box.right, bottom: box.bottom } : null;
     if (now?.left === over?.left && now?.right === over?.right && now?.bottom === over?.bottom) return;
     over = now;
@@ -114,9 +128,50 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
   ctx.ui.shell.onChange(readOver);
   readOver();
 
+  /** Nothing moves: no hand, no glide, no path, no effect that leads one. */
+  const resting = (f: DrawFrame): boolean => {
+    if (f.moving || state.drag !== null) return false;
+    for (const e of entries.values()) {
+      if (e.ox !== 0 || e.oz !== 0 || e.x !== e.d.p[0] || e.z !== e.d.p[2]) return false;
+      const pose = state.poses.get(e.d.id);
+      if (pose !== undefined && (pose.dx !== 0 || pose.dz !== 0)) return false;
+    }
+    return true;
+  };
+
+  /** Neighbours whose plates lie on each other part; true when one changed its place. Another zoom chooses anew. The one read in full keeps its place for later and moves nobody. */
+  const partSides = (items: readonly PlateAt[], scale: number): boolean => {
+    if (!items.some((i) => i.wants.length > 0)) return false;
+    plates.measureNames(items.filter((i) => i.wants.length > 0).map((i) => i.id));
+    const list: Standing[] = [];
+    for (const { id, e, x, sy, r, wants, level } of items) {
+      // of what the fog closes or an effect made invisible the map tells nothing, not by a neighbour's name either
+      if (wants.length === 0 && !facing(e)) continue;
+      const sizes = wants.flatMap((show) => {
+        const size = show === 'name' ? plates.nameSize(id) : plates.wordSize(id);
+        return size ? [{ show, ...size }] : [];
+      });
+      const stood = e.side?.x === e.x && e.side.z === e.z && e.side.scale === scale;
+      list.push({ id, x, y: sy, r, sizes, pc: e.d.pc, place: stood ? e.side! : null, ...(level === 'full' ? { still: true } : {}) });
+    }
+    let changed = false;
+    for (const [id, { side, show }] of partPlates(list)) {
+      const e = entries.get(id)!;
+      if (side !== e.side?.side || show !== e.side.show) changed = true;
+      e.side = { side, show, x: e.x, z: e.z, scale };
+    }
+    return changed;
+  };
+
   const placePlates = (f: DrawFrame): void => {
+    const items = plateItems(f);
+    plates.placeScreen(items, f.screen.w, f.screen.h, f.pad);
+    if (resting(f) && partSides(items, f.view.scale)) plates.placeScreen(plateItems(f), f.screen.w, f.screen.h, f.pad);
+  };
+
+  const plateItems = (f: DrawFrame): PlateAt[] => {
     const sel = store.selection();
-    const items = [];
+    const items: PlateAt[] = [];
     for (const e of entries.values()) {
       const pose = state.poses.get(e.d.id);
       const [ex, ez] = placeOf(state, e);
@@ -130,10 +185,17 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
       // the GM sees every name up close and every dot far off; in between only the party's names, the rest dots: a
       // plate wider than its disc would cover the neighbours
       const mode = table.role === 'gm' && !(distance === 30 && !e.d.pc) ? 'all' : 'auto';
-      const level = plateLevel({ shown: true, active, pc: e.d.pc, own: e.d.own, distance, mode, labels: ctx.state.labels !== false });
-      items.push({ id: e.d.id, x: sx, ...platePlace(sx, sy, rp, level === 'full' ? over : null), distance: (f.screen.h - sy) / 40, level: hide ? 'off' as const : level });
+      const plain = plateLevel({ shown: true, active: false, pc: e.d.pc, own: e.d.own, distance, mode, labels: ctx.state.labels !== false });
+      const worded = e.d.wounds ? e.d.wounds !== 'whole' : e.d.openHp === true && e.d.hp !== null;
+      const wants = hide ? [] : [...(plain === 'name' ? ['name' as const] : []), ...(worded && (plain === 'name' || plain === 'dot') ? ['word' as const] : [])];
+      const place = wants.length > 0 ? e.side : undefined;
+      const level = active ? 'full' : plain === 'name' && place !== undefined && place.show !== 'name' ? 'dot' : plain;
+      items.push({
+        id: e.d.id, e, sy, r: rp, x: sx, wants, ...platePlace(sx, sy, rp, active ? over : null, place?.side === 'under'),
+        distance: (f.screen.h - sy) / 40, level: hide ? 'off' : level, quiet: place?.show === 'bar',
+      });
     }
-    plates.placeScreen(items, f.screen.w, f.screen.h, f.pad);
+    return items;
   };
 
   const offDraw = ctx.addDraw('tokens', (g, f) => {

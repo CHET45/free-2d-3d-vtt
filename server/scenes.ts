@@ -95,6 +95,8 @@ export interface ScenesApi {
   inTurn<T>(run: () => Promise<T>): Promise<T>;
   /** Why nothing of the table may be changed now: it is going to another scene. */
   leaving(): string | null;
+  /** The table goes for good: the change under way is finished, no other begins. Else why it cannot go now. */
+  depart(): Promise<string | null>;
 }
 
 type Obj = Record<string, unknown>;
@@ -586,6 +588,12 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     purge: (ids) => inTurn(() => purge(ids)),
     inTurn,
     leaving: () => (switching ? LEAVING : null),
+    async depart() {
+      if (switching) return LEAVING;
+      switching = true;
+      await queue;
+      return null;
+    },
     async handle(method, at, body) {
       const b = objOf(body);
       if (method === 'GET' && at === '/gm/api/scenes') {

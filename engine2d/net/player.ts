@@ -68,7 +68,7 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   const sight = attachSight2d(table, tokens);
   const fog = attachFog2d(table, tokens, { sight, resync: () => void socket.disconnect().connect() });
   waitForTable(ctx, table);
-  attachDoors2d(table, sight, fog.closed);
+  attachDoors2d(table, sight, tokens, fog.closed);
   if (!tv) mountStairs(table, {
     floors: ctx.floors, look: ([x, , z]) => ctx.lookAt(x, z, true),
     hidden: (x, z, floor) => (floor === null && fog.closed(x, z)) || sight.dark(x, z, floor),

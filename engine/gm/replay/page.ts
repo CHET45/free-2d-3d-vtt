@@ -3,6 +3,7 @@
 // looks and abilities of the table now, and closed at once. Nothing here writes anywhere.
 
 import './replay.css';
+import { pageBox, uiScale } from '../../shell/ui-scale.ts';
 import { html, render } from 'lit-html';
 import type { ChronicleLine } from '../../../shared/chronicle.ts';
 import type { Snapshot } from '../../../shared/protocol.ts';
@@ -204,8 +205,8 @@ async function start(ctx: AppContext, session: string): Promise<void> {
 
   // the bar stands over the bottom panel, however tall it is
   const place = () => {
-    const top = ctx.ui.shell.hud.root.getBoundingClientRect().top;
-    host.style.bottom = `${Math.max(8, window.innerHeight - top + 8)}px`;
+    const top = pageBox(ctx.ui.shell.hud.root).top;
+    host.style.bottom = `${Math.max(8, (window.innerHeight - top) / uiScale() + 8)}px`;
   };
   if (typeof ResizeObserver === 'function') new ResizeObserver(place).observe(ctx.ui.shell.hud.root);
   window.addEventListener('resize', place);

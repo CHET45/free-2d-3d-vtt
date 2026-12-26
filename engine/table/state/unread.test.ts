@@ -82,3 +82,26 @@ test('a restart of the server brings the same lines back: what was read stays re
   b.unread.update();
   assert.equal(b.unread.count(), 1);
 });
+
+test('what the GM showed while the page was away counts; what lay over the page does not, after a reload either', () => {
+  const shown = (at: number): JournalEntry => ({ id: `j-${at}`, at, kind: 'picture', title: String(at) });
+  const b = bench([line(1, 'Боря'), shown(2)]);
+  assert.equal(b.unread.count(), 0, 'a new browser does not count an evening of old pictures');
+  b.list = [...b.list, shown(3)];
+  b.unread.seen(b.list.at(-1)!);
+  b.unread.update();
+  assert.equal(b.unread.count(), 0);
+  // the server started anew, the GM showed another before this page was back
+  b.list = [...b.list, shown(4)];
+  b.unread.update();
+  assert.equal(b.unread.count(), 1);
+  const later = bench(b.list, b.box);
+  assert.equal(later.unread.count(), 1);
+  later.unread.read();
+  assert.deepEqual([later.unread.count(), bench(b.list, b.box).unread.count()], [0, 0]);
+  const gm = bench();
+  gm.me = { role: 'gm', name: '' };
+  gm.list = [shown(5)];
+  gm.unread.update();
+  assert.equal(gm.unread.count(), 0, 'his own');
+});

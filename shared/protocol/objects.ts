@@ -3,6 +3,7 @@
 import type { Issue } from '../issue.ts';
 import type { Carrier, Id, LibraryItem, MotionCurve, ObjectBody, Piece, Pose, Traits, Vec3 } from '../model.ts';
 import type { CatalogItem } from '../objects/traits/jjk/construct.ts';
+import type { RemovedItem } from './characters.ts';
 import type { RollVis } from './rolls.ts';
 
 /** A new object. Members left out take the defaults named beside them. */
@@ -147,11 +148,16 @@ export type LibOp =
   | { kind: 'list' }
   /** Writes campaign/library/<item.id>.json, replacing a file of that id. `item.id` '': the server makes the id from the name. */
   | { kind: 'save'; item: LibraryItem }
-  | { kind: 'remove'; id: Id };
+  | { kind: 'remove'; id: Id }
+  /** A deleted item back: `copy` as the list `removed` names it. Under another id when its own is taken. */
+  | { kind: 'restore'; id: Id; copy: string };
+
+/** `removed`: what was deleted and can be brought back, newest first; absent: from a library that keeps none (the workshop). */
+export interface LibraryListing { items: LibraryItem[]; issues: Issue[]; removed?: RemovedItem[] }
 
 export interface ObjectRequests {
   'object:set':     { req: { op: ObjectOp };                                         res: { ids: Id[] } };
-  'object:lib':     { req: { op: LibOp };                                            res: { items: LibraryItem[]; issues: Issue[] } };
+  'object:lib':     { req: { op: LibOp };                                            res: LibraryListing };
   /** «Созидание»: makes a thing of the catalog; `drops`: the oldest things of the caster that dissolved past the limit. */
   'construct':      { req: ConstructReq;                                             res: { id: Id; price: number } };
   /** The catalog of «Созидание» as players read it: the library items that have a price. */

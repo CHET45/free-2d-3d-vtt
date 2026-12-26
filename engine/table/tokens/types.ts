@@ -51,6 +51,8 @@ export interface TokenDisplay {
   wounds?: Wounds;
   /** The GM opened its hit points to the players: the plate shows the numbers without a hover. */
   openHp?: true;
+  /** On the GM's screen: the players see these numbers; a small mark on the plate says so. */
+  hpShown?: true;
   /** The viewer owns the character as a player: drags at once. */
   own: boolean;
   /** The viewer may move and turn it now (owner or GM, players not stopped). */

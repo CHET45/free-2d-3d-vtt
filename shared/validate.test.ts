@@ -769,6 +769,8 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'char:claim': { id: 'rin' },
   'char:release': { id: 'rin' },
   'char:delete': { id: 'rin' },
+  'char:removed': {},
+  'char:restore': { id: 'rin', copy: '20261225-101010-2.deleted.json' },
   'token:add': { char: 'curse-2', at: [[1, 0, 2], [2, 0, 2]], ry: 1.5, hidden: true, label: null },
   'token:move': { id: 'tok1', p: [1.5, 0, -2.25], ry: 0.5, final: true },
   'token:patch': { id: 'tok2', hidden: false, label: 'Проклятие 3', vitals: { hp: 3 }, counters: [{ op: 'set', id: 'c1', cur: 0 }] },

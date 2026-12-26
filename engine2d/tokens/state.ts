@@ -4,7 +4,8 @@ import type { TokenDisplay } from '../../engine/table/tokens/types.ts';
 import type { createEdgeHold } from '../../engine/stage-keys.ts';
 import type { PlateData } from '../../engine/table/tokens/plates.ts';
 import type { Id } from '../../shared/model.ts';
-import type { TokenPose2d } from './types.ts';
+import type { Place } from './sides.ts';
+import type { BesideDoor, TokenPose2d } from './types.ts';
 
 /** A figurine whose card has not arrived, or without a colour. */
 export const BARE_COLOR = '#8a8f98';
@@ -25,6 +26,8 @@ export interface Entry {
   picture: string | null;
   /** Feet over its floor (Token.height); 0: on it. */
   height: number;
+  /** Where its plate stands (./sides.ts), the spot of the figurine and the zoom it was chosen for; absent: not chosen yet, all of it over the disc. */
+  side?: Place & { x: number; z: number; scale: number };
 }
 
 export interface Drag {
@@ -63,11 +66,13 @@ export interface LayerState {
   /** The second line of the drag's read-out. */
   note: { text: string; warn: boolean } | null;
   plateHidden: ((id: Id, x: number, z: number) => boolean) | null;
+  /** The door under the pointer (engine2d/doors.ts). */
+  beside: BesideDoor;
   live: boolean;
 }
 
 export const createState = (): LayerState => ({
-  entries: new Map(), marks: new Map(), drag: null, hovered: null, poses: new Map(), note: null, plateHidden: null, live: true,
+  entries: new Map(), marks: new Map(), drag: null, hovered: null, poses: new Map(), note: null, plateHidden: null, beside: () => null, live: true,
 });
 
 /** Where a disc is drawn: under the hand, on its way out of it, else where the figurine stands. */

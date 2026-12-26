@@ -49,6 +49,24 @@ test('an edited map of the same 2D scene reloads the page; the same rev, or an a
   assert.equal(s.reloads, 1);
 });
 
+test('another campaign on the same scene, opened from an archive, reloads the page; it stays when the table never opened one', async () => {
+  let answer = { id: 'inn', rev: 'a1', campaign: '' };
+  const { s, check } = setup(async () => answer, { id: 'inn', rev: 'a1' });
+  await check();
+  await check();
+  answer = undefined;
+  await check();
+  assert.equal(s.reloads, 0);
+  answer = { id: 'inn', rev: 'a1', campaign: 'c1' };
+  await check();
+  assert.equal(s.reloads, 1);
+  // a page loaded since is of that campaign
+  const next = setup(async () => answer, { id: 'inn', rev: 'a1' });
+  await next.check();
+  await next.check();
+  assert.equal(next.s.reloads, 0);
+});
+
 test('a hidden tab asks nothing', async () => {
   const { s, check } = setup(async () => ({ id: 'example' }));
   s.hidden = true;

@@ -1,5 +1,5 @@
 // What every page shows of a thing that remembers its holders (the Core): who holds it (or that it flies, or hangs
-// nobody's with no floor under it, as over the pit), its marks and the figurines it remembers, as one line in the top bar. Public: the server sends `memo` and the carrier to every viewer.
+// nobody's with no floor under it, as over the pit), its marks and the figurines it remembers, as one line in the top bar. Public: the server sends `memo` and the carrier to every viewer; a remembered figurine he does not get is «кто-то».
 
 import * as THREE from 'three';
 import type { Id } from '../../../../../shared/model.ts';
@@ -50,7 +50,7 @@ export function mountMemoChip(table: Table): () => void {
       if (flying && o.motion !== undefined) setTimeout(render, Math.max(50, o.motion.t0 + o.motion.dur - table.clock.now() + 50));
       const where = c === undefined ? memoWhere(flying, !flying && hangs(o)) : c.kind === 'token' ? t`у ${figureName(table, c.id)}` : t('ничьё');
       const marks = '●'.repeat(memo.marks) + '○'.repeat(Math.max(0, MEMO.MARKS - memo.marks));
-      const past = memo.past.length === 0 ? t('никого') : memo.past.map((id) => figureName(table, id)).join(', ');
+      const past = memo.past.length === 0 ? t('никого') : memo.past.map((id) => (id === null ? t('кто-то') : figureName(table, id))).join(', ');
       lines.push(t`${o.name}: ${where} · отметки ${marks} · помнит: ${past}`);
     }
     host.hidden = lines.length === 0;

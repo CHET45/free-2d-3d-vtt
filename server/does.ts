@@ -7,13 +7,13 @@ import { choiceMax, statesAfter, summonSpot } from '../shared/fx/does.ts';
 import { sameName } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Ability, AbilityDoes, Character, Counter, Id, Token, Vec3 } from '../shared/model.ts';
-import { noCounterText, spentCounter, tooLittleText } from '../shared/spend.ts';
+import { counterTitle, noCounterText, spentCounter, tooLittleText } from '../shared/spend.ts';
 import { roundOf } from '../shared/turn.ts';
 import type { AimData, CastEvent, ErrCode } from '../shared/protocol.ts';
 import { reachEffects } from './effects.ts';
 import { castCharge, castSwap, settleCarried } from './object-ops.ts';
+import { handOpenHp } from './open-hp.ts';
 import type { OpEnv, Touched } from './ops.ts';
-import { counterName } from './step-counters.ts';
 import type { World } from './world.ts';
 import { t } from '../shared/i18n.ts';
 
@@ -32,7 +32,7 @@ export function planSpend(w: World, ab: Ability, caster: Token, c: Character, sp
   if (n < choice.min || n > max) return { code: 'counter', msg: t`Эта способность тратит от ${choice.min} до ${max}` };
   const own = c.unique ? c.vitals : caster.vitals;
   const counter = own ? spentCounter(choice.counter, own.counters) : undefined;
-  if (counter === undefined) return { code: 'counter', msg: noCounterText(counterName(w, choice.counter)) };
+  if (counter === undefined) return { code: 'counter', msg: noCounterText(counterTitle(choice.counter, c.vitals.counters)) };
   if (counter.cur < n) return { code: 'counter', msg: tooLittleText(counter, n) };
   return {
     n,
@@ -126,6 +126,7 @@ function dismiss(w: World, does: Extract<AbilityDoes, { kind: 'dismiss' }>, ev: 
     w.dropToken(t.id);
     touched.tokens.add(t.id);
   }
+  for (const t of gone) handOpenHp(w, t);
   touched.chars.add(c.id);
   return merge(touched, settleCarried(w, env));
 }

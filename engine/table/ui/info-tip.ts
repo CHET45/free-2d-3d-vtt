@@ -9,6 +9,7 @@ import { HELP, type Help, type HelpKey } from '../../../shared/help.ts';
 import { lang, t } from '../../../shared/i18n.ts';
 import type { Tpl } from './view.ts';
 import './info-tip.css';
+import { pageBox, uiScale } from '../../shell/ui-scale.ts';
 
 /** How long the text stays after the mouse leaves the mark, ms: enough to cross the gap to the text. */
 const LEAVE_MS = 160;
@@ -95,26 +96,26 @@ const viewH = (): number => window.innerHeight || document.documentElement?.clie
 
 /** Whether the mark is in the window, and inside the panel that scrolled when one is named. */
 function onScreen(at: HTMLElement, scroller: Element | null): boolean {
-  const r = at.getBoundingClientRect();
-  const c = scroller?.getBoundingClientRect() ?? { left: 0, top: 0, right: viewW(), bottom: viewH() };
+  const r = pageBox(at);
+  const c = (scroller ? pageBox(scroller) : null) ?? { left: 0, top: 0, right: viewW(), bottom: viewH() };
   return r.bottom > Math.max(0, c.top) && r.top < Math.min(viewH(), c.bottom) && r.right > Math.max(0, c.left)
     && r.left < Math.min(viewW(), c.right) && (r.width > 0 || r.height > 0);
 }
 
-/** Puts the box under the mark, or over it when there is no room below, inside the window. */
+/** Puts the box under the mark, or over it when there is no room below, inside the window; with room on neither side, as low as it goes. */
 function place(el: HTMLElement, at: HTMLElement): void {
-  const r = at.getBoundingClientRect();
+  const r = pageBox(at);
   const vw = viewW();
   const vh = viewH();
   el.style.left = '0px';
   el.style.top = '0px';
-  const w = el.offsetWidth || 300;
-  const h = el.offsetHeight || 120;
+  const w = (el.offsetWidth || 300) * uiScale();
+  const h = (el.offsetHeight || 120) * uiScale();
   const left = Math.max(MARGIN, Math.min(r.left + r.width / 2 - w / 2, vw - w - MARGIN));
   const below = r.bottom + GAP;
-  const top = below + h > vh - MARGIN && r.top - GAP - h >= MARGIN ? r.top - GAP - h : below;
-  el.style.left = `${Math.round(left)}px`;
-  el.style.top = `${Math.round(top)}px`;
+  const top = below + h > vh - MARGIN && r.top - GAP - h >= MARGIN ? r.top - GAP - h : Math.max(MARGIN, Math.min(below, vh - h - MARGIN));
+  el.style.left = `${Math.round(left / uiScale())}px`;
+  el.style.top = `${Math.round(top / uiScale())}px`;
 }
 
 function open(at: HTMLElement, key: HelpKey, pin: boolean): void {

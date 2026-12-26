@@ -7,6 +7,7 @@ import { createDock, type Dock } from './dock.ts';
 import { mountSprite } from './icons.ts';
 import { DOCK_MARGIN, FIT, GAP, maxCols, panelForm, placeTurn, push, type PanelFormOut, type TurnOut } from './layout.ts';
 import { createPop, type Pop } from './pop.ts';
+import { createUiSizing, panelBox, type UiSizing } from './ui-scale.ts';
 import { COLS, DEFAULT_COLS, DEFAULT_ROWS, migrateFollow, readPrefs, ROWS, writePrefs, type HudSize, type KeyValue } from './prefs.ts';
 
 /** The rows and cells in a row of the bottom panel. The stored number of cells is the wish; the panel shows fewer when
@@ -73,6 +74,8 @@ export interface Shell {
   readonly pop: Pop;
   size(): HudSize;
   setSize(s: HudSize): void;
+  /** The size of everything over the scene (ui-scale.ts), on this device. */
+  readonly ui: UiSizing;
   /** Rows and cells in a row of the bottom panel. */
   readonly grid: ShellGrid;
   /** What the bottom panel gave up at the last relayout to stand inside the stage (layout.ts panelForm). */
@@ -120,6 +123,7 @@ export interface ShellOptions {
 
 export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
   const prefs = readPrefs(o.prefs);
+  const ui = createUiSizing(o.prefs);
   const box = (cls: string, parent: HTMLElement = hud): HTMLElement => {
     const e = document.createElement('div');
     e.className = cls;
@@ -159,8 +163,8 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
 
   /** The row's box against the stage's: both read now, so a scrolled or moved stage changes nothing. */
   const rowBox = (): { right: number; bottom: number } => {
-    const r = top.getBoundingClientRect();
-    const s = hud.getBoundingClientRect();
+    const r = panelBox(top);
+    const s = panelBox(hud);
     return { right: r.right - s.left, bottom: r.bottom - s.top };
   };
   /** Bottom edge of the top-left block: the row, or the notices under it while one shows. */
@@ -168,8 +172,8 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     const row = rowBox().bottom;
     if (!Array.from(notices.children).some((c) => !(c as HTMLElement).hidden)) return row;
     // on a phone the notices stand out of the flow, and the line they are in has no height of its own (net/session.css)
-    const ends = [notices, ...Array.from(notices.children).filter((c) => !(c as HTMLElement).hidden)].map((c) => c.getBoundingClientRect().bottom);
-    return Math.max(row, Math.max(...ends) - hud.getBoundingClientRect().top);
+    const ends = [notices, ...Array.from(notices.children).filter((c) => !(c as HTMLElement).hidden)].map((c) => panelBox(c).bottom);
+    return Math.max(row, Math.max(...ends) - panelBox(hud).top);
   };
 
   // Over the dock and the floating windows, under the toasts (z-order in shell.css); built before the dock, whose
@@ -193,7 +197,7 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
   let queued = false;
 
   const em = (): number => BASE_EM * HUD_SCALE[prefs.size];
-  const width = (): number => root.getBoundingClientRect().width;
+  const width = (): number => panelBox(root).width;
 
   /**
    * The panel's widths without the cell grid: as it is, without the button labels, without the labels and the chips; and
@@ -215,8 +219,8 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
       const without: number[] = [];
       Array.from(buttons.children).forEach((b, i) => {
         const gap = gapOf(b, BTN_GAP_PX);
-        const extra = Array.from(b.querySelectorAll('.sh-lbl, kbd')).reduce((sum, x) => sum + x.getBoundingClientRect().width + gap, 0);
-        const own = b.getBoundingClientRect().width;
+        const extra = Array.from(b.querySelectorAll('.sh-lbl, kbd')).reduce((sum, x) => sum + panelBox(x).width + gap, 0);
+        const own = panelBox(b).width;
         const base = labelsShown ? own - extra : own;
         const col = Math.floor(i / n);
         withLabels[col] = Math.max(withLabels[col] ?? 0, base + extra);
@@ -225,11 +229,11 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
       labels = withLabels.reduce((a, x) => a + x, 0) - without.reduce((a, x) => a + x, 0);
     }
     const chipsEl = root.querySelector('.sh-chips');
-    const chipsBox = chipsEl ? chipsEl.getBoundingClientRect().width : 0;
+    const chipsBox = chipsEl ? panelBox(chipsEl).width : 0;
     const chips = chipsBox > 0 ? chipsBox + gapOf(chipsEl?.parentElement ?? null, 0.6 * e) : 0;
     const chipsShown = chips > 0 && !root.classList.contains('sh-nochips');
     const cellsEl = root.querySelector('.sh-cells');
-    const cellsBox = cellsEl ? cellsEl.getBoundingClientRect().width : 0;
+    const cellsBox = cellsEl ? panelBox(cellsEl).width : 0;
     // the grid has --cols columns; a cell with its gap is the grid's width and one gap over the columns
     const cell = cellsBox > 0 && c > 0 ? (cellsBox + gapOf(cellsEl, 0.35 * e)) / c : 0;
     const full = w + (labelsShown ? 0 : labels) + (chipsShown ? 0 : chips);
@@ -303,19 +307,19 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     // beside the dock, or centred on the whole stage with the dock ending above it
     const out = taken === 0 || shaped.beside ? push({ stage, hud: hudW, dock: dockW }) : { hudX: push({ stage, hud: hudW, dock: 0 }).hudX, lift: true };
     hud.style.setProperty('--sh-hx', `${out.hudX}px`);
+    // what stands at the right edge (the place card) keeps clear of the dock, and the top-left block ends before it
+    hud.style.setProperty('--sh-dock', `${taken}px`);
     placeBar(stage, dockW);
     // what stands under the top-left block (the switch of the floors) goes down while a notice shows in it, or while the
     // turn bar has the row under it
-    const bar = strip.getBoundingClientRect();
-    const barBottom = bar.bottom - hud.getBoundingClientRect().top;
+    const bar = panelBox(strip);
+    const barBottom = bar.bottom - panelBox(hud).top;
     // on a phone the notices stand under the round and the order of turns, wherever these were put (net/session.css): they
     // are put there first, for the bottom of the block reads where they stand
     hud.style.setProperty('--sh-nt', bar.height > 0 ? `${barBottom + ROW_GAP}px` : '0px');
     hud.style.setProperty('--sh-tb', `${Math.max(blockBottom(), strip.classList.contains('sh-row1') ? barBottom : 0)}px`);
     hud.style.setProperty('--sh-hh', `${root.offsetHeight || 0}px`);
     dock.root.classList.toggle('sh-lift', out.lift);
-    // what stands at the right edge (the place card) keeps clear of the dock
-    hud.style.setProperty('--sh-dock', `${taken}px`);
     // an open popover follows its anchor: the panels moved, or the stage changed size
     pop.place();
     for (const fn of listeners) fn();
@@ -414,6 +418,14 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
       root.dataset.size = s;
       save();
       relayout();
+    },
+    ui: {
+      size: ui.size,
+      set(size) {
+        ui.set(size);
+        dock.fit();
+        relayout();
+      },
     },
     grid,
     form: () => laid.form,

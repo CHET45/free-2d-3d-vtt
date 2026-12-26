@@ -10,6 +10,7 @@ import { CATALOG_PREFIX } from '../../../shared/objects/traits/jjk/construct.ts'
 import { priceTag } from './traits/jjk/index.ts';
 import { itemObject } from '../../../shared/objects/library.ts';
 import type { AssetMeta, Id, LibraryItem } from '../../../shared/model.ts';
+import type { LibraryListing, LibOp, RemovedItem } from '../../../shared/protocol.ts';
 import type { TableHost } from '../../table/host.ts';
 import type { Table } from '../../table/table.ts';
 import { twoStep } from '../../table/ui/parts.ts';
@@ -21,6 +22,7 @@ import {
   parseMetres, parseQuickObject, parseQuickPicture, parseQuickZone, quickObjectForm, quickPictureForm, quickZoneForm, readQuickObject, readQuickPicture, readQuickZone,
 } from './quick.ts';
 import type { QuickForm, QuickInit, QuickObjectField, QuickPictureField, QuickZoneField } from './quick.ts';
+import { removedList } from '../removed-list.ts';
 import { uploadPicture, type PictureFile, type PictureSource } from '../picture-file.ts';
 import { heard, t } from '../../../shared/i18n.ts';
 
@@ -90,7 +92,9 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
   let dead = false;
   let items: LibraryItem[] | null = null;
   let issues: Issue[] = [];
+  let removed: readonly RemovedItem[] = [];
   let loading = false;
+  let changing = false;
   let query = '';
   /** The item whose «⋯» is open. */
   let menu: Id | null = null;
@@ -108,6 +112,12 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
   let models: AssetMeta[] | null = null;
   let abilities = abilitiesOpen();
 
+  const take = (res: LibraryListing): void => {
+    items = res.items;
+    issues = res.issues;
+    removed = res.removed ?? [];
+  };
+
   const load = async (): Promise<void> => {
     if (loading) return;
     loading = true;
@@ -115,10 +125,8 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
     const res = await store.objectLib({ kind: 'list' });
     loading = false;
     if (dead) return;
-    if (res.ok) {
-      items = res.items;
-      issues = res.issues;
-    } else if (res.code !== 'offline') table.toast(refusalText(res));
+    if (res.ok) take(res);
+    else if (res.code !== 'offline') table.toast(refusalText(res));
     view.refresh();
   };
 
@@ -139,15 +147,15 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
 
   const place = (init: QuickInit): void => o.place(init);
 
-  const remove = async (item: LibraryItem): Promise<void> => {
+  const change = async (op: LibOp): Promise<void> => {
     menu = null;
+    changing = true;
     view.refresh();
-    const res = await store.objectLib({ kind: 'remove', id: item.id });
+    const res = await store.objectLib(op);
+    changing = false;
     if (dead) return;
-    if (res.ok) {
-      items = res.items;
-      issues = res.issues;
-    } else table.toast(refusalText(res));
+    if (res.ok) take(res);
+    else table.toast(refusalText(res));
     view.refresh();
   };
 
@@ -233,7 +241,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
         }}>⋯</button>
       </div>
       ${opened ? html`<div class="gm-menu">
-        ${twoStep(t('Удалить из библиотеки'), t('Удалить?'), () => void remove(item), { cls: 'gm-danger', disabled: off })}
+        ${twoStep(t('Удалить из библиотеки'), t('Удалить?'), () => void change({ kind: 'remove', id: item.id }), { cls: 'gm-danger', disabled: off })}
       </div>` : nothing}
     </li>`;
   };
@@ -340,6 +348,7 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
       ${forms(off)}
       ${list(off)}
       ${issues.length > 0 ? html`<ul class="objlib-broken">${issues.map((i) => html`<li>${brokenLine(i)}</li>`)}</ul>` : nothing}
+      ${removedList(removed, off || changing, ({ id, copy }) => void change({ kind: 'restore', id, copy }), t('Вещь вернётся в библиотеку такой, какой была.'))}
     </div>`;
   };
 

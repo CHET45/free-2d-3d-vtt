@@ -1,12 +1,12 @@
 // «Поставить из персонажей», the lower part of the GM's section «Фигурки» (it was the section «Персонажи»): every
-// character of the campaign, with create, sheet, place, give to a player and delete.
+// character of the campaign, with create, sheet, place, give to a player and delete, and the deleted ones to bring back.
 
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Id } from '../../../shared/model.ts';
-import type { RosterEntry } from '../../../shared/protocol.ts';
+import type { RemovedItem, RosterEntry } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
 import { parseText } from '../../table/state/parse.ts';
 import type { Table } from '../../table/table.ts';
@@ -15,6 +15,7 @@ import { avatar, twoStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
+import { removedList } from '../removed-list.ts';
 import { groupTitle, placeHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -123,6 +124,35 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
   /** How many figurines of a template «Поставить» places. */
   const counts = new Map<Id, number>();
 
+  let removed: RemovedItem[] = [];
+  /** The characters the list of the deleted was asked for beside: another set asks again. */
+  let askedFor: string | null = null;
+  let returning = false;
+
+  const loadRemoved = async (): Promise<void> => {
+    const res = await store.removedChars();
+    if (res.ok) removed = res.items;
+    // asked again the next time the section is drawn
+    else askedFor = null;
+    if (res.ok && visible) view.refresh();
+  };
+  const follow = (chars: readonly CharView[]): void => {
+    const now = chars.map((c) => c.id).sort().join(' ');
+    if (!visible || store.phase() !== 'ready' || askedFor === now) return;
+    askedFor = now;
+    void loadRemoved();
+  };
+  const bringBack = async (r: RemovedItem): Promise<void> => {
+    if (returning) return;
+    returning = true;
+    view.refresh();
+    const res = await store.restoreChar(r);
+    returning = false;
+    table.toast(res.ok ? t`Персонаж «${r.name}» снова в списке.` : t`Не получилось: ${errorText(res)}`);
+    await loadRemoved();
+    view.refresh();
+  };
+
   const closeMenu = (): boolean => {
     if (!menu) return false;
     menu = null;
@@ -188,6 +218,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     const off = store.phase() !== 'ready';
     const chars = store.chars();
     if (menu && !store.char(menu.id)) menu = null;
+    follow(chars);
     return html`<h3 class="gm-group-title gm-lib-title">${t('Поставить из персонажей')}</h3>
       <div class="gm-lib-head">
         <button class="btn" type="button" ?disabled=${off} @click=${() => void createNew(table, 'pc')}>${t('+ Персонаж')}</button>
@@ -195,7 +226,8 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
       </div>
       ${chars.length === 0
         ? html`<p class="gm-empty">${t('Персонажей пока нет. «+ Персонаж» — для игрока, «+ Шаблон» — для NPC, которых ставят много раз.')}</p>`
-        : html`<ul class="gm-llist">${repeat(chars, (c) => c.id, (c) => row(c, off))}</ul>`}`;
+        : html`<ul class="gm-llist">${repeat(chars, (c) => c.id, (c) => row(c, off))}</ul>`}
+      ${removedList(removed, off || returning, (r) => void bringBack(r), t('Персонаж вернётся с тем же листом и тем же владельцем. Фигурку поставьте сами.'))}`;
   };
 
   const view = mountView(tab.body, store, ['chars', 'tokens', 'roster', 'phase'], template, () => visible);
@@ -203,6 +235,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
   const offKey = ctx.input.bindKey('Escape', () => visible && closeMenu(), 40);
   tab.onShow(() => {
     visible = true;
+    askedFor = null;
     view.refresh();
   });
   tab.onHide(() => {

@@ -183,9 +183,12 @@ export function gmSheetExtra(table: Table): NonNullable<TableSlots['sheetExtra']
       </div>
       ${assigning === id ? assignList(table, char, () => toggleAssign(null), false) : nothing}
       <div class="gm-block-foot">
-        ${twoStep(t('Удалить персонажа'), t('Удалить навсегда?'), () => {
-          void store.deleteChar(id).then((res) => {
-            if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
+        ${twoStep(t('Удалить персонажа'), t('Точно удалить?'), () => {
+          void store.deleteChar(id).then(async (res) => {
+            if (!res.ok) return table.toast(t`Не получилось: ${errorText(res)}`);
+            // the workshop's own table keeps none
+            const kept = await store.removedChars();
+            if (kept.ok && kept.items.some((r) => r.id === id)) table.toast(t('Вернуть персонажа можно в «Фигурках», внизу, в списке «Удалённые».'));
           });
         }, { cls: 'gm-danger', disabled: off })}
       </div>

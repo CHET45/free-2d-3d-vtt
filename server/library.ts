@@ -11,14 +11,14 @@ import { LIMITS } from '../shared/limits.ts';
 import type { Id, LibraryItem } from '../shared/model.ts';
 import { parseLibraryFile, printLibraryItem } from '../shared/objects/library.ts';
 import { mayEditObjects } from '../shared/permissions.ts';
-import type { Ack, LibOp } from '../shared/protocol.ts';
+import type { Ack, LibOp, LibraryListing, RemovedItem } from '../shared/protocol.ts';
 import { decodeJsonText } from '../shared/validate.ts';
 import type { Actor } from '../shared/view.ts';
 import { readCapped, removeGuarded, replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
 export interface Library {
-  run(a: Actor, op: LibOp): Promise<Ack<{ items: LibraryItem[]; issues: Issue[] }>>;
+  run(a: Actor, op: LibOp): Promise<Ack<LibraryListing>>;
   /**
    * Every item that reads, for anybody: «Созидание» takes its catalog from them (shared/objects/traits/jjk/construct.ts).
    * Shared between the callers: not to be changed. A file changed by hand counts within LOOK_MS.
@@ -99,7 +99,7 @@ async function jsonNames(dir: string): Promise<string[]> {
  * `dir` is campaign/library. The file a save replaces is kept in backups/library/<id>/ as the collections keep theirs
  * (a timed copy, at most one in ten minutes), the file a remove deletes always.
  */
-export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Backups, 'keep'>; log(line: string): void; clock?(): number }): Library {
+export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Backups, 'keep' | 'removed' | 'removedOne' | 'returned' | 'cameBack'>; log(line: string): void; clock?(): number }): Library {
   const { dir } = o;
   const fileOf = (id: Id) => path.join(dir, `${id}.json`);
 
@@ -204,17 +204,51 @@ export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Back
       throw new FolderError(`файл ${id}.json не удалён: не сохранить копию в backups (${codeOf(e) || (e instanceof Error ? e.message : String(e))})`);
     }
     const r = await removeGuarded(fileOf(id), sha256(old));
+    // it stays: its copy is not offered among what was removed
+    if (r.state !== 'removed') await o.backups.cameBack('library', id, () => true).catch(() => {});
     if (r.state === 'busy') throw new FolderError(`файл ${id}.json не удалён: ${r.error}`);
     if (r.state === 'changed') throw new FolderError(`файл ${id}.json изменился, пока его удаляли: попробуйте ещё раз`);
     return { ok: true };
   }
 
-  async function perform(op: LibOp): Promise<Ack<Listing>> {
+  /** What the GM removed and can bring back; not a copy that does not read, nor a thing whose file was put back by hand. */
+  async function removed(): Promise<RemovedItem[]> {
+    const out: RemovedItem[] = [];
+    for (const r of await o.backups.removed('library', LIMITS.removedList)) {
+      const parsed = isId(r.id) ? parseLibraryBytes(r.bytes, r.id) : null;
+      if (!parsed?.ok) continue;
+      const now = await current(r.id).catch(() => null);
+      if (now?.equals(r.bytes)) await o.backups.cameBack('library', r.id, (b) => b.equals(now)).catch(() => {});
+      else out.push({ id: r.id, copy: r.copy, name: parsed.value.name, at: r.at });
+    }
+    return out;
+  }
+
+  async function restore(was: Id, copy: string): Promise<Ack> {
+    const found = await o.backups.removedOne('library', was, copy);
+    const parsed = found && parseLibraryBytes(found.bytes, was);
+    if (!parsed?.ok) return { ok: false, code: 'not-found', msg: 'этой вещи среди удалённых уже нет' };
+    const names = await jsonNames(dir);
+    if (names.length >= LIMITS.library) return { ok: false, code: 'limit', msg: `в библиотеке уже ${names.length} файлов, больше нельзя: удалите ненужные` };
+    // its file name may belong to another thing by now, which stays as it is
+    const taken = new Set(names.map((n) => n.slice(0, -'.json'.length).toLowerCase()));
+    const id = taken.has(was) ? freeId(slugify(parsed.value.name), (x) => taken.has(x), newId) : was;
+    const bytes = id === was ? found!.bytes : Buffer.from(printLibraryItem({ ...parsed.value, id }), 'utf8');
+    const w = await replaceGuarded(fileOf(id), bytes, null, { tmpDir: o.tmpDir });
+    if (w.state === 'busy') throw new FolderError(`файл ${id}.json не записан: ${w.error}`);
+    if (w.state === 'changed') throw new FolderError(`файл ${id}.json изменился, пока его записывали: попробуйте ещё раз`);
+    await o.backups.returned('library', was, copy).catch((e: unknown) => o.log(`Копия library/${was}/${copy} не помечена возвращённой: ${e instanceof Error ? e.message : String(e)}`));
+    return { ok: true };
+  }
+
+  async function perform(op: LibOp): Promise<Ack<LibraryListing>> {
     if (op.kind !== 'list') kept = null;
     try {
-      const done = op.kind === 'save' ? await save(op.item) : op.kind === 'remove' ? await remove(op.id) : ({ ok: true } as const);
+      const done = op.kind === 'save' ? await save(op.item) : op.kind === 'remove' ? await remove(op.id)
+        : op.kind === 'restore' ? await restore(op.id, op.copy) : ({ ok: true } as const);
       if (!done.ok) return done;
-      return { ok: true, ...(await list()) };
+      return { ok: true, ...(await list()), // the library itself is of use without this list
+        removed: await removed().catch(() => []) };
     } catch (e) {
       const msg = e instanceof FolderError ? e.message : `сбой библиотеки: ${e instanceof Error ? e.message : String(e)}`;
       o.log(`Библиотека: ${msg}`);

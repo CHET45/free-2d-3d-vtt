@@ -294,7 +294,7 @@ test('without a mouse: a target that is hidden after it was chosen is let go', (
 
 test('without a mouse: a point on a level that is hidden after it was chosen is no aim', () => {
   let shown = true;
-  const { aiming, handlers } = setup({ keys: { ...keysWith(), floor: (p) => (shown ? [p[0], 0.5, p[2]] : null) }, shownAt: () => shown });
+  const { aiming, handlers } = setup({ keys: { ...keysWith(), floor: (p) => [p[0], shown ? 0.5 : -3, p[2]] }, shownAt: (y) => shown || y < 0 });
   const results = begin(aiming, card({ kind: 'point' }, 30));
   handlers().key(press('ArrowRight'));
   assert.equal(aiming.active().ready, true);

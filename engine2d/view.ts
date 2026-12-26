@@ -59,15 +59,14 @@ export interface FitRoom {
  * nor changes its size. Only a press of «Вся карта» takes the panel into account. `width`: the screen's.
  */
 export function createFitRoom(o: { top: number; bottom: number; dock(): number; width(): number }): FitRoom {
-  const { top, bottom } = o;
   let aside = 0;
   const beside = (): number => {
     const px = o.dock();
     return o.width() - px >= MIN_BESIDE ? px : 0;
   };
   return {
-    fit: () => ({ top, bottom, right: aside }),
-    limits: () => ({ top, bottom, right: Math.max(aside, beside()) }),
+    fit: () => ({ top: o.top, bottom: o.bottom, right: aside }),
+    limits: () => ({ top: o.top, bottom: o.bottom, right: Math.max(aside, beside()) }),
     ask() {
       aside = beside();
     },

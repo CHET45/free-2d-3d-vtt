@@ -15,7 +15,7 @@ import { nodeVersionProblem } from './node-version.mjs';
 import { CAMPAIGN, KIT_DIR, KITS, places, ROOT } from './paths.mjs';
 
 // An old Node reads no TypeScript: it gets the words of run.mjs about its version instead of a syntax error from here.
-const { KIT_KINDS, played: playedIn, refreshCampaign } = nodeVersionProblem() ? {} : await import('../server/kits.ts');
+const { KIT_KINDS, played: playedIn, recordOf, refreshCampaign } = nodeVersionProblem() ? {} : await import('../server/kits.ts');
 
 /** The folder given on the command line, absolute. `"D:\my table\"` reaches a program with the quote at its end. Throws on one inside the project. */
 export function dataFolder(given, root = ROOT) {
@@ -33,6 +33,9 @@ export function dataFolder(given, root = ROOT) {
  * what the GM deleted is not brought back. `file`: what was given.
  */
 const refresh = (file, campaign, from, kits = KITS) => refreshCampaign({ campaign, base: from === campaign ? null : from, kits, record: file });
+
+/** `RestoreTo.starter` of server/campaign-restore.ts for the folders `at` (`places`). */
+export const starterOf = (at, from = KIT_DIR) => ({ file: at.starterFile, of: (campaign) => recordOf({ campaign, base: from === at.campaignDir ? null : from }) });
 
 /**
  * The same for a campaign inside the project, where Git tracked the starter abilities up to version 0.2: an update by

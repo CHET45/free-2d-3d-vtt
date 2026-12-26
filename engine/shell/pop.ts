@@ -8,6 +8,7 @@
 import { nothing, render, type TemplateResult } from 'lit-html';
 import { OVER_MODE } from '../input-core.ts';
 import { tabbables, typed } from './focus.ts';
+import { panelBox } from './ui-scale.ts';
 
 /** The order of the popover's Escape binding (app/clicks.ts): asked before the tool mode and every other binding. */
 export const POP_ESCAPE_ORDER = OVER_MODE;
@@ -94,7 +95,7 @@ export function createPop(host: HTMLElement): Pop {
     box.style.left = '0px';
     box.style.top = '0px';
     box.style.bottom = 'auto';
-    const at = placePop(anchor.getBoundingClientRect(), { width: box.offsetWidth, height: box.offsetHeight }, host.getBoundingClientRect());
+    const at = placePop(panelBox(anchor), { width: box.offsetWidth, height: box.offsetHeight }, panelBox(host));
     box.style.left = `${Math.round(at.left)}px`;
     box.style.top = at.top === undefined ? 'auto' : `${Math.round(at.top)}px`;
     box.style.bottom = at.bottom === undefined ? 'auto' : `${Math.round(at.bottom)}px`;

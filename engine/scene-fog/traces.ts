@@ -12,6 +12,7 @@ import { objectsLayer } from '../table/objects/attach.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { tokenLayer } from '../table/tokens/attach.ts';
 import './traces.css';
+import { uiScale } from '../shell/ui-scale.ts';
 
 /** The grey a remembered figurine is mixed with. */
 const PALE = { color: 0x7d8792, amount: 0.3, opacity: 0.6 };
@@ -84,7 +85,7 @@ export function createTraces(table: Table3D): Traces {
     const { p, up } = over.ghost;
     const n = up ?? UP, h = over.ghost.figure === undefined ? 0.5 : HEAD;
     at.set(p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h).project(ctx.rig.camera);
-    const { width, height } = ctx.renderer.domElement.getBoundingClientRect();
+    const box = ctx.renderer.domElement.getBoundingClientRect(), width = box.width / uiScale(), height = box.height / uiScale();
     label.style.transform = `translate(${Math.round((at.x + 1) / 2 * width)}px, ${Math.round((1 - at.y) / 2 * height)}px) translate(-50%, -100%)`;
   }
   function point(next: Trace | null): void {

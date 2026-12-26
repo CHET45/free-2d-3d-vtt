@@ -146,6 +146,9 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       state.plateHidden = fn;
       ctx.markDirty('tokens');
     },
+    yieldTo(fn) {
+      state.beside = fn;
+    },
     setNote(text, warn = false) {
       const next = text ? { text, warn } : null;
       if (next?.text === state.note?.text && next?.warn === state.note?.warn) return;

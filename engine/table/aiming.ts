@@ -269,7 +269,7 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     if (s.keyed && deps.keys) {
       ({ picked, thing: s.thing, ground } = readKeyAim(s.keyed, keysOf(s, deps.keys), caster));
       // its level may be hidden since: no aim at a floor that is not drawn, as under the pointer
-      if (s.keyed.ground !== null && s.keyed.id === null && deps.keys.floor(s.keyed.ground) === null) s.keyed.ground = ground = null;
+      if (s.keyed.ground !== null && s.keyed.id === null && !host.shownAt(s.keyed.ground[1])) s.keyed.ground = ground = null;
     } else if (s.pointer !== null && target.kind === 'token') {
       const id = actors.pick(s.pointer.x, s.pointer.y, (h) => h.visible);
       const h = id === null ? null : actors.handle(id);

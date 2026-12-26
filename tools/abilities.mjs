@@ -20,7 +20,8 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { complain, say, words } from '../server/window.mjs';
 import { ABILITIES_USAGE } from './lang/usage.mjs';
-import { campaignDir, KIT_DIR, ROOT, settleData } from './paths.mjs';
+import { campaignDir, KIT_DIR, ROOT } from './paths.mjs';
+import { settleCampaign } from './settle.mjs';
 import { speakFor } from './tool-words.mjs';
 
 // Before the first .ts import: without type stripping that import throws and this message would never show.
@@ -305,8 +306,7 @@ function parseArgs(argv) {
 async function main(argv, lang) {
   const { command, opts, positional } = parseArgs(argv);
   if (opts.dir !== undefined && !existsSync(resolve(opts.dir))) throw new Wrong(`Нет папки кампании ${opts.dir}`);
-  if (opts.dir === undefined && !opts.starter) settleData();
-  const own = campaignDir(opts.dir);
+  const own = opts.starter ? campaignDir(opts.dir) : await settleCampaign(opts.dir);
   const dir = opts.starter || (opts.dir === undefined && !existsSync(own)) ? KIT_DIR : own;
 
   if (command === 'check') {

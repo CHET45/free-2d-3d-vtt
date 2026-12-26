@@ -81,6 +81,25 @@ export function plateLevel(i: {
   return i.distance <= 40 ? 'dot' : none;
 }
 
+/** A name longer than this many characters goes in lines on its plate. */
+const NAME_LINE = 14;
+
+/** A name in as few lines as its length asks for, of as even a length as its words allow: a plate as narrow as it can be. */
+export function foldName(name: string): string {
+  if (name.length <= NAME_LINE) return name;
+  const words = name.trim().split(/\s+/);
+  const lines = Math.min(words.length, Math.ceil(name.length / NAME_LINE));
+  const fold = (wide: number): string[] => words.reduce<string[]>((out, w) => {
+    const last = out.at(-1);
+    if (last !== undefined && last.length + 1 + w.length <= wide) out[out.length - 1] = `${last} ${w}`;
+    else out.push(w);
+    return out;
+  }, []);
+  let wide = Math.max(...words.map((w) => w.length));
+  while (fold(wide).length > lines) wide++;
+  return fold(wide).join('\n');
+}
+
 export interface HpBar {
   /** Shares of the bar's width, 0..1: hit points, then temporary ones after them. */
   fill: number;

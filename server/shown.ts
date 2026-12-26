@@ -16,7 +16,11 @@ import { openOwned } from './store/owned.ts';
 export const SHOWN_FILE = 'shown.json';
 
 /** A picture or a text the players have seen (ShownPicture): `to`, their names, null for everyone. */
-export interface ShownLine { id: string; at: number; asset?: AssetId; title: string; text?: string; to: string[] | null }
+export interface ShownLine {
+  id: string; at: number; asset?: AssetId; title: string; text?: string; to: string[] | null;
+  /** The last one shown, while the GM has not taken it off the screens. */
+  up?: true;
+}
 interface ShownFile { deck: DeckPicture[]; shown: ShownLine[] }
 
 const image: Read<AssetId> = (v, at, out) => (isAssetId(v) && assetKind(v) === 'image' ? v : refuse(out, at, 'format', 'ожидалась картинка кампании'));
@@ -28,6 +32,7 @@ const LINE: Shape<ShownLine> = {
   id: { read: text(64, { min: 1 }) },
   at: { read: int([0, Number.MAX_SAFE_INTEGER]) },
   to: { read: nullable(listOf(text(LIMITS.playerName, { min: 1 }), { min: 1, max: LIMITS.sockets })) },
+  up: { read: (v, at, out) => (v === true ? true : refuse(out, at, 'type', 'ожидалось true')), optional: true },
 };
 const shownLine: Read<ShownLine> = (v, at, out) => {
   const l = readObject(v, at, out, LINE, 'file');
@@ -44,6 +49,8 @@ export function parseShown(raw: unknown): Result<ShownFile> {
   return finish(readObject(raw, '', out, FILE, 'file', FILE_KEYS), out);
 }
 
+export const printShown = (s: ShownFile): string => `${JSON.stringify({ v: 1, ...s }, null, 2)}\n`;
+
 export interface Shown {
   deck(): DeckPicture[];
   setDeck(deck: DeckPicture[]): void;
@@ -57,7 +64,7 @@ export interface Shown {
 export async function openShown(env: StoreEnv, changed: (deck: DeckPicture[]) => void, onNotice: (n: Notice) => void): Promise<Shown> {
   const { file } = await openOwned<ShownFile>({
     file: path.join(env.campaignDir, SHOWN_FILE), maxBytes: LIMITS.fileBytes.shown, collection: 'settings', id: 'shown', backups: true,
-    parse: parseShown, print: (s) => `${JSON.stringify({ v: 1, ...s }, null, 2)}\n`, empty: () => ({ deck: [], shown: [] }), minGapMs: 200,
+    parse: parseShown, print: printShown, empty: () => ({ deck: [], shown: [] }), minGapMs: 200,
   }, env, onNotice);
   const put = (p: Partial<ShownFile>): void => void file.set({ deck: file.get().deck, shown: file.get().shown, ...p }, { soon: true });
   return {

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { readZip } from '../shared/zip.ts';
-import { archiveBytes, archiveList } from './campaign-archive.ts';
+import { archiveBytes, archiveList, MARK_FILE } from './campaign-archive.ts';
 import { removeScratch, scratch } from './testkit.ts';
 
 after(removeScratch);
@@ -26,7 +26,11 @@ test('the archive holds the campaign and the flat scenes, never the keys of the 
   for await (const p of archiveBytes(files)) parts.push(p);
   const zip = await readZip(Buffer.concat(parts), { entries: 100, bytes: 1e6 });
   assert.ok(zip.ok, zip.ok ? '' : JSON.stringify(zip.issues));
-  assert.deepEqual([...zip.value.keys()].sort(), ['ПРОЧТИ.txt', ...goes.filter((f) => !f.includes('chronicle'))].sort());
+  assert.deepEqual([...zip.value.keys()].sort(), ['ПРОЧТИ.txt', `campaign/${MARK_FILE}`, 'campaign/campaign-mark.json', ...goes.filter((f) => !f.includes('chronicle'))].sort());
   assert.equal(Buffer.from(zip.value.get('scenes/inn/map.json')!).toString(), 'secret of scenes/inn/map.json');
   assert.match(Buffer.from(zip.value.get('ПРОЧТИ.txt')!).toString(), /campaign\.mjs restore/);
+  const mark = Buffer.from(zip.value.get(`campaign/${MARK_FILE}`)!).toString();
+  assert.match(mark, /^\{"mark":"[0-9a-f]{32}"\}$/);
+  await archiveList({ campaignDir: path.join(root, 'campaign'), stateDir: path.join(root, 'server', 'state'), scenes: [] });
+  assert.equal(fs.readFileSync(path.join(root, 'campaign', MARK_FILE), 'utf8'), mark, 'the next archive has the same mark');
 });

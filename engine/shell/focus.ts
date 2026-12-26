@@ -11,6 +11,13 @@ export const typed = (el: Element): boolean => el.localName === 'textarea'
 /** A finger's screen: a text field focused unasked raises the on-screen keyboard. */
 const coarse = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
+/** What is typed next replaces what `field` holds. Not on a finger's screen: there the keyboard would cover the box unasked. */
+export function typeInto(field: HTMLInputElement): void {
+  if (coarse()) return;
+  field.focus();
+  field.select();
+}
+
 /** A radio Tab skips: one of its group is checked, or it is not the group's first. */
 const otherRadio = (el: HTMLElement, root: Element): boolean => {
   const name = el.getAttribute('name');

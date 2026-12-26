@@ -123,7 +123,7 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-kit-name { flex: 1; min-width: 0; font-size: 12.5px; }
 .gm-kit-name small { display: block; font-size: 11px; color: var(--muted); }
 /* the bestiary is long: it scrolls by itself so the figurines below stay near */
-.gm-kit-list { max-height: min(420px, 55vh); overflow-y: auto; overscroll-behavior: contain; }
+.gm-kit-list { max-height: min(420px, calc(55vh / var(--ui, 1))); overflow-y: auto; overscroll-behavior: contain; }
 
 /* «Заготовки встреч» */
 .gm-encounters form { display: flex; align-items: flex-end; gap: 6px; }
@@ -242,7 +242,7 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-door-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a phone: who waits at the door stands under the scene's button, whole on the screen */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
-  .sh-top:has(> .sh-notices .gm-door-row) { flex-wrap: wrap; max-width: calc(100vw - 24px); }
+  .sh-top:has(> .sh-notices .gm-door-row) { flex-wrap: wrap; max-width: calc(100vw / var(--ui, 1) - 24px); }
 }
 
 @media (pointer: coarse) {
@@ -323,17 +323,18 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-all-links .btn { border: 1px solid var(--line); }
 .gm-all-text { width: 100%; resize: vertical; font: 12px ui-monospace, Consolas, monospace; white-space: pre; }
 /* «Показать картинку» and «Показать текст»: the strip over the panel */
-.gm-show { display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 60px)); }
-.gm-show-text { resize: vertical; min-height: 6em; max-height: 40vh; font: inherit; line-height: 1.45; }
+.gm-show { display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw / var(--ui, 1) - 60px)); }
+.gm-show-text { resize: vertical; min-height: 6em; max-height: calc(40vh / var(--ui, 1)); font: inherit; line-height: 1.45; }
 .gm-end { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px; }
 .gm-end > h6, .gm-end > .sh-pop-hint { margin: 0; padding-inline: 0; max-width: none; }
 .gm-end .gm-check { align-items: flex-start; font-size: 13px; color: inherit; }
 .gm-end .gm-check small { display: block; color: var(--muted); }
 .gm-end .sh-btn { align-self: flex-end; }
-.gm-queue-list { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px; max-height: 46vh; overflow-y: auto; }
+.gm-queue-list { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px; max-height: calc(46vh / var(--ui, 1)); overflow-y: auto; }
 .gm-queue-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
 .gm-queue-row.at { background: var(--bg3); }
 .gm-queue-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-queue-row > :is(.avatar, .sh-btn, .sh-ib) { flex: none; }
 .gm-queue-row .inp { flex: none; width: 4.2em; text-align: center; }
 .gm-queue .sh-pop-hint { max-width: none; }
 .gm-queue-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; }

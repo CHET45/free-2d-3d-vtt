@@ -213,6 +213,7 @@ function fakeStore({ gm, objects, block }) {
     charOf: (id) => (s.tokenMap.has(id) ? char : undefined),
     tokensOf: () => [...s.tokenMap.values()],
     hpOf: () => null,
+    hpShown: () => false,
     canAct: (id) => s.tokenMap.has(id),
     turn: () => null,
     selection: () => s.sel,

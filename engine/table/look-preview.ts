@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { baseRadius } from '../../shared/figure.ts';
 import type { Look } from '../../shared/figure.ts';
 import type { AssetId } from '../../shared/model.ts';
+import { uiScale } from '../shell/ui-scale.ts';
 import { createLights } from '../world/lights.ts';
 import { createVisualSlot } from './figure/visual.ts';
 import type { RigFactory } from './figure/rig-contract.ts';
@@ -89,7 +90,7 @@ export function createLookPreview(env: PreviewEnv, o: { width?: number; height?:
   } catch {
     return null;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * uiScale());
   renderer.setSize(width, height);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = EXPOSURE;

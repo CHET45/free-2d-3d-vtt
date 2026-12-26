@@ -22,6 +22,8 @@ campaign/settings.json
 campaign/fog/
 campaign/players.json
 campaign/name-binds.json
+campaign/table-mark.json
+campaign/campaign-mark.json
 campaign/name-binds.*.json
 campaign/sound.json
 campaign/shown.json

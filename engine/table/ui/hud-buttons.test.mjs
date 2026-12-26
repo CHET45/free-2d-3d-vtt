@@ -286,11 +286,25 @@ test('the menu «⋯»: heading, sizes, hint, reset, camera follow, clean scene,
   click(byLabel(buttons(b), 'Меню'));
   assert.equal(pop(b).querySelector('h6').textContent, 'РАЗМЕР ЯЧЕЕК');
   const sizes = pop(b).querySelectorAll('.sh-seg button');
-  assert.deepEqual(sizes.map((x) => x.textContent), ['Мелкие', 'Обычные', 'Крупные', 'Русский', 'English']);
-  assert.deepEqual(sizes.map((x) => x.getAttribute('aria-pressed')), ['false', 'true', 'false', 'true', 'false']);
+  assert.deepEqual(sizes.map((x) => x.textContent), ['Мелкие', 'Обычные', 'Крупные', 'Обычный', 'Крупнее', 'Самый крупный', 'Русский', 'English']);
+  assert.deepEqual(sizes.map((x) => x.getAttribute('aria-pressed')), ['false', 'true', 'false', 'true', 'false', 'false', 'true', 'false']);
   assert.match(pop(b).textContent, /Ширина и высота панели: тяни за её правый, левый или верхний край\./);
   const rows = pop(b).querySelectorAll('.sh-row').map((x) => x.textContent.replace(/\s+/g, ' ').trim());
   assert.deepEqual(rows, ['Вернуть панель как была', 'Камера следует за ходом', 'Чистая сценаH', 'Управление', 'Настройки', 'Громкость', 'Диагностика', 'Исходный код']);
+});
+
+test('the size of the interface is chosen in the menu and stays chosen', () => {
+  const b = tableBench();
+  b.connect(snapshot({}));
+  const shell = b.app.ctx.ui.shell;
+  assert.equal(shell.ui.size(), 'm');
+  click(byLabel(buttons(b), 'Меню'));
+  const step = (name) => [...pop(b).querySelectorAll('.sh-seg button')].find((x) => x.textContent === name);
+  click(step('Самый крупный'));
+  assert.equal(shell.ui.size(), 'xl');
+  assert.deepEqual(['Обычный', 'Крупнее', 'Самый крупный'].map((x) => step(x).getAttribute('aria-pressed')), ['false', 'false', 'true']);
+  click(step('Обычный'));
+  assert.equal(shell.ui.size(), 'm');
 });
 
 test('«Вернуть панель как была» brings back one row of six cells at «Обычные»', () => {
