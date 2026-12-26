@@ -134,7 +134,7 @@ export const HELP_WORKSHOP_EN: Partial<Record<HelpKey, Help>> = {
     title: 'Spend a counter',
     what: 'Before the aim the table asks how many points to spend and takes them off the counter.',
     affects: 'With too few points the use does not go through. Every point may add to the area, the height of the zone or its hit points: the fields “… grows by”.',
-    change: 'Type the id of the counter, the least and the most. The most ce is the modifier of the ability score chosen on the sheet for techniques and spells. When the least equals the most, nothing is asked and the price is taken by itself.',
+    change: 'Type the id of the counter: its name on the sheet in small letters with dashes, “Bardic Inspiration” is bardic-inspiration. Then the least and the most. The most ce is the modifier of the ability score chosen on the sheet for techniques and spells. When the least equals the most, nothing is asked and the price is taken by itself.',
   },
   'wk.does': {
     title: 'What it does on the table',

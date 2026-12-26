@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, SCENES } from './config.mjs';
-import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest, textOf, titlesIn } from './build.mjs';
+import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest, textOf, titlesIn, translatedIn } from './build.mjs';
 import { SKILLS } from '../shared/sheet.ts';
 import { HIDDEN_FEATURE, HIDDEN_ITEM, STAT_NAMES } from '../shared/sheet-calc.ts';
 
@@ -212,6 +212,7 @@ test('the scan reads every text file of the players\' build, whatever its name, 
     assert.equal(await scan(`zz-build-txt${i}-${pid}`, clean, { files: { [file]: body } }), 'leak', file);
   }
   assert.equal(await scan(`zz-build-txtc-${pid}`, clean, { files: { 'map.json': '{"name":"Имя"}', 'face.webp': Buffer.from([82, 73, 0, 1, 255]) } }), 'clean');
+  assert.equal(await scan(`zz-build-both-${pid}`, 'const s={ru:"Следы сажи на полу"};', { gmTs: "g.reveal({ title: bothWords('Следы сажи на полу') });" }), 'leak');
   assert.equal(await scan(`zz-build-tpl-${pid}`, 'const s="Решётка у стола номер "+n;', { gmTs: 'g.trap({ title: `Решётка у стола ${n}` });' }), 'leak');
 });
 
@@ -219,6 +220,11 @@ test('the titles of a GM source: any quotes, t(), a template by its parts, escap
   assert.deepEqual(titlesIn("a({ title: 'Плита' }); b({ title: t('Тайник за камнем') }); c({ title: \"Яма\" });"), ['Плита', 'Тайник за камнем']);
   assert.deepEqual(titlesIn("a({ title: 'Дверь \\'к чёрту\\'' }); b({ title: '\\u042f\\u043c\\u0430 с кольями' });"), ["Дверь 'к чёрту'", 'Яма с кольями']);
   assert.deepEqual(titlesIn('a({ title: `Решётка ${n} у стола` }); b({ title: t`Пластины из щелей ${a} и ${b}` }); c({ title: `Рот на стене` });'), ['Пластины из щелей', 'Рот на стене']);
+  assert.deepEqual(titlesIn("a({ title: bothWords('Следы сажи') }); b({ title: { ru: 'Тайник', en: \"A cache\" }, tag: 'Т' });"), ['Следы сажи', 'Тайник', 'A cache']);
+  assert.deepEqual(titlesIn("a({ title: { ru: 'Тайник {15}', /* later */ en: `A cache of ${n} coins` } }); b({ title: bothWords(/* seen late */ 'Следы сажи') }); c({ title: // no quotes\n 'Люк в полу' });"),
+    ['Следы сажи', 'Люк в полу', 'Тайник {15}', 'A cache of']);
+  assert.deepEqual(translatedIn("'Яма': 'Trap'", ['Яма']), []);
+  assert.deepEqual(translatedIn("addWords({\n  'Следы сажи': 'Soot marks',\n  'Удар': 'Strike',\n});", ['Следы сажи']), ['Soot marks']);
   assert.deepEqual(titlesIn("subtitle: 'Не то', title: name, title: 'вторая строка'"), ['вторая строка']);
   const long = `Длинное ${'о'.repeat(300)}`;
   assert.deepEqual(titlesIn(`x({ title: '${long}' })`), [long]);

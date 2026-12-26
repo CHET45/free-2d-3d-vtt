@@ -319,7 +319,7 @@ export const SHEET_REQUEST = sheetReaders('request');
 function characterShape(id: Id, hooks: SchemaHooks): Shape<Character> {
   const look = lookOf(hooks);
   return {
-    id: { read: sameAs(id, 'id не совпадает с именем файла'), fallback: () => id },
+    id: { read: sameAs(id, 'id не совпадает с именем файла'), fallback: () => id }, // lang: gm
     kind: { read: oneOf('pc', 'npc') },
     unique: { read: flag, fallback: (raw) => raw.kind === 'pc' },
     owner: { read: nullable(ownerName), fallback: () => null },

@@ -1,0 +1,52 @@
+// What the layer of figurines offers the rest of the flat map: its interface and the pose an effect gives a figurine.
+
+import type { Id, Vec3 } from '../../shared/model.ts';
+import type { DrawFrame } from '../app.ts';
+
+export interface TokenLayer2d {
+  /** The figurine under a screen point (client pixels), or null. */
+  pick(px: number, py: number, touch?: boolean): Id | null;
+  /** Where a figurine is drawn now (the one in hand: under the hand), metres; null when it is not on this page. */
+  at(id: Id): [number, number] | null;
+  /** The same, but the one in hand: where it would land. What counts its way asks this. */
+  landing(id: Id): [number, number] | null;
+  /** Where a figurine stands by the table's state, the one in hand too (not where the hand holds it), metres. */
+  rest(id: Id): [number, number] | null;
+  /** The disc's radius, metres. */
+  radius(id: Id): number;
+  /** How high it stands over its floor, metres (Token.height); 0 on the floor or not on this page. */
+  lift(id: Id): number;
+  /** Where a figurine looks now, radians (0: down the picture). */
+  facing(id: Id): number;
+  /** Every figurine drawn on this page now. */
+  ids(): Id[];
+  /** Rings round figurines in a colour (an aim's targets), by the name of who asks; an empty list clears them. */
+  mark(by: string, ids: readonly Id[], color?: string): void;
+  /**
+   * What effects add to the figurines this frame (offset in metres, turn, scale, opacity, `chrome` false: no plate);
+   * the whole set replaces the last one, an empty map ends them.
+   */
+  setPoses(poses: ReadonlyMap<Id, TokenPose2d>, channel?: string): void;
+  /** Current displayed body, including all pose channels except an optional producer's own. */
+  visual(id: Id, except?: string): { x: number; z: number; radius: number; facing: number; alpha: number } | null;
+  /**
+   * Puts a figurine on a spot as the hand does at the end of a drag: at once here, then to the server and `onDrop`.
+   * `shown`: where it is drawn now, its disc glides from there.
+   */
+  land(id: Id, x: number, z: number, ry: number, shown?: { x: number; z: number }): void;
+  /** After every final spot this page puts a figurine on, with the one it was taken from; returns the removal. */
+  onDrop(fn: (id: Id, p: Vec3, from: [number, number]) => void): () => void;
+  /** After each drawn frame of the figurines (positions may have moved). */
+  onDraw(fn: (f: DrawFrame) => void): () => void;
+  /** The figurine in hand (dragged) now, or null. */
+  held(): Id | null;
+  /** Where the figurine in hand was taken from, metres. */
+  heldFrom(): [number, number] | null;
+  /** Plates of the figurines this says hide (the GM's «Глазами игрока»: those under the fog); null shows them all. */
+  hidePlates(fn: ((id: Id, x: number, z: number) => boolean) | null): void;
+  /** A second line of the drag's read-out (the speed ring's «осталось …»); null for none. `warn`: over the speed. */
+  setNote(text: string | null, warn?: boolean): void;
+  dispose(): void;
+}
+
+export interface TokenPose2d { dx: number; dz: number; turn: number; scale: number; alpha: number; chrome: boolean }

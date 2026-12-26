@@ -7,7 +7,7 @@ import type { ServerClock } from '../net/clock.ts';
 import type { Fail } from './state/outbox.ts';
 import type { Wire } from './state/store.ts';
 import { ACT, PAUSED } from './ui/errors.ts';
-import { t } from '../../shared/i18n.ts';
+import { heard, t } from '../../shared/i18n.ts';
 
 /** What plays the casts of a page: the 3D fx runtime (`engine/fx/index.ts`) or the 2D one. */
 export interface CastPlayer {
@@ -96,7 +96,9 @@ export function attachCasting(deps: CastingDeps): Casting {
   return {
     async request(req) {
       const res = await wire.request<{ id: Id; at: number; audience: 'all' | 'gm' }>('cast', req, CAST_MS);
-      if (!res.ok && !disposed) deps.toast(REFUSED[res.code] ?? REFUSED_OTHER);
+      // the counter an ability spends: the server names it and what to do
+      const why = !res.ok && res.code === 'counter' && res.msg ? heard(res.msg) : null;
+      if (!res.ok && !disposed) deps.toast(why ?? REFUSED[res.code] ?? REFUSED_OTHER);
       return res;
     },
     stop(id) {

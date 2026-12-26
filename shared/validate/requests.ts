@@ -8,7 +8,7 @@ import { assetKind, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { AssetId, Id } from '../model.ts';
-import type { AskWhat, CharPatch, CharSet, DeckPicture, EncounterSpot, PlayersOp, Requests, RollFrom, SoundListItem, TvOp } from '../protocol.ts';
+import type { AskWhat, CharPatch, CharSet, DeckPicture, EncounterSpot, PlayersOp, Requests, RollFrom, RollSaid, SoundListItem, TvOp } from '../protocol.ts';
 import {
   angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
@@ -35,15 +35,15 @@ const playerName: Read<string> = (v, path, out) => {
 
 /** Binary data (a Node Buffer on the server), 1..max bytes. */
 const bytes = (max: number): Read<Uint8Array> => (v, path, out) => {
-  if (!(v instanceof Uint8Array)) return refuse(out, path, 'type', 'ожидались двоичные данные');
-  if (v.length < 1 || v.length > max) return refuse(out, path, 'range', `от 1 до ${max} байт`);
+  if (!(v instanceof Uint8Array)) return refuse(out, path, 'type', 'ожидались двоичные данные'); // lang: gm
+  if (v.length < 1 || v.length > max) return refuse(out, path, 'range', `от 1 до ${max} байт`); // lang: gm
   return v;
 };
 
 /** The id of a page's build (tools/build-id.mjs): sixteen hex digits, or empty for a page that has none. */
 const BUILD_RE = /^(?:[0-9a-f]{16})?$/;
 const buildId: Read<string> = (v, path, out) =>
-  typeof v === 'string' && BUILD_RE.test(v) ? v : refuse(out, path, 'format', 'сборка: 16 знаков из 0-9 и a-f или пусто');
+  typeof v === 'string' && BUILD_RE.test(v) ? v : refuse(out, path, 'format', 'сборка: 16 знаков из 0-9 и a-f или пусто'); // lang: gm
 
 const ENCOUNTER_SPOT: Shape<EncounterSpot> = {
   char: { read: entityId }, p: { read: vec3 }, ry: { read: angle }, label: { read: nullable(LABEL) }, hidden: { read: flag, optional: true }, aura: { read: tokenAura('request'), optional: true }, height: { read: int(LIMITS.heightFeet), optional: true },
@@ -60,7 +60,7 @@ const FILE_PATH_MAX = 260;
 const campaignFile: Read<string> = (v, path, out) => {
   const fine = typeof v === 'string' && v.length > 0 && v.length <= FILE_PATH_MAX && !/[\\:\p{Cc}]/u.test(v)
     && v.split('/').every((s) => s !== '' && s !== '.' && s !== '..');
-  return fine ? v : refuse(out, path, 'format', 'имя файла внутри campaign/, например abilities/hollow-purple.json');
+  return fine ? v : refuse(out, path, 'format', 'имя файла внутри campaign/, например abilities/hollow-purple.json'); // lang: gm
 };
 
 const ID_ONLY: Shape<{ id: Id }> = { id: { read: entityId } };
@@ -72,6 +72,21 @@ const ROLL_FROM: Shape<RollFrom> = {
   ref: { read: text(LIMITS.rollRef) },
 };
 
+const SAID = {
+  cast: { kind: { read: exactly('cast') }, of: { read: text(LIMITS.rollLabel) }, part: { read: oneOf('hit', 'far', 'damage') } },
+  damage: { kind: { read: exactly('damage') }, of: { read: text(LIMITS.rollLabel) } },
+  magic: { kind: { read: exactly('magic') }, energy: { read: flag } },
+};
+/** What a page may say of its roll; the check of a making is said by the server (server/journal-store.ts reads that too). */
+const rollSaid = tagged<RollSaid>('kind', SAID);
+export const anyRollSaid = tagged<RollSaid>('kind', {
+  ...SAID,
+  make: {
+    kind: { read: exactly('make') }, of: { read: text(LIMITS.rollLabel * 4), optional: true }, thing: { read: text(LIMITS.rollLabel * 4) },
+    dc: { read: int([-1000, 1000]) },
+  },
+}, 'file');
+
 export const askWhat = tagged<AskWhat>('kind', {
   row: {
     kind: { read: exactly('row') },
@@ -81,7 +96,7 @@ export const askWhat = tagged<AskWhat>('kind', {
 });
 
 const soundChannel = oneOf('music', 'ambient');
-const soundAsset: Read<AssetId> = (v, path, out) => (isAssetId(v) && assetKind(v) === 'sound' ? v : refuse(out, path, 'format', 'ожидался звук кампании'));
+const soundAsset: Read<AssetId> = (v, path, out) => (isAssetId(v) && assetKind(v) === 'sound' ? v : refuse(out, path, 'format', 'ожидался звук кампании')); // lang: gm
 
 function request<T>(shape: Shape<T>): (raw: unknown) => Result<T> {
   return (raw) => {
@@ -91,7 +106,7 @@ function request<T>(shape: Shape<T>): (raw: unknown) => Result<T> {
 }
 
 const DECK_PICTURE: Shape<DeckPicture> = {
-  asset: { read: (v, path, out) => (isAssetId(v) && assetKind(v) === 'image' ? v : refuse(out, path, 'format', 'ожидалась картинка кампании')) },
+  asset: { read: (v, path, out) => (isAssetId(v) && assetKind(v) === 'image' ? v : refuse(out, path, 'format', 'ожидалась картинка кампании')) }, // lang: gm
   title: { read: text(LIMITS.pictureTitle) },
 };
 const SOUND_LIST_ITEM: Shape<Omit<SoundListItem, 'name'>> = { asset: { read: soundAsset }, ms: { read: int(LIMITS.soundMs) } };
@@ -153,6 +168,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       dropEffect: { read: entityId, optional: true },
       aura: { read: nullable(tokenAura('request')), optional: true },
       height: { read: int(LIMITS.heightFeet), optional: true },
+      openHp: { read: flag, optional: true },
     }),
     'token:remove': request<Req<'token:remove'>>({ ids: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds, unique: true }) } }),
     'encounter:save': request<Req<'encounter:save'>>({
@@ -232,6 +248,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'roll': request<Req<'roll'>>({
       formula: { read: rollFormula },
       label: { read: text(LIMITS.rollLabel) },
+      said: { read: rollSaid, optional: true },
       vis: { read: oneOf('all', 'gm', 'me') },
       from: { read: (v, path, out) => readObject(v, path, out, ROLL_FROM, 'request'), optional: true },
       char: { read: entityId, optional: true },
@@ -288,7 +305,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     }),
     'sound:next': request<Req<'sound:next'>>({ index: { read: int([0, LIMITS.soundList - 1]) } }),
     'journal:service': request<Req<'journal:service'>>({ on: { read: flag } }),
-    'sight:check': request<Req<'sight:check'>>({ hash: { read: tag('хэш геометрии обзора') }, build: { read: buildId }, entry: { read: vec3, optional: true } }),
+    'sight:check': request<Req<'sight:check'>>({ hash: { read: tag('хэш геометрии обзора') }, build: { read: buildId }, entry: { read: vec3, optional: true } }), // lang: gm
     'sight:put': request<Req<'sight:put'>>({ data: { read: bytes(LIMITS.sight.bytes) }, build: { read: buildId } }),
     'sight:drop': request<Req<'sight:drop'>>({ build: { read: buildId }, why: { read: oneOf('failed', 'over', 'empty') } }),
     'sight:frames': request<Req<'sight:frames'>>({ data: { read: bytes(LIMITS.sight.bytes) }, build: { read: buildId } }),

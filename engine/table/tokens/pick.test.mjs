@@ -251,6 +251,21 @@ test('one that stands high is picked by the spot of the floor under it, when the
   assert.equal(pick([neighbour], c, at)?.id, 'neighbour');
   assert.equal(pick([flyer, neighbour], c, at)?.id, 'flyer');
   assert.equal(pick([flyer, neighbour], c, screen(c, -0.4, 0.2, 0))?.id, 'neighbour');
+  // a figure before the spot is drawn over it, though the pointer is off its middle
+  assert.equal(pick([flyer, token('front', 0.2, 1.5)], c, at)?.id, 'front');
+  assert.equal(pick([flyer, token('big', 1, 3, { radius: 1.5, height: 4 })], c, at)?.id, 'big');
+  // its body in view is taken itself, and the floor under it stays the floor
+  const low = token('low', 0, 0, { feet: new THREE.Vector3(0, 3, 0), spot });
+  assert.equal(pick([low], c, at), null);
+  assert.equal(pick([low], c, screen(c, 0, 3.9, 0))?.id, 'low');
+  // the spot lies on the floor: from a low camera it is flat
+  const flat = camera();
+  flat.position.set(0, 1.5, 12);
+  flat.lookAt(0, 1.5, 0);
+  flat.updateMatrixWorld();
+  const wide = { ...flyer, radius: 1 };
+  assert.equal(pick([wide], flat, screen(flat, 0.9, 0, 0))?.id, 'flyer');
+  assert.equal(pick([wide], flat, screen(flat, 0, 0.6, 0), 0), null);
   // under the floor of the storey above it is not seen
   const far = Math.hypot(10, 20);
   assert.equal(pickToken([flyer], c, RECT, ...at, 8, () => far - 3), null);

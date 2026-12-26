@@ -42,6 +42,17 @@ export function enterOnStage(): boolean {
   return onStage() && focused()?.closest(CONTROLS) == null;
 }
 
+/** Whether Enter casts what is aimed: not while the focus is on a control of its own, but for the cell the aim began at. */
+export function enterCasts(): boolean {
+  const on = focused()?.closest(CONTROLS);
+  return on == null || on.matches('.sl.aimed');
+}
+
+/** A key of the stage began something of its own: a button left in focus by a click gives up the Enter. Not one in a window. */
+export function leaveControl(): void {
+  if (onStage() && !enterOnStage()) (focused() as HTMLElement).blur();
+}
+
 export interface StageView {
   /** The view moves so that what lies `dx`, `dy` CSS pixels off the middle comes to it. */
   pan(dx: number, dy: number): void;

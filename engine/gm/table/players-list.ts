@@ -19,7 +19,7 @@ import type { CharView } from '../../../shared/view.ts';
 import { parseText } from '../../table/state/parse.ts';
 import type { Table } from '../../table/table.ts';
 import { errorText } from '../../table/ui/errors.ts';
-import { codeButton, codeView, onCode } from '../link-code.ts';
+import { codeButton, codeView, onCode, ownOnly } from '../link-code.ts';
 import { twoStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
@@ -95,7 +95,7 @@ const TV_ROW = '\0tv';
 /** The same for the list of all links. */
 const ALL_ROW = '\0all';
 
-export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: string) => void = () => {}): View {
+export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: string) => void = () => {}): View & { hidden(): void } {
   const { store } = table;
   const wire = store.wire;
   /** The roster with the keys: GM sockets only (snapshot `players`, event `players`). */
@@ -334,7 +334,9 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       ${byHand ? html`<textarea class="inp gm-all-text" readonly rows=${Math.min(8, keys.length + 1)} aria-label=${t('Все личные ссылки')}
         @focus=${(e: Event) => (e.currentTarget as HTMLTextAreaElement).select()} .value=${list}></textarea>` : nothing}
       <p class="gm-hint">${t('Список строками «имя — ссылка», с сегодняшним адресом. У кого весь список, тот может войти под любым именем из него.')}</p>
-      ${soon ? html`<p class="gm-hint">${t('Ссылка для интернета ещё готовится: пока в списке адрес домашней сети.')}</p>` : nothing}
+      ${ownOnly(site ?? pageOrigin()) ? html`<p class="gm-hint">${t('Эти ссылки открываются только на этом компьютере: игрокам их отправлять рано.')}</p>`
+        : soon ? html`<p class="gm-hint">${t('Ссылка для интернета ещё готовится: пока в списке адрес домашней сети.')}</p>`
+        : !web ? html`<p class="gm-hint">${t('Ссылки откроются только в вашей домашней сети.')}</p>` : nothing}
     </div>`;
   };
 
@@ -441,5 +443,13 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     </div>`;
   });
   onCode(view.refresh);
-  return view;
+  return {
+    ...view,
+    /** The section went out of sight: the list of all links does not wait there for the next look. */
+    hidden() {
+      if (!byHand) return;
+      byHand = false;
+      view.refresh();
+    },
+  };
 }

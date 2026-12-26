@@ -654,6 +654,8 @@ export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): 
   else if (req.aura !== undefined) next.aura = copyAura(req.aura);
   if (req.height === 0) delete next.height;
   else if (req.height !== undefined) next.height = req.height;
+  if (req.openHp === false) delete next.openHp;
+  else if (req.openHp !== undefined) next.openHp = req.openHp;
   if (req.states !== undefined) {
     if (req.states.length > 0) next.states = copyStates(req.states);
     else delete next.states;

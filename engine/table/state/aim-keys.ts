@@ -7,6 +7,7 @@ import { t } from '../../../shared/i18n.ts';
 import type { Id, Vec3 } from '../../../shared/model.ts';
 import { FT, formatDistance } from '../../../shared/units.ts';
 import type { KeyPress } from '../../input-core.ts';
+import { landing } from '../../../shared/fx/geometry.ts';
 import { ARROWS, onStage } from '../../stage-keys.ts';
 import { solveAim, type AimCard, type AimFigure, type AimInput, type AimSolution, type AimThing } from './aim.ts';
 
@@ -29,7 +30,10 @@ export interface AimKeysHost {
   say(text: string): void;
 }
 
-/** What the keys aim at. `id`: a figurine or a thing (`thing`); `dir`: the way of an aim along a direction. */
+/**
+ * What the keys aim at. `id`: a figurine or a thing (`thing`), which a place and a way chosen by Tab follow; `dir`: the way
+ * of an aim along a direction.
+ */
 export interface KeyAim { id: Id | null; thing: boolean; ground: Vec3 | null; dir: [number, number] | null }
 
 /** An arrow turns an aim along a direction this much. */
@@ -41,6 +45,14 @@ const NO_FARTHER = t('Дальше способность не достаёт');
 const NO_FLOOR = t('Там нет пола');
 
 interface Target extends AimFigure { thing: boolean }
+
+/** Where an aim at a place points for a figurine: a caster who goes there himself stops at its side. */
+const placeAt = (h: AimKeysHost, caster: AimInput['caster'], f: AimFigure): Vec3 =>
+  h.card.target.relocate === 'caster' ? landing(caster.p, caster.r, f.p, f.r) : f.p;
+
+/** The way to a figurine; one in the caster's own spot is where he looks. */
+const wayTo = (caster: AimInput['caster'], f: AimFigure): [number, number] =>
+  toward(caster.p, f.p) ?? [Math.sin(caster.ry), Math.cos(caster.ry)];
 
 const things = (h: AimKeysHost): Target[] => {
   const kind = h.card.target.objects;
@@ -54,7 +66,7 @@ function targets(h: AimKeysHost, caster: AimInput['caster']): Array<Target & { f
   const alone = (f: AimFigure): AimSolution => solveAim({ target: { kind: 'token' }, range, caster, picked: f, ground: null, others: [] });
   const reached = (f: AimFigure): boolean => {
     if (target.kind === 'token') return alone(f).over === null;
-    const sol = solveAim({ target, range, caster, picked: null, ground: f.p, others: [f] });
+    const sol = solveAim({ target, range, caster, picked: null, ground: target.kind === 'point' ? placeAt(h, caster, f) : f.p, others: [f] });
     if (target.kind === 'point') return sol.over === null;
     return sol.area === null ? alone(f).over === null : sol.targets.includes(f.id);
   };
@@ -71,8 +83,17 @@ const toward = (from: Vec3, to: Vec3): [number, number] | null => {
   return d < 1e-6 ? null : [x / d, z / d];
 };
 
-/** What the keys aim at, as `solveAim` takes it. A target that is seen no more is let go for good. */
+/**
+ * What the keys aim at, as `solveAim` takes it. A place and a way follow the figurine they were chosen by. A target that is
+ * seen no more is let go for good; the place or the way stays as it was last seen.
+ */
 export function readKeyAim(a: KeyAim, h: AimKeysHost, caster: AimInput['caster']): { picked: AimFigure | null; thing: Id | null; ground: Vec3 | null } {
+  if (h.card.target.kind !== 'token' && a.id !== null) {
+    const seen = h.figures().find((f) => f.id === a.id);
+    if (seen === undefined) a.id = null;
+    else if (a.dir !== null) a.dir = wayTo(caster, seen);
+    else a.ground = placeAt(h, caster, seen);
+  }
   if (a.dir !== null) return { picked: null, thing: null, ground: [caster.p[0] + a.dir[0] * AHEAD_M, caster.p[1], caster.p[2] + a.dir[1] * AHEAD_M] };
   if (h.card.target.kind !== 'token') return { picked: null, thing: null, ground: a.ground };
   const at = a.id === null ? undefined : a.id === caster.id ? caster : (a.thing ? things(h) : h.figures()).find((f) => f.id === a.id);
@@ -106,6 +127,8 @@ export function pressAimKey(k: KeyPress, h: AimKeysHost, now: KeyAim | null): Ke
   if (arrow === undefined || target.kind === 'token') {
     const back = arrow === undefined ? k.shift : arrow[0] + arrow[1] < 0;
     const list = targets(h, caster);
+    // nobody to go to: the arrows move the view, to look for one
+    if (arrow !== undefined && list.every((f) => f.id === caster.id)) return undefined;
     if (list.length === 0) {
       h.say(NOBODY);
       return now;
@@ -115,8 +138,10 @@ export function pressAimKey(k: KeyPress, h: AimKeysHost, now: KeyAim | null): Ke
     const next = list[i];
     const name = h.name(next.id) || (next.thing ? t('Предмет') : t('Фигурка'));
     h.say(next.id === caster.id ? t`${name}, на себя · ${i + 1} из ${list.length}` : t`${name} · ${formatDistance(next.far)} · ${i + 1} из ${list.length}`);
-    const dir = target.kind === 'direction' ? toward(caster.p, next.p) ?? [Math.sin(caster.ry), Math.cos(caster.ry)] as [number, number] : null;
-    return { id: next.id, thing: next.thing, ground: target.kind === 'point' ? next.p : null, dir };
+    return {
+      id: next.id, thing: next.thing,
+      ground: target.kind === 'point' ? placeAt(h, caster, next) : null, dir: target.kind === 'direction' ? wayTo(caster, next) : null,
+    };
   }
 
   const [ux, uz] = h.up();

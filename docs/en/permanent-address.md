@@ -39,6 +39,8 @@ their dashboard, and the domain uses their name servers.
    start.cmd scene-name --host 127.0.0.1 --public-url https://table.example.org
    ```
 
+   On macOS and Linux it is `./start.sh` instead of `start.cmd`, with the same words after it.
+
 With `--public-url` the table opens no tunnel itself, and builds every link in **Players** on your address. More about tunnels
 is [on Cloudflare's site](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/create-local-tunnel/).
 

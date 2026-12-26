@@ -33,6 +33,8 @@ export interface PickHit { id: Id; distancePx: number; depth: number }
 const THINNEST_PX = 14;
 /** The body is taken a little wider than the footprint. */
 const BODY_WIDER = 1.15;
+/** Metres nearer to the camera from which a body stands before a spot of the floor and not beside it. */
+const BESIDE = 0.3;
 /** A figurine of the viewer is preferred as if it stood this much nearer to the camera, metres. */
 const OWN_NEARER = 0.5;
 /** What stands this much farther before the camera than the skin of a body does not cover it, metres: the floor at its feet, a kerb. */
@@ -103,8 +105,9 @@ const bodySpot: Spot = { x: 0, y: 0, depth: 0, w: 0 };
  * it nothing covers a figurine.
  *
  * A pointer on a body or inside a plate picks the figurine nearest to the camera of those seen there; then the one whose
- * plate it is, though all of it be covered; then the one that stands high over the spot of the floor the pointer is on, also
- * where the edge of a neighbour's body reaches the middle of that spot; when it is on none, the nearest miss within the slack.
+ * plate it is, though all of it be covered; then the one that stands high, its body out of view, over the spot of the
+ * floor the pointer is on, also where the edge of a neighbour's body reaches the middle of that spot; when it is on none, the
+ * nearest miss within the slack.
  * The camera's matrices must be current.
  */
 export function pickToken(
@@ -118,11 +121,20 @@ export function pickToken(
 ): PickHit | null {
   const body = pickBody(items, camera, rect, clientX, clientY, slack, depthAt);
   const spot = pickSpot(items, camera, rect, clientX, clientY, depthAt);
-  // a neighbour's body is taken wider than it is drawn: the middle of the spot beside it is still the spot
-  if (!spot || (body?.on && body.hit.distancePx <= spot.distancePx)) return body?.hit ?? null;
-  return spot;
+  if (!spot || !body?.on) return spot ?? body?.hit ?? null;
+  // a body before the spot is drawn over it. One beside it is taken wider than it is drawn: the middle of the spot is still the spot
+  return body.hit.depth < spot.depth - BESIDE || body.hit.distancePx <= spot.distancePx ? body.hit : spot;
 }
 
+/** Whether the body of a figurine is on the canvas at all. */
+function inFrame(item: PickItem, camera: THREE.Camera, width: number, height: number): boolean {
+  const { feet, up, height: h } = item;
+  if (!project(camera, feet.x, feet.y, feet.z, width, height, feetSpot)) return false;
+  const top = project(camera, feet.x + (up?.x ?? 0) * h, feet.y + (up?.y ?? 1) * h, feet.z + (up?.z ?? 0) * h, width, height, topSpot) ? topSpot : feetSpot;
+  return Math.max(feetSpot.x, top.x) > 0 && Math.min(feetSpot.x, top.x) < width && Math.max(feetSpot.y, top.y) > 0 && Math.min(feetSpot.y, top.y) < height;
+}
+
+/** The spot under one whose body is out of view: while the body is there, it is taken by the body and the floor stays the floor. */
 function pickSpot(
   items: readonly PickItem[],
   camera: THREE.Camera,
@@ -133,12 +145,18 @@ function pickSpot(
 ): PickHit | null {
   const across = Math.abs(camera.projectionMatrix.elements[0]) * rect.width / 2;
   let best: PickHit | null = null;
-  for (const { id, spot, radius } of items) {
-    if (!spot || !project(camera, spot.x, spot.y, spot.z, rect.width, rect.height, feetSpot)) continue;
-    const distance = Math.hypot(clientX - rect.left - feetSpot.x, clientY - rect.top - feetSpot.y);
-    if (distance > Math.max(THINNEST_PX, radius * BODY_WIDER * across / feetSpot.w) || (best !== null && best.depth <= feetSpot.depth)) continue;
+  for (const item of items) {
+    const { id, spot, radius } = item;
+    if (!spot || inFrame(item, camera, rect.width, rect.height) || !project(camera, spot.x, spot.y, spot.z, rect.width, rect.height, feetSpot)) continue;
+    if (best !== null && best.depth <= feetSpot.depth) continue;
     const eye = camera.matrixWorld.elements;
     const far = Math.hypot(spot.x - eye[12], spot.y - eye[13], spot.z - eye[14]);
+    // a disc that lies on the floor: the lower the camera, the flatter it is drawn
+    const wide = Math.max(THINNEST_PX, radius * BODY_WIDER * across / feetSpot.w);
+    const tall = Math.max(THINNEST_PX / 2, wide * Math.abs(eye[13] - spot.y) / Math.max(far, 1e-6));
+    const [dx, dy] = [clientX - rect.left - feetSpot.x, clientY - rect.top - feetSpot.y];
+    const distance = Math.hypot(dx, dy);
+    if (Math.hypot(dx / wide, dy / tall) > 1) continue;
     // a floor above it, a wall before it
     if (depthAt && depthAt(clientX, clientY) < far - radius - SKIN) continue;
     best = { id, distancePx: distance, depth: feetSpot.depth };

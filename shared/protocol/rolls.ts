@@ -11,11 +11,25 @@ import type { Id } from '../model.ts';
 export type RollVis = 'all' | 'gm' | 'me';
 /** Where a roll was made: a row of the sheet or the tray ('free'). `ref` names the row (a skill, a save, an attack); '' for none. */
 export interface RollFrom { kind: 'skill' | 'save' | 'ability' | 'attack' | 'damage' | 'init' | 'free'; ref: string }
+/**
+ * What a roll is called when no row of the sheet names it, in parts, so that each reader's page says it in its own
+ * language. `of`: the name of the ability or the attack as its file or its sheet has it.
+ * `cast`: the hit (`far`: past the near range) or the damage of an ability; `damage`: that of an attack of the sheet;
+ * `magic`: the attack with cursed energy or spells; `make`: the check of making `thing`, which the server alone rolls
+ * (`of` left out: «Созидание»).
+ */
+export type RollSaid =
+  | { kind: 'cast'; of: string; part: 'hit' | 'far' | 'damage' }
+  | { kind: 'damage'; of: string }
+  | { kind: 'magic'; energy: boolean }
+  | { kind: 'make'; of?: string; thing: string; dc: number };
 export interface RollRequest {
   /** A dice formula (shared/dice.ts), at most LIMITS.rollFormula characters. */
   formula: string;
-  /** What is rolled, as the journal shows it; '' for none. */
+  /** What is rolled, in the words of the page that rolls; '' for none. */
   label: string;
+  /** The same in parts, when it is not a free text. */
+  said?: RollSaid;
   vis: RollVis;
   from?: RollFrom;
   /** The character the roll is for (a sheet's row or cell): a player's own, any for the GM. Left out for a free roll. */
@@ -37,6 +51,7 @@ export interface RollEvent {
   /** The canonical text of the formula. */
   formula: string;
   label: string;
+  said?: RollSaid;
   vis: RollVis;
   from: RollFrom | null;
   /** The character the roll is for, with its name at the time of the roll; null for a free roll. */

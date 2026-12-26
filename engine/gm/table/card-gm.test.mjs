@@ -86,6 +86,32 @@ test('«Состояние…» of the menu: a condition with its rounds in thre
   assert.deepEqual(b.store.token('g1').conditions, []);
 });
 
+test('«Показать хиты игрокам» of the menu and back; no such row for a character of a player', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = tableBench({ role: 'gm', name: '' });
+  const vitals = { hp: 7, hpMax: 7, hpTemp: 0, counters: [] };
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false }), gm('rin', 'Рин', { kind: 'pc', owner: 'Мио' })],
+    tokens: [token('g1', 'goblin', { label: 'Гоблин 1', vitals }), token('t-rin', 'rin'), token('g2', 'goblin', { vitals: { ...vitals, hp: 0, hpMax: 0 } })] }));
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  const row = (id, label) => {
+    b.table.records.figurineMenu(id, 300, 200);
+    dom.flush();
+    return [...b.hud.querySelectorAll('.sh-pop [role="menuitem"]')].find((x) => text(x).includes(label));
+  };
+  const asked = async () => {
+    t.mock.timers.tick(150);
+    await settle();
+    return b.socket.requests('token:patch');
+  };
+  assert.equal(row('t-rin', 'хиты игрокам'), undefined);
+  assert.equal(row('g2', 'хиты игрокам'), undefined, 'nothing to show without hit points');
+  click(row('g1', 'Показать хиты игрокам'));
+  assert.deepEqual(await asked(), [{ id: 'g1', openHp: true }]);
+  assert.equal(b.store.token('g1').openHp, true);
+  click(row('g1', 'Не показывать хиты игрокам'));
+  assert.equal('openHp' in b.store.token('g1'), false);
+});
+
 test('the menu of a figurine opens its sheet, hides it, and takes it off the scene when asked twice', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = gmBench(false);

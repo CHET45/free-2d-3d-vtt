@@ -7,9 +7,10 @@ import { parseFormula } from '../../../shared/dice.ts';
 import { t } from '../../../shared/i18n.ts';
 import { isSkill, SKILLS } from '../../../shared/sheet.ts';
 import type { AbilityRoll, Attack, BarCell, CustomSkill, Id, Item } from '../../../shared/model.ts';
-import type { AskWhat, RollEvent, RollFrom, RollRequest, RollVis } from '../../../shared/protocol.ts';
+import type { AskWhat, RollEvent, RollFrom, RollRequest, RollSaid, RollVis } from '../../../shared/protocol.ts';
 import { hitParts, type SheetCalc } from '../../../shared/sheet-calc.ts';
-import type { MagicWords } from './magic.ts';
+import { starter } from '../../../shared/starter.ts';
+import { ENERGY_WORDS, SPELL_WORDS, type MagicWords } from './magic.ts';
 
 export type Adv = 'adv' | 'dis' | null;
 /** The keys held at a click or a key press. */
@@ -20,8 +21,8 @@ export interface RollMods { shift: boolean; ctrl: boolean; alt: boolean }
  * character it is for; null for a free roll.
  */
 export type RollSpec =
-  | { kind: 'd20'; mod: number; label: string; from: RollFrom; char: Id | null }
-  | { kind: 'formula'; formula: string; label: string; from: RollFrom; char: Id | null };
+  | { kind: 'd20'; mod: number; label: string; said?: RollSaid; from: RollFrom; char: Id | null }
+  | { kind: 'formula'; formula: string; label: string; said?: RollSaid; from: RollFrom; char: Id | null };
 
 /** What a roll reads of a sheet view (CharSheet or CharGm). */
 export interface RollChar {
@@ -79,7 +80,7 @@ export function rowLabel(ref: string): string {
 export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec | null {
   const k = c.calc;
   if (ref === 'init') return d20Spec(c, k.initiative.value, rowLabel(ref), { kind: 'init', ref: '' });
-  if (ref === 'ce') return d20Spec(c, k.ceAttack.value, magic.attack, { kind: 'attack', ref: 'ce' });
+  if (ref === 'ce') return { ...d20Spec(c, k.ceAttack.value, magic.attack, { kind: 'attack', ref: 'ce' }), said: { kind: 'magic', energy: magic.energy } };
   const stat = /^(stat|save)\.([0-5])$/.exec(ref);
   if (stat) {
     const i = Number(stat[2]);
@@ -109,11 +110,27 @@ export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec
 export const DEATH_REF = 'death';
 export const deathSaveRoll = (char: Id): RollSpec => ({ kind: 'd20', mod: 0, label: t('Спасбросок от смерти'), from: { kind: 'free', ref: DEATH_REF }, char });
 
+const PARTS = { hit: t('попадание'), far: t('попадание, дальняя дистанция'), damage: t('урон') } as const;
+/** An ability and a thing that came with the table have their names in the reader's language too. */
+const content = (name: string): string => starter.word(name) ?? name;
+
+/** The name of a roll that is said in parts, in the words of this page. */
+function saidName(s: RollSaid): string {
+  switch (s.kind) {
+    case 'cast': return `${content(s.of)}: ${PARTS[s.part]}`;
+    case 'damage': return t`${s.of}, урон`;
+    case 'magic': return (s.energy ? ENERGY_WORDS : SPELL_WORDS).attack;
+    case 'make': return t`${s.of === undefined ? t('Созидание') : content(s.of)} «${content(s.thing)}»: Интеллект, Сл ${s.dc}`;
+  }
+}
+
 /**
- * What a roll is called on this page. A row every sheet has is named by where it was rolled (`from`), in the language of
- * the reader: `label` travels as the words of the page that rolled. '' for a roll without a name.
+ * What a roll is called on this page. A row every sheet has is named by where it was rolled (`from`), an attack, an
+ * ability and a making by their parts (`said`), in the language of the reader: `label` travels as the words of the page
+ * that rolled, and is all a free text has. '' for a roll without a name.
  */
-export function rollName(e: Pick<RollEvent, 'label' | 'from'>): string {
+export function rollName(e: Pick<RollEvent, 'label' | 'from' | 'said'>): string {
+  if (e.said) return saidName(e.said);
   const { kind, ref } = e.from ?? { kind: 'free', ref: '' };
   if (kind === 'free' && ref === DEATH_REF) return t('Спасбросок от смерти');
   const row = kind === 'init' ? 'init' : kind === 'ability' ? `stat.${ref}` : kind === 'save' ? `save.${ref}` : kind === 'skill' ? `skill.${ref}` : '';
@@ -139,7 +156,7 @@ export function attackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpe
     return hit ? d20Spec(c, hit.value, a.name, { kind: 'attack', ref: id }) : null;
   }
   const formula = damageFormula(a.damage);
-  return formula ? { kind: 'formula', formula, label: t`${a.name}, урон`, from: { kind: 'damage', ref: id }, char: c.id } : null;
+  return formula ? { kind: 'formula', formula, label: t`${a.name}, урон`, said: { kind: 'damage', of: a.name }, from: { kind: 'damage', ref: id }, char: c.id } : null;
 }
 
 /**
@@ -156,7 +173,7 @@ function itemAttackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpec |
     return d20Spec(c, mod, item.name, { kind: 'attack', ref });
   }
   const formula = damageFormula(at.damage);
-  return formula ? { kind: 'formula', formula, label: t`${item.name}, урон`, from: { kind: 'damage', ref }, char: c.id } : null;
+  return formula ? { kind: 'formula', formula, label: t`${item.name}, урон`, said: { kind: 'damage', of: item.name }, from: { kind: 'damage', ref }, char: c.id } : null;
 }
 
 /**
@@ -207,7 +224,9 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
   if (!roll) return [];
   const char = c?.id ?? null;
   const attack = c && roll.attack ? roll.attack.find((id) => c.attacks.some((a) => a.id === id) || c.records?.inventory.items.some((x) => x.id === id && x.attack)) : undefined;
-  const label = (part: string) => `${card.name}: ${part}`;
+  // the name of the file: the reader's page puts it into its own language
+  const named = (part: 'hit' | 'far' | 'damage'): { label: string; said: RollSaid } =>
+    ({ label: `${card.name}: ${PARTS[part]}`, said: { kind: 'cast', of: starter.originalOf(card.id, card.name), part } });
   const out: RollSpec[] = [];
   let hit: RollSpec | null = null;
   if (roll.hit === 'ce') hit = c ? { kind: 'd20', mod: c.calc.ceAttack.value, label: '', from: { kind: 'attack', ref: card.id }, char } : null;
@@ -215,8 +234,8 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
   else if (c && attack !== undefined) hit = attackRoll(c, attack, 'hit');
   if (hit && isLong(roll, distance)) {
     const formula = hit.kind === 'd20' ? d20(hit.mod, 'dis') : disadvantaged(hit.formula);
-    out.push({ kind: 'formula', formula, label: label(t('попадание, дальняя дистанция')), from: hit.from, char: hit.char });
-  } else if (hit) out.push({ ...hit, label: label(t('попадание')) });
+    out.push({ kind: 'formula', formula, ...named('far'), from: hit.from, char: hit.char });
+  } else if (hit) out.push({ ...hit, ...named('hit') });
   let damage: string | null = null;
   if (roll.damage !== undefined) damage = roll.damage;
   else if (c && attack !== undefined) {
@@ -225,7 +244,7 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
   }
   if (damage !== null) {
     const steps = roll.doubles !== undefined && level !== null && level > 1 ? Math.min(Math.floor(level) - 1, 5) : 0;
-    out.push({ kind: 'formula', formula: timesDice(damage, 2 ** steps), label: label(t('урон')), from: { kind: 'damage', ref: card.id }, char });
+    out.push({ kind: 'formula', formula: timesDice(damage, 2 ** steps), ...named('damage'), from: { kind: 'damage', ref: card.id }, char });
   }
   return out;
 }
@@ -234,7 +253,7 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
 export function requestOf(spec: RollSpec, mods: RollMods | null, trayVis: RollVis): RollRequest {
   const rule = mods ? modsRule(mods) : { adv: null, vis: null };
   const formula = spec.kind === 'd20' ? d20(spec.mod, rule.adv) : spec.formula;
-  const req: RollRequest = { formula, label: spec.label, vis: rule.vis ?? trayVis, from: { ...spec.from } };
+  const req: RollRequest = { formula, label: spec.label, ...(spec.said ? { said: spec.said } : {}), vis: rule.vis ?? trayVis, from: { ...spec.from } };
   if (spec.char !== null) req.char = spec.char;
   return req;
 }

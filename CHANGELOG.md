@@ -21,6 +21,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **Abilities without a mouse.** After the digit of an ability `Tab` goes round the figures you see in range, the nearest first,
   the arrows lead the point of an area by cells (in 3D by steps along the floor) or turn a cone, `Enter` casts and `Esc`
   cancels. The name, the distance and “2 of 5” are shown and read out.
+- An ability that spends a counter says before the aim which counter the sheet lacks or has too little of, and where to add it; the
+  answer used to be “check the target”. A counter added by hand is found by its name.
 - **The circle of speed** in 3D ends at closed doors and at the edge of what your party has explored. Before, it was drawn through
   a closed door and showed the shape of the room behind it. On the 3D view of a flat map it ends at the walls too.
 - **On a phone** a lost link is told in words, not by a red dot alone, and the lines about the link, the pause and the camera
@@ -28,6 +30,14 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **On a phone** the map slides by itself while a finger carrying a figure stays near the edge of the screen, so a figure
   crosses a large map in one move, also one picked up right at the edge, after a moment's rest there. A pinch on a panel no longer zooms the whole page.
 - **The game master's tablet** stays lit at the table and checks its link when it comes back, as the players' phones do.
+- **A link as a QR code.** “Show the code” beside the players' link, a personal link and the link of the television: point the
+  phone's camera at it, nothing to type. The page draws the code itself; it goes away after a minute. “Copy all personal links”
+  gives a list of names with their links, to send to each. Both say when a link opens only on this computer or in your home network.
+- When the program that makes a link for the internet is not on the computer, “Players” names the command that installs it. A new page tells how to
+  keep one address for good: [docs/en/permanent-address.md](docs/en/permanent-address.md).
+- **Two languages at one table.** The rolls of abilities and attacks, the check of making a thing, the titles of what the game master
+  reveals in the 3D example and the reasons of a refusal are read by each in the language of his own page. Before, they came in the
+  language of the page that rolled, and a refusal in Russian or without its reason. A scene of your own can give a title in both.
 - A large picture laid into a scene's folder by hand gets its smaller copy the first time the game master opens the scene:
   players' phones no longer load the whole picture, nor, once it is made, does the game master's own.
 - **Keyboard in windows.** A popup takes the focus on its first button and gives it back when it closes; the lobby, a shown
@@ -36,6 +46,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   shows “↑30”, and the ruler and the range of abilities count the difference of height; walls and sight stay as they are. The ruler ends
   on a figure that stands between the squares, not on the square beside it. In the 3D view of the map the figure is raised,
   with its place on the floor marked under it, and “Height…” is in its menu there too. Stairs and sending it to another floor put it down.
+- A map laid on a photo that a phone keeps turned (EXIF) is drawn with its true sides, no longer stretched. What was laid over
+  the stretched picture (walls, places, lamps) has to be laid anew.
 - 3D: holding an arrow key at the edge of the scene no longer turns the camera; the view stops there, and slides along the
   edge when moved at an angle.
 - **A list of music.** The game master puts tracks on a list; they play one after another or shuffled, the same for everyone,
@@ -47,6 +59,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   rolled for each of yours; the players roll for themselves. A prepared encounter can do the same as it is placed. **Remove the fallen** in the list of
   the order and in that menu takes your figures at zero hit points off the scene; one Ctrl+Z brings them back.
   When the last of the order leaves on its turn, nobody goes twice: **Next turn** begins the next round.
+- **How wounded an enemy is.** A switch in “What the players may do”, off at first: the players and the television read
+  “unhurt”, “wounded” or “barely standing” with a bar under the name of an NPC. Their pages get no hit points, and
+  a blow that leaves the word as it was is not told to them. **Show its hit points to the players** in the menu of a figure
+  opens the numbers of that one.
 - **Show a text.** Beside “Show a picture” the game master shows a letter, a note or an inscription: a title and a few
   paragraphs, to everybody or to chosen players. It opens over their table and stays in the log on the shelf, now called
   “Shown”, with the pictures.

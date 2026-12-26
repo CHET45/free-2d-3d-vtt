@@ -301,6 +301,19 @@ describe('a step of the GM taken back', () => {
     await close();
   });
 
+  test('the hit points of a figurine opened to the players: a step there and back', async () => {
+    const { t, gm, close } = await room('undo-open-hp');
+    const open = async () => (await look(t)).tokens.get('t-a')?.openHp;
+    await ok(gm, 'token:patch', { id: 't-a', openHp: true }, 's1');
+    assert.equal(await open(), true);
+    assert.equal((await head(gm)).back?.label.startsWith('хиты для игроков'), true);
+    await press(gm);
+    assert.equal(await open(), undefined);
+    await press(gm, true);
+    assert.equal(await open(), true);
+    await close();
+  });
+
   test('a prepared encounter put down goes whole by one press and comes again by another', async () => {
     const { t, gm, close } = await room('encounter');
     const pack = await ok(gm, 'encounter:save', { name: 'Стража', tokens: ['t-a', 't-b'] });

@@ -8,7 +8,7 @@ import type { MaskChange } from '../shared/mask.ts';
 import { copyPath, pathRuns } from '../shared/path.ts';
 import type { Delta, TokenMove } from '../shared/protocol.ts';
 import {
-  abilityLevel, actTargetShown, callerShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, namesAbility, objectLevelIn, objectReached, ownChars, owns, pathShown, tokenLevelIn, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
+  abilityLevel, actTargetShown, callerShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, namesAbility, objectLevelIn, objectReached, ownChars, owns, pathShown, toldHp, tokenLevelIn, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
   viewTurn,
 } from '../shared/view.ts';
 import type { AbilityLevel, Actor, CharLevel, EnvHead, ObjectLevel, TableView, TokenLevel, WorldRead } from '../shared/view.ts';
@@ -92,6 +92,16 @@ const known = (w: WorldRead, a: Actor, t: Token): string => {
   return `:k${t.effects.map((e) => (named(e) ? 1 : 0)).join('')}`;
 };
 
+/**
+ * The part of a figurine's tag that tells what this viewer knows of its hit points (`toldHp`). The players' revision does
+ * not count the sheet, so this alone sends them a delta, and only once the step is another: a hit that leaves the step
+ * as it was reaches nobody, who could count the hits by it.
+ */
+const told = (w: WorldRead, level: TokenLevel, t: Token): string => {
+  const { hp, wounds } = toldHp(w, t, level);
+  return hp ? `:n${hp.hp}/${hp.hpMax}/${hp.hpTemp}` : wounds ? `:w${wounds}` : '';
+};
+
 /** `<level>:<rev>[:c|:-]` of one entity for this actor; null when the actor may not know it, or it is gone. */
 function tagOf(w: WorldRead, a: Actor, key: string, own: () => Set<Id>): string | null {
   const id = key.slice(2);
@@ -104,7 +114,7 @@ function tagOf(w: WorldRead, a: Actor, key: string, own: () => Set<Id>): string 
     case 't:': {
       const t = w.token(id);
       const level = t ? tokenLevelIn(w, a, t) : null;
-      return t && level ? `${level}:${w.rev('token', id, level)}${carried(w, a, t.carrier)}${aimed(w, a, t)}${called(w, a, t)}${known(w, a, t)}` : null;
+      return t && level ? `${level}:${w.rev('token', id, level)}${carried(w, a, t.carrier)}${aimed(w, a, t)}${called(w, a, t)}${known(w, a, t)}${told(w, level, t)}` : null;
     }
     case 'o:': {
       const o = w.object?.(id);
@@ -155,7 +165,7 @@ function allTags(w: WorldRead, a: Actor): Map<string, string> {
   const own = assignedTo(w, a);
   for (const t of w.tokens()) {
     const level = tokenLevelIn(w, a, t);
-    if (level) tags.set(`t:${t.id}`, `${level}:${w.rev('token', t.id, level)}${carried(w, a, t.carrier)}${aimed(w, a, t)}${called(w, a, t)}${known(w, a, t)}`);
+    if (level) tags.set(`t:${t.id}`, `${level}:${w.rev('token', t.id, level)}${carried(w, a, t.carrier)}${aimed(w, a, t)}${called(w, a, t)}${known(w, a, t)}${told(w, level, t)}`);
   }
   for (const c of w.chars()) {
     const level = charLevel(a, c, hasVisibleToken(w, a, c.id));
@@ -189,6 +199,7 @@ function upsert(w: WorldRead, actor: Actor, delta: Delta, key: string, tag: stri
         const seen = {
           now: w.now?.(), carrierSeen: carrierShown(w, actor, t.carrier), targetSeen: actTargetShown(w, actor, t.act),
           pathSeen: pathShown(w, actor, level as TokenLevel, t), callerSeen: callerShown(w, actor, t), named: effectNamer(w, actor),
+          told: toldHp(w, t, level as TokenLevel),
         };
         (delta.tokens ??= []).push(viewToken(t, rev, level as TokenLevel, seen));
       }
@@ -341,6 +352,8 @@ export function createFanout(w: WorldRead, sockets: () => Iterable<TableSocket>)
     if (t.access) for (const tok of w.tokens()) if (tok.effects !== undefined) keys.add(`t:${tok.id}`);
     // and who of them is named by a thing as its maker or handler
     if (t.access) for (const o of w.objects?.() ?? []) if (o.traits.control !== undefined || o.traits['jjk.made'] !== undefined) keys.add(`o:${o.id}`);
+    // and what the players are told of the hit points follows a switch of the settings
+    if (t.campaign) for (const tok of w.tokens()) keys.add(`t:${tok.id}`);
     for (const id of t.objects ?? []) keys.add(`o:${id}`);
     withCarried(w, keys);
     // whether an NPC's card is visible depends on its visible figurines, and a carried one shows or hides with its

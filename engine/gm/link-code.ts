@@ -1,6 +1,6 @@
 // «Показать код» beside a link of the table: the QR code of it (qr.ts), for the camera of a phone. A link of a player or
 // of the television is a key, so the code stands on the screen only after a press, one at a time over the whole console,
-// and goes with the press on another one, with a new key or address, and with the section «Игроки» out of sight.
+// and goes after a minute, with the press on another one, with a new key or address, and with the section «Игроки» out of sight.
 
 import { html, nothing } from 'lit-html';
 import type { Tpl } from '../table/ui/view.ts';
@@ -11,9 +11,15 @@ import { t } from '../../shared/i18n.ts';
 let shown: string | null = null;
 const watchers = new Set<() => void>();
 
+/** A code left on the screen goes away by itself: who comes by later has no business with it. */
+export const CODE_MS = 60_000;
+let away: ReturnType<typeof setTimeout> | undefined;
+
 function show(link: string | null): void {
   if (link === shown) return;
   shown = link;
+  clearTimeout(away);
+  if (link !== null) away = setTimeout(hideCode, CODE_MS);
   for (const fn of watchers) fn();
 }
 
@@ -26,7 +32,7 @@ export function onCode(fn: () => void): () => void {
 }
 
 /** The link opens nothing on another device: it names this computer itself. */
-const ownOnly = (link: string): boolean => /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:|\/|$)/i.test(link);
+export const ownOnly = (link: string): boolean => /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:|\/|$)/i.test(link);
 
 /** The code opens under its link, and on a phone that is past the edge of the screen. */
 function press(e: Event, link: string | null): void {

@@ -5,14 +5,15 @@
 import { dom, byText, click, press, text, type } from '../../table/ui/fake-html.mjs';
 import { gm, settle, snapshot, tableBench } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
-import { beforeEach, test } from 'node:test';
-import { hideCode } from '../link-code.ts';
+import { after, beforeEach, mock, test } from 'node:test';
+import { CODE_MS, hideCode } from '../link-code.ts';
 import { allLinks, giveChoices, mountPlayersList, personalLink, playerLines, tvLink } from './players-list.ts';
 
 beforeEach(() => {
   dom.reset();
   hideCode();
 });
+after(hideCode);
 
 /** A character patch leaves after the outbox's short gather. */
 const sent = async () => {
@@ -37,7 +38,7 @@ function bench(o = {}) {
   document.body.appendChild(host);
   // mounted before the first snapshot, as the GM page does
   const badges = [];
-  mountPlayersList(host, b.table, (t) => badges.push(t));
+  const list = mountPlayersList(host, b.table, (t) => badges.push(t));
   const snap = snapshot({ you: { role: 'gm', name: '' }, settings: o.settings ?? {}, chars: o.chars ?? chars() });
   snap.roster = o.roster ?? [{ name: 'Baz', screens: 1 }, { name: 'ember', screens: 2 }];
   snap.players = o.players ?? [];
@@ -47,7 +48,7 @@ function bench(o = {}) {
   dom.flush();
   const rows = () => host.querySelectorAll('.gm-player');
   const rowOf = (name) => rows().find((r) => r.dataset.name.toLowerCase() === name.toLowerCase());
-  return { ...b, host, rows, rowOf, badges };
+  return { ...b, host, rows, rowOf, badges, list };
 }
 
 test('the lines: the roster, online names first, owners offline after, one line per name however spelled', () => {
@@ -408,6 +409,29 @@ test('a link of the home network says the phone must be there, and a link of thi
   assert.match(text(own.rowOf('Baz').querySelector('.gm-code')), /открывается только на этом компьютере/);
 });
 
+test('under the list of all links stands whom they work for, when that is not everybody', () => {
+  const says = (link) => text(bench({ players: two(), link }).host.querySelector('.gm-all-links'));
+  assert.match(says({ url: 'http://localhost:3000', reach: 'home' }), /открываются только на этом компьютере/);
+  assert.match(says({ url: 'http://192.168.1.5:3000', reach: 'home' }), /только в вашей домашней сети/);
+  assert.doesNotMatch(says({ url: 'https://x.trycloudflare.com', reach: 'web' }), /только/);
+});
+
+test('a code left on the screen goes away after a minute', () => {
+  const b = bench({ players: two(), link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    show(b.rowOf('Baz'));
+    mock.timers.tick(CODE_MS - 1);
+    dom.flush();
+    assert.equal(b.host.querySelectorAll('.gm-code').length, 1);
+    mock.timers.tick(1);
+    dom.flush();
+    assert.equal(b.host.querySelectorAll('.gm-code').length, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('all the personal links are copied as lines «имя — ссылка» with the address of now', async () => {
   assert.equal(allLinks('https://x.example/', two()), `Baz — https://x.example/#key=${BAZ}\nember — https://x.example/#key=${NEW}`);
   const none = bench({ link: { url: 'https://x.trycloudflare.com', reach: 'web' } });
@@ -433,6 +457,9 @@ test('all the personal links are copied as lines «имя — ссылка» wit
     await settle();
     dom.flush();
     assert.equal(b.host.querySelector('.gm-all-text').value, written[0]);
+    b.list.hidden();
+    dom.flush();
+    assert.equal(b.host.querySelector('.gm-all-text'), null, 'not there when the section is opened again');
   } finally {
     if (was) Object.defineProperty(navigator, 'clipboard', was);
     else delete navigator.clipboard;

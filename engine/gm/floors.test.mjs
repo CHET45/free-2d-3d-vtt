@@ -75,8 +75,9 @@ test('one that stood high comes onto the floor, and the press is one step of Ctr
   await settle();
   assert.equal(b.table.store.token('g0').height, 30);
   click(b.rows('g0').querySelectorAll('button')[0]);
-  await new Promise((done) => setTimeout(done, 200)); // an edit waits a moment for others
   await settle();
+  // the height goes first, and at once: nobody sees it high over the floor it comes to
+  assert.equal(b.socket.sent.map((r) => r.event).find((e) => e === 'token:patch' || e === 'token:move'), 'token:patch');
   const patches = b.socket.requests('token:patch').map((r) => [r.id, r.height]);
   assert.deepEqual(patches, [['g0', 0]]);
   const steps = new Set([...b.socket.requests('token:move').filter((r) => r.final), ...b.socket.requests('token:patch')].map((r) => r.step));

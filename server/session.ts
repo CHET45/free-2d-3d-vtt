@@ -289,7 +289,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const casts = createLiveCasts();
   const rolls = createRolls({ clock, sockets, timers: o.timers, log: o.log, char: (id) => w.char(id), knows: (a, id) => knowsChar(w, a, id) });
   rolls.onRoll((e) => record(
-    { kind: 'roll', id: e.id, formula: e.formula, label: e.label, vis: e.vis, from: e.from, char: e.char, parts: e.parts, total: e.total },
+    { kind: 'roll', id: e.id, formula: e.formula, label: e.label, ...(e.said ? { said: e.said } : {}), vis: e.vis, from: e.from, char: e.char, parts: e.parts, total: e.total },
     e.role === 'gm' ? { role: 'gm' } : { role: 'player', name: e.by, key: nameKey(e.by) },
   ));
   const rollAsks = createRollAsks({ sockets, kept: { first: () => kept.asks(), keep: (list) => kept.keepAsks(list) } });

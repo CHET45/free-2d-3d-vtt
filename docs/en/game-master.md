@@ -247,7 +247,8 @@ coming back, also after a restart of the server or a move to another scene. **Re
 
 **Players** has the link for the players, personal links (**Give a personal link**, **New key** makes the old one stop
 working, **Copy all personal links** gives them as lines “name — link”) and **What the players may do**: create characters, draw on the map, upload pictures, write to each other in the
-log (on at first; you always see those messages, and a player reads so beside the choice of whom).
+log (on at first; you always see those messages, and a player reads so beside the choice of whom), see how wounded an
+enemy is (off at first, [a fight](combat.md)).
 
 Each link, the television's too, has **Show the code**: a QR code the page draws itself, for the camera of a phone or a
 tablet. One code is open at a time, and it goes when you leave the section.

@@ -10,6 +10,7 @@
 
 import { EN } from './lang/en.ts';
 import { STARTER_EN, STARTER_IDS, STARTER_TITLES } from './lang/starter-en.ts';
+import type { BothWords } from './protocol/relay.ts';
 import { starter } from './starter.ts';
 
 export const LANG_IDS = ['ru', 'en'] as const;
@@ -64,6 +65,8 @@ const kept = (): string | null => {
 const here: Lang = page.document === undefined ? 'ru'
   : chooseLang({ search: page.location?.search, kept: kept(), page: page.document.documentElement?.lang });
 let words: Record<string, string> | null = here === 'en' ? { ...EN } : null;
+/** Every dictionary this page has read, whatever its language: `bothWords` looks there. */
+const read: Array<Readonly<Record<string, string>>> = [EN];
 if (here === 'en') starter.use(STARTER_EN, { ids: STARTER_IDS, titles: STARTER_TITLES });
 if (page.document?.documentElement) page.document.documentElement.lang = here;
 if (here !== kept() && isLang(new URLSearchParams(page.location?.search ?? '').get('lang'))) {
@@ -81,6 +84,13 @@ export const locale = (): string => (here === 'en' ? 'en-GB' : 'ru-RU');
 /** A number as a person reads it: «1,5» in Russian, 1.5 in English. */
 export const decimal = (n: number | string): string => (here === 'en' ? String(n) : String(n).replace('.', ','));
 export const t = createT(() => words);
+/**
+ * A title that goes to pages of either language: the Russian text of the code with its English one. The GM's page sends the
+ * title of a hidden thing so, and its words reach a player only with the thing.
+ */
+export const bothWords = (text: string): BothWords => ({ ru: text, en: read.find((d) => Object.hasOwn(d, text))?.[text] ?? text });
+/** What a title is called on this page: `titles` when it came in both languages, else as it was written. */
+export const titleHere = (o: { title: string; titles?: BothWords }): string => o.titles?.[here] ?? o.title;
 /** For what the server says (`msg` of a refusal): never for a text of the people at the table. */
 export const heard = createHeard(() => words, starter.word);
 
@@ -138,6 +148,7 @@ export function createHeard(words: () => Readonly<Record<string, string>> | null
 
 /** Words of a part that is not in every bundle (the GM's, engine/gm/lang/en.ts): before the first text of that part. */
 export function addWords(more: Readonly<Record<string, string>>): void {
+  read.push(more);
   if (words) words = { ...words, ...more };
 }
 

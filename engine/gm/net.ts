@@ -51,7 +51,7 @@ import { mountScenesTab, type SceneEditor } from './scenes-tab.ts';
 import { mountReplayEntry } from './replay/entry.ts';
 import { attachReplay, replaySession } from './replay/page.ts';
 import './net.css';
-import { t } from '../../shared/i18n.ts';
+import { t, titleHere } from '../../shared/i18n.ts';
 
 declare const __SCENE_ID__: string;
 const FLY_KEY = 'dnd3d-gm-fly';
@@ -92,11 +92,11 @@ function pack(r: Reveal): RevealPayload {
   const view = 'place' in r.view
     ? { place: r.view.place }
     : { target: r.view.target.toArray(), offset: r.view.offset.toArray() };
-  return { id: r.id, title: r.title, level: r.level, object: packObject(r.group), view };
+  return { id: r.id, title: r.title, ...(r.titles ? { titles: r.titles } : {}), level: r.level, object: packObject(r.group), view };
 }
 
 function packProp(p: TrapProp, keys: Keys): PropPayload {
-  return { id: p.id, title: p.title, level: p.level, height: p.height, object: packObject(p.group), keys };
+  return { id: p.id, title: p.title, ...(p.titles ? { titles: p.titles } : {}), level: p.level, height: p.height, object: packObject(p.group), keys };
 }
 
 function checkbox(label: string, title = ''): [HTMLLabelElement, HTMLInputElement] {
@@ -487,7 +487,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     syncReveals();
     setHead();
     const who = r.to ? r.to.join(', ') : t('все игроки');
-    if (was === undefined || (was && !r.to)) toast(`${r.to ? t('Видит') : t('Видят')} ${who}: ${r.title}`);
+    if (was === undefined || (was && !r.to)) toast(`${r.to ? t('Видит') : t('Видят')} ${who}: ${titleHere(r)}`);
   });
   socket.on('hide', (id) => {
     shown.delete(id);

@@ -148,3 +148,31 @@ test('other keys, a key a control used and an ability on oneself are not of the 
   assert.equal(pressAimKey({ ...press('Tab'), handled: true }, b.host, null), undefined);
   assert.equal(bench({ kind: 'self', area: { shape: 'circle', radius: 5 } }).key('Tab'), undefined);
 });
+
+test('a place and a way chosen by Tab follow the figure; one seen no more leaves them where they were', () => {
+  const b = bench({ kind: 'point', area: { shape: 'circle', radius: 5 } });
+  b.key('Tab');
+  b.seen.near = [4, 0, 1];
+  assert.deepEqual(b.read().ground, [4, 0, 1]);
+  delete b.seen.near;
+  assert.deepEqual(b.read().ground, [4, 0, 1]);
+  b.seen.near = [0, 0, 2];
+  assert.deepEqual(b.read().ground, [4, 0, 1], 'let go for good');
+  const cone = bench({ kind: 'direction', area: { shape: 'cone', length: 30, angle: 53 } }, { seen: { near: [2, 0, 0] } });
+  cone.key('Tab');
+  cone.seen.near = [0, 0, 3];
+  assert.deepEqual(cone.read().ground, [0, 0, 1]);
+});
+
+test('a caster who goes to the place himself stops at the side of the figure, not in it', () => {
+  const b = bench({ kind: 'point', relocate: 'caster' });
+  b.key('Tab');
+  assert.deepEqual(b.read().ground?.map((v) => +v.toFixed(3)), [1.2, 0, 0]);
+});
+
+test('with nobody else in range the arrows of an aim at a target are the view\'s', () => {
+  const b = bench({ kind: 'token' }, { seen: { far: [40, 0, 0] } });
+  assert.equal(b.key('ArrowLeft'), undefined);
+  assert.equal(b.key('Tab')?.id, 'me');
+  assert.equal(b.key('ArrowLeft'), undefined);
+});

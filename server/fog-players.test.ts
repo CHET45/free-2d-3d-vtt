@@ -470,6 +470,33 @@ test('what went out of sight leaves a trace: where and as it was seen, till its 
   }
 });
 
+test('how wounded a figurine is goes with the figurine: nothing past the wall, nothing with its trace', async () => {
+  const { gm, mio, close } = await table();
+  const told = () => JSON.stringify([mio.snapshot.table.tokens, ...mio.events.map((e) => e)]).match(/"wounds":"\w+"/g) ?? [];
+  const hit = async (hp: number) => assert.ok((await gm.request('token:patch', { id: 't-shade', vitals: { hp, hpMax: 40 } })).ok);
+  try {
+    assert.ok((await gm.request('campaign:patch', { policy: { showWounds: true } })).ok);
+    await shaded(mio, (s) => s.visible.length > 0);
+    await hit(40);
+    await hit(12);
+    await settled(gm, mio);
+    assert.deepEqual(told(), [], 'unseen: neither the step nor its change');
+    await go(mio, 't-ilya', DOORWAY);
+    await shaded(mio, (s) => past(s.visible) > 50);
+    await settled(gm, mio);
+    assert.deepEqual([...new Set(told())], ['"wounds":"hurt"']);
+    await go(mio, 't-ilya', WEST);
+    const s = await shaded(mio, (x) => x.ghosts.some((g) => g.key === 't:t-shade'));
+    assert.equal(/wounds|"hp"/.test(JSON.stringify(s.ghosts)), false);
+    const before = mio.events.length;
+    await hit(1);
+    await settled(gm, mio);
+    assert.equal(/wounds|"hp"/.test(JSON.stringify(mio.events.slice(before))), false, 'what befalls it out of sight stays the GM\'s');
+  } finally {
+    await close();
+  }
+});
+
 test('a drag shows what it was led past, not only what is seen from its end', async () => {
   const { mio, close } = await table();
   try {

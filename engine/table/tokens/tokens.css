@@ -70,6 +70,9 @@
 .tk-plate[data-level='full'] .tk-hp { height: 12px; min-width: 76px; border-radius: 4px; text-align: center; }
 .tk-plate[data-level='full'] .tk-hp-num { display: block; }
 .tk-plate[data-level='name'] .tk-sub, .tk-plate[data-level='name'] .tk-note { display: none; }
+/* What the GM lets the players know of an enemy is read without a hover: a phone and a television have none */
+.tk-plate[data-told][data-level='name'] .tk-hp { height: 12px; min-width: 76px; border-radius: 4px; text-align: center; }
+.tk-plate[data-told][data-level='name'] .tk-hp-num { display: block; }
 
 /* From afar: the chip or the dot alone, and a sliver of the bar */
 .tk-plate[data-level='dot'] { padding: 0; border: 0; background: none; }
@@ -77,6 +80,9 @@
 .tk-plate[data-level='dot'] .tk-sub, .tk-plate[data-level='dot'] .tk-note { display: none; }
 .tk-plate[data-level='dot'] .tk-dot { width: 10px; height: 10px; }
 .tk-plate[data-level='dot'] .tk-hp { align-self: center; min-width: 0; width: 20px; height: 2px; }
+/* a wounded enemy keeps its word there, without the name; one unhurt keeps the sliver */
+.tk-plate[data-told]:not([data-told='whole'])[data-level='dot'] .tk-hp { width: auto; height: 12px; padding: 0 6px; border-radius: 4px; background: rgba(14, 16, 17, 0.82); white-space: nowrap; }
+.tk-plate[data-told]:not([data-told='whole'])[data-level='dot'] .tk-hp-num { display: block; }
 
 /* High over its floor: the mark stays with the figurine however little of the plate is shown */
 .tk-high { background: rgba(14, 16, 17, 0.88); box-shadow: 0 0 0 1.5px var(--tk); color: var(--text); font-weight: 700; }

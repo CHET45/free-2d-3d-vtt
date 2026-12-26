@@ -4,7 +4,7 @@ import { isPlainObject } from '../checkers.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import { SCENE_TIMES, WEATHERS, type Settings, type Vec3 } from '../model.ts';
-import type { CameraLook, Keys, PropPayload, RevealPayload } from '../protocol.ts';
+import type { BothWords, CameraLook, Keys, PropPayload, RevealPayload } from '../protocol.ts';
 import { at, finish, jsonObject, listOf, nullable, readObject, refuse, text } from './common.ts';
 import type { Read, Shape } from './common.ts';
 
@@ -52,10 +52,13 @@ const AUDIENCE = nullable(listOf(text(LIMITS.playerName), { min: 1, max: RELAY.a
 /** Absent: everyone. One that does not read is refused, never taken for everyone. */
 const audienceOf = (to: unknown, out: Issue[]) => (to === undefined ? null : AUDIENCE(to, '/to', out, {}));
 const RELAY_TITLE = text(RELAY.title);
+const BOTH: Shape<BothWords> = { ru: { read: RELAY_TITLE }, en: { read: RELAY_TITLE } };
+const titles = { read: ((v, path, out) => readObject(v, path, out, BOTH, 'request')) as Read<BothWords>, optional: true } as const;
 
 const REVEAL: Shape<Omit<RevealPayload, 'to'>> = {
   id: { read: relayId },
   title: { read: RELAY_TITLE },
+  titles,
   level: { read: relayId },
   object: { read: packed },
   view: { read: packed },
@@ -64,6 +67,7 @@ const REVEAL: Shape<Omit<RevealPayload, 'to'>> = {
 const PROP: Shape<Omit<PropPayload, 'to'>> = {
   id: { read: relayId },
   title: { read: RELAY_TITLE },
+  titles,
   level: { read: relayId },
   height: { read: relayNumber(RELAY.height) },
   object: { read: packed },

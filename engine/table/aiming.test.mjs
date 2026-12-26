@@ -19,7 +19,7 @@ function fig(id, p, r = 0.4) {
   return { id, visible: true, height: 1.7, radius: r, kind: 'pawn', facing: () => 0, feet: (out) => out.set(p[0], p[1], p[2]), pose: () => ({}) };
 }
 
-function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('far', [30, 0, 0])], ground = (x, y) => new THREE.Vector3(x, 0, y), pickThing, walls, keys } = {}) {
+function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('far', [30, 0, 0])], ground = (x, y) => new THREE.Vector3(x, 0, y), pickThing, walls, keys, shownAt = () => true } = {}) {
   const log = [];
   const marks = [];
   const hints = [];
@@ -42,6 +42,7 @@ function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('fa
     labelLayer: labels,
     actors,
     markDirty: () => {},
+    shownAt,
     pickGround: (x, y) => ground(x, y),
     groundBelow: (p) => new THREE.Vector3(p.x, 0.25, p.z),
     capture(h) {
@@ -287,6 +288,20 @@ test('without a mouse: a target that is hidden after it was chosen is let go', (
   foe.visible = false;
   assert.equal(aiming.tick(), true);
   assert.deepEqual(marks.at(-1), ['aim', [], undefined]);
+  handlers().confirm();
+  assert.deepEqual(results, []);
+});
+
+test('without a mouse: a point on a level that is hidden after it was chosen is no aim', () => {
+  let shown = true;
+  const { aiming, handlers } = setup({ keys: { ...keysWith(), floor: (p) => (shown ? [p[0], 0.5, p[2]] : null) }, shownAt: () => shown });
+  const results = begin(aiming, card({ kind: 'point' }, 30));
+  handlers().key(press('ArrowRight'));
+  assert.equal(aiming.active().ready, true);
+  assert.equal(aiming.tick(), false);
+  shown = false;
+  assert.equal(aiming.tick(), true);
+  assert.equal(aiming.active().ready, false);
   handlers().confirm();
   assert.deepEqual(results, []);
 });

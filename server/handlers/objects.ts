@@ -15,13 +15,15 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
   // the check of a quick making is the caster's roll: 1d20 + Intelligence, no proficiency
   const makeCheck = (s: TableSocket, ability: Id, vis: RollVis | undefined): ConstructCheck => ({ char, item, dc }) => {
     const mod = modifier(char.stats[3] ?? 10);
-    // a roll is read by everyone, so it speaks the language of the table
+    // each reader's page says it in its own language (`said`); the label, in that of the table, is for the chronicle's file
     const en = w.campaign.lang === 'en';
     const own = en ? 'Construction' : 'Созидание';
     const name = ability === CONSTRUCT_ABILITY ? own : (w.ability(ability)?.name ?? own);
+    const of = ability === CONSTRUCT_ABILITY ? undefined : w.ability(ability)?.name;
     const r = rolls.rollFor(s, {
       formula: `1d20${mod > 0 ? `+${mod}` : mod < 0 ? `-${-mod}` : ''}`,
       label: en ? `${name} “${item.name}”: Intelligence, DC ${dc}` : `${name} «${item.name}»: Интеллект, Сл ${dc}`, // lang: as is
+      said: { kind: 'make', ...(of !== undefined ? { of } : {}), thing: item.name, dc },
       vis: vis ?? 'all', from: { kind: 'ability', ref: ability }, char: char.id,
     });
     const natural = r.event === null ? null : d20Face(r.event.parts);

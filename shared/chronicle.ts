@@ -3,7 +3,7 @@
 
 import type { MaskOp } from './mask.ts';
 import type { AssetId, Id, Vec3 } from './model.ts';
-import type { RollFrom, RollVis } from './protocol.ts';
+import type { RollFrom, RollSaid, RollVis } from './protocol.ts';
 import type { RollPart } from './dice.ts';
 import type { Actor } from './view.ts';
 
@@ -116,7 +116,7 @@ export type ChronicleBody =
   | { kind: 'look'; position: Vec3; target: Vec3 }
   | { kind: 'switch'; changes: Array<{ key: string; from: unknown; to: unknown }> }
   /** A roll, written the moment the server draws it: the formula, every term with its faces, the total, who may see it. */
-  | { kind: 'roll'; id: Id; formula: string; label: string; vis: RollVis; from: RollFrom | null; char: { id: Id; name: string } | null; parts: RollPart[]; total: number }
+  | { kind: 'roll'; id: Id; formula: string; label: string; said?: RollSaid; vis: RollVis; from: RollFrom | null; char: { id: Id; name: string } | null; parts: RollPart[]; total: number }
   /** A state of a scene object: the state left and the state taken. */
   | { kind: 'object:state'; id: Id; name: string; from: string | null; to: string }
   /**

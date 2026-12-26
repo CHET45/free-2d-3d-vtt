@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { createInputCore } from './input-core.ts';
 
-const { bindStageKeys, BOTTOM_PANEL_PX, createEdgeHold, cycle, edgeShift, enterOnStage, onStage, openStage, PAN_STEP_PX, TOP_ROW_PX, ZOOM_STEP } = await import('./stage-keys.ts');
+const { bindStageKeys, BOTTOM_PANEL_PX, createEdgeHold, cycle, edgeShift, enterCasts, enterOnStage, leaveControl, onStage, openStage, PAN_STEP_PX, TOP_ROW_PX, ZOOM_STEP } = await import('./stage-keys.ts');
 
 beforeEach(() => dom.reset());
 
@@ -116,4 +116,30 @@ test('an edge slides the view once the finger was away from it or goes on into i
   corner([-20, 0]);
   assert.deepEqual(corner([-20, -15]), [0, -15]);
   assert.deepEqual(openStage({ x: 5, y: 10, w: 1000, h: 700 }, 300), { x: 5, y: 10 + TOP_ROW_PX, w: 700, h: 700 - TOP_ROW_PX - BOTTOM_PANEL_PX });
+});
+
+test('Enter casts from the stage and from the cell the aim began at; another control keeps its own Enter, and a digit takes the focus off it', () => {
+  const button = (cls, host = document.body) => {
+    const b = document.createElement('button');
+    b.className = cls;
+    host.appendChild(b);
+    return b;
+  };
+  assert.equal(enterCasts(), true);
+  button('sl aimed').focus();
+  assert.equal(enterCasts(), true);
+  const cancel = button('sh-btn');
+  cancel.focus();
+  assert.equal(enterCasts(), false);
+  leaveControl();
+  assert.equal(document.activeElement, document.body);
+  assert.equal(enterCasts(), true);
+  const dock = document.createElement('section');
+  dock.className = 'sh-dock';
+  document.body.appendChild(dock);
+  const inDock = button('sh-btn', dock);
+  inDock.focus();
+  leaveControl();
+  assert.equal(document.activeElement, inDock, 'the focus of a window stays its own');
+  assert.equal(enterCasts(), false);
 });

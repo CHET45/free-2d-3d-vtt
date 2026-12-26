@@ -234,6 +234,8 @@ an ability can ask for what the table can do itself. All these fields are option
 `{ "kind": "energy", "counter": "proklyataya-energiya", "min": 1, "max": "ce", "area": 10, "height": 10 }`.
 
 - `counter` is the id of a counter in the character's file; the one here comes from the Russian name «Проклятая энергия».
+  A counter added on the sheet is found by its name in small Latin letters with dashes: “Bardic Inspiration” is
+  `bardic-inspiration`. When the sheet has no such counter, or too little in it, the page says so before the aim.
 - `min` is a whole number from 0 to 20. `max` is a whole number up to 20 and not less than `min`, or `"ce"` (the CE
   modifier). When `min` equals `max` there is no question, and the price is taken by itself.
 - `area` is how many feet the area grows for each point (the radius of a circle, the length of the other shapes),

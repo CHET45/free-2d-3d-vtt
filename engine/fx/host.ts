@@ -4,6 +4,7 @@ import type * as THREE from 'three';
 import type { AppContext, FrameHooks } from '../app.ts';
 import type { InputMode, KeyPress } from '../input-core.ts';
 import type { ServerClock } from '../net/clock.ts';
+import { enterCasts } from '../stage-keys.ts';
 import type { TokenActors } from '../table/tokens/types.ts';
 
 export interface AimHandlers {
@@ -86,6 +87,7 @@ export function fxHostFromApp(ctx: AppContext, deps: { actors: TokenActors; cloc
       },
       key(k) {
         if (k.code !== 'Enter' && k.code !== 'NumpadEnter') return handlers.key?.(k) ?? false;
+        if (!enterCasts()) return false;
         // held down, the Enter that began the aim must not cast it
         if (!k.repeat) handlers.confirm();
         return true;

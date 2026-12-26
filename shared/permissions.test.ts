@@ -137,6 +137,7 @@ const MATRIX: Array<[string, () => Verdict, Expect]> = [
   ['gm hides and labels', () => mayPatchToken(GM, tok(NPC), NPC, { id: 't-curse', hidden: true, label: 'x' }, LOCKED), 'ok'],
   ['owner hides their figurine', () => mayPatchToken(OWNER, tok(TEMPLATE), TEMPLATE, { id: 't-pet', hidden: true }, OPEN), 'forbidden'],
   ['owner labels their figurine', () => mayPatchToken(OWNER, tok(TEMPLATE), TEMPLATE, { id: 't-pet', label: 'x' }, OPEN), 'forbidden'],
+  ['owner opens the hit points of their figurine', () => mayPatchToken(OWNER, tok(TEMPLATE), TEMPLATE, { id: 't-pet', openHp: true }, OPEN), 'forbidden'],
   ['owner puts an aura on their figurine', () => mayPatchToken(OWNER, tok(TEMPLATE), TEMPLATE, { id: 't-pet', aura: { r: 10, color: '#ff8800' } }, OPEN), 'forbidden'],
   ['owner sets hp of a template token under lock', () => mayPatchToken(OWNER, tok(TEMPLATE), TEMPLATE, { id: 't-pet', vitals: { hp: 1 }, counters: [{ op: 'set', id: 'c', cur: 1 }] }, LOCKED), 'ok'],
   ['owner sets max hp of a template token under lock', () => mayPatchToken(OWNER, tok(TEMPLATE), TEMPLATE, { id: 't-pet', vitals: { hpMax: 9 } }, LOCKED), 'locked'],

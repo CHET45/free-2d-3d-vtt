@@ -3,7 +3,9 @@ import { builderPieces, type Place, type PlaceDef, type SceneBuilder, type Vec3 
 import type { RigControls } from '../table/figure/rig-contract.ts';
 import type { Table3D as Table } from '../table/stage3d.ts';
 import type { ObjectsLayer } from '../table/objects/types.ts';
+import { titleHere } from '../../shared/i18n.ts';
 import type { Traits } from '../../shared/model.ts';
+import type { BothWords } from '../../shared/protocol.ts';
 import { notesText } from '../../shared/objects/note.ts';
 import { declaredTraits } from '../../shared/objects/traits/index.ts';
 
@@ -32,6 +34,8 @@ export interface Reveal {
   tag: string;
   /** Player-facing name: what the characters now see, no mechanics. */
   title: string;
+  /** The same in both languages, when gm.ts gives it so (`bothWords`). */
+  titles?: BothWords;
   level: string;
   group: THREE.Group;
   view: RevealView;
@@ -45,6 +49,7 @@ export interface TrapProp {
   name: string;
   /** What players are told when it starts moving. */
   title: string;
+  titles?: BothWords;
   level: string;
   /** Built in its raised position; moved down by `height` it is fully hidden. */
   group: THREE.Group;
@@ -89,7 +94,8 @@ export interface GmData {
 
 export interface RevealDef {
   id: string;
-  title: string;
+  /** What the players read. `bothWords('…')`: each of them in the language of his page. */
+  title: string | BothWords;
   tag?: string;
   level?: string;
   /** Frame a public place, or a point (local coordinates) with a camera offset. */
@@ -99,7 +105,7 @@ export interface RevealDef {
 export interface TrapDef {
   id: string;
   name: string;
-  title: string;
+  title: string | BothWords;
   tag?: string;
   level?: string;
   height: number;
@@ -151,6 +157,10 @@ export interface GmBuilder {
 
 export type GmModule = (g: GmBuilder) => void;
 
+/** A title as this page shows it, and in both languages when it came so. */
+const titled = (title: string | BothWords): { title: string; titles?: BothWords } =>
+  (typeof title === 'string' ? { title } : { title: titleHere({ title: title.ru, titles: title }), titles: title });
+
 /** Identity helper that gives GM files type checking and completion. */
 export function defineGm(fn: GmModule): GmModule {
   return fn;
@@ -192,7 +202,7 @@ export function runGm(fn: GmModule | undefined, b: SceneBuilder): GmData {
         : 'place' in v
           ? { place: v.place }
           : { target: b.toWorld(...v.at), offset: new THREE.Vector3(...v.offset) };
-      data.reveals.push({ id: def.id, tag: def.tag ?? '', title: def.title, level, group, view });
+      data.reveals.push({ id: def.id, tag: def.tag ?? '', ...titled(def.title), level, group, view });
       return group;
     },
     trap(def) {
@@ -202,7 +212,7 @@ export function runGm(fn: GmModule | undefined, b: SceneBuilder): GmData {
       const level = levelId(def.level);
       b.level(level).add(group);
       data.props.push({
-        id: def.id, tag: def.tag ?? '', name: def.name, title: def.title, level, group,
+        id: def.id, tag: def.tag ?? '', name: def.name, ...titled(def.title), level, group,
         height: def.height, rise: def.rise, hold: def.hold ?? 0, sink: def.sink, riseChoices: def.riseChoices,
       });
       return group;

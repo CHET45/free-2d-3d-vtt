@@ -22,6 +22,8 @@
 .vit-nm { display: flex; align-items: center; gap: .4em; min-width: 0; height: 1.4em; }
 .vit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 1.05em / 1.3 Georgia, 'Times New Roman', serif; }
 .vit-nm .sh-chip { flex: none; }
+/* an enemy a player is told only the step of */
+.vit-wounds { color: var(--mut); }
 .vit-grid { display: flex; align-items: flex-start; gap: .6em; }
 .vit-col { display: flex; flex-direction: column; width: 11.5em; }
 .bar { position: relative; display: flex; align-items: center; width: 11.5em; height: 1.5em; margin: .25em 0 0; padding: 0; border: 0; border-radius: 5px; background: rgba(255, 255, 255, .1); color: inherit; font: inherit; overflow: hidden; }

@@ -27,7 +27,7 @@ export const journalHandlers = ({ w, assets, journal, shown, record, players }: 
   },
   'picture:show': async (s, req) => {
     if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
-    if (req.asset === undefined && req.text === undefined) return { ok: false, code: 'bad-input', msg: 'Нечего показать: нет ни картинки, ни текста.' };
+    if (req.asset === undefined && req.text === undefined) return { ok: false, code: 'bad-input', msg: 'Нечего показать: нет ни картинки, ни текста.' }; // lang: gm
     if (req.asset !== undefined && assets.get(req.asset) === undefined) return { ok: false, code: 'not-found' };
     const shown = { ...(req.asset !== undefined ? { asset: req.asset } : {}), title: req.title, ...(req.text !== undefined ? { text: req.text } : {}) };
     const picture = { id: newId(), ...shown };

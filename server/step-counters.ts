@@ -1,6 +1,7 @@
 // The counter a step spends (the price of a thing an ability brings out), as writes to the world: what it cost and what an undo gives back.
 
 import type { Counter, Id, StepCounter, Vitals } from '../shared/model.ts';
+import { counterTitle } from '../shared/spend.ts';
 import type { Touched } from './ops.ts';
 import type { World } from './world.ts';
 
@@ -38,3 +39,7 @@ export function setCounter(w: World, c: Pick<StepCounter, 'char' | 'token' | 'id
   w.putChar({ ...ch, vitals });
   t.chars.add(ch.id);
 }
+
+/** How the players' sheets call the counter `id`; its id when none has it. A creature's counters are the GM's to know. */
+export const counterName = (w: World, id: Id | ''): string =>
+  counterTitle(id, [...w.chars()].filter((c) => c.kind === 'pc').map((c) => c.vitals.counters)) ?? id;

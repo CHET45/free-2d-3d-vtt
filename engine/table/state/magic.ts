@@ -8,6 +8,8 @@ import type { TableStore } from './store.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export interface MagicWords {
+  /** They are the words of cursed energy. */
+  energy: boolean;
   /** The field of the sheet that picks the stat. */
   stat: string;
   dc: string;
@@ -23,11 +25,13 @@ export interface MagicWords {
 }
 
 export const ENERGY_WORDS: MagicWords = {
+  energy: true,
   stat: t('Характеристика ПЭ'), dc: t('Сл техник'), attack: t('Атака ПЭ'), glyph: t('АтПЭ'), attackIn: t('атака техник'), counter: t('Проклятая энергия'),
   tips: { basics: 'sheet.basics', level: 'sheet.level', stat: 'sheet.ceStat', dc: 'sheet.ceDc', attack: 'sheet.ceAttack', prof: 'sheet.prof' },
 };
 
 export const SPELL_WORDS: MagicWords = {
+  energy: false,
   stat: t('Характеристика заклинаний'), dc: t('Сл заклинаний'), attack: t('Атака заклинанием'), glyph: t('АтЗк'), attackIn: t('атака заклинанием'), counter: t('Ячейки 1-го круга'),
   tips: { basics: 'spell.basics', level: 'spell.level', stat: 'spell.stat', dc: 'spell.dc', attack: 'spell.attack', prof: 'spell.prof' },
 };

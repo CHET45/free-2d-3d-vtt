@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { parseFormula } from '../../../shared/dice.ts';
-import type { RollEvent } from '../../../shared/protocol.ts';
+import type { RollEvent, RollSaid } from '../../../shared/protocol.ts';
 import type { CalcNum, SheetCalc } from '../../../shared/sheet-calc.ts';
 import {
   attackRoll, castRolls, cellRoll, d20, damageFormula, disadvantaged, deathSaveRoll, isLong, modsRule, readVis, requestOf, rollName, rollToast, sheetRoll, timesDice, visLabel, VIS_CHOICES,
@@ -39,6 +39,12 @@ describe('what a roll is called', () => {
     assert.equal(from('init', '', 'Initiative'), 'Инициатива');
     const death = deathSaveRoll('ilya');
     assert.equal(rollName({ label: 'Death save', from: death.from }), 'Спасбросок от смерти');
+  });
+  test('an ability, an attack and a making rolled on an English page read in Russian on this one', () => {
+    const said = (label: string, s: RollSaid) => rollName({ label, from: null, said: s });
+    assert.equal(said('Fire Bolt: to hit', { kind: 'cast', of: 'Огненный снаряд', part: 'hit' }), 'Огненный снаряд: попадание');
+    assert.equal(said('Sword, damage', { kind: 'damage', of: 'Sword' }), 'Sword, урон');
+    assert.equal(said('Construction “Chest”: Intelligence, DC 14', { kind: 'make', thing: 'Сундук', dc: 14 }), 'Созидание «Сундук»: Интеллект, Сл 14');
   });
   test('what a person has named keeps its words, and a roll without a name stays without one', () => {
     assert.equal(from('skill', 'c1', 'Взлом'), 'Взлом');
@@ -87,7 +93,7 @@ describe('the rows of the sheet', () => {
     assert.deepEqual(sheetRoll(ilya, 'skill.perception', ENERGY_WORDS), { kind: 'd20', mod: 5, label: 'Восприятие', from: { kind: 'skill', ref: 'perception' }, char: 'ilya' });
     assert.deepEqual(sheetRoll(ilya, 'custom.c1', ENERGY_WORDS), { kind: 'd20', mod: 7, label: 'Взлом', from: { kind: 'skill', ref: 'custom.c1' }, char: 'ilya' });
     assert.deepEqual(sheetRoll(ilya, 'init', ENERGY_WORDS), { kind: 'd20', mod: 2, label: 'Инициатива', from: { kind: 'init', ref: '' }, char: 'ilya' });
-    assert.deepEqual(sheetRoll(ilya, 'ce', ENERGY_WORDS), { kind: 'd20', mod: 5, label: 'Атака ПЭ', from: { kind: 'attack', ref: 'ce' }, char: 'ilya' });
+    assert.deepEqual(sheetRoll(ilya, 'ce', ENERGY_WORDS), { kind: 'd20', mod: 5, label: 'Атака ПЭ', said: { kind: 'magic', energy: true }, from: { kind: 'attack', ref: 'ce' }, char: 'ilya' });
   });
 
   test('a row the sheet does not have rolls nothing', () => {
@@ -96,7 +102,7 @@ describe('the rows of the sheet', () => {
 
   test('an attack\'s hit and its damage are two rolls', () => {
     assert.deepEqual(attackRoll(ilya, 'a1', 'hit'), { kind: 'd20', mod: 3, label: 'Удар кулаком', from: { kind: 'attack', ref: 'a1' }, char: 'ilya' });
-    assert.deepEqual(attackRoll(ilya, 'a2', 'damage'), { kind: 'formula', formula: '1d8+3', label: 'Созданный клинок, урон', from: { kind: 'damage', ref: 'a2' }, char: 'ilya' });
+    assert.deepEqual(attackRoll(ilya, 'a2', 'damage'), { kind: 'formula', formula: '1d8+3', label: 'Созданный клинок, урон', said: { kind: 'damage', of: 'Созданный клинок' }, from: { kind: 'damage', ref: 'a2' }, char: 'ilya' });
     assert.equal(attackRoll(ilya, 'a3', 'damage'), null, 'damage without a formula');
     assert.equal(attackRoll(ilya, 'gone', 'hit'), null);
   });
@@ -125,7 +131,7 @@ describe('the cells of the bottom panel (F1 calls this)', () => {
     assert.deepEqual(cellRoll(armed, { kind: 'attack', id: 'gun' }, ENERGY_WORDS),
       { kind: 'd20', mod: 5, label: 'Пистолет', from: { kind: 'attack', ref: 'item.gun' }, char: 'ilya' });
     assert.deepEqual(attackRoll(armed, 'gun', 'damage'),
-      { kind: 'formula', formula: '1d10+2', label: 'Пистолет, урон', from: { kind: 'damage', ref: 'item.gun' }, char: 'ilya' });
+      { kind: 'formula', formula: '1d10+2', label: 'Пистолет, урон', said: { kind: 'damage', of: 'Пистолет' }, from: { kind: 'damage', ref: 'item.gun' }, char: 'ilya' });
     assert.equal(cellRoll(armed, { kind: 'attack', id: 'rope' }, ENERGY_WORDS), null, 'an item without an attack rolls nothing');
     assert.equal(cellRoll(ilya, { kind: 'attack', id: 'gun' }, ENERGY_WORDS), null, 'a sheet without the item rolls nothing');
   });

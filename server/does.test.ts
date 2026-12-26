@@ -9,7 +9,7 @@ import { HOOKS } from '../shared/schema.ts';
 import { nameKey } from '../shared/ids.ts';
 import { parseObjectsFile } from '../shared/validate.ts';
 import { printObjects } from '../shared/stable-json.ts';
-import type { Ability, Id, ObjectsFile, Vec3 } from '../shared/model.ts';
+import type { Ability, Character, Id, ObjectsFile, Vec3 } from '../shared/model.ts';
 import type { Actor } from '../shared/view.ts';
 import { emptyObjects } from './objects.ts';
 import { crate, LOOK, record } from './objects-testkit.ts';
@@ -157,9 +157,26 @@ describe('a choice of cursed energy', () => {
     if (zone.body.kind === 'zone') assert.ok(Math.abs(zone.body.h - 30 * 0.3048) < 0.01);
     assert.equal(legacyOf(zone).rounds, null);
     const over = castResolve(w, MIO, { ability: 'dome', caster: 't-rin', aim: aim(), spend: 4 }, env(), 0);
-    assert.ok(!over.ok && over.code === 'bad-input');
+    assert.ok(!over.ok && over.code === 'counter');
     const poor = castResolve(w, MIO, { ability: 'dome', caster: 't-rin', aim: aim(), spend: 3 }, env(), 0);
-    assert.ok(!poor.ok && poor.code === 'limit');
+    assert.ok(!poor.ok && poor.code === 'counter');
+    assert.equal(poor.msg, 'Не хватает: «Проклятая энергия» 1, нужно 3. Счётчик меняют на листе персонажа, в «Ресурсах»');
+    assert.equal(w.char('rin')!.vitals.counters[0].cur, 1);
+  });
+
+  test('a sheet without the counter is told its name; a counter added by hand under that name pays', () => {
+    const w = world();
+    const counters = (list: Character['vitals']['counters']) => {
+      const c = w.char('rin')!;
+      w.putChar({ ...c, vitals: { ...c.vitals, counters: list } });
+    };
+    const cast = () => castResolve(w, MIO, { ability: 'dome', caster: 't-rin', aim: aim() }, env(), 0);
+    counters([]);
+    const none = cast();
+    assert.ok(!none.ok && none.code === 'counter');
+    assert.match(none.msg ?? '', /нет счётчика «Проклятая энергия».*«\+ счётчик»/);
+    counters([{ id: 'x7k2m9', name: 'Проклятая энергия', cur: 2, max: null, reset: 'none', pinned: true }]);
+    ok(cast());
     assert.equal(w.char('rin')!.vitals.counters[0].cur, 1);
   });
 

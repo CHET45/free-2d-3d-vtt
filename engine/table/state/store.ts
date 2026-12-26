@@ -951,6 +951,8 @@ export function createStore(deps: StoreDeps): TableStore {
     hpOf(t) {
       const own = ownVitals(t);
       if (own) return { hp: own.hp, hpMax: own.hpMax, hpTemp: own.hpTemp };
+      const opened = t.token === null ? undefined : tokenView(t.token)?.hp;
+      if (opened) return opened;
       const c = charView(t.char);
       return c ? publicHp(c) : null;
     },

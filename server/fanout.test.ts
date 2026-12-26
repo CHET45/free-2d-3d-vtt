@@ -225,7 +225,7 @@ function runSequence(seed: number, steps: number): void {
     () => {
       const id = pick(tokenIds());
       if (!id) return;
-      const patch = pick([{ hidden: chance(0.5) }, { label: pick([null, 'Метка']) }, { vitals: { hp: Math.floor(rnd() * 20) } }]);
+      const patch = pick([{ hidden: chance(0.5) }, { label: pick([null, 'Метка']) }, { vitals: { hp: Math.floor(rnd() * 20) } }, { openHp: chance(0.5) }]);
       sync(tokenPatch(w, pick(actors()), { id, ...patch }, env));
     },
     () => {
@@ -259,6 +259,7 @@ function runSequence(seed: number, steps: number): void {
       fan.sync({ ...emptyTouched(), abilities: new Set([ab.id]) });
     },
     () => sync(campaignPatch(w, GM, { title: `Кампания ${Math.floor(rnd() * 10)}` })),
+    () => sync(campaignPatch(w, GM, { policy: { showWounds: chance(0.6) } })),
     () => {
       // an edit of the file: what the world reports after a reconcile
       const c = w.char(pick(charIds()) ?? '');
@@ -336,6 +337,46 @@ describe('visibility transitions', () => {
     };
     return { w, fan, gm, mio, katya, watcher, env, run, clear };
   }
+
+  test('how wounded an enemy is: only a new step is sent, never the number behind it', () => {
+    const { w, katya, mio, watcher, env, run, clear } = table();
+    clear();
+    const hit = (hp: number, id = 't-curse') => run(tokenPatch(w, GM, { id, vitals: { hp } }, env));
+    const sent = (s: Screen) => events(s.probe, 'delta').map((d) => (d[0] as Delta).tokens?.map((t) => ({ id: t.id, wounds: t.wounds, hp: t.hp })));
+    hit(20);
+    for (const s of [katya, mio, watcher]) assert.deepEqual(sent(s), [], 'switched off: as it was');
+    clear();
+    run(campaignPatch(w, GM, { policy: { showWounds: true } }));
+    for (const s of [katya, watcher]) {
+      const tokens = (events(s.probe, 'delta')[0][0] as Delta).tokens!;
+      assert.deepEqual(tokens.map((t) => [t.id, t.wounds]).sort(), [['t-curse', 'hurt'], ['t-guard', 'whole']], 'the switch reaches the open pages; nothing of a hidden one');
+      assert.ok(!/hpMax|"hp":/.test(JSON.stringify(tokens)));
+    }
+    clear();
+    for (const hp of [15, 14, 6]) hit(hp);
+    for (const s of [katya, mio, watcher]) assert.deepEqual(sent(s), [], 'the step is the same: not a word of three hits');
+    hit(5);
+    assert.deepEqual(sent(katya), [[{ id: 't-curse', wounds: 'low', hp: undefined }]]);
+    clear();
+    hit(4);
+    hit(1);
+    run(charPatch(w, GM, { id: 'boss', set: { vitals: { hp: 1 } } }, env));
+    for (const s of [katya, mio, watcher]) assert.deepEqual(sent(s), [], 'nor of a hidden figurine');
+    // the GM opens the numbers of this one: each hit is told of now
+    run(tokenPatch(w, GM, { id: 't-curse', openHp: true }, env));
+    hit(3);
+    assert.deepEqual(sent(katya).flat(), [
+      { id: 't-curse', wounds: undefined, hp: { hp: 1, hpMax: 22, hpTemp: 0 } }, { id: 't-curse', wounds: undefined, hp: { hp: 3, hpMax: 22, hpTemp: 0 } },
+    ]);
+    clear();
+    run(tokenPatch(w, GM, { id: 't-curse', openHp: false }, env));
+    run(campaignPatch(w, GM, { policy: { showWounds: false } }));
+    catchUp(katya);
+    assert.equal(/wounds|hp/.test(JSON.stringify([...katya.replica.tokens.values()].filter((t) => t.id !== 't-kei').map(({ vitals: _, ...t }) => t))), false);
+    clear();
+    hit(20);
+    assert.deepEqual(sent(katya), []);
+  });
 
   test('hidden curses reach only the GM; showing one sends the card and the figurine; hiding takes both back', () => {
     const { w, gm, katya, watcher, env, run, clear } = table();

@@ -182,6 +182,16 @@ export function devAddressProblem({ dev, host = null, publicUrl = null }) {
   return null;
 }
 
+/**
+ * The address a page is sent on to, with what its own had after «?» (the language, the diagnostics); never the key or the
+ * pass of the GM. `mark`: a word of the server's, before the rest.
+ */
+export function onward(path, search, mark = null) {
+  const kept = search.slice(1).split('&').filter((part) => part !== '' && ![...new URLSearchParams(part).keys()].some((k) => k === 'key' || k === 'once'));
+  const query = [...(mark === null ? [] : [mark]), ...kept].join('&');
+  return query === '' ? path : `${path}?${query}`;
+}
+
 /** The GM's cookie. `secure`: the site is https (behind a proxy), so the browser never sends the key over plain HTTP. */
 export function gmCookie(key, secure = false) {
   return `gmkey=${encodeURIComponent(key)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure ? '; Secure' : ''}`;
@@ -538,11 +548,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   /** The pages with the flat map raised (engine/map3d), at `/3d/` and `/gm/3d/`; a scene of code has none. */
   const raisedDir = (page) => (kind === '2d' && (dev || existsSync(join(distDir(kind, scene, page, distRoot), 'index.html'))) ? distDir(kind, scene, page, distRoot) : null);
   /** `rel`: the path under the page's own; without such a page its reader goes to the flat one, `home`. */
-  const serveRaised = (req, res, path, home, page) => {
+  const serveRaised = (req, res, path, search, home, page) => {
     const dir = raisedDir(page);
     const rel = path.slice(`${home}3d`.length);
     if (dir === null || rel === '') {
-      res.writeHead(302, { Location: dir === null ? home : `${home}3d/` });
+      res.writeHead(302, { Location: onward(dir === null ? home : `${home}3d/`, search) });
       return res.end();
     }
     const file = rel.slice(1) || 'index.html';
@@ -911,22 +921,22 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       if (old || (req.method === 'GET' && passTaken(url.searchParams.get('once')))) {
         res.writeHead(302, {
           'Set-Cookie': gmCookie(KEY, overHttps(req)),
-          Location: old ? `/gm/?${OLD_LINK}` : '/gm/',
+          Location: onward('/gm/', url.search, old ? OLD_LINK : null),
         });
         return res.end();
       }
       if (!keyMatches(cookieKey(req.headers.cookie))) return notFound(res);
       if (path === '/gm') {
-        res.writeHead(302, { Location: '/gm/' });
+        res.writeHead(302, { Location: onward('/gm/', url.search) });
         return res.end();
       }
-      if (path === '/gm/3d' || path.startsWith('/gm/3d/')) return serveRaised(req, res, path, '/gm/', 'gm3d');
+      if (path === '/gm/3d' || path.startsWith('/gm/3d/')) return serveRaised(req, res, path, url.search, '/gm/', 'gm3d');
       const rel = path.slice('/gm/'.length) || 'index.html';
       if (dev) return serveDev(req, res, path, rel === 'index.html' ? 'gm' : null);
       return sendFile(req, res, distGm, rel, table?.lang());
     }
 
-    if (path === '/3d' || path.startsWith('/3d/')) return serveRaised(req, res, path, '/', 'player3d');
+    if (path === '/3d' || path.startsWith('/3d/')) return serveRaised(req, res, path, url.search, '/', 'player3d');
     if (dev) return serveDev(req, res, path, path === '/' || path === '/index.html' ? 'player' : null);
     return sendFile(req, res, distPlayer, path === '/' ? 'index.html' : path.slice(1), table?.lang());
   });

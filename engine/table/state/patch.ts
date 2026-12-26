@@ -329,6 +329,8 @@ export function applyTokenPatch(t: TokenView, p: TokenEdit): TokenView {
   else if (p.aura === null) delete out.aura;
   if (p.height === 0) delete out.height;
   else if (p.height !== undefined) out.height = p.height;
+  if (p.openHp === false) delete out.openHp;
+  else if (p.openHp !== undefined) out.openHp = p.openHp;
   if (t.vitals) out.vitals = applyVitals(t.vitals, p);
   if (t.vitals && p.conditions) {
     let list = t.conditions ?? [];

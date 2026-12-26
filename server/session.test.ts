@@ -984,6 +984,22 @@ describe('the scene relay', () => {
     { id: 'door', title: 'Дверь', level: 'ground', object: { kind: 'box' }, view: { place: 'hall' } }, true, to,
   ];
 
+  test('a reveal carries its title in both languages; a title of another shape is refused', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      const both = { ru: 'Дверь', en: 'Door' };
+      gm.emit('reveal', { ...door(null)[0], id: 'hatch', titles: both }, true, null);
+      gm.emit('reveal', { ...door(null)[0], id: 'odd', titles: { ru: 'Дверь', en: 7 } } as never, true, null);
+      await gm.sync();
+      await mio.sync();
+      assert.deepEqual(mio.all('reveal').map(([p]) => [(p as RevealPayload).id, (p as RevealPayload).titles]), [['hatch', both]]);
+    } finally {
+      await r.done();
+    }
+  });
+
   test('reveals go to their audience by name key; a new audience re-targets; hide and hideAll take them back', async () => {
     const r = await room();
     try {

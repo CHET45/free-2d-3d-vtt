@@ -6,9 +6,10 @@
 import { CATALOG_VERSION } from '../../shared/fx/catalog.ts';
 import { scaledTarget } from '../../shared/fx/cast.ts';
 import { describeTarget } from '../../shared/fx/describe.ts';
-import { choiceCounter, choiceMax } from '../../shared/fx/does.ts';
-import type { Counter, Id } from '../../shared/model.ts';
+import { choiceMax } from '../../shared/fx/does.ts';
+import type { Id } from '../../shared/model.ts';
 import type { AimData, Snapshot } from '../../shared/protocol.ts';
+import { counterTitle, noCounterText, spentCounter, tooLittleText } from '../../shared/spend.ts';
 import type { AbilityView } from '../../shared/view.ts';
 import { onTv } from '../net/player-key.ts';
 import { onPageVolume, volumeNow } from '../settings/volume.ts';
@@ -67,6 +68,18 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
   let chosen: { token: Id; ability: Id; n: number } | null = null;
   let spendNow: number | undefined;
 
+  /** Why the ability cannot be paid for, as far as this page knows the sheet: said before the aim, not after it. */
+  function cannotPay(token: Id, ability: Id): string | null {
+    const choice = table.store.ability(ability)?.choice ?? null;
+    const char = choice === null ? undefined : table.store.charOf(token);
+    if (choice === null || char === undefined || !('stats' in char)) return null;
+    const counter = spentCounter(choice.counter, table.store.countersOf({ char: char.id, token }));
+    if (counter) return counter.cur < choice.min ? tooLittleText(counter, choice.min) : null;
+    const name = counterTitle(choice.counter, []);
+    // the server knows how other sheets call it
+    return name === null ? null : noCounterText(name);
+  }
+
   /** True when the ability asks how much to spend first: the aim row shows the question, a pick starts the aim. */
   function chooseFirst(token: Id, ability: Id): boolean {
     choosing = null;
@@ -77,10 +90,10 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     if (choice === null || made !== undefined) return false;
     const c = table.store.charOf(token);
     const sheet = c && 'stats' in c ? (c as unknown as { stats: number[]; ceAbility: number | null }) : null;
-    const max = sheet ? choiceMax(choice, sheet) : typeof choice.max === 'number' ? choice.max : choice.min;
+    const counter = c ? spentCounter(choice.counter, table.store.countersOf({ char: c.id, token })) : undefined;
+    // no more than there is
+    const max = Math.min(sheet ? choiceMax(choice, sheet) : typeof choice.max === 'number' ? choice.max : choice.min, counter?.cur ?? Infinity);
     if (max <= choice.min) return false;
-    const vitals = (c && 'vitals' in c ? (c as { vitals: { counters: Counter[] } | null }).vitals : null) ?? table.store.token(token)?.vitals ?? null;
-    const counter = vitals ? choiceCounter(choice, vitals.counters) : undefined;
     const has = counter ? t` (есть ${counter.cur})` : '';
     const options = Array.from({ length: max - choice.min + 1 }, (_, i) => choice.min + i);
     choosing = { token, ability, hint: t`Сколько потратить: ${counter?.name ?? t('ПЭ')}${has}`, options };
@@ -140,6 +153,14 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
         return;
       }
       aiming.cancel();
+      const unpaid = cannotPay(tokenId, abilityId);
+      if (unpaid !== null) {
+        choosing = null;
+        chosen = null;
+        emit();
+        table.toast(unpaid);
+        return;
+      }
       if (chooseFirst(tokenId, abilityId)) return;
       const card = scaledCard(table.store.ability(abilityId));
       if (!card) {

@@ -46,6 +46,8 @@ export const GM_WORDS = [
   'Заготовки встреч', 'Сохранить как заготовку', 'Удалить заготовку', 'Копировать некого', 'Вставить копию',
   // the circle that goes with a figurine (aura.ts)
   'Убрать ауру', 'Аура всем',
+  // the hit points of an enemy opened to the players, and the switch of the steps (card-gm.ts, campaign-rules.ts)
+  'Показать хиты игрокам', 'насколько ранен противник',
   // the rule of a diagonal in «Настройки» (campaign-rules.ts)
   'Диагональ по клеткам',
   // the GM's Ctrl+Z (engine/gm/undo.ts)
@@ -133,17 +135,37 @@ const unescaped = (text) => text
   .replace(/\\(['"`\\])/g, '$1');
 
 /**
- * The titles of reveals and traps a GM's source names, `title: '…'`, `t('…')` or a template: of one with values in it the
- * parts between them. A title of three letters is part of too many words to be looked for.
+ * The titles of reveals and traps a GM's source names, `title: '…'`, `t('…')`, `bothWords('…')`, `{ ru: '…', en: '…' }` or a
+ * template: of one with values in it the parts between them. A title of three letters is part of too many words to be looked for.
  */
 export function titlesIn(src) {
   const out = [];
-  for (const [, quote, body] of src.matchAll(/\btitle:\s*(?:t\s*\(?\s*)?(['"`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g)) {
+  // between the parts of a source: spaces, line ends, comments; and a text in any quotes
+  const gap = '(?:\\s|/\\*[\\s\\S]*?\\*/|//[^\\n]*\\n)*';
+  // `n`: the number of the group that holds the quote
+  const quoted = (n) => `(['"\`])((?:\\\\[\\s\\S]|(?!\\${n})[^\\\\])*)\\${n}`;
+  const said = [
+    ...src.matchAll(new RegExp(`\\btitle:${gap}(?:(?:t|bothWords)${gap}\\(?${gap})?${quoted(1)}`, 'g')),
+    ...[...src.matchAll(new RegExp(`\\btitle:${gap}\\{((?:${gap}(?:ru|en):${gap}${quoted(2)}${gap},?)+)`, 'g'))]
+      .flatMap(([, both]) => [...both.matchAll(new RegExp(`\\b(?:ru|en):${gap}${quoted(1)}`, 'g'))]),
+  ];
+  for (const [, quote, body] of said) {
     const parts = quote === '`' ? body.split(/\$\{[^}]*\}/) : [body];
     for (const part of parts) {
       const text = unescaped(part).trim();
       if (text.length >= (parts.length > 1 ? 8 : 4)) out.push(text);
     }
+  }
+  return out;
+}
+
+/** What a dictionary (`addWords({ '…': '…' })`) makes of the titles in the other language: as secret as they are. A short one («Trap») is part of too many words. */
+export function translatedIn(src, titles) {
+  const known = new Set(titles);
+  const out = [];
+  for (const [, , from, , to] of src.matchAll(/(['"])((?:\\[\s\S]|(?!\1)[^\\\n])*)\1\s*:\s*(['"])((?:\\[\s\S]|(?!\3)[^\\\n])*)\3/g)) {
+    const text = unescaped(to).trim();
+    if (known.has(unescaped(from).trim()) && text.length >= 8) out.push(text);
   }
   return out;
 }
@@ -165,10 +187,9 @@ export function textOf(file) {
 /** Phrases that must never reach players before a reveal: reveal and trap titles, plus the scene's and the campaign's forbidden.txt. */
 function forbiddenPhrases(name) {
   const words = [...GM_WORDS];
-  for (const file of gmPaths(name).flatMap(walk).filter((f) => f.endsWith('.ts'))) {
-    const src = readFileSync(file, 'utf8');
-    words.push(...titlesIn(src));
-  }
+  const sources = gmPaths(name).flatMap(walk).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(f, 'utf8'));
+  const titles = sources.flatMap(titlesIn);
+  words.push(...titles, ...sources.flatMap((src) => translatedIn(src, titles)));
   for (const list of [join(sceneDir(name), 'forbidden.txt'), ...forbiddenLists()]) {
     if (!existsSync(list)) continue;
     // Notepad saves with a byte order mark, which would glue itself to the first phrase

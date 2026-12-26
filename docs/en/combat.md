@@ -136,6 +136,13 @@ and the table counts nothing by them. Each can be switched off on your own scree
   blow that took the temporary hit points first is one number). Only those who see the hit points of the figure anyway
   see the number: everybody for the players' characters, the game master and the owner for an NPC. Loading the page and
   coming back after a lost connection show no numbers.
+- **How wounded an enemy is.** Console → **Players** → **What the players may do** → **See how wounded an enemy is** (off
+  at first). Under the name of every NPC in sight, enemy or ally, the players and the television then read a word and
+  a bar: “unhurt”, “wounded”, “barely standing” (a quarter of the hit points or less, zero too). Temporary hit points do not
+  count. A player's page gets no numbers, and it is not told of a blow that leaves the word as it was. From afar, where
+  the map shows no names, a wounded figure keeps the word alone. The menu of a figure, a chief enemy for one, opens its
+  numbers: right click → **Show its hit points to the players**. That works without the switch, and the numbers of blows rise over
+  such a figure too.
 - **Cover while aiming.** In a 3D scene, while you aim an ability, every figure the aim touches says whether walls cover
   it: “half cover · +2 Defense”, “three-quarters cover · +5 Defense” or “full cover”; a target in the open says nothing.
   The lines go from the eyes and the shoulders of the caster (the best one counts, like the corner of a square in the

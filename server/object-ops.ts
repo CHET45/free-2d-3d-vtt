@@ -13,13 +13,14 @@ import type {
 import { CONSTRUCT_ABILITY, CONSTRUCT_LIST, facing, inReach, listItems } from '../shared/objects/make.ts';
 import {
   broughtThing, castMarks, charged, checkLine, checkOutcome, constructStep, handAt, isConstruct, itemPrice, makeLabel, makeOf,
-  noCheckLine, noCounter, notInList, payCounter, reactionExtra, remembered, stashOf, TAKE_LEAD_MS, takeOut, takesFromStash, tooLittle,
+  noCheckLine, notInList, reactionExtra, remembered, stashOf, TAKE_LEAD_MS, takeOut, takesFromStash,
   unmarked, withCharge,
 } from '../shared/objects/traits/jjk/ops.ts';
 import {
   basesOf, board, CARRY, chainOf, childrenOf, copyCarrier, descendantsOf, heightBelow, readerOf, seat, setDown, settle, tokenPlace, wouldLoop,
 } from '../shared/objects/carry.ts';
 import type { Bases } from '../shared/objects/carry.ts';
+import { noCounterText, spentCounter, tooLittleText } from '../shared/spend.ts';
 import { flightMetres, giveTo, groundPose, ownBox, placeAt, throwTo } from '../shared/objects/throw.ts';
 import type { ThrowTarget } from '../shared/objects/throw.ts';
 import { FT, formatDistance } from '../shared/units.ts';
@@ -42,7 +43,7 @@ import type { Unbegun } from '../shared/lasting.ts';
 import { roundsPassed } from '../shared/turn.ts';
 import { objectHidden, owns, tokenHidden } from '../shared/view.ts';
 import type { Actor } from '../shared/view.ts';
-import { counterNow, setCounter } from './step-counters.ts';
+import { counterName, counterNow, setCounter } from './step-counters.ts';
 import { noticeDue, printedBytes } from './objects.ts';
 import type { OpEnv, OpResult, Touched } from './ops.ts';
 import type { World } from './world.ts';
@@ -205,13 +206,13 @@ function hitPointsOnly(o: SceneObject, traits: Readonly<Record<string, unknown>>
 
 /** Why `patchObject` answered bad-input, as the issue of the ack. */
 function patchRefusal(f: ObjectsFile, o: SceneObject, set: ObjectPatch): Fail {
-  if (set.body !== undefined && builtByScene(o)) return badInput('/op/set/body', 'invariant', 'у части сцены тело не меняется');
-  if (set.body !== undefined && set.body.kind !== o.body.kind) return badInput('/op/set/body', 'invariant', 'тело меняется только на тело того же вида');
-  if (set.gone !== undefined && !builtByScene(o)) return badInput('/op/set/gone', 'invariant', 'убрать со сцены можно только часть сцены');
+  if (set.body !== undefined && builtByScene(o)) return badInput('/op/set/body', 'invariant', 'у части сцены тело не меняется'); // lang: gm
+  if (set.body !== undefined && set.body.kind !== o.body.kind) return badInput('/op/set/body', 'invariant', 'тело меняется только на тело того же вида'); // lang: gm
+  if (set.gone !== undefined && !builtByScene(o)) return badInput('/op/set/gone', 'invariant', 'убрать со сцены можно только часть сцены'); // lang: gm
   const misfits = set.traits === undefined ? null : misfit(set.traits, o.body);
-  if (misfits !== null) return badInput(`/op/set/traits/${misfits}`, 'invariant', `поведение «${misfits}» не подходит такому объекту`);
+  if (misfits !== null) return badInput(`/op/set/traits/${misfits}`, 'invariant', `поведение «${misfits}» не подходит такому объекту`); // lang: gm
   const models = f.objects.filter(isModel).length;
-  return badInput('/op/set/body', 'count', `на сцене уже ${models} ${plural(models, ['модель', 'модели', 'моделей'])}`);
+  return badInput('/op/set/body', 'count', `на сцене уже ${models} ${plural(models, ['модель', 'модели', 'моделей'])}`); // lang: gm
 }
 
 function planAdd(w: World, items: Extract<ObjectOp, { kind: 'add' }>['items'], env: OpEnv): Plan | Fail {
@@ -229,7 +230,7 @@ function planAdd(w: World, items: Extract<ObjectOp, { kind: 'add' }>['items'], e
   const answer: Id[] = [];
   for (const item of items) {
     if (item.body.kind === 'piece') {
-      if (item.id === undefined) return badInput('/op/items', 'missing', 'у части сцены нужен id: её ключ из файла сцены');
+      if (item.id === undefined) return badInput('/op/items', 'missing', 'у части сцены нужен id: её ключ из файла сцены'); // lang: gm
       answer.push(item.id);
       continue;
     }
@@ -802,10 +803,10 @@ export function makeThing(w: World, a: Actor, req: MakeReq, items: readonly Libr
   const cost = itemPrice(does.pay, model);
   if (does.pay !== undefined) {
     const pay = does.pay;
-    const counter = payCounter(pay, vitals.counters);
-    if (counter === null) return badInput('/item', 'missing', noCounter(pay));
+    const counter = spentCounter(pay.counter, vitals.counters);
+    if (counter === undefined) return { ok: false, code: 'counter', msg: noCounterText(counterName(w, pay.counter)) };
     price = cost + (pay.extra ?? 0) + reactionExtra(req.reaction);
-    if (price > counter.cur) return badInput('/item', 'range', tooLittle(pay, counter, price));
+    if (price > counter.cur) return { ok: false, code: 'counter', msg: tooLittleText(counter, price) };
     spent = { char: c.id, token: t.vitals === null ? null : t.id, id: counter.id, was: counter.cur };
   }
   const f = w.env;

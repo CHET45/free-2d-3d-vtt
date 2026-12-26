@@ -278,6 +278,19 @@ test('an NPC seen by a player shows its label and no hit points', () => {
   assert.equal(v.querySelector('.bar'), null);
 });
 
+test('an NPC seen by a player shows how wounded it is, or the numbers the GM opened, once they come', () => {
+  const b = player({}, { tokens: [token('x1', 'mahito', { wounds: 'low' })] });
+  b.store.select('x1');
+  dom.flush();
+  assert.match(text(vitOf(b.hud)), /еле стоит/);
+  assert.equal(vitOf(b.hud).querySelector('.bar'), null);
+  b.delta({ tokens: [token('x1', 'mahito', { hp: { hp: 4, hpMax: 40, hpTemp: 0 } })] });
+  dom.flush();
+  assert.match(text(vitOf(b.hud).querySelector('.bar.hp')), /4 \/ 40/);
+  assert.equal(vitOf(b.hud).querySelectorAll('button').length, 0);
+  assert.doesNotMatch(text(vitOf(b.hud)), /еле стоит/);
+});
+
 test('the selected own figurine shows the same bars without «Не на сцене»', () => {
   const b = player({}, { tokens: [token('t1', 'ilya')] });
   b.store.select('t1');

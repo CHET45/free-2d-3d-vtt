@@ -164,7 +164,6 @@ export const EN_WORKSHOP: Readonly<Record<string, string>> = {
   'Недоступно в мастерской': 'Not in the workshop',
   'Мишень 1': 'Target 1',
   'Мишень 2': 'Target 2',
-  '{0} «{1}»: Интеллект, Сл {2}': '{0} “{1}”: Intelligence, DC {2}',
   'Бросок не удался': 'The roll did not work',
   'Звуки способностей': 'Sounds of abilities',
 };

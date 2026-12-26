@@ -168,7 +168,7 @@ const BASE_HELP: Array<[string, string]> = [
   [t('Места'), t('кнопка с названием сцены слева вверху: щёлкните по месту — карта покажет его')],
   [t('Линейка'), t('«Инструменты» на нижней панели или клавиша R')],
   [t('Без мыши'), t('Tab до карты, там Tab выбирает свою фигурку; стрелки ведут её по клеткам, Enter ставит, Esc возвращает. Без выбранной фигурки стрелки двигают карту, + и − приближают')],
-  [t('Способность без мыши'), t('цифра начинает прицеливание; Tab и Shift + Tab перебирают цели в пределах дальности, стрелки ведут точку или поворачивают направление, Enter применяет, Esc отменяет')],
+  [t('Способность без мыши'), t('цифра начинает прицеливание; Tab и Shift + Tab перебирают цели в пределах дальности, стрелки тоже, а у способности по месту ведут точку или поворачивают направление; Enter применяет, Esc отменяет')],
 ];
 /** The same for a screen worked with fingers. */
 const TOUCH_HELP: Array<[string, string]> = [
@@ -656,7 +656,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     },
   }, 0);
   bindHome(input, { locked: () => locked, show: () => fit(true) });
-  // without a mouse: arrows move the map (a figurine in hand takes them first, tokens/layer.ts), «+» and «−» zoom it
+  // without a mouse: arrows move the map (a figurine in hand takes them first, tokens/keys.ts), «+» and «−» zoom it
   // about the middle of what the panels leave open
   bindStageKeys(input, {
     pan(dx, dy) {

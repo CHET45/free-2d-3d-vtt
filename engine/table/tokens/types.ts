@@ -5,7 +5,7 @@ import type * as THREE from 'three';
 import type { InputHandler, InputMode } from '../../input-core.ts';
 import type { Look } from '../../../shared/figure.ts';
 import type { AssetId, Id, TokenAct, TokenPath, TokenState, Vec3 } from '../../../shared/model.ts';
-import type { SummonView } from '../../../shared/view.ts';
+import type { SummonView, Wounds } from '../../../shared/view.ts';
 import type { RigFactory, RigFrame } from '../figure/rig-contract.ts';
 import type { VisualInfo, VisualKind } from '../figure/types.ts';
 
@@ -47,6 +47,10 @@ export interface TokenDisplay {
   pc: boolean;
   /** null: this viewer does not know the HP (no bar). */
   hp: { cur: number; max: number; temp: number } | null;
+  /** How wounded it is, for a viewer the server tells the step alone (TokenView.wounds). */
+  wounds?: Wounds;
+  /** The GM opened its hit points to the players: the plate shows the numbers without a hover. */
+  openHp?: true;
   /** The viewer owns the character as a player: drags at once. */
   own: boolean;
   /** The viewer may move and turn it now (owner or GM, players not stopped). */

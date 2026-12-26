@@ -34,6 +34,8 @@
    start.cmd имя-сцены --host 127.0.0.1 --public-url https://table.example.org
    ```
 
+   На macOS и Linux вместо `start.cmd` — `./start.sh` с теми же словами.
+
 С `--public-url` стол сам туннель не поднимает, а все ссылки в разделе «Игроки» строит по вашему адресу. Подробнее о туннелях — [на сайте Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/create-local-tunnel/).
 
 ## Свой сервер

@@ -3,8 +3,7 @@
 // the Core. The core's general way of bringing a thing out (`makeThing`, the request `make`) asks these by name; until
 // the server loads the code of a pack they live here. Pure.
 
-import { energyCounter } from '../../../cursed-energy.ts';
-import type { Counter, Id, Item, LibraryItem, SceneObject } from '../../../model.ts';
+import type { Id, Item, LibraryItem, SceneObject } from '../../../model.ts';
 import { originOf, withTrait } from '../../legacy.ts';
 import { CONSTRUCT_ABILITY, madeThing, priceOf, REACTION_EXTRA } from './construct.ts';
 import type { MakeDoes } from './construct.ts';
@@ -28,17 +27,6 @@ export const notInList = (construct: boolean, list: string): string =>
 /** The price of an item before extras: its complexity and size when the make is paid, else 0. */
 export const itemPrice = (pay: Pay | undefined, model: LibraryItem): number => (pay === undefined ? 0 : priceOf(model));
 
-/** The counter a paid make takes from: the one it names, '' for the pool of cursed energy. */
-export const payCounter = (pay: Pay, counters: readonly Counter[]): Counter | null =>
-  pay.counter === '' ? energyCounter(counters) : (counters.find((x) => x.id === pay.counter) ?? null);
-
-/** The refusal when the sheet lacks the counter. */
-export const noCounter = (pay: Pay): string =>
-  pay.counter === '' ? t('на листе нет счётчика «Проклятая энергия»') : t`на листе нет счётчика «${pay.counter}»`;
-
-/** The refusal when the counter holds too little. */
-export const tooLittle = (pay: Pay, counter: Counter, price: number): string =>
-  t`не хватает ${pay.counter === '' ? t('проклятой энергии') : `«${counter.name}»`}: нужно ${price}, есть ${counter.cur}`;
 
 /** What a reaction adds to the price. */
 export const reactionExtra = (reaction: boolean | undefined): number => (reaction === true ? REACTION_EXTRA : 0);

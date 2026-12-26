@@ -10,6 +10,7 @@ import './made.css';
 import { html, nothing, render } from 'lit-html';
 import type { Counter, Id } from '../../../../../shared/model.ts';
 import { energyCounter } from '../../../../../shared/cursed-energy.ts';
+import { counterTitle, noCounterText, spentCounter } from '../../../../../shared/spend.ts';
 import { CONSTRUCT_ABILITY, CONSTRUCT_LIST, makeOf, REACTION_EXTRA } from '../../../../../shared/objects/traits/jjk/construct.ts';
 import type { CatalogItem, MakeDoes } from '../../../../../shared/objects/traits/jjk/construct.ts';
 import type { AimData } from '../../../../../shared/protocol.ts';
@@ -50,7 +51,7 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
     const pay = p.does.pay;
     if (pay === undefined) return null;
     const energy = energyCounter(counters);
-    const counter = pay.counter === '' ? energy : (counters.find((x) => x.id === pay.counter) ?? null);
+    const counter = spentCounter(pay.counter, counters) ?? null;
     return { counter, unit: counter === null || counter === energy ? price : (n) => `${n} ${counter.name}` };
   };
   let picking: Picking | null = null;
@@ -97,13 +98,14 @@ export function attachMade<C extends TableHost>(table: Table<C>, layer: { select
       </button>`;
     };
     const pool = paid?.counter ?? null;
+    const names = counterTitle(p.does.pay?.counter ?? '', []) ?? p.does.pay?.counter ?? '';
     return html`<section class="panel made-picker" role="dialog" aria-label=${t`${p.title}: что достать`}>
       <div class="made-head">
         <b class="made-title">${p.title}</b>
         <button class="icon-btn small" type="button" aria-label=${t('Закрыть')} title=${t('Закрыть')} @click=${() => close(null)}>×</button>
       </div>
       ${paid === null ? nothing : html`<p class="made-line">
-        ${pool === null ? t('ПЭ —') : `${paid.unit(0).replace(/^0 /, '')} ${pool.max === null ? pool.cur : `${pool.cur}/${pool.max}`}`}
+        ${pool === null ? noCounterText(names) : `${paid.unit(0).replace(/^0 /, '')} ${pool.max === null ? pool.cur : `${pool.cur}/${pool.max}`}`}
       </p>
       <label class="made-reaction"><input type="checkbox" .checked=${p.reaction}
         @change=${(e: Event) => { p.reaction = (e.target as HTMLInputElement).checked; paint(); }}> ${t`Реакцией (+${paid.unit(REACTION_EXTRA)})`}</label>`}

@@ -110,13 +110,13 @@ export const ORDER: {
   players: { keys: ['v', 'players', 'tv'], children: { players: { keys: [], each: { keys: ['name', 'key'] } }, tv: { keys: ['key', 'sound'] } } },
   settings: {
     keys: ['v', 'title', 'statLabels', 'wealth', 'policy', 'fog', 'dark', 'energy', 'diagonal', 'lang', 'session'],
-    children: { dark: { keys: ['when', 'range'] }, policy: { keys: ['claims', 'playerCreate', 'playerUploads', 'playerModels', 'playerDraw', 'anyDevice', 'maxOwned', 'playerMessages'] } },
+    children: { dark: { keys: ['when', 'range'] }, policy: { keys: ['claims', 'playerCreate', 'playerUploads', 'playerModels', 'playerDraw', 'anyDevice', 'maxOwned', 'playerMessages', 'showWounds'] } },
   },
   table: {
     keys: ['v', 'scene', 'tokens', 'turn'],
     children: {
       tokens: { keys: [], each: {
-        keys: ['id', 'char', 'p', 'ry', 'up', 'hidden', 'label', 'vitals', 'carrier', 'conditions', 'deathSaves', 'states', 'act', 'effects', 'summon', 'encounter', 'aura', 'height'],
+        keys: ['id', 'char', 'p', 'ry', 'up', 'hidden', 'label', 'vitals', 'carrier', 'conditions', 'deathSaves', 'states', 'act', 'effects', 'summon', 'encounter', 'aura', 'height', 'openHp'],
         children: {
           summon: { keys: ['by', 'since'] }, aura: { keys: ['r', 'color', 'gm'] },
           vitals: VITALS, carrier: { keys: CARRIER.keys }, states: { keys: [], each: { keys: ['id', 'n'] } },

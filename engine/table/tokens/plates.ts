@@ -7,6 +7,7 @@ import type { Id } from '../../../shared/model.ts';
 import { hpBar } from './math.ts';
 import type { HpBar } from './math.ts';
 import { t } from '../../../shared/i18n.ts';
+import type { Wounds } from '../../../shared/view.ts';
 
 export interface PlateData {
   /** The label of the token, else the name of its character. */
@@ -23,7 +24,18 @@ export interface PlateData {
   problem: string | null;
   /** Feet over its floor, for the mark «↑30»; absent: none (the flat map writes its own on the disc). */
   high?: number;
+  /** In place of `hp`: the step alone, a word and a bar. */
+  wounds?: Wounds;
+  /** The numbers of `hp` stand on the plate without a hover, as the word of `wounds` does. */
+  openHp?: true;
 }
+
+/** The bar of a step: how full, in which colour. A level of its own, not the share of the hit points. */
+const STEP_BAR: Record<Wounds, { fill: number; state: HpBar['state'] }> = {
+  whole: { fill: 100, state: 'ok' }, hurt: { fill: 60, state: 'low' }, low: { fill: 20, state: 'crit' },
+};
+/** The word players read for a step. */
+export const woundsText = (w: Wounds): string => (w === 'whole' ? t('цел') : w === 'hurt' ? t('ранен') : t('еле стоит'));
 
 /** 'full': everything. 'name': chip or dot, name, a thin bar. 'dot': chip or dot and a sliver of the bar. 'mark': the height alone, which every level has. */
 export type PlateLevel = 'off' | 'mark' | 'dot' | 'name' | 'full';
@@ -224,9 +236,18 @@ export function createPlates(layer: HTMLElement): Plates {
         else plate.chip.removeAttribute('src');
       }
 
-      plate.hp.hidden = data.hp === null;
+      plate.hp.hidden = data.hp === null && !data.wounds;
+      const told = data.wounds ?? (data.hp && data.openHp ? 'hp' : undefined);
+      if (told) plate.node.dataset.told = told;
+      else delete plate.node.dataset.told;
       if (data.hp === null) {
         delete plate.node.dataset.down;
+        if (!data.wounds) return;
+        const step = STEP_BAR[data.wounds];
+        plate.fill.style.width = `${step.fill}%`;
+        plate.temp.style.width = '0%';
+        plate.hp.dataset.hp = step.state;
+        write(plate.num, woundsText(data.wounds));
         return;
       }
       hpBar(data.hp, bar);

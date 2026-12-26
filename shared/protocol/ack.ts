@@ -12,6 +12,8 @@ export type ErrCode =
   /** The name is taken by another browser and does not know this one: the GM is asked (`Waiting`). */
   | 'waiting'
   /** The GM paused the table (`Settings.paused`): a player's figurines, casts and things wait. */
-  | 'paused';
+  | 'paused'
+  /** The counter an ability spends is not on the sheet or holds too little: `msg` is the whole sentence. */
+  | 'counter';
 export type Ack<T = {}> = ({ ok: true } & T) | { ok: false; code: ErrCode; msg?: string; issues?: Issue[]; current?: string };
 export type AckFn<T = {}> = (r: Ack<T>) => void;

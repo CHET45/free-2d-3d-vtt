@@ -167,8 +167,9 @@ export default defineGm((g) => {
 });
 ```
 
-`title` in `reveal` and `trap` is what the players read at the moment of the reveal, so leave the rules out of it. Text
-between double asterisks is bold on the cards.
+`title` in `reveal` and `trap` is what the players read at the moment of the reveal, so leave the rules out of it. When
+the people at your table read in two languages, give both: `title: { ru: 'Тайник за камнем', en: 'A stash behind the stone' }`.
+Text between double asterisks is bold on the cards.
 
 ## rig/index.ts
 

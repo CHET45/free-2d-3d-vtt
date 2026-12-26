@@ -226,13 +226,13 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     say: (text) => host.hint(text),
   });
 
-  /** The place the aim follows: the caster's, and that of the figurine the keys chose while it is seen. */
+  /** The place the aim follows: the caster's, and that of the figurine the keys chose while it is seen; whether their point's level is drawn. */
   function placeOf(s: Session): string {
     const ids = s.keyed?.id && !s.keyed.thing ? [s.caster, s.keyed.id] : [s.caster];
     return ids.map((id) => {
       const h = host.actors.handle(id);
       return h && (id === s.caster || h.visible) ? vec(h.feet(tmp, false)).join(',') : '';
-    }).join('|');
+    }).join('|') + (s.keyed?.ground ? String(host.shownAt(s.keyed.ground[1])) : '');
   }
 
   /** Tab and the arrows: true when the aim used the key. */
@@ -268,6 +268,8 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
     s.thing = null;
     if (s.keyed && deps.keys) {
       ({ picked, thing: s.thing, ground } = readKeyAim(s.keyed, keysOf(s, deps.keys), caster));
+      // its level may be hidden since: no aim at a floor that is not drawn, as under the pointer
+      if (s.keyed.ground !== null && s.keyed.id === null && deps.keys.floor(s.keyed.ground) === null) s.keyed.ground = ground = null;
     } else if (s.pointer !== null && target.kind === 'token') {
       const id = actors.pick(s.pointer.x, s.pointer.y, (h) => h.visible);
       const h = id === null ? null : actors.handle(id);

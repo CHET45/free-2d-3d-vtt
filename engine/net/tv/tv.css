@@ -15,6 +15,10 @@ html.tv .tk-dot { width: 1.4vh; height: 1.4vh; }
 html.tv .tk-hp { height: .7vh; min-width: 8vh; border-radius: .35vh; }
 html.tv .tk-plate[data-level='dot'] .tk-dot { width: 1.6vh; height: 1.6vh; }
 html.tv .tk-plate[data-level='dot'] .tk-hp { width: 4vh; min-width: 0; height: .5vh; }
+/* how wounded an enemy is, read from across the room */
+html.tv .tk-plate[data-told][data-level='name'] .tk-hp,
+html.tv .tk-plate[data-told]:not([data-told='whole'])[data-level='dot'] .tk-hp { height: 2.3vh; border-radius: .7vh; }
+html.tv .tk-plate[data-told] .tk-hp-num { font-size: 1.8vh; line-height: 2.3vh; }
 html.tv .tk-badge { font-size: 1.9vh; }
 html.tv .lc-row { max-width: 40vh; gap: .4vh; }
 html.tv .lc-chip { font-size: 1.9vh; padding: .2vh 1vh; }

@@ -40,7 +40,7 @@ test('a sentence of the server is known by its text or by the phrase it was made
   assert.equal(en('такого счётчика нет'), 'there is no such counter');
   assert.equal(en('больше 100 кубиков за один бросок'), 'more than 100 dice in one roll');
   assert.equal(en('бросок не дальше 18 м: здесь 20,5'), 'a throw goes no farther than 18 m: here 20,5');
-  assert.equal(en('у персонажа нет счётчика «Удача {0}»'), 'the character has no counter “Удача {0}”', 'a name stays as it is');
+  assert.equal(en('Созидание: «Удача {0}»'), 'Construction: “Удача {0}”', 'a name stays as it is');
   assert.equal(en('у этого объекта\nнет ничего такого'), 'у этого объекта\nнет ничего такого');
   assert.equal(createHeard(() => null)('такого счётчика нет'), 'такого счётчика нет');
 });

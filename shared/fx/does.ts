@@ -1,9 +1,9 @@
 // What a cast changes on the table besides its animation, as pure arithmetic that the server applies
-// and a page reads: the most a choice may spend, the counter it spends, and a rig state after a cast. Pure.
+// and a page reads: the most a choice may spend, and a rig state after a cast. Pure.
 
 import { ceStat } from '../cursed-energy.ts';
 import { LIMITS } from '../limits.ts';
-import type { AbilityChoice, AbilityDoes, Counter, TokenState } from '../model.ts';
+import type { AbilityChoice, AbilityDoes, TokenState } from '../model.ts';
 
 /** The modifier of a score: 10 and 11 give 0. */
 const modOf = (score: number): number => Math.floor((score - 10) / 2);
@@ -18,9 +18,6 @@ export function choiceMax(choice: AbilityChoice, c: { stats: readonly number[]; 
   return Math.max(choice.min, score === undefined ? choice.min : modOf(score));
 }
 
-/** The counter a choice spends, from the vitals that hold it; undefined when there is none. */
-export const choiceCounter = (choice: AbilityChoice, counters: readonly Counter[]): Counter | undefined =>
-  counters.find((x) => x.id === choice.counter);
 
 /** Feet between a caster and the companion it calls out beside itself (a cast on oneself). */
 export const SUMMON_BESIDE_FT = 5;

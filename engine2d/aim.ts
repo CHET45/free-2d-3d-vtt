@@ -5,7 +5,7 @@
 // Local: nobody else sees an aim. Without a mouse Tab and the arrows aim (engine/table/state/aim-keys.ts).
 
 import type { ExitReason, InputMode, KeyPress, Pointer } from '../engine/input-core.ts';
-import { edgeShift } from '../engine/stage-keys.ts';
+import { edgeShift, enterCasts } from '../engine/stage-keys.ts';
 import { measureNow } from '../engine/settings/measure.ts';
 import type { AimCard, AimFigure, AimInput, AimResult, AimSession, AimSolution, AimThing } from '../engine/table/state/aim.ts';
 import { aimData, solveAim } from '../engine/table/state/aim.ts';
@@ -328,6 +328,7 @@ export function createAiming2d(table: Table<App2d>, tokens: TokenLayer2d, o: Aim
     },
     key(k: KeyPress) {
       if (k.code !== 'Enter' && k.code !== 'NumpadEnter') return !s.ended && pressed(s, k);
+      if (!enterCasts()) return false;
       // held down, the Enter that began the aim must not cast it
       if (k.repeat) return true;
       confirm(s);

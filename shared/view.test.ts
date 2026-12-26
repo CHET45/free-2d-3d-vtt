@@ -52,6 +52,13 @@ function token(id: Id, char: Id, extra: Partial<Token> = {}): Token {
   return { id, char, p: [1, 0, 2], ry: 0.5, hidden: false, label: null, vitals: null, ...extra };
 }
 
+/** The settings of a table whose GM lets the players see how wounded a figurine is. */
+const telling = (): CampaignSettings => {
+  const s = defaultSettings();
+  return { ...s, policy: { ...s.policy, showWounds: true } };
+};
+const hpOf = (hp: number, hpMax = 40, hpTemp = 0) => ({ hp, hpMax, hpTemp, counters: [] });
+
 /** An in-memory world; revisions encode kind, id and level so that a test can see which one a view carries. */
 function world(chars: Character[], tokens: Token[], abilities: Ability[], campaign: CampaignSettings = defaultSettings()): WorldRead {
   const revs = new Map<string, number>();
@@ -182,7 +189,7 @@ test('the levels of the field tables are the views: a card holds the card fields
   // and the numbers of the sheet, which no file holds
   assert.deepEqual(keys(viewChar(pc, 1, 'sheet')), [...fields(['card', 'sheet']), 'calc'].sort());
   assert.deepEqual(keys(viewChar(pc, 1, 'gm')), [...fields(['card', 'sheet', 'gm']), 'calc'].sort());
-  const t = token('t1', 'rin', { vitals: pc.vitals, hidden: true, label: 'Метка', conditions: [{ id: 'prone', n: null, rounds: null }], deathSaves: { ok: 1, fail: 0 }, summon: { by: 't0', since: 5 }, encounter: 'wolves', height: 30 });
+  const t = token('t1', 'rin', { vitals: pc.vitals, hidden: true, label: 'Метка', conditions: [{ id: 'prone', n: null, rounds: null }], deathSaves: { ok: 1, fail: 0 }, summon: { by: 't0', since: 5 }, encounter: 'wolves', height: 30, openHp: true });
   for (const level of ['public', 'owner'] as const) assert.ok(!('encounter' in viewToken(t, 1, level)), 'only the GM knows of prepared encounters');
   assert.deepEqual(Object.keys(viewToken(t, 1, 'gm')).filter((k) => k !== 'rev').sort(), Object.keys(TOKEN_FIELDS).sort());
   // the optional public members of a card, each present, so that every public field shows
@@ -335,7 +342,7 @@ test('keys of the settings file that the schema does not know, at the top and in
   const known = {
     title: 'Проклятые',
     statLabels: ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'],
-    policy: { claims: false, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4, playerMessages: true },
+    policy: { claims: false, playerCreate: false, playerUploads: true, playerModels: false, playerDraw: true, anyDevice: false, maxOwned: 4, playerMessages: true, showWounds: false },
   };
   for (const actor of ACTORS) {
     const v = viewOf(world([], [], [], file), actor);
@@ -437,4 +444,56 @@ test('an ability only the GM casts: no sheet below his lists it, its effects go 
   assert.equal(withGmOnly(['a', 'mark', 'b'], ['b'], gmOnly), null);
   assert.equal(withGmOnly(['a', 'mark', 'b'], ['b', 'b'], gmOnly), null);
   assert.equal(withGmOnly(['a', 'mark', 'b'], ['b', 'mark'], gmOnly), null);
+});
+
+test('how wounded an enemy is: a step instead of numbers, while the GM lets the players see it', () => {
+  const chars = [character('rin', 'pc', 'Катя'), character('curse', 'npc', null, { unique: false }), character('boss', 'npc', null, { vitals: hpOf(9) })];
+  const viewers: Actor[] = [YUKI, SPECTATOR, { role: 'spectator', tv: true }];
+  const of = (campaign: CampaignSettings, a: Actor, extra: Partial<Token> = {}, char = 'curse') =>
+    viewOf(world(chars, [token('t', char, extra)], [], campaign), a).tokens[0];
+  const rows: Array<[number, string]> = [[40, 'whole'], [55, 'whole'], [39, 'hurt'], [11, 'hurt'], [10, 'low'], [1, 'low'], [0, 'low']];
+  for (const [hp, step] of rows) {
+    for (const a of viewers) {
+      const t = of(telling(), a, { vitals: hpOf(hp, 40, 7) });
+      assert.equal(t.wounds, step, `${hp} of 40 for ${a.role}`);
+      assert.equal(t.vitals, null);
+      assert.equal('hp' in t, false, 'no numbers with it');
+      assert.ok(!/hpMax|hpTemp/.test(JSON.stringify(t)));
+    }
+  }
+  // a unique character has one sheet for all its figurines
+  assert.equal(of(telling(), YUKI, {}, 'boss').wounds, 'low');
+  // nothing to tell of one without hit points, and nothing new of a player's character: its numbers are on the card
+  assert.equal('wounds' in of(telling(), YUKI, { vitals: hpOf(0, 0) }), false);
+  assert.equal('wounds' in of(telling(), YUKI, {}, 'rin'), false);
+  // the owner and the GM have the numbers as before
+  const known: Array<[Actor, Id]> = [[GM, 'curse'], [KATYA, 'rin']];
+  for (const [a, char] of known) assert.equal('wounds' in of(telling(), a, {}, char), false);
+  // switched off, as a table is made: the view of every other build
+  assert.equal(defaultSettings().policy.showWounds, false);
+  assert.deepEqual(Object.keys(of(defaultSettings(), YUKI, { vitals: hpOf(9) })).filter((k) => k === 'wounds' || k === 'hp'), []);
+});
+
+test('the numbers of one figurine, opened by the GM: whatever the switch, and only while the figurine is seen', () => {
+  const chars = [character('rin', 'pc', 'Катя'), character('curse', 'npc', null, { unique: false })];
+  const open = token('t', 'curse', { vitals: hpOf(9, 40, 3), openHp: true });
+  for (const campaign of [defaultSettings(), telling()]) {
+    const w = world(chars, [open], [], campaign);
+    const t = viewOf(w, YUKI).tokens[0];
+    assert.deepEqual(t.hp, { hp: 9, hpMax: 40, hpTemp: 3 });
+    assert.equal('wounds' in t, false);
+    assert.equal(t.vitals, null, 'the counters stay the GM\'s');
+    assert.equal('openHp' in t, false);
+    assert.equal(viewOf(w, GM).tokens[0].openHp, true);
+  }
+  for (const extra of [{}, { openHp: true as const }]) {
+    const hidden = token('t', 'curse', { vitals: hpOf(9), hidden: true, ...extra });
+    assert.deepEqual(viewOf(world(chars, [hidden], [], telling()), YUKI).tokens, []);
+    // out of the sight of the characters, or under the fog drawn by hand: no figurine, so no step either
+    const seen = token('t', 'curse', { vitals: hpOf(9), ...extra });
+    assert.deepEqual(viewOf({ ...world(chars, [seen], [], telling()), unseen: () => true }, YUKI).tokens, []);
+    assert.deepEqual(viewOf({ ...world(chars, [seen], [], telling()), masked: () => true }, YUKI).tokens, []);
+  }
+  // a view made without the table, as the fog keeps what was last seen, tells nothing of it
+  assert.equal(/wounds|hp/i.test(JSON.stringify(viewToken({ ...open, vitals: null }, 1, 'public'))), false);
 });

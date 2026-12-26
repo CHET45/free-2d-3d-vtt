@@ -26,7 +26,7 @@ import { mountTv } from './tv/screen.ts';
 import { createToasts } from './ui.ts';
 import './session.css';
 import './tv/tv.css';
-import { t } from '../../shared/i18n.ts';
+import { t, titleHere } from '../../shared/i18n.ts';
 
 /** attachAbilities writes the state of the switch «Звук» here; the page only reads where it starts. */
 const SOUND_KEY = 'dnd3d-sound';
@@ -206,12 +206,12 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
     const before = props.value(p.id);
     const same = propBuild(p);
     if (props.has(p.id) && propBuilds.get(p.id) === same) {
-      propTitles.set(p.id, p.title);
+      propTitles.set(p.id, titleHere(p));
       props.setKeys(p.id, p.keys);
       return before;
     }
     dropProp(p.id);
-    propTitles.set(p.id, p.title);
+    propTitles.set(p.id, titleHere(p));
     const obj = build(p.object, p.id);
     if (!obj) return;
     levelGroup(ctx, p.level).add(obj);
@@ -230,7 +230,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   });
   socket.on('reveal', (r, fly, personal) => {
     if (!show(r)) return;
-    toast(personal ? t`Только вы замечаете: ${r.title}` : t`Замечено: ${r.title}`);
+    toast(personal ? t`Только вы замечаете: ${titleHere(r)}` : t`Замечено: ${titleHere(r)}`);
     if (fly) frame(ctx, r);
   });
   socket.on('hide', hide);
@@ -238,7 +238,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   socket.on('anim', (a) => runAt(a.at, clock.now() - Date.now(), () => ctx.playAction(a.name)));
   socket.on('prop', (p) => {
     const before = addProp(p);
-    if (before !== undefined) announce(p.title, p.keys, before);
+    if (before !== undefined) announce(titleHere(p), p.keys, before);
   });
   socket.on('propKeys', (id, keys) => {
     const before = props.value(id);

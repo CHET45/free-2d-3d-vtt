@@ -142,7 +142,7 @@ export function createLocalTable(o: LocalTableOptions) {
     const c = charId === null ? undefined : w.char(charId);
     const roll: RollEvent = { ...rollFormula(parsed.formula, (sides) => 1 + Math.floor(Math.random() * sides)),
       id: newId(), t0, until: t0, role: a.role === 'gm' ? 'gm' : 'player', by: a.role === 'player' ? a.name : '',
-      formula: formatFormula(parsed.formula), label: req.label, vis: req.vis, from: req.from ?? null,
+      formula: formatFormula(parsed.formula), label: req.label, ...(req.said ? { said: req.said } : {}), vis: req.vis, from: req.from ?? null,
       char: c ? { id: c.id, name: c.name } : null };
     emit('roll', roll);
     return roll;

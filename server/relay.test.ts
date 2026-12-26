@@ -102,13 +102,14 @@ test('a trap and a scene action reach only those they are for; widened, moved an
       for (const c of [gm, mio, katya, watcher]) await c.sync();
     };
     const heard = (c: TestClient) => ['prop', 'propKeys', 'propGone', 'anim'].map((e) => c.all(e).length);
-    const grate = { id: 'grate', title: 'Решётка', level: 'ground', height: 1, object: { kind: 'box' }, keys: [[0, 0], [1000, 1]] as PropPayload['keys'] };
+    const grate = { id: 'grate', title: 'Решётка', level: 'ground', height: 1, object: { kind: 'box' }, keys: [[0, 0], [1000, 1]] as PropPayload['keys'], titles: { ru: 'Решётка', en: 'Bars' } };
 
     gm.emit('prop', grate, ['мио']);
     gm.emit('propKeys', 'grate', [[0, 1], [500, 0]]);
     gm.emit('anim', 'bell', ['Мио']);
     await settled();
     assert.deepEqual(heard(mio), [1, 1, 0, 1]);
+    assert.deepEqual((mio.all('prop')[0][0] as PropPayload).titles, grate.titles, 'the title in both languages');
     assert.equal('to' in (mio.all('prop')[0][0] as object), false, 'nobody learns who else sees it');
     assert.deepEqual([heard(katya), heard(watcher)], [[0, 0, 0, 0], [0, 0, 0, 0]]);
     assert.deepEqual((gm.all('prop')[0][0] as PropPayload).to, ['мио']);

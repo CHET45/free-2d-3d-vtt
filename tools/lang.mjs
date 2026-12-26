@@ -6,6 +6,8 @@
 //
 // A page writes its texts through t(). What the server, the checks of files and the command line say stays Russian in the
 // code and is translated where it is read (`heard`, server/window.mjs): such a text needs its phrase in a dictionary.
+// What the server answers a player with is translated on the player's page, so its phrase stands in shared/lang/en.ts, not in the
+// dictionaries of the GM's pages (TO_PLAYER); a line with the comment «lang: gm» is an answer only the GM gets.
 // A line with the comment «lang: as is» keeps its Russian text on purpose, a file with «lang: the whole file as is» all.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -36,6 +38,16 @@ export const SPEAKS = [
   // a list of the GM's words that may not be in the players' build; what it writes tools/window.test.mjs holds whole
   '!tools/build.mjs',
 ];
+/** Whose answers and refusals reach a player: the requests of the table and the checks of what they carry. */
+export const TO_PLAYER = [
+  'server/requests.ts', 'server/gate.ts', 'server/assets.ts', 'server/ops.ts', 'server/does.ts', 'server/casts.ts', 'server/object-ops.ts', 'server/rolls.ts',
+  'server/sketch.ts', 'server/walls.ts', 'server/handlers/', 'shared/sheet-ops.ts',
+  'shared/validate/common.ts', 'shared/validate/character.ts', 'shared/validate/requests.ts',
+  // the prepared encounters are the GM's
+  '!server/handlers/encounters.ts',
+];
+/** The calls that make a refusal; `msg:` of an answer is one too. */
+const REFUSES = /^(refuse|issue|badInput|no)$/;
 /** Whether a file is under one of the names of a list, and under none of its «!». */
 export const under = (file, list) => {
   const hit = (r) => (r.endsWith('/') ? file.startsWith(r) : file === r);
@@ -51,6 +63,7 @@ const GM = /^(engine|engine2d)\/gm\/|^pages\/gm|^engine\/fx\/lab\.ts$|^shared\/f
 const WORKSHOP = /^(engine|pages)\/workshop\//;
 const RUSSIAN = /[А-Яа-яЁё]/;
 const AS_IS = 'lang: as is';
+const GM_ONLY = 'lang: gm';
 const ALL_AS_IS = 'lang: the whole file as is';
 
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -63,7 +76,10 @@ const slashed = (p) => relative(ROOT, p).replaceAll('\\', '/');
 /** A string or a template as a key: `больше ${max} байт` → «больше {0} байт». */
 const phraseOf = (ts, node) => (ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((s, i) => `{${i}}${s.literal.text}`).join('') : node.text);
 
-/** The texts of a source: `keys` go through t(), `bare` are Russian and do not, each with the `phrase` it is a part of. */
+/**
+ * The texts of a source: `keys` go through t() (or `bothWords`, a title that travels in both languages), `bare` are Russian and
+ * do not, each with the `phrase` it is a part of; `answer`: it is said in a refusal, and not to the GM alone.
+ */
 export function textsOf(ts, source, name = 'x.ts') {
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
   const lines = source.split('\n');
@@ -71,12 +87,17 @@ export function textsOf(ts, source, name = 'x.ts') {
   const keys = [];
   const bare = [];
   const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+  /** Inside a `msg:` or the arguments of a call of REFUSES. */
+  let refusing = false;
   const note = (node, text, phrase) => {
     const line = lineOf(node);
-    if (!whole && RUSSIAN.test(text) && !lines[line - 1].includes(AS_IS)) bare.push({ line, text: text.replace(/\s+/g, ' ').trim(), phrase });
+    if (!whole && RUSSIAN.test(text) && !lines[line - 1].includes(AS_IS)) {
+      const answer = refusing && !lines[line - 1].includes(GM_ONLY);
+      bare.push({ line, text: text.replace(/\s+/g, ' ').trim(), phrase, ...(answer ? { answer } : {}), ...(lines[line - 1].includes(GM_ONLY) ? { gm: true } : {}) });
+    }
   };
   const visit = (node) => {
-    if (ts.isCallExpression(node) && node.expression.getText() === 't' && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
+    if (ts.isCallExpression(node) && /^(t|bothWords)$/.test(node.expression.getText()) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
       keys.push({ line: lineOf(node), key: node.arguments[0].text });
       return node.arguments.slice(1).forEach(visit);
     }
@@ -94,7 +115,11 @@ export function textsOf(ts, source, name = 'x.ts') {
     if (ts.isStringLiteralLike(node)) note(node, node.text, node.text);
     else if (ts.isTemplateHead(node)) note(node, node.text, phraseOf(ts, node.parent));
     else if (ts.isTemplateMiddleOrTemplateTail(node)) note(node, node.text, phraseOf(ts, node.parent.parent));
-    return ts.forEachChild(node, visit);
+    const was = refusing;
+    refusing ||= (ts.isPropertyAssignment(node) && node.name.getText() === 'msg') || (ts.isCallExpression(node) && REFUSES.test(node.expression.getText()));
+    ts.forEachChild(node, visit);
+    refusing = was;
+    return undefined;
   };
   visit(file);
   return { keys, bare };
@@ -145,8 +170,9 @@ export const translated = (phrase, dictionaries) => {
  * @param o.more the dictionaries besides the two: its name, its words, `files` whose t() may use it (none: only said without
  *   t()), `apart`: not on one screen with the others, so a phrase may stand in both
  * @param o.speaks files whose texts may stand without t() when a dictionary has them
+ * @param o.toPlayer files whose answers a player reads: their phrases stand in the public dictionary
  */
-export function problems({ texts, common, gm, ready, spoken = new Set(), more = [], speaks = [] }) {
+export function problems({ texts, common, gm, ready, spoken = new Set(), more = [], speaks = [], toPlayer = [] }) {
   const out = [];
   const all = [common, gm, ...more.map((m) => m.words)];
   const used = new Map();
@@ -158,6 +184,10 @@ export function problems({ texts, common, gm, ready, spoken = new Set(), more = 
     const said = under(file, speaks);
     if (!strict && !said) continue;
     for (const b of bare) if (strict ? !(said && translated(b.phrase ?? b.text, all)) : !translated(b.phrase ?? b.text, all)) out.push(`${file}:${b.line}  ${strict ? 'не в t()' : 'нет перевода'}: «${b.text}»`);
+    // the checks of shared/ make their texts in many ways, so every one of them counts
+    if (under(file, toPlayer)) for (const b of bare) {
+      if ((b.answer || (file.startsWith('shared/') && !b.gm)) && translated(b.phrase ?? b.text, all) && !translated(b.phrase ?? b.text, [common])) out.push(`${file}:${b.line}  ответ игроку, а перевод не в shared/lang/en.ts: «${b.phrase ?? b.text}»`);
+    }
     for (const k of keys) if (!known(k.key)) out.push(`${file}:${k.line}  нет перевода: «${k.key}»`);
   }
   const named = [{ name: 'shared/lang/en.ts', words: common }, { name: 'engine/gm/lang/en.ts', words: gm }, ...more];
@@ -177,7 +207,8 @@ export function problems({ texts, common, gm, ready, spoken = new Set(), more = 
       for (const key of Object.keys(m.words)) if (Object.hasOwn(other.words, key)) out.push(`${m.name}  есть и в ${other.name}: «${key}»`);
     }
   }
-  return out;
+  // a phrase with values in it is met once for each of its pieces
+  return [...new Set(out)];
 }
 
 export async function readAll() {
@@ -211,7 +242,7 @@ export async function readAll() {
     }
     texts.set(name, textsOf(ts, source, name));
   }
-  return { texts, common: EN, gm: EN_GM, ready: READY, speaks: SPEAKS, spoken, more };
+  return { texts, common: EN, gm: EN_GM, ready: READY, speaks: SPEAKS, toPlayer: TO_PLAYER, spoken, more };
 }
 
 async function main(args) {

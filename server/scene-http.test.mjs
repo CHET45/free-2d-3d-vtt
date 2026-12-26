@@ -80,9 +80,13 @@ test('the map raised has pages of its own, the GM\'s only with the key; without 
   assert.equal((await get('/gm/3d/')).status, 404);
   assert.match(await (await get('/gm/3d/', { cookie: gm })).text(), /<title>raised gm</);
   assert.equal((await get('/gm/3d', { cookie: gm })).headers.get('location'), '/gm/3d/');
+  assert.equal((await get('/3d?lang=en&stats')).headers.get('location'), '/3d/?lang=en&stats');
+  assert.equal((await get('/gm/3d?lang=en', { cookie: gm })).headers.get('location'), '/gm/3d/?lang=en');
+  assert.equal((await get('/gm?lang=en', { cookie: gm })).headers.get('location'), '/gm/?lang=en');
   rmSync(join(work, 'dist', '_3d'), { recursive: true });
   assert.equal((await get('/3d/')).headers.get('location'), '/');
   assert.equal((await get('/gm/3d/', { cookie: gm })).headers.get('location'), '/gm/');
+  assert.equal((await get('/3d/?lang=en')).headers.get('location'), '/?lang=en');
 });
 
 test('an edit of map.json by hand reaches the pages of a running server', async () => {

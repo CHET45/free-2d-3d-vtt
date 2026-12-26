@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { LIMITS } from '../shared/limits.ts';
-import type { RollEvent, RollVis } from '../shared/protocol.ts';
+import type { RollEvent, RollSaid, RollVis } from '../shared/protocol.ts';
 import {
   connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, manualTimers, removeScratch, scratch, startTable, writeCampaign,
 } from './testkit.ts';
@@ -169,4 +169,20 @@ describe('rolls over real sockets', () => {
       await r.done();
     }
   });
+});
+
+test('what a roll is called comes to the others in parts, and a making is not a page\'s to say', async () => {
+  const r = await room();
+  try {
+    const said: RollSaid = { kind: 'cast', of: 'Огненный снаряд', part: 'hit' };
+    const ack = await r.p1.request('roll', { formula: '1d20', label: 'Fire Bolt: to hit', said, vis: 'all' });
+    assert.ok(ack.ok);
+    await r.p1.request('roll:landed', { id: ack.id });
+    await r.p2.sync();
+    assert.deepEqual((r.p2.all('roll')[0][0] as RollEvent).said, said);
+    const bad = await r.p1.request('roll', { formula: '1d20', label: '', said: { kind: 'make', thing: 'Меч', dc: 1 }, vis: 'all' } as never);
+    assert.equal(bad.ok, false);
+  } finally {
+    await r.done();
+  }
 });

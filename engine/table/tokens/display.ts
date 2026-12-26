@@ -2,7 +2,7 @@
 
 import { normalizeLook } from '../../../shared/figure.ts';
 import type { AssetId, Id, TokenAct, TokenPath, TokenState, Vec3 } from '../../../shared/model.ts';
-import type { SummonView } from '../../../shared/view.ts';
+import type { SummonView, Wounds } from '../../../shared/view.ts';
 import { copyPath } from '../../../shared/path.ts';
 import { copyAct, copyStates } from '../../../shared/rig.ts';
 import { storedUp } from '../../../shared/surface.ts';
@@ -17,6 +17,9 @@ export interface DisplayInput {
   card: { kind: 'pc' | 'npc'; name: string; subtitle: string; portrait: AssetId | null; look: unknown } | undefined;
   /** Hit points as this viewer may see them. */
   hp: { cur: number; max: number; temp: number } | null;
+  /** What a player is told of a figurine not his own: the step, or that the GM opened the numbers. */
+  wounds?: Wounds;
+  openHp?: boolean;
   /** The viewer owns the character as a player. */
   mine: boolean;
   canMove: boolean;
@@ -50,6 +53,8 @@ export function toDisplay(i: DisplayInput): TokenDisplay {
   const up = token.up ? storedUp(token.up) : undefined;
   if (up) d.up = up;
   if (token.high) d.high = finite(token.high);
+  if (i.wounds) d.wounds = i.wounds;
+  if (i.openHp) d.openHp = true;
   if (token.path) d.path = copyPath(token.path);
   if (token.states && token.states.length > 0) d.states = copyStates(token.states);
   if (token.act) d.act = copyAct(token.act);

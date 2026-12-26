@@ -651,6 +651,16 @@ test('a table file: tokens with unique ids, feet on the floor rounded to millime
   hasIssue(warnings, '/tokens/1/char', 'ref', 'warn');
 });
 
+test('a table file keeps the hit points opened to the players; anything but true is no mark, with a word', () => {
+  const t = (id: string, openHp?: unknown) => ({ id, char: 'rin', p: [0, 0, 0], ...(openHp === undefined ? {} : { openHp }) });
+  const r = parseTableFile({ scene: 'x', tokens: [t('a', true), t('b'), t('c', false), t('d', 'да')] }, 'x');
+  assert.ok(r.ok);
+  assert.deepEqual(r.value.tokens.map((x) => ('openHp' in x ? x.openHp : null)), [true, null, null, null]);
+  const again = parseTableFile(JSON.parse(printTable(r.value)), 'x');
+  assert.ok(again.ok);
+  assert.deepEqual(again.value.tokens.map((x) => x.openHp), [true, undefined, undefined, undefined]);
+});
+
 test('the angles a table stores stay put when read again', () => {
   const rnd = mulberry32(4242);
   const near = [Math.PI, -Math.PI, 3.1415, 3.1416, -3.1415, -3.1416, 0, -0, 1e-4, -1e-4, 7, -7, 1e6];

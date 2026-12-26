@@ -254,7 +254,7 @@ function eyesOf(kind, token, radius) {
       broken: '__scene.broken',
     };
   }
-  // the plate over the disc is the only thing of a figure outside the canvas: it stands 4 px over the rim (tokens/layer.ts)
+  // the plate over the disc is the only thing of a figure outside the canvas: it stands 4 px over the rim (tokens/geom.ts)
   const place = `(() => {
     const plate = [...document.querySelectorAll('.tk-plate')].find((p) => p.dataset.level !== 'off' && p.querySelector('.tk-name').textContent === ${JSON.stringify(HERO)});
     const [, x, y] = /translate\\(([-\\d.]+)px, ([-\\d.]+)px\\)/.exec(plate?.style.transform ?? '') ?? [];

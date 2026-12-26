@@ -29,7 +29,7 @@ function bench(o = {}) {
   };
   const table = {
     ctx: { state: {}, onToggle: () => () => {} },
-    store: { canAct: () => true, phase: () => 'ready', ability: (id) => ({ id, target: { kind: 'token' }, range: 30, ...o.card }), charOf: () => undefined, token: () => undefined, on: () => () => {}, wire: { on() {} } },
+    store: { canAct: () => true, phase: () => 'ready', ability: (id) => ({ id, target: { kind: 'token' }, range: 30, ...o.card }), charOf: () => o.char, countersOf: () => o.counters ?? [], token: () => undefined, on: () => () => {}, wire: { on() {} } },
     slots: o.slots ?? {},
     clock: { now: () => 0 },
     toast: (x) => toasts.push(x),
@@ -88,4 +88,23 @@ test('the workshop tries abilities on a phone too, and a control taken away foll
   b.dispose();
   dom.setMedia(PHONE, false);
   assert.deepEqual(b.log, ['begin']);
+});
+
+test('what the sheet cannot pay for is said before the aim, and no more is offered than there is', () => {
+  const card = { choice: { counter: 'fokus', min: 1, max: 3 } };
+  const char = { id: 'rin', stats: [10, 10, 10, 10, 10, 10], ceAbility: null };
+  const start = (o) => {
+    const b = bench({ char, ...o });
+    b.controller.start('t1', 'dome');
+    return b;
+  };
+  const fokus = (cur) => [{ id: 'fokus', name: 'Фокус', cur, max: 3 }];
+  const poor = start({ card, counters: fokus(0) });
+  assert.deepEqual([poor.log, poor.controller.state()], [[], null]);
+  assert.match(poor.toasts[0], /Не хватает: «Фокус» 0, нужно 1/);
+  const none = start({ card: { choice: { counter: 'proklyataya-energiya', min: 1, max: 1 } } });
+  assert.deepEqual(none.log, []);
+  assert.match(none.toasts[0], /На листе нет счётчика «Проклятая энергия»/);
+  assert.deepEqual(start({ card, counters: fokus(2) }).controller.state().choose.options, [1, 2]);
+  assert.deepEqual(start({ card, counters: fokus(1) }).log, ['begin'], 'one point left: nothing to ask');
 });

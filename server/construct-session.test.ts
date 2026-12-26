@@ -55,6 +55,7 @@ test('a quick making rolls the check as the maker\'s roll and tells only the GM 
     const thrown = me.all('roll:throw').map((a) => a[0] as RollEvent);
     assert.equal(thrown.length, 1);
     assert.equal(thrown[0].label, 'Созидание «Пистолет»: Интеллект, Сл 14');
+    assert.deepEqual(thrown[0].said, { kind: 'make', thing: 'Пистолет', dc: 14 }, 'each reader’s page says it in its own language');
     assert.equal(thrown[0].formula, '1d20+3');
     assert.equal(thrown[0].char?.id, 'ilya-druzhinin');
     const told = (await notice)[0] as Notice;

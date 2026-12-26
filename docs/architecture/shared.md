@@ -7,6 +7,7 @@ What client and server both run: the model, the protocol (`protocol.ts` gathers 
 - The sheet of version 2: `sheet.ts` (the 18 skills, override keys, `readsVis`, the visibility rule of «О себе» and records)
 - `sheet-ops.ts` — its edits, applied by the server and optimistically by a page; `rest` and `condition` among them
 - `conditions.ts` — the catalog of conditions, one in or out, the tick of their rounds by the round of the table and their revival by «Назад», which `server/conditions.ts` runs as a hook of the round tick in `server/ops.ts` beside the zones' counters; a unique character keeps them on its sheet, a template's figurine its own on the token with its death saves
+- `view.ts` `toldHp` is what a viewer below its owner is told of a figurine's hit points: the numbers where the GM opened them (`Token.openHp`, `token:patch {openHp}`), else the step `woundsOf` (`whole`, `hurt`, `low`) while `policy.showWounds` is on, nothing of a player's character. The snapshot, the deltas and the tag of `server/fanout.ts` read it, so a change of hit points that leaves the step as it was sends nothing and no revision tells of it. The fog's last seen place, the journal and the order of turns never carry it
 - `vitals.ts` — how a step (`was`, and `over` for what of it had no room on the number its sender saw) of hit points, temporary ones and counters lands on the number of this moment, within zero and the maximum; the server, a page and the workshop use the one copy
 - `rest.ts` — what a short or long rest returns; death saves exist at 0 hit points and below, a heal clears them
 - `bar.ts` — the panel's cells as positions in the file's `bar`; `syncAssigned`, run by `server/ops.ts`, puts a technique the GM assigns on the first empty cell and empties the cells of one he takes away
@@ -58,7 +59,14 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
   pages, the workshop, the window and the command line read. A player's page does without: where its dictionary lacks the
   reason of a refusal, `errorText` says the refusal alone. A message is one template, `ровно ${n}, а здесь ${m}`, not a
   sum of pieces: `heard` cuts off the place («/things/0: …», «a.json:3:4 /turn [ref] …») and looks for the phrase of the rest.
-  The labels of rolls stay as the roller's page wrote them: everyone at the table gets the same line.
+- What the server answers a player with has its English in `shared/lang/en.ts`: `lang.mjs --check` holds the files of `TO_PLAYER`
+  to it (a `msg:`, a refusal, every text of the checks of requests and sheets). A line only the GM can get has the comment
+  `lang: gm`, and its English among his words.
+- A roll says what it is in parts, `RollSaid` (`shared/protocol/rolls.ts`): an ability and which of its rolls, the damage of an
+  attack, a magic attack, the check of making a thing. `rollName` (`engine/table/state/rolls.ts`) makes the words on the page of
+  the reader; a row every sheet has goes by `from`. `label` stays for a text people wrote and for what reads no `said`.
+- The title of a reveal and of a raised part travels in both languages, `titles` beside `title`, when `gm.ts` gives it with
+  `bothWords('…')`: the words of `gm/` never go into the players' page, so the GM's page sends them, and `titleHere` picks.
 - The server's window is written in Russian in the code and shown in the language of the table: `server/window.mjs`
   (`speak`, `say`, `complain`, `words` for a text of an error) with `server/lang/window-en.ts`. A new line goes through them
   or the server's `log`, as one template; `tools/window.test.mjs` names a line without its English. The dictionaries of the

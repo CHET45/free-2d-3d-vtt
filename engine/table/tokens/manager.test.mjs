@@ -691,6 +691,25 @@ test('plates: the name, the hit points, the badge of a hidden token, the chip of
   assert.equal(hpBar.hidden, true);
 });
 
+test('plates: a player reads the step of an enemy as a word and a bar, and the numbers the GM opened', () => {
+  const w = stage();
+  const foe = (over) => {
+    w.manager.upsert(display('foe', 0, 0, { pc: false, ...over }));
+    w.settle();
+    const plate = plateOf(w, 'foe');
+    const hp = plate.children[2];
+    return { hp, shown: [hp.hidden, 'told' in plate.dataset, hp.children[2].textContent, hp.dataset.hp, hp.children[0].style.width, 'down' in plate.dataset] };
+  };
+  assert.deepEqual(foe({}).shown.slice(0, 2), [true, false], 'told nothing: as it was');
+  assert.deepEqual(foe({ wounds: 'whole' }).shown, [false, true, 'цел', 'ok', '100%', false]);
+  assert.deepEqual(foe({ wounds: 'hurt' }).shown, [false, true, 'ранен', 'low', '60%', false]);
+  assert.deepEqual(foe({ wounds: 'low' }).shown, [false, true, 'еле стоит', 'crit', '20%', false]);
+  assert.deepEqual(foe({ hp: { cur: 9, max: 40, temp: 0 }, openHp: true }).shown, [false, true, '9 / 40', 'crit', '22.5%', false]);
+  assert.equal(plateOf(w, 'foe').dataset.told, 'hp');
+  assert.deepEqual(foe({ hp: { cur: 9, max: 40, temp: 0 } }).shown.slice(0, 2), [false, false], 'the GM reads them by a hover, as before');
+  assert.deepEqual(foe({}).shown.slice(0, 2), [true, false]);
+});
+
 test('plates keep their depth order in a box of their own, under every other label of the page', () => {
   const place = Object.assign(fakeElement('button'), { className: 'label' });
   const ruler = Object.assign(fakeElement('div'), { className: 'ruler-label hidden' });

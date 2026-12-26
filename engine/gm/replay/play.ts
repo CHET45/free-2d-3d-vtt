@@ -144,7 +144,7 @@ export function createPlayer(d: PlayerDeps): Player {
     const time = d.now();
     return {
       id: playId(l.id, epoch), t0: time, until: time, by: l.who === 'player' ? l.player ?? '' : '', role: l.who === 'player' ? 'player' : 'gm',
-      formula: l.formula, label: l.label, vis: l.vis, from: l.from, char: l.char, parts: l.parts, total: l.total,
+      formula: l.formula, label: l.label, ...(l.said ? { said: l.said } : {}), vis: l.vis, from: l.from, char: l.char, parts: l.parts, total: l.total,
     };
   }
 

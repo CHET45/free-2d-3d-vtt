@@ -68,6 +68,19 @@ test('a file that only says its texts needs no t(), but each has its English: wh
   assert.match(found[0], /server\/a\.ts:2 {2}нет перевода: «файл закрыт»/);
 });
 
+test('an answer a player gets has its English in the public dictionary, not in those of the GM; «lang: gm» is an answer to the GM', () => {
+  const words = { 'дверь закрыта': 'the door is closed', 'Сбой записи': 'Write failed', 'лист больше {0} байт': 'over {0} bytes', 'нет такой заготовки': 'no such encounter' };
+  const o = { speaks: ['server/', 'shared/'], toPlayer: ['server/a.ts', 'shared/c.ts'], gm: words, spoken: new Set(Object.keys(words)) };
+  const source = "return { ok: false, msg: 'дверь закрыта' };\nlog('Сбой записи');\nreturn badInput('/x', 'limit', `лист больше ${n} байт`);\nreturn { msg: 'нет такой заготовки' }; // lang: gm";
+  const found = check({ 'server/a.ts': source, 'server/b.ts': source }, o);
+  assert.equal(found.length, 2);
+  assert.match(found[0], /server\/a\.ts:1 .*ответ игроку.*«дверь закрыта»/);
+  assert.match(found[1], /server\/a\.ts:3 .*«лист больше/);
+  assert.equal(check({ 'shared/c.ts': "const units = ['дверь закрыта'];" }, o).length, 1, 'every text of a check');
+  const { 'Сбой записи': log, 'нет такой заготовки': gm, ...common } = words;
+  assert.deepEqual(check({ 'server/a.ts': source }, { ...o, common, gm: { 'Сбой записи': log, 'нет такой заготовки': gm } }), []);
+});
+
 test('a dictionary of one part serves its files alone; two on one screen hold no phrase twice, one apart may', () => {
   const part = (o) => [{ name: 'diag', words: { 'Кадров': 'Frames' }, files: /^engine\/perf\//, ...o }];
   const ready = ['engine/'];

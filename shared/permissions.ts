@@ -168,7 +168,7 @@ export function mayPatchToken(a: Actor, t: Token, c: Character, patch: TokenPatc
   if (a.role === 'gm') return OK;
   const own = ownFigurine(a, t, c);
   if (!own.ok) return own;
-  if (patch.hidden !== undefined || patch.label !== undefined) return no('forbidden');
+  if (patch.hidden !== undefined || patch.label !== undefined || patch.openHp !== undefined) return no('forbidden');
   // the states and acts of a figurine are the GM's way of telling the world what happens to it
   if (patch.aura !== undefined || patch.states !== undefined || patch.act !== undefined || patch.state !== undefined) return no('forbidden');
   // a lasting effect is taken off through mayDropEffect, which the server asks first

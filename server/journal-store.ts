@@ -12,7 +12,7 @@ import { nameKey } from '../shared/ids.ts';
 import type { Issue, Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { FileProblem, Notice, RollEvent } from '../shared/protocol.ts';
-import { askWhat } from '../shared/validate/requests.ts';
+import { anyRollSaid, askWhat } from '../shared/validate/requests.ts';
 import {
   at, exactly, FILE_KEYS, finish, int, jsonObject, listOf, mapOf, nullable, oneOf, readObject, refuse, sparedList, tagged, text,
 } from '../shared/validate/common.ts';
@@ -74,7 +74,7 @@ function payload<T>(cap: number, shape: Partial<Shape<T>>): Read<T> {
 
 const rollEvent: Read<RollEvent> = payload<RollEvent>(16_000, {
   id: { read: lineId }, t0: { read: moment }, by: { read: text(LIMITS.playerName) }, role: { read: oneOf('gm', 'player') },
-  label: { read: said(LIMITS.rollLabel * 4) }, vis: { read: oneOf('all', 'gm', 'me') },
+  label: { read: said(LIMITS.rollLabel * 4) }, said: { read: anyRollSaid, optional: true }, vis: { read: oneOf('all', 'gm', 'me') },
   char: { read: nullable(payload<{ id: string; name: string }>(1_000, { id: { read: lineId }, name: { read: said(400) } })) },
   parts: { read: listOf(jsonObject(4_000), { max: LIMITS.rollTerms * 4 }) }, total: { read: int([-1e9, 1e9]) },
 });

@@ -195,6 +195,8 @@ export function attachTokens(table: Table): TokenLayer {
       },
       card: card && { kind: card.kind, name: card.name, subtitle: card.subtitle, portrait: card.portrait, look: card.look },
       hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
+      wounds: token.wounds,
+      openHp: token.hp !== undefined,
       mine,
       canMove,
       blocked: mine && !canMove ? (store.settings().paused === true ? PAUSED : NOT_NOW) : null,

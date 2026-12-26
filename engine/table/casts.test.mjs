@@ -91,6 +91,13 @@ test('every refusal code has its Russian toast', async () => {
   }
 });
 
+test('a cast the sheet cannot pay for is told in the server\'s own words', async () => {
+  const msg = 'Не хватает: «Фокус» 0, нужно 1. Счётчик меняют на листе персонажа, в «Ресурсах»';
+  const s = setup({ answer: { ok: false, code: 'counter', msg } });
+  await s.casting.request({ ability: 'zap', caster: 'me', aim: {} });
+  assert.deepEqual(s.toasts, [msg]);
+});
+
 test('the GM stops casts through a request', async () => {
   const s = setup({ gm: true, answer: { ok: true } });
   s.casting.stop(null);

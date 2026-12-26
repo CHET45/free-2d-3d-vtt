@@ -144,6 +144,7 @@ export function createRolls(o: {
         role: actor.role,
         formula: formatFormula(parsed.formula),
         label: req.label,
+        ...(req.said ? { said: { ...req.said } } : {}),
         vis: privateRoll ? 'gm' : req.vis,
         from: req.from ? { kind: req.from.kind, ref: req.from.ref } : null,
         char,

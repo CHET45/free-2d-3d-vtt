@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GM_COLORS, defineGm, glow, patch, pin, ring } from '../../engine/gm';
 import { D, DOOR, FIREPLACE, TRAPDOOR } from './scene';
-import { t } from '../../shared/i18n.ts';
+import { bothWords, t } from '../../shared/i18n.ts';
 import './gm/words-en.ts';
 
 /**
@@ -48,7 +48,7 @@ export default defineGm((g) => {
   g.sheet('chest', { hp: 12, tough: 3, gmNotes: t('Заперт, Воровские инструменты Сл 12. Внутри 30 зм и письмо контрабандистов.') });
 
   // Hidden thing: a pouch behind a loose stone of the fireplace
-  const stash = g.reveal({ id: 'stash', tag: t('Т'), title: t('Тайник за камнем камина'), view: { place: 'fireplace' } });
+  const stash = g.reveal({ id: 'stash', tag: t('Т'), title: bothWords('Тайник за камнем камина'), view: { place: 'fireplace' } });
   const niche = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.02), glow(0x0c0b0a, 1));
   niche.position.set(FIREPLACE.x + 0.9, 1.8, 0.905);
   const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10).scale(1, 0.8, 0.9), m.leather);
@@ -58,7 +58,7 @@ export default defineGm((g) => {
   stash.add(niche, pouch, coin);
 
   // Another reveal: soot footprints from the fireplace to the trapdoor
-  const prints = g.reveal({ id: 'prints', title: t('Следы сажи на полу'), view: { at: [5, 0, 5], offset: [2, 6, 5] } });
+  const prints = g.reveal({ id: 'prints', title: bothWords('Следы сажи на полу'), view: { at: [5, 0, 5], offset: [2, 6, 5] } });
   const soot = glow(0x1a1a1a, 0.75);
   const from = new THREE.Vector3(FIREPLACE.x, 0.006, 1.6);
   const to = new THREE.Vector3(TRAPDOOR.x + 0.4, 0.006, TRAPDOOR.z - 0.7);
@@ -72,7 +72,7 @@ export default defineGm((g) => {
 
   // A trap that rises out of the floor in the doorway
   const bars = g.trap({
-    id: 'door-bars', tag: t('Р'), name: t('Решётка в двери'), title: t('В дверном проёме поднимается решётка'),
+    id: 'door-bars', tag: t('Р'), name: t('Решётка в двери'), title: bothWords('В дверном проёме поднимается решётка'),
     height: 2.5, rise: 3, sink: 2, riseChoices: [3, 10, 0],
   });
   for (let i = 0; i <= 8; i++) {

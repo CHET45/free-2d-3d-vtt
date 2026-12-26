@@ -61,7 +61,7 @@ export type TokenLevel = 'public' | 'owner' | 'gm';
  */
 export const TOKEN_FIELDS: Record<Exclude<keyof Token, 'up' | 'path' | 'carrier' | 'states' | 'act' | 'effects' | 'aura'>, TokenLevel> = {
   id: 'public', char: 'public', p: 'public', ry: 'public', label: 'public', vitals: 'owner', hidden: 'gm',
-  conditions: 'owner', deathSaves: 'owner', summon: 'public', encounter: 'gm', height: 'public',
+  conditions: 'owner', deathSaves: 'owner', summon: 'public', encounter: 'gm', height: 'public', openHp: 'gm',
 };
 export type AbilityLevel = 'public' | 'gm';
 export const ABILITY_FIELDS: Record<keyof Ability, AbilityLevel> = {
@@ -144,7 +144,18 @@ export interface TokenView {
   height?: number;
   /** The circle that goes with it; absent: none. One of the GM's own never below the GM. */
   aura?: TokenAura;
+  /** The GM's own switch «Показать хиты игрокам» of this figurine, for the GM alone; the players get `hp`. */
+  openHp?: true;
+  /** Below its owner: how wounded it is, while the GM lets the players see it (`Policy.showWounds`). Never with `hp`. */
+  wounds?: Wounds;
+  /** Below its owner: its hit points, once the GM opened them for this figurine (`Token.openHp`). */
+  hp?: Hp;
 }
+
+/** How wounded a figurine looks: every hit point there; some gone; a quarter of them or less. */
+export type Wounds = 'whole' | 'hurt' | 'low';
+/** What a viewer who has no sheet of a figurine is told of its hit points. */
+export type ToldHp = Pick<TokenView, 'wounds' | 'hp'>;
 
 /**
  * A lasting effect as one viewer gets it: `name` null when the viewer may not know the ability it came from (Защита then
@@ -446,7 +457,7 @@ const vitalsOf = (v: Vitals): Vitals => rebuilt(v, VITALS_COPY);
 const ICON_COPY: Copy<Ability['icon']> = { glyph: scalar, color: scalar, frame: scalar, svg: scalar };
 const REMARK_COPY: Copy<Remark> = { at: scalar, text: scalar, done: scalar, t: scalar, block: scalar, reply: scalar };
 const POLICY_COPY: Copy<Policy> = {
-  claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, anyDevice: scalar, maxOwned: scalar, playerMessages: scalar,
+  claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, anyDevice: scalar, maxOwned: scalar, playerMessages: scalar, showWounds: scalar,
 };
 const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, dark: (d) => (d === undefined ? d : { when: d.when, range: d.range }), energy: scalar, diagonal: scalar, lang: scalar };
 
@@ -547,7 +558,7 @@ const TOKEN_COPY: Copy<Omit<Token, 'up' | 'path' | 'carrier' | 'states' | 'act' 
   vitals: (v) => (v === null ? null : vitalsOf(v)), hidden: scalar,
   // absent members never reach a copy (rebuilt skips them)
   conditions: (list) => list?.map((x) => rebuilt(x, CONDITION_COPY)), deathSaves: (d) => (d === undefined ? d : rebuilt(d, DEATH_COPY)),
-  summon: (s) => (s === undefined ? s : { by: s.by, since: s.since }), encounter: scalar, height: scalar,
+  summon: (s) => (s === undefined ? s : { by: s.by, since: s.since }), encounter: scalar, height: scalar, openHp: scalar,
 };
 const LOOK_COPY: Copy<ZoneLook> = { body: scalar, pattern: scalar, fill: scalar, edge: scalar, motion: scalar };
 const LEAVE_COPY: Copy<ZoneLeave> = {
@@ -644,6 +655,23 @@ export function barWithGmOnly(had: Bar, sent: Bar, gmOnly: (id: Id) => boolean):
   return cells === sent.cells ? sent : fitBar(cells, sent);
 }
 
+/** The step of a figurine's hit points; the temporary ones do not count. */
+export const woundsOf = (v: { hp: number; hpMax: number }): Wounds => (v.hp >= v.hpMax ? 'whole' : v.hp * 4 <= v.hpMax ? 'low' : 'hurt');
+
+/**
+ * What a viewer of a figurine is told of its hit points: the numbers where the GM opened them, else the step while the
+ * table shows it. Nothing for its owner and the GM, who have the sheet, nor of a player's character, whose numbers are
+ * on its card. The one place that decides it: the snapshot, the deltas and the tag that tells when to send one read it.
+ */
+export function toldHp(w: Pick<WorldRead, 'campaign' | 'char'>, t: Token, level: TokenLevel): ToldHp {
+  const c = level === 'public' ? w.char(t.char) : undefined;
+  if (c === undefined || c.kind === 'pc') return {};
+  const v = t.vitals ?? c.vitals;
+  if (v.hpMax <= 0) return {};
+  if (t.openHp === true) return { hp: { hp: v.hp, hpMax: v.hpMax, hpTemp: v.hpTemp } };
+  return w.campaign.policy.showWounds ? { wounds: woundsOf(v) } : {};
+}
+
 /** Whether a sheet names the ability anywhere `viewChar` leaves one of the GM's out. */
 export const namesAbility = (c: Character, id: Id): boolean => c.abilities.includes(id)
   || c.bar?.cells.some((x) => x?.kind === 'technique' && x.id === id) === true
@@ -672,11 +700,12 @@ export function viewChar(c: Character, rev: number, level: CharLevel, gmOnly?: (
  * know that the token's carrier is there (`carrierShown`); below the GM the carrier is left out otherwise.
  * `o.targetSeen` (default true): whether this viewer may know what the token's act aims at (`actTargetShown`); below
  * the GM the act goes without its target otherwise, and its rig aims ahead. `o.pathSeen` (default true): whether this
- * viewer gets the way (`pathShown`); without it the figurine stands at its end.
+ * viewer gets the way (`pathShown`); without it the figurine stands at its end. `o.told` (default nothing): what the
+ * viewer learns of its hit points (`toldHp`).
  */
 export function viewToken(
   t: Token, rev: number, level: TokenLevel,
-  o: { now?: number; carrierSeen?: boolean; targetSeen?: boolean; pathSeen?: boolean; callerSeen?: boolean; named?: (e: TokenEffect) => boolean } = {},
+  o: { now?: number; carrierSeen?: boolean; targetSeen?: boolean; pathSeen?: boolean; callerSeen?: boolean; named?: (e: TokenEffect) => boolean; told?: ToldHp } = {},
 ): TokenView {
   const { up, path, carrier, states, act, effects, aura, ...rest } = t;
   const now = o.now;
@@ -693,7 +722,7 @@ export function viewToken(
   const shown = effectsFor(effects, level === 'gm', o.named);
   if (shown.length > 0) view.effects = shown;
   if (aura !== undefined && (level === 'gm' || aura.gm !== true)) view.aura = copyAura(aura);
-  return view;
+  return Object.assign(view, o.told);
 }
 
 /**
@@ -1221,7 +1250,7 @@ export function viewOf(w: WorldRead, a: Actor): TableView {
   for (const t of w.tokens()) {
     const level = tokenLevelIn(w, a, t);
     if (level !== null) {
-      const seen = { now: w.now?.(), carrierSeen: carrierShown(w, a, t.carrier), targetSeen: actTargetShown(w, a, t.act), pathSeen: pathShown(w, a, level, t), callerSeen: callerShown(w, a, t), named };
+      const seen = { now: w.now?.(), carrierSeen: carrierShown(w, a, t.carrier), targetSeen: actTargetShown(w, a, t.act), pathSeen: pathShown(w, a, level, t), callerSeen: callerShown(w, a, t), named, told: toldHp(w, t, level) };
       tokens.push(viewToken(t, w.rev('token', t.id, level), level, seen));
     }
   }

@@ -48,18 +48,22 @@ export function mountGmFloors(table: Pick<Table, 'store' | 'slots' | 'toast'>, {
     const cellsFor = (id: Id): number => cellsOf(store.charOf(id)?.look.scale);
     const taken = store.tokens().filter((k) => floors.of(k.p[1]) === i && !ids.includes(k.id)).map((k) => ({ x: k.p[0], z: k.p[2], cells: cellsFor(k.id) }));
     let first: [number, number] | null = null;
-    // the whole press is one step of Ctrl+Z
+    const going = ids.flatMap((id) => {
+      const k = store.token(id);
+      return k && floors.of(k.p[1]) !== i ? [k] : [];
+    });
+    // the whole press is one step of Ctrl+Z; the height leaves first, or the players see the figurine high over its new floor
     store.asStep(() => {
-      for (const id of ids) {
-        const token = store.token(id);
-        if (!token || floors.of(token.p[1]) === i) continue;
+      const high = going.filter((k) => k.height);
+      for (const { id } of high) store.patchToken(id, { height: 0 });
+      if (high.length > 0) store.sendNow(false);
+      for (const { id, p, ry } of going) {
         const cells = cellsFor(id);
-        const [x, z] = freeSpot(entry?.[0] ?? token.p[0], entry?.[1] ?? token.p[2], grid, cells, size.w, size.h, (px, pz) =>
+        const [x, z] = freeSpot(entry?.[0] ?? p[0], entry?.[1] ?? p[2], grid, cells, size.w, size.h, (px, pz) =>
           taken.every((o) => Math.max(Math.abs(o.x - px), Math.abs(o.z - pz)) > ((o.cells + cells) / 2) * grid.step - 0.01));
         taken.push({ x, z, cells });
         first ??= [x, z];
-        store.drop(id, [x, floor.y, z], token.ry);
-        if (token.height) store.patchToken(id, { height: 0 });
+        store.drop(id, [x, floor.y, z], ry);
       }
     });
     if (first === null) return;

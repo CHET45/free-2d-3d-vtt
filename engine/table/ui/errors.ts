@@ -29,6 +29,7 @@ const REQUEST: Record<string, string> = {
   wall: t('на пути стена, ведите фигурку в обход'),
   entry: t('фигурку на эту карту ставит ведущий'),
   paused: t('стол на паузе, подождите ведущего'),
+  counter: t('не хватает счётчика, который тратит способность'),
   waiting: t('под этим именем играют с другого устройства — ведущий видит вашу просьбу'),
   offline: t('нет связи с сервером'),
   timeout: t('сервер не ответил — попробуйте ещё раз'),
@@ -62,7 +63,7 @@ export function errorText(res: { code: string; msg?: string }): string {
   const reason = typeof res.msg === 'string' ? res.msg.trim() : '';
   if (!WITH_REASON.has(res.code) || !reason) return text;
   const why = heard(reason);
-  // the checks of files speak of paths and fields, and only the GM's page and the workshop have their words
+  // a reason of the checks of files, whose words only the GM's page and the workshop have, is not shown in another language
   return lang() !== 'ru' && why === reason && /[А-Яа-яЁё]/.test(why) ? text : `${text}: ${why}`;
 }
 

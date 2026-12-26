@@ -3,16 +3,19 @@
 // extended or ended, a rig state of the caster. Run by castResolve in server/ops.ts after the cast is planned and
 // committed; nothing here decides a hit, a save or damage.
 
-import { choiceCounter, choiceMax, statesAfter, summonSpot } from '../shared/fx/does.ts';
+import { choiceMax, statesAfter, summonSpot } from '../shared/fx/does.ts';
 import { sameName } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Ability, AbilityDoes, Character, Counter, Id, Token, Vec3 } from '../shared/model.ts';
+import { noCounterText, spentCounter, tooLittleText } from '../shared/spend.ts';
 import { roundOf } from '../shared/turn.ts';
 import type { AimData, CastEvent, ErrCode } from '../shared/protocol.ts';
 import { reachEffects } from './effects.ts';
 import { castCharge, castSwap, settleCarried } from './object-ops.ts';
 import type { OpEnv, Touched } from './ops.ts';
+import { counterName } from './step-counters.ts';
 import type { World } from './world.ts';
+import { t } from '../shared/i18n.ts';
 
 function untouched(): Touched {
   return { chars: new Set(), tokens: new Set(), abilities: new Set(), access: false, campaign: false, settings: false };
@@ -26,11 +29,11 @@ export function planSpend(w: World, ab: Ability, caster: Token, c: Character, sp
   if (choice === null) return spend === undefined ? null : { code: 'bad-input', msg: 'у способности нет выбора: spend лишний' };
   const n = spend ?? choice.min;
   const max = choiceMax(choice, c);
-  if (n < choice.min || n > max) return { code: 'bad-input', msg: `можно потратить от ${choice.min} до ${max}` };
+  if (n < choice.min || n > max) return { code: 'counter', msg: t`Эта способность тратит от ${choice.min} до ${max}` };
   const own = c.unique ? c.vitals : caster.vitals;
-  const counter = own ? choiceCounter(choice, own.counters) : undefined;
-  if (counter === undefined) return { code: 'bad-input', msg: `у персонажа нет счётчика «${choice.counter}»` };
-  if (counter.cur < n) return { code: 'limit', msg: `не хватает: «${counter.name}» ${counter.cur}, нужно ${n}` };
+  const counter = own ? spentCounter(choice.counter, own.counters) : undefined;
+  if (counter === undefined) return { code: 'counter', msg: noCounterText(counterName(w, choice.counter)) };
+  if (counter.cur < n) return { code: 'counter', msg: tooLittleText(counter, n) };
   return {
     n,
     apply() {

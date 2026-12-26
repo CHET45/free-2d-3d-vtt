@@ -96,11 +96,11 @@ describe('construct', () => {
     assert.equal(energy(), 1);
     const before = w.env;
     const poor = make('made-wall');
-    assert.equal(code(poor), 'bad-input');
-    assert.match(!poor.ok ? poor.msg ?? '' : '', /не хватает проклятой энергии/);
+    assert.equal(code(poor), 'counter');
+    assert.match(!poor.ok ? poor.msg ?? '' : '', /Не хватает: «Проклятая энергия»/);
     assert.equal(w.env, before);
     const s2 = setup();
-    assert.equal(code(s2.make('made-car')), 'bad-input');
+    assert.equal(code(s2.make('made-car')), 'counter');
     assert.equal(code(s2.make('no-such')), 'bad-input');
     assert.equal(code(s2.make('made-knife', ILYA, [20, 0, 0])), 'bad-input');
     assert.equal(code(s2.make('made-knife', KATYA)), 'not-found');

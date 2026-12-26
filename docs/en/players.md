@@ -86,11 +86,13 @@ the rights. `Enter` puts it down, `Esc` puts it back. With no figure chosen the 
 zoom. While the focus is in a window or in the side panel, the arrows stay theirs.
 
 **An ability without a mouse.** The digit of a slot begins the aim. `Tab` goes round everyone you see in range, the nearest
-first, and `Shift` + `Tab` goes back; the name, the distance and the count (“2 of 5”) come up as a hint, which a screen reader
-reads too. The arrows lead the point of an ability cast at a place, a cell at a time or a step along the floor in 3D, and
-never past the range; a cone and a line they turn, and the arrow the other way turns it round at once. The hint says whom it
-touches. `Enter` casts, `Esc` cancels. If the ability first asks how much to spend, choose the answer with `Tab` and `Enter`.
-Move the mouse, and it aims again.
+first, and `Shift` + `Tab` goes back; the name, the distance and the count (“2 of 5”) come up as a hint, which a screen
+reader reads too. For an ability at a target the arrows go round the same way; with nobody in range they move the map or the
+camera. A point chosen with `Tab` follows the figure. Until `Esc` or the cast, `Tab` stays with the map. The arrows lead the
+point of an ability cast at a place, a cell at a time or a step along the floor in 3D, and never past the range; a cone and a
+line they turn, and the arrow the other way turns it round at once. The hint says whom it touches. `Enter` casts, `Esc`
+cancels; with the focus on a button `Enter` presses it. If the ability first asks how much to spend, choose the answer with
+`Tab` and `Enter`. Move the mouse, and it aims again.
 
 **With the keyboard.** A popup puts the focus on its first button and gives it back to its button when it closes; a window
 over everything (the lobby, a shown picture, the help card) keeps `Tab` inside. A record in **Notes** opens with `Enter`, and

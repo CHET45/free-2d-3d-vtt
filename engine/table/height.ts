@@ -1,5 +1,5 @@
 // «Высота…» of a figurine's menu on a flat map, seen flat or raised, the GM's and a player's for his own: how many feet it
-// stands over its floor (flying, on a balcony). The disc then carries «↑30» (engine2d/tokens/layer.ts), in the 3D view the
+// stands over its floor (flying, on a balcony). The disc then carries «↑30» (engine2d/tokens/draw.ts), in the 3D view the
 // figurine itself stands that high with the same mark (tokens/view.ts, plates.ts), and the ruler and the range of abilities
 // count it. Who may move the figurine may set it; the server holds the same rule (shared/permissions.ts mayPatchToken).
 

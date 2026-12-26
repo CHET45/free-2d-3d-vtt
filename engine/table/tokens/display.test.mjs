@@ -59,6 +59,13 @@ test('the label of a figurine goes over the name of its character; the monogram 
   assert.equal(bare.name, 'Белая Ведьма');
 });
 
+test('what a player is told of an enemy goes to the plate: the step, or that the numbers were opened; else nothing of it', () => {
+  assert.equal(toDisplay(input({ hp: null, wounds: 'hurt' })).wounds, 'hurt');
+  assert.equal(toDisplay(input({ openHp: true })).openHp, true);
+  const plain = toDisplay(input({ wounds: undefined, openHp: false }));
+  assert.equal('wounds' in plain || 'openHp' in plain, false);
+});
+
 test('a figurine whose card has not arrived: a grey pawn named «…»', () => {
   const d = toDisplay(input({ card: undefined, hp: null, mine: false, canMove: false }));
   assert.equal(d.look, null);

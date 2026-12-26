@@ -1,6 +1,6 @@
 // The GM's chip beside the name in the bottom panel, through the panel's slot: «скрыт» or «виден», a button that hides
-// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, a condition, take off the scene
-// (asked once more). «На стену» is in «Инструменты»; more figurines of a template are placed from «Персонажи».
+// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, a condition, its hit points for the
+// players, take off the scene (asked once more). «На стену» is in «Инструменты»; more figurines of a template are placed from «Персонажи».
 
 import { html, nothing } from 'lit-html';
 import { icon } from '../../shell/icons.ts';
@@ -34,6 +34,18 @@ export function gmVitalsChip(table: Table): NonNullable<TableSlots['vitalsChip']
   };
 }
 
+/** Whether the players see the hit points of this figurine; none for a player's character, whose numbers they see as it is. */
+function openHpRow(table: Table, id: string, off: boolean, close: () => void): Tpl {
+  const { store } = table;
+  const tok = store.token(id);
+  if (!tok || store.charOf(id)?.kind !== 'npc' || (store.hpOf({ char: tok.char, token: id })?.hpMax ?? 0) <= 0) return nothing;
+  return html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Числа хитов этой фигурки на её табличке, у всех игроков и на телевизоре')}
+    @click=${() => {
+      store.patchToken(id, { openHp: tok.openHp !== true });
+      close();
+    }}>${icon('eye')}${tok.openHp ? t('Не показывать хиты игрокам') : t('Показать хиты игрокам')}</button>`;
+}
+
 export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRows']> {
   const { store } = table;
   /** The figurine whose taking off is asked about; another menu asks anew. */
@@ -51,6 +63,7 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
       ${held === null ? nothing : html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off}
         @click=${() => openFigureConditions(table, menu.at, held)}>${icon('figure')}${t('Состояние…')}</button>`}
       ${queueRow(table, id, () => menu.close())}
+      ${openHpRow(table, id, off, () => menu.close())}
       ${auraRow(table, [id], menu)}
       ${chosenOf(table).copyRows?.([id], menu) ?? nothing}
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Лист персонажа остаётся')} @click=${() => {

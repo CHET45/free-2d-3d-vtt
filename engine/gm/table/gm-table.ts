@@ -73,8 +73,11 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   const sheets = div('gm-part gm-switches');
   const rights = div('gm-part');
   players.body.append(playersNet, list, sheets, rights);
-  mountPlayersList(list, table, (text) => players.setBadge(text, 'warn'));
-  players.onHide(hideCode);
+  const playersList = mountPlayersList(list, table, (text) => players.setBadge(text, 'warn'));
+  players.onHide(() => {
+    hideCode();
+    playersList.hidden();
+  });
   mountSwitches(sheets, table);
   mountPause(table);
   mountPlayerRights(rights, table);

@@ -9,6 +9,7 @@ import { formatFeetChip } from '../../../shared/units.ts';
 import type { CharGm, CharSheet, CharView, Hp } from '../../../shared/view.ts';
 import { icon } from '../../shell/icons.ts';
 import { isPhone, onPhone } from '../../shell/phone.ts';
+import { woundsText } from '../tokens/plates.ts';
 import { barsPerColumn, counterGrid, VIT, type GridCell } from '../state/panel.ts';
 import { defenseOf, defenseTokens, hasSheet, hpPercent } from '../state/read.ts';
 import { cardSubject, shownToken } from '../state/select.ts';
@@ -178,6 +179,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
   /** Somebody else's character: who it is, and its hit points when the view carries them; nothing to press. */
   function readOnly(target: Target, char: CharView, hp: Hp | null): Tpl {
     const name = nameOf(target, char);
+    const wounds = target.token === null ? undefined : store.token(target.token)?.wounds;
     report(1, 1);
     return html`<div class="vit vit-ro vit-c1" style="--vit-cols:1" role="group" aria-label=${name}>
       ${avatar(char, 40, table.assetUrl)}
@@ -189,7 +191,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
                 ? html`<span class="tm">${t`+${hp.hpTemp} врем.`}</span>`
                 : nothing}</span>
             </div></div></div>`
-          : nothing}
+          : wounds === undefined ? nothing : html`<div class="vit-wounds">${woundsText(wounds)}</div>`}
       </div>
     </div>`;
   }
