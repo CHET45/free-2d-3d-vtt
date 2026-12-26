@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, SCENES } from './config.mjs';
+import { testScene } from './scenes-swept.mjs';
 import { buildScene, GM_WORDS, gmModule, layoutNotePhrases, layoutPictureTest, textOf, titlesIn, translatedIn } from './build.mjs';
 import { glbFile } from '../shared/level-testkit.ts';
 import { SKILLS } from '../shared/sheet.ts';
@@ -32,7 +33,7 @@ function stageScene(name, { playerJs, sceneTs = 'export default {};\n', gmTs }) 
 }
 
 test('a skipped build still refuses a players\' bundle that holds a forbidden phrase', async () => {
-  const name = `zz-build-leak-${process.pid}`;
+  const name = testScene('build-leak');
   const cleanup = stageScene(name, { playerJs: 'const note = `Истинное имя Рёмен`;' });
   const log = console.log;
   const err = console.error;
@@ -48,7 +49,7 @@ test('a skipped build still refuses a players\' bundle that holds a forbidden ph
 });
 
 test('a skipped build of a clean bundle goes through', async () => {
-  const name = `zz-build-clean-${process.pid}`;
+  const name = testScene('build-clean');
   const cleanup = stageScene(name, { playerJs: 'const note = `Стол`;' });
   const log = console.log;
   console.log = () => {};
@@ -98,9 +99,8 @@ test('the narrowed phrases still catch the GM panels they were meant for, and th
     const hit = GM_WORDS.filter((p) => word.toLowerCase().includes(p.toLowerCase()));
     assert.deepEqual(hit, [], word);
   }
-  const pid = process.pid;
-  assert.equal(await scan(`zz-build-pub-${pid}`, `const s = [${publicWords.map((w) => `\`${w}\``).join(',')}];`), 'clean');
-  assert.equal(await scan(`zz-build-tou-${pid}`, 'const f = MX(`Прочность объекта`,t.tough);'), 'leak');
+  assert.equal(await scan(testScene('build-pub'), `const s = [${publicWords.map((w) => `\`${w}\``).join(',')}];`), 'clean');
+  assert.equal(await scan(testScene('build-tou'), 'const f = MX(`Прочность объекта`,t.tough);'), 'leak');
 });
 
 test('every phrase of GM_WORDS is still written by the GM layer, so none guards a text that is gone', async () => {
@@ -139,7 +139,7 @@ const SECRET_SCENE = `export default {
 `;
 
 test('the build refuses a scene whose public scene.ts gives a thing a behaviour of the GM\'s own, naming file and behaviour', async () => {
-  const name = `zz-build-secret-${process.pid}`;
+  const name = testScene('build-secret');
   const cleanup = stageScene(name, { playerJs: 'const note = `Стол`;', sceneTs: SECRET_SCENE });
   try {
     const r = await quietBuild(name);
@@ -153,7 +153,7 @@ test('the build refuses a scene whose public scene.ts gives a thing a behaviour 
 });
 
 test('the same behaviours in gm.ts, and public ones in scene.ts, build', async () => {
-  const name = `zz-build-sheet-${process.pid}`;
+  const name = testScene('build-sheet');
   const cleanup = stageScene(name, {
     playerJs: 'const note = `Стол`;',
     sceneTs: "export default { build(b) { b.object({ id: 'crate', name: 'Ящик', traits: { portable: {}, control: { who: 'party', may: ['move'] } } }, () => {}); } };\n",
@@ -204,17 +204,16 @@ test('the players\' guard knows a 2D scene\'s layout by its module id, a ?query 
 });
 
 test('the scan reads every text file of the players\' build, whatever its name, and through escapes', async () => {
-  const pid = process.pid;
   const clean = 'let a;';
   for (const [i, [file, body]] of [
     ['map.json', '{"name":"Истинное имя"}'], ['escaped.json', '{"name":"\\u0418\\u0441\\u0442\\u0438\\u043d\\u043d\\u043e\\u0435 \\u0438\\u043c\\u044f"}'],
     ['plan.svg', '<svg><title>истинное имя</title></svg>'], ['notes.txt', 'Истинное имя'], ['LICENSE', 'Истинное имя'], ['app.webmanifest', '{"name":"Истинное имя"}'], ['app.js.map', 'Истинное имя'],
   ].entries()) {
-    assert.equal(await scan(`zz-build-txt${i}-${pid}`, clean, { files: { [file]: body } }), 'leak', file);
+    assert.equal(await scan(testScene(`build-txt${i}`), clean, { files: { [file]: body } }), 'leak', file);
   }
-  assert.equal(await scan(`zz-build-txtc-${pid}`, clean, { files: { 'map.json': '{"name":"Имя"}', 'face.webp': Buffer.from([82, 73, 0, 1, 255]) } }), 'clean');
-  assert.equal(await scan(`zz-build-both-${pid}`, 'const s={ru:"Следы сажи на полу"};', { gmTs: "g.reveal({ title: bothWords('Следы сажи на полу') });" }), 'leak');
-  assert.equal(await scan(`zz-build-tpl-${pid}`, 'const s="Решётка у стола номер "+n;', { gmTs: 'g.trap({ title: `Решётка у стола ${n}` });' }), 'leak');
+  assert.equal(await scan(testScene('build-txtc'), clean, { files: { 'map.json': '{"name":"Имя"}', 'face.webp': Buffer.from([82, 73, 0, 1, 255]) } }), 'clean');
+  assert.equal(await scan(testScene('build-both'), 'const s={ru:"Следы сажи на полу"};', { gmTs: "g.reveal({ title: bothWords('Следы сажи на полу') });" }), 'leak');
+  assert.equal(await scan(testScene('build-tpl'), 'const s="Решётка у стола номер "+n;', { gmTs: 'g.trap({ title: `Решётка у стола ${n}` });' }), 'leak');
 });
 
 test('the titles of a GM source: any quotes, t(), a template by its parts, escapes; none too short to look for', () => {
@@ -232,7 +231,7 @@ test('the titles of a GM source: any quotes, t(), a template by its parts, escap
 });
 
 test('a GLB file over what a page shows ends the build, named with the reason', async () => {
-  const name = `zz-build-glb-${process.pid}`;
+  const name = testScene('build-glb');
   const cleanup = stageScene(name, {
     playerJs: 'const note = `Стол`;', sceneTs: "export default { assets: { hall: new URL('./hall.glb', import.meta.url).href } };\n",
   });

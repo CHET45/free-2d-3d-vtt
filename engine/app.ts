@@ -165,8 +165,8 @@ async function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, qual
   const { rig, bounds } = createCamera(canvas, def);
   const view = createView({ scene, camera: rig.camera, root, built, fogFar: ownFog && ownFog[1], partsOn: page.parts, maxAnisotropy }, quality.chosen());
   const hasCutaway = hasCutawayOf(built);
-  const { buttons, state } = switchesOf(built, { hasCutaway, coarse, quality, extra: opts.toggles ?? [] });
-  const cutaway = createCutaway({ built, camera: rig.camera, state });
+  const { buttons, state } = switchesOf(built, { hasCutaway, storeys: def.storeys === true, coarse, quality, extra: opts.toggles ?? [] });
+  const cutaway = createCutaway({ built, camera: rig.camera, state, ...(def.storeys ? { topShown: () => levels.shownAt(Infinity) } : {}) });
 
   // ── Render on demand (loop.ts); the parts run only from the first frame on, when everything below exists ──
   const loop = createLoop({
@@ -213,7 +213,7 @@ async function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, qual
     actions: built.actions.map((a) => ({ id: a.id, label: a.label, tip: a.tip })),
     toggles: buttons,
     help: [
-      ...(built.levels.length > 1 ? [[t('Ярусы'), t('переключатели ярусов в меню сцены скрывают верхние этажи')] as [string, string]] : []),
+      ...(built.levels.length > 1 && !def.storeys ? [[t('Ярусы'), t('переключатели ярусов в меню сцены скрывают верхние этажи')] as [string, string]] : []),
       ...(def.help ?? []),
     ],
   }, state, {
@@ -247,6 +247,7 @@ async function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, qual
     built, state,
     set: switches.set,
     changed() {
+      if (def.storeys) cutaway.roof();
       // a hidden level is no floor for the camera, a shown one is
       rig.refloor();
       markDirty();
@@ -275,7 +276,7 @@ async function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, qual
   // ── Picking, and the floors of a raised map ───────────────────────────────
   const picking = createPicking({ rig, canvas, built, pieces, standOn });
   const { surfaces } = picking;
-  const storeys = createStoreys({ scene, built, state, bounds, levels, places, looks, picking, switches, sunShadows });
+  const storeys = createStoreys({ scene, built, rig, reducedMotion, state, bounds, levels, places, looks, picking, switches, sunShadows });
 
   // ── Input: one arbiter decides who gets a click, a drag or a key ──────────
   const input = createInput({

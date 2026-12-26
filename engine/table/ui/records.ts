@@ -42,6 +42,7 @@ import { field } from './field.ts';
 import { toPanel } from './to-panel.ts';
 import { avatar, safeColor, twoStep } from './parts.ts';
 import { mountView, type Tpl } from './view.ts';
+import { isTouch } from '../../shell/phone.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export type RecSection = 'people' | 'diary' | 'inv' | 'pages';
@@ -468,7 +469,9 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   function sectionBody(id: Id, rec: Records, live: boolean): Tpl {
     switch (section) {
       case 'people':
-        return html`<div class="mut sm rec-hint">${t('Правый клик по фигурке на сцене, «Записать»: создаёт карточку или открывает уже созданную.')}</div>
+        return html`<div class="mut sm rec-hint">${isTouch()
+          ? t('Долгое касание фигурки на сцене, «Записать»: создаёт карточку или открывает уже созданную.')
+          : t('Правый клик по фигурке на сцене, «Записать»: создаёт карточку или открывает уже созданную.')}</div>
           ${repeat(rec.people, (p) => p.id, (p) => personItem(id, rec, p, live))}
           ${live ? addButton(id, rec, 'people', t('+ карточка'), rec.people.length >= LIMITS.people) : nothing}`;
       case 'diary': {

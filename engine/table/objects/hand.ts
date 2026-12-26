@@ -9,7 +9,7 @@ import type { TableHost } from '../host.ts';
 import type { Table } from '../table.ts';
 import { isTouch } from '../../shell/phone.ts';
 import { refusalText } from '../ui/errors.ts';
-import { FEET, feetSpots } from '../../../shared/objects/feet.ts';
+import { feetOf, feetSpots, freeSpot } from '../../../shared/objects/feet.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export const PLAYER_HAND_MODE = 'player-object-hand';
@@ -28,12 +28,13 @@ export interface HandPicker {
  * At the feet of a figurine, on the side of the point pressed or the next one free as far as this page knows; under it
  * where none is. The server looks once more (`feet` of the op): the walls of a map are its secret.
  */
-function atFeet(table: Table<TableHost>, picker: HandPicker, token: Id, press: Vec3 | null): Vec3 | null {
+function atFeet(table: Table<TableHost>, picker: HandPicker, id: Id, token: Id, press: Vec3 | null): Vec3 | null {
   const t = table.store.token(token);
   if (t === undefined) return null;
   const at: Vec3 = [t.p[0], t.p[1], t.p[2]];
-  const spots = feetSpots(at, press, FEET * Math.max(1, table.store.charOf(token)?.look.scale ?? 1));
-  return spots.find((p) => picker.open?.(at, p) ?? true) ?? at;
+  const spots = feetSpots(at, press, feetOf(table.store.charOf(token)?.look.scale));
+  const lying = table.store.objects().flatMap((o) => (o.view !== 'absent' && o.id !== id && o.carrier === undefined && o.wreck === null && o.body.kind !== 'zone' ? [o.p] : []));
+  return freeSpot(spots, lying, (p) => picker.open?.(at, p) ?? true) ?? at;
 }
 
 const pickers = new WeakMap<object, HandPicker>();
@@ -73,7 +74,7 @@ export function startPlayerHand<C extends TableHost>(table: Table<C>, id: Id, ho
       // put on the very one who holds it, it goes down at the feet
       const own = pressed !== null && now?.view === 'public' && now.carrier?.kind === 'token' && now.carrier.id === pressed;
       const token = own ? null : pressed;
-      const at = own ? atFeet(table, picker, pressed, picker.ground(p.x, p.y)) : token === null ? picker.ground(p.x, p.y) : null;
+      const at = own ? atFeet(table, picker, id, pressed, picker.ground(p.x, p.y)) : token === null ? picker.ground(p.x, p.y) : null;
       if (token === null && at === null) return true;
       const raw: Vec3 = at === null ? [0, 0, 0] : at;
       const landing = picker.landing?.(id, raw) ?? raw;

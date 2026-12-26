@@ -212,12 +212,27 @@ function resources(ctx: SectionCtx, adder: CounterAdder): Tpl {
 /** The field and «+ счётчик» of «Правка» (the sheet keeps the field between draws). */
 export interface CounterAdder { render(atLimit: boolean, count: number): Tpl }
 
-// ── «Техники» ──
+// ── «Техники», at a table without cursed energy «Способности» ──
+
+/** A phone has no cells: the abilities are looked for in the sheet, and there they lie under all the numbers. */
+function toAbilities(ctx: SectionCtx): Tpl {
+  const { table, ui } = ctx;
+  if (!isPhone() || !v2(ctx.char).abilities.some((id) => table.store.ability(id) !== undefined)) return nothing;
+  const go = (e: Event): void => {
+    const tab = (e.currentTarget as HTMLElement).closest('[data-tab]');
+    if (ui.folded('tech')) ui.fold('tech');
+    // after the draw a section unfolded now takes
+    requestAnimationFrame(() => tab?.querySelector('[data-fold="tech"]')?.scrollIntoView({ block: 'start' }));
+  };
+  return html`<button class="sh-btn sheet-jump" type="button" @click=${go}>${magicWords(table.store).list} ↓</button>`;
+}
+
 
 function techniques(ctx: SectionCtx): Tpl {
   const { table, ui } = ctx;
   const c = v2(ctx.char);
-  const head = foldHead(ui, 'tech', t('Техники'), infoTip('sheet.techniques'));
+  const magic = magicWords(table.store);
+  const head = foldHead(ui, 'tech', magic.list, infoTip(magic.tips.list));
   if (ui.folded('tech')) return head;
   const gm = table.store.me().role === 'gm';
   const list = c.abilities.map((id) => ({ id, a: table.store.ability(id) })).filter((x) => gm || x.a !== undefined);
@@ -240,7 +255,7 @@ function techniques(ctx: SectionCtx): Tpl {
   const phone = !gm && list.length > 0 && table.phoneCasts !== true && isPhone();
   return html`${head}
     <div class="sheet-techs">${phone ? html`<p class="hint">${t('Способности применяют с компьютера или планшета')}</p>` : nothing}${list.length ? repeat(list, (x) => x.id, (x) => row(x.id, x.a)) : html`<p class="empty">${t('Пока ни одной.')}</p>`}
-    ${gm ? nothing : html`<p class="hint">${t('Техники назначает ведущий.')}</p>`}
+    ${gm ? nothing : html`<p class="hint">${magic.given}</p>`}
     ${ctx.edit ? table.slots.sheetExtra?.('main', ctx.t, ctx.char) ?? nothing : nothing}</div>`;
 }
 
@@ -532,7 +547,7 @@ function foot(ctx: SectionCtx, hooks: MainHooks): Tpl {
 
 /** «Персонаж»: every section in the mockup's order. */
 export function mainTab(ctx: SectionCtx, hooks: MainHooks, adder: CounterAdder): Tpl {
-  return html`${ctx.edit ? basics(ctx, hooks) : nothing}
+  return html`${ctx.edit ? basics(ctx, hooks) : toAbilities(ctx)}
     ${statsBlock(ctx)}
     ${combatBlock(ctx)}
     ${resources(ctx, adder)}

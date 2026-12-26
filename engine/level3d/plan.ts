@@ -1,16 +1,28 @@
-// What a level is like seen from above, by rays dropped through it on a grid: where its roof begins and where a figurine
-// can enter. Every page finds the same from the same file. Plain numbers, no scene.
+// What a level is like seen from above, by rays dropped through it on a grid: where its roof begins, which storeys it
+// seems to have and where a figurine can enter. Every page finds the same from the same file. Plain numbers, no scene.
 
 import { drain } from '../core/steps.ts';
+import { LIMITS } from '../../shared/limits.ts';
+import { FLOOR_GAP } from '../../shared/map2d.ts';
 
 /** Calls back with the corners of each triangle, world metres; in steps when there are many (engine/core/steps.ts). */
 export type Triangles = (each: (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => void) => void | Generator<void, void, void>;
+
+/** A storey, metres over the level's lowest point. */
+export interface Storey {
+  /** Its floor. */
+  y: number;
+  /** What lies from here up goes with it: the ceiling of the storey below is the underside of this floor. */
+  under: number;
+}
 
 export interface LevelPlan {
   /** Where the roof begins, metres over the level's lowest point; null: the level is open to the sky. */
   roof: number | null;
   /** A free spot of floor in the middle of the level; null when there is no floor at all. */
   entry: [number, number, number] | null;
+  /** The storeys said, or those the level seems to have, the lowest first; none when it seems to be of one. */
+  storeys: Storey[];
 }
 
 /** A ray met a surface at this height; `up`: it faces the sky. */
@@ -27,17 +39,30 @@ const TALL = 1.9;
 const EVEN = 0.3;
 /** Surfaces this near lie on one another: the foot of a wall on its floor, metres. */
 const TOUCH = 0.02;
+/** A floor and the ceiling under it are no thicker, metres. */
+const SLAB = 0.8;
+/** A floor of one sheet has no underside: what goes with it begins so much under it, metres. */
+const SHEET = 0.1;
+/** A storey has so much floor at one height, square metres and as a share of the largest. */
+const STOREY = [8, 0.1] as const;
 
 /** Columns of the grid gone through in one step: over one spot may lie hundreds of surfaces. */
 const COLUMNS = 128;
 
-/** @param cut where the GM says the roof begins: nobody enters over it */
-export function planOf(triangles: Triangles, w: number, d: number, cut?: number): LevelPlan {
-  return drain(planSteps(triangles, w, d, cut));
+/** What the GM said of the level, metres over its lowest point. */
+export interface Said {
+  /** Where the roof begins: nobody enters over it. */
+  cut?: number;
+  /** The floors of its storeys, the lowest first. */
+  floors?: readonly number[];
+}
+
+export function planOf(triangles: Triangles, w: number, d: number, said?: Said): LevelPlan {
+  return drain(planSteps(triangles, w, d, said));
 }
 
 /** planOf in steps. */
-export function* planSteps(triangles: Triangles, w: number, d: number, cut?: number): Generator<void, LevelPlan, void> {
+export function* planSteps(triangles: Triangles, w: number, d: number, { cut, floors: said }: Said = {}): Generator<void, LevelPlan, void> {
   const step = Math.max(STEP, Math.max(w, d) / SIDE);
   const [nx, nz] = [Math.max(1, Math.ceil(w / step)), Math.max(1, Math.ceil(d / step))];
   const columns: Hit[][] = Array.from({ length: nx * nz }, () => []);
@@ -64,13 +89,50 @@ export function* planSteps(triangles: Triangles, w: number, d: number, cut?: num
     }
   });
   if (all) yield* all;
-  if (budget <= 0) return { roof: null, entry: null };
+  if (budget <= 0) return { roof: null, entry: null, storeys: (said ?? []).map((y) => ({ y, under: y - SHEET })) };
   for (const [i, c] of columns.entries()) {
     c.sort((a, b) => b.y - a.y);
     if (i % COLUMNS === COLUMNS - 1) yield;
   }
   const roof = roofOf(columns);
-  return { roof, entry: yield* entryOf(columns, cut ?? roof ?? Infinity, nx, nz, at) };
+  const floors: number[][] = [];
+  for (const c of columns) if (floors.push(floorsOf(c, cut ?? roof ?? Infinity)) % COLUMNS === 0) yield;
+  const top = columns.reduce((n, c) => Math.max(n, c[0]?.y ?? 0), 0);
+  const heights = said ?? storeysOf(floors, step * step, top);
+  return { roof, entry: entryOf(floors, nx, nz, at), storeys: heights.map((y) => ({ y, under: underOf(columns, y) })) };
+}
+
+/**
+ * The heights with much floor at them, a storey apart from each other: a table top or a landing has little. The highest is
+ * as far under the `top` of the level: in a house without a roof the tops of the walls are as large as a floor, but nothing
+ * stands on them. An open terrace on the roof is not told from them: the GM adds it.
+ */
+function storeysOf(floors: readonly number[][], cell: number, top: number): number[] {
+  const TENTH = 10;
+  const at = new Map<number, number>();
+  for (const f of floors) for (const y of f) if (y <= top - FLOOR_GAP) at.set(Math.round(y * TENTH), (at.get(Math.round(y * TENTH)) ?? 0) + cell);
+  // a floor a little uneven falls into heights side by side
+  const areas = [...at.keys()].map((h) => ({ h, area: [h - 1, h, h + 1].reduce((n, k) => n + (at.get(k) ?? 0), 0), own: at.get(h)! }))
+    .sort((a, b) => b.area - a.area || b.own - a.own);
+  const least = Math.max(STOREY[0], (areas[0]?.area ?? 0) * STOREY[1]);
+  const found: number[] = [];
+  for (const { h, area } of areas) if (area >= least && found.every((x) => Math.abs(x - h) >= FLOOR_GAP * TENTH)) found.push(h);
+  if (found.length < LIMITS.sceneModel.floors.least) return [];
+  const all = floors.flat();
+  return found.slice(0, LIMITS.sceneModel.floors.most).sort((a, b) => a - b).map((h) => {
+    const here = all.filter((y) => Math.abs(y * TENTH - h) <= 1.5).sort((a, b) => a - b);
+    return here[here.length >> 1];
+  });
+}
+
+/** Where the storey with its floor at `y` begins: the lowest of what faces down not far under it, but for a beam or a lamp. */
+function underOf(columns: readonly Hit[][], y: number): number {
+  const undersides = columns.flatMap((c) => {
+    if (!c.some((h) => h.up && Math.abs(h.y - y) <= EVEN)) return [];
+    const low = c.filter((h) => !h.up && h.y < y + TOUCH && h.y > y - SLAB);
+    return low.length > 0 ? [low[low.length - 1].y] : [];
+  }).sort((a, b) => a - b);
+  return undersides.length > 0 ? Math.min(y - TOUCH, undersides[Math.floor(undersides.length * 0.2)]) : y - SHEET;
 }
 
 /** Of what lies over the heads the lowest surface, column by column; most of them agree on where the roof begins. */
@@ -106,9 +168,7 @@ export function floorsOf(column: readonly Hit[], roof: number): number[] {
   }).map((h) => h.y);
 }
 
-function* entryOf(columns: readonly Hit[][], roof: number, nx: number, nz: number, at: (i: number) => number): Generator<void, LevelPlan['entry'], void> {
-  const floors: number[][] = [];
-  for (const c of columns) if (floors.push(floorsOf(c, roof)) % COLUMNS === 0) yield;
+function entryOf(floors: readonly number[][], nx: number, nz: number, at: (i: number) => number): LevelPlan['entry'] {
   const area = new Map<number, number>();
   for (const f of floors) for (const y of f) area.set(Math.round(y / EVEN), (area.get(Math.round(y / EVEN)) ?? 0) + 1);
   // of the storeys that are nearly as large as the largest the lowest

@@ -38,6 +38,8 @@ export interface SceneEditor {
 export interface ScenesTab {
   /** «Настроить карту» or «Настроить уровень» of the scene on the table, as its button opens it. */
   edit(): void;
+  /** The keys go to that button once the list is there: its settings were saved, and the page started anew. */
+  back(): void;
 }
 
 /** The cell of a new scene, metres: five feet (`NEW_MAP` of server/scenes.ts). */
@@ -48,6 +50,7 @@ const BACK_AFTER_MS = 20_000;
 const PARTY_KEY = 'dnd3d-switch-party';
 /** The scene just made, whose map its page offers to set up at once: the id, for this tab of the browser. */
 const FRESH_KEY = 'dnd3d-scene-fresh';
+const SET_UP_KEY = 'dnd3d-scene-set-up';
 
 /** «Понятно» of the first steps was pressed in this browser. */
 const WELCOME_KEY = 'dnd3d-welcome-done';
@@ -119,6 +122,11 @@ export const isFreshScene = (id: string): boolean => session.take(FRESH_KEY) ===
 
 /** The next page of the scene in this tab of the browser opens «Настроить карту» at once. */
 export const markFreshScene = (id: string): void => session.put(FRESH_KEY, id);
+
+/** The page the GM saved the settings of the scene on, before it started anew. Asked once. */
+export const isSetUp = (id: string): boolean => session.take(SET_UP_KEY) === id;
+/** The next page comes back to the button the settings were opened with. */
+export const markSetUp = (id: string): void => session.put(SET_UP_KEY, id);
 
 export type ScenesAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; error: string; /** The map as the server has it, when that is what the refusal is about. */ rev?: string; status?: number; /** The note as the server has it, the same way. */ note?: string };
 
@@ -377,6 +385,8 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       render(nothing, editorHost);
       paint();
     });
+    // the page stood where the list was read
+    editorHost.closest('.gm-pages')?.scrollTo(0, 0);
   }
 
   /** A picture, or a map file with its picture, size, walls and doors (uvtt.ts). */
@@ -553,5 +563,5 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   tab.onShow(() => void load());
   paint();
   void load();
-  return { edit };
+  return { edit, back: () => void (closed = 'edit') };
 }

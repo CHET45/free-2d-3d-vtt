@@ -101,10 +101,7 @@ test('who has rolled initiative reads that the game master is waited for, until 
   assert.equal(word(null, { init: 12 }), 'Инициатива записана, ждём ведущего');
   assert.equal(word(null, { init: 12 }, undefined, 2), null, 'a later round: the fight goes on');
   assert.equal(word('m1', { init: 12 }), 'Вы следующий');
-  assert.equal(word(null, { init: 12 }), null, 'somebody went already');
-  b.socket.fire('delta', { turn: { round: 1, over: true } });
-  dom.flush();
-  assert.equal(word(null, { init: 12 }), 'Инициатива записана, ждём ведущего', 'the next fight');
+  assert.equal(word(null, { init: 12 }), 'Инициатива записана, ждём ведущего', 'the game master took the order back');
   assert.equal(word(null, {}, [{ token: 'm1' }]), null, 'he is not in the order');
 });
 

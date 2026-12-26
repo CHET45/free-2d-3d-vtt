@@ -27,6 +27,12 @@ export function retype(field: TypedField, input: HTMLInputElement): void {
   input.value = carried(field, null) || input.value;
 }
 
+/** At the table nothing of the windows before it is kept: the personal link is a key. */
+export function forgetTyped(): void {
+  carried('nick', null);
+  carried('link', null);
+}
+
 /** A button named in the language it brings. `input`: the field on the screen whose text goes over to the page in that language. */
 export function langLink(field: TypedField, input: () => HTMLInputElement | null): HTMLButtonElement {
   const [id, name] = LANGS.find(([l]) => l !== lang())!;

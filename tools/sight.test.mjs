@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { decodeSight, sightBuildOf, sightHash } from '../shared/sight/file.ts';
 import { sceneBuildId } from './build-id.mjs';
 import { SCENES } from './config.mjs';
+import { testScene } from './scenes-swept.mjs';
 import { buildSight, sightTool } from './sight.mjs';
 
 const TOOL = fileURLToPath(new URL('./sight.mjs', import.meta.url));
@@ -51,7 +52,7 @@ test('the tool writes the example\'s geometry stamped with the build of the sour
 });
 
 test('a scene where nothing blocks sight writes nothing, removes the file of an earlier build and exits 1; things without a box are named', () => {
-  const name = `zz-sight-empty-${process.pid}`;
+  const name = testScene('sight-empty');
   const sceneDir = join(SCENES, name);
   mkdirSync(sceneDir, { recursive: true });
   try {
@@ -127,7 +128,7 @@ function glbOf(parts) {
 }
 
 test('--check tells the files of a scene together and warns when they are over the caps of one file, refusing nothing', () => {
-  const name = `zz-sight-files-${process.pid}`;
+  const name = testScene('sight-files');
   const sceneDir = join(SCENES, name);
   mkdirSync(sceneDir, { recursive: true });
   try {

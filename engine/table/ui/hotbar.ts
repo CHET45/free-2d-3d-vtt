@@ -15,7 +15,7 @@ import type { BarCell, Id } from '../../../shared/model.ts';
 import { formatFeet } from '../../../shared/units.ts';
 import type { AbilityView, CharGm, CharSheet, CharView } from '../../../shared/view.ts';
 import { icon } from '../../shell/icons.ts';
-import { isPhone, onPhone } from '../../shell/phone.ts';
+import { isPhone, isTouch, onPhone } from '../../shell/phone.ts';
 import { toStage } from '../../stage-keys.ts';
 import { magicWords, saveDc, statLabelsOf } from '../state/magic.ts';
 import { cellInfo, pickerGroups, type CellInfo } from '../state/cells.ts';
@@ -42,6 +42,9 @@ const CARD_WIDTH = 340;
 const PICKER_WIDTH = 250;
 /** A press that moves this far is a drag, not a click. */
 const DRAG_PX = 6;
+
+/** What a cell is and how its card opens: by the right button, under a finger by a long press. */
+const lookTitle = (name: string): string => (isTouch() ? t`${name} · долгое касание: подробно` : t`${name} · правый клик: подробно`);
 
 /** The GM's word for an ability that is not effectively approved; players hold no status and get none. */
 export function abilityMark(a: AbilityView): string | null {
@@ -248,7 +251,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
         const item = shown!.items.get(at)!;
         const off = offOf(state.token, item.info);
         return html`<button class="sh-row more-row" type="button" aria-disabled=${off !== null ? 'true' : 'false'}
-          title=${t`${off ?? item.info.name} · правый клик: подробно`}
+          title=${lookTitle(off ?? item.info.name)}
           @click=${(e: Event) => {
             if (off !== null && !item.info.cast) return;
             pop.close();
@@ -390,7 +393,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       sl: true, off: off !== null, aimed, busy: aimed && st !== null && sending(st), draft: mark !== null, missing: info.missing !== null,
     })}
       type="button" data-i=${at} aria-pressed=${String(aimed)} aria-disabled=${off !== null ? 'true' : 'false'}
-      title=${t`${off ?? info.name} · правый клик: подробно`} aria-label=${name}
+      title=${lookTitle(off ?? info.name)} aria-label=${name}
       @click=${(e: Event) => {
         if (swallow) return;
         // a greyed cell that aims answers with the reason (the hint); one that rolls or names nothing does nothing

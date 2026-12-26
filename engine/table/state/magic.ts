@@ -16,6 +16,9 @@ export interface MagicWords {
   stat: string;
   dc: string;
   attack: string;
+  /** The heading of the sheet over the abilities, and who gives them out. */
+  list: string;
+  given: string;
   /** The glyph of the attack on the bottom panel. */
   glyph: string;
   /** The attack inside a sentence. */
@@ -23,19 +26,21 @@ export interface MagicWords {
   /** What the counter list suggests when it is empty. */
   counter: string;
   /** The tips of the fields whose text names these numbers. */
-  tips: { basics: HelpKey; level: HelpKey; stat: HelpKey; dc: HelpKey; attack: HelpKey; prof: HelpKey };
+  tips: { basics: HelpKey; level: HelpKey; stat: HelpKey; dc: HelpKey; attack: HelpKey; prof: HelpKey; list: HelpKey };
 }
 
 export const ENERGY_WORDS: MagicWords = {
   energy: true,
   stat: t('Характеристика ПЭ'), dc: t('Сл техник'), attack: t('Атака ПЭ'), glyph: t('АтПЭ'), attackIn: t('атака техник'), counter: t('Проклятая энергия'),
-  tips: { basics: 'sheet.basics', level: 'sheet.level', stat: 'sheet.ceStat', dc: 'sheet.ceDc', attack: 'sheet.ceAttack', prof: 'sheet.prof' },
+  list: t('Техники'), given: t('Техники назначает ведущий.'),
+  tips: { basics: 'sheet.basics', level: 'sheet.level', stat: 'sheet.ceStat', dc: 'sheet.ceDc', attack: 'sheet.ceAttack', prof: 'sheet.prof', list: 'sheet.techniques' },
 };
 
 export const SPELL_WORDS: MagicWords = {
   energy: false,
   stat: t('Характеристика заклинаний'), dc: t('Сл заклинаний'), attack: t('Атака заклинанием'), glyph: t('АтЗк'), attackIn: t('атака заклинанием'), counter: t('Ячейки 1-го круга'),
-  tips: { basics: 'spell.basics', level: 'spell.level', stat: 'spell.stat', dc: 'spell.dc', attack: 'spell.attack', prof: 'spell.prof' },
+  list: t('Способности'), given: t('Способности назначает ведущий.'),
+  tips: { basics: 'spell.basics', level: 'spell.level', stat: 'spell.stat', dc: 'spell.dc', attack: 'spell.attack', prof: 'spell.prof', list: 'spell.list' },
 };
 
 /**

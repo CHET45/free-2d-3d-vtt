@@ -88,7 +88,7 @@ A finished file to look at is `scenes/example-2d/map.json`.
 
 ```
 scenes/old-mill/
-  level.json            size, roof, entrance, light, doors
+  level.json            size, roof, floors, entrance, light, doors
   level-1a2b3c4d.glb    the level itself
   meta.json             { "title": "Title", "subtitle": "Line under it" }
 ```
@@ -103,6 +103,7 @@ scenes/old-mill/
   "cut": 3,
   "entry": [0, 0, 4],
   "light": "dusk",
+  "floors": [{ "id": "floor-1", "y": 0, "name": "Hall", "told": true }, { "id": "floor-2", "y": 3.2, "name": "Attic" }],
   "doors": [{ "id": "door-n14", "node": "n14", "name": "Door to the yard", "hinge": [-0.6, 6.4], "angle": 90, "free": true }],
   "nodes": [{ "node": "n14", "name": "Door" }]
 }
@@ -114,6 +115,12 @@ units and axes of the file itself: `scale` is how many metres such a unit has, `
 (1, 2 or 3; without it, by none), `box` the bounds of the level. `cut` is the
 height at which the roof begins, `null` means that there is none. Without `cut` and `entry` the table chooses the height and
 the entrance itself. `node` is the number of a part of the file; the parts' own names are in `nodes`, for your eyes alone.
+
+`floors` are the floors from the bottom up, two to twenty of them: `y` is the height of a floor, at least two metres between
+neighbours. Without `floors` the level has one. `name` may be left out, and the button then says “Floor 2”. The players get a
+name only with `"told": true`; without it they see the number. An older version of the program does not know `floors`: it opens
+the level as one floor, and saving **Set up the level** there drops the floors from the file. `campaign/backups/scenes/` has
+them.
 
 The `.glb` here is not the one you uploaded: the table has written it anew without the names of the parts, the author's notes
 and whatever is not drawn. It does not keep the original, so keep it yourself. If you edit `level.json` by hand and make a

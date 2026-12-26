@@ -111,6 +111,8 @@ export interface SceneDef {
   /** Offset of local coordinates (levels, places, walls) in the world. Scenery uses world coordinates. */
   origin?: Vec3;
   levels?: LevelDef[];
+  /** The levels are storeys looked at one at a time, the one looked at without those over it: the page mounts their buttons (engine/level3d/floors.ts), the menu has none. */
+  storeys?: true;
   views: ViewDef[];
   /** The camera target is kept inside this world box. */
   bounds?: { min: Vec3; max: Vec3 };

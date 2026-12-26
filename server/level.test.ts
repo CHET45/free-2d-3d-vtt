@@ -340,6 +340,18 @@ test('«Настроить уровень» writes what the GM may set, over the
   assert.deepEqual(read(dir, 'level.json'), after);
 
   done.length = 0;
+  const [low, high] = [was.box.min[1], was.box.min[1] + 2.5 / was.scale];
+  const floors = [{ id: 'floor-1', y: low, name: 'Зал', told: true }, { id: 'floor-2', y: high, name: 'Тайник' }];
+  const kept = { ...next, doors: after.doors, cut: null };
+  const split = await ask({ ...kept, floors });
+  assert.deepEqual([split.code, done], [200, ['saved']], 'nothing moves for a storey');
+  assert.deepEqual((await level.forGm())?.level.floors, floors);
+  assert.deepEqual((await level.forPlayers())?.level.floors, [{ id: 'floor-1', y: low, name: 'Зал' }, { id: 'floor-2', y: high }], 'a name the GM keeps to himself goes to no player');
+  assert.match((await ask({ ...kept, base: split.body.rev, floors: [floors[0]] })).body.error, /floors/);
+  assert.equal((await ask({ ...kept, base: split.body.rev })).code, 200);
+  assert.deepEqual(read(dir, 'level.json'), after, 'and one level again');
+
+  done.length = 0;
   const wide = await ask({ ...next, scale: was.scale * 2 });
   assert.equal(wide.code, 200);
   assert.deepEqual(done, [[[2, 0.4, 2], 0], 'saved'], 'the figurines go along, up the stairs too');

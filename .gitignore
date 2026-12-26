@@ -8,6 +8,8 @@ server/bin/
 .DS_Store
 .claude-scratch/
 .claude/
+# the scenes of tests that run or were killed (tools/scenes-swept.mjs)
+/scenes/zz--*/
 campaign/backups/
 campaign/.runtime/
 campaign/inbox/

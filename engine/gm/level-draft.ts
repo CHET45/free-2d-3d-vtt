@@ -1,10 +1,12 @@
-// «Настроить уровень» before it is saved, pure: the size and the turn, the roof, the entrance, the light and the doors of
+// «Настроить уровень» before it is saved, pure: the size and the turn, the roof, the storeys, the entrance, the light and the doors of
 // a level. Places are in the file's own units, as level.json keeps them, so another size or turn moves them along.
 
-import { doorEnds, doorSized, placeLevel, tipped, tippedBox } from '../../shared/level.ts';
-import type { Box3, LevelDoor, LevelPage, LevelSetup } from '../../shared/level.ts';
+import type { Storey } from '../level3d/plan.ts';
+import { doorEnds, doorSized, floorsRefusal, placeLevel, tipped, tippedBox } from '../../shared/level.ts';
+import type { Box3, LevelDoor, LevelFloor, LevelPage, LevelSetup } from '../../shared/level.ts';
 import { doorsOf } from '../../shared/level-doors.ts';
 import type { Seen } from '../../shared/level-doors.ts';
+import { t } from '../../shared/i18n.ts';
 import { LIMITS } from '../../shared/limits.ts';
 
 /** `cut` and `entry` absent: what the page finds stays in force. */
@@ -12,11 +14,17 @@ export interface LevelDraft extends LevelSetup { title: string; subtitle: string
 
 export const draftOfLevel = ({ meta, level }: LevelPage): LevelDraft => ({ ...level, title: meta.title, subtitle: meta.subtitle ?? '' });
 
+/** The storeys as they are saved: one is none, and an empty name is none. */
+export const floorsOf = ({ floors = [] }: Pick<LevelDraft, 'floors'>): LevelFloor[] | undefined => (floors.length < LIMITS.sceneModel.floors.least ? undefined
+  : floors.map(({ id, y, name, told }) => ({ id, y, ...(name?.trim() ? { name: name.trim() } : {}), ...(told && name?.trim() ? { told } : {}) })));
 /** What of the draft goes to the server. */
-export const levelBody = ({ box: _, ...rest }: LevelDraft): Omit<LevelDraft, 'box'> => ({ ...rest, light: rest.light ?? 'day' });
+export const levelBody = ({ box: _, floors, ...rest }: LevelDraft): Omit<LevelDraft, 'box'> => {
+  const storeys = floorsOf({ floors });
+  return { ...rest, light: rest.light ?? 'day', ...(storeys ? { floors: storeys } : {}) };
+};
 export const sameLevel = (a: LevelDraft, b: LevelDraft): boolean => JSON.stringify(parts(a)) === JSON.stringify(parts(b));
 const parts = (d: LevelDraft): unknown[] => [
-  d.title.trim(), d.subtitle.trim(), d.scale, d.turn, d.tip ?? 0, d.cut === undefined ? 'found' : d.cut, d.entry ?? null, d.light ?? 'day',
+  d.title.trim(), d.subtitle.trim(), d.scale, d.turn, d.tip ?? 0, d.cut === undefined ? 'found' : d.cut, d.entry ?? null, d.light ?? 'day', floorsOf(d) ?? null,
   d.doors.map((x) => [x.id, x.node, x.name?.trim() || null, x.hinge, x.angle, x.free]),
 ];
 
@@ -29,12 +37,12 @@ export const setTurn = (d: LevelDraft, degrees: number): LevelDraft => ({ ...d, 
 export const tippedSince = (d: Pick<LevelSetup, 'tip'>, was: Pick<LevelSetup, 'tip'>): number => (d.tip ?? 0) - (was.tip ?? 0);
 /**
  * Stood up by a quarter turn more. The places of the model that lay are not those of the one that stands: the roof, the
- * entrance and the doors are looked for anew, but back as it was `saved` what the GM said of it stands again.
+ * storeys, the entrance and the doors are looked for anew, but back as it was `saved` what the GM said of it stands again.
  */
-export function tipLevel({ tip, cut: _, entry: __, ...d }: LevelDraft, saved: LevelDraft): LevelDraft {
+export function tipLevel({ tip, cut: _, entry: __, floors: ___, ...d }: LevelDraft, saved: LevelDraft): LevelDraft {
   const next = (((tip ?? 0) + 1) % 4) as 0 | 1 | 2 | 3;
-  const { tip: was, box, cut, entry, doors } = saved;
-  if (next === (was ?? 0)) return { ...d, ...(was ? { tip: was } : {}), box, ...(cut === undefined ? {} : { cut }), ...(entry ? { entry } : {}), doors };
+  const { tip: was, box, cut, entry, floors, doors } = saved;
+  if (next === (was ?? 0)) return { ...d, ...(was ? { tip: was } : {}), box, ...(cut === undefined ? {} : { cut }), ...(entry ? { entry } : {}), ...(floors ? { floors } : {}), doors };
   return { ...d, ...(next ? { tip: next } : {}), box: tippedBox(d.box, 1), doors: [] };
 }
 /** The parts of a model that `times` more quarter turns stood up. */
@@ -64,6 +72,42 @@ export function roofOf(d: LevelDraft, found: number | null, scale: number): numb
 }
 export const setRoof = (d: LevelDraft, metres: number | null): LevelDraft =>
   ({ ...d, cut: metres === null ? null : d.box.min[1] + Math.min(metres, placeLevel(d).size[1]) / d.scale });
+
+/** A height of the file, metres over the lowest point of the level. */
+export const metresUp = (d: LevelDraft, y: number): number => (y - d.box.min[1]) * d.scale;
+const heightOf = (d: LevelDraft, metres: number): number => d.box.min[1] + metres / d.scale;
+
+const laid = (d: LevelDraft, floors: LevelFloor[]): LevelDraft => ({ ...d, floors: floors.sort((a, b) => a.y - b.y) });
+const freeId = (floors: readonly LevelFloor[]): string => {
+  for (let n = 1; ; n++) if (!floors.some((f) => f.id === `floor-${n}`)) return `floor-${n}`;
+};
+/** The storeys the page found, at these heights over the lowest point of a level of `scale`. */
+export const takeFloors = (d: LevelDraft, found: readonly Storey[], scale: number): LevelDraft =>
+  laid(d, found.map((s, i) => ({ id: `floor-${i + 1}`, y: heightOf(d, s.y * d.scale / scale) })));
+/**
+ * One more storey with its floor at a height of the file; a string: why not. The first one named is over the lowest,
+ * which comes with it: the lowest floor found (`low`, a height of the file) or the bottom of the level.
+ */
+export function addFloor(d: LevelDraft, y: number, low?: number): LevelDraft | string {
+  let floors = d.floors ?? [];
+  if (floors.length >= LIMITS.sceneModel.floors.most) return t`этажей уже ${LIMITS.sceneModel.floors.most}, больше нельзя`;
+  if (floors.length === 0) {
+    const lowest = [low, d.box.min[1]].find((x) => x !== undefined && floorsRefusal(d, [x, y]) === null);
+    if (lowest !== undefined) floors = [{ id: 'floor-1', y: lowest }];
+  }
+  const next = laid(d, [...floors, { id: freeId(floors), y }]);
+  return floorsRefusal(d, next.floors!.map((f) => f.y)) ?? next;
+}
+/** The floor of a storey at so many metres over the lowest point; a string: why not. */
+export function moveFloor(d: LevelDraft, id: string, metres: number): LevelDraft | string {
+  const next = editFloor(d, id, { y: heightOf(d, metres) });
+  return floorsRefusal(d, next.floors!.map((f) => f.y)) ?? next;
+}
+export const editFloor = (d: LevelDraft, id: string, change: Partial<LevelFloor>): LevelDraft => ({ ...d, floors: d.floors?.map((x) => (x.id === id ? { ...x, ...change } : x)) });
+export const dropFloor = ({ floors, ...d }: LevelDraft, id: string): LevelDraft => {
+  const left = floors?.filter((x) => x.id !== id) ?? [];
+  return left.length === 0 ? d : { ...d, floors: left };
+};
 
 export const editDoor = (d: LevelDraft, id: string, change: Partial<LevelDoor>): LevelDraft => ({ ...d, doors: d.doors.map((x) => (x.id === id ? { ...x, ...change } : x)) });
 export const dropDoor = (d: LevelDraft, id: string): LevelDraft => ({ ...d, doors: d.doors.filter((x) => x.id !== id) });

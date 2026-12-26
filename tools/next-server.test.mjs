@@ -12,9 +12,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkedMark } from './build.mjs';
 import { ROOT, SCENES } from './config.mjs';
 import { aheadAllowed, nextServer } from './next-server.mjs';
+import { testScene } from './scenes-swept.mjs';
 
 const WORK = mkdtempSync(join(realpathSync.native(tmpdir()), 'next-server-'));
-const NAMES = ['a', 'b', 'c'].map((n) => `zz-next-${n}-${process.pid}`);
+const NAMES = ['a', 'b', 'c'].map((n) => testScene(`next-${n}`));
 const [A, B, C] = NAMES;
 after(() => {
   for (const n of NAMES) for (const dir of [join(SCENES, n), join(ROOT, 'dist', n)]) rmSync(dir, { recursive: true, force: true });
@@ -225,7 +226,7 @@ syncBuiltinESMExports();
   writeFileSync(join(SCENES, B, 'forbidden.txt'), 'Тайное слово\n');
   four.release();
   await four.going;
-  await until(() => /Возвращаю «zz-next-a/.test(out), () => out);
+  await until(() => /Возвращаю «zz--next-a/.test(out), () => out);
   await on(A);
   writeFileSync(join(SCENES, B, 'forbidden.txt'), '');
   assert.deepEqual((await Promise.all([...pids('ahead'), ...pids('plain')].map(lives))).filter(Boolean).length, 2, 'tools/run.mjs and one server');

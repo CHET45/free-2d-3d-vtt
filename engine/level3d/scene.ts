@@ -5,13 +5,15 @@ import * as THREE from 'three';
 import { viewsOver } from '../map3d/scene.ts';
 import type { SceneBuilder, SceneDef } from '../scene.ts';
 import { t } from '../../shared/i18n.ts';
+import { FLOOR_SLACK } from '../../shared/map2d.ts';
 import { placeLevel } from '../../shared/level.ts';
-import type { Box3, LevelDoor, LevelPage, LevelSetup, Placed } from '../../shared/level.ts';
+import type { Box3, LevelDoor, LevelFloor, LevelPage, LevelSetup, Placed } from '../../shared/level.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import type { Vec3 } from '../../shared/model.ts';
+import { levelAt } from '../levels.ts';
 import { LOOSE } from '../surfaces.ts';
 import { planSteps } from './plan.ts';
-import type { Triangles } from './plan.ts';
+import type { Storey, Triangles } from './plan.ts';
 
 /** The name of a node in the stored model (shared/level-file.ts). */
 const NODE = /^n(\d+)$/;
@@ -30,9 +32,14 @@ export interface LevelFound {
   parts: Map<string, Box3>;
   /** The same parts as they lie in one another; what the file calls them only the GM's page is told. */
   tree: Seen[];
-  /** What the page will find when the level is set up so: the roof in metres over its lowest point, the entrance in the units of the file. */
-  guess(l: LevelSetup): Generator<void, { roof: number | null; entry: Vec3 | null }, void>;
+  /** The storeys the level seems to have, metres over its lowest point; null: not looked for. */
+  storeys: Storey[] | null;
+  /** What the page will find when the level is set up so, whatever storeys the GM named: heights in metres over its lowest point, the entrance in the units of the file. */
+  guess(l: LevelSetup): Generator<void, { roof: number | null; entry: Vec3 | null; storeys: Storey[] }, void>;
 }
+
+/** What a storey is called on the page: its own name, or its number. */
+export const floorName = (floors: readonly LevelFloor[], i: number): string => floors[i].name || t`Этаж ${i + 1}`;
 
 /** Turns, scales and shifts the model to where it stands in the world. */
 export const levelMatrix = ({ turn, shift }: Placed, scale: number): THREE.Matrix4 =>
@@ -180,40 +187,56 @@ function* pieceOf(mesh: THREE.Mesh, corners: Uint32Array): Steps<THREE.Mesh> {
   return piece;
 }
 
-/** What of the model lies wholly over `y`, and the rest. The tops of the walls that end there stay with the walls. */
-function* splitAt(parts: readonly Part[], y: number): Steps<{ roof: THREE.Group; rest: THREE.Group }> {
-  const [roof, rest] = [new THREE.Group(), new THREE.Group()];
+/**
+ * The model cut at heights that go up: what lies wholly over the last of them, over the one before and so on, the lowest
+ * first. The tops of the walls that end at a height stay with the walls.
+ */
+function* cutAt(parts: readonly Part[], heights: readonly number[]): Steps<THREE.Group[]> {
+  const pieces = [0, ...heights].map(() => new THREE.Group());
   for (const part of parts) {
     // the piece keeps the order its file has: a mirrored part is turned right when it is drawn
     const { points: p, own, corners } = yield* shapeOf(part);
-    // both in one array: what goes with the roof from its beginning, the rest from its end
-    const sorted = new Uint32Array(corners.length - (corners.length % 3));
-    let [over, under] = [0, sorted.length];
-    for (let i = 0; i + 2 < corners.length; i += 3) {
-      const [a, b, c] = [corners[i] * 3, corners[i + 1] * 3, corners[i + 2] * 3];
+    const count = Math.floor(corners.length / 3);
+    const of = new Uint8Array(count);
+    const sizes = pieces.map(() => 0);
+    for (let i = 0; i < count; i++) {
+      const [a, b, c] = [corners[i * 3] * 3, corners[i * 3 + 1] * 3, corners[i * 3 + 2] * 3];
       const [ya, yb, yc] = [p[a + 1], p[b + 1], p[c + 1]];
-      const top = Math.max(ya, yb, yc) <= y + SEAM && (p[b] - p[a]) * (p[c + 2] - p[a + 2]) - (p[c] - p[a]) * (p[b + 2] - p[a + 2]) < 0;
-      const at = Math.min(ya, yb, yc) >= y - SEAM && !top ? (over += 3) - 3 : (under -= 3);
-      sorted[at] = own[i];
-      sorted[at + 1] = own[i + 1];
-      sorted[at + 2] = own[i + 2];
-      if (pause(i / 3)) yield;
+      const [low, high] = [Math.min(ya, yb, yc), Math.max(ya, yb, yc)];
+      const up = (p[b] - p[a]) * (p[c + 2] - p[a + 2]) - (p[c] - p[a]) * (p[b + 2] - p[a + 2]) < 0;
+      let k = heights.length;
+      while (k > 0 && (low < heights[k - 1] - SEAM || (up && high <= heights[k - 1] + SEAM))) k--;
+      of[i] = k;
+      sizes[k]++;
+      if (pause(i)) yield;
     }
-    if (over > 0) roof.add(yield* pieceOf(part.mesh, sorted.subarray(0, over)));
-    if (under < sorted.length) rest.add(yield* pieceOf(part.mesh, sorted.subarray(under)));
+    // all in one array, a piece after a piece
+    const sorted = new Uint32Array(count * 3);
+    const ends = sizes.map((_, k) => sizes.slice(0, k).reduce((n, x) => n + x * 3, 0));
+    for (let i = 0; i < count; i++) {
+      const at = ends[of[i]];
+      sorted[at] = own[i * 3];
+      sorted[at + 1] = own[i * 3 + 1];
+      sorted[at + 2] = own[i * 3 + 2];
+      ends[of[i]] += 3;
+      if (pause(i)) yield;
+    }
+    for (const [k, n] of sizes.entries()) if (n > 0) pieces[k].add(yield* pieceOf(part.mesh, sorted.subarray(ends[k] - n * 3, ends[k])));
   }
-  return { roof, rest };
+  return pieces;
 }
 
 /** @param tell called once the scene is being built */
 export function sceneOfLevel({ meta, url, level }: LevelPage, tell?: (found: LevelFound) => void): SceneDef {
   const place = placeLevel(level);
   const { turn, shift, size: [w, h, d] } = place;
+  const floors = (level.floors ?? []).map((f, i, all) => ({ id: f.id, name: floorName(all, i), y: place.at([0, f.y, 0])[1], slack: FLOOR_SLACK }));
   return {
     title: meta.title,
     ...(meta.subtitle ? { subtitle: meta.subtitle } : {}),
     lighting: level.light ?? 'day',
     fog: null,
+    ...(floors.length > 0 ? { levels: floors, storeys: true as const } : {}),
     assets: { [MODEL]: url },
     views: viewsOver(w, d),
     bounds: { min: [0, -0.5, 0], max: [w, h + 1, d] },
@@ -223,28 +246,39 @@ export function sceneOfLevel({ meta, url, level }: LevelPage, tell?: (found: Lev
       const model = modelOf(b, level, without(level));
       const parts = partsOf(model, levelMatrix(place, level.scale));
       const said = typeof level.cut === 'number' ? place.at([0, level.cut, 0])[1] : undefined;
-      const plan = level.cut === undefined || !level.entry ? yield* planSteps(trianglesOf(parts), w, d, said) : null;
+      const plan = level.cut === undefined || !level.entry || floors.length > 0
+        ? yield* planSteps(trianglesOf(parts), w, d, { cut: said, ...(floors.length > 0 ? { floors: floors.map((f) => f.y) } : {}) }) : null;
       const cut = level.cut === null ? null : said ?? plan!.roof;
-      // the tops of the walls the cutaway leaves are no floor (engine/surfaces.ts)
-      b.level().userData[LOOSE] = cut ?? Infinity;
+      // where each storey over the lowest begins, and then the roof
+      const heights = [...(floors.length > 0 ? plan!.storeys.slice(1).map((s) => s.under) : []), ...(cut === null ? [] : [cut])];
+      // the tops of the walls the cutaway or a storey taken off leaves are no floor (engine/surfaces.ts)
+      for (const [i, l] of b.levels.entries()) b.level(l.id).userData[LOOSE] = heights[i] ?? Infinity;
       tell?.({
-        roof: cut, ...boxesOf(modelOf(b, level, undefined)),
+        roof: cut, storeys: plan === null || floors.length > 0 ? null : plan.storeys, ...boxesOf(modelOf(b, level, undefined)),
         *guess(l) {
           const at = placeLevel(l);
           const world = levelMatrix(at, l.scale);
           const over = typeof l.cut === 'number' ? at.at([0, l.cut, 0])[1] : undefined;
-          const { roof, entry } = yield* planSteps(trianglesOf(partsOf(modelOf(b, l, without(l)), world)), at.size[0], at.size[2], over);
-          return { roof, entry: entry && new THREE.Vector3(...entry).applyMatrix4(world.invert()).toArray() };
+          const { roof, entry, storeys } = yield* planSteps(trianglesOf(partsOf(modelOf(b, l, without(l)), world)), at.size[0], at.size[2], { cut: over });
+          return { roof, storeys, entry: entry && new THREE.Vector3(...entry).applyMatrix4(world.invert()).toArray() };
         },
       });
-      const { roof, rest } = cut === null ? { roof: null, rest: model } : yield* splitAt(parts, cut);
-      // a file may hold nothing but its doors, or nothing under the cut
-      if (cut === null ? parts.length > 0 : rest.children.length > 0) yield* b.kit().modelSteps(rest, ...stand);
-      if (roof && roof.children.length > 0) yield* b.roof.modelSteps(roof, ...stand);
+      // a roof said to begin under the floor of a storey takes that storey along
+      const pieces = heights.length === 0 ? [model] : yield* cutAt(parts, heights.map((_, i) => Math.min(...heights.slice(i))));
+      for (const [i, piece] of pieces.entries()) {
+        // a file may hold nothing but its doors, or nothing under a cut
+        if (parts.length === 0 || (heights.length > 0 && piece.children.length === 0)) continue;
+        yield* (cut !== null && i === pieces.length - 1 ? b.roof : b.kit(b.levels[i].id)).modelSteps(piece, ...stand);
+      }
       for (const door of level.doors) {
         const [x, , z] = place.at([door.hinge[0], 0, door.hinge[1]]);
+        const foot = new THREE.Box3();
+        for (const { mesh, matrix } of partsOf(modelOf(b, level, { only: door.node }), levelMatrix(place, level.scale))) {
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+          foot.union(mesh.geometry.boundingBox!.clone().applyMatrix4(matrix));
+        }
         b.object({
-          id: door.id, name: doorName(level.doors, door), door: { hinge: [x, z], angle: door.angle },
+          id: door.id, name: doorName(level.doors, door), level: b.levels[levelAt(b.levels.map((def) => ({ def })), foot.min.y)].id, door: { hinge: [x, z], angle: door.angle },
           ...(door.free ? { traits: { control: { who: 'party', may: ['operate'] } } } : {}),
         }, (k) => k.model(modelOf(b, level, { only: door.node }), ...stand));
         yield;

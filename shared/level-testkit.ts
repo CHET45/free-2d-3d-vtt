@@ -107,6 +107,19 @@ export const HOUSE: Piece[] = [
   { name: 'Roof', blocks: [[[-0.2, 3, -0.2], [12.2, 3.2, 6.2]]] },
   { name: 'Door_01', blocks: [[[-0.03, 0, 0], [0.03, 2.1, 1]]], at: [6, 0, 2.5] },
 ];
+const raised = (blocks: Block[], by: number): Block[] => blocks.map((b) => b.map(([x, y, z]) => [x, y + by, z]) as Block);
+/**
+ * The same house with another storey over it: its floor at 3.2, 0.2 thick, with a hole over the steps in the room on the
+ * right, which go up along x from 8 to 11.6 between z 4.6 and 5.8; the roof at 6.2.
+ */
+export const TWO_STOREYS: Piece[] = [
+  HOUSE[0], HOUSE[1],
+  { name: 'Floor 2', blocks: [[[-0.2, 3, -0.2], [12.2, 3.2, 4.6]], [[-0.2, 3, 4.6], [8, 3.2, 6.2]], [[11.6, 3, 4.6], [12.2, 3.2, 6.2]], [[8, 3, 5.8], [11.6, 3.2, 6.2]]] },
+  { name: 'Stairs', blocks: Array.from({ length: 16 }, (_, i): Block => [[8 + i * 0.225, 0, 4.6], [8.225 + i * 0.225, 0.2 * (i + 1), 5.8]]) },
+  { name: 'Walls 2', blocks: raised(WALLS, 3.2) },
+  { name: 'Roof', blocks: raised(HOUSE[2].blocks, 3.2) },
+  HOUSE[3], { ...HOUSE[3], name: 'Door_02', at: [6, 3.2, 2.5] },
+];
 /** The same blocks `k` times as big. */
 export const scaled = (pieces: Piece[], k: number): Piece[] => pieces.map((p) => ({
   ...p, blocks: p.blocks.map((b) => b.map((c) => c.map((x) => x * k)) as Block), ...(p.at ? { at: p.at.map((x) => x * k) as Point } : {}),

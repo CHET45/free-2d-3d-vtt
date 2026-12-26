@@ -7,6 +7,7 @@ import { sceneOfMap } from '../map3d/scene.ts';
 import { otherView } from '../net/view-switch.ts';
 import type { ScenePage } from '../../shared/map2d.ts';
 import { lookAtPoint } from '../net/marks.ts';
+import { calledLook } from './call-look.ts';
 import { mountGmFloors } from './floors.ts';
 import { startGmSession } from './net.ts';
 import { isFreshScene, markFreshScene } from './scenes-tab.ts';
@@ -33,18 +34,10 @@ export function startRaisedGm(page: ScenePage): void {
       return {
         grouped: (group) => void mountGmFloors(table, { floors, buttons, map: page.map, size: page.size, look: (p) => lookAtPoint(ctx, new THREE.Vector3(...p)) }, group),
         call() {
-          const { id, y } = floors.now();
-          const { camera, controls } = ctx.rig;
-          const target = controls.target.clone();
-          // the players' pages tell the floor by the height of the spot looked at
-          if (floors.of(target.y) !== floors.at()) {
-            const way = target.clone().sub(camera.position);
-            if (way.y < -0.01) target.copy(camera.position).addScaledVector(way, (y - camera.position.y) / way.y);
-            target.y = y;
-          }
+          const { id } = floors.now();
           const everybody = id === null || floors.open(id);
           return {
-            position: camera.position.toArray(), target: target.toArray(),
+            ...calledLook(ctx, floors),
             said: everybody ? t('Камеры игроков летят к вашему виду') : t('К вашему виду летят камеры тех, кто знает этот этаж'),
           };
         },

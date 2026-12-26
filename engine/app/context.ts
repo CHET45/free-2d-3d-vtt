@@ -17,11 +17,11 @@ import type { CameraRig } from '../world/camera.ts';
 import type { SceneLights } from '../world/lights.ts';
 import type { LightPreset } from '../world/time.ts';
 
-/** The floors of a raised map, which come and go while the page runs (engine/map3d/storeys.ts): levels over the built one, one of them looked at. */
+/** The floors looked at one at a time: those of a raised map, which come and go while the page runs (engine/map3d/storeys.ts), and the storeys a level was built with (engine/level3d/floors.ts). */
 export interface Storeys {
   /** The levels over the built one, the lowest first, with the places of all; the places of a level taken away go with it. `ground`: the built one's name now. */
   set(levels: ReadonlyArray<{ def: LevelDef; group: THREE.Group }>, places: readonly Place[], ground: string): void;
-  /** The place of the level looked at, 0 the built one: those over it are hidden. */
+  /** The place of the level looked at, from the lowest: those over it are hidden, and the camera goes to its height with the same look. */
   show(i: number): void;
   /**
    * Whoever asks for a level to be seen (a place, a figurine to look at) asks `go`, which chooses that one alone; the

@@ -2,11 +2,11 @@
 
 import { nameKey } from '../../shared/ids.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
-import { feetSpots } from '../../shared/objects/feet.ts';
+import { feetOf, feetSpots, freeSpot } from '../../shared/objects/feet.ts';
 import { catalogOf, CONSTRUCT_ABILITY, CONSTRUCT_LIST, d20Face, makeOf } from '../../shared/objects/traits/jjk/construct.ts';
 import type { ObjectOp, ObjectRequests, RollVis } from '../../shared/protocol.ts';
 import { modifier } from '../../shared/sheet-calc.ts';
-import { owns } from '../../shared/view.ts';
+import { objectHidden, owns } from '../../shared/view.ts';
 import type { Actor } from '../../shared/view.ts';
 import { captureWorld, changeLines } from '../chronicle-diff.ts';
 import { constructThing, makeThing, objectSet, takeFromStash } from '../object-ops.ts';
@@ -64,10 +64,11 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
     const at: Vec3 = [t.p[0], t.p[1], t.p[2]];
     const open = (p: Vec3): boolean => walls.within(p) && !walls.stops([at, p]) && !w.masked(p) && !w.unseen(a, p)
       && (!fogHides() || fog.walked(at, [], p, t.up));
-    const spots = feetSpots(at, op.at, Math.hypot(op.at[0] - at[0], op.at[2] - at[2]));
-    // as the page laid it: its floor is known there
-    spots[0] = op.at;
-    return { ...op, at: spots.find(open) ?? at };
+    // of `at` the side alone, and the floor there, which a page with a scene knows: a spot further off would ask of walls he is not at
+    const y = Math.abs(op.at[1] - at[1]) < 1.5 ? op.at[1] : at[1];
+    const spots = feetSpots(at, op.at, feetOf(w.char(t.char)?.look.scale)).map(([x, , z]): Vec3 => [x, y, z]);
+    const lying = [...w.objects()].filter((o) => o.id !== op.id && o.carrier === undefined && o.wreck === null && o.body.kind !== 'zone' && !objectHidden(w, a, o));
+    return { ...op, at: freeSpot(spots, lying.map((o) => o.p), open) ?? at };
   };
 
   return {

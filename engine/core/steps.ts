@@ -28,6 +28,16 @@ export function nextTask(): Promise<void> {
 /** Under this a slice of steps lets a 60 Hz screen miss no more than two frames. */
 export const SLICE_MS = 30;
 
+/** The steps for as long as they are `wanted`; null once nobody waits for their result any more. */
+export function* whileWanted<T>(steps: Generator<unknown, T, void>, wanted: () => boolean): Generator<void, T | null, void> {
+  while (wanted()) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    yield;
+  }
+  return null;
+}
+
 /** Runs the steps in slices of about `sliceMs`, a task each. */
 export async function runSliced<T>(steps: Generator<unknown, T, void>, sliceMs = SLICE_MS, now = () => performance.now()): Promise<T> {
   let from = now();

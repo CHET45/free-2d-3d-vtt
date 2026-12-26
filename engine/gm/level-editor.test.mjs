@@ -17,6 +17,8 @@ const tick = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
 };
 
+globalThis.IntersectionObserver ??= class { observe() {} disconnect() {} };
+
 /** The page of the house as it opens: its scene is built, its light and its input are pretended. */
 async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], level: more = {}, blind = null } = {}) {
   const read = readLevelFile(levelGlb([...HOUSE, { name: 'Shutter', blocks: [[[3, 0, 5.9], [4, 2, 5.98]]] }]));
@@ -47,7 +49,7 @@ async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], leve
   let ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
   const ctx = {
     scene: root, built, renderer: { localClippingEnabled: false }, state: { cutaway: false }, rig: { rayAt: () => ray },
-    onToggle: () => () => {}, setToggle: (id, on) => { ctx.state[id] = on; }, spawnPoint: () => built.home.clone().setY(0.2), markDirty() {}, markShadows() {},
+    shownAt: () => true, onToggle: () => () => {}, setToggle: (id, on) => { ctx.state[id] = on; }, spawnPoint: () => built.home.clone().setY(0.2), markDirty() {}, markShadows() {},
     setTime: (t) => times.push(t), ui: {
       hud,
       flashHint(h) {

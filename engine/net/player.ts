@@ -100,6 +100,8 @@ function shadeUnseen(table: Table3D): SceneFog {
 export interface PlayerPage {
   /** What the page of a flat map raised adds to the table once its layers are there (engine/map3d); `resync` asks the server for a new snapshot. */
   extend?(table: Table3D, resync: () => void): void;
+  /** The storeys of a level (engine/level3d/floors.ts). */
+  floors?(table: Table3D): unknown;
 }
 
 /** Everything up to the name runs at once, so that nothing the server sends after the connect can be missed. */
@@ -126,6 +128,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   });
   if (o.extend) o.extend(table, () => void socket.disconnect().connect());
   else attachSketch3d(table, null);
+  const storeys = Boolean(o.floors?.(table));
   socket.on('connect', () => void clock.measure());
   const { store } = table;
   // a flat map's walls come with the snapshot, the fog of a scene of code right after it
@@ -134,7 +137,7 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   // a television goes after the whole party; its map is dark where nobody saw, and it is told so
   let walled = false;
   const screen = tv ? mountTv(table, socket, key, {
-    camera: tvCamera3d(ctx, fog === null),
+    camera: tvCamera3d(ctx, fog === null || storeys),
     dark: fog?.on ?? (() => walled),
     ...(fog ? { cover: fog.cover } : {}),
     onDark(fn) {

@@ -7,7 +7,7 @@ import { levelAt } from '../../levels.ts';
 import type { TvCamera } from './follow.ts';
 import { framePose, keepsPose, tvSide, type Pose } from './pose.ts';
 
-/** @param raised a flat map raised: its floors choose themselves which of them is seen (`showLevelAt`) */
+/** @param raised a flat map raised, or a level of storeys: its floors choose themselves which of them is seen (`showLevelAt`) */
 export function tvCamera3d(ctx: AppContext, raised: boolean): TvCamera {
   const { rig, built } = ctx;
   const first = ctx.def.views[0];

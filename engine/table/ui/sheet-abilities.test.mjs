@@ -1,4 +1,4 @@
-// «Техники» of the sheet (the approved mockup's #techs): the assigned abilities as `.item.x`
+// «Техники» of the sheet, at a table without cursed energy «Способности» (the approved mockup's #techs): the assigned abilities as `.item.x`
 // rows in the order of the panel — glyph and name, the cost as chips; a click opens the description, the range and «на
 // панель» (F1's slot); the GM's block of assigning under them in «Правка» (`sheetExtra('main', …)`).
 
@@ -37,7 +37,7 @@ test('the old tab id «abilities» opens «Персонаж», where the techniq
   dom.flush();
   assert.deepEqual(tabs(b).map(text), ['Персонаж', 'О себе']);
   assert.equal(main(b).hidden, false);
-  assert.ok(main(b).querySelectorAll('h4').some((h) => text(h) === 'Техники'));
+  assert.ok(main(b).querySelectorAll('h4').some((h) => text(h) === 'Способности'));
   click(byText(drawer(b), '.sheet-tabs button', 'О себе'));
   dom.flush();
   assert.equal(main(b).hidden, true);
@@ -59,7 +59,7 @@ test('the rows follow the order of the panel: glyph and name, the cost as chips;
   assert.equal(text(open.querySelector('.more .ln .sh-chip')), 'дальность: 18 м (60 фт)');
   assert.ok(byText(open, 'button', 'на панель'), 'the owner may put it on the panel');
   assert.equal(section(b).querySelectorAll('input, textarea').length, 0);
-  assert.equal(text(section(b).querySelector('.hint')), 'Техники назначает ведущий.');
+  assert.equal(text(section(b).querySelector('.hint')), 'Способности назначает ведущий.');
   click(open.querySelector('.t'));
   dom.flush();
   assert.equal(rows(b)[1].querySelector('.more'), null);
@@ -134,4 +134,41 @@ test('on a phone the list says where abilities are cast from: there are neither 
   globalThis.matchMedia = (query) => ({ matches: /max-width: 760px/.test(query), media: query, addEventListener() {}, removeEventListener() {} });
   t.after(() => { globalThis.matchMedia = was; });
   assert.equal(said(owner()), true);
+});
+
+test('at a table with cursed energy the section is «Техники»', () => {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = tableBench();
+  const s = snapshot({ chars: [sheet('yuli', 'Юлий', { abilities: ['blue'] })], abilities: [BLUE] });
+  s.table.campaign.energy = true;
+  b.connect(s);
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  assert.ok(main(b).querySelectorAll('h4').some((h) => text(h) === 'Техники'));
+  assert.equal(text(section(b).querySelector('.hint')), 'Техники назначает ведущий.');
+});
+
+test('on a phone the sheet begins with the way to the abilities; it unfolds them and goes there', async (t) => {
+  const was = globalThis.matchMedia;
+  t.after(() => { globalThis.matchMedia = was; });
+  let b = owner();
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  assert.equal(main(b).querySelector('.sheet-jump'), null, 'a computer has the cells');
+  dom.reset();
+  globalThis.matchMedia = (query) => ({ matches: /max-width: 760px/.test(query), media: query, addEventListener() {}, removeEventListener() {} });
+  b = owner();
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  click(main(b).querySelector('[data-fold="tech"] .sheet-fold'));
+  dom.flush();
+  assert.equal(section(b), null, 'folded');
+  click(main(b).querySelector('.sheet-jump'));
+  dom.flush();
+  assert.ok(section(b));
+  dom.reset();
+  b = owner([], []);
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  assert.equal(main(b).querySelector('.sheet-jump'), null, 'nothing to go to');
 });

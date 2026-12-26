@@ -1,4 +1,4 @@
-// The roof and the entrance of a level found by rays dropped through it.
+// The roof, the storeys and the entrance of a level found by rays dropped through it.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -62,7 +62,7 @@ test('nobody enters on the roof, in a wall or in a doorway narrower than two ste
   // the rooms full of things: the top of the roof is by far the largest open floor
   const things = [wall([0, 0.2, 0], [12, 1, 2]), wall([0, 0.2, 6], [12, 1, 8])];
   for (const cut of [undefined, 3]) {
-    const { entry } = planOf(boxes(FLOOR, ROOF, ...things), 12, 8, cut);
+    const { entry } = planOf(boxes(FLOOR, ROOF, ...things), 12, 8, { cut });
     assert.ok(entry);
     near(entry[1], 0.2);
     assert.ok(entry[2] > 2 && entry[2] < 6, `${entry}`);
@@ -82,14 +82,51 @@ test('nobody enters on the roof, in a wall or in a doorway narrower than two ste
 });
 
 test('nothing under the rays: no roof and no entrance', () => {
-  assert.deepEqual(planOf(() => {}, 12, 8), { roof: null, entry: null });
-  assert.deepEqual(planOf((each) => each(0, 0, 0, 0, 5, 0, 5, 5, 0), 12, 8), { roof: null, entry: null });
-  assert.deepEqual(planOf((each) => each(NaN, 0, 0, 0, 5, NaN, 5, 5, 0), 12, 8), { roof: null, entry: null });
+  assert.deepEqual(planOf(() => {}, 12, 8), { roof: null, entry: null, storeys: [] });
+  assert.deepEqual(planOf((each) => each(0, 0, 0, 0, 5, 0, 5, 5, 0), 12, 8), { roof: null, entry: null, storeys: [] });
+  assert.deepEqual(planOf((each) => each(NaN, 0, 0, 0, 5, NaN, 5, 5, 0), 12, 8), { roof: null, entry: null, storeys: [] });
 });
 
 test('a file of huge triangles laid over each other ends the search, not the page', () => {
   const start = performance.now();
   const plan = planOf((each) => { for (let i = 0; i < 100_000; i++) each(0, i, 0, 0, i, 1000, 1000, i, 1000); }, 1000, 1000);
-  assert.deepEqual(plan, { roof: null, entry: null });
+  assert.deepEqual(plan, { roof: null, entry: null, storeys: [] });
   assert.ok(performance.now() - start < 20_000);
+});
+
+test('the storeys are told by their floors, each from the underside of its slab; tables, landings and a level of one floor are none', () => {
+  const two = [FLOOR, wall([0, 3, 0], [12, 3.2, 8]), wall([0, 6.2, 0], [12, 6.4, 8])];
+  const table = wall([1, 0.2, 1], [6, 1.1, 5]);
+  const beam = wall([0, 2.6, 4], [12, 3, 4.6]);
+  const { storeys } = planOf(boxes(...two, table, beam), 12, 8);
+  assert.deepEqual(storeys.map((s) => [s.y, s.under].map((x) => Math.round(x * 100) / 100)), [[0.2, 0], [3.2, 3]]);
+  assert.deepEqual(planOf(boxes(FLOOR, ROOF, table), 12, 8).storeys, []);
+  assert.deepEqual(planOf(boxes(...two, wall([0, 4.4, 0], [2, 4.6, 2])), 12, 8).storeys.length, 2, 'a landing');
+  // the GM says where they are, a little off the floors themselves
+  assert.deepEqual(planOf(boxes(...two), 12, 8, { floors: [0, 3.1] }).storeys.map((s) => [s.y, Math.round(s.under * 100) / 100]), [[0, -0.02], [3.1, 3]]);
+});
+
+test('the tops of the walls of a level open to the sky are no storey of it: nothing rises over them', () => {
+  const ring = (y0: number, y1: number, d: number): Block[] => [
+    wall([0, y0, 0], [12, y1, d]), wall([0, y0, 8 - d], [12, y1, 8]), wall([0, y0, 0], [d, y1, 8]), wall([12 - d, y0, 0], [12, y1, 8]), wall([5.8, y0, 0], [6.2, y1, 8]),
+  ];
+  const wide = (blocks: Block[]): number[] => planOf(boxes(...blocks), 12, 8).storeys.map((s) => Math.round(s.y * 10) / 10);
+  assert.deepEqual(wide([FLOOR, ...ring(0.2, 3.2, 0.5)]), [], 'a house without its roof');
+  // a large field of low walls, as thin as they are drawn
+  const rows = Array.from({ length: 14 }, (_, i) => wall([0, 0.2, 1 + i * 4], [60, 2.8, 1.5 + i * 4]));
+  assert.deepEqual(planOf(boxes(wall([0, 0, 0], [60, 0.2, 60]), ...rows), 60, 60).storeys, [], 'a labyrinth');
+  // under its roof the upper of two storeys stays
+  assert.deepEqual(wide([FLOOR, ...ring(0.2, 3, 0.5), wall([0, 3, 0], [12, 3.2, 8]), ...ring(3.2, 6, 0.5), wall([0, 6, 0], [12, 6.2, 8])]), [0.2, 3.2]);
+  // a terrace on the roof with a parapet is added by hand
+  assert.deepEqual(wide([FLOOR, ...ring(0.2, 3, 0.5), wall([0, 3, 0], [12, 3.2, 8]), ...ring(3.2, 4.2, 0.5)]), []);
+});
+
+test('a floor of one sheet goes with its own storey', () => {
+  const sheet: Triangles = (each) => {
+    boxes(FLOOR)(each);
+    each(0, 3, 0, 0, 3, 8, 12, 3, 8);
+    each(0, 3, 0, 12, 3, 8, 12, 3, 0);
+  };
+  const { storeys } = planOf(sheet, 12, 8, { cut: 9, floors: [0.2, 3] });
+  near(storeys[1].under, 2.9);
 });

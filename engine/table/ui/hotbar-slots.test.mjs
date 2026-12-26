@@ -554,3 +554,11 @@ test('the card of a cell closes when the page becomes a phone: its cell and «П
   dom.flush();
   assert.equal(card(b), null);
 });
+
+test('under a finger a cell is titled by a long press: there is no right button', (t) => {
+  const was = globalThis.matchMedia;
+  t.after(() => { globalThis.matchMedia = was; });
+  globalThis.matchMedia = (query) => ({ matches: query === '(pointer: coarse)', media: query, addEventListener() {}, removeEventListener() {} });
+  const { b } = playing();
+  assert.equal(slots(b)[0].title, 'Синий · долгое касание: подробно');
+});

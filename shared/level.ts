@@ -4,6 +4,7 @@
 import { isPlainObject } from './checkers.ts';
 import { isId } from './ids.ts';
 import { LIMITS } from './limits.ts';
+import { FLOOR_GAP } from './map2d.ts';
 import type { Id, Vec3 } from './model.ts';
 
 export const LEVEL_FILE = 'level.json';
@@ -33,6 +34,17 @@ export interface LevelDoor {
   free: boolean;
 }
 
+/** A storey of the level, from its floor up to the floor of the next one. */
+export interface LevelFloor {
+  id: Id;
+  /** The height of its floor in the file. */
+  y: number;
+  /** Absent: «Этаж 2», by its place. */
+  name?: string;
+  /** The players read the name too. Of a storey without it they get the number alone. */
+  told?: true;
+}
+
 /** What makes the scene, the same on every page. */
 export interface LevelSetup {
   /** Metres in a unit of the file. */
@@ -48,6 +60,8 @@ export interface LevelSetup {
   /** Where figurines enter. Absent: the page finds a place. */
   entry?: Vec3;
   light?: (typeof LEVEL_LIGHTS)[number];
+  /** The storeys, the lowest first; the one looked at hides those over it. Absent: the level is one storey, all of it always in sight. */
+  floors?: LevelFloor[];
   doors: LevelDoor[];
 }
 
@@ -84,6 +98,9 @@ export interface LevelGmPage extends LevelPage {
   credits?: string;
 }
 
+/** What of the storeys a player's page gets: all of the model goes there, but not a name the GM keeps to himself. */
+const playersFloors = (floors: readonly LevelFloor[]): LevelFloor[] => floors.map((f) => ({ id: f.id, y: f.y, ...(f.told && f.name ? { name: f.name } : {}) }));
+
 /** What of a level a player's page gets: each field by its name, so a new one stays the GM's until it is put here. */
 export function playersLevel(l: Level): LevelSetup {
   return {
@@ -91,6 +108,7 @@ export function playersLevel(l: Level): LevelSetup {
     ...(l.cut === undefined ? {} : { cut: l.cut }),
     ...(l.entry ? { entry: l.entry } : {}),
     ...(l.light ? { light: l.light } : {}),
+    ...(l.floors ? { floors: playersFloors(l.floors) } : {}),
     doors: l.doors.map((d) => ({ id: d.id, node: d.node, ...(d.name ? { name: d.name } : {}), hinge: d.hinge, angle: d.angle, free: d.free })),
   };
 }
@@ -142,6 +160,12 @@ export function insideOf({ min, max }: Box3, p: Readonly<Vec3>): boolean {
   return p.every((x, k) => x >= min[k] - near && x <= max[k] + near);
 }
 
+/** Why the storeys of a level do not stand so, or null. */
+export function floorsRefusal({ scale, box }: Pick<LevelSetup, 'scale' | 'box'>, heights: readonly number[]): string | null {
+  if (heights.some((y) => !insideOf(box, [box.min[0], y, box.min[2]]))) return 'высота этажа — число между низом и верхом уровня';
+  return heights.some((y, i) => i > 0 && (y - heights[i - 1]) * scale < FLOOR_GAP - 1e-6) ? `этажи идут снизу вверх, между полами хотя бы ${FLOOR_GAP} м` : null;
+}
+
 /** Whether a part standing in this box is of a door's size and as thin, at so many metres in a unit. */
 export function doorSized({ min, max }: Box3, scale: number): boolean {
   const [w, h, d] = max.map((x, k) => (x - min[k]) * scale);
@@ -178,7 +202,7 @@ const line = (v: unknown, max: number): v is string => typeof v === 'string' && 
 export function readLevel(raw: unknown): LevelRead {
   const no = (msg: string): LevelRead => ({ ok: false, msg: `${LEVEL_FILE}: ${msg}` });
   if (!isPlainObject(raw) || raw.v !== 1) return no('это не описание уровня');
-  const { file, scale, turn, tip, box, cut, entry, light, doors, nodes, source, credits } = raw;
+  const { file, scale, turn, tip, box, cut, entry, light, floors, doors, nodes, source, credits } = raw;
   if (typeof file !== 'string' || !LEVEL_MODEL_RE.test(file)) return no('в поле file нет имени модели');
   if (!num(scale, ...SCALES)) return no('масштаб scale должен быть больше нуля');
   if (!num(turn, -360, 360)) return no('поворот turn — градусы от -360 до 360');
@@ -191,6 +215,19 @@ export function readLevel(raw: unknown): LevelRead {
   if (light !== undefined && !LEVEL_LIGHTS.some((x) => x === light)) return no(`свет light — ${LEVEL_LIGHTS.join(', ')}`);
   const wrong = sizeRefusal(size);
   if (wrong) return no(wrong);
+  const storeys: LevelFloor[] = [];
+  if (floors !== undefined) {
+    const { least, most } = LIMITS.sceneModel.floors;
+    if (!Array.isArray(floors) || floors.length < least || floors.length > most) return no(`floors — список этажей снизу вверх, от ${least} до ${most}`);
+    for (const [i, f] of floors.entries()) {
+      const sound = isPlainObject(f) && isId(f.id) && num(f.y, -FAR, FAR) && (f.name === undefined || line(f.name, LIMITS.title)) && (f.told === undefined || typeof f.told === 'boolean');
+      if (!sound) return no(`этаж ${i + 1} записан неверно`);
+      if (storeys.some((x) => x.id === f.id)) return no(`этаж ${i + 1} записан дважды`);
+      storeys.push({ id: f.id as Id, y: f.y as number, ...(f.name === undefined ? {} : { name: f.name as string }), ...(f.told === true ? { told: true } : {}) });
+    }
+    const stand = floorsRefusal(size, storeys.map((f) => f.y));
+    if (stand) return no(stand);
+  }
   if (!Array.isArray(doors) || doors.length > LIMITS.sceneModel.doors) return no(`doors — список не длиннее ${LIMITS.sceneModel.doors}`);
   const names = (Array.isArray(nodes) ? nodes : []).filter((n): n is LevelNode => isPlainObject(n) && typeof n.node === 'string' && typeof n.name === 'string');
   const known = new Set(names.map((n) => n.node));
@@ -210,6 +247,7 @@ export function readLevel(raw: unknown): LevelRead {
     value: {
       v: 1, file, ...size, doors: read, nodes: names.map(({ node, name }) => ({ node, name })),
       ...(cut === undefined ? {} : { cut }), ...(entry ? { entry } : {}), ...(light ? { light: light as Level['light'] } : {}),
+      ...(storeys.length > 0 ? { floors: storeys } : {}),
       ...(line(source, 200) ? { source } : {}), ...(line(credits, 500) ? { credits } : {}),
     },
   };

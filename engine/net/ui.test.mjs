@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { DEFAULT_SWITCHES } from '../../shared/model.ts';
 import { askName, createNotices, createToasts, showKeyNeeded, switchToasts } from './ui.ts';
+import { forgetTyped } from '../shell/lang-link.ts';
 
 beforeEach(() => dom.reset());
 
@@ -165,6 +166,10 @@ test('the windows before the table offer the page in the other language: the men
     showKeyNeeded();
     assert.equal(document.querySelector('.net-key input').value, 'http://table.test/#key=abc', 'each field its own');
     for (const field of ['nick', 'link']) assert.equal(sessionStorage.getItem(`dnd3d:typed:${field}`), null);
+    links[1].dispatchEvent(new Event('click'));
+    assert.notEqual(sessionStorage.getItem('dnd3d:typed:link'), null);
+    forgetTyped();
+    assert.equal(sessionStorage.getItem('dnd3d:typed:link'), null, 'at the table no key is left in the tab');
   } finally {
     localStorage.removeItem('dnd3d:lang');
     globalThis.location = was;

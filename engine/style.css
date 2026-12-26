@@ -281,6 +281,11 @@ body:has([data-modal]) .help-overlay { display: none; }
   transition: opacity 0.25s;
 }
 .hint-chip:not(.show) { display: none; }
+/* a phone on its side: beside the button that ends the tool, not across the little that is left of the scene */
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .hud > .sh-above:has(> .hint-chip.show) { flex-flow: row wrap; justify-content: center; }
+  .hint-chip { max-width: min(100%, 420px); padding: 5px 10px; font-size: 12px; }
+}
 @starting-style { .hint-chip.show { opacity: 0; } }
 
 /* Scroll device choice in the help card */

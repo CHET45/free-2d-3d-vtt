@@ -1,13 +1,13 @@
 // «Настроить уровень»: the settings of the level on the table (a 3D scene out of a GLB file) in the console's section
-// «Сцены» (scenes-tab.ts): the name, the size and the turn, the roof, the entrance, the light and the doors. What the
-// server and the page guessed is shown first; a change is seen at once over the level as it stands (level-preview.ts), and
+// «Сцены» (scenes-tab.ts): the name, the size and the turn, the roof, the storeys, the entrance, the light and the doors. What
+// the server and the page guessed is shown first; a change is seen at once over the level as it stands (level-preview.ts), and
 // «Сохранить» writes level.json, with which every page starts anew (engine/net/scene-follow.ts).
 
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import type { InputMode } from '../input-core.ts';
-import { runSliced } from '../core/steps.ts';
-import { doorName } from '../level3d/scene.ts';
+import { runSliced, whileWanted } from '../core/steps.ts';
+import { doorName, floorName } from '../level3d/scene.ts';
 import type { LevelFound } from '../level3d/scene.ts';
 import { LOOK_FAR, lookAtPoint } from '../net/marks.ts';
 import { holdScene, sceneLeaving } from '../net/scene-follow.ts';
@@ -18,25 +18,31 @@ import type { Tpl } from '../table/ui/view.ts';
 import { isTouch } from '../shell/phone.ts';
 import { decimal, heard, t } from '../../shared/i18n.ts';
 import { LEVEL_SIDE, placeLevel, sizeRefusal, tippedBox } from '../../shared/level.ts';
-import type { Box3, LevelDoor, LevelGmPage } from '../../shared/level.ts';
+import type { Box3, LevelDoor, LevelFloor, LevelGmPage } from '../../shared/level.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { metresToFeet } from '../../shared/units.ts';
 import {
-  addDoor, draftOfLevel, dropDoor, editDoor, flipHinge, guessDoors, levelBody, roofOf, sameLevel, setRoof, setTurn, setWidth, tippedSince, tippedTree, tipLevel,
+  addDoor, addFloor, draftOfLevel, dropDoor, dropFloor, editDoor, editFloor, flipHinge, guessDoors, levelBody, metresUp, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, takeFloors, tippedSince,
+  tippedTree, tipLevel,
 } from './level-draft.ts';
 import type { LevelDraft } from './level-draft.ts';
 import { CELL, createLevelPreview, TALL } from './level-preview.ts';
 import type { LevelGuess } from './level-preview.ts';
-import { postScenes, type SceneEditor } from './scenes-tab.ts';
+import { markSetUp, postScenes, type SceneEditor } from './scenes-tab.ts';
 
-type Tool = 'entry' | 'door';
+/** The page looks through the level this long after the last change, ms: a turn is often three. */
+const PAUSE = 300;
+
+type Tool = 'entry' | 'floor' | 'door';
 const HINT: Record<Tool, string> = {
   entry: t('Щёлкните по полу, где появляются новые фигурки игроков. Esc — отмена'),
+  floor: t('Щёлкните по полу этажа. Esc — отмена'),
   door: t('Щёлкните по двери на сцене. Esc — отмена'),
 };
 const HINT_TOUCH: Record<Tool, string> = {
   entry: t('Коснитесь места, где появляются новые фигурки игроков'),
+  floor: t('Коснитесь пола этажа'),
   door: t('Коснитесь двери на сцене'),
 };
 const LIGHTS: ReadonlyArray<readonly [NonNullable<LevelDraft['light']>, string]> = [['day', t('день')], ['dusk', t('сумерки')], ['night', t('ночь')]];
@@ -65,16 +71,17 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
   function open(host: HTMLElement, close: () => void): void {
     const saved = draftOfLevel(scene);
     let draft = saved;
-    let chosen: string | null = null;
+    let chosen: { door: string | null; floor: string | null } = { door: null, floor: null };
     let tool: Tool | null = null;
     let saving = false;
     let asking = false;
     let error = '';
     /** What a field was not given: under which one, and why. */
     let fault: { label: string; text: string } | null = null;
-    let guess: LevelGuess = { roof: found.roof, scale: scene.level.scale, entry: null };
-    /** A later change asks for another guess: the one before says nothing any more. */
+    let guess: LevelGuess = { roof: found.roof, storeys: found.storeys, scale: scene.level.scale, entry: null };
+    /** A later change asks for another guess: the one before ends where it is. */
     let asked = 0;
+    let pause = 0;
     let blind: string | null = null;
     /** The level the draft is saved over, and a later one somebody else has saved since. */
     let base = scene.rev;
@@ -109,19 +116,35 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
       const now = tippedTree(tree, tippedSince(next, saved));
       const stoodUp = next.tip !== draft.tip;
       const was = !stoodUp ? draft.scale : next.doors === saved.doors ? saved.scale : null;
-      if (stoodUp) guess = { roof: null, scale: next.scale, entry: null };
+      if (stoodUp) guess = { roof: null, storeys: null, scale: next.scale, entry: null };
       set(guessDoors(next, now, was === null ? null : { tree: now, scale: was }, saved.doors));
+      search();
+    }
+    function search(): void {
       const mine = ++asked;
       const at = draft;
-      void runSliced(found.guess(at)).then(({ roof, entry }) => {
-        if (over || mine !== asked) return;
-        guess = { roof, scale: at.scale, entry };
+      window.clearTimeout(pause);
+      pause = window.setTimeout(() => void runSliced(whileWanted(found.guess(at), () => !over && mine === asked)).then((r) => {
+        if (r === null) return;
+        guess = { ...r, scale: at.scale };
         see();
-      });
+      }), PAUSE);
     }
-    function choose(id: string | null): void {
-      chosen = id;
+    function choose(id: string): void {
+      chosen = { door: id, floor: null };
       see();
+      keep(`[data-door="${id}"]`);
+    }
+    function chooseFloor(f: LevelFloor): void {
+      chosen = { door: null, floor: f.id };
+      // a storey the page hides now comes into sight
+      ctx.showLevelAt(preview.place([draft.box.min[0], f.y, draft.box.min[2]])[1]);
+      see();
+      keep(`[data-floor="${f.id}"]`);
+    }
+    /** The keys stay in the window when what they were at is gone or out of use. */
+    function keep(at = 'section'): void {
+      if (!host.contains(document.activeElement)) (host.querySelector<HTMLElement>(at) ?? host.querySelector<HTMLElement>('section'))?.focus({ preventScroll: true });
     }
 
     function use(next: Tool): void {
@@ -142,13 +165,27 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
             }
             return true;
           }
+          if (next === 'floor') {
+            const at = preview.floorAt(p.x, p.y);
+            const added = at && addFloor(draft, at[1], lowest());
+            if (!added) say(t('Здесь нет пола. Щёлкните по ровному месту внутри уровня'));
+            else if (typeof added === 'string') say(t`Этаж не добавлен: ${heard(added)}.`);
+            else {
+              ctx.input.leave(id);
+              const old = new Set(draft.floors?.map((f) => f.id));
+              set(added);
+              const more = added.floors!.filter((f) => !old.has(f.id));
+              chooseFloor(more[more.length - 1]);
+            }
+            return true;
+          }
           const node = preview.partAt(p.x, p.y);
           const added = node === null ? draft : addDoor(draft, node, boxOf(node)!);
           if (node === null) say(t('Здесь нет отдельной части размером с дверь. Поставьте готовую: «Объекты» → «Библиотека» → «Дверь»'));
           else if (added === draft) error = t`Дверей на уровне уже ${LIMITS.sceneModel.doors}, больше нельзя.`;
           else {
             ctx.input.leave(id);
-            chosen = `door-${node}`;
+            chosen = { door: `door-${node}`, floor: null };
             set(added);
           }
           paint();
@@ -213,7 +250,10 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
       saving = true;
       paint();
       const res = await postScenes('level-setup', { id: scene.id, base, ...levelBody(draft) });
-      if (res.ok) return startAnew();
+      if (res.ok) {
+        markSetUp(scene.id);
+        return startAnew();
+      }
       saving = false;
       // half a save (the level without its name) goes on from there; a level of another tab is the GM's choice
       if (res.rev !== undefined && res.status === 409) newer = res.rev;
@@ -222,6 +262,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
         error = res.error;
       }
       paint();
+      keep('.gm-map-foot .btn');
     }
     function saveOver(): void {
       base = newer ?? base;
@@ -245,15 +286,15 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
     const faultOf = (...labels: string[]): Tpl | typeof nothing =>
       (fault && labels.includes(fault.label) ? html`<p class="gm-play-error" role="alert">${fault.text}</p>` : nothing);
     const toolButton = (which: Tool, label: string): Tpl =>
-      html`<button class="btn" type="button" aria-pressed=${String(tool === which)} ?disabled=${saving} @click=${() => use(which)}>${label}</button>`;
+      html`<button class="btn" type="button" data-tool=${which} aria-pressed=${String(tool === which)} ?disabled=${saving} @click=${() => use(which)}>${label}</button>`;
 
     const doorRow = (d: LevelDoor): Tpl => {
       const box = boxOf(d.node);
       const part = names.get(d.node);
-      if (d.id !== chosen) return html`<div data-door=${d.id}>
+      if (d.id !== chosen.door) return html`<div data-door=${d.id}>
         <button class="btn gm-place" type="button" title=${t('Название, петли и кто открывает')} @click=${() => choose(d.id)}><b>${doorName(draft.doors, d)}</b>
           <span class="gm-note">${d.free ? t('открывают игроки') : t('открываете вы')}${part ? ` · ${part}` : nothing}</span></button></div>`;
-      return html`<div class="gm-item" data-door=${d.id}>
+      return html`<div class="gm-item" data-door=${d.id} tabindex="-1">
         <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder=${doorName(draft.doors.map((x) => (x.id === d.id ? { ...x, name: undefined } : x)), { ...d, name: undefined })} .value=${d.name ?? ''} ?disabled=${saving}
           @input=${(e: Event) => set(editDoor(draft, d.id, { name: (e.currentTarget as HTMLInputElement).value.trimStart() || undefined }))}></label>
         ${part ? html`<p class="gm-note">${t`Часть файла: ${part}`}</p>` : nothing}
@@ -265,7 +306,50 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
         </div>
         <div class="gm-scenes-line">
           <button class="btn" type="button" @click=${() => showDoor(d)}>${t('Показать')}</button>
-          <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => set(dropDoor(draft, d.id))}>${t('Это не дверь')}</button>
+          <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => { set(dropDoor(draft, d.id)); keep('[data-tool="door"]'); }}>${t('Это не дверь')}</button>
+        </div>
+      </div>`;
+    };
+    /** The lowest floor the page found, a height of the file. */
+    const lowest = (): number | undefined => guess.storeys?.[0] && draft.box.min[1] + guess.storeys[0].y / guess.scale;
+    const HEIGHT = t('Пол на высоте от низа уровня, м');
+    const floorRow = (f: LevelFloor, i: number): Tpl => {
+      const floors = draft.floors!;
+      const byNumber = floorName(floors.map(({ id, y }) => ({ id, y })), i);
+      const up = metresUp(draft, f.y);
+      if (f.id !== chosen.floor) return html`<div data-floor=${f.id}>
+        <button class="btn gm-place" type="button" title=${t('Название и высота пола')} @click=${() => chooseFloor(f)}><b>${floorName(floors, i)}</b>
+          <span class="gm-note">${t`пол на высоте ${number(up)} м`}${f.name && !f.told ? t` · для игроков «${byNumber}»` : nothing}</span></button></div>`;
+      return html`<div class="gm-item" data-floor=${f.id} tabindex="-1">
+        <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder=${byNumber} .value=${f.name ?? ''} ?disabled=${saving}
+          @input=${(e: Event) => set(editFloor(draft, f.id, { name: (e.currentTarget as HTMLInputElement).value.trimStart() || undefined }))}></label>
+        <label class="gm-check"><input type="checkbox" .checked=${f.told === true && Boolean(f.name)} ?disabled=${saving || !f.name}
+          @change=${(e: Event) => set(editFloor(draft, f.id, { told: (e.target as HTMLInputElement).checked || undefined }))}>${t('Название видят игроки')}</label>
+        <div class="gm-scenes-line">${numberField(HEIGHT, up, (n) => {
+          const moved = moveFloor(draft, f.id, n);
+          if (typeof moved !== 'string') return set(moved);
+          fault = { label: HEIGHT, text: t`Так нельзя: ${heard(moved)}.` };
+          paint();
+        }, () => null)}</div>
+        ${faultOf(HEIGHT)}
+        <div class="gm-scenes-line">
+          <button class="btn gm-danger" type="button" ?disabled=${saving} @click=${() => { set(dropFloor(draft, f.id)); keep('[data-tool="floor"]'); }}>${t('Убрать этаж')}</button>
+        </div>
+      </div>`;
+    };
+    const floorsBlock = (): Tpl => {
+      const floors = draft.floors ?? [];
+      const seems = (guess.storeys ?? []).map((s) => number(s.y * draft.scale / guess.scale));
+      return html`<div class="gm-item">
+        <h3 class="gm-block-title">${t('Этажи')}</h3>
+        <p class="gm-note">${floors.length > 1 ? t('Этаж выбирают кнопками у названия сцены или клавишами PageUp и PageDown. Всё, что над ним, прячется.')
+          : floors.length === 1 ? t('Один этаж — это весь уровень. Добавьте тот, что над ним или под ним.')
+          : seems.length > 1 ? t`Похоже, этажей ${seems.length}: полы на высоте ${seems.join('; ')} м. Если разделить уровень, верхний этаж не закроет нижний.`
+          : t('Весь уровень виден сразу. Если в нём несколько этажей, добавьте верхний: он будет прятаться, когда смотрят на нижний.')}</p>
+        ${repeat(floors, (f) => f.id, floorRow)}
+        <div class="gm-scenes-line">
+          ${floors.length === 0 && seems.length > 1 ? html`<button class="btn" type="button" ?disabled=${saving} @click=${() => { set(takeFloors(draft, guess.storeys!, guess.scale)); keep('[data-tool="floor"]'); }}>${t('Разделить на этажи')}</button>` : nothing}
+          ${toolButton('floor', t('Добавить этаж'))}
         </div>
       </div>`;
     };
@@ -300,6 +384,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
           <label class="gm-field"><span>${t('Подпись под названием')}</span><input class="inp" type="text" maxlength=${LIMITS.title} placeholder=${t('Необязательно')} .value=${draft.subtitle} ?disabled=${saving}
             @input=${(e: Event) => set({ ...draft, subtitle: (e.currentTarget as HTMLInputElement).value })}></label>
           ${scene.source ? html`<p class="gm-note gm-level-file">${t`Из файла ${scene.source}`}${scene.credits ? ` · ${scene.credits}` : nothing}</p>` : nothing}
+          <p class="gm-note">${t`Прежние настройки не пропадут: при сохранении они ложатся в папку кампании, backups/scenes/${scene.id}.`}</p>
           ${blind !== null ? html`<p class="gm-map-warn" role="status">${t`Туман войны скроет на этом уровне всё. ${blind}. Играйте без тумана или сделайте уровень легче и загрузите снова: в редакторе моделей упростите густые сетки, а стены и пол сделайте закрытыми телами с толщиной.`}</p>` : nothing}
         </div>
         <div class="gm-item">
@@ -325,6 +410,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
           ${faultOf(t('На высоте от низа уровня, м'))}
           <p class="gm-note">${roof === null ? t('Уровень под открытым небом: кнопка «Срез» ничего не прячет.') : t('Всё, что выше, прячет кнопка «Срез». Сейчас показано, что останется.')}</p>
         </div>
+        ${floorsBlock()}
         <div class="gm-item">
           <h3 class="gm-block-title">${t('Вход')}</h3>
           <div class="gm-scenes-line">${toolButton('entry', t('Указать вход'))}
@@ -361,8 +447,16 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
       </section>`, host);
     }
     see();
-    // the button that opened it is hidden now, and with it went the place the keys were at
-    host.querySelector<HTMLElement>('section')?.focus({ preventScroll: true });
+    if (guess.storeys === null) search();
+    // The button that opened it is hidden now, and with it went the place the keys were at. A page that opens the
+    // settings of a new level by itself shows them later.
+    const shown = new IntersectionObserver((seen) => {
+      if (!seen.some((e) => e.isIntersecting)) return;
+      shown.disconnect();
+      if (!over && (document.activeElement === null || document.activeElement === document.body)) keep();
+    });
+    shown.observe(host);
+    keep();
   }
 
   return { open };

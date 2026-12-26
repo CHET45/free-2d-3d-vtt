@@ -63,6 +63,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - Whoever is given a thing reads what it is and from whom; nobody else is told.
 - An ability another used goes by over the bottom panel, “Mirra: Thunderwave”, for those who see its figure, two lines at most.
 - “English” in the windows before the table keeps what you have typed: the personal link and the name of a new character too.
+- The sheet calls its list “Abilities”; “Techniques” stays at a table with cursed energy. On a phone a button at the top of the sheet
+  leads to them, and hints speak of a long press where there is no right button.
 - **On a phone** a lost link is told in words, not by a red dot alone, and the lines about the link, the pause and the camera
   stand under the round and the order of turns, not over them. The card about a browser without the graphics card covers them no longer.
 - **On a phone** the map slides by itself while a finger carrying a figure stays near the edge of the screen, so a figure

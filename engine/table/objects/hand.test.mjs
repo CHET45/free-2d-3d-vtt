@@ -69,9 +69,10 @@ test('without the right to carry a figurine is not asked for: the thing goes on 
   dom.reset();
   const input = createInputCore(), sent = [], toasts = [];
   const torch = { view: 'public', p: [2, 1, 2], ry: 0, carrier: { kind: 'token', id: 'iva' } };
+  const lying = [];
   const table = {
     ctx: { input }, toast: (s) => toasts.push(s),
-    store: { objectSet: async (op) => (sent.push(op), { ok: true }), object: () => torch, token: () => ({ p: [2, 0, 4] }), charOf: () => ({ look: { scale: 1 } }) },
+    store: { objectSet: async (op) => (sent.push(op), { ok: true }), object: () => torch, objects: () => [torch, ...lying], token: () => ({ p: [2, 0, 4] }), charOf: () => ({ look: { scale: 1 } }) },
   };
   setHandPicker(table, { ...picker, token: () => 'iva' });
   const p = { id: 1, x: 3, y: 4, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0 };
@@ -90,6 +91,11 @@ test('without the right to carry a figurine is not asked for: the thing goes on 
   startPlayerHand(table, 'torch', 'place');
   await press();
   assert.deepEqual(sent.at(-1).at, [2, 0, 4], 'none: under him');
+  setHandPicker(table, { ...picker, token: () => 'iva' });
+  lying.push({ id: 'rope', view: 'public', p: [2.95, 0, 4.1], wreck: null, body: { kind: 'shape' } });
+  startPlayerHand(table, 'torch', 'place');
+  await press();
+  assert.notDeepEqual(sent.at(-1).at, [2.9, 0, 4], 'not onto what lies there');
 });
 
 test('a finger is told to tap and to press the same button again; that takes the aim back', (t) => {

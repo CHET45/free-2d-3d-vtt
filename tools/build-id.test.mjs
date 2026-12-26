@@ -2,20 +2,19 @@
 // the build it serves, from the sources in dev mode and from the built page otherwise.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { buildIdOf, buildMetaPlugin, sceneBuildId, servedBuild, withBuildMeta } from './build-id.mjs';
 import { LEVELS, SCENES } from './config.mjs';
+import { sweep, testScene } from './scenes-swept.mjs';
+import { slugify } from '../shared/ids.ts';
 
-const scene = `zz-build-id-${process.pid}`;
+const scene = testScene('build-id');
 const dir = join(SCENES, scene);
 const dist = mkdtempSync(join(tmpdir(), 'build-id-'));
-after(() => {
-  rmSync(dir, { recursive: true, force: true });
-  rmSync(dist, { recursive: true, force: true });
-});
+after(() => rmSync(dist, { recursive: true, force: true }));
 
 const PAGE = '<!doctype html>\n<html>\n  <head>\n    <meta charset="UTF-8" />\n  </head>\n  <body></body>\n</html>\n';
 
@@ -31,7 +30,6 @@ test('the id goes into the head of the page and is read back; a second one repla
 });
 
 test('the id names the sources: the same sources the same id, a changed scene file another, a test file none', async () => {
-  mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'scene.ts'), 'export default { a: 1 };\n');
   const first = await sceneBuildId(scene);
   assert.match(first, /^[0-9a-f]{16}$/);
@@ -47,7 +45,7 @@ test('the id names the sources: the same sources the same id, a changed scene fi
 
 test('the levels share one id: what is in the folder of one is data, not a source', async () => {
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir);
+  testScene('build-id');
   writeFileSync(join(dir, 'level.json'), '{}');
   assert.equal(await sceneBuildId(scene), await sceneBuildId(LEVELS));
 });
@@ -67,4 +65,20 @@ test('production: the server reads the id of the built GM page, null when the pa
   // a rebuild while the server runs moves the served build on
   writeFileSync(join(dist, 'index.html'), withBuildMeta(PAGE, '3210fedcba987654'));
   assert.equal(await served(), '3210fedcba987654');
+});
+
+test('the scenes of the tests go with their run, and with the next one when it was killed; no other folder does', () => {
+  const scenes = join(dist, 'scenes');
+  const mine = testScene('one', scenes, 11);
+  testScene('two', scenes, 22);
+  testScene('far', scenes, 11, 'another-machine');
+  // the GM's own scenes: a name near to those of the tests, one that is like them to a letter, and a mark that says nothing
+  const near = slugify('Zz. Крипта, этаж 11');
+  assert.equal(near, 'zz-kripta-etazh-11');
+  for (const name of [near, 'zz--crypt-11', 'zz--torn-11']) mkdirSync(join(scenes, name));
+  writeFileSync(join(scenes, 'zz--torn-11', '.of-a-test.json'), '{');
+  // even with a mark copied into it
+  writeFileSync(join(scenes, near, '.of-a-test.json'), readFileSync(join(scenes, mine, '.of-a-test.json')));
+  sweep((pid) => pid === 11, scenes);
+  assert.deepEqual(readdirSync(scenes).sort(), ['zz--crypt-11', 'zz--far-11', 'zz--torn-11', 'zz--two-22', near].sort());
 });

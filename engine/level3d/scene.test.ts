@@ -11,7 +11,7 @@ import { buildSteps, createBuilder } from '../scene.ts';
 import { playersLevel, tippedBox } from '../../shared/level.ts';
 import type { LevelPage, LevelSetup } from '../../shared/level.ts';
 import { readLevelFile } from '../../shared/level-file.ts';
-import { HOUSE, levelGlb, scaled } from '../../shared/level-testkit.ts';
+import { HOUSE, levelGlb, scaled, TWO_STOREYS } from '../../shared/level-testkit.ts';
 import type { Block } from '../../shared/level-testkit.ts';
 import { sceneOfLevel } from './scene.ts';
 
@@ -117,4 +117,29 @@ test('a file of one door, and one of nothing under the cut, are scenes too', asy
   assert.equal(door.things.length, 1);
   const slab = await built(levelGlb([{ name: 'Slab', blocks: [[[0, 0, 0], [10, 0.2, 10]]] }]), { cut: -1 });
   assert.ok(triangles(slab.scene.roof) > 0);
+});
+
+test('the storeys the GM named are levels: the floor of each with what stands on it, its ceiling with the next, the roof apart', async () => {
+  const floors = [{ id: 'hall', y: 0, name: 'Зал' }, { id: 'loft', y: 3.2 }];
+  const { def, scene, things } = await built(levelGlb(TWO_STOREYS), { floors });
+  assert.equal(def.storeys, true);
+  assert.deepEqual(def.levels?.map((l) => [l.id, l.name, Math.round(l.y * 100) / 100]), [['hall', 'Зал', 0.2], ['loft', 'Этаж 2', 3.4]]);
+  const [hall, loft] = scene.levels.map((l) => boxOf(l.group));
+  assert.deepEqual(hall, [[0, 0, 0], [12.4, 3.4, 6.4]], 'the steps reach the floor they lead to');
+  assert.deepEqual(loft, [[0, 3.2, 0], [12.4, 6.4, 6.4]], 'and the ceiling of the hall is the underside of that floor');
+  assert.deepEqual(boxOf(scene.roof), [[0, 6.4, 0], [12.4, 6.6, 6.4]]);
+  const count = TWO_STOREYS.reduce((n, p) => n + p.blocks.length * 12, 0);
+  assert.equal([...scene.levels.map((l) => l.group), scene.roof].reduce((n, o) => n + triangles(o), 0), count, 'nothing is lost, nothing comes twice');
+  assert.deepEqual(things.filter((o) => o.door).map((o) => o.level), ['hall', 'loft'], 'a door goes with the storey it stands on');
+  assert.equal(Math.round(entranceOf(scene, standables(scene), new THREE.Vector3()).y * 10) / 10, 0.2);
+});
+
+test('storeys and no roof; a roof said to begin under a floor takes that storey', async () => {
+  const floors = [{ id: 'hall', y: 0 }, { id: 'loft', y: 3.2 }];
+  const open = await built(levelGlb(TWO_STOREYS), { floors, cut: null });
+  assert.equal(triangles(open.scene.roof), 0);
+  assert.equal(boxOf(open.scene.levels[1].group)[1][1], 6.6);
+  const low = await built(levelGlb(TWO_STOREYS), { floors, cut: 2.5 });
+  assert.equal(boxOf(low.scene.roof)[1][1], 6.6);
+  assert.ok(triangles(low.scene.levels[1].group) <= 12, 'its door alone');
 });

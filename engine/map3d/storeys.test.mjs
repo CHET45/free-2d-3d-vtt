@@ -17,14 +17,14 @@ function setup(role = 'gm', map = {}, o = {}) {
   const listeners = new Map();
   const hear = (event, fn) => void listeners.set(event, [...(listeners.get(event) ?? []), fn]);
   const requests = [];
-  const calls = { set: [], shown: [], flights: [], screens: [] };
+  const calls = { set: [], shown: [], screens: [] };
   let lead = null;
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(6, 10, 12);
   const ctx = {
     scene: new THREE.Scene(), ui: { hud: document.createElement('div'), flashHint() {} },
     input: { dragging: () => ctx.dragging === true, layer: () => () => {}, bindKey: () => () => {} },
-    rig: { camera, controls: { target: new THREE.Vector3(6, 0, 4) }, isLocked: () => ctx.locked === true, flyTo: (v) => void calls.flights.push(v) },
+    rig: { camera, controls: { target: new THREE.Vector3(6, 0, 4) }, isLocked: () => ctx.locked === true },
     device: { weak: true, reducedMotion: true }, renderer: { capabilities: { getMaxAnisotropy: () => 1 } },
     built: { places: [], picking: new THREE.Group(), origin: new THREE.Vector3() },
     addScreens: (list) => (calls.screens.push(list), () => {}), addFrame: () => () => {}, markDirty() {}, redraw() {},
@@ -131,11 +131,10 @@ test('the picture of a floor is let go a while after it was left, and loaded ane
   assert.equal(over(1).map, null);
 });
 
-test('the look goes to another floor as it is; a drag and a locked camera keep the floor', () => {
+test('the floor looked at is told to the scene; a drag and a locked camera keep the floor', () => {
   const b = setup();
   b.tell([floor('mid', 3)]);
   b.raised.floors.show(1);
-  assert.deepEqual(b.calls.flights.map((v) => [v.position.y, v.target.y]), [[13, 3]]);
   assert.equal(b.calls.shown.at(-1), 1);
   b.ctx.dragging = true;
   b.lead().go(0);

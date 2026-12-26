@@ -7,20 +7,22 @@ export interface CutawayHost {
   built: Pick<BuiltScene, 'roof' | 'walls'>;
   camera: THREE.Camera;
   state: Record<string, boolean>;
+  /** Whether the highest level is shown, where the roof goes with it. */
+  topShown?(): boolean;
 }
 
 export interface Cutaway {
-  /** The roof follows the switch. */
+  /** The roof follows the switch, and the storey under it. */
   roof(): void;
   /** The walls follow the switch and the camera. True when a wall was shown or hidden: the shadow map then needs a pass. */
   walls(): boolean;
 }
 
-export function createCutaway({ built, camera, state }: CutawayHost): Cutaway {
+export function createCutaway({ built, camera, state, topShown = () => true }: CutawayHost): Cutaway {
   const tmp = new THREE.Vector3();
   return {
     roof() {
-      built.roof.visible = !state.cutaway;
+      built.roof.visible = !state.cutaway && topShown();
     },
     walls() {
       let changed = false;

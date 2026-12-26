@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { placeLevel } from '../../shared/level.ts';
 import type { Box3, LevelPage } from '../../shared/level.ts';
 import type { Seen } from '../../shared/level-doors.ts';
-import { addDoor, doorAmong, draftOfLevel, dropDoor, editDoor, flipHinge, guessDoors, levelBody, roofOf, sameLevel, setRoof, setTurn, setWidth } from './level-draft.ts';
+import {
+  addDoor, addFloor, doorAmong, draftOfLevel, dropDoor, dropFloor, editDoor, editFloor, flipHinge, guessDoors, levelBody, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, takeFloors, tipLevel,
+} from './level-draft.ts';
 import type { LevelDraft } from './level-draft.ts';
 
 const LEAF: Box3 = { min: [600, 0, 250], max: [606, 210, 350] };
@@ -78,4 +80,25 @@ test('the doors are guessed again at another size: those of the GM stay, those h
   const known = [{ ...first.doors[1], id: 'door-1' }];
   assert.deepEqual(guessDoors({ ...at(1), doors: [] }, tree, null, known).doors.map((x) => x.id), ['door-n1', 'door-1'], 'the records of the table are by the id');
   assert.equal(guessDoors(first, tree, { tree, scale: 1 }), first, 'the same size, the same draft');
+});
+
+test('storeys: taken as the page found them, added by a click, moved in metres, kept apart; one alone is none', () => {
+  const tall: LevelDraft = { ...draft, box: { min: [0, -20, 0], max: [1200, 900, 600] } };
+  const heights = (d: LevelDraft | string): Array<[string, number]> | string => (typeof d === 'string' ? d : (d.floors ?? []).map((f) => [f.id, Math.round(f.y)]));
+  const taken = takeFloors(tall, [{ y: 0.2, under: 0 }, { y: 3.4, under: 3.2 }], 0.01);
+  assert.deepEqual(heights(taken), [['floor-1', 0], ['floor-2', 320]]);
+  assert.deepEqual(heights(takeFloors(setWidth(tall, 24), [{ y: 0.2, under: 0 }, { y: 3.4, under: 3.2 }], 0.01)), [['floor-1', 0], ['floor-2', 320]], 'found at another size, the same places of the file');
+  assert.deepEqual(heights(addFloor(tall, 320, 0)), [['floor-1', 0], ['floor-2', 320]], 'the lowest comes with the first one over it');
+  assert.deepEqual(heights(addFloor(tall, 320)), [['floor-1', -20], ['floor-2', 320]]);
+  const one = addFloor(tall, 0, 0);
+  assert.deepEqual(heights(one), [['floor-1', 0]]);
+  assert.ok(typeof one !== 'string' && sameLevel(one, tall), 'the lowest alone is the level as it was');
+  assert.deepEqual(heights(addFloor(taken, 640)), [['floor-1', 0], ['floor-2', 320], ['floor-3', 640]]);
+  assert.match(String(addFloor(taken, 420)), /хотя бы 2 м/);
+  assert.deepEqual(heights(moveFloor(taken, 'floor-2', 4.2)), [['floor-1', 0], ['floor-2', 400]]);
+  assert.match(String(moveFloor(taken, 'floor-2', 1)), /снизу вверх/);
+  assert.deepEqual(heights(dropFloor(dropFloor(taken, 'floor-1'), 'floor-2')), []);
+  const named = editFloor(editFloor(taken, 'floor-1', { told: true }), 'floor-2', { name: ' Чердак ', told: true });
+  assert.deepEqual(levelBody(named).floors?.map((f) => ({ ...f, y: Math.round(f.y) })), [{ id: 'floor-1', y: 0 }, { id: 'floor-2', y: 320, name: 'Чердак', told: true }], 'nothing to tell of a storey without a name');
+  assert.equal(tipLevel(taken, draft).floors, undefined, 'those of the model that lay are not its storeys');
 });

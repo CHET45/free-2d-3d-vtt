@@ -73,6 +73,8 @@ export const LIMITS = {
    */
   sceneModel: {
     bytes: 250_000_000, upload: 100_000_000, triangles: 2_000_000, draws: 4_096, nodes: 10_000, depth: 64, doors: 200,
+    /** Storeys of a level that has any. */
+    floors: { least: 2, most: 20 },
     unpacked: 500_000_000,
     /** Pictures, the pixels of them all (48 of 4096×4096) and of one of them (8192×8192). */
     images: 512, pixels: 806_000_000, picture: 67_108_864,

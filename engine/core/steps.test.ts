@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drain, runSliced } from './steps.ts';
+import { drain, runSliced, whileWanted } from './steps.ts';
 
 function* counting(log: string[], n: number): Generator<void, string, void> {
   for (let i = 0; i < n; i++) {
@@ -34,4 +34,15 @@ test('runSliced gives other work its turn once a slice has taken its time, and n
   assert.equal(await work, 'built');
   assert.deepEqual(log.slice(0, 4), ['step 0', 'step 1', 'step 2', 'other']);
   assert.equal(log.filter((l) => l.startsWith('step')).length, 6);
+});
+
+test('steps nobody waits for any more end where they are, with no result', () => {
+  let done = 0;
+  const work = function* (): Generator<void, string, void> {
+    for (; done < 5; done++) yield;
+    return 'whole';
+  };
+  assert.equal(drain(whileWanted(work(), () => done < 2)), null);
+  assert.equal(done, 2);
+  assert.equal(drain(whileWanted(work(), () => true)), 'whole');
 });

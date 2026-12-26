@@ -7,6 +7,7 @@ import { isPhone, onPhone } from '../shell/phone.ts';
 import type { TableHost } from '../table/host.ts';
 import type { Table } from '../table/table.ts';
 import type { SessionSocket } from './protocol.ts';
+import { forgetTyped } from '../shell/lang-link.ts';
 import { keepAwake } from './awake.ts';
 import { deviceSecret } from './device.ts';
 import { keepKey, PAGE_STORE } from './player-key.ts';
@@ -130,6 +131,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   });
   // let in under a name the GM was asked for: the page comes back by it
   socket.on('snapshot', ({ you }) => {
+    forgetTyped();
     if (key || you.role !== 'player') return;
     saveName(you.name);
     if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, name: you.name };

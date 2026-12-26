@@ -6,13 +6,13 @@
 import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import { floorsOf } from '../level3d/plan.ts';
-import type { Hit } from '../level3d/plan.ts';
+import type { Hit, Storey } from '../level3d/plan.ts';
 import { levelMatrix, tipMatrix } from '../level3d/scene.ts';
 import type { LevelFound } from '../level3d/scene.ts';
 import { doorEnds, placeLevel, tipped, tippedBox } from '../../shared/level.ts';
 import type { Box3, LevelSetup } from '../../shared/level.ts';
 import type { Vec3 } from '../../shared/model.ts';
-import { doorAmong, roofOf, tippedSince } from './level-draft.ts';
+import { doorAmong, metresUp, roofOf, tippedSince } from './level-draft.ts';
 import type { LevelDraft } from './level-draft.ts';
 
 /** A cell, five feet, and a person, metres. */
@@ -25,20 +25,24 @@ const SEAM = 0.03;
 /** Round the entrance the floor goes on: at this distance, up to so much higher or lower, metres. */
 const ROUND = 0.3;
 const STEP = 0.6;
-const [ACCENT, OPEN, SHUT] = [0xffd166, 0x5ad18a, 0xe0486c];
+const [ACCENT, OPEN, SHUT, FLOOR] = [0xffd166, 0x5ad18a, 0xe0486c, 0x7cc4ff];
+/** The ceiling of a storey hangs so much under the next floor where the page has not found it, metres. */
+const SLAB = 0.4;
 
 /** What the page found by itself of the level as the draft has it, or will soon. */
 export interface LevelGuess {
   /** Metres over the lowest point of a level of this `scale`; null: there is no roof. */
   roof: number | null;
+  /** The storeys it seems to have, metres as the roof; null: not looked for yet. */
+  storeys: readonly Storey[] | null;
   scale: number;
   /** The units of the file; null: where it is now. */
   entry: Vec3 | null;
 }
 
 export interface LevelPreview {
-  /** `door`: the one the GM has in hand. */
-  show(draft: LevelDraft, door: string | null, guess: LevelGuess): void;
+  /** `chosen`: the door or the storey the GM has in hand; those over that storey are cut off. */
+  show(draft: LevelDraft, chosen: { door: string | null; floor: string | null }, guess: LevelGuess): void;
   /** A person can stand there: the place under a point of the page in the units of the file, or null. */
   floorAt(x: number, y: number): Vec3 | null;
   /** Where a point of the file is drawn now. */
@@ -48,7 +52,7 @@ export interface LevelPreview {
   dispose(): void;
 }
 
-type Host = Pick<AppContext, 'scene' | 'built' | 'renderer' | 'rig' | 'state' | 'onToggle' | 'setToggle' | 'spawnPoint' | 'markDirty' | 'markShadows'>;
+type Host = Pick<AppContext, 'scene' | 'built' | 'renderer' | 'rig' | 'state' | 'onToggle' | 'setToggle' | 'spawnPoint' | 'shownAt' | 'markDirty' | 'markShadows'>;
 
 export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFound): LevelPreview {
   const now = levelMatrix(placeLevel(saved), saved.scale);
@@ -57,7 +61,8 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
   const bodies = [...ctx.built.levels.map((l) => l.group), ctx.built.roof];
   const stood = bodies.map((b) => ({ matrix: b.matrix.clone(), auto: b.matrixAutoUpdate }));
   let draft: LevelDraft | null = null;
-  let guess: LevelGuess = { roof: found.roof, scale: saved.scale, entry: null };
+  let chosen: { door: string | null; floor: string | null } = { door: null, floor: null };
+  let guess: LevelGuess = { roof: found.roof, storeys: found.storeys, scale: saved.scale, entry: null };
   /** From the units of the file to the world as it is drawn, turned and stood up, and the way back. */
   let shown = now;
   let back = unbuilt;
@@ -65,8 +70,18 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
   let tips = 0;
   const boxAt = (box: Box3): Box3 => (tips === 0 ? box : tippedBox(box, tips));
   const height = (): number => (draft && roofOf(draft, guess.roof, guess.scale)) ?? Infinity;
-  /** The same height in the world as it is drawn. */
-  const cutNow = (): number => (draft ? height() * saved.scale / draft.scale : Infinity);
+  /** What lies over it is not of the storey in hand, metres of the draft. */
+  function lid(): number {
+    const { floors = [] } = draft ?? {};
+    const over = floors[floors.findIndex((f) => f.id === chosen.floor) + 1];
+    if (!draft || chosen.floor === null || over === undefined || over.id === floors[0].id) return Infinity;
+    const y = metresUp(draft, over.y);
+    const k = draft.scale / guess.scale;
+    const slab = guess.storeys?.find((s) => Math.abs(s.y * k - y) < 0.5);
+    return (slab ? slab.under * k : y - SLAB) - SEAM;
+  }
+  /** The height the level is cut at in the world as it is drawn: by the storey in hand always, by the roof with the cutaway. */
+  const cutNow = (): number => (draft ? Math.min(lid(), ctx.state.cutaway ? height() : Infinity) * saved.scale / draft.scale : Infinity);
 
   const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
   const cut = new Set<THREE.Material>();
@@ -76,7 +91,7 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
   const cutaway = ctx.state.cutaway;
   ctx.setToggle('cutaway', true);
   /** A roof taken off as built would leave a hole where the draft has it higher. */
-  const roof = (): void => { ctx.built.roof.visible = !ctx.state.cutaway || tips !== 0 || cutNow() > (found.roof ?? Infinity) + SEAM; };
+  const roof = (): void => { ctx.built.roof.visible = ctx.shownAt(Infinity) && (!ctx.state.cutaway || tips !== 0 || cutNow() > (found.roof ?? Infinity) + SEAM); };
   function stand(): void {
     if (!draft) return;
     tips = tippedSince(draft, saved);
@@ -89,7 +104,7 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
       b.updateMatrixWorld(true);
     });
   }
-  const offs = [ctx.onToggle((id) => { if (id === 'cutaway') draw(); })];
+  const offs = [ctx.onToggle((id) => { if (id === 'cutaway' || id.startsWith('level:')) draw(); })];
 
   const group = new THREE.Group();
   group.name = 'level-preview';
@@ -111,7 +126,6 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
   const look = (color: number, opacity: number): THREE.MeshBasicMaterial =>
     new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
 
-  let chosen: string | null = null;
   function draw(): void {
     if (!draft) return;
     clear();
@@ -129,6 +143,15 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
     const person = new THREE.CapsuleGeometry(0.22, TALL - 0.44, 4, 16).translate(at.x, at.y + TALL / 2, at.z);
     put(new THREE.Mesh(person, look(ACCENT, 0.75)), seen);
     put(new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 32).rotateX(-Math.PI / 2).translate(at.x, at.y + LIFT, at.z), look(ACCENT, 0.9)), seen);
+
+    // round the level at the height of every floor, the one in hand laid out whole
+    for (const f of draft.floors ?? []) {
+      const y = metresUp(draft, f.y) + LIFT;
+      const ring = [[0, 0], [w, 0], [w, d], [0, d]].flatMap(([x, z], i, all) => [x, y, z, all[(i + 1) % 4][0], y, all[(i + 1) % 4][1]]);
+      const edge = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
+      put(new THREE.LineSegments(edge, new THREE.LineBasicMaterial({ color: FLOOR, transparent: true, depthTest: false, depthWrite: false })), seen);
+      if (f.id === chosen.floor) put(new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(w / 2, y, d / 2), look(FLOOR, 0.16)), seen, 2);
+    }
 
     for (const door of draft.doors) {
       const part = found.parts.get(door.node);
@@ -148,13 +171,13 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
         if (i > 0) corners.push(0, i, i + 1);
       }
       const fan = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)).setIndex(corners);
-      put(new THREE.Mesh(fan, look(door.free ? OPEN : SHUT, door.id === chosen ? 0.75 : 0.35)), shown);
+      put(new THREE.Mesh(fan, look(door.free ? OPEN : SHUT, door.id === chosen.door ? 0.75 : 0.35)), shown);
       const post = new THREE.CylinderGeometry(0.05, 0.05, 1).scale(1 / saved.scale, box.max[1] - box.min[1], 1 / saved.scale).translate(hx, (box.min[1] + box.max[1]) / 2, hz);
-      put(new THREE.Mesh(post, look(door.free ? OPEN : SHUT, door.id === chosen ? 1 : 0.6)), shown);
+      put(new THREE.Mesh(post, look(door.free ? OPEN : SHUT, door.id === chosen.door ? 1 : 0.6)), shown);
     }
 
     const y = cutNow();
-    const off = ctx.state.cutaway && Number.isFinite(y);
+    const off = Number.isFinite(y);
     plane.constant = y + SEAM;
     for (const m of cut) {
       m.clippingPlanes = off ? [plane] : null;
@@ -169,7 +192,7 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
   /** The first surface under a point of the page that the draft leaves in place. */
   function surfaceAt(x: number, y: number): THREE.Intersection | undefined {
     rays.ray.copy(ctx.rig.rayAt(x, y));
-    const top = ctx.state.cutaway ? cutNow() + SEAM : Infinity;
+    const top = cutNow() + SEAM;
     return rays.intersectObjects(bodies.filter((b) => b.visible), true).find((h) => h.point.y <= top);
   }
 
@@ -185,9 +208,9 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
   }
 
   return {
-    show(next, door, found) {
+    show(next, hand, found) {
       draft = next;
-      chosen = door;
+      chosen = hand;
       guess = found;
       stand();
       draw();
@@ -237,7 +260,7 @@ export function createLevelPreview(ctx: Host, saved: LevelSetup, found: LevelFou
       clear();
       group.removeFromParent();
       ctx.setToggle('cutaway', cutaway);
-      ctx.built.roof.visible = !cutaway;
+      ctx.built.roof.visible = !cutaway && ctx.shownAt(Infinity);
       ctx.markShadows();
       ctx.markDirty();
     },

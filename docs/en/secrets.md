@@ -38,7 +38,8 @@ send them until the character sees them.
 A level from a GLB file also goes to the player whole, with every room. The table takes the names of the parts, the author's
 notes and whatever is not drawn out of the file, and the players get neither the parts' names nor the name of the file you
 uploaded. The pictures inside stay as they are: if a JPEG or a PNG says who made it, with what program or where, it can be read.
-The settings of the level, the names of the doors among them, are seen by everybody too.
+The settings of the level, the names of the doors among them, are seen by everybody too. The name of a floor goes to the players
+only if you tick **The players see the name**, but the floor itself is in the file.
 
 So keep what is secret in figures, things and reveals from `gm.ts`, and not in the scene itself.
 

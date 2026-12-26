@@ -23,6 +23,7 @@ import { attachSketch3d } from '../table/sketch3d.ts';
 import { attachTurns } from '../table/turns.ts';
 import { chroniclePlaces } from './chronicle-places.ts';
 import { CONSOLE_BUTTON, CONSOLE_ID } from './console.ts';
+import type { Floors } from '../floors/core.ts';
 import type { GmData, GmModule, Reveal, TrapProp } from './define.ts';
 import { startGm, type GmShell } from './gm.ts';
 import { attachSight } from './sight.ts';
@@ -47,7 +48,8 @@ import { mountGroup3d, type Group3d } from './group3d.ts';
 import { turnActions } from './table/turn-tab.ts';
 import { mountPlaySession } from './play-session.ts';
 import { mountUndo } from './undo.ts';
-import { isFreshScene, mountScenesTab, type SceneEditor } from './scenes-tab.ts';
+import { calledLook } from './call-look.ts';
+import { isFreshScene, isSetUp, mountScenesTab, type SceneEditor } from './scenes-tab.ts';
 import { mountReplayEntry } from './replay/entry.ts';
 import { attachReplay, replaySession } from './replay/page.ts';
 import './net.css';
@@ -135,7 +137,7 @@ export interface GmRaised {
 }
 
 /** «Настроить уровень» of a scene made of a file; `blind`: why the fog of the level hides everything, or null. */
-export type LevelSettings = (table: Table3D, blind: Promise<string | null>) => SceneEditor;
+export type LevelSettings = (table: Table3D, blind: Promise<string | null>) => { editor: SceneEditor; /** Its storeys. */ floors: Floors | null };
 
 function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: GmShell, raised?: GmRaised, settings?: LevelSettings): void {
   const toast = createToasts(ctx.ui.shell.hud.above);
@@ -157,7 +159,8 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   }, menu: (def) => table.hudButtons.addMenuItem(def) });
   // before the tabs: the head of «Объекты» shows the same steps
   mountUndo(table);
-  const editor = raised?.editor ?? settings?.(table, blind);
+  const level = settings?.(table, blind);
+  const editor = raised?.editor ?? level?.editor;
   const scenes = mountScenesTab(shell, table, {
     note: noteHost,
     ...(editor ? { editor } : {}),
@@ -167,10 +170,14 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
       ctx.ui.shell.dock.show(CONSOLE_ID);
     },
   });
-  if (settings && isFreshScene(__SCENE_ID__)) {
-    shell.show('scenes');
-    ctx.ui.shell.dock.show(CONSOLE_ID);
-    scenes.edit();
+  if (settings) {
+    const [fresh, setUp] = [isFreshScene(__SCENE_ID__), isSetUp(__SCENE_ID__)];
+    if (fresh || setUp) {
+      shell.show('scenes');
+      ctx.ui.shell.dock.show(CONSOLE_ID);
+      if (fresh) scenes.edit();
+      else scenes.back();
+    }
   }
   mountReplayEntry(playHost);
   // the console (buildPanel) is a dock tab before the table exists; its button and key G need the table's buttons
@@ -322,7 +329,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   lookBtn.title = t('Перевести камеры всех игроков на то, что сейчас видите вы');
   lookBtn.addEventListener('click', () => {
     const { position, target, said } = map?.call()
-      ?? { position: ctx.rig.camera.position.toArray(), target: ctx.rig.controls.target.toArray(), said: t('Камеры игроков летят к вашему виду') };
+      ?? { ...calledLook(ctx, level?.floors ?? null), said: t('Камеры игроков летят к вашему виду') };
     socket.emit('look', { position, target });
     toast(said);
   });

@@ -152,20 +152,12 @@ export function raiseFloors(table: Table3D, page: ScenePage, sight: MapSight, fo
   // those over the floor looked at are hidden: a while after it was left the picture of such a one is let go
   const left = createLeft<Storey>((s) => s.slab.free());
 
-  /** The height the camera is over: the same look goes with it to another floor. */
-  let lift = 0;
   function look(): void {
     const at = floors.at();
     for (const s of storeys.slice(0, at)) s.slab.load();
     left(storeys, (s) => storeys.indexOf(s) < at);
     cover();
     ctx.storeys.show(at);
-    const { y } = floors.now();
-    const by = y - lift;
-    lift = y;
-    if (by === 0 || ctx.rig.isLocked()) return;
-    const up = (v: THREE.Vector3): THREE.Vector3 => v.clone().setY(v.y + by);
-    ctx.rig.flyTo({ position: up(ctx.rig.camera.position), target: up(ctx.rig.controls.target) }, ctx.device.reducedMotion);
   }
 
   ctx.storeys.lead({

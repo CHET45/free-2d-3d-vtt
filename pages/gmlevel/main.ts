@@ -10,10 +10,13 @@ void openScene<LevelGmPage>(async (scene) => {
   // the sight geometry goes by the level's data as well as by the page's code (server/level.ts `sightBuild`)
   const build = document.querySelector<HTMLMetaElement>('meta[name="scene-build"]');
   if (build && scene.build) build.content = scene.build;
-  const [{ startGmSession }, { sceneOfLevel }, { createLevelEditor }] = await Promise.all([
-    import('../../engine/gm/net.ts'), import('../../engine/level3d/scene.ts'), import('../../engine/gm/level-editor.ts'),
+  const [{ startGmSession }, { sceneOfLevel }, { createLevelEditor }, { mountLevelFloors }] = await Promise.all([
+    import('../../engine/gm/net.ts'), import('../../engine/level3d/scene.ts'), import('../../engine/gm/level-editor.ts'), import('../../engine/level3d/floors.ts'),
   ]);
-  let found: LevelFound = { roof: null, parts: new Map(), tree: [], *guess() { return { roof: null, entry: null }; } };
+  let found: LevelFound = { roof: null, storeys: null, parts: new Map(), tree: [], *guess() { return { roof: null, entry: null, storeys: [] }; } };
   startGmSession(sceneOfLevel(scene, (f) => { found = f; }), undefined, undefined,
-    (table, blind) => createLevelEditor(table, scene, found, { reload: () => location.reload(), blind }));
+    (table, blind) => ({
+      floors: mountLevelFloors(table, scene),
+      editor: createLevelEditor(table, scene, found, { reload: () => location.reload(), blind }),
+    }));
 }, true, 'level.json');

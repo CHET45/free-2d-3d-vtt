@@ -212,6 +212,11 @@ their pages follow by themselves.
   Move the figures yourself after that.
 - **Take the roof off**: the button **Cutaway** hides everything above this height. A level under the open sky needs none, so
   clear the box.
+- **Floors**: when the table sees several floors in the file, it offers **Split into floors**; otherwise take **Add a floor**
+  and click one. An open terrace on a roof is never offered: add it the same way. From then on the buttons under the name of
+  the scene, or `PageUp` and `PageDown`, choose the floor looked at, and everything over it is hidden. A figure climbs the
+  stairs as usual, and its player's screen goes to the other floor with it. Click a line to name the floor or correct its
+  height. The players see the number of a floor, and its name only if you tick **The players see the name**.
 - **Point at the entrance**, then click the floor: new figures of the players appear there.
 - **Light** is day, dusk or night in this scene. **Time of day** in the section **Scene** still goes before it.
 - **Doors** are found by the names of the parts, such as “Door”. The scene shows which way each one opens: the players open the
@@ -265,7 +270,7 @@ zone**, then click the map. The card of a placed thing holds its behaviour: open
 ## Abilities
 
 Each is a card with an animation. **▶ For me** plays it on your screen only. Give an ability to a character in
-their sheet: the tab **Character**, **Edit**, the block **Assign abilities** under **Techniques**; the player finds it in the slots of the bottom panel. Making your own is described in
+their sheet: the tab **Character**, **Edit**, the block **Assign abilities** under **Abilities** (**Techniques** at a table with cursed energy); the player finds it in the slots of the bottom panel. Making your own is described in
 [Abilities](abilities.md).
 
 ## Pictures and sound

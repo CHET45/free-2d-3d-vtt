@@ -18,7 +18,7 @@ const TORCH = {
 };
 
 /** Where the torch in the hand of a figurine at `p` lies once it was laid down at its feet towards `at`. */
-async function laid(name: string, walls: MapWall[], p: Vec3, at: Vec3): Promise<Vec3> {
+async function laid(name: string, walls: MapWall[], p: Vec3, at: Vec3, lying: Vec3[] = []): Promise<Vec3> {
   const root = scratch(name);
   const campaignDir = path.join(root, 'campaign');
   writeCampaign(campaignDir, {
@@ -29,7 +29,7 @@ async function laid(name: string, walls: MapWall[], p: Vec3, at: Vec3): Promise<
   try {
     const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
     const mio = await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
-    const made = await gm.request('object:set', { op: { kind: 'add', items: [TORCH] } });
+    const made = await gm.request('object:set', { op: { kind: 'add', items: [TORCH, ...lying.map((q) => ({ ...TORCH, p: q }))] } });
     assert.ok(made.ok, JSON.stringify(made));
     const id = made.ids[0];
     assert.ok((await gm.request('object:set', { op: { kind: 'give', id, to: 't-rin' } })).ok);
@@ -64,4 +64,16 @@ test('by a wall, a low fence and the edge of the map: the next side with room', 
   }
   const p = await laid('feet-edge', [], [0.5, 0, 5], [-0.4, 0, 5]);
   assert.ok(p[0] >= 0, `${p}`);
+});
+
+test('of the spot named the side alone counts: one far away asks of no wall there', async () => {
+  // a wall 8 m off, past which the spot named lies
+  near(await laid('feet-far', [{ a: [13, 0], b: [13, 10] }], [5, 0, 5], [19, 0, 5]), [5.9, 0, 5]);
+});
+
+test('not onto a thing that lies there: the next side; with a thing on every side, on the side pressed', async () => {
+  const p = await laid('feet-two', [], [5, 0, 5], [5.9, 0, 5], [[5.95, 0, 5]]);
+  assert.ok(Math.hypot(p[0] - 5.95, p[2] - 5) > 0.3, `${p}`);
+  const all = Array.from({ length: 8 }, (_, i): Vec3 => [5 + Math.cos((i * Math.PI) / 4) * 0.9, 0, 5 + Math.sin((i * Math.PI) / 4) * 0.9]);
+  near(await laid('feet-all', [], [5, 0, 5], [5.9, 0, 5], all), [5.9, 0, 5]);
 });

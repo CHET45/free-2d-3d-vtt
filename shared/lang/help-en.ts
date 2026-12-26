@@ -168,4 +168,10 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
     affects: 'Goes into proficient saves and skills (twice with expertise), the spell save DC, the spell attack and proficient attack rolls.',
     change: PROF,
   },
+  'spell.list': {
+    title: 'Abilities',
+    what: 'The character’s moves, features and spells: cost, range and what they do.',
+    where: 'Press a row to open its description. Abilities are used from the bottom panel.',
+    change: 'The GM assigns abilities. You can build your own in the character workshop and hand it to the GM for review.',
+  },
 };

@@ -17,11 +17,11 @@ export function hasCutawayOf(built: Pick<BuiltScene, 'roof' | 'walls'>): boolean
 }
 
 /** The buttons of the menu and the states the page starts with. */
-export function switchesOf(built: BuiltScene, o: { hasCutaway: boolean; coarse: boolean; quality: QualityControl; extra: NonNullable<AppOptions['toggles']> }): { buttons: ButtonDef[]; state: Record<string, boolean> } {
+export function switchesOf(built: BuiltScene, o: { hasCutaway: boolean; storeys: boolean; coarse: boolean; quality: QualityControl; extra: NonNullable<AppOptions['toggles']> }): { buttons: ButtonDef[]; state: Record<string, boolean> } {
   const upper = built.levels.slice(1);
   const buttons: ButtonDef[] = [];
   if (o.hasCutaway) buttons.push({ id: 'cutaway', label: t('Срез'), tip: t('Скрывать крышу и стены, обращённые к камере') });
-  for (const l of upper) {
+  if (!o.storeys) for (const l of upper) {
     buttons.push({ id: levelKey(l.def.id), label: l.def.toggle ?? l.def.name, tip: t`Показать или скрыть: ${l.def.name.toLowerCase()} и всё выше` });
   }
   if (built.places.length) buttons.push({ id: 'labels', label: t('Подписи'), tip: t('Названия мест поверх сцены') });

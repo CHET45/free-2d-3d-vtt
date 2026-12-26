@@ -156,7 +156,9 @@ export function openLevelData(o: { dir: string; id: string; build(): Promise<str
       if (!now) return null;
       const { nodes, source, credits } = now.level;
       const open = await page(now);
-      return { ...open, rev: hash(open.rev, now.all).slice(0, 12), build: stamp(now, await build().catch(() => built)), nodes, ...(source ? { source } : {}), ...(credits ? { credits } : {}) };
+      // the names of the storeys the players do not read are the GM's to set
+      const { floors } = now.level;
+      return { ...open, level: { ...open.level, ...(floors ? { floors } : {}) }, rev: hash(open.rev, now.all).slice(0, 12), build: stamp(now, await build().catch(() => built)), nodes, ...(source ? { source } : {}), ...(credits ? { credits } : {}) };
     },
     async forPlayers() {
       const now = await refresh();
